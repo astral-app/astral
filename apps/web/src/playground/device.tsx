@@ -197,7 +197,10 @@ export function Device(props: DeviceProps) {
 					class='pg-input device-zone'
 					aria-label='Phone time zone'
 					value={phoneZone()}
-					onChange={(event) => setPhoneZone(event.currentTarget.value)}
+					onChange={(event) => {
+						setPhoneZone(event.currentTarget.value);
+						props.session.control.travel(event.currentTarget.value);
+					}}
 				>
 					<For each={DISCORD_ZONES}>{(zone) => <option value={zone}>{zone}</option>}</For>
 				</select>

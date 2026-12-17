@@ -34,7 +34,7 @@ pub fn cors(request: &Request, mut response: Response) -> Result<Response> {
         )?;
         headers.set(
             "access-control-allow-headers",
-            "authorization, content-type",
+            "authorization, content-type, x-relay-request",
         )?;
         headers.set("access-control-max-age", "86400")?;
         headers.set("vary", "origin")?;

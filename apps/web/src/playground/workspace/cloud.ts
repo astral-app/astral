@@ -109,6 +109,11 @@ export class Cloud {
 		flush();
 	}
 
+	/** @returns The session the service knows this browser by, while signed in. */
+	get session(): string | null {
+		return this.signedIn ? this.token : null;
+	}
+
 	/** @returns Where the last sync got to. */
 	get status(): CloudStatus {
 		return this.statusSignal[0]();

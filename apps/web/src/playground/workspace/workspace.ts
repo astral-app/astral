@@ -1,5 +1,6 @@
 import { createSignal, flush } from 'solid-js';
 
+import { eraseDisk } from '~/playground/engine/phone-disk';
 import { download, slug } from '~/playground/export';
 import type { Session } from '~/playground/session';
 import { examples } from '~/playground/examples';
@@ -105,7 +106,7 @@ export class Workspace {
 			this.session.open(shared.source, shared.positions);
 			this.baseline = { title: shared.title || 'Shared plugin', source: shared.source };
 		} else if (current) {
-			this.session.open(current.source, current.positions, current.authors);
+			this.session.open(current.source, current.positions, current.authors, current.id);
 		} else {
 			this.collections.select(null);
 			flush();
@@ -202,6 +203,7 @@ export class Workspace {
 
 		this.collections.select({ collection: home.id, plugin: plugin.id });
 		this.baseline = null;
+		this.session.keepAs(plugin.id);
 	}
 
 	/**
@@ -223,7 +225,7 @@ export class Workspace {
 
 		this.collections.select(open);
 		this.baseline = null;
-		this.session.open(plugin.source, plugin.positions, plugin.authors);
+		this.session.open(plugin.source, plugin.positions, plugin.authors, plugin.id);
 	}
 
 	/**
@@ -242,7 +244,7 @@ export class Workspace {
 		}
 
 		this.history.record(open.plugin, this.session.source, true);
-		this.session.open(source, this.session.flowPositions, this.session.authors);
+		this.session.open(source, this.session.flowPositions, this.session.authors, open.plugin);
 		this.collections.save(open, source, this.session.flowPositions);
 		this.history.record(open.plugin, source, true);
 	}
@@ -279,7 +281,7 @@ export class Workspace {
 
 		this.collections.select({ collection: home.id, plugin: plugin.id });
 		this.baseline = null;
-		this.session.open(plugin.source, plugin.positions, plugin.authors);
+		this.session.open(plugin.source, plugin.positions, plugin.authors, plugin.id);
 	}
 
 	/**
@@ -307,7 +309,7 @@ export class Workspace {
 
 		this.collections.select({ collection, plugin: plugin.id });
 		this.baseline = null;
-		this.session.open(plugin.source, plugin.positions, plugin.authors);
+		this.session.open(plugin.source, plugin.positions, plugin.authors, plugin.id);
 	}
 
 	/** Asks for a name and adds an empty collection. */
@@ -452,6 +454,7 @@ export class Workspace {
 
 		this.collections.removePlugin(open);
 		this.history.forget(open.plugin);
+		void eraseDisk(open.plugin).catch(() => undefined);
 
 		if (wasOpen) {
 			this.baseline = { title: name, source: this.session.source };

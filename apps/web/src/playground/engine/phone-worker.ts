@@ -6,9 +6,11 @@ import {
 	connectAs,
 	exchange,
 	exchangeNow,
+	relayAs,
 	type HttpOptions,
 	type PhoneNetwork,
 } from './phone-http';
+import { isKept, readDisk, sameDisk, writeDisk, type PhoneDisk } from './phone-disk';
 import { createPluto, type Pluto } from './pluto';
 import { measureWidth } from './phone-ruler';
 
@@ -21,12 +23,16 @@ export type PhoneBoot = {
 	setup: JsonObject;
 	style: JsonObject;
 	opened?: Uint8Array;
+	disk?: string;
+	session: string | null;
 };
 
 export type PhoneRequest =
 	| { id: number; kind: 'boot'; boot: PhoneBoot }
 	| { id: number; kind: 'tool'; name: string; input: JsonValue }
 	| { id: number; kind: 'screen'; name: string; bytes: Uint8Array }
+	| { id: number; kind: 'save'; disk?: string }
+	| { kind: 'session'; session: string | null }
 	| { kind: 'drawn' };
 
 export type PhoneFrame = {
@@ -60,6 +66,7 @@ const FIRST_SCREEN = 'flow';
 const MOVING_MS = 8;
 const FILE_SCHEME = 'phone:';
 const LONGEST_SLEEP_MS = 60_000;
+const SAVE_AFTER_MS = 750;
 
 const files = new Directory(new Map());
 const encoder = new TextEncoder();
@@ -71,6 +78,9 @@ let screens = '';
 let alarm: ReturnType<typeof setTimeout> | undefined;
 let kept: PhoneFrame[] = [];
 let drawing = false;
+let diskKey: string | undefined;
+let disk: PhoneDisk = new Map();
+let saving: ReturnType<typeof setTimeout> | undefined;
 
 function post(message: PhoneMessage) {
 	self.postMessage(message);
@@ -138,6 +148,45 @@ function read(path: string): Uint8Array | undefined {
 	}
 
 	return held instanceof File ? held.data : undefined;
+}
+
+function keptFiles(from: Directory, prefix = ''): [string, Uint8Array][] {
+	return [...from.contents].flatMap(([name, entry]): [string, Uint8Array][] => {
+		const path = `${prefix}${name}`;
+
+		if (entry instanceof Directory) {
+			return keptFiles(entry, `${path}/`);
+		}
+
+		return entry instanceof File && isKept(path) ? [[path, entry.data]] : [];
+	});
+}
+
+async function save() {
+	clearTimeout(saving);
+	saving = undefined;
+
+	if (!diskKey || !engine) {
+		return;
+	}
+
+	const next: PhoneDisk = new Map(
+		keptFiles(folder(files, ROOT)).map(([path, data]) => [path, data.slice()]),
+	);
+
+	if (sameDisk(disk, next)) {
+		return;
+	}
+
+	disk = next;
+
+	if (!(await writeDisk(diskKey, next))) {
+		diskKey = undefined;
+		post({
+			event: 'line',
+			line: 'The browser did not keep what the phone stored, so it is gone after a restart.',
+		});
+	}
 }
 
 function pathsIn(value: JsonValue, found: Set<string>) {
@@ -273,6 +322,7 @@ function handle(effect: PhoneEffect): boolean {
 
 function tick() {
 	clearTimeout(alarm);
+	saving ??= setTimeout(() => void save(), SAVE_AFTER_MS);
 
 	try {
 		const { frames, effects, next } = run<Ticked>('phone_tick', now());
@@ -293,9 +343,32 @@ function tick() {
 	}
 }
 
-async function boot({ engine: url, screens: from, files: given, setup, style, opened }: PhoneBoot) {
+function signIn(session: string | null) {
+	relayAs(session, (host) => post({ event: 'effects', effects: [{ kind: 'relayed', host }] }));
+}
+
+async function boot({
+	engine: url,
+	screens: from,
+	files: given,
+	setup,
+	style,
+	opened,
+	disk: key,
+	session,
+}: PhoneBoot) {
+	signIn(session);
 	screens = from;
 	write(`${ROOT}/settings.toml`, encoder.encode(SETTINGS));
+
+	if (key) {
+		diskKey = key;
+		disk = await readDisk(key);
+
+		for (const [path, data] of disk) {
+			write(`${ROOT}/${path}`, data.slice());
+		}
+	}
 
 	for (const file of given) {
 		write(`${ROOT}/${file.name}`, file.bytes ?? encoder.encode(file.text ?? ''));
@@ -321,7 +394,7 @@ async function boot({ engine: url, screens: from, files: given, setup, style, op
 	return plugins;
 }
 
-async function perform(asked: Exclude<PhoneRequest, { kind: 'drawn' }>): Promise<JsonValue> {
+async function perform(asked: Extract<PhoneRequest, { id: number }>): Promise<JsonValue> {
 	switch (asked.kind) {
 		case 'boot':
 			return boot(asked.boot);
@@ -334,6 +407,15 @@ async function perform(asked: Exclude<PhoneRequest, { kind: 'drawn' }>): Promise
 
 			return run<JsonValue>(asked.name, asked.input);
 		}
+		case 'save':
+			if (asked.disk && asked.disk !== diskKey) {
+				diskKey = asked.disk;
+				disk = new Map();
+			}
+
+			await save();
+
+			return null;
 		case 'screen':
 			return phone().loadScreen<JsonValue>(asked.name, asked.bytes);
 	}
@@ -343,6 +425,12 @@ self.addEventListener('message', ({ data }: MessageEvent<PhoneRequest>) => {
 	if (data.kind === 'drawn') {
 		drawing = false;
 		show();
+
+		return;
+	}
+
+	if (data.kind === 'session') {
+		signIn(data.session);
 
 		return;
 	}

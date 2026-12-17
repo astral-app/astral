@@ -29,3 +29,11 @@ id = "5f420737dce249e282e3ad62c29fe7e0"
 binding = "INSTALLS"
 database_name = "astral-installs"
 database_id = "fcc8e596-1941-47e7-81c3-46b5d913a646"
+
+[[ratelimits]]
+name = "RELAY_LIMIT"
+namespace_id = "1002"
+
+[ratelimits.simple]
+limit = 120
+period = 60

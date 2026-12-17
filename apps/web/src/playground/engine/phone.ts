@@ -1,4 +1,4 @@
-import type { JsonObject, JsonValue } from '~/server/sync';
+import type { JsonValue } from '~/server/sync';
 
 import { cell } from '~/playground/cell';
 import { keepPhoneFile } from '~/playground/sim/phone-files';
@@ -6,7 +6,6 @@ import { keepPhoneFile } from '~/playground/sim/phone-files';
 import type {
 	PhoneBoot,
 	PhoneEffect,
-	PhoneFile,
 	PhoneFrame as RawFrame,
 	PhoneMessage,
 	PhoneRequest,
@@ -43,6 +42,7 @@ type Waiting = { resolve: (value: JsonValue) => void; reject: (error: Error) => 
 const ENGINE_URL = '/playground/preview.wasm';
 const SCREENS_URL = '/screens';
 const RESTART_AFTER_MS = 8000;
+const SAVE_WITHIN_MS = 1000;
 
 /** A simulated phone: Discord's screens with astral's real core running in a worker of its own. */
 export class SimulatedPhone {
@@ -74,6 +74,7 @@ export class SimulatedPhone {
 	 * @returns What core loaded.
 	 */
 	async start(start: PhoneStart): Promise<JsonValue> {
+		await this.save();
 		this.stop();
 
 		const worker = new Worker(new URL('./phone-worker.ts', import.meta.url), {
@@ -103,6 +104,19 @@ export class SimulatedPhone {
 		} catch (error) {
 			this.#failure.set(`The phone did not start: ${(error as Error).message}`);
 			throw error;
+		}
+	}
+
+	/**
+	 * Keeps what the phone stored, unless it no longer answers.
+	 * @param disk Where to keep it from now on, or undefined for the same place.
+	 */
+	async save(disk?: string) {
+		if (this.on) {
+			await Promise.race([
+				this.ask({ kind: 'save', disk }).catch(() => undefined),
+				new Promise((resolve) => setTimeout(resolve, SAVE_WITHIN_MS)),
+			]);
 		}
 	}
 
@@ -162,6 +176,14 @@ export class SimulatedPhone {
 	}
 
 	/**
+	 * Hands the phone the signed-in account's session, for requests browsers block.
+	 * @param session The session, or null when signed out.
+	 */
+	signIn(session: string | null) {
+		this.worker?.postMessage({ kind: 'session', session } satisfies PhoneRequest);
+	}
+
+	/**
 	 * Listens to what the phone asks of the studio, such as opening a link.
 	 * @param listener Receives each effect.
 	 * @returns A function that stops listening.
@@ -186,7 +208,8 @@ export class SimulatedPhone {
 	private ask(
 		request:
 			| Omit<Extract<PhoneRequest, { kind: 'boot' }>, 'id'>
-			| Omit<Extract<PhoneRequest, { kind: 'tool' }>, 'id'>,
+			| Omit<Extract<PhoneRequest, { kind: 'tool' }>, 'id'>
+			| Omit<Extract<PhoneRequest, { kind: 'save' }>, 'id'>,
 	): Promise<JsonValue> {
 		const { worker } = this;
 
@@ -275,19 +298,4 @@ export class SimulatedPhone {
 
 		return () => this.frames.delete(listener);
 	}
-}
-
-/**
- * Builds the start of a phone that runs one addon.
- * @param files The addon's files, under its folder name.
- * @param setup The account, server, scene and device.
- * @param style The studio's theme and emoji pictures.
- * @returns The start.
- */
-export function phoneStart(files: PhoneFile[], setup: JsonObject, style: JsonObject): PhoneStart {
-	return {
-		files: files.map((file) => ({ ...file, name: `plugins/${file.name}` })),
-		setup,
-		style,
-	};
 }
