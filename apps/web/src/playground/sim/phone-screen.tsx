@@ -966,9 +966,12 @@ export function PhoneScreen(props: PhoneScreenProps) {
 		}),
 	);
 
-	if (phone.frame) {
-		show(phone.frame);
-	}
+	queueMicrotask(() => {
+		if (phone.frame) {
+			show(phone.frame);
+			requestAnimationFrame(() => phone.drawn());
+		}
+	});
 
 	createEffect(
 		() => phone.past,

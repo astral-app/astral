@@ -1,4 +1,3 @@
-/* Variant 1: one plain tree. One row style for folders, plugins, the draft and the account; accent on the open file only. */
 .tree {
 	grid-area: side;
 	min-width: 0;
@@ -55,9 +54,32 @@
 	overflow: auto;
 }
 
-.tree-list ul .tree-button,
-.tree-list ul .tree-empty {
-	padding-left: 28px;
+.tree-list ul .tree-button {
+	padding-left: 24px;
+}
+
+.tree-kind {
+	flex: none;
+	width: 15px;
+	height: 15px;
+	color: var(--fg-3);
+}
+
+.tree-row[data-active] .tree-kind {
+	color: var(--accent);
+}
+
+.tree-row[data-over] {
+	background: oklch(from var(--accent) l c h / 0.12);
+}
+
+.tree-draft {
+	padding-left: 8px;
+}
+
+.tree-add {
+	width: 100%;
+	color: var(--fg-3);
 }
 
 .tree-row {
@@ -137,20 +159,11 @@
 	white-space: nowrap;
 }
 
-/* State words beside a name: muted, never a colour. */
 .tree-tag {
 	flex: none;
 	margin-left: auto;
 	color: var(--fg-3);
 	font: var(--pg-meta);
-}
-
-.tree-empty {
-	height: 28px;
-	padding: 0 10px;
-	color: var(--fg-3);
-	font: var(--pg-meta);
-	line-height: 28px;
 }
 
 .tree-foot {

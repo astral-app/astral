@@ -31,13 +31,19 @@ icon: 'sparkle'
 
 The **Blueprint** tab builds a plugin from nodes instead of code. Events (start, messages, slash commands, message actions, composer buttons, timers, setting changes) start execution wires through actions and branches, while typed data pins carry values between them. Every change compiles to formatted Pluto in the **Code** tab.
 
-## Themes and Packs
+## Projects
 
-The mode tabs switch to builders for themes, icon packs and font packs, and the phone redraws as you edit. Previews stack, so a plugin runs inside the theme, icons and fonts you're building.
+A project holds any mix of plugins, themes, icon packs, font packs and emoji packs, as many of each as you like. The sidebar lists every project with its addons; **+** adds one, and a `.zip`, `.lua` or `.toml` file dropped on the sidebar is imported. Drag an addon to reorder it or move it to another project. ⌘P finds an addon by name.
+
+Every addon has the same menu, in the sidebar (right-click or **⋯**) and in the top bar: details, rename, duplicate, move, export, share link, publish and sync with GitHub, and delete.
+
+Opening a theme or pack shows its builder, and the phone redraws as you edit. **Keep on the phone** leaves it on while you work on another addon, so a plugin runs inside your theme, icons and fonts.
+
+Projects are saved in the browser. Signed in, they also sync to your astral account, except the images and fonts in packs, which stay in the browser you added them in.
 
 ## Export
 
-**Export** downloads `<id>.zip`: a plugin folder with `main.lua` and a `manifest.toml` whose permissions and `min_api_version` come from the APIs your code calls. Push it with `astral-dev push`, or unzip it into `packages/addons/plugins/`. **Copy link** puts the code in the URL to share it.
+**Export** downloads the open addon as `<id>.zip`, ready to install. A plugin holds `main.lua` and a `manifest.toml` whose permissions and `min_api_version` come from the APIs your code calls. Push it with `astral-dev push`, or unzip it into `packages/addons/plugins/`. **Export project** downloads all of a project's addons in one `.zip`, which **Import** reads back. **Copy share link** puts an addon's source in the URL to share it.
 
 <Note>
 	A studio plugin is one `main.lua`. To use `require`, or what the phone can't simulate, push it to a device.

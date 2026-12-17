@@ -1,0 +1,557 @@
+import { createSignal, createStore, flush, snapshot } from 'solid-js';
+
+import type { AddonKind, Author } from '~/addons/types';
+import type { Positions } from '~/playground/flow/scene';
+
+import { readStored as readStoredText, writeStored } from './opfs-store';
+
+const STORAGE_KEY = 'astral.playground.collections';
+const FIRST_PROJECT = 'My addons';
+
+export type GithubLink = { repository: string; branch: string; folder: string; base?: string };
+export type SavedAddon = {
+	id: string;
+	kind?: AddonKind;
+	name: string;
+	source: string;
+	files?: number;
+	positions?: Positions;
+	authors?: Author[];
+	github?: GithubLink;
+	updated: number;
+};
+export type NewAddon = Pick<SavedAddon, 'kind' | 'name' | 'source'> &
+	Partial<Pick<SavedAddon, 'files' | 'positions' | 'authors'>>;
+export type Project = {
+	id: string;
+	name: string;
+	addons: SavedAddon[];
+	expanded: boolean;
+	updated: number;
+};
+export type OpenAddon = { project: string; addon: string };
+export type Worn = Partial<Record<AddonKind, string>>;
+
+type StoredProject = Omit<Project, 'addons'> & { plugins: SavedAddon[] };
+type StoredOpen = { collection: string; plugin: string };
+export type CloudState = { collections: StoredProject[]; deleted: Record<string, number> };
+
+type Stored = {
+	collections: StoredProject[];
+	open: StoredOpen | null;
+	deleted?: Record<string, number>;
+	worn?: Worn;
+};
+type State = {
+	projects: Project[];
+	open: OpenAddon | null;
+	deleted: Record<string, number>;
+	worn: Worn;
+};
+
+/**
+ * What an addon is.
+ * @param addon The saved addon.
+ * @returns Its kind, plugin when it was saved without one.
+ */
+export function kindOf(addon: Pick<SavedAddon, 'kind'>): AddonKind {
+	return addon.kind ?? 'plugin';
+}
+
+function newId(): string {
+	return crypto.randomUUID();
+}
+
+function parseStored(text: string | undefined): Stored | undefined {
+	try {
+		return text ? (JSON.parse(text) as Stored) : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+function uniqueName(name: string, taken: string[]): string {
+	if (!taken.includes(name)) {
+		return name;
+	}
+
+	let index = 2;
+
+	while (taken.includes(`${name} ${index}`)) {
+		index += 1;
+	}
+
+	return `${name} ${index}`;
+}
+
+function fromStored({ plugins, ...project }: StoredProject): Project {
+	return {
+		...project,
+		addons: plugins,
+		expanded: project.expanded ?? true,
+		updated: project.updated ?? 0,
+	};
+}
+
+function toStored({ addons, ...project }: Project): StoredProject {
+	return { ...project, plugins: addons };
+}
+
+function emptyProject(name: string): Project {
+	return { id: newId(), name, addons: [], expanded: true, updated: Date.now() };
+}
+
+function projectIn(state: State, id: string): Project | undefined {
+	return state.projects.find((project) => project.id === id);
+}
+
+function addonIn(state: State, open: OpenAddon): SavedAddon | undefined {
+	return projectIn(state, open.project)?.addons.find((addon) => addon.id === open.addon);
+}
+
+function initialState(stored?: Stored): State {
+	const projects = stored?.collections.map(fromStored) ?? [emptyProject(FIRST_PROJECT)];
+	const state: State = {
+		projects,
+		open: null,
+		deleted: stored?.deleted ?? {},
+		worn: stored?.worn ?? {},
+	};
+	const open = stored?.open && { project: stored.open.collection, addon: stored.open.plugin };
+
+	if (open && addonIn(state, open)) {
+		state.open = open;
+	}
+
+	return state;
+}
+
+export class Projects {
+	private state: State;
+	private setState: (write: (draft: State) => void) => void;
+	private readonly count = createSignal(0);
+
+	constructor() {
+		const [state, setState] = createStore(initialState());
+
+		this.state = state;
+		this.setState = setState;
+	}
+
+	async load() {
+		const stored = parseStored(await readStoredText(STORAGE_KEY));
+
+		if (stored) {
+			const loaded = initialState(stored);
+
+			this.update((draft) => Object.assign(draft, loaded));
+		}
+	}
+
+	/** @returns Every project, in sidebar order. */
+	get projects(): Project[] {
+		return this.state.projects;
+	}
+
+	/** @returns The addon being edited, if it's saved. */
+	get open(): OpenAddon | null {
+		return this.state.open;
+	}
+
+	/** @returns The addon of each kind that stays on the phone while another is edited. */
+	get worn(): Worn {
+		return this.state.worn;
+	}
+
+	/** @returns When each removed project or addon was deleted, by id. */
+	get deleted(): Record<string, number> {
+		return this.state.deleted;
+	}
+
+	/** @returns A counter that ticks on every change worth syncing. */
+	get changes(): number {
+		return this.count[0]();
+	}
+
+	private update(write: (draft: State) => void) {
+		this.setState((draft) => {
+			write(draft);
+		});
+		flush();
+	}
+
+	private persist() {
+		this.count[1]((value) => value + 1);
+		flush();
+		this.store();
+	}
+
+	private store() {
+		const state = snapshot(this.state);
+		const stored: Stored = {
+			collections: state.projects.map(toStored),
+			open: state.open && { collection: state.open.project, plugin: state.open.addon },
+			deleted: state.deleted,
+			worn: state.worn,
+		};
+
+		writeStored(STORAGE_KEY, JSON.stringify(stored));
+	}
+
+	/**
+	 * The state the cloud keeps: projects and tombstones, as plain data.
+	 * @returns A copy safe to send.
+	 */
+	cloudState(): CloudState {
+		return {
+			collections: structuredClone(snapshot(this.state.projects)).map(toStored),
+			deleted: { ...snapshot(this.state.deleted) },
+		};
+	}
+
+	/**
+	 * Takes the cloud's merged state, keeping which projects are expanded here.
+	 * @param state The merged projects and tombstones.
+	 */
+	adopt(state: CloudState) {
+		const expanded = new Map(this.projects.map((project) => [project.id, project.expanded]));
+
+		this.update((draft) => {
+			draft.projects = state.collections.map(fromStored).map((project) => ({
+				...project,
+				expanded: expanded.get(project.id) ?? project.expanded,
+			}));
+			draft.deleted = state.deleted;
+
+			if (draft.open && !addonIn(draft, draft.open)) {
+				const id = draft.open.addon;
+				const home = draft.projects.find((project) =>
+					project.addons.some((addon) => addon.id === id),
+				);
+
+				draft.open = home ? { project: home.id, addon: id } : null;
+			}
+		});
+		this.store();
+	}
+
+	/**
+	 * @param id The project's id.
+	 * @returns The project, if it exists.
+	 */
+	project(id: string): Project | undefined {
+		return projectIn(this.state, id);
+	}
+
+	/**
+	 * @param open Where the addon lives.
+	 * @returns The addon, if it exists.
+	 */
+	find(open: OpenAddon): SavedAddon | undefined {
+		return addonIn(this.state, open);
+	}
+
+	/** @returns The saved addon being edited. */
+	get current(): SavedAddon | undefined {
+		return this.open ? this.find(this.open) : undefined;
+	}
+
+	/** @returns The project holding the addon being edited. */
+	get currentProject(): Project | undefined {
+		return this.open ? this.project(this.open.project) : undefined;
+	}
+
+	/**
+	 * Where a new addon goes when nothing says otherwise: the open project, else the first, made if there is none.
+	 * @returns The project.
+	 */
+	home(): Project {
+		return this.currentProject ?? this.projects[0] ?? this.createProject(FIRST_PROJECT);
+	}
+
+	/**
+	 * The addon of a kind kept on the phone while another is edited.
+	 * @param kind The kind.
+	 * @returns The addon, or nothing when none is kept or it's gone.
+	 */
+	wornAddon(kind: AddonKind): SavedAddon | undefined {
+		const id = this.worn[kind];
+
+		return id
+			? this.projects.flatMap((project) => project.addons).find((addon) => addon.id === id)
+			: undefined;
+	}
+
+	/**
+	 * Keeps an addon on the phone while others are edited, or takes it off. Not synced.
+	 * @param kind The addon's kind; one of each kind can be kept.
+	 * @param addon The addon's id, or nothing to take it off.
+	 */
+	wear(kind: AddonKind, addon: string | undefined) {
+		this.update((draft) => {
+			if (addon) {
+				draft.worn[kind] = addon;
+			} else {
+				delete draft.worn[kind];
+			}
+		});
+		this.store();
+	}
+
+	/**
+	 * Adds an empty, expanded project at the end.
+	 * @param name The name; a number is added if it's taken.
+	 * @returns The new project.
+	 */
+	createProject(name: string): Project {
+		const taken = this.projects.map((entry) => entry.name);
+		const project = emptyProject(uniqueName(name, taken));
+
+		this.update((draft) => {
+			draft.projects.push(project);
+		});
+		this.persist();
+
+		return project;
+	}
+
+	/**
+	 * @param id The project's id.
+	 * @param name Its new name.
+	 */
+	renameProject(id: string, name: string) {
+		this.changeProject(id, (project) => {
+			project.name = name;
+		});
+	}
+
+	private changeProject(id: string, change: (project: Project) => void) {
+		if (!this.project(id)) {
+			return;
+		}
+
+		this.update((draft) => {
+			const project = projectIn(draft, id);
+
+			if (project) {
+				change(project);
+				project.updated = Date.now();
+			}
+		});
+		this.persist();
+	}
+
+	private changeAddon(open: OpenAddon, change: (addon: SavedAddon) => void) {
+		if (!this.find(open)) {
+			return;
+		}
+
+		this.update((draft) => {
+			const addon = addonIn(draft, open);
+
+			if (addon) {
+				change(addon);
+				addon.updated = Date.now();
+			}
+		});
+		this.persist();
+	}
+
+	/**
+	 * Deletes a project and its addons, leaving tombstones so the cloud deletes them too.
+	 * @param id The project's id.
+	 */
+	removeProject(id: string) {
+		this.update((draft) => {
+			const now = Date.now();
+
+			for (const addon of projectIn(draft, id)?.addons ?? []) {
+				draft.deleted[addon.id] = now;
+			}
+
+			draft.deleted[id] = now;
+			draft.projects = draft.projects.filter((project) => project.id !== id);
+
+			if (draft.open?.project === id) {
+				draft.open = null;
+			}
+		});
+		this.persist();
+	}
+
+	/**
+	 * Expands or collapses a project in the sidebar. Not synced.
+	 * @param id The project's id.
+	 */
+	toggle(id: string) {
+		this.update((draft) => {
+			const project = projectIn(draft, id);
+
+			if (project) {
+				project.expanded = !project.expanded;
+			}
+		});
+		this.store();
+	}
+
+	/**
+	 * The name an addon gets in a project: its own, or with a number when the project already has it.
+	 * @param project The project's id.
+	 * @param name The wanted name.
+	 * @returns The free name.
+	 */
+	freeName(project: string, name: string): string {
+		return uniqueName(name, this.project(project)?.addons.map((entry) => entry.name) ?? []);
+	}
+
+	/**
+	 * Adds an addon to a project and expands it.
+	 * @param projectId The project's id.
+	 * @param content The addon; a number is added to its name if the project already has it.
+	 * @returns The new addon, or nothing when the project is gone.
+	 */
+	addAddon(projectId: string, content: NewAddon): SavedAddon | undefined {
+		if (!this.project(projectId)) {
+			return undefined;
+		}
+
+		const addon: SavedAddon = {
+			id: newId(),
+			kind: kindOf(content),
+			name: this.freeName(projectId, content.name),
+			source: content.source,
+			...(content.files ? { files: content.files } : {}),
+			positions: structuredClone(snapshot(content.positions ?? {})),
+			...(content.authors?.length
+				? { authors: structuredClone(snapshot(content.authors)) }
+				: {}),
+			updated: Date.now(),
+		};
+
+		this.changeProject(projectId, (project) => {
+			project.addons.push(addon);
+			project.expanded = true;
+		});
+
+		return addon;
+	}
+
+	/**
+	 * Writes what the editor holds into a saved addon.
+	 * @param open Where the addon lives.
+	 * @param content Its name, source, Flow positions and file count.
+	 */
+	save(open: OpenAddon, content: Omit<NewAddon, 'kind' | 'authors'>) {
+		const positions = structuredClone(snapshot(content.positions ?? {}));
+
+		this.changeAddon(open, (addon) => {
+			addon.name = content.name;
+			addon.source = content.source;
+			addon.positions = positions;
+
+			if (content.files) {
+				addon.files = content.files;
+			} else {
+				delete addon.files;
+			}
+		});
+	}
+
+	/**
+	 * @param open Where the addon lives.
+	 * @param name Its new name.
+	 * @param source Its source under that name, for kinds whose source carries the name.
+	 */
+	renameAddon(open: OpenAddon, name: string, source?: string) {
+		this.changeAddon(open, (addon) => {
+			addon.name = name;
+			addon.source = source ?? addon.source;
+		});
+	}
+
+	/**
+	 * @param open Where the addon lives.
+	 * @param link The repository folder it syncs with, or nothing to unlink it.
+	 */
+	linkGithub(open: OpenAddon, link: GithubLink | undefined) {
+		this.changeAddon(open, (addon) => {
+			addon.github = link;
+		});
+	}
+
+	/**
+	 * Moves an addon into a project, in front of another addon or at the end.
+	 * @param open Where the addon lives.
+	 * @param project The project it goes to, which may be its own.
+	 * @param before The id of the addon it goes in front of.
+	 */
+	moveAddon(open: OpenAddon, project: string, before?: string) {
+		const found = this.find(open);
+
+		if (!found || !this.project(project) || before === open.addon) {
+			return;
+		}
+
+		const now = Date.now();
+		const addon = { ...structuredClone(snapshot(found)), updated: now };
+
+		this.update((draft) => {
+			const from = projectIn(draft, open.project);
+			const target = projectIn(draft, project);
+
+			if (!from || !target) {
+				return;
+			}
+
+			from.addons = from.addons.filter((entry) => entry.id !== open.addon);
+
+			const index = target.addons.findIndex((entry) => entry.id === before);
+
+			target.addons.splice(index < 0 ? target.addons.length : index, 0, addon);
+			target.expanded = true;
+			target.updated = now;
+
+			if (draft.open?.addon === open.addon) {
+				draft.open = { project, addon: open.addon };
+			}
+		});
+		this.persist();
+	}
+
+	/**
+	 * Deletes an addon, leaving a tombstone so the cloud deletes it too.
+	 * @param open Where the addon lives.
+	 */
+	removeAddon(open: OpenAddon) {
+		if (!this.project(open.project)) {
+			return;
+		}
+
+		this.update((draft) => {
+			const project = projectIn(draft, open.project);
+
+			if (!project) {
+				return;
+			}
+
+			draft.deleted[open.addon] = Date.now();
+			project.addons = project.addons.filter((addon) => addon.id !== open.addon);
+
+			if (draft.open?.addon === open.addon) {
+				draft.open = null;
+			}
+		});
+		this.persist();
+	}
+
+	/**
+	 * Marks which saved addon the editor shows, or none for an unsaved draft.
+	 * @param open Where the addon lives, or null.
+	 */
+	select(open: OpenAddon | null) {
+		this.update((draft) => {
+			draft.open = open;
+		});
+		this.store();
+	}
+}

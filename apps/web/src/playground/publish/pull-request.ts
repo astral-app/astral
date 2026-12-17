@@ -2,7 +2,11 @@ const GITHUB_API = 'https://api.github.com';
 const FORK_POLLS = 10;
 const FORK_POLL_MS = 1500;
 
-export type PublishFile = { path: string; text: string };
+export type PublishFile = {
+	path: string;
+	text?: string;
+	bytes?: Uint8Array<ArrayBuffer>;
+};
 
 export type PullRequestOptions = {
 	token: string;
@@ -21,7 +25,7 @@ type Repository = { full_name: string; default_branch: string; permissions?: Per
 
 type Account = { login: string };
 
-type TreeEntry = { path: string; mode: string; type: string; content: string };
+type TreeEntry = { path: string; mode: string; type: string; content?: string; sha?: string };
 
 type RequestBody = Record<string, string | boolean | string[] | TreeEntry[]>;
 
@@ -66,12 +70,41 @@ export function client(token: string, request: Fetch = fetch) {
 	};
 }
 
+function base64(bytes: Uint8Array): string {
+	let binary = '';
+
+	for (const byte of bytes) {
+		binary += String.fromCharCode(byte);
+	}
+
+	return btoa(binary);
+}
+
+async function treeEntry(
+	github: ReturnType<typeof client>,
+	repository: string,
+	file: PublishFile,
+): Promise<TreeEntry> {
+	const entry = { path: file.path, mode: '100644', type: 'blob' };
+
+	if (!file.bytes) {
+		return { ...entry, content: file.text ?? '' };
+	}
+
+	const blob = await github<Pointer>('POST', `/repos/${repository}/git/blobs`, {
+		content: base64(file.bytes),
+		encoding: 'base64',
+	});
+
+	return { ...entry, sha: blob.sha };
+}
+
 function pause(milliseconds: number): Promise<void> {
 	return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
 /**
- * Commits a plugin's files to a new branch, in a fork when the user can't push, and opens a pull request.
+ * Commits an addon's files to a new branch, in a fork when the user can't push, and opens a pull request.
  * @param options The token, the target `owner/name`, the new branch, the files, and the pull request's text.
  * @param request The fetch to use; tests pass a fake.
  * @returns The pull request's page.
@@ -108,14 +141,15 @@ export async function openPullRequest(
 		'GET',
 		`/repos/${target.full_name}/git/commits/${tip.object.sha}`,
 	);
+	const entries: TreeEntry[] = [];
+
+	for (const file of options.files) {
+		entries.push(await treeEntry(github, head, file));
+	}
+
 	const tree = await github<Pointer>('POST', `/repos/${head}/git/trees`, {
 		base_tree: parent.tree.sha,
-		tree: options.files.map((file) => ({
-			path: file.path,
-			mode: '100644',
-			type: 'blob',
-			content: file.text,
-		})),
+		tree: entries,
 	});
 	const commit = await github<Pointer>('POST', `/repos/${head}/git/commits`, {
 		message: options.title,

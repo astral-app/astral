@@ -1,6 +1,6 @@
 import { createSignal, flush } from 'solid-js';
 
-import type { CloudState, Collections } from './collections';
+import type { CloudState, Projects } from './projects';
 
 const API = 'https://api.astral.llc';
 const SESSION_KEY = 'astral.playground.session';
@@ -78,7 +78,6 @@ function messageOf(failure: unknown): string {
 	return failure instanceof Error ? failure.message : String(failure);
 }
 
-/** Syncs the collections with the signed-in astral account through `apps/service`. */
 export class Cloud {
 	private readonly accountSignal = createSignal<CloudAccount | null>(null);
 	private readonly profileSignal = createSignal<CloudProfile | null>(null);
@@ -87,7 +86,7 @@ export class Cloud {
 	private pending?: ReturnType<typeof setTimeout>;
 	private syncedChanges = -1;
 
-	constructor(private collections: Collections) {}
+	constructor(private projects: Projects) {}
 
 	/** @returns The signed-in account. */
 	get account(): CloudAccount | null {
@@ -232,7 +231,6 @@ export class Cloud {
 		this.forget();
 	}
 
-	/** Deletes the collections saved to the account. The ones in this browser stay. */
 	async deleteOnline() {
 		await this.request('DELETE', '/v1/playground/workspace');
 		this.status = { kind: 'idle' };
@@ -240,7 +238,7 @@ export class Cloud {
 
 	/** Syncs a moment after the last change, so a burst of edits sends once. */
 	schedule() {
-		if (!this.signedIn || this.collections.changes === this.syncedChanges) {
+		if (!this.signedIn || this.projects.changes === this.syncedChanges) {
 			return;
 		}
 
@@ -248,14 +246,13 @@ export class Cloud {
 		this.pending = setTimeout(() => void this.sync(), SYNC_DELAY_MS);
 	}
 
-	/** Sends the collections, takes the merged result back, and goes again if they changed meanwhile. */
 	async sync() {
 		if (!this.signedIn || this.status.kind === 'syncing') {
 			return;
 		}
 
 		clearTimeout(this.pending);
-		const changes = this.collections.changes;
+		const changes = this.projects.changes;
 
 		this.status = { kind: 'syncing' };
 
@@ -263,14 +260,14 @@ export class Cloud {
 			const merged = await this.request<CloudState>(
 				'PUT',
 				'/v1/playground/workspace',
-				this.collections.cloudState(),
+				this.projects.cloudState(),
 			);
 
 			if (!isCloudState(merged)) {
 				throw new Error("astral sent back something that isn't a workspace.");
 			}
 
-			this.collections.adopt({
+			this.projects.adopt({
 				collections: merged.collections,
 				deleted: merged.deleted ?? {},
 			});
@@ -280,7 +277,7 @@ export class Cloud {
 			this.status = { kind: 'failed', message: messageOf(failure) };
 		}
 
-		if (this.collections.changes !== changes) {
+		if (this.projects.changes !== changes) {
 			this.schedule();
 		}
 	}

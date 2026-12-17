@@ -1,5 +1,6 @@
-import { stringifyToml, type TomlTable } from '~/playground/engine/tools';
+import { parseToml, stringifyToml, type TomlTable } from '~/playground/engine/tools';
 import { slug, type ZipFile } from '~/playground/export';
+import type { AddonFile } from '~/playground/workspace/addon-files';
 
 export type PackedFile = { url: string; bytes: Uint8Array<ArrayBuffer>; type?: string };
 export type IconAlias = { name: string; target: string };
@@ -9,6 +10,10 @@ export type IconPack = {
 	description: string;
 	icons: Record<string, PackedFile>;
 	aliases: IconAlias[];
+};
+
+type IconPackToml = Partial<Pick<IconPack, 'name' | 'version' | 'description'>> & {
+	aliases?: Record<string, string>;
 };
 
 /** The icons the phone's icon preview lists first. */
@@ -98,6 +103,52 @@ export function iconPackFiles(pack: IconPack): ZipFile[] {
 	}));
 
 	return [{ name: `${id}/manifest.toml`, text: iconPackManifest(pack) }, ...icons];
+}
+
+const IMAGE_TYPES: Record<string, string> = {
+	png: 'image/png',
+	webp: 'image/webp',
+	gif: 'image/gif',
+	jpeg: 'image/jpeg',
+	jpg: 'image/jpeg',
+};
+
+/**
+ * Wraps a saved or imported file so the studio can preview it.
+ * @param name The file's name, for its type.
+ * @param bytes Its contents.
+ * @returns The bytes with a blob URL.
+ */
+export function packedFile(name: string, bytes: Uint8Array<ArrayBuffer>): PackedFile {
+	const type = IMAGE_TYPES[name.split('.').at(-1)?.toLowerCase() ?? ''] ?? 'font/ttf';
+
+	return { url: URL.createObjectURL(new Blob([bytes], { type })), bytes, type };
+}
+
+/**
+ * Reads an icon pack back from its manifest and images.
+ * @param source The manifest.
+ * @param files The images, by their path in the pack.
+ * @returns The pack.
+ */
+export function iconPackFrom(source: string, files: AddonFile[]): IconPack {
+	const table = parseToml<IconPackToml>(source);
+	const empty = emptyIconPack();
+
+	return {
+		name: table.name ?? empty.name,
+		version: table.version ?? empty.version,
+		description: table.description ?? empty.description,
+		icons: Object.fromEntries(
+			files
+				.filter((file) => /^icons\/.*\.png$/i.test(file.name))
+				.map((file) => [
+					iconName(file.name.split('/').at(-1) ?? ''),
+					packedFile(file.name, file.bytes),
+				]),
+		),
+		aliases: Object.entries(table.aliases ?? {}).map(([name, target]) => ({ name, target })),
+	};
 }
 
 /**

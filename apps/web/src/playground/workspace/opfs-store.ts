@@ -63,3 +63,19 @@ export function writeStored(key: string, text: string): void {
 		return;
 	}
 }
+
+/**
+ * Deletes a studio file wherever it was saved.
+ * @param key The storage key.
+ */
+export function eraseStored(key: string): void {
+	if (opfsAvailable() && typeof Worker !== 'undefined') {
+		writerWorker().postMessage({ name: fileName(key) });
+	}
+
+	try {
+		localStorage.removeItem(key);
+	} catch {
+		return;
+	}
+}

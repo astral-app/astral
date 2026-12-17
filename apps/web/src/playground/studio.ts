@@ -7,14 +7,31 @@ import {
 	emptyTheme,
 	themeFromToml,
 	themeStyle,
-	themeTable,
 	themeToml,
 	unthemedVariables,
 	type Theme,
 } from './theme';
-import { emptyEmojiPack, emojiImages, emojiPackFiles, type EmojiPack } from './studio/emoji-pack';
-import { emptyFontPack, fontFaceRules, fontPackFiles, type FontPack } from './studio/font-pack';
-import { emptyIconPack, iconOverrides, iconPackFiles, type IconPack } from './studio/icon-pack';
+import {
+	emojiImages,
+	emojiPackFiles,
+	emojiPackFrom,
+	emptyEmojiPack,
+	type EmojiPack,
+} from './studio/emoji-pack';
+import {
+	emptyFontPack,
+	fontFaceRules,
+	fontPackFiles,
+	fontPackFrom,
+	type FontPack,
+} from './studio/font-pack';
+import {
+	emptyIconPack,
+	iconOverrides,
+	iconPackFiles,
+	iconPackFrom,
+	type IconPack,
+} from './studio/icon-pack';
 import {
 	type AppTheme,
 	EMPTY_PALETTE,
@@ -24,15 +41,20 @@ import {
 	type Palette,
 	withGradient,
 } from './colors';
-import { download, slug, zip } from './export';
+import { slug, type ZipFile } from './export';
 import { manifestProblems } from './engine/tools';
-import { editable } from './studio/editable';
+import { editable, type Editable } from './studio/editable';
+import type { AddonFile } from './workspace/addon-files';
+import type { AddonKind } from '~/addons/types';
 import type { PhonePlatform } from './session';
 
-export type Mode = 'plugin' | 'theme' | 'icon-pack' | 'font-pack' | 'emoji-pack';
+export type Mode = AddonKind;
+export type VisualKind = Exclude<Mode, 'plugin'>;
 export type View = 'code' | 'flow' | 'form' | 'toml' | 'icons' | 'faces' | 'emoji';
 export type ModeEntry = { mode: Mode; label: string };
 export type ViewEntry = { view: View; label: string };
+
+export type AddonSource = { source: string; files: AddonFile[] };
 
 type FetchText = (path: string) => Promise<string>;
 
@@ -63,8 +85,6 @@ export const VIEWS: Record<Mode, ViewEntry[]> = {
 /** The themes in `themes/` a new theme can start from. */
 export const BUILT_IN_THEMES = ['astral', 'ember', 'mana', 'soft'];
 
-const THEME_KEY = 'astral.playground.theme';
-
 const DEFAULT_VIEWS: Record<Mode, View> = {
 	plugin: 'code',
 	theme: 'form',
@@ -73,14 +93,23 @@ const DEFAULT_VIEWS: Record<Mode, View> = {
 	'emoji-pack': 'emoji',
 };
 
-function storedTheme(): Theme {
-	try {
-		const text = localStorage.getItem(THEME_KEY);
+export const VISUAL_KINDS: VisualKind[] = ['theme', 'icon-pack', 'font-pack', 'emoji-pack'];
 
-		return text ? themeFromToml(JSON.parse(text) as string) : emptyTheme();
-	} catch {
-		return emptyTheme();
-	}
+function withoutBytes(key: string, value: unknown) {
+	return key === 'bytes' ? undefined : value;
+}
+
+function packed(files: ZipFile[]): AddonSource {
+	const manifest = files.find((file) => file.name.endsWith('/manifest.toml'));
+
+	return {
+		source: manifest?.text ?? '',
+		files: files.flatMap((file) =>
+			file.bytes
+				? [{ name: file.name.slice(file.name.indexOf('/') + 1), bytes: file.bytes }]
+				: [],
+		),
+	};
 }
 
 /** The theme, icon pack, font pack and emoji pack being built, and which mode and view are showing. */
@@ -265,9 +294,10 @@ export class Studio {
 		return slug(this.theme.name, 'my-theme');
 	}
 
-	/** The emoji pack's images as JSON, codepoints to URL, while the emoji pack is showing, else empty. */
 	get emojiImages(): string {
-		return this.mode === 'emoji-pack' ? JSON.stringify(emojiImages(this.emojiPack)) : '';
+		const images = emojiImages(this.emojiPack);
+
+		return Object.keys(images).length > 0 ? JSON.stringify(images) : '';
 	}
 
 	/** The @font-face rules that preview the font pack on the phone. */
@@ -280,25 +310,13 @@ export class Studio {
 	}
 
 	/**
-	 * Restores the saved theme and loads Discord's palette. Call it from an event or `onSettled`, not a component body.
+	 * Loads Discord's palette. Call it from an event or `onSettled`, not a component body.
 	 * @param fetchText Reads a file from the playground's assets.
 	 */
 	async load(fetchText: FetchText): Promise<void> {
-		this.theme = storedTheme();
 		this.#fetchText = fetchText;
 		this.palette = await loadPalette(fetchText, this.appTheme);
 		this.#gradients[1](await loadGradientPresets(fetchText));
-	}
-
-	/** Saves the theme to localStorage. */
-	persist(): void {
-		const text = themeToml(this.theme);
-
-		try {
-			localStorage.setItem(THEME_KEY, JSON.stringify(text));
-		} catch {
-			// Storage full or blocked: the theme stays in memory.
-		}
 	}
 
 	/** Points the phone's icons at the pack's images. */
@@ -338,75 +356,80 @@ export class Studio {
 		}
 	}
 
-	/**
-	 * Replaces the theme with a built-in one and opens the builder.
-	 * @param id One of `BUILT_IN_THEMES`.
-	 * @param fetchText Reads a file from the playground's assets.
-	 */
-	async startFromTheme(id: string, fetchText: FetchText): Promise<void> {
-		const text = await fetchText(`themes/${id}.toml`);
-
-		if (!text) {
-			return;
+	addon(kind: VisualKind): Editable {
+		if (kind === 'theme') {
+			return this.theme;
 		}
 
-		this.theme = themeFromToml(text);
-		this.#view[1]((views) => ({ ...views, theme: 'form' }));
-	}
-
-	/** Clears the current mode's addon. */
-	reset(): void {
-		if (this.mode === 'theme') {
-			this.theme = emptyTheme();
+		if (kind === 'icon-pack') {
+			return this.iconPack;
 		}
 
-		if (this.mode === 'icon-pack') {
-			this.iconPack = emptyIconPack();
-		}
-
-		if (this.mode === 'font-pack') {
-			this.fontPack = emptyFontPack();
-		}
-
-		if (this.mode === 'emoji-pack') {
-			this.emojiPack = emptyEmojiPack();
-		}
+		return kind === 'font-pack' ? this.fontPack : this.emojiPack;
 	}
 
 	/**
-	 * Downloads the current mode's addon: a theme's TOML, or a pack's zip. A theme the client
-	 * would reject opens in the TOML view with its problems instead.
-	 * @returns Whether the addon was downloaded.
+	 * Everything that makes up the addon of a kind, as text that changes with every edit.
+	 * @param kind The kind.
+	 * @returns The text to compare.
 	 */
-	exportAddon(): boolean {
-		if (this.mode === 'theme' && this.themeProblems.length > 0) {
-			this.setView('toml');
+	signature(kind: VisualKind): string {
+		return JSON.stringify(this.addon(kind), withoutBytes);
+	}
 
-			return false;
+	/**
+	 * The addon of a kind as it's saved.
+	 * @param kind The kind.
+	 * @returns Its source and files.
+	 */
+	packed(kind: VisualKind): AddonSource {
+		if (kind === 'theme') {
+			return { source: themeToml(this.theme), files: [] };
 		}
 
-		if (this.mode === 'theme') {
-			download(
-				new Blob([themeToml(this.theme)], { type: 'application/toml' }),
-				`${themeTable(this.theme).id}.toml`,
-			);
-		} else if (this.mode === 'icon-pack') {
-			download(
-				zip(iconPackFiles(this.iconPack)),
-				`${slug(this.iconPack.name, 'my-icons')}.zip`,
-			);
-		} else if (this.mode === 'font-pack') {
-			download(
-				zip(fontPackFiles(this.fontPack)),
-				`${slug(this.fontPack.name, 'my-font')}.zip`,
-			);
-		} else if (this.mode === 'emoji-pack') {
-			download(
-				zip(emojiPackFiles(this.emojiPack)),
-				`${slug(this.emojiPack.name, 'my-emoji')}.zip`,
-			);
+		if (kind === 'icon-pack') {
+			return packed(iconPackFiles(this.iconPack));
 		}
 
-		return true;
+		return packed(
+			kind === 'font-pack' ? fontPackFiles(this.fontPack) : emojiPackFiles(this.emojiPack),
+		);
+	}
+
+	/**
+	 * Puts an addon on the phone and into its builder.
+	 * @param kind What it is.
+	 * @param content Its source and files; nothing puts an empty one there.
+	 */
+	wear(kind: VisualKind, content?: AddonSource): void {
+		if (kind === 'theme') {
+			this.theme = content ? themeFromToml(content.source) : emptyTheme();
+			this.themeText = themeToml(this.theme);
+			this.themeInvalid = false;
+		} else if (kind === 'icon-pack') {
+			this.iconPack = content ? iconPackFrom(content.source, content.files) : emptyIconPack();
+		} else if (kind === 'font-pack') {
+			this.fontPack = content ? fontPackFrom(content.source, content.files) : emptyFontPack();
+		} else {
+			this.emojiPack = content
+				? emojiPackFrom(content.source, content.files)
+				: emptyEmojiPack();
+		}
+	}
+
+	blank(kind: VisualKind): AddonSource {
+		if (kind === 'theme') {
+			return { source: themeToml(emptyTheme()), files: [] };
+		}
+
+		if (kind === 'icon-pack') {
+			return packed(iconPackFiles(emptyIconPack()));
+		}
+
+		return packed(
+			kind === 'font-pack'
+				? fontPackFiles(emptyFontPack())
+				: emojiPackFiles(emptyEmojiPack()),
+		);
 	}
 }

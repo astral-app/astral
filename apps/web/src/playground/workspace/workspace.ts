@@ -1,32 +1,58 @@
 import { createSignal, flush } from 'solid-js';
 
+import type { AddonKind, Author } from '~/addons/types';
 import { eraseDisk } from '~/playground/engine/phone-disk';
-import { neededApi } from '~/playground/engine/tools';
-import { download, slug } from '~/playground/export';
-import type { Session } from '~/playground/session';
+import { manifestProblems, parseToml } from '~/playground/engine/tools';
+import { download, slug, zip } from '~/playground/export';
 import { examples } from '~/playground/examples';
-import { readShared } from '~/playground/share';
-import { readRemix, type Remix } from './remix';
+import { fetchText, type Session } from '~/playground/session';
+import { readShared, sharedLink } from '~/playground/share';
+import { edit } from '~/playground/studio/editable';
+import { VISUAL_KINDS, type Studio, type VisualKind } from '~/playground/studio';
 
-import { collectionArchive, readCollection } from './archive';
-import { Collections, type OpenPlugin } from './collections';
+import {
+	buildAddon,
+	renamedSource,
+	type AddonContent,
+	type BuildOptions,
+	type BuiltAddon,
+} from './addon-files';
+import { projectArchive, readImport, type ImportedAddon, type PackedAddon } from './archive';
+import { Cloud } from './cloud';
 import { Dialogs } from './dialog-state';
 import { History } from './history';
-import { Cloud } from './cloud';
+import { erasePackFiles, readPackFiles, writePackFiles } from './pack-store';
+import { kindOf, Projects, type OpenAddon, type SavedAddon } from './projects';
+import { readRemix, type Remix } from './remix';
 
 const BLANK_PLUGIN = `astral.toasts.success("Hello", { content = "My plugin is running." })\n`;
 const SIDEBAR_KEY = 'astral.playground.sidebar';
-const DEFAULT_COLLECTION = 'My plugins';
+const OLD_THEME_KEY = 'astral.playground.theme';
+const SIDEBAR_MIN_WIDTH = 1180;
 const AUTOSAVE_MS = 500;
 
-export type Baseline = { title: string; source: string };
+export type NewAddonAnswer = { kind: AddonKind; name: string; project: string; start?: string };
+export type NewAddonRequest = { kind?: AddonKind; project?: string };
 
-/** Whether the sidebar was left open, defaulting to open. */
 function readSidebar(): boolean {
 	try {
-		return localStorage.getItem(SIDEBAR_KEY) !== 'hidden';
+		const stored = localStorage.getItem(SIDEBAR_KEY);
+
+		return stored ? stored !== 'hidden' : innerWidth >= SIDEBAR_MIN_WIDTH;
 	} catch {
 		return true;
+	}
+}
+
+function takeOldTheme(): string | undefined {
+	try {
+		const text = localStorage.getItem(OLD_THEME_KEY);
+
+		localStorage.removeItem(OLD_THEME_KEY);
+
+		return text ? (JSON.parse(text) as string) : undefined;
+	} catch {
+		return undefined;
 	}
 }
 
@@ -36,19 +62,36 @@ function messageOf(failure: unknown): string {
 	return failure instanceof Error ? failure.message : String(failure);
 }
 
-/** The saved plugins around the editor: which one is open, saving every edit to it, and every file action. */
+const THEME_DETAILS = ['id', 'name', 'version', 'description'];
+
+function isBlankTheme(source: string): boolean {
+	return Object.keys(parseToml(source)).every((key) => THEME_DETAILS.includes(key));
+}
+
+function isVisual(kind: AddonKind): kind is VisualKind {
+	return kind !== 'plugin';
+}
+
 export class Workspace {
-	readonly collections = new Collections();
+	readonly projects = new Projects();
 	readonly dialogs = new Dialogs();
-	readonly cloud = new Cloud(this.collections);
+	readonly cloud = new Cloud(this.projects);
 	readonly history = new History();
 	private readonly sidebarSignal = createSignal(readSidebar());
-	private readonly baselineSignal = createSignal<Baseline | null>(null);
+	private readonly draftSignal = createSignal<string | null>(null);
+	private readonly creatingSignal = createSignal<NewAddonRequest | null>(null);
+	private savedSignature = '';
+	private savedFiles = '';
+	private opening = 0;
+	private ranPlugin = false;
 	private pendingSave?: ReturnType<typeof setTimeout>;
 
-	constructor(private session: Session) {}
+	constructor(
+		private session: Session,
+		private studio: Studio,
+	) {}
 
-	/** @returns True while the sidebar shows the collections, false while it's a rail. */
+	/** @returns True while the sidebar shows the projects. */
 	get sidebar(): boolean {
 		return this.sidebarSignal[0]();
 	}
@@ -58,72 +101,246 @@ export class Workspace {
 		flush();
 	}
 
-	/** @returns The draft's title and the code it started from, until its first edit saves it. */
-	get baseline(): Baseline | null {
-		return this.baselineSignal[0]();
+	/** @returns The title of an addon that's in no project yet; its first edit saves it. */
+	get draft(): string | null {
+		return this.draftSignal[0]();
 	}
 
-	set baseline(value: Baseline | null) {
-		this.baselineSignal[1](() => value);
+	set draft(value: string | null) {
+		this.draftSignal[1](() => value);
 		flush();
+	}
+
+	/** @returns What the New addon dialog asks for, while it's open. */
+	get creating(): NewAddonRequest | null {
+		return this.creatingSignal[0]();
+	}
+
+	set creating(value: NewAddonRequest | null) {
+		this.creatingSignal[1](() => value);
+		flush();
+	}
+
+	/** @returns What the editor holds, as text that changes with every edit. */
+	get signature(): string {
+		const kind = this.studio.mode;
+
+		return isVisual(kind)
+			? `${kind}:${this.studio.signature(kind)}`
+			: `${kind}:${this.session.source}${JSON.stringify(this.session.flowPositions)}`;
 	}
 
 	/** @returns True when the editor has edits not saved yet. */
 	get dirty(): boolean {
-		const current = this.collections.current;
-
-		if (current) {
-			return (
-				this.session.source !== current.source ||
-				JSON.stringify(this.session.flowPositions) !==
-					JSON.stringify(current.positions ?? {})
-			);
-		}
-
-		return this.baseline !== null && this.session.source !== this.baseline.source;
+		return this.signature !== this.savedSignature;
 	}
 
-	/** @returns The open plugin's name, or the draft's. */
+	/** @returns The open addon's name, or the draft's. */
 	get title(): string {
-		return this.collections.current?.name ?? this.baseline?.title ?? 'Untitled';
+		const kind = this.studio.mode;
+
+		return isVisual(kind)
+			? this.studio.addon(kind).name
+			: (this.projects.current?.name ?? this.draft ?? 'Untitled');
 	}
 
-	/** Opens a shared link or the last saved plugin, saves on leaving, and starts sync. */
+	/** @returns The open addon's source: code, TOML or a pack's manifest. */
+	get source(): string {
+		return this.content().source;
+	}
+
+	/** @returns The authors the open addon credits besides its user. */
+	get authors(): Author[] {
+		return this.content().authors ?? [];
+	}
+
 	async start() {
 		addEventListener('pagehide', () => this.saveNow());
 		addEventListener('blur', () => this.saveNow());
-		await Promise.all([this.collections.load(), this.history.load()]);
+		await Promise.all([this.projects.load(), this.history.load()]);
+		this.adoptOldTheme();
 		void this.cloud.start();
 
 		const shared = await readShared();
 		const remix = await readRemix();
-		const current = this.collections.current;
+		const kind = this.takeRequestedKind();
+		const open = this.projects.open;
 
 		if (remix) {
-			this.remix(remix);
+			await this.remix(remix);
 		} else if (shared) {
-			this.collections.select(null);
-			flush();
-			this.session.open(shared.source, shared.positions);
-			this.baseline = { title: shared.title || 'Shared plugin', source: shared.source };
-		} else if (current) {
-			this.session.open(current.source, current.positions, current.authors, current.id);
+			await this.showDraft({
+				kind: shared.kind ?? 'plugin',
+				name: shared.title || 'Shared addon',
+				source: shared.source,
+				files: [],
+				positions: shared.positions,
+			});
+		} else if (kind && isVisual(kind)) {
+			const blank = this.studio.blank(kind);
+
+			await this.showDraft({ kind, name: '', ...blank });
+		} else if (open && this.projects.current) {
+			await this.show(open);
 		} else {
-			this.collections.select(null);
-			flush();
-			this.baseline = { title: Object.keys(examples)[0], source: this.session.source };
+			const [name, source] = Object.entries(examples)[0];
+
+			await this.showDraft({ kind: 'plugin', name, source, files: [] });
 		}
+	}
+
+	private takeRequestedKind(): AddonKind | undefined {
+		const url = new URL(location.href);
+		const mode = url.searchParams.get('mode');
+
+		if (!mode) {
+			return undefined;
+		}
+
+		url.searchParams.delete('mode');
+		history.replaceState(history.state, '', url);
+
+		return (['plugin', ...VISUAL_KINDS] as AddonKind[]).find((kind) => kind === mode);
+	}
+
+	private adoptOldTheme() {
+		const source = takeOldTheme();
+
+		if (!source || isBlankTheme(source)) {
+			return;
+		}
+
+		const theme = this.projects.addAddon(this.projects.home().id, {
+			kind: 'theme',
+			name: this.nameIn('theme', source),
+			source,
+		});
+
+		this.projects.wear('theme', theme?.id);
+	}
+
+	private nameIn(kind: VisualKind, source: string): string {
+		const name = /^name\s*=\s*"([^"]*)"/m.exec(source)?.[1];
+
+		return name || this.studio.addon(kind).name;
+	}
+
+	private async showDraft(content: ImportedAddon) {
+		const turn = (this.opening += 1);
+
+		this.projects.select(null);
+		this.put(content, `example:${content.name}`);
+		this.draft = content.name;
+		this.markSaved();
+		await this.dress(turn);
+	}
+
+	private async show(open: OpenAddon) {
+		const turn = (this.opening += 1);
+		const addon = this.projects.find(open);
+
+		if (!addon) {
+			return;
+		}
+
+		const files = await this.filesOf(addon);
+
+		if (turn !== this.opening) {
+			return;
+		}
+
+		this.projects.select(open);
+		this.draft = null;
+		this.put({ ...addon, kind: kindOf(addon), files }, addon.id);
+		this.markSaved();
+		await this.dress(turn);
+	}
+
+	private put(content: ImportedAddon, disk: string) {
+		if (isVisual(content.kind)) {
+			if (!this.ranPlugin) {
+				this.session.open('');
+			}
+
+			this.studio.wear(content.kind, content);
+		} else {
+			this.session.open(content.source, content.positions, content.authors, disk);
+		}
+
+		this.ranPlugin = true;
+		this.studio.mode = content.kind;
+		flush();
+	}
+
+	private async dress(turn: number) {
+		for (const kind of VISUAL_KINDS) {
+			if (kind === this.studio.mode) {
+				continue;
+			}
+
+			const worn = this.projects.wornAddon(kind);
+			const files = worn ? await this.filesOf(worn) : [];
+
+			if (turn !== this.opening) {
+				return;
+			}
+
+			this.studio.wear(kind, worn && { source: worn.source, files });
+			flush();
+		}
+	}
+
+	private async filesOf(addon: SavedAddon) {
+		return addon.files ? readPackFiles(addon.id) : [];
+	}
+
+	private markSaved() {
+		this.savedSignature = this.signature;
+		this.savedFiles = this.fileSignature();
+	}
+
+	private fileSignature(): string {
+		const kind = this.studio.mode;
+
+		return kind === 'plugin' || kind === 'theme'
+			? ''
+			: (this.studio.signature(kind).match(/blob:[^"]+/g) ?? []).join();
+	}
+
+	private content(): ImportedAddon {
+		const kind = this.studio.mode;
+
+		return isVisual(kind)
+			? {
+					kind,
+					name: this.title,
+					...this.studio.packed(kind),
+					authors: this.projects.current?.authors,
+				}
+			: {
+					kind,
+					name: this.title,
+					source: this.session.source,
+					files: [],
+					positions: this.session.flowPositions,
+					authors: this.session.authors,
+				};
+	}
+
+	private async contentOf(open: OpenAddon | null): Promise<ImportedAddon | undefined> {
+		if (!open || this.projects.open?.addon === open.addon) {
+			return this.content();
+		}
+
+		const addon = this.projects.find(open);
+
+		return addon && { ...addon, kind: kindOf(addon), files: await this.filesOf(addon) };
 	}
 
 	/** Saves, then goes to the Discord sign-in. */
 	signIn() {
 		this.saveNow();
-
-		const url = this.cloud.signInUrl();
-
-		this.baseline = null;
-		this.collections.select(this.collections.open);
-		location.assign(url);
+		location.assign(this.cloud.signInUrl());
 	}
 
 	/** Signs out of the astral account. */
@@ -135,7 +352,7 @@ export class Workspace {
 	async deleteOnline() {
 		const confirmed = await this.dialogs.confirm(
 			'Delete your online copy?',
-			'Collections in this browser stay.',
+			'Projects in this browser stay.',
 			'Delete',
 		);
 
@@ -151,7 +368,6 @@ export class Workspace {
 		}
 	}
 
-	/** Shows or hides the collections and remembers the choice. */
 	toggleSidebar() {
 		this.sidebar = !this.sidebar;
 
@@ -168,7 +384,6 @@ export class Workspace {
 		this.pendingSave = setTimeout(() => this.saveNow(), AUTOSAVE_MS);
 	}
 
-	/** Saves any edits now: into the open plugin, or a draft into the default collection as a new plugin. */
 	saveNow() {
 		clearTimeout(this.pendingSave);
 
@@ -176,193 +391,199 @@ export class Workspace {
 			return;
 		}
 
-		const open = this.collections.open;
+		const open = this.projects.open;
 
-		if (open) {
-			this.collections.save(open, this.session.source, this.session.flowPositions);
-			this.history.record(open.plugin, this.session.source);
-		} else {
+		if (!open) {
 			this.saveDraft(this.title);
-		}
-	}
 
-	/** Adds the draft to the default collection, making it if it's gone, and opens it there. */
-	private saveDraft(name: string) {
-		const home =
-			this.collections.collections.find((entry) => entry.name === DEFAULT_COLLECTION) ??
-			this.collections.createCollection(DEFAULT_COLLECTION);
-		const plugin = this.collections.addPlugin(
-			home.id,
-			name,
-			this.session.source,
-			this.session.flowPositions,
-		);
-
-		if (!plugin) {
 			return;
 		}
 
-		this.collections.select({ collection: home.id, plugin: plugin.id });
-		this.baseline = null;
-		this.session.keepAs(plugin.id);
+		const content = this.content();
+
+		this.projects.save(open, { ...content, files: content.files.length });
+
+		if (this.fileSignature() !== this.savedFiles) {
+			writePackFiles(open.addon, content.files);
+		}
+
+		this.history.record(open.addon, content.source);
+		this.markSaved();
 	}
 
 	/**
-	 * Opens a saved plugin in the editor.
-	 * @param open Where the plugin lives.
+	 * Saves the addon that's in no project yet into one, under its name.
+	 * @param name The name.
+	 * @param project The project's id, the open or first one by default.
 	 */
-	openPlugin(open: OpenPlugin) {
-		if (this.collections.open?.plugin === open.plugin) {
+	saveDraft(name: string, project = this.projects.home().id) {
+		const content = this.content();
+		const addon = this.store(project, { ...content, name: name || content.name });
+
+		if (!addon) {
+			return;
+		}
+
+		this.projects.select({ project, addon: addon.id });
+		this.draft = null;
+
+		const kind = this.studio.mode;
+
+		if (isVisual(kind)) {
+			edit(this.studio.addon(kind), (draft) => (draft.name = addon.name));
+			flush();
+		} else {
+			this.session.keepAs(addon.id);
+		}
+
+		this.markSaved();
+	}
+
+	private store(project: string, content: ImportedAddon): SavedAddon | undefined {
+		const name = this.projects.freeName(project, content.name);
+		const addon = this.projects.addAddon(project, {
+			...content,
+			name,
+			source: renamedSource(content.kind, content.source, name),
+			files: content.files.length,
+		});
+
+		if (addon && content.files.length > 0) {
+			writePackFiles(addon.id, content.files);
+		}
+
+		return addon;
+	}
+
+	/**
+	 * Opens a saved addon in its editor.
+	 * @param open Where the addon lives.
+	 */
+	async openAddon(open: OpenAddon) {
+		if (this.projects.open?.addon === open.addon) {
 			return;
 		}
 
 		this.saveNow();
-
-		const plugin = this.collections.find(open);
-
-		if (!plugin) {
-			return;
-		}
-
-		this.collections.select(open);
-		this.baseline = null;
-		this.session.open(plugin.source, plugin.positions, plugin.authors, plugin.id);
+		await this.show(open);
 	}
 
 	/**
-	 * Loads an example as a draft; its first edit saves it.
-	 * @param name The example's name.
-	 */
-	/**
-	 * Puts an earlier version back into the open plugin, keeping the current one as a version first.
+	 * Puts an earlier version back into the open addon, keeping the current one as a version first.
 	 * @param source The version's source.
 	 */
 	restoreVersion(source: string) {
-		const open = this.collections.open;
+		const open = this.projects.open;
 
 		if (!open) {
 			return;
 		}
 
-		this.history.record(open.plugin, this.session.source, true);
-		this.session.open(source, this.session.flowPositions, this.session.authors, open.plugin);
-		this.collections.save(open, source, this.session.flowPositions);
-		this.history.record(open.plugin, source, true);
-	}
+		const content = this.content();
 
-	openExample(name: string) {
-		this.saveNow();
-		this.collections.select(null);
-		this.session.loadExample(name);
-		flush();
-		this.baseline = { title: name, source: this.session.source };
+		this.history.record(open.addon, content.source, true);
+		this.put({ ...content, source }, open.addon);
+		this.projects.save(open, {
+			...content,
+			name: this.title,
+			source,
+			files: content.files.length,
+		});
+		this.history.record(open.addon, source, true);
+		this.markSaved();
 	}
 
 	/**
-	 * Copies a marketplace plugin into the default collection as a new project, keeping its authors, and opens it.
+	 * Copies a marketplace plugin into the open project, keeping its authors, and opens it.
 	 * @param remix The plugin's name, authors and code.
 	 */
-	remix(remix: Remix) {
-		this.saveNow();
+	async remix(remix: Remix) {
+		await this.add(this.projects.home().id, { kind: 'plugin', files: [], ...remix });
+	}
 
-		const home =
-			this.collections.collections.find((entry) => entry.name === DEFAULT_COLLECTION) ??
-			this.collections.createCollection(DEFAULT_COLLECTION);
-		const plugin = this.collections.addPlugin(
-			home.id,
-			remix.name,
-			remix.source,
-			{},
-			remix.authors,
-		);
+	private async add(project: string, content: ImportedAddon) {
+		const addon = this.store(project, content);
 
-		if (!plugin) {
-			return;
+		if (addon) {
+			await this.openAddon({ project, addon: addon.id });
 		}
-
-		this.collections.select({ collection: home.id, plugin: plugin.id });
-		this.baseline = null;
-		this.session.open(plugin.source, plugin.positions, plugin.authors, plugin.id);
 	}
 
 	/**
-	 * Adds a starter plugin to a collection and opens it.
-	 * @param collection The collection's id.
+	 * Makes the addon the New addon dialog asked for and opens it.
+	 * @param answer Its kind, name, project, and the example or theme it starts from.
 	 */
-	async newPlugin(collection: string) {
-		const answer = await this.dialogs.askName({
-			title: 'New plugin',
-			confirm: 'Create',
-			value: 'My plugin',
-		});
+	async create(answer: NewAddonAnswer) {
+		this.creating = null;
 
-		if (!answer) {
+		const { kind, name, project, start } = answer;
+
+		if (!isVisual(kind)) {
+			const source = (start && examples[start]) || BLANK_PLUGIN;
+
+			await this.add(project, { kind, name, source, files: [] });
+
 			return;
 		}
 
-		this.saveNow();
+		const theme = kind === 'theme' && start ? await fetchText(`themes/${start}.toml`) : '';
+		const blank = this.studio.blank(kind);
 
-		const plugin = this.collections.addPlugin(collection, answer.name, BLANK_PLUGIN);
-
-		if (!plugin) {
-			return;
-		}
-
-		this.collections.select({ collection, plugin: plugin.id });
-		this.baseline = null;
-		this.session.open(plugin.source, plugin.positions, plugin.authors, plugin.id);
+		await this.add(project, { kind, name, ...blank, source: theme || blank.source });
 	}
 
-	/** Asks for a name and adds an empty collection. */
-	async newCollection() {
+	async newProject() {
 		const answer = await this.dialogs.askName({
-			title: 'New collection',
+			title: 'New project',
 			confirm: 'Create',
-			value: 'New collection',
+			value: 'New project',
 		});
 
 		if (answer) {
-			this.collections.createCollection(answer.name);
+			this.projects.createProject(answer);
 		}
 	}
 
 	/**
-	 * Asks for a collection's new name.
-	 * @param id The collection's id.
+	 * Asks for a project's new name.
+	 * @param id The project's id.
 	 */
-	async renameCollection(id: string) {
-		const collection = this.collections.collection(id);
+	async renameProject(id: string) {
+		const project = this.projects.project(id);
 
-		if (!collection) {
+		if (!project) {
 			return;
 		}
 
 		const answer = await this.dialogs.askName({
-			title: 'Rename collection',
+			title: 'Rename project',
 			confirm: 'Rename',
-			value: collection.name,
+			value: project.name,
 		});
 
 		if (answer) {
-			this.collections.renameCollection(id, answer.name);
+			this.projects.renameProject(id, answer);
 		}
 	}
 
 	/**
-	 * Deletes a collection after asking; an open plugin in it stays in the editor as a draft.
-	 * @param id The collection's id.
+	 * Deletes a project after asking; an open addon in it stays in the editor as a draft.
+	 * @param id The project's id.
 	 */
-	async removeCollection(id: string) {
-		const collection = this.collections.collection(id);
+	async removeProject(id: string) {
+		const project = this.projects.project(id);
 
-		if (!collection) {
+		if (!project) {
 			return;
 		}
 
-		const count = collection.plugins.length;
+		const addons = [...project.addons];
+		const count = addons.length;
 		const confirmed = await this.dialogs.confirm(
-			`Delete ${collection.name}?`,
-			`Its ${count === 1 ? 'plugin goes' : `${count} plugins go`} too. Export it first to keep a copy.`,
+			`Delete ${project.name}?`,
+			count === 0
+				? 'It has no addons.'
+				: `Its ${count === 1 ? 'addon goes' : `${count} addons go`} too. Export it first to keep a copy.`,
 			'Delete',
 		);
 
@@ -370,78 +591,112 @@ export class Workspace {
 			return;
 		}
 
-		const wasOpen = this.collections.open?.collection === id;
-		const title = this.title;
+		this.leave(() => this.projects.removeProject(id));
 
-		this.collections.removeCollection(id);
-
-		if (wasOpen) {
-			this.baseline = { title, source: this.session.source };
+		for (const addon of addons) {
+			this.forget(addon.id);
 		}
 	}
 
-	/**
-	 * Asks for a plugin's new name.
-	 * @param open Where the plugin lives.
-	 */
-	async renamePlugin(open: OpenPlugin) {
-		const plugin = this.collections.find(open);
+	private leave(remove: () => void) {
+		const title = this.title;
 
-		if (!plugin) {
+		clearTimeout(this.pendingSave);
+		remove();
+
+		if (!this.projects.open && this.draft === null) {
+			this.draft = title;
+			this.markSaved();
+		}
+	}
+
+	private forget(addon: string) {
+		this.history.forget(addon);
+		erasePackFiles(addon);
+		void eraseDisk(addon).catch(() => undefined);
+	}
+
+	/**
+	 * Asks for an addon's new name.
+	 * @param open Where the addon lives.
+	 */
+	async renameAddon(open: OpenAddon) {
+		const addon = this.projects.find(open);
+
+		if (!addon) {
 			return;
 		}
 
 		const answer = await this.dialogs.askName({
-			title: 'Rename plugin',
+			title: 'Rename addon',
 			confirm: 'Rename',
-			value: plugin.name,
+			value: addon.name,
 		});
 
-		if (answer) {
-			this.collections.renamePlugin(open, answer.name);
+		if (!answer) {
+			return;
+		}
+
+		if (this.projects.open?.addon === open.addon) {
+			this.rename(answer);
+		} else {
+			this.projects.renameAddon(
+				open,
+				answer,
+				renamedSource(kindOf(addon), addon.source, answer),
+			);
 		}
 	}
 
 	/**
-	 * Names the plugin in the editor: renames the saved plugin, or saves the draft under the name.
+	 * Names the addon in the editor: renames the saved one, or saves the draft under the name.
 	 * @param name The new name; blank keeps the old one.
 	 */
 	rename(name: string) {
 		const trimmed = name.trim();
-		const open = this.collections.open;
+		const open = this.projects.open;
+		const kind = this.studio.mode;
 
 		if (!trimmed) {
 			return;
 		}
 
-		if (open) {
-			this.collections.renamePlugin(open, trimmed);
-		} else {
+		if (!open) {
 			this.saveDraft(trimmed);
+		} else if (isVisual(kind)) {
+			edit(this.studio.addon(kind), (draft) => (draft.name = trimmed));
+			flush();
+			this.saveNow();
+		} else {
+			this.projects.renameAddon(open, trimmed);
 		}
 	}
 
 	/**
-	 * Copies a plugin into its collection.
-	 * @param open Where the plugin lives.
+	 * Copies an addon into its project as `<name> copy`.
+	 * @param open Where the addon lives.
 	 */
-	duplicatePlugin(open: OpenPlugin) {
-		this.collections.duplicatePlugin(open);
+	async duplicateAddon(open: OpenAddon) {
+		const content = await this.contentOf(open);
+
+		if (content) {
+			this.store(open.project, { ...content, name: `${content.name} copy` });
+		}
 	}
 
 	/**
-	 * Deletes a plugin after asking; if it was open, it stays in the editor as a draft.
-	 * @param open Where the plugin lives.
+	 * Deletes an addon after asking; if it was open, it stays in the editor as a draft.
+	 * @param open Where the addon lives.
 	 */
-	async removePlugin(open: OpenPlugin) {
-		const plugin = this.collections.find(open);
+	async removeAddon(open: OpenAddon) {
+		const addon = this.projects.find(open);
 
-		if (!plugin) {
+		if (!addon) {
 			return;
 		}
 
 		const confirmed = await this.dialogs.confirm(
-			`Delete ${plugin.name}?`,
+			`Delete ${addon.name}?`,
 			"This can't be undone.",
 			'Delete',
 		);
@@ -450,54 +705,148 @@ export class Workspace {
 			return;
 		}
 
-		const wasOpen = this.collections.open?.plugin === open.plugin;
-		const name = plugin.name;
-
-		this.collections.removePlugin(open);
-		this.history.forget(open.plugin);
-		void eraseDisk(open.plugin).catch(() => undefined);
-
-		if (wasOpen) {
-			this.baseline = { title: name, source: this.session.source };
-		}
+		this.leave(() => this.projects.removeAddon(open));
+		this.forget(open.addon);
 	}
 
 	/**
-	 * Downloads a collection as a zip, saving the open plugin's latest edits first.
-	 * @param id The collection's id.
+	 * Keeps a theme or pack on the phone while other addons are edited, or takes it off.
+	 * @param open Where the addon lives.
 	 */
-	exportCollection(id: string) {
-		if (!this.collections.collection(id)) {
+	async toggleWorn(open: OpenAddon) {
+		const addon = this.projects.find(open);
+
+		if (!addon) {
 			return;
 		}
 
-		if (this.collections.open?.collection === id) {
-			this.saveNow();
-		}
+		const kind = kindOf(addon);
 
-		const collection = this.collections.collection(id);
-
-		if (!collection) {
-			return;
-		}
-
-		const archive = collectionArchive(collection, neededApi, (source) =>
-			this.session.permissionsOf(source),
-		);
-
-		download(archive, `${slug(collection.name)}.zip`);
+		this.projects.wear(kind, this.projects.worn[kind] === addon.id ? undefined : addon.id);
+		await this.dress(this.opening);
 	}
 
 	/**
-	 * Imports each file as a collection, telling the user about any that fail.
-	 * @param files Zip archives or `.lua` files.
+	 * The files of the addon in the editor, as astral installs them.
+	 * @param options The ID and description to publish it under.
+	 * @returns The built addon.
 	 */
-	async importFiles(files: File[]) {
+	built(options: Omit<BuildOptions, 'permissions'> = {}): BuiltAddon {
+		return this.build(this.content(), options);
+	}
+
+	private build(content: AddonContent, options: Omit<BuildOptions, 'permissions'> = {}) {
+		return buildAddon(content, {
+			...options,
+			permissions: (source) => this.session.permissionsOf(source),
+		});
+	}
+
+	/**
+	 * Downloads an addon: a theme's TOML, or a zip of its folder. A theme the client would reject
+	 * opens as TOML with its problems instead.
+	 * @param open Where the addon lives, or null for a draft.
+	 */
+	async exportAddon(open: OpenAddon | null) {
+		const content = await this.contentOf(open);
+
+		if (!content) {
+			return;
+		}
+
+		const built = this.build(content);
+
+		if (content.kind !== 'theme') {
+			download(
+				zip(built.files.map((file) => ({ ...file, name: `${built.id}/${file.name}` }))),
+				`${built.id}.zip`,
+			);
+
+			return;
+		}
+
+		const text = built.files[0].text ?? '';
+
+		if (manifestProblems('theme', built.id, text).length === 0) {
+			download(new Blob([text], { type: 'application/toml' }), built.main);
+
+			return;
+		}
+
+		if (open) {
+			await this.openAddon(open);
+		}
+
+		this.studio.setView('toml');
+	}
+
+	/**
+	 * Copies a link that opens an addon in another browser's studio.
+	 * @param open Where the addon lives, or null for a draft.
+	 */
+	async shareAddon(open: OpenAddon | null) {
+		const content = await this.contentOf(open);
+
+		if (!content) {
+			return;
+		}
+
+		const link = await sharedLink({
+			title: content.name,
+			kind: content.kind,
+			source: content.source,
+			positions: content.positions,
+		});
+
+		await navigator.clipboard.writeText(link);
+	}
+
+	/**
+	 * Downloads a project as a zip of every addon in it.
+	 * @param id The project's id.
+	 */
+	async exportProject(id: string) {
+		const project = this.projects.project(id);
+
+		if (!project) {
+			return;
+		}
+
+		const addons: PackedAddon[] = [];
+
+		for (const addon of project.addons) {
+			const content = await this.contentOf({ project: id, addon: addon.id });
+
+			if (content) {
+				addons.push({
+					kind: content.kind,
+					name: content.name,
+					positions: content.positions,
+					built: this.build(content),
+				});
+			}
+		}
+
+		download(projectArchive(project.name, addons), `${slug(project.name, 'my-addons')}.zip`);
+	}
+
+	/**
+	 * Imports each file: a whole project as a new one, a single addon into a project, telling the user about any that fail.
+	 * @param files Zip archives, `.lua` plugins or `.toml` themes.
+	 * @param project The project single addons join, the open or first one by default.
+	 */
+	async importFiles(files: File[], project = this.projects.home().id) {
 		for (const file of files) {
 			try {
-				const imported = await readCollection(file);
+				const imported = await readImport(file);
+				const target =
+					imported.project === undefined
+						? project
+						: this.projects.createProject(imported.project).id;
 
-				this.collections.importCollection(imported.name, imported.plugins);
+				for (const addon of imported.addons) {
+					this.store(target, addon);
+				}
 			} catch (failure) {
 				await this.dialogs.notify(`Couldn't import ${file.name}`, messageOf(failure));
 			}

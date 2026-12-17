@@ -1,4 +1,4 @@
-type WriteRequest = { name: string; text: string };
+type WriteRequest = { name: string; text?: string };
 type SyncAccessHandle = {
 	truncate(size: number): void;
 	write(bytes: Uint8Array, options: { at: number }): number;
@@ -18,6 +18,13 @@ let queue = Promise.resolve();
 
 async function write({ name, text }: WriteRequest): Promise<void> {
 	const directory = await navigator.storage.getDirectory();
+
+	if (text === undefined) {
+		await directory.removeEntry(name);
+
+		return;
+	}
+
 	const file = await directory.getFileHandle(name, { create: true });
 
 	if (!hasSyncAccess(file)) {

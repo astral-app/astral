@@ -1,7 +1,8 @@
-import { stringifyToml, type TomlTable } from '~/playground/engine/tools';
+import { parseToml, stringifyToml, type TomlTable } from '~/playground/engine/tools';
 import { slug, type ZipFile } from '~/playground/export';
+import type { AddonFile } from '~/playground/workspace/addon-files';
 
-import type { PackedFile } from './icon-pack';
+import { packedFile, type PackedFile } from './icon-pack';
 
 export type EmojiPack = {
 	name: string;
@@ -70,6 +71,37 @@ export function emojiImages(pack: EmojiPack): Record<string, string> {
 	}
 
 	return images;
+}
+
+function imagesIn(folder: string, files: AddonFile[]): Record<string, PackedFile> {
+	return Object.fromEntries(
+		files
+			.filter((file) => file.name.startsWith(folder))
+			.map((file) => [
+				emojiCodepoints(file.name.slice(folder.length)),
+				packedFile(file.name, file.bytes),
+			])
+			.filter(([codepoints]) => codepoints),
+	);
+}
+
+/**
+ * Reads an emoji pack back from its manifest and images.
+ * @param source The manifest.
+ * @param files The images, by their path in the pack.
+ * @returns The pack.
+ */
+export function emojiPackFrom(source: string, files: AddonFile[]): EmojiPack {
+	const table = parseToml<Partial<Pick<EmojiPack, 'name' | 'version' | 'description'>>>(source);
+	const empty = emptyEmojiPack();
+
+	return {
+		name: table.name ?? empty.name,
+		version: table.version ?? empty.version,
+		description: table.description ?? empty.description,
+		emoji: imagesIn('emoji/', files),
+		animated: imagesIn('animated/', files),
+	};
 }
 
 function emojiPackManifest(pack: EmojiPack): string {

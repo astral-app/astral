@@ -183,19 +183,23 @@
 	font: var(--pg-meta);
 }
 
-.pg-actions [data-slot='menu-item'] {
+.pg-actions :is([data-slot='menu-item'], [data-slot='menu-trigger']) {
 	height: 32px;
 	border-radius: var(--r-xs);
 	font: var(--pg-label);
 }
 
-.pg-actions [data-slot='menu-item'][data-danger],
+.pg-actions :is([data-slot='menu-item'], [data-slot='menu-trigger'])[data-danger],
 .pg-command-item[data-danger] {
 	color: var(--danger);
 }
 
+.pg-actions [data-slot='menu-trigger'] > svg:last-child {
+	margin-left: auto;
+}
+
 /* Each row leads with a muted icon in one column, brightening with the row; danger rows keep their red. */
-:is(.pg-actions [data-slot='menu-item'], .pg-command-item) > svg {
+:is(.pg-actions :is([data-slot='menu-item'], [data-slot='menu-trigger']), .pg-command-item) > svg {
 	flex: none;
 	width: 16px;
 	height: 16px;
@@ -203,7 +207,10 @@
 	transition: color 120ms var(--ease-out);
 }
 
-:is(.pg-actions [data-slot='menu-item'], .pg-command-item):is([data-highlighted], [data-danger])
+:is(.pg-actions :is([data-slot='menu-item'], [data-slot='menu-trigger']), .pg-command-item):is(
+		[data-highlighted],
+		[data-danger]
+	)
 	> svg {
 	color: currentColor;
 }

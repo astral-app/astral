@@ -20,12 +20,11 @@ import {
 	type Problem,
 	type RecordedTap,
 } from './engine/tools';
-import { download, manifest, slug, zip } from './export';
+import { download, manifest, slug } from './export';
 import { permissionsFor, permissionsMap } from './permissions';
 import type { GatewayDispatch } from './sim/gateway';
 import { parseGatewayFixture } from './sim/gateway-fixture';
 import { examples } from './examples';
-import { sharedLink } from './share';
 import { assetUrl } from './assets';
 import { cell } from './cell';
 import { appendPluginLines, type DeviceLogEntry, type PhoneLine } from './device-log';
@@ -385,19 +384,6 @@ export class Session {
 		}
 	}
 
-	async share(title: string): Promise<string> {
-		const link = await sharedLink({
-			title,
-			source: this.source,
-			positions: structuredClone(this.flowPositions),
-		});
-
-		history.replaceState(null, '', link);
-		await navigator.clipboard?.writeText(link).catch(() => {});
-
-		return link;
-	}
-
 	/**
 	 * Sends the plugin to a phone through `cargo astral dev bridge`.
 	 * @param name The plugin's name.
@@ -603,28 +589,6 @@ export class Session {
 		}
 	}
 
-	/**
-	 * The plugin as a folder for a repository, under the ID it will be published as.
-	 * @param name The plugin's name.
-	 * @param id The plugin ID.
-	 * @returns The manifest and main file, by their names in the folder.
-	 */
-	publishFiles(name: string, id: string, description?: string): { name: string; text: string }[] {
-		const built = manifest({
-			name,
-			id,
-			description,
-			api: neededApi(this.source),
-			permissions: this.permissionsOf(this.source),
-			authors: this.authors,
-		});
-
-		return [
-			{ name: 'manifest.toml', text: built.text },
-			{ name: 'main.lua', text: this.source },
-		];
-	}
-
 	/** The plugin as the phone loads it, without the permissions the studio denies. */
 	private addon() {
 		const permissions = this.permissionsOf(this.source).filter(
@@ -678,22 +642,5 @@ export class Session {
 		return missed.length > 0
 			? `Saved ${file} without ${[...new Set(missed)].join(', ')}: those have no name to repeat them by.`
 			: `Saved ${file}. Run it beside the exported addon with cargo astral e2e ${file}.`;
-	}
-
-	exportPlugin(name: string) {
-		const built = manifest({
-			name,
-			api: neededApi(this.source),
-			permissions: this.permissionsOf(this.source),
-			authors: this.authors,
-		});
-
-		download(
-			zip([
-				{ name: `${built.id}/manifest.toml`, text: built.text },
-				{ name: `${built.id}/main.lua`, text: this.source },
-			]),
-			`${built.id}.zip`,
-		);
 	}
 }

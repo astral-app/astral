@@ -1,18 +1,14 @@
 import { createSignal, flush } from 'solid-js';
 
-export type NameAnswer = { name: string; collection: string };
-export type CollectionOption = { id: string; name: string };
 export type NameRequest = {
 	title: string;
 	confirm: string;
 	value: string;
-	collections?: CollectionOption[];
-	collection?: string;
 };
 
 export type NameDialog = NameRequest & {
 	kind: 'name';
-	resolve: (answer: NameAnswer | null) => void;
+	resolve: (answer: string | null) => void;
 };
 export type ConfirmDialog = {
 	kind: 'confirm';
@@ -74,11 +70,11 @@ export class Dialogs {
 	}
 
 	/**
-	 * Asks for a name, and a collection when there's a choice.
+	 * Asks for a name.
 	 * @param request The title, button and starting values.
 	 * @returns The answer, or null when cancelled.
 	 */
-	askName(request: NameRequest): Promise<NameAnswer | null> {
+	askName(request: NameRequest): Promise<string | null> {
 		return this.show({ kind: 'name', ...request }, null);
 	}
 

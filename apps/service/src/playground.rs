@@ -114,6 +114,24 @@ fn alive(deleted: &BTreeMap<String, f64>, id: &str, updated: f64) -> bool {
     deleted.get(id).is_none_or(|removed| *removed < updated)
 }
 
+fn newest_copies(collections: &[Collection]) -> BTreeMap<String, (usize, f64)> {
+    let mut newest: BTreeMap<String, (usize, f64)> = BTreeMap::new();
+
+    for (place, collection) in collections.iter().enumerate() {
+        for plugin in &collection.plugins {
+            let entry = newest
+                .entry(plugin.id.clone())
+                .or_insert((place, plugin.updated));
+
+            if plugin.updated > entry.1 {
+                *entry = (place, plugin.updated);
+            }
+        }
+    }
+
+    newest
+}
+
 pub fn merge(incoming: &State, stored: &State, now_ms: f64) -> State {
     let mut deleted = stored.deleted.clone();
 
@@ -122,16 +140,22 @@ pub fn merge(incoming: &State, stored: &State, now_ms: f64) -> State {
         *entry = entry.max(*removed);
     }
 
-    let collections = merge_by_id(&incoming.collections, &stored.collections, merge_collection)
-        .into_iter()
-        .filter(|collection| alive(&deleted, &collection.id, collection.updated))
-        .map(|mut collection| {
-            collection
-                .plugins
-                .retain(|plugin| alive(&deleted, &plugin.id, plugin.updated));
-            collection
-        })
-        .collect();
+    let mut collections: Vec<_> =
+        merge_by_id(&incoming.collections, &stored.collections, merge_collection)
+            .into_iter()
+            .filter(|collection| alive(&deleted, &collection.id, collection.updated))
+            .collect();
+    let newest = newest_copies(&collections);
+
+    for (place, collection) in collections.iter_mut().enumerate() {
+        collection.plugins.retain(|plugin| {
+            alive(&deleted, &plugin.id, plugin.updated)
+                && newest
+                    .get(&plugin.id)
+                    .is_none_or(|(home, _)| *home == place)
+        });
+    }
+
     deleted.retain(|_, removed| *removed > now_ms - TOMBSTONE_MS);
 
     State {
