@@ -15,6 +15,7 @@ mod patching {
     use crate::memory;
 
     const TRAMPOLINE_SIZE: usize = 256;
+    const MAX_HOOKS_AHEAD: usize = 4;
 
     struct Installed {
         original: Vec<u8>,
@@ -29,10 +30,34 @@ mod patching {
     }
 
     #[cfg(target_arch = "aarch64")]
+    fn read_prologue(target: usize) -> [u32; crate::arm64::PATCH_WORDS] {
+        std::array::from_fn(|index| unsafe {
+            std::ptr::read_unaligned((target as *const u32).add(index))
+        })
+    }
+
+    #[cfg(target_arch = "aarch64")]
+    fn past_other_hooks(target: usize, own: &HashMap<usize, Installed>) -> usize {
+        std::iter::successors(Some(target), |at| {
+            if own.contains_key(at) {
+                return None;
+            }
+
+            crate::arm64::hooked_to(read_prologue(*at), *at as u64).map(|next| next as usize)
+        })
+        .take(MAX_HOOKS_AHEAD)
+        .last()
+        .unwrap_or(target)
+    }
+
+    #[cfg(not(target_arch = "aarch64"))]
+    fn past_other_hooks(target: usize, _: &HashMap<usize, Installed>) -> usize {
+        target
+    }
+
+    #[cfg(target_arch = "aarch64")]
     fn prepare(target: usize, replacement: usize) -> Result<(Vec<u8>, Vec<u8>, usize), String> {
-        let prologue: Vec<u32> = (0..crate::arm64::PATCH_WORDS)
-            .map(|index| unsafe { std::ptr::read_unaligned((target as *const u32).add(index)) })
-            .collect();
+        let prologue = read_prologue(target);
         let trampoline = memory::allocate(TRAMPOLINE_SIZE).ok_or("Failed to map a trampoline")?;
         let relocated = words(&crate::arm64::relocate(&prologue, target as u64));
         memory::write_fresh(trampoline, &relocated);
@@ -65,6 +90,7 @@ mod patching {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let hooks = hooks.get_or_insert_with(HashMap::new);
+        let target = past_other_hooks(target, hooks);
 
         if hooks.contains_key(&target) {
             return Err(format!("{target:#x} is already hooked"));
@@ -91,7 +117,11 @@ mod patching {
         let mut hooks = HOOKS
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let Some(installed) = hooks.as_mut().and_then(|hooks| hooks.remove(&target)) else {
+        let Some(hooks) = hooks.as_mut() else {
+            return false;
+        };
+        let target = past_other_hooks(target, hooks);
+        let Some(installed) = hooks.remove(&target) else {
             return false;
         };
 

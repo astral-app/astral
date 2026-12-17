@@ -1,4 +1,4 @@
-use astral_hook::arm64::{absolute_jump, relocate};
+use astral_hook::arm64::{absolute_jump, hooked_to, relocate};
 
 const FROM: u64 = 0x7000_1000;
 
@@ -133,4 +133,29 @@ mod execution {
             assert_eq!(call(trampoline), expected);
         }
     }
+}
+
+#[test]
+fn hooks_of_other_frameworks_are_followed_to_where_they_lead() {
+    let page_and_offset = [0x9000_0011, 0x9101_0231, 0xd61f_0220, 0xd503_201f];
+    let near = [0x1400_0010, 0xd503_201f, 0xd503_201f, 0xd503_201f];
+
+    assert_eq!(
+        hooked_to(absolute_jump(0x7111_2222_3333), FROM),
+        Some(0x7111_2222_3333)
+    );
+    assert_eq!(hooked_to(page_and_offset, FROM), Some(FROM + 0x40));
+    assert_eq!(hooked_to(near, FROM), Some(FROM + 0x40));
+}
+
+#[test]
+fn an_untouched_function_is_not_taken_for_a_hook() {
+    assert_eq!(
+        hooked_to([0xa9bf_7bfd, 0x9100_03fd, 0xd100_43ff, 0xf900_0be0], FROM),
+        None
+    );
+    assert_eq!(
+        hooked_to([0x9000_0010, 0x9101_0210, 0xf940_0211, 0xd61f_0220], FROM),
+        None
+    );
 }
