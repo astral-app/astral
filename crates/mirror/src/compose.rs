@@ -23,6 +23,7 @@ const FIRST_NODE: i32 = 1_500_000_000;
 const FALLBACK_CHANNEL: &str = "chat";
 const VOICE_BUTTON: &str = "Record Voice Message";
 const SEND_BUTTON: &str = "send";
+const MENTION_COLOR: &str = "#a9bbffff";
 const SEND_SIZE: f64 = 36.0;
 pub const ME: &str = "me";
 
@@ -141,6 +142,46 @@ impl Composer<'_> {
 
         for (node, props) in myself::changes(self.tree, me) {
             self.update(Some(node), &props);
+        }
+    }
+
+    fn notifications(&mut self) {
+        if named(self.tree, "inbox.title").is_none() {
+            return;
+        }
+
+        let name = match &self.view.me {
+            Some(me) => me.person.name.clone(),
+            None => myself::NAME.to_owned(),
+        };
+
+        for shown in of_kind(self.tree, "text") {
+            let Some([mention, rest @ ..]) = shown["props"]["spans"].as_array().map(Vec::as_slice)
+            else {
+                continue;
+            };
+
+            if mention["color"] != MENTION_COLOR {
+                continue;
+            }
+
+            let said: String = rest
+                .iter()
+                .filter_map(|span| span["text"].as_str())
+                .collect();
+            let spans = vec![
+                Prop::Map(vec![
+                    ("text", format!("@{name}").into()),
+                    ("weight", 500.into()),
+                    ("color", ink::MENTION.into()),
+                    ("scale", 0.875.into()),
+                ]),
+                Prop::Map(vec![
+                    ("text", format!(" {}", said.trim_start()).into()),
+                    ("color", ink::MUTED.into()),
+                ]),
+            ];
+            self.update(Some(shown), &[("spans", Prop::List(spans))]);
         }
     }
 
@@ -643,6 +684,7 @@ pub fn compose(
     };
 
     composer.myself();
+    composer.notifications();
     composer.badges();
     composer.someone();
     composer.message_menu();

@@ -4,7 +4,7 @@ use crate::node::Prop;
 use crate::snapshot::Profile;
 use serde_json::Value;
 
-const NAME: &str = "Nova";
+pub const NAME: &str = "Nova";
 const USERNAME: &str = "nova";
 const DECORATION: &str = "/collectibles-shop/1346499610830573669/";
 const NAMEPLATE: &str = "/collectibles-shop/1511110865053810779/";
