@@ -49,6 +49,8 @@ pub fn on_retry(retry: fn()) {
 }
 
 const PREFETCH_LIMIT: usize = 64;
+const GUILD_LIST_QUERY: &str = "SELECT k, json_extract(v, '$.properties.name') FROM guilds \
+     WHERE json_type(v, '$.properties') = 'object' LIMIT 512";
 const GUILD_FIELDS: [&str; 4] = ["properties", "roles", "emojis", "stickers"];
 const MEMBER_FIELDS: [&str; 6] = [
     "roles",
@@ -1076,34 +1078,18 @@ impl State {
     }
 
     fn guilds(&mut self) -> Value {
-        let ids: Vec<String> = {
-            let Some(database) = self.database() else {
-                return json!([]);
-            };
-
-            let mut statement = database.prepare("SELECT k FROM guilds", &[]);
-            let mut ids = Vec::new();
-
-            while statement.step() == sqlite::ROW {
-                let text = statement.text(0);
-
-                if !text.is_empty() {
-                    ids.push(unpadded(&String::from_utf8_lossy(&text)));
-                }
-            }
-
-            ids
-        };
-
         let mut list = Vec::new();
 
-        for id in ids {
-            if list.len() >= 512 {
-                break;
-            }
+        if let Some(database) = self.database() {
+            let mut statement = database.prepare(GUILD_LIST_QUERY, &[]);
 
-            if let Some(found) = self.guild(&id) {
-                list.push(json!({"id": found["id"], "name": found["name"]}));
+            while statement.step() == sqlite::ROW {
+                let id = unpadded(&String::from_utf8_lossy(&statement.text(0)));
+
+                if snowflake(&id) {
+                    let name = String::from_utf8_lossy(&statement.text(1)).into_owned();
+                    list.push(json!({"id": id, "name": name}));
+                }
             }
         }
 

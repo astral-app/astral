@@ -13,7 +13,7 @@ use crate::support::os::OsStrExt;
 #[cfg(unix)]
 const FILE: &str = "plugin-trace";
 
-const MAGIC: [u8; 8] = *b"astrltr2";
+const MAGIC: [u8; 8] = *b"astrltr3";
 const MAX_DEPTH: usize = 16;
 
 #[repr(C)]
@@ -23,7 +23,8 @@ struct Record {
     active: [u8; 128],
     last: [u8; 128],
     stage: [u8; 64],
-    running: [u8; 3776],
+    running: [u8; 3768],
+    away: [u8; 8],
 }
 
 const _: () = assert!(core::mem::size_of::<Record>() == 4112);
@@ -35,6 +36,7 @@ struct Previous {
     last: Vec<u8>,
     stage: Vec<u8>,
     running: Vec<Vec<u8>>,
+    away: bool,
 }
 
 struct Trace {
@@ -60,6 +62,7 @@ pub struct AstralPreviousSession {
     pub last: AstralRustString,
     pub stage: AstralRustString,
     pub running: AstralRustString,
+    pub away: c_int,
 }
 
 fn identifier_character(character: u8) -> bool {
@@ -133,6 +136,7 @@ fn read(record: &Record) -> Option<Previous> {
         last: field(&record.last),
         stage: stage_field(&record.stage),
         running: list(&record.running),
+        away: record.away[0] != 0,
     };
 
     (!session.active.is_empty() || !session.last.is_empty() || !session.running.is_empty())
@@ -155,6 +159,7 @@ fn give(previous: Option<Previous>, into: *mut AstralPreviousSession) -> c_int {
             last: AstralRustString::new(previous.last),
             stage: AstralRustString::new(previous.stage),
             running: AstralRustString::list(&previous.running),
+            away: c_int::from(previous.away),
         };
     }
 
@@ -302,6 +307,12 @@ pub extern "C" fn astral_trace_leave() {
     if let Some(record) = unsafe { trace.record.as_mut() } {
         put(&mut record.active, &outer);
         put(&mut record.stage, &outer_stage);
+    }
+}
+
+pub fn set_away(away: bool) {
+    if let Some(record) = unsafe { lock().record.as_mut() } {
+        record.away[0] = u8::from(away);
     }
 }
 

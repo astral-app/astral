@@ -33,6 +33,7 @@ struct PreviousSession {
     active: String,
     stage: String,
     running: Value,
+    away: bool,
 }
 
 fn empty_session() -> AstralPreviousSession {
@@ -42,6 +43,7 @@ fn empty_session() -> AstralPreviousSession {
         last: AstralRustString::new(Vec::new()),
         stage: AstralRustString::new(Vec::new()),
         running: AstralRustString::new(Vec::new()),
+        away: 0,
     }
 }
 
@@ -60,6 +62,7 @@ fn adopt(session: AstralPreviousSession) -> PreviousSession {
                 .map(|name| json!(name))
                 .collect(),
         ),
+        away: session.away != 0,
     }
 }
 
@@ -79,7 +82,10 @@ pub fn open_trace(state: &str, now: i64) -> OpenedSession {
 }
 
 pub fn record_unexpected_exit(opened: OpenedSession) {
-    let Some(session) = opened.0.filter(|session| !session.active.is_empty()) else {
+    let Some(session) = opened
+        .0
+        .filter(|session| !session.active.is_empty() && !session.away)
+    else {
         return;
     };
 
