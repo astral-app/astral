@@ -1,0 +1,182 @@
+import { For, Show, createMemo, createSignal, onSettled } from 'solid-js';
+
+import type { Session } from './session';
+
+import { Button } from '~/ui';
+import {
+	type Moment,
+	type PastScreen,
+	causeText,
+	joinMoments,
+	momentLines,
+	momentTime,
+	shortValue,
+} from './journal';
+
+const REFRESH_MS = 500;
+
+/**
+ * Everything that happened on the phone, each with the screen it led to.
+ * @param props The session, and the addon's name for saved scenarios.
+ * @returns The panel.
+ */
+export function HistoryPanel(props: { session: Session; title: string }) {
+	const [moments, setMoments] = createSignal<Moment[]>([]);
+	const [chosen, setChosen] = createSignal<number | null>(null);
+	const [past, setPast] = createSignal<PastScreen | null>(null);
+	const [from, setFrom] = createSignal(0);
+	const control = props.session.control;
+	const shown = () => (control.phone.past ? past() : null);
+	const newestFirst = createMemo(() => moments().toReversed());
+	const lines = createMemo(() => {
+		const index = moments().findIndex((moment) => moment.id === chosen());
+
+		return index < 0
+			? []
+			: momentLines(moments()[index], moments()[index + 1], control.activity.entries);
+	});
+
+	async function refresh() {
+		if (!control.phone.on || document.hidden) {
+			return;
+		}
+
+		const known = moments();
+		const last = known.at(-1)?.id ?? 0;
+		const listed = await control.journal(Math.max(0, last - 1)).catch(() => null);
+
+		if (!listed) {
+			return;
+		}
+
+		const newest = listed.at(-1)?.id ?? 0;
+
+		setMoments(newest < last ? [] : joinMoments(known, listed));
+	}
+
+	async function look(moment: Moment) {
+		setChosen(moment.id);
+		setPast(await control.look(moment.id));
+	}
+
+	function leave() {
+		setChosen(null);
+		setPast(null);
+		control.phone.recall(null);
+	}
+
+	async function save() {
+		props.session.deviceNotice = await props.session.saveScenario(props.title, from());
+	}
+
+	onSettled(() => {
+		void refresh();
+		const timer = setInterval(() => void refresh(), REFRESH_MS);
+
+		return () => {
+			clearInterval(timer);
+			control.phone.recall(null);
+		};
+	});
+
+	return (
+		<div class='history-panel'>
+			<div class='console-row'>
+				<Show
+					when={shown()}
+					fallback={<span class='console-muted'>Pick a moment to see its screen.</span>}
+				>
+					<Button size='sm' onClick={leave}>
+						Back to now
+					</Button>
+				</Show>
+				<button
+					class='console-fire'
+					type='button'
+					data-variant='secondary'
+					data-size='sm'
+					title='Start the saved scenario at what happens next'
+					onClick={() => setFrom(moments().at(-1)?.id ?? 0)}
+				>
+					{from() > 0 ? 'Recording, start again' : 'Record from here'}
+				</button>
+				<button
+					class='console-fire history-save'
+					type='button'
+					data-variant='secondary'
+					data-size='sm'
+					title='A file that cargo astral e2e runs on a phone or in CI'
+					onClick={() => void save()}
+				>
+					Save as scenario
+				</button>
+			</div>
+			<For
+				each={newestFirst()}
+				keyed={(moment) => moment.id}
+				fallback={<div class='console-empty'>Nothing happened yet.</div>}
+			>
+				{(moment) => (
+					<div class={['history-moment', { chosen: moment().id === chosen() }]}>
+						<button
+							type='button'
+							class='console-row history-row'
+							aria-pressed={moment().id === chosen() ? 'true' : 'false'}
+							onClick={() => void look(moment())}
+						>
+							<span class='console-muted history-time'>{momentTime(moment())}</span>
+							<span class='history-title'>{causeText(moment().cause)}</span>
+							<Show when={moment().changed > 0}>
+								<span class='console-muted'>{moment().changed} changed</span>
+							</Show>
+						</button>
+						<Show when={moment().id === chosen() && shown()}>
+							{(screen) => (
+								<>
+									<For each={lines()}>
+										{(line) => (
+											<div class='timeline-entry'>
+												<span
+													class={[
+														'timeline-kind',
+														`timeline-${line.kind}`,
+													]}
+												>
+													{line.kind}
+												</span>
+												<code>{line.text}</code>
+											</div>
+										)}
+									</For>
+									<For each={screen().changes}>
+										{(change) => (
+											<div class='timeline-entry'>
+												<span class='timeline-kind'>{change.kind}</span>
+												<code>
+													{change.label}
+													<For each={Object.entries(change.props ?? {})}>
+														{([name, [before, after]]) => (
+															<span class='history-change'>
+																{name}: {shortValue(before)} →{' '}
+																{shortValue(after)}
+															</span>
+														)}
+													</For>
+												</code>
+											</div>
+										)}
+									</For>
+									<Show when={screen().count > screen().changes.length}>
+										<div class='timeline-entry console-muted'>
+											and {screen().count - screen().changes.length} more
+										</div>
+									</Show>
+								</>
+							)}
+						</Show>
+					</div>
+				)}
+			</For>
+		</div>
+	);
+}

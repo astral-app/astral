@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use astral_phone::{Frame, Network, Setup, Simulator, Touch};
+use astral_phone::{Frame, Input, Network, Setup, Simulator, Touch, write_scenario};
 use serde_json::{Value, json};
 
 const WAIT: Duration = Duration::from_secs(5);
@@ -1304,4 +1304,91 @@ fn pressing_a_mention_opens_the_person() {
     run.tick();
 
     assert_eq!(run.frame().route, "profile");
+}
+
+fn journal_of(run: &mut Run) -> Vec<Value> {
+    run.simulator
+        .journal()
+        .list(0)
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+}
+
+fn settle(run: &mut Run) {
+    std::thread::sleep(Duration::from_millis(300));
+    run.tick();
+}
+
+#[test]
+fn the_journal_goes_back_to_what_was_on_the_screen() {
+    let mut run = start(None, "usual");
+    run.simulator.keep_journal(true);
+    settle(&mut run);
+    let composer = run.named("composer");
+    run.simulator.happen(Input::Type {
+        node: composer,
+        text: "hello".into(),
+    });
+    run.tick();
+    let send = run.named("send");
+    run.simulator.happen(Input::Tap { nodes: vec![send] });
+    settle(&mut run);
+
+    let moments = journal_of(&mut run);
+    let kinds: Vec<_> = moments
+        .iter()
+        .map(|moment| moment["cause"]["kind"].as_str().unwrap_or_default())
+        .collect();
+    assert_eq!(&kinds[..3], ["phone", "type", "tap"]);
+    assert_eq!(moments[2]["cause"]["control"]["identifier"], "send");
+
+    let typed = moments[1]["id"].as_u64().expect("an id");
+    let past = run.simulator.journal().look(typed).expect("a screen");
+    assert!(
+        past["frame"]["tree"]
+            .to_string()
+            .contains("\"value\":\"hello\"")
+    );
+    assert!(
+        past["changes"]
+            .to_string()
+            .contains("\"value\":[\"\",\"hello\"]")
+    );
+    assert!(!run.frame().tree.to_string().contains("\"value\":\"hello\""));
+}
+
+#[test]
+fn the_journal_becomes_a_scenario() {
+    let mut run = start(None, "usual");
+    run.simulator.back();
+    run.tick();
+    run.simulator.keep_journal(true);
+    settle(&mut run);
+
+    for name in ["you_bar_profile_button", "you_tab_settings_button"] {
+        let node = run.named(name);
+        run.simulator.happen(Input::Tap { nodes: vec![node] });
+        settle(&mut run);
+    }
+
+    run.simulator.happen(Input::Back);
+    settle(&mut run);
+    let written = write_scenario(run.simulator.journal(), "walk", "studio-probe", 0, u64::MAX);
+    assert_eq!(written.missed, Vec::<String>::new());
+    let steps: Vec<_> = written
+        .text
+        .lines()
+        .filter(|line| line.contains(" = "))
+        .collect();
+    assert_eq!(
+        steps[..3],
+        [
+            "name = \"walk\"",
+            "push = \"studio-probe\"",
+            "press = \"you_bar_profile_button\"",
+        ]
+    );
+    assert!(steps.contains(&"press = \"Back\""));
+    assert!(steps.contains(&"press = \"you_tab_settings_button\""));
 }

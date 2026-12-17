@@ -8,6 +8,7 @@ import { SimulatedPhone, type PhoneEffect, type PhoneFile } from './engine/phone
 import { belongsTo, sourceLine, type PhoneLine } from './device-log';
 import { cell } from './cell';
 import { displaySize } from './phone-size';
+import type { Moment, PastScreen, WrittenScenario } from './journal';
 import type { PhonePlatform } from './session';
 import type { WorldFacts } from './world-panel';
 
@@ -169,6 +170,48 @@ export class PhoneControl {
 	 */
 	world(): Promise<WorldFacts> {
 		return this.phone.tool<WorldFacts>('phone_facts', null);
+	}
+
+	/**
+	 * Reads what happened on the phone.
+	 * @param after The moment to read on from, or 0 for everything.
+	 * @returns The moments after it, oldest first.
+	 */
+	journal(after: number): Promise<Moment[]> {
+		return this.phone.tool<Moment[]>('phone_journal', { kind: 'list', after });
+	}
+
+	/**
+	 * Shows the screen as it was at a moment.
+	 * @param moment The moment.
+	 * @returns The screen and how it changed, or null when it is forgotten.
+	 */
+	async look(moment: number): Promise<PastScreen | null> {
+		const past = await this.phone.tool<PastScreen | null>('phone_journal', {
+			kind: 'look',
+			moment,
+		});
+
+		this.phone.recall(past?.frame ?? null);
+
+		return past;
+	}
+
+	/**
+	 * Writes what happened as a scenario for `cargo astral e2e`.
+	 * @param name The scenario's name.
+	 * @param folder The exported addon's folder.
+	 * @param from The moment to start after.
+	 * @returns Its text and the moments it cannot repeat.
+	 */
+	scenario(name: string, folder: string, from: number): Promise<WrittenScenario> {
+		return this.phone.tool<WrittenScenario>('phone_journal', {
+			kind: 'scenario',
+			name,
+			folder,
+			from,
+			to: Number.MAX_SAFE_INTEGER,
+		});
 	}
 
 	/**

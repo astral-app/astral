@@ -5,7 +5,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use astral_core::network::event_stream::Parser;
 use astral_core::network::http;
 use astral_core::support::base64::decode_base64;
-use astral_phone::{Network, Setup, Simulator, Touch};
+use astral_phone::{Input, Setup, Simulator, write_scenario};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -19,52 +19,6 @@ const VERSION: &str = include_str!("../../../version.txt");
 static PHONE: Mutex<Option<Simulator>> = Mutex::new(None);
 static HTTP: Mutex<Vec<Value>> = Mutex::new(Vec::new());
 static STREAMS: Mutex<Option<HashMap<u64, Parser>>> = Mutex::new(None);
-
-#[derive(Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-enum Happened {
-    Tap {
-        nodes: Vec<i32>,
-    },
-    Link {
-        node: i32,
-        link: String,
-        text: String,
-    },
-    Hold {
-        nodes: Vec<i32>,
-    },
-    Type {
-        node: i32,
-        text: String,
-    },
-    Submit {
-        node: i32,
-    },
-    Slide {
-        node: i32,
-        value: f64,
-    },
-    Dismiss {
-        node: i32,
-    },
-    Back,
-    Reply {
-        message: String,
-    },
-    Open {
-        route: String,
-    },
-    Capture {
-        cut: usize,
-    },
-    Network {
-        mode: Network,
-    },
-    Theme {
-        theme: String,
-    },
-}
 
 fn locked<T>(mutex: &'static Mutex<T>) -> MutexGuard<'static, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -126,7 +80,8 @@ pub fn start(input: &str) -> Result<Value, String> {
 
     connect_network();
     astral_core::lua::host::activity::record(true);
-    let simulator = Simulator::start(setup, ask_page)?;
+    let mut simulator = Simulator::start(setup, ask_page)?;
+    simulator.keep_journal(true);
     *locked(&PHONE) = Some(simulator);
 
     Ok(astral_core::lua::host::plugin_list())
@@ -143,49 +98,10 @@ pub fn add_screen(name: &str, bytes: &[u8]) -> Result<(), String> {
     }
 }
 
-fn happen(simulator: &mut Simulator, happened: Happened) -> bool {
-    match happened {
-        Happened::Tap { nodes } => simulator.touch(&nodes, Touch::Tap),
-        Happened::Hold { nodes } => simulator.touch(&nodes, Touch::Hold),
-        Happened::Link { node, link, text } => simulator.tap_link(node, &link, &text),
-        Happened::Type { node, text } => {
-            simulator.type_into(node, &text);
-            true
-        }
-        Happened::Submit { node } => {
-            simulator.submit(node);
-            true
-        }
-        Happened::Slide { node, value } => simulator.slide(node, value),
-        Happened::Dismiss { node } => {
-            simulator.dismiss(node);
-            true
-        }
-        Happened::Back => simulator.back(),
-        Happened::Reply { message } => {
-            simulator.reply_to(&message);
-            true
-        }
-        Happened::Open { route } => simulator.visit(&route),
-        Happened::Capture { cut } => {
-            simulator.open_captured(cut);
-            true
-        }
-        Happened::Theme { theme } => {
-            simulator.set_theme(&theme);
-            true
-        }
-        Happened::Network { mode } => {
-            simulator.set_network(mode);
-            true
-        }
-    }
-}
-
 pub fn event(input: &str) -> Result<Value, String> {
-    let happened: Happened = parsed(input)?;
+    let input: Input = parsed(input)?;
 
-    with_phone(|simulator| happen(simulator, happened)).map(Value::Bool)
+    with_phone(|simulator| simulator.happen(input)).map(Value::Bool)
 }
 
 pub fn tick(input: &str) -> Result<Value, String> {
@@ -265,4 +181,40 @@ pub fn act(input: &str) -> Result<Value, String> {
 
 pub fn facts() -> Result<Value, String> {
     with_phone(|simulator| simulator.facts())
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum Recall {
+    List {
+        after: u64,
+    },
+    Look {
+        moment: u64,
+    },
+    Scenario {
+        name: String,
+        folder: String,
+        from: u64,
+        to: u64,
+    },
+}
+
+pub fn journal(input: &str) -> Result<Value, String> {
+    let recall: Recall = parsed(input)?;
+
+    with_phone(|simulator| {
+        let journal = simulator.journal();
+
+        match recall {
+            Recall::List { after } => journal.list(after),
+            Recall::Look { moment } => journal.look(moment).unwrap_or_default(),
+            Recall::Scenario {
+                name,
+                folder,
+                from,
+                to,
+            } => json!(write_scenario(journal, &name, &folder, from, to)),
+        }
+    })
 }

@@ -933,7 +933,10 @@ export function PhoneScreen(props: PhoneScreenProps) {
 
 	onCleanup(
 		phone.onFrame((frame) => {
-			show(frame);
+			if (!phone.past) {
+				show(frame);
+			}
+
 			requestAnimationFrame(() => phone.drawn());
 		}),
 	);
@@ -966,6 +969,18 @@ export function PhoneScreen(props: PhoneScreenProps) {
 	if (phone.frame) {
 		show(phone.frame);
 	}
+
+	createEffect(
+		() => phone.past,
+		(past, before) => {
+			const shown = past ?? phone.frame;
+
+			if (shown && (past || before)) {
+				finishMove();
+				startOver(shown);
+			}
+		},
+	);
 
 	createEffect(
 		() => phone.on,

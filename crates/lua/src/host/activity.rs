@@ -66,6 +66,10 @@ pub fn record(on: bool) {
     RECORDING.store(on, Ordering::Relaxed);
 }
 
+pub fn latest() -> u64 {
+    locked().as_ref().map_or(0, |activity| activity.last_id)
+}
+
 pub fn clear() {
     if let Some(activity) = locked().as_mut() {
         activity.began = Instant::now();

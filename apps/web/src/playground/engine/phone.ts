@@ -45,12 +45,24 @@ const ENGINE_URL = '/playground/preview.wasm';
 const SCREENS_URL = '/screens';
 const RESTART_AFTER_MS = 8000;
 const SAVE_WITHIN_MS = 1000;
+const TOUCHES = new Set<Happened['kind']>([
+	'tap',
+	'hold',
+	'link',
+	'type',
+	'submit',
+	'slide',
+	'dismiss',
+	'back',
+	'reply',
+]);
 
 /** A simulated phone: Discord's screens with astral's real core running in a worker of its own. */
 export class SimulatedPhone {
 	#frame = cell<PhoneFrame | null>(null);
 	#failure = cell<string | null>(null);
 	#on = cell(false);
+	#past = cell<PhoneFrame | null>(null);
 	private worker?: Worker;
 	private nextId = 0;
 	private pending = new Map<number, Waiting>();
@@ -60,6 +72,11 @@ export class SimulatedPhone {
 
 	get frame() {
 		return this.#frame.get();
+	}
+
+	/** The screen of the past being looked at, when one is. */
+	get past() {
+		return this.#past.get();
 	}
 
 	get failure() {
@@ -127,6 +144,7 @@ export class SimulatedPhone {
 		this.worker?.terminate();
 		this.worker = undefined;
 		this.#on.set(false);
+		this.#past.set(null);
 		clearTimeout(this.watch);
 
 		for (const { reject } of this.pending.values()) {
@@ -142,7 +160,21 @@ export class SimulatedPhone {
 	 * @returns Whether the phone did something with it.
 	 */
 	happen(happened: Happened): Promise<boolean> {
+		if (this.past && TOUCHES.has(happened.kind)) {
+			return Promise.resolve(false);
+		}
+
 		return this.tool<boolean>('phone_event', happened).catch(() => false);
+	}
+
+	/**
+	 * Shows a screen of the past, which takes no touches, while the phone goes on behind it.
+	 * @param frame The screen, or null to go back to now.
+	 */
+	recall(frame: PhoneFrame | null) {
+		if (frame !== this.past) {
+			this.#past.set(frame);
+		}
 	}
 
 	/**

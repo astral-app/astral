@@ -97,6 +97,15 @@ export function Phone(props: PhoneProps) {
 								platform={props.session.platform}
 							/>
 						</PhoenixInspector>
+						<Show when={props.session.control.phone.past}>
+							<button
+								class='past-notice'
+								type='button'
+								onClick={() => props.session.control.phone.recall(null)}
+							>
+								Past · back to now
+							</button>
+						</Show>
 						<Show when={props.session.control.problem}>
 							<p class='core-failure'>{props.session.control.problem}</p>
 						</Show>

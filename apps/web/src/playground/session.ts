@@ -18,7 +18,7 @@ import {
 	type Problem,
 	type RecordedTap,
 } from './engine/tools';
-import { download, manifest, permissionsFor, permissionsMap, zip } from './export';
+import { download, manifest, permissionsFor, permissionsMap, slug, zip } from './export';
 import type { GatewayDispatch } from './sim/gateway';
 import { parseGatewayFixture } from './sim/gateway-fixture';
 import { examples } from './examples';
@@ -42,6 +42,7 @@ export type ConsoleTab =
 	| 'log'
 	| 'phone'
 	| 'timeline'
+	| 'history'
 	| 'discord'
 	| 'wire'
 	| 'components'
@@ -640,6 +641,23 @@ export class Session {
 	keepAs(plugin: string) {
 		this.#plugin = plugin;
 		void this.control.phone.save(plugin);
+	}
+
+	/**
+	 * Downloads what happened on the phone as a scenario for `cargo astral e2e`.
+	 * @param name The scenario's name.
+	 * @param from The moment to start after.
+	 * @returns What to tell about it.
+	 */
+	async saveScenario(name: string, from: number): Promise<string> {
+		const { text, missed } = await this.control.scenario(name, `studio.${slug(name)}`, from);
+		const file = `${slug(name)}.toml`;
+
+		download(new Blob([text], { type: 'application/toml' }), file);
+
+		return missed.length > 0
+			? `Saved ${file} without ${[...new Set(missed)].join(', ')}: those have no name to repeat them by.`
+			: `Saved ${file}. Run it beside the exported addon with cargo astral e2e ${file}.`;
 	}
 
 	exportPlugin(name: string) {

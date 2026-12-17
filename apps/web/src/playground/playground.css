@@ -474,6 +474,46 @@
 	padding-bottom: 6px;
 }
 
+.history-moment.chosen {
+	background: var(--wash);
+}
+
+.history-row {
+	width: 100%;
+	border: 0;
+	background: none;
+	color: var(--fg);
+	font: var(--pg-meta);
+	text-align: left;
+	cursor: pointer;
+}
+
+.history-row:hover {
+	background: var(--wash);
+}
+
+.history-time {
+	flex: none;
+	width: 64px;
+}
+
+.history-title {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.history-change {
+	display: block;
+	color: var(--fg-3);
+}
+
+.console-fire.history-save[data-variant] {
+	margin-left: 0;
+}
+
 .timeline-entry {
 	display: flex;
 	align-items: baseline;

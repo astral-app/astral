@@ -16,6 +16,7 @@ use serde_json::{Map, Value, json};
 use crate::bridge::Ask;
 use crate::controls::{Controls, first_text};
 use crate::dress;
+use crate::journal::{Cause, Journal};
 use crate::library::Library;
 use crate::pictures::Pictures;
 use crate::property_names;
@@ -66,6 +67,7 @@ const SETTINGS_PAGE: &str = "settings.row.astral.";
 const GATE: &str = "astral.support-gate";
 const GATE_ACCEPTED: &str = "accepted";
 const STORAGE_BYTES: usize = 1 << 20;
+const PLUGIN_ROUTE: &str = "/plugin";
 const PAGES_PER_STOP: u64 = 64;
 const SHEETS_PER_PAGE: u64 = 8;
 const MAXIMUM_ROUNDS: usize = 8;
@@ -82,6 +84,16 @@ pub enum Network {
     Online,
     Slow,
     Offline,
+}
+
+impl Network {
+    pub fn name(self) -> &'static str {
+        match self {
+            Network::Online => "online",
+            Network::Slow => "slow",
+            Network::Offline => "offline",
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -195,6 +207,7 @@ pub struct Simulator {
     frames: Vec<Frame>,
     effects: Vec<Value>,
     waiting: Vec<Waiting>,
+    journal: Journal,
 }
 
 fn accept_support_gate(root: &str, me: &str) {
@@ -230,7 +243,11 @@ fn world_of(setup: &Setup) -> World {
     world
 }
 
-fn locate<'a>(tree: &'a Value, id: i64, above: &mut Vec<&'a Value>) -> Option<&'a Value> {
+pub(crate) fn locate<'a>(
+    tree: &'a Value,
+    id: i64,
+    above: &mut Vec<&'a Value>,
+) -> Option<&'a Value> {
     if tree["id"] == id {
         return Some(tree);
     }
@@ -309,7 +326,7 @@ fn note_presses<'a>(
     above.pop();
 }
 
-fn label_of(node: &Value) -> &str {
+pub(crate) fn label_of(node: &Value) -> &str {
     [
         routes::id_of(node),
         node["props"]["accessibilityLabel"]
@@ -322,7 +339,7 @@ fn label_of(node: &Value) -> &str {
     .unwrap_or_default()
 }
 
-fn name_of(pressed: &Pressed<'_>) -> String {
+pub(crate) fn name_of(pressed: &Pressed<'_>) -> String {
     let own = label_of(pressed.node);
 
     if !own.is_empty() {
@@ -510,11 +527,37 @@ impl Simulator {
             frames: Vec::new(),
             effects: Vec::new(),
             waiting: Vec::new(),
+            journal: Journal::default(),
         };
         simulator.server.connect();
         simulator.sync();
 
         Ok(simulator)
+    }
+
+    pub fn keep_journal(&mut self, on: bool) {
+        self.journal.record(on);
+    }
+
+    pub fn journal(&mut self) -> &Journal {
+        self.shoot();
+        &self.journal
+    }
+
+    pub(crate) fn note(&mut self, cause: Option<Cause>) {
+        self.shoot();
+
+        if let Some(cause) = cause {
+            self.journal.note(cause);
+        }
+    }
+
+    fn shoot(&mut self) {
+        if self.journal.owes_shot()
+            && let Some(frame) = self.built_frame()
+        {
+            self.journal.shoot(self.now_ms, &frame);
+        }
     }
 
     pub fn phone(&mut self) -> &mut Phone {
@@ -541,6 +584,7 @@ impl Simulator {
     }
 
     pub fn boot(&mut self) {
+        self.note(Some(Cause::Start));
         self.open(ROOT);
 
         if !self.channel.is_empty() {
@@ -644,13 +688,9 @@ impl Simulator {
         }
     }
 
-    fn keep_frame(&mut self) {
-        let Some(stop) = self.stack.last().copied() else {
-            return;
-        };
-        let Some(mut tree) = self.phone.tree() else {
-            return;
-        };
+    fn built_frame(&mut self) -> Option<Frame> {
+        let stop = self.stack.last().copied()?;
+        let mut tree = self.phone.tree()?;
         rest::settle(stop.screen.capture, &mut tree);
 
         self.pictures.resolve(&mut tree);
@@ -679,11 +719,7 @@ impl Simulator {
             &mut holds,
         );
 
-        if self.frames.last().is_some_and(|frame| frame.page == page) {
-            self.frames.pop();
-        }
-
-        self.frames.push(Frame {
+        Some(Frame {
             tree,
             page,
             depth: self.stack.len() - 1 + self.pages + sheets,
@@ -701,7 +737,24 @@ impl Simulator {
             },
             taps,
             holds,
-        });
+        })
+    }
+
+    fn keep_frame(&mut self) {
+        let Some(frame) = self.built_frame() else {
+            return;
+        };
+
+        if self
+            .frames
+            .last()
+            .is_some_and(|last| last.page == frame.page)
+        {
+            self.frames.pop();
+        }
+
+        self.frames.push(frame);
+        self.journal.drawn();
     }
 
     pub fn open(&mut self, route: &str) -> bool {
@@ -2300,7 +2353,17 @@ impl Simulator {
         self.stale |= self.client.revision() != before;
     }
 
+    fn deed_of(&self, command: &Value) -> Cause {
+        let user = command["user"].as_str().unwrap_or_default();
+
+        Cause::Person {
+            name: self.client.person(user).name,
+            deed: command["kind"].as_str().unwrap_or_default().to_owned(),
+        }
+    }
+
     pub fn act_as(&mut self, command: &Value) -> Result<Value, String> {
+        self.note(Some(self.deed_of(command)));
         let act: Doing =
             serde_json::from_value(command.clone()).map_err(|error| error.to_string())?;
         let channel = command["channel"]
@@ -2319,6 +2382,8 @@ impl Simulator {
     }
 
     pub fn gateway(&mut self, event: Value) {
+        let name = event["t"].as_str().unwrap_or_default().to_owned();
+        self.note(Some(Cause::Gateway { event: name }));
         self.arrive(event);
     }
 
@@ -2416,6 +2481,7 @@ impl Simulator {
         self.now_ms = now_ms;
         self.server.now_ms = now_ms as i64;
         self.client.now_ms = now_ms as i64;
+        self.journal.stamp(now_ms);
         let (due, later) = std::mem::take(&mut self.waiting)
             .into_iter()
             .partition::<Vec<_>, _>(|waiting| waiting.due_ms <= now_ms);
@@ -2451,10 +2517,17 @@ impl Simulator {
                 .into_iter()
                 .map(|request| json!({ "kind": "unsimulated", "name": request })),
         );
+        self.journal.tell(&self.effects);
+
+        if self.journal.shot_due_in(now_ms) == Some(0.0) {
+            self.shoot();
+        }
+
         let next = self
             .waiting
             .iter()
             .map(|waiting| (waiting.due_ms - now_ms).max(0.0))
+            .chain(self.journal.shot_due_in(now_ms))
             .chain(pumped.next_ms)
             .reduce(f64::min);
 
@@ -2470,6 +2543,12 @@ impl Simulator {
     }
 
     pub fn dev(&mut self, job: &Value) -> Value {
+        if job["route"] == PLUGIN_ROUTE {
+            self.note(Some(Cause::Addon {
+                route: PLUGIN_ROUTE.to_owned(),
+            }));
+        }
+
         self.pictures.forget();
         self.phone.dev(job)
     }

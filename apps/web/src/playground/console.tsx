@@ -11,6 +11,7 @@ import { callText, costText, runLabel, timeline } from './activity';
 import { TestsPanel } from './testing/tests-panel';
 import { WireScreen } from './sim/wire-screen';
 import { createHint } from './commands';
+import { HistoryPanel } from './history-panel';
 import { KEYS } from './keys';
 import { LogLines } from './log-lines';
 import { WorldPanel } from './world-panel';
@@ -22,6 +23,7 @@ const TABS: Tab[] = [
 	{ tab: 'log', label: 'Log' },
 	{ tab: 'phone', label: 'Phone log' },
 	{ tab: 'timeline', label: 'Timeline' },
+	{ tab: 'history', label: 'History' },
 	{ tab: 'discord', label: 'Discord' },
 	{ tab: 'wire', label: 'Wire' },
 	{ tab: 'components', label: 'Components' },
@@ -38,6 +40,7 @@ const CONSOLE_TABS = new Set<string>(TABS.map((entry) => entry.tab));
 export type ConsoleProps = {
 	session: Session;
 	plugin: string;
+	title: string;
 	debug: Debugger;
 	hidden: boolean;
 	toggle: () => void;
@@ -170,6 +173,9 @@ export function Console(props: ConsoleProps) {
 							empty="Push to a device to follow this plugin's log there."
 							reveal={props.reveal}
 						/>
+					</Match>
+					<Match when={props.session.consoleTab === 'history'}>
+						<HistoryPanel session={props.session} title={props.title} />
 					</Match>
 					<Match when={props.session.consoleTab === 'discord'}>
 						<WorldPanel control={props.session.control} />
