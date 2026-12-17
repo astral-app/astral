@@ -7,6 +7,11 @@ use crate::state::{FRIEND, World};
 
 const MINUTE_MS: i64 = 60_000;
 
+#[derive(Deserialize, Default)]
+struct Known {
+    acquaintances: Vec<Contact>,
+}
+
 #[derive(Deserialize)]
 struct Contact {
     id: String,
@@ -27,11 +32,11 @@ struct Said {
 
 impl World {
     pub(crate) fn befriend(&mut self) {
-        let contacts: Vec<Contact> =
-            serde_json::from_str(include_str!("contacts.json")).unwrap_or_default();
+        let Known { acquaintances } =
+            serde_json::from_str(include_str!("lounge.json")).unwrap_or_default();
         let now = self.now_ms;
 
-        for contact in contacts {
+        for contact in acquaintances {
             let id = &contact.id;
 
             if !self.users.contains_key(id) {

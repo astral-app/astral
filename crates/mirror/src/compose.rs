@@ -105,16 +105,13 @@ impl<'a> Composer<'a> {
         }
 
         self.writer.children(id, &shown);
-        self.writer.update(
-            id,
-            &[
-                (
-                    "count",
-                    i32::try_from(shown.len()).unwrap_or_default().into(),
-                ),
-                ("first", 0.into()),
-            ],
-        );
+
+        if list["kind"] == "list" {
+            let count = i32::try_from(shown.len()).unwrap_or_default();
+            self.writer
+                .update(id, &[("count", count.into()), ("first", 0.into())]);
+        }
+
         self.touched = true;
     }
 
