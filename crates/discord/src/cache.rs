@@ -50,7 +50,7 @@ pub fn on_retry(retry: fn()) {
 
 const PREFETCH_LIMIT: usize = 64;
 const GUILD_LIST_QUERY: &str = "SELECT k, json_extract(v, '$.properties.name') FROM guilds \
-     WHERE json_type(v, '$.properties') = 'object' LIMIT 512";
+     WHERE json_type(v, '$.properties') = 'object' ORDER BY k LIMIT 512";
 const GUILD_FIELDS: [&str; 4] = ["properties", "roles", "emojis", "stickers"];
 const MEMBER_FIELDS: [&str; 6] = [
     "roles",
