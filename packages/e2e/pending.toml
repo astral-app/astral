@@ -8,45 +8,23 @@
 	"Badge 8, Quests",
 	"later thanks for the update",
 ]
-"badges.directory" = [
-	"Account Age",
-	"Early Verified Bot Developer",
-	"Game Time",
-	"Gifting",
-	"HypeSquad Bravery",
-	"Orbs Apprentice",
-	"Server Boosting",
-	"Streaming",
-	"later thanks for the",
-]
+"badges.directory" = ["later thanks for the"]
 dm = ["message timestamp #"]
 "emoji.gifs" = ["Category, Favorites"]
 "forum.new" = ["forum composer author avatar", "forum composer tags"]
 home = ["unnamed in home shell"]
-"invite.roles" = ["invite settings role #"]
 profile = ["Admin", "Avatar", "Dev", "astral", "nova", "they/them | sample profile"]
 "profile.edit" = ["Board"]
 reactions = ["Emoji Options", "Remove"]
 "server.audit.user" = ["audit filter #"]
 "server.automod.action.block" = ["automod block message disable"]
 "server.automod.profile" = ["automod action 4", "automod keywords"]
-"server.channel.permissions.advanced" = ["add member", "add role", "ow #"]
+"server.channel.permissions.advanced" = ["ow #"]
 "server.integrations.webhooks" = ["webhook #", "webhook create"]
 "server.notifications.override" = ["Unmute #github"]
 "server.role.links" = ["Clear all"]
 "servers.create.name" = ["create guild submit"]
 "servers.join" = ["join student hub", "primary"]
-"settings.blocked" = [
-	"Atlas",
-	"Basil",
-	"for the update nice",
-	"good see you later",
-	"see you later thanks for the update",
-	"sounds good see you later thanks",
-	"work today",
-	"work today sounds",
-	"{} {} #",
-]
 "settings.ignored" = ["work today sounds good see"]
 "settings.social.servers" = ["All servers, remove"]
 you = ["Activity", "Animate Profile Banner GIF", "you nav"]

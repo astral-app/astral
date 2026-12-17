@@ -2330,3 +2330,31 @@ fn a_reorder_row_offers_its_moves() {
     assert_eq!(run.frame().route, "choice");
     assert!(run.shows("Move down"));
 }
+
+#[test]
+fn a_checkbox_row_ticks_and_unticks() {
+    let mut run = start(None, "usual");
+    run.simulator.visit("invite.roles");
+    run.tick();
+    let row = run.starting("invite-settings-role-");
+    let ticked = "rn_ic_radio_square_checked_24px";
+    assert!(!run.shows(ticked));
+
+    run.tap(&row);
+    assert!(run.shows(ticked));
+
+    run.tap(&row);
+    assert!(!run.shows(ticked));
+}
+
+#[test]
+fn a_badge_tile_opens_its_detail_sheet() {
+    let mut run = start(None, "usual");
+    run.simulator.visit("badges.directory");
+    run.tick();
+    let tile = labelled(&run, "Gifting");
+
+    assert!(run.simulator.touch(&[tile], Touch::Tap));
+    run.tick();
+    assert_eq!(run.frame().route, "badges.detail.gifting");
+}

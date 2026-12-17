@@ -2198,6 +2198,10 @@ impl Simulator {
                 self.controls.flip(&switch);
                 self.keep_frame();
             }
+            Act::Tick(row) => {
+                self.controls.tick(&row);
+                self.keep_frame();
+            }
             Act::Pick(option) => {
                 self.controls.pick(&option);
                 self.keep_frame();

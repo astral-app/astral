@@ -102,7 +102,7 @@ const CONFIRMS: [(&str, &str, Confirm); 5] = [
     ),
 ];
 const OPENS: [(&str, &str, &str); 1] = [("dm", "Options", "dm.details")];
-const PAGES: [(&str, &str, &str); 46] = [
+const PAGES: [(&str, &str, &str); 49] = [
     ("you", "Badge Directory", "badges.directory"),
     ("profile", "Badge Directory", "badges.directory"),
     ("profile.edit", "Badges", "badges.customize"),
@@ -176,6 +176,16 @@ const PAGES: [(&str, &str, &str); 46] = [
         "channel-permissions-tabs:segment:1",
         "server.channel.permissions.advanced",
     ),
+    (
+        "server.channel.permissions.advanced",
+        "add-role",
+        "server.channel.permissions.add",
+    ),
+    (
+        "server.channel.permissions.advanced",
+        "add-member",
+        "server.channel.permissions.add",
+    ),
     ("server.members", "Actions", "server.members.actions"),
     ("server.role.color", "Custom", "server.role.color.custom"),
     (
@@ -237,7 +247,20 @@ const PAGES: [(&str, &str, &str); 46] = [
     ("invite.link", "invite-settings-roles", "invite.roles"),
     ("settings.chat", "Double tap to react emoji", "emoji"),
     ("server.channels", "hangout", "server.channel"),
+    ("settings.account", "Display Name", "profile.edit"),
 ];
+const BADGE_DETAILS: [(&str, &str); 8] = [
+    ("Early Verified Bot Developer", "badges.detail.early"),
+    ("Account Age", "badges.detail.age"),
+    ("HypeSquad Bravery", "badges.detail.hypesquad"),
+    ("Server Boosting", "badges.detail.boosting"),
+    ("Orbs Apprentice", "badges.detail.orbs"),
+    ("Gifting", "badges.detail.gifting"),
+    ("Streaming", "badges.detail.streaming"),
+    ("Game Time", "badges.detail.games"),
+];
+const BLOCKED: &str = "settings.blocked";
+const SHOW_BLOCKED: &str = "settings.blocked.show";
 const SERVER_TEMPLATES: [&str; 7] = [
     "Create My Own",
     "Gaming",
@@ -485,6 +508,14 @@ fn answered_elsewhere(route: &str, pressed: &Pressed<'_>) -> Option<Errand> {
             Some(Errand::Tooltip(COMMUNITY_SERVER.1.to_owned()))
         }
         "server.role.style" if name.ends_with(", Solid") => Some(Errand::Back),
+        "badges.directory" => BADGE_DETAILS
+            .iter()
+            .find(|(badge, _)| *badge == label_of(pressed.node))
+            .map(|(_, detail)| Errand::Visit(detail)),
+        BLOCKED if !label_of(pressed.node).starts_with("Unblock") => {
+            Some(Errand::Visit(SHOW_BLOCKED))
+        }
+        SHOW_BLOCKED if id_of(pressed.node) == "speed-bump-show" => Some(Errand::Visit("profile")),
         "servers.create" if SERVER_TEMPLATES.contains(&label_of(pressed.node)) => {
             Some(Errand::Visit("servers.create.purpose"))
         }
