@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 
-import { exchange, relayAs } from '~/playground/engine/phone-http';
+import { exchange, exchangeNow, relayAs } from '~/playground/engine/phone-http';
 
 const RELAY = 'https://api.astral.llc/v1/studio/relay';
 const realFetch = globalThis.fetch;
@@ -86,4 +86,33 @@ test('headers only a device can send take the relay', async () => {
 	await exchange({ url: 'https://agent.example/', headers: { 'User-Agent': 'mine' } }, signal);
 
 	expect(sent[0]).toMatchObject({ url: RELAY, asked: { headers: { 'User-Agent': 'mine' } } });
+});
+
+test('a site that never answers holds the phone up only once', () => {
+	const usual = globalThis.XMLHttpRequest;
+	let tries = 0;
+
+	class SilentRequest {
+		timeout = 0;
+		responseType = '';
+		open() {}
+		setRequestHeader() {}
+		send() {
+			tries += 1;
+			expect(this.timeout).toBeGreaterThan(0);
+			throw new DOMException('timed out', 'TimeoutError');
+		}
+	}
+
+	globalThis.XMLHttpRequest = SilentRequest as never;
+
+	try {
+		const url = 'https://silent.example/catalog';
+
+		expect(exchangeNow({ url })).toMatchObject({ ok: false });
+		expect(exchangeNow({ url })).toMatchObject({ ok: false });
+		expect(tries).toBe(1);
+	} finally {
+		globalThis.XMLHttpRequest = usual;
+	}
 });
