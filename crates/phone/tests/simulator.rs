@@ -1490,3 +1490,29 @@ astral.discord.request({ method = "GET", path = "/quests/@me" }, fn() end)
         .collect();
     assert_eq!(named, ["on-device AI", "GET /quests/@me"]);
 }
+
+#[test]
+fn a_styler_reaches_the_messages_shown_and_lets_go_of_them() {
+    let mut run = start(None, "");
+    let coloured = |run: &Run| run.frame().tree.to_string().matches("123456").count();
+    let push = |run: &mut Run, main: &str| {
+        ask(
+            run,
+            "PUT",
+            "/plugin",
+            &json!({ "manifest": MANIFEST, "main": main }),
+        );
+        run.tick();
+    };
+    push(
+        &mut run,
+        r#"
+astral.ui.style_text(fn(node)
+	if node.kind == "message" then return { color = 0xFF123456 } end
+end)
+"#,
+    );
+    run.wait("coloured messages", |run| coloured(run) > 0);
+    push(&mut run, "print('plain')");
+    run.wait("plain messages", |run| coloured(run) == 0);
+}
