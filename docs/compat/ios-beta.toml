@@ -4,10 +4,7 @@ version = "360.0"
 build = "127631"
 phoenixUUID = "5b80603c-f6fa-3e6d-8f02-538427f154f5"
 accessGate = 1
-expiring = [
-    "host callbacks box",
-    "opsArrived prologue",
-]
+expiring = []
 serdeTables = 2640
 exports = [
     "_discord_dave_from_app_install",
@@ -801,7 +798,7 @@ worklet = 733
 
 [probe.locatedVia]
 hostCall = "byte pattern"
-hostVtable = "data shape"
+hostVtable = "byte pattern"
 opsArrived = "string xref"
 reducerTable = "data shape"
 
@@ -942,5 +939,5 @@ threads = ["THREAD_MEMBER_LIST_UPDATE"]
 
 [patterns]
 "host call wrapper" = 1
-"host callbacks box" = 0
+"host callbacks box" = 1
 "opsArrived prologue" = 0

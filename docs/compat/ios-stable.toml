@@ -788,7 +788,7 @@ worklet = 733
 
 [probe.locatedVia]
 hostCall = "byte pattern"
-hostVtable = "data shape"
+hostVtable = "byte pattern"
 opsArrived = "string xref"
 reducerTable = "data shape"
 
@@ -929,5 +929,5 @@ threads = ["THREAD_MEMBER_LIST_UPDATE"]
 
 [patterns]
 "host call wrapper" = 1
-"host callbacks box" = 0
-"opsArrived prologue" = 0
+"host callbacks box" = 1
+"opsArrived prologue" = 1
