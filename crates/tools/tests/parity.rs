@@ -2,7 +2,9 @@ use astral_tools::parity::{
     Accepted, Controls, Shown, compare_astral, compare_discord, controls_score, masked, shown,
     unstarted_plugins,
 };
+use astral_tools::{parity_page, plugin_walk};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 
 fn node(id: i64, identifier: &str, props: Value, children: &[Value]) -> Value {
     let mut props = props;
@@ -130,4 +132,46 @@ fn a_named_control_counts_once_a_screen_draws_it_or_is_left_out_for_a_reason() {
     let score = controls_score(&controls, &[b"..dm.row:12..".to_vec()]);
     assert_eq!((score.same, score.total, score.accepted), (1, 2, 1));
     assert_eq!(score.differences, ["dm.call is on no screen"]);
+}
+
+#[test]
+fn an_error_belongs_to_the_plugin_it_names() {
+    let ids = ["astral.names".to_owned(), "astral.names-plus".to_owned()];
+    let blamed = |line| plugin_walk::blamed(line, &ids).map(String::as_str);
+
+    assert_eq!(
+        blamed("astral.names-plus error: timer: astral.names-plus:3: oh"),
+        Some("astral.names-plus")
+    );
+    assert_eq!(blamed("astral.names: ready"), None);
+    assert_eq!(blamed("Failed to load a font"), None);
+}
+
+#[test]
+fn the_page_lists_scores_plugins_and_reasons() {
+    let scores = BTreeMap::from([(
+        "open-chat".to_owned(),
+        BTreeMap::from([("discord".to_owned(), 99.5)]),
+    )]);
+    let plugins = BTreeMap::from([(
+        "astral.names".to_owned(),
+        BTreeMap::from([("iphone".to_owned(), 0), ("android".to_owned(), 2)]),
+    )]);
+    let names = BTreeMap::from([("astral.names".to_owned(), "Names".to_owned())]);
+    let accepted: Accepted =
+        toml::from_str("[[difference]]\ncontrol = \"send\"\nreason = \"It is still growing.\"")
+            .expect("it parses");
+    let controls: Controls =
+        toml::from_str("named = []\n[unanswered]\nShop = \"leads to a purchase\"")
+            .expect("it parses");
+    let page = parity_page::page(&scores, &plugins, &names, &accepted, &controls);
+
+    for line in [
+        "| Open chat | Discord's nodes, iPhone | 99.5 % |",
+        "| Names | Works | 2 errors |",
+        "| `send` | all | It is still growing. |",
+        "- Leads to a purchase: `Shop`",
+    ] {
+        assert!(page.lines().any(|found| found == line), "{line} in {page}");
+    }
 }

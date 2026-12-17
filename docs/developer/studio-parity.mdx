@@ -1,0 +1,172 @@
+---
+title: 'Studio parity'
+description: 'How closely the studio matches Discord on a phone.'
+icon: 'check'
+---
+
+The studio's phone plays the same scenarios as a real one, and `astral parity` compares every node both of them draw. A pull request that lowers a score fails. This page is written by `astral parity --update`.
+
+## Scores
+
+| Scenario | Compared | Same |
+| --- | --- | --- |
+| Controls | Controls that respond when pressed | 81.09 % |
+| Controls | Controls Discord names that a screen draws | 73.4 % |
+| Emoji picker | Discord's nodes, iPhone | 100 % |
+| Open chat | Discord's nodes, iPhone | 100 % |
+| Plugin button | Addon nodes, iPhone | 100 % |
+| Plugin button | Discord's nodes, iPhone | 100 % |
+| Plugin settings | Addon nodes, iPhone | 100 % |
+| Plugin settings | Addon nodes, Android | 100 % |
+| Plugin settings | Discord's nodes, iPhone | 99.82 % |
+| Plugin settings | Discord's nodes, Android | 100 % |
+| Plugin sheet | Addon nodes, Android | 100 % |
+| Plugin sheet | Discord's nodes, Android | 100 % |
+| Plugins | Plugins that run on every screen, iPhone | 100 % |
+| Plugins | Plugins that run on every screen, Android | 100 % |
+| Send message | Discord's nodes, iPhone | 100 % |
+| Settings | Addon nodes, iPhone | 100 % |
+| Settings | Addon nodes, Android | 100 % |
+| Settings | Discord's nodes, iPhone | 99.82 % |
+| Settings | Discord's nodes, Android | 100 % |
+| Settings privacy | Addon nodes, Android | 100 % |
+| Settings privacy | Discord's nodes, Android | 100 % |
+| Settings social | Addon nodes, Android | 100 % |
+| Settings social | Discord's nodes, Android | 100 % |
+| Theme editor | Addon nodes, iPhone | 100 % |
+| Theme editor | Discord's nodes, iPhone | 99.82 % |
+
+## Plugins
+
+Every plugin runs on astral's real core while the phone opens each of its screens. A plugin works when it keeps running and logs no error.
+
+| Plugin | iPhone | Android |
+| --- | --- | --- |
+| Add Attachments | Works | Works |
+| Always Animate | Works | Works |
+| Always Trust | Works | Works |
+| Anonymise Filenames | Works | Works |
+| Avatar Radius | Works | Works |
+| Better Ban Reasons | Works | Works |
+| Better Status Indicators | Works | Works |
+| Blur NSFW | Works | Works |
+| Call Join Confirmation | Works | Works |
+| Channel Typing Indicators | Works | Works |
+| Character Counter | Works | Works |
+| Chat Bubbles | Works | Works |
+| Clear URLs | Works | Works |
+| Cross Mod Badges | Works | Works |
+| Custom Commands | Works | Works |
+| Custom RPC | Works | Works |
+| Custom Upload Hosts | Works | Works |
+| Dashless | Works | Works |
+| Dearrow | Works | Works |
+| Declutter | Works | Works |
+| Dictionary | Works | Works |
+| Discord Status | Works | Works |
+| Enhanced Blocking | Works | Works |
+| Expression Tools | Works | Works |
+| File Size On Picker | Works | Works |
+| Fix GIF Download | Works | Works |
+| Fix YouTube Embeds | Works | Works |
+| Force Owner Crown | Works | Works |
+| GIF Collections | Works | Works |
+| GIF Paste | Works | Works |
+| GIF Provider Switcher | Works | Works |
+| Hide Unusable Expressions | Works | Works |
+| Highlight Replies | Works | Works |
+| I Love Spam | Works | Works |
+| Image Embeds | Works | Works |
+| IRC Colors | Works | Works |
+| Left Handed Mode | Works | Works |
+| Live Markdown | Works | Works |
+| Local Notifications | Works | Works |
+| Mark All As Read | Works | Works |
+| Media Favorites | Works | Works |
+| Mention Avatars | Works | Works |
+| Mention Haptics | Works | Works |
+| Message Burst | Works | Works |
+| Message Colors | Works | Works |
+| Message Latency | Works | Works |
+| Message Link Embeds | Works | Works |
+| Message Logger | Works | Works |
+| Message Text Size | Works | Works |
+| More User Tags | Works | Works |
+| Music Previews | Works | Works |
+| Music Rich Presence | Works | Works |
+| New Guild Settings | Works | Works |
+| New Member Sprout | Works | Works |
+| No Pending Count | Works | Works |
+| No Reply Mention | Works | Works |
+| No Typing Animation | Works | Works |
+| One Ping Per DM | Works | Works |
+| Picker Video Previews | Works | Works |
+| Picture In Picture | Works | Works |
+| Platform Indicators | Works | Works |
+| Preview Message | Works | Works |
+| Privacy Screen | Works | Works |
+| PronounDB | Works | Works |
+| Quote Card | Works | Works |
+| Reaction Avatars | Works | Works |
+| Relationship Notifier | Works | Works |
+| ReviewDB | Works | Works |
+| Role Color Everywhere | Works | Works |
+| Save To Album | Works | Works |
+| Selectable Bios | Works | Works |
+| Send Timestamps | Works | Works |
+| Settings Theme | Works | Works |
+| Shiki Codeblocks | Works | Works |
+| Show Me Your Name | Works | Works |
+| Show Timeout Duration | Works | Works |
+| Silent Typing | Works | Works |
+| Slowmode Queue | Works | Works |
+| Song Link Converter | Works | Works |
+| Split Large Messages | Works | Works |
+| Sticker Preview | Works | Works |
+| Sticker Sizes | Works | Works |
+| Text Replace | Works | Works |
+| Tone Indicators | Works | Works |
+| Translate | Works | Works |
+| Typing Avatars | Works | Works |
+| Undo Send | Works | Works |
+| Unit Conversion | Works | Works |
+| Unsuppress Embeds | Works | Works |
+| Valid User | Works | Works |
+| View Raw | Works | Works |
+| Voice Message Tools | Works | Works |
+| YouTube Adblock | Works | Works |
+| Zip Preview | Works | Works |
+
+## Accepted differences
+
+| Control | Property | Reason |
+| --- | --- | --- |
+| `channel-list` | count | The phone and the studio show different servers. |
+| `navigation.server:#` | accessibilitySelected | The phone's server sits inside a folder, so another server icon comes first. |
+| `quest-dock-no-fill` | all | Discord shows a quest only to some accounts. |
+| `message.author:#` | fontWeight | The phone's first author picked a font for their name, which comes in one weight. |
+| `suggestions` | all | Newer Discord builds use a plain box instead of a scroller while it is empty and closed. |
+| `you-tab-pages` | height | The recording caught the page before it measured itself; it settles at the studio's height. |
+| `launch-pad-app*` | all | Newer Discord builds wrap the whole app in one more layer, which draws nothing itself. |
+| `send` | opacity | The recording caught the button as it starts to grow in. |
+| `send` | scaleFactor | The recording caught the button as it starts to grow in. |
+| `expression.category:favorites` | all | The studio's account has no favorite emoji until one is added. |
+| `expression.category:recent` | all | The studio's account has not used an emoji yet. |
+| `expression.category:people` | accessibilitySelected | Without favorites or recent emoji the picker opens on people. |
+
+## Left out
+
+### Controls that do nothing
+
+- Belongs to a drawer that is closed on every screen: `xp backdrop button`, `xp backdrop header`
+- Belongs to the launch pad, which is closed on every screen: `Dismiss`, `unnamed in launch pad frame`
+- Belongs to the signed-in account and its devices, which the simulated Discord does not have: `CheckpointProfileEntrypoint`, `Clips`, `Connected Apps`, `Devices`, `Manage`, `Quests`, `Request all of my data`, `Scan QR Code`, `add friends contact sync find`, `push legacy community alerts`, `push legacy email`, `push legacy highlights`, `settings row account`, `settings row logout`, `sync contacts name`
+- Leads to a purchase, which the studio does not offer: `App Icon`, `Gift Inventory`, `Manage Subscriptions`, `Nitro`, `Orbs balance  2760 orbs`, `Server Boost`, `Shop`, `Wishlist`, `composer gift`, `guild action server_boosts`, `restore subscription`, `tab boost`, `unnamed in tab boost`
+- Leaves Discord for a web page or the system's settings: `What's New`, `build status update`, `connection domain 0`, `connection domain 1`, `connection domain 2`, `connection github 3`, `connection steam 4`, `invite messages`, `push system`, `unnamed in invite messages`
+- Needs a linked teen account, which the simulated Discord does not have: `family center tabs segment 0`, `family center tabs segment 1`, `family scan qr`
+- Only Discord's own staff see it work: `App Version`, `Bug Reporter`, `Cache Actions`, `Client Info`, `Design System`, `Device Info`, `Send Feedback`, `Show Dev Tools`, `Upload i18n data`, `build status phoenix active`, `external reports clear`, `external reports endpoint`, `external reports reauth`, `external reports test`, `settings build overrides`, `staff find your friends deletion`
+- The picture of a message being forwarded, which cannot be pressed: `forward preview message inert`, `share emoji`
+
+### Controls no screen draws
+
+- Needs a linked teen account, which the simulated Discord does not have: `settings.family.downtime_enabled`, `settings.family.friend_requests_everyone`, `settings.family.friend_requests_mutual_friends`, `settings.family.friend_requests_mutual_servers`, `settings.family.message_requests`, `settings.family.personalization`, `settings.family.quests`, `settings.family.server_dms`, `settings.family.usage_statistics`
