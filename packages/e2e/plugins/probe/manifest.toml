@@ -1,0 +1,11 @@
+schema = 1
+id = "astral.e2e-probe"
+name = "Probe"
+version = "1.0.0"
+description = "Exercises the app for end-to-end scenarios."
+main = "main.lua"
+permissions = ["discord.messages", "discord.messages.content", "events.gateway", "ui.composer", "ui.dialogs"]
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"

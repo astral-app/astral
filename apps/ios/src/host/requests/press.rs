@@ -3,7 +3,7 @@ use core::ffi::CStr;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Bool, Sel};
 use objc2::{Message, class, msg_send, sel};
-use objc2_core_foundation::CGFloat;
+use objc2_core_foundation::{CGFloat, CGPoint, CGRect};
 use objc2_foundation::{NSArray, NSString};
 
 use super::{
@@ -89,6 +89,30 @@ fn target_and_action(entry: &AnyObject) -> Option<(Retained<AnyObject>, Sel)> {
     responds.then_some((target, action))
 }
 
+fn set_state(recognizer: &AnyObject, state: isize) {
+    let variable = unsafe { class_getInstanceVariable(recognizer.class(), c"_state".as_ptr()) };
+
+    if variable.is_null() {
+        let settable: bool = unsafe { msg_send![recognizer, respondsToSelector: sel!(setState:)] };
+
+        if settable {
+            let _: () = unsafe { msg_send![recognizer, setState: state] };
+        }
+
+        return;
+    }
+
+    let offset = unsafe { objc2::ffi::ivar_getOffset(variable.cast()) };
+    unsafe {
+        core::ptr::from_ref(recognizer)
+            .cast::<u8>()
+            .offset(offset)
+            .cast_mut()
+            .cast::<isize>()
+            .write(state);
+    }
+}
+
 fn fire(recognizer: &AnyObject) -> bool {
     let Some(targets) =
         ivar(recognizer, c"_targets").and_then(|targets| unsafe { Retained::retain(targets) })
@@ -97,7 +121,6 @@ fn fire(recognizer: &AnyObject) -> bool {
     };
 
     let targets: Retained<NSArray<AnyObject>> = unsafe { Retained::cast_unchecked(targets) };
-    let settable: bool = unsafe { msg_send![recognizer, respondsToSelector: sel!(setState:)] };
     let mut fired = false;
 
     for entry in targets.iter() {
@@ -105,17 +128,11 @@ fn fire(recognizer: &AnyObject) -> bool {
             continue;
         };
 
-        if settable {
-            let _: () = unsafe { msg_send![recognizer, setState: GESTURE_ENDED] };
-        }
-
+        set_state(recognizer, GESTURE_ENDED);
         let _: *mut AnyObject =
             unsafe { msg_send![&*target, performSelector: action, withObject: recognizer] };
+        set_state(recognizer, GESTURE_POSSIBLE);
         fired = true;
-
-        if settable {
-            let _: () = unsafe { msg_send![recognizer, setState: GESTURE_POSSIBLE] };
-        }
     }
 
     fired
@@ -199,8 +216,47 @@ pub(super) fn scene_windows() -> Vec<Retained<AnyObject>> {
         .collect()
 }
 
+fn ancestor(view: &AnyObject, class: &AnyClass) -> Option<Retained<AnyObject>> {
+    let mut current = Some(view.retain());
+
+    while let Some(view) = current {
+        if is_kind(&view, class) {
+            return Some(view);
+        }
+
+        current = unsafe { msg_send![&*view, superview] };
+    }
+
+    None
+}
+
+fn select_row(view: &AnyObject) -> bool {
+    let Some(cell) = ancestor(view, class!(UICollectionViewCell)) else {
+        return false;
+    };
+    let Some(list) = ancestor(&cell, class!(UICollectionView)) else {
+        return false;
+    };
+    let path: Option<Retained<AnyObject>> = unsafe { msg_send![&*list, indexPathForCell: &*cell] };
+    let delegate: Option<Retained<AnyObject>> = unsafe { msg_send![&*list, delegate] };
+    let (Some(path), Some(delegate)) = (path, delegate) else {
+        return false;
+    };
+    let selects: bool = unsafe {
+        msg_send![&*delegate, respondsToSelector: sel!(collectionView:didSelectItemAtIndexPath:)]
+    };
+
+    if selects {
+        let _: () = unsafe {
+            msg_send![&*delegate, collectionView: &*list, didSelectItemAtIndexPath: &*path]
+        };
+    }
+
+    selects
+}
+
 fn activate(view: &AnyObject) -> bool {
-    if fire_tap_recognizer(view, false) {
+    if fire_tap_recognizer(view, false) || select_row(view) {
         return true;
     }
 
@@ -218,7 +274,33 @@ fn activate(view: &AnyObject) -> bool {
     false
 }
 
-pub(super) fn press_identified_view(identifier: &str, prefix: bool, after: usize) -> bool {
+fn screen_point(window: &AnyObject, view: &AnyObject) -> Option<(f64, f64)> {
+    let bounds: CGRect = unsafe { msg_send![view, bounds] };
+    let frame: CGRect =
+        unsafe { msg_send![view, convertRect: bounds, toView: core::ptr::null::<AnyObject>()] };
+    let visible: CGRect = unsafe { msg_send![window, bounds] };
+    let point = CGPoint::new(
+        frame.origin.x + frame.size.width / 2.0,
+        frame.origin.y + frame.size.height / 2.0,
+    );
+    let nothing: *const AnyObject = core::ptr::null();
+    let hit: Option<Retained<AnyObject>> =
+        unsafe { msg_send![window, hitTest: point, withEvent: nothing] };
+    let inside = point.x >= 0.0
+        && point.y >= 0.0
+        && point.x <= visible.size.width
+        && point.y <= visible.size.height;
+    let reached: bool = unsafe { msg_send![&*hit?, isDescendantOfView: view] };
+    let row = ancestor(view, class!(UICollectionViewCell)).is_some();
+
+    (inside && (reached || row)).then_some((point.x, point.y))
+}
+
+pub(super) fn press_identified_view(
+    identifier: &str,
+    prefix: bool,
+    after: usize,
+) -> (bool, Option<(f64, f64)>) {
     for window in scene_windows().iter().rev() {
         let Some(view) = identified_view(window, identifier, prefix) else {
             continue;
@@ -229,9 +311,17 @@ pub(super) fn press_identified_view(identifier: &str, prefix: bool, after: usize
         } else {
             Some(view)
         };
+        let Some(view) = target else {
+            return (false, None);
+        };
 
-        return target.is_some_and(|view| activate(&view));
+        if astral_core::app::press_outcome::locating() {
+            let point = screen_point(window, &view);
+            return (point.is_some(), point);
+        }
+
+        return (activate(&view), None);
     }
 
-    false
+    (false, None)
 }

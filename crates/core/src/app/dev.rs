@@ -58,9 +58,11 @@ enum Route {
     Tree,
     Frames,
     Press,
+    Open,
     Presses,
     BackgroundRefresh,
     Locale,
+    Screen,
 }
 
 impl Route {
@@ -80,8 +82,10 @@ impl Route {
             ("POST", "/network") => Route::Network,
             ("POST", "/host-call") => Route::HostCall,
             ("POST", "/tree") => Route::Tree,
+            ("POST", "/screen") => Route::Screen,
             ("POST", "/frames") => Route::Frames,
             ("POST", "/press") => Route::Press,
+            ("POST", "/open") => Route::Open,
             ("POST", "/presses") => Route::Presses,
             ("POST", "/background-refresh") => Route::BackgroundRefresh,
             ("POST", "/locale") => Route::Locale,
@@ -129,11 +133,13 @@ fn route(current: &App, request: &Value) -> Value {
             response(OK, body)
         }
         Route::HostCall => host_call(&parsed),
+        Route::Screen => screen(&parsed),
         Route::Frames => response(
             OK,
             frames(parsed.get("on").and_then(Value::as_bool).unwrap_or(false)),
         ),
         Route::Press => press(&parsed),
+        Route::Open => open(&parsed),
         Route::BackgroundRefresh => background_refresh(),
         Route::Locale => locale(&parsed),
         Route::Presses => {
@@ -525,6 +531,39 @@ fn locale(parsed: &Value) -> Value {
 
 const HOST_ANSWER_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
 
+fn screen(parsed: &Value) -> Value {
+    if let Some(keep) = parsed.get("keep").and_then(Value::as_bool) {
+        crate::settings::pages::store_value(super::shown_screen::SETTING, json!(keep));
+        return response(OK, json!({ "keep": keep }));
+    }
+
+    super::shown_screen::tree().map_or_else(
+        || {
+            response(
+                BAD_REQUEST,
+                json!({ "error": "the screen is not being kept; run astral dev screen keep and relaunch Discord" }),
+            )
+        },
+        |tree| response(OK, tree),
+    )
+}
+
+fn open(parsed: &Value) -> Value {
+    let link = parsed
+        .get("link")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+
+    if super::links::open(link) {
+        response(OK, json!({ "opened": true }))
+    } else {
+        response(
+            BAD_REQUEST,
+            json!({ "error": format!("astral has nothing to open for {link}") }),
+        )
+    }
+}
+
 fn press(parsed: &Value) -> Value {
     let identifier = parsed
         .get("identifier")
@@ -545,13 +584,29 @@ fn press(parsed: &Value) -> Value {
         );
     }
 
-    let pressed =
+    let locate = parsed
+        .get("locate")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let count = super::press_outcome::count();
+    super::press_outcome::locate(locate);
+    let queued =
         crate::lua::host::platform_flag(crate::lua::host::platform_call::Call::PressNode {
             wanted,
             prefix: identifier.ends_with('*'),
             after,
         });
-    response(OK, json!({ "pressed": pressed }))
+    let pressed = queued && super::press_outcome::wait(count);
+    super::press_outcome::locate(false);
+    let point = super::press_outcome::point().filter(|_| locate && pressed);
+
+    response(
+        OK,
+        match point {
+            Some((x, y)) => json!({ "pressed": false, "x": x, "y": y }),
+            None => json!({ "pressed": pressed && !locate }),
+        },
+    )
 }
 
 fn frames(on: bool) -> Value {

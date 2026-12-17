@@ -41,7 +41,8 @@ fn device(arguments: &Value) -> Result<&'static str, String> {
     match optional(arguments, "device").as_deref() {
         None | Some("vphone") => Ok("vphone"),
         Some("avd") => Ok("avd"),
-        Some(other) => Err(format!("device is vphone or avd, not {other}")),
+        Some("studio") => Ok("studio"),
+        Some(other) => Err(format!("device is vphone, avd or studio, not {other}")),
     }
 }
 
@@ -54,7 +55,7 @@ fn no_properties() -> Value {
 }
 
 fn device_property() -> Value {
-    json!({"device": {"type": "string", "enum": ["vphone", "avd"], "description": "vphone (default) or avd"}})
+    json!({"device": {"type": "string", "enum": ["vphone", "avd", "studio"], "description": "vphone (default), avd or the simulated phone of the studio"}})
 }
 
 const TOOLS: &[Tool] = &[
@@ -206,7 +207,7 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "e2e",
-        description: "Run end-to-end scenario files (TOML steps: open, press, wait, gone, eval, screenshot, pause) on the vphone or the Android emulator; failures save a screenshot in the output folder.",
+        description: "Run end-to-end scenario files (TOML steps: push, open, press, wait, gone, eval, screenshot, pause) on the vphone, the Android emulator or the studio's simulated phone; failures save a screenshot in the output folder.",
         properties: || {
             let mut properties = device_property();
             properties["scenarios"] = json!({"type": "array", "items": {"type": "string"}});

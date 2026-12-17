@@ -1,0 +1,28 @@
+[emoji-picker]
+discord = 95.09
+
+[open-chat]
+astral = 98.31
+discord = 93.61
+
+[plugin-button]
+astral = 100.0
+discord = 92.81
+
+[plugin-settings]
+astral = 98.26
+discord = 94.49
+
+[plugins]
+started = 100.0
+
+[send-message]
+discord = 92.55
+
+[settings]
+astral = 98.31
+discord = 95.05
+
+[theme-editor]
+astral = 98.46
+discord = 94.18

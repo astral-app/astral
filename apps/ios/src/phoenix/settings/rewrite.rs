@@ -177,10 +177,12 @@ pub(super) fn rewrite_batch<T>(frame: &[u8], forward: impl FnOnce(&[u8]) -> T) -
             {
                 let bytes = take_buffer(&mut rewritten);
                 capture_rewrite(&bytes, captured);
+                app::shown_screen::note(&bytes);
                 let mut replacement = vec![0u8; 4];
                 replacement.extend_from_slice(&bytes);
                 forward(&replacement)
             } else {
+                app::shown_screen::note(batch);
                 forward(frame)
             };
 

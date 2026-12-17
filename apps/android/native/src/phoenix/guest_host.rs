@@ -150,11 +150,13 @@ fn applied_ops<'local>(
 
     if DELIVERING.with(Cell::get) {
         capture(batch);
+        app::shown_screen::note(batch);
         return java::proceed(env, chain);
     }
 
     capture(batch);
     let rewritten = (!batch.is_empty()).then(|| app::rewrite(batch)).flatten();
+    app::shown_screen::note(rewritten.as_deref().unwrap_or(batch));
     refresh_back(env);
 
     let result = match &rewritten {

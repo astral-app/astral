@@ -16,6 +16,9 @@ use astral_tools_build::repo;
 use astral_tools_build::signing;
 
 const PAIRING_CODE_LENGTH: usize = 8;
+const DEVICE_PORT: u16 = 9324;
+pub const STUDIO: &str = "studio";
+pub const STUDIO_PORT: u16 = 9326;
 
 const USAGE: &str = "usage: astral dev <command>
   pair <code>            save the pairing code shown under Developer mode (the vphone needs none)
@@ -36,7 +39,11 @@ const USAGE: &str = "usage: astral dev <command>
   locale <tag>|reset     show astral in a locale (en-XA is the pseudo-locale); reset returns to Discord's
   network <action>       Discord API traffic, credentials masked: start, stop, clear, list, follow, show <id>
   tree [node] [--json]   the view tree on screen (or under a node): type, accessibility id, label and text
+  screen [--json]        what the device shows after astral's changes, with every property; needs screen keep
+  screen <keep|forget>   start or stop keeping the shown screen, from the next launch of Discord
+  open <astral://link>   open an astral link in the app, such as astral://settings/plugins
   press <id[*]> [--after n]  press the Discord control with that accessibility id, as astral.ui.press does
+  find <id[*]> [--after n]   where that control is on the screen, in the units a tap takes
   presses [after]        the accessibility ids pressed since sequence [after], numbered
   frames [seconds]       record for 10 s (or [seconds]) while you use Discord, then list the plugin hooks that ran during dropped frames
   trace startup [file]   save core's startup spans as a Perfetto trace (startup-trace.json) and list the slowest
@@ -52,7 +59,7 @@ const USAGE: &str = "usage: astral dev <command>
   screenshot [file]      save what the device's screen shows as a PNG (astral-screenshot.png)
   background-refresh     run the system background refresh task now (sideloaded iOS IPA only)
   debug <dir> [--diagnostics]  save the debug card (and the diagnostics zip) the device would post with /debug
-Needs Developer mode on. DEVICE=android (or android:<serial>) forwards the port with adb; another DEVICE value forwards it over USB; without it, over SSH to the vphone.";
+Needs Developer mode on. DEVICE=studio reaches a phone started with astral studio phone; DEVICE=android (or android:<serial>) forwards the port with adb; another DEVICE value forwards it over USB; without it, over SSH to the vphone.";
 
 #[derive(Clone)]
 pub struct DevClient {
@@ -185,7 +192,13 @@ impl Dev {
     pub fn new() -> Dev {
         let port = Some(environment("ASTRAL_DEV_PORT"))
             .filter(|port| !port.is_empty())
-            .unwrap_or_else(|| "9324".into());
+            .unwrap_or_else(|| {
+                if environment("DEVICE") == STUDIO {
+                    STUDIO_PORT.to_string()
+                } else {
+                    DEVICE_PORT.to_string()
+                }
+            });
 
         Dev {
             base: format!("http://127.0.0.1:{port}"),
@@ -196,7 +209,17 @@ impl Dev {
         }
     }
 
-    fn reachable(&self) -> bool {
+    pub fn studio() -> Dev {
+        Dev {
+            base: format!("http://127.0.0.1:{STUDIO_PORT}"),
+            port: STUDIO_PORT.to_string(),
+            pairing: String::new(),
+            keep: None,
+            usb: None,
+        }
+    }
+
+    pub fn reachable(&self) -> bool {
         crate::http::agent(Duration::from_secs(1))
             .get(&format!("{}/status", self.base))
             .call()
@@ -217,6 +240,14 @@ impl Dev {
 
     pub fn forward(&mut self) -> Result<(), String> {
         let device = environment("DEVICE");
+
+        if device == STUDIO {
+            return if self.reachable() {
+                Ok(())
+            } else {
+                Err("no simulated phone is running; start one with astral studio phone".into())
+            };
+        }
 
         if let Some(serial) = android_serial(&device) {
             if self.pairing.is_empty() {
@@ -515,6 +546,11 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         }
         ("locale", [tag]) => println!("{}", dev.json("POST", "/locale", &json!({"locale": tag}))?),
         ("tree", _) => tree(&dev, rest)?,
+        ("screen", [action]) if action == "keep" || action == "forget" => {
+            dev.json("POST", "/screen", &json!({ "keep": action == "keep" }))?;
+            println!("relaunch Discord for this to take effect");
+        }
+        ("screen", _) => screen(&dev, rest)?,
         ("presses", rest) => {
             let after = rest.first().map_or(Ok(0), |value| {
                 value
@@ -526,7 +562,8 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
                 dev.json("POST", "/presses", &json!({"after": after}))?
             )
         }
-        ("press", [identifier, rest @ ..]) => {
+        ("open", [link]) => println!("{}", dev.json("POST", "/open", &json!({"link": link}))?),
+        ("press" | "find", [identifier, rest @ ..]) => {
             let after = rest
                 .iter()
                 .position(|flag| flag == "--after")
@@ -541,7 +578,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
                 dev.json(
                     "POST",
                     "/press",
-                    &json!({"identifier": identifier, "after": after})
+                    &json!({"identifier": identifier, "after": after, "locate": command == "find"})
                 )?
             )
         }
@@ -926,6 +963,57 @@ fn tree(dev: &Dev, rest: &[String]) -> Result<(), String> {
         );
     } else {
         print_tree(&reply, 0);
+    }
+
+    Ok(())
+}
+
+fn screen_line(node: &Value) -> String {
+    let prop = |key: &str| node["props"][key].as_str().unwrap_or_default();
+    let mut line = format!(
+        "{} #{}",
+        node["kind"].as_str().unwrap_or_default(),
+        node["id"].as_i64().unwrap_or_default()
+    );
+
+    if !prop("accessibilityId").is_empty() {
+        line.push_str(&format!(" {}", prop("accessibilityId")));
+    }
+
+    for (key, name) in [
+        ("accessibilityLabel", "label"),
+        ("text", "text"),
+        ("uri", "uri"),
+    ] {
+        if !prop(key).is_empty() {
+            line.push_str(&format!(" {name}={:?}", prop(key)));
+        }
+    }
+
+    line
+}
+
+fn print_screen(node: &Value, depth: usize) {
+    println!("{}{}", "  ".repeat(depth), screen_line(node));
+
+    for child in node["children"].as_array().into_iter().flatten() {
+        print_screen(child, depth + 1);
+    }
+}
+
+fn screen(dev: &Dev, rest: &[String]) -> Result<(), String> {
+    let text = dev.json("POST", "/screen", &json!({}))?;
+    let reply: Value = serde_json::from_str(&text)
+        .map_err(|error| format!("Failed to read the screen: {error}: {text}"))?;
+
+    if let Some(error) = reply["error"].as_str() {
+        return Err(error.to_owned());
+    }
+
+    if rest.iter().any(|argument| argument == "--json") {
+        println!("{reply}");
+    } else {
+        print_screen(&reply, 0);
     }
 
     Ok(())

@@ -1,0 +1,29 @@
+name = "A plugin's settings open and change"
+
+[[steps]]
+push = "packages/e2e/plugins/probe"
+
+[[steps]]
+eval = "astral.settings.set('loud', false)"
+plugin = "astral.e2e-probe"
+
+[[steps]]
+open = "settings plugins/plugin:astral.e2e-probe"
+
+[[steps]]
+wait = "id:astral.row.open-settings"
+seconds = 20
+
+[[steps]]
+press = "astral.row.open-settings"
+
+[[steps]]
+wait = "text:Loud"
+
+[[steps]]
+press = "astral.row.setting.loud"
+
+[[steps]]
+eval = "return tostring(astral.settings.get('loud'))"
+plugin = "astral.e2e-probe"
+expect = "true"

@@ -1,0 +1,19 @@
+name = "A plugin's button calls the plugin"
+
+[[steps]]
+push = "packages/e2e/plugins/probe"
+
+[[steps]]
+eval = "open_sheet()"
+plugin = "astral.e2e-probe"
+
+[[steps]]
+wait = "text:Drawn by the probe"
+
+[[steps]]
+press = "astral.sheet.*"
+
+[[steps]]
+eval = "return pressed"
+plugin = "astral.e2e-probe"
+expect = "probe-button"

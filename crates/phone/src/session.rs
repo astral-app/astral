@@ -14,6 +14,8 @@ use crate::device::Device;
 
 const IDENTIFIER: &str = "accessibilityId";
 const PRESS: &str = "press";
+const PRESS_ROUTE: &str = "/press";
+const SCREEN_ROUTE: &str = "/screen";
 const MAXIMUM_PASSES: usize = 8;
 const EVENT_HEADER: usize = 8;
 
@@ -57,6 +59,7 @@ pub struct Phone {
     bridge: Arc<PhoneBridge>,
     changed: bool,
     unhandled: Vec<Value>,
+    missed: bool,
 }
 
 impl Phone {
@@ -66,6 +69,7 @@ impl Phone {
         let bridge = Arc::new(PhoneBridge::new(start.device.clone(), ask));
         bridge.set_secrets(start.secrets);
         app::set_bridge(bridge.clone());
+        app::dev_server::answer_in_place();
         app::initialize(Launch {
             platform: Platform::Ios,
             version: start.version,
@@ -91,6 +95,7 @@ impl Phone {
             bridge,
             changed: false,
             unhandled: Vec::new(),
+            missed: false,
         }
     }
 
@@ -166,12 +171,15 @@ impl Phone {
             .tree()
             .and_then(|tree| identified(&tree, &press.identifier, press.prefix, press.after));
         let Some(node) = found else {
+            self.missed = true;
+            app::press_outcome::performed(false);
             app::developer_log(&format!(
                 "astral.ui.press: no control matched {}",
                 press.identifier
             ));
             return;
         };
+        app::press_outcome::performed(true);
         let pressed = self.event(node, PRESS, &Payload::Empty);
 
         if pressed.is_some_and(|pressed| !pressed.handled) {
@@ -234,9 +242,18 @@ impl Phone {
     }
 
     pub fn dev(&mut self, job: &Value) -> Value {
+        if job["route"] == SCREEN_ROUTE {
+            return json!({ "status": 200, "body": self.tree() });
+        }
+
         let mut request = app::dev_relay::relayed_request(job);
-        let response = app::dev_server::handle(&mut request, &app::dev_server::pairing_code());
+        self.missed = false;
+        let mut response = app::dev_server::handle(&mut request, &app::dev_server::pairing_code());
         self.settle();
+
+        if self.missed && request.route == PRESS_ROUTE {
+            response.body["pressed"] = json!(false);
+        }
 
         json!({ "status": response.status, "body": response.body })
     }

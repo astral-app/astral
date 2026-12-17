@@ -3,24 +3,40 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 
+use crate::dev::STUDIO;
 use crate::flags::Flags;
+use crate::studio_phone::RunningPhone;
 
 const DEFAULT_WAIT_SECONDS: u64 = 10;
-const POLL_INTERVAL: Duration = Duration::from_millis(500);
+const OUTPUT: &str = "e2e-output";
+const TEST_CHANNEL: &str = "test-channel";
+const TEST_CHANNEL_ID: &str = "709062739581992971";
+const TEST_CHANNEL_ROW: &str = "navigation.channel:709062739581992971";
+const WAY_TO_LIST: [&str; 2] = ["nav.back", "navigation.server:709061970078335027"];
+const WAY_TO_SETTINGS: [&str; 3] = [
+    "you_tab_settings_button",
+    "you_bar_profile_button",
+    "nav.back",
+];
+const WALK_LIMIT: Duration = Duration::from_secs(40);
+const SCREEN_CHANGE: Duration = Duration::from_millis(900);
+const POLL_INTERVAL: Duration = Duration::from_millis(250);
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Scenario {
     name: String,
     #[serde(default)]
+    scene: String,
+    #[serde(default)]
     steps: Vec<Step>,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Step {
+pub struct Step {
     open: Option<String>,
     press: Option<String>,
     after: Option<u64>,
@@ -28,24 +44,33 @@ struct Step {
     gone: Option<String>,
     seconds: Option<u64>,
     eval: Option<String>,
+    push: Option<String>,
     plugin: Option<String>,
     expect: Option<String>,
     screenshot: Option<String>,
     pause: Option<f64>,
 }
 
+impl Step {
+    pub fn changes_screen(&self) -> bool {
+        self.open.is_some() || self.wait.is_some() || self.gone.is_some()
+    }
+}
+
 #[derive(Clone, Copy, PartialEq)]
-enum Device {
+pub enum Device {
     Vphone,
     Avd,
+    Studio,
 }
 
 impl Device {
-    fn parse(name: &str) -> Result<Self, String> {
+    pub fn parse(name: &str) -> Result<Self, String> {
         match name {
             "" | "vphone" | "ios" => Ok(Self::Vphone),
             "avd" | "android" => Ok(Self::Avd),
-            other => Err(format!("device is vphone or avd, not {other}")),
+            STUDIO => Ok(Self::Studio),
+            other => Err(format!("device is vphone, avd or studio, not {other}")),
         }
     }
 
@@ -53,21 +78,22 @@ impl Device {
         match self {
             Self::Vphone => "vphone",
             Self::Avd => "avd",
+            Self::Studio => STUDIO,
         }
     }
 }
 
-fn astral(device: Device, arguments: &[&str]) -> Result<String, String> {
+pub fn astral(device: Device, arguments: &[&str]) -> Result<String, String> {
     let binary = std::env::current_exe()
         .map_err(|error| format!("Failed to find the astral binary: {error}"))?;
     let mut command = Command::new(binary);
     command.args(arguments);
 
-    if device == Device::Avd {
-        command.env("DEVICE", "android");
-    } else {
-        command.env_remove("DEVICE");
-    }
+    match device {
+        Device::Avd => command.env("DEVICE", "android"),
+        Device::Studio => command.env("DEVICE", STUDIO),
+        Device::Vphone => command.env_remove("DEVICE"),
+    };
 
     let output = command
         .output()
@@ -87,17 +113,24 @@ fn astral(device: Device, arguments: &[&str]) -> Result<String, String> {
 }
 
 pub fn matches(node: &Value, locator: &str) -> bool {
-    let field = |key: &str| node.get(key).and_then(Value::as_str).unwrap_or_default();
+    let field = |key: &str, shown: &str| {
+        node.get(key)
+            .or_else(|| node.get("props")?.get(shown))
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+    };
 
     if let Some(identifier) = locator.strip_prefix("id:") {
+        let own = field("identifier", "accessibilityId");
+
         return match identifier.strip_suffix('*') {
-            Some(prefix) => field("identifier").starts_with(prefix),
-            None => field("identifier") == identifier,
+            Some(prefix) => own.starts_with(prefix),
+            None => own == identifier,
         };
     }
 
     let text = locator.strip_prefix("text:").unwrap_or(locator);
-    field("text").contains(text) || field("label").contains(text)
+    field("text", "text").contains(text) || field("label", "accessibilityLabel").contains(text)
 }
 
 pub fn page_has(page: &Value, locator: &str) -> bool {
@@ -133,7 +166,18 @@ pub fn find(node: &Value, locator: &str) -> bool {
             .is_some_and(|children| children.iter().any(|child| find(child, locator)))
 }
 
+fn shown_on_screen(device: Device, locator: &str) -> bool {
+    astral(device, &["dev", "screen", "--json"])
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .is_some_and(|tree| find(&tree, locator))
+}
+
 fn on_screen(device: Device, locator: &str) -> bool {
+    shown_on_screen(device, locator) || in_discord_tree(device, locator)
+}
+
+fn in_discord_tree(device: Device, locator: &str) -> bool {
     astral(device, &["dev", "tree", "--json"])
         .ok()
         .and_then(|text| serde_json::from_str::<Value>(&text).ok())
@@ -159,8 +203,38 @@ fn wait_until(device: Device, locator: &str, present: bool, seconds: u64) -> Res
     }
 }
 
+fn tap(device: Device, identifier: &str, after: &str) -> Result<bool, String> {
+    let reply = astral(device, &["dev", "find", identifier, "--after", after])?;
+    let found: Value = serde_json::from_str(&reply)
+        .map_err(|error| format!("Failed to read where {identifier} is: {error}"))?;
+    let (Some(x), Some(y)) = (found["x"].as_f64(), found["y"].as_f64()) else {
+        return Ok(false);
+    };
+
+    match device {
+        Device::Vphone => {
+            crate::vphone_client::Client::new()?.call("input.tap", json!({ "x": x, "y": y }))?;
+        }
+        Device::Avd => {
+            crate::adb::open("")?.shell(&format!("input tap {} {}", x as i64, y as i64))?;
+        }
+        Device::Studio => return Ok(false),
+    }
+
+    Ok(true)
+}
+
 fn press(device: Device, identifier: &str, after: u64) -> Result<(), String> {
     let after = after.to_string();
+
+    if device != Device::Studio {
+        return if tap(device, identifier, &after)? {
+            Ok(())
+        } else {
+            Err(format!("{identifier} is not on the screen"))
+        };
+    }
+
     let reply = astral(device, &["dev", "press", identifier, "--after", &after])?;
     let pressed = serde_json::from_str::<Value>(&reply)
         .ok()
@@ -176,18 +250,124 @@ fn press(device: Device, identifier: &str, after: u64) -> Result<(), String> {
     }
 }
 
-fn evaluate(device: Device, plugin: &str, code: &str, expect: Option<&str>) -> Result<(), String> {
-    let result = astral(device, &["dev", "eval", plugin, code])?;
+fn in_test_channel(device: Device) -> bool {
+    astral(device, &["dev", "status"])
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .is_some_and(|status| status["wire"]["channel"] == TEST_CHANNEL_ID)
+}
 
-    match expect {
-        Some(expected) if result != expected => Err(format!(
-            "{plugin} returned {result:?}, expected {expected:?}"
+fn walk(
+    device: Device,
+    way: &[&str],
+    arrived: impl Fn() -> bool,
+    missing: &str,
+) -> Result<(), String> {
+    let deadline = Instant::now() + WALK_LIMIT;
+
+    while !arrived() {
+        if Instant::now() >= deadline {
+            return Err(format!("{missing} did not open"));
+        }
+
+        way.iter().any(|control| press(device, control, 0).is_ok());
+        std::thread::sleep(SCREEN_CHANGE);
+    }
+
+    Ok(())
+}
+
+fn open_test_channel(device: Device) -> Result<(), String> {
+    restart(device)?;
+    walk(
+        device,
+        &WAY_TO_LIST,
+        || press(device, TEST_CHANNEL_ROW, 0).is_ok(),
+        "the test channel's row",
+    )?;
+    std::thread::sleep(SCREEN_CHANGE);
+    walk(
+        device,
+        &[],
+        || in_test_channel(device) && on_screen(device, "id:composer"),
+        "the test channel",
+    )
+}
+
+fn restart(device: Device) -> Result<(), String> {
+    match device {
+        Device::Vphone => crate::vphone_client::Client::new()?.reopen_discord()?,
+        Device::Avd => astral(device, &["avd", "launch"]).map(|_| ())?,
+        Device::Studio => return Ok(()),
+    }
+
+    walk(
+        device,
+        &[],
+        || {
+            on_screen(device, "id:you_bar_profile_button")
+                && in_discord_tree(device, "id:navigation.channel:*")
+        },
+        "Discord",
+    )
+}
+
+fn open(device: Device, target: &str) -> Result<(), String> {
+    if let Some(page) = target.strip_prefix("settings ") {
+        let link = format!("astral://settings/{page}");
+        return astral(device, &["dev", "open", &link]).map(|_| ());
+    }
+
+    if device == Device::Studio {
+        let mut arguments = vec![device.command(), "open"];
+        arguments.extend(target.split_whitespace());
+        return astral(device, &arguments).map(|_| ());
+    }
+
+    match target {
+        TEST_CHANNEL => open_test_channel(device),
+        "settings" => walk(
+            device,
+            &WAY_TO_SETTINGS,
+            || on_screen(device, "id:settings.row.*"),
+            "Discord's settings",
+        ),
+        _ => Err(format!(
+            "open takes {TEST_CHANNEL}, settings or settings <page>, not {target}"
         )),
-        _ => Ok(()),
+    }
+}
+
+fn evaluate(
+    device: Device,
+    plugin: &str,
+    code: &str,
+    expect: Option<&str>,
+    seconds: u64,
+) -> Result<(), String> {
+    let deadline = Instant::now() + Duration::from_secs(seconds);
+
+    loop {
+        let result = astral(device, &["dev", "eval", plugin, code])?;
+        let Some(expected) = expect.filter(|expected| result != *expected) else {
+            return Ok(());
+        };
+
+        if Instant::now() >= deadline {
+            return Err(format!(
+                "{plugin} returned {result:?}, expected {expected:?}"
+            ));
+        }
+
+        std::thread::sleep(POLL_INTERVAL);
     }
 }
 
 fn screenshot(device: Device, output: &Path, name: &str) -> Result<(), String> {
+    if device == Device::Studio {
+        return Ok(());
+    }
+
     std::fs::create_dir_all(output).map_err(|error| format!("{}: {error}", output.display()))?;
     let file = output.join(format!("{name}.jpg"));
     astral(
@@ -200,17 +380,13 @@ fn screenshot(device: Device, output: &Path, name: &str) -> Result<(), String> {
 fn run_step(device: Device, step: &Step, output: &Path) -> Result<String, String> {
     let seconds = step.seconds.unwrap_or(DEFAULT_WAIT_SECONDS);
 
+    if let Some(folder) = &step.push {
+        astral(device, &["dev", "push", folder])?;
+        return Ok(format!("push {folder}"));
+    }
+
     if let Some(target) = &step.open {
-        let words: Vec<&str> = target.split_whitespace().collect();
-
-        let mut arguments = match (device, words.first()) {
-            (Device::Avd, Some(&"settings")) => vec!["avd", "settings"],
-            _ => vec![device.command(), "open"],
-        };
-
-        let skipped = usize::from(arguments[1] == "settings");
-        arguments.extend(words.iter().skip(skipped));
-        astral(device, &arguments)?;
+        open(device, target)?;
         return Ok(format!("open {target}"));
     }
 
@@ -231,13 +407,17 @@ fn run_step(device: Device, step: &Step, output: &Path) -> Result<String, String
 
     if let Some(code) = &step.eval {
         let plugin = step.plugin.as_deref().ok_or("an eval step needs plugin")?;
-        evaluate(device, plugin, code, step.expect.as_deref())?;
+        evaluate(device, plugin, code, step.expect.as_deref(), seconds)?;
         return Ok(format!("eval in {plugin}"));
     }
 
     if let Some(name) = &step.screenshot {
         screenshot(device, output, name)?;
-        return Ok(format!("screenshot {name}"));
+        return Ok(if device == Device::Studio {
+            format!("no screenshot {name}: the studio cannot take one yet")
+        } else {
+            format!("screenshot {name}")
+        });
     }
 
     if let Some(pause) = step.pause {
@@ -245,7 +425,7 @@ fn run_step(device: Device, step: &Step, output: &Path) -> Result<String, String
         return Ok(format!("pause {pause} s"));
     }
 
-    Err("a step needs one of open, press, wait, gone, eval, screenshot or pause".into())
+    Err("a step needs one of push, open, press, wait, gone, eval, screenshot or pause".into())
 }
 
 fn read_scenario(file: &Path) -> Result<Scenario, String> {
@@ -254,8 +434,35 @@ fn read_scenario(file: &Path) -> Result<Scenario, String> {
     toml::from_str(&text).map_err(|error| format!("{}: {error}", file.display()))
 }
 
+pub type AfterStep<'a> = dyn FnMut(usize, &Step) -> Result<(), String> + 'a;
+
 fn run_scenario(device: Device, file: &Path, output: &Path) -> Result<(), String> {
+    play_into(device, file, output, &mut |_, _| Ok(()))
+}
+
+pub fn play(device: Device, file: &Path, after: &mut AfterStep) -> Result<(), String> {
+    play_into(device, file, Path::new(OUTPUT), after)
+}
+
+fn play_into(
+    device: Device,
+    file: &Path,
+    output: &Path,
+    after: &mut AfterStep,
+) -> Result<(), String> {
     let scenario = read_scenario(file)?;
+    let _phone = (device == Device::Studio)
+        .then(|| RunningPhone::start(&scenario.scene))
+        .transpose()?;
+    let opens_first = scenario
+        .steps
+        .first()
+        .is_some_and(|step| step.open.as_deref() == Some(TEST_CHANNEL));
+
+    if !opens_first {
+        restart(device)?;
+    }
+
     let started = Instant::now();
     println!("{}", scenario.name);
 
@@ -267,6 +474,8 @@ fn run_scenario(device: Device, file: &Path, output: &Path) -> Result<(), String
                 return Err(format!("{}: step {}: {error}", scenario.name, index + 1));
             }
         }
+
+        after(index, step)?;
     }
 
     println!("  passed in {:.1} s", started.elapsed().as_secs_f64());
@@ -355,7 +564,7 @@ fn record(device: Device, file: &Path, seconds: u64) -> Result<(), String> {
 pub fn run(arguments: &[String]) -> Result<(), String> {
     let flags = Flags::new("e2e")
         .string("device", "vphone")
-        .string("output", "e2e-output")
+        .string("output", OUTPUT)
         .string("seconds", "60")
         .parse(arguments)?;
     let device = Device::parse(&flags.get("device"))?;

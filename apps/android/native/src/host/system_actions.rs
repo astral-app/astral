@@ -645,25 +645,54 @@ fn clickable_after<'local>(
     Ok(position.and_then(|index| clickable.into_iter().nth(index + after)))
 }
 
-fn press(env: &mut JNIEnv, identifier: &str, prefix: bool, after: i64) -> Result<bool> {
+type Located = (bool, Option<(f64, f64)>);
+
+const NOTHING: Located = (false, None);
+
+fn screen_point(env: &mut JNIEnv, view: &JObject) -> Result<Located> {
+    let bounds = env.new_object("android/graphics/Rect", "()V", &[])?;
+    let visible = env
+        .call_method(
+            view,
+            "getGlobalVisibleRect",
+            "(Landroid/graphics/Rect;)Z",
+            &[JValue::Object(&bounds)],
+        )?
+        .z()?;
+
+    if !visible {
+        return Ok(NOTHING);
+    }
+
+    let x = env.call_method(&bounds, "centerX", "()I", &[])?.i()?;
+    let y = env.call_method(&bounds, "centerY", "()I", &[])?.i()?;
+
+    Ok((true, Some((f64::from(x), f64::from(y)))))
+}
+
+fn press(env: &mut JNIEnv, identifier: &str, prefix: bool, after: i64) -> Result<Located> {
     let Some(activity) = activities::main(env)? else {
-        return Ok(false);
+        return Ok(NOTHING);
     };
 
     let root = screen_geometry::decor_view(env, &activity)?;
     let search_root = env.new_local_ref(&root)?;
 
     let Some(view) = identified_view(env, search_root, identifier, prefix)? else {
-        return Ok(false);
+        return Ok(NOTHING);
     };
 
     let target = match usize::try_from(after).ok().filter(|after| *after > 0) {
         Some(after) => match clickable_after(env, root, &view, after)? {
             Some(target) => target,
-            None => return Ok(false),
+            None => return Ok(NOTHING),
         },
         None => view,
     };
+
+    if astral_core::app::press_outcome::locating() {
+        return screen_point(env, &target);
+    }
 
     let clicked = env
         .call_method(
@@ -678,15 +707,22 @@ fn press(env: &mut JNIEnv, identifier: &str, prefix: bool, after: i64) -> Result
         .z()?;
 
     if clicked {
-        return Ok(true);
+        return Ok((true, None));
     }
 
-    env.call_method(&target, "performClick", "()Z", &[])?.z()
+    let clicked = env.call_method(&target, "performClick", "()Z", &[])?.z()?;
+
+    Ok((clicked, None))
 }
 
 pub fn press_node(env: &mut JNIEnv, identifier: String, prefix: bool, after: i64) -> Result<bool> {
+    astral_core::app::press_outcome::queued();
     java::on_main(env, move |env| {
-        if !java::attempt(env, |env| press(env, &identifier, prefix, after)).unwrap_or(false) {
+        let (matched, point) =
+            java::attempt(env, |env| press(env, &identifier, prefix, after)).unwrap_or(NOTHING);
+        astral_core::app::press_outcome::finished(matched, point);
+
+        if !matched {
             astral_core::app::developer_log(&format!(
                 "astral.ui.press: no control matched {identifier}"
             ));

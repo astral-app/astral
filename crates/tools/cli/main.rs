@@ -4,8 +4,8 @@ use astral_tools::{
     android, android_compat, api_diff, apt_repo, attestation, avd, bench_lua, bump, check, compat,
     create, dependabot, dev, device, dictionary, discord_assets, discord_strings, doctor, e2e,
     extension_web, feed, fuzz, grammar, i18n, icon_match, ios_package, ios_sdk, ipa, issues, lint,
-    lsp, mcp, og, palette, phoenix_layout, pluto, previous_versions, proto_fixture, readme,
-    release, release_notes, render, sbom, sideload, site_wasm, stage, stand_in, studio, test,
+    lsp, mcp, og, palette, parity, phoenix_layout, pluto, previous_versions, proto_fixture, readme,
+    release, release_notes, render, sbom, sideload, site_wasm, stage, stand_in, studio_phone, test,
     third_party, toml_get, toolchain, vphone, watch, wire_diff, wire_words, worker,
 };
 
@@ -121,8 +121,13 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ),
     (
         "e2e",
-        "e2e [--device vphone|avd] [--output <dir>] <scenario.toml>... | e2e [--seconds 60] record <scenario.toml>",
+        "e2e [--device vphone|avd|studio] [--output <dir>] <scenario.toml>... | e2e [--seconds 60] record <scenario.toml>",
         e2e::run,
+    ),
+    (
+        "parity",
+        "parity [--all] [--update] [scenario.toml]... | parity [--device vphone|avd] record [scenario.toml]...",
+        parity::run,
     ),
     (
         "feed",
@@ -162,8 +167,8 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ),
     (
         "studio",
-        "studio build [--preview] | screen <capture> <name> | data <dir> | defaults [--check]",
-        studio::run,
+        "studio phone [--port <port>] [--scene <scene>] [plugin folder]... | open <target> | build [--preview] | screen <capture> <name> | data <dir> | defaults [--check]",
+        studio_phone::run,
     ),
     ("pluto", "pluto update [--tag <tag>] [--check]", pluto::run),
     ("build-deb", "build-deb [--suffix <text>]", ios_package::run),

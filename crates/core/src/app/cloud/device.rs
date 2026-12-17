@@ -12,9 +12,10 @@ pub const PLUGIN_BUCKET: &str = "plugins";
 pub const LOCAL_BUCKET_PREFIX: &str = "astral::";
 pub const DEFAULT_APPLIED: &str = "discord";
 
-pub const LOCAL_KEYS: [&str; 19] = [
+pub const LOCAL_KEYS: [&str; 20] = [
     "safe-mode",
     "developer-mode",
+    crate::app::shown_screen::SETTING,
     "staff-devtools",
     "fps-overlay",
     "dev-pairing-code",

@@ -28,12 +28,14 @@ pub mod phoenix_preview;
 pub mod phoenix_sheets;
 pub mod picked_media;
 pub mod platform;
+pub mod press_outcome;
 pub mod pressable;
 pub mod recovery;
 pub mod reply_jump;
 pub(crate) mod reports;
 pub mod runtime;
 pub mod shares;
+pub mod shown_screen;
 pub mod star_prompt;
 pub mod state;
 pub mod theme;
@@ -413,6 +415,10 @@ pub fn prepare(launch: Launch) -> &'static App {
         );
     }
 
+    if current.flag("astral", shown_screen::SETTING, false) {
+        shown_screen::keep();
+    }
+
     if !rolled_back.is_empty() {
         recovery::announce_roll_back(verdict.failures, &rolled_back);
     }
@@ -726,7 +732,6 @@ pub fn pending_updates() -> Vec<u8> {
     }
 
     unsafe { wire::identifiers::astral_wire_note_identifiers(merged.as_ptr(), merged.len()) };
-
     merged
 }
 

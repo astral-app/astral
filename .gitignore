@@ -31,3 +31,4 @@ apps/ios/extensions/OpenInAstral/Extension/Resources/logic_bg.wasm
 .oxlintrc.astral.json
 .oxlintrc.json
 .oxfmtrc.json
+/e2e-output/

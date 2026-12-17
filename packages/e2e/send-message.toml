@@ -1,0 +1,29 @@
+name = "A typed message is sent and arrives"
+
+[[steps]]
+push = "packages/e2e/plugins/probe"
+
+[[steps]]
+open = "test-channel"
+
+[[steps]]
+wait = "id:composer"
+
+[[steps]]
+eval = "return tostring(insert('astral e2e: hello'))"
+plugin = "astral.e2e-probe"
+expect = "true"
+
+[[steps]]
+wait = "id:send"
+
+[[steps]]
+press = "send"
+
+[[steps]]
+eval = "return received"
+plugin = "astral.e2e-probe"
+expect = "astral e2e: hello"
+
+[[steps]]
+wait = "text:astral e2e: hello"

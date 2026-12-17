@@ -28,6 +28,8 @@ const OPENED: &str = "opened";
 const ROOT: &str = "home";
 const CHAT: &str = "chat";
 const COMPOSER: &str = "composer";
+const TEST_CHANNEL: &str = "test-channel";
+const SETTINGS_PAGE: &str = "settings.row.astral.";
 const GATE: &str = "astral.support-gate";
 const GATE_ACCEPTED: &str = "accepted";
 const STORAGE_BYTES: usize = 1 << 20;
@@ -491,6 +493,48 @@ impl Simulator {
         }
 
         true
+    }
+
+    pub fn go_to(&mut self, target: &str) -> Result<(), String> {
+        let words: Vec<&str> = target.split_whitespace().collect();
+
+        match words.as_slice() {
+            [TEST_CHANNEL] => self.visit_channel(None),
+            ["channel", _, channel] => self.visit_channel(Some(channel)),
+            ["settings", page] => {
+                self.visit("settings");
+                let wanted = format!("{SETTINGS_PAGE}{page}");
+                let row = self
+                    .phone
+                    .tree()
+                    .and_then(|tree| node_id(find(&tree, &|node| routes::id_of(node) == wanted)?))
+                    .ok_or_else(|| format!("settings has no page {page}"))?;
+
+                if self.touch(&[row], Touch::Tap) {
+                    Ok(())
+                } else {
+                    Err(format!("{wanted} does nothing"))
+                }
+            }
+            [route] if self.visit(route) => Ok(()),
+            _ => Err(format!("the simulated phone cannot open {target}")),
+        }
+    }
+
+    fn visit_channel(&mut self, channel: Option<&str>) -> Result<(), String> {
+        if let Some(channel) = channel {
+            if !self.client.channels.contains_key(channel) {
+                return Err(format!("{channel} is not on the simulated Discord"));
+            }
+
+            channel.clone_into(&mut self.channel);
+        }
+
+        self.visit(ROOT);
+        self.visit(CHAT);
+        self.acknowledge();
+
+        Ok(())
     }
 
     pub fn open_captured(&mut self, cut: usize) {
@@ -1165,8 +1209,9 @@ impl Simulator {
             Touch::Tap,
         );
 
-        if let Some(act) = act {
-            self.perform(act, node);
+        match act {
+            Some(act) => self.perform(act, node),
+            None => self.not_simulated(node),
         }
     }
 

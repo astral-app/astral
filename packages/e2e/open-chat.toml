@@ -1,0 +1,13 @@
+name = "A channel opens on its chat"
+
+[[steps]]
+open = "settings"
+
+[[steps]]
+open = "test-channel"
+
+[[steps]]
+wait = "id:composer"
+
+[[steps]]
+wait = "id:message-row"

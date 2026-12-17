@@ -1,0 +1,665 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+
+use crate::e2e::{self, Device};
+use crate::flags::Flags;
+use crate::repo;
+use crate::studio_phone::{now_ms, start_phone};
+
+const SCENARIOS: &str = "packages/e2e";
+const REFERENCES: &str = "packages/e2e/references";
+const ACCEPTED: &str = "packages/e2e/accepted.toml";
+const PLUGINS: &str = "packages/addons/plugins";
+const SCORES: &str = "packages/e2e/scores.toml";
+const FIRST_ASTRAL_NODE: i64 = 1_000_000_000;
+const LONG_NUMBER: usize = 5;
+const SETTLE_LIMIT: Duration = Duration::from_secs(4);
+const SETTLE_POLL: Duration = Duration::from_millis(300);
+const REPORTED: usize = 25;
+const COUNTED: [&str; 3] = ["astral.overlay.", "astral.sheet.", "astral.slider."];
+const IDENTIFIER: &str = "accessibilityId";
+const PERSONAL: [&str; 5] = [
+    "connection-",
+    "expression.emoji:",
+    "external-reports",
+    "settings-build-overrides",
+    "restore-subscription",
+];
+const DISCORD_MEDIA: &str = "https://cdn.discordapp.com/";
+const DISCORDS_OWN: &str = ".discord";
+const PROBE: &str = "astral.e2e-probe";
+const VOLATILE: [&str; 4] = ["on", "offset", "contentOffset", "scrollTo"];
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+pub struct Shown {
+    pub step: usize,
+    pub astral: Vec<Node>,
+    pub discord: BTreeMap<String, Map<String, Value>>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+pub struct Node {
+    pub path: String,
+    pub props: Map<String, Value>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+pub struct Reference {
+    pub discord: String,
+    pub screens: Vec<Shown>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Accepted {
+    #[serde(default)]
+    pub difference: Vec<AcceptedDifference>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AcceptedDifference {
+    pub control: String,
+    pub property: Option<String>,
+    pub reason: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Score {
+    pub same: usize,
+    pub total: usize,
+    pub accepted: usize,
+    pub differences: Vec<String>,
+}
+
+impl Score {
+    pub fn percent(&self) -> f64 {
+        if self.total == 0 {
+            100.0
+        } else {
+            self.same as f64 * 100.0 / self.total as f64
+        }
+    }
+
+    fn add(&mut self, other: Score) {
+        self.same += other.same;
+        self.total += other.total;
+        self.accepted += other.accepted;
+        self.differences.extend(other.differences);
+    }
+}
+
+pub fn masked(identifier: &str) -> String {
+    let mut masked = String::with_capacity(identifier.len());
+    let mut digits = String::new();
+
+    for character in identifier.chars().chain(['\0']) {
+        if character.is_ascii_digit() {
+            digits.push(character);
+            continue;
+        }
+
+        if digits.len() >= LONG_NUMBER {
+            masked.push('#');
+        } else {
+            masked.push_str(&digits);
+        }
+
+        digits.clear();
+
+        if character != '\0' {
+            masked.push(character);
+        }
+    }
+
+    masked
+}
+
+fn named(identifier: &str) -> String {
+    let counted = COUNTED
+        .iter()
+        .find_map(|prefix| Some((prefix, identifier.strip_prefix(prefix)?)));
+
+    match counted {
+        Some((prefix, rest)) => {
+            let rest = rest.trim_start_matches(|character: char| character.is_ascii_digit());
+            format!("{prefix}#{}", masked(rest))
+        }
+        None => masked(identifier),
+    }
+}
+
+fn is_control_name(identifier: &str) -> bool {
+    !identifier.is_empty()
+        && !PERSONAL.iter().any(|prefix| identifier.starts_with(prefix))
+        && identifier
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._-:#".contains(&byte))
+}
+
+fn identifier(node: &Value) -> &str {
+    node["props"][IDENTIFIER].as_str().unwrap_or_default()
+}
+
+fn is_layout(value: &Value) -> bool {
+    match value {
+        Value::Number(_) | Value::Bool(_) => true,
+        Value::String(text) => matches!(
+            text.as_str(),
+            "fill" | "fit" | "auto" | "row" | "column" | "center" | "start" | "end" | "stretch"
+        ),
+        _ => false,
+    }
+}
+
+fn children(node: &Value) -> impl Iterator<Item = &Value> {
+    node["children"].as_array().into_iter().flatten()
+}
+
+fn named_addons<'a>(node: &'a Value, found: &mut BTreeSet<&'a str>) {
+    let name = identifier(node);
+
+    if let Some((_, addon)) = name
+        .split_once(".plugin.")
+        .or_else(|| name.split_once(".pack."))
+    {
+        found.insert(addon);
+    }
+
+    children(node).for_each(|child| named_addons(child, found));
+}
+
+fn shows_other_addon(node: &Value) -> bool {
+    let mut addons = BTreeSet::new();
+    named_addons(node, &mut addons);
+
+    addons.len() == 1
+        && !addons
+            .iter()
+            .any(|addon| *addon == PROBE || addon.ends_with(DISCORDS_OWN))
+}
+
+fn astral_nodes(node: &Value, path: &str, found: &mut Vec<Node>) {
+    let mut props = node["props"].as_object().cloned().unwrap_or_default();
+    props.retain(|name, value| {
+        !VOLATILE.contains(&name.as_str())
+            && !value
+                .as_str()
+                .is_some_and(|text| text.starts_with(DISCORD_MEDIA))
+    });
+
+    let own = match identifier(node) {
+        "" => String::new(),
+        identifier => {
+            let name = named(identifier);
+            props.insert(IDENTIFIER.to_owned(), Value::String(name.clone()));
+            name
+        }
+    };
+    let path = match (path, own.as_str()) {
+        ("", "") => "page".to_owned(),
+        ("", own) => own.to_owned(),
+        (path, "") => path.to_owned(),
+        (path, own) => format!("{path}{own}"),
+    };
+    props.insert("kind".to_owned(), node["kind"].clone());
+    found.push(Node {
+        path: path.clone(),
+        props,
+    });
+
+    for (index, child) in children(node)
+        .filter(|child| !shows_other_addon(child))
+        .enumerate()
+    {
+        astral_nodes(child, &format!("{path}/{index}:"), found);
+    }
+}
+
+fn collect(node: &Value, shown: &mut Shown) {
+    if node["id"]
+        .as_i64()
+        .is_some_and(|id| id >= FIRST_ASTRAL_NODE)
+    {
+        astral_nodes(node, "", &mut shown.astral);
+        return;
+    }
+
+    let name = masked(identifier(node));
+
+    if is_control_name(&name) {
+        let props: Map<String, Value> = node["props"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter(|(key, value)| !VOLATILE.contains(&key.as_str()) && is_layout(value))
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .chain([("kind".to_owned(), node["kind"].clone())])
+            .collect();
+        shown.discord.entry(name).or_insert(props);
+    }
+
+    children(node).for_each(|child| collect(child, shown));
+}
+
+pub fn shown(step: usize, tree: &Value) -> Shown {
+    let mut shown = Shown {
+        step,
+        ..Shown::default()
+    };
+    collect(tree, &mut shown);
+    shown.astral.sort_by(|one, other| one.path.cmp(&other.path));
+    shown
+}
+
+impl Accepted {
+    pub fn covers(&self, control: &str, property: &str) -> bool {
+        self.difference.iter().any(|accepted| {
+            let named = match accepted.control.strip_suffix('*') {
+                Some(prefix) => control.starts_with(prefix),
+                None => control == accepted.control,
+            };
+
+            named
+                && accepted
+                    .property
+                    .as_deref()
+                    .is_none_or(|wanted| wanted == property)
+        })
+    }
+
+    pub fn unexplained(&self) -> Option<&str> {
+        self.difference
+            .iter()
+            .find(|accepted| accepted.reason.trim().is_empty())
+            .map(|accepted| accepted.control.as_str())
+    }
+}
+
+fn compare_props(
+    control: &str,
+    phone: &Map<String, Value>,
+    studio: Option<&Map<String, Value>>,
+    accepted: &Accepted,
+) -> Score {
+    let mut score = Score::default();
+    let Some(studio) = studio else {
+        if accepted.covers(control, "") {
+            score.accepted = 1;
+        } else {
+            score.total = phone.len().max(1);
+            score.differences.push(format!("{control} is missing"));
+        }
+
+        return score;
+    };
+    let names: BTreeSet<&String> = phone.keys().chain(studio.keys()).collect();
+
+    for name in names {
+        let (wanted, found) = (phone.get(name), studio.get(name));
+
+        if wanted == found {
+            score.same += 1;
+            score.total += 1;
+        } else if accepted.covers(control, name) {
+            score.accepted += 1;
+        } else {
+            score.total += 1;
+            let text = |value: Option<&Value>| value.map_or("unset".into(), Value::to_string);
+            score.differences.push(format!(
+                "{control} {name}: phone {}, studio {}",
+                text(wanted),
+                text(found)
+            ));
+        }
+    }
+
+    score
+}
+
+pub fn compare_discord(phone: &Shown, studio: &Shown, accepted: &Accepted) -> Score {
+    let mut score = Score::default();
+
+    for (control, props) in &phone.discord {
+        score.add(compare_props(
+            control,
+            props,
+            studio.discord.get(control),
+            accepted,
+        ));
+    }
+
+    score
+}
+
+pub fn compare_astral(phone: &Shown, studio: &Shown, accepted: &Accepted) -> Score {
+    let mut score = Score::default();
+    let mut remaining: BTreeMap<&str, Vec<&Node>> = BTreeMap::new();
+
+    for node in studio.astral.iter().rev() {
+        remaining.entry(&node.path).or_default().push(node);
+    }
+
+    for node in &phone.astral {
+        let found = remaining.get_mut(node.path.as_str()).and_then(Vec::pop);
+        score.add(compare_props(
+            &node.path,
+            &node.props,
+            found.map(|found| &found.props),
+            accepted,
+        ));
+    }
+
+    for extra in remaining.into_values().flatten() {
+        if accepted.covers(&extra.path, "") {
+            score.accepted += 1;
+        } else {
+            score.total += 1;
+            score
+                .differences
+                .push(format!("{} is only on the studio", extra.path));
+        }
+    }
+
+    score
+}
+
+fn settled(device: Device) -> Result<Value, String> {
+    let deadline = Instant::now() + SETTLE_LIMIT;
+    let read = || -> Result<Value, String> {
+        serde_json::from_str(&e2e::astral(device, &["dev", "screen", "--json"])?)
+            .map_err(|error| format!("Failed to read the screen: {error}"))
+    };
+    let mut last = read()?;
+
+    while Instant::now() < deadline {
+        std::thread::sleep(SETTLE_POLL);
+        let next = read()?;
+
+        if next == last {
+            break;
+        }
+
+        last = next;
+    }
+
+    Ok(last)
+}
+
+fn screens(device: Device, file: &Path) -> Result<Vec<Shown>, String> {
+    let mut screens = Vec::new();
+    e2e::play(device, file, &mut |index, step| {
+        if step.changes_screen() {
+            screens.push(shown(index + 1, &settled(device)?));
+        }
+
+        Ok(())
+    })?;
+    Ok(screens)
+}
+
+fn stem(file: &Path) -> String {
+    file.file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+fn reference_path(file: &Path) -> PathBuf {
+    Path::new(REFERENCES).join(format!("{}.json", stem(file)))
+}
+
+fn scenarios(named: &[String]) -> Result<Vec<PathBuf>, String> {
+    if !named.is_empty() {
+        return Ok(named.iter().map(PathBuf::from).collect());
+    }
+
+    let mut files: Vec<PathBuf> = std::fs::read_dir(SCENARIOS)
+        .map_err(|error| format!("{SCENARIOS}: {error}"))?
+        .filter_map(|entry| Some(entry.ok()?.path()))
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "toml")
+                && path != Path::new(ACCEPTED)
+                && path != Path::new(SCORES)
+        })
+        .collect();
+    files.sort();
+    Ok(files)
+}
+
+fn other_plugins(device: Device) -> Result<Vec<String>, String> {
+    let status: Value = serde_json::from_str(&e2e::astral(device, &["dev", "status"])?)
+        .map_err(|error| format!("Failed to read the status: {error}"))?;
+
+    Ok(status["plugins"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|plugin| {
+            plugin["enabled"] == true && plugin["internal"] != true && plugin["id"] != PROBE
+        })
+        .filter_map(|plugin| plugin["id"].as_str().map(str::to_owned))
+        .collect())
+}
+
+fn record(device: Device, files: &[PathBuf]) -> Result<(), String> {
+    std::fs::create_dir_all(REFERENCES).map_err(|error| format!("{REFERENCES}: {error}"))?;
+    let paused = other_plugins(device)?;
+    println!("turning off for the recording: {}", paused.join(" "));
+    let result = paused
+        .iter()
+        .try_for_each(|plugin| e2e::astral(device, &["dev", "disable", plugin]).map(|_| ()))
+        .and_then(|()| e2e::astral(device, &["dev", "locale", "en-US"]).map(|_| ()))
+        .and_then(|()| {
+            files
+                .iter()
+                .try_for_each(|file| record_scenario(device, file))
+        });
+
+    for plugin in &paused {
+        if let Err(error) = e2e::astral(device, &["dev", "enable", plugin]) {
+            eprintln!("turn {plugin} back on by hand: {error}");
+        }
+    }
+
+    e2e::astral(device, &["dev", "locale", "reset"])?;
+    result
+}
+
+fn record_scenario(device: Device, file: &Path) -> Result<(), String> {
+    let reference = Reference {
+        discord: String::new(),
+        screens: screens(device, file)?,
+    };
+    let path = reference_path(file);
+    let text = serde_json::to_string(&json!(reference)).map_err(|error| error.to_string())?;
+    std::fs::write(&path, text + "\n").map_err(|error| format!("{}: {error}", path.display()))?;
+    println!("wrote {}", path.display());
+    Ok(())
+}
+
+fn read_toml<T: for<'de> Deserialize<'de> + Default>(path: &str) -> Result<T, String> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => toml::from_str(&text).map_err(|error| format!("{path}: {error}")),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(T::default()),
+        Err(error) => Err(format!("{path}: {error}")),
+    }
+}
+
+fn compare_scenario(file: &Path, accepted: &Accepted) -> Result<[Score; 2], String> {
+    let path = reference_path(file);
+    let text = std::fs::read_to_string(&path)
+        .map_err(|error| format!("{}: {error}; record it on a phone", path.display()))?;
+    let reference: Reference =
+        serde_json::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))?;
+    let studio = screens(Device::Studio, file)?;
+    let mut scores = [Score::default(), Score::default()];
+
+    for phone in &reference.screens {
+        let empty = Shown::default();
+        let found = studio
+            .iter()
+            .find(|screen| screen.step == phone.step)
+            .unwrap_or(&empty);
+        scores[0].add(compare_astral(phone, found, accepted));
+        scores[1].add(compare_discord(phone, found, accepted));
+    }
+
+    Ok(scores)
+}
+
+pub fn unstarted_plugins(status: &Value) -> Vec<String> {
+    status["plugins"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|plugin| plugin["running"] != true || plugin["failed"] == true)
+        .map(|plugin| {
+            format!(
+                "{} does not start: {}",
+                plugin["id"].as_str().unwrap_or_default(),
+                plugin["error"].as_str().unwrap_or_default()
+            )
+        })
+        .collect()
+}
+
+fn start_every_plugin() -> Result<Score, String> {
+    let mut folders: Vec<String> = std::fs::read_dir(PLUGINS)
+        .map_err(|error| format!("{PLUGINS}: {error}"))?
+        .filter_map(|entry| Some(entry.ok()?.path()))
+        .filter(|path| path.join("manifest.toml").is_file())
+        .map(|path| path.to_string_lossy().into_owned())
+        .collect();
+    folders.sort();
+    let state = repo::scratch()?;
+    let mut phone = start_phone(&state.0, "", &folders)?;
+    let deadline = Instant::now() + SETTLE_LIMIT;
+    let status = loop {
+        phone.tick(now_ms());
+        let status = phone.dev(&json!({ "method": "GET", "route": "/status" }));
+
+        if unstarted_plugins(&status["body"]).is_empty() || Instant::now() >= deadline {
+            break status;
+        }
+
+        std::thread::sleep(SETTLE_POLL);
+    };
+    let installed = status["body"]["plugins"].as_array().map_or(0, Vec::len);
+    let total = installed.max(folders.len());
+    let mut differences = unstarted_plugins(&status["body"]);
+
+    if installed < folders.len() {
+        differences.push(format!(
+            "{} of {} plugins are installed",
+            installed,
+            folders.len()
+        ));
+    }
+
+    Ok(Score {
+        same: total.saturating_sub(differences.len()),
+        total,
+        accepted: 0,
+        differences,
+    })
+}
+
+fn rounded(percent: f64) -> f64 {
+    (percent * 100.0).floor() / 100.0
+}
+
+fn areas(files: &[PathBuf], accepted: &Accepted) -> Result<Vec<(String, String, Score)>, String> {
+    let mut areas = vec![("plugins".into(), "started".into(), start_every_plugin()?)];
+
+    for file in files {
+        let [astral, discord] = compare_scenario(file, accepted)?;
+        areas.push((stem(file), "astral".into(), astral));
+        areas.push((stem(file), "discord".into(), discord));
+    }
+
+    areas.retain(|(_, _, score)| score.total > 0);
+    Ok(areas)
+}
+
+fn print_differences(name: &str, differences: &[String], all: bool) {
+    let shown = if all { usize::MAX } else { REPORTED };
+    differences
+        .iter()
+        .take(shown)
+        .for_each(|line| println!("  {name} {line}"));
+    let hidden = differences.len().saturating_sub(shown);
+
+    if hidden > 0 {
+        println!("  {name} and {hidden} more; --all lists them");
+    }
+}
+
+fn compare(files: &[PathBuf], update: bool, all: bool) -> Result<(), String> {
+    let accepted: Accepted = read_toml(ACCEPTED)?;
+
+    if let Some(control) = accepted.unexplained() {
+        return Err(format!("{ACCEPTED}: {control} needs a reason"));
+    }
+
+    let mut stored: BTreeMap<String, BTreeMap<String, f64>> = read_toml(SCORES)?;
+    let areas = areas(files, &accepted)?;
+    let mut dropped = Vec::new();
+
+    for (name, _, score) in &areas {
+        print_differences(name, &score.differences, all);
+    }
+
+    for (name, area, score) in areas {
+        let percent = rounded(score.percent());
+        let previous = stored
+            .entry(name.clone())
+            .or_default()
+            .insert(area.clone(), percent)
+            .unwrap_or(0.0);
+
+        if percent < previous {
+            dropped.push(format!("{name} {area} from {previous} % to {percent} %"));
+        }
+
+        println!(
+            "{name:<16} {area:<8} {percent:>6.2} %  {}/{}  {} accepted",
+            score.same, score.total, score.accepted
+        );
+    }
+
+    if update {
+        let text = toml::to_string(&stored).map_err(|error| error.to_string())?;
+        std::fs::write(SCORES, text).map_err(|error| format!("{SCORES}: {error}"))?;
+        return Ok(());
+    }
+
+    if dropped.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("parity dropped: {}", dropped.join(", ")))
+    }
+}
+
+pub fn run(arguments: &[String]) -> Result<(), String> {
+    let flags = Flags::new("parity")
+        .string("device", "vphone")
+        .boolean("update")
+        .boolean("all")
+        .parse(arguments)?;
+
+    match flags.rest.split_first() {
+        Some((command, files)) if command == "record" => {
+            record(Device::parse(&flags.get("device"))?, &scenarios(files)?)
+        }
+        _ => compare(
+            &scenarios(&flags.rest)?,
+            flags.flag("update"),
+            flags.flag("all"),
+        ),
+    }
+}
