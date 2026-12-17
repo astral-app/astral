@@ -149,6 +149,7 @@ export class Session {
 	}
 	set platform(value: PhonePlatform) {
 		this.#platform.set(value);
+		this.control.become(value);
 	}
 	get network() {
 		return this.#network.get();

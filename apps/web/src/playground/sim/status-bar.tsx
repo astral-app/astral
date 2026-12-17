@@ -1,6 +1,8 @@
 import './status-bar.css';
 
-import { createSignal, onCleanup } from 'solid-js';
+import { For, Show, createSignal, onCleanup } from 'solid-js';
+
+import type { PhonePlatform } from '../session';
 
 const CLOCK_MS = 1000;
 const CLOCK = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -20,6 +22,11 @@ const BATTERY_BODY =
 const BATTERY_CAP =
 	'M25.67 4.05v4.95C27.02 8.72 27.67 7.62 27.67 6.53C27.67 5.43 27.02 4.33 25.67 4.05Z';
 
+const ANDROID_WIFI = 'M12 21 24 6.2C21.6 4.3 17.2 2.6 12 2.6S2.4 4.3 0 6.2Z';
+const ANDROID_SIGNAL = 'M2 22H22V2Z';
+const ANDROID_BATTERY =
+	'M15.67 4H14V2h-4v2H8.33C7.6 4 7 4.6 7 5.33v15.33C7 21.4 7.6 22 8.33 22h7.33C16.4 22 17 21.4 17 20.67V5.33C17 4.6 16.4 4 15.67 4Z';
+
 function clockText(): string {
 	const parts = CLOCK.formatToParts(new Date());
 	const part = (type: string) => parts.find((entry) => entry.type === type)?.value ?? '';
@@ -28,10 +35,11 @@ function clockText(): string {
 }
 
 /**
- * The phone's status bar with the current time, sized and placed as iOS 27 draws it on an iPhone 16.
+ * The phone's status bar with the current time, as iOS 27 draws it on an iPhone 16 or Android 15 on a Pixel.
+ * @param props The simulated platform.
  * @returns The bar.
  */
-export function StatusBar() {
+export function StatusBar(props: { platform: PhonePlatform }) {
 	const [time, setTime] = createSignal(clockText());
 	const timer = setInterval(() => setTime(clockText()), CLOCK_MS);
 
@@ -40,22 +48,43 @@ export function StatusBar() {
 	return (
 		<div class='status-bar'>
 			<span class='status-time'>{time()}</span>
-			<span class='status-icons' aria-hidden='true'>
-				<svg class='status-signal' viewBox='0 0 19.33 13'>
-					{SIGNAL_BARS.map(({ x, height }) => (
-						<rect x={x} y={13 - height} width='3.33' height={height} rx='1.63' />
-					))}
-				</svg>
-				<svg class='status-wifi' viewBox='0 0 17 12.33'>
-					{WIFI_WAVES.map((wave) => (
-						<path d={wave} />
-					))}
-				</svg>
-				<svg class='status-battery' viewBox='0 0 27.67 13'>
-					<path d={BATTERY_BODY} />
-					<path d={BATTERY_CAP} />
-				</svg>
-			</span>
+			<Show
+				when={props.platform === 'android'}
+				fallback={
+					<span class='status-icons' aria-hidden='true'>
+						<svg class='status-signal' viewBox='0 0 19.33 13'>
+							{SIGNAL_BARS.map(({ x, height }) => (
+								<rect
+									x={x}
+									y={13 - height}
+									width='3.33'
+									height={height}
+									rx='1.63'
+								/>
+							))}
+						</svg>
+						<svg class='status-wifi' viewBox='0 0 17 12.33'>
+							{WIFI_WAVES.map((wave) => (
+								<path d={wave} />
+							))}
+						</svg>
+						<svg class='status-battery' viewBox='0 0 27.67 13'>
+							<path d={BATTERY_BODY} />
+							<path d={BATTERY_CAP} />
+						</svg>
+					</span>
+				}
+			>
+				<span class='status-icons' aria-hidden='true'>
+					<For each={[ANDROID_WIFI, ANDROID_SIGNAL, ANDROID_BATTERY]}>
+						{(icon) => (
+							<svg class='status-android' viewBox='0 0 24 24'>
+								<path d={icon} />
+							</svg>
+						)}
+					</For>
+				</span>
+			</Show>
 		</div>
 	);
 }

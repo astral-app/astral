@@ -12,13 +12,11 @@ import { DISCORD_LOCALES } from './discord-strings/locales';
 import { createHint } from './commands';
 import { APP_THEMES, type AppTheme } from './colors';
 import { Phone } from './phone';
+import { frameSize, type PhoneSize } from './phone-size';
 import { KEYS } from './keys';
 
 type DeviceProps = { session: Session; studio: Studio; popOut: () => void };
 
-/** The phone's outer size, frame included: a 393 × 852 display inside a 13px frame. */
-export const PHONE_WIDTH = 419;
-export const PHONE_HEIGHT = 878;
 // Below this the phone's text stops being readable; the column scrolls instead.
 const APP_THEME_LABELS: Record<AppTheme, string> = {
 	dark: 'Dark',
@@ -88,7 +86,13 @@ export const ICON_SCREENS = [...SCREENS, { value: 'icons', label: 'Icons' }];
  * @returns The column.
  */
 export function Device(props: DeviceProps) {
-	const [scale, setScale] = createSignal(1);
+	const [room, setRoom] = createSignal<PhoneSize>();
+	const scale = () => {
+		const { width, height } = frameSize(props.session.platform);
+		const { width: roomWidth, height: roomHeight } = room() ?? { width, height };
+
+		return Math.max(MIN_SCALE, Math.min(MAX_SCALE, roomWidth / width, roomHeight / height));
+	};
 	const hint = createHint();
 	let stage: HTMLElement | undefined;
 	let capturePicker: HTMLInputElement | undefined;
@@ -114,16 +118,7 @@ export function Device(props: DeviceProps) {
 			return;
 		}
 
-		const observer = new ResizeObserver(([entry]) => {
-			const { width, height } = entry.contentRect;
-
-			setScale(
-				Math.max(
-					MIN_SCALE,
-					Math.min(MAX_SCALE, width / PHONE_WIDTH, height / PHONE_HEIGHT),
-				),
-			);
-		});
+		const observer = new ResizeObserver(([entry]) => setRoom(entry.contentRect));
 
 		observer.observe(stage);
 

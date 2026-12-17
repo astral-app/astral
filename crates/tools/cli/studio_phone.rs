@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use astral_phone::{SCREENS, Setup, Simulator};
+use astral_phone::{ANDROID_CAPTURE, SCREENS, Setup, Simulator};
 use serde_json::{Map, Value, json};
 
 use crate::dev::STUDIO_PORT;
@@ -52,7 +52,31 @@ fn copy_plugin(folder: &Path, state: &Path) -> Result<(), String> {
     failure.map_or(Ok(()), Err)
 }
 
-pub fn start_phone(state: &Path, scene: &str, plugins: &[String]) -> Result<Simulator, String> {
+#[derive(Default)]
+pub struct Look {
+    pub scene: String,
+    pub android: bool,
+    pub theme: String,
+}
+
+impl Look {
+    fn device(&self) -> Value {
+        let mut device = json!({ "android": self.android });
+
+        if !self.theme.is_empty() {
+            device["theme"] = json!(self.theme);
+            device["appearance"] = json!(if self.theme == "light" {
+                "light"
+            } else {
+                "dark"
+            });
+        }
+
+        device
+    }
+}
+
+pub fn start_phone(state: &Path, look: &Look, plugins: &[String]) -> Result<Simulator, String> {
     std::fs::create_dir_all(state)
         .and_then(|()| std::fs::write(state.join("settings.toml"), DEVELOPER_MODE))
         .map_err(|error| format!("{}: {error}", state.display()))?;
@@ -65,12 +89,17 @@ pub fn start_phone(state: &Path, scene: &str, plugins: &[String]) -> Result<Simu
         "root": state.to_string_lossy(),
         "version": env!("CARGO_PKG_VERSION"),
         "now_ms": now_ms(),
-        "scene": (!scene.is_empty()).then_some(scene),
+        "scene": (!look.scene.is_empty()).then_some(&look.scene),
+        "device": look.device(),
     }))
     .map_err(|error| error.to_string())?;
     astral_core::lua::host::activity::record(true);
     let mut simulator = Simulator::start(setup, |_| Value::Null)?;
-    let mut captures: Vec<&str> = SCREENS.iter().map(|screen| screen.capture).collect();
+    let mut captures: Vec<&str> = SCREENS
+        .iter()
+        .map(|screen| screen.capture)
+        .chain([ANDROID_CAPTURE])
+        .collect();
     captures.sort_unstable();
     captures.dedup();
 
@@ -170,16 +199,23 @@ fn phone(arguments: &[String]) -> Result<(), String> {
         .string("port", &STUDIO_PORT.to_string())
         .string("scene", "")
         .string("state", "")
+        .string("platform", "ios")
+        .string("theme", "")
         .parse(arguments)?;
     let port = flags
         .get("port")
         .parse()
         .map_err(|_| "--port is a port number")?;
+    let look = Look {
+        scene: flags.get("scene"),
+        android: flags.get("platform") == "android",
+        theme: flags.get("theme"),
+    };
     let scratch = repo::scratch()?;
     let state = Some(flags.get("state"))
         .filter(|state| !state.is_empty())
         .map_or_else(|| scratch.0.clone(), PathBuf::from);
-    let mut simulator = start_phone(&state, &flags.get("scene"), &flags.rest)?;
+    let mut simulator = start_phone(&state, &look, &flags.rest)?;
 
     serve(&mut simulator, port)
 }

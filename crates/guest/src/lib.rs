@@ -1,3 +1,4 @@
+mod edit;
 mod event;
 mod guest;
 mod names;

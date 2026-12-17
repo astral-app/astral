@@ -61,6 +61,9 @@ enum Happened {
     Network {
         mode: Network,
     },
+    Theme {
+        theme: String,
+    },
 }
 
 fn locked<T>(mutex: &'static Mutex<T>) -> MutexGuard<'static, T> {
@@ -166,6 +169,10 @@ fn happen(simulator: &mut Simulator, happened: Happened) -> bool {
         Happened::Open { route } => simulator.visit(&route),
         Happened::Capture { cut } => {
             simulator.open_captured(cut);
+            true
+        }
+        Happened::Theme { theme } => {
+            simulator.set_theme(&theme);
             true
         }
         Happened::Network { mode } => {

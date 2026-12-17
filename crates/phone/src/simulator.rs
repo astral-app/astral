@@ -15,11 +15,12 @@ use serde_json::{Map, Value, json};
 
 use crate::bridge::Ask;
 use crate::controls::{Controls, first_text};
+use crate::dress;
 use crate::library::Library;
 use crate::pictures::Pictures;
 use crate::property_names;
 use crate::rest;
-use crate::routes::{self, Act, Motion, Pressed, Screen, Touch};
+use crate::routes::{self, ANDROID_CAPTURE, Act, Motion, Pressed, Screen, Touch};
 use crate::server_settings::{
     CHANNEL, CHANNELS, Deed, MEMBERS, MODERATION, OVERVIEW, PERMISSIONS, ROLE, ROLES, SERVER, deed,
     drawn, field, merged,
@@ -185,6 +186,7 @@ pub struct Simulator {
     collapsed: BTreeSet<String>,
     revealed: BTreeSet<String>,
     signed_in: bool,
+    android: bool,
     offset_minutes: i64,
     network: Network,
     now_ms: f64,
@@ -456,6 +458,7 @@ impl Simulator {
         let store = Store::open(&start.discord_directory, &server.me)?;
         store.write(&client.rows());
         accept_support_gate(&start.root, &server.me);
+        let android = start.device.android;
         let phone = Phone::start(start, &property_names(), ask);
         let channel = opening_channel(&client.snapshot())
             .unwrap_or_default()
@@ -498,6 +501,7 @@ impl Simulator {
             collapsed: BTreeSet::new(),
             revealed: BTreeSet::new(),
             signed_in: setup.me.is_some(),
+            android,
             offset_minutes: setup.offset_minutes,
             network: Network::Online,
             now_ms: setup.now_ms,
@@ -542,6 +546,11 @@ impl Simulator {
         if !self.channel.is_empty() {
             self.open(CHAT);
         }
+    }
+
+    pub fn set_theme(&mut self, theme: &str) {
+        self.phone.set_theme(theme);
+        self.stale = true;
     }
 
     pub fn set_network(&mut self, network: Network) {
@@ -626,7 +635,12 @@ impl Simulator {
             stop.screen.cut,
             snapshot.as_ref().map(|snapshot| (snapshot, &view)),
         ) {
-            self.phone.show(&tree, names);
+            let captured = if stop.screen.capture == ANDROID_CAPTURE {
+                dress::ANDROID
+            } else {
+                dress::IPHONE
+            };
+            self.phone.show(&tree, names, captured);
         }
     }
 
@@ -687,7 +701,7 @@ impl Simulator {
     }
 
     pub fn open(&mut self, route: &str) -> bool {
-        let Some(screen) = routes::find(route) else {
+        let Some(screen) = routes::find(route, self.android) else {
             return false;
         };
         self.open_screen(screen);
@@ -696,7 +710,7 @@ impl Simulator {
     }
 
     pub fn visit(&mut self, route: &str) -> bool {
-        let Some(screen) = routes::find(route) else {
+        let Some(screen) = routes::find(route, self.android) else {
             return false;
         };
 
@@ -1312,7 +1326,7 @@ impl Simulator {
     }
 
     fn swap(&mut self, route: &str) {
-        if let Some((stop, screen)) = self.stack.last_mut().zip(routes::find(route)) {
+        if let Some((stop, screen)) = self.stack.last_mut().zip(routes::find(route, self.android)) {
             stop.screen = screen;
             self.draw();
             self.keep_frame();

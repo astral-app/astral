@@ -77,6 +77,14 @@ impl Tree {
         self.views.is_empty()
     }
 
+    pub fn keep(&mut self, kept: impl Fn(i32) -> bool) {
+        self.views.retain(|id, _| kept(*id));
+
+        for view in self.views.values_mut() {
+            view.children.retain(|child| kept(*child));
+        }
+    }
+
     pub(crate) fn map_props(&self, map: impl Fn(u16, &[u8]) -> (u16, Vec<u8>)) -> Tree {
         Tree {
             views: self

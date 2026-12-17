@@ -1,6 +1,7 @@
 mod bridge;
 mod controls;
 mod device;
+mod dress;
 mod library;
 mod pictures;
 mod rest;
@@ -10,11 +11,13 @@ mod session;
 mod simulator;
 mod store;
 mod suggest;
+mod theme;
 
 pub use bridge::{Ask, PhoneBridge};
 pub use device::Device;
+pub use dress::{ANDROID, Captured, IPHONE};
 pub use library::Library;
-pub use routes::{Motion, SCREENS, Screen, Touch};
+pub use routes::{ANDROID_CAPTURE, Motion, SCREENS, Screen, Touch};
 pub use session::{Phone, Pressed, Pumped, Start};
 pub use simulator::{Frame, Network, Setup, Simulator, Tick};
 

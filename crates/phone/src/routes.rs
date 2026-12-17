@@ -140,8 +140,42 @@ fn listed(list: &[(&str, &'static str)], id: &str) -> Option<&'static str> {
         .map(|(_, route)| *route)
 }
 
-pub fn find(route: &str) -> Option<Screen> {
-    SCREENS.iter().copied().find(|screen| screen.route == route)
+pub const ANDROID_CAPTURE: &str = "android";
+
+const ANDROID_CUTS: [(&str, usize); 12] = [
+    ("settings", 13),
+    ("settings.social", 16),
+    ("settings.privacy", 19),
+    ("settings.family", 25),
+    ("settings.voice", 29),
+    ("settings.accessibility", 31),
+    ("settings.appearance", 33),
+    ("settings.appearance.theme", 35),
+    ("settings.language", 40),
+    ("settings.chat", 42),
+    ("settings.notifications", 45),
+    ("settings.advanced", 47),
+];
+
+fn on_android(screen: Screen) -> Screen {
+    ANDROID_CUTS
+        .iter()
+        .find(|(route, _)| *route == screen.route)
+        .map_or(screen, |(_, cut)| Screen {
+            capture: ANDROID_CAPTURE,
+            cut: *cut,
+            motion: PUSH,
+            ..screen
+        })
+}
+
+pub fn find(route: &str, android: bool) -> Option<Screen> {
+    let screen = SCREENS
+        .iter()
+        .copied()
+        .find(|screen| screen.route == route)?;
+
+    Some(if android { on_android(screen) } else { screen })
 }
 
 const INVITE: &str = "https://discord.gg/astral";

@@ -81,7 +81,7 @@ export function PlaygroundApp() {
 	const [commandsOpen, setCommandsOpen] = createSignal(false);
 	const [filesOpen, setFilesOpen] = createSignal(false);
 	const { variant, pick } = createVariant();
-	const popout = createPopout();
+	const popout = createPopout(() => session.platform);
 	let editor: EditorApi | undefined;
 	let top: HTMLElement | undefined;
 	let editorColumn: HTMLElement | undefined;
@@ -139,6 +139,10 @@ export function PlaygroundApp() {
 	createEffect(
 		() => ({ theme: studio.themeSource, emoji: studio.emojiImages }),
 		(look) => session.control.wear(look),
+	);
+	createEffect(
+		() => studio.appTheme,
+		(theme) => session.control.recolor(theme),
 	);
 
 	// Every edit saves: code and Flow positions alike, a moment after the last change.
