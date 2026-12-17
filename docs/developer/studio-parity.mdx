@@ -10,8 +10,8 @@ The studio's phone plays the same scenarios as a real one, and `astral parity` c
 
 | Scenario | Compared | Same |
 | --- | --- | --- |
-| Controls | Controls that respond when pressed | 90.54 % |
-| Controls | Controls Discord names that a screen draws | 76.06 % |
+| Controls | Controls that respond when pressed | 89.44 % |
+| Controls | Controls Discord names that a screen draws | 76.59 % |
 | Emoji picker | Discord's nodes, iPhone | 100 % |
 | Open chat | Discord's nodes, iPhone | 100 % |
 | Plugin button | Addon nodes, iPhone | 100 % |
@@ -165,6 +165,7 @@ Every plugin runs on astral's real core while the phone opens each of its screen
 - Belongs to the signed-in account and its devices, which the simulated Discord does not have: `CheckpointProfileEntrypoint`, `Clips`, `Connected Apps`, `Devices`, `Manage`, `Quests`, `Request all of my data`, `Scan QR Code`, `add friends contact sync find`, `push legacy community alerts`, `push legacy email`, `push legacy highlights`, `settings row account`, `settings row logout`, `sync contacts name`
 - Does nothing on a phone either: `Note`
 - Does nothing on a phone either until an inactive channel is chosen: `Inactive Timeout`
+- Is greyed out on a phone until the server unlocks tags with boosts: `Customize Server Tag`
 - Is the tab already open, so pressing it changes nothing: `Main`, `channel permissions tabs segment 0`
 - Leads to a purchase, which the studio does not offer: `Accent color, selected  #6300d8`, `App Icon`, `Avatar Decoration`, `Change Profile Banner`, `Display Name Styles`, `Gift Inventory`, `Manage Subscriptions`, `Nameplate`, `Nitro`, `Orbs balance  2760 orbs`, `Primary color, selected  #1a8ba3`, `Profile Effect`, `Profile Frame`, `Server Boost`, `Shop`, `Wishlist`, `composer gift`, `guild action server_boosts`, `restore subscription`, `server tag unlock`, `settings appearance theme 123`, `settings appearance theme 99`, `tab boost`, `unnamed in tab boost`
 - Leaves Discord for a web page or the system's settings: `Learn more about Highlights`, `What's New`, `build status update`, `connection domain 0`, `connection domain 1`, `connection domain 2`, `connection github 3`, `connection steam 4`, `invite messages`, `push system`, `unnamed in invite messages`
@@ -181,36 +182,32 @@ Every plugin runs on astral's real core while the phone opens each of its screen
 
 Pressing one of these does nothing in the studio and says so in the log.
 
+- On `badges.customize`: `Badge 10, Orbs Apprentice`, `Badge 2, Early Verified Bot Developer`, `Badge 3, Account Age`, `Badge 5, HypeSquad Bravery`, `Badge 6, Nitro`, `Badge 7, Server Boosting`, `Badge 8, Quests`, `later thanks for the update`
+- On `badges.directory`: `Account Age`, `Early Verified Bot Developer`, `Ember`, `Game Time`, `Gifting`, `HypeSquad Bravery`, `Orbs Apprentice`, `Pixel`, `Server Boosting`, `Streaming`, `later thanks for the`
 - On `dm`: `message timestamp #`
 - On `emoji.gifs`: `Category, Favorites`
-- On `favorites.add`: `Create Category`
 - On `forum.new`: `forum composer author avatar`, `forum composer tags`
-- On `friends.add`: `invite qr`, `unnamed in invite qr`
 - On `home`: `unnamed in home shell`
-- On `invite`: `Edit invite link `
+- On `invite.link`: `invite settings roles`
 - On `profile`: `Admin`, `Avatar`, `Dev`, `astral`, `nova`, `they/them | sample profile`
-- On `profile.edit`: `Badges`, `Board`
+- On `profile.edit`: `Board`
 - On `reactions`: `Emoji Options`, `Remove`
-- On `search.filters`: `menu row 4`, `menu row 5`, `menu row 6`, `menu row 7`
-- On `server`: `Community Server`, `Report Server`
-- On `server.audit.filters`: `Filter by User`
-- On `server.automod`: `automod 1 0`, `automod 3 #`, `automod 4 #`, `automod 6 #`
-- On `server.automod.rule`: `automod action 1`, `automod action 2`, `automod action 3`, `automod exempt channels`, `automod exempt roles`
-- On `server.channel.permissions`: `add members`, `channel permissions tabs segment 1`
+- On `server.audit.user`: `audit filter #`
+- On `server.automod.action.block`: `automod block message disable`
+- On `server.automod.preset`: `automod allow`
+- On `server.automod.profile`: `automod action 4`, `automod keywords`, `automod regex`
+- On `server.channel.permissions.advanced`: `add member`, `add role`, `ow #`
 - On `server.channels`: `hangout`
-- On `server.channels.reorder`: `Categories`, `Text Channels`, `Voice Channels`
+- On `server.channels.reorder.categories`: `addons`, `development`, `logs`, `meta`, `ops`, `releases`
+- On `server.channels.reorder.text`: `Clover`, `Lumen`, `Wren`, `audit log`, `developers`, `github`, `links`, `moderators`, `rules`, `support`
 - On `server.event`: `guild event where next`
-- On `server.integrations`: `integrations followed`, `integrations webhooks`
-- On `server.members`: `Actions`
-- On `server.notifications`: `notify add override`, `notify override`
-- On `server.role.color`: `Custom`
+- On `server.integrations.webhooks`: `webhook #`, `webhook create`
+- On `server.notifications.override`: `Unmute #github`
+- On `server.report`: `Next`
 - On `server.role.links`: `Clear all`
-- On `server.role.style`: `Wumpus, Today at 18 11, rocks are really old, Solid`
-- On `server.tag`: `Customize Server Tag`
-- On `servers.add`: `For gaming, A home base for your crew to squad up, share clips, and talk strats `, `For hobbies, A space to share your passion and grow alongside others who get it `, `Just to hangout, A private hangout for you and your people — no theme required `, `guild upsell create`, `guild upsell invite`
+- On `servers.add`: `guild upsell invite`
+- On `servers.create`: `Artists & Creators`, `Create My Own`, `Gaming`, `Local Community`, `School Club`, `Study Group`, `create guild join`
 - On `settings.chat`: `Double tap to react emoji`
 - On `settings.social`: `Blocked accounts`, `Ignored accounts`
 - On `settings.social.servers`: `All servers, remove`
-- On `status`: `Select Custom Status Emoji`
-- On `thread.settings`: `Pinned Messages`
-- On `you`: `Activity`, `Animate Profile Banner GIF`, `Badge Directory`, `you nav`
+- On `you`: `Activity`, `Animate Profile Banner GIF`, `you nav`

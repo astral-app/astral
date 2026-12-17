@@ -6,6 +6,7 @@ use serde_json::Value;
 use crate::choices::{CHOICE, Question, SHORT_CHOICE, question};
 use crate::routes::{Pressed, id_of};
 use crate::server_settings::{CHANNEL_CATEGORY, ROLE_COLOR};
+use crate::simulator::label_of;
 
 pub const BROWSE: &str = "server.browse";
 pub const STATUS: &str = "status";
@@ -99,6 +100,133 @@ const CONFIRMS: [(&str, &str, Confirm); 5] = [
     ),
 ];
 const OPENS: [(&str, &str, &str); 1] = [("dm", "Options", "dm.details")];
+const PAGES: [(&str, &str, &str); 34] = [
+    ("you", "Badge Directory", "badges.directory"),
+    ("profile", "Badge Directory", "badges.directory"),
+    ("profile.edit", "Badges", "badges.customize"),
+    (
+        "server.integrations",
+        "integrations-webhooks",
+        "server.integrations.webhooks",
+    ),
+    (
+        "server.integrations",
+        "integrations-followed",
+        "server.integrations.followed",
+    ),
+    ("server.automod", "automod-1-", "server.automod.keywords"),
+    ("server.automod", "automod-3-", "server.automod.spam"),
+    ("server.automod", "automod-4-", "server.automod.preset"),
+    ("server.automod", "automod-6-", "server.automod.profile"),
+    (
+        "server.automod.rule",
+        "automod-action-1",
+        "server.automod.action.block",
+    ),
+    (
+        "server.automod.rule",
+        "automod-action-2",
+        "server.automod.action.alert",
+    ),
+    (
+        "server.automod.rule",
+        "automod-action-3",
+        "server.automod.action.timeout",
+    ),
+    (
+        "server.automod.rule",
+        "automod-exempt-roles",
+        "server.automod.exempt.roles",
+    ),
+    (
+        "server.automod.rule",
+        "automod-exempt-channels",
+        "server.automod.exempt.channels",
+    ),
+    (
+        "server.audit.filters",
+        "Filter by User",
+        "server.audit.user",
+    ),
+    (
+        "server.channels.reorder",
+        "Categories",
+        "server.channels.reorder.categories",
+    ),
+    (
+        "server.channels.reorder",
+        "Text Channels",
+        "server.channels.reorder.text",
+    ),
+    (
+        "server.channels.reorder",
+        "Voice Channels",
+        "server.channels.reorder.voice",
+    ),
+    ("thread.settings", "Pinned Messages", "server.channel.pins"),
+    (
+        "server.channel.permissions",
+        "add-members",
+        "server.channel.permissions.add",
+    ),
+    (
+        "server.channel.permissions",
+        "channel-permissions-tabs:segment:1",
+        "server.channel.permissions.advanced",
+    ),
+    ("server.members", "Actions", "server.members.actions"),
+    ("server.role.color", "Custom", "server.role.color.custom"),
+    (
+        "server.notifications",
+        "notify-add-override",
+        "server.notifications.add",
+    ),
+    (
+        "server.notifications",
+        "notify-override",
+        "server.notifications.override",
+    ),
+    ("invite", "Edit invite link.", "invite.link"),
+    ("server", "Report Server", "server.report"),
+    ("favorites.add", "Create Category", "favorites.category"),
+    ("servers.add", "guild-upsell-create", "servers.create"),
+    ("friends.add", "invite-qr", "friends.qr"),
+    ("invite", "invite-qr", "friends.qr"),
+    ("status", "Select Custom Status Emoji", "emoji"),
+    (
+        "badges.directory",
+        "badge-directory-customize",
+        "badges.customize",
+    ),
+    (
+        "server.notifications.add",
+        "notify-override-choice",
+        "server.notifications.override",
+    ),
+];
+const BACKS: [(&str, &str); 4] = [
+    ("server.automod.exempt.roles", "Done"),
+    ("server.automod.exempt.channels", "Done"),
+    ("server.role.color.custom", "custom-color-select"),
+    (
+        "server.channel.permissions.advanced",
+        "channel-permissions-tabs:segment:0",
+    ),
+];
+const OUTSIDE: [(&str, &str, &str); 1] = [(
+    "server.report",
+    "report-link",
+    "https://discord.com/guidelines",
+)];
+const AUTOMOD_RULES: [&str; 5] = [
+    "server.automod.rule",
+    "server.automod.spam",
+    "server.automod.preset",
+    "server.automod.profile",
+    "server.automod.keywords",
+];
+const TEMPLATE_CARDS: [&str; 3] = ["Just to hangout, ", "For gaming, ", "For hobbies, "];
+const COMMUNITY_SERVER: (&str, &str) = ("Community Server", "People with an invite link can join.");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MenuRow {
@@ -182,6 +310,45 @@ fn is_parent_row(pressed: &Pressed<'_>) -> bool {
         .any(|node| id_of(node) == "channel-details-information")
 }
 
+fn names_control(control: &str, pressed: &Pressed<'_>) -> bool {
+    let id = id_of(pressed.node);
+
+    if control.ends_with('-') {
+        return id.starts_with(control) && id.len() > control.len();
+    }
+
+    id == control || label(pressed) == control || label_of(pressed.node) == control
+}
+
+fn shared_route(route: &str) -> &str {
+    if AUTOMOD_RULES.contains(&route) {
+        return AUTOMOD_RULES[0];
+    }
+
+    route
+}
+
+fn back_or_link(route: &str, pressed: &Pressed<'_>) -> Option<Errand> {
+    if BACKS
+        .iter()
+        .any(|(place, control)| *place == route && names_control(control, pressed))
+    {
+        return Some(Errand::Back);
+    }
+
+    OUTSIDE
+        .iter()
+        .find(|(place, control, _)| *place == route && names_control(control, pressed))
+        .map(|(_, _, url)| Errand::Link(url))
+}
+
+fn page_for(route: &str, pressed: &Pressed<'_>) -> Option<&'static str> {
+    PAGES
+        .iter()
+        .find(|(place, control, _)| *place == route && names_control(control, pressed))
+        .map(|(_, _, page)| *page)
+}
+
 fn answered_elsewhere(route: &str, pressed: &Pressed<'_>) -> Option<Errand> {
     let name = label(pressed);
 
@@ -209,6 +376,14 @@ fn answered_elsewhere(route: &str, pressed: &Pressed<'_>) -> Option<Errand> {
         return Some(Errand::Visit(page));
     }
 
+    if let Some(page) = page_for(route, pressed) {
+        return Some(Errand::Visit(page));
+    }
+
+    if let Some(errand) = back_or_link(route, pressed) {
+        return Some(errand);
+    }
+
     match route {
         "linked.roles" if name != "Close" && !name.is_empty() => {
             Some(Errand::Link(VERIFICATION_URL))
@@ -218,11 +393,19 @@ fn answered_elsewhere(route: &str, pressed: &Pressed<'_>) -> Option<Errand> {
         "search" => name
             .strip_suffix(", remove")
             .map(|filter| Errand::DropFilter(filter.to_owned())),
+        "server" if label_of(pressed.node) == COMMUNITY_SERVER.0 => {
+            Some(Errand::Tooltip(COMMUNITY_SERVER.1.to_owned()))
+        }
+        "server.role.style" if name.ends_with(", Solid") => Some(Errand::Back),
+        "servers.add" if TEMPLATE_CARDS.iter().any(|card| name.starts_with(card)) => {
+            Some(Errand::Visit("servers.create"))
+        }
         _ => None,
     }
 }
 
 pub fn errand(route: &str, pressed: &Pressed<'_>) -> Option<Errand> {
+    let route = shared_route(route);
     let id = id_of(pressed.node);
 
     if let Some(answered) = answered_elsewhere(route, pressed) {

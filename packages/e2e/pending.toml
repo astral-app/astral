@@ -1,45 +1,69 @@
+"badges.customize" = [
+	"Badge 10, Orbs Apprentice",
+	"Badge 2, Early Verified Bot Developer",
+	"Badge 3, Account Age",
+	"Badge 5, HypeSquad Bravery",
+	"Badge 6, Nitro",
+	"Badge 7, Server Boosting",
+	"Badge 8, Quests",
+	"later thanks for the update",
+]
+"badges.directory" = [
+	"Account Age",
+	"Early Verified Bot Developer",
+	"Ember",
+	"Game Time",
+	"Gifting",
+	"HypeSquad Bravery",
+	"Orbs Apprentice",
+	"Pixel",
+	"Server Boosting",
+	"Streaming",
+	"later thanks for the",
+]
 dm = ["message timestamp #"]
 "emoji.gifs" = ["Category, Favorites"]
-"favorites.add" = ["Create Category"]
 "forum.new" = ["forum composer author avatar", "forum composer tags"]
-"friends.add" = ["invite qr", "unnamed in invite qr"]
 home = ["unnamed in home shell"]
-invite = ["Edit invite link "]
+"invite.link" = ["invite settings roles"]
 profile = ["Admin", "Avatar", "Dev", "astral", "nova", "they/them | sample profile"]
-"profile.edit" = ["Badges", "Board"]
+"profile.edit" = ["Board"]
 reactions = ["Emoji Options", "Remove"]
-"search.filters" = ["menu row 4", "menu row 5", "menu row 6", "menu row 7"]
-server = ["Community Server", "Report Server"]
-"server.audit.filters" = ["Filter by User"]
-"server.automod" = ["automod 1 0", "automod 3 #", "automod 4 #", "automod 6 #"]
-"server.automod.rule" = [
-	"automod action 1",
-	"automod action 2",
-	"automod action 3",
-	"automod exempt channels",
-	"automod exempt roles",
-]
-"server.channel.permissions" = ["add members", "channel permissions tabs segment 1"]
+"server.audit.user" = ["audit filter #"]
+"server.automod.action.block" = ["automod block message disable"]
+"server.automod.preset" = ["automod allow"]
+"server.automod.profile" = ["automod action 4", "automod keywords", "automod regex"]
+"server.channel.permissions.advanced" = ["add member", "add role", "ow #"]
 "server.channels" = ["hangout"]
-"server.channels.reorder" = ["Categories", "Text Channels", "Voice Channels"]
+"server.channels.reorder.categories" = ["addons", "development", "logs", "meta", "ops", "releases"]
+"server.channels.reorder.text" = [
+	"Clover",
+	"Lumen",
+	"Wren",
+	"audit log",
+	"developers",
+	"github",
+	"links",
+	"moderators",
+	"rules",
+	"support",
+]
 "server.event" = ["guild event where next"]
-"server.integrations" = ["integrations followed", "integrations webhooks"]
-"server.members" = ["Actions"]
-"server.notifications" = ["notify add override", "notify override"]
-"server.role.color" = ["Custom"]
+"server.integrations.webhooks" = ["webhook #", "webhook create"]
+"server.notifications.override" = ["Unmute #github"]
+"server.report" = ["Next"]
 "server.role.links" = ["Clear all"]
-"server.role.style" = ["Wumpus, Today at 18 11, rocks are really old, Solid"]
-"server.tag" = ["Customize Server Tag"]
-"servers.add" = [
-	"For gaming, A home base for your crew to squad up, share clips, and talk strats ",
-	"For hobbies, A space to share your passion and grow alongside others who get it ",
-	"Just to hangout, A private hangout for you and your people — no theme required ",
-	"guild upsell create",
-	"guild upsell invite",
+"servers.add" = ["guild upsell invite"]
+"servers.create" = [
+	"Artists & Creators",
+	"Create My Own",
+	"Gaming",
+	"Local Community",
+	"School Club",
+	"Study Group",
+	"create guild join",
 ]
 "settings.chat" = ["Double tap to react emoji"]
 "settings.social" = ["Blocked accounts", "Ignored accounts"]
 "settings.social.servers" = ["All servers, remove"]
-status = ["Select Custom Status Emoji"]
-"thread.settings" = ["Pinned Messages"]
-you = ["Activity", "Animate Profile Banner GIF", "Badge Directory", "you nav"]
+you = ["Activity", "Animate Profile Banner GIF", "you nav"]

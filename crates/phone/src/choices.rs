@@ -112,7 +112,52 @@ const fn filter(
     }
 }
 
-static QUESTIONS: [Question; 12] = [
+const fn listed(
+    route: &'static str,
+    control: &'static str,
+    title: &'static str,
+    options: &'static [&'static str],
+    usual: &'static str,
+) -> Question {
+    Question {
+        route,
+        control,
+        title,
+        detail: "",
+        kind: Kind::Listed { options, usual },
+    }
+}
+
+const INVITE_SETTINGS: &str = "invite.link";
+const EXPIRE_AFTER: &[&str] = &[
+    "30 minutes",
+    "1 hour",
+    "6 hours",
+    "12 hours",
+    "1 day",
+    "7 days",
+    "30 days",
+    "Never",
+];
+const MAX_USES: &[&str] = &[
+    "No limit", "1 use", "5 uses", "10 uses", "25 uses", "50 uses", "100 uses",
+];
+
+static QUESTIONS: [Question; 14] = [
+    listed(
+        INVITE_SETTINGS,
+        "invite-settings-max-age",
+        "Expire After",
+        EXPIRE_AFTER,
+        "30 days",
+    ),
+    listed(
+        INVITE_SETTINGS,
+        "invite-settings-max-uses",
+        "Max Uses",
+        MAX_USES,
+        "No limit",
+    ),
     channel(
         OVERVIEW,
         "Inactive Channel",
