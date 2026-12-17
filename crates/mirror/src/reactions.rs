@@ -6,15 +6,7 @@ use crate::text::{emoji_uri, label};
 
 const ROW: f64 = 48.0;
 
-pub fn name(reaction: &Reaction) -> String {
-    if reaction.image.is_some() {
-        return format!(":{}:", reaction.emoji);
-    }
-
-    reaction.emoji.clone()
-}
-
-pub fn chip(reaction: &Reaction, picked: bool) -> Node {
+pub fn chip(reaction: &Reaction, name: &str, picked: bool) -> Node {
     let uri = reaction
         .image
         .clone()
@@ -29,7 +21,7 @@ pub fn chip(reaction: &Reaction, picked: bool) -> Node {
         .set("background", if picked { ink::SELECTED } else { 0 })
         .set("radius", 8.0)
         .set("role", "tab")
-        .set("accessibilityLabel", name(reaction))
+        .set("accessibilityLabel", name)
         .set("accessibilitySelected", picked)
         .on(&["press"])
         .with(picture(&uri, 24.0, 24.0, 0.0).set("scale", "fit"))

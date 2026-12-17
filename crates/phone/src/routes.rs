@@ -156,6 +156,7 @@ pub enum Act {
     React(String, usize),
     Reactions(String, usize),
     Reactors(usize),
+    AddReaction(String),
     Emoji(String),
     Reveal(String),
     OpenThread(String),
@@ -267,6 +268,10 @@ fn message(pressed: &Pressed<'_>) -> Option<Act> {
 
     if let Some(message) = after(key, "pin-notice:").or_else(|| after(key, "reply-to:")) {
         return Some(Act::Reveal(message.to_owned()));
+    }
+
+    if let Some(message) = after(id, "message.add_reaction:") {
+        return Some(Act::AddReaction(message.to_owned()));
     }
 
     if let Some(destination) = after(id, "share.destination.") {

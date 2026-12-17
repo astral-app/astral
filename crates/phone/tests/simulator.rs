@@ -951,6 +951,13 @@ fn reactions_come_from_the_menu_and_say_who_reacted() {
     hold(&mut run, "look at this");
     run.tap("message.actions.reactions");
     assert_eq!(run.frame().route, "reactions");
+    assert!(run.shows(":tada:"));
+    run.simulator.back();
+    run.tick();
+    let add = labelled(&run, "Add Reaction");
+    assert!(run.simulator.touch(&[add], Touch::Tap));
+    run.tick();
+    assert_eq!(run.frame().route, "emoji");
 }
 
 #[test]

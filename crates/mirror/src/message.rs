@@ -589,6 +589,26 @@ fn embed(embed: &Embed, writing: &Writing) -> Node {
         )
 }
 
+fn add_reaction(message: &Message) -> Node {
+    node("view")
+        .set("direction", "row")
+        .set("padding", [8.0, 6.0, 8.0, 6.0])
+        .set("minHeight", 30.0)
+        .set("align", "center")
+        .set("justify", "center")
+        .set("background", ink::REACTION)
+        .set("radius", 8.0)
+        .set("pressFeedback", "none")
+        .set("role", "button")
+        .set("accessibilityLabel", "Add Reaction")
+        .set(
+            "accessibilityId",
+            format!("message.add_reaction:{}", message.id),
+        )
+        .on(&["press"])
+        .with(picture("res://ic_mana_reaction", 18.0, 18.0, 0.0).set("tint", ink::SUBTLE))
+}
+
 fn reaction(reaction: &Reaction) -> Node {
     let (glyph, height, gap) = match &reaction.image {
         Some(image) => (
@@ -638,7 +658,11 @@ fn reaction(reaction: &Reaction) -> Node {
             14.0,
             600,
             18.0,
-            ink::MUTED,
+            if reaction.mine {
+                ink::REACTED_COUNT
+            } else {
+                ink::MUTED
+            },
         ))
 }
 
@@ -871,6 +895,7 @@ fn extras(message: &Message, writing: &Writing) -> Option<Node> {
             .set("gap", 4.0)
             .set("width", "fill")
             .all(message.reactions.iter().map(reaction))
+            .with(add_reaction(message))
     });
 
     (!shown.is_empty() || reactions.is_some()).then(|| {

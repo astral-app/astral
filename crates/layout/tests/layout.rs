@@ -413,3 +413,20 @@ fn a_composer_grows_with_what_is_typed() {
     assert_eq!(laid["0.0.0.0"][3], 42.0);
     assert_eq!(laid[""][3], 64.0);
 }
+
+#[test]
+fn a_scrolling_sheet_opens_over_the_lower_part_of_the_screen() {
+    let laid = frames(json!({
+        "width": 400.0,
+        "height": 800.0,
+        "tree": { "kind": "stack", "children": [
+            { "kind": "view", "props": { "width": "fill", "height": "fill" } },
+            { "kind": "sheet", "props": { "scrollable": true, "handleColor": "#ffffffff" }, "children": [
+                { "kind": "view", "props": { "width": "fill", "height": "fill" } },
+            ] },
+        ] },
+    }));
+
+    assert_eq!(laid["1"], [0.0, 320.0, 400.0, 480.0]);
+    assert_eq!(laid["1.0"], [0.0, 28.0, 400.0, 452.0]);
+}

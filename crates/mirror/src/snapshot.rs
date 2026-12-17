@@ -286,6 +286,7 @@ pub struct View {
     pub editing: bool,
     pub reaction: usize,
     pub reactors: Vec<String>,
+    pub reaction_names: Vec<String>,
     pub details_tab: usize,
     pub forwarding: Forwarding,
     pub suggested: Suggested,

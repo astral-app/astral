@@ -161,6 +161,7 @@ pub struct Simulator {
     reacting: bool,
     reaction: usize,
     reactors: Vec<String>,
+    reaction_names: Vec<String>,
     details_tab: usize,
     forwarding: Forwarding,
     pressed: Option<String>,
@@ -349,6 +350,7 @@ impl Simulator {
             reacting: false,
             reaction: 0,
             reactors: Vec::new(),
+            reaction_names: Vec::new(),
             details_tab: 0,
             forwarding: Forwarding::default(),
             pressed: None,
@@ -421,6 +423,7 @@ impl Simulator {
             editing: self.editing.is_some(),
             reaction: self.reaction,
             reactors: self.reactors.clone(),
+            reaction_names: self.reaction_names.clone(),
             details_tab: self.details_tab,
             forwarding: self.forwarding.clone(),
             suggested: suggest::suggested(&self.draft, snapshot, &self.commands),
@@ -1079,6 +1082,10 @@ impl Simulator {
                 self.open(REACTIONS);
             }
             Act::Reactors(place) => self.show_reactors(place),
+            Act::AddReaction(message) => {
+                self.pressed = Some(message);
+                self.act_on_message("add_reaction", node);
+            }
             Act::Emoji(emoji) => self.pick_emoji(&emoji),
             Act::Reveal(message) => {
                 self.effects
@@ -1667,6 +1674,17 @@ impl Simulator {
         Some((emoji, reaction["me"] == true))
     }
 
+    fn names_of_reactions(&self, message: &str) -> Vec<String> {
+        self.client
+            .message(&self.channel, message)
+            .and_then(|message| message["reactions"].as_array())
+            .into_iter()
+            .flatten()
+            .filter_map(|reaction| reaction["emoji"]["name"].as_str())
+            .map(|name| format!(":{}:", suggest::name_of(name).unwrap_or(name)))
+            .collect()
+    }
+
     fn show_reactors(&mut self, place: usize) {
         self.reaction = place;
         self.reactors.clear();
@@ -1675,6 +1693,8 @@ impl Simulator {
         let Some(message) = self.pressed.clone() else {
             return;
         };
+        self.reaction_names = self.names_of_reactions(&message);
+
         let Some((emoji, _)) = self.reaction_at(&message, place) else {
             return;
         };

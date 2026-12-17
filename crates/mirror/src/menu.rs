@@ -283,11 +283,15 @@ impl Composer<'_> {
         let Some(shown) = message.reactions.get(picked) else {
             return;
         };
+        let names = &self.view.reaction_names;
+        let name_at = |place: usize| names.get(place).map_or("", String::as_str);
         let chips: Vec<Node> = message
             .reactions
             .iter()
             .enumerate()
-            .map(|(place, reaction)| crate::reactions::chip(reaction, place == picked))
+            .map(|(place, reaction)| {
+                crate::reactions::chip(reaction, name_at(place), place == picked)
+            })
             .collect();
         let bar = all(sheet, &|node| prop(node, "role") == "tablist")
             .first()
@@ -297,7 +301,7 @@ impl Composer<'_> {
             of_kind(sheet, "text")
                 .into_iter()
                 .find(|text| text["props"]["flex"] == 1.0 && text["props"]["fontSize"] == 14.0),
-            &[("text", crate::reactions::name(shown).into())],
+            &[("text", name_at(picked).into())],
         );
 
         let writing = self.writing();
