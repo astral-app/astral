@@ -41,7 +41,7 @@ const SHEET: Option<Motion> = Some(Motion::Sheet);
 const STEP: Option<Motion> = Some(Motion::Step);
 const ANDROID_PAGES: [&str; 4] = ["messages.", "notifications", "server.", "settings"];
 
-pub const SCREENS: [Screen; 145] = [
+pub const SCREENS: [Screen; 155] = [
     screen("home", "flow", 14, None),
     screen("dms", "social", 193, None),
     screen("dm", "social", 202, PUSH),
@@ -187,6 +187,16 @@ pub const SCREENS: [Screen; 145] = [
     screen("favorites.category", "extras", 179, STEP),
     screen("servers.create", "extras", 262, SHEET),
     screen("friends.qr", "extras", 285, SHEET),
+    screen("server.report.where", "extras2", 13, PUSH),
+    screen("servers.join", "extras2", 98, SHEET),
+    screen("servers.create.purpose", "extras2", 102, PUSH),
+    screen("servers.create.name", "extras2", 103, PUSH),
+    screen("settings.blocked", "extras2", 120, PUSH),
+    screen("settings.ignored", "extras2", 123, PUSH),
+    screen("server.event.required", "extras2", 155, None),
+    screen("server.automod.allow", "extras3", 15, SHEET),
+    screen("server.automod.regex", "extras3", 17, SHEET),
+    screen("invite.roles", "extras3", 32, SHEET),
 ];
 
 const SEARCH: &str = "search-screen";

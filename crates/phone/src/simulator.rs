@@ -216,6 +216,7 @@ pub struct Simulator {
     server_muted: bool,
     voice_mode: Option<String>,
     asking: Option<&'static Question>,
+    reordering: Option<astral_mirror::Choice>,
     under_sheet: Option<Value>,
     answers: BTreeMap<&'static str, String>,
     clear_after: usize,
@@ -587,6 +588,7 @@ impl Simulator {
             server_muted: false,
             voice_mode: None,
             asking: None,
+            reordering: None,
             under_sheet: None,
             answers: BTreeMap::new(),
             clear_after: CLEAR_AFTER.len() - 1,
@@ -770,12 +772,14 @@ impl Simulator {
             name_draft: self.name_draft.clone(),
             server_muted: self.server_muted,
             voice_mode: self.voice_mode.clone(),
-            choice: self.asking.map(|question| {
-                question.choice(
-                    snapshot,
-                    &self.settings_shown(),
-                    question.kept(&self.answers),
-                )
+            choice: self.reordering.clone().or_else(|| {
+                self.asking.map(|question| {
+                    question.choice(
+                        snapshot,
+                        &self.settings_shown(),
+                        question.kept(&self.answers),
+                    )
+                })
             }),
             answers: self.shown_answers(snapshot),
             clear_after: self.clear_after,
@@ -1615,6 +1619,11 @@ impl Simulator {
     }
 
     fn answer(&mut self, picked: &str) {
+        if self.reordering.take().is_some() {
+            self.back();
+            return;
+        }
+
         let Some(question) = self.asking.take() else {
             return;
         };
@@ -1777,6 +1786,10 @@ impl Simulator {
                 self.open(question.page());
             }
             Errand::Answer(picked) => self.answer(&picked),
+            Errand::Reorder(choice) => {
+                self.reordering = Some(choice);
+                self.open(crate::choices::CHOICE);
+            }
             Errand::ClearAfter(place) => self.clear_after = place,
             Errand::ChooseProfile(server) => {
                 self.back();

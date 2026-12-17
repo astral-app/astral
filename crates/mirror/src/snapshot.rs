@@ -361,7 +361,7 @@ pub struct View {
     pub sent: Vec<Sent>,
 }
 
-#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[derive(Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 #[serde(default)]
 pub struct Choice {
     pub title: String,
@@ -370,7 +370,7 @@ pub struct Choice {
     pub chosen: String,
 }
 
-#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[derive(Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 #[serde(default)]
 pub struct ChoiceOption {
     pub id: String,
