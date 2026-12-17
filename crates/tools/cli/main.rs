@@ -167,7 +167,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ),
     (
         "studio",
-        "studio phone [--port <port>] [--scene <scene>] [plugin folder]... | open <target> | build [--preview] | screen <capture> <name> | data <dir> | defaults [--check]",
+        "studio phone [--port <port>] [--scene <scene>] [plugin folder]... | open <target> | build [--preview] | screen <capture> <name> | data <dir> | defaults [--check] | frames [--browser chrome|firefox|<path>] [--url <page>] [--budget <ms>]",
         studio_phone::run,
     ),
     ("pluto", "pluto update [--tag <tag>] [--check]", pluto::run),

@@ -22,6 +22,7 @@ pub const ONLINE: u32 = 0xff3b_a55c;
 pub const INLINE_CODE: u32 = 0x1458_65f2;
 pub const REACTION: u32 = 0x13d6_edff;
 pub const REACTED: u32 = 0x3d58_65f2;
+pub const REACTED_COUNT: u32 = 0xffb9_c8ff;
 pub const CARD: u32 = 0xff0c_0e27;
 pub const CARD_LINE: u32 = 0x0a97_979f;
 pub const CARD_SHEEN: u32 = 0x0dd6_edff;
@@ -35,6 +36,7 @@ pub const STARTER: u32 = 0xffc9_cdfb;
 pub const STARTER_TEXT: u32 = 0xff47_52c4;
 pub const REPLY_LINE: u32 = 0xff47_4851;
 pub const SHEET: u32 = 0xff18_042c;
+pub const DANGER: u32 = 0xfff8_7e7a;
 pub const HIDDEN: u32 = 0xff3f_4048;
 
 const OPAQUE: u32 = 0xff00_0000;

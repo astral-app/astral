@@ -57,6 +57,15 @@ fn a_mirrored_server_survives_the_round_trip() {
         person.shade = 0;
     }
 
+    for reply in shown
+        .messages
+        .values_mut()
+        .flatten()
+        .filter_map(|message| message.reply.as_mut())
+    {
+        reply.of.clear();
+    }
+
     assert_eq!(shown.server.name, source.server.name);
     assert_eq!(shown.people, source.people);
 

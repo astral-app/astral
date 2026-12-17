@@ -2,6 +2,7 @@ use crate::clock::sent_at;
 use crate::ink;
 use crate::node::Prop;
 use crate::node::{Node, node};
+use crate::notices;
 use crate::snapshot::{
     Channel, Embed, Message, Person, Picture, Reaction, Reply, ServerTag, Sticker,
 };
@@ -18,6 +19,7 @@ const QUOTED_AVATAR: f64 = 18.0;
 const QUOTED_SIZE: f64 = 14.0;
 const QUOTED_LINE: f64 = 18.676;
 const CHIP_SCALE: f64 = 0.763;
+const REPLY_TO: &str = "reply-to:";
 const NO_BREAK: &str = "\u{2060}";
 const TITLE_LINES: i32 = 8;
 const EMBED_MEDIA_WIDTH: f64 = 277.0;
@@ -587,6 +589,26 @@ fn embed(embed: &Embed, writing: &Writing) -> Node {
         )
 }
 
+fn add_reaction(message: &Message) -> Node {
+    node("view")
+        .set("direction", "row")
+        .set("padding", [8.0, 6.0, 8.0, 6.0])
+        .set("minHeight", 30.0)
+        .set("align", "center")
+        .set("justify", "center")
+        .set("background", ink::REACTION)
+        .set("radius", 8.0)
+        .set("pressFeedback", "none")
+        .set("role", "button")
+        .set("accessibilityLabel", "Add Reaction")
+        .set(
+            "accessibilityId",
+            format!("message.add_reaction:{}", message.id),
+        )
+        .on(&["press"])
+        .with(picture("res://ic_mana_reaction", 18.0, 18.0, 0.0).set("tint", ink::SUBTLE))
+}
+
 fn reaction(reaction: &Reaction) -> Node {
     let (glyph, height, gap) = match &reaction.image {
         Some(image) => (
@@ -636,7 +658,11 @@ fn reaction(reaction: &Reaction) -> Node {
             14.0,
             600,
             18.0,
-            ink::MUTED,
+            if reaction.mine {
+                ink::REACTED_COUNT
+            } else {
+                ink::MUTED
+            },
         ))
 }
 
@@ -817,6 +843,7 @@ fn reply(reply: &Reply, writing: &Writing) -> Node {
                 .set("align", "stretch")
                 .set("pressFeedback", "none")
                 .set("accessibilityTapLabel", "Scroll to message")
+                .set("key", format!("{REPLY_TO}{}", reply.of))
                 .on(&["press"])
                 .with(reply_line())
                 .with(node("stack").set("flex", 1.0).with(words).with(face)),
@@ -857,7 +884,7 @@ fn extras(message: &Message, writing: &Writing) -> Option<Node> {
         .images
         .iter()
         .map(|image| media(image, MEDIA_WIDTH, IMAGE_HEIGHT, IMAGE_RADIUS))
-        .chain(message.files.iter().map(|name| file(name)))
+        .chain(message.files.iter().map(|shared| file(&shared.name)))
         .chain(message.embeds.iter().map(|shown| embed(shown, writing)))
         .chain(message.stickers.iter().map(sticker))
         .collect();
@@ -868,6 +895,7 @@ fn extras(message: &Message, writing: &Writing) -> Option<Node> {
             .set("gap", 4.0)
             .set("width", "fill")
             .all(message.reactions.iter().map(reaction))
+            .with(add_reaction(message))
     });
 
     (!shown.is_empty() || reactions.is_some()).then(|| {
@@ -922,6 +950,16 @@ fn row(message: &Message, leads: bool, answered: bool, writing: &Writing) -> Nod
         return row.with(welcome(message, &person, writing));
     }
 
+    if let Some(notice) = &message.notice {
+        return row
+            .set("padding", Prop::Unset)
+            .set(
+                "rowActionsOmit",
+                Prop::List(vec!["reply".into(), "edit".into()]),
+            )
+            .with(notices::row(message, notice, writing));
+    }
+
     let words = node("view")
         .set("direction", "column")
         .set("flex", 1.0)
@@ -934,8 +972,10 @@ fn row(message: &Message, leads: bool, answered: bool, writing: &Writing) -> Nod
                 writing,
             )
         }))
+        .maybe(message.forwarded.then(notices::forwarded))
         .maybe((!message.is_only_media()).then(|| content(message, writing)))
-        .maybe(extras(message, writing));
+        .maybe(extras(message, writing))
+        .maybe(notices::thread_card(message, writing));
     let gutter = if leads {
         avatar(&message.id, &person)
     } else {
@@ -1096,6 +1136,7 @@ pub fn rows(messages: &[Message], writing: &Writing, replying: Option<&str>) -> 
         });
         let follows = previous.is_some_and(|previous| {
             !previous.joined
+                && previous.notice.is_none()
                 && previous.author == message.author
                 && sent - sent_at(&previous.id) < GROUP_MS
         });

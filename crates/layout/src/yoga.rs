@@ -80,8 +80,10 @@ unsafe extern "C" {
     pub fn YGNodeStyleSetHeight(node: Node, height: f32);
     pub fn YGNodeStyleSetHeightAuto(node: Node);
     pub fn YGNodeStyleSetMaxWidth(node: Node, width: f32);
+    pub fn YGNodeStyleSetMaxWidthPercent(node: Node, width: f32);
     pub fn YGNodeStyleSetMaxHeight(node: Node, height: f32);
     pub fn YGNodeStyleSetMaxHeightPercent(node: Node, height: f32);
+    pub fn YGNodeStyleSetHeightPercent(node: Node, height: f32);
     pub fn YGNodeStyleSetMinWidth(node: Node, width: f32);
     pub fn YGNodeStyleSetMinWidthPercent(node: Node, width: f32);
     pub fn YGNodeStyleSetMinHeight(node: Node, height: f32);

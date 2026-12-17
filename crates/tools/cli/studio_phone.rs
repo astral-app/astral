@@ -255,6 +255,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
             println!("{}", request("/studio/act", &arguments[1])?);
             Ok(())
         }
+        Some("frames") => crate::studio_frames::run(&arguments[1..]),
         _ => studio::run(arguments),
     }
 }

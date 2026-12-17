@@ -418,6 +418,8 @@ fn sizing(node: Node, tree: &Tree) {
 
         if let Some(width) = number(props, "maxWidth") {
             yoga::YGNodeStyleSetMaxWidth(node, width);
+        } else if props.get("width").is_none() && has_shrinking_child(tree) {
+            yoga::YGNodeStyleSetMaxWidthPercent(node, 100.0);
         }
 
         if let Some(height) = number(props, "maxHeight") {
@@ -560,15 +562,24 @@ impl Builder<'_> {
         let line = number(&tree.props, "lineHeight")
             .or_else(|| number(&tree.props, "fontSize").map(|size| size * 1.25))
             .unwrap_or(18.75);
-        let text = self.texts.get(path).cloned().unwrap_or(Text {
+        let held = self.texts.get(path).cloned().unwrap_or(Text {
             pieces: Vec::new(),
             line,
             indent: 0.0,
         });
-        let max_lines = number(&tree.props, "maxLines")
-            .filter(|lines| *lines > 0.0)
-            .map(|lines| lines as usize);
-        let measured = Box::pin(Measured { text, max_lines });
+        let shows_hint =
+            tree.kind == "input" && text(&tree.props, "value").is_none_or(str::is_empty);
+        let max_lines = if shows_hint {
+            Some(1)
+        } else {
+            number(&tree.props, "maxLines")
+                .filter(|lines| *lines > 0.0)
+                .map(|lines| lines as usize)
+        };
+        let measured = Box::pin(Measured {
+            text: held,
+            max_lines,
+        });
 
         unsafe {
             yoga::YGNodeSetContext(node, (&*measured as *const Measured).cast_mut().cast());

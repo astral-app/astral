@@ -23,6 +23,7 @@ pub mod phoenix_palette;
 pub mod proto_fixture;
 pub mod render;
 pub mod site_wasm;
+pub mod studio_frames;
 pub mod studio_phone;
 pub mod toml_get;
 pub mod toolchain;

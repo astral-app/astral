@@ -1,11 +1,13 @@
 use crate::answer;
 use crate::clock::Clock;
+use crate::dms::{group_beginning, is_group};
 use crate::guard;
 use crate::ink;
 use crate::member_list;
 use crate::message::{beginning, intro, rows};
 use crate::myself;
 use crate::node::{Node, Prop, Writer};
+use crate::notices::thread_intro;
 use crate::profile;
 use crate::search;
 use crate::server::{channel_icon, channel_rows, grouped, members, rail_item};
@@ -17,9 +19,6 @@ use std::collections::BTreeMap;
 
 const EARNED_BADGE: &str = "https://cdn.discordapp.com/badge-icons/astral-badge-";
 const BADGE_ICONS: &str = "https://api.astral.llc/v1/badges/";
-const EDIT: &str = "message.actions.edit";
-const PIN: &str = "message.actions.pin";
-const DELETE: &str = "message.actions.delete";
 const FIRST_NODE: i32 = 1_500_000_000;
 const FALLBACK_CHANNEL: &str = "chat";
 const VOICE_BUTTON: &str = "Record Voice Message";
@@ -115,7 +114,7 @@ impl<'a> Composer<'a> {
         self.touched = true;
     }
 
-    fn messages(&self) -> Vec<Message> {
+    pub fn messages(&self) -> Vec<Message> {
         let mut messages = self
             .snapshot
             .messages
@@ -225,53 +224,6 @@ impl<'a> Composer<'a> {
         }
     }
 
-    fn message_menu(&mut self) {
-        let tree = self.tree;
-        let Some(pressed) = &self.view.pressed else {
-            return;
-        };
-
-        let own = self.view.sent.iter().any(|sent| sent.id == *pressed)
-            || self.pressed_author() == Some(ME);
-        let hidden = [
-            (EDIT, !own),
-            (PIN, !self.view.moderates),
-            (DELETE, !own && !self.view.moderates),
-        ];
-
-        for hidden in hidden
-            .into_iter()
-            .filter_map(|(action, hides)| hides.then_some(action))
-        {
-            let holds =
-                |node: &Value| children(node).any(|child| prop(child, "accessibilityId") == hidden);
-            let Some(card) = all(tree, &holds).first().copied() else {
-                continue;
-            };
-            let rows: Vec<&Value> = children(card).collect();
-            let at = rows
-                .iter()
-                .position(|row| prop(row, "accessibilityId") == hidden)
-                .unwrap_or_default();
-            let first = if at + 1 == rows.len() {
-                at.saturating_sub(1)
-            } else {
-                at
-            };
-            let kept: Vec<i32> = rows
-                .iter()
-                .enumerate()
-                .filter(|(index, _)| *index != first && *index != first + 1)
-                .filter_map(|(_, row)| id_of(row))
-                .collect();
-
-            if let Some(id) = id_of(card) {
-                self.writer.children(id, &kept);
-                self.touched = true;
-            }
-        }
-    }
-
     fn chat(&mut self) {
         let tree = self.tree;
         let Some(body) = named(tree, "chat-body") else {
@@ -285,8 +237,18 @@ impl<'a> Composer<'a> {
         let start = self
             .snapshot
             .channel(&self.view.channel)
-            .filter(|channel| self.snapshot.complete.contains(&channel.id))
+            .filter(|channel| {
+                self.thread().is_some() || self.snapshot.complete.contains(&channel.id)
+            })
             .map(|channel| {
+                if let Some(thread) = self.thread() {
+                    return thread_intro(thread, &writing);
+                }
+
+                if let Some(direct) = self.direct().filter(|direct| is_group(direct)) {
+                    return group_beginning(direct, &writing);
+                }
+
                 self.direct()
                     .and_then(|direct| direct.people.first())
                     .map_or_else(|| intro(channel), |peer| beginning(&writing.contact(peer)))
@@ -312,8 +274,10 @@ impl<'a> Composer<'a> {
         self.input();
         self.suggestions();
 
-        if let Some(name) = answered {
-            self.reply_bar(&name);
+        if self.view.editing {
+            self.context_bar(&answer::editing());
+        } else if let Some(name) = answered {
+            self.context_bar(&answer::bar(&name, self.view.quiet_reply));
         }
     }
 
@@ -418,7 +382,7 @@ impl<'a> Composer<'a> {
         );
     }
 
-    fn replace(&mut self, parent: Option<&Value>, shown: &[Node]) {
+    pub fn replace(&mut self, parent: Option<&Value>, shown: &[Node]) {
         let Some(id) = parent.and_then(id_of) else {
             return;
         };
@@ -428,7 +392,7 @@ impl<'a> Composer<'a> {
         self.touched = true;
     }
 
-    fn everyone(&self) -> BTreeMap<String, Person> {
+    pub fn everyone(&self) -> BTreeMap<String, Person> {
         let mut people = self.snapshot.people.clone();
 
         if let Some(me) = &self.view.me {
@@ -438,7 +402,7 @@ impl<'a> Composer<'a> {
         people
     }
 
-    fn reply_bar(&mut self, name: &str) {
+    fn context_bar(&mut self, bar: &[Node]) {
         let tree = self.tree;
         let holders = all(tree, &|node| {
             children(node).any(|child| prop(child, "accessibilityId") == "composer-controls-frame")
@@ -447,7 +411,7 @@ impl<'a> Composer<'a> {
         else {
             return;
         };
-        let shown: Vec<i32> = answer::bar(name)
+        let shown: Vec<i32> = bar
             .iter()
             .map(|part| self.writer.create(part))
             .chain(children(holder).filter_map(id_of))
@@ -539,10 +503,17 @@ impl<'a> Composer<'a> {
             &[
                 (
                     "placeholder",
-                    if self.direct().is_some() {
+                    if self.direct().is_some_and(is_group) {
+                        format!("Message {}", channel.name).into()
+                    } else if self.direct().is_some() {
                         format!("Message @{}", channel.name).into()
                     } else if self.thread().is_some() {
-                        format!("Send a message in \"{}\"", channel.name).into()
+                        let lead = if self.forum().is_some() {
+                            "Send a message in"
+                        } else {
+                            "Message"
+                        };
+                        format!("{lead} \"{}\"", channel.name).into()
                     } else {
                         format!("Message #{}", channel.name).into()
                     },
@@ -663,24 +634,7 @@ impl<'a> Composer<'a> {
             self.about_channel(about, channel);
         }
 
-        let underline = of_kind(sheet, "stack")
-            .into_iter()
-            .find(|stack| stack["props"]["background"] == member_list::UNDERLINE);
-
-        self.update(
-            underline,
-            &[
-                ("width", member_list::UNDERLINE_WIDTH.into()),
-                ("margin", [16.0, 0.0, 0.0, 0.0].into()),
-            ],
-        );
-
-        let Some(list) = of_kind(sheet, "list").first().copied() else {
-            return;
-        };
-        let people = self.everyone();
-
-        self.fill(list, Vec::new(), &member_list::rows(&people));
+        self.details_pages(sheet);
     }
 
     fn about_channel(&mut self, about: &Value, channel: &Channel) {
@@ -746,7 +700,7 @@ impl<'a> Composer<'a> {
             .find(|row| all(row, &|_| true).len() == 2 && of_kind(row, "text").is_empty())
             .filter(|_| self.snapshot.server.boost_tier.is_none())
             .and_then(id_of);
-        let rows = channel_rows(self.snapshot, &self.view.channel);
+        let rows = channel_rows(self.snapshot, &self.view.channel, &self.view.collapsed);
 
         self.fill(list, header.into_iter().chain(divider).collect(), &rows);
     }
@@ -836,9 +790,12 @@ pub fn compose(
     composer.badges();
     composer.someone();
     composer.message_menu();
+    composer.reactions_sheet();
     composer.chat();
     composer.forum_page();
     composer.messages_list();
+    composer.new_message();
+    composer.new_group();
     composer.friend_faces();
     composer.inbox();
     composer.direct_details();
@@ -847,7 +804,10 @@ pub fn compose(
     composer.search_pages();
     composer.preview();
     composer.member_sheet();
+    composer.forward_sheet();
+    composer.thread_form();
     composer.server_header();
+    composer.server_pages();
     composer.channel_list();
     composer.rail();
 

@@ -4,14 +4,14 @@ use crate::member_list;
 use crate::message::{avatar_uri, name_color, picture};
 use crate::node::{Node, Prop, node};
 use crate::server::channel_icon;
-use crate::snapshot::{Channel, Message, Person, Search, Snapshot};
+use crate::snapshot::{Channel, File, Message, Person, Search, Snapshot};
 use crate::text::{Writing, label};
+use crate::threads;
 use std::collections::BTreeMap;
 
 const PICKED: u32 = 0xff79_8df9;
-const CARD: u32 = 0xff20_2024;
 const TILE_SIDE: f64 = 117.0;
-const LINK_WIDTH: f64 = 174.5;
+const CARD_WIDTH: f64 = 176.5;
 const LINK_HEIGHT: f64 = 125.64;
 const TILES_IN_A_ROW: usize = 3;
 const LINKS_IN_A_ROW: usize = 2;
@@ -29,6 +29,15 @@ pub enum Tab {
     Links,
     Files,
 }
+
+const EVERY_TAB: [Tab; 6] = [
+    Tab::Members,
+    Tab::Media,
+    Tab::Pins,
+    Tab::Threads,
+    Tab::Links,
+    Tab::Files,
+];
 
 impl Tab {
     fn name(self) -> &'static str {
@@ -86,23 +95,14 @@ fn found<'a>(snapshot: &'a Snapshot, channel: &str, query: &str) -> Vec<&'a Mess
         .into_iter()
         .flatten()
         .rev()
-        .filter(|message| !message.joined)
+        .filter(|message| !message.joined && message.notice.is_none())
         .filter(|message| query.is_empty() || message.content.to_lowercase().contains(&query))
         .collect()
 }
 
 pub fn tabs(snapshot: &Snapshot, channel: &str, query: &str) -> Vec<(Tab, usize)> {
     if query.trim().is_empty() {
-        return [
-            Tab::Members,
-            Tab::Media,
-            Tab::Pins,
-            Tab::Threads,
-            Tab::Links,
-            Tab::Files,
-        ]
-        .map(|tab| (tab, 0))
-        .to_vec();
+        return EVERY_TAB.map(|tab| (tab, 0)).to_vec();
     }
 
     let messages = found(snapshot, channel, query);
@@ -284,8 +284,7 @@ impl Page<'_> {
             let name = message
                 .files
                 .first()
-                .cloned()
-                .unwrap_or_else(|| "Tap to see message".to_owned());
+                .map_or_else(|| "Tap to see message".to_owned(), |file| file.name.clone());
 
             return vec![label(name, 16.0, 400, 20.0, ink::SUBTLE)];
         }
@@ -337,27 +336,26 @@ impl Page<'_> {
     }
 
     fn links(&self, messages: &[&Message]) -> Node {
-        let rows = messages
-            .chunks(LINKS_IN_A_ROW)
-            .map(|pair| {
-                let mut cards: Vec<Node> =
-                    pair.iter().map(|message| self.link_card(message)).collect();
+        cards(
+            messages
+                .iter()
+                .map(|message| self.link_card(message))
+                .collect(),
+        )
+    }
 
-                if cards.len() < LINKS_IN_A_ROW {
-                    cards.push(node("view").set("minWidth", 0.0).set("flex", 1.0));
-                }
-
-                node("view")
-                    .set("direction", "row")
-                    .set("padding", [16.0, 0.0, 16.0, 8.0])
-                    .set("width", "fill")
-                    .set("gap", 8.0)
-                    .set("align", "stretch")
-                    .all(cards)
-            })
-            .collect();
-
-        list([0.0, 16.0, 0.0, 50.0], rows)
+    fn files(&self, messages: &[&Message]) -> Node {
+        cards(
+            messages
+                .iter()
+                .flat_map(|message| {
+                    message
+                        .files
+                        .iter()
+                        .map(|file| self.file_card(message, file))
+                })
+                .collect(),
+        )
     }
 
     fn link_card(&self, message: &Message) -> Node {
@@ -369,37 +367,59 @@ impl Page<'_> {
         let shown = embed
             .and_then(|embed| embed.thumbnail.as_ref().or(embed.image.as_ref()))
             .map(|thumbnail| {
-                picture(&thumbnail.url, LINK_WIDTH, LINK_HEIGHT, 0.0).set("scale", "crop")
+                picture(&thumbnail.url, CARD_WIDTH, LINK_HEIGHT, 0.0).set("scale", "crop")
             });
-        let icon = node("image")
-            .set("uri", "res://ic_mana_link")
-            .set("width", 32.0)
-            .set("height", 32.0)
-            .set("tint", ink::SUBTLE);
+
+        self.card(
+            message,
+            shown.unwrap_or_else(|| card_icon("res://ic_mana_link")),
+            title,
+            label(url, 12.0, 500, 16.0, ink::LINK).set("minWidth", 0.0),
+        )
+    }
+
+    fn file_card(&self, message: &Message, file: &File) -> Node {
+        self.card(
+            message,
+            card_icon("res://ic_mana_file"),
+            &file.name,
+            label(size_of(file.bytes), 12.0, 500, 16.0, ink::MUTED),
+        )
+    }
+
+    fn card(&self, message: &Message, shown: Node, title: &str, about: Node) -> Node {
         let top = node("view")
-            .set("direction", "row")
+            .set("direction", "column")
             .set("width", "fill")
-            .set("height", LINK_HEIGHT)
             .set("background", ink::LINE)
-            .set("align", "center")
-            .set("justify", "center")
             .set("clip", true)
-            .with(shown.unwrap_or(icon));
+            .set("align", "stretch")
+            .with(
+                node("view")
+                    .set("direction", "row")
+                    .set("width", "fill")
+                    .set("height", LINK_HEIGHT)
+                    .set("align", "center")
+                    .set("justify", "center")
+                    .set("clip", true)
+                    .with(shown),
+            );
         let words = node("view")
             .set("direction", "column")
             .set("padding", [12.0, 12.0, 12.0, 4.0])
+            .set("gap", 4.0)
             .set("align", "start")
             .with(label(title, 16.0, 600, 20.0, ink::PRIMARY).set("minWidth", 0.0))
-            .with(label(url, 12.0, 400, 16.0, ink::LINK).set("minWidth", 0.0));
+            .with(about);
         let person = self.writing.person(&message.author);
-        let line = |icon: Node, text: String| {
+        let line = |icon: Node, text: String, color: u32| {
             node("view")
                 .set("direction", "row")
                 .set("gap", 4.0)
                 .set("align", "center")
                 .with(icon)
                 .with(
-                    label(text, 12.0, 500, 16.0, ink::SUBTLE)
+                    label(text, 12.0, 500, 16.0, color)
                         .set("minWidth", 0.0)
                         .set("shrink", true),
                 )
@@ -407,33 +427,99 @@ impl Page<'_> {
         let origin = node("view")
             .set("direction", "column")
             .set("padding", [12.0, 4.0, 12.0, 12.0])
+            .set("width", "fill")
             .set("gap", 4.0)
-            .set("align", "stretch")
+            .set("align", "start")
             .with(line(
                 picture(avatar_uri(&person), 16.0, 16.0, 9999.0),
                 person.name.clone(),
+                ink::SUBTLE,
             ))
-            .with(line(place_icon(self.channel), self.channel.name.clone()));
+            .with(line(
+                place_icon(self.channel).set("tint", ink::MUTED),
+                self.channel.name.clone(),
+                ink::MUTED,
+            ));
 
         node("view")
             .set("direction", "column")
             .set("padding", [1.0, 1.0, 1.0, 1.0])
-            .set("minWidth", 0.0)
-            .set("flex", 1.0)
-            .set("background", CARD)
-            .set("radius", 16.0)
+            .set("width", CARD_WIDTH)
+            .set("align", "start")
+            .set("background", ink::TILE_FAINT)
+            .set("radius", 12.0)
             .set("borderColor", ink::LINE)
             .set("borderWidth", 1.0)
             .set("clip", true)
-            .set("align", "stretch")
+            .set("pressFeedback", "none")
+            .set("pressDelay", 130)
             .set("role", "button")
             .set("accessibilityId", format!("search.result:{}", message.id))
-            .set("accessibilityLabel", url)
+            .set("accessibilityLabel", title)
             .on(&["press"])
             .with(top)
             .with(words)
             .with(origin)
     }
+}
+
+fn card_icon(uri: &str) -> Node {
+    node("image")
+        .set("uri", uri)
+        .set("width", 32.0)
+        .set("height", 32.0)
+        .set("tint", ink::MUTED)
+}
+
+fn size_of(bytes: u64) -> String {
+    const UNIT: f64 = 1024.0;
+
+    if bytes < 1024 {
+        return format!("{bytes} bytes");
+    }
+
+    let mut size = bytes as f64 / UNIT;
+
+    for unit in ["KB", "MB"] {
+        if size < UNIT {
+            return format!("{size:.2} {unit}");
+        }
+
+        size /= UNIT;
+    }
+
+    format!("{size:.2} GB")
+}
+
+fn cards(shown: Vec<Node>) -> Node {
+    if shown.is_empty() {
+        return nothing();
+    }
+
+    let mut rows: Vec<Vec<Node>> = Vec::new();
+
+    for card in shown {
+        match rows.last_mut() {
+            Some(row) if row.len() < LINKS_IN_A_ROW => row.push(card),
+            _ => rows.push(vec![card]),
+        }
+    }
+
+    let block = node("view")
+        .set("direction", "column")
+        .set("padding", [16.0, 16.0, 16.0, 0.0])
+        .set("width", "fill")
+        .set("gap", 8.0)
+        .set("align", "stretch")
+        .all(rows.into_iter().map(|row| {
+            node("view")
+                .set("direction", "row")
+                .set("gap", 8.0)
+                .set("align", "stretch")
+                .all(row)
+        }));
+
+    list([0.0, 0.0, 0.0, 50.0], vec![block])
 }
 
 fn face(person: &Person) -> Node {
@@ -558,6 +644,29 @@ fn no_threads() -> Node {
         ))
 }
 
+fn shown_page(page: &Page, tab: Tab, messages: &[&Message], members: Vec<Node>) -> Node {
+    let held: Vec<&Message> = messages
+        .iter()
+        .copied()
+        .filter(|message| tab.holds(message))
+        .collect();
+    let shown = match tab {
+        Tab::Members => list([0.0, 0.0, 0.0, 34.0], members),
+        Tab::Threads => threads::page(page.writing, page.channel).unwrap_or_else(no_threads),
+        Tab::Media => page.media(&held),
+        Tab::Links => page.links(&held),
+        Tab::Pins => page.results(&held, PINNED_LINES),
+        Tab::Messages => page.results(&held, RESULT_LINES),
+        Tab::Files => page.files(&held),
+    };
+
+    node("view")
+        .set("direction", "column")
+        .set("height", "fill")
+        .set("align", "start")
+        .with(shown)
+}
+
 pub fn pages(
     writing: &Writing,
     channel: &Channel,
@@ -570,28 +679,22 @@ pub fn pages(
     tabs(writing.snapshot, &channel.id, &search.query)
         .into_iter()
         .map(|(tab, _)| {
-            let held: Vec<&Message> = messages
-                .iter()
-                .copied()
-                .filter(|message| tab.holds(message))
-                .collect();
-            let shown = match tab {
-                Tab::Members => list(
-                    [0.0, 0.0, 0.0, 34.0],
-                    member_list::rows(people).into_iter().skip(1).collect(),
-                ),
-                Tab::Threads => no_threads(),
-                Tab::Media => page.media(&held),
-                Tab::Links => page.links(&held),
-                Tab::Pins => page.results(&held, PINNED_LINES),
-                Tab::Messages | Tab::Files => page.results(&held, RESULT_LINES),
-            };
+            let members = member_list::rows(people).into_iter().skip(1).collect();
 
-            node("view")
-                .set("direction", "column")
-                .set("height", "fill")
-                .set("align", "start")
-                .with(shown)
+            shown_page(&page, tab, &messages, members)
         })
         .collect()
+}
+
+pub fn details(
+    writing: &Writing,
+    channel: &Channel,
+    name: &str,
+    people: &BTreeMap<String, Person>,
+) -> Option<Node> {
+    let tab = EVERY_TAB.into_iter().find(|tab| tab.name() == name)?;
+    let page = Page { writing, channel };
+    let messages = found(writing.snapshot, &channel.id, "");
+
+    Some(shown_page(&page, tab, &messages, member_list::rows(people)))
 }

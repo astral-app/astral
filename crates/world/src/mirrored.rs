@@ -1,23 +1,28 @@
 use std::collections::BTreeMap;
 
 use astral_mirror::{
-    Channel, Direct, Embed, Friend, Group, ME, Message, Person, Picture, Reaction, Reply, Role,
-    SERVER_ID, Server, ServerTag, Snapshot, Sticker, Thread,
+    Channel, Direct, Embed, File, Friend, Group, ME, Message, Notice, Person, Picture, Reaction,
+    Reply, Role, SERVER_ID, Server, ServerTag, Snapshot, Sticker, Tag, Thread,
 };
 use serde_json::{Value, json};
 
 use crate::ids;
-use crate::permissions::{MANAGE_THREADS, MEMBER, SEND_IN_THREADS, SEND_MESSAGES};
+use crate::permissions::{MANAGE_THREADS, MEMBER, SEND_IN_THREADS, SEND_MESSAGES, VIEW_CHANNEL};
 use crate::state::{
     ANNOUNCEMENT, CATEGORY, FORUM, FRIEND, Guild, PUBLIC_THREAD, TEXT, VOICE, World, is_thread,
     text,
 };
 
+const TAG_PICTURES: &str = "https://cdn.discordapp.com/emojis/";
+const TAG_PICTURE_SIZE: &str = ".webp?size=48";
 const STAGE: u64 = 13;
 const DEFAULT_AVATARS: u64 = 6;
 const PINNED: u64 = 1 << 1;
 const JOINED: u64 = 7;
 const REPLY: u64 = 19;
+const PIN_NOTICE: u64 = 6;
+pub(crate) const THREAD_NOTICE: u64 = 18;
+pub(crate) const THREAD_STARTER: u64 = 21;
 const OWNER: &str = "1575508337838006283";
 const FIRST_ROLE: u64 = 1_575_508_337_900_000_000;
 const JOINED_AT: &str = "2026-11-01T12:00:00.000000+00:00";
@@ -244,11 +249,11 @@ fn message_json(
         .chain(message.files.iter().enumerate().map(|(index, file)| {
             json!({
                 "id": ids::snowflake(at, 100 + index as u64),
-                "filename": file,
+                "filename": file.name,
                 "content_type": "application/octet-stream",
-                "size": 0,
-                "url": format!("https://cdn.discordapp.com/attachments/{channel}/{}/{file}", message.id),
-                "proxy_url": format!("https://media.discordapp.net/attachments/{channel}/{}/{file}", message.id),
+                "size": file.bytes,
+                "url": format!("https://cdn.discordapp.com/attachments/{channel}/{}/{}", message.id, file.name),
+                "proxy_url": format!("https://media.discordapp.net/attachments/{channel}/{}/{}", message.id, file.name),
             })
         }))
         .collect();
@@ -525,7 +530,7 @@ impl World {
             "member_count": 1,
             "rate_limit_per_user": 0,
             "flags": if thread.pinned { PINNED } else { 0 },
-            "applied_tags": [],
+            "applied_tags": thread.applied,
             "thread_metadata": {
                 "archived": thread.archived, "auto_archive_duration": 4320, "locked": thread.locked,
                 "archive_timestamp": opened, "create_timestamp": opened,
@@ -593,7 +598,7 @@ impl World {
             .collect()
     }
 
-    fn shown_as(&self, id: &str) -> String {
+    pub fn shown_as(&self, id: &str) -> String {
         if id == self.me {
             ME.to_owned()
         } else {
@@ -601,7 +606,46 @@ impl World {
         }
     }
 
+    fn notice(message: &Value) -> Option<Notice> {
+        let reference = &message["message_reference"];
+
+        match message["type"].as_u64()? {
+            PIN_NOTICE => Some(Notice::Pin(text(reference, "message_id").to_owned())),
+            THREAD_NOTICE => Some(Notice::Thread(
+                text(reference, "channel_id").to_owned(),
+                text(message, "content").to_owned(),
+            )),
+            _ => None,
+        }
+    }
+
     pub fn shown_message(&self, message: &Value) -> Message {
+        if message["type"] == THREAD_STARTER && message["referenced_message"].is_object() {
+            return Message {
+                id: text(message, "id").to_owned(),
+                ..self.shown_message(&message["referenced_message"])
+            };
+        }
+
+        let original = &message["message_snapshots"][0]["message"];
+
+        if original.is_object() {
+            return Message {
+                id: text(message, "id").to_owned(),
+                author: self.shown_as(text(&message["author"], "id")),
+                forwarded: true,
+                pinned: message["pinned"] == true,
+                reply: None,
+                reactions: message["reactions"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(reaction_of)
+                    .collect(),
+                ..self.shown_message(original)
+            };
+        }
+
         let (images, files): (Vec<&Value>, Vec<&Value>) = message["attachments"]
             .as_array()
             .into_iter()
@@ -620,6 +664,7 @@ impl World {
                 .unwrap_or_else(|| self.shown_message(original).quoted());
 
             Reply {
+                of: text(original, "id").to_owned(),
                 author: self.shown_as(text(&original["author"], "id")),
                 pinged: message["mentions"].as_array().is_some_and(|people| {
                     people
@@ -636,12 +681,17 @@ impl World {
             edited: message["edited_timestamp"].is_string(),
             joined: message["type"] == JOINED,
             pinned: message["pinned"] == true,
+            forwarded: false,
+            notice: Self::notice(message),
             content: text(message, "content").to_owned(),
             reply,
             images: images.into_iter().filter_map(picture_of).collect(),
             files: files
                 .into_iter()
-                .map(|file| text(file, "filename").to_owned())
+                .map(|file| File {
+                    name: text(file, "filename").to_owned(),
+                    bytes: file["size"].as_u64().unwrap_or_default(),
+                })
                 .collect(),
             embeds: message["embeds"]
                 .as_array()
@@ -741,6 +791,12 @@ impl World {
                 boost_tier: guild.properties["premium_tier"]
                     .as_u64()
                     .and_then(|tier| u8::try_from(tier).ok()),
+                about: guild.properties["description"]
+                    .as_str()
+                    .filter(|about| !about.is_empty())
+                    .map(str::to_owned),
+                allowed: self.guild_permissions(&self.me, SERVER_ID),
+                rank: self.rank(guild),
             },
             channels,
             people: guild
@@ -757,6 +813,12 @@ impl World {
                         Role {
                             name: text(role, "name").to_owned(),
                             color: role["color"].as_u64().and_then(color_text),
+                            position: role["position"].as_i64().unwrap_or_default(),
+                            holders: guild
+                                .members
+                                .values()
+                                .filter(|member| wears(member, id))
+                                .count(),
                         },
                     )
                 })
@@ -774,6 +836,25 @@ impl World {
                 .map(|(id, presence)| (self.shown_as(id), text(presence, "status").to_owned()))
                 .collect(),
         }
+    }
+
+    fn rank(&self, guild: &Guild) -> i64 {
+        if guild.properties["owner_id"] == self.me.as_str() {
+            return i64::MAX;
+        }
+
+        guild
+            .roles
+            .iter()
+            .filter(|(id, _)| {
+                guild
+                    .members
+                    .get(&self.me)
+                    .is_some_and(|member| wears(member, id))
+            })
+            .filter_map(|(_, role)| role["position"].as_i64())
+            .max()
+            .unwrap_or_default()
     }
 
     fn shown_thread(&self, thread: &Value) -> Thread {
@@ -795,6 +876,12 @@ impl World {
             locked,
             archived: state["archived"] == true,
             followed: thread["member"].is_object(),
+            applied: thread["applied_tags"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|tag| tag.as_str().map(str::to_owned))
+                .collect(),
         }
     }
 
@@ -813,8 +900,63 @@ impl World {
             parent: channel["parent_id"].as_str().map(str::to_owned),
             topic: channel["topic"].as_str().map(str::to_owned),
             writable: kind != CATEGORY && self.permissions(&self.me, id) & SEND_MESSAGES != 0,
+            tags: channel["available_tags"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(tag_of)
+                .collect(),
+            private: is_private(channel),
         }
     }
+}
+
+fn wears(member: &Value, role: &str) -> bool {
+    member["roles"]
+        .as_array()
+        .is_some_and(|roles| roles.iter().any(|own| own == role))
+}
+
+fn is_private(channel: &Value) -> bool {
+    channel["permission_overwrites"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|overwrite| overwrite["id"] == channel["guild_id"])
+        .filter_map(|overwrite| overwrite["deny"].as_str()?.parse::<u64>().ok())
+        .any(|denied| denied & VIEW_CHANNEL != 0)
+}
+
+fn tag_of(tag: &Value) -> Tag {
+    let image = tag["emoji_id"]
+        .as_str()
+        .map(|id| format!("{TAG_PICTURES}{id}{TAG_PICTURE_SIZE}"));
+
+    Tag {
+        id: text(tag, "id").to_owned(),
+        name: text(tag, "name").to_owned(),
+        emoji: tag["emoji_name"]
+            .as_str()
+            .filter(|_| image.is_none())
+            .map(str::to_owned),
+        image,
+    }
+}
+
+fn tag_json(tag: &Tag) -> Value {
+    let emoji = tag
+        .image
+        .as_deref()
+        .and_then(|image| image.strip_prefix(TAG_PICTURES))
+        .and_then(|image| image.strip_suffix(TAG_PICTURE_SIZE));
+
+    json!({
+        "id": tag.id,
+        "name": tag.name,
+        "moderated": false,
+        "emoji_id": emoji,
+        "emoji_name": tag.emoji,
+    })
 }
 
 fn worn_role(roles: &mut BTreeMap<String, Value>, person: &Person) -> Option<String> {
@@ -870,7 +1012,7 @@ fn server_json(server: &Server) -> Value {
         "icon": server.icon.as_deref().and_then(hash_in),
         "banner": null,
         "splash": null,
-        "description": null,
+        "description": server.about,
         "owner_id": OWNER,
         "features": if server.community { json!(["COMMUNITY"]) } else { json!([]) },
         "premium_tier": server.boost_tier,
@@ -883,6 +1025,9 @@ fn server_json(server: &Server) -> Value {
         "vanity_url_code": null,
         "rules_channel_id": null,
         "system_channel_id": null,
+        "system_channel_flags": 0,
+        "premium_progress_bar_enabled": false,
+        "nsfw": false,
         "max_stage_video_channel_users": 50,
     })
 }
@@ -906,6 +1051,7 @@ fn channel_json(channel: &Channel, position: usize) -> Value {
         "position": position,
         "parent_id": channel.parent,
         "topic": channel.topic,
+        "available_tags": channel.tags.iter().map(tag_json).collect::<Vec<_>>(),
         "nsfw": false,
         "last_message_id": null,
         "rate_limit_per_user": 0,

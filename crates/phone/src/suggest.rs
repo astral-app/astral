@@ -76,6 +76,18 @@ fn emoji_named(typed: &str) -> Vec<NamedEmoji> {
         .collect()
 }
 
+pub fn name_of(emoji: &str) -> Option<&'static str> {
+    let bare = emoji.trim_end_matches('\u{fe0f}');
+
+    EMOJI.lines().find_map(|line| {
+        let (surrogates, names) = line.split_once(' ')?;
+
+        (surrogates.trim_end_matches('\u{fe0f}') == bare)
+            .then(|| names.split(' ').next())
+            .flatten()
+    })
+}
+
 fn people_named(snapshot: &Snapshot, typed: &str) -> Vec<String> {
     let typed = typed.to_lowercase();
     let mut found: Vec<(bool, String, String)> = snapshot
@@ -250,6 +262,17 @@ pub fn with_mentions(content: &str, snapshot: &Snapshot, me: &str) -> String {
             )
         })
         .collect()
+}
+
+pub fn without_mentions(content: &str, snapshot: &Snapshot, me: &str) -> String {
+    snapshot
+        .people
+        .iter()
+        .fold(content.to_owned(), |shown, (id, person)| {
+            let id = if id == ME { me } else { id };
+
+            shown.replace(&format!("<@{id}>"), &format!("@{}", person.username))
+        })
 }
 
 pub fn built_in(content: &str) -> Option<String> {

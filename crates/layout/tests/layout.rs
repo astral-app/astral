@@ -367,3 +367,66 @@ fn a_banner_floats_without_moving_the_page() {
     assert_eq!(page("top")["1"], [0.0, 59.0, 393.0, 60.0]);
     assert_eq!(page("bottom")["1"], [0.0, 792.0, 393.0, 60.0]);
 }
+
+#[test]
+fn a_long_title_stops_before_the_buttons_beside_it() {
+    let laid = frames(json!({
+        "width": 300.0,
+        "tree": { "kind": "view", "props": { "direction": "row" }, "children": [
+            { "kind": "view", "props": { "direction": "row", "flex": 1, "align": "center", "padding": [0, 0, 8, 0] }, "children": [
+                { "kind": "view", "props": { "direction": "column", "flex": 1, "align": "start", "margin": [0, 4, 0, 0] }, "children": [
+                    { "kind": "view", "props": { "direction": "row", "align": "center" }, "children": [
+                        { "kind": "image", "props": { "width": 16, "height": 16, "margin": [0, 0, 4, 0] } },
+                        { "kind": "text", "props": { "maxLines": 1, "shrink": true } },
+                        { "kind": "view", "props": { "margin": [2, 2, 0, 0], "align": "stretch" }, "children": [
+                            { "kind": "image", "props": { "width": 16, "height": 16 } },
+                        ] },
+                    ] },
+                ] },
+            ] },
+            { "kind": "view", "props": { "width": 32, "height": 32 } },
+        ] },
+        "texts": { "0.0.0.1": { "line": 24.0, "pieces": [["word", 200.0, 0.0], ["space", 5.0, 0.0], ["word", 200.0, 0.0]] } },
+    }));
+
+    assert_eq!(laid["0.0.0"][2], 260.0);
+    assert_eq!(laid["0.0.0.1"], [20.0, 0.0, 222.0, 24.0]);
+    assert_eq!(laid["1"][0], 268.0);
+}
+
+#[test]
+fn a_composer_grows_with_what_is_typed() {
+    let laid = frames(json!({
+        "width": 200.0,
+        "tree": { "kind": "stack", "children": [
+            { "kind": "view", "props": { "direction": "row", "padding": 10, "width": "fill", "gap": 8, "align": "end" }, "children": [
+                { "kind": "stack", "props": { "margin": [-6, 0, 0, 0], "flex": 1 }, "children": [
+                    { "kind": "view", "props": { "width": "fill", "height": "fill", "direction": "column", "padding": [0, 0, 0, 2], "align": "stretch" }, "children": [
+                        { "kind": "input", "props": { "padding": [5, 1, 5, 1], "width": "fill", "minHeight": 32, "maxHeight": 200, "value": "typed" } },
+                    ] },
+                ] },
+            ] },
+        ] },
+        "texts": { "0.0.0.0": { "line": 20.0, "pieces": [["word", 150.0, 0.0], ["space", 5.0, 0.0], ["word", 150.0, 0.0]] } },
+    }));
+
+    assert_eq!(laid["0.0.0.0"][3], 42.0);
+    assert_eq!(laid[""][3], 64.0);
+}
+
+#[test]
+fn a_scrolling_sheet_opens_over_the_lower_part_of_the_screen() {
+    let laid = frames(json!({
+        "width": 400.0,
+        "height": 800.0,
+        "tree": { "kind": "stack", "children": [
+            { "kind": "view", "props": { "width": "fill", "height": "fill" } },
+            { "kind": "sheet", "props": { "scrollable": true, "handleColor": "#ffffffff" }, "children": [
+                { "kind": "view", "props": { "width": "fill", "height": "fill" } },
+            ] },
+        ] },
+    }));
+
+    assert_eq!(laid["1"], [0.0, 320.0, 400.0, 480.0]);
+    assert_eq!(laid["1.0"], [0.0, 28.0, 400.0, 452.0]);
+}

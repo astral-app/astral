@@ -110,6 +110,15 @@ export function PlaygroundApp() {
 			studio.mode = mode;
 		}
 
+		const receiver = new URLSearchParams(location.search).get('frames');
+
+		// `?frames=<port>` scrolls and switches channels by itself and reports how long frames took.
+		if (receiver && /^\d+$/.test(receiver)) {
+			void import('./frame-budget').then(({ measureFrames }) =>
+				measureFrames(`http://127.0.0.1:${receiver}/frames`),
+			);
+		}
+
 		void session.load();
 		workspace.start();
 		void studio.load(fetchText);

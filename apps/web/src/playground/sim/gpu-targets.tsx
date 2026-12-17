@@ -11,6 +11,7 @@ import type {
 import { LottieView } from './lottie-view';
 import { rememberNode } from './phoenix-inspector';
 import { nodeAt, pictureSource } from './phoenix-style';
+import { fieldPadding, isField, wraps, type Field } from './field';
 import { echoInto } from './typed-echo';
 import { RiveView } from './rive-view';
 
@@ -49,12 +50,8 @@ function inputStyle(target: DrawTarget, node: PhoenixNode | undefined): string {
 	const weight = node?.props.fontWeight;
 	const thickness = typeof weight === 'number' ? `;font-weight:${weight}` : '';
 	const color = textProp(node, 'color');
-	const padding = node?.props.padding;
-	const inset = Array.isArray(padding)
-		? `;padding:${[1, 2, 3, 0].map((edge) => `${Number(padding[edge] ?? 0)}px`).join(' ')}`
-		: '';
 
-	return `${placed(target.frame)}${font}${thickness}${inset}${color ? `;color:${color}` : ''};--placeholder:${textProp(node, 'placeholderColor') ?? 'currentColor'}`;
+	return `${placed(target.frame)}${font}${thickness}${fieldPadding(node, target.frame)}${color ? `;color:${color}` : ''};--placeholder:${textProp(node, 'placeholderColor') ?? 'currentColor'}`;
 }
 
 function spacerStyle({ viewport, max }: DrawScroller): string {
@@ -105,7 +102,7 @@ function GpuTarget(props: { tree: PhoenixNode; target: DrawTarget; edit: EditFie
 	let element: Element | undefined;
 
 	function fill(text: string) {
-		if (element instanceof HTMLInputElement) {
+		if (isField(element)) {
 			echoInto(element, text);
 		}
 	}
@@ -121,7 +118,7 @@ function GpuTarget(props: { tree: PhoenixNode; target: DrawTarget; edit: EditFie
 		}
 	}
 
-	function edit(field: HTMLInputElement, editing: boolean) {
+	function edit(field: Field, editing: boolean) {
 		field.toggleAttribute('data-editing', editing);
 		props.edit(props.target.path, editing);
 	}
@@ -156,6 +153,20 @@ function GpuTarget(props: { tree: PhoenixNode; target: DrawTarget; edit: EditFie
 				/>
 			}
 		>
+			<Match when={props.target.input && wraps(node())}>
+				<textarea
+					rows={1}
+					class='phoenix-input phoenix-gpu-target'
+					style={inputStyle(props.target, node())}
+					data-phoenix-id={id()}
+					ref={remember}
+					placeholder={textProp(node(), 'placeholder')}
+					onFocus={(event) => edit(event.currentTarget, true)}
+					onBlur={({ currentTarget }) =>
+						edit(currentTarget, currentTarget.value !== value())
+					}
+				/>
+			</Match>
 			<Match when={props.target.input}>
 				<input
 					class='phoenix-input phoenix-gpu-target'

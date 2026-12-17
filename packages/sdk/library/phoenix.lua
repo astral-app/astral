@@ -18,7 +18,7 @@
 ---@field absolute? boolean seen on image, scroll, stack, swipeFill, view
 ---@field accessibilityAboveSheets? any
 ---@field accessibilityAction? any
----@field accessibilityActions? table seen on stack, view
+---@field accessibilityActions? table seen on stack, text, view
 ---@field accessibilityBlurred? any
 ---@field accessibilityBusy? any
 ---@field accessibilityChecked? boolean seen on view
@@ -38,7 +38,7 @@
 ---@field accessibilityId? string seen on hscroll, input, list, scroll, stack, text, view
 ---@field accessibilityItem? any
 ---@field accessibilityKeepsChildren? boolean seen on stack, view
----@field accessibilityLabel? string seen on image, input, list, stack, text, view
+---@field accessibilityLabel? string seen on hscroll, image, input, list, stack, text, view
 ---@field accessibilityLabelledBy? any
 ---@field accessibilityLeads? any
 ---@field accessibilityLinksHidden? boolean seen on text
@@ -113,7 +113,7 @@
 ---@field align? string seen on flow, view
 ---@field alignment? string seen on rive
 ---@field all? any
----@field allowFontScaling? any
+---@field allowFontScaling? boolean seen on text
 ---@field along? any
 ---@field alpha? any
 ---@field alphas? any
@@ -250,13 +250,13 @@
 ---@field decide? any
 ---@field delay? any
 ---@field dim? any
----@field direction? string seen on flow, view
+---@field direction? string seen on flow, hscroll, view
 ---@field disableFullscreenUi? any
 ---@field disableTextTracks? any
 ---@field disallowInterruption? any
 ---@field dismiss? any
 ---@field dismissDrag? any
----@field dismissLabel? any
+---@field dismissLabel? string seen on sheet
 ---@field dismissShare? any
 ---@field dismissible? boolean seen on sheet
 ---@field dismissing? any
@@ -305,7 +305,7 @@
 ---@field enabled? any
 ---@field end? any
 ---@field endAt? string seen on list
----@field endLoading? any
+---@field endLoading? boolean seen on list
 ---@field endOffset? any
 ---@field ended? any
 ---@field endsPassOnHandOff? any
@@ -373,7 +373,7 @@
 ---@field fontSize? number seen on input, text
 ---@field fontWeight? number seen on input, text
 ---@field fontless? any
----@field footerRows? any
+---@field footerRows? number seen on list
 ---@field forceValue? table seen on input
 ---@field formatMenu? any
 ---@field fraction? any
@@ -408,7 +408,7 @@
 ---@field groups? any
 ---@field hairline? boolean seen on stack
 ---@field handle? any
----@field handleColor? any
+---@field handleColor? string seen on sheet
 ---@field handleHidden? any
 ---@field handleOverlay? any
 ---@field haptic? any
@@ -485,7 +485,7 @@
 ---@field kick? any
 ---@field kind? any
 ---@field label? any
----@field largeContent? any
+---@field largeContent? table seen on view
 ---@field largest? any
 ---@field layers? any
 ---@field layout? any
@@ -532,7 +532,7 @@
 ---@field loopPass? any
 ---@field looping? boolean seen on player
 ---@field maintainVisibleContentPosition? any
----@field mana? any
+---@field mana? boolean seen on sheet
 ---@field margin? table seen on flow, image, input, scroll, stack, swipeFill, text, view
 ---@field marginAuto? any
 ---@field markdownPreviewEnabled? boolean seen on input
@@ -644,7 +644,7 @@
 ---@field panel? boolean seen on sheet
 ---@field panelBack? any
 ---@field paragraphDirections? boolean seen on text
----@field paragraphs? any
+---@field paragraphs? table seen on text
 ---@field parityExplicitLabel? any
 ---@field parityLabel? any
 ---@field parityNode? any
@@ -723,8 +723,8 @@
 ---@field radius? number seen on image, stack, text, view
 ---@field radiusBottomLeft? number seen on stack, view
 ---@field radiusBottomRight? number seen on stack, view
----@field radiusTopLeft? number seen on stack, view
----@field radiusTopRight? number seen on stack, view
+---@field radiusTopLeft? number seen on sheet, stack, view
+---@field radiusTopRight? number seen on sheet, stack, view
 ---@field ramp? any
 ---@field range? any
 ---@field rangeInsets? table seen on list
@@ -781,7 +781,7 @@
 ---@field row? any
 ---@field rowAccessibilityAction? any
 ---@field rowAccessibilityActions? table seen on list
----@field rowActions? boolean seen on view
+---@field rowActions? boolean seen on stack, view
 ---@field rowActionsOmit? table seen on view
 ---@field rowActionsTarget? boolean seen on stack, view
 ---@field rowAnimation? any
@@ -816,7 +816,7 @@
 ---@field screenStart? any
 ---@field scrim? any
 ---@field scrimColor? any
----@field scrimOpacity? any
+---@field scrimOpacity? number seen on sheet
 ---@field scrimTap? any
 ---@field scrollDirection? any
 ---@field scrollFade? any
@@ -833,7 +833,7 @@
 ---@field scrollToEnd? any
 ---@field scrollTuck? any
 ---@field scrollView? any
----@field scrollable? any
+---@field scrollable? boolean seen on sheet
 ---@field scrolling? any
 ---@field scrubKey? any
 ---@field scrubs? any
@@ -1021,7 +1021,7 @@
 ---@field voiceOverLeads? boolean seen on stack, view
 ---@field voiceOverRank? number seen on stack, text, view
 ---@field voiceOverRanks? boolean seen on view
----@field voiceOverTrails? boolean seen on text
+---@field voiceOverTrails? boolean seen on text, view
 ---@field vx? any
 ---@field vy? any
 ---@field weight? any

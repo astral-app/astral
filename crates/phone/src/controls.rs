@@ -17,10 +17,26 @@ pub struct Controls {
     picked: BTreeMap<String, String>,
 }
 
+const PERMISSION: &str = "perm";
+
+pub fn first_text(node: &Value) -> Option<&str> {
+    if node["kind"] == "text" {
+        return node["props"]["text"].as_str();
+    }
+
+    node["children"].as_array()?.iter().find_map(first_text)
+}
+
 fn name_of(node: &Value) -> &str {
-    node["props"]["accessibilityId"]
+    let name = node["props"]["accessibilityId"]
         .as_str()
-        .unwrap_or_default()
+        .unwrap_or_default();
+
+    if name == PERMISSION {
+        first_text(node).unwrap_or(name)
+    } else {
+        name
+    }
 }
 
 pub fn switch(node: &Value) -> Option<&str> {
@@ -140,6 +156,10 @@ impl Controls {
         self.picked.insert(group.to_owned(), name.to_owned());
 
         true
+    }
+
+    pub fn set(&mut self, name: &str, on: bool) {
+        self.flipped.insert(name.to_owned(), on);
     }
 
     pub fn choose(&mut self, group: &str, name: &str) {

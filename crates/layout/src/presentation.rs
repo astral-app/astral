@@ -16,6 +16,9 @@ pub const PAGE_SHEET_SCRIM: [f32; 4] = [0.0, 0.0, 0.0, 0.5];
 pub const HANDLE: [f32; 2] = [36.0, 4.0];
 pub const HANDLE_TOP: f32 = 8.0;
 const HANDLE_CLEARANCE: f32 = 30.0;
+const HALF_SHEET_HEAD: f32 = 28.0;
+pub const SCRIM_OPACITY: f32 = 0.8;
+pub const DEFAULT_SCRIM: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 
 fn is_set(tree: &Tree, name: &str) -> bool {
     tree.props.get(name) == Some(&Value::Bool(true))
@@ -23,12 +26,15 @@ fn is_set(tree: &Tree, name: &str) -> bool {
 
 pub fn is_page_sheet(tree: &Tree) -> bool {
     tree.props.get("presentation").and_then(Value::as_str) == Some("pageSheet")
+        || is_set(tree, "pageSheet")
 }
 
 pub fn sheet_top(tree: &Tree) -> Option<f32> {
     if tree.kind == "sheet" {
         return Some(if is_set(tree, "panel") {
             0.0
+        } else if is_page_sheet(tree) {
+            SAFE_TOP
         } else {
             SHEET_TOP
         });
@@ -59,6 +65,14 @@ fn fits(tree: &Tree) -> bool {
     tree.kind == "sheet" && is_set(tree, "fit")
 }
 
+pub fn opens_halfway(tree: &Tree) -> bool {
+    tree.kind == "sheet"
+        && is_set(tree, "scrollable")
+        && !["fit", "expanded", "pageSheet", "panel"]
+            .iter()
+            .any(|name| is_set(tree, name))
+}
+
 pub fn present_in(wrapper: Node, node: Node, tree: &Tree, top: f32) {
     unsafe {
         yoga::YGNodeStyleSetPadding(wrapper, yoga::EDGE_TOP, top);
@@ -69,6 +83,15 @@ pub fn present_in(wrapper: Node, node: Node, tree: &Tree, top: f32) {
             yoga::YGNodeStyleSetFlexGrow(node, 0.0);
             yoga::YGNodeStyleSetHeightAuto(node);
             yoga::YGNodeStyleSetMaxHeightPercent(node, 100.0);
+        } else if opens_halfway(tree) {
+            yoga::YGNodeStyleSetPadding(wrapper, yoga::EDGE_TOP, 0.0);
+            yoga::YGNodeStyleSetJustifyContent(wrapper, yoga::JUSTIFY_END);
+            yoga::YGNodeStyleSetFlexGrow(node, 0.0);
+            yoga::YGNodeStyleSetHeightPercent(node, DETENT_PERCENT);
+
+            if tree.props.contains_key("handleColor") {
+                yoga::YGNodeStyleSetPadding(node, yoga::EDGE_TOP, HALF_SHEET_HEAD);
+            }
         } else {
             yoga::YGNodeStyleSetFlexGrow(node, 1.0);
             yoga::YGNodeStyleSetFlexShrink(node, 1.0);

@@ -83,6 +83,7 @@ mod settings_schema;
 mod signing;
 mod sigstore_sign;
 mod studio;
+mod studio_frames;
 mod support;
 mod symbols;
 mod toolchain;

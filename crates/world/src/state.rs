@@ -298,6 +298,7 @@ impl World {
             found["last_message_id"] = json!(id);
         }
 
+        let counts = id != channel && message["type"] != crate::mirrored::THREAD_STARTER;
         let known = self
             .messages
             .entry(channel.clone())
@@ -306,7 +307,7 @@ impl World {
             .is_some();
 
         if !known
-            && id != channel
+            && counts
             && let Some(thread) = self
                 .channels
                 .get_mut(&channel)

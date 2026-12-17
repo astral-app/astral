@@ -346,6 +346,14 @@ pub fn compare_discord(phone: &Shown, studio: &Shown, accepted: &Accepted) -> Sc
     score
 }
 
+fn said(node: &Node) -> String {
+    ["text", "uri"]
+        .iter()
+        .find_map(|name| node.props.get(*name)?.as_str())
+        .map(|words| format!(": {words}"))
+        .unwrap_or_default()
+}
+
 pub fn compare_astral(phone: &Shown, studio: &Shown, accepted: &Accepted) -> Score {
     let mut score = Score::default();
     let mut remaining: BTreeMap<&str, Vec<&Node>> = BTreeMap::new();
@@ -369,9 +377,11 @@ pub fn compare_astral(phone: &Shown, studio: &Shown, accepted: &Accepted) -> Sco
             score.accepted += 1;
         } else {
             score.total += 1;
-            score
-                .differences
-                .push(format!("{} is only on the studio", extra.path));
+            score.differences.push(format!(
+                "{} is only on the studio{}",
+                extra.path,
+                said(extra)
+            ));
         }
     }
 

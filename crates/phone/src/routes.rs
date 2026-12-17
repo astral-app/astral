@@ -35,11 +35,13 @@ const fn screen(
 const PUSH: Option<Motion> = Some(Motion::Push);
 const SHEET: Option<Motion> = Some(Motion::Sheet);
 
-pub const SCREENS: [Screen; 39] = [
+pub const SCREENS: [Screen; 55] = [
     screen("home", "flow", 14, None),
     screen("dms", "social", 193, None),
     screen("dm", "social", 202, PUSH),
     screen("dm.details", "social", 204, SHEET),
+    screen("messages.new", "more", 7, SHEET),
+    screen("messages.group", "more", 8, PUSH),
     screen("friends", "social", 214, SHEET),
     screen("friends.add", "social", 195, SHEET),
     screen("servers", "tour", 33, None),
@@ -49,6 +51,7 @@ pub const SCREENS: [Screen; 39] = [
     screen("search.preview", "social", 44, PUSH),
     screen("forum", "social", 161, PUSH),
     screen("forum.sort", "social", 166, SHEET),
+    screen("forum.tags", "more", 64, SHEET),
     screen("forum.guidelines", "social", 163, SHEET),
     screen("forum.new", "social", 164, SHEET),
     screen("post", "social", 172, PUSH),
@@ -58,7 +61,10 @@ pub const SCREENS: [Screen; 39] = [
     screen("notifications.more", "social", 188, SHEET),
     screen("settings", "pages", 17, SHEET),
     screen("you", "flow", 32, SHEET),
-    screen("members", "session", 43, SHEET),
+    screen("members", "more", 150, SHEET),
+    screen("reactions", "more", 193, SHEET),
+    screen("forward", "more", 57, SHEET),
+    screen("thread.new", "more", 131, PUSH),
     screen("profile", "session", 36, SHEET),
     screen("menu", "flow", 12, SHEET),
     screen("emoji", "emoji", 24, SHEET),
@@ -75,9 +81,30 @@ pub const SCREENS: [Screen; 39] = [
     screen("settings.chat", "pages", 48, PUSH),
     screen("settings.notifications", "pages", 50, PUSH),
     screen("settings.advanced", "pages", 52, PUSH),
+    screen("server", "more", 17, SHEET),
+    screen("server.settings", "more", 18, SHEET),
+    screen("server.overview", "more", 19, PUSH),
+    screen("server.channels", "more", 23, PUSH),
+    screen("server.channel", "more", 24, SHEET),
+    screen("server.roles", "more", 29, PUSH),
+    screen("server.role", "more", 30, PUSH),
+    screen("server.permissions", "more", 31, PUSH),
+    screen("server.members", "more", 38, PUSH),
+    screen("server.moderation", "more", 41, PUSH),
 ];
 
 const SEARCH: &str = "search-screen";
+const DETAILS: &str = "channel.details";
+const CONTROLS: [&str; 5] = ["button", "link", "radio", "switch", "tab"];
+const KEYED: [&str; 7] = [
+    "server-channel:",
+    "forum-tag:",
+    "group-pick:",
+    "forum-post:",
+    "thread-card:",
+    "pin-notice:",
+    "reply-to:",
+];
 
 const THREAD_ACTIONS: [&str; 5] = [
     "Open Post",
@@ -149,6 +176,19 @@ pub enum Act {
     Publish,
     Thread(String),
     React(String, usize),
+    Reactions(String, usize),
+    Reactors(usize),
+    AddReaction(String),
+    Emoji(String),
+    Reveal(String),
+    OpenThread(String),
+    Destination(String),
+    Forward,
+    Gather(String),
+    CreateGroup,
+    Tag(String),
+    ClearTags,
+    ReplyMention,
     Send,
     StopReplying,
     Type,
@@ -174,12 +214,23 @@ pub fn listens(node: &Value, event: &str) -> bool {
         .is_some_and(|events| events.iter().any(|own| own == event))
 }
 
+pub fn looks_pressable(node: &Value, event: &str) -> bool {
+    listens(node, event) || (event == "press" && CONTROLS.contains(&prop(node, "role")))
+}
+
 pub fn may_act(node: &Value) -> bool {
+    if prop(node, "pointerEvents") == "none" {
+        return false;
+    }
+
     node["kind"] == "input"
         || node["props"]["on"].is_array()
+        || CONTROLS.contains(&prop(node, "role"))
         || node["props"]["rowActions"] == true
         || is_named(node)
-        || prop(node, "key").starts_with("forum-post:")
+        || KEYED
+            .iter()
+            .any(|prefix| prop(node, "key").starts_with(prefix))
 }
 
 fn is_named(node: &Value) -> bool {
@@ -222,11 +273,95 @@ fn reaction(pressed: &Pressed<'_>) -> Option<Act> {
     Some(Act::React(prop(row, "key").to_owned(), place))
 }
 
+pub fn emoji_text(codes: &str) -> Option<String> {
+    codes
+        .split('-')
+        .map(|code| u32::from_str_radix(code, 16).ok().and_then(char::from_u32))
+        .collect()
+}
+
+fn shown_emoji(node: &Value) -> Option<String> {
+    let uri = prop(node, "uri");
+
+    after(uri, "emoji://").and_then(emoji_text).or_else(|| {
+        node["children"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find_map(shown_emoji)
+    })
+}
+
+fn message(pressed: &Pressed<'_>) -> Option<Act> {
+    let id = id_of(pressed.node);
+    let key = prop(pressed.node, "key");
+    let label = prop(pressed.node, "accessibilityLabel");
+
+    if let Some(thread) = after(key, "thread-card:").or_else(|| after(id, "threads.row:")) {
+        return Some(Act::OpenThread(thread.to_owned()));
+    }
+
+    if let Some(message) = after(key, "pin-notice:").or_else(|| after(key, "reply-to:")) {
+        return Some(Act::Reveal(message.to_owned()));
+    }
+
+    if let Some(message) = after(id, "message.add_reaction:") {
+        return Some(Act::AddReaction(message.to_owned()));
+    }
+
+    if let Some(destination) = after(id, "share.destination.") {
+        return Some(Act::Destination(destination.to_owned()));
+    }
+
+    if id.starts_with("expression.emoji:") {
+        return shown_emoji(pressed.node).map(Act::Emoji);
+    }
+
+    if within(pressed, "destination-picker") && label == "Copy Message Link" {
+        return Some(Act::Message("copy_link".to_owned()));
+    }
+
+    if within(pressed, DETAILS) {
+        if label == "Create Thread" {
+            return Some(Act::Message("create_thread".to_owned()));
+        }
+
+        if prop(pressed.node, "role") == "tab" {
+            return place_among(pressed, |sibling| prop(sibling, "role") == "tab").map(Act::Tab);
+        }
+    }
+
+    let in_tab_bar = pressed.above.first().is_some_and(|bar| {
+        prop(bar, "role") == "tablist" && prop(bar, "accessibilityLabel") == "Tab bar"
+    });
+
+    if in_tab_bar {
+        return place_among(pressed, |sibling| prop(sibling, "role") == "tab").map(Act::Reactors);
+    }
+
+    match id {
+        "share-send" => Some(Act::Forward),
+        "Close" if within(pressed, "destination-picker") => Some(Act::Back),
+        "composer.reply_mention" => Some(Act::ReplyMention),
+        _ => None,
+    }
+}
+
 fn friends(pressed: &Pressed<'_>) -> Option<Act> {
     let id = id_of(pressed.node);
 
     if let Some(channel) = after(id, "dm.row:") {
         return Some(Act::Channel(channel.to_owned()));
+    }
+
+    if let Some(person) = after(id, "user-") {
+        return Some(Act::Direct(person.to_owned()));
+    }
+
+    if let Some(person) =
+        after(id, "ng-user-").or_else(|| after(prop(pressed.node, "key"), "group-pick:"))
+    {
+        return Some(Act::Gather(person.to_owned()));
     }
 
     if let Some(person) = after(id, "channel.details.member:") {
@@ -261,6 +396,9 @@ fn friends(pressed: &Pressed<'_>) -> Option<Act> {
         "inbox.more" => Some(Act::Open("notifications.more")),
         "Back" => Some(Act::Back),
         "dm.details.peer" => Some(Act::Peer),
+        "dm-new-message" => Some(Act::Open("messages.new")),
+        "new-group" => Some(Act::Open("messages.group")),
+        "add-a-friend" => Some(Act::Open("friends.add")),
         "dm-add-friends" => Some(Act::Open("friends.add")),
         "Friends" if within(pressed, "you-tab-pages") => Some(Act::Open("friends")),
         _ => None,
@@ -275,6 +413,14 @@ fn forum(pressed: &Pressed<'_>) -> Option<Act> {
         return Some(Act::Channel(post.to_owned()));
     }
 
+    if let Some(tag) = after(prop(pressed.node, "key"), "forum-tag:") {
+        return Some(Act::Tag(tag.to_owned()));
+    }
+
+    if id == "Tags" {
+        return Some(Act::Open("forum.tags"));
+    }
+
     if id == "Sort & View" {
         return Some(Act::Open("forum.sort"));
     }
@@ -283,7 +429,7 @@ fn forum(pressed: &Pressed<'_>) -> Option<Act> {
         return Some(Act::Thread(label.to_owned()));
     }
 
-    if within(pressed, "channel.details") {
+    if within(pressed, DETAILS) {
         return match label {
             "Settings" => Some(Act::Open("thread.settings")),
             "Search" => Some(Act::Open("search")),
@@ -298,7 +444,9 @@ fn forum(pressed: &Pressed<'_>) -> Option<Act> {
     match label {
         "New Post" if within(pressed, "panels-chat") => Some(Act::Open("forum.new")),
         "Post Guidelines" => Some(Act::Open("forum.guidelines")),
-        "Got It" | "Close" if id.is_empty() => Some(Act::Back),
+        "Create" => Some(Act::CreateGroup),
+        "Got It" | "Close" | "Back" if id.is_empty() => Some(Act::Back),
+        "Clear" if id.is_empty() => Some(Act::ClearTags),
         "Post" => Some(Act::Publish),
         "Save" => Some(Act::Thread(label.to_owned())),
         _ => None,
@@ -306,6 +454,10 @@ fn forum(pressed: &Pressed<'_>) -> Option<Act> {
 }
 
 fn held(pressed: &Pressed<'_>) -> Option<Act> {
+    if let Some(Act::React(message, place)) = reaction(pressed) {
+        return Some(Act::Reactions(message, place));
+    }
+
     (id_of(pressed.node) == "message-row" || pressed.node["props"]["rowActions"] == true)
         .then(|| message_row(pressed))
         .flatten()
@@ -339,7 +491,10 @@ fn tapped(pressed: &Pressed<'_>) -> Option<Act> {
         return Some(Act::Choose(group.to_owned(), name.to_owned()));
     }
 
-    if let Some(act) = friends(pressed).or_else(|| forum(pressed)) {
+    if let Some(act) = message(pressed)
+        .or_else(|| friends(pressed))
+        .or_else(|| forum(pressed))
+    {
         return Some(act);
     }
 

@@ -796,7 +796,10 @@ impl<'a> Walk<'a> {
 
         if let Some(label) = field_label(tree, held.opacity, space.scale) {
             let line = label.line_height.unwrap_or(label.size * LINE_SPACING);
-            let frame = centred(frame, line);
+            let several = label.max_lines != Some(1)
+                || tree.props.get("multiline") == Some(&Value::Bool(true));
+            let wraps = several && frame[3] >= line * 2.0;
+            let frame = if wraps { frame } else { centred(frame, line) };
             self.drawing.shapes.push(Shape {
                 label: Some(label),
                 clip: held.clip,
@@ -957,7 +960,11 @@ impl<'a> Walk<'a> {
         } else {
             radii(&tree.props, space.scale)
         };
+        let dimmed = number(&tree.props, "scrimOpacity")
+            .or_else(|| presentation::opens_halfway(tree).then_some(presentation::SCRIM_OPACITY))
+            .map(|opacity| faded(presentation::DEFAULT_SCRIM, opacity));
         let scrim = color(&tree.props, "scrimColor")
+            .or(dimmed)
             .or_else(|| page_sheet.then_some(presentation::PAGE_SHEET_SCRIM));
 
         if let Some(scrim) = scrim {

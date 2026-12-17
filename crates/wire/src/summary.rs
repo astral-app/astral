@@ -61,6 +61,18 @@ impl Reader<'_> {
 
         Some(count)
     }
+
+    fn id_count(&mut self) -> Option<u32> {
+        let count = self.u32();
+        let available = (self.bytes.len() - self.offset) / size_of::<i32>();
+
+        if count as usize > available {
+            self.failed = true;
+            return None;
+        }
+
+        Some(count)
+    }
 }
 
 fn fnv1a(bytes: &[u8]) -> u32 {
@@ -323,7 +335,7 @@ impl Summary<'_> {
     }
 
     fn ids(&mut self) {
-        let Some(count) = self.reader.count() else {
+        let Some(count) = self.reader.id_count() else {
             return;
         };
 

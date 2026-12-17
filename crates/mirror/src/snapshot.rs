@@ -1,5 +1,6 @@
 use serde::Deserialize;
-use std::collections::BTreeMap;
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(default)]
@@ -10,6 +11,18 @@ pub struct Server {
     pub online: u64,
     pub community: bool,
     pub boost_tier: Option<u8>,
+    pub about: Option<String>,
+    pub allowed: u64,
+    pub rank: i64,
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct Tag {
+    pub id: String,
+    pub name: String,
+    pub emoji: Option<String>,
+    pub image: Option<String>,
 }
 
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]
@@ -21,6 +34,8 @@ pub struct Channel {
     pub parent: Option<String>,
     pub topic: Option<String>,
     pub writable: bool,
+    pub tags: Vec<Tag>,
+    pub private: bool,
 }
 
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]
@@ -54,6 +69,8 @@ pub struct Group {
 pub struct Role {
     pub name: String,
     pub color: Option<String>,
+    pub position: i64,
+    pub holders: usize,
 }
 
 #[derive(Deserialize, Clone, Debug, Default)]
@@ -92,6 +109,7 @@ pub struct Reaction {
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(default)]
 pub struct Reply {
+    pub of: String,
     pub author: String,
     pub content: String,
     pub media: bool,
@@ -106,6 +124,36 @@ pub struct Sticker {
     pub format_type: u8,
 }
 
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(from = "FileSource")]
+pub struct File {
+    pub name: String,
+    pub bytes: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum FileSource {
+    Name(String),
+    Known { name: String, bytes: u64 },
+}
+
+impl From<FileSource> for File {
+    fn from(source: FileSource) -> Self {
+        match source {
+            FileSource::Name(name) => Self { name, bytes: 0 },
+            FileSource::Known { name, bytes } => Self { name, bytes },
+        }
+    }
+}
+
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Notice {
+    Pin(String),
+    Thread(String, String),
+}
+
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(default)]
 pub struct Message {
@@ -114,10 +162,12 @@ pub struct Message {
     pub edited: bool,
     pub joined: bool,
     pub pinned: bool,
+    pub forwarded: bool,
+    pub notice: Option<Notice>,
     pub content: String,
     pub reply: Option<Reply>,
     pub images: Vec<Picture>,
-    pub files: Vec<String>,
+    pub files: Vec<File>,
     pub embeds: Vec<Embed>,
     pub stickers: Vec<Sticker>,
     pub reactions: Vec<Reaction>,
@@ -136,6 +186,7 @@ impl Embed {
 impl Message {
     pub fn quoted(&self) -> Reply {
         Reply {
+            of: self.id.clone(),
             author: self.author.clone(),
             content: self.content.clone(),
             media: self.content.is_empty() || self.is_only_media(),
@@ -158,6 +209,7 @@ impl Message {
 
     pub fn is_empty(&self) -> bool {
         !self.joined
+            && self.notice.is_none()
             && self.content.is_empty()
             && self.images.is_empty()
             && self.files.is_empty()
@@ -240,6 +292,16 @@ pub struct Profile {
 
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(default)]
+pub struct Managing {
+    pub channel: String,
+    pub role: String,
+    pub query: String,
+    pub values: Value,
+    pub changed: bool,
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
 pub struct View {
     pub me: Option<Profile>,
     pub draft: Option<String>,
@@ -247,6 +309,17 @@ pub struct View {
     pub revision: u64,
     pub drafting: bool,
     pub replying: Option<String>,
+    pub quiet_reply: bool,
+    pub editing: bool,
+    pub reaction: usize,
+    pub reactors: Vec<String>,
+    pub reaction_names: Vec<String>,
+    pub details_tab: usize,
+    pub forwarding: Forwarding,
+    pub gathering: Gathering,
+    pub tags: Vec<String>,
+    pub managing: Managing,
+    pub collapsed: BTreeSet<String>,
     pub suggested: Suggested,
     pub search: Option<Search>,
     pub order: Order,
@@ -265,6 +338,21 @@ pub struct View {
 
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(default)]
+pub struct Gathering {
+    pub query: String,
+    pub picked: Vec<String>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Forwarding {
+    pub query: String,
+    pub picked: Vec<String>,
+    pub note: String,
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
 pub struct Thread {
     #[serde(flatten)]
     pub channel: Channel,
@@ -274,6 +362,7 @@ pub struct Thread {
     pub locked: bool,
     pub archived: bool,
     pub followed: bool,
+    pub applied: Vec<String>,
 }
 
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]

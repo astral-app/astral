@@ -36,43 +36,39 @@ fn words(name: &str) -> Node {
         .set("accessibilityLabel", format!("Replying to {name}"))
 }
 
-fn mention() -> Node {
+fn mention(quiet: bool) -> Node {
+    let (state, color) = if quiet {
+        ("OFF", ink::SUBTLE)
+    } else {
+        ("ON", ink::MENTIONS)
+    };
+
     node("view")
         .set("direction", "row")
         .set("gap", 2.0)
         .set("align", "center")
         .set("accessibilityLabel", "Mention")
         .set("accessibilityId", "composer.reply_mention")
-        .with(icon("res://rn_ic_mention_24px", ink::MENTIONS))
-        .with(label("ON", 14.0, 600, 18.0, ink::MENTIONS))
+        .set("role", "button")
+        .on(&["press"])
+        .with(icon("res://rn_ic_mention_24px", color))
+        .with(label(state, 14.0, 600, 18.0, color))
 }
 
-fn cancel() -> Node {
+fn cancel(name: &str) -> Node {
     node("view")
         .set("direction", "row")
         .set("align", "center")
         .set("justify", "center")
         .set("pressFeedback", "none")
         .set("role", "button")
-        .set("accessibilityLabel", "Cancel reply")
+        .set("accessibilityLabel", name)
         .set("accessibilityId", "composer.context.cancel")
         .on(&["press"])
         .with(icon("res://rn_ic_close_circle_24px", ink::SUBTLE))
 }
 
-pub fn bar(name: &str) -> [Node; 2] {
-    let line = node("view")
-        .set("width", 1.0)
-        .set("background", ink::LINE)
-        .set("align", "stretch");
-    let controls = node("view")
-        .set("direction", "row")
-        .set("gap", 14.0)
-        .set("align", "stretch")
-        .set("justify", "end")
-        .with(mention())
-        .with(line)
-        .with(cancel());
+fn framed(words: Node, controls: Node) -> [Node; 2] {
     let row = node("view")
         .set("direction", "row")
         .set("padding", [12.0, 8.0, 12.0, 8.0])
@@ -84,7 +80,7 @@ pub fn bar(name: &str) -> [Node; 2] {
                 .set("minWidth", 0.0)
                 .set("flex", 1.0)
                 .set("align", "center")
-                .with(words(name)),
+                .with(words),
         )
         .with(controls);
 
@@ -101,4 +97,28 @@ pub fn bar(name: &str) -> [Node; 2] {
             .set("background", ink::CARD_LINE)
             .set("align", "stretch"),
     ]
+}
+
+pub fn bar(name: &str, quiet: bool) -> [Node; 2] {
+    let line = node("view")
+        .set("width", 1.0)
+        .set("background", ink::LINE)
+        .set("align", "stretch");
+    let controls = node("view")
+        .set("direction", "row")
+        .set("gap", 14.0)
+        .set("align", "stretch")
+        .set("justify", "end")
+        .with(mention(quiet))
+        .with(line)
+        .with(cancel("Cancel reply"));
+
+    framed(words(name), controls)
+}
+
+pub fn editing() -> [Node; 2] {
+    framed(
+        label("Editing Message", 14.0, 400, 18.0, ink::PRIMARY),
+        cancel("Cancel Editing Message"),
+    )
 }

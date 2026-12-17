@@ -100,7 +100,7 @@ fn start_with(plugin: Option<&str>, released: &[&str], scene: &str) -> Run {
     let mut simulator = Simulator::start(setup, |_| Value::Null).expect("a phone");
 
     for name in [
-        "flow", "session", "pages", "social", "emoji", "tour", "voice",
+        "flow", "session", "pages", "social", "more", "emoji", "tour", "voice",
     ] {
         let path = format!(
             "{}/../../apps/web/public/screens/{name}.bin",
@@ -900,4 +900,331 @@ fn notifications_follow_mentions_replies_and_friends() {
     let item = run.starting("inbox.item:");
     run.tap(&item);
     assert_eq!(run.frame().route, "chat");
+}
+
+fn hold(run: &mut Run, content: &str) -> String {
+    let (row, message) = run.row(content);
+    assert!(run.simulator.touch(&[row], Touch::Hold));
+    run.tick();
+
+    message
+}
+
+fn say(run: &mut Run, content: &str) {
+    run.write(content);
+    run.tap("send");
+}
+
+fn labelled(run: &Run, label: &str) -> i32 {
+    run.node(|node| node["props"]["accessibilityLabel"] == label)
+        .unwrap_or_else(|| panic!("nothing is called {label}"))
+}
+
+#[test]
+fn my_messages_are_edited_in_the_composer() {
+    let mut run = start(None, "usual");
+    say(&mut run, "hey there");
+    hold(&mut run, "hey there");
+    run.tap("message.actions.edit");
+    assert!(run.shows("Editing Message"));
+    assert!(run.shows("\"value\":\"hey there\""));
+    run.write("hello there");
+    run.tap("send");
+    assert!(!run.shows("Editing Message"));
+    assert!(run.shows("hello there") && !run.shows("hey there"));
+    assert!(run.shows("(edited)"));
+}
+
+#[test]
+fn reactions_come_from_the_menu_and_say_who_reacted() {
+    let mut run = start(None, "usual");
+    say(&mut run, "look at this");
+    hold(&mut run, "look at this");
+    run.tap("message.actions.quick_reaction:unicode:1f389");
+    let pill = labelled(&run, "🎉, 1 reactions, press to unreact");
+    assert!(run.simulator.touch(&[pill], Touch::Hold));
+    run.tick();
+    assert_eq!(run.frame().route, "reactions");
+    assert!(run.shows("\"text\":\"Nova\""));
+    run.simulator.back();
+    run.tick();
+    hold(&mut run, "look at this");
+    run.tap("message.actions.reactions");
+    assert_eq!(run.frame().route, "reactions");
+    assert!(run.shows(":tada:"));
+    run.simulator.back();
+    run.tick();
+    let add = labelled(&run, "Add Reaction");
+    assert!(run.simulator.touch(&[add], Touch::Tap));
+    run.tick();
+    assert_eq!(run.frame().route, "emoji");
+}
+
+#[test]
+fn a_pinned_message_is_listed_and_unpinned() {
+    let mut run = start(None, "moderator");
+    say(&mut run, "read this first");
+    hold(&mut run, "read this first");
+    run.tap("message.actions.pin");
+    assert!(run.shows(" to this channel. See all "));
+    run.tap("dm.header");
+    let pins = labelled(&run, "Pins");
+    assert!(run.simulator.touch(&[pins], Touch::Tap));
+    run.tick();
+    assert!(run.shows("\"index\":2"));
+    assert!(run.shows("read this first"));
+    run.simulator.back();
+    run.tick();
+    hold(&mut run, "read this first");
+    run.tap("message.actions.unpin");
+    hold(&mut run, "read this first");
+    assert!(run.shows("message.actions.pin\""));
+}
+
+#[test]
+fn a_message_is_forwarded_to_a_person_with_a_note() {
+    let mut run = start(None, "usual");
+    hold(&mut run, "the new build looks");
+    run.tap("message.actions.forward");
+    assert_eq!(run.frame().route, "forward");
+    let send = run.named("share-send");
+    assert!(!run.frame().taps.contains(&send));
+    let person = run.starting("share.destination.user:");
+    run.tap(&person);
+    let note = run.named("share-message");
+    run.simulator.type_into(note, "what do you think?");
+    run.tick();
+    run.tap("share-send");
+    assert_eq!(run.frame().route, "chat");
+    let server = run.simulator.server();
+    let sent: Vec<&Value> = server
+        .messages
+        .values()
+        .flat_map(|messages| messages.values())
+        .filter(|message| message["author"]["id"] == ME)
+        .collect();
+    assert!(
+        sent.iter()
+            .any(|message| message["message_snapshots"].is_array())
+    );
+    assert!(
+        sent.iter()
+            .any(|message| message["content"] == "what do you think?")
+    );
+}
+
+#[test]
+fn a_thread_grows_from_a_message() {
+    let mut run = start(None, "usual");
+    hold(&mut run, "the new build looks");
+    run.tap("message.actions.create_thread");
+    assert_eq!(run.frame().route, "thread.new");
+    let name = run.named("thread.name");
+    run.simulator.type_into(name, "Build talk");
+    run.tick();
+    run.write("what is new in it?");
+    run.tap("send");
+    assert_eq!(run.frame().route, "chat");
+    assert!(run.shows("Started by "));
+    assert!(run.shows("\"placeholder\":\"Message \\\""));
+    assert!(run.shows("what is new in it?"));
+    assert!(run.shows("the new build looks"));
+    assert!(run.simulator.back());
+    run.tick();
+    assert_eq!(run.frame().route, "chat");
+    assert!(run.shows(" started a thread: "));
+    assert!(run.shows("1 Message\""));
+    let card = run
+        .node(|node| {
+            node["props"]["key"]
+                .as_str()
+                .is_some_and(|key| key.starts_with("thread-card:"))
+        })
+        .expect("the thread's card");
+    assert!(run.simulator.touch(&[card], Touch::Tap));
+    run.tick();
+    assert!(run.shows("Started by "));
+    run.simulator.back();
+    run.tick();
+    run.tap("dm.header");
+    let threads = run.named("threads.tab");
+    assert!(run.simulator.touch(&[threads], Touch::Tap));
+    run.tick();
+    assert!(run.shows("JOINED THREADS - 1"));
+    let row = run.starting("threads.row:");
+    run.tap(&row);
+    assert!(run.shows("what is new in it?"));
+}
+
+#[test]
+fn a_group_is_gathered_from_friends() {
+    let mut run = start(None, "usual");
+    run.simulator.back();
+    run.tick();
+    run.tap("navigation.messages");
+    run.tap("dm-new-message");
+    assert_eq!(run.frame().route, "messages.new");
+    assert!(run.shows("\"To:\"") && !run.shows("stickyHeader\":true"));
+    assert!(run.shows("Search your friends") && run.shows("\"text\":\"Suggested\""));
+    run.tap("new-group");
+    assert_eq!(run.frame().route, "messages.group");
+    assert!(run.shows("1 / 25 member limit"));
+
+    for friend in ["Juniper", "Sol"] {
+        pressed_by(&mut run, "accessibilityLabel", friend);
+    }
+
+    assert!(run.shows("3 / 25 member limit"));
+    let create = labelled(&run, "Create");
+    assert!(run.simulator.touch(&[create], Touch::Tap));
+    run.tick();
+    assert_eq!(run.frame().route, "dm");
+    assert!(run.shows("3 Members"));
+    assert!(run.shows("\"Message Juniper, Sol\""));
+    assert!(run.shows("Welcome to the beginning of the Juniper, Sol group."));
+}
+
+#[test]
+fn a_forum_is_filtered_by_its_tags() {
+    let mut run = start(None, "usual");
+    run.simulator.back();
+    run.tick();
+    run.tap("navigation.channel:1580000000000001005");
+    run.tap("Tags");
+    assert_eq!(run.frame().route, "forum.tags");
+    assert!(run.shows("None Selected"));
+    pressed_by(&mut run, "accessibilityLabel", "Themes");
+    assert!(run.shows("1 Selected"));
+    run.simulator.back();
+    run.tick();
+    assert!(run.shows("Theme colours reset") && !run.shows("How do I hide the gift"));
+
+    run.tap("Tags");
+    pressed_by(&mut run, "accessibilityLabel", "Clear");
+    pressed_by(&mut run, "accessibilityLabel", "Solved");
+    run.simulator.back();
+    run.tick();
+    assert!(run.shows("There are no posts with this tag yet!"));
+}
+
+const LINKS: &str = r#"
+astral.time.after(50, fn()
+	astral.ui.open("https://discord.com/channels/1575508337838006282/1580000000000001005")
+	astral.ui.open("https://example.com/page")
+end)
+"#;
+
+#[test]
+fn a_discord_link_opens_inside_the_app() {
+    let mut run = start(Some(LINKS), "usual");
+    run.wait("the web page", |run| {
+        run.effects
+            .iter()
+            .any(|effect| effect["url"] == "https://example.com/page")
+    });
+    assert_eq!(run.frame().route, "forum");
+    assert!(
+        run.effects
+            .iter()
+            .filter(|effect| effect["kind"] == "open")
+            .count()
+            == 1
+    );
+}
+
+fn server_settings(scene: &str) -> Run {
+    let mut run = start(None, scene);
+    run.simulator.back();
+    run.tick();
+    run.tap("guild.menu");
+    assert_eq!(run.frame().route, "server");
+
+    run
+}
+
+#[test]
+fn a_member_sees_only_the_server_rows_they_may_use() {
+    let mut run = server_settings("usual");
+    assert!(run.shows("Mark As Read") && run.shows("Leave Server"));
+    assert!(!run.shows("Create Category") && !run.shows("Resume your server setup"));
+    run.tap("Copy Server ID");
+    assert!(
+        run.effects
+            .iter()
+            .any(|effect| effect["text"] == "1575508337838006282")
+    );
+}
+
+#[test]
+fn a_moderator_renames_the_server_and_a_channel() {
+    let mut run = server_settings("moderator");
+    run.tap("tab-settings");
+    assert_eq!(run.frame().route, "server.settings");
+    run.tap("Overview");
+    assert_eq!(run.frame().route, "server.overview");
+    let name = labelled(&run, "Server Name");
+    run.simulator.type_into(name, "orbit");
+    run.tick();
+    run.tap("Save");
+    run.simulator.back();
+    run.tick();
+    assert!(run.shows("orbit"));
+    run.tap("Close");
+    assert_eq!(run.frame().route, "home");
+    run.tap("guild.menu");
+    run.tap("tab-settings");
+
+    run.tap("Channels");
+    pressed_by(&mut run, "key", "server-channel:1580000000000001005");
+    assert_eq!(run.frame().route, "server.channel");
+    let name = labelled(&run, "Channel Name");
+    run.simulator.type_into(name, "renamed");
+    run.tick();
+    let slowmode = labelled(&run, "Slowmode Cooldown");
+    run.simulator.slide(slowmode, 4.0);
+    run.tick();
+    assert!(run.shows("30 seconds"));
+    run.tap("Save");
+    run.simulator.back();
+    run.tick();
+    assert!(run.shows("renamed"));
+}
+
+#[test]
+fn a_moderator_changes_what_a_role_may_do() {
+    let mut run = server_settings("moderator");
+    run.tap("tab-settings");
+    run.tap("Roles");
+    assert!(run.shows("Roles – "));
+    run.tap("Create Role");
+    assert_eq!(run.frame().route, "server.role");
+    let name = labelled(&run, "Role name");
+    run.simulator.type_into(name, "Helpers");
+    run.tick();
+    run.tap("Save");
+    run.tap("role-tab-permissions");
+    assert_eq!(run.frame().route, "server.permissions");
+    run.tap("perm");
+    run.tap("Save");
+    run.simulator.back();
+    run.tick();
+    run.simulator.back();
+    run.tick();
+    assert!(run.shows("Helpers"));
+    pressed_by(&mut run, "accessibilityLabel", "Helpers, 0 Members");
+    assert_eq!(run.frame().route, "server.role");
+}
+
+#[test]
+fn a_control_without_behaviour_says_so() {
+    let mut run = server_settings("moderator");
+    run.tap("tab-settings");
+    run.tap("Members");
+    let member = run.starting("member-");
+    run.tap(&member);
+    assert!(
+        run.effects
+            .iter()
+            .any(|effect| effect["kind"] == "unsimulated" && effect["name"] == member.as_str())
+    );
 }
