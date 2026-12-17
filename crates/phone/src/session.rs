@@ -16,6 +16,7 @@ use crate::device::Device;
 use crate::dress::{Captured, Dress};
 use crate::introduced;
 use crate::theme::LIGHT;
+use crate::why::{Step, why};
 
 const IDENTIFIER: &str = "accessibilityId";
 const PRESS: &str = "press";
@@ -83,6 +84,7 @@ impl Phone {
             older::pretend(version, introduced::after(version));
         }
 
+        astral_core::wire::provenance::start();
         app::dev_server::answer_in_place();
         astral_core::settings::pages::announce_app_updates(false);
         app::initialize(Launch {
@@ -258,6 +260,12 @@ impl Phone {
 
     pub fn tree(&self) -> Option<Value> {
         self.shown.tree()
+    }
+
+    pub fn why(&self, node: i64) -> Vec<Step> {
+        self.tree()
+            .map(|tree| why(&tree, &self.guest, &self.names, node))
+            .unwrap_or_default()
     }
 
     pub fn source_of(&self, node: i32) -> Option<i32> {

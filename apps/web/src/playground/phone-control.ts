@@ -11,6 +11,7 @@ import { displaySize } from './phone-size';
 import type { Moment, PastScreen, WrittenScenario } from './journal';
 import type { PhonePlatform } from './session';
 import type { WorldFacts } from './world-panel';
+import type { WhyStep } from './why';
 
 export type PhoneLook = { theme: string; emoji: string };
 export type PhoneAddon = {
@@ -180,6 +181,15 @@ export class PhoneControl {
 	 */
 	journal(after: number): Promise<Moment[]> {
 		return this.phone.tool<Moment[]>('phone_journal', { kind: 'list', after });
+	}
+
+	/**
+	 * Asks which addon added or changed a node and the ones around it.
+	 * @param node The node on the screen.
+	 * @returns What changed, from the node outwards.
+	 */
+	why(node: number): Promise<WhyStep[]> {
+		return this.phone.tool<WhyStep[]>('phone_why', node);
 	}
 
 	/**

@@ -729,6 +729,7 @@ struct Walk<'a> {
     drawing: Drawing,
     raised: Vec<Raised<'a>>,
     banners: Vec<Raised<'a>>,
+    inspected: bool,
 }
 
 fn stacking(children: &[Tree]) -> Vec<usize> {
@@ -775,7 +776,7 @@ impl<'a> Walk<'a> {
         let order = self.order();
         let wanted = id.is_some() || input || media || listens(tree);
 
-        if wanted && held.touch && frame[2] > 0.0 && frame[3] > 0.0 {
+        if (self.inspected || wanted && held.touch) && frame[2] > 0.0 && frame[3] > 0.0 {
             self.drawing.targets.push(Target {
                 path: path.to_owned(),
                 id,
@@ -1022,11 +1023,20 @@ impl<'a> Walk<'a> {
 }
 
 pub fn draw(tree: &Tree, frames: &BTreeMap<String, Frame>) -> Drawing {
+    drawn(tree, frames, false)
+}
+
+pub fn draw_inspected(tree: &Tree, frames: &BTreeMap<String, Frame>) -> Drawing {
+    drawn(tree, frames, true)
+}
+
+fn drawn(tree: &Tree, frames: &BTreeMap<String, Frame>, inspected: bool) -> Drawing {
     let mut walk = Walk {
         frames,
         drawing: Drawing::default(),
         raised: Vec::new(),
         banners: Vec::new(),
+        inspected,
     };
     let screen = frames.get("").copied().unwrap_or_default();
     let held = Held {

@@ -2934,6 +2934,11 @@ pub fn set_message_text(lua: &mut Lua) -> Outcome {
             crate::host::conflicts::record(earlier, &owner, "astral.messages.set_text");
         }
 
+        crate::wire::provenance::answered(
+            &owner,
+            "astral.messages.set_text",
+            crate::wire::provenance::Answer::Text(text.clone()),
+        );
         texts.insert(message, (text, note, owner));
     }
 

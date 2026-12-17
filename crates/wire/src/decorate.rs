@@ -112,6 +112,7 @@ pub struct AstralTag {
     pub joins_badge: u32,
     pub trailing: u32,
     pub leading: u32,
+    pub owner: u32,
 }
 
 impl AstralTag {
@@ -130,6 +131,7 @@ impl AstralTag {
             joins_badge: 0,
             trailing: 0,
             leading: 0,
+            owner: 0,
         }
     }
 }
@@ -4971,7 +4973,12 @@ fn write_tags(
     slot.absorbed = absorbed;
 
     for tag in tags {
+        let built = slot.nodes.len();
         let root = build_tag(out, tag, &mut slot.nodes);
+
+        for node in &slot.nodes[built..] {
+            super::provenance::claim_made(*node, tag.owner, "astral.ui.decorate");
+        }
 
         if root == 0 {
             continue;

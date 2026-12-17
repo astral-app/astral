@@ -91,7 +91,7 @@ export function Phone(props: PhoneProps) {
 						</div>
 					</Match>
 					<Match when={props.session.route !== 'icons'}>
-						<PhoenixInspector>
+						<PhoenixInspector why={(node) => props.session.control.why(node)}>
 							<PhoneScreen
 								phone={props.session.control.phone}
 								platform={props.session.platform}

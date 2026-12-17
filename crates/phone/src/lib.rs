@@ -16,6 +16,7 @@ mod simulator;
 mod store;
 mod suggest;
 mod theme;
+mod why;
 
 pub use bridge::{Ask, PhoneBridge};
 pub use device::Device;
@@ -27,6 +28,7 @@ pub use routes::{ANDROID_CAPTURE, Motion, SCREENS, Screen, Touch};
 pub use scenario::write_scenario;
 pub use session::{Phone, Pressed, Pumped, Start};
 pub use simulator::{Frame, Network, Setup, Simulator, Tick};
+pub use why::{By, Change, Step};
 
 const NAMES: &str = include_str!("names.txt");
 
