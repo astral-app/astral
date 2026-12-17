@@ -13,6 +13,8 @@ use crate::studio_phone::{now_ms, start_phone};
 const SCENARIOS: &str = "packages/e2e";
 const REFERENCES: &str = "packages/e2e/references";
 const ACCEPTED: &str = "packages/e2e/accepted.toml";
+const CONTROLS: &str = "packages/e2e/controls.toml";
+const CAPTURES: &str = "apps/web/public/screens";
 const PLUGINS: &str = "packages/addons/plugins";
 const SCORES: &str = "packages/e2e/scores.toml";
 const FIRST_ASTRAL_NODE: i64 = 1_000_000_000;
@@ -66,6 +68,14 @@ pub struct AcceptedDifference {
     pub control: String,
     pub property: Option<String>,
     pub reason: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Controls {
+    pub named: Vec<String>,
+    #[serde(default)]
+    pub left_out: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -425,6 +435,7 @@ fn scenarios(named: &[String]) -> Result<Vec<PathBuf>, String> {
                 .is_some_and(|extension| extension == "toml")
                 && path != Path::new(ACCEPTED)
                 && path != Path::new(SCORES)
+                && path != Path::new(CONTROLS)
         })
         .collect();
     files.sort();
@@ -569,12 +580,72 @@ fn start_every_plugin() -> Result<Score, String> {
     })
 }
 
+pub fn controls_score(controls: &Controls, drawn: &[Vec<u8>]) -> Score {
+    let mut score = Score::default();
+
+    for name in &controls.named {
+        if controls.left_out.contains_key(name) {
+            score.accepted += 1;
+            continue;
+        }
+
+        let found = drawn.iter().any(|batch| {
+            batch
+                .windows(name.len())
+                .any(|part| part == name.as_bytes())
+        });
+        score.total += 1;
+
+        if found {
+            score.same += 1;
+        } else {
+            score.differences.push(format!("{name} is on no screen"));
+        }
+    }
+
+    score
+}
+
+fn captured() -> Result<Vec<Vec<u8>>, String> {
+    let mut batches = Vec::new();
+
+    for entry in std::fs::read_dir(CAPTURES).map_err(|error| format!("{CAPTURES}: {error}"))? {
+        let path = entry.map_err(|error| error.to_string())?.path();
+
+        if path.extension().is_none_or(|extension| extension != "bin") {
+            continue;
+        }
+
+        let bytes = std::fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+        batches.extend(astral_core::wire::capture::decode(&bytes)?.batches);
+    }
+
+    Ok(batches)
+}
+
+fn write_controls(phoenix: &Path) -> Result<(), String> {
+    let data = std::fs::read(phoenix).map_err(|error| format!("{}: {error}", phoenix.display()))?;
+    let mut controls: Controls = read_toml(CONTROLS)?;
+    controls.named = astral_tools_build::controls::named_controls(&data);
+    let text = toml::to_string_pretty(&controls).map_err(|error| error.to_string())?;
+    std::fs::write(CONTROLS, text).map_err(|error| format!("{CONTROLS}: {error}"))?;
+    println!("{CONTROLS}: {} controls", controls.named.len());
+    Ok(())
+}
+
 fn rounded(percent: f64) -> f64 {
     (percent * 100.0).floor() / 100.0
 }
 
 fn areas(files: &[PathBuf], accepted: &Accepted) -> Result<Vec<(String, String, Score)>, String> {
-    let mut areas = vec![("plugins".into(), "started".into(), start_every_plugin()?)];
+    let mut areas = vec![
+        ("plugins".into(), "started".into(), start_every_plugin()?),
+        (
+            "controls".into(),
+            "drawn".into(),
+            controls_score(&read_toml(CONTROLS)?, &captured()?),
+        ),
+    ];
 
     for file in files {
         let [astral, discord] = compare_scenario(file, accepted)?;
@@ -656,6 +727,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         Some((command, files)) if command == "record" => {
             record(Device::parse(&flags.get("device"))?, &scenarios(files)?)
         }
+        Some((command, [phoenix])) if command == "controls" => write_controls(Path::new(phoenix)),
         _ => compare(
             &scenarios(&flags.rest)?,
             flags.flag("update"),

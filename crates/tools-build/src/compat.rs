@@ -352,6 +352,8 @@ pub struct CompatResult {
     pub exports: Vec<String>,
     #[serde(default)]
     pub structs: Vec<String>,
+    #[serde(default)]
+    pub controls: Vec<String>,
     pub supported: bool,
 }
 
@@ -453,25 +455,23 @@ fn missing_from(names: &[String], other: &[String]) -> Vec<String> {
         .collect()
 }
 
-fn export_changes(result: &CompatResult, baseline: &CompatResult) -> Vec<String> {
-    if baseline.exports.is_empty() {
+fn name_changes(label: &str, result: &[String], baseline: &[String]) -> Vec<String> {
+    if result.is_empty() || baseline.is_empty() {
         return Vec::new();
     }
 
-    let mut changes = Vec::new();
-    let added = missing_from(&result.exports, &baseline.exports);
+    [
+        ("added", missing_from(result, baseline)),
+        ("removed", missing_from(baseline, result)),
+    ]
+    .into_iter()
+    .filter(|(_, names)| !names.is_empty())
+    .map(|(change, names)| format!("{label} {change}: {}", names.join(", ")))
+    .collect()
+}
 
-    if !added.is_empty() {
-        changes.push(format!("Phoenix exports added: {}", added.join(", ")));
-    }
-
-    let removed = missing_from(&baseline.exports, &result.exports);
-
-    if !removed.is_empty() {
-        changes.push(format!("Phoenix exports removed: {}", removed.join(", ")));
-    }
-
-    changes
+fn export_changes(result: &CompatResult, baseline: &CompatResult) -> Vec<String> {
+    name_changes("Phoenix exports", &result.exports, &baseline.exports)
 }
 
 fn names(properties: &BTreeMap<String, u16>, other: &BTreeMap<String, u16>) -> Vec<String> {
@@ -538,6 +538,11 @@ pub fn seam_diff(result: &CompatResult, baseline: &CompatResult) -> String {
     changes.extend(struct_changes(result, baseline));
     changes.extend(reducer_changes(&baseline.probe, &result.probe));
     changes.extend(export_changes(result, baseline));
+    changes.extend(name_changes(
+        "Named controls",
+        &result.controls,
+        &baseline.controls,
+    ));
 
     if baseline.access_gate != result.access_gate {
         changes.push(format!(
@@ -719,6 +724,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     result.expiring = expiring_signatures(&result.build, &result.patterns);
     result.serde_tables = serde_table_count(&phoenix);
     result.structs = struct_layouts(&phoenix);
+    result.controls = crate::controls::named_controls(&phoenix);
     result.exports = macho::exported_symbols(&phoenix);
     result.supported = result.probe.ops_arrived != 0
         && result.probe.host_call != 0

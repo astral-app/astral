@@ -15,6 +15,7 @@ pub mod bump;
 pub mod bundle_sign;
 pub mod catalog;
 pub mod compat;
+pub mod controls;
 pub mod deb_reader;
 pub mod deb_writer;
 pub mod dictionary;
