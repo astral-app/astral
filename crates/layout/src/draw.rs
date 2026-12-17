@@ -457,6 +457,53 @@ pub(crate) fn border_sides(props: &Map<String, Value>) -> [bool; 4] {
     })
 }
 
+const SLIDER_TRACK: f32 = 6.0;
+const SLIDER_THUMB: [f32; 2] = [38.0, 24.0];
+const SLIDER_DONE: [f32; 4] = [0.345, 0.396, 0.949, 1.0];
+const SLIDER_LEFT: [f32; 4] = [0.47, 0.47, 0.50, 0.36];
+const SLIDER_THUMB_COLOR: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
+
+fn slider(tree: &Tree, space: &Space, opacity: f32, scroller: Option<usize>) -> [Shape; 3] {
+    let [x, y, width, height] = space.frame();
+    let scale = space.scale;
+    let steps = number(&tree.props, "steps").unwrap_or(1.0).max(1.0);
+    let share = (number(&tree.props, "value").unwrap_or(0.0) / steps).clamp(0.0, 1.0);
+    let [thumb_width, thumb_height] = SLIDER_THUMB.map(|side| side * scale);
+    let track = SLIDER_TRACK * scale;
+    let middle = y + height / 2.0;
+    let left = share * (width - thumb_width).max(0.0);
+    let bar = |width: f32, color| {
+        block(
+            [x, middle - track / 2.0, width, track],
+            faded(color, opacity),
+            track / 2.0,
+            scroller,
+        )
+    };
+
+    [
+        bar(
+            width,
+            color(&tree.props, "maxTrackTint").unwrap_or(SLIDER_LEFT),
+        ),
+        bar(
+            left + thumb_width / 2.0,
+            color(&tree.props, "minTrackTint").unwrap_or(SLIDER_DONE),
+        ),
+        block(
+            [
+                x + left,
+                middle - thumb_height / 2.0,
+                thumb_width,
+                thumb_height,
+            ],
+            faded(SLIDER_THUMB_COLOR, opacity),
+            thumb_height / 2.0,
+            scroller,
+        ),
+    ]
+}
+
 fn shape(tree: &Tree, space: &Space, opacity: f32, scroller: Option<usize>) -> Shape {
     let props = &tree.props;
     let scale = space.scale;
@@ -673,6 +720,7 @@ struct Walk<'a> {
     frames: &'a BTreeMap<String, Frame>,
     drawing: Drawing,
     raised: Vec<Raised<'a>>,
+    banners: Vec<Raised<'a>>,
 }
 
 fn stacking(children: &[Tree]) -> Vec<usize> {
@@ -814,6 +862,16 @@ impl<'a> Walk<'a> {
                 .unwrap_or(1.0)
                 .clamp(0.0, 1.0);
 
+        if presentation::is_banner(tree) && !path.is_empty() {
+            self.banners.push(Raised {
+                tree,
+                path: path.to_owned(),
+                space,
+                opacity,
+            });
+            return;
+        }
+
         if presentation::sheet_top(tree).is_some() && !path.is_empty() {
             self.raised.push(Raised {
                 tree,
@@ -850,6 +908,15 @@ impl<'a> Walk<'a> {
 
         if tree.kind == "input" {
             self.field(tree, path, space, held);
+        }
+
+        if tree.kind == "slider" {
+            for part in slider(tree, space, held.opacity, held.scroller) {
+                self.drawing.shapes.push(Shape {
+                    clip: held.clip,
+                    ..part
+                });
+            }
         }
 
         let mut within = Held {
@@ -944,6 +1011,7 @@ pub fn draw(tree: &Tree, frames: &BTreeMap<String, Frame>) -> Drawing {
         frames,
         drawing: Drawing::default(),
         raised: Vec::new(),
+        banners: Vec::new(),
     };
     let screen = frames.get("").copied().unwrap_or_default();
     let held = Held {
@@ -969,6 +1037,18 @@ pub fn draw(tree: &Tree, frames: &BTreeMap<String, Frame>) -> Drawing {
         }
 
         walk.raise(sheet, screen);
+    }
+
+    for banner in std::mem::take(&mut walk.banners) {
+        walk.inside(
+            banner.tree,
+            &banner.path,
+            &banner.space,
+            &Held {
+                opacity: banner.opacity,
+                ..held.clone()
+            },
+        );
     }
 
     walk.drawing

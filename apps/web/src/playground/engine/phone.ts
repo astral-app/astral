@@ -1,6 +1,7 @@
 import type { JsonObject, JsonValue } from '~/server/sync';
 
 import { cell } from '~/playground/cell';
+import { keepPhoneFile } from '~/playground/sim/phone-files';
 
 import type {
 	PhoneBoot,
@@ -75,7 +76,9 @@ export class SimulatedPhone {
 	async start(start: PhoneStart): Promise<JsonValue> {
 		this.stop();
 
-		const worker = new Worker(new URL('./phone-worker.ts', import.meta.url), { type: 'module' });
+		const worker = new Worker(new URL('./phone-worker.ts', import.meta.url), {
+			type: 'module',
+		});
 
 		worker.addEventListener('message', ({ data }: MessageEvent<PhoneMessage>) => {
 			if (worker === this.worker) {
@@ -180,7 +183,11 @@ export class SimulatedPhone {
 		return () => this.lines.delete(listener);
 	}
 
-	private ask(request: Omit<Extract<PhoneRequest, { kind: 'boot' }>, 'id'> | Omit<Extract<PhoneRequest, { kind: 'tool' }>, 'id'>): Promise<JsonValue> {
+	private ask(
+		request:
+			| Omit<Extract<PhoneRequest, { kind: 'boot' }>, 'id'>
+			| Omit<Extract<PhoneRequest, { kind: 'tool' }>, 'id'>,
+	): Promise<JsonValue> {
 		const { worker } = this;
 
 		if (!worker) {
@@ -239,6 +246,12 @@ export class SimulatedPhone {
 				}
 
 				break;
+			case 'files':
+				for (const { path, data } of message.files) {
+					keepPhoneFile(path, URL.createObjectURL(data));
+				}
+
+				break;
 			case 'line':
 				this.lines.forEach((listener) => listener(message.line));
 
@@ -270,5 +283,9 @@ export class SimulatedPhone {
  * @returns The start.
  */
 export function phoneStart(files: PhoneFile[], setup: JsonObject, style: JsonObject): PhoneStart {
-	return { files: files.map((file) => ({ ...file, name: `plugins/${file.name}` })), setup, style };
+	return {
+		files: files.map((file) => ({ ...file, name: `plugins/${file.name}` })),
+		setup,
+		style,
+	};
 }

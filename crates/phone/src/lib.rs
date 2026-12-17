@@ -1,6 +1,7 @@
 mod bridge;
 mod device;
 mod library;
+mod pictures;
 mod rest;
 mod routes;
 mod session;

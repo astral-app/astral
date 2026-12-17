@@ -6,7 +6,8 @@ import { PICTURE_LOADED } from './gpu-painter';
 import { boxIn, div, photograph, place } from './photograph';
 
 export type SheetSlide = {
-	height: number;
+	axis: 'x' | 'y';
+	length: number;
 	move: (distance: number) => void;
 	enter: () => Promise<void>;
 	leave: (from: number) => Promise<void>;
@@ -51,9 +52,10 @@ export function sheetOn(page: HTMLElement): DrawSheet | undefined {
  * Lifts a screen's sheet off what it covers, so only the sheet moves while the screen below dims.
  * The sheet is photographed once and its screen stays hidden until the slide is removed.
  * @param page The screen holding the sheet.
+ * @param axis Whether the sheet rises from below, or a page slides in sideways inside the sheet.
  * @returns What moves the sheet, or null when the screen has none.
  */
-export function liftSheet(page: HTMLElement): SheetSlide | null {
+export function liftSheet(page: HTMLElement, axis: 'x' | 'y' = 'y'): SheetSlide | null {
 	const sheet = sheetOn(page);
 
 	if (!sheet || !page.parentElement) {
@@ -65,7 +67,10 @@ export function liftSheet(page: HTMLElement): SheetSlide | null {
 	const box = { left, top, width, height };
 	const photo = photograph(page, box);
 	const dim = div('sheet-slide-dim');
-	const stage = div('sheet-slide', [dim, photo]);
+	const sheetWindow = div('sheet-slide-window', [photo]);
+	const stage = div('sheet-slide', axis === 'x' ? [sheetWindow] : [dim, photo]);
+	const length = axis === 'x' ? width : height;
+	const shift = axis === 'x' ? 'translateX' : 'translateY';
 	let retake = 0;
 
 	function pictureLoaded() {
@@ -77,27 +82,29 @@ export function liftSheet(page: HTMLElement): SheetSlide | null {
 
 	photo.className = 'sheet-slide-photo';
 	photo.style.borderRadius = sheet.radii.map((radius) => `${radius}px`).join(' ');
+	sheetWindow.style.borderRadius = photo.style.borderRadius;
 	dim.style.background = sheet.dim ? cssColor(sheet.dim) : '';
-	place(photo, box);
+	place(sheetWindow, box);
+	place(photo, axis === 'x' ? { ...box, left: 0, top: 0 } : box);
 	page.style.opacity = '0';
 	page.parentElement.append(stage);
 	page.addEventListener(PICTURE_LOADED, pictureLoaded);
 
 	function move(distance: number) {
-		photo.style.transform = `translateY(${distance}px)`;
-		dim.style.opacity = `${1 - distance / height}`;
+		photo.style.transform = `${shift}(${distance}px)`;
+		dim.style.opacity = `${1 - distance / length}`;
 	}
 
 	function slide(from: number, to: number): Promise<void> {
-		const share = Math.abs(to - from) / height;
+		const share = Math.abs(to - from) / length;
 		const duration = Math.max(MIN_DURATION_MS, DURATION_MS * share);
 		const options = { duration, easing: CURVE, fill: 'forwards' } as const;
 
-		dim.animate([{ opacity: 1 - from / height }, { opacity: 1 - to / height }], options);
+		dim.animate([{ opacity: 1 - from / length }, { opacity: 1 - to / length }], options);
 
 		return photo
 			.animate(
-				[{ transform: `translateY(${from}px)` }, { transform: `translateY(${to}px)` }],
+				[{ transform: `${shift}(${from}px)` }, { transform: `${shift}(${to}px)` }],
 				options,
 			)
 			.finished.then(
@@ -114,10 +121,11 @@ export function liftSheet(page: HTMLElement): SheetSlide | null {
 	}
 
 	return {
-		height,
+		axis,
+		length,
 		move,
-		enter: () => slide(height, 0),
-		leave: (from) => slide(from, height),
+		enter: () => slide(length, 0),
+		leave: (from) => slide(from, length),
 		comeBack: (from) => slide(from, 0),
 		remove,
 	};

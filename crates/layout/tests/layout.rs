@@ -347,3 +347,23 @@ fn an_absolute_child_is_placed_inside_its_parents_border() {
     assert_eq!(laid["0"], [3.0, 1.0, 96.0, 10.0]);
     assert_eq!(laid["1"], [0.0, 0.0, 100.0, 40.0]);
 }
+
+#[test]
+fn a_banner_floats_without_moving_the_page() {
+    let page = |edge: &str| {
+        frames(json!({
+            "width": 393.0,
+            "height": 852.0,
+            "tree": { "kind": "view", "children": [
+                { "kind": "view", "props": { "width": "fill", "height": "fill" } },
+                { "kind": "banner", "props": { "width": "fill", "edge": edge }, "children": [
+                    { "kind": "view", "props": { "width": "fill", "height": 60 } },
+                ] },
+            ] },
+        }))
+    };
+
+    assert_eq!(page("top")["0"], [0.0, 0.0, 393.0, 852.0]);
+    assert_eq!(page("top")["1"], [0.0, 59.0, 393.0, 60.0]);
+    assert_eq!(page("bottom")["1"], [0.0, 792.0, 393.0, 60.0]);
+}

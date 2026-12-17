@@ -63,7 +63,42 @@ fn open_emoji_picker(node: &mut Value) {
     }
 }
 
+fn is_page_sheet(node: &Value) -> bool {
+    node["props"]["presentation"] == "pageSheet"
+}
+
+fn keep_pushed_in_sheet(node: &mut Value) {
+    if node["kind"] != "navigator" {
+        return;
+    }
+
+    let wanted = node["props"]["index"].as_u64();
+    let Some(children) = node["children"].as_array_mut() else {
+        return;
+    };
+    let Some(last) = children.len().checked_sub(1) else {
+        return;
+    };
+    let index = wanted
+        .and_then(|index| usize::try_from(index).ok())
+        .map_or(last, |index| index.min(last));
+
+    if children[index]["props"]["uikitPush"] != true || is_page_sheet(&children[index]) {
+        return;
+    }
+
+    let Some(sheet) = children[..index].iter().rposition(is_page_sheet) else {
+        return;
+    };
+
+    children[index]["props"]["presentation"] = json!("pageSheet");
+    children.drain(sheet..index);
+    node["props"]["index"] = json!(sheet);
+}
+
 pub fn settle(capture: &str, tree: &mut Value) {
+    visit(tree, &keep_pushed_in_sheet);
+
     match capture {
         "voice" => visit(tree, &open_voice_panel),
         "emoji" => visit(tree, &open_emoji_picker),

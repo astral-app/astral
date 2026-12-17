@@ -4,6 +4,7 @@ import type { JsonObject, JsonValue } from '~/server/sync';
 import { discordAsset } from '../discord-assets/assets';
 
 import { discordIcon, iconSource } from './icons';
+import { phoneFile } from './phone-files';
 
 export type Span = {
 	text?: string;
@@ -20,6 +21,7 @@ const EMOJI = 'emoji://';
 const GLYPH_SIDE = 128;
 const GLYPH_SHARE = 0.84;
 const RESOURCE = /^res:\/\//;
+const PHONE_FILE = 'phone:';
 const CENTERED = /(^|\|)center/;
 
 const JUSTIFY: Record<string, string> = {
@@ -115,6 +117,10 @@ export function pictureSource(node: PhoenixNode): string {
 
 	if (!source) {
 		return '';
+	}
+
+	if (source.startsWith(PHONE_FILE)) {
+		return phoneFile(source.slice(PHONE_FILE.length)) ?? '';
 	}
 
 	if (RESOURCE.test(source)) {
@@ -395,6 +401,10 @@ export function isHidden(node: PhoenixNode): boolean {
 	return node.props.hidden === true || node.props.display === 'none';
 }
 
+function isPageSheet(node: PhoenixNode | undefined): boolean {
+	return node?.props.presentation === 'pageSheet';
+}
+
 /**
  * The children a node shows: a navigator shows only its current screen.
  * @param node The node.
@@ -407,7 +417,10 @@ export function visibleChildren(node: PhoenixNode): PhoenixNode[] {
 
 	const index = numberOf(node.props.index) ?? node.children.length - 1;
 
-	return node.children.slice(index, index + 1);
+	const coversSheet =
+		index > 0 && isPageSheet(node.children[index]) && isPageSheet(node.children[index - 1]);
+
+	return node.children.slice(coversSheet ? index - 1 : index, index + 1);
 }
 
 function spanImage(image: JsonValue | undefined): string | undefined {

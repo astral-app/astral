@@ -42,7 +42,9 @@ type Press = {
 	sheet: SheetSlide | null;
 	travel: number;
 	answering: { swipe: ReplySwipe; message: string } | null;
+	slider: Slider | null;
 };
+type Slider = { node: number; from: number; steps: number; length: number; value: number };
 type PressKind = 'tap' | 'hold';
 type Page = { key: number; frame: PhoneFrame; entered: Motion | null };
 type Waiting = { key: number; layers: number; done: () => void };
@@ -61,10 +63,23 @@ const PAINT_DEADLINE_MS = 1000;
 const SWIPE_VELOCITY = 0.35;
 const SWIPE_DISTANCE = DEVICE_WIDTH / 2;
 const SHEET_SHARE = 1 / 3;
+const SLIDER_THUMB = 38;
 const COMPOSER = 'composer';
 const MESSAGE_ROW = 'message-row';
+const FLOATING = { width: 'fill', height: 'fill', pointerEvents: 'box-none' };
 
 function layers(node: ScreenNode): ScreenNode[] {
+	const banners = node.children.filter((child) => child.kind === 'banner');
+
+	if (banners.length > 0) {
+		const below = node.children.filter((child) => child.kind !== 'banner');
+
+		return [
+			...layers({ ...node, children: below }),
+			{ ...node, props: FLOATING, children: banners },
+		];
+	}
+
 	const filled =
 		node.children.length > 1 &&
 		node.children.every(
@@ -150,11 +165,7 @@ export function PhoneScreen(props: PhoneScreenProps) {
 	}
 
 	function scrollerAt(x: number, y: number, axis: Axis): HTMLElement | null {
-		for (const hit of document.elementsFromPoint(x, y)) {
-			if (!device?.contains(hit) || hit === device) {
-				continue;
-			}
-
+		for (const hit of reachableAt({ x, y })) {
 			const found = scrollable(hit, axis);
 
 			if (found) {
@@ -219,13 +230,19 @@ export function PhoneScreen(props: PhoneScreenProps) {
 		return element instanceof HTMLElement && element.dataset.scrim !== undefined;
 	}
 
+	function reachableAt(point: Point): Element[] {
+		const hits = hitsAt(point);
+		const scrim = hits.findIndex(isScrim);
+
+		return scrim < 0 ? hits : hits.slice(0, scrim);
+	}
+
 	function takes(element: Element, kind: PressKind): boolean {
 		const id = idOf(element);
 		const frame = nextPage()?.frame;
 
 		return (
-			id !== undefined &&
-			Boolean((kind === 'tap' ? frame?.taps : frame?.holds)?.includes(id))
+			id !== undefined && Boolean((kind === 'tap' ? frame?.taps : frame?.holds)?.includes(id))
 		);
 	}
 
@@ -266,9 +283,7 @@ export function PhoneScreen(props: PhoneScreenProps) {
 	}
 
 	function follow(kind: PressKind, point: Point) {
-		const hits = hitsAt(point);
-		const scrim = hits.findIndex(isScrim);
-		const reachable = scrim < 0 ? hits : hits.slice(0, scrim);
+		const reachable = reachableAt(point);
 		const target = reachable.find((hit) => takes(hit, kind));
 		const page = frontElement();
 
@@ -284,7 +299,7 @@ export function PhoneScreen(props: PhoneScreenProps) {
 			return;
 		}
 
-		const cover = hits[scrim];
+		const cover = hitsAt(point)[reachable.length];
 
 		if (
 			kind === 'tap' &&
@@ -332,10 +347,35 @@ export function PhoneScreen(props: PhoneScreenProps) {
 			sheet: null,
 			travel: 0,
 			answering: null,
+			slider: sliderAt(point),
 		};
 
 		if (event.isTrusted) {
 			device?.setPointerCapture(event.pointerId);
+		}
+	}
+
+	function sliderAt(point: Point): Slider | null {
+		const hit = reachableAt(point).find((element) => nodeOf(element)?.kind === 'slider');
+		const node = hit && (nodeOf(hit) as ScreenNode | undefined);
+
+		if (!hit || !node) {
+			return null;
+		}
+
+		const from = Number(node.props.value ?? 0);
+		const length = hit.getBoundingClientRect().width / scale() - SLIDER_THUMB;
+
+		return { node: node.id, from, steps: Number(node.props.steps ?? 1), length, value: from };
+	}
+
+	function slide(slider: Slider, distance: number) {
+		const moved = Math.round(slider.from + (distance / slider.length) * slider.steps);
+		const value = Math.min(slider.steps, Math.max(0, moved));
+
+		if (value !== slider.value) {
+			slider.value = value;
+			void phone.happen({ kind: 'slide', node: slider.node, value });
 		}
 	}
 
@@ -369,6 +409,12 @@ export function PhoneScreen(props: PhoneScreenProps) {
 		release();
 		current.dragging = true;
 		current.axis = Math.abs(dy) >= Math.abs(dx) ? 'y' : 'x';
+
+		if (current.slider && current.axis === 'x') {
+			return true;
+		}
+
+		current.slider = null;
 		current.scroller = scrollerAt(current.x, current.y, current.axis);
 
 		if (current.axis === 'x' && !current.scroller && dx < 0) {
@@ -381,22 +427,40 @@ export function PhoneScreen(props: PhoneScreenProps) {
 			return true;
 		}
 
-		if (current.axis === 'x' && !current.scroller && dx > 0 && !sheetOn(page)) {
+		const inSheet = isPushedInSheet(page);
+
+		if (current.axis === 'x' && !current.scroller && dx > 0 && inSheet) {
+			current.sheet = lift(page, 'x');
+		} else if (current.axis === 'x' && !current.scroller && dx > 0 && !sheetOn(page)) {
 			current.page = page;
 			setMoving(true);
 			flush();
 		}
 
-		if (current.axis === 'y' && dy > 0 && !current.scroller?.scrollTop && underPage()) {
-			current.sheet = lift(page);
+		if (current.axis === 'y' && dy > 0 && !inSheet && !current.scroller?.scrollTop) {
+			current.sheet = lift(page, 'y');
 		}
 
 		return true;
 	}
 
-	function lift(page: HTMLElement): SheetSlide | null {
+	function isPushedInSheet(page: HTMLElement): boolean {
+		const shown = pages().find(({ key }) => elements.get(key) === page);
+
+		return shown?.entered === 'push' && page.querySelector('[data-sheet]') !== null;
+	}
+
+	function slideOf(page: HTMLElement, motion: Motion): SheetSlide | null {
+		if (motion === 'sheet') {
+			return lift(page, 'y');
+		}
+
+		return isPushedInSheet(page) ? lift(page, 'x') : null;
+	}
+
+	function lift(page: HTMLElement, axis: Axis): SheetSlide | null {
 		lifted?.remove();
-		lifted = liftSheet(page);
+		lifted = liftSheet(page, axis);
 
 		if (lifted) {
 			setMoving(true);
@@ -427,7 +491,9 @@ export function PhoneScreen(props: PhoneScreenProps) {
 		const node = cover && idOf(cover);
 		const leaves =
 			under &&
-			(velocity > SWIPE_VELOCITY || (travel > sheet.height * SHEET_SHARE && velocity >= 0));
+			(velocity > SWIPE_VELOCITY ||
+				(travel > sheet.length * (sheet.axis === 'x' ? 1 / 2 : SHEET_SHARE) &&
+					velocity >= 0));
 		const move = ++latestMove;
 		const arrived = leaves ? sheet.leave(travel) : sheet.comeBack(travel);
 
@@ -441,7 +507,9 @@ export function PhoneScreen(props: PhoneScreenProps) {
 					under,
 					() =>
 						void phone.happen(
-							node === undefined ? { kind: 'back' } : { kind: 'dismiss', node },
+							node === undefined || sheet.axis === 'x'
+								? { kind: 'back' }
+								: { kind: 'dismiss', node },
 						),
 				);
 			} else {
@@ -490,7 +558,9 @@ export function PhoneScreen(props: PhoneScreenProps) {
 		press.velocity =
 			press.velocity * (1 - VELOCITY_SMOOTHING) + (delta / elapsed) * VELOCITY_SMOOTHING;
 
-		if (press.answering) {
+		if (press.slider) {
+			slide(press.slider, (event.clientX - press.x) / scale());
+		} else if (press.answering) {
 			press.answering.swipe.move(press.x / scale() - event.clientX / scale());
 		} else if (press.sheet) {
 			press.travel = Math.max(0, press.travel + delta);
@@ -652,7 +722,7 @@ export function PhoneScreen(props: PhoneScreenProps) {
 			carryScroll(below, element);
 		}
 
-		const sheet = entered === 'sheet' ? lift(element) : null;
+		const sheet = slideOf(element, entered);
 
 		await (sheet ? sheet.enter() : enter(element, entered));
 
@@ -683,7 +753,7 @@ export function PhoneScreen(props: PhoneScreenProps) {
 		await drawn;
 
 		if (move === latestMove && element) {
-			const sheet = kind === 'sheet' ? lift(element) : null;
+			const sheet = slideOf(element, kind);
 
 			await (sheet ? sheet.leave(0) : slideAway(element, kind));
 		}

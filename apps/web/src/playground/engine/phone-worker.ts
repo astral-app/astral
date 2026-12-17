@@ -2,7 +2,13 @@ import { Directory, File } from '@bjorn3/browser_wasi_shim';
 
 import type { JsonObject, JsonValue } from '~/server/sync';
 
-import { connectAs, exchange, exchangeNow, type HttpOptions, type PhoneNetwork } from './phone-http';
+import {
+	connectAs,
+	exchange,
+	exchangeNow,
+	type HttpOptions,
+	type PhoneNetwork,
+} from './phone-http';
 import { createPluto, type Pluto } from './pluto';
 import { measureWidth } from './phone-ruler';
 
@@ -33,6 +39,8 @@ export type PhoneFrame = {
 	holds: number[];
 };
 
+export type PhonePicture = { path: string; data: Blob };
+
 export type PhoneEffect = JsonObject & { kind: string };
 
 export type PhoneMessage =
@@ -40,6 +48,7 @@ export type PhoneMessage =
 	| { id: number; error: string }
 	| { event: 'frames'; frames: PhoneFrame[] }
 	| { event: 'effects'; effects: PhoneEffect[] }
+	| { event: 'files'; files: PhonePicture[] }
 	| { event: 'line'; line: string }
 	| { event: 'stopped'; reason: string };
 
@@ -49,10 +58,12 @@ const SETTINGS = '[astral]\ndeveloper-mode = true\n';
 const ROOT = 'phone';
 const FIRST_SCREEN = 'flow';
 const MOVING_MS = 8;
+const FILE_SCHEME = 'phone:';
 const LONGEST_SLEEP_MS = 60_000;
 
 const files = new Directory(new Map());
 const encoder = new TextEncoder();
+const sent = new Map<string, Uint8Array>();
 const running = new Map<number, AbortController>();
 const fetched = new Map<string, Promise<void>>();
 let engine: Pluto | undefined;
@@ -117,6 +128,52 @@ function answer(question: JsonValue): JsonValue {
 	}
 }
 
+function read(path: string): Uint8Array | undefined {
+	let held: Directory | File | undefined = files;
+
+	for (const part of path.split('/').filter(Boolean)) {
+		const next: unknown = held instanceof Directory ? held.contents.get(part) : undefined;
+
+		held = next instanceof Directory || next instanceof File ? next : undefined;
+	}
+
+	return held instanceof File ? held.data : undefined;
+}
+
+function pathsIn(value: JsonValue, found: Set<string>) {
+	if (typeof value === 'string') {
+		if (value.startsWith(FILE_SCHEME)) {
+			found.add(value.slice(FILE_SCHEME.length));
+		}
+	} else if (value && typeof value === 'object') {
+		for (const inner of Object.values(value)) {
+			pathsIn(inner, found);
+		}
+	}
+}
+
+function sendPictures(frames: PhoneFrame[]) {
+	const paths = new Set<string>();
+
+	frames.forEach((frame) => pathsIn(frame.tree, paths));
+
+	const fresh = [...paths].flatMap((path) => {
+		const data = read(path);
+
+		if (!data || sent.get(path) === data) {
+			return [];
+		}
+
+		sent.set(path, data);
+
+		return [{ path, data: new Blob([data.slice()]) }];
+	});
+
+	if (fresh.length > 0) {
+		post({ event: 'files', files: fresh });
+	}
+}
+
 function keep(frames: PhoneFrame[]) {
 	for (const frame of frames) {
 		if (kept.at(-1)?.page === frame.page) {
@@ -136,6 +193,7 @@ function show() {
 
 	kept = [];
 	drawing = true;
+	sendPictures(frames);
 	post({ event: 'frames', frames });
 }
 

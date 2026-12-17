@@ -1,8 +1,21 @@
 import { createSignal } from 'solid-js';
 
+import logo from '../../../../../packages/assets/logo.svg';
+import code from '../../../../../packages/assets/code.svg';
+import simpleLogo from '../../../../../packages/assets/logo-simple.svg';
+import people from '../../../../../packages/assets/people.svg';
+import plug from '../../../../../packages/assets/plug.svg';
+
 import { DISCORD_ICONS } from './discord-icons';
 
 const [overrides, setOverrides] = createSignal(new Map<string, string>());
+const ASTRAL_ART = new Map([
+	['astral_logo', logo],
+	['astral_logo-simple', simpleLogo],
+	['astral_code', code],
+	['astral_people', people],
+	['astral_plug', plug],
+]);
 const ICON_SIZES = [24, 20, 18, 16, 14, 12];
 
 // Liquid Glass redraws each of Discord's icons, so its shapes stand in as masks for any the app's own art lacks.
@@ -19,7 +32,10 @@ const stock = new Map(
 
 /** An icon name, `res://` path or file name, as its bare name. */
 function bareName(value: string): string {
-	return value.replace(/^res:\/\//, '').replace(/(@\dx)?\.png$/, '');
+	return value
+		.replace(/^res:\/\//, '')
+		.replace(/#\d+$/, '')
+		.replace(/(@\dx)?\.png$/, '');
 }
 
 function discordFile(name: string): string | undefined {
@@ -38,12 +54,18 @@ function sizedFile(name: string): string | undefined {
 }
 
 /**
- * Finds Discord's own art for an icon, taken from the Android app.
+ * Finds the art the app ships for an icon: Discord's, taken from the Android app, or astral's.
  * @param value An icon name or `res://` path.
  * @returns The image URL, or undefined when the app ships no such icon.
  */
 export function discordIcon(value: string): string | undefined {
 	const name = bareName(value);
+	const own = ASTRAL_ART.get(name);
+
+	if (own) {
+		return own;
+	}
+
 	const plain = name.replace(/^rn_/, '').replace(/__\w+$/, '');
 
 	return discordFile(name) ?? discordFile(plain) ?? sizedFile(plain);

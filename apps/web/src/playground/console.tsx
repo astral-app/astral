@@ -15,6 +15,7 @@ import { WireScreen } from './sim/wire-screen';
 import { createHint } from './commands';
 import { list } from './sim/report';
 import { KEYS } from './keys';
+import { LogLines } from './log-lines';
 import { SdkText, sdkLinkIn } from './sdk-text';
 
 type Tab = { tab: ConsoleTab; label: string };
@@ -59,7 +60,7 @@ export function Console(props: ConsoleProps) {
 	const report = () => props.session.report;
 	const hint = createHint();
 	const counts = createMemo<Partial<Record<ConsoleTab, number>>>(() => ({
-		log: list(report()?.logs).length,
+		log: props.session.control.notes.length,
 		phone: props.session.phoneLog.length,
 		problems: props.session.problems.filter((problem) => problem.severity !== 'info').length,
 		events: list(report()?.events).length,
@@ -74,16 +75,6 @@ export function Console(props: ConsoleProps) {
 	const hasErrors = createMemo(() =>
 		props.session.problems.some((problem) => problem.severity === 'error'),
 	);
-	const logText = createMemo(() => {
-		const current = report();
-		const lines = [...list(current?.logs)];
-
-		if (current?.clipboard !== undefined && current?.clipboard !== null) {
-			lines.push(`clipboard: ${current.clipboard}`);
-		}
-
-		return lines.length > 0 ? lines.join('\n') : 'print() and astral.log() output shows here.';
-	});
 	const reportText = createMemo(() => {
 		const current = report();
 
@@ -178,42 +169,21 @@ export function Console(props: ConsoleProps) {
 			<div class='console-body'>
 				<Switch fallback={<pre class='console-pre'>{reportText()}</pre>}>
 					<Match when={props.session.consoleTab === 'log'}>
-						<pre class='console-pre'>
-							<SdkText text={logText()} />
-						</pre>
+						<LogLines
+							lines={props.session.control.notes}
+							empty='print() and astral.log() output shows here.'
+							reveal={props.reveal}
+						/>
 						<For each={props.session.warnings}>
 							{(warning) => <pre class='console-pre'>{warning}</pre>}
 						</For>
 					</Match>
 					<Match when={props.session.consoleTab === 'phone'}>
-						<For
-							each={props.session.phoneLog}
-							fallback={
-								<div class='console-empty'>
-									Push to a device to follow this plugin's log there.
-								</div>
-							}
-						>
-							{(entry) => (
-								<Show
-									when={entry.source}
-									fallback={
-										<pre class='console-pre phone-line'>{entry.text}</pre>
-									}
-								>
-									{(source) => (
-										<button
-											class='problem-row phone-line'
-											type='button'
-											onClick={() => props.reveal(source())}
-										>
-											<span class='problem-line'>main.lua:{source()}</span>
-											<span class='problem-message'>{entry.text}</span>
-										</button>
-									)}
-								</Show>
-							)}
-						</For>
+						<LogLines
+							lines={props.session.phoneLog}
+							empty="Push to a device to follow this plugin's log there."
+							reveal={props.reveal}
+						/>
 					</Match>
 					<Match when={props.session.consoleTab === 'debug'}>
 						<DebuggerPanel session={props.session} debug={props.debug} />

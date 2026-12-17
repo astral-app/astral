@@ -582,21 +582,26 @@ impl Builder<'_> {
         let row = text(&tree.props, "direction") == Some("row") || tree.kind == "hscroll";
 
         let children = visible_children(tree);
-        let in_flow = children
-            .iter()
-            .position(|child| !is_absolute(child) && !is_hidden(child));
+        let in_flow = children.iter().position(|child| {
+            !is_absolute(child) && !is_hidden(child) && !presentation::is_banner(child)
+        });
 
         for (index, child) in children.iter().enumerate() {
             let child_path = child_path(path, index);
 
             let covered = index > 0 && presentation::is_page_sheet(&children[index - 1]);
 
-            if is_overlay(tree) || presentation::sheet_top(child).is_some() {
+            if is_overlay(tree)
+                || presentation::sheet_top(child).is_some()
+                || presentation::is_banner(child)
+            {
                 let in_flow = is_overlay(tree) && in_flow == Some(index);
                 let wrapper = overlay_wrapper(self.config, child, in_flow);
                 let built = self.build(child, child_path, Parent::Column, Some(wrapper));
 
-                if let Some(top) = presentation::sheet_top(child) {
+                if presentation::is_banner(child) {
+                    presentation::float_in(wrapper, built, child);
+                } else if let Some(top) = presentation::sheet_top(child) {
                     let top = if covered {
                         top + presentation::COVERING_SHEET_DROP
                     } else {

@@ -5,7 +5,6 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use astral_core::network::event_stream::Parser;
 use astral_core::network::http;
 use astral_core::support::base64::decode_base64;
-use astral_guest::Payload;
 use astral_phone::{Network, Setup, Simulator, Touch};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -125,7 +124,7 @@ fn happen(simulator: &mut Simulator, happened: Happened) -> bool {
             simulator.submit(node);
             true
         }
-        Happened::Slide { node, value } => simulator.event(node, "change", &Payload::Number(value)),
+        Happened::Slide { node, value } => simulator.slide(node, value),
         Happened::Dismiss { node } => {
             simulator.dismiss(node);
             true

@@ -2,6 +2,7 @@ import type { JsonObject } from '~/server/sync';
 import type { CloudProfile } from './workspace/cloud';
 
 import { SimulatedPhone, type PhoneEffect, type PhoneFile } from './engine/phone';
+import { belongsTo, sourceLine, type PhoneLine } from './device-log';
 import { cell } from './cell';
 
 export type PhoneLook = { theme: string; emoji: string };
@@ -48,13 +49,14 @@ async function encoded(file: File): Promise<string> {
 export class PhoneControl {
 	readonly phone = new SimulatedPhone();
 	#question = cell<PhoneQuestion | null>(null);
-	#notes = cell<string[]>([]);
+	#notes = cell<PhoneLine[]>([]);
 	#problem = cell<string | null>(null);
 	#profile: CloudProfile | null = null;
 	#look: PhoneLook = { theme: '', emoji: '' };
 	#network = 'online';
 	#locale = 'en-US';
 	#scene = '';
+	#id = '';
 	#addon?: () => PhoneAddon;
 	#capture?: Uint8Array;
 	#server?: Promise<JsonObject | null>;
@@ -70,7 +72,7 @@ export class PhoneControl {
 		return this.#question.get();
 	}
 
-	/** What the phone was asked to do that is not simulated, and what addons logged. */
+	/** What the addon logged, and what the phone was asked to do outside the screen or could not simulate. */
 	get notes() {
 		return this.#notes.get();
 	}
@@ -201,6 +203,8 @@ export class PhoneControl {
 			return;
 		}
 
+		this.#notes.set([]);
+
 		try {
 			const { status, body } = await this.phone.dev('PUT', '/plugin', {
 				manifest: addon.manifest,
@@ -209,7 +213,9 @@ export class PhoneControl {
 			const reply = body as PushReply;
 
 			this.#problem.set(
-				status === 200 && reply.running ? null : (reply.error ?? 'The addon did not start.'),
+				status === 200 && reply.running
+					? null
+					: (reply.error ?? 'The addon did not start.'),
 			);
 		} catch (error) {
 			this.#problem.set((error as Error).message);
@@ -258,6 +264,7 @@ export class PhoneControl {
 	private async boot() {
 		const addon = this.#addon?.();
 
+		this.#id = addon?.id ?? '';
 		this.#server ??= fetchServer();
 		this.#problem.set(null);
 		this.#question.set(null);
@@ -307,8 +314,23 @@ export class PhoneControl {
 		);
 	}
 
-	private note(text: string) {
-		this.#notes.set([...this.#notes.get(), text].slice(-MAX_NOTES));
+	private note(text: string, source?: number) {
+		const notes = this.#notes.get();
+
+		this.#notes.set(
+			[...notes, { id: (notes.at(-1)?.id ?? 0) + 1, text, source }].slice(-MAX_NOTES),
+		);
+	}
+
+	private logged(line: string) {
+		const id = this.#id;
+
+		if (belongsTo(line, id)) {
+			this.note(
+				line.startsWith(`${id}: `) ? line.slice(id.length + 2) : line,
+				sourceLine(line, id),
+			);
+		}
 	}
 
 	private play(path: string, volume: number) {
@@ -375,7 +397,7 @@ export class PhoneControl {
 				speechSynthesis.speak(new SpeechSynthesisUtterance(text('text')));
 				break;
 			case 'log':
-				this.note(text('line'));
+				this.logged(text('line'));
 				break;
 			case 'unsupported':
 			case 'unsimulated':
@@ -389,4 +411,3 @@ export class PhoneControl {
 		}
 	}
 }
-

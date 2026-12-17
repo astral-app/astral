@@ -1,7 +1,8 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use astral_core::app::{self, exchange};
 use astral_core::lua::host::http::{HttpRequest, HttpResponse};
+use astral_core::lua::plugins::storage::Storage;
 use astral_core::wire::ids::wire_set_current_channel;
 use astral_guest::Payload;
 use astral_mirror::{ME, Person, Profile, Snapshot, View, opening_channel};
@@ -11,6 +12,7 @@ use serde_json::{Value, json};
 
 use crate::bridge::Ask;
 use crate::library::Library;
+use crate::pictures::Pictures;
 use crate::property_names;
 use crate::rest;
 use crate::routes::{self, Act, Motion, Pressed, Screen, Touch};
@@ -26,6 +28,9 @@ const OPENED: &str = "opened";
 const ROOT: &str = "home";
 const CHAT: &str = "chat";
 const COMPOSER: &str = "composer";
+const GATE: &str = "astral.support-gate";
+const GATE_ACCEPTED: &str = "accepted";
+const STORAGE_BYTES: usize = 1 << 20;
 const PAGES_PER_STOP: u64 = 64;
 const SHEETS_PER_PAGE: u64 = 8;
 const MAXIMUM_ROUNDS: usize = 8;
@@ -90,6 +95,23 @@ struct Waiting {
     answer: Value,
 }
 
+struct Slid {
+    from: Value,
+    to: f64,
+}
+
+fn show_slid(node: &mut Value, slid: &BTreeMap<i64, Slid>) {
+    if let Some(moved) = node["id"].as_i64().and_then(|id| slid.get(&id))
+        && node["props"]["value"] == moved.from
+    {
+        node["props"]["value"] = json!(moved.to);
+    }
+
+    for child in node["children"].as_array_mut().into_iter().flatten() {
+        show_slid(child, slid);
+    }
+}
+
 pub struct Simulator {
     phone: Phone,
     server: World,
@@ -102,6 +124,9 @@ pub struct Simulator {
     channel: String,
     draft: String,
     typed: i32,
+    slid: BTreeMap<i64, Slid>,
+    gripped: Option<(i32, String)>,
+    pictures: Pictures,
     replying: Option<String>,
     pressed: Option<String>,
     collapsed: BTreeSet<String>,
@@ -114,6 +139,14 @@ pub struct Simulator {
     frames: Vec<Frame>,
     effects: Vec<Value>,
     waiting: Vec<Waiting>,
+}
+
+fn accept_support_gate(root: &str, me: &str) {
+    let storage = Storage::open(&format!("{root}/plugin-storage.sqlite"), STORAGE_BYTES);
+
+    if storage.get(GATE, GATE_ACCEPTED).is_none() {
+        storage.set(GATE, GATE_ACCEPTED, &json!(me));
+    }
 }
 
 fn person_named(name: &str) -> Person {
@@ -250,6 +283,7 @@ impl Simulator {
 
         let store = Store::open(&start.discord_directory, &server.me)?;
         store.write(&client.rows());
+        accept_support_gate(&start.root, &server.me);
         let phone = Phone::start(start, &property_names(), ask);
         let channel = opening_channel(&client.snapshot())
             .unwrap_or_default()
@@ -266,6 +300,9 @@ impl Simulator {
             channel,
             draft: String::new(),
             typed: 0,
+            slid: BTreeMap::new(),
+            gripped: None,
+            pictures: Pictures::default(),
             replying: None,
             pressed: None,
             collapsed: BTreeSet::new(),
@@ -380,6 +417,13 @@ impl Simulator {
             return;
         };
         rest::settle(stop.screen.capture, &mut tree);
+
+        self.pictures.resolve(&mut tree);
+
+        if !self.slid.is_empty() {
+            show_slid(&mut tree, &self.slid);
+        }
+
         self.pages =
             usize::try_from(astral_core::wire::pages::astral_page_depth()).unwrap_or_default();
         let sheets = own_sheets(&tree);
@@ -606,6 +650,34 @@ impl Simulator {
         self.phone
             .event(node, event, payload)
             .is_some_and(|outcome| outcome.handled)
+    }
+
+    fn grip(&mut self, node: i32) -> Option<(i64, Value)> {
+        let tree = self.phone.tree()?;
+
+        if let Some(found) = locate(&tree, i64::from(node), &mut Vec::new()) {
+            self.gripped = Some((node, routes::id_of(found).to_owned()));
+            return Some((i64::from(node), found["props"]["value"].clone()));
+        }
+
+        let (_, name) = self
+            .gripped
+            .as_ref()
+            .filter(|(gripped, name)| *gripped == node && !name.is_empty())?;
+        let found = find(&tree, &|other| routes::id_of(other) == name)?;
+
+        Some((found["id"].as_i64()?, found["props"]["value"].clone()))
+    }
+
+    pub fn slide(&mut self, node: i32, value: f64) -> bool {
+        let Some((id, from)) = self.grip(node) else {
+            return false;
+        };
+        let node = i32::try_from(id).unwrap_or(node);
+
+        self.slid.insert(id, Slid { from, to: value });
+        self.keep_frame();
+        self.event(node, "change", &Payload::Number(value))
     }
 
     pub fn type_into(&mut self, node: i32, text: &str) {
@@ -1175,6 +1247,7 @@ impl Simulator {
     }
 
     pub fn dev(&mut self, job: &Value) -> Value {
+        self.pictures.forget();
         self.phone.dev(job)
     }
 

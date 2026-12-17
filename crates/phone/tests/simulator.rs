@@ -121,8 +121,19 @@ impl Run {
 
     fn tap(&mut self, id: &str) {
         let node = self.named(id);
+        assert!(self.frame().taps.contains(&node), "{id} does not take taps");
         assert!(self.simulator.touch(&[node], Touch::Tap), "{id} is dead");
         self.tick();
+    }
+
+    fn starting(&self, prefix: &str) -> String {
+        let tree = self.frame().tree.to_string();
+        let start = tree.find(prefix).expect("a named node");
+        tree[start..]
+            .split('"')
+            .next()
+            .unwrap_or_default()
+            .to_owned()
     }
 
     fn shows(&self, text: &str) -> bool {
@@ -251,6 +262,7 @@ fn channels_open_and_locked_ones_take_no_messages() {
 #[test]
 fn addons_change_hear_and_send_messages() {
     let source = r#"
+print("loaded", 2)
 astral.messages.transform(function(content)
     return (content:gsub("teh", "the"))
 end)
@@ -264,6 +276,13 @@ astral.events.on("gateway", function(event)
 end, { "MESSAGE_CREATE" })
 "#;
     let mut run = start(Some(source), "usual");
+    run.wait("the log", |run| {
+        run.effects.iter().any(|effect| {
+            effect["line"]
+                .as_str()
+                .is_some_and(|line| line.ends_with(": loaded 2"))
+        })
+    });
     run.write("teh cat");
     run.tap("send");
     run.wait("the changed message", |run| run.shows("the cat"));
@@ -290,6 +309,9 @@ fn astrals_settings_open_inside_discords() {
     run.tap("settings.row.astral.plugins");
     run.wait("the page", |run| run.shows("astral.search.plugins"));
     assert_eq!(run.frame().depth, depth + 1);
+    let tree = run.frame().tree.to_string();
+    assert!(!tree.contains("settings.row.astral.plugins"));
+    assert!(tree.contains("you_tab_settings_button"));
     assert!(run.simulator.back());
     run.wait("the settings", |run| run.frame().depth == depth);
     assert_eq!(run.frame().route, "settings");
@@ -312,4 +334,36 @@ fn a_moderator_may_delete_what_others_wrote() {
     run.tick();
     run.tap("message.actions.delete");
     assert!(!run.shows("the new build looks"));
+}
+
+#[test]
+fn a_slider_keeps_its_grip_while_its_row_is_redrawn() {
+    let source = r#"
+astral.settings.section("General"):number("delay", "Delay", { min = 0, max = 10, default = 2 })
+"#;
+    let mut run = start(Some(source), "usual");
+    run.simulator.back();
+    run.tick();
+    run.tap("you_bar_profile_button");
+    run.tap("you_tab_settings_button");
+    run.tap("settings.row.astral.plugins");
+    run.wait("the plugins", |run| {
+        run.shows("astral.row.settings.plugin.")
+    });
+    let gear = run.starting("astral.row.settings.plugin.");
+    run.tap(&gear);
+    run.wait("the slider", |run| run.shows("astral.slider.10."));
+    let slider = run.starting("astral.slider.10.");
+    let node = run.named(&slider);
+
+    for value in [3.0, 5.0, 8.0] {
+        assert!(run.simulator.slide(node, value));
+        run.tick();
+    }
+
+    let shown = run.named(&slider);
+    run.wait("the value", |run| {
+        run.frame().tree.to_string().contains("\"text\":\"8\"")
+    });
+    assert_ne!(shown, node);
 }
