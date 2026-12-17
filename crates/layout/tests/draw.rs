@@ -140,6 +140,23 @@ fn nested_scrollers_point_at_the_one_holding_them() {
 }
 
 #[test]
+fn a_button_without_a_name_becomes_a_target() {
+    let request: Request = serde_json::from_value(json!({
+        "width": 100.0,
+        "height": 100.0,
+        "tree": { "kind": "view", "props": {}, "children": [
+            { "kind": "view", "props": { "height": 30, "role": "button" } },
+            { "kind": "view", "props": { "height": 30, "role": "header" } },
+        ] },
+    }))
+    .expect("request");
+    let drawing = draw(&request.tree, &layout(&request));
+
+    assert_eq!(drawing.targets.len(), 1);
+    assert_eq!(drawing.targets[0].path, "0");
+}
+
+#[test]
 fn pressables_and_inputs_become_targets() {
     let request: Request = serde_json::from_value(json!({
         "width": 100.0,

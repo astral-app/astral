@@ -7,6 +7,7 @@ use super::presentation;
 use super::space::{Clip, Space};
 use super::{Frame, Tree, edges, is_hidden, number, text, visible_children};
 
+const CONTROLS: [&str; 5] = ["button", "link", "radio", "switch", "tab"];
 const MAX_RADIUS: f32 = 9999.0;
 const LINE_SPACING: f32 = 1.25;
 const EMOJI: &str = "emoji://";
@@ -612,6 +613,10 @@ fn listens(tree: &Tree) -> bool {
             .is_some_and(pressed)
 }
 
+fn is_control(tree: &Tree) -> bool {
+    text(&tree.props, "role").is_some_and(|role| CONTROLS.contains(&role))
+}
+
 fn child_path(parent: &str, index: usize) -> String {
     if parent.is_empty() {
         index.to_string()
@@ -775,7 +780,8 @@ impl<'a> Walk<'a> {
         let media = is_media(tree);
         let order = self.order();
         let is_keyed = text(&tree.props, "key").is_some();
-        let reachable = held.touch && (id.is_some() || is_keyed || input || media || listens(tree));
+        let reachable = held.touch
+            && (id.is_some() || is_keyed || input || media || listens(tree) || is_control(tree));
         let seen = held.opacity > 0.0 && (painted || input || media);
         let wanted = if self.inspected { seen } else { reachable };
 
