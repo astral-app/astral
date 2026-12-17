@@ -774,7 +774,8 @@ impl<'a> Walk<'a> {
         let input = tree.kind == "input";
         let media = is_media(tree);
         let order = self.order();
-        let reachable = held.touch && (id.is_some() || input || media || listens(tree));
+        let is_keyed = text(&tree.props, "key").is_some();
+        let reachable = held.touch && (id.is_some() || is_keyed || input || media || listens(tree));
         let seen = held.opacity > 0.0 && (painted || input || media);
         let wanted = if self.inspected { seen } else { reachable };
 

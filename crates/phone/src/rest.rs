@@ -3,7 +3,8 @@ use serde_json::{Value, json};
 const CONTROLS_HEIGHT: f64 = 793.0;
 const SHOWN_CONTROLS: f64 = 114.0;
 const PICKER_HEIGHT: f64 = 262.0;
-const PICKER_TOP: f64 = 475.0;
+const TALL_PICKER_HEIGHT: f64 = 678.0;
+const SCREEN_BOTTOM: f64 = 737.0;
 const HOME_INDICATOR_GAP: f64 = 23.0;
 const TABS_INSET: f64 = 4.0;
 const SEGMENT: &str = "xp-tabs-control:segment:";
@@ -16,7 +17,7 @@ fn id_of(node: &Value) -> &str {
         .unwrap_or_default()
 }
 
-fn visit(node: &mut Value, change: &dyn Fn(&mut Value)) {
+pub fn visit(node: &mut Value, change: &dyn Fn(&mut Value)) {
     change(node);
 
     for child in node["children"].as_array_mut().into_iter().flatten() {
@@ -41,29 +42,49 @@ fn open_voice_panel(node: &mut Value) {
     }
 }
 
-fn open_emoji_picker(node: &mut Value) {
+fn open_emoji_picker(node: &mut Value, height: f64) {
     match id_of(node) {
         "keyboard-slot" => set(node, &[("height", PICKER_HEIGHT - HOME_INDICATOR_GAP)]),
         "xp-layer" => set(
             node,
-            &[("height", PICKER_HEIGHT), ("translateY", PICKER_TOP)],
+            &[("height", height), ("translateY", SCREEN_BOTTOM - height)],
         ),
         _ => {}
     }
 
-    let selected = node["children"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .skip(1)
-        .find(|tab| {
-            id_of(tab).starts_with(SEGMENT) && tab["props"]["accessibilitySelected"] == true
-        })
-        .map(|tab| tab["props"]["minWidth"].clone());
+    let Some(children) = node["children"].as_array_mut() else {
+        return;
+    };
+    let is_segment = |tab: &Value| id_of(tab).starts_with(SEGMENT);
+    let Some(picked) = children
+        .iter()
+        .filter(|tab| is_segment(tab))
+        .position(|tab| tab["props"]["accessibilitySelected"] == true)
+    else {
+        return;
+    };
+    let mut width = 0.0;
 
-    if let Some(width) = selected {
-        node["children"][0]["props"]["width"] = width;
+    for (place, tab) in children
+        .iter_mut()
+        .filter(|tab| is_segment(tab))
+        .enumerate()
+    {
+        width = tab["props"]["minWidth"].as_f64().unwrap_or(width);
+        paint_text(
+            tab,
+            if place == picked {
+                PICKED_TAB
+            } else {
+                OTHER_TAB
+            },
+        );
     }
+
+    set(
+        &mut children[0],
+        &[("width", width), ("translateX", width * picked as f64)],
+    );
 }
 
 fn is_tab(node: &Value) -> bool {
@@ -155,12 +176,21 @@ fn keep_pushed_in_sheet(node: &mut Value) {
     node["props"]["index"] = json!(sheet);
 }
 
+pub fn raise_picker(tree: &mut Value, is_tall: bool) {
+    let height = if is_tall {
+        TALL_PICKER_HEIGHT
+    } else {
+        PICKER_HEIGHT
+    };
+
+    visit(tree, &|node| open_emoji_picker(node, height));
+}
+
 pub fn settle(capture: &str, tree: &mut Value) {
     visit(tree, &keep_pushed_in_sheet);
 
     match capture {
         "voice" => visit(tree, &open_voice_panel),
-        "emoji" => visit(tree, &open_emoji_picker),
         "pages" => visit(tree, &place_picked_tab),
         _ => {}
     }

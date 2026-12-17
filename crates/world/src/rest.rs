@@ -1534,11 +1534,16 @@ impl World {
         Ok(Value::Null)
     }
 
-    fn sticker(&self, id: &str) -> Answer {
+    pub fn find_sticker(&self, id: &str) -> Option<&Value> {
         self.guilds
             .values()
             .flat_map(|guild| &guild.stickers)
+            .chain(&self.standard_stickers)
             .find(|sticker| sticker["id"] == id)
+    }
+
+    fn sticker(&self, id: &str) -> Answer {
+        self.find_sticker(id)
             .cloned()
             .ok_or_else(|| unknown(10060, "Sticker"))
     }

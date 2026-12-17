@@ -91,6 +91,7 @@ function GpuMedia(props: { node: PhoenixNode; style: string }) {
 				<LottieView
 					src={pictureSource(props.node)}
 					loop={props.node.props.loop !== false}
+					still={props.node.props.animate === false}
 					style={props.style}
 				/>
 			</Match>

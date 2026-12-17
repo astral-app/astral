@@ -54,6 +54,8 @@ pub enum Input {
     },
     Theme {
         theme: String,
+        #[serde(default)]
+        choice: Option<String>,
     },
     System {
         event: String,
@@ -170,8 +172,8 @@ impl Simulator {
             Input::System { event } => Cause::Condition {
                 name: event.clone(),
             },
-            Input::Theme { theme } => Cause::Condition {
-                name: format!("theme {theme}"),
+            Input::Theme { theme, choice } => Cause::Condition {
+                name: format!("theme {}", choice.as_ref().unwrap_or(theme)),
             },
         })
     }
@@ -194,7 +196,7 @@ impl Simulator {
             Input::Dismiss { node } => self.dismiss(node),
             Input::Reply { message } => self.reply_to(&message),
             Input::Capture { cut } => self.open_captured(cut),
-            Input::Theme { theme } => self.set_theme(&theme),
+            Input::Theme { theme, choice } => self.set_theme(&theme, choice),
             Input::Network { mode } => self.set_network(mode),
             Input::System { event } => self.announce(&event),
         }

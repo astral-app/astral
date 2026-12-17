@@ -31,7 +31,7 @@ const FADES: [&str; 3] = [
     "BACKGROUND_SURFACE_HIGH",
 ];
 const ALPHA: u32 = 0xff00_0000;
-const RECORDED: [(Role, u32, &str); 29] = [
+const RECORDED: [(Role, u32, &str); 30] = [
     (Role::Fade, 0xb300_0000, "BACKGROUND_BASE_LOWEST"),
     (Role::Fade, 0x0000_0000, "BACKGROUND_BASE_LOWEST"),
     (Role::Fill, 0xff0d_2b53, "BACKGROUND_BASE_LOWEST"),
@@ -42,6 +42,7 @@ const RECORDED: [(Role, u32, &str); 29] = [
     (Role::Fill, 0xff78_29ff, "BACKGROUND_BASE_LOW"),
     (Role::Fill, 0xff04_1b2e, "BACKGROUND_BASE_LOW"),
     (Role::Fill, 0xff19_042e, "BACKGROUND_BASE_LOW"),
+    (Role::Fill, 0xff18_042c, "BACKGROUND_BASE_LOW"),
     (Role::Fill, 0xb300_0000, "BACKGROUND_BASE_LOW"),
     (Role::Fill, 0x3300_0000, "BACKGROUND_BASE_LOW"),
     (Role::Fill, 0xff0c_0e27, "BACKGROUND_SURFACE_HIGH"),

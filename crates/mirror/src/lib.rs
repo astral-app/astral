@@ -1,8 +1,10 @@
 mod answer;
+mod channel_menu;
 mod clock;
 mod compose;
 mod details;
 mod dms;
+mod expressions;
 mod forum;
 mod forward;
 mod guard;
@@ -28,14 +30,17 @@ mod suggest;
 mod text;
 mod threads;
 
+pub use channel_menu::CHANNEL_ACTION;
 pub use compose::{ME, compose, link, opening_channel};
+pub use expressions::{SHELF_TAB, shelf_key};
 pub use links::Link;
 pub use new_thread::suggested as suggested_thread_name;
 pub use search::{Tab, tabs};
 pub use server::SERVER_ID;
 pub use server_settings::COOLDOWNS;
 pub use snapshot::{
-    Channel, Command, CommandGroup, Direct, Embed, File, Form, Forwarding, Friend, Gathering,
-    Group, Managing, Message, NamedEmoji, Notice, Order, Person, Picture, Profile, Reaction, Reply,
-    Role, Search, Sent, Server, ServerTag, Snapshot, Sticker, Suggested, Tag, Thread, View,
+    Channel, ChannelMenu, Command, CommandGroup, Direct, Embed, File, Form, Forwarding, Friend,
+    Gathering, Group, Managing, Message, NamedEmoji, Notice, Order, Person, Picker, Pickings,
+    Picture, Profile, Reaction, Reply, Role, Search, Sent, Server, ServerTag, Shelf, Snapshot,
+    Sticker, Suggested, Tag, Thread, View,
 };

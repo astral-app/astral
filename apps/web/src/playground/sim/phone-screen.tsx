@@ -960,7 +960,7 @@ export function PhoneScreen(props: PhoneScreenProps) {
 				);
 
 				if (row) {
-					revealRow(row);
+					revealRow(row, effect.edge === 'start');
 				}
 			}
 		}),

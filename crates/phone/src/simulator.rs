@@ -6,18 +6,20 @@ use astral_core::lua::plugins::storage::Storage;
 use astral_core::wire::ids::wire_set_current_channel;
 use astral_guest::Payload;
 use astral_mirror::{
-    COOLDOWNS, Form, Forwarding, Gathering, Link, ME, Managing, Message, Order, Person, Profile,
-    SERVER_ID, Search, Snapshot, View, opening_channel, suggested_thread_name,
+    COOLDOWNS, ChannelMenu, Form, Forwarding, Gathering, Link, ME, Managing, Message, NamedEmoji,
+    Order, Person, Pickings, Profile, SERVER_ID, Search, Snapshot, View, opening_channel,
+    shelf_key, suggested_thread_name,
 };
-use astral_world::{Act as Doing, Response, Scene, World};
+use astral_world::{Act as Doing, Response, Scene, World, ids, permissions};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::bridge::Ask;
-use crate::controls::{Controls, first_text};
+use crate::controls::{self, Controls, first_text};
 use crate::dress;
 use crate::journal::{Cause, Journal};
 use crate::library::Library;
+use crate::picking::{Picking, ROWS_AT_ONCE, gif_embed, standard_stickers};
 use crate::pictures::Pictures;
 use crate::property_names;
 use crate::rest;
@@ -29,6 +31,7 @@ use crate::server_settings::{
 use crate::session::{Phone, Start};
 use crate::store::Store;
 use crate::suggest::{self, Asked};
+use crate::theme_choice::{self, AUTOMATIC, DARK};
 use crate::why::Why;
 
 const ASTRAL_NODES: std::ops::Range<i64> = 1_000_000_000..1_500_000_000;
@@ -46,6 +49,11 @@ const DEFAULT_ID: &str = "1300000000020000100";
 const OPENED: &str = "opened";
 const ROOT: &str = "home";
 const CHAT: &str = "chat";
+const UNREADS_FOR_MENTIONS: u64 = 1 << 9;
+const UNREADS_FOR_ALL: u64 = 1 << 10;
+const PICKER: &str = "emoji";
+const GIFS: &str = "emoji.gifs";
+const FOUND_GIFS: &str = "emoji.gifs.found";
 const FORUM_KIND: u64 = 15;
 const FORUM: &str = "forum";
 const POST: &str = "post";
@@ -186,6 +194,10 @@ pub struct Simulator {
     replying: Option<String>,
     quiet_reply: bool,
     editing: Option<String>,
+    theme: String,
+    held_channel: Option<String>,
+    favorites: BTreeSet<String>,
+    picking: Picking,
     reacting: bool,
     reaction: usize,
     reactors: Vec<String>,
@@ -217,6 +229,13 @@ fn accept_support_gate(root: &str, me: &str) {
     storage.set(GATE, GATE_ACCEPTED, &json!(me));
 }
 
+fn named_emoji(emoji: &str) -> NamedEmoji {
+    NamedEmoji {
+        name: suggest::name_of(emoji).unwrap_or_default().to_owned(),
+        surrogates: emoji.to_owned(),
+    }
+}
+
 fn person_named(name: &str) -> Person {
     Person {
         name: name.to_owned(),
@@ -240,6 +259,8 @@ fn world_of(setup: &Setup) -> World {
     if let Some(scene) = setup.scene.as_deref().and_then(Scene::parse) {
         scene.set(&mut world);
     }
+
+    world.standard_stickers = standard_stickers();
 
     world
 }
@@ -506,6 +527,10 @@ impl Simulator {
             replying: None,
             quiet_reply: false,
             editing: None,
+            theme: DARK.to_owned(),
+            held_channel: None,
+            favorites: BTreeSet::new(),
+            picking: Picking::default(),
             reacting: false,
             reaction: 0,
             reactors: Vec::new(),
@@ -597,8 +622,13 @@ impl Simulator {
         }
     }
 
-    pub fn set_theme(&mut self, theme: &str) {
+    pub fn set_theme(&mut self, theme: &str, choice: Option<String>) {
         self.phone.set_theme(theme);
+
+        if self.theme != AUTOMATIC || theme != DARK {
+            self.theme = choice.unwrap_or_else(|| theme.to_owned());
+        }
+
         self.stale = true;
     }
 
@@ -646,6 +676,17 @@ impl Simulator {
             collapsed: self.collapsed.iter().cloned().collect(),
             revealed: self.revealed.clone(),
             suggested: suggest::suggested(&self.draft, snapshot, &self.commands),
+            picker: self
+                .is_picking()
+                .then(|| self.picking.shown(&self.server_stickers())),
+            channel_menu: self
+                .held_channel
+                .as_ref()
+                .filter(|_| {
+                    self.route()
+                        .is_some_and(|route| route.starts_with("channel."))
+                })
+                .map(|channel| self.menu_of(channel)),
             search: Some(self.search.clone()),
             order: match self.controls.chosen(SORTING) {
                 Some("Date Posted") => Order::Posted,
@@ -663,6 +704,39 @@ impl Simulator {
             offset_minutes: self.offset_minutes,
             ..View::default()
         }
+    }
+
+    fn grow_picker(&mut self) {
+        let is_growing = self.is_picking() && {
+            let picker = self.picking.shown(&self.server_stickers());
+            picker.rows < picker.all_rows()
+        };
+
+        if is_growing {
+            self.picking.grow();
+            self.stale = true;
+        }
+    }
+
+    fn is_picking(&self) -> bool {
+        self.route().is_some_and(|route| route.starts_with(PICKER))
+    }
+
+    fn server_stickers(&self) -> Vec<(String, String, Vec<Value>)> {
+        self.client
+            .guilds
+            .iter()
+            .map(|(id, guild)| {
+                (
+                    id.clone(),
+                    guild.properties["name"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_owned(),
+                    guild.stickers.clone(),
+                )
+            })
+            .collect()
     }
 
     fn snapshot(&self) -> Snapshot {
@@ -712,9 +786,23 @@ impl Simulator {
         let mut tree = self.phone.tree()?;
         rest::settle(stop.screen.capture, &mut tree);
 
+        if stop.screen.route.starts_with(PICKER) {
+            rest::raise_picker(&mut tree, self.picking.is_tall);
+        }
+
         self.pictures.resolve(&mut tree);
 
         self.controls.draw(&mut tree);
+
+        if matches!(stop.screen.route, "channel.notifications" | "channel.mute")
+            && let Some(channel) = &self.held_channel
+        {
+            controls::pick_one(&mut tree, "level-", self.notification_level(channel));
+        }
+
+        if stop.screen.route.starts_with("settings.appearance") {
+            theme_choice::mark(&mut tree, &self.theme);
+        }
 
         if stop.screen.route.starts_with(SERVER) {
             drawn(&self.settings_shown()).draw(&mut tree);
@@ -1231,6 +1319,15 @@ impl Simulator {
             self.search_for(text);
         }
 
+        if field == "expression.search" && !handled {
+            if matches!(self.route(), Some(GIFS | FOUND_GIFS)) {
+                self.search_gifs(text);
+            } else {
+                self.picking.search(text);
+                self.stale = true;
+            }
+        }
+
         if friends && !handled {
             self.friend_query = Some(text.to_owned());
             self.stale = true;
@@ -1446,6 +1543,11 @@ impl Simulator {
                 self.renaming = None;
                 self.details_tab = 0;
                 self.reacting = false;
+
+                if route == PICKER {
+                    self.picking.open();
+                }
+
                 let is_thread = self
                     .client
                     .channels
@@ -1479,6 +1581,37 @@ impl Simulator {
                 self.act_on_message("add_reaction", node);
             }
             Act::Emoji(emoji) => self.pick_emoji(&emoji),
+            Act::EmojiDetails(emoji) => {
+                self.picking.hold(named_emoji(&emoji));
+                self.open("emoji.details");
+            }
+            Act::EmojiFavorite => {
+                self.back();
+                self.picking.flip_favorite();
+                self.stale = true;
+            }
+            Act::Expressions(shows) => self.show_expressions(shows),
+            Act::Shelf(shelf) => {
+                self.picking.choose(&shelf);
+                self.show_shelf(&shelf);
+            }
+            Act::UnicodeShelves => {
+                self.picking.choose_unicode();
+                self.show_shelf("people");
+            }
+            Act::GifSearch(query) => self.search_gifs(&query),
+            Act::Gif(picture, height) => self.send_gif(&picture, height),
+            Act::Sticker(sticker) => self.send_sticker(&sticker),
+            Act::Erase => self.erase(),
+            Act::ChannelMenu(channel) => self.open_channel_menu(&channel),
+            Act::ChannelAction(action) => self.act_on_channel(&action, node),
+            Act::Theme(theme) => {
+                self.effects
+                    .push(json!({ "kind": "theme", "theme": theme }));
+                self.theme = theme;
+                self.draw();
+                self.keep_frame();
+            }
             Act::Reveal(message) => {
                 self.effects
                     .push(json!({ "kind": "reveal", "message": message }));
@@ -1712,6 +1845,11 @@ impl Simulator {
             self.channel = id.to_owned();
             self.forget_writing();
             self.tags.clear();
+
+            if self.route() == Some(ROOT) {
+                self.draw();
+                self.keep_frame();
+            }
         }
 
         self.open(self.place());
@@ -1850,7 +1988,8 @@ impl Simulator {
                 self.open(REACTIONS);
             }
             "add_reaction" => {
-                self.open("emoji");
+                self.picking.open();
+                self.open(PICKER);
                 self.reacting = true;
             }
             "forward" => {
@@ -1929,7 +2068,322 @@ impl Simulator {
         );
     }
 
+    fn menu_of(&self, id: &str) -> ChannelMenu {
+        let channel = self.client.channels.get(id).cloned().unwrap_or_default();
+        let peers = channel["recipients"].as_array().map_or(0, Vec::len);
+        let allowed = self.client.permissions(&self.client.me, id);
+        let kind = match channel["type"].as_u64() {
+            Some(4) => "category",
+            Some(1) => "direct",
+            Some(3) => "group",
+            _ => "text",
+        };
+        let name = if kind == "direct" {
+            channel["recipients"][0]["global_name"]
+                .as_str()
+                .or_else(|| channel["recipients"][0]["username"].as_str())
+        } else {
+            channel["name"].as_str()
+        };
+
+        ChannelMenu {
+            id: id.to_owned(),
+            name: name.unwrap_or_default().to_owned(),
+            kind: kind.to_owned(),
+            in_group: kind == "group" || peers > 1,
+            favorite: self.favorites.contains(id),
+            muted: self.client.is_muted(id),
+            can_invite: allowed & permissions::CREATE_INVITES != 0,
+            can_manage: allowed & permissions::MANAGE_CHANNELS != 0,
+        }
+    }
+
+    fn open_channel_menu(&mut self, id: &str) {
+        self.held_channel = Some(id.to_owned());
+        self.open(match self.menu_of(id).kind.as_str() {
+            "category" => "channel.menu.category",
+            "direct" | "group" => "channel.menu.direct",
+            _ => "channel.menu",
+        });
+    }
+
+    fn act_on_channel(&mut self, action: &str, node: &Value) {
+        let Some(id) = self.held_channel.clone() else {
+            return;
+        };
+
+        if let Some(seconds) = action.strip_prefix("mute:") {
+            self.back();
+            self.mute(&id, seconds.parse().ok());
+            return;
+        }
+
+        if action.starts_with("level-") {
+            self.set_notifications(&id, action);
+            return;
+        }
+
+        match action {
+            "mute" => {
+                self.leave_channel_menu();
+                self.open("channel.mute");
+            }
+            "unmute" => {
+                self.leave_channel_menu();
+                self.mute(&id, None);
+            }
+            "notifications" => {
+                self.leave_channel_menu();
+                self.open("channel.notifications");
+            }
+            "favorite" => {
+                if !self.favorites.remove(&id) {
+                    self.favorites.insert(id);
+                }
+
+                self.leave_channel_menu();
+            }
+            "read" => {
+                self.mark_read(&id);
+                self.leave_channel_menu();
+            }
+            "copy_id" => {
+                self.copy(&id);
+                self.leave_channel_menu();
+            }
+            "copy_link" => {
+                let guild = self
+                    .client
+                    .guild_of(&id)
+                    .unwrap_or_else(|| "@me".to_owned());
+                self.copy(&format!("{SERVER_LINK}/{guild}/{id}"));
+                self.leave_channel_menu();
+            }
+            "edit" => {
+                self.leave_channel_menu();
+                self.managing.channel = id;
+                self.managing.changes.clear();
+                self.open(CHANNEL);
+            }
+            "close" => {
+                self.leave_channel_menu();
+                self.discord_request("DELETE", &format!("/channels/{id}"), &Value::Null);
+                self.stale = true;
+            }
+            "profile" => {
+                self.leave_channel_menu();
+
+                if let Some(person) = self
+                    .client
+                    .channels
+                    .get(&id)
+                    .and_then(|channel| channel["recipients"][0]["id"].as_str())
+                    .map(str::to_owned)
+                {
+                    self.open_profile(person);
+                }
+            }
+            _ => self.not_simulated(node),
+        }
+    }
+
+    fn leave_channel_menu(&mut self) {
+        if self
+            .route()
+            .is_some_and(|route| route.starts_with("channel.menu"))
+        {
+            self.back();
+        }
+    }
+
+    fn override_channel(&mut self, id: &str, changes: &Value) {
+        let guild = self.client.guild_of(id).unwrap_or_else(|| "@me".to_owned());
+        let mut own = self
+            .client
+            .channel_override(id)
+            .cloned()
+            .unwrap_or_else(|| json!({ "message_notifications": 3, "muted": false, "mute_config": null, "collapsed": false, "flags": 0 }));
+
+        for (name, value) in changes.as_object().into_iter().flatten() {
+            own[name] = value.clone();
+        }
+
+        self.discord_request(
+            "PATCH",
+            &format!("/users/@me/guilds/{guild}/settings"),
+            &json!({ "channel_overrides": { id: own } }),
+        );
+        self.stale = true;
+    }
+
+    fn mute(&mut self, id: &str, seconds: Option<i64>) {
+        let ends = seconds
+            .filter(|seconds| *seconds > 0)
+            .map(|seconds| ids::timestamp(self.now_ms as i64 + seconds * 1000));
+        let config =
+            seconds.map(|seconds| json!({ "selected_time_window": seconds, "end_time": ends }));
+        self.override_channel(
+            id,
+            &json!({ "muted": seconds.is_some(), "mute_config": config }),
+        );
+    }
+
+    fn set_notifications(&mut self, id: &str, level: &str) {
+        let (level, flags) = match level {
+            "level-0" => (0, 0),
+            "level-hybrid" => (1, UNREADS_FOR_ALL),
+            "level-1" => (1, UNREADS_FOR_MENTIONS),
+            "level-2" => (2, 0),
+            _ => (3, 0),
+        };
+        self.override_channel(
+            id,
+            &json!({ "message_notifications": level, "flags": flags }),
+        );
+    }
+
+    fn notification_level(&self, id: &str) -> &'static str {
+        let own = self.client.channel_override(id);
+        let flags = own
+            .and_then(|own| own["flags"].as_u64())
+            .unwrap_or_default();
+
+        match own.and_then(|own| own["message_notifications"].as_u64()) {
+            Some(0) => "level-0",
+            Some(1) if flags & UNREADS_FOR_ALL != 0 => "level-hybrid",
+            Some(1) => "level-1",
+            Some(2) => "level-2",
+            _ => "level-3",
+        }
+    }
+
+    fn mark_read(&mut self, id: &str) {
+        let read: Vec<Value> = self
+            .client
+            .channels
+            .iter()
+            .filter(|(known, channel)| *known == id || channel["parent_id"] == id)
+            .filter_map(|(known, channel)| {
+                Some(json!({
+                    "channel_id": known,
+                    "message_id": channel["last_message_id"].as_str()?,
+                    "read_state_type": 0,
+                }))
+            })
+            .collect();
+        self.discord_request(
+            "POST",
+            "/read-states/ack-bulk",
+            &json!({ "read_states": read }),
+        );
+        self.stale = true;
+    }
+
+    fn show_shelf(&mut self, shelf: &str) {
+        let picker = self.picking.shown(&self.server_stickers());
+        let needed = (picker.rows_before(shelf) + ROWS_AT_ONCE).min(picker.all_rows());
+        self.draw();
+
+        for _ in 0..needed.saturating_sub(picker.rows).div_ceil(ROWS_AT_ONCE) {
+            self.picking.grow();
+            self.draw();
+        }
+
+        self.keep_frame();
+        self.effects
+            .push(json!({ "kind": "reveal", "message": shelf_key(shelf), "edge": "start" }));
+    }
+
+    fn show_expressions(&mut self, shows: Pickings) {
+        self.picking.show(shows);
+        self.swap(match shows {
+            Pickings::Emoji => PICKER,
+            Pickings::Gifs => GIFS,
+            Pickings::Stickers => "emoji.stickers",
+        });
+    }
+
+    fn search_gifs(&mut self, query: &str) {
+        self.picking.search(query);
+
+        if query.trim().is_empty() {
+            self.swap(GIFS);
+        } else {
+            self.swap(FOUND_GIFS);
+            self.unsimulated("live GIF search, so these are recorded results");
+        }
+    }
+
+    fn close_picker(&mut self) {
+        if self.is_picking() {
+            self.back();
+        }
+    }
+
+    fn post(&mut self, content: &str, stickers: &[&str]) -> Option<String> {
+        let body = json!({
+            "content": content,
+            "nonce": self.server.fresh_id(),
+            "tts": false,
+            "flags": 0,
+            "sticker_ids": stickers,
+        });
+        let sent = self.discord_request(
+            "POST",
+            &format!("/channels/{}/messages", self.channel),
+            &body,
+        )?;
+        let message: Value = serde_json::from_slice(&sent.body).ok()?;
+
+        (sent.status < 300)
+            .then(|| message["id"].as_str().map(str::to_owned))
+            .flatten()
+    }
+
+    fn send_gif(&mut self, picture: &str, height: f64) {
+        let (url, embed) = gif_embed(picture, height);
+        let sent = self.post(&url, &[]);
+        self.close_picker();
+
+        if let Some(message) = sent {
+            self.server
+                .edit_message(&self.channel, &message, &json!({ "embeds": [embed] }));
+        }
+
+        self.stale = true;
+    }
+
+    fn send_sticker(&mut self, sticker: &str) {
+        self.post("", &[sticker]);
+
+        if let Some(used) = self.server.find_sticker(sticker).cloned() {
+            self.picking.use_sticker(&used);
+        }
+
+        self.close_picker();
+        self.stale = true;
+    }
+
+    fn erase(&mut self) {
+        self.draft.pop();
+
+        while self
+            .draft
+            .chars()
+            .last()
+            .is_some_and(|last| matches!(last, '\u{200d}' | '\u{fe0f}'))
+        {
+            self.draft.pop();
+        }
+
+        self.effects
+            .push(json!({ "kind": "composer", "text": self.draft }));
+        self.stale = true;
+    }
+
     fn pick_emoji(&mut self, emoji: &str) {
+        self.picking.use_emoji(named_emoji(emoji));
+
         if std::mem::take(&mut self.reacting) {
             self.back();
             self.react_with(emoji);
@@ -2542,12 +2996,15 @@ impl Simulator {
             self.shoot();
         }
 
+        self.grow_picker();
+
         let next = self
             .waiting
             .iter()
             .map(|waiting| (waiting.due_ms - now_ms).max(0.0))
             .chain(self.journal.shot_due_in(now_ms))
             .chain(pumped.next_ms)
+            .chain(self.stale.then_some(0.0))
             .reduce(f64::min);
 
         Tick {

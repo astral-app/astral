@@ -705,6 +705,7 @@ impl World {
                 .flatten()
                 .map(|sticker| Sticker {
                     id: text(sticker, "id").to_owned(),
+                    name: text(sticker, "name").to_owned(),
                     format_type: sticker["format_type"]
                         .as_u64()
                         .and_then(|format| u8::try_from(format).ok())
@@ -907,6 +908,8 @@ impl World {
                 .map(tag_of)
                 .collect(),
             private: is_private(channel),
+            unread: self.read_states.contains_key(id) && self.unread(id),
+            muted: self.is_muted(id),
         }
     }
 }

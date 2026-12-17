@@ -36,6 +36,8 @@ pub struct Channel {
     pub writable: bool,
     pub tags: Vec<Tag>,
     pub private: bool,
+    pub unread: bool,
+    pub muted: bool,
 }
 
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]
@@ -117,10 +119,11 @@ pub struct Reply {
     pub pinged: bool,
 }
 
-#[derive(Deserialize, Clone, Debug, Default)]
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(default)]
 pub struct Sticker {
     pub id: String,
+    pub name: String,
     pub format_type: u8,
 }
 
@@ -328,6 +331,8 @@ pub struct View {
     pub renaming: Option<String>,
     pub friend_query: Option<String>,
     pub person: Option<String>,
+    pub picker: Option<Picker>,
+    pub channel_menu: Option<ChannelMenu>,
     pub hides_role_mentions: bool,
     pub hides_indirect_mentions: bool,
     pub pressed: Option<String>,
@@ -430,6 +435,50 @@ pub struct Command {
     pub id: String,
     pub name: String,
     pub description: String,
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct ChannelMenu {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+    pub in_group: bool,
+    pub favorite: bool,
+    pub muted: bool,
+    pub can_invite: bool,
+    pub can_manage: bool,
+}
+
+#[derive(Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Pickings {
+    #[default]
+    Emoji,
+    Gifs,
+    Stickers,
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Shelf {
+    pub id: String,
+    pub title: String,
+    pub emoji: Vec<NamedEmoji>,
+    pub stickers: Vec<Sticker>,
+    pub cover: Option<Sticker>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Picker {
+    pub shows: Pickings,
+    pub shelf: String,
+    pub query: String,
+    pub shelves: Vec<Shelf>,
+    pub rows: usize,
+    pub held: Option<NamedEmoji>,
+    pub is_favorite: bool,
 }
 
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]

@@ -823,6 +823,8 @@ pub fn compose(
     composer.member_sheet();
     composer.forward_sheet();
     composer.thread_form();
+    composer.picker();
+    composer.channel_menu();
     composer.server_header();
     composer.server_pages();
     composer.channel_list();

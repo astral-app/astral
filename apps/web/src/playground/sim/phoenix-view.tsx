@@ -216,6 +216,7 @@ export function PhoenixView(props: PhoenixViewProps) {
 				<LottieView
 					src={pictureSource(node())}
 					loop={node().props.loop !== false}
+					still={node().props.animate === false}
 					style={style()}
 				/>
 			</Match>

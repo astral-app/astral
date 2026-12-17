@@ -52,7 +52,7 @@ fn status_name(status: &str) -> &'static str {
     }
 }
 
-fn group_face(writing: &Writing, direct: &Direct, size: f64) -> Node {
+pub fn group_face(writing: &Writing, direct: &Direct, size: f64) -> Node {
     let scale = size / FACE;
     let paired = PAIRED * scale;
     let faces = direct.people.iter().take(2).enumerate().map(|(place, id)| {

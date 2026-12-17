@@ -104,7 +104,7 @@ fn start_on(plugin: Option<&str>, released: &[&str], scene: &str, api: Option<&s
     let mut simulator = Simulator::start(setup, |_| Value::Null).expect("a phone");
 
     for name in [
-        "flow", "session", "pages", "social", "more", "emoji", "tour", "voice",
+        "flow", "session", "pages", "social", "more", "emoji", "tour", "voice", "picks",
     ] {
         let path = format!(
             "{}/../../apps/web/public/screens/{name}.bin",
@@ -1515,4 +1515,144 @@ end)
     run.wait("coloured messages", |run| coloured(run) > 0);
     push(&mut run, "print('plain')");
     run.wait("plain messages", |run| coloured(run) == 0);
+}
+
+fn label(run: &Run, id: &str) -> String {
+    let node = run.named(id);
+    let mut found = Vec::new();
+    visit(&run.frame().tree, &mut found);
+
+    found
+        .into_iter()
+        .find(|shown| shown["id"] == node)
+        .and_then(|shown| shown["props"]["accessibilityLabel"].as_str())
+        .unwrap_or_default()
+        .to_owned()
+}
+
+#[test]
+fn the_emoji_picker_opens_on_people_and_searches() {
+    let mut run = start(None, "usual");
+    run.tap("composer.expressions");
+    assert!(run.shows("\"People\""));
+    assert!(!run.shows("expression-shelf:favorites"));
+
+    run.tap("expression.category:food");
+    assert!(
+        run.effects
+            .iter()
+            .any(|effect| effect["message"] == "expression-shelf:food")
+    );
+
+    let field = run.named("expression.search");
+    run.simulator.type_into(field, "octopus");
+    run.tick();
+    assert!(!run.shows("expression.emoji:unicode:1f600\""));
+    run.tap("expression.emoji:unicode:1f419");
+    assert_eq!(run.effects.last().expect("an effect")["text"], "🐙 ");
+}
+
+#[test]
+fn a_held_emoji_becomes_a_favorite() {
+    let mut run = start(None, "usual");
+    run.tap("composer.expressions");
+    let grin = run.named("expression.emoji:unicode:1f600");
+    assert!(run.simulator.touch(&[grin], Touch::Hold));
+    run.tick();
+    assert!(run.shows(":grinning:"));
+    assert_eq!(label(&run, "emoji-favorite"), "Favorite Emoji");
+
+    run.tap("emoji-favorite");
+    assert_eq!(run.frame().route, "emoji");
+    assert!(run.shows("\"Favorites\""));
+}
+
+#[test]
+fn a_gif_and_a_sticker_are_sent_from_the_picker() {
+    let mut run = start(None, "usual");
+    run.tap("composer.expressions");
+    run.tap("xp-tabs-control:segment:1");
+    let category = run
+        .node(|node| node["props"]["accessibilityLabel"] == "Category, duh")
+        .expect("a category");
+    assert!(run.simulator.touch(&[category], Touch::Tap));
+    run.tick();
+    assert_eq!(run.frame().route, "emoji.gifs.found");
+
+    let gif = run
+        .node(|node| {
+            node["children"][0]["children"][0]["props"]["uri"]
+                .as_str()
+                .is_some_and(|uri| uri.contains("duh-well-duh"))
+        })
+        .expect("a gif");
+    assert!(run.simulator.touch(&[gif], Touch::Tap));
+    run.tick();
+    run.tick();
+    assert_eq!(run.frame().route, "chat");
+    assert!(run.shows("duh-well-duh"));
+
+    run.tap("composer.expressions");
+    run.tap("xp-tabs-control:segment:2");
+    let sticker = run.starting("expression.sticker:");
+    run.tap(&sticker);
+    run.tick();
+    assert_eq!(run.frame().route, "chat");
+    assert!(run.shows(&sticker.replace("expression.", "")));
+}
+
+#[test]
+fn a_theme_picked_in_the_settings_is_worn() {
+    let mut run = start(None, "usual");
+    assert!(run.simulator.open("settings.appearance.theme"));
+    run.tick();
+    run.tap("settings.appearance.theme:2");
+    assert_eq!(
+        run.effects.last().expect("an effect"),
+        &json!({ "kind": "theme", "theme": "light" })
+    );
+    run.tap("settings.appearance.theme:122");
+    assert_eq!(
+        run.effects.last().expect("an effect")["theme"],
+        "blurple_twilight"
+    );
+}
+
+#[test]
+fn a_tapped_channel_is_highlighted_before_its_chat_opens() {
+    let mut run = start(None, "usual");
+    run.simulator.back();
+    run.tick();
+    let (node, channel) = {
+        let mut found = Vec::new();
+        visit(&run.frame().tree, &mut found);
+        found
+            .into_iter()
+            .filter_map(|node| {
+                let channel = node["props"]["accessibilityId"]
+                    .as_str()?
+                    .strip_prefix("navigation.channel:")?;
+                let id = i32::try_from(node["id"].as_i64()?).ok()?;
+
+                (node["props"]["accessibilitySelected"] != true).then(|| (id, channel.to_owned()))
+            })
+            .next()
+            .expect("another channel")
+    };
+    run.frames.clear();
+    assert!(run.simulator.touch(&[node], Touch::Tap));
+    run.tick();
+
+    let home = run.frames.first().expect("a frame");
+    assert_eq!(home.route, "home");
+    let mut found = Vec::new();
+    visit(&home.tree, &mut found);
+    let picked = found
+        .into_iter()
+        .find(|node| {
+            node["props"]["accessibilityId"] == format!("navigation.channel:{channel}").as_str()
+        })
+        .expect("the channel");
+    assert_eq!(picked["props"]["accessibilitySelected"], true);
+    assert_ne!(run.frame().route, "home");
 }

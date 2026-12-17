@@ -4,6 +4,7 @@ use crate::ink;
 use crate::node::{Node, Prop, node};
 use crate::snapshot::{Channel, Server, Snapshot};
 
+const MUTED_OPACITY: f64 = 0.3;
 pub const SERVER_ID: &str = "1575508337838006282";
 
 fn icon(name: &str, size: f64, tint: u32) -> Node {
@@ -63,11 +64,23 @@ pub fn channel_icon(channel: &Channel) -> &'static str {
 }
 
 fn channel_row(channel: &Channel, selected: bool) -> Node {
-    let (tint, color) = if selected {
+    let is_unread = channel.unread && !selected && !channel.muted;
+    let (tint, color) = if selected || is_unread {
         (ink::PRIMARY, ink::PRIMARY)
     } else {
         (ink::CHANNEL_ICON, ink::MUTED)
     };
+    let weight = if is_unread { 600 } else { 500 };
+    let dot = is_unread.then(|| {
+        node("stack")
+            .set("absolute", true)
+            .set("gravity", "center_vertical|start")
+            .set("margin", [-4.0, 0.0, 0.0, 0.0])
+            .set("width", 8.0)
+            .set("height", 8.0)
+            .set("background", ink::PRIMARY)
+            .set("radius", 9999.0)
+    });
     let row = node("view")
         .set(
             "accessibilityId",
@@ -89,8 +102,10 @@ fn channel_row(channel: &Channel, selected: bool) -> Node {
         .set("role", "button")
         .set("width", "fill")
         .with(icon(channel_icon(channel), 18.0, tint).set("margin", [0.0, 0.0, 8.0, 0.0]))
-        .with(exact(&channel.name, 16.0, 500, 22.0, color).set("flex", 1.0));
-    let row = if selected {
+        .with(exact(&channel.name, 16.0, weight, 22.0, color).set("flex", 1.0));
+    let row = if channel.muted && !selected {
+        row.set("opacity", MUTED_OPACITY)
+    } else if selected {
         row.set("background", ink::SELECTED)
     } else {
         row
@@ -99,6 +114,7 @@ fn channel_row(channel: &Channel, selected: bool) -> Node {
     node("stack")
         .set("padding", [0.0, 0.3333, 0.0, 0.3333])
         .set("width", "fill")
+        .maybe(dot)
         .with(row)
 }
 
