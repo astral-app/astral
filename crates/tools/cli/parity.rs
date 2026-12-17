@@ -12,6 +12,7 @@ use crate::studio_phone::{Look, now_ms, start_phone};
 
 const SCENARIOS: &str = "packages/e2e";
 const REFERENCES: &str = "packages/e2e/references";
+const ANDROID_REFERENCES: &str = "packages/e2e/references/android";
 const ACCEPTED: &str = "packages/e2e/accepted.toml";
 const CONTROLS: &str = "packages/e2e/controls.toml";
 const CAPTURES: &str = "apps/web/public/screens";
@@ -35,6 +36,47 @@ const DISCORD_MEDIA: &str = "https://cdn.discordapp.com/";
 const DISCORDS_OWN: &str = ".discord";
 const PROBE: &str = "astral.e2e-probe";
 const VOLATILE: [&str; 4] = ["on", "offset", "contentOffset", "scrollTo"];
+
+#[derive(Clone, Copy, PartialEq)]
+enum Platform {
+    Iphone,
+    Android,
+}
+
+impl Platform {
+    fn of(device: Device) -> Platform {
+        if device == Device::Avd {
+            Platform::Android
+        } else {
+            Platform::Iphone
+        }
+    }
+
+    fn references(self) -> &'static str {
+        match self {
+            Platform::Iphone => REFERENCES,
+            Platform::Android => ANDROID_REFERENCES,
+        }
+    }
+
+    fn look(self) -> Look {
+        match self {
+            Platform::Iphone => Look::default(),
+            Platform::Android => Look {
+                android: true,
+                theme: "light".to_owned(),
+                ..Look::default()
+            },
+        }
+    }
+
+    fn area(self, name: &str) -> String {
+        match self {
+            Platform::Iphone => name.to_owned(),
+            Platform::Android => format!("{name}-android"),
+        }
+    }
+}
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 pub struct Shown {
@@ -412,9 +454,9 @@ fn settled(device: Device) -> Result<Value, String> {
     Ok(last)
 }
 
-fn screens(device: Device, file: &Path) -> Result<Vec<Shown>, String> {
+fn screens(device: Device, look: &Look, file: &Path) -> Result<Vec<Shown>, String> {
     let mut screens = Vec::new();
-    e2e::play(device, file, &mut |index, step| {
+    e2e::play(device, look, file, &mut |index, step| {
         if step.settles() {
             screens.push(shown(index + 1, &settled(device)?));
         }
@@ -430,8 +472,8 @@ fn stem(file: &Path) -> String {
         .unwrap_or_default()
 }
 
-fn reference_path(file: &Path) -> PathBuf {
-    Path::new(REFERENCES).join(format!("{}.json", stem(file)))
+fn reference_path(platform: Platform, file: &Path) -> PathBuf {
+    Path::new(platform.references()).join(format!("{}.json", stem(file)))
 }
 
 fn scenarios(named: &[String]) -> Result<Vec<PathBuf>, String> {
@@ -470,7 +512,8 @@ fn other_plugins(device: Device) -> Result<Vec<String>, String> {
 }
 
 fn record(device: Device, files: &[PathBuf]) -> Result<(), String> {
-    std::fs::create_dir_all(REFERENCES).map_err(|error| format!("{REFERENCES}: {error}"))?;
+    let references = Platform::of(device).references();
+    std::fs::create_dir_all(references).map_err(|error| format!("{references}: {error}"))?;
     let paused = other_plugins(device)?;
     println!("turning off for the recording: {}", paused.join(" "));
     let result = paused
@@ -496,9 +539,9 @@ fn record(device: Device, files: &[PathBuf]) -> Result<(), String> {
 fn record_scenario(device: Device, file: &Path) -> Result<(), String> {
     let reference = Reference {
         discord: String::new(),
-        screens: screens(device, file)?,
+        screens: screens(device, &Look::default(), file)?,
     };
-    let path = reference_path(file);
+    let path = reference_path(Platform::of(device), file);
     let text = serde_json::to_string(&json!(reference)).map_err(|error| error.to_string())?;
     std::fs::write(&path, text + "\n").map_err(|error| format!("{}: {error}", path.display()))?;
     println!("wrote {}", path.display());
@@ -513,13 +556,30 @@ fn read_toml<T: for<'de> Deserialize<'de> + Default>(path: &str) -> Result<T, St
     }
 }
 
-fn compare_scenario(file: &Path, accepted: &Accepted) -> Result<[Score; 2], String> {
-    let path = reference_path(file);
+fn recorded_on(file: &Path) -> Result<Vec<Platform>, String> {
+    let platforms: Vec<Platform> = [Platform::Iphone, Platform::Android]
+        .into_iter()
+        .filter(|platform| reference_path(*platform, file).is_file())
+        .collect();
+
+    if platforms.is_empty() {
+        return Err(format!("{}: record it on a phone", file.display()));
+    }
+
+    Ok(platforms)
+}
+
+fn compare_scenario(
+    platform: Platform,
+    file: &Path,
+    accepted: &Accepted,
+) -> Result<[Score; 2], String> {
+    let path = reference_path(platform, file);
     let text = std::fs::read_to_string(&path)
         .map_err(|error| format!("{}: {error}; record it on a phone", path.display()))?;
     let reference: Reference =
         serde_json::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))?;
-    let studio = screens(Device::Studio, file)?;
+    let studio = screens(Device::Studio, &platform.look(), file)?;
     let mut scores = [Score::default(), Score::default()];
 
     for phone in &reference.screens {
@@ -719,9 +779,11 @@ fn areas(files: &[PathBuf], accepted: &Accepted) -> Result<Vec<(String, String, 
     ];
 
     for file in files {
-        let [astral, discord] = compare_scenario(file, accepted)?;
-        areas.push((stem(file), "astral".into(), astral));
-        areas.push((stem(file), "discord".into(), discord));
+        for platform in recorded_on(file)? {
+            let [astral, discord] = compare_scenario(platform, file, accepted)?;
+            areas.push((stem(file), platform.area("astral"), astral));
+            areas.push((stem(file), platform.area("discord"), discord));
+        }
     }
 
     areas.retain(|(_, _, score)| score.total > 0);
@@ -769,7 +831,7 @@ fn compare(files: &[PathBuf], update: bool, all: bool) -> Result<(), String> {
         }
 
         println!(
-            "{name:<16} {area:<8} {percent:>6.2} %  {}/{}  {} accepted",
+            "{name:<16} {area:<15} {percent:>6.2} %  {}/{}  {} accepted",
             score.same, score.total, score.accepted
         );
     }

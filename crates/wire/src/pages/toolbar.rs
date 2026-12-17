@@ -9,7 +9,7 @@ use super::{Builder, Change, Chip, MUTED_TEXT, Role, TRANSLUCENT_FILL, Toolbar, 
 const MAX_SEGMENTS: usize = 6;
 const SEGMENT_HEIGHT: f64 = 40.0;
 const SEGMENT_INSET: f32 = 4.0;
-const SEGMENT_SELECTED: u32 = 0x29FF_FFFF;
+pub(super) const SEGMENT_SELECTED: u32 = 0x29FF_FFFF;
 
 /// The last switcher drawn, by the hash of its segment keys, and the segment it had selected: a rebuild of the same
 /// switcher with another segment selected glides the pill from there.

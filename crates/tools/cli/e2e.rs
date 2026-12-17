@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::dev::STUDIO;
 use crate::flags::Flags;
-use crate::studio_phone::RunningPhone;
+use crate::studio_phone::{Look, RunningPhone};
 
 const DEFAULT_WAIT_SECONDS: u64 = 10;
 const OUTPUT: &str = "e2e-output";
@@ -20,6 +20,7 @@ const WAY_TO_SETTINGS: [&str; 3] = [
     "you_bar_profile_button",
     "nav.back",
 ];
+const HOME_LISTS: [&str; 2] = ["id:navigation.channel:*", "id:dm-add-friends"];
 const WALK_LIMIT: Duration = Duration::from_secs(40);
 const SCREEN_CHANGE: Duration = Duration::from_millis(900);
 const POLL_INTERVAL: Duration = Duration::from_millis(250);
@@ -306,7 +307,7 @@ fn restart(device: Device) -> Result<(), String> {
         &[],
         || {
             on_screen(device, "id:you_bar_profile_button")
-                && in_discord_tree(device, "id:navigation.channel:*")
+                && HOME_LISTS.iter().any(|row| in_discord_tree(device, row))
         },
         "Discord",
     )
@@ -437,22 +438,28 @@ fn read_scenario(file: &Path) -> Result<Scenario, String> {
 pub type AfterStep<'a> = dyn FnMut(usize, &Step) -> Result<(), String> + 'a;
 
 fn run_scenario(device: Device, file: &Path, output: &Path) -> Result<(), String> {
-    play_into(device, file, output, &mut |_, _| Ok(()))
+    play_into(device, &Look::default(), file, output, &mut |_, _| Ok(()))
 }
 
-pub fn play(device: Device, file: &Path, after: &mut AfterStep) -> Result<(), String> {
-    play_into(device, file, Path::new(OUTPUT), after)
+pub fn play(device: Device, look: &Look, file: &Path, after: &mut AfterStep) -> Result<(), String> {
+    play_into(device, look, file, Path::new(OUTPUT), after)
 }
 
 fn play_into(
     device: Device,
+    look: &Look,
     file: &Path,
     output: &Path,
     after: &mut AfterStep,
 ) -> Result<(), String> {
     let scenario = read_scenario(file)?;
     let _phone = (device == Device::Studio)
-        .then(|| RunningPhone::start(&scenario.scene))
+        .then(|| {
+            RunningPhone::start(&Look {
+                scene: scenario.scene.clone(),
+                ..look.clone()
+            })
+        })
         .transpose()?;
     let opens_first = scenario
         .steps

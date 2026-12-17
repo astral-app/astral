@@ -52,7 +52,7 @@ fn copy_plugin(folder: &Path, state: &Path) -> Result<(), String> {
     failure.map_or(Ok(()), Err)
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Look {
     pub scene: String,
     pub android: bool,
@@ -60,6 +60,17 @@ pub struct Look {
 }
 
 impl Look {
+    fn arguments(&self) -> Vec<&str> {
+        let platform = if self.android { "android" } else { "ios" };
+        let mut arguments = vec!["--scene", &self.scene, "--platform", platform];
+
+        if !self.theme.is_empty() {
+            arguments.extend(["--theme", &self.theme]);
+        }
+
+        arguments
+    }
+
     fn device(&self) -> Value {
         let mut device = json!({ "android": self.android });
 
@@ -245,7 +256,7 @@ impl Drop for RunningPhone {
 }
 
 impl RunningPhone {
-    pub fn start(scene: &str) -> Result<RunningPhone, String> {
+    pub fn start(look: &Look) -> Result<RunningPhone, String> {
         if crate::dev::Dev::studio().reachable() {
             return Err("another simulated phone is already running; stop it first".into());
         }
@@ -254,7 +265,9 @@ impl RunningPhone {
             .map_err(|error| format!("Failed to find the astral binary: {error}"))?;
         let state = repo::scratch()?;
         let child = Command::new(binary)
-            .args(["studio", "phone", "--scene", scene, "--state"])
+            .args(["studio", "phone"])
+            .args(look.arguments())
+            .arg("--state")
             .arg(&state.0)
             .stdout(Stdio::null())
             .spawn()

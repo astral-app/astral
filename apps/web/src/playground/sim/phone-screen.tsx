@@ -761,6 +761,12 @@ export function PhoneScreen(props: PhoneScreenProps) {
 		});
 	}
 
+	function rests(key: number): boolean {
+		const shown = moving() ? pages().slice(-2) : pages().filter((page) => page.key === front());
+
+		return !shown.some((page) => page.key === key);
+	}
+
 	function land(key: number) {
 		uncovering = null;
 		setPages((current) => current.slice(0, current.findIndex((page) => page.key === key) + 1));
@@ -822,10 +828,10 @@ export function PhoneScreen(props: PhoneScreenProps) {
 
 		const sheet = slideOf(element, entered);
 
-		await (sheet ? sheet.enter() : enter(element, entered));
+		await (sheet ? sheet.enter() : enter(element, entered, below ?? undefined));
 
 		if (move === latestMove) {
-			settle(element);
+			elements.forEach(settle);
 			putDown();
 			setMoving(false);
 			flush();
@@ -853,10 +859,11 @@ export function PhoneScreen(props: PhoneScreenProps) {
 		if (move === latestMove && element) {
 			const sheet = slideOf(element, kind);
 
-			await (sheet ? sheet.leave(0) : slideAway(element, kind));
+			await (sheet ? sheet.leave(0) : slideAway(element, kind, 0, elements.get(page.key)));
 		}
 
 		if (move === latestMove) {
+			elements.forEach(settle);
 			land(page.key);
 			putDown();
 		}
@@ -1018,7 +1025,7 @@ export function PhoneScreen(props: PhoneScreenProps) {
 										'real-page',
 										{
 											front: page().key === front(),
-											resting: page().key !== front() && !moving(),
+											resting: rests(page().key),
 										},
 									]}
 									ref={(element) => elements.set(page().key, element)}
@@ -1029,7 +1036,7 @@ export function PhoneScreen(props: PhoneScreenProps) {
 												node={layer()}
 												scene={`${page().key}:${page().frame.page}`}
 												painted={() => painted(page().key)}
-												resting={page().key !== front() && !moving()}
+												resting={rests(page().key)}
 											/>
 										)}
 									</For>

@@ -8,6 +8,7 @@ use crate::controls;
 pub enum Motion {
     Push,
     Sheet,
+    Step,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,6 +35,8 @@ const fn screen(
 
 const PUSH: Option<Motion> = Some(Motion::Push);
 const SHEET: Option<Motion> = Some(Motion::Sheet);
+const STEP: Option<Motion> = Some(Motion::Step);
+const ANDROID_PAGES: [&str; 4] = ["messages.", "notifications", "server.", "settings"];
 
 pub const SCREENS: [Screen; 55] = [
     screen("home", "flow", 14, None),
@@ -158,15 +161,30 @@ const ANDROID_CUTS: [(&str, usize); 12] = [
 ];
 
 fn on_android(screen: Screen) -> Screen {
-    ANDROID_CUTS
+    let recorded = ANDROID_CUTS
         .iter()
         .find(|(route, _)| *route == screen.route)
-        .map_or(screen, |(_, cut)| Screen {
+        .map(|(_, cut)| *cut);
+    let in_navigator = screen.motion == PUSH || recorded.is_some();
+    let motion = if in_navigator
+        && ANDROID_PAGES
+            .iter()
+            .any(|prefix| screen.route.starts_with(prefix))
+    {
+        STEP
+    } else {
+        screen.motion
+    };
+
+    match recorded {
+        Some(cut) => Screen {
             capture: ANDROID_CAPTURE,
-            cut: *cut,
-            motion: PUSH,
+            cut,
+            motion,
             ..screen
-        })
+        },
+        None => Screen { motion, ..screen },
+    }
 }
 
 pub fn find(route: &str, android: bool) -> Option<Screen> {
