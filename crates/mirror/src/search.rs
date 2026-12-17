@@ -9,6 +9,8 @@ use crate::text::{Writing, label};
 use crate::threads;
 use std::collections::BTreeMap;
 
+const HAS: &str = "has:";
+const FROM: &str = "from:";
 const PICKED: u32 = 0xff79_8df9;
 const TILE_SIDE: f64 = 117.0;
 const CARD_WIDTH: f64 = 176.5;
@@ -86,8 +88,46 @@ fn link(message: &Message) -> Option<&str> {
         .find(|word| word.starts_with("https://") || word.starts_with("http://"))
 }
 
+fn filters_and_words(query: &str) -> (Vec<String>, String) {
+    let query = query.to_lowercase();
+    let (filters, words): (Vec<&str>, Vec<&str>) = query
+        .split_whitespace()
+        .partition(|word| word.starts_with(HAS) || word.starts_with(FROM));
+
+    (
+        filters.iter().map(|filter| (*filter).to_owned()).collect(),
+        words.join(" "),
+    )
+}
+
+fn wrote(snapshot: &Snapshot, message: &Message, name: &str) -> bool {
+    let person = snapshot.person(&message.author);
+
+    person.username.to_lowercase().starts_with(name) || person.name.to_lowercase().starts_with(name)
+}
+
+fn passes(snapshot: &Snapshot, message: &Message, filter: &str) -> bool {
+    if let Some(name) = filter.strip_prefix(FROM) {
+        return wrote(snapshot, message, name);
+    }
+
+    match filter.strip_prefix(HAS).unwrap_or_default() {
+        "image" => {
+            !message.images.is_empty()
+                || message.embeds.iter().any(|embed| embed.thumbnail.is_some())
+        }
+        "video" => message.embeds.iter().any(|embed| embed.video.is_some()),
+        "link" => link(message).is_some(),
+        "file" => !message.files.is_empty(),
+        "embed" => !message.embeds.is_empty(),
+        "sticker" => !message.stickers.is_empty(),
+        "forward" => message.forwarded,
+        _ => false,
+    }
+}
+
 fn found<'a>(snapshot: &'a Snapshot, channel: &str, query: &str) -> Vec<&'a Message> {
-    let query = query.trim().to_lowercase();
+    let (filters, query) = filters_and_words(query);
 
     snapshot
         .messages
@@ -96,6 +136,11 @@ fn found<'a>(snapshot: &'a Snapshot, channel: &str, query: &str) -> Vec<&'a Mess
         .flatten()
         .rev()
         .filter(|message| !message.joined && message.notice.is_none())
+        .filter(|message| {
+            filters
+                .iter()
+                .all(|filter| passes(snapshot, message, filter))
+        })
         .filter(|message| query.is_empty() || message.content.to_lowercase().contains(&query))
         .collect()
 }

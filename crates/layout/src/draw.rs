@@ -7,6 +7,7 @@ use super::presentation;
 use super::space::{Clip, Space};
 use super::{Frame, Tree, edges, is_hidden, number, text, visible_children};
 
+const CONTROLS: [&str; 5] = ["button", "link", "radio", "switch", "tab"];
 const MAX_RADIUS: f32 = 9999.0;
 const LINE_SPACING: f32 = 1.25;
 const EMOJI: &str = "emoji://";
@@ -612,6 +613,10 @@ fn listens(tree: &Tree) -> bool {
             .is_some_and(pressed)
 }
 
+fn is_control(tree: &Tree) -> bool {
+    text(&tree.props, "role").is_some_and(|role| CONTROLS.contains(&role))
+}
+
 fn child_path(parent: &str, index: usize) -> String {
     if parent.is_empty() {
         index.to_string()
@@ -775,7 +780,8 @@ impl<'a> Walk<'a> {
         let media = is_media(tree);
         let order = self.order();
         let is_keyed = text(&tree.props, "key").is_some();
-        let reachable = held.touch && (id.is_some() || is_keyed || input || media || listens(tree));
+        let reachable = held.touch
+            && (id.is_some() || is_keyed || input || media || listens(tree) || is_control(tree));
         let seen = held.opacity > 0.0 && (painted || input || media);
         let wanted = if self.inspected { seen } else { reachable };
 
@@ -870,6 +876,21 @@ impl<'a> Walk<'a> {
         let Some(&frame) = self.frames.get(path).filter(|_| !is_hidden(tree)) else {
             return;
         };
+
+        if presentation::is_popover(tree) {
+            let anchor = parent.frame();
+            let screen = self.frames.get("").copied().unwrap_or_default();
+            let [x, y] = presentation::beside(tree, anchor, [frame[2], frame[3]], screen);
+            let place = [x, y, frame[2], frame[3]];
+
+            self.raised.push(Raised {
+                tree,
+                path: path.to_owned(),
+                space: Space::default().enter(place, &Map::new()),
+                opacity: held.opacity,
+            });
+            return;
+        }
 
         let space = parent.enter(frame, &tree.props);
         let opacity = held.opacity
@@ -970,6 +991,7 @@ impl<'a> Walk<'a> {
             .or_else(|| presentation::opens_halfway(tree).then_some(presentation::SCRIM_OPACITY))
             .map(|opacity| faded(presentation::DEFAULT_SCRIM, opacity));
         let scrim = color(&tree.props, "scrimColor")
+            .or_else(|| color(&tree.props, "scrim"))
             .or(dimmed)
             .or_else(|| page_sheet.then_some(presentation::PAGE_SHEET_SCRIM));
 

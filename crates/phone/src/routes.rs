@@ -41,7 +41,7 @@ const SHEET: Option<Motion> = Some(Motion::Sheet);
 const STEP: Option<Motion> = Some(Motion::Step);
 const ANDROID_PAGES: [&str; 4] = ["messages.", "notifications", "server.", "settings"];
 
-pub const SCREENS: [Screen; 73] = [
+pub const SCREENS: [Screen; 100] = [
     screen("home", "flow", 14, None),
     screen("dms", "social", 193, None),
     screen("dm", "social", 202, PUSH),
@@ -115,6 +115,33 @@ pub const SCREENS: [Screen; 73] = [
     screen("server.permissions", "more", 31, PUSH),
     screen("server.members", "more", 38, PUSH),
     screen("server.moderation", "more", 41, PUSH),
+    screen("server.notifications", "rooms", 13, SHEET),
+    screen("server.browse", "rooms", 18, SHEET),
+    screen("server.integrations", "rooms", 24, PUSH),
+    screen("server.tag", "rooms", 28, PUSH),
+    screen("server.template", "rooms", 32, PUSH),
+    screen("server.emoji", "rooms", 36, PUSH),
+    screen("server.stickers", "rooms", 40, PUSH),
+    screen("server.invites", "rooms", 52, PUSH),
+    screen("server.automod", "rooms", 60, PUSH),
+    screen("server.audit", "rooms", 76, PUSH),
+    screen("server.bans", "rooms", 80, PUSH),
+    screen("server.security", "rooms", 83, PUSH),
+    screen("server.community", "rooms", 86, PUSH),
+    screen("server.role.color", "rooms", 92, SHEET),
+    screen("server.role.style", "rooms", 94, SHEET),
+    screen("server.role.links", "rooms", 98, PUSH),
+    screen("server.role.members", "rooms", 100, PUSH),
+    screen("favorites", "rooms", 113, None),
+    screen("search.filters", "rooms", 122, SHEET),
+    screen("search.has", "rooms", 125, STEP),
+    screen("status", "rooms", 134, SHEET),
+    screen("profile.edit", "rooms", 143, SHEET),
+    screen("settings.social.filters", "rooms", 150, PUSH),
+    screen("settings.social.servers", "rooms", 153, SHEET),
+    screen("settings.browser", "rooms", 156, PUSH),
+    screen("settings.chat.swipe", "rooms", 159, PUSH),
+    screen("settings.voice.mode", "rooms", 164, SHEET),
 ];
 
 const SEARCH: &str = "search-screen";
@@ -139,7 +166,19 @@ const THREAD_ACTIONS: [&str; 5] = [
     "Delete Post",
 ];
 
-const PAGES: [(&str, &str); 19] = [
+const PAGES: [(&str, &str); 31] = [
+    ("Favorites", "favorites"),
+    ("Edit custom status", "status"),
+    ("custom-status-edit", "status"),
+    ("Edit Profile", "profile.edit"),
+    ("Sensitive content filters", "settings.social.filters"),
+    ("All servers", "settings.social.servers"),
+    ("Web Browser", "settings.browser"),
+    ("Swipe right to left", "settings.chat.swipe"),
+    ("Input Mode", "settings.voice.mode"),
+    ("search.filters", "search.filters"),
+    ("Browse Channels", "server.browse"),
+    ("tab-notifications", "server.notifications"),
     ("Bookmarks", "bookmarks"),
     ("Reminders", "reminders"),
     ("Scheduled Messages", "scheduled"),

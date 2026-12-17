@@ -38,7 +38,7 @@
 ---@field accessibilityId? string seen on hscroll, input, list, scroll, stack, text, view
 ---@field accessibilityItem? any
 ---@field accessibilityKeepsChildren? boolean seen on stack, view
----@field accessibilityLabel? string seen on hscroll, image, input, list, stack, text, view
+---@field accessibilityLabel? string seen on hscroll, image, input, list, slider, stack, text, view
 ---@field accessibilityLabelledBy? any
 ---@field accessibilityLeads? any
 ---@field accessibilityLinksHidden? boolean seen on text
@@ -59,7 +59,7 @@
 ---@field accessibilityTextElement? string seen on text
 ---@field accessibilityTraversalAfter? string seen on stack
 ---@field accessibilityTraversalBefore? any
----@field accessibilityValue? table seen on view
+---@field accessibilityValue? table seen on slider, stack, view
 ---@field accessibilityValueSeconds? any
 ---@field accessible? boolean seen on stack, text, view
 ---@field actionSheet? any
@@ -352,7 +352,7 @@
 ---@field flareHeight? any
 ---@field flareWidth? any
 ---@field flashHeaderRows? any
----@field flex? number seen on flow, hscroll, input, list, scroll, stack, text, view
+---@field flex? number seen on flow, hscroll, input, list, scroll, slider, stack, text, view
 ---@field flexBasis? number|string seen on input, stack, view
 ---@field fling? any
 ---@field flips? any
@@ -414,7 +414,7 @@
 ---@field haptic? any
 ---@field haptics? any
 ---@field hardwareEnterSubmits? boolean seen on input
----@field height? number|string seen on hscroll, image, input, list, navigator, player, rive, scroll, stack, swipeFill, text, view
+---@field height? number|string seen on hscroll, image, input, list, navigator, player, rive, scroll, slider, stack, swipeFill, text, view
 ---@field held? any
 ---@field hidden? boolean seen on stack
 ---@field hint? any
@@ -546,7 +546,7 @@
 ---@field maxLength? number seen on input
 ---@field maxLines? number seen on text
 ---@field maxStart? any
----@field maxTrackTint? any
+---@field maxTrackTint? string seen on slider
 ---@field maxWidth? number|string seen on view
 ---@field maxZoom? any
 ---@field measureFontPadding? any
@@ -558,7 +558,7 @@
 ---@field minDate? any
 ---@field minHeight? number|string seen on input, stack, text, view
 ---@field minHeightHold? any
----@field minTrackTint? any
+---@field minTrackTint? string seen on slider
 ---@field minWidth? number|string seen on input, stack, text, view
 ---@field mirror? any
 ---@field mirrored? any
@@ -598,7 +598,7 @@
 ---@field offsetX? any
 ---@field offsetY? any
 ---@field offsets? any
----@field on? table seen on hscroll, image, input, list, navigator, player, scroll, sheet, stack, text, view
+---@field on? table seen on hscroll, image, input, list, navigator, player, scroll, sheet, slider, stack, text, view
 ---@field onTint? any
 ---@field once? any
 ---@field onto? any
@@ -901,7 +901,7 @@
 ---@field statusBarSystem? any
 ---@field stepHaptic? any
 ---@field stepInput? any
----@field steps? any
+---@field steps? number seen on slider
 ---@field stickToEnd? boolean seen on list
 ---@field stickyHeader? boolean seen on view
 ---@field stickyHover? any
@@ -926,7 +926,7 @@
 ---@field systemOverlay? any
 ---@field tabularNumbers? any
 ---@field tap? any
----@field tapToSeek? any
+---@field tapToSeek? boolean seen on slider
 ---@field target? any
 ---@field tension? any
 ---@field text? string seen on text
@@ -949,9 +949,9 @@
 ---@field thickness? any
 ---@field threshold? any
 ---@field throttled? any
----@field thumbImage? any
----@field thumbPressedSize? any
----@field thumbSize? any
+---@field thumbImage? string seen on slider
+---@field thumbPressedSize? number seen on slider
+---@field thumbSize? number seen on slider
 ---@field thumbTint? any
 ---@field tickFormat? any
 ---@field tickFrom? any
@@ -1001,7 +1001,7 @@
 ---@field uri? string seen on image, player
 ---@field url? any
 ---@field user? any
----@field value? string seen on input
+---@field value? number|string seen on input, slider
 ---@field valueRange? any
 ---@field valueSpans? any
 ---@field values? any

@@ -11,7 +11,7 @@ use crate::node::{Node, Prop, Writer};
 use crate::notices::thread_intro;
 use crate::profile;
 use crate::search;
-use crate::server::{channel_icon, channel_rows, grouped, members, rail_item};
+use crate::server::{add_server, channel_icon, channel_rows, grouped, members, rail_item};
 use crate::snapshot::{Channel, Message, Person, Snapshot, View};
 use crate::suggest;
 use crate::text::Writing;
@@ -695,7 +695,7 @@ impl<'a> Composer<'a> {
 
     fn channel_list(&mut self) {
         let tree = self.tree;
-        let Some(list) = named(tree, "channel-list") else {
+        let Some(list) = named(tree, "channel-list").filter(|_| !self.shows_favorites()) else {
             return;
         };
         let header = children(list)
@@ -722,13 +722,15 @@ impl<'a> Composer<'a> {
         let Some(id) = id_of(rail) else {
             return;
         };
-        let in_messages = children(rail).any(|row| {
-            prop(row, "accessibilityId") == "navigation.messages"
-                && row["props"]["accessibilitySelected"] == true
+        let elsewhere = children(rail).any(|row| {
+            let leads_away = prop(row, "accessibilityId") == "navigation.messages"
+                || prop(row, "accessibilityLabel") == "Favorites";
+
+            leads_away && row["props"]["accessibilitySelected"] == true
         });
         let item = self
             .writer
-            .create(&rail_item(&self.snapshot.server, !in_messages));
+            .create(&rail_item(&self.snapshot.server, !elsewhere));
         let mut shown = Vec::new();
         let mut placed = false;
 
@@ -754,6 +756,7 @@ impl<'a> Composer<'a> {
 
         if !placed {
             shown.push(item);
+            shown.push(self.writer.create(&add_server()));
         }
 
         self.writer.children(id, &shown);
@@ -841,6 +844,7 @@ pub fn compose(
     composer.server_pages();
     composer.channel_list();
     composer.rail();
+    composer.recorded_pages();
 
     let touched = composer.touched;
     let bytes = composer.writer.finish();

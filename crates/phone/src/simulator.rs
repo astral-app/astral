@@ -19,14 +19,15 @@ use crate::controls::{self, Controls, first_text};
 use crate::dress;
 use crate::journal::{Cause, Journal};
 use crate::library::Library;
+use crate::pages::{self, Errand, Field, errand};
 use crate::picking::{Picking, ROWS_AT_ONCE, gif_embed, standard_stickers};
 use crate::pictures::Pictures;
 use crate::property_names;
 use crate::rest;
 use crate::routes::{self, ANDROID_CAPTURE, Act, Motion, Pressed, Screen, Touch};
 use crate::server_settings::{
-    CHANNEL, CHANNELS, Deed, MEMBERS, MODERATION, OVERVIEW, PERMISSIONS, ROLE, ROLES, SERVER, deed,
-    drawn, field, merged,
+    CHANNEL, CHANNELS, Deed, MEMBERS, MODERATION, OVERVIEW, PERMISSIONS, ROLE, ROLE_MEMBERS, ROLES,
+    SERVER, deed, drawn, field, merged,
 };
 use crate::session::{Phone, Start};
 use crate::store::Store;
@@ -64,6 +65,7 @@ const POST: &str = "post";
 const DIRECT: &str = "dm";
 const SORTING: &str = "Recently Active";
 const COMPOSER: &str = "composer";
+const CUSTOM_STATUS: u8 = 4;
 const SEARCH: &str = "search";
 const SEARCH_RESULTS: &str = "search.results";
 const SEARCH_PREVIEW: &str = "search.preview";
@@ -200,7 +202,16 @@ pub struct Simulator {
     editing: Option<String>,
     theme: String,
     held_channel: Option<String>,
-    favorites: BTreeSet<String>,
+    favorites: Vec<String>,
+    unfollowed: BTreeSet<String>,
+    browse_query: String,
+    status_text: String,
+    status_draft: Option<String>,
+    own_name: Option<String>,
+    name_draft: Option<String>,
+    role_color: Option<u32>,
+    server_muted: bool,
+    voice_mode: Option<String>,
     picking: Picking,
     reacting: bool,
     reaction: usize,
@@ -337,6 +348,7 @@ fn note_presses<'a>(
         if routes::listens(node, "press")
             || routes::act(&pressed, Touch::Tap).is_some()
             || deed(route, &pressed, &Value::Null).is_some()
+            || errand(route, &pressed).is_some()
             || routes::looks_pressable(node, "press")
         {
             taps.push(id);
@@ -424,7 +436,8 @@ fn note_answers<'a>(
     };
     let acts = routes::may_act(node)
         && (routes::act(&pressed, Touch::Tap).is_some_and(|act| act != Act::Nothing)
-            || deed(route, &pressed, values).is_some());
+            || deed(route, &pressed, values).is_some()
+            || errand(route, &pressed).is_some());
     let answers = acts
         || covers_field(&pressed)
         || above.last().is_some_and(|(_, answers)| *answers)
@@ -551,7 +564,16 @@ impl Simulator {
             editing: None,
             theme: DARK.to_owned(),
             held_channel: None,
-            favorites: BTreeSet::new(),
+            favorites: Vec::new(),
+            unfollowed: BTreeSet::new(),
+            browse_query: String::new(),
+            status_text: String::new(),
+            status_draft: None,
+            own_name: None,
+            name_draft: None,
+            role_color: None,
+            server_muted: false,
+            voice_mode: None,
             picking: Picking::default(),
             reacting: false,
             reaction: 0,
@@ -722,6 +744,15 @@ impl Simulator {
                 .map(|channel| self.menu_of(channel)),
             invited: self.invited.clone(),
             invite_query: self.invite_query.clone(),
+            favorites: self.favorites.clone(),
+            unfollowed: self.unfollowed.iter().cloned().collect(),
+            browse_query: self.browse_query.clone(),
+            status_text: self.status_text.clone(),
+            status_draft: self.status_draft.clone(),
+            own_name: self.own_name.clone(),
+            name_draft: self.name_draft.clone(),
+            server_muted: self.server_muted,
+            voice_mode: self.voice_mode.clone(),
             saved: self.saved.clone(),
             request: self.request.clone(),
             search: Some(self.search.clone()),
@@ -1136,8 +1167,12 @@ impl Simulator {
                 })
                 .flatten();
             let act = routes::act(&pressed, touch);
+            let errand = (touch == Touch::Tap)
+                .then(|| errand(self.route().unwrap_or_default(), &pressed))
+                .flatten();
 
-            if deed.is_none() && act.is_none() && !routes::listens(node, event) {
+            if deed.is_none() && act.is_none() && errand.is_none() && !routes::listens(node, event)
+            {
                 continue;
             }
 
@@ -1146,6 +1181,11 @@ impl Simulator {
             }
 
             if self.deliver_press(*id, event) {
+                return true;
+            }
+
+            if let Some(errand) = errand {
+                self.run(errand);
                 return true;
             }
 
@@ -1379,7 +1419,14 @@ impl Simulator {
             )
             .is_some_and(|outcome| outcome.handled);
 
-        if !handled && self.route().is_some_and(|route| route.starts_with(SERVER)) {
+        let wanted = pages::field(
+            self.route().unwrap_or_default(),
+            label.as_deref().unwrap_or_default(),
+        );
+
+        if let Some(wanted) = wanted.filter(|_| !handled) {
+            self.write_page(wanted, text);
+        } else if !handled && self.route().is_some_and(|route| route.starts_with(SERVER)) {
             self.write_setting(&label.unwrap_or_default(), text);
         } else if !handled {
             self.fill_in(&field, text);
@@ -1474,6 +1521,139 @@ impl Simulator {
             self.channel = id.to_owned();
             self.open(POST);
         }
+    }
+
+    fn write_page(&mut self, field: Field, text: &str) {
+        match field {
+            Field::Browse => text.clone_into(&mut self.browse_query),
+            Field::Status => self.status_draft = Some(text.to_owned()),
+            Field::Name => self.name_draft = Some(text.to_owned()),
+        }
+
+        self.stale = true;
+    }
+
+    fn follow(&mut self, channels: &[String], on: bool) {
+        for channel in channels {
+            if on {
+                self.unfollowed.remove(channel);
+            } else {
+                self.unfollowed.insert(channel.clone());
+            }
+        }
+    }
+
+    fn show_status(&mut self, text: String) {
+        let me = self.server.me.clone();
+        let activities = if text.is_empty() {
+            json!([])
+        } else {
+            json!([{ "type": CUSTOM_STATUS, "name": "Custom Status", "id": "custom", "state": text }])
+        };
+        let status = self.client.snapshot().status(astral_mirror::ME).to_owned();
+        self.server.set_presence(&me, &status, &activities);
+        self.sync();
+        self.status_text = text;
+        self.status_draft = None;
+
+        if self.route() == Some(pages::STATUS) {
+            self.back();
+        }
+    }
+
+    fn run(&mut self, errand: Errand) {
+        match errand {
+            Errand::Follow(channel) => {
+                let on = self.unfollowed.contains(&channel);
+                self.follow(&[channel], on);
+            }
+            Errand::FollowCategory(category) => {
+                let held: Vec<String> = self
+                    .client
+                    .snapshot()
+                    .channels
+                    .iter()
+                    .filter(|channel| channel.parent.as_deref() == Some(category.as_str()))
+                    .map(|channel| channel.id.clone())
+                    .collect();
+                let on = held.iter().any(|channel| self.unfollowed.contains(channel));
+                self.follow(&held, on);
+            }
+            Errand::SaveStatus => {
+                let text = self
+                    .status_draft
+                    .take()
+                    .unwrap_or_else(|| self.status_text.clone());
+                self.show_status(text.trim().to_owned());
+            }
+            Errand::ClearStatusText => self.status_draft = Some(String::new()),
+            Errand::DeleteStatus => self.show_status(String::new()),
+            Errand::SaveProfile => {
+                if let Some(name) = self
+                    .name_draft
+                    .take()
+                    .filter(|name| !name.trim().is_empty())
+                {
+                    self.discord_request(
+                        "PATCH",
+                        "/users/@me",
+                        &json!({ "global_name": name.trim() }),
+                    );
+                    self.own_name = Some(name.trim().to_owned());
+                }
+
+                self.back();
+            }
+            Errand::OpenHas => {
+                self.back();
+                self.open(pages::HAS);
+            }
+            Errand::FilterBy(filter) => {
+                self.back();
+                let filter = if filter.ends_with(':') {
+                    filter.to_owned()
+                } else {
+                    format!("has:{filter}")
+                };
+                let query = format!("{} {filter}", self.search.query);
+                self.search_for(query.trim());
+            }
+            Errand::Color(color) => self.role_color = Some(color),
+            Errand::Visit(page) => {
+                self.open(page);
+            }
+            Errand::Person(person) => self.open_profile(person),
+            Errand::Back => {
+                self.back();
+            }
+            Errand::VoiceMode(mode) => {
+                self.voice_mode = Some(mode);
+                self.back();
+            }
+            Errand::MuteServer => {
+                self.server_muted = !self.server_muted;
+                self.discord_request(
+                    "PATCH",
+                    &format!("/users/@me/guilds/{SERVER_ID}/settings"),
+                    &json!({ "muted": self.server_muted }),
+                );
+            }
+            Errand::ResetSorting => self.controls.choose(SORTING, SORTING),
+            Errand::SaveColor => {
+                self.back();
+
+                if let Some(color) = self.role_color.take() {
+                    self.change_setting("color", json!(color));
+                }
+            }
+            Errand::ResetColor => {
+                self.back();
+                self.role_color = None;
+                self.change_setting("color", json!(0));
+            }
+        }
+
+        self.stale = true;
     }
 
     fn act_on_thread(&mut self, action: &str) {
@@ -2220,7 +2400,7 @@ impl Simulator {
             name: name.unwrap_or_default().to_owned(),
             kind: kind.to_owned(),
             in_group: kind == "group" || peers > 1,
-            favorite: self.favorites.contains(id),
+            favorite: self.favorites.iter().any(|known| known == id),
             muted: self.client.is_muted(id),
             can_invite: allowed & permissions::CREATE_INVITES != 0,
             can_manage: allowed & permissions::MANAGE_CHANNELS != 0,
@@ -2273,8 +2453,10 @@ impl Simulator {
                 self.open(NOTIFICATIONS);
             }
             "favorite" => {
-                if !self.favorites.remove(&id) {
-                    self.favorites.insert(id);
+                if let Some(place) = self.favorites.iter().position(|known| *known == id) {
+                    self.favorites.remove(place);
+                } else {
+                    self.favorites.push(id);
                 }
 
                 self.leave_channel_menu();
@@ -3290,7 +3472,7 @@ impl Simulator {
     fn write_setting(&mut self, label: &str, text: &str) {
         let route = self.route().unwrap_or_default();
 
-        if matches!(route, ROLES | MEMBERS) {
+        if matches!(route, ROLES | MEMBERS | ROLE_MEMBERS) {
             text.clone_into(&mut self.managing.query);
             self.stale = true;
         } else if let Some(field) = field(route, label) {

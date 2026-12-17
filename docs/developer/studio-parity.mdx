@@ -10,8 +10,8 @@ The studio's phone plays the same scenarios as a real one, and `astral parity` c
 
 | Scenario | Compared | Same |
 | --- | --- | --- |
-| Controls | Controls that respond when pressed | 81.09 % |
-| Controls | Controls Discord names that a screen draws | 73.4 % |
+| Controls | Controls that respond when pressed | 85.88 % |
+| Controls | Controls Discord names that a screen draws | 76.06 % |
 | Emoji picker | Discord's nodes, iPhone | 100 % |
 | Open chat | Discord's nodes, iPhone | 100 % |
 | Plugin button | Addon nodes, iPhone | 100 % |
@@ -159,12 +159,14 @@ Every plugin runs on astral's real core while the phone opens each of its screen
 ### Controls that do nothing
 
 - Belongs to a drawer that is closed on every screen: `xp backdrop button`, `xp backdrop header`
+- Belongs to a voice call, which the simulated Discord cannot hold: `panel chat`, `panel drawer handle`, `panel route`, `panel title`, `tile pill #`, `voice invite cta row`, `voice panel toggle controls`, `voice panel tray`, `voice stage`
 - Belongs to the launch pad, which is closed on every screen: `Dismiss`, `unnamed in launch pad frame`
 - Belongs to the signed-in account and its devices, which the simulated Discord does not have: `CheckpointProfileEntrypoint`, `Clips`, `Connected Apps`, `Devices`, `Manage`, `Quests`, `Request all of my data`, `Scan QR Code`, `add friends contact sync find`, `push legacy community alerts`, `push legacy email`, `push legacy highlights`, `settings row account`, `settings row logout`, `sync contacts name`
-- Leads to a purchase, which the studio does not offer: `App Icon`, `Gift Inventory`, `Manage Subscriptions`, `Nitro`, `Orbs balance  2760 orbs`, `Server Boost`, `Shop`, `Wishlist`, `composer gift`, `guild action server_boosts`, `restore subscription`, `tab boost`, `unnamed in tab boost`
-- Leaves Discord for a web page or the system's settings: `What's New`, `build status update`, `connection domain 0`, `connection domain 1`, `connection domain 2`, `connection github 3`, `connection steam 4`, `invite messages`, `push system`, `unnamed in invite messages`
+- Leads to a purchase, which the studio does not offer: `Accent color, selected  #6300d8`, `App Icon`, `Avatar Decoration`, `Change Profile Banner`, `Display Name Styles`, `Gift Inventory`, `Manage Subscriptions`, `Nameplate`, `Nitro`, `Orbs balance  2760 orbs`, `Primary color, selected  #1a8ba3`, `Profile Effect`, `Profile Frame`, `Server Boost`, `Shop`, `Wishlist`, `composer gift`, `guild action server_boosts`, `restore subscription`, `server tag unlock`, `settings appearance theme 123`, `settings appearance theme 99`, `tab boost`, `unnamed in tab boost`
+- Leaves Discord for a web page or the system's settings: `Learn more about Highlights`, `What's New`, `build status update`, `connection domain 0`, `connection domain 1`, `connection domain 2`, `connection github 3`, `connection steam 4`, `invite messages`, `push system`, `unnamed in invite messages`
 - Needs a linked teen account, which the simulated Discord does not have: `family center tabs segment 0`, `family center tabs segment 1`, `family scan qr`
-- Only Discord's own staff see it work: `App Version`, `Bug Reporter`, `Cache Actions`, `Client Info`, `Design System`, `Device Info`, `Send Feedback`, `Show Dev Tools`, `Upload i18n data`, `build status phoenix active`, `external reports clear`, `external reports endpoint`, `external reports reauth`, `external reports test`, `settings build overrides`, `staff find your friends deletion`
+- Only Discord's own staff see it work: `App Version`, `Bug Reporter`, `Cache Actions`, `Client Info`, `Design System`, `Device Info`, `Logs`, `Phoenix`, `Send Feedback`, `Show Dev Tools`, `Typing Indicator`, `Upload i18n data`, `build status phoenix active`, `external reports clear`, `external reports endpoint`, `external reports reauth`, `external reports test`, `settings build overrides`, `staff find your friends deletion`
+- Opens the phone's photo library, which the studio does not have: `Change Avatar or Decoration`, `Create Sticker`, `Upload Emoji`, `Upload Image`, `forum composer media`
 - The picture of a message being forwarded, which cannot be pressed: `forward preview message inert`, `share emoji`
 
 ### Controls no screen draws

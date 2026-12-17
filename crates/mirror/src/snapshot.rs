@@ -57,6 +57,7 @@ pub struct Person {
     pub accent: Option<String>,
     pub group: Option<Group>,
     pub shade: u8,
+    pub roles: Vec<String>,
 }
 
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]
@@ -335,6 +336,15 @@ pub struct View {
     pub channel_menu: Option<ChannelMenu>,
     pub invited: Vec<String>,
     pub invite_query: String,
+    pub favorites: Vec<String>,
+    pub unfollowed: Vec<String>,
+    pub browse_query: String,
+    pub status_text: String,
+    pub status_draft: Option<String>,
+    pub own_name: Option<String>,
+    pub name_draft: Option<String>,
+    pub server_muted: bool,
+    pub voice_mode: Option<String>,
     pub saved: Vec<(String, String)>,
     pub request: Form,
     pub hides_role_mentions: bool,

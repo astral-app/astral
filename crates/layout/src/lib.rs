@@ -602,7 +602,10 @@ impl Builder<'_> {
 
         let children = visible_children(tree);
         let in_flow = children.iter().position(|child| {
-            !is_absolute(child) && !is_hidden(child) && !presentation::is_banner(child)
+            !is_absolute(child)
+                && !is_hidden(child)
+                && !presentation::is_banner(child)
+                && !presentation::is_popover(child)
         });
 
         for (index, child) in children.iter().enumerate() {
@@ -613,12 +616,15 @@ impl Builder<'_> {
             if is_overlay(tree)
                 || presentation::sheet_top(child).is_some()
                 || presentation::is_banner(child)
+                || presentation::is_popover(child)
             {
                 let in_flow = is_overlay(tree) && in_flow == Some(index);
                 let wrapper = overlay_wrapper(self.config, child, in_flow);
                 let built = self.build(child, child_path, Parent::Column, Some(wrapper));
 
-                if presentation::is_banner(child) {
+                if presentation::is_popover(child) {
+                    presentation::pop_in(wrapper, built);
+                } else if presentation::is_banner(child) {
                     presentation::float_in(wrapper, built, child);
                 } else if let Some(top) = presentation::sheet_top(child) {
                     let top = if covered {

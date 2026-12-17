@@ -140,6 +140,23 @@ fn nested_scrollers_point_at_the_one_holding_them() {
 }
 
 #[test]
+fn a_button_without_a_name_becomes_a_target() {
+    let request: Request = serde_json::from_value(json!({
+        "width": 100.0,
+        "height": 100.0,
+        "tree": { "kind": "view", "props": {}, "children": [
+            { "kind": "view", "props": { "height": 30, "role": "button" } },
+            { "kind": "view", "props": { "height": 30, "role": "header" } },
+        ] },
+    }))
+    .expect("request");
+    let drawing = draw(&request.tree, &layout(&request));
+
+    assert_eq!(drawing.targets.len(), 1);
+    assert_eq!(drawing.targets[0].path, "0");
+}
+
+#[test]
 fn pressables_and_inputs_become_targets() {
     let request: Request = serde_json::from_value(json!({
         "width": 100.0,
@@ -542,4 +559,38 @@ fn inspecting_points_at_what_is_seen() {
     };
     assert!(paths(draw(&request.tree, &frames)).is_empty());
     assert_eq!(paths(draw_inspected(&request.tree, &frames)), ["0"]);
+}
+
+#[test]
+fn a_popover_opens_beside_its_button_over_everything() {
+    let request: Request = serde_json::from_value(json!({
+        "width": 400.0,
+        "height": 800.0,
+        "tree": { "kind": "view", "props": { "height": "fill" }, "children": [
+            { "kind": "view", "props": { "width": 400, "height": 40, "align": "end" }, "children": [
+                { "kind": "view", "props": { "width": 40, "height": 40, "role": "button" }, "children": [
+                    { "kind": "popover", "props": {
+                        "minWidth": 220, "background": "#2c2d32ff", "opacity": 0, "offset": 10,
+                        "edgeInset": 12, "placement": "bottom", "align": "auto", "scrim": "#000000cc",
+                    }, "children": [
+                        { "kind": "view", "props": { "height": 300, "accessibilityId": "row" } },
+                    ] },
+                ] },
+            ] },
+            { "kind": "view", "props": { "height": 40, "accessibilityId": "under" } },
+        ] },
+    }))
+    .expect("request");
+    let drawing = draw(&request.tree, &layout(&request));
+    let ids: Vec<Option<&str>> = drawing
+        .targets
+        .iter()
+        .map(|target| target.id.as_deref())
+        .collect();
+    let row = drawing.targets.last().expect("the popover's row");
+
+    assert_eq!(ids, [None, Some("under"), None, Some("row")]);
+    assert!(drawing.targets[2].scrim);
+    assert_eq!(row.frame, [168.0, 50.0, 220.0, 300.0]);
+    assert!(drawing.shapes.iter().any(|shape| shape.frame == row.frame));
 }

@@ -63,7 +63,7 @@ pub fn channel_icon(channel: &Channel) -> &'static str {
     }
 }
 
-fn channel_row(channel: &Channel, selected: bool) -> Node {
+pub fn channel_row(channel: &Channel, selected: bool) -> Node {
     let is_unread = channel.unread && !channel.muted;
     let (tint, color) = if selected || is_unread {
         (ink::PRIMARY, ink::PRIMARY)
@@ -255,4 +255,28 @@ pub fn rail_item(server: &Server, selected: bool) -> Node {
         .set("on", Prop::List(vec!["accessibilityAction".into()]))
         .maybe(selected.then_some(pill))
         .with(mark)
+}
+
+pub fn add_server() -> Node {
+    let plus = icon("ic_mana_circle_plus", 24.0, ink::SUBTLE);
+
+    node("stack")
+        .set("accessibilityId", "navigation.add_server")
+        .set("accessibilityLabel", "Add a Server")
+        .set("accessibilitySelected", false)
+        .set("height", 60.0)
+        .set("width", 72.0)
+        .set("role", "button")
+        .with(
+            node("view")
+                .set("direction", "row")
+                .set("width", 48.0)
+                .set("height", 48.0)
+                .set("margin", [12.0, 6.0, 0.0, 0.0])
+                .set("align", "center")
+                .set("justify", "center")
+                .set("background", ink::TILE)
+                .set("radius", 12.0)
+                .with(plus),
+        )
 }

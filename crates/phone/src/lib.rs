@@ -6,6 +6,7 @@ mod input;
 mod introduced;
 mod journal;
 mod library;
+mod pages;
 mod picking;
 mod pictures;
 mod rest;
