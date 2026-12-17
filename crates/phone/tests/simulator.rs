@@ -2081,3 +2081,132 @@ fn favorites_hold_the_favorited_channels() {
     run.tick();
     assert!(channel_names(&run).is_empty());
 }
+
+#[test]
+fn a_setting_is_chosen_from_a_sheet() {
+    let mut run = server_settings("moderator");
+    run.tap("tab-settings");
+    run.tap("Overview");
+    run.tap("Channel");
+    assert_eq!(run.frame().route, "choice");
+    assert!(run.shows("No System Messages"));
+    run.tap("none");
+    assert_eq!(run.frame().route, "server.overview");
+    assert_eq!(label(&run, "Channel"), "Channel, No System Messages");
+}
+
+#[test]
+fn the_community_language_is_saved_at_once() {
+    let mut run = server_settings("moderator");
+    run.tap("tab-settings");
+    run.tap("Community Settings");
+    run.tap("Primary Language");
+    run.tap("de");
+    assert_eq!(run.frame().route, "server.community");
+    assert_eq!(label(&run, "Primary Language"), "Primary Language, Deutsch");
+}
+
+#[test]
+fn sensitive_media_filters_are_chosen_one_by_one() {
+    let mut run = start(None, "usual");
+    run.simulator.visit("settings.social.filters");
+    run.tick();
+    run.tap("sensitive-gore-guilds");
+    assert!(run.shows("Graphic Media"));
+    assert!(!run.shows("\"accessibilityLabel\":\"Block, \""));
+    run.tap("Show");
+    assert_eq!(
+        label(&run, "sensitive-gore-guilds"),
+        "Messages in server channels, Show"
+    );
+    assert_eq!(
+        label(&run, "sensitive-explicit-guilds"),
+        "Messages in server channels, Blur"
+    );
+}
+
+#[test]
+fn a_channel_moves_to_another_category() {
+    let mut run = server_settings("moderator");
+    run.tap("tab-settings");
+    run.tap("Channels");
+    pressed_by(&mut run, "key", "server-channel:1580000000000001005");
+    run.tap("Category");
+    assert_eq!(run.frame().route, "server.channel.category");
+    assert!(run.shows("Move from "));
+    run.tap("Uncategorized");
+    assert_eq!(run.frame().route, "server.channel");
+    assert_eq!(label(&run, "Category"), "Category, Uncategorized");
+}
+
+#[test]
+fn a_status_says_when_it_clears() {
+    let mut run = start(None, "usual");
+    run.simulator.visit("status");
+    run.tick();
+    run.tap("custom-status-clear-at-row");
+    assert!(run.shows("24 hours (tomorrow at "));
+    run.tap("clear-after-2");
+    run.tap("custom-status-duration-ok");
+    let shown = label(&run, "custom-status-clear-at-row");
+    assert!(shown.starts_with("Clear at, 1 hour ("), "{shown}");
+}
+
+#[test]
+fn the_audit_log_names_the_chosen_action() {
+    let mut run = server_settings("moderator");
+    run.tap("tab-settings");
+    run.tap("Audit Log");
+    run.tap("audit-filters");
+    run.tap("Filter by Action");
+    run.tap("audit-filter-22");
+    assert_eq!(run.frame().route, "server.audit");
+    assert_eq!(
+        label(&run, "audit-filters"),
+        "Search Filters, All Users, Ban Member"
+    );
+}
+
+#[test]
+fn a_profile_is_edited_for_one_server() {
+    let mut run = start(None, "usual");
+    run.simulator.visit("profile.edit");
+    run.tick();
+    run.tap("profile-selector");
+    run.tap("server");
+    assert_eq!(run.frame().route, "profile.edit.server");
+}
+
+#[test]
+fn a_person_is_blocked_from_the_profile_menu() {
+    let mut run = start(None, "usual");
+    let author = run.starting("message.avatar:");
+    run.tap(&author);
+    run.tap("Open User Action menu");
+    assert_eq!(run.frame().route, "profile.menu");
+    pressed_by(&mut run, "accessibilityLabel", "Block");
+    assert_eq!(run.frame().route, "profile");
+    assert!(
+        run.simulator
+            .server()
+            .relationships
+            .values()
+            .any(|relationship| relationship["type"] == 2)
+    );
+}
+
+#[test]
+fn an_event_is_given_a_place() {
+    let mut run = start(None, "usual");
+    run.simulator.visit("events");
+    run.tick();
+    pressed_by(&mut run, "accessibilityLabel", "Create Event");
+    assert_eq!(run.frame().route, "server.event");
+    run.tap("Somewhere Else");
+    assert_eq!(
+        find_props(&run, "Somewhere Else", "accessibilityChecked"),
+        true
+    );
+    run.tap("guild-event-where-close");
+    assert_eq!(run.frame().route, "events");
+}

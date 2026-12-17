@@ -345,6 +345,11 @@ pub struct View {
     pub name_draft: Option<String>,
     pub server_muted: bool,
     pub voice_mode: Option<String>,
+    pub choice: Option<Choice>,
+    pub answers: Vec<(String, String)>,
+    pub clear_after: usize,
+    pub server_profile: bool,
+    pub event_place: Option<String>,
     pub saved: Vec<(String, String)>,
     pub request: Form,
     pub hides_role_mentions: bool,
@@ -354,6 +359,23 @@ pub struct View {
     pub now_ms: i64,
     pub offset_minutes: i64,
     pub sent: Vec<Sent>,
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Choice {
+    pub title: String,
+    pub detail: String,
+    pub options: Vec<ChoiceOption>,
+    pub chosen: String,
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct ChoiceOption {
+    pub id: String,
+    pub name: String,
+    pub icon: String,
 }
 
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]

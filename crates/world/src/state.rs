@@ -630,6 +630,27 @@ impl World {
             }
         }
     }
+
+    pub fn set_ignored(&mut self, user: &str, on: bool) {
+        let known = self.relationships.contains_key(user);
+
+        if !known && !on {
+            return;
+        }
+
+        let event = if known {
+            "RELATIONSHIP_UPDATE"
+        } else {
+            "RELATIONSHIP_ADD"
+        };
+        let relationship = self.relationships.entry(user.to_owned()).or_insert_with(|| {
+            json!({ "id": user, "type": 0, "nickname": null, "since": ids::timestamp(self.now_ms) })
+        });
+        relationship["user_ignored"] = json!(on);
+        let mut sent = relationship.clone();
+        sent["user"] = self.users.get(user).cloned().unwrap_or(Value::Null);
+        self.emit(event, sent);
+    }
 }
 
 pub fn same_emoji(left: &Value, right: &Value) -> bool {

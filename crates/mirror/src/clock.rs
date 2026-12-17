@@ -70,7 +70,7 @@ impl Clock {
         self.local(at).div_euclid(DAY_MS)
     }
 
-    fn time(self, at: i64) -> String {
+    pub fn time(self, at: i64) -> String {
         let minutes = self.local(at).rem_euclid(DAY_MS) / MINUTE_MS;
 
         format!("{:02}:{:02}", minutes / 60, minutes % 60)

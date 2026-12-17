@@ -1,4 +1,5 @@
 mod bridge;
+mod choices;
 mod controls;
 mod device;
 mod dress;

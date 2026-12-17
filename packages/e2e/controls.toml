@@ -210,6 +210,14 @@ named = [
 "settings.family.usage_statistics" = "needs a linked teen account, which the simulated Discord does not have"
 
 [unanswered]
+"Change Avatar" = "opens the phone's photo library, which the studio does not have"
+"Change Server Profile Banner" = "opens the phone's photo library, which the studio does not have"
+"Note" = "does nothing on a phone either"
+"Inactive Timeout" = "does nothing on a phone either until an inactive channel is chosen"
+"Main" = "is the tab already open, so pressing it changes nothing"
+"channel permissions tabs segment 0" = "is the tab already open, so pressing it changes nothing"
+"guild upsell menu #" = "belongs to Discord's live server recommendations, which the simulated Discord does not have"
+"guild upsell preview #" = "belongs to Discord's live server recommendations, which the simulated Discord does not have"
 "App Icon" = "leads to a purchase, which the studio does not offer"
 "App Version" = "only Discord's own staff see it work"
 "Bug Reporter" = "only Discord's own staff see it work"

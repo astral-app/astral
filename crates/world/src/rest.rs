@@ -1068,6 +1068,9 @@ impl World {
                 self.set_relationship(user, None);
                 Some(Ok(Value::Null))
             }
+            ("PUT" | "DELETE", ["relationships", user, "ignore"]) => {
+                Some(self.ignore(user, call.method == "PUT"))
+            }
             ("GET", ["notes", user]) => Some(self.note(user)),
             ("PUT", ["notes", user]) => {
                 let note = text(call.body, "note").to_owned();
@@ -1311,6 +1314,16 @@ impl World {
             _ => 4,
         };
         self.set_relationship(user, Some(kind));
+
+        Ok(Value::Null)
+    }
+
+    fn ignore(&mut self, user: &str, on: bool) -> Answer {
+        if !self.users.contains_key(user) {
+            return Err(unknown(10013, "User"));
+        }
+
+        self.set_ignored(user, on);
 
         Ok(Value::Null)
     }

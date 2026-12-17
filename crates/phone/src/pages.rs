@@ -1,15 +1,30 @@
-use astral_mirror::{FOLLOW, NAME_FIELD, STATUS_FIELD};
+use astral_mirror::{
+    FOLLOW, MAIN_PROFILE, NAME_FIELD, SERVER_PROFILE, STATUS_FIELD, UNCATEGORIZED,
+};
 use serde_json::Value;
 
+use crate::choices::{CHOICE, Question, SHORT_CHOICE, question};
 use crate::routes::{Pressed, id_of};
-use crate::server_settings::ROLE_COLOR;
+use crate::server_settings::{CHANNEL_CATEGORY, ROLE_COLOR};
 
 pub const BROWSE: &str = "server.browse";
 pub const STATUS: &str = "status";
 pub const PROFILE: &str = "profile.edit";
 pub const FILTERS: &str = "search.filters";
+pub const EVENT: &str = "server.event";
+pub const SERVER_PROFILE_PAGE: &str = "profile.edit.server";
+pub const CHOOSE_PROFILE: &str = "profile.choose";
+pub const CLEAR: &str = "status.clear";
+pub const MENU: &str = "profile.menu";
+pub const AUDIT_ACTIONS: &str = "server.audit.actions";
+pub const AUDIT_CHIP: &str = "audit-filters";
+const RULE_ID: &str = "1580000000000003005";
+const MENTION_RULE: &str = "automod-5-";
 pub const HAS: &str = "search.has";
 const CATEGORY: &str = "category-";
+const MOVE_TO: &str = "move-to-";
+const CLEAR_DONE: &str = "custom-status-duration-ok";
+pub const CLEAR_ROW: &str = "custom-status-clear-at-row";
 const FROM_ROW: &str = "menu-row-0";
 const HAS_ROW: &str = "menu-row-2";
 const KINDS: [&str; 9] = [
@@ -34,10 +49,39 @@ pub enum Errand {
     VoiceMode(String),
     MuteServer,
     ResetSorting,
+    Ask(&'static Question),
+    Answer(String),
+    ClearAfter(usize),
+    ChooseProfile(bool),
+    MoveTo(Option<String>),
+    AuditAction(String),
+    EventPlace(String),
+    ProfileMenu(MenuRow),
+    CopyText(&'static str),
     Back,
 }
 
-const LINKS: [(&str, &str, &str); 6] = [
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MenuRow {
+    Link,
+    Info,
+    Ignore,
+    Block,
+}
+
+const LINKS: [(&str, &str, &str); 18] = [
+    ("servers", "Add a Server", "servers.add"),
+    ("home", "Add a Server", "servers.add"),
+    ("dms", "Add a Server", "servers.add"),
+    ("favorites", "Add a Server", "servers.add"),
+    ("servers", "Favorites", "favorites"),
+    ("servers.add", "Favorites", "favorites"),
+    ("events", "Create Event", EVENT),
+    ("profile", "Edit Per-server Profile", SERVER_PROFILE_PAGE),
+    ("profile", "Open User Action menu", MENU),
+    ("server.channels", "Reorder", "server.channels.reorder"),
+    ("server.audit", "Filter", "server.audit.filters"),
+    ("server.audit.filters", "Filter by Action", AUDIT_ACTIONS),
     ("dms", "Favorites", "favorites"),
     ("home", "Favorites", "favorites"),
     ("you", "Edit Profile", PROFILE),
@@ -86,7 +130,45 @@ fn color(pressed: &Pressed<'_>) -> Option<Errand> {
 pub fn errand(route: &str, pressed: &Pressed<'_>) -> Option<Errand> {
     let id = id_of(pressed.node);
 
+    if let Some(question) = question(route, id) {
+        return Some(Errand::Ask(question));
+    }
+
     match (route, label(pressed)) {
+        (CHOICE | SHORT_CHOICE, _) => (!id.is_empty()).then(|| Errand::Answer(id.to_owned())),
+        (STATUS, _) if id == CLEAR_ROW => Some(Errand::Visit(CLEAR)),
+        ("linked.roles", "Close") | (EVENT, "Close") => Some(Errand::Back),
+        (CLEAR, _) if id == CLEAR_DONE => Some(Errand::Back),
+        (CLEAR, _) => id
+            .strip_prefix("clear-after-")
+            .and_then(|place| place.parse().ok())
+            .map(Errand::ClearAfter),
+        (PROFILE | SERVER_PROFILE_PAGE, _) if id == "profile-selector" => {
+            Some(Errand::Visit(CHOOSE_PROFILE))
+        }
+        (CHOOSE_PROFILE, _) => matches!(id, MAIN_PROFILE | SERVER_PROFILE)
+            .then(|| Errand::ChooseProfile(id == SERVER_PROFILE)),
+        (CHANNEL_CATEGORY, _) if id == UNCATEGORIZED => Some(Errand::MoveTo(None)),
+        (CHANNEL_CATEGORY, _) => id
+            .strip_prefix(MOVE_TO)
+            .map(|category| Errand::MoveTo(Some(category.to_owned()))),
+        ("server.automod", _) if id.starts_with(MENTION_RULE) => {
+            Some(Errand::Visit("server.automod.rule"))
+        }
+        ("server.audit", _) if id == AUDIT_CHIP => Some(Errand::Visit("server.audit.filters")),
+        (AUDIT_ACTIONS, name) if id.starts_with("audit-filter-") => {
+            Some(Errand::AuditAction(name.trim_end_matches(", ").to_owned()))
+        }
+        ("server.automod.rule", "Copy AutoMod Rule ID") => Some(Errand::CopyText(RULE_ID)),
+        (EVENT, _) => matches!(id, "Voice Channel" | "Somewhere Else")
+            .then(|| Errand::EventPlace(id.to_owned())),
+        (MENU, name) => Some(Errand::ProfileMenu(match name {
+            "Copy Link" => MenuRow::Link,
+            "Copy User Info" => MenuRow::Info,
+            "Ignore" => MenuRow::Ignore,
+            "Block" => MenuRow::Block,
+            _ => return None,
+        })),
         (BROWSE, _) => followed(id),
         (STATUS, "Save") => Some(Errand::SaveStatus),
         (STATUS, "Clear") => Some(Errand::ClearStatusText),

@@ -408,5 +408,6 @@ impl Composer<'_> {
         self.profile_editor();
         self.server_mute();
         self.voice_mode();
+        self.choices();
     }
 }
