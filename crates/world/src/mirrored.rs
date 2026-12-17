@@ -7,7 +7,7 @@ use astral_mirror::{
 use serde_json::{Value, json};
 
 use crate::ids;
-use crate::permissions::{MANAGE_THREADS, MEMBER, SEND_IN_THREADS, SEND_MESSAGES};
+use crate::permissions::{MANAGE_THREADS, MEMBER, SEND_IN_THREADS, SEND_MESSAGES, VIEW_CHANNEL};
 use crate::state::{
     ANNOUNCEMENT, CATEGORY, FORUM, FRIEND, Guild, PUBLIC_THREAD, TEXT, VOICE, World, is_thread,
     text,
@@ -791,6 +791,12 @@ impl World {
                 boost_tier: guild.properties["premium_tier"]
                     .as_u64()
                     .and_then(|tier| u8::try_from(tier).ok()),
+                about: guild.properties["description"]
+                    .as_str()
+                    .filter(|about| !about.is_empty())
+                    .map(str::to_owned),
+                allowed: self.guild_permissions(&self.me, SERVER_ID),
+                rank: self.rank(guild),
             },
             channels,
             people: guild
@@ -807,6 +813,12 @@ impl World {
                         Role {
                             name: text(role, "name").to_owned(),
                             color: role["color"].as_u64().and_then(color_text),
+                            position: role["position"].as_i64().unwrap_or_default(),
+                            holders: guild
+                                .members
+                                .values()
+                                .filter(|member| wears(member, id))
+                                .count(),
                         },
                     )
                 })
@@ -824,6 +836,25 @@ impl World {
                 .map(|(id, presence)| (self.shown_as(id), text(presence, "status").to_owned()))
                 .collect(),
         }
+    }
+
+    fn rank(&self, guild: &Guild) -> i64 {
+        if guild.properties["owner_id"] == self.me.as_str() {
+            return i64::MAX;
+        }
+
+        guild
+            .roles
+            .iter()
+            .filter(|(id, _)| {
+                guild
+                    .members
+                    .get(&self.me)
+                    .is_some_and(|member| wears(member, id))
+            })
+            .filter_map(|(_, role)| role["position"].as_i64())
+            .max()
+            .unwrap_or_default()
     }
 
     fn shown_thread(&self, thread: &Value) -> Thread {
@@ -875,8 +906,25 @@ impl World {
                 .flatten()
                 .map(tag_of)
                 .collect(),
+            private: is_private(channel),
         }
     }
+}
+
+fn wears(member: &Value, role: &str) -> bool {
+    member["roles"]
+        .as_array()
+        .is_some_and(|roles| roles.iter().any(|own| own == role))
+}
+
+fn is_private(channel: &Value) -> bool {
+    channel["permission_overwrites"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|overwrite| overwrite["id"] == channel["guild_id"])
+        .filter_map(|overwrite| overwrite["deny"].as_str()?.parse::<u64>().ok())
+        .any(|denied| denied & VIEW_CHANNEL != 0)
 }
 
 fn tag_of(tag: &Value) -> Tag {
@@ -964,7 +1012,7 @@ fn server_json(server: &Server) -> Value {
         "icon": server.icon.as_deref().and_then(hash_in),
         "banner": null,
         "splash": null,
-        "description": null,
+        "description": server.about,
         "owner_id": OWNER,
         "features": if server.community { json!(["COMMUNITY"]) } else { json!([]) },
         "premium_tier": server.boost_tier,
@@ -977,6 +1025,9 @@ fn server_json(server: &Server) -> Value {
         "vanity_url_code": null,
         "rules_channel_id": null,
         "system_channel_id": null,
+        "system_channel_flags": 0,
+        "premium_progress_bar_enabled": false,
+        "nsfw": false,
         "max_stage_video_channel_users": 50,
     })
 }

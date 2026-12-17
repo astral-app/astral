@@ -5,6 +5,7 @@ mod library;
 mod pictures;
 mod rest;
 mod routes;
+mod server_settings;
 mod session;
 mod simulator;
 mod store;

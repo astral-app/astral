@@ -6,12 +6,12 @@ use astral_core::lua::plugins::storage::Storage;
 use astral_core::wire::ids::wire_set_current_channel;
 use astral_guest::Payload;
 use astral_mirror::{
-    Form, Forwarding, Gathering, ME, Order, Person, Profile, SERVER_ID, Search, Snapshot, View,
-    opening_channel, suggested_thread_name,
+    Form, Forwarding, Gathering, ME, Managing, Order, Person, Profile, SERVER_ID, Search, Snapshot,
+    View, opening_channel, suggested_thread_name,
 };
 use astral_world::{Act as Doing, Response, Scene, World};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::bridge::Ask;
 use crate::controls::Controls;
@@ -20,6 +20,10 @@ use crate::pictures::Pictures;
 use crate::property_names;
 use crate::rest;
 use crate::routes::{self, Act, Motion, Pressed, Screen, Touch};
+use crate::server_settings::{
+    CHANNEL, CHANNELS, Deed, MEMBERS, MODERATION, OVERVIEW, PERMISSIONS, ROLE, ROLES, SERVER, deed,
+    drawn, field, merged,
+};
 use crate::session::{Phone, Start};
 use crate::store::Store;
 use crate::suggest::{self, Asked};
@@ -175,6 +179,7 @@ pub struct Simulator {
     forwarding: Forwarding,
     gathering: Gathering,
     tags: Vec<String>,
+    managing: Subject,
     pressed: Option<String>,
     collapsed: BTreeSet<String>,
     signed_in: bool,
@@ -329,6 +334,14 @@ fn channel_link(url: &str) -> Option<(String, Option<String>)> {
     Some((parts.next()?, parts.next()))
 }
 
+#[derive(Default)]
+struct Subject {
+    channel: String,
+    role: String,
+    query: String,
+    changes: Map<String, Value>,
+}
+
 impl Simulator {
     pub fn start(setup: Setup, ask: Ask) -> Result<Simulator, String> {
         let server = world_of(&setup);
@@ -379,6 +392,7 @@ impl Simulator {
             forwarding: Forwarding::default(),
             gathering: Gathering::default(),
             tags: Vec::new(),
+            managing: Subject::default(),
             pressed: None,
             collapsed: BTreeSet::new(),
             signed_in: setup.me.is_some(),
@@ -454,6 +468,8 @@ impl Simulator {
             forwarding: self.forwarding.clone(),
             gathering: self.gathering.clone(),
             tags: self.tags.clone(),
+            managing: self.shown_settings(),
+            collapsed: self.collapsed.iter().cloned().collect(),
             suggested: suggest::suggested(&self.draft, snapshot, &self.commands),
             search: Some(self.search.clone()),
             order: match self.controls.chosen(SORTING) {
@@ -476,6 +492,11 @@ impl Simulator {
 
     fn snapshot(&self) -> Snapshot {
         let mut snapshot = self.client.snapshot();
+
+        if self.route() == Some(CHANNELS) {
+            return snapshot;
+        }
+
         snapshot.channels.retain(|channel| {
             channel
                 .parent
@@ -518,6 +539,10 @@ impl Simulator {
         self.pictures.resolve(&mut tree);
 
         self.controls.draw(&mut tree);
+
+        if stop.screen.route.starts_with(SERVER) {
+            drawn(&self.settings_shown()).draw(&mut tree);
+        }
 
         if !self.slid.is_empty() {
             show_slid(&mut tree, &self.slid);
@@ -679,6 +704,14 @@ impl Simulator {
         }
 
         let left = self.stack.pop();
+
+        if left
+            .is_some_and(|stop| matches!(stop.screen.route, OVERVIEW | CHANNEL | ROLE | MODERATION))
+        {
+            self.managing.changes.clear();
+        }
+
+        self.managing.query.clear();
         let in_place = matches!(self.route(), Some(CHAT | FORUM));
 
         if left.is_some_and(|stop| matches!(stop.screen.route, POST | CHAT))
@@ -730,9 +763,18 @@ impl Simulator {
                 node,
                 above: &above,
             };
+            let deed = (touch == Touch::Tap)
+                .then(|| {
+                    deed(
+                        self.route().unwrap_or_default(),
+                        &pressed,
+                        &self.settings_shown(),
+                    )
+                })
+                .flatten();
             let act = routes::act(&pressed, touch);
 
-            if act.is_none() && !routes::listens(node, event) {
+            if deed.is_none() && act.is_none() && !routes::listens(node, event) {
                 continue;
             }
 
@@ -741,6 +783,11 @@ impl Simulator {
             }
 
             if self.deliver_press(*id, event) {
+                return true;
+            }
+
+            if let Some(deed) = deed {
+                self.manage(deed);
                 return true;
             }
 
@@ -858,6 +905,13 @@ impl Simulator {
             }
         }
 
+        let label = self.phone.tree().and_then(|tree| {
+            let found = locate(&tree, i64::from(node), &mut Vec::new())?;
+
+            found["props"]["accessibilityLabel"]
+                .as_str()
+                .map(str::to_owned)
+        });
         self.typed += 1;
         let handled = self
             .phone
@@ -868,7 +922,9 @@ impl Simulator {
             )
             .is_some_and(|outcome| outcome.handled);
 
-        if !handled {
+        if !handled && self.route().is_some_and(|route| route.starts_with(SERVER)) {
+            self.write_setting(&label.unwrap_or_default(), text);
+        } else if !handled {
             self.fill_in(&field, text);
         }
 
@@ -2196,5 +2252,168 @@ impl Simulator {
                 "name": message["author"]["global_name"].as_str().or_else(|| message["author"]["username"].as_str()),
             })).collect::<Vec<_>>(),
         })
+    }
+}
+
+impl Simulator {
+    fn settings_base(&self) -> Value {
+        let guild = self.client.guilds.get(SERVER_ID);
+
+        match self.route() {
+            Some(CHANNEL) => self
+                .client
+                .channels
+                .get(&self.managing.channel)
+                .cloned()
+                .unwrap_or_default(),
+            Some(ROLE | PERMISSIONS) => guild
+                .and_then(|guild| guild.roles.get(&self.managing.role))
+                .cloned()
+                .unwrap_or_default(),
+            _ => guild
+                .map(|guild| guild.properties.clone())
+                .unwrap_or_default(),
+        }
+    }
+
+    fn settings_shown(&self) -> Value {
+        merged(&self.settings_base(), &self.managing.changes)
+    }
+
+    fn shown_settings(&self) -> Managing {
+        if !self.route().is_some_and(|route| route.starts_with(SERVER)) {
+            return Managing::default();
+        }
+
+        Managing {
+            channel: self.managing.channel.clone(),
+            role: self.managing.role.clone(),
+            query: self.managing.query.clone(),
+            values: self.settings_shown(),
+            changed: !self.managing.changes.is_empty(),
+        }
+    }
+
+    fn change_setting(&mut self, field: &str, value: Value) {
+        if self.settings_base()[field] == value {
+            self.managing.changes.remove(field);
+        } else {
+            self.managing.changes.insert(field.to_owned(), value);
+        }
+
+        self.stale = true;
+    }
+
+    fn write_setting(&mut self, label: &str, text: &str) {
+        let route = self.route().unwrap_or_default();
+
+        if matches!(route, ROLES | MEMBERS) {
+            text.clone_into(&mut self.managing.query);
+            self.stale = true;
+        } else if let Some(field) = field(route, label) {
+            self.change_setting(field, json!(text));
+        }
+    }
+
+    fn save_settings(&mut self) {
+        let changes = Value::Object(std::mem::take(&mut self.managing.changes));
+        let path = match self.route() {
+            Some(CHANNEL) => format!("/channels/{}", self.managing.channel),
+            Some(ROLE | PERMISSIONS) => {
+                format!("/guilds/{SERVER_ID}/roles/{}", self.managing.role)
+            }
+            _ => format!("/guilds/{SERVER_ID}"),
+        };
+        self.discord_request("PATCH", &path, &changes);
+        self.stale = true;
+    }
+
+    fn manage_role(&mut self, role: &str) {
+        self.managing.changes.clear();
+
+        if role.is_empty() {
+            SERVER_ID.clone_into(&mut self.managing.role);
+            self.open(PERMISSIONS);
+        } else {
+            role.clone_into(&mut self.managing.role);
+            self.open(ROLE);
+        }
+    }
+
+    fn manage(&mut self, deed: Deed) {
+        match deed {
+            Deed::Open(route) => {
+                self.open(route);
+            }
+            Deed::Back => {
+                self.back();
+            }
+            Deed::Channel(channel) => {
+                self.managing.changes.clear();
+                self.managing.channel = channel;
+                self.open(CHANNEL);
+            }
+            Deed::Role(role) => self.manage_role(&role),
+            Deed::NewRole => {
+                let made = self
+                    .discord_request(
+                        "POST",
+                        &format!("/guilds/{SERVER_ID}/roles"),
+                        &json!({ "name": "new role" }),
+                    )
+                    .filter(|answer| answer.status < 300)
+                    .and_then(|answer| serde_json::from_slice::<Value>(&answer.body).ok());
+
+                if let Some(id) = made.and_then(|role| role["id"].as_str().map(str::to_owned)) {
+                    self.manage_role(&id);
+                }
+            }
+            Deed::DeleteRole => {
+                let path = format!("/guilds/{SERVER_ID}/roles/{}", self.managing.role);
+                let gone = self
+                    .discord_request("DELETE", &path, &Value::Null)
+                    .is_some_and(|answer| answer.status < 300);
+
+                if gone {
+                    self.back();
+                }
+            }
+            Deed::Set(field, value) => self.change_setting(field, value),
+            Deed::Save => self.save_settings(),
+            Deed::MarkRead => {
+                let unread: Vec<(String, String)> = self
+                    .client
+                    .channels
+                    .iter()
+                    .filter(|(id, channel)| {
+                        channel["guild_id"] == SERVER_ID && self.client.unread(id)
+                    })
+                    .filter_map(|(id, channel)| {
+                        Some((id.clone(), channel["last_message_id"].as_str()?.to_owned()))
+                    })
+                    .collect();
+
+                for (channel, newest) in unread {
+                    self.discord_request(
+                        "POST",
+                        &format!("/channels/{channel}/messages/{newest}/ack"),
+                        &json!({ "token": null }),
+                    );
+                }
+
+                self.back();
+            }
+            Deed::CopyId => {
+                self.copy(SERVER_ID);
+                self.back();
+            }
+            Deed::CopyIcon => {
+                if let Some(icon) = self.client.snapshot().server.icon {
+                    self.copy(&icon);
+                }
+
+                self.back();
+            }
+        }
     }
 }

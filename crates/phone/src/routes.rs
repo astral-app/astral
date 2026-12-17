@@ -35,7 +35,7 @@ const fn screen(
 const PUSH: Option<Motion> = Some(Motion::Push);
 const SHEET: Option<Motion> = Some(Motion::Sheet);
 
-pub const SCREENS: [Screen; 45] = [
+pub const SCREENS: [Screen; 55] = [
     screen("home", "flow", 14, None),
     screen("dms", "social", 193, None),
     screen("dm", "social", 202, PUSH),
@@ -81,11 +81,22 @@ pub const SCREENS: [Screen; 45] = [
     screen("settings.chat", "pages", 48, PUSH),
     screen("settings.notifications", "pages", 50, PUSH),
     screen("settings.advanced", "pages", 52, PUSH),
+    screen("server", "more", 17, SHEET),
+    screen("server.settings", "more", 18, SHEET),
+    screen("server.overview", "more", 19, PUSH),
+    screen("server.channels", "more", 23, PUSH),
+    screen("server.channel", "more", 24, SHEET),
+    screen("server.roles", "more", 29, PUSH),
+    screen("server.role", "more", 30, PUSH),
+    screen("server.permissions", "more", 31, PUSH),
+    screen("server.members", "more", 38, PUSH),
+    screen("server.moderation", "more", 41, PUSH),
 ];
 
 const SEARCH: &str = "search-screen";
 const DETAILS: &str = "channel.details";
-const KEYED: [&str; 6] = [
+const KEYED: [&str; 7] = [
+    "server-channel:",
     "forum-tag:",
     "group-pick:",
     "forum-post:",

@@ -48,6 +48,7 @@ pub struct Guild {
     pub approximate_member_count: u64,
     pub approximate_presence_count: u64,
     pub premium_tier: u8,
+    pub description: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -299,6 +300,7 @@ pub struct MirroredServer {
     pub online: u64,
     pub community: bool,
     pub boost_tier: Option<u8>,
+    pub about: Option<String>,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -596,6 +598,7 @@ pub fn server(guild: &Guild) -> MirroredServer {
         online: guild.approximate_presence_count,
         community: guild.features.iter().any(|feature| feature == "COMMUNITY"),
         boost_tier: Some(guild.premium_tier),
+        about: guild.description.clone(),
     }
 }
 

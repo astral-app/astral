@@ -1133,3 +1133,76 @@ fn a_discord_link_opens_inside_the_app() {
             == 1
     );
 }
+
+fn server_settings(scene: &str) -> Run {
+    let mut run = start(None, scene);
+    run.simulator.back();
+    run.tick();
+    run.tap("guild.menu");
+    assert_eq!(run.frame().route, "server");
+
+    run
+}
+
+#[test]
+fn a_member_sees_only_the_server_rows_they_may_use() {
+    let mut run = server_settings("usual");
+    assert!(run.shows("Mark As Read") && run.shows("Leave Server"));
+    assert!(!run.shows("Create Category") && !run.shows("Resume your server setup"));
+    run.tap("Copy Server ID");
+    assert!(
+        run.effects
+            .iter()
+            .any(|effect| effect["text"] == "1575508337838006282")
+    );
+}
+
+#[test]
+fn a_moderator_renames_the_server_and_a_channel() {
+    let mut run = server_settings("moderator");
+    run.tap("tab-settings");
+    assert_eq!(run.frame().route, "server.settings");
+    run.tap("Overview");
+    assert_eq!(run.frame().route, "server.overview");
+    let name = labelled(&run, "Server Name");
+    run.simulator.type_into(name, "orbit");
+    run.tick();
+    run.tap("Save");
+    run.simulator.back();
+    run.tick();
+    assert!(run.shows("orbit"));
+
+    run.tap("Channels");
+    pressed_by(&mut run, "key", "server-channel:1580000000000001005");
+    assert_eq!(run.frame().route, "server.channel");
+    let name = labelled(&run, "Channel Name");
+    run.simulator.type_into(name, "renamed");
+    run.tick();
+    run.tap("Save");
+    run.simulator.back();
+    run.tick();
+    assert!(run.shows("renamed"));
+}
+
+#[test]
+fn a_moderator_changes_what_a_role_may_do() {
+    let mut run = server_settings("moderator");
+    run.tap("tab-settings");
+    run.tap("Roles");
+    assert!(run.shows("Roles – "));
+    run.tap("Create Role");
+    assert_eq!(run.frame().route, "server.role");
+    let name = labelled(&run, "Role name");
+    run.simulator.type_into(name, "Helpers");
+    run.tick();
+    run.tap("Save");
+    run.tap("role-tab-permissions");
+    assert_eq!(run.frame().route, "server.permissions");
+    run.tap("perm");
+    run.tap("Save");
+    run.simulator.back();
+    run.tick();
+    run.simulator.back();
+    run.tick();
+    assert!(run.shows("Helpers"));
+}

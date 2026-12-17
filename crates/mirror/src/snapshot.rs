@@ -1,5 +1,6 @@
 use serde::Deserialize;
-use std::collections::BTreeMap;
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(default)]
@@ -10,6 +11,9 @@ pub struct Server {
     pub online: u64,
     pub community: bool,
     pub boost_tier: Option<u8>,
+    pub about: Option<String>,
+    pub allowed: u64,
+    pub rank: i64,
 }
 
 #[derive(Deserialize, Clone, Debug, Default, PartialEq, Eq)]
@@ -31,6 +35,7 @@ pub struct Channel {
     pub topic: Option<String>,
     pub writable: bool,
     pub tags: Vec<Tag>,
+    pub private: bool,
 }
 
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]
@@ -64,6 +69,8 @@ pub struct Group {
 pub struct Role {
     pub name: String,
     pub color: Option<String>,
+    pub position: i64,
+    pub holders: usize,
 }
 
 #[derive(Deserialize, Clone, Debug, Default)]
@@ -285,6 +292,16 @@ pub struct Profile {
 
 #[derive(Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(default)]
+pub struct Managing {
+    pub channel: String,
+    pub role: String,
+    pub query: String,
+    pub values: Value,
+    pub changed: bool,
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
 pub struct View {
     pub me: Option<Profile>,
     pub draft: Option<String>,
@@ -301,6 +318,8 @@ pub struct View {
     pub forwarding: Forwarding,
     pub gathering: Gathering,
     pub tags: Vec<String>,
+    pub managing: Managing,
+    pub collapsed: BTreeSet<String>,
     pub suggested: Suggested,
     pub search: Option<Search>,
     pub order: Order,

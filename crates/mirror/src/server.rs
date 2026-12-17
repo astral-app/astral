@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use crate::ink;
 use crate::node::{Node, Prop, node};
 use crate::snapshot::{Channel, Server, Snapshot};
@@ -44,6 +46,11 @@ pub fn members(server: &Server) -> String {
 
 pub fn channel_icon(channel: &Channel) -> &'static str {
     match channel.kind.as_str() {
+        "announcement" if channel.private => "ic_mana_announcements_lock",
+        "voice" if channel.private => "ic_mana_voice_lock",
+        "stage" if channel.private => "ic_mana_stage_lock",
+        "forum" if channel.private => "ic_mana_forum_lock",
+        "text" if channel.private => "ic_mana_text_lock",
         "announcement" => "ic_mana_announcements",
         "voice" => "ic_mana_voice_normal",
         "stage" => "ic_mana_stage",
@@ -95,7 +102,13 @@ fn channel_row(channel: &Channel, selected: bool) -> Node {
         .with(row)
 }
 
-fn category_row(category: &Channel) -> Node {
+fn category_row(category: &Channel, collapsed: bool) -> Node {
+    let arrow = if collapsed {
+        "ic_mana_chevron_small_right"
+    } else {
+        "ic_mana_chevron_small_down"
+    };
+
     node("view")
         .set("align", "stretch")
         .set("padding", [0.0, 12.0, 0.0, 4.0])
@@ -103,7 +116,7 @@ fn category_row(category: &Channel) -> Node {
         .set("width", "fill")
         .with(
             node("view")
-                .set("accessibilityExpanded", true)
+                .set("accessibilityExpanded", !collapsed)
                 .set(
                     "accessibilityId",
                     format!("navigation.category:{}", category.id),
@@ -118,10 +131,7 @@ fn category_row(category: &Channel) -> Node {
                 .set("width", "fill")
                 .on(&["press", "longPress"])
                 .with(exact(&category.name, 14.0, 600, 22.0, ink::SUBTLE).set("shrink", true))
-                .with(
-                    icon("ic_mana_chevron_small_down", 12.0, ink::SUBTLE)
-                        .set("margin", [4.0, 0.0, 0.0, 0.0]),
-                ),
+                .with(icon(arrow, 12.0, ink::SUBTLE).set("margin", [4.0, 0.0, 0.0, 0.0])),
         )
 }
 
@@ -162,10 +172,14 @@ fn boost_rows(tier: u8) -> [Node; 2] {
     ]
 }
 
-pub fn channel_rows(snapshot: &Snapshot, selected: &str) -> Vec<Node> {
+pub fn channel_rows(
+    snapshot: &Snapshot,
+    selected: &str,
+    collapsed: &BTreeSet<String>,
+) -> Vec<Node> {
     let channels = snapshot.channels.iter().map(|channel| {
         if channel.kind == "category" {
-            category_row(channel)
+            category_row(channel, collapsed.contains(&channel.id))
         } else {
             channel_row(channel, channel.id == selected)
         }

@@ -21,6 +21,7 @@ mod profile;
 mod reactions;
 mod search;
 mod server;
+mod server_settings;
 mod snapshot;
 mod suggest;
 mod text;
@@ -30,8 +31,9 @@ pub use compose::{ME, compose, opening_channel};
 pub use new_thread::suggested as suggested_thread_name;
 pub use search::{Tab, tabs};
 pub use server::SERVER_ID;
+pub use server_settings::COOLDOWNS;
 pub use snapshot::{
     Channel, Command, CommandGroup, Direct, Embed, File, Form, Forwarding, Friend, Gathering,
-    Group, Message, NamedEmoji, Notice, Order, Person, Picture, Profile, Reaction, Reply, Role,
-    Search, Sent, Server, ServerTag, Snapshot, Sticker, Suggested, Tag, Thread, View,
+    Group, Managing, Message, NamedEmoji, Notice, Order, Person, Picture, Profile, Reaction, Reply,
+    Role, Search, Sent, Server, ServerTag, Snapshot, Sticker, Suggested, Tag, Thread, View,
 };

@@ -700,7 +700,7 @@ impl<'a> Composer<'a> {
             .find(|row| all(row, &|_| true).len() == 2 && of_kind(row, "text").is_empty())
             .filter(|_| self.snapshot.server.boost_tier.is_none())
             .and_then(id_of);
-        let rows = channel_rows(self.snapshot, &self.view.channel);
+        let rows = channel_rows(self.snapshot, &self.view.channel, &self.view.collapsed);
 
         self.fill(list, header.into_iter().chain(divider).collect(), &rows);
     }
@@ -807,6 +807,7 @@ pub fn compose(
     composer.forward_sheet();
     composer.thread_form();
     composer.server_header();
+    composer.server_pages();
     composer.channel_list();
     composer.rail();
 
