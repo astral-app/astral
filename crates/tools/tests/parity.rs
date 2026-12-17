@@ -1,0 +1,121 @@
+use astral_tools::parity::{
+    Accepted, Shown, compare_astral, compare_discord, masked, shown, unstarted_plugins,
+};
+use serde_json::{Value, json};
+
+fn node(id: i64, identifier: &str, props: Value, children: &[Value]) -> Value {
+    let mut props = props;
+
+    if !identifier.is_empty() {
+        props["accessibilityId"] = json!(identifier);
+    }
+
+    json!({ "id": id, "kind": "view", "props": props, "children": children })
+}
+
+fn screen(width: i64, title: &str) -> Shown {
+    let page = node(
+        2_046_820_352,
+        "",
+        json!({}),
+        &[node(
+            2_046_820_353,
+            "astral.sheet.6.1",
+            json!({ "text": title }),
+            &[],
+        )],
+    );
+    let composer = node(
+        7,
+        "composer",
+        json!({ "width": width, "text": "private words" }),
+        &[],
+    );
+    let row = node(
+        8,
+        "navigation.channel:709062739581992971",
+        json!({ "height": 40 }),
+        &[],
+    );
+    let friend = node(9, "connection-github-3", json!({ "height": 4 }), &[]);
+
+    shown(1, &node(1, "", json!({}), &[composer, row, friend, page]))
+}
+
+#[test]
+fn long_numbers_are_masked() {
+    assert_eq!(
+        masked("navigation.channel:709062739581992971"),
+        "navigation.channel:#"
+    );
+    assert_eq!(
+        masked("xp-tabs-control:segment:0"),
+        "xp-tabs-control:segment:0"
+    );
+}
+
+#[test]
+fn a_recording_keeps_no_personal_text() {
+    let text = serde_json::to_string(&screen(40, "Probe")).unwrap();
+
+    assert!(!text.contains("private words"));
+    assert!(!text.contains("709062739581992971"));
+    assert!(!text.contains("connection-github"));
+    assert!(text.contains("navigation.channel:#"));
+    assert!(text.contains("astral.sheet.#.1"));
+}
+
+#[test]
+fn the_same_screen_scores_full_marks() {
+    let (phone, studio) = (screen(40, "Probe"), screen(40, "Probe"));
+    let accepted = Accepted::default();
+
+    assert!((compare_astral(&phone, &studio, &accepted).percent() - 100.0).abs() < f64::EPSILON);
+    assert!((compare_discord(&phone, &studio, &accepted).percent() - 100.0).abs() < f64::EPSILON);
+}
+
+#[test]
+fn differences_lower_the_score_and_are_named() {
+    let (phone, studio) = (screen(40, "Probe"), screen(32, "Prob"));
+    let accepted = Accepted::default();
+
+    assert_eq!(
+        compare_discord(&phone, &studio, &accepted).differences,
+        ["composer width: phone 40, studio 32"]
+    );
+    assert_eq!(
+        compare_astral(&phone, &studio, &accepted).differences.len(),
+        1
+    );
+}
+
+#[test]
+fn an_accepted_difference_does_not_count() {
+    let accepted: Accepted = toml::from_str(
+        "[[difference]]\ncontrol = \"composer\"\nproperty = \"width\"\nreason = \"why\"\n",
+    )
+    .unwrap();
+    let score = compare_discord(&screen(40, ""), &screen(32, ""), &accepted);
+
+    assert_eq!(score.accepted, 1);
+    assert!(score.differences.is_empty());
+    assert_eq!(accepted.unexplained(), None);
+}
+
+#[test]
+fn a_missing_control_counts_every_property() {
+    let score = compare_discord(&screen(40, ""), &Shown::default(), &Accepted::default());
+
+    assert_eq!(score.same, 0);
+    assert_eq!(score.total, 4);
+}
+
+#[test]
+fn plugins_that_do_not_run_are_listed() {
+    let status = json!({ "plugins": [
+        { "id": "a", "running": true, "failed": false },
+        { "id": "b", "running": false, "failed": true, "error": "broken" },
+    ]});
+
+    assert_eq!(unstarted_plugins(&status), ["b does not start: broken"]);
+}

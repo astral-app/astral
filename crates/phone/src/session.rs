@@ -14,6 +14,8 @@ use crate::device::Device;
 
 const IDENTIFIER: &str = "accessibilityId";
 const PRESS: &str = "press";
+const PRESS_ROUTE: &str = "/press";
+const SCREEN_ROUTE: &str = "/screen";
 const MAXIMUM_PASSES: usize = 8;
 const EVENT_HEADER: usize = 8;
 
@@ -57,6 +59,7 @@ pub struct Phone {
     bridge: Arc<PhoneBridge>,
     changed: bool,
     unhandled: Vec<Value>,
+    missed: bool,
 }
 
 impl Phone {
@@ -66,6 +69,7 @@ impl Phone {
         let bridge = Arc::new(PhoneBridge::new(start.device.clone(), ask));
         bridge.set_secrets(start.secrets);
         app::set_bridge(bridge.clone());
+        app::dev_server::answer_in_place();
         app::initialize(Launch {
             platform: Platform::Ios,
             version: start.version,
@@ -91,6 +95,7 @@ impl Phone {
             bridge,
             changed: false,
             unhandled: Vec::new(),
+            missed: false,
         }
     }
 
@@ -166,12 +171,15 @@ impl Phone {
             .tree()
             .and_then(|tree| identified(&tree, &press.identifier, press.prefix, press.after));
         let Some(node) = found else {
+            self.missed = true;
+            app::press_outcome::performed(false);
             app::developer_log(&format!(
                 "astral.ui.press: no control matched {}",
                 press.identifier
             ));
             return;
         };
+        app::press_outcome::performed(true);
         let pressed = self.event(node, PRESS, &Payload::Empty);
 
         if pressed.is_some_and(|pressed| !pressed.handled) {
@@ -234,9 +242,18 @@ impl Phone {
     }
 
     pub fn dev(&mut self, job: &Value) -> Value {
+        if job["route"] == SCREEN_ROUTE {
+            return json!({ "status": 200, "body": self.tree() });
+        }
+
         let mut request = app::dev_relay::relayed_request(job);
-        let response = app::dev_server::handle(&mut request, &app::dev_server::pairing_code());
+        self.missed = false;
+        let mut response = app::dev_server::handle(&mut request, &app::dev_server::pairing_code());
         self.settle();
+
+        if self.missed && request.route == PRESS_ROUTE {
+            response.body["pressed"] = json!(false);
+        }
 
         json!({ "status": response.status, "body": response.body })
     }
@@ -264,11 +281,17 @@ fn next_due_ms() -> Option<f64> {
     None
 }
 
-fn in_screen_order<'a>(node: &'a Value, found: &mut Vec<&'a Value>) {
-    found.push(node);
+struct OnScreen<'a> {
+    node: &'a Value,
+    hidden: bool,
+}
+
+fn in_screen_order<'a>(node: &'a Value, covered: bool, found: &mut Vec<OnScreen<'a>>) {
+    let hidden = covered || node["props"]["accessibilityHidden"] == true;
+    found.push(OnScreen { node, hidden });
 
     for child in node["children"].as_array().into_iter().flatten() {
-        in_screen_order(child, found);
+        in_screen_order(child, hidden, found);
     }
 }
 
@@ -280,7 +303,7 @@ fn pressable(node: &Value) -> bool {
 
 fn identified(tree: &Value, identifier: &str, prefix: bool, after: usize) -> Option<i32> {
     let mut nodes = Vec::new();
-    in_screen_order(tree, &mut nodes);
+    in_screen_order(tree, false, &mut nodes);
     let matches = |node: &Value| {
         node["props"][IDENTIFIER].as_str().is_some_and(|own| {
             if prefix {
@@ -290,15 +313,19 @@ fn identified(tree: &Value, identifier: &str, prefix: bool, after: usize) -> Opt
             }
         })
     };
-    let start = nodes.iter().rposition(|node| matches(node))?;
+    let start = nodes
+        .iter()
+        .rposition(|shown| !shown.hidden && matches(shown.node))?;
     let chosen = if after == 0 {
         nodes[start..]
             .iter()
+            .map(|shown| shown.node)
             .find(|node| pressable(node))
-            .unwrap_or(&nodes[start])
+            .unwrap_or(nodes[start].node)
     } else {
         nodes[start + 1..]
             .iter()
+            .map(|shown| shown.node)
             .filter(|node| pressable(node))
             .nth(after - 1)?
     };

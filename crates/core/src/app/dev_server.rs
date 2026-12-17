@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Once, OnceLock, RwLock};
 use std::time::Duration;
 
@@ -39,6 +40,7 @@ static HOOKS: RwLock<Hooks> = RwLock::new(Hooks {
 
 static LOG: Mutex<(VecDeque<Value>, u64)> = Mutex::new((VecDeque::new(), 0));
 static STARTED: Once = Once::new();
+static IN_PLACE: AtomicBool = AtomicBool::new(false);
 static PAIRING: OnceLock<String> = OnceLock::new();
 
 pub struct Request {
@@ -669,6 +671,10 @@ pub fn pairing_code() -> String {
         .clone()
 }
 
+pub fn answer_in_place() {
+    IN_PLACE.store(true, Ordering::Relaxed);
+}
+
 pub fn start(
     host: Option<HostCall>,
     settings: *const AstralSettingsHandle,
@@ -686,7 +692,10 @@ pub fn start(
         };
 
         pairing_code();
-        let _ = std::thread::Builder::new().spawn(listen_loop);
+
+        if !IN_PLACE.load(Ordering::Relaxed) {
+            let _ = std::thread::Builder::new().spawn(listen_loop);
+        }
     });
 }
 

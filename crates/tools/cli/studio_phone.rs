@@ -1,0 +1,259 @@
+use std::io::ErrorKind;
+use std::net::{Ipv4Addr, TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+use astral_phone::{SCREENS, Setup, Simulator};
+use serde_json::{Map, Value, json};
+
+use crate::dev::STUDIO_PORT;
+use crate::dev_bridge::{self, Request};
+use crate::flags::Flags;
+use crate::{files, repo, studio};
+
+const IDLE: Duration = Duration::from_millis(4);
+const BOOT_LIMIT: Duration = Duration::from_secs(60);
+const BOOT_POLL: Duration = Duration::from_millis(50);
+const CAPTURES: &str = "apps/web/public/screens";
+const DEVELOPER_MODE: &str = "[astral]\ndeveloper-mode = true\n";
+const OK: &str = "200 OK";
+
+pub fn now_ms() -> f64 {
+    std::time::UNIX_EPOCH
+        .elapsed()
+        .unwrap_or_default()
+        .as_secs_f64()
+        * 1000.0
+}
+
+fn copy_plugin(folder: &Path, state: &Path) -> Result<(), String> {
+    let name = folder
+        .file_name()
+        .ok_or_else(|| format!("{} is not a plugin folder", folder.display()))?;
+    let into = state.join("plugins").join(name);
+    let mut failure = None;
+
+    files::walk(folder, &|_| false, &mut |file| {
+        let Ok(relative) = file.strip_prefix(folder) else {
+            return;
+        };
+        let copy = into.join(relative);
+        let copied = copy
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::copy(file, &copy).map(|_| ()));
+
+        if let Err(error) = copied {
+            failure = Some(format!("Failed to copy {}: {error}", file.display()));
+        }
+    });
+
+    failure.map_or(Ok(()), Err)
+}
+
+pub fn start_phone(state: &Path, scene: &str, plugins: &[String]) -> Result<Simulator, String> {
+    std::fs::create_dir_all(state)
+        .and_then(|()| std::fs::write(state.join("settings.toml"), DEVELOPER_MODE))
+        .map_err(|error| format!("{}: {error}", state.display()))?;
+
+    for folder in plugins {
+        copy_plugin(Path::new(folder), state)?;
+    }
+
+    let setup: Setup = serde_json::from_value(json!({
+        "root": state.to_string_lossy(),
+        "version": env!("CARGO_PKG_VERSION"),
+        "now_ms": now_ms(),
+        "scene": (!scene.is_empty()).then_some(scene),
+    }))
+    .map_err(|error| error.to_string())?;
+    let mut simulator = Simulator::start(setup, |_| Value::Null)?;
+    let mut captures: Vec<&str> = SCREENS.iter().map(|screen| screen.capture).collect();
+    captures.sort_unstable();
+    captures.dedup();
+
+    for name in captures {
+        let file = repo::path(&[CAPTURES, &format!("{name}.bin")]);
+        let bytes = std::fs::read(&file).map_err(|error| format!("{}: {error}", file.display()))?;
+        simulator.add_screen(name, &bytes)?;
+    }
+
+    simulator.boot();
+    simulator.tick(now_ms());
+
+    Ok(simulator)
+}
+
+fn query_of(path: &str) -> (&str, Map<String, Value>) {
+    let (route, query) = path.split_once('?').unwrap_or((path, ""));
+    let pairs = query
+        .split('&')
+        .filter_map(|pair| pair.split_once('='))
+        .map(|(name, value)| (name.to_owned(), json!(value)))
+        .collect();
+
+    (route, pairs)
+}
+
+fn answer(simulator: &mut Simulator, request: &Request) -> (String, Value) {
+    let (route, query) = query_of(&request.path);
+    let body = String::from_utf8_lossy(&request.body);
+    let outcome = match (request.method.as_str(), route) {
+        ("POST", "/studio/open") => simulator.go_to(&body).map(|()| simulator.facts()),
+        ("POST", "/studio/act") => serde_json::from_str(&body)
+            .map_err(|error| error.to_string())
+            .and_then(|command| simulator.act_as(&command)),
+        ("GET", "/studio/facts") => Ok(simulator.facts()),
+        _ => {
+            let reply = simulator.dev(&json!({
+                "method": request.method, "route": route, "query": query, "body": body,
+            }));
+            return (
+                format!("{} Answered", reply["status"]),
+                reply["body"].clone(),
+            );
+        }
+    };
+
+    match outcome {
+        Ok(body) => (OK.to_owned(), body),
+        Err(error) => ("400 Bad Request".to_owned(), json!({ "error": error })),
+    }
+}
+
+fn serve_one(simulator: &mut Simulator, stream: &TcpStream) -> Result<(), String> {
+    stream
+        .set_nonblocking(false)
+        .map_err(|error| error.to_string())?;
+    let request = dev_bridge::read_request(stream)?;
+    let (status, body) = answer(simulator, &request);
+    simulator.tick(now_ms());
+    dev_bridge::respond(stream, &status, &request.origin, &body.to_string());
+
+    Ok(())
+}
+
+fn serve(simulator: &mut Simulator, port: u16) -> Result<(), String> {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port))
+        .map_err(|error| format!("port {port}: {error}"))?;
+    listener
+        .set_nonblocking(true)
+        .map_err(|error| error.to_string())?;
+    println!("a simulated phone is running; reach it with DEVICE=studio astral dev <command>");
+
+    loop {
+        match listener.accept() {
+            Ok((stream, _)) => {
+                if let Err(error) = serve_one(simulator, &stream) {
+                    eprintln!("Failed to answer a request: {error}");
+                }
+            }
+            Err(error) if error.kind() == ErrorKind::WouldBlock => std::thread::sleep(IDLE),
+            Err(error) => return Err(error.to_string()),
+        }
+
+        for effect in simulator.tick(now_ms()).effects {
+            if matches!(effect["kind"].as_str(), Some("unsimulated" | "unsupported")) {
+                eprintln!(
+                    "not simulated: {}",
+                    effect["name"].as_str().unwrap_or_default()
+                );
+            }
+        }
+    }
+}
+
+fn phone(arguments: &[String]) -> Result<(), String> {
+    let flags = Flags::new("studio phone")
+        .string("port", &STUDIO_PORT.to_string())
+        .string("scene", "")
+        .string("state", "")
+        .parse(arguments)?;
+    let port = flags
+        .get("port")
+        .parse()
+        .map_err(|_| "--port is a port number")?;
+    let scratch = repo::scratch()?;
+    let state = Some(flags.get("state"))
+        .filter(|state| !state.is_empty())
+        .map_or_else(|| scratch.0.clone(), PathBuf::from);
+    let mut simulator = start_phone(&state, &flags.get("scene"), &flags.rest)?;
+
+    serve(&mut simulator, port)
+}
+
+fn request(path: &str, body: &str) -> Result<String, String> {
+    let reply =
+        crate::dev::Dev::studio()
+            .client()
+            .request("POST", path, Some(body.as_bytes().to_vec()))?;
+    let failure = serde_json::from_str::<Value>(&reply)
+        .ok()
+        .and_then(|reply| reply["error"].as_str().map(str::to_owned));
+
+    failure.map_or(Ok(reply), Err)
+}
+
+pub struct RunningPhone {
+    child: Child,
+    _state: repo::Scratch,
+}
+
+impl Drop for RunningPhone {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+impl RunningPhone {
+    pub fn start(scene: &str) -> Result<RunningPhone, String> {
+        if crate::dev::Dev::studio().reachable() {
+            return Err("another simulated phone is already running; stop it first".into());
+        }
+
+        let binary = std::env::current_exe()
+            .map_err(|error| format!("Failed to find the astral binary: {error}"))?;
+        let state = repo::scratch()?;
+        let child = Command::new(binary)
+            .args(["studio", "phone", "--scene", scene, "--state"])
+            .arg(&state.0)
+            .stdout(Stdio::null())
+            .spawn()
+            .map_err(|error| format!("Failed to start the simulated phone: {error}"))?;
+        let mut running = RunningPhone {
+            child,
+            _state: state,
+        };
+        let deadline = Instant::now() + BOOT_LIMIT;
+
+        while !crate::dev::Dev::studio().reachable() {
+            if let Ok(Some(status)) = running.child.try_wait() {
+                return Err(format!("the simulated phone stopped with {status}"));
+            }
+
+            if Instant::now() >= deadline {
+                return Err("the simulated phone did not start".into());
+            }
+
+            std::thread::sleep(BOOT_POLL);
+        }
+
+        Ok(running)
+    }
+}
+
+pub fn run(arguments: &[String]) -> Result<(), String> {
+    match arguments.first().map(String::as_str) {
+        Some("phone") => phone(&arguments[1..]),
+        Some("open") if arguments.len() > 1 => {
+            request("/studio/open", &arguments[1..].join(" ")).map(|_| ())
+        }
+        Some("act") if arguments.len() == 2 => {
+            println!("{}", request("/studio/act", &arguments[1])?);
+            Ok(())
+        }
+        _ => studio::run(arguments),
+    }
+}

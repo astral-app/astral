@@ -38,7 +38,7 @@ pub fn allowed_origin(origin: &str) -> bool {
             })
 }
 
-fn read_request(stream: &TcpStream) -> Result<Request, String> {
+pub fn read_request(stream: &TcpStream) -> Result<Request, String> {
     let mut reader = BufReader::new(stream);
     let mut line = String::new();
     reader
@@ -88,7 +88,7 @@ fn read_request(stream: &TcpStream) -> Result<Request, String> {
     })
 }
 
-fn respond(mut stream: &TcpStream, status: &str, origin: &str, body: &str) {
+pub fn respond(mut stream: &TcpStream, status: &str, origin: &str, body: &str) {
     let cors = if allowed_origin(origin) {
         format!(
             "Access-Control-Allow-Origin: {origin}\r\nAccess-Control-Allow-Methods: GET, POST\r\nAccess-Control-Allow-Headers: Content-Type\r\nAccess-Control-Allow-Private-Network: true\r\nVary: Origin\r\n"

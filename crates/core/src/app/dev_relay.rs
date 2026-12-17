@@ -189,7 +189,12 @@ pub fn relayed_request(job: &Value) -> Request {
     Request {
         method: text("method"),
         route: text("route"),
-        query: Default::default(),
+        query: job["query"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter_map(|(name, value)| Some((name.clone(), value.as_str()?.to_owned())))
+            .collect(),
         json: serde_json::from_str(&body).unwrap_or(Value::Null),
         body,
     }

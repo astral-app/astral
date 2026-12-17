@@ -226,6 +226,6 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         Some("data") if arguments.len() == 2 => {
             crate::phoenix_data::run(std::path::Path::new(&arguments[1]))
         }
-        _ => Err("usage: studio build [--preview] | screen <capture directory> <name> | data <PhoenixFatClient Data directory> | defaults [--check]".into()),
+        _ => Err("usage: studio phone [--port <port>] [--scene <scene>] [plugin folder]... | open <target> | build [--preview] | screen <capture directory> <name> | data <PhoenixFatClient Data directory> | defaults [--check]".into()),
     }
 }

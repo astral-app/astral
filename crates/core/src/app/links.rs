@@ -10,9 +10,12 @@ use crate::support::translations::{tr, tr_with};
 pub const PROMPT: u64 = super::recovery::PROMPT - 1;
 const SCHEME: &str = "astral://";
 const SETTINGS: &str = "settings";
-const DISCORD_SETTINGS: &str = "discord://-/settings";
 const SETTINGS_ATTEMPTS: u32 = 20;
 const SETTINGS_RETRY: std::time::Duration = std::time::Duration::from_millis(250);
+const PRESS_ANSWER: std::time::Duration = std::time::Duration::from_millis(150);
+const SCREEN_CHANGE: std::time::Duration = std::time::Duration::from_millis(900);
+const SETTINGS_BUTTON: &str = "you_tab_settings_button";
+const WAY_TO_SETTINGS: [&str; 3] = [SETTINGS_BUTTON, "you_bar_profile_button", "nav.back"];
 const REPOSITORY_ROUTE: &str = "repo/add";
 const URL_ROUTE: &str = "install/url";
 const DEV_PAIR_ROUTE: &str = "dev/pair";
@@ -69,9 +72,6 @@ pub fn settings_routes(url: &str) -> Option<Vec<String>> {
 }
 
 fn open_settings(routes: Vec<String>) {
-    crate::lua::host::platform_flag(crate::lua::host::platform_call::Call::OpenUrl {
-        url: DISCORD_SETTINGS,
-    });
     open_when_ready(routes, SETTINGS_ATTEMPTS);
 }
 
@@ -81,8 +81,31 @@ fn open_when_ready(routes: Vec<String>, attempts: u32) {
     }
 
     crate::support::executor::after(SETTINGS_RETRY, move || {
-        if !crate::settings::navigator::open_routes(&routes) {
-            open_when_ready(routes, attempts - 1);
+        let ready = crate::wire::pages::push_blocker().is_none();
+
+        if !ready || !crate::settings::navigator::open_routes(&routes) {
+            walk_to_settings(0, move || open_when_ready(routes, attempts - 1));
+        }
+    });
+}
+
+fn walk_to_settings(step: usize, then: impl FnOnce() + Send + 'static) {
+    let Some(wanted) = WAY_TO_SETTINGS.get(step) else {
+        then();
+        return;
+    };
+    let count = super::press_outcome::count();
+    crate::lua::host::platform_flag(crate::lua::host::platform_call::Call::PressNode {
+        wanted,
+        prefix: false,
+        after: 0.0,
+    });
+
+    crate::support::executor::after(PRESS_ANSWER, move || {
+        if super::press_outcome::matched_since(count) {
+            crate::support::executor::after(SCREEN_CHANGE, then);
+        } else {
+            walk_to_settings(step + 1, then);
         }
     });
 }

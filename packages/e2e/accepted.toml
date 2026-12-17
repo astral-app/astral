@@ -1,0 +1,13 @@
+[[difference]]
+control = "channel-list"
+property = "count"
+reason = "The phone and the studio show different servers."
+
+[[difference]]
+control = "navigation.server:#"
+property = "accessibilitySelected"
+reason = "The phone's server sits inside a folder, so another server icon comes first."
+
+[[difference]]
+control = "quest-dock-no-fill"
+reason = "Discord shows a quest only to some accounts."

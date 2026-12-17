@@ -59,6 +59,9 @@ path = "../tools-checks"
 path = "../core"
 default-features = false
 
+[dependencies.astral-phone]
+path = "../phone"
+
 [dependencies.astral-graphics]
 path = "../graphics"
 default-features = false

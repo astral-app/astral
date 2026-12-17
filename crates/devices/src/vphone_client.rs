@@ -7,6 +7,8 @@ use tungstenite::{Message, connect};
 
 use astral_tools_build::flags::environment;
 
+const SETTINGS_BUNDLE_ID: &str = "com.apple.Preferences";
+const LEAVING: Duration = Duration::from_millis(1200);
 pub const DISCORD_BUNDLE_ID: &str = "com.hammerandchisel.discord";
 
 pub struct Client {
@@ -261,6 +263,13 @@ impl Client {
         last?;
 
         Err("Discord did not stay running; read the newest Discord report in /var/mobile/Library/Logs/CrashReporter".into())
+    }
+
+    pub fn reopen_discord(&self) -> Result<(), String> {
+        self.call("apps.launch", json!({"bundle_id": SETTINGS_BUNDLE_ID}))?;
+        std::thread::sleep(LEAVING);
+
+        self.restart_discord()
     }
 
     pub fn restart_discord(&self) -> Result<(), String> {

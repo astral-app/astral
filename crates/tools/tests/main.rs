@@ -58,6 +58,7 @@ mod modern_apis;
 mod native_insert;
 mod objc_boxing;
 mod og;
+mod parity;
 mod phoenix_apk;
 mod phoenix_data;
 mod phoenix_gate;

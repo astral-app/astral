@@ -20,6 +20,7 @@ pub(super) fn live() -> bool {
 }
 
 pub(super) fn send_bytes(bytes: &[u8]) {
+    app::shown_screen::note(bytes);
     let mut frame = vec![0u8; 4];
     frame.extend_from_slice(bytes);
     let callbacks = HOST_CALLBACKS.load(Ordering::Acquire);

@@ -1,0 +1,13 @@
+name = "The emoji picker opens from the composer"
+
+[[steps]]
+open = "test-channel"
+
+[[steps]]
+wait = "id:composer.expressions"
+
+[[steps]]
+press = "composer.expressions"
+
+[[steps]]
+wait = "id:xp-tabs-control:segment:0"

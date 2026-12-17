@@ -368,6 +368,10 @@ jobs:
           ASTRAL_TEST_ARCHIVE: read:${{ runner.temp }}/rust-tests/tests.tar.zst
           ASTRAL_TEST_PARTITION: ${{ matrix.shard }}/3
 
+      - name: Compare the studio with the recorded phone
+        if: matrix.shard == 1
+        run: astral parity
+
   cli:
     name: Build the astral CLI
     needs: changes
