@@ -8,6 +8,7 @@ pub enum Payload {
     Text(String),
     Number(f64),
     Row(i32),
+    Typed(String, i32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -32,6 +33,18 @@ impl EventNames<'_> {
                 self.field(&mut frame, "value", Tag::String)?;
                 frame.extend_from_slice(&u32::try_from(text.len()).ok()?.to_le_bytes());
                 frame.extend_from_slice(text.as_bytes());
+            }
+            Payload::Typed(text, count) => {
+                let (value, counter) = (self.id("value")?, self.id("count")?);
+                frame.push(Tag::Map as u8);
+                frame.extend_from_slice(&2u32.to_le_bytes());
+                frame.extend_from_slice(&value.to_le_bytes());
+                frame.push(Tag::String as u8);
+                frame.extend_from_slice(&u32::try_from(text.len()).ok()?.to_le_bytes());
+                frame.extend_from_slice(text.as_bytes());
+                frame.extend_from_slice(&counter.to_le_bytes());
+                frame.push(Tag::Int as u8);
+                frame.extend_from_slice(&count.to_le_bytes());
             }
             Payload::Number(number) => {
                 self.field(&mut frame, "value", Tag::Double)?;

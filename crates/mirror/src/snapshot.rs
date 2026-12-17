@@ -82,6 +82,7 @@ pub struct Embed {
 #[derive(Deserialize, Clone, Debug, Default)]
 #[serde(default)]
 pub struct Reaction {
+    pub mine: bool,
     pub emoji: String,
     pub image: Option<String>,
     pub count: u64,
@@ -205,6 +206,8 @@ pub struct Profile {
 #[serde(default)]
 pub struct View {
     pub me: Option<Profile>,
+    pub draft: Option<String>,
+    pub moderates: bool,
     pub revision: u64,
     pub drafting: bool,
     pub replying: Option<String>,

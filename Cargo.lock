@@ -553,6 +553,8 @@ version = "0.1.0"
 dependencies = [
  "astral-core",
  "astral-guest",
+ "astral-mirror",
+ "astral-world",
  "serde",
  "serde_json",
 ]

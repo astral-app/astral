@@ -143,6 +143,7 @@ fn emoji_json(reaction: &Reaction) -> Value {
 
 fn reaction_of(value: &Value) -> Reaction {
     Reaction {
+        mine: value["me"] == true,
         emoji: text(&value["emoji"], "name").to_owned(),
         image: value["emoji"]["id"]
             .as_str()

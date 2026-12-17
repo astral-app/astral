@@ -18,6 +18,12 @@ default-features = false
 [dependencies.astral-guest]
 path = "../guest"
 
+[dependencies.astral-mirror]
+path = "../mirror"
+
+[dependencies.astral-world]
+path = "../world"
+
 [lints.rust]
 nonstandard_style = "deny"
 unsafe_op_in_unsafe_fn = "deny"

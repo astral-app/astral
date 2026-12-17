@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use astral_core::app::state::Platform;
 use astral_core::app::{self, CompletedRequest, Launch, guest_event};
+use astral_core::wire::events::event_text;
 use astral_core::wire::replay::{self, Replay};
 use astral_guest::{EventNames, Guest, Names, Payload, Tree};
 use serde::Deserialize;
@@ -14,6 +15,7 @@ use crate::device::Device;
 const IDENTIFIER: &str = "accessibilityId";
 const PRESS: &str = "press";
 const MAXIMUM_PASSES: usize = 8;
+const EVENT_HEADER: usize = 8;
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Start {
@@ -36,6 +38,7 @@ pub struct Pressed {
     pub handled: bool,
     pub close_menu: bool,
     pub source: Option<i32>,
+    pub composed: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -171,6 +174,8 @@ impl Phone {
 
     pub fn event(&mut self, node: i32, event: &str, payload: &Payload) -> Option<Pressed> {
         let frame = EventNames(self.names.table()).encode(event, node, payload)?;
+        let composed =
+            app::composer_event(&frame).and_then(|before| event_text(before.get(EVENT_HEADER..)?));
         let outcome = guest_event::handle(&frame);
         self.settle();
 
@@ -178,6 +183,7 @@ impl Phone {
             handled: outcome != guest_event::PASS,
             close_menu: outcome == guest_event::HANDLED_CLOSE_MENU,
             source: self.guest.source_of(node),
+            composed,
         })
     }
 
@@ -205,6 +211,10 @@ impl Phone {
             inbound: self.bridge.take_inbound(),
             next_ms: if moving { Some(0.0) } else { next_due_ms() },
         }
+    }
+
+    pub fn take_changed(&mut self) -> bool {
+        std::mem::take(&mut self.changed)
     }
 
     pub fn tree(&self) -> Option<Value> {

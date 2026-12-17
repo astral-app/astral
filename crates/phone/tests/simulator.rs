@@ -1,0 +1,315 @@
+use std::path::PathBuf;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use astral_phone::{Frame, Network, Setup, Simulator, Touch};
+use serde_json::{Value, json};
+
+const WAIT: Duration = Duration::from_secs(5);
+const SOL: &str = "1300000000000000103";
+const MANIFEST: &str = r#"schema = 1
+id = "studio.probe"
+name = "Probe"
+version = "1.0.0"
+description = "Exercises the simulated phone."
+main = "main.lua"
+permissions = ["discord.messages.send", "discord.api", "events.messages", "events.gateway", "discord.messages", "discord.messages.content", "ui.clipboard", "gateway"]
+
+[[authors]]
+name = "adrian"
+id = "263689920210534400"
+"#;
+
+struct Run {
+    simulator: Simulator,
+    root: PathBuf,
+    frames: Vec<Frame>,
+    effects: Vec<Value>,
+}
+
+impl Drop for Run {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.root);
+    }
+}
+
+fn now_ms() -> f64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs_f64()
+        * 1000.0
+}
+
+fn visit<'a>(tree: &'a Value, found: &mut Vec<&'a Value>) {
+    found.push(tree);
+
+    for child in tree["children"].as_array().into_iter().flatten() {
+        visit(child, found);
+    }
+}
+
+fn start(plugin: Option<&str>, scene: &str) -> Run {
+    let root = std::env::temp_dir().join(format!("astral-simulator-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).expect("a folder");
+    std::fs::write(
+        root.join("settings.toml"),
+        "[astral]\ndeveloper-mode = true\n",
+    )
+    .expect("settings");
+
+    if let Some(source) = plugin {
+        let folder = root.join("plugins/studio-probe");
+        std::fs::create_dir_all(&folder).expect("a plugin folder");
+        std::fs::write(folder.join("manifest.toml"), MANIFEST).expect("a manifest");
+        std::fs::write(folder.join("main.lua"), source).expect("a plugin");
+    }
+
+    let setup: Setup = serde_json::from_value(json!({
+        "root": root.to_string_lossy(), "version": "9.0.0", "now_ms": now_ms(), "scene": scene,
+    }))
+    .expect("a setup");
+    let mut simulator = Simulator::start(setup, |_| Value::Null).expect("a phone");
+
+    for name in ["flow", "session", "settings", "emoji", "tour", "voice"] {
+        let path = format!(
+            "{}/../../apps/web/public/screens/{name}.bin",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        simulator
+            .add_screen(name, &std::fs::read(path).expect("a capture"))
+            .expect("a screen");
+    }
+
+    simulator.boot();
+    let mut run = Run {
+        simulator,
+        root,
+        frames: Vec::new(),
+        effects: Vec::new(),
+    };
+    run.tick();
+
+    run
+}
+
+impl Run {
+    fn tick(&mut self) {
+        let tick = self.simulator.tick(now_ms());
+        self.frames.extend(tick.frames);
+        self.effects.extend(tick.effects);
+    }
+
+    fn frame(&self) -> &Frame {
+        self.frames.last().expect("a frame")
+    }
+
+    fn node(&self, wanted: impl Fn(&Value) -> bool) -> Option<i32> {
+        let mut found = Vec::new();
+        visit(&self.frame().tree, &mut found);
+
+        found
+            .into_iter()
+            .rfind(|node| wanted(node))
+            .and_then(|node| i32::try_from(node["id"].as_i64()?).ok())
+    }
+
+    fn named(&self, id: &str) -> i32 {
+        self.node(|node| node["props"]["accessibilityId"] == id)
+            .unwrap_or_else(|| panic!("no {id} on {}", self.frame().route))
+    }
+
+    fn tap(&mut self, id: &str) {
+        let node = self.named(id);
+        assert!(self.simulator.touch(&[node], Touch::Tap), "{id} is dead");
+        self.tick();
+    }
+
+    fn shows(&self, text: &str) -> bool {
+        self.frame().tree.to_string().contains(text)
+    }
+
+    fn wait(&mut self, what: &str, done: impl Fn(&Run) -> bool) {
+        let deadline = Instant::now() + WAIT;
+
+        while !done(self) {
+            assert!(
+                Instant::now() < deadline,
+                "{what} never came: {:?}",
+                self.effects
+            );
+            std::thread::sleep(Duration::from_millis(5));
+            self.tick();
+        }
+    }
+
+    fn write(&mut self, text: &str) {
+        let node = self.named("composer");
+        self.simulator.type_into(node, text);
+        self.tick();
+    }
+
+    fn row(&self, content: &str) -> (i32, String) {
+        let mut found = Vec::new();
+        visit(&self.frame().tree, &mut found);
+        let row = found
+            .into_iter()
+            .rfind(|node| {
+                node["props"]["accessibilityId"] == "message-row"
+                    && node["props"]["accessibilityLabel"]
+                        .as_str()
+                        .is_some_and(|label| label.contains(content))
+            })
+            .expect("a message");
+
+        (
+            row["id"]
+                .as_i64()
+                .and_then(|id| i32::try_from(id).ok())
+                .unwrap_or_default(),
+            row["props"]["key"].as_str().unwrap_or_default().to_owned(),
+        )
+    }
+}
+
+#[test]
+fn the_phone_opens_on_the_chat_above_the_channel_list() {
+    let run = start(None, "usual");
+    let routes: Vec<_> = run
+        .frames
+        .iter()
+        .map(|frame| (frame.route, frame.depth))
+        .collect();
+    assert_eq!(routes, [("home", 0), ("chat", 1)]);
+    assert!(run.shows("has anyone") || run.shows("Has anyone tried"));
+}
+
+#[test]
+fn a_message_is_written_sent_answered_and_deleted() {
+    let mut run = start(None, "usual");
+    run.write("hello from the studio");
+    assert!(run.shows("\"value\":\"hello from the studio\""));
+    run.tap("send");
+    assert!(run.shows("\"value\":\"\""));
+    let (row, message) = run.row("hello from the studio");
+    run.simulator
+        .act_as(&json!({ "kind": "react", "user": SOL, "message": message, "emoji": "🔥" }))
+        .expect("a reaction");
+    run.tick();
+    let pill = run
+        .node(|node| node["props"]["accessibilityLabel"] == "🔥, 1 reactions, press to react")
+        .expect("the reaction");
+    assert!(run.simulator.touch(&[pill], Touch::Tap));
+    run.tick();
+    assert!(run.shows("🔥, 2 reactions, press to unreact"));
+    assert!(run.simulator.touch(&[row], Touch::Hold));
+    run.tick();
+    assert_eq!((run.frame().route, run.frame().depth), ("menu", 2));
+    run.tap("message.actions.delete");
+    assert_eq!(run.frame().route, "chat");
+    assert!(!run.shows("hello from the studio"));
+}
+
+#[test]
+fn a_reply_names_who_it_answers() {
+    let mut run = start(None, "usual");
+    let (row, _) = run.row("the new build looks");
+    assert!(run.simulator.touch(&[row], Touch::Hold));
+    run.tick();
+    run.tap("message.actions.reply");
+    assert!(run.shows("composer.context.cancel"));
+    run.write("agreed");
+    run.tap("send");
+    assert!(!run.shows("composer.context.cancel"));
+    let server = run.simulator.server();
+    let last = server.messages["1580000000000001002"]
+        .values()
+        .next_back()
+        .expect("the reply");
+    assert_eq!(last["referenced_message"]["author"]["username"], "marlow");
+}
+
+#[test]
+fn channels_open_and_locked_ones_take_no_messages() {
+    let mut run = start(None, "usual");
+    assert!(run.simulator.back());
+    run.tick();
+    assert_eq!(run.frame().route, "home");
+    run.tap("navigation.channel:1580000000000001001");
+    assert_eq!(run.frame().route, "chat");
+    assert!(run.shows("Welcome to the lounge."));
+    assert!(
+        run.node(|node| node["props"]["accessibilityId"] == "composer")
+            .is_none()
+    );
+    run.simulator.back();
+    run.tick();
+    run.tap("navigation.category:1580000000000001000");
+    assert!(!run.shows("navigation.channel:1580000000000001003"));
+}
+
+#[test]
+fn addons_change_hear_and_send_messages() {
+    let source = r#"
+astral.messages.transform(function(content)
+    return (content:gsub("teh", "the"))
+end)
+astral.events.on("gateway", function(event)
+    local data = event.data or event.d
+    if data.content == "ping" then
+        astral.discord.request({ method = "POST", path = "/channels/" .. data.channel_id .. "/messages", body = { content = "pong" } }, function(response)
+            astral.ui.copy("sent " .. tostring(response.status))
+        end)
+    end
+end, { "MESSAGE_CREATE" })
+"#;
+    let mut run = start(Some(source), "usual");
+    run.write("teh cat");
+    run.tap("send");
+    run.wait("the changed message", |run| run.shows("the cat"));
+    run.simulator
+        .act_as(&json!({ "kind": "message", "user": SOL, "content": "ping" }))
+        .expect("a message");
+    run.wait("the answer", |run| {
+        run.shows("\"pong\"") || run.shows("pong")
+    });
+    run.wait("the status", |run| {
+        run.effects
+            .contains(&json!({ "kind": "clipboard", "text": "sent 200" }))
+    });
+}
+
+#[test]
+fn astrals_settings_open_inside_discords() {
+    let mut run = start(None, "usual");
+    run.simulator.back();
+    run.tick();
+    run.tap("you_bar_profile_button");
+    run.tap("you_tab_settings_button");
+    let depth = run.frame().depth;
+    run.tap("settings.row.astral.plugins");
+    run.wait("the page", |run| run.shows("astral.search.plugins"));
+    assert_eq!(run.frame().depth, depth + 1);
+    assert!(run.simulator.back());
+    run.wait("the settings", |run| run.frame().depth == depth);
+    assert_eq!(run.frame().route, "settings");
+}
+
+#[test]
+fn offline_keeps_the_draft() {
+    let mut run = start(None, "usual");
+    run.simulator.set_network(Network::Offline);
+    run.write("are we online");
+    run.tap("send");
+    assert!(run.shows("\"value\":\"are we online\""));
+}
+
+#[test]
+fn a_moderator_may_delete_what_others_wrote() {
+    let mut run = start(None, "moderator");
+    let (row, _) = run.row("the new build looks");
+    assert!(run.simulator.touch(&[row], Touch::Hold));
+    run.tick();
+    run.tap("message.actions.delete");
+    assert!(!run.shows("the new build looks"));
+}

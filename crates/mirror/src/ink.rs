@@ -21,6 +21,7 @@ pub const ANSWERED: u32 = 0x2958_65f2;
 pub const ONLINE: u32 = 0xff3b_a55c;
 pub const INLINE_CODE: u32 = 0x1458_65f2;
 pub const REACTION: u32 = 0x13d6_edff;
+pub const REACTED: u32 = 0x3d58_65f2;
 pub const CARD: u32 = 0xff0c_0e27;
 pub const CARD_LINE: u32 = 0x0a97_979f;
 pub const CARD_SHEEN: u32 = 0x0dd6_edff;
