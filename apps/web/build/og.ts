@@ -1,18 +1,15 @@
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Plugin } from 'vite';
 
 import { repoRoot } from './addons.ts';
+import { runAstral } from './studio-output.ts';
 
 const CARDS = join(repoRoot, 'target/og');
 const ROUTE = '/og/';
 
 function drawCards() {
-	execFileSync('cargo', ['astral', 'og', '--output', 'target/og'], {
-		cwd: repoRoot,
-		stdio: 'inherit',
-	});
+	runAstral(['og', '--output', 'target/og']);
 }
 
 /**
