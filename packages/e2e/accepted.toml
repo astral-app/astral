@@ -11,3 +11,31 @@ reason = "The phone's server sits inside a folder, so another server icon comes 
 [[difference]]
 control = "quest-dock-no-fill"
 reason = "Discord shows a quest only to some accounts."
+
+[[difference]]
+control = "message.author:#"
+property = "fontWeight"
+reason = "The phone's first author picked a font for their name, which comes in one weight."
+
+[[difference]]
+control = "suggestions"
+reason = "Newer Discord builds use a plain box instead of a scroller while it is empty and closed."
+
+[[difference]]
+control = "you-tab-pages"
+property = "height"
+reason = "The recording caught the page before it measured itself; it settles at the studio's height."
+
+[[difference]]
+control = "launch-pad-app*"
+reason = "Newer Discord builds wrap the whole app in one more layer, which draws nothing itself."
+
+[[difference]]
+control = "send"
+property = "opacity"
+reason = "The recording caught the button as it starts to grow in."
+
+[[difference]]
+control = "send"
+property = "scaleFactor"
+reason = "The recording caught the button as it starts to grow in."

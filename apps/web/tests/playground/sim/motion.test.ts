@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 
 import { bounced, given, taken } from '~/playground/sim/list-bounce';
-import { SHEET, remaining, springTiming } from '~/playground/sim/motion-curves';
+import { SHEET, STEP_SLIDE, remaining, springTiming } from '~/playground/sim/motion-curves';
 import { replyTravel } from '~/playground/sim/reply-swipe';
 
 const SHEET_ON_A_PHONE = [
@@ -56,4 +56,15 @@ test('a message follows the finger like it does on a phone', () => {
 	for (const [finger, message] of REPLY_ON_A_PHONE) {
 		expect(Math.abs(replyTravel(finger) - message)).toBeLessThan(0.2);
 	}
+});
+
+test('an android page covers most of its short way at once', () => {
+	const stops = [...STEP_SLIDE.easing.matchAll(/([\d.]+) ([\d.]+)%/gu)].map(
+		([, share, time]) => [Number(time) / 100, Number(share)] as const,
+	);
+	const shareAt = (time: number) => stops.find(([stop]) => stop >= time)?.[1] ?? 1;
+
+	expect(shareAt(0.1666)).toBeCloseTo(0.4, 1);
+	expect(shareAt(0.25)).toBeGreaterThan(0.75);
+	expect(stops.at(-1)).toEqual([1, 1]);
 });

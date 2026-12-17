@@ -691,7 +691,11 @@ impl Simulator {
             motion: if sheets > 0 {
                 Some(Motion::Sheet)
             } else if self.pages > 0 {
-                Some(Motion::Push)
+                Some(if self.android {
+                    Motion::Step
+                } else {
+                    Motion::Push
+                })
             } else {
                 stop.screen.motion
             },

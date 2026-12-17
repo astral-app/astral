@@ -1,31 +1,47 @@
 [controls]
 answered = 58.45
-drawn = 72.58
+drawn = 73.11
 
 [emoji-picker]
-discord = 96.02
+discord = 99.87
 
 [open-chat]
-discord = 92.81
+discord = 100.0
 
 [plugin-button]
 astral = 100.0
-discord = 92.81
+discord = 100.0
 
 [plugin-settings]
 astral = 100.0
-discord = 98.29
+astral-android = 100.0
+discord = 99.82
+discord-android = 100.0
+
+[plugin-sheet]
+astral-android = 100.0
+discord-android = 100.0
 
 [plugins]
 started = 100.0
 
 [send-message]
-discord = 92.46
+discord = 100.0
 
 [settings]
 astral = 100.0
-discord = 98.29
+astral-android = 100.0
+discord = 99.82
+discord-android = 100.0
+
+[settings-privacy]
+astral-android = 100.0
+discord-android = 100.0
+
+[settings-social]
+astral-android = 100.0
+discord-android = 100.0
 
 [theme-editor]
 astral = 100.0
-discord = 98.29
+discord = 99.82

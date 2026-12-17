@@ -527,7 +527,7 @@
 ---@field longPressDuration? number seen on list, stack, text, view
 ---@field longPressHaptic? string seen on list, stack, view
 ---@field longPressOnly? any
----@field longPressTouchOnly? any
+---@field longPressTouchOnly? boolean seen on stack
 ---@field loop? any
 ---@field loopPass? any
 ---@field looping? boolean seen on player
@@ -556,7 +556,7 @@
 ---@field mime? any
 ---@field min? any
 ---@field minDate? any
----@field minHeight? number seen on input, stack, text, view
+---@field minHeight? number|string seen on input, stack, text, view
 ---@field minHeightHold? any
 ---@field minTrackTint? any
 ---@field minWidth? number|string seen on input, stack, text, view
@@ -872,7 +872,7 @@
 ---@field slop? any
 ---@field snap? any
 ---@field snapMs? any
----@field snapTranslate? any
+---@field snapTranslate? boolean seen on stack
 ---@field spaceRoundUp? any
 ---@field spaceWidth? any
 ---@field span? any

@@ -43,10 +43,10 @@ const MAX_PAGES: usize = 4;
 const MAX_CHILDREN: usize = 4096;
 static ANIMATED_SWITCH: std::sync::Mutex<Option<Vec<u8>>> = std::sync::Mutex::new(None);
 const SWITCH_ON: u32 = 0xFF58_65F2;
-const SWITCH_OFF: i32 = 0x1F00_0000;
+const SWITCH_OFF: u32 = 0x1F00_0000;
 const THUMB: u32 = 0xFFFF_FFFF;
 const LOCKED_OPACITY: f64 = 0.5;
-const SWITCH_BORDER: i32 = 530_028_447;
+const SWITCH_BORDER: u32 = 0x1F97_979F;
 
 pub fn animate_switch(key: &[u8]) {
     *ANIMATED_SWITCH
@@ -91,11 +91,51 @@ fn switch_offset(on: bool) -> f64 {
     if on { 28.0 } else { 0.0 }
 }
 
-fn switch_look(on: bool) -> (f64, u32) {
-    (
-        switch_offset(on),
-        if on { SWITCH_ON } else { SWITCH_OFF as u32 },
-    )
+#[derive(Clone, Copy)]
+struct SwitchLook {
+    offset: f64,
+    track: u32,
+    border: u32,
+    thumb: u32,
+}
+
+impl SwitchLook {
+    fn slide(self) -> (f64, u32) {
+        (self.offset, self.track)
+    }
+}
+
+fn switch_look(on: bool, light: bool) -> SwitchLook {
+    let (track, border, thumb) = match (on, light) {
+        (true, false) => (SWITCH_ON, SWITCH_BORDER, THUMB),
+        (true, true) => (SWITCH_ON, 0x4797_979F, THUMB),
+        (false, false) => (SWITCH_OFF, SWITCH_BORDER, THUMB),
+        (false, true) => (0x0500_0000, 0x2900_0000, 0xFF62_636D),
+    };
+
+    SwitchLook {
+        offset: switch_offset(on),
+        track,
+        border,
+        thumb,
+    }
+}
+
+const ON_LIGHT: [(u32, u32); 9] = [
+    (hero::POSITIVE, 0xFF01_713A),
+    (hero::WARNING, 0xFF94_5300),
+    (MUTED_TEXT, 0xFF6C_6D76),
+    (BRAND_TEXT, 0xFF52_5FE0),
+    (CRITICAL_TEXT, 0xFFB9_2733),
+    (TRANSLUCENT_FILL, 0x1F97_979F),
+    (toolbar::SEGMENT_SELECTED, 0x3D97_979F),
+    (SUBTLE_BORDER, 0x4797_979F),
+    (SLIDER_INACTIVE, 0xFFC5_C6CA),
+];
+
+fn is_dark(color: u32) -> bool {
+    let [blue, green, red, _] = color.to_le_bytes();
+    u32::from(red) + u32::from(green) + u32::from(blue) < 3 * 0x80
 }
 
 const SLIDER_ACTIVE: u32 = 0xFF58_65F2;
@@ -411,6 +451,14 @@ struct PageSpec {
     cards: Vec<Card>,
     empty: Option<empty::Empty>,
     header: Option<Card>,
+}
+
+const PLAIN_SEPARATOR: [f32; 4] = [12.0, 0.0, 0.0, 0.0];
+
+impl Row {
+    fn has_icon(&self) -> bool {
+        self.icon.as_ref().is_none_or(|icon| !icon.is_empty())
+    }
 }
 
 fn shown_rows(rows: &[Row]) -> Vec<(&Row, Vec<Chip>)> {
@@ -1297,6 +1345,23 @@ struct Builder<'a> {
 }
 
 impl Builder<'_> {
+    fn light(&self) -> bool {
+        is_dark(self.template_color(Role::RowTitle, self.properties.color, THUMB))
+    }
+
+    fn rows_take_presses(&self) -> bool {
+        self.template_color(Role::Row, self.properties.active_background, 0) != 0
+    }
+
+    fn shade(&self, color: u32) -> u32 {
+        let on_light = ON_LIGHT.iter().find(|(dark, _)| *dark == color);
+
+        match on_light {
+            Some((_, light)) if self.light() => *light,
+            _ => color,
+        }
+    }
+
     fn allocate(&mut self) -> i32 {
         if self.page.ids.is_empty() {
             self.page.next_id = self.page.first_id;
@@ -1349,6 +1414,7 @@ impl Builder<'_> {
     }
 
     fn long(&mut self, property: u16, value: u32) {
+        let value = self.shade(value);
         self.out.put16(property);
         self.out.put_tag(Tag::Long);
         self.out.put(&i64::from(value).to_le_bytes());
@@ -1420,6 +1486,8 @@ impl Builder<'_> {
         let properties = self.properties;
         let animated = take_animated_switch(key);
         let shown = on != animated;
+        let light = self.light();
+        let look = switch_look(shown, light);
         let identifier = [b"astral.switch.".as_slice(), key].concat();
         let track = self.node(b"view", 14);
         self.flag(properties.accessibility_hidden, true);
@@ -1428,12 +1496,13 @@ impl Builder<'_> {
         self.out.prop_string(properties.align, b"stretch");
 
         if shown {
-            self.long(properties.background, SWITCH_ON);
+            self.long(properties.background, look.track);
         } else {
-            self.out.prop_int(properties.background, SWITCH_OFF);
+            self.out.prop_int(properties.background, look.track as i32);
         }
 
-        self.out.prop_int(properties.border_color, SWITCH_BORDER);
+        self.out
+            .prop_int(properties.border_color, look.border as i32);
         self.out.prop_number(properties.border_width, 1.0);
         self.out.prop_string(properties.direction, b"row");
         self.out.prop_number(properties.height, 28.0);
@@ -1451,18 +1520,22 @@ impl Builder<'_> {
         self.flag(properties.exact_hit_area, true);
         let thumb = self.node(b"view", 8);
         self.out.prop_string(properties.align, b"center");
-        self.long(properties.background, THUMB);
+        self.long(properties.background, switch_look(on, light).thumb);
         self.out.prop_string(properties.direction, b"row");
         self.out.prop_number(properties.height, 20.0);
         self.out.prop_string(properties.justify, b"center");
         self.out.prop_number(properties.radius, 9999.0);
-        self.out
-            .prop_number(properties.translate_x, switch_offset(shown));
+        self.out.prop_number(properties.translate_x, look.offset);
         self.out.prop_number(properties.width, 20.0);
         self.children(track, &[thumb]);
 
         if animated {
-            super::tween::wire_tween_slide(thumb, track, switch_look(shown), switch_look(on));
+            super::tween::wire_tween_slide(
+                thumb,
+                track,
+                look.slide(),
+                switch_look(on, light).slide(),
+            );
         }
 
         track
@@ -1510,13 +1583,16 @@ impl Builder<'_> {
         }
 
         if row.kind == ROW_SWITCH {
-            row_changes.push(Change::drop(properties.on));
+            if !self.rows_take_presses() {
+                row_changes.push(Change::drop(properties.on));
+            }
+
             row_changes.push(Change::text(properties.role, b"switch"));
         }
 
         let row_id = self.clone_role(Role::Row, &row_changes);
         let content = self.clone_role(Role::RowContent, &[]);
-        let has_icon = row.icon.as_ref().is_none_or(|icon| !icon.is_empty());
+        let has_icon = row.has_icon();
         let icon_source = row
             .icon
             .clone()
@@ -1530,7 +1606,7 @@ impl Builder<'_> {
         if image_icon {
             icon_changes.push(Change::drop(properties.tint));
         } else if danger {
-            icon_changes.push(Change::color(properties.tint, CRITICAL_TEXT));
+            icon_changes.push(Change::color(properties.tint, self.shade(CRITICAL_TEXT)));
         }
 
         if remote_icon {
@@ -1554,7 +1630,7 @@ impl Builder<'_> {
         ];
 
         if danger {
-            title_changes.push(Change::color(properties.color, CRITICAL_TEXT));
+            title_changes.push(Change::color(properties.color, self.shade(CRITICAL_TEXT)));
         }
 
         let mut title = self.clone_role(Role::RowTitle, &title_changes);
@@ -2107,7 +2183,16 @@ impl Builder<'_> {
                 }
 
                 if index > 0 {
-                    let separator = self.clone_role(Role::Separator, &[]);
+                    let above = &shown[index - 1].0;
+                    let changes: &[Change] = if above.has_icon() {
+                        &[]
+                    } else {
+                        &[Change {
+                            property: properties.padding,
+                            edit: Edit::Quad(PLAIN_SEPARATOR),
+                        }]
+                    };
+                    let separator = self.clone_role(Role::Separator, changes);
                     let line = self.clone_role(Role::SeparatorLine, &[]);
                     self.children(separator, &[line]);
                     card_children.push(separator);

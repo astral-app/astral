@@ -17,6 +17,7 @@ pub enum Edit {
     Integer(i32),
     Long(i64),
     Flag(bool),
+    Quad([f32; 4]),
 }
 
 #[derive(Clone)]
@@ -125,6 +126,13 @@ fn put_value(out: &mut Out, edit: &Edit) {
             out.put_tag(Tag::Double);
             out.put(&value.to_le_bytes());
         }
+        Edit::Quad(sides) => {
+            out.put_tag(Tag::Quad);
+
+            for side in sides {
+                out.put(&side.to_le_bytes());
+            }
+        }
         Edit::Keep | Edit::Drop => {}
     }
 }
@@ -176,7 +184,8 @@ pub fn clone_creation(out: &mut Out, bytes: &[u8], span: &Span, id: i32, changes
                 | Edit::Number(_)
                 | Edit::Integer(_)
                 | Edit::Long(_)
-                | Edit::Flag(_)),
+                | Edit::Flag(_)
+                | Edit::Quad(_)),
             ) => {
                 out.put16(property);
                 put_value(out, edit);

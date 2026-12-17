@@ -125,7 +125,6 @@ fn category_row(category: &Channel, collapsed: bool) -> Node {
                 .set("direction", "row")
                 .set("longPressDuration", 500)
                 .set("padding", [16.0, 4.0, 16.0, 4.0])
-                .set("pressDelay", 150)
                 .set("pressFeedback", "none")
                 .set("role", "header")
                 .set("width", "fill")
@@ -137,19 +136,25 @@ fn category_row(category: &Channel, collapsed: bool) -> Node {
 
 fn boost_rows(tier: u8) -> [Node; 2] {
     let name = format!("ic_mana_boost_tier{}", tier.clamp(1, 3));
-    let row = node("view")
+    let words = node("view")
+        .set("width", "fill")
+        .set("height", "fill")
+        .set("splitContent", true)
         .set("direction", "row")
         .set("padding", [8.0, 8.0, 8.0, 8.0])
-        .set("margin", [8.0, 0.0, 8.0, 0.0])
-        .set("minHeight", 38.0)
         .set("align", "center")
+        .with(icon(&name, 18.0, ink::CHANNEL_ICON).set("margin", [0.0, 0.0, 8.0, 0.0]))
+        .with(exact("Server Boosts", 16.0, 500, 22.0, ink::MUTED).set("flex", 1.0));
+    let row = node("stack")
+        .set("margin", [8.0, 0.0, 8.0, 0.0])
         .set("radius", 12.0)
         .set("role", "button")
         .set("accessibilityLabel", "Server Boosts")
+        .set("accessibilitySelected", false)
         .set("accessibilityId", "guild.action:server_boosts")
+        .set("accessible", true)
         .set("accessibilityKeepsChildren", true)
-        .with(icon(&name, 18.0, ink::CHANNEL_ICON).set("margin", [0.0, 0.0, 8.0, 0.0]))
-        .with(exact("Server Boosts", 16.0, 500, 22.0, ink::MUTED).set("flex", 1.0));
+        .with(words);
     let line = node("view")
         .set("margin", [16.0, 8.0, 16.0, 8.0])
         .set("height", 1.0)

@@ -8,8 +8,8 @@ use super::{
 
 const LOGO_SIZE: f64 = 84.0;
 const BADGE_SIZE: f64 = 60.0;
-const POSITIVE: u32 = 0xFF23_A55A;
-const WARNING: u32 = 0xFFF0_B232;
+pub(super) const POSITIVE: u32 = 0xFF23_A55A;
+pub(super) const WARNING: u32 = 0xFFF0_B232;
 const ON_BRAND: u32 = 0xFFFF_FFFF;
 
 /// The alpha byte of a feedback badge's fill: its tone's colour at about 16%, like Discord's feedback backgrounds.
@@ -30,8 +30,11 @@ pub(super) struct Hero {
 /// A badge's circle fill and, unless it keeps Discord's own icon tint, its glyph's tint, after Unbound's
 /// hero badge: brand on Discord's blurple, feedback tones on a faint wash of their colour, neutral on the subtle
 /// fill Discord uses for secondary surfaces.
-fn tone_colors(tone: &[u8]) -> (u32, Option<u32>) {
-    let feedback = |color: u32| ((color & 0x00FF_FFFF) | FEEDBACK_ALPHA, Some(color));
+fn tone_colors(tone: &[u8], shade: impl Fn(u32) -> u32) -> (u32, Option<u32>) {
+    let feedback = |color: u32| {
+        let color = shade(color);
+        ((color & 0x00FF_FFFF) | FEEDBACK_ALPHA, Some(color))
+    };
 
     match tone {
         b"brand" => (SWITCH_ON, Some(ON_BRAND)),
@@ -116,7 +119,7 @@ impl Builder<'_> {
         let logo = if branded {
             self.logo()
         } else {
-            let (fill, tint) = tone_colors(&hero.tone);
+            let (fill, tint) = tone_colors(&hero.tone, |color| self.shade(color));
             self.tinted_badge(&hero.icon, BADGE_SIZE, fill, tint)
         };
 
@@ -190,7 +193,7 @@ impl Builder<'_> {
                 Change::drop(properties.radius_bottom_right),
                 Change {
                     property: properties.border_color,
-                    edit: Edit::Integer(SUBTLE_BORDER as i32),
+                    edit: Edit::Integer(self.shade(SUBTLE_BORDER) as i32),
                 },
                 Change::number(properties.border_width, 1.0),
                 Change::drop(properties.padding),

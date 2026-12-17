@@ -1,0 +1,14 @@
+name = "Content & Social opens from Discord's settings"
+
+[[steps]]
+open = "settings"
+
+[[steps]]
+wait = "id:settings.row.social"
+seconds = 15
+
+[[steps]]
+press = "settings.row.social"
+
+[[steps]]
+wait = "id:social-tabs:segment:0"

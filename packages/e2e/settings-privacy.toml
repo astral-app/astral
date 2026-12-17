@@ -1,0 +1,14 @@
+name = "Data & Privacy opens from Discord's settings"
+
+[[steps]]
+open = "settings"
+
+[[steps]]
+wait = "id:settings.row.privacy"
+seconds = 15
+
+[[steps]]
+press = "settings.row.privacy"
+
+[[steps]]
+wait = "text:Use data to improve Discord"

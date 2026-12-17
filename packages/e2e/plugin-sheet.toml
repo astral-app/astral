@@ -1,0 +1,26 @@
+name = "A plugin's sheet opens over Discord's settings"
+
+[[steps]]
+push = "packages/e2e/plugins/probe"
+
+[[steps]]
+open = "settings"
+
+[[steps]]
+wait = "id:settings.row.social"
+seconds = 15
+
+[[steps]]
+eval = "open_sheet()"
+plugin = "astral.e2e-probe"
+
+[[steps]]
+wait = "text:Drawn by the probe"
+
+[[steps]]
+press = "astral.sheet.*"
+
+[[steps]]
+eval = "return pressed"
+plugin = "astral.e2e-probe"
+expect = "probe-button"

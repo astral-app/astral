@@ -524,6 +524,7 @@ impl<'a> Composer<'a> {
                     "accessibilityLabel",
                     format!("Compose Message, Text Channel {}", channel.name).into(),
                 ),
+                ("markdownPreviewEnabled", true.into()),
             ],
         );
 
@@ -579,6 +580,8 @@ impl<'a> Composer<'a> {
                 ("width", SEND_SIZE.into()),
                 ("height", SEND_SIZE.into()),
                 ("radius", 8.0.into()),
+                ("holdCancel", Prop::Unset),
+                ("accessibilityDisabled", Prop::Unset),
                 ("on", Prop::List(vec!["press".into()])),
             ],
         );

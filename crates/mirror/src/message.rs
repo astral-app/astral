@@ -909,12 +909,15 @@ fn extras(message: &Message, writing: &Writing) -> Option<Node> {
     })
 }
 
-fn content(message: &Message, writing: &Writing) -> Node {
+fn content(message: &Message, leads: bool, writing: &Writing) -> Node {
     let words = writing.message(message);
 
     node("view")
         .set("width", "fill")
-        .set("voiceOverLeads", true)
+        .set(
+            "voiceOverLeads",
+            if leads { true.into() } else { Prop::Unset },
+        )
         .set("align", "stretch")
         .set("accessibilityId", format!("message.content:{}", message.id))
         .set("rowActionsTarget", true)
@@ -972,7 +975,7 @@ fn row(message: &Message, leads: bool, answered: bool, writing: &Writing) -> Nod
             )
         }))
         .maybe(message.forwarded.then(notices::forwarded))
-        .maybe((!message.is_only_media()).then(|| content(message, writing)))
+        .maybe((!message.is_only_media()).then(|| content(message, leads, writing)))
         .maybe(extras(message, writing))
         .maybe(notices::thread_card(message, writing));
     let gutter = if leads {

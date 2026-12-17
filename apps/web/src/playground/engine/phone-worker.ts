@@ -40,7 +40,7 @@ export type PhoneFrame = {
 	page: number;
 	depth: number;
 	route: string;
-	motion: 'push' | 'sheet' | null;
+	motion: 'push' | 'sheet' | 'step' | null;
 	taps: number[];
 	holds: number[];
 };
