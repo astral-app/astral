@@ -5,7 +5,6 @@ named = [
 	"channel.settings.name",
 	"channels.sort:",
 	"composer.attachments",
-	"composer.command_list",
 	"composer.context.cancel",
 	"composer.expressions",
 	"composer.gift",
@@ -47,6 +46,7 @@ named = [
 	"message.actions.copy_link",
 	"message.actions.copy_text",
 	"message.actions.create_thread",
+	"message.actions.delete",
 	"message.actions.edit",
 	"message.actions.end_poll",
 	"message.actions.forward",
@@ -109,6 +109,7 @@ named = [
 	"settings.appearance.dark_theme",
 	"settings.appearance.exact_search_counts",
 	"settings.appearance.favorites_server",
+	"settings.appearance.font_scale",
 	"settings.appearance.game_mentions",
 	"settings.appearance.light_theme",
 	"settings.appearance.same_as_device_theme",
@@ -168,6 +169,7 @@ named = [
 	"settings.notify.suppress_everyone",
 	"settings.notify.suppress_highlights",
 	"settings.notify.suppress_roles",
+	"settings.pendingmessage_channels",
 	"settings.quests.personalization",
 	"settings.quests.third_party_data",
 	"settings.row.accessibility",
@@ -208,24 +210,24 @@ named = [
 "settings.family.usage_statistics" = "needs a linked teen account, which the simulated Discord does not have"
 
 [unanswered]
-"Dismiss" = "belongs to the launch pad, which is closed on every screen"
-"unnamed in launch pad frame" = "belongs to the launch pad, which is closed on every screen"
-"Show Dev Tools" = "only Discord's own staff see it work"
 "Design System" = "only Discord's own staff see it work"
+Dismiss = "belongs to the launch pad, which is closed on every screen"
+"Gift Inventory" = "leads to a purchase, which the studio does not offer"
+"Manage Subscriptions" = "leads to a purchase, which the studio does not offer"
+Nitro = "leads to a purchase, which the studio does not offer"
+"Server Boost" = "leads to a purchase, which the studio does not offer"
+Shop = "leads to a purchase, which the studio does not offer"
+"Show Dev Tools" = "only Discord's own staff see it work"
 "Upload i18n data" = "only Discord's own staff see it work"
+"composer gift" = "leads to a purchase, which the studio does not offer"
 "external reports clear" = "only Discord's own staff see it work"
 "external reports endpoint" = "only Discord's own staff see it work"
 "external reports reauth" = "only Discord's own staff see it work"
 "external reports test" = "only Discord's own staff see it work"
-"settings build overrides" = "only Discord's own staff see it work"
-"staff find your friends deletion" = "only Discord's own staff see it work"
-"share emoji" = "the picture of a message being forwarded, which cannot be pressed"
 "forward preview message inert" = "the picture of a message being forwarded, which cannot be pressed"
-"Manage Subscriptions" = "leads to a purchase, which the studio does not offer"
-"Server Boost" = "leads to a purchase, which the studio does not offer"
-"Nitro" = "leads to a purchase, which the studio does not offer"
-"Shop" = "leads to a purchase, which the studio does not offer"
-"Gift Inventory" = "leads to a purchase, which the studio does not offer"
-"restore subscription" = "leads to a purchase, which the studio does not offer"
-"composer gift" = "leads to a purchase, which the studio does not offer"
 "guild action server_boosts" = "leads to a purchase, which the studio does not offer"
+"restore subscription" = "leads to a purchase, which the studio does not offer"
+"settings build overrides" = "only Discord's own staff see it work"
+"share emoji" = "the picture of a message being forwarded, which cannot be pressed"
+"staff find your friends deletion" = "only Discord's own staff see it work"
+"unnamed in launch pad frame" = "belongs to the launch pad, which is closed on every screen"
