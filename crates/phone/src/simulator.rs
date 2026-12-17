@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::bridge::Ask;
+use crate::controls::Controls;
 use crate::library::Library;
 use crate::pictures::Pictures;
 use crate::property_names;
@@ -128,6 +129,7 @@ pub struct Simulator {
     draft: String,
     typed: i32,
     slid: BTreeMap<i64, Slid>,
+    controls: Controls,
     gripped: Option<(i32, String)>,
     pictures: Pictures,
     replying: Option<String>,
@@ -304,6 +306,7 @@ impl Simulator {
             draft: String::new(),
             typed: 0,
             slid: BTreeMap::new(),
+            controls: Controls::default(),
             gripped: None,
             pictures: Pictures::default(),
             replying: None,
@@ -422,6 +425,8 @@ impl Simulator {
         rest::settle(stop.screen.capture, &mut tree);
 
         self.pictures.resolve(&mut tree);
+
+        self.controls.draw(&mut tree);
 
         if !self.slid.is_empty() {
             show_slid(&mut tree, &self.slid);
@@ -782,6 +787,24 @@ impl Simulator {
             }
             Act::Open(route) => {
                 self.open(route);
+            }
+            Act::Swap(route) => {
+                if self
+                    .stack
+                    .last()
+                    .is_some_and(|stop| stop.screen.route != route)
+                {
+                    self.stack.pop();
+                    self.open(route);
+                }
+            }
+            Act::Flip(switch) => {
+                self.controls.flip(&switch);
+                self.keep_frame();
+            }
+            Act::Pick(option) => {
+                self.controls.pick(&option);
+                self.keep_frame();
             }
             Act::Channel(id) => self.open_channel(&id, node),
             Act::Category(id) => {

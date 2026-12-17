@@ -1,6 +1,8 @@
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::controls;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Motion {
@@ -33,21 +35,58 @@ const fn screen(
 const PUSH: Option<Motion> = Some(Motion::Push);
 const SHEET: Option<Motion> = Some(Motion::Sheet);
 
-pub const SCREENS: [Screen; 13] = [
+pub const SCREENS: [Screen; 25] = [
     screen("home", "flow", 14, None),
     screen("dms", "flow", 19, None),
     screen("servers", "tour", 33, None),
     screen("chat", "flow", 10, PUSH),
     screen("search", "tour", 29, PUSH),
     screen("notifications", "flow", 25, PUSH),
-    screen("settings", "settings", 20, SHEET),
+    screen("settings", "pages", 17, SHEET),
     screen("you", "flow", 32, SHEET),
     screen("members", "session", 43, SHEET),
     screen("profile", "session", 36, SHEET),
     screen("menu", "flow", 12, SHEET),
     screen("emoji", "emoji", 24, SHEET),
     screen("voice", "voice", 19, PUSH),
+    screen("settings.social", "pages", 21, PUSH),
+    screen("settings.social.games", "pages", 24, PUSH),
+    screen("settings.privacy", "pages", 27, PUSH),
+    screen("settings.family", "pages", 34, PUSH),
+    screen("settings.voice", "pages", 36, PUSH),
+    screen("settings.appearance", "pages", 38, PUSH),
+    screen("settings.appearance.theme", "pages", 39, PUSH),
+    screen("settings.accessibility", "pages", 44, PUSH),
+    screen("settings.language", "pages", 46, PUSH),
+    screen("settings.chat", "pages", 48, PUSH),
+    screen("settings.notifications", "pages", 50, PUSH),
+    screen("settings.advanced", "pages", 52, PUSH),
 ];
+
+const PAGES: [(&str, &str); 11] = [
+    ("settings.row.social", "settings.social"),
+    ("settings.row.privacy", "settings.privacy"),
+    ("settings.row.appearance", "settings.appearance"),
+    ("settings.row.accessibility", "settings.accessibility"),
+    ("settings.row.notifications", "settings.notifications"),
+    ("settings.appearance.theme", "settings.appearance.theme"),
+    ("Family Center", "settings.family"),
+    ("Voice & Video", "settings.voice"),
+    ("Language", "settings.language"),
+    ("Chat", "settings.chat"),
+    ("Advanced", "settings.advanced"),
+];
+
+const TABS: [(&str, &str); 2] = [
+    ("social-tabs:segment:0", "settings.social"),
+    ("social-tabs:segment:1", "settings.social.games"),
+];
+
+fn listed(list: &[(&str, &'static str)], id: &str) -> Option<&'static str> {
+    list.iter()
+        .find(|(control, _)| *control == id)
+        .map(|(_, route)| *route)
+}
 
 pub fn find(route: &str) -> Option<Screen> {
     SCREENS.iter().copied().find(|screen| screen.route == route)
@@ -59,10 +98,13 @@ pub enum Touch {
     Hold,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Act {
     Back,
     Open(&'static str),
+    Swap(&'static str),
+    Flip(Value),
+    Pick(Value),
     Channel(String),
     Category(String),
     Profile(String),
@@ -141,6 +183,25 @@ fn tapped(pressed: &Pressed<'_>) -> Option<Act> {
 
     if pressed.node["kind"] == "input" {
         return Some(Act::Type);
+    }
+
+    if let Some(route) = listed(&PAGES, id) {
+        return Some(Act::Open(route));
+    }
+
+    if let Some(route) = listed(&TABS, id) {
+        return Some(Act::Swap(route));
+    }
+
+    if controls::option(pressed.node).is_some() {
+        return Some(Act::Pick(pressed.node.clone()));
+    }
+
+    if let Some(switch) = std::iter::once(pressed.node)
+        .chain(pressed.above.iter().copied())
+        .find(|node| controls::switch(node).is_some())
+    {
+        return Some(Act::Flip(switch.clone()));
     }
 
     if id == "nav.back" || (id.is_empty() && prop(pressed.node, "accessibilityLabel") == "Back") {

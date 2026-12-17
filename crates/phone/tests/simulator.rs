@@ -99,7 +99,7 @@ fn start_with(plugin: Option<&str>, released: &[&str], scene: &str) -> Run {
     .expect("a setup");
     let mut simulator = Simulator::start(setup, |_| Value::Null).expect("a phone");
 
-    for name in ["flow", "session", "settings", "emoji", "tour", "voice"] {
+    for name in ["flow", "session", "pages", "emoji", "tour", "voice"] {
         let path = format!(
             "{}/../../apps/web/public/screens/{name}.bin",
             env!("CARGO_MANIFEST_DIR")
@@ -592,4 +592,54 @@ fn released_plugins_hear_the_simulated_discord() {
     }
 
     run.wait("the notice", |run| run.shows("removed you"));
+}
+
+#[test]
+fn settings_open_their_pages_and_keep_what_is_changed() {
+    let mut run = start(None, "usual");
+    run.simulator.visit("settings");
+    run.tick();
+    let depth = run.frame().depth;
+
+    for (row, shown) in [
+        ("settings.row.social", "Direct Message spam"),
+        ("settings.row.privacy", "Use data to improve Discord"),
+        ("settings.row.appearance", "DM List Message Previews"),
+        ("settings.row.accessibility", "Official Messages"),
+        ("settings.row.notifications", "Reaction Notifications"),
+        ("Voice & Video", "Input Sensitivity"),
+        ("Language", "Lietuviškai"),
+        ("Chat", "Camera Uploads"),
+        ("Advanced", "LaunchPad"),
+    ] {
+        run.tap(row);
+        assert!(run.shows(shown), "{row} does not show {shown}");
+        assert_eq!(run.frame().depth, depth + 1);
+        assert!(run.simulator.back());
+        run.tick();
+        assert_eq!(run.frame().route, "settings");
+    }
+
+    run.tap("settings.row.social");
+    let checked = |run: &Run, id: &str| {
+        let mut found = Vec::new();
+        visit(&run.frame().tree, &mut found);
+        found
+            .into_iter()
+            .rfind(|node| node["props"]["accessibilityId"] == id)
+            .map(|node| node["props"]["accessibilityChecked"].clone())
+    };
+    let share = "settings.content_social.share_activity";
+    assert_eq!(checked(&run, share), Some(json!(false)));
+    run.tap(share);
+    assert_eq!(checked(&run, share), Some(json!(true)));
+    run.tap("social-spam-2");
+    assert_eq!(checked(&run, "social-spam-0"), Some(json!(false)));
+    assert_eq!(checked(&run, "social-spam-2"), Some(json!(true)));
+
+    run.tap("social-tabs:segment:1");
+    assert!(run.shows("Show Direct Messages in games"));
+    assert_eq!(run.frame().depth, depth + 1);
+    run.tap("social-tabs:segment:0");
+    assert_eq!(checked(&run, share), Some(json!(true)));
 }

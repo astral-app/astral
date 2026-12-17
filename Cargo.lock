@@ -658,6 +658,7 @@ dependencies = [
  "memchr",
  "oxfmt",
  "oxlint",
+ "postcard",
  "proc-macro2",
  "regex",
  "saphyr",

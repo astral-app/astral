@@ -18,6 +18,11 @@ toml = "1.2"
 toml_edit = "0.25"
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
+[dependencies.postcard]
+version = "1"
+default-features = false
+features = ["use-std"]
+
 [dependencies.wasm-opt]
 version = "0.133"
 default-features = false

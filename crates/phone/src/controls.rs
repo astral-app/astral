@@ -1,0 +1,153 @@
+use std::collections::BTreeMap;
+
+use serde_json::{Value, json};
+
+const BRAND: &str = "#5865f2ff";
+const CLEAR: &str = "#00000000";
+const TRACK_OFF: &str = "#0000001f";
+const EDGE_ON: &str = "#97979f1f";
+const EDGE_OFF: &str = "#97979f33";
+const RING_OFF: &str = "#97979fa3";
+const THUMB_TRAVEL: f64 = 28.0;
+const DOT_HIDDEN_SCALE: f64 = 0.5;
+
+#[derive(Default)]
+pub struct Controls {
+    flipped: BTreeMap<String, bool>,
+    picked: BTreeMap<String, String>,
+}
+
+fn name_of(node: &Value) -> &str {
+    node["props"]["accessibilityId"]
+        .as_str()
+        .unwrap_or_default()
+}
+
+pub fn switch(node: &Value) -> Option<&str> {
+    (node["props"]["role"] == "switch")
+        .then(|| name_of(node))
+        .filter(|name| !name.is_empty())
+}
+
+pub fn option(node: &Value) -> Option<(&str, &str)> {
+    let props = &node["props"];
+
+    if props["accessibilityChecked"].is_null() || props["accessibilitySelected"].is_null() {
+        return None;
+    }
+
+    let name = name_of(node);
+    let (group, place) = name.rsplit_once('-')?;
+    place.parse::<u32>().ok()?;
+
+    Some((group, name))
+}
+
+fn set_props(node: Option<&mut Value>, props: Value) {
+    if let (Some(node), Value::Object(props)) = (node, props) {
+        for (name, value) in props {
+            node["props"][name] = value;
+        }
+    }
+}
+
+fn find<'a>(node: &'a mut Value, wanted: &dyn Fn(&Value) -> bool) -> Option<&'a mut Value> {
+    if wanted(node) {
+        return Some(node);
+    }
+
+    node["children"]
+        .as_array_mut()?
+        .iter_mut()
+        .find_map(|child| find(child, wanted))
+}
+
+fn draw_switch(node: &mut Value, on: bool) {
+    node["props"]["accessibilityChecked"] = json!(on);
+    let Some(track) = find(node, &|node| node["props"]["exactHitArea"] == true) else {
+        return;
+    };
+    set_props(
+        Some(track),
+        json!({
+            "background": if on { BRAND } else { TRACK_OFF },
+            "borderColor": if on { EDGE_ON } else { EDGE_OFF },
+        }),
+    );
+    set_props(
+        track["children"].get_mut(0),
+        json!({ "translateX": if on { THUMB_TRAVEL } else { 0.0 } }),
+    );
+}
+
+fn draw_option(node: &mut Value, picked: bool) {
+    node["props"]["accessibilityChecked"] = json!(picked);
+    node["props"]["accessibilitySelected"] = json!(picked);
+    let is_ring = |node: &Value| {
+        node["props"]["borderWidth"].is_number()
+            && node["props"]["width"] == node["props"]["height"]
+            && node["props"]["width"].is_number()
+    };
+    let Some(ring) = find(node, &is_ring) else {
+        return;
+    };
+    set_props(
+        Some(ring),
+        json!({
+            "background": if picked { BRAND } else { CLEAR },
+            "borderColor": if picked { BRAND } else { RING_OFF },
+        }),
+    );
+    let Some(dot) = ring["children"].get_mut(0) else {
+        return;
+    };
+    set_props(Some(dot), json!({ "opacity": u8::from(picked) }));
+    set_props(
+        dot["children"].get_mut(0),
+        json!({ "scaleFactor": if picked { 1.0 } else { DOT_HIDDEN_SCALE } }),
+    );
+}
+
+impl Controls {
+    pub fn flip(&mut self, node: &Value) -> bool {
+        let Some(name) = switch(node) else {
+            return false;
+        };
+        let on = node["props"]["accessibilityChecked"] != true;
+        self.flipped.insert(name.to_owned(), on);
+
+        true
+    }
+
+    pub fn pick(&mut self, node: &Value) -> bool {
+        let Some((group, name)) = option(node) else {
+            return false;
+        };
+        self.picked.insert(group.to_owned(), name.to_owned());
+
+        true
+    }
+
+    pub fn draw(&self, tree: &mut Value) {
+        if !self.flipped.is_empty() || !self.picked.is_empty() {
+            self.draw_node(tree);
+        }
+    }
+
+    fn draw_node(&self, node: &mut Value) {
+        if let Some(on) = switch(node)
+            .and_then(|name| self.flipped.get(name))
+            .copied()
+        {
+            draw_switch(node, on);
+        } else if let Some(picked) =
+            option(node).and_then(|(group, name)| Some(self.picked.get(group)? == name))
+        {
+            draw_option(node, picked);
+        }
+
+        for child in node["children"].as_array_mut().into_iter().flatten() {
+            self.draw_node(child);
+        }
+    }
+}
