@@ -324,9 +324,7 @@ impl Composer<'_> {
             return;
         };
 
-        for holder in all(first, &|node| {
-            children(node).any(|part| is_suggestions_header(part))
-        }) {
+        for holder in all(first, &|node| children(node).any(is_suggestions_header)) {
             let kept: Vec<i32> = children(holder)
                 .filter(|part| !is_suggestions_header(part))
                 .filter_map(id_of)

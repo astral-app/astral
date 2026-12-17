@@ -21,7 +21,7 @@ fn a_private_name_is_replaced_only_as_a_whole_word() {
 
 #[test]
 fn a_joined_label_is_allowed_when_each_part_is_discords() {
-    let mut policy = TextPolicy::new(BTreeSet::new(), Vec::new()).with_official([
+    let mut policy = TextPolicy::new(&BTreeSet::new(), Vec::new()).with_official([
         "Language".to_owned(),
         "English, US".to_owned(),
         "US".to_owned(),
@@ -33,7 +33,7 @@ fn a_joined_label_is_allowed_when_each_part_is_discords() {
 
 #[test]
 fn a_message_made_of_discords_words_stays_private() {
-    let mut policy = TextPolicy::new(BTreeSet::new(), b"look for this setting here".to_vec())
+    let mut policy = TextPolicy::new(&BTreeSet::new(), b"look for this setting here".to_vec())
         .with_official(["{count} Members".to_owned(), "Members — {count}".to_owned()]);
 
     assert!(!policy.allowed("look for this setting at 6 here"));

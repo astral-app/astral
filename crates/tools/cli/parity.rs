@@ -7,7 +7,7 @@ use serde_json::{Map, Value, json};
 
 use crate::e2e::{self, Device};
 use crate::flags::Flags;
-use crate::parity_page::{self, Scores};
+use crate::parity_page::{self, Pending, Scores};
 use crate::plugin_walk::{self, Problems};
 use crate::repo;
 use crate::studio_phone::{Look, now_ms, start_phone};
@@ -20,6 +20,9 @@ const CONTROLS: &str = "packages/e2e/controls.toml";
 const CAPTURES: &str = "apps/web/public/screens";
 const PLUGINS: &str = "packages/addons/plugins";
 const SCORES: &str = "packages/e2e/scores.toml";
+const PENDING: &str = "packages/e2e/pending.toml";
+const DEAD_ON: &str = " does nothing when pressed on ";
+const RECORDED_TEXT: &str = "nice work";
 const WALKED: &str = "packages/e2e/plugins.toml";
 const PAGE: &str = "docs/developer/studio-parity.mdx";
 const FIRST_ASTRAL_NODE: i64 = 1_000_000_000;
@@ -503,6 +506,7 @@ fn scenarios(named: &[String]) -> Result<Vec<PathBuf>, String> {
                 && path != Path::new(ACCEPTED)
                 && path != Path::new(SCORES)
                 && path != Path::new(CONTROLS)
+                && path != Path::new(PENDING)
                 && path != Path::new(WALKED)
         })
         .collect();
@@ -703,6 +707,7 @@ fn current_page() -> Result<String, String> {
         &plugin_names()?,
         &read_toml(ACCEPTED)?,
         &read_toml(CONTROLS)?,
+        &read_toml(PENDING)?,
     ))
 }
 
@@ -787,13 +792,29 @@ fn answered_controls(asked: &Controls) -> Result<Score, String> {
         if answers {
             score.same += 1;
         } else {
-            score
-                .differences
-                .push(format!("{name} does nothing when pressed on {route}"));
+            score.differences.push(format!("{name}{DEAD_ON}{route}"));
         }
     }
 
     Ok(score)
+}
+
+fn pending(areas: &[(String, String, Score)]) -> Pending {
+    let mut pending = Pending::new();
+
+    for (control, route) in areas
+        .iter()
+        .flat_map(|(_, _, score)| &score.differences)
+        .filter(|line| !line.contains(RECORDED_TEXT))
+        .filter_map(|line| line.split_once(DEAD_ON))
+    {
+        pending
+            .entry(route.to_owned())
+            .or_default()
+            .push(control.to_owned());
+    }
+
+    pending
 }
 
 fn captured() -> Result<Vec<Vec<u8>>, String> {
@@ -900,6 +921,7 @@ fn compare(files: &[PathBuf], update: bool, all: bool) -> Result<(), String> {
         .collect::<Result<Vec<_>, String>>()?;
     let areas = areas(files, &accepted, &walks)?;
     let mut dropped = Vec::new();
+    let pending = pending(&areas);
 
     for (name, _, score) in &areas {
         print_differences(name, &score.differences, all);
@@ -928,6 +950,8 @@ fn compare(files: &[PathBuf], update: bool, all: bool) -> Result<(), String> {
         let walked = toml::to_string(&count_walked(&walks)).map_err(|error| error.to_string())?;
         write(SCORES, &scores)?;
         write(WALKED, &walked)?;
+        let pending = toml::to_string(&pending).map_err(|error| error.to_string())?;
+        write(PENDING, &pending)?;
         return write(PAGE, &current_page()?);
     }
 

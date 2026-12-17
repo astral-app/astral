@@ -188,7 +188,7 @@ fn counts_only(text: &str) -> bool {
 }
 
 impl TextPolicy {
-    pub fn new(keep: BTreeSet<String>, interface: Vec<u8>) -> Self {
+    pub fn new(keep: &BTreeSet<String>, interface: Vec<u8>) -> Self {
         Self {
             keep: keep.iter().map(|text| letters_only(text)).collect(),
             official: BTreeSet::new(),

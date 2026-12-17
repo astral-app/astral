@@ -448,7 +448,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         let binary = std::fs::read(&interface).map_err(|error| format!("{interface}: {error}"))?;
         let mut official = official_strings()?;
         official.extend(emoji_names()?);
-        Some(TextPolicy::new(redactions.keep, binary).with_official(official))
+        Some(TextPolicy::new(&redactions.keep, binary).with_official(official))
     };
 
     let mut screen = screen(Path::new(capture), through, &mut sanitizer, policy.as_mut())?;

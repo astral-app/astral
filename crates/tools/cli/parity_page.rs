@@ -4,6 +4,7 @@ use std::fmt::Write;
 use crate::parity::{Accepted, Controls};
 
 pub type Scores = BTreeMap<String, BTreeMap<String, f64>>;
+pub type Pending = BTreeMap<String, Vec<String>>;
 
 const HEAD: &str = "---
 title: 'Studio parity'
@@ -92,6 +93,19 @@ fn left_out(page: &mut String, title: &str, reasons: &BTreeMap<String, String>) 
     page.push('\n');
 }
 
+fn not_built(page: &mut String, pending: &Pending) {
+    if pending.is_empty() {
+        return;
+    }
+
+    page.push_str("## Not built yet\n\nPressing one of these does nothing in the studio and says so in the log.\n\n");
+
+    for (route, controls) in pending {
+        let named: Vec<String> = controls.iter().map(|name| format!("`{name}`")).collect();
+        let _ = writeln!(page, "- On `{route}`: {}", named.join(", "));
+    }
+}
+
 fn sentence_start(text: &str) -> String {
     let mut letters = text.chars();
 
@@ -116,6 +130,7 @@ pub fn page(
     names: &BTreeMap<String, String>,
     accepted: &Accepted,
     controls: &Controls,
+    pending: &Pending,
 ) -> String {
     let mut page = HEAD.to_owned();
     let areas: Vec<[String; 3]> = scores
@@ -163,6 +178,7 @@ pub fn page(
     page.push_str("## Left out\n\n");
     left_out(&mut page, "Controls that do nothing", &controls.unanswered);
     left_out(&mut page, "Controls no screen draws", &controls.left_out);
+    not_built(&mut page, pending);
 
     page.trim_end().to_owned() + "\n"
 }

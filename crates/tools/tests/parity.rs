@@ -164,13 +164,15 @@ fn the_page_lists_scores_plugins_and_reasons() {
     let controls: Controls =
         toml::from_str("named = []\n[unanswered]\nShop = \"leads to a purchase\"")
             .expect("it parses");
-    let page = parity_page::page(&scores, &plugins, &names, &accepted, &controls);
+    let pending = BTreeMap::from([("dm".to_owned(), vec!["Options".to_owned()])]);
+    let page = parity_page::page(&scores, &plugins, &names, &accepted, &controls, &pending);
 
     for line in [
         "| Open chat | Discord's nodes, iPhone | 99.5 % |",
         "| Names | Works | 2 errors |",
         "| `send` | all | It is still growing. |",
         "- Leads to a purchase: `Shop`",
+        "- On `dm`: `Options`",
     ] {
         assert!(page.lines().any(|found| found == line), "{line} in {page}");
     }
