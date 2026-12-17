@@ -7,10 +7,12 @@ import { PhoneControl } from './phone-control';
 import {
 	apiEntries,
 	apiVersion,
+	apiVersions,
 	compile,
 	enumLiterals,
 	format,
 	lint,
+	neededApi,
 	tapMacro,
 	type ApiEntry,
 	type BytecodeCost,
@@ -18,7 +20,8 @@ import {
 	type Problem,
 	type RecordedTap,
 } from './engine/tools';
-import { download, manifest, permissionsFor, permissionsMap, slug, zip } from './export';
+import { download, manifest, slug, zip } from './export';
+import { permissionsFor, permissionsMap } from './permissions';
 import type { GatewayDispatch } from './sim/gateway';
 import { parseGatewayFixture } from './sim/gateway-fixture';
 import { examples } from './examples';
@@ -94,6 +97,7 @@ export class Session {
 	#network = cell<NetworkMode>('online');
 	#platform = cell<PhonePlatform>('ios');
 	#denied = cell<string[]>([]);
+	#olderApi = cell('');
 	#consoleTab = cell<ConsoleTab>('log');
 	#ready = cell(false);
 	#entries = cell(new Map<string, ApiEntry>());
@@ -164,6 +168,14 @@ export class Session {
 	}
 	set denied(value: string[]) {
 		this.#denied.set(value);
+	}
+	/** The older addon API the phone has, or an empty string for the newest. */
+	get olderApi() {
+		return this.#olderApi.get();
+	}
+	set olderApi(value: string) {
+		this.#olderApi.set(value);
+		this.control.age(value || null);
 	}
 	get locale() {
 		return this.#locale.get();
@@ -350,6 +362,14 @@ export class Session {
 		return apiVersion();
 	}
 
+	/**
+	 * The addon API versions before the newest.
+	 * @returns The versions, newest first.
+	 */
+	olderApis(): string[] {
+		return this.ready ? apiVersions().filter((version) => version !== this.apiVersion()) : [];
+	}
+
 	permissionsOf(source: string): string[] {
 		return permissionsFor(source, this.permissions);
 	}
@@ -386,7 +406,7 @@ export class Session {
 	async pushToDevice(name: string): Promise<boolean> {
 		const built = manifest({
 			name,
-			api: this.apiVersion(),
+			api: neededApi(this.source),
 			permissions: this.permissionsOf(this.source),
 			authors: this.authors,
 		});
@@ -594,7 +614,7 @@ export class Session {
 			name,
 			id,
 			description,
-			api: this.apiVersion(),
+			api: neededApi(this.source),
 			permissions: this.permissionsOf(this.source),
 			authors: this.authors,
 		});
@@ -612,7 +632,7 @@ export class Session {
 		);
 		const built = manifest({
 			name: 'Addon studio',
-			api: this.apiVersion(),
+			api: this.olderApi || this.apiVersion(),
 			permissions,
 			authors: this.authors,
 		});
@@ -663,7 +683,7 @@ export class Session {
 	exportPlugin(name: string) {
 		const built = manifest({
 			name,
-			api: this.apiVersion(),
+			api: neededApi(this.source),
 			permissions: this.permissionsOf(this.source),
 			authors: this.authors,
 		});

@@ -13,7 +13,7 @@ name = "Probe"
 version = "1.0.0"
 description = "Exercises the simulated phone."
 main = "main.lua"
-permissions = ["discord.messages.send", "discord.api", "events.messages", "events.gateway", "discord.messages", "discord.messages.content", "ui.clipboard", "gateway", "storage", "ui.toasts", "ui.dialogs", "commands"]
+permissions = ["discord.messages.send", "discord.api", "events.messages", "events.gateway", "discord.messages", "discord.messages.content", "ui.clipboard", "gateway", "events.lifecycle", "storage", "ui.toasts", "ui.dialogs", "commands"]
 
 [[authors]]
 name = "adrian"
@@ -68,6 +68,10 @@ fn start(plugin: Option<&str>, scene: &str) -> Run {
 }
 
 fn start_with(plugin: Option<&str>, released: &[&str], scene: &str) -> Run {
+    start_on(plugin, released, scene, None)
+}
+
+fn start_on(plugin: Option<&str>, released: &[&str], scene: &str, api: Option<&str>) -> Run {
     let root = std::env::temp_dir().join(format!("astral-simulator-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).expect("a folder");
@@ -94,7 +98,7 @@ fn start_with(plugin: Option<&str>, released: &[&str], scene: &str) -> Run {
     }
 
     let setup: Setup = serde_json::from_value(json!({
-        "root": root.to_string_lossy(), "version": "9.0.0", "now_ms": now_ms(), "scene": scene,
+        "root": root.to_string_lossy(), "version": "9.0.0", "now_ms": now_ms(), "scene": scene, "api": api,
     }))
     .expect("a setup");
     let mut simulator = Simulator::start(setup, |_| Value::Null).expect("a phone");
@@ -1391,4 +1395,31 @@ fn the_journal_becomes_a_scenario() {
     );
     assert!(steps.contains(&"press = \"Back\""));
     assert!(steps.contains(&"press = \"you_tab_settings_button\""));
+}
+
+#[test]
+fn an_older_phone_lacks_the_newer_calls() {
+    let source = "print(astral.api, astral.ui.motion == nil, astral.ui.toast ~= nil)";
+    let mut run = start_on(Some(source), &[], "usual", Some("0.3.0"));
+    let logs = ask(&mut run, "GET", "/logs", &Value::Null).to_string();
+    assert!(logs.contains("0.3.0 true true"), "{logs}");
+}
+
+#[test]
+fn addons_hear_the_phones_conditions() {
+    let source = "for _, name in ipairs({'app.memory_warning', 'network.offline', 'network.online'}) do \
+                  astral.events.on(name, function(event) print('heard ' .. event) end) end";
+    let source = source.to_owned();
+    let mut run = start(Some(&source), "usual");
+    run.simulator.happen(Input::System {
+        event: "app.memory_warning".into(),
+    });
+    run.simulator.set_network(Network::Offline);
+    run.simulator.set_network(Network::Slow);
+    run.tick();
+    let logs = ask(&mut run, "GET", "/logs", &Value::Null).to_string();
+
+    for event in ["app.memory_warning", "network.offline", "network.online"] {
+        assert!(logs.contains(&format!("heard {event}")), "{logs}");
+    }
 }

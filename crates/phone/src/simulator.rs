@@ -598,7 +598,21 @@ impl Simulator {
     }
 
     pub fn set_network(&mut self, network: Network) {
+        let event = match network {
+            Network::Offline => "network.offline",
+            _ => "network.online",
+        };
+
+        if (self.network == Network::Offline) != (network == Network::Offline) {
+            self.announce(event);
+        }
+
         self.network = network;
+    }
+
+    pub fn announce(&mut self, event: &str) {
+        self.phone
+            .complete(&json!({ "kind": "event", "name": event }));
     }
 
     fn view(&self, snapshot: &Snapshot) -> View {

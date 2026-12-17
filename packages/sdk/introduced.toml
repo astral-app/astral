@@ -1,0 +1,91 @@
+"0.4.0" = ["astral.ui.motion"]
+"0.3.0" = ["astral.haptics.pattern", "astral.worker.run"]
+"0.2.0" = [
+	"astral.DispatchType",
+	"astral.ai.available",
+	"astral.ai.generate",
+	"astral.cache.lru",
+	"astral.crypto.equal",
+	"astral.crypto.random_bytes",
+	"astral.crypto.uuid",
+	"astral.db.exec",
+	"astral.db.query",
+	"astral.discord.avatar_url",
+	"astral.discord.read_state",
+	"astral.events.tap",
+	"astral.events.untap",
+	"astral.files.info",
+	"astral.files.release",
+	"astral.intents.register",
+	"astral.intents.unregister",
+	"astral.keys.register",
+	"astral.keys.unregister",
+	"astral.net.close",
+	"astral.net.send",
+	"astral.net.socket",
+	"astral.net.stream",
+	"astral.settings.entities",
+	"astral.speech.available",
+	"astral.speech.transcribe",
+	"astral.ui.arrange",
+	"astral.ui.arrangement",
+	"astral.ui.composer_dock_size",
+	"astral.ui.hide",
+	"astral.ui.measure",
+	"astral.ui.show",
+	"astral.ui.theme",
+	"astral.vision.text",
+]
+"0.1.54" = [
+	"astral.bus.emit",
+	"astral.bus.off",
+	"astral.bus.on",
+	"astral.device.silent_mode",
+	"astral.gateway.send",
+	"astral.task.group",
+	"astral.ui.privacy_screen",
+]
+"0.1.51" = ["astral.ui.composer_button"]
+"0.1.49" = ["astral.ui.style_sheets"]
+"0.1.48" = ["astral.client.storage", "astral.image.pixels", "astral.ui.copy_image"]
+"0.1.46" = ["astral.settings.apply_schema"]
+"0.1.44" = ["astral.phoenix.call", "astral.phoenix.methods", "astral.settings.notice"]
+"0.1.43" = ["astral.ui.screen"]
+"0.1.42" = [
+	"astral.client.app_icons",
+	"astral.client.clear_network",
+	"astral.client.network_recording",
+	"astral.client.network_requests",
+	"astral.client.set_app_icon",
+	"astral.client.set_cutout",
+	"astral.client.set_network_recording",
+	"astral.commands.execute",
+	"astral.commands.list",
+	"astral.discord.authorize",
+	"astral.files.list",
+	"astral.files.read",
+	"astral.files.remove",
+	"astral.files.usage",
+	"astral.files.write",
+	"astral.gateway.resend_presence",
+	"astral.image.convert",
+	"astral.messages.delete_local",
+	"astral.messages.edit_local",
+	"astral.signal",
+	"astral.text.graphemes",
+	"astral.text.length",
+	"astral.text.truncate",
+	"astral.ui.node",
+]
+"0.1.34" = ["astral.audio.stream", "astral.diagnostics.archive", "astral.diagnostics.pack", "astral.image.measure"]
+"0.1.31" = [
+	"astral.images.cached",
+	"astral.images.pin",
+	"astral.images.prefetch",
+	"astral.images.unpin",
+	"astral.secrets.delete",
+	"astral.secrets.get",
+	"astral.secrets.set",
+	"astral.ui.announce",
+	"astral.ui.profile_tab",
+]

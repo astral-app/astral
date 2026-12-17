@@ -3,12 +3,10 @@ import { For, Show, createSignal, onSettled } from 'solid-js';
 import { Segmented, Tooltip } from '~/ui';
 import { RestartIcon } from '~/ui/icons';
 
-import type { NetworkMode, PhonePlatform, Session } from './session';
+import type { PhonePlatform, Session } from './session';
 import type { Studio } from './studio';
 
-import { DISCORD_ZONES, phoneZone, setPhoneZone } from './discord-data/zones';
-import { DEFAULT_LOCALE, setDiscordLocale } from './discord-strings/strings';
-import { DISCORD_LOCALES } from './discord-strings/locales';
+import { Conditions } from './conditions';
 import { createHint } from './commands';
 import { APP_THEMES, type AppTheme } from './colors';
 import { Phone } from './phone';
@@ -25,15 +23,10 @@ const APP_THEME_LABELS: Record<AppTheme, string> = {
 	ash: 'Ash',
 };
 
-const NETWORK_MODES: readonly NetworkMode[] = ['online', 'slow', 'offline'];
 const PLATFORMS: readonly PhonePlatform[] = ['ios', 'android'];
 
 function platformNamed(value: string): PhonePlatform {
 	return PLATFORMS.find((platform) => platform === value) ?? 'ios';
-}
-
-function networkNamed(value: string): NetworkMode {
-	return NETWORK_MODES.find((mode) => mode === value) ?? 'online';
 }
 
 const GRADIENT_CHOICE = 'gradient:';
@@ -173,33 +166,6 @@ export function Device(props: DeviceProps) {
 					onChange={(event) => void openPicked(event)}
 				/>
 				<select
-					class='pg-input device-locale'
-					aria-label='Phone language'
-					value={props.session.locale}
-					onChange={(event) => {
-						const next = event.currentTarget.value;
-
-						props.session.locale = next;
-						void setDiscordLocale(next);
-					}}
-				>
-					<option value={DEFAULT_LOCALE}>{DEFAULT_LOCALE}</option>
-					<For each={DISCORD_LOCALES}>
-						{(locale) => <option value={locale}>{locale}</option>}
-					</For>
-				</select>
-				<select
-					class='pg-input device-zone'
-					aria-label='Phone time zone'
-					value={phoneZone()}
-					onChange={(event) => {
-						setPhoneZone(event.currentTarget.value);
-						props.session.control.travel(event.currentTarget.value);
-					}}
-				>
-					<For each={DISCORD_ZONES}>{(zone) => <option value={zone}>{zone}</option>}</For>
-				</select>
-				<select
 					class='pg-input device-platform'
 					aria-label='Phone platform'
 					value={props.session.platform}
@@ -212,36 +178,7 @@ export function Device(props: DeviceProps) {
 					<option value='ios'>iPhone</option>
 					<option value='android'>Android</option>
 				</select>
-				<Show when={props.studio.mode === 'plugin'}>
-					<select
-						class='pg-input device-network'
-						aria-label='Simulated network'
-						value={props.session.network}
-						onChange={(event) => {
-							props.session.network = networkNamed(event.currentTarget.value);
-						}}
-					>
-						<option value='online'>Online</option>
-						<option value='slow'>Slow network</option>
-						<option value='offline'>Offline</option>
-					</select>
-					<select
-						class='pg-input device-denied'
-						aria-label='Deny a permission'
-						value={props.session.denied[0] ?? ''}
-						onChange={(event) => {
-							const permission = event.currentTarget.value;
-
-							props.session.denied = permission ? [permission] : [];
-							props.session.reset();
-						}}
-					>
-						<option value=''>All permissions granted</option>
-						<For each={props.session.permissionsOf(props.session.source)}>
-							{(permission) => <option value={permission}>Deny {permission}</option>}
-						</For>
-					</select>
-				</Show>
+				<Conditions session={props.session} plugin={props.studio.mode === 'plugin'} />
 				<Show when={props.studio.mode === 'theme'}>
 					<button
 						type='button'

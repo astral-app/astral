@@ -39,13 +39,13 @@ function uniqueFolders(names: string[]): string[] {
 /**
  * Zips a collection: an index, then a folder per plugin with its manifest and source.
  * @param collection The collection to pack.
- * @param api The astral API version each manifest declares.
+ * @param api Reads the oldest addon API a plugin's source works with.
  * @param permissions Reads the permissions a plugin's source needs.
  * @returns The zip archive.
  */
 export function collectionArchive(
 	collection: Collection,
-	api: string,
+	api: (source: string) => string,
 	permissions: (source: string) => string[],
 ): Blob {
 	const folders = uniqueFolders(collection.plugins.map((plugin) => plugin.name));
@@ -56,7 +56,7 @@ export function collectionArchive(
 		const folder = folders[index];
 		const text = manifest({
 			name: plugin.name,
-			api,
+			api: api(plugin.source),
 			permissions: permissions(plugin.source),
 			authors: plugin.authors,
 		}).text;

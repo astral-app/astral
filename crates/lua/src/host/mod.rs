@@ -22,6 +22,7 @@ pub mod install;
 pub mod intents;
 pub mod keys;
 pub mod nodes;
+pub mod older;
 pub mod outgoing;
 pub mod phoenix;
 pub mod picked_files;
@@ -1310,13 +1311,13 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
 
     stop_plugin(plugin);
 
-    if unsafe { (*plugin).package.min_api_version } > crate::API_VERSION {
+    if unsafe { (*plugin).package.min_api_version } > older::api_version() {
         let plugin = unsafe { &mut *plugin };
         plugin.failed = true;
         plugin.last_error = format!(
             "requires Astral API v{}; this client provides v{}",
             plugin.package.min_api_version,
-            crate::API_VERSION
+            older::api_version()
         );
         return false;
     }
@@ -1351,6 +1352,9 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
         fail_and_stop(plugin);
         return false;
     }
+
+    let mut lua = unsafe { Lua::from_raw((*plugin).state()) };
+    older::take_out(&mut lua);
 
     if !unsafe { (*plugin).signed } && !crate::host::type_checks::install(plugin) {
         fail_and_stop(plugin);
@@ -1875,7 +1879,7 @@ pub fn plugins_json() -> Value {
             "name": plugin.package.name,
             "version": plugin.package.version,
             "minApiVersion": plugin.package.min_api_version.to_string(),
-            "apiVersion": crate::API_VERSION.to_string(),
+            "apiVersion": older::api_version().to_string(),
             "enabled": plugin.enabled,
             "running": plugin.state.is_some(),
             "failed": plugin.failed,

@@ -557,6 +557,7 @@ dependencies = [
  "astral-world",
  "serde",
  "serde_json",
+ "toml",
 ]
 
 [[package]]

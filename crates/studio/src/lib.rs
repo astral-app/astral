@@ -737,6 +737,8 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
         "format" => Ok(Value::String(format::format(&astral_lint::consts::fix(
             input,
         )))),
+        "api_versions" => Ok(json!(astral_lsp::introduced::versions())),
+        "api_needed" => Ok(json!(astral_lsp::introduced::needed(input))),
         "api_version" => Ok(json!(api_version())),
         "bytecode" => bytecode(input),
         "manifest_lint" => manifest_lint(input),
