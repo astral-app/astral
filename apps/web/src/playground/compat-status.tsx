@@ -1,6 +1,8 @@
 import { For, createMemo } from 'solid-js';
 import { compat } from 'virtual:astral-docs/compat';
 
+import discordBuild from './discord-build.toml';
+
 type Status = (typeof compat)[number];
 
 type Uses = { patches: boolean; network: boolean; presses: boolean };
@@ -92,6 +94,12 @@ export function CompatStatus(props: { source: string }) {
 					</a>
 				)}
 			</For>
+			<span
+				class='compat-channel'
+				title={`The simulated phone follows Discord ${discordBuild.ios.version} (${discordBuild.ios.build})`}
+			>
+				phone {discordBuild.ios.version}
+			</span>
 		</span>
 	);
 }

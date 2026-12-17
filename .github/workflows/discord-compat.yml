@@ -101,6 +101,20 @@ jobs:
           path: compat.toml
           retention-days: 7
 
+      - name: Compare the studio with this build
+        if: steps.scan.outputs.outcome == 'supported'
+        continue-on-error: true
+        run: |
+          astral discord-build --ipa discord.ipa --report studio.md
+          cat studio.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: hashFiles('studio.md') != ''
+        with:
+          name: studio-differences-${{ matrix.channel }}
+          path: studio.md
+          retention-days: 30
+
       - name: Report signatures due for review
         if: steps.scan.outputs.outcome == 'supported'
         run: |

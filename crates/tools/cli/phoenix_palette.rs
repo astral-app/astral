@@ -306,7 +306,7 @@ pub fn extract(blocks: &[Vec<Rgba>], reference: &Reference) -> Result<Extracted,
     })
 }
 
-fn hex(color: Rgba) -> String {
+pub fn hex(color: Rgba) -> String {
     format!(
         "#{:02x}{:02x}{:02x}{:02x}",
         color[0], color[1], color[2], color[3]
@@ -419,7 +419,7 @@ pub fn from_javascript_tables(semantic: &str, raw: &str) -> Option<Reference> {
     Some(Reference { names, themes })
 }
 
-fn binary(path: &Path) -> Result<Vec<u8>, String> {
+pub fn binary(path: &Path) -> Result<Vec<u8>, String> {
     let name = path.to_string_lossy();
     let wanted = if name.ends_with(".ipa") {
         IPA_BINARY
@@ -483,6 +483,16 @@ fn compare(first: &Extracted, second: &Extracted) -> Vec<String> {
     }
 
     differences
+}
+
+pub fn recorded() -> Result<Reference, String> {
+    reference(&repo::path(&OUTPUT))
+}
+
+pub fn extract_like_recorded(binary: &[u8]) -> Result<Extracted, String> {
+    let reference = recorded()?;
+
+    extract(&aligned_tables(binary, &reference)?, &reference)
 }
 
 pub fn android_output(output: &Path) -> std::path::PathBuf {

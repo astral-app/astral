@@ -746,10 +746,15 @@ fn captured() -> Result<Vec<Vec<u8>>, String> {
     Ok(batches)
 }
 
-fn write_controls(phoenix: &Path) -> Result<(), String> {
-    let data = std::fs::read(phoenix).map_err(|error| format!("{}: {error}", phoenix.display()))?;
+pub fn known_controls() -> Result<Vec<String>, String> {
+    let controls: Controls = read_toml(CONTROLS)?;
+
+    Ok(controls.named)
+}
+
+pub fn write_controls(data: &[u8]) -> Result<(), String> {
     let mut controls: Controls = read_toml(CONTROLS)?;
-    controls.named = astral_tools_build::controls::named_controls(&data);
+    controls.named = astral_tools_build::controls::named_controls(data);
     let text = toml::to_string_pretty(&controls)
         .map_err(|error| error.to_string())?
         .replace("\n    ", "\n\t");
@@ -860,7 +865,9 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         Some((command, files)) if command == "record" => {
             record(Device::parse(&flags.get("device"))?, &scenarios(files)?)
         }
-        Some((command, [phoenix])) if command == "controls" => write_controls(Path::new(phoenix)),
+        Some((command, [phoenix])) if command == "controls" => std::fs::read(phoenix)
+            .map_err(|error| format!("{phoenix}: {error}"))
+            .and_then(|data| write_controls(&data)),
         _ => compare(
             &scenarios(&flags.rest)?,
             flags.flag("update"),

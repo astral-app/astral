@@ -408,6 +408,10 @@ fn extract(ipa_path: &Path) -> Result<Extracted, String> {
     })
 }
 
+pub fn release_of(ipa_path: &Path) -> Result<(String, String), String> {
+    extract(ipa_path).map(|extracted| (extracted.version, extracted.build))
+}
+
 pub fn image_uuid(data: &[u8]) -> Result<String, String> {
     let file = macho::parse(data)?;
     let raw = file

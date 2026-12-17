@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   extract:
-    name: Re-extract the studio's Discord assets
+    name: Compare the studio with the newest Discord build
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 60
     permissions:
@@ -73,9 +73,11 @@ jobs:
         id: extract
         run: |
           set -euo pipefail
+          astral discord-build --ipa discord.ipa --report discord-build.md --update
+          cat discord-build.md >> "$GITHUB_STEP_SUMMARY"
           astral discord-assets --ipa discord.ipa --apk apks/base.apk | tee extract.log
           rm -rf discord.ipa apks
-          if [ -n "$(git status --porcelain -- apps/web)" ]; then
+          if [ -n "$(git status --porcelain -- apps/web packages/e2e docs/themes)" ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
@@ -86,11 +88,13 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -C "$BRANCH"
-          git add -A -- apps/web
-          git commit -m "chore(studio): refresh Discord assets"
+          git add -A -- apps/web packages/e2e docs/themes
+          git commit -m "chore(studio): follow the newest Discord build"
           git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:$BRANCH"
           {
-            echo "Re-extracted the studio's Discord icons, Lottie and Rive files and sounds from the newest stable iOS and Android builds."
+            echo "Moves the studio to the newest stable Discord build: controls, texts, colours, icons, Lottie and Rive files and sounds."
+            echo
+            cat discord-build.md
             echo
             echo '```'
             tail -40 extract.log
@@ -102,5 +106,5 @@ jobs:
           if [ "$state" = "OPEN" ]; then
             gh pr edit "$BRANCH" --body-file body.md
           else
-            gh pr create --head "$BRANCH" --title "chore(studio): refresh Discord assets" --body-file body.md
+            gh pr create --head "$BRANCH" --title "chore(studio): follow the newest Discord build" --body-file body.md
           fi
