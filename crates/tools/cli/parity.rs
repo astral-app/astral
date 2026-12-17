@@ -7,6 +7,8 @@ use serde_json::{Map, Value, json};
 
 use crate::e2e::{self, Device};
 use crate::flags::Flags;
+use crate::parity_page::{self, Scores};
+use crate::plugin_walk::{self, Problems};
 use crate::repo;
 use crate::studio_phone::{Look, now_ms, start_phone};
 
@@ -18,10 +20,12 @@ const CONTROLS: &str = "packages/e2e/controls.toml";
 const CAPTURES: &str = "apps/web/public/screens";
 const PLUGINS: &str = "packages/addons/plugins";
 const SCORES: &str = "packages/e2e/scores.toml";
+const WALKED: &str = "packages/e2e/plugins.toml";
+const PAGE: &str = "docs/developer/studio-parity.mdx";
 const FIRST_ASTRAL_NODE: i64 = 1_000_000_000;
 const LONG_NUMBER: usize = 5;
-const SETTLE_LIMIT: Duration = Duration::from_secs(4);
-const SETTLE_POLL: Duration = Duration::from_millis(300);
+pub const SETTLE_LIMIT: Duration = Duration::from_secs(4);
+pub const SETTLE_POLL: Duration = Duration::from_millis(300);
 const REPORTED: usize = 25;
 const COUNTED: [&str; 3] = ["astral.overlay.", "astral.sheet.", "astral.slider."];
 const IDENTIFIER: &str = "accessibilityId";
@@ -36,6 +40,8 @@ const DISCORD_MEDIA: &str = "https://cdn.discordapp.com/";
 const DISCORDS_OWN: &str = ".discord";
 const PROBE: &str = "astral.e2e-probe";
 const VOLATILE: [&str; 4] = ["on", "offset", "contentOffset", "scrollTo"];
+
+type Walked = BTreeMap<String, BTreeMap<String, usize>>;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Platform {
@@ -67,6 +73,13 @@ impl Platform {
                 theme: "light".to_owned(),
                 ..Look::default()
             },
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Platform::Iphone => "iphone",
+            Platform::Android => "android",
         }
     }
 
@@ -490,6 +503,7 @@ fn scenarios(named: &[String]) -> Result<Vec<PathBuf>, String> {
                 && path != Path::new(ACCEPTED)
                 && path != Path::new(SCORES)
                 && path != Path::new(CONTROLS)
+                && path != Path::new(WALKED)
         })
         .collect();
     files.sort();
@@ -611,7 +625,7 @@ pub fn unstarted_plugins(status: &Value) -> Vec<String> {
         .collect()
 }
 
-fn start_every_plugin() -> Result<Score, String> {
+fn plugin_folders() -> Result<Vec<String>, String> {
     let mut folders: Vec<String> = std::fs::read_dir(PLUGINS)
         .map_err(|error| format!("{PLUGINS}: {error}"))?
         .filter_map(|entry| Some(entry.ok()?.path()))
@@ -619,37 +633,91 @@ fn start_every_plugin() -> Result<Score, String> {
         .map(|path| path.to_string_lossy().into_owned())
         .collect();
     folders.sort();
-    let state = repo::scratch()?;
-    let mut phone = start_phone(&state.0, &Look::default(), &folders)?;
-    let deadline = Instant::now() + SETTLE_LIMIT;
-    let status = loop {
-        phone.tick(now_ms());
-        let status = phone.dev(&json!({ "method": "GET", "route": "/status" }));
 
-        if unstarted_plugins(&status["body"]).is_empty() || Instant::now() >= deadline {
-            break status;
-        }
+    Ok(folders)
+}
 
-        std::thread::sleep(SETTLE_POLL);
-    };
-    let installed = status["body"]["plugins"].as_array().map_or(0, Vec::len);
-    let total = installed.max(folders.len());
-    let mut differences = unstarted_plugins(&status["body"]);
+fn plugin_names() -> Result<BTreeMap<String, String>, String> {
+    #[derive(Default, Deserialize)]
+    struct Manifest {
+        id: String,
+        name: String,
+    }
 
-    if installed < folders.len() {
-        differences.push(format!(
+    plugin_folders()?
+        .iter()
+        .map(|folder| {
+            let manifest: Manifest = read_toml(&format!("{folder}/manifest.toml"))?;
+            Ok((manifest.id, manifest.name))
+        })
+        .collect()
+}
+
+fn walk_every_plugin(platform: Platform) -> Result<Problems, String> {
+    let names = plugin_names()?;
+    let mut problems = plugin_walk::walk(&plugin_folders()?, &platform.look())?;
+    problems.retain(|id, _| names.contains_key(id));
+
+    if problems.len() < names.len() {
+        return Err(format!(
             "{} of {} plugins are installed",
-            installed,
-            folders.len()
+            problems.len(),
+            names.len()
         ));
     }
 
-    Ok(Score {
-        same: total.saturating_sub(differences.len()),
-        total,
+    Ok(problems)
+}
+
+fn walk_score(problems: &Problems) -> Score {
+    Score {
+        same: problems.values().filter(|found| found.is_empty()).count(),
+        total: problems.len(),
         accepted: 0,
-        differences,
-    })
+        differences: problems
+            .iter()
+            .flat_map(|(id, found)| found.iter().map(move |line| format!("{id}: {line}")))
+            .collect(),
+    }
+}
+
+fn count_walked(walks: &[(Platform, Problems)]) -> Walked {
+    let mut walked = Walked::new();
+
+    for (platform, problems) in walks {
+        for (id, found) in problems {
+            walked
+                .entry(id.clone())
+                .or_default()
+                .insert(platform.name().to_owned(), found.len());
+        }
+    }
+
+    walked
+}
+
+fn current_page() -> Result<String, String> {
+    Ok(parity_page::page(
+        &read_toml(SCORES)?,
+        &read_toml(WALKED)?,
+        &plugin_names()?,
+        &read_toml(ACCEPTED)?,
+        &read_toml(CONTROLS)?,
+    ))
+}
+
+fn write(path: &str, text: &str) -> Result<(), String> {
+    std::fs::write(path, text).map_err(|error| format!("{path}: {error}"))
+}
+
+fn check_page() -> Result<(), String> {
+    let written = std::fs::read_to_string(PAGE).map_err(|error| format!("{PAGE}: {error}"))?;
+
+    if written == current_page()? {
+        Ok(())
+    } else {
+        Err(format!("{PAGE} is out of date: run astral parity --update"))
+    }
 }
 
 pub fn controls_score(controls: &Controls, drawn: &[Vec<u8>]) -> Score {
@@ -767,10 +835,13 @@ fn rounded(percent: f64) -> f64 {
     (percent * 100.0).floor() / 100.0
 }
 
-fn areas(files: &[PathBuf], accepted: &Accepted) -> Result<Vec<(String, String, Score)>, String> {
+fn areas(
+    files: &[PathBuf],
+    accepted: &Accepted,
+    walks: &[(Platform, Problems)],
+) -> Result<Vec<(String, String, Score)>, String> {
     let controls: Controls = read_toml(CONTROLS)?;
     let mut areas = vec![
-        ("plugins".into(), "started".into(), start_every_plugin()?),
         (
             "controls".into(),
             "drawn".into(),
@@ -782,6 +853,14 @@ fn areas(files: &[PathBuf], accepted: &Accepted) -> Result<Vec<(String, String, 
             answered_controls(&controls.unanswered)?,
         ),
     ];
+
+    for (platform, problems) in walks {
+        areas.push((
+            "plugins".into(),
+            platform.area("walked"),
+            walk_score(problems),
+        ));
+    }
 
     for file in files {
         for platform in recorded_on(file)? {
@@ -815,8 +894,12 @@ fn compare(files: &[PathBuf], update: bool, all: bool) -> Result<(), String> {
         return Err(format!("{ACCEPTED}: {control} needs a reason"));
     }
 
-    let mut stored: BTreeMap<String, BTreeMap<String, f64>> = read_toml(SCORES)?;
-    let areas = areas(files, &accepted)?;
+    let mut stored: Scores = read_toml(SCORES)?;
+    let walks = [Platform::Iphone, Platform::Android]
+        .into_iter()
+        .map(|platform| Ok((platform, walk_every_plugin(platform)?)))
+        .collect::<Result<Vec<_>, String>>()?;
+    let areas = areas(files, &accepted, &walks)?;
     let mut dropped = Vec::new();
 
     for (name, _, score) in &areas {
@@ -842,13 +925,15 @@ fn compare(files: &[PathBuf], update: bool, all: bool) -> Result<(), String> {
     }
 
     if update {
-        let text = toml::to_string(&stored).map_err(|error| error.to_string())?;
-        std::fs::write(SCORES, text).map_err(|error| format!("{SCORES}: {error}"))?;
-        return Ok(());
+        let scores = toml::to_string(&stored).map_err(|error| error.to_string())?;
+        let walked = toml::to_string(&count_walked(&walks)).map_err(|error| error.to_string())?;
+        write(SCORES, &scores)?;
+        write(WALKED, &walked)?;
+        return write(PAGE, &current_page()?);
     }
 
     if dropped.is_empty() {
-        Ok(())
+        check_page()
     } else {
         Err(format!("parity dropped: {}", dropped.join(", ")))
     }

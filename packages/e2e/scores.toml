@@ -23,7 +23,8 @@ astral-android = 100.0
 discord-android = 100.0
 
 [plugins]
-started = 100.0
+walked = 100.0
+walked-android = 100.0
 
 [send-message]
 discord = 100.0

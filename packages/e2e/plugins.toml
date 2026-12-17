@@ -1,0 +1,375 @@
+["astral.add-attachments"]
+android = 0
+iphone = 0
+
+["astral.always-animate"]
+android = 0
+iphone = 0
+
+["astral.always-trust"]
+android = 0
+iphone = 0
+
+["astral.anonymise-filenames"]
+android = 0
+iphone = 0
+
+["astral.avatar-radius"]
+android = 0
+iphone = 0
+
+["astral.better-ban-reasons"]
+android = 0
+iphone = 0
+
+["astral.better-status-indicators"]
+android = 0
+iphone = 0
+
+["astral.blur-nsfw"]
+android = 0
+iphone = 0
+
+["astral.call-join-confirmation"]
+android = 0
+iphone = 0
+
+["astral.channel-typing-indicators"]
+android = 0
+iphone = 0
+
+["astral.character-counter"]
+android = 0
+iphone = 0
+
+["astral.chat-bubbles"]
+android = 0
+iphone = 0
+
+["astral.clear-urls"]
+android = 0
+iphone = 0
+
+["astral.cross-mod-badges"]
+android = 0
+iphone = 0
+
+["astral.custom-commands"]
+android = 0
+iphone = 0
+
+["astral.custom-rpc"]
+android = 0
+iphone = 0
+
+["astral.custom-upload-hosts"]
+android = 0
+iphone = 0
+
+["astral.dashless"]
+android = 0
+iphone = 0
+
+["astral.dearrow"]
+android = 0
+iphone = 0
+
+["astral.declutter"]
+android = 0
+iphone = 0
+
+["astral.dictionary"]
+android = 0
+iphone = 0
+
+["astral.discord-status"]
+android = 0
+iphone = 0
+
+["astral.enhanced-blocking"]
+android = 0
+iphone = 0
+
+["astral.expression-tools"]
+android = 0
+iphone = 0
+
+["astral.file-size-on-picker"]
+android = 0
+iphone = 0
+
+["astral.fix-gif-download"]
+android = 0
+iphone = 0
+
+["astral.fix-youtube-embeds"]
+android = 0
+iphone = 0
+
+["astral.force-owner-crown"]
+android = 0
+iphone = 0
+
+["astral.gif-collections"]
+android = 0
+iphone = 0
+
+["astral.gif-paste"]
+android = 0
+iphone = 0
+
+["astral.gif-provider-switcher"]
+android = 0
+iphone = 0
+
+["astral.hide-unusable-expressions"]
+android = 0
+iphone = 0
+
+["astral.highlight-replies"]
+android = 0
+iphone = 0
+
+["astral.i-love-spam"]
+android = 0
+iphone = 0
+
+["astral.image-embeds"]
+android = 0
+iphone = 0
+
+["astral.irc-colors"]
+android = 0
+iphone = 0
+
+["astral.left-handed-mode"]
+android = 0
+iphone = 0
+
+["astral.live-markdown"]
+android = 0
+iphone = 0
+
+["astral.local-notifications"]
+android = 0
+iphone = 0
+
+["astral.mark-all-as-read"]
+android = 0
+iphone = 0
+
+["astral.media-favorites"]
+android = 0
+iphone = 0
+
+["astral.mention-avatars"]
+android = 0
+iphone = 0
+
+["astral.mention-haptics"]
+android = 0
+iphone = 0
+
+["astral.message-burst"]
+android = 0
+iphone = 0
+
+["astral.message-colors"]
+android = 0
+iphone = 0
+
+["astral.message-latency"]
+android = 0
+iphone = 0
+
+["astral.message-link-embeds"]
+android = 0
+iphone = 0
+
+["astral.message-logger"]
+android = 0
+iphone = 0
+
+["astral.message-text-size"]
+android = 0
+iphone = 0
+
+["astral.more-user-tags"]
+android = 0
+iphone = 0
+
+["astral.music-previews"]
+android = 0
+iphone = 0
+
+["astral.music-rich-presence"]
+android = 0
+iphone = 0
+
+["astral.new-guild-settings"]
+android = 0
+iphone = 0
+
+["astral.new-member-sprout"]
+android = 0
+iphone = 0
+
+["astral.no-pending-count"]
+android = 0
+iphone = 0
+
+["astral.no-reply-mention"]
+android = 0
+iphone = 0
+
+["astral.no-typing-animation"]
+android = 0
+iphone = 0
+
+["astral.one-ping-per-dm"]
+android = 0
+iphone = 0
+
+["astral.picker-video-previews"]
+android = 0
+iphone = 0
+
+["astral.picture-in-picture"]
+android = 0
+iphone = 0
+
+["astral.platform-indicators"]
+android = 0
+iphone = 0
+
+["astral.preview-message"]
+android = 0
+iphone = 0
+
+["astral.privacy-screen"]
+android = 0
+iphone = 0
+
+["astral.pronoundb"]
+android = 0
+iphone = 0
+
+["astral.quote-card"]
+android = 0
+iphone = 0
+
+["astral.reaction-avatars"]
+android = 0
+iphone = 0
+
+["astral.relationship-notifier"]
+android = 0
+iphone = 0
+
+["astral.reviewdb"]
+android = 0
+iphone = 0
+
+["astral.role-color-everywhere"]
+android = 0
+iphone = 0
+
+["astral.save-to-album"]
+android = 0
+iphone = 0
+
+["astral.selectable-bios"]
+android = 0
+iphone = 0
+
+["astral.send-timestamps"]
+android = 0
+iphone = 0
+
+["astral.settings-theme"]
+android = 0
+iphone = 0
+
+["astral.shiki-codeblocks"]
+android = 0
+iphone = 0
+
+["astral.show-me-your-name"]
+android = 0
+iphone = 0
+
+["astral.show-timeout-duration"]
+android = 0
+iphone = 0
+
+["astral.silent-typing"]
+android = 0
+iphone = 0
+
+["astral.slowmode-queue"]
+android = 0
+iphone = 0
+
+["astral.song-link-converter"]
+android = 0
+iphone = 0
+
+["astral.split-large-messages"]
+android = 0
+iphone = 0
+
+["astral.sticker-preview"]
+android = 0
+iphone = 0
+
+["astral.sticker-sizes"]
+android = 0
+iphone = 0
+
+["astral.text-replace"]
+android = 0
+iphone = 0
+
+["astral.tone-indicators"]
+android = 0
+iphone = 0
+
+["astral.translate"]
+android = 0
+iphone = 0
+
+["astral.typing-avatars"]
+android = 0
+iphone = 0
+
+["astral.undo-send"]
+android = 0
+iphone = 0
+
+["astral.unit-conversion"]
+android = 0
+iphone = 0
+
+["astral.unsuppress-embeds"]
+android = 0
+iphone = 0
+
+["astral.valid-user"]
+android = 0
+iphone = 0
+
+["astral.view-raw"]
+android = 0
+iphone = 0
+
+["astral.voice-message-tools"]
+android = 0
+iphone = 0
+
+["astral.youtube-adblock"]
+android = 0
+iphone = 0
+
+["astral.zip-preview"]
+android = 0
+iphone = 0
