@@ -353,6 +353,15 @@ fn a_field_draws_its_placeholder_or_value_inside_its_padding() {
 }
 
 #[test]
+fn a_tall_field_starts_its_placeholder_at_the_top() {
+    let drawing = drawn(json!({ "kind": "input", "props": {
+        "padding": [16, 14, 16, 14], "height": 128, "width": 300, "multiline": true, "placeholder": "Tell the world",
+    } }));
+
+    assert_eq!(drawing.shapes[0].frame[1], 14.0);
+}
+
+#[test]
 fn a_label_keeps_its_padding_from_its_box() {
     let drawing = drawn(json!({ "kind": "text", "props": {
         "text": "Search", "padding": [4, 2, 4, 2], "background": "#ff0000ff", "width": 60, "height": 22,

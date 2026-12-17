@@ -796,7 +796,9 @@ impl<'a> Walk<'a> {
 
         if let Some(label) = field_label(tree, held.opacity, space.scale) {
             let line = label.line_height.unwrap_or(label.size * LINE_SPACING);
-            let wraps = label.max_lines != Some(1) && frame[3] >= line * 2.0;
+            let several = label.max_lines != Some(1)
+                || tree.props.get("multiline") == Some(&Value::Bool(true));
+            let wraps = several && frame[3] >= line * 2.0;
             let frame = if wraps { frame } else { centred(frame, line) };
             self.drawing.shapes.push(Shape {
                 label: Some(label),

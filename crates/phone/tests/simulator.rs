@@ -1178,6 +1178,10 @@ fn a_moderator_renames_the_server_and_a_channel() {
     let name = labelled(&run, "Channel Name");
     run.simulator.type_into(name, "renamed");
     run.tick();
+    let slowmode = labelled(&run, "Slowmode Cooldown");
+    run.simulator.slide(slowmode, 4.0);
+    run.tick();
+    assert!(run.shows("30 seconds"));
     run.tap("Save");
     run.simulator.back();
     run.tick();
@@ -1205,4 +1209,6 @@ fn a_moderator_changes_what_a_role_may_do() {
     run.simulator.back();
     run.tick();
     assert!(run.shows("Helpers"));
+    pressed_by(&mut run, "accessibilityLabel", "Helpers, 0 Members");
+    assert_eq!(run.frame().route, "server.role");
 }

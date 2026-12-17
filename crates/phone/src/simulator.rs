@@ -6,8 +6,8 @@ use astral_core::lua::plugins::storage::Storage;
 use astral_core::wire::ids::wire_set_current_channel;
 use astral_guest::Payload;
 use astral_mirror::{
-    Form, Forwarding, Gathering, ME, Managing, Order, Person, Profile, SERVER_ID, Search, Snapshot,
-    View, opening_channel, suggested_thread_name,
+    COOLDOWNS, Form, Forwarding, Gathering, ME, Managing, Order, Person, Profile, SERVER_ID,
+    Search, Snapshot, View, opening_channel, suggested_thread_name,
 };
 use astral_world::{Act as Doing, Response, Scene, World};
 use serde::{Deserialize, Serialize};
@@ -270,6 +270,7 @@ fn own_sheets(tree: &Value) -> usize {
 }
 
 fn note_presses<'a>(
+    route: &str,
     node: &'a Value,
     above: &mut Vec<&'a Value>,
     taps: &mut Vec<i32>,
@@ -282,7 +283,10 @@ fn note_presses<'a>(
             above: &around,
         };
 
-        if routes::listens(node, "press") || routes::act(&pressed, Touch::Tap).is_some() {
+        if routes::listens(node, "press")
+            || routes::act(&pressed, Touch::Tap).is_some()
+            || deed(route, &pressed, &Value::Null).is_some()
+        {
             taps.push(id);
         }
 
@@ -294,7 +298,7 @@ fn note_presses<'a>(
     above.push(node);
 
     for child in node["children"].as_array().into_iter().flatten() {
-        note_presses(child, above, taps, holds);
+        note_presses(route, child, above, taps, holds);
     }
 
     above.pop();
@@ -554,7 +558,13 @@ impl Simulator {
         let page = (stop.id * PAGES_PER_STOP + self.pages as u64) * SHEETS_PER_PAGE + sheets as u64;
         let mut taps = Vec::new();
         let mut holds = Vec::new();
-        note_presses(&tree, &mut Vec::new(), &mut taps, &mut holds);
+        note_presses(
+            stop.screen.route,
+            &tree,
+            &mut Vec::new(),
+            &mut taps,
+            &mut holds,
+        );
 
         if self.frames.last().is_some_and(|frame| frame.page == page) {
             self.frames.pop();
@@ -880,6 +890,13 @@ impl Simulator {
         let node = i32::try_from(id).unwrap_or(node);
 
         self.slid.insert(id, Slid { from, to: value });
+
+        if self.route() == Some(CHANNEL)
+            && let Some(cooldown) = COOLDOWNS.get(value as usize)
+        {
+            self.change_setting("rate_limit_per_user", json!(cooldown));
+        }
+
         self.keep_frame();
         self.event(node, "change", &Payload::Number(value))
     }
