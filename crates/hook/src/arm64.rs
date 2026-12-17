@@ -123,6 +123,42 @@ fn classify(instruction: u32, pc: u64) -> Kind {
     Kind::Plain
 }
 
+fn jumps_through(instruction: u32, register: u32) -> bool {
+    instruction == 0xd61f_0000 | (register << 5)
+}
+
+fn added(instruction: u32, register: u32) -> Option<u64> {
+    let adds = instruction & 0xff80_0000 == 0x9100_0000;
+    let same = field(instruction, 0, 10) == u64::from(register | (register << 5));
+    let shift = field(instruction, 22, 1) * 12;
+
+    (adds && same).then(|| field(instruction, 10, 12) << shift)
+}
+
+pub fn hooked_to(prologue: [u32; PATCH_WORDS], from: u64) -> Option<u64> {
+    let [first, second, third, fourth] = prologue;
+
+    match classify(first, from) {
+        Kind::Branch {
+            link: false,
+            target,
+        } => Some(target),
+        Kind::Load {
+            load: 0xf940_0000,
+            register,
+            address,
+            ..
+        } if address == relative(from, 8) && jumps_through(second, register) => {
+            Some(u64::from(third) | u64::from(fourth) << 32)
+        }
+        Kind::Address { register, value } if jumps_through(second, register) => Some(value),
+        Kind::Address { register, value } if jumps_through(third, register) => {
+            Some(value.wrapping_add(added(second, register)?))
+        }
+        _ => None,
+    }
+}
+
 fn rewrite(instruction: u32, pc: u64, output: &mut Vec<u32>) {
     match classify(instruction, pc) {
         Kind::Branch {
