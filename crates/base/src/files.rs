@@ -78,7 +78,7 @@ fn staging_file(path: &Path) -> std::io::Result<(PathBuf, File)> {
     loop {
         let sequence = STAGING_COUNTER.fetch_add(1, Ordering::Relaxed);
         let seed = (epoch_ms() as u64)
-            ^ (u64::from(std::process::id()) << 20)
+            ^ (u64::from(crate::os::process_id()) << 20)
             ^ sequence.wrapping_mul(0x9e37_79b9_7f4a_7c15);
         let staging = with_suffix(path, &format!(".tmp-{:06x}", seed & 0xff_ffff));
 

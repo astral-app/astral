@@ -417,6 +417,7 @@ fn load_screen(name: &str, bytes: &[u8]) -> Result<Value, String> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .insert(name.to_owned(), std::sync::Arc::new(screen));
     prepared_screens().retain(|key, _| !key.starts_with(&format!("{name}:")));
+    phone::forget_screen(name);
     Ok(summary)
 }
 
@@ -1468,6 +1469,20 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
         "plugins_pump" => Ok(plugins_pump()),
         #[cfg(feature = "preview")]
         "discord_seed" => discord_seed(input),
+        #[cfg(feature = "preview")]
+        "phone_start" => phone::start(input),
+        #[cfg(feature = "preview")]
+        "phone_show" => phone::show(input),
+        #[cfg(feature = "preview")]
+        "phone_event" => phone::event(input),
+        #[cfg(feature = "preview")]
+        "phone_pump" => phone::pump(input),
+        #[cfg(feature = "preview")]
+        "phone_complete" => phone::complete(input),
+        #[cfg(feature = "preview")]
+        "phone_dev" => phone::dev(input),
+        #[cfg(feature = "preview")]
+        "phone_gateway" => phone::gateway(input),
         "api_entries" => Ok(Value::Array(
             astral_lsp::api_entries(input)
                 .into_values()
@@ -1511,5 +1526,7 @@ unsafe extern "C" fn playground_tool(name: *const c_char, input: *const c_char) 
 
 #[cfg(feature = "bench")]
 mod bench;
+#[cfg(feature = "preview")]
+mod phone;
 mod qr;
 mod tap_macro;

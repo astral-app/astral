@@ -90,7 +90,7 @@ pub fn status_report(stage: &str, facts: &Value) -> Value {
     for (key, value) in [
         ("schema", json!(STATUS_SCHEMA)),
         ("runID", json!(run_id)),
-        ("pid", json!(std::process::id())),
+        ("pid", json!(crate::support::os::process_id())),
         ("stage", json!(stage)),
         (
             "compatibility",

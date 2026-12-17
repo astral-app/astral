@@ -215,6 +215,14 @@ impl Phone {
         self.guest.source_of(node)
     }
 
+    pub fn dev(&mut self, job: &Value) -> Value {
+        let mut request = app::dev_relay::relayed_request(job);
+        let response = app::dev_server::handle(&mut request, &app::dev_server::pairing_code());
+        self.settle();
+
+        json!({ "status": response.status, "body": response.body })
+    }
+
     pub fn complete(&mut self, answer: &Value) {
         complete(answer);
         self.settle();
