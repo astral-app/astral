@@ -25,10 +25,6 @@ on:
     secrets:
       DKRYPT_API_KEY:
         required: true
-      MBX_R2_ACCESS_KEY_ID:
-        required: false
-      MBX_R2_SECRET_ACCESS_KEY:
-        required: false
       ASTRAL_ANDROID_SIGNING_KEY:
         required: false
       ASTRAL_ANDROID_SIGNING_CERTIFICATE:
@@ -46,10 +42,6 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  MBX_REMOTE_S3_ENDPOINT: ${{ vars.MBX_REMOTE_S3_ENDPOINT }}
-  MBX_REMOTE_S3_REGION: auto
-  AWS_ACCESS_KEY_ID: ${{ secrets.MBX_R2_ACCESS_KEY_ID }}
-  AWS_SECRET_ACCESS_KEY: ${{ secrets.MBX_R2_SECRET_ACCESS_KEY }}
   ASTRAL_RUST_PROFILE: release
   ASTRAL_AUDITABLE: "1"
   CARGO_PROFILE_RELEASE_DEBUG: "1"
@@ -79,15 +71,13 @@ jobs:
       - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6
         with:
           version: "1.31.0"
-          backend: ${{ env.AWS_ACCESS_KEY_ID && 'remote' || 'github' }}
-          remote-url: ${{ env.AWS_ACCESS_KEY_ID && vars.MBX_REMOTE_URL }}
-          namespace: astral/release
+          backend: github
           cache-key: mbx-release-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-release-${{ github.job }}-
             mbx-release-
           github-cache-mode: objects
-          isolate-objects-cache: ${{ env.AWS_ACCESS_KEY_ID && 'false' || 'true' }}
+          isolate-objects-cache: "true"
 
       - uses: ./.github/actions/astral-cli
         with:
@@ -237,15 +227,13 @@ jobs:
       - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6
         with:
           version: "1.31.0"
-          backend: ${{ env.AWS_ACCESS_KEY_ID && 'remote' || 'github' }}
-          remote-url: ${{ env.AWS_ACCESS_KEY_ID && vars.MBX_REMOTE_URL }}
-          namespace: astral/release
+          backend: github
           cache-key: mbx-release-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-release-${{ github.job }}-
             mbx-release-
           github-cache-mode: objects
-          isolate-objects-cache: ${{ env.AWS_ACCESS_KEY_ID && 'false' || 'true' }}
+          isolate-objects-cache: "true"
 
       - uses: ./.github/actions/astral-cli
         with:
