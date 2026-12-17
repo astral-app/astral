@@ -38,7 +38,7 @@ fn reason(stall: Stall) -> &'static str {
 
 fn restart_if_stalled() {
     let now = now();
-    let Some(stall) = with_watchdog(|watchdog| watchdog.check(now)) else {
+    let Some(stall) = with_watchdog(|watchdog| watchdog.poll(now)) else {
         return;
     };
 

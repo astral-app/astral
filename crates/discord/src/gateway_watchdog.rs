@@ -7,6 +7,7 @@ const SCAN_PREFIX: usize = 160;
 const IDENTIFY_GRACE_MS: u64 = 10_000;
 const READY_GRACE_MS: u64 = 30_000;
 const MIN_SILENCE_MS: u64 = 45_000;
+const SUSPENDED_AFTER_MS: u64 = 15_000;
 const SILENT_HEARTBEATS_TENTHS: u64 = 25;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -39,6 +40,7 @@ pub struct Watchdog {
     heartbeat_ms: u64,
     stage_since: u64,
     last_inbound: u64,
+    last_poll: u64,
 }
 
 fn prefix(frame: &[u8]) -> &[u8] {
@@ -88,6 +90,7 @@ impl Watchdog {
             heartbeat_ms: 0,
             stage_since: 0,
             last_inbound: 0,
+            last_poll: 0,
         }
     }
 
@@ -154,6 +157,17 @@ impl Watchdog {
         if matches!(self.stage, Stage::Hello | Stage::Identifying) {
             self.stage_since = now_ms;
         }
+    }
+
+    pub fn poll(&mut self, now_ms: u64) -> Option<Stall> {
+        let suspended = now_ms.saturating_sub(self.last_poll) > SUSPENDED_AFTER_MS;
+        self.last_poll = now_ms;
+
+        if suspended {
+            self.foregrounded(now_ms);
+        }
+
+        self.check(now_ms)
     }
 
     pub fn restarted(&mut self) {

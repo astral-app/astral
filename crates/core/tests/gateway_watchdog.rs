@@ -131,3 +131,19 @@ fn a_new_session_is_forced_only_when_discord_resumes() {
     assert!(watchdog.take_invalid_session());
     assert!(!watchdog.take_invalid_session());
 }
+
+#[test]
+fn a_poll_that_slept_with_the_app_does_not_count_the_gap_as_silence() {
+    let mut watchdog = Watchdog::new();
+    watchdog.inbound(HELLO, 1_000);
+    watchdog.outbound(IDENTIFY, 2_000);
+    watchdog.inbound(READY, 3_000);
+    assert_eq!(watchdog.poll(5_000), None);
+
+    assert_eq!(watchdog.poll(600_000), None);
+
+    let stalled = (1..40)
+        .map(|step| 600_000 + step * 5_000)
+        .find(|now| watchdog.poll(*now).is_some());
+    assert_eq!(stalled, Some(705_000));
+}
