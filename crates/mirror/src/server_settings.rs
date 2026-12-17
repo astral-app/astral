@@ -501,6 +501,7 @@ impl<'a> Composer<'a> {
         self.role_page();
         self.permissions_page();
         self.members_page();
+        self.role_members();
         self.moderation_page();
     }
 
@@ -603,7 +604,7 @@ impl<'a> Composer<'a> {
         self.allowed_rows(page);
     }
 
-    fn page_body(&self, title: &str) -> Option<&'a Value> {
+    pub fn page_body(&self, title: &str) -> Option<&'a Value> {
         let tree = self.tree;
 
         all(tree, &|node| {
@@ -964,6 +965,40 @@ impl<'a> Composer<'a> {
             .snapshot
             .people
             .iter()
+            .filter(|(_, person)| self.matches(&person.name) || self.matches(&person.username))
+            .collect();
+        people.sort_by_key(|(_, person)| person.name.to_lowercase());
+        let rows: Vec<Node> = people
+            .iter()
+            .zip(places(people.len()))
+            .map(|((id, person), place)| member_row(id, person, &place))
+            .collect();
+        self.fill(list, Vec::new(), &rows);
+    }
+
+    fn role_members(&mut self) {
+        let is_row = |node: &Value| prop(node, "accessibilityId").starts_with("member-");
+        let is_back = |node: &Value| prop(node, "accessibilityLabel") == "Roles, back";
+
+        if !all(self.tree, &is_back)
+            .iter()
+            .any(|_| last(self.tree, "role-edit-title").is_some())
+        {
+            return;
+        }
+
+        let Some(list) = all(self.tree, &|node| children(node).any(is_row))
+            .last()
+            .copied()
+        else {
+            return;
+        };
+        let role = &self.view.managing.role;
+        let mut people: Vec<(&String, &Person)> = self
+            .snapshot
+            .people
+            .iter()
+            .filter(|(_, person)| person.roles.contains(role))
             .filter(|(_, person)| self.matches(&person.name) || self.matches(&person.username))
             .collect();
         people.sort_by_key(|(_, person)| person.name.to_lowercase());

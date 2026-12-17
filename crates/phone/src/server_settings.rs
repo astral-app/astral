@@ -11,6 +11,8 @@ pub const ROLES: &str = "server.roles";
 pub const ROLE: &str = "server.role";
 pub const PERMISSIONS: &str = "server.permissions";
 pub const MEMBERS: &str = "server.members";
+pub const ROLE_MEMBERS: &str = "server.role.members";
+pub const ROLE_COLOR: &str = "server.role.color";
 pub const MODERATION: &str = "server.moderation";
 
 const EVERYONE: &str = "role-everyone";
@@ -104,12 +106,23 @@ const PERMITS: [(&str, u64); 49] = [
 ];
 const EVENT_PERMITS: [(&str, u64); 2] = [("Create Events", 44), ("Manage Events", 33)];
 
-const PAGES: [(&str, &str); 5] = [
+const PAGES: [(&str, &str); 16] = [
     ("Overview", OVERVIEW),
     ("Channels", CHANNELS),
     ("Roles", ROLES),
     ("Members", MEMBERS),
     ("Moderation", MODERATION),
+    ("Integrations", "server.integrations"),
+    ("Server Tag", "server.tag"),
+    ("Server Template", "server.template"),
+    ("Emoji", "server.emoji"),
+    ("Stickers", "server.stickers"),
+    ("Invites", "server.invites"),
+    ("AutoMod", "server.automod"),
+    ("Audit Log", "server.audit"),
+    ("Bans", "server.bans"),
+    ("Security", "server.security"),
+    ("Community Settings", "server.community"),
 ];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -239,6 +252,10 @@ pub fn deed(route: &str, pressed: &Pressed<'_>, values: &Value) -> Option<Deed> 
         "Create Role" => Some(Deed::NewRole),
         "role-delete" => Some(Deed::DeleteRole),
         "role-tab-permissions" => Some(Deed::Open(PERMISSIONS)),
+        "role-tab-links" => Some(Deed::Open("server.role.links")),
+        "role-tab-members" => Some(Deed::Open(ROLE_MEMBERS)),
+        "role-style" => Some(Deed::Open("server.role.style")),
+        "role-color" => Some(Deed::Open(ROLE_COLOR)),
         "tab-settings" => Some(Deed::Open("server.settings")),
         "Mark As Read" => Some(Deed::MarkRead),
         "Copy Server ID" => Some(Deed::CopyId),

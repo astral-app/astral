@@ -695,7 +695,7 @@ impl<'a> Composer<'a> {
 
     fn channel_list(&mut self) {
         let tree = self.tree;
-        let Some(list) = named(tree, "channel-list") else {
+        let Some(list) = named(tree, "channel-list").filter(|_| !self.shows_favorites()) else {
             return;
         };
         let header = children(list)
@@ -841,6 +841,7 @@ pub fn compose(
     composer.server_pages();
     composer.channel_list();
     composer.rail();
+    composer.recorded_pages();
 
     let touched = composer.touched;
     let bytes = composer.writer.finish();

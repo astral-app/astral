@@ -9,6 +9,7 @@ use crate::text::{Writing, label};
 use crate::threads;
 use std::collections::BTreeMap;
 
+pub const HAS: &str = "has:";
 const PICKED: u32 = 0xff79_8df9;
 const TILE_SIDE: f64 = 117.0;
 const CARD_WIDTH: f64 = 176.5;
@@ -86,8 +87,36 @@ fn link(message: &Message) -> Option<&str> {
         .find(|word| word.starts_with("https://") || word.starts_with("http://"))
 }
 
+fn kinds_and_words(query: &str) -> (Vec<String>, String) {
+    let query = query.to_lowercase();
+    let (kinds, words): (Vec<&str>, Vec<&str>) = query
+        .split_whitespace()
+        .partition(|word| word.starts_with(HAS));
+
+    (
+        kinds
+            .iter()
+            .filter_map(|kind| kind.strip_prefix(HAS))
+            .map(str::to_owned)
+            .collect(),
+        words.join(" "),
+    )
+}
+
+fn has(message: &Message, kind: &str) -> bool {
+    match kind {
+        "image" => !message.images.is_empty(),
+        "link" => link(message).is_some(),
+        "file" => !message.files.is_empty(),
+        "embed" => !message.embeds.is_empty(),
+        "sticker" => !message.stickers.is_empty(),
+        "forward" => message.forwarded,
+        _ => false,
+    }
+}
+
 fn found<'a>(snapshot: &'a Snapshot, channel: &str, query: &str) -> Vec<&'a Message> {
-    let query = query.trim().to_lowercase();
+    let (kinds, query) = kinds_and_words(query);
 
     snapshot
         .messages
@@ -96,6 +125,7 @@ fn found<'a>(snapshot: &'a Snapshot, channel: &str, query: &str) -> Vec<&'a Mess
         .flatten()
         .rev()
         .filter(|message| !message.joined && message.notice.is_none())
+        .filter(|message| kinds.iter().all(|kind| has(message, kind)))
         .filter(|message| query.is_empty() || message.content.to_lowercase().contains(&query))
         .collect()
 }

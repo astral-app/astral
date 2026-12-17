@@ -63,7 +63,7 @@ pub fn channel_icon(channel: &Channel) -> &'static str {
     }
 }
 
-fn channel_row(channel: &Channel, selected: bool) -> Node {
+pub fn channel_row(channel: &Channel, selected: bool) -> Node {
     let is_unread = channel.unread && !channel.muted;
     let (tint, color) = if selected || is_unread {
         (ink::PRIMARY, ink::PRIMARY)
