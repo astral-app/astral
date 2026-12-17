@@ -454,3 +454,21 @@ fn a_message_holding_only_stickers_shows_them() {
     assert!(uris[2].ends_with("/3.json"));
     assert!(uris[3].ends_with("/4.gif?size=320"));
 }
+
+#[test]
+fn an_article_shows_its_picture_large() {
+    let mut held = snapshot();
+    let sent = held.messages.get_mut("3").expect("chat");
+    *sent = serde_json::from_value(json!([{
+        "id": id_at(NOW_MS - 1000), "author": "7", "content": "https://site/post",
+        "embeds": [{
+            "kind": "article", "url": "https://site/post", "title": "Post",
+            "thumbnail": { "url": "https://site/post.png", "width": 1200, "height": 630 },
+        }],
+    }]))
+    .expect("an article");
+    let tree = drawn(CHAT_CUT, &held, &view());
+    let shown = find(&tree, "uri", "https://site/post.png");
+
+    assert!(shown[0]["props"]["width"].as_f64() > Some(200.0));
+}

@@ -495,22 +495,23 @@ fn embed(embed: &Embed, writing: &Writing) -> Node {
                 .as_ref()
                 .map(|text| plain(text, 14.0, 600, ink::NORMAL)),
         )
-        .maybe(
-            embed
-                .title
-                .as_ref()
-                .map(|text| column(writing.embed(text, 700))),
-        )
+        .maybe(embed.title.as_ref().map(|text| match embed.url {
+            Some(_) => column(vec![
+                label(text.clone(), 16.0, 500, 22.0, ink::LINK).set("maxLines", TITLE_LINES),
+            ]),
+            None => column(writing.embed(text, 700)),
+        }))
         .maybe(
             embed
                 .description
                 .as_ref()
                 .map(|text| column(writing.embed(text, 400))),
         );
-    let thumbnail = embed
-        .thumbnail
-        .as_ref()
-        .map(|image| media(image, THUMBNAIL, THUMBNAIL, GIF_RADIUS));
+    let (large, small) = match embed.kind.as_str() {
+        "article" => (embed.image.as_ref().or(embed.thumbnail.as_ref()), None),
+        _ => (embed.image.as_ref(), embed.thumbnail.as_ref()),
+    };
+    let thumbnail = small.map(|image| media(image, THUMBNAIL, THUMBNAIL, GIF_RADIUS));
     let top = node("view")
         .set("align", "stretch")
         .set("direction", "row")
@@ -534,12 +535,7 @@ fn embed(embed: &Embed, writing: &Writing) -> Node {
         .set("gap", 8.0)
         .set("padding", [15.0, 15.0, 15.0, 15.0])
         .with(top)
-        .maybe(
-            embed
-                .image
-                .as_ref()
-                .map(|image| media(image, EMBED_MEDIA_WIDTH, GIF_HEIGHT, GIF_RADIUS)),
-        );
+        .maybe(large.map(|image| media(image, EMBED_MEDIA_WIDTH, GIF_HEIGHT, GIF_RADIUS)));
 
     node("stack")
         .set("background", ink::TILE)
