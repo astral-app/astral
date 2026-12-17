@@ -1,6 +1,6 @@
 use astral_service::mirror::{
-    Channel, Guild, Member, Message, User, channel_list, everyone_reads, mentioned_roles, message,
-    person, profile,
+    Channel, Guild, Member, Message, Thread, User, channel_list, everyone_reads, mentioned_roles,
+    message, newest_posts, person, profile, public_forums,
 };
 use serde_json::{Value, json};
 
@@ -143,4 +143,30 @@ fn a_profile_wears_what_the_member_shows() {
             && shown.person.decoration.is_none()
             && shown.person.nameplate.is_none()
     );
+}
+
+#[test]
+fn only_posts_of_public_forums_are_mirrored_newest_first() {
+    let channels: Vec<Channel> = read(json!([
+        { "id": "20", "type": 15, "name": "support" },
+        { "id": "21", "type": 15, "name": "staff",
+          "permission_overwrites": [{ "id": "1", "type": 0, "allow": "0", "deny": "1024" }] },
+        { "id": "22", "type": 0, "name": "chat" },
+    ]));
+    let threads: Vec<Thread> = read(json!([
+        { "id": "100", "parent_id": "20", "name": "old", "thread_metadata": { "archived": true } },
+        { "id": "101", "parent_id": "20", "name": "quiet", "last_message_id": "110" },
+        { "id": "102", "parent_id": "20", "name": "busy", "last_message_id": "200" },
+        { "id": "103", "parent_id": "20", "name": "pinned", "flags": 2 },
+        { "id": "104", "parent_id": "21", "name": "secret" },
+        { "id": "105", "parent_id": "22", "name": "side talk" },
+    ]));
+    let guild = guild();
+    let forums = public_forums(&guild, &channels);
+    let names: Vec<String> = newest_posts(threads, &forums, 3)
+        .into_iter()
+        .map(|post| post.name)
+        .collect();
+
+    assert_eq!(names, ["pinned", "busy", "quiet"]);
 }

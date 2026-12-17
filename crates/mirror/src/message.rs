@@ -23,6 +23,14 @@ const TITLE_LINES: i32 = 8;
 const EMBED_MEDIA_WIDTH: f64 = 277.0;
 const THUMBNAIL: f64 = 60.0;
 pub const DEFAULT_AVATAR: &str = "/discord-icons/default_avatar_0.png";
+const SHADES: [&str; 6] = [
+    DEFAULT_AVATAR,
+    "/discord-icons/default_avatar_1.png",
+    "/discord-icons/default_avatar_2.png",
+    "/discord-icons/default_avatar_3.png",
+    "/discord-icons/default_avatar_4.png",
+    "/discord-icons/default_avatar_5.png",
+];
 const STICKER: f64 = 160.0;
 const STICKER_HOST: &str = "https://media.discordapp.net/stickers/";
 const LOTTIE_HOST: &str = "https://cdn.discordapp.com/stickers/";
@@ -61,7 +69,12 @@ pub fn picture(url: &str, width: f64, height: f64, radius: f64) -> Node {
 }
 
 pub fn avatar_uri(person: &Person) -> &str {
-    person.avatar.as_deref().unwrap_or(DEFAULT_AVATAR)
+    person.avatar.as_deref().unwrap_or_else(|| {
+        SHADES
+            .get(usize::from(person.shade))
+            .copied()
+            .unwrap_or(DEFAULT_AVATAR)
+    })
 }
 
 fn avatar(id: &str, person: &Person) -> Node {
@@ -113,6 +126,21 @@ fn app_tag() -> Node {
         .with(label("APP", 12.0, 600, 16.0, ink::WHITE))
 }
 
+fn starter_tag() -> Node {
+    node("view")
+        .set("direction", "row")
+        .set("padding", [4.0, 0.0, 4.0, 0.0])
+        .set("height", 16.0)
+        .set("align", "center")
+        .set("background", ink::STARTER)
+        .set("radius", 8.0)
+        .set("clip", true)
+        .set("role", "image")
+        .set("accessibilityLabel", "OP")
+        .set("accessible", true)
+        .with(label("OP", 10.0, 600, 12.0, ink::STARTER_TEXT))
+}
+
 fn server_tag(tag: &ServerTag) -> Node {
     let badge = tag
         .badge
@@ -145,7 +173,7 @@ pub fn name_weight(person: &Person) -> i32 {
     if person.styled { 400 } else { 600 }
 }
 
-fn header(id: &str, person: &Person, writing: &Writing) -> Node {
+fn header(id: &str, person: &Person, starter: bool, writing: &Writing) -> Node {
     let sent = sent_at(id);
     let author = label(
         person.name.clone(),
@@ -184,6 +212,7 @@ fn header(id: &str, person: &Person, writing: &Writing) -> Node {
         .map(server_tag)
         .into_iter()
         .chain(person.bot.then(app_tag))
+        .chain(starter.then(starter_tag))
         .collect();
 
     if tags.is_empty() {
@@ -897,7 +926,14 @@ fn row(message: &Message, leads: bool, answered: bool, writing: &Writing) -> Nod
         .set("direction", "column")
         .set("flex", 1.0)
         .set("align", "start")
-        .maybe(leads.then(|| header(&message.id, &person, writing)))
+        .maybe(leads.then(|| {
+            header(
+                &message.id,
+                &person,
+                writing.starter == Some(message.author.as_str()),
+                writing,
+            )
+        }))
         .maybe((!message.is_only_media()).then(|| content(message, writing)))
         .maybe(extras(message, writing));
     let gutter = if leads {
@@ -1007,6 +1043,45 @@ pub fn intro(channel: &Channel) -> Node {
                 ink::NORMAL,
             )
             .set("margin", [0.0, 0.0, 0.0, 16.0]),
+        )
+}
+
+pub fn beginning(person: &Person) -> Node {
+    let line = |text: String, size: f64, weight: i32, height: f64, color: u32| {
+        node("text")
+            .set("text", text)
+            .set("color", color)
+            .set("fontSize", size)
+            .set("fontWeight", weight)
+            .set("lineHeight", height)
+            .set("lineHeightExact", true)
+    };
+
+    node("view")
+        .set("direction", "column")
+        .set("padding", [16.0, 8.0, 16.0, 16.0])
+        .set("width", "fill")
+        .set("pressFeedback", "none")
+        .set("align", "stretch")
+        .with(picture(avatar_uri(person), 80.0, 80.0, 9999.0))
+        .with(
+            line(person.name.clone(), 24.0, 600, 32.0, ink::PRIMARY)
+                .set("margin", [0.0, 12.0, 0.0, 0.0])
+                .set("role", "header"),
+        )
+        .with(line(person.username.clone(), 20.0, 500, 24.0, ink::PRIMARY))
+        .with(
+            line(
+                format!(
+                    "This is the beginning of your direct message history with {}.",
+                    person.name
+                ),
+                14.0,
+                400,
+                18.0,
+                ink::SUBTLE,
+            )
+            .set("margin", [0.0, 12.0, 0.0, 0.0]),
         )
 }
 

@@ -12,6 +12,7 @@ const VOICE: u8 = 2;
 const CATEGORY: u8 = 4;
 const ANNOUNCEMENT: u8 = 5;
 const STAGE: u8 = 13;
+const PINNED_POST: u64 = 1 << 1;
 const FORUM: u8 = 15;
 
 const JOINED: u8 = 7;
@@ -72,6 +73,32 @@ pub struct Channel {
     pub nsfw: bool,
     pub permission_overwrites: Vec<Overwrite>,
     pub last_message_id: Option<String>,
+}
+
+#[derive(Deserialize, Default, Clone)]
+#[serde(default)]
+pub struct Thread {
+    pub id: String,
+    pub parent_id: Option<String>,
+    pub owner_id: Option<String>,
+    pub name: String,
+    pub message_count: u64,
+    pub flags: u64,
+    pub last_message_id: Option<String>,
+    pub thread_metadata: ThreadState,
+}
+
+#[derive(Deserialize, Default, Clone)]
+#[serde(default)]
+pub struct ThreadState {
+    pub archived: bool,
+    pub locked: bool,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub struct ThreadList {
+    pub threads: Vec<Thread>,
 }
 
 #[derive(Deserialize, Default, Clone)]
@@ -335,6 +362,18 @@ pub struct MirroredMessage {
 }
 
 #[derive(Serialize)]
+pub struct MirroredThread {
+    pub id: String,
+    pub name: String,
+    pub parent: String,
+    pub owner: String,
+    pub count: u64,
+    pub pinned: bool,
+    pub locked: bool,
+    pub archived: bool,
+}
+
+#[derive(Serialize)]
 pub struct Mirror {
     pub synced_at: i64,
     pub server: MirroredServer,
@@ -343,6 +382,7 @@ pub struct Mirror {
     pub roles: BTreeMap<String, MirroredRole>,
     pub messages: BTreeMap<String, Vec<MirroredMessage>>,
     pub complete: Vec<String>,
+    pub threads: Vec<MirroredThread>,
 }
 
 fn bits(text: &str) -> u64 {
@@ -377,6 +417,59 @@ pub fn everyone_reads(guild: &Guild, channel: &Channel) -> bool {
     matches!(channel.kind, TEXT | ANNOUNCEMENT)
         && everyone_sees(guild, channel)
         && everyone_permissions(guild, channel) & READ_MESSAGE_HISTORY != 0
+}
+
+pub fn public_forums<'a>(guild: &Guild, channels: &'a [Channel]) -> Vec<&'a Channel> {
+    channels
+        .iter()
+        .filter(|channel| {
+            channel.kind == FORUM
+                && everyone_sees(guild, channel)
+                && everyone_permissions(guild, channel) & READ_MESSAGE_HISTORY != 0
+        })
+        .collect()
+}
+
+pub fn newest_posts(threads: Vec<Thread>, forums: &[&Channel], limit: usize) -> Vec<Thread> {
+    let mut posts: Vec<Thread> = threads
+        .into_iter()
+        .filter(|thread| {
+            forums
+                .iter()
+                .any(|forum| thread.parent_id.as_deref() == Some(forum.id.as_str()))
+        })
+        .collect();
+    posts.sort_by_key(|thread| {
+        let newest: u64 = thread
+            .last_message_id
+            .as_ref()
+            .unwrap_or(&thread.id)
+            .parse()
+            .unwrap_or_default();
+
+        (
+            thread.flags & PINNED_POST == 0,
+            thread.thread_metadata.archived,
+            std::cmp::Reverse(newest),
+        )
+    });
+    posts.dedup_by(|left, right| left.id == right.id);
+    posts.truncate(limit);
+
+    posts
+}
+
+pub fn mirrored_post(thread: &Thread) -> MirroredThread {
+    MirroredThread {
+        id: thread.id.clone(),
+        name: thread.name.clone(),
+        parent: thread.parent_id.clone().unwrap_or_default(),
+        owner: thread.owner_id.clone().unwrap_or_default(),
+        count: thread.message_count,
+        pinned: thread.flags & PINNED_POST != 0,
+        locked: thread.thread_metadata.locked,
+        archived: thread.thread_metadata.archived,
+    }
 }
 
 fn kind_name(kind: u8) -> Option<&'static str> {

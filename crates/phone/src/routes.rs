@@ -35,15 +35,27 @@ const fn screen(
 const PUSH: Option<Motion> = Some(Motion::Push);
 const SHEET: Option<Motion> = Some(Motion::Sheet);
 
-pub const SCREENS: [Screen; 27] = [
+pub const SCREENS: [Screen; 39] = [
     screen("home", "flow", 14, None),
-    screen("dms", "flow", 19, None),
+    screen("dms", "social", 193, None),
+    screen("dm", "social", 202, PUSH),
+    screen("dm.details", "social", 204, SHEET),
+    screen("friends", "social", 214, SHEET),
+    screen("friends.add", "social", 195, SHEET),
     screen("servers", "tour", 33, None),
     screen("chat", "flow", 10, PUSH),
     screen("search", "social", 11, SHEET),
     screen("search.results", "social", 39, SHEET),
     screen("search.preview", "social", 44, PUSH),
+    screen("forum", "social", 161, PUSH),
+    screen("forum.sort", "social", 166, SHEET),
+    screen("forum.guidelines", "social", 163, SHEET),
+    screen("forum.new", "social", 164, SHEET),
+    screen("post", "social", 172, PUSH),
+    screen("thread.details", "social", 176, SHEET),
+    screen("thread.settings", "social", 177, PUSH),
     screen("notifications", "flow", 25, PUSH),
+    screen("notifications.more", "social", 188, SHEET),
     screen("settings", "pages", 17, SHEET),
     screen("you", "flow", 32, SHEET),
     screen("members", "session", 43, SHEET),
@@ -67,7 +79,16 @@ pub const SCREENS: [Screen; 27] = [
 
 const SEARCH: &str = "search-screen";
 
-const PAGES: [(&str, &str); 11] = [
+const THREAD_ACTIONS: [&str; 5] = [
+    "Open Post",
+    "Lock Post",
+    "Copy Link",
+    "Unfollow Post",
+    "Delete Post",
+];
+
+const PAGES: [(&str, &str); 12] = [
+    ("Notification Settings", "settings.notifications"),
     ("settings.row.social", "settings.social"),
     ("settings.row.privacy", "settings.privacy"),
     ("settings.row.appearance", "settings.appearance"),
@@ -112,6 +133,11 @@ pub enum Act {
     Channel(String),
     Category(String),
     Profile(String),
+    Person(String),
+    Peer,
+    Greet,
+    Notice(String),
+    Direct(String),
     Menu(String),
     Message(String),
     Tab(usize),
@@ -119,6 +145,9 @@ pub enum Act {
     Jump,
     ClearSearch,
     Suggestion(String, String),
+    Choose(String, String),
+    Publish,
+    Thread(String),
     React(String, usize),
     Send,
     StopReplying,
@@ -150,6 +179,7 @@ pub fn may_act(node: &Value) -> bool {
         || node["props"]["on"].is_array()
         || node["props"]["rowActions"] == true
         || is_named(node)
+        || prop(node, "key").starts_with("forum-post:")
 }
 
 fn is_named(node: &Value) -> bool {
@@ -192,6 +222,89 @@ fn reaction(pressed: &Pressed<'_>) -> Option<Act> {
     Some(Act::React(prop(row, "key").to_owned(), place))
 }
 
+fn friends(pressed: &Pressed<'_>) -> Option<Act> {
+    let id = id_of(pressed.node);
+
+    if let Some(channel) = after(id, "dm.row:") {
+        return Some(Act::Channel(channel.to_owned()));
+    }
+
+    if let Some(person) = after(id, "channel.details.member:") {
+        return Some(Act::Person(person.to_owned()));
+    }
+
+    if within(pressed, "friends.root") {
+        if let Some(person) = after(id, "row-") {
+            return Some(Act::Person(person.to_owned()));
+        }
+
+        if let Some(person) = after(id, "message-") {
+            return Some(Act::Direct(person.to_owned()));
+        }
+
+        return match prop(pressed.node, "accessibilityLabel") {
+            "Close" => Some(Act::Back),
+            "Add Friends" => Some(Act::Open("friends.add")),
+            _ => None,
+        };
+    }
+
+    if prop(pressed.node, "accessibilityLabel") == "Message" && within(pressed, "profile-scroll") {
+        return Some(Act::Greet);
+    }
+
+    if let Some(notice) = after(id, "inbox.item:") {
+        return Some(Act::Notice(notice.to_owned()));
+    }
+
+    match id {
+        "inbox.more" => Some(Act::Open("notifications.more")),
+        "Back" => Some(Act::Back),
+        "dm.details.peer" => Some(Act::Peer),
+        "dm-add-friends" => Some(Act::Open("friends.add")),
+        "Friends" if within(pressed, "you-tab-pages") => Some(Act::Open("friends")),
+        _ => None,
+    }
+}
+
+fn forum(pressed: &Pressed<'_>) -> Option<Act> {
+    let id = id_of(pressed.node);
+    let label = prop(pressed.node, "accessibilityLabel");
+
+    if let Some(post) = after(prop(pressed.node, "key"), "forum-post:") {
+        return Some(Act::Channel(post.to_owned()));
+    }
+
+    if id == "Sort & View" {
+        return Some(Act::Open("forum.sort"));
+    }
+
+    if matches!(id, "forum-follow" | "forum-share") {
+        return Some(Act::Thread(label.to_owned()));
+    }
+
+    if within(pressed, "channel.details") {
+        return match label {
+            "Settings" => Some(Act::Open("thread.settings")),
+            "Search" => Some(Act::Open("search")),
+            _ => None,
+        };
+    }
+
+    if THREAD_ACTIONS.contains(&id) {
+        return Some(Act::Thread(id.to_owned()));
+    }
+
+    match label {
+        "New Post" if within(pressed, "panels-chat") => Some(Act::Open("forum.new")),
+        "Post Guidelines" => Some(Act::Open("forum.guidelines")),
+        "Got It" | "Close" if id.is_empty() => Some(Act::Back),
+        "Post" => Some(Act::Publish),
+        "Save" => Some(Act::Thread(label.to_owned())),
+        _ => None,
+    }
+}
+
 fn held(pressed: &Pressed<'_>) -> Option<Act> {
     (id_of(pressed.node) == "message-row" || pressed.node["props"]["rowActions"] == true)
         .then(|| message_row(pressed))
@@ -216,6 +329,18 @@ fn tapped(pressed: &Pressed<'_>) -> Option<Act> {
 
     if controls::option(pressed.node).is_some() {
         return Some(Act::Pick(pressed.node.clone()));
+    }
+
+    if let Some((group, name)) = pressed
+        .above
+        .first()
+        .and_then(|group| controls::radio(group, pressed.node))
+    {
+        return Some(Act::Choose(group.to_owned(), name.to_owned()));
+    }
+
+    if let Some(act) = friends(pressed).or_else(|| forum(pressed)) {
+        return Some(act);
     }
 
     if let Some(switch) = std::iter::once(pressed.node)
@@ -292,10 +417,6 @@ fn tapped(pressed: &Pressed<'_>) -> Option<Act> {
 
     if after(id, "navigation.server:").is_some() {
         return Some(Act::Open("home"));
-    }
-
-    if after(id, "dm.row:").is_some() {
-        return Some(Act::Open("chat"));
     }
 
     reaction(pressed)

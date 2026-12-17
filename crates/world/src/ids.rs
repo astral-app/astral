@@ -18,6 +18,29 @@ pub fn number(id: &str) -> u64 {
     id.parse().unwrap_or_default()
 }
 
+pub fn moment(stamp: &str) -> i64 {
+    let part = |from: usize, to: usize| {
+        stamp
+            .get(from..to)
+            .and_then(|digits| digits.parse::<i64>().ok())
+            .unwrap_or_default()
+    };
+    let (month, day) = (part(5, 7), part(8, 10));
+    let year = part(0, 4) - i64::from(month <= 2);
+    let era = year.div_euclid(400);
+    let year_of_era = year.rem_euclid(400);
+    let shifted_month = (month + 9) % 12;
+    let day_of_year = (153 * shifted_month + 2) / 5 + day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    let days = era * 146_097 + day_of_era - 719_468;
+
+    days * DAY_MS
+        + part(11, 13) * 3_600_000
+        + part(14, 16) * 60_000
+        + part(17, 19) * 1000
+        + part(20, 23)
+}
+
 pub fn timestamp(at_ms: i64) -> String {
     let days = at_ms.div_euclid(DAY_MS);
     let within = at_ms.rem_euclid(DAY_MS);

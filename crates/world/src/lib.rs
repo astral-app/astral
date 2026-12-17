@@ -1,4 +1,5 @@
 mod client;
+mod contacts;
 pub mod ids;
 mod mirrored;
 mod people;
@@ -15,4 +16,4 @@ pub use mirrored::person_of;
 pub use people::{Act, Tie};
 pub use rest::Response;
 pub use scenes::Scene;
-pub use state::{Guild, World};
+pub use state::{Guild, World, is_private, is_thread};

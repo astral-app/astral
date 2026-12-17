@@ -298,10 +298,23 @@ impl World {
             found["last_message_id"] = json!(id);
         }
 
-        self.messages
-            .entry(channel)
+        let known = self
+            .messages
+            .entry(channel.clone())
             .or_default()
-            .insert(ids::number(&id), message);
+            .insert(ids::number(&id), message)
+            .is_some();
+
+        if !known
+            && id != channel
+            && let Some(thread) = self
+                .channels
+                .get_mut(&channel)
+                .filter(|found| is_thread(found))
+        {
+            thread["message_count"] =
+                json!(thread["message_count"].as_u64().unwrap_or_default() + 1);
+        }
     }
 
     pub fn delivered(&self, message: &Value) -> Value {

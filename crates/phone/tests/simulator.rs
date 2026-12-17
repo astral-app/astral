@@ -5,8 +5,8 @@ use astral_phone::{Frame, Network, Setup, Simulator, Touch};
 use serde_json::{Value, json};
 
 const WAIT: Duration = Duration::from_secs(5);
-const ME: &str = "1300000000000000100";
-const SOL: &str = "1300000000000000103";
+const ME: &str = "1300000000020000100";
+const SOL: &str = "1300000000020000103";
 const MANIFEST: &str = r#"schema = 1
 id = "studio.probe"
 name = "Probe"
@@ -724,5 +724,180 @@ fn search_finds_messages_and_jumps_to_them() {
     run.tap(&result);
     assert_eq!(run.frame().route, "search.preview");
     run.tap("search.preview.jump");
+    assert_eq!(run.frame().route, "chat");
+}
+
+fn pressed_by(run: &mut Run, name: &str, value: &str) {
+    let node = run
+        .node(|node| node["props"][name] == value)
+        .unwrap_or_else(|| panic!("no {name} {value} on {}", run.frame().route));
+    assert!(run.frame().taps.contains(&node), "{value} takes no taps");
+    assert!(run.simulator.touch(&[node], Touch::Tap), "{value} is dead");
+    run.tick();
+}
+
+#[test]
+fn forums_list_sort_open_and_take_posts() {
+    let mut run = start(None, "usual");
+    run.simulator.back();
+    run.tick();
+    run.tap("navigation.channel:1580000000000001005");
+    assert_eq!(run.frame().route, "forum");
+    let order = |run: &Run| {
+        let tree = run.frame().tree.to_string();
+        let first = tree.find("How do I hide").expect("a post");
+        let second = tree.find("Theme colours reset").expect("a post");
+        first > second && second < tree.find("Older Posts").expect("older posts")
+    };
+    assert!(order(&run));
+    run.tap("Sort & View");
+    run.tap("Date Posted");
+    assert!(find_props(&run, "Date Posted", "accessibilityChecked") == json!(true));
+    assert!(find_props(&run, "Recently Active", "accessibilityChecked") == json!(false));
+    run.simulator.back();
+    run.tick();
+    let depth = run.frame().depth;
+
+    pressed_by(&mut run, "key", "forum-post:1582100000000000001");
+    assert_eq!((run.frame().route, run.frame().depth), ("post", depth + 1));
+    assert!(run.shows("Forum Post") && run.shows("That worked, thank you!"));
+    assert!(run.shows("\"OP\"") && run.shows("Send a message in"));
+    run.tap("forum-follow");
+    assert!(run.shows("Following"));
+    run.write("glad it helped");
+    run.tap("send");
+    assert!(run.shows("glad it helped"));
+    run.simulator.back();
+    run.tick();
+    assert_eq!(run.frame().route, "forum");
+    assert!(run.shows("3 Comments"));
+
+    pressed_by(&mut run, "accessibilityLabel", "New Post");
+    let title = run.named("post-title");
+    run.simulator.type_into(title, "Is this thing on?");
+    run.tick();
+    let message = run.named("post-message");
+    run.simulator
+        .type_into(message, "First post from the studio.");
+    run.tick();
+    pressed_by(&mut run, "accessibilityLabel", "Post");
+    assert_eq!((run.frame().route, run.frame().depth), ("post", depth + 1));
+    assert!(run.shows("Is this thing on?") && run.shows("First post from the studio."));
+}
+
+#[test]
+fn posts_are_renamed_closed_and_deleted_by_moderators() {
+    let mut run = start(None, "moderator");
+    run.simulator
+        .go_to("channel x 1582180000000000002")
+        .expect("the post");
+    run.tick();
+    assert_eq!(run.frame().route, "post");
+    run.tap("dm.header");
+    assert_eq!(run.frame().route, "thread.details");
+    pressed_by(&mut run, "accessibilityId", "Settings");
+    assert_eq!(run.frame().route, "thread.settings");
+    let field = run.named("channel.settings.name");
+    run.simulator.type_into(field, "Colours reset");
+    run.tick();
+    pressed_by(&mut run, "accessibilityLabel", "Save");
+    run.tap("Open Post");
+    assert!(run.shows("\"Open Post\""));
+    let thread = run.simulator.server().channels["1582180000000000002"].clone();
+    assert_eq!(thread["name"], "Colours reset");
+    assert_eq!(thread["thread_metadata"]["archived"], json!(true));
+    run.tap("Delete Post");
+    assert_eq!(run.frame().route, "forum");
+    assert!(!run.shows("Colours reset"));
+}
+
+#[test]
+fn direct_messages_and_friends_come_from_the_simulated_people() {
+    let mut run = start(None, "usual");
+    run.simulator.back();
+    run.tick();
+    run.tap("navigation.messages");
+    assert_eq!(run.frame().route, "dms");
+    let tree = run.frame().tree.to_string();
+    let place = |name: &str| tree.find(&format!("{name} (direct message)")).expect(name);
+    assert!(place("Juniper") < place("Sol") && place("Sol") < place("Beacon"));
+    assert!(run.shows("You: oh that does look better :)"));
+
+    pressed_by(&mut run, "accessibilityLabel", "Juniper (direct message)");
+    assert_eq!(run.frame().route, "dm");
+    assert!(run.shows("Message @Juniper") && run.shows("dm.call"));
+    run.write("looking forward to it");
+    run.tap("send");
+    assert!(run.shows("looking forward to it"));
+
+    run.tap("dm.header");
+    assert_eq!(run.frame().route, "dm.details");
+    assert!(run.shows("Members — 2"));
+    run.tap("dm.details.peer");
+    assert_eq!(run.frame().route, "profile");
+    assert!(run.shows("Juniper"));
+    pressed_by(&mut run, "accessibilityLabel", "Message");
+    assert_eq!(run.frame().route, "dm");
+    run.simulator.back();
+    run.tick();
+    assert!(run.shows("You: looking forward to it"));
+
+    run.simulator.visit("you");
+    run.tick();
+    run.tap("Friends");
+    assert_eq!(run.frame().route, "friends");
+    assert!(
+        run.shows("letter-J") && run.shows("letter-M") && !run.shows("row-1300000000030000104")
+    );
+    let search = run
+        .node(|node| node["kind"] == "input" && node["props"]["placeholder"] == "Search")
+        .expect("the search");
+    run.simulator.type_into(search, "mar");
+    run.tick();
+    assert!(run.shows("letter-M") && !run.shows("letter-J"));
+    run.tap("message-1300000000010000102");
+    assert_eq!(run.frame().route, "dm");
+    assert!(run.shows("thanks for the help earlier!"));
+}
+
+#[test]
+fn notifications_follow_mentions_replies_and_friends() {
+    let mut run = start(None, "usual");
+    run.write("who wants to test?");
+    run.tap("send");
+    let mine = run.row("who wants to test?").1;
+    let act = |run: &mut Run, mut act: Value| {
+        act["user"] = json!("1300000000020000103");
+        run.simulator.act_as(&act).expect("an act");
+        run.tick();
+    };
+    act(
+        &mut run,
+        json!({ "kind": "message", "content": "me!", "reply": mine }),
+    );
+    act(
+        &mut run,
+        json!({ "kind": "message", "content": format!("<@{ME}> ping") }),
+    );
+    act(
+        &mut run,
+        json!({ "kind": "message", "content": "@everyone hello" }),
+    );
+    run.simulator.back();
+    run.tick();
+    run.tap("you_bar_notifications_button");
+    assert_eq!(run.frame().route, "notifications");
+    assert!(run.shows("Sol replied to you in Studio Lounge - chat: me!"));
+    assert!(run.shows("Sol mentioned you in Studio Lounge - chat: @Nova ping"));
+    assert!(run.shows("chat: @everyone hello"));
+    assert!(run.shows("Juniper accepted your friend request."));
+
+    run.tap("inbox.more");
+    run.tap("inbox.filter.indirect");
+    run.simulator.back();
+    run.tick();
+    assert!(!run.shows("chat: @everyone hello"));
+    let item = run.starting("inbox.item:");
+    run.tap(&item);
     assert_eq!(run.frame().route, "chat");
 }

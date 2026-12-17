@@ -3,7 +3,7 @@ use crate::clock::Clock;
 use crate::guard;
 use crate::ink;
 use crate::member_list;
-use crate::message::{intro, rows};
+use crate::message::{beginning, intro, rows};
 use crate::myself;
 use crate::node::{Node, Prop, Writer};
 use crate::profile;
@@ -24,19 +24,18 @@ const FIRST_NODE: i32 = 1_500_000_000;
 const FALLBACK_CHANNEL: &str = "chat";
 const VOICE_BUTTON: &str = "Record Voice Message";
 const SEND_BUTTON: &str = "send";
-const MENTION_COLOR: &str = "#a9bbffff";
 const SEND_SIZE: f64 = 36.0;
 pub const ME: &str = "me";
 
-fn children(tree: &Value) -> impl Iterator<Item = &Value> {
+pub fn children(tree: &Value) -> impl Iterator<Item = &Value> {
     tree["children"].as_array().into_iter().flatten()
 }
 
-fn id_of(tree: &Value) -> Option<i32> {
+pub fn id_of(tree: &Value) -> Option<i32> {
     i32::try_from(tree["id"].as_i64()?).ok()
 }
 
-fn prop<'a>(tree: &'a Value, name: &str) -> &'a str {
+pub fn prop<'a>(tree: &'a Value, name: &str) -> &'a str {
     tree["props"][name].as_str().unwrap_or_default()
 }
 
@@ -50,32 +49,32 @@ fn find_all<'a>(tree: &'a Value, wanted: &dyn Fn(&Value) -> bool, found: &mut Ve
     }
 }
 
-fn all<'a>(tree: &'a Value, wanted: &dyn Fn(&Value) -> bool) -> Vec<&'a Value> {
+pub fn all<'a>(tree: &'a Value, wanted: &dyn Fn(&Value) -> bool) -> Vec<&'a Value> {
     let mut found = Vec::new();
     find_all(tree, wanted, &mut found);
     found
 }
 
-fn named<'a>(tree: &'a Value, id: &str) -> Option<&'a Value> {
+pub fn named<'a>(tree: &'a Value, id: &str) -> Option<&'a Value> {
     all(tree, &|node| prop(node, "accessibilityId") == id)
         .first()
         .copied()
 }
 
-fn of_kind<'a>(tree: &'a Value, kind: &str) -> Vec<&'a Value> {
+pub fn of_kind<'a>(tree: &'a Value, kind: &str) -> Vec<&'a Value> {
     all(tree, &|node| node["kind"] == kind)
 }
 
-struct Composer<'a> {
-    writer: Writer<'a>,
-    tree: &'a Value,
-    snapshot: &'a Snapshot,
-    view: &'a View,
+pub struct Composer<'a> {
+    pub writer: Writer<'a>,
+    pub tree: &'a Value,
+    pub snapshot: &'a Snapshot,
+    pub view: &'a View,
     touched: bool,
 }
 
 impl<'a> Composer<'a> {
-    fn writing(&self) -> Writing<'a> {
+    pub fn writing(&self) -> Writing<'a> {
         Writing {
             snapshot: self.snapshot,
             me: self.view.me.as_ref().map(|me| &me.person),
@@ -83,17 +82,19 @@ impl<'a> Composer<'a> {
                 now_ms: self.view.now_ms,
                 offset_minutes: self.view.offset_minutes,
             },
+            starter: self.thread().map(|thread| thread.owner.as_str()),
+            private: self.direct().is_some(),
         }
     }
 
-    fn update(&mut self, node: Option<&Value>, props: &[(&str, Prop)]) {
+    pub fn update(&mut self, node: Option<&Value>, props: &[(&str, Prop)]) {
         if let Some(id) = node.and_then(id_of) {
             self.writer.update(id, props);
             self.touched = true;
         }
     }
 
-    fn fill(&mut self, list: &Value, kept: Vec<i32>, rows: &[Node]) {
+    pub fn fill(&mut self, list: &Value, kept: Vec<i32>, rows: &[Node]) {
         let Some(id) = id_of(list) else {
             return;
         };
@@ -104,16 +105,13 @@ impl<'a> Composer<'a> {
         }
 
         self.writer.children(id, &shown);
-        self.writer.update(
-            id,
-            &[
-                (
-                    "count",
-                    i32::try_from(shown.len()).unwrap_or_default().into(),
-                ),
-                ("first", 0.into()),
-            ],
-        );
+
+        if list["kind"] == "list" {
+            let count = i32::try_from(shown.len()).unwrap_or_default();
+            self.writer
+                .update(id, &[("count", count.into()), ("first", 0.into())]);
+        }
+
         self.touched = true;
     }
 
@@ -157,46 +155,6 @@ impl<'a> Composer<'a> {
         }
     }
 
-    fn notifications(&mut self) {
-        if named(self.tree, "inbox.title").is_none() {
-            return;
-        }
-
-        let name = match &self.view.me {
-            Some(me) => me.person.name.clone(),
-            None => myself::NAME.to_owned(),
-        };
-
-        for shown in of_kind(self.tree, "text") {
-            let Some([mention, rest @ ..]) = shown["props"]["spans"].as_array().map(Vec::as_slice)
-            else {
-                continue;
-            };
-
-            if mention["color"] != MENTION_COLOR {
-                continue;
-            }
-
-            let said: String = rest
-                .iter()
-                .filter_map(|span| span["text"].as_str())
-                .collect();
-            let spans = vec![
-                Prop::Map(vec![
-                    ("text", format!("@{name}").into()),
-                    ("weight", 500.into()),
-                    ("color", ink::MENTION.into()),
-                    ("scale", 0.875.into()),
-                ]),
-                Prop::Map(vec![
-                    ("text", format!(" {}", said.trim_start()).into()),
-                    ("color", ink::MUTED.into()),
-                ]),
-            ];
-            self.update(Some(shown), &[("spans", Prop::List(spans))]);
-        }
-    }
-
     fn badges(&mut self) {
         let tree = self.tree;
         let icon = self.snapshot.server.icon.clone();
@@ -220,6 +178,13 @@ impl<'a> Composer<'a> {
         }
     }
 
+    fn shown_person(&self) -> Option<&str> {
+        self.view
+            .person
+            .as_deref()
+            .or_else(|| self.pressed_author())
+    }
+
     fn pressed_author(&self) -> Option<&str> {
         let pressed = self.view.pressed.as_ref()?;
 
@@ -237,14 +202,14 @@ impl<'a> Composer<'a> {
         let sheet = sheets
             .into_iter()
             .rfind(|sheet| named(sheet, "profile-scroll").is_some());
-        let (Some(sheet), Some(author)) = (sheet, self.pressed_author().map(str::to_owned)) else {
+        let (Some(sheet), Some(author)) = (sheet, self.shown_person().map(str::to_owned)) else {
             return;
         };
         let clock = Clock {
             now_ms: self.view.now_ms,
             offset_minutes: self.view.offset_minutes,
         };
-        let person = self.snapshot.person(&author);
+        let person = self.writing().person(&author);
         let rewrite = profile::of(sheet, &author, &person, clock);
 
         for (node, props) in rewrite.props {
@@ -321,8 +286,13 @@ impl<'a> Composer<'a> {
             .snapshot
             .channel(&self.view.channel)
             .filter(|channel| self.snapshot.complete.contains(&channel.id))
-            .map(intro);
+            .map(|channel| {
+                self.direct()
+                    .and_then(|direct| direct.people.first())
+                    .map_or_else(|| intro(channel), |peer| beginning(&writing.contact(peer)))
+            });
         let messages = self.messages();
+        let post = self.thread().filter(|_| self.forum().is_some());
         let replying = self.view.replying.as_deref();
         let answered = messages
             .iter()
@@ -332,6 +302,10 @@ impl<'a> Composer<'a> {
             .into_iter()
             .chain(rows(&messages, &writing, replying))
             .collect();
+        let rows = match post {
+            Some(post) => self.post_rows(post, &messages, replying),
+            None => rows,
+        };
 
         self.fill(list, Vec::new(), &rows);
         self.chat_header();
@@ -491,6 +465,12 @@ impl<'a> Composer<'a> {
         ) else {
             return;
         };
+
+        if let Some(direct) = self.direct() {
+            self.direct_header(direct);
+            return;
+        }
+
         let texts = of_kind(header, "text");
         let images = of_kind(header, "image");
 
@@ -515,6 +495,25 @@ impl<'a> Composer<'a> {
             images.first().copied(),
             &[("uri", format!("res://{}", channel_icon(channel)).into())],
         );
+        if let Some(parent) = channel
+            .parent
+            .as_deref()
+            .filter(|_| self.thread().is_some())
+            .and_then(|parent| self.snapshot.channel(parent))
+        {
+            self.update(
+                texts.get(1).copied(),
+                &[
+                    ("text", parent.name.clone().into()),
+                    (
+                        "accessibilityLabel",
+                        format!("parent channel {}", parent.name).into(),
+                    ),
+                ],
+            );
+            return;
+        }
+
         self.update(
             texts.get(1).copied(),
             &[(
@@ -538,7 +537,16 @@ impl<'a> Composer<'a> {
         self.update(
             named(self.tree, "composer"),
             &[
-                ("placeholder", format!("Message #{}", channel.name).into()),
+                (
+                    "placeholder",
+                    if self.direct().is_some() {
+                        format!("Message @{}", channel.name).into()
+                    } else if self.thread().is_some() {
+                        format!("Send a message in \"{}\"", channel.name).into()
+                    } else {
+                        format!("Message #{}", channel.name).into()
+                    },
+                ),
                 (
                     "accessibilityLabel",
                     format!("Compose Message, Text Channel {}", channel.name).into(),
@@ -639,6 +647,10 @@ impl<'a> Composer<'a> {
     }
 
     fn member_sheet(&mut self) {
+        if self.direct().is_some() {
+            return;
+        }
+
         let tree = self.tree;
         let (Some(sheet), Some(channel)) = (
             named(tree, "channel.details"),
@@ -821,11 +833,16 @@ pub fn compose(
     };
 
     composer.myself();
-    composer.notifications();
     composer.badges();
     composer.someone();
     composer.message_menu();
     composer.chat();
+    composer.forum_page();
+    composer.messages_list();
+    composer.friend_faces();
+    composer.inbox();
+    composer.direct_details();
+    composer.thread_details();
     composer.search_field();
     composer.search_pages();
     composer.preview();

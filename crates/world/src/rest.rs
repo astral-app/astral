@@ -9,7 +9,8 @@ use crate::permissions::{
 };
 use crate::settings;
 use crate::state::{
-    BLOCKED, DM, FRIEND, GROUP_DM, PUBLIC_THREAD, World, is_private, is_thread, same_emoji, text,
+    BLOCKED, DM, FORUM, FRIEND, GROUP_DM, PUBLIC_THREAD, World, is_private, is_thread, same_emoji,
+    text,
 };
 
 const MAXIMUM_CONTENT: usize = 2000;
@@ -333,7 +334,9 @@ impl World {
             }
             ("GET", ["threads", "archived", ..]) => Some(Ok(self.archived_threads(channel))),
             ("POST", ["attachments"]) => Some(self.upload_slots(channel, call.body)),
-            ("PUT" | "DELETE", ["thread-members", "@me"]) => Some(Ok(Value::Null)),
+            ("PUT" | "DELETE", ["thread-members", "@me"]) => {
+                Some(self.follow(channel, &found, call.method == "PUT"))
+            }
             _ => None,
         }
     }
@@ -382,6 +385,7 @@ impl World {
 
     fn send(&mut self, channel: &str, found: &Value, body: &Value) -> Answer {
         self.require(channel, self.sending(found))?;
+        self.reopen(channel, found)?;
 
         if found["type"] == DM
             && found["recipient_ids"]
@@ -421,6 +425,10 @@ impl World {
         self.hold_back(channel, found)?;
         let me = self.me.clone();
         let mut message = self.compose(channel, &me, &content);
+
+        if self.starts_post(channel, found) {
+            message["id"] = json!(channel);
+        }
 
         if let Some(nonce) = body.get("nonce") {
             message["nonce"] = nonce.clone();
@@ -481,6 +489,54 @@ impl World {
             .collect();
 
         Ok(public(&self.post(message)))
+    }
+
+    fn starts_post(&self, channel: &str, found: &Value) -> bool {
+        let in_forum = self
+            .channels
+            .get(text(found, "parent_id"))
+            .is_some_and(|parent| parent["type"] == FORUM);
+
+        is_thread(found)
+            && in_forum
+            && self
+                .messages
+                .get(channel)
+                .is_none_or(std::collections::BTreeMap::is_empty)
+    }
+
+    fn reopen(&mut self, channel: &str, found: &Value) -> Result<(), Refusal> {
+        let state = &found["thread_metadata"];
+
+        if state["locked"] == true && self.permissions(&self.me, channel) & MANAGE_THREADS == 0 {
+            return Err(refuse(400, 160_005, "Thread is locked"));
+        }
+
+        if state["archived"] == true {
+            let mut opened = found.clone();
+            opened["thread_metadata"]["archived"] = json!(false);
+            self.channels.insert(channel.to_owned(), opened.clone());
+            self.emit("THREAD_UPDATE", opened);
+        }
+
+        Ok(())
+    }
+
+    fn follow(&mut self, channel: &str, found: &Value, on: bool) -> Answer {
+        if !is_thread(found) {
+            return Err(unknown(10003, "Channel"));
+        }
+
+        let mut changed = found.clone();
+        changed["member"] = if on {
+            json!({ "flags": 1, "join_timestamp": ids::timestamp(self.now_ms), "muted": false })
+        } else {
+            Value::Null
+        };
+        self.channels.insert(channel.to_owned(), changed.clone());
+        self.emit("THREAD_UPDATE", changed);
+
+        Ok(Value::Null)
     }
 
     fn stored_attachment(&self, channel: &str, index: usize, attachment: &Value) -> Value {
@@ -804,12 +860,33 @@ impl World {
         from: Option<&str>,
         body: &Value,
     ) -> Answer {
-        self.require(channel, CREATE_PUBLIC_THREADS)?;
+        let in_forum = found["type"] == FORUM;
+        self.require(
+            channel,
+            if in_forum {
+                SEND_MESSAGES
+            } else {
+                CREATE_PUBLIC_THREADS
+            },
+        )?;
         let name = text(body, "name").trim().to_owned();
 
         if name.is_empty() {
             return Err(invalid(
                 "name",
+                "BASE_TYPE_REQUIRED",
+                "This field is required",
+            ));
+        }
+
+        let opening = &body["message"];
+
+        if in_forum
+            && text(opening, "content").trim().is_empty()
+            && opening["attachments"].as_array().is_none_or(Vec::is_empty)
+        {
+            return Err(invalid(
+                "message",
                 "BASE_TYPE_REQUIRED",
                 "This field is required",
             ));
@@ -855,6 +932,14 @@ impl World {
         let mut event = thread.clone();
         event["newly_created"] = json!(true);
         self.emit("THREAD_CREATE", event);
+
+        if in_forum {
+            let message = self.send(&id, &thread, opening)?;
+            let mut opened = self.channels.get(&id).cloned().unwrap_or(thread);
+            opened["message"] = message;
+
+            return Ok(opened);
+        }
 
         Ok(thread)
     }

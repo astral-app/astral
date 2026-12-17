@@ -1,15 +1,16 @@
 use crate::account::{caller, signed_out};
 use crate::linked_roles::{DISCORD_API, bearer, console_error, send_json};
 use crate::mirror::{
-    Channel, Guild, Member, Message, Mirror, Person, User, channel_list, everyone_reads,
-    mentioned_roles, message, person, profile, server,
+    Channel, Guild, Member, Message, Mirror, Person, Thread, ThreadList, User, channel_list,
+    everyone_reads, mentioned_roles, message, mirrored_post, newest_posts, person, profile,
+    public_forums, server,
 };
 use crate::support_scan::GUILD;
 use crate::{api, api::now_ms};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::time::Duration;
-use worker::{Delay, Env, Method, Request, Response, Result, RouteContext, Router, kv::KvStore};
+use worker::{Delay, Env, Method, Request, Response, Result, RouteContext, Router, console_log, kv::KvStore};
 
 pub const CRON: &str = "7-59/15 * * * *";
 
@@ -18,7 +19,10 @@ const PEOPLE_KEY: &str = "mirror:people:profiles";
 const PROFILE_KEY: &str = "mirror:profile";
 const PROFILE_SECONDS: u64 = 3600;
 const MESSAGES_PER_CHANNEL: u32 = 40;
-const CHANNELS_PER_RUN: usize = 20;
+const MESSAGES_PER_POST: u32 = 50;
+const ARCHIVED_POSTS: u32 = 10;
+const POSTS_PER_RUN: usize = 10;
+const CHANNELS_PER_RUN: usize = 12;
 const PEOPLE_PER_RUN: usize = 18;
 const LOOKUP_PAUSE: Duration = Duration::from_millis(400);
 const PERSON_AGE_MS: i64 = 86_400_000;
@@ -159,6 +163,56 @@ async fn history(
     found
 }
 
+async fn posts(
+    token: &str,
+    guild: &Guild,
+    channels: &[Channel],
+    history: &mut BTreeMap<String, Vec<Message>>,
+) -> Vec<Thread> {
+    let forums = public_forums(guild, channels);
+    let active = format!("/guilds/{GUILD}/threads/active");
+    let archived = forums.iter().map(|forum| {
+        format!(
+            "/channels/{}/threads/archived/public?limit={ARCHIVED_POSTS}",
+            forum.id
+        )
+    });
+    let mut threads = Vec::new();
+
+    for path in std::iter::once(active).chain(archived) {
+        match discord::<ThreadList>(token, &path).await {
+            Ok(list) => threads.extend(list.threads),
+            Err(error) => console_error(&format!("Failed to read the posts at {path}: {error}")),
+        }
+    }
+
+    console_log!(
+        "Read {} forums and {} posts for the mirror",
+        forums.len(),
+        threads.len()
+    );
+
+    let mut shown = Vec::new();
+
+    for post in newest_posts(threads, &forums, POSTS_PER_RUN) {
+        let path = format!("/channels/{}/messages?limit={MESSAGES_PER_POST}", post.id);
+
+        match discord::<Vec<Message>>(token, &path).await {
+            Ok(mut messages) => {
+                messages.reverse();
+                history.insert(post.id.clone(), messages);
+                shown.push(post);
+            }
+            Err(error) => console_error(&format!(
+                "Failed to read the mirrored post {}: {error}",
+                post.id
+            )),
+        }
+    }
+
+    shown
+}
+
 async fn known_people(store: &KvStore) -> Result<KnownPeople> {
     Ok(store.get(PEOPLE_KEY).json().await?.unwrap_or_default())
 }
@@ -168,7 +222,8 @@ async fn sync_server(env: &Env) -> Result<()> {
     let store = env.kv("LINKS")?;
     let guild: Guild = discord(&token, &format!("/guilds/{GUILD}?with_counts=true")).await?;
     let channels: Vec<Channel> = discord(&token, &format!("/guilds/{GUILD}/channels")).await?;
-    let history = history(&token, &guild, &channels).await;
+    let mut history = history(&token, &guild, &channels).await;
+    let posts = posts(&token, &guild, &channels, &mut history).await;
     let mut known = known_people(&store).await?;
 
     meet(&token, &guild, &people_in(&history), &mut known).await;
@@ -196,6 +251,7 @@ async fn sync_server(env: &Env) -> Result<()> {
             .filter(|(_, held)| held.len() < MESSAGES_PER_CHANNEL as usize)
             .map(|(channel, _)| channel.clone())
             .collect(),
+        threads: posts.iter().map(mirrored_post).collect(),
     };
 
     store

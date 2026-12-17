@@ -5,7 +5,9 @@ use astral_core::lua::host::http::{HttpRequest, HttpResponse};
 use astral_core::lua::plugins::storage::Storage;
 use astral_core::wire::ids::wire_set_current_channel;
 use astral_guest::Payload;
-use astral_mirror::{ME, Person, Profile, SERVER_ID, Search, Snapshot, View, opening_channel};
+use astral_mirror::{
+    Form, ME, Order, Person, Profile, SERVER_ID, Search, Snapshot, View, opening_channel,
+};
 use astral_world::{Act as Doing, Response, Scene, World};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -25,10 +27,15 @@ const API: &str = "https://discord.com/api/v9";
 const SERVER_LINK: &str = "https://discord.com/channels";
 const DEFAULT_NAME: &str = "Nova";
 const DEFAULT_USERNAME: &str = "nova";
-const DEFAULT_ID: &str = "1300000000000000100";
+const DEFAULT_ID: &str = "1300000000020000100";
 const OPENED: &str = "opened";
 const ROOT: &str = "home";
 const CHAT: &str = "chat";
+const FORUM_KIND: u64 = 15;
+const FORUM: &str = "forum";
+const POST: &str = "post";
+const DIRECT: &str = "dm";
+const SORTING: &str = "Recently Active";
 const COMPOSER: &str = "composer";
 const SEARCH: &str = "search";
 const SEARCH_RESULTS: &str = "search.results";
@@ -133,6 +140,10 @@ pub struct Simulator {
     draft: String,
     typed: i32,
     commands: Value,
+    form: Form,
+    renaming: Option<String>,
+    friend_query: Option<String>,
+    person: Option<String>,
     search: Search,
     slid: BTreeMap<i64, Slid>,
     controls: Controls,
@@ -312,6 +323,10 @@ impl Simulator {
             draft: String::new(),
             typed: 0,
             commands: Value::Null,
+            form: Form::default(),
+            renaming: None,
+            friend_query: None,
+            person: None,
             search: Search::default(),
             slid: BTreeMap::new(),
             controls: Controls::default(),
@@ -386,6 +401,16 @@ impl Simulator {
             replying: self.replying.clone(),
             suggested: suggest::suggested(&self.draft, snapshot, &self.commands),
             search: Some(self.search.clone()),
+            order: match self.controls.chosen(SORTING) {
+                Some("Date Posted") => Order::Posted,
+                _ => Order::Active,
+            },
+            form: Some(self.form.clone()),
+            renaming: self.renaming.clone(),
+            friend_query: self.friend_query.clone(),
+            person: self.person.clone(),
+            hides_role_mentions: self.controls.is_off("inbox.filter.roles"),
+            hides_indirect_mentions: self.controls.is_off("inbox.filter.indirect"),
             pressed: self.pressed.clone(),
             channel: self.channel.clone(),
             now_ms: self.now_ms as i64,
@@ -490,7 +515,7 @@ impl Simulator {
         let base = self
             .stack
             .iter()
-            .take_while(|stop| matches!(stop.screen.route, ROOT | CHAT))
+            .take_while(|stop| matches!(stop.screen.route, ROOT | CHAT | FORUM | POST))
             .count();
         self.stack.truncate(base);
 
@@ -548,7 +573,7 @@ impl Simulator {
         }
 
         self.visit(ROOT);
-        self.visit(CHAT);
+        self.open_place();
         self.acknowledge();
 
         Ok(())
@@ -598,7 +623,16 @@ impl Simulator {
             return false;
         }
 
-        self.stack.pop();
+        let left = self.stack.pop();
+
+        if left.is_some_and(|stop| stop.screen.route == POST)
+            && let Some(parent) = self.parent()
+        {
+            self.channel = parent;
+            self.draft.clear();
+            self.replying = None;
+        }
+
         self.draw();
         self.keep_frame();
 
@@ -744,12 +778,18 @@ impl Simulator {
     pub fn type_into(&mut self, node: i32, text: &str) {
         let mut composer = false;
         let mut searching = false;
+        let mut friends = false;
+        let mut field = String::new();
 
         if let Some(tree) = self.phone.tree() {
             let mut above = Vec::new();
 
             if let Some(found) = locate(&tree, i64::from(node), &mut above) {
-                composer = routes::id_of(found) == COMPOSER;
+                routes::id_of(found).clone_into(&mut field);
+                composer = field == COMPOSER;
+                friends = above
+                    .iter()
+                    .any(|node| routes::id_of(node) == "friends.root");
                 searching = above
                     .iter()
                     .any(|node| routes::id_of(node) == "search-screen");
@@ -766,8 +806,17 @@ impl Simulator {
             )
             .is_some_and(|outcome| outcome.handled);
 
+        if !handled {
+            self.fill_in(&field, text);
+        }
+
         if searching && !handled {
             self.search_for(text);
+        }
+
+        if friends && !handled {
+            self.friend_query = Some(text.to_owned());
+            self.stale = true;
         }
 
         if composer && !handled {
@@ -781,6 +830,94 @@ impl Simulator {
 
             self.write(text);
         }
+    }
+
+    fn fill_in(&mut self, field: &str, text: &str) {
+        match field {
+            "post-title" => text.clone_into(&mut self.form.title),
+            "post-message" => text.clone_into(&mut self.form.message),
+            "channel.settings.name" => self.renaming = Some(text.to_owned()),
+            _ => return,
+        }
+
+        self.stale = true;
+    }
+
+    fn publish(&mut self) {
+        let forum = self.channel.clone();
+        let answer = self.discord_request(
+            "POST",
+            &format!("/channels/{forum}/threads"),
+            &json!({ "name": self.form.title, "auto_archive_duration": 4320, "message": { "content": self.form.message } }),
+        );
+        let Some(opened) = answer
+            .filter(|answer| answer.status < 300)
+            .and_then(|answer| serde_json::from_slice::<Value>(&answer.body).ok())
+        else {
+            return;
+        };
+
+        self.form = Form::default();
+        self.back();
+
+        if let Some(id) = opened["id"].as_str() {
+            self.channel = id.to_owned();
+            self.open(POST);
+        }
+    }
+
+    fn act_on_thread(&mut self, action: &str) {
+        let path = format!("/channels/{}", self.channel);
+        let thread = self
+            .client
+            .channels
+            .get(&self.channel)
+            .cloned()
+            .unwrap_or_default();
+        let state = &thread["thread_metadata"];
+
+        match action {
+            "Follow" | "Following" | "Unfollow Post" => {
+                let method = if thread["member"].is_object() {
+                    "DELETE"
+                } else {
+                    "PUT"
+                };
+                self.discord_request(method, &format!("{path}/thread-members/@me"), &Value::Null);
+            }
+            "Share Link" | "Copy Link" => {
+                let guild = self.client.guild_of(&self.channel).unwrap_or_default();
+                self.copy(&format!("{SERVER_LINK}/{guild}/{}", self.channel));
+            }
+            "Open Post" => {
+                let archived = state["archived"] != true;
+                self.discord_request("PATCH", &path, &json!({ "archived": archived }));
+            }
+            "Lock Post" => {
+                let locked = state["locked"] != true;
+                self.discord_request("PATCH", &path, &json!({ "locked": locked }));
+            }
+            "Save" => {
+                if let Some(name) = self.renaming.take() {
+                    self.discord_request("PATCH", &path, &json!({ "name": name }));
+                }
+            }
+            "Delete Post" => {
+                let parent = thread["parent_id"].as_str().map(str::to_owned);
+                let deleted = self
+                    .discord_request("DELETE", &path, &Value::Null)
+                    .is_some_and(|answer| answer.status < 300);
+
+                if let Some(parent) = parent.filter(|_| deleted) {
+                    self.channel = parent;
+                    self.visit(ROOT);
+                    self.open(FORUM);
+                }
+            }
+            _ => {}
+        }
+
+        self.stale = true;
     }
 
     fn write(&mut self, text: &str) {
@@ -874,7 +1011,18 @@ impl Simulator {
                     self.search = Search::default();
                 }
 
-                self.open(route);
+                self.renaming = None;
+                let is_thread = self
+                    .client
+                    .channels
+                    .get(&self.channel)
+                    .is_some_and(astral_world::is_thread);
+
+                self.open(match route {
+                    "members" if is_thread => "thread.details",
+                    "members" if self.is_direct() => "dm.details",
+                    _ => route,
+                });
             }
             Act::Swap(route) => self.swap(route),
             Act::Tab(place) => {
@@ -887,8 +1035,15 @@ impl Simulator {
                 self.open(SEARCH_PREVIEW);
             }
             Act::Jump => {
-                self.visit(CHAT);
+                self.open_place();
             }
+            Act::Choose(group, name) => {
+                self.controls.choose(&group, &name);
+                self.stale = true;
+                self.keep_frame();
+            }
+            Act::Publish => self.publish(),
+            Act::Thread(action) => self.act_on_thread(&action),
             Act::Suggestion(picked, label) => self.suggestion(&picked, &label),
             Act::Flip(switch) => {
                 self.controls.flip(&switch);
@@ -906,7 +1061,35 @@ impl Simulator {
 
                 self.stale = true;
             }
+            Act::Person(person) => self.open_profile(person),
+            Act::Peer => {
+                if let Some(peer) = self.peer() {
+                    self.open_profile(peer);
+                }
+            }
+            Act::Notice(id) => {
+                let place = self
+                    .client
+                    .messages
+                    .iter()
+                    .find(|(_, messages)| messages.values().any(|message| message["id"] == id))
+                    .map(|(channel, _)| channel.clone());
+
+                match place {
+                    Some(channel) => self.open_channel(&channel, node),
+                    None => self.open_profile(id),
+                }
+            }
+            Act::Greet => {
+                let person = self.person.clone().or_else(|| self.pressed_author());
+
+                if let Some(person) = person {
+                    self.open_direct(&person, node);
+                }
+            }
+            Act::Direct(person) => self.open_direct(&person, node),
             Act::Profile(message) => {
+                self.person = None;
                 self.pressed = Some(message);
                 self.open("profile");
             }
@@ -940,10 +1123,58 @@ impl Simulator {
             .push(json!({ "kind": "unsimulated", "name": label }));
     }
 
+    fn is_direct(&self) -> bool {
+        self.client
+            .channels
+            .get(&self.channel)
+            .is_some_and(astral_world::is_private)
+    }
+
+    fn peer(&self) -> Option<String> {
+        self.client.channels.get(&self.channel)?["recipient_ids"][0]
+            .as_str()
+            .map(str::to_owned)
+    }
+
+    fn pressed_author(&self) -> Option<String> {
+        self.client
+            .message(&self.channel, self.pressed.as_deref()?)
+            .map(|message| {
+                message["author"]["id"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned()
+            })
+    }
+
+    fn open_profile(&mut self, person: String) {
+        self.person = Some(person);
+        self.open("profile");
+    }
+
+    fn open_direct(&mut self, person: &str, node: &Value) {
+        let answer = self.discord_request(
+            "POST",
+            "/users/@me/channels",
+            &json!({ "recipients": [person] }),
+        );
+        let opened = answer
+            .filter(|answer| answer.status < 300)
+            .and_then(|answer| serde_json::from_slice::<Value>(&answer.body).ok());
+
+        if let Some(id) = opened.as_ref().and_then(|channel| channel["id"].as_str()) {
+            self.visit("dms");
+            self.open_channel(id, node);
+        }
+    }
+
     fn open_channel(&mut self, id: &str, node: &Value) {
         if !self.client.messages.contains_key(id) {
             let readable = self.client.channels.get(id).is_some_and(|channel| {
-                matches!(channel["type"].as_u64(), Some(0 | 5 | 10 | 11 | 12 | 1 | 3))
+                matches!(
+                    channel["type"].as_u64(),
+                    Some(0 | 5 | 10 | 11 | 12 | 15 | 1 | 3)
+                )
             });
 
             if !readable {
@@ -958,8 +1189,52 @@ impl Simulator {
             self.replying = None;
         }
 
-        self.open(CHAT);
+        self.open(self.place());
         self.acknowledge();
+    }
+
+    fn parent(&self) -> Option<String> {
+        self.client.channels.get(&self.channel)?["parent_id"]
+            .as_str()
+            .map(str::to_owned)
+    }
+
+    fn place(&self) -> &'static str {
+        let kind = |id: &str| self.client.channels.get(id).map(|channel| &channel["type"]);
+        let parent = self
+            .client
+            .channels
+            .get(&self.channel)
+            .and_then(|channel| channel["parent_id"].as_str());
+
+        if self.is_direct() {
+            DIRECT
+        } else if kind(&self.channel).is_some_and(|kind| kind == FORUM_KIND) {
+            FORUM
+        } else if parent.and_then(kind).is_some_and(|kind| kind == FORUM_KIND) {
+            POST
+        } else {
+            CHAT
+        }
+    }
+
+    fn open_place(&mut self) {
+        let place = self.place();
+
+        if place != POST || self.stack.iter().any(|stop| stop.screen.route == FORUM) {
+            self.visit(place);
+            return;
+        }
+
+        let post = self.channel.clone();
+
+        if let Some(forum) = self.parent() {
+            self.channel = forum;
+        }
+
+        self.visit(FORUM);
+        self.channel = post;
+        self.visit(POST);
     }
 
     fn acknowledge(&mut self) {
