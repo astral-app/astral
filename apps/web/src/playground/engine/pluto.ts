@@ -7,6 +7,8 @@ import {
 	WASI,
 } from '@bjorn3/browser_wasi_shim';
 
+import type { JsonValue } from '~/server/sync';
+
 const ERRNO_SUCCESS = 0;
 const ERRNO_BADF = 8;
 const ERRNO_NOSYS = 52;
@@ -29,6 +31,8 @@ type Exports = {
 type Reply = { value: unknown } | { error: string };
 
 type WasiImports = Record<string, WebAssembly.ImportValue>;
+
+export type Ask = (question: JsonValue) => JsonValue;
 
 function unwrap<T>(text: string): T {
 	const reply = JSON.parse(text) as Reply;
@@ -143,14 +147,16 @@ function fileSystem(root: Directory, printErr: (line: string) => void) {
  * @param module The compiled pluto.wasm or preview.wasm.
  * @param printErr Receives each line the engine prints.
  * @param root A file system for the preview engine, which reads plugins and settings from disk.
+ * @param ask Answers what the simulated phone needs at once, such as a text's width.
  * @returns The engine.
  */
 export async function createPluto(
 	module: WebAssembly.Module,
 	printErr: (line: string) => void,
 	root?: Directory,
+	ask: Ask = () => null,
 ): Promise<Pluto> {
-	const holder: { exports?: Exports } = {};
+	const holder: { exports?: Exports; answer?: (question: number) => number } = {};
 	const shim = root ? fileSystem(root, printErr) : undefined;
 	const system: WasiImports = shim
 		? { ...shim.wasiImport }
@@ -162,7 +168,10 @@ export async function createPluto(
 		}
 	}
 
-	const imports: WebAssembly.Imports = { wasi_snapshot_preview1: system };
+	const imports: WebAssembly.Imports = {
+		wasi_snapshot_preview1: system,
+		studio: { ask: (question: number) => holder.answer?.(question) ?? 0 },
+	};
 	const instance = await WebAssembly.instantiate(module, imports);
 
 	if (!isExports(instance.exports)) {
@@ -201,6 +210,9 @@ export async function createPluto(
 
 		return decoder.decode(all.subarray(pointer, end));
 	}
+
+	holder.answer = (question) =>
+		cString(JSON.stringify(ask(JSON.parse(readCString(question)) as JsonValue))).pointer;
 
 	function call(
 		entry: 'playground_run' | 'playground_test' | 'playground_trace' | 'playground_tool',

@@ -4,6 +4,7 @@ use crate::Tree;
 use crate::yoga::{self, Node};
 
 const SHEET_TOP: f32 = 116.0;
+const SAFE_TOP: f32 = 59.0;
 const PAGE_SHEET_TOP: f32 = 62.0;
 const PAGE_SHEET_CORNER: f32 = 38.0;
 pub const COVERING_SHEET_DROP: f32 = 10.0;
@@ -34,6 +35,24 @@ pub fn sheet_top(tree: &Tree) -> Option<f32> {
     }
 
     is_page_sheet(tree).then_some(PAGE_SHEET_TOP)
+}
+
+pub fn is_banner(tree: &Tree) -> bool {
+    tree.kind == "banner"
+}
+
+pub fn float_in(wrapper: Node, node: Node, tree: &Tree) {
+    let bottom = tree.props.get("edge").and_then(Value::as_str) == Some("bottom");
+
+    unsafe {
+        yoga::YGNodeStyleSetAlignSelf(node, yoga::ALIGN_STRETCH);
+
+        if bottom {
+            yoga::YGNodeStyleSetJustifyContent(wrapper, yoga::JUSTIFY_END);
+        } else {
+            yoga::YGNodeStyleSetPadding(wrapper, yoga::EDGE_TOP, SAFE_TOP);
+        }
+    }
 }
 
 fn fits(tree: &Tree) -> bool {

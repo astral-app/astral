@@ -578,15 +578,26 @@ fn reaction(reaction: &Reaction) -> Node {
         .set("minHeight", height)
         .set("gap", gap)
         .set("align", "center")
-        .set("background", ink::REACTION)
+        .set(
+            "background",
+            if reaction.mine {
+                ink::REACTED
+            } else {
+                ink::REACTION
+            },
+        )
+        .set("borderColor", if reaction.mine { ink::BLURPLE } else { 0 })
+        .set("borderWidth", 1.0)
         .set("radius", 8.0)
         .set("pressFeedback", "none")
         .set("role", "imagebutton")
         .set(
             "accessibilityLabel",
             format!(
-                "{}, {} reactions, press to react",
-                reaction.emoji, reaction.count
+                "{}, {} reactions, press to {}",
+                reaction.emoji,
+                reaction.count,
+                if reaction.mine { "unreact" } else { "react" }
             ),
         )
         .on(&["press", "longPress"])

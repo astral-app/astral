@@ -1,0 +1,1270 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use astral_core::app::{self, exchange};
+use astral_core::lua::host::http::{HttpRequest, HttpResponse};
+use astral_core::lua::plugins::storage::Storage;
+use astral_core::wire::ids::wire_set_current_channel;
+use astral_guest::Payload;
+use astral_mirror::{ME, Person, Profile, Snapshot, View, opening_channel};
+use astral_world::{Response, Scene, World};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::bridge::Ask;
+use crate::library::Library;
+use crate::pictures::Pictures;
+use crate::property_names;
+use crate::rest;
+use crate::routes::{self, Act, Motion, Pressed, Screen, Touch};
+use crate::session::{Phone, Start};
+use crate::store::Store;
+
+const API: &str = "https://discord.com/api/v9";
+const SERVER_LINK: &str = "https://discord.com/channels";
+const DEFAULT_NAME: &str = "Nova";
+const DEFAULT_USERNAME: &str = "nova";
+const DEFAULT_ID: &str = "1300000000000000100";
+const OPENED: &str = "opened";
+const ROOT: &str = "home";
+const CHAT: &str = "chat";
+const COMPOSER: &str = "composer";
+const GATE: &str = "astral.support-gate";
+const GATE_ACCEPTED: &str = "accepted";
+const STORAGE_BYTES: usize = 1 << 20;
+const PAGES_PER_STOP: u64 = 64;
+const SHEETS_PER_PAGE: u64 = 8;
+const MAXIMUM_ROUNDS: usize = 8;
+const ONLINE_MS: f64 = 60.0;
+const SLOW_MS: f64 = 1500.0;
+const OFFLINE_ERROR: &str = "The Internet connection appears to be offline.";
+const PRESENCE_UPDATE: u64 = 3;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Network {
+    #[default]
+    Online,
+    Slow,
+    Offline,
+}
+
+#[derive(Deserialize)]
+pub struct Setup {
+    #[serde(flatten)]
+    pub start: Start,
+    #[serde(default)]
+    pub server: Option<Snapshot>,
+    #[serde(default)]
+    pub me: Option<Person>,
+    #[serde(default)]
+    pub me_id: Option<String>,
+    #[serde(default)]
+    pub scene: Option<String>,
+    #[serde(default)]
+    pub offset_minutes: i64,
+    #[serde(default)]
+    pub now_ms: f64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Frame {
+    pub tree: Value,
+    pub page: u64,
+    pub depth: usize,
+    pub route: &'static str,
+    pub motion: Option<Motion>,
+    pub taps: Vec<i32>,
+    pub holds: Vec<i32>,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct Tick {
+    pub frames: Vec<Frame>,
+    pub effects: Vec<Value>,
+    pub next: Option<f64>,
+}
+
+#[derive(Clone, Copy)]
+struct Stop {
+    id: u64,
+    screen: Screen,
+}
+
+struct Waiting {
+    due_ms: f64,
+    answer: Value,
+}
+
+struct Slid {
+    from: Value,
+    to: f64,
+}
+
+fn show_slid(node: &mut Value, slid: &BTreeMap<i64, Slid>) {
+    if let Some(moved) = node["id"].as_i64().and_then(|id| slid.get(&id))
+        && node["props"]["value"] == moved.from
+    {
+        node["props"]["value"] = json!(moved.to);
+    }
+
+    for child in node["children"].as_array_mut().into_iter().flatten() {
+        show_slid(child, slid);
+    }
+}
+
+pub struct Simulator {
+    phone: Phone,
+    server: World,
+    client: World,
+    store: Store,
+    library: Library,
+    stack: Vec<Stop>,
+    stops: u64,
+    wanted: Option<Screen>,
+    channel: String,
+    draft: String,
+    typed: i32,
+    slid: BTreeMap<i64, Slid>,
+    gripped: Option<(i32, String)>,
+    pictures: Pictures,
+    replying: Option<String>,
+    pressed: Option<String>,
+    collapsed: BTreeSet<String>,
+    signed_in: bool,
+    offset_minutes: i64,
+    network: Network,
+    now_ms: f64,
+    stale: bool,
+    pages: usize,
+    frames: Vec<Frame>,
+    effects: Vec<Value>,
+    waiting: Vec<Waiting>,
+}
+
+fn accept_support_gate(root: &str, me: &str) {
+    let storage = Storage::open(&format!("{root}/plugin-storage.sqlite"), STORAGE_BYTES);
+
+    if storage.get(GATE, GATE_ACCEPTED).is_none() {
+        storage.set(GATE, GATE_ACCEPTED, &json!(me));
+    }
+}
+
+fn person_named(name: &str) -> Person {
+    Person {
+        name: name.to_owned(),
+        username: DEFAULT_USERNAME.to_owned(),
+        ..Person::default()
+    }
+}
+
+fn world_of(setup: &Setup) -> World {
+    let me = setup.me_id.as_deref().unwrap_or(DEFAULT_ID);
+    let face = setup
+        .me
+        .clone()
+        .unwrap_or_else(|| person_named(DEFAULT_NAME));
+    let now = setup.now_ms as i64;
+    let mut world = match &setup.server {
+        Some(snapshot) => World::mirroring(snapshot, me, Some(&face), now),
+        None => World::lounge(me, Some(&face), now),
+    };
+
+    if let Some(scene) = setup.scene.as_deref().and_then(Scene::parse) {
+        scene.set(&mut world);
+    }
+
+    world
+}
+
+fn locate<'a>(tree: &'a Value, id: i64, above: &mut Vec<&'a Value>) -> Option<&'a Value> {
+    if tree["id"] == id {
+        return Some(tree);
+    }
+
+    above.push(tree);
+
+    for child in tree["children"].as_array().into_iter().flatten() {
+        if let Some(found) = locate(child, id, above) {
+            return Some(found);
+        }
+    }
+
+    above.pop();
+
+    None
+}
+
+fn find<'a>(tree: &'a Value, wanted: &dyn Fn(&Value) -> bool) -> Option<&'a Value> {
+    if wanted(tree) {
+        return Some(tree);
+    }
+
+    tree["children"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find_map(|child| find(child, wanted))
+}
+
+fn own_sheets(tree: &Value) -> usize {
+    let own = tree["kind"] == "sheet"
+        && routes::id_of(tree).starts_with(astral_core::app::overlays::IDENTIFIER_PREFIX);
+
+    usize::from(own)
+        + tree["children"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(own_sheets)
+            .sum::<usize>()
+}
+
+fn note_presses<'a>(
+    node: &'a Value,
+    above: &mut Vec<&'a Value>,
+    taps: &mut Vec<i32>,
+    holds: &mut Vec<i32>,
+) {
+    if let Some(id) = node_id(node).filter(|_| routes::may_act(node)) {
+        let around: Vec<&Value> = above.iter().rev().copied().collect();
+        let pressed = Pressed {
+            node,
+            above: &around,
+        };
+
+        if routes::listens(node, "press") || routes::act(&pressed, Touch::Tap).is_some() {
+            taps.push(id);
+        }
+
+        if routes::listens(node, "longPress") || routes::act(&pressed, Touch::Hold).is_some() {
+            holds.push(id);
+        }
+    }
+
+    above.push(node);
+
+    for child in node["children"].as_array().into_iter().flatten() {
+        note_presses(child, above, taps, holds);
+    }
+
+    above.pop();
+}
+
+fn node_id(node: &Value) -> Option<i32> {
+    i32::try_from(node["id"].as_i64()?).ok()
+}
+
+fn header_pairs(response: &Response) -> Vec<(String, String)> {
+    response
+        .headers
+        .iter()
+        .map(|(name, value)| {
+            let text = value
+                .as_str()
+                .map_or_else(|| value.to_string(), str::to_owned);
+            (name.clone(), text)
+        })
+        .collect()
+}
+
+fn escaped(text: &str) -> String {
+    text.bytes().map(|byte| format!("%{byte:02X}")).collect()
+}
+
+impl Simulator {
+    pub fn start(setup: Setup, ask: Ask) -> Result<Simulator, String> {
+        let server = world_of(&setup);
+        let client = server.clone();
+        let mut start = setup.start;
+
+        if start.discord_directory.is_empty() {
+            start.discord_directory = format!("{}/discord", start.root);
+        }
+
+        let store = Store::open(&start.discord_directory, &server.me)?;
+        store.write(&client.rows());
+        accept_support_gate(&start.root, &server.me);
+        let phone = Phone::start(start, &property_names(), ask);
+        let channel = opening_channel(&client.snapshot())
+            .unwrap_or_default()
+            .to_owned();
+        let mut simulator = Simulator {
+            phone,
+            server,
+            client,
+            store,
+            library: Library::default(),
+            stack: Vec::new(),
+            stops: 0,
+            wanted: None,
+            channel,
+            draft: String::new(),
+            typed: 0,
+            slid: BTreeMap::new(),
+            gripped: None,
+            pictures: Pictures::default(),
+            replying: None,
+            pressed: None,
+            collapsed: BTreeSet::new(),
+            signed_in: setup.me.is_some(),
+            offset_minutes: setup.offset_minutes,
+            network: Network::Online,
+            now_ms: setup.now_ms,
+            stale: false,
+            pages: 0,
+            frames: Vec::new(),
+            effects: Vec::new(),
+            waiting: Vec::new(),
+        };
+        simulator.server.connect();
+        simulator.sync();
+
+        Ok(simulator)
+    }
+
+    pub fn phone(&mut self) -> &mut Phone {
+        &mut self.phone
+    }
+
+    pub fn client(&self) -> &World {
+        &self.client
+    }
+
+    pub fn server(&self) -> &World {
+        &self.server
+    }
+
+    pub fn add_screen(&mut self, name: &str, bytes: &[u8]) -> Result<usize, String> {
+        let batches = self.library.add(name, bytes)?;
+
+        if let Some(screen) = self.wanted.filter(|screen| screen.capture == name) {
+            self.wanted = None;
+            self.open_screen(screen);
+        }
+
+        Ok(batches)
+    }
+
+    pub fn boot(&mut self) {
+        self.open(ROOT);
+
+        if !self.channel.is_empty() {
+            self.open(CHAT);
+        }
+    }
+
+    pub fn set_network(&mut self, network: Network) {
+        self.network = network;
+    }
+
+    fn view(&self) -> View {
+        let moderates = self.client.permissions(&self.client.me, &self.channel)
+            & astral_world::permissions::MANAGE_MESSAGES
+            != 0;
+
+        View {
+            me: self.signed_in.then(|| Profile {
+                person: self.client.person(&self.client.me),
+            }),
+            drafting: !self.draft.trim().is_empty(),
+            draft: Some(self.draft.clone()),
+            moderates,
+            replying: self.replying.clone(),
+            pressed: self.pressed.clone(),
+            channel: self.channel.clone(),
+            now_ms: self.now_ms as i64,
+            offset_minutes: self.offset_minutes,
+            ..View::default()
+        }
+    }
+
+    fn snapshot(&self) -> Snapshot {
+        let mut snapshot = self.client.snapshot();
+        snapshot.channels.retain(|channel| {
+            channel
+                .parent
+                .as_ref()
+                .is_none_or(|parent| !self.collapsed.contains(parent))
+                || channel.id == self.channel
+        });
+
+        snapshot
+    }
+
+    fn draw(&mut self) {
+        self.stale = false;
+        let Some(stop) = self.stack.last().copied() else {
+            return;
+        };
+        let view = self.view();
+        let snapshot = (stop.screen.capture != OPENED).then(|| self.snapshot());
+        wire_set_current_channel(self.channel.parse().unwrap_or_default());
+
+        if let Some((tree, names)) = self.library.screen(
+            stop.screen.capture,
+            stop.screen.cut,
+            snapshot.as_ref().map(|snapshot| (snapshot, &view)),
+        ) {
+            self.phone.show(&tree, names);
+        }
+    }
+
+    fn keep_frame(&mut self) {
+        let Some(stop) = self.stack.last().copied() else {
+            return;
+        };
+        let Some(mut tree) = self.phone.tree() else {
+            return;
+        };
+        rest::settle(stop.screen.capture, &mut tree);
+
+        self.pictures.resolve(&mut tree);
+
+        if !self.slid.is_empty() {
+            show_slid(&mut tree, &self.slid);
+        }
+
+        self.pages =
+            usize::try_from(astral_core::wire::pages::astral_page_depth()).unwrap_or_default();
+        let sheets = own_sheets(&tree);
+        let page = (stop.id * PAGES_PER_STOP + self.pages as u64) * SHEETS_PER_PAGE + sheets as u64;
+        let mut taps = Vec::new();
+        let mut holds = Vec::new();
+        note_presses(&tree, &mut Vec::new(), &mut taps, &mut holds);
+
+        if self.frames.last().is_some_and(|frame| frame.page == page) {
+            self.frames.pop();
+        }
+
+        self.frames.push(Frame {
+            tree,
+            page,
+            depth: self.stack.len() - 1 + self.pages + sheets,
+            route: stop.screen.route,
+            motion: if sheets > 0 {
+                Some(Motion::Sheet)
+            } else if self.pages > 0 {
+                Some(Motion::Push)
+            } else {
+                stop.screen.motion
+            },
+            taps,
+            holds,
+        });
+    }
+
+    pub fn open(&mut self, route: &str) -> bool {
+        let Some(screen) = routes::find(route) else {
+            return false;
+        };
+        self.open_screen(screen);
+
+        true
+    }
+
+    pub fn visit(&mut self, route: &str) -> bool {
+        let Some(screen) = routes::find(route) else {
+            return false;
+        };
+
+        while app::page_open() && app::back() {}
+        let base = self
+            .stack
+            .iter()
+            .take_while(|stop| matches!(stop.screen.route, ROOT | CHAT))
+            .count();
+        self.stack.truncate(base);
+
+        if self
+            .stack
+            .last()
+            .is_some_and(|stop| stop.screen.route == route)
+        {
+            self.draw();
+            self.keep_frame();
+        } else if route == ROOT && base > 0 {
+            self.stack.truncate(1);
+            self.draw();
+            self.keep_frame();
+        } else {
+            self.open_screen(screen);
+        }
+
+        true
+    }
+
+    pub fn open_captured(&mut self, cut: usize) {
+        self.open_screen(Screen {
+            route: "capture",
+            capture: OPENED,
+            cut,
+            motion: None,
+        });
+    }
+
+    fn open_screen(&mut self, screen: Screen) {
+        if !self.library.has(screen.capture) {
+            self.wanted = Some(screen);
+            self.effects
+                .push(json!({ "kind": "load", "name": screen.capture }));
+            return;
+        }
+
+        while app::page_open() && app::back() {}
+        self.stops += 1;
+        let stop = Stop {
+            id: self.stops,
+            screen,
+        };
+
+        if screen.motion.is_none() {
+            self.stack.clear();
+        }
+
+        self.stack.push(stop);
+        self.draw();
+        self.keep_frame();
+    }
+
+    pub fn back(&mut self) -> bool {
+        if app::page_open() {
+            let went = app::back();
+            self.phone.settle();
+            return went;
+        }
+
+        if self.stack.len() < 2 {
+            return false;
+        }
+
+        self.stack.pop();
+        self.draw();
+        self.keep_frame();
+
+        true
+    }
+
+    fn close_menu(&mut self) {
+        if self
+            .stack
+            .last()
+            .is_some_and(|stop| stop.screen.route == "menu")
+        {
+            self.back();
+        }
+    }
+
+    pub fn touch(&mut self, nodes: &[i32], touch: Touch) -> bool {
+        let Some(tree) = self.phone.tree() else {
+            return false;
+        };
+        let event = match touch {
+            Touch::Tap => "press",
+            Touch::Hold => "longPress",
+        };
+
+        for id in nodes {
+            let mut above = Vec::new();
+            let Some(node) = locate(&tree, i64::from(*id), &mut above) else {
+                continue;
+            };
+            above.reverse();
+            let pressed = Pressed {
+                node,
+                above: &above,
+            };
+            let act = routes::act(&pressed, touch);
+
+            if act.is_none() && !routes::listens(node, event) {
+                continue;
+            }
+
+            if touch == Touch::Hold {
+                self.touch_row(&pressed);
+            }
+
+            if self.deliver_press(*id, event) {
+                return true;
+            }
+
+            if let Some(act) = act {
+                self.perform(act, node);
+                return true;
+            }
+        }
+
+        false
+    }
+
+    fn touch_row(&mut self, pressed: &Pressed<'_>) {
+        let mut row = pressed.node;
+
+        for parent in pressed.above {
+            if parent["kind"] == "list" {
+                let place = parent["children"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .position(|child| child["id"] == row["id"])
+                    .and_then(|place| i32::try_from(place).ok());
+
+                if let (Some(list), Some(place)) = (node_id(parent), place) {
+                    self.phone.event(list, "rowPressDown", &Payload::Row(place));
+                }
+
+                return;
+            }
+
+            row = parent;
+        }
+    }
+
+    fn deliver_press(&mut self, node: i32, event: &str) -> bool {
+        let Some(outcome) = self.phone.event(node, event, &Payload::Empty) else {
+            return false;
+        };
+
+        if let Some(text) = outcome.composed {
+            self.draft = text;
+        }
+
+        if outcome.close_menu {
+            self.close_menu();
+        }
+
+        outcome.handled
+    }
+
+    pub fn dismiss(&mut self, node: i32) {
+        let handled = self
+            .phone
+            .event(node, "dismiss", &Payload::Empty)
+            .is_some_and(|outcome| outcome.handled);
+
+        if !handled {
+            self.back();
+        }
+    }
+
+    pub fn event(&mut self, node: i32, event: &str, payload: &Payload) -> bool {
+        self.phone
+            .event(node, event, payload)
+            .is_some_and(|outcome| outcome.handled)
+    }
+
+    fn grip(&mut self, node: i32) -> Option<(i64, Value)> {
+        let tree = self.phone.tree()?;
+
+        if let Some(found) = locate(&tree, i64::from(node), &mut Vec::new()) {
+            self.gripped = Some((node, routes::id_of(found).to_owned()));
+            return Some((i64::from(node), found["props"]["value"].clone()));
+        }
+
+        let (_, name) = self
+            .gripped
+            .as_ref()
+            .filter(|(gripped, name)| *gripped == node && !name.is_empty())?;
+        let found = find(&tree, &|other| routes::id_of(other) == name)?;
+
+        Some((found["id"].as_i64()?, found["props"]["value"].clone()))
+    }
+
+    pub fn slide(&mut self, node: i32, value: f64) -> bool {
+        let Some((id, from)) = self.grip(node) else {
+            return false;
+        };
+        let node = i32::try_from(id).unwrap_or(node);
+
+        self.slid.insert(id, Slid { from, to: value });
+        self.keep_frame();
+        self.event(node, "change", &Payload::Number(value))
+    }
+
+    pub fn type_into(&mut self, node: i32, text: &str) {
+        let composer = self.phone.tree().is_some_and(|tree| {
+            let mut above = Vec::new();
+            locate(&tree, i64::from(node), &mut above)
+                .is_some_and(|found| routes::id_of(found) == COMPOSER)
+        });
+        self.typed += 1;
+        let handled = self
+            .phone
+            .event(
+                node,
+                "changeText",
+                &Payload::Typed(text.to_owned(), self.typed),
+            )
+            .is_some_and(|outcome| outcome.handled);
+
+        if composer && !handled {
+            if self.draft.is_empty() && !text.is_empty() {
+                self.discord_request(
+                    "POST",
+                    &format!("/channels/{}/typing", self.channel),
+                    &Value::Null,
+                );
+            }
+
+            text.clone_into(&mut self.draft);
+            self.stale = true;
+        }
+    }
+
+    pub fn submit(&mut self, node: i32) {
+        let handled = self
+            .phone
+            .event(node, "submit", &Payload::Empty)
+            .is_some_and(|outcome| outcome.handled);
+        let send = self
+            .phone
+            .tree()
+            .and_then(|tree| node_id(find(&tree, &|node| routes::id_of(node) == "send")?));
+
+        if !handled && let Some(send) = send {
+            self.touch(&[send], Touch::Tap);
+        }
+    }
+
+    pub fn reply_to(&mut self, message: &str) {
+        self.replying = Some(message.to_owned());
+        self.stale = true;
+    }
+
+    fn perform(&mut self, act: Act, node: &Value) {
+        match act {
+            Act::Back => {
+                self.back();
+            }
+            Act::Open(route) => {
+                self.open(route);
+            }
+            Act::Channel(id) => self.open_channel(&id, node),
+            Act::Category(id) => {
+                if !self.collapsed.remove(&id) {
+                    self.collapsed.insert(id);
+                }
+
+                self.stale = true;
+            }
+            Act::Profile(message) => {
+                self.pressed = Some(message);
+                self.open("profile");
+            }
+            Act::Menu(message) => {
+                self.pressed = Some(message);
+                self.open("menu");
+            }
+            Act::Message(action) => self.act_on_message(&action, node),
+            Act::React(message, place) => self.toggle_reaction(&message, place),
+            Act::Send => self.send(),
+            Act::StopReplying => {
+                self.replying = None;
+                self.stale = true;
+            }
+            Act::Type => {}
+            Act::Nothing => self.not_simulated(node),
+        }
+    }
+
+    fn not_simulated(&mut self, node: &Value) {
+        let label = [
+            routes::id_of(node),
+            node["props"]["accessibilityLabel"]
+                .as_str()
+                .unwrap_or_default(),
+        ]
+        .into_iter()
+        .find(|name| !name.is_empty())
+        .unwrap_or_default();
+        self.effects
+            .push(json!({ "kind": "unsimulated", "name": label }));
+    }
+
+    fn open_channel(&mut self, id: &str, node: &Value) {
+        if !self.client.messages.contains_key(id) {
+            let readable = self.client.channels.get(id).is_some_and(|channel| {
+                matches!(channel["type"].as_u64(), Some(0 | 5 | 10 | 11 | 12 | 1 | 3))
+            });
+
+            if !readable {
+                self.not_simulated(node);
+                return;
+            }
+        }
+
+        if self.channel != id {
+            self.channel = id.to_owned();
+            self.draft.clear();
+            self.replying = None;
+        }
+
+        self.open(CHAT);
+        self.acknowledge();
+    }
+
+    fn acknowledge(&mut self) {
+        if !self.client.unread(&self.channel) {
+            return;
+        }
+
+        let newest = self
+            .client
+            .messages
+            .get(&self.channel)
+            .and_then(|messages| messages.values().next_back())
+            .and_then(|message| message["id"].as_str())
+            .map(str::to_owned);
+
+        if let Some(newest) = newest {
+            self.discord_request(
+                "POST",
+                &format!("/channels/{}/messages/{newest}/ack", self.channel),
+                &json!({ "token": null }),
+            );
+        }
+    }
+
+    fn act_on_message(&mut self, action: &str, node: &Value) {
+        let Some(message) = self.pressed.clone() else {
+            return;
+        };
+        let path = format!("/channels/{}/messages/{message}", self.channel);
+        let content = self
+            .client
+            .message(&self.channel, &message)
+            .map(|found| found["content"].as_str().unwrap_or_default().to_owned())
+            .unwrap_or_default();
+
+        match action {
+            "reply" => self.replying = Some(message),
+            "copy_text" => self.copy(&content),
+            "copy_id" => self.copy(&message),
+            "copy_link" => {
+                let guild = self
+                    .client
+                    .guild_of(&self.channel)
+                    .unwrap_or_else(|| "@me".to_owned());
+                self.copy(&format!("{SERVER_LINK}/{guild}/{}/{message}", self.channel));
+            }
+            "delete" => {
+                self.discord_request("DELETE", &path, &Value::Null);
+            }
+            "pin" => {
+                self.discord_request(
+                    "PUT",
+                    &format!("/channels/{}/pins/{message}", self.channel),
+                    &Value::Null,
+                );
+            }
+            _ => self.not_simulated(node),
+        }
+
+        self.close_menu();
+    }
+
+    fn copy(&mut self, text: &str) {
+        self.phone.bridge().set_clipboard(Some(text.to_owned()));
+        self.effects
+            .push(json!({ "kind": "clipboard", "text": text }));
+    }
+
+    fn toggle_reaction(&mut self, message: &str, place: usize) {
+        let Some(reaction) = self
+            .client
+            .message(&self.channel, message)
+            .map(|found| found["reactions"][place].clone())
+            .filter(Value::is_object)
+        else {
+            return;
+        };
+        let name = reaction["emoji"]["name"].as_str().unwrap_or_default();
+        let emoji = reaction["emoji"]["id"]
+            .as_str()
+            .map_or_else(|| escaped(name), |id| format!("{name}:{id}"));
+        let method = if reaction["me"] == true {
+            "DELETE"
+        } else {
+            "PUT"
+        };
+        self.discord_request(
+            method,
+            &format!(
+                "/channels/{}/messages/{message}/reactions/{emoji}/@me",
+                self.channel
+            ),
+            &Value::Null,
+        );
+    }
+
+    fn send(&mut self) {
+        let content = self.draft.trim().to_owned();
+
+        if content.is_empty() {
+            return;
+        }
+
+        let mut body = json!({
+            "content": content,
+            "nonce": self.server.fresh_id(),
+            "tts": false,
+            "flags": 0,
+        });
+
+        if let Some(message) = &self.replying {
+            body["message_reference"] =
+                json!({ "channel_id": self.channel, "message_id": message });
+        }
+
+        let sent = self.discord_request(
+            "POST",
+            &format!("/channels/{}/messages", self.channel),
+            &body,
+        );
+
+        if sent.is_some_and(|response| response.status < 300) {
+            self.draft.clear();
+            self.replying = None;
+            self.effects
+                .push(json!({ "kind": "composer", "text": "", "sent": true }));
+        }
+
+        self.stale = true;
+    }
+
+    pub fn discord_request(
+        &mut self,
+        method: &str,
+        route: &str,
+        body: &Value,
+    ) -> Option<HttpResponse> {
+        if self.network == Network::Offline {
+            self.effects
+                .push(json!({ "kind": "offline", "method": method, "path": route }));
+            return None;
+        }
+
+        let request = HttpRequest {
+            method: method.to_owned(),
+            url: format!("{API}{route}"),
+            path: String::new(),
+            headers: vec![("Content-Type".to_owned(), "application/json".to_owned())],
+            body: if body.is_null() {
+                Vec::new()
+            } else {
+                body.to_string().into_bytes()
+            },
+        };
+        let (request, exchange) =
+            match exchange::begin_request(request.clone(), exchange::EVERY_STAGE) {
+                exchange::Decision::Block => return None,
+                exchange::Decision::Respond(response) => return Some(response),
+                exchange::Decision::Forward {
+                    request: changed,
+                    exchange,
+                } => (changed.unwrap_or(request), exchange),
+            };
+        let path = request.url.strip_prefix(API).unwrap_or(route).to_owned();
+        let body = serde_json::from_slice(&request.body).unwrap_or(Value::Null);
+        let answer = self.server.request(&request.method, &path, &body);
+        self.sync();
+        let response = HttpResponse {
+            status: i64::from(answer.status),
+            headers: header_pairs(&answer),
+            body: answer.body.to_string().into_bytes(),
+        };
+
+        exchange
+            .and_then(|exchange| exchange::finish_response(exchange, response.clone()))
+            .or(Some(response))
+    }
+
+    fn answer_addon(&mut self, effect: &Value) {
+        let request = effect["request"].clone();
+        let path = effect["path"].as_str().unwrap_or_default();
+        let method = effect["method"].as_str().unwrap_or("GET");
+        let (delay, answer) = if self.network == Network::Offline {
+            (
+                0.0,
+                json!({ "kind": "discord", "request": request, "status": 0, "ok": false, "error": OFFLINE_ERROR }),
+            )
+        } else {
+            let body = match &effect["body"] {
+                Value::String(text) => serde_json::from_str(text).unwrap_or(Value::Null),
+                other => other.clone(),
+            };
+            let answer = self.server.request(method, path, &body);
+            self.sync();
+            let text = if answer.body.is_null() {
+                String::new()
+            } else {
+                answer.body.to_string()
+            };
+            let delay = if self.network == Network::Slow {
+                SLOW_MS
+            } else {
+                ONLINE_MS
+            };
+
+            (
+                delay,
+                json!({
+                    "kind": "discord",
+                    "request": request,
+                    "status": answer.status,
+                    "ok": (200..300).contains(&answer.status),
+                    "url": format!("{API}{path}"),
+                    "headers": answer.headers,
+                    "body": text,
+                }),
+            )
+        };
+        self.waiting.push(Waiting {
+            due_ms: self.now_ms + delay,
+            answer,
+        });
+    }
+
+    fn sync(&mut self) {
+        for _ in 0..MAXIMUM_ROUNDS {
+            let events = self.server.take_events();
+
+            if events.is_empty() {
+                return;
+            }
+
+            for event in events {
+                self.arrive(event);
+            }
+        }
+    }
+
+    fn arrive(&mut self, event: Value) {
+        match app::process_gateway_message(&event.to_string()) {
+            None => self.receive(&event),
+            Some(changed) => {
+                if let Ok(event) = serde_json::from_str(&changed) {
+                    self.receive(&event);
+                }
+            }
+        }
+    }
+
+    fn receive(&mut self, event: &Value) {
+        let before = self.client.revision();
+        let rows = self.client.receive(event);
+        self.store.write(&rows);
+        self.stale |= self.client.revision() != before;
+    }
+
+    pub fn act_as(&mut self, command: &Value) -> Result<Value, String> {
+        let text = |name: &str| command[name].as_str().unwrap_or_default().to_owned();
+        let user = text("user");
+        let channel = Some(text("channel"))
+            .filter(|channel| !channel.is_empty())
+            .unwrap_or_else(|| self.channel.clone());
+
+        if !self.server.users.contains_key(&user) {
+            return Err(format!("{user} is not on the simulated Discord"));
+        }
+
+        let emoji = json!({ "id": null, "name": text("emoji") });
+        let done = match text("kind").as_str() {
+            "message" => {
+                let mut message = self.server.compose(&channel, &user, &text("content"));
+
+                if let Some(answered) = self.server.message(&channel, &text("reply")).cloned() {
+                    message["type"] = json!(19);
+                    message["message_reference"] =
+                        json!({ "channel_id": channel, "message_id": answered["id"] });
+                    message["referenced_message"] = answered;
+                }
+
+                self.server.post(message)
+            }
+            "typing" => {
+                self.server.start_typing(&channel, &user);
+                Value::Null
+            }
+            "react" | "unreact" => {
+                let on = command["kind"] == "react";
+                json!(
+                    self.server
+                        .react(&channel, &text("message"), &emoji, &user, on)
+                )
+            }
+            "edit" => self
+                .server
+                .edit_message(
+                    &channel,
+                    &text("message"),
+                    &json!({ "content": text("content") }),
+                )
+                .unwrap_or_default(),
+            "delete" => json!(self.server.remove_message(&channel, &text("message"))),
+            "presence" => {
+                self.server
+                    .set_presence(&user, &text("status"), &command["activities"]);
+                Value::Null
+            }
+            other => return Err(format!("{other} is not something people do here")),
+        };
+        self.sync();
+
+        Ok(done)
+    }
+
+    pub fn gateway(&mut self, event: Value) {
+        self.arrive(event);
+    }
+
+    fn settle_effects(&mut self, effects: Vec<Value>) {
+        for effect in effects {
+            match effect["kind"].as_str().unwrap_or_default() {
+                "discord" => self.answer_addon(&effect),
+                "gateway" => self.sent_to_gateway(&effect),
+                "composer" => {
+                    let text = effect["text"].as_str().unwrap_or_default();
+
+                    if effect["replace"] == true {
+                        text.clone_into(&mut self.draft);
+                    } else {
+                        self.draft.push_str(text);
+                    }
+
+                    self.stale = true;
+                    self.effects
+                        .push(json!({ "kind": "composer", "text": self.draft }));
+                }
+                "press" => {
+                    if let Some(node) = effect["node"]
+                        .as_i64()
+                        .and_then(|node| i32::try_from(node).ok())
+                    {
+                        self.route_press(node);
+                    }
+                }
+                _ => self.effects.push(effect),
+            }
+        }
+    }
+
+    fn route_press(&mut self, id: i32) {
+        let Some(tree) = self.phone.tree() else {
+            return;
+        };
+        let mut above = Vec::new();
+        let Some(node) = locate(&tree, i64::from(id), &mut above) else {
+            return;
+        };
+        above.reverse();
+        let act = routes::act(
+            &Pressed {
+                node,
+                above: &above,
+            },
+            Touch::Tap,
+        );
+
+        if let Some(act) = act {
+            self.perform(act, node);
+        }
+    }
+
+    fn sent_to_gateway(&mut self, effect: &Value) {
+        let message = effect["message"]
+            .as_str()
+            .and_then(|message| serde_json::from_str::<Value>(message).ok())
+            .unwrap_or_default();
+
+        if message["op"] == PRESENCE_UPDATE {
+            let me = self.server.me.clone();
+            let status = message["d"]["status"].as_str().unwrap_or("online");
+            self.server
+                .set_presence(&me, status, &message["d"]["activities"]);
+            self.sync();
+        } else {
+            self.effects.push(json!({
+                "kind": "unsimulated", "name": format!("gateway operation {}", message["op"]),
+            }));
+        }
+    }
+
+    pub fn tick(&mut self, now_ms: f64) -> Tick {
+        self.now_ms = now_ms;
+        self.server.now_ms = now_ms as i64;
+        self.client.now_ms = now_ms as i64;
+        let (due, later) = std::mem::take(&mut self.waiting)
+            .into_iter()
+            .partition::<Vec<_>, _>(|waiting| waiting.due_ms <= now_ms);
+        self.waiting = later;
+
+        for waiting in due {
+            self.phone.complete(&waiting.answer);
+        }
+
+        let pumped = self.phone.pump(now_ms);
+        self.settle_effects(pumped.effects);
+
+        for message in pumped.inbound {
+            if let Ok(event) = serde_json::from_str::<Value>(&message) {
+                self.receive(&event);
+            }
+        }
+
+        self.sync();
+        let drawn = self.stale;
+
+        if drawn {
+            self.draw();
+        }
+
+        if drawn || pumped.changed || self.phone.take_changed() {
+            self.keep_frame();
+        }
+
+        let unsimulated = std::mem::take(&mut self.server.unsimulated);
+        self.effects.extend(
+            unsimulated
+                .into_iter()
+                .map(|request| json!({ "kind": "unsimulated", "name": request })),
+        );
+        let next = self
+            .waiting
+            .iter()
+            .map(|waiting| (waiting.due_ms - now_ms).max(0.0))
+            .chain(pumped.next_ms)
+            .reduce(f64::min);
+
+        Tick {
+            frames: std::mem::take(&mut self.frames),
+            effects: std::mem::take(&mut self.effects),
+            next,
+        }
+    }
+
+    pub fn complete(&mut self, answer: &Value) {
+        self.phone.complete(answer);
+    }
+
+    pub fn dev(&mut self, job: &Value) -> Value {
+        self.pictures.forget();
+        self.phone.dev(job)
+    }
+
+    pub fn facts(&self) -> Value {
+        let shown = self.client.snapshot();
+
+        json!({
+            "me": self.client.me,
+            "channel": self.channel,
+            "route": self.stack.last().map(|stop| stop.screen.route),
+            "writable": shown.channel(&self.channel).is_some_and(|channel| channel.writable),
+            "channels": shown.channels.iter().map(|channel| json!({
+                "id": channel.id, "name": channel.name, "kind": channel.kind, "writable": channel.writable,
+            })).collect::<Vec<_>>(),
+            "people": shown.people.iter().map(|(id, person)| json!({
+                "id": if id == ME { &self.client.me } else { id }, "name": person.name, "bot": person.bot,
+            })).collect::<Vec<_>>(),
+        })
+    }
+}

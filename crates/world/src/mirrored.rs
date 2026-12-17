@@ -1,0 +1,774 @@
+use std::collections::BTreeMap;
+
+use astral_mirror::{
+    Channel, Embed, Group, ME, Message, Person, Picture, Reaction, Reply, Role, SERVER_ID, Server,
+    ServerTag, Snapshot, Sticker,
+};
+use serde_json::{Value, json};
+
+use crate::ids;
+use crate::permissions::{MEMBER, SEND_MESSAGES};
+use crate::state::{ANNOUNCEMENT, CATEGORY, FORUM, Guild, TEXT, VOICE, World, is_thread, text};
+
+const STAGE: u64 = 13;
+const JOINED: u64 = 7;
+const REPLY: u64 = 19;
+const OWNER: &str = "1575508337838006283";
+const FIRST_ROLE: u64 = 1_575_508_337_900_000_000;
+const JOINED_AT: &str = "2026-11-01T12:00:00.000000+00:00";
+const KINDS: [(&str, u64); 8] = [
+    ("text", TEXT),
+    ("voice", VOICE),
+    ("category", CATEGORY),
+    ("announcement", ANNOUNCEMENT),
+    ("stage", STAGE),
+    ("forum", FORUM),
+    ("media", 16),
+    ("directory", 14),
+];
+
+fn hash_in(url: &str) -> Option<&str> {
+    let file = url.split('?').next()?.rsplit('/').next()?;
+
+    file.split('.').next()
+}
+
+fn color_number(color: Option<&str>) -> u64 {
+    color
+        .and_then(|color| u64::from_str_radix(color.trim_start_matches('#'), 16).ok())
+        .unwrap_or_default()
+}
+
+fn color_text(color: u64) -> Option<String> {
+    (color != 0).then(|| format!("#{color:06x}"))
+}
+
+fn picture_json(picture: &Picture) -> Value {
+    json!({
+        "url": picture.url,
+        "proxy_url": picture.url,
+        "width": picture.width,
+        "height": picture.height,
+    })
+}
+
+fn picture_of(value: &Value) -> Option<Picture> {
+    let url = value["proxy_url"]
+        .as_str()
+        .filter(|url| !url.is_empty())
+        .or_else(|| value["url"].as_str())?;
+    let side = |name: &str| {
+        value[name]
+            .as_u64()
+            .and_then(|side| u32::try_from(side).ok())
+            .unwrap_or_default()
+    };
+
+    Some(Picture {
+        url: url.to_owned(),
+        width: side("width"),
+        height: side("height"),
+        described: value["description"]
+            .as_str()
+            .is_some_and(|description| !description.is_empty()),
+    })
+}
+
+fn embed_json(embed: &Embed) -> Value {
+    let mut shown = json!({ "type": embed.kind });
+
+    for (name, value) in [
+        ("url", embed.url.as_ref()),
+        ("title", embed.title.as_ref()),
+        ("description", embed.description.as_ref()),
+    ] {
+        if let Some(value) = value {
+            shown[name] = json!(value);
+        }
+    }
+
+    for (name, value) in [
+        ("provider", embed.provider.as_ref()),
+        ("author", embed.author.as_ref()),
+    ] {
+        if let Some(value) = value {
+            shown[name] = json!({ "name": value });
+        }
+    }
+
+    for (name, value) in [
+        ("image", embed.image.as_ref()),
+        ("thumbnail", embed.thumbnail.as_ref()),
+        ("video", embed.video.as_ref()),
+    ] {
+        if let Some(value) = value {
+            shown[name] = picture_json(value);
+        }
+    }
+
+    if embed.color.is_some() {
+        shown["color"] = json!(color_number(embed.color.as_deref()));
+    }
+
+    shown
+}
+
+fn embed_of(value: &Value) -> Embed {
+    let own = |name: &str| value[name].as_str().map(str::to_owned);
+    let name_of = |name: &str| value[name]["name"].as_str().map(str::to_owned);
+
+    Embed {
+        kind: own("type").unwrap_or_else(|| "rich".to_owned()),
+        url: own("url"),
+        provider: name_of("provider"),
+        author: name_of("author"),
+        title: own("title"),
+        description: own("description"),
+        color: value["color"].as_u64().and_then(color_text),
+        image: picture_of(&value["image"]),
+        thumbnail: picture_of(&value["thumbnail"]),
+        video: picture_of(&value["video"]),
+    }
+}
+
+fn emoji_json(reaction: &Reaction) -> Value {
+    let id = reaction
+        .image
+        .as_deref()
+        .filter(|url| url.contains("/emojis/"))
+        .and_then(hash_in);
+
+    json!({ "name": reaction.emoji, "id": id, "animated": false })
+}
+
+fn reaction_of(value: &Value) -> Reaction {
+    Reaction {
+        mine: value["me"] == true,
+        emoji: text(&value["emoji"], "name").to_owned(),
+        image: value["emoji"]["id"]
+            .as_str()
+            .map(|id| format!("https://cdn.discordapp.com/emojis/{id}.webp?size=48")),
+        count: value["count"].as_u64().unwrap_or_default(),
+    }
+}
+
+fn user_json(id: &str, person: &Person) -> Value {
+    let mut user = World::user(id, &person.name);
+
+    if !person.username.is_empty() {
+        user["username"] = json!(person.username);
+    }
+
+    user["avatar"] = json!(person.avatar.as_deref().and_then(hash_in));
+    user["banner"] = json!(person.banner.as_deref().and_then(hash_in));
+    user["bot"] = json!(person.bot);
+
+    if person.accent.is_some() {
+        user["accent_color"] = json!(color_number(person.accent.as_deref()));
+    }
+
+    if person.verified {
+        user["public_flags"] = json!(1 << 16);
+        user["flags"] = json!(1 << 16);
+    }
+
+    if let Some(decoration) = person.decoration.as_deref().and_then(hash_in) {
+        user["avatar_decoration_data"] = json!({ "asset": decoration, "sku_id": "0" });
+    }
+
+    if let Some(tag) = &person.tag {
+        let mut badge = tag.badge.as_deref().unwrap_or_default().rsplit('/');
+        let hash = badge.next().and_then(hash_in);
+        let guild = badge.next();
+        user["primary_guild"] = json!({
+            "identity_guild_id": guild, "identity_enabled": true, "tag": tag.name, "badge": hash,
+        });
+    }
+
+    if let Some((_, asset)) = person
+        .nameplate
+        .as_deref()
+        .and_then(|url| url.split_once("/collectibles/"))
+    {
+        user["collectibles"] = json!({
+            "nameplate": { "asset": asset.trim_end_matches("static.png"), "label": "", "palette": "none", "sku_id": "0" },
+        });
+    }
+
+    user
+}
+
+fn message_json(
+    world: &World,
+    channel: &str,
+    message: &Message,
+    replied: Option<&Message>,
+) -> Value {
+    let author = world.resolved(&message.author);
+    let user = |id: &str| {
+        world
+            .users
+            .get(id)
+            .cloned()
+            .unwrap_or_else(|| World::user(id, "Unknown User"))
+    };
+    let at = ids::created_at(&message.id);
+    let attachments: Vec<Value> = message
+        .images
+        .iter()
+        .enumerate()
+        .map(|(index, image)| {
+            let mut shown = picture_json(image);
+            shown["id"] = json!(ids::snowflake(at, index as u64));
+            shown["filename"] = json!(
+                image
+                    .url
+                    .split('?')
+                    .next()
+                    .and_then(|url| url.rsplit('/').next())
+            );
+            shown["content_type"] = json!("image/png");
+            shown["size"] = json!(0);
+
+            if image.described {
+                shown["description"] = json!("Image");
+            }
+
+            shown
+        })
+        .chain(message.files.iter().enumerate().map(|(index, file)| {
+            json!({
+                "id": ids::snowflake(at, 100 + index as u64),
+                "filename": file,
+                "content_type": "application/octet-stream",
+                "size": 0,
+                "url": format!("https://cdn.discordapp.com/attachments/{channel}/{}/{file}", message.id),
+                "proxy_url": format!("https://media.discordapp.net/attachments/{channel}/{}/{file}", message.id),
+            })
+        }))
+        .collect();
+    let mut shown = json!({
+        "id": message.id,
+        "channel_id": channel,
+        "author": user(&author),
+        "content": message.content,
+        "timestamp": ids::timestamp(at),
+        "edited_timestamp": message.edited.then(|| ids::timestamp(at)),
+        "tts": false,
+        "mention_everyone": message.content.contains("@everyone"),
+        "mentions": [],
+        "mention_roles": [],
+        "attachments": attachments,
+        "embeds": message.embeds.iter().map(embed_json).collect::<Vec<_>>(),
+        "pinned": false,
+        "type": if message.joined { JOINED } else { TEXT },
+        "flags": 0,
+        "components": [],
+        "reactions": message.reactions.iter().map(|reaction| json!({
+            "emoji": emoji_json(reaction),
+            "count": reaction.count,
+            "count_details": { "burst": 0, "normal": reaction.count },
+            "burst_colors": [],
+            "me": false,
+            "me_burst": false,
+            "burst_me": false,
+            "burst_count": 0,
+            "by": [],
+        })).collect::<Vec<_>>(),
+        "sticker_items": message.stickers.iter().map(|sticker| json!({
+            "id": sticker.id, "name": "sticker", "format_type": sticker.format_type,
+        })).collect::<Vec<_>>(),
+    });
+
+    if let Some(reply) = &message.reply {
+        let quoted = world.resolved(&reply.author);
+        shown["type"] = json!(REPLY);
+        shown["message_reference"] = json!({
+            "type": 0, "channel_id": channel, "guild_id": SERVER_ID, "message_id": replied.map(|found| &found.id),
+        });
+        shown["referenced_message"] = json!({
+            "id": replied.map(|found| &found.id),
+            "channel_id": channel,
+            "author": user(&quoted),
+            "content": reply.content,
+            "attachments": if reply.pictured { json!([{ "filename": "image.png", "content_type": "image/png" }]) } else { json!([]) },
+            "embeds": [],
+            "type": 0,
+        });
+
+        if reply.pinged {
+            shown["mentions"] = json!([user(&quoted)]);
+        }
+    }
+
+    shown
+}
+
+pub fn person_of(
+    face: Option<&Person>,
+    user: &Value,
+    member: &Value,
+    roles: &BTreeMap<String, Value>,
+) -> Person {
+    let mut person = face.cloned().unwrap_or_default();
+    let id = text(user, "id");
+    let name = [
+        text(member, "nick"),
+        text(user, "global_name"),
+        text(user, "username"),
+    ]
+    .into_iter()
+    .find(|name| !name.is_empty())
+    .unwrap_or("Unknown User");
+    name.clone_into(&mut person.name);
+    text(user, "username").clone_into(&mut person.username);
+    person.bot = user["bot"] == true;
+
+    if let Some(hash) = user["avatar"]
+        .as_str()
+        .filter(|hash| person.avatar.as_deref().and_then(hash_in) != Some(hash))
+    {
+        person.avatar = Some(format!(
+            "https://cdn.discordapp.com/avatars/{id}/{hash}.webp?size=80"
+        ));
+    }
+
+    if let Some(tag) = user["primary_guild"]["tag"].as_str() {
+        let badge = person.tag.take().and_then(|tag| tag.badge);
+        person.tag = Some(ServerTag {
+            name: tag.to_owned(),
+            badge,
+        });
+    } else {
+        person.tag = None;
+    }
+
+    let mut held: Vec<&Value> = member["roles"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|role| roles.get(role.as_str()?))
+        .collect();
+    held.sort_by_key(|role| std::cmp::Reverse(role["position"].as_i64()));
+    person.color = held
+        .iter()
+        .find_map(|role| color_text(role["color"].as_u64()?));
+    person.group = held
+        .iter()
+        .find(|role| role["hoist"] == true)
+        .map(|role| Group {
+            name: text(role, "name").to_owned(),
+            position: role["position"].as_i64().unwrap_or_default(),
+        });
+
+    person
+}
+
+impl World {
+    fn resolved(&self, author: &str) -> String {
+        if author == ME {
+            self.me.clone()
+        } else {
+            author.to_owned()
+        }
+    }
+
+    pub fn mirroring(snapshot: &Snapshot, me: &str, face: Option<&Person>, now_ms: i64) -> World {
+        let own = snapshot.people.get(ME).cloned().unwrap_or_default();
+        let face = face.cloned().unwrap_or(own);
+        let mut world = World::new(me, &face.name, now_ms);
+
+        if !face.username.is_empty() || face.avatar.is_some() {
+            let mut user = user_json(me, &face);
+            user["premium_type"] = json!(0);
+            world.users.insert(me.to_owned(), user);
+        }
+
+        world.faces.insert(me.to_owned(), face);
+
+        for (id, person) in snapshot.people.iter().filter(|(id, _)| *id != ME) {
+            world.users.insert(id.clone(), user_json(id, person));
+            world.faces.insert(id.clone(), person.clone());
+        }
+
+        world.add_server(snapshot);
+
+        for (channel, messages) in &snapshot.messages {
+            for message in messages {
+                let replied = message.reply.as_ref().and_then(|reply| {
+                    messages.iter().rev().find(|candidate| {
+                        candidate.author == reply.author
+                            && candidate.content == reply.content
+                            && ids::number(&candidate.id) < ids::number(&message.id)
+                    })
+                });
+
+                if let Some(reply) = &message.reply {
+                    world.quotes.insert(message.id.clone(), reply.clone());
+                }
+
+                let stored = message_json(&world, channel, message, replied);
+                world.insert(stored);
+            }
+        }
+
+        world.complete = snapshot.complete.iter().cloned().collect();
+        world.read_everything();
+
+        world
+    }
+
+    pub fn read_everything(&mut self) {
+        let newest: Vec<(String, Value)> = self
+            .channels
+            .iter()
+            .filter(|(_, channel)| channel["last_message_id"].is_string())
+            .map(|(id, channel)| (id.clone(), channel["last_message_id"].clone()))
+            .collect();
+
+        for (channel, message) in newest {
+            let state = self.read_state(&channel);
+            state["last_message_id"] = message;
+            state["mention_count"] = json!(0);
+        }
+    }
+
+    fn add_server(&mut self, snapshot: &Snapshot) {
+        let mut guild = Guild {
+            properties: server_json(&snapshot.server),
+            member_count: snapshot.server.members,
+            online: snapshot.server.online,
+            ..Guild::default()
+        };
+        guild.roles.insert(
+            SERVER_ID.to_owned(),
+            role_json(SERVER_ID, "@everyone", 0, false, 0),
+        );
+
+        for (id, role) in &snapshot.roles {
+            guild.roles.insert(
+                id.clone(),
+                role_json(
+                    id,
+                    &role.name,
+                    color_number(role.color.as_deref()),
+                    false,
+                    1,
+                ),
+            );
+        }
+
+        for (id, person) in &snapshot.people {
+            let id = self.resolved(id);
+            let role = worn_role(&mut guild.roles, person);
+            guild.members.insert(
+                id.clone(),
+                json!({
+                    "user_id": id,
+                    "roles": role.into_iter().collect::<Vec<_>>(),
+                    "nick": null,
+                    "avatar": null,
+                    "joined_at": JOINED_AT,
+                    "premium_since": null,
+                    "communication_disabled_until": null,
+                    "flags": 0,
+                    "deaf": false,
+                    "mute": false,
+                    "pending": false,
+                }),
+            );
+        }
+
+        guild.members.entry(self.me.clone()).or_insert_with(|| {
+            json!({ "user_id": self.me, "roles": [], "nick": null, "avatar": null, "joined_at": JOINED_AT, "flags": 0, "deaf": false, "mute": false, "pending": false })
+        });
+        self.guilds.insert(SERVER_ID.to_owned(), guild);
+
+        for (position, channel) in snapshot.channels.iter().enumerate() {
+            self.order.push(channel.id.clone());
+            self.channels
+                .insert(channel.id.clone(), channel_json(channel, position));
+        }
+    }
+
+    pub fn person(&self, id: &str) -> Person {
+        let member = self
+            .guilds
+            .get(SERVER_ID)
+            .and_then(|guild| guild.members.get(id))
+            .unwrap_or(&Value::Null);
+        let nobody = BTreeMap::new();
+        let roles = self
+            .guilds
+            .get(SERVER_ID)
+            .map_or(&nobody, |guild| &guild.roles);
+
+        self.users.get(id).map_or_else(
+            || Person {
+                name: "Unknown User".to_owned(),
+                ..Person::default()
+            },
+            |user| person_of(self.faces.get(id), user, member, roles),
+        )
+    }
+
+    fn shown_as(&self, id: &str) -> String {
+        if id == self.me {
+            ME.to_owned()
+        } else {
+            id.to_owned()
+        }
+    }
+
+    pub fn shown_message(&self, message: &Value) -> Message {
+        let (images, files): (Vec<&Value>, Vec<&Value>) = message["attachments"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .partition(|attachment| {
+                attachment["width"].is_u64()
+                    || text(attachment, "content_type").starts_with("image/")
+            });
+        let id = text(message, "id");
+        let reply = message["referenced_message"].as_object().map(|_| {
+            let original = &message["referenced_message"];
+            let own = self
+                .quotes
+                .get(id)
+                .cloned()
+                .unwrap_or_else(|| self.shown_message(original).quoted());
+
+            Reply {
+                author: self.shown_as(text(&original["author"], "id")),
+                pinged: message["mentions"].as_array().is_some_and(|people| {
+                    people
+                        .iter()
+                        .any(|person| person["id"] == original["author"]["id"])
+                }),
+                ..own
+            }
+        });
+
+        Message {
+            id: id.to_owned(),
+            author: self.shown_as(text(&message["author"], "id")),
+            edited: message["edited_timestamp"].is_string(),
+            joined: message["type"] == JOINED,
+            content: text(message, "content").to_owned(),
+            reply,
+            images: images.into_iter().filter_map(picture_of).collect(),
+            files: files
+                .into_iter()
+                .map(|file| text(file, "filename").to_owned())
+                .collect(),
+            embeds: message["embeds"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(embed_of)
+                .collect(),
+            stickers: message["sticker_items"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|sticker| Sticker {
+                    id: text(sticker, "id").to_owned(),
+                    format_type: sticker["format_type"]
+                        .as_u64()
+                        .and_then(|format| u8::try_from(format).ok())
+                        .unwrap_or(1),
+                })
+                .collect(),
+            reactions: message["reactions"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(reaction_of)
+                .collect(),
+        }
+    }
+
+    pub fn snapshot(&self) -> Snapshot {
+        let Some(guild) = self.guilds.get(SERVER_ID) else {
+            return Snapshot::default();
+        };
+        let listed = |channel: &Value| !is_thread(channel) && channel["guild_id"] == SERVER_ID;
+        let channels: Vec<Channel> = self
+            .order
+            .iter()
+            .filter_map(|id| self.channels.get(id))
+            .filter(|channel| listed(channel))
+            .filter(|channel| {
+                channel["type"] == CATEGORY || self.permissions(&self.me, text(channel, "id")) != 0
+            })
+            .map(|channel| self.shown_channel(channel))
+            .collect();
+        let messages = channels
+            .iter()
+            .filter_map(|channel| {
+                let messages = self.messages.get(&channel.id)?;
+
+                Some((
+                    channel.id.clone(),
+                    messages
+                        .values()
+                        .map(|message| self.shown_message(message))
+                        .collect(),
+                ))
+            })
+            .collect();
+
+        Snapshot {
+            server: Server {
+                name: text(&guild.properties, "name").to_owned(),
+                icon: guild.properties["icon"].as_str().map(|hash| {
+                    format!("https://cdn.discordapp.com/icons/{SERVER_ID}/{hash}.webp?size=128")
+                }),
+                members: guild.member_count,
+                online: guild.online,
+                community: guild.properties["features"]
+                    .as_array()
+                    .is_some_and(|features| features.contains(&json!("COMMUNITY"))),
+                boost_tier: guild.properties["premium_tier"]
+                    .as_u64()
+                    .and_then(|tier| u8::try_from(tier).ok()),
+            },
+            channels,
+            people: guild
+                .members
+                .keys()
+                .map(|id| (self.shown_as(id), self.person(id)))
+                .collect(),
+            roles: guild
+                .roles
+                .iter()
+                .map(|(id, role)| {
+                    (
+                        id.clone(),
+                        Role {
+                            name: text(role, "name").to_owned(),
+                            color: role["color"].as_u64().and_then(color_text),
+                        },
+                    )
+                })
+                .collect(),
+            messages,
+            complete: self.complete.iter().cloned().collect(),
+        }
+    }
+
+    fn shown_channel(&self, channel: &Value) -> Channel {
+        let id = text(channel, "id");
+        let kind = channel["type"].as_u64().unwrap_or_default();
+
+        Channel {
+            id: id.to_owned(),
+            name: text(channel, "name").to_owned(),
+            kind: KINDS
+                .iter()
+                .find(|(_, number)| *number == kind)
+                .map_or("text", |(name, _)| *name)
+                .to_owned(),
+            parent: channel["parent_id"].as_str().map(str::to_owned),
+            topic: channel["topic"].as_str().map(str::to_owned),
+            writable: kind != CATEGORY && self.permissions(&self.me, id) & SEND_MESSAGES != 0,
+        }
+    }
+}
+
+fn worn_role(roles: &mut BTreeMap<String, Value>, person: &Person) -> Option<String> {
+    if person.color.is_none() && person.group.is_none() {
+        return None;
+    }
+
+    let color = color_number(person.color.as_deref());
+    let name = person
+        .group
+        .as_ref()
+        .map_or("Coloured", |group| group.name.as_str());
+    let position = person.group.as_ref().map_or(1, |group| group.position);
+    let hoist = person.group.is_some();
+    let known = roles.iter().find(|(id, role)| {
+        id.as_str() != SERVER_ID
+            && role["name"] == name
+            && role["color"] == color
+            && role["hoist"] == hoist
+    });
+
+    if let Some((id, _)) = known {
+        return Some(id.clone());
+    }
+
+    let id = (FIRST_ROLE + roles.len() as u64).to_string();
+    roles.insert(id.clone(), role_json(&id, name, color, hoist, position));
+
+    Some(id)
+}
+
+fn role_json(id: &str, name: &str, color: u64, hoist: bool, position: i64) -> Value {
+    json!({
+        "id": id,
+        "name": name,
+        "color": color,
+        "colors": { "primary_color": color, "secondary_color": null, "tertiary_color": null },
+        "hoist": hoist,
+        "position": position,
+        "permissions": if id == SERVER_ID { MEMBER.to_string() } else { "0".to_owned() },
+        "managed": false,
+        "mentionable": false,
+        "icon": null,
+        "unicode_emoji": null,
+        "flags": 0,
+    })
+}
+
+fn server_json(server: &Server) -> Value {
+    json!({
+        "id": SERVER_ID,
+        "name": server.name,
+        "icon": server.icon.as_deref().and_then(hash_in),
+        "banner": null,
+        "splash": null,
+        "description": null,
+        "owner_id": OWNER,
+        "features": if server.community { json!(["COMMUNITY"]) } else { json!([]) },
+        "premium_tier": server.boost_tier,
+        "premium_subscription_count": 0,
+        "nsfw_level": 0,
+        "verification_level": 1,
+        "default_message_notifications": 1,
+        "explicit_content_filter": 2,
+        "preferred_locale": "en-US",
+        "vanity_url_code": null,
+        "rules_channel_id": null,
+        "system_channel_id": null,
+        "max_stage_video_channel_users": 50,
+    })
+}
+
+fn channel_json(channel: &Channel, position: usize) -> Value {
+    let kind = KINDS
+        .iter()
+        .find(|(name, _)| *name == channel.kind)
+        .map_or(TEXT, |(_, number)| *number);
+    let overwrites = if kind == CATEGORY || channel.writable {
+        json!([])
+    } else {
+        json!([{ "id": SERVER_ID, "type": 0, "allow": "0", "deny": SEND_MESSAGES.to_string() }])
+    };
+
+    json!({
+        "id": channel.id,
+        "type": kind,
+        "guild_id": SERVER_ID,
+        "name": channel.name,
+        "position": position,
+        "parent_id": channel.parent,
+        "topic": channel.topic,
+        "nsfw": false,
+        "last_message_id": null,
+        "rate_limit_per_user": 0,
+        "permission_overwrites": overwrites,
+        "flags": 0,
+    })
+}

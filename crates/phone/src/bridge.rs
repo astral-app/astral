@@ -1,0 +1,386 @@
+use std::collections::BTreeMap;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use astral_core::app::host::{Bridge, Reply, Request};
+use astral_core::support::base64::encode_base64;
+use serde_json::{Value, json};
+
+use crate::device::Device;
+
+const ICONS: [&str; 2] = ["AstralIcon", "AstralMidnightIcon"];
+const NOT_ON_A_SIMULATED_PHONE: &str = "unavailable";
+
+pub type Ask = fn(&Value) -> Value;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct QueuedPress {
+    pub identifier: String,
+    pub prefix: bool,
+    pub after: usize,
+}
+
+#[derive(Default)]
+struct State {
+    device: Device,
+    clipboard: Option<String>,
+    secrets: BTreeMap<String, String>,
+    icon: String,
+    delivered: Vec<Vec<u8>>,
+    effects: Vec<Value>,
+    presses: Vec<QueuedPress>,
+    inbound: Vec<String>,
+}
+
+pub struct PhoneBridge {
+    ask: Ask,
+    state: Mutex<State>,
+}
+
+impl PhoneBridge {
+    pub fn new(device: Device, ask: Ask) -> PhoneBridge {
+        PhoneBridge {
+            ask,
+            state: Mutex::new(State {
+                device,
+                ..State::default()
+            }),
+        }
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn effect(&self, effect: Value) {
+        self.state().effects.push(effect);
+    }
+
+    fn performed(&self, effect: Value) -> Reply {
+        self.effect(effect);
+        Reply::Flag(true)
+    }
+
+    pub fn set_device(&self, device: Device) {
+        self.state().device = device;
+    }
+
+    pub fn set_clipboard(&self, text: Option<String>) {
+        self.state().clipboard = text;
+    }
+
+    pub fn set_secrets(&self, secrets: BTreeMap<String, String>) {
+        self.state().secrets = secrets;
+    }
+
+    pub fn take_delivered(&self) -> Vec<Vec<u8>> {
+        std::mem::take(&mut self.state().delivered)
+    }
+
+    pub fn take_effects(&self) -> Vec<Value> {
+        std::mem::take(&mut self.state().effects)
+    }
+
+    pub fn take_presses(&self) -> Vec<QueuedPress> {
+        std::mem::take(&mut self.state().presses)
+    }
+
+    pub fn take_inbound(&self) -> Vec<String> {
+        std::mem::take(&mut self.state().inbound)
+    }
+
+    fn write_clipboard(&self, value: &str) -> Reply {
+        self.state().clipboard = Some(value.to_owned());
+        self.performed(json!({ "kind": "clipboard", "text": value }))
+    }
+
+    fn write_secret(&self, name: &str, value: &str) -> Reply {
+        {
+            let mut state = self.state();
+
+            if value.is_empty() {
+                state.secrets.remove(name);
+            } else {
+                state.secrets.insert(name.to_owned(), value.to_owned());
+            }
+        }
+
+        self.performed(json!({ "kind": "secret", "name": name, "value": value }))
+    }
+
+    fn set_icon(&self, name: &str) -> Reply {
+        if !name.is_empty() && !ICONS.contains(&name) {
+            return Reply::Flag(false);
+        }
+
+        name.clone_into(&mut self.state().icon);
+        self.performed(json!({ "kind": "icon", "name": name }))
+    }
+
+    fn icons(&self) -> Reply {
+        let current = self.state().icon.clone();
+        text(&json!({
+            "supported": true,
+            "current": (!current.is_empty()).then_some(current),
+            "icons": ICONS,
+        }))
+    }
+
+    fn measure(&self, text: &str, size_permille: i64, weight: i64) -> Reply {
+        let answer = (self.ask)(&json!({
+            "kind": "measure",
+            "text": text,
+            "size": size_permille as f64 / 1000.0,
+            "weight": weight,
+        }));
+
+        Reply::Text(answer.as_f64().map(|width| format!("{:.2}", width.ceil())))
+    }
+
+    fn capture(&self) -> Reply {
+        Reply::Text(
+            (self.ask)(&json!({ "kind": "screenshot" }))
+                .as_str()
+                .map(str::to_owned),
+        )
+    }
+
+    fn inbound(&self, message: &str) -> Reply {
+        self.state().inbound.push(message.to_owned());
+        Reply::Flag(true)
+    }
+
+    fn answer(&self, request: &Request) -> Reply {
+        match *request {
+            Request::ShowAlert { title, message } => {
+                self.effect(json!({ "kind": "alert", "title": title, "message": message }));
+                Reply::Done
+            }
+            Request::ShowTooltip { text } => {
+                self.effect(json!({ "kind": "tooltip", "text": text }));
+                Reply::Done
+            }
+            Request::TriggerHaptic { strength } => {
+                self.performed(json!({ "kind": "haptic", "strength": strength }))
+            }
+            Request::PlayHaptics { events } => {
+                self.performed(json!({ "kind": "haptics", "count": events.len() }))
+            }
+            Request::WriteClipboard { value } => self.write_clipboard(value),
+            Request::ReadClipboard => Reply::Text(self.state().clipboard.clone()),
+            Request::WriteClipboardImage { data, mime } => self.performed(
+                json!({ "kind": "clipboardImage", "mime": mime, "data": encode_base64(data) }),
+            ),
+            Request::OpenUrl { url } => self.performed(json!({ "kind": "open", "url": url })),
+            Request::Notify {
+                delay_ms,
+                title,
+                payload,
+            } => self.performed(json!({
+                "kind": "notification",
+                "delay": delay_ms,
+                "title": title,
+                "payload": serde_json::from_str::<Value>(payload).unwrap_or_default(),
+            })),
+            Request::Speak {
+                rate_permille,
+                text,
+                language,
+            } => self.performed(json!({
+                "kind": "speak", "rate": rate_permille as f64 / 1000.0, "text": text, "language": language,
+            })),
+            Request::PlaySound {
+                volume_permille,
+                path,
+            } => self.performed(json!({
+                "kind": "sound", "volume": volume_permille as f64 / 1000.0, "path": path,
+            })),
+            Request::StopAudio => {
+                self.effect(json!({ "kind": "stopAudio" }));
+                Reply::Done
+            }
+            Request::SetAudioRate { rate_permille } => self.performed(
+                json!({ "kind": "audioRate", "rate": rate_permille as f64 / 1000.0 }),
+            ),
+            Request::WebAuth {
+                request,
+                url,
+                callback_url,
+            } => self.performed(json!({
+                "kind": "webAuth", "request": request, "url": url, "callback": callback_url,
+            })),
+            Request::CancelWebAuth { request } => {
+                self.effect(json!({ "kind": "cancelWebAuth", "request": request }));
+                Reply::Done
+            }
+            Request::PickFile {
+                request,
+                extensions,
+            } => self.performed(json!({
+                "kind": "pickFile",
+                "request": request,
+                "extensions": extensions.lines().collect::<Vec<_>>(),
+            })),
+            Request::CancelFilePick { request } => {
+                self.effect(json!({ "kind": "cancelFilePick", "request": request }));
+                Reply::Done
+            }
+            Request::PressNode {
+                identifier,
+                prefix,
+                after,
+            } => {
+                self.state().presses.push(QueuedPress {
+                    identifier: identifier.to_owned(),
+                    prefix,
+                    after: usize::try_from(after).unwrap_or_default(),
+                });
+                Reply::Flag(true)
+            }
+            Request::InsertComposerText { text, replace } => {
+                self.performed(json!({ "kind": "composer", "text": text, "replace": replace }))
+            }
+            Request::DispatchGateway { message } | Request::InjectGateway { message } => {
+                self.inbound(message)
+            }
+            Request::SendGateway { message } => {
+                self.performed(json!({ "kind": "gateway", "message": message }))
+            }
+            Request::AppIcons => self.icons(),
+            Request::SetAppIcon { name } => self.set_icon(name),
+            Request::OpenReport { text, url } => {
+                self.effect(json!({ "kind": "report", "text": text, "url": url }));
+                Reply::Done
+            }
+            Request::ExportBackup => self.performed(json!({
+                "kind": "share", "text": astral_core::app::export_backup(), "name": "astral-backup.toml",
+            })),
+            Request::ImportBackup => {
+                self.effect(json!({ "kind": "importBackup" }));
+                Reply::Done
+            }
+            Request::EditText {
+                request,
+                title,
+                value,
+                maximum,
+                verbatim,
+            } => self.performed(json!({
+                "kind": "editText",
+                "request": request,
+                "title": title,
+                "value": value,
+                "maximum": maximum,
+                "verbatim": verbatim,
+            })),
+            Request::EnvironmentFacts => text(&self.state().device.facts()),
+            Request::DiscordRequest {
+                request,
+                method,
+                path,
+                body,
+            } => {
+                self.effect(json!({
+                    "kind": "discord", "request": request, "method": method, "path": path, "body": body,
+                }));
+                Reply::Done
+            }
+            Request::PickDate { request, spec } => self.performed(json!({
+                "kind": "pickDate",
+                "request": request,
+                "spec": serde_json::from_str::<Value>(spec).unwrap_or_default(),
+            })),
+            Request::EditMedia { request, url } => {
+                self.performed(json!({ "kind": "editMedia", "request": request, "url": url }))
+            }
+            Request::ShareText { text } => {
+                self.performed(json!({ "kind": "share", "text": text }))
+            }
+            Request::OfferPick { name, data } => self.performed(
+                json!({ "kind": "offerPick", "name": name, "data": encode_base64(data) }),
+            ),
+            Request::DismissSheets => self.performed(json!({ "kind": "dismissSheets" })),
+            Request::MeasureText {
+                text,
+                size_permille,
+                weight,
+            } => self.measure(text, size_permille, weight),
+            Request::KeepAlive { on } => self.performed(json!({ "kind": "keepAlive", "on": on })),
+            Request::KeepAwake { on } => self.performed(json!({ "kind": "keepAwake", "on": on })),
+            Request::PrivacyScreen { on } => {
+                self.performed(json!({ "kind": "privacyScreen", "on": on }))
+            }
+            Request::FpsOverlay { on } => {
+                self.performed(json!({ "kind": "fpsOverlay", "on": on }))
+            }
+            Request::SetCutout { visible } => {
+                self.performed(json!({ "kind": "cutout", "on": visible }))
+            }
+            Request::SilentMode => Reply::Flag(self.state().device.silent),
+            Request::Announce { text } => {
+                self.performed(json!({ "kind": "announce", "text": text }))
+            }
+            Request::ReadSecret { name } => Reply::Text(self.state().secrets.get(name).cloned()),
+            Request::WriteSecret { name, value } => self.write_secret(name, value),
+            Request::Screen => text(&self.state().device.screen()),
+            Request::CaptureScreen => self.capture(),
+            Request::AiAvailability => text(&json!({
+                "available": false, "reason": NOT_ON_A_SIMULATED_PHONE, "provider": "apple",
+            })),
+            Request::SpeechAvailability { .. } => text(&json!({
+                "available": false, "reason": NOT_ON_A_SIMULATED_PHONE, "formats": [],
+            })),
+            Request::SetIntents { .. } | Request::FileSavedMedia { .. } => Reply::Flag(true),
+            Request::RefreshEmoji
+            | Request::RefreshDecorations
+            | Request::RefreshSettings
+            | Request::RestartGatewaySession
+            | Request::FetchPickedMedia { .. } => Reply::Done,
+            Request::Confirm { .. }
+            | Request::OpenSheet { .. }
+            | Request::UpdateSheet { .. }
+            | Request::CloseSheet { .. }
+            | Request::PictureInPicture { .. }
+            | Request::VisionText { .. }
+            | Request::SpeechTranscribe { .. }
+            | Request::AiGenerate { .. }
+            | Request::TextEmbeddings { .. }
+            | Request::BrowseBridges { .. } => {
+                self.effect(json!({ "kind": "unsupported", "name": unsupported_name(request) }));
+                Reply::Unsupported
+            }
+        }
+    }
+}
+
+fn unsupported_name(request: &Request) -> &'static str {
+    match request {
+        Request::Confirm { .. } => "confirm",
+        Request::OpenSheet { .. } | Request::UpdateSheet { .. } | Request::CloseSheet { .. } => {
+            "sheet"
+        }
+        Request::PictureInPicture { .. } => "picture in picture",
+        Request::VisionText { .. } => "text recognition",
+        Request::SpeechTranscribe { .. } => "speech recognition",
+        Request::AiGenerate { .. } => "on-device AI",
+        Request::TextEmbeddings { .. } => "text embeddings",
+        _ => "this call",
+    }
+}
+
+fn text(value: &Value) -> Reply {
+    Reply::Text(Some(value.to_string()))
+}
+
+impl Bridge for PhoneBridge {
+    fn deliver(&self, bytes: &[u8]) {
+        self.state().delivered.push(bytes.to_vec());
+    }
+
+    fn request(&self, request: Request) -> Reply {
+        self.answer(&request)
+    }
+
+    fn log(&self, line: &str) {
+        self.effect(json!({ "kind": "log", "line": line }));
+    }
+}

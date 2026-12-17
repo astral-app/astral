@@ -686,7 +686,7 @@ pub fn start(
         };
 
         pairing_code();
-        std::thread::spawn(listen_loop);
+        let _ = std::thread::Builder::new().spawn(listen_loop);
     });
 }
 

@@ -1,5 +1,7 @@
 use std::collections::BTreeMap;
-use std::sync::{Condvar, Mutex, Once};
+#[cfg(not(target_os = "wasi"))]
+use std::sync::Once;
+use std::sync::{Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::handle::Lua;
@@ -16,6 +18,7 @@ static QUEUE: Mutex<Queue> = Mutex::new(Queue {
 });
 
 static WAKE: Condvar = Condvar::new();
+#[cfg(not(target_os = "wasi"))]
 static THREAD: Once = Once::new();
 
 fn queue() -> std::sync::MutexGuard<'static, Queue> {
@@ -38,6 +41,11 @@ fn take_due(guard: &mut Queue, now: Instant) -> Vec<u64> {
     }
 
     due
+}
+
+#[cfg(target_os = "wasi")]
+pub fn next_due() -> Option<Instant> {
+    queue().due.keys().next().map(|(due, _)| *due)
 }
 
 #[cfg(target_os = "wasi")]

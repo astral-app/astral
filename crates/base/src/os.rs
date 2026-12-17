@@ -52,3 +52,13 @@ pub fn set_path_mode(path: &Path, mode: u32) {
 
 #[cfg(not(unix))]
 pub fn set_path_mode(_path: &Path, _mode: u32) {}
+
+#[cfg(target_os = "wasi")]
+pub fn process_id() -> u32 {
+    1
+}
+
+#[cfg(not(target_os = "wasi"))]
+pub fn process_id() -> u32 {
+    std::process::id()
+}

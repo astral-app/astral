@@ -1,0 +1,213 @@
+use serde::Serialize;
+use serde_json::Value;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Motion {
+    Push,
+    Sheet,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Screen {
+    pub route: &'static str,
+    pub capture: &'static str,
+    pub cut: usize,
+    pub motion: Option<Motion>,
+}
+
+const fn screen(
+    route: &'static str,
+    capture: &'static str,
+    cut: usize,
+    motion: Option<Motion>,
+) -> Screen {
+    Screen {
+        route,
+        capture,
+        cut,
+        motion,
+    }
+}
+
+const PUSH: Option<Motion> = Some(Motion::Push);
+const SHEET: Option<Motion> = Some(Motion::Sheet);
+
+pub const SCREENS: [Screen; 13] = [
+    screen("home", "flow", 14, None),
+    screen("dms", "flow", 19, None),
+    screen("servers", "tour", 33, None),
+    screen("chat", "flow", 10, PUSH),
+    screen("search", "tour", 29, PUSH),
+    screen("notifications", "flow", 25, PUSH),
+    screen("settings", "settings", 20, SHEET),
+    screen("you", "flow", 32, SHEET),
+    screen("members", "session", 43, SHEET),
+    screen("profile", "session", 36, SHEET),
+    screen("menu", "flow", 12, SHEET),
+    screen("emoji", "emoji", 24, SHEET),
+    screen("voice", "voice", 19, PUSH),
+];
+
+pub fn find(route: &str) -> Option<Screen> {
+    SCREENS.iter().copied().find(|screen| screen.route == route)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Touch {
+    Tap,
+    Hold,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Act {
+    Back,
+    Open(&'static str),
+    Channel(String),
+    Category(String),
+    Profile(String),
+    Menu(String),
+    Message(String),
+    React(String, usize),
+    Send,
+    StopReplying,
+    Type,
+    Nothing,
+}
+
+pub struct Pressed<'a> {
+    pub node: &'a Value,
+    pub above: &'a [&'a Value],
+}
+
+fn prop<'a>(node: &'a Value, name: &str) -> &'a str {
+    node["props"][name].as_str().unwrap_or_default()
+}
+
+pub fn id_of(node: &Value) -> &str {
+    prop(node, "accessibilityId")
+}
+
+pub fn listens(node: &Value, event: &str) -> bool {
+    node["props"]["on"]
+        .as_array()
+        .is_some_and(|events| events.iter().any(|own| own == event))
+}
+
+pub fn may_act(node: &Value) -> bool {
+    node["kind"] == "input"
+        || node["props"]["on"].is_array()
+        || node["props"]["rowActions"] == true
+        || is_named(node)
+}
+
+fn is_named(node: &Value) -> bool {
+    !id_of(node).is_empty() || !prop(node, "accessibilityLabel").is_empty()
+}
+
+fn after<'a>(id: &'a str, prefix: &str) -> Option<&'a str> {
+    id.strip_prefix(prefix).filter(|rest| !rest.is_empty())
+}
+
+fn message_row<'a>(pressed: &Pressed<'a>) -> Option<&'a Value> {
+    std::iter::once(pressed.node)
+        .chain(pressed.above.iter().copied())
+        .find(|node| id_of(node) == "message-row")
+}
+
+fn reaction(pressed: &Pressed<'_>) -> Option<Act> {
+    let row = message_row(pressed)?;
+    let flow = pressed
+        .above
+        .first()
+        .filter(|parent| parent["kind"] == "flow")?;
+    let place = flow["children"]
+        .as_array()?
+        .iter()
+        .position(|sibling| sibling["id"] == pressed.node["id"])?;
+
+    Some(Act::React(prop(row, "key").to_owned(), place))
+}
+
+fn held(pressed: &Pressed<'_>) -> Option<Act> {
+    (id_of(pressed.node) == "message-row" || pressed.node["props"]["rowActions"] == true)
+        .then(|| message_row(pressed))
+        .flatten()
+        .map(|row| Act::Menu(prop(row, "key").to_owned()))
+}
+
+fn tapped(pressed: &Pressed<'_>) -> Option<Act> {
+    let id = id_of(pressed.node);
+
+    if pressed.node["kind"] == "input" {
+        return Some(Act::Type);
+    }
+
+    if id == "nav.back" || (id.is_empty() && prop(pressed.node, "accessibilityLabel") == "Back") {
+        return Some(Act::Back);
+    }
+
+    let open = match id {
+        "navigation.messages" => "dms",
+        "you_bar_profile_button" => "you",
+        "you_bar_notifications_button" => "notifications",
+        "you_tab_settings_button" => "settings",
+        "guild-search" | "dm-search" | "search.entry" => "search",
+        "dm.header" => "members",
+        "send" => return Some(Act::Send),
+        "composer.context.cancel" => return Some(Act::StopReplying),
+        "composer.expressions" => {
+            return Some(if pressed.node["props"]["accessibilityExpanded"] == true {
+                Act::Back
+            } else {
+                Act::Open("emoji")
+            });
+        }
+        _ => "",
+    };
+
+    if !open.is_empty() {
+        return Some(Act::Open(open));
+    }
+
+    if let Some(channel) = after(id, "navigation.channel:") {
+        return Some(Act::Channel(channel.to_owned()));
+    }
+
+    if let Some(category) = after(id, "navigation.category:") {
+        return Some(Act::Category(category.to_owned()));
+    }
+
+    if let Some(message) = after(id, "message.avatar:").or_else(|| after(id, "message.author:")) {
+        return Some(Act::Profile(message.to_owned()));
+    }
+
+    if let Some(action) = after(id, "message.actions.") {
+        return Some(Act::Message(action.to_owned()));
+    }
+
+    if after(id, "navigation.server:").is_some() {
+        return Some(Act::Open("home"));
+    }
+
+    if after(id, "dm.row:").is_some() {
+        return Some(Act::Open("chat"));
+    }
+
+    reaction(pressed)
+}
+
+pub fn act(pressed: &Pressed<'_>, touch: Touch) -> Option<Act> {
+    let found = match touch {
+        Touch::Tap => tapped(pressed),
+        Touch::Hold => held(pressed),
+    };
+    let event = match touch {
+        Touch::Tap => "press",
+        Touch::Hold => "longPress",
+    };
+
+    found.or_else(|| {
+        (listens(pressed.node, event) && is_named(pressed.node)).then_some(Act::Nothing)
+    })
+}

@@ -11,6 +11,11 @@
 	inset: 0;
 }
 
+.sheet-slide-window {
+	position: absolute;
+	overflow: hidden;
+}
+
 .sheet-slide-photo {
 	position: absolute;
 	will-change: transform;

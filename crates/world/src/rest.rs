@@ -1,0 +1,1405 @@
+use serde_json::{Map, Value, json};
+
+use crate::ids;
+use crate::permissions::{
+    ADD_REACTIONS, ATTACH_FILES, BAN_MEMBERS, CHANGE_NICKNAME, CREATE_PUBLIC_THREADS, KICK_MEMBERS,
+    MANAGE_CHANNELS, MANAGE_MESSAGES, MANAGE_NICKNAMES, MANAGE_ROLES, MANAGE_THREADS,
+    MODERATE_MEMBERS, PIN_MESSAGES, READ_HISTORY, SEND_IN_THREADS, SEND_MESSAGES, VIEW_CHANNEL,
+};
+use crate::settings;
+use crate::state::{
+    BLOCKED, DM, FRIEND, GROUP_DM, PUBLIC_THREAD, World, is_private, is_thread, same_emoji, text,
+};
+
+const MAXIMUM_CONTENT: usize = 2000;
+const MAXIMUM_PAGE: usize = 100;
+const DEFAULT_PAGE: usize = 50;
+const MESSAGE_WINDOW_MS: i64 = 5000;
+const MESSAGES_PER_WINDOW: usize = 5;
+const MAXIMUM_PINS: usize = 250;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Response {
+    pub status: u16,
+    pub headers: Map<String, Value>,
+    pub body: Value,
+}
+
+type Refusal = Box<Response>;
+type Answer = Result<Value, Refusal>;
+
+struct Call<'a> {
+    method: &'a str,
+    path: Vec<&'a str>,
+    query: Vec<(String, String)>,
+    body: &'a Value,
+}
+
+impl Call<'_> {
+    fn query(&self, name: &str) -> Option<&str> {
+        self.query
+            .iter()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value.as_str())
+    }
+
+    fn limit(&self) -> usize {
+        self.query("limit")
+            .and_then(|limit| limit.parse().ok())
+            .unwrap_or(DEFAULT_PAGE)
+            .clamp(1, MAXIMUM_PAGE)
+    }
+}
+
+fn respond(status: u16, body: Value) -> Response {
+    let mut headers = Map::new();
+    headers.insert("content-type".into(), json!("application/json"));
+
+    Response {
+        status,
+        headers,
+        body,
+    }
+}
+
+fn refuse(status: u16, code: u64, message: &str) -> Refusal {
+    Box::new(respond(status, json!({ "message": message, "code": code })))
+}
+
+fn unknown(code: u64, what: &str) -> Refusal {
+    refuse(404, code, &format!("Unknown {what}"))
+}
+
+fn missing_access() -> Refusal {
+    refuse(403, 50001, "Missing Access")
+}
+
+fn missing_permissions() -> Refusal {
+    refuse(403, 50013, "Missing Permissions")
+}
+
+fn invalid(field: &str, code: &str, message: &str) -> Refusal {
+    let mut errors = Map::new();
+    errors.insert(
+        field.to_owned(),
+        json!({ "_errors": [{ "code": code, "message": message }] }),
+    );
+
+    Box::new(respond(
+        400,
+        json!({ "message": "Invalid Form Body", "code": 50035, "errors": errors }),
+    ))
+}
+
+fn limited(retry_ms: i64, body: Value) -> Refusal {
+    let mut response = respond(429, body);
+    let seconds = retry_ms as f64 / 1000.0;
+    response
+        .headers
+        .insert("retry-after".into(), json!(format!("{}", seconds.ceil())));
+    response
+        .headers
+        .insert("x-ratelimit-remaining".into(), json!("0"));
+    response.headers.insert(
+        "x-ratelimit-reset-after".into(),
+        json!(format!("{seconds:.3}")),
+    );
+
+    Box::new(response)
+}
+
+pub fn unescaped(text: &str) -> String {
+    let mut bytes = Vec::with_capacity(text.len());
+    let mut rest = text.as_bytes();
+
+    while let [first, tail @ ..] = rest {
+        let escaped = (*first == b'%')
+            .then(|| tail.get(..2))
+            .flatten()
+            .and_then(|digits| std::str::from_utf8(digits).ok())
+            .and_then(|digits| u8::from_str_radix(digits, 16).ok());
+
+        if let Some(byte) = escaped {
+            bytes.push(byte);
+            rest = &tail[2..];
+        } else {
+            bytes.push(*first);
+            rest = tail;
+        }
+    }
+
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
+fn parse_emoji(segment: &str) -> Value {
+    let segment = unescaped(segment);
+
+    match segment.rsplit_once(':') {
+        Some((name, id)) if id.bytes().all(|byte| byte.is_ascii_digit()) => {
+            json!({ "name": name.trim_start_matches("a:"), "id": id, "animated": segment.starts_with("a:") })
+        }
+        _ => json!({ "name": segment, "id": null }),
+    }
+}
+
+pub fn public(message: &Value) -> Value {
+    let mut message = message.clone();
+
+    for reaction in message["reactions"].as_array_mut().into_iter().flatten() {
+        if let Some(fields) = reaction.as_object_mut() {
+            fields.remove("by");
+        }
+    }
+
+    message
+}
+
+impl World {
+    pub fn request(&mut self, method: &str, path: &str, body: &Value) -> Response {
+        let (route, query) = path.split_once('?').unwrap_or((path, ""));
+        let route = route
+            .trim_start_matches("https://discord.com")
+            .trim_start_matches("/api")
+            .trim_start_matches("/v9")
+            .trim_start_matches("/v10");
+        let call = Call {
+            method,
+            path: route.split('/').filter(|part| !part.is_empty()).collect(),
+            query: query
+                .split('&')
+                .filter_map(|pair| pair.split_once('='))
+                .map(|(name, value)| (unescaped(name), unescaped(value)))
+                .collect(),
+            body,
+        };
+
+        match self.route(&call) {
+            Some(Ok(Value::Null)) => respond(204, Value::Null),
+            Some(Ok(answer)) => respond(200, answer),
+            Some(Err(refusal)) => *refusal,
+            None => {
+                let missing = format!("{method} {route}");
+
+                if !self.unsimulated.contains(&missing) {
+                    self.unsimulated.push(missing);
+                }
+
+                respond(404, json!({ "message": "404: Not Found", "code": 0 }))
+            }
+        }
+    }
+
+    fn route(&mut self, call: &Call<'_>) -> Option<Answer> {
+        match call.path.as_slice() {
+            ["channels", channel, rest @ ..] => self.channel_route(call, channel, rest),
+            ["users", "@me", rest @ ..] => self.own_route(call, rest),
+            ["users", user, rest @ ..] => self.user_route(call, user, rest),
+            ["guilds", guild, rest @ ..] => self.guild_route(call, guild, rest),
+            ["read-states", "ack-bulk"] if call.method == "POST" => {
+                Some(self.acknowledge_all(call))
+            }
+            ["stickers", sticker] if call.method == "GET" => Some(self.sticker(sticker)),
+            ["emojis", emoji, "source"] if call.method == "GET" => Some(self.emoji_source(emoji)),
+            ["invites", _] | ["applications", _, "external-assets"] | ["gateway"] => {
+                Self::fixed_route(call)
+            }
+            _ => None,
+        }
+    }
+
+    fn fixed_route(call: &Call<'_>) -> Option<Answer> {
+        match (call.method, call.path.as_slice()) {
+            ("GET", ["gateway"]) => Some(Ok(json!({ "url": "wss://gateway.discord.gg" }))),
+            ("GET", ["invites", _]) => Some(Err(unknown(10006, "Invite"))),
+            ("POST", ["applications", _, "external-assets"]) => Some(Ok(Value::Array(
+                call.body["urls"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .map(|url| {
+                        json!({ "url": url, "external_asset_path": format!("external/studio/{}", url.trim_start_matches("https://")) })
+                    })
+                    .collect(),
+            ))),
+            _ => None,
+        }
+    }
+
+    fn readable(&self, channel: &str) -> Result<Value, Refusal> {
+        let Some(found) = self.channels.get(channel) else {
+            return Err(unknown(10003, "Channel"));
+        };
+
+        if self.permissions(&self.me, channel) & VIEW_CHANNEL == 0 {
+            return Err(missing_access());
+        }
+
+        Ok(found.clone())
+    }
+
+    fn require(&self, channel: &str, needed: u64) -> Result<(), Refusal> {
+        if self.permissions(&self.me, channel) & needed == needed {
+            Ok(())
+        } else {
+            Err(missing_permissions())
+        }
+    }
+
+    fn channel_route(&mut self, call: &Call<'_>, channel: &str, rest: &[&str]) -> Option<Answer> {
+        let found = match self.readable(channel) {
+            Ok(found) => found,
+            Err(refusal) => return Some(Err(refusal)),
+        };
+
+        match (call.method, rest) {
+            ("GET", []) => Some(Ok(found)),
+            ("PATCH", []) => Some(self.edit_channel(channel, &found, call.body)),
+            ("DELETE", []) => Some(self.delete_channel(channel, &found)),
+            ("GET", ["messages"]) => Some(self.history(channel, call)),
+            ("POST", ["messages"]) => Some(self.send(channel, &found, call.body)),
+            ("GET", ["messages", "pins"]) => Some(self.pins(channel)),
+            ("GET", ["pins"]) => Some(self.pinned(channel)),
+            ("PUT" | "DELETE", ["pins", id] | ["messages", "pins", id]) => {
+                Some(self.pin(channel, id, call.method == "PUT"))
+            }
+            ("GET", ["messages", id]) => Some(
+                self.message(channel, id)
+                    .map(public)
+                    .ok_or_else(|| unknown(10008, "Message")),
+            ),
+            ("PATCH", ["messages", id]) => Some(self.edit(channel, id, call.body)),
+            ("DELETE", ["messages", id]) => Some(self.delete(channel, id)),
+            ("POST", ["messages", "bulk-delete"]) => Some(self.delete_many(channel, call.body)),
+            ("POST", ["messages", id, "ack"]) => {
+                self.acknowledge(channel, id);
+                Some(Ok(json!({ "token": null })))
+            }
+            ("POST", ["messages", id, "threads"]) => {
+                Some(self.open_thread(channel, &found, Some(id), call.body))
+            }
+            ("POST", ["threads"]) => Some(self.open_thread(channel, &found, None, call.body)),
+            ("GET", ["messages", id, "reactions", emoji]) => {
+                Some(self.reactors(channel, id, emoji, call))
+            }
+            ("PUT" | "DELETE", ["messages", id, "reactions", emoji, rest @ ..]) => {
+                Some(self.reaction(channel, id, emoji, rest, call.method == "PUT"))
+            }
+            ("DELETE", ["messages", id, "reactions"]) => Some(self.clear_reactions(channel, id)),
+            ("POST", ["typing"]) => {
+                let me = self.me.clone();
+                self.start_typing(channel, &me);
+                Some(Ok(Value::Null))
+            }
+            ("POST", ["attachments"]) => Some(self.upload_slots(channel, call.body)),
+            ("PUT" | "DELETE", ["thread-members", "@me"]) => Some(Ok(Value::Null)),
+            _ => None,
+        }
+    }
+
+    fn history(&self, channel: &str, call: &Call<'_>) -> Answer {
+        self.require(channel, READ_HISTORY)?;
+        let limit = call.limit();
+        let messages: Vec<&Value> = self
+            .messages
+            .get(channel)
+            .map(|messages| messages.values().collect())
+            .unwrap_or_default();
+        let key = |message: &Value| ids::number(text(message, "id"));
+        let chosen: Vec<&Value> = if let Some(around) = call.query("around") {
+            let around = ids::number(around);
+            let at = messages.partition_point(|message| key(message) < around);
+            let start = at.saturating_sub(limit / 2);
+
+            messages.iter().skip(start).take(limit).copied().collect()
+        } else if let Some(after) = call.query("after") {
+            let after = ids::number(after);
+
+            messages
+                .iter()
+                .filter(|message| key(message) > after)
+                .take(limit)
+                .copied()
+                .collect()
+        } else {
+            let before = call.query("before").map_or(u64::MAX, ids::number);
+            let end = messages.partition_point(|message| key(message) < before);
+
+            messages[end.saturating_sub(limit)..end].to_vec()
+        };
+
+        Ok(chosen.into_iter().rev().map(public).collect())
+    }
+
+    fn sending(&self, found: &Value) -> u64 {
+        if is_thread(found) {
+            SEND_IN_THREADS
+        } else {
+            SEND_MESSAGES
+        }
+    }
+
+    fn send(&mut self, channel: &str, found: &Value, body: &Value) -> Answer {
+        self.require(channel, self.sending(found))?;
+
+        if found["type"] == DM
+            && found["recipient_ids"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .any(|person| self.relationship(person) == BLOCKED)
+        {
+            return Err(refuse(403, 50007, "Cannot send messages to this user"));
+        }
+
+        let content = text(body, "content").trim().to_owned();
+        let attachments = body["attachments"].as_array().cloned().unwrap_or_default();
+        let has_extras = !attachments.is_empty()
+            || ["sticker_ids", "embeds", "components"]
+                .iter()
+                .any(|name| body[*name].as_array().is_some_and(|list| !list.is_empty()))
+            || body["poll"].is_object();
+
+        if content.is_empty() && !has_extras {
+            return Err(refuse(400, 50006, "Cannot send an empty message"));
+        }
+
+        if content.chars().count() > MAXIMUM_CONTENT {
+            return Err(invalid(
+                "content",
+                "BASE_TYPE_MAX_LENGTH",
+                "Must be 2000 or fewer in length.",
+            ));
+        }
+
+        if !attachments.is_empty() {
+            self.require(channel, ATTACH_FILES)?;
+        }
+
+        self.hold_back(channel, found)?;
+        let me = self.me.clone();
+        let mut message = self.compose(channel, &me, &content);
+
+        if let Some(nonce) = body.get("nonce") {
+            message["nonce"] = nonce.clone();
+        }
+
+        if let Some(flags) = body["flags"].as_u64() {
+            message["flags"] = json!(flags);
+        }
+
+        if let Some(answered) = body["message_reference"]["message_id"].as_str() {
+            let source = body["message_reference"]["channel_id"]
+                .as_str()
+                .unwrap_or(channel);
+            let Some(original) = self.message(source, answered).map(public) else {
+                return Err(invalid(
+                    "message_reference",
+                    "REPLIES_UNKNOWN_MESSAGE",
+                    "Unknown message",
+                ));
+            };
+            let forwarded = body["message_reference"]["type"] == 1;
+            message["message_reference"] = json!({
+                "type": u8::from(forwarded), "channel_id": source, "message_id": answered, "guild_id": self.guild_of(source),
+            });
+
+            if forwarded {
+                message["message_snapshots"] = json!([{ "message": original }]);
+            } else {
+                let author = original["author"].clone();
+                message["type"] = json!(19);
+                message["referenced_message"] = original;
+
+                if body["allowed_mentions"]["replied_user"] != false
+                    && let Some(mentions) = message["mentions"].as_array_mut()
+                    && !mentions.contains(&author)
+                {
+                    mentions.push(author);
+                }
+            }
+        }
+
+        message["attachments"] = attachments
+            .iter()
+            .enumerate()
+            .map(|(index, attachment)| self.stored_attachment(channel, index, attachment))
+            .collect();
+        message["sticker_items"] = body["sticker_ids"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(|id| {
+                self.sticker(id).map_or_else(
+                    |_| json!({ "id": id, "name": "sticker", "format_type": 1 }),
+                    |sticker| json!({ "id": id, "name": sticker["name"], "format_type": sticker["format_type"] }),
+                )
+            })
+            .collect();
+
+        Ok(public(&self.post(message)))
+    }
+
+    fn stored_attachment(&self, channel: &str, index: usize, attachment: &Value) -> Value {
+        let name = attachment["filename"].as_str().unwrap_or("file");
+        let id = ids::snowflake(self.now_ms, index as u64);
+        let stored = attachment["uploaded_filename"].as_str().unwrap_or(name);
+
+        json!({
+            "id": id,
+            "filename": name,
+            "size": attachment["file_size"].as_u64().unwrap_or(0),
+            "url": attachment["url"].as_str().map_or_else(|| format!("https://cdn.discordapp.com/attachments/{channel}/{id}/{name}"), str::to_owned),
+            "proxy_url": format!("https://media.discordapp.net/attachments/{channel}/{id}/{name}"),
+            "uploaded_filename": stored,
+            "description": attachment["description"],
+            "content_type": attachment["content_type"],
+            "width": attachment["width"],
+            "height": attachment["height"],
+        })
+    }
+
+    fn hold_back(&mut self, channel: &str, found: &Value) -> Result<(), Refusal> {
+        let slow_ms = found["rate_limit_per_user"].as_i64().unwrap_or(0) * 1000;
+        let exempt = self.permissions(&self.me, channel) & (MANAGE_MESSAGES | MANAGE_CHANNELS) != 0;
+        let now = self.now_ms;
+        let sent = self.sent_at.entry(channel.to_owned()).or_default();
+
+        if slow_ms > 0
+            && !exempt
+            && let Some(wait) = sent
+                .last()
+                .map(|last| last + slow_ms - now)
+                .filter(|wait| *wait > 0)
+        {
+            return Err(limited(
+                wait,
+                json!({
+                    "message": "This action cannot be performed due to slowmode rate limit.",
+                    "code": 20016,
+                    "retry_after": wait as f64 / 1000.0,
+                    "global": false,
+                }),
+            ));
+        }
+
+        let recent: Vec<i64> = sent
+            .iter()
+            .copied()
+            .filter(|at| now - at < MESSAGE_WINDOW_MS)
+            .collect();
+
+        if recent.len() >= MESSAGES_PER_WINDOW {
+            let wait = recent[0] + MESSAGE_WINDOW_MS - now;
+
+            return Err(limited(
+                wait,
+                json!({
+                    "message": "You are being rate limited.",
+                    "retry_after": wait as f64 / 1000.0,
+                    "global": false,
+                }),
+            ));
+        }
+
+        sent.push(now);
+
+        Ok(())
+    }
+
+    fn edit(&mut self, channel: &str, id: &str, body: &Value) -> Answer {
+        let Some(message) = self.message(channel, id) else {
+            return Err(unknown(10008, "Message"));
+        };
+        let mine = message["author"]["id"] == self.me.as_str();
+
+        if !mine && (body.get("content").is_some() || body.get("embeds").is_some()) {
+            return Err(refuse(
+                403,
+                50005,
+                "Cannot edit a message authored by another user",
+            ));
+        }
+
+        if !mine {
+            self.require(channel, MANAGE_MESSAGES)?;
+        }
+
+        if body["content"].as_str().is_some_and(|content| {
+            content.trim().is_empty()
+                && message["attachments"]
+                    .as_array()
+                    .is_none_or(std::vec::Vec::is_empty)
+        }) {
+            return Err(refuse(400, 50006, "Cannot send an empty message"));
+        }
+
+        let mut changes = Map::new();
+
+        for name in ["content", "embeds", "flags", "attachments", "components"] {
+            if let Some(value) = body.get(name) {
+                changes.insert(name.to_owned(), value.clone());
+            }
+        }
+
+        self.edit_message(channel, id, &Value::Object(changes))
+            .map(|message| public(&message))
+            .ok_or_else(|| unknown(10008, "Message"))
+    }
+
+    fn delete(&mut self, channel: &str, id: &str) -> Answer {
+        let Some(message) = self.message(channel, id) else {
+            return Err(unknown(10008, "Message"));
+        };
+
+        if message["author"]["id"] != self.me.as_str() {
+            if self.channels.get(channel).is_some_and(is_private) {
+                return Err(refuse(403, 50003, "Cannot execute action on a DM channel"));
+            }
+
+            self.require(channel, MANAGE_MESSAGES)?;
+        }
+
+        self.remove_message(channel, id);
+
+        Ok(Value::Null)
+    }
+
+    fn delete_many(&mut self, channel: &str, body: &Value) -> Answer {
+        self.require(channel, MANAGE_MESSAGES)?;
+        let chosen: Vec<String> = body["messages"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|id| id.as_str().map(str::to_owned))
+            .collect();
+
+        for id in chosen {
+            self.remove_message(channel, &id);
+        }
+
+        Ok(Value::Null)
+    }
+
+    fn pinned(&self, channel: &str) -> Answer {
+        self.require(channel, READ_HISTORY)?;
+
+        Ok(self
+            .messages
+            .get(channel)
+            .into_iter()
+            .flat_map(|messages| messages.values().rev())
+            .filter(|message| message["pinned"] == true)
+            .map(public)
+            .collect())
+    }
+
+    fn pins(&self, channel: &str) -> Answer {
+        let pinned = self.pinned(channel)?;
+        let items: Vec<Value> = pinned
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|message| json!({ "pinned_at": message["timestamp"], "message": message }))
+            .collect();
+
+        Ok(json!({ "items": items, "has_more": false }))
+    }
+
+    fn pin(&mut self, channel: &str, id: &str, on: bool) -> Answer {
+        let allowed = self.permissions(&self.me, channel);
+
+        if allowed & (PIN_MESSAGES | MANAGE_MESSAGES) == 0
+            && !self.channels.get(channel).is_some_and(is_private)
+        {
+            return Err(missing_permissions());
+        }
+
+        let held = self
+            .messages
+            .get(channel)
+            .into_iter()
+            .flat_map(|messages| messages.values())
+            .filter(|message| message["pinned"] == true)
+            .count();
+
+        if on && held >= MAXIMUM_PINS {
+            return Err(refuse(
+                400,
+                30003,
+                "Maximum number of pins reached for the channel (250)",
+            ));
+        }
+
+        if self
+            .edit_message(channel, id, &json!({ "pinned": on }))
+            .is_none()
+        {
+            return Err(unknown(10008, "Message"));
+        }
+
+        let mut event =
+            json!({ "channel_id": channel, "last_pin_timestamp": ids::timestamp(self.now_ms) });
+
+        if let Some(guild) = self.guild_of(channel) {
+            event["guild_id"] = json!(guild);
+        }
+
+        self.emit("CHANNEL_PINS_UPDATE", event);
+
+        if on {
+            let me = self.me.clone();
+            let mut notice = self.compose(channel, &me, "");
+            notice["type"] = json!(6);
+            notice["message_reference"] = json!({ "channel_id": channel, "message_id": id, "guild_id": self.guild_of(channel) });
+            self.post(notice);
+        }
+
+        Ok(Value::Null)
+    }
+
+    fn reactors(&self, channel: &str, id: &str, emoji: &str, call: &Call<'_>) -> Answer {
+        let Some(message) = self.message(channel, id) else {
+            return Err(unknown(10008, "Message"));
+        };
+        let emoji = parse_emoji(emoji);
+
+        Ok(message["reactions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|reaction| same_emoji(&reaction["emoji"], &emoji))
+            .flat_map(|reaction| reaction["by"].as_array().into_iter().flatten())
+            .filter_map(Value::as_str)
+            .filter_map(|user| self.users.get(user))
+            .take(call.limit())
+            .cloned()
+            .collect())
+    }
+
+    fn reaction(
+        &mut self,
+        channel: &str,
+        id: &str,
+        emoji: &str,
+        rest: &[&str],
+        on: bool,
+    ) -> Answer {
+        let emoji = parse_emoji(emoji);
+        let owner = rest
+            .iter()
+            .find(|part| {
+                **part == "@me" || part.bytes().all(|byte| byte.is_ascii_digit()) && part.len() > 2
+            })
+            .copied()
+            .unwrap_or("@me");
+        let user = if owner == "@me" {
+            self.me.clone()
+        } else {
+            self.require(channel, MANAGE_MESSAGES)?;
+            owner.to_owned()
+        };
+        let Some(message) = self.message(channel, id) else {
+            return Err(unknown(10008, "Message"));
+        };
+        let present = message["reactions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|reaction| same_emoji(&reaction["emoji"], &emoji));
+
+        if on && !present {
+            self.require(channel, ADD_REACTIONS | READ_HISTORY)?;
+        }
+
+        self.react(channel, id, &emoji, &user, on);
+
+        Ok(Value::Null)
+    }
+
+    fn clear_reactions(&mut self, channel: &str, id: &str) -> Answer {
+        self.require(channel, MANAGE_MESSAGES)?;
+        let Some(message) = self.message_mut(channel, id) else {
+            return Err(unknown(10008, "Message"));
+        };
+        message["reactions"] = json!([]);
+        let guild = self.guild_of(channel);
+        self.emit(
+            "MESSAGE_REACTION_REMOVE_ALL",
+            json!({ "channel_id": channel, "message_id": id, "guild_id": guild }),
+        );
+
+        Ok(Value::Null)
+    }
+
+    fn upload_slots(&self, channel: &str, body: &Value) -> Answer {
+        self.require(channel, ATTACH_FILES)?;
+
+        Ok(json!({
+            "attachments": body["files"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .enumerate()
+                .map(|(index, file)| {
+                    let stored = format!("studio/{index}/{}", text(file, "filename"));
+
+                    json!({
+                        "id": file["id"],
+                        "upload_url": format!("https://discord-attachments-uploads-prd.storage.googleapis.com/{stored}"),
+                        "upload_filename": stored,
+                    })
+                })
+                .collect::<Vec<_>>(),
+        }))
+    }
+
+    fn open_thread(
+        &mut self,
+        channel: &str,
+        found: &Value,
+        from: Option<&str>,
+        body: &Value,
+    ) -> Answer {
+        self.require(channel, CREATE_PUBLIC_THREADS)?;
+        let name = text(body, "name").trim().to_owned();
+
+        if name.is_empty() {
+            return Err(invalid(
+                "name",
+                "BASE_TYPE_REQUIRED",
+                "This field is required",
+            ));
+        }
+
+        let id = match from {
+            Some(message) if self.message(channel, message).is_none() => {
+                return Err(unknown(10008, "Message"));
+            }
+            Some(message) => message.to_owned(),
+            None => self.fresh_id(),
+        };
+
+        if self.channels.contains_key(&id) {
+            return Err(refuse(
+                400,
+                160_004,
+                "A thread has already been created for this message",
+            ));
+        }
+
+        let thread = json!({
+            "id": id,
+            "type": PUBLIC_THREAD,
+            "guild_id": found["guild_id"],
+            "parent_id": channel,
+            "owner_id": self.me,
+            "name": name,
+            "last_message_id": null,
+            "message_count": 0,
+            "member_count": 1,
+            "rate_limit_per_user": 0,
+            "flags": 0,
+            "thread_metadata": { "archived": false, "auto_archive_duration": body["auto_archive_duration"].as_u64().unwrap_or(4320), "locked": false, "archive_timestamp": ids::timestamp(self.now_ms) },
+            "member": { "flags": 1, "join_timestamp": ids::timestamp(self.now_ms), "muted": false },
+        });
+        self.channels.insert(id.clone(), thread.clone());
+
+        if let Some(message) = from.and_then(|message| self.message_mut(channel, message)) {
+            message["thread"] = thread.clone();
+        }
+
+        let mut event = thread.clone();
+        event["newly_created"] = json!(true);
+        self.emit("THREAD_CREATE", event);
+
+        Ok(thread)
+    }
+
+    fn edit_channel(&mut self, channel: &str, found: &Value, body: &Value) -> Answer {
+        let needed = if is_thread(found) {
+            MANAGE_THREADS
+        } else {
+            MANAGE_CHANNELS
+        };
+
+        if !is_private(found) && found["owner_id"] != self.me.as_str() {
+            self.require(channel, needed)?;
+        }
+
+        let mut changed = found.clone();
+
+        for (name, value) in body.as_object().into_iter().flatten() {
+            if is_thread(found)
+                && ["archived", "locked", "auto_archive_duration"].contains(&name.as_str())
+            {
+                changed["thread_metadata"][name] = value.clone();
+            } else {
+                changed[name] = value.clone();
+            }
+        }
+
+        self.channels.insert(channel.to_owned(), changed.clone());
+        let event = if is_thread(found) {
+            "THREAD_UPDATE"
+        } else {
+            "CHANNEL_UPDATE"
+        };
+        self.emit(event, changed.clone());
+
+        Ok(changed)
+    }
+
+    fn delete_channel(&mut self, channel: &str, found: &Value) -> Answer {
+        if !is_private(found) {
+            self.require(
+                channel,
+                if is_thread(found) {
+                    MANAGE_THREADS
+                } else {
+                    MANAGE_CHANNELS
+                },
+            )?;
+            self.messages.remove(channel);
+        }
+
+        self.channels.remove(channel);
+        self.order.retain(|known| known != channel);
+        self.emit(
+            if is_thread(found) {
+                "THREAD_DELETE"
+            } else {
+                "CHANNEL_DELETE"
+            },
+            found.clone(),
+        );
+
+        Ok(found.clone())
+    }
+
+    fn own_route(&mut self, call: &Call<'_>, rest: &[&str]) -> Option<Answer> {
+        match (call.method, rest) {
+            ("GET", []) => Some(Ok(self.users[&self.me].clone())),
+            ("PATCH", []) => Some(Ok(self.edit_self(call.body))),
+            ("GET", ["guilds"]) => Some(Ok(self.own_guilds())),
+            ("DELETE", ["guilds", guild]) => Some(self.leave(guild)),
+            ("PATCH", ["guilds", guild, "settings"]) => {
+                Some(Ok(self.edit_guild_settings(guild, call.body)))
+            }
+            ("PATCH", ["guilds", "settings"]) => {
+                for (guild, changes) in call.body["guilds"].as_object().into_iter().flatten() {
+                    self.edit_guild_settings(guild, changes);
+                }
+
+                Some(Ok(json!([])))
+            }
+            ("GET", ["settings-proto", kind]) => {
+                let stored = self.settings.get(&ids::number(kind))?;
+
+                Some(Ok(json!({ "settings": stored })))
+            }
+            ("PATCH", ["settings-proto", kind]) => Some(self.edit_settings(kind, call.body)),
+            ("GET", ["channels"]) => {
+                Some(Ok(self.private_channels().into_iter().cloned().collect()))
+            }
+            ("POST", ["channels"]) => Some(self.open_private(call.body)),
+            ("GET", ["relationships"]) => Some(Ok(self.own_relationships())),
+            ("PUT", ["relationships", user]) => Some(self.relate(user, call.body)),
+            ("DELETE", ["relationships", user]) => {
+                self.set_relationship(user, None);
+                Some(Ok(Value::Null))
+            }
+            ("GET", ["notes", user]) => Some(self.note(user)),
+            ("PUT", ["notes", user]) => {
+                let note = text(call.body, "note").to_owned();
+                self.notes.insert((*user).to_owned(), note.clone());
+                self.emit("USER_NOTE_UPDATE", json!({ "id": user, "note": note }));
+                Some(Ok(Value::Null))
+            }
+            ("GET", ["mentions"]) => Some(Ok(self.own_mentions(call.limit()))),
+            ("GET", ["connections"]) => Some(Ok(json!([]))),
+            ("PATCH", ["profile"]) => Some(Ok(call.body.clone())),
+            _ => None,
+        }
+    }
+
+    fn edit_self(&mut self, body: &Value) -> Value {
+        let me = self.me.clone();
+
+        if let Some(user) = self.users.get_mut(&me) {
+            for name in ["global_name", "bio", "accent_color", "banner", "avatar"] {
+                if let Some(value) = body.get(name) {
+                    user[name] = value.clone();
+                }
+            }
+        }
+
+        let user = self.users[&me].clone();
+        self.emit("USER_UPDATE", user.clone());
+
+        user
+    }
+
+    fn own_guilds(&self) -> Value {
+        self.guilds
+            .iter()
+            .map(|(id, guild)| {
+                json!({
+                    "id": id,
+                    "name": guild.properties["name"],
+                    "icon": guild.properties["icon"],
+                    "banner": guild.properties["banner"],
+                    "owner": guild.properties["owner_id"] == self.me.as_str(),
+                    "permissions": self.guild_permissions(&self.me, id).to_string(),
+                    "features": guild.properties["features"],
+                })
+            })
+            .collect()
+    }
+
+    fn leave(&mut self, guild: &str) -> Answer {
+        if self.guilds.remove(guild).is_none() {
+            return Err(unknown(10004, "Guild"));
+        }
+
+        let gone: Vec<String> = self
+            .channels
+            .iter()
+            .filter(|(_, channel)| channel["guild_id"] == guild)
+            .map(|(id, _)| id.clone())
+            .collect();
+
+        for channel in gone {
+            self.channels.remove(&channel);
+            self.messages.remove(&channel);
+            self.order.retain(|known| *known != channel);
+        }
+
+        self.emit("GUILD_DELETE", json!({ "id": guild }));
+
+        Ok(Value::Null)
+    }
+
+    fn edit_guild_settings(&mut self, guild: &str, changes: &Value) -> Value {
+        let own = (guild != "@me").then_some(guild);
+        let settings = self
+            .guild_settings
+            .entry(guild.to_owned())
+            .or_insert_with(|| {
+                json!({
+                    "guild_id": own,
+                    "muted": false,
+                    "mute_config": null,
+                    "suppress_everyone": false,
+                    "suppress_roles": false,
+                    "message_notifications": 3,
+                    "mobile_push": true,
+                    "hide_muted_channels": false,
+                    "channel_overrides": [],
+                    "flags": 0,
+                    "version": 1,
+                })
+            });
+
+        for (name, value) in changes.as_object().into_iter().flatten() {
+            match (name.as_str(), value.as_object()) {
+                ("channel_overrides", Some(overrides)) => {
+                    let mut known: Vec<Value> = settings["channel_overrides"]
+                        .as_array()
+                        .cloned()
+                        .unwrap_or_default();
+
+                    for (channel, change) in overrides {
+                        known.retain(|entry| entry["channel_id"] != channel.as_str());
+                        let mut entry = change.clone();
+                        entry["channel_id"] = json!(channel);
+                        known.push(entry);
+                    }
+
+                    settings["channel_overrides"] = json!(known);
+                }
+                _ => settings[name] = value.clone(),
+            }
+        }
+
+        let settings = settings.clone();
+        self.emit("USER_GUILD_SETTINGS_UPDATE", settings.clone());
+
+        settings
+    }
+
+    fn edit_settings(&mut self, kind: &str, body: &Value) -> Answer {
+        let kind = ids::number(kind);
+        let patch = text(body, "settings");
+        let stored = self.settings.get(&kind).cloned().unwrap_or_default();
+        let Some(merged) = settings::merged(&stored, patch) else {
+            return Err(invalid(
+                "settings",
+                "INVALID_PROTO",
+                "Invalid settings protobuf",
+            ));
+        };
+        self.settings.insert(kind, merged.clone());
+        self.emit(
+            "USER_SETTINGS_PROTO_UPDATE",
+            json!({ "settings": { "type": kind, "proto": patch }, "partial": true }),
+        );
+
+        Ok(json!({ "settings": merged }))
+    }
+
+    pub fn private_channel(&mut self, people: &[String]) -> Value {
+        let known = self
+            .private_channels()
+            .into_iter()
+            .find(|channel| {
+                channel["recipient_ids"].as_array().is_some_and(|own| {
+                    own.len() == people.len()
+                        && people
+                            .iter()
+                            .all(|person| own.iter().any(|known| known == person))
+                })
+            })
+            .cloned();
+
+        if let Some(known) = known {
+            return known;
+        }
+
+        let id = self.fresh_id();
+        let recipients: Vec<&Value> = people
+            .iter()
+            .filter_map(|person| self.users.get(person))
+            .collect();
+        let channel = json!({
+            "id": id,
+            "type": if people.len() > 1 { GROUP_DM } else { DM },
+            "recipient_ids": people,
+            "recipients": recipients,
+            "last_message_id": null,
+            "name": null,
+            "icon": null,
+            "flags": 0,
+            "is_spam": false,
+        });
+        self.channels.insert(id, channel.clone());
+        self.emit("CHANNEL_CREATE", channel.clone());
+
+        channel
+    }
+
+    fn open_private(&mut self, body: &Value) -> Answer {
+        let people: Vec<String> = body["recipients"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .chain(body.get("recipient_id"))
+            .filter_map(|person| person.as_str().map(str::to_owned))
+            .collect();
+
+        if people.iter().any(|person| !self.users.contains_key(person)) {
+            return Err(unknown(10013, "User"));
+        }
+
+        Ok(self.private_channel(&people))
+    }
+
+    fn own_relationships(&self) -> Value {
+        self.relationships
+            .iter()
+            .map(|(user, relationship)| {
+                let mut entry = relationship.clone();
+                entry["user"] = self.users.get(user).cloned().unwrap_or(Value::Null);
+
+                entry
+            })
+            .collect()
+    }
+
+    fn relate(&mut self, user: &str, body: &Value) -> Answer {
+        if !self.users.contains_key(user) {
+            return Err(unknown(10013, "User"));
+        }
+
+        let kind = match body["type"].as_i64() {
+            Some(BLOCKED) => BLOCKED,
+            _ if self.relationship(user) == 3 => FRIEND,
+            _ => 4,
+        };
+        self.set_relationship(user, Some(kind));
+
+        Ok(Value::Null)
+    }
+
+    fn note(&self, user: &str) -> Answer {
+        self.notes
+            .get(user)
+            .map(|note| json!({ "user_id": self.me, "note_user_id": user, "note": note }))
+            .ok_or_else(|| unknown(10013, "User"))
+    }
+
+    fn own_mentions(&self, limit: usize) -> Value {
+        let mut found: Vec<&Value> = self
+            .messages
+            .values()
+            .flat_map(|messages| messages.values())
+            .filter(|message| {
+                message["mentions"].as_array().is_some_and(|people| {
+                    people.iter().any(|person| person["id"] == self.me.as_str())
+                })
+            })
+            .collect();
+        found.sort_by_key(|message| std::cmp::Reverse(ids::number(text(message, "id"))));
+
+        found.into_iter().take(limit).map(public).collect()
+    }
+
+    fn user_route(&self, call: &Call<'_>, user: &str, rest: &[&str]) -> Option<Answer> {
+        let Some(found) = self.users.get(user) else {
+            return Some(Err(unknown(10013, "User")));
+        };
+
+        match (call.method, rest) {
+            ("GET", []) => Some(Ok(found.clone())),
+            ("GET", ["profile"]) => Some(Ok(self.profile(found, user, call.query("guild_id")))),
+            _ => None,
+        }
+    }
+
+    fn profile(&self, found: &Value, user: &str, guild: Option<&str>) -> Value {
+        let mutual: Vec<Value> = self
+            .guilds
+            .iter()
+            .filter(|(_, guild)| guild.members.contains_key(user))
+            .map(|(id, guild)| json!({ "id": id, "nick": guild.members[user]["nick"] }))
+            .collect();
+        let mut full = found.clone();
+        full["bio"] = json!(text(found, "bio"));
+        let mut profile = json!({
+            "user": full,
+            "connected_accounts": [],
+            "premium_type": found["premium_type"],
+            "premium_since": null,
+            "premium_guild_since": null,
+            "profile_themes_experiment_bucket": -1,
+            "user_profile": {
+                "bio": text(found, "bio"),
+                "accent_color": found["accent_color"],
+                "pronouns": text(found, "pronouns"),
+                "theme_colors": null,
+            },
+            "badges": [],
+            "guild_badges": [],
+            "mutual_guilds": mutual,
+            "mutual_friends": [],
+            "mutual_friends_count": 0,
+            "legacy_username": null,
+        });
+
+        if let Some(guild) = guild
+            && self
+                .guilds
+                .get(guild)
+                .is_some_and(|guild| guild.members.contains_key(user))
+        {
+            profile["guild_member"] = self.member(guild, user);
+            profile["guild_member_profile"] =
+                json!({ "guild_id": guild, "pronouns": "", "bio": "" });
+        }
+
+        profile
+    }
+
+    fn guild_route(&mut self, call: &Call<'_>, guild: &str, rest: &[&str]) -> Option<Answer> {
+        if !self.guilds.contains_key(guild) {
+            return Some(Err(unknown(10004, "Guild")));
+        }
+
+        let found = &self.guilds[guild];
+
+        match (call.method, rest) {
+            ("GET", []) => {
+                let mut answer = found.properties.clone();
+                answer["roles"] = found.roles.values().cloned().collect();
+                answer["emojis"] = json!(found.emojis);
+                answer["stickers"] = json!(found.stickers);
+                answer["approximate_member_count"] = json!(found.member_count);
+                answer["approximate_presence_count"] = json!(found.online);
+
+                Some(Ok(answer))
+            }
+            ("GET", ["channels"]) => Some(Ok(self
+                .channels
+                .values()
+                .filter(|channel| channel["guild_id"] == guild && !is_thread(channel))
+                .cloned()
+                .collect())),
+            ("GET", ["roles"]) => Some(Ok(found.roles.values().cloned().collect())),
+            ("GET", ["emojis"]) => Some(Ok(json!(found.emojis))),
+            ("GET", ["stickers"]) => Some(Ok(json!(found.stickers))),
+            ("GET", ["members", "search"]) => {
+                let wanted = call.query("query").unwrap_or_default().to_lowercase();
+
+                Some(Ok(found
+                    .members
+                    .keys()
+                    .map(|user| self.member(guild, user))
+                    .filter(|member| {
+                        ["username", "global_name"].iter().any(|name| {
+                            text(&member["user"], name)
+                                .to_lowercase()
+                                .starts_with(&wanted)
+                        }) || text(member, "nick").to_lowercase().starts_with(&wanted)
+                    })
+                    .take(call.limit())
+                    .collect()))
+            }
+            ("GET", ["members", "@me"]) => Some(Ok(self.member(guild, &self.me))),
+            ("GET", ["members", user]) => Some(self.known_member(guild, user)),
+            ("PATCH", ["members", user]) => Some(self.edit_member(guild, user, call.body)),
+            ("DELETE", ["members", user]) => Some(self.remove_member(guild, user, KICK_MEMBERS)),
+            ("PUT", ["bans", user]) => Some(self.remove_member(guild, user, BAN_MEMBERS)),
+            ("PUT" | "DELETE", ["members", user, "roles", role]) => {
+                Some(self.give_role(guild, user, role, call.method == "PUT"))
+            }
+            _ => None,
+        }
+    }
+
+    fn known_member(&self, guild: &str, user: &str) -> Answer {
+        match self.member(guild, user) {
+            Value::Null => Err(unknown(10007, "Member")),
+            member => Ok(member),
+        }
+    }
+
+    fn allowed_in(&self, guild: &str, needed: u64) -> Result<(), Refusal> {
+        if self.guild_permissions(&self.me, guild) & needed == needed {
+            Ok(())
+        } else {
+            Err(missing_permissions())
+        }
+    }
+
+    fn edit_member(&mut self, guild: &str, user: &str, body: &Value) -> Answer {
+        let own = user == "@me" || user == self.me;
+        let user = if own {
+            self.me.clone()
+        } else {
+            user.to_owned()
+        };
+        self.known_member(guild, &user)?;
+
+        for name in body.as_object().into_iter().flatten().map(|(name, _)| name) {
+            self.allowed_in(
+                guild,
+                match name.as_str() {
+                    "nick" if own => CHANGE_NICKNAME,
+                    "nick" => MANAGE_NICKNAMES,
+                    "roles" => MANAGE_ROLES,
+                    "communication_disabled_until" => MODERATE_MEMBERS,
+                    _ => 0,
+                },
+            )?;
+        }
+
+        if let Some(member) = self
+            .guilds
+            .get_mut(guild)
+            .and_then(|guild| guild.members.get_mut(&user))
+        {
+            for (name, value) in body.as_object().into_iter().flatten() {
+                member[name] = value.clone();
+            }
+        }
+
+        Ok(self.member_changed(guild, &user))
+    }
+
+    fn member_changed(&mut self, guild: &str, user: &str) -> Value {
+        let mut member = self.member(guild, user);
+        let answer = member.clone();
+        member["guild_id"] = json!(guild);
+        self.emit("GUILD_MEMBER_UPDATE", member);
+
+        answer
+    }
+
+    fn give_role(&mut self, guild: &str, user: &str, role: &str, on: bool) -> Answer {
+        self.allowed_in(guild, MANAGE_ROLES)?;
+        self.known_member(guild, user)?;
+
+        if !self.guilds[guild].roles.contains_key(role) {
+            return Err(unknown(10011, "Role"));
+        }
+
+        if let Some(roles) = self
+            .guilds
+            .get_mut(guild)
+            .and_then(|guild| guild.members.get_mut(user))
+            .and_then(|member| member["roles"].as_array_mut())
+        {
+            roles.retain(|known| known != role);
+
+            if on {
+                roles.push(json!(role));
+            }
+        }
+
+        self.member_changed(guild, user);
+
+        Ok(Value::Null)
+    }
+
+    fn remove_member(&mut self, guild: &str, user: &str, needed: u64) -> Answer {
+        self.allowed_in(guild, needed)?;
+        self.known_member(guild, user)?;
+
+        if let Some(guild) = self.guilds.get_mut(guild) {
+            guild.members.remove(user);
+            guild.member_count = guild.member_count.saturating_sub(1);
+        }
+
+        let user = self.users.get(user).cloned().unwrap_or(Value::Null);
+        self.emit(
+            "GUILD_MEMBER_REMOVE",
+            json!({ "guild_id": guild, "user": user }),
+        );
+
+        Ok(Value::Null)
+    }
+
+    fn sticker(&self, id: &str) -> Answer {
+        self.guilds
+            .values()
+            .flat_map(|guild| &guild.stickers)
+            .find(|sticker| sticker["id"] == id)
+            .cloned()
+            .ok_or_else(|| unknown(10060, "Sticker"))
+    }
+
+    fn emoji_source(&self, id: &str) -> Answer {
+        self.guilds
+            .iter()
+            .find(|(_, guild)| guild.emojis.iter().any(|emoji| emoji["id"] == id))
+            .map(|(guild_id, guild)| {
+                json!({ "type": "GUILD", "guild": { "id": guild_id, "name": guild.properties["name"], "icon": guild.properties["icon"] } })
+            })
+            .ok_or_else(|| unknown(10014, "Emoji"))
+    }
+
+    fn acknowledge_all(&mut self, call: &Call<'_>) -> Answer {
+        for state in call.body["read_states"].as_array().into_iter().flatten() {
+            let channel = text(state, "channel_id").to_owned();
+            let message = text(state, "message_id").to_owned();
+
+            if self.channels.contains_key(&channel) {
+                self.acknowledge(&channel, &message);
+            }
+        }
+
+        Ok(Value::Null)
+    }
+}

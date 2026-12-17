@@ -11,6 +11,7 @@ import type {
 import { LottieView } from './lottie-view';
 import { rememberNode } from './phoenix-inspector';
 import { nodeAt, pictureSource } from './phoenix-style';
+import { echoInto } from './typed-echo';
 import { RiveView } from './rive-view';
 
 /** Where a drawn text field reports that it shows its own text, or leaves it to the canvas again. */
@@ -105,7 +106,7 @@ function GpuTarget(props: { tree: PhoenixNode; target: DrawTarget; edit: EditFie
 
 	function fill(text: string) {
 		if (element instanceof HTMLInputElement) {
-			element.value = text;
+			echoInto(element, text);
 		}
 	}
 

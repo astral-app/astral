@@ -428,6 +428,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "astral-guest"
+version = "0.1.0"
+dependencies = [
+ "astral-wire",
+ "serde_json",
+]
+
+[[package]]
 name = "astral-hook"
 version = "0.1.0"
 dependencies = [
@@ -540,17 +548,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "astral-phone"
+version = "0.1.0"
+dependencies = [
+ "astral-core",
+ "astral-guest",
+ "astral-mirror",
+ "astral-world",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "astral-studio"
 version = "0.10.0"
 dependencies = [
  "astral-addon-rules",
  "astral-core",
  "astral-graphics",
+ "astral-guest",
  "astral-layout",
  "astral-lint",
  "astral-lsp",
  "astral-markdown",
  "astral-mirror",
+ "astral-phone",
  "astral-tree-sitter-pluto",
  "base64 0.23.1",
  "cc",
@@ -667,6 +689,16 @@ dependencies = [
  "astral-base",
  "divan",
  "postcard",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "astral-world"
+version = "0.1.0"
+dependencies = [
+ "astral-base",
+ "astral-mirror",
  "serde",
  "serde_json",
 ]

@@ -14,11 +14,9 @@ use serde_json::Value;
 
 const EARNED_BADGE: &str = "https://cdn.discordapp.com/badge-icons/astral-badge-";
 const BADGE_ICONS: &str = "https://api.astral.llc/v1/badges/";
-const OWN_ACTIONS: [&str; 3] = [
-    "message.actions.edit",
-    "message.actions.pin",
-    "message.actions.delete",
-];
+const EDIT: &str = "message.actions.edit";
+const PIN: &str = "message.actions.pin";
+const DELETE: &str = "message.actions.delete";
 const FIRST_NODE: i32 = 1_500_000_000;
 const FALLBACK_CHANNEL: &str = "chat";
 const VOICE_BUTTON: &str = "Record Voice Message";
@@ -254,11 +252,18 @@ impl Composer<'_> {
             return;
         };
 
-        if self.view.sent.iter().any(|sent| sent.id == *pressed) {
-            return;
-        }
+        let own = self.view.sent.iter().any(|sent| sent.id == *pressed)
+            || self.pressed_author() == Some(ME);
+        let hidden = [
+            (EDIT, !own),
+            (PIN, !self.view.moderates),
+            (DELETE, !own && !self.view.moderates),
+        ];
 
-        for hidden in OWN_ACTIONS {
+        for hidden in hidden
+            .into_iter()
+            .filter_map(|(action, hides)| hides.then_some(action))
+        {
             let holds =
                 |node: &Value| children(node).any(|child| prop(child, "accessibilityId") == hidden);
             let Some(card) = all(tree, &holds).first().copied() else {
@@ -411,6 +416,13 @@ impl Composer<'_> {
                 ),
             ],
         );
+
+        if let Some(draft) = &self.view.draft {
+            self.update(
+                named(self.tree, "composer"),
+                &[("value", draft.clone().into())],
+            );
+        }
 
         if self.view.drafting {
             self.send_button();

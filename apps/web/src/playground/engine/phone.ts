@@ -1,0 +1,291 @@
+import type { JsonObject, JsonValue } from '~/server/sync';
+
+import { cell } from '~/playground/cell';
+import { keepPhoneFile } from '~/playground/sim/phone-files';
+
+import type {
+	PhoneBoot,
+	PhoneEffect,
+	PhoneFile,
+	PhoneFrame as RawFrame,
+	PhoneMessage,
+	PhoneRequest,
+} from './phone-worker';
+import type { PhoenixNode } from './preview';
+
+export type { PhoneEffect, PhoneFile } from './phone-worker';
+
+/** A node of the phone's screen, with the id presses name it by. */
+export type ScreenNode = Omit<PhoenixNode, 'children'> & { id: number; children: ScreenNode[] };
+
+export type PhoneFrame = Omit<RawFrame, 'tree'> & { tree: ScreenNode };
+
+/** What a finger or keyboard did on the phone, or what the studio asks of it. */
+export type Happened =
+	| { kind: 'tap'; nodes: number[] }
+	| { kind: 'hold'; nodes: number[] }
+	| { kind: 'type'; node: number; text: string }
+	| { kind: 'submit'; node: number }
+	| { kind: 'slide'; node: number; value: number }
+	| { kind: 'dismiss'; node: number }
+	| { kind: 'back' }
+	| { kind: 'reply'; message: string }
+	| { kind: 'open'; route: string }
+	| { kind: 'capture'; cut: number }
+	| { kind: 'network'; mode: string };
+
+export type PhoneStart = Omit<PhoneBoot, 'engine' | 'screens'>;
+
+export type DevAnswer = { status: number; body: JsonValue };
+
+type Waiting = { resolve: (value: JsonValue) => void; reject: (error: Error) => void };
+
+const ENGINE_URL = '/playground/preview.wasm';
+const SCREENS_URL = '/screens';
+const RESTART_AFTER_MS = 8000;
+
+/** A simulated phone: Discord's screens with astral's real core running in a worker of its own. */
+export class SimulatedPhone {
+	#frame = cell<PhoneFrame | null>(null);
+	#failure = cell<string | null>(null);
+	#on = cell(false);
+	private worker?: Worker;
+	private nextId = 0;
+	private pending = new Map<number, Waiting>();
+	private effects = new Set<(effect: PhoneEffect) => void>();
+	private lines = new Set<(line: string) => void>();
+	private watch?: ReturnType<typeof setTimeout>;
+
+	get frame() {
+		return this.#frame.get();
+	}
+
+	get failure() {
+		return this.#failure.get();
+	}
+
+	get on() {
+		return this.#on.get();
+	}
+
+	/**
+	 * Turns the phone on, or restarts it when it runs.
+	 * @param start Its files, account, server and look.
+	 * @returns What core loaded.
+	 */
+	async start(start: PhoneStart): Promise<JsonValue> {
+		this.stop();
+
+		const worker = new Worker(new URL('./phone-worker.ts', import.meta.url), {
+			type: 'module',
+		});
+
+		worker.addEventListener('message', ({ data }: MessageEvent<PhoneMessage>) => {
+			if (worker === this.worker) {
+				this.receive(data);
+			}
+		});
+		this.worker = worker;
+		this.#failure.set(null);
+
+		const boot: PhoneBoot = {
+			...start,
+			engine: new URL(ENGINE_URL, location.origin).href,
+			screens: new URL(SCREENS_URL, location.origin).href,
+		};
+
+		try {
+			const loaded = await this.ask({ kind: 'boot', boot });
+
+			this.#on.set(true);
+
+			return loaded;
+		} catch (error) {
+			this.#failure.set(`The phone did not start: ${(error as Error).message}`);
+			throw error;
+		}
+	}
+
+	/** Turns the phone off. */
+	stop() {
+		this.worker?.terminate();
+		this.worker = undefined;
+		this.#on.set(false);
+		clearTimeout(this.watch);
+
+		for (const { reject } of this.pending.values()) {
+			reject(new Error('The phone was turned off.'));
+		}
+
+		this.pending.clear();
+	}
+
+	/**
+	 * Tells the phone what a finger, a keyboard or the studio did.
+	 * @param happened What happened.
+	 * @returns Whether the phone did something with it.
+	 */
+	happen(happened: Happened): Promise<boolean> {
+		return this.tool<boolean>('phone_event', happened).catch(() => false);
+	}
+
+	/**
+	 * Calls one of the phone's engine tools.
+	 * @param name The tool.
+	 * @param input Its input.
+	 * @returns What it answers.
+	 */
+	tool<T>(name: string, input: JsonValue): Promise<T> {
+		return this.ask({ kind: 'tool', name, input }) as Promise<T>;
+	}
+
+	/**
+	 * Sends a request to astral's development server on the phone, as `cargo astral dev` does on a device.
+	 * @param method The HTTP method.
+	 * @param route The route, such as `/plugin`.
+	 * @param body The body.
+	 * @returns The answer.
+	 */
+	dev(method: string, route: string, body: JsonValue = null): Promise<DevAnswer> {
+		return this.tool<DevAnswer>('phone_dev', {
+			method,
+			route,
+			body: body === null ? '' : JSON.stringify(body),
+		});
+	}
+
+	/**
+	 * Says the last frame is on screen, so the next may come.
+	 */
+	drawn() {
+		this.worker?.postMessage({ kind: 'drawn' } satisfies PhoneRequest);
+	}
+
+	/**
+	 * Listens to what the phone asks of the studio, such as opening a link.
+	 * @param listener Receives each effect.
+	 * @returns A function that stops listening.
+	 */
+	onEffect(listener: (effect: PhoneEffect) => void): () => void {
+		this.effects.add(listener);
+
+		return () => this.effects.delete(listener);
+	}
+
+	/**
+	 * Listens to the lines the engine prints.
+	 * @param listener Receives each line.
+	 * @returns A function that stops listening.
+	 */
+	onLine(listener: (line: string) => void): () => void {
+		this.lines.add(listener);
+
+		return () => this.lines.delete(listener);
+	}
+
+	private ask(
+		request:
+			| Omit<Extract<PhoneRequest, { kind: 'boot' }>, 'id'>
+			| Omit<Extract<PhoneRequest, { kind: 'tool' }>, 'id'>,
+	): Promise<JsonValue> {
+		const { worker } = this;
+
+		if (!worker) {
+			return Promise.reject(new Error('The phone is off.'));
+		}
+
+		const id = ++this.nextId;
+
+		this.watch ??= setTimeout(() => this.hung(), RESTART_AFTER_MS);
+
+		return new Promise((resolve, reject) => {
+			this.pending.set(id, { resolve, reject });
+			worker.postMessage({ ...request, id } as PhoneRequest);
+		});
+	}
+
+	private hung() {
+		this.watch = undefined;
+
+		if (this.on && this.pending.size > 0) {
+			this.stop();
+			this.#failure.set(
+				'The phone stopped answering, so it was turned off. Look for a loop that never ends, then restart it.',
+			);
+		}
+	}
+
+	private receive(message: PhoneMessage) {
+		if (!('event' in message)) {
+			const waiting = this.pending.get(message.id);
+
+			this.pending.delete(message.id);
+			clearTimeout(this.watch);
+			this.watch = undefined;
+
+			if ('error' in message) {
+				waiting?.reject(new Error(message.error));
+			} else {
+				waiting?.resolve(message.value);
+			}
+
+			return;
+		}
+
+		switch (message.event) {
+			case 'frames':
+				for (const frame of message.frames) {
+					this.#frame.set(frame as unknown as PhoneFrame);
+					this.frames.forEach((show) => show(frame as unknown as PhoneFrame));
+				}
+
+				break;
+			case 'effects':
+				for (const effect of message.effects) {
+					this.effects.forEach((listener) => listener(effect));
+				}
+
+				break;
+			case 'files':
+				for (const { path, data } of message.files) {
+					keepPhoneFile(path, URL.createObjectURL(data));
+				}
+
+				break;
+			case 'line':
+				this.lines.forEach((listener) => listener(message.line));
+
+				break;
+			case 'stopped':
+				this.#failure.set(message.reason);
+		}
+	}
+
+	private frames = new Set<(frame: PhoneFrame) => void>();
+
+	/**
+	 * Listens to every frame the phone draws, including ones replaced at once.
+	 * @param listener Receives each frame.
+	 * @returns A function that stops listening.
+	 */
+	onFrame(listener: (frame: PhoneFrame) => void): () => void {
+		this.frames.add(listener);
+
+		return () => this.frames.delete(listener);
+	}
+}
+
+/**
+ * Builds the start of a phone that runs one addon.
+ * @param files The addon's files, under its folder name.
+ * @param setup The account, server, scene and device.
+ * @param style The studio's theme and emoji pictures.
+ * @returns The start.
+ */
+export function phoneStart(files: PhoneFile[], setup: JsonObject, style: JsonObject): PhoneStart {
+	return {
+		files: files.map((file) => ({ ...file, name: `plugins/${file.name}` })),
+		setup,
+		style,
+	};
+}

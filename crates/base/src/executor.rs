@@ -186,6 +186,15 @@ pub fn after<T>(delay: Duration, job: impl FnOnce() -> T + Send + 'static) {
 }
 
 #[cfg(target_os = "wasi")]
+pub fn next_due() -> Option<Instant> {
+    if !locked(&POOL).queue.is_empty() {
+        return Some(Instant::now());
+    }
+
+    locked(&TIMERS).heap.peek().map(|Reverse(next)| next.due)
+}
+
+#[cfg(target_os = "wasi")]
 const MAX_PUMPED_JOBS: usize = 10_000;
 
 #[cfg(target_os = "wasi")]

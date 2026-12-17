@@ -1,4 +1,5 @@
-import type { Motion } from './navigation';
+/** How a screen enters: sliding in from the right, or as a sheet from below. */
+export type Motion = 'push' | 'sheet';
 
 const CURVE = 'cubic-bezier(0.2, 0.9, 0.25, 1)';
 const DURATION_MS = 380;

@@ -1,7 +1,10 @@
 use core::ffi::{CStr, c_int, c_void};
 use std::collections::BTreeMap;
+#[cfg(not(target_os = "wasi"))]
+use std::sync::LazyLock;
+use std::sync::Mutex;
+#[cfg(not(target_os = "wasi"))]
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{LazyLock, Mutex};
 
 use serde_json::{Value, json};
 
@@ -13,6 +16,7 @@ use crate::sandbox::{
     Sandbox, astral_lua_sandbox_free, astral_lua_sandbox_new, astral_lua_sandbox_state,
 };
 
+#[cfg(not(target_os = "wasi"))]
 const THREADS: usize = 2;
 const MAX_PENDING: usize = 16;
 const MAX_FUNCTION_BYTES: usize = 256 << 10;
@@ -30,9 +34,11 @@ struct Job {
     arguments: Value,
 }
 
+#[cfg(not(target_os = "wasi"))]
 static QUEUE: LazyLock<Mutex<Sender<Job>>> = LazyLock::new(start_pool);
 static PENDING: Mutex<BTreeMap<String, usize>> = Mutex::new(BTreeMap::new());
 
+#[cfg(not(target_os = "wasi"))]
 fn start_pool() -> Mutex<Sender<Job>> {
     let (sender, receiver) = channel::<Job>();
     let receiver = std::sync::Arc::new(Mutex::new(receiver));
@@ -47,6 +53,7 @@ fn start_pool() -> Mutex<Sender<Job>> {
     Mutex::new(sender)
 }
 
+#[cfg(not(target_os = "wasi"))]
 fn serve(receiver: &Mutex<Receiver<Job>>) {
     loop {
         let job = {
@@ -58,9 +65,28 @@ fn serve(receiver: &Mutex<Receiver<Job>>) {
         let Ok(job) = job else {
             return;
         };
-        let result = run_job(&job.function, &job.arguments);
-        finish(job.request, &job.owner, result);
+        complete(&job);
     }
+}
+
+fn complete(job: &Job) {
+    let result = run_job(&job.function, &job.arguments);
+    finish(job.request, &job.owner, result);
+}
+
+#[cfg(not(target_os = "wasi"))]
+fn submit(job: Job) -> bool {
+    QUEUE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .send(job)
+        .is_ok()
+}
+
+#[cfg(target_os = "wasi")]
+fn submit(job: Job) -> bool {
+    crate::support::executor::spawn(move || complete(&job));
+    true
 }
 
 fn pending() -> std::sync::MutexGuard<'static, BTreeMap<String, usize>> {
@@ -243,13 +269,8 @@ pub fn run(lua: &mut Lua) -> Outcome {
         function,
         arguments,
     };
-    let sent = QUEUE
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .send(job)
-        .is_ok();
 
-    if !sent {
+    if !submit(job) {
         release(&owner);
         super::release_callback(lua, request);
         return Err("astral.worker.run: the worker pool is unavailable".to_owned());

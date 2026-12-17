@@ -3,39 +3,26 @@ import './real-screen.css';
 
 import { For, Show, createEffect, createSignal, flush, onCleanup } from 'solid-js';
 
-import {
-	capturedScreen,
-	screenRender,
-	seedDiscord,
-	type MirrorView,
-	type PhoenixNode,
-} from '~/playground/engine/preview';
+import type { DrawSheet } from '~/playground/engine/preview';
+import type { PhoneFrame, ScreenNode, SimulatedPhone } from '~/playground/engine/phone';
 
-import { BACK, destinationOf, takesPress, type Motion, type PressKind } from './navigation';
 import { nodeOf } from './phoenix-inspector';
+import { carryScroll, scrollToEnd } from './carry-scroll';
 import { PhoenixScreen } from './phoenix-view';
-import { comeBack, drag, enter, leave as slideAway, placeAway, settle } from './screen-motion';
+import {
+	comeBack,
+	drag,
+	enter,
+	leave as slideAway,
+	placeAway,
+	settle,
+	type Motion,
+} from './screen-motion';
+import { noteTyped } from './typed-echo';
 import { startReplySwipe, type ReplySwipe } from './reply-swipe';
 import { liftSheet, sheetOn, type SheetSlide } from './sheet-slide';
-import type { RealCut } from './screen-cuts';
 
-export type RealScreenProps = {
-	name: string;
-	through: number;
-	theme?: string;
-	emoji?: string;
-	navigate?: (route: string) => void;
-	revision?: number;
-	extend?: (name: string, tree: PhoenixNode) => PhoenixNode;
-	open?: (id: string) => boolean;
-	mirror?: MirrorView;
-	send?: (content: string) => boolean;
-	draft?: (drafting: boolean) => void;
-	under?: RealCut;
-	replies?: boolean;
-	reply?: (message: string) => void;
-	hold?: (message: string) => void;
-};
+export type PhoneScreenProps = { phone: SimulatedPhone };
 
 type Axis = 'x' | 'y';
 type Point = { x: number; y: number };
@@ -55,18 +42,12 @@ type Press = {
 	sheet: SheetSlide | null;
 	travel: number;
 	answering: { swipe: ReplySwipe; message: string } | null;
+	slider: Slider | null;
 };
-type Shown = { scene: string; tree: PhoenixNode };
-type Page = Shown & { key: number; entered: Motion | null };
+type Slider = { node: number; from: number; steps: number; length: number; value: number };
+type PressKind = 'tap' | 'hold';
+type Page = { key: number; frame: PhoneFrame; entered: Motion | null };
 type Waiting = { key: number; layers: number; done: () => void };
-type Request = {
-	name: string;
-	through: number;
-	theme: string;
-	emoji: string;
-	revision: number;
-	mirror?: MirrorView;
-};
 
 const DEVICE_WIDTH = 393;
 const DEVICE_HEIGHT = 852;
@@ -79,15 +60,26 @@ const VELOCITY_SMOOTHING = 0.8;
 const FLING_WINDOW_MS = 80;
 const MAX_FLING = 4;
 const PAINT_DEADLINE_MS = 1000;
-const PREPARE_DELAY_MS = 120;
 const SWIPE_VELOCITY = 0.35;
 const SWIPE_DISTANCE = DEVICE_WIDTH / 2;
 const SHEET_SHARE = 1 / 3;
+const SLIDER_THUMB = 38;
 const COMPOSER = 'composer';
 const MESSAGE_ROW = 'message-row';
-const SEND_BUTTON = 'send';
+const FLOATING = { width: 'fill', height: 'fill', pointerEvents: 'box-none' };
 
-function layers(node: PhoenixNode): PhoenixNode[] {
+function layers(node: ScreenNode): ScreenNode[] {
+	const banners = node.children.filter((child) => child.kind === 'banner');
+
+	if (banners.length > 0) {
+		const below = node.children.filter((child) => child.kind !== 'banner');
+
+		return [
+			...layers({ ...node, children: below }),
+			{ ...node, props: FLOATING, children: banners },
+		];
+	}
+
 	const filled =
 		node.children.length > 1 &&
 		node.children.every(
@@ -97,54 +89,57 @@ function layers(node: PhoenixNode): PhoenixNode[] {
 	return node.kind === 'view' && filled ? node.children.flatMap(layers) : [node];
 }
 
-function sameRequest(left: Request, right: Request): boolean {
-	return (
-		left.name === right.name &&
-		left.through === right.through &&
-		left.theme === right.theme &&
-		left.emoji === right.emoji &&
-		JSON.stringify(left.mirror) === JSON.stringify(right.mirror)
-	);
+function idOf(element: Element): number | undefined {
+	const node = nodeOf(element) as ScreenNode | undefined;
+
+	return node?.id;
 }
 
-function sceneOf({ name, through, mirror }: Request): string {
-	return `${name}:${through}:${mirror?.channel ?? ''}`;
+function sheetAround(element: HTMLElement, page: HTMLElement, point: Point): boolean {
+	if (!element.dataset.sheet) {
+		return false;
+	}
+
+	const { frame } = JSON.parse(element.dataset.sheet) as DrawSheet;
+	const bounds = page.getBoundingClientRect();
+	const points = page.offsetWidth / bounds.width;
+	const x = (point.x - bounds.left) * points;
+	const y = (point.y - bounds.top) * points;
+
+	return x >= frame[0] && x < frame[0] + frame[2] && y >= frame[1] && y < frame[1] + frame[3];
 }
 
 /**
- * One of Discord's real screens, replayed from a capture through core with the running plugins applied.
- * Taps and long presses open what Discord's own control would; drags scroll and fling.
- * @param props The capture, the batch to show, the theme and emoji style, and what opens another screen.
+ * The simulated phone's screen. It draws the frames the phone sends, moves between its pages as iOS does,
+ * and tells the phone what was touched and typed; what that does is decided on the phone.
+ * @param props The phone.
  * @returns The screen.
  */
-export function RealScreen(props: RealScreenProps) {
+export function PhoneScreen(props: PhoneScreenProps) {
 	const [pages, setPages] = createSignal<Page[]>([]);
 	const [front, setFront] = createSignal(0);
 	const [moving, setMoving] = createSignal(false);
 	const [width, setWidth] = createSignal(DEVICE_WIDTH);
-	const [failure, setFailure] = createSignal<string | null>(null);
 	const scale = () => width() / DEVICE_WIDTH;
 	let device: HTMLDivElement | undefined;
 	let press: Press | null = null;
 	let pressed: Element | null = null;
 	let fling = 0;
-	let motion: Motion | null = null;
-	let goingBack = false;
+	let left: number | null = null;
 	let waiting: Waiting | null = null;
 	let lifted: SheetSlide | null = null;
 	let uncovering: number | null = null;
 	let nextKey = 1;
 	let latestMove = 0;
-	let arrival: Promise<void> = Promise.resolve();
-	let preparing: ReturnType<typeof setTimeout> | undefined;
 	const elements = new Map<number, HTMLElement>();
 
-	const frontPage = () => pages().find((page) => page.key === front());
-	const nextPage = () => pages().find((page) => page.key === uncovering) ?? frontPage();
+	const { phone } = props;
+
+	const nextPage = () =>
+		pages().find((page) => page.key === uncovering) ??
+		pages().find((page) => page.key === front());
 	const frontElement = () => elements.get(front());
 	const underPage = () => pages()[pages().findIndex((page) => page.key === front()) - 1];
-
-	onCleanup(() => clearTimeout(preparing));
 
 	function scrollable(start: Element | null, axis: Axis): HTMLElement | null {
 		let element = start;
@@ -170,11 +165,7 @@ export function RealScreen(props: RealScreenProps) {
 	}
 
 	function scrollerAt(x: number, y: number, axis: Axis): HTMLElement | null {
-		for (const hit of document.elementsFromPoint(x, y)) {
-			if (!device?.contains(hit) || hit === device) {
-				continue;
-			}
-
+		for (const hit of reachableAt({ x, y })) {
 			const found = scrollable(hit, axis);
 
 			if (found) {
@@ -239,99 +230,91 @@ export function RealScreen(props: RealScreenProps) {
 		return element instanceof HTMLElement && element.dataset.scrim !== undefined;
 	}
 
-	function targetAt(point: Point, kind: PressKind): Element | undefined {
-		return hitsAt(point).find((hit) => {
-			const node = nodeOf(hit);
+	function reachableAt(point: Point): Element[] {
+		const hits = hitsAt(point);
+		const scrim = hits.findIndex(isScrim);
 
-			return isScrim(hit) || Boolean(node && takesPress(node, kind));
-		});
+		return scrim < 0 ? hits : hits.slice(0, scrim);
+	}
+
+	function takes(element: Element, kind: PressKind): boolean {
+		const id = idOf(element);
+		const frame = nextPage()?.frame;
+
+		return (
+			id !== undefined && Boolean((kind === 'tap' ? frame?.taps : frame?.holds)?.includes(id))
+		);
 	}
 
 	function pressable(point: Point): Element | null {
-		const target = targetAt(point, 'tap') ?? targetAt(point, 'long');
+		const target = hitsAt(point).find(
+			(hit) => isScrim(hit) || takes(hit, 'tap') || takes(hit, 'hold'),
+		);
 
 		return target && !isScrim(target) && !(target instanceof HTMLInputElement) ? target : null;
 	}
 
-	function leave(route: string, through: Motion | null) {
-		motion = through;
-		goingBack = route === BACK;
-		props.navigate?.(route);
-	}
-
-	function isComposer(element: EventTarget | null): element is HTMLInputElement {
-		return (
-			element instanceof HTMLInputElement &&
-			nodeOf(element)?.props.accessibilityId === COMPOSER
+	function composerField(): HTMLInputElement | undefined {
+		return [...(frontElement()?.querySelectorAll('input') ?? [])].find(
+			(input) => nodeOf(input)?.props.accessibilityId === COMPOSER,
 		);
 	}
 
-	function sendDraft() {
-		const composer = composerField();
-
-		if (composer && props.send?.(composer.value)) {
-			for (const scroller of frontElement()?.querySelectorAll('.phoenix-gpu-scroller') ??
-				[]) {
-				scroller.scrollTop = scroller.scrollHeight;
-			}
-
-			composer.value = '';
-			composer.focus();
-		}
-	}
-
 	function keyDown(event: KeyboardEvent) {
-		if (event.key === 'Enter' && !event.isComposing && isComposer(event.target)) {
+		const { target } = event;
+		const node = target instanceof HTMLInputElement ? idOf(target) : undefined;
+
+		if (event.key === 'Enter' && !event.isComposing && node !== undefined) {
 			event.preventDefault();
-			sendDraft();
+			void phone.happen({ kind: 'submit', node });
 		}
 	}
 
-	function typed(event: InputEvent) {
-		if (isComposer(event.target)) {
-			props.draft?.(event.target.value.trim() !== '');
+	function typed({ target }: InputEvent) {
+		if (target instanceof HTMLInputElement) {
+			const node = idOf(target);
+
+			noteTyped(target);
+
+			if (node !== undefined) {
+				void phone.happen({ kind: 'type', node, text: target.value });
+			}
 		}
 	}
 
 	function follow(kind: PressKind, point: Point) {
-		const target = targetAt(point, kind);
-		const node = target && nodeOf(target);
-		const id = node?.props.accessibilityId;
-
-		if (!target) {
-			return;
-		}
-
-		if (isScrim(target)) {
-			leave(BACK, 'sheet');
-			return;
-		}
+		const reachable = reachableAt(point);
+		const target = reachable.find((hit) => takes(hit, kind));
+		const page = frontElement();
 
 		if (target instanceof HTMLInputElement) {
 			target.focus();
+		}
+
+		if (target) {
+			const nodes = reachable.map(idOf).filter((id) => id !== undefined);
+
+			void phone.happen({ kind, nodes });
+
 			return;
 		}
 
-		if (kind === 'tap' && typeof id === 'string' && props.open?.(id)) {
-			return;
+		const cover = hitsAt(point)[reachable.length];
+
+		if (
+			kind === 'tap' &&
+			page &&
+			cover instanceof HTMLElement &&
+			!sheetAround(cover, page, point)
+		) {
+			dismiss(cover);
 		}
+	}
 
-		if (kind === 'tap' && id === SEND_BUTTON) {
-			sendDraft();
-			return;
-		}
+	function dismiss(cover: Element | undefined) {
+		const node = cover && idOf(cover);
 
-		const message = node && id === MESSAGE_ROW && node.props.key;
-
-		if (kind === 'long' && typeof message === 'string') {
-			props.hold?.(message);
-		}
-
-		const destination = node && destinationOf(node, kind);
-
-		if (destination) {
-			leave(destination.route, destination.motion);
-		}
+		void phone.happen(node === undefined ? { kind: 'back' } : { kind: 'dismiss', node });
 	}
 
 	function pointerDown(event: PointerEvent) {
@@ -341,7 +324,7 @@ export function RealScreen(props: RealScreenProps) {
 		const timer = setTimeout(() => {
 			release();
 			press = null;
-			follow('long', point);
+			follow('hold', point);
 		}, LONG_PRESS_MS);
 		const highlightTimer = setTimeout(
 			() => press && highlight(pressable(point)),
@@ -364,6 +347,7 @@ export function RealScreen(props: RealScreenProps) {
 			sheet: null,
 			travel: 0,
 			answering: null,
+			slider: sliderAt(point),
 		};
 
 		if (event.isTrusted) {
@@ -371,8 +355,28 @@ export function RealScreen(props: RealScreenProps) {
 		}
 	}
 
-	function composerField(): HTMLInputElement | undefined {
-		return [...(frontElement()?.querySelectorAll('input') ?? [])].find(isComposer);
+	function sliderAt(point: Point): Slider | null {
+		const hit = reachableAt(point).find((element) => nodeOf(element)?.kind === 'slider');
+		const node = hit && (nodeOf(hit) as ScreenNode | undefined);
+
+		if (!hit || !node) {
+			return null;
+		}
+
+		const from = Number(node.props.value ?? 0);
+		const length = hit.getBoundingClientRect().width / scale() - SLIDER_THUMB;
+
+		return { node: node.id, from, steps: Number(node.props.steps ?? 1), length, value: from };
+	}
+
+	function slide(slider: Slider, distance: number) {
+		const moved = Math.round(slider.from + (distance / slider.length) * slider.steps);
+		const value = Math.min(slider.steps, Math.max(0, moved));
+
+		if (value !== slider.value) {
+			slider.value = value;
+			void phone.happen({ kind: 'slide', node: slider.node, value });
+		}
 	}
 
 	function answerAt(point: Point): Press['answering'] {
@@ -380,7 +384,7 @@ export function RealScreen(props: RealScreenProps) {
 		const row = hitsAt(point).find((hit) => nodeOf(hit)?.props.accessibilityId === MESSAGE_ROW);
 		const message = row && nodeOf(row)?.props.key;
 
-		if (!page || !row || !props.replies || moving() || typeof message !== 'string') {
+		if (!page || !row || moving() || typeof message !== 'string') {
 			return null;
 		}
 
@@ -389,7 +393,7 @@ export function RealScreen(props: RealScreenProps) {
 
 	function letGo({ swipe, message }: NonNullable<Press['answering']>) {
 		if (swipe.end()) {
-			props.reply?.(message);
+			void phone.happen({ kind: 'reply', message });
 			composerField()?.focus();
 		}
 	}
@@ -405,6 +409,12 @@ export function RealScreen(props: RealScreenProps) {
 		release();
 		current.dragging = true;
 		current.axis = Math.abs(dy) >= Math.abs(dx) ? 'y' : 'x';
+
+		if (current.slider && current.axis === 'x') {
+			return true;
+		}
+
+		current.slider = null;
 		current.scroller = scrollerAt(current.x, current.y, current.axis);
 
 		if (current.axis === 'x' && !current.scroller && dx < 0) {
@@ -413,26 +423,44 @@ export function RealScreen(props: RealScreenProps) {
 
 		const page = frontElement();
 
-		if (!page || moving() || !props.under) {
+		if (!page || moving() || !underPage()) {
 			return true;
 		}
 
-		if (current.axis === 'x' && !current.scroller && dx > 0 && !sheetOn(page)) {
+		const inSheet = isPushedInSheet(page);
+
+		if (current.axis === 'x' && !current.scroller && dx > 0 && inSheet) {
+			current.sheet = lift(page, 'x');
+		} else if (current.axis === 'x' && !current.scroller && dx > 0 && !sheetOn(page)) {
 			current.page = page;
 			setMoving(true);
 			flush();
 		}
 
-		if (current.axis === 'y' && dy > 0 && !current.scroller?.scrollTop && underPage()) {
-			current.sheet = lift(page);
+		if (current.axis === 'y' && dy > 0 && !inSheet && !current.scroller?.scrollTop) {
+			current.sheet = lift(page, 'y');
 		}
 
 		return true;
 	}
 
-	function lift(page: HTMLElement): SheetSlide | null {
+	function isPushedInSheet(page: HTMLElement): boolean {
+		const shown = pages().find(({ key }) => elements.get(key) === page);
+
+		return shown?.entered === 'push' && page.querySelector('[data-sheet]') !== null;
+	}
+
+	function slideOf(page: HTMLElement, motion: Motion): SheetSlide | null {
+		if (motion === 'sheet') {
+			return lift(page, 'y');
+		}
+
+		return isPushedInSheet(page) ? lift(page, 'x') : null;
+	}
+
+	function lift(page: HTMLElement, axis: Axis): SheetSlide | null {
 		lifted?.remove();
-		lifted = liftSheet(page);
+		lifted = liftSheet(page, axis);
 
 		if (lifted) {
 			setMoving(true);
@@ -447,20 +475,25 @@ export function RealScreen(props: RealScreenProps) {
 		lifted = null;
 	}
 
-	function uncover(under: Page) {
-		setPages([under]);
+	function uncover(under: Page, away: () => void) {
+		left = pages().find((page) => page.key === front())?.frame.page ?? null;
+		setPages((current) => current.slice(0, current.indexOf(under) + 1));
 		setFront(under.key);
 		setMoving(false);
 		flush();
 		putDown();
-		leave(BACK, null);
+		away();
 	}
 
 	function endSheetDrag(sheet: SheetSlide, travel: number, velocity: number) {
 		const under = underPage();
+		const cover = frontElement()?.querySelector('[data-scrim]') ?? undefined;
+		const node = cover && idOf(cover);
 		const leaves =
 			under &&
-			(velocity > SWIPE_VELOCITY || (travel > sheet.height * SHEET_SHARE && velocity >= 0));
+			(velocity > SWIPE_VELOCITY ||
+				(travel > sheet.length * (sheet.axis === 'x' ? 1 / 2 : SHEET_SHARE) &&
+					velocity >= 0));
 		const move = ++latestMove;
 		const arrived = leaves ? sheet.leave(travel) : sheet.comeBack(travel);
 
@@ -470,7 +503,15 @@ export function RealScreen(props: RealScreenProps) {
 			}
 
 			if (leaves) {
-				uncover(under);
+				uncover(
+					under,
+					() =>
+						void phone.happen(
+							node === undefined || sheet.axis === 'x'
+								? { kind: 'back' }
+								: { kind: 'dismiss', node },
+						),
+				);
 			} else {
 				setMoving(false);
 				putDown();
@@ -500,7 +541,7 @@ export function RealScreen(props: RealScreenProps) {
 				return;
 			}
 
-			uncover(under);
+			uncover(under, () => void phone.happen({ kind: 'back' }));
 		});
 	}
 
@@ -517,7 +558,9 @@ export function RealScreen(props: RealScreenProps) {
 		press.velocity =
 			press.velocity * (1 - VELOCITY_SMOOTHING) + (delta / elapsed) * VELOCITY_SMOOTHING;
 
-		if (press.answering) {
+		if (press.slider) {
+			slide(press.slider, (event.clientX - press.x) / scale());
+		} else if (press.answering) {
 			press.answering.swipe.move(press.x / scale() - event.clientX / scale());
 		} else if (press.sheet) {
 			press.travel = Math.max(0, press.travel + delta);
@@ -610,7 +653,7 @@ export function RealScreen(props: RealScreenProps) {
 
 			waiting = {
 				key: page.key,
-				layers: layers(page.tree).length,
+				layers: layers(page.frame.tree).length,
 				done: () => {
 					clearTimeout(timer);
 					waiting = null;
@@ -622,7 +665,7 @@ export function RealScreen(props: RealScreenProps) {
 
 	function land(key: number) {
 		uncovering = null;
-		setPages((current) => current.filter((page) => page.key === key));
+		setPages((current) => current.slice(0, current.findIndex((page) => page.key === key) + 1));
 		setFront(key);
 		setMoving(false);
 		flush();
@@ -640,26 +683,20 @@ export function RealScreen(props: RealScreenProps) {
 		putDown();
 	}
 
-	function replace(key: number, next: Shown) {
+	function replace(key: number, frame: PhoneFrame) {
 		setPages((current) =>
-			current.map((page) => (page.key === key ? { ...page, ...next } : page)),
+			current.map((page) => (page.key === key ? { ...page, frame } : page)),
 		);
 		flush();
 	}
 
-	function newPage(next: Shown, entered: Motion | null): Page {
-		return { ...next, key: nextKey++, entered };
+	function newPage(frame: PhoneFrame, entered: Motion | null): Page {
+		return { frame, key: nextKey++, entered };
 	}
 
-	function underScene(): string | undefined {
-		const cut = props.under;
-
-		return cut && sceneOf({ ...current(), name: cut.name, through: cut.cut });
-	}
-
-	async function open(next: Shown, entered: Motion) {
-		const page = newPage(next, entered);
-		const previous = front();
+	async function open(frame: PhoneFrame, entered: Motion) {
+		const page = newPage(frame, entered);
+		const below = frontElement();
 		const move = ++latestMove;
 		const drawn = untilPainted(page);
 
@@ -670,54 +707,53 @@ export function RealScreen(props: RealScreenProps) {
 
 		const element = elements.get(page.key);
 
-		if (element) {
-			placeAway(element, entered);
-			await drawn;
+		if (!element) {
+			return;
 		}
 
-		if (move === latestMove && element) {
-			const sheet = entered === 'sheet' ? lift(element) : null;
+		placeAway(element, entered);
+		await drawn;
 
-			await (sheet ? sheet.enter() : enter(element, entered));
+		if (move !== latestMove) {
+			return;
 		}
 
-		if (move === latestMove && element) {
+		if (entered === 'sheet' && below) {
+			carryScroll(below, element);
+		}
+
+		const sheet = slideOf(element, entered);
+
+		await (sheet ? sheet.enter() : enter(element, entered));
+
+		if (move === latestMove) {
 			settle(element);
 			putDown();
-			setPages((current) =>
-				current.filter(
-					(candidate) =>
-						candidate.key === page.key ||
-						(candidate.key === previous && candidate.scene === underScene()),
-				),
-			);
 			setMoving(false);
 			flush();
 		}
 	}
 
-	async function close(next: Shown, leaving: Page, kind: Motion) {
+	async function close(page: Page, leaving: Page, fresh: boolean) {
 		const element = elements.get(leaving.key);
-		const ready = underPage();
-		const page = ready?.scene === next.scene ? { ...ready, ...next } : newPage(next, null);
+		const kind = leaving.entered ?? 'push';
 		const move = ++latestMove;
 
 		uncovering = page.key;
 		setMoving(true);
 
-		if (page.key === ready?.key) {
-			setPages([page, leaving]);
-			flush();
-		} else {
-			const drawn = untilPainted(page);
+		const drawn = fresh ? untilPainted(page) : Promise.resolve();
 
-			setPages([page, leaving]);
-			flush();
-			await drawn;
-		}
+		setPages((current) => [
+			...current.slice(0, current.findIndex((one) => one.key === page.key) + 1),
+			...(current.some((one) => one.key === page.key) ? [] : [page]),
+			leaving,
+		]);
+		flush();
+		await drawn;
 
 		if (move === latestMove && element) {
-			const sheet = kind === 'sheet' ? lift(element) : null;
+			const sheet = slideOf(element, kind);
 
 			await (sheet ? sheet.leave(0) : slideAway(element, kind));
 		}
@@ -728,107 +764,100 @@ export function RealScreen(props: RealScreenProps) {
 		}
 	}
 
-	function show(next: Shown | null) {
+	function startOver(frame: PhoneFrame) {
+		const page = newPage(frame, frame.motion);
+
+		setPages([page]);
+		setFront(page.key);
+		flush();
+	}
+
+	function show(frame: PhoneFrame) {
 		const current = nextPage();
-		const kind = motion;
-		const back = goingBack;
-		const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-		motion = null;
-		goingBack = false;
-
-		if (!next) {
-			finishMove();
-			setPages([]);
-			flush();
-		} else if (current?.scene === next.scene) {
-			replace(current.key, next);
-		} else if (!current) {
-			const page = newPage(next, null);
-
-			setPages([page]);
-			setFront(page.key);
-			flush();
-		} else {
-			finishMove();
-
-			if (!kind || still) {
-				replace(current.key, next);
-			} else if (back) {
-				arrival = close(next, current, current.entered ?? kind);
-			} else {
-				arrival = open(next, kind);
-			}
-		}
-	}
-
-	function prepare(next: Shown) {
-		const ready = underPage();
-
-		if (ready) {
-			replace(ready.key, next);
-		} else {
-			setPages((current) => [newPage(next, null), ...current]);
-			flush();
-		}
-	}
-
-	function extended({ name }: Request, tree: PhoenixNode): PhoenixNode {
-		return props.extend?.(name, tree) ?? tree;
-	}
-
-	function draw(request: Request): Promise<void> {
-		return screenRender(request.name, request).then(({ tree }) => {
-			if (sameRequest(request, current())) {
-				show(tree && { scene: sceneOf(request), tree: extended(request, tree) });
-			}
-		});
-	}
-
-	async function render(request: Request) {
-		await capturedScreen(request.name);
-
-		const changes = frontPage() && frontPage()?.scene !== sceneOf(request);
-
-		if (changes) {
-			await draw(request);
-			await arrival;
-		}
-
-		if (!sameRequest(request, current()) || (changes && request.revision === 0)) {
+		if (frame.page === left) {
 			return;
 		}
 
-		if (request.revision > 0) {
-			await seedDiscord(
-				request.name,
-				request.mirror && { through: request.through, mirror: request.mirror },
-			);
+		left = null;
+
+		if (!current) {
+			startOver(frame);
+
+			return;
 		}
 
-		await draw(request);
-	}
+		if (current.frame.page === frame.page) {
+			replace(current.key, frame);
 
-	function current(): Request {
-		return {
-			name: props.name,
-			through: props.through,
-			theme: props.theme ?? '',
-			emoji: props.emoji ?? '',
-			revision: props.revision ?? 0,
-			mirror: props.mirror,
-		};
-	}
-
-	function under(): Request | null {
-		const cut = props.under;
-
-		if (!cut || moving() || !frontPage()) {
-			return null;
+			return;
 		}
 
-		return { ...current(), name: cut.name, through: cut.cut };
+		finishMove();
+
+		const known = pages().find((page) => page.frame.page === frame.page);
+		const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+		if (frame.depth === 0 && !known) {
+			setPages([{ ...current, frame, entered: null }]);
+			flush();
+		} else if (known) {
+			replace(known.key, frame);
+
+			const page = { ...known, frame };
+
+			if (still) {
+				land(page.key);
+			} else {
+				void close(page, current, false);
+			}
+		} else if (frame.depth > current.frame.depth && frame.motion && !still) {
+			void open(frame, frame.motion);
+		} else if (frame.depth > current.frame.depth) {
+			const page = newPage(frame, frame.motion);
+
+			setPages((before) => [...before, page]);
+			setFront(page.key);
+			flush();
+		} else if (frame.depth < current.frame.depth) {
+			void close(newPage(frame, frame.motion), current, true);
+		} else {
+			replace(current.key, frame);
+		}
 	}
+
+	onCleanup(
+		phone.onFrame((frame) => {
+			show(frame);
+			requestAnimationFrame(() => phone.drawn());
+		}),
+	);
+
+	onCleanup(
+		phone.onEffect((effect) => {
+			const page = frontElement();
+
+			if (effect.kind === 'composer' && effect.sent === true && page) {
+				scrollToEnd(page);
+				composerField()?.focus();
+			}
+		}),
+	);
+
+	if (phone.frame) {
+		show(phone.frame);
+	}
+
+	createEffect(
+		() => phone.on,
+		(on) => {
+			if (!on) {
+				finishMove();
+				setPages([]);
+				flush();
+			}
+		},
+	);
 
 	createEffect(pages, (shown) => {
 		const kept = new Set(shown.map((page) => page.key));
@@ -840,36 +869,6 @@ export function RealScreen(props: RealScreenProps) {
 		}
 	});
 
-	createEffect(under, (request) => {
-		clearTimeout(preparing);
-
-		if (!request) {
-			return;
-		}
-
-		const key = front();
-
-		preparing = setTimeout(() => {
-			capturedScreen(request.name)
-				.then(() => screenRender(request.name, request))
-				.then((result) => {
-					const wanted = under();
-
-					if (result.tree && key === front() && wanted && sameRequest(request, wanted)) {
-						prepare({ scene: sceneOf(request), tree: extended(request, result.tree) });
-					}
-				})
-				.catch((error: Error) =>
-					console.warn(`Failed to prepare the screen ${request.name}:`, error.message),
-				);
-		}, PREPARE_DELAY_MS);
-	});
-
-	createEffect(current, (request) => {
-		setFailure(null);
-		render(request).catch((error: Error) => setFailure(error.message));
-	});
-
 	function measure(element: HTMLDivElement) {
 		const observer = new ResizeObserver(() => setWidth(element.clientWidth || DEVICE_WIDTH));
 
@@ -878,7 +877,10 @@ export function RealScreen(props: RealScreenProps) {
 
 	return (
 		<div class='real-screen' ref={measure}>
-			<Show when={!failure()} fallback={<p class='real-screen-failure'>{failure()}</p>}>
+			<Show
+				when={!phone.failure}
+				fallback={<p class='real-screen-failure'>{phone.failure}</p>}
+			>
 				<Show when={pages().length > 0}>
 					<div
 						class='real-screen-device'
@@ -909,11 +911,11 @@ export function RealScreen(props: RealScreenProps) {
 									]}
 									ref={(element) => elements.set(page().key, element)}
 								>
-									<For each={layers(page().tree)} keyed={false}>
+									<For each={layers(page().frame.tree)} keyed={false}>
 										{(layer) => (
 											<PhoenixScreen
 												node={layer()}
-												scene={page().scene}
+												scene={`${page().key}:${page().frame.page}`}
 												painted={() => painted(page().key)}
 												resting={page().key !== front() && !moving()}
 											/>

@@ -725,6 +725,8 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
     lua.set_field(-2, "enums");
     lua.push_str(crate::platform_constants::current());
     lua.set_field(-2, "platform");
+    lua.get_field(-1, "log");
+    lua.set_global(c"print");
     lua.set_global(c"astral");
     install_regex(lua, plugin);
 }

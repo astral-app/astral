@@ -1,0 +1,570 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use astral_mirror::{Person, Reply};
+use serde_json::{Value, json};
+
+use crate::ids;
+use crate::permissions::{self, EVERYTHING, MEMBER};
+
+pub const TEXT: u64 = 0;
+pub const DM: u64 = 1;
+pub const VOICE: u64 = 2;
+pub const GROUP_DM: u64 = 3;
+pub const CATEGORY: u64 = 4;
+pub const ANNOUNCEMENT: u64 = 5;
+pub const PUBLIC_THREAD: u64 = 11;
+pub const FORUM: u64 = 15;
+
+pub const FRIEND: i64 = 1;
+pub const BLOCKED: i64 = 2;
+
+#[derive(Clone, Debug, Default)]
+pub struct Guild {
+    pub properties: Value,
+    pub roles: BTreeMap<String, Value>,
+    pub members: BTreeMap<String, Value>,
+    pub emojis: Vec<Value>,
+    pub stickers: Vec<Value>,
+    pub member_count: u64,
+    pub online: u64,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct World {
+    pub me: String,
+    pub users: BTreeMap<String, Value>,
+    pub faces: BTreeMap<String, Person>,
+    pub guilds: BTreeMap<String, Guild>,
+    pub channels: BTreeMap<String, Value>,
+    pub order: Vec<String>,
+    pub messages: BTreeMap<String, BTreeMap<u64, Value>>,
+    pub complete: BTreeSet<String>,
+    pub quotes: BTreeMap<String, Reply>,
+    pub relationships: BTreeMap<String, Value>,
+    pub read_states: BTreeMap<String, Value>,
+    pub guild_settings: BTreeMap<String, Value>,
+    pub presences: BTreeMap<String, Value>,
+    pub notes: BTreeMap<String, String>,
+    pub settings: BTreeMap<u64, String>,
+    pub now_ms: i64,
+    pub unsimulated: Vec<String>,
+    pub(crate) sent_at: BTreeMap<String, Vec<i64>>,
+    events: Vec<Value>,
+    sequence: u64,
+    created: u64,
+    revision: u64,
+}
+
+pub fn text<'a>(value: &'a Value, name: &str) -> &'a str {
+    value[name].as_str().unwrap_or_default()
+}
+
+pub fn is_thread(channel: &Value) -> bool {
+    matches!(channel["type"].as_u64(), Some(10..=12))
+}
+
+pub fn is_private(channel: &Value) -> bool {
+    matches!(channel["type"].as_u64(), Some(DM | GROUP_DM))
+}
+
+impl World {
+    pub fn new(me: &str, name: &str, now_ms: i64) -> World {
+        let mut world = World {
+            me: me.to_owned(),
+            now_ms,
+            ..World::default()
+        };
+        let mut user = World::user(me, name);
+        user["premium_type"] = json!(0);
+        world.users.insert(me.to_owned(), user);
+        world.settings.insert(1, String::new());
+        world.settings.insert(2, String::new());
+
+        world
+    }
+
+    pub fn user(id: &str, name: &str) -> Value {
+        let username: String = name
+            .to_lowercase()
+            .chars()
+            .filter(|character| character.is_ascii_alphanumeric() || "._".contains(*character))
+            .collect();
+
+        json!({
+            "id": id,
+            "username": if username.is_empty() { format!("user{}", &id[id.len().saturating_sub(4)..]) } else { username },
+            "global_name": name,
+            "discriminator": "0",
+            "avatar": null,
+            "avatar_decoration_data": null,
+            "banner": null,
+            "accent_color": null,
+            "public_flags": 0,
+            "flags": 0,
+            "bot": false,
+            "primary_guild": null,
+            "collectibles": null,
+        })
+    }
+
+    pub fn fresh_id(&mut self) -> String {
+        self.created += 1;
+
+        ids::snowflake(self.now_ms, self.created % 4096)
+    }
+
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    pub fn touch(&mut self) {
+        self.revision += 1;
+    }
+
+    pub(crate) fn untouch(&mut self, revision: u64) {
+        self.revision = revision;
+    }
+
+    pub(crate) fn emit(&mut self, kind: &str, data: Value) {
+        self.sequence += 1;
+        self.revision += 1;
+        let mut event = serde_json::Map::new();
+        event.insert("op".into(), json!(0));
+        event.insert("s".into(), json!(self.sequence));
+        event.insert("t".into(), json!(kind));
+        event.insert("d".into(), data);
+        self.events.push(Value::Object(event));
+    }
+
+    pub fn take_events(&mut self) -> Vec<Value> {
+        std::mem::take(&mut self.events)
+    }
+
+    pub fn guild_of(&self, channel: &str) -> Option<String> {
+        self.channels
+            .get(channel)
+            .and_then(|channel| channel["guild_id"].as_str())
+            .map(str::to_owned)
+    }
+
+    fn base_permissions(&self, guild: &str, user: &str) -> (u64, Vec<String>) {
+        let Some(found) = self.guilds.get(guild) else {
+            return (0, Vec::new());
+        };
+        let roles: Vec<String> = found
+            .members
+            .get(user)
+            .and_then(|member| member["roles"].as_array())
+            .into_iter()
+            .flatten()
+            .filter_map(|role| role.as_str().map(str::to_owned))
+            .collect();
+
+        if found.properties["owner_id"] == user {
+            return (EVERYTHING, roles);
+        }
+
+        let granted = roles
+            .iter()
+            .chain([&guild.to_owned()])
+            .filter_map(|role| found.roles.get(role))
+            .fold(0, |granted, role| {
+                granted | permissions::bits(&role["permissions"])
+            });
+
+        (granted, roles)
+    }
+
+    pub fn permissions(&self, user: &str, channel: &str) -> u64 {
+        let Some(found) = self.channels.get(channel) else {
+            return 0;
+        };
+        let Some(guild) = found["guild_id"].as_str() else {
+            let takes_part = found["recipient_ids"]
+                .as_array()
+                .is_some_and(|people| people.iter().any(|person| person == user))
+                || user == self.me;
+
+            return if takes_part { MEMBER } else { 0 };
+        };
+        let ruling = if is_thread(found) {
+            self.channels.get(text(found, "parent_id")).unwrap_or(found)
+        } else {
+            found
+        };
+        let (base, roles) = self.base_permissions(guild, user);
+
+        permissions::in_channel(base, guild, user, &roles, &ruling["permission_overwrites"])
+    }
+
+    pub fn guild_permissions(&self, user: &str, guild: &str) -> u64 {
+        let (base, _) = self.base_permissions(guild, user);
+
+        if base & permissions::ADMINISTRATOR != 0 {
+            EVERYTHING
+        } else {
+            base
+        }
+    }
+
+    pub fn relationship(&self, user: &str) -> i64 {
+        self.relationships
+            .get(user)
+            .and_then(|relationship| relationship["type"].as_i64())
+            .unwrap_or_default()
+    }
+
+    pub fn member(&self, guild: &str, user: &str) -> Value {
+        let mut member = self
+            .guilds
+            .get(guild)
+            .and_then(|guild| guild.members.get(user))
+            .cloned()
+            .unwrap_or(Value::Null);
+
+        if member.is_object() {
+            member["user"] = self.users.get(user).cloned().unwrap_or(Value::Null);
+        }
+
+        member
+    }
+
+    pub fn message(&self, channel: &str, id: &str) -> Option<&Value> {
+        self.messages.get(channel)?.get(&ids::number(id))
+    }
+
+    pub(crate) fn message_mut(&mut self, channel: &str, id: &str) -> Option<&mut Value> {
+        self.messages.get_mut(channel)?.get_mut(&ids::number(id))
+    }
+
+    pub fn compose(&mut self, channel: &str, author: &str, content: &str) -> Value {
+        let id = self.fresh_id();
+        let mentions: Vec<Value> = mentioned(content)
+            .iter()
+            .filter_map(|id| self.users.get(id))
+            .cloned()
+            .collect();
+
+        json!({
+            "id": id,
+            "channel_id": channel,
+            "author": self.users.get(author).cloned().unwrap_or_else(|| World::user(author, "Unknown User")),
+            "content": content,
+            "timestamp": ids::timestamp(self.now_ms),
+            "edited_timestamp": null,
+            "tts": false,
+            "mention_everyone": content.contains("@everyone") || content.contains("@here"),
+            "mentions": mentions,
+            "mention_roles": [],
+            "attachments": [],
+            "embeds": [],
+            "pinned": false,
+            "type": 0,
+            "flags": 0,
+            "components": [],
+        })
+    }
+
+    pub fn insert(&mut self, message: Value) {
+        let channel = text(&message, "channel_id").to_owned();
+        let id = text(&message, "id").to_owned();
+
+        if let Some(found) = self.channels.get_mut(&channel)
+            && ids::number(&id) > ids::number(text(found, "last_message_id"))
+        {
+            found["last_message_id"] = json!(id);
+        }
+
+        self.messages
+            .entry(channel)
+            .or_default()
+            .insert(ids::number(&id), message);
+    }
+
+    pub fn delivered(&self, message: &Value) -> Value {
+        let mut event = crate::rest::public(message);
+        let channel = text(message, "channel_id");
+
+        if let Some(guild) = self.guild_of(channel) {
+            event["guild_id"] = json!(guild);
+            let mut member = self.member(&guild, text(&message["author"], "id"));
+
+            if let Some(fields) = member.as_object_mut() {
+                fields.remove("user");
+                event["member"] = member;
+            }
+        }
+
+        event["channel_type"] = self
+            .channels
+            .get(channel)
+            .map_or(json!(0), |found| found["type"].clone());
+
+        event
+    }
+
+    pub fn post(&mut self, message: Value) -> Value {
+        let channel = text(&message, "channel_id").to_owned();
+        let mine = message["author"]["id"] == self.me.as_str();
+        let id = message["id"].clone();
+        let pinged = message["mention_everyone"] == true
+            || message["mentions"]
+                .as_array()
+                .is_some_and(|people| people.iter().any(|person| person["id"] == self.me.as_str()))
+            || self.channels.get(&channel).is_some_and(is_private);
+        self.insert(message.clone());
+        let event = self.delivered(&message);
+        self.emit("MESSAGE_CREATE", event);
+
+        let state = self.read_state(&channel);
+
+        if mine {
+            state["last_message_id"] = id;
+            state["mention_count"] = json!(0);
+        } else if pinged {
+            state["mention_count"] = json!(state["mention_count"].as_i64().unwrap_or(0) + 1);
+        }
+
+        message
+    }
+
+    pub fn read_state(&mut self, channel: &str) -> &mut Value {
+        self.read_states.entry(channel.to_owned()).or_insert_with(
+            || json!({ "id": channel, "last_message_id": "0", "mention_count": 0, "flags": 0 }),
+        )
+    }
+
+    pub fn acknowledge(&mut self, channel: &str, message: &str) {
+        let state = self.read_state(channel);
+
+        if state["last_message_id"] == message && state["mention_count"] == 0 {
+            return;
+        }
+
+        state["last_message_id"] = json!(message);
+        state["mention_count"] = json!(0);
+        self.emit(
+            "MESSAGE_ACK",
+            json!({ "channel_id": channel, "message_id": message, "version": self.sequence + 1, "flags": 0, "last_viewed": null }),
+        );
+    }
+
+    pub fn unread(&self, channel: &str) -> bool {
+        let newest = self
+            .channels
+            .get(channel)
+            .map_or(0, |found| ids::number(text(found, "last_message_id")));
+        let read = self
+            .read_states
+            .get(channel)
+            .map_or(0, |state| ids::number(text(state, "last_message_id")));
+
+        newest > read
+    }
+
+    pub fn react(&mut self, channel: &str, id: &str, emoji: &Value, user: &str, on: bool) -> bool {
+        let mine = user == self.me;
+        let Some(message) = self.message_mut(channel, id) else {
+            return false;
+        };
+
+        if !message["reactions"].is_array() {
+            message["reactions"] = json!([]);
+        }
+
+        let Some(reactions) = message["reactions"].as_array_mut() else {
+            return false;
+        };
+        let at = reactions
+            .iter()
+            .position(|reaction| same_emoji(&reaction["emoji"], emoji));
+        let position = match (at, on) {
+            (Some(position), _) => position,
+            (None, true) => {
+                reactions.push(json!({
+                    "emoji": emoji,
+                    "count": 0,
+                    "count_details": { "burst": 0, "normal": 0 },
+                    "burst_colors": [],
+                    "me": false,
+                    "me_burst": false,
+                    "burst_me": false,
+                    "burst_count": 0,
+                    "by": [],
+                }));
+                reactions.len() - 1
+            }
+            (None, false) => return true,
+        };
+        let reaction = &mut reactions[position];
+        let mut by: Vec<Value> = reaction["by"].as_array().cloned().unwrap_or_default();
+        let held = by.iter().any(|person| person == user);
+
+        if held == on {
+            return true;
+        }
+
+        let count = reaction["count"].as_i64().unwrap_or(0) + if on { 1 } else { -1 };
+
+        if on {
+            by.push(json!(user));
+        } else {
+            by.retain(|person| person != user);
+        }
+
+        reaction["by"] = json!(by);
+        reaction["count"] = json!(count);
+        reaction["count_details"]["normal"] = json!(count);
+
+        if mine {
+            reaction["me"] = json!(on);
+        }
+
+        if count <= 0 {
+            reactions.remove(position);
+        }
+
+        let guild = self.guild_of(channel);
+        let mut event = json!({
+            "user_id": user, "channel_id": channel, "message_id": id, "emoji": emoji, "burst": false, "type": 0,
+        });
+
+        if let Some(guild) = guild {
+            event["guild_id"] = json!(guild);
+        }
+
+        let kind = if on {
+            "MESSAGE_REACTION_ADD"
+        } else {
+            "MESSAGE_REACTION_REMOVE"
+        };
+        self.emit(kind, event);
+
+        true
+    }
+
+    pub fn remove_message(&mut self, channel: &str, id: &str) -> bool {
+        let removed = self
+            .messages
+            .get_mut(channel)
+            .and_then(|messages| messages.remove(&ids::number(id)))
+            .is_some();
+
+        if removed {
+            let mut event = json!({ "id": id, "channel_id": channel });
+
+            if let Some(guild) = self.guild_of(channel) {
+                event["guild_id"] = json!(guild);
+            }
+
+            self.emit("MESSAGE_DELETE", event);
+        }
+
+        removed
+    }
+
+    pub fn edit_message(&mut self, channel: &str, id: &str, changes: &Value) -> Option<Value> {
+        let edited = ids::timestamp(self.now_ms);
+        let message = self.message_mut(channel, id)?;
+
+        for (name, value) in changes.as_object()? {
+            message[name] = value.clone();
+        }
+
+        if changes.get("content").is_some() {
+            message["edited_timestamp"] = json!(edited);
+        }
+
+        let message = message.clone();
+        let event = self.delivered(&message);
+        self.emit("MESSAGE_UPDATE", event);
+
+        Some(message)
+    }
+
+    pub fn start_typing(&mut self, channel: &str, user: &str) {
+        let mut event = json!({
+            "channel_id": channel, "user_id": user, "timestamp": self.now_ms / 1000,
+        });
+
+        if let Some(guild) = self.guild_of(channel) {
+            event["member"] = self.member(&guild, user);
+            event["guild_id"] = json!(guild);
+        }
+
+        self.emit("TYPING_START", event);
+    }
+
+    pub fn set_presence(&mut self, user: &str, status: &str, activities: &Value) {
+        let client = if status == "offline" {
+            json!({})
+        } else {
+            json!({ "mobile": status })
+        };
+        let presence = json!({
+            "user": { "id": user }, "status": status, "activities": activities, "client_status": client,
+        });
+        self.presences.insert(user.to_owned(), presence.clone());
+        let guilds: Vec<String> = self
+            .guilds
+            .iter()
+            .filter(|(_, guild)| guild.members.contains_key(user))
+            .map(|(id, _)| id.clone())
+            .collect();
+
+        if guilds.is_empty() {
+            self.emit("PRESENCE_UPDATE", presence.clone());
+        }
+
+        for guild in guilds {
+            let mut event = presence.clone();
+            event["guild_id"] = json!(guild);
+            self.emit("PRESENCE_UPDATE", event);
+        }
+    }
+
+    pub fn set_relationship(&mut self, user: &str, kind: Option<i64>) {
+        match kind {
+            Some(kind) => {
+                let relationship = json!({
+                    "id": user,
+                    "type": kind,
+                    "nickname": null,
+                    "since": ids::timestamp(self.now_ms),
+                    "user_ignored": false,
+                });
+                self.relationships
+                    .insert(user.to_owned(), relationship.clone());
+                let mut event = relationship;
+                event["user"] = self.users.get(user).cloned().unwrap_or(Value::Null);
+                self.emit("RELATIONSHIP_ADD", event);
+            }
+            None => {
+                if let Some(removed) = self.relationships.remove(user) {
+                    self.emit(
+                        "RELATIONSHIP_REMOVE",
+                        json!({ "id": user, "type": removed["type"] }),
+                    );
+                }
+            }
+        }
+    }
+}
+
+pub fn same_emoji(left: &Value, right: &Value) -> bool {
+    match (left["id"].as_str(), right["id"].as_str()) {
+        (Some(left), Some(right)) => left == right,
+        (None, None) => left["name"] == right["name"],
+        _ => false,
+    }
+}
+
+fn mentioned(content: &str) -> Vec<String> {
+    content
+        .split("<@")
+        .skip(1)
+        .filter_map(|rest| rest.split_once('>'))
+        .map(|(id, _)| id.trim_start_matches('!').to_owned())
+        .filter(|id| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit()))
+        .collect()
+}

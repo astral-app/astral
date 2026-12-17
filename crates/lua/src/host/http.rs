@@ -51,6 +51,44 @@ struct Hold {
     ready: Condvar,
 }
 
+impl Hold {
+    #[cfg(not(target_os = "wasi"))]
+    fn wait(&self) -> bool {
+        let guard = self
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let (guard, _) = self
+            .ready
+            .wait_timeout_while(guard, MAXIMUM_HOLD, |state| !state.done)
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+
+        guard.done
+    }
+
+    #[cfg(target_os = "wasi")]
+    fn wait(&self) -> bool {
+        let deadline = std::time::Instant::now() + MAXIMUM_HOLD;
+
+        while std::time::Instant::now() < deadline {
+            crate::support::executor::run_due();
+            super::timers::fire_due();
+            crate::network::http::finish_started();
+
+            if self
+                .state
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .done
+            {
+                return true;
+            }
+        }
+
+        false
+    }
+}
+
 static HOLDS: Mutex<BTreeMap<u64, Arc<Hold>>> = Mutex::new(BTreeMap::new());
 static PENDING_INTERACTIONS: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
 
@@ -1383,18 +1421,7 @@ pub fn intercept_request(request: &mut HttpRequest) -> HttpDecision {
                 });
                 holds().insert(exchange, pending.clone());
                 let outcome = host::while_unlocked(|| {
-                    let guard = pending
-                        .state
-                        .lock()
-                        .unwrap_or_else(|poisoned| poisoned.into_inner());
-                    let (guard, timeout) = pending
-                        .ready
-                        .wait_timeout_while(guard, MAXIMUM_HOLD, |state| !state.done)
-                        .unwrap_or_else(|poisoned| poisoned.into_inner());
-                    let timed_out = timeout.timed_out() && !guard.done;
-                    drop(guard);
-
-                    if timed_out {
+                    if !pending.wait() {
                         finish_hold(exchange, None, None);
                     }
 
