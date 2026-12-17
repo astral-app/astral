@@ -360,6 +360,34 @@
 }
 
 /* Fills what's left of the column; device.tsx zooms the phone to fit it, keeping its proportions. */
+.device-unsupported {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: var(--s-2);
+	max-width: calc(100% - 2 * var(--s-4));
+	margin: 6px 0;
+	padding: 4px 4px 4px 10px;
+	border-radius: 8px;
+	background: oklch(0.8 0.14 80 / 0.14);
+	color: oklch(0.88 0.1 85);
+	font-size: 12px;
+}
+
+.device-unsupported span {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.device-unsupported button {
+	flex: none;
+	width: auto;
+	height: 26px;
+	padding: 0 10px;
+}
+
 .device-stage {
 	flex: 1;
 	min-height: 0;
