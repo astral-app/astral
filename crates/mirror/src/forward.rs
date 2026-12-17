@@ -1,4 +1,4 @@
-use crate::compose::{Composer, children, id_of, named, of_kind};
+use crate::compose::{Composer, named, of_kind};
 use crate::ink;
 use crate::message::{avatar_uri, picture};
 use crate::node::{Node, Prop, node};
@@ -270,14 +270,15 @@ impl Composer<'_> {
         );
         self.forwarded_preview(sheet);
 
-        if forwarding.picked.is_empty()
-            && let Some(id) = id_of(sheet)
-        {
-            let kept: Vec<i32> = children(sheet)
-                .filter(|part| named(part, "share-send").is_none())
-                .filter_map(id_of)
-                .collect();
-            self.writer.children(id, &kept);
+        if forwarding.picked.is_empty() {
+            self.update(
+                named(sheet, "share-send"),
+                &[
+                    ("opacity", 0.5.into()),
+                    ("pointerEvents", "none".into()),
+                    ("accessibilityDisabled", true.into()),
+                ],
+            );
         }
     }
 

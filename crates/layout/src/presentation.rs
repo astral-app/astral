@@ -26,12 +26,15 @@ fn is_set(tree: &Tree, name: &str) -> bool {
 
 pub fn is_page_sheet(tree: &Tree) -> bool {
     tree.props.get("presentation").and_then(Value::as_str) == Some("pageSheet")
+        || is_set(tree, "pageSheet")
 }
 
 pub fn sheet_top(tree: &Tree) -> Option<f32> {
     if tree.kind == "sheet" {
         return Some(if is_set(tree, "panel") {
             0.0
+        } else if is_page_sheet(tree) {
+            SAFE_TOP
         } else {
             SHEET_TOP
         });
