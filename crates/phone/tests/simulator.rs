@@ -923,15 +923,15 @@ fn labelled(run: &Run, label: &str) -> i32 {
 #[test]
 fn my_messages_are_edited_in_the_composer() {
     let mut run = start(None, "usual");
-    say(&mut run, "helo there");
-    hold(&mut run, "helo there");
+    say(&mut run, "hey there");
+    hold(&mut run, "hey there");
     run.tap("message.actions.edit");
     assert!(run.shows("Editing Message"));
-    assert!(run.shows("\"value\":\"helo there\""));
+    assert!(run.shows("\"value\":\"hey there\""));
     run.write("hello there");
     run.tap("send");
     assert!(!run.shows("Editing Message"));
-    assert!(run.shows("hello there") && !run.shows("helo there"));
+    assert!(run.shows("hello there") && !run.shows("hey there"));
     assert!(run.shows("(edited)"));
 }
 
