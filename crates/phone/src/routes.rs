@@ -41,7 +41,7 @@ const SHEET: Option<Motion> = Some(Motion::Sheet);
 const STEP: Option<Motion> = Some(Motion::Step);
 const ANDROID_PAGES: [&str; 4] = ["messages.", "notifications", "server.", "settings"];
 
-pub const SCREENS: [Screen; 100] = [
+pub const SCREENS: [Screen; 116] = [
     screen("home", "flow", 14, None),
     screen("dms", "social", 193, None),
     screen("dm", "social", 202, PUSH),
@@ -142,6 +142,22 @@ pub const SCREENS: [Screen; 100] = [
     screen("settings.browser", "rooms", 156, PUSH),
     screen("settings.chat.swipe", "rooms", 159, PUSH),
     screen("settings.voice.mode", "rooms", 164, SHEET),
+    screen("choice", "sheets", 29, SHEET),
+    screen("choice.short", "sheets", 103, SHEET),
+    screen("linked.roles", "sheets", 14, SHEET),
+    screen("profile.edit.server", "sheets", 20, SHEET),
+    screen("profile.choose", "sheets", 21, SHEET),
+    screen("server.channels.reorder", "sheets", 37, SHEET),
+    screen("server.channel.category", "sheets", 40, PUSH),
+    screen("server.channel.permissions", "sheets", 43, PUSH),
+    screen("server.automod.rule", "sheets", 50, PUSH),
+    screen("server.audit.filters", "sheets", 71, SHEET),
+    screen("server.audit.actions", "sheets", 72, PUSH),
+    screen("status.clear", "sheets", 93, SHEET),
+    screen("server.event", "sheets", 113, SHEET),
+    screen("favorites.add", "sheets", 124, SHEET),
+    screen("servers.add", "sheets", 208, None),
+    screen("profile.menu", "sheets", 212, STEP),
 ];
 
 const SEARCH: &str = "search-screen";
@@ -166,7 +182,8 @@ const THREAD_ACTIONS: [&str; 5] = [
     "Delete Post",
 ];
 
-const PAGES: [(&str, &str); 31] = [
+const PAGES: [(&str, &str); 32] = [
+    ("favorites-add", "favorites.add"),
     ("Favorites", "favorites"),
     ("Edit custom status", "status"),
     ("custom-status-edit", "status"),

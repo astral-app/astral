@@ -32,12 +32,14 @@ const PUBLIC_HOSTS: [&str; 5] = [
 const AVATAR_PLACEHOLDER: &str = "/discord-icons/default_avatar_0.png";
 const ICON_PLACEHOLDER: &str = "/screens/placeholder.svg";
 
-const PERSONAL_IMAGES: [(&str, &str); 5] = [
+const PERSONAL_IMAGES: [(&str, &str); 7] = [
     ("avatars/", AVATAR_PLACEHOLDER),
     ("guilds/", AVATAR_PLACEHOLDER),
     ("icons/", ICON_PLACEHOLDER),
     ("clan-badges/", ICON_PLACEHOLDER),
     ("banners/", ""),
+    ("splashes/", ""),
+    ("discovery-splashes/", ""),
 ];
 
 const POSTED: [&str; 6] = [
@@ -446,7 +448,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         let binary = std::fs::read(&interface).map_err(|error| format!("{interface}: {error}"))?;
         let mut official = official_strings()?;
         official.extend(emoji_names()?);
-        Some(TextPolicy::new(redactions.keep, binary).with_official(official))
+        Some(TextPolicy::new(&redactions.keep, binary).with_official(official))
     };
 
     let mut screen = screen(Path::new(capture), through, &mut sanitizer, policy.as_mut())?;

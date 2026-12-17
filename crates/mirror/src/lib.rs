@@ -1,5 +1,6 @@
 mod answer;
 mod channel_menu;
+mod choices;
 mod clock;
 mod compose;
 mod details;
@@ -33,6 +34,10 @@ mod text;
 mod threads;
 
 pub use channel_menu::CHANNEL_ACTION;
+pub use choices::{
+    CLEAR_AFTER, MAIN_PROFILE, SERVER_PROFILE, UNCATEGORIZED, channel_option, clear_name,
+};
+pub use clock::Clock;
 pub use compose::{ME, compose, link, opening_channel};
 pub use expressions::{SHELF_TAB, shelf_key};
 pub use links::Link;
@@ -42,8 +47,8 @@ pub use search::{Tab, tabs};
 pub use server::SERVER_ID;
 pub use server_settings::COOLDOWNS;
 pub use snapshot::{
-    Channel, ChannelMenu, Command, CommandGroup, Direct, Embed, File, Form, Forwarding, Friend,
-    Gathering, Group, Managing, Message, NamedEmoji, Notice, Order, Person, Picker, Pickings,
-    Picture, Profile, Reaction, Reply, Role, Search, Sent, Server, ServerTag, Shelf, Snapshot,
-    Sticker, Suggested, Tag, Thread, View,
+    Channel, ChannelMenu, Choice, ChoiceOption, Command, CommandGroup, Direct, Embed, File, Form,
+    Forwarding, Friend, Gathering, Group, Managing, Message, NamedEmoji, Notice, Order, Person,
+    Picker, Pickings, Picture, Profile, Reaction, Reply, Role, Search, Sent, Server, ServerTag,
+    Shelf, Snapshot, Sticker, Suggested, Tag, Thread, View,
 };

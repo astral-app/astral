@@ -6,28 +6,30 @@ use astral_core::lua::plugins::storage::Storage;
 use astral_core::wire::ids::wire_set_current_channel;
 use astral_guest::Payload;
 use astral_mirror::{
-    COOLDOWNS, ChannelMenu, Form, Forwarding, Gathering, Link, ME, Managing, Message, NamedEmoji,
-    Order, Person, Pickings, Profile, SERVER_ID, Search, Snapshot, View, opening_channel,
-    shelf_key, suggested_thread_name,
+    CLEAR_AFTER, COOLDOWNS, ChannelMenu, Clock, Form, Forwarding, Gathering, Link, ME, Managing,
+    Message, NamedEmoji, Order, Person, Pickings, Profile, SERVER_ID, Search, Snapshot, View,
+    clear_name, opening_channel, shelf_key, suggested_thread_name,
 };
 use astral_world::{Act as Doing, Response, Scene, World, ids, permissions};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::bridge::Ask;
+use crate::choices::{self, COMMUNITY, Outcome, Question};
 use crate::controls::{self, Controls, first_text};
 use crate::dress;
 use crate::journal::{Cause, Journal};
+use crate::laid_over::{is_laid_over, lay_over, recorded_id};
 use crate::library::Library;
-use crate::pages::{self, Errand, Field, errand};
+use crate::pages::{self, CLEAR, Errand, Field, MenuRow, STATUS, errand};
 use crate::picking::{Picking, ROWS_AT_ONCE, gif_embed, standard_stickers};
 use crate::pictures::Pictures;
 use crate::property_names;
 use crate::rest;
 use crate::routes::{self, ANDROID_CAPTURE, Act, Motion, Pressed, Screen, Touch};
 use crate::server_settings::{
-    CHANNEL, CHANNELS, Deed, MEMBERS, MODERATION, OVERVIEW, PERMISSIONS, ROLE, ROLE_MEMBERS, ROLES,
-    SERVER, deed, drawn, field, merged,
+    CHANNEL, CHANNEL_CATEGORY, CHANNEL_PERMISSIONS, CHANNELS, Deed, MEMBERS, MODERATION, OVERVIEW,
+    PERMISSIONS, ROLE, ROLE_MEMBERS, ROLES, SERVER, deed, drawn, field, merged,
 };
 use crate::session::{Phone, Start};
 use crate::store::Store;
@@ -66,6 +68,7 @@ const DIRECT: &str = "dm";
 const SORTING: &str = "Recently Active";
 const COMPOSER: &str = "composer";
 const CUSTOM_STATUS: u8 = 4;
+const BLOCKED: u8 = 2;
 const SEARCH: &str = "search";
 const SEARCH_RESULTS: &str = "search.results";
 const SEARCH_PREVIEW: &str = "search.preview";
@@ -212,6 +215,11 @@ pub struct Simulator {
     role_color: Option<u32>,
     server_muted: bool,
     voice_mode: Option<String>,
+    asking: Option<&'static Question>,
+    under_sheet: Option<Value>,
+    answers: BTreeMap<&'static str, String>,
+    clear_after: usize,
+    event_place: Option<String>,
     picking: Picking,
     reacting: bool,
     reaction: usize,
@@ -574,6 +582,11 @@ impl Simulator {
             role_color: None,
             server_muted: false,
             voice_mode: None,
+            asking: None,
+            under_sheet: None,
+            answers: BTreeMap::new(),
+            clear_after: CLEAR_AFTER.len() - 1,
+            event_place: None,
             picking: Picking::default(),
             reacting: false,
             reaction: 0,
@@ -753,6 +766,18 @@ impl Simulator {
             name_draft: self.name_draft.clone(),
             server_muted: self.server_muted,
             voice_mode: self.voice_mode.clone(),
+            choice: self.asking.map(|question| {
+                question.choice(
+                    snapshot,
+                    &self.settings_shown(),
+                    question.kept(&self.answers),
+                )
+            }),
+            answers: self.shown_answers(snapshot),
+            clear_after: self.clear_after,
+            server_profile: self.route_before(pages::CHOOSE_PROFILE)
+                == Some(pages::SERVER_PROFILE_PAGE),
+            event_place: self.event_place.clone(),
             saved: self.saved.clone(),
             request: self.request.clone(),
             search: Some(self.search.clone()),
@@ -763,7 +788,11 @@ impl Simulator {
             form: Some(self.form.clone()),
             renaming: self.renaming.clone(),
             friend_query: self.friend_query.clone(),
-            person: self.person.clone(),
+            person: self.person.clone().or_else(|| {
+                (self.route() == Some(pages::MENU))
+                    .then(|| self.pressed_author())
+                    .flatten()
+            }),
             hides_role_mentions: self.controls.is_off("inbox.filter.roles"),
             hides_indirect_mentions: self.controls.is_off("inbox.filter.indirect"),
             pressed: self.pressed.clone(),
@@ -883,6 +912,13 @@ impl Simulator {
 
         if !self.slid.is_empty() {
             show_slid(&mut tree, &self.slid);
+        }
+
+        if is_laid_over(stop.screen.route)
+            && let Some(under) = &self.under_sheet
+            && let Some(laid) = lay_over(under, &tree)
+        {
+            tree = laid;
         }
 
         self.pages =
@@ -1044,6 +1080,14 @@ impl Simulator {
             self.held_channel = self.channel_for(screen.route);
         }
 
+        self.under_sheet = if is_laid_over(screen.route) {
+            self.built_frame()
+                .filter(|frame| screen.route != CLEAR || frame.route == STATUS)
+                .map(|frame| frame.tree)
+        } else {
+            None
+        };
+
         while app::page_open() && app::back() {}
         self.stops += 1;
         let stop = Stop {
@@ -1140,10 +1184,12 @@ impl Simulator {
         };
 
         let mut dead = None;
+        let is_over = self.route().is_some_and(is_laid_over);
 
         for id in nodes {
+            let id = if is_over { recorded_id(*id) } else { *id };
             let mut above = Vec::new();
-            let Some(node) = locate(&tree, i64::from(*id), &mut above) else {
+            let Some(node) = locate(&tree, i64::from(id), &mut above) else {
                 continue;
             };
             above.reverse();
@@ -1180,7 +1226,7 @@ impl Simulator {
                 self.touch_row(&pressed);
             }
 
-            if self.deliver_press(*id, event) {
+            if self.deliver_press(id, event) {
                 return true;
             }
 
@@ -1523,6 +1569,81 @@ impl Simulator {
         }
     }
 
+    fn shown_answers(&self, snapshot: &Snapshot) -> Vec<(String, String)> {
+        let route = self.route().unwrap_or_default();
+        let mut answers = choices::answers(route, snapshot, &self.settings_shown());
+        answers.extend(
+            self.answers
+                .iter()
+                .map(|(control, shown)| ((*control).to_owned(), shown.clone())),
+        );
+
+        if route == pages::STATUS && self.clear_after + 1 < CLEAR_AFTER.len() {
+            let clock = Clock {
+                now_ms: self.now_ms as i64,
+                offset_minutes: self.offset_minutes,
+            };
+            answers.push((
+                pages::CLEAR_ROW.to_owned(),
+                clear_name(&clock, self.clear_after),
+            ));
+        }
+
+        answers
+    }
+
+    fn route_before(&self, route: &str) -> Option<&'static str> {
+        let place = self
+            .stack
+            .iter()
+            .rposition(|stop| stop.screen.route == route)?;
+
+        Some(self.stack.get(place.checked_sub(1)?)?.screen.route)
+    }
+
+    fn answer(&mut self, picked: &str) {
+        let Some(question) = self.asking.take() else {
+            return;
+        };
+        self.back();
+
+        match question.outcome(picked) {
+            Outcome::Setting(field, value) => {
+                self.change_setting(field, value);
+
+                if self.route() == Some(COMMUNITY) {
+                    self.save_settings();
+                }
+            }
+            Outcome::Kept(control, shown) => {
+                self.answers.insert(control, shown);
+            }
+        }
+    }
+
+    fn act_on_profile(&mut self, row: MenuRow) {
+        let person = self.person.clone().or_else(|| self.pressed_author());
+        self.back();
+        let Some(person) = person else {
+            return;
+        };
+        let path = format!("/users/@me/relationships/{person}");
+
+        match row {
+            MenuRow::Link => self.copy(&format!("https://discord.com/users/{person}")),
+            MenuRow::Info => {
+                let user = self.client.users.get(&person).cloned().unwrap_or_default();
+                self.copy(&user.to_string());
+            }
+            MenuRow::Ignore => {
+                self.discord_request("PUT", &format!("{path}/ignore"), &Value::Null);
+            }
+            MenuRow::Block => {
+                self.discord_request("PUT", &path, &json!({ "type": BLOCKED }));
+            }
+        }
+    }
+
     fn write_page(&mut self, field: Field, text: &str) {
         match field {
             Field::Browse => text.clone_into(&mut self.browse_query),
@@ -1638,6 +1759,32 @@ impl Simulator {
                     &json!({ "muted": self.server_muted }),
                 );
             }
+            Errand::Ask(question) => {
+                self.asking = Some(question);
+                self.open(question.page());
+            }
+            Errand::Answer(picked) => self.answer(&picked),
+            Errand::ClearAfter(place) => self.clear_after = place,
+            Errand::ChooseProfile(server) => {
+                self.back();
+                self.swap(if server {
+                    pages::SERVER_PROFILE_PAGE
+                } else {
+                    pages::PROFILE
+                });
+            }
+            Errand::MoveTo(category) => {
+                self.back();
+                self.change_setting("parent_id", json!(category));
+            }
+            Errand::AuditAction(action) => {
+                self.back();
+                self.back();
+                self.answers.insert(pages::AUDIT_CHIP, action);
+            }
+            Errand::EventPlace(place) => self.event_place = Some(place),
+            Errand::CopyText(text) => self.copy(text),
+            Errand::ProfileMenu(row) => self.act_on_profile(row),
             Errand::ResetSorting => self.controls.choose(SORTING, SORTING),
             Errand::SaveColor => {
                 self.back();
@@ -3425,7 +3572,7 @@ impl Simulator {
         let guild = self.client.guilds.get(SERVER_ID);
 
         match self.route() {
-            Some(CHANNEL) => self
+            Some(CHANNEL | CHANNEL_CATEGORY | CHANNEL_PERMISSIONS) => self
                 .client
                 .channels
                 .get(&self.managing.channel)
@@ -3483,7 +3630,7 @@ impl Simulator {
     fn save_settings(&mut self) {
         let changes = Value::Object(std::mem::take(&mut self.managing.changes));
         let path = match self.route() {
-            Some(CHANNEL) => format!("/channels/{}", self.managing.channel),
+            Some(CHANNEL | CHANNEL_PERMISSIONS) => format!("/channels/{}", self.managing.channel),
             Some(ROLE | PERMISSIONS) => {
                 format!("/guilds/{SERVER_ID}/roles/{}", self.managing.role)
             }

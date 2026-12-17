@@ -110,7 +110,7 @@
 ---@field advance? any
 ---@field advanceLine? any
 ---@field after? any
----@field align? string seen on flow, view
+---@field align? string seen on flow, popover, view
 ---@field alignment? string seen on rive
 ---@field all? any
 ---@field allowFontScaling? boolean seen on text
@@ -150,7 +150,7 @@
 ---@field backPreview? any
 ---@field backdrop? any
 ---@field backdropBlur? any
----@field background? string seen on image, sheet, stack, text, view
+---@field background? string seen on image, list, popover, sheet, stack, text, view
 ---@field backgroundGradient? table seen on stack, view
 ---@field backgroundGradientAxis? string seen on stack, view
 ---@field backgroundInsetY? any
@@ -178,13 +178,13 @@
 ---@field blur? table seen on stack, view
 ---@field blurSpread? any
 ---@field bold? any
----@field borderColor? string seen on stack, text, view
+---@field borderColor? string seen on popover, stack, text, view
 ---@field borderCurve? string seen on image, stack, view
 ---@field borderLeft? any
 ---@field borderOffGrid? any
 ---@field borderSides? table seen on view
 ---@field borderStyle? any
----@field borderWidth? number seen on stack, text, view
+---@field borderWidth? number seen on popover, stack, text, view
 ---@field bottom? any
 ---@field bottomAvoid? any
 ---@field bottomOffset? any
@@ -213,7 +213,7 @@
 ---@field chrome? any
 ---@field circle? any
 ---@field clamp? any
----@field clickableImage? any
+---@field clickableImage? boolean seen on view
 ---@field clip? boolean seen on flow, stack, view
 ---@field clipOutline? table seen on image, stack, view
 ---@field close? any
@@ -256,7 +256,7 @@
 ---@field disallowInterruption? any
 ---@field dismiss? any
 ---@field dismissDrag? any
----@field dismissLabel? string seen on sheet
+---@field dismissLabel? string seen on popover, sheet
 ---@field dismissShare? any
 ---@field dismissible? boolean seen on sheet
 ---@field dismissing? any
@@ -270,7 +270,7 @@
 ---@field dragLocked? any
 ---@field dragOffset? any
 ---@field dragScale? any
----@field dragToSelect? any
+---@field dragToSelect? table seen on popover
 ---@field draggable? any
 ---@field dragging? any
 ---@field drags? any
@@ -294,7 +294,7 @@
 ---@field edge? any
 ---@field edgeCover? any
 ---@field edgeEndInset? number seen on list
----@field edgeInset? any
+---@field edgeInset? number seen on popover
 ---@field edgeInsetLeft? any
 ---@field edgeShare? number seen on list
 ---@field edgesOver? any
@@ -325,7 +325,7 @@
 ---@field exitEnd? any
 ---@field exitRevive? any
 ---@field expandSeq? any
----@field expanded? any
+---@field expanded? boolean seen on sheet
 ---@field expandedRest? any
 ---@field extend? any
 ---@field factor? any
@@ -389,7 +389,7 @@
 ---@field fullscreen? any
 ---@field gap? number seen on flow, view
 ---@field gapX? number seen on flow, view
----@field gapY? any
+---@field gapY? number seen on flow
 ---@field generation? any
 ---@field gestureExclusion? any
 ---@field gestureRelations? any
@@ -410,7 +410,7 @@
 ---@field handle? any
 ---@field handleColor? string seen on sheet
 ---@field handleHidden? any
----@field handleOverlay? any
+---@field handleOverlay? boolean seen on sheet
 ---@field haptic? any
 ---@field haptics? any
 ---@field hardwareEnterSubmits? boolean seen on input
@@ -533,7 +533,7 @@
 ---@field looping? boolean seen on player
 ---@field maintainVisibleContentPosition? any
 ---@field mana? boolean seen on sheet
----@field margin? table seen on flow, image, input, scroll, stack, swipeFill, text, view
+---@field margin? table seen on flow, hscroll, image, input, scroll, stack, swipeFill, text, view
 ---@field marginAuto? any
 ---@field markdownPreviewEnabled? boolean seen on input
 ---@field marker? any
@@ -559,7 +559,7 @@
 ---@field minHeight? number|string seen on input, stack, text, view
 ---@field minHeightHold? any
 ---@field minTrackTint? string seen on slider
----@field minWidth? number|string seen on input, stack, text, view
+---@field minWidth? number|string seen on input, popover, stack, text, view
 ---@field mirror? any
 ---@field mirrored? any
 ---@field modal? any
@@ -576,7 +576,7 @@
 ---@field mux? any
 ---@field name? any
 ---@field nativeFade? any
----@field nativeFrame? boolean seen on stack
+---@field nativeFrame? boolean seen on list, stack
 ---@field nativeID? string seen on stack, view
 ---@field nativeRecyclerRows? any
 ---@field nativeStroke? any
@@ -584,7 +584,7 @@
 ---@field navigate? any
 ---@field nestedLongPress? any
 ---@field noCache? any
----@field noCollection? boolean seen on list
+---@field noCollection? boolean seen on list, view
 ---@field noExtractUi? boolean seen on input
 ---@field noPressHold? boolean seen on stack, view
 ---@field notKeyboardFocusable? any
@@ -593,16 +593,16 @@
 ---@field oblique? any
 ---@field off? any
 ---@field offscreenAlpha? any
----@field offset? any
+---@field offset? number seen on popover
 ---@field offsetKey? any
 ---@field offsetX? any
 ---@field offsetY? any
 ---@field offsets? any
----@field on? table seen on hscroll, image, input, list, navigator, player, scroll, sheet, slider, stack, text, view
+---@field on? table seen on hscroll, image, input, list, navigator, player, popover, scroll, sheet, slider, stack, text, view
 ---@field onTint? any
 ---@field once? any
 ---@field onto? any
----@field opacity? number seen on image, stack, text, view
+---@field opacity? number seen on image, popover, stack, text, view
 ---@field opacityKeyframes? any
 ---@field open? any
 ---@field openSpring? any
@@ -621,7 +621,7 @@
 ---@field overshootFriction? any
 ---@field own? any
 ---@field ownCurve? any
----@field padding? table seen on flow, input, list, scroll, stack, text, view
+---@field padding? table seen on flow, input, list, popover, scroll, stack, text, view
 ---@field paddingBox? boolean seen on image, scroll, stack, swipeFill, view
 ---@field page? table seen on hscroll
 ---@field pageDrag? any
@@ -672,7 +672,7 @@
 ---@field placeholder? string seen on image, input
 ---@field placeholderColor? string seen on input
 ---@field placeholderPool? any
----@field placement? any
+---@field placement? string seen on popover
 ---@field platformText? boolean seen on input, text
 ---@field play? any
 ---@field playFinished? any
@@ -690,7 +690,7 @@
 ---@field popped? any
 ---@field portal? any
 ---@field portalKey? table seen on stack
----@field portalSlot? table seen on hscroll, stack, view
+---@field portalSlot? table seen on hscroll, popover, scroll, stack, view
 ---@field position? any
 ---@field positions? any
 ---@field poster? string seen on player
@@ -720,7 +720,7 @@
 ---@field px? any
 ---@field quietTextChanges? any
 ---@field radial? any
----@field radius? number seen on image, stack, text, view
+---@field radius? number seen on image, popover, stack, text, view
 ---@field radiusBottomLeft? number seen on stack, view
 ---@field radiusBottomRight? number seen on stack, view
 ---@field radiusTopLeft? number seen on sheet, stack, view
@@ -729,7 +729,7 @@
 ---@field range? any
 ---@field rangeInsets? table seen on list
 ---@field reach? any
----@field readerLock? string seen on sheet
+---@field readerLock? string seen on popover, sheet
 ---@field ready? any
 ---@field rearm? any
 ---@field rects? any
@@ -775,7 +775,7 @@
 ---@field rotation? number seen on image, view
 ---@field round? any
 ---@field roundBitmap? boolean seen on image
----@field roundEachCell? any
+---@field roundEachCell? boolean seen on list
 ---@field roundEachLine? any
 ---@field roundLineHeights? any
 ---@field row? any
@@ -806,7 +806,7 @@
 ---@field runsUnderKeyboard? any
 ---@field runsUnderNavBar? boolean seen on scroll
 ---@field scale? string seen on image
----@field scaleFactor? number seen on image, stack, view
+---@field scaleFactor? number seen on image, popover, stack, view
 ---@field scaleKeyframes? any
 ---@field scaleX? number seen on stack
 ---@field scaleY? number seen on stack
@@ -814,7 +814,7 @@
 ---@field screenAnimation? any
 ---@field screenEnd? any
 ---@field screenStart? any
----@field scrim? any
+---@field scrim? string seen on popover
 ---@field scrimColor? string seen on sheet
 ---@field scrimOpacity? number seen on sheet
 ---@field scrimTap? any
@@ -849,12 +849,12 @@
 ---@field setSelectionFormat? any
 ---@field settle? any
 ---@field shaderSource? any
----@field shadow? table seen on stack, view
+---@field shadow? table seen on popover, stack, view
 ---@field shadowOutset? any
 ---@field sharedPresenter? any
 ---@field sharpness? any
 ---@field sheetClear? any
----@field sheetClip? any
+---@field sheetClip? boolean seen on sheet
 ---@field sheetFooterRidesKeyboard? any
 ---@field sheetKeyboardCovers? any
 ---@field sheetLayer? string seen on stack
@@ -865,7 +865,7 @@
 ---@field sheetPreventDismiss? any
 ---@field shift? any
 ---@field showing? any
----@field shrink? boolean seen on text, view
+---@field shrink? boolean seen on scroll, text, view
 ---@field sidewaysTo? any
 ---@field singleLine? boolean seen on text
 ---@field size? any
@@ -1011,7 +1011,7 @@
 ---@field videoTracks? any
 ---@field view? any
 ---@field viewModelInstance? string seen on rive
----@field viewMotion? table seen on hscroll, input, list, scroll, stack, view
+---@field viewMotion? table seen on hscroll, input, list, popover, scroll, stack, view
 ---@field viewRoundUp? any
 ---@field viewport? any
 ---@field visibility? any
@@ -1035,7 +1035,7 @@
 ---@field windowDrag? any
 ---@field windowOverlay? table seen on stack
 ---@field windowSize? any
----@field worklet? table seen on image, list, scroll, stack, swipeFill, text, view
+---@field worklet? table seen on image, list, popover, scroll, stack, swipeFill, text, view
 ---@field wrapAround? any
 ---@field wrapText? any
 ---@field wrapToEdge? any

@@ -1,9 +1,12 @@
 use std::collections::BTreeSet;
 
+use crate::compose::{Composer, all, children, id_of, prop};
 use crate::ink;
 use crate::node::{Node, Prop, node};
 use crate::snapshot::{Channel, Server, Snapshot};
+use serde_json::Value;
 
+const SUGGESTIONS: &str = "Join communities";
 const MUTED_OPACITY: f64 = 0.3;
 pub const SERVER_ID: &str = "1575508337838006282";
 
@@ -257,12 +260,9 @@ pub fn rail_item(server: &Server, selected: bool) -> Node {
         .with(mark)
 }
 
-pub fn add_server() -> Node {
-    let plus = icon("ic_mana_circle_plus", 24.0, ink::SUBTLE);
-
+fn rail_tile(label: &str, mark: Node) -> Node {
     node("stack")
-        .set("accessibilityId", "navigation.add_server")
-        .set("accessibilityLabel", "Add a Server")
+        .set("accessibilityLabel", label)
         .set("accessibilitySelected", false)
         .set("height", 60.0)
         .set("width", 72.0)
@@ -277,6 +277,68 @@ pub fn add_server() -> Node {
                 .set("justify", "center")
                 .set("background", ink::TILE)
                 .set("radius", 12.0)
-                .with(plus),
+                .with(mark),
         )
+}
+
+pub fn rail_top() -> [Node; 3] {
+    let divider = node("view")
+        .set("direction", "row")
+        .set("align", "stretch")
+        .set("margin", [0.0, 6.0, 0.0, 6.0])
+        .set("padding", [12.0, 0.0, 12.0, 0.0])
+        .set("width", 72.0)
+        .with(
+            node("view")
+                .set("background", ink::RAIL_DIVIDER)
+                .set("height", 1.0)
+                .set("width", "fill"),
+        );
+
+    [
+        rail_tile("Direct Messages", icon("ic_mana_chat", 24.0, ink::SUBTLE))
+            .set("accessibilityId", "navigation.messages"),
+        rail_tile("Favorites", icon("ic_mana_star", 24.0, ink::SUBTLE)),
+        divider,
+    ]
+}
+
+pub fn add_server() -> Node {
+    rail_tile(
+        "Add a Server",
+        icon("ic_mana_circle_plus", 24.0, ink::SUBTLE),
+    )
+    .set("accessibilityId", "navigation.add_server")
+}
+
+impl Composer<'_> {
+    pub fn add_server_page(&mut self) {
+        let tree = self.tree;
+        let Some(list) = all(tree, &|node| {
+            node["kind"] == "list" && !all(node, &is_suggestions_header).is_empty()
+        })
+        .pop() else {
+            return;
+        };
+        let Some(first) = children(list).next() else {
+            return;
+        };
+
+        for holder in all(first, &|node| children(node).any(is_suggestions_header)) {
+            let kept: Vec<i32> = children(holder)
+                .filter(|part| !is_suggestions_header(part))
+                .filter_map(id_of)
+                .collect();
+
+            if let Some(id) = id_of(holder) {
+                self.writer.children(id, &kept);
+            }
+        }
+
+        self.fill(list, id_of(first).into_iter().collect(), &[]);
+    }
+}
+
+fn is_suggestions_header(node: &Value) -> bool {
+    children(node).any(|part| prop(part, "text") == SUGGESTIONS)
 }

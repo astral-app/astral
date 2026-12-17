@@ -1,6 +1,7 @@
 use serde_json::{Map, Value, json};
 
 use crate::controls::{self, Controls};
+use crate::pages;
 use crate::routes::{Pressed, id_of, listens};
 
 pub const SERVER: &str = "server";
@@ -13,6 +14,8 @@ pub const PERMISSIONS: &str = "server.permissions";
 pub const MEMBERS: &str = "server.members";
 pub const ROLE_MEMBERS: &str = "server.role.members";
 pub const ROLE_COLOR: &str = "server.role.color";
+pub const CHANNEL_CATEGORY: &str = "server.channel.category";
+pub const CHANNEL_PERMISSIONS: &str = "server.channel.permissions";
 pub const MODERATION: &str = "server.moderation";
 
 const EVERYONE: &str = "role-everyone";
@@ -257,6 +260,13 @@ pub fn deed(route: &str, pressed: &Pressed<'_>, values: &Value) -> Option<Deed> 
         "role-style" => Some(Deed::Open("server.role.style")),
         "role-color" => Some(Deed::Open(ROLE_COLOR)),
         "tab-settings" => Some(Deed::Open("server.settings")),
+        "Linked Roles" if route == SERVER => Some(Deed::Open("linked.roles")),
+        "Create Event" if route == SERVER => Some(Deed::Open(pages::EVENT)),
+        "Edit Per-server Profile" if route == SERVER => {
+            Some(Deed::Open(pages::SERVER_PROFILE_PAGE))
+        }
+        "Channel Permissions" if route == CHANNEL => Some(Deed::Open(CHANNEL_PERMISSIONS)),
+        "Category" if route == CHANNEL => Some(Deed::Open(CHANNEL_CATEGORY)),
         "Mark As Read" => Some(Deed::MarkRead),
         "Copy Server ID" => Some(Deed::CopyId),
         "Copy Server Icon Image Link" => Some(Deed::CopyIcon),

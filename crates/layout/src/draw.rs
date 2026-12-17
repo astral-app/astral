@@ -872,13 +872,26 @@ impl<'a> Walk<'a> {
         }
     }
 
+    fn on_screen(&self, frame: Frame, scroller: Option<usize>) -> Frame {
+        let [mut x, mut y, width, height] = frame;
+        let mut inside = scroller;
+
+        while let Some(area) = inside.and_then(|index| self.drawing.scrollers.get(index)) {
+            x += area.viewport[0] - area.offset[0];
+            y += area.viewport[1] - area.offset[1];
+            inside = area.parent;
+        }
+
+        [x, y, width, height]
+    }
+
     fn node(&mut self, tree: &'a Tree, path: &str, parent: &Space, held: &Held) {
         let Some(&frame) = self.frames.get(path).filter(|_| !is_hidden(tree)) else {
             return;
         };
 
         if presentation::is_popover(tree) {
-            let anchor = parent.frame();
+            let anchor = self.on_screen(parent.frame(), held.scroller);
             let screen = self.frames.get("").copied().unwrap_or_default();
             let [x, y] = presentation::beside(tree, anchor, [frame[2], frame[3]], screen);
             let place = [x, y, frame[2], frame[3]];
