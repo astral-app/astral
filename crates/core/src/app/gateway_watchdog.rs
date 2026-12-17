@@ -70,7 +70,7 @@ pub fn inbound(message: &str) {
     let went_live = with_watchdog(|watchdog| {
         let before = watchdog.stage;
         watchdog.inbound(message.as_bytes(), now());
-        before == Stage::Identifying && watchdog.stage == Stage::Live
+        matches!(before, Stage::Hello | Stage::Identifying) && watchdog.stage == Stage::Live
     });
 
     if went_live {
@@ -82,6 +82,14 @@ pub fn inbound(message: &str) {
 
 pub fn outbound(message: &str) {
     with_watchdog(|watchdog| watchdog.outbound(message.as_bytes(), now()));
+}
+
+pub fn request_new_session() {
+    with_watchdog(Watchdog::request_new_session);
+}
+
+pub fn take_invalid_session() -> bool {
+    with_watchdog(Watchdog::take_invalid_session)
 }
 
 pub fn foreground() {

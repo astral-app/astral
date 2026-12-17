@@ -78,7 +78,7 @@ pub extern "C" fn AstralRestartGatewaySession() {
         return;
     }
 
-    gateway(|gateway| gateway.invalidate_after_hello = true);
+    app::request_new_gateway_session();
     let nothing: *mut AnyObject = core::ptr::null_mut();
     let _: () = unsafe { msg_send![&*task, cancelWithCloseCode: GOING_AWAY, reason: nothing] };
     app::developer_log("network filter: closed the gateway so it reconnects with the new settings");

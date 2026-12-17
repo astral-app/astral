@@ -1171,6 +1171,14 @@ pub fn process_outgoing_gateway(message: &str) -> Option<String> {
     crate::lua::host::outgoing::process_outgoing_gateway(message.as_bytes())
 }
 
+pub fn request_new_gateway_session() {
+    gateway_watchdog::request_new_session();
+}
+
+pub fn take_invalid_gateway_session() -> bool {
+    gateway_watchdog::take_invalid_session()
+}
+
 pub fn process_gateway_message(message: &str) -> Option<String> {
     gateway_watchdog::inbound(message);
     crate::lua::host::events::process_gateway_message(message.as_bytes())

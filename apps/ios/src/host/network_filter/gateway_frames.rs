@@ -140,19 +140,10 @@ pub(super) fn is_gateway_task(task: *mut AnyObject) -> bool {
         && current_task().is_some_and(|current| Retained::as_ptr(&current).cast_mut() == task)
 }
 
-pub(super) fn invalidate_after_hello(task: *mut AnyObject) {
-    let current = is_gateway_task(task);
-    let invalidate = gateway(|gateway| {
-        let due = gateway.invalidate_after_hello && current && gateway.readable;
+pub(super) fn invalidate_resumed_session(task: *mut AnyObject) {
+    let readable = gateway(|gateway| gateway.readable).unwrap_or(false);
 
-        if due {
-            gateway.invalidate_after_hello = false;
-        }
-
-        due
-    });
-
-    if invalidate == Some(true) {
+    if readable && is_gateway_task(task) && app::take_invalid_gateway_session() {
         queue_injected(INVALID_SESSION.into());
         app::developer_log(NEW_SESSION_LOG);
     }

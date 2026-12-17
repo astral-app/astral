@@ -25,9 +25,17 @@ pub enum Stall {
     Silent,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Handshake {
+    Identify,
+    Resume,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Watchdog {
     pub stage: Stage,
+    handshake: Option<Handshake>,
+    wants_new_session: bool,
     heartbeat_ms: u64,
     stage_since: u64,
     last_inbound: u64,
@@ -75,6 +83,8 @@ impl Watchdog {
     pub const fn new() -> Watchdog {
         Watchdog {
             stage: Stage::Closed,
+            handshake: None,
+            wants_new_session: false,
             heartbeat_ms: 0,
             stage_since: 0,
             last_inbound: 0,
@@ -94,10 +104,14 @@ impl Watchdog {
                 self.heartbeat_ms = number_after(frame, b"\"heartbeat_interval\":")
                     .and_then(|interval| u64::try_from(interval).ok())
                     .unwrap_or_default();
-                self.enter(Stage::Hello, now_ms);
+                if self.stage == Stage::Identifying {
+                    self.stage_since = now_ms;
+                } else {
+                    self.enter(Stage::Hello, now_ms);
+                }
             }
             Some(DISPATCH)
-                if self.stage == Stage::Identifying
+                if matches!(self.stage, Stage::Hello | Stage::Identifying)
                     && (dispatch_named(frame, b"READY") || dispatch_named(frame, b"RESUMED")) =>
             {
                 self.enter(Stage::Live, now_ms);
@@ -110,9 +124,28 @@ impl Watchdog {
     }
 
     pub fn outbound(&mut self, frame: &[u8], now_ms: u64) {
-        if matches!(opcode(frame), Some(IDENTIFY | RESUME)) {
-            self.enter(Stage::Identifying, now_ms);
-        }
+        let handshake = match opcode(frame) {
+            Some(IDENTIFY) => Handshake::Identify,
+            Some(RESUME) => Handshake::Resume,
+            _ => return,
+        };
+
+        self.handshake = Some(handshake);
+        self.enter(Stage::Identifying, now_ms);
+    }
+
+    pub fn request_new_session(&mut self) {
+        self.wants_new_session = true;
+        self.handshake = None;
+    }
+
+    pub fn take_invalid_session(&mut self) -> bool {
+        let Some(handshake) = self.handshake.filter(|_| self.wants_new_session) else {
+            return false;
+        };
+
+        self.wants_new_session = false;
+        handshake == Handshake::Resume
     }
 
     pub fn foregrounded(&mut self, now_ms: u64) {
@@ -124,7 +157,7 @@ impl Watchdog {
     }
 
     pub fn restarted(&mut self) {
-        *self = Watchdog::default();
+        self.stage = Stage::Closed;
     }
 
     fn silence_allowed(&self) -> u64 {

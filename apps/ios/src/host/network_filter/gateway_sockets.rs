@@ -13,7 +13,7 @@ use crate::runtime::shared::Sendable;
 use super::discord_requests::global;
 
 use super::gateway_frames::{
-    gateway_message, invalidate_after_hello, is_gateway_task, next_injected, text_message,
+    gateway_message, invalidate_resumed_session, is_gateway_task, next_injected, text_message,
     transcoded, transcoding, web_socket_message, with_staff_ready,
 };
 
@@ -72,7 +72,7 @@ pub(super) unsafe extern "C-unwind" fn receive(
         handler.call((pointer_of(forwarded.as_ref()), error));
 
         if error.is_null() {
-            invalidate_after_hello(pointer_of(task.as_ref()));
+            invalidate_resumed_session(pointer_of(task.as_ref()));
         }
     });
     unsafe { original(this, selector, Some(&forward)) };

@@ -1,5 +1,3 @@
-use std::sync::atomic::Ordering;
-
 use astral_core::app;
 use jni::JNIEnv;
 use jni::errors::Result;
@@ -9,7 +7,7 @@ use crate::runtime::bridge::log;
 use crate::runtime::{java, reflection};
 
 use super::delivery::{deliver_invalid_session, dispatch_binary};
-use super::{GOING_AWAY, INVALID_SESSION, INVALIDATE_AFTER_HELLO, has_stream, snapshot};
+use super::{GOING_AWAY, INVALID_SESSION, has_stream, snapshot};
 
 pub fn dispatch_local(env: &mut JNIEnv, message: &str) -> bool {
     let Some(current) = snapshot() else {
@@ -147,7 +145,7 @@ pub fn restart(env: &mut JNIEnv) {
         return;
     }
 
-    INVALIDATE_AFTER_HELLO.store(true, Ordering::Release);
+    app::request_new_gateway_session();
 
     match close(env, current.socket.as_obj()) {
         Ok(()) => log("Closed the gateway so it reconnects with the new settings"),
