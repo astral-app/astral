@@ -50,9 +50,15 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: model-checking/kani-github-action@f838096619a707b0f6b2118cf435eaccfa33e51f
-        with:
-          working-directory: crates/base/proofs
+      - name: Install Kani
+        run: |
+          rustup toolchain install stable --profile minimal
+          cargo +stable install --locked kani-verifier --version 0.68.0
+          cargo kani setup
+
+      - name: Prove the cursor
+        working-directory: crates/base/proofs
+        run: cargo kani
 
   fuzz:
     name: Fuzz ${{ matrix.target }}
@@ -236,6 +242,7 @@ jobs:
           CFLAGS: -fsanitize=hwaddress
           CXXFLAGS: -fsanitize=hwaddress
           HWASAN_OPTIONS: abort_on_error=1
+          CARGO_PROFILE_DEV_PANIC: unwind
         run: cargo test -Zbuild-std --target aarch64-unknown-linux-gnu -p astral-core --test core -- --test-threads 2
 
   blaze:
