@@ -29,6 +29,7 @@ pub const DISPLAY_KEYS: [&str; 13] = [
 const MIN_BINARY_MATCH: usize = 6;
 const MIN_KEPT_PREFIX: usize = 12;
 const MAX_UNIT_LETTERS: usize = 3;
+const LABEL_JOINT: &str = ", ";
 const MIN_WORD: usize = 4;
 const MIN_SUBSTRING_PIECE: usize = 3;
 const MAX_NAME_LENGTH: usize = 24;
@@ -45,6 +46,7 @@ const FILLER: [&str; 12] = [
 
 pub struct TextPolicy {
     keep: BTreeSet<String>,
+    official: BTreeSet<String>,
     interface: Vec<u8>,
     known: HashMap<String, bool>,
 }
@@ -61,9 +63,15 @@ impl TextPolicy {
     pub fn new(keep: BTreeSet<String>, interface: Vec<u8>) -> Self {
         Self {
             keep,
+            official: BTreeSet::new(),
             interface,
             known: HashMap::new(),
         }
+    }
+
+    pub fn with_official(mut self, official: impl IntoIterator<Item = String>) -> Self {
+        self.official = official.into_iter().collect();
+        self
     }
 
     fn in_interface(&mut self, text: &str) -> bool {
@@ -83,6 +91,16 @@ impl TextPolicy {
     }
 
     pub fn allowed(&mut self, text: &str) -> bool {
+        self.allowed_whole(text)
+            || (text.contains(LABEL_JOINT)
+                && text.split(LABEL_JOINT).all(|part| self.allowed_whole(part)))
+    }
+
+    fn allowed_whole(&mut self, text: &str) -> bool {
+        if self.official.contains(text.trim()) {
+            return true;
+        }
+
         let letters_only: String = text
             .chars()
             .filter(|character| {
@@ -163,13 +181,45 @@ fn fake(original: &str, index: usize) -> String {
     format!("{leading}{fake}{trailing}")
 }
 
+fn whole_word(text: &str, start: usize, end: usize) -> bool {
+    let joins = |edge: Option<char>| edge.is_some_and(|edge| edge.is_ascii_alphanumeric());
+    let word = &text[start..end];
+    let before = text[..start].chars().next_back();
+    let after = text[end..].chars().next();
+
+    !(joins(before) && joins(word.chars().next())
+        || joins(after) && joins(word.chars().next_back()))
+}
+
+pub fn finds_word(text: &str, word: &str) -> bool {
+    text.match_indices(word)
+        .any(|(start, found)| whole_word(text, start, start + found.len()))
+}
+
+fn replace_words(text: &str, private: &str, public: &str) -> String {
+    let mut replaced = String::with_capacity(text.len());
+    let mut copied = 0;
+
+    for (start, found) in text.match_indices(private) {
+        if whole_word(text, start, start + found.len()) {
+            replaced.push_str(&text[copied..start]);
+            replaced.push_str(public);
+            copied = start + found.len();
+        }
+    }
+
+    replaced.push_str(&text[copied..]);
+    replaced
+}
+
 pub struct Pieces {
+    own: BTreeSet<String>,
     exact: BTreeMap<String, String>,
     ordered: Vec<(String, String)>,
 }
 
 impl Pieces {
-    pub fn new(private: BTreeSet<String>) -> Self {
+    pub fn new(private: BTreeSet<String>, own: BTreeSet<String>) -> Self {
         let exact: BTreeMap<String, String> = private
             .into_iter()
             .enumerate()
@@ -185,11 +235,15 @@ impl Pieces {
             .filter(|(private, _)| private.chars().count() >= MIN_SUBSTRING_PIECE)
             .collect();
         ordered.sort_by_key(|(private, _)| std::cmp::Reverse(private.len()));
-        Self { exact, ordered }
+        Self {
+            own,
+            exact,
+            ordered,
+        }
     }
 
     pub fn apply(&self, key: &str, text: &str) -> String {
-        if !DISPLAY_KEYS.contains(&key) {
+        if !DISPLAY_KEYS.contains(&key) || self.own.contains(text) {
             return text.to_owned();
         }
 
@@ -200,10 +254,14 @@ impl Pieces {
         let mut replaced = text.to_owned();
 
         for (private, public) in &self.ordered {
-            replaced = replaced.replace(private.as_str(), public);
+            replaced = replace_words(&replaced, private, public);
         }
 
         replaced
+    }
+
+    pub fn owns(&self, text: &str) -> bool {
+        self.own.contains(text)
     }
 
     pub fn replacements(&self) -> impl Iterator<Item = (&String, &String)> {

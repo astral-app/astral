@@ -1,4 +1,5 @@
 mod bridge;
+mod controls;
 mod device;
 mod library;
 mod pictures;

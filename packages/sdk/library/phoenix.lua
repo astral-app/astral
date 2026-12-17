@@ -150,7 +150,7 @@
 ---@field backPreview? any
 ---@field backdrop? any
 ---@field backdropBlur? any
----@field background? string seen on image, sheet, stack, view
+---@field background? string seen on image, sheet, stack, text, view
 ---@field backgroundGradient? table seen on stack, view
 ---@field backgroundGradientAxis? string seen on stack, view
 ---@field backgroundInsetY? any
@@ -178,13 +178,13 @@
 ---@field blur? table seen on stack, view
 ---@field blurSpread? any
 ---@field bold? any
----@field borderColor? string seen on stack, view
+---@field borderColor? string seen on stack, text, view
 ---@field borderCurve? string seen on image, stack, view
 ---@field borderLeft? any
 ---@field borderOffGrid? any
 ---@field borderSides? table seen on view
 ---@field borderStyle? any
----@field borderWidth? number seen on stack, view
+---@field borderWidth? number seen on stack, text, view
 ---@field bottom? any
 ---@field bottomAvoid? any
 ---@field bottomOffset? any
@@ -385,10 +385,10 @@
 ---@field fromStart? any
 ---@field fullBasis? boolean seen on text, view
 ---@field fullResolution? string seen on image
----@field fullScreenBack? any
+---@field fullScreenBack? boolean seen on view
 ---@field fullscreen? any
 ---@field gap? number seen on flow, view
----@field gapX? number seen on view
+---@field gapX? number seen on flow, view
 ---@field gapY? any
 ---@field generation? any
 ---@field gestureExclusion? any
@@ -406,7 +406,7 @@
 ---@field gridOrigin? any
 ---@field group? any
 ---@field groups? any
----@field hairline? any
+---@field hairline? boolean seen on stack
 ---@field handle? any
 ---@field handleColor? any
 ---@field handleHidden? any
@@ -577,7 +577,7 @@
 ---@field name? any
 ---@field nativeFade? any
 ---@field nativeFrame? boolean seen on stack
----@field nativeID? string seen on stack
+---@field nativeID? string seen on stack, view
 ---@field nativeRecyclerRows? any
 ---@field nativeStroke? any
 ---@field navScrimColor? any
@@ -625,7 +625,7 @@
 ---@field paddingBox? boolean seen on image, scroll, stack, swipeFill, view
 ---@field page? table seen on hscroll
 ---@field pageDrag? any
----@field pageInterval? any
+---@field pageInterval? boolean seen on hscroll
 ---@field pageRelease? any
 ---@field pageScroll? any
 ---@field pageSelect? any
@@ -644,7 +644,7 @@
 ---@field panel? boolean seen on sheet
 ---@field panelBack? any
 ---@field paragraphDirections? boolean seen on text
----@field paragraphs? table seen on text
+---@field paragraphs? any
 ---@field parityExplicitLabel? any
 ---@field parityLabel? any
 ---@field parityNode? any
@@ -720,7 +720,7 @@
 ---@field px? any
 ---@field quietTextChanges? any
 ---@field radial? any
----@field radius? number seen on image, stack, view
+---@field radius? number seen on image, stack, text, view
 ---@field radiusBottomLeft? number seen on stack, view
 ---@field radiusBottomRight? number seen on stack, view
 ---@field radiusTopLeft? number seen on stack, view
@@ -825,7 +825,7 @@
 ---@field scrollLink? any
 ---@field scrollLocked? boolean seen on list, scroll
 ---@field scrollName? any
----@field scrollOffset? boolean seen on hscroll, list
+---@field scrollOffset? boolean seen on hscroll, list, scroll
 ---@field scrollOffsetJump? any
 ---@field scrollOffsetLayout? any
 ---@field scrollSettle? boolean seen on scroll
@@ -991,7 +991,7 @@
 ---@field truncationLabel? table seen on text
 ---@field type? any
 ---@field uiFontMetrics? boolean seen on input, text
----@field uikitPush? any
+---@field uikitPush? boolean seen on view
 ---@field underSheets? any
 ---@field underline? any
 ---@field uniforms? any

@@ -627,7 +627,9 @@ fn write_controls(phoenix: &Path) -> Result<(), String> {
     let data = std::fs::read(phoenix).map_err(|error| format!("{}: {error}", phoenix.display()))?;
     let mut controls: Controls = read_toml(CONTROLS)?;
     controls.named = astral_tools_build::controls::named_controls(&data);
-    let text = toml::to_string_pretty(&controls).map_err(|error| error.to_string())?;
+    let text = toml::to_string_pretty(&controls)
+        .map_err(|error| error.to_string())?
+        .replace("\n    ", "\n\t");
     std::fs::write(CONTROLS, text).map_err(|error| format!("{CONTROLS}: {error}"))?;
     println!("{CONTROLS}: {} controls", controls.named.len());
     Ok(())

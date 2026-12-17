@@ -1,5 +1,5 @@
 [controls]
-drawn = 29.74
+drawn = 59.13
 
 [emoji-picker]
 discord = 96.02
@@ -12,8 +12,8 @@ astral = 100.0
 discord = 92.81
 
 [plugin-settings]
-astral = 98.26
-discord = 95.05
+astral = 100.0
+discord = 98.29
 
 [plugins]
 started = 100.0
@@ -22,9 +22,9 @@ started = 100.0
 discord = 92.46
 
 [settings]
-astral = 98.31
-discord = 95.05
+astral = 100.0
+discord = 98.29
 
 [theme-editor]
-astral = 98.46
-discord = 95.05
+astral = 100.0
+discord = 98.29

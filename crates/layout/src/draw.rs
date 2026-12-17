@@ -693,9 +693,17 @@ fn scroll_range(
     }
 }
 
-fn resting_offset(tree: &Tree, max: [f32; 2]) -> [f32; 2] {
+fn shown_page(tree: &Tree) -> Option<f32> {
+    let index = tree.props.get("page")?.get("index")?.as_u64()?;
+
+    (tree.kind == "hscroll").then_some(index as f32)
+}
+
+fn resting_offset(tree: &Tree, width: f32, max: [f32; 2]) -> [f32; 2] {
     if tree.props.get("stickToEnd") == Some(&Value::Bool(true)) {
         max
+    } else if let Some(page) = shown_page(tree) {
+        [(page * width).min(max[0]), 0.0]
     } else {
         [0.0, 0.0]
     }
@@ -749,7 +757,7 @@ impl<'a> Walk<'a> {
             order,
             viewport: frame,
             clip: held.clip,
-            offset: resting_offset(tree, max),
+            offset: resting_offset(tree, width * space.scale, max),
             max,
         });
 

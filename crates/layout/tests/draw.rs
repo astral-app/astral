@@ -486,3 +486,18 @@ fn a_sheet_over_a_sheet_leaves_the_one_behind_smaller_and_peeking_out() {
 
     assert_eq!(sheets, [[16.0, 62.0], [0.0, 72.0]]);
 }
+
+#[test]
+fn a_pager_rests_on_the_page_it_shows() {
+    let page = json!({ "kind": "view", "props": { "width": 200, "height": 50 } });
+    let request: Request = serde_json::from_value(json!({
+        "width": 200, "height": 100,
+        "tree": { "kind": "hscroll", "props": { "width": "fill", "height": 50, "page": { "index": 1 } }, "children": [
+            { "kind": "view", "props": { "direction": "row" }, "children": [page, page] },
+        ] },
+    }))
+    .expect("request");
+    let drawing = draw(&request.tree, &layout(&request));
+
+    assert_eq!(drawing.scrollers[0].offset, [200.0, 0.0]);
+}

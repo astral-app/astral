@@ -4,11 +4,12 @@ use std::path::{Path, PathBuf};
 use astral_core::wire::capture::{CapturedScreen, Transition};
 use serde_json::Value;
 
-use crate::screen_text::{PIECE_KEYS, Pieces, TextPolicy};
+use crate::screen_text::{PIECE_KEYS, Pieces, TextPolicy, finds_word};
 use astral_tools_build::flags::{Flags, environment};
 use astral_tools_build::repo;
 
 const SCREENS: [&str; 5] = ["apps", "web", "public", "screens", ""];
+const ENGLISH: [&str; 5] = ["apps", "web", "public", "discord-strings", "en-GB.bin"];
 const REDACTIONS: &str = ".config/astral/screen-redactions.toml";
 const CDN: &str = "https://cdn.discordapp.com/";
 
@@ -30,6 +31,13 @@ const PERSONAL_IMAGES: [(&str, &str); 5] = [
     ("banners/", ""),
 ];
 
+const POSTED: [&str; 4] = [
+    "https://cdn.discordapp.com/attachments/",
+    "https://media.discordapp.net/attachments/",
+    "https://images-ext-1.discordapp.net/",
+    "https://images-ext-2.discordapp.net/",
+];
+
 const CUSTOM_EMOJI: &str = "emojis/";
 const COMMON_EMOJI: std::ops::RangeInclusive<u32> = 0x1f600..=0x1f64f;
 
@@ -37,6 +45,10 @@ const FAKE_SNOWFLAKE_BASE: u64 = 1_100_000_000_000_000_000;
 const SNOWFLAKE_DIGITS: std::ops::RangeInclusive<usize> = 15..=20;
 
 fn personal_image(text: &str) -> Option<&'static str> {
+    if POSTED.iter().any(|prefix| text.starts_with(prefix)) {
+        return Some(ICON_PLACEHOLDER);
+    }
+
     let path = text.strip_prefix(CDN)?;
     PERSONAL_IMAGES
         .iter()
@@ -158,6 +170,14 @@ struct Redactions {
     keep: BTreeSet<String>,
 }
 
+fn official_strings() -> Result<Vec<String>, String> {
+    let path = repo::path(&ENGLISH);
+    let bytes = std::fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+    let strings: BTreeMap<String, String> =
+        postcard::from_bytes(&bytes).map_err(|error| format!("{}: {error}", path.display()))?;
+    Ok(strings.into_values().collect())
+}
+
 fn redactions() -> Result<Redactions, String> {
     let path = PathBuf::from(environment("HOME")).join(REDACTIONS);
 
@@ -244,15 +264,18 @@ fn private_pieces(
     names: &[Option<String>],
     sanitizer: &Sanitizer,
     policy: &mut TextPolicy,
-) -> BTreeSet<String> {
+) -> Pieces {
     let mut private = BTreeSet::new();
+    let mut own = BTreeSet::new();
 
     for (_, bytes) in files {
         let mut collect = |key: &str, original: &[u8]| {
             let text = std::str::from_utf8(original).ok()?;
             let redacted = sanitizer.redacted(text);
 
-            if PIECE_KEYS.contains(&key) && !policy.allowed(&redacted) {
+            if policy.allowed(&redacted) {
+                own.insert(redacted);
+            } else if PIECE_KEYS.contains(&key) {
                 private.insert(redacted);
             }
 
@@ -262,15 +285,15 @@ fn private_pieces(
         astral_core::wire::transcode::map_strings(bytes, names, &mut collect);
     }
 
-    private
+    Pieces::new(private, own)
 }
 
-fn leaked<'a>(batches: &[Vec<u8>], pieces: &'a Pieces) -> Option<&'a String> {
+fn leaked<'a>(seen: &BTreeSet<(String, String)>, pieces: &'a Pieces) -> Option<&'a String> {
     pieces.originals().find(|original| {
         original.chars().count() >= 4
-            && batches
+            && seen
                 .iter()
-                .any(|batch| memchr::memmem::find(batch, original.as_bytes()).is_some())
+                .any(|(_, text)| !pieces.owns(text) && finds_word(text, original))
     })
 }
 
@@ -285,8 +308,7 @@ pub fn screen(
     let files = read_batches(capture, through)?;
 
     if let Some(policy) = policy {
-        let private = private_pieces(&files, &names, sanitizer, policy);
-        sanitizer.pieces = Some(Pieces::new(private));
+        sanitizer.pieces = Some(private_pieces(&files, &names, sanitizer, policy));
     }
 
     let mut outputs = Vec::new();
@@ -301,7 +323,7 @@ pub fn screen(
     sanitizer.leak = sanitizer
         .pieces
         .as_ref()
-        .and_then(|pieces| leaked(&outputs, pieces))
+        .and_then(|pieces| leaked(&sanitizer.seen, pieces))
         .cloned();
 
     if outputs.is_empty() {
@@ -377,7 +399,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         None
     } else {
         let binary = std::fs::read(&interface).map_err(|error| format!("{interface}: {error}"))?;
-        Some(TextPolicy::new(redactions.keep, binary))
+        Some(TextPolicy::new(redactions.keep, binary).with_official(official_strings()?))
     };
 
     let mut screen = screen(Path::new(capture), through, &mut sanitizer, policy.as_mut())?;
