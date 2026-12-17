@@ -7,6 +7,7 @@ import type { DrawSheet } from '~/playground/engine/preview';
 import type { PhoneFrame, ScreenNode, SimulatedPhone } from '~/playground/engine/phone';
 
 import { nodeOf } from './phoenix-inspector';
+import { isField, type Field } from './field';
 import { carryScroll, revealRow, scrollToEnd } from './carry-scroll';
 import { PhoenixScreen } from './phoenix-view';
 import {
@@ -251,27 +252,27 @@ export function PhoneScreen(props: PhoneScreenProps) {
 			(hit) => isScrim(hit) || takes(hit, 'tap') || takes(hit, 'hold'),
 		);
 
-		return target && !isScrim(target) && !(target instanceof HTMLInputElement) ? target : null;
+		return target && !isScrim(target) && !isField(target) ? target : null;
 	}
 
-	function composerField(): HTMLInputElement | undefined {
-		return [...(frontElement()?.querySelectorAll('input') ?? [])].findLast(
+	function composerField(): Field | undefined {
+		return [...(frontElement()?.querySelectorAll<Field>('input, textarea') ?? [])].findLast(
 			(input) => nodeOf(input)?.props.accessibilityId === COMPOSER,
 		);
 	}
 
 	function keyDown(event: KeyboardEvent) {
 		const { target } = event;
-		const node = target instanceof HTMLInputElement ? idOf(target) : undefined;
+		const node = isField(target) ? idOf(target) : undefined;
 
-		if (event.key === 'Enter' && !event.isComposing && node !== undefined) {
+		if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && node !== undefined) {
 			event.preventDefault();
 			void phone.happen({ kind: 'submit', node });
 		}
 	}
 
 	function typed({ target }: InputEvent) {
-		if (target instanceof HTMLInputElement) {
+		if (isField(target)) {
 			const node = idOf(target);
 
 			noteTyped(target);
@@ -287,7 +288,7 @@ export function PhoneScreen(props: PhoneScreenProps) {
 		const target = reachable.find((hit) => takes(hit, kind));
 		const page = frontElement();
 
-		if (target instanceof HTMLInputElement) {
+		if (isField(target)) {
 			target.focus();
 		}
 

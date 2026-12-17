@@ -796,7 +796,8 @@ impl<'a> Walk<'a> {
 
         if let Some(label) = field_label(tree, held.opacity, space.scale) {
             let line = label.line_height.unwrap_or(label.size * LINE_SPACING);
-            let frame = centred(frame, line);
+            let wraps = label.max_lines != Some(1) && frame[3] >= line * 2.0;
+            let frame = if wraps { frame } else { centred(frame, line) };
             self.drawing.shapes.push(Shape {
                 label: Some(label),
                 clip: held.clip,

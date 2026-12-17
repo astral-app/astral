@@ -377,6 +377,15 @@ fn a_field_centres_its_line() {
 }
 
 #[test]
+fn a_field_that_wraps_starts_at_its_top() {
+    let drawing = drawn(
+        json!({ "kind": "input", "props": { "height": 62, "padding": [0, 1, 0, 1], "value": "Search far and wide", "fontSize": 16 } }),
+    );
+
+    assert_eq!(drawing.shapes[0].frame[1], 1.0);
+}
+
+#[test]
 fn the_fade_over_a_strips_start_shows_only_once_it_scrolls() {
     let drawing = drawn(json!({ "kind": "stack", "props": {}, "children": [
         { "kind": "stack", "props": { "absolute": true, "gravity": "start", "width": 50, "height": 30, "worklet": {}, "backgroundGradient": ["#202024ff", 2_105_380] } },

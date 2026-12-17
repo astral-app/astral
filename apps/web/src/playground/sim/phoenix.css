@@ -147,6 +147,15 @@
 	min-width: 0;
 }
 
+textarea.phoenix-input {
+	resize: none;
+	overflow: hidden auto;
+	scrollbar-width: none;
+	line-height: 1.25;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
 .phoenix-input::placeholder {
 	color: var(--placeholder);
 }
@@ -182,7 +191,7 @@
 	color: inherit;
 }
 
-input.phoenix-gpu-target:not([data-editing]) {
+.phoenix-input.phoenix-gpu-target:not([data-editing]) {
 	opacity: 0;
 }
 

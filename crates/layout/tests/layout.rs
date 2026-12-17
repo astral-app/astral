@@ -393,3 +393,23 @@ fn a_long_title_stops_before_the_buttons_beside_it() {
     assert_eq!(laid["0.0.0.1"], [20.0, 0.0, 222.0, 24.0]);
     assert_eq!(laid["1"][0], 268.0);
 }
+
+#[test]
+fn a_composer_grows_with_what_is_typed() {
+    let laid = frames(json!({
+        "width": 200.0,
+        "tree": { "kind": "stack", "children": [
+            { "kind": "view", "props": { "direction": "row", "padding": 10, "width": "fill", "gap": 8, "align": "end" }, "children": [
+                { "kind": "stack", "props": { "margin": [-6, 0, 0, 0], "flex": 1 }, "children": [
+                    { "kind": "view", "props": { "width": "fill", "height": "fill", "direction": "column", "padding": [0, 0, 0, 2], "align": "stretch" }, "children": [
+                        { "kind": "input", "props": { "padding": [5, 1, 5, 1], "width": "fill", "minHeight": 32, "maxHeight": 200, "value": "typed" } },
+                    ] },
+                ] },
+            ] },
+        ] },
+        "texts": { "0.0.0.0": { "line": 20.0, "pieces": [["word", 150.0, 0.0], ["space", 5.0, 0.0], ["word", 150.0, 0.0]] } },
+    }));
+
+    assert_eq!(laid["0.0.0.0"][3], 42.0);
+    assert_eq!(laid[""][3], 64.0);
+}

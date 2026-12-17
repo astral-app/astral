@@ -1,10 +1,12 @@
-const typing = new WeakMap<HTMLInputElement, string[]>();
+import type { Field } from './field';
+
+const typing = new WeakMap<Field, string[]>();
 
 /**
  * Remembers what was typed into a field until the phone has drawn it.
  * @param field The field.
  */
-export function noteTyped(field: HTMLInputElement) {
+export function noteTyped(field: Field) {
 	typing.set(field, [...(typing.get(field) ?? []), field.value]);
 }
 
@@ -13,7 +15,7 @@ export function noteTyped(field: HTMLInputElement) {
  * @param field The field.
  * @param text The text the phone drew.
  */
-export function echoInto(field: HTMLInputElement, text: string) {
+export function echoInto(field: Field, text: string) {
 	const waiting = typing.get(field) ?? [];
 	const seen = waiting.indexOf(text);
 
