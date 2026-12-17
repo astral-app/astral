@@ -10,8 +10,8 @@ The studio's phone plays the same scenarios as a real one, and `astral parity` c
 
 | Scenario | Compared | Same |
 | --- | --- | --- |
-| Controls | Controls that respond when pressed | 91.93 % |
-| Controls | Controls Discord names that a screen draws | 76.59 % |
+| Controls | Controls that respond when pressed | 94.86 % |
+| Controls | Controls Discord names that a screen draws | 100 % |
 | Emoji picker | Discord's nodes, iPhone | 100 % |
 | Open chat | Discord's nodes, iPhone | 100 % |
 | Plugin button | Addon nodes, iPhone | 100 % |
@@ -169,39 +169,78 @@ Every plugin runs on astral's real core while the phone opens each of its screen
 - Is the tab already open, so pressing it changes nothing: `Main`, `channel permissions tabs segment 0`
 - Leads to a purchase, which the studio does not offer: `Accent color, selected  #6300d8`, `App Icon`, `Avatar Decoration`, `Change Profile Banner`, `Display Name Styles`, `Gift Inventory`, `Manage Subscriptions`, `Nameplate`, `Nitro`, `Orbs balance  2760 orbs`, `Primary color, selected  #1a8ba3`, `Profile Effect`, `Profile Frame`, `Server Boost`, `Shop`, `Wishlist`, `composer gift`, `guild action server_boosts`, `restore subscription`, `server tag unlock`, `settings appearance theme 123`, `settings appearance theme 99`, `tab boost`, `unnamed in tab boost`
 - Leaves Discord for a web page or the system's settings: `Learn more about Highlights`, `What's New`, `build status update`, `connection domain 0`, `connection domain 1`, `connection domain 2`, `connection github 3`, `connection steam 4`, `invite messages`, `push system`, `unnamed in invite messages`
+- Lists the real account's security keys, which the studio's sample account does not simulate: `Security Keys and Passkeys`
 - Needs a linked teen account, which the simulated Discord does not have: `family center tabs segment 0`, `family center tabs segment 1`, `family scan qr`
 - Only Discord's own staff see it work: `App Version`, `Bug Reporter`, `Cache Actions`, `Client Info`, `Design System`, `Device Info`, `Logs`, `Phoenix`, `Send Feedback`, `Show Dev Tools`, `Typing Indicator`, `Upload i18n data`, `build status phoenix active`, `external reports clear`, `external reports endpoint`, `external reports reauth`, `external reports test`, `settings build overrides`, `staff find your friends deletion`
+- Opens Discord's Orbs shop, which spends the real account's Orbs: `badge details cta 6`
+- Opens Discord's email check, which sends a code to the real account's address: `Email`
+- Opens Discord's gift purchase, which the studio never simulates: `badge details cta 8`
+- Opens Discord's phone number form, which texts a code to a real number: `Phone`
+- Opens the form that changes the real account's password, which the studio's sample account does not simulate: `Password`
+- Opens the form that renames the real account, which the studio's sample account does not simulate: `Username`
 - Opens the phone's photo library, which the studio does not have: `Change Avatar`, `Change Avatar or Decoration`, `Change Server Profile Banner`, `Create Sticker`, `Upload Emoji`, `Upload Image`, `forum composer media`
+- Opens the real account's boost subscriptions, which the studio does not simulate: `badge details cta 5`
+- Removes the real account's two-factor sign-in, which the studio's sample account does not simulate: `Remove Authenticator App`
+- Shows the real account's age group, which the studio's sample account does not simulate: `account age group`
+- Shows the real account's backup codes, which the studio's sample account does not simulate: `View Backup Codes`
+- Shows the real account's standing with Discord, which the studio's sample account does not simulate: `Account Standing`
+- Starts deleting the real account, which the studio never simulates: `Delete Account`
+- Starts disabling the real account, which the studio never simulates: `Disable Account`
 - The picture of a message being forwarded, which cannot be pressed: `forward preview message inert`, `share emoji`
 
 ### Controls no screen draws
 
+- Drawn only in Discord's reaction picker, and the studio reacts through its own emoji picker built from state: `expression.super_reaction`
 - Needs a linked teen account, which the simulated Discord does not have: `settings.family.downtime_enabled`, `settings.family.friend_requests_everyone`, `settings.family.friend_requests_mutual_friends`, `settings.family.friend_requests_mutual_servers`, `settings.family.message_requests`, `settings.family.personalization`, `settings.family.quests`, `settings.family.server_dms`, `settings.family.usage_statistics`
+- Not in any recorded Notifications page's tree in Discord 360.0: `inbox.action.remove`
+- Not in any recorded page's tree in Discord 360.0: `launch_pad.category`, `settings.pendingmessage_channels`
+- Not in the App Theme page's tree in Discord 360.0; the swatches carry no id: `settings.appearance.dark_theme`, `settings.appearance.light_theme`
+- Not in the Connected Games tab's tree in Discord 360.0: `settings.content_social.game_friend_dms`
+- Not on any message menu the recording account could open in Discord 360.0: `message.actions.jump`, `message.actions.mark_official`, `message.actions.report_to_mods`, `message.actions.suppress_embeds`, `message.actions.unmark_official`
+- Not on the recording account's Chat settings page in Discord 360.0: `settings.chat.inline_emoji_suggestions`
+- Not on the recording account's Content & Social page in Discord 360.0: `settings.content_social.nsfw_dm_commands`, `settings.content_social.safety_alerts`, `settings.content_social.server_activity_joining`, `settings.content_social.server_activity_status`
+- Not on the recording account's Data & Privacy page in Discord 360.0: `settings.sponsored_content.real_money_gaming`
+- On the Connected Apps page, which lists the recording account's real linked accounts and is never recorded: `settings.authorized_app.mute_dms`
+- Shown only during a voice call, which the recordings never join: `voice.pip.expand`, `voice.pip.global`, `voice.pip.global_container`
+- Shown only for a group DM with people, and captures never record people's direct messages: `settings.mute.group_dm`
+- Shown only in a direct message with a person, and captures never record people's direct messages: `dm.call`, `dm.video`
+- Shown only in an announcement channel, and the recorded servers have none: `message.actions.publish`
+- Shown only on a message sent with @silent, and none were in the recorded channels: `message.silent:`
+- Shown only on a message that failed to send: `message.actions.retry`
+- Shown only on a message that is already bookmarked, and recording one would change the account's bookmarks: `message.actions.bookmark_remove`
+- Shown only on a message that started a thread, and none were in the recorded channels: `message.actions.view_thread`
+- Shown only on a message with a reminder, and recording one would change the account's reminders: `message.actions.reminder_edit`
+- Shown only on a reply to someone's slash command, and none were in the recorded channels: `message.actions.interaction_info`
+- Shown only on a thread row, and the recorded channel lists had no active threads: `threads.join`, `threads.leave`, `threads.open`
+- Shown only on messages from a member in timeout, and none were in the recorded channels: `message.author-timeout`
+- Shown only on your own poll, and the recording account has none: `message.actions.end_poll`
+- Shown only when a group DM is a recent forward destination, and none were: `share.destination.group_dm:`
+- Shown only when a voice channel is a recent forward destination, and none were: `share.destination.voice_channel:`
+- Shown only while friend requests are pending, and the recorded Friends page had none: `friends.requests.entry`, `friends.requests.root`
+- The Recent tab's history rows carry no id in Discord 360.0: `search.history`
 
 ## Not built yet
 
 Pressing one of these does nothing in the studio and says so in the log.
 
 - On `badges.customize`: `Badge 10, Orbs Apprentice`, `Badge 2, Early Verified Bot Developer`, `Badge 3, Account Age`, `Badge 5, HypeSquad Bravery`, `Badge 6, Nitro`, `Badge 7, Server Boosting`, `Badge 8, Quests`, `later thanks for the update`
-- On `badges.directory`: `Account Age`, `Early Verified Bot Developer`, `Game Time`, `Gifting`, `HypeSquad Bravery`, `Orbs Apprentice`, `Server Boosting`, `Streaming`, `later thanks for the`
+- On `badges.directory`: `later thanks for the`
 - On `dm`: `message timestamp #`
 - On `emoji.gifs`: `Category, Favorites`
 - On `forum.new`: `forum composer author avatar`, `forum composer tags`
 - On `home`: `unnamed in home shell`
-- On `invite.roles`: `invite settings role #`
 - On `profile`: `Admin`, `Avatar`, `Dev`, `astral`, `nova`, `they/them | sample profile`
 - On `profile.edit`: `Board`
 - On `reactions`: `Emoji Options`, `Remove`
 - On `server.audit.user`: `audit filter #`
 - On `server.automod.action.block`: `automod block message disable`
 - On `server.automod.profile`: `automod action 4`, `automod keywords`
-- On `server.channel.permissions.advanced`: `add member`, `add role`, `ow #`
+- On `server.channel.permissions.advanced`: `ow #`
 - On `server.integrations.webhooks`: `webhook #`, `webhook create`
 - On `server.notifications.override`: `Unmute #github`
 - On `server.role.links`: `Clear all`
 - On `servers.create.name`: `create guild submit`
 - On `servers.join`: `join student hub`, `primary`
-- On `settings.blocked`: `Atlas`, `Basil`, `for the update nice`, `good see you later`, `see you later thanks for the update`, `sounds good see you later thanks`, `work today`, `work today sounds`, `{} {} #`
 - On `settings.ignored`: `work today sounds good see`
 - On `settings.social.servers`: `All servers, remove`
 - On `you`: `Activity`, `Animate Profile Banner GIF`, `you nav`

@@ -10,6 +10,8 @@ const EDGE_OFF: &str = "#97979f33";
 const RING_OFF: &str = "#97979fa3";
 const THUMB_TRAVEL: f64 = 28.0;
 const DOT_HIDDEN_SCALE: f64 = 0.5;
+const BOX_OFF: &str = "res://rn_ic_radio_square_24px";
+const BOX_ON: &str = "res://rn_ic_radio_square_checked_24px";
 
 #[derive(Default)]
 pub struct Controls {
@@ -43,6 +45,37 @@ pub fn switch(node: &Value) -> Option<&str> {
     (node["props"]["role"] == "switch")
         .then(|| name_of(node))
         .filter(|name| !name.is_empty())
+}
+
+fn is_box(node: &Value) -> bool {
+    node["kind"] == "image"
+        && [BOX_OFF, BOX_ON].contains(&node["props"]["uri"].as_str().unwrap_or_default())
+}
+
+fn find_box(node: &Value) -> Option<&Value> {
+    if is_box(node) {
+        return Some(node);
+    }
+
+    node["children"].as_array()?.iter().find_map(find_box)
+}
+
+pub fn checkbox(node: &Value) -> Option<&str> {
+    (node["props"]["role"] == "button" && find_box(node).is_some())
+        .then(|| name_of(node))
+        .filter(|name| !name.is_empty())
+}
+
+fn is_ticked(node: &Value) -> bool {
+    find_box(node).is_some_and(|image| image["props"]["uri"] == BOX_ON)
+}
+
+fn draw_box(node: &mut Value, on: bool) {
+    node["props"]["accessibilityChecked"] = json!(on);
+    set_props(
+        find(node, &is_box),
+        json!({ "uri": if on { BOX_ON } else { BOX_OFF } }),
+    );
 }
 
 pub fn option(node: &Value) -> Option<(&str, &str)> {
@@ -164,6 +197,20 @@ impl Controls {
         true
     }
 
+    pub fn tick(&mut self, node: &Value) -> bool {
+        let Some(name) = checkbox(node) else {
+            return false;
+        };
+        let ticked = self
+            .flipped
+            .get(name)
+            .copied()
+            .unwrap_or_else(|| is_ticked(node));
+        self.flipped.insert(name.to_owned(), !ticked);
+
+        true
+    }
+
     pub fn pick(&mut self, node: &Value) -> bool {
         let Some((group, name)) = option(node) else {
             return false;
@@ -225,6 +272,11 @@ impl Controls {
             .copied()
         {
             draw_switch(node, on);
+        } else if let Some(on) = checkbox(node)
+            .and_then(|name| self.flipped.get(name))
+            .copied()
+        {
+            draw_box(node, on);
         } else if let Some(picked) =
             option(node).and_then(|(group, name)| Some(self.picked.get(group)? == name))
         {

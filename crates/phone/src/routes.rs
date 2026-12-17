@@ -41,7 +41,7 @@ const SHEET: Option<Motion> = Some(Motion::Sheet);
 const STEP: Option<Motion> = Some(Motion::Step);
 const ANDROID_PAGES: [&str; 4] = ["messages.", "notifications", "server.", "settings"];
 
-pub const SCREENS: [Screen; 155] = [
+pub const SCREENS: [Screen; 166] = [
     screen("home", "flow", 14, None),
     screen("dms", "social", 193, None),
     screen("dm", "social", 202, PUSH),
@@ -197,6 +197,17 @@ pub const SCREENS: [Screen; 155] = [
     screen("server.automod.allow", "extras3", 15, SHEET),
     screen("server.automod.regex", "extras3", 17, SHEET),
     screen("invite.roles", "extras3", 32, SHEET),
+    screen("settings.account", "extras4", 22, PUSH),
+    screen("settings.clips", "extras4", 58, PUSH),
+    screen("badges.detail.early", "extras6", 21, SHEET),
+    screen("badges.detail.age", "extras6", 24, SHEET),
+    screen("badges.detail.hypesquad", "extras6", 30, SHEET),
+    screen("badges.detail.boosting", "extras6", 36, SHEET),
+    screen("badges.detail.orbs", "extras6", 42, SHEET),
+    screen("badges.detail.gifting", "extras6", 48, SHEET),
+    screen("badges.detail.streaming", "extras6", 51, SHEET),
+    screen("badges.detail.games", "extras6", 54, SHEET),
+    screen("settings.blocked.show", "extras6", 66, SHEET),
 ];
 
 const SEARCH: &str = "search-screen";
@@ -221,7 +232,7 @@ const THREAD_ACTIONS: [&str; 5] = [
     "Delete Post",
 ];
 
-const PAGES: [(&str, &str); 32] = [
+const PAGES: [(&str, &str); 34] = [
     ("favorites-add", "favorites.add"),
     ("Favorites", "favorites"),
     ("Edit custom status", "status"),
@@ -244,6 +255,8 @@ const PAGES: [(&str, &str); 32] = [
     ("add-friends-username", "friends.username"),
     ("Notification Settings", "settings.notifications"),
     ("settings.row.social", "settings.social"),
+    ("settings.row.account", "settings.account"),
+    ("Clips", "settings.clips"),
     ("settings.row.privacy", "settings.privacy"),
     ("settings.row.appearance", "settings.appearance"),
     ("settings.row.accessibility", "settings.accessibility"),
@@ -340,6 +353,7 @@ pub enum Act {
     Open(&'static str),
     Swap(&'static str),
     Flip(Value),
+    Tick(Value),
     Pick(Value),
     Channel(String),
     Category(String),
@@ -849,6 +863,10 @@ fn tapped(pressed: &Pressed<'_>) -> Option<Act> {
         .find(|node| controls::switch(node).is_some())
     {
         return Some(Act::Flip(switch.clone()));
+    }
+
+    if controls::checkbox(pressed.node).is_some() {
+        return Some(Act::Tick(pressed.node.clone()));
     }
 
     if prop(pressed.node, "role") == "tab" && within(pressed, SEARCH) {
