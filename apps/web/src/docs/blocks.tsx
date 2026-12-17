@@ -4,7 +4,7 @@ import './blocks.css';
 import { For, createSignal } from 'solid-js';
 
 import { CheckIcon, CopyIcon, ExternalIcon } from '~/ui/icons';
-import { sharedLink } from '~/playground/share';
+import { sharedLink } from '~/studio/share';
 import { toast } from '~/ui';
 
 type CopyButtonProps = { text: () => string; label?: string };

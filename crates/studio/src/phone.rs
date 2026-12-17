@@ -48,7 +48,7 @@ fn ask_page(question: &Value) -> Value {
     let text = unsafe { CStr::from_ptr(answer) }
         .to_string_lossy()
         .into_owned();
-    unsafe { super::playground_free(answer.cast(), text.len() + 1) };
+    unsafe { super::studio_free(answer.cast(), text.len() + 1) };
 
     serde_json::from_str(&text).unwrap_or(Value::Null)
 }

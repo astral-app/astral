@@ -4,7 +4,7 @@ import { defineConfig } from 'vite';
 
 import { astralAddons, repoRoot } from './build/addons.ts';
 import { astralLinkPreviews } from './build/og.ts';
-import { astralPlayground } from './build/playground.ts';
+import { astralStudio } from './build/studio.ts';
 import { astralDocs } from './build/docs/index.ts';
 import { astralRelease } from './build/release.ts';
 import { astralToml } from './build/toml.ts';
@@ -15,7 +15,7 @@ export default defineConfig({
 		astralDocs(),
 		astralAddons(),
 		astralRelease(),
-		astralPlayground(),
+		astralStudio(),
 		astralLinkPreviews(),
 		astralToml(),
 		// Prerender every page to static HTML; the site ships as plain files.

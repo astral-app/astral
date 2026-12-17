@@ -90,7 +90,7 @@
 	width: 36px;
 	height: 36px;
 }
-/* App pages such as the playground fill the whole window without the site's chrome and scroll inside. */
+/* App pages such as the studio fill the whole window without the site's chrome and scroll inside. */
 .site[data-app] {
 	height: 100dvh;
 	background: var(--bg);

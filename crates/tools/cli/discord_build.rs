@@ -11,7 +11,7 @@ use crate::phoenix_palette::Themes;
 use crate::studio_phone::{Look, start_phone};
 use crate::{discord_strings, phoenix_palette, repo};
 
-const BUILD: &str = "apps/web/src/playground/discord-build.toml";
+const BUILD: &str = "apps/web/src/studio/discord-build.toml";
 const STRINGS: &str = "apps/web/public/discord-strings";
 const CAPTURED_LOCALE: &str = "en-GB";
 const SHOWN: usize = 60;

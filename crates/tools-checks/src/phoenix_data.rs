@@ -12,7 +12,7 @@ const SKIN_TONE_CATEGORY: u8 = 8;
 const CATEGORIES: [&str; 8] = [
     "people", "nature", "food", "activity", "travel", "objects", "symbols", "flags",
 ];
-const OUTPUT: [&str; 5] = ["apps", "web", "src", "playground", "discord-data"];
+const OUTPUT: [&str; 5] = ["apps", "web", "src", "studio", "discord-data"];
 const AVATARS: [&str; 4] = ["apps", "web", "public", "discord-avatars"];
 
 #[derive(Debug, PartialEq, Serialize)]

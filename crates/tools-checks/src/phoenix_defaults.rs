@@ -9,7 +9,7 @@ const OUTPUT: [&str; 6] = [
     "apps",
     "web",
     "src",
-    "playground",
+    "studio",
     "sim",
     "phoenix-defaults.toml",
 ];

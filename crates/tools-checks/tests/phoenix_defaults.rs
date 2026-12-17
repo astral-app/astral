@@ -4,7 +4,7 @@ fn the_studio_phoenix_defaults_match_the_captured_screens() {
         "apps",
         "web",
         "src",
-        "playground",
+        "studio",
         "sim",
         "phoenix-defaults.toml",
     ]);

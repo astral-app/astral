@@ -15,7 +15,7 @@ const LISTING: [&str; 6] = [
     "apps",
     "web",
     "src",
-    "playground",
+    "studio",
     "discord-strings",
     "locales.toml",
 ];
