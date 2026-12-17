@@ -1,6 +1,6 @@
 import './phone-questions.css';
 
-import { Match, Show, Switch, createSignal } from 'solid-js';
+import { For, Match, Show, Switch, createSignal } from 'solid-js';
 
 import type { PhoneControl, PhoneQuestion } from '~/studio/phone-control';
 
@@ -36,13 +36,17 @@ function AlertQuestion(props: QuestionProps<'alert'>) {
 			<div class='alert-title'>{props.question.title}</div>
 			<div class='alert-message'>{props.question.message}</div>
 			<div class='alert-buttons'>
-				<button
-					class='alert-button'
-					type='button'
-					onClick={() => props.control.answer(null)}
-				>
-					OK
-				</button>
+				<For each={props.question.buttons}>
+					{(button) => (
+						<button
+							class='alert-button'
+							type='button'
+							onClick={() => props.control.answer(null)}
+						>
+							{button}
+						</button>
+					)}
+				</For>
 			</div>
 		</div>
 	);

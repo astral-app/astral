@@ -24,7 +24,7 @@ export type PhoneAddon = {
 
 /** Something the phone asks the person at it, which the studio shows over the screen. */
 export type PhoneQuestion =
-	| { kind: 'alert'; title: string; message: string }
+	| { kind: 'alert'; title: string; message: string; buttons: string[] }
 	| { kind: 'text'; request: number; title: string; value: string; maximum: number }
 	| { kind: 'date'; request: number; spec: JsonObject }
 	| { kind: 'file'; request: number; extensions: string[] };
@@ -676,6 +676,7 @@ export class PhoneControl {
 					kind: 'alert',
 					title: text('title'),
 					message: text('message'),
+					buttons: Array.isArray(effect.buttons) ? effect.buttons.map(String) : ['OK'],
 				});
 				break;
 			case 'editText':
