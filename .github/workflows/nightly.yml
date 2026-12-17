@@ -309,6 +309,8 @@ jobs:
 
       - name: Serve the studio
         working-directory: apps/web
+        env:
+          ASTRAL_CLI: astral
         run: |
           bun install --frozen-lockfile
           bun run vite dev --port 5179 --strictPort > "$RUNNER_TEMP/studio.log" 2>&1 &
