@@ -281,11 +281,17 @@ fn next_due_ms() -> Option<f64> {
     None
 }
 
-fn in_screen_order<'a>(node: &'a Value, found: &mut Vec<&'a Value>) {
-    found.push(node);
+struct OnScreen<'a> {
+    node: &'a Value,
+    hidden: bool,
+}
+
+fn in_screen_order<'a>(node: &'a Value, covered: bool, found: &mut Vec<OnScreen<'a>>) {
+    let hidden = covered || node["props"]["accessibilityHidden"] == true;
+    found.push(OnScreen { node, hidden });
 
     for child in node["children"].as_array().into_iter().flatten() {
-        in_screen_order(child, found);
+        in_screen_order(child, hidden, found);
     }
 }
 
@@ -297,7 +303,7 @@ fn pressable(node: &Value) -> bool {
 
 fn identified(tree: &Value, identifier: &str, prefix: bool, after: usize) -> Option<i32> {
     let mut nodes = Vec::new();
-    in_screen_order(tree, &mut nodes);
+    in_screen_order(tree, false, &mut nodes);
     let matches = |node: &Value| {
         node["props"][IDENTIFIER].as_str().is_some_and(|own| {
             if prefix {
@@ -307,15 +313,19 @@ fn identified(tree: &Value, identifier: &str, prefix: bool, after: usize) -> Opt
             }
         })
     };
-    let start = nodes.iter().rposition(|node| matches(node))?;
+    let start = nodes
+        .iter()
+        .rposition(|shown| !shown.hidden && matches(shown.node))?;
     let chosen = if after == 0 {
         nodes[start..]
             .iter()
+            .map(|shown| shown.node)
             .find(|node| pressable(node))
-            .unwrap_or(&nodes[start])
+            .unwrap_or(nodes[start].node)
     } else {
         nodes[start + 1..]
             .iter()
+            .map(|shown| shown.node)
             .filter(|node| pressable(node))
             .nth(after - 1)?
     };

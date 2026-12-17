@@ -393,7 +393,7 @@ fn settled(device: Device) -> Result<Value, String> {
 fn screens(device: Device, file: &Path) -> Result<Vec<Shown>, String> {
     let mut screens = Vec::new();
     e2e::play(device, file, &mut |index, step| {
-        if step.changes_screen() {
+        if step.settles() {
             screens.push(shown(index + 1, &settled(device)?));
         }
 

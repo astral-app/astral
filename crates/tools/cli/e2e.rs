@@ -52,8 +52,8 @@ pub struct Step {
 }
 
 impl Step {
-    pub fn changes_screen(&self) -> bool {
-        self.open.is_some() || self.wait.is_some() || self.gone.is_some()
+    pub fn settles(&self) -> bool {
+        self.wait.is_some() || self.gone.is_some()
     }
 }
 
