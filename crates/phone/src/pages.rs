@@ -1,5 +1,6 @@
 use astral_mirror::{
-    FOLLOW, MAIN_PROFILE, NAME_FIELD, SERVER_PROFILE, STATUS_FIELD, UNCATEGORIZED,
+    Choice, ChoiceOption, FOLLOW, MAIN_PROFILE, NAME_FIELD, SERVER_PROFILE, STATUS_FIELD,
+    UNCATEGORIZED,
 };
 use serde_json::Value;
 
@@ -40,6 +41,7 @@ const KINDS: [&str; 9] = [
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Errand {
+    Reorder(Choice),
     Follow(String),
     FollowCategory(String),
     SaveStatus,
@@ -100,7 +102,7 @@ const CONFIRMS: [(&str, &str, Confirm); 5] = [
     ),
 ];
 const OPENS: [(&str, &str, &str); 1] = [("dm", "Options", "dm.details")];
-const PAGES: [(&str, &str, &str); 34] = [
+const PAGES: [(&str, &str, &str); 46] = [
     ("you", "Badge Directory", "badges.directory"),
     ("profile", "Badge Directory", "badges.directory"),
     ("profile.edit", "Badges", "badges.customize"),
@@ -191,7 +193,6 @@ const PAGES: [(&str, &str, &str); 34] = [
     ("favorites.add", "Create Category", "favorites.category"),
     ("servers.add", "guild-upsell-create", "servers.create"),
     ("friends.add", "invite-qr", "friends.qr"),
-    ("invite", "invite-qr", "friends.qr"),
     ("status", "Select Custom Status Emoji", "emoji"),
     (
         "badges.directory",
@@ -203,8 +204,51 @@ const PAGES: [(&str, &str, &str); 34] = [
         "notify-override-choice",
         "server.notifications.override",
     ),
+    ("server.report", "Next", "server.report.where"),
+    ("servers.add", "guild-upsell-invite", "servers.join"),
+    ("servers.create", "create-guild-join", "servers.join"),
+    (
+        "servers.create.purpose",
+        "For a club or community",
+        "servers.create.name",
+    ),
+    (
+        "servers.create.purpose",
+        "For me and my friends",
+        "servers.create.name",
+    ),
+    ("settings.social", "Blocked accounts", "settings.blocked"),
+    ("settings.social", "Ignored accounts", "settings.ignored"),
+    (
+        "server.event",
+        "guild-event-where-next",
+        "server.event.required",
+    ),
+    (
+        "server.automod.rule",
+        "automod-allow",
+        "server.automod.allow",
+    ),
+    (
+        "server.automod.rule",
+        "automod-regex",
+        "server.automod.regex",
+    ),
+    ("invite.link", "invite-settings-roles", "invite.roles"),
+    ("settings.chat", "Double tap to react emoji", "emoji"),
+    ("server.channels", "hangout", "server.channel"),
 ];
-const BACKS: [(&str, &str); 4] = [
+const SERVER_TEMPLATES: [&str; 7] = [
+    "Create My Own",
+    "Gaming",
+    "School Club",
+    "Study Group",
+    "Friends",
+    "Artists & Creators",
+    "Local Community",
+];
+const BACKS: [(&str, &str); 5] = [
+    ("invite.roles", "Done"),
     ("server.automod.exempt.roles", "Done"),
     ("server.automod.exempt.channels", "Done"),
     ("server.role.color.custom", "custom-color-select"),
@@ -349,8 +393,52 @@ fn page_for(route: &str, pressed: &Pressed<'_>) -> Option<&'static str> {
         .map(|(_, _, page)| *page)
 }
 
+const REORDER_PAGES: &str = "server.channels.reorder.";
+const MOVE_UP: &str = "Move up";
+const MOVE_DOWN: &str = "Move down";
+
+fn move_option(name: &str) -> ChoiceOption {
+    ChoiceOption {
+        id: name.to_owned(),
+        name: name.to_owned(),
+        icon: String::new(),
+    }
+}
+
+fn reorder_row(pressed: &Pressed<'_>) -> Option<Errand> {
+    let name = label_of(pressed.node);
+    let rows: Vec<&Value> = pressed
+        .above
+        .first()?
+        .get("children")?
+        .as_array()?
+        .iter()
+        .filter(|row| !label_of(row).is_empty())
+        .collect();
+    let place = rows
+        .iter()
+        .position(|row| std::ptr::eq(*row, pressed.node))?;
+    let moves = [
+        (place > 0).then_some(MOVE_UP),
+        (place + 1 < rows.len()).then_some(MOVE_DOWN),
+    ];
+
+    Some(Errand::Reorder(Choice {
+        title: name.to_owned(),
+        detail: String::new(),
+        options: moves.into_iter().flatten().map(move_option).collect(),
+        chosen: String::new(),
+    }))
+}
+
 fn answered_elsewhere(route: &str, pressed: &Pressed<'_>) -> Option<Errand> {
     let name = label(pressed);
+
+    if route.starts_with(REORDER_PAGES)
+        && let Some(errand) = reorder_row(pressed)
+    {
+        return Some(errand);
+    }
 
     if is_badge(pressed) {
         return Some(Errand::Tooltip(
@@ -397,6 +485,9 @@ fn answered_elsewhere(route: &str, pressed: &Pressed<'_>) -> Option<Errand> {
             Some(Errand::Tooltip(COMMUNITY_SERVER.1.to_owned()))
         }
         "server.role.style" if name.ends_with(", Solid") => Some(Errand::Back),
+        "servers.create" if SERVER_TEMPLATES.contains(&label_of(pressed.node)) => {
+            Some(Errand::Visit("servers.create.purpose"))
+        }
         "servers.add" if TEMPLATE_CARDS.iter().any(|card| name.starts_with(card)) => {
             Some(Errand::Visit("servers.create"))
         }

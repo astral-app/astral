@@ -2300,3 +2300,33 @@ fn a_reorder_mode_opens_its_recorded_page() {
     run.tick();
     assert_eq!(run.frame().route, "server.channels.reorder.text");
 }
+
+#[test]
+fn a_reorder_row_offers_its_moves() {
+    let mut run = start(None, "usual");
+    run.simulator.visit("server.channels.reorder.categories");
+    run.tick();
+    let rows: Vec<i32> = {
+        let mut found = Vec::new();
+        visit(&run.frame().tree, &mut found);
+        found
+            .into_iter()
+            .filter(|node| {
+                run.frame()
+                    .taps
+                    .contains(&(node["id"].as_i64().unwrap_or(-1) as i32))
+            })
+            .filter(|node| {
+                node["props"]["accessibilityLabel"]
+                    .as_str()
+                    .is_some_and(|name| !name.is_empty())
+            })
+            .filter_map(|node| i32::try_from(node["id"].as_i64()?).ok())
+            .collect()
+    };
+    let first = *rows.first().expect("a reorder row");
+    assert!(run.simulator.touch(&[first], Touch::Tap));
+    run.tick();
+    assert_eq!(run.frame().route, "choice");
+    assert!(run.shows("Move down"));
+}
