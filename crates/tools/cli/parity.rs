@@ -715,6 +715,19 @@ fn write(path: &str, text: &str) -> Result<(), String> {
     std::fs::write(path, text).map_err(|error| format!("{path}: {error}"))
 }
 
+fn format_toml(path: &str) -> Result<(), String> {
+    let formatted = std::process::Command::new("taplo")
+        .args(["format", path])
+        .output()
+        .map_err(|error| format!("taplo: {error}"))?;
+
+    if formatted.status.success() {
+        Ok(())
+    } else {
+        Err(String::from_utf8_lossy(&formatted.stderr).into_owned())
+    }
+}
+
 fn check_page() -> Result<(), String> {
     let written = std::fs::read_to_string(PAGE).map_err(|error| format!("{PAGE}: {error}"))?;
 
@@ -952,6 +965,7 @@ fn compare(files: &[PathBuf], update: bool, all: bool) -> Result<(), String> {
         write(WALKED, &walked)?;
         let pending = toml::to_string(&pending).map_err(|error| error.to_string())?;
         write(PENDING, &pending)?;
+        format_toml(PENDING)?;
         return write(PAGE, &current_page()?);
     }
 
