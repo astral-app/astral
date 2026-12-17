@@ -185,6 +185,10 @@ impl World {
                 vec![self.read_row(&channel)]
             }
             "CHANNEL_CREATE" | "CHANNEL_UPDATE" | "THREAD_CREATE" | "THREAD_UPDATE" => {
+                if event["t"] == "CHANNEL_CREATE" && data["last_message_id"].is_null() {
+                    self.complete.insert(text(data, "id").to_owned());
+                }
+
                 self.receive_channel(data)
             }
             "CHANNEL_DELETE" | "THREAD_DELETE" => {

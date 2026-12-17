@@ -10,6 +10,8 @@ use serde_json::Value;
 
 const NEW_GROUP: &str = "new-group";
 const GROUP_ROW: &str = "ng-user-";
+const FRIEND_SEARCH: &str = "Search your friends";
+const ADDRESSED: &str = "To:";
 const GROUP_SEARCH: &str = "Search";
 const GROUP_HEADING: &str = "New Group, ";
 const SUGGESTED: &str = "Suggested";
@@ -196,6 +198,10 @@ fn chip(id: &str, person: &Person) -> Node {
         .with(label(person.name.clone(), 14.0, 500, 18.0, ink::NORMAL).set("shrink", true))
 }
 
+fn is_hidden_word(node: &Value) -> bool {
+    node["kind"] == "text" && node["props"]["accessibilityHidden"] == true
+}
+
 impl Composer<'_> {
     fn friends_found(&self) -> Vec<&str> {
         let writing = self.writing();
@@ -222,6 +228,7 @@ impl Composer<'_> {
             .filter(|direct| direct.people.len() == 1)
             .filter_map(|direct| direct.people.first())
             .map(String::as_str)
+            .filter(|id| !self.writing().contact(id).bot)
             .take(SUGGESTIONS)
             .collect()
     }
@@ -277,6 +284,20 @@ impl Composer<'_> {
             .filter_map(id_of)
             .collect();
         self.fill(list, kept, &shown);
+        self.drop_pinned_letters(list);
+        self.address();
+    }
+
+    fn address(&mut self) {
+        let fields = all(self.tree, &|node| {
+            node["kind"] == "view"
+                && children(node).next().is_some_and(is_hidden_word)
+                && of_kind(node, "input")
+                    .iter()
+                    .any(|field| prop(field, "placeholder") == FRIEND_SEARCH)
+        });
+        let word = fields.first().and_then(|field| children(field).next());
+        self.update(word, &[("text", ADDRESSED.into())]);
     }
 
     pub fn new_group(&mut self) {

@@ -15,6 +15,7 @@ const MEMBERS: &str = "channel-details-pages";
 const FACEPILE: &str = "you-friends-facepile";
 const PILED: usize = 5;
 const FACE: f64 = 32.0;
+const BEGINNING_FACE: f64 = 80.0;
 const PAIRED: f64 = 22.0;
 
 fn circle(x: f64, y: f64, radius: f64) -> Prop {
@@ -51,9 +52,11 @@ fn status_name(status: &str) -> &'static str {
     }
 }
 
-fn group_face(writing: &Writing, direct: &Direct) -> Node {
+fn group_face(writing: &Writing, direct: &Direct, size: f64) -> Node {
+    let scale = size / FACE;
+    let paired = PAIRED * scale;
     let faces = direct.people.iter().take(2).enumerate().map(|(place, id)| {
-        let face = picture(avatar_uri(&writing.contact(id)), PAIRED, PAIRED, 9999.0)
+        let face = picture(avatar_uri(&writing.contact(id)), paired, paired, 9999.0)
             .set("placeholder", "res://rn_default_avatar_0")
             .set("absolute", true);
 
@@ -62,7 +65,7 @@ fn group_face(writing: &Writing, direct: &Direct) -> Node {
                 "clipOutline",
                 Prop::Map(vec![
                     ("circle", true.into()),
-                    ("holes", circle(21.0, 21.0, 13.0)),
+                    ("holes", circle(21.0 * scale, 21.0 * scale, 13.0 * scale)),
                 ]),
             )
         } else {
@@ -71,10 +74,46 @@ fn group_face(writing: &Writing, direct: &Direct) -> Node {
     });
 
     node("stack")
-        .set("margin", [0.0, 0.0, 12.0, 0.0])
-        .set("width", FACE)
-        .set("height", FACE)
+        .set("width", size)
+        .set("height", size)
         .all(faces)
+}
+
+pub fn is_group(direct: &Direct) -> bool {
+    direct.people.len() > 1
+}
+
+pub fn group_beginning(direct: &Direct, writing: &Writing) -> Node {
+    let name = &direct.channel.name;
+    let face = node("view")
+        .set("width", "fill")
+        .set("align", "start")
+        .with(group_face(writing, direct, BEGINNING_FACE));
+
+    node("view")
+        .set("direction", "column")
+        .set("padding", [16.0, 8.0, 16.0, 16.0])
+        .set("width", "fill")
+        .set("pressFeedback", "none")
+        .set("align", "stretch")
+        .with(face)
+        .with(
+            label(name.clone(), 24.0, 600, 32.0, ink::PRIMARY)
+                .set("maxLines", Prop::Unset)
+                .set("margin", [0.0, 12.0, 0.0, 0.0])
+                .set("role", "header"),
+        )
+        .with(
+            label(
+                format!("Welcome to the beginning of the {name} group."),
+                14.0,
+                400,
+                18.0,
+                ink::SUBTLE,
+            )
+            .set("maxLines", Prop::Unset)
+            .set("margin", [0.0, 12.0, 0.0, 0.0]),
+        )
 }
 
 fn members(direct: &Direct) -> String {
@@ -180,7 +219,7 @@ fn last(writing: &Writing, direct: &Direct) -> Last {
 
 fn row(writing: &Writing, direct: &Direct) -> Option<Node> {
     let peer = direct.people.first()?;
-    let in_group = direct.people.len() > 1;
+    let in_group = is_group(direct);
     let person = if in_group {
         Person {
             name: direct.channel.name.clone(),
@@ -279,7 +318,7 @@ fn row(writing: &Writing, direct: &Direct) -> Option<Node> {
         .set("longPressDuration", 500)
         .on(&["press", "pressDown", "pressIn", "pressOut", "longPress"])
         .with(if in_group {
-            group_face(writing, direct)
+            group_face(writing, direct, FACE).set("margin", [0.0, 0.0, 12.0, 0.0])
         } else {
             face(&person, status)
         })
@@ -622,7 +661,7 @@ impl<'a> Composer<'a> {
         self.fill(pile, Vec::new(), &faces);
     }
 
-    fn drop_pinned_letters(&mut self, list: &Value) {
+    pub fn drop_pinned_letters(&mut self, list: &Value) {
         let tree = self.tree;
         let holds = |node: &Value| children(node).any(|child| child["id"] == list["id"]);
 
@@ -641,7 +680,7 @@ impl<'a> Composer<'a> {
             return;
         };
         let writing = self.writing();
-        let in_group = direct.people.len() > 1;
+        let in_group = is_group(direct);
         let person = if in_group {
             Person {
                 name: direct.channel.name.clone(),
@@ -696,7 +735,7 @@ impl<'a> Composer<'a> {
             );
         let shown = [
             if in_group {
-                group_face(&writing, direct)
+                group_face(&writing, direct, FACE).set("margin", [0.0, 0.0, 12.0, 0.0])
             } else {
                 face(&person, status)
             }
@@ -761,7 +800,7 @@ impl<'a> Composer<'a> {
         let Some(peer) = direct.people.first() else {
             return;
         };
-        let person = if direct.people.len() > 1 {
+        let person = if is_group(direct) {
             Person {
                 name: direct.channel.name.clone(),
                 username: members(direct),

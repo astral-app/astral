@@ -1,5 +1,6 @@
 use crate::answer;
 use crate::clock::Clock;
+use crate::dms::{group_beginning, is_group};
 use crate::guard;
 use crate::ink;
 use crate::member_list;
@@ -242,6 +243,10 @@ impl<'a> Composer<'a> {
             .map(|channel| {
                 if let Some(thread) = self.thread() {
                     return thread_intro(thread, &writing);
+                }
+
+                if let Some(direct) = self.direct().filter(|direct| is_group(direct)) {
+                    return group_beginning(direct, &writing);
                 }
 
                 self.direct()
@@ -498,7 +503,9 @@ impl<'a> Composer<'a> {
             &[
                 (
                     "placeholder",
-                    if self.direct().is_some() {
+                    if self.direct().is_some_and(is_group) {
+                        format!("Message {}", channel.name).into()
+                    } else if self.direct().is_some() {
                         format!("Message @{}", channel.name).into()
                     } else if self.thread().is_some() {
                         let lead = if self.forum().is_some() {

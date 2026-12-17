@@ -1066,6 +1066,7 @@ fn a_group_is_gathered_from_friends() {
     run.tap("navigation.messages");
     run.tap("dm-new-message");
     assert_eq!(run.frame().route, "messages.new");
+    assert!(run.shows("\"To:\"") && !run.shows("stickyHeader\":true"));
     assert!(run.shows("Search your friends") && run.shows("\"text\":\"Suggested\""));
     run.tap("new-group");
     assert_eq!(run.frame().route, "messages.group");
@@ -1081,6 +1082,8 @@ fn a_group_is_gathered_from_friends() {
     run.tick();
     assert_eq!(run.frame().route, "dm");
     assert!(run.shows("3 Members"));
+    assert!(run.shows("\"Message Juniper, Sol\""));
+    assert!(run.shows("Welcome to the beginning of the Juniper, Sol group."));
 }
 
 #[test]
