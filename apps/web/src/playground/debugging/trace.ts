@@ -1,6 +1,5 @@
 import { createSignal, flush } from 'solid-js';
 
-import { engine } from '~/playground/engine/engine';
 import type { Session } from '~/playground/session';
 
 export type TraceLocal = { name: string; value: string };
@@ -11,51 +10,31 @@ export type TraceStep = {
 	line: number;
 	locals: TraceLocal[];
 	stack: TraceFrame[];
-	step?: number;
-	storage?: number;
+	run: number;
+	storage: number;
 };
 
 export type StoredValue = { key: string; value: string; changed: boolean };
 
 type StorageState = { key: string; value: string }[];
 
-type TraceReply = {
-	trace?: TraceStep[] | Record<string, never>;
-	storage_states?: StorageState[] | Record<string, never>;
+type Recording = {
+	steps?: TraceStep[];
+	storage?: StorageState[];
+	runs?: string[];
+	full?: boolean;
 	error?: string;
 };
 
-function stepsOf(reply: TraceReply): TraceStep[] {
-	return Array.isArray(reply.trace)
-		? reply.trace.map((step) => ({
-				...step,
-				locals: Array.isArray(step.locals) ? step.locals : [],
-				stack: Array.isArray(step.stack) ? step.stack : [],
-			}))
-		: [];
-}
-
-function storageOf(reply: TraceReply): StorageState[] {
-	return Array.isArray(reply.storage_states)
-		? reply.storage_states.map((state) => (Array.isArray(state) ? state : []))
-		: [];
-}
-
-function parseReply(text: string): TraceReply {
-	try {
-		return JSON.parse(text) as TraceReply;
-	} catch {
-		return { error: text || 'The traced run returned nothing.' };
-	}
-}
-
-/** A recorded run of main.lua, line by line, that the studio steps through forwards and back. */
+/** A recording of main.lua on the phone, line by line, that the studio steps through forwards and back. */
 export class Debugger {
 	private readonly breakpointsSignal = createSignal<number[]>([]);
 	private readonly stepsSignal = createSignal<TraceStep[]>([]);
 	private readonly storageSignal = createSignal<StorageState[]>([]);
 	private readonly indexSignal = createSignal(0);
 	private readonly recordedSignal = createSignal<string | undefined>(undefined);
+	private readonly runsSignal = createSignal<string[]>([]);
+	private readonly recordingSignal = createSignal(false);
 	private readonly errorSignal = createSignal<string | undefined>(undefined);
 
 	get breakpoints(): number[] {
@@ -78,6 +57,20 @@ export class Debugger {
 		return this.steps[this.index];
 	}
 
+	/** Whether the phone is recording now. */
+	get recording(): boolean {
+		return this.recordingSignal[0]();
+	}
+
+	/**
+	 * Names the part of the plugin a step ran in.
+	 * @param step The recorded step.
+	 * @returns The name, such as `timer`.
+	 */
+	runningAt(step: TraceStep): string {
+		return (this.runsSignal[0]()[step.run] || 'main.lua').replaceAll('_', ' ');
+	}
+
 	/**
 	 * What astral.storage held when a step ran, marking keys its latest write changed.
 	 * @param step The recorded step.
@@ -85,9 +78,9 @@ export class Debugger {
 	 */
 	storageAt(step: TraceStep): StoredValue[] {
 		const states = this.storageSignal[0]();
-		const state = states[(step.storage ?? 0) - 1] ?? [];
+		const state = states[step.storage - 1] ?? [];
 		const before = new Map(
-			(states[(step.storage ?? 0) - 2] ?? []).map((entry) => [entry.key, entry.value]),
+			(states[step.storage - 2] ?? []).map((entry) => [entry.key, entry.value]),
 		);
 
 		return state.map((entry) => ({ ...entry, changed: before.get(entry.key) !== entry.value }));
@@ -119,17 +112,51 @@ export class Debugger {
 	}
 
 	/**
-	 * Runs the session's plugin once with a line hook and keeps every step it took, paused at the first breakpoint.
-	 * @param session The session whose source and interactions to replay.
+	 * Loads the plugin again on the phone and keeps every line it runs until the recording stops.
+	 * @param session The session whose plugin to record.
 	 */
-	record(session: Session) {
-		const reply = parseReply(engine.trace(session.harness(), session.source));
-		const steps = stepsOf(reply);
-
-		this.stepsSignal[1](() => steps);
-		this.storageSignal[1](() => storageOf(reply));
+	async record(session: Session) {
 		this.recordedSignal[1](session.source);
-		this.errorSignal[1](reply.error);
+		this.errorSignal[1](undefined);
+
+		try {
+			const { error } = await session.control.debug<Recording>('record');
+
+			if (error) {
+				throw new Error(error);
+			}
+
+			this.recordingSignal[1](true);
+			flush();
+			await session.control.reload();
+		} catch (error) {
+			this.recordingSignal[1](false);
+			this.errorSignal[1]((error as Error).message);
+		}
+
+		flush();
+	}
+
+	/**
+	 * Ends the recording and pauses at its first breakpoint.
+	 * @param session The session being recorded.
+	 */
+	async stop(session: Session) {
+		const recorded = await session.control
+			.debug<Recording>('stopRecording')
+			.catch((error: Error): Recording => ({ error: error.message }));
+		const steps = recorded.steps ?? [];
+
+		this.recordingSignal[1](false);
+		this.stepsSignal[1](() => steps);
+		this.storageSignal[1](() => recorded.storage ?? []);
+		this.runsSignal[1](() => recorded.runs ?? []);
+		this.errorSignal[1](
+			recorded.error ??
+				(recorded.full
+					? 'The recording is full; it keeps the first lines that ran.'
+					: undefined),
+		);
 		this.indexSignal[1](() => {
 			const first = steps.findIndex((step) => this.breakpoints.includes(step.line));
 

@@ -1,18 +1,11 @@
 import { For, Show } from 'solid-js';
 
-import { describeInteraction } from '~/playground/sim/timeline';
 import type { Session } from '~/playground/session';
 import { Button } from '~/ui';
 
 import type { Debugger } from './trace';
 
 type DebuggerPanelProps = { session: Session; debug: Debugger };
-
-function runningLabel(session: Session, step: number): string {
-	const happened = session.happened[step - 1];
-
-	return happened ? describeInteraction(happened.interaction) : 'main.lua loading';
-}
 
 /**
  * Records a run of main.lua and steps through it: lines, locals and the plugin's call stack at each step.
@@ -22,6 +15,13 @@ function runningLabel(session: Session, step: number): string {
 export function DebuggerPanel(props: DebuggerPanelProps) {
 	const steps = () => props.debug.steps;
 	const current = () => props.debug.current;
+	const label = () => {
+		if (props.debug.recording) {
+			return 'Stop recording';
+		}
+
+		return steps().length > 0 ? 'Record again' : 'Record';
+	};
 
 	return (
 		<div class='debugger-panel'>
@@ -29,11 +29,15 @@ export function DebuggerPanel(props: DebuggerPanelProps) {
 				<Button
 					variant='primary'
 					size='sm'
-					onClick={() => props.debug.record(props.session)}
+					onClick={() =>
+						void (props.debug.recording
+							? props.debug.stop(props.session)
+							: props.debug.record(props.session))
+					}
 				>
-					{steps().length > 0 ? 'Record again' : 'Record run'}
+					{label()}
 				</Button>
-				<Show when={steps().length > 0}>
+				<Show when={steps().length > 0 && !props.debug.recording}>
 					<Button
 						variant='secondary'
 						size='sm'
@@ -58,6 +62,11 @@ export function DebuggerPanel(props: DebuggerPanelProps) {
 					</span>
 				</Show>
 			</div>
+			<Show when={props.debug.recording}>
+				<p class='console-muted'>
+					The addon started over and every line it runs is kept. Use the phone, then stop.
+				</p>
+			</Show>
 			<Show when={props.debug.stale(props.session.source)}>
 				<p class='console-muted'>The code changed since this recording; record again.</p>
 			</Show>
@@ -68,8 +77,9 @@ export function DebuggerPanel(props: DebuggerPanelProps) {
 				when={current()}
 				fallback={
 					<p class='console-muted'>
-						Click the margin left of a line number to set a breakpoint, then record a
-						run. Each line main.lua ran is kept, so you can step forwards and back.
+						Click the margin left of a line number to set a breakpoint, then record.
+						Each line main.lua runs on the phone is kept, so you can step forwards and
+						back.
 					</p>
 				}
 			>
@@ -77,7 +87,7 @@ export function DebuggerPanel(props: DebuggerPanelProps) {
 					<div class='debugger-state'>
 						<section>
 							<h4>Running</h4>
-							<code>{runningLabel(props.session, step().step ?? 0)}</code>
+							<code>{props.debug.runningAt(step())}</code>
 						</section>
 						<section>
 							<h4>Locals at line {step().line}</h4>

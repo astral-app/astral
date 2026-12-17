@@ -162,7 +162,7 @@ export function PlaygroundApp() {
 
 	// A run that fails opens the console, so the error is never folded away.
 	createEffect(
-		() => Boolean(session.report?.error),
+		() => Boolean(session.control.problem),
 		(failed) => {
 			if (failed) {
 				layout.showPanel();

@@ -444,10 +444,9 @@ fn an_addons_runs_calls_and_lines_are_recorded() {
         find("call", "path", "time.every")["arguments"][1],
         "<function>"
     );
-    assert_eq!(
-        find("gateway", "type", "TYPING_START")["outcome"],
-        "dropped"
-    );
+    let dispatch = find("gateway", "type", "TYPING_START");
+    assert_eq!(dispatch["outcome"], "dropped");
+    assert_eq!(dispatch["run"], find("run", "stage", "gateway")["id"]);
     assert_eq!(
         find("log", "text", "sum 5")["run"],
         find("run", "stage", "timer")["id"]

@@ -21,9 +21,7 @@ type Exports = {
 	_initialize(): void;
 	playground_alloc(size: number): number;
 	playground_free(pointer: number, size: number): void;
-	playground_run(harness: number, source: number): number;
-	playground_test?(harness: number, source: number): number;
-	playground_trace?(harness: number, source: number): number;
+	playground_test(harness: number, source: number): number;
 	playground_tool(name: number, input: number): number;
 	playground_load_screen?(name: number, bytes: number, length: number): number;
 };
@@ -45,9 +43,7 @@ function unwrap<T>(text: string): T {
 }
 
 export type Pluto = {
-	run(harness: string, source: string): string;
 	test(harness: string, source: string): string;
-	trace(harness: string, source: string): string;
 	tool<T>(name: string, input: string): T;
 	loadScreen<T>(name: string, bytes: Uint8Array): T;
 };
@@ -129,7 +125,9 @@ function wasi(memory: () => WebAssembly.Memory, print: (line: string) => void) {
 }
 
 function isExports(value: WebAssembly.Exports): value is WebAssembly.Exports & Exports {
-	return value.memory instanceof WebAssembly.Memory && typeof value.playground_run === 'function';
+	return (
+		value.memory instanceof WebAssembly.Memory && typeof value.playground_tool === 'function'
+	);
 }
 
 function fileSystem(root: Directory, printErr: (line: string) => void) {
@@ -214,25 +212,19 @@ export async function createPluto(
 	holder.answer = (question) =>
 		cString(JSON.stringify(ask(JSON.parse(readCString(question)) as JsonValue))).pointer;
 
-	function call(
-		entry: 'playground_run' | 'playground_test' | 'playground_trace' | 'playground_tool',
-		first: string,
-		second: string,
-	) {
+	function call(entry: 'playground_test' | 'playground_tool', first: string, second: string) {
 		const strings = [cString(first), cString(second)];
 		const pointers = [strings[0].pointer, strings[1].pointer] as const;
 
 		try {
-			return readCString(ready[entry]?.(...pointers) ?? ready.playground_run(...pointers));
+			return readCString(ready[entry](...pointers));
 		} finally {
 			for (const { pointer, size } of strings) ready.playground_free(pointer, size);
 		}
 	}
 
 	return {
-		run: (harness, source) => call('playground_run', harness, source),
 		test: (harness, source) => call('playground_test', harness, source),
-		trace: (harness, source) => call('playground_trace', harness, source),
 		tool<T>(name: string, input: string): T {
 			return unwrap<T>(call('playground_tool', name, input));
 		},

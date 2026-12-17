@@ -1,6 +1,5 @@
 import { For, Match, Show, Switch, createMemo } from 'solid-js';
 
-import type { JsonValue } from '~/server/sync';
 import { Segmented, Tooltip } from '~/ui';
 
 import type { ConsoleTab, Session } from './session';
@@ -8,12 +7,10 @@ import type { Debugger } from './debugging/trace';
 
 import { ComponentGallery } from './sim/component-gallery';
 import { DebuggerPanel } from './debugging/debugger-panel';
-import { DevicePreview } from './sim/device-preview';
-import { costText, timeline } from './sim/timeline';
+import { callText, costText, runLabel, timeline } from './activity';
 import { TestsPanel } from './testing/tests-panel';
 import { WireScreen } from './sim/wire-screen';
 import { createHint } from './commands';
-import { list } from './sim/report';
 import { KEYS } from './keys';
 import { LogLines } from './log-lines';
 import { SdkText, sdkLinkIn } from './sdk-text';
@@ -24,7 +21,6 @@ const TABS: Tab[] = [
 	{ tab: 'log', label: 'Log' },
 	{ tab: 'phone', label: 'Phone log' },
 	{ tab: 'timeline', label: 'Timeline' },
-	{ tab: 'device', label: 'Device' },
 	{ tab: 'wire', label: 'Wire' },
 	{ tab: 'components', label: 'Components' },
 	{ tab: 'problems', label: 'Problems' },
@@ -33,7 +29,6 @@ const TABS: Tab[] = [
 	{ tab: 'calls', label: 'Calls' },
 	{ tab: 'tests', label: 'Tests' },
 	{ tab: 'debug', label: 'Debugger' },
-	{ tab: 'report', label: 'Report' },
 ];
 
 const CONSOLE_TABS = new Set<string>(TABS.map((entry) => entry.tab));
@@ -52,40 +47,29 @@ function isTab(value: string): value is ConsoleTab {
 }
 
 /**
- * The panel under the editor: log output, problems, and the events, timers and calls a run reported.
+ * The panel under the editor: log output, problems, and the events, timers and calls core recorded.
  * @param props The session, whether the panel is collapsed, and how to toggle it or jump to a line.
  * @returns The console.
  */
 export function Console(props: ConsoleProps) {
-	const report = () => props.session.report;
+	const activity = () => props.session.control.activity;
 	const hint = createHint();
+	const calls = createMemo(() => activity().entries.filter((entry) => entry.kind === 'call'));
+	const dispatches = createMemo(() =>
+		activity().entries.filter((entry) => entry.kind === 'gateway'),
+	);
 	const counts = createMemo<Partial<Record<ConsoleTab, number>>>(() => ({
 		log: props.session.control.notes.length,
 		phone: props.session.phoneLog.length,
 		problems: props.session.problems.filter((problem) => problem.severity !== 'info').length,
-		events: list(report()?.events).length,
-		timers: list(report()?.timers).length,
-		calls: list(report()?.calls).length,
+		events: activity().events.length,
+		timers: activity().timers.length,
+		calls: calls().length,
 	}));
-	const steps = createMemo(() => timeline(report(), props.session.happened));
-	const openSheets = createMemo(() =>
-		list(report()?.sheets).filter((sheet) => !sheet.closed && sheet.spec),
-	);
-	const openToasts = createMemo(() => props.session.toasts.map((shown) => shown.entry));
+	const steps = createMemo(() => timeline(activity().entries));
 	const hasErrors = createMemo(() =>
 		props.session.problems.some((problem) => problem.severity === 'error'),
 	);
-	const reportText = createMemo(() => {
-		const current = report();
-
-		if (!current) {
-			return '';
-		}
-
-		const { world: _world, ...rest } = current;
-
-		return JSON.stringify(rest, null, 2);
-	});
 	const options = createMemo(() =>
 		TABS.map(({ tab, label }) => ({
 			value: tab,
@@ -147,7 +131,7 @@ export function Console(props: ConsoleProps) {
 					</svg>
 				</Tooltip>
 			</nav>
-			<Show when={report()?.error}>
+			<Show when={props.session.control.problem}>
 				{(error) => (
 					<div class='error-banner'>
 						<SdkText text={error()} />
@@ -167,7 +151,7 @@ export function Console(props: ConsoleProps) {
 				)}
 			</Show>
 			<div class='console-body'>
-				<Switch fallback={<pre class='console-pre'>{reportText()}</pre>}>
+				<Switch>
 					<Match when={props.session.consoleTab === 'log'}>
 						<LogLines
 							lines={props.session.control.notes}
@@ -197,64 +181,27 @@ export function Console(props: ConsoleProps) {
 					<Match when={props.session.consoleTab === 'components'}>
 						<ComponentGallery />
 					</Match>
-					<Match when={props.session.consoleTab === 'device'}>
-						<p class='console-muted'>
-							Open sheets and toasts drawn from the node tree astral's core sends to
-							Discord.
-						</p>
-						<For each={openSheets()} keyed={(sheet) => sheet.id}>
-							{(sheet) => (
-								<DevicePreview
-									kind='sheet'
-									spec={sheet().spec as JsonValue}
-									label={`sheet ${sheet().id}`}
-								/>
-							)}
-						</For>
-						<For each={openToasts()} keyed={(toast) => toast.id}>
-							{(toast) => (
-								<DevicePreview
-									kind='toast'
-									spec={toast()}
-									label={`toast ${toast().id}`}
-								/>
-							)}
-						</For>
-						<Show when={openSheets().length === 0 && openToasts().length === 0}>
-							<div class='console-empty'>No sheet or toast is open.</div>
-						</Show>
-					</Match>
 					<Match when={props.session.consoleTab === 'timeline'}>
-						<For each={steps()} keyed={(step) => step.step}>
+						<For
+							each={steps()}
+							keyed={(step) => step.run.id}
+							fallback={<div class='console-empty'>Nothing ran yet.</div>}
+						>
 							{(step) => (
 								<div class='timeline-step'>
 									<div class='console-row'>
-										<code>{step().label}</code>
+										<code>{runLabel(step().run)}</code>
 										<span class='console-muted'>
-											{step().step === 0
-												? '0 ms'
-												: `+${Math.round(step().at)} ms`}
+											{Math.round(step().run.at)} ms
 										</span>
-										<Show when={step().cost}>
-											{(cost) => (
-												<span
-													class='console-muted timeline-cost'
-													title='Time and Lua instructions the handler took in the sim'
-												>
-													{costText(cost())}
-												</span>
-											)}
-										</Show>
+										<span
+											class='console-muted timeline-cost'
+											title='Time and Lua instructions it took on the simulated phone'
+										>
+											{costText(step().run)}
+										</span>
 									</div>
-									<For
-										each={step().entries}
-										keyed={false}
-										fallback={
-											<div class='timeline-entry console-muted'>
-												no visible effect
-											</div>
-										}
-									>
+									<For each={step().entries} keyed={(entry) => entry.id}>
 										{(entry) => (
 											<div class='timeline-entry'>
 												<span
@@ -311,7 +258,7 @@ export function Console(props: ConsoleProps) {
 							<span class='console-muted'>
 								{props.session.gatewayFixture
 									? `${props.session.gatewayFixture.dispatches.length} recorded dispatches from ${props.session.gatewayFixture.name}`
-									: 'six sample dispatches over 4.5 s into astral.Event.Gateway handlers'}
+									: 'six sample dispatches over 4.5 s into the open channel'}
 							</span>
 							<label
 								class='console-fire'
@@ -337,7 +284,7 @@ export function Console(props: ConsoleProps) {
 								Play
 							</button>
 						</div>
-						<For each={list(report()?.gateway)} keyed={false}>
+						<For each={dispatches()} keyed={(entry) => entry.id}>
 							{(dispatch) => (
 								<div class='timeline-entry'>
 									<span class='timeline-kind timeline-gateway'>
@@ -348,79 +295,64 @@ export function Console(props: ConsoleProps) {
 							)}
 						</For>
 						<For
-							each={list(report()?.events)}
-							fallback={<div class='console-empty'>No events yet.</div>}
+							each={activity().events}
+							keyed={(entry) => `${entry.event}:${entry.types.join()}`}
+							fallback={
+								<div class='console-empty'>The addon listens to no events.</div>
+							}
 						>
 							{(entry) => (
 								<div class='console-row'>
-									<code>{entry.event}</code>
-									<Show
-										when={entry.active}
-										fallback={<span class='console-muted'>off</span>}
-									>
-										<button
-											class='console-fire'
-											type='button'
-											data-variant='secondary'
-											data-size='sm'
-											onClick={() =>
-												props.session.push({
-													kind: 'event',
-													index: entry.index,
-												})
-											}
-										>
-											Emit
-										</button>
-									</Show>
+									<code>{entry().event}</code>
+									<span class='console-muted'>
+										{[
+											entry().types.join(', '),
+											entry().handlers > 1
+												? `${entry().handlers} handlers`
+												: '',
+										]
+											.filter(Boolean)
+											.join(' · ')}
+									</span>
 								</div>
 							)}
 						</For>
 					</Match>
 					<Match when={props.session.consoleTab === 'timers'}>
 						<For
-							each={list(report()?.timers)}
-							fallback={<div class='console-empty'>No timers yet.</div>}
+							each={activity().timers}
+							keyed={(timer) => timer.id}
+							fallback={<div class='console-empty'>No timers are waiting.</div>}
 						>
-							{(entry) => (
+							{(timer) => (
 								<div class='console-row'>
 									<code>
-										{entry.repeating ? 'every' : 'after'} {entry.ms} ms
+										{timer().interval > 0
+											? `every ${timer().interval} ms`
+											: `after ${timer().delay} ms`}
 									</code>
-									<span class='console-muted'>
-										{entry.cancelled ? 'cancelled' : `fired ${entry.fired}×`}
-									</span>
-									<Show when={!entry.cancelled}>
-										<button
-											class='console-fire'
-											type='button'
-											data-variant='secondary'
-											data-size='sm'
-											onClick={() =>
-												props.session.push({
-													kind: 'timer',
-													index: entry.index,
-												})
-											}
-										>
-											Fire now
-										</button>
-									</Show>
+									<button
+										class='console-fire'
+										type='button'
+										data-variant='secondary'
+										data-size='sm'
+										onClick={() => void props.session.control.fire(timer().id)}
+									>
+										Fire now
+									</button>
 								</div>
 							)}
 						</For>
 					</Match>
 					<Match when={props.session.consoleTab === 'calls'}>
 						<For
-							each={list(report()?.calls)}
+							each={calls()}
+							keyed={(call) => call.id}
 							fallback={<div class='console-empty'>No calls yet.</div>}
 						>
-							{(entry) => (
+							{(call) => (
 								<div class='console-row'>
-									<code>{entry.call}</code>
-									<span class='console-muted'>
-										{JSON.stringify(entry.args ?? [])}
-									</span>
+									<code>{callText(call())}</code>
 								</div>
 							)}
 						</For>

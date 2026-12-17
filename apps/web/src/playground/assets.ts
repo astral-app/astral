@@ -1,7 +1,6 @@
 // The files the playground fetches at runtime, bundled from the repository so the site serves them next to the page.
 import permissionsUrl from '../../../../packages/sdk/permissions.toml?url';
 import sdkUrl from '../../../../packages/sdk/library/astral.lua?url';
-import mockUrl from '../../../../crates/studio/lua/mock.lua?url';
 
 const themes = import.meta.glob<string>('../../../../packages/addons/themes/*.toml', {
 	query: '?url',
@@ -25,7 +24,6 @@ function byName(urls: Record<string, string>, folder: string): Record<string, st
 }
 
 const files: Record<string, string> = {
-	'mock.lua': mockUrl,
 	'astral.lua': sdkUrl,
 	'permissions.toml': permissionsUrl,
 	...byName(themes, 'themes'),
@@ -33,7 +31,7 @@ const files: Record<string, string> = {
 };
 
 /**
- * Where a playground file is served, such as `mock.lua` or `themes/ember.toml`.
+ * Where a playground file is served, such as `astral.lua` or `themes/ember.toml`.
  * @param path The path the Svelte playground fetched, relative to its page.
  * @returns The bundled URL, or the path itself when it is not a known file.
  */

@@ -95,6 +95,7 @@ pub fn start(input: &str) -> Result<Value, String> {
     }
 
     connect_network();
+    astral_core::lua::host::activity::record(true);
     let simulator = Simulator::start(setup, ask_page)?;
     *locked(&PHONE) = Some(simulator);
 

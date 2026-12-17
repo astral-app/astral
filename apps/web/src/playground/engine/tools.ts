@@ -1,4 +1,4 @@
-import { engine } from './engine';
+import { engine, takePrinted } from './engine';
 
 export type Severity = 'error' | 'warning' | 'info';
 
@@ -216,26 +216,59 @@ type BytecodeSizes = { source: number; bytecode: number };
 
 const BYTECODE_LOADS = 64;
 
+export type Compiled = { cost?: BytecodeCost; warnings: string[]; error?: string };
+
+const WARNING = 'Pluto warning:';
+
+function warningsIn(lines: string[]): string[] {
+	const blocks: string[][] = [];
+
+	for (const line of lines) {
+		if (line.startsWith(WARNING)) {
+			blocks.push([line]);
+		} else {
+			blocks.at(-1)?.push(line);
+		}
+	}
+
+	return blocks.map((block) => block.join('\n'));
+}
+
 /**
  * Compiles the source to stripped Pluto bytecode, as `astral sign` ships it, and times loading it here.
  * @param source The plugin's source.
- * @returns Its sizes and the load time in this browser, or undefined when it does not compile.
+ * @returns Its sizes and load time, the compiler's warnings, and why it does not compile when it does not.
  */
-export function bytecodeCost(source: string): BytecodeCost | undefined {
+export function compile(source: string): Compiled {
+	takePrinted();
+
 	try {
 		const started = performance.now();
 		const sizes = engine.tool<BytecodeSizes>('bytecode', JSON.stringify({ source, loads: 0 }));
 		const compiled = performance.now();
+		const warnings = warningsIn(takePrinted());
 
 		engine.tool<BytecodeSizes>('bytecode', JSON.stringify({ source, loads: BYTECODE_LOADS }));
 		const loaded = performance.now();
 		const loading = loaded - compiled - (compiled - started);
 
-		return { ...sizes, loadMs: Math.max(0, loading) / BYTECODE_LOADS };
-	} catch {
-		// A source that does not compile already shows its error in Problems.
-		return undefined;
+		takePrinted();
+
+		return {
+			cost: { ...sizes, loadMs: Math.max(0, loading) / BYTECODE_LOADS },
+			warnings,
+		};
+	} catch (error) {
+		return { warnings: warningsIn(takePrinted()), error: (error as Error).message };
 	}
+}
+
+/**
+ * The version of the addon API the studio's core has.
+ * @returns The version.
+ */
+export function apiVersion(): string {
+	return engine.tool<string>('api_version', '');
 }
 
 /**

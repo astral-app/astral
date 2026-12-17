@@ -515,11 +515,7 @@ fn note_dispatch(plugin: *mut Plugin, lua: &Lua, kind: &str) {
         "kept"
     };
 
-    host::activity::note(
-        plugin.identifier(),
-        "gateway",
-        json!({ "type": kind, "outcome": outcome }),
-    );
+    host::activity::answered(plugin.identifier(), kind, outcome);
 }
 
 fn skip_oversized_event(plugin: *mut Plugin, kind: &str) {

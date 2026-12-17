@@ -1,18 +1,11 @@
 import type { JsonObject, JsonValue } from '~/server/sync';
-import type { CloudProfile } from '~/playground/workspace/cloud';
 import type { Problem } from './tools';
 
-import type { PreviewFile, PreviewMessage, PreviewRequest } from './preview-worker';
+import type { PreviewMessage, PreviewRequest } from './preview-worker';
 
 export type PhoenixNode = { kind: string; props: JsonObject; children: PhoenixNode[] };
 
 export type PreviewKind = 'sheet' | 'toast' | 'insert' | 'decoration';
-
-export type SheetTarget = { action: string } | { send: number };
-
-export type SheetInput = { action: string; change: string };
-
-export type PhoenixSheet = { node: PhoenixNode; actions: SheetTarget[]; inputs: SheetInput[] };
 
 export type PhoenixFrame = [x: number, y: number, width: number, height: number];
 
@@ -35,45 +28,6 @@ export type WireDifference = {
 
 export type WireDiff = { differences: WireDifference[]; truncated: boolean };
 
-export type Transition = {
-	label: string;
-	kind: 'tap' | 'long';
-	x: number;
-	y: number;
-	from: number;
-	to: number;
-};
-
-export type CapturedScreen = { batches: number; flow: Transition[] };
-
-export type ScreenRender = { batches: number; tree: PhoenixNode | null };
-
-export type MirrorView = {
-	me: CloudProfile | null;
-	revision: number;
-	channel: string;
-	sent: { id: string; channel: string; content: string; reply: string | null }[];
-	drafting: boolean;
-	replying: string | null;
-	pressed: string | null;
-	now_ms: number;
-	offset_minutes: number;
-};
-
-export type MirrorSummary = {
-	revision: number;
-	opening: string | null;
-	channels: { id: string; writable: boolean }[];
-	texts: Record<string, string>;
-};
-
-export type ScreenOptions = {
-	through: number;
-	theme: string;
-	emoji: string;
-	mirror?: MirrorView;
-};
-
 export type CapturedComponent = {
 	name: string;
 	screen: string;
@@ -84,16 +38,6 @@ export type CapturedComponent = {
 	node: PhoenixNode | null;
 };
 
-export type DiscordSeed = {
-	me: string;
-	guild: string;
-	users: number;
-	messages: number;
-	channels: number;
-};
-
-export type PluginFile = PreviewFile;
-
 export type LoadedLottie = {
 	id: number;
 	width: number;
@@ -103,23 +47,6 @@ export type LoadedLottie = {
 	rate: number;
 };
 
-export type LoadedPlugin = {
-	id: string;
-	name?: string;
-	version?: string;
-	enabled?: boolean;
-	running?: boolean;
-	failed?: boolean;
-};
-
-export type HostEvent =
-	| { platform: string; arguments: JsonValue[] }
-	| { log: number; category: string; message: string };
-
-type Pumped = { updated: boolean; events: HostEvent[] };
-
-type LoadedPlugins = Pumped & { plugins: LoadedPlugin[] };
-
 type Pending = { resolve: (value: JsonValue) => void; reject: (error: Error) => void };
 
 type RequestBody = PreviewRequest extends infer Each
@@ -128,15 +55,9 @@ type RequestBody = PreviewRequest extends infer Each
 		: never
 	: never;
 
-const ROOT = 'astral';
 const ENGINE_URL = '/playground/preview.wasm';
 
 const pending = new Map<number, Pending>();
-const screens = new Map<string, Promise<CapturedScreen>>();
-const seeded = new Map<string, Promise<DiscordSeed>>();
-const pluginLog = new Set<(line: string) => void>();
-const hostEvents = new Set<(event: HostEvent) => void>();
-const pluginUpdates = new Set<() => void>();
 let nextId = 0;
 let worker: Worker | undefined;
 let starting: Promise<JsonValue> | undefined;
@@ -151,33 +72,7 @@ type PoolSlot = {
 const POOL_LIMIT = 4;
 const pool: PoolSlot[] = [];
 
-function deliver(pumped: Pumped) {
-	for (const event of pumped.events) {
-		for (const listener of hostEvents) {
-			listener(event);
-		}
-	}
-
-	if (pumped.updated) {
-		for (const listener of pluginUpdates) {
-			listener();
-		}
-	}
-}
-
 function receive(message: PreviewMessage) {
-	if ('event' in message) {
-		if (message.event === 'log') {
-			for (const listener of pluginLog) {
-				listener(message.line);
-			}
-		} else {
-			deliver(message.pumped as Pumped);
-		}
-
-		return;
-	}
-
 	const waiting = pending.get(message.id);
 
 	if (!waiting) {
@@ -257,7 +152,7 @@ function slotScreen(slot: PoolSlot, name: string): Promise<JsonValue> {
 		sendTo<JsonValue>(slot.worker, {
 			kind: 'screen',
 			name,
-			url: screenUrls.get(name) ?? `/screens/${name}.bin`,
+			url: `/screens/${name}.bin`,
 		}),
 	);
 
@@ -316,15 +211,6 @@ export type AuditedUi = { kind: 'sheet' | 'toast'; spec: unknown };
  */
 export function uiAudit(source: string, ui: AuditedUi[]): Promise<Problem[]> {
 	return tool<Problem[]>('ui_audit', JSON.stringify({ source, ui }));
-}
-
-/**
- * Builds the node tree core draws for a plugin's sheet, with what each press target and input does.
- * @param spec The spec table the plugin passed.
- * @returns The tree, its press targets in id order, and its inputs in id order.
- */
-export function phoenixSheet(spec: JsonValue): Promise<PhoenixSheet> {
-	return tool<PhoenixSheet>('phoenix_sheet', JSON.stringify(spec));
 }
 
 /**
@@ -528,106 +414,6 @@ export function wireDiff(
 }
 
 /**
- * Loads a captured Discord screen into the preview engine once.
- * @param name The capture's name, such as `flow`.
- * @returns Its batch count and the taps that move between its states.
- */
-const screenUrls = new Map<string, string>();
-
-/**
- * Drops a loaded capture and serves the name from `url` next time, such as a file opened from a bug report.
- * @param name The capture's name.
- * @param url Where its batches load from.
- */
-export function forgetScreen(name: string, url: string) {
-	const previous = screenUrls.get(name);
-
-	if (previous) {
-		URL.revokeObjectURL(previous);
-	}
-
-	screens.delete(name);
-	seeded.clear();
-	screenUrls.set(name, url);
-
-	for (const slot of pool) {
-		slot.screens.delete(name);
-	}
-}
-
-export function capturedScreen(name: string): Promise<CapturedScreen> {
-	const loaded = screens.get(name);
-
-	if (loaded) {
-		return loaded;
-	}
-
-	const loading = started().then(() =>
-		send<CapturedScreen>({
-			kind: 'screen',
-			name,
-			url: screenUrls.get(name) ?? `/screens/${name}.bin`,
-		}),
-	);
-
-	loading.catch(() => screens.delete(name));
-	screens.set(name, loading);
-
-	return loading;
-}
-
-/**
- * Seeds core's Discord stores from a captured screen, so plugins read real users and messages.
- * @param name The capture's name.
- * @param mirrored The batch the screen is drawn through and the server it shows, when it shows one.
- * @returns What was seeded.
- */
-export function seedDiscord(
-	name: string,
-	mirrored?: { through: number; mirror: MirrorView },
-): Promise<DiscordSeed> {
-	const seed = JSON.stringify({ name, ...mirrored });
-	const done = seeded.get(seed);
-
-	if (done) {
-		return done;
-	}
-
-	const seeding = tool<DiscordSeed>('discord_seed', seed);
-
-	seeding.catch(() => seeded.delete(seed));
-	seeded.clear();
-	seeded.set(seed, seeding);
-
-	return seeding;
-}
-
-/**
- * Renders a captured screen through a batch, with running plugins' changes applied.
- * @param name The capture's name.
- * @param options The batch, theme and emoji style.
- * @returns The tree to draw.
- */
-export function screenRender(
-	name: string,
-	{ through, theme, emoji, mirror }: ScreenOptions,
-): Promise<ScreenRender> {
-	return tool<ScreenRender>(
-		'screen_render',
-		JSON.stringify({ name, through, theme, emoji, mirror }),
-	);
-}
-
-/**
- * Gives the engine a snapshot of the server its screens show instead of their captured one.
- * @param snapshot The snapshot as the astral service serves it.
- * @returns The channels with messages and the one to open first.
- */
-export function loadMirror(snapshot: string): Promise<MirrorSummary> {
-	return tool<MirrorSummary>('mirror_load', snapshot);
-}
-
-/**
  * Lists the named Discord components a captured screen draws through a batch, one example each.
  * @param name The capture's name.
  * @param through The batch to render through.
@@ -637,54 +423,6 @@ export function screenComponents(name: string, through: number): Promise<Capture
 	return pooledScreenTool<CapturedComponent[]>(
 		name,
 		'screen_components',
-		JSON.stringify({ name, through, theme: '', emoji: '' }),
+		JSON.stringify({ name, through }),
 	);
-}
-
-/**
- * Starts plugins in astral's core, replacing the ones it ran before.
- * @param plugins Each plugin's files, under its folder name.
- * @returns What core loaded.
- */
-export async function loadPlugins(plugins: PluginFile[]): Promise<LoadedPlugin[]> {
-	await started();
-
-	const loaded = await send<LoadedPlugins>({ kind: 'plugins', root: ROOT, files: plugins });
-
-	deliver(loaded);
-
-	return loaded.plugins;
-}
-
-/**
- * Listens to the lines plugins print in core.
- * @param listener Receives each line.
- * @returns A function that stops listening.
- */
-export function onPluginLog(listener: (line: string) => void): () => void {
-	pluginLog.add(listener);
-
-	return () => pluginLog.delete(listener);
-}
-
-/**
- * Listens for core redrawing after a plugin changed something.
- * @param listener Called on each update.
- * @returns A function that stops listening.
- */
-export function onPluginUpdate(listener: () => void): () => void {
-	pluginUpdates.add(listener);
-
-	return () => pluginUpdates.delete(listener);
-}
-
-/**
- * Listens to the platform calls and logs core makes.
- * @param listener Receives each event.
- * @returns A function that stops listening.
- */
-export function onHostEvent(listener: (event: HostEvent) => void): () => void {
-	hostEvents.add(listener);
-
-	return () => hostEvents.delete(listener);
 }

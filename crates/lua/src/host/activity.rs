@@ -29,6 +29,7 @@ struct Open {
 struct Activity {
     began: Instant,
     last_id: u64,
+    last_run: u64,
     revision: u64,
     entries: VecDeque<Entry>,
     open: Vec<Open>,
@@ -52,6 +53,7 @@ pub fn record(on: bool) {
         *activity = Some(Activity {
             began: Instant::now(),
             last_id: 0,
+            last_run: 0,
             revision: 0,
             entries: VecDeque::new(),
             open: Vec::new(),
@@ -143,6 +145,7 @@ pub(crate) fn leave(instructions: i64, error: Option<&str>) {
     };
 
     activity.revision += 1;
+    activity.last_run = open.run;
     let Some(entry) = activity
         .entries
         .iter_mut()
@@ -171,6 +174,26 @@ pub(crate) fn note(plugin: &str, kind: &'static str, facts: Value) {
 
     if let Some(activity) = locked().as_mut() {
         activity.add(plugin, kind, facts);
+    }
+}
+
+/// Notes what became of an event a plugin's handler just answered.
+pub(crate) fn answered(plugin: &str, kind: &str, outcome: &str) {
+    if !recording() {
+        return;
+    }
+
+    if let Some(activity) = locked().as_mut() {
+        activity.add(
+            plugin,
+            "gateway",
+            json!({ "type": kind, "outcome": outcome }),
+        );
+        let run = activity.last_run;
+
+        if let Some(entry) = activity.entries.back_mut() {
+            entry.run = run;
+        }
     }
 }
 
