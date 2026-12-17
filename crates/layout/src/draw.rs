@@ -228,7 +228,6 @@ fn plain(text: &str, monospace: bool) -> Run {
 
 fn runs(props: &Map<String, Value>, opacity: f32, scale: f32) -> Vec<Run> {
     if let Some(Value::Array(spans)) = props.get("spans") {
-
         return spans
             .iter()
             .filter_map(|span| run(span, opacity, scale))
