@@ -280,7 +280,6 @@ export class Session {
 
 	relint() {
 		const { cost, warnings, error } = compile(this.source);
-		const failed = this.control.problem?.replaceAll(`${this.control.addonId}:`, 'main.lua:');
 
 		this.warnings = warnings;
 		this.#bytecode.set(cost);
@@ -289,7 +288,7 @@ export class Session {
 				entries: this.entries,
 				literals: this.literals,
 				warnings,
-				error: error ?? failed,
+				error: error ?? this.control.problem,
 			}),
 			...this.#accessibility,
 		];

@@ -111,15 +111,21 @@ export function timeline(entries: ActivityEntry[]): TimelineStep[] {
 /**
  * Describes what a run cost.
  * @param run The run.
- * @returns Its time and approximate instruction count.
+ * @returns Its time, and its approximate instruction count when it ran enough to count.
  */
 export function costText(run: Run): string {
+	const time = `${run.ms.toFixed(2)} ms`;
+
+	if (run.instructions === 0) {
+		return time;
+	}
+
 	const instructions =
 		run.instructions >= THOUSAND
 			? `${(run.instructions / THOUSAND).toFixed(1)}k`
 			: String(run.instructions);
 
-	return `${run.ms.toFixed(2)} ms · ~${instructions} instructions`;
+	return `${time} · ~${instructions} instructions`;
 }
 
 function toastSpec(path: string, [first, second]: JsonValue[]): JsonValue | undefined {

@@ -70,7 +70,7 @@ pub unsafe fn to_json(state: *mut LuaState, index: c_int, depth: i32) -> Option<
 }
 
 /// Reads any value, naming what JSON cannot hold, such as `<function>`.
-pub(crate) fn to_loose_json(lua: &mut Lua, index: c_int) -> Value {
+pub(crate) fn loose_json(lua: &mut Lua, index: c_int) -> Value {
     read(lua, index, 0, true).unwrap_or_else(|| Value::String("<table>".to_owned()))
 }
 

@@ -10,6 +10,7 @@ use crate::handle::Lua;
 
 const MAX_ENTRIES: usize = 1000;
 const MAX_ARGUMENT_TEXT: usize = 16 << 10;
+const ENUM_LOOKUP: &str = "enum";
 
 struct Entry {
     id: u64,
@@ -211,7 +212,7 @@ pub fn current() -> Option<(u64, String)> {
 }
 
 fn argument(lua: &mut Lua, index: core::ffi::c_int) -> Value {
-    let value = lua.to_loose_json(index);
+    let value = lua.loose_json(index);
 
     if value.to_string().len() > MAX_ARGUMENT_TEXT {
         json!("<large value>")
@@ -229,6 +230,11 @@ pub(crate) fn called(lua: &mut Lua) {
         return;
     };
     let path = lua.text(1).unwrap_or_default();
+
+    if path == ENUM_LOOKUP {
+        return;
+    }
+
     let arguments: Vec<Value> = (2..=lua.top()).map(|index| argument(lua, index)).collect();
 
     note(

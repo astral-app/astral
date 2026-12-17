@@ -5,8 +5,8 @@ use serde_json::Value;
 use super::Lua;
 
 impl Lua {
-    pub(crate) fn to_loose_json(&mut self, index: c_int) -> Value {
-        crate::json::to_loose_json(self, index)
+    pub(crate) fn loose_json(&mut self, index: c_int) -> Value {
+        crate::json::loose_json(self, index)
     }
 
     /// Pushes `value` as Lua, catching an out of memory error; on failure nothing is pushed.

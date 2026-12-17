@@ -23,6 +23,7 @@ const SNAPSHOT_URL = 'https://api.astral.llc/v1/studio/server';
 const SNAPSHOT_WAIT_MS = 3000;
 const MAX_NOTES = 200;
 const ACTIVITY_POLL_MS = 400;
+const MAIN_FILE = 'main.lua:';
 const LAST_BATCH = 100_000;
 const WEB_LINK = /^https?:\/\//;
 
@@ -93,11 +94,6 @@ export class PhoneControl {
 	/** What core recorded the addon doing. */
 	get activity() {
 		return this.#activity.get();
-	}
-
-	/** The id the phone runs the addon under. */
-	get addonId() {
-		return this.#id;
 	}
 
 	/**
@@ -382,7 +378,13 @@ export class PhoneControl {
 		this.watchActivity();
 	}
 
-	private fail(problem: string | null) {
+	private inMainFile(text: string): string {
+		return text.replaceAll(`${this.#id}:`, MAIN_FILE);
+	}
+
+	private fail(failure: string | null) {
+		const problem = failure === null ? null : this.inMainFile(failure);
+
 		if (problem !== this.#problem.get()) {
 			this.#problem.set(problem);
 			this.#problemChanged?.();
@@ -447,7 +449,7 @@ export class PhoneControl {
 
 		if (belongsTo(line, id)) {
 			this.note(
-				line.startsWith(`${id}: `) ? line.slice(id.length + 2) : line,
+				line.startsWith(`${id}: `) ? line.slice(id.length + 2) : this.inMainFile(line),
 				sourceLine(line, id),
 			);
 		}

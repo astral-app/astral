@@ -74,13 +74,15 @@ export function DebuggerPanel(props: DebuggerPanelProps) {
 				{(error) => <pre class='console-pre tests-error'>{error()}</pre>}
 			</Show>
 			<Show
-				when={current()}
+				when={!props.debug.recording && current()}
 				fallback={
-					<p class='console-muted'>
-						Click the margin left of a line number to set a breakpoint, then record.
-						Each line main.lua runs on the phone is kept, so you can step forwards and
-						back.
-					</p>
+					<Show when={!props.debug.recording}>
+						<p class='console-muted'>
+							Click the margin left of a line number to set a breakpoint, then record.
+							Each line main.lua runs on the phone is kept, so you can step forwards
+							and back.
+						</p>
+					</Show>
 				}
 			>
 				{(step) => (

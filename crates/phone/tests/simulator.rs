@@ -437,6 +437,14 @@ fn an_addons_runs_calls_and_lines_are_recorded() {
             .unwrap_or_else(|| panic!("no {kind} {value} in {entries:#?}"))
     };
     let started = find("run", "stage", "start");
+    assert_eq!(started["times"], 1, "a push starts an addon once");
+    assert_eq!(
+        entries
+            .iter()
+            .filter(|entry| entry["stage"] == "start")
+            .count(),
+        1
+    );
     let toast = find("call", "path", "ui.toast");
     assert_eq!(toast["run"], started["id"]);
     assert_eq!(toast["arguments"], json!(["Hello", "there"]));

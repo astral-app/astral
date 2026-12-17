@@ -2747,7 +2747,11 @@ pub fn reload_all(identifiers: &[String]) {
     rescan();
 
     for (identifier, kept) in identifiers.iter().zip(kept) {
-        switch(identifier, true);
+        let started_by_scan = find(identifier).is_some_and(|plugin| unsafe { (*plugin).running() });
+
+        if !started_by_scan {
+            switch(identifier, true);
+        }
 
         if let (Some(plugin), Some(kept)) = (find(identifier), kept) {
             restore_state(plugin, &kept);
