@@ -1105,3 +1105,28 @@ fn a_forum_is_filtered_by_its_tags() {
     run.tick();
     assert!(run.shows("There are no posts with this tag yet!"));
 }
+
+const LINKS: &str = r#"
+astral.time.after(50, fn()
+	astral.ui.open("https://discord.com/channels/1575508337838006282/1580000000000001005")
+	astral.ui.open("https://example.com/page")
+end)
+"#;
+
+#[test]
+fn a_discord_link_opens_inside_the_app() {
+    let mut run = start(Some(LINKS), "usual");
+    run.wait("the web page", |run| {
+        run.effects
+            .iter()
+            .any(|effect| effect["url"] == "https://example.com/page")
+    });
+    assert_eq!(run.frame().route, "forum");
+    assert!(
+        run.effects
+            .iter()
+            .filter(|effect| effect["kind"] == "open")
+            .count()
+            == 1
+    );
+}

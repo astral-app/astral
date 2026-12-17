@@ -24,6 +24,12 @@ use crate::session::{Phone, Start};
 use crate::store::Store;
 use crate::suggest::{self, Asked};
 
+const CHANNEL_LINKS: [&str; 4] = [
+    "https://discord.com/channels/",
+    "https://ptb.discord.com/channels/",
+    "https://canary.discord.com/channels/",
+    "discord://-/channels/",
+];
 const API: &str = "https://discord.com/api/v9";
 const SERVER_LINK: &str = "https://discord.com/channels";
 const DEFAULT_NAME: &str = "Nova";
@@ -308,6 +314,19 @@ fn header_pairs(response: &Response) -> Vec<(String, String)> {
 
 fn escaped(text: &str) -> String {
     text.bytes().map(|byte| format!("%{byte:02X}")).collect()
+}
+
+fn channel_link(url: &str) -> Option<(String, Option<String>)> {
+    let path = CHANNEL_LINKS
+        .iter()
+        .find_map(|start| url.strip_prefix(start))?;
+    let mut parts = path
+        .split(['/', '?', '#'])
+        .skip(1)
+        .map(str::to_owned)
+        .filter(|part| !part.is_empty());
+
+    Some((parts.next()?, parts.next()))
 }
 
 impl Simulator {
@@ -2029,8 +2048,25 @@ impl Simulator {
                         self.route_press(node);
                     }
                 }
+                "open" => self.follow_link(effect),
                 _ => self.effects.push(effect),
             }
+        }
+    }
+
+    fn follow_link(&mut self, effect: Value) {
+        let linked = effect["url"].as_str().and_then(channel_link);
+
+        match linked {
+            Some((channel, message)) if self.client.channels.contains_key(&channel) => {
+                self.open_channel(&channel, &effect);
+
+                if let Some(message) = message {
+                    self.effects
+                        .push(json!({ "kind": "reveal", "message": message }));
+                }
+            }
+            _ => self.effects.push(effect),
         }
     }
 
