@@ -5,6 +5,7 @@ pub const MUTED: u32 = 0xff96_979e;
 pub const CHANNEL_ICON: u32 = 0xff81_828a;
 pub const LINK: u32 = 0xff4d_96ee;
 pub const LINE: u32 = 0x1f97_979f;
+pub const RAIL_DIVIDER: u32 = 0x1f97_979f;
 pub const DIVIDER: u32 = 0x3396_979e;
 pub const SELECTED: u32 = 0x3397_979f;
 pub const PLAY: u32 = 0xff02_0202;

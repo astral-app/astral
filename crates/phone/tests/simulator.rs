@@ -2211,3 +2211,17 @@ fn an_event_is_given_a_place() {
     run.tap("guild-event-where-close");
     assert_eq!(run.frame().route, "events");
 }
+
+#[test]
+fn a_server_is_added_from_the_bar() {
+    let mut run = start(None, "usual");
+    run.simulator.visit("home");
+    run.tick();
+    run.tap("navigation.add_server");
+    assert_eq!(run.frame().route, "servers.add");
+    assert!(run.shows("navigation.messages"));
+    assert!(run.shows("no theme required"));
+    assert!(!run.shows("Join communities"));
+    run.tap("navigation.messages");
+    assert_ne!(run.frame().route, "servers.add");
+}

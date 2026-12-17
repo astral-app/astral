@@ -11,7 +11,9 @@ use crate::node::{Node, Prop, Writer};
 use crate::notices::thread_intro;
 use crate::profile;
 use crate::search;
-use crate::server::{add_server, channel_icon, channel_rows, grouped, members, rail_item};
+use crate::server::{
+    add_server, channel_icon, channel_rows, grouped, members, rail_item, rail_top,
+};
 use crate::snapshot::{Channel, Message, Person, Snapshot, View};
 use crate::suggest;
 use crate::text::Writing;
@@ -714,7 +716,12 @@ impl<'a> Composer<'a> {
         let tree = self.tree;
         let rails = all(tree, &|node| {
             node["kind"] == "list"
-                && children(node).any(|row| prop(row, "accessibilityId") == "navigation.messages")
+                && children(node).any(|row| {
+                    matches!(
+                        prop(row, "accessibilityId"),
+                        "navigation.messages" | "navigation.add_server"
+                    )
+                })
         });
         let Some(rail) = rails.first() else {
             return;
@@ -723,8 +730,10 @@ impl<'a> Composer<'a> {
             return;
         };
         let elsewhere = children(rail).any(|row| {
-            let leads_away = prop(row, "accessibilityId") == "navigation.messages"
-                || prop(row, "accessibilityLabel") == "Favorites";
+            let leads_away = matches!(
+                prop(row, "accessibilityId"),
+                "navigation.messages" | "navigation.add_server"
+            ) || prop(row, "accessibilityLabel") == "Favorites";
 
             leads_away && row["props"]["accessibilitySelected"] == true
         });
@@ -733,6 +742,12 @@ impl<'a> Composer<'a> {
             .create(&rail_item(&self.snapshot.server, !elsewhere));
         let mut shown = Vec::new();
         let mut placed = false;
+        let is_scrolled =
+            !children(rail).any(|row| prop(row, "accessibilityId") == "navigation.messages");
+
+        if is_scrolled {
+            shown.extend(rail_top().iter().map(|row| self.writer.create(row)));
+        }
 
         for row in children(rail) {
             let is_divider = row["props"]["accessibilityLabel"].is_null();
@@ -760,6 +775,13 @@ impl<'a> Composer<'a> {
         }
 
         self.writer.children(id, &shown);
+
+        if is_scrolled {
+            let count = i32::try_from(shown.len()).unwrap_or_default();
+            self.writer
+                .update(id, &[("count", count.into()), ("first", 0.into())]);
+        }
+
         self.touched = true;
 
         for folders in all(tree, &|node| {
@@ -844,6 +866,7 @@ pub fn compose(
     composer.server_pages();
     composer.channel_list();
     composer.rail();
+    composer.add_server_page();
     composer.recorded_pages();
 
     let touched = composer.touched;

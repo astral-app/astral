@@ -142,6 +142,14 @@ pub struct TextPolicy {
     known: HashMap<String, bool>,
 }
 
+fn letters_only(text: &str) -> String {
+    text.chars()
+        .filter(|character| {
+            character.is_alphanumeric() || character.is_ascii() || character.is_whitespace()
+        })
+        .collect()
+}
+
 fn has_letters(text: &str) -> bool {
     text.chars().any(char::is_alphabetic)
 }
@@ -182,7 +190,7 @@ fn counts_only(text: &str) -> bool {
 impl TextPolicy {
     pub fn new(keep: BTreeSet<String>, interface: Vec<u8>) -> Self {
         Self {
-            keep,
+            keep: keep.iter().map(|text| letters_only(text)).collect(),
             official: BTreeSet::new(),
             shapes: BTreeSet::new(),
             interface,
@@ -217,12 +225,7 @@ impl TextPolicy {
             return true;
         }
 
-        let letters_only: String = text
-            .chars()
-            .filter(|character| {
-                character.is_alphanumeric() || character.is_ascii() || character.is_whitespace()
-            })
-            .collect();
+        let letters_only = letters_only(text);
         let trimmed = letters_only.trim();
 
         if self.keep.contains(trimmed) || FAKE_NAMES.contains(&trimmed) || !has_letters(trimmed) {
