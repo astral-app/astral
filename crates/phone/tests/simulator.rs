@@ -2235,3 +2235,38 @@ fn a_server_is_added_from_the_bar() {
     run.tap("navigation.messages");
     assert_ne!(run.frame().route, "servers.add");
 }
+
+#[test]
+fn leaving_the_server_asks_first_like_discord() {
+    let mut run = server_settings("moderator");
+    run.tap("Leave Server");
+    let asked = run
+        .effects
+        .iter()
+        .rfind(|effect| effect["kind"] == "alert")
+        .expect("an alert");
+    assert_eq!(asked["buttons"], json!(["Cancel", "Leave Server"]));
+    assert!(
+        asked["title"]
+            .as_str()
+            .is_some_and(|title| title.starts_with("Leave '"))
+    );
+}
+
+#[test]
+fn a_linked_role_opens_the_apps_verification_page() {
+    let mut run = start(None, "usual");
+    run.simulator.visit("linked.roles");
+    run.tick();
+    let sponsor = run
+        .node(|node| node["props"]["accessibilityLabel"] == "Sponsor")
+        .expect("the Sponsor row");
+    assert!(run.simulator.touch(&[sponsor], Touch::Tap));
+    run.tick();
+    assert!(run.effects.iter().any(|effect| {
+        effect["kind"] == "open"
+            && effect["url"]
+                .as_str()
+                .is_some_and(|url| url.ends_with("/linked-roles"))
+    }));
+}

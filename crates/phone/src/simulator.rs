@@ -21,7 +21,7 @@ use crate::dress;
 use crate::journal::{Cause, Journal};
 use crate::laid_over::{is_laid_over, lay_over, recorded_id};
 use crate::library::Library;
-use crate::pages::{self, CLEAR, Errand, Field, MenuRow, STATUS, errand};
+use crate::pages::{self, CLEAR, Confirm, Errand, Field, MenuRow, STATUS, errand};
 use crate::picking::{Picking, ROWS_AT_ONCE, gif_embed, standard_stickers};
 use crate::pictures::Pictures;
 use crate::property_names;
@@ -324,6 +324,10 @@ fn find<'a>(tree: &'a Value, wanted: &dyn Fn(&Value) -> bool) -> Option<&'a Valu
         .into_iter()
         .flatten()
         .find_map(|child| find(child, wanted))
+}
+
+fn is_popover(node: &Value) -> bool {
+    node["kind"] == "popover"
 }
 
 fn own_sheets(tree: &Value) -> usize {
@@ -1186,6 +1190,15 @@ impl Simulator {
         let mut dead = None;
         let is_over = self.route().is_some_and(is_laid_over);
 
+        if let Some(menu) = find(&tree, &is_popover)
+            && !nodes.iter().any(|id| {
+                let id = if is_over { recorded_id(*id) } else { *id };
+                find(menu, &|node| node["id"] == i64::from(id)).is_some()
+            })
+        {
+            return self.back();
+        }
+
         for id in nodes {
             let id = if is_over { recorded_id(*id) } else { *id };
             let mut above = Vec::new();
@@ -1784,6 +1797,21 @@ impl Simulator {
             }
             Errand::EventPlace(place) => self.event_place = Some(place),
             Errand::CopyText(text) => self.copy(text),
+            Errand::Link(url) => self.effects.push(json!({ "kind": "open", "url": url })),
+            Errand::Tooltip(text) => self
+                .effects
+                .push(json!({ "kind": "tooltip", "text": text })),
+            Errand::Confirm(confirm) => self.confirm(confirm),
+            Errand::ParentChannel => {
+                if let Some(parent) = self.parent() {
+                    self.back();
+                    self.open_channel(&parent, &Value::Null);
+                }
+            }
+            Errand::DropFilter(filter) => {
+                let query = self.search.query.replace(&filter, "");
+                self.search_for(&query.split_whitespace().collect::<Vec<_>>().join(" "));
+            }
             Errand::ProfileMenu(row) => self.act_on_profile(row),
             Errand::ResetSorting => self.controls.choose(SORTING, SORTING),
             Errand::SaveColor => {
@@ -1801,6 +1829,69 @@ impl Simulator {
         }
 
         self.stale = true;
+    }
+
+    fn server_name(&self) -> String {
+        self.client
+            .guilds
+            .get(SERVER_ID)
+            .and_then(|guild| guild.properties["name"].as_str())
+            .unwrap_or_default()
+            .to_owned()
+    }
+
+    fn managed_channel_name(&self) -> String {
+        self.client
+            .channels
+            .get(&self.managing.channel)
+            .and_then(|channel| channel["name"].as_str())
+            .unwrap_or_default()
+            .to_owned()
+    }
+
+    fn confirm(&mut self, confirm: Confirm) {
+        let (title, message, button) = match confirm {
+            Confirm::LeaveServer => {
+                let name = self.server_name();
+                (
+                    format!("Leave '{name}'"),
+                    format!(
+                        "Are you sure you want to leave {name}? You won't be able to rejoin this server unless you are re-invited."
+                    ),
+                    "Leave Server",
+                )
+            }
+            Confirm::DeleteChannel => (
+                "Delete Channel".to_owned(),
+                format!(
+                    "Are you sure you want to delete #{}? This cannot be undone.",
+                    self.managed_channel_name()
+                ),
+                "Delete",
+            ),
+            Confirm::DeleteRule => (
+                "Delete Rule".to_owned(),
+                "Are you sure you want to delete this rule? This cannot be undone.".to_owned(),
+                "Delete",
+            ),
+            Confirm::DisableCommunity => (
+                "Disable Community".to_owned(),
+                "Are you sure you want to disable Community? Community features will be turned off for this server.".to_owned(),
+                "Disable",
+            ),
+            Confirm::ClearBrowserData => (
+                "Clear Browser Data".to_owned(),
+                "This removes the cookies and site data saved by pages opened in Discord.".to_owned(),
+                "Clear",
+            ),
+        };
+
+        self.effects.push(json!({
+            "kind": "alert",
+            "title": title,
+            "message": message,
+            "buttons": ["Cancel", button],
+        }));
     }
 
     fn act_on_thread(&mut self, action: &str) {
@@ -2207,6 +2298,11 @@ impl Simulator {
 
         if let Some(mut tree) = self.phone.tree() {
             rest::uncover(&mut tree);
+
+            if let Some(menu) = find(&tree, &is_popover) {
+                tree = menu.clone();
+            }
+
             note_answers(
                 self.route().unwrap_or_default(),
                 &tree,

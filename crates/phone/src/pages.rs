@@ -27,6 +27,12 @@ const CLEAR_DONE: &str = "custom-status-duration-ok";
 pub const CLEAR_ROW: &str = "custom-status-clear-at-row";
 const FROM_ROW: &str = "menu-row-0";
 const HAS_ROW: &str = "menu-row-2";
+const DATE_ROWS: [(&str, &str); 4] = [
+    ("menu-row-4", "during:"),
+    ("menu-row-5", "before:"),
+    ("menu-row-6", "after:"),
+    ("menu-row-7", "authorType:"),
+];
 const KINDS: [&str; 9] = [
     "image", "video", "link", "file", "embed", "sound", "poll", "sticker", "forward",
 ];
@@ -58,8 +64,41 @@ pub enum Errand {
     EventPlace(String),
     ProfileMenu(MenuRow),
     CopyText(&'static str),
+    Link(&'static str),
+    Confirm(Confirm),
+    Tooltip(String),
+    ParentChannel,
+    DropFilter(String),
     Back,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Confirm {
+    LeaveServer,
+    DeleteChannel,
+    DeleteRule,
+    DisableCommunity,
+    ClearBrowserData,
+}
+
+const VERIFICATION_URL: &str = "https://astral-api.dylib.dev/linked-roles";
+const EVERYWHERE: [(&str, &str); 2] = [("Favorites", "favorites"), ("Add a Server", "servers.add")];
+const CONFIRMS: [(&str, &str, Confirm); 5] = [
+    ("server", "Leave Server", Confirm::LeaveServer),
+    ("server.channel", "Delete Channel", Confirm::DeleteChannel),
+    ("server.automod.rule", "Delete Rule", Confirm::DeleteRule),
+    (
+        "server.community",
+        "Disable Community",
+        Confirm::DisableCommunity,
+    ),
+    (
+        "settings.browser",
+        "Clear Browser Data",
+        Confirm::ClearBrowserData,
+    ),
+];
+const OPENS: [(&str, &str, &str); 1] = [("dm", "Options", "dm.details")];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MenuRow {
@@ -127,8 +166,68 @@ fn color(pressed: &Pressed<'_>) -> Option<Errand> {
     }
 }
 
+fn is_badge(pressed: &Pressed<'_>) -> bool {
+    pressed.node["props"]["role"] == "image"
+        && pressed.node["children"]
+            .as_array()
+            .and_then(|children| children.first())
+            .and_then(|picture| picture["props"]["uri"].as_str())
+            .is_some_and(|uri| uri.contains("badge"))
+}
+
+fn is_parent_row(pressed: &Pressed<'_>) -> bool {
+    pressed
+        .above
+        .iter()
+        .any(|node| id_of(node) == "channel-details-information")
+}
+
+fn answered_elsewhere(route: &str, pressed: &Pressed<'_>) -> Option<Errand> {
+    let name = label(pressed);
+
+    if is_badge(pressed) {
+        return Some(Errand::Tooltip(
+            name.trim_start_matches("Badge, ").to_owned(),
+        ));
+    }
+
+    if let Some((_, _, confirm)) = CONFIRMS
+        .iter()
+        .find(|(place, button, _)| *place == route && *button == name)
+    {
+        return Some(Errand::Confirm(*confirm));
+    }
+
+    if let Some((_, _, page)) = OPENS
+        .iter()
+        .find(|(place, button, _)| *place == route && *button == name)
+    {
+        return Some(Errand::Visit(page));
+    }
+
+    if let Some((_, page)) = EVERYWHERE.iter().find(|(button, _)| *button == name) {
+        return Some(Errand::Visit(page));
+    }
+
+    match route {
+        "linked.roles" if name != "Close" && !name.is_empty() => {
+            Some(Errand::Link(VERIFICATION_URL))
+        }
+        "forum" if name.ends_with(", Member List") => Some(Errand::Visit("members")),
+        "thread.details" if is_parent_row(pressed) => Some(Errand::ParentChannel),
+        "search" => name
+            .strip_suffix(", remove")
+            .map(|filter| Errand::DropFilter(filter.to_owned())),
+        _ => None,
+    }
+}
+
 pub fn errand(route: &str, pressed: &Pressed<'_>) -> Option<Errand> {
     let id = id_of(pressed.node);
+
+    if let Some(answered) = answered_elsewhere(route, pressed) {
+        return Some(answered);
+    }
 
     if let Some(question) = question(route, id) {
         return Some(Errand::Ask(question));
@@ -177,6 +276,10 @@ pub fn errand(route: &str, pressed: &Pressed<'_>) -> Option<Errand> {
         (PROFILE, "Save") => Some(Errand::SaveProfile),
         (FILTERS, _) if id == FROM_ROW => Some(Errand::FilterBy("from:")),
         (FILTERS, _) if id == HAS_ROW => Some(Errand::OpenHas),
+        (FILTERS, _) => DATE_ROWS
+            .iter()
+            .find(|(row, _)| *row == id)
+            .map(|(_, filter)| Errand::FilterBy(filter)),
         (HAS, kind) => KINDS
             .iter()
             .find(|known| **known == kind)
