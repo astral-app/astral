@@ -25,7 +25,8 @@ pub struct Response {
     pub body: Value,
 }
 
-type Answer = Result<Value, Response>;
+type Refusal = Box<Response>;
+type Answer = Result<Value, Refusal>;
 
 struct Call<'a> {
     method: &'a str,
@@ -61,36 +62,36 @@ fn respond(status: u16, body: Value) -> Response {
     }
 }
 
-fn refuse(status: u16, code: u64, message: &str) -> Response {
-    respond(status, json!({ "message": message, "code": code }))
+fn refuse(status: u16, code: u64, message: &str) -> Refusal {
+    Box::new(respond(status, json!({ "message": message, "code": code })))
 }
 
-fn unknown(code: u64, what: &str) -> Response {
+fn unknown(code: u64, what: &str) -> Refusal {
     refuse(404, code, &format!("Unknown {what}"))
 }
 
-fn missing_access() -> Response {
+fn missing_access() -> Refusal {
     refuse(403, 50001, "Missing Access")
 }
 
-fn missing_permissions() -> Response {
+fn missing_permissions() -> Refusal {
     refuse(403, 50013, "Missing Permissions")
 }
 
-fn invalid(field: &str, code: &str, message: &str) -> Response {
+fn invalid(field: &str, code: &str, message: &str) -> Refusal {
     let mut errors = Map::new();
     errors.insert(
         field.to_owned(),
         json!({ "_errors": [{ "code": code, "message": message }] }),
     );
 
-    respond(
+    Box::new(respond(
         400,
         json!({ "message": "Invalid Form Body", "code": 50035, "errors": errors }),
-    )
+    ))
 }
 
-fn limited(retry_ms: i64, body: Value) -> Response {
+fn limited(retry_ms: i64, body: Value) -> Refusal {
     let mut response = respond(429, body);
     let seconds = retry_ms as f64 / 1000.0;
     response
@@ -104,7 +105,7 @@ fn limited(retry_ms: i64, body: Value) -> Response {
         json!(format!("{seconds:.3}")),
     );
 
-    response
+    Box::new(response)
 }
 
 pub fn unescaped(text: &str) -> String {
@@ -175,7 +176,7 @@ impl World {
         match self.route(&call) {
             Some(Ok(Value::Null)) => respond(204, Value::Null),
             Some(Ok(answer)) => respond(200, answer),
-            Some(Err(refusal)) => refusal,
+            Some(Err(refusal)) => *refusal,
             None => {
                 let missing = format!("{method} {route}");
 
@@ -225,7 +226,7 @@ impl World {
         }
     }
 
-    fn readable(&self, channel: &str) -> Result<Value, Response> {
+    fn readable(&self, channel: &str) -> Result<Value, Refusal> {
         let Some(found) = self.channels.get(channel) else {
             return Err(unknown(10003, "Channel"));
         };
@@ -237,7 +238,7 @@ impl World {
         Ok(found.clone())
     }
 
-    fn require(&self, channel: &str, needed: u64) -> Result<(), Response> {
+    fn require(&self, channel: &str, needed: u64) -> Result<(), Refusal> {
         if self.permissions(&self.me, channel) & needed == needed {
             Ok(())
         } else {
@@ -460,7 +461,7 @@ impl World {
         })
     }
 
-    fn hold_back(&mut self, channel: &str, found: &Value) -> Result<(), Response> {
+    fn hold_back(&mut self, channel: &str, found: &Value) -> Result<(), Refusal> {
         let slow_ms = found["rate_limit_per_user"].as_i64().unwrap_or(0) * 1000;
         let exempt = self.permissions(&self.me, channel) & (MANAGE_MESSAGES | MANAGE_CHANNELS) != 0;
         let now = self.now_ms;
@@ -1274,7 +1275,7 @@ impl World {
         }
     }
 
-    fn allowed_in(&self, guild: &str, needed: u64) -> Result<(), Response> {
+    fn allowed_in(&self, guild: &str, needed: u64) -> Result<(), Refusal> {
         if self.guild_permissions(&self.me, guild) & needed == needed {
             Ok(())
         } else {

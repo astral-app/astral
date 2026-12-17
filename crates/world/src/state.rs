@@ -121,11 +121,19 @@ impl World {
         self.revision += 1;
     }
 
+    pub(crate) fn untouch(&mut self, revision: u64) {
+        self.revision = revision;
+    }
+
     pub(crate) fn emit(&mut self, kind: &str, data: Value) {
         self.sequence += 1;
         self.revision += 1;
-        self.events
-            .push(json!({ "op": 0, "s": self.sequence, "t": kind, "d": data }));
+        let mut event = serde_json::Map::new();
+        event.insert("op".into(), json!(0));
+        event.insert("s".into(), json!(self.sequence));
+        event.insert("t".into(), json!(kind));
+        event.insert("d".into(), data);
+        self.events.push(Value::Object(event));
     }
 
     pub fn take_events(&mut self) -> Vec<Value> {

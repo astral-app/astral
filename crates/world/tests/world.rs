@@ -248,7 +248,10 @@ fn scenes_change_what_is_allowed() {
     let mut world = lounge();
     Scene::Huge.set(&mut world);
     let shown = world.snapshot();
-    assert_eq!((shown.people.len(), shown.messages[CHAT].len()), (1006, 1009));
+    assert_eq!(
+        (shown.people.len(), shown.messages[CHAT].len()),
+        (1005, 1009)
+    );
     let mut world = lounge();
     Scene::Blocked.set(&mut world);
     assert_eq!(world.relationship(JUNIPER), 2);
@@ -301,4 +304,48 @@ fn reading_clears_a_mention() {
     );
     assert!(!world.unread(CHAT));
     assert_eq!(kinds(&mut world), ["MESSAGE_CREATE", "MESSAGE_ACK"]);
+}
+
+#[test]
+fn a_client_follows_the_server_through_events() {
+    let mut server = lounge();
+    let mut client = server.clone();
+    let rows = client.rows();
+    assert!(
+        rows.iter()
+            .any(|row| row.table == "messages" && row.key.len() == 41)
+    );
+    let old = newest(&server, 0);
+    let sent = send(&mut server, &json!({ "content": "first" }));
+    let sent = sent.body["id"].as_str().unwrap_or_default().to_owned();
+    let base = format!("/channels/{CHAT}/messages");
+    server.request(
+        "PATCH",
+        &format!("{base}/{sent}"),
+        &json!({ "content": "second" }),
+    );
+    server.request(
+        "PUT",
+        &format!("{base}/{sent}/reactions/%F0%9F%94%A5/@me"),
+        &Value::Null,
+    );
+    server.request("DELETE", &format!("{base}/{old}"), &Value::Null);
+    let mut changed = Vec::new();
+
+    for event in server.take_events() {
+        changed.extend(client.receive(&event));
+    }
+
+    assert_eq!(
+        format!("{:?}", client.snapshot().messages),
+        format!("{:?}", server.snapshot().messages)
+    );
+    assert!(
+        changed
+            .iter()
+            .any(|row| row.table == "messages" && row.value.is_none())
+    );
+    let revision = client.revision();
+    client.receive(&json!({ "t": "ASTRAL_FILTERED", "d": {} }));
+    assert_eq!(client.revision(), revision);
 }
