@@ -789,13 +789,10 @@ impl Simulator {
                 self.open(route);
             }
             Act::Swap(route) => {
-                if self
-                    .stack
-                    .last()
-                    .is_some_and(|stop| stop.screen.route != route)
-                {
-                    self.stack.pop();
-                    self.open(route);
+                if let Some((stop, screen)) = self.stack.last_mut().zip(routes::find(route)) {
+                    stop.screen = screen;
+                    self.draw();
+                    self.keep_frame();
                 }
             }
             Act::Flip(switch) => {

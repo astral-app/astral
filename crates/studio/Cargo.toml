@@ -15,13 +15,7 @@ path = "src/bin/astral-lsp.rs"
 test = false
 
 [features]
-preview = [
-	"dep:astral-core",
-	"dep:astral-graphics",
-	"dep:astral-layout",
-	"dep:astral-phone",
-	"dep:base64",
-]
+preview = ["dep:astral-core", "dep:astral-graphics", "dep:astral-layout", "dep:astral-phone", "dep:base64"]
 bench = ["dep:astral-core"]
 
 [dependencies]

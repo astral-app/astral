@@ -621,14 +621,7 @@ fn settings_open_their_pages_and_keep_what_is_changed() {
     }
 
     run.tap("settings.row.social");
-    let checked = |run: &Run, id: &str| {
-        let mut found = Vec::new();
-        visit(&run.frame().tree, &mut found);
-        found
-            .into_iter()
-            .rfind(|node| node["props"]["accessibilityId"] == id)
-            .map(|node| node["props"]["accessibilityChecked"].clone())
-    };
+    let checked = |run: &Run, id: &str| Some(find_props(run, id, "accessibilityChecked"));
     let share = "settings.content_social.share_activity";
     assert_eq!(checked(&run, share), Some(json!(false)));
     run.tap(share);
@@ -638,8 +631,18 @@ fn settings_open_their_pages_and_keep_what_is_changed() {
     assert_eq!(checked(&run, "social-spam-2"), Some(json!(true)));
 
     run.tap("social-tabs:segment:1");
-    assert!(run.shows("Show Direct Messages in games"));
+    assert_eq!(find_props(&run, "social-pager", "page")["index"], json!(1));
     assert_eq!(run.frame().depth, depth + 1);
     run.tap("social-tabs:segment:0");
     assert_eq!(checked(&run, share), Some(json!(true)));
+}
+
+fn find_props(run: &Run, id: &str, name: &str) -> Value {
+    let mut found = Vec::new();
+    visit(&run.frame().tree, &mut found);
+    found
+        .into_iter()
+        .rfind(|node| node["props"]["accessibilityId"] == id)
+        .map(|node| node["props"][name].clone())
+        .unwrap_or_default()
 }

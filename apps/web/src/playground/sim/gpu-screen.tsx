@@ -14,6 +14,7 @@ import type { Offset } from './gpu-layers';
 import { createGpuPainter, type GpuPainter } from './gpu-painter';
 import { GpuTargets } from './gpu-targets';
 import { GpuVideos } from './gpu-videos';
+import { createPageGlide } from './page-glide';
 import { createWheelGlide } from './wheel-glide';
 
 type GpuScreenProps = {
@@ -78,12 +79,14 @@ export function GpuScreen(props: GpuScreenProps) {
 	const elements = new Map<string, HTMLElement>();
 	const moved = new Map<string, Offset>();
 	const wheel = createWheelGlide();
+	const pager = createPageGlide();
 	let disposed = false;
 	let latest = 0;
 
 	onCleanup(() => {
 		disposed = true;
 		wheel.stop();
+		pager.stop();
 		painter()?.destroy();
 	});
 
@@ -125,6 +128,8 @@ export function GpuScreen(props: GpuScreenProps) {
 					if (drawn()?.scene !== scene) {
 						moved.clear();
 						setEditing(new Set<string>());
+					} else {
+						turnPages(drawn()?.drawing.scrollers ?? [], drawing.scrollers);
 					}
 
 					setDrawn({ scene, tree, drawing, ...extentOf(screen) });
@@ -172,10 +177,30 @@ export function GpuScreen(props: GpuScreenProps) {
 		});
 	}
 
+	function turnPages(before: DrawScroller[], after: DrawScroller[]) {
+		const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+		for (const { path, offset } of after) {
+			const shown = before.find((scroller) => scroller.path === path);
+			const element = elements.get(path);
+
+			if (!shown || !element || shown.offset[0] === offset[0]) {
+				continue;
+			}
+
+			if (still) {
+				moved.delete(path);
+			} else {
+				moved.set(path, [element.scrollLeft, element.scrollTop]);
+				pager.turn(element, offset[0]);
+			}
+		}
+	}
+
 	function settle(scroller: DrawScroller) {
 		const element = elements.get(scroller.path);
 
-		if (element) {
+		if (element && !pager.isTurning(element)) {
 			const [left, top] = moved.get(scroller.path) ?? scroller.offset;
 
 			element.scrollLeft = left;

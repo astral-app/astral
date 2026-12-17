@@ -5,7 +5,10 @@ const SHOWN_CONTROLS: f64 = 114.0;
 const PICKER_HEIGHT: f64 = 262.0;
 const PICKER_TOP: f64 = 475.0;
 const HOME_INDICATOR_GAP: f64 = 23.0;
+const TABS_INSET: f64 = 4.0;
 const SEGMENT: &str = "xp-tabs-control:segment:";
+const PICKED_TAB: &str = "#fbfbfbff";
+const OTHER_TAB: &str = "#96979eff";
 
 fn id_of(node: &Value) -> &str {
     node["props"]["accessibilityId"]
@@ -63,6 +66,62 @@ fn open_emoji_picker(node: &mut Value) {
     }
 }
 
+fn is_tab(node: &Value) -> bool {
+    node["props"]["role"] == "tab" && id_of(node).contains(":segment:")
+}
+
+fn paint_text(node: &mut Value, color: &str) {
+    visit(node, &|node| {
+        if node["kind"] == "text" {
+            node["props"]["color"] = json!(color);
+        }
+    });
+}
+
+fn place_picked_tab(node: &mut Value) {
+    let Some([under, row]) = node["children"]
+        .as_array_mut()
+        .and_then(|children| children.first_chunk_mut::<2>())
+    else {
+        return;
+    };
+    let Some(tabs) = row["children"]
+        .as_array_mut()
+        .filter(|tabs| !tabs.is_empty() && tabs.iter().all(is_tab))
+    else {
+        return;
+    };
+    let Some(picked) = tabs
+        .iter()
+        .position(|tab| tab["props"]["accessibilitySelected"] == true)
+    else {
+        return;
+    };
+    let total: f64 = tabs
+        .iter()
+        .filter_map(|tab| tab["props"]["minWidth"].as_f64())
+        .sum();
+    let width = (total - 2.0 * TABS_INSET) / tabs.len() as f64;
+
+    for (place, tab) in tabs.iter_mut().enumerate() {
+        paint_text(
+            tab,
+            if place == picked {
+                PICKED_TAB
+            } else {
+                OTHER_TAB
+            },
+        );
+    }
+
+    if let Some(pill) = under["children"].get_mut(0) {
+        set(
+            pill,
+            &[("width", width), ("translateX", width * picked as f64)],
+        );
+    }
+}
+
 fn is_page_sheet(node: &Value) -> bool {
     node["props"]["presentation"] == "pageSheet"
 }
@@ -102,6 +161,7 @@ pub fn settle(capture: &str, tree: &mut Value) {
     match capture {
         "voice" => visit(tree, &open_voice_panel),
         "emoji" => visit(tree, &open_emoji_picker),
+        "pages" => visit(tree, &place_picked_tab),
         _ => {}
     }
 }
