@@ -79,8 +79,8 @@ jobs:
       - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6
         with:
           version: "1.31.0"
-          backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
-          remote-url: ${{ vars.MBX_REMOTE_URL }}
+          backend: ${{ env.AWS_ACCESS_KEY_ID && 'remote' || 'github' }}
+          remote-url: ${{ env.AWS_ACCESS_KEY_ID && vars.MBX_REMOTE_URL }}
           namespace: astral/release
           cache-key: mbx-release-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
@@ -237,8 +237,8 @@ jobs:
       - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6
         with:
           version: "1.31.0"
-          backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
-          remote-url: ${{ vars.MBX_REMOTE_URL }}
+          backend: ${{ env.AWS_ACCESS_KEY_ID && 'remote' || 'github' }}
+          remote-url: ${{ env.AWS_ACCESS_KEY_ID && vars.MBX_REMOTE_URL }}
           namespace: astral/release
           cache-key: mbx-release-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |

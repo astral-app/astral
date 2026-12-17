@@ -95,9 +95,9 @@ jobs:
       - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6
         with:
           version: "1.31.0"
-          backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
-          remote-url: ${{ vars.MBX_REMOTE_URL }}
-          namespace: ${{ vars.MBX_REMOTE_URL && 'astral/shared' || format('astral/{0}', github.job) }}
+          backend: ${{ env.AWS_ACCESS_KEY_ID && 'remote' || 'github' }}
+          remote-url: ${{ env.AWS_ACCESS_KEY_ID && vars.MBX_REMOTE_URL }}
+          namespace: ${{ env.AWS_ACCESS_KEY_ID && 'astral/shared' || format('astral/{0}', github.job) }}
           cache-key: mbx-${{ github.job }}-${{ matrix.part }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-${{ github.job }}-${{ matrix.part }}-
@@ -196,9 +196,9 @@ jobs:
       - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6
         with:
           version: "1.31.0"
-          backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
-          remote-url: ${{ vars.MBX_REMOTE_URL }}
-          namespace: ${{ vars.MBX_REMOTE_URL && 'astral/shared' || format('astral/{0}', github.job) }}
+          backend: ${{ env.AWS_ACCESS_KEY_ID && 'remote' || 'github' }}
+          remote-url: ${{ env.AWS_ACCESS_KEY_ID && vars.MBX_REMOTE_URL }}
+          namespace: ${{ env.AWS_ACCESS_KEY_ID && 'astral/shared' || format('astral/{0}', github.job) }}
           cache-key: mbx-rust-lint-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-rust-lint-
@@ -271,9 +271,9 @@ jobs:
       - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6
         with:
           version: "1.31.0"
-          backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
-          remote-url: ${{ vars.MBX_REMOTE_URL }}
-          namespace: ${{ vars.MBX_REMOTE_URL && 'astral/shared' || format('astral/{0}', github.job) }}
+          backend: ${{ env.AWS_ACCESS_KEY_ID && 'remote' || 'github' }}
+          remote-url: ${{ env.AWS_ACCESS_KEY_ID && vars.MBX_REMOTE_URL }}
+          namespace: ${{ env.AWS_ACCESS_KEY_ID && 'astral/shared' || format('astral/{0}', github.job) }}
           cache-key: mbx-rust-build-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-rust-build-
@@ -395,9 +395,9 @@ jobs:
         uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6
         with:
           version: "1.31.0"
-          backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
-          remote-url: ${{ vars.MBX_REMOTE_URL }}
-          namespace: ${{ vars.MBX_REMOTE_URL && 'astral/shared' || format('astral/{0}', github.job) }}
+          backend: ${{ env.AWS_ACCESS_KEY_ID && 'remote' || 'github' }}
+          remote-url: ${{ env.AWS_ACCESS_KEY_ID && vars.MBX_REMOTE_URL }}
+          namespace: ${{ env.AWS_ACCESS_KEY_ID && 'astral/shared' || format('astral/{0}', github.job) }}
           cache-key: mbx-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-${{ github.job }}-
@@ -440,9 +440,9 @@ jobs:
       - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6
         with:
           version: "1.31.0"
-          backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
-          remote-url: ${{ vars.MBX_REMOTE_URL }}
-          namespace: ${{ vars.MBX_REMOTE_URL && 'astral/shared' || format('astral/{0}', github.job) }}
+          backend: ${{ env.AWS_ACCESS_KEY_ID && 'remote' || 'github' }}
+          remote-url: ${{ env.AWS_ACCESS_KEY_ID && vars.MBX_REMOTE_URL }}
+          namespace: ${{ env.AWS_ACCESS_KEY_ID && 'astral/shared' || format('astral/{0}', github.job) }}
           cache-key: mbx-${{ github.job }}-arm64-v8a-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-${{ github.job }}-arm64-v8a-
@@ -532,9 +532,9 @@ jobs:
       - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6
         with:
           version: "1.31.0"
-          backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
-          remote-url: ${{ vars.MBX_REMOTE_URL }}
-          namespace: ${{ vars.MBX_REMOTE_URL && 'astral/shared' || format('astral/{0}', github.job) }}
+          backend: ${{ env.AWS_ACCESS_KEY_ID && 'remote' || 'github' }}
+          remote-url: ${{ env.AWS_ACCESS_KEY_ID && vars.MBX_REMOTE_URL }}
+          namespace: ${{ env.AWS_ACCESS_KEY_ID && 'astral/shared' || format('astral/{0}', github.job) }}
           cache-key: mbx-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-${{ github.job }}-
@@ -583,9 +583,9 @@ jobs:
       - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6
         with:
           version: "1.31.0"
-          backend: ${{ vars.MBX_REMOTE_URL && 'remote' || 'github' }}
-          remote-url: ${{ vars.MBX_REMOTE_URL }}
-          namespace: ${{ vars.MBX_REMOTE_URL && 'astral/shared' || format('astral/{0}', github.job) }}
+          backend: ${{ env.AWS_ACCESS_KEY_ID && 'remote' || 'github' }}
+          remote-url: ${{ env.AWS_ACCESS_KEY_ID && vars.MBX_REMOTE_URL }}
+          namespace: ${{ env.AWS_ACCESS_KEY_ID && 'astral/shared' || format('astral/{0}', github.job) }}
           cache-key: mbx-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-${{ github.job }}-
