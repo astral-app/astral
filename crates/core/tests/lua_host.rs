@@ -827,6 +827,12 @@ fn live_markdown_instruction_budget(work: &Path) {
 
     drop(database);
     start_host(&root, developer_settings(&root), Some(&discord));
+    let guilds = astral_core::discord::cache::guilds();
+    assert_eq!(guilds.as_array().map(Vec::len), Some(100));
+    assert_eq!(
+        guilds[0],
+        json!({"id": "100000000000000000", "name": "Guild"})
+    );
     assert_eq!(events::composer_styles(b":zz:"), json!([]));
     let emoji_candidates = (0..64)
         .map(|index| format!(":unknown_{index}:"))
@@ -848,6 +854,29 @@ fn live_markdown_instruction_budget(work: &Path) {
     assert!(plugin["running"].as_bool().unwrap_or(false));
     assert_eq!(plugin["error"], "");
     stop_host();
+}
+
+fn a_busy_lock_costs_each_thread_one_wait() {
+    let waited = {
+        let _held = lua_host::lock();
+
+        std::thread::spawn(|| {
+            let started = std::time::Instant::now();
+            let refused = (0..500).filter(|_| lua_host::try_lock().is_none()).count();
+
+            (refused, started.elapsed())
+        })
+        .join()
+        .expect("the waiting thread")
+    };
+
+    assert_eq!(waited.0, 500);
+    assert!(waited.1.as_millis() < 200, "{:?}", waited.1);
+    assert!(
+        std::thread::spawn(|| lua_host::try_lock().is_some())
+            .join()
+            .expect("a free lock")
+    );
 }
 
 fn protobuf_varint(output: &mut Vec<u8>, mut value: u64) {
@@ -4137,6 +4166,7 @@ fn lua_host_scenarios() {
     plugin_renames(&work);
     media_save_albums(&work);
     composer_styles(&work);
+    a_busy_lock_costs_each_thread_one_wait();
     discord_sounds(&work);
     received_shares(&work);
     background_refreshes(&work);

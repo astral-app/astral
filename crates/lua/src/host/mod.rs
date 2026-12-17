@@ -69,6 +69,7 @@ pub const MAX_DISPLAYED_TEXTS: usize = 512;
 pub const MAX_DISPLAYED_TEXT: usize = 8000;
 
 static LOCK: Mutex<()> = Mutex::new(());
+static HOLD_NUMBER: AtomicU64 = AtomicU64::new(1);
 static LOCK_WAITS: AtomicU64 = AtomicU64::new(0);
 static LOCK_WAIT_NANOS: AtomicU64 = AtomicU64::new(0);
 static LOCK_WAIT_MAX_NANOS: AtomicU64 = AtomicU64::new(0);
@@ -115,6 +116,7 @@ thread_local! {
     static HELD: RefCell<Option<MutexGuard<'static, ()>>> = const { RefCell::new(None) };
     static DEPTH: Cell<usize> = const { Cell::new(0) };
     static HOLD: Cell<Option<Hold>> = const { Cell::new(None) };
+    static GAVE_UP_ON: Cell<u64> = const { Cell::new(0) };
 }
 
 const LONG_HOLD: std::time::Duration = std::time::Duration::from_millis(8);
@@ -130,6 +132,8 @@ struct Hold {
 impl Hold {
     #[track_caller]
     fn now() -> Self {
+        HOLD_NUMBER.fetch_add(1, Ordering::Relaxed);
+
         Self {
             started: std::time::Instant::now(),
             caller: std::panic::Location::caller(),
@@ -219,11 +223,17 @@ fn lock_within(patience: std::time::Duration) -> Option<std::sync::MutexGuard<'s
                 return Some(guard);
             }
             Err(std::sync::TryLockError::Poisoned(poisoned)) => return Some(poisoned.into_inner()),
+            Err(std::sync::TryLockError::WouldBlock)
+                if GAVE_UP_ON.get() == HOLD_NUMBER.load(Ordering::Relaxed) =>
+            {
+                return None;
+            }
             Err(std::sync::TryLockError::WouldBlock) if std::time::Instant::now() < deadline => {
                 waited = true;
                 std::thread::sleep(LOCK_RETRY)
             }
             Err(std::sync::TryLockError::WouldBlock) => {
+                GAVE_UP_ON.set(HOLD_NUMBER.load(Ordering::Relaxed));
                 note_lock_wait(started);
                 return None;
             }
@@ -258,6 +268,7 @@ pub fn while_unlocked<T>(work: impl FnOnce() -> T) -> T {
 
     let result = work();
     let guard = contended_lock();
+    HOLD_NUMBER.fetch_add(1, Ordering::Relaxed);
     HELD.with(|held| *held.borrow_mut() = Some(guard));
     HOLD.set(hold.map(|hold| Hold {
         started: std::time::Instant::now(),
