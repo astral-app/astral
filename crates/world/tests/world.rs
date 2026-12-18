@@ -166,6 +166,27 @@ fn sending_too_fast_is_limited_and_slow_mode_waits() {
 }
 
 #[test]
+fn reactions_and_profile_edits_have_their_own_buckets() {
+    let mut world = lounge();
+    let message = newest(&world, 0);
+    let fire = format!("/channels/{CHAT}/messages/{message}/reactions/%F0%9F%94%A5/@me");
+    let heart = format!("/channels/{CHAT}/messages/{message}/reactions/%E2%9D%A4/@me");
+
+    assert_eq!(world.request("PUT", &fire, &Value::Null).status, 204);
+    let refused = world.request("PUT", &heart, &Value::Null);
+    assert_eq!(refused.status, 429);
+    assert_eq!(refused.body["global"], false);
+    assert_eq!(refused.body["retry_after"], 0.25);
+    world.now_ms += 250;
+    assert_eq!(world.request("PUT", &heart, &Value::Null).status, 204);
+
+    let rename = json!({ "global_name": "renamed" });
+    assert_ne!(world.request("PATCH", "/users/@me", &rename).status, 429);
+    assert_ne!(world.request("PATCH", "/users/@me", &rename).status, 429);
+    assert_eq!(world.request("PATCH", "/users/@me", &rename).status, 429);
+}
+
+#[test]
 fn reactions_count_people() {
     let mut world = lounge();
     let message = newest(&world, 0);
