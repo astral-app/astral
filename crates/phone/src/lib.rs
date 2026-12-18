@@ -1,8 +1,10 @@
 mod bridge;
+mod chaos;
 mod choices;
 mod controls;
 mod device;
 mod dress;
+mod har;
 mod input;
 mod introduced;
 mod journal;
@@ -24,8 +26,10 @@ mod theme_choice;
 mod why;
 
 pub use bridge::{Ask, PhoneBridge};
+pub use chaos::Chaos;
 pub use device::Device;
 pub use dress::{ANDROID, Captured, IPHONE};
+pub use har::Har;
 pub use input::Input;
 pub use journal::Journal;
 pub use library::Library;

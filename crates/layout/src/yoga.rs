@@ -9,6 +9,7 @@ pub const ALIGN_END: i32 = 3;
 pub const ALIGN_STRETCH: i32 = 4;
 pub const ALIGN_BASELINE: i32 = 5;
 pub const DIRECTION_LTR: i32 = 1;
+pub const DIRECTION_RTL: i32 = 2;
 pub const DISPLAY_NONE: i32 = 1;
 pub const EDGE_LEFT: i32 = 0;
 pub const EDGE_TOP: i32 = 1;
@@ -132,6 +133,7 @@ mod tests {
             (super::ALIGN_STRETCH, "YGAlignStretch"),
             (super::ALIGN_BASELINE, "YGAlignBaseline"),
             (super::DIRECTION_LTR, "YGDirectionLTR"),
+            (super::DIRECTION_RTL, "YGDirectionRTL"),
             (super::DISPLAY_NONE, "YGDisplayNone"),
             (super::EDGE_LEFT, "YGEdgeLeft"),
             (super::EDGE_TOP, "YGEdgeTop"),

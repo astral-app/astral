@@ -1,4 +1,5 @@
 import type { DrawLabel, DrawRun, MeasuredText } from '~/studio/engine/preview';
+import { screenDirection } from './direction';
 
 /** The fonts Discord's labels are drawn with. */
 export const LABEL_FONT = "'gg sans', 'Noto Sans', sans-serif";
@@ -316,7 +317,17 @@ export function lineStart(label: DrawLabel, line: PlacedLine, width: number): nu
 		return free / 2;
 	}
 
-	return label.align === 'right' || label.align === 'end' ? free : 0;
+	return endsRight(label.align) ? free : 0;
+}
+
+function endsRight(align: string | undefined): boolean {
+	if (align === 'right' || align === 'left') {
+		return align === 'right';
+	}
+
+	const rightToLeft = screenDirection() === 'rtl';
+
+	return align === 'end' ? !rightToLeft : rightToLeft;
 }
 
 /** A place inside a label, from its corner. */

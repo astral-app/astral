@@ -57,6 +57,8 @@ pub struct Request {
     #[serde(default)]
     pub texts: HashMap<String, Text>,
     pub scale: Option<f32>,
+    #[serde(default)]
+    pub right_to_left: bool,
 }
 
 const FIT_SLACK: f32 = 0.5;
@@ -771,14 +773,19 @@ pub fn layout(request: &Request) -> BTreeMap<String, Frame> {
     }
 
     let height = request.height.unwrap_or(f32::NAN);
-    unsafe { yoga::YGNodeCalculateLayout(root, request.width, height, yoga::DIRECTION_LTR) };
+    let direction = if request.right_to_left {
+        yoga::DIRECTION_RTL
+    } else {
+        yoga::DIRECTION_LTR
+    };
+    unsafe { yoga::YGNodeCalculateLayout(root, request.width, height, direction) };
 
     if !builder.paging.is_empty() {
         for (paging, pages) in &builder.paging {
             presentation::size_pages(*paging, pages);
         }
 
-        unsafe { yoga::YGNodeCalculateLayout(root, request.width, height, yoga::DIRECTION_LTR) };
+        unsafe { yoga::YGNodeCalculateLayout(root, request.width, height, direction) };
     }
     let mut frames: BTreeMap<String, Frame> = builder
         .placed

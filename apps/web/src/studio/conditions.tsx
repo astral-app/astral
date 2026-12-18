@@ -7,6 +7,8 @@ import { Switch } from '~/ui';
 import { DISCORD_LOCALES } from './discord-strings/locales';
 import { DEFAULT_LOCALE, setDiscordLocale } from './discord-strings/strings';
 import { DISCORD_ZONES, phoneZone, setPhoneZone } from './discord-data/zones';
+import { download } from './export';
+import { screenDirection, setRightToLeft } from './sim/direction';
 import { movePhoneClock, phoneClock, phoneNow } from './sim/phone-clock';
 
 const NETWORKS: { value: NetworkMode; label: string }[] = [
@@ -14,6 +16,7 @@ const NETWORKS: { value: NetworkMode; label: string }[] = [
 	{ value: 'slow', label: 'Slow' },
 	{ value: 'offline', label: 'Offline' },
 ];
+const SEED_RANGE = 1_000_000;
 const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
@@ -48,6 +51,8 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 		() =>
 			Number(phoneClock().offset + phoneClock().skipped !== 0) +
 			Number(props.session.network !== 'online') +
+			Number(screenDirection() === 'rtl') +
+			Number(props.session.control.chaos !== null) +
 			Number(props.session.olderApi !== '') +
 			props.session.denied.length,
 	);
@@ -75,6 +80,22 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 		const { offset, skipped } = phoneClock();
 
 		moveClock(offset + wanted - phoneNow(), skipped);
+	}
+
+	let harInput!: HTMLInputElement;
+
+	async function saveHar() {
+		download(await props.session.control.exportHar(), 'phone.har');
+	}
+
+	async function pickHar(event: Event & { currentTarget: HTMLInputElement }) {
+		const file = event.currentTarget.files?.[0];
+
+		event.currentTarget.value = '';
+
+		if (file) {
+			await props.session.control.replayHar(file);
+		}
 	}
 
 	function openMarketplace() {
@@ -159,6 +180,24 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 						Now
 					</button>
 				</div>
+				<Switch
+					label='Right to left'
+					checked={screenDirection() === 'rtl'}
+					onCheckedChange={setRightToLeft}
+				/>
+				<Switch
+					label={
+						props.session.control.chaos === null
+							? 'Chaos'
+							: `Chaos, seed ${props.session.control.chaos}`
+					}
+					checked={props.session.control.chaos !== null}
+					onCheckedChange={(on) =>
+						props.session.control.stir(
+							on ? Math.floor(Math.random() * SEED_RANGE) : null,
+						)
+					}
+				/>
 				<label class='conditions-row'>
 					Network
 					<select
@@ -176,6 +215,47 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 						</For>
 					</select>
 				</label>
+				<div class='conditions-events'>
+					<button
+						type='button'
+						data-variant='secondary'
+						data-size='sm'
+						title="Saves the addon's requests since the phone started"
+						onClick={() => void saveHar()}
+					>
+						Save HAR
+					</button>
+					<input
+						ref={harInput}
+						type='file'
+						accept='.har,application/json'
+						hidden
+						onChange={(event) => void pickHar(event)}
+					/>
+					<Show
+						when={props.session.control.replaying}
+						fallback={
+							<button
+								type='button'
+								data-variant='secondary'
+								data-size='sm'
+								title='Answers matching requests from a HAR file instead of the network'
+								onClick={() => harInput.click()}
+							>
+								Replay HAR
+							</button>
+						}
+					>
+						<button
+							type='button'
+							data-variant='secondary'
+							data-size='sm'
+							onClick={() => void props.session.control.replayHar(null)}
+						>
+							Stop replay
+						</button>
+					</Show>
+				</div>
 				<Show when={props.plugin}>
 					<label class='conditions-row'>
 						astral's addon API
