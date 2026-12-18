@@ -18,7 +18,7 @@ static LAST_PRESENCE: Mutex<Option<Value>> = Mutex::new(None);
 static SENT_BY_PLUGINS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 #[derive(Debug, PartialEq)]
-enum Outcome {
+pub(crate) enum Outcome {
     Keep,
     Replace(Value),
     Drop,
@@ -39,7 +39,7 @@ pub fn last_presence() -> Option<Value> {
         .clone()
 }
 
-fn wanted_by(plugin: *mut Plugin, op: &str) -> Vec<i32> {
+fn wanted_by(plugin: *mut Plugin, event: Event, op: &str) -> Vec<i32> {
     let plugin = unsafe { &*plugin };
 
     if !plugin.running() {
@@ -50,14 +50,30 @@ fn wanted_by(plugin: *mut Plugin, op: &str) -> Vec<i32> {
         .event_callbacks
         .values()
         .filter(|callback| {
-            callback.event == Event::GatewaySend
-                && (callback.types.is_empty() || callback.types.contains(op))
+            callback.event == event && (callback.types.is_empty() || callback.types.contains(op))
         })
         .map(|callback| callback.reference)
         .collect()
 }
 
+pub(crate) fn has_subscribers(event: Event) -> bool {
+    let _held = host::lock();
+
+    host::plugins().into_iter().any(|plugin| {
+        let plugin = unsafe { &*plugin };
+        plugin.running()
+            && plugin
+                .event_callbacks
+                .values()
+                .any(|callback| callback.event == event)
+    })
+}
+
 fn run_subscribers(op: i64, data: Value) -> Outcome {
+    run_event_subscribers(Event::GatewaySend, op, data)
+}
+
+pub(crate) fn run_event_subscribers(event: Event, op: i64, data: Value) -> Outcome {
     let name = op.to_string();
     let mut current = data;
     let mut changed = false;
@@ -65,7 +81,7 @@ fn run_subscribers(op: i64, data: Value) -> Outcome {
     let _held = host::lock();
 
     for plugin in host::plugins() {
-        for reference in wanted_by(plugin, &name) {
+        for reference in wanted_by(plugin, event, &name) {
             let mut lua = unsafe { Lua::from_raw((*plugin).state()) };
             let top = lua.top();
             lua.push_reference(reference);
@@ -80,7 +96,7 @@ fn run_subscribers(op: i64, data: Value) -> Outcome {
 
             lua.set_field(-2, "data");
 
-            if !host::call_or_stop(plugin, 1, 1, Event::GatewaySend.value()) {
+            if !host::call_or_stop(plugin, 1, 1, event.value()) {
                 break;
             }
 
@@ -93,7 +109,7 @@ fn run_subscribers(op: i64, data: Value) -> Outcome {
                     crate::host::conflicts::record(
                         earlier,
                         identifier,
-                        &format!("gateway.send op {op}"),
+                        &format!("{} op {op}", event.value()),
                     );
                 }
 

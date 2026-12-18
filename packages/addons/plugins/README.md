@@ -1,6 +1,6 @@
 # Plugins
 
-94 first-party plugins for astral, each in its own folder here.
+95 first-party plugins for astral, each in its own folder here.
 
 <!-- Generated from each manifest.toml by `astral readme`. Do not edit by hand. -->
 
@@ -86,6 +86,7 @@
 - <img src="../../assets/readme-icons/text-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Split Large Messages](split-large-messages/): Sends a message over Discord's length limit as several messages instead of failing.
 - <img src="../../assets/readme-icons/sticker-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Sticker Preview](sticker-preview/): Displays a preview of a selected sticker instead of sending it immediately.
 - <img src="../../assets/readme-icons/sticker-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Sticker Sizes](sticker-sizes/): Shows stickers in chat at the size you pick.
+- <img src="../../assets/readme-icons/video-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Stream Codec Selector](stream-codec-selector/): Pick the video codec your Go Live streams and camera prefer: AV1, H.265, H.264, VP9 or VP8.
 - <img src="../../assets/readme-icons/text-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Text Replace](text-replace/): Replace text in messages before you send them.
 - <img src="../../assets/readme-icons/text-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Tone Indicators](tone-indicators/): Turns tone tags such as /j and /srs into pills that spell out what they mean.
 - <img src="../../assets/readme-icons/language-icon.svg" width="20" height="20" align="absmiddle" alt=""> [Translate](translate/): Translate messages.

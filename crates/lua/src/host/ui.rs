@@ -2188,7 +2188,9 @@ pub const fn event_permission(event: Event) -> Capability {
         Event::MessagesAhead => Capability::DiscordMessagesContent,
         Event::MessageFilter => Capability::EventsMessagesFilter,
         Event::Gateway => Capability::EventsGateway,
-        Event::GatewaySend => Capability::GatewaySend,
+        Event::GatewaySend | Event::VoiceGatewaySend | Event::VoiceGatewayReceive => {
+            Capability::GatewaySend
+        }
         Event::NotificationReply => Capability::UiNotifications,
         Event::StickerPick | Event::EmojiPick | Event::GifPick | Event::ComposerChange => {
             Capability::UiComposer
@@ -2219,7 +2221,11 @@ pub fn subscribe_event(lua: &mut Lua) -> Outcome {
 
     let mut types = BTreeSet::new();
 
-    if matches!(event, Event::Gateway | Event::GatewaySend) && lua.is_table(3) {
+    if matches!(
+        event,
+        Event::Gateway | Event::GatewaySend | Event::VoiceGatewaySend | Event::VoiceGatewayReceive
+    ) && lua.is_table(3)
+    {
         let count = lua.len(3);
 
         if count > 64 {

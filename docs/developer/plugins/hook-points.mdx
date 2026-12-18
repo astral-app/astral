@@ -26,6 +26,8 @@ A plugin changes Discord only through these hooks. Events arrive through `astral
 | `astral.Event.MessagesAhead` | `messages.ahead` | `discord.messages.content` |
 | `astral.Event.Gateway` | `gateway` | `events.gateway` |
 | `astral.Event.GatewaySend` | `gateway.send` | `gateway.send` |
+| `astral.Event.VoiceGatewaySend` | `voice_gateway.send` | `gateway.send` |
+| `astral.Event.VoiceGatewayReceive` | `voice_gateway.receive` | `gateway.send` |
 | `astral.Event.NotificationReply` | `notification.reply` | `ui.notifications` |
 | `astral.Event.StickerPick` | `picker.sticker` | `ui.composer` |
 | `astral.Event.EmojiPick` | `picker.emoji` | `ui.composer` |

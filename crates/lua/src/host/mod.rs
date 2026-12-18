@@ -40,6 +40,7 @@ pub mod theme;
 pub mod timers;
 pub mod type_checks;
 pub mod ui;
+pub mod voice_gateway;
 pub mod web_scripts;
 pub mod worker;
 
