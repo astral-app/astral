@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 
 use crate::e2e::{self, Device};
 use crate::flags::Flags;
@@ -489,7 +489,7 @@ fn stem(file: &Path) -> String {
 }
 
 fn reference_path(platform: Platform, file: &Path) -> PathBuf {
-    Path::new(platform.references()).join(format!("{}.json", stem(file)))
+    Path::new(platform.references()).join(format!("{}.toml", stem(file)))
 }
 
 fn scenarios(named: &[String]) -> Result<Vec<PathBuf>, String> {
@@ -560,8 +560,8 @@ fn record_scenario(device: Device, file: &Path) -> Result<(), String> {
         screens: screens(device, &Look::default(), file)?,
     };
     let path = reference_path(Platform::of(device), file);
-    let text = serde_json::to_string(&json!(reference)).map_err(|error| error.to_string())?;
-    std::fs::write(&path, text + "\n").map_err(|error| format!("{}: {error}", path.display()))?;
+    let text = toml::to_string(&reference).map_err(|error| error.to_string())?;
+    std::fs::write(&path, text).map_err(|error| format!("{}: {error}", path.display()))?;
     println!("wrote {}", path.display());
     Ok(())
 }
@@ -596,7 +596,7 @@ fn compare_scenario(
     let text = std::fs::read_to_string(&path)
         .map_err(|error| format!("{}: {error}; record it on a phone", path.display()))?;
     let reference: Reference =
-        serde_json::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))?;
+        toml::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))?;
     let studio = screens(Device::Studio, &platform.look(), file)?;
     let mut scores = [Score::default(), Score::default()];
 

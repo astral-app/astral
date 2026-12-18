@@ -1,0 +1,2202 @@
+discord = ""
+
+[[screens]]
+step = 2
+
+[[screens.astral]]
+path = "page"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:"
+
+[screens.astral.props]
+text = "astral"
+color = "#595a63ff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+margin = [0, 0, 0, 8]
+role = "header"
+kind = "text"
+
+[[screens.astral]]
+path = "page/1:"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+align = "start"
+radius = 12
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/0:settings.row.astral.general"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+align = "stretch"
+role = "button"
+accessibilityLabel = "astral"
+accessibilityId = "settings.row.astral.general"
+activeBackground = 520093696
+radiusTopLeft = 12
+radiusTopRight = 12
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/0:settings.row.astral.general/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/0:settings.row.astral.general/0:/0:"
+
+[screens.astral.props]
+uri = "res://astral_logo-simple"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#28282dff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/1:/0:settings.row.astral.general/0:/1:"
+
+[screens.astral.props]
+text = "astral"
+color = "#28282dff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+includeFontPadding = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/1:/0:settings.row.astral.general/0:/2:"
+
+[screens.astral.props]
+direction = "row"
+margin = [8, 0, 8, 0]
+width = 12
+height = 24
+align = "center"
+justify = "center"
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/0:settings.row.astral.general/0:/2:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chevron_small_right"
+width = 12
+height = 24
+tint = "#595a63ff"
+kind = "image"
+
+[[screens.astral]]
+path = "page/1:/1:"
+
+[screens.astral.props]
+padding = [56, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/1:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f47"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/2:settings.row.astral.plugins"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+align = "stretch"
+role = "button"
+accessibilityLabel = "plugins"
+accessibilityId = "settings.row.astral.plugins"
+activeBackground = 520093696
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/2:settings.row.astral.plugins/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/2:settings.row.astral.plugins/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_puzzle_piece"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#28282dff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/1:/2:settings.row.astral.plugins/0:/1:"
+
+[screens.astral.props]
+text = "plugins"
+color = "#28282dff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+includeFontPadding = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/1:/2:settings.row.astral.plugins/0:/2:"
+
+[screens.astral.props]
+direction = "row"
+margin = [8, 0, 8, 0]
+width = 12
+height = 24
+align = "center"
+justify = "center"
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/2:settings.row.astral.plugins/0:/2:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chevron_small_right"
+width = 12
+height = 24
+tint = "#595a63ff"
+kind = "image"
+
+[[screens.astral]]
+path = "page/1:/3:"
+
+[screens.astral.props]
+padding = [56, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/3:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f47"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/4:settings.row.astral.design"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+align = "stretch"
+role = "button"
+accessibilityLabel = "design"
+accessibilityId = "settings.row.astral.design"
+activeBackground = 520093696
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/4:settings.row.astral.design/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/4:settings.row.astral.design/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_paint_palette"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#28282dff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/1:/4:settings.row.astral.design/0:/1:"
+
+[screens.astral.props]
+text = "design"
+color = "#28282dff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+includeFontPadding = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/1:/4:settings.row.astral.design/0:/2:"
+
+[screens.astral.props]
+direction = "row"
+margin = [8, 0, 8, 0]
+width = 12
+height = 24
+align = "center"
+justify = "center"
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/4:settings.row.astral.design/0:/2:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chevron_small_right"
+width = 12
+height = 24
+tint = "#595a63ff"
+kind = "image"
+
+[[screens.astral]]
+path = "page/1:/5:"
+
+[screens.astral.props]
+padding = [56, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/5:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f47"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/6:settings.row.astral.marketplace"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+align = "stretch"
+role = "button"
+accessibilityLabel = "marketplace"
+accessibilityId = "settings.row.astral.marketplace"
+activeBackground = 520093696
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/6:settings.row.astral.marketplace/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/6:settings.row.astral.marketplace/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_shop"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#28282dff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/1:/6:settings.row.astral.marketplace/0:/1:"
+
+[screens.astral.props]
+text = "marketplace"
+color = "#28282dff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+includeFontPadding = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/1:/6:settings.row.astral.marketplace/0:/2:"
+
+[screens.astral.props]
+direction = "row"
+margin = [8, 0, 8, 0]
+width = 12
+height = 24
+align = "center"
+justify = "center"
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/6:settings.row.astral.marketplace/0:/2:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chevron_small_right"
+width = 12
+height = 24
+tint = "#595a63ff"
+kind = "image"
+
+[[screens.astral]]
+path = "page/1:/7:"
+
+[screens.astral.props]
+padding = [56, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/7:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f47"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/8:settings.row.astral.updates"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+align = "stretch"
+role = "button"
+accessibilityLabel = "updates"
+accessibilityId = "settings.row.astral.updates"
+activeBackground = 520093696
+radiusBottomLeft = 12
+radiusBottomRight = 12
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/8:settings.row.astral.updates/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/8:settings.row.astral.updates/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_download"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#28282dff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/1:/8:settings.row.astral.updates/0:/1:"
+
+[screens.astral.props]
+text = "updates"
+color = "#28282dff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+includeFontPadding = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/1:/8:settings.row.astral.updates/0:/2:"
+
+[screens.astral.props]
+direction = "row"
+margin = [8, 0, 8, 0]
+width = 12
+height = 24
+align = "center"
+justify = "center"
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/8:settings.row.astral.updates/0:/2:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chevron_small_right"
+width = 12
+height = 24
+tint = "#595a63ff"
+kind = "image"
+
+[screens.discord]
+
+[screens.discord.Acknowledgements]
+direction = "column"
+width = "fill"
+radiusBottomRight = 12
+radiusBottomLeft = 12
+align = "stretch"
+activeBackground = 520093696
+activeRadius = 12
+kind = "view"
+
+[screens.discord.Advanced]
+direction = "column"
+width = "fill"
+radiusBottomRight = 12
+radiusBottomLeft = 12
+align = "stretch"
+activeBackground = 520093696
+activeRadius = 12
+kind = "view"
+
+[screens.discord.Back]
+direction = "column"
+width = 32
+align = "stretch"
+accessible = true
+exactHitArea = true
+kind = "view"
+
+[screens.discord.Chat]
+direction = "column"
+width = "fill"
+align = "stretch"
+activeBackground = 520093696
+kind = "view"
+
+[screens.discord.CheckpointProfileEntrypoint]
+direction = "column"
+width = "fill"
+radius = 12
+align = "stretch"
+activeBackground = 520093696
+activeRadius = 12
+kind = "view"
+
+[screens.discord.Clips]
+direction = "column"
+width = "fill"
+align = "stretch"
+activeBackground = 520093696
+kind = "view"
+
+[screens.discord.Devices]
+direction = "column"
+width = "fill"
+align = "stretch"
+activeBackground = 520093696
+kind = "view"
+
+[screens.discord.Friends]
+direction = "column"
+width = "fill"
+radius = 12
+align = "stretch"
+activeBackground = 520093696
+activeRadius = 12
+kind = "view"
+
+[screens.discord.Language]
+direction = "column"
+width = "fill"
+align = "stretch"
+activeBackground = 520093696
+kind = "view"
+
+[screens.discord.Note]
+direction = "column"
+width = "fill"
+radius = 12
+align = "stretch"
+activeBackground = 520093696
+activeRadius = 12
+kind = "view"
+
+[screens.discord.Phoenix]
+direction = "column"
+width = "fill"
+align = "stretch"
+activeBackground = 520093696
+kind = "view"
+
+[screens.discord.Quests]
+direction = "column"
+width = "fill"
+align = "stretch"
+activeBackground = 520093696
+kind = "view"
+
+[screens.discord.Shop]
+direction = "column"
+width = "fill"
+radiusTopLeft = 12
+radiusTopRight = 12
+align = "stretch"
+activeBackground = 520093696
+activeRadius = 12
+kind = "view"
+
+[screens.discord.Support]
+direction = "column"
+width = "fill"
+radiusTopLeft = 12
+radiusTopRight = 12
+align = "stretch"
+activeBackground = 520093696
+activeRadius = 12
+kind = "view"
+
+[screens.discord.activity-panel-layer]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.channel-list-panel]
+direction = "column"
+height = "fill"
+flex = 1
+align = "start"
+radiusTopLeft = 23
+clip = true
+kind = "view"
+
+[screens.discord.dm-add-friends]
+direction = "row"
+width = "fill"
+minWidth = 32
+minHeight = 32
+flexBasis = "auto"
+flex = 1
+align = "center"
+justify = "center"
+radius = 8
+borderWidth = 1
+clip = true
+exactHitArea = true
+kind = "view"
+
+[screens.discord.dm-new-message]
+direction = "row"
+gravity = "center"
+minWidth = 32
+minHeight = 32
+align = "center"
+justify = "center"
+radius = 8
+borderWidth = 1
+clip = true
+hitSlop = 6
+exactHitArea = true
+kind = "view"
+
+[screens.discord.dm-search]
+direction = "row"
+gravity = "center"
+minWidth = 32
+minHeight = 32
+align = "center"
+justify = "center"
+radius = 8
+borderWidth = 1
+clip = true
+hitSlop = 6
+exactHitArea = true
+kind = "view"
+
+[screens.discord.dms-empty-add-friends]
+direction = "row"
+width = "fill"
+minWidth = 48
+minHeight = 48
+flexBasis = "auto"
+flex = 1
+align = "center"
+justify = "center"
+radius = 12
+borderWidth = 1
+clip = true
+exactHitArea = true
+kind = "view"
+
+[screens.discord.home-shell]
+width = "fill"
+height = "fill"
+flex = 1
+kind = "stack"
+
+[screens.discord.main-app]
+width = "fill"
+height = "fill"
+align = "stretch"
+kind = "view"
+
+[screens.discord.main-screen]
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.main-screen-under-bar]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.main-tabs]
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.main-tabs-dock-frame]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.main-tabs-over-stack-dock-slot]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord."navigation.add_server"]
+width = 72
+height = 60
+accessibilitySelected = false
+kind = "stack"
+
+[screens.discord."navigation.messages"]
+width = 72
+height = 60
+accessibilitySelected = true
+kind = "stack"
+
+[screens.discord.orbs-balance]
+direction = "column"
+width = "fill"
+radius = 12
+align = "stretch"
+activeBackground = 520093696
+activeRadius = 12
+kind = "view"
+
+[screens.discord.panels-home]
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.panels-pan]
+width = "fill"
+height = "fill"
+align = "stretch"
+kind = "view"
+
+[screens.discord.panels-with-dock-slot]
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.quest-dock-no-fill]
+absolute = true
+paddingBox = true
+width = "fill"
+height = 56
+opacity = 0
+accessibilityHidden = true
+kind = "stack"
+
+[screens.discord.settings-overview-title]
+fontSize = 18
+fontWeight = 600
+lineHeight = 22
+lineHeightExact = true
+maxFontSizeMultiplier = 2
+maxLines = 1
+kind = "text"
+
+[screens.discord.settings-phone]
+direction = "column"
+width = "fill"
+height = "fill"
+clip = true
+align = "stretch"
+kind = "view"
+
+[screens.discord."settings.row.accessibility"]
+direction = "column"
+width = "fill"
+align = "stretch"
+activeBackground = 520093696
+kind = "view"
+
+[screens.discord."settings.row.account"]
+direction = "column"
+width = "fill"
+align = "stretch"
+activeBackground = 520093696
+kind = "view"
+
+[screens.discord."settings.row.appearance"]
+direction = "column"
+width = "fill"
+align = "stretch"
+activeBackground = 520093696
+kind = "view"
+
+[screens.discord."settings.row.logout"]
+direction = "column"
+width = "fill"
+radius = 12
+align = "stretch"
+activeBackground = 520093696
+activeRadius = 12
+kind = "view"
+
+[screens.discord."settings.row.notifications"]
+direction = "column"
+width = "fill"
+align = "stretch"
+activeBackground = 520093696
+kind = "view"
+
+[screens.discord."settings.row.privacy"]
+direction = "column"
+width = "fill"
+align = "stretch"
+activeBackground = 520093696
+kind = "view"
+
+[screens.discord."settings.row.social"]
+direction = "column"
+width = "fill"
+align = "stretch"
+activeBackground = 520093696
+kind = "view"
+
+[screens.discord.user_settings_search_input]
+minHeight = 38
+flexBasis = "auto"
+flex = 1
+autoCorrect = false
+fontSize = 16
+fontWeight = 400
+kind = "input"
+
+[screens.discord.voice-dock-over-keyboard]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.you-avatar-preload]
+absolute = true
+paddingBox = true
+opacity = 0
+accessibilityHidden = true
+kind = "stack"
+
+[screens.discord.you-banner-color]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.you-banner-zoom]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.you-bar]
+direction = "row"
+absolute = true
+paddingBox = true
+width = "fill"
+justify = "center"
+align = "stretch"
+kind = "view"
+
+[screens.discord.you-bar-card]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+radius = 16
+borderWidth = 1
+kind = "stack"
+
+[screens.discord.you-bar-touch-blocker]
+absolute = true
+paddingBox = true
+width = "fill"
+height = 82
+accessibilityHidden = true
+kind = "stack"
+
+[screens.discord.you-friends-facepile]
+direction = "row"
+align = "center"
+accessibilityHidden = true
+kind = "view"
+
+[screens.discord.you-nav]
+direction = "row"
+radius = 16
+borderWidth = 1
+align = "stretch"
+notKeyboardFocusable = true
+kind = "view"
+
+[screens.discord.you-root]
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.you-scroll]
+width = "fill"
+height = "fill"
+scrollSettle = true
+kind = "scroll"
+
+[screens.discord.you-tab-pages]
+width = "fill"
+paging = true
+pageInterval = true
+scrollIndicator = false
+bounces = false
+height = 492.952
+kind = "hscroll"
+
+[screens.discord."you.status_large_circle"]
+absolute = true
+paddingBox = true
+width = 20
+height = 11
+clip = true
+kind = "stack"
+
+[screens.discord."you.status_small_circle"]
+width = 12
+height = 12
+radius = 9999
+borderWidth = 1
+align = "stretch"
+kind = "view"
+
+[screens.discord.you_bar_notifications_button]
+direction = "row"
+gravity = "center"
+minWidth = 32
+minHeight = 32
+align = "center"
+justify = "center"
+radius = 8
+borderWidth = 1
+clip = true
+exactHitArea = true
+longPressDuration = 500
+kind = "view"
+
+[screens.discord.you_bar_profile_button]
+absolute = true
+paddingBox = true
+width = "fill"
+height = 32
+longPressTouchOnly = true
+hitSlop = 16
+longPressDuration = 500
+kind = "stack"
+
+[screens.discord.you_tab_settings_button]
+direction = "column"
+minWidth = 48
+maxWidth = 80
+align = "center"
+radius = 8
+hitSlop = 8
+width = 56.381
+shrink = true
+kind = "view"
+
+[[screens]]
+step = 4
+
+[[screens.astral]]
+path = "page"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:"
+
+[screens.astral.props]
+text = "astral"
+color = "#595a63ff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+margin = [0, 0, 0, 8]
+role = "header"
+kind = "text"
+
+[[screens.astral]]
+path = "page/1:"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+align = "start"
+radius = 12
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/0:settings.row.astral.general"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+align = "stretch"
+role = "button"
+accessibilityLabel = "astral"
+accessibilityId = "settings.row.astral.general"
+activeBackground = 520093696
+radiusTopLeft = 12
+radiusTopRight = 12
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/0:settings.row.astral.general/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/0:settings.row.astral.general/0:/0:"
+
+[screens.astral.props]
+uri = "res://astral_logo-simple"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#28282dff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/1:/0:settings.row.astral.general/0:/1:"
+
+[screens.astral.props]
+text = "astral"
+color = "#28282dff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+includeFontPadding = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/1:/0:settings.row.astral.general/0:/2:"
+
+[screens.astral.props]
+direction = "row"
+margin = [8, 0, 8, 0]
+width = 12
+height = 24
+align = "center"
+justify = "center"
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/0:settings.row.astral.general/0:/2:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chevron_small_right"
+width = 12
+height = 24
+tint = "#595a63ff"
+kind = "image"
+
+[[screens.astral]]
+path = "page/1:/1:"
+
+[screens.astral.props]
+padding = [56, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/1:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f47"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/2:settings.row.astral.plugins"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+align = "stretch"
+role = "button"
+accessibilityLabel = "plugins"
+accessibilityId = "settings.row.astral.plugins"
+activeBackground = 520093696
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/2:settings.row.astral.plugins/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/2:settings.row.astral.plugins/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_puzzle_piece"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#28282dff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/1:/2:settings.row.astral.plugins/0:/1:"
+
+[screens.astral.props]
+text = "plugins"
+color = "#28282dff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+includeFontPadding = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/1:/2:settings.row.astral.plugins/0:/2:"
+
+[screens.astral.props]
+direction = "row"
+margin = [8, 0, 8, 0]
+width = 12
+height = 24
+align = "center"
+justify = "center"
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/2:settings.row.astral.plugins/0:/2:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chevron_small_right"
+width = 12
+height = 24
+tint = "#595a63ff"
+kind = "image"
+
+[[screens.astral]]
+path = "page/1:/3:"
+
+[screens.astral.props]
+padding = [56, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/3:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f47"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/4:settings.row.astral.design"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+align = "stretch"
+role = "button"
+accessibilityLabel = "design"
+accessibilityId = "settings.row.astral.design"
+activeBackground = 520093696
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/4:settings.row.astral.design/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/4:settings.row.astral.design/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_paint_palette"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#28282dff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/1:/4:settings.row.astral.design/0:/1:"
+
+[screens.astral.props]
+text = "design"
+color = "#28282dff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+includeFontPadding = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/1:/4:settings.row.astral.design/0:/2:"
+
+[screens.astral.props]
+direction = "row"
+margin = [8, 0, 8, 0]
+width = 12
+height = 24
+align = "center"
+justify = "center"
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/4:settings.row.astral.design/0:/2:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chevron_small_right"
+width = 12
+height = 24
+tint = "#595a63ff"
+kind = "image"
+
+[[screens.astral]]
+path = "page/1:/5:"
+
+[screens.astral.props]
+padding = [56, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/5:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f47"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/6:settings.row.astral.marketplace"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+align = "stretch"
+role = "button"
+accessibilityLabel = "marketplace"
+accessibilityId = "settings.row.astral.marketplace"
+activeBackground = 520093696
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/6:settings.row.astral.marketplace/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/6:settings.row.astral.marketplace/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_shop"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#28282dff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/1:/6:settings.row.astral.marketplace/0:/1:"
+
+[screens.astral.props]
+text = "marketplace"
+color = "#28282dff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+includeFontPadding = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/1:/6:settings.row.astral.marketplace/0:/2:"
+
+[screens.astral.props]
+direction = "row"
+margin = [8, 0, 8, 0]
+width = 12
+height = 24
+align = "center"
+justify = "center"
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/6:settings.row.astral.marketplace/0:/2:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chevron_small_right"
+width = 12
+height = 24
+tint = "#595a63ff"
+kind = "image"
+
+[[screens.astral]]
+path = "page/1:/7:"
+
+[screens.astral.props]
+padding = [56, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/7:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f47"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/8:settings.row.astral.updates"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+align = "stretch"
+role = "button"
+accessibilityLabel = "updates"
+accessibilityId = "settings.row.astral.updates"
+activeBackground = 520093696
+radiusBottomLeft = 12
+radiusBottomRight = 12
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/8:settings.row.astral.updates/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/8:settings.row.astral.updates/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_download"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#28282dff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/1:/8:settings.row.astral.updates/0:/1:"
+
+[screens.astral.props]
+text = "updates"
+color = "#28282dff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+includeFontPadding = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/1:/8:settings.row.astral.updates/0:/2:"
+
+[screens.astral.props]
+direction = "row"
+margin = [8, 0, 8, 0]
+width = 12
+height = 24
+align = "center"
+justify = "center"
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/8:settings.row.astral.updates/0:/2:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chevron_small_right"
+width = 12
+height = 24
+tint = "#595a63ff"
+kind = "image"
+
+[screens.discord]
+
+[screens.discord.Acknowledgements]
+direction = "column"
+width = "fill"
+radiusBottomRight = 12
+radiusBottomLeft = 12
+align = "stretch"
+activeBackground = 520093696
+activeRadius = 12
+kind = "view"
+
+[screens.discord.Advanced]
+direction = "column"
+width = "fill"
+radiusBottomRight = 12
+radiusBottomLeft = 12
+align = "stretch"
+activeBackground = 520093696
+activeRadius = 12
+kind = "view"
+
+[screens.discord.Back]
+direction = "column"
+width = 32
+align = "stretch"
+accessible = true
+exactHitArea = true
+kind = "view"
+
+[screens.discord.Chat]
+direction = "column"
+width = "fill"
+align = "stretch"
+activeBackground = 520093696
+kind = "view"
+
+[screens.discord.CheckpointProfileEntrypoint]
+direction = "column"
+width = "fill"
+radius = 12
+align = "stretch"
+activeBackground = 520093696
+activeRadius = 12
+kind = "view"
+
+[screens.discord.Clips]
+direction = "column"
+width = "fill"
+align = "stretch"
+activeBackground = 520093696
+kind = "view"
+
+[screens.discord.Devices]
+direction = "column"
+width = "fill"
+align = "stretch"
+activeBackground = 520093696
+kind = "view"
+
+[screens.discord.Friends]
+direction = "column"
+width = "fill"
+radius = 12
+align = "stretch"
+activeBackground = 520093696
+activeRadius = 12
+kind = "view"
+
+[screens.discord.Language]
+direction = "column"
+width = "fill"
+align = "stretch"
+activeBackground = 520093696
+kind = "view"
+
+[screens.discord.Note]
+direction = "column"
+width = "fill"
+radius = 12
+align = "stretch"
+activeBackground = 520093696
+activeRadius = 12
+kind = "view"
+
+[screens.discord.Phoenix]
+direction = "column"
+width = "fill"
+align = "stretch"
+activeBackground = 520093696
+kind = "view"
+
+[screens.discord.Quests]
+direction = "column"
+width = "fill"
+align = "stretch"
+activeBackground = 520093696
+kind = "view"
+
+[screens.discord.Shop]
+direction = "column"
+width = "fill"
+radiusTopLeft = 12
+radiusTopRight = 12
+align = "stretch"
+activeBackground = 520093696
+activeRadius = 12
+kind = "view"
+
+[screens.discord.Support]
+direction = "column"
+width = "fill"
+radiusTopLeft = 12
+radiusTopRight = 12
+align = "stretch"
+activeBackground = 520093696
+activeRadius = 12
+kind = "view"
+
+[screens.discord.activity-panel-layer]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.channel-list-panel]
+direction = "column"
+height = "fill"
+flex = 1
+align = "start"
+radiusTopLeft = 23
+clip = true
+kind = "view"
+
+[screens.discord.dm-add-friends]
+direction = "row"
+width = "fill"
+minWidth = 32
+minHeight = 32
+flexBasis = "auto"
+flex = 1
+align = "center"
+justify = "center"
+radius = 8
+borderWidth = 1
+clip = true
+exactHitArea = true
+kind = "view"
+
+[screens.discord.dm-new-message]
+direction = "row"
+gravity = "center"
+minWidth = 32
+minHeight = 32
+align = "center"
+justify = "center"
+radius = 8
+borderWidth = 1
+clip = true
+hitSlop = 6
+exactHitArea = true
+kind = "view"
+
+[screens.discord.dm-search]
+direction = "row"
+gravity = "center"
+minWidth = 32
+minHeight = 32
+align = "center"
+justify = "center"
+radius = 8
+borderWidth = 1
+clip = true
+hitSlop = 6
+exactHitArea = true
+kind = "view"
+
+[screens.discord.dms-empty-add-friends]
+direction = "row"
+width = "fill"
+minWidth = 48
+minHeight = 48
+flexBasis = "auto"
+flex = 1
+align = "center"
+justify = "center"
+radius = 12
+borderWidth = 1
+clip = true
+exactHitArea = true
+kind = "view"
+
+[screens.discord.home-shell]
+width = "fill"
+height = "fill"
+flex = 1
+kind = "stack"
+
+[screens.discord.main-app]
+width = "fill"
+height = "fill"
+align = "stretch"
+kind = "view"
+
+[screens.discord.main-screen]
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.main-screen-under-bar]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.main-tabs]
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.main-tabs-dock-frame]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.main-tabs-over-stack-dock-slot]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord."navigation.add_server"]
+width = 72
+height = 60
+accessibilitySelected = false
+kind = "stack"
+
+[screens.discord."navigation.messages"]
+width = 72
+height = 60
+accessibilitySelected = true
+kind = "stack"
+
+[screens.discord.orbs-balance]
+direction = "column"
+width = "fill"
+radius = 12
+align = "stretch"
+activeBackground = 520093696
+activeRadius = 12
+kind = "view"
+
+[screens.discord.panels-home]
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.panels-pan]
+width = "fill"
+height = "fill"
+align = "stretch"
+kind = "view"
+
+[screens.discord.panels-with-dock-slot]
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.quest-dock-no-fill]
+absolute = true
+paddingBox = true
+width = "fill"
+height = 56
+opacity = 0
+accessibilityHidden = true
+kind = "stack"
+
+[screens.discord.settings-overview-title]
+fontSize = 18
+fontWeight = 600
+lineHeight = 22
+lineHeightExact = true
+maxFontSizeMultiplier = 2
+maxLines = 1
+kind = "text"
+
+[screens.discord.settings-phone]
+direction = "column"
+width = "fill"
+height = "fill"
+clip = true
+align = "stretch"
+kind = "view"
+
+[screens.discord.settings-social-title]
+fontSize = 18
+fontWeight = 600
+lineHeight = 22
+lineHeightExact = true
+maxFontSizeMultiplier = 2
+maxLines = 1
+kind = "text"
+
+[screens.discord."settings.content_social.discoverable_by_email"]
+direction = "column"
+width = "fill"
+radiusBottomRight = 12
+radiusBottomLeft = 12
+align = "stretch"
+accessibilityChecked = false
+activeBackground = 520093696
+activeRadius = 12
+kind = "view"
+
+[screens.discord."settings.content_social.discoverable_by_phone"]
+direction = "column"
+width = "fill"
+radiusTopLeft = 12
+radiusTopRight = 12
+align = "stretch"
+accessibilityChecked = false
+activeBackground = 520093696
+activeRadius = 12
+kind = "view"
+
+[screens.discord."settings.content_social.friend_request_notes"]
+direction = "column"
+width = "fill"
+radius = 12
+align = "stretch"
+accessibilityChecked = false
+activeBackground = 520093696
+kind = "view"
+
+[screens.discord."settings.content_social.message_requests"]
+direction = "column"
+width = "fill"
+radiusBottomRight = 12
+radiusBottomLeft = 12
+align = "stretch"
+accessibilityChecked = true
+accessibilityDisabled = true
+kind = "view"
+
+[screens.discord."settings.content_social.notify_friends_online"]
+direction = "column"
+width = "fill"
+radius = 12
+align = "stretch"
+accessibilityChecked = true
+activeBackground = 520093696
+kind = "view"
+
+[screens.discord."settings.content_social.notify_server_go_live"]
+direction = "column"
+width = "fill"
+radius = 12
+align = "stretch"
+accessibilityChecked = true
+activeBackground = 520093696
+kind = "view"
+
+[screens.discord."settings.content_social.server_dms"]
+direction = "column"
+width = "fill"
+align = "stretch"
+accessibilityChecked = true
+activeBackground = 520093696
+kind = "view"
+
+[screens.discord."settings.content_social.share_activity"]
+direction = "column"
+width = "fill"
+radius = 12
+align = "stretch"
+accessibilityChecked = true
+activeBackground = 520093696
+kind = "view"
+
+[screens.discord."settings.friend_requests.everyone"]
+direction = "column"
+width = "fill"
+radiusTopLeft = 12
+radiusTopRight = 12
+align = "stretch"
+accessibilityChecked = true
+activeBackground = 520093696
+activeRadius = 12
+kind = "view"
+
+[screens.discord."settings.friend_requests.mutual_friends"]
+direction = "column"
+width = "fill"
+align = "stretch"
+accessibilityChecked = true
+activeBackground = 520093696
+kind = "view"
+
+[screens.discord."settings.friend_requests.mutual_servers"]
+direction = "column"
+width = "fill"
+radiusBottomRight = 12
+radiusBottomLeft = 12
+align = "stretch"
+accessibilityChecked = true
+activeBackground = 520093696
+activeRadius = 12
+kind = "view"
+
+[screens.discord."settings.row.accessibility"]
+direction = "column"
+width = "fill"
+align = "stretch"
+activeBackground = 520093696
+kind = "view"
+
+[screens.discord."settings.row.account"]
+direction = "column"
+width = "fill"
+align = "stretch"
+activeBackground = 520093696
+kind = "view"
+
+[screens.discord."settings.row.appearance"]
+direction = "column"
+width = "fill"
+align = "stretch"
+activeBackground = 520093696
+kind = "view"
+
+[screens.discord."settings.row.logout"]
+direction = "column"
+width = "fill"
+radius = 12
+align = "stretch"
+activeBackground = 520093696
+activeRadius = 12
+kind = "view"
+
+[screens.discord."settings.row.notifications"]
+direction = "column"
+width = "fill"
+align = "stretch"
+activeBackground = 520093696
+kind = "view"
+
+[screens.discord."settings.row.privacy"]
+direction = "column"
+width = "fill"
+align = "stretch"
+activeBackground = 520093696
+kind = "view"
+
+[screens.discord."settings.row.social"]
+direction = "column"
+width = "fill"
+align = "stretch"
+activeBackground = 520093696
+kind = "view"
+
+[screens.discord.social-activity-default-0]
+direction = "column"
+width = "fill"
+radiusTopLeft = 12
+radiusTopRight = 12
+align = "stretch"
+accessibilitySelected = true
+accessibilityChecked = true
+activeBackground = 520093696
+kind = "view"
+
+[screens.discord.social-activity-default-1]
+direction = "column"
+width = "fill"
+align = "stretch"
+accessibilitySelected = false
+accessibilityChecked = false
+activeBackground = 520093696
+kind = "view"
+
+[screens.discord.social-activity-default-2]
+direction = "column"
+width = "fill"
+radiusBottomRight = 12
+radiusBottomLeft = 12
+align = "stretch"
+accessibilitySelected = false
+accessibilityChecked = false
+activeBackground = 520093696
+kind = "view"
+
+[screens.discord.social-pager]
+width = "fill"
+flex = 1
+paging = true
+pageInterval = true
+scrollIndicator = false
+kind = "hscroll"
+
+[screens.discord.social-spam-0]
+direction = "column"
+width = "fill"
+radiusTopLeft = 12
+radiusTopRight = 12
+align = "stretch"
+accessibilitySelected = true
+accessibilityChecked = true
+activeBackground = 520093696
+kind = "view"
+
+[screens.discord.social-spam-1]
+direction = "column"
+width = "fill"
+align = "stretch"
+accessibilitySelected = false
+accessibilityChecked = false
+activeBackground = 520093696
+kind = "view"
+
+[screens.discord.social-spam-2]
+direction = "column"
+width = "fill"
+radiusBottomRight = 12
+radiusBottomLeft = 12
+align = "stretch"
+accessibilitySelected = false
+accessibilityChecked = false
+activeBackground = 520093696
+kind = "view"
+
+[screens.discord."social-tabs:segment:0"]
+direction = "row"
+minWidth = 189.714
+justify = "center"
+radius = 16
+fullBasis = true
+align = "stretch"
+accessibilitySelected = true
+kind = "view"
+
+[screens.discord."social-tabs:segment:1"]
+direction = "row"
+minWidth = 189.714
+justify = "center"
+radius = 16
+fullBasis = true
+align = "stretch"
+accessibilitySelected = false
+kind = "view"
+
+[screens.discord.sync-contacts]
+direction = "column"
+width = "fill"
+radius = 12
+align = "stretch"
+accessibilityChecked = false
+activeBackground = 520093696
+activeRadius = 12
+kind = "view"
+
+[screens.discord.user_settings_search_input]
+minHeight = 38
+flexBasis = "auto"
+flex = 1
+autoCorrect = false
+fontSize = 16
+fontWeight = 400
+kind = "input"
+
+[screens.discord.voice-dock-over-keyboard]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.you-avatar-preload]
+absolute = true
+paddingBox = true
+opacity = 0
+accessibilityHidden = true
+kind = "stack"
+
+[screens.discord.you-banner-color]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.you-banner-zoom]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.you-bar]
+direction = "row"
+absolute = true
+paddingBox = true
+width = "fill"
+justify = "center"
+align = "stretch"
+kind = "view"
+
+[screens.discord.you-bar-card]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+radius = 16
+borderWidth = 1
+kind = "stack"
+
+[screens.discord.you-bar-touch-blocker]
+absolute = true
+paddingBox = true
+width = "fill"
+height = 82
+accessibilityHidden = true
+kind = "stack"
+
+[screens.discord.you-friends-facepile]
+direction = "row"
+align = "center"
+accessibilityHidden = true
+kind = "view"
+
+[screens.discord.you-nav]
+direction = "row"
+radius = 16
+borderWidth = 1
+align = "stretch"
+notKeyboardFocusable = true
+kind = "view"
+
+[screens.discord.you-root]
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.you-scroll]
+width = "fill"
+height = "fill"
+scrollSettle = true
+kind = "scroll"
+
+[screens.discord.you-tab-pages]
+width = "fill"
+paging = true
+pageInterval = true
+scrollIndicator = false
+bounces = false
+height = 492.952
+kind = "hscroll"
+
+[screens.discord."you.status_large_circle"]
+absolute = true
+paddingBox = true
+width = 20
+height = 11
+clip = true
+kind = "stack"
+
+[screens.discord."you.status_small_circle"]
+width = 12
+height = 12
+radius = 9999
+borderWidth = 1
+align = "stretch"
+kind = "view"
+
+[screens.discord.you_bar_notifications_button]
+direction = "row"
+gravity = "center"
+minWidth = 32
+minHeight = 32
+align = "center"
+justify = "center"
+radius = 8
+borderWidth = 1
+clip = true
+exactHitArea = true
+longPressDuration = 500
+kind = "view"
+
+[screens.discord.you_bar_profile_button]
+absolute = true
+paddingBox = true
+width = "fill"
+height = 32
+longPressTouchOnly = true
+hitSlop = 16
+longPressDuration = 500
+kind = "stack"
+
+[screens.discord.you_tab_settings_button]
+direction = "column"
+minWidth = 48
+maxWidth = 80
+align = "center"
+radius = 8
+hitSlop = 8
+width = 56.381
+shrink = true
+kind = "view"

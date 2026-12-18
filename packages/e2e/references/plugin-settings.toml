@@ -1,0 +1,7605 @@
+discord = ""
+
+[[screens]]
+step = 4
+
+[[screens.astral]]
+path = "page"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page"
+
+[screens.astral.props]
+width = "fill"
+height = "fill"
+fullScreenBack = true
+uikitPush = true
+kind = "stack"
+
+[[screens.astral]]
+path = "page"
+
+[screens.astral.props]
+width = "fill"
+height = "fill"
+fullScreenBack = true
+uikitPush = true
+kind = "stack"
+
+[[screens.astral]]
+path = "page/0:"
+
+[screens.astral.props]
+text = "astral"
+color = "#abacb2ff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+margin = [0, 0, 0, 8]
+role = "header"
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone"
+
+[screens.astral.props]
+direction = "column"
+padding = [0, 0, 0, 0]
+width = "fill"
+height = "fill"
+background = "#242429ff"
+clip = true
+align = "stretch"
+accessibilityId = "settings-phone"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone"
+
+[screens.astral.props]
+direction = "column"
+padding = [0, 0, 0, 0]
+width = "fill"
+height = "fill"
+background = "#242429ff"
+clip = true
+align = "stretch"
+accessibilityId = "settings-phone"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+height = "fill"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+height = "fill"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+height = "fill"
+align = "start"
+background = "#242429ff"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+height = "fill"
+align = "start"
+background = "#242429ff"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 70
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 70
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/1:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/1:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:"
+
+[screens.astral.props]
+margin = [0, 0, 0, 0]
+width = "fill"
+flex = 1
+revealEndInset = 50
+scrollSettle = true
+scrollOffset = true
+runsUnderNavBar = true
+keyboardShouldPersistTaps = "always"
+keyboardDismiss = "onDrag"
+kind = "scroll"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:"
+
+[screens.astral.props]
+margin = [0, 0, 0, 0]
+width = "fill"
+flex = 1
+revealEndInset = 50
+scrollSettle = true
+scrollOffset = true
+runsUnderNavBar = true
+keyboardShouldPersistTaps = "always"
+keyboardDismiss = "onDrag"
+kind = "scroll"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:"
+
+[screens.astral.props]
+direction = "column"
+padding = [16, 24, 16, 50]
+width = "fill"
+gap = 24
+align = "start"
+kind = "view"
+
+[screens.astral.props.worklet]
+words = 27
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:"
+
+[screens.astral.props]
+direction = "column"
+padding = [16, 24, 16, 50]
+width = "fill"
+gap = 24
+align = "start"
+kind = "view"
+
+[screens.astral.props.worklet]
+words = 27
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+margin = [0, -8, 0, 0]
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:"
+
+[screens.astral.props]
+direction = "column"
+gap = 14
+padding = [0, 12, 0, 8]
+width = "fill"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:"
+
+[screens.astral.props]
+direction = "column"
+gap = 12
+width = "fill"
+padding = [0, 12, 0, 12]
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:"
+
+[screens.astral.props]
+direction = "row"
+align = "center"
+gap = 14
+width = "fill"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:"
+
+[screens.astral.props]
+direction = "row"
+align = "center"
+gap = 8
+width = "fill"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:"
+
+[screens.astral.props]
+align = "center"
+justify = "center"
+background = "#ffffff1f"
+width = 64
+height = 64
+radius = 18
+shrink = 0
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/0:"
+
+[screens.astral.props]
+direction = "row"
+align = "center"
+gap = 8
+background = "#ffffff1f"
+radius = 20
+height = 40
+padding = [14, 0, 14, 0]
+flex = 1
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/0:"
+
+[screens.astral.props]
+uri = "res://astral_plug"
+width = 32
+height = 32
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_magnifying_glass"
+width = 18
+height = 18
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/0:/1:astral.search.plugins"
+
+[screens.astral.props]
+accessibilityId = "astral.search.plugins"
+value = ""
+placeholder = "Search plugins"
+placeholderColor = "#949ba4ff"
+color = "#fbfbfbff"
+fontSize = 16
+flex = 1
+height = 40
+padding = [0, 2, 0, 0]
+kind = "input"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/0:/2:astral.row.search-clear.plugins"
+
+[screens.astral.props]
+hidden = true
+accessibilityId = "astral.row.search-clear.plugins"
+align = "center"
+justify = "center"
+width = 24
+height = 24
+role = "button"
+shrink = 0
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/0:/2:astral.row.search-clear.plugins/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_circle_x"
+width = 18
+height = 18
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/1:astral.row.browse"
+
+[screens.astral.props]
+accessibilityId = "astral.row.browse"
+align = "center"
+justify = "center"
+background = "#97979f33"
+activeBackground = "#97979f47"
+width = 40
+height = 40
+radius = 20
+role = "button"
+shrink = 0
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/1:astral.row.browse/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_download"
+width = 20
+height = 20
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/2:astral.row.options"
+
+[screens.astral.props]
+accessibilityId = "astral.row.options"
+align = "center"
+justify = "center"
+background = "#97979f33"
+activeBackground = "#97979f47"
+width = 40
+height = 40
+radius = 20
+role = "button"
+shrink = 0
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/2:astral.row.options/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_filters_horizontal"
+width = 20
+height = 20
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/1:"
+
+[screens.astral.props]
+direction = "column"
+flex = 1
+minWidth = 0
+gap = 4
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/1:/0:"
+
+[screens.astral.props]
+text = "Probe"
+color = "#fbfbfbff"
+fontSize = 24
+fontWeight = 700
+lineHeight = 30
+lineHeightExact = true
+maxLines = 2
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/1:/1:"
+
+[screens.astral.props]
+direction = "row"
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/1:/1:/0:"
+
+[screens.astral.props]
+background = "#ffffff1f"
+padding = [6, 2, 6, 2]
+radius = 6
+shrink = 0
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/1:/1:/0:/0:"
+
+[screens.astral.props]
+text = "v1.0.0 · unsigned"
+color = "#fbfbfbff"
+fontSize = 10
+fontWeight = 600
+lineHeight = 14
+opacity = 0.62
+maxLines = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/1:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f1f"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/1:"
+
+[screens.astral.props]
+direction = "row"
+align = "center"
+gap = 5
+height = 18
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/1:/0:"
+
+[screens.astral.props]
+direction = "row"
+align = "center"
+shrink = 0
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/1:/0:/0:"
+
+[screens.astral.props]
+width = 18
+height = 18
+radius = 9
+scale = "fill"
+margin = [0, 0, 0, 0]
+shrink = 0
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/1:/1:"
+
+[screens.astral.props]
+text = "adrian"
+color = "#fbfbfbff"
+fontSize = 12
+fontWeight = 500
+lineHeight = 16
+opacity = 0.62
+maxLines = 1
+shrink = 1
+minWidth = 0
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/2:"
+
+[screens.astral.props]
+text = "Exercises the app for end-to-end scenarios."
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 400
+lineHeight = 22
+lineHeightExact = true
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:"
+
+[screens.astral.props]
+direction = "column"
+gap = 12
+width = "fill"
+margin = [0, 4, 0, 8]
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:"
+
+[screens.astral.props]
+direction = "column"
+gap = 6
+padding = [16, 16, 16, 16]
+background = "#97979f14"
+radius = 16
+borderColor = "#97979f1f"
+borderWidth = 1
+opacity = 1
+width = "fill"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+align = "start"
+radius = 12
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:"
+
+[screens.astral.props]
+direction = "row"
+align = "center"
+gap = 12
+width = "fill"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:/0:"
+
+[screens.astral.props]
+align = "center"
+justify = "center"
+background = "#ffffff1f"
+width = 40
+height = 40
+radius = 12
+shrink = 0
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:/0:/0:"
+
+[screens.astral.props]
+uri = "res://astral_plug"
+width = 22
+height = 22
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:/1:"
+
+[screens.astral.props]
+direction = "column"
+justify = "center"
+flex = 1
+gap = 2
+minWidth = 0
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:/1:/0:"
+
+[screens.astral.props]
+text = "Probe"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 600
+lineHeight = 20
+opacity = 1
+maxLines = 1
+shrink = 1
+minWidth = 0
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:/1:/1:"
+
+[screens.astral.props]
+direction = "row"
+align = "center"
+gap = 5
+height = 18
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:/1:/1:/0:"
+
+[screens.astral.props]
+direction = "row"
+align = "center"
+shrink = 0
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:/1:/1:/0:/0:"
+
+[screens.astral.props]
+width = 18
+height = 18
+radius = 9
+scale = "fill"
+margin = [0, 0, 0, 0]
+shrink = 0
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:/1:/1:/1:"
+
+[screens.astral.props]
+text = "adrian"
+color = "#fbfbfbff"
+fontSize = 12
+fontWeight = 500
+lineHeight = 16
+opacity = 0.62
+maxLines = 1
+shrink = 1
+minWidth = 0
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:/2:"
+
+[screens.astral.props]
+direction = "row"
+align = "center"
+gap = 8
+shrink = 0
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:/2:/0:astral.row.settings.plugin.astral.e2e-probe"
+
+[screens.astral.props]
+accessibilityId = "astral.row.settings.plugin.astral.e2e-probe"
+align = "center"
+justify = "center"
+background = "#97979f33"
+activeBackground = "#97979f47"
+width = 32
+height = 32
+radius = 16
+role = "button"
+shrink = 0
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:/2:/0:astral.row.settings.plugin.astral.e2e-probe/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_settings"
+width = 18
+height = 18
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:/2:/1:astral.row.more.plugin.astral.e2e-probe"
+
+[screens.astral.props]
+accessibilityId = "astral.row.more.plugin.astral.e2e-probe"
+align = "center"
+justify = "center"
+background = "#97979f33"
+activeBackground = "#97979f47"
+width = 32
+height = 32
+radius = 16
+role = "button"
+shrink = 0
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:/2:/1:astral.row.more.plugin.astral.e2e-probe/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_more_horizontal"
+width = 18
+height = 18
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:/2:/2:astral.switch.plugin.astral.e2e-probe"
+
+[screens.astral.props]
+accessibilityHidden = true
+accessibilityId = "astral.switch.plugin.astral.e2e-probe"
+align = "stretch"
+background = "#5865f2ff"
+borderColor = "#97979f1f"
+borderWidth = 1
+direction = "row"
+height = 28
+padding = [4, 4, 4, 4]
+pressFeedback = "none"
+radius = 16
+width = 56
+exactHitArea = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:/2:/2:astral.switch.plugin.astral.e2e-probe/0:"
+
+[screens.astral.props]
+align = "center"
+background = "#ffffffff"
+direction = "row"
+height = 20
+justify = "center"
+radius = 9999
+translateX = 28
+width = 20
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:astral.row.enabled"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+radiusTopLeft = 12
+radiusTopRight = 12
+pressFeedback = "none"
+align = "stretch"
+role = "switch"
+accessibilityLabel = "Enabled"
+accessibilityId = "astral.row.enabled"
+pressDelay = 130
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 66
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:astral.row.enabled/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:astral.row.enabled/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_puzzle_piece"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:astral.row.enabled/0:/1:"
+
+[screens.astral.props]
+text = "Enabled"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:astral.row.enabled/0:/2:"
+
+[screens.astral.props]
+align = "stretch"
+margin = [18, 0, 0, 0]
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:astral.row.enabled/0:/2:/0:astral.switch.enabled"
+
+[screens.astral.props]
+accessibilityHidden = true
+accessibilityId = "astral.switch.enabled"
+align = "stretch"
+background = "#5865f2ff"
+borderColor = "#97979f1f"
+borderWidth = 1
+direction = "row"
+height = 28
+padding = [4, 4, 4, 4]
+pressFeedback = "none"
+radius = 16
+width = 56
+exactHitArea = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:astral.row.enabled/0:/2:/0:astral.switch.enabled/0:"
+
+[screens.astral.props]
+align = "center"
+background = "#ffffffff"
+direction = "row"
+height = 20
+justify = "center"
+radius = 9999
+translateX = 28
+width = 20
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/1:"
+
+[screens.astral.props]
+direction = "row"
+align = "end"
+gap = 12
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/1:"
+
+[screens.astral.props]
+padding = [56, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/1:/0:"
+
+[screens.astral.props]
+text = "Exercises the app for end-to-end scenarios."
+color = "#fbfbfbff"
+fontSize = 14
+fontWeight = 400
+lineHeight = 18
+opacity = 1
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/1:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f1f"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/1:/1:"
+
+[screens.astral.props]
+direction = "row"
+gap = 6
+shrink = 0
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/1:/1:/0:"
+
+[screens.astral.props]
+background = "#ffffff1f"
+padding = [6, 2, 6, 2]
+radius = 6
+shrink = 0
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/1:/1:/0:/0:"
+
+[screens.astral.props]
+text = "Unsigned"
+color = "#949cf7ff"
+fontSize = 10
+fontWeight = 600
+lineHeight = 14
+opacity = 1
+maxLines = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/1:/1:/1:"
+
+[screens.astral.props]
+background = "#ffffff1f"
+padding = [6, 2, 6, 2]
+radius = 6
+shrink = 0
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/1:/1:/1:/0:"
+
+[screens.astral.props]
+text = "v1.0.0"
+color = "#fbfbfbff"
+fontSize = 10
+fontWeight = 600
+lineHeight = 14
+opacity = 0.62
+maxLines = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.open-settings"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "Settings"
+accessibilityId = "astral.row.open-settings"
+pressDelay = 130
+radiusBottomLeft = 12
+radiusBottomRight = 12
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 66
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.open-settings/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.open-settings/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_settings"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.open-settings/0:/1:"
+
+[screens.astral.props]
+text = "Settings"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.open-settings/0:/2:"
+
+[screens.astral.props]
+direction = "row"
+margin = [8, 0, 8, 0]
+width = 12
+height = 24
+align = "center"
+justify = "center"
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.open-settings/0:/2:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chevron_small_right"
+width = 12
+height = 24
+tint = "#abacb2ff"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/0:"
+
+[screens.astral.props]
+text = "Permissions"
+color = "#abacb2ff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+margin = [0, 0, 0, 8]
+role = "header"
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+align = "start"
+radius = 12
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/0:astral.row.permission.discord.messages"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+radiusTopLeft = 12
+radiusTopRight = 12
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "Reads messages in the cache"
+accessibilityId = "astral.row.permission.discord.messages"
+pressDelay = 130
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 66
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/0:astral.row.permission.discord.messages/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/0:astral.row.permission.discord.messages/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chat"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/0:astral.row.permission.discord.messages/0:/1:"
+
+[screens.astral.props]
+text = "Reads messages in the cache"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/1:"
+
+[screens.astral.props]
+padding = [56, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/1:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f1f"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/2:astral.row.permission.discord.messages.content"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "Reads cached message text"
+accessibilityId = "astral.row.permission.discord.messages.content"
+pressDelay = 130
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 66
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/2:astral.row.permission.discord.messages.content/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/2:astral.row.permission.discord.messages.content/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chat"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/2:astral.row.permission.discord.messages.content/0:/1:"
+
+[screens.astral.props]
+text = "Reads cached message text"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/3:"
+
+[screens.astral.props]
+padding = [56, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/3:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f1f"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/4:astral.row.permission.events.gateway"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "Reads and changes Discord's live events"
+accessibilityId = "astral.row.permission.events.gateway"
+pressDelay = 130
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 66
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/4:astral.row.permission.events.gateway/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/4:astral.row.permission.events.gateway/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_bell"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/4:astral.row.permission.events.gateway/0:/1:"
+
+[screens.astral.props]
+text = "Reads and changes Discord's live events"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/5:"
+
+[screens.astral.props]
+padding = [56, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/5:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f1f"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/6:astral.row.permission.ui.composer"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "Reads and styles draft text in the message composer"
+accessibilityId = "astral.row.permission.ui.composer"
+pressDelay = 130
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 66
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/6:astral.row.permission.ui.composer/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/6:astral.row.permission.ui.composer/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chat"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/6:astral.row.permission.ui.composer/0:/1:"
+
+[screens.astral.props]
+text = "Reads and styles draft text in the message composer"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/7:"
+
+[screens.astral.props]
+padding = [56, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/7:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f1f"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/8:astral.row.permission.ui.dialogs"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "Shows dialogs and pickers"
+accessibilityId = "astral.row.permission.ui.dialogs"
+pressDelay = 130
+radiusBottomLeft = 12
+radiusBottomRight = 12
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 66
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/8:astral.row.permission.ui.dialogs/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/8:astral.row.permission.ui.dialogs/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chat"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/8:astral.row.permission.ui.dialogs/0:/1:"
+
+[screens.astral.props]
+text = "Shows dialogs and pickers"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/0:"
+
+[screens.astral.props]
+text = "Manage"
+color = "#abacb2ff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+margin = [0, 0, 0, 8]
+role = "header"
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+align = "start"
+radius = 12
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/0:astral.row.edit-source"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+radiusTopLeft = 12
+radiusTopRight = 12
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "Edit Source"
+accessibilityId = "astral.row.edit-source"
+pressDelay = 130
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 66
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/0:astral.row.edit-source/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/0:astral.row.edit-source/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_code"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/0:astral.row.edit-source/0:/1:"
+
+[screens.astral.props]
+direction = "column"
+flex = 1
+gap = 2
+margin = [0, 0, 8, 0]
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/0:astral.row.edit-source/0:/1:/0:"
+
+[screens.astral.props]
+text = "Edit Source"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/0:astral.row.edit-source/0:/1:/1:"
+
+[screens.astral.props]
+text = "Change main.lua on this device. The plugin shows as unsigned until its next update."
+color = "#fbfbfbff"
+fontSize = 14
+fontWeight = 500
+lineHeight = 18
+lineHeightExact = true
+opacity = 0.62
+maxLines = 3
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/0:astral.row.edit-source/0:/2:"
+
+[screens.astral.props]
+direction = "row"
+margin = [8, 0, 8, 0]
+width = 12
+height = 24
+align = "center"
+justify = "center"
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/0:astral.row.edit-source/0:/2:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chevron_small_right"
+width = 12
+height = 24
+tint = "#abacb2ff"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/1:"
+
+[screens.astral.props]
+padding = [56, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/1:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f1f"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/2:astral.row.reset"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "Reset Settings"
+accessibilityId = "astral.row.reset"
+pressDelay = 130
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 66
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/2:astral.row.reset/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/2:astral.row.reset/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_refresh"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/2:astral.row.reset/0:/1:"
+
+[screens.astral.props]
+direction = "column"
+flex = 1
+gap = 2
+margin = [0, 0, 8, 0]
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/2:astral.row.reset/0:/1:/0:"
+
+[screens.astral.props]
+text = "Reset Settings"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/2:astral.row.reset/0:/1:/1:"
+
+[screens.astral.props]
+text = "Returns every option to its default."
+color = "#fbfbfbff"
+fontSize = 14
+fontWeight = 500
+lineHeight = 18
+lineHeightExact = true
+opacity = 0.62
+maxLines = 3
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/2:astral.row.reset/0:/2:"
+
+[screens.astral.props]
+direction = "row"
+margin = [8, 0, 8, 0]
+width = 12
+height = 24
+align = "center"
+justify = "center"
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/2:astral.row.reset/0:/2:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chevron_small_right"
+width = 12
+height = 24
+tint = "#abacb2ff"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/3:"
+
+[screens.astral.props]
+padding = [56, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/3:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f1f"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/4:astral.row.clear-data"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "Clear Data"
+accessibilityId = "astral.row.clear-data"
+pressDelay = 130
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 66
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/4:astral.row.clear-data/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/4:astral.row.clear-data/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_trash"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/4:astral.row.clear-data/0:/1:"
+
+[screens.astral.props]
+direction = "column"
+flex = 1
+gap = 2
+margin = [0, 0, 8, 0]
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/4:astral.row.clear-data/0:/1:/0:"
+
+[screens.astral.props]
+text = "Clear Data"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/4:astral.row.clear-data/0:/1:/1:"
+
+[screens.astral.props]
+text = "Deletes everything this plugin saved and resets its settings."
+color = "#fbfbfbff"
+fontSize = 14
+fontWeight = 500
+lineHeight = 18
+lineHeightExact = true
+opacity = 0.62
+maxLines = 3
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/4:astral.row.clear-data/0:/2:"
+
+[screens.astral.props]
+direction = "row"
+margin = [8, 0, 8, 0]
+width = 12
+height = 24
+align = "center"
+justify = "center"
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/4:astral.row.clear-data/0:/2:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chevron_small_right"
+width = 12
+height = 24
+tint = "#abacb2ff"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/5:"
+
+[screens.astral.props]
+padding = [56, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/5:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f1f"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/6:astral.row.uninstall"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "Uninstall"
+accessibilityId = "astral.row.uninstall"
+pressDelay = 130
+radiusBottomLeft = 12
+radiusBottomRight = 12
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 66
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/6:astral.row.uninstall/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/6:astral.row.uninstall/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_trash"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/6:astral.row.uninstall/0:/1:"
+
+[screens.astral.props]
+text = "Uninstall"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/6:astral.row.uninstall/0:/2:"
+
+[screens.astral.props]
+direction = "row"
+margin = [8, 0, 8, 0]
+width = 12
+height = 24
+align = "center"
+justify = "center"
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/6:astral.row.uninstall/0:/2:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chevron_small_right"
+width = 12
+height = 24
+tint = "#abacb2ff"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:"
+
+[screens.astral.props]
+direction = "row"
+padding = [6, 16, 6, 10]
+absolute = true
+paddingBox = true
+gravity = "top|start"
+width = "fill"
+height = 70
+gap = 6
+align = "center"
+stackHeader = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:"
+
+[screens.astral.props]
+direction = "row"
+padding = [6, 16, 6, 10]
+absolute = true
+paddingBox = true
+gravity = "top|start"
+width = "fill"
+height = 70
+gap = 6
+align = "center"
+stackHeader = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/0:"
+
+[screens.astral.props]
+direction = "row"
+height = 44
+align = "center"
+accessibilityGroup = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/0:"
+
+[screens.astral.props]
+direction = "row"
+height = 44
+align = "center"
+accessibilityGroup = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/0:/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [0, 8, 0, 0]
+margin = [10, 0, 0, 0]
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/0:/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [0, 8, 0, 0]
+margin = [10, 0, 0, 0]
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/0:/0:/0:"
+
+[screens.astral.props]
+margin = [10, 0, 2, 0]
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/0:/0:/0:"
+
+[screens.astral.props]
+margin = [10, 0, 2, 0]
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/0:/0:/0:/0:astral.back"
+
+[screens.astral.props]
+direction = "column"
+padding = [0, 8, 0, 0]
+margin = [0, -8, 0, 0]
+width = 24
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "Back"
+accessibilityId = "astral.back"
+accessible = true
+hitSlop = 8
+exactHitArea = true
+kind = "view"
+
+[screens.astral.props.worklet]
+words = 62
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/0:/0:/0:/0:astral.back"
+
+[screens.astral.props]
+direction = "column"
+padding = [0, 8, 0, 0]
+margin = [0, -8, 0, 0]
+width = 24
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "Back"
+accessibilityId = "astral.back"
+accessible = true
+hitSlop = 8
+exactHitArea = true
+kind = "view"
+
+[screens.astral.props.worklet]
+words = 62
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/0:/0:/0:/0:astral.back/0:"
+
+[screens.astral.props]
+width = 24
+height = 24
+accessibilityHidden = true
+kind = "stack"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/0:/0:/0:/0:astral.back/0:"
+
+[screens.astral.props]
+width = 24
+height = 24
+accessibilityHidden = true
+kind = "stack"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/0:/0:/0:/0:astral.back/0:/0:"
+
+[screens.astral.props]
+absolute = true
+paddingBox = true
+gravity = "top|start"
+width = 24
+height = 24
+kind = "stack"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/0:/0:/0:/0:astral.back/0:/0:"
+
+[screens.astral.props]
+absolute = true
+paddingBox = true
+gravity = "top|start"
+width = 24
+height = 24
+kind = "stack"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/0:/0:/0:/0:astral.back/0:/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_arrow_large_left"
+width = 24
+height = 24
+tint = "#abacb2ff"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/0:/0:/0:/0:astral.back/0:/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_arrow_large_left"
+width = 24
+height = 24
+tint = "#abacb2ff"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/1:"
+
+[screens.astral.props]
+direction = "row"
+height = 44
+minWidth = 0
+flex = 1
+align = "center"
+accessibilityGroup = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/1:"
+
+[screens.astral.props]
+direction = "row"
+height = 44
+minWidth = 0
+flex = 1
+align = "center"
+accessibilityGroup = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/1:/0:"
+
+[screens.astral.props]
+direction = "column"
+padding = [0, 8, 0, 0]
+margin = [14, 0, 10, 0]
+flex = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/1:/0:"
+
+[screens.astral.props]
+direction = "column"
+padding = [0, 8, 0, 0]
+margin = [14, 0, 10, 0]
+flex = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/1:/0:/0:settings-astral-title"
+
+[screens.astral.props]
+text = "Plugins"
+color = "#fbfbfbff"
+fontSize = 18
+fontWeight = 600
+lineHeight = 22
+lineHeightExact = true
+maxFontSizeMultiplier = 2
+maxLines = 1
+padding = [8, 0, 8, 0]
+margin = [0, 0, -32, 0]
+role = "header"
+accessibilityId = "settings-astral-title"
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/1:/0:/0:settings-astral-title"
+
+[screens.astral.props]
+text = "Probe"
+color = "#fbfbfbff"
+fontSize = 18
+fontWeight = 600
+lineHeight = 22
+lineHeightExact = true
+maxFontSizeMultiplier = 2
+maxLines = 1
+padding = [8, 0, 8, 0]
+margin = [0, 0, -32, 0]
+role = "header"
+accessibilityId = "settings-astral-title"
+kind = "text"
+
+[[screens.astral]]
+path = "page/1:"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+align = "start"
+radius = 12
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/0:settings.row.astral.general"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+radiusTopLeft = 12
+radiusTopRight = 12
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "astral"
+accessibilityId = "settings.row.astral.general"
+pressDelay = 130
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 66
+
+[[screens.astral]]
+path = "page/1:/0:settings.row.astral.general/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/0:settings.row.astral.general/0:/0:"
+
+[screens.astral.props]
+uri = "res://astral_logo-simple"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/1:/0:settings.row.astral.general/0:/1:"
+
+[screens.astral.props]
+text = "astral"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/1:/0:settings.row.astral.general/0:/2:"
+
+[screens.astral.props]
+direction = "row"
+margin = [8, 0, 8, 0]
+width = 12
+height = 24
+align = "center"
+justify = "center"
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/0:settings.row.astral.general/0:/2:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chevron_small_right"
+width = 12
+height = 24
+tint = "#abacb2ff"
+kind = "image"
+
+[[screens.astral]]
+path = "page/1:/1:"
+
+[screens.astral.props]
+padding = [56, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/1:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f1f"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/2:settings.row.astral.plugins"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "plugins"
+accessibilityId = "settings.row.astral.plugins"
+pressDelay = 130
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 66
+
+[[screens.astral]]
+path = "page/1:/2:settings.row.astral.plugins/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/2:settings.row.astral.plugins/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_puzzle_piece"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/1:/2:settings.row.astral.plugins/0:/1:"
+
+[screens.astral.props]
+text = "plugins"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/1:/2:settings.row.astral.plugins/0:/2:"
+
+[screens.astral.props]
+direction = "row"
+margin = [8, 0, 8, 0]
+width = 12
+height = 24
+align = "center"
+justify = "center"
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/2:settings.row.astral.plugins/0:/2:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chevron_small_right"
+width = 12
+height = 24
+tint = "#abacb2ff"
+kind = "image"
+
+[[screens.astral]]
+path = "page/1:/3:"
+
+[screens.astral.props]
+padding = [56, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/3:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f1f"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/4:settings.row.astral.design"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "design"
+accessibilityId = "settings.row.astral.design"
+pressDelay = 130
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 66
+
+[[screens.astral]]
+path = "page/1:/4:settings.row.astral.design/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/4:settings.row.astral.design/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_paint_palette"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/1:/4:settings.row.astral.design/0:/1:"
+
+[screens.astral.props]
+text = "design"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/1:/4:settings.row.astral.design/0:/2:"
+
+[screens.astral.props]
+direction = "row"
+margin = [8, 0, 8, 0]
+width = 12
+height = 24
+align = "center"
+justify = "center"
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/4:settings.row.astral.design/0:/2:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chevron_small_right"
+width = 12
+height = 24
+tint = "#abacb2ff"
+kind = "image"
+
+[[screens.astral]]
+path = "page/1:/5:"
+
+[screens.astral.props]
+padding = [56, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/5:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f1f"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/6:settings.row.astral.marketplace"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "marketplace"
+accessibilityId = "settings.row.astral.marketplace"
+pressDelay = 130
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 66
+
+[[screens.astral]]
+path = "page/1:/6:settings.row.astral.marketplace/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/6:settings.row.astral.marketplace/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_shop"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/1:/6:settings.row.astral.marketplace/0:/1:"
+
+[screens.astral.props]
+text = "marketplace"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/1:/6:settings.row.astral.marketplace/0:/2:"
+
+[screens.astral.props]
+direction = "row"
+margin = [8, 0, 8, 0]
+width = 12
+height = 24
+align = "center"
+justify = "center"
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/6:settings.row.astral.marketplace/0:/2:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chevron_small_right"
+width = 12
+height = 24
+tint = "#abacb2ff"
+kind = "image"
+
+[[screens.astral]]
+path = "page/1:/7:"
+
+[screens.astral.props]
+padding = [56, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/7:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f1f"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/8:settings.row.astral.updates"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "updates"
+accessibilityId = "settings.row.astral.updates"
+pressDelay = 130
+radiusBottomLeft = 12
+radiusBottomRight = 12
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 66
+
+[[screens.astral]]
+path = "page/1:/8:settings.row.astral.updates/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/8:settings.row.astral.updates/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_download"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/1:/8:settings.row.astral.updates/0:/1:"
+
+[screens.astral.props]
+text = "updates"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/1:/8:settings.row.astral.updates/0:/2:"
+
+[screens.astral.props]
+direction = "row"
+margin = [8, 0, 8, 0]
+width = 12
+height = 24
+align = "center"
+justify = "center"
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/8:settings.row.astral.updates/0:/2:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chevron_small_right"
+width = 12
+height = 24
+tint = "#abacb2ff"
+kind = "image"
+
+[screens.discord]
+
+[screens.discord.Acknowledgements]
+direction = "column"
+width = "fill"
+radiusBottomRight = 12
+radiusBottomLeft = 12
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord.Advanced]
+direction = "column"
+width = "fill"
+radiusBottomRight = 12
+radiusBottomLeft = 12
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord.Back]
+direction = "column"
+width = 24
+align = "stretch"
+accessible = true
+hitSlop = 8
+exactHitArea = true
+kind = "view"
+
+[screens.discord.Chat]
+direction = "column"
+width = "fill"
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord.CheckpointProfileEntrypoint]
+direction = "column"
+width = "fill"
+radius = 12
+align = "stretch"
+longPressDuration = 500
+pressDelay = 130
+kind = "view"
+
+[screens.discord.Clips]
+direction = "column"
+width = "fill"
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord.Devices]
+direction = "column"
+width = "fill"
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord.Friends]
+direction = "column"
+width = "fill"
+radius = 12
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord.Language]
+direction = "column"
+width = "fill"
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord.Logs]
+direction = "column"
+width = "fill"
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord.Note]
+direction = "column"
+width = "fill"
+radius = 12
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord.Phoenix]
+direction = "column"
+width = "fill"
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord.Quests]
+direction = "column"
+width = "fill"
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord.Shop]
+direction = "column"
+width = "fill"
+radiusTopLeft = 12
+radiusTopRight = 12
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord.Support]
+direction = "column"
+width = "fill"
+radiusTopLeft = 12
+radiusTopRight = 12
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord.activity-panel-layer]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.build-status-phoenix-active]
+direction = "column"
+width = "fill"
+radiusTopLeft = 12
+radiusTopRight = 12
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord.build-status-update]
+direction = "column"
+width = "fill"
+radiusBottomRight = 12
+radiusBottomLeft = 12
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord.channel-list]
+width = "fill"
+height = "fill"
+count = 12
+first = 0
+epoch = 1
+rowLongPressTouchOnly = true
+noCollection = true
+longPressDuration = 500
+drawDistance = 796
+scrollOffset = true
+kind = "list"
+
+[screens.discord.channel-list-panel]
+direction = "column"
+height = "fill"
+flex = 1
+align = "start"
+radiusTopLeft = 23
+clip = true
+kind = "view"
+
+[screens.discord.chat-body]
+width = "fill"
+flex = 1
+kind = "stack"
+
+[screens.discord.chat-input-bars]
+direction = "column"
+width = "fill"
+align = "start"
+kind = "view"
+
+[screens.discord.chat-input-container]
+direction = "column"
+width = "fill"
+align = "start"
+kind = "view"
+
+[screens.discord.chat-input-greeting]
+width = "fill"
+align = "stretch"
+kind = "view"
+
+[screens.discord.composer]
+width = "fill"
+minHeight = 32
+maxHeight = 200
+multiline = true
+hardwareEnterSubmits = true
+noExtractUi = true
+chatInput = true
+markdownPreviewEnabled = true
+fontSize = 16
+fontWeight = 400
+platformText = true
+notoFallback = true
+uiFontMetrics = true
+kind = "input"
+
+[screens.discord.composer-controls-frame]
+kind = "stack"
+
+[screens.discord.composer-floating]
+direction = "column"
+width = "fill"
+align = "start"
+kind = "view"
+
+[screens.discord.composer-room]
+width = "fill"
+height = 0
+align = "stretch"
+kind = "view"
+
+[screens.discord."composer.attachments"]
+width = 32
+height = 32
+radius = 8
+accessibilityDisabled = false
+accessibilityExpanded = false
+longPressDuration = 300
+kind = "stack"
+
+[screens.discord."composer.expressions"]
+direction = "row"
+width = 32
+height = 32
+align = "center"
+justify = "center"
+radius = 8
+accessibilityExpanded = false
+kind = "view"
+
+[screens.discord."composer.gift"]
+direction = "row"
+width = 32
+height = 32
+align = "center"
+justify = "center"
+radius = 8
+kind = "view"
+
+[screens.discord."dm.header"]
+direction = "row"
+gap = 12
+flex = 1
+align = "center"
+exactHitArea = true
+kind = "view"
+
+[screens.discord.emoji-suggestions-large-slot]
+direction = "column"
+width = "fill"
+height = 0
+clip = true
+align = "stretch"
+kind = "view"
+
+[screens.discord.floating-nav-slot]
+width = 40
+height = 40
+zIndex = 1
+align = "stretch"
+kind = "view"
+
+[screens.discord.guild-events]
+direction = "row"
+gravity = "center"
+minWidth = 32
+minHeight = 32
+align = "center"
+justify = "center"
+radius = 8
+borderWidth = 1
+clip = true
+kind = "view"
+
+[screens.discord.guild-invite]
+direction = "row"
+gravity = "center"
+minWidth = 32
+minHeight = 32
+align = "center"
+justify = "center"
+radius = 8
+borderWidth = 1
+clip = true
+kind = "view"
+
+[screens.discord.guild-search]
+direction = "row"
+width = "fill"
+minWidth = 32
+minHeight = 32
+flexBasis = "auto"
+flex = 1
+align = "center"
+justify = "center"
+radius = 8
+borderWidth = 1
+clip = true
+kind = "view"
+
+[screens.discord."guild.action:server_boosts"]
+radius = 12
+accessibilitySelected = false
+accessible = true
+accessibilityKeepsChildren = true
+kind = "stack"
+
+[screens.discord."guild.menu"]
+direction = "column"
+width = "fill"
+align = "start"
+kind = "view"
+
+[screens.discord.home-shell]
+width = "fill"
+height = "fill"
+flex = 1
+kind = "stack"
+
+[screens.discord.keyboard-slot]
+width = "fill"
+height = 0
+align = "stretch"
+kind = "view"
+
+[screens.discord.launch-pad]
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.launch-pad-app]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.launch-pad-app-corners]
+width = "fill"
+height = "fill"
+clip = true
+align = "stretch"
+kind = "view"
+
+[screens.discord.launch-pad-frame]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+clip = true
+kind = "stack"
+
+[screens.discord.launch-pad-overlay]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+accessibilityGroup = true
+kind = "stack"
+
+[screens.discord.main-app]
+width = "fill"
+height = "fill"
+align = "stretch"
+kind = "view"
+
+[screens.discord.main-screen]
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.main-screen-under-bar]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.main-tabs]
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.main-tabs-dock-frame]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.main-tabs-over-stack-dock-slot]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.message-row]
+direction = "column"
+width = "fill"
+noPressHold = true
+pressCell = true
+align = "stretch"
+rowActions = true
+pressDelay = 150
+kind = "view"
+
+[screens.discord."message.author:#"]
+fontSize = 16
+fontWeight = 400
+lineHeight = 21.344
+platformText = true
+notoFallback = true
+uiFontMetrics = true
+maxLines = 1
+shrink = true
+accessibilityHidden = true
+exactHitArea = true
+longPressDuration = 300
+kind = "text"
+
+[screens.discord."message.avatar:#"]
+width = 40
+height = 40
+align = "stretch"
+accessibilityHidden = true
+kind = "view"
+
+[screens.discord."message.content:#"]
+width = "fill"
+align = "stretch"
+rowActionsTarget = true
+kind = "view"
+
+[screens.discord."message.timestamp:#"]
+fontSize = 12
+fontWeight = 500
+lineHeight = 16.008
+platformText = true
+notoFallback = true
+uiFontMetrics = true
+maxLines = 1
+gravity = "center"
+voiceOverTrails = true
+exactHitArea = true
+kind = "text"
+
+[screens.discord.my-row-avatar-preload]
+absolute = true
+paddingBox = true
+opacity = 0
+accessibilityHidden = true
+kind = "stack"
+
+[screens.discord."nav.back"]
+width = 40
+height = 40
+radius = 20
+exactHitArea = true
+longPressDuration = 300
+kind = "stack"
+
+[screens.discord."navigation.category:#"]
+direction = "row"
+width = "fill"
+align = "center"
+accessibilityExpanded = true
+longPressDuration = 500
+kind = "view"
+
+[screens.discord."navigation.channel:#"]
+direction = "row"
+width = "fill"
+minHeight = 38
+align = "center"
+radius = 8
+accessibilitySelected = false
+accessibilityKeepsChildren = true
+kind = "view"
+
+[screens.discord."navigation.messages"]
+width = 72
+height = 60
+accessibilitySelected = false
+kind = "stack"
+
+[screens.discord."navigation.server:#"]
+width = 72
+height = 60
+accessibilitySelected = false
+accessibilityKeepsChildren = true
+kind = "stack"
+
+[screens.discord.overscroll-blur]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+accessibilityHidden = true
+kind = "stack"
+
+[screens.discord.panels-chat]
+width = "fill"
+height = "fill"
+align = "stretch"
+accessibilityHidden = true
+kind = "view"
+
+[screens.discord.panels-home]
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.panels-pan]
+width = "fill"
+height = "fill"
+align = "stretch"
+kind = "view"
+
+[screens.discord.panels-with-dock-slot]
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.quest-dock-no-fill]
+absolute = true
+paddingBox = true
+width = "fill"
+height = 56
+opacity = 0
+accessibilityHidden = true
+kind = "stack"
+
+[screens.discord."search.entry"]
+direction = "row"
+width = 32
+height = 32
+align = "center"
+justify = "center"
+radius = 20
+exactHitArea = true
+kind = "view"
+
+[screens.discord.settings-overview-title]
+fontSize = 18
+fontWeight = 600
+lineHeight = 22
+lineHeightExact = true
+maxFontSizeMultiplier = 2
+maxLines = 1
+kind = "text"
+
+[screens.discord.settings-phone]
+direction = "column"
+width = "fill"
+height = "fill"
+clip = true
+align = "stretch"
+kind = "view"
+
+[screens.discord."settings.row.accessibility"]
+direction = "column"
+width = "fill"
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord."settings.row.account"]
+direction = "column"
+width = "fill"
+radiusTopLeft = 12
+radiusTopRight = 12
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord."settings.row.appearance"]
+direction = "column"
+width = "fill"
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord."settings.row.logout"]
+direction = "column"
+width = "fill"
+radius = 12
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord."settings.row.notifications"]
+direction = "column"
+width = "fill"
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord."settings.row.privacy"]
+direction = "column"
+width = "fill"
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord."settings.row.social"]
+direction = "column"
+width = "fill"
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord.suggestions]
+direction = "column"
+width = "fill"
+height = 0
+maxHeight = 653
+clip = true
+align = "stretch"
+kind = "view"
+
+[screens.discord.user_settings_search_input]
+minHeight = 38
+flexBasis = "auto"
+flex = 1
+autoCorrect = false
+fontSize = 16
+fontWeight = 400
+kind = "input"
+
+[screens.discord.voice-dock-over-keyboard]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.you-avatar-preload]
+absolute = true
+paddingBox = true
+opacity = 0
+accessibilityHidden = true
+kind = "stack"
+
+[screens.discord.you-banner-color]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.you-banner-zoom]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.you-bar]
+direction = "row"
+absolute = true
+paddingBox = true
+width = "fill"
+justify = "center"
+align = "stretch"
+kind = "view"
+
+[screens.discord.you-bar-card]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+radius = 16
+borderWidth = 1
+kind = "stack"
+
+[screens.discord.you-bar-touch-blocker]
+absolute = true
+paddingBox = true
+width = "fill"
+height = 92
+accessibilityHidden = true
+kind = "stack"
+
+[screens.discord.you-friends-facepile]
+direction = "row"
+align = "center"
+accessibilityHidden = true
+kind = "view"
+
+[screens.discord.you-nav]
+direction = "row"
+radius = 16
+borderWidth = 1
+align = "stretch"
+kind = "view"
+
+[screens.discord.you-root]
+width = "fill"
+height = "fill"
+radiusTopLeft = 24
+radiusTopRight = 24
+clip = true
+kind = "stack"
+
+[screens.discord.you-scroll]
+width = "fill"
+height = "fill"
+scrollSettle = true
+kind = "scroll"
+
+[screens.discord.you-tab-pages]
+width = "fill"
+paging = true
+pageInterval = true
+scrollIndicator = false
+bounces = false
+height = 824
+kind = "hscroll"
+
+[screens.discord."you.status_large_circle"]
+absolute = true
+paddingBox = true
+width = 20
+height = 11
+clip = true
+kind = "stack"
+
+[screens.discord."you.status_small_circle"]
+width = 12
+height = 12
+radius = 9999
+borderWidth = 1
+align = "stretch"
+kind = "view"
+
+[screens.discord.you_bar_notifications_button]
+direction = "row"
+gravity = "center"
+minWidth = 32
+minHeight = 32
+align = "center"
+justify = "center"
+radius = 8
+borderWidth = 1
+clip = true
+hitSlop = 16
+longPressDuration = 500
+kind = "view"
+
+[screens.discord.you_bar_profile_button]
+absolute = true
+paddingBox = true
+width = "fill"
+height = 32
+hitSlop = 16
+longPressDuration = 500
+kind = "stack"
+
+[screens.discord.you_tab_settings_button]
+direction = "column"
+minWidth = 48
+maxWidth = 80
+align = "center"
+radius = 8
+hitSlop = 8
+width = 55.3333
+shrink = true
+kind = "view"
+
+[[screens]]
+step = 6
+
+[[screens.astral]]
+path = "page"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page"
+
+[screens.astral.props]
+width = "fill"
+height = "fill"
+fullScreenBack = true
+uikitPush = true
+kind = "stack"
+
+[[screens.astral]]
+path = "page"
+
+[screens.astral.props]
+width = "fill"
+height = "fill"
+fullScreenBack = true
+uikitPush = true
+kind = "stack"
+
+[[screens.astral]]
+path = "page"
+
+[screens.astral.props]
+width = "fill"
+height = "fill"
+fullScreenBack = true
+uikitPush = true
+kind = "stack"
+
+[[screens.astral]]
+path = "page/0:"
+
+[screens.astral.props]
+text = "astral"
+color = "#abacb2ff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+margin = [0, 0, 0, 8]
+role = "header"
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone"
+
+[screens.astral.props]
+direction = "column"
+padding = [0, 0, 0, 0]
+width = "fill"
+height = "fill"
+background = "#242429ff"
+clip = true
+align = "stretch"
+accessibilityId = "settings-phone"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone"
+
+[screens.astral.props]
+direction = "column"
+padding = [0, 0, 0, 0]
+width = "fill"
+height = "fill"
+background = "#242429ff"
+clip = true
+align = "stretch"
+accessibilityId = "settings-phone"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone"
+
+[screens.astral.props]
+direction = "column"
+padding = [0, 0, 0, 0]
+width = "fill"
+height = "fill"
+background = "#242429ff"
+clip = true
+align = "stretch"
+accessibilityId = "settings-phone"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+height = "fill"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+height = "fill"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+height = "fill"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+height = "fill"
+align = "start"
+background = "#242429ff"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+height = "fill"
+align = "start"
+background = "#242429ff"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+height = "fill"
+align = "start"
+background = "#242429ff"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 70
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 70
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 70
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/1:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/1:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/1:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:"
+
+[screens.astral.props]
+margin = [0, 0, 0, 0]
+width = "fill"
+flex = 1
+revealEndInset = 50
+scrollSettle = true
+scrollOffset = true
+runsUnderNavBar = true
+keyboardShouldPersistTaps = "always"
+keyboardDismiss = "onDrag"
+kind = "scroll"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:"
+
+[screens.astral.props]
+margin = [0, 0, 0, 0]
+width = "fill"
+flex = 1
+revealEndInset = 50
+scrollSettle = true
+scrollOffset = true
+runsUnderNavBar = true
+keyboardShouldPersistTaps = "always"
+keyboardDismiss = "onDrag"
+kind = "scroll"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:"
+
+[screens.astral.props]
+margin = [0, 0, 0, 0]
+width = "fill"
+flex = 1
+revealEndInset = 50
+scrollSettle = true
+scrollOffset = true
+runsUnderNavBar = true
+keyboardShouldPersistTaps = "always"
+keyboardDismiss = "onDrag"
+kind = "scroll"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:"
+
+[screens.astral.props]
+direction = "column"
+padding = [16, 24, 16, 50]
+width = "fill"
+gap = 24
+align = "start"
+kind = "view"
+
+[screens.astral.props.worklet]
+words = 27
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:"
+
+[screens.astral.props]
+direction = "column"
+padding = [16, 24, 16, 50]
+width = "fill"
+gap = 24
+align = "start"
+kind = "view"
+
+[screens.astral.props.worklet]
+words = 27
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:"
+
+[screens.astral.props]
+direction = "column"
+padding = [16, 24, 16, 50]
+width = "fill"
+gap = 24
+align = "start"
+kind = "view"
+
+[screens.astral.props.worklet]
+words = 27
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+margin = [0, -8, 0, 0]
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:"
+
+[screens.astral.props]
+direction = "column"
+gap = 14
+padding = [0, 12, 0, 8]
+width = "fill"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:"
+
+[screens.astral.props]
+direction = "column"
+gap = 12
+width = "fill"
+padding = [0, 12, 0, 12]
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:"
+
+[screens.astral.props]
+direction = "row"
+align = "center"
+gap = 14
+width = "fill"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:"
+
+[screens.astral.props]
+text = "General"
+color = "#abacb2ff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+margin = [0, 0, 0, 8]
+role = "header"
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:"
+
+[screens.astral.props]
+direction = "row"
+align = "center"
+gap = 8
+width = "fill"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:"
+
+[screens.astral.props]
+align = "center"
+justify = "center"
+background = "#ffffff1f"
+width = 64
+height = 64
+radius = 18
+shrink = 0
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/0:"
+
+[screens.astral.props]
+direction = "row"
+align = "center"
+gap = 8
+background = "#ffffff1f"
+radius = 20
+height = 40
+padding = [14, 0, 14, 0]
+flex = 1
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/0:"
+
+[screens.astral.props]
+uri = "res://astral_plug"
+width = 32
+height = 32
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_magnifying_glass"
+width = 18
+height = 18
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/0:/1:astral.search.plugins"
+
+[screens.astral.props]
+accessibilityId = "astral.search.plugins"
+value = ""
+placeholder = "Search plugins"
+placeholderColor = "#949ba4ff"
+color = "#fbfbfbff"
+fontSize = 16
+flex = 1
+height = 40
+padding = [0, 2, 0, 0]
+kind = "input"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/0:/2:astral.row.search-clear.plugins"
+
+[screens.astral.props]
+hidden = true
+accessibilityId = "astral.row.search-clear.plugins"
+align = "center"
+justify = "center"
+width = 24
+height = 24
+role = "button"
+shrink = 0
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/0:/2:astral.row.search-clear.plugins/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_circle_x"
+width = 18
+height = 18
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/1:astral.row.browse"
+
+[screens.astral.props]
+accessibilityId = "astral.row.browse"
+align = "center"
+justify = "center"
+background = "#97979f33"
+activeBackground = "#97979f47"
+width = 40
+height = 40
+radius = 20
+role = "button"
+shrink = 0
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/1:astral.row.browse/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_download"
+width = 20
+height = 20
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/2:astral.row.options"
+
+[screens.astral.props]
+accessibilityId = "astral.row.options"
+align = "center"
+justify = "center"
+background = "#97979f33"
+activeBackground = "#97979f47"
+width = 40
+height = 40
+radius = 20
+role = "button"
+shrink = 0
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/2:astral.row.options/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_filters_horizontal"
+width = 20
+height = 20
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/1:"
+
+[screens.astral.props]
+direction = "column"
+flex = 1
+minWidth = 0
+gap = 4
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/1:/0:"
+
+[screens.astral.props]
+text = "Probe"
+color = "#fbfbfbff"
+fontSize = 24
+fontWeight = 700
+lineHeight = 30
+lineHeightExact = true
+maxLines = 2
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/1:/1:"
+
+[screens.astral.props]
+direction = "row"
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/1:/1:/0:"
+
+[screens.astral.props]
+background = "#ffffff1f"
+padding = [6, 2, 6, 2]
+radius = 6
+shrink = 0
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/1:/1:/0:/0:"
+
+[screens.astral.props]
+text = "v1.0.0 · unsigned"
+color = "#fbfbfbff"
+fontSize = 10
+fontWeight = 600
+lineHeight = 14
+opacity = 0.62
+maxLines = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/1:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f1f"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/1:"
+
+[screens.astral.props]
+direction = "row"
+align = "center"
+gap = 5
+height = 18
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/1:"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+align = "start"
+radius = 12
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/1:/0:"
+
+[screens.astral.props]
+direction = "row"
+align = "center"
+shrink = 0
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/1:/0:/0:"
+
+[screens.astral.props]
+width = 18
+height = 18
+radius = 9
+scale = "fill"
+margin = [0, 0, 0, 0]
+shrink = 0
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/1:/0:astral.row.setting.loud"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+radiusTopLeft = 12
+radiusTopRight = 12
+pressFeedback = "none"
+align = "stretch"
+role = "switch"
+accessibilityLabel = "Loud"
+accessibilityId = "astral.row.setting.loud"
+pressDelay = 130
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 66
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/1:/0:astral.row.setting.loud/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/1:/0:astral.row.setting.loud/0:/0:"
+
+[screens.astral.props]
+text = "Loud"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/1:/0:astral.row.setting.loud/0:/1:"
+
+[screens.astral.props]
+align = "stretch"
+margin = [18, 0, 0, 0]
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/1:/0:astral.row.setting.loud/0:/1:/0:astral.switch.setting.loud"
+
+[screens.astral.props]
+accessibilityHidden = true
+accessibilityId = "astral.switch.setting.loud"
+align = "stretch"
+background = "#0000001f"
+borderColor = "#97979f1f"
+borderWidth = 1
+direction = "row"
+height = 28
+padding = [4, 4, 4, 4]
+pressFeedback = "none"
+radius = 16
+width = 56
+exactHitArea = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/1:/0:astral.row.setting.loud/0:/1:/0:astral.switch.setting.loud/0:"
+
+[screens.astral.props]
+align = "center"
+background = "#ffffffff"
+direction = "row"
+height = 20
+justify = "center"
+radius = 9999
+translateX = 0
+width = 20
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/1:/1:"
+
+[screens.astral.props]
+text = "adrian"
+color = "#fbfbfbff"
+fontSize = 12
+fontWeight = 500
+lineHeight = 16
+opacity = 0.62
+maxLines = 1
+shrink = 1
+minWidth = 0
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/1:/1:"
+
+[screens.astral.props]
+padding = [12, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/1:/1:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f1f"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/1:/2:astral.row.number.count"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "Count"
+accessibilityId = "astral.row.number.count"
+pressDelay = 130
+radiusBottomLeft = 12
+radiusBottomRight = 12
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 66
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/1:/2:astral.row.number.count/0:"
+
+[screens.astral.props]
+direction = "column"
+flex = 1
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/1:/2:astral.row.number.count/0:/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/1:/2:astral.row.number.count/0:/0:/0:"
+
+[screens.astral.props]
+text = "Count"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/1:/2:astral.row.number.count/0:/0:/1:"
+
+[screens.astral.props]
+text = "2"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+opacity = 0.62
+maxLines = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/1:/2:astral.row.number.count/0:/1:"
+
+[screens.astral.props]
+align = "stretch"
+padding = [16, 0, 16, 12]
+width = "fill"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/1:/2:astral.row.number.count/0:/1:/0:astral.slider.#.number.count"
+
+[screens.astral.props]
+accessibilityId = "astral.slider.#.number.count"
+accessibilityLabel = "Count"
+height = 40
+width = "fill"
+value = 2
+steps = 10
+minTrackTint = "#5865f2ff"
+maxTrackTint = "#4e5058ff"
+kind = "slider"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/2:"
+
+[screens.astral.props]
+text = "Exercises the app for end-to-end scenarios."
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 400
+lineHeight = 22
+lineHeightExact = true
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:"
+
+[screens.astral.props]
+direction = "column"
+gap = 12
+width = "fill"
+margin = [0, 4, 0, 8]
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:"
+
+[screens.astral.props]
+direction = "column"
+gap = 6
+padding = [16, 16, 16, 16]
+background = "#97979f14"
+radius = 16
+borderColor = "#97979f1f"
+borderWidth = 1
+opacity = 1
+width = "fill"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+align = "start"
+radius = 12
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:"
+
+[screens.astral.props]
+text = "Manage"
+color = "#abacb2ff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+margin = [0, 0, 0, 8]
+role = "header"
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:"
+
+[screens.astral.props]
+direction = "row"
+align = "center"
+gap = 12
+width = "fill"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:/0:"
+
+[screens.astral.props]
+align = "center"
+justify = "center"
+background = "#ffffff1f"
+width = 40
+height = 40
+radius = 12
+shrink = 0
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:/0:/0:"
+
+[screens.astral.props]
+uri = "res://astral_plug"
+width = 22
+height = 22
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:/1:"
+
+[screens.astral.props]
+direction = "column"
+justify = "center"
+flex = 1
+gap = 2
+minWidth = 0
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:/1:/0:"
+
+[screens.astral.props]
+text = "Probe"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 600
+lineHeight = 20
+opacity = 1
+maxLines = 1
+shrink = 1
+minWidth = 0
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:/1:/1:"
+
+[screens.astral.props]
+direction = "row"
+align = "center"
+gap = 5
+height = 18
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:/1:/1:/0:"
+
+[screens.astral.props]
+direction = "row"
+align = "center"
+shrink = 0
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:/1:/1:/0:/0:"
+
+[screens.astral.props]
+width = 18
+height = 18
+radius = 9
+scale = "fill"
+margin = [0, 0, 0, 0]
+shrink = 0
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:/1:/1:/1:"
+
+[screens.astral.props]
+text = "adrian"
+color = "#fbfbfbff"
+fontSize = 12
+fontWeight = 500
+lineHeight = 16
+opacity = 0.62
+maxLines = 1
+shrink = 1
+minWidth = 0
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:/2:"
+
+[screens.astral.props]
+direction = "row"
+align = "center"
+gap = 8
+shrink = 0
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:/2:/0:astral.row.settings.plugin.astral.e2e-probe"
+
+[screens.astral.props]
+accessibilityId = "astral.row.settings.plugin.astral.e2e-probe"
+align = "center"
+justify = "center"
+background = "#97979f33"
+activeBackground = "#97979f47"
+width = 32
+height = 32
+radius = 16
+role = "button"
+shrink = 0
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:/2:/0:astral.row.settings.plugin.astral.e2e-probe/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_settings"
+width = 18
+height = 18
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:/2:/1:astral.row.more.plugin.astral.e2e-probe"
+
+[screens.astral.props]
+accessibilityId = "astral.row.more.plugin.astral.e2e-probe"
+align = "center"
+justify = "center"
+background = "#97979f33"
+activeBackground = "#97979f47"
+width = 32
+height = 32
+radius = 16
+role = "button"
+shrink = 0
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:/2:/1:astral.row.more.plugin.astral.e2e-probe/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_more_horizontal"
+width = 18
+height = 18
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:/2:/2:astral.switch.plugin.astral.e2e-probe"
+
+[screens.astral.props]
+accessibilityHidden = true
+accessibilityId = "astral.switch.plugin.astral.e2e-probe"
+align = "stretch"
+background = "#5865f2ff"
+borderColor = "#97979f1f"
+borderWidth = 1
+direction = "row"
+height = 28
+padding = [4, 4, 4, 4]
+pressFeedback = "none"
+radius = 16
+width = 56
+exactHitArea = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:/2:/2:astral.switch.plugin.astral.e2e-probe/0:"
+
+[screens.astral.props]
+align = "center"
+background = "#ffffffff"
+direction = "row"
+height = 20
+justify = "center"
+radius = 9999
+translateX = 28
+width = 20
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:astral.row.enabled"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+radiusTopLeft = 12
+radiusTopRight = 12
+pressFeedback = "none"
+align = "stretch"
+role = "switch"
+accessibilityLabel = "Enabled"
+accessibilityId = "astral.row.enabled"
+pressDelay = 130
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 66
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:astral.row.enabled/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:astral.row.enabled/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_puzzle_piece"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:astral.row.enabled/0:/1:"
+
+[screens.astral.props]
+text = "Enabled"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:astral.row.enabled/0:/2:"
+
+[screens.astral.props]
+align = "stretch"
+margin = [18, 0, 0, 0]
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:astral.row.enabled/0:/2:/0:astral.switch.enabled"
+
+[screens.astral.props]
+accessibilityHidden = true
+accessibilityId = "astral.switch.enabled"
+align = "stretch"
+background = "#5865f2ff"
+borderColor = "#97979f1f"
+borderWidth = 1
+direction = "row"
+height = 28
+padding = [4, 4, 4, 4]
+pressFeedback = "none"
+radius = 16
+width = 56
+exactHitArea = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:astral.row.enabled/0:/2:/0:astral.switch.enabled/0:"
+
+[screens.astral.props]
+align = "center"
+background = "#ffffffff"
+direction = "row"
+height = 20
+justify = "center"
+radius = 9999
+translateX = 28
+width = 20
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/1:"
+
+[screens.astral.props]
+direction = "row"
+align = "end"
+gap = 12
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/1:"
+
+[screens.astral.props]
+padding = [56, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/1:/0:"
+
+[screens.astral.props]
+text = "Exercises the app for end-to-end scenarios."
+color = "#fbfbfbff"
+fontSize = 14
+fontWeight = 400
+lineHeight = 18
+opacity = 1
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/1:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f1f"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/1:/1:"
+
+[screens.astral.props]
+direction = "row"
+gap = 6
+shrink = 0
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/1:/1:/0:"
+
+[screens.astral.props]
+background = "#ffffff1f"
+padding = [6, 2, 6, 2]
+radius = 6
+shrink = 0
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/1:/1:/0:/0:"
+
+[screens.astral.props]
+text = "Unsigned"
+color = "#949cf7ff"
+fontSize = 10
+fontWeight = 600
+lineHeight = 14
+opacity = 1
+maxLines = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/1:/1:/1:"
+
+[screens.astral.props]
+background = "#ffffff1f"
+padding = [6, 2, 6, 2]
+radius = 6
+shrink = 0
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/1:/1:/1:/0:"
+
+[screens.astral.props]
+text = "v1.0.0"
+color = "#fbfbfbff"
+fontSize = 10
+fontWeight = 600
+lineHeight = 14
+opacity = 0.62
+maxLines = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.open-settings"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "Settings"
+accessibilityId = "astral.row.open-settings"
+pressDelay = 130
+radiusBottomLeft = 12
+radiusBottomRight = 12
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 66
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.open-settings/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.open-settings/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_settings"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.open-settings/0:/1:"
+
+[screens.astral.props]
+text = "Settings"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.open-settings/0:/2:"
+
+[screens.astral.props]
+direction = "row"
+margin = [8, 0, 8, 0]
+width = 12
+height = 24
+align = "center"
+justify = "center"
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.open-settings/0:/2:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chevron_small_right"
+width = 12
+height = 24
+tint = "#abacb2ff"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/1:"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+align = "start"
+radius = 12
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/1:/0:astral.row.reset"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+radiusTopLeft = 12
+radiusTopRight = 12
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "Reset Settings"
+accessibilityId = "astral.row.reset"
+pressDelay = 130
+radiusBottomLeft = 12
+radiusBottomRight = 12
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 66
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/1:/0:astral.row.reset/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/1:/0:astral.row.reset/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_refresh"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/1:/0:astral.row.reset/0:/1:"
+
+[screens.astral.props]
+direction = "column"
+flex = 1
+gap = 2
+margin = [0, 0, 8, 0]
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/1:/0:astral.row.reset/0:/1:/0:"
+
+[screens.astral.props]
+text = "Reset Settings"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/1:/0:astral.row.reset/0:/1:/1:"
+
+[screens.astral.props]
+text = "Returns every option to its default."
+color = "#fbfbfbff"
+fontSize = 14
+fontWeight = 500
+lineHeight = 18
+lineHeightExact = true
+opacity = 0.62
+maxLines = 3
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/1:/0:astral.row.reset/0:/2:"
+
+[screens.astral.props]
+direction = "row"
+margin = [8, 0, 8, 0]
+width = 12
+height = 24
+align = "center"
+justify = "center"
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/1:/0:astral.row.reset/0:/2:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chevron_small_right"
+width = 12
+height = 24
+tint = "#abacb2ff"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/0:"
+
+[screens.astral.props]
+text = "Permissions"
+color = "#abacb2ff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+margin = [0, 0, 0, 8]
+role = "header"
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+align = "start"
+radius = 12
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/0:astral.row.permission.discord.messages"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+radiusTopLeft = 12
+radiusTopRight = 12
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "Reads messages in the cache"
+accessibilityId = "astral.row.permission.discord.messages"
+pressDelay = 130
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 66
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/0:astral.row.permission.discord.messages/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/0:astral.row.permission.discord.messages/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chat"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/0:astral.row.permission.discord.messages/0:/1:"
+
+[screens.astral.props]
+text = "Reads messages in the cache"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/1:"
+
+[screens.astral.props]
+padding = [56, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/1:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f1f"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/2:astral.row.permission.discord.messages.content"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "Reads cached message text"
+accessibilityId = "astral.row.permission.discord.messages.content"
+pressDelay = 130
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 66
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/2:astral.row.permission.discord.messages.content/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/2:astral.row.permission.discord.messages.content/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chat"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/2:astral.row.permission.discord.messages.content/0:/1:"
+
+[screens.astral.props]
+text = "Reads cached message text"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/3:"
+
+[screens.astral.props]
+padding = [56, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/3:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f1f"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/4:astral.row.permission.events.gateway"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "Reads and changes Discord's live events"
+accessibilityId = "astral.row.permission.events.gateway"
+pressDelay = 130
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 66
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/4:astral.row.permission.events.gateway/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/4:astral.row.permission.events.gateway/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_bell"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/4:astral.row.permission.events.gateway/0:/1:"
+
+[screens.astral.props]
+text = "Reads and changes Discord's live events"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/5:"
+
+[screens.astral.props]
+padding = [56, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/5:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f1f"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/6:astral.row.permission.ui.composer"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "Reads and styles draft text in the message composer"
+accessibilityId = "astral.row.permission.ui.composer"
+pressDelay = 130
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 66
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/6:astral.row.permission.ui.composer/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/6:astral.row.permission.ui.composer/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chat"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/6:astral.row.permission.ui.composer/0:/1:"
+
+[screens.astral.props]
+text = "Reads and styles draft text in the message composer"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/7:"
+
+[screens.astral.props]
+padding = [56, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/7:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f1f"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/8:astral.row.permission.ui.dialogs"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "Shows dialogs and pickers"
+accessibilityId = "astral.row.permission.ui.dialogs"
+pressDelay = 130
+radiusBottomLeft = 12
+radiusBottomRight = 12
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 66
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/8:astral.row.permission.ui.dialogs/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/8:astral.row.permission.ui.dialogs/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chat"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/8:astral.row.permission.ui.dialogs/0:/1:"
+
+[screens.astral.props]
+text = "Shows dialogs and pickers"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/0:"
+
+[screens.astral.props]
+text = "Manage"
+color = "#abacb2ff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+margin = [0, 0, 0, 8]
+role = "header"
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+align = "start"
+radius = 12
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/0:astral.row.edit-source"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+radiusTopLeft = 12
+radiusTopRight = 12
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "Edit Source"
+accessibilityId = "astral.row.edit-source"
+pressDelay = 130
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 66
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/0:astral.row.edit-source/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/0:astral.row.edit-source/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_code"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/0:astral.row.edit-source/0:/1:"
+
+[screens.astral.props]
+direction = "column"
+flex = 1
+gap = 2
+margin = [0, 0, 8, 0]
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/0:astral.row.edit-source/0:/1:/0:"
+
+[screens.astral.props]
+text = "Edit Source"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/0:astral.row.edit-source/0:/1:/1:"
+
+[screens.astral.props]
+text = "Change main.lua on this device. The plugin shows as unsigned until its next update."
+color = "#fbfbfbff"
+fontSize = 14
+fontWeight = 500
+lineHeight = 18
+lineHeightExact = true
+opacity = 0.62
+maxLines = 3
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/0:astral.row.edit-source/0:/2:"
+
+[screens.astral.props]
+direction = "row"
+margin = [8, 0, 8, 0]
+width = 12
+height = 24
+align = "center"
+justify = "center"
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/0:astral.row.edit-source/0:/2:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chevron_small_right"
+width = 12
+height = 24
+tint = "#abacb2ff"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/1:"
+
+[screens.astral.props]
+padding = [56, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/1:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f1f"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/2:astral.row.reset"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "Reset Settings"
+accessibilityId = "astral.row.reset"
+pressDelay = 130
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 66
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/2:astral.row.reset/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/2:astral.row.reset/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_refresh"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/2:astral.row.reset/0:/1:"
+
+[screens.astral.props]
+direction = "column"
+flex = 1
+gap = 2
+margin = [0, 0, 8, 0]
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/2:astral.row.reset/0:/1:/0:"
+
+[screens.astral.props]
+text = "Reset Settings"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/2:astral.row.reset/0:/1:/1:"
+
+[screens.astral.props]
+text = "Returns every option to its default."
+color = "#fbfbfbff"
+fontSize = 14
+fontWeight = 500
+lineHeight = 18
+lineHeightExact = true
+opacity = 0.62
+maxLines = 3
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/2:astral.row.reset/0:/2:"
+
+[screens.astral.props]
+direction = "row"
+margin = [8, 0, 8, 0]
+width = 12
+height = 24
+align = "center"
+justify = "center"
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/2:astral.row.reset/0:/2:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chevron_small_right"
+width = 12
+height = 24
+tint = "#abacb2ff"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/3:"
+
+[screens.astral.props]
+padding = [56, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/3:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f1f"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/4:astral.row.clear-data"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "Clear Data"
+accessibilityId = "astral.row.clear-data"
+pressDelay = 130
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 66
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/4:astral.row.clear-data/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/4:astral.row.clear-data/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_trash"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/4:astral.row.clear-data/0:/1:"
+
+[screens.astral.props]
+direction = "column"
+flex = 1
+gap = 2
+margin = [0, 0, 8, 0]
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/4:astral.row.clear-data/0:/1:/0:"
+
+[screens.astral.props]
+text = "Clear Data"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/4:astral.row.clear-data/0:/1:/1:"
+
+[screens.astral.props]
+text = "Deletes everything this plugin saved and resets its settings."
+color = "#fbfbfbff"
+fontSize = 14
+fontWeight = 500
+lineHeight = 18
+lineHeightExact = true
+opacity = 0.62
+maxLines = 3
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/4:astral.row.clear-data/0:/2:"
+
+[screens.astral.props]
+direction = "row"
+margin = [8, 0, 8, 0]
+width = 12
+height = 24
+align = "center"
+justify = "center"
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/4:astral.row.clear-data/0:/2:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chevron_small_right"
+width = 12
+height = 24
+tint = "#abacb2ff"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/5:"
+
+[screens.astral.props]
+padding = [56, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/5:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f1f"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/6:astral.row.uninstall"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "Uninstall"
+accessibilityId = "astral.row.uninstall"
+pressDelay = 130
+radiusBottomLeft = 12
+radiusBottomRight = 12
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 66
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/6:astral.row.uninstall/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/6:astral.row.uninstall/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_trash"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/6:astral.row.uninstall/0:/1:"
+
+[screens.astral.props]
+text = "Uninstall"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/6:astral.row.uninstall/0:/2:"
+
+[screens.astral.props]
+direction = "row"
+margin = [8, 0, 8, 0]
+width = 12
+height = 24
+align = "center"
+justify = "center"
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/6:astral.row.uninstall/0:/2:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chevron_small_right"
+width = 12
+height = 24
+tint = "#abacb2ff"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:"
+
+[screens.astral.props]
+direction = "row"
+padding = [6, 16, 6, 10]
+absolute = true
+paddingBox = true
+gravity = "top|start"
+width = "fill"
+height = 70
+gap = 6
+align = "center"
+stackHeader = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:"
+
+[screens.astral.props]
+direction = "row"
+padding = [6, 16, 6, 10]
+absolute = true
+paddingBox = true
+gravity = "top|start"
+width = "fill"
+height = 70
+gap = 6
+align = "center"
+stackHeader = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:"
+
+[screens.astral.props]
+direction = "row"
+padding = [6, 16, 6, 10]
+absolute = true
+paddingBox = true
+gravity = "top|start"
+width = "fill"
+height = 70
+gap = 6
+align = "center"
+stackHeader = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/0:"
+
+[screens.astral.props]
+direction = "row"
+height = 44
+align = "center"
+accessibilityGroup = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/0:"
+
+[screens.astral.props]
+direction = "row"
+height = 44
+align = "center"
+accessibilityGroup = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/0:"
+
+[screens.astral.props]
+direction = "row"
+height = 44
+align = "center"
+accessibilityGroup = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/0:/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [0, 8, 0, 0]
+margin = [10, 0, 0, 0]
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/0:/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [0, 8, 0, 0]
+margin = [10, 0, 0, 0]
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/0:/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [0, 8, 0, 0]
+margin = [10, 0, 0, 0]
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/0:/0:/0:"
+
+[screens.astral.props]
+margin = [10, 0, 2, 0]
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/0:/0:/0:"
+
+[screens.astral.props]
+margin = [10, 0, 2, 0]
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/0:/0:/0:"
+
+[screens.astral.props]
+margin = [10, 0, 2, 0]
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/0:/0:/0:/0:astral.back"
+
+[screens.astral.props]
+direction = "column"
+padding = [0, 8, 0, 0]
+margin = [0, -8, 0, 0]
+width = 24
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "Back"
+accessibilityId = "astral.back"
+accessible = true
+hitSlop = 8
+exactHitArea = true
+kind = "view"
+
+[screens.astral.props.worklet]
+words = 62
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/0:/0:/0:/0:astral.back"
+
+[screens.astral.props]
+direction = "column"
+padding = [0, 8, 0, 0]
+margin = [0, -8, 0, 0]
+width = 24
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "Back"
+accessibilityId = "astral.back"
+accessible = true
+hitSlop = 8
+exactHitArea = true
+kind = "view"
+
+[screens.astral.props.worklet]
+words = 62
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/0:/0:/0:/0:astral.back"
+
+[screens.astral.props]
+direction = "column"
+padding = [0, 8, 0, 0]
+margin = [0, -8, 0, 0]
+width = 24
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "Back"
+accessibilityId = "astral.back"
+accessible = true
+hitSlop = 8
+exactHitArea = true
+kind = "view"
+
+[screens.astral.props.worklet]
+words = 62
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/0:/0:/0:/0:astral.back/0:"
+
+[screens.astral.props]
+width = 24
+height = 24
+accessibilityHidden = true
+kind = "stack"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/0:/0:/0:/0:astral.back/0:"
+
+[screens.astral.props]
+width = 24
+height = 24
+accessibilityHidden = true
+kind = "stack"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/0:/0:/0:/0:astral.back/0:"
+
+[screens.astral.props]
+width = 24
+height = 24
+accessibilityHidden = true
+kind = "stack"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/0:/0:/0:/0:astral.back/0:/0:"
+
+[screens.astral.props]
+absolute = true
+paddingBox = true
+gravity = "top|start"
+width = 24
+height = 24
+kind = "stack"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/0:/0:/0:/0:astral.back/0:/0:"
+
+[screens.astral.props]
+absolute = true
+paddingBox = true
+gravity = "top|start"
+width = 24
+height = 24
+kind = "stack"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/0:/0:/0:/0:astral.back/0:/0:"
+
+[screens.astral.props]
+absolute = true
+paddingBox = true
+gravity = "top|start"
+width = 24
+height = 24
+kind = "stack"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/0:/0:/0:/0:astral.back/0:/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_arrow_large_left"
+width = 24
+height = 24
+tint = "#abacb2ff"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/0:/0:/0:/0:astral.back/0:/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_arrow_large_left"
+width = 24
+height = 24
+tint = "#abacb2ff"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/0:/0:/0:/0:astral.back/0:/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_arrow_large_left"
+width = 24
+height = 24
+tint = "#abacb2ff"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/1:"
+
+[screens.astral.props]
+direction = "row"
+height = 44
+minWidth = 0
+flex = 1
+align = "center"
+accessibilityGroup = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/1:"
+
+[screens.astral.props]
+direction = "row"
+height = 44
+minWidth = 0
+flex = 1
+align = "center"
+accessibilityGroup = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/1:"
+
+[screens.astral.props]
+direction = "row"
+height = 44
+minWidth = 0
+flex = 1
+align = "center"
+accessibilityGroup = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/1:/0:"
+
+[screens.astral.props]
+direction = "column"
+padding = [0, 8, 0, 0]
+margin = [14, 0, 10, 0]
+flex = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/1:/0:"
+
+[screens.astral.props]
+direction = "column"
+padding = [0, 8, 0, 0]
+margin = [14, 0, 10, 0]
+flex = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/1:/0:"
+
+[screens.astral.props]
+direction = "column"
+padding = [0, 8, 0, 0]
+margin = [14, 0, 10, 0]
+flex = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/1:/0:/0:settings-astral-title"
+
+[screens.astral.props]
+text = "Plugins"
+color = "#fbfbfbff"
+fontSize = 18
+fontWeight = 600
+lineHeight = 22
+lineHeightExact = true
+maxFontSizeMultiplier = 2
+maxLines = 1
+padding = [8, 0, 8, 0]
+margin = [0, 0, -32, 0]
+role = "header"
+accessibilityId = "settings-astral-title"
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/1:/0:/0:settings-astral-title"
+
+[screens.astral.props]
+text = "Probe"
+color = "#fbfbfbff"
+fontSize = 18
+fontWeight = 600
+lineHeight = 22
+lineHeightExact = true
+maxFontSizeMultiplier = 2
+maxLines = 1
+padding = [8, 0, 8, 0]
+margin = [0, 0, -32, 0]
+role = "header"
+accessibilityId = "settings-astral-title"
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/3:/1:/0:/0:settings-astral-title"
+
+[screens.astral.props]
+text = "Probe"
+color = "#fbfbfbff"
+fontSize = 18
+fontWeight = 600
+lineHeight = 22
+lineHeightExact = true
+maxFontSizeMultiplier = 2
+maxLines = 1
+padding = [8, 0, 8, 0]
+margin = [0, 0, -32, 0]
+role = "header"
+accessibilityId = "settings-astral-title"
+kind = "text"
+
+[[screens.astral]]
+path = "page/1:"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+align = "start"
+radius = 12
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/0:settings.row.astral.general"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+radiusTopLeft = 12
+radiusTopRight = 12
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "astral"
+accessibilityId = "settings.row.astral.general"
+pressDelay = 130
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 66
+
+[[screens.astral]]
+path = "page/1:/0:settings.row.astral.general/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/0:settings.row.astral.general/0:/0:"
+
+[screens.astral.props]
+uri = "res://astral_logo-simple"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/1:/0:settings.row.astral.general/0:/1:"
+
+[screens.astral.props]
+text = "astral"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/1:/0:settings.row.astral.general/0:/2:"
+
+[screens.astral.props]
+direction = "row"
+margin = [8, 0, 8, 0]
+width = 12
+height = 24
+align = "center"
+justify = "center"
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/0:settings.row.astral.general/0:/2:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chevron_small_right"
+width = 12
+height = 24
+tint = "#abacb2ff"
+kind = "image"
+
+[[screens.astral]]
+path = "page/1:/1:"
+
+[screens.astral.props]
+padding = [56, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/1:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f1f"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/2:settings.row.astral.plugins"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "plugins"
+accessibilityId = "settings.row.astral.plugins"
+pressDelay = 130
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 66
+
+[[screens.astral]]
+path = "page/1:/2:settings.row.astral.plugins/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/2:settings.row.astral.plugins/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_puzzle_piece"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/1:/2:settings.row.astral.plugins/0:/1:"
+
+[screens.astral.props]
+text = "plugins"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/1:/2:settings.row.astral.plugins/0:/2:"
+
+[screens.astral.props]
+direction = "row"
+margin = [8, 0, 8, 0]
+width = 12
+height = 24
+align = "center"
+justify = "center"
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/2:settings.row.astral.plugins/0:/2:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chevron_small_right"
+width = 12
+height = 24
+tint = "#abacb2ff"
+kind = "image"
+
+[[screens.astral]]
+path = "page/1:/3:"
+
+[screens.astral.props]
+padding = [56, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/3:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f1f"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/4:settings.row.astral.design"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "design"
+accessibilityId = "settings.row.astral.design"
+pressDelay = 130
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 66
+
+[[screens.astral]]
+path = "page/1:/4:settings.row.astral.design/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/4:settings.row.astral.design/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_paint_palette"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/1:/4:settings.row.astral.design/0:/1:"
+
+[screens.astral.props]
+text = "design"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/1:/4:settings.row.astral.design/0:/2:"
+
+[screens.astral.props]
+direction = "row"
+margin = [8, 0, 8, 0]
+width = 12
+height = 24
+align = "center"
+justify = "center"
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/4:settings.row.astral.design/0:/2:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chevron_small_right"
+width = 12
+height = 24
+tint = "#abacb2ff"
+kind = "image"
+
+[[screens.astral]]
+path = "page/1:/5:"
+
+[screens.astral.props]
+padding = [56, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/5:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f1f"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/6:settings.row.astral.marketplace"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "marketplace"
+accessibilityId = "settings.row.astral.marketplace"
+pressDelay = 130
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 66
+
+[[screens.astral]]
+path = "page/1:/6:settings.row.astral.marketplace/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/6:settings.row.astral.marketplace/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_shop"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/1:/6:settings.row.astral.marketplace/0:/1:"
+
+[screens.astral.props]
+text = "marketplace"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/1:/6:settings.row.astral.marketplace/0:/2:"
+
+[screens.astral.props]
+direction = "row"
+margin = [8, 0, 8, 0]
+width = 12
+height = 24
+align = "center"
+justify = "center"
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/6:settings.row.astral.marketplace/0:/2:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chevron_small_right"
+width = 12
+height = 24
+tint = "#abacb2ff"
+kind = "image"
+
+[[screens.astral]]
+path = "page/1:/7:"
+
+[screens.astral.props]
+padding = [56, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/7:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f1f"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/8:settings.row.astral.updates"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "updates"
+accessibilityId = "settings.row.astral.updates"
+pressDelay = 130
+radiusBottomLeft = 12
+radiusBottomRight = 12
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 66
+
+[[screens.astral]]
+path = "page/1:/8:settings.row.astral.updates/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/8:settings.row.astral.updates/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_download"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/1:/8:settings.row.astral.updates/0:/1:"
+
+[screens.astral.props]
+text = "updates"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/1:/8:settings.row.astral.updates/0:/2:"
+
+[screens.astral.props]
+direction = "row"
+margin = [8, 0, 8, 0]
+width = 12
+height = 24
+align = "center"
+justify = "center"
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/1:/8:settings.row.astral.updates/0:/2:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chevron_small_right"
+width = 12
+height = 24
+tint = "#abacb2ff"
+kind = "image"
+
+[screens.discord]
+
+[screens.discord.Acknowledgements]
+direction = "column"
+width = "fill"
+radiusBottomRight = 12
+radiusBottomLeft = 12
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord.Advanced]
+direction = "column"
+width = "fill"
+radiusBottomRight = 12
+radiusBottomLeft = 12
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord.Back]
+direction = "column"
+width = 24
+align = "stretch"
+accessible = true
+hitSlop = 8
+exactHitArea = true
+kind = "view"
+
+[screens.discord.Chat]
+direction = "column"
+width = "fill"
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord.CheckpointProfileEntrypoint]
+direction = "column"
+width = "fill"
+radius = 12
+align = "stretch"
+longPressDuration = 500
+pressDelay = 130
+kind = "view"
+
+[screens.discord.Clips]
+direction = "column"
+width = "fill"
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord.Devices]
+direction = "column"
+width = "fill"
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord.Friends]
+direction = "column"
+width = "fill"
+radius = 12
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord.Language]
+direction = "column"
+width = "fill"
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord.Logs]
+direction = "column"
+width = "fill"
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord.Note]
+direction = "column"
+width = "fill"
+radius = 12
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord.Phoenix]
+direction = "column"
+width = "fill"
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord.Quests]
+direction = "column"
+width = "fill"
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord.Shop]
+direction = "column"
+width = "fill"
+radiusTopLeft = 12
+radiusTopRight = 12
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord.Support]
+direction = "column"
+width = "fill"
+radiusTopLeft = 12
+radiusTopRight = 12
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord.activity-panel-layer]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.build-status-phoenix-active]
+direction = "column"
+width = "fill"
+radiusTopLeft = 12
+radiusTopRight = 12
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord.build-status-update]
+direction = "column"
+width = "fill"
+radiusBottomRight = 12
+radiusBottomLeft = 12
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord.channel-list]
+width = "fill"
+height = "fill"
+count = 12
+first = 0
+epoch = 1
+rowLongPressTouchOnly = true
+noCollection = true
+longPressDuration = 500
+drawDistance = 796
+scrollOffset = true
+kind = "list"
+
+[screens.discord.channel-list-panel]
+direction = "column"
+height = "fill"
+flex = 1
+align = "start"
+radiusTopLeft = 23
+clip = true
+kind = "view"
+
+[screens.discord.chat-body]
+width = "fill"
+flex = 1
+kind = "stack"
+
+[screens.discord.chat-input-bars]
+direction = "column"
+width = "fill"
+align = "start"
+kind = "view"
+
+[screens.discord.chat-input-container]
+direction = "column"
+width = "fill"
+align = "start"
+kind = "view"
+
+[screens.discord.chat-input-greeting]
+width = "fill"
+align = "stretch"
+kind = "view"
+
+[screens.discord.composer]
+width = "fill"
+minHeight = 32
+maxHeight = 200
+multiline = true
+hardwareEnterSubmits = true
+noExtractUi = true
+chatInput = true
+markdownPreviewEnabled = true
+fontSize = 16
+fontWeight = 400
+platformText = true
+notoFallback = true
+uiFontMetrics = true
+kind = "input"
+
+[screens.discord.composer-controls-frame]
+kind = "stack"
+
+[screens.discord.composer-floating]
+direction = "column"
+width = "fill"
+align = "start"
+kind = "view"
+
+[screens.discord.composer-room]
+width = "fill"
+height = 0
+align = "stretch"
+kind = "view"
+
+[screens.discord."composer.attachments"]
+width = 32
+height = 32
+radius = 8
+accessibilityDisabled = false
+accessibilityExpanded = false
+longPressDuration = 300
+kind = "stack"
+
+[screens.discord."composer.expressions"]
+direction = "row"
+width = 32
+height = 32
+align = "center"
+justify = "center"
+radius = 8
+accessibilityExpanded = false
+kind = "view"
+
+[screens.discord."composer.gift"]
+direction = "row"
+width = 32
+height = 32
+align = "center"
+justify = "center"
+radius = 8
+kind = "view"
+
+[screens.discord."dm.header"]
+direction = "row"
+gap = 12
+flex = 1
+align = "center"
+exactHitArea = true
+kind = "view"
+
+[screens.discord.emoji-suggestions-large-slot]
+direction = "column"
+width = "fill"
+height = 0
+clip = true
+align = "stretch"
+kind = "view"
+
+[screens.discord.floating-nav-slot]
+width = 40
+height = 40
+zIndex = 1
+align = "stretch"
+kind = "view"
+
+[screens.discord.guild-events]
+direction = "row"
+gravity = "center"
+minWidth = 32
+minHeight = 32
+align = "center"
+justify = "center"
+radius = 8
+borderWidth = 1
+clip = true
+kind = "view"
+
+[screens.discord.guild-invite]
+direction = "row"
+gravity = "center"
+minWidth = 32
+minHeight = 32
+align = "center"
+justify = "center"
+radius = 8
+borderWidth = 1
+clip = true
+kind = "view"
+
+[screens.discord.guild-search]
+direction = "row"
+width = "fill"
+minWidth = 32
+minHeight = 32
+flexBasis = "auto"
+flex = 1
+align = "center"
+justify = "center"
+radius = 8
+borderWidth = 1
+clip = true
+kind = "view"
+
+[screens.discord."guild.action:server_boosts"]
+radius = 12
+accessibilitySelected = false
+accessible = true
+accessibilityKeepsChildren = true
+kind = "stack"
+
+[screens.discord."guild.menu"]
+direction = "column"
+width = "fill"
+align = "start"
+kind = "view"
+
+[screens.discord.home-shell]
+width = "fill"
+height = "fill"
+flex = 1
+kind = "stack"
+
+[screens.discord.keyboard-slot]
+width = "fill"
+height = 0
+align = "stretch"
+kind = "view"
+
+[screens.discord.launch-pad]
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.launch-pad-app]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.launch-pad-app-corners]
+width = "fill"
+height = "fill"
+clip = true
+align = "stretch"
+kind = "view"
+
+[screens.discord.launch-pad-frame]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+clip = true
+kind = "stack"
+
+[screens.discord.launch-pad-overlay]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+accessibilityGroup = true
+kind = "stack"
+
+[screens.discord.main-app]
+width = "fill"
+height = "fill"
+align = "stretch"
+kind = "view"
+
+[screens.discord.main-screen]
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.main-screen-under-bar]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.main-tabs]
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.main-tabs-dock-frame]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.main-tabs-over-stack-dock-slot]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.message-row]
+direction = "column"
+width = "fill"
+noPressHold = true
+pressCell = true
+align = "stretch"
+rowActions = true
+pressDelay = 150
+kind = "view"
+
+[screens.discord."message.author:#"]
+fontSize = 16
+fontWeight = 400
+lineHeight = 21.344
+platformText = true
+notoFallback = true
+uiFontMetrics = true
+maxLines = 1
+shrink = true
+accessibilityHidden = true
+exactHitArea = true
+longPressDuration = 300
+kind = "text"
+
+[screens.discord."message.avatar:#"]
+width = 40
+height = 40
+align = "stretch"
+accessibilityHidden = true
+kind = "view"
+
+[screens.discord."message.content:#"]
+width = "fill"
+align = "stretch"
+rowActionsTarget = true
+kind = "view"
+
+[screens.discord."message.timestamp:#"]
+fontSize = 12
+fontWeight = 500
+lineHeight = 16.008
+platformText = true
+notoFallback = true
+uiFontMetrics = true
+maxLines = 1
+gravity = "center"
+voiceOverTrails = true
+exactHitArea = true
+kind = "text"
+
+[screens.discord.my-row-avatar-preload]
+absolute = true
+paddingBox = true
+opacity = 0
+accessibilityHidden = true
+kind = "stack"
+
+[screens.discord."nav.back"]
+width = 40
+height = 40
+radius = 20
+exactHitArea = true
+longPressDuration = 300
+kind = "stack"
+
+[screens.discord."navigation.category:#"]
+direction = "row"
+width = "fill"
+align = "center"
+accessibilityExpanded = true
+longPressDuration = 500
+kind = "view"
+
+[screens.discord."navigation.channel:#"]
+direction = "row"
+width = "fill"
+minHeight = 38
+align = "center"
+radius = 8
+accessibilitySelected = false
+accessibilityKeepsChildren = true
+kind = "view"
+
+[screens.discord."navigation.messages"]
+width = 72
+height = 60
+accessibilitySelected = false
+kind = "stack"
+
+[screens.discord."navigation.server:#"]
+width = 72
+height = 60
+accessibilitySelected = false
+accessibilityKeepsChildren = true
+kind = "stack"
+
+[screens.discord.overscroll-blur]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+accessibilityHidden = true
+kind = "stack"
+
+[screens.discord.panels-chat]
+width = "fill"
+height = "fill"
+align = "stretch"
+accessibilityHidden = true
+kind = "view"
+
+[screens.discord.panels-home]
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.panels-pan]
+width = "fill"
+height = "fill"
+align = "stretch"
+kind = "view"
+
+[screens.discord.panels-with-dock-slot]
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.quest-dock-no-fill]
+absolute = true
+paddingBox = true
+width = "fill"
+height = 56
+opacity = 0
+accessibilityHidden = true
+kind = "stack"
+
+[screens.discord."search.entry"]
+direction = "row"
+width = 32
+height = 32
+align = "center"
+justify = "center"
+radius = 20
+exactHitArea = true
+kind = "view"
+
+[screens.discord.settings-overview-title]
+fontSize = 18
+fontWeight = 600
+lineHeight = 22
+lineHeightExact = true
+maxFontSizeMultiplier = 2
+maxLines = 1
+kind = "text"
+
+[screens.discord.settings-phone]
+direction = "column"
+width = "fill"
+height = "fill"
+clip = true
+align = "stretch"
+kind = "view"
+
+[screens.discord."settings.row.accessibility"]
+direction = "column"
+width = "fill"
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord."settings.row.account"]
+direction = "column"
+width = "fill"
+radiusTopLeft = 12
+radiusTopRight = 12
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord."settings.row.appearance"]
+direction = "column"
+width = "fill"
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord."settings.row.logout"]
+direction = "column"
+width = "fill"
+radius = 12
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord."settings.row.notifications"]
+direction = "column"
+width = "fill"
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord."settings.row.privacy"]
+direction = "column"
+width = "fill"
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord."settings.row.social"]
+direction = "column"
+width = "fill"
+align = "stretch"
+pressDelay = 130
+kind = "view"
+
+[screens.discord.suggestions]
+direction = "column"
+width = "fill"
+height = 0
+maxHeight = 653
+clip = true
+align = "stretch"
+kind = "view"
+
+[screens.discord.user_settings_search_input]
+minHeight = 38
+flexBasis = "auto"
+flex = 1
+autoCorrect = false
+fontSize = 16
+fontWeight = 400
+kind = "input"
+
+[screens.discord.voice-dock-over-keyboard]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.you-avatar-preload]
+absolute = true
+paddingBox = true
+opacity = 0
+accessibilityHidden = true
+kind = "stack"
+
+[screens.discord.you-banner-color]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.you-banner-zoom]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.you-bar]
+direction = "row"
+absolute = true
+paddingBox = true
+width = "fill"
+justify = "center"
+align = "stretch"
+kind = "view"
+
+[screens.discord.you-bar-card]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+radius = 16
+borderWidth = 1
+kind = "stack"
+
+[screens.discord.you-bar-touch-blocker]
+absolute = true
+paddingBox = true
+width = "fill"
+height = 92
+accessibilityHidden = true
+kind = "stack"
+
+[screens.discord.you-friends-facepile]
+direction = "row"
+align = "center"
+accessibilityHidden = true
+kind = "view"
+
+[screens.discord.you-nav]
+direction = "row"
+radius = 16
+borderWidth = 1
+align = "stretch"
+kind = "view"
+
+[screens.discord.you-root]
+width = "fill"
+height = "fill"
+radiusTopLeft = 24
+radiusTopRight = 24
+clip = true
+kind = "stack"
+
+[screens.discord.you-scroll]
+width = "fill"
+height = "fill"
+scrollSettle = true
+kind = "scroll"
+
+[screens.discord.you-tab-pages]
+width = "fill"
+paging = true
+pageInterval = true
+scrollIndicator = false
+bounces = false
+height = 824
+kind = "hscroll"
+
+[screens.discord."you.status_large_circle"]
+absolute = true
+paddingBox = true
+width = 20
+height = 11
+clip = true
+kind = "stack"
+
+[screens.discord."you.status_small_circle"]
+width = 12
+height = 12
+radius = 9999
+borderWidth = 1
+align = "stretch"
+kind = "view"
+
+[screens.discord.you_bar_notifications_button]
+direction = "row"
+gravity = "center"
+minWidth = 32
+minHeight = 32
+align = "center"
+justify = "center"
+radius = 8
+borderWidth = 1
+clip = true
+hitSlop = 16
+longPressDuration = 500
+kind = "view"
+
+[screens.discord.you_bar_profile_button]
+absolute = true
+paddingBox = true
+width = "fill"
+height = 32
+hitSlop = 16
+longPressDuration = 500
+kind = "stack"
+
+[screens.discord.you_tab_settings_button]
+direction = "column"
+minWidth = 48
+maxWidth = 80
+align = "center"
+radius = 8
+hitSlop = 8
+width = 55.3333
+shrink = true
+kind = "view"
