@@ -1,16 +1,13 @@
 import {
 	phoenixLabels,
-	type DrawLabel,
 	type MeasuredText,
 	type PhoenixFrame,
 	type PhoenixFrames,
 	type PhoenixNode,
 } from '~/studio/engine/preview';
 
-import { measuredText, runFont } from './label-runs';
 import { visibleChildren } from './phoenix-style';
-
-const GUESSED_WIDTH = 0.5;
+import { measuredText } from './text-layout';
 
 /**
  * The path of a child, as Yoga's frames name it.
@@ -37,22 +34,6 @@ export function frameStyle(frame: PhoenixFrame | undefined): string {
 	return `;position:absolute;box-sizing:border-box;left:${x}px;top:${y}px;width:${width}px !important;height:${height}px !important;max-height:none;right:auto;bottom:auto;margin:0;translate:none;flex:none;grid-area:auto`;
 }
 
-let ruler: OffscreenCanvasRenderingContext2D | null | undefined;
-
-function measureLabel(label: DrawLabel): MeasuredText {
-	ruler ??= new OffscreenCanvas(1, 1).getContext('2d');
-
-	return measuredText(label, (text, run) => {
-		if (!ruler) {
-			return text.length * label.size * run.scale * GUESSED_WIDTH;
-		}
-
-		ruler.font = runFont(label, run);
-
-		return ruler.measureText(text).width;
-	});
-}
-
 /**
  * Measures every text node of a tree with the fonts it is drawn in, for Yoga to wrap.
  * @param tree The node tree.
@@ -62,7 +43,7 @@ export async function measureTexts(tree: PhoenixNode): Promise<Record<string, Me
 	const labels = await phoenixLabels(tree);
 
 	return Object.fromEntries(
-		Object.entries(labels).map(([path, label]) => [path, measureLabel(label)]),
+		Object.entries(labels).map(([path, label]) => [path, measuredText(label)]),
 	);
 }
 

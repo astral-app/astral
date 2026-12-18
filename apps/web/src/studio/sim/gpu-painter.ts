@@ -1,3 +1,5 @@
+import { untrack } from 'solid-js';
+
 import type {
 	DrawClip,
 	DrawCorners,
@@ -530,7 +532,7 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 	}
 
 	function paint() {
-		inDirection(directionOf(canvas), paintInDirection);
+		untrack(() => inDirection(directionOf(canvas), paintInDirection));
 	}
 
 	function paintInDirection() {

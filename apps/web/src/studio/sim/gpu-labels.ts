@@ -1,14 +1,8 @@
 import type { DrawLabel, DrawRun, PhoenixFrame } from '~/studio/engine/preview';
 
-import {
-	labelFont,
-	lineHeightOf,
-	lineStart,
-	runFont,
-	wrapRuns,
-	type PlacedPiece,
-} from './label-runs';
+import { labelFont, lineHeightOf, lineStart, runFont, type PlacedPiece } from './label-runs';
 import { screenDirection } from './direction';
+import { wrapRuns } from './text-layout';
 
 const PAGE_SIZE = 2048;
 const MAX_PAGES = 6;
@@ -143,23 +137,19 @@ function drawLabel(
 	height: number,
 ): LabelImage[] {
 	const images: LabelImage[] = [];
-	const measure = (text: string, run: DrawRun) => {
-		context.font = runFont(label, run);
-
-		return context.measureText(text).width;
-	};
 	let top = 0;
 
 	context.beginPath();
 	context.rect(0, 0, width, height);
 	context.clip();
 	context.textBaseline = 'alphabetic';
+	context.fontKerning = 'normal';
 
 	context.font = labelFont(label);
 
 	const rise = riseOf(context);
 
-	for (const line of wrapRuns(label, width, measure)) {
+	for (const line of wrapRuns(label, width)) {
 		const left = lineStart(label, line, width);
 		const middle = top + line.height / 2;
 
@@ -262,6 +252,7 @@ export function createLabelAtlas(
 			row: 0,
 			dirty: null,
 		};
+
 		pages.push(page);
 
 		return page;
@@ -307,9 +298,11 @@ export function createLabelAtlas(
 		}
 
 		const { context, canvas, x, y } = page;
+
 		context.save();
 		context.setTransform(scale, 0, 0, scale, x, y);
 		const images = drawLabel(context, label, width, height);
+
 		context.restore();
 
 		page.x += slotWidth;
@@ -330,6 +323,7 @@ export function createLabelAtlas(
 			size: [pixelWidth / scale, pixelHeight / scale],
 			images,
 		};
+
 		placed.set(key, entry);
 
 		return entry;
@@ -343,6 +337,7 @@ export function createLabelAtlas(
 
 			const [top, end] = page.dirty;
 			const bottom = Math.min(end, page.canvas.height);
+
 			page.dirty = null;
 			device.queue.copyExternalImageToTexture(
 				{ source: page.canvas, origin: [0, top] },

@@ -1,7 +1,8 @@
 import { phoenixLabels, type PhoenixNode } from '~/studio/engine/preview';
 
-import { runAt, runFont, wrapRuns, type TextPoint } from './label-runs';
+import { runAt, type TextPoint } from './label-runs';
 import { nodeOf } from './phoenix-inspector';
+import { wrapRuns } from './text-layout';
 
 const REACH = 4;
 
@@ -51,9 +52,8 @@ export async function linkAt(element: Element, point: TextPoint): Promise<TextLi
 
 	const labels = await phoenixLabels({ ...node, children: [] });
 	const label = labels[''];
-	const context = new OffscreenCanvas(1, 1).getContext('2d');
 
-	if (!label || !context) {
+	if (!label) {
 		return undefined;
 	}
 
@@ -61,11 +61,7 @@ export async function linkAt(element: Element, point: TextPoint): Promise<TextLi
 	const points = element.offsetWidth / bounds.width;
 	const [left = 0, top = 0, right = 0] = paddingOf(node);
 	const width = element.offsetWidth - left - right;
-	const lines = wrapRuns(label, width, (text, run) => {
-		context.font = runFont(label, run);
-
-		return context.measureText(text).width;
-	});
+	const lines = wrapRuns(label, width);
 	const touched = {
 		x: (point.x - bounds.left) * points - left,
 		y: (point.y - bounds.top) * points - top,

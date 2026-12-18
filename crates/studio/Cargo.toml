@@ -63,6 +63,9 @@ path = "../markdown"
 [dependencies.astral-lint]
 path = "../lint"
 
+[dependencies.astral-text]
+path = "../text"
+
 [dependencies.serde]
 version = "1"
 features = ["derive"]
