@@ -2376,3 +2376,35 @@ fn removing_my_reaction_from_the_reactors_sheet_drops_it() {
     run.tick();
     assert!(!run.shows("press to unreact"));
 }
+
+#[test]
+fn declared_permissions_the_addon_never_used_are_named() {
+    let mut run = start(Some("astral.ai.available()\n"), "");
+
+    for _ in 0..20 {
+        run.tick();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    let report = run
+        .effects
+        .iter()
+        .rev()
+        .find(|effect| effect["kind"] == "unusedPermissions")
+        .expect("an unused permissions report");
+    let probe = report["plugins"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|plugin| plugin["id"] == "studio.probe")
+        .expect("the probe's report");
+    let unused: Vec<&str> = probe["unused"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+
+    assert!(!unused.contains(&"ai"));
+    assert!(unused.contains(&"ui.clipboard"));
+}

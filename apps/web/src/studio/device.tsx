@@ -11,7 +11,7 @@ import { inspecting, setInspecting } from './sim/inspecting';
 import { createHint } from './commands';
 import { APP_THEMES, type AppTheme } from './colors';
 import { Phone } from './phone';
-import { Unsupported } from './unsupported';
+import { Unsupported, UnusedPermissions } from './unsupported';
 import { frameSize, type PhoneSize } from './phone-size';
 import { KEYS } from './keys';
 
@@ -258,6 +258,7 @@ export function Device(props: DeviceProps) {
 			</div>
 			<Show when={props.studio.mode === 'plugin'}>
 				<Unsupported session={props.session} tryOnPhone={props.tryOnPhone} />
+				<UnusedPermissions session={props.session} />
 			</Show>
 			<div class='device-stage' ref={(element) => (stage = element)}>
 				<div class='device-fit' style={{ zoom: String(scale()) }}>

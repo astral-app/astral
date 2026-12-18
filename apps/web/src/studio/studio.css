@@ -374,6 +374,12 @@
 	font-size: 12px;
 }
 
+.device-unused-permissions {
+	background: oklch(0.7 0.02 260 / 0.16);
+	color: oklch(0.86 0.02 260);
+	padding-right: 10px;
+}
+
 .device-unsupported span {
 	min-width: 0;
 	overflow: hidden;

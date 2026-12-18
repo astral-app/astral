@@ -38,8 +38,16 @@ use crate::host::Platform;
 use crate::host::{platform, platform_flag};
 
 pub unsafe fn has_permission(state: *mut LuaState, capability: Capability) -> bool {
-    unsafe { crate::host::plugin_of(state).as_ref() }
-        .is_some_and(|plugin| plugin.permissions.contains(&capability))
+    let Some(plugin) = (unsafe { crate::host::plugin_of(state).as_mut() }) else {
+        return false;
+    };
+    let allowed = plugin.permissions.contains(&capability);
+
+    if allowed {
+        plugin.used_permissions.insert(capability);
+    }
+
+    allowed
 }
 
 pub unsafe fn require_permission(

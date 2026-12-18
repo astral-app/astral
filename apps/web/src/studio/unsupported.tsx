@@ -11,6 +11,23 @@ function listed(names: string[]): string {
 }
 
 /**
+ * Lists the permissions the addon declares but has not used yet, so its manifest can ask for less.
+ * @param props The session.
+ * @returns The mark, or nothing while every declared permission was used.
+ */
+export function UnusedPermissions(props: { session: Session }) {
+	return (
+		<Show when={props.session.control.unusedPermissions.length > 0}>
+			<div class='device-unsupported device-unused-permissions' role='status'>
+				<span title={props.session.control.unusedPermissions.join('\n')}>
+					<b>Unused so far</b> {listed(props.session.control.unusedPermissions)}
+				</span>
+			</div>
+		</Show>
+	);
+}
+
+/**
  * Says what the addon used that the simulated phone cannot answer for, with the way to a real one.
  * @param props The session, and how to send the addon to a connected phone.
  * @returns The mark, or nothing while the phone answers for everything.

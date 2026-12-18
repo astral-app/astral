@@ -69,6 +69,7 @@ pub struct Phone {
     changed: bool,
     unhandled: Vec<Value>,
     missed: bool,
+    unused_permissions: Value,
 }
 
 impl Phone {
@@ -118,6 +119,7 @@ impl Phone {
             changed: false,
             unhandled: Vec::new(),
             missed: false,
+            unused_permissions: Value::Null,
         }
     }
 
@@ -245,6 +247,7 @@ impl Phone {
 
         let mut effects = self.bridge.take_effects();
         effects.append(&mut self.unhandled);
+        effects.extend(self.unused_permissions_changed());
 
         Pumped {
             changed: std::mem::take(&mut self.changed),
@@ -252,6 +255,22 @@ impl Phone {
             inbound: self.bridge.take_inbound(),
             next_ms: if moving { Some(0.0) } else { next_due_ms() },
         }
+    }
+
+    fn unused_permissions_changed(&mut self) -> Option<Value> {
+        let plugins: Vec<Value> = astral_core::lua::host::unused_permissions()
+            .into_iter()
+            .map(|report| json!({ "id": report.id, "name": report.name, "unused": report.unused }))
+            .collect();
+        let report = Value::from(plugins);
+
+        if report == self.unused_permissions {
+            return None;
+        }
+
+        self.unused_permissions = report.clone();
+
+        Some(json!({ "kind": "unusedPermissions", "plugins": report }))
     }
 
     pub fn take_changed(&mut self) -> bool {
