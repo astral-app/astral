@@ -13,7 +13,7 @@ name = "Probe"
 version = "1.0.0"
 description = "Exercises the simulated phone."
 main = "main.lua"
-permissions = ["discord.messages.send", "discord.api", "events.messages", "events.gateway", "discord.messages", "discord.messages.content", "ui.clipboard", "gateway", "events.lifecycle", "storage", "ui.toasts", "ui.dialogs", "commands", "ui.patch", "ui.insert", "ui.decorate", "ai"]
+permissions = ["discord.messages.send", "discord.api", "events.messages", "events.gateway", "discord.messages", "discord.messages.content", "ui.clipboard", "gateway", "events.lifecycle", "storage", "ui.toasts", "ui.dialogs", "commands", "ui.patch", "ui.insert", "ui.decorate", "ai", "gateway.send", "discord.voice"]
 
 [[authors]]
 name = "adrian"
@@ -2458,4 +2458,65 @@ fn a_crawl_opens_every_screen_and_returns_to_where_it_began() {
         screens.len()
     );
     assert_eq!(run.simulator.facts()["route"], "chat");
+}
+
+#[test]
+fn voice_calls_send_synthetic_frames_and_people_speak() {
+    let source = r#"
+astral.events.on(astral.Event.VoiceGatewaySend, function(frame)
+    for _, codec in ipairs(frame.data.codecs) do
+        if codec.name == "VP9" then
+            codec.priority = 1
+        end
+    end
+    return frame.data
+end, { "1" })
+astral.events.on(astral.Event.VoiceSpeaking, function(event)
+    print("speaking", event.user_id, event.speaking)
+end)
+"#;
+    let mut run = start(Some(source), "usual");
+    let lounge = "1580000000000001004";
+    assert!(run.simulator.facts()["voice"].is_string());
+
+    run.simulator
+        .act_as(&json!({ "kind": "voice", "user": ME, "voice": lounge, "stream": true }))
+        .expect("joining the call");
+    run.wait("the codec pick", |run| {
+        run.effects.iter().any(|effect| {
+            effect["line"].as_str().is_some_and(|line| {
+                line.contains("(Go Live)") && line.ends_with("the server picked VP9")
+            })
+        })
+    });
+
+    run.simulator
+        .act_as(&json!({ "kind": "voice", "user": SOL, "voice": lounge }))
+        .expect("sol joins");
+    run.simulator
+        .act_as(&json!({ "kind": "speak", "user": SOL, "speaking": true }))
+        .expect("sol speaks");
+    run.wait("the speaking event", |run| {
+        run.effects.iter().any(|effect| {
+            effect["line"]
+                .as_str()
+                .is_some_and(|line| line.ends_with(&format!("speaking {SOL} true")))
+        })
+    });
+}
+
+#[test]
+fn the_default_scene_offers_a_voice_channel_to_join() {
+    let mut run = start(None, "");
+    let voice = run.simulator.facts()["voice"]
+        .as_str()
+        .expect("a voice channel")
+        .to_owned();
+
+    run.simulator
+        .act_as(&json!({ "kind": "voice", "user": SOL, "voice": voice }))
+        .expect("sol joins voice");
+    run.simulator
+        .act_as(&json!({ "kind": "speak", "user": SOL, "speaking": true }))
+        .expect("sol speaks");
 }

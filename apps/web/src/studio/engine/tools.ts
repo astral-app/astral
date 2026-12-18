@@ -130,6 +130,30 @@ export function lint(source: string, options: LintOptions): Problem[] {
 	);
 }
 
+export type SelectorCalls = { prefix: string; patch: string; insert: string };
+
+/**
+ * Writes the `ui.patch` and `ui.insert` calls that target a node, cut before the parts that change per item.
+ * @param id The node's accessibility id.
+ * @param kind The node's type.
+ * @returns The prefix and both calls.
+ */
+export function selectorCalls(id: string, kind: string): SelectorCalls {
+	return engine.tool('selector_calls', JSON.stringify({ id, kind }));
+}
+
+export type StageCost = { stage: string; runs: number; total_ms: number; worst_ms: number };
+
+/**
+ * Places what each hook cost in the phone on the line that registered it.
+ * @param source The source.
+ * @param costs Runs, total and worst milliseconds per stage.
+ * @returns Info problems on the registering lines.
+ */
+export function costHints(source: string, costs: StageCost[]): Problem[] {
+	return engine.tool('cost_hints', JSON.stringify({ source, costs }));
+}
+
 /**
  * Parses TOML.
  * @param text The TOML text.
@@ -302,4 +326,30 @@ export function manifestProblems(kind: string, folder: string, text: string): st
 		// Before the engine loads there is nothing to compare against yet.
 		return [];
 	}
+}
+
+/**
+ * Starts a looping GIF of the given size in the engine.
+ * @param width The width in pixels.
+ * @param height The height in pixels.
+ */
+export function clipStart(width: number, height: number): void {
+	engine.tool('clip_start', JSON.stringify({ width, height }));
+}
+
+/**
+ * Adds one RGBA frame to the GIF being recorded.
+ * @param rgba The frame's pixels, base64.
+ * @param delayMs How long the frame shows.
+ */
+export function clipFrame(rgba: string, delayMs: number): void {
+	engine.tool('clip_frame', JSON.stringify({ rgba, delay_ms: delayMs }));
+}
+
+/**
+ * Finishes the GIF being recorded.
+ * @returns The GIF's bytes, base64.
+ */
+export function clipFinish(): string {
+	return engine.tool<{ gif: string }>('clip_finish', '{}').gif;
 }

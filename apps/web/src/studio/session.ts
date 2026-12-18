@@ -2,7 +2,7 @@ import type { Positions } from './flow/scene';
 import { fits, type ScreenShape } from './phone-size';
 import type { Author } from '~/addons/types';
 
-import { openedUi, type ActivityEntry } from './activity';
+import { openedUi, stageCosts, type ActivityEntry } from './activity';
 import { uiAudit } from './engine/preview';
 import { PhoneControl } from './phone-control';
 import {
@@ -10,6 +10,7 @@ import {
 	apiVersion,
 	apiVersions,
 	compile,
+	costHints,
 	enumLiterals,
 	format,
 	lint,
@@ -91,6 +92,7 @@ export class Session {
 	#warnings = cell<string[]>([]);
 	#problems = cell<Problem[]>([]);
 	#accessibility: Problem[] = [];
+	#costs: Problem[] = [];
 	#audits = 0;
 	#bytecode = cell<BytecodeCost | undefined>(undefined);
 	#icons = cell(false);
@@ -102,6 +104,7 @@ export class Session {
 	#olderApi = cell('');
 	#consoleTab = cell<ConsoleTab>('log');
 	#ready = cell(false);
+	#phoneShown = false;
 	#entries = cell(new Map<string, ApiEntry>());
 	#sdkText = cell('');
 	#flowPositions = cell<Positions>({});
@@ -126,7 +129,10 @@ export class Session {
 	constructor() {
 		this.control.runs(() => this.addon());
 		this.control.onProblem(() => this.relint());
-		this.control.onActivity((entries) => void this.auditUi(entries));
+		this.control.onActivity((entries) => {
+			this.measureCosts();
+			void this.auditUi(entries);
+		});
 		this.source = examples[Object.keys(examples)[0]];
 	}
 
@@ -324,7 +330,13 @@ export class Session {
 				error: error ?? this.control.problem,
 			}),
 			...this.#accessibility,
+			...this.#costs,
 		];
+	}
+
+	private measureCosts() {
+		const costs = stageCosts(this.control.activity.entries, this.control.addonId);
+		this.#costs = costs.length > 0 ? costHints(this.source, costs) : [];
 	}
 
 	private async auditUi(entries: ActivityEntry[]) {
@@ -396,8 +408,22 @@ export class Session {
 		this.restartPhone();
 	}
 
+	/**
+	 * Starts the phone engine the first time the phone is on screen, so the editor engine loads first.
+	 * @param shown Whether the phone is on screen.
+	 */
+	showPhone(shown: boolean) {
+		const first = shown && !this.#phoneShown;
+
+		this.#phoneShown ||= shown;
+
+		if (first) {
+			this.restartPhone();
+		}
+	}
+
 	private restartPhone() {
-		if (this.ready) {
+		if (this.ready && this.#phoneShown) {
 			void this.control.start().catch(() => undefined);
 		}
 	}
@@ -660,5 +686,22 @@ export class Session {
 		return missed.length > 0
 			? `Saved ${file} without ${[...new Set(missed)].join(', ')}: those have no name to repeat them by.`
 			: `Saved ${file}. Run it beside the exported addon with cargo astral e2e ${file}.`;
+	}
+
+	/**
+	 * Downloads what happened on the phone as a plugin test for the addon's tests folder.
+	 * @param name The test's name.
+	 * @param from The moment to start after.
+	 * @returns What to tell about it.
+	 */
+	async savePluginTest(name: string, from: number): Promise<string> {
+		const { text, missed } = await this.control.pluginTest(from);
+		const file = `${slug(name)}-session-test.lua`;
+
+		download(new Blob([text], { type: 'text/x-lua' }), file);
+
+		return missed.length > 0
+			? `Saved ${file} without ${[...new Set(missed)].join(', ')}: a plugin test replays gateway events only.`
+			: `Saved ${file}. Put it in the addon's tests folder and run cargo astral test --only lua.`;
 	}
 }

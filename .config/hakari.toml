@@ -27,6 +27,7 @@ workspace-members = [
 	"astral-mirror",
 	"astral-native-cache",
 	"astral-studio",
+	"astral-text",
 	"astral-wire",
 	"astral-guest",
 	"astral-phone",

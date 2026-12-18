@@ -1,4 +1,4 @@
-use astral_core::app::ui_audit::{audit, contrast};
+use astral_core::app::ui_audit::{ContrastFailure, audit, contrast, screen_contrast};
 use serde_json::json;
 
 fn sheet(items: &serde_json::Value) -> Vec<astral_core::app::ui_audit::Finding> {
@@ -52,4 +52,38 @@ fn audits_toasts_too() {
     let findings =
         audit("toast", &json!({ "content": "Saved", "color": "#2b2d31" })).expect("audits");
     assert!(findings.iter().all(|finding| !finding.message.is_empty()));
+}
+
+#[test]
+fn screen_contrast_outlines_only_unreadable_text_on_its_backdrop() {
+    let tree = json!({
+        "id": 1,
+        "kind": "view",
+        "props": { "background": "#ffffffff" },
+        "children": [
+            { "id": 2, "kind": "text", "props": { "text": "Readable", "color": "#000000ff" }, "children": [] },
+            { "id": 3, "kind": "text", "props": { "text": "Faint", "color": "#ddddddff" }, "children": [] },
+            {
+                "id": 4,
+                "kind": "view",
+                "props": { "background": "#000000ff" },
+                "children": [
+                    { "id": 5, "kind": "text", "props": { "text": "Light on dark", "color": "#ddddddff" }, "children": [] },
+                    { "id": 6, "kind": "text", "props": { "text": "Big", "color": "#757575ff", "fontSize": 24 }, "children": [] }
+                ]
+            }
+        ]
+    });
+
+    assert_eq!(
+        screen_contrast(&tree),
+        [ContrastFailure {
+            node: 3,
+            text: "Faint".to_owned(),
+            foreground: "#dddddd".to_owned(),
+            background: "#ffffff".to_owned(),
+            ratio: 1.4,
+            needed: 4.5,
+        }]
+    );
 }

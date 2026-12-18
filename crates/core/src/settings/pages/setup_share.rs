@@ -8,6 +8,7 @@ use crate::support::translations::{tr, tr_with};
 pub const LINK_PREFIX: &str = "astral://setup?addons=";
 pub const MAXIMUM_ADDONS: usize = 64;
 const SHARE_SHEET: u64 = crate::app::star_prompt::SHEET - 3;
+#[cfg(feature = "graphics")]
 const QR_MODULE_PIXELS: u32 = 8;
 const QR_SIZE: f64 = 240.0;
 const KINDS: [&str; 5] = ["plugin", "theme", "icon-pack", "emoji-pack", "font-pack"];

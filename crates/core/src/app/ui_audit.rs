@@ -296,3 +296,63 @@ impl Audit<'_> {
         }
     }
 }
+
+#[derive(Debug, PartialEq, serde::Serialize)]
+pub struct ContrastFailure {
+    pub node: i64,
+    pub text: String,
+    pub foreground: String,
+    pub background: String,
+    pub ratio: f64,
+    pub needed: f64,
+}
+
+fn text_colors(props: &Value) -> Vec<u32> {
+    props["spans"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|span| {
+            span["text"]
+                .as_str()
+                .is_some_and(|text| !text.trim().is_empty())
+        })
+        .filter_map(|span| css_color(&span["color"]))
+        .chain(css_color(&props["color"]))
+        .collect()
+}
+
+fn visit_screen(node: &Value, backdrop: u32, failures: &mut Vec<ContrastFailure>) {
+    let props = &node["props"];
+    let backdrop = css_color(&props["background"]).map_or(backdrop, |color| over(color, backdrop));
+    let text = node_text(node);
+
+    if node["kind"] == "text" && !text.trim().is_empty() {
+        let needed = needed_contrast(props);
+        let worst = text_colors(props)
+            .into_iter()
+            .map(|color| (color, contrast(color, backdrop)))
+            .min_by(|left, right| left.1.total_cmp(&right.1));
+
+        if let Some((color, ratio)) = worst.filter(|(_, ratio)| *ratio < needed) {
+            failures.push(ContrastFailure {
+                node: node["id"].as_i64().unwrap_or_default(),
+                text: quoted(&text),
+                foreground: hex(color),
+                background: hex(backdrop),
+                ratio: (ratio * 10.0).round() / 10.0,
+                needed,
+            });
+        }
+    }
+
+    for child in node["children"].as_array().into_iter().flatten() {
+        visit_screen(child, backdrop, failures);
+    }
+}
+
+pub fn screen_contrast(tree: &Value) -> Vec<ContrastFailure> {
+    let mut failures = Vec::new();
+    visit_screen(tree, SHEET_BACKGROUND, &mut failures);
+    failures
+}

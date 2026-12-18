@@ -129,6 +129,7 @@ export const IMAGE_SHADER = `${COMMON}
 const CONTAIN = 1.0;
 const STRETCH = 2.0;
 const LABEL = 3.0;
+const GLYPH = 4.0;
 
 struct Picture {
 	rect: vec4f,
@@ -180,7 +181,10 @@ fn fitted(uv: vec2f, box: vec2f, mode: f32) -> vec2f {
 	let texel = textureSample(picture, picture_sampler, (*placed).uv.xy + uv * (*placed).uv.zw);
 	let filled = all(uv >= vec2f(0)) && all(uv <= vec2f(1));
 	let tint = (*placed).tint;
-	let tinted = vec4f(tint.rgb * texel.a * tint.a, texel.a * tint.a);
+	let edge = max(fwidth(texel.a), 0.0001) * 0.5;
+	let inked = smoothstep(0.5 - edge, 0.5 + edge, texel.a);
+	let alpha = select(texel.a, inked, (*placed).look.z == GLYPH);
+	let tinted = vec4f(tint.rgb * alpha * tint.a, alpha * tint.a);
 	let mask = kept(in.point, (*placed).cut, (*placed).extra.x) * covered(rounded(in.local, half, (*placed).radii));
 	let color = select(texel * (*placed).look.y, tinted, (*placed).look.x > 0.5) * mask;
 	if (!filled || color.a <= 0.0) { discard; }

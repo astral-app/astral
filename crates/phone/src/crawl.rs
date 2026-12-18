@@ -1,3 +1,4 @@
+use astral_core::app::ui_audit::screen_contrast;
 use serde_json::{Value, json};
 
 use crate::routes::SCREENS;
@@ -10,7 +11,7 @@ fn is_error(line: &str) -> bool {
     lower.contains("error") || lower.contains("traceback")
 }
 
-fn visited(route: &str, opened: bool, effects: &[Value]) -> Value {
+fn visited(route: &str, opened: bool, effects: &[Value], tree: Option<&Value>) -> Value {
     let lines = |kind: &str, field: &str| -> Vec<String> {
         effects
             .iter()
@@ -30,6 +31,7 @@ fn visited(route: &str, opened: bool, effects: &[Value]) -> Value {
         "opened": opened,
         "errors": errors,
         "unsimulated": unsimulated,
+        "contrast": tree.map(screen_contrast).unwrap_or_default(),
     })
 }
 
@@ -41,8 +43,9 @@ impl Simulator {
         for screen in SCREENS {
             let opened = self.visit(screen.route);
             let tick = self.tick(now_ms);
+            let tree = self.phone().tree();
 
-            screens.push(visited(screen.route, opened, &tick.effects));
+            screens.push(visited(screen.route, opened, &tick.effects, tree.as_ref()));
         }
 
         self.visit(HOME);

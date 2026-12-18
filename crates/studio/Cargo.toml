@@ -15,7 +15,7 @@ path = "src/bin/astral-lsp.rs"
 test = false
 
 [features]
-preview = ["dep:astral-core", "dep:astral-graphics", "dep:astral-layout", "dep:astral-phone", "dep:base64"]
+preview = ["dep:astral-core", "dep:astral-graphics", "dep:astral-layout", "dep:astral-phone"]
 bench = ["dep:astral-core"]
 
 [dependencies]
@@ -24,6 +24,11 @@ serde_json = "1"
 [dependencies.qrcode]
 version = "0.15"
 default-features = false
+
+[dependencies.gif]
+version = "0.14"
+default-features = false
+features = ["color_quant", "std"]
 
 [dependencies.astral-addon-rules]
 path = "../addon-rules"
@@ -49,7 +54,6 @@ optional = true
 
 [dependencies.base64]
 version = "0.23"
-optional = true
 
 [dependencies.astral-lua]
 path = "../lua"

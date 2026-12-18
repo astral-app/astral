@@ -60,6 +60,18 @@ pub enum Act {
     },
     Leave,
     Ban,
+    Voice {
+        #[serde(default)]
+        voice: String,
+        #[serde(default)]
+        stream: bool,
+        #[serde(default)]
+        muted: bool,
+    },
+    Speak {
+        #[serde(default)]
+        speaking: bool,
+    },
 }
 
 impl World {
@@ -132,8 +144,41 @@ impl World {
                 );
                 json!(self.part(guild, user))
             }
-            Act::Join { .. } => Value::Null,
+            Act::Join { .. } | Act::Speak { .. } => Value::Null,
+            Act::Voice {
+                voice,
+                stream,
+                muted,
+            } => self.voice_state(guild, user, &voice, stream, muted),
         })
+    }
+
+    fn voice_state(
+        &mut self,
+        guild: &str,
+        user: &str,
+        voice: &str,
+        stream: bool,
+        muted: bool,
+    ) -> Value {
+        let channel = (!voice.is_empty()).then_some(voice);
+        let state = json!({
+            "guild_id": guild,
+            "channel_id": channel,
+            "user_id": user,
+            "session_id": format!("simulated-{user}"),
+            "self_mute": muted,
+            "self_deaf": false,
+            "self_video": false,
+            "self_stream": stream && channel.is_some(),
+            "mute": false,
+            "deaf": false,
+            "suppress": false,
+            "member": { "user": self.users[user].clone(), "roles": [] },
+        });
+
+        self.emit("VOICE_STATE_UPDATE", state.clone());
+        state
     }
 
     fn write_as(&mut self, user: &str, channel: &str, content: &str, reply: &str) -> Value {

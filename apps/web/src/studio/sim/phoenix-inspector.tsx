@@ -7,6 +7,9 @@ import type { PhoenixNode } from '~/studio/engine/preview';
 
 import type { Why, WhyStep } from '~/studio/why';
 
+import { selectorCalls } from '~/studio/engine/tools';
+
+import { contrastNodes } from './contrast-outlines';
 import { hookHints } from './hook-hints';
 import { inspecting } from './inspecting';
 import { WhyPanel } from './why-panel';
@@ -24,6 +27,7 @@ const drawn = new WeakMap<Element, PhoenixNode>();
 const MAX_PROPS_TEXT = 900;
 const INSPECTOR_WIDTH = 320;
 const INSPECTOR_HEIGHT = 460;
+const OUTLINE_REFRESH_MS = 400;
 
 /**
  * Remembers which Phoenix node an element draws, for the inspector.
@@ -60,6 +64,23 @@ function nearestTarget(element: Element): string | undefined {
 	return undefined;
 }
 
+function CopyCall(props: { label: string; code: string }) {
+	const [copied, setCopied] = createSignal(false);
+
+	function copy() {
+		void navigator.clipboard.writeText(props.code).then(() => setCopied(true));
+	}
+
+	return (
+		<div class='phoenix-hook-hint'>
+			<button type='button' onClick={copy}>
+				{copied() ? 'Copied' : `Copy ${props.label}`}
+			</button>
+			<pre>{props.code}</pre>
+		</div>
+	);
+}
+
 function propsText(node: PhoenixNode): string {
 	const text = JSON.stringify(node.props, null, 1);
 
@@ -85,6 +106,19 @@ function describe(element: Element, x: number, y: number): Inspected | null {
 		: null;
 }
 
+function outlinedFrames(root: Element | undefined, nodes: ReadonlySet<number>): DOMRect[] {
+	if (!root || nodes.size === 0) {
+		return [];
+	}
+
+	return [...root.querySelectorAll('*')]
+		.filter((element) => {
+			const id = (drawn.get(element) as ScreenNode | undefined)?.id;
+			return id !== undefined && nodes.has(id);
+		})
+		.map((element) => element.getBoundingClientRect());
+}
+
 function outline(frame: DOMRect) {
 	return {
 		left: `${frame.left}px`,
@@ -106,6 +140,21 @@ export function PhoenixInspector(props: {
 	why: (node: number) => Promise<Why>;
 }) {
 	const [inspected, setInspected] = createSignal<Inspected | null>(null);
+	const [failing, setFailing] = createSignal<DOMRect[]>([]);
+	let root: HTMLDivElement | undefined;
+
+	createEffect(contrastNodes, (nodes) => {
+		const refresh = () => setFailing(outlinedFrames(root, nodes));
+		refresh();
+
+		if (nodes.size === 0) {
+			return;
+		}
+
+		const timer = setInterval(refresh, OUTLINE_REFRESH_MS);
+
+		return () => clearInterval(timer);
+	});
 	const pinned = () => inspected()?.steps !== null && inspected() !== null;
 
 	function inspect(event: PointerEvent) {
@@ -159,11 +208,13 @@ export function PhoenixInspector(props: {
 		setInspected(null);
 	});
 
-	function listen(root: HTMLDivElement) {
-		for (const kind of ['pointerdown', 'pointerup', 'touchstart'])
-			root.addEventListener(kind, swallow, { capture: true });
+	function listen(element: HTMLDivElement) {
+		root = element;
 
-		root.addEventListener('click', explain, { capture: true });
+		for (const kind of ['pointerdown', 'pointerup', 'touchstart'])
+			element.addEventListener(kind, swallow, { capture: true });
+
+		element.addEventListener('click', explain, { capture: true });
 	}
 
 	return (
@@ -174,6 +225,11 @@ export function PhoenixInspector(props: {
 			ref={listen}
 		>
 			{props.children}
+			<Portal>
+				<For each={failing()}>
+					{(frame) => <div class='phoenix-outline contrast-failure' style={outline(frame)} />}
+				</For>
+			</Portal>
 			<Show when={inspected()}>
 				{(shown) => (
 					<Portal>
@@ -196,6 +252,18 @@ export function PhoenixInspector(props: {
 								{(steps) => <WhyPanel steps={steps()} />}
 							</Show>
 							<div>insert target {shown().target ?? 'none above this node'}</div>
+							<Show when={shown().target}>
+								{(target) => {
+									const calls = selectorCalls(target(), shown().node.kind);
+
+									return (
+										<>
+											<CopyCall label='ui.patch' code={calls.patch} />
+											<CopyCall label='ui.insert' code={calls.insert} />
+										</>
+									);
+								}}
+							</Show>
 							<For each={hookHints(shown().node.kind, shown().target)}>
 								{(hint) => (
 									<div class='phoenix-hook-hint'>

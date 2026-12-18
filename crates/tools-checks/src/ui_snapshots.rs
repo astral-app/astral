@@ -111,12 +111,48 @@ fn first_difference(expected: &str, actual: &str) -> String {
     )
 }
 
+fn stale_snapshots(folder: &Path, drawn: &BTreeMap<String, (String, Value)>) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(folder.join("tests").join(FOLDER)) else {
+        return Vec::new();
+    };
+
+    let mut stale: Vec<PathBuf> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == EXTENSION)
+        })
+        .filter(|path| {
+            path.file_stem()
+                .and_then(|stem| stem.to_str())
+                .is_none_or(|name| !drawn.contains_key(name))
+        })
+        .collect();
+    stale.sort();
+    stale
+}
+
 pub fn check(folder: &Path, file: &Path) -> Result<(), String> {
     let update = std::env::var_os(UPDATE_VARIABLE).is_some();
     let in_ci = std::env::var_os("CI").is_some();
     let mut problems = Vec::new();
+    let drawn = recorded(file)?;
 
-    for (name, (kind, spec)) in recorded(file)? {
+    for path in stale_snapshots(folder, &drawn) {
+        if update {
+            std::fs::remove_file(&path)
+                .map_err(|error| format!("Failed to remove {}: {error}", path.display()))?;
+            println!("removed stale UI snapshot {}", path.display());
+        } else {
+            problems.push(format!(
+                "{} was not drawn by this run; every snapshot needs a fresh frame, rerun with {UPDATE_VARIABLE}=1 to remove it",
+                path.display()
+            ));
+        }
+    }
+
+    for (name, (kind, spec)) in drawn {
         let actual = outline(&kind, &spec)?;
         let path = snapshot_path(folder, &name);
         let expected = std::fs::read_to_string(&path).ok();

@@ -8,6 +8,7 @@ import type {
 	PhoenixFrame,
 } from '~/studio/engine/preview';
 
+import { createGlyphAtlas, type GlyphAtlas } from './gpu-glyphs';
 import { createLabelAtlas, type LabelAtlas } from './gpu-labels';
 import { intersect, layerOf, placeLayers, shifted, type Offset } from './gpu-layers';
 import { canMove, openMovingPicture, readableFrom, type MovingPicture } from './gpu-pictures';
@@ -19,7 +20,7 @@ import { createGlassPass, watchGlass } from './liquid-glass';
 const SHAPE_FLOATS = 60;
 const IMAGE_FLOATS = 36;
 const MAX_STOPS = 4;
-const FIT = { cover: 0, contain: 1, stretch: 2, label: 3 };
+const FIT = { cover: 0, contain: 1, stretch: 2, label: 3, glyph: 4 };
 const NOTHING: PhoenixFrame = [0, 0, -1, -1];
 const SQUARE: DrawCorners = [0, 0, 0, 0];
 const CLEAR = [0, 0, 0, 0];
@@ -80,6 +81,7 @@ type Gpu = {
 	layerLayout: GPUBindGroupLayout;
 	contentLayout: GPUBindGroupLayout;
 	labels: LabelAtlas;
+	glyphs: GlyphAtlas;
 	pictures: Map<string, GPUBindGroup>;
 	moving: Map<string, MovingPicture>;
 	groupOf: (texture: GPUTexture) => GPUBindGroup;
@@ -148,7 +150,7 @@ function pictureData(shape: DrawShape, { frame, uv, mode, tint, radii }: Placing
 		...radii,
 		...uv,
 		tint ? 1 : 0,
-		mode === FIT.label ? 1 : shape.opacity,
+		mode === FIT.label || mode === FIT.glyph ? 1 : shape.opacity,
 		mode,
 		shape.rotation,
 		...cutData(shape.clip),
@@ -283,8 +285,10 @@ async function createGpu(): Promise<Gpu | undefined> {
 	}
 
 	const labels = createLabelAtlas(device, groupOf);
+	const glyphs = createGlyphAtlas(device, groupOf);
 	document.fonts.addEventListener('loadingdone', () => {
 		labels.clear();
+		glyphs.clear();
 		reloads.forEach((reload) => reload());
 	});
 
@@ -295,6 +299,7 @@ async function createGpu(): Promise<Gpu | undefined> {
 		layerLayout,
 		contentLayout,
 		labels,
+		glyphs,
 		pictures: new Map(),
 		moving: new Map(),
 		groupOf,
@@ -361,7 +366,11 @@ function stepsOf(gpu: Gpu, shapes: DrawShape[], scale: number) {
 
 		list.push(...data);
 
-		if (last?.box && step.box && last.hole === step.hole && last.layer === step.layer) {
+		const sameBoxes = last?.box && step.box && last.hole === step.hole;
+		const sameGlyphs =
+			last && !last.box && !step.box && step.group !== null && last.group === step.group;
+
+		if (last && (sameBoxes || sameGlyphs) && last.layer === step.layer) {
 			const [x, y, width, height] = last.bounds;
 			const left = Math.min(x, step.bounds[0]);
 			const top = Math.min(y, step.bounds[1]);
@@ -414,6 +423,32 @@ function stepsOf(gpu: Gpu, shapes: DrawShape[], scale: number) {
 			const { frame, tint, radii, fit } = shape;
 
 			addPicture(shape, shape.image, { frame, uv: WHOLE, mode: FIT[fit], tint, radii });
+		}
+
+		const glyphs = shape.label && gpu.glyphs.layout(shape.label, shape.frame);
+
+		if (glyphs) {
+			for (const glyph of glyphs) {
+				add(
+					{
+						layer,
+						bounds: glyph.frame,
+						picture: null,
+						group: gpu.glyphs.group,
+						box: false,
+						hole: false,
+					},
+					pictureData(shape, {
+						frame: glyph.frame,
+						uv: glyph.uv,
+						mode: FIT.glyph,
+						tint: glyph.color,
+						radii: SQUARE,
+					}),
+				);
+			}
+
+			continue;
 		}
 
 		const label = shape.label && gpu.labels.place(shape.label, shape.frame, scale);
@@ -710,6 +745,7 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 		}
 
 		gpu!.labels.trim();
+		gpu!.glyphs.trim();
 
 		const { steps, boxes, images } = stepsOf(gpu!, drawing.shapes, scale);
 		const count = drawing.scrollers.length + 1;

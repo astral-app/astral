@@ -53,6 +53,20 @@ pub fn wrap(input: &str) -> Result<Value, String> {
     .map_err(|error| error.to_string())
 }
 
+pub fn glyphs(input: &str) -> Result<Value, String> {
+    let request: astral_text::GlyphRequest =
+        serde_json::from_str(input).map_err(|error| error.to_string())?;
+
+    serde_json::to_value(astral_text::shape_piece(&request)).map_err(|error| error.to_string())
+}
+
+pub fn field(input: &str) -> Result<Value, String> {
+    let request: astral_text::FieldRequest =
+        serde_json::from_str(input).map_err(|error| error.to_string())?;
+
+    serde_json::to_value(astral_text::glyph_field(&request)).map_err(|error| error.to_string())
+}
+
 #[cfg(feature = "preview")]
 pub fn phone_width(question: &Value) -> Value {
     let text = question["text"].as_str().unwrap_or_default();

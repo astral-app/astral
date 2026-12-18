@@ -326,6 +326,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
             Ok(())
         }
         Some("frames") => crate::studio_frames::run(&arguments[1..]),
+        Some("refresh") => crate::studio_refresh::run(&arguments[1..]),
         _ => studio::run(arguments),
     }
 }

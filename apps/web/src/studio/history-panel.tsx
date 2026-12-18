@@ -69,6 +69,10 @@ export function HistoryPanel(props: { session: Session; title: string }) {
 		props.session.deviceNotice = await props.session.saveScenario(props.title, from());
 	}
 
+	async function saveTest() {
+		props.session.deviceNotice = await props.session.savePluginTest(props.title, from());
+	}
+
 	onSettled(() => {
 		void refresh();
 		const timer = setInterval(() => void refresh(), REFRESH_MS);
@@ -109,6 +113,16 @@ export function HistoryPanel(props: { session: Session; title: string }) {
 					onClick={() => void save()}
 				>
 					Save as scenario
+				</button>
+				<button
+					class='console-fire history-save'
+					type='button'
+					data-variant='secondary'
+					data-size='sm'
+					title='A plugin test that replays these gateway events and checks the calls the addon made'
+					onClick={() => void saveTest()}
+				>
+					Save as test
 				</button>
 			</div>
 			<For

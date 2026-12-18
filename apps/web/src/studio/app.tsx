@@ -24,6 +24,7 @@ import {
 import { Segmented } from '~/ui';
 
 import { CodeEditor, type EditorApi } from './editor/code-editor';
+import { recordingClip, startClip, stopClip } from './clip-recorder';
 import { EmojiPackBuilder } from './builders/emoji-pack-builder';
 import { AssetsDialog } from './discord-assets/assets-dialog';
 import { takeReturnedToken } from './publish/github-sign-in';
@@ -56,6 +57,7 @@ import { accountActions } from './account';
 import { Outline } from './editor/outline';
 import { Console } from './console';
 import { Toolbar } from './toolbar';
+import { TouchTabs, createNarrowWindow, type TouchPane } from './touch-layout';
 import { Flow } from './flow/flow';
 import { appThemeNamed, Device } from './device';
 import { KEYS } from './keys';
@@ -413,6 +415,22 @@ export function StudioApp() {
 				keys: KEYS.popout,
 				run: togglePhone,
 			},
+			recordingClip()
+				? {
+						id: 'clip-stop',
+						label: 'Stop recording and save the clip',
+						group: 'View',
+						icon: ImageIcon,
+						run: () => void stopClip(),
+					}
+				: false,
+			...(['video', 'gif'] as const).map((format) => ({
+				id: `clip-${format}`,
+				label: format === 'gif' ? 'Record a GIF of the phone' : 'Record a video of the phone',
+				group: 'View',
+				icon: ImageIcon,
+				run: () => void startClip(format, workspace.title || 'studio'),
+			})),
 			{
 				id: 'phone-link',
 				label: 'Open on a phone…',
@@ -448,6 +466,14 @@ export function StudioApp() {
 		},
 	]);
 
+	const narrow = createNarrowWindow();
+	const [touchPane, setTouchPane] = createSignal<TouchPane>('code');
+
+	createEffect(
+		() => !narrow() || touchPane() === 'phone' || Boolean(popout.window()),
+		(shown) => session.showPhone(shown),
+	);
+
 	const editorDrag = dragHandle({
 		move: (event) =>
 			top &&
@@ -476,6 +502,8 @@ export function StudioApp() {
 			data-sidebar={workspace.sidebar ? 'shown' : 'hidden'}
 			data-phone={popout.window() ? 'popped' : undefined}
 			data-resizing={layout.resizing ? '' : undefined}
+			data-layout={narrow() ? 'touch' : undefined}
+			data-touch-pane={narrow() ? touchPane() : undefined}
 		>
 			<Toolbar
 				studio={studio}
@@ -654,6 +682,9 @@ export function StudioApp() {
 					)}
 				</Show>
 			</div>
+			<Show when={narrow()}>
+				<TouchTabs pane={touchPane()} onPane={setTouchPane} />
+			</Show>
 			<DetailsDialog
 				open={detailsOpen()}
 				onOpenChange={setDetailsOpen}
