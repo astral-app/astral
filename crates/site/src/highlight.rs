@@ -234,7 +234,7 @@ fn pluto_token(capture: &str) -> u8 {
 fn pluto_lines(code: &str) -> Vec<Value> {
     let mut tokens = vec![FOREGROUND; code.len()];
 
-    for span in astral_tree_sitter_pluto::highlight(code) {
+    for span in astral_lint::syntax::concrete::highlight(code) {
         tokens[span.start..span.end].fill(pluto_token(span.name));
     }
 

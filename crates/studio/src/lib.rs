@@ -727,7 +727,7 @@ fn utf16_offsets(source: &str) -> Vec<usize> {
 fn highlight(source: &str) -> Vec<(usize, usize, &'static str)> {
     let offsets = utf16_offsets(source);
 
-    astral_tree_sitter_pluto::highlight(source)
+    astral_lint::syntax::concrete::highlight(source)
         .into_iter()
         .map(|span| (offsets[span.start], offsets[span.end], span.name))
         .collect()

@@ -42,13 +42,13 @@ Inside the repository the same commands are `cargo astral ...`.
 - renames locals, module fields, setting keys and text keys in every file that uses them
 - shows parameter names on calls and the types `astral.*` calls return as inlay hints
 - outlines functions, module fields and locals, which the studio editor shows with Show outline
-- highlights Pluto syntax (`fn`, classes, `switch`, `$"…{}"` strings, lambdas) as semantic tokens from astral's tree-sitter grammar
+- highlights Pluto syntax (`fn`, classes, `switch`, `$"…{}"` strings, lambdas) as semantic tokens from astral's Pluto parser
 
 The VS Code extension starts it. Any editor with an LSP client can run `astral-dev lsp` on stdio, and `astral lsp --check <files>` prints the same diagnostics.
 
 ## Pluto grammar
 
-`crates/tree-sitter-pluto` is a tree-sitter grammar for Pluto, built on tree-sitter-lua. The studio editor, the docs' code blocks and the language server all highlight with it, and `queries/highlights.scm` works in any tree-sitter editor (Neovim, Helix, Zed). Edit `grammar.ts`, then run `cargo astral grammar` (it needs `bun`) to regenerate the parser.
+`astral_lint::syntax::concrete` parses Pluto in Rust into a concrete tree that keeps every token and recovers from errors, so unfinished code still has a tree. The studio editor, the docs' code blocks and the language server all highlight and analyse with it; highlight names follow the usual tree-sitter capture names (`keyword.function`, `string.escape`, `variable.parameter`).
 
 ## Lint
 

@@ -41,11 +41,6 @@ toml = "1.2"
 ttf-parser = "0.25"
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
-[dependencies.tree-sitter-generate]
-version = "0.27"
-default-features = false
-features = ["load"]
-
 [dependencies.astral-devices]
 path = "../devices"
 

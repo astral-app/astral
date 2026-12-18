@@ -42,7 +42,6 @@ jobs:
           config: |
             paths-ignore:
               - vendor
-              - crates/tree-sitter-pluto/src
               - apps/web/public
               - "**/*.gen.ts"
 
