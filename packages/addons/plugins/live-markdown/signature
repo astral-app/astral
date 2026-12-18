@@ -1,10 +1,10 @@
-signature = "ZX8vzdYnmpknhz6TnDnv4ZJjwARrY2UoXx5Rlfg73FlkEtXC78mZE3RystqaoDgIP2+L6YiHouGiXFb123vPAw=="
+signature = "2jMxz7aa7cQhqBFZFhDsLYZuXXSyMyKrJzYwXffLc2TAi2TwVnkLNUqeiZ2nvBCp4df4JlUTjC7jJh7v7RhlCg=="
 
 [files]
 "lib/emoji.lua" = "5bcd00516ae4c8ba7ced12c41ef9c20c79b29669712613bddd4f7b548f14d098"
-"lib/emoji.luac" = "fcef4919c100977564a58bc075cd75af774713439f0f8e54d15a3d01c31a0959"
+"lib/emoji.luac" = "6594d29c7e1b93f18cc119f12328c5f4c0d8172a4bb2a0133e1bf3cda3086684"
 "lib/markdown.lua" = "2d1bb9241514f0b88674c269af4343e2d5383b718a7afd488679cb3711ee65b7"
-"lib/markdown.luac" = "da807d00cbf23a9ecde6baf11ce18980a504042b67f3a02403e3cd6bc2af96db"
+"lib/markdown.luac" = "db803609a1982a9ce779f6e0b1993a340071cea51271421495b0e00b01965270"
 "main.lua" = "73b5998236296fc412909e5b317a4ac9f877655b7b7905e99fc61d5e1c378f39"
-"main.luac" = "d6bed85bf1990b68d1384eb8f08fa5d8903ebf0910816ff67326c5eb08dd2a1c"
+"main.luac" = "09b69d2a1da726d862adcdf614a59bb2b923fefffef86122f7f7e80fd9411045"
 "manifest.toml" = "c5cc0d25c01cdeb89e532cb38448955141ad679e0b154568967754bf34d46444"
