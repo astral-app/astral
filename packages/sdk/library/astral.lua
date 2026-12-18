@@ -874,6 +874,11 @@ function astral.time.after(delay_ms, callback) end
 ---@param callback fun()
 ---@return integer timer
 function astral.time.every(interval_ms, callback) end
+---Runs callback once no plugin code has run for a quarter second, or at deadline_ms (default 5000) at the latest.
+---@param callback fun()
+---@param deadline_ms? integer
+---@return integer timer
+function astral.time.idle(callback, deadline_ms) end
 astral.base64 = {}
 ---Encodes bytes as standard base64.
 ---@param text string
