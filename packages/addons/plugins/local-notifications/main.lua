@@ -6,14 +6,23 @@ settings:choice("mode", t("MODE"), {
 	astral.settings.option("automatic", t("MODE_AUTO")),
 	astral.settings.option("always", t("MODE_ALWAYS")),
 }, "automatic", t("MODE_SUBTITLE"))
-settings:switch("keep_alive", t("KEEP_ALIVE"), true, t("KEEP_ALIVE_SUBTITLE"))
+settings:choice("keep_alive_for", t("KEEP_ALIVE"), {
+	astral.settings.option("off", t("KEEP_ALIVE_OFF")),
+	astral.settings.option("15", t("KEEP_ALIVE_15")),
+	astral.settings.option("30", t("KEEP_ALIVE_30")),
+	astral.settings.option("60", t("KEEP_ALIVE_60")),
+	astral.settings.option("always", t("KEEP_ALIVE_ALWAYS")),
+}, "30", t("KEEP_ALIVE_SUBTITLE"))
 settings:switch("direct", t("DIRECT_MESSAGES"), true, t("DIRECT_MESSAGES_SUBTITLE"))
 settings:switch("mentions", t("MENTIONS"), true)
 settings:switch("everyone", t("EVERYONE"), false)
 settings:switch("preview", t("PREVIEW"), true, t("PREVIEW_SUBTITLE"))
 
+local MINUTE_MS = 60000
+
 local in_background = false
 local current_user
+local release_timer
 
 local fn setting(key, fallback)
 	local value = astral.settings.get(key, fallback)
@@ -72,16 +81,35 @@ local fn title_of(data)
 	return guild?.name and ($"{author} in {guild.name}") or author
 end
 
+local fn stop_keeping_alive()
+	if release_timer then
+		astral.time.cancel(release_timer)
+		release_timer = nil
+	end
+	astral.background.keep_alive(false)
+end
+
+local fn keep_alive_for(minutes)
+	astral.background.keep_alive(true)
+	if minutes then
+		release_timer = astral.time.after(minutes * MINUTE_MS, fn()
+			release_timer = nil
+			astral.background.keep_alive(false)
+		end)
+	end
+end
+
 astral.events.on(astral.Event.AppBackground, fn()
 	in_background = active()
-	if in_background and setting("keep_alive", true) then
-		astral.background.keep_alive(true)
+	local span = setting("keep_alive_for", "30")
+	if in_background and span != "off" then
+		keep_alive_for(tonumber(span))
 	end
 end)
 
 astral.events.on(astral.Event.AppForeground, fn()
 	in_background = false
-	astral.background.keep_alive(false)
+	stop_keeping_alive()
 end)
 
 astral.events.on(astral.Event.Gateway, fn(event)
