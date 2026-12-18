@@ -65,6 +65,7 @@ export class SimulatedPhone {
 	#on = cell(false);
 	#past = cell<PhoneFrame | null>(null);
 	private worker?: Worker;
+	private clock = { offset: 0, skipped: 0 };
 	private nextId = 0;
 	private pending = new Map<number, Waiting>();
 	private effects = new Set<(effect: PhoneEffect) => void>();
@@ -108,6 +109,7 @@ export class SimulatedPhone {
 		});
 		this.worker = worker;
 		this.#failure.set(null);
+		worker.postMessage({ kind: 'clock', ...this.clock } satisfies PhoneRequest);
 
 		const boot: PhoneBoot = {
 			...start,
@@ -208,6 +210,16 @@ export class SimulatedPhone {
 	 */
 	drawn() {
 		this.worker?.postMessage({ kind: 'drawn' } satisfies PhoneRequest);
+	}
+
+	/**
+	 * Moves the phone's clocks; time skipped ahead fires the timers that fall due.
+	 * @param offset How far the wall clock is from the skipped-ahead time, in milliseconds.
+	 * @param skipped How far both clocks have skipped ahead, in milliseconds.
+	 */
+	setClock(offset: number, skipped: number) {
+		this.clock = { offset, skipped };
+		this.worker?.postMessage({ kind: 'clock', offset, skipped } satisfies PhoneRequest);
 	}
 
 	/**

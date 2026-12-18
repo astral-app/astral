@@ -12,6 +12,7 @@ import {
 } from './phone-http';
 import { isKept, readDisk, sameDisk, writeDisk, type PhoneDisk } from './phone-disk';
 import { createPluto, type Pluto } from './pluto';
+import { setPhoneClock, wallMs } from './phone-clock';
 import { measureWidth } from './phone-ruler';
 
 export type PhoneFile = { name: string; text?: string; bytes?: Uint8Array };
@@ -33,6 +34,7 @@ export type PhoneRequest =
 	| { id: number; kind: 'screen'; name: string; bytes: Uint8Array }
 	| { id: number; kind: 'save'; disk?: string }
 	| { kind: 'session'; session: string | null }
+	| { kind: 'clock'; offset: number; skipped: number }
 	| { kind: 'drawn' };
 
 export type PhoneFrame = {
@@ -118,7 +120,7 @@ function phone(): Pluto {
 }
 
 function now(): number {
-	return performance.timeOrigin + performance.now();
+	return wallMs();
 }
 
 function run<T>(name: string, input: JsonValue): T {
@@ -425,6 +427,16 @@ self.addEventListener('message', ({ data }: MessageEvent<PhoneRequest>) => {
 	if (data.kind === 'drawn') {
 		drawing = false;
 		show();
+
+		return;
+	}
+
+	if (data.kind === 'clock') {
+		setPhoneClock(data.offset, data.skipped);
+
+		if (engine) {
+			tick();
+		}
 
 		return;
 	}

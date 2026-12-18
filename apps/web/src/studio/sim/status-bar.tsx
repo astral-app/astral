@@ -4,6 +4,8 @@ import { For, Show, createSignal, onCleanup } from 'solid-js';
 
 import type { PhonePlatform } from '../session';
 
+import { phoneNow } from './phone-clock';
+
 const CLOCK_MS = 1000;
 const CLOCK = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 const WIFI_WAVES = [
@@ -28,7 +30,7 @@ const ANDROID_BATTERY =
 	'M15.67 4H14V2h-4v2H8.33C7.6 4 7 4.6 7 5.33v15.33C7 21.4 7.6 22 8.33 22h7.33C16.4 22 17 21.4 17 20.67V5.33C17 4.6 16.4 4 15.67 4Z';
 
 function clockText(): string {
-	const parts = CLOCK.formatToParts(new Date());
+	const parts = CLOCK.formatToParts(new Date(phoneNow()));
 	const part = (type: string) => parts.find((entry) => entry.type === type)?.value ?? '';
 
 	return `${part('hour')}:${part('minute')}`;
@@ -40,8 +42,13 @@ function clockText(): string {
  * @returns The bar.
  */
 export function StatusBar(props: { platform: PhonePlatform }) {
-	const [time, setTime] = createSignal(clockText());
-	const timer = setInterval(() => setTime(clockText()), CLOCK_MS);
+	const [second, setSecond] = createSignal(0);
+	const timer = setInterval(() => setSecond((count) => count + 1), CLOCK_MS);
+	const time = () => {
+		second();
+
+		return clockText();
+	};
 
 	onCleanup(() => clearInterval(timer));
 
