@@ -2415,9 +2415,11 @@ fn market_packages(packages: &Value, kind: &str) -> Vec<Value> {
     let search = query("marketplace");
     let shown = selected_option("market.filter", "all");
     let platform = platform_name();
+    let discord = discord_version();
     let mut list: Vec<Value> = array(packages, &format!("{kind}s"))
         .into_iter()
         .filter(|package| crate::plugins::compatible::runs_on(package, platform))
+        .filter(|package| crate::plugins::compatible::runs_on_discord(package, &discord))
         .filter(|package| match shown.as_str() {
             "installed" => installed_version(&string(package, "id"), kind).is_some(),
             "available" => installed_version(&string(package, "id"), kind).is_none(),
@@ -2590,7 +2592,13 @@ fn compatible(package: Value) -> Option<Value> {
         package,
         crate::lua::host::older::api_version(),
         platform_name(),
+        &discord_version(),
     )
+}
+
+#[optimize(size)]
+fn discord_version() -> String {
+    crate::app::state::app().map_or_else(String::new, |current| current.discord_version.clone())
 }
 
 #[optimize(size)]

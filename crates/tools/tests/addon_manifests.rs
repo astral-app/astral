@@ -99,3 +99,14 @@ fn the_catalog_must_copy_platforms() {
         vec!["platforms differs from packages/catalog/index.toml".to_owned()]
     );
 }
+
+#[test]
+fn min_discord_must_be_a_discord_version() {
+    let manifest = "id = \"astral.valid-user\"\nname = \"Valid User\"\ndescription = \"Resolves mentions.\"\nmin_discord = \"358.0 beta\"\n";
+    assert_eq!(
+        manifest_problems(AddonKind::Plugin, "valid-user", manifest),
+        vec!["min_discord \"358.0 beta\" should be a Discord version such as \"358.0\"".to_owned()]
+    );
+    let valid = "id = \"astral.valid-user\"\nname = \"Valid User\"\ndescription = \"Resolves mentions.\"\nmin_discord = \"358.0\"\n";
+    assert!(manifest_problems(AddonKind::Plugin, "valid-user", valid).is_empty());
+}

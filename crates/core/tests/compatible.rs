@@ -1,4 +1,4 @@
-use astral_core::plugins::compatible::{runs_on, version_for};
+use astral_core::plugins::compatible::{discord_release, runs_on, runs_on_discord, version_for};
 use astral_core::plugins::package::ApiVersion;
 use serde_json::json;
 
@@ -20,13 +20,13 @@ fn listed() -> serde_json::Value {
 
 #[test]
 fn a_current_client_gets_the_newest_version() {
-    let chosen = version_for(listed(), ApiVersion::new(0, 2, 0), "ios").unwrap();
+    let chosen = version_for(listed(), ApiVersion::new(0, 2, 0), "ios", "").unwrap();
     assert_eq!(chosen["version"], "0.0.13");
 }
 
 #[test]
 fn an_older_client_gets_the_newest_version_it_can_run() {
-    let chosen = version_for(listed(), RELEASED, "ios").unwrap();
+    let chosen = version_for(listed(), RELEASED, "ios", "").unwrap();
     assert_eq!(chosen["version"], "0.0.12");
     assert_eq!(chosen["base"], "plugins/astral.example@0.0.12/");
     assert_eq!(chosen["permissions"], json!(["net.discord"]));
@@ -35,14 +35,14 @@ fn an_older_client_gets_the_newest_version_it_can_run() {
 
 #[test]
 fn a_client_older_than_every_version_gets_none() {
-    assert!(version_for(listed(), ApiVersion::new(0, 1, 0), "ios").is_none());
+    assert!(version_for(listed(), ApiVersion::new(0, 1, 0), "ios", "").is_none());
 }
 
 #[test]
 fn third_party_entries_never_fall_back() {
     let mut entry = listed();
     entry["repository"] = json!("https://example.com/index.toml");
-    assert!(version_for(entry, RELEASED, "ios").is_none());
+    assert!(version_for(entry, RELEASED, "ios", "").is_none());
 }
 
 #[test]
@@ -58,9 +58,41 @@ fn a_package_listing_platforms_is_offered_only_there() {
 
     assert!(runs_on(&package, "ios"));
     assert!(!runs_on(&package, "android"));
-    assert!(version_for(package.clone(), ApiVersion::new(0, 2, 0), "android").is_none());
+    assert!(version_for(package.clone(), ApiVersion::new(0, 2, 0), "android", "").is_none());
     assert_eq!(
-        version_for(package, ApiVersion::new(0, 2, 0), "ios").unwrap()["version"],
+        version_for(package, ApiVersion::new(0, 2, 0), "ios", "").unwrap()["version"],
         "0.0.13"
     );
+}
+
+#[test]
+fn discord_releases_read_from_both_platforms_labels() {
+    assert_eq!(discord_release("358.0 (126234)"), Some((358, 0)));
+    assert_eq!(discord_release("359.11 - Stable · 359211"), Some((359, 11)));
+    assert_eq!(discord_release("360"), Some((360, 0)));
+    assert_eq!(discord_release("?"), None);
+}
+
+#[test]
+fn a_package_needing_newer_discord_falls_back_or_hides() {
+    let mut package = listed();
+    package["min_discord"] = json!("359.0");
+    package["previous"][0]["min_discord"] = json!("358.0");
+
+    assert!(!runs_on_discord(&package, "358.0 (126234)"));
+    assert!(runs_on_discord(&package, "359.11 - Stable · 359211"));
+    assert!(runs_on_discord(&package, ""));
+
+    let older = version_for(
+        package.clone(),
+        ApiVersion::new(0, 2, 0),
+        "ios",
+        "358.0 (126234)",
+    )
+    .unwrap();
+    assert_eq!(older["version"], "0.0.12");
+    assert_eq!(older["min_discord"], "358.0");
+
+    let newest = version_for(package, ApiVersion::new(0, 2, 0), "ios", "359.0 (126900)").unwrap();
+    assert_eq!(newest["version"], "0.0.13");
 }

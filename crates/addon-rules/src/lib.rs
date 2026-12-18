@@ -18,6 +18,7 @@ struct Manifest {
     name: Option<String>,
     description: Option<String>,
     platforms: Option<Vec<String>>,
+    min_discord: Option<String>,
 }
 
 pub const PLATFORMS: [&str; 2] = ["ios", "android"];
@@ -32,6 +33,23 @@ pub fn platform_problems(platforms: &[String]) -> Vec<String> {
         .filter(|platform| !PLATFORMS.contains(&platform.as_str()))
         .map(|platform| format!("platform \"{platform}\" should be one of {PLATFORMS:?}"))
         .collect()
+}
+
+pub fn min_discord_problems(min_discord: &str) -> Vec<String> {
+    let mut parts = min_discord.split('.');
+    let numeric = |part: Option<&str>| {
+        part.is_some_and(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
+    };
+    let major = numeric(parts.next());
+    let minor = parts.next().is_none_or(|minor| numeric(Some(minor)));
+
+    if major && minor && parts.next().is_none() {
+        return Vec::new();
+    }
+
+    vec![format!(
+        "min_discord \"{min_discord}\" should be a Discord version such as \"358.0\""
+    )]
 }
 
 pub fn expected_id(kind: AddonKind, folder: &str) -> String {
@@ -136,6 +154,10 @@ pub fn manifest_problems(kind: AddonKind, folder: &str, text: &str) -> Vec<Strin
 
     if let Some(platforms) = &manifest.platforms {
         problems.extend(platform_problems(platforms));
+    }
+
+    if let Some(min_discord) = &manifest.min_discord {
+        problems.extend(min_discord_problems(min_discord));
     }
 
     problems
