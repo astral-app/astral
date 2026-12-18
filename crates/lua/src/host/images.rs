@@ -7,7 +7,7 @@ use crate::api as lua;
 use crate::host::api::Outcome;
 use crate::host::http::url_host;
 use crate::plugins::capability::Capability;
-use crate::support::image_cache;
+use crate::support::{generated_images, image_cache};
 
 const MAX_URLS: usize = 64;
 const MAX_URL: usize = 2048;
@@ -103,6 +103,23 @@ pub fn cached(lua: &mut Lua) -> Outcome {
     let url = lua.check_text(1)?;
 
     lua.push_bool(valid_url(&url) && image_cache::contains(&url));
+
+    Ok(1)
+}
+
+pub fn from_png(lua: &mut Lua) -> Outcome {
+    let png = lua.check_bytes(1)?;
+
+    if png.len() > generated_images::MAX_IMAGE_BYTES {
+        return Err("astral.images.from_png: the PNG is larger than 4 MiB".into());
+    }
+
+    if !generated_images::is_png(png) {
+        return Err("astral.images.from_png: the bytes are not a PNG".into());
+    }
+
+    let name = generated_images::register(png.to_vec());
+    lua.push_str(&format!("res://{name}"));
 
     Ok(1)
 }

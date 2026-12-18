@@ -13,6 +13,7 @@ pub mod disk_full;
 pub mod enums;
 pub mod executor;
 pub mod files;
+pub mod generated_images;
 pub mod host_callback;
 pub mod ids;
 pub mod image_cache;

@@ -48,6 +48,7 @@ mod frame_blame;
 mod gate_locate;
 mod gateway_url;
 mod gateway_zstd;
+mod generated_images;
 
 #[cfg(feature = "highlight")]
 mod highlight;

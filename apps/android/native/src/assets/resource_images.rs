@@ -144,7 +144,9 @@ fn look_up<'local>(env: &mut JNIEnv<'local>, chain: &JObject) -> Result<JObject<
     let package_text = java::text(env, &package)?;
     let name = raw.split('#').next().unwrap_or_default().to_owned();
 
-    let plugin_icon = if name.starts_with(PLUGIN_ICON_PREFIX) {
+    let plugin_icon = if name.starts_with(PLUGIN_ICON_PREFIX)
+        || name.starts_with(astral_core::support::generated_images::NAME_PREFIX)
+    {
         app::icon_path(&name)
     } else {
         String::new()

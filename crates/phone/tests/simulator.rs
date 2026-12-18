@@ -2408,3 +2408,35 @@ fn declared_permissions_the_addon_never_used_are_named() {
     assert!(!unused.contains(&"ai"));
     assert!(unused.contains(&"ui.clipboard"));
 }
+
+#[test]
+fn a_drawn_png_reaches_the_studio_as_an_image() {
+    let mut run = start(
+        Some(
+            "local drawn = canvas.new(2, 2)\ndrawn:fill(0x5865F2)\nastral.images.from_png(drawn:topng())\n",
+        ),
+        "",
+    );
+
+    for _ in 0..20 {
+        run.tick();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    let image = run
+        .effects
+        .iter()
+        .find(|effect| effect["kind"] == "image")
+        .expect("an image effect");
+
+    assert!(
+        image["name"]
+            .as_str()
+            .is_some_and(|name| name.starts_with("astral_image_"))
+    );
+    assert!(
+        image["png"]
+            .as_str()
+            .is_some_and(|png| png.starts_with("iVBORw0KGgo"))
+    );
+}

@@ -94,3 +94,8 @@ vendor/pluto/src/vendor/Soup/soup/huffman.cpp
 vendor/pluto/src/vendor/Soup/soup/lookup3.cpp
 vendor/pluto/src/vendor/Soup/soup/Writer.cpp
 crates/lua/src/pluto/safe-debug-library.cpp
+vendor/pluto/src/lcanvas.cpp
+vendor/pluto/src/vendor/Soup/soup/Canvas.cpp
+vendor/pluto/src/vendor/Soup/soup/QrCode.cpp
+vendor/pluto/src/vendor/Soup/soup/RasterFont.cpp
+vendor/pluto/src/vendor/Soup/soup/Rgb.cpp

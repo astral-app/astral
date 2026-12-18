@@ -9,6 +9,7 @@ import plug from '../../../../../packages/assets/plug.svg';
 import { DISCORD_ICONS } from './discord-icons';
 
 const [overrides, setOverrides] = createSignal(new Map<string, string>());
+const [generated, setGenerated] = createSignal(new Map<string, string>());
 const ASTRAL_ART = new Map([
 	['astral_logo', logo],
 	['astral_logo-simple', simpleLogo],
@@ -89,7 +90,18 @@ export function iconSource(value: string): string | undefined {
 		return value;
 	}
 
-	return overrides().get(bareName(value));
+	const name = bareName(value);
+
+	return generated().get(name) ?? overrides().get(name);
+}
+
+/**
+ * Keeps an image an addon made with `astral.images.from_png`, so `res://` URIs naming it draw.
+ * @param name The image's name, without `res://`.
+ * @param url An object URL for its PNG.
+ */
+export function addGeneratedImage(name: string, url: string) {
+	setGenerated((known) => new Map(known).set(name, url));
 }
 
 /**

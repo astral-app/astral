@@ -1227,6 +1227,12 @@ pub fn icon_path(name: &str) -> String {
         return path;
     }
 
+    let generated = theme::generated_image_path(name);
+
+    if !generated.is_empty() {
+        return generated;
+    }
+
     app()
         .map(|current| current.icon_path(name))
         .unwrap_or_default()
