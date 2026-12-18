@@ -25,6 +25,7 @@ members = [
 	"crates/tools-checks",
 	"crates/wire",
 	"crates/world",
+	"crates/yoga",
 	"apps/ios",
 	"apps/ios/groups",
 	"apps/ios/extensions/OpenInAstral",

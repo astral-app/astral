@@ -467,8 +467,7 @@ dependencies = [
 name = "astral-layout"
 version = "0.1.0"
 dependencies = [
- "astral-native-cache",
- "cc",
+ "astral-yoga",
  "serde",
  "serde_json",
 ]
@@ -706,6 +705,13 @@ dependencies = [
  "serde",
  "serde_json",
  "toml",
+]
+
+[[package]]
+name = "astral-yoga"
+version = "0.1.0"
+dependencies = [
+ "workspace-hack",
 ]
 
 [[package]]
