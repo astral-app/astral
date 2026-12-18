@@ -4,6 +4,7 @@ pub mod api_floor;
 pub mod bench_lua;
 pub mod changes;
 pub mod check;
+pub mod ci_run;
 pub mod dap;
 pub mod framing;
 pub mod introduced;
