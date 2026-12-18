@@ -9,6 +9,8 @@ import {
 
 import type { JsonValue } from '~/server/sync';
 
+import { monotonicMs, wallMs } from './phone-clock';
+
 const ERRNO_SUCCESS = 0;
 const ERRNO_BADF = 8;
 const ERRNO_NOSYS = 52;
@@ -48,10 +50,28 @@ export type Pluto = {
 	loadScreen<T>(name: string, bytes: Uint8Array): T;
 };
 
+const REALTIME_CLOCK = 0;
+
 class Exit extends Error {
 	constructor(readonly code: number) {
 		super(`exited with ${code}`);
 	}
+}
+
+function clockTimeGet(memory: () => WebAssembly.Memory) {
+	return (clock: number, _precision: bigint, out: number) => {
+		const microseconds = BigInt(
+			Math.round((clock === REALTIME_CLOCK ? wallMs() : monotonicMs()) * 1000),
+		);
+
+		new DataView(memory().buffer).setBigUint64(
+			out,
+			microseconds * NANOSECONDS_PER_MICROSECOND,
+			true,
+		);
+
+		return ERRNO_SUCCESS;
+	};
 }
 
 function wasi(memory: () => WebAssembly.Memory, print: (line: string) => void) {
@@ -88,15 +108,7 @@ function wasi(memory: () => WebAssembly.Memory, print: (line: string) => void) {
 
 			return ERRNO_SUCCESS;
 		},
-		clock_time_get(_clock: number, _precision: bigint, out: number) {
-			const microseconds = BigInt(
-				Math.round((performance.timeOrigin + performance.now()) * 1000),
-			);
-
-			view().setBigUint64(out, microseconds * NANOSECONDS_PER_MICROSECOND, true);
-
-			return ERRNO_SUCCESS;
-		},
+		clock_time_get: clockTimeGet(memory),
 		random_get(pointer: number, length: number) {
 			crypto.getRandomValues(bytes().subarray(pointer, pointer + length));
 
@@ -154,9 +166,10 @@ export async function createPluto(
 ): Promise<Pluto> {
 	const holder: { exports?: Exports; answer?: (question: number) => number } = {};
 	const shim = root ? fileSystem(root, printErr) : undefined;
+	const memory = () => (holder.exports as Exports).memory;
 	const system: WasiImports = shim
-		? { ...shim.wasiImport }
-		: wasi(() => (holder.exports as Exports).memory, printErr);
+		? { ...shim.wasiImport, clock_time_get: clockTimeGet(memory) }
+		: wasi(memory, printErr);
 
 	for (const { module: namespace, name, kind } of WebAssembly.Module.imports(module)) {
 		if (namespace === 'wasi_snapshot_preview1' && kind === 'function' && !(name in system)) {

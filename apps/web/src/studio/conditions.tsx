@@ -7,11 +7,20 @@ import { Switch } from '~/ui';
 import { DISCORD_LOCALES } from './discord-strings/locales';
 import { DEFAULT_LOCALE, setDiscordLocale } from './discord-strings/strings';
 import { DISCORD_ZONES, phoneZone, setPhoneZone } from './discord-data/zones';
+import { movePhoneClock, phoneClock, phoneNow } from './sim/phone-clock';
 
 const NETWORKS: { value: NetworkMode; label: string }[] = [
 	{ value: 'online', label: 'Online' },
 	{ value: 'slow', label: 'Slow' },
 	{ value: 'offline', label: 'Offline' },
+];
+const MINUTE_MS = 60_000;
+const HOUR_MS = 3_600_000;
+const DAY_MS = 86_400_000;
+const SKIPS = [
+	{ label: '+1 min', ms: MINUTE_MS },
+	{ label: '+1 h', ms: HOUR_MS },
+	{ label: '+1 day', ms: DAY_MS },
 ];
 const SYSTEM_EVENTS = [
 	{ event: 'app.memory_warning', label: 'Low memory' },
@@ -19,6 +28,13 @@ const SYSTEM_EVENTS = [
 	{ event: 'app.background', label: 'Background' },
 	{ event: 'app.foreground', label: 'Foreground' },
 ];
+
+function localInput(ms: number): string {
+	const date = new Date(ms);
+	const pad = (value: number) => String(value).padStart(2, '0');
+
+	return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
 
 /**
  * What the phone runs under: language, time zone, connection, astral's version, permissions and system events.
@@ -30,6 +46,7 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 	const permissions = createMemo(() => props.session.permissionsOf(props.session.source));
 	const changed = createMemo(
 		() =>
+			Number(phoneClock().offset + phoneClock().skipped !== 0) +
 			Number(props.session.network !== 'online') +
 			Number(props.session.olderApi !== '') +
 			props.session.denied.length,
@@ -40,6 +57,24 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 
 		props.session.denied = granted ? others : [...others, permission];
 		props.session.reset();
+	}
+
+	function moveClock(offset: number, skipped: number) {
+		const next = movePhoneClock(offset, skipped);
+
+		props.session.control.phone.setClock(next.offset, next.skipped);
+	}
+
+	function setTime(local: string) {
+		const wanted = new Date(local).getTime();
+
+		if (Number.isNaN(wanted)) {
+			return;
+		}
+
+		const { offset, skipped } = phoneClock();
+
+		moveClock(offset + wanted - phoneNow(), skipped);
 	}
 
 	function openMarketplace() {
@@ -89,6 +124,41 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 						</For>
 					</select>
 				</label>
+				<label class='conditions-row'>
+					Clock
+					<input
+						class='pg-input'
+						type='datetime-local'
+						value={localInput(phoneNow())}
+						onChange={(event) => setTime(event.currentTarget.value)}
+					/>
+				</label>
+				<div class='conditions-events'>
+					<For each={SKIPS}>
+						{(skip) => (
+							<button
+								type='button'
+								data-variant='secondary'
+								data-size='sm'
+								title='Moves the clock ahead; timers that fall due fire'
+								onClick={() =>
+									moveClock(phoneClock().offset, phoneClock().skipped + skip.ms)
+								}
+							>
+								{skip.label}
+							</button>
+						)}
+					</For>
+					<button
+						type='button'
+						data-variant='secondary'
+						data-size='sm'
+						title='Shows the real time again; skipped timers stay fired'
+						onClick={() => moveClock(-phoneClock().skipped, phoneClock().skipped)}
+					>
+						Now
+					</button>
+				</div>
 				<label class='conditions-row'>
 					Network
 					<select
