@@ -4,17 +4,30 @@ import './phone-overlays.css';
 import { Match, Show, Switch, createSignal } from 'solid-js';
 
 import { IconPreviewScreen } from '~/studio/builders/icon-preview-screen';
+import { HomeScreen, LockScreen, NotificationBanner, SystemEdges } from '~/studio/sim/lock-screen';
 import { PhoneQuestions } from '~/studio/sim/phone-questions';
 import { PhoenixInspector } from '~/studio/sim/phoenix-inspector';
 import { PhoneScreen } from '~/studio/sim/phone-screen';
 import { StatusBar } from '~/studio/sim/status-bar';
+import { displaySize } from '~/studio/phone-size';
 import type { Session } from '~/studio/session';
 import type { Studio } from '~/studio/studio';
 import { type BackEdge, type Point, backEdge, backProgress } from '~/studio/back-gesture';
+import { directionFor } from './sim/direction';
 
 export type PhoneProps = { session: Session; studio: Studio };
 
 type Swipe = { edge: BackEdge; start: Point; progress: number };
+
+const BEZEL = 9;
+const FRAME = 13;
+
+function grown(radii: string, by: number): string {
+	return radii
+		.split(' ')
+		.map((radius) => `${Number.parseFloat(radius) + by}px`)
+		.join(' ');
+}
 
 /**
  * The simulated phone: Discord's screens with astral running in them, and the system's own parts around them.
@@ -61,8 +74,28 @@ export function Phone(props: PhoneProps) {
 		'--pack-font': props.studio.fontRules ? '"astral-font-pack"' : undefined,
 	});
 
+	const shaped = () => props.session.shape !== 'portrait';
+
+	const frame = () => {
+		const display = displaySize(props.session.platform, props.session.shape);
+
+		return shaped()
+			? {
+					'--display-width': `${display.width}px`,
+					'--display-height': `${display.height}px`,
+					'--display-radius': display.radius,
+					'--bezel-radius': grown(display.radius, BEZEL),
+					'--frame-radius': grown(display.radius, FRAME),
+				}
+			: {};
+	};
+
 	return (
-		<div class='pg-handset'>
+		<div
+			class='pg-handset'
+			data-shape={shaped() ? props.session.shape : undefined}
+			style={frame()}
+		>
 			<div
 				class={[
 					'pg-phone',
@@ -95,6 +128,8 @@ export function Phone(props: PhoneProps) {
 							<PhoneScreen
 								phone={props.session.control.phone}
 								platform={props.session.platform}
+								shape={props.session.shape}
+								direction={directionFor(props.session.locale)}
 							/>
 						</PhoenixInspector>
 						<Show when={props.session.control.phone.past}>
@@ -113,8 +148,17 @@ export function Phone(props: PhoneProps) {
 					</Match>
 				</Switch>
 				<div class='island' />
+				<Show
+					when={props.session.shape === 'duo-half' || props.session.shape === 'duo-open'}
+				>
+					<div class='fold' data-half={props.session.shape === 'duo-half'} />
+				</Show>
 				<div class='overlay-layer'>
 					<PhoneQuestions control={props.session.control} />
+					<NotificationBanner control={props.session.control} />
+					<HomeScreen control={props.session.control} />
+					<LockScreen control={props.session.control} />
+					<SystemEdges control={props.session.control} />
 				</div>
 				<Show when={isAndroid() && swipe()}>
 					{(current) => (

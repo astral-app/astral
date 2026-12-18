@@ -16,3 +16,212 @@
 	background: #1c1c1e;
 	color-scheme: dark;
 }
+
+.pg-phone .system-sheet {
+	width: 100%;
+	padding: 0 0 34px;
+	border-radius: 34px 34px 0 0;
+	background: #1c1c1e;
+	color: #fff;
+	animation: phone-rise 0.28s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.pg-phone .system-sheet-bar {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 56px;
+}
+
+.pg-phone .system-sheet-cancel {
+	position: absolute;
+	left: 16px;
+	border: 0;
+	background: none;
+	color: #0a84ff;
+	font: inherit;
+	font-size: 17px;
+	cursor: pointer;
+}
+
+.pg-phone .system-sheet-title {
+	font-size: 17px;
+	font-weight: 600;
+}
+
+.pg-phone .system-sheet-browse {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	width: calc(100% - 32px);
+	margin: 8px 16px;
+	padding: 14px 16px;
+	border: 0;
+	border-radius: 12px;
+	background: #2c2c2e;
+	color: inherit;
+	font: inherit;
+	font-size: 17px;
+	text-align: left;
+	cursor: pointer;
+}
+
+.pg-phone .system-sheet-folder {
+	width: 28px;
+	height: 22px;
+	border-radius: 4px;
+	background: #0a84ff;
+}
+
+.pg-phone .system-sheet-hint {
+	margin-left: auto;
+	color: var(--muted);
+	font-size: 13px;
+}
+
+.pg-phone .system-sheet-input {
+	display: none;
+}
+
+.pg-phone .share-preview {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 18px 16px 14px;
+	border-bottom: 1px solid rgb(255 255 255 / 0.1);
+}
+
+.pg-phone .share-preview-icon {
+	flex-shrink: 0;
+	width: 40px;
+	height: 40px;
+	border-radius: 9px;
+	background: var(--blurple);
+}
+
+.pg-phone .share-preview-text {
+	flex: 1;
+	min-width: 0;
+	font-size: 15px;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	overflow: hidden;
+}
+
+.pg-phone .share-close {
+	width: 30px;
+	height: 30px;
+	border: 0;
+	border-radius: 50%;
+	background: #3a3a3c;
+	color: #aeaeb2;
+	font-size: 20px;
+	line-height: 1;
+	cursor: pointer;
+}
+
+.pg-phone .share-apps {
+	display: flex;
+	gap: 18px;
+	padding: 16px;
+	overflow-x: auto;
+}
+
+.pg-phone .share-app {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 6px;
+	color: var(--muted);
+	font-size: 11px;
+	opacity: 0.55;
+}
+
+.pg-phone .share-app-icon {
+	width: 60px;
+	height: 60px;
+	border-radius: 14px;
+	background: #3a3a3c;
+}
+
+.pg-phone .share-actions {
+	margin: 0 16px;
+	border-radius: 12px;
+	background: #2c2c2e;
+	overflow: hidden;
+}
+
+.pg-phone .share-action {
+	width: 100%;
+	padding: 14px 16px;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	font-size: 17px;
+	text-align: left;
+	cursor: pointer;
+}
+
+.pg-phone.android .system-sheet {
+	border-radius: 28px 28px 0 0;
+	background: #2b2930;
+}
+
+.pg-phone.android .system-sheet-cancel {
+	color: #d0bcff;
+	font-size: 15px;
+}
+
+.pg-phone.android .system-sheet-browse,
+.pg-phone.android .share-actions {
+	border-radius: 16px;
+	background: #36343b;
+}
+
+.pg-phone.android .share-app-icon {
+	border-radius: 50%;
+}
+
+.pg-phone.android .alert {
+	width: 312px;
+	padding: 8px 0 0;
+	border-radius: 28px;
+	background: #2b2930;
+	text-align: left;
+}
+
+.pg-phone.android .alert-title {
+	padding: 16px 24px 12px;
+	font-size: 24px;
+	font-weight: 400;
+}
+
+.pg-phone.android .alert-message {
+	padding: 0 24px 20px;
+	color: #cac4d0;
+	font-size: 14px;
+}
+
+.pg-phone.android .alert-buttons {
+	justify-content: flex-end;
+	gap: 8px;
+	padding: 0 24px 20px;
+	border-top: 0;
+}
+
+.pg-phone.android .alert-button {
+	flex: 0 0 auto;
+	height: 40px;
+	padding: 0 12px;
+	border-radius: 20px;
+	color: #d0bcff;
+	font-size: 14px;
+	font-weight: 500;
+}
+
+.pg-phone.android .alert-button + .alert-button {
+	border-left: 0;
+	font-weight: 500;
+}

@@ -37,6 +37,7 @@ import { ManifestProblems } from './manifest-problems';
 import { CommandMenu, type Action } from './commands';
 import { ThemeBuilder } from './builders/theme-builder';
 import { PhonePopout, createPopout } from './popout';
+import { MatrixDialog } from './matrix-dialog';
 import { PairDialog } from './publish/pair-dialog';
 import { PhoneLinkDialog } from './phone-link-dialog';
 import { Workspace } from './workspace/workspace';
@@ -80,6 +81,7 @@ export function StudioApp() {
 	const [publishOpen, setPublishOpen] = createSignal(takeReturnedToken());
 	const [pairOpen, setPairOpen] = createSignal(false);
 	const [phoneLink, setPhoneLink] = createSignal<string | undefined>();
+	const [matrixOpen, setMatrixOpen] = createSignal(false);
 	const [syncOpen, setSyncOpen] = createSignal(false);
 	const [commandsOpen, setCommandsOpen] = createSignal(false);
 	const [filesOpen, setFilesOpen] = createSignal(false);
@@ -319,6 +321,13 @@ export function StudioApp() {
 				group: 'Phone',
 				icon: PhoneIcon,
 				run: () => void toggleTapRecording(),
+			},
+			plugin && {
+				id: 'matrix',
+				label: 'Compare platforms and languages…',
+				group: 'Phone',
+				icon: GridIcon,
+				run: () => setMatrixOpen(true),
 			},
 			plugin && {
 				id: 'pair',
@@ -676,6 +685,12 @@ export function StudioApp() {
 			<PhoneLinkDialog
 				link={phoneLink()}
 				onOpenChange={(open) => !open && setPhoneLink(undefined)}
+			/>
+			<MatrixDialog
+				open={matrixOpen()}
+				onOpenChange={setMatrixOpen}
+				session={session}
+				studio={studio}
 			/>
 			<Dialogs dialogs={workspace.dialogs} />
 		</div>

@@ -21,15 +21,20 @@ import {
 	type Motion,
 } from './screen-motion';
 import type { PhonePlatform } from '../session';
-import { displaySize } from '../phone-size';
+import { displaySize, type ScreenShape } from '../phone-size';
 import { setFadedNode } from './pressed-node';
 import { noteTyped } from './typed-echo';
 import { startReplySwipe, type ReplySwipe } from './reply-swipe';
 import { liftSheet, sheetOn, type SheetSlide } from './sheet-slide';
 import { hasLinks, linkAt } from './text-links';
-import { screenDirection } from './direction';
+import { screenDirection, type Direction } from './direction';
 
-export type PhoneScreenProps = { phone: SimulatedPhone; platform: PhonePlatform };
+export type PhoneScreenProps = {
+	phone: SimulatedPhone;
+	platform: PhonePlatform;
+	shape?: ScreenShape;
+	direction?: Direction;
+};
 
 type Point = { x: number; y: number };
 type Press = {
@@ -135,7 +140,7 @@ export function PhoneScreen(props: PhoneScreenProps) {
 	const [pages, setPages] = createSignal<Page[]>([]);
 	const [front, setFront] = createSignal(0);
 	const [moving, setMoving] = createSignal(false);
-	const size = () => displaySize(props.platform);
+	const size = () => displaySize(props.platform, props.shape);
 	const [width, setWidth] = createSignal<number>();
 	const scale = () => (width() ?? size().width) / size().width;
 	let device: HTMLDivElement | undefined;
@@ -1014,7 +1019,7 @@ export function PhoneScreen(props: PhoneScreenProps) {
 	}
 
 	return (
-		<div class='real-screen' ref={measure} dir={screenDirection()}>
+		<div class='real-screen' ref={measure} dir={props.direction ?? screenDirection()}>
 			<Show
 				when={!phone.failure}
 				fallback={<p class='real-screen-failure'>{phone.failure}</p>}

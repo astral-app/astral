@@ -8,6 +8,7 @@ import {
 	wrapRuns,
 	type PlacedPiece,
 } from './label-runs';
+import { screenDirection } from './direction';
 
 const PAGE_SIZE = 2048;
 const MAX_PAGES = 6;
@@ -281,7 +282,7 @@ export function createLabelAtlas(
 		[, , width, height]: PhoenixFrame,
 		scale: number,
 	): PlacedLabel | undefined {
-		const key = JSON.stringify([label, width, height, scale]);
+		const key = JSON.stringify([label, width, height, scale, screenDirection()]);
 		const known = placed.get(key);
 
 		if (known) {

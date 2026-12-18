@@ -11,6 +11,8 @@ import { intersect, layerOf, placeLayers, shifted, type Offset } from './gpu-lay
 import { canMove, openMovingPicture, readableFrom, type MovingPicture } from './gpu-pictures';
 import { IMAGE_SHADER, SHAPE_SHADER } from './gpu-shaders';
 import { pictureSource } from './phoenix-style';
+import { directionOf, inDirection } from './direction';
+import { createGlassPass, watchGlass } from './liquid-glass';
 
 const SHAPE_FLOATS = 60;
 const IMAGE_FLOATS = 36;
@@ -79,6 +81,7 @@ type Gpu = {
 	pictures: Map<string, GPUBindGroup>;
 	moving: Map<string, MovingPicture>;
 	groupOf: (texture: GPUTexture) => GPUBindGroup;
+	glass?: ReturnType<typeof createGlassPass>;
 };
 
 const BLEND: GPUBlendState = {
@@ -492,6 +495,7 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 	}
 
 	const { device } = gpu;
+	const glass = (gpu.glass ??= createGlassPass(device, gpu.format));
 	let scene: Scene | undefined;
 	let scheduled = 0;
 	let resting = false;
@@ -526,6 +530,10 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 	}
 
 	function paint() {
+		inDirection(directionOf(canvas), paintInDirection);
+	}
+
+	function paintInDirection() {
 		scheduled = 0;
 
 		if (!scene) {
@@ -553,10 +561,11 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 		device.queue.writeBuffer(scene.layers, 0, uniforms);
 
 		const encoder = device.createCommandEncoder();
+		const texture = context!.getCurrentTexture();
 		const pass = encoder.beginRenderPass({
 			colorAttachments: [
 				{
-					view: context!.getCurrentTexture().createView(),
+					view: texture.createView(),
 					loadOp: 'clear',
 					storeOp: 'store',
 					clearValue: [0, 0, 0, 0],
@@ -625,6 +634,7 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 		}
 
 		pass.end();
+		glass.draw(encoder, texture, canvas);
 		device.queue.submit([encoder.finish()]);
 		clearTimeout(nextFrame);
 
@@ -776,7 +786,10 @@ export async function createGpuPainter(canvas: HTMLCanvasElement): Promise<GpuPa
 	reloads.add(reload);
 	repaints.add(schedule);
 
+	const unwatchGlass = watchGlass(schedule);
+
 	function destroy() {
+		unwatchGlass();
 		reloads.delete(reload);
 		repaints.delete(schedule);
 		clearTimeout(nextFrame);

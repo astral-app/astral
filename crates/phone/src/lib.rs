@@ -2,6 +2,7 @@ mod bridge;
 mod chaos;
 mod choices;
 mod controls;
+mod crawl;
 mod device;
 mod dress;
 mod har;

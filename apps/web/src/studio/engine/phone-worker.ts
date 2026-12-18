@@ -421,7 +421,10 @@ async function perform(asked: Extract<PhoneRequest, { id: number }>): Promise<Js
 				connectAs(happened.mode as PhoneNetwork);
 			}
 
-			return run<JsonValue>(asked.name, asked.input);
+			return run<JsonValue>(
+				asked.name,
+				asked.name === 'phone_crawl' ? { now: now() } : asked.input,
+			);
 		}
 		case 'save':
 			if (asked.disk && asked.disk !== diskKey) {

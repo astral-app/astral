@@ -102,7 +102,7 @@ export function PhoneStage(props: StageProps) {
 		const width = props.window.innerWidth - PAD * 2;
 		const height = props.window.innerHeight - BAR - PAD * 2;
 
-		const phone = frameSize(props.session.platform);
+		const phone = frameSize(props.session.platform, props.session.shape);
 
 		setScale(Math.max(0.3, Math.min(width / phone.width, height / phone.height)));
 	}

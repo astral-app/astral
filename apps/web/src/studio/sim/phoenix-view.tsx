@@ -27,7 +27,7 @@ import { LottieView } from './lottie-view';
 import { RiveView } from './rive-view';
 import { GpuScreen } from './gpu-screen';
 import { gpuDrawing } from './gpu-mode';
-import { screenDirection } from './direction';
+import { directionOf, inDirection, screenDirection } from './direction';
 
 export type PhoenixViewProps = {
 	node: PhoenixNode;
@@ -295,21 +295,25 @@ export function PhoenixScreen(props: PhoenixScreenProps) {
 
 	createEffect(
 		() => [host(), tree(), size(), props.scene, screenDirection()] as const,
-		([element, tree, [width, height], scene, direction]) => {
+		([element, tree, [width, height], scene]) => {
 			if (!element || width <= 0) {
 				return;
 			}
 
+			const direction = directionOf(element);
+
 			const request = ++latest;
 
-			measureTexts(tree)
+			inDirection(direction, () => measureTexts(tree))
 				.then((texts) =>
-					phoenixLayout(
-						tree,
-						width,
-						height > 0 && !props.fit ? height : undefined,
-						texts,
-						direction === 'rtl',
+					inDirection(direction, () =>
+						phoenixLayout(
+							tree,
+							width,
+							height > 0 && !props.fit ? height : undefined,
+							texts,
+							direction === 'rtl',
+						),
 					),
 				)
 				.then((laid) => {

@@ -4,6 +4,8 @@ import { For, Match, Show, Switch, createSignal } from 'solid-js';
 
 import type { PhoneControl, PhoneQuestion } from '~/studio/phone-control';
 
+import { createGlassRef } from './liquid-glass';
+
 type QuestionProps<Kind extends PhoneQuestion['kind']> = {
 	question: Extract<PhoneQuestion, { kind: Kind }>;
 	control: PhoneControl;
@@ -31,8 +33,10 @@ function momentOf(text: string, mode: string): number {
 }
 
 function AlertQuestion(props: QuestionProps<'alert'>) {
+	const glassRef = createGlassRef();
+
 	return (
-		<div class='alert'>
+		<div class='alert' ref={glassRef} data-glass>
 			<div class='alert-title'>{props.question.title}</div>
 			<div class='alert-message'>{props.question.message}</div>
 			<div class='alert-buttons'>
@@ -134,13 +138,31 @@ function DateQuestion(props: QuestionProps<'date'>) {
 
 function FileQuestion(props: QuestionProps<'file'>) {
 	const accepted = () => props.question.extensions.map((extension) => `.${extension}`).join();
+	const glassRef = createGlassRef();
+	let input: HTMLInputElement | undefined;
 
 	return (
-		<div class='alert'>
-			<div class='alert-title'>Choose a file</div>
-			<div class='alert-message'>The addon asked for a file from this phone.</div>
+		<div class='system-sheet' ref={glassRef} data-glass>
+			<div class='system-sheet-bar'>
+				<button
+					class='system-sheet-cancel'
+					type='button'
+					onClick={() => props.control.answer(null)}
+				>
+					Cancel
+				</button>
+				<span class='system-sheet-title'>Recents</span>
+			</div>
+			<button class='system-sheet-browse' type='button' onClick={() => input?.click()}>
+				<span class='system-sheet-folder' />
+				Browse this computer
+				<Show when={props.question.extensions.length > 0}>
+					<span class='system-sheet-hint'>{accepted()}</span>
+				</Show>
+			</button>
 			<input
-				class='alert-file'
+				ref={input}
+				class='system-sheet-input'
 				type='file'
 				aria-label='File'
 				accept={accepted()}
@@ -152,13 +174,46 @@ function FileQuestion(props: QuestionProps<'file'>) {
 					}
 				}}
 			/>
-			<div class='alert-buttons'>
+		</div>
+	);
+}
+
+const SHARE_APPS = ['AirDrop', 'Messages', 'Mail', 'Notes'];
+
+function ShareQuestion(props: QuestionProps<'share'>) {
+	const glassRef = createGlassRef();
+
+	return (
+		<div class='system-sheet share-sheet' ref={glassRef} data-glass>
+			<div class='share-preview'>
+				<span class='share-preview-icon' />
+				<span class='share-preview-text'>{props.question.text}</span>
 				<button
-					class='alert-button'
+					class='share-close'
 					type='button'
+					aria-label='Close'
 					onClick={() => props.control.answer(null)}
 				>
-					Cancel
+					×
+				</button>
+			</div>
+			<div class='share-apps'>
+				<For each={SHARE_APPS}>
+					{(app) => (
+						<span class='share-app' title='Not simulated'>
+							<span class='share-app-icon' />
+							{app}
+						</span>
+					)}
+				</For>
+			</div>
+			<div class='share-actions'>
+				<button
+					class='share-action'
+					type='button'
+					onClick={() => props.control.copyShared(props.question.text)}
+				>
+					Copy
 				</button>
 			</div>
 		</div>
@@ -166,7 +221,7 @@ function FileQuestion(props: QuestionProps<'file'>) {
 }
 
 /**
- * The system dialogs the phone shows over Discord: alerts, text fields, date and file pickers.
+ * The system dialogs the phone shows over Discord: alerts, text fields, date and file pickers, and the share sheet.
  * @param props The phone's controller.
  * @returns The open dialog, if any.
  */
@@ -181,7 +236,7 @@ export function PhoneQuestions(props: { control: PhoneControl }) {
 
 	return (
 		<Show when={props.control.question}>
-			<div class='backdrop center'>
+			<div class={['backdrop', { center: !asked('file') && !asked('share') }]}>
 				<Switch>
 					<Match when={asked('alert')}>
 						{(question) => (
@@ -201,6 +256,11 @@ export function PhoneQuestions(props: { control: PhoneControl }) {
 					<Match when={asked('file')}>
 						{(question) => (
 							<FileQuestion question={question()} control={props.control} />
+						)}
+					</Match>
+					<Match when={asked('share')}>
+						{(question) => (
+							<ShareQuestion question={question()} control={props.control} />
 						)}
 					</Match>
 				</Switch>

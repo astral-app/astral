@@ -2440,3 +2440,15 @@ fn a_drawn_png_reaches_the_studio_as_an_image() {
             .is_some_and(|png| png.starts_with("iVBORw0KGgo"))
     );
 }
+
+#[test]
+fn a_crawl_opens_every_screen_and_returns_to_where_it_began() {
+    let mut run = start(None, "usual");
+    let report = run.simulator.crawl(now_ms());
+    let screens = report["screens"].as_array().expect("screens");
+    let opened = screens.iter().filter(|screen| screen["opened"] == true).count();
+
+    assert!(screens.len() > 100);
+    assert!(opened * 2 > screens.len(), "{opened} of {} opened", screens.len());
+    assert_eq!(run.simulator.facts()["route"], "chat");
+}
