@@ -41,8 +41,13 @@ fn pluto_sources(root: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-fn start_pluto(source: &Path, object: &Path, include: &Path) -> std::process::Child {
-    Command::new("c++")
+fn start_pluto(
+    compiler: &str,
+    source: &Path,
+    object: &Path,
+    include: &Path,
+) -> std::process::Child {
+    Command::new(compiler)
         .args(PLUTO_FLAGS)
         .arg(astral_native_cache::opt_flag())
         .arg("-I")
@@ -81,14 +86,20 @@ fn archive_objects(archive: &Path, objects: &[PathBuf]) {
         .unwrap_or_else(|error| panic!("{}: {error}", archive.display()));
 }
 
-fn compile_pluto(sources: &[PathBuf], include: &Path, directory: &Path, archive: &Path) {
+fn compile_pluto(
+    compiler: &str,
+    sources: &[PathBuf],
+    include: &Path,
+    directory: &Path,
+    archive: &Path,
+) {
     let objects: Vec<PathBuf> = (0..sources.len())
         .map(|index| directory.join(format!("pluto-{index}.o")))
         .collect();
     let compiles: Vec<_> = sources
         .iter()
         .zip(&objects)
-        .map(|(source, object)| (source, start_pluto(source, object, include)))
+        .map(|(source, object)| (source, start_pluto(compiler, source, object, include)))
         .collect();
 
     for (source, mut compile) in compiles {
@@ -99,10 +110,31 @@ fn compile_pluto(sources: &[PathBuf], include: &Path, directory: &Path, archive:
     archive_objects(archive, &objects);
 }
 
-fn link_lua_for_host() {
-    if env::var("TARGET").ok() != env::var("HOST").ok() {
-        return;
+fn cross_compiler() -> Option<String> {
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("macos") {
+        return None;
     }
+
+    let target = env::var("TARGET").ok()?.replace('-', "_");
+    println!("cargo:rerun-if-env-changed=CXX_{target}");
+
+    env::var(format!("CXX_{target}"))
+        .ok()
+        .filter(|compiler| !compiler.is_empty())
+}
+
+fn pluto_compiler() -> Option<String> {
+    if env::var("TARGET").ok() == env::var("HOST").ok() {
+        return Some("c++".to_owned());
+    }
+
+    cross_compiler()
+}
+
+fn link_lua_for_host() {
+    let Some(compiler) = pluto_compiler() else {
+        return;
+    };
 
     let root = PathBuf::from("../..");
     let include = root.join("vendor/pluto/src");
@@ -119,13 +151,13 @@ fn link_lua_for_host() {
 
     let inputs = astral_native_cache::Inputs {
         name: "pluto-host",
-        compiler: "c++",
+        compiler: &compiler,
         flags: &flags,
         sources: &sources,
         headers: &headers,
     };
     astral_native_cache::archive(&inputs, &archive, |archive| {
-        compile_pluto(&sources, &include, &directory, archive);
+        compile_pluto(&compiler, &sources, &include, &directory, archive);
     });
     println!("cargo:rustc-link-search=native={}", directory.display());
     println!("cargo:rustc-link-lib=static=lua_host");
