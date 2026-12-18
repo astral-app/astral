@@ -103,7 +103,11 @@ fn can_open(url: &str) -> bool {
 pub fn installed_variant() -> Variant {
     let slim = std::env::current_exe()
         .ok()
-        .and_then(|executable| executable.parent().map(|bundle| bundle.join(REACT_NATIVE_BUNDLE)))
+        .and_then(|executable| {
+            executable
+                .parent()
+                .map(|bundle| bundle.join(REACT_NATIVE_BUNDLE))
+        })
         .is_some_and(|bundle| !bundle.exists());
 
     if slim { Variant::Slim } else { Variant::Full }
@@ -185,7 +189,10 @@ fn variant_rows() -> Vec<Value> {
         let installed = installed_variant();
         let label = |variant: Variant, key: &'static str| {
             if variant == installed {
-                tr_with("ASTRAL_UPDATE_VARIANT_INSTALLED", &[("variant", tr(key).to_owned())])
+                tr_with(
+                    "ASTRAL_UPDATE_VARIANT_INSTALLED",
+                    &[("variant", tr(key).to_owned())],
+                )
             } else {
                 tr(key).to_owned()
             }

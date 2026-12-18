@@ -2,6 +2,7 @@ local t = astral.i18n.t
 
 local SELECT_PROTOCOL = 1
 local AUTOMATIC = "automatic"
+local VIDEO_CODEC = "video"
 
 astral.settings.choice("codec", t("CODEC"), {
 	astral.settings.option(AUTOMATIC, t("AUTOMATIC"), t("AUTOMATIC_SUBTITLE")),
@@ -13,7 +14,7 @@ astral.settings.choice("codec", t("CODEC"), {
 }, AUTOMATIC, { subtitle = t("CODEC_SUBTITLE") })
 
 local fn is_video(codec)
-	return type(codec) == "table" and codec.type == "video" and type(codec.priority) == "number"
+	return type(codec) == "table" and codec.type == VIDEO_CODEC and type(codec.priority) == "number"
 end
 
 local fn offers(codecs, wanted)

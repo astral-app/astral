@@ -155,7 +155,10 @@ fn query_sideloader_schemes(info: &mut Dictionary) {
     };
 
     for scheme in SIDELOADER_SCHEMES {
-        if !schemes.iter().any(|known| known.as_string() == Some(scheme)) {
+        if !schemes
+            .iter()
+            .any(|known| known.as_string() == Some(scheme))
+        {
             schemes.push(Value::String(scheme.into()));
         }
     }

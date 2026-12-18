@@ -160,7 +160,6 @@ const INPUT_EVENTS: &[&str] = &["changeText", "submit"];
 
 static OPEN: Mutex<BTreeMap<u64, Open>> = Mutex::new(BTreeMap::new());
 
-
 #[optimize(size)]
 fn open_sheets() -> MutexGuard<'static, BTreeMap<u64, Open>> {
     OPEN.lock().unwrap_or_else(PoisonError::into_inner)
