@@ -294,6 +294,7 @@ pub extern "C" fn astral_lua_sandbox_new(
         (*sandbox).state = state;
 
         if !state.is_null() {
+            lua::lua_gc(state, lua::GCGEN);
             open_safe_libraries(&mut Lua::from_raw(state));
         }
     }

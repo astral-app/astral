@@ -81,7 +81,7 @@ fn shared_addons() -> Vec<(String, String)> {
 
 #[cfg(feature = "graphics")]
 pub fn qr_png(text: &str) -> Option<Vec<u8>> {
-    let code = qrcode::QrCode::with_error_correction_level(text, qrcode::EcLevel::M).ok()?;
+    let code = qrcode::QrCode::with_error_correction_level(text, qrcode::EcLevel::L).ok()?;
     let width = code.width() as u32;
     let quiet = 4;
     let side = (width + quiet * 2) * QR_MODULE_PIXELS;
@@ -105,24 +105,24 @@ pub fn qr_png(text: &str) -> Option<Vec<u8>> {
 }
 
 #[cfg(not(feature = "graphics"))]
-fn qr_file(_: &str) -> Option<String> {
+fn qr_image(_: &str) -> Option<String> {
     None
 }
 
 #[cfg(feature = "graphics")]
-fn qr_file(text: &str) -> Option<String> {
-    let png = qr_png(text)?;
-    let path = std::env::temp_dir().join("astral-setup-qr.png");
-    std::fs::write(&path, png).ok()?;
+fn qr_image(text: &str) -> Option<String> {
+    let name = crate::support::generated_images::register(qr_png(text)?);
 
-    Some(format!("file://{}", path.display()))
+    Some(format!("res://{name}"))
 }
 
 fn share_spec(link: &str, count: usize) -> Value {
     let mut items = Vec::new();
 
-    if let Some(image) = qr_file(link) {
-        items.push(json!({"type": "image", "url": image, "width": QR_SIZE, "height": QR_SIZE}));
+    if let Some(image) = qr_image(link) {
+        items.push(json!({"type": "row", "justify": "center", "items": [
+            {"type": "image", "url": image, "width": QR_SIZE, "height": QR_SIZE},
+        ]}));
     }
 
     items.push(json!({"type": "text", "text": tr_with("ASTRAL_SETUP_SHARE_COUNT", &[("count", count.to_string())])}));
