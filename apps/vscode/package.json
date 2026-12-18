@@ -62,6 +62,10 @@
 				"title": "astral: Open plugin in the studio"
 			},
 			{
+				"command": "astral.showSimulator",
+				"title": "astral: Show the simulator"
+			},
+			{
 				"command": "astral.restartLanguageServer",
 				"title": "astral: Restart the language server"
 			}
@@ -78,6 +82,11 @@
 					"type": "string",
 					"default": "",
 					"description": "Command that runs astral-dev. Empty uses astral-dev, or cargo inside the astral repository."
+				},
+				"astral.studioUrl": {
+					"type": "string",
+					"default": "",
+					"description": "The studio the simulator panel and Open in studio use. Empty uses https://astral.llc."
 				},
 				"astral.device": {
 					"type": "string",

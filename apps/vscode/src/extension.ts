@@ -1,5 +1,6 @@
 import { LanguageClient, TransportKind, type ServerOptions } from 'vscode-languageclient/node';
 import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import * as vscode from 'vscode';
 
 import {
@@ -11,9 +12,11 @@ import {
 	languageServerCommand,
 	usesBundledServer,
 } from './command-line';
+import { SOURCE_MESSAGE, simulatorHtml, studioLink } from './simulator-page';
 
 const PUSH_DELAY_MS = 300;
 const ERROR_CHECK_DELAY_MS = 1500;
+const SIMULATOR_DELAY_MS = 400;
 
 type Outcome = { code: number; stdout: string };
 
@@ -22,6 +25,8 @@ let status: vscode.StatusBarItem;
 let diagnostics: vscode.DiagnosticCollection;
 let client: LanguageClient | undefined;
 const pendingSaves = new Map<string, ReturnType<typeof setTimeout>>();
+let simulator: vscode.WebviewPanel | undefined;
+let simulatorTimer: ReturnType<typeof setTimeout> | undefined;
 
 function settings() {
 	return vscode.workspace.getConfiguration('astral');
@@ -78,24 +83,16 @@ function showResult(label: string, code: number) {
 	}
 }
 
-const STUDIO_URL = 'https://astral.llc/studio';
-
-function toBase64Url(bytes: Uint8Array): string {
-	return Buffer.from(bytes)
-		.toString('base64')
-		.replaceAll('+', '-')
-		.replaceAll('/', '_')
-		.replace(/=+$/, '');
+function studioUrl() {
+	return settings().get<string>('studioUrl', '') || 'https://astral.llc';
 }
 
-async function studioLink(title: string, source: string): Promise<string> {
-	const packed = await new Response(
-		new Blob([JSON.stringify({ title, source })])
-			.stream()
-			.pipeThrough(new CompressionStream('deflate-raw')),
-	).arrayBuffer();
+function titleOf(document: vscode.TextDocument) {
+	return vscode.Uri.joinPath(document.uri, '..').path.split('/').pop() ?? 'Plugin';
+}
 
-	return `${STUDIO_URL}#p=${toBase64Url(new Uint8Array(packed))}`;
+function isMainLua(document: vscode.TextDocument) {
+	return document.uri.path.endsWith('/main.lua');
 }
 
 async function openInStudio() {
@@ -107,10 +104,51 @@ async function openInStudio() {
 		return;
 	}
 
-	const folder = vscode.Uri.joinPath(document.uri, '..');
-	const title = folder.path.split('/').pop() ?? 'Plugin';
+	const link = await studioLink('/studio', titleOf(document), document.getText(), studioUrl());
 
-	await vscode.env.openExternal(vscode.Uri.parse(await studioLink(title, document.getText())));
+	await vscode.env.openExternal(vscode.Uri.parse(link));
+}
+
+function sendToSimulator(document: vscode.TextDocument) {
+	clearTimeout(simulatorTimer);
+	simulatorTimer = setTimeout(() => {
+		void simulator?.webview.postMessage({ kind: SOURCE_MESSAGE, source: document.getText() });
+	}, SIMULATOR_DELAY_MS);
+}
+
+async function showSimulator() {
+	const document = vscode.window.activeTextEditor?.document;
+
+	if (!document || !isMainLua(document)) {
+		vscode.window.showWarningMessage("Open a plugin's main.lua first.");
+
+		return;
+	}
+
+	if (simulator) {
+		simulator.reveal(vscode.ViewColumn.Beside, true);
+		sendToSimulator(document);
+
+		return;
+	}
+
+	const link = await studioLink(
+		'/studio/phone',
+		titleOf(document),
+		document.getText(),
+		studioUrl(),
+	);
+
+	simulator = vscode.window.createWebviewPanel(
+		'astral.simulator',
+		'astral simulator',
+		{ viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
+		{ enableScripts: true, retainContextWhenHidden: true },
+	);
+	simulator.webview.html = simulatorHtml(link, randomBytes(16).toString('hex'));
+	simulator.onDidDispose(() => {
+		simulator = undefined;
+	});
 }
 
 function fileCommand(action: string, label: string) {
@@ -263,6 +301,12 @@ export function activate(context: vscode.ExtensionContext) {
 		vscode.commands.registerCommand('astral.test', fileCommand('test', 'tests passed')),
 		vscode.commands.registerCommand('astral.lint', fileCommand('lint', 'lint clean')),
 		vscode.commands.registerCommand('astral.openInStudio', openInStudio),
+		vscode.commands.registerCommand('astral.showSimulator', showSimulator),
+		vscode.workspace.onDidChangeTextDocument(({ document }) => {
+			if (simulator && isMainLua(document)) {
+				sendToSimulator(document);
+			}
+		}),
 		vscode.commands.registerCommand('astral.restartLanguageServer', () =>
 			restartLanguageServer(context),
 		),
@@ -280,6 +324,7 @@ export function activate(context: vscode.ExtensionContext) {
  */
 export function deactivate() {
 	for (const timer of pendingSaves.values()) clearTimeout(timer);
+	clearTimeout(simulatorTimer);
 
 	return client?.stop();
 }
