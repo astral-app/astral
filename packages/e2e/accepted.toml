@@ -52,3 +52,8 @@ reason = "The studio's account has not used an emoji yet."
 control = "expression.category:people"
 property = "accessibilitySelected"
 reason = "Without favorites or recent emoji the picker opens on people."
+
+[[difference]]
+control = "message.content:#"
+property = "voiceOverLeads"
+reason = "The phone's first drawn message continues a group that starts above the visible chat, so it does not lead; the studio's first message starts its group."
