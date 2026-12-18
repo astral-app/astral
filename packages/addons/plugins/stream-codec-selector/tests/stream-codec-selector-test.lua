@@ -19,13 +19,16 @@ astral = {
 }
 dofile(arg[1])
 
+local AUDIO = "audio"
+local VIDEO = "video"
+
 local fn offered()
 	return {
 		codecs = {
-			{ name = "opus", type = "audio", priority = 1000, payload_type = 120 },
-			{ name = "H264", type = "video", priority = 1000, payload_type = 101 },
-			{ name = "VP8", type = "video", priority = 2000, payload_type = 103 },
-			{ name = "AV1", type = "video", priority = 3000, payload_type = 105 },
+			{ name = "opus", type = AUDIO, priority = 1000, payload_type = 120 },
+			{ name = "H264", type = VIDEO, priority = 1000, payload_type = 101 },
+			{ name = "VP8", type = VIDEO, priority = 2000, payload_type = 103 },
+			{ name = "AV1", type = VIDEO, priority = 3000, payload_type = 105 },
 		},
 	}
 end

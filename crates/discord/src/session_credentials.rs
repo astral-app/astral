@@ -39,7 +39,11 @@ pub fn remember_from_frame(frame: &Value) {
         .pointer("/d/properties")
         .filter(|properties| properties.is_object())
         .cloned()
-        .or_else(|| credentials.as_ref().and_then(|known| known.properties.clone()));
+        .or_else(|| {
+            credentials
+                .as_ref()
+                .and_then(|known| known.properties.clone())
+        });
 
     *credentials = Some(Credentials {
         token: token.to_owned(),
@@ -109,11 +113,18 @@ mod tests {
         remember_from_frame(&json!({"op": 1, "d": 5}));
         assert!(request_options("GET", "/users/@me", "").is_none());
 
-        remember_from_frame(&json!({"op": 2, "d": {"token": "first", "properties": {"system_locale": "de", "browser_user_agent": "Discord/1"}}}));
-        remember_from_frame(&json!({"op": 6, "d": {"token": "second", "session_id": "s", "seq": 3}}));
+        remember_from_frame(
+            &json!({"op": 2, "d": {"token": "first", "properties": {"system_locale": "de", "browser_user_agent": "Discord/1"}}}),
+        );
+        remember_from_frame(
+            &json!({"op": 6, "d": {"token": "second", "session_id": "s", "seq": 3}}),
+        );
 
         let options = request_options("POST", "/oauth2/authorize", "{}").expect("options");
-        assert_eq!(options["url"], "https://discord.com/api/v9/oauth2/authorize");
+        assert_eq!(
+            options["url"],
+            "https://discord.com/api/v9/oauth2/authorize"
+        );
         assert_eq!(options["headers"]["authorization"], "second");
         assert_eq!(options["headers"]["x-discord-locale"], "de");
         assert_eq!(options["headers"]["user-agent"], "Discord/1");

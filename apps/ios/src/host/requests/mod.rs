@@ -26,7 +26,8 @@ use audio::{play_sound, set_keep_alive, speak, stop_audio};
 use clipboard::{read_clipboard, write_clipboard, write_clipboard_image};
 use date_picker::pick_date;
 use device::{
-    announce, can_open_link, capture_screen, haptic, keep_awake, open_link, screen, show_alert, silent_mode,
+    announce, can_open_link, capture_screen, haptic, keep_awake, open_link, screen, show_alert,
+    silent_mode,
 };
 use main_thread::main_async;
 use notifications::{notify, read_push_registered};
