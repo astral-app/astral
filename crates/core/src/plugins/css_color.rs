@@ -205,17 +205,46 @@ impl Rgba {
     }
 }
 
+enum HueSector {
+    Red,
+    Yellow,
+    Green,
+    Cyan,
+    Blue,
+    Magenta,
+}
+
+impl HueSector {
+    const ALL: [HueSector; 6] = [
+        HueSector::Red,
+        HueSector::Yellow,
+        HueSector::Green,
+        HueSector::Cyan,
+        HueSector::Blue,
+        HueSector::Magenta,
+    ];
+
+    fn of(hue: f64) -> HueSector {
+        let index = (hue / 60.0) as usize;
+
+        Self::ALL
+            .into_iter()
+            .nth(index)
+            .unwrap_or(HueSector::Magenta)
+    }
+}
+
 fn hsl_rgba(hue: f64, saturation: f64, lightness: f64, alpha: f64) -> Rgba {
     let chroma = (1.0 - (2.0 * lightness - 1.0).abs()) * saturation;
     let second = chroma * (1.0 - ((hue / 60.0) % 2.0 - 1.0).abs());
 
-    let (red, green, blue) = match (hue / 60.0) as u32 {
-        0 => (chroma, second, 0.0),
-        1 => (second, chroma, 0.0),
-        2 => (0.0, chroma, second),
-        3 => (0.0, second, chroma),
-        4 => (second, 0.0, chroma),
-        _ => (chroma, 0.0, second),
+    let (red, green, blue) = match HueSector::of(hue) {
+        HueSector::Red => (chroma, second, 0.0),
+        HueSector::Yellow => (second, chroma, 0.0),
+        HueSector::Green => (0.0, chroma, second),
+        HueSector::Cyan => (0.0, second, chroma),
+        HueSector::Blue => (second, 0.0, chroma),
+        HueSector::Magenta => (chroma, 0.0, second),
     };
 
     let offset = lightness - chroma / 2.0;
