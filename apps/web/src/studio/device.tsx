@@ -1,4 +1,4 @@
-import { For, Show, createSignal, onSettled } from 'solid-js';
+import { For, Show, createEffect, createSignal, onSettled } from 'solid-js';
 
 import { Segmented, Tooltip } from '~/ui';
 import { RestartIcon } from '~/ui/icons';
@@ -14,6 +14,7 @@ import { Phone } from './phone';
 import { Unsupported, UnusedPermissions } from './unsupported';
 import { frameSize, type PhoneSize } from './phone-size';
 import { KEYS } from './keys';
+import type { Buzz } from './phone-control';
 
 type DeviceProps = { session: Session; studio: Studio; popOut: () => void; tryOnPhone: () => void };
 
@@ -32,6 +33,27 @@ function platformNamed(value: string): PhonePlatform {
 }
 
 const GRADIENT_CHOICE = 'gradient:';
+
+const SHAKE_STEP_MS = 50;
+const SHAKE_MIN_PX = 1;
+const SHAKE_RANGE_PX = 3;
+
+function shake(element: HTMLElement | undefined, buzz: Buzz) {
+	const reach = SHAKE_MIN_PX + SHAKE_RANGE_PX * Math.min(1, Math.max(0, buzz.intensity));
+
+	element?.animate(
+		[
+			{ translate: '0 0' },
+			{ translate: `${reach}px 0` },
+			{ translate: `-${reach}px 0` },
+			{ translate: '0 0' },
+		],
+		{
+			duration: SHAKE_STEP_MS,
+			iterations: Math.max(1, Math.round(buzz.duration / SHAKE_STEP_MS)),
+		},
+	);
+}
 
 /**
  * Reads the name of an app theme.
@@ -95,6 +117,16 @@ export function Device(props: DeviceProps) {
 	};
 	const hint = createHint();
 	let stage: HTMLElement | undefined;
+	let fit: HTMLElement | undefined;
+
+	createEffect(
+		() => props.session.control.buzz,
+		(buzz) => {
+			if (buzz) {
+				shake(fit, buzz);
+			}
+		},
+	);
 	let capturePicker: HTMLInputElement | undefined;
 
 	async function openPicked(event: Event & { currentTarget: HTMLInputElement }) {
@@ -261,7 +293,11 @@ export function Device(props: DeviceProps) {
 				<UnusedPermissions session={props.session} />
 			</Show>
 			<div class='device-stage' ref={(element) => (stage = element)}>
-				<div class='device-fit' style={{ zoom: String(scale()) }}>
+				<div
+					class='device-fit'
+					ref={(element) => (fit = element)}
+					style={{ zoom: String(scale()) }}
+				>
 					<Phone session={props.session} studio={props.studio} />
 				</div>
 			</div>

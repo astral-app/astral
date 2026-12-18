@@ -248,7 +248,17 @@ impl PhoneBridge {
                 self.performed(json!({ "kind": "haptic", "strength": strength }))
             }
             Request::PlayHaptics { events } => {
-                self.performed(json!({ "kind": "haptics", "count": events.len() }))
+                let pattern: Vec<Value> = events
+                    .iter()
+                    .map(|event| {
+                        json!({
+                            "time": event.time,
+                            "intensity": event.intensity,
+                            "duration": event.duration,
+                        })
+                    })
+                    .collect();
+                self.performed(json!({ "kind": "haptics", "count": events.len(), "events": pattern }))
             }
             Request::WriteClipboard { value } => self.write_clipboard(value),
             Request::ReadClipboard => Reply::Text(self.state().clipboard.clone()),

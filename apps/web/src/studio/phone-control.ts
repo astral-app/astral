@@ -14,6 +14,8 @@ import type { PhonePlatform } from './session';
 import type { WorldFacts } from './world-panel';
 import type { Why } from './why';
 
+export type Buzz = { at: number; intensity: number; duration: number };
+
 export type PhoneLook = { theme: string; emoji: string };
 export type PhoneAddon = {
 	id: string;
@@ -37,6 +39,19 @@ const SNAPSHOT_WAIT_MS = 3000;
 const MAX_NOTES = 200;
 const ACTIVITY_POLL_MS = 400;
 const MAIN_FILE = 'main.lua:';
+const TAP_MS = 40;
+const DEFAULT_STRENGTH = 0.7;
+const HAPTIC_STRENGTHS = new Map([
+	['selection', 0.3],
+	['soft', 0.3],
+	['light', 0.4],
+	['medium', 0.7],
+	['rigid', 0.9],
+	['heavy', 1],
+	['success', 0.8],
+	['warning', 0.8],
+	['error', 1],
+]);
 const MINUTE_MS = 60_000;
 const LAST_BATCH = 100_000;
 const WEB_LINK = /^https?:\/\//;
@@ -69,6 +84,12 @@ function offsetMinutes(zone: string): number {
 		Date.parse(`${now.toLocaleString('sv-SE', { timeZone }).replace(' ', 'T')}Z`);
 
 	return Math.round((local(zone) - local('UTC')) / MINUTE_MS);
+}
+
+function countEntries(har: JsonValue): number {
+	const log = (har as JsonObject | null)?.log as JsonObject | undefined;
+
+	return Array.isArray(log?.entries) ? log.entries.length : 0;
 }
 
 function pngUrl(base64: string): string {
@@ -104,6 +125,9 @@ export class PhoneControl {
 	#session: string | null = null;
 	#look: PhoneLook = { theme: '', emoji: '' };
 	#network = 'online';
+	#replay = cell<JsonValue | null>(null);
+	#buzz = cell<Buzz | null>(null);
+	#chaos = cell<number | null>(null);
 	#api: string | null = null;
 	#locale = 'en-US';
 	#platform: PhonePlatform = 'ios';
@@ -349,6 +373,66 @@ export class PhoneControl {
 	}
 
 	/**
+	 * The addon requests the phone made since it started, as a HAR file.
+	 * @returns The file's contents.
+	 */
+	async exportHar(): Promise<Blob> {
+		const har = await this.phone.tool<JsonValue>('phone_har', { kind: 'export' });
+
+		return new Blob([JSON.stringify(har, null, 2)], { type: 'application/json' });
+	}
+
+	/**
+	 * Answers addon requests from a HAR file instead of the network, from the next start on.
+	 * @param file The HAR file, or null to use the network again.
+	 * @returns How many recorded answers the phone will give.
+	 */
+	async replayHar(file: File | null): Promise<number> {
+		const har = file ? (JSON.parse(await file.text()) as JsonValue) : null;
+
+		this.#replay.set(har);
+		await this.reload();
+
+		return har ? countEntries(har) : 0;
+	}
+
+	/**
+	 * The seed of the chaos the phone runs under, or null when it runs calmly.
+	 * @returns The seed.
+	 */
+	get chaos(): number | null {
+		return this.#chaos.get();
+	}
+
+	/**
+	 * Fails some addon requests and sends system events at random, the same way for the same seed.
+	 * @param seed The seed, or null to stop.
+	 */
+	stir(seed: number | null) {
+		this.#chaos.set(seed);
+
+		if (this.phone.on) {
+			void this.phone.tool('phone_chaos', { seed });
+		}
+	}
+
+	/**
+	 * The phone's latest vibration, which the studio shows as a shake.
+	 * @returns When it started, how strong it is from 0 to 1, and how long it lasts.
+	 */
+	get buzz(): Buzz | null {
+		return this.#buzz.get();
+	}
+
+	/**
+	 * Whether addon requests are answered from a HAR file.
+	 * @returns True while replaying.
+	 */
+	get replaying(): boolean {
+		return this.#replay.get() !== null;
+	}
+
+	/**
 	 * Gives the phone an older astral, which applies the next time it starts.
 	 * @param version The addon API it has, or null for the newest.
 	 */
@@ -585,6 +669,8 @@ export class PhoneControl {
 			opened: this.#capture,
 			disk: addon?.disk,
 			session: this.#session,
+			har: this.#replay.get() ?? undefined,
+			chaos: this.#chaos.get() ?? undefined,
 		});
 
 		if (this.#network !== 'online') {
@@ -686,6 +772,22 @@ export class PhoneControl {
 		}
 	}
 
+	private vibrate(intensity: number, duration: number) {
+		this.#buzz.set({ at: performance.now(), intensity, duration });
+
+		if (matchMedia('(pointer: coarse)').matches) {
+			navigator.vibrate?.(duration);
+		}
+	}
+
+	private playPattern(events: JsonValue | undefined) {
+		for (const event of Array.isArray(events) ? events : []) {
+			const { time, intensity, duration } = event as Record<string, number>;
+
+			setTimeout(() => this.vibrate(intensity ?? 1, duration || TAP_MS), time ?? 0);
+		}
+	}
+
 	private play(path: string, volume: number) {
 		this.#audio?.pause();
 
@@ -701,6 +803,12 @@ export class PhoneControl {
 		const request = Number(effect.request);
 
 		switch (effect.kind) {
+			case 'haptic':
+				this.vibrate(HAPTIC_STRENGTHS.get(text('strength')) ?? DEFAULT_STRENGTH, TAP_MS);
+				break;
+			case 'haptics':
+				this.playPattern(effect.events);
+				break;
 			case 'alert':
 				this.#question.set({
 					kind: 'alert',

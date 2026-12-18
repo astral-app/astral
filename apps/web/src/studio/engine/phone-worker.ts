@@ -26,6 +26,8 @@ export type PhoneBoot = {
 	opened?: Uint8Array;
 	disk?: string;
 	session: string | null;
+	har?: JsonValue;
+	chaos?: number;
 };
 
 export type PhoneRequest =
@@ -358,6 +360,8 @@ async function boot({
 	opened,
 	disk: key,
 	session,
+	har,
+	chaos,
 }: PhoneBoot) {
 	signIn(session);
 	screens = from;
@@ -380,6 +384,14 @@ async function boot({
 	const module = await WebAssembly.compileStreaming(fetch(url));
 
 	engine = await createPluto(module, (line) => post({ event: 'line', line }), files, answer);
+
+	if (har) {
+		run('phone_har', { kind: 'load', har });
+	}
+
+	if (chaos !== undefined) {
+		run('phone_chaos', { seed: chaos });
+	}
 
 	const plugins = run<JsonValue>('phone_start', { root: `/${ROOT}`, now_ms: now(), ...setup });
 

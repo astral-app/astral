@@ -228,6 +228,7 @@ export function phoenixLabels(tree: PhoenixNode): Promise<Record<string, DrawLab
  * @param width The width it gets.
  * @param height The height it gets, or undefined to fit its content.
  * @param texts Each text node's measured pieces and line height, by child-index path.
+ * @param rightToLeft Whether rows run right to left, as in a right-to-left language.
  * @returns Each node's frame relative to its parent, by child-index path.
  */
 export function phoenixLayout(
@@ -235,8 +236,12 @@ export function phoenixLayout(
 	width: number,
 	height: number | undefined,
 	texts: Record<string, MeasuredText>,
+	rightToLeft = false,
 ): Promise<PhoenixFrames> {
-	return tool<PhoenixFrames>('phoenix_layout', JSON.stringify({ tree, width, height, texts }));
+	return tool<PhoenixFrames>(
+		'phoenix_layout',
+		JSON.stringify({ tree, width, height, texts, right_to_left: rightToLeft }),
+	);
 }
 
 export type DrawScroller = {

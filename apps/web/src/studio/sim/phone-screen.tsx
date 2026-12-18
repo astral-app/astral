@@ -27,6 +27,7 @@ import { noteTyped } from './typed-echo';
 import { startReplySwipe, type ReplySwipe } from './reply-swipe';
 import { liftSheet, sheetOn, type SheetSlide } from './sheet-slide';
 import { hasLinks, linkAt } from './text-links';
+import { screenDirection } from './direction';
 
 export type PhoneScreenProps = { phone: SimulatedPhone; platform: PhonePlatform };
 
@@ -1013,7 +1014,7 @@ export function PhoneScreen(props: PhoneScreenProps) {
 	}
 
 	return (
-		<div class='real-screen' ref={measure}>
+		<div class='real-screen' ref={measure} dir={screenDirection()}>
 			<Show
 				when={!phone.failure}
 				fallback={<p class='real-screen-failure'>{phone.failure}</p>}

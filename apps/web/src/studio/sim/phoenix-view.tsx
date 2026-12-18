@@ -27,6 +27,7 @@ import { LottieView } from './lottie-view';
 import { RiveView } from './rive-view';
 import { GpuScreen } from './gpu-screen';
 import { gpuDrawing } from './gpu-mode';
+import { screenDirection } from './direction';
 
 export type PhoenixViewProps = {
 	node: PhoenixNode;
@@ -293,8 +294,8 @@ export function PhoenixScreen(props: PhoenixScreenProps) {
 	});
 
 	createEffect(
-		() => [host(), tree(), size(), props.scene] as const,
-		([element, tree, [width, height], scene]) => {
+		() => [host(), tree(), size(), props.scene, screenDirection()] as const,
+		([element, tree, [width, height], scene, direction]) => {
 			if (!element || width <= 0) {
 				return;
 			}
@@ -308,6 +309,7 @@ export function PhoenixScreen(props: PhoenixScreenProps) {
 						width,
 						height > 0 && !props.fit ? height : undefined,
 						texts,
+						direction === 'rtl',
 					),
 				)
 				.then((laid) => {

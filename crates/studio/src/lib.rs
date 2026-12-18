@@ -824,6 +824,10 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
         #[cfg(feature = "preview")]
         "phone_dev" => phone::dev(input),
         #[cfg(feature = "preview")]
+        "phone_har" => phone::har(input),
+        #[cfg(feature = "preview")]
+        "phone_chaos" => phone::chaos(input),
+        #[cfg(feature = "preview")]
         "phone_gateway" => phone::gateway(input),
         "api_entries" => Ok(Value::Array(
             astral_lsp::api_entries(input)

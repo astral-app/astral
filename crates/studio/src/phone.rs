@@ -5,7 +5,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use astral_core::network::event_stream::Parser;
 use astral_core::network::http;
 use astral_core::support::base64::decode_base64;
-use astral_phone::{Input, Setup, Simulator, write_scenario};
+use astral_core::support::bridge::epoch_ms;
+use astral_phone::{Chaos, Har, Input, Setup, Simulator, write_scenario};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -19,6 +20,17 @@ const VERSION: &str = include_str!("../../../version.txt");
 static PHONE: Mutex<Option<Simulator>> = Mutex::new(None);
 static HTTP: Mutex<Vec<Value>> = Mutex::new(Vec::new());
 static STREAMS: Mutex<Option<HashMap<u64, Parser>>> = Mutex::new(None);
+static RECORDED: Mutex<Option<Har>> = Mutex::new(None);
+static REPLAYED: Mutex<Vec<(u64, Value)>> = Mutex::new(Vec::new());
+static CHAOS: Mutex<Option<Chaos>> = Mutex::new(None);
+
+fn mischief(options: &Value) -> Option<Value> {
+    locked(&CHAOS).as_mut()?.request(options)
+}
+
+fn with_har<T>(work: impl FnOnce(&mut Har) -> T) -> T {
+    work(locked(&RECORDED).get_or_insert_with(Har::default))
+}
 
 fn locked<T>(mutex: &'static Mutex<T>) -> MutexGuard<'static, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -56,11 +68,21 @@ fn ask_page(question: &Value) -> Value {
 fn connect_network() {
     http::set_host(http::Host {
         start: |request, options, streamed| {
-            locked(&HTTP).push(json!({
-                "kind": "http", "request": request, "options": options, "streamed": streamed,
-            }));
+            let replayed = with_har(|har| {
+                har.started(request, options, epoch_ms());
+                har.answer(options)
+            })
+            .or_else(|| mischief(options));
+
+            match replayed {
+                Some(response) if !streamed => locked(&REPLAYED).push((request, response)),
+                _ => locked(&HTTP).push(json!({
+                    "kind": "http", "request": request, "options": options, "streamed": streamed,
+                })),
+            }
         },
         cancel: |request| {
+            with_har(|har| har.cancelled(request));
             locked(&HTTP).push(json!({ "kind": "cancelHttp", "request": request }));
         },
         perform: |options| ask_page(&json!({ "kind": "http", "options": options })),
@@ -106,10 +128,82 @@ pub fn event(input: &str) -> Result<Value, String> {
 
 pub fn tick(input: &str) -> Result<Value, String> {
     let now_ms: f64 = parsed(input)?;
+    answer_replayed();
+    stir_system(now_ms)?;
     let mut tick = with_phone(|simulator| simulator.tick(now_ms))?;
     tick.effects.append(&mut locked(&HTTP));
 
     serde_json::to_value(tick).map_err(|error| error.to_string())
+}
+
+fn finish_http(request: u64, response: &Value) {
+    with_har(|har| har.completed(request, response, epoch_ms()));
+    http::completed(request, response);
+}
+
+fn stir_system(now_ms: f64) -> Result<(), String> {
+    let Some(event) = locked(&CHAOS)
+        .as_mut()
+        .and_then(|chaos| chaos.system_event(now_ms))
+    else {
+        return Ok(());
+    };
+
+    with_phone(|simulator| {
+        simulator.happen(Input::System {
+            event: event.to_owned(),
+        })
+    })
+    .map(|_| ())
+}
+
+#[derive(Deserialize)]
+struct ChaosJob {
+    seed: Option<u64>,
+}
+
+pub fn chaos(input: &str) -> Result<Value, String> {
+    let job: ChaosJob = parsed(input)?;
+    let mut chaos = locked(&CHAOS);
+    *chaos = job.seed.map(Chaos::new);
+
+    Ok(chaos
+        .as_ref()
+        .map_or(Value::Null, |chaos| Value::from(chaos.seed())))
+}
+
+fn answer_replayed() {
+    let replayed = std::mem::take(&mut *locked(&REPLAYED));
+
+    for (request, response) in replayed {
+        finish_http(request, &response);
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum HarJob {
+    Export,
+    Clear,
+    Load { har: Value },
+    StopReplay,
+}
+
+pub fn har(input: &str) -> Result<Value, String> {
+    let job: HarJob = parsed(input)?;
+
+    Ok(with_har(|har| match job {
+        HarJob::Export => har.export(VERSION.trim()),
+        HarJob::Clear => {
+            har.clear();
+            Value::Null
+        }
+        HarJob::Load { har: file } => json!({ "answers": har.load(&file) }),
+        HarJob::StopReplay => {
+            har.stop_replay();
+            Value::Null
+        }
+    }))
 }
 
 fn stream_chunk(request: u64, data: &str) {
@@ -138,7 +232,7 @@ pub fn complete(input: &str) -> Result<Value, String> {
                 streams.remove(&request);
             }
 
-            http::completed(request, &answer["response"]);
+            finish_http(request, &answer["response"]);
         }
         Some("chunk") => stream_chunk(request, answer["data"].as_str().unwrap_or_default()),
         _ => with_phone(|simulator| simulator.complete(&answer))?,
