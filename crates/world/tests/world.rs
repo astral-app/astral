@@ -187,6 +187,30 @@ fn reactions_and_profile_edits_have_their_own_buckets() {
 }
 
 #[test]
+fn viewing_as_a_role_gives_what_the_role_grants_and_nothing_else() {
+    const MODERATORS: &str = "1580000000000009999";
+    const MANAGE_ROLES: u64 = 1 << 28;
+    let mut world = lounge();
+    let me = world.me.clone();
+    let server = world.guild_of(CHAT).expect("the chat's server");
+    let own = world.guild_permissions(&me, &server);
+    assert_eq!(own & MANAGE_ROLES, 0);
+    world.guilds.get_mut(&server).expect("the server").roles.insert(
+        MODERATORS.to_owned(),
+        json!({ "id": MODERATORS, "name": "Moderators", "permissions": MANAGE_ROLES.to_string() }),
+    );
+
+    world.viewing_as = Some(vec![MODERATORS.to_owned()]);
+    assert_ne!(world.guild_permissions(&me, &server) & MANAGE_ROLES, 0);
+
+    world.viewing_as = Some(Vec::new());
+    assert_eq!(world.guild_permissions(&me, &server) & MANAGE_ROLES, 0);
+
+    world.viewing_as = None;
+    assert_eq!(world.guild_permissions(&me, &server), own);
+}
+
+#[test]
 fn reactions_count_people() {
     let mut world = lounge();
     let message = newest(&world, 0);

@@ -74,6 +74,7 @@ pub struct World {
     pub(crate) sent_at: BTreeMap<String, Vec<i64>>,
     pub(crate) asked_at: Vec<i64>,
     pub(crate) route_hits: BTreeMap<String, Vec<i64>>,
+    pub viewing_as: Option<Vec<String>>,
     events: Vec<Value>,
     sequence: u64,
     created: u64,
@@ -176,16 +177,20 @@ impl World {
         let Some(found) = self.guilds.get(guild) else {
             return (0, Vec::new());
         };
-        let roles: Vec<String> = found
-            .members
-            .get(user)
-            .and_then(|member| member["roles"].as_array())
-            .into_iter()
-            .flatten()
-            .filter_map(|role| role.as_str().map(str::to_owned))
-            .collect();
+        let viewing_as = self.viewing_as.as_ref().filter(|_| user == self.me);
+        let roles: Vec<String> = match viewing_as {
+            Some(roles) => roles.clone(),
+            None => found
+                .members
+                .get(user)
+                .and_then(|member| member["roles"].as_array())
+                .into_iter()
+                .flatten()
+                .filter_map(|role| role.as_str().map(str::to_owned))
+                .collect(),
+        };
 
-        if found.properties["owner_id"] == user {
+        if viewing_as.is_none() && found.properties["owner_id"] == user {
             return (EVERYTHING, roles);
         }
 

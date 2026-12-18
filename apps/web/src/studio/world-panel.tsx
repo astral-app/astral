@@ -21,6 +21,8 @@ export type WorldFacts = {
 	channels: { id: string; name: string }[];
 	people: WorldPerson[];
 	messages: WorldMessage[];
+	roles?: { id: string; name: string }[];
+	viewingAs?: string[] | null;
 };
 
 const STATES = [

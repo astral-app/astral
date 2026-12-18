@@ -812,6 +812,8 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
         #[cfg(feature = "preview")]
         "phone_facts" => phone::facts(),
         #[cfg(feature = "preview")]
+        "phone_view_as" => phone::view_as(input),
+        #[cfg(feature = "preview")]
         "phone_journal" => phone::journal(input),
         #[cfg(feature = "preview")]
         "phone_why" => phone::why(input),
