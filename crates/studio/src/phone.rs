@@ -284,6 +284,47 @@ pub fn view_as(input: &str) -> Result<Value, String> {
     with_phone(|simulator| simulator.view_as(roles)).map(|()| Value::Null)
 }
 
+#[derive(Deserialize)]
+struct NetAnswer {
+    url: String,
+    #[serde(default)]
+    status: u16,
+    #[serde(default)]
+    headers: Value,
+    #[serde(default)]
+    body_base64: String,
+    #[serde(default)]
+    protocol: String,
+    error: Option<String>,
+}
+
+pub fn net_answer(input: &str) -> Result<Value, String> {
+    let answer: NetAnswer = parsed(input)?;
+
+    if let Some(error) = answer.error {
+        return Ok(astral_core::discord::http_answer::failure(
+            &answer.url,
+            &error,
+        ));
+    }
+
+    let body = decode_base64(&answer.body_base64)
+        .ok_or_else(|| format!("Failed to decode the answer body of {}", answer.url))?;
+    let headers = if answer.headers.is_object() {
+        answer.headers
+    } else {
+        Value::Object(Default::default())
+    };
+
+    Ok(astral_core::discord::http_answer::answer(
+        &answer.url,
+        answer.status,
+        &headers,
+        body,
+        &answer.protocol,
+    ))
+}
+
 pub fn facts() -> Result<Value, String> {
     with_phone(|simulator| simulator.facts())
 }

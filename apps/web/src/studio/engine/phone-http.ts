@@ -15,7 +15,6 @@ const DEFAULT_TIMEOUT_MS = 15_000;
 const SLOW_MS = 1500;
 const BLOCKING_TIMEOUT_MS = 2000;
 const SILENT_FOR_MS = 60_000;
-const MAX_BYTES = 1 << 20;
 const FORBIDDEN = new Set([
 	'host',
 	'user-agent',
@@ -38,6 +37,9 @@ const ONLY_A_SERVER_SENDS = new Set(['user-agent', 'cookie', 'origin', 'referer'
 const READS = new Set(['GET', 'HEAD']);
 
 type RelayAnswer = { status: number; url: string; headers: Record<string, string> };
+type AnswerShaper = (answer: JsonObject) => JsonValue;
+
+let shapeAnswer: AnswerShaper | undefined;
 
 let network: PhoneNetwork = 'online';
 let session: string | null = null;
@@ -179,8 +181,16 @@ function bodyOf(options: HttpOptions): BodyInit | undefined {
 	return options.body_base64 ? bytesOf(options.body_base64) : options.body;
 }
 
+function shaped(answer: JsonObject): JsonValue {
+	if (!shapeAnswer) {
+		throw new Error('Failed to shape an answer: the phone has no engine yet.');
+	}
+
+	return shapeAnswer(answer);
+}
+
 function failure(url: string, error: string): JsonValue {
-	return { status: 0, ok: false, url, headers: {}, body: '', error };
+	return shaped({ url, error });
 }
 
 function result(
@@ -189,21 +199,15 @@ function result(
 	headers: Record<string, string>,
 	body: Uint8Array,
 ): JsonValue {
-	const tooLarge = body.length > MAX_BYTES;
-	const ok = status >= 200 && status < 300 && !tooLarge;
-	const answer = { status, ok, url, headers, protocol: 'h2' };
-	const problem: JsonObject = tooLarge ? { error: 'response body exceeds 1 MiB' } : {};
-	const shown = body.subarray(0, MAX_BYTES);
+	return shaped({ url, status, headers, body_base64: base64(body), protocol: 'h2' });
+}
 
-	try {
-		return {
-			...answer,
-			...problem,
-			body: new TextDecoder('utf-8', { fatal: true }).decode(shown),
-		};
-	} catch {
-		return { ...answer, ...problem, body: '', body_base64: base64(shown) };
-	}
+/**
+ * Lets core shape every answer, as the phone's own network code does: the body capped at 1 MiB, binary bodies as base64.
+ * @param shaper Turns the raw answer, or a failure's `error`, into the answer core expects.
+ */
+export function shapeAnswersWith(shaper: AnswerShaper) {
+	shapeAnswer = shaper;
 }
 
 async function readChunks(response: Response, chunk: (data: string) => void) {
