@@ -37,18 +37,35 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
-      - name: Install zig, cargo-zigbuild and the macOS SDK
+      - name: Install lld and the macOS SDK
         run: |
-          python3 -m pip install --user ziglang==0.15.2 cargo-zigbuild==0.25.0
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends lld
           curl -fsSL "$MACOS_SDK_URL" -o "$RUNNER_TEMP/sdk.tar.xz"
           echo "$MACOS_SDK_SHA256  $RUNNER_TEMP/sdk.tar.xz" | sha256sum -c -
           tar -xJf "$RUNNER_TEMP/sdk.tar.xz" -C "$RUNNER_TEMP"
-          echo "SDKROOT=$RUNNER_TEMP/$MACOS_SDK" >> "$GITHUB_ENV"
           rustup target add "$TARGET"
+
+      - name: Point the compilers and linker at the SDK
+        run: |
+          sdk="$RUNNER_TEMP/$MACOS_SDK"
+          bin="$RUNNER_TEMP/darwin-bin"
+          mkdir -p "$bin"
+          for tool in clang clang++; do
+            printf '#!/bin/sh\nexec %s --target=arm64-apple-macos11 -isysroot %s -fuse-ld=lld "$@"\n' "$tool" "$sdk" > "$bin/darwin-$tool"
+            chmod +x "$bin/darwin-$tool"
+          done
+          {
+            echo "SDKROOT=$sdk"
+            echo "CC_aarch64_apple_darwin=$bin/darwin-clang"
+            echo "CXX_aarch64_apple_darwin=$bin/darwin-clang++"
+            echo "AR_aarch64_apple_darwin=llvm-ar"
+            echo "CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER=$bin/darwin-clang"
+          } >> "$GITHUB_ENV"
 
       - name: Build astral and astral-dev
         run: |
-          cargo zigbuild --profile author-tools --locked -p astral-tools --bins --target "$TARGET"
+          cargo build --profile author-tools --locked -p astral-tools --bins --target "$TARGET"
           mkdir -p dist
           tar -czf "dist/astral-dev-${TARGET}.tgz" -C "target/${TARGET}/author-tools" astral astral-dev
 
