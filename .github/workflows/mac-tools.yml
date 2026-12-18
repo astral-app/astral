@@ -50,17 +50,20 @@ jobs:
         run: |
           sdk="$RUNNER_TEMP/$MACOS_SDK"
           bin="$RUNNER_TEMP/darwin-bin"
+          llvm="$(dirname "$(readlink -f "$(command -v clang)")")"
           mkdir -p "$bin"
           for tool in clang clang++; do
-            printf '#!/bin/sh\nexec %s --target=arm64-apple-macos11 -isysroot %s -fuse-ld=lld "$@"\n' "$tool" "$sdk" > "$bin/darwin-$tool"
+            printf '#!/bin/sh\nexec %s --target=arm64-apple-macos11 -isysroot %s "$@"\n' "$tool" "$sdk" > "$bin/darwin-$tool"
             chmod +x "$bin/darwin-$tool"
           done
+          printf '#!/bin/sh\nexec clang --target=arm64-apple-macos11 -isysroot %s -fuse-ld=lld "$@"\n' "$sdk" > "$bin/darwin-link"
+          chmod +x "$bin/darwin-link"
           {
             echo "SDKROOT=$sdk"
             echo "CC_aarch64_apple_darwin=$bin/darwin-clang"
             echo "CXX_aarch64_apple_darwin=$bin/darwin-clang++"
-            echo "AR_aarch64_apple_darwin=llvm-ar"
-            echo "CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER=$bin/darwin-clang"
+            echo "AR_aarch64_apple_darwin=$llvm/llvm-ar"
+            echo "CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER=$bin/darwin-link"
           } >> "$GITHUB_ENV"
 
       - name: Build astral and astral-dev
