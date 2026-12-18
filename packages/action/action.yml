@@ -1,0 +1,104 @@
+name: astral addons
+description: Lints and tests the astral plugins in a repository with astral's own Pluto and harness, and signs them keylessly with Sigstore when asked.
+author: astral
+
+branding:
+  icon: check-circle
+  color: purple
+
+inputs:
+  path:
+    description: The repository folder, with index.toml and plugins/, or a single plugin folder with manifest.toml
+    default: "."
+  version:
+    description: The astral release whose astral-dev to use, such as v0.28.0, or latest
+    default: latest
+  lint:
+    description: Compile every module and check permissions, res:// images and settings.toml
+    default: "true"
+  test:
+    description: Run each plugin's tests/*.lua
+    default: "true"
+  sign:
+    description: Set to keyless to sign every addon and index.toml with Sigstore; the job needs id-token write permission
+    default: "false"
+  token:
+    description: A token that can read astral's public releases
+    default: ${{ github.token }}
+
+outputs:
+  version:
+    description: The astral release the checks ran with
+    value: ${{ steps.install.outputs.version }}
+  plugins:
+    description: How many plugin folders were checked
+    value: ${{ steps.find.outputs.count }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install astral-dev
+      id: install
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        VERSION: ${{ inputs.version }}
+      run: |
+        case "$RUNNER_OS-$RUNNER_ARCH" in
+          Linux-X64) target=x86_64-unknown-linux-gnu ;;
+          macOS-ARM64) target=aarch64-apple-darwin ;;
+          *) echo "::error::astral-dev is built for Linux x64 and Apple silicon macOS, not $RUNNER_OS $RUNNER_ARCH"; exit 1 ;;
+        esac
+        if [ "$VERSION" = latest ]; then
+          VERSION=$(gh release list --repo astral-app/astral --limit 1 --json tagName --jq '.[0].tagName')
+        fi
+        folder="$RUNNER_TEMP/astral-dev"
+        mkdir -p "$folder"
+        gh release download "$VERSION" --repo astral-app/astral --pattern "astral-dev-$target.tgz" --output - | tar -xz -C "$folder"
+        echo "$folder" >> "$GITHUB_PATH"
+        echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+    - name: Find the plugins
+      id: find
+      shell: bash
+      env:
+        ROOT: ${{ inputs.path }}
+      run: |
+        if [ -f "$ROOT/manifest.toml" ]; then
+          printf '%s\n' "$ROOT" > "$RUNNER_TEMP/astral-plugins"
+        else
+          find "$ROOT/plugins" -mindepth 2 -maxdepth 2 -name manifest.toml -exec dirname {} \; 2>/dev/null | sort > "$RUNNER_TEMP/astral-plugins"
+        fi
+        count=$(wc -l < "$RUNNER_TEMP/astral-plugins" | tr -d ' ')
+        if [ "$count" = 0 ]; then
+          echo "::error::No plugins in $ROOT: expected manifest.toml there or in plugins/<folder>/"
+          exit 1
+        fi
+        echo "count=$count" >> "$GITHUB_OUTPUT"
+
+    - name: Lint
+      if: inputs.lint == 'true'
+      shell: bash
+      run: |
+        folders=()
+        while IFS= read -r folder; do
+          folders+=("$folder")
+        done < "$RUNNER_TEMP/astral-plugins"
+        astral-dev lint "${folders[@]}"
+
+    - name: Test
+      if: inputs.test == 'true'
+      shell: bash
+      run: |
+        while IFS= read -r folder; do
+          if [ -d "$folder/tests" ]; then
+            astral-dev test "$folder"
+          fi
+        done < "$RUNNER_TEMP/astral-plugins"
+
+    - name: Sign keylessly
+      if: inputs.sign == 'keyless'
+      shell: bash
+      env:
+        ROOT: ${{ inputs.path }}
+      run: astral-dev sign --keyless "$ROOT"

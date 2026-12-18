@@ -388,6 +388,22 @@ cargo binstall --git https://github.com/astral-app/astral astral-tools
 
 Inside this repository the same commands are `cargo astral repo keygen|sign|link` and `cargo astral dev ...`.
 
+### Checking in GitHub Actions
+
+`astral-app/astral/packages/action` installs the newest release's `astral-dev` on a Linux x64 or Apple silicon runner, finds the repository's plugins (a `manifest.toml` at `path`, or every `plugins/<folder>/manifest.toml`), lints them all and runs the tests of each plugin with a `tests/` folder. Inputs: `path` (default `.`), `version` (a release tag, default `latest`), `lint` and `test` (default `true`), and `sign: keyless`, which signs the repository with Sigstore as below. Outputs: `version` and `plugins`, the count checked.
+
+```yaml
+on: [push, pull_request]
+permissions:
+    contents: read
+jobs:
+    check:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v5
+            - uses: astral-app/astral/packages/action@main
+```
+
 ### Keyless signing
 
 A repository on GitHub can skip key management: `astral-dev sign --keyless <dir>` signs each file itself, with no cosign install: in a GitHub Actions job with `id-token: write` Sigstore issues a short-lived certificate for the workflow and records every signature in its public Rekor log. The repository's key is then `sigstore:github:<owner>/<repo>`, which `link --github <owner>/<repo>` writes into the link.

@@ -1,0 +1,66 @@
+name: Addon action
+
+on:
+  pull_request:
+    paths:
+      - "packages/action/**"
+      - ".github/workflows/addon-action.yml"
+  push:
+    branches: [main]
+    paths:
+      - "packages/action/**"
+      - ".github/workflows/addon-action.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: addon-action-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check ${{ matrix.case }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        case: [plugin, repository]
+        include:
+          - case: plugin
+            path: packages/addons/plugins/add-attachments
+            test: "true"
+          - case: repository
+            path: third-party
+            test: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Lay out a third-party repository
+        if: matrix.case == 'repository'
+        shell: bash
+        run: |
+          mkdir -p third-party/plugins
+          cp -R packages/addons/plugins/add-attachments third-party/plugins/
+
+      - name: Run the action
+        id: action
+        uses: ./packages/action
+        with:
+          path: ${{ matrix.path }}
+          test: ${{ matrix.test }}
+
+      - name: Check its outputs
+        shell: bash
+        env:
+          VERSION: ${{ steps.action.outputs.version }}
+          PLUGINS: ${{ steps.action.outputs.plugins }}
+        run: |
+          test -n "$VERSION"
+          test "$PLUGINS" -ge 1
+          echo "astral-dev $VERSION checked $PLUGINS plugins"
