@@ -1,6 +1,6 @@
 # Cranelift for test builds
 
-Measured 2026-12-11 on an M-series Mac with nightly-2026-11-13 and `rustc-codegen-cranelift-preview`, rebuilding `astral-wire`'s tests after touching the crate.
+Measured 2026-12-11 on an M-series Mac with nightly-2026-12-18 and `rustc-codegen-cranelift-preview`, rebuilding `astral-wire`'s tests after touching the crate.
 
 | Backend | Rebuild |
 | --- | --- |
