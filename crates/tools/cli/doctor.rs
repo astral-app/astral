@@ -14,6 +14,8 @@ use crate::vphone_deploy;
 use crate::vphone_ssh;
 
 const MINIMUM_FREE_GIGABYTES: i64 = 15;
+const LARGE_TARGET_GIGABYTES: u64 = 120;
+const KILOBYTES_PER_GIGABYTE: u64 = 1024 * 1024;
 const ADHOC_ADMISSION: &str = "txm-exp-precheck_admission";
 
 pub const PINNED_TOOLS: [(&str, &str); 2] = [
@@ -309,6 +311,56 @@ fn check_disk() -> Result<String, String> {
     Ok(format!("{free} GB free"))
 }
 
+fn check_avd() -> Result<String, String> {
+    let emulator = astral_devices::avd::sdk().join("emulator/emulator");
+
+    if !emulator.exists() {
+        return Err(format!("no emulator at {}", repo::text(&emulator)));
+    }
+
+    let output = Command::new(&emulator)
+        .arg("-list-avds")
+        .output()
+        .map_err(|error| format!("emulator: {error}"))?;
+
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(str::trim)
+        .find(|name| !name.is_empty() && !name.starts_with("INFO"))
+        .map(str::to_owned)
+        .ok_or_else(|| "no AVD exists".into())
+}
+
+fn target_gigabytes() -> Result<u64, String> {
+    let Ok(target) = std::fs::canonicalize(repo::path(&["target"])) else {
+        return Ok(0);
+    };
+
+    let output = Command::new("du")
+        .arg("-sk")
+        .arg(&target)
+        .output()
+        .map_err(|error| format!("du: {error}"))?;
+    let kilobytes = String::from_utf8_lossy(&output.stdout)
+        .split_whitespace()
+        .next()
+        .and_then(|size| size.parse::<u64>().ok())
+        .ok_or("du printed no size")?;
+
+    Ok(kilobytes / KILOBYTES_PER_GIGABYTE)
+}
+
+fn check_target_size() -> Result<String, String> {
+    let gigabytes = target_gigabytes()?;
+    let summary = format!("target/ holds {gigabytes} GB");
+
+    if gigabytes > LARGE_TARGET_GIGABYTES {
+        return Err(summary);
+    }
+
+    Ok(summary)
+}
+
 fn diagnoses(pins: &std::collections::BTreeMap<String, String>) -> Vec<Diagnosis> {
     let mut items = vec![
         diagnosis(
@@ -419,6 +471,18 @@ fn diagnoses(pins: &std::collections::BTreeMap<String, String>) -> Vec<Diagnosis
             "run: astral vphone discord --ipa <decrypted Discord.ipa>",
         ),
         diagnosis(
+            "adb",
+            false,
+            check_tool("adb", &["version"]),
+            "install the Android SDK platform tools for astral avd",
+        ),
+        diagnosis(
+            "android emulator",
+            false,
+            Box::new(check_avd),
+            "install the emulator and create a rooted AVD in Android Studio",
+        ),
+        diagnosis(
             "one vm at a time",
             false,
             Box::new(check_single_vm),
@@ -429,6 +493,12 @@ fn diagnoses(pins: &std::collections::BTreeMap<String, String>) -> Vec<Diagnosis
             false,
             Box::new(check_disk),
             &format!("free at least {MINIMUM_FREE_GIGABYTES} GB"),
+        ),
+        diagnosis(
+            "build cache",
+            false,
+            Box::new(check_target_size),
+            "run: cargo clean, or delete stale profiles under target/",
         ),
     ]);
 
