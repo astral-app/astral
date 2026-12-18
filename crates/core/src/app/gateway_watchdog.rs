@@ -61,6 +61,11 @@ fn restart_if_stalled() {
 }
 
 fn tick() {
+    if HIDDEN.load(Ordering::Acquire) {
+        TICKING.store(false, Ordering::Release);
+        return;
+    }
+
     restart_if_stalled();
     executor::after(CHECK_EVERY, tick);
 }
@@ -99,6 +104,10 @@ pub fn take_invalid_session() -> bool {
 
 pub fn set_hidden(hidden: bool) {
     HIDDEN.store(hidden, Ordering::Release);
+
+    if !hidden {
+        keep_ticking();
+    }
 }
 
 pub fn foreground() {
