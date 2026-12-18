@@ -1986,6 +1986,12 @@ const MAX_WALKER_WORDS: usize = 4096;
 const VEC_POINTER_OFFSET: i64 = 8;
 const VEC_LENGTH_OFFSET: i64 = 16;
 const DEBUG_VTABLE_FORMAT_SLOT: u64 = 24;
+const LOAD_OPCODE_MASK: u32 = 0xffc0_0000;
+const LOAD_X_UNSIGNED_OFFSET: u32 = 0xf940_0000;
+const LOAD_PAIR_X_SIGNED_OFFSET: u32 = 0xa940_0000;
+const ADD_X_IMMEDIATE: u32 = 0x9100_0000;
+const POST_INDEX_MASK: u32 = 0xffe0_0c00;
+const LOAD_X_POST_INDEX: u32 = 0xf840_0400;
 const ARGUMENT_REGISTERS: u32 = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2021,11 +2027,11 @@ fn loads_from_argument(word: u32) -> Vec<(u32, i64)> {
         return Vec::new();
     }
 
-    if word & 0xffc0_0000 == 0xf940_0000 {
+    if word & LOAD_OPCODE_MASK == LOAD_X_UNSIGNED_OFFSET {
         return vec![(base, i64::from((word >> 10) & 0xfff) * 8)];
     }
 
-    if word & 0xffc0_0000 == 0xa940_0000 {
+    if word & LOAD_OPCODE_MASK == LOAD_PAIR_X_SIGNED_OFFSET {
         let mut pair = i64::from((word >> 15) & 0x7f);
 
         if pair & 0x40 != 0 {
@@ -2039,11 +2045,11 @@ fn loads_from_argument(word: u32) -> Vec<(u32, i64)> {
 }
 
 fn step_of(word: u32) -> Option<u64> {
-    if word & 0xffc0_0000 == 0x9100_0000 && (word >> 5) & 31 == word & 31 {
+    if word & LOAD_OPCODE_MASK == ADD_X_IMMEDIATE && (word >> 5) & 31 == word & 31 {
         return Some(u64::from((word >> 10) & 0xfff));
     }
 
-    if word & 0xffe0_0c00 == 0xf840_0400 {
+    if word & POST_INDEX_MASK == LOAD_X_POST_INDEX {
         let step = (word >> 12) & 0x1ff;
 
         return (step & 0x100 == 0).then_some(u64::from(step));

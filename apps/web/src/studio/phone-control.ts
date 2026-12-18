@@ -74,7 +74,11 @@ function unusedBy(plugins: JsonValue | undefined, id: string): string[] {
 	if (!Array.isArray(plugins)) return [];
 
 	const report = plugins.find(
-		(plugin) => typeof plugin === 'object' && plugin !== null && !Array.isArray(plugin) && plugin.id === id,
+		(plugin) =>
+			typeof plugin === 'object' &&
+			plugin !== null &&
+			!Array.isArray(plugin) &&
+			plugin.id === id,
 	) as JsonObject | undefined;
 	const unused = report?.unused;
 
