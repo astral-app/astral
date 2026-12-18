@@ -50,7 +50,7 @@ fn times_and_ids_agree() {
 #[test]
 fn a_mirrored_server_survives_the_round_trip() {
     let source: Snapshot =
-        serde_json::from_str(include_str!("../src/lounge.json")).expect("the sample server");
+        toml::from_str(include_str!("../src/lounge.toml")).expect("the sample server");
     let mut shown = lounge().snapshot();
 
     for person in shown.people.values_mut() {
