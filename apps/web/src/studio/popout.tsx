@@ -1,6 +1,6 @@
 import './popout.css';
 
-import { For, createSignal, onSettled } from 'solid-js';
+import { For, Show, createSignal, onSettled } from 'solid-js';
 import { render } from '@solidjs/web';
 
 import type { PhonePlatform, Session } from './session';
@@ -11,7 +11,7 @@ import { ICON_SCREENS, SCREENS } from './device';
 import { Phone } from './phone';
 
 type PopoutProps = { window: Window; session: Session; studio: Studio; popIn: () => void };
-type StageProps = PopoutProps;
+type StageProps = Omit<PopoutProps, 'popIn'> & { popIn?: () => void };
 type PictureInPicture = { requestWindow: (options: PhoneSize) => Promise<Window> };
 type PipGlobal = { documentPictureInPicture?: PictureInPicture };
 
@@ -92,10 +92,10 @@ export function createPopout(platform: () => PhonePlatform) {
 
 /**
  * The popped-out window's page: screen tabs, a way back, and the phone scaled to fit.
- * @param props The window, the session and studio, and how to pop back in.
+ * @param props The window, the session and studio, and how to pop back in when the phone has a studio to go back to.
  * @returns The stage.
  */
-function Stage(props: StageProps) {
+export function PhoneStage(props: StageProps) {
 	const [scale, setScale] = createSignal(1);
 
 	function fit() {
@@ -131,9 +131,13 @@ function Stage(props: StageProps) {
 						</button>
 					)}
 				</For>
-				<button type='button' class='pp-tab pp-back' onClick={() => props.popIn()}>
-					Pop back in
-				</button>
+				<Show when={props.popIn}>
+					{(popIn) => (
+						<button type='button' class='pp-tab pp-back' onClick={() => popIn()()}>
+							Pop back in
+						</button>
+					)}
+				</Show>
 			</nav>
 			<div class='pp-stage'>
 				<div style={{ zoom: String(scale()) }}>
@@ -160,7 +164,7 @@ export function PhonePopout(props: PopoutProps) {
 		body.classList.add('pp-body');
 
 		return render(
-			() => <Stage window={opened} session={session} studio={studio} popIn={popIn} />,
+			() => <PhoneStage window={opened} session={session} studio={studio} popIn={popIn} />,
 			body,
 		);
 	});

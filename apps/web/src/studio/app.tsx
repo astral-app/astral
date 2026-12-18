@@ -38,6 +38,7 @@ import { CommandMenu, type Action } from './commands';
 import { ThemeBuilder } from './builders/theme-builder';
 import { PhonePopout, createPopout } from './popout';
 import { PairDialog } from './publish/pair-dialog';
+import { PhoneLinkDialog } from './phone-link-dialog';
 import { Workspace } from './workspace/workspace';
 import { addonActions, projectActions, startActions, type ProjectHost } from './projects/actions';
 import { DetailsDialog } from './projects/details-dialog';
@@ -76,6 +77,7 @@ export function StudioApp() {
 	const [historyOpen, setHistoryOpen] = createSignal(false);
 	const [publishOpen, setPublishOpen] = createSignal(takeReturnedToken());
 	const [pairOpen, setPairOpen] = createSignal(false);
+	const [phoneLink, setPhoneLink] = createSignal<string | undefined>();
 	const [syncOpen, setSyncOpen] = createSignal(false);
 	const [commandsOpen, setCommandsOpen] = createSignal(false);
 	const [filesOpen, setFilesOpen] = createSignal(false);
@@ -206,6 +208,12 @@ export function StudioApp() {
 	function exportAddon() {
 		format();
 		void workspace.exportAddon(workspace.projects.open);
+	}
+
+	async function openOnPhone() {
+		format();
+		workspace.saveNow();
+		setPhoneLink(await workspace.phoneLink(workspace.projects.open));
 	}
 
 	async function pushToDevice() {
@@ -385,6 +393,13 @@ export function StudioApp() {
 				icon: popout.window() ? PopInIcon : ExternalIcon,
 				keys: KEYS.popout,
 				run: togglePhone,
+			},
+			{
+				id: 'phone-link',
+				label: 'Open on a phone…',
+				group: 'View',
+				icon: ExternalIcon,
+				run: () => void openOnPhone(),
 			},
 			...accountActions(workspace),
 			{
@@ -646,6 +661,10 @@ export function StudioApp() {
 			/>
 			<SyncDialog open={syncOpen()} onOpenChange={setSyncOpen} workspace={workspace} />
 			<PairDialog open={pairOpen()} onOpenChange={setPairOpen} />
+			<PhoneLinkDialog
+				link={phoneLink()}
+				onOpenChange={(open) => !open && setPhoneLink(undefined)}
+			/>
 			<Dialogs dialogs={workspace.dialogs} />
 		</div>
 	);

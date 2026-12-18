@@ -17,6 +17,7 @@ import { Route as AddonsIndexRouteImport } from './routes/addons/index'
 import { Route as AddonsIdRouteImport } from './routes/addons/$id'
 import { Route as AddonsListingRouteImport } from './routes/addons/_listing'
 import { Route as DocsIndexRouteImport } from './routes/docs/index'
+import { Route as StudioPhoneRouteImport } from './routes/studio_.phone'
 import { Route as AddonsListingPacksRouteImport } from './routes/addons/_listing/packs'
 import { Route as AddonsListingPluginsRouteImport } from './routes/addons/_listing/plugins'
 import { Route as AddonsListingThemesRouteImport } from './routes/addons/_listing/themes'
@@ -66,6 +67,11 @@ const AddonsListingRoute = AddonsListingRouteImport.update({
 const DocsIndexRoute = DocsIndexRouteImport.update({
   id: '/docs/',
   path: '/docs/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StudioPhoneRoute = StudioPhoneRouteImport.update({
+  id: '/studio_/phone',
+  path: '/studio/phone',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AddonsListingPacksRoute = AddonsListingPacksRouteImport.update({
@@ -126,6 +132,7 @@ export interface FileRoutesByFullPath {
   '/studio': typeof StudioRoute
   '/addons/$id': typeof AddonsIdRoute
   '/addons': typeof AddonsListingRouteWithChildren
+  '/studio/phone': typeof StudioPhoneRoute
   '/addons/': typeof AddonsIndexRoute
   '/docs/': typeof DocsIndexRoute
   '/addons/packs': typeof AddonsListingPacksRoute
@@ -146,6 +153,7 @@ export interface FileRoutesByTo {
   '/studio': typeof StudioRoute
   '/addons/$id': typeof AddonsIdRoute
   '/addons': typeof AddonsIndexRoute
+  '/studio/phone': typeof StudioPhoneRoute
   '/docs': typeof DocsIndexRoute
   '/addons/packs': typeof AddonsListingPacksRoute
   '/addons/plugins': typeof AddonsListingPluginsRoute
@@ -166,6 +174,7 @@ export interface FileRoutesById {
   '/studio': typeof StudioRoute
   '/addons/$id': typeof AddonsIdRoute
   '/addons/_listing': typeof AddonsListingRouteWithChildren
+  '/studio_/phone': typeof StudioPhoneRoute
   '/addons/': typeof AddonsIndexRoute
   '/docs/': typeof DocsIndexRoute
   '/addons/_listing/packs': typeof AddonsListingPacksRoute
@@ -188,6 +197,7 @@ export interface FileRouteTypes {
     | '/studio'
     | '/addons/$id'
     | '/addons'
+    | '/studio/phone'
     | '/addons/'
     | '/docs/'
     | '/addons/packs'
@@ -208,6 +218,7 @@ export interface FileRouteTypes {
     | '/studio'
     | '/addons/$id'
     | '/addons'
+    | '/studio/phone'
     | '/docs'
     | '/addons/packs'
     | '/addons/plugins'
@@ -227,6 +238,7 @@ export interface FileRouteTypes {
     | '/studio'
     | '/addons/$id'
     | '/addons/_listing'
+    | '/studio_/phone'
     | '/addons/'
     | '/docs/'
     | '/addons/_listing/packs'
@@ -248,6 +260,7 @@ export interface RootRouteChildren {
   StudioRoute: typeof StudioRoute
   AddonsIdRoute: typeof AddonsIdRoute
   AddonsListingRoute: typeof AddonsListingRouteWithChildren
+  StudioPhoneRoute: typeof StudioPhoneRoute
   AddonsIndexRoute: typeof AddonsIndexRoute
   DocsIndexRoute: typeof DocsIndexRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
@@ -315,6 +328,13 @@ declare module '@tanstack/solid-router' {
       path: '/docs'
       fullPath: '/docs/'
       preLoaderRoute: typeof DocsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/studio_/phone': {
+      id: '/studio_/phone'
+      path: '/studio/phone'
+      fullPath: '/studio/phone'
+      preLoaderRoute: typeof StudioPhoneRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/addons/_listing/packs': {
@@ -413,6 +433,7 @@ const rootRouteChildren: RootRouteChildren = {
   StudioRoute: StudioRoute,
   AddonsIdRoute: AddonsIdRoute,
   AddonsListingRoute: AddonsListingRouteWithChildren,
+  StudioPhoneRoute: StudioPhoneRoute,
   AddonsIndexRoute: AddonsIndexRoute,
   DocsIndexRoute: DocsIndexRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
