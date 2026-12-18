@@ -86,6 +86,48 @@ pub fn release_std(profile: &str) -> Option<(&'static str, &'static str)> {
         .then_some((RELEASE_STD, RELEASE_FLAGS))
 }
 
+pub const TPDE_FLAGS: &str = "-Zllvm-tpde=try";
+const TPDE_PLUGIN_NAMES: [&str; 2] = ["libtpde-plugin.dylib", "libtpde-plugin.so"];
+
+pub fn tpde_plugin_in(sysroot: &Path) -> Option<PathBuf> {
+    TPDE_PLUGIN_NAMES
+        .iter()
+        .map(|name| sysroot.join("lib").join(name))
+        .find(|candidate| candidate.is_file())
+}
+
+pub fn tpde_plugin() -> Option<PathBuf> {
+    static FOUND: OnceLock<Option<PathBuf>> = OnceLock::new();
+    FOUND
+        .get_or_init(|| {
+            let sysroot = Command::new("rustc")
+                .args(["--print", "sysroot"])
+                .output()
+                .ok()?;
+            let sysroot = String::from_utf8(sysroot.stdout).ok()?;
+            tpde_plugin_in(Path::new(sysroot.trim()))
+        })
+        .clone()
+}
+
+pub fn tpde_targets_supported<S: AsRef<str>>(triples: &[S]) -> bool {
+    !triples.is_empty()
+        && triples.iter().all(|triple| {
+            let triple = triple.as_ref();
+            (triple.starts_with("aarch64-") || triple.starts_with("x86_64-"))
+                && (triple.contains("-linux-") || triple.ends_with("-android"))
+        })
+}
+
+pub fn tpde_flags<S: AsRef<str>>(
+    profile: &str,
+    triples: &[S],
+    plugin: Option<&Path>,
+) -> Option<&'static str> {
+    (profile != RELEASE_PROFILE && plugin.is_some() && tpde_targets_supported(triples))
+        .then_some(TPDE_FLAGS)
+}
+
 pub fn add_rustflags(variables: &mut Vec<(String, String)>, extra: &str) {
     match variables.iter_mut().find(|(name, _)| name == "RUSTFLAGS") {
         Some((_, flags)) => {
