@@ -129,6 +129,8 @@ lua_enums! {
         GatewaySend = "gateway.send",
         VoiceGatewaySend = "voice_gateway.send",
         VoiceGatewayReceive = "voice_gateway.receive",
+        VoiceState = "voice.state",
+        VoiceSpeaking = "voice.speaking",
         NotificationReply = "notification.reply",
         StickerPick = "picker.sticker",
         EmojiPick = "picker.emoji",

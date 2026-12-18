@@ -1,4 +1,12 @@
-"0.5.0" = ["astral.images.from_png", "astral.messages.search", "astral.supports", "astral.time.idle"]
+"0.5.0" = [
+	"astral.images.from_png",
+	"astral.messages.search",
+	"astral.supports",
+	"astral.time.idle",
+	"astral.voice.members",
+	"astral.voice.speaking",
+	"astral.voice.state",
+]
 "0.4.0" = ["astral.ui.motion"]
 "0.3.0" = ["astral.haptics.pattern", "astral.worker.run"]
 "0.2.0" = [

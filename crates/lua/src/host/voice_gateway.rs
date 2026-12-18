@@ -21,17 +21,17 @@ fn replaced(mut frame: Value, data: Value) -> String {
 }
 
 pub fn process_outgoing(message: &[u8]) -> Option<String> {
+    let (frame, op) = frame_of(message)?;
+    let data = frame.get("d").cloned().unwrap_or(Value::Null);
+    crate::host::voice::observe_voice(op, &data, true);
+
     if !has_subscribers(Event::VoiceGatewaySend) {
         return None;
     }
 
-    let (frame, op) = frame_of(message)?;
-
     if matches!(op, IDENTIFY | RESUME) {
         return None;
     }
-
-    let data = frame.get("d").cloned().unwrap_or(Value::Null);
 
     match run_event_subscribers(Event::VoiceGatewaySend, op, data) {
         Outcome::Keep => None,
@@ -41,12 +41,13 @@ pub fn process_outgoing(message: &[u8]) -> Option<String> {
 }
 
 pub fn process_incoming(message: &[u8]) -> Option<String> {
+    let (frame, op) = frame_of(message)?;
+    let data = frame.get("d").cloned().unwrap_or(Value::Null);
+    crate::host::voice::observe_voice(op, &data, false);
+
     if !has_subscribers(Event::VoiceGatewayReceive) {
         return None;
     }
-
-    let (frame, op) = frame_of(message)?;
-    let data = frame.get("d").cloned().unwrap_or(Value::Null);
 
     match run_event_subscribers(Event::VoiceGatewayReceive, op, data) {
         Outcome::Keep | Outcome::Drop => None,

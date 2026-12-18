@@ -2123,6 +2123,72 @@ fn revoked_permissions_take_effect_on_restart(work: &Path) {
     stop_host();
 }
 
+fn voice_tracks_states_and_speaking(work: &Path) {
+    let root = work.join("voice-host");
+    plugin(
+        &root,
+        "voice",
+        &manifest("astral.voice-test", &["discord.voice"]),
+        "astral.state.events = {}\nastral.events.on(astral.Event.VoiceState, fn(state) table.insert(astral.state.events, 'state:' .. state.user_id .. ':' .. tostring(state.channel_id)) end)\nastral.events.on(astral.Event.VoiceSpeaking, fn(change) table.insert(astral.state.events, 'speaking:' .. change.user_id .. ':' .. tostring(change.speaking)) end)\n",
+    );
+    plugin(
+        &root,
+        "no-voice",
+        &manifest("astral.voice-denied", &[]),
+        "astral.state.denied = not pcall(astral.voice.state)\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+    assert!(events::needs_gateway_events());
+    process(
+        r#"{"op":0,"t":"READY","d":{"user":{"id":"10"},"guilds":[{"id":"1","voice_states":[{"user_id":"11","channel_id":"5","self_mute":true}]}]}}"#,
+    );
+    process(
+        r#"{"op":0,"t":"VOICE_STATE_UPDATE","d":{"user_id":"10","channel_id":"5","guild_id":"1","self_deaf":true,"self_video":false}}"#,
+    );
+    assert_eq!(
+        eval(
+            "astral.voice-test",
+            "local me = astral.voice.state() return me.channel_id .. ':' .. tostring(me.self_deaf) .. ':' .. tostring(me.self_mute)"
+        ),
+        "5:true:false"
+    );
+    astral_core::lua::host::voice_gateway::process_incoming(
+        br#"{"op":5,"d":{"user_id":"11","ssrc":42,"speaking":1}}"#,
+    );
+    assert_eq!(
+        eval(
+            "astral.voice-test",
+            "local names = {} for _, member in astral.voice.members() do names[#names + 1] = member.user_id .. (member.speaking and '+' or '') .. (member.me and '*' or '') end table.sort(names) return table.concat(names, ',') .. '|' .. table.concat(astral.voice.speaking(), ',')"
+        ),
+        "10*,11+|11"
+    );
+    astral_core::lua::host::voice_gateway::process_incoming(
+        br#"{"op":5,"d":{"ssrc":42,"speaking":0}}"#,
+    );
+    process(
+        r#"{"op":0,"t":"VOICE_STATE_UPDATE","d":{"user_id":"10","channel_id":null,"guild_id":"1"}}"#,
+    );
+    assert_eq!(
+        eval("astral.voice-test", "return tostring(astral.voice.state())"),
+        "nil"
+    );
+    assert_eq!(
+        eval(
+            "astral.voice-test",
+            "return table.concat(astral.state.events, ',')"
+        ),
+        "state:10:5,speaking:11:true,speaking:11:false,state:10:nil"
+    );
+    assert_eq!(
+        eval(
+            "astral.voice-denied",
+            "return tostring(astral.state.denied)"
+        ),
+        "true"
+    );
+    stop_host();
+}
+
 fn ai_generation_takes_a_schema_and_tools(work: &Path) {
     let root = work.join("ai-host");
     plugin(
@@ -4260,6 +4326,7 @@ fn lua_host_scenarios() {
     translations_resolve_signed_string_ids(&work);
     platform_names_the_running_platform(&work);
     revoked_permissions_take_effect_on_restart(&work);
+    voice_tracks_states_and_speaking(&work);
     ai_generation_takes_a_schema_and_tools(&work);
     enums_build_on_first_use(&work);
     internal_plugins_stay_on(&work);

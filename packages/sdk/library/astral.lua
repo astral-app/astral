@@ -137,6 +137,8 @@ local Event = {
 	GatewaySend = "gateway.send",
 	VoiceGatewaySend = "voice_gateway.send",
 	VoiceGatewayReceive = "voice_gateway.receive",
+	VoiceState = "voice.state",
+	VoiceSpeaking = "voice.speaking",
 	NotificationReply = "notification.reply",
 	StickerPick = "picker.sticker",
 	EmojiPick = "picker.emoji",
@@ -816,6 +818,32 @@ function astral.i18n.discord(key, values) end
 ---@field intensity? number 0 to 1, default 1
 ---@field sharpness? number 0 (round) to 1 (crisp), default 0.5
 ---@field duration? number milliseconds of continuous vibration; leave out for a tap
+
+---@class astral.VoiceState
+---@field user_id string
+---@field channel_id string
+---@field guild_id? string
+---@field self_mute boolean
+---@field self_deaf boolean
+---@field self_video boolean
+---@field self_stream boolean
+---@field mute boolean
+---@field deaf boolean
+---@field suppress boolean
+---@field speaking? boolean set by `astral.voice.members`
+---@field me? boolean whether this is the signed-in user
+
+astral.voice = {}
+---Your own voice state, or `nil` outside voice. Needs `discord.voice`; API 0.5.0.
+---@return astral.VoiceState?
+function astral.voice.state() end
+---Everyone in a voice channel, your own by default, with `speaking` and `me`. Needs `discord.voice`; API 0.5.0.
+---@param channel_id? string
+---@return astral.VoiceState[]
+function astral.voice.members(channel_id) end
+---The user IDs speaking in your call right now. Needs `discord.voice`; API 0.5.0.
+---@return string[]
+function astral.voice.speaking() end
 
 astral.haptics = {}
 ---Plays up to 64 haptic events within 10 seconds: Core Haptics on iOS, a vibration waveform on Android, where sharpness is ignored. Needs `ui.haptics`; API 0.3.0.
@@ -1636,6 +1664,8 @@ astral.events = {}
 ---`astral.Event.VoiceGatewaySend` (needs `gateway.send`, API 0.5.0) gets each frame Discord sends to a voice server, its own call's or a Go Live stream's, as an `astral.GatewayFrame`, or only the opcodes in `types` ("1", "12");
 ---identify (op 0) and resume (op 7) never reach it. Return `false` to drop the frame or a table to replace its data, such as the codecs of select protocol (op 1).
 ---`astral.Event.VoiceGatewayReceive` (needs `gateway.send`, API 0.5.0) gets each frame a voice server sends, such as the session description (op 4) naming the codecs in use. Return a table to replace its data; frames cannot be dropped.
+---`astral.Event.VoiceState` (needs `discord.voice`, API 0.5.0) gets an `astral.VoiceState` whenever anyone joins, leaves or changes their state in voice; leaving sends only `user_id` and `me`.
+---`astral.Event.VoiceSpeaking` (needs `discord.voice`, API 0.5.0) gets `{ user_id, speaking, me }` when someone in your call starts or stops speaking.
 ---`astral.Event.AudioPlayback` (needs `audio`, API 0.1.33) gets `{ state = "start"|"pause"|"stop"|"finish", id, url, title }` for Discord's voice message player.
 ---`astral.Event.SoundPlay` (needs `audio`, API 0.2.0) gets `{ sound }` before Discord plays one of its own sounds, such as `message1`; returning `false` silences it.
 ---`astral.Event.BackgroundRefresh` (needs `background`, API 0.2.0) fires when the system wakes Discord for background work: Discord's background sync job on Android, a BGAppRefreshTask in the sideloaded iOS app. astral refreshes the catalog and installs addon updates in the same slot, which lasts about 25 seconds.

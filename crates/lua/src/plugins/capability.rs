@@ -46,6 +46,7 @@ capabilities! {
     DiscordPermissions = "discord.permissions", "ASTRAL_PERMISSION_DISCORD_PERMISSIONS", "res://ic_mana_shield";
     DiscordMessages = "discord.messages", "ASTRAL_PERMISSION_DISCORD_MESSAGES", "res://ic_mana_chat";
     DiscordMessagesContent = "discord.messages.content", "ASTRAL_PERMISSION_DISCORD_MESSAGES_CONTENT", "res://ic_mana_chat";
+    DiscordVoice = "discord.voice", "ASTRAL_PERMISSION_DISCORD_VOICE", "res://ic_mana_microphone";
     DiscordApi = "discord.api", "ASTRAL_PERMISSION_DISCORD_API", "res://ic_mana_shield";
     DiscordMessagesSend = "discord.messages.send", "ASTRAL_PERMISSION_DISCORD_MESSAGES_SEND", "res://ic_mana_chat";
     MessagesDisplay = "messages.display", "ASTRAL_PERMISSION_MESSAGES_DISPLAY", "res://ic_mana_chat";

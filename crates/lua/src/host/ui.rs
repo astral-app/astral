@@ -2240,6 +2240,7 @@ pub const fn event_permission(event: Event) -> Capability {
             Capability::UiNavigate
         }
         Event::AudioPlayback | Event::SoundPlay => Capability::Audio,
+        Event::VoiceState | Event::VoiceSpeaking => Capability::DiscordVoice,
         Event::ShareReceive => Capability::ShareReceive,
         Event::BackgroundRefresh => Capability::Background,
     }
