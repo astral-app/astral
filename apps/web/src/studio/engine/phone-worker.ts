@@ -7,6 +7,7 @@ import {
 	exchange,
 	exchangeNow,
 	relayAs,
+	shapeAnswersWith,
 	type HttpOptions,
 	type PhoneNetwork,
 } from './phone-http';
@@ -384,6 +385,7 @@ async function boot({
 	const module = await WebAssembly.compileStreaming(fetch(url));
 
 	engine = await createPluto(module, (line) => post({ event: 'line', line }), files, answer);
+	shapeAnswersWith((raw) => phone().tool<JsonValue>('net_answer', JSON.stringify(raw)));
 
 	if (har) {
 		run('phone_har', { kind: 'load', har });

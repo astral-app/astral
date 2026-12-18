@@ -5,9 +5,9 @@ use std::time::Duration;
 
 use serde_json::{Map, Value, json};
 
-const MAX_RESPONSE_BYTES: u64 = 1 << 20;
+use crate::http_answer::{DEFAULT_TIMEOUT_MS, MAX_RESPONSE_BYTES, failure};
+
 const MAX_FETCH_BYTES: u64 = 32 << 20;
-const DEFAULT_TIMEOUT_MS: u64 = 15_000;
 const FETCH_TIMEOUT_MS: u64 = 20_000;
 const MAX_HEADERS: usize = 64;
 const MAX_HEADER_VALUE: usize = 8_192;
@@ -140,10 +140,6 @@ fn response_headers(response: &ureq::http::Response<ureq::Body>) -> Value {
     )
 }
 
-fn failure(url: &str, error: &str) -> Value {
-    json!({ "status": 0, "ok": false, "url": url, "headers": {}, "body": "", "error": error })
-}
-
 struct Prepared {
     url: String,
     timeout: Duration,
@@ -267,27 +263,8 @@ fn result_value(
     protocol: &str,
 ) -> Value {
     let (body, too_large) = read;
-    let mut result = json!({
-        "status": status,
-        "ok": (200..300).contains(&status) && !too_large,
-        "url": url,
-        "headers": headers,
-        "protocol": protocol,
-    });
 
-    match String::from_utf8(body) {
-        Ok(text) => result["body"] = json!(text),
-        Err(error) => {
-            result["body"] = json!("");
-            result["body_base64"] = json!(astral_base::base64::encode_base64(error.as_bytes()));
-        }
-    }
-
-    if too_large {
-        result["error"] = json!("response body exceeds 1 MiB");
-    }
-
-    result
+    crate::http_answer::shaped(url, status, headers, body, too_large, protocol)
 }
 
 fn retriable(method: &ureq::http::Method) -> bool {

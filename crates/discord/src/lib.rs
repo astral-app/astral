@@ -22,6 +22,7 @@ pub mod resolver;
 #[path = "http_off.rs"]
 pub mod http;
 
+pub mod http_answer;
 pub mod identity;
 pub mod multipart;
 pub mod policy;

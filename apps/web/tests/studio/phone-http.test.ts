@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 
-import { exchange, exchangeNow, relayAs } from '~/studio/engine/phone-http';
+import { exchange, exchangeNow, relayAs, shapeAnswersWith } from '~/studio/engine/phone-http';
+import type { JsonObject } from '~/server/sync';
 
 const RELAY = 'https://api.astral.llc/v1/studio/relay';
 const realFetch = globalThis.fetch;
@@ -9,6 +10,15 @@ const signal = new AbortController().signal;
 let sent: { url: string; asked: Record<string, unknown> | null }[] = [];
 let relayedHosts: string[] = [];
 let allowsPages = false;
+
+function shapedAsCore(answer: JsonObject): JsonObject {
+	const { error, body_base64: body, ...rest } = answer;
+	const status = Number(rest.status ?? 0);
+
+	return error
+		? { ...rest, status: 0, ok: false, headers: {}, body: '', error }
+		: { ...rest, ok: status >= 200 && status < 300, body: atob(String(body ?? '')) };
+}
 
 function answered(): Response {
 	const answer = { status: 200, url: 'https://final.example/', headers: { 'x-kind': 'relayed' } };
@@ -19,6 +29,7 @@ function answered(): Response {
 }
 
 beforeEach(() => {
+	shapeAnswersWith(shapedAsCore);
 	sent = [];
 	relayedHosts = [];
 	allowsPages = false;
