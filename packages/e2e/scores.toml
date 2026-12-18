@@ -15,7 +15,7 @@ discord = 100.0
 [plugin-settings]
 astral = 100.0
 astral-android = 100.0
-discord = 99.82
+discord = 100.0
 discord-android = 100.0
 
 [plugin-sheet]
@@ -32,7 +32,7 @@ discord = 100.0
 [settings]
 astral = 100.0
 astral-android = 100.0
-discord = 99.82
+discord = 100.0
 discord-android = 100.0
 
 [settings-privacy]
@@ -45,4 +45,4 @@ discord-android = 100.0
 
 [theme-editor]
 astral = 100.0
-discord = 99.82
+discord = 100.0
