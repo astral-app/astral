@@ -2358,3 +2358,21 @@ fn a_badge_tile_opens_its_detail_sheet() {
     run.tick();
     assert_eq!(run.frame().route, "badges.detail.gifting");
 }
+
+#[test]
+fn removing_my_reaction_from_the_reactors_sheet_drops_it() {
+    let mut run = start(None, "usual");
+    say(&mut run, "look at this");
+    hold(&mut run, "look at this");
+    run.tap("message.actions.quick_reaction:unicode:1f389");
+    let pill = labelled(&run, "🎉, 1 reactions, press to unreact");
+    assert!(run.simulator.touch(&[pill], Touch::Hold));
+    run.tick();
+    let remove = labelled(&run, "Remove");
+
+    assert!(run.simulator.touch(&[remove], Touch::Tap));
+    run.tick();
+    run.simulator.back();
+    run.tick();
+    assert!(!run.shows("press to unreact"));
+}
