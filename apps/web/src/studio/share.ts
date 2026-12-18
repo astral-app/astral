@@ -10,6 +10,7 @@ export type Shared = {
 };
 
 const PREFIX = '#p=';
+const PHONE_PATH = '/studio/phone';
 
 /**
  * Whether a URL hash holds a shared addon.
@@ -64,6 +65,15 @@ export async function sharedLink(shared: Shared, path = location.pathname): Prom
 	);
 
 	return `${location.origin}${path}${PREFIX}${toBase64Url(packed)}`;
+}
+
+/**
+ * A link that opens an addon on a phone's browser, in the simulator alone.
+ * @param shared The addon.
+ * @returns The link, on this page's own origin.
+ */
+export function phoneLink(shared: Shared): Promise<string> {
+	return sharedLink(shared, PHONE_PATH);
 }
 
 /**

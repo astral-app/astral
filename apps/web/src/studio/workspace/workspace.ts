@@ -6,7 +6,7 @@ import { manifestProblems, parseToml } from '~/studio/engine/tools';
 import { download, slug, zip } from '~/studio/export';
 import { examples } from '~/studio/examples';
 import { fetchText, type Session } from '~/studio/session';
-import { readShared, sharedLink } from '~/studio/share';
+import { phoneLink, readShared, sharedLink, type Shared } from '~/studio/share';
 import { edit } from '~/studio/builders/editable';
 import { VISUAL_KINDS, type Studio, type VisualKind } from '~/studio/studio';
 
@@ -785,20 +785,37 @@ export class Workspace {
 	 * @param open Where the addon lives, or null for a draft.
 	 */
 	async shareAddon(open: OpenAddon | null) {
-		const content = await this.contentOf(open);
+		const shared = await this.sharedOf(open);
 
-		if (!content) {
+		if (!shared) {
 			return;
 		}
 
-		const link = await sharedLink({
-			title: content.name,
-			kind: content.kind,
-			source: content.source,
-			positions: content.positions,
-		});
+		await navigator.clipboard.writeText(await sharedLink(shared));
+	}
 
-		await navigator.clipboard.writeText(link);
+	/**
+	 * A link that runs an addon in a phone's browser, for a QR code.
+	 * @param open Where the addon lives, or null for a draft.
+	 * @returns The link, or undefined when the addon can't be read.
+	 */
+	async phoneLink(open: OpenAddon | null): Promise<string | undefined> {
+		const shared = await this.sharedOf(open);
+
+		return shared && phoneLink(shared);
+	}
+
+	private async sharedOf(open: OpenAddon | null): Promise<Shared | undefined> {
+		const content = await this.contentOf(open);
+
+		return (
+			content && {
+				title: content.name,
+				kind: content.kind,
+				source: content.source,
+				positions: content.positions,
+			}
+		);
 	}
 
 	/**
