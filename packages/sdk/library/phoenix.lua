@@ -22,7 +22,7 @@
 ---@field accessibilityBlurred? any
 ---@field accessibilityBusy? any
 ---@field accessibilityChecked? boolean seen on view
----@field accessibilityClipsBounds? any
+---@field accessibilityClipsBounds? boolean seen on view
 ---@field accessibilityDisabled? boolean seen on stack, view
 ---@field accessibilityDisabledNoClick? any
 ---@field accessibilityEscape? any
@@ -150,7 +150,7 @@
 ---@field backPreview? any
 ---@field backdrop? any
 ---@field backdropBlur? any
----@field background? string seen on image, list, popover, sheet, stack, text, view
+---@field background? string seen on image, list, navigator, popover, sheet, stack, text, view
 ---@field backgroundGradient? table seen on stack, view
 ---@field backgroundGradientAxis? string seen on stack, view
 ---@field backgroundInsetY? any
@@ -199,7 +199,7 @@
 ---@field cameraZoomSlot? any
 ---@field cancelLabel? any
 ---@field cancels? any
----@field cardOverlay? any
+---@field cardOverlay? boolean seen on navigator
 ---@field cardPress? any
 ---@field caretBottom? any
 ---@field caretHidden? any
@@ -531,7 +531,7 @@
 ---@field loop? any
 ---@field loopPass? any
 ---@field looping? boolean seen on player
----@field maintainVisibleContentPosition? any
+---@field maintainVisibleContentPosition? boolean seen on scroll
 ---@field mana? boolean seen on sheet
 ---@field margin? table seen on flow, hscroll, image, input, scroll, stack, swipeFill, text, view
 ---@field marginAuto? any
@@ -547,7 +547,7 @@
 ---@field maxLines? number seen on text
 ---@field maxStart? any
 ---@field maxTrackTint? string seen on slider
----@field maxWidth? number|string seen on view
+---@field maxWidth? number|string seen on text, view
 ---@field maxZoom? any
 ---@field measureFontPadding? any
 ---@field measuresTextAlone? any
