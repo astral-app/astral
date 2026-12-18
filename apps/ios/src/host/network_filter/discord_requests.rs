@@ -130,6 +130,10 @@ fn send_discord_request(identifier: u64, method: &str, path: &str, body: &str) {
         .and_then(|base| NSURL::URLWithString(&ns_string(&format!("{base}{path}"))));
 
     let (Some(template), Some(url)) = (template, url) else {
+        if app::discord::send_direct(identifier, method, path, body) {
+            return;
+        }
+
         global(DispatchQoS::Default, move || {
             complete_discord_request(
                 identifier,

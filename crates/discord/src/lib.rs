@@ -27,6 +27,7 @@ pub mod identity;
 pub mod multipart;
 pub mod policy;
 pub mod protobuf;
+pub mod session_credentials;
 pub mod settings_override;
 pub mod sink;
 pub mod status;

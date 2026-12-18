@@ -8,7 +8,7 @@ pub mod debug;
 mod dev;
 pub mod dev_relay;
 pub mod dev_server;
-mod discord;
+pub mod discord;
 pub mod exchange;
 mod ffi;
 pub mod fonts;
@@ -875,11 +875,7 @@ pub fn complete_request(completed: CompletedRequest) {
         response["error"] = json!(error);
     }
 
-    if completed.request == cloud::account::AUTHORIZE {
-        return cloud::account::authorized(&response);
-    }
-
-    lua_host::complete_network_request(completed.request, &response);
+    complete_network_value(completed.request, &response);
 }
 
 pub fn sheet_event(sheet: u64, action: String, value: String, closed: bool) {
@@ -1415,7 +1411,19 @@ pub fn complete_network_request(request: u64, response: &str) {
 
     let parsed: Value = serde_json::from_str(response)
         .unwrap_or_else(|_| json!({ "error": "unreadable response" }));
-    lua_host::complete_network_request(request, &parsed);
+    complete_network_value(request, &parsed);
+}
+
+pub fn complete_network_value(request: u64, response: &Value) {
+    if request == 0 {
+        return;
+    }
+
+    if request == cloud::account::AUTHORIZE {
+        return cloud::account::authorized(response);
+    }
+
+    lua_host::complete_network_request(request, response);
 }
 
 pub fn set_menu_message(channel: u64, message: u64) {

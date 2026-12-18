@@ -157,6 +157,7 @@ pub fn process_outgoing_gateway(message: &[u8]) -> Option<String> {
     let mut frame: Value = serde_json::from_slice(message)
         .ok()
         .filter(Value::is_object)?;
+    astral_discord::session_credentials::remember_from_frame(&frame);
     let op = frame.get("op").and_then(Value::as_i64)?;
 
     match op {

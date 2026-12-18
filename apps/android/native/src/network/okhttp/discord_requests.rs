@@ -206,6 +206,25 @@ fn not_ready(request: u64) -> CompletedRequest {
     }
 }
 
+fn direct(request: u64, method: &str, path: &str, body: &str) -> CompletedRequest {
+    let Some(answer) = app::discord::perform_direct(method, path, body) else {
+        return not_ready(request);
+    };
+
+    let text = |field: &str| answer[field].as_str().unwrap_or_default().to_owned();
+
+    CompletedRequest {
+        request,
+        status: answer["status"].as_i64().unwrap_or_default(),
+        ok: answer["ok"].as_bool().unwrap_or_default(),
+        url: text("url"),
+        headers: answer["headers"].to_string(),
+        body: text("body"),
+        body_base64: answer["body_base64"].as_str().map(str::to_owned),
+        error: answer["error"].as_str().map(str::to_owned),
+    }
+}
+
 fn discord_request(
     vm: &JavaVM,
     request: u64,
@@ -224,7 +243,7 @@ fn discord_request(
         &format!("send Discord request {request}"),
         outcome,
     ) else {
-        return not_ready(request);
+        return direct(request, method, path, body);
     };
 
     CompletedRequest {
