@@ -18,6 +18,7 @@ mod axml;
 mod build_cache;
 mod changes;
 mod check;
+mod ci_run;
 mod compat_signatures;
 mod create_templates;
 mod dap;
