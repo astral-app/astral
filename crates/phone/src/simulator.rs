@@ -1809,6 +1809,7 @@ impl Simulator {
                 self.answers.insert(pages::AUDIT_CHIP, action);
             }
             Errand::EventPlace(place) => self.event_place = Some(place),
+            Errand::RemoveReaction => self.remove_reaction(),
             Errand::CopyText(text) => self.copy(text),
             Errand::Link(url) => self.effects.push(json!({ "kind": "open", "url": url })),
             Errand::Tooltip(text) => self
@@ -3239,6 +3240,24 @@ impl Simulator {
             .filter_map(|person| person["id"].as_str())
             .map(|id| self.client.shown_as(id))
             .collect();
+    }
+
+    fn remove_reaction(&mut self) {
+        let Some(message) = self.pressed.clone() else {
+            return;
+        };
+        let Some((emoji, true)) = self.reaction_at(&message, self.reaction) else {
+            return;
+        };
+        self.discord_request(
+            "DELETE",
+            &format!(
+                "/channels/{}/messages/{message}/reactions/{emoji}/@me",
+                self.channel
+            ),
+            &Value::Null,
+        );
+        self.show_reactors(self.reaction);
     }
 
     fn toggle_reaction(&mut self, message: &str, place: usize) {

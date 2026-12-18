@@ -72,6 +72,7 @@ pub enum Errand {
     Tooltip(String),
     ParentChannel,
     DropFilter(String),
+    RemoveReaction,
     Back,
 }
 
@@ -102,7 +103,7 @@ const CONFIRMS: [(&str, &str, Confirm); 5] = [
     ),
 ];
 const OPENS: [(&str, &str, &str); 1] = [("dm", "Options", "dm.details")];
-const PAGES: [(&str, &str, &str); 49] = [
+const PAGES: [(&str, &str, &str); 52] = [
     ("you", "Badge Directory", "badges.directory"),
     ("profile", "Badge Directory", "badges.directory"),
     ("profile.edit", "Badges", "badges.customize"),
@@ -186,6 +187,13 @@ const PAGES: [(&str, &str, &str); 49] = [
         "add-member",
         "server.channel.permissions.add",
     ),
+    ("forum.new", "forum-composer-tags", "forum.tags"),
+    (
+        "server.automod.rule",
+        "automod-keywords",
+        "server.automod.keywords",
+    ),
+    ("reactions", "Emoji Options", "emoji.details"),
     ("server.members", "Actions", "server.members.actions"),
     ("server.role.color", "Custom", "server.role.color.custom"),
     (
@@ -564,6 +572,13 @@ pub fn errand(route: &str, pressed: &Pressed<'_>) -> Option<Errand> {
             Some(Errand::AuditAction(name.trim_end_matches(", ").to_owned()))
         }
         ("server.automod.rule", "Copy AutoMod Rule ID") => Some(Errand::CopyText(RULE_ID)),
+        ("server.audit.user", name) if id.starts_with("audit-filter-") => {
+            Some(Errand::AuditAction(name.trim_end_matches(", ").to_owned()))
+        }
+        ("server.automod.action.block", _) if id == "automod-block-message-disable" => {
+            Some(Errand::Back)
+        }
+        ("reactions", "Remove") => Some(Errand::RemoveReaction),
         (EVENT, _) => matches!(id, "Voice Channel" | "Somewhere Else")
             .then(|| Errand::EventPlace(id.to_owned())),
         (MENU, name) => Some(Errand::ProfileMenu(match name {

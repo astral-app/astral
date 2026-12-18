@@ -1,4 +1,4 @@
-use crate::compose::{Composer, ME, all, children, named, of_kind, prop};
+use crate::compose::{Composer, ME, all, children, id_of, named, of_kind, prop};
 use crate::ink;
 use crate::node::{Node, node};
 use crate::snapshot::Message;
@@ -325,21 +325,49 @@ impl Composer<'_> {
         );
 
         let writing = self.writing();
+        let removable = shown
+            .mine
+            .then(|| {
+                all(list, &|node| node["props"]["rowActions"] == true)
+                    .first()
+                    .copied()
+            })
+            .flatten();
         let mut rows: Vec<Node> = self
             .view
             .reactors
             .iter()
+            .filter(|person| removable.is_none() || person.as_str() != ME)
             .map(|person| crate::reactions::person(&writing.person(person)))
             .collect();
+        let kept: Vec<i32> = removable.and_then(id_of).into_iter().collect();
         let unnamed = usize::try_from(shown.count)
             .unwrap_or_default()
-            .saturating_sub(rows.len());
+            .saturating_sub(rows.len() + kept.len());
 
         if unnamed > 0 {
             rows.push(crate::reactions::others(unnamed));
         }
 
-        self.fill(list, Vec::new(), &rows);
+        if let Some(row) = removable {
+            self.dress_own_reactor(row, &writing.person(ME));
+        }
+
+        self.fill(list, kept, &rows);
         self.update(Some(list), &[("footerRows", 0.into())]);
+    }
+
+    fn dress_own_reactor(&mut self, row: &Value, person: &crate::snapshot::Person) {
+        let name = of_kind(row, "text")
+            .into_iter()
+            .find(|text| text["props"]["fontSize"] == 16.0);
+        self.update(name, &[("text", person.name.clone().into())]);
+        let avatar = of_kind(row, "image")
+            .into_iter()
+            .find(|image| image["props"]["radius"] == 9999.0);
+        self.update(
+            avatar,
+            &[("uri", crate::message::avatar_uri(person).into())],
+        );
     }
 }

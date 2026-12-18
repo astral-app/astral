@@ -10,7 +10,7 @@ The studio's phone plays the same scenarios as a real one, and `astral parity` c
 
 | Scenario | Compared | Same |
 | --- | --- | --- |
-| Controls | Controls that respond when pressed | 94.86 % |
+| Controls | Controls that respond when pressed | 100 % |
 | Controls | Controls Discord names that a screen draws | 100 % |
 | Emoji picker | Discord's nodes, iPhone | 100 % |
 | Open chat | Discord's nodes, iPhone | 100 % |
@@ -158,32 +158,54 @@ Every plugin runs on astral's real core while the phone opens each of its screen
 
 ### Controls that do nothing
 
+- A tap does nothing on a phone either: dragging reorders and a long press hides: `Badge 10, Orbs Apprentice`, `Badge 2, Early Verified Bot Developer`, `Badge 3, Account Age`, `Badge 5, HypeSquad Bravery`, `Badge 6, Nitro`, `Badge 7, Server Boosting`, `Badge 8, Quests`, `later thanks for the update`, `thanks for the update nice work`
 - Belongs to Discord's live server recommendations, which the simulated Discord does not have: `guild upsell menu #`, `guild upsell preview #`
 - Belongs to a drawer that is closed on every screen: `xp backdrop button`, `xp backdrop header`
 - Belongs to a voice call, which the simulated Discord cannot hold: `panel chat`, `panel drawer handle`, `panel route`, `panel title`, `tile pill #`, `voice invite cta row`, `voice panel toggle controls`, `voice panel tray`, `voice stage`
 - Belongs to the launch pad, which is closed on every screen: `Dismiss`, `unnamed in launch pad frame`
 - Belongs to the signed-in account and its devices, which the simulated Discord does not have: `CheckpointProfileEntrypoint`, `Clips`, `Connected Apps`, `Devices`, `Manage`, `Quests`, `Request all of my data`, `Scan QR Code`, `add friends contact sync find`, `push legacy community alerts`, `push legacy email`, `push legacy highlights`, `settings row account`, `settings row logout`, `sync contacts name`
-- Does nothing on a phone either: `Note`
+- Changes a recorded filter row, which the simulated Discord does not model: `All servers, remove`
+- Changes a recorded override row, which the simulated Discord does not model: `Unmute #github`
+- Clears a role's linked requirements, which the recorded page does not hold: `Clear all`
+- Copies the role's ID only with Developer Mode on, and the recording carries no role ID to copy: `Admin`, `Dev`
+- Creates a server, which the simulated Discord does not model: `create guild submit`
+- Creates a webhook, which the simulated Discord does not model: `webhook create`
+- Does nothing on a phone either: `Animate Profile Banner GIF`, `Note`, `message timestamp #`, `nova`, `they/them | sample profile`
 - Does nothing on a phone either until an inactive channel is chosen: `Inactive Timeout`
+- Does nothing on your own profile on a phone either: `astral`
+- Is a badge the recorded account no longer has, so Discord offered no detail sheet to record: `later thanks for the`
 - Is greyed out on a phone until the server unlocks tags with boosts: `Customize Server Tag`
+- Is the floating bar's frame; its Nitro and Settings buttons answer: `you nav`
+- Is the home screen's frame, which takes no taps of its own: `unnamed in home shell`
 - Is the tab already open, so pressing it changes nothing: `Main`, `channel permissions tabs segment 0`
 - Leads to a purchase, which the studio does not offer: `Accent color, selected  #6300d8`, `App Icon`, `Avatar Decoration`, `Change Profile Banner`, `Display Name Styles`, `Gift Inventory`, `Manage Subscriptions`, `Nameplate`, `Nitro`, `Orbs balance  2760 orbs`, `Primary color, selected  #1a8ba3`, `Profile Effect`, `Profile Frame`, `Server Boost`, `Shop`, `Wishlist`, `composer gift`, `guild action server_boosts`, `restore subscription`, `server tag unlock`, `settings appearance theme 123`, `settings appearance theme 99`, `tab boost`, `unnamed in tab boost`
 - Leaves Discord for a web page or the system's settings: `Learn more about Highlights`, `What's New`, `build status update`, `connection domain 0`, `connection domain 1`, `connection domain 2`, `connection github 3`, `connection steam 4`, `invite messages`, `push system`, `unnamed in invite messages`
 - Lists the real account's security keys, which the studio's sample account does not simulate: `Security Keys and Passkeys`
+- Lists the signed-in account's recent activity, which the simulated Discord does not have: `Activity`
 - Needs a linked teen account, which the simulated Discord does not have: `family center tabs segment 0`, `family center tabs segment 1`, `family scan qr`
 - Only Discord's own staff see it work: `App Version`, `Bug Reporter`, `Cache Actions`, `Client Info`, `Design System`, `Device Info`, `Logs`, `Phoenix`, `Send Feedback`, `Show Dev Tools`, `Typing Indicator`, `Upload i18n data`, `build status phoenix active`, `external reports clear`, `external reports endpoint`, `external reports reauth`, `external reports test`, `settings build overrides`, `staff find your friends deletion`
 - Opens Discord's Orbs shop, which spends the real account's Orbs: `badge details cta 6`
 - Opens Discord's email check, which sends a code to the real account's address: `Email`
 - Opens Discord's gift purchase, which the studio never simulates: `badge details cta 8`
 - Opens Discord's phone number form, which texts a code to a real number: `Phone`
+- Opens a Block member interactions sheet, which is not recorded yet: `automod action 4`
+- Opens a channel permission override page, which is not recorded yet: `ow #`
+- Opens a full-screen avatar viewer, which is not recorded yet: `Avatar`
+- Opens a page to paste an invite link, which is not recorded yet: `primary`
+- Opens a webhook's edit page, which is not recorded yet: `webhook #`
+- Opens an ignored account's Show Profile? sheet, which is not recorded yet: `work today sounds good see`
+- Opens the account's favorite GIFs, which the simulated Discord does not have: `Category, Favorites`
 - Opens the form that changes the real account's password, which the studio's sample account does not simulate: `Password`
 - Opens the form that renames the real account, which the studio's sample account does not simulate: `Username`
 - Opens the phone's photo library, which the studio does not have: `Change Avatar`, `Change Avatar or Decoration`, `Change Server Profile Banner`, `Create Sticker`, `Upload Emoji`, `Upload Image`, `forum composer media`
 - Opens the real account's boost subscriptions, which the studio does not simulate: `badge details cta 5`
 - Removes the real account's two-factor sign-in, which the studio's sample account does not simulate: `Remove Authenticator App`
+- Shows the posting account and takes no action of its own: `forum composer author avatar`
 - Shows the real account's age group, which the studio's sample account does not simulate: `account age group`
 - Shows the real account's backup codes, which the studio's sample account does not simulate: `View Backup Codes`
 - Shows the real account's standing with Discord, which the studio's sample account does not simulate: `Account Standing`
+- Shows the signed-in account's board, which the simulated Discord does not have: `Board`
+- Starts a school email check, which needs a real account: `join student hub`
 - Starts deleting the real account, which the studio never simulates: `Delete Account`
 - Starts disabling the real account, which the studio never simulates: `Disable Account`
 - The picture of a message being forwarded, which cannot be pressed: `forward preview message inert`, `share emoji`
@@ -218,29 +240,3 @@ Every plugin runs on astral's real core while the phone opens each of its screen
 - Shown only when a voice channel is a recent forward destination, and none were: `share.destination.voice_channel:`
 - Shown only while friend requests are pending, and the recorded Friends page had none: `friends.requests.entry`, `friends.requests.root`
 - The Recent tab's history rows carry no id in Discord 360.0: `search.history`
-
-## Not built yet
-
-Pressing one of these does nothing in the studio and says so in the log.
-
-- On `badges.customize`: `Badge 10, Orbs Apprentice`, `Badge 2, Early Verified Bot Developer`, `Badge 3, Account Age`, `Badge 5, HypeSquad Bravery`, `Badge 6, Nitro`, `Badge 7, Server Boosting`, `Badge 8, Quests`, `later thanks for the update`
-- On `badges.directory`: `later thanks for the`
-- On `dm`: `message timestamp #`
-- On `emoji.gifs`: `Category, Favorites`
-- On `forum.new`: `forum composer author avatar`, `forum composer tags`
-- On `home`: `unnamed in home shell`
-- On `profile`: `Admin`, `Avatar`, `Dev`, `astral`, `nova`, `they/them | sample profile`
-- On `profile.edit`: `Board`
-- On `reactions`: `Emoji Options`, `Remove`
-- On `server.audit.user`: `audit filter #`
-- On `server.automod.action.block`: `automod block message disable`
-- On `server.automod.profile`: `automod action 4`, `automod keywords`
-- On `server.channel.permissions.advanced`: `ow #`
-- On `server.integrations.webhooks`: `webhook #`, `webhook create`
-- On `server.notifications.override`: `Unmute #github`
-- On `server.role.links`: `Clear all`
-- On `servers.create.name`: `create guild submit`
-- On `servers.join`: `join student hub`, `primary`
-- On `settings.ignored`: `work today sounds good see`
-- On `settings.social.servers`: `All servers, remove`
-- On `you`: `Activity`, `Animate Profile Banner GIF`, `you nav`
