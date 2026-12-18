@@ -34,6 +34,7 @@ pub mod sheet_text;
 pub mod sockets;
 pub mod spans;
 pub mod taps;
+pub mod test_globals;
 pub mod text_style;
 pub mod theme;
 pub mod timers;

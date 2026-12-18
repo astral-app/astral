@@ -6,7 +6,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use astral_core::lua::api::{self as lua, LuaState};
 use astral_core::lua::handle::Lua;
 use astral_core::lua::host::api::{Outcome, guarded};
-use astral_core::lua::host::{graphemes, regex};
+use astral_core::lua::host::graphemes;
 use astral_core::lua::sandbox::PLUTO_LIBRARIES;
 
 use astral_tools_build::repo;
@@ -21,26 +21,6 @@ const SECONDS_PER_DAY: i64 = 86_400;
 
 thread_local! {
     static STARTED: Instant = Instant::now();
-}
-
-unsafe extern "C" fn regex_new(state: *mut LuaState) -> c_int {
-    unsafe { guarded(state, regex::new) }
-}
-
-unsafe extern "C" fn regex_match(state: *mut LuaState) -> c_int {
-    unsafe { guarded(state, regex::match_text) }
-}
-
-unsafe extern "C" fn regex_search(state: *mut LuaState) -> c_int {
-    unsafe { guarded(state, regex::search) }
-}
-
-unsafe extern "C" fn regex_replace(state: *mut LuaState) -> c_int {
-    unsafe { guarded(state, regex::replace) }
-}
-
-unsafe extern "C" fn regex_substitute(state: *mut LuaState) -> c_int {
-    unsafe { guarded(state, regex::substitute_text) }
 }
 
 unsafe extern "C" fn read_file(state: *mut LuaState) -> c_int {
@@ -198,25 +178,7 @@ unsafe fn open_libraries(state: *mut LuaState) {
         }
     }
 
-    unsafe {
-        lua::new_table(state);
-
-        for (name, function) in [
-            ("new", regex_new as lua::CFunction),
-            ("match", regex_match),
-            ("search", regex_search),
-            ("replace", regex_replace),
-            ("substitute", regex_substitute),
-        ] {
-            set_function(state, name, function);
-        }
-
-        lua::lua_pushvalue(state, -1);
-        lua::set_field(state, -2, "__index");
-        lua::lua_pushvalue(state, -1);
-        lua::set_field(state, lua::REGISTRYINDEX, regex::REGISTRY_KEY);
-        lua::lua_setglobal(state, c"regex".as_ptr());
-    }
+    unsafe { astral_core::lua::host::test_globals::install(state) };
 }
 
 unsafe fn push_native(state: *mut LuaState) {

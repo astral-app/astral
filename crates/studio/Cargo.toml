@@ -51,6 +51,9 @@ optional = true
 version = "0.23"
 optional = true
 
+[dependencies.astral-lua]
+path = "../lua"
+
 [dependencies.astral-lsp]
 path = "../lsp"
 
