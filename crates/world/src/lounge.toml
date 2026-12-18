@@ -1,0 +1,332 @@
+complete = ["1580000000000001002", "1580000000000001001", "1580000000000001003"]
+
+[server]
+name = "Studio Lounge"
+members = 128
+online = 23
+community = true
+boost_tier = 0
+
+[[channels]]
+id = "1580000000000001000"
+name = "hangout"
+kind = "category"
+writable = false
+
+[[channels]]
+id = "1580000000000001001"
+name = "announcements"
+kind = "announcement"
+parent = "1580000000000001000"
+writable = false
+
+[[channels]]
+id = "1580000000000001002"
+name = "chat"
+kind = "text"
+parent = "1580000000000001000"
+topic = "Talk about anything."
+writable = true
+
+[[channels]]
+id = "1580000000000001003"
+name = "showcase"
+kind = "text"
+parent = "1580000000000001000"
+writable = true
+
+[[channels]]
+id = "1580000000000001005"
+name = "help"
+kind = "forum"
+parent = "1580000000000001000"
+topic = "Say what you tried, which version you are on and what happened instead."
+writable = true
+
+[[channels.tags]]
+id = "1580000000000002001"
+name = "Plugins"
+emoji = "🧩"
+
+[[channels.tags]]
+id = "1580000000000002002"
+name = "Themes"
+emoji = "🎨"
+
+[[channels.tags]]
+id = "1580000000000002003"
+name = "Solved"
+emoji = "✅"
+
+[[channels]]
+id = "1580000000000001004"
+name = "Lounge"
+kind = "voice"
+parent = "1580000000000001000"
+writable = false
+
+[people]
+
+[people.1300000000015000101]
+name = "Juniper"
+username = "juniper"
+color = "#58cd78"
+
+[people.1300000000015000101.group]
+name = "Staff"
+position = 19
+
+[people.1300000000010000102]
+name = "Marlow"
+username = "marlow"
+color = "#a9c9ff"
+
+[people.1300000000010000102.group]
+name = "Helper"
+position = 12
+
+[people.1300000000020000103]
+name = "Sol"
+username = "sol.dev"
+
+[people.1300000000030000104]
+name = "Beacon"
+username = "Beacon"
+bot = true
+verified = true
+
+[people.me]
+name = "Nova"
+username = "nova"
+
+[roles]
+
+[roles.1580000000000002000]
+name = "Testers"
+color = "#f1c40f"
+
+[messages]
+
+[[messages.1580000000000001002]]
+id = "1582215620198400000"
+author = "1300000000015000101"
+content = "Morning everyone 👋"
+
+[[messages.1580000000000001002]]
+id = "1582216375173120001"
+author = "1300000000010000102"
+content = "morning! the new build looks **great**"
+
+[[messages.1580000000000001002.reactions]]
+emoji = "🎉"
+count = 3
+
+[[messages.1580000000000001002]]
+id = "1582217885122560002"
+author = "1300000000020000103"
+content = "Has anyone tried the `press` hook yet?"
+
+[[messages.1580000000000001002]]
+id = "1582218388439040003"
+author = "1300000000010000102"
+content = "yes, works on both platforms"
+
+[messages.1580000000000001002.reply]
+author = "1300000000020000103"
+content = "Has anyone tried the `press` hook yet?"
+pinged = true
+
+[[messages.1580000000000001002]]
+id = "1582223169945600004"
+author = "1300000000030000104"
+content = ""
+
+[[messages.1580000000000001002.embeds]]
+kind = "rich"
+title = "Build 412 passed"
+description = "All **94** checks are green."
+color = "#23a55a"
+
+[[messages.1580000000000001002]]
+id = "1582226944819200005"
+author = "1300000000020000103"
+content = "<@1300000000015000101> can you pin that?"
+
+[[messages.1580000000000001002]]
+id = "1582227448135680006"
+author = "1300000000015000101"
+content = "done"
+edited = true
+
+[[messages.1580000000000001002]]
+id = "1582227699793920007"
+author = "1300000000015000101"
+content = "- first\n- second\n> quoted"
+
+[[messages.1580000000000001002]]
+id = "1582230971351040008"
+author = "me"
+content = "thanks!"
+
+[[messages.1580000000000001001]]
+id = "1582200520704000000"
+author = "1300000000015000101"
+content = "Welcome to the lounge."
+
+[[messages.1580000000000001003]]
+id = "1582228203110400000"
+author = "1300000000020000103"
+content = "my first addon"
+
+[[messages.1582100000000000001]]
+id = "1582100000000000001"
+author = "1300000000020000103"
+content = "I never use the gift button in the composer. Is there an addon that hides it, or do I write one myself?"
+
+[[messages.1582100000000000001]]
+id = "1582101200000000001"
+author = "1300000000010000102"
+content = "You can do it in a few lines, `astral.ui.hide` takes the button's name."
+
+[[messages.1582100000000000001]]
+id = "1582102400000000001"
+author = "1300000000020000103"
+content = "That worked, thank you!"
+
+[messages.1582100000000000001.reply]
+author = "1300000000010000102"
+content = "You can do it in a few lines, `astral.ui.hide` takes the button's name."
+pinged = true
+
+[[messages.1582180000000000002]]
+id = "1582180000000000002"
+author = "1300000000015000101"
+content = "My theme is back to the defaults every time I restart Discord. **Version:** 0.19\n**Phone:** iPhone 15"
+
+[[messages.1582180000000000002]]
+id = "1582181200000000001"
+author = "1300000000010000102"
+content = "Does it also happen with the other addons turned off?"
+
+[[messages.1582180000000000002]]
+id = "1582182400000000001"
+author = "1300000000015000101"
+content = "No, only with two themes on at once."
+
+[[messages.1582180000000000002]]
+id = "1582183600000000001"
+author = "1300000000010000102"
+content = "Found it, the fix is in the next version."
+
+[[messages.1578000000000000003]]
+id = "1578000000000000003"
+author = "1300000000010000102"
+content = "Post the addons you use every day and say why."
+
+[[messages.1578000000000000003]]
+id = "1578001200000000001"
+author = "1300000000015000101"
+content = "Reader mode for me."
+
+[[messages.1578000000000000003]]
+id = "1578002400000000001"
+author = "1300000000020000103"
+content = "Message logger, easily."
+
+[[threads]]
+id = "1582100000000000001"
+applied = ["1580000000000002001"]
+name = "How do I hide the gift button?"
+kind = "post"
+parent = "1580000000000001005"
+writable = true
+owner = "1300000000020000103"
+count = 2
+followed = false
+
+[[threads]]
+id = "1582180000000000002"
+applied = ["1580000000000002002"]
+name = "Theme colours reset after a restart"
+kind = "post"
+parent = "1580000000000001005"
+writable = true
+owner = "1300000000015000101"
+count = 3
+followed = true
+
+[[threads]]
+id = "1578000000000000003"
+name = "Share your favourite addons"
+kind = "post"
+parent = "1580000000000001005"
+writable = true
+owner = "1300000000010000102"
+count = 2
+archived = true
+
+[[acquaintances]]
+id = "1300000000015000101"
+status = "online"
+
+[acquaintances.person]
+name = "Juniper"
+username = "juniper"
+
+[[acquaintances.messages]]
+minutes = 47
+mine = true
+content = "is the new theme ready to look at?"
+
+[[acquaintances.messages]]
+minutes = 35
+content = "almost, I'll send you the link tonight"
+
+[[acquaintances]]
+id = "1300000000020000103"
+status = "idle"
+
+[acquaintances.person]
+name = "Sol"
+username = "sol.dev"
+
+[[acquaintances.messages]]
+minutes = 1512
+content = "found a nice corner radius for the cards"
+
+[[acquaintances.messages]]
+minutes = 1507
+mine = true
+content = "oh that does look better :)"
+
+[[acquaintances]]
+id = "1300000000030000104"
+status = "online"
+bot = true
+
+[acquaintances.person]
+name = "Beacon"
+username = "Beacon"
+bot = true
+verified = true
+
+[[acquaintances.messages]]
+minutes = 4380
+content = "Your reminder: **water the plants**"
+
+[[acquaintances]]
+id = "1300000000010000102"
+status = "offline"
+
+[acquaintances.person]
+name = "Marlow"
+username = "marlow"
+
+[[acquaintances.messages]]
+minutes = 11530
+content = "thanks for the help earlier!"
+
+[[acquaintances.messages]]
+minutes = 11526
+mine = true
+content = "any time"

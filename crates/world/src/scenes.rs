@@ -200,8 +200,7 @@ fn locked(world: &mut World) {
 
 impl World {
     pub fn lounge(me: &str, face: Option<&Person>, now_ms: i64) -> World {
-        let snapshot: Snapshot =
-            serde_json::from_str(include_str!("lounge.json")).unwrap_or_default();
+        let snapshot: Snapshot = toml::from_str(include_str!("lounge.toml")).unwrap_or_default();
 
         World::mirroring(&snapshot, me, face, now_ms)
     }

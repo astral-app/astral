@@ -33,7 +33,7 @@ struct Said {
 impl World {
     pub(crate) fn befriend(&mut self) {
         let Known { acquaintances } =
-            serde_json::from_str(include_str!("lounge.json")).unwrap_or_default();
+            toml::from_str(include_str!("lounge.toml")).unwrap_or_default();
         let now = self.now_ms;
 
         for contact in acquaintances {
