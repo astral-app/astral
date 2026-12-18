@@ -160,6 +160,7 @@ const INPUT_EVENTS: &[&str] = &["changeText", "submit"];
 
 static OPEN: Mutex<BTreeMap<u64, Open>> = Mutex::new(BTreeMap::new());
 
+
 #[optimize(size)]
 fn open_sheets() -> MutexGuard<'static, BTreeMap<u64, Open>> {
     OPEN.lock().unwrap_or_else(PoisonError::into_inner)
@@ -1211,6 +1212,18 @@ static NEXT_CONFIRM: std::sync::atomic::AtomicU64 =
     std::sync::atomic::AtomicU64::new(CONFIRM_SHEETS);
 
 #[optimize(size)]
+fn confirm_text(spec: &Value, key: &str) -> String {
+    let Some(lines) = spec[key].as_array() else {
+        return text_field(spec, key).to_owned();
+    };
+
+    lines
+        .iter()
+        .filter_map(|line| line["text"].as_str().or_else(|| line.as_str()))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 fn confirm_spec(spec: &Value) -> Value {
     let mut items = Vec::new();
     let image = text_field(spec, "image");
@@ -1222,7 +1235,7 @@ fn confirm_spec(spec: &Value) -> Value {
     }
 
     for (key, color) in [("message", "primary"), ("details", "muted")] {
-        let text = text_field(spec, key);
+        let text = confirm_text(spec, key);
 
         if !text.is_empty() {
             items.push(serde_json::json!({ "type": "text", "text": text, "color": color, "align": "center" }));
