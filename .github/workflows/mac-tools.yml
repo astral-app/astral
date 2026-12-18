@@ -39,7 +39,7 @@ jobs:
 
       - name: Install zig, cargo-zigbuild and the macOS SDK
         run: |
-          python3 -m pip install --user ziglang==0.17.1 cargo-zigbuild==0.25.0
+          python3 -m pip install --user ziglang==0.15.2 cargo-zigbuild==0.25.0
           curl -fsSL "$MACOS_SDK_URL" -o "$RUNNER_TEMP/sdk.tar.xz"
           echo "$MACOS_SDK_SHA256  $RUNNER_TEMP/sdk.tar.xz" | sha256sum -c -
           tar -xJf "$RUNNER_TEMP/sdk.tar.xz" -C "$RUNNER_TEMP"
