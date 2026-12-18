@@ -37,6 +37,8 @@ Plugins marked **Libraries** exist to share code with other plugins. They stay o
 
 A plugin lists what it reads and does, such as `discord.messages` or `ui.notifications`. A call outside that list fails, and the plugin's page shows the full list before you install. The [permission reference](/docs/sdk/manifest-permissions) explains each one.
 
+Settings → astral → Plugin permissions lists every permission your installed plugins hold, grouped by permission, with a switch for each plugin. Turning one off restarts that plugin without it; calls that need it fail as if the plugin never asked, and the plugin's page marks it "Turned off".
+
 ## Unsigned Plugins
 
 Plugins from outside the marketplace stay off and are marked **unsigned**. They run only while **Developer mode** is on.
