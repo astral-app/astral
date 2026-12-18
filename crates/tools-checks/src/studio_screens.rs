@@ -482,3 +482,86 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     println!("{}", target.display());
     Ok(())
 }
+
+const IDENTIFIER_KEYS: [&str; 2] = ["accessibilityId", "testID"];
+
+fn identifiers(screen: &CapturedScreen) -> BTreeSet<String> {
+    let mut found = BTreeSet::new();
+
+    for batch in &screen.batches {
+        let mut collect = |key: &str, value: &[u8]| {
+            if IDENTIFIER_KEYS.contains(&key)
+                && let Ok(text) = std::str::from_utf8(value)
+            {
+                found.insert(text.to_owned());
+            }
+            None
+        };
+        astral_core::wire::transcode::map_strings(batch, &screen.properties, &mut collect);
+    }
+
+    found
+}
+
+fn named_properties(screen: &CapturedScreen) -> BTreeSet<String> {
+    screen.properties.iter().flatten().cloned().collect()
+}
+
+fn listed(label: &str, items: &BTreeSet<&String>) -> Option<String> {
+    (!items.is_empty()).then(|| {
+        let names: Vec<&str> = items.iter().map(|item| item.as_str()).collect();
+        format!("{label}: {}", names.join(", "))
+    })
+}
+
+pub fn changes(old: &CapturedScreen, new: &CapturedScreen) -> Vec<String> {
+    let (before, after) = (identifiers(old), identifiers(new));
+    let (old_props, new_props) = (named_properties(old), named_properties(new));
+    let mut found = Vec::new();
+
+    if old.batches.len() != new.batches.len() {
+        found.push(format!(
+            "batches: {} -> {}; check the cut points in crates/phone/src/routes.rs",
+            old.batches.len(),
+            new.batches.len()
+        ));
+    }
+
+    found.extend(listed("new ids", &after.difference(&before).collect()));
+    found.extend(listed("gone ids", &before.difference(&after).collect()));
+    found.extend(listed(
+        "new properties",
+        &new_props.difference(&old_props).collect(),
+    ));
+    found.extend(listed(
+        "gone properties",
+        &old_props.difference(&new_props).collect(),
+    ));
+    found
+}
+
+pub fn sanitized(capture: &Path) -> Result<CapturedScreen, String> {
+    let redactions = redactions()?;
+    let mut sanitizer = Sanitizer::new(redactions.pairs);
+    let screen = screen(capture, u64::MAX, &mut sanitizer, None)?;
+
+    match &sanitizer.leak {
+        Some(leak) => Err(format!(
+            "a private string survived sanitizing ({} characters)",
+            leak.len()
+        )),
+        None => Ok(screen),
+    }
+}
+
+pub fn committed(name: &str) -> Option<CapturedScreen> {
+    let path = repo::path(&SCREENS).join(format!("{name}.bin"));
+    astral_core::wire::capture::decode(&std::fs::read(path).ok()?).ok()
+}
+
+pub fn commit(name: &str, screen: &CapturedScreen) -> Result<PathBuf, String> {
+    let target = repo::path(&SCREENS).join(format!("{name}.bin"));
+    std::fs::write(&target, astral_core::wire::capture::encode(screen)?)
+        .map_err(|error| format!("{}: {error}", target.display()))?;
+    Ok(target)
+}

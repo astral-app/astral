@@ -37,6 +37,8 @@ use crate::suggest::{self, Asked};
 use crate::theme_choice::{self, AUTOMATIC, DARK};
 use crate::why::Why;
 
+const VOICE_CHANNEL: u64 = 2;
+const SIMULATED_VOICE_CHANNEL: &str = "1580000000000001004";
 const ASTRAL_NODES: std::ops::Range<i64> = 1_000_000_000..1_500_000_000;
 const CHANNEL_LINKS: [&str; 4] = [
     "https://discord.com/channels/",
@@ -180,7 +182,7 @@ fn show_slid(node: &mut Value, slid: &BTreeMap<i64, Slid>) {
 
 pub struct Simulator {
     phone: Phone,
-    server: World,
+    pub(crate) server: World,
     client: World,
     store: Store,
     library: Library,
@@ -246,7 +248,7 @@ pub struct Simulator {
     stale: bool,
     pages: usize,
     frames: Vec<Frame>,
-    effects: Vec<Value>,
+    pub(crate) effects: Vec<Value>,
     waiting: Vec<Waiting>,
     journal: Journal,
 }
@@ -3506,13 +3508,17 @@ impl Simulator {
         let user = command["user"].as_str().unwrap_or_default();
         let done = self.server.act(user, &guild, &channel, act)?;
         self.sync();
+        self.voice_frames(command, user);
 
         Ok(done)
     }
 
     pub fn gateway(&mut self, event: Value) {
         let name = event["t"].as_str().unwrap_or_default().to_owned();
-        self.note(Some(Cause::Gateway { event: name }));
+        self.note(Some(Cause::Gateway {
+            event: name,
+            data: event["d"].clone(),
+        }));
         self.arrive(event);
     }
 
@@ -3685,12 +3691,41 @@ impl Simulator {
         self.phone.dev(job)
     }
 
+    fn voice_channel(&self, shown: &Snapshot) -> String {
+        let server = self
+            .client
+            .channels
+            .get(&self.channel)
+            .map(|channel| &channel["guild_id"]);
+        let mut voice = self
+            .client
+            .channels
+            .values()
+            .filter(|channel| channel["type"] == VOICE_CHANNEL);
+        let raw = voice
+            .clone()
+            .find(|channel| Some(&channel["guild_id"]) == server)
+            .or_else(|| voice.next())
+            .and_then(|channel| channel["id"].as_str());
+
+        raw.or_else(|| {
+            shown
+                .channels
+                .iter()
+                .find(|channel| channel.kind == "voice")
+                .map(|channel| channel.id.as_str())
+        })
+        .unwrap_or(SIMULATED_VOICE_CHANNEL)
+        .to_owned()
+    }
+
     pub fn facts(&self) -> Value {
         let shown = self.client.snapshot();
 
         json!({
             "me": self.client.me,
             "channel": self.channel,
+            "voice": self.voice_channel(&shown),
             "server": self.client.channels.get(&self.channel).map(|channel| channel["guild_id"].clone()),
             "route": self.stack.last().map(|stop| stop.screen.route),
             "writable": shown.channel(&self.channel).is_some_and(|channel| channel.writable),

@@ -1,7 +1,6 @@
 import { ClientOnly, createFileRoute } from '@tanstack/solid-router';
-import { Loading, Show, lazy } from 'solid-js';
+import { Loading, lazy } from 'solid-js';
 
-import { DesktopNotice, createNarrowWindow } from '~/studio/desktop-notice';
 import { linkPreview } from '~/site/link-preview';
 
 const STUDIO_DESCRIPTION =
@@ -25,16 +24,13 @@ export const Route = createFileRoute('/studio')({
 });
 
 function StudioPage() {
-	const narrow = createNarrowWindow();
 	const fallback = <p class='pg-loading'>Loading…</p>;
 
 	return (
 		<ClientOnly fallback={fallback}>
-			<Show when={!narrow()} fallback={<DesktopNotice />}>
-				<Loading fallback={fallback}>
-					<StudioApp />
-				</Loading>
-			</Show>
+			<Loading fallback={fallback}>
+				<StudioApp />
+			</Loading>
 		</ClientOnly>
 	);
 }

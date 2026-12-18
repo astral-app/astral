@@ -46,6 +46,8 @@ pub enum Cause {
     Dismiss,
     Gateway {
         event: String,
+        #[serde(skip)]
+        data: Value,
     },
     Person {
         name: String,
@@ -97,7 +99,7 @@ pub struct Moment {
     pub at_ms: Option<f64>,
     pub cause: Cause,
     pub told: Vec<Value>,
-    activity: u64,
+    pub activity: u64,
     shot: Option<Arc<Shot>>,
 }
 

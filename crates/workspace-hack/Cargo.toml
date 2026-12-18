@@ -37,6 +37,7 @@ futures-sink = { version = "0.3" }
 futures-util = { version = "0.3", features = ["channel", "io", "sink"] }
 getrandom-6f8ce4dd05d13bba = { package = "getrandom", version = "0.2", default-features = false, features = ["std"] }
 getrandom-9fbad63c4bcf4a8f = { package = "getrandom", version = "0.4", default-features = false, features = ["std", "sys_rng", "wasm_js"] }
+gif = { version = "0.14" }
 hashbrown-9067fe90e8c1f593 = { package = "hashbrown", version = "0.17" }
 hashbrown-986da7b5efc2b80e = { package = "hashbrown", version = "0.16", features = ["serde"] }
 http = { version = "1" }
@@ -75,6 +76,7 @@ serde_json = { version = "1", features = ["preserve_order", "raw_value", "unboun
 sha2 = { version = "0.11", features = ["zeroize"] }
 signature = { version = "3", default-features = false, features = ["alloc", "digest", "rand_core"] }
 simd-adler32 = { version = "0.3" }
+skrifa = { version = "0.50" }
 smallvec = { version = "1", default-features = false, features = ["const_new", "serde", "union", "write"] }
 spki = { version = "0.8", default-features = false, features = ["pem", "std"] }
 stable_deref_trait = { version = "1", default-features = false, features = ["std"] }
@@ -137,6 +139,7 @@ futures-sink = { version = "0.3" }
 futures-util = { version = "0.3", features = ["channel", "io", "sink"] }
 getrandom-6f8ce4dd05d13bba = { package = "getrandom", version = "0.2", default-features = false, features = ["std"] }
 getrandom-9fbad63c4bcf4a8f = { package = "getrandom", version = "0.4", default-features = false, features = ["std", "sys_rng", "wasm_js"] }
+gif = { version = "0.14" }
 hashbrown-9067fe90e8c1f593 = { package = "hashbrown", version = "0.17" }
 hashbrown-986da7b5efc2b80e = { package = "hashbrown", version = "0.16", features = ["serde"] }
 http = { version = "1" }
@@ -175,6 +178,7 @@ serde_json = { version = "1", features = ["preserve_order", "raw_value", "unboun
 sha2 = { version = "0.11", features = ["zeroize"] }
 signature = { version = "3", default-features = false, features = ["alloc", "digest", "rand_core"] }
 simd-adler32 = { version = "0.3" }
+skrifa = { version = "0.50" }
 smallvec = { version = "1", default-features = false, features = ["const_new", "serde", "union", "write"] }
 spki = { version = "0.8", default-features = false, features = ["pem", "std"] }
 stable_deref_trait = { version = "1", default-features = false, features = ["std"] }

@@ -43,6 +43,33 @@ function isObject(value: JsonValue | undefined): value is JsonObject {
 }
 
 /**
+ * Sums what each stage of one addon cost in the phone.
+ * @param entries The recorded activity.
+ * @param plugin The addon's id.
+ * @returns Runs, total and worst milliseconds per stage.
+ */
+export function stageCosts(
+	entries: readonly ActivityEntry[],
+	plugin: string,
+): { stage: string; runs: number; total_ms: number; worst_ms: number }[] {
+	const costs = new Map<string, { stage: string; runs: number; total_ms: number; worst_ms: number }>();
+
+	for (const entry of entries) {
+		if (entry.kind !== 'run' || entry.plugin !== plugin) {
+			continue;
+		}
+
+		const cost = costs.get(entry.stage) ?? { stage: entry.stage, runs: 0, total_ms: 0, worst_ms: 0 };
+		cost.runs += entry.times;
+		cost.total_ms += entry.ms;
+		cost.worst_ms = Math.max(cost.worst_ms, entry.ms / Math.max(entry.times, 1));
+		costs.set(entry.stage, cost);
+	}
+
+	return [...costs.values()];
+}
+
+/**
  * Writes an API call the way an addon does.
  * @param call The recorded call.
  * @returns Its path and arguments.

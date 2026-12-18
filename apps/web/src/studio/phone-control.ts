@@ -27,11 +27,21 @@ export type PhoneAddon = {
 };
 
 /** Something the phone asks the person at it, which the studio shows over the screen. */
+export type ContrastFailure = {
+	node: number;
+	text: string;
+	foreground: string;
+	background: string;
+	ratio: number;
+	needed: number;
+};
+
 export type CrawledScreen = {
 	route: string;
 	opened: boolean;
 	errors: string[];
 	unsimulated: string[];
+	contrast: ContrastFailure[];
 };
 
 export type CrawlReport = { screens: CrawledScreen[] };
@@ -311,6 +321,20 @@ export class PhoneControl {
 	}
 
 	/**
+	 * Writes what happened as a plugin test: the gateway events replayed into a recording stand-in, and the calls the addon made after each.
+	 * @param from The moment to start after.
+	 * @returns Its text and the moments it cannot repeat.
+	 */
+	pluginTest(from: number): Promise<WrittenScenario> {
+		return this.phone.tool<WrittenScenario>('phone_journal', {
+			kind: 'plugin_test',
+			plugin: this.addonId,
+			from,
+			to: Number.MAX_SAFE_INTEGER,
+		});
+	}
+
+	/**
 	 * Does something as another person on the simulated Discord.
 	 * @param command Who does what.
 	 * @returns What came of it.
@@ -436,6 +460,14 @@ export class PhoneControl {
 	 */
 	crawl(): Promise<CrawlReport> {
 		return this.phone.tool<CrawlReport>('phone_crawl', null);
+	}
+
+	/**
+	 * Checks every text on the shown screen against WCAG contrast, over the backdrop it is drawn on.
+	 * @returns The text that is too faint to read.
+	 */
+	contrast(): Promise<ContrastFailure[]> {
+		return this.phone.tool<ContrastFailure[]>('phone_contrast', null);
 	}
 
 	/**
@@ -1014,6 +1046,9 @@ export class PhoneControl {
 				break;
 			case 'log':
 				this.logged(text('line'));
+				break;
+			case 'simulated':
+				this.note(text('line'));
 				break;
 			case 'unsupported':
 				this.doubt(text('name'));

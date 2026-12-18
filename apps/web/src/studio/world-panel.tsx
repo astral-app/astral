@@ -19,6 +19,7 @@ export type WorldFacts = {
 	me: string;
 	channel: string;
 	channels: { id: string; name: string }[];
+	voice?: string | null;
 	people: WorldPerson[];
 	messages: WorldMessage[];
 	roles?: { id: string; name: string }[];
@@ -68,7 +69,13 @@ export function WorldPanel(props: { control: PhoneControl }) {
 		setFacts(await props.control.world().catch(() => null));
 	}
 
-	async function act(kind: string, fields: Record<string, string | number> = {}, user = '') {
+	const voiceChannel = () => facts()?.voice ?? undefined;
+
+	async function act(
+		kind: string,
+		fields: Record<string, string | number | boolean> = {},
+		user = '',
+	) {
 		try {
 			const done = await props.control.act({
 				user: user || (person()?.id ?? ''),
@@ -238,6 +245,62 @@ export function WorldPanel(props: { control: PhoneControl }) {
 								Someone joins
 							</Button>
 						</form>
+						<Show when={voiceChannel()}>
+							{(voice) => (
+								<div class='console-row'>
+									<span class='console-muted'>Voice</span>
+									<Button
+										variant='secondary'
+										size='sm'
+										onClick={() => void act('voice', { voice: voice() })}
+									>
+										Join voice
+									</Button>
+									<Button
+										variant='secondary'
+										size='sm'
+										onClick={() => void act('voice', { voice: voice(), stream: true })}
+									>
+										Go Live
+									</Button>
+									<Button
+										variant='secondary'
+										size='sm'
+										onClick={() => void act('speak', { speaking: true })}
+									>
+										Speak
+									</Button>
+									<Button
+										variant='secondary'
+										size='sm'
+										onClick={() => void act('speak', { speaking: false })}
+									>
+										Go quiet
+									</Button>
+									<Button
+										variant='secondary'
+										size='sm'
+										onClick={() => void act('voice', { voice: '' })}
+									>
+										Leave voice
+									</Button>
+									<Button
+										variant='secondary'
+										size='sm'
+										title='Join as yourself and Go Live: sends select protocol through voice gateway hooks'
+										onClick={() =>
+											void act(
+												'voice',
+												{ voice: voice(), stream: true },
+												facts()?.me ?? '',
+											)
+										}
+									>
+										You call and Go Live
+									</Button>
+								</div>
+							)}
+						</Show>
 					</>
 				)}
 			</Show>

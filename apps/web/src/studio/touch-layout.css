@@ -1,0 +1,59 @@
+.pg[data-layout='touch'] .pg-main {
+	grid-template-columns: minmax(0, 1fr);
+	grid-template-areas: 'only';
+	transition: none;
+}
+
+.pg[data-layout='touch'] .pg-main > * {
+	grid-area: only;
+}
+
+.pg[data-layout='touch'] .splitter,
+.pg[data-layout='touch'] .pg-main > .ws-sidebar {
+	display: none;
+}
+
+.pg[data-layout='touch'] .pg-bar {
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+.pg[data-layout='touch'][data-touch-pane='phone'] .pg-column,
+.pg[data-layout='touch'][data-touch-pane='code'] .device,
+.pg[data-layout='touch'][data-touch-pane='console'] .device,
+.pg[data-layout='touch'][data-touch-pane='code'] .console,
+.pg[data-layout='touch'][data-touch-pane='console'] .pg-panel.editor {
+	display: none;
+}
+
+.pg[data-layout='touch'][data-touch-pane='console'] .console {
+	flex: 1;
+	height: auto;
+}
+
+.pg[data-layout='touch'] .pg-panel.editor {
+	flex: 1;
+}
+
+.pg-touch-tabs {
+	flex: none;
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: var(--s-1);
+	padding: var(--s-1) var(--s-2) calc(var(--s-1) + env(safe-area-inset-bottom));
+	border-top: 1px solid var(--line);
+	background: var(--pg-panel);
+}
+
+.pg-touch-tabs > button {
+	min-height: 44px;
+	border-radius: var(--r-sm);
+	color: var(--fg-3);
+	font: var(--pg-meta);
+	font-weight: 600;
+}
+
+.pg-touch-tabs > button[aria-pressed='true'] {
+	background: var(--wash);
+	color: var(--fg);
+}

@@ -846,12 +846,26 @@ fn capture(client: &Client, arguments: &[String]) -> Result<(), String> {
         return Err("usage: astral vphone capture [--seconds 30] <output directory>".into());
     };
 
-    let destination = PathBuf::from(destination);
     let seconds: u64 = flags
         .get("seconds")
         .parse()
         .map_err(|_| "--seconds takes a number")?;
-    std::fs::create_dir_all(&destination).map_err(|error| error.to_string())?;
+
+    capture_while(client, Path::new(destination), || {
+        println!(
+            "recording Phoenix's ViewWire batches for {seconds}s; use Discord on the vphone now"
+        );
+        std::thread::sleep(Duration::from_secs(seconds));
+        Ok(())
+    })
+}
+
+pub fn capture_while(
+    client: &Client,
+    destination: &Path,
+    work: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    std::fs::create_dir_all(destination).map_err(|error| error.to_string())?;
     let state = format!("{}/Documents/astral", client.discord_data_path()?);
     let marker = format!("{state}/capture-wire");
     vphone_ssh::run(
@@ -862,10 +876,7 @@ fn capture(client: &Client, arguments: &[String]) -> Result<(), String> {
     .map_err(|error| format!("turn on wire capture: {error}"))?;
     let result = (|| {
         client.restart_discord()?;
-        println!(
-            "recording Phoenix's ViewWire batches for {seconds}s; use Discord on the vphone now"
-        );
-        std::thread::sleep(Duration::from_secs(seconds));
+        work()?;
         let wire = format!("{state}/wire");
         let mut batches = Vec::new();
 
@@ -891,7 +902,7 @@ fn capture(client: &Client, arguments: &[String]) -> Result<(), String> {
             return Err("no batches were captured; is astral deployed on the vphone?".to_owned());
         }
 
-        let dump = summarise_batches(&batches, &destination)?;
+        let dump = summarise_batches(&batches, destination)?;
         let jsonl = destination.join("wire.jsonl");
         std::fs::write(&jsonl, dump).map_err(|error| error.to_string())?;
         println!("{} batches in {}", batches.len(), jsonl.display());

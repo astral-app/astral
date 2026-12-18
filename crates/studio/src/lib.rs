@@ -221,6 +221,18 @@ fn lint(input: &str) -> Result<Value, String> {
     ))
 }
 
+#[derive(Deserialize)]
+struct CostRequest {
+    source: String,
+    costs: Vec<astral_lint::costs::StageCost>,
+}
+
+fn cost_hints(input: &str) -> Result<Value, String> {
+    let request: CostRequest = read(input)?;
+    let hints = astral_lint::costs::cost_hints(&request.source, &request.costs);
+    Ok(Value::Array(hints.iter().map(Problem::to_json).collect()))
+}
+
 fn indent_of(input: &str) -> Result<Value, String> {
     let (before, line): (String, String) =
         serde_json::from_str(input).map_err(|error| error.to_string())?;
@@ -758,9 +770,16 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
         "indent_after" => Ok(Value::String(format::indent_after(input))),
         "indent_of" => indent_of(input),
         "lint" => lint(input),
+        "cost_hints" => cost_hints(input),
+        "selector_calls" => read::<selector::Clicked>(input).and_then(|clicked| json_value(&selector::calls(&clicked))),
         "highlight" => json_value(&highlight(input)),
         "text_measure" => text::measure(input),
         "text_wrap" => text::wrap(input),
+        "text_glyphs" => text::glyphs(input),
+        "glyph_field" => text::field(input),
+        "clip_start" => read(input).and_then(|start| clip::start(&start)),
+        "clip_frame" => read(input).and_then(|frame| clip::frame(&frame)),
+        "clip_finish" => clip::finish(),
         "parse" => parse_lua(input),
         "parse_expression" => syntax::parse_expression(input).and_then(|expression| {
             serde_json::to_value(expression).map_err(|error| error.to_string())
@@ -815,6 +834,8 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
         "phone_facts" => phone::facts(),
         #[cfg(feature = "preview")]
         "phone_crawl" => phone::crawl(input),
+        #[cfg(feature = "preview")]
+        "phone_contrast" => phone::contrast(),
         #[cfg(feature = "preview")]
         "net_answer" => phone::net_answer(input),
         #[cfg(feature = "preview")]
@@ -881,8 +902,10 @@ unsafe extern "C" fn studio_tool(name: *const c_char, input: *const c_char) -> *
 mod ask;
 #[cfg(feature = "bench")]
 mod bench;
+mod clip;
 #[cfg(feature = "preview")]
 mod phone;
 mod qr;
+mod selector;
 mod tap_macro;
 mod text;

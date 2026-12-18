@@ -100,7 +100,7 @@ pub fn write_scenario(journal: &Journal, name: &str, folder: &str, from: u64, to
                 missed.push(format!("slide {label}"));
             }
             Cause::Back { control: None } => missed.push("go back".to_owned()),
-            Cause::Gateway { event } => missed.push(format!("receive {event}")),
+            Cause::Gateway { event, .. } => missed.push(format!("receive {event}")),
             Cause::Person { name, deed } => missed.push(format!("{deed} by {name}")),
             _ => continue,
         }

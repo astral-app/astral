@@ -575,6 +575,7 @@ dependencies = [
  "astral-text",
  "base64 0.23.1",
  "cc",
+ "gif",
  "qrcode",
  "serde",
  "serde_json",
@@ -588,7 +589,7 @@ dependencies = [
  "icu_segmenter",
  "serde",
  "serde_json",
- "workspace-hack",
+ "skrifa",
  "wuff",
 ]
 
@@ -8411,6 +8412,7 @@ dependencies = [
  "futures-util",
  "getrandom 0.2.17",
  "getrandom 0.4.4",
+ "gif",
  "hashbrown 0.16.1",
  "hashbrown 0.17.2",
  "http",
@@ -8453,6 +8455,7 @@ dependencies = [
  "signature",
  "simd-adler32",
  "simdutf8",
+ "skrifa",
  "smallvec",
  "spki",
  "stable_deref_trait",

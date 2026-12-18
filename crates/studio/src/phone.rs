@@ -5,7 +5,9 @@ use astral_core::network::event_stream::Parser;
 use astral_core::network::http;
 use astral_core::support::base64::decode_base64;
 use astral_core::support::bridge::epoch_ms;
-use astral_phone::{Chaos, Har, Input, Setup, Simulator, write_scenario};
+use astral_phone::{
+    Chaos, Har, Input, ObservedCall, Setup, Simulator, write_plugin_test, write_scenario,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -281,6 +283,17 @@ pub fn crawl(input: &str) -> Result<Value, String> {
     with_phone(|simulator| simulator.crawl(now))
 }
 
+pub fn contrast() -> Result<Value, String> {
+    with_phone(|simulator| {
+        let failures = simulator
+            .phone()
+            .tree()
+            .map(|tree| astral_core::app::ui_audit::screen_contrast(&tree))
+            .unwrap_or_default();
+        json!(failures)
+    })
+}
+
 #[derive(Deserialize)]
 struct NetAnswer {
     url: String,
@@ -341,6 +354,23 @@ enum Recall {
         from: u64,
         to: u64,
     },
+    PluginTest {
+        plugin: String,
+        from: u64,
+        to: u64,
+    },
+}
+
+fn observed_calls() -> Vec<ObservedCall> {
+    let report = astral_core::lua::host::activity::handle(&json!({}));
+
+    report["entries"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|entry| entry["kind"] == "call")
+        .filter_map(|entry| serde_json::from_value(entry.clone()).ok())
+        .collect()
 }
 
 pub fn journal(input: &str) -> Result<Value, String> {
@@ -358,6 +388,15 @@ pub fn journal(input: &str) -> Result<Value, String> {
                 from,
                 to,
             } => json!(write_scenario(journal, &name, &folder, from, to)),
+            Recall::PluginTest { plugin, from, to } => {
+                json!(write_plugin_test(
+                    journal,
+                    &plugin,
+                    &observed_calls(),
+                    from,
+                    to
+                ))
+            }
         }
     })
 }

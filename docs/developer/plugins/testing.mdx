@@ -38,7 +38,7 @@ Generators: `property.integer(low, high)`, `property.text({ alphabet?, min?, max
 
 ## UI snapshots
 
-`snapshot(name, kind, spec)` records the sheet or toast spec a test caught (`kind` is `"sheet"` or `"toast"`). In this repository, `cargo astral test` renders each one through core's own Phoenix tree, the nodes the phone draws, and compares the outline with `tests/snapshots/<name>.snap`. A change fails the run with the first line that differs; rerun with `ASTRAL_UPDATE_SNAPSHOTS=1` to accept it. A new snapshot is written on the first local run and fails in CI until it is committed. `astral-dev test` accepts the call and skips the comparison.
+`snapshot(name, kind, spec)` records the sheet or toast spec a test caught (`kind` is `"sheet"` or `"toast"`). In this repository, `cargo astral test` renders each one through core's own Phoenix tree, the nodes the phone draws, and compares the outline with `tests/snapshots/<name>.snap`. A change fails the run with the first line that differs; rerun with `ASTRAL_UPDATE_SNAPSHOTS=1` to accept it. A new snapshot is written on the first local run and fails in CI until it is committed. Every committed snapshot needs a fresh frame: a `.snap` no test drew in the run is stale and fails it, and `ASTRAL_UPDATE_SNAPSHOTS=1` deletes it. `astral-dev test` accepts the call and skips the comparison.
 
 ```lua tests/my-plugin-test.lua
 local sheets = {}
