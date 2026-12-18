@@ -1,0 +1,106 @@
+import { cell } from '~/studio/cell';
+import type { Session } from '~/studio/session';
+
+export type ProfiledFunction = {
+	name: string;
+	chunk: string;
+	line: number;
+	self: number;
+	total: number;
+};
+
+export type HotLine = { chunk: string; line: number; samples: number };
+
+export type MemorySample = { at: number; plugin: string; bytes: number };
+
+export type InstrumentReport = {
+	samples: number;
+	functions: ProfiledFunction[];
+	lines: HotLine[];
+	coverage: Record<string, Record<string, number>>;
+	memory: MemorySample[];
+	error?: string;
+};
+
+const NO_LINES = new Map<number, number>();
+
+/** Samples where the addon spends its instructions, counts the lines that ran and follows each addon's Lua heap. */
+export class Instruments {
+	#running = cell(false);
+	#report = cell<InstrumentReport | undefined>(undefined);
+	#error = cell<string | undefined>(undefined);
+
+	/** @returns Whether the phone is measuring now. */
+	get running(): boolean {
+		return this.#running.get();
+	}
+
+	/** @returns What the last measurement found. */
+	get report(): InstrumentReport | undefined {
+		return this.#report.get();
+	}
+
+	/** @returns Why the last start or stop failed. */
+	get error(): string | undefined {
+		return this.#error.get();
+	}
+
+	/**
+	 * How often each line of a chunk ran in the last measurement.
+	 * @param chunk The chunk, the addon's id for its main.lua.
+	 * @returns Runs by line number.
+	 */
+	coverageOf(chunk: string): Map<number, number> {
+		const lines = this.report?.coverage[chunk];
+
+		return lines
+			? new Map(Object.entries(lines).map(([line, runs]) => [Number(line), runs]))
+			: NO_LINES;
+	}
+
+	/**
+	 * Starts measuring.
+	 * @param session The session whose phone to measure.
+	 * @param fromLaunch Restart the addon first, so its start-up code is measured too.
+	 */
+	async start(session: Session, fromLaunch: boolean) {
+		this.#error.set(undefined);
+
+		try {
+			const reply = await session.control.instrument<{ error?: string }>('start');
+
+			if (reply.error) {
+				throw new Error(reply.error);
+			}
+
+			this.#running.set(true);
+
+			if (fromLaunch) {
+				await session.control.reload();
+			}
+		} catch (error) {
+			this.#running.set(false);
+			this.#error.set((error as Error).message);
+		}
+	}
+
+	/**
+	 * Stops measuring and keeps what was found.
+	 * @param session The session being measured.
+	 */
+	async stop(session: Session) {
+		const report = await session.control
+			.instrument<InstrumentReport>('stop')
+			.catch((error: Error) => ({ error: error.message }) as InstrumentReport);
+
+		this.#running.set(false);
+		this.#error.set(report.error);
+		this.#report.set(report.error ? undefined : report);
+	}
+
+	/** Forgets the last measurement. */
+	clear() {
+		this.#report.set(undefined);
+		this.#error.set(undefined);
+	}
+}

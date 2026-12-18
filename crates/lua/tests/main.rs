@@ -6,6 +6,7 @@ mod error_boundary;
 mod freeze;
 mod gateway_event_kind;
 mod gateway_recording;
+mod instrument;
 mod lua_bridge;
 mod lua_debugger;
 mod lua_regex;

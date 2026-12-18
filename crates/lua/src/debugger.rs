@@ -71,6 +71,22 @@ impl DebugRecord {
     pub fn event(&self) -> c_int {
         self.event
     }
+
+    pub(crate) fn source_pointer(&self) -> *const c_char {
+        self.source
+    }
+
+    pub(crate) fn name_pointer(&self) -> *const c_char {
+        self.name
+    }
+
+    pub(crate) fn line_defined(&self) -> c_int {
+        self.linedefined
+    }
+
+    pub(crate) fn current_line(&self) -> c_int {
+        self.currentline
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]

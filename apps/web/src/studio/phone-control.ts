@@ -313,6 +313,22 @@ export class PhoneControl {
 		return body as T;
 	}
 
+	/** @returns The id of the addon the phone runs, which names its main.lua chunk. */
+	get addonId(): string {
+		return this.#id;
+	}
+
+	/**
+	 * Asks core's instruments: `start` begins sampling the stack, counting lines and following each heap, `stop` returns what they found.
+	 * @param command The command.
+	 * @returns Its answer.
+	 */
+	async instrument<T>(command: 'start' | 'stop'): Promise<T> {
+		const { body } = await this.phone.dev('POST', '/instrument', { command });
+
+		return body as T;
+	}
+
 	/**
 	 * Says which addon the phone runs.
 	 * @param addon Builds the addon's files as they are now.

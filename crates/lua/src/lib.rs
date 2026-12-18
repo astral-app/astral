@@ -12,6 +12,7 @@ pub mod debugger;
 pub mod enums;
 pub mod handle;
 pub mod host;
+pub mod instrument;
 pub mod json;
 pub mod platform_constants;
 pub mod plugins;

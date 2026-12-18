@@ -845,6 +845,7 @@
 	color: #23a55a;
 }
 
+
 .tests-result.failed strong,
 .tests-error {
 	color: #f23f43;
@@ -876,6 +877,30 @@
 .debugger-state h4 {
 	margin: 0 0 6px;
 	font-size: 12px;
+}
+
+.profile-row {
+	width: 100%;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.profile-row:disabled {
+	cursor: default;
+}
+
+.profile-spark {
+	flex: none;
+}
+
+.profile-spark polyline {
+	fill: none;
+	stroke: var(--accent);
+	stroke-width: 1.5;
 }
 
 .sdk-link {
