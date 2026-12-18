@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use astral_tree_sitter_pluto::{Span, errors, highlight, parse};
+use astral_lint::syntax::concrete::{Span, errors, highlight, parse};
 
 const PLUTO: &str = r#"local class Counter extends Base
 	static count = 0
@@ -61,7 +61,7 @@ fn sources(directory: &Path, found: &mut Vec<PathBuf>) {
 
 #[test]
 fn pluto_syntax_parses_without_errors() {
-    let tree = parse(PLUTO).unwrap();
+    let tree = parse(PLUTO);
     let root = tree.root_node();
 
     assert!(!root.has_error(), "{}", root.to_sexp());
@@ -122,24 +122,80 @@ fn every_addon_parses() {
 }
 
 #[test]
+fn every_prefix_of_an_addon_parses_and_highlights() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../packages/addons");
+    let mut found = Vec::new();
+    sources(&root, &mut found);
+
+    for path in found.iter().take(12) {
+        let source = std::fs::read_to_string(path).unwrap();
+        let cuts = (0..source.len()).step_by(97).filter(|cut| source.is_char_boundary(*cut));
+
+        for cut in cuts {
+            let prefix = &source[..cut];
+            let tree = parse(prefix);
+
+            assert_eq!(tree.root_node().end_byte(), prefix.len());
+            assert!(highlight(prefix).iter().all(|span| span.end <= prefix.len()));
+        }
+    }
+}
+
+#[test]
 fn block_strings_and_comments_match_their_level() {
     let source = "--[==[ a ]] still ]=] comment ]==]\nlocal text = [=[ x ]] y ]=]\nlocal plain = [[z]]\n--[[ ]]\n";
-    let tree = parse(source).unwrap();
+    let tree = parse(source);
     let root = tree.root_node();
     let tree_text = root.to_sexp();
 
     assert!(!root.has_error(), "{tree_text}");
+    assert_eq!(tree.comments().len(), 2, "{tree_text}");
     assert_eq!(
-        tree_text.matches("(comment content").count(),
-        2,
-        "{tree_text}"
-    );
-    assert_eq!(
-        tree_text.matches("(string content").count(),
+        tree_text
+            .matches("(string content: (string_content)")
+            .count(),
         2,
         "{tree_text}"
     );
 
-    let broken = parse("local text = [==[ never closed ]=]\n").unwrap();
-    assert!(broken.root_node().has_error());
+    assert!(!errors("local text = [==[ never closed ]=]\n").is_empty());
+}
+
+#[test]
+fn unfinished_code_still_gives_a_tree() {
+    let source = "local fn greet(name)\n\tprint($\"hi {name}\")\n\tlocal x = \n";
+    let tree = parse(source);
+    let root = tree.root_node();
+
+    assert!(root.has_error());
+    assert!(
+        root.to_sexp().contains("function_declaration"),
+        "{}",
+        root.to_sexp()
+    );
+    assert!(
+        root.to_sexp().contains("interpolation"),
+        "{}",
+        root.to_sexp()
+    );
+}
+
+#[test]
+fn fields_name_the_parts_of_a_declaration() {
+    let source = "local fn add(a: number, b = 1): number\n\treturn a + b\nend\n";
+    let tree = parse(source);
+    let function = tree.root_node().named_children()[0];
+    let name = function.child_by_field_name("name").unwrap();
+    let parameters = function.child_by_field_name("parameters").unwrap();
+
+    assert_eq!(function.kind(), "function_declaration");
+    assert_eq!(function.child(0).unwrap().kind(), "local");
+    assert_eq!(&source[name.start_byte()..name.end_byte()], "add");
+    assert_eq!(parameters.named_children().len(), 2);
+    assert!(function.child_by_field_name("body").is_some());
+    assert!(
+        !tree.root_node().has_error(),
+        "{}",
+        tree.root_node().to_sexp()
+    );
 }

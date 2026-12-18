@@ -1,4 +1,4 @@
-use tree_sitter::Node;
+use astral_lint::syntax::concrete::Node;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Span {
@@ -174,9 +174,7 @@ struct Walker<'s> {
 }
 
 pub fn analyse(source: &str) -> Analysis {
-    let Some(tree) = astral_tree_sitter_pluto::parse(source) else {
-        return Analysis::default();
-    };
+    let tree = astral_lint::syntax::concrete::parse(source);
     let mut walker = Walker {
         source,
         scopes: Vec::new(),
@@ -192,13 +190,11 @@ pub fn analyse(source: &str) -> Analysis {
 }
 
 fn named_children(node: Node) -> Vec<Node> {
-    let mut cursor = node.walk();
-    node.named_children(&mut cursor).collect()
+    node.named_children()
 }
 
 fn field_children<'t>(node: Node<'t>, field: &str) -> Vec<Node<'t>> {
-    let mut cursor = node.walk();
-    node.children_by_field_name(field, &mut cursor).collect()
+    node.children_by_field_name(field)
 }
 
 fn is_local(node: Node) -> bool {

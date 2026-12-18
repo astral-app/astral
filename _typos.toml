@@ -14,7 +14,6 @@ extend-exclude = [
 	"**/*.lottie",
 	"**/fixtures/",
 	"**/captures/",
-	"crates/tree-sitter-pluto/src/",
 ]
 
 [default]

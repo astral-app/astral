@@ -831,7 +831,7 @@ pub fn semantic_tokens(text: &str) -> Vec<u32> {
     let mut line_starts = vec![0];
     line_starts.extend(text.match_indices('\n').map(|(index, _)| index + 1));
 
-    for span in astral_tree_sitter_pluto::highlight(text) {
+    for span in astral_lint::syntax::concrete::highlight(text) {
         let Some((kind, modifiers)) = semantic_type(span.name) else {
             continue;
         };

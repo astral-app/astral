@@ -58,7 +58,7 @@ export function indentOf(textBefore: string, line: string): string {
 export type HighlightRun = [from: number, to: number, capture: string];
 
 /**
- * Highlights Pluto source with astral's tree-sitter grammar.
+ * Highlights Pluto source with astral's Rust Pluto parser.
  * @param source The source.
  * @returns Non-overlapping runs in UTF-16 offsets, each named by its highlight capture.
  */

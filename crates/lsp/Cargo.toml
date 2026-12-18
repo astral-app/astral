@@ -7,10 +7,6 @@ publish = false
 [dependencies]
 regex = "1"
 serde_json = "1"
-tree-sitter = "0.27"
 
 [dependencies.astral-lint]
 path = "../lint"
-
-[dependencies.astral-tree-sitter-pluto]
-path = "../tree-sitter-pluto"
