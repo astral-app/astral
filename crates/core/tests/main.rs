@@ -27,6 +27,7 @@ mod cold_decorations;
 mod compatible;
 mod crash_capture;
 mod crash_holds;
+mod css_color;
 mod css_theme;
 mod cutout;
 mod dependencies;

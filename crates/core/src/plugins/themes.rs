@@ -73,7 +73,9 @@ fn color(hex: &str) -> u32 {
     u32::from_str_radix(&full, 16).unwrap_or(0)
 }
 
-fn argb(hex: &str) -> String {
+fn argb(value: &str) -> String {
+    let normalised = super::css_color::parse(value);
+    let hex = normalised.as_deref().unwrap_or(value);
     let hex = hex.strip_prefix('#').unwrap_or(hex);
 
     match hex.len() {

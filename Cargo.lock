@@ -703,6 +703,7 @@ dependencies = [
  "astral-mirror",
  "serde",
  "serde_json",
+ "toml",
 ]
 
 [[package]]
