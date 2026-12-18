@@ -1738,6 +1738,30 @@ fn queue_decoration(context: &AstralDecorationContext) {
     }
 }
 
+pub fn has_author_decorators() -> bool {
+    let _held = host::lock();
+
+    running_plugins()
+        .into_iter()
+        .any(|plugin| !unsafe { &*plugin }.decorators.is_empty())
+}
+
+pub fn predecorate(channel: u64, rows: &[(u64, u64)]) {
+    for (message, user) in rows {
+        let context = AstralDecorationContext {
+            prefix: c"message.author:".as_ptr(),
+            message_id: *message,
+            user_id: *user,
+            channel_id: channel,
+        };
+        let mut probe = [AstralTag::zeroed(); DECORATION_CAPACITY];
+
+        if remembered_tags(&context, &mut probe, true).is_none() {
+            queue_decoration(&context);
+        }
+    }
+}
+
 pub fn decorations_queued() -> bool {
     DECORATION_WORKER.load(Ordering::Acquire)
 }

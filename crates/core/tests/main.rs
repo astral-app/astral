@@ -76,6 +76,7 @@ mod lua_host;
 mod marketplace;
 mod media_save;
 mod message_identifiers;
+mod message_search;
 mod metrickit;
 mod name_owners;
 mod network_policy;

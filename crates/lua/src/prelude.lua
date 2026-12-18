@@ -30,7 +30,60 @@ local native = {
 	enums = astral.enums,
 	picked = astral.media?.picked,
 	picked_url = astral.media?.picked_url,
+	platform_supports = astral.platform_supports,
+	lazy_field = astral.lazy_field,
+	lazy_all = astral.lazy_all,
+	register_lazy = astral.register_lazy,
 }
+astral.platform_supports = nil
+astral.lazy_field = nil
+astral.lazy_all = nil
+astral.register_lazy = nil
+
+local lazy_states = setmetatable({}, { __mode = "k" })
+local lazy_meta = {}
+
+local fn lazy_materialize(proxy)
+	local state = lazy_states[proxy]
+	if not state.full then
+		for key, value in pairs(native.lazy_all(state.raw) or {}) do
+			if state.shadow[key] == nil and not state.gone[key] then
+				state.shadow[key] = value
+			end
+		end
+		state.full = true
+		state.raw = nil
+	end
+	return state.shadow
+end
+
+lazy_meta.__index = fn(proxy, key)
+	local state = lazy_states[proxy]
+	local value = state.shadow[key]
+	if value != nil or state.full or state.gone[key] or type(key) != "string" then
+		return value
+	end
+	value = native.lazy_field(state.raw, key)
+	state.shadow[key] = value
+	return value
+end
+
+lazy_meta.__newindex = fn(proxy, key, value)
+	local state = lazy_states[proxy]
+	state.shadow[key] = value
+	state.gone[key] = value == nil or nil
+end
+
+lazy_meta.__pairs = fn(proxy)
+	return next, lazy_materialize(proxy), nil
+end
+lazy_meta.__len = |proxy| -> #lazy_materialize(proxy)
+
+native.register_lazy(fn(raw)
+	local proxy = setmetatable({}, lazy_meta)
+	lazy_states[proxy] = { raw = raw, shadow = {}, gone = {}, full = false }
+	return proxy
+end, lazy_materialize, lazy_meta)
 astral.enums = nil
 astral.ui.register_composer_button = nil
 astral.ui.composer_in_pill = nil
@@ -1367,6 +1420,27 @@ local fn authorize_query(client_id, scopes, options)
 		end
 	end
 	return table.concat(query, "&")
+end
+
+fn astral.supports(path)
+	assert(type(path) == "string" and path != "", "astral.supports: path must be a non-empty string")
+	local qualified = path:match("^astral%.") and path or "astral." .. path
+	local gated = native.platform_supports(qualified)
+	if gated != nil then
+		return gated
+	end
+	local value = astral
+	for part in qualified:sub(#"astral." + 1):gmatch("[^.]+") do
+		if type(value) != "table" then
+			return false
+		end
+		local ok, found = pcall(|| -> value[part])
+		if not ok then
+			return false
+		end
+		value = found
+	end
+	return value != nil
 end
 
 fn astral.discord.authorize(client_id, scopes, callback, options)

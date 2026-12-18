@@ -1,7 +1,9 @@
 use std::io::Read;
 use std::sync::OnceLock;
 
-use astral_core::diagnostics::{phoenix_elf, phoenix_gate::RETURN_TRUE};
+use astral_core::diagnostics::phoenix_elf;
+#[cfg(not(target_os = "android"))]
+use astral_core::diagnostics::phoenix_gate::RETURN_TRUE;
 
 struct GateImage {
     library: &'static str,

@@ -23,6 +23,7 @@ static EPOCH: OnceLock<Instant> = OnceLock::new();
 static LAST_ACTIVITY: AtomicU64 = AtomicU64::new(0);
 
 pub const IDLE_QUIET_MS: i64 = 250;
+const COALESCE_GRIDS: [(i64, u64); 2] = [(10_000, 1_000), (1_000, 100)];
 pub const IDLE_STAGE: &str = "idle";
 
 fn epoch() -> Instant {
@@ -120,6 +121,24 @@ fn run() {
     }
 }
 
+fn grid_for(delay: i64) -> Option<u64> {
+    COALESCE_GRIDS
+        .iter()
+        .find(|(from, _)| delay >= *from)
+        .map(|(_, grid)| *grid)
+}
+
+pub fn coalesced_due(now: Instant, delay: i64) -> Instant {
+    let exact = now + Duration::from_millis(delay.max(0) as u64);
+    let Some(grid) = grid_for(delay) else {
+        return exact;
+    };
+    let since_epoch = exact.saturating_duration_since(epoch()).as_millis() as u64;
+    let snapped = since_epoch.div_ceil(grid) * grid;
+
+    epoch() + Duration::from_millis(snapped)
+}
+
 pub fn schedule(identifier: u64, delay: i64) {
     #[cfg(not(target_os = "wasi"))]
     THREAD.call_once(|| {
@@ -128,13 +147,9 @@ pub fn schedule(identifier: u64, delay: i64) {
     let mut guard = queue();
     guard.sequence += 1;
     let sequence = guard.sequence;
-    guard.due.insert(
-        (
-            Instant::now() + Duration::from_millis(delay.max(0) as u64),
-            sequence,
-        ),
-        identifier,
-    );
+    guard
+        .due
+        .insert((coalesced_due(Instant::now(), delay), sequence), identifier);
     WAKE.notify_one();
 }
 
@@ -193,7 +208,7 @@ pub(crate) fn fire(identifier: u64) {
 mod tests {
     use std::time::{Duration, Instant};
 
-    use super::{IDLE_QUIET_MS, note_activity, postponed};
+    use super::{IDLE_QUIET_MS, coalesced_due, epoch, note_activity, postponed};
     use crate::host::Timer;
 
     fn idle_timer(deadline: Instant) -> Timer {
@@ -220,5 +235,21 @@ mod tests {
             postponed(&idle_timer(quiet + Duration::from_secs(5)), quiet),
             None
         );
+    }
+
+    #[test]
+    fn long_timers_share_wakeups_and_short_ones_stay_exact() {
+        let now = epoch() + Duration::from_millis(1_234);
+
+        assert_eq!(coalesced_due(now, 50), now + Duration::from_millis(50));
+        assert_eq!(
+            coalesced_due(now, 1_000),
+            epoch() + Duration::from_millis(2_300)
+        );
+        assert_eq!(
+            coalesced_due(now, 10_000),
+            coalesced_due(now + Duration::from_millis(500), 10_000)
+        );
+        assert!(coalesced_due(now, 10_000) >= now + Duration::from_millis(10_000));
     }
 }

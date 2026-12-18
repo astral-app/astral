@@ -9,6 +9,9 @@ use crate::support::bridge::{AstralRustString, bytes};
 pub const MAXIMUM_TABLE_DEPTH: i32 = 32;
 const SLOTS_PER_LEVEL: c_int = 6;
 const ARRAY_MARKER: &str = "astral.json.array";
+pub const LAZY_METATABLE: &str = "astral.json.lazy";
+pub const LAZY_MATERIALIZE: &str = "astral.json.lazy.materialize";
+pub const LAZY_NEW: &str = "astral.json.lazy.new";
 
 /// # Safety
 ///
@@ -38,6 +41,34 @@ fn marked_array(lua: &mut Lua, index: c_int) -> bool {
     lua.pop(2);
 
     marked
+}
+
+fn lazy_proxy(lua: &mut Lua, index: c_int) -> bool {
+    if !lua.get_metatable(index) {
+        return false;
+    }
+
+    lua.get_field(lua::REGISTRYINDEX, LAZY_METATABLE);
+    let lazy = lua.raw_equal(-1, -2);
+    lua.pop(2);
+
+    lazy
+}
+
+fn push_materialized(lua: &mut Lua, index: c_int) -> bool {
+    if lua.get_field(lua::REGISTRYINDEX, LAZY_MATERIALIZE) != lua::TFUNCTION {
+        lua.pop(1);
+        return false;
+    }
+
+    lua.push_value(index);
+
+    if lua.pcall(1, 1) != lua::OK || !lua.is_table(-1) {
+        lua.pop(1);
+        return false;
+    }
+
+    true
 }
 
 fn array_length(lua: &mut Lua, index: c_int, border: lua::Integer) -> Option<lua::Integer> {
@@ -88,6 +119,16 @@ fn read(lua: &mut Lua, index: c_int, depth: i32, loose: bool) -> Option<Value> {
         lua::TTABLE => {
             if depth > MAXIMUM_TABLE_DEPTH || !lua.check_stack(SLOTS_PER_LEVEL) {
                 return None;
+            }
+
+            if lazy_proxy(lua, index) {
+                if !push_materialized(lua, index) {
+                    return None;
+                }
+
+                let materialized = read(lua, -1, depth, loose);
+                lua.pop(1);
+                return materialized;
             }
 
             let border = lua.raw_len(index) as lua::Integer;

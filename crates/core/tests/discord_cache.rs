@@ -308,6 +308,14 @@ fn assert_messages_beside() {
     let first = &discord::messages_beside(CHANNEL, "500000000000000003", true, 1)[0];
     assert_eq!(first["embeds"][0]["url"], "https://example.com");
     assert!(first.get("author").is_none());
+
+    assert_eq!(
+        discord::authors_beside(CHANNEL, "500000000000000004", true, 10),
+        [
+            ("500000000000000003".to_owned(), USER.to_owned()),
+            ("500000000000000002".to_owned(), USER.to_owned()),
+        ]
+    );
 }
 
 fn assert_entity_search() {

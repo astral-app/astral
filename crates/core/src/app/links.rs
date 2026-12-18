@@ -3,7 +3,7 @@ use std::sync::Mutex;
 use serde_json::json;
 
 use super::host;
-use crate::settings::pages::{install_linked, link_package, linked_installed};
+use crate::settings::pages::{install_linked, link_package, linked_installed, parse_setup};
 pub use crate::support::bytes::percent_decoded;
 use crate::support::translations::{tr, tr_with};
 
@@ -19,6 +19,8 @@ const WAY_TO_SETTINGS: [&str; 3] = [SETTINGS_BUTTON, "you_bar_profile_button", "
 const REPOSITORY_ROUTE: &str = "repo/add";
 const URL_ROUTE: &str = "install/url";
 const DEV_PAIR_ROUTE: &str = "dev/pair";
+const SETUP_ROUTE: &str = "setup";
+const SETUP_LISTED: usize = 6;
 const KINDS: [&str; 5] = ["plugin", "theme", "icon-pack", "emoji-pack", "font-pack"];
 
 enum Pending {
@@ -26,6 +28,7 @@ enum Pending {
     Repository(String, String, String),
     Url(serde_json::Value),
     DevPair(super::dev_relay::Pairing),
+    Setup(Vec<(String, String)>),
 }
 
 static PENDING: Mutex<Option<Pending>> = Mutex::new(None);
@@ -135,7 +138,7 @@ fn handles(url: &str) -> bool {
     install_target(url).is_some()
         || matches!(
             route(url),
-            Some(REPOSITORY_ROUTE | URL_ROUTE | DEV_PAIR_ROUTE)
+            Some(REPOSITORY_ROUTE | URL_ROUTE | DEV_PAIR_ROUTE | SETUP_ROUTE)
         )
 }
 
@@ -310,8 +313,78 @@ fn prompt_url(url: &str) {
     });
 }
 
+fn prompt_setup(url: &str) {
+    let Some(addons) = parse_setup(url) else {
+        host::toast(tr("ASTRAL_SETUP_INVALID"), "");
+        return;
+    };
+
+    crate::support::executor::spawn(move || {
+        let missing: Vec<(String, String, String)> = addons
+            .into_iter()
+            .filter(|(kind, identifier)| !linked_installed(kind, identifier))
+            .filter_map(|(kind, identifier)| {
+                link_package(&kind, &identifier).map(|package| (kind, identifier, package.name))
+            })
+            .collect();
+
+        if missing.is_empty() {
+            host::toast(tr("ASTRAL_SETUP_NOTHING_NEW"), "");
+            return;
+        }
+
+        let mut details: Vec<serde_json::Value> = missing
+            .iter()
+            .take(SETUP_LISTED)
+            .map(|(_, _, name)| json!({"icon": "res://ic_mana_puzzle_piece", "text": name}))
+            .collect();
+
+        if missing.len() > SETUP_LISTED {
+            details.push(json!({"icon": "res://ic_mana_more_horizontal", "text": tr_with("ASTRAL_SETUP_MORE", &[("count", (missing.len() - SETUP_LISTED).to_string())])}));
+        }
+
+        let count = missing.len().to_string();
+        set_pending(Pending::Setup(
+            missing
+                .into_iter()
+                .map(|(kind, identifier, _)| (kind, identifier))
+                .collect(),
+        ));
+        confirm(
+            &tr_with("ASTRAL_SETUP_TITLE", &[("count", count)]),
+            tr("ASTRAL_SETUP_MESSAGE"),
+            "res://ic_mana_shop",
+            "",
+            &details,
+            tr("ASTRAL_LINK_INSTALL"),
+        );
+    });
+}
+
+fn install_setup(mut addons: Vec<(String, String)>, installed: usize) {
+    let Some((kind, identifier)) = (!addons.is_empty()).then(|| addons.remove(0)) else {
+        host::toast(
+            &tr_with(
+                "ASTRAL_SETUP_INSTALLED",
+                &[("count", installed.to_string())],
+            ),
+            "",
+        );
+        return;
+    };
+
+    let (checked_kind, checked_identifier) = (kind.clone(), identifier.clone());
+    let done: crate::support::host_callback::Changed = std::sync::Arc::new(move || {
+        let added = usize::from(linked_installed(&checked_kind, &checked_identifier));
+        let rest = addons.clone();
+        crate::support::executor::spawn(move || install_setup(rest, installed + added));
+    });
+    install_linked(&kind, &identifier, done);
+}
+
 fn prompt(url: &str) {
     match route(url) {
+        Some(SETUP_ROUTE) => return prompt_setup(url),
         Some(REPOSITORY_ROUTE) => return prompt_repository(url),
         Some(URL_ROUTE) => return prompt_url(url),
         Some(DEV_PAIR_ROUTE) => return prompt_dev_pair(url),
@@ -409,6 +482,10 @@ pub fn answered(install: bool) {
                 &tr_with("ASTRAL_LINK_DEV_PAIRED", &[("address", address)]),
                 "",
             );
+            return;
+        }
+        Some(Pending::Setup(addons)) => {
+            crate::support::executor::spawn(move || install_setup(addons, 0));
             return;
         }
         Some(Pending::Package(kind, identifier)) => Some((kind, identifier)),

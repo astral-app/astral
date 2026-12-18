@@ -80,6 +80,11 @@ default-features = false
 features = ["bmp", "gif", "ico", "jpeg", "png", "tiff", "webp"]
 optional = true
 
+[dependencies.qrcode]
+version = "0.15"
+default-features = false
+optional = true
+
 [dependencies.ttf-parser]
 version = "0.25"
 default-features = false
@@ -112,7 +117,7 @@ features = ["handshake"]
 [features]
 default = ["highlight", "graphics", "http"]
 highlight = ["astral-graphics/highlight"]
-graphics = ["astral-graphics/graphics", "dep:ttf-parser", "dep:resvg", "dep:image"]
+graphics = ["astral-graphics/graphics", "dep:ttf-parser", "dep:resvg", "dep:image", "dep:qrcode"]
 http = ["astral-discord/http"]
 
 [lints.rust]
