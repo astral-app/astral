@@ -111,10 +111,10 @@ fn to_gamma(value: f64) -> f64 {
     }
 }
 
-fn oklab_to_linear(lightness: f64, a: f64, b: f64) -> [f64; 3] {
-    let long = (lightness + 0.396_337_777_4 * a + 0.215_803_757_3 * b).powi(3);
-    let medium = (lightness - 0.105_561_345_8 * a - 0.063_854_172_8 * b).powi(3);
-    let short = (lightness - 0.089_484_177_5 * a - 1.291_485_548 * b).powi(3);
+fn oklab_to_linear(lightness: f64, green_red: f64, blue_yellow: f64) -> [f64; 3] {
+    let long = (lightness + 0.396_337_777_4 * green_red + 0.215_803_757_3 * blue_yellow).powi(3);
+    let medium = (lightness - 0.105_561_345_8 * green_red - 0.063_854_172_8 * blue_yellow).powi(3);
+    let short = (lightness - 0.089_484_177_5 * green_red - 1.291_485_548 * blue_yellow).powi(3);
 
     [
         4.076_741_662_1 * long - 3.307_711_591_3 * medium + 0.230_969_929_2 * short,
@@ -160,12 +160,12 @@ impl Rgba {
     }
 
     fn oklch(self) -> [f64; 3] {
-        let [lightness, a, b] = self.oklab();
+        let [lightness, green_red, blue_yellow] = self.oklab();
 
         [
             lightness,
-            a.hypot(b),
-            b.atan2(a).to_degrees().rem_euclid(360.0),
+            green_red.hypot(blue_yellow),
+            blue_yellow.atan2(green_red).to_degrees().rem_euclid(360.0),
         ]
     }
 
@@ -268,15 +268,15 @@ fn from_hsl(inner: &str) -> Option<Rgba> {
 
 fn from_oklab(inner: &str) -> Option<Rgba> {
     let (parts, opacity) = arguments(inner);
-    let [lightness, a, b] = parts.as_slice() else {
+    let [lightness, green_red, blue_yellow] = parts.as_slice() else {
         return None;
     };
 
     Some(from_linear(
         oklab_to_linear(
             channel(lightness, 1.0)?,
-            channel(a, OKLAB_FULL_AXIS)?,
-            channel(b, OKLAB_FULL_AXIS)?,
+            channel(green_red, OKLAB_FULL_AXIS)?,
+            channel(blue_yellow, OKLAB_FULL_AXIS)?,
         ),
         alpha(opacity)?,
     ))
