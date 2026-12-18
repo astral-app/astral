@@ -276,7 +276,7 @@ struct Block {
 struct SizedNode {
     id: i32,
     width: f64,
-    height: f64,
+    height: Option<f64>,
     radius: Option<f64>,
 }
 
@@ -2024,14 +2024,12 @@ fn full_width_media(batch: &Batch, block: i32) -> Vec<SizedNode> {
 
         if let Some(creation) = batch.creation(node)
             && let Some(width) = number_property(batch.bytes, creation, properties.width)
-            && let Some(height) = number_property(batch.bytes, creation, properties.height)
         {
-            let radius = number_property(batch.bytes, creation, properties.radius);
             sized.push(SizedNode {
                 id: node,
                 width,
-                height,
-                radius,
+                height: number_property(batch.bytes, creation, properties.height),
+                radius: number_property(batch.bytes, creation, properties.radius),
             });
         }
 
@@ -2046,12 +2044,22 @@ fn full_width_media(batch: &Batch, block: i32) -> Vec<SizedNode> {
         }
     }
 
+    let widest_picture = sized
+        .iter()
+        .filter(|node| node.height.is_some())
+        .map(|node| node.width)
+        .fold(0.0, f64::max);
     let widest = sized.iter().map(|node| node.width).fold(0.0, f64::max);
-    sized.retain(|node| node.width == widest);
+    let narrowest_kept = if widest_picture > 0.0 {
+        widest_picture
+    } else {
+        widest
+    };
+    sized.retain(|node| node.width >= narrowest_kept);
     sized
 }
 
-fn inset_size(node: &SizedNode) -> (f64, f64) {
+fn inset_size(node: &SizedNode) -> (f64, Option<f64>) {
     let inset = f64::from(MEDIA_INSET) * 2.0;
 
     if node.width <= inset {
@@ -2059,7 +2067,7 @@ fn inset_size(node: &SizedNode) -> (f64, f64) {
     }
 
     let width = node.width - inset;
-    (width, node.height * width / node.width)
+    (width, node.height.map(|height| height * width / node.width))
 }
 
 fn write_media_sizes(out: &mut Out, block: &Block, inset: bool) {
@@ -2072,9 +2080,12 @@ fn write_media_sizes(out: &mut Out, block: &Block, inset: bool) {
             (node.width, node.height)
         };
 
-        out.update(node.id, 2);
+        out.update(node.id, 1 + u16::from(height.is_some()));
         out.prop_number(properties.width, width);
-        out.prop_number(properties.height, height);
+
+        if let Some(height) = height {
+            out.prop_number(properties.height, height);
+        }
     }
 }
 
@@ -5650,7 +5661,47 @@ mod tests {
         );
         let (width, height) = inset_size(&sized[0]);
         assert_eq!(width, 309.0 - f64::from(MEDIA_INSET) * 2.0);
-        assert!((height - 206.0 * width / 309.0).abs() < 1e-9);
+        assert!((height.unwrap_or_default() - 206.0 * width / 309.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn an_embed_card_with_only_a_width_narrows_by_both_insets() {
+        let properties = properties::current();
+        let mut out = Out::batch();
+        out.create(1, b"view", 0);
+        out.create(2, b"stack", 2);
+        out.prop_number(properties.width, 309.0);
+        out.prop_number(properties.radius, 16.0);
+        out.create(3, b"image", 2);
+        out.prop_number(properties.width, 16.0);
+        out.prop_number(properties.height, 16.0);
+        out.put_children(1, &[2]);
+        out.put_children(2, &[3]);
+        let bytes = unsafe { core::slice::from_raw_parts(out.bytes, out.length) }.to_vec();
+        out.discard();
+        let mut spans = vec![Span::default(); MAX_SPANS];
+        let mut count = 0;
+        assert_eq!(
+            unsafe { wire_scan(bytes.as_ptr(), bytes.len(), spans.as_mut_ptr(), &mut count) },
+            0
+        );
+        spans.truncate(count);
+
+        let batch = Batch {
+            bytes: &bytes,
+            spans: &spans,
+        };
+
+        let sized = full_width_media(&batch, 1);
+        assert_eq!(
+            sized.iter().map(|node| node.id).collect::<Vec<_>>(),
+            vec![2, 3]
+        );
+        assert_eq!(
+            inset_size(&sized[0]),
+            (309.0 - f64::from(MEDIA_INSET) * 2.0, None)
+        );
+        assert_eq!(inset_size(&sized[1]), (16.0, Some(16.0)));
     }
 
     #[test]
@@ -5713,7 +5764,7 @@ mod tests {
             sized: vec![super::SizedNode {
                 id: 1,
                 width: 100.0,
-                height: 100.0,
+                height: Some(100.0),
                 radius: Some(6.0),
             }],
             ..Block::default()
