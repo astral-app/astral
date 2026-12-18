@@ -122,6 +122,8 @@ unsafe fn run(state: State, harness: &CStr, source: *const c_char) -> String {
             lua_settop(state, -2);
         }
 
+        astral_lua::host::test_globals::install(state.cast());
+
         EXECUTED.store(0, Ordering::Relaxed);
         BUDGET.store(TEST_BUDGET as u64, Ordering::Relaxed);
         lua_sethook(state, count_instructions, LUA_MASKCOUNT, COST_GRAIN);

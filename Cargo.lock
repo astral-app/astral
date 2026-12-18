@@ -570,6 +570,7 @@ dependencies = [
  "astral-layout",
  "astral-lint",
  "astral-lsp",
+ "astral-lua",
  "astral-markdown",
  "astral-phone",
  "astral-tree-sitter-pluto",
