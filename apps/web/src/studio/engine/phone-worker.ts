@@ -14,7 +14,7 @@ import {
 import { isKept, readDisk, sameDisk, writeDisk, type PhoneDisk } from './phone-disk';
 import { createPluto, type Pluto } from './pluto';
 import { setPhoneClock, wallMs } from './phone-clock';
-import { measureWidth } from './phone-ruler';
+import { measureInFont } from './phone-ruler';
 
 export type PhoneFile = { name: string; text?: string; bytes?: Uint8Array };
 
@@ -134,8 +134,8 @@ function answer(question: JsonValue): JsonValue {
 	const asked = question as JsonObject;
 
 	switch (asked.kind) {
-		case 'measure':
-			return measureWidth(String(asked.text), Number(asked.size), Number(asked.weight));
+		case 'measure_text':
+			return measureInFont(String(asked.text), String(asked.font));
 		case 'http':
 			return exchangeNow(asked.options as HttpOptions);
 		default:

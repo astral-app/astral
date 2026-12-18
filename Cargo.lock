@@ -571,11 +571,23 @@ dependencies = [
  "astral-lua",
  "astral-markdown",
  "astral-phone",
+ "astral-text",
  "base64 0.23.1",
  "cc",
  "qrcode",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "astral-text"
+version = "0.10.0"
+dependencies = [
+ "harfrust",
+ "icu_segmenter",
+ "serde",
+ "serde_json",
+ "wuff",
 ]
 
 [[package]]
@@ -8515,6 +8527,17 @@ dependencies = [
  "octets",
  "thiserror 2.0.21",
  "url",
+]
+
+[[package]]
+name = "wuff"
+version = "0.2.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f6a992b57b3d1ee972b2e3fd9225e44793104d49818836dd812d5459187712dd"
+dependencies = [
+ "brotli-decompressor 6.4.2",
+ "bytes",
+ "flate2",
 ]
 
 [[package]]

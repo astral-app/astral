@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::ffi::{CStr, CString, c_char};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use astral_core::network::event_stream::Parser;
@@ -10,10 +9,7 @@ use astral_phone::{Chaos, Har, Input, Setup, Simulator, write_scenario};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-#[link(wasm_import_module = "studio")]
-unsafe extern "C" {
-    fn ask(question: *const c_char) -> *mut c_char;
-}
+use crate::ask::ask_page;
 
 const VERSION: &str = include_str!("../../../version.txt");
 
@@ -47,22 +43,12 @@ fn with_phone<T>(work: impl FnOnce(&mut Simulator) -> T) -> Result<T, String> {
         .ok_or_else(|| "The phone has not started".to_owned())
 }
 
-fn ask_page(question: &Value) -> Value {
-    let Ok(question) = CString::new(question.to_string()) else {
-        return Value::Null;
-    };
-    let answer = unsafe { ask(question.as_ptr()) };
-
-    if answer.is_null() {
-        return Value::Null;
+fn answer_page(question: &Value) -> Value {
+    if question["kind"] == "measure" {
+        return crate::text::phone_width(question);
     }
 
-    let text = unsafe { CStr::from_ptr(answer) }
-        .to_string_lossy()
-        .into_owned();
-    unsafe { super::studio_free(answer.cast(), text.len() + 1) };
-
-    serde_json::from_str(&text).unwrap_or(Value::Null)
+    ask_page(question)
 }
 
 fn connect_network() {
@@ -102,7 +88,7 @@ pub fn start(input: &str) -> Result<Value, String> {
 
     connect_network();
     astral_core::lua::host::activity::record(true);
-    let mut simulator = Simulator::start(setup, ask_page)?;
+    let mut simulator = Simulator::start(setup, answer_page)?;
     simulator.keep_journal(true);
     *locked(&PHONE) = Some(simulator);
 

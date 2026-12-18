@@ -759,6 +759,8 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
         "indent_of" => indent_of(input),
         "lint" => lint(input),
         "highlight" => json_value(&highlight(input)),
+        "text_measure" => text::measure(input),
+        "text_wrap" => text::wrap(input),
         "parse" => parse_lua(input),
         "parse_expression" => syntax::parse_expression(input).and_then(|expression| {
             serde_json::to_value(expression).map_err(|error| error.to_string())
@@ -876,9 +878,11 @@ unsafe extern "C" fn studio_tool(name: *const c_char, input: *const c_char) -> *
     store_reply(&reply.to_string())
 }
 
+mod ask;
 #[cfg(feature = "bench")]
 mod bench;
 #[cfg(feature = "preview")]
 mod phone;
 mod qr;
 mod tap_macro;
+mod text;
