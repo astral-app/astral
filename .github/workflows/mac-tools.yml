@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - "crates/**"
+      - "apps/ios/**"
+      - "apps/android/native/**"
+      - "vendor/pluto"
       - "Cargo.lock"
       - ".github/workflows/mac-tools.yml"
   workflow_dispatch:
@@ -12,13 +15,19 @@ on:
 permissions: {}
 
 concurrency:
-  group: mac-tools
-  cancel-in-progress: false
+  group: mac-tools-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TARGET: aarch64-apple-darwin
+  MACOS_SDK: MacOSX26.1.sdk
+  MACOS_SDK_URL: https://github.com/joseluisq/macosx-sdks/releases/download/26.1/MacOSX26.1.sdk.tar.xz
+  MACOS_SDK_SHA256: beee7212d265a6d2867d0236cc069314b38d5fb3486a6515734e76fa210c784c
 
 jobs:
   build:
-    name: Build astral-dev for macOS
-    runs-on: macos-latest
+    name: Build astral-dev for macOS on Linux
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
       contents: read
@@ -28,12 +37,18 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
-      - name: Build astral and astral-dev
-        env:
-          TARGET: aarch64-apple-darwin
+      - name: Install zig, cargo-zigbuild and the macOS SDK
         run: |
+          python3 -m pip install --user ziglang==0.17.1 cargo-zigbuild==0.25.0
+          curl -fsSL "$MACOS_SDK_URL" -o "$RUNNER_TEMP/sdk.tar.xz"
+          echo "$MACOS_SDK_SHA256  $RUNNER_TEMP/sdk.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/sdk.tar.xz" -C "$RUNNER_TEMP"
+          echo "SDKROOT=$RUNNER_TEMP/$MACOS_SDK" >> "$GITHUB_ENV"
           rustup target add "$TARGET"
-          cargo build --profile author-tools --locked -p astral-tools --bins --target "$TARGET"
+
+      - name: Build astral and astral-dev
+        run: |
+          cargo zigbuild --profile author-tools --locked -p astral-tools --bins --target "$TARGET"
           mkdir -p dist
           tar -czf "dist/astral-dev-${TARGET}.tgz" -C "target/${TARGET}/author-tools" astral astral-dev
 
