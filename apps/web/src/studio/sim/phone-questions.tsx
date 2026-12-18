@@ -161,7 +161,7 @@ function FileQuestion(props: QuestionProps<'file'>) {
 				</Show>
 			</button>
 			<input
-				ref={input}
+				ref={(element) => (input = element)}
 				class='system-sheet-input'
 				type='file'
 				aria-label='File'

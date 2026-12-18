@@ -13,6 +13,10 @@ export type HotLine = { chunk: string; line: number; samples: number };
 
 export type MemorySample = { at: number; plugin: string; bytes: number };
 
+function failedReport(error: string): InstrumentReport {
+	return { samples: 0, functions: [], lines: [], coverage: {}, memory: [], error };
+}
+
 export type InstrumentReport = {
 	samples: number;
 	functions: ProfiledFunction[];
@@ -91,7 +95,7 @@ export class Instruments {
 	async stop(session: Session) {
 		const report = await session.control
 			.instrument<InstrumentReport>('stop')
-			.catch((error: Error) => ({ error: error.message }) as InstrumentReport);
+			.catch((error: Error) => failedReport(error.message));
 
 		this.#running.set(false);
 		this.#error.set(report.error);

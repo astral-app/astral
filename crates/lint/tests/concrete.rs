@@ -129,14 +129,20 @@ fn every_prefix_of_an_addon_parses_and_highlights() {
 
     for path in found.iter().take(12) {
         let source = std::fs::read_to_string(path).unwrap();
-        let cuts = (0..source.len()).step_by(97).filter(|cut| source.is_char_boundary(*cut));
+        let cuts = (0..source.len())
+            .step_by(97)
+            .filter(|cut| source.is_char_boundary(*cut));
 
         for cut in cuts {
             let prefix = &source[..cut];
             let tree = parse(prefix);
 
             assert_eq!(tree.root_node().end_byte(), prefix.len());
-            assert!(highlight(prefix).iter().all(|span| span.end <= prefix.len()));
+            assert!(
+                highlight(prefix)
+                    .iter()
+                    .all(|span| span.end <= prefix.len())
+            );
         }
     }
 }
