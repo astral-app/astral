@@ -50,6 +50,18 @@ pub(super) fn open_link(address: &str) -> Reply {
     Reply::Flag(true)
 }
 
+pub(super) fn can_open_link(address: &str) -> Reply {
+    let address = address.to_owned();
+    let openable = on_main_within(move || {
+        url(&address).is_some_and(|link| {
+            let openable: bool = unsafe { msg_send![&*application(), canOpenURL: &*link] };
+            openable
+        })
+    });
+
+    Reply::Flag(openable.unwrap_or(false))
+}
+
 pub(super) fn announce(text: &str) -> Reply {
     let text = ns(text);
     main_async(move || unsafe {

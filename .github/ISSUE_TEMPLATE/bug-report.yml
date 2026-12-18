@@ -129,6 +129,7 @@ body:
         - Split Large Messages
         - Sticker Preview
         - Sticker Sizes
+        - Stream Codec Selector
         - Text Replace
         - Tone Indicators
         - Translate
