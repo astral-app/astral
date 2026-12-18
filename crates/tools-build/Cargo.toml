@@ -31,6 +31,9 @@ default-features = false
 [dependencies.astral-lint]
 path = "../lint"
 
+[dependencies.astral-pluto]
+path = "../pluto"
+
 [dependencies.ed25519-dalek]
 version = "3"
 features = ["pkcs8", "pem"]

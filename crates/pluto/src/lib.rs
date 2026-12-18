@@ -1,0 +1,46 @@
+mod code;
+mod dump;
+mod expdesc;
+mod expr;
+mod func;
+mod lexer;
+mod number;
+mod opcodes;
+mod parser;
+mod proto;
+mod stat;
+mod strings;
+mod types;
+
+use std::fmt;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Error {
+    Syntax(String),
+    Unsupported(&'static str),
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::Syntax(message) => write!(f, "syntax error: {message}"),
+            Error::Unsupported(feature) => write!(f, "unsupported Pluto feature: {feature}"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+pub fn compile(source: &[u8], chunkname: &str) -> Result<Vec<u8>> {
+    let mut strings = strings::Strings::default();
+    let source_name = strings.intern(chunkname.as_bytes());
+    let lexed = lexer::tokenize(source, &mut strings)?;
+    if lexed.uses_builtin_operators {
+        return Err(Error::Unsupported("builtin operators"));
+    }
+    let mut parser = parser::Parser::new(&mut strings, lexed.tokens, source_name);
+    let main = parser.mainfunc()?;
+    Ok(dump::dump(&strings, &main))
+}
