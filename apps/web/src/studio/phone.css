@@ -396,3 +396,51 @@
 .back-gesture.ready {
 	background: rgb(88 101 242 / 0.95);
 }
+
+.pg-handset.pg-handset[data-shape] {
+	width: calc(var(--display-width) + 26px);
+	height: calc(var(--display-height) + 26px);
+	border-radius: var(--frame-radius);
+}
+
+.pg-handset.pg-handset[data-shape]::before {
+	border-radius: var(--bezel-radius);
+}
+
+.pg-handset[data-shape] .pg-phone {
+	width: var(--display-width);
+	height: var(--display-height);
+	border-radius: var(--display-radius);
+}
+
+.pg-handset:is([data-shape='landscape'], [data-shape='ipad']) .island {
+	display: none;
+}
+
+.pg-phone .fold {
+	position: absolute;
+	inset: 0 auto 0 50%;
+	width: 24px;
+	margin-left: -12px;
+	background: linear-gradient(
+		90deg,
+		transparent,
+		rgb(255 255 255 / 0.04) 45%,
+		rgb(0 0 0 / 0.12) 55%,
+		transparent
+	);
+	z-index: 35;
+	pointer-events: none;
+}
+
+.pg-phone .fold[data-half='true'] {
+	width: 48px;
+	margin-left: -24px;
+	background: linear-gradient(
+		90deg,
+		transparent,
+		rgb(255 255 255 / 0.1) 40%,
+		rgb(0 0 0 / 0.35) 60%,
+		transparent
+	);
+}

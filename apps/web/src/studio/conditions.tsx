@@ -1,4 +1,5 @@
 import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/solid/popover';
+import { SHAPES } from './phone-size';
 import { For, Show, createMemo, createSignal } from 'solid-js';
 
 import type { NetworkMode, Session } from './session';
@@ -66,6 +67,7 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 			Number(screenDirection() === 'rtl') +
 			Number(props.session.control.chaos !== null) +
 			Number(props.session.control.viewingAs !== null) +
+			Number(props.session.shape !== 'portrait') +
 			Number(props.session.olderApi !== '') +
 			props.session.denied.length,
 	);
@@ -230,6 +232,30 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 						)
 					}
 				/>
+				<Switch
+					label='Locked'
+					checked={props.session.control.notifications.locked}
+					onCheckedChange={(locked) => props.session.control.lockScreen(locked)}
+				/>
+				<label class='conditions-row'>
+					Screen
+					<select
+						class='pg-input'
+						value={props.session.shape}
+						onChange={(event) => {
+							const next = event.currentTarget.value;
+							const found = SHAPES[props.session.platform].find(
+								(entry) => entry.shape === next,
+							);
+
+							props.session.shape = found?.shape ?? 'portrait';
+						}}
+					>
+						<For each={SHAPES[props.session.platform]}>
+							{(entry) => <option value={entry.shape}>{entry.label}</option>}
+						</For>
+					</select>
+				</label>
 				<label class='conditions-row'>
 					Network
 					<select

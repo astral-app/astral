@@ -3,6 +3,7 @@ import { For, Show, createSignal } from 'solid-js';
 import type { Session } from '~/studio/session';
 import { Button } from '~/ui';
 
+import { CrawlPanel } from './crawl-panel';
 import { runTests, type TestResult } from './run-tests';
 import { TEST_FILE, testStore } from './test-store';
 
@@ -63,6 +64,7 @@ export function TestsPanel(props: TestsPanelProps) {
 					</div>
 				)}
 			</For>
+			<CrawlPanel session={props.session} />
 		</div>
 	);
 }

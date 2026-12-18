@@ -1,4 +1,5 @@
 import type { Positions } from './flow/scene';
+import { fits, type ScreenShape } from './phone-size';
 import type { Author } from '~/addons/types';
 
 import { openedUi, type ActivityEntry } from './activity';
@@ -96,6 +97,7 @@ export class Session {
 	#locale = cell('en-US');
 	#network = cell<NetworkMode>('online');
 	#platform = cell<PhonePlatform>('ios');
+	#shape = cell<ScreenShape>('portrait');
 	#denied = cell<string[]>([]);
 	#olderApi = cell('');
 	#consoleTab = cell<ConsoleTab>('log');
@@ -155,6 +157,21 @@ export class Session {
 	set platform(value: PhonePlatform) {
 		this.#platform.set(value);
 		this.control.become(value);
+
+		if (!fits(value, this.shape)) {
+			this.#shape.set('portrait');
+			this.control.reshape('portrait');
+		}
+	}
+	/** @returns The shape the phone's screen takes. */
+	get shape(): ScreenShape {
+		return this.#shape.get();
+	}
+	/** Turns or unfolds the phone's screen and restarts the phone at the new size. */
+	set shape(value: ScreenShape) {
+		this.#shape.set(fits(this.platform, value) ? value : 'portrait');
+		this.control.reshape(this.shape);
+		this.restartPhone();
 	}
 	get network() {
 		return this.#network.get();

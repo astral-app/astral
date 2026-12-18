@@ -7,7 +7,8 @@ import { eraseDisk } from './engine/phone-disk';
 import { SimulatedPhone, type PhoneEffect, type PhoneFile } from './engine/phone';
 import { belongsTo, sourceLine, type PhoneLine } from './device-log';
 import { cell } from './cell';
-import { displaySize } from './phone-size';
+import { type Cover, NotificationCenter, type PostedNotification } from './notification-center';
+import { displaySize, type Display, type ScreenShape } from './phone-size';
 import { addGeneratedImage } from './sim/icons';
 import type { Moment, PastScreen, WrittenScenario } from './journal';
 import type { PhonePlatform } from './session';
@@ -26,11 +27,21 @@ export type PhoneAddon = {
 };
 
 /** Something the phone asks the person at it, which the studio shows over the screen. */
+export type CrawledScreen = {
+	route: string;
+	opened: boolean;
+	errors: string[];
+	unsimulated: string[];
+};
+
+export type CrawlReport = { screens: CrawledScreen[] };
+
 export type PhoneQuestion =
 	| { kind: 'alert'; title: string; message: string; buttons: string[] }
 	| { kind: 'text'; request: number; title: string; value: string; maximum: number }
 	| { kind: 'date'; request: number; spec: JsonObject }
-	| { kind: 'file'; request: number; extensions: string[] };
+	| { kind: 'file'; request: number; extensions: string[] }
+	| { kind: 'share'; text: string };
 
 type PushReply = { id?: string; running?: boolean; error?: string | null };
 
@@ -113,6 +124,10 @@ function unusedBy(plugins: JsonValue | undefined, id: string): string[] {
 	return Array.isArray(unused) ? unused.filter((name) => typeof name === 'string') : [];
 }
 
+function screenOf({ width, height, top, bottom }: Display) {
+	return { width, height, top, bottom };
+}
+
 /** Runs the studio's addon on the simulated phone and answers what the phone asks of the computer. */
 export class PhoneControl {
 	readonly phone = new SimulatedPhone();
@@ -129,9 +144,11 @@ export class PhoneControl {
 	#buzz = cell<Buzz | null>(null);
 	#chaos = cell<number | null>(null);
 	#viewingAs = cell<string[] | null>(null);
+	readonly notifications = new NotificationCenter();
 	#api: string | null = null;
 	#locale = 'en-US';
 	#platform: PhonePlatform = 'ios';
+	#shape: ScreenShape = 'portrait';
 	#theme = 'dark';
 	#scene = cell('');
 	#zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -414,6 +431,90 @@ export class PhoneControl {
 	}
 
 	/**
+	 * Opens every screen the phone can show with the addon running, then returns to where it was.
+	 * @returns Each screen's route, whether it opened, the errors the addon logged there and what was not simulated.
+	 */
+	crawl(): Promise<CrawlReport> {
+		return this.phone.tool<CrawlReport>('phone_crawl', null);
+	}
+
+	/**
+	 * Copies what the share sheet offered, as its Copy action does, and closes the sheet.
+	 * @param text The shared text.
+	 */
+	copyShared(text: string) {
+		this.#question.set(null);
+		navigator.clipboard
+			.writeText(text)
+			.catch(() => this.note('The browser did not allow copying.'));
+	}
+
+	/**
+	 * Opens a notification: unlocks the phone and goes where the notification links.
+	 * @param notification The notification.
+	 */
+	openNotification(notification: PostedNotification) {
+		this.notifications.remove(notification.id);
+		this.lockScreen(false);
+
+		if (notification.link) {
+			void this.phone.happen({ kind: 'open', route: notification.link });
+		}
+	}
+
+	/**
+	 * Answers a notification from its reply action, as the system's inline reply does.
+	 * @param notification The notification.
+	 * @param text What was typed.
+	 */
+	replyToNotification(notification: PostedNotification, text: string) {
+		const reply = notification.reply;
+
+		this.notifications.remove(notification.id);
+
+		if (reply && this.phone.on) {
+			void this.phone.tool('phone_complete', {
+				kind: 'notificationReply',
+				plugin: reply.plugin,
+				channel: reply.channel,
+				message: reply.message,
+				text,
+			});
+		}
+	}
+
+	/**
+	 * Locks or unlocks the phone; the app moves to the background while locked, as it does on a device.
+	 * @param locked Whether the lock screen shows.
+	 */
+	lockScreen(locked: boolean) {
+		this.cover(locked ? 'locked' : null);
+	}
+
+	/**
+	 * Covers Discord with the lock screen, the notification shade or the home screen, or returns to it.
+	 * The lock and home screens move the app to the background and back, as they do on a device.
+	 * @param next The system screen, or null for Discord.
+	 */
+	cover(next: Cover) {
+		const away = (cover: Cover) => cover === 'locked' || cover === 'home';
+		const before = this.notifications.cover;
+
+		if (before === next) {
+			return;
+		}
+
+		this.notifications.show(next);
+
+		if (this.phone.on && away(before) !== away(next)) {
+			void this.phone.happen({
+				kind: 'system',
+				event: away(next) ? 'app.background' : 'app.foreground',
+			});
+		}
+	}
+
+	/**
 	 * The roles the studio shows the server as, or null for the signed-in account's own.
 	 * @returns The role ids.
 	 */
@@ -504,6 +605,14 @@ export class PhoneControl {
 	 */
 	become(platform: PhonePlatform) {
 		this.#platform = platform;
+	}
+
+	/**
+	 * Gives the phone's screen another shape; it takes effect when the phone next starts.
+	 * @param shape The shape.
+	 */
+	reshape(shape: ScreenShape) {
+		this.#shape = shape;
 	}
 
 	/**
@@ -604,6 +713,7 @@ export class PhoneControl {
 		this.#notes.set([]);
 		this.#unsupported.set([]);
 		this.#unusedPermissions.set([]);
+		this.notifications.clear();
 		this.#id = addon.id;
 		this.#playing += 1;
 
@@ -635,7 +745,7 @@ export class PhoneControl {
 
 		this.#question.set(null);
 
-		if (!asked || asked.kind === 'alert') {
+		if (!asked || asked.kind === 'alert' || asked.kind === 'share') {
 			return;
 		}
 
@@ -677,6 +787,7 @@ export class PhoneControl {
 		this.#notes.set([]);
 		this.#unsupported.set([]);
 		this.#unusedPermissions.set([]);
+		this.notifications.clear();
 
 		const server = await this.#server;
 
@@ -695,7 +806,7 @@ export class PhoneControl {
 				android: this.#platform === 'android',
 				theme: this.#theme,
 				appearance: this.#theme === 'light' ? 'light' : 'dark',
-				...displaySize(this.#platform),
+				...screenOf(displaySize(this.#platform, this.#shape)),
 			},
 		};
 
@@ -877,8 +988,10 @@ export class PhoneControl {
 					extensions: effect.extensions as string[],
 				});
 				break;
-			case 'clipboard':
 			case 'share':
+				this.#question.set({ kind: 'share', text: text('text') });
+				break;
+			case 'clipboard':
 				navigator.clipboard
 					.writeText(text('text'))
 					.catch(() => this.note('The browser did not allow copying.'));
@@ -926,7 +1039,11 @@ export class PhoneControl {
 				this.note(`Offline: ${text('method')} ${text('path')} was not sent`);
 				break;
 			case 'notification':
-				this.note(`Notification: ${text('title')}`);
+				this.notifications.schedule(
+					text('title'),
+					effect.payload,
+					Number(effect.delay) || 0,
+				);
 		}
 	}
 }

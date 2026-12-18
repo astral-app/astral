@@ -991,6 +991,11 @@ impl Simulator {
     }
 
     pub fn visit(&mut self, route: &str) -> bool {
+        if channel_link(route).is_some() {
+            self.follow_link(json!({ "kind": "open", "url": route }));
+            return true;
+        }
+
         let Some(screen) = routes::find(route, self.android) else {
             return false;
         };

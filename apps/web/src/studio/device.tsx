@@ -110,7 +110,7 @@ export const ICON_SCREENS = [...SCREENS, { value: 'icons', label: 'Icons' }];
 export function Device(props: DeviceProps) {
 	const [room, setRoom] = createSignal<PhoneSize>();
 	const scale = () => {
-		const { width, height } = frameSize(props.session.platform);
+		const { width, height } = frameSize(props.session.platform, props.session.shape);
 		const { width: roomWidth, height: roomHeight } = room() ?? { width, height };
 
 		return Math.max(MIN_SCALE, Math.min(MAX_SCALE, roomWidth / width, roomHeight / height));

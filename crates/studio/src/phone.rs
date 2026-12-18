@@ -285,6 +285,17 @@ pub fn view_as(input: &str) -> Result<Value, String> {
 }
 
 #[derive(Deserialize)]
+struct Crawl {
+    now: f64,
+}
+
+pub fn crawl(input: &str) -> Result<Value, String> {
+    let Crawl { now } = parsed(input)?;
+
+    with_phone(|simulator| simulator.crawl(now))
+}
+
+#[derive(Deserialize)]
 struct NetAnswer {
     url: String,
     #[serde(default)]
