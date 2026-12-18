@@ -28,6 +28,7 @@ pub mod menu;
 #[cfg(not(target_os = "macos"))]
 #[path = "menu_other.rs"]
 pub mod menu;
+pub mod motion;
 pub mod ranged;
 pub mod sideload;
 pub mod stage;
