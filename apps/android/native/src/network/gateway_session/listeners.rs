@@ -12,6 +12,7 @@ use crate::runtime::{java, reflection};
 
 use super::control::{close, dispatch_local};
 use super::delivery::{after_message, drain_queued, with_delivery};
+use super::voice::is_voice;
 
 use super::{
     DELIVERING, HOOKED_LISTENERS, INVALID_SESSION, forget_stream, has_stream, session, snapshot,
@@ -30,6 +31,17 @@ fn incoming_frame<'local>(
     }
 
     let frame = java::text(env, &message)?;
+    let socket = java::argument(env, chain, 0)?;
+
+    if is_voice(env, &socket)? {
+        let Some(outgoing) = app::process_voice_gateway_message(&frame) else {
+            return java::proceed(env, chain);
+        };
+        let outgoing = java::string(env, &outgoing)?;
+
+        return reflection::proceed_replacing(env, chain, 1, &outgoing);
+    }
+
     let outgoing = processed_text(&frame);
 
     let result = if outgoing == frame {
@@ -39,7 +51,6 @@ fn incoming_frame<'local>(
         reflection::proceed_replacing(env, chain, 1, &outgoing)?
     };
 
-    let socket = java::argument(env, chain, 0)?;
     let followed = after_message(env, &socket, method);
     java::log_failure(env, "follow a gateway message", followed);
 

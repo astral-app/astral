@@ -19,6 +19,7 @@ mod delivery;
 mod listeners;
 mod openers;
 mod senders;
+mod voice;
 
 const INVALID_SESSION: &str = r#"{"op":9,"d":false}"#;
 const GOING_AWAY: i32 = 1001;

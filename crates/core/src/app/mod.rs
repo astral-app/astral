@@ -1173,6 +1173,14 @@ pub fn process_outgoing_gateway(message: &str) -> Option<String> {
     crate::lua::host::outgoing::process_outgoing_gateway(message.as_bytes())
 }
 
+pub fn process_outgoing_voice_gateway(message: &str) -> Option<String> {
+    crate::lua::host::voice_gateway::process_outgoing(message.as_bytes())
+}
+
+pub fn process_voice_gateway_message(message: &str) -> Option<String> {
+    crate::lua::host::voice_gateway::process_incoming(message.as_bytes())
+}
+
 pub fn request_new_gateway_session() {
     gateway_watchdog::request_new_session();
 }

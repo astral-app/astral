@@ -1722,6 +1722,20 @@ name = "adrian"
 id = "224617799434108928"
 
 [[plugins]]
+id = "astral.stream-codec-selector"
+name = "Stream Codec Selector"
+version = "0.1.0"
+min_api_version = "0.5.0"
+description = "Pick the video codec your Go Live streams and camera prefer: AV1, H.265, H.264, VP9 or VP8."
+icon = "VideoIcon"
+permissions = ["gateway.send"]
+base = "plugins/astral.stream-codec-selector/"
+
+[[plugins.authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[plugins]]
 id = "astral.voice-message-tools"
 name = "Voice Message Tools"
 version = "0.0.9"

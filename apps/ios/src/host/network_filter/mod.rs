@@ -34,6 +34,7 @@ mod plain_messages;
 mod request_fields;
 mod sessions;
 mod url_protocol;
+mod voice_frames;
 
 const HANDLED_KEY: &str = "app.astral.network-filter";
 const MAX_MESSAGE_BODY: usize = 1 << 20;

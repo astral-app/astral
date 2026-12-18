@@ -8,6 +8,7 @@ use crate::runtime::{java, reflection};
 
 use super::HOOKED_SENDERS;
 use super::delivery::is_gateway;
+use super::voice::is_voice;
 
 fn outgoing_frame<'local>(
     env: &mut JNIEnv<'local>,
@@ -20,14 +21,21 @@ fn outgoing_frame<'local>(
     }
 
     let socket = java::this_object(env, chain)?;
+    let voice = is_voice(env, &socket)?;
 
-    if !is_gateway(env, &socket)? {
+    if !voice && !is_gateway(env, &socket)? {
         return java::proceed(env, chain);
     }
 
     let frame = java::text(env, &message)?;
 
-    let Some(outgoing) = app::process_outgoing_gateway(&frame) else {
+    let processed = if voice {
+        app::process_outgoing_voice_gateway(&frame)
+    } else {
+        app::process_outgoing_gateway(&frame)
+    };
+
+    let Some(outgoing) = processed else {
         return java::proceed(env, chain);
     };
 

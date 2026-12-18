@@ -19,6 +19,7 @@ use super::gateway_frames::{
 
 use super::request_fields::{absolute_string, host_of, ns_string, retained, string_of, url_of};
 use super::sessions::pointer_of;
+use super::voice_frames::{is_voice_host, is_voice_task, remember_voice_task};
 
 use super::{
     GATEWAY_HOST, MessageHandler, ORIGINAL_RECEIVE, ORIGINAL_SEND,
@@ -55,7 +56,14 @@ pub(super) unsafe extern "C-unwind" fn receive(
     let forward = RcBlock::new(move |message: *mut AnyObject, error: *mut AnyObject| {
         let message = retained(message);
 
-        let forwarded = if transcoding() && is_gateway_task(pointer_of(task.as_ref())) {
+        let forwarded = if is_voice_task(pointer_of(task.as_ref())) {
+            message
+                .as_deref()
+                .and_then(text_message)
+                .and_then(|text| app::process_voice_gateway_message(&text))
+                .map(|text| web_socket_message(&text))
+                .or(message)
+        } else if transcoding() && is_gateway_task(pointer_of(task.as_ref())) {
             message
                 .as_deref()
                 .and_then(|frame| transcoded(task.as_deref(), frame))
@@ -88,8 +96,9 @@ pub(super) unsafe extern "C-unwind" fn send(
         return;
     };
 
+    let voice = is_voice_task(this);
     let text = retained(message)
-        .filter(|_| is_gateway_task(this))
+        .filter(|_| voice || is_gateway_task(this))
         .and_then(|message| text_message(&message));
 
     let Some(text) = text else {
@@ -97,7 +106,13 @@ pub(super) unsafe extern "C-unwind" fn send(
         return;
     };
 
-    match app::process_outgoing_gateway(&text) {
+    let processed = if voice {
+        app::process_outgoing_voice_gateway(&text)
+    } else {
+        app::process_outgoing_gateway(&text)
+    };
+
+    match processed {
         Some(outgoing) if outgoing.is_empty() => {
             if let Some(handler) = handler {
                 handler.call((core::ptr::null_mut(),));
@@ -143,7 +158,14 @@ fn remember_gateway(task: *mut AnyObject, requested: &NSURL, opened: &NSURL) -> 
         return task;
     };
 
-    if !host_of(requested).starts_with(GATEWAY_HOST) {
+    let host = host_of(requested);
+
+    if is_voice_host(&host) {
+        remember_voice_task(&retained_task);
+        return task;
+    }
+
+    if !host.starts_with(GATEWAY_HOST) {
         return task;
     }
 

@@ -135,6 +135,8 @@ local Event = {
 	MessagesAhead = "messages.ahead",
 	Gateway = "gateway",
 	GatewaySend = "gateway.send",
+	VoiceGatewaySend = "voice_gateway.send",
+	VoiceGatewayReceive = "voice_gateway.receive",
 	NotificationReply = "notification.reply",
 	StickerPick = "picker.sticker",
 	EmojiPick = "picker.emoji",
@@ -1622,6 +1624,9 @@ astral.events = {}
 ---return `false` to drop the event or a table to replace its data.
 ---`astral.Event.GatewaySend` (needs `gateway.send`, API 0.1.37) gets each frame Discord sends as an `astral.GatewayFrame`, or only the opcodes in `types` ("3");
 ---identify reaches it only as its presence (op 3), never with the token. Return `false` to drop the frame or a table to replace its data.
+---`astral.Event.VoiceGatewaySend` (needs `gateway.send`, API 0.5.0) gets each frame Discord sends to a voice server, its own call's or a Go Live stream's, as an `astral.GatewayFrame`, or only the opcodes in `types` ("1", "12");
+---identify (op 0) and resume (op 7) never reach it. Return `false` to drop the frame or a table to replace its data, such as the codecs of select protocol (op 1).
+---`astral.Event.VoiceGatewayReceive` (needs `gateway.send`, API 0.5.0) gets each frame a voice server sends, such as the session description (op 4) naming the codecs in use. Return a table to replace its data; frames cannot be dropped.
 ---`astral.Event.AudioPlayback` (needs `audio`, API 0.1.33) gets `{ state = "start"|"pause"|"stop"|"finish", id, url, title }` for Discord's voice message player.
 ---`astral.Event.SoundPlay` (needs `audio`, API 0.2.0) gets `{ sound }` before Discord plays one of its own sounds, such as `message1`; returning `false` silences it.
 ---`astral.Event.BackgroundRefresh` (needs `background`, API 0.2.0) fires when the system wakes Discord for background work: Discord's background sync job on Android, a BGAppRefreshTask in the sideloaded iOS app. astral refreshes the catalog and installs addon updates in the same slot, which lasts about 25 seconds.

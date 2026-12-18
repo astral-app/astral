@@ -8,6 +8,7 @@ use crate::runtime::{java, reflection};
 use super::delivery::{opened, prepare_stream};
 use super::listeners::hook_listener;
 use super::senders::hook_sender;
+use super::voice::{is_voice_request, remember_voice};
 
 pub(super) fn opened_socket<'local>(
     env: &mut JNIEnv<'local>,
@@ -26,6 +27,7 @@ pub(super) fn opened_socket<'local>(
     let request = java::argument(env, chain, 0)?;
     let described = reflection::to_text(env, &request)?;
     let gateway = !listener.is_null() && described.contains("://gateway");
+    let voice = !listener.is_null() && is_voice_request(&described);
 
     let uncompressed = if gateway {
         prepare_stream(env, &listener, &described)?
@@ -34,6 +36,15 @@ pub(super) fn opened_socket<'local>(
     };
 
     let socket = java::proceed(env, chain)?;
+
+    if !socket.is_null() && voice {
+        let followed = (|| {
+            let socket_class = reflection::class_of(env, &socket)?;
+            hook_sender(env, &socket_class)?;
+            remember_voice(env, &socket)
+        })();
+        java::log_failure(env, "follow a voice gateway socket", followed);
+    }
 
     if socket.is_null() || !gateway {
         return Ok(socket);
