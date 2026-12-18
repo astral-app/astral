@@ -109,6 +109,7 @@ entries! {
     images_pin => images::pin,
     images_unpin => images::unpin,
     images_cached => images::cached,
+    images_from_png => images::from_png,
     keys_register => keys::register,
     keys_unregister => keys::unregister,
     log => ui::log,
@@ -381,6 +382,7 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
             ("pin", images_pin),
             ("unpin", images_unpin),
             ("cached", images_cached),
+            ("from_png", images_from_png),
         ],
     );
     group(

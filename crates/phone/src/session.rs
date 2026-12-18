@@ -248,6 +248,7 @@ impl Phone {
         let mut effects = self.bridge.take_effects();
         effects.append(&mut self.unhandled);
         effects.extend(self.unused_permissions_changed());
+        effects.extend(generated_images());
 
         Pumped {
             changed: std::mem::take(&mut self.changed),
@@ -312,6 +313,18 @@ impl Phone {
         complete(answer);
         self.settle();
     }
+}
+
+fn generated_images() -> impl Iterator<Item = Value> {
+    astral_core::support::generated_images::take_fresh()
+        .into_iter()
+        .map(|(name, png)| {
+            json!({
+                "kind": "image",
+                "name": name,
+                "png": astral_core::support::base64::encode_base64(&png),
+            })
+        })
 }
 
 #[cfg(target_os = "wasi")]

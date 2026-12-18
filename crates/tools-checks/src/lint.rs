@@ -15,7 +15,7 @@ pub const KEYWORD_PATHS: [&str; 2] = ["crates/tools/templates", "crates/studio/l
 const PLUTO_COMPILE_CHECK: &str = r#"local failures = 0
 local removed = { dofile = true, loadfile = true, load = true, collectgarbage = true }
 local names = { "_G", "_VERSION", "astral", "regex", "require", "table", "string", "math", "utf8", "coroutine",
-    "base64", "base32", "base58", "crypto", "url", "xml", "bigint", "buffer", "debug" }
+    "base64", "base32", "base58", "crypto", "url", "xml", "bigint", "buffer", "canvas", "debug" }
 for name, value in pairs(_G) do
     if type(value) == "function" and not removed[name] then
         names[#names + 1] = name

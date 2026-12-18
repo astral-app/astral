@@ -8,6 +8,7 @@ import { SimulatedPhone, type PhoneEffect, type PhoneFile } from './engine/phone
 import { belongsTo, sourceLine, type PhoneLine } from './device-log';
 import { cell } from './cell';
 import { displaySize } from './phone-size';
+import { addGeneratedImage } from './sim/icons';
 import type { Moment, PastScreen, WrittenScenario } from './journal';
 import type { PhonePlatform } from './session';
 import type { WorldFacts } from './world-panel';
@@ -68,6 +69,12 @@ function offsetMinutes(zone: string): number {
 		Date.parse(`${now.toLocaleString('sv-SE', { timeZone }).replace(' ', 'T')}Z`);
 
 	return Math.round((local(zone) - local('UTC')) / MINUTE_MS);
+}
+
+function pngUrl(base64: string): string {
+	const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+
+	return URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
 }
 
 function unusedBy(plugins: JsonValue | undefined, id: string): string[] {
@@ -748,6 +755,9 @@ export class PhoneControl {
 				break;
 			case 'unsupported':
 				this.doubt(text('name'));
+				break;
+			case 'image':
+				addGeneratedImage(text('name'), pngUrl(text('png')));
 				break;
 			case 'unusedPermissions':
 				this.#unusedPermissions.set(unusedBy(effect.plugins, this.#id));

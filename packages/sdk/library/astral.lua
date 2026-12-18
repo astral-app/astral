@@ -1919,6 +1919,10 @@ function astral.images.unpin(urls) end
 ---@param url string
 ---@return boolean
 function astral.images.cached(url) end
+---Makes PNG bytes of up to 4 MiB, such as Pluto `canvas`'s `topng()`, into a `res://` image URI that inserts, sheets and toasts show; the same bytes give the same URI. Needs no permission; API 0.5.0.
+---@param png string
+---@return string uri
+function astral.images.from_png(png) end
 astral.json = {}
 ---@param text string
 ---@return any value nil when the text is not JSON

@@ -8,6 +8,7 @@ use super::state::{App, app, signing_key, wire};
 use crate::lua::host as lua_host;
 use crate::plugins::marketplace::{KIND_EMOJI_PACK, KIND_FONT_PACK, KIND_ICON_PACK};
 use crate::support::bridge::AstralRustString;
+use crate::support::generated_images;
 
 const DEFAULT_THEME: &str = "discord";
 const MARKETPLACE_THEME: c_int = 1;
@@ -399,6 +400,61 @@ pub fn marketplace_refresh(changed: Changed) {
             Some(release_changed),
         )
     };
+}
+
+const GENERATED_IMAGES_KEPT: usize = 128;
+
+fn prune_generated_images(directory: &std::path::Path) {
+    let Ok(entries) = std::fs::read_dir(directory) else {
+        return;
+    };
+    let files: Vec<std::path::PathBuf> = entries.flatten().map(|entry| entry.path()).collect();
+
+    if files.len() <= GENERATED_IMAGES_KEPT {
+        return;
+    }
+
+    for file in files {
+        let registered = file
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .is_some_and(|stem| generated_images::image(stem).is_some());
+
+        if !registered {
+            let _ = std::fs::remove_file(file);
+        }
+    }
+}
+
+pub fn generated_image_path(name: &str) -> String {
+    if !generated_images::is_name(name) {
+        return String::new();
+    }
+
+    let Some(current) = app() else {
+        return String::new();
+    };
+
+    let directory = std::path::Path::new(&current.state).join("plugin-images");
+    let path = directory.join(format!("{name}.png"));
+
+    if path.is_file() {
+        return path.to_string_lossy().into_owned();
+    }
+
+    let Some(png) = generated_images::image(name) else {
+        return String::new();
+    };
+
+    prune_generated_images(&directory);
+    let written = std::fs::create_dir_all(&directory).is_ok()
+        && crate::support::files::write_atomically(&path, &png);
+
+    if written {
+        path.to_string_lossy().into_owned()
+    } else {
+        String::new()
+    }
 }
 
 pub fn plugin_icon_path(name: &str) -> String {

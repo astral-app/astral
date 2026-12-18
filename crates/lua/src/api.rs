@@ -135,6 +135,7 @@ unsafe extern "C" {
     pub fn luaopen_xml(state: *mut LuaState) -> c_int;
     pub fn luaopen_bigint(state: *mut LuaState) -> c_int;
     pub fn luaopen_buffer(state: *mut LuaState) -> c_int;
+    pub fn luaopen_canvas(state: *mut LuaState) -> c_int;
 }
 
 pub unsafe fn pop(state: *mut LuaState, count: c_int) {
