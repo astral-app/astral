@@ -1,0 +1,841 @@
+use crate::number::{Number, str_to_number};
+use crate::strings::{StrId, Strings};
+use crate::{Error, Result};
+
+pub const FIRST_RESERVED: i32 = 256;
+pub const TK_AND: i32 = 256;
+pub const TK_BREAK: i32 = 257;
+pub const TK_DO: i32 = 258;
+pub const TK_ELSE: i32 = 259;
+pub const TK_ELSEIF: i32 = 260;
+pub const TK_END: i32 = 261;
+pub const TK_FALSE: i32 = 262;
+pub const TK_FOR: i32 = 263;
+pub const TK_FUNCTION: i32 = 264;
+pub const TK_GLOBAL: i32 = 265;
+pub const TK_GOTO: i32 = 266;
+pub const TK_IF: i32 = 267;
+pub const TK_IN: i32 = 268;
+pub const TK_LOCAL: i32 = 269;
+pub const TK_NIL: i32 = 270;
+pub const TK_NOT: i32 = 271;
+pub const TK_OR: i32 = 272;
+pub const TK_CASE: i32 = 273;
+pub const TK_DEFAULT: i32 = 274;
+pub const TK_AS: i32 = 275;
+pub const TK_EXTENDS: i32 = 277;
+pub const TK_INSTANCEOF: i32 = 278;
+pub const TK_PUSE: i32 = 279;
+pub const TK_PSWITCH: i32 = 280;
+pub const TK_PCONTINUE: i32 = 281;
+pub const TK_PENUM: i32 = 282;
+pub const TK_PNEW: i32 = 283;
+pub const TK_PCLASS: i32 = 284;
+pub const TK_PPARENT: i32 = 285;
+pub const TK_PEXPORT: i32 = 286;
+pub const TK_SWITCH: i32 = 287;
+pub const TK_CONTINUE: i32 = 288;
+pub const TK_ENUM: i32 = 289;
+pub const TK_NEW: i32 = 290;
+pub const TK_CLASS: i32 = 291;
+pub const TK_PARENT: i32 = 292;
+pub const TK_EXPORT: i32 = 293;
+pub const TK_REPEAT: i32 = 294;
+pub const TK_RETURN: i32 = 295;
+pub const TK_THEN: i32 = 296;
+pub const TK_TRUE: i32 = 297;
+pub const TK_UNTIL: i32 = 298;
+pub const TK_WHILE: i32 = 299;
+pub const TK_IDIV: i32 = 300;
+pub const TK_CONCAT: i32 = 301;
+pub const TK_DOTS: i32 = 302;
+pub const TK_EQ: i32 = 303;
+pub const TK_GE: i32 = 304;
+pub const TK_LE: i32 = 305;
+pub const TK_NE: i32 = 306;
+pub const TK_NE2: i32 = 307;
+pub const TK_SPACESHIP: i32 = 308;
+pub const TK_SHL: i32 = 309;
+pub const TK_SHR: i32 = 310;
+pub const TK_DBCOLON: i32 = 311;
+pub const TK_EOS: i32 = 312;
+pub const TK_FLT: i32 = 313;
+pub const TK_INT: i32 = 314;
+pub const TK_NAME: i32 = 315;
+pub const TK_STRING: i32 = 316;
+pub const TK_IPOW: i32 = 317;
+pub const TK_COAL: i32 = 318;
+pub const TK_WALRUS: i32 = 319;
+pub const TK_ARROW: i32 = 320;
+pub const TK_PIPE: i32 = 321;
+pub const TK_FALLTHROUGH: i32 = 322;
+pub const TK_USEANN: i32 = 323;
+pub const TK_PLUSPLUS: i32 = 324;
+
+pub const FIRST_COMPAT: i32 = TK_PUSE;
+pub const FIRST_NON_COMPAT: i32 = TK_SWITCH;
+pub const LAST_RESERVED: i32 = TK_WHILE;
+pub const END_COMPAT: i32 = FIRST_NON_COMPAT;
+pub const END_NON_COMPAT: i32 = TK_REPEAT;
+
+const RESERVED_WORDS: [&str; 44] = [
+    "and",
+    "break",
+    "do",
+    "else",
+    "elseif",
+    "end",
+    "false",
+    "for",
+    "function",
+    "global",
+    "goto",
+    "if",
+    "in",
+    "local",
+    "nil",
+    "not",
+    "or",
+    "case",
+    "default",
+    "as",
+    "begin",
+    "extends",
+    "instanceof",
+    "pluto_use",
+    "pluto_switch",
+    "pluto_continue",
+    "pluto_enum",
+    "pluto_new",
+    "pluto_class",
+    "pluto_parent",
+    "pluto_export",
+    "switch",
+    "continue",
+    "enum",
+    "new",
+    "class",
+    "parent",
+    "export",
+    "repeat",
+    "return",
+    "then",
+    "true",
+    "until",
+    "while",
+];
+
+pub fn reserved_name(token: i32) -> &'static str {
+    RESERVED_WORDS[(token - FIRST_RESERVED) as usize]
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Sem {
+    Int(i64),
+    Float(f64),
+    Str(StrId),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Token {
+    pub token: i32,
+    pub sem: Sem,
+    pub line: i32,
+}
+
+impl Token {
+    pub fn int(&self) -> i64 {
+        match self.sem {
+            Sem::Int(value) => value,
+            _ => 0,
+        }
+    }
+
+    pub fn str(&self) -> Option<StrId> {
+        match self.sem {
+            Sem::Str(id) => Some(id),
+            _ => None,
+        }
+    }
+
+    pub fn is_reserved(&self) -> bool {
+        (FIRST_RESERVED..=LAST_RESERVED).contains(&self.token)
+    }
+
+    pub fn is_reserved_non_value(&self) -> bool {
+        self.is_reserved()
+            && !matches!(
+                self.token,
+                TK_TRUE | TK_FALSE | TK_NIL | TK_PPARENT | TK_PARENT
+            )
+    }
+
+    pub fn is_narrow(&self) -> bool {
+        self.token == TK_IN || (TK_CASE..FIRST_COMPAT).contains(&self.token)
+    }
+
+    pub fn is_non_compatible(&self) -> bool {
+        (FIRST_NON_COMPAT..END_NON_COMPAT).contains(&self.token)
+    }
+
+    pub fn is_overridable(&self) -> bool {
+        self.token == TK_PARENT || self.token == TK_PPARENT
+    }
+}
+
+const EOZ: i32 = -1;
+
+pub struct Lexed {
+    pub tokens: Vec<Token>,
+    pub uses_builtin_operators: bool,
+}
+
+struct Lexer<'a> {
+    source: &'a [u8],
+    position: usize,
+    current: i32,
+    line_start: usize,
+    lines: i32,
+    buffer: Vec<u8>,
+    tokens: Vec<Token>,
+    strings: &'a mut Strings,
+    uses_builtin_operators: bool,
+}
+
+fn is_alpha(c: i32) -> bool {
+    (0..256).contains(&c) && ((c as u8).is_ascii_alphabetic() || c == b'_' as i32)
+}
+
+fn is_alnum(c: i32) -> bool {
+    is_alpha(c) || is_digit(c)
+}
+
+fn is_digit(c: i32) -> bool {
+    (b'0' as i32..=b'9' as i32).contains(&c)
+}
+
+fn is_hex_digit(c: i32) -> bool {
+    (0..256).contains(&c) && (c as u8).is_ascii_hexdigit()
+}
+
+fn is_space(c: i32) -> bool {
+    matches!(c, 0x20 | 0x09 | 0x0a | 0x0b | 0x0c | 0x0d)
+}
+
+fn is_high_bit(c: i32) -> bool {
+    c != EOZ && (c & 0x80) != 0
+}
+
+fn syntax(message: &str) -> Error {
+    Error::Syntax(message.to_owned())
+}
+
+impl<'a> Lexer<'a> {
+    fn next(&mut self) {
+        self.current = match self.source.get(self.position) {
+            Some(&byte) => {
+                self.position += 1;
+                i32::from(byte)
+            }
+            None => {
+                self.position = self.source.len() + 1;
+                EOZ
+            }
+        };
+    }
+
+    fn current_index(&self) -> usize {
+        self.position.saturating_sub(1).min(self.source.len())
+    }
+
+    fn save(&mut self, c: i32) {
+        self.buffer.push(c as u8);
+    }
+
+    fn save_and_next(&mut self) {
+        self.save(self.current);
+        self.next();
+    }
+
+    fn check_next1(&mut self, c: u8) -> bool {
+        if self.current == i32::from(c) {
+            self.next();
+            true
+        } else {
+            false
+        }
+    }
+
+    fn check_next2(&mut self, set: &[u8; 2]) -> bool {
+        if self.current == i32::from(set[0]) || self.current == i32::from(set[1]) {
+            self.save_and_next();
+            true
+        } else {
+            false
+        }
+    }
+
+    fn is_newline(&self) -> bool {
+        self.current == b'\n' as i32 || self.current == b'\r' as i32
+    }
+
+    fn increment_line(&mut self) {
+        let old = self.current;
+        self.next();
+        if self.is_newline() && self.current != old {
+            self.next();
+        }
+        self.lines += 1;
+        self.line_start = self.current_index();
+    }
+
+    fn line_text(&self) -> &[u8] {
+        let end = self.current_index().max(self.line_start);
+        &self.source[self.line_start..end]
+    }
+
+    fn line_mentions(&self, needle: &[u8]) -> bool {
+        self.line_text()
+            .windows(needle.len())
+            .any(|window| window == needle)
+    }
+
+    fn intern(&mut self, bytes: &[u8]) -> StrId {
+        self.strings.intern(bytes)
+    }
+
+    fn read_numeral(&mut self) -> Result<(i32, Sem)> {
+        let mut exponent = b"Ee";
+        let first = self.current;
+        self.save_and_next();
+        if first == b'0' as i32 && self.check_next2(b"xX") {
+            exponent = b"Pp";
+        }
+        loop {
+            if self.check_next2(exponent) {
+                self.check_next2(b"-+");
+            } else if is_hex_digit(self.current)
+                || self.current == b'.' as i32
+                || self.current == b'o' as i32
+            {
+                self.save_and_next();
+            } else if self.current == b'_' as i32 {
+                self.next();
+            } else {
+                break;
+            }
+        }
+        if is_alpha(self.current) {
+            self.save_and_next();
+        }
+        match str_to_number(&self.buffer) {
+            Some(Number::Int(value)) => Ok((TK_INT, Sem::Int(value))),
+            Some(Number::Float(value)) => Ok((TK_FLT, Sem::Float(value))),
+            None => Err(syntax("malformed number")),
+        }
+    }
+
+    fn skip_separator(&mut self) -> usize {
+        let mut count = 0;
+        let delimiter = self.current;
+        self.save_and_next();
+        while self.current == b'=' as i32 {
+            self.save_and_next();
+            count += 1;
+        }
+        if self.current == delimiter {
+            count + 2
+        } else if count == 0 {
+            1
+        } else {
+            0
+        }
+    }
+
+    fn read_long_string(&mut self, separator: usize) -> Result<StrId> {
+        self.save_and_next();
+        if self.is_newline() {
+            self.increment_line();
+        }
+        loop {
+            match self.current {
+                EOZ => return Err(syntax("unfinished long string")),
+                c if c == b']' as i32 => {
+                    if self.skip_separator() == separator {
+                        self.save_and_next();
+                        break;
+                    }
+                }
+                c if c == b'\n' as i32 || c == b'\r' as i32 => {
+                    self.save(b'\n' as i32);
+                    self.increment_line();
+                }
+                _ => self.save_and_next(),
+            }
+        }
+        let end = self.buffer.len() - separator;
+        let content = self.buffer[1..end].to_vec();
+        Ok(self.intern(&content))
+    }
+
+    fn hex_digit_value(&mut self) -> Result<u32> {
+        self.next();
+        if !is_hex_digit(self.current) {
+            return Err(syntax("hexadecimal digit expected"));
+        }
+        Ok(char::from(self.current as u8).to_digit(16).unwrap_or(0))
+    }
+
+    fn read_utf8_escape(&mut self) -> Result<()> {
+        self.next();
+        if self.current != b'{' as i32 {
+            return Err(syntax("missing '{'"));
+        }
+        let mut value = self.hex_digit_value()?;
+        loop {
+            self.next();
+            if !is_hex_digit(self.current) {
+                break;
+            }
+            if value > (0x7FFF_FFFF >> 4) {
+                return Err(syntax("UTF-8 value too large"));
+            }
+            value = (value << 4) + char::from(self.current as u8).to_digit(16).unwrap_or(0);
+        }
+        if self.current != b'}' as i32 {
+            return Err(syntax("missing '}'"));
+        }
+        self.next();
+        let mut encoded = [0u8; 8];
+        let length = utf8_escape(&mut encoded, value);
+        self.buffer.extend_from_slice(&encoded[8 - length..]);
+        Ok(())
+    }
+
+    fn read_decimal_escape(&mut self) -> Result<i32> {
+        let mut value = 0;
+        let mut digits = 0;
+        while digits < 3 && is_digit(self.current) {
+            value = 10 * value + self.current - b'0' as i32;
+            self.next();
+            digits += 1;
+        }
+        if value > 255 {
+            return Err(syntax("decimal escape too large"));
+        }
+        Ok(value)
+    }
+
+    fn process_escape(&mut self) -> Result<()> {
+        self.next();
+        let decoded = match self.current {
+            c if c == b'a' as i32 => 0x07,
+            c if c == b'b' as i32 => 0x08,
+            c if c == b'f' as i32 => 0x0c,
+            c if c == b'n' as i32 => b'\n' as i32,
+            c if c == b'r' as i32 => b'\r' as i32,
+            c if c == b't' as i32 => b'\t' as i32,
+            c if c == b'v' as i32 => 0x0b,
+            c if c == b'x' as i32 => {
+                let high = self.hex_digit_value()?;
+                let low = self.hex_digit_value()?;
+                ((high << 4) + low) as i32
+            }
+            c if c == b'u' as i32 => return self.read_utf8_escape(),
+            c if c == b'\n' as i32 || c == b'\r' as i32 => {
+                self.increment_line();
+                self.save(b'\n' as i32);
+                return Ok(());
+            }
+            c if c == b'\\' as i32 || c == b'"' as i32 || c == b'\'' as i32 || c == b'{' as i32 => {
+                c
+            }
+            EOZ => return Ok(()),
+            c if c == b'z' as i32 => {
+                self.next();
+                while is_space(self.current) {
+                    if self.is_newline() {
+                        self.increment_line();
+                    } else {
+                        self.next();
+                    }
+                }
+                return Ok(());
+            }
+            c if is_digit(c) => {
+                let value = self.read_decimal_escape()?;
+                self.save(value);
+                return Ok(());
+            }
+            _ => return Err(syntax("invalid escape sequence")),
+        };
+        self.next();
+        self.save(decoded);
+        Ok(())
+    }
+
+    fn read_string(&mut self, delimiter: i32) -> Result<StrId> {
+        self.next();
+        while self.current != delimiter {
+            match self.current {
+                EOZ => return Err(syntax("unfinished string")),
+                c if c == b'\n' as i32 || c == b'\r' as i32 => {
+                    return Err(syntax("unfinished string"));
+                }
+                c if c == b'\\' as i32 => self.process_escape()?,
+                _ => self.save_and_next(),
+            }
+        }
+        self.next();
+        let content = std::mem::take(&mut self.buffer);
+        Ok(self.intern(&content))
+    }
+
+    fn push(&mut self, token: i32, sem: Sem) {
+        let line = self.lines;
+        self.tokens.push(Token { token, sem, line });
+    }
+
+    fn read_interpolated(&mut self, delimiter: i32) -> Result<()> {
+        self.push(b'(' as i32, Sem::Int(0));
+        let mut need_concat = false;
+        while self.current != delimiter {
+            match self.current {
+                c if c == b'{' as i32 => {
+                    if need_concat {
+                        self.push(TK_CONCAT, Sem::Int(0));
+                    }
+                    if !self.buffer.is_empty() {
+                        let content = std::mem::take(&mut self.buffer);
+                        let text = self.intern(&content);
+                        self.push(TK_STRING, Sem::Str(text));
+                        self.push(TK_CONCAT, Sem::Int(0));
+                        let tostring = self.intern(b"tostring");
+                        self.push(TK_NAME, Sem::Str(tostring));
+                    }
+                    self.next();
+                    self.push(b'(' as i32, Sem::Int(0));
+                    loop {
+                        let (token, sem) = self.lex()?;
+                        if token == b'}' as i32 || token == TK_EOS {
+                            break;
+                        }
+                        self.push(token, sem);
+                    }
+                    self.push(b')' as i32, Sem::Int(0));
+                    need_concat = true;
+                }
+                EOZ => return Err(syntax("unfinished string")),
+                c if c == b'\n' as i32 || c == b'\r' as i32 => {
+                    return Err(syntax("unfinished string"));
+                }
+                c if c == b'\\' as i32 => self.process_escape()?,
+                _ => self.save_and_next(),
+            }
+        }
+        if !self.buffer.is_empty() {
+            if need_concat {
+                self.push(TK_CONCAT, Sem::Int(0));
+            }
+            let content = std::mem::take(&mut self.buffer);
+            let text = self.intern(&content);
+            self.push(TK_STRING, Sem::Str(text));
+        }
+        self.next();
+        self.push(b')' as i32, Sem::Int(0));
+        Ok(())
+    }
+
+    fn compound(&mut self, operator: i32, plain: i32) -> (i32, Sem) {
+        if self.check_next1(b'=') {
+            (b'=' as i32, Sem::Int(i64::from(operator)))
+        } else {
+            (plain, Sem::Int(0))
+        }
+    }
+
+    fn read_name(&mut self) -> (i32, Sem) {
+        loop {
+            self.save_and_next();
+            if !(is_alnum(self.current) || is_high_bit(self.current)) {
+                break;
+            }
+        }
+        let name = std::mem::take(&mut self.buffer);
+        let id = self.intern(&name);
+        if let Some(index) = RESERVED_WORDS
+            .iter()
+            .position(|word| word.as_bytes() == name.as_slice())
+        {
+            let token = FIRST_RESERVED + index as i32;
+            if matches!(token, TK_NEW | TK_PNEW | TK_EXTENDS | TK_INSTANCEOF) {
+                self.uses_builtin_operators = true;
+            }
+            return (token, Sem::Str(id));
+        }
+        (TK_NAME, Sem::Str(id))
+    }
+
+    fn skip_comment(&mut self) -> Result<bool> {
+        if self.current == b'[' as i32 {
+            let separator = self.skip_separator();
+            self.buffer.clear();
+            if separator >= 2 {
+                self.read_long_string(separator)?;
+                self.buffer.clear();
+                return Ok(self.line_mentions(b"@fallthrough"));
+            }
+        }
+        while self.current == b' ' as i32 {
+            self.next();
+        }
+        while !self.is_newline() && self.current != EOZ {
+            self.next();
+        }
+        self.buffer.clear();
+        Ok(self.line_mentions(b"@fallthrough"))
+    }
+
+    fn lex(&mut self) -> Result<(i32, Sem)> {
+        self.buffer.clear();
+        loop {
+            let c = self.current;
+            match c {
+                EOZ => return Ok((TK_EOS, Sem::Int(0))),
+                0x0a | 0x0d => self.increment_line(),
+                0x20 | 0x0c | 0x09 | 0x0b => self.next(),
+                0x2d => {
+                    self.next();
+                    if self.check_next1(b'=') {
+                        return Ok((b'=' as i32, Sem::Int(i64::from(b'-'))));
+                    }
+                    if self.check_next1(b'>') {
+                        return Ok((TK_ARROW, Sem::Int(0)));
+                    }
+                    if self.current != b'-' as i32 {
+                        return Ok((b'-' as i32, Sem::Int(0)));
+                    }
+                    self.next();
+                    if self.skip_comment()? {
+                        return Ok((TK_FALLTHROUGH, Sem::Int(0)));
+                    }
+                }
+                0x5b => {
+                    let separator = self.skip_separator();
+                    self.buffer.clear();
+                    if separator >= 2 {
+                        let text = self.read_long_string(separator)?;
+                        return Ok((TK_STRING, Sem::Str(text)));
+                    }
+                    if separator == 0 {
+                        return Err(syntax("invalid long string delimiter"));
+                    }
+                    return Ok((b'[' as i32, Sem::Int(0)));
+                }
+                0x3d => {
+                    self.next();
+                    if self.check_next1(b'=') {
+                        return Ok((TK_EQ, Sem::Int(0)));
+                    }
+                    return Ok((b'=' as i32, Sem::Int(0)));
+                }
+                0x3c => {
+                    self.next();
+                    if self.check_next1(b'=') {
+                        if self.check_next1(b'>') {
+                            self.uses_builtin_operators = true;
+                            return Ok((TK_SPACESHIP, Sem::Int(0)));
+                        }
+                        return Ok((TK_LE, Sem::Int(0)));
+                    }
+                    if self.check_next1(b'<') {
+                        return Ok(self.compound(TK_SHL, TK_SHL));
+                    }
+                    return Ok((b'<' as i32, Sem::Int(0)));
+                }
+                0x3e => {
+                    self.next();
+                    if self.check_next1(b'=') {
+                        return Ok((TK_GE, Sem::Int(0)));
+                    }
+                    if self.check_next1(b'>') {
+                        return Ok(self.compound(TK_SHR, TK_SHR));
+                    }
+                    return Ok((b'>' as i32, Sem::Int(0)));
+                }
+                0x2f => {
+                    self.next();
+                    if self.check_next1(b'=') {
+                        return Ok((b'=' as i32, Sem::Int(i64::from(b'/'))));
+                    }
+                    if self.check_next1(b'/') {
+                        return Ok(self.compound(TK_IDIV, TK_IDIV));
+                    }
+                    return Ok((b'/' as i32, Sem::Int(0)));
+                }
+                0x3a => {
+                    self.next();
+                    if self.check_next1(b':') {
+                        return Ok((TK_DBCOLON, Sem::Int(0)));
+                    }
+                    if self.check_next1(b'=') {
+                        return Ok((TK_WALRUS, Sem::Int(0)));
+                    }
+                    return Ok((b':' as i32, Sem::Int(0)));
+                }
+                0x22 | 0x27 => {
+                    let text = self.read_string(c)?;
+                    return Ok((TK_STRING, Sem::Str(text)));
+                }
+                0x24 => {
+                    self.next();
+                    let delimiter = self.current;
+                    if !self.check_next1(b'"') && !self.check_next1(b'\'') {
+                        return Ok((b'$' as i32, Sem::Int(0)));
+                    }
+                    self.read_interpolated(delimiter)?;
+                }
+                0x2e => {
+                    self.save_and_next();
+                    if self.check_next1(b'.') {
+                        if self.check_next1(b'.') {
+                            return Ok((TK_DOTS, Sem::Int(0)));
+                        }
+                        return Ok(self.compound(TK_CONCAT, TK_CONCAT));
+                    }
+                    if !is_digit(self.current) {
+                        return Ok((b'.' as i32, Sem::Int(0)));
+                    }
+                    return self.read_numeral();
+                }
+                0x30..=0x39 => return self.read_numeral(),
+                0x7e => {
+                    self.next();
+                    if self.check_next1(b'=') {
+                        return Ok((TK_NE, Sem::Int(0)));
+                    }
+                    return Ok((b'~' as i32, Sem::Int(0)));
+                }
+                0x21 => {
+                    self.next();
+                    if self.check_next1(b'=') {
+                        return Ok((TK_NE2, Sem::Int(0)));
+                    }
+                    let bang = self.intern(b"!");
+                    return Ok((TK_NOT, Sem::Str(bang)));
+                }
+                0x3f => {
+                    self.next();
+                    if self.check_next1(b'?') {
+                        return Ok(self.compound(TK_COAL, TK_COAL));
+                    }
+                    return Ok((b'?' as i32, Sem::Int(0)));
+                }
+                0x2a => {
+                    self.next();
+                    if self.check_next1(b'=') {
+                        return Ok((b'=' as i32, Sem::Int(i64::from(b'*'))));
+                    }
+                    if self.check_next1(b'*') {
+                        self.uses_builtin_operators = true;
+                        return Ok(self.compound(TK_IPOW, TK_IPOW));
+                    }
+                    return Ok((b'*' as i32, Sem::Int(0)));
+                }
+                0x7c => {
+                    self.next();
+                    if self.check_next1(b'=') {
+                        return Ok((b'=' as i32, Sem::Int(i64::from(c))));
+                    }
+                    if self.check_next1(b'>') {
+                        return Ok((TK_PIPE, Sem::Int(0)));
+                    }
+                    return Ok((c, Sem::Int(0)));
+                }
+                0x2b => {
+                    self.next();
+                    if self.check_next1(b'=') {
+                        return Ok((b'=' as i32, Sem::Int(i64::from(c))));
+                    }
+                    if self.check_next1(b'+') {
+                        return Ok((TK_PLUSPLUS, Sem::Int(0)));
+                    }
+                    return Ok((c, Sem::Int(0)));
+                }
+                0x5e | 0x25 | 0x26 => {
+                    self.next();
+                    return Ok(self.compound(c, c));
+                }
+                _ => {
+                    if is_alpha(c) || is_high_bit(c) {
+                        return Ok(self.read_name());
+                    }
+                    self.next();
+                    return Ok((c, Sem::Int(0)));
+                }
+            }
+        }
+    }
+}
+
+fn utf8_escape(buffer: &mut [u8; 8], mut value: u32) -> usize {
+    let mut count = 1;
+    if value < 0x80 {
+        buffer[7] = value as u8;
+    } else {
+        let mut first_byte_max: u32 = 0x3f;
+        loop {
+            buffer[8 - count] = (0x80 | (value & 0x3f)) as u8;
+            count += 1;
+            value >>= 6;
+            first_byte_max >>= 1;
+            if value <= first_byte_max {
+                break;
+            }
+        }
+        buffer[8 - count] = ((!first_byte_max << 1) | value) as u8;
+    }
+    count
+}
+
+fn has_directive(tokens: &[Token], strings: &Strings) -> bool {
+    tokens.windows(2).any(|pair| {
+        pair[0].token == b'$' as i32
+            && pair[1].token == TK_NAME
+            && pair[1]
+                .str()
+                .is_some_and(|id| matches!(strings.get(id), b"alias" | b"include"))
+    })
+}
+
+pub fn tokenize(source: &[u8], strings: &mut Strings) -> Result<Lexed> {
+    let mut lexer = Lexer {
+        source,
+        position: 0,
+        current: EOZ,
+        line_start: 0,
+        lines: 1,
+        buffer: Vec::new(),
+        tokens: Vec::new(),
+        strings,
+        uses_builtin_operators: false,
+    };
+    lexer.next();
+
+    loop {
+        let (token, sem) = lexer.lex()?;
+        lexer.push(token, sem);
+        if token == TK_EOS {
+            break;
+        }
+    }
+
+    if has_directive(&lexer.tokens, lexer.strings) {
+        return Err(Error::Unsupported("preprocessor directive"));
+    }
+
+    Ok(Lexed {
+        tokens: lexer.tokens,
+        uses_builtin_operators: lexer.uses_builtin_operators,
+    })
+}

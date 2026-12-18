@@ -366,6 +366,14 @@ unsafe extern "C" fn collect(
 }
 
 pub fn compile_lua(chunk: &str, source: &[u8]) -> Result<Vec<u8>, String> {
+    let desugared = astral_core::lua::fn_keyword::desugar(source);
+    match astral_pluto::compile(&desugared, chunk) {
+        Ok(bytecode) => Ok(bytecode),
+        Err(_) => compile_lua_with_c(chunk, source),
+    }
+}
+
+pub fn compile_lua_with_c(chunk: &str, source: &[u8]) -> Result<Vec<u8>, String> {
     use astral_core::lua::api as lua;
     let state = unsafe { lua::luaL_newstate() };
 

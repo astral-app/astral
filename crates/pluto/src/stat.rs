@@ -1,0 +1,938 @@
+use crate::code::BinOpr;
+use crate::expdesc::{ExpDesc, ExpKind};
+use crate::expr::{E_WALRUS, Prop, binopr, ch};
+use crate::func::{BlockType, LabelName, RDKCONST, RDKCTC, RDKTOCLOSE, VDKREG};
+use crate::lexer::*;
+use crate::opcodes::*;
+use crate::parser::{N_OVERRIDABLE, N_RESERVED, Parser};
+use crate::proto::Upvaldesc;
+use crate::types::{MAX_TYPED_RETURNS, TDN_NOINFO, TypeHint, ValType};
+use crate::{Error, Result};
+
+impl Parser<'_> {
+    pub fn statlist(&mut self, mut prop: Option<&mut Prop>) -> Result<()> {
+        while !self.block_follow(true) {
+            let ret = self.t.token == TK_RETURN;
+            let mut local = Prop::default();
+            self.statement(Some(&mut local))?;
+            if let Some(prop) = prop.as_deref_mut()
+                && local.n != TDN_NOINFO
+            {
+                if local.n > prop.n {
+                    prop.n = local.n;
+                }
+                for i in 0..local.n as usize {
+                    let source = local.h[i].clone();
+                    self.types.merge(&mut prop.h[i], &source);
+                }
+            }
+            if ret {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn cond(&mut self, for_while_loop: bool) -> Result<i32> {
+        let mut v = ExpDesc::default();
+        self.used_walrus = false;
+        self.expr(&mut v, None, if for_while_loop { E_WALRUS } else { 0 })?;
+        v.normalize_false();
+        self.go_if_true(&mut v)?;
+        Ok(v.f)
+    }
+
+    fn check_conflict(&mut self, lhs: &mut [ExpDesc], v: &ExpDesc) -> Result<()> {
+        let extra = i32::from(self.fs_ref().freereg);
+        let mut conflict = false;
+        for lh in lhs.iter_mut().rev() {
+            if !lh.k.is_indexed() {
+                continue;
+            }
+            if lh.k == ExpKind::IndexUp {
+                if v.k == ExpKind::Upval && lh.ind_t() == v.info() {
+                    conflict = true;
+                    lh.k = ExpKind::IndexStr;
+                    lh.set_ind_t(extra);
+                }
+            } else {
+                if v.k == ExpKind::Local && lh.ind_t() == v.var_ridx() {
+                    conflict = true;
+                    lh.set_ind_t(extra);
+                }
+                if lh.k == ExpKind::Indexed && v.k == ExpKind::Local && lh.ind_idx() == v.var_ridx()
+                {
+                    conflict = true;
+                    lh.set_ind_idx(extra);
+                }
+            }
+        }
+        if conflict {
+            if v.k == ExpKind::Local {
+                self.code_abck(OP_MOVE, extra, v.var_ridx(), 0, 0)?;
+            } else {
+                self.code_abck(OP_GETUPVAL, extra, v.info(), 0, 0)?;
+            }
+            self.reserve_regs(1)?;
+        }
+        Ok(())
+    }
+
+    fn compound_assign(&mut self, v: &ExpDesc, op: BinOpr) -> Result<()> {
+        self.next();
+        let line = self.line_number();
+        let mut e = *v;
+        let mut v2 = ExpDesc::default();
+        if op == BinOpr::IPow {
+            return Err(Error::Unsupported("builtin operator"));
+        }
+        if v.k != ExpKind::Local {
+            let regs = i32::from(self.fs_ref().freereg) - self.nvarstack();
+            self.discharge_vars(&mut e)?;
+            self.reserve_regs(regs)?;
+            self.infix(op, &mut e)?;
+            self.expr(&mut v2, None, 0)?;
+            self.posfix(op, &mut e, &mut v2, line)?;
+            self.exp2nextreg(&mut e)?;
+        } else {
+            self.infix(op, &mut e)?;
+            self.expr(&mut v2, None, 0)?;
+            self.posfix(op, &mut e, &mut v2, line)?;
+        }
+        self.set_one_ret(&mut e);
+        self.store_var(v, &mut e)
+    }
+
+    fn store_var_top(&mut self, var: &ExpDesc) -> Result<()> {
+        let freereg = i32::from(self.fs_ref().freereg);
+        let mut e = ExpDesc::new(ExpKind::NonReloc, freereg - 1);
+        self.store_var(var, &mut e)
+    }
+
+    fn restassign(&mut self, lhs: &mut Vec<ExpDesc>) -> Result<()> {
+        let line = self.line_number();
+        let nvars = lhs.len() as i32;
+        let mut last = *lhs.last().expect("assignment target");
+        if !last.k.is_var() {
+            return Err(self.syntax_error("syntax error"));
+        }
+        self.check_readonly(&mut last)?;
+        *lhs.last_mut().expect("assignment target") = last;
+        if self.testnext(ch(b',')) {
+            let mut nv = ExpDesc::default();
+            self.suffixedexp(&mut nv, 0, None)?;
+            if !nv.k.is_indexed() {
+                self.check_conflict(lhs, &nv)?;
+            }
+            lhs.push(nv);
+            self.restassign(lhs)?;
+            lhs.pop();
+        } else {
+            if self.t.token != TK_NE {
+                self.check(ch(b'='))?;
+            }
+            let compound = if self.t.token == TK_NE {
+                BinOpr::BXor
+            } else {
+                binopr(self.t.int() as i32)
+            };
+            if compound != BinOpr::None {
+                if nvars != 1 {
+                    return Err(self.syntax_error("unsupported tuple assignment"));
+                }
+                return self.compound_assign(&last, compound);
+            }
+            self.next();
+            let mut prop = Prop::default();
+            let mut e = ExpDesc::default();
+            let nexps = self.explist(&mut e, Some(&mut prop))?;
+            if nexps != nvars {
+                self.adjust_assign(nvars, nexps, &mut e)?;
+            } else {
+                self.set_one_ret(&mut e);
+                if last.k == ExpKind::IndexUp
+                    && let Some(crate::proto::Constant::Str(key)) =
+                        self.fs_ref().f.k.get(last.ind_idx() as usize).copied()
+                {
+                    let id = self.global_prop(key);
+                    self.types.merge_into(id, &prop.h[0]);
+                }
+                if last.k == ExpKind::Local {
+                    let mut hint = prop.h[0].clone();
+                    self.exp_propagate(&e, &mut hint);
+                    self.process_assign(last.var_vidx(), &hint);
+                }
+                let _ = line;
+                return self.store_var(&last, &mut e);
+            }
+        }
+        let target = *lhs.last().expect("assignment target");
+        self.store_var_top(&target)
+    }
+
+    fn labelstat(&mut self, name: crate::strings::StrId) -> Result<()> {
+        self.checknext(TK_DBCOLON)?;
+        while self.t.token == ch(b';') || self.t.token == TK_DBCOLON {
+            self.statement(None)?;
+        }
+        let from = self.fs_ref().firstlabel as usize;
+        if self.label[from..]
+            .iter()
+            .any(|label| label.name == LabelName::Name(name))
+        {
+            return Err(self.syntax_error("label already defined"));
+        }
+        let last = self.block_follow(false);
+        self.create_label(LabelName::Name(name), last);
+        Ok(())
+    }
+
+    fn whilestat(&mut self, line: i32) -> Result<()> {
+        self.next();
+        let whileinit = self.get_label();
+        self.enter_block(BlockType::Break);
+        self.enter_block(BlockType::Continue);
+        let condexit = self.cond(true)?;
+        self.checknext(TK_DO)?;
+        self.statlist(None)?;
+        self.leave_block()?;
+        self.jump_to(whileinit)?;
+        self.check_match(TK_END, TK_WHILE, line)?;
+        self.leave_block()?;
+        self.patch_to_here(condexit)
+    }
+
+    fn repeatstat(&mut self) -> Result<()> {
+        let repeat_init = self.get_label();
+        self.enter_block(BlockType::Break);
+        let inner = self.enter_block(BlockType::Continue);
+        self.next();
+        self.statlist(None)?;
+        self.create_label(LabelName::Block(inner), false);
+        self.fs().block_mut().ty = BlockType::Default;
+        self.checknext(TK_UNTIL)?;
+        let mut condexit = self.cond(false)?;
+        let block = self.fs_ref().block().clone();
+        if block.upval {
+            let exit = self.jump()?;
+            self.patch_to_here(condexit)?;
+            let level = self.reglevel(i32::from(block.nactvar));
+            self.code_abck(OP_CLOSE, level, 0, 0, 0)?;
+            condexit = self.jump()?;
+            self.patch_to_here(exit)?;
+        }
+        self.patch_list(condexit, repeat_init)?;
+        self.leave_block()?;
+        self.leave_block()
+    }
+
+    fn exp1(&mut self) -> Result<()> {
+        let mut e = ExpDesc::default();
+        self.expr(&mut e, None, 0)?;
+        self.exp2nextreg(&mut e)
+    }
+
+    fn fix_for_jump(&mut self, pc: i32, dest: i32, back: bool) -> Result<()> {
+        let mut offset = dest - (pc + 1);
+        if back {
+            offset = -offset;
+        }
+        if offset > MAXARG_BX {
+            return Err(self.syntax_error("control structure too long"));
+        }
+        let code = &mut self.fs().f.code[pc as usize];
+        set_bx(code, offset);
+        Ok(())
+    }
+
+    fn forbody(
+        &mut self,
+        base: i32,
+        line: i32,
+        nvars: i32,
+        isgen: bool,
+        prop: Option<&mut Prop>,
+    ) -> Result<()> {
+        self.checknext(TK_DO)?;
+        let prep = self.code_abx(if isgen { OP_TFORPREP } else { OP_FORPREP }, base, 0)?;
+        self.fs().freereg -= 1;
+        self.enter_block(BlockType::Continue);
+        self.adjust_local_vars(nvars);
+        self.reserve_regs(nvars)?;
+        self.block(prop)?;
+        self.leave_block()?;
+        let here = self.get_label();
+        self.fix_for_jump(prep, here, false)?;
+        if isgen {
+            self.code_abck(OP_TFORCALL, base, 0, nvars, 0)?;
+            self.fix_line(line);
+        }
+        let endfor = self.code_abx(if isgen { OP_TFORLOOP } else { OP_FORLOOP }, base, 0)?;
+        self.fix_for_jump(endfor, prep + 1, true)?;
+        self.fix_line(line);
+        Ok(())
+    }
+
+    fn fornum(
+        &mut self,
+        varname: crate::strings::StrId,
+        prop: Option<&mut Prop>,
+        line: i32,
+    ) -> Result<()> {
+        let base = i32::from(self.fs_ref().freereg);
+        self.new_localvar_literal(b"(for state)");
+        self.new_localvar_literal(b"(for state)");
+        self.new_varkind(varname, RDKCONST, None, false);
+        self.checknext(ch(b'='))?;
+        self.exp1()?;
+        self.checknext(ch(b','))?;
+        self.exp1()?;
+        if self.testnext(ch(b',')) {
+            self.exp1()?;
+        } else {
+            let freereg = i32::from(self.fs_ref().freereg);
+            self.k_int(freereg, 1)?;
+            self.reserve_regs(1)?;
+        }
+        self.adjust_local_vars(2);
+        self.forbody(base, line, 1, false, prop)
+    }
+
+    fn forlist(&mut self, indexname: crate::strings::StrId, prop: Option<&mut Prop>) -> Result<()> {
+        let mut nvars = 4;
+        let base = i32::from(self.fs_ref().freereg);
+        self.new_localvar_literal(b"(for state)");
+        self.new_localvar_literal(b"(for state)");
+        self.new_localvar_literal(b"(for state)");
+        self.new_varkind(indexname, RDKCONST, None, false);
+        while self.testnext(ch(b',')) {
+            let name = self.str_checkname(0)?;
+            self.new_localvar(name, None);
+            nvars += 1;
+        }
+        self.checknext(TK_IN)?;
+        let line = self.line_number();
+        let mut e = ExpDesc::default();
+        let nexps = self.explist(&mut e, None)?;
+        self.adjust_assign(4, nexps, &mut e)?;
+        self.adjust_local_vars(3);
+        self.mark_to_be_closed();
+        self.check_stack(2)?;
+        self.forbody(base, line, nvars - 3, true, prop)
+    }
+
+    fn forvlist(&mut self, prop: Option<&mut Prop>) -> Result<()> {
+        let nvars = 5;
+        let base = i32::from(self.fs_ref().freereg);
+        self.new_localvar_literal(b"(for state)");
+        self.new_localvar_literal(b"(for state)");
+        self.new_localvar_literal(b"(for state)");
+        let state = self.intern(b"(for state)");
+        self.new_varkind(state, RDKCONST, None, false);
+        let vidx = self.new_localvar(state, None);
+        let line = self.line_number();
+        let mut e = ExpDesc::default();
+        let nexps = self.explist(&mut e, None)?;
+        self.adjust_assign(4, nexps, &mut e)?;
+        self.adjust_local_vars(3);
+        self.mark_to_be_closed();
+        self.check_stack(2)?;
+        self.checknext(TK_AS)?;
+        let name = self.str_checkname(0)?;
+        self.local_vardesc_mut(vidx).name = name;
+        self.forbody(base, line, nvars - 3, true, prop)
+    }
+
+    fn forstat(&mut self, line: i32, prop: Option<&mut Prop>) -> Result<()> {
+        self.enter_block(BlockType::Break);
+        self.next();
+        let ahead = self.lookahead();
+        if ahead == ch(b'=') {
+            let varname = self.str_checkname(0)?;
+            self.fornum(varname, prop, line)?;
+        } else if ahead == ch(b',') || ahead == TK_IN {
+            let varname = self.str_checkname(0)?;
+            self.forlist(varname, prop)?;
+        } else {
+            self.forvlist(prop)?;
+        }
+        self.check_match(TK_END, TK_FOR, line)?;
+        self.leave_block()
+    }
+
+    fn type_filter(&self, name: &[u8]) -> ValType {
+        match name {
+            b"nil" => ValType::Nil,
+            b"boolean" => ValType::Bool,
+            b"number" => ValType::Number,
+            b"string" => ValType::Str,
+            b"table" => ValType::Table,
+            b"function" => ValType::Func,
+            _ => ValType::None,
+        }
+    }
+
+    fn type_narrowing(&mut self) -> Result<Option<(crate::types::HintId, u16)>> {
+        let mut result = None;
+        let is_type_call =
+            self.t.token == TK_NAME && self.t.str().is_some_and(|id| self.str_bytes(id) == b"type");
+        if !is_type_call {
+            return Ok(None);
+        }
+        self.next();
+        if self.testnext(ch(b'(')) {
+            if self.is_name_token(0) {
+                let mut var = ExpDesc::default();
+                self.singlevar(&mut var)?;
+                if var.k == ExpKind::Local && self.testnext(ch(b')')) {
+                    let iseq = self.t.token == TK_EQ;
+                    let matched = if iseq {
+                        self.next();
+                        true
+                    } else {
+                        self.testnext(TK_NE) || self.testnext(TK_NE2)
+                    };
+                    if matched {
+                        if self.t.token == TK_STRING {
+                            let name = self
+                                .t
+                                .str()
+                                .map(|id| self.str_bytes(id).to_vec())
+                                .unwrap_or_default();
+                            let filter = self.type_filter(&name);
+                            if filter != ValType::None {
+                                let vidx = var.var_vidx();
+                                let prop = self.local_vardesc(vidx).prop;
+                                let current = self.types.get(prop).clone();
+                                if !current.empty() {
+                                    let mut narrowed = TypeHint::default();
+                                    for desc in current.descs.iter() {
+                                        let keep = if iseq {
+                                            desc.ty == filter
+                                        } else {
+                                            desc.ty != ValType::None && desc.ty != filter
+                                        };
+                                        if keep {
+                                            self.types.emplace(&mut narrowed, desc.clone());
+                                        }
+                                    }
+                                    result = Some((self.types.alloc(narrowed), vidx as u16));
+                                } else if iseq {
+                                    let mut narrowed = TypeHint::default();
+                                    self.types.emplace_type(&mut narrowed, filter);
+                                    result = Some((self.types.alloc(narrowed), vidx as u16));
+                                }
+                            }
+                        }
+                        self.prev();
+                    }
+                    self.prev();
+                }
+                self.prev();
+            }
+            self.prev();
+        }
+        self.prev();
+        Ok(result)
+    }
+
+    fn test_then_block(&mut self, escapelist: &mut i32, prop: Option<&mut Prop>) -> Result<()> {
+        self.next();
+        let narrowing = self.type_narrowing()?;
+        self.used_walrus = false;
+        let mut v = ExpDesc::default();
+        self.expr(&mut v, None, E_WALRUS)?;
+        v.normalize_false();
+        self.go_if_true(&mut v)?;
+        let condtrue = v.f;
+        if !self.testnext(TK_THEN) && !self.testnext(TK_DO) {
+            return Err(self.syntax_error("expected 'then' or 'do' to open the block"));
+        }
+        self.enter_block(BlockType::Default);
+        if let Some((hint, vidx)) = narrowing {
+            let block = self.fs().block_mut();
+            block.var_override_th = Some(hint);
+            block.var_override_vidx = vidx;
+        }
+        self.statlist(prop)?;
+        self.leave_block()?;
+        if self.t.token == TK_ELSE || self.t.token == TK_ELSEIF {
+            let jump = self.jump()?;
+            self.concat_jumps(escapelist, jump)?;
+        }
+        self.patch_to_here(condtrue)
+    }
+
+    fn ifstat(&mut self, line: i32, mut prop: Option<&mut Prop>) -> Result<()> {
+        self.enter_block(BlockType::Default);
+        let mut escapelist = NO_JUMP;
+        self.test_then_block(&mut escapelist, prop.as_deref_mut())?;
+        while self.t.token == TK_ELSEIF {
+            self.leave_block()?;
+            self.enter_block(BlockType::Default);
+            self.test_then_block(&mut escapelist, prop.as_deref_mut())?;
+        }
+        if self.testnext(TK_ELSE) {
+            self.leave_block()?;
+            self.enter_block(BlockType::Default);
+            self.block(prop)?;
+        }
+        self.check_match(TK_END, TK_IF, line)?;
+        self.patch_to_here(escapelist)?;
+        self.leave_block()
+    }
+
+    fn skip_constexpr_block(&mut self) {
+        let mut depth = 0;
+        while self.t.token != TK_EOS {
+            if self.t.token == ch(b'$') {
+                let ahead = self.lookahead();
+                if ahead == TK_IF {
+                    depth += 1;
+                } else if ahead == TK_ELSE || ahead == TK_ELSEIF {
+                    if depth == 0 {
+                        break;
+                    }
+                } else if ahead == TK_END {
+                    if depth == 0 {
+                        break;
+                    }
+                    depth -= 1;
+                }
+                self.next();
+            }
+            self.next();
+        }
+    }
+
+    fn constexpr_condition(&mut self) -> Result<Option<bool>> {
+        let mut c = ExpDesc::default();
+        self.expr(&mut c, None, 0)?;
+        if !self.testnext(TK_DO) {
+            self.checknext(TK_THEN)?;
+        }
+        if self.is_always_true(&c, false) {
+            return Ok(Some(true));
+        }
+        if self.is_always_false(&c, false) {
+            return Ok(Some(false));
+        }
+        Err(self.syntax_error("this condition cannot be evaluated at compile-time"))
+    }
+
+    fn constexpr_ifstat(&mut self, line: i32) -> Result<()> {
+        let mut hit = false;
+        if self.constexpr_condition()? == Some(true) {
+            hit = true;
+            self.block(None)?;
+        } else {
+            self.skip_constexpr_block();
+        }
+        loop {
+            self.checknext(ch(b'$'))?;
+            if !self.testnext(TK_ELSEIF) {
+                break;
+            }
+            if self.constexpr_condition()? == Some(true) && !hit {
+                hit = true;
+                self.block(None)?;
+            } else {
+                self.skip_constexpr_block();
+            }
+        }
+        if self.testnext(TK_ELSE) {
+            if hit {
+                self.skip_constexpr_block();
+            } else {
+                self.block(None)?;
+            }
+            self.checknext(ch(b'$'))?;
+        }
+        self.check_match(TK_END, TK_IF, line)
+    }
+
+    fn constexpr_definestat(&mut self) -> Result<()> {
+        let name = self.str_checkname(N_OVERRIDABLE)?;
+        let vidx = self.new_varkind(name, VDKREG, None, false);
+        let hint = self.get_type_hint()?;
+        let hint_id = self.local_vardesc(vidx).hint;
+        self.local_vardesc_mut(vidx).kind = RDKCTC;
+        self.types.hints[hint_id] = hint;
+        self.checknext(ch(b'='))?;
+        let mut e = ExpDesc::default();
+        let mut t = TypeHint::default();
+        self.expr_propagate(&mut e, &mut t)?;
+        match self.exp2const(&e) {
+            Some(value) => {
+                self.local_vardesc_mut(vidx).k = value;
+                self.fs().nactvar += 1;
+                Ok(())
+            }
+            None => {
+                Err(self.syntax_error("variable was not assigned a compile-time constant value"))
+            }
+        }
+    }
+
+    fn constexprstat(&mut self, line: i32) -> Result<()> {
+        if self.testnext(TK_IF) {
+            return self.constexpr_ifstat(line);
+        }
+        if self.t.token == TK_NAME
+            && self
+                .t
+                .str()
+                .is_some_and(|id| self.str_bytes(id) == b"define")
+        {
+            self.next();
+            return self.constexpr_definestat();
+        }
+        Err(Error::Unsupported("constexpr"))
+    }
+
+    fn localfunc(&mut self) -> Result<()> {
+        let fvar = i32::from(self.fs_ref().nactvar);
+        let name = self.str_checkname(N_OVERRIDABLE)?;
+        self.new_localvar(name, None);
+        self.adjust_local_vars(1);
+        let mut funcdesc = crate::types::TypeDesc::default();
+        let mut b = ExpDesc::default();
+        let line = self.line_number();
+        self.body(&mut b, 0, line, Some(&mut funcdesc))?;
+        let prop = self.local_vardesc(fvar).prop;
+        let mut hint = self.types.get(prop).clone();
+        self.types.emplace(&mut hint, funcdesc);
+        self.types.hints[prop] = hint;
+        let pidx = self.local_vardesc(fvar).pidx as usize;
+        let pc = self.fs_ref().pc;
+        self.fs().f.locvars[pidx].startpc = pc;
+        Ok(())
+    }
+
+    fn get_var_attribute(&mut self, default: u8) -> Result<u8> {
+        if self.testnext(ch(b'<')) {
+            let name = self.str_checkname(0)?;
+            self.checknext(ch(b'>'))?;
+            return match self.str_bytes(name) {
+                b"const" => Ok(RDKCONST),
+                b"close" => Ok(RDKTOCLOSE),
+                _ => Err(self.syntax_error("unknown attribute")),
+            };
+        }
+        Ok(default)
+    }
+
+    fn check_to_close(&mut self, level: i32) -> Result<()> {
+        if level != -1 {
+            self.mark_to_be_closed();
+            let reg = self.reglevel(level);
+            self.code_abck(OP_TBC, reg, 0, 0, 0)?;
+        }
+        Ok(())
+    }
+
+    fn localstat(&mut self) -> Result<()> {
+        if self.t.token == ch(b'{') || self.t.token == ch(b'[') {
+            return Err(Error::Unsupported("destructuring"));
+        }
+        let mut toclose = -1;
+        let mut nvars = 0;
+        let defkind = self.get_var_attribute(VDKREG)?;
+        let mut vidx;
+        loop {
+            let vname = self.str_checkname(N_OVERRIDABLE)?;
+            let hint = self.get_type_hint()?;
+            vidx = self.new_varkind(vname, VDKREG, Some(hint), false);
+            let kind = self.get_var_attribute(defkind)?;
+            self.local_vardesc_mut(vidx).kind = kind;
+            if kind == RDKTOCLOSE {
+                if toclose != -1 {
+                    return Err(self.syntax_error("multiple to-be-closed variables in local list"));
+                }
+                toclose = i32::from(self.fs_ref().nactvar) + nvars;
+            }
+            nvars += 1;
+            if !self.testnext(ch(b',')) {
+                break;
+            }
+        }
+        let mut e = ExpDesc::default();
+        let mut ts: Vec<TypeHint> = Vec::new();
+        let nexps;
+        if self.testnext(ch(b'=')) {
+            let mut t = TypeHint::default();
+            self.expr_propagate(&mut e, &mut t)?;
+            ts.push(t);
+            let mut count = 1;
+            while self.testnext(ch(b',')) {
+                self.exp2nextreg(&mut e)?;
+                let mut t = TypeHint::default();
+                self.expr_propagate(&mut e, &mut t)?;
+                ts.push(t);
+                count += 1;
+            }
+            nexps = count;
+        } else {
+            e.k = ExpKind::Void;
+            nexps = 0;
+            let mut null = TypeHint::default();
+            self.types.emplace_type(&mut null, ValType::Null);
+            self.process_assign(vidx, &null);
+        }
+        if nvars == nexps {
+            let constant = if self.local_vardesc(vidx).kind == RDKCONST {
+                self.exp2const(&e)
+            } else {
+                None
+            };
+            if let Some(value) = constant {
+                let var = self.local_vardesc_mut(vidx);
+                var.kind = RDKCTC;
+                var.k = value;
+                self.adjust_local_vars(nvars - 1);
+                self.fs().nactvar += 1;
+            } else {
+                let first = vidx - nvars + 1;
+                for (offset, t) in ts.iter().enumerate() {
+                    self.process_assign(first + offset as i32, t);
+                }
+                self.adjust_assign(nvars, nexps, &mut e)?;
+                self.adjust_local_vars(nvars);
+            }
+        } else {
+            self.adjust_assign(nvars, nexps, &mut e)?;
+            self.adjust_local_vars(nvars);
+        }
+        self.check_to_close(toclose)
+    }
+
+    fn funcname(&mut self, v: &mut ExpDesc) -> Result<i32> {
+        let mut ismethod = 0;
+        self.singlevar(v)?;
+        while self.t.token == ch(b'.') {
+            self.fieldsel(v, None)?;
+        }
+        if self.t.token == ch(b':') {
+            ismethod = 1;
+            self.fieldsel(v, None)?;
+        }
+        Ok(ismethod)
+    }
+
+    fn funcstat(&mut self, line: i32) -> Result<()> {
+        let mut v = ExpDesc::default();
+        let ismethod = self.funcname(&mut v)?;
+        self.check_readonly(&mut v)?;
+        let mut td = crate::types::TypeDesc::default();
+        let mut b = ExpDesc::default();
+        self.body(&mut b, ismethod, line, Some(&mut td))?;
+        if v.k == ExpKind::IndexUp
+            && let Some(crate::proto::Constant::Str(key)) =
+                self.fs_ref().f.k.get(v.ind_idx() as usize).copied()
+        {
+            let id = self.global_prop(key);
+            let mut hint = TypeHint::default();
+            self.types.emplace(&mut hint, td);
+            self.types.hints[id] = hint;
+        }
+        self.store_var(&v, &mut b)?;
+        self.fix_line(line);
+        Ok(())
+    }
+
+    fn exprstat(&mut self) -> Result<()> {
+        let mut v = ExpDesc::default();
+        self.suffixedexp(&mut v, 0, None)?;
+        if self.t.token == ch(b'=') || self.t.token == ch(b',') || self.t.token == TK_NE {
+            let mut lhs = vec![v];
+            return self.restassign(&mut lhs);
+        }
+        if v.k != ExpKind::Call && v.k != ExpKind::SafeCall {
+            return Err(self.syntax_error("syntax error"));
+        }
+        let pc = v.pc() as usize;
+        let code = &mut self.fs().f.code[pc];
+        set_c(code, 1);
+        Ok(())
+    }
+
+    fn retstat(&mut self, prop: Option<&mut Prop>) -> Result<()> {
+        let mut first = self.nvarstack();
+        let mut nret;
+        let token = self.t.token;
+        let ends = self.block_follow(true)
+            || token == ch(b';')
+            || (self.switch_depth > 0
+                && (token == TK_CASE || token == TK_DEFAULT || token == TK_BREAK));
+        if ends {
+            nret = 0;
+            if let Some(prop) = prop {
+                prop.n = 0;
+            }
+        } else {
+            let mut e = ExpDesc::default();
+            match prop {
+                Some(prop) => {
+                    nret = self.explist(&mut e, Some(prop))?;
+                    prop.n = nret.min(MAX_TYPED_RETURNS as i32) as i8;
+                    for i in 0..prop.n as usize {
+                        if prop.h[i].empty() {
+                            self.types.emplace_type(&mut prop.h[i], ValType::Any);
+                        }
+                    }
+                }
+                None => nret = self.explist(&mut e, None)?,
+            }
+            if e.k.has_multret() {
+                self.set_multret(&mut e)?;
+                if e.k == ExpKind::Call && nret == 1 && !self.fs_ref().block().insidetbc {
+                    let pc = e.pc() as usize;
+                    let code = &mut self.fs().f.code[pc];
+                    set_opcode(code, OP_TAILCALL);
+                }
+                nret = LUA_MULTRET;
+            } else if nret == 1 {
+                first = self.exp2anyreg(&mut e)?;
+            } else {
+                self.exp2nextreg(&mut e)?;
+            }
+        }
+        self.ret(first, nret)?;
+        self.testnext(ch(b';'));
+        Ok(())
+    }
+
+    fn breakstat(&mut self) -> Result<()> {
+        self.next();
+        let mut backwards = 1;
+        if self.t.token == TK_INT {
+            backwards = self.t.int();
+            if backwards == 0 {
+                return Err(self.syntax_error("expected number of blocks to skip, found '0'"));
+            }
+            self.next();
+        }
+        self.lbreak(backwards)
+    }
+
+    fn continuestat(&mut self) -> Result<()> {
+        self.next();
+        let mut backwards = 1;
+        if self.t.token == TK_INT {
+            backwards = self.t.int();
+            if backwards == 0 {
+                return Err(self.syntax_error("expected number of blocks to skip, found '0'"));
+            }
+            self.next();
+        }
+        match self.search_loop(BlockType::Continue, backwards) {
+            Some(id) => {
+                self.new_goto_entry(LabelName::Block(id))?;
+                Ok(())
+            }
+            None => Err(self.syntax_error("'continue' outside of a loop")),
+        }
+    }
+
+    fn gotostat(&mut self) -> Result<()> {
+        let name = self.str_checkname(N_RESERVED)?;
+        self.new_goto_entry(LabelName::Name(name))?;
+        Ok(())
+    }
+
+    pub fn statement(&mut self, prop: Option<&mut Prop>) -> Result<()> {
+        let line = self.line_number();
+        if self.t.token != ch(b';') {
+            self.laststat = self.t.token;
+        }
+        self.check_for_non_portable_code();
+        match self.t.token {
+            t if t == ch(b';') => self.next(),
+            TK_IF => self.ifstat(line, prop)?,
+            t if t == ch(b'$') => {
+                self.next();
+                self.constexprstat(line)?;
+            }
+            TK_WHILE => self.whilestat(line)?,
+            TK_DO => {
+                self.next();
+                self.block(None)?;
+                self.check_match(TK_END, TK_DO, line)?;
+            }
+            TK_FOR => self.forstat(line, prop)?,
+            TK_REPEAT => self.repeatstat()?,
+            TK_FUNCTION => {
+                self.next();
+                self.funcstat(line)?;
+            }
+            TK_CLASS | TK_PCLASS => return Err(Error::Unsupported("class")),
+            TK_LOCAL => {
+                self.next();
+                if self.testnext(TK_FUNCTION) {
+                    self.localfunc()?;
+                } else if self.t.token == TK_CLASS || self.t.token == TK_PCLASS {
+                    return Err(Error::Unsupported("class"));
+                } else {
+                    self.localstat()?;
+                }
+            }
+            TK_EXPORT | TK_PEXPORT => return Err(Error::Unsupported("export")),
+            TK_GLOBAL => return Err(Error::Unsupported("global")),
+            TK_DBCOLON => {
+                self.next();
+                let name = self.str_checkname(N_RESERVED)?;
+                self.labelstat(name)?;
+            }
+            TK_RETURN => {
+                self.next();
+                self.retstat(prop)?;
+            }
+            TK_BREAK => self.breakstat()?,
+            TK_CONTINUE | TK_PCONTINUE => self.continuestat()?,
+            TK_GOTO => {
+                self.next();
+                self.gotostat()?;
+            }
+            TK_SWITCH | TK_PSWITCH => self.switch_impl(ch(b':'), None)?,
+            TK_ENUM | TK_PENUM => return Err(Error::Unsupported("enum")),
+            TK_PUSE | TK_USEANN => return Err(Error::Unsupported("use")),
+            TK_PLUSPLUS => {
+                self.next();
+                self.plusplus_statement()?;
+            }
+            TK_NEW | TK_PNEW => return Err(Error::Unsupported("new")),
+            TK_NAME
+                if self.t.str() == Some(self.glbn)
+                    && matches!(self.lookahead(), t if t == ch(b'<') || t == TK_NAME || t == ch(b'*') || t == TK_FUNCTION) =>
+            {
+                return Err(Error::Unsupported("global"));
+            }
+            _ => self.exprstat()?,
+        }
+        let level = self.nvarstack() as u8;
+        self.fs().freereg = level;
+        Ok(())
+    }
+
+    pub fn mainfunc(&mut self) -> Result<crate::proto::Proto> {
+        self.open_func(crate::proto::Proto::default());
+        self.fs().f.flag |= crate::proto::PF_VAHID;
+        self.code_abck(OP_VARARGPREP, 0, 0, 0, 0)?;
+        let envn = self.envn;
+        let fs = self.fs();
+        crate::proto::put(
+            &mut fs.f.upvalues,
+            0,
+            Upvaldesc {
+                name: Some(envn),
+                instack: true,
+                idx: 0,
+                kind: VDKREG,
+            },
+        );
+        fs.nups = 1;
+        self.statlist(None)?;
+        self.check(TK_EOS)?;
+        self.close_func()
+    }
+}
