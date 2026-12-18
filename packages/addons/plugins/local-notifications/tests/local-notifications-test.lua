@@ -1,5 +1,6 @@
 local handlers, gateway, notified, alive = {}, nil, {}, nil
 local pushed, mode, posted = true, "automatic", nil
+local span, timers, cancelled = nil, {}, {}
 astral = {
 	i18n = {
 		t = fn(key)
@@ -12,6 +13,9 @@ astral = {
 		get = fn(key, fallback)
 			if key == "mode" then
 				return mode
+			end
+			if key == "keep_alive_for" then
+				return span or fallback
 			end
 			return fallback
 		end,
@@ -32,6 +36,15 @@ astral = {
 			return true
 		end,
 		push_registered = || -> pushed,
+	},
+	time = {
+		after = fn(delay, callback)
+			timers[#timers + 1] = { delay = delay, callback = callback }
+			return #timers
+		end,
+		cancel = fn(timer)
+			cancelled[timer] = true
+		end,
 	},
 	ui = {
 		notify = fn(title, body)
@@ -58,7 +71,7 @@ pushed = false
 gateway({ type = astral.DispatchType.MessageCreate, data = { id = "1", author = { id = "a", username = "ann" }, content = "hi" } })
 assert(#notified == 0)
 handlers["app.background"]()
-assert(alive == true)
+assert(alive == true and timers[1].delay == 30 * 60000)
 gateway({ type = astral.DispatchType.MessageCreate, data = { id = "2", author = { id = "a", username = "ann" }, content = "dm" } })
 gateway({
 	type = astral.DispatchType.MessageCreate,
@@ -77,7 +90,20 @@ gateway({
 gateway({ type = astral.DispatchType.MessageCreate, data = { id = "5", author = { id = "me" }, content = "mine" } })
 assert(#notified == 2 and notified[1] == "ann: dm" and notified[2] == "Bo in Cave: hey")
 handlers["app.foreground"]()
+assert(alive == false and cancelled[1])
+handlers["app.background"]()
+timers[2].callback()
 assert(alive == false)
+handlers["app.foreground"]()
+span = "off"
+alive = nil
+handlers["app.background"]()
+assert(alive == nil)
+handlers["app.foreground"]()
+span = "always"
+handlers["app.background"]()
+assert(alive == true and #timers == 2)
+handlers["app.foreground"]()
 mode = "always"
 pushed = true
 handlers["app.background"]()
