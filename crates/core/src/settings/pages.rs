@@ -25,6 +25,7 @@ const CATALOG_REFRESH_SECONDS: i64 = 6 * 60 * 60;
 
 mod empty;
 mod options;
+mod permissions;
 mod setup_share;
 mod sideload;
 pub mod startup_timings;
@@ -715,8 +716,9 @@ pub const LAYOUT_VALUES: [&str; 12] = [
     updates::TONE,
 ];
 
-pub const LAYOUT_ROWS: [&str; 9] = [
+pub const LAYOUT_ROWS: [&str; 10] = [
     "sync",
+    permissions::ROUTE,
     DEV_BRIDGES_ROW,
     "crashes",
     "notification-log",
@@ -758,6 +760,7 @@ impl layout::Source for PageSource {
         match name {
             "sync" => vec![super::sync_page::general_row()],
             "crashes" => vec![crashes_row()],
+            permissions::ROUTE => vec![permissions::link_row()],
             NOTIFICATION_LOG_ROUTE => vec![notification_log_row()],
             startup_timings::ROUTE => vec![startup_timings::link_row()],
             "addon-updates" => updates::addon_rows(),
@@ -1275,6 +1278,7 @@ fn plugin_page(identifier: &str) -> Page {
         .filter_map(Value::as_str)
         .map(str::to_owned)
         .collect();
+    let revoked_permissions = array(&plugin, "revokedPermissions");
     let mut permissions: Vec<Row> = array(&plugin, "permissions")
         .iter()
         .filter_map(Value::as_str)
@@ -1286,6 +1290,14 @@ fn plugin_page(identifier: &str) -> Page {
                 icon,
                 ROW_INFO,
             );
+            let permission_row = if revoked_permissions
+                .iter()
+                .any(|revoked| revoked == permission)
+            {
+                permission_row.detail(tr("ASTRAL_PERMISSION_REVOKED"))
+            } else {
+                permission_row
+            };
 
             if permission == "network" && !network_hosts.is_empty() {
                 permission_row.subtitle(network_hosts.join(", "))
@@ -3504,6 +3516,7 @@ pub fn model(route: &str) -> Page {
         super::sync_page::ROUTE => super::sync_page::model(),
         super::theme_editor_page::ROUTE => super::theme_editor_page::model(),
         "crashes" => crashes_page(),
+        permissions::ROUTE => permissions::model(),
         NOTIFICATION_LOG_ROUTE => notification_log_page(),
         startup_timings::ROUTE => startup_timings::startup_timings_page(),
         _ => page("astral", Vec::new()),
@@ -3564,6 +3577,10 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
     }
 
     if let Some(destination) = composer_pill_action(key) {
+        return destination;
+    }
+
+    if let Some(destination) = permissions::action(key) {
         return destination;
     }
 

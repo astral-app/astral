@@ -408,3 +408,6 @@ ASTRAL_SETUP_SHARE_COUNT = "{count} addons from the marketplace. Scan the code o
 ASTRAL_SETUP_SHARE_EMPTY = "Install addons from the marketplace to share them"
 ASTRAL_SETUP_SHARE_LINK = "Share link"
 ASTRAL_SETUP_TITLE = "Install {count} addons?"
+ASTRAL_PERMISSION_REVOKED = "Turned off"
+ASTRAL_PERMISSIONS_NONE = "No installed plugin asks for a permission"
+ASTRAL_PLUGIN_PERMISSIONS = "Plugin permissions"

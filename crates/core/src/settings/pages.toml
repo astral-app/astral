@@ -35,6 +35,9 @@ icon = "ic_mana_puzzle_piece"
 kind = "link"
 
 [[general.sections.rows]]
+insert = "permissions"
+
+[[general.sections.rows]]
 insert = "crashes"
 
 [[general.sections.rows]]

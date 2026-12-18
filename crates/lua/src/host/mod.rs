@@ -797,6 +797,43 @@ pub fn with_store<T>(fallback: T, work: impl FnOnce(&mut Store) -> T) -> T {
     }
 }
 
+fn revoked_permissions_key(plugin: &str) -> String {
+    format!("{plugin}.revoked-permissions")
+}
+
+pub fn revoked_permissions(plugin: &str) -> Vec<String> {
+    stored(&revoked_permissions_key(plugin))
+        .and_then(|value| value.as_array().cloned())
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|permission| permission.as_str().map(str::to_owned))
+        .collect()
+}
+
+pub fn set_permission_revoked(plugin: &str, permission: &str, revoked: bool) {
+    let _held = lock();
+    let mut permissions = revoked_permissions(plugin);
+    permissions.retain(|known| known != permission);
+
+    if revoked {
+        permissions.push(permission.to_owned());
+    }
+
+    permissions.sort();
+    store(&revoked_permissions_key(plugin), json!(permissions));
+}
+
+fn granted_permissions(package: &Package) -> BTreeSet<Capability> {
+    let revoked = revoked_permissions(&package.identifier);
+
+    package
+        .permissions
+        .iter()
+        .filter(|permission| !revoked.contains(permission))
+        .filter_map(|permission| Capability::parse(permission))
+        .collect()
+}
+
 pub fn composer_pill_key(plugin: &str, key: &str) -> String {
     format!("{plugin}.composer-pill.{key}")
 }
@@ -1403,6 +1440,7 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
     let _span = trace::span_with("start", unsafe { (*plugin).identifier() });
     let sandbox = astral_lua_sandbox_new(MEMORY_LIMIT, BUDGET_SLICES, SLICE_INSTRUCTIONS);
     let plugin_ref = unsafe { &mut *plugin };
+    plugin_ref.permissions = granted_permissions(&plugin_ref.package);
     plugin_ref.reset_health();
     plugin_ref.sandbox = core::ptr::NonNull::new(sandbox);
     plugin_ref.state =
@@ -1567,12 +1605,7 @@ fn read(directory: &str, languages: &[String]) -> Option<ReadPackage> {
 }
 
 fn plugin_from(read: ReadPackage) -> Box<Plugin> {
-    let permissions = read
-        .package
-        .permissions
-        .iter()
-        .filter_map(|permission| Capability::parse(permission))
-        .collect();
+    let permissions = granted_permissions(&read.package);
 
     Box::new(Plugin {
         package: read.package,
@@ -1945,7 +1978,8 @@ pub fn plugins_json() -> Value {
             .map(|(name, id)| json!({"name": name, "id": id}))
             .collect();
         list.push(json!({
-            "permissions": plugin.permissions.iter().map(|capability| capability.value()).collect::<Vec<_>>(),
+            "permissions": plugin.package.permissions.iter().filter_map(|permission| Capability::parse(permission)).map(|capability| capability.value()).collect::<Vec<_>>(),
+            "revokedPermissions": revoked_permissions(plugin.identifier()),
             "id": plugin.identifier(),
             "name": plugin.package.name,
             "version": plugin.package.version,

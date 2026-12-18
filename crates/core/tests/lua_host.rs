@@ -2097,6 +2097,32 @@ fn platform_names_the_running_platform(work: &Path) {
     stop_host();
 }
 
+fn revoked_permissions_take_effect_on_restart(work: &Path) {
+    let root = work.join("revoke-host");
+    plugin(
+        &root,
+        "revoke",
+        &manifest("astral.revoke", &["storage"]),
+        "astral.state.loaded = true\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+    let stores = "return tostring(pcall(astral.storage.set, 'k', 1))";
+    assert_eq!(eval("astral.revoke", stores), "true");
+
+    astral_core::lua::host::set_permission_revoked("astral.revoke", "storage", true);
+    astral_core::lua::host::set_enabled("astral.revoke", true);
+    assert_eq!(eval("astral.revoke", stores), "false");
+    assert_eq!(
+        astral_core::lua::host::revoked_permissions("astral.revoke"),
+        ["storage"]
+    );
+
+    astral_core::lua::host::set_permission_revoked("astral.revoke", "storage", false);
+    astral_core::lua::host::set_enabled("astral.revoke", true);
+    assert_eq!(eval("astral.revoke", stores), "true");
+    stop_host();
+}
+
 fn ai_generation_takes_a_schema_and_tools(work: &Path) {
     let root = work.join("ai-host");
     plugin(
@@ -4213,6 +4239,7 @@ fn lua_host_scenarios() {
     settings_schema_draws_the_page(&work);
     translations_resolve_signed_string_ids(&work);
     platform_names_the_running_platform(&work);
+    revoked_permissions_take_effect_on_restart(&work);
     ai_generation_takes_a_schema_and_tools(&work);
     enums_build_on_first_use(&work);
     internal_plugins_stay_on(&work);

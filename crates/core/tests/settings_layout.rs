@@ -118,6 +118,7 @@ fn general_page_groups_rows_under_appearance_backup_and_developer() {
         [
             "safe-mode",
             "reload",
+            "permissions",
             "crashes",
             "notification-log",
             "startup-timings"
