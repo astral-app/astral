@@ -5,6 +5,7 @@ rules:
       - dependabot-merge.yml
   self-repository:
     ignore:
+      - addon-action.yml
       - artifacts.yml
       - beta.yml
       - catalog.yml
