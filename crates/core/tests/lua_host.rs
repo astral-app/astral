@@ -301,6 +301,13 @@ fn network_requests(work: &Path) {
         ),
         "false"
     );
+    assert_eq!(
+        eval(
+            "astral.network-test",
+            "local login = pcall(astral.discord.request, { method = 'POST', path = '/auth/login', body = {} }, function() end) local password = pcall(astral.discord.request, { method = 'PATCH', path = '/users/@me', body = { password = 'x' } }, function() end) return tostring(login) .. tostring(password)"
+        ),
+        "falsefalse"
+    );
     let stopped = number(&eval(
         "astral.network-test",
         "return astral.net.request({ url = 'https://example.com/stop' }, function() astral.storage.set('stopped_callback', true) end)",

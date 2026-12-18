@@ -456,6 +456,7 @@ pub struct Timer {
     pub reference: c_int,
     pub interval: i64,
     pub delay: i64,
+    pub idle_deadline: Option<std::time::Instant>,
 }
 
 pub struct Decorator {
@@ -995,6 +996,9 @@ pub(crate) fn call(plugin: *mut Plugin, arguments: c_int, results: c_int, stage:
     }
 
     let started = std::time::Instant::now();
+    if stage != timers::IDLE_STAGE {
+        timers::note_activity(started);
+    }
     let cpu_before = freeze::thread_cpu_time();
     let error = unsafe { (*sandbox.as_ptr()).call(arguments, results) };
     let cpu_after = freeze::thread_cpu_time();

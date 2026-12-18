@@ -146,6 +146,7 @@ entries! {
     time_after => ui::time_after,
     time_every => ui::time_every,
     time_cancel => ui::time_cancel,
+    time_idle => ui::idle,
     decorate => ui::decorate,
     relabel => ui::relabel,
     motion => ui::motion,
@@ -326,6 +327,7 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
             ("after", time_after),
             ("every", time_every),
             ("cancel", time_cancel),
+            ("idle", time_idle),
             ("iso", api::astral_lua_time_iso),
         ],
     );

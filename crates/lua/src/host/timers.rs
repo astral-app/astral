@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 #[cfg(not(target_os = "wasi"))]
 use std::sync::Once;
-use std::sync::{Condvar, Mutex};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use crate::handle::Lua;
@@ -18,6 +19,35 @@ static QUEUE: Mutex<Queue> = Mutex::new(Queue {
 });
 
 static WAKE: Condvar = Condvar::new();
+static EPOCH: OnceLock<Instant> = OnceLock::new();
+static LAST_ACTIVITY: AtomicU64 = AtomicU64::new(0);
+
+pub const IDLE_QUIET_MS: i64 = 250;
+pub const IDLE_STAGE: &str = "idle";
+
+fn epoch() -> Instant {
+    *EPOCH.get_or_init(Instant::now)
+}
+
+pub fn note_activity(at: Instant) {
+    let elapsed = at.saturating_duration_since(epoch()).as_millis() as u64;
+    LAST_ACTIVITY.fetch_max(elapsed, Ordering::Relaxed);
+}
+
+fn quiet_remaining(now: Instant) -> i64 {
+    let elapsed = now.saturating_duration_since(epoch()).as_millis() as i64;
+    let last = LAST_ACTIVITY.load(Ordering::Relaxed) as i64;
+
+    (last + IDLE_QUIET_MS - elapsed).max(0)
+}
+
+fn postponed(timer: &host::Timer, now: Instant) -> Option<i64> {
+    let deadline = timer.idle_deadline?;
+    let remaining = quiet_remaining(now);
+
+    (remaining > 0 && now < deadline)
+        .then(|| remaining.min(deadline.saturating_duration_since(now).as_millis() as i64))
+}
 #[cfg(not(target_os = "wasi"))]
 static THREAD: Once = Once::new();
 
@@ -116,6 +146,11 @@ pub(crate) fn fire(identifier: u64) {
             continue;
         };
 
+        if let Some(wait) = postponed(&timer, Instant::now()) {
+            schedule(identifier, wait.max(1));
+            return;
+        }
+
         if timer.interval == 0 {
             unsafe { (*plugin).timers.remove(&identifier) };
         }
@@ -132,7 +167,13 @@ pub(crate) fn fire(identifier: u64) {
             lua.release(timer.reference);
         }
 
-        if !host::call(plugin, 0, 0, "timer") {
+        let stage = if timer.idle_deadline.is_some() {
+            IDLE_STAGE
+        } else {
+            "timer"
+        };
+
+        if !host::call(plugin, 0, 0, stage) {
             lua.set_top(top);
             host::fail_and_stop(plugin);
             return;
@@ -145,5 +186,39 @@ pub(crate) fn fire(identifier: u64) {
         }
 
         return;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    use super::{IDLE_QUIET_MS, note_activity, postponed};
+    use crate::host::Timer;
+
+    fn idle_timer(deadline: Instant) -> Timer {
+        Timer {
+            reference: 0,
+            interval: 0,
+            delay: IDLE_QUIET_MS,
+            idle_deadline: Some(deadline),
+        }
+    }
+
+    #[test]
+    fn idle_waits_for_quiet_until_its_deadline() {
+        let now = Instant::now() + Duration::from_secs(60);
+        note_activity(now);
+
+        let waiting = postponed(&idle_timer(now + Duration::from_secs(5)), now);
+        assert!(waiting.is_some_and(|wait| wait > 0 && wait <= IDLE_QUIET_MS));
+
+        assert_eq!(postponed(&idle_timer(now), now), None);
+
+        let quiet = now + Duration::from_millis(IDLE_QUIET_MS as u64 + 1);
+        assert_eq!(
+            postponed(&idle_timer(quiet + Duration::from_secs(5)), quiet),
+            None
+        );
     }
 }

@@ -189,6 +189,7 @@ fn add_timer(lua: &mut Lua, repeating: bool) -> Outcome {
             reference,
             interval,
             delay,
+            idle_deadline: None,
         },
     );
     crate::host::timers::schedule(identifier, if repeating { interval } else { delay });
@@ -203,6 +204,46 @@ pub fn time_after(lua: &mut Lua) -> Outcome {
 
 pub fn time_every(lua: &mut Lua) -> Outcome {
     add_timer(lua, true)
+}
+
+const DEFAULT_IDLE_DEADLINE: i64 = 5_000;
+
+pub fn idle(lua: &mut Lua) -> Outcome {
+    let plugin = me(lua);
+    lua.check_type(1, lua::TFUNCTION)?;
+    let deadline = if lua.is_none_or_nil(2) {
+        DEFAULT_IDLE_DEADLINE
+    } else {
+        lua.check_integer(2)?
+    };
+
+    if !(0..=MAX_TIMER_DELAY).contains(&deadline) {
+        return Err("astral.idle: deadline is 0 to 86400000 milliseconds".into());
+    }
+
+    if plugin.timers.len() >= MAX_TIMERS {
+        return Err("astral.idle: at most 64 timers per plugin".into());
+    }
+
+    let reference = lua.reference_at(1);
+    let identifier = host::NEXT_REQUEST.fetch_add(1, Ordering::Relaxed);
+    let quiet = crate::host::timers::IDLE_QUIET_MS;
+
+    plugin.timers.insert(
+        identifier,
+        crate::host::Timer {
+            reference,
+            interval: 0,
+            delay: quiet,
+            idle_deadline: Some(
+                std::time::Instant::now() + std::time::Duration::from_millis(deadline as u64),
+            ),
+        },
+    );
+    crate::host::timers::schedule(identifier, quiet);
+    lua.push_integer(identifier as i64);
+
+    Ok(1)
 }
 
 pub fn time_cancel(lua: &mut Lua) -> Outcome {
@@ -3352,6 +3393,24 @@ fn discord_path(path: &str) -> bool {
         && !crate::host::http::contains_control(path)
 }
 
+const AUTHORIZE_ROUTE: &str = "/oauth2/authorize";
+
+fn shielded_discord_request(method: &str, options: &Value) -> bool {
+    let path = options
+        .get("path")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let body = match options.get("body") {
+        Some(Value::String(body)) => body.clone(),
+        Some(Value::Null) | None => String::new(),
+        Some(body) => body.to_string(),
+    };
+
+    let route = path.split('?').next().unwrap_or(path);
+
+    route != AUTHORIZE_ROUTE && crate::host::http::shielded(method, path, body.as_bytes())
+}
+
 fn discord_request_options(mut options: Value) -> Result<Value, &'static str> {
     if !options.is_object() {
         return Err("astral.discord.request: options must be a table");
@@ -3411,6 +3470,11 @@ pub fn discord_request(lua: &mut Lua) -> Outcome {
     lua.check_type(2, lua::TFUNCTION)?;
     let options =
         discord_request_options(lua.to_json(1, 0).unwrap_or(Value::Null)).map_err(str::to_owned)?;
+
+    if shielded_discord_request(options["method"].as_str().unwrap_or_default(), &options) {
+        return Err("astral.discord.request: sign-in, MFA, OAuth and account security routes are off limits".into());
+    }
+
     let request = start_request(|plugin| &mut plugin.network_requests, me(lua), lua, 2);
 
     if matches!(
