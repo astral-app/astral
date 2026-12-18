@@ -3,6 +3,7 @@ pub mod diff;
 pub mod enums;
 pub mod flow;
 pub mod format;
+pub mod hot_path;
 pub mod keywords;
 pub mod lint;
 pub mod mask;
