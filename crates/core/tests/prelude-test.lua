@@ -1,5 +1,15 @@
 local registered = {}
+local lazy_payloads = { payload = { id = "1", name = "server", members = 3 } }
+local lazy_reads = 0
 astral = {
+	lazy_field = fn(raw, key)
+		lazy_reads += 1
+		return lazy_payloads[raw][key]
+	end,
+	lazy_all = |raw| -> lazy_payloads[raw],
+	register_lazy = fn(new, materialize, meta)
+		registered.lazy = { new = new, materialize = materialize, meta = meta }
+	end,
 	settings = {
 		switch = |_, _, default| -> default,
 		choice = |_, _, _, default| -> default,
@@ -299,3 +309,17 @@ assert(chip.height == 24 + 8 + 2 + 4, chip.height)
 local stacked = astral.ui.measure({ type = "view", width = 100, fill_height = true, children = { { type = "view", height = 10 }, { type = "view", height = 6 } } })
 assert(stacked.width == 100 and stacked.height == 16 and stacked.fills_height)
 assert(not pcall(astral.ui.measure, "text"))
+
+local lazy = registered.lazy.new("payload")
+assert(lazy.name == "server" and lazy.name == "server" and lazy_reads == 1, "reads a field once")
+lazy.name = nil
+lazy.extra = true
+assert(lazy.name == nil, "a removed field stays removed")
+local keys = {}
+for key in pairs(lazy) do
+	keys[#keys + 1] = key
+end
+table.sort(keys)
+assert(table.concat(keys, ",") == "extra,id,members", table.concat(keys, ","))
+local full = registered.lazy.materialize(lazy)
+assert(full.members == 3 and full.extra == true and full.name == nil, "materialises edits over the payload")

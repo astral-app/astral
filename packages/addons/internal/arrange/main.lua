@@ -11,8 +11,13 @@ local KINDS = {
 	},
 	message_menu = {
 		title = "MESSAGE_MENU",
-		groups = { { key = "top", title = "AT_TOP", move = "TO_DELETE" }, { key = "before_delete", title = "ABOVE_DELETE", move = "TO_TOP" } },
+		groups = {
+			{ key = "top", title = "AT_TOP", move = "TO_DELETE" },
+			{ key = "before_delete", title = "ABOVE_DELETE", move = "TO_TOP" },
+			{ key = "hidden", title = "HIDDEN", move = "SHOW" },
+		},
 		field = "place",
+		hide = "hidden",
 	},
 }
 
@@ -64,6 +69,20 @@ local fn switch_group(kind, items, index)
 	return move(items, index, #items)
 end
 
+local fn hide(kind, items, index)
+	items[index][KINDS[kind].field] = KINDS[kind].hide
+	return move(items, index, #items)
+end
+
+local fn item_buttons(kind, item, index, group)
+	local buttons = { { label = t(group.move), action = $"switch:{index}", style = astral.ButtonStyle.Secondary } }
+	local hidden_key = KINDS[kind].hide
+	if hidden_key and item[KINDS[kind].field] != hidden_key then
+		buttons[#buttons + 1] = { label = t("HIDE"), action = $"hide:{index}", style = astral.ButtonStyle.Secondary }
+	end
+	return buttons
+end
+
 local fn arrow(icon, action, enabled)
 	return build.icon(icon, {
 		size = 22,
@@ -81,7 +100,7 @@ local fn item_row(kind, items, index, position, count)
 			build.text(item.label, { bold = true, lines = 1 }),
 			build.text(item.plugin, { color = astral.SheetColor.Muted, size = 13, lines = 1 }),
 		}),
-		build.buttons({ { label = t(group.move), action = $"switch:{index}", style = astral.ButtonStyle.Secondary } }),
+		build.buttons(item_buttons(kind, item, index, group)),
 		arrow("res://ic_mana_chevron_small_up", $"up:{index}", position > 1),
 		arrow("res://ic_mana_chevron_small_down", $"down:{index}", position < count),
 	})
@@ -117,6 +136,7 @@ local ACTIONS = {
 	up = |state, _, index| -> saved(state, shift(state.kind, state.items, tonumber(index), -1)),
 	down = |state, _, index| -> saved(state, shift(state.kind, state.items, tonumber(index), 1)),
 	switch = |state, _, index| -> saved(state, switch_group(state.kind, state.items, tonumber(index))),
+	hide = |state, _, index| -> saved(state, hide(state.kind, state.items, tonumber(index))),
 }
 
 local fn open(kind)

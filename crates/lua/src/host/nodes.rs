@@ -2265,6 +2265,7 @@ pub unsafe extern "C" fn astral_lua_message_menu(
                 .message_actions
                 .iter()
                 .zip(arrange::action_ids(owner))
+                .filter(|(_, id)| !arrange::hidden(&places, id))
                 .map(|(action, id)| {
                     let before_delete = arrange::before_delete(&places, &id, action.before_delete);
 

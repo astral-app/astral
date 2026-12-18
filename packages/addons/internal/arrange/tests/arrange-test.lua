@@ -86,4 +86,16 @@ act("switch", 2)
 assert(saved.message_menu[2].id == "b/Translate" and saved.message_menu[2].place == "top", "moves a row from above Delete to the top")
 act("up", 2)
 assert(ids(saved.message_menu) == "b/Translate,a/View Raw", "reorders rows at the top")
+act("hide", 1)
+assert(ids(saved.message_menu) == "a/View Raw,b/Translate" and saved.message_menu[2].place == "hidden", "hides a row and moves it to the hidden group")
+local hidden_sheet = mounted.render(mounted.state)
+local headings = {}
+for _, item in ipairs(hidden_sheet.items) do
+	if item.type == "heading" then
+		headings[#headings + 1] = item.first
+	end
+end
+assert(table.concat(headings, ",") == "AT_TOP,ABOVE_DELETE,HIDDEN", "shows a hidden group after the visible ones")
+act("switch", 2)
+assert(saved.message_menu[2].place == "top", "shows a hidden row again at the top")
 print("arrange ok")
