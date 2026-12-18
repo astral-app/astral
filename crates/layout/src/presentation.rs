@@ -59,11 +59,9 @@ pub fn is_popover(tree: &Tree) -> bool {
 }
 
 pub fn pop_in(wrapper: Node, node: Node) {
-    unsafe {
-        yoga::YGNodeStyleSetPosition(wrapper, yoga::EDGE_ALL, f32::NAN);
-        yoga::YGNodeStyleSetWidth(wrapper, POPOVER_ROOM);
-        yoga::YGNodeStyleSetAlignSelf(node, yoga::ALIGN_START);
-    }
+    yoga::node_style_set_position(wrapper, yoga::EDGE_ALL, f32::NAN);
+    yoga::node_style_set_width(wrapper, POPOVER_ROOM);
+    yoga::node_style_set_align_self(node, yoga::ALIGN_START);
 }
 
 pub fn beside(tree: &Tree, anchor: Frame, size: [f32; 2], screen: Frame) -> [f32; 2] {
@@ -95,14 +93,12 @@ pub fn beside(tree: &Tree, anchor: Frame, size: [f32; 2], screen: Frame) -> [f32
 pub fn float_in(wrapper: Node, node: Node, tree: &Tree) {
     let bottom = tree.props.get("edge").and_then(Value::as_str) == Some("bottom");
 
-    unsafe {
-        yoga::YGNodeStyleSetAlignSelf(node, yoga::ALIGN_STRETCH);
+    yoga::node_style_set_align_self(node, yoga::ALIGN_STRETCH);
 
-        if bottom {
-            yoga::YGNodeStyleSetJustifyContent(wrapper, yoga::JUSTIFY_END);
-        } else {
-            yoga::YGNodeStyleSetPadding(wrapper, yoga::EDGE_TOP, SAFE_TOP);
-        }
+    if bottom {
+        yoga::node_style_set_justify_content(wrapper, yoga::JUSTIFY_END);
+    } else {
+        yoga::node_style_set_padding(wrapper, yoga::EDGE_TOP, SAFE_TOP);
     }
 }
 
@@ -133,32 +129,30 @@ fn opens_full_under_handle(tree: &Tree) -> bool {
 }
 
 pub fn present_in(wrapper: Node, node: Node, tree: &Tree, top: f32) {
-    unsafe {
-        yoga::YGNodeStyleSetPadding(wrapper, yoga::EDGE_TOP, top);
-        yoga::YGNodeStyleSetAlignSelf(node, yoga::ALIGN_STRETCH);
+    yoga::node_style_set_padding(wrapper, yoga::EDGE_TOP, top);
+    yoga::node_style_set_align_self(node, yoga::ALIGN_STRETCH);
 
-        if fits(tree) {
-            yoga::YGNodeStyleSetJustifyContent(wrapper, yoga::JUSTIFY_END);
-            yoga::YGNodeStyleSetFlexGrow(node, 0.0);
-            yoga::YGNodeStyleSetHeightAuto(node);
-            yoga::YGNodeStyleSetMaxHeightPercent(node, 100.0);
-        } else if opens_halfway(tree) {
-            yoga::YGNodeStyleSetPadding(wrapper, yoga::EDGE_TOP, 0.0);
-            yoga::YGNodeStyleSetJustifyContent(wrapper, yoga::JUSTIFY_END);
-            yoga::YGNodeStyleSetFlexGrow(node, 0.0);
-            yoga::YGNodeStyleSetHeightPercent(node, DETENT_PERCENT);
+    if fits(tree) {
+        yoga::node_style_set_justify_content(wrapper, yoga::JUSTIFY_END);
+        yoga::node_style_set_flex_grow(node, 0.0);
+        yoga::node_style_set_height_auto(node);
+        yoga::node_style_set_max_height_percent(node, 100.0);
+    } else if opens_halfway(tree) {
+        yoga::node_style_set_padding(wrapper, yoga::EDGE_TOP, 0.0);
+        yoga::node_style_set_justify_content(wrapper, yoga::JUSTIFY_END);
+        yoga::node_style_set_flex_grow(node, 0.0);
+        yoga::node_style_set_height_percent(node, DETENT_PERCENT);
 
-            if tree.props.contains_key("handleColor") {
-                yoga::YGNodeStyleSetPadding(node, yoga::EDGE_TOP, SHEET_HEAD);
-            }
-        } else {
-            yoga::YGNodeStyleSetFlexGrow(node, 1.0);
-            yoga::YGNodeStyleSetFlexShrink(node, 1.0);
-            yoga::YGNodeStyleSetHeightAuto(node);
+        if tree.props.contains_key("handleColor") {
+            yoga::node_style_set_padding(node, yoga::EDGE_TOP, SHEET_HEAD);
+        }
+    } else {
+        yoga::node_style_set_flex_grow(node, 1.0);
+        yoga::node_style_set_flex_shrink(node, 1.0);
+        yoga::node_style_set_height_auto(node);
 
-            if opens_full_under_handle(tree) {
-                yoga::YGNodeStyleSetPadding(node, yoga::EDGE_TOP, SHEET_HEAD);
-            }
+        if opens_full_under_handle(tree) {
+            yoga::node_style_set_padding(node, yoga::EDGE_TOP, SHEET_HEAD);
         }
     }
 }
@@ -169,14 +163,12 @@ pub fn rest_at_detent(wrapper: Node, node: Node, tree: &Tree, content: &[Node]) 
     }
 
     if !is_set(tree, "expanded") {
-        unsafe {
-            yoga::YGNodeStyleSetPadding(wrapper, yoga::EDGE_TOP, 0.0);
-            yoga::YGNodeStyleSetMaxHeightPercent(node, DETENT_PERCENT);
-        }
+        yoga::node_style_set_padding(wrapper, yoga::EDGE_TOP, 0.0);
+        yoga::node_style_set_max_height_percent(node, DETENT_PERCENT);
     }
 
     for held in content {
-        unsafe { yoga::YGNodeStyleSetFlexShrink(*held, 1.0) };
+        yoga::node_style_set_flex_shrink(*held, 1.0);
 
         if scrolls_its_margin(tree) && tree.props.contains_key("handleColor") {
             let head = if is_set(tree, "fit") {
@@ -184,7 +176,7 @@ pub fn rest_at_detent(wrapper: Node, node: Node, tree: &Tree, content: &[Node]) 
             } else {
                 SHEET_HEAD
             };
-            unsafe { yoga::YGNodeStyleSetPadding(*held, yoga::EDGE_TOP, head) };
+            yoga::node_style_set_padding(*held, yoga::EDGE_TOP, head);
         }
     }
 }
@@ -194,13 +186,11 @@ pub fn is_paging(tree: &Tree) -> bool {
 }
 
 pub fn size_pages(paging: Node, pages: &[Node]) {
-    let width = unsafe { yoga::YGNodeLayoutGetWidth(paging) };
+    let width = yoga::node_layout_get_width(paging);
 
     for page in pages {
-        unsafe {
-            yoga::YGNodeStyleSetWidth(*page, width);
-            yoga::YGNodeStyleSetFlexShrink(*page, 0.0);
-            yoga::YGNodeStyleSetFlexGrow(*page, 0.0);
-        }
+        yoga::node_style_set_width(*page, width);
+        yoga::node_style_set_flex_shrink(*page, 0.0);
+        yoga::node_style_set_flex_grow(*page, 0.0);
     }
 }

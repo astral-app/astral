@@ -33,7 +33,7 @@ impl Gravity {
         gravity
     }
 
-    pub fn horizontal(&self) -> i32 {
+    pub fn horizontal(&self) -> yoga::Align {
         if self.end {
             yoga::ALIGN_END
         } else if self.center_horizontal {
@@ -43,7 +43,7 @@ impl Gravity {
         }
     }
 
-    pub fn vertical(&self) -> i32 {
+    pub fn vertical(&self) -> yoga::Align {
         if self.bottom {
             yoga::ALIGN_END
         } else if self.center_vertical {
@@ -53,7 +53,7 @@ impl Gravity {
         }
     }
 
-    pub fn vertical_justify(&self) -> i32 {
+    pub fn vertical_justify(&self) -> yoga::Justify {
         if self.bottom {
             yoga::JUSTIFY_END
         } else if self.center_vertical {

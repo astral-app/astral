@@ -1,0 +1,12 @@
+[package]
+name = "astral-yoga"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lints.clippy]
+float_cmp = "allow"
+too_many_arguments = "allow"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../workspace-hack" }
