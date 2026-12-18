@@ -68,3 +68,15 @@ fn docs_change_skips_the_tests() {
         .expect("scoped");
     assert!(packages.is_empty());
 }
+
+#[test]
+fn studio_tests_wait_for_studio_changes() {
+    let tested = |paths: &[&str]| {
+        affected_test_packages(&files(paths))
+            .expect("metadata")
+            .expect("scoped")
+    };
+
+    assert!(!tested(&["crates/lua/src/enums.rs"]).contains(&"astral-studio".to_owned()));
+    assert!(tested(&["crates/studio/src/lib.rs"]).contains(&"astral-studio".to_owned()));
+}

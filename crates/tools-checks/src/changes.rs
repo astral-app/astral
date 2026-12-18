@@ -227,6 +227,13 @@ pub fn affected_packages(files: &[String]) -> Result<Option<Vec<String>>, String
 }
 
 const REPOSITORY_READER: &str = "astral-tools";
+const OWN_CHANGES_ONLY: [&str; 1] = ["astral-studio"];
+
+fn changed_itself(member: Option<&Member>, files: &[String]) -> bool {
+    member.is_some_and(|member| {
+        !member.folder.is_empty() && files.iter().any(|file| file.starts_with(&member.folder))
+    })
+}
 
 fn reaches_repository_tests(file: &str) -> bool {
     !file.starts_with("docs/") && !file.ends_with(".md")
@@ -238,6 +245,9 @@ pub fn affected_test_packages(files: &[String]) -> Result<Option<Vec<String>>, S
     };
 
     let members = members()?;
+    packages.retain(|name| {
+        !OWN_CHANGES_ONLY.contains(&name.as_str()) || changed_itself(members.get(name), files)
+    });
     let outside_crates = files.iter().any(|file| {
         reaches_repository_tests(file)
             && !members

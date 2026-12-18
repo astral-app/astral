@@ -17,6 +17,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
+  CARGO_UNSTABLE_CHECKSUM_FRESHNESS: "true"
   SHARED_CACHE: ${{ secrets.MBX_R2_ACCESS_KEY_ID && vars.MBX_REMOTE_URL }}
   MBX_REMOTE_S3_ENDPOINT: ${{ vars.MBX_REMOTE_S3_ENDPOINT }}
   MBX_REMOTE_S3_REGION: auto
@@ -76,18 +77,13 @@ jobs:
       RUSTFLAGS: -Zthreads=4 -Zshare-generics=y
       CARGO_PROFILE_DEV_SPLIT_DEBUGINFO: unpacked
       CARGO_PROFILE_TEST_SPLIT_DEBUGINFO: unpacked
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [lua, native, web]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           submodules: recursive
           persist-credentials: false
 
-      - if: matrix.part == 'lua'
-        name: Fetch the release tags the API floor check reads
+      - name: Fetch the release tags the API floor check reads
         run: git fetch --no-tags --depth=1 origin 'refs/tags/v0.*:refs/tags/v0.*'
 
       - uses: ./.github/actions/wild
@@ -100,9 +96,9 @@ jobs:
           backend: ${{ env.SHARED_CACHE && 'remote' || 'github' }}
           remote-url: ${{ env.SHARED_CACHE }}
           namespace: ${{ env.SHARED_CACHE && 'astral/shared' || format('astral/{0}', github.job) }}
-          cache-key: mbx-${{ github.job }}-${{ matrix.part }}-${{ hashFiles('Cargo.lock') }}
+          cache-key: mbx-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
-            mbx-${{ github.job }}-${{ matrix.part }}-
+            mbx-${{ github.job }}-
           incremental: "false"
 
       - if: needs.cli.result == 'success'
@@ -151,25 +147,17 @@ jobs:
       - name: Install Rust lint tools
         run: rustup component add clippy rustfmt
 
-      - run: astral lint --only "$PART"
+      - run: astral lint --only lua,native,web
         env:
-          PART: ${{ matrix.part }}
           ASTRAL_BASE: ${{ github.event.pull_request.base.sha }}
           ASTRAL_FULL: ${{ github.event_name == 'pull_request' && '0' || '1' }}
 
-      - if: matrix.part == 'lua'
-        run: astral api diff
+      - run: astral api diff
 
       - name: Report translation coverage
-        if: matrix.part == 'lua'
         run: astral i18n coverage >> "$GITHUB_STEP_SUMMARY"
 
-      - run: astral test --only "$PART" --skip-signatures
-        env:
-          PART: ${{ matrix.part }}
-
-      - if: matrix.part == 'web'
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      - run: astral test --only lua,native,web --skip-signatures
 
   rust-lint:
     name: Lint (rust)
