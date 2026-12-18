@@ -21,6 +21,7 @@ const USAGE: &str = "usage: astral vphone <command>
   watch                            swap astral.dylib on every code save, deploy on every resource save
   crashes [--process Discord]      the newest crash report, with astral frames symbolicated
   capture [--seconds 30] <dir>     record Phoenix's ViewWire batches while you use Discord, decoded to <dir>/wire.jsonl
+  record-motion [--seconds 15] [--most 12] <dir>  sample every moving layer 120 times a second while you use Discord, fit springs and curves
   screenshot [file]                save the screen as a JPEG (vphone-screenshot.jpg by default)
   open <target>                    open a Discord link: user <id>, channel <guild> <channel> [message], dm [channel], settings [section] or a URL
   boot [--name vphone]              restart the VM with its guest API on, using a stored token
@@ -905,6 +906,73 @@ fn capture(client: &Client, arguments: &[String]) -> Result<(), String> {
     result
 }
 
+const MOTION_MARKER: &str = "record-motion";
+const MOTION_FILE: &str = "motion.jsonl";
+const MOTION_FLUSH_WAIT: Duration = Duration::from_secs(3);
+
+fn record_motion(client: &Client, arguments: &[String]) -> Result<(), String> {
+    let flags = Flags::new("record-motion")
+        .string("seconds", "15")
+        .string("most", "12")
+        .parse(arguments)?;
+    let [destination] = flags.rest.as_slice() else {
+        return Err(
+            "usage: astral vphone record-motion [--seconds 15] [--most 12] <output directory>"
+                .into(),
+        );
+    };
+    let destination = PathBuf::from(destination);
+    let seconds: u64 = flags
+        .get("seconds")
+        .parse()
+        .map_err(|_| "--seconds takes a number")?;
+    let most: usize = flags
+        .get("most")
+        .parse()
+        .map_err(|_| "--most takes a number")?;
+    std::fs::create_dir_all(&destination).map_err(|error| error.to_string())?;
+    let state = format!("{}/Documents/astral", client.discord_data_path()?);
+    let marker = format!("{state}/{MOTION_MARKER}");
+    vphone_ssh::run(
+        "vphone",
+        &format!("touch {}", vphone_ssh::shell_quote(&marker)),
+        false,
+    )
+    .map_err(|error| format!("turn on motion recording: {error}"))?;
+    let recorded = (|| {
+        client.restart_discord()?;
+        println!("recording every moving layer for {seconds}s; use Discord on the vphone now");
+        std::thread::sleep(Duration::from_secs(seconds));
+        Ok::<(), String>(())
+    })();
+    let _ = vphone_ssh::run(
+        "vphone",
+        &format!("rm -f {}", vphone_ssh::shell_quote(&marker)),
+        false,
+    );
+    recorded?;
+    std::thread::sleep(MOTION_FLUSH_WAIT);
+    let local = destination.join(MOTION_FILE);
+    client.pull(&format!("{state}/{MOTION_FILE}"), &local)?;
+    let recorded = std::fs::read_to_string(&local)
+        .map_err(|error| format!("read {}: {error}", local.display()))?;
+    let report = crate::motion::report(&recorded, most);
+    let report_path = destination.join("motion.json");
+    std::fs::write(
+        &report_path,
+        serde_json::to_string_pretty(&report).map_err(|error| error.to_string())?,
+    )
+    .map_err(|error| error.to_string())?;
+    println!("{}", crate::motion::summary(&report));
+    println!(
+        "samples in {}, fits in {}",
+        local.display(),
+        report_path.display()
+    );
+
+    Ok(())
+}
+
 fn snowflake(value: &str) -> bool {
     (15..=20).contains(&value.len()) && value.bytes().all(|byte| byte.is_ascii_digit())
 }
@@ -1006,6 +1074,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         ("watch", _) => watch(&client)?,
         ("crashes", _) => crashes(&client, rest)?,
         ("capture", _) => capture(&client, rest)?,
+        ("record-motion", _) => record_motion(&client, rest)?,
         ("screenshot", _) => screenshot(&client, rest)?,
         ("open", _) => {
             let link = discord_link(rest)?;

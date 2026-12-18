@@ -322,6 +322,7 @@ fn start_plugins() {
     crate::interface::emoji_composer::AstralInstallEmojiComposer();
     crate::interface::lua_composer::AstralInstallLuaComposer();
     crate::launch::crash_reports::AstralStartCrashReports();
+    crate::interface::motion_recorder::AstralStartMotionRecorder();
     after(LAUNCH_SUCCESS_DELAY, app::mark_ready);
     crate::phoenix::settings::record_moment("pluginsMs");
     crate::phoenix::settings::plugins_ready();
