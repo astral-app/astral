@@ -52,6 +52,8 @@ jobs:
   deb:
     name: Build the iOS tweak
     runs-on: avrea-ubuntu-latest-8-vcpu-16gb
+    env:
+      RUSTFLAGS: -Zthreads=8
     container:
       image: ghcr.io/astral-app/astral-ci@sha256:9ef12918d13bca18df6dcb73d65a4987cd7e99028e46c9ffda8a0531c79ac92e
       credentials:
@@ -215,6 +217,7 @@ jobs:
     env:
       CHANNEL: ${{ inputs.android_channel || 'alpha' }}
       ASTRAL_APK_CACHE: discord-apks
+      RUSTFLAGS: -Zthreads=8
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
