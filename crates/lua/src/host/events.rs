@@ -354,6 +354,31 @@ pub fn emit_messages_ahead(channel_id: &str, older: bool, messages: &[Value]) {
     }
 }
 
+pub fn emit_payload(event: Event, payload: &Value) {
+    for plugin in plugin_snapshot() {
+        let Some(_turn) = plugin_turn(plugin) else {
+            continue;
+        };
+
+        for subscription in subscriptions(plugin, |callback| callback.event == event) {
+            let Some(reference) = reference_of(plugin, subscription) else {
+                continue;
+            };
+
+            let Some(mut lua) = plugin_lua(plugin) else {
+                continue;
+            };
+
+            lua.push_reference(reference);
+            lua.push_json(payload, 0);
+
+            if !host::call_or_stop(plugin, 1, 0, event.value()) {
+                break;
+            }
+        }
+    }
+}
+
 pub fn emit_composer_change(channel_id: &str, text: &str) {
     let mut payload = serde_json::json!({ "channel_id": channel_id, "text": text });
 
@@ -585,7 +610,8 @@ pub fn needs_gateway_events() -> bool {
                         callback.event,
                         Event::Gateway | Event::MessageCreate | Event::MessageFilter
                     )
-                }) || plugin.permissions.contains(&Capability::MessagesLocal))
+                }) || plugin.permissions.contains(&Capability::MessagesLocal)
+                    || plugin.permissions.contains(&Capability::DiscordVoice))
         })
 }
 
@@ -764,6 +790,7 @@ pub fn process_gateway_message(message: &[u8]) -> Option<String> {
     }
 
     super::gateway_recording::note(message);
+    super::voice::observe_gateway(message);
 
     if !wants_gateway_frame(message) {
         return None;

@@ -131,6 +131,9 @@ entries! {
     speech_transcribe => super::ai::speech_transcribe,
     events_untap => super::taps::untap,
     haptics_pattern => super::haptics::pattern,
+    voice_state => super::voice::state,
+    voice_members => super::voice::members,
+    voice_speaking => super::voice::speaking,
     worker_run => super::worker::run,
     net_send => super::sockets::send,
     net_close => super::sockets::close_socket,
@@ -291,6 +294,16 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
     lua.push_str(&crate::host::older::api_version().to_string());
     lua.set_field(-2, "api");
     group(lua, plugin, "haptics", &[("pattern", haptics_pattern)]);
+    group(
+        lua,
+        plugin,
+        "voice",
+        &[
+            ("state", voice_state),
+            ("members", voice_members),
+            ("speaking", voice_speaking),
+        ],
+    );
     group(lua, plugin, "worker", &[("run", worker_run)]);
     group(
         lua,
