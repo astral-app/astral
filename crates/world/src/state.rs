@@ -73,6 +73,7 @@ pub struct World {
     pub unsimulated: Vec<String>,
     pub(crate) sent_at: BTreeMap<String, Vec<i64>>,
     pub(crate) asked_at: Vec<i64>,
+    pub(crate) route_hits: BTreeMap<String, Vec<i64>>,
     events: Vec<Value>,
     sequence: u64,
     created: u64,

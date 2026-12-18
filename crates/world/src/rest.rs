@@ -21,6 +21,55 @@ const MESSAGE_WINDOW_MS: i64 = 5000;
 const MESSAGES_PER_WINDOW: usize = 5;
 const REQUESTS_PER_SECOND: usize = 50;
 const SECOND_MS: i64 = 1000;
+const ANY: &str = "*";
+
+struct RouteLimit {
+    method: &'static str,
+    shape: &'static [&'static str],
+    limit: usize,
+    window_ms: i64,
+}
+
+const ROUTE_LIMITS: [RouteLimit; 5] = [
+    RouteLimit {
+        method: "PUT",
+        shape: &["channels", ANY, "messages", ANY, "reactions", ANY, "@me"],
+        limit: 1,
+        window_ms: 250,
+    },
+    RouteLimit {
+        method: "DELETE",
+        shape: &["channels", ANY, "messages", ANY, "reactions", ANY, "@me"],
+        limit: 1,
+        window_ms: 250,
+    },
+    RouteLimit {
+        method: "PATCH",
+        shape: &["channels", ANY, "messages", ANY],
+        limit: 5,
+        window_ms: 5000,
+    },
+    RouteLimit {
+        method: "POST",
+        shape: &["channels", ANY, "typing"],
+        limit: 5,
+        window_ms: 5000,
+    },
+    RouteLimit {
+        method: "PATCH",
+        shape: &["users", "@me"],
+        limit: 2,
+        window_ms: 3_600_000,
+    },
+];
+
+fn fits(shape: &[&str], path: &[&str]) -> bool {
+    shape.len() == path.len()
+        && shape
+            .iter()
+            .zip(path)
+            .all(|(wanted, part)| *wanted == ANY || wanted == part)
+}
 const FORWARD: u64 = 1;
 const MAXIMUM_PINS: usize = 250;
 
@@ -194,6 +243,17 @@ impl World {
             );
         }
 
+        if let Some(wait) = self.route_wait(&call) {
+            return *limited(
+                wait,
+                json!({
+                    "message": "You are being rate limited.",
+                    "retry_after": wait as f64 / 1000.0,
+                    "global": false,
+                }),
+            );
+        }
+
         match self.route(&call) {
             Some(Ok(Value::Null)) => respond(204, Value::Null),
             Some(Ok(answer)) => respond(200, answer),
@@ -208,6 +268,30 @@ impl World {
                 respond(404, json!({ "message": "404: Not Found", "code": 0 }))
             }
         }
+    }
+
+    fn route_wait(&mut self, call: &Call<'_>) -> Option<i64> {
+        let rule = ROUTE_LIMITS
+            .iter()
+            .find(|rule| rule.method == call.method && fits(rule.shape, &call.path))?;
+        let major = match call.path.as_slice() {
+            ["channels", channel, ..] => *channel,
+            _ => "",
+        };
+        let now = self.now_ms;
+        let hits = self
+            .route_hits
+            .entry(format!("{} {} {major}", rule.method, rule.shape.join("/")))
+            .or_default();
+        hits.retain(|at| now - at < rule.window_ms);
+
+        if hits.len() >= rule.limit {
+            return Some(hits[0] + rule.window_ms - now);
+        }
+
+        hits.push(now);
+
+        None
     }
 
     fn too_many_requests(&mut self) -> Option<i64> {
