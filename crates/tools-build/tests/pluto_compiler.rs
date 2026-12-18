@@ -264,7 +264,11 @@ fn file_listing_matches_c_pluto() {
         let expected = signing::compile_lua_with_c("=corpus", &variant).unwrap();
         let actual = astral_pluto::compile(&fn_keyword::desugar(&variant), "=corpus").unwrap();
         let (expected, actual) = (listing(&expected), listing(&actual));
-        if let Some(index) = expected.iter().zip(&actual).position(|(left, right)| left != right) {
+        if let Some(index) = expected
+            .iter()
+            .zip(&actual)
+            .position(|(left, right)| left != right)
+        {
             for line in &expected[index.saturating_sub(6)..index] {
                 eprintln!("     {line}");
             }

@@ -147,6 +147,18 @@ fn check_vendor() -> Result<String, String> {
     Ok("pluto".into())
 }
 
+fn check_tpde() -> Result<String, String> {
+    repo::tpde_plugin()
+        .map(|plugin| {
+            format!(
+                "{} (Android debug builds use {})",
+                plugin.display(),
+                repo::TPDE_FLAGS
+            )
+        })
+        .ok_or_else(|| "rustup ships no tpde-plugin for this toolchain yet".to_owned())
+}
+
 fn check_ios_sdk() -> Result<String, String> {
     if cfg!(target_os = "macos") {
         return repo::output(
@@ -493,6 +505,12 @@ fn diagnoses(pins: &std::collections::BTreeMap<String, String>) -> Vec<Diagnosis
             false,
             Box::new(check_disk),
             &format!("free at least {MINIMUM_FREE_GIGABYTES} GB"),
+        ),
+        diagnosis(
+            "tpde backend",
+            false,
+            Box::new(check_tpde),
+            "nothing to do; debug builds switch to TPDE once rustup adds the plugin",
         ),
         diagnosis(
             "build cache",
