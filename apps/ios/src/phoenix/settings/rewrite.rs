@@ -21,6 +21,8 @@ use super::{
     phoenix_uuid,
 };
 
+const WIRE_BLAME: &str = "astral wire";
+
 fn disabled_key() -> String {
     format!("rewriteDisabled.{}.{COMMIT}", phoenix_uuid())
 }
@@ -170,11 +172,22 @@ pub(super) fn rewrite_batch<T>(frame: &[u8], forward: impl FnOnce(&[u8]) -> T) -
             let unsupported_before = rewrite::astral_wire_unsupported_version();
             let op_before = rewrite::astral_wire_unsupported_op();
             let mut rewritten = empty_buffer();
-
-            let handled = if unsafe {
+            let started = Instant::now();
+            let changed = unsafe {
                 rewrite::astral_settings_rewrite(batch.as_ptr(), batch.len(), &mut rewritten)
-            } != 0
-            {
+            } != 0;
+            astral_core::diagnostics::frame_blame::record_run(
+                WIRE_BLAME,
+                if is_main_thread() {
+                    "view batch, main thread"
+                } else {
+                    "view batch"
+                },
+                started,
+                Instant::now(),
+            );
+
+            let handled = if changed {
                 let bytes = take_buffer(&mut rewritten);
                 capture_rewrite(&bytes, captured);
                 app::shown_screen::note(&bytes);
