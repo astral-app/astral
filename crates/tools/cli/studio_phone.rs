@@ -201,7 +201,28 @@ fn serve(simulator: &mut Simulator, port: u16) -> Result<(), String> {
                     effect["name"].as_str().unwrap_or_default()
                 );
             }
+
+            if effect["kind"] == "unusedPermissions" {
+                report_unused_permissions(&effect["plugins"]);
+            }
         }
+    }
+}
+
+fn report_unused_permissions(plugins: &serde_json::Value) {
+    for plugin in plugins.as_array().into_iter().flatten() {
+        let unused: Vec<&str> = plugin["unused"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(serde_json::Value::as_str)
+            .collect();
+
+        eprintln!(
+            "{} has not used: {}",
+            plugin["name"].as_str().unwrap_or_default(),
+            unused.join(", ")
+        );
     }
 }
 

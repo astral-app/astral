@@ -70,12 +70,24 @@ function offsetMinutes(zone: string): number {
 	return Math.round((local(zone) - local('UTC')) / MINUTE_MS);
 }
 
+function unusedBy(plugins: JsonValue | undefined, id: string): string[] {
+	if (!Array.isArray(plugins)) return [];
+
+	const report = plugins.find(
+		(plugin) => typeof plugin === 'object' && plugin !== null && !Array.isArray(plugin) && plugin.id === id,
+	) as JsonObject | undefined;
+	const unused = report?.unused;
+
+	return Array.isArray(unused) ? unused.filter((name) => typeof name === 'string') : [];
+}
+
 /** Runs the studio's addon on the simulated phone and answers what the phone asks of the computer. */
 export class PhoneControl {
 	readonly phone = new SimulatedPhone();
 	#question = cell<PhoneQuestion | null>(null);
 	#notes = cell<PhoneLine[]>([]);
 	#unsupported = cell<string[]>([]);
+	#unusedPermissions = cell<string[]>([]);
 	#problem = cell<string | null>(null);
 	#profile: CloudProfile | null = null;
 	#session: string | null = null;
@@ -117,6 +129,11 @@ export class PhoneControl {
 	/** What the addon used since it started that only a real phone can answer for. */
 	get unsupported() {
 		return this.#unsupported.get();
+	}
+
+	/** Permissions the addon declares but has not used since it started. */
+	get unusedPermissions() {
+		return this.#unusedPermissions.get();
 	}
 
 	/** Why the addon does not run, when it does not. */
@@ -454,6 +471,7 @@ export class PhoneControl {
 
 		this.#notes.set([]);
 		this.#unsupported.set([]);
+		this.#unusedPermissions.set([]);
 		this.#id = addon.id;
 		this.#playing += 1;
 
@@ -526,6 +544,7 @@ export class PhoneControl {
 		this.#question.set(null);
 		this.#notes.set([]);
 		this.#unsupported.set([]);
+		this.#unusedPermissions.set([]);
 
 		const server = await this.#server;
 
@@ -725,6 +744,9 @@ export class PhoneControl {
 				break;
 			case 'unsupported':
 				this.doubt(text('name'));
+				break;
+			case 'unusedPermissions':
+				this.#unusedPermissions.set(unusedBy(effect.plugins, this.#id));
 				break;
 			case 'theme':
 				this.#themeChosen?.(text('theme'));

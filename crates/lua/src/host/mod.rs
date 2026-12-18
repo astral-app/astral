@@ -468,6 +468,7 @@ pub struct Decorator {
 pub struct Plugin {
     pub package: Package,
     pub permissions: BTreeSet<Capability>,
+    pub used_permissions: BTreeSet<Capability>,
     pub errors: i32,
     pub slow_calls: u32,
     pub failed: bool,
@@ -639,6 +640,30 @@ pub fn host() -> &'static mut Host {
 
 pub fn plugins() -> Vec<*mut Plugin> {
     host().plugins.clone()
+}
+
+pub struct UnusedPermissions {
+    pub id: String,
+    pub name: String,
+    pub unused: Vec<&'static str>,
+}
+
+pub fn unused_permissions() -> Vec<UnusedPermissions> {
+    plugins()
+        .into_iter()
+        .filter_map(|plugin| unsafe { plugin.as_ref() })
+        .filter(|plugin| !plugin.internal && plugin.running())
+        .map(|plugin| UnusedPermissions {
+            id: plugin.package.identifier.clone(),
+            name: plugin.package.name.clone(),
+            unused: plugin
+                .permissions
+                .difference(&plugin.used_permissions)
+                .map(|capability| capability.value())
+                .collect(),
+        })
+        .filter(|report| !report.unused.is_empty())
+        .collect()
 }
 
 pub fn next_request() -> u64 {
