@@ -572,11 +572,18 @@ pub fn mark_ready() {
 pub fn rewrite(ops: &[u8]) -> Option<Vec<u8>> {
     let _held = wire();
     let mut buffer = ffi::WireBuffer::new();
-
-    if unsafe {
+    let started = std::time::Instant::now();
+    let changed = unsafe {
         crate::wire::rewrite::astral_settings_rewrite(ops.as_ptr(), ops.len(), buffer.pointer())
-    } == 0
-    {
+    } != 0;
+    crate::diagnostics::frame_blame::record_run(
+        "astral wire",
+        "view batch",
+        started,
+        std::time::Instant::now(),
+    );
+
+    if !changed {
         unsafe { crate::wire::identifiers::astral_wire_note_identifiers(ops.as_ptr(), ops.len()) };
         return None;
     }
