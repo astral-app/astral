@@ -12,6 +12,7 @@ pub type Writer = unsafe extern "C" fn(*mut LuaState, *const c_void, usize, *mut
 pub type CFunction = unsafe extern "C" fn(*mut LuaState) -> c_int;
 
 pub const OK: c_int = 0;
+pub const GCGEN: c_int = 7;
 pub const TNIL: c_int = 0;
 pub const TBOOLEAN: c_int = 1;
 pub const TNUMBER: c_int = 3;
@@ -101,6 +102,7 @@ unsafe extern "C" {
     pub fn lua_dump(state: *mut LuaState, writer: Writer, data: *mut c_void, strip: c_int)
     -> c_int;
     pub fn luaL_newstate() -> *mut LuaState;
+    pub fn lua_gc(state: *mut LuaState, what: c_int, ...) -> c_int;
     pub fn lua_touserdata(state: *mut LuaState, index: c_int) -> *mut c_void;
     pub fn lua_error(state: *mut LuaState) -> c_int;
     pub fn lua_pcallk(

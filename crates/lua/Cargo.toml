@@ -74,6 +74,11 @@ shuttle = "0.8"
 name = "lua"
 path = "tests/main.rs"
 
+[[bench]]
+name = "gc"
+path = "benches/gc.rs"
+harness = false
+
 [dependencies.zstd]
 version = "0.14"
 default-features = false
