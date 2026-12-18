@@ -445,12 +445,20 @@ pub fn check_pluto(files: &[String]) -> Result<(), String> {
     let scratch = repo::scratch()?;
     let runner = crate::test::build_lua()?;
     let script = scratch.0.join("pluto-compile-check.lua");
-    std::fs::write(&script, PLUTO_COMPILE_CHECK)
-        .map_err(|error| format!("{}: {error}", script.display()))?;
+    std::fs::write(
+        &script,
+        astral_core::lua::fn_keyword::desugar(PLUTO_COMPILE_CHECK.as_bytes()),
+    )
+    .map_err(|error| format!("{}: {error}", script.display()))?;
+    let mirror = crate::desugared::Mirror::new(&scratch.0)?;
+    let desugared = files
+        .iter()
+        .map(|file| mirror.file(&repo::path(&[file])))
+        .collect::<Result<Vec<_>, _>>()?;
     let output = std::process::Command::new(&runner)
         .arg(&script)
-        .args(files)
-        .current_dir(repo::path(&[]))
+        .args(&desugared)
+        .current_dir(mirror.root())
         .output()
         .map_err(|error| format!("{runner}: {error}"))?;
     let report = String::from_utf8_lossy(&output.stderr).trim().to_owned();

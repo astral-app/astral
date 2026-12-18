@@ -1994,7 +1994,7 @@ fn unsigned_plugins_type_check_api_calls(work: &Path) {
     stop_host();
 }
 
-fn stripped_bytecode_keeps_error_lines(work: &Path) {
+fn signed_bytecode_keeps_error_lines(work: &Path) {
     let root = work.join("stripped-host");
     let main = "astral.state.ready = true\nfunction astral.state.boom()\n  local missing = nil\n  return missing.field\nend\nastral.state.helper = require('lib.helper')\n";
     let helper = "return function()\n  error('helper failed')\nend\n";
@@ -2007,12 +2007,12 @@ fn stripped_bytecode_keeps_error_lines(work: &Path) {
     write(&root.join("plugins/stripped/lib/helper.lua"), helper);
     std::fs::write(
         root.join("plugins/stripped/main.luac"),
-        dumped_chunk(main, "=astral.stripped", 1),
+        dumped_chunk(main, "=astral.stripped", 0),
     )
     .expect("main");
     std::fs::write(
         root.join("plugins/stripped/lib/helper.luac"),
-        dumped_chunk(helper, "=astral.stripped/lib.helper", 1),
+        dumped_chunk(helper, "=astral.stripped/lib.helper", 0),
     )
     .expect("helper");
     on("verifySignature", |_| json!(true));
@@ -4321,7 +4321,7 @@ fn lua_host_scenarios() {
     node_insert_long_press(&work);
     bytecode_only_when_signed(&work);
     unsigned_plugins_type_check_api_calls(&work);
-    stripped_bytecode_keeps_error_lines(&work);
+    signed_bytecode_keeps_error_lines(&work);
     settings_schema_draws_the_page(&work);
     translations_resolve_signed_string_ids(&work);
     platform_names_the_running_platform(&work);

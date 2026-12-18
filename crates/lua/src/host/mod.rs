@@ -687,25 +687,6 @@ pub fn find(identifier: &str) -> Option<*mut Plugin> {
         .find(|plugin| unsafe { (**plugin).identifier() } == identifier)
 }
 
-pub fn stripped_source(chunk: &str) -> Option<Vec<u8>> {
-    let (identifier, module) = chunk
-        .split_once('/')
-        .map_or((chunk, None), |(identifier, module)| {
-            (identifier, Some(module))
-        });
-    let plugin = unsafe { &*find(identifier)? };
-
-    match module {
-        None => Some(plugin.package.source.clone()),
-        Some(module) => plugin
-            .package
-            .modules
-            .get(module)?
-            .code()
-            .map(|(source, _)| source.to_vec()),
-    }
-}
-
 pub enum Platform {
     Missing,
     Threw,

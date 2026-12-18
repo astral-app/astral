@@ -46,16 +46,19 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         .map_err(|error| format!("--runs: {error}"))?
         .max(1);
     let pluto = crate::test::build_pluto(OPTIMIZATION)?;
+    let scratch = repo::scratch()?;
+    let mirror = crate::desugared::Mirror::new(&scratch.0)?;
     let mut rows = Vec::new();
 
     for workload in WORKLOADS {
-        let script = repo::text(&repo::path(&[
+        let source = repo::path(&[
             "crates",
             "tools",
             "support",
             "lua-bench",
             &format!("{workload}.lua"),
-        ]));
+        ]);
+        let script = repo::text(&mirror.root().join(mirror.file(&source)?));
         let pluto_ms = sample(&pluto, std::slice::from_ref(&script), runs)?;
         let luau_ms = sample("luau", &strings(&["-O2", &script]), runs)?;
         rows.push(format!(

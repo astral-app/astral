@@ -12,7 +12,7 @@ A plugin's `signature` is a small TOML file listing the SHA-256 of `manifest.tom
 
 ## Bytecode
 
-`astral sign` compiles every plugin `.lua` file to Lua bytecode beside it (`main.luac`), stripped of debug information, and signs both. The shipped `.lua` sources map errors back to lines, so error messages still name the plugin, module and line.
+`astral sign` compiles every plugin `.lua` file to Lua bytecode beside it (`main.luac`) with its line information, and signs both, so error messages name the plugin, module and line.
 
 astral runs bytecode only for plugins it signed. Unsigned and developer-pushed plugins always load from source, because Lua doesn't verify bytecode.
 

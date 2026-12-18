@@ -20,9 +20,10 @@ fn export_pluto_version() {
     println!("cargo:rustc-env=ASTRAL_PLUTO_VERSION={version}");
 }
 
-const PLUTO_FLAGS: [&str; 5] = [
+const PLUTO_FLAGS: [&str; 6] = [
     "-std=c++20",
     "-w",
+    "-DPLUTO_SAFE_DEBUG_LIB",
     "-DLUA_USE_POSIX",
     "-DLUA_USE_LONGJMP",
     "-fPIC",

@@ -27,6 +27,7 @@ fn main() {
         .cpp(true)
         .flag("-std=c++20")
         .flag("-w")
+        .define("PLUTO_SAFE_DEBUG_LIB", None)
         .include(root.join(INCLUDE))
         .opt_level(2);
 

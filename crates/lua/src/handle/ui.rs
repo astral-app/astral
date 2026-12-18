@@ -28,9 +28,4 @@ impl Lua {
             )
         }
     }
-
-    /// Names the stripped binary chunk on top of the stack after `chunk`, for error lines.
-    pub fn name_stripped(&mut self, chunk: &CStr) {
-        unsafe { crate::stripped_lines::name_stripped(self.as_ptr(), chunk) }
-    }
 }

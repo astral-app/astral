@@ -113,7 +113,8 @@ unsafe extern "C" {
         context: isize,
         continuation: *const c_void,
     ) -> c_int;
-    pub fn luaL_loadbufferx(
+    #[link_name = "luaL_loadbufferx"]
+    fn pluto_loadbufferx(
         state: *mut LuaState,
         buffer: *const c_char,
         size: usize,
@@ -163,16 +164,7 @@ pub unsafe fn to_bytes<'a>(state: *mut LuaState, index: c_int) -> Option<&'a [u8
 }
 
 pub unsafe fn pcall(state: *mut LuaState, arguments: c_int, results: c_int) -> c_int {
-    let handler = unsafe { lua_gettop(state) } - arguments;
-
-    unsafe {
-        lua_pushcclosure(state, super::stripped_lines::locate_error, 0);
-        insert(state, handler);
-    }
-
-    let status = unsafe { lua_pcallk(state, arguments, results, handler, 0, core::ptr::null()) };
-    unsafe { remove(state, handler) };
-    status
+    unsafe { lua_pcallk(state, arguments, results, 0, 0, core::ptr::null()) }
 }
 
 pub const TNONE: c_int = -1;
@@ -242,4 +234,30 @@ pub unsafe fn release(state: *mut LuaState, reference: c_int) {
 
 pub unsafe fn push_reference(state: *mut LuaState, reference: c_int) {
     unsafe { lua_rawgeti(state, REGISTRYINDEX, Integer::from(reference)) };
+}
+
+#[allow(non_snake_case)]
+/// # Safety
+///
+/// `buffer` must point to `size` readable bytes, and `name` and `mode` must be null-terminated strings.
+pub unsafe fn luaL_loadbufferx(
+    state: *mut LuaState,
+    buffer: *const c_char,
+    size: usize,
+    name: *const c_char,
+    mode: *const c_char,
+) -> c_int {
+    let source = unsafe { core::slice::from_raw_parts(buffer.cast::<u8>(), size) };
+    let desugared = crate::fn_keyword::desugar(source);
+    crate::unavailable_libraries::keep_linked();
+
+    unsafe {
+        pluto_loadbufferx(
+            state,
+            desugared.as_ptr().cast(),
+            desugared.len(),
+            name,
+            mode,
+        )
+    }
 }
