@@ -995,6 +995,7 @@ pub(crate) fn call(plugin: *mut Plugin, arguments: c_int, results: c_int, stage:
         activity::enter(&identifier, stage);
     }
 
+    let _interval = crate::support::system_trace::interval(|| format!("{identifier} {stage}"));
     let started = std::time::Instant::now();
     if stage != timers::IDLE_STAGE {
         timers::note_activity(started);

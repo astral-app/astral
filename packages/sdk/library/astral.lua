@@ -685,6 +685,10 @@ function astral.on_setting(key, value) end
 ---The platform the plugin runs on. Signing folds `if astral.platform == "ios" then … end` into each platform's bytecode, so the other branch is never compiled. API 0.2.0.
 ---@type "ios"|"android"
 astral.platform = "ios"
+---Whether this client provides an API, such as "ui.sheet" or "Event.VoiceGatewaySend": platform-backed functions ask the platform, the rest check the astral table.
+---@param path string
+---@return boolean
+function astral.supports(path) end
 
 ---@type table<string, any>
 astral.state = {}
@@ -2006,6 +2010,11 @@ function astral.media.edit(url, callback) end
 function astral.media.offer_pick(bytes, name) end
 
 astral.messages = {}
+---Searches the messages Discord has cached on this device, newest first: every word must appear, and the last may be the start of one. Up to 100 results; 25 by default.
+---@param query string
+---@param options? { channel_id: string?, limit: integer? }
+---@return { channel_id: string, message_id: string, author_id: string, content: string }[]
+function astral.messages.search(query, options) end
 function astral.messages.transform(callback) end
 ---@param channel astral.Snowflake
 ---@param message astral.Snowflake

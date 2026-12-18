@@ -113,6 +113,10 @@ entries! {
     keys_register => keys::register,
     keys_unregister => keys::unregister,
     log => ui::log,
+    platform_supports => ui::platform_supports,
+    lazy_field => ui::lazy_field,
+    lazy_all => ui::lazy_all,
+    register_lazy => ui::register_lazy,
     translate => ui::translate,
     translate_discord => ui::translate_discord,
     ui_theme => super::theme::theme,
@@ -278,6 +282,10 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
 
     lua.new_table();
     function(lua, plugin, "log", log);
+    function(lua, plugin, "platform_supports", platform_supports);
+    function(lua, plugin, "lazy_field", lazy_field);
+    function(lua, plugin, "lazy_all", lazy_all);
+    function(lua, plugin, "register_lazy", register_lazy);
     lua.push_str(&identifier);
     lua.set_field(-2, "id");
     lua.push_str(&crate::host::older::api_version().to_string());
@@ -643,6 +651,7 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
         "messages",
         &[
             ("transform", outgoing_transform),
+            ("search", api::astral_lua_messages_search),
             ("set_text", set_message_text),
             ("get_text", get_message_text),
             ("send_local", send_local),

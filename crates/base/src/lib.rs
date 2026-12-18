@@ -31,6 +31,7 @@ pub mod sqlite_api;
 pub mod tag;
 pub mod thread_samples;
 pub mod toml_json;
+pub mod system_trace;
 pub mod trace;
 pub mod translations;
 pub mod value_cache;

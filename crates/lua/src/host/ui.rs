@@ -3459,6 +3459,91 @@ fn discord_request_options(mut options: Value) -> Result<Value, &'static str> {
     Ok(options)
 }
 
+const PLATFORM_GATED: [(&str, crate::host::platform_call::Method); 7] = [
+    (
+        "astral.ui.confirm",
+        crate::host::platform_call::Method::Confirm,
+    ),
+    (
+        "astral.ui.pick_date",
+        crate::host::platform_call::Method::PickDate,
+    ),
+    (
+        "astral.ui.sheet",
+        crate::host::platform_call::Method::OpenSheet,
+    ),
+    (
+        "astral.ui.web_auth",
+        crate::host::platform_call::Method::WebAuth,
+    ),
+    (
+        "astral.media.edit",
+        crate::host::platform_call::Method::EditMedia,
+    ),
+    (
+        "astral.files.pick",
+        crate::host::platform_call::Method::PickFile,
+    ),
+    (
+        "astral.discord.request",
+        crate::host::platform_call::Method::DiscordRequest,
+    ),
+];
+
+fn push_raw_json(lua: &mut Lua, raw: &str) {
+    match serde_json::from_str::<Value>(raw) {
+        Ok(value) => lua.push_json(&value, 0),
+        Err(_) => lua.push_nil(),
+    }
+}
+
+pub fn lazy_field(lua: &mut Lua) -> Outcome {
+    let raw = lua.check_bytes(1)?.to_vec();
+    let key = lua.check_text(2)?;
+
+    match sonic_rs::get(raw.as_slice(), [key.as_str()]) {
+        Ok(found) => push_raw_json(lua, found.as_raw_str()),
+        Err(_) => lua.push_nil(),
+    }
+
+    Ok(1)
+}
+
+pub fn lazy_all(lua: &mut Lua) -> Outcome {
+    let raw = lua.check_text(1)?;
+    push_raw_json(lua, &raw);
+
+    Ok(1)
+}
+
+pub fn register_lazy(lua: &mut Lua) -> Outcome {
+    lua.check_type(1, lua::TFUNCTION)?;
+    lua.check_type(2, lua::TFUNCTION)?;
+    lua.check_type(3, lua::TTABLE)?;
+
+    for (position, key) in [
+        (1, crate::json::LAZY_NEW),
+        (2, crate::json::LAZY_MATERIALIZE),
+        (3, crate::json::LAZY_METATABLE),
+    ] {
+        lua.push_value(position);
+        lua.set_field(lua::REGISTRYINDEX, key);
+    }
+
+    Ok(0)
+}
+
+pub fn platform_supports(lua: &mut Lua) -> Outcome {
+    let path = lua.check_text(1)?;
+
+    match PLATFORM_GATED.iter().find(|(gated, _)| *gated == path) {
+        Some((_, method)) => lua.push_bool(host::platform_has(*method)),
+        None => lua.push_nil(),
+    }
+
+    Ok(1)
+}
+
 pub fn discord_request(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::DiscordApi)?;
 

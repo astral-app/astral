@@ -281,15 +281,21 @@ fn newest_store(directory: &str) -> Option<PathBuf> {
 }
 
 impl State {
-    fn database(&mut self) -> Option<&Database> {
-        if self.database.is_none() {
-            let path = match self.current_user_id.as_deref() {
-                Some(user_id) => PathBuf::from(&self.data_directory)
+    fn store_path(&self) -> Option<PathBuf> {
+        match self.current_user_id.as_deref() {
+            Some(user_id) => Some(
+                PathBuf::from(&self.data_directory)
                     .join("store")
                     .join(user_id)
                     .join("cache.sqlite"),
-                None => newest_store(&self.data_directory)?,
-            };
+            ),
+            None => newest_store(&self.data_directory),
+        }
+    }
+
+    fn database(&mut self) -> Option<&Database> {
+        if self.database.is_none() {
+            let path = self.store_path()?;
 
             let uri = format!("file:{}?mode=ro", path.display());
             let database = Database::open(
@@ -1407,6 +1413,10 @@ pub fn set_data_directory(directory: &str) {
     with(|state| state.set_data_directory(directory));
 }
 
+pub fn store_path() -> Option<PathBuf> {
+    with(|state| state.store_path())
+}
+
 pub fn set_current_user(user_id: &str) {
     if snowflake(user_id) {
         with(|state| state.set_current_user(user_id));
@@ -1537,6 +1547,36 @@ pub fn messages_beside(
     older: bool,
     limit: usize,
 ) -> Vec<Value> {
+    rows_beside(channel_id, message_id, older, limit, &AHEAD_FIELDS)
+}
+
+const AUTHOR_FIELDS: [&str; 2] = ["id", "author"];
+
+pub fn authors_beside(
+    channel_id: &str,
+    message_id: &str,
+    older: bool,
+    limit: usize,
+) -> Vec<(String, String)> {
+    rows_beside(channel_id, message_id, older, limit, &AUTHOR_FIELDS)
+        .iter()
+        .filter_map(|row| {
+            let message = row.get("id")?.as_str()?;
+            let author = row.pointer("/author/id")?.as_str()?;
+
+            (snowflake(message) && snowflake(author))
+                .then(|| (message.to_owned(), author.to_owned()))
+        })
+        .collect()
+}
+
+fn rows_beside(
+    channel_id: &str,
+    message_id: &str,
+    older: bool,
+    limit: usize,
+    fields: &[&str],
+) -> Vec<Value> {
     if !snowflake(channel_id) || !snowflake(message_id) {
         return Vec::new();
     }
@@ -1549,10 +1589,7 @@ pub fn messages_beside(
     } else {
         ("k > ?2 AND k < ?1 ORDER BY k", format!("{channel};"))
     };
-    let sql = format!(
-        "{} LIMIT {limit}",
-        fields_query("messages", filter, &AHEAD_FIELDS)
-    );
+    let sql = format!("{} LIMIT {limit}", fields_query("messages", filter, fields));
 
     with(|state| {
         let Some(database) = state.database() else {

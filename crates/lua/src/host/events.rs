@@ -430,12 +430,48 @@ enum Verdict {
     Drop,
 }
 
-fn run_gateway_subscribers(envelope: &mut Value) -> Verdict {
+const LAZY_PAYLOAD_BYTES: usize = 64 * 1024;
+
+fn raw_data(message: &[u8]) -> Option<String> {
+    sonic_rs::get(message, ["d"])
+        .ok()
+        .map(|data| data.as_raw_str().to_owned())
+        .filter(|data| data.len() > LAZY_PAYLOAD_BYTES && data.starts_with('{'))
+}
+
+fn push_lazy(lua: &mut Lua, raw: &str) -> bool {
+    if lua.get_field(lua::REGISTRYINDEX, crate::json::LAZY_NEW) != lua::TFUNCTION {
+        lua.pop(1);
+        return false;
+    }
+
+    lua.push_bytes(raw.as_bytes());
+
+    if lua.pcall(1, 1) != lua::OK {
+        lua.pop(1);
+        return false;
+    }
+
+    true
+}
+
+fn push_event_data(lua: &mut Lua, raw: Option<&str>, data: &Value) -> bool {
+    if let Some(raw) = raw
+        && push_lazy(lua, raw)
+    {
+        return true;
+    }
+
+    lua.push_json_protected(data, 0)
+}
+
+fn run_gateway_subscribers(envelope: &mut Value, message: &[u8]) -> Verdict {
     let Some(kind) = envelope.get("t").and_then(Value::as_str).map(str::to_owned) else {
         return Verdict::Keep;
     };
 
     let mut verdict = Verdict::Keep;
+    let mut raw = raw_data(message);
 
     for plugin in plugin_snapshot() {
         let Some(_turn) = plugin_turn(plugin) else {
@@ -466,7 +502,11 @@ fn run_gateway_subscribers(envelope: &mut Value) -> Verdict {
                 lua.set_field(-2, "seq");
             }
 
-            if !lua.push_json_protected(envelope.get("d").unwrap_or(&Value::Null), 0) {
+            if !push_event_data(
+                &mut lua,
+                raw.as_deref(),
+                envelope.get("d").unwrap_or(&Value::Null),
+            ) {
                 lua.set_top(top);
                 skip_oversized_event(plugin, &kind);
                 continue;
@@ -489,6 +529,9 @@ fn run_gateway_subscribers(envelope: &mut Value) -> Verdict {
             if lua.is_table(-1)
                 && let Some(replaced) = lua.to_json(-1, 0)
             {
+                raw = (replaced.is_object())
+                    .then(|| replaced.to_string())
+                    .filter(|text| text.len() > LAZY_PAYLOAD_BYTES);
                 envelope["d"] = replaced;
                 verdict = Verdict::Changed;
             }
@@ -729,7 +772,7 @@ pub fn process_gateway_message(message: &[u8]) -> Option<String> {
     let mut envelope: Value = serde_json::from_slice(message)
         .ok()
         .filter(Value::is_object)?;
-    let verdict = run_gateway_subscribers(&mut envelope);
+    let verdict = run_gateway_subscribers(&mut envelope, message);
 
     if verdict == Verdict::Drop {
         return Some(envelope.to_string());

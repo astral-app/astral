@@ -97,6 +97,7 @@
 "astral.messages.delete_local" = "messages.local"
 "astral.messages.edit_local" = "messages.local"
 "astral.messages.get_text" = "messages.display"
+"astral.messages.search" = "discord.messages.content"
 "astral.messages.send_local" = "messages.local"
 "astral.messages.set_text" = "messages.display"
 "astral.messages.transform" = "discord.messages.send"

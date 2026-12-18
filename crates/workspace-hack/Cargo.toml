@@ -15,9 +15,11 @@ arrayvec = { version = "0.7" }
 base64 = { version = "0.23" }
 bitflags = { version = "2", default-features = false, features = ["serde", "std"] }
 block-buffer = { version = "0.12", default-features = false, features = ["zeroize"] }
+brotli-decompressor = { version = "6", default-features = false, features = ["std"] }
 bytemuck = { version = "1", default-features = false, features = ["aarch64_simd", "derive", "extern_crate_alloc", "min_const_generics"] }
 bytes = { version = "1" }
 const-oid = { version = "0.10", default-features = false, features = ["db"] }
+crc32fast = { version = "1" }
 crypto-common = { version = "0.2", default-features = false, features = ["getrandom"] }
 curve25519-dalek = { version = "5", features = ["rand_core"] }
 der = { version = "0.8", default-features = false, features = ["derive", "flagset", "oid", "pem", "std"] }
@@ -67,7 +69,6 @@ regex-syntax = { version = "0.8" }
 resvg = { version = "0.51", default-features = false, features = ["fontdb", "raster-images"] }
 rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "aws_lc_rs", "logging", "ring", "std", "tls12"] }
 rustls-webpki = { version = "0.103", default-features = false, features = ["aws-lc-rs", "ring", "std"] }
-semver = { version = "1", features = ["serde"] }
 serde = { version = "1", features = ["alloc", "derive", "rc"] }
 serde_core = { version = "1", default-features = false, features = ["alloc", "rc", "result", "std"] }
 serde_json = { version = "1", features = ["preserve_order", "raw_value", "unbounded_depth"] }
@@ -112,10 +113,12 @@ arrayvec = { version = "0.7" }
 base64 = { version = "0.23" }
 bitflags = { version = "2", default-features = false, features = ["serde", "std"] }
 block-buffer = { version = "0.12", default-features = false, features = ["zeroize"] }
+brotli-decompressor = { version = "6", default-features = false, features = ["std"] }
 bytemuck = { version = "1", default-features = false, features = ["aarch64_simd", "derive", "extern_crate_alloc", "min_const_generics"] }
 bytes = { version = "1" }
 cc = { version = "1", default-features = false, features = ["parallel"] }
 const-oid = { version = "0.10", default-features = false, features = ["db"] }
+crc32fast = { version = "1" }
 crypto-common = { version = "0.2", default-features = false, features = ["getrandom"] }
 curve25519-dalek = { version = "5", features = ["rand_core"] }
 der = { version = "0.8", default-features = false, features = ["derive", "flagset", "oid", "pem", "std"] }
@@ -166,7 +169,6 @@ regex-syntax = { version = "0.8" }
 resvg = { version = "0.51", default-features = false, features = ["fontdb", "raster-images"] }
 rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "aws_lc_rs", "logging", "ring", "std", "tls12"] }
 rustls-webpki = { version = "0.103", default-features = false, features = ["aws-lc-rs", "ring", "std"] }
-semver = { version = "1", features = ["serde"] }
 serde = { version = "1", features = ["alloc", "derive", "rc"] }
 serde_core = { version = "1", default-features = false, features = ["alloc", "rc", "result", "std"] }
 serde_json = { version = "1", features = ["preserve_order", "raw_value", "unbounded_depth"] }

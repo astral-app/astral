@@ -224,8 +224,28 @@ unsafe extern "C" fn prefetch_authors(users: *const u64, count: usize) {
     crate::discord::cache::prefetch_authors(guild.as_deref(), &users);
 }
 
+fn predecorate_ahead(channel: u64, anchor: u64, older: bool, count: u32) {
+    if !crate::lua::host::nodes::has_author_decorators() {
+        return;
+    }
+
+    let rows: Vec<(u64, u64)> = crate::discord::cache::authors_beside(
+        &channel.to_string(),
+        &anchor.to_string(),
+        older,
+        count as usize,
+    )
+    .iter()
+    .filter_map(|(message, author)| Some((message.parse().ok()?, author.parse().ok()?)))
+    .collect();
+
+    crate::lua::host::nodes::predecorate(channel, &rows);
+}
+
 unsafe extern "C" fn messages_ahead(channel: u64, anchor: u64, older: bool, count: u32) {
     use crate::lua::host::events;
+
+    crate::support::executor::spawn(move || predecorate_ahead(channel, anchor, older, count));
 
     if !events::subscribed(Event::MessagesAhead) {
         return;

@@ -308,6 +308,13 @@ fn network_requests(work: &Path) {
         ),
         "falsefalse"
     );
+    assert_eq!(
+        eval(
+            "astral.network-test",
+            "return tostring(astral.supports('time.idle')) .. tostring(astral.supports('astral.time.nope')) .. tostring(astral.supports('Event.MessageCreate')) .. tostring(astral.supports('Event.Nope')) .. tostring(astral.supports('discord.request')) .. tostring(astral.platform_supports)"
+        ),
+        "truefalsetruefalsetruenil"
+    );
     let stopped = number(&eval(
         "astral.network-test",
         "return astral.net.request({ url = 'https://example.com/stop' }, function() astral.storage.set('stopped_callback', true) end)",
@@ -3199,7 +3206,7 @@ fn gateway_and_http_intercepts(work: &Path) {
             "astral.intercept",
             &["events.gateway", "messages.local", "net.discord"],
         ),
-        "seen = {}\nastral.events.on('gateway', function(event)\n  seen[#seen + 1] = event.type\n  if event.type == 'MESSAGE_DELETE' then return false end\n  if event.type == 'TYPING_START' then event.data.tagged = true return event.data end\nend, {'MESSAGE_DELETE', 'TYPING_START'})\nastral.net.intercept({method = 'GET', path = '^/api/v%d+/gifs/search', request = function(request)\n  auth = request.headers.authorization\n  return {url = request.url .. '&provider=tenor', headers = {['x-astral'] = '1'}}\nend, response = function(request, response)\n  local body = astral.json.decode(response.body)\n  body[#body + 1] = {id = 'extra'}\n  return {body = astral.json.encode(body)}\nend})\nastral.net.intercept({method = 'POST', path = '/stickers$', request = function(request)\n  held = request.id\n  return astral.net.HOLD\nend})\nastral.net.intercept({method = 'POST', path = '/interactions$', request = function()\n  return {status = 204}\nend})\ndispatched = astral.gateway.dispatch('MESSAGE_CREATE', {id = '1', mentions = astral.json.array()})\nlocalID = astral.messages.send_local('100000000000000002', {content = 'hi', embeds = {{title = 'x'}}})\nroundtrip = astral.json.encode(astral.json.decode('{\"a\":[],\"b\":{}}'))\ntomlTrip = astral.toml.encode(astral.toml.decode('name = \"x\"\\n[nested]\\ncount = 2\\n'))\ntomlBad = astral.toml.decode('= broken')\n",
+        "seen = {}\nastral.events.on('gateway', function(event)\n  seen[#seen + 1] = event.type\n  if event.type == 'MESSAGE_DELETE' then return false end\n  if event.type == 'TYPING_START' then lastUser = event.data.user_id keys = 0 for _ in pairs(event.data) do keys = keys + 1 end event.data.gone = nil event.data.tagged = true return event.data end\nend, {'MESSAGE_DELETE', 'TYPING_START'})\nastral.net.intercept({method = 'GET', path = '^/api/v%d+/gifs/search', request = function(request)\n  auth = request.headers.authorization\n  return {url = request.url .. '&provider=tenor', headers = {['x-astral'] = '1'}}\nend, response = function(request, response)\n  local body = astral.json.decode(response.body)\n  body[#body + 1] = {id = 'extra'}\n  return {body = astral.json.encode(body)}\nend})\nastral.net.intercept({method = 'POST', path = '/stickers$', request = function(request)\n  held = request.id\n  return astral.net.HOLD\nend})\nastral.net.intercept({method = 'POST', path = '/interactions$', request = function()\n  return {status = 204}\nend})\ndispatched = astral.gateway.dispatch('MESSAGE_CREATE', {id = '1', mentions = astral.json.array()})\nlocalID = astral.messages.send_local('100000000000000002', {content = 'hi', embeds = {{title = 'x'}}})\nroundtrip = astral.json.encode(astral.json.decode('{\"a\":[],\"b\":{}}'))\ntomlTrip = astral.toml.encode(astral.toml.decode('name = \"x\"\\n[nested]\\ncount = 2\\n'))\ntomlBad = astral.toml.decode('= broken')\n",
     );
     let dispatched = recorder::<String>();
     let record = dispatched.clone();
@@ -3273,7 +3280,19 @@ fn gateway_and_http_intercepts(work: &Path) {
             .expect("tagged")["d"]["tagged"],
         true
     );
-    assert_eq!(eval("astral.intercept", "return #seen"), "3");
+    let filler = "x".repeat(70 * 1024);
+    let large =
+        json!({"op": 0, "t": "TYPING_START", "d": {"user_id": "8", "filler": filler, "gone": 1}});
+    let rewritten = process(&large.to_string()).expect("large tagged");
+    assert_eq!(
+        rewritten["d"],
+        json!({"user_id": "8", "filler": filler, "tagged": true})
+    );
+    assert_eq!(
+        eval("astral.intercept", "return lastUser .. ':' .. keys"),
+        "8:3"
+    );
+    assert_eq!(eval("astral.intercept", "return #seen"), "4");
     assert!(http::wants_http(
         "GET",
         "discord.com",

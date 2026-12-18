@@ -922,6 +922,36 @@ fn discord_raw_message(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
+const DEFAULT_SEARCH_RESULTS: usize = 25;
+
+fn messages_search(lua: &mut Lua) -> Outcome {
+    lua.require_permission(Capability::DiscordMessagesContent)?;
+    let query = lua.check_text(1)?;
+    let options = lua.to_json(2, 0).unwrap_or(Value::Null);
+    let channel = options
+        .get("channel_id")
+        .and_then(Value::as_str)
+        .filter(|channel| snowflake_text(channel));
+    let limit = options
+        .get("limit")
+        .and_then(Value::as_u64)
+        .and_then(|limit| usize::try_from(limit).ok())
+        .unwrap_or(DEFAULT_SEARCH_RESULTS);
+    let directory = files_root()
+        .and_then(|files| files.parent().map(|parent| parent.join("message-search")))
+        .ok_or("astral.messages.search: storage is not ready")?;
+
+    match crate::discord::search::search(&directory, &query, channel, limit) {
+        Ok(found) => lua.push_json(&Value::Array(found), 0),
+        Err(error) => {
+            crate::host::developer_log(&format!("Failed to search messages: {error}"));
+            lua.push_json(&Value::Array(Vec::new()), 0);
+        }
+    }
+
+    Ok(1)
+}
+
 fn discord_permissions(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::DiscordPermissions)?;
     let (guild, user) = (lua.check_text(1)?, lua.check_text(2)?);
@@ -1780,6 +1810,7 @@ lua_function!(astral_lua_discord_ignored, discord_ignored);
 lua_function!(astral_lua_discord_muted, discord_muted);
 lua_function!(astral_lua_discord_read_state, discord_read_state);
 lua_function!(astral_lua_discord_message, discord_message);
+lua_function!(astral_lua_messages_search, messages_search);
 lua_function!(astral_lua_discord_raw_message, discord_raw_message);
 lua_function!(astral_lua_discord_permissions, discord_permissions);
 lua_function!(astral_lua_ui_tooltip, ui_tooltip);

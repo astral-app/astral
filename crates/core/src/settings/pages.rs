@@ -25,10 +25,12 @@ const CATALOG_REFRESH_SECONDS: i64 = 6 * 60 * 60;
 
 mod empty;
 mod options;
+mod setup_share;
 mod sideload;
 pub mod startup_timings;
 mod updates;
 
+pub use setup_share::{link as setup_link, parse as parse_setup};
 pub use sideload::{Variant, release_ipa, sideloader_links};
 
 pub(super) const ROW_LINK: i64 = 0;
@@ -2518,6 +2520,12 @@ fn marketplace_page() -> Page {
                     )
                     .subtitle(host_text("catalogURL")),
                     check_row("refresh", tr("ASTRAL_REFRESH")),
+                    row(
+                        "share-setup",
+                        tr("ASTRAL_SETUP_SHARE"),
+                        "res://ic_mana_share",
+                        ROW_ACTION,
+                    ),
                 ],
             ),
             section(tr("ASTRAL_REPOSITORIES"), repository_rows()),
@@ -3698,6 +3706,10 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
         }
         "astral-update" => {
             sideload::update_astral();
+            return None;
+        }
+        "share-setup" => {
+            setup_share::share();
             return None;
         }
         _ => {}
