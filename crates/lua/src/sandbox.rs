@@ -211,10 +211,6 @@ impl Sandbox {
             return Some(pop_error(&mut lua));
         }
 
-        if mode.to_bytes().starts_with(b"b") {
-            unsafe { crate::stripped_lines::name_stripped(self.state, &name) };
-        }
-
         None
     }
 

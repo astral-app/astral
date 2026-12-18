@@ -1,6 +1,23 @@
 local native, enum_source, folder, test, main, prelude_source, property_source, platform, utilities_source = ...
 
 local PRELUDE = "astral:prelude"
+local system_load = load
+
+load = function(chunk, ...)
+	if type(chunk) == "string" then
+		chunk = native.desugar(chunk)
+	end
+	return system_load(chunk, ...)
+end
+
+loadfile = function(path, ...)
+	local source, problem = native.read(path)
+	if not source then
+		return nil, problem
+	end
+	return load(source, "@" .. path, ...)
+end
+
 local enums = load("return " .. enum_source, "=enums")()
 local system_dofile = dofile
 property = load(property_source, "=property")()

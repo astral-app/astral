@@ -31,7 +31,8 @@ unsafe extern "C-unwind" {
     fn luaL_requiref(state: State, name: *const c_char, open: OpenLibrary, global: c_int);
     fn lua_settop(state: State, index: c_int);
     fn lua_sethook(state: State, hook: Hook, mask: c_int, count: c_int);
-    fn luaL_loadbufferx(
+    #[link_name = "luaL_loadbufferx"]
+    fn pluto_loadbufferx(
         state: State,
         buffer: *const c_char,
         size: usize,
@@ -63,6 +64,28 @@ unsafe extern "C-unwind" {
     fn luaopen_xml(state: State) -> c_int;
     fn luaopen_bigint(state: State) -> c_int;
     fn luaopen_buffer(state: State) -> c_int;
+}
+
+#[allow(non_snake_case)]
+unsafe fn luaL_loadbufferx(
+    state: State,
+    buffer: *const c_char,
+    size: usize,
+    name: *const c_char,
+    mode: *const c_char,
+) -> c_int {
+    let source = unsafe { core::slice::from_raw_parts(buffer.cast::<u8>(), size) };
+    let desugared = astral_lua::fn_keyword::desugar(source);
+
+    unsafe {
+        pluto_loadbufferx(
+            state,
+            desugared.as_ptr().cast(),
+            desugared.len(),
+            name,
+            mode,
+        )
+    }
 }
 
 const LIBRARIES: [(&CStr, OpenLibrary); 13] = [

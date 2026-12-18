@@ -6,6 +6,7 @@ pub mod changes;
 pub mod check;
 pub mod ci_run;
 pub mod dap;
+pub mod desugared;
 pub mod framing;
 pub mod introduced;
 pub mod json_files;

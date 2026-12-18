@@ -5,29 +5,6 @@ use astral_tools_build::flags::{Flags, environment};
 use astral_tools_build::repo::{self, strings};
 use astral_tools_build::signing;
 
-const PLUTO_OVERRIDES: [(&str, &str); 2] = [
-    ("llex", "fn-keyword-lexer.cpp"),
-    ("lparser", "fn-keyword-parser.cpp"),
-];
-
-fn pluto_override(stem: &str) -> Option<std::path::PathBuf> {
-    PLUTO_OVERRIDES
-        .iter()
-        .find(|(replaced, _)| *replaced == stem)
-        .map(|(_, file)| repo::path(&["crates", "lua", "src", "pluto", file]))
-}
-
-fn pluto_overrides_digest() -> Result<u64, String> {
-    use std::hash::{Hash, Hasher};
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-
-    for (_, file) in PLUTO_OVERRIDES {
-        repo::read(&repo::path(&["crates", "lua", "src", "pluto", file]))?.hash(&mut hasher);
-    }
-
-    Ok(hasher.finish())
-}
-
 fn pluto_runner_sources() -> Result<Vec<std::path::PathBuf>, String> {
     let mut sources = Vec::new();
 
@@ -50,7 +27,7 @@ fn pluto_runner_sources() -> Result<Vec<std::path::PathBuf>, String> {
                 continue;
             }
 
-            sources.push(pluto_override(&stem).unwrap_or(path));
+            sources.push(path);
         }
     }
 
@@ -87,11 +64,7 @@ pub fn build_pluto(optimization: &str) -> Result<String, String> {
     )?;
     let directory = repo::path(&["target", "pluto-runner"]);
     let level = optimization.trim_start_matches('-');
-    let binary = directory.join(format!(
-        "pluto-{}-{:016x}-{level}",
-        revision.trim(),
-        pluto_overrides_digest()?
-    ));
+    let binary = directory.join(format!("pluto-{}-{level}", revision.trim()));
 
     if binary.exists() {
         return Ok(repo::text(&binary));
@@ -142,32 +115,34 @@ pub fn build_pluto(optimization: &str) -> Result<String, String> {
     Ok(repo::text(&binary))
 }
 
-fn enum_arguments(work: &Path) -> Result<[String; 2], String> {
+fn enum_arguments(work: &Path, mirror: &crate::desugared::Mirror) -> Result<[String; 2], String> {
     let path = work.join("enums.lua");
     std::fs::write(&path, format!("return {}\n", crate::lua_enums::lua_table()))
         .map_err(|error| format!("Failed to write {}: {error}", path.display()))?;
     let preamble = repo::path(&["crates", "tools", "support", "enum-preamble.lua"]);
 
-    Ok([repo::text(&preamble), repo::text(&path)])
+    Ok([mirror.file(&preamble)?, repo::text(&path)])
 }
 
 pub fn test_lua(work: &Path) -> Result<(), String> {
-    let root = repo::path(&[]);
     let lua = build_lua()?;
-    let [preamble, enums] = enum_arguments(work)?;
-    let prelude = repo::text(&repo::path(&["crates", "lua", "src", "prelude.lua"]));
+    let mirror = crate::desugared::Mirror::new(work)?;
+    let root = mirror.root().to_path_buf();
+    mirror.tree(&repo::path(&["crates", "tools", "support"]))?;
+    let [preamble, enums] = enum_arguments(work, &mirror)?;
+    let prelude = mirror.file(&repo::path(&["crates", "lua", "src", "prelude.lua"]))?;
     repo::run(
         &root,
         &lua,
         &[
             preamble.clone(),
             enums.clone(),
-            repo::text(&repo::path(&[
+            mirror.file(&repo::path(&[
                 "crates",
                 "core",
                 "tests",
                 "prelude-test.lua",
-            ])),
+            ]))?,
             prelude.clone(),
         ],
     )?;
@@ -192,7 +167,12 @@ pub fn test_lua(work: &Path) -> Result<(), String> {
             &["ios"]
         };
 
-        let tests = crate::plugin_tests::tests_of(&folder);
+        mirror.tree(&folder)?;
+        let main = mirror.file(&main)?;
+        let tests = crate::plugin_tests::tests_of(&folder)
+            .iter()
+            .map(|test| mirror.file(test))
+            .collect::<Result<Vec<_>, _>>()?;
         let snapshots = work.join(format!("{}-snapshots.jsonl", signing::name_of(&folder)));
         let _ = std::fs::remove_file(&snapshots);
         let snapshot_file = repo::text(&snapshots);
@@ -206,8 +186,8 @@ pub fn test_lua(work: &Path) -> Result<(), String> {
                     &[
                         preamble.clone(),
                         enums.clone(),
-                        repo::text(test),
-                        repo::text(&main),
+                        test.clone(),
+                        main.clone(),
                         prelude.clone(),
                         (*platform).to_owned(),
                     ],

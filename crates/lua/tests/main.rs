@@ -3,6 +3,7 @@ mod bytecode_cache;
 mod command_choices;
 mod crypto;
 mod error_boundary;
+mod fn_keyword;
 mod freeze;
 mod gateway_event_kind;
 mod gateway_recording;

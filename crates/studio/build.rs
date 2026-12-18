@@ -40,6 +40,7 @@ fn main() {
         ))
         .flag("-std=c++20")
         .flag("-w")
+        .define("PLUTO_SAFE_DEBUG_LIB", None)
         .define("_WASI_EMULATED_SIGNAL", None)
         .define("_WASI_EMULATED_PROCESS_CLOCKS", None)
         .flag("-fwasm-exceptions")

@@ -3684,10 +3684,6 @@ pub fn require(lua: &mut Lua) -> Outcome {
         return Err(message);
     }
 
-    if binary {
-        lua.name_stripped(&chunk);
-    }
-
     lua.push_str(&name);
 
     if lua.pcall(1, 1) != lua::OK {

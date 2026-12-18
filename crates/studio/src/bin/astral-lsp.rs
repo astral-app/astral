@@ -27,7 +27,8 @@ unsafe extern "C" {}
 unsafe extern "C-unwind" {
     fn luaL_newstate() -> State;
     fn lua_close(state: State);
-    fn luaL_loadbufferx(
+    #[link_name = "luaL_loadbufferx"]
+    fn pluto_loadbufferx(
         state: State,
         buffer: *const c_char,
         size: usize,
@@ -35,6 +36,28 @@ unsafe extern "C-unwind" {
         mode: *const c_char,
     ) -> c_int;
     fn lua_tolstring(state: State, index: c_int, length: *mut usize) -> *const c_char;
+}
+
+#[allow(non_snake_case)]
+unsafe fn luaL_loadbufferx(
+    state: State,
+    buffer: *const c_char,
+    size: usize,
+    name: *const c_char,
+    mode: *const c_char,
+) -> c_int {
+    let source = unsafe { core::slice::from_raw_parts(buffer.cast::<u8>(), size) };
+    let desugared = astral_lua::fn_keyword::desugar(source);
+
+    unsafe {
+        pluto_loadbufferx(
+            state,
+            desugared.as_ptr().cast(),
+            desugared.len(),
+            name,
+            mode,
+        )
+    }
 }
 
 fn compile_error(source: &str) -> Option<String> {
