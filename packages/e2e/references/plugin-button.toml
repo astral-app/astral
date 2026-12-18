@@ -1,0 +1,598 @@
+discord = ""
+
+[[screens]]
+step = 3
+
+[[screens.astral]]
+path = "page"
+
+[screens.astral.props]
+width = "fill"
+height = "fill"
+absolute = true
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:astral.overlay.#"
+
+[screens.astral.props]
+accessibilityId = "astral.overlay.#"
+background = "#121214ff"
+radiusTopLeft = 24
+radiusTopRight = 24
+expanded = true
+readerLock = "stack"
+handleOverlay = true
+sheetClip = true
+handleColor = "#fbfbfbff"
+mana = true
+scrollable = true
+dismissLabel = "Dismiss"
+scrimColor = "#0f101480"
+kind = "sheet"
+
+[[screens.astral]]
+path = "page/0:astral.overlay.#/0:"
+
+[screens.astral.props]
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[[screens.astral]]
+path = "page/0:astral.overlay.#/0:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = "fill"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:astral.overlay.#/0:/0:/0:"
+
+[screens.astral.props]
+width = "fill"
+flex = 1
+kind = "scroll"
+
+[[screens.astral]]
+path = "page/0:astral.overlay.#/0:/0:/0:/0:"
+
+[screens.astral.props]
+width = "fill"
+padding = [16, 24, 16, 16]
+gap = 12
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:astral.overlay.#/0:/0:/0:/0:/0:"
+
+[screens.astral.props]
+width = "fill"
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:astral.overlay.#/0:/0:/0:/0:/0:/0:"
+
+[screens.astral.props]
+text = "Probe sheet"
+fontSize = 18
+color = "#f2f3f5ff"
+fontWeight = 700
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:astral.overlay.#/0:/0:/0:/0:/1:"
+
+[screens.astral.props]
+width = "fill"
+gap = 12
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:astral.overlay.#/0:/0:/0:/0:/1:/0:"
+
+[screens.astral.props]
+text = "Drawn by the probe"
+fontSize = 15
+color = "#f2f3f5ff"
+fontWeight = 400
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:astral.overlay.#/0:/0:/0:/0:/1:/1:"
+
+[screens.astral.props]
+direction = "row"
+width = "fill"
+gap = 8
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:astral.overlay.#/0:/0:/0:/0:/1:/1:/0:astral.sheet.#.1"
+
+[screens.astral.props]
+background = "#4e5058ff"
+radius = 8
+height = 44
+justify = "center"
+align = "center"
+flex = 1
+accessibilityId = "astral.sheet.#.1"
+role = "button"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:astral.overlay.#/0:/0:/0:/0:/1:/1:/0:astral.sheet.#.1/0:"
+
+[screens.astral.props]
+text = "Press the probe"
+fontSize = 15
+color = "#f2f3f5ff"
+fontWeight = 600
+kind = "text"
+
+[screens.discord]
+
+[screens.discord.activity-panel-layer]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.channel-list]
+width = "fill"
+height = "fill"
+count = 12
+first = 0
+epoch = 1
+rowLongPressTouchOnly = true
+noCollection = true
+longPressDuration = 500
+drawDistance = 796
+scrollOffset = true
+kind = "list"
+
+[screens.discord.channel-list-panel]
+direction = "column"
+height = "fill"
+flex = 1
+align = "start"
+radiusTopLeft = 23
+clip = true
+kind = "view"
+
+[screens.discord.chat-body]
+width = "fill"
+flex = 1
+kind = "stack"
+
+[screens.discord.chat-input-bars]
+direction = "column"
+width = "fill"
+align = "start"
+kind = "view"
+
+[screens.discord.chat-input-container]
+direction = "column"
+width = "fill"
+align = "start"
+kind = "view"
+
+[screens.discord.chat-input-greeting]
+width = "fill"
+align = "stretch"
+kind = "view"
+
+[screens.discord.composer]
+width = "fill"
+minHeight = 32
+maxHeight = 200
+multiline = true
+hardwareEnterSubmits = true
+noExtractUi = true
+chatInput = true
+markdownPreviewEnabled = true
+fontSize = 16
+fontWeight = 400
+platformText = true
+notoFallback = true
+uiFontMetrics = true
+kind = "input"
+
+[screens.discord.composer-controls-frame]
+kind = "stack"
+
+[screens.discord.composer-floating]
+direction = "column"
+width = "fill"
+align = "start"
+kind = "view"
+
+[screens.discord.composer-room]
+width = "fill"
+height = 0
+align = "stretch"
+kind = "view"
+
+[screens.discord."composer.attachments"]
+width = 32
+height = 32
+radius = 8
+accessibilityDisabled = false
+accessibilityExpanded = false
+longPressDuration = 300
+kind = "stack"
+
+[screens.discord."composer.expressions"]
+direction = "row"
+width = 32
+height = 32
+align = "center"
+justify = "center"
+radius = 8
+accessibilityExpanded = false
+kind = "view"
+
+[screens.discord."composer.gift"]
+direction = "row"
+width = 32
+height = 32
+align = "center"
+justify = "center"
+radius = 8
+kind = "view"
+
+[screens.discord."dm.header"]
+direction = "row"
+gap = 12
+flex = 1
+align = "center"
+exactHitArea = true
+kind = "view"
+
+[screens.discord.emoji-suggestions-large-slot]
+direction = "column"
+width = "fill"
+height = 0
+clip = true
+align = "stretch"
+kind = "view"
+
+[screens.discord.floating-nav-slot]
+width = 40
+height = 40
+zIndex = 1
+align = "stretch"
+kind = "view"
+
+[screens.discord.guild-events]
+direction = "row"
+gravity = "center"
+minWidth = 32
+minHeight = 32
+align = "center"
+justify = "center"
+radius = 8
+borderWidth = 1
+clip = true
+kind = "view"
+
+[screens.discord.guild-invite]
+direction = "row"
+gravity = "center"
+minWidth = 32
+minHeight = 32
+align = "center"
+justify = "center"
+radius = 8
+borderWidth = 1
+clip = true
+kind = "view"
+
+[screens.discord.guild-search]
+direction = "row"
+width = "fill"
+minWidth = 32
+minHeight = 32
+flexBasis = "auto"
+flex = 1
+align = "center"
+justify = "center"
+radius = 8
+borderWidth = 1
+clip = true
+kind = "view"
+
+[screens.discord."guild.action:server_boosts"]
+radius = 12
+accessibilitySelected = false
+accessible = true
+accessibilityKeepsChildren = true
+kind = "stack"
+
+[screens.discord."guild.menu"]
+direction = "column"
+width = "fill"
+align = "start"
+kind = "view"
+
+[screens.discord.home-shell]
+width = "fill"
+height = "fill"
+flex = 1
+kind = "stack"
+
+[screens.discord.keyboard-slot]
+width = "fill"
+height = 0
+align = "stretch"
+kind = "view"
+
+[screens.discord.launch-pad]
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.launch-pad-app]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.launch-pad-app-corners]
+width = "fill"
+height = "fill"
+clip = true
+align = "stretch"
+kind = "view"
+
+[screens.discord.launch-pad-frame]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+clip = true
+kind = "stack"
+
+[screens.discord.launch-pad-overlay]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+accessibilityGroup = true
+kind = "stack"
+
+[screens.discord.main-app]
+width = "fill"
+height = "fill"
+align = "stretch"
+kind = "view"
+
+[screens.discord.main-screen]
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.main-screen-under-bar]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.main-tabs]
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.main-tabs-dock-frame]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.main-tabs-over-stack-dock-slot]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.message-row]
+direction = "column"
+width = "fill"
+noPressHold = true
+pressCell = true
+align = "stretch"
+rowActions = true
+pressDelay = 150
+kind = "view"
+
+[screens.discord."message.author:#"]
+fontSize = 16
+fontWeight = 400
+lineHeight = 21.344
+platformText = true
+notoFallback = true
+uiFontMetrics = true
+maxLines = 1
+shrink = true
+accessibilityHidden = true
+exactHitArea = true
+longPressDuration = 300
+kind = "text"
+
+[screens.discord."message.avatar:#"]
+width = 40
+height = 40
+align = "stretch"
+accessibilityHidden = true
+kind = "view"
+
+[screens.discord."message.content:#"]
+width = "fill"
+voiceOverLeads = true
+align = "stretch"
+rowActionsTarget = true
+kind = "view"
+
+[screens.discord."message.timestamp:#"]
+fontSize = 12
+fontWeight = 500
+lineHeight = 16.008
+platformText = true
+notoFallback = true
+uiFontMetrics = true
+maxLines = 1
+gravity = "center"
+voiceOverTrails = true
+exactHitArea = true
+kind = "text"
+
+[screens.discord.my-row-avatar-preload]
+absolute = true
+paddingBox = true
+opacity = 0
+accessibilityHidden = true
+kind = "stack"
+
+[screens.discord."nav.back"]
+width = 40
+height = 40
+radius = 20
+exactHitArea = true
+longPressDuration = 300
+kind = "stack"
+
+[screens.discord."navigation.category:#"]
+direction = "row"
+width = "fill"
+align = "center"
+accessibilityExpanded = true
+longPressDuration = 500
+kind = "view"
+
+[screens.discord."navigation.channel:#"]
+direction = "row"
+width = "fill"
+minHeight = 38
+align = "center"
+radius = 8
+accessibilitySelected = false
+accessibilityKeepsChildren = true
+kind = "view"
+
+[screens.discord."navigation.messages"]
+width = 72
+height = 60
+accessibilitySelected = false
+kind = "stack"
+
+[screens.discord."navigation.server:#"]
+width = 72
+height = 60
+accessibilitySelected = false
+accessibilityKeepsChildren = true
+kind = "stack"
+
+[screens.discord.panels-chat]
+width = "fill"
+height = "fill"
+align = "stretch"
+kind = "view"
+
+[screens.discord.panels-home]
+width = "fill"
+height = "fill"
+accessibilityHidden = true
+kind = "stack"
+
+[screens.discord.panels-pan]
+width = "fill"
+height = "fill"
+align = "stretch"
+kind = "view"
+
+[screens.discord.panels-with-dock-slot]
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord."search.entry"]
+direction = "row"
+width = 32
+height = 32
+align = "center"
+justify = "center"
+radius = 20
+exactHitArea = true
+kind = "view"
+
+[screens.discord.suggestions]
+direction = "column"
+width = "fill"
+height = 0
+maxHeight = 653
+clip = true
+align = "stretch"
+kind = "view"
+
+[screens.discord.voice-dock-over-keyboard]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+kind = "stack"
+
+[screens.discord.you-avatar-preload]
+absolute = true
+paddingBox = true
+opacity = 0
+accessibilityHidden = true
+kind = "stack"
+
+[screens.discord.you-bar-card]
+absolute = true
+paddingBox = true
+width = "fill"
+height = "fill"
+radius = 16
+borderWidth = 1
+kind = "stack"
+
+[screens.discord.you-bar-touch-blocker]
+absolute = true
+paddingBox = true
+width = "fill"
+height = 92
+accessibilityHidden = true
+kind = "stack"
+
+[screens.discord.you_bar_notifications_button]
+direction = "row"
+gravity = "center"
+minWidth = 32
+minHeight = 32
+align = "center"
+justify = "center"
+radius = 8
+borderWidth = 1
+clip = true
+hitSlop = 16
+longPressDuration = 500
+kind = "view"
+
+[screens.discord.you_bar_profile_button]
+absolute = true
+paddingBox = true
+width = "fill"
+height = 32
+hitSlop = 16
+longPressDuration = 500
+kind = "stack"
