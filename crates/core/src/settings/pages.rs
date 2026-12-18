@@ -29,7 +29,7 @@ mod sideload;
 pub mod startup_timings;
 mod updates;
 
-pub use sideload::{release_ipa, sideloader_links};
+pub use sideload::{Variant, release_ipa, sideloader_links};
 
 pub(super) const ROW_LINK: i64 = 0;
 pub(super) const ROW_SWITCH: i64 = 1;

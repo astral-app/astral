@@ -146,7 +146,25 @@ fn any_file_document_type() -> Value {
     Value::Array(vec![Value::Dictionary(kind)])
 }
 
+const SIDELOADER_SCHEMES: [&str; 3] = ["altstore-classic", "sidestore", "feather"];
+
+fn query_sideloader_schemes(info: &mut Dictionary) {
+    let mut schemes = match info.remove("LSApplicationQueriesSchemes") {
+        Some(Value::Array(schemes)) => schemes,
+        _ => Vec::new(),
+    };
+
+    for scheme in SIDELOADER_SCHEMES {
+        if !schemes.iter().any(|known| known.as_string() == Some(scheme)) {
+            schemes.push(Value::String(scheme.into()));
+        }
+    }
+
+    info.insert("LSApplicationQueriesSchemes".into(), Value::Array(schemes));
+}
+
 pub fn tweak_info(info: &mut Dictionary) {
+    query_sideloader_schemes(info);
     info.remove("UISupportedDevices");
     info.insert("UISupportsDocumentBrowser".into(), Value::Boolean(true));
     info.insert("UIFileSharingEnabled".into(), Value::Boolean(true));

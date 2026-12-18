@@ -266,6 +266,7 @@ impl PhoneBridge {
                 json!({ "kind": "clipboardImage", "mime": mime, "data": encode_base64(data) }),
             ),
             Request::OpenUrl { url } => self.performed(json!({ "kind": "open", "url": url })),
+            Request::CanOpenUrl { .. } => Reply::Flag(false),
             Request::Notify {
                 delay_ms,
                 title,
