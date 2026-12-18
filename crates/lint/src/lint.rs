@@ -373,6 +373,20 @@ fn modern_problems(source: &str, entries: &ApiEntries) -> Vec<Problem> {
         .collect()
 }
 
+fn hot_path_problems(source: &str) -> Vec<Problem> {
+    crate::hot_path::findings(source)
+        .into_iter()
+        .map(|finding| Problem {
+            line: finding.line,
+            severity: Severity::Warning,
+            message: format!(
+                "{} runs on every redraw inside {}; read it once outside, or cache it",
+                finding.call, finding.registrar
+            ),
+        })
+        .collect()
+}
+
 fn literal_problems(source: &str, literals: &[EnumLiteral]) -> Vec<Problem> {
     literal_findings(source, literals)
         .into_iter()
@@ -432,6 +446,7 @@ pub fn lint(input: &LintInput) -> Vec<Problem> {
     }
 
     problems.extend(literal_problems(input.source, input.literals));
+    problems.extend(hot_path_problems(input.source));
     problems.extend(format_problems(input.source));
     let mut seen = BTreeSet::new();
     problems.retain(|problem| seen.insert((problem.line, problem.message.clone())));
