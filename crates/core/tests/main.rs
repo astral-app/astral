@@ -120,6 +120,7 @@ mod tooltip_placement;
 mod trace;
 mod translations;
 mod value_cache;
+mod vec_stride;
 mod version_order;
 mod wire_child_subset;
 mod wire_edit_children;
