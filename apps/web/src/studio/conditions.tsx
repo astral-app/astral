@@ -97,7 +97,7 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 		moveClock(offset + wanted - phoneNow(), skipped);
 	}
 
-	let harInput!: HTMLInputElement;
+	let harInput: HTMLInputElement | undefined;
 
 	async function saveHar() {
 		download(await props.session.control.exportHar(), 'phone.har');
@@ -284,7 +284,7 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 						Save HAR
 					</button>
 					<input
-						ref={harInput}
+						ref={(element) => (harInput = element)}
 						type='file'
 						accept='.har,application/json'
 						hidden
@@ -298,7 +298,7 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 								data-variant='secondary'
 								data-size='sm'
 								title='Answers matching requests from a HAR file instead of the network'
-								onClick={() => harInput.click()}
+								onClick={() => harInput?.click()}
 							>
 								Replay HAR
 							</button>

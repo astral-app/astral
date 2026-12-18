@@ -28,10 +28,10 @@ describe('studioLink', () => {
 
 describe('simulatorHtml', () => {
 	test('frames only the studio and forwards source messages to it', () => {
-		const html = simulatorHtml('https://astral.llc/studio/phone#p=abc', 'n0nce');
+		const html = simulatorHtml('https://astral.llc/studio/phone#p=abc', 'abc123');
 
 		expect(html).toContain('frame-src https://astral.llc;');
-		expect(html).toContain("script-src 'nonce-n0nce'");
+		expect(html).toContain("script-src 'nonce-abc123'");
 		expect(html).toContain('src="https://astral.llc/studio/phone#p=abc"');
 		expect(html).toContain(`'${SOURCE_MESSAGE}'`);
 		expect(html).toContain("postMessage(event.data, 'https://astral.llc')");
