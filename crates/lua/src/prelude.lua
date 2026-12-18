@@ -79,11 +79,13 @@ lazy_meta.__pairs = fn(proxy)
 end
 lazy_meta.__len = |proxy| -> #lazy_materialize(proxy)
 
-native.register_lazy(fn(raw)
-	local proxy = setmetatable({}, lazy_meta)
-	lazy_states[proxy] = { raw = raw, shadow = {}, gone = {}, full = false }
-	return proxy
-end, lazy_materialize, lazy_meta)
+if native.register_lazy then
+	native.register_lazy(fn(raw)
+		local proxy = setmetatable({}, lazy_meta)
+		lazy_states[proxy] = { raw = raw, shadow = {}, gone = {}, full = false }
+		return proxy
+	end, lazy_materialize, lazy_meta)
+end
 astral.enums = nil
 astral.ui.register_composer_button = nil
 astral.ui.composer_in_pill = nil

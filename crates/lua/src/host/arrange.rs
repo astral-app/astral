@@ -7,6 +7,7 @@ pub const COMPOSER: &str = "composer";
 pub const MESSAGE_MENU: &str = "message_menu";
 const PLACE_TOP: &str = "top";
 const PLACE_BEFORE_DELETE: &str = "before_delete";
+const PLACE_HIDDEN: &str = "hidden";
 const MAX_ITEMS: usize = 256;
 
 fn order_key(kind: &str) -> String {
@@ -96,6 +97,10 @@ pub fn before_delete(places: &serde_json::Map<String, Value>, id: &str, natural:
     }
 }
 
+pub fn hidden(places: &serde_json::Map<String, Value>, id: &str) -> bool {
+    places.get(id).and_then(Value::as_str) == Some(PLACE_HIDDEN)
+}
+
 pub fn message_places() -> serde_json::Map<String, Value> {
     places()
 }
@@ -154,19 +159,23 @@ pub fn items(kind: &str) -> Vec<Value> {
                 .flat_map(|&plugin| {
                     let plugin = unsafe { &*plugin };
                     let places = places.clone();
-                    plugin
-                        .message_actions
-                        .iter()
-                        .zip(action_ids(plugin))
-                        .map(move |(action, id): (&MessageAction, String)| {
+                    plugin.message_actions.iter().zip(action_ids(plugin)).map(
+                        move |(action, id): (&MessageAction, String)| {
+                            let place = if hidden(&places, &id) {
+                                PLACE_HIDDEN
+                            } else {
+                                place_name(before_delete(&places, &id, action.before_delete))
+                            };
+
                             json!({
-                                "place": place_name(before_delete(&places, &id, action.before_delete)),
+                                "place": place,
                                 "id": id,
                                 "label": action.label,
                                 "icon": action.icon,
                                 "plugin": plugin.package.name,
                             })
-                        })
+                        },
+                    )
                 })
                 .collect()
         }
@@ -203,7 +212,7 @@ pub fn set(kind: &str, items: &[Value]) -> Result<(), String> {
                 continue;
             };
 
-            if place == PLACE_TOP || place == PLACE_BEFORE_DELETE {
+            if [PLACE_TOP, PLACE_BEFORE_DELETE, PLACE_HIDDEN].contains(&place) {
                 stored.insert(id.to_owned(), Value::String(place.to_owned()));
             }
         }

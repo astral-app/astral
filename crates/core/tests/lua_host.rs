@@ -3201,6 +3201,26 @@ fn gateway_message_events_and_haptics(work: &Path) {
         ),
         "200000000000000011:200000000000000007"
     );
+    let arranged =
+        astral_core::lua::host::arrange::items(astral_core::lua::host::arrange::MESSAGE_MENU);
+    let mut hidden = arranged.clone();
+    hidden[0]["place"] = json!("hidden");
+    astral_core::lua::host::arrange::set(astral_core::lua::host::arrange::MESSAGE_MENU, &hidden)
+        .expect("hide");
+    assert_eq!(
+        unsafe { nodes::astral_lua_message_menu(entries.as_mut_ptr(), entries.len()) },
+        0
+    );
+    assert_eq!(
+        astral_core::lua::host::arrange::items(astral_core::lua::host::arrange::MESSAGE_MENU)[0]["place"],
+        "hidden"
+    );
+    astral_core::lua::host::arrange::set(astral_core::lua::host::arrange::MESSAGE_MENU, &arranged)
+        .expect("show");
+    assert_eq!(
+        unsafe { nodes::astral_lua_message_menu(entries.as_mut_ptr(), entries.len()) },
+        1
+    );
     stop_host();
 }
 
