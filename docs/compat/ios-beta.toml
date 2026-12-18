@@ -1,11 +1,11 @@
 phoenix = true
 channel = "beta"
 version = "360.0"
-build = "127826"
-phoenixUUID = "542d7889-e50c-3651-8c43-85f7c2f67952"
+build = "128033"
+phoenixUUID = "93611284-c11d-3746-8e13-b41693c19a87"
 accessGate = 1
 expiring = []
-serdeTables = 2633
+serdeTables = 2637
 exports = [
     "_discord_dave_from_app_install",
     "_discord_krisp_from_app_install",
@@ -32,7 +32,6 @@ structs = [
     "CHANNEL_ACK,RELATIONSHIP_ADD,FORUM_THREAD_CREATED,STAGE_INSTANCE_CREATE",
     "CHANNEL_CREATE,THREAD_CREATE,CHANNEL_DELETE,THREAD_DELETE,CHANNEL_UPDATE,CHANNEL_SYNC,THREAD_UPDATE,GUILD_CREATE,GUILD_UPDATE,GUILD_DELETE,RELATIONSHIP_ADD,RELATIONSHIP_REMOVE,RELATIONSHIP_UPDATE,USER_UPDATE",
     "CONJURE_ALLOWED_HOSTS_REMOVE,Remove",
-    "CONJURE_ANNOTATE,Annotate",
     "CONJURE_APP_BUILD_REQUEST_HIDE_MESSAGE,Hide",
     "CONJURE_APP_BUILD_REQUEST_PROMPT_LABEL,Instructions",
     "CONJURE_APP_BUILD_REQUEST_SUBMIT_SINGLE,Approve",
@@ -135,6 +134,7 @@ structs = [
     "CONJURE_PUBLISH_SUCCEEDED,Updated",
     "CONJURE_PUBLISH_SUCCEEDED_ADDED,Added",
     "CONJURE_QUEUED_MESSAGE_STEER,Steer",
+    "CONJURE_RELOAD_APP,Reload",
     "CONJURE_REMIX_KIND_CUSTOMIZE,Customize",
     "CONJURE_REMIX_NAME_LABEL,Name",
     "CONJURE_REMOVE_APP_CONFIRM,Remove",
@@ -238,7 +238,6 @@ structs = [
     "READY,USER_UPDATE,VIRTUAL_CURRENCY_BALANCE_UPDATE,ENTITLEMENT_CREATE,ENTITLEMENT_UPDATE,ENTITLEMENT_DELETE,WALLET_BALANCE_UPDATE",
     "RPC_EMBEDDED_APP_SCOPE,RPC_AUTHENTICATED_SCOPE,RPC_EMBEDDED_APP_SCOPE",
     "SAVE,Save",
-    "SHARE,Share",
     "SIGSEGV,SIGBUS,SIGILL,SIGFPE,EXC_BAD_ACCESS,EXC_BAD_INSTRUCTION",
     "SOCIAL_LAYER_SKU_PURCHASE_ELIGIBILITY_RESPONSE,INTERACTION_SUCCESS,INTERACTION_FAILURE,ENTITLEMENT_CREATE",
     "START,Start",
@@ -314,6 +313,7 @@ structs = [
     "av_error_reported,media_session_joined,screenshare_finished,voice_connection_success,voice_disconnect",
     "b,bps,byte,bytes,dp,fps,frames,gb,gib,hz,kb,kbps,khz,kib,mb,mbps,mhz,mib,min,ms,ns,pt,px,s,sec,secs,us,blocks,packets,pkts,samples,sent,recv,received,dropped,total,items,entries",
     "b,k",
+    "badges,_,connections",
     "base,shoes,outfit,face,hat,wearable,aura",
     "begin,end",
     "bg,bg,cs,cs,da,da,de,de,el,el",
@@ -344,6 +344,8 @@ structs = [
     "clean,crash,unclean",
     "client_started,client_started_single_account",
     "clip_id,offset,length",
+    "codec,bitrate",
+    "codec,resolution,decode_fps,bitrate",
     "collapsed,expanded,closed",
     "collect_settings,collect_secrets",
     "communication,social,updates_and_announcements,tips,recommendations_and_events",
@@ -371,6 +373,7 @@ structs = [
     "data_saver,standard,best",
     "dd,dt",
     "decode,encode,process",
+    "deeplink,p",
     "default,brand,danger,premium,success",
     "default,nitro",
     "default,staging,local",
@@ -475,7 +478,7 @@ structs = [
     "main,wip",
     "manual,shouting,laughter,game_event,distributed,speaking,soundboard",
     "match,join,spectate",
-    "me,request_senders_count,guild_order,my_members,selected,channel_stubs,message_rows_marked,account_notification_flags,regional_feature_config",
+    "me,request_senders_count,guild_order,my_members,selected,channel_stubs_v2,message_rows_marked,account_notification_flags,regional_feature_config",
     "media,images",
     "member,presence",
     "memory_error,Discord,LibdiscordHost,Phoenix,ExtensionFoundation,ExtensionKit,Foundation,PlugInKit",
@@ -863,12 +866,12 @@ controls = [
 supported = true
 
 [probe]
-opsArrived = 4899284
-hostCall = 847512
-hostVtable = 90056544
+opsArrived = 4905468
+hostCall = 848292
+hostVtable = 90140808
 propertyCount = 1040
 resolved = 112
-reducerTable = 89146624
+reducerTable = 89281872
 
 [probe.properties]
 absolute = 0
