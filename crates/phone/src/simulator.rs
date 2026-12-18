@@ -3480,6 +3480,12 @@ impl Simulator {
         }
     }
 
+    pub fn view_as(&mut self, roles: Option<Vec<String>>) {
+        self.server.viewing_as.clone_from(&roles);
+        self.client.viewing_as = roles;
+        self.stale = true;
+    }
+
     pub fn act_as(&mut self, command: &Value) -> Result<Value, String> {
         self.note(Some(self.deed_of(command)));
         let act: Doing =
@@ -3691,6 +3697,10 @@ impl Simulator {
                 "status": self.client.presences.get(if id == ME { &self.client.me } else { id }).map_or(Value::Null, |presence| presence["status"].clone()),
                 "tie": self.client.relationship(if id == ME { &self.client.me } else { id }),
             })).collect::<Vec<_>>(),
+            "roles": self.client.guilds.get(SERVER_ID).into_iter().flat_map(|guild| guild.roles.values()).filter(|role| role["id"] != SERVER_ID).map(|role| json!({
+                "id": role["id"], "name": role["name"],
+            })).collect::<Vec<_>>(),
+            "viewingAs": self.client.viewing_as,
             "messages": self.client.messages.get(&self.channel).into_iter().flat_map(|messages| messages.values().rev()).take(RECENT_MESSAGES).map(|message| json!({
                 "id": message["id"], "author": message["author"]["id"], "content": message["content"],
                 "name": message["author"]["global_name"].as_str().or_else(|| message["author"]["username"].as_str()),

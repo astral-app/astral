@@ -128,6 +128,7 @@ export class PhoneControl {
 	#replay = cell<JsonValue | null>(null);
 	#buzz = cell<Buzz | null>(null);
 	#chaos = cell<number | null>(null);
+	#viewingAs = cell<string[] | null>(null);
 	#api: string | null = null;
 	#locale = 'en-US';
 	#platform: PhonePlatform = 'ios';
@@ -394,6 +395,26 @@ export class PhoneControl {
 		await this.reload();
 
 		return har ? countEntries(har) : 0;
+	}
+
+	/**
+	 * The roles the studio shows the server as, or null for the signed-in account's own.
+	 * @returns The role ids.
+	 */
+	get viewingAs(): string[] | null {
+		return this.#viewingAs.get();
+	}
+
+	/**
+	 * Shows the server as someone with only these roles would see it, as Discord's View Server As Role does.
+	 * @param roles The role ids, or null for the account's own roles.
+	 */
+	viewAs(roles: string[] | null) {
+		this.#viewingAs.set(roles);
+
+		if (this.phone.on) {
+			void this.phone.tool('phone_view_as', { roles });
+		}
 	}
 
 	/**
@@ -675,6 +696,10 @@ export class PhoneControl {
 
 		if (this.#network !== 'online') {
 			await this.phone.happen({ kind: 'network', mode: this.#network });
+		}
+
+		if (this.#viewingAs.get()) {
+			await this.phone.tool('phone_view_as', { roles: this.#viewingAs.get() });
 		}
 
 		if (addon) {

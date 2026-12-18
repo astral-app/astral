@@ -46,6 +46,18 @@ function localInput(ms: number): string {
  */
 export function Conditions(props: { session: Session; plugin: boolean }) {
 	const [open, setOpen] = createSignal(false);
+	const [roles, setRoles] = createSignal<{ id: string; name: string }[]>([]);
+
+	function opened(next: boolean) {
+		setOpen(next);
+
+		if (next && props.session.control.phone.on) {
+			void props.session.control
+				.world()
+				.then((facts) => setRoles(facts.roles ?? []))
+				.catch(() => setRoles([]));
+		}
+	}
 	const permissions = createMemo(() => props.session.permissionsOf(props.session.source));
 	const changed = createMemo(
 		() =>
@@ -53,6 +65,7 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 			Number(props.session.network !== 'online') +
 			Number(screenDirection() === 'rtl') +
 			Number(props.session.control.chaos !== null) +
+			Number(props.session.control.viewingAs !== null) +
 			Number(props.session.olderApi !== '') +
 			props.session.denied.length,
 	);
@@ -104,7 +117,7 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 	}
 
 	return (
-		<Popover open={open()} onOpenChange={setOpen}>
+		<Popover open={open()} onOpenChange={opened}>
 			<PopoverTrigger class='pg-input conditions-trigger' aria-label='Phone conditions'>
 				Conditions
 				<Show when={changed() > 0}>
@@ -180,6 +193,25 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 						Now
 					</button>
 				</div>
+				<Show when={roles().length > 0}>
+					<label class='conditions-row'>
+						View as
+						<select
+							class='pg-input'
+							value={props.session.control.viewingAs?.[0] ?? ''}
+							onChange={(event) => {
+								const role = event.currentTarget.value;
+
+								props.session.control.viewAs(role ? [role] : null);
+							}}
+						>
+							<option value=''>Your own roles</option>
+							<For each={roles()}>
+								{(role) => <option value={role.id}>{role.name}</option>}
+							</For>
+						</select>
+					</label>
+				</Show>
 				<Switch
 					label='Right to left'
 					checked={screenDirection() === 'rtl'}

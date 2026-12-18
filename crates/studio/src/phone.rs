@@ -273,6 +273,17 @@ pub fn act(input: &str) -> Result<Value, String> {
     with_phone(|simulator| simulator.act_as(&command))?
 }
 
+#[derive(Deserialize)]
+struct ViewAs {
+    roles: Option<Vec<String>>,
+}
+
+pub fn view_as(input: &str) -> Result<Value, String> {
+    let ViewAs { roles } = parsed(input)?;
+
+    with_phone(|simulator| simulator.view_as(roles)).map(|()| Value::Null)
+}
+
 pub fn facts() -> Result<Value, String> {
     with_phone(|simulator| simulator.facts())
 }
