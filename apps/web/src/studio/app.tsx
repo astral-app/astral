@@ -49,6 +49,7 @@ import { Session, fetchText } from './session';
 import { Layout, dragHandle } from './layout';
 import { Dialogs } from './workspace/dialogs';
 import { Debugger } from './debugging/trace';
+import { Instruments } from './debugging/instruments';
 import { PluginFacts } from './plugin-facts';
 import { accountActions } from './account';
 import { Outline } from './editor/outline';
@@ -69,6 +70,7 @@ function dialogOpen(): boolean {
 export function StudioApp() {
 	const session = new Session();
 	const debug = new Debugger();
+	const instruments = new Instruments();
 	const studio = new Studio();
 	const layout = new Layout();
 	const workspace = new Workspace(session, studio);
@@ -155,6 +157,14 @@ export function StudioApp() {
 	createEffect(
 		() => workspace.signature,
 		() => workspace.autosave(),
+	);
+	createEffect(
+		() => session.source,
+		() => {
+			if (!instruments.running) {
+				instruments.clear();
+			}
+		},
 	);
 
 	createEffect(
@@ -522,6 +532,7 @@ export function StudioApp() {
 												: undefined
 										}
 										onToggleBreakpoint={(line) => debug.toggle(line)}
+										heat={instruments.coverageOf(session.control.addonId)}
 										onInput={(value) => session.edited(value)}
 										vim={layout.vim}
 									/>
@@ -596,6 +607,7 @@ export function StudioApp() {
 						plugin={workspace.projects.open?.addon ?? 'draft'}
 						title={workspace.title}
 						debug={debug}
+						instruments={instruments}
 						hidden={layout.panelHidden}
 						toggle={toggleConsole}
 						reveal={(line) => editor?.reveal(line)}

@@ -4,9 +4,11 @@ import { Segmented, Tooltip } from '~/ui';
 
 import type { ConsoleTab, Session } from './session';
 import type { Debugger } from './debugging/trace';
+import type { Instruments } from './debugging/instruments';
 
 import { ComponentGallery } from './sim/component-gallery';
 import { DebuggerPanel } from './debugging/debugger-panel';
+import { ProfilePanel } from './debugging/profile-panel';
 import { callText, costText, runLabel, timeline } from './activity';
 import { TestsPanel } from './testing/tests-panel';
 import { WireScreen } from './sim/wire-screen';
@@ -33,6 +35,7 @@ const TABS: Tab[] = [
 	{ tab: 'calls', label: 'Calls' },
 	{ tab: 'tests', label: 'Tests' },
 	{ tab: 'debug', label: 'Debugger' },
+	{ tab: 'profile', label: 'Profile' },
 ];
 
 const CONSOLE_TABS = new Set<string>(TABS.map((entry) => entry.tab));
@@ -42,6 +45,7 @@ export type ConsoleProps = {
 	plugin: string;
 	title: string;
 	debug: Debugger;
+	instruments: Instruments;
 	hidden: boolean;
 	toggle: () => void;
 	reveal: (line: number) => void;
@@ -182,6 +186,14 @@ export function Console(props: ConsoleProps) {
 					</Match>
 					<Match when={props.session.consoleTab === 'debug'}>
 						<DebuggerPanel session={props.session} debug={props.debug} />
+					</Match>
+					<Match when={props.session.consoleTab === 'profile'}>
+						<ProfilePanel
+							session={props.session}
+							instruments={props.instruments}
+							plugin={props.session.control.addonId}
+							reveal={props.reveal}
+						/>
 					</Match>
 					<Match when={props.session.consoleTab === 'tests'}>
 						<TestsPanel session={props.session} plugin={props.plugin} />

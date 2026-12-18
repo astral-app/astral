@@ -61,11 +61,32 @@ unsafe extern "C" fn sandbox_hook(state: *mut LuaState, debug: *mut LuaDebug) {
     if let Some(record) = unsafe { DebugRecord::from_hook(debug) }
         && record.event() == lua::HOOKLINE
     {
-        crate::debugger::on_line(&mut lua, record);
+        crate::instrument::on_line(&mut lua, record);
+
+        if crate::debugger::active() {
+            crate::debugger::on_line(&mut lua, record);
+        }
+
         return;
     }
 
+    if crate::instrument::measuring() {
+        let heap_bytes = unsafe { lua.allocator_data().cast::<Sandbox>().as_ref() }
+            .map_or(0, |sandbox| sandbox.used);
+        crate::instrument::on_count(&mut lua, heap_bytes, instrument_clock_ms());
+    }
+
     spend_budget(&mut lua);
+}
+
+fn instrument_clock_ms() -> f64 {
+    static STARTED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+
+    STARTED
+        .get_or_init(std::time::Instant::now)
+        .elapsed()
+        .as_secs_f64()
+        * 1000.0
 }
 
 fn spend_budget(lua: &mut Lua) {
@@ -230,7 +251,7 @@ impl Sandbox {
         self.remaining = self.budget_slices;
 
         let mask = lua::MASKCOUNT
-            | if crate::debugger::active() {
+            | if crate::debugger::active() || crate::instrument::measuring() {
                 lua::MASKLINE
             } else {
                 0

@@ -76,11 +76,19 @@ export type CodeEditorProps = {
 	controls?: (api: EditorApi) => void;
 	breakpoints?: number[];
 	pausedLine?: number;
+	heat?: Map<number, number>;
 	onToggleBreakpoint?: (line: number) => void;
 	vim?: boolean;
 };
 
-type Marks = { breakpoints: readonly number[]; paused?: number; problems: readonly Problem[] };
+type Marks = {
+	breakpoints: readonly number[];
+	paused?: number;
+	problems: readonly Problem[];
+	heat: ReadonlyMap<number, number>;
+};
+
+const THOUSAND = 1000;
 
 const setMarks = StateEffect.define<Marks>();
 
@@ -103,6 +111,29 @@ class DotMarker extends GutterMarker {
 
 const BREAKPOINT = new DotMarker('breakpoint');
 const PAUSED = new DotMarker('paused');
+
+function runsText(runs: number): string {
+	return runs < THOUSAND ? String(runs) : `${(runs / THOUSAND).toFixed(1)}k`;
+}
+
+class RunsMarker extends GutterMarker {
+	constructor(readonly runs: number) {
+		super();
+	}
+
+	override eq(other: GutterMarker) {
+		return other instanceof RunsMarker && other.runs === this.runs;
+	}
+
+	override toDOM() {
+		const count = document.createElement('div');
+
+		count.className = 'pg-runs';
+		count.textContent = `${runsText(this.runs)}×`;
+		count.title = `ran ${this.runs} times`;
+		return count;
+	}
+}
 
 function clampLine(state: EditorState, line: number) {
 	return state.doc.line(Math.min(Math.max(1, line), state.doc.lines));
@@ -129,10 +160,16 @@ function lineDecorations(state: EditorState, marks: Marks): DecorationSet {
 		);
 	}
 
+	for (const line of marks.heat.keys()) {
+		if (line >= 1 && line <= state.doc.lines) {
+			ranges.push(Decoration.line({ class: 'pg-ran-line' }).range(state.doc.line(line).from));
+		}
+	}
+
 	return Decoration.set(ranges, true);
 }
 
-const EMPTY_MARKS: Marks = { breakpoints: [], problems: [] };
+const EMPTY_MARKS: Marks = { breakpoints: [], problems: [], heat: new Map() };
 
 const marksField = StateField.define<{ marks: Marks; lines: DecorationSet }>({
 	create: () => ({ marks: EMPTY_MARKS, lines: Decoration.none }),
@@ -194,6 +231,25 @@ function debugGutter(toggle: (line: number) => void) {
 		},
 	});
 }
+
+const heatGutter = gutter({
+	class: 'pg-heat-gutter',
+	markers(view) {
+		const { marks } = view.state.field(marksField);
+		const lines = [...marks.heat.entries()]
+			.filter(([line]) => line >= 1 && line <= view.state.doc.lines)
+			.sort(([left], [right]) => left - right);
+
+		return RangeSet.of(
+			lines.map(([line, runs]) => new RunsMarker(runs).range(view.state.doc.line(line).from)),
+			true,
+		);
+	},
+	lineMarkerChange: (update) =>
+		update.transactions.some((transaction) =>
+			transaction.effects.some((effect) => effect.is(setMarks)),
+		),
+});
 
 function diagnostics(state: EditorState, problems: readonly Problem[]): Diagnostic[] {
 	return problems.map((problem) => {
@@ -348,6 +404,7 @@ export function CodeEditor(props: CodeEditorProps) {
 			...(props.onToggleBreakpoint
 				? [debugGutter((line) => props.onToggleBreakpoint?.(line))]
 				: []),
+			...(props.heat ? [heatGutter] : []),
 			foldGutter(),
 			lintGutter(),
 			highlightActiveLineGutter(),
@@ -435,14 +492,15 @@ export function CodeEditor(props: CodeEditorProps) {
 				props.problems.map((problem) => ({ ...problem })),
 				[...(props.breakpoints ?? [])],
 				props.pausedLine,
+				props.heat ?? new Map<number, number>(),
 			] as const,
-		([current, problems, breakpoints, paused]) => {
+		([current, problems, breakpoints, paused, heat]) => {
 			if (!current) {
 				return;
 			}
 
 			current.dispatch(setDiagnostics(current.state, diagnostics(current.state, problems)), {
-				effects: setMarks.of({ problems, breakpoints, paused }),
+				effects: setMarks.of({ problems, breakpoints, paused, heat }),
 			});
 
 			if (paused !== undefined && paused <= current.state.doc.lines) {

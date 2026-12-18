@@ -53,7 +53,8 @@ export type ConsoleTab =
 	| 'timers'
 	| 'calls'
 	| 'tests'
-	| 'debug';
+	| 'debug'
+	| 'profile';
 export type NetworkMode = 'online' | 'slow' | 'offline';
 export type PhonePlatform = 'ios' | 'android';
 

@@ -71,6 +71,21 @@
 	background: rgb(240 178 50 / 18%);
 }
 
+.code-editor .pg-ran-line {
+	box-shadow: inset 2px 0 0 oklch(from var(--success) l c h / 0.7);
+}
+
+.code-editor .pg-heat-gutter {
+	color: oklch(from var(--success) l c h / 0.85);
+	font-size: 10px;
+	text-align: right;
+}
+
+.code-editor .pg-runs {
+	min-width: 28px;
+	padding-right: 4px;
+}
+
 .pane.with-outline {
 	flex-direction: row;
 }
