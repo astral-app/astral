@@ -12,12 +12,22 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Key the CLI on the crates it builds from
+      id: key
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        mapfile -t crates < <(python3 -I "$ACTION_PATH/closure.py" crates/tools)
+        digest=$(git ls-files -s -- Cargo.toml Cargo.lock .cargo/config.toml rust-toolchain.toml version.txt keys vendor/pluto packages/sdk packages/addons/internal "${crates[@]}" | sha256sum | cut -c1-40)
+        echo "key=astral-cli-$RUNNER_OS-$digest" >> "$GITHUB_OUTPUT"
+
     - name: Restore the cached astral CLI
       id: cached
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: .astral-cli
-        key: astral-cli-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', '.cargo/config.toml', 'version.txt', 'keys/**', 'vendor/pluto/**', 'crates/**', 'packages/sdk/**', 'packages/addons/internal/**') }}
+        key: ${{ steps.key.outputs.key }}
 
     - name: Use the cached astral CLI
       if: steps.cached.outputs.cache-hit == 'true'
@@ -85,4 +95,4 @@ runs:
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: .astral-cli
-        key: astral-cli-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', '.cargo/config.toml', 'version.txt', 'keys/**', 'vendor/pluto/**', 'crates/**', 'packages/sdk/**', 'packages/addons/internal/**') }}
+        key: ${{ steps.key.outputs.key }}
