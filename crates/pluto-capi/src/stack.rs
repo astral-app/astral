@@ -1,3 +1,4 @@
+use astral_pluto_vm::Str;
 use core::ffi::{c_char, c_int, c_uint, c_void};
 use std::cell::RefCell;
 use std::ffi::CStr;
@@ -149,7 +150,7 @@ pub fn string_at(lua: &mut LuaState, index: c_int, length: *mut usize) -> *const
     let text = match &value {
         Value::Str(text) => text.clone(),
         Value::Int(_) | Value::Float(_) => {
-            let text = value.as_bytes().unwrap_or_else(|| Rc::from(&b""[..]));
+            let text = value.as_bytes().unwrap_or_else(|| Str::from(&b""[..]));
             lua.set(index, Value::Str(text.clone()));
             text
         }
@@ -168,7 +169,7 @@ pub fn string_at(lua: &mut LuaState, index: c_int, length: *mut usize) -> *const
 }
 
 pub fn push_text(lua: &mut LuaState, bytes: &[u8]) -> *const c_char {
-    let text: Rc<[u8]> = Rc::from(bytes);
+    let text: Str = Str::from(bytes);
     let pointer = lua.c_string(&text);
     lua.push(Value::Str(text));
     pointer

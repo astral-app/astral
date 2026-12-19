@@ -1,4 +1,4 @@
-use std::rc::Rc;
+use crate::text::Str;
 
 use crate::base::{argument, bad_argument, check_bytes, check_integer, expected, optional_integer};
 use crate::pattern::{Capture, Matcher, has_specials};
@@ -661,7 +661,7 @@ fn format(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
             }
             b's' => {
                 let value = vm.tostring(&arguments[next])?;
-                let bytes = value.as_bytes().unwrap_or_else(|| Rc::from(&b""[..]));
+                let bytes = value.as_bytes().unwrap_or_else(|| Str::from(&b""[..]));
                 let mut text = String::from_utf8_lossy(&bytes).into_owned();
                 if let Some(precision) = spec.precision {
                     text =

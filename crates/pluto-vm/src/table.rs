@@ -1,3 +1,4 @@
+use crate::text::Str;
 use std::cell::Cell;
 
 use hashbrown::HashTable;
@@ -76,7 +77,7 @@ pub fn hash_key(key: &Value) -> Option<u64> {
 #[inline(always)]
 fn same_key(stored: &Value, key: &Value) -> bool {
     if let (Value::Str(left), Value::Str(right)) = (stored, key)
-        && std::rc::Rc::ptr_eq(left, right)
+        && Str::ptr_eq(left, right)
     {
         return true;
     }
@@ -152,6 +153,18 @@ impl Table {
             Some(hash) => self.get_hashed(&key, hash),
             None => Value::Nil,
         }
+    }
+
+    #[inline(always)]
+    pub(crate) fn find_hashed(&self, key: &Value, hash: u64) -> Option<&Value> {
+        let value = &self.entries[self.slot(key, hash)?].1;
+        (!value.is_nil()).then_some(value)
+    }
+
+    #[inline(always)]
+    pub(crate) fn find_hinted(&self, key: &Value, hash: u64, hint: &Cell<u32>) -> Option<&Value> {
+        let value = &self.entries[self.hinted_slot(key, hash, hint)?].1;
+        (!value.is_nil()).then_some(value)
     }
 
     pub fn get_hashed(&self, key: &Value, hash: u64) -> Value {
@@ -240,6 +253,33 @@ impl Table {
     #[inline(always)]
     pub(crate) fn array_get(&self, index: i64) -> Option<&Value> {
         self.array.get((index as u64).wrapping_sub(1) as usize)
+    }
+
+    #[inline(always)]
+    pub(crate) fn array_store_scalar(&mut self, index: i64, value: &Value, plain: bool) -> bool {
+        let position = (index as u64).wrapping_sub(1) as usize;
+
+        if let Some(slot) = self.array.get_mut(position) {
+            if slot.is_nil() && !plain {
+                return false;
+            }
+
+            return value.copy_scalar_into(slot);
+        }
+
+        if position == self.array.len()
+            && position < self.array.capacity()
+            && plain
+            && self.entries.is_empty()
+        {
+            unsafe {
+                std::ptr::copy_nonoverlapping(value, self.array.as_mut_ptr().add(position), 1);
+                self.array.set_len(position + 1);
+            }
+            return true;
+        }
+
+        false
     }
 
     #[inline(always)]
