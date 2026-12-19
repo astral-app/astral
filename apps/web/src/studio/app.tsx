@@ -62,6 +62,7 @@ import { Flow } from './flow/flow';
 import { appThemeNamed, Device } from './device';
 import { KEYS } from './keys';
 import { seedFromSearch, withSeed } from './world-seed';
+import { keepStudioOffline } from './offline/keep-offline';
 
 function dialogOpen(): boolean {
 	return document.querySelector('[role=dialog][aria-modal=true]') !== null;
@@ -117,6 +118,10 @@ export function StudioApp() {
 			void popout.popOut();
 		}
 	}
+
+	onSettled(() => {
+		void keepStudioOffline();
+	});
 
 	onSettled(() => {
 		const receiver = new URLSearchParams(location.search).get('frames');

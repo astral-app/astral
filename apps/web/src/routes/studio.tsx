@@ -19,6 +19,7 @@ export const Route = createFileRoute('/studio')({
 			{ name: 'description', content: STUDIO_DESCRIPTION },
 			...linkPreview('studio.png', 'astral addon studio', STUDIO_DESCRIPTION),
 		],
+		links: [{ rel: 'manifest', href: '/studio.webmanifest' }],
 	}),
 	component: StudioPage,
 });
