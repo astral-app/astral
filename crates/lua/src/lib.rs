@@ -9,6 +9,7 @@ use astral_wire as wire;
 
 pub mod api;
 pub mod bytecode_check;
+pub mod compiler;
 pub mod debugger;
 pub mod enums;
 pub mod fn_keyword;
