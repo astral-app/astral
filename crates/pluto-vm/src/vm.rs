@@ -61,6 +61,30 @@ pub struct Coroutine {
     pending: Option<(usize, i32)>,
 }
 
+impl Coroutine {
+    pub(crate) fn visit_references(
+        &self,
+        value: &mut dyn FnMut(&Value),
+        closure: &mut dyn FnMut(&Rc<Closure>),
+        cell: &mut dyn FnMut(&Rc<RefCell<Upvalue>>),
+    ) {
+        self.body.iter().for_each(&mut *value);
+        self.state.stack.iter().for_each(&mut *value);
+        self.state.open.iter().for_each(&mut *cell);
+
+        for frame in &self.state.frames {
+            closure(&frame.closure);
+            frame.varargs.iter().for_each(&mut *value);
+        }
+    }
+
+    pub(crate) fn release(&mut self) {
+        self.body = None;
+        self.state = ThreadState::default();
+        self.status = Status::Dead;
+    }
+}
+
 impl Vm {
     pub fn create_coroutine(&mut self, body: Value) -> Value {
         let id = self.threads.len();
@@ -321,6 +345,7 @@ pub struct Vm {
     pub(crate) main: Rc<RefCell<Coroutine>>,
     pub instructions: u64,
     pub instruction_limit: Option<u64>,
+    pub(crate) heap: crate::gc::Heap,
 }
 
 pub fn chunk_id(source: &[u8]) -> String {
@@ -374,6 +399,7 @@ impl Vm {
             main,
             instructions: 0,
             instruction_limit: None,
+            heap: crate::gc::Heap::default(),
         }
     }
 
@@ -386,7 +412,9 @@ impl Vm {
     }
 
     pub fn new_table(&mut self) -> TableRef {
-        Rc::new(RefCell::new(Table::default()))
+        let table = Rc::new(RefCell::new(Table::default()));
+        self.heap.track_table(&table);
+        table
     }
 
     fn default_table_meta(&mut self) -> TableRef {
@@ -404,7 +432,9 @@ impl Vm {
     fn fresh_table(&mut self, array: usize, hash: usize) -> TableRef {
         let mut table = Table::with_capacity(array, hash);
         table.meta = Some(self.default_table_meta());
-        Rc::new(RefCell::new(table))
+        let table = Rc::new(RefCell::new(table));
+        self.heap.track_table(&table);
+        table
     }
 
     pub fn load(&mut self, source: &[u8], chunkname: &str) -> Result<Value, Error> {
@@ -418,11 +448,14 @@ impl Vm {
         let environment = Rc::new(RefCell::new(Upvalue::Closed(Value::Table(
             self.globals.clone(),
         ))));
+        self.heap.track_cell(&environment);
         let upvalues = (0..proto.upvalues.len())
             .map(|_| environment.clone())
             .collect();
+        let closure = Rc::new(Closure { proto, upvalues });
+        self.heap.track_closure(&closure);
 
-        Ok(Value::Lua(Rc::new(Closure { proto, upvalues })))
+        Ok(Value::Lua(closure))
     }
 
     pub fn metatable(&self, value: &Value) -> Option<TableRef> {
@@ -656,6 +689,7 @@ impl Vm {
         }
 
         let cell = Rc::new(RefCell::new(Upvalue::Open(self.current, index)));
+        self.heap.track_cell(&cell);
         let position = self
             .open
             .iter()
@@ -1115,6 +1149,25 @@ impl Vm {
         }
     }
 
+    pub(crate) fn clear_dead_stack(&mut self, inside_native_call: bool) {
+        let Some(frame) = self.frames.last() else {
+            return;
+        };
+        let proto = &frame.closure.proto;
+        let mut live = frame.base + proto.max_stack;
+
+        if inside_native_call
+            && let Some(&instruction) = proto.code.get(frame.pc.wrapping_sub(1))
+            && matches!(opcode(instruction), OP_CALL | OP_TAILCALL)
+        {
+            live = live.min(frame.base + arg_a(instruction));
+        }
+
+        if let Some(dead) = self.stack.get_mut(live..) {
+            dead.fill(Value::Nil);
+        }
+    }
+
     fn sync_pc(&mut self, pc: usize) {
         if let Some(frame) = self.frames.last_mut() {
             frame.pc = pc;
@@ -1415,6 +1468,10 @@ impl Vm {
                         pc += 1;
                         let table = self.fresh_table(array, hash);
                         self.stack[ra] = Value::Table(table);
+                        if self.heap.due {
+                            self.sync_pc(pc);
+                            self.collect_at_allocation();
+                        }
                     }
                     OP_ADDI => {
                         let left = &self.stack[base + arg_b(instruction)];
@@ -1989,10 +2046,16 @@ impl Vm {
                                 }
                             })
                             .collect();
-                        self.stack[ra] = Value::Lua(Rc::new(Closure {
+                        let created = Rc::new(Closure {
                             proto: child,
                             upvalues,
-                        }));
+                        });
+                        self.heap.track_closure(&created);
+                        self.stack[ra] = Value::Lua(created);
+                        if self.heap.due {
+                            self.sync_pc(pc);
+                            self.collect_at_allocation();
+                        }
                     }
                     OP_VARARG => {
                         let wanted = arg_c(instruction) as i32 - 1;

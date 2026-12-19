@@ -1,4 +1,5 @@
 mod base;
+mod gc;
 mod load;
 mod mathlib;
 mod op;
