@@ -184,6 +184,7 @@ unsafe fn run(state: State, harness: &CStr, source: *const c_char) -> String {
             lua_settop(state, -2);
         }
 
+        astral_lua::table_metatable::pin(state.cast());
         astral_lua::host::test_globals::install(state.cast());
 
         EXECUTED.store(0, Ordering::Relaxed);

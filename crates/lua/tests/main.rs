@@ -1,5 +1,6 @@
 mod api_signatures;
 mod bytecode_cache;
+mod codecs;
 mod command_choices;
 mod crypto;
 mod error_boundary;
@@ -16,5 +17,6 @@ mod shared_gets;
 mod shared_gets_interleavings;
 mod shared_text;
 mod shielded_requests;
+mod table_metatable;
 mod theme;
 mod web_scripts;
