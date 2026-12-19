@@ -9,6 +9,7 @@ mod http3;
 mod install_progress;
 mod multipart;
 mod plugin_source_edit;
+mod plugin_start_costs;
 mod sideloader_links;
 mod startup_timings;
 mod support;
