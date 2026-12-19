@@ -178,9 +178,10 @@ fn compiled_variants(
     chunk: &str,
     source: &str,
     bytes: &[u8],
+    compile: Compiler,
 ) -> Result<Vec<(String, Vec<u8>)>, String> {
     if !platform_constants::uses_constants(bytes) {
-        return Ok(vec![(bytecode_path(source), compile_lua(chunk, bytes)?)]);
+        return Ok(vec![(bytecode_path(source), compile(chunk, bytes)?)]);
     }
 
     platform_constants::PLATFORMS
@@ -190,7 +191,7 @@ fn compiled_variants(
             let code = platform_constants::with_defines(&folded, platform);
             Ok((
                 platform_bytecode_path(source, platform),
-                compile_lua(chunk, &code)?,
+                compile(chunk, &code)?,
             ))
         })
         .collect()
@@ -200,6 +201,7 @@ fn module_variants(
     folder: &Path,
     chunk: &str,
     module: &str,
+    compile: Compiler,
 ) -> Result<Vec<(String, Vec<u8>)>, String> {
     let source = folder.join(module);
     let bytes = std::fs::read(&source).map_err(|error| format!("{module}: {error}"))?;
@@ -210,7 +212,7 @@ fn module_variants(
         bytes
     };
 
-    compiled_variants(chunk, module, &bytes).map_err(|error| format!("{module}: {error}"))
+    compiled_variants(chunk, module, &bytes, compile).map_err(|error| format!("{module}: {error}"))
 }
 
 pub fn signed_paths(folder: &Path) -> Result<Vec<String>, String> {
@@ -350,9 +352,23 @@ fn pack_files(folder: &Path) -> Result<BTreeMap<String, String>, String> {
     digests(folder, pack_paths(folder)?)
 }
 
+type Compiler = fn(&str, &[u8]) -> Result<Vec<u8>, String>;
+
 pub fn compile_lua(chunk: &str, source: &[u8]) -> Result<Vec<u8>, String> {
+    compile_with(chunk, source, astral_pluto::compile_optimized)
+}
+
+fn compile_lua_plain(chunk: &str, source: &[u8]) -> Result<Vec<u8>, String> {
+    compile_with(chunk, source, astral_pluto::compile)
+}
+
+fn compile_with(
+    chunk: &str,
+    source: &[u8],
+    compile: fn(&[u8], &str) -> astral_pluto::Result<Vec<u8>>,
+) -> Result<Vec<u8>, String> {
     let desugared = astral_core::lua::fn_keyword::desugar(source);
-    let bytecode = astral_pluto::compile_optimized(&desugared, chunk)
+    let bytecode = compile(&desugared, chunk)
         .map_err(|error| format!("{}:{error}", chunk.trim_start_matches('=')))?;
     astral_pluto::verify(&bytecode).map_err(|error| {
         format!(
@@ -411,6 +427,7 @@ pub fn compile_plugin(folder: &Path) -> Result<(), String> {
             folder,
             &module_chunk(&manifest.id, &manifest.main, &module),
             &module,
+            compile_lua,
         )? {
             std::fs::write(folder.join(&path), bytecode)
                 .map_err(|error| format!("{path}: {error}"))?;
@@ -424,12 +441,12 @@ pub fn verify_bytecode(folder: &Path) -> Result<(), String> {
     let manifest = read_manifest(folder)?;
 
     for module in plugin_modules(folder)? {
-        for (path, rebuilt) in module_variants(
-            folder,
-            &module_chunk(&manifest.id, &manifest.main, &module),
-            &module,
-        )? {
-            if std::fs::read(folder.join(&path)).unwrap_or_default() != rebuilt {
+        let chunk = module_chunk(&manifest.id, &manifest.main, &module);
+        let optimized = module_variants(folder, &chunk, &module, compile_lua)?;
+        let plain = module_variants(folder, &chunk, &module, compile_lua_plain)?;
+        for ((path, rebuilt), (_, rebuilt_plain)) in optimized.into_iter().zip(plain) {
+            let committed = std::fs::read(folder.join(&path)).unwrap_or_default();
+            if committed != rebuilt && committed != rebuilt_plain {
                 return Err(format!(
                     "{}/{path}: bytecode differs from its source; run cargo astral sign",
                     name_of(folder)
