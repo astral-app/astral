@@ -1,3 +1,4 @@
+use crate::text::Str;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -70,7 +71,7 @@ pub fn check_number(arguments: &[Value], index: usize, function: &str) -> Result
     }
 }
 
-pub fn check_bytes(arguments: &[Value], index: usize, function: &str) -> Result<Rc<[u8]>, Error> {
+pub fn check_bytes(arguments: &[Value], index: usize, function: &str) -> Result<Str, Error> {
     match arguments.get(index).and_then(Value::as_bytes) {
         Some(bytes) => Ok(bytes),
         None => Err(expected(arguments, index, function, "string")),
@@ -256,7 +257,7 @@ fn error(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
         let mut located = position.into_bytes();
         located.push(b' ');
         located.extend_from_slice(text);
-        return Err(Error::Runtime(Value::Str(Rc::from(located))));
+        return Err(Error::Runtime(Value::Str(Str::from(located))));
     }
 
     Err(Error::Runtime(value))
@@ -416,7 +417,7 @@ fn load(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
                     _ => break,
                 }
             }
-            Rc::from(source)
+            Str::from(source)
         }
         _ => return Err(expected(&arguments, 0, "load", "string")),
     };

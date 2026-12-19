@@ -1,0 +1,193 @@
+use std::alloc::{Layout, alloc, dealloc, handle_alloc_error};
+use std::cell::Cell;
+use std::mem::MaybeUninit;
+use std::ptr::NonNull;
+
+#[repr(C)]
+struct Header {
+    strong: Cell<usize>,
+    length: usize,
+}
+
+pub struct Str {
+    header: NonNull<Header>,
+}
+
+fn layout_for(length: usize) -> Layout {
+    let Ok(layout) =
+        Layout::from_size_align(size_of::<Header>() + length.max(1), align_of::<Header>())
+    else {
+        panic!("string of {length} bytes is too large");
+    };
+
+    layout
+}
+
+impl Str {
+    pub fn filled_with(length: usize, fill: impl FnOnce(&mut [MaybeUninit<u8>])) -> Str {
+        let layout = layout_for(length);
+        let raw = unsafe { alloc(layout) } as *mut Header;
+        let Some(header) = NonNull::new(raw) else {
+            handle_alloc_error(layout);
+        };
+
+        unsafe {
+            header.as_ptr().write(Header {
+                strong: Cell::new(1),
+                length,
+            });
+            let bytes = std::slice::from_raw_parts_mut(raw.add(1) as *mut MaybeUninit<u8>, length);
+            fill(bytes);
+        }
+
+        Str { header }
+    }
+
+    fn header(&self) -> &Header {
+        unsafe { self.header.as_ref() }
+    }
+
+    pub fn ptr_eq(left: &Str, right: &Str) -> bool {
+        left.header == right.header
+    }
+
+    pub fn as_ptr(this: &Str) -> *const u8 {
+        unsafe { this.header.as_ptr().add(1) as *const u8 }
+    }
+
+    pub fn strong_count(this: &Str) -> usize {
+        this.header().strong.get()
+    }
+}
+
+impl Clone for Str {
+    #[inline(always)]
+    fn clone(&self) -> Str {
+        let strong = &self.header().strong;
+        strong.set(strong.get() + 1);
+        Str {
+            header: self.header,
+        }
+    }
+}
+
+impl Drop for Str {
+    #[inline(always)]
+    fn drop(&mut self) {
+        let strong = &self.header().strong;
+        let remaining = strong.get() - 1;
+        strong.set(remaining);
+
+        if remaining == 0 {
+            release(self.header);
+        }
+    }
+}
+
+#[cold]
+#[inline(never)]
+fn release(header: NonNull<Header>) {
+    unsafe {
+        let length = header.as_ref().length;
+        dealloc(header.as_ptr() as *mut u8, layout_for(length));
+    }
+}
+
+impl std::ops::Deref for Str {
+    type Target = [u8];
+
+    #[inline(always)]
+    fn deref(&self) -> &[u8] {
+        unsafe { std::slice::from_raw_parts(Str::as_ptr(self), self.header().length) }
+    }
+}
+
+impl AsRef<[u8]> for Str {
+    fn as_ref(&self) -> &[u8] {
+        self
+    }
+}
+
+impl std::borrow::Borrow<[u8]> for Str {
+    fn borrow(&self) -> &[u8] {
+        self
+    }
+}
+
+impl From<&[u8]> for Str {
+    fn from(bytes: &[u8]) -> Str {
+        Str::filled_with(bytes.len(), |slots| {
+            for (slot, byte) in slots.iter_mut().zip(bytes) {
+                slot.write(*byte);
+            }
+        })
+    }
+}
+
+impl From<Vec<u8>> for Str {
+    fn from(bytes: Vec<u8>) -> Str {
+        Str::from(&bytes[..])
+    }
+}
+
+impl From<&Vec<u8>> for Str {
+    fn from(bytes: &Vec<u8>) -> Str {
+        Str::from(&bytes[..])
+    }
+}
+
+impl From<&str> for Str {
+    fn from(text: &str) -> Str {
+        Str::from(text.as_bytes())
+    }
+}
+
+impl From<String> for Str {
+    fn from(text: String) -> Str {
+        Str::from(text.as_bytes())
+    }
+}
+
+impl<const N: usize> From<&[u8; N]> for Str {
+    fn from(bytes: &[u8; N]) -> Str {
+        Str::from(&bytes[..])
+    }
+}
+
+impl PartialEq for Str {
+    fn eq(&self, other: &Str) -> bool {
+        Str::ptr_eq(self, other) || self[..] == other[..]
+    }
+}
+
+impl Eq for Str {}
+
+impl std::hash::Hash for Str {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self[..].hash(state);
+    }
+}
+
+impl PartialOrd for Str {
+    fn partial_cmp(&self, other: &Str) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Str {
+    fn cmp(&self, other: &Str) -> std::cmp::Ordering {
+        self[..].cmp(&other[..])
+    }
+}
+
+impl std::fmt::Debug for Str {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{:?}", String::from_utf8_lossy(self))
+    }
+}
+
+impl Default for Str {
+    fn default() -> Str {
+        Str::from(&b""[..])
+    }
+}

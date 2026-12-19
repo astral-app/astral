@@ -156,7 +156,10 @@ fn errors_raised_in_c_reach_pcall() {
         Ok("failed in C".to_owned())
     );
     assert_eq!(
-        run(state, "return select(2, pcall(call_back, function() error('inner', 0) end))"),
+        run(
+            state,
+            "return select(2, pcall(call_back, function() error('inner', 0) end))"
+        ),
         Ok("inner".to_owned())
     );
     assert_eq!(run(state, "fail()"), Err("failed in C".to_owned()));
@@ -215,7 +218,11 @@ unsafe extern "C" fn stop_after_budget(state: *mut LuaState, record: *mut c_void
         if lua_getstack(state, 0, frame.as_mut_ptr().cast()) != 0
             && lua_getinfo(state, c"Sl".as_ptr(), frame.as_mut_ptr().cast()) != 0
         {
-            let line = frame.as_ptr().add(CURRENT_LINE_OFFSET).cast::<c_int>().read_unaligned();
+            let line = frame
+                .as_ptr()
+                .add(CURRENT_LINE_OFFSET)
+                .cast::<c_int>()
+                .read_unaligned();
             LAST_LINE.store(line as usize, Ordering::Relaxed);
         }
         if HOOK_CALLS.fetch_add(1, Ordering::Relaxed) >= 10 {

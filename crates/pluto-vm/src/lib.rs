@@ -13,6 +13,7 @@ mod stack;
 mod stringlib;
 mod table;
 mod tablelib;
+mod text;
 mod utf8lib;
 mod value;
 mod vm;
@@ -21,6 +22,7 @@ mod wasm;
 
 pub use load::{Proto, load};
 pub use table::Table;
+pub use text::Str;
 pub use value::{Closure, TableRef, Userdata, Value, float_to_int, parse_number};
 pub use vm::{Error, FrameInfo, HookEvent, HookFn, HookMask, Vm, display};
 

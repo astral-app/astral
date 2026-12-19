@@ -1,3 +1,4 @@
+use crate::text::Str;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -435,7 +436,7 @@ pub enum HookEvent {
 }
 
 pub struct FrameInfo {
-    pub source: Rc<[u8]>,
+    pub source: Str,
     pub current_line: i32,
     pub line_defined: i32,
     pub is_main: bool,
@@ -815,40 +816,48 @@ impl Vm {
 
         if proto.flag & (crate::load::PF_VAHID | PF_VATAB) != 0
             || self.frames.len() + 1 >= MAX_FRAMES
-            || size > MAX_STACK
+            || self.frames.len() == self.frames.capacity()
+            || self.stack.len() < size
         {
             return Err(callee);
         }
 
-        if self.stack.len() < size {
-            self.stack.resize(size, Value::Nil);
-        }
+        for index in base + count.min(proto.params)..base + proto.params {
+            let slot = &mut self.stack[index];
 
-        let params = proto.params;
+            if !slot.is_scalar() {
+                return Err(callee);
+            }
 
-        for slot in &mut self.stack[base + count.min(params)..base + params] {
-            slot.store(Value::Nil);
+            unsafe { std::ptr::write(slot, Value::Nil) };
         }
 
         if let Some(frame) = self.frames.last_mut() {
             frame.pc = caller_pc;
         }
 
-        self.frames.push(Frame {
-            closure: callee,
-            base,
-            pc: 0,
-            ret: function_slot,
-            wanted,
-            extra: None,
-        });
+        unsafe {
+            let length = self.frames.len();
+            std::ptr::write(
+                self.frames.as_mut_ptr().add(length),
+                Frame {
+                    closure: callee,
+                    base,
+                    pc: 0,
+                    ret: function_slot,
+                    wanted,
+                    extra: None,
+                },
+            );
+            self.frames.set_len(length + 1);
+        }
 
         Ok(())
     }
 
     #[inline(always)]
     pub(crate) fn frame_view(&mut self) -> (*const Closure, usize, usize) {
-        let frame = self.frames.last().expect("running frame");
+        let frame = unsafe { self.frames.last().unwrap_unchecked() };
         (Rc::as_ptr(&frame.closure), frame.base, frame.pc)
     }
 
@@ -1435,7 +1444,7 @@ impl Vm {
             let mut joined = Vec::with_capacity(a.len() + b.len());
             joined.extend_from_slice(&a);
             joined.extend_from_slice(&b);
-            return Ok(Value::Str(Rc::from(joined)));
+            return Ok(Value::Str(Str::from(joined)));
         }
 
         let mut handler = self.metamethod(left, Event::Concat);
@@ -1615,7 +1624,7 @@ impl Vm {
         Some(Value::Lua(frame.closure.clone()))
     }
 
-    pub fn frame_local(&self, level: usize, number: usize) -> Option<(Rc<[u8]>, Value)> {
+    pub fn frame_local(&self, level: usize, number: usize) -> Option<(Str, Value)> {
         let frame = self.frames.get(self.frames.len().checked_sub(level + 1)?)?;
         let name = frame
             .closure
@@ -1629,14 +1638,14 @@ impl Vm {
         Some((name, value))
     }
 
-    pub fn upvalue(&self, closure: &Rc<Closure>, number: usize) -> Option<(Rc<[u8]>, Value)> {
+    pub fn upvalue(&self, closure: &Rc<Closure>, number: usize) -> Option<(Str, Value)> {
         let cell = closure.upvalues.get(number.checked_sub(1)?)?;
         let name = closure
             .proto
             .upvalues
             .get(number - 1)
             .and_then(|info| info.name.clone())
-            .unwrap_or_else(|| Rc::from(&b""[..]));
+            .unwrap_or_else(|| Str::from(&b""[..]));
 
         let value = match &*cell.borrow() {
             Upvalue::Closed(value) => value.clone(),
@@ -2968,39 +2977,43 @@ impl Vm {
 
     #[inline(always)]
     pub(crate) fn return_quickly(&mut self, stop: usize, at: usize, has_value: bool) -> bool {
-        let frame = self.frames.last().expect("frame");
+        let Some(frame) = self.frames.last() else {
+            return false;
+        };
 
-        if frame.extra.is_some() || self.frames.len() <= stop + 1 {
+        let produced = usize::from(has_value);
+        let count = if frame.wanted < 0 {
+            produced
+        } else {
+            frame.wanted as usize
+        };
+
+        if frame.extra.is_some()
+            || self.frames.len() <= stop + 1
+            || count > 1
+            || Rc::strong_count(&frame.closure) < 2
+            || !self.stack[frame.ret].is_scalar()
+            || self.open_upvalue_at_or_above(frame.base)
+        {
             return false;
         }
 
-        let (base, ret, wanted) = (frame.base, frame.ret, frame.wanted);
-        self.close_upvalues(base);
+        let (ret, wanted) = (frame.ret, frame.wanted);
 
-        let value = if has_value {
-            std::mem::take(&mut self.stack[at])
-        } else {
-            Value::Nil
+        let closure = unsafe {
+            let length = self.frames.len() - 1;
+            self.frames.set_len(length);
+            std::ptr::read(self.frames.as_ptr().add(length)).closure
         };
+        unsafe { Rc::decrement_strong_count(Rc::into_raw(closure)) };
 
-        if let Some(Frame { closure, extra, .. }) = self.frames.pop() {
-            std::mem::forget(extra);
-            drop(closure);
-        }
-        let produced = usize::from(has_value);
-
-        let count = if wanted < 0 {
-            produced
-        } else {
-            wanted as usize
-        };
-
-        if count > 0 {
-            self.stack[ret].store(value);
-        }
-
-        if count > 1 {
-            self.stack[ret + 1..ret + count].fill(Value::Nil);
+        if count == 1 {
+            let value = if has_value {
+                std::mem::take(&mut self.stack[at])
+            } else {
+                Value::Nil
+            };
+            unsafe { std::ptr::write(&mut self.stack[ret], value) };
         }
 
         if wanted < 0 {
@@ -3008,6 +3021,17 @@ impl Vm {
         }
 
         true
+    }
+
+    #[inline(always)]
+    fn open_upvalue_at_or_above(&self, level: usize) -> bool {
+        match self.open.last() {
+            None => false,
+            Some(cell) => !matches!(
+                unsafe { cell.try_borrow_unguarded() },
+                Ok(Upvalue::Open(_, index)) if *index < level
+            ),
+        }
     }
 
     fn rk(&self, instruction: u32, base: usize, constants: &[Value]) -> Value {
@@ -3080,31 +3104,31 @@ fn concat_plain(values: &[Value]) -> Option<Value> {
         };
     }
 
-    let mut joined = Rc::<[u8]>::new_uninit_slice(total);
-    let buffer = Rc::get_mut(&mut joined)?;
-    let mut at = 0;
+    let joined = Str::filled_with(total, |buffer| {
+        let mut at = 0;
 
-    for value in values {
-        let piece = match value {
-            Value::Str(text) => &text[..],
-            Value::Int(int) => integer_digits(*int, &mut digits),
-            _ => return None,
-        };
+        for value in values {
+            let piece = match value {
+                Value::Str(text) => &text[..],
+                Value::Int(int) => integer_digits(*int, &mut digits),
+                _ => &[],
+            };
 
-        for (slot, byte) in buffer[at..at + piece.len()].iter_mut().zip(piece) {
-            slot.write(*byte);
+            for (slot, byte) in buffer[at..at + piece.len()].iter_mut().zip(piece) {
+                slot.write(*byte);
+            }
+
+            at += piece.len();
         }
+    });
 
-        at += piece.len();
-    }
-
-    Some(Value::Str(unsafe { joined.assume_init() }))
+    Some(Value::Str(joined))
 }
 
-fn concat_bytes(value: &Value) -> Option<Rc<[u8]>> {
+fn concat_bytes(value: &Value) -> Option<Str> {
     match value {
         Value::Str(text) => Some(text.clone()),
-        Value::Int(_) | Value::Float(_) => Some(Rc::from(number_text(value).as_bytes())),
+        Value::Int(_) | Value::Float(_) => Some(Str::from(number_text(value).as_bytes())),
         _ => None,
     }
 }

@@ -2,6 +2,7 @@ use std::cell::Cell;
 
 use crate::load::Proto;
 use crate::op::*;
+use crate::text::Str;
 use crate::value::{Closure, Value};
 use crate::vm::{self as arith, Vm, number_order, quick_arith};
 
@@ -328,7 +329,7 @@ fn op_gettabup(
 
 #[inline(always)]
 fn same_string(stored: &Value, key: &Value) -> bool {
-    matches!((stored, key), (Value::Str(left), Value::Str(right)) if std::rc::Rc::ptr_eq(left, right))
+    matches!((stored, key), (Value::Str(left), Value::Str(right)) if Str::ptr_eq(left, right))
 }
 
 fn op_getfield(

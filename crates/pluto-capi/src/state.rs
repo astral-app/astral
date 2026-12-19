@@ -1,3 +1,4 @@
+use astral_pluto_vm::Str;
 use core::ffi::{c_char, c_int, c_void};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -11,7 +12,7 @@ const FIRST_REFERENCE: c_int = 3;
 const MIN_STRING_SWEEP: usize = 256;
 
 pub type Upvalues = Rc<RefCell<Vec<Value>>>;
-type TerminatedCopy = (Rc<[u8]>, Box<[u8]>);
+type TerminatedCopy = (Str, Box<[u8]>);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum FrameKind {
@@ -213,7 +214,7 @@ impl LuaState {
         }
     }
 
-    pub fn c_string(&mut self, text: &Rc<[u8]>) -> *const c_char {
+    pub fn c_string(&mut self, text: &Str) -> *const c_char {
         let key = text.as_ptr() as usize;
 
         if let Some((_, terminated)) = self.strings.get(&key) {
@@ -222,7 +223,7 @@ impl LuaState {
 
         if self.strings.len() >= self.sweep_at {
             self.strings
-                .retain(|_, (owner, _)| Rc::strong_count(owner) > 1);
+                .retain(|_, (owner, _)| Str::strong_count(owner) > 1);
             self.sweep_at = (self.strings.len() * 2).max(MIN_STRING_SWEEP);
         }
 

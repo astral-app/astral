@@ -1,3 +1,4 @@
+use crate::text::Str;
 use std::rc::Rc;
 
 use crate::value::Value;
@@ -19,17 +20,17 @@ const ABSOLUTE_LINE: i8 = -0x80;
 pub struct UpvalueInfo {
     pub instack: bool,
     pub index: usize,
-    pub name: Option<Rc<[u8]>>,
+    pub name: Option<Str>,
 }
 
 pub struct LocalInfo {
-    pub name: Rc<[u8]>,
+    pub name: Str,
     pub start: usize,
     pub end: usize,
 }
 
 pub struct Proto {
-    pub source: Rc<[u8]>,
+    pub source: Str,
     pub line_defined: i32,
     pub params: usize,
     pub flag: u8,
@@ -43,11 +44,11 @@ pub struct Proto {
     pub line_info: Vec<i8>,
     pub absolute_lines: Vec<(usize, i32)>,
     pub locals: Vec<LocalInfo>,
-    pub chunk: Option<Rc<[u8]>>,
+    pub chunk: Option<Str>,
 }
 
 impl Proto {
-    pub fn nth_active_local(&self, pc: usize, number: usize) -> Option<Rc<[u8]>> {
+    pub fn nth_active_local(&self, pc: usize, number: usize) -> Option<Str> {
         self.locals
             .iter()
             .filter(|local| local.start <= pc && pc < local.end)
@@ -102,7 +103,7 @@ impl Proto {
 struct Reader<'a> {
     bytes: &'a [u8],
     at: usize,
-    strings: Vec<Rc<[u8]>>,
+    strings: Vec<Str>,
     interner: &'a mut Interner,
 }
 
@@ -110,18 +111,18 @@ const INTERNED_LENGTH: usize = 40;
 
 #[derive(Default)]
 pub struct Interner {
-    strings: std::collections::HashSet<Rc<[u8]>>,
+    strings: std::collections::HashSet<Str>,
     prune_at: usize,
 }
 
 impl Interner {
-    pub fn adopt(&mut self, string: &Rc<[u8]>) {
+    pub fn adopt(&mut self, string: &Str) {
         self.strings.insert(string.clone());
     }
 
-    fn intern(&mut self, bytes: &[u8]) -> Rc<[u8]> {
+    fn intern(&mut self, bytes: &[u8]) -> Str {
         if bytes.len() > INTERNED_LENGTH {
-            return Rc::from(bytes);
+            return Str::from(bytes);
         }
 
         if let Some(existing) = self.strings.get(bytes) {
@@ -129,11 +130,11 @@ impl Interner {
         }
 
         if self.strings.len() >= self.prune_at {
-            self.strings.retain(|string| Rc::strong_count(string) > 1);
+            self.strings.retain(|string| Str::strong_count(string) > 1);
             self.prune_at = (self.strings.len() * 2).max(1024);
         }
 
-        let string: Rc<[u8]> = Rc::from(bytes);
+        let string: Str = Str::from(bytes);
         self.strings.insert(string.clone());
         string
     }
@@ -212,7 +213,7 @@ impl Reader<'_> {
         Ok(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
     }
 
-    fn string(&mut self) -> Result<Option<Rc<[u8]>>, String> {
+    fn string(&mut self) -> Result<Option<Str>, String> {
         let size = self.size()?;
 
         if size == 0 {
@@ -253,7 +254,7 @@ impl Reader<'_> {
         })
     }
 
-    fn function(&mut self, parent_source: &Rc<[u8]>, depth: usize) -> Result<Proto, String> {
+    fn function(&mut self, parent_source: &Str, depth: usize) -> Result<Proto, String> {
         if depth > 200 {
             return fail("functions nested too deeply");
         }
@@ -327,7 +328,7 @@ impl Reader<'_> {
         let mut locals = Vec::with_capacity(local_count);
 
         for _ in 0..local_count {
-            let name = self.string()?.unwrap_or_else(|| Rc::from(&b"?"[..]));
+            let name = self.string()?.unwrap_or_else(|| Str::from(&b"?"[..]));
             let start = self.varint()? as usize;
             let end = self.varint()? as usize;
             locals.push(LocalInfo { name, start, end });
@@ -390,10 +391,10 @@ pub fn load(bytes: &[u8], interner: &mut Interner) -> Result<Rc<Proto>, String> 
 
     reader.take(4 * 2 + 8 * 2 + 4)?;
     reader.byte()?;
-    let empty: Rc<[u8]> = Rc::from(&b""[..]);
+    let empty: Str = Str::from(&b""[..]);
 
     let mut main = reader.function(&empty, 0)?;
-    main.chunk = Some(Rc::from(bytes));
+    main.chunk = Some(Str::from(bytes));
 
     Ok(Rc::new(main))
 }

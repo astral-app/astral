@@ -1,3 +1,4 @@
+use crate::text::Str;
 use std::cell::Cell;
 
 use hashbrown::HashTable;
@@ -76,7 +77,7 @@ pub fn hash_key(key: &Value) -> Option<u64> {
 #[inline(always)]
 fn same_key(stored: &Value, key: &Value) -> bool {
     if let (Value::Str(left), Value::Str(right)) = (stored, key)
-        && std::rc::Rc::ptr_eq(left, right)
+        && Str::ptr_eq(left, right)
     {
         return true;
     }

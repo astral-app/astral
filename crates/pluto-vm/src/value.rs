@@ -1,3 +1,4 @@
+use crate::text::Str;
 use std::cell::RefCell;
 use std::fmt::Write;
 use std::rc::Rc;
@@ -77,7 +78,7 @@ pub enum Value {
     Bool(bool),
     Int(i64),
     Float(f64),
-    Str(Rc<[u8]>),
+    Str(Str),
     Table(TableRef),
     Lua(Rc<Closure>),
     Native(Rc<Native>),
@@ -85,6 +86,8 @@ pub enum Value {
     Userdata(Rc<Userdata>),
     LightUserdata(usize),
 }
+
+const _: () = assert!(size_of::<Value>() == 16);
 
 impl Value {
     #[inline(always)]
@@ -139,11 +142,11 @@ impl Value {
     }
 
     pub fn str(text: &str) -> Value {
-        Value::Str(Rc::from(text.as_bytes()))
+        Value::Str(Str::from(text.as_bytes()))
     }
 
     pub fn bytes(bytes: &[u8]) -> Value {
-        Value::Str(Rc::from(bytes))
+        Value::Str(Str::from(bytes))
     }
 
     pub fn native(
@@ -182,7 +185,7 @@ impl Value {
             Value::Table(table) => Rc::as_ptr(table) as *const u8 as usize,
             Value::Lua(closure) => Rc::as_ptr(closure) as *const u8 as usize,
             Value::Native(native) => Rc::as_ptr(native) as *const u8 as usize,
-            Value::Str(string) => string.as_ptr() as usize,
+            Value::Str(string) => Str::as_ptr(string) as usize,
             Value::Thread(thread) => Rc::as_ptr(thread) as *const u8 as usize,
             Value::Userdata(userdata) => userdata.data() as usize,
             Value::LightUserdata(address) => *address,
@@ -234,10 +237,10 @@ impl Value {
         }
     }
 
-    pub fn as_bytes(&self) -> Option<Rc<[u8]>> {
+    pub fn as_bytes(&self) -> Option<Str> {
         match self {
             Value::Str(text) => Some(text.clone()),
-            Value::Int(_) | Value::Float(_) => Some(Rc::from(number_text(self).as_bytes())),
+            Value::Int(_) | Value::Float(_) => Some(Str::from(number_text(self).as_bytes())),
             _ => None,
         }
     }
