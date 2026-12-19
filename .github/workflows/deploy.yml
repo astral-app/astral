@@ -3,6 +3,19 @@ name: Deploy web
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - ".github/**"
+      - "apps/android/**"
+      - "apps/crash-intake/**"
+      - "apps/ios/**"
+      - "apps/service/**"
+      - "apps/vscode/**"
+      - "supply-chain/**"
+      - "AGENTS.md"
+      - "README.md"
+      - "SECURITY.md"
+      - "_typos.toml"
+      - "deny.toml"
   workflow_dispatch:
 
 permissions: {}
