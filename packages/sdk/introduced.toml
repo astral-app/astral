@@ -1,6 +1,8 @@
 "0.5.0" = [
 	"astral.images.from_png",
 	"astral.messages.search",
+	"astral.plugins.expose",
+	"astral.plugins.use",
 	"astral.supports",
 	"astral.time.idle",
 	"astral.voice.members",

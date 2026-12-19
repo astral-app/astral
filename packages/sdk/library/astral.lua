@@ -894,6 +894,16 @@ function astral.bus.off(subscription) end
 ---@param payload? any
 function astral.bus.emit(topic, payload) end
 
+astral.plugins = {}
+---Offers `methods` to other plugins as `spec` ("name@major.minor"), which the manifest must list under `[provides] api`. Exposing again replaces the table. API 0.5.0.
+---@param spec string
+---@param methods table<string, function>
+function astral.plugins.expose(spec, methods) end
+---Returns a proxy to the api another plugin exposes as `spec`, starting that plugin if needed. The manifest must list it under `[uses] api`. Arguments and results are copied as JSON. API 0.5.0.
+---@param spec string
+---@return table<string, function>
+function astral.plugins.use(spec) end
+
 astral.time = {}
 ---Milliseconds since the Unix epoch.
 ---@return integer

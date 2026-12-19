@@ -43,6 +43,10 @@ struct Parsed {
     idle_start: bool,
     #[serde(default)]
     activate_on: Vec<String>,
+    #[serde(default)]
+    provides: Vec<String>,
+    #[serde(default)]
+    uses: Vec<String>,
     settings_schema: Option<String>,
     strings: BTreeMap<String, String>,
     fallback_strings: BTreeMap<String, String>,
@@ -133,6 +137,8 @@ fn snapshot(package: &Package, root: &Path) -> Option<Parsed> {
         library: package.library,
         idle_start: package.idle_start,
         activate_on: package.activate_on.clone(),
+        provides: package.provides.clone(),
+        uses: package.uses.clone(),
         settings_schema: package.settings_schema.as_ref().map(ToString::to_string),
         strings: package.strings.clone(),
         fallback_strings: package.fallback_strings.clone(),
@@ -178,6 +184,8 @@ fn restore(parsed: Parsed, directory: &str, limits: Limits) -> Option<Package> {
         library: parsed.library,
         idle_start: parsed.idle_start,
         activate_on: parsed.activate_on,
+        provides: parsed.provides,
+        uses: parsed.uses,
         settings_schema,
         strings: parsed.strings,
         fallback_strings: parsed.fallback_strings,

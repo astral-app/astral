@@ -153,6 +153,8 @@ pub struct Package {
     pub library: bool,
     pub idle_start: bool,
     pub activate_on: Vec<String>,
+    pub provides: Vec<String>,
+    pub uses: Vec<String>,
     pub settings_schema: Option<Value>,
     pub strings: BTreeMap<String, String>,
     pub fallback_strings: BTreeMap<String, String>,
@@ -420,6 +422,15 @@ fn activation_events(manifest: &toml::Table) -> Vec<String> {
         .unwrap_or_default()
 }
 
+pub use astral_addon_rules::apis::{api_name, api_satisfies};
+
+fn api_list(manifest: &toml::Table, section: &str) -> Vec<String> {
+    astral_addon_rules::apis::api_entries(manifest, section)
+        .into_iter()
+        .filter(|spec| api_name(spec).is_some())
+        .collect()
+}
+
 impl Package {
     pub fn activates_on(&self, prefix: &str, value: &str) -> bool {
         self.activate_on
@@ -521,6 +532,8 @@ fn parse(directory: &str, preferred: &[String], limits: Limits) -> Option<Packag
     package.library = manifest.get("library").and_then(toml::Value::as_bool) == Some(true);
     package.idle_start = manifest.get("start").and_then(toml::Value::as_str) == Some("idle");
     package.activate_on = activation_events(&manifest);
+    package.provides = api_list(&manifest, "provides");
+    package.uses = api_list(&manifest, "uses");
     package.settings_schema = settings_schema(root, limits.source);
     load_translations(&mut package, preferred);
 

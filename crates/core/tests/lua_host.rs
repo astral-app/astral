@@ -2320,6 +2320,97 @@ fn running(identifier: &str) -> bool {
         .any(|plugin| plugin["id"] == identifier && plugin["running"] == true)
 }
 
+fn plugin_error(identifier: &str) -> String {
+    lua_host::plugins_json()
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|plugin| plugin["id"] == identifier)
+        .and_then(|plugin| plugin["error"].as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
+fn plugin_apis(work: &Path) {
+    let root = work.join("plugin-apis-host");
+    plugin(
+        &root,
+        "formatter",
+        "id = 'astral.formatter'\nname = 'Formatter'\nversion = '1.0'\nmain = 'main.lua'\nactivate_on = ['event:TYPING_START']\n[provides]\napi = 'format@1.2'\n",
+        "astral.state.calls = 0\nastral.plugins.expose('format@1.2', {\n  shout = function(text, times) astral.state.calls += 1 return string.rep(text:upper(), times or 1) end,\n  describe = function(value) return { kind = type(value), size = #value } end,\n  broken = function() error('boom') end,\n})\n",
+    );
+    plugin(
+        &root,
+        "consumer",
+        "id = 'astral.consumer'\nname = 'Consumer'\nversion = '1.0'\nmain = 'main.lua'\n[uses]\napi = ['format@1.1']\n",
+        "astral.state.format = astral.plugins.use('format@1.1')\n",
+    );
+    plugin(
+        &root,
+        "orphan",
+        "id = 'astral.orphan'\nname = 'Orphan'\nversion = '1.0'\nmain = 'main.lua'\n[uses]\napi = 'missing@1'\n",
+        "",
+    );
+    start_host(&root, developer_settings(&root), None);
+
+    assert!(running("astral.consumer"));
+    assert!(running("astral.formatter"));
+    assert_eq!(
+        eval(
+            "astral.consumer",
+            "return astral.state.format.shout('hi', 2)"
+        ),
+        "HIHI"
+    );
+    assert_eq!(
+        eval(
+            "astral.consumer",
+            "local d = astral.state.format.describe({1, 2, 3}) return d.kind .. d.size"
+        ),
+        "table3"
+    );
+    assert_eq!(eval("astral.formatter", "return astral.state.calls"), "1");
+    assert!(
+        eval(
+            "astral.consumer",
+            "return select(2, pcall(astral.state.format.broken))"
+        )
+        .contains("format@1.2.broken failed in astral.formatter")
+    );
+    assert!(
+        eval(
+            "astral.consumer",
+            "return select(2, pcall(astral.state.format.shout, function() end))"
+        )
+        .contains("not JSON-compatible")
+    );
+    assert!(
+        eval(
+            "astral.consumer",
+            "return select(2, pcall(astral.plugins.use, 'other@1'))"
+        )
+        .contains("add [uses] api")
+    );
+    assert!(
+        eval(
+            "astral.formatter",
+            "return select(2, pcall(astral.plugins.expose, 'format@2', {}))"
+        )
+        .contains("add [provides] api")
+    );
+    assert!(!running("astral.orphan"));
+    assert!(plugin_error("astral.orphan").contains("needs a plugin that provides missing@1"));
+
+    lua_host::set_enabled("astral.formatter", false);
+    assert!(
+        eval(
+            "astral.consumer",
+            "return select(2, pcall(astral.state.format.shout, 'x'))"
+        )
+        .contains("is not running")
+    );
+    stop_host();
+}
+
 fn idle_start(work: &Path) {
     let root = work.join("idle-host");
     plugin(
@@ -4395,6 +4486,7 @@ fn lua_host_scenarios() {
     shared_modules(&work);
     idle_start(&work);
     activate_on_gateway_event(&work);
+    plugin_apis(&work);
     file_picker_and_dialogs(&work);
     gateway_message_events_and_haptics(&work);
     slider_settings_and_navigation(&work);
