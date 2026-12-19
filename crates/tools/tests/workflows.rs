@@ -65,3 +65,37 @@ fn yaml_is_formatted_with_single_blank_lines_and_a_final_newline() {
     assert!(!astral_tools::yaml_format::problems("x.yml", "a: [1\n").is_empty());
     assert!(!astral_tools::yaml_format::problems("x.yml", "a:\n\t- b\n").is_empty());
 }
+
+#[test]
+fn deploy_workflow_ignores_exactly_the_deploy_ignore_paths() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let ignore =
+        std::fs::read_to_string(root.join("apps/web/deploy-ignore")).expect("deploy-ignore");
+    let workflow =
+        std::fs::read_to_string(root.join(".github/workflows/deploy.yml")).expect("deploy.yml");
+    let wanted: Vec<String> = ignore
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(|path| {
+            if root.join(path).is_dir() {
+                format!("{path}/**")
+            } else {
+                path.to_owned()
+            }
+        })
+        .collect();
+    let listed: Vec<String> = workflow
+        .lines()
+        .skip_while(|line| line.trim() != "paths-ignore:")
+        .skip(1)
+        .take_while(|line| line.trim_start().starts_with("- "))
+        .map(|line| {
+            line.trim()
+                .trim_start_matches("- ")
+                .trim_matches('"')
+                .to_owned()
+        })
+        .collect();
+    assert_eq!(listed, wanted);
+}
