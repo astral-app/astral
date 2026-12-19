@@ -748,12 +748,19 @@ fn note_ready_user(user: &Value) {
 
     identity::remember_current_user(user);
 
-    {
+    let previous = {
         let _held = host::lock();
-        host::host().current_user_id = current.to_owned();
-    }
+        core::mem::replace(&mut host::host().current_user_id, current.to_owned())
+    };
 
     crate::discord::cache::set_current_user(current);
+
+    if !previous.is_empty() && previous != current {
+        emit_payload(
+            Event::AccountSwitch,
+            &serde_json::json!({ "user_id": current, "previous_user_id": previous }),
+        );
+    }
 }
 
 fn note_oversized_ready(message: &[u8]) {

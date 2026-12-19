@@ -457,11 +457,22 @@ fn available_storage(lua: &Lua) -> Result<&'static Storage, String> {
     }
 }
 
-fn storage_get(lua: &mut Lua) -> Outcome {
-    let storage = available_storage(lua)?;
-    let key = lua.check_text(1)?;
+const ACCOUNT_KEY_PREFIX: char = '\u{1f}';
 
-    match storage.get(&identifier(lua), &key) {
+fn account_prefix(function: &str) -> Result<String, String> {
+    let user = super::host().current_user_id.clone();
+
+    if user.is_empty() {
+        return Err(format!("{function}: no account has signed in yet"));
+    }
+
+    Ok(format!("{ACCOUNT_KEY_PREFIX}{user}/"))
+}
+
+fn read_stored(lua: &mut Lua, stored: &str) -> Outcome {
+    let storage = available_storage(lua)?;
+
+    match storage.get(&identifier(lua), stored) {
         Some(value) => lua.push_json(&value, 0),
         None => lua.push_value(2),
     }
@@ -469,39 +480,35 @@ fn storage_get(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
-fn storage_set(lua: &mut Lua) -> Outcome {
+fn write_stored(lua: &mut Lua, stored: &str, key: &str, function: &str) -> Outcome {
     let storage = available_storage(lua)?;
-    let key = lua.check_text(1)?;
 
     let Some(value) = lua.to_json(2, 0) else {
         return Err(format!(
-            "astral.storage.set: '{key}' holds a value that cannot be stored"
+            "{function}: '{key}' holds a value that cannot be stored"
         ));
     };
 
     let plugin = identifier(lua);
 
-    match storage.set(&plugin, &key, &value) {
+    match storage.set(&plugin, stored, &value) {
         plugin_storage::SAVED | plugin_storage::REMOVED => Ok(0),
         plugin_storage::OVER_LIMIT => Err(format!(
             "astral.storage: {plugin} would exceed {} KB",
             STORAGE_LIMIT >> 10
         )),
-        _ => Err(format!("astral.storage.set: could not save '{key}'")),
+        _ => Err(format!("{function}: could not save '{key}'")),
     }
 }
 
-fn storage_remove(lua: &mut Lua) -> Outcome {
+fn remove_stored(lua: &mut Lua, stored: &str) -> Outcome {
     let storage = available_storage(lua)?;
-    let key = lua.check_text(1)?;
-    storage.remove(&identifier(lua), &key);
+    storage.remove(&identifier(lua), stored);
 
     Ok(0)
 }
 
-fn storage_keys(lua: &mut Lua) -> Outcome {
-    let storage = available_storage(lua)?;
-    let keys = storage.keys(&identifier(lua));
+fn push_keys(lua: &mut Lua, keys: &[String]) -> Outcome {
     lua.create_table(keys.len() as c_int, 0);
 
     for (position, key) in keys.iter().enumerate() {
@@ -510,6 +517,68 @@ fn storage_keys(lua: &mut Lua) -> Outcome {
     }
 
     Ok(1)
+}
+
+fn storage_get(lua: &mut Lua) -> Outcome {
+    available_storage(lua)?;
+    let key = lua.check_text(1)?;
+    read_stored(lua, &key)
+}
+
+fn storage_set(lua: &mut Lua) -> Outcome {
+    available_storage(lua)?;
+    let key = lua.check_text(1)?;
+    write_stored(lua, &key, &key, "astral.storage.set")
+}
+
+fn storage_remove(lua: &mut Lua) -> Outcome {
+    available_storage(lua)?;
+    let key = lua.check_text(1)?;
+    remove_stored(lua, &key)
+}
+
+fn storage_keys(lua: &mut Lua) -> Outcome {
+    let storage = available_storage(lua)?;
+    let keys: Vec<String> = storage
+        .keys(&identifier(lua))
+        .into_iter()
+        .filter(|key| !key.starts_with(ACCOUNT_KEY_PREFIX))
+        .collect();
+
+    push_keys(lua, &keys)
+}
+
+fn account_storage_get(lua: &mut Lua) -> Outcome {
+    available_storage(lua)?;
+    let key = lua.check_text(1)?;
+    let prefix = account_prefix("astral.storage.account.get")?;
+    read_stored(lua, &(prefix + &key))
+}
+
+fn account_storage_set(lua: &mut Lua) -> Outcome {
+    available_storage(lua)?;
+    let key = lua.check_text(1)?;
+    let prefix = account_prefix("astral.storage.account.set")?;
+    write_stored(lua, &(prefix + &key), &key, "astral.storage.account.set")
+}
+
+fn account_storage_remove(lua: &mut Lua) -> Outcome {
+    available_storage(lua)?;
+    let key = lua.check_text(1)?;
+    let prefix = account_prefix("astral.storage.account.remove")?;
+    remove_stored(lua, &(prefix + &key))
+}
+
+fn account_storage_keys(lua: &mut Lua) -> Outcome {
+    let storage = available_storage(lua)?;
+    let prefix = account_prefix("astral.storage.account.keys")?;
+    let keys: Vec<String> = storage
+        .keys(&identifier(lua))
+        .into_iter()
+        .filter_map(|key| key.strip_prefix(&prefix).map(str::to_owned))
+        .collect();
+
+    push_keys(lua, &keys)
 }
 
 fn plugin_files_place(lua: &Lua, function: &str) -> Result<(std::path::PathBuf, String), String> {
@@ -1782,6 +1851,10 @@ lua_function!(astral_lua_json_array, mark_json_array);
 lua_function!(astral_lua_time_now_ms, time_now);
 lua_function!(astral_lua_time_iso, time_iso);
 lua_function!(astral_lua_storage_get, storage_get);
+lua_function!(astral_lua_account_storage_get, account_storage_get);
+lua_function!(astral_lua_account_storage_set, account_storage_set);
+lua_function!(astral_lua_account_storage_remove, account_storage_remove);
+lua_function!(astral_lua_account_storage_keys, account_storage_keys);
 lua_function!(astral_lua_storage_set, storage_set);
 lua_function!(astral_lua_storage_remove, storage_remove);
 lua_function!(astral_lua_storage_keys, storage_keys);

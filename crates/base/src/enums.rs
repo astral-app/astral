@@ -122,6 +122,7 @@ lua_enums! {
         NetworkOnline = "network.online",
         NetworkOffline = "network.offline",
         AddonsChange = "addons.change",
+        AccountSwitch = "account.switch",
         MessageCreate = "message.create",
         MessageFilter = "message.filter",
         MessagesAhead = "messages.ahead",
