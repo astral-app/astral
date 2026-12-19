@@ -691,7 +691,7 @@ fn op_seti(
     instruction: u32,
     pc: usize,
 ) -> usize {
-    if array_store(vm, ctx, regs, instruction, arg_b(instruction) as i64) {
+    if array_store(ctx, regs, instruction, arg_b(instruction) as i64) {
         next!(vm, ctx, regs, code, length, pc + 1)
     }
     become op_store_slow(vm, ctx, regs, code, length, instruction, pc)
@@ -709,14 +709,14 @@ fn op_settable(
     let Value::Int(index) = *register(regs, arg_b(instruction)) else {
         return pc;
     };
-    if array_store(vm, ctx, regs, instruction, index) {
+    if array_store(ctx, regs, instruction, index) {
         next!(vm, ctx, regs, code, length, pc + 1)
     }
     become op_store_slow(vm, ctx, regs, code, length, instruction, pc)
 }
 
 #[inline(always)]
-fn array_store(vm: &Vm, ctx: &Ctx, regs: *mut Value, instruction: u32, index: i64) -> bool {
+fn array_store(ctx: &Ctx, regs: *mut Value, instruction: u32, index: i64) -> bool {
     let Value::Table(table) = register(regs, arg_a(instruction)) else {
         return false;
     };
@@ -736,7 +736,8 @@ fn array_store(vm: &Vm, ctx: &Ctx, regs: *mut Value, instruction: u32, index: i6
     };
     let plain = match &table.meta {
         None => true,
-        Some(_) => vm.raw_settable(&table),
+        Some(meta) => unsafe { meta.try_borrow_unguarded() }
+            .is_ok_and(|meta| meta.lacks_flag(crate::table::ABSENT_NEWINDEX)),
     };
     table.array_store_scalar(index, value, plain)
 }
@@ -874,7 +875,47 @@ fn branch(code: *const u32, skip: bool, pc: usize) -> usize {
     (pc as i64 + 2 + arg_sj(jump)) as usize
 }
 
+#[inline(always)]
+fn quick_equal(left: &Value, right: &Value) -> Option<bool> {
+    match (left, right) {
+        (Value::Int(left), Value::Int(right)) => Some(left == right),
+        (Value::Nil, Value::Nil) => Some(true),
+        (Value::Bool(left), Value::Bool(right)) => Some(left == right),
+        (Value::Str(left), Value::Str(right)) if Str::ptr_eq(left, right) => Some(true),
+        (Value::Str(left), Value::Str(right)) if left.len() != right.len() => Some(false),
+        (Value::Nil | Value::Bool(_) | Value::Int(_), _) | (_, Value::Nil | Value::Bool(_)) => {
+            Some(false)
+        }
+        _ => None,
+    }
+}
+
 fn op_eq(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    length: usize,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let left = register(regs, arg_a(instruction));
+    let right = register(regs, arg_b(instruction));
+    if let Some(equal) = quick_equal(left, right) {
+        next!(
+            vm,
+            ctx,
+            regs,
+            code,
+            length,
+            branch(code, equal != arg_k(instruction), pc)
+        )
+    }
+    become op_eq_slow(vm, ctx, regs, code, length, instruction, pc)
+}
+
+#[inline(never)]
+fn op_eq_slow(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -929,6 +970,33 @@ fn op_compare<const OPCODE: u32>(
 }
 
 fn op_eqk(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    length: usize,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let Some(right) = constant(ctx, arg_b(instruction)) else {
+        return pc;
+    };
+    let left = register(regs, arg_a(instruction));
+    if let Some(equal) = quick_equal(left, right) {
+        next!(
+            vm,
+            ctx,
+            regs,
+            code,
+            length,
+            branch(code, equal != arg_k(instruction), pc)
+        )
+    }
+    become op_eqk_slow(vm, ctx, regs, code, length, instruction, pc)
+}
+
+#[inline(never)]
+fn op_eqk_slow(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -1097,12 +1165,11 @@ fn op_call(
         return pc;
     }
     let slot = register(regs, a);
-    if !matches!(slot, Value::Lua(_)) {
-        return pc;
-    }
-    let Value::Lua(callee) = std::mem::take(slot) else {
+    let Value::Lua(callee) = slot else {
         return pc;
     };
+    let callee = unsafe { std::ptr::read(callee) };
+    unsafe { std::ptr::write(slot, Value::Nil) };
     let wanted = arg_c(instruction) as i32 - 1;
     let target = std::rc::Rc::as_ptr(&callee);
     let base = ctx.base.get() + a + 1;
