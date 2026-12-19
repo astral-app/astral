@@ -15,6 +15,7 @@ pub struct Rule {
     pub affects: Affects,
     pub run: Step,
     file_scoped: bool,
+    text_only: bool,
 }
 
 impl Rule {
@@ -24,6 +25,14 @@ impl Rule {
             affects,
             run,
             file_scoped: true,
+            text_only: false,
+        }
+    }
+
+    fn text(name: &'static str, affects: Affects, run: Step) -> Rule {
+        Rule {
+            text_only: true,
+            ..Rule::files(name, affects, run)
         }
     }
 
@@ -33,7 +42,12 @@ impl Rule {
             affects,
             run,
             file_scoped: false,
+            text_only: false,
         }
+    }
+
+    pub fn is_text_only(&self) -> bool {
+        self.text_only
     }
 }
 
@@ -165,7 +179,7 @@ fn apply_fixes(changed: &[String]) -> Result<(), String> {
 
 pub fn rules() -> Vec<Rule> {
     vec![
-        Rule::files(
+        Rule::text(
             "objc boolean boxing",
             |path| matches!(repo::extension(path), "m" | "mm") && under(path, &["apps/"]),
             |files, _| crate::objc_boxing::check(files),
@@ -180,7 +194,7 @@ pub fn rules() -> Vec<Rule> {
             |files, _| crate::lua_format::check(files),
         ),
         Rule::files("pluto", pluto_lua, |files, _| lint::check_pluto(files)),
-        Rule::files(
+        Rule::text(
             "lua keywords",
             |path| {
                 pluto_lua(path)
@@ -188,21 +202,21 @@ pub fn rules() -> Vec<Rule> {
             },
             |files, _| crate::lua_keywords::check(files),
         ),
-        Rule::files(
+        Rule::text(
             "lua casing",
             |path| addon_lua(path) || lua(path) && under(path, &["crates/lua/", "packages/sdk/"]),
             |files, _| crate::lua_casing::check(files),
         ),
-        Rule::files("rust magic numbers", rust_source, |files, _| {
+        Rule::text("rust magic numbers", rust_source, |files, _| {
             crate::rust_magic::check(files)
         }),
-        Rule::files("rust padding lines", rust_source, |files, _| {
+        Rule::text("rust padding lines", rust_source, |files, _| {
             crate::rust_padding::check(files)
         }),
-        Rule::files("lua enums", addon_lua, |files, _| {
+        Rule::text("lua enums", addon_lua, |files, _| {
             crate::lua_enums::check(files)
         }),
-        Rule::files("lua hot paths", addon_lua, |files, _| {
+        Rule::text("lua hot paths", addon_lua, |files, _| {
             crate::lua_hot_paths::check(files)
         }),
         Rule::whole("plugin api floor", plugin_code, |files, _| {
@@ -232,12 +246,12 @@ pub fn rules() -> Vec<Rule> {
             |path| lua(path) && under(path, &["packages/addons/"]) && !path.contains("/tests/"),
             |files, _| crate::lsp::check_errors(files),
         ),
-        Rule::files(
+        Rule::text(
             "json files",
             |path| repo::extension(path) == "json",
             |files, _| crate::json_files::check(files),
         ),
-        Rule::files(
+        Rule::text(
             "toml tables",
             |path| repo::extension(path) == "toml" && !path.starts_with("vendor/"),
             |files, _| crate::toml_tables::check(files),
@@ -254,7 +268,7 @@ pub fn rules() -> Vec<Rule> {
                 lint::taplo(&arguments)
             },
         ),
-        Rule::files("typos", |_| true, |files, _| lint::typos(files)),
+        Rule::text("typos", |_| true, |files, _| lint::typos(files)),
         Rule::whole("workflows", workflows::is_workflow_yaml, |files, _| {
             let existing: Vec<String> = files
                 .iter()
@@ -342,6 +356,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         .boolean("staged")
         .boolean("fix")
         .boolean("types")
+        .boolean("text")
         .parse(arguments)?;
 
     if flags.flag("types") {
@@ -366,7 +381,12 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         apply_fixes(&changed)?;
     }
 
-    let rules = rules();
+    let mut rules = rules();
+
+    if flags.flag("text") {
+        rules.retain(Rule::is_text_only);
+    }
+
     let plan = plan(&rules, &changed, repo::exists);
 
     if plan.is_empty() {
