@@ -12,10 +12,17 @@ import {
 	type PhoneNetwork,
 } from './phone-http';
 import { isKept, readDisk, sameDisk, writeDisk, type PhoneDisk } from './phone-disk';
-import { createPluto, type Pluto } from './pluto';
+import { createPluto, type Pluto, type Resume } from './pluto';
 import { setPhoneClock, wallMs } from './phone-clock';
 import { measureInFont } from './phone-ruler';
 import { type FrameMailbox, postFrames, wasTaken } from './frame-mailbox';
+import {
+	packSnapshot,
+	readSnapshot,
+	snapshotKey,
+	unpackSnapshot,
+	writeSnapshot,
+} from './phone-snapshot';
 
 export type PhoneFile = { name: string; text?: string; bytes?: Uint8Array };
 
@@ -78,6 +85,7 @@ const SAVE_AFTER_MS = 750;
 
 const files = new Directory(new Map());
 const encoder = new TextEncoder();
+const decoder = new TextDecoder();
 const sent = new Map<string, Uint8Array>();
 const running = new Map<number, AbortController>();
 const fetched = new Map<string, Promise<void>>();
@@ -394,42 +402,125 @@ function signIn(session: string | null) {
 	relayAs(session, (host) => post({ event: 'effects', effects: [{ kind: 'relayed', host }] }));
 }
 
-async function boot({
-	engine: url,
-	screens: from,
-	files: given,
-	setup,
-	style,
-	opened,
-	disk: key,
-	session,
-	har,
-	chaos,
-	mailbox: shared,
-}: PhoneBoot) {
+function replaceFiles(next: Directory) {
+	files.contents.clear();
+
+	for (const [name, entry] of next.contents) {
+		files.contents.set(name, entry);
+	}
+}
+
+function engineIdentity(url: string, response: Response): string {
+	const header = (name: string) => response.headers.get(name) ?? '';
+
+	return [url, header('etag'), header('last-modified'), header('content-length')].join('|');
+}
+
+const REWRITTEN_EACH_BOOT = /^catalog-refreshed-at = .*$/gm;
+
+function stableBytes(path: string, data: Uint8Array): Uint8Array {
+	if (path !== 'settings.toml') {
+		return data;
+	}
+
+	return encoder.encode(decoder.decode(data).replace(REWRITTEN_EACH_BOOT, ''));
+}
+
+function bootKey(identity: string, boot: PhoneBoot): Promise<string> {
+	const { files: given, opened, setup, style, session, har, chaos } = boot;
+
+	return snapshotKey([
+		identity,
+		screens,
+		JSON.stringify({ setup, style, session, har, chaos }),
+		...[...disk].flatMap(([path, data]) => [path, stableBytes(path, data)]),
+		...given.flatMap((file) => [file.name, file.bytes ?? file.text ?? '']),
+		opened ?? '',
+	]);
+}
+
+function makeEngine(module: WebAssembly.Module, resume?: Resume): Promise<Pluto> {
+	return createPluto(module, (line) => post({ event: 'line', line }), files, answer, resume);
+}
+
+async function resumeFrom(key: string, module: WebAssembly.Module): Promise<JsonValue | undefined> {
+	const saved = await readSnapshot(key);
+
+	if (!saved) {
+		return undefined;
+	}
+
+	try {
+		const snapshot = unpackSnapshot(saved);
+
+		replaceFiles(snapshot.files);
+		engine = await makeEngine(module, snapshot);
+
+		for (const name of snapshot.screens) {
+			fetched.set(name, Promise.resolve());
+		}
+
+		return snapshot.booted as JsonValue;
+	} catch (error) {
+		console.warn(`Failed to resume the phone from snapshot ${key}:`, error);
+		files.contents.clear();
+		engine = undefined;
+
+		return undefined;
+	}
+}
+
+function takeSnapshot(booted: JsonValue) {
+	const { memory, fds } = phone().capture();
+
+	return packSnapshot(memory, files, fds, [...fetched.keys()], booted);
+}
+
+async function boot(asked: PhoneBoot) {
+	const { engine: url, screens: from, files: given, setup, style, opened, disk: key } = asked;
+	const { session, har, chaos, mailbox: shared } = asked;
+	const started = performance.now();
+
 	mailbox = shared;
 	signIn(session);
 	screens = from;
-	write(`${ROOT}/settings.toml`, encoder.encode(SETTINGS));
 
 	if (key) {
 		diskKey = key;
 		disk = await readDisk(key);
+	}
 
-		for (const [path, data] of disk) {
-			write(`${ROOT}/${path}`, data.slice());
-		}
+	const response = await fetch(url);
+	const identity = engineIdentity(url, response);
+	const module = await WebAssembly.compileStreaming(response);
+	const lookup = await bootKey(identity, asked);
+
+	shapeAnswersWith((raw) => phone().tool<JsonValue>('net_answer', JSON.stringify(raw)));
+
+	const resumed = await resumeFrom(lookup, module);
+
+	if (resumed !== undefined) {
+		post({
+			event: 'line',
+			line: `Opened from a snapshot in ${Math.round(performance.now() - started)} ms.`,
+		});
+
+		return resumed;
+	}
+
+	write(`${ROOT}/settings.toml`, encoder.encode(SETTINGS));
+
+	for (const [path, data] of disk) {
+		write(`${ROOT}/${path}`, data.slice());
 	}
 
 	for (const file of given) {
 		write(`${ROOT}/${file.name}`, file.bytes ?? encoder.encode(file.text ?? ''));
 	}
 
-	const flow = fetch(`${screens}/${FIRST_SCREEN}.bin`).then((response) => response.arrayBuffer());
-	const module = await WebAssembly.compileStreaming(fetch(url));
+	const flow = fetch(`${screens}/${FIRST_SCREEN}.bin`).then((answered) => answered.arrayBuffer());
 
-	engine = await createPluto(module, (line) => post({ event: 'line', line }), files, answer);
-	shapeAnswersWith((raw) => phone().tool<JsonValue>('net_answer', JSON.stringify(raw)));
+	engine = await makeEngine(module);
 
 	if (har) {
 		run('phone_har', { kind: 'load', har });
@@ -450,6 +541,12 @@ async function boot({
 
 	run('phone_style', style);
 	run('phone_boot', null);
+
+	const packed = takeSnapshot(plugins);
+
+	await save();
+	void bootKey(identity, asked).then((key) => writeSnapshot(key, packed));
+	post({ event: 'line', line: `Booted in ${Math.round(performance.now() - started)} ms.` });
 
 	return plugins;
 }

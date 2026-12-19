@@ -1,6 +1,7 @@
 import {
 	ConsoleStdout,
 	type Directory,
+	type Fd,
 	File,
 	OpenFile,
 	PreopenDirectory,
@@ -48,7 +49,41 @@ export type Pluto = {
 	test(harness: string, source: string): string;
 	tool<T>(name: string, input: string): T;
 	loadScreen<T>(name: string, bytes: Uint8Array): T;
+	capture(): { memory: Uint8Array; fds: (Fd | undefined)[] };
 };
+
+/** Memory and open files to continue from instead of a fresh start. */
+export type Resume = {
+	memory: Uint8Array;
+	fds: (preopen: PreopenDirectory) => (Fd | undefined)[];
+};
+
+const PAGE_BYTES = 65536;
+
+function restoreMemory(memory: WebAssembly.Memory, saved: Uint8Array) {
+	const missing = Math.ceil((saved.length - memory.buffer.byteLength) / PAGE_BYTES);
+
+	if (missing > 0) {
+		memory.grow(missing);
+	}
+
+	const target = new Uint8Array(memory.buffer);
+
+	target.set(saved);
+	target.fill(0, saved.length);
+}
+
+function restoreFds(shim: WASI, resume: Resume) {
+	const preopen = shim.fds[3];
+
+	if (!(preopen instanceof PreopenDirectory)) {
+		throw new Error('The phone has no file system to resume into.');
+	}
+
+	const restored = resume.fds(preopen);
+
+	shim.fds = restored.map((fd, index) => (index < 4 ? shim.fds[index] : fd)) as Fd[];
+}
 
 const REALTIME_CLOCK = 0;
 
@@ -163,6 +198,7 @@ export async function createPluto(
 	printErr: (line: string) => void,
 	root?: Directory,
 	ask: Ask = () => null,
+	resume?: Resume,
 ): Promise<Pluto> {
 	const holder: { exports?: Exports; answer?: (question: number) => number } = {};
 	const shim = root ? fileSystem(root, printErr) : undefined;
@@ -195,6 +231,11 @@ export async function createPluto(
 		shim.initialize({ exports: ready });
 	} else {
 		ready._initialize();
+	}
+
+	if (resume && shim) {
+		restoreMemory(ready.memory, resume.memory);
+		restoreFds(shim, resume);
 	}
 
 	const encoder = new TextEncoder();
@@ -235,6 +276,10 @@ export async function createPluto(
 	}
 
 	return {
+		capture: () => ({
+			memory: new Uint8Array(ready.memory.buffer).slice(),
+			fds: shim ? [...shim.fds] : [],
+		}),
 		test: (harness, source) => call('studio_test', harness, source),
 		tool<T>(name: string, input: string): T {
 			return unwrap<T>(call('studio_tool', name, input));
