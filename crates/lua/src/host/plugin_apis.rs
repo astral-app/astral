@@ -8,7 +8,6 @@ use crate::api::LuaState;
 use crate::handle::Lua;
 use crate::host::api::{Outcome, guarded};
 use crate::host::{self as host, Plugin};
-use crate::json::MAXIMUM_TABLE_DEPTH;
 use crate::plugins::package::{api_name, api_satisfies};
 
 const MAX_CALL_DEPTH: u32 = 4;
@@ -175,7 +174,7 @@ fn arguments(lua: &mut Lua, label: &str) -> Result<Vec<Value>, String> {
                 return Ok(Value::Null);
             }
 
-            lua.to_json(index, MAXIMUM_TABLE_DEPTH)
+            lua.to_json(index, 0)
                 .ok_or_else(|| format!("{label}: argument {index} is not JSON-compatible"))
         })
         .collect()
@@ -216,7 +215,7 @@ fn call_provider(
     }
 
     let reply = (!lua.is_none_or_nil(-1))
-        .then(|| lua.to_json(-1, MAXIMUM_TABLE_DEPTH))
+        .then(|| lua.to_json(-1, 0))
         .flatten();
     lua.set_top(top);
 

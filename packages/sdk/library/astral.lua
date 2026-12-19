@@ -895,6 +895,22 @@ function astral.bus.off(subscription) end
 ---@param payload? any
 function astral.bus.emit(topic, payload) end
 
+astral.data = {}
+---Freezes a JSON-compatible table, up to 16 MB, under `name` so this plugin's workers and other plugins read it without copying, and returns a read-only view of it. Views index, `#`, and `pairs` like tables; sharing again replaces it, and it ends when the plugin stops. At most 16 per plugin. API 0.5.0.
+---@param name string
+---@param value table
+---@return table view
+function astral.data.share(name, value) end
+---Returns a read-only view of a table shared under `name` by this plugin, or by the plugin `plugin`, or nil. Workers get this function too. API 0.5.0.
+---@param name string
+---@param plugin? string
+---@return table? view
+function astral.data.get(name, plugin) end
+---Copies a view, or part of one, into an ordinary table, for `table.sort` or `astral.json.encode`. API 0.5.0.
+---@param view table
+---@return table
+function astral.data.copy(view) end
+
 astral.plugins = {}
 ---Offers `methods` to other plugins as `spec` ("name@major.minor"), which the manifest must list under `[provides] api`. Exposing again replaces the table. API 0.5.0.
 ---@param spec string

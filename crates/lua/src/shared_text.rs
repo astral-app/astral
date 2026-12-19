@@ -17,6 +17,10 @@ impl SharedText {
         Self(Arc::new(bytes))
     }
 
+    pub fn as_str(&self) -> &str {
+        core::str::from_utf8(&self.0[..self.0.len() - 1]).unwrap_or_default()
+    }
+
     pub fn holders(&self) -> usize {
         Arc::strong_count(&self.0)
     }
