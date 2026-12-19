@@ -390,7 +390,21 @@ fn authors_of(manifest: &toml::Table, limit: usize) -> Vec<(String, String)> {
         .collect()
 }
 
-pub const GATEWAY_ACTIVATION: &str = "gateway:";
+pub const EVENT_ACTIVATION: &str = "event:";
+pub const COMMAND_ACTIVATION: &str = "command:";
+pub const SCREEN_ACTIVATION: &str = "screen:";
+
+fn activation_trigger(entry: &str) -> Option<String> {
+    let (prefix, value) = [EVENT_ACTIVATION, COMMAND_ACTIVATION, SCREEN_ACTIVATION]
+        .into_iter()
+        .find_map(|prefix| entry.strip_prefix(prefix).map(|value| (prefix, value)))?;
+    let value = if prefix == COMMAND_ACTIVATION {
+        value.trim_start_matches('/')
+    } else {
+        value
+    };
+    (!value.is_empty()).then(|| format!("{prefix}{value}"))
+}
 
 fn activation_events(manifest: &toml::Table) -> Vec<String> {
     manifest
@@ -400,12 +414,24 @@ fn activation_events(manifest: &toml::Table) -> Vec<String> {
             entries
                 .iter()
                 .filter_map(toml::Value::as_str)
-                .filter_map(|entry| entry.strip_prefix(GATEWAY_ACTIVATION))
-                .filter(|kind| !kind.is_empty())
-                .map(str::to_owned)
+                .filter_map(activation_trigger)
                 .collect()
         })
         .unwrap_or_default()
+}
+
+impl Package {
+    pub fn activates_on(&self, prefix: &str, value: &str) -> bool {
+        self.activate_on
+            .iter()
+            .any(|entry| entry.strip_prefix(prefix) == Some(value))
+    }
+
+    pub fn activation_values<'a>(&'a self, prefix: &'a str) -> impl Iterator<Item = &'a str> {
+        self.activate_on
+            .iter()
+            .filter_map(move |entry| entry.strip_prefix(prefix))
+    }
 }
 
 pub fn load(directory: &str, preferred: &[String], limits: Limits) -> Option<Package> {

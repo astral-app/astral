@@ -1269,6 +1269,7 @@ fn size_text(bytes: u64) -> String {
 
 #[optimize(size)]
 fn plugin_page(identifier: &str) -> Page {
+    crate::lua::host::activate_for_screen(identifier, "settings");
     let Some(plugin) = plugin_with_id(identifier) else {
         return missing_plugin_page();
     };

@@ -37,18 +37,40 @@ pub fn platform_problems(platforms: &[String]) -> Vec<String> {
         .collect()
 }
 
+fn valid_activation(entry: &str) -> bool {
+    let is_event = |name: &str| {
+        !name.is_empty()
+            && name
+                .bytes()
+                .all(|byte| byte.is_ascii_uppercase() || byte == b'_')
+    };
+    let is_command = |name: &str| {
+        !name.is_empty()
+            && name.bytes().all(|byte| {
+                byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-' || byte == b'_'
+            })
+    };
+
+    if let Some(name) = entry.strip_prefix("event:") {
+        return is_event(name);
+    }
+
+    if let Some(name) = entry.strip_prefix("command:") {
+        return is_command(name.trim_start_matches('/'));
+    }
+
+    entry == "screen:settings"
+}
+
 pub fn activation_problems(activate_on: &[String], start: Option<&str>) -> Vec<String> {
     let mut problems: Vec<String> = activate_on
         .iter()
-        .filter(|entry| {
-            entry.strip_prefix("gateway:").is_none_or(|kind| {
-                kind.is_empty()
-                    || !kind
-                        .bytes()
-                        .all(|byte| byte.is_ascii_uppercase() || byte == b'_')
-            })
+        .filter(|entry| !valid_activation(entry))
+        .map(|entry| {
+            format!(
+                "activate_on entry \"{entry}\" should be \"event:EVENT_NAME\", \"command:/name\" or \"screen:settings\""
+            )
         })
-        .map(|entry| format!("activate_on entry \"{entry}\" should be \"gateway:EVENT_NAME\""))
         .collect();
 
     if activate_on.is_empty() {

@@ -59,6 +59,7 @@ use serde_json::{Value, json};
 use crate::api::{self as lua, LuaState, NOREF};
 use crate::handle::Lua;
 use crate::plugins::package::{self as plugin_package, Limits, Package};
+use crate::plugins::package::{COMMAND_ACTIVATION, EVENT_ACTIVATION, SCREEN_ACTIVATION};
 use crate::sandbox::{Sandbox, astral_lua_sandbox_free, astral_lua_sandbox_new};
 use crate::support::settings_store::{AstralSettingsHandle, Store};
 use crate::wire::provenance;
@@ -1721,30 +1722,76 @@ pub fn scan() {
     start_when_idle(&idle);
 }
 
-pub fn wants_activation(kind: &str) -> bool {
-    plugins().into_iter().any(|plugin| {
-        let plugin = unsafe { &*plugin };
-        plugin.dormant() && plugin.package.activate_on.iter().any(|event| event == kind)
-    })
+fn dormant_on(prefix: &str, value: &str) -> Vec<*mut Plugin> {
+    plugins()
+        .into_iter()
+        .filter(|plugin| {
+            let plugin = unsafe { &**plugin };
+            plugin.dormant() && plugin.package.activates_on(prefix, value)
+        })
+        .collect()
 }
 
-pub fn activate_for_event(kind: &str) -> usize {
+fn activate(prefix: &str, value: &str) -> usize {
     if !host().start_enabled {
         return 0;
     }
 
-    let waiting: Vec<*mut Plugin> = plugins()
-        .into_iter()
-        .filter(|plugin| {
-            let plugin = unsafe { &**plugin };
-            plugin.dormant() && plugin.package.activate_on.iter().any(|event| event == kind)
-        })
-        .collect();
-
-    waiting
+    dormant_on(prefix, value)
         .into_iter()
         .filter(|plugin| start_plugin(*plugin))
         .count()
+}
+
+pub fn wants_activation(kind: &str) -> bool {
+    !dormant_on(EVENT_ACTIVATION, kind).is_empty()
+}
+
+pub fn activate_for_event(kind: &str) -> usize {
+    activate(EVENT_ACTIVATION, kind)
+}
+
+pub fn activate_for_command(name: &str) -> usize {
+    activate(COMMAND_ACTIVATION, name)
+}
+
+pub fn activate_for_screen(identifier: &str, screen: &str) -> bool {
+    let held = lock();
+    let Some(plugin) = find(identifier) else {
+        return false;
+    };
+
+    let waiting =
+        unsafe { (*plugin).dormant() && (*plugin).package.activates_on(SCREEN_ACTIVATION, screen) };
+    let started = waiting && host().start_enabled && start_plugin(plugin);
+    drop(held);
+
+    if started {
+        refresh_decorations();
+    }
+
+    started
+}
+
+pub fn dormant_commands() -> Vec<(String, String, String)> {
+    plugins()
+        .into_iter()
+        .filter(|plugin| unsafe { (**plugin).dormant() })
+        .flat_map(|plugin| {
+            let plugin = unsafe { &*plugin };
+            plugin
+                .package
+                .activation_values(COMMAND_ACTIVATION)
+                .map(|name| {
+                    (
+                        name.to_owned(),
+                        plugin.package.description.clone(),
+                        plugin.identifier().to_owned(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect()
 }
 
 const IDLE_START_DELAY: std::time::Duration = std::time::Duration::from_secs(2);
