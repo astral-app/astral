@@ -20,6 +20,40 @@ pub struct Table {
     pub meta: Option<TableRef>,
 }
 
+impl Drop for Table {
+    fn drop(&mut self) {
+        release_values(&mut self.array);
+        release_entries(&mut self.entries);
+    }
+}
+
+fn release_entries(entries: &mut Vec<(Value, Value, u64)>) {
+    let length = entries.len();
+    unsafe {
+        entries.set_len(0);
+        for (key, value, _) in std::slice::from_raw_parts(entries.as_ptr(), length) {
+            if !key.is_scalar() {
+                std::ptr::read(key).release();
+            }
+            if !value.is_scalar() {
+                std::ptr::read(value).release();
+            }
+        }
+    }
+}
+
+fn release_values(values: &mut Vec<Value>) {
+    let length = values.len();
+    unsafe {
+        values.set_len(0);
+        for value in std::slice::from_raw_parts_mut(values.as_mut_ptr(), length) {
+            if !value.is_scalar() {
+                std::ptr::drop_in_place(value);
+            }
+        }
+    }
+}
+
 const SMALL_TABLE: usize = 8;
 
 pub(crate) const ABSENT_INDEX: u8 = 1;
@@ -106,7 +140,9 @@ impl Table {
                 HashTable::new()
             },
             entries: Vec::with_capacity(hash),
-            ..Table::default()
+            holes: 0,
+            absent: Cell::new(0),
+            meta: None,
         }
     }
 
@@ -228,6 +264,16 @@ impl Table {
             }
             _ => Err(value),
         }
+    }
+
+    #[inline(always)]
+    pub(crate) fn lacks_flag(&self, flag: u8) -> bool {
+        self.absent.get() & flag != 0
+    }
+
+    #[inline(never)]
+    pub(crate) fn lacks_slowly(&self, flag: u8, key: &Value, hash: u64) -> bool {
+        self.lacks(flag, key, hash)
     }
 
     #[inline(always)]

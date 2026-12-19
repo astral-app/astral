@@ -599,15 +599,19 @@ impl Vm {
         }
     }
 
+    #[inline(always)]
     pub(crate) fn raw_settable(&self, table: &Table) -> bool {
-        match &table.meta {
-            None => true,
-            Some(meta) => {
-                let (newindex_name, newindex_hash) = &self.newindex_key;
-                meta.borrow()
-                    .lacks(crate::table::ABSENT_NEWINDEX, newindex_name, *newindex_hash)
-            }
+        let Some(meta) = &table.meta else {
+            return true;
+        };
+        let Ok(meta) = (unsafe { meta.try_borrow_unguarded() }) else {
+            return false;
+        };
+        if meta.lacks_flag(crate::table::ABSENT_NEWINDEX) {
+            return true;
         }
+        let (newindex_name, newindex_hash) = &self.newindex_key;
+        meta.lacks_slowly(crate::table::ABSENT_NEWINDEX, newindex_name, *newindex_hash)
     }
 
     pub(crate) fn int_index_fast(&self, object: &Value, index: i64) -> Option<Value> {
@@ -1718,13 +1722,13 @@ impl Vm {
         let produced = results.len();
 
         for (offset, value) in results.drain(..).take(count).enumerate() {
-            self.stack[destination + offset] = value;
+            self.stack[destination + offset].store(value);
         }
 
         self.recycle(results);
 
         for offset in produced..count {
-            self.stack[destination + offset] = Value::Nil;
+            self.stack[destination + offset].store(Value::Nil);
         }
 
         if wanted < 0 {
