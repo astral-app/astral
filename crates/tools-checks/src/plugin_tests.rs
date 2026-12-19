@@ -188,7 +188,11 @@ unsafe fn push_native(state: *mut LuaState) {
     unsafe {
         lua::new_table(state);
         set_function(state, "read", read_file);
-        set_function(state, "desugar", astral_core::lua::host::test_globals::desugar);
+        set_function(
+            state,
+            "desugar",
+            astral_core::lua::host::test_globals::desugar,
+        );
         set_function(state, "time", time);
         set_function(state, "clock", clock);
         set_function(state, "date", date);

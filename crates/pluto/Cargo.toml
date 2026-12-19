@@ -15,4 +15,3 @@ insta = "1"
 [lints.clippy]
 float_cmp = "allow"
 too_many_arguments = "allow"
-

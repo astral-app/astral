@@ -58,7 +58,12 @@ pub fn lint(files: &[String]) -> Result<(), String> {
         repo::run(
             &repo::path(&[]),
             "zizmor",
-            &strings(&["--offline", "--quiet", ".github/workflows", ".github/actions"]),
+            &strings(&[
+                "--offline",
+                "--quiet",
+                ".github/workflows",
+                ".github/actions",
+            ]),
         )?;
     }
 
