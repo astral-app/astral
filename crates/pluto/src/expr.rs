@@ -6,7 +6,7 @@ use crate::opcodes::*;
 use crate::parser::{N_OVERRIDABLE, N_RESERVED, N_RESERVED_NON_VALUE, Parser};
 use crate::proto::{Constant, Proto};
 use crate::strings::StrId;
-use crate::types::{MAX_TYPED_RETURNS, TDN_LIMIT, TDN_NOINFO, TypeDesc, TypeHint, ValType};
+use crate::types::{HintId, MAX_TYPED_RETURNS, TDN_LIMIT, TDN_NOINFO, TypeDesc, TypeHint, ValType};
 use crate::{Error, Result};
 
 pub const E_NO_METHOD_CALL: i32 = 1 << 0;
@@ -43,6 +43,23 @@ struct ConsControl {
     na: i32,
     tostore: i32,
     maxtostore: i32,
+}
+
+fn value_type_name(ty: ValType) -> &'static str {
+    match ty {
+        ValType::None => "none",
+        ValType::Any => "any",
+        ValType::Null => "void",
+        ValType::Nil => "nil",
+        ValType::Number => "number",
+        ValType::Int => "int",
+        ValType::Flt => "float",
+        ValType::Bool => "boolean",
+        ValType::Str => "string",
+        ValType::Table => "table",
+        ValType::Func => "function",
+        ValType::Userdata => "userdata",
+    }
 }
 
 fn priority(op: BinOpr) -> (i32, i32) {
@@ -994,7 +1011,10 @@ impl Parser<'_> {
                 self.check_match(ch(b')'), ch(b'('), line)?;
                 self.discharge_vars(v)
             }
-            t if t == ch(b'$') => Err(unsupported("constexpr")),
+            t if t == ch(b'$') => {
+                self.next();
+                self.const_expr(v)
+            }
             TK_PARENT | TK_PPARENT => {
                 self.next();
                 let name = self.intern(b"parent");
@@ -1865,6 +1885,249 @@ impl Parser<'_> {
         self.expr(&mut first_arg, None, E_NO_CALL)?;
         self.exp2nextreg(&mut first_arg)?;
         self.funcargs(v)
+    }
+
+    fn current_name(&self) -> Vec<u8> {
+        self.t
+            .str()
+            .map(|id| self.str_bytes(id).to_vec())
+            .unwrap_or_default()
+    }
+
+    pub fn const_expr(&mut self, v: &mut ExpDesc) -> Result<()> {
+        if self.t.token != TK_NAME {
+            return Err(self.syntax_error("unexpected symbol"));
+        }
+        let name = self.current_name();
+        match name.as_slice() {
+            b"object" => self.const_object(v),
+            b"declare" => self.const_declare(),
+            b"type" => {
+                self.next();
+                let name = self.str_checkname(0)?;
+                self.checknext(ch(b'='))?;
+                let id = self.named_type(name);
+                let mut hint = TypeHint::default();
+                self.check_type_hint(&mut hint)?;
+                self.types.hints[id] = hint;
+                Ok(())
+            }
+            b"getproptype" => {
+                self.next();
+                self.checknext(ch(b'('))?;
+                let mut hint = TypeHint::default();
+                self.expr_propagate(v, &mut hint)?;
+                self.checknext(ch(b')'))?;
+                let text = self.hint_to_string(&hint);
+                let id = self.intern(text.as_bytes());
+                *v = ExpDesc::string(id);
+                Ok(())
+            }
+            b"haltcompiler" => {
+                while self.t.token != TK_EOS {
+                    self.next();
+                }
+                Ok(())
+            }
+            _ if crate::constexpr::is_base_function(&name) => {
+                self.next();
+                self.constexpr_call(v, None, &name)
+            }
+            _ => {
+                let Some(functions) = crate::constexpr::library_functions(&name) else {
+                    let message = format!(
+                        "{} is not available in constant expression",
+                        String::from_utf8_lossy(&name)
+                    );
+                    return Err(self.syntax_error(&message));
+                };
+                self.next();
+                self.checknext(ch(b'.'))?;
+                self.check(TK_NAME)?;
+                let function = self.current_name();
+                if !functions
+                    .iter()
+                    .any(|known| known.as_bytes() == function.as_slice())
+                {
+                    let message = format!(
+                        "{} is not a member of {}",
+                        String::from_utf8_lossy(&function),
+                        String::from_utf8_lossy(&name)
+                    );
+                    return Err(self.syntax_error(&message));
+                }
+                self.next();
+                self.constexpr_call(v, Some(&name), &function)
+            }
+        }
+    }
+
+    fn const_object(&mut self, v: &mut ExpDesc) -> Result<()> {
+        self.next();
+        self.checknext(ch(b'('))?;
+        let (pc, mut cc) = self.new_table_cons(v)?;
+        while self.t.token != ch(b')') {
+            let reg = self.fs_ref().freereg;
+            let mut key = self.codename(N_RESERVED)?;
+            self.prev();
+            let mut value = ExpDesc::default();
+            self.singlevar(&mut value)?;
+            self.testnext(ch(b','));
+            self.exp2val(&mut key)?;
+            cc.nh += 1;
+            let mut tab = cc.t;
+            self.indexed(&mut tab, &mut key)?;
+            self.store_var(&tab, &mut value)?;
+            self.fs().freereg = reg;
+        }
+        self.last_list_field(&mut cc)?;
+        self.set_table_size(pc, v.reg(), cc.na, cc.nh);
+        self.checknext(ch(b')'))
+    }
+
+    fn const_declare(&mut self) -> Result<()> {
+        self.next();
+        if self.testnext(TK_FUNCTION) {
+            let name = self.str_checkname(0)?;
+            let mut desc = TypeDesc::new(ValType::Func);
+            self.check_func_spec(&mut desc)?;
+            let id = self.global_prop(name);
+            let mut hint = TypeHint::default();
+            self.types.emplace(&mut hint, desc);
+            self.types.hints[id] = hint;
+            return Ok(());
+        }
+        let name = self.str_checkname(0)?;
+        self.checknext(ch(b':'))?;
+        let id = self.global_prop(name);
+        let mut hint = TypeHint::default();
+        self.check_type_hint(&mut hint)?;
+        self.types.hints[id] = hint;
+        Ok(())
+    }
+
+    fn constexpr_call(
+        &mut self,
+        v: &mut ExpDesc,
+        library: Option<&[u8]>,
+        name: &[u8],
+    ) -> Result<()> {
+        use crate::constexpr::Value;
+        let line = self.line_number();
+        self.checknext(ch(b'('))?;
+        let mut args = Vec::new();
+        if self.t.token != ch(b')') {
+            loop {
+                let mut arg = ExpDesc::default();
+                self.simpleexp(&mut arg, E_NO_METHOD_CALL, None)?;
+                let constant = match arg.k {
+                    ExpKind::Const => Some(self.actvar[arg.info() as usize].k),
+                    _ => self.exp2const(&arg),
+                };
+                let value = match constant {
+                    Some(Constant::Nil) => Value::Nil,
+                    Some(Constant::True) => Value::Bool(true),
+                    Some(Constant::False) => Value::Bool(false),
+                    Some(Constant::Int(number)) => Value::Int(number),
+                    Some(Constant::Float(number)) => Value::Float(number),
+                    Some(Constant::Str(id)) => Value::Str(self.str_bytes(id).to_vec()),
+                    _ => {
+                        return Err(self.syntax_error("unexpected argument type in constexpr_call"));
+                    }
+                };
+                args.push(value);
+                if !self.testnext(ch(b',')) {
+                    break;
+                }
+            }
+        }
+        self.check_match(ch(b')'), ch(b'('), line)?;
+        let result = crate::constexpr::call(library, name, &args)
+            .map_err(|message| Error::Syntax(format!("{line}: {message}")))?;
+        *v = match result {
+            Value::Nil => ExpDesc::new(ExpKind::Nil, 0),
+            Value::Bool(true) => ExpDesc::new(ExpKind::True, 0),
+            Value::Bool(false) => ExpDesc::new(ExpKind::False, 0),
+            Value::Int(number) => {
+                let mut e = ExpDesc::new(ExpKind::KInt, 0);
+                e.set_ival(number);
+                e
+            }
+            Value::Float(number) => {
+                let mut e = ExpDesc::new(ExpKind::KFlt, 0);
+                e.set_nval(number);
+                e
+            }
+            Value::Str(bytes) => ExpDesc::string(self.intern(&bytes)),
+        };
+        Ok(())
+    }
+
+    fn hint_to_string(&self, hint: &TypeHint) -> String {
+        if hint.empty() {
+            return "never".into();
+        }
+        let mut text = String::new();
+        if hint.is_nullable() {
+            if hint.descs[1].ty == ValType::None {
+                return value_type_name(ValType::Null).into();
+            }
+            text.push('?');
+        }
+        let parts: Vec<String> = hint
+            .descs
+            .iter()
+            .filter(|desc| desc.ty != ValType::None && desc.ty != ValType::Null)
+            .map(|desc| self.desc_to_string(desc))
+            .collect();
+        text.push_str(&parts.join("|"));
+        text
+    }
+
+    fn desc_to_string(&self, desc: &TypeDesc) -> String {
+        let hint_text = |id: HintId| self.hint_to_string(self.types.get(id));
+        if desc.ty == ValType::Table && desc.nfields() != TDN_NOINFO {
+            let fields: Vec<String> = (0..desc.nfields() as usize)
+                .map(|index| {
+                    format!(
+                        "{}: {}",
+                        String::from_utf8_lossy(self.str_bytes(desc.names[index])),
+                        hint_text(desc.hints[index])
+                    )
+                })
+                .collect();
+            return format!("{{{}}}", fields.join(", "));
+        }
+        let mut text = value_type_name(desc.ty).to_string();
+        if desc.ty == ValType::Func {
+            if desc.nparam != TDN_NOINFO {
+                let params: Vec<String> = desc
+                    .params
+                    .iter()
+                    .take(desc.nparam as usize)
+                    .map(|id| hint_text(*id))
+                    .collect();
+                text.push_str(&format!("({})", params.join(", ")));
+            }
+            if desc.nret != TDN_NOINFO {
+                text.push(':');
+                if desc.nparam != TDN_NOINFO {
+                    text.push(' ');
+                }
+                let returns: Vec<String> = desc
+                    .returns
+                    .iter()
+                    .take(desc.nret as usize)
+                    .map(|id| id.map_or_else(|| "never".to_string(), hint_text))
+                    .collect();
+                match returns.len() {
+                    0 => text.push_str("void"),
+                    1 => text.push_str(&returns[0]),
+                    _ => text.push_str(&format!("({})", returns.join(", "))),
+                }
+            }
+        }
+        text
     }
 
     fn enumexp(&mut self, v: &mut ExpDesc, varname: StrId) -> Result<()> {
