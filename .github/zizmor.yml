@@ -1,4 +1,7 @@
 rules:
+  github-env:
+    ignore:
+      - action.yml
   dangerous-triggers:
     ignore:
       - beta.yml

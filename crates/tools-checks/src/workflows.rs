@@ -38,25 +38,27 @@ fn report(problems: &[String]) -> Result<(), String> {
 pub fn lint(files: &[String]) -> Result<(), String> {
     let labels = self_hosted_labels()?;
     let mut problems = Vec::new();
-    let mut has_workflow = false;
+    let mut has_automation = false;
 
     for file in files {
         let text = repo::read(&repo::path(&[file]))?;
         problems.extend(yaml_format::problems(file, &text));
 
         if file.starts_with(".github/workflows/") {
-            has_workflow = true;
             problems.extend(workflow_lint::lint(file, &text, &labels));
         }
+
+        has_automation |=
+            file.starts_with(".github/workflows/") || file.starts_with(".github/actions/");
     }
 
     report(&problems)?;
 
-    if has_workflow {
+    if has_automation {
         repo::run(
             &repo::path(&[]),
             "zizmor",
-            &strings(&["--offline", "--quiet", ".github/workflows"]),
+            &strings(&["--offline", "--quiet", ".github/workflows", ".github/actions"]),
         )?;
     }
 

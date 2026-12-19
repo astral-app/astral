@@ -37,6 +37,33 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: mac-tools-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-${{ github.sha }}
+          restore-keys: |
+            mac-tools-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-
+            mac-tools-
+
+      - name: Fetch crates, retrying a stalled git clone
+        env:
+          CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+          CARGO_NET_RETRY: "10"
+          CARGO_HTTP_TIMEOUT: "120"
+        run: |
+          for attempt in 1 2 3; do
+            if timeout 600 cargo fetch --locked --target "$TARGET"; then
+              exit 0
+            fi
+            echo "::warning::cargo fetch attempt $attempt failed"
+            sleep $((attempt * 20))
+          done
+          exit 1
+
       - name: Install lld and the macOS SDK
         run: |
           sudo apt-get update -qq
@@ -68,7 +95,7 @@ jobs:
 
       - name: Build astral and astral-dev
         run: |
-          cargo build --profile author-tools --locked -p astral-tools --bins --target "$TARGET"
+          cargo build --profile author-tools --locked --offline -p astral-tools --bins --target "$TARGET"
           mkdir -p dist
           tar -czf "dist/astral-dev-${TARGET}.tgz" -C "target/${TARGET}/author-tools" astral astral-dev
 
