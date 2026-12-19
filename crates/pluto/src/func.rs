@@ -79,6 +79,7 @@ pub struct BlockCnt {
     pub insidetbc: bool,
     pub var_override_th: Option<HintId>,
     pub var_override_vidx: u16,
+    pub export_symbols: Vec<StrId>,
 }
 
 #[derive(Clone, Copy, Debug)]

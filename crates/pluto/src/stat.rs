@@ -15,8 +15,9 @@ use crate::{Error, Result};
 
 impl Parser<'_> {
     pub fn statlist(&mut self, mut prop: Option<&mut Prop>) -> Result<()> {
+        let mut ret = false;
         while !self.block_follow(true) {
-            let ret = self.t.token == TK_RETURN;
+            ret = self.t.token == TK_RETURN;
             let mut local = Prop::default();
             self.statement(Some(&mut local))?;
             if let Some(prop) = prop.as_deref_mut()
@@ -34,7 +35,37 @@ impl Parser<'_> {
                 break;
             }
         }
-        Ok(())
+        if self.fs_ref().block().export_symbols.is_empty() {
+            return Ok(());
+        }
+        if ret {
+            self.prev();
+            return Err(self.syntax_error("'export' used but body already returns something"));
+        }
+        self.return_exports()
+    }
+
+    fn return_exports(&mut self) -> Result<()> {
+        let symbols = std::mem::take(&mut self.fs().block_mut().export_symbols);
+        let mut table = ExpDesc::default();
+        self.new_symbol_table(&mut table, &symbols)?;
+        let mut tablib = ExpDesc::default();
+        let name = self.intern(b"table");
+        self.build_var(name, &mut tablib, false)?;
+        self.exp2anyregup(&mut tablib)?;
+        let mut key = ExpDesc::string(self.intern(b"freeze"));
+        self.indexed(&mut tablib, &mut key)?;
+        self.exp2nextreg(&mut tablib)?;
+        let mut cond = tablib;
+        self.go_if_true(&mut cond)?;
+        let base = tablib.reg();
+        self.code_abc_k(OP_MOVE, base + 1, table.reg(), 0, 0)?;
+        self.code_abc_k(OP_CALL, base, 2, 1, 0)?;
+        let line = self.line_number();
+        self.fix_line(line);
+        self.patch_to_here(cond.f)?;
+        let reg = self.exp2anyreg(&mut table)?;
+        self.ret(reg, 1)
     }
 
     pub fn cond(&mut self, for_while_loop: bool) -> Result<i32> {
@@ -621,7 +652,28 @@ impl Parser<'_> {
         self.const_expr(&mut discarded)
     }
 
-    fn localfunc(&mut self) -> Result<()> {
+    fn exportstat(&mut self) -> Result<()> {
+        self.next();
+        let name_position = |parser: &mut Self| -> Result<()> {
+            let name = parser.str_checkname(0)?;
+            parser.fs().block_mut().export_symbols.push(name);
+            parser.prev();
+            Ok(())
+        };
+        if self.testnext(TK_FUNCTION) {
+            name_position(self)?;
+            return self.localfunc(true);
+        }
+        if self.t.token == TK_CLASS || self.t.token == TK_PCLASS {
+            self.next();
+            name_position(self)?;
+            return self.localclass(true);
+        }
+        name_position(self)?;
+        self.localstat(true)
+    }
+
+    fn localfunc(&mut self, exported: bool) -> Result<()> {
         let fvar = i32::from(self.fs_ref().nactvar);
         let name = self.str_checkname(N_OVERRIDABLE)?;
         self.new_localvar(name, None);
@@ -634,6 +686,9 @@ impl Parser<'_> {
         let mut hint = self.types.get(prop).clone();
         self.types.emplace(&mut hint, funcdesc);
         self.types.hints[prop] = hint;
+        if exported {
+            self.local_vardesc_mut(fvar).kind = RDKCONST;
+        }
         let pidx = self.local_vardesc(fvar).pidx as usize;
         let pc = self.fs_ref().pc;
         self.fs().f.locvars[pidx].startpc = pc;
@@ -848,6 +903,10 @@ impl Parser<'_> {
         self.check_match(TK_END, TK_ENUM, line_begin)
     }
 
+    fn localclass(&mut self, _exported: bool) -> Result<()> {
+        Err(Error::Unsupported("class"))
+    }
+
     fn usestat(&mut self) -> Result<()> {
         let is_annotation = self.t.token == TK_USEANN;
         let line = self.t.line;
@@ -1014,7 +1073,7 @@ impl Parser<'_> {
         self.rest_destructuring(pairs)
     }
 
-    fn localstat(&mut self) -> Result<()> {
+    fn localstat(&mut self, exported: bool) -> Result<()> {
         if self.t.token == ch(b'{') {
             return self.destructuring();
         }
@@ -1029,7 +1088,11 @@ impl Parser<'_> {
             let vname = self.str_checkname(N_OVERRIDABLE)?;
             let hint = self.get_type_hint()?;
             vidx = self.new_varkind(vname, VDKREG, Some(hint), false);
-            let kind = self.get_var_attribute(defkind)?;
+            let kind = if exported {
+                RDKCONST
+            } else {
+                self.get_var_attribute(defkind)?
+            };
             self.local_vardesc_mut(vidx).kind = kind;
             if kind == RDKTOCLOSE {
                 if toclose != -1 {
@@ -1255,14 +1318,14 @@ impl Parser<'_> {
             TK_LOCAL => {
                 self.next();
                 if self.testnext(TK_FUNCTION) {
-                    self.localfunc()?;
+                    self.localfunc(false)?;
                 } else if self.t.token == TK_CLASS || self.t.token == TK_PCLASS {
                     return Err(Error::Unsupported("class"));
                 } else {
-                    self.localstat()?;
+                    self.localstat(false)?;
                 }
             }
-            TK_EXPORT | TK_PEXPORT => return Err(Error::Unsupported("export")),
+            TK_EXPORT | TK_PEXPORT => self.exportstat()?,
             TK_GLOBAL => self.globalstatfunc(line)?,
             TK_DBCOLON => {
                 self.next();

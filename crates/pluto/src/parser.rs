@@ -790,6 +790,7 @@ impl<'s> Parser<'s> {
             insidetbc,
             var_override_th: None,
             var_override_vidx: 0,
+            export_symbols: Vec::new(),
         });
         id
     }
