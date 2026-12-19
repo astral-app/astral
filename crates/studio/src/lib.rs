@@ -908,6 +908,8 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
         #[cfg(feature = "preview")]
         "phone_bridge" => phone::bridge(input),
         #[cfg(feature = "preview")]
+        "phone_keyboard" => phone::keyboard(input),
+        #[cfg(feature = "preview")]
         "phone_why" => phone::why(input),
         #[cfg(feature = "preview")]
         "phone_event" => phone::event(input),

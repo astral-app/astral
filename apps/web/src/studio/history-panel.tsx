@@ -2,6 +2,9 @@ import { For, Show, createMemo, createSignal, onSettled } from 'solid-js';
 
 import type { Session } from './session';
 
+import { callText } from './activity';
+import { type RecentFrame, callsOfFrame, frameAge } from './sim/frame-scrub';
+
 import { Button } from '~/ui';
 import {
 	type Moment,
@@ -41,6 +44,10 @@ export function HistoryPanel(props: { session: Session; title: string }) {
 			return;
 		}
 
+		if (scrubbed() === null) {
+			setRecent(control.phone.recentFrames());
+		}
+
 		const known = moments();
 		const last = known.at(-1)?.id ?? 0;
 		const listed = await control.journal(Math.max(0, last - 1)).catch(() => null);
@@ -57,6 +64,7 @@ export function HistoryPanel(props: { session: Session; title: string }) {
 	let looking = 0;
 
 	async function look(moment: Moment) {
+		setScrubbed(null);
 		looking += 1;
 		const asked = looking;
 
@@ -68,17 +76,27 @@ export function HistoryPanel(props: { session: Session; title: string }) {
 		}
 	}
 
-	const chosenIndex = () => moments().findIndex((moment) => moment.id === chosen());
+	const [recent, setRecent] = createSignal<RecentFrame[]>([]);
+	const [scrubbed, setScrubbed] = createSignal<number | null>(null);
+	const scrubbedCalls = createMemo(() => {
+		const index = scrubbed();
+
+		return index === null ? [] : callsOfFrame(recent(), index, control.activity.entries);
+	});
 
 	function scrub(index: number) {
-		const moment = moments()[index];
+		const frame = recent()[index];
 
-		if (moment) {
-			void look(moment);
+		if (frame) {
+			setChosen(null);
+			setPast(null);
+			setScrubbed(index);
+			control.phone.recall(frame.frame);
 		}
 	}
 
 	function leave() {
+		setScrubbed(null);
 		setChosen(null);
 		setPast(null);
 		control.phone.recall(null);
@@ -106,7 +124,7 @@ export function HistoryPanel(props: { session: Session; title: string }) {
 		<div class='history-panel'>
 			<div class='console-row'>
 				<Show
-					when={shown()}
+					when={shown() || scrubbed() !== null}
 					fallback={<span class='console-muted'>Pick a moment to see its screen.</span>}
 				>
 					<Button size='sm' onClick={leave}>
@@ -144,22 +162,37 @@ export function HistoryPanel(props: { session: Session; title: string }) {
 					Save as test
 				</button>
 			</div>
-			<Show when={moments().length > 1}>
+			<Show when={recent().length > 1}>
 				<label class='history-scrubber'>
-					<span class='console-muted'>Scrub</span>
+					<span class='console-muted'>Last 10 s</span>
 					<input
 						type='range'
 						min={0}
-						max={moments().length - 1}
+						max={recent().length - 1}
 						step={1}
-						value={chosenIndex() < 0 ? moments().length - 1 : chosenIndex()}
-						aria-label='Moment shown on the phone'
+						value={scrubbed() ?? recent().length - 1}
+						aria-label='Frame shown on the phone'
 						onInput={(event) => scrub(event.currentTarget.valueAsNumber)}
 					/>
 					<span class='console-muted'>
-						{chosenIndex() < 0 ? 'now' : `${chosenIndex() + 1} / ${moments().length}`}
+						{scrubbed() === null ? 'now' : frameAge(recent(), scrubbed() ?? 0)}
 					</span>
 				</label>
+				<Show when={scrubbed() !== null}>
+					<div class='history-moment chosen'>
+						<For
+							each={scrubbedCalls()}
+							fallback={<div class='timeline-entry console-muted'>No Lua calls in this frame.</div>}
+						>
+							{(call) => (
+								<div class='timeline-entry'>
+									<span class='timeline-kind timeline-call'>call</span>
+									<code>{callText(call)}</code>
+								</div>
+							)}
+						</For>
+					</div>
+				</Show>
 			</Show>
 			<For
 				each={newestFirst()}

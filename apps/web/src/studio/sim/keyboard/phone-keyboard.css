@@ -1,0 +1,142 @@
+.phone-keyboard {
+	grid-area: 1 / 1;
+	align-self: end;
+	position: relative;
+	z-index: 40;
+	display: flex;
+	flex-direction: column;
+	background: #2c2c2e;
+	padding-bottom: 34px;
+	font-family: -apple-system, 'SF Pro Text', system-ui, sans-serif;
+	touch-action: none;
+	user-select: none;
+}
+
+.phone-keyboard-android {
+	background: #1f1f1f;
+	padding-bottom: 24px;
+	font-family: Roboto, system-ui, sans-serif;
+}
+
+.phone-keyboard-suggestions {
+	display: flex;
+	align-items: stretch;
+	flex: none;
+}
+
+.phone-keyboard-suggestion {
+	flex: 1;
+	border: 0;
+	background: none;
+	color: #fff;
+	font-size: 16px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.phone-keyboard-suggestion + .phone-keyboard-suggestion {
+	border-left: 1px solid rgb(255 255 255 / 0.15);
+}
+
+.phone-keyboard-ios .phone-keyboard-suggestion.best {
+	background: rgb(255 255 255 / 0.12);
+	border-radius: 6px;
+}
+
+.phone-keyboard-android .phone-keyboard-suggestion {
+	order: 0;
+}
+
+.phone-keyboard-android .phone-keyboard-suggestion.best {
+	order: 1;
+	font-weight: 700;
+}
+
+.phone-keyboard-android .phone-keyboard-suggestion:first-child {
+	order: 2;
+}
+
+.phone-keyboard-keys {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 11px;
+	padding: 6px 3px 4px;
+}
+
+.phone-keyboard-emoji {
+	display: grid;
+	flex: 1;
+	grid-template-columns: repeat(8, 1fr);
+	overflow-y: auto;
+	padding: 4px;
+}
+
+.phone-keyboard-emoji + .phone-keyboard-keys {
+	flex: none;
+	height: 52px;
+}
+
+.phone-keyboard-emoji-key {
+	border: 0;
+	background: none;
+	font-size: 28px;
+	cursor: pointer;
+}
+
+.phone-keyboard-row {
+	display: flex;
+	flex: 1;
+	gap: 6px;
+}
+
+.phone-keyboard-key {
+	flex: 1;
+	min-width: 0;
+	border: 0;
+	border-radius: 5px;
+	background: #6b6b6e;
+	box-shadow: 0 1px 0 rgb(0 0 0 / 0.35);
+	color: #fff;
+	font-size: 22px;
+	cursor: pointer;
+}
+
+.phone-keyboard-android .phone-keyboard-key {
+	border-radius: 8px;
+	background: #3c3c3c;
+	box-shadow: none;
+}
+
+.phone-keyboard-key:not(.key-char) {
+	background: #464648;
+	font-size: 15px;
+}
+
+.phone-keyboard-android .phone-keyboard-key:not(.key-char) {
+	background: #2a2a2a;
+}
+
+.phone-keyboard-key.key-return {
+	background: #0a84ff;
+}
+
+.phone-keyboard-android .phone-keyboard-key.key-return {
+	background: #a8c7fa;
+	color: #062e6f;
+}
+
+.phone-keyboard-key.active {
+	background: #fff;
+	color: #000;
+}
+
+.phone-keyboard-key.locked {
+	text-decoration: underline;
+}
+
+.phone-keyboard-key:active {
+	filter: brightness(1.4);
+}

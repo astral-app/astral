@@ -2541,3 +2541,23 @@ fn the_default_scene_offers_a_voice_channel_to_join() {
         .act_as(&json!({ "kind": "speak", "user": SOL, "speaking": true }))
         .expect("sol speaks");
 }
+
+#[test]
+fn the_keyboard_lifts_the_composer_by_its_height() {
+    let mut run = start(None, "usual");
+    assert_eq!(
+        find_props(&run, "keyboard-slot", "height").as_f64(),
+        Some(0.0)
+    );
+
+    run.simulator.set_keyboard(336.0);
+    run.tick();
+    assert_eq!(find_props(&run, "keyboard-slot", "height"), json!(312.0));
+
+    run.simulator.set_keyboard(0.0);
+    run.tick();
+    assert_eq!(
+        find_props(&run, "keyboard-slot", "height").as_f64(),
+        Some(0.0)
+    );
+}

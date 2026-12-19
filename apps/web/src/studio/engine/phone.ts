@@ -1,3 +1,4 @@
+import { type RecentFrame, keepRecent } from '~/studio/sim/frame-scrub';
 import type { JsonValue } from '~/server/sync';
 
 import { cell } from '~/studio/cell';
@@ -148,6 +149,7 @@ export class SimulatedPhone {
 		this.worker = undefined;
 		this.#on.set(false);
 		this.#past.set(null);
+		this.#recent = [];
 		clearTimeout(this.watch);
 
 		for (const { reject } of this.pending.values()) {
@@ -166,6 +168,8 @@ export class SimulatedPhone {
 		if (this.past && TOUCHES.has(happened.kind)) {
 			return Promise.resolve(false);
 		}
+
+		this.inputs.forEach((listener) => listener(happened));
 
 		return this.tool<boolean>('phone_event', happened).catch(() => false);
 	}
@@ -307,6 +311,10 @@ export class SimulatedPhone {
 		switch (message.event) {
 			case 'frames':
 				for (const frame of message.frames) {
+					this.#recent = keepRecent(this.#recent, {
+						at: performance.now(),
+						frame: frame as unknown as PhoneFrame,
+					});
 					this.#frame.set(frame as unknown as PhoneFrame);
 					this.frames.forEach((show) => show(frame as unknown as PhoneFrame));
 				}
@@ -334,6 +342,24 @@ export class SimulatedPhone {
 	}
 
 	private frames = new Set<(frame: PhoneFrame) => void>();
+	#recent: RecentFrame[] = [];
+
+	/** @returns The frames drawn in the last ten seconds, oldest first, with when each arrived. */
+	recentFrames(): RecentFrame[] {
+		return [...this.#recent];
+	}
+	private inputs = new Set<(happened: Happened) => void>();
+
+	/**
+	 * Listens to everything the renderer tells the phone: touches, typing and the studio's own asks.
+	 * @param listener Receives each input.
+	 * @returns A function that stops listening.
+	 */
+	onInput(listener: (happened: Happened) => void): () => void {
+		this.inputs.add(listener);
+
+		return () => this.inputs.delete(listener);
+	}
 
 	/**
 	 * Listens to every frame the phone draws, including ones replaced at once.
