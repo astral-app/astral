@@ -82,7 +82,7 @@ unsafe fn luaL_loadbufferx(
     }
     let desugared = astral_lua::fn_keyword::desugar(source);
 
-    unsafe {
+    let status = unsafe {
         pluto_loadbufferx(
             state,
             desugared.as_ptr().cast(),
@@ -90,6 +90,27 @@ unsafe fn luaL_loadbufferx(
             name,
             mode,
         )
+    };
+
+    if status != 0 && matches!(desugared, std::borrow::Cow::Owned(_)) {
+        unsafe { restore_error(state, source) };
+    }
+
+    status
+}
+
+unsafe fn restore_error(state: State, source: &[u8]) {
+    let mut length = 0;
+    let text = unsafe { lua_tolstring(state, -1, &mut length) };
+    if text.is_null() {
+        return;
+    }
+    let message = unsafe { core::slice::from_raw_parts(text.cast::<u8>(), length) };
+    let restored =
+        astral_lua::fn_keyword::restore_message(&String::from_utf8_lossy(message), source);
+    unsafe {
+        lua_settop(state, -2);
+        lua_pushlstring(state, restored.as_ptr().cast(), restored.len());
     }
 }
 

@@ -251,7 +251,7 @@ pub unsafe fn luaL_loadbufferx(
     let desugared = crate::fn_keyword::desugar(source);
     crate::unavailable_libraries::keep_linked();
 
-    unsafe {
+    let status = unsafe {
         pluto_loadbufferx(
             state,
             desugared.as_ptr().cast(),
@@ -259,5 +259,28 @@ pub unsafe fn luaL_loadbufferx(
             name,
             mode,
         )
+    };
+
+    if status != OK && matches!(desugared, std::borrow::Cow::Owned(_)) {
+        unsafe { restore_error(state, source) };
+    }
+
+    status
+}
+
+/// # Safety
+///
+/// `state` must hold the error message of a failed load at the top of its stack.
+unsafe fn restore_error(state: *mut LuaState, source: &[u8]) {
+    let mut length = 0;
+    let text = unsafe { lua_tolstring(state, -1, &mut length) };
+    if text.is_null() {
+        return;
+    }
+    let message = unsafe { core::slice::from_raw_parts(text.cast::<u8>(), length) };
+    let restored = crate::fn_keyword::restore_message(&String::from_utf8_lossy(message), source);
+    unsafe {
+        lua_settop(state, -2);
+        lua_pushlstring(state, restored.as_ptr().cast(), restored.len());
     }
 }
