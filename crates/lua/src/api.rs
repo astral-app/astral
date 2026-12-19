@@ -78,6 +78,7 @@ unsafe extern "C" {
     pub fn lua_rawgeti(state: *mut LuaState, index: c_int, position: Integer) -> c_int;
     pub fn lua_rawseti(state: *mut LuaState, index: c_int, position: Integer);
     pub fn lua_gettop(state: *mut LuaState) -> c_int;
+    pub fn lua_topointer(state: *mut LuaState, index: c_int) -> *const c_void;
     pub fn lua_rotate(state: *mut LuaState, index: c_int, count: c_int);
     pub fn lua_copy(state: *mut LuaState, from: c_int, to: c_int);
     pub fn lua_isstring(state: *mut LuaState, index: c_int) -> c_int;
@@ -178,6 +179,7 @@ pub unsafe fn pcall(state: *mut LuaState, arguments: c_int, results: c_int) -> c
 
 pub const TNONE: c_int = -1;
 pub const TLIGHTUSERDATA: c_int = 2;
+pub const TUSERDATA: c_int = 7;
 pub const TFUNCTION: c_int = 6;
 pub const NOREF: c_int = -2;
 pub const REFNIL: c_int = -1;

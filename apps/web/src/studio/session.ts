@@ -54,6 +54,7 @@ export type ConsoleTab =
 	| 'events'
 	| 'timers'
 	| 'calls'
+	| 'bridge'
 	| 'tests'
 	| 'debug'
 	| 'profile';

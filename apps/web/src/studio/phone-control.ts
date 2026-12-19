@@ -1,3 +1,4 @@
+import type { BridgeCall } from './debugging/bridge-calls';
 import type { JsonObject, JsonValue } from '~/server/sync';
 import type { CloudProfile } from './workspace/cloud';
 
@@ -288,6 +289,15 @@ export class PhoneControl {
 	}
 
 	/**
+	 * The requests core made to the phone's platform side after a call already seen.
+	 * @param after The id of the last call seen, 0 for all that are kept.
+	 * @returns The calls, oldest first.
+	 */
+	async bridgeCalls(after: number): Promise<BridgeCall[]> {
+		return this.phone.tool<BridgeCall[]>('phone_bridge', { after });
+	}
+
+	/**
 	 * Shows the screen as it was at a moment.
 	 * @param moment The moment.
 	 * @returns The screen and how it changed, or null when it is forgotten.
@@ -360,12 +370,13 @@ export class PhoneControl {
 	}
 
 	/**
-	 * Asks core's instruments: `start` begins sampling the stack, counting lines and following each heap, `stop` returns what they found.
+	 * Asks core's instruments: `start` begins sampling the stack, counting lines and following each heap, `stop` returns what they found, `heap` walks one addon's Lua heap.
 	 * @param command The command.
+	 * @param plugin The addon a `heap` snapshot walks.
 	 * @returns Its answer.
 	 */
-	async instrument<T>(command: 'start' | 'stop'): Promise<T> {
-		const { body } = await this.phone.dev('POST', '/instrument', { command });
+	async instrument<T>(command: 'start' | 'stop' | 'heap', plugin?: string): Promise<T> {
+		const { body } = await this.phone.dev('POST', '/instrument', { command, plugin: plugin ?? '' });
 
 		return body as T;
 	}

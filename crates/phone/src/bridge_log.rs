@@ -1,0 +1,90 @@
+use std::collections::VecDeque;
+use std::fmt::{self, Write};
+
+use astral_core::app::host::Reply;
+use serde_json::{Value, json};
+
+const KEPT_CALLS: usize = 500;
+const DETAIL_CHARS: usize = 240;
+const ELLIPSIS: char = '…';
+
+struct Bounded {
+    text: String,
+    full: bool,
+}
+
+impl Write for Bounded {
+    fn write_str(&mut self, part: &str) -> fmt::Result {
+        for character in part.chars() {
+            if self.text.chars().count() >= DETAIL_CHARS {
+                self.full = true;
+                return Err(fmt::Error);
+            }
+            self.text.push(character);
+        }
+
+        Ok(())
+    }
+}
+
+pub fn bounded_debug(value: &impl fmt::Debug) -> String {
+    let mut written = Bounded {
+        text: String::new(),
+        full: false,
+    };
+    let _ = write!(written, "{value:?}");
+
+    if written.full {
+        written.text.push(ELLIPSIS);
+    }
+
+    written.text
+}
+
+pub fn method_of(detail: &str) -> &str {
+    detail
+        .split(|character: char| !character.is_ascii_alphanumeric() && character != '_')
+        .next()
+        .unwrap_or_default()
+}
+
+pub fn reply_text(reply: &Reply) -> String {
+    match reply {
+        Reply::Done => "done".into(),
+        Reply::Flag(flag) => flag.to_string(),
+        Reply::Text(Some(text)) => format!("text, {} bytes", text.len()),
+        Reply::Text(None) | Reply::Bytes(None) => "nothing".into(),
+        Reply::Bytes(Some(bytes)) => format!("{} bytes", bytes.len()),
+        Reply::Unsupported => "unsupported".into(),
+    }
+}
+
+#[derive(Default)]
+pub struct BridgeLog {
+    calls: VecDeque<Value>,
+    next: u64,
+}
+
+impl BridgeLog {
+    pub fn record(&mut self, detail: String, reply: &Reply) {
+        self.next += 1;
+        self.calls.push_back(json!({
+            "id": self.next,
+            "method": method_of(&detail),
+            "detail": detail,
+            "reply": reply_text(reply),
+        }));
+
+        if self.calls.len() > KEPT_CALLS {
+            self.calls.pop_front();
+        }
+    }
+
+    pub fn after(&self, after: u64) -> Vec<Value> {
+        self.calls
+            .iter()
+            .filter(|call| call["id"].as_u64().is_some_and(|id| id > after))
+            .cloned()
+            .collect()
+    }
+}

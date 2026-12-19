@@ -41,6 +41,7 @@ struct State {
     presses: Vec<QueuedPress>,
     inbound: Vec<String>,
     early: Vec<Early>,
+    calls: crate::bridge_log::BridgeLog,
 }
 
 pub struct PhoneBridge {
@@ -93,6 +94,10 @@ impl PhoneBridge {
 
     pub fn take_delivered(&self) -> Vec<Vec<u8>> {
         std::mem::take(&mut self.state().delivered)
+    }
+
+    pub fn calls_after(&self, after: u64) -> Vec<Value> {
+        self.state().calls.after(after)
     }
 
     pub fn take_effects(&self) -> Vec<Value> {
@@ -478,7 +483,10 @@ impl Bridge for PhoneBridge {
     }
 
     fn request(&self, request: Request) -> Reply {
-        self.answer(&request)
+        let detail = crate::bridge_log::bounded_debug(&request);
+        let reply = self.answer(&request);
+        self.state().calls.record(detail, &reply);
+        reply
     }
 
     fn log(&self, line: &str) {

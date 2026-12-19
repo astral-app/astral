@@ -373,6 +373,15 @@ fn observed_calls() -> Vec<ObservedCall> {
         .collect()
 }
 
+pub fn bridge(input: &str) -> Result<Value, String> {
+    let after = serde_json::from_str::<Value>(input)
+        .ok()
+        .and_then(|request| request["after"].as_u64())
+        .unwrap_or(0);
+
+    with_phone(|simulator| Value::Array(simulator.phone().bridge().calls_after(after)))
+}
+
 pub fn journal(input: &str) -> Result<Value, String> {
     let recall: Recall = parsed(input)?;
 
