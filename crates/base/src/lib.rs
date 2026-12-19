@@ -20,6 +20,7 @@ pub mod ids;
 pub mod image_cache;
 pub mod json_bounds;
 pub mod locale;
+pub mod locale_format;
 pub mod locate;
 pub mod log;
 pub mod os;

@@ -135,6 +135,16 @@ pub fn toml_key(text: &str, key: &str) -> Option<(usize, usize)> {
             let start = offset + indent + usize::from(candidate.starts_with('"'));
             return Some((start, start + key.len()));
         }
+
+        if trimmed
+            .strip_prefix('[')
+            .and_then(|rest| rest.strip_prefix(key))
+            .is_some_and(|rest| rest.starts_with(']'))
+        {
+            let start = offset + indent + 1;
+            return Some((start, start + key.len()));
+        }
+
         offset += line.len() + 1;
     }
 

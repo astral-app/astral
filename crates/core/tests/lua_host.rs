@@ -2404,6 +2404,26 @@ fn translations_resolve_signed_string_ids(work: &Path) {
     stop_host();
 }
 
+fn translations_pick_plural_forms_and_format_numbers(work: &Path) {
+    let root = work.join("plurals-host");
+    plugin(
+        &root,
+        "plurals",
+        &manifest("astral.plurals", &[]),
+        "local t = astral.i18n.t\nastral.state.seen = t('FILES', { count = 1 }) .. '|' .. t('FILES', { count = 4 }) .. '|' .. t('FILES') .. '|' .. astral.i18n.number(1234.5, { fraction = 1 }) .. '|' .. tostring(astral.i18n.date(0) ~= nil)\n",
+    );
+    write(
+        &root.join("plugins/plurals/i18n/en-US.toml"),
+        "[FILES]\none = '{count} file'\nother = '{count} files'\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+    assert_eq!(
+        eval("astral.plurals", "return astral.state.seen"),
+        "1 file|4 files|{count} files|1,234.5|true"
+    );
+    stop_host();
+}
+
 fn shared_modules(work: &Path) {
     let root = work.join("shared-host");
     plugin(
@@ -4966,6 +4986,7 @@ fn lua_host_scenarios() {
     unsigned_plugins_type_check_api_calls(&work);
     signed_bytecode_keeps_error_lines(&work);
     settings_schema_draws_the_page(&work);
+    translations_pick_plural_forms_and_format_numbers(&work);
     translations_resolve_signed_string_ids(&work);
     platform_names_the_running_platform(&work);
     revoked_permissions_take_effect_on_restart(&work);

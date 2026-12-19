@@ -218,12 +218,35 @@ fn truncate_codepoints(text: &str, limit: usize) -> String {
     text.chars().take(limit).collect()
 }
 
+pub const PLURAL_FALLBACK: &str = "other";
+
+fn plural_forms(key: &str, forms: &toml::Table) -> Vec<(String, String)> {
+    let mut strings: Vec<(String, String)> = forms
+        .iter()
+        .filter_map(|(category, value)| {
+            value
+                .as_str()
+                .map(|text| (format!("{key}.{category}"), text.to_owned()))
+        })
+        .collect();
+
+    if let Some(other) = forms.get(PLURAL_FALLBACK).and_then(toml::Value::as_str) {
+        strings.push((key.to_owned(), other.to_owned()));
+    }
+
+    strings
+}
+
 fn load_strings(path: &Path) -> BTreeMap<String, String> {
     read_table(path)
         .map(|table| {
             table
                 .into_iter()
-                .filter_map(|(key, value)| value.as_str().map(|text| (key, text.to_owned())))
+                .flat_map(|(key, value)| match value {
+                    toml::Value::String(text) => vec![(key, text)],
+                    toml::Value::Table(forms) => plural_forms(&key, &forms),
+                    _ => Vec::new(),
+                })
                 .collect()
         })
         .unwrap_or_default()

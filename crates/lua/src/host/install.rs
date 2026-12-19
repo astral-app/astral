@@ -119,6 +119,8 @@ entries! {
     register_lazy => ui::register_lazy,
     translate => ui::translate,
     translate_discord => ui::translate_discord,
+    i18n_number => ui::format_number,
+    i18n_date => ui::format_date,
     ui_theme => super::theme::theme,
     net_socket => super::sockets::open,
     events_tap => super::taps::tap,
@@ -331,6 +333,8 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
     lua.new_table();
     function(lua, plugin, "t", translate);
     function(lua, plugin, "discord", translate_discord);
+    function(lua, plugin, "number", i18n_number);
+    function(lua, plugin, "date", i18n_date);
     lua.push_str(&locale);
     lua.set_field(-2, "locale");
     push_languages(lua);
