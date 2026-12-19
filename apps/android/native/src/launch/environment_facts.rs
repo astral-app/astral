@@ -415,13 +415,6 @@ fn profile(env: &mut JNIEnv, context: &JObject) -> Result<String> {
     })
 }
 
-fn selinux_enforced(env: &mut JNIEnv) -> Result<bool> {
-    let class = env.find_class("android/os/SELinux")?;
-
-    env.call_static_method(&class, "isSELinuxEnforced", "()Z", &[])?
-        .z()
-}
-
 fn web_view(env: &mut JNIEnv) -> Result<String> {
     let package = env
         .call_static_method(
@@ -497,7 +490,6 @@ fn build_text(env: &mut JNIEnv, name: &str) -> Result<String> {
 
 fn device(env: &mut JNIEnv, context: &JObject) -> Value {
     json!({
-        "selinuxFallback": java::attempt(env, selinux_enforced).map_or(Value::Null, Value::Bool),
         "webView": java::attempt(env, web_view).unwrap_or_default(),
         "hostFeature": java::attempt(env, |env| host_feature(env, context)).unwrap_or_default(),
         "virtualHost": java::attempt(env, |env| virtual_host(env, context)).unwrap_or_default(),

@@ -155,10 +155,20 @@ fn custom_rom() -> String {
         .unwrap_or_default()
 }
 
+fn selinux_state(read: std::io::Result<String>) -> Option<bool> {
+    match read {
+        Ok(value) => match value.trim() {
+            "1" => Some(true),
+            "0" => Some(false),
+            _ => None,
+        },
+        Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => Some(true),
+        Err(_) => None,
+    }
+}
+
 fn selinux_enforcing() -> Option<bool> {
-    std::fs::read_to_string(SELINUX_ENFORCE)
-        .ok()
-        .map(|value| value.trim() == "1")
+    selinux_state(std::fs::read_to_string(SELINUX_ENFORCE))
 }
 
 fn emulator() -> Option<String> {
@@ -206,11 +216,7 @@ fn merge_device(device: &mut Map<String, Value>) {
         .or_else(emulator)
         .or(virtual_host.filter(|host| !host.is_empty()))
         .unwrap_or_default();
-    let selinux = selinux_enforcing().map_or_else(
-        || device.remove("selinuxFallback").unwrap_or(Value::Null),
-        Value::Bool,
-    );
-    device.remove("selinuxFallback");
+    let selinux = selinux_enforcing().map_or(Value::Null, Value::Bool);
 
     for (key, value) in [
         ("host", json!(host)),
@@ -347,4 +353,23 @@ pub fn merge(platform: &str) -> String {
     }
 
     facts.to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Error, ErrorKind};
+
+    use super::selinux_state;
+
+    #[test]
+    fn a_denied_read_means_enforcing() {
+        assert_eq!(
+            selinux_state(Err(Error::from(ErrorKind::PermissionDenied))),
+            Some(true)
+        );
+        assert_eq!(selinux_state(Ok("1\n".into())), Some(true));
+        assert_eq!(selinux_state(Ok("0".into())), Some(false));
+        assert_eq!(selinux_state(Ok(String::new())), None);
+        assert_eq!(selinux_state(Err(Error::from(ErrorKind::NotFound))), None);
+    }
 }
