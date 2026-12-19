@@ -6,6 +6,13 @@ use crate::host::api::{
 };
 use crate::host::regex;
 
+pub unsafe extern "C" fn desugar(state: *mut LuaState) -> c_int {
+    let source = unsafe { lua::to_bytes(state, 1) }.unwrap_or_default();
+    let desugared = crate::fn_keyword::desugar(source);
+    unsafe { lua::lua_pushlstring(state, desugared.as_ptr().cast(), desugared.len()) };
+    1
+}
+
 unsafe extern "C" fn regex_new(state: *mut LuaState) -> c_int {
     unsafe { guarded(state, regex::new) }
 }
@@ -73,5 +80,7 @@ pub unsafe fn install(state: *mut LuaState) {
     unsafe {
         install_regex(state);
         install_json(state, c"json");
+        lua::lua_pushcclosure(state, desugar, 0);
+        lua::lua_setglobal(state, c"native_desugar".as_ptr());
     }
 }

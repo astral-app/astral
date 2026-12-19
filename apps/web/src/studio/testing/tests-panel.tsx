@@ -4,10 +4,24 @@ import type { Session } from '~/studio/session';
 import { Button } from '~/ui';
 
 import { CrawlPanel } from './crawl-panel';
-import { runTests, type TestResult } from './run-tests';
+import { runTests, testCells, type Platform, type TestResult } from './run-tests';
 import { TEST_FILE, testStore } from './test-store';
 
 type TestsPanelProps = { session: Session; plugin: string };
+
+type Cell = { file: string; platform: Platform } | TestResult;
+
+function finished(cell: Cell): cell is TestResult {
+	return 'ok' in cell;
+}
+
+function cellState(cell: Cell): string {
+	if (!finished(cell)) {
+		return 'running';
+	}
+
+	return cell.ok ? 'passed' : 'failed';
+}
 
 /**
  * The plugin's test file and its results on iOS and Android, run in the browser's Pluto.
@@ -15,18 +29,21 @@ type TestsPanelProps = { session: Session; plugin: string };
  * @returns The panel.
  */
 export function TestsPanel(props: TestsPanelProps) {
-	const [results, setResults] = createSignal<TestResult[]>([]);
+	const [results, setResults] = createSignal<Cell[]>([]);
 	const [running, setRunning] = createSignal(false);
 
 	async function run() {
+		const files = {
+			'main.lua': props.session.source,
+			[TEST_FILE]: testStore.source(props.plugin),
+		};
+
 		setRunning(true);
+		setResults(testCells(files).map((cell) => ({ ...cell })));
 
 		try {
-			setResults(
-				await runTests({
-					'main.lua': props.session.source,
-					[TEST_FILE]: testStore.source(props.plugin),
-				}),
+			await runTests(files, (index, result) =>
+				setResults((cells) => cells.map((cell, at) => (at === index ? result : cell))),
 			);
 		} finally {
 			setRunning(false);
@@ -47,23 +64,29 @@ export function TestsPanel(props: TestsPanelProps) {
 				value={testStore.source(props.plugin)}
 				onInput={(event) => testStore.save(props.plugin, event.currentTarget.value)}
 			/>
-			<For each={results()}>
-				{(result) => (
-					<div class={['tests-result', { failed: !result.ok }]}>
-						<div class='console-row'>
-							<strong>{result.ok ? 'passed' : 'failed'}</strong>
-							<span>{result.platform}</span>
-							<span class='console-muted'>{Math.round(result.milliseconds)} ms</span>
+			<div class='tests-grid'>
+				<For each={results()}>
+					{(cell) => (
+						<div class={['tests-result', { failed: finished(cell) && !cell.ok, running: !finished(cell) }]}>
+							<div class='console-row'>
+								<strong>{cellState(cell)}</strong>
+								<span>{cell.platform}</span>
+								<Show when={finished(cell) && cell}>
+									{(done) => (
+										<span class='console-muted'>{Math.round(done().milliseconds)} ms</span>
+									)}
+								</Show>
+							</div>
+							<Show when={finished(cell) && cell.error}>
+								{(error) => <pre class='console-pre tests-error'>{error()}</pre>}
+							</Show>
+							<Show when={finished(cell) && cell.output.length > 0 && cell}>
+								{(done) => <pre class='console-pre'>{done().output.join('\n')}</pre>}
+							</Show>
 						</div>
-						<Show when={result.error}>
-							{(error) => <pre class='console-pre tests-error'>{error()}</pre>}
-						</Show>
-						<Show when={result.output.length > 0}>
-							<pre class='console-pre'>{result.output.join('\n')}</pre>
-						</Show>
-					</div>
-				)}
-			</For>
+					)}
+				</For>
+			</div>
 			<CrawlPanel session={props.session} />
 		</div>
 	);

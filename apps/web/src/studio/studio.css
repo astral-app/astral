@@ -841,6 +841,16 @@
 	resize: vertical;
 }
 
+.tests-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+	gap: 8px;
+}
+
+.tests-result {
+	min-width: 0;
+}
+
 .tests-result strong {
 	color: #23a55a;
 }
@@ -860,6 +870,10 @@
 	color: var(--accent);
 	font: 12px var(--font-mono);
 	cursor: pointer;
+}
+
+.tests-result.running strong {
+	color: var(--fg-muted);
 }
 
 .tests-result.failed strong,

@@ -145,6 +145,7 @@ local native = {
 	graphemes = code_points,
 	length = |text| -> #code_points(text),
 	truncate = truncate,
+	desugar = native_desugar,
 }
 
 local harness = assert(load(TEST_STANDALONE, "=standalone-harness"))
