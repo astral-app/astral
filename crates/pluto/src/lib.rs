@@ -10,6 +10,7 @@ mod lexer;
 mod listing;
 mod number;
 mod opcodes;
+mod optimize;
 mod parser;
 mod preprocessor;
 mod proto;
@@ -39,7 +40,11 @@ impl std::error::Error for Error {}
 
 pub type Result<T> = std::result::Result<T, Error>;
 
-fn parse(source: &[u8], chunkname: &str) -> Result<(strings::Strings, proto::Proto)> {
+fn parse(
+    source: &[u8],
+    chunkname: &str,
+    optimize: bool,
+) -> Result<(strings::Strings, proto::Proto)> {
     let mut strings = strings::Strings::default();
     let source_name = strings.intern(chunkname.as_bytes());
     let lexed = lexer::tokenize(source, &mut strings)?;
@@ -49,16 +54,29 @@ fn parse(source: &[u8], chunkname: &str) -> Result<(strings::Strings, proto::Pro
         .then(|| builtin::prelude(&mut strings, lexed.builtin_operators));
     let mut parser = parser::Parser::new(&mut strings, lexed.tokens, source_name);
     parser.prelude = prelude;
+    if optimize {
+        parser.optimizer = Some(optimize::Optimizer::new(&parser.tokens));
+    }
     let main = parser.mainfunc()?;
     Ok((strings, main))
 }
 
 pub fn compile(source: &[u8], chunkname: &str) -> Result<Vec<u8>> {
-    let (strings, main) = parse(source, chunkname)?;
+    let (strings, main) = parse(source, chunkname, false)?;
     Ok(dump::dump(&strings, &main))
 }
 
+pub fn compile_optimized(source: &[u8], chunkname: &str) -> Result<Vec<u8>> {
+    let (strings, main) = parse(source, chunkname, true)?;
+    Ok(dump::dump(&strings, &main))
+}
+
+pub fn listing_optimized(source: &[u8], chunkname: &str) -> Result<String> {
+    let (strings, main) = parse(source, chunkname, true)?;
+    Ok(listing::listing(&strings, &main))
+}
+
 pub fn listing(source: &[u8], chunkname: &str) -> Result<String> {
-    let (strings, main) = parse(source, chunkname)?;
+    let (strings, main) = parse(source, chunkname, false)?;
     Ok(listing::listing(&strings, &main))
 }

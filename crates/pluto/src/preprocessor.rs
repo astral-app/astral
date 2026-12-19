@@ -184,6 +184,9 @@ fn expand_call(tokens: &mut Vec<Token>, i: usize, definition: &Macro) -> Result<
     }
     let mut arguments: HashMap<StrId, Vec<Token>> = HashMap::new();
     for param in &definition.params {
+        if i >= tokens.len() {
+            break;
+        }
         tokens.remove(i);
         let mut collected = Vec::new();
         let (mut parens, mut curlys) = (0, 0);

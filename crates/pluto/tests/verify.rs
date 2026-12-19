@@ -52,3 +52,14 @@ fn rejects_out_of_range_constants() {
     corrupted[loadk + 3] = 0x40;
     assert!(astral_pluto::verify(&corrupted).is_err());
 }
+
+#[test]
+fn empty_chunk_compiles() {
+    let bytecode = astral_pluto::compile(b"", "=empty").unwrap();
+    assert_eq!(astral_pluto::verify(&bytecode), Ok(()));
+}
+
+#[test]
+fn unterminated_alias_call_is_an_error() {
+    assert!(astral_pluto::compile(b"$alias add(a, b) = a + b\nreturn add(1", "=alias").is_err());
+}

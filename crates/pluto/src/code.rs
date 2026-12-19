@@ -1440,6 +1440,25 @@ impl Parser<'_> {
         }
     }
 
+    fn loaded_string(&self, e: &ExpDesc) -> Option<StrId> {
+        let fs = self.fs_ref();
+        if self.optimizer.is_none()
+            || e.k != ExpKind::NonReloc
+            || e.info() != i32::from(fs.freereg) - 1
+            || fs.lasttarget >= fs.pc - 1
+        {
+            return None;
+        }
+        let instruction = fs.f.code[(fs.pc - 1) as usize];
+        if opcode(instruction) != OP_LOADK || arg_a(instruction) != e.info() {
+            return None;
+        }
+        match fs.f.k.get((instruction >> POS_BX) as usize) {
+            Some(Constant::Str(id)) => Some(*id),
+            _ => None,
+        }
+    }
+
     pub fn infix(&mut self, op: BinOpr, v: &mut ExpDesc) -> Result<()> {
         self.discharge_vars(v)?;
         match op {
@@ -1563,6 +1582,16 @@ impl Parser<'_> {
                 self.exp2reg(e2, e1.reg())?;
                 self.patch_to_here(e1.pc())?;
                 e1.k = ExpKind::NonReloc;
+            }
+            BinOpr::Concat
+                if e2.k == ExpKind::KStr
+                    && let Some(left) = self.loaded_string(e1) =>
+            {
+                let mut joined = self.str_bytes(left).to_vec();
+                joined.extend_from_slice(self.str_bytes(e2.strval()));
+                self.remove_last_instruction();
+                self.fs().freereg -= 1;
+                *e1 = ExpDesc::string(self.intern(&joined));
             }
             BinOpr::Concat => {
                 self.exp2nextreg(e2)?;
