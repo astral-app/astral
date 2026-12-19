@@ -1,0 +1,27 @@
+---
+source: crates/pluto/tests/listings.rs
+expression: "listing(\"local t = { 1, 2, x = 'y', [3] = true }\\nt.z = t.x .. '!'\\nreturn #t, t[1]\")"
+---
+function main (lines 0-0, 0 params, 3 slots, 1 upvalues, vararg)
+     1 VARARGPREP 0 0 0
+     2 NEWTABLE   0 2 2
+     3 EXTRAARG   0
+     4 LOADI      1 1
+     5 LOADI      2 2
+     6 SETFIELD   0 0 1k
+     7 SETI       0 3 2k
+     8 SETLIST    0 2 0
+     9 GETFIELD   1 0 0
+    10 LOADK      2 4
+    11 CONCAT     1 2 0
+    12 SETFIELD   0 3 1
+    13 LEN        1 0 0
+    14 GETI       2 0 1
+    15 RETURN     1 3 1
+    16 RETURN     1 1 1
+  k0 = "x"
+  k1 = "y"
+  k2 = true
+  k3 = "z"
+  k4 = "!"
+  u0 = _ENV (stack 0 kind 0)

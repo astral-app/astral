@@ -1,0 +1,22 @@
+---
+source: crates/pluto/tests/listings.rs
+expression: "listing(\"local t = { a = 1 }\\nlocal x = t?.a ?? 0\\nreturn x\")"
+---
+function main (lines 0-0, 0 params, 2 slots, 1 upvalues, vararg)
+     1 VARARGPREP 0 0 0
+     2 NEWTABLE   0 1 0
+     3 EXTRAARG   0
+     4 SETFIELD   0 0 1k
+     5 MOVE       1 0 0
+     6 TEST       1 255 0
+     7 JMP        1
+     8 GETFIELD   1 1 0
+     9 EQK        1 2 0
+    10 JMP        1
+    11 LOADI      1 0
+    12 RETURN     1 2 1
+    13 RETURN     2 1 1
+  k0 = "a"
+  k1 = 1
+  k2 = nil
+  u0 = _ENV (stack 0 kind 0)

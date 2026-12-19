@@ -1,0 +1,19 @@
+---
+source: crates/pluto/tests/listings.rs
+expression: "listing(\"local a, b = 1, 2.5\\nlocal c <const> = 10\\nreturn a + b * c - 3\")"
+---
+function main (lines 0-0, 0 params, 3 slots, 1 upvalues, vararg)
+     1 VARARGPREP 0 0 0
+     2 LOADI      0 1
+     3 LOADK      1 0
+     4 MULK       2 1 1
+     5 MMBINK     1 1 10
+     6 ADD        2 0 2
+     7 MMBIN      0 2 8
+     8 ADDI       2 2 124
+     9 MMBINI     2 130 9
+    10 RETURN     2 2 1
+    11 RETURN     2 1 1
+  k0 = 2.5
+  k1 = 10
+  u0 = _ENV (stack 0 kind 0)

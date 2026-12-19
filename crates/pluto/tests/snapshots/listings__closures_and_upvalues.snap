@@ -1,0 +1,26 @@
+---
+source: crates/pluto/tests/listings.rs
+expression: "listing(\"local count = 0\\nlocal function bump(by)\\n  count = count + (by or 1)\\n  return count\\nend\\nreturn bump(2)\")"
+---
+function main (lines 0-0, 0 params, 4 slots, 1 upvalues, vararg)
+     1 VARARGPREP 0 0 0
+     2 LOADI      0 0
+     3 CLOSURE    1 0
+     4 MOVE       2 1 0
+     5 LOADI      3 2
+     6 TAILCALL   2 2 1k
+     7 RETURN     2 0 1k
+     8 RETURN     2 1 1k
+  u0 = _ENV (stack 0 kind 0)
+function main.0 (lines 2-5, 1 params, 3 slots, 1 upvalues)
+     1 GETUPVAL   1 0 0
+     2 TESTSET    2 0 0k
+     3 JMP        1
+     4 LOADI      2 1
+     5 ADD        1 1 2
+     6 MMBIN      1 2 8
+     7 SETUPVAL   1 0 0
+     8 GETUPVAL   1 0 0
+     9 RETURN1    1 2 0
+    10 RETURN0    1 1 0
+  u0 = count (stack 0 kind 0)
