@@ -225,6 +225,17 @@ pub fn varint_at_path(bytes: &[u8], path: &[u32]) -> Option<u64> {
     last_field(message, *last, WIRE_TYPE_VARINT).map(|field| field.value)
 }
 
+pub fn string_at_path(bytes: &[u8], path: &[u32]) -> Option<String> {
+    let mut message = bytes;
+
+    for number in path {
+        let field = last_field(message, *number, WIRE_TYPE_LENGTH_DELIMITED)?;
+        message = &message[field.payload_start..field.payload_end];
+    }
+
+    std::str::from_utf8(message).ok().map(str::to_owned)
+}
+
 fn last_field(bytes: &[u8], number: u32, wire: u8) -> Option<Field> {
     let mut position = 0;
     let mut found = None;

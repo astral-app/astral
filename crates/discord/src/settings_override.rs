@@ -126,6 +126,14 @@ fn settings_proto<'a>(kind: &str, data: &'a mut Value) -> Option<(&'a mut Value,
     }
 }
 
+pub fn account_locale(kind: &str, data: &mut Value) -> Option<String> {
+    let (proto, _) = settings_proto(kind, data)?;
+    let bytes = decode_base64(proto.as_str()?)?;
+
+    crate::protobuf::string_at_path(&bytes, &crate::cache::LOCALE_PATH)
+        .filter(|locale| !locale.is_empty())
+}
+
 pub fn rewrite_event(kind: &str, data: &mut Value) -> bool {
     let Some((proto, full)) = settings_proto(kind, data) else {
         return false;
