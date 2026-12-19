@@ -2,8 +2,9 @@ use std::cell::Cell;
 
 use crate::load::Proto;
 use crate::op::*;
+use crate::table::Table;
 use crate::text::Str;
-use crate::value::{Closure, Value};
+use crate::value::{Closure, Upvalue, Value};
 use crate::vm::{self as arith, Vm, number_order, quick_arith};
 
 pub(crate) struct Ctx {
@@ -84,6 +85,17 @@ macro_rules! put {
         $vm.spare.write(value);
         $vm.spare_slot = $slot;
         become put_slow($vm, $ctx, $regs, $code, $length, 0, $next)
+    }};
+}
+
+macro_rules! put_from {
+    ($vm:expr, $ctx:expr, $regs:expr, $code:expr, $length:expr, $slot:expr, $source:expr, $next:expr) => {{
+        let source: &Value = $source;
+        if source.copy_scalar_into(register($regs, $slot)) {
+            next!($vm, $ctx, $regs, $code, $length, $next)
+        }
+        let value = source.duplicate();
+        put!($vm, $ctx, $regs, $code, $length, $slot, value, $next)
     }};
 }
 
@@ -345,7 +357,40 @@ fn op_getupval(
     let Some(cell) = closure(ctx).upvalues.get(arg_b(instruction)) else {
         return pc;
     };
-    let value = vm.upvalue_value(cell);
+    let source: *const Value = match unsafe { cell.try_borrow_unguarded() } {
+        Ok(Upvalue::Closed(value)) => value,
+        Ok(Upvalue::Open(thread, index)) if *thread == vm.current && *index < vm.stack.len() => unsafe {
+            vm.stack.as_ptr().add(*index)
+        },
+        _ => become op_getupval_slow(vm, ctx, regs, code, length, instruction, pc),
+    };
+    put_from!(
+        vm,
+        ctx,
+        regs,
+        code,
+        length,
+        arg_a(instruction),
+        unsafe { &*source },
+        pc + 1
+    )
+}
+
+#[inline(never)]
+#[cold]
+fn op_getupval_slow(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    length: usize,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let Some(cell) = closure(ctx).upvalues.get(arg_b(instruction)) else {
+        return pc;
+    };
+    let value = vm.upvalue_get(cell);
     put!(
         vm,
         ctx,
@@ -416,8 +461,8 @@ fn op_getfield(
         && same_string(stored, key)
         && !value.is_nil()
     {
-        let value = value.duplicate();
-        put!(
+        let value: &Value = unsafe { &*(value as *const Value) };
+        put_from!(
             vm,
             ctx,
             regs,
@@ -461,7 +506,64 @@ fn op_getfield_slow(
     )
 }
 
+#[inline(always)]
+fn method_of(
+    vm: &Vm,
+    table: &Table,
+    key: &Value,
+    hash: u64,
+    hint: &std::cell::Cell<u32>,
+) -> Option<*const Value> {
+    if let Some((stored, value, _)) = table.entry(hint.get() as usize)
+        && same_string(stored, key)
+        && !value.is_nil()
+    {
+        return Some(value);
+    }
+    if !table.surely_lacks_hash(hash) {
+        return None;
+    }
+    let meta = unsafe { table.meta.as_ref()?.try_borrow_unguarded() }.ok()?;
+    let (index_name, index_hash) = &vm.index_key;
+    let Value::Table(fallback) = meta.find_hashed(index_name, *index_hash)? else {
+        return None;
+    };
+    let fallback = unsafe { fallback.try_borrow_unguarded() }.ok()?;
+    fallback
+        .find_hinted(key, hash, hint)
+        .map(|value| value as *const Value)
+}
+
 fn op_self(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    length: usize,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let c = arg_c(instruction);
+    let object = register(regs, arg_b(instruction));
+    let (Some(key), Value::Table(table)) = (constant(ctx, c), &*object) else {
+        become op_self_slow(vm, ctx, regs, code, length, instruction, pc)
+    };
+    let Ok(table) = (unsafe { table.try_borrow_unguarded() }) else {
+        become op_self_slow(vm, ctx, regs, code, length, instruction, pc)
+    };
+    let Some(method) = method_of(vm, table, key, hash(ctx, c), hint(ctx, pc)) else {
+        become op_self_slow(vm, ctx, regs, code, length, instruction, pc)
+    };
+    let method = unsafe { (*method).duplicate() };
+    let object = object.duplicate();
+    let a = arg_a(instruction);
+    register(regs, a + 1).store(object);
+    put!(vm, ctx, regs, code, length, a, method, pc + 1)
+}
+
+#[inline(never)]
+#[cold]
+fn op_self_slow(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -484,13 +586,14 @@ fn op_self(
 }
 
 #[inline(always)]
-fn array_value(regs: *mut Value, instruction: u32, index: i64) -> Option<Value> {
+fn array_value<'a>(regs: *mut Value, instruction: u32, index: i64) -> Option<&'a Value> {
     let Value::Table(table) = register(regs, arg_b(instruction)) else {
         return None;
     };
     let table = unsafe { table.try_borrow_unguarded() }.ok()?;
-    let value = table.array_get(index)?;
-    (!value.is_nil()).then(|| value.duplicate())
+    let value: *const Value = table.array_get(index)?;
+    let value = unsafe { &*value };
+    (!value.is_nil()).then_some(value)
 }
 
 #[inline(never)]
@@ -519,7 +622,7 @@ fn op_geti(
 ) -> usize {
     let index = arg_c(instruction) as i64;
     if let Some(value) = array_value(regs, instruction, index) {
-        put!(
+        put_from!(
             vm,
             ctx,
             regs,
@@ -546,7 +649,7 @@ fn op_gettable(
         return pc;
     };
     if let Some(value) = array_value(regs, instruction, index) {
-        put!(
+        put_from!(
             vm,
             ctx,
             regs,

@@ -146,6 +146,7 @@ impl Table {
         }
     }
 
+    #[inline(always)]
     fn slot(&self, key: &Value, hash: u64) -> Option<usize> {
         if self.entries.len() <= SMALL_TABLE {
             return self
@@ -154,9 +155,19 @@ impl Table {
                 .position(|entry| entry.2 == hash && same_key(&entry.0, key));
         }
 
+        self.indexed_slot(key, hash)
+    }
+
+    #[inline(never)]
+    fn indexed_slot(&self, key: &Value, hash: u64) -> Option<usize> {
         self.slots
             .find(hash, |&slot| same_key(&self.entries[slot].0, key))
             .copied()
+    }
+
+    #[inline(always)]
+    pub(crate) fn surely_lacks_hash(&self, hash: u64) -> bool {
+        self.entries.len() <= SMALL_TABLE && self.entries.iter().all(|entry| entry.2 != hash)
     }
 
     fn index_slots(&mut self) {
