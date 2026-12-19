@@ -3,7 +3,7 @@ use std::cell::Cell;
 use crate::load::Proto;
 use crate::op::*;
 use crate::value::{Closure, Value};
-use crate::vm::{Vm, number_order, quick_arith};
+use crate::vm::{self as arith, Vm, number_order, quick_arith};
 
 pub(crate) struct Ctx {
     regs: Cell<*mut Value>,
@@ -598,7 +598,7 @@ fn op_addi(
     put!(vm, ctx, regs, code, arg_a(instruction), result, pc + 2)
 }
 
-fn op_arith_k(
+fn op_arith_k<const OPERATOR: u32>(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -610,13 +610,13 @@ fn op_arith_k(
         return pc;
     };
     let left = register(regs, arg_b(instruction));
-    let Some(result) = quick_arith(opcode(instruction) - OP_ADDK, left, right) else {
+    let Some(result) = quick_arith(OPERATOR, left, right) else {
         return pc;
     };
     put!(vm, ctx, regs, code, arg_a(instruction), result, pc + 2)
 }
 
-fn op_arith(
+fn op_arith<const OPERATOR: u32>(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -626,7 +626,7 @@ fn op_arith(
 ) -> usize {
     let left = register(regs, arg_b(instruction));
     let right = register(regs, arg_c(instruction));
-    let Some(result) = quick_arith(opcode(instruction) - OP_ADD, left, right) else {
+    let Some(result) = quick_arith(OPERATOR, left, right) else {
         return pc;
     };
     put!(vm, ctx, regs, code, arg_a(instruction), result, pc + 2)
@@ -671,7 +671,7 @@ fn op_eq(
     next!(vm, ctx, regs, code, branch(equal != arg_k(instruction), pc))
 }
 
-fn op_compare(
+fn op_compare<const OPCODE: u32>(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -684,7 +684,7 @@ fn op_compare(
     let Some(ordering) = number_order(left, right) else {
         return pc;
     };
-    let result = if opcode(instruction) == OP_LT {
+    let result = if OPCODE == OP_LT {
         ordering.is_lt()
     } else {
         ordering.is_le()
@@ -713,7 +713,7 @@ fn op_eqk(
     next!(vm, ctx, regs, code, branch(equal != arg_k(instruction), pc))
 }
 
-fn op_compare_immediate(
+fn op_compare_immediate<const OPCODE: u32>(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -725,7 +725,7 @@ fn op_compare_immediate(
         return pc;
     };
     let right = arg_sb(instruction);
-    let result = match opcode(instruction) {
+    let result = match OPCODE {
         OP_EQI => left == right,
         OP_LTI => left < right,
         OP_LEI => left <= right,
@@ -877,6 +877,28 @@ fn op_return_quick(
     next!(vm, ctx, regs, code, start)
 }
 
+fn op_len(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let Some(length) = vm.length_fast(register(regs, arg_b(instruction))) else {
+        return pc;
+    };
+    put!(
+        vm,
+        ctx,
+        regs,
+        code,
+        arg_a(instruction),
+        Value::Int(length),
+        pc + 1
+    )
+}
+
 static HANDLERS: [Handler; 128] = {
     let mut table = [slow as Handler; 128];
     table[OP_MOVE as usize] = op_move;
@@ -897,31 +919,32 @@ static HANDLERS: [Handler; 128] = {
     table[OP_SETFIELD as usize] = op_setfield;
     table[OP_SELF as usize] = op_self;
     table[OP_ADDI as usize] = op_addi;
-    table[OP_ADDK as usize] = op_arith_k;
-    table[OP_SUBK as usize] = op_arith_k;
-    table[OP_MULK as usize] = op_arith_k;
-    table[OP_MODK as usize] = op_arith_k;
-    table[OP_DIVK as usize] = op_arith_k;
-    table[OP_ADD as usize] = op_arith;
-    table[OP_SUB as usize] = op_arith;
-    table[OP_MUL as usize] = op_arith;
-    table[OP_MOD as usize] = op_arith;
-    table[OP_DIV as usize] = op_arith;
+    table[OP_ADDK as usize] = op_arith_k::<{ arith::ADD }>;
+    table[OP_SUBK as usize] = op_arith_k::<{ arith::SUB }>;
+    table[OP_MULK as usize] = op_arith_k::<{ arith::MUL }>;
+    table[OP_MODK as usize] = op_arith_k::<{ arith::MOD }>;
+    table[OP_DIVK as usize] = op_arith_k::<{ arith::DIV }>;
+    table[OP_ADD as usize] = op_arith::<{ arith::ADD }>;
+    table[OP_SUB as usize] = op_arith::<{ arith::SUB }>;
+    table[OP_MUL as usize] = op_arith::<{ arith::MUL }>;
+    table[OP_MOD as usize] = op_arith::<{ arith::MOD }>;
+    table[OP_DIV as usize] = op_arith::<{ arith::DIV }>;
     table[OP_NOT as usize] = op_not;
     table[OP_JMP as usize] = op_jmp;
     table[OP_EQ as usize] = op_eq;
-    table[OP_LT as usize] = op_compare;
-    table[OP_LE as usize] = op_compare;
+    table[OP_LT as usize] = op_compare::<OP_LT>;
+    table[OP_LE as usize] = op_compare::<OP_LE>;
     table[OP_EQK as usize] = op_eqk;
-    table[OP_EQI as usize] = op_compare_immediate;
-    table[OP_LTI as usize] = op_compare_immediate;
-    table[OP_LEI as usize] = op_compare_immediate;
-    table[OP_GTI as usize] = op_compare_immediate;
-    table[OP_GEI as usize] = op_compare_immediate;
+    table[OP_EQI as usize] = op_compare_immediate::<OP_EQI>;
+    table[OP_LTI as usize] = op_compare_immediate::<OP_LTI>;
+    table[OP_LEI as usize] = op_compare_immediate::<OP_LEI>;
+    table[OP_GTI as usize] = op_compare_immediate::<OP_GTI>;
+    table[OP_GEI as usize] = op_compare_immediate::<OP_GEI>;
     table[OP_TEST as usize] = op_test;
     table[OP_TESTSET as usize] = op_testset;
     table[OP_FORLOOP as usize] = op_forloop;
     table[OP_CALL as usize] = op_call;
+    table[OP_LEN as usize] = op_len;
     table[OP_RETURN0 as usize] = op_return_quick;
     table[OP_RETURN1 as usize] = op_return_quick;
     table

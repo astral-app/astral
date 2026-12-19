@@ -23,6 +23,7 @@ const SMALL_TABLE: usize = 8;
 
 pub(crate) const ABSENT_INDEX: u8 = 1;
 pub(crate) const ABSENT_NEWINDEX: u8 = 2;
+pub(crate) const ABSENT_LEN: u8 = 4;
 
 fn finish(mut hash: u64) -> u64 {
     hash ^= hash >> 29;

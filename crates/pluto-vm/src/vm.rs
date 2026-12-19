@@ -388,6 +388,7 @@ pub struct Vm {
     pub globals: TableRef,
     index_key: (Value, u64),
     newindex_key: (Value, u64),
+    len_key: (Value, u64),
     interner: crate::load::Interner,
     recycled: Vec<Vec<Value>>,
     pub string_meta: Option<TableRef>,
@@ -473,9 +474,10 @@ impl Vm {
 
         let index_key = hashed_key(Event::Index.name());
         let newindex_key = hashed_key(Event::NewIndex.name());
+        let len_key = hashed_key(Event::Len.name());
         let mut interner = crate::load::Interner::default();
 
-        for (key, _) in [&index_key, &newindex_key] {
+        for (key, _) in [&index_key, &newindex_key, &len_key] {
             if let Value::Str(name) = key {
                 interner.adopt(name);
             }
@@ -485,6 +487,7 @@ impl Vm {
             globals: Rc::new(RefCell::new(Table::default())),
             index_key,
             newindex_key,
+            len_key,
             interner,
             recycled: Vec::new(),
             string_meta: None,
@@ -1291,6 +1294,26 @@ impl Vm {
 
         let results = self.call(handler, vec![left.clone(), right.clone()])?;
         Ok(results.first().is_some_and(Value::truthy))
+    }
+
+    #[inline(always)]
+    pub(crate) fn length_fast(&self, value: &Value) -> Option<i64> {
+        match value {
+            Value::Str(text) => Some(text.len() as i64),
+            Value::Table(table) => {
+                let table = unsafe { table.try_borrow_unguarded() }.ok()?;
+                let plain = match &table.meta {
+                    None => true,
+                    Some(meta) => {
+                        let (len_name, len_hash) = &self.len_key;
+                        meta.borrow()
+                            .lacks(crate::table::ABSENT_LEN, len_name, *len_hash)
+                    }
+                };
+                plain.then(|| table.length())
+            }
+            _ => None,
+        }
     }
 
     pub fn length(&mut self, value: &Value) -> Result<Value, Error> {
@@ -2302,6 +2325,12 @@ impl Vm {
                     }
                     OP_CONCAT => {
                         let count = arg_b(instruction);
+
+                        if let Some(joined) = concat_plain(&self.stack[ra..ra + count]) {
+                            self.stack[ra].store(joined);
+                            continue;
+                        }
+
                         let values: Vec<Value> = self.stack[ra..ra + count].to_vec();
                         self.sync_pc(pc);
 
@@ -3017,6 +3046,61 @@ fn adjust_for_method(message: String, method: bool, name: &str) -> String {
     format!("bad argument #{}{tail}", index - 1)
 }
 
+fn integer_digits(value: i64, buffer: &mut [u8; 20]) -> &[u8] {
+    let mut magnitude = value.unsigned_abs();
+    let mut at = buffer.len();
+
+    loop {
+        at -= 1;
+        buffer[at] = b'0' + (magnitude % 10) as u8;
+        magnitude /= 10;
+
+        if magnitude == 0 {
+            break;
+        }
+    }
+
+    if value < 0 {
+        at -= 1;
+        buffer[at] = b'-';
+    }
+
+    &buffer[at..]
+}
+
+fn concat_plain(values: &[Value]) -> Option<Value> {
+    let mut digits = [0u8; 20];
+    let mut total = 0usize;
+
+    for value in values {
+        total += match value {
+            Value::Str(text) => text.len(),
+            Value::Int(int) => integer_digits(*int, &mut digits).len(),
+            _ => return None,
+        };
+    }
+
+    let mut joined = Rc::<[u8]>::new_uninit_slice(total);
+    let buffer = Rc::get_mut(&mut joined)?;
+    let mut at = 0;
+
+    for value in values {
+        let piece = match value {
+            Value::Str(text) => &text[..],
+            Value::Int(int) => integer_digits(*int, &mut digits),
+            _ => return None,
+        };
+
+        for (slot, byte) in buffer[at..at + piece.len()].iter_mut().zip(piece) {
+            slot.write(*byte);
+        }
+
+        at += piece.len();
+    }
+
+    Some(Value::Str(unsafe { joined.assume_init() }))
+}
+
 fn concat_bytes(value: &Value) -> Option<Rc<[u8]>> {
     match value {
         Value::Str(text) => Some(text.clone()),
@@ -3423,14 +3507,14 @@ fn hashed_key(name: &str) -> (Value, u64) {
     (key, hash)
 }
 
+pub(crate) const ADD: u32 = 0;
+pub(crate) const SUB: u32 = 1;
+pub(crate) const MUL: u32 = 2;
+pub(crate) const MOD: u32 = 3;
+pub(crate) const DIV: u32 = 5;
+
 #[inline(always)]
 pub(crate) fn quick_arith(offset: u32, left: &Value, right: &Value) -> Option<Value> {
-    const ADD: u32 = 0;
-    const SUB: u32 = 1;
-    const MUL: u32 = 2;
-    const MOD: u32 = 3;
-    const DIV: u32 = 5;
-
     match (left, right) {
         (Value::Int(a), Value::Int(b)) => match offset {
             ADD => Some(Value::Int(a.wrapping_add(*b))),
