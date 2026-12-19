@@ -2455,6 +2455,13 @@ fn plugin_apis(work: &Path) {
         ),
         "table3"
     );
+    assert_eq!(
+        eval(
+            "astral.consumer",
+            "local d = astral.state.format.describe({ { nested = { true } }, 2 }) return d.kind .. d.size"
+        ),
+        "table2"
+    );
     assert_eq!(eval("astral.formatter", "return astral.state.calls"), "1");
     assert!(
         eval(
@@ -4166,6 +4173,126 @@ fn wait_for_storage(identifier: &str, key: &str) -> String {
     String::new()
 }
 
+fn shared_data(work: &Path) {
+    let root = work.join("shared-data-host");
+    plugin(
+        &root,
+        "owner",
+        &manifest("astral.data-owner", &["storage"]),
+        "local icons = { languages = { lua = 'lua-plain', rust = 'rust-original' }, order = { 'lua', 'rust', 'zig' }, count = 3, ratio = 0.5, long = string.rep('x', 300) }\nastral.state.view = astral.data.share('icons', icons)\nastral.worker.run(fn() local view = astral.data.get('icons') return { first = view.order[1], length = #view.order, lua = view.languages.lua } end, nil, fn(result, problem) astral.storage.set('worker', { first = result and result.first, length = result and result.length, lua = result and result.lua, problem = problem }) end)\n",
+    );
+    plugin(
+        &root,
+        "reader",
+        "id = 'astral.data-reader'\nname = 'Reader'\nversion = '1.0'\nmain = 'main.lua'\n",
+        "",
+    );
+    start_host(&root, developer_settings(&root), None);
+
+    assert!(
+        running("astral.data-owner"),
+        "{}",
+        plugin_error("astral.data-owner")
+    );
+    let owner = |code: &str| eval("astral.data-owner", code);
+    assert_eq!(
+        owner("return astral.state.view.languages.rust"),
+        "rust-original"
+    );
+    assert_eq!(
+        owner("return #astral.state.view.order .. astral.state.view.order[3]"),
+        "3zig"
+    );
+    assert_eq!(
+        owner("return astral.state.view.count + astral.state.view.ratio"),
+        "3.5"
+    );
+    assert_eq!(owner("return #astral.state.view.long"), "300");
+    assert_eq!(owner("return tostring(astral.state.view.missing)"), "nil");
+    assert_eq!(
+        owner(
+            "local keys = {} for key in pairs(astral.state.view.languages) do keys[#keys + 1] = key end return table.concat(keys, ',')"
+        ),
+        "lua,rust"
+    );
+    assert_eq!(
+        owner(
+            "local seen = {} for index, value in pairs(astral.state.view.order) do seen[#seen + 1] = index .. value end return table.concat(seen, ',')"
+        ),
+        "1lua,2rust,3zig"
+    );
+    assert!(
+        owner("return select(2, pcall(function() astral.state.view.count = 4 end))")
+            .contains("read-only")
+    );
+    assert_eq!(
+        owner(
+            "local copy = astral.data.copy(astral.state.view.order) table.sort(copy, function(a, b) return a > b end) return copy[1]"
+        ),
+        "zig"
+    );
+    assert!(owner("return tostring(astral.state.view)").contains("5 fields"));
+
+    assert_eq!(
+        eval(
+            "astral.data-reader",
+            "return astral.data.get('icons', 'astral.data-owner').languages.lua"
+        ),
+        "lua-plain"
+    );
+    assert_eq!(
+        eval(
+            "astral.data-reader",
+            "return tostring(astral.data.get('icons'))"
+        ),
+        "nil"
+    );
+
+    let worker = wait_for_storage("astral.data-owner", "worker");
+    assert!(
+        worker.contains("\"first\":\"lua\"")
+            && worker.contains("\"length\":3")
+            && worker.contains("lua-plain"),
+        "{worker}"
+    );
+
+    eval(
+        "astral.data-reader",
+        "astral.bus.on('deep', function(payload) astral.state.deep = payload.a.b[1] end)",
+    );
+    assert_eq!(
+        owner(
+            "return tostring((select(2, pcall(astral.bus.emit, 'deep', { a = { b = { 'nested' } } }))))"
+        ),
+        "nil"
+    );
+    let delivered = (0..200)
+        .map(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            eval("astral.data-reader", "return tostring(astral.state.deep)")
+        })
+        .find(|value| value != "nil");
+    assert_eq!(delivered.as_deref(), Some("nested"));
+
+    eval(
+        "astral.data-reader",
+        "astral.state.kept = astral.data.get('icons', 'astral.data-owner')",
+    );
+    lua_host::set_enabled("astral.data-owner", false);
+    assert_eq!(
+        eval(
+            "astral.data-reader",
+            "return tostring(astral.data.get('icons', 'astral.data-owner'))"
+        ),
+        "nil"
+    );
+    assert_eq!(
+        eval("astral.data-reader", "return astral.state.kept.order[2]"),
+        "rust"
+    );
+    stop_host();
+}
+
 fn worker_jobs(work: &Path) {
     let root = work.join("worker-host");
     plugin(
@@ -4575,6 +4702,7 @@ fn lua_host_scenarios() {
     activate_on_gateway_event(&work);
     plugin_apis(&work);
     account_switch(&work);
+    shared_data(&work);
     file_picker_and_dialogs(&work);
     gateway_message_events_and_haptics(&work);
     slider_settings_and_navigation(&work);

@@ -195,6 +195,9 @@ entries! {
     bus_off => super::bus::unsubscribe,
     bus_emit => super::bus::emit,
     plugins_expose => super::plugin_apis::expose,
+    data_share => super::shared_data::share,
+    data_get => super::shared_data::get,
+    data_copy => super::shared_data::copy,
     plugins_use => super::plugin_apis::use_api,
     unsubscribe => ui::unsubscribe_event,
     gateway_dispatch => ui::dispatch_gateway_event,
@@ -558,6 +561,16 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
         plugin,
         "plugins",
         &[("expose", plugins_expose), ("use", plugins_use)],
+    );
+    group(
+        lua,
+        plugin,
+        "data",
+        &[
+            ("share", data_share),
+            ("get", data_get),
+            ("copy", data_copy),
+        ],
     );
     group(
         lua,

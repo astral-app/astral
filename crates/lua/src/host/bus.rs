@@ -6,7 +6,6 @@ use serde_json::Value;
 use crate::api as lua;
 use crate::host::api::Outcome;
 use crate::host::{self as host, Plugin};
-use crate::json::MAXIMUM_TABLE_DEPTH;
 
 const MAX_TOPIC_BYTES: usize = 128;
 const MAX_SUBSCRIPTIONS: usize = 32;
@@ -76,7 +75,7 @@ pub fn emit(lua: &mut Lua) -> Outcome {
     let topic = check_topic(lua, "emit")?;
 
     let payload = if lua.top() >= 2 {
-        lua.to_json(2, MAXIMUM_TABLE_DEPTH)
+        lua.to_json(2, 0)
             .ok_or("astral.bus.emit: the payload must be JSON-compatible")?
     } else {
         Value::Null

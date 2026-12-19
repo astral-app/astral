@@ -29,6 +29,7 @@ pub mod picked_files;
 pub mod platform_call;
 pub mod plugin_apis;
 pub mod regex;
+pub mod shared_data;
 pub mod shared_gets;
 pub mod sheet_style;
 pub mod sheet_text;
@@ -1222,6 +1223,7 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
         lua.as_mut(),
         core::mem::take(&mut plugin_ref.exposed_apis).into_values(),
     );
+    shared_data::forget(plugin_ref.identifier());
     release_all(
         lua.as_mut(),
         core::mem::take(&mut plugin_ref.message_actions)

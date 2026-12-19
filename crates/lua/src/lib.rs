@@ -14,6 +14,7 @@ pub mod compiler;
 pub mod debugger;
 pub mod enums;
 pub mod fn_keyword;
+pub mod frozen;
 pub mod handle;
 pub mod host;
 pub mod instrument;

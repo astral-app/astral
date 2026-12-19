@@ -109,6 +109,9 @@ unsafe extern "C" {
     pub fn luaL_newstate() -> *mut LuaState;
     pub fn lua_gc(state: *mut LuaState, what: c_int, ...) -> c_int;
     pub fn lua_touserdata(state: *mut LuaState, index: c_int) -> *mut c_void;
+    pub fn lua_newuserdatauv(state: *mut LuaState, size: usize, user_values: c_int) -> *mut c_void;
+    pub fn luaL_newmetatable(state: *mut LuaState, name: *const c_char) -> c_int;
+    pub fn luaL_testudata(state: *mut LuaState, index: c_int, name: *const c_char) -> *mut c_void;
     pub fn lua_error(state: *mut LuaState) -> c_int;
     pub fn lua_pcallk(
         state: *mut LuaState,

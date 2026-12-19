@@ -70,7 +70,7 @@ fn serve(receiver: &Mutex<Receiver<Job>>) {
 }
 
 fn complete(job: &Job) {
-    let result = run_job(&job.function, &job.arguments);
+    let result = run_job(&job.owner, &job.function, &job.arguments);
     finish(job.request, &job.owner, result);
 }
 
@@ -202,10 +202,11 @@ fn run_in(sandbox: &mut Sandbox, function: &[u8], arguments: &Value) -> Result<V
     result.ok_or_else(|| "the worker returned a value that isn't plain data".to_owned())
 }
 
-pub fn run_job(function: &[u8], arguments: &Value) -> Result<Value, String> {
+pub fn run_job(owner: &str, function: &[u8], arguments: &Value) -> Result<Value, String> {
     let sandbox = astral_lua_sandbox_new(MEMORY, BUDGET_SLICES, SLICE_INSTRUCTIONS);
     let result = match unsafe { sandbox.as_mut() } {
         Some(sandbox) if !unsafe { astral_lua_sandbox_state(sandbox) }.is_null() => {
+            install_shared_data(sandbox, owner);
             run_in(sandbox, function, arguments)
         }
         _ => Err("out of memory".to_owned()),
@@ -213,6 +214,27 @@ pub fn run_job(function: &[u8], arguments: &Value) -> Result<Value, String> {
     unsafe { astral_lua_sandbox_free(sandbox) };
 
     result
+}
+
+unsafe extern "C" fn worker_data_get(state: *mut LuaState) -> c_int {
+    unsafe { super::api::guarded(state, super::shared_data::worker_get) }
+}
+
+unsafe extern "C" fn worker_data_copy(state: *mut LuaState) -> c_int {
+    unsafe { super::api::guarded(state, super::shared_data::copy) }
+}
+
+fn install_shared_data(sandbox: &mut Sandbox, owner: &str) {
+    let mut lua = unsafe { Lua::from_raw(astral_lua_sandbox_state(sandbox)) };
+    lua.create_table(0, 1);
+    lua.create_table(0, 2);
+    lua.push_str(owner);
+    lua.push_closure(worker_data_get, 1);
+    lua.set_field(-2, "get");
+    lua.push_closure(worker_data_copy, 0);
+    lua.set_field(-2, "copy");
+    lua.set_field(-2, "data");
+    lua.set_global(c"astral");
 }
 
 fn finish(request: u64, owner: &str, result: Result<Value, String>) {

@@ -1,5 +1,8 @@
 "0.5.0" = [
 	"astral.images.from_png",
+	"astral.data.copy",
+	"astral.data.get",
+	"astral.data.share",
 	"astral.messages.search",
 	"astral.plugins.expose",
 	"astral.plugins.use",
