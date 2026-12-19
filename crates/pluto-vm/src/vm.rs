@@ -389,6 +389,7 @@ pub struct Vm {
     index_key: (Value, u64),
     newindex_key: (Value, u64),
     interner: crate::load::Interner,
+    recycled: Vec<Vec<Value>>,
     pub string_meta: Option<TableRef>,
     table_meta: Option<TableRef>,
     pub output: Output,
@@ -485,6 +486,7 @@ impl Vm {
             index_key,
             newindex_key,
             interner,
+            recycled: Vec::new(),
             string_meta: None,
             table_meta: None,
             output: Box::new(|bytes| {
@@ -779,6 +781,20 @@ impl Vm {
         }
 
         Ok(())
+    }
+
+    #[inline(always)]
+    fn recycle(&mut self, mut values: Vec<Value>) {
+        if values.capacity() > 0 && values.capacity() <= 64 && self.recycled.len() < 16 {
+            values.clear();
+            self.recycled.push(values);
+        }
+    }
+
+    fn arguments_from(&mut self, start: usize, count: usize) -> Vec<Value> {
+        let mut arguments = self.recycled.pop().unwrap_or_default();
+        arguments.extend_from_slice(&self.stack[start..start + count]);
+        arguments
     }
 
     #[inline(always)]
@@ -1654,7 +1670,7 @@ impl Vm {
 
     fn place_results(
         &mut self,
-        results: Vec<Value>,
+        mut results: Vec<Value>,
         destination: usize,
         wanted: i32,
     ) -> Result<(), Error> {
@@ -1667,9 +1683,11 @@ impl Vm {
         self.ensure_stack(destination + count + 1)?;
         let produced = results.len();
 
-        for (offset, value) in results.into_iter().take(count).enumerate() {
+        for (offset, value) in results.drain(..).take(count).enumerate() {
             self.stack[destination + offset] = value;
         }
+
+        self.recycle(results);
 
         for offset in produced..count {
             self.stack[destination + offset] = Value::Nil;
@@ -2502,7 +2520,7 @@ impl Vm {
                                 }
                             }
 
-                            let arguments = self.stack[ra + 1..ra + 1 + count].to_vec();
+                            let arguments = self.arguments_from(ra + 1, count);
                             self.native_depth += 1;
                             let saved = std::mem::replace(&mut self.called_from_native, false);
 
