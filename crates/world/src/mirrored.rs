@@ -408,6 +408,10 @@ impl World {
 
         world.add_server(snapshot);
 
+        if !snapshot.directs.is_empty() || !snapshot.contacts.is_empty() {
+            world.add_directs(snapshot);
+        }
+
         for (channel, messages) in &snapshot.messages {
             for message in messages {
                 let replied = message.reply.as_ref().and_then(|reply| {
@@ -434,7 +438,11 @@ impl World {
         }
 
         world.complete = snapshot.complete.iter().cloned().collect();
-        world.befriend();
+
+        if snapshot.directs.is_empty() && snapshot.contacts.is_empty() {
+            world.befriend();
+        }
+
         world.read_everything();
 
         world

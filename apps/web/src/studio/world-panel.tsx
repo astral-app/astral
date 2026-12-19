@@ -53,6 +53,27 @@ export function WorldPanel(props: { control: PhoneControl }) {
 	const [text, setText] = createSignal('');
 	const [target, setTarget] = createSignal<{ message: string; editing: boolean } | null>(null);
 	const [problem, setProblem] = createSignal<string | null>(null);
+	const [loadingPackage, setLoadingPackage] = createSignal(false);
+
+	async function loadPackage(input: HTMLInputElement) {
+		const file = input.files?.[0];
+		input.value = '';
+
+		if (!file) {
+			return;
+		}
+
+		setLoadingPackage(true);
+
+		try {
+			await props.control.loadDataPackage(file);
+			setProblem(null);
+		} catch (error) {
+			setProblem(`Failed to read the data package ${file.name}: ${(error as Error).message}`);
+		} finally {
+			setLoadingPackage(false);
+		}
+	}
 	const others = createMemo(() =>
 		(facts()?.people ?? [])
 			.filter((person) => person.id !== facts()?.me)
@@ -143,6 +164,58 @@ export function WorldPanel(props: { control: PhoneControl }) {
 						</For>
 					</select>
 				</label>
+				<Show
+					when={props.control.dataPackage}
+					fallback={
+						<label
+							class='console-fire world-package'
+							data-variant='secondary'
+							data-size='sm'
+							title='Start from your Discord data package (Settings > Data & Privacy > Request data). It is read in this browser and never uploaded.'
+						>
+							{loadingPackage() ? 'Reading…' : 'Load data package'}
+							<input
+								type='file'
+								accept='.zip,application/zip'
+								hidden
+								onChange={(event) => void loadPackage(event.currentTarget)}
+							/>
+						</label>
+					}
+				>
+					{(loaded) => (
+						<>
+							<label class='world-field'>
+								<span class='console-muted'>Server</span>
+								<select
+									class='pg-input'
+									aria-label='Data package server'
+									value={loaded().server ?? ''}
+									onChange={(event) =>
+										void props.control
+											.choosePackageServer(event.currentTarget.value || null)
+											.catch((error: Error) => setProblem(error.message))
+									}
+								>
+									<For each={loaded().servers}>
+										{(server) => (
+											<option value={server.id}>
+												{server.name} · {server.messages} of your messages
+											</option>
+										)}
+									</For>
+								</select>
+							</label>
+							<Button
+								variant='secondary'
+								size='sm'
+								onClick={() => props.control.forgetDataPackage()}
+							>
+								Use the astral server
+							</Button>
+						</>
+					)}
+				</Show>
 			</div>
 			<Show
 				when={person()}
@@ -259,7 +332,9 @@ export function WorldPanel(props: { control: PhoneControl }) {
 									<Button
 										variant='secondary'
 										size='sm'
-										onClick={() => void act('voice', { voice: voice(), stream: true })}
+										onClick={() =>
+											void act('voice', { voice: voice(), stream: true })
+										}
 									>
 										Go Live
 									</Button>
