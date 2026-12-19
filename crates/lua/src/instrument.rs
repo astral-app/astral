@@ -220,6 +220,7 @@ pub fn handle(request: &Value) -> Value {
                 |found| report(&found),
             )
         }
+        "heap" => crate::host::heap::snapshot(request["plugin"].as_str().unwrap_or_default()),
         other => json!({ "error": format!("unknown instrument command '{other}'") }),
     }
 }

@@ -3,7 +3,7 @@ import { For, Show, createMemo } from 'solid-js';
 import type { Session } from '~/studio/session';
 import { Button } from '~/ui';
 
-import type { Instruments, MemorySample } from './instruments';
+import type { HeapSnapshot, Instruments, MemorySample } from './instruments';
 
 type ProfilePanelProps = {
 	session: Session;
@@ -39,6 +39,10 @@ function sparkline(samples: MemorySample[]): string {
 			return `${across.toFixed(1)},${up.toFixed(1)}`;
 		})
 		.join(' ');
+}
+
+function tableLabel(table: HeapSnapshot['tables'][number]): string {
+	return table.count > 1 ? `${table.count} tables, ${table.entries} entries` : `${table.entries} entries`;
 }
 
 function byPlugin(samples: MemorySample[]): [string, MemorySample[]][] {
@@ -99,13 +103,24 @@ export function ProfilePanel(props: ProfilePanelProps) {
 						Stop
 					</Button>
 				</Show>
-				<Show when={report() && !props.instruments.running}>
+				<Button
+					variant='secondary'
+					size='sm'
+					onClick={() => void props.instruments.snapshotHeap(props.session, props.plugin)}
+				>
+					Snapshot heap
+				</Button>
+				<Show when={(report() || props.instruments.heap) && !props.instruments.running}>
 					<Button variant='secondary' size='sm' onClick={() => props.instruments.clear()}>
 						Clear
 					</Button>
-					<span class='console-muted'>
-						{report()?.samples ?? 0} samples, {covered()} lines of main.lua ran
-					</span>
+					<Show when={report()}>
+						{(found) => (
+							<span class='console-muted'>
+								{found().samples} samples, {covered()} lines of main.lua ran
+							</span>
+						)}
+					</Show>
 				</Show>
 			</div>
 			<Show when={props.instruments.running}>
@@ -116,6 +131,39 @@ export function ProfilePanel(props: ProfilePanelProps) {
 			</Show>
 			<Show when={props.instruments.error}>
 				{(error) => <pre class='console-pre tests-error'>{error()}</pre>}
+			</Show>
+			<Show when={props.instruments.heap}>
+				{(heap) => (
+					<div class='debugger-state'>
+						<section>
+							<h4>Heap {kibibytes(heap().heap_bytes)}</h4>
+							<For each={heap().kinds}>
+								{(kind) => (
+									<div class='console-row'>
+										<code>{kind.kind}</code>
+										<span>{kind.count}</span>
+										<span class='console-muted'>{kibibytes(kind.bytes)}</span>
+									</div>
+								)}
+							</For>
+							<Show when={heap().truncated}>
+								<p class='console-muted'>stopped after 200,000 objects</p>
+							</Show>
+						</section>
+						<section>
+							<h4>Largest tables</h4>
+							<For each={heap().tables.slice(0, SHOWN_ROWS)}>
+								{(table) => (
+									<div class='console-row'>
+										<code>{table.path}</code>
+										<span class='console-muted'>{tableLabel(table)}</span>
+										<span>{kibibytes(table.bytes)}</span>
+									</div>
+								)}
+							</For>
+						</section>
+					</div>
+				)}
 			</Show>
 			<Show
 				when={!props.instruments.running && report()}

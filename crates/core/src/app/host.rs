@@ -2,6 +2,7 @@ use std::sync::{Arc, RwLock};
 
 use serde_json::Value;
 
+#[derive(Debug)]
 pub enum Request<'a> {
     ShowAlert {
         title: &'a str,

@@ -54,9 +54,28 @@ export function HistoryPanel(props: { session: Session; title: string }) {
 		setMoments(newest < last ? [] : joinMoments(known, listed));
 	}
 
+	let looking = 0;
+
 	async function look(moment: Moment) {
+		looking += 1;
+		const asked = looking;
+
 		setChosen(moment.id);
-		setPast(await control.look(moment.id));
+		const screen = await control.look(moment.id);
+
+		if (asked === looking) {
+			setPast(screen);
+		}
+	}
+
+	const chosenIndex = () => moments().findIndex((moment) => moment.id === chosen());
+
+	function scrub(index: number) {
+		const moment = moments()[index];
+
+		if (moment) {
+			void look(moment);
+		}
 	}
 
 	function leave() {
@@ -125,6 +144,23 @@ export function HistoryPanel(props: { session: Session; title: string }) {
 					Save as test
 				</button>
 			</div>
+			<Show when={moments().length > 1}>
+				<label class='history-scrubber'>
+					<span class='console-muted'>Scrub</span>
+					<input
+						type='range'
+						min={0}
+						max={moments().length - 1}
+						step={1}
+						value={chosenIndex() < 0 ? moments().length - 1 : chosenIndex()}
+						aria-label='Moment shown on the phone'
+						onInput={(event) => scrub(event.currentTarget.valueAsNumber)}
+					/>
+					<span class='console-muted'>
+						{chosenIndex() < 0 ? 'now' : `${chosenIndex() + 1} / ${moments().length}`}
+					</span>
+				</label>
+			</Show>
 			<For
 				each={newestFirst()}
 				keyed={(moment) => moment.id}

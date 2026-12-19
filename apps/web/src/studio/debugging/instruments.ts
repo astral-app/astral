@@ -13,6 +13,18 @@ export type HotLine = { chunk: string; line: number; samples: number };
 
 export type MemorySample = { at: number; plugin: string; bytes: number };
 
+export type HeapKind = { kind: string; count: number; bytes: number };
+
+export type HeapTable = { path: string; entries: number; bytes: number; count: number };
+
+export type HeapSnapshot = {
+	heap_bytes: number;
+	kinds: HeapKind[];
+	tables: HeapTable[];
+	truncated: boolean;
+	error?: string;
+};
+
 function failedReport(error: string): InstrumentReport {
 	return { samples: 0, functions: [], lines: [], coverage: {}, memory: [], error };
 }
@@ -33,6 +45,26 @@ export class Instruments {
 	#running = cell(false);
 	#report = cell<InstrumentReport | undefined>(undefined);
 	#error = cell<string | undefined>(undefined);
+	#heap = cell<HeapSnapshot | undefined>(undefined);
+
+	/** @returns The last heap snapshot. */
+	get heap(): HeapSnapshot | undefined {
+		return this.#heap.get();
+	}
+
+	/**
+	 * Walks the addon's Lua heap from its globals: objects by kind and its largest tables by path.
+	 * @param session The session whose phone runs the addon.
+	 * @param plugin The addon's id.
+	 */
+	async snapshotHeap(session: Session, plugin: string) {
+		const snapshot = await session.control
+			.instrument<HeapSnapshot>('heap', plugin)
+			.catch((error: Error) => ({ error: error.message }) as HeapSnapshot);
+
+		this.#error.set(snapshot.error);
+		this.#heap.set(snapshot.error ? undefined : snapshot);
+	}
 
 	/** @returns Whether the phone is measuring now. */
 	get running(): boolean {
@@ -105,6 +137,7 @@ export class Instruments {
 	/** Forgets the last measurement. */
 	clear() {
 		this.#report.set(undefined);
+		this.#heap.set(undefined);
 		this.#error.set(undefined);
 	}
 }

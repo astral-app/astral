@@ -1,4 +1,5 @@
 mod bridge;
+pub mod bridge_log;
 mod chaos;
 mod choices;
 mod controls;

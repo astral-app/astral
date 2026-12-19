@@ -14,6 +14,7 @@ pub mod freeze;
 pub mod gateway_recording;
 pub mod graphemes;
 pub mod haptics;
+pub mod heap;
 pub mod hooks;
 pub mod http;
 pub mod images;
