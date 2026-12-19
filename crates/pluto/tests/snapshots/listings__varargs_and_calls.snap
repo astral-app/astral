@@ -1,0 +1,30 @@
+---
+source: crates/pluto/tests/listings.rs
+expression: "listing(\"local function pack(...)\\n  return select('#', ...), { ... }\\nend\\nreturn pack(1, nil, 3)\")"
+---
+function main (lines 0-0, 0 params, 5 slots, 1 upvalues, vararg)
+     1 VARARGPREP 0 0 0
+     2 CLOSURE    0 0
+     3 MOVE       1 0 0
+     4 LOADI      2 1
+     5 LOADNIL    3 0 0
+     6 LOADI      4 3
+     7 TAILCALL   1 4 1
+     8 RETURN     1 0 1
+     9 RETURN     1 1 1
+  u0 = _ENV (stack 0 kind 0)
+function main.0 (lines 1-3, 0 params, 4 slots, 1 upvalues, vararg)
+     1 VARARGPREP 0 0 0
+     2 GETTABUP   1 0 0
+     3 LOADK      2 1
+     4 VARARG     3 0 0
+     5 CALL       1 0 2
+     6 NEWTABLE   2 0 0
+     7 EXTRAARG   0
+     8 VARARG     3 0 0
+     9 SETLIST    2 0 0
+    10 RETURN     1 3 1
+    11 RETURN     1 1 1
+  k0 = "select"
+  k1 = "#"
+  u0 = _ENV (upvalue 0 kind 0)

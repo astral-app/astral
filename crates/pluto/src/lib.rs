@@ -4,6 +4,7 @@ mod expdesc;
 mod expr;
 mod func;
 mod lexer;
+mod listing;
 mod number;
 mod opcodes;
 mod parser;
@@ -33,7 +34,7 @@ impl std::error::Error for Error {}
 
 pub type Result<T> = std::result::Result<T, Error>;
 
-pub fn compile(source: &[u8], chunkname: &str) -> Result<Vec<u8>> {
+fn parse(source: &[u8], chunkname: &str) -> Result<(strings::Strings, proto::Proto)> {
     let mut strings = strings::Strings::default();
     let source_name = strings.intern(chunkname.as_bytes());
     let lexed = lexer::tokenize(source, &mut strings)?;
@@ -42,5 +43,15 @@ pub fn compile(source: &[u8], chunkname: &str) -> Result<Vec<u8>> {
     }
     let mut parser = parser::Parser::new(&mut strings, lexed.tokens, source_name);
     let main = parser.mainfunc()?;
+    Ok((strings, main))
+}
+
+pub fn compile(source: &[u8], chunkname: &str) -> Result<Vec<u8>> {
+    let (strings, main) = parse(source, chunkname)?;
     Ok(dump::dump(&strings, &main))
+}
+
+pub fn listing(source: &[u8], chunkname: &str) -> Result<String> {
+    let (strings, main) = parse(source, chunkname)?;
+    Ok(listing::listing(&strings, &main))
 }

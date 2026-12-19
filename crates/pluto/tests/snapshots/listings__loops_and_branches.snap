@@ -1,0 +1,43 @@
+---
+source: crates/pluto/tests/listings.rs
+expression: "listing(\"local sum = 0\\nfor i = 1, 10 do\\n  if i % 2 == 0 then sum = sum + i elseif i > 7 then break end\\nend\\nfor k, v in pairs({}) do sum = sum + v end\\nwhile sum > 100 do sum = sum // 2 end\\nreturn sum\")"
+---
+function main (lines 0-0, 0 params, 7 slots, 1 upvalues, vararg)
+     1 VARARGPREP 0 0 0
+     2 LOADI      0 0
+     3 LOADI      1 1
+     4 LOADI      2 10
+     5 LOADI      3 1
+     6 FORPREP    1 11
+     7 MODK       4 3 0
+     8 MMBINK     3 0 11
+     9 EQI        4 127 0
+    10 JMP        3
+    11 ADD        0 0 3
+    12 MMBIN      0 3 8
+    13 JMP        4
+    14 GTI        3 134 0
+    15 JMP        2
+    16 JMP        2
+    17 CLOSE      0 1 0
+    18 FORLOOP    1 12
+    19 GETTABUP   1 0 1
+    20 NEWTABLE   2 0 0
+    21 EXTRAARG   0
+    22 CALL       1 2 5
+    23 TFORPREP   1 2
+    24 ADD        0 0 5
+    25 MMBIN      0 5 8
+    26 TFORCALL   1 0 2
+    27 TFORLOOP   1 4
+    28 CLOSE      1 0 0
+    29 GTI        0 227 0
+    30 JMP        3
+    31 IDIVK      0 0 0
+    32 MMBINK     0 0 14
+    33 JMP        -5
+    34 RETURN     0 2 1k
+    35 RETURN     1 1 1k
+  k0 = 2
+  k1 = "pairs"
+  u0 = _ENV (stack 0 kind 0)

@@ -1,0 +1,52 @@
+fn listing(source: &str) -> String {
+    astral_pluto::listing(source.as_bytes(), "=snapshot").unwrap()
+}
+
+#[test]
+fn locals_and_arithmetic() {
+    insta::assert_snapshot!(listing(
+        "local a, b = 1, 2.5\nlocal c <const> = 10\nreturn a + b * c - 3"
+    ));
+}
+
+#[test]
+fn tables_and_fields() {
+    insta::assert_snapshot!(listing(
+        "local t = { 1, 2, x = 'y', [3] = true }\nt.z = t.x .. '!'\nreturn #t, t[1]"
+    ));
+}
+
+#[test]
+fn closures_and_upvalues() {
+    insta::assert_snapshot!(listing(
+        "local count = 0\nlocal function bump(by)\n  count = count + (by or 1)\n  return count\nend\nreturn bump(2)"
+    ));
+}
+
+#[test]
+fn loops_and_branches() {
+    insta::assert_snapshot!(listing(
+        "local sum = 0\nfor i = 1, 10 do\n  if i % 2 == 0 then sum = sum + i elseif i > 7 then break end\nend\nfor k, v in pairs({}) do sum = sum + v end\nwhile sum > 100 do sum = sum // 2 end\nreturn sum"
+    ));
+}
+
+#[test]
+fn varargs_and_calls() {
+    insta::assert_snapshot!(listing(
+        "local function pack(...)\n  return select('#', ...), { ... }\nend\nreturn pack(1, nil, 3)"
+    ));
+}
+
+#[test]
+fn pluto_operators() {
+    insta::assert_snapshot!(listing(
+        "local t = { a = 1 }\nlocal x = t?.a ?? 0\nreturn x"
+    ));
+}
+
+#[test]
+fn compound_assignment_and_switch() {
+    insta::assert_snapshot!(listing(
+        "local n = 1\nn += 2\nn *= 3\nswitch n do\n  case 9: n = 0\n  default: n = -1\nend\nreturn n"
+    ));
+}
