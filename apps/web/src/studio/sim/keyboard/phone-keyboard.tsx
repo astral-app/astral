@@ -44,19 +44,28 @@ export function PhoneKeyboard(props: { platform: PhonePlatform; field: Field }) 
 	function apply({ value, caret }: Edited) {
 		props.field.value = value;
 		props.field.setSelectionRange(caret, caret);
-		props.field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' }));
+		props.field.dispatchEvent(
+			new InputEvent('input', { bubbles: true, inputType: 'insertText' }),
+		);
 		setBefore(textBefore());
 	}
 
 	function selection(): [string, number, number] {
 		const { value } = props.field;
 
-		return [value, props.field.selectionStart ?? value.length, props.field.selectionEnd ?? value.length];
+		return [
+			value,
+			props.field.selectionStart ?? value.length,
+			props.field.selectionEnd ?? value.length,
+		];
 	}
 
 	function typeChar(text: string) {
 		const [value, start, end] = selection();
-		const fixed = FINISHES_WORD.test(text) && start === end ? autocorrect(value, start) : { value, caret: start };
+		const fixed =
+			FINISHES_WORD.test(text) && start === end
+				? autocorrect(value, start)
+				: { value, caret: start };
 		const grown = fixed.caret - start;
 
 		apply(typeText(fixed.value, fixed.caret, end + grown, text));
@@ -90,7 +99,9 @@ export function PhoneKeyboard(props: { platform: PhonePlatform; field: Field }) 
 				break;
 			case 'return':
 				apply(autocorrect(value, start));
-				props.field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+				props.field.dispatchEvent(
+					new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+				);
 				setBefore(textBefore());
 		}
 	}
@@ -116,7 +127,10 @@ export function PhoneKeyboard(props: { platform: PhonePlatform; field: Field }) 
 			role='group'
 			aria-label='Simulated keyboard'
 		>
-			<div class='phone-keyboard-suggestions' style={{ height: `${suggestionBarHeight()}px` }}>
+			<div
+				class='phone-keyboard-suggestions'
+				style={{ height: `${suggestionBarHeight()}px` }}
+			>
 				<For each={offered()}>
 					{(suggestion) => (
 						<button
@@ -133,7 +147,11 @@ export function PhoneKeyboard(props: { platform: PhonePlatform; field: Field }) 
 				<div class='phone-keyboard-emoji'>
 					<For each={EMOJI}>
 						{(emoji) => (
-							<button type='button' class='phone-keyboard-emoji-key' onClick={() => typeChar(emoji)}>
+							<button
+								type='button'
+								class='phone-keyboard-emoji-key'
+								onClick={() => typeChar(emoji)}
+							>
 								{emoji}
 							</button>
 						)}
@@ -151,13 +169,18 @@ export function PhoneKeyboard(props: { platform: PhonePlatform; field: Field }) 
 										class={[
 											'phone-keyboard-key',
 											`key-${key.kind}`,
-											{ active: key.kind === 'shift' && shifted(), locked: key.kind === 'shift' && shiftLocked() },
+											{
+												active: key.kind === 'shift' && shifted(),
+												locked: key.kind === 'shift' && shiftLocked(),
+											},
 										]}
 										style={{ flex: String(key.width) }}
 										aria-label={key.kind === 'char' ? key.value : key.kind}
 										onClick={() => press(key)}
 									>
-										{key.kind === 'char' && shifted() && layer() === 'letters' ? key.label.toUpperCase() : key.label}
+										{key.kind === 'char' && shifted() && layer() === 'letters'
+											? key.label.toUpperCase()
+											: key.label}
 									</button>
 								)}
 							</For>

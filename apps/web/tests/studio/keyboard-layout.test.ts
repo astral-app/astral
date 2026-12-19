@@ -19,7 +19,11 @@ describe('simulated keyboard', () => {
 		expect(ios[0].map((key) => key.value).join('')).toBe('qwertyuiop');
 		expect(ios[3].map((key) => key.label)).toEqual(['123', '☺', 'space', 'return']);
 		expect(android[3].map((key) => key.label)).toEqual(['?123', ',', '☺', '', '.', '↵']);
-		expect(keyRows('android', 'numbers')[1].map((key) => key.value).join('')).toBe('@#$_&-+()/');
+		expect(
+			keyRows('android', 'numbers')[1]
+				.map((key) => key.value)
+				.join(''),
+		).toBe('@#$_&-+()/');
 		expect(keyboardHeight('ios')).toBeGreaterThan(keyboardHeight('android'));
 	});
 
@@ -28,7 +32,7 @@ describe('simulated keyboard', () => {
 		expect(deleteBack('hi 👍🏽', 7, 7)).toEqual({ value: 'hi ', caret: 3 });
 		expect(deleteBack('abc', 0, 2)).toEqual({ value: 'c', caret: 0 });
 		expect(autocorrect('i think teh', 11)).toEqual({ value: 'i think the', caret: 11 });
-		expect(autocorrect('Dont', 4).value).toBe('Don\'t');
+		expect(autocorrect('Dont', 4).value).toBe("Don't");
 		expect(autocorrect('fine', 4).value).toBe('fine');
 	});
 
@@ -37,8 +41,11 @@ describe('simulated keyboard', () => {
 
 		expect(offered[0]).toEqual({ label: '“tom”', word: 'tom', best: false });
 		expect(offered[1]).toEqual({ label: 'tomorrow', word: 'tomorrow', best: true });
-		expect(suggestions('').map((suggestion) => suggestion.word)).toEqual(['I', 'The', 'I\'m']);
-		expect(pickSuggestion('see you tom', 11, 'tomorrow')).toEqual({ value: 'see you tomorrow ', caret: 17 });
+		expect(suggestions('').map((suggestion) => suggestion.word)).toEqual(['I', 'The', "I'm"]);
+		expect(pickSuggestion('see you tom', 11, 'tomorrow')).toEqual({
+			value: 'see you tomorrow ',
+			caret: 17,
+		});
 		expect(startsSentence('done. ')).toBe(true);
 		expect(startsSentence('not yet ')).toBe(false);
 	});

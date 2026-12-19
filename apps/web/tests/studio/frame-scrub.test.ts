@@ -28,7 +28,10 @@ describe('frame scrubber', () => {
 	});
 
 	test('a frame owns the calls made since the frame before it', () => {
-		const recent = [3, 5, 5, 8].map((activity, at) => ({ at: at * 100, frame: frame(activity) }));
+		const recent = [3, 5, 5, 8].map((activity, at) => ({
+			at: at * 100,
+			frame: frame(activity),
+		}));
 		const entries = [2, 3, 4, 5, 6, 7, 8, 9].map(call);
 
 		expect(callsOfFrame(recent, 1, entries).map((entry) => entry.id)).toEqual([4, 5]);
