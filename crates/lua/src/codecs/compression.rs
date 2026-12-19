@@ -83,8 +83,11 @@ fn inflate(data: &[u8], zlib: bool, limit: usize) -> Result<Inflated, String> {
     }
 }
 
+const ZLIB_DEFLATE_METHOD: u8 = 8;
+const ZLIB_HEADER_DIVISOR: u16 = 31;
+
 fn looks_zlib(data: &[u8]) -> bool {
-    matches!(data, [first, second, ..] if first & 0x0f == 8 && (u16::from(*first) * 256 + u16::from(*second)) % 31 == 0)
+    matches!(data, [first, second, ..] if first & 0x0f == ZLIB_DEFLATE_METHOD && (u16::from(*first) * 256 + u16::from(*second)) % ZLIB_HEADER_DIVISOR == 0)
 }
 
 pub struct Deflated {
