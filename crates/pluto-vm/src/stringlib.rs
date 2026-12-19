@@ -752,7 +752,7 @@ pub fn install(vm: &mut Vm) {
 
     {
         let mut table = library.borrow_mut();
-        for (name, value) in entries {
+        for (name, value) in entries.into_iter().chain(crate::packlib::entries()) {
             table.set_str(name, value);
         }
     }

@@ -41,9 +41,18 @@ pub struct Proto {
     pub line_info: Vec<i8>,
     pub absolute_lines: Vec<(usize, i32)>,
     pub locals: Vec<LocalInfo>,
+    pub chunk: Option<Rc<[u8]>>,
 }
 
 impl Proto {
+    pub fn nth_active_local(&self, pc: usize, number: usize) -> Option<Rc<[u8]>> {
+        self.locals
+            .iter()
+            .filter(|local| local.start <= pc && pc < local.end)
+            .nth(number.checked_sub(1)?)
+            .map(|local| local.name.clone())
+    }
+
     pub fn line(&self, pc: usize) -> Option<i32> {
         if self.line_info.is_empty() {
             return None;
@@ -304,6 +313,7 @@ impl Reader<'_> {
             line_info,
             absolute_lines,
             locals,
+            chunk: None,
         })
     }
 }
@@ -330,5 +340,8 @@ pub fn load(bytes: &[u8]) -> Result<Rc<Proto>, String> {
     reader.byte()?;
     let empty: Rc<[u8]> = Rc::from(&b""[..]);
 
-    Ok(Rc::new(reader.function(&empty, 0)?))
+    let mut main = reader.function(&empty, 0)?;
+    main.chunk = Some(Rc::from(bytes));
+
+    Ok(Rc::new(main))
 }

@@ -8,22 +8,9 @@ const LUA_OK: c_int = 0;
 const CHUNK_NAME: &CStr = c"=main.lua";
 const TEXT_MODE: &CStr = c"t";
 
-#[link(name = "c++", kind = "static")]
-unsafe extern "C" {}
+#[cfg(target_arch = "wasm32")]
+use astral_pluto_capi as _;
 
-#[link(name = "c++abi", kind = "static")]
-unsafe extern "C" {}
-
-#[link(name = "unwind", kind = "static")]
-unsafe extern "C" {}
-
-#[link(name = "wasi-emulated-signal", kind = "static")]
-unsafe extern "C" {}
-
-#[link(name = "wasi-emulated-process-clocks", kind = "static")]
-unsafe extern "C" {}
-
-#[link(name = "pluto", kind = "static")]
 unsafe extern "C-unwind" {
     fn luaL_newstate() -> State;
     fn lua_close(state: State);
