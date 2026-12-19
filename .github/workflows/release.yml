@@ -289,12 +289,24 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
+      - uses: ./.github/actions/native-cache
+
+      - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6
+        with:
+          version: "1.31.0"
+          backend: github
+          cache-key: mbx-release-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            mbx-release-${{ github.job }}-
+          github-cache-mode: objects
+          isolate-objects-cache: "true"
+
       - name: Build astral and astral-dev
         env:
           TARGET: x86_64-unknown-linux-gnu
         run: |
           rustup target add "$TARGET"
-          cargo build --profile author-tools --locked -p astral-tools --bins --target "$TARGET"
+          mbx build --profile author-tools --locked -p astral-tools --bins --target "$TARGET"
           mkdir -p dist
           tar -czf "dist/astral-dev-${TARGET}.tgz" -C "target/${TARGET}/author-tools" astral astral-dev
 
