@@ -3,6 +3,7 @@ pub mod framing;
 pub mod hints;
 pub mod introduced;
 pub mod navigation;
+pub mod types;
 pub mod workspace;
 
 use std::collections::BTreeMap;
@@ -243,13 +244,19 @@ fn enum_literals() -> &'static [astral_lint::enums::EnumLiteral] {
 pub fn diagnostics(source: &str, entries: &ApiEntries, compile: Compile) -> Vec<Problem> {
     let error = syntax_error(source, compile);
 
-    astral_lint::lint::lint(&LintInput {
+    let mut problems = astral_lint::lint::lint(&LintInput {
         source,
         entries: Some(entries),
         literals: enum_literals(),
         warnings: &[],
         error: error.as_deref(),
-    })
+    });
+
+    if error.is_none() {
+        problems.extend(types::type_problems(source));
+    }
+
+    problems
 }
 
 fn severity_number(severity: Severity) -> u8 {

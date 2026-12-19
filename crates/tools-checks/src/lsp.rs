@@ -71,6 +71,26 @@ pub fn check_errors(files: &[String]) -> Result<(), String> {
     failures(&file_problems(files)?)
 }
 
+pub fn check_types(files: &[String]) -> Result<(), String> {
+    let mut count = 0;
+
+    for file in files {
+        let path = astral_tools_build::repo::path(&[file.as_str()]);
+        let text = std::fs::read_to_string(&path)
+            .map_err(|error| format!("Failed to read {file}: {error}"))?;
+
+        for problem in astral_lsp::types::type_problems(&text) {
+            println!("{file}:{}: {}", problem.line, problem.message);
+            count += 1;
+        }
+    }
+
+    match count {
+        0 => Ok(()),
+        _ => Err(format!("{count} type problems in {} files", files.len())),
+    }
+}
+
 pub fn check_files(files: &[String]) -> Result<(), String> {
     let found = file_problems(files)?;
 

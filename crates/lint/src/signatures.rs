@@ -111,6 +111,33 @@ fn kinds_of(expression: &str, names: &Names, depth: usize) -> Option<BTreeSet<&'
     Some(kinds)
 }
 
+fn pluto_kind(name: &str) -> &str {
+    match name {
+        "int" | "float" => "number",
+        "bool" => "boolean",
+        "void" => "nil",
+        other => other,
+    }
+}
+
+pub fn hint_kinds(hint: &str) -> Option<BTreeSet<&'static str>> {
+    let (hint, optional) = hint
+        .trim()
+        .strip_prefix('?')
+        .map_or((hint.trim(), false), |rest| (rest, true));
+    let expression: Vec<&str> = hint
+        .split('|')
+        .map(|part| pluto_kind(part.trim()))
+        .collect();
+    let mut kinds = kinds_of(&expression.join("|"), &Names::default(), 0)?;
+
+    if optional {
+        kinds.insert("nil");
+    }
+
+    Some(kinds)
+}
+
 fn after_function_parameters(alternative: &str) -> Option<&str> {
     let parameters = alternative.strip_prefix("fun(")?;
     let mut depth = 1usize;
