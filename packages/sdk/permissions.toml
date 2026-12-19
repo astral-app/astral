@@ -1,4 +1,5 @@
 [permissions]
+"astral.Event.AccountSwitch" = "events.lifecycle"
 "astral.Event.AddonsChange" = "events.lifecycle"
 "astral.Event.AppBackground" = "events.lifecycle"
 "astral.Event.AppForeground" = "events.lifecycle"
@@ -115,6 +116,10 @@
 "astral.secrets.set" = "secrets"
 "astral.speech.available" = "ai"
 "astral.speech.transcribe" = "ai"
+"astral.storage.account.get" = "storage"
+"astral.storage.account.keys" = "storage"
+"astral.storage.account.remove" = "storage"
+"astral.storage.account.set" = "storage"
 "astral.storage.get" = "storage"
 "astral.storage.keys" = "storage"
 "astral.storage.remove" = "storage"

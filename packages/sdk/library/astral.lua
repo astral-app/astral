@@ -130,6 +130,7 @@ local Event = {
 	NetworkOnline = "network.online",
 	NetworkOffline = "network.offline",
 	AddonsChange = "addons.change",
+	AccountSwitch = "account.switch",
 	MessageCreate = "message.create",
 	MessageFilter = "message.filter",
 	MessagesAhead = "messages.ahead",
@@ -1681,6 +1682,7 @@ astral.events = {}
 ---`astral.Event.BackgroundRefresh` (needs `background`, API 0.2.0) fires when the system wakes Discord for background work: Discord's background sync job on Android, a BGAppRefreshTask in the sideloaded iOS app. astral refreshes the catalog and installs addon updates in the same slot, which lasts about 25 seconds.
 ---`astral.Event.ShareReceive` (needs `share.receive`, API 0.2.0) gets `{ text?, subject?, files }` when something is shared to Discord; each file has `name`, `type`, `size` and, up to 8 MB, `data_base64`. Returning `true` takes the share, so Discord skips its own share screen.
 ---`astral.Event.ComposerChange` (needs `ui.composer`, API 0.2.0) gets `{ text, channel_id, guild_id? }` each time the chat input's text changes, so a plugin can show its own suggestions with `astral.ui.insert` and complete them with `astral.ui.insert_text(text, { replace = true })`.
+---`astral.Event.AccountSwitch` (needs `events.lifecycle`, API 0.5.0) gets `{ user_id, previous_user_id }` when Discord signs in as a different account; `astral.storage.account` then reads the new account's values.
 ---`astral.Event.ScreenChange` (needs `events.lifecycle`, API 0.1.43) fires when the device folds or unfolds, and on Android when the window resizes. It can fire more than once for one change.
 ---@param event astral.Event
 ---@param callback fun(event: any): any
@@ -2196,6 +2198,21 @@ function astral.storage.set(key, value) end
 function astral.storage.remove(key) end
 ---@return string[]
 function astral.storage.keys() end
+astral.storage.account = {}
+---Reads a key stored for the signed-in account only, so each account keeps its own value. Errors before the first account signs in. API 0.5.0.
+---@param key string
+---@param fallback? astral.StorageValue
+---@return astral.StorageValue?
+function astral.storage.account.get(key, fallback) end
+---Stores a value for the signed-in account only; it counts toward the plugin's storage limit. API 0.5.0.
+---@param key string
+---@param value astral.StorageValue?
+function astral.storage.account.set(key, value) end
+---@param key string
+function astral.storage.account.remove(key) end
+---The keys stored for the signed-in account. `astral.storage.keys()` never lists them. API 0.5.0.
+---@return string[]
+function astral.storage.account.keys() end
 
 astral.net = {}
 ---Calls an https URL. `options.body` is text up to 256 KiB; `options.body_base64` sends up to 1 MiB of binary data instead (API 0.1.27). `options.form = { fields, file = { field, handle, name, type } }` POSTs or PUTs a multipart form streamed from a file picked with `handle`, with `timeout_ms` up to 10 minutes (API 0.2.0). Needs `network`.

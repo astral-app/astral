@@ -2224,7 +2224,8 @@ pub const fn event_permission(event: Event) -> Capability {
         | Event::ScreenChange
         | Event::NetworkOnline
         | Event::NetworkOffline
-        | Event::AddonsChange => Capability::EventsLifecycle,
+        | Event::AddonsChange
+        | Event::AccountSwitch => Capability::EventsLifecycle,
         Event::MessageCreate => Capability::EventsMessages,
         Event::MessagesAhead => Capability::DiscordMessagesContent,
         Event::MessageFilter => Capability::EventsMessagesFilter,

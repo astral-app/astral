@@ -2330,6 +2330,93 @@ fn plugin_error(identifier: &str) -> String {
         .unwrap_or_default()
 }
 
+fn account_switch(work: &Path) {
+    let root = work.join("account-switch-host");
+    plugin(
+        &root,
+        "switcher",
+        "id = 'astral.switcher'\nname = 'Switcher'\nversion = '1.0'\nmain = 'main.lua'\npermissions = ['events.lifecycle', 'storage']\n",
+        "astral.state.switches = {}\nastral.events.on(astral.Event.AccountSwitch, function(event) astral.state.switches[#astral.state.switches + 1] = event.previous_user_id .. '>' .. event.user_id end)\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+    let ready = |user: &str| {
+        format!(
+            r#"{{"op":0,"t":"READY","s":1,"d":{{"user":{{"id":"{user}","username":"u{user}"}}}}}}"#
+        )
+    };
+
+    assert!(
+        eval(
+            "astral.switcher",
+            "return select(2, pcall(astral.storage.account.get, 'x'))"
+        )
+        .contains("no account has signed in yet")
+    );
+    process(&ready("100000000000000001"));
+    assert_eq!(
+        eval("astral.switcher", "return #astral.state.switches"),
+        "0"
+    );
+    eval(
+        "astral.switcher",
+        "astral.storage.set('shared', 1) astral.storage.account.set('draft', 'first')",
+    );
+    process(&ready("100000000000000001"));
+    assert_eq!(
+        eval("astral.switcher", "return #astral.state.switches"),
+        "0"
+    );
+
+    process(&ready("100000000000000002"));
+    assert_eq!(
+        eval("astral.switcher", "return astral.state.switches[1]"),
+        "100000000000000001>100000000000000002"
+    );
+    assert_eq!(
+        eval(
+            "astral.switcher",
+            "return tostring(astral.storage.account.get('draft'))"
+        ),
+        "nil"
+    );
+    assert_eq!(
+        eval("astral.switcher", "return astral.storage.get('shared')"),
+        "1"
+    );
+    eval(
+        "astral.switcher",
+        "astral.storage.account.set('draft', 'second')",
+    );
+
+    process(&ready("100000000000000001"));
+    assert_eq!(
+        eval(
+            "astral.switcher",
+            "return astral.storage.account.get('draft')"
+        ),
+        "first"
+    );
+    assert_eq!(
+        eval(
+            "astral.switcher",
+            "return table.concat(astral.storage.account.keys(), ',')"
+        ),
+        "draft"
+    );
+    assert_eq!(
+        eval(
+            "astral.switcher",
+            "return table.concat(astral.storage.keys(), ',')"
+        ),
+        "shared"
+    );
+    assert_eq!(
+        eval("astral.switcher", "return #astral.state.switches"),
+        "2"
+    );
+    stop_host();
+}
+
 fn plugin_apis(work: &Path) {
     let root = work.join("plugin-apis-host");
     plugin(
@@ -4487,6 +4574,7 @@ fn lua_host_scenarios() {
     idle_start(&work);
     activate_on_gateway_event(&work);
     plugin_apis(&work);
+    account_switch(&work);
     file_picker_and_dialogs(&work);
     gateway_message_events_and_haptics(&work);
     slider_settings_and_navigation(&work);

@@ -706,17 +706,23 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
     function(lua, plugin, "send", net_send);
     function(lua, plugin, "close", net_close);
     lua.set_field(-2, "net");
+    lua.new_table();
+    function(lua, plugin, "get", api::astral_lua_storage_get);
+    function(lua, plugin, "set", api::astral_lua_storage_set);
+    function(lua, plugin, "remove", api::astral_lua_storage_remove);
+    function(lua, plugin, "keys", api::astral_lua_storage_keys);
     group(
         lua,
         plugin,
-        "storage",
+        "account",
         &[
-            ("get", api::astral_lua_storage_get),
-            ("set", api::astral_lua_storage_set),
-            ("remove", api::astral_lua_storage_remove),
-            ("keys", api::astral_lua_storage_keys),
+            ("get", api::astral_lua_account_storage_get),
+            ("set", api::astral_lua_account_storage_set),
+            ("remove", api::astral_lua_account_storage_remove),
+            ("keys", api::astral_lua_account_storage_keys),
         ],
     );
+    lua.set_field(-2, "storage");
     lua.new_table();
 
     for (name, body) in [
