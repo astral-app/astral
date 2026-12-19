@@ -18,6 +18,10 @@ impl Lua {
     /// Loads `code` as a chunk named `chunk` in `mode` (`b` or `t`) and pushes the function or
     /// the error message; returns the Lua status.
     pub fn load_buffer(&mut self, code: &[u8], chunk: &CStr, mode: &CStr) -> c_int {
+        if let Err(message) = crate::bytecode_check::check(code) {
+            return unsafe { crate::bytecode_check::push_rejection(self.as_ptr(), &message) };
+        }
+
         unsafe {
             lua::luaL_loadbufferx(
                 self.as_ptr(),

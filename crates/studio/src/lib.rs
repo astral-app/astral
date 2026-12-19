@@ -30,6 +30,7 @@ unsafe extern "C-unwind" {
     fn lua_close(state: State);
     fn luaL_requiref(state: State, name: *const c_char, open: OpenLibrary, global: c_int);
     fn lua_settop(state: State, index: c_int);
+    fn lua_pushlstring(state: State, text: *const c_char, length: usize) -> *const c_char;
     fn lua_sethook(state: State, hook: Hook, mask: c_int, count: c_int);
     #[link_name = "luaL_loadbufferx"]
     fn pluto_loadbufferx(
@@ -75,6 +76,10 @@ unsafe fn luaL_loadbufferx(
     mode: *const c_char,
 ) -> c_int {
     let source = unsafe { core::slice::from_raw_parts(buffer.cast::<u8>(), size) };
+    if let Err(message) = astral_lua::bytecode_check::check(source) {
+        unsafe { lua_pushlstring(state, message.as_ptr().cast(), message.len()) };
+        return astral_lua::bytecode_check::ERRSYNTAX;
+    }
     let desugared = astral_lua::fn_keyword::desugar(source);
 
     unsafe {

@@ -64,6 +64,10 @@ impl Lua {
 
     /// Compiles `source` and pushes the chunk, or pushes the error message; returns the status.
     pub fn load(&mut self, source: &[u8], name: &CStr, mode: &CStr) -> c_int {
+        if let Err(message) = crate::bytecode_check::check(source) {
+            return unsafe { crate::bytecode_check::push_rejection(self.as_ptr(), &message) };
+        }
+
         unsafe {
             lua::luaL_loadbufferx(
                 self.as_ptr(),

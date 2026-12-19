@@ -16,6 +16,9 @@ mod proto;
 mod stat;
 mod strings;
 mod types;
+mod verify;
+
+pub use verify::verify;
 
 use std::fmt;
 

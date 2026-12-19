@@ -352,8 +352,15 @@ fn pack_files(folder: &Path) -> Result<BTreeMap<String, String>, String> {
 
 pub fn compile_lua(chunk: &str, source: &[u8]) -> Result<Vec<u8>, String> {
     let desugared = astral_core::lua::fn_keyword::desugar(source);
-    astral_pluto::compile(&desugared, chunk)
-        .map_err(|error| format!("{}:{error}", chunk.trim_start_matches('=')))
+    let bytecode = astral_pluto::compile(&desugared, chunk)
+        .map_err(|error| format!("{}:{error}", chunk.trim_start_matches('=')))?;
+    astral_pluto::verify(&bytecode).map_err(|error| {
+        format!(
+            "{}: compiled bytecode {error}",
+            chunk.trim_start_matches('=')
+        )
+    })?;
+    Ok(bytecode)
 }
 
 fn module_chunk(identifier: &str, main: &str, module: &str) -> String {

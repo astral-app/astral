@@ -118,7 +118,6 @@ block-buffer = { version = "0.12", default-features = false, features = ["zeroiz
 brotli-decompressor = { version = "6", default-features = false, features = ["std"] }
 bytemuck = { version = "1", default-features = false, features = ["aarch64_simd", "derive", "extern_crate_alloc", "min_const_generics"] }
 bytes = { version = "1" }
-cc = { version = "1", default-features = false, features = ["parallel"] }
 const-oid = { version = "0.10", default-features = false, features = ["db"] }
 crc32fast = { version = "1" }
 crypto-common = { version = "0.2", default-features = false, features = ["getrandom"] }
@@ -218,6 +217,7 @@ rustix = { version = "1", features = ["fs", "stdio", "termios"] }
 simdutf8 = { version = "0.1", features = ["aarch64_neon", "public_imp"] }
 
 [target.x86_64-unknown-linux-gnu.build-dependencies]
+cc = { version = "1", default-features = false, features = ["parallel"] }
 libc = { version = "0.2", features = ["extra_traits"] }
 mio = { version = "1", features = ["net", "os-ext"] }
 rustix = { version = "1", features = ["fs", "stdio", "termios"] }
@@ -231,6 +231,7 @@ rustix = { version = "1", features = ["fs", "stdio", "termios"] }
 simdutf8 = { version = "0.1", features = ["aarch64_neon", "public_imp"] }
 
 [target.aarch64-apple-darwin.build-dependencies]
+cc = { version = "1", default-features = false, features = ["parallel"] }
 errno = { version = "0.3" }
 libc = { version = "0.2", features = ["extra_traits"] }
 mio = { version = "1", features = ["net", "os-ext"] }
