@@ -561,9 +561,6 @@ dependencies = [
 [[package]]
 name = "astral-pluto"
 version = "0.1.0"
-dependencies = [
- "workspace-hack",
-]
 
 [[package]]
 name = "astral-studio"
@@ -718,9 +715,6 @@ dependencies = [
 [[package]]
 name = "astral-yoga"
 version = "0.1.0"
-dependencies = [
- "workspace-hack",
-]
 
 [[package]]
 name = "autocfg"
