@@ -39,8 +39,10 @@ jobs:
             local since
             since=$(date -u -d "-${RETRY_HOURS} hours" +%Y-%m-%dT%H:%M:%SZ)
             local refused
-            refused=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?per_page=40&created=>$since" \
-              --jq '.workflow_runs[] | select(.name == "Beta" or .name == "Release" or .name == "Release artifacts") | .id' |
+            refused=$(for workflow in beta.yml release.yml artifacts.yml; do
+                gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?per_page=30&created=>$since" \
+                  --jq '.workflow_runs[] | select(.conclusion == "cancelled" or .conclusion == "failure") | .id'
+              done |
               while read -r run; do
                 gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" \
                   --jq '.jobs[] | select(any(.labels[]; startswith("avrea-"))) | select(.conclusion == "cancelled" and ((.runner_name // "") == "")) | .id'
