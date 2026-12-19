@@ -160,10 +160,12 @@ jobs:
       - run: astral test --only lua,native,web --skip-signatures
 
   rust-lint:
-    name: Lint (rust)
+    name: Lint (rust) build
     needs: [changes, cli]
     if: ${{ !cancelled() && github.event.action != 'closed' }}
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    outputs:
+      outcome: ${{ steps.lint.outcome }}
     env:
       RUSTC_BOOTSTRAP: "1"
       RUSTFLAGS: -Zthreads=4 -Zshare-generics=y
@@ -227,10 +229,27 @@ jobs:
           mbx build --quiet -p astral-tools
           echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
 
-      - run: astral lint --only rust
+      - id: lint
+        continue-on-error: true
+        run: astral lint --only rust
         env:
           ASTRAL_BASE: ${{ github.event.pull_request.base.sha }}
           ASTRAL_FULL: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+
+  rust-lint-verdict:
+    name: Lint (rust)
+    needs: rust-lint
+    if: ${{ !cancelled() && needs.rust-lint.result == 'success' }}
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    steps:
+      - name: Fail when the Rust lint failed
+        env:
+          OUTCOME: ${{ needs.rust-lint.outputs.outcome }}
+        run: |
+          if [ "$OUTCOME" != "success" ]; then
+            echo "::error::astral lint --only rust failed; its findings are in the Lint (rust) build job"
+            exit 1
+          fi
 
   rust-build:
     name: Build the Rust tests
