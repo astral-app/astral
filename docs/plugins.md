@@ -104,6 +104,14 @@ versions = ["1.2.0", "1.2.1"]
 reason = "Deletes message drafts on Discord 360."
 ```
 
+A version that is broken but harmless is withdrawn instead: list it under `[[withdrawn]]` with `id` and `versions`, then sign and merge. Withdrawn versions are never installed and never picked as the fallback for an older client; astral offers the newest version that is still listed. A device already running a withdrawn version keeps it switched on and gets the offered version as an ordinary update, even when that version is older. Like revocations, only astral's own catalog can withdraw, and the list survives `astral sign` rewriting the `previous` entries.
+
+```toml
+[[withdrawn]]
+id = "astral.example"
+versions = ["1.3.0"]
+```
+
 ## Platform constants
 
 A file that mentions `ASTRAL_IOS` or `ASTRAL_ANDROID` gets both as compile-time constants, `true` on the platform it runs on. Wrap platform-only code in Pluto's `$if ASTRAL_IOS then … $else … $end` and the other branch is never compiled: `astral sign` writes `main.ios.luac` and `main.android.luac` for such a file, each device loads its own, and source loads define the constants on the first line, so error line numbers stay the same. Files that don't mention them compile once, as before. `astral.platform` (`"ios"` or `"android"`, API 0.2.0) works the same way: a file that reads it gets both bytecode files, each read becomes the platform's string, and an `if` whose every condition compares `astral.platform` with a string becomes a `$if`, so the other platform's branch is never compiled.

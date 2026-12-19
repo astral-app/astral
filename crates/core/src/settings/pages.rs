@@ -2372,7 +2372,7 @@ fn package_card(newest: &Value, kind: &str) -> Card {
     let installed = installed_version(&identifier, kind);
     let newer = installed
         .as_ref()
-        .is_some_and(|installed| version_is_newer(&string(package, "version"), installed));
+        .is_some_and(|installed| offers_update(package, installed));
     let status = install_status(&identifier);
     let action = status.clone().unwrap_or_else(|| match &installed {
         None => tr("ASTRAL_GET").into(),
@@ -2654,7 +2654,7 @@ fn pending_updates() -> Vec<(Value, &'static str)> {
             };
 
             if installed_version(&string(&package, "id"), kind)
-                .is_some_and(|installed| version_is_newer(&string(&package, "version"), &installed))
+                .is_some_and(|installed| offers_update(&package, &installed))
             {
                 pending.push((package, kind));
             }
@@ -3069,8 +3069,7 @@ fn install_package_key(key: &str, changed: &Changed, consented: bool) {
     let installed = installed_version(identifier, kind);
     let fresh = installed.is_none();
 
-    if installed.is_none_or(|installed| version_is_newer(&string(&package, "version"), &installed))
-    {
+    if installed.is_none_or(|installed| offers_update(&package, &installed)) {
         let added = added_permissions(&package, kind);
 
         if !fresh && !consented && !added.is_empty() {
@@ -3395,6 +3394,10 @@ pub fn category() -> Value {
 }
 
 #[optimize(size)]
+fn offers_update(package: &Value, installed: &str) -> bool {
+    crate::plugins::compatible::replaces_installed(package, installed, version_is_newer)
+}
+
 pub fn version_is_newer(candidate: &str, installed: &str) -> bool {
     if candidate.is_empty() {
         return false;

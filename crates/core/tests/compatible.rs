@@ -1,5 +1,8 @@
-use astral_core::plugins::compatible::{discord_release, runs_on, runs_on_discord, version_for};
+use astral_core::plugins::compatible::{
+    discord_release, mark_withdrawn, replaces_installed, runs_on, runs_on_discord, version_for,
+};
 use astral_core::plugins::package::ApiVersion;
+use astral_core::settings::pages::version_is_newer as newer;
 use serde_json::json;
 
 const RELEASED: ApiVersion = ApiVersion::new(0, 1, 54);
@@ -95,4 +98,37 @@ fn a_package_needing_newer_discord_falls_back_or_hides() {
 
     let newest = version_for(package, ApiVersion::new(0, 2, 0), "ios", "359.0 (126900)").unwrap();
     assert_eq!(newest["version"], "0.0.13");
+}
+
+#[test]
+fn a_withdrawn_version_is_never_offered() {
+    let mut packages = json!([listed()]);
+    mark_withdrawn(
+        &mut packages,
+        &json!({"withdrawn": [
+            {"id": "astral.example", "versions": ["0.0.13", "0.0.12"]},
+            {"id": "astral.other", "versions": ["0.0.9"]},
+        ]}),
+    );
+    assert!(packages[0]["previous"][1].get("withdrawn").is_none());
+
+    let chosen = version_for(packages[0].take(), ApiVersion::new(0, 2, 0), "ios", "").unwrap();
+    assert_eq!(chosen["version"], "0.0.9");
+    assert!(chosen.get("withdrawn").is_none());
+    assert_eq!(chosen["withdrawn_versions"], json!(["0.0.13", "0.0.12"]));
+}
+
+#[test]
+fn devices_on_a_withdrawn_version_move_to_the_offered_one() {
+    let mut package = listed();
+    package["withdrawn"] = json!(true);
+
+    let chosen = version_for(package, ApiVersion::new(0, 2, 0), "ios", "").unwrap();
+    assert_eq!(chosen["version"], "0.0.12");
+    assert!(replaces_installed(&chosen, "0.0.13", newer));
+    assert!(!replaces_installed(&chosen, "0.0.12", newer));
+    assert!(replaces_installed(&chosen, "0.0.9", newer));
+
+    let current = version_for(listed(), ApiVersion::new(0, 2, 0), "ios", "").unwrap();
+    assert!(!replaces_installed(&current, "0.0.13", newer));
 }
