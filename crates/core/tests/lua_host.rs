@@ -2036,7 +2036,7 @@ fn settings_schema_draws_the_page(work: &Path) {
         &root,
         "schema",
         &manifest("astral.schema", &[]),
-        "astral.state.seen = tostring(astral.settings.values.replace) .. ':' .. tostring(astral.settings.get('style'))\n",
+        "astral.state.seen = tostring(astral.settings.values.replace) .. ':' .. tostring(astral.settings.get('style'))\nastral.settings.switch('own', 'Own switch', false)\n",
     );
     write(
         &root.join("plugins/schema/settings.toml"),
@@ -2059,6 +2059,30 @@ fn settings_schema_draws_the_page(work: &Path) {
         page.contains("Replace times") && page.contains("Relative"),
         "{page}"
     );
+
+    lua_host::reapply_settings_schema(
+        "astral.schema",
+        "[[setting]]\nkey = 'size'\ntype = 'number'\ntitle = 'Size now'\ndefault = 3\nmin = 1\nmax = 9\n\n[[setting]]\nkey = 'replace'\ntype = 'switch'\ntitle = 'REPLACE'\ndefault = true\n",
+    )
+    .expect("applied");
+    assert_eq!(
+        eval("astral.schema", "return astral.settings.get('size')"),
+        "3"
+    );
+    let mut switches: Vec<(u64, String)> = lua_host::plugins_json()
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|plugin| plugin["id"] == "astral.schema")
+        .and_then(|plugin| plugin["switches"].as_array().cloned())
+        .into_iter()
+        .flatten()
+        .filter_map(|row| Some((row["order"].as_u64()?, row["key"].as_str()?.to_owned())))
+        .collect();
+    switches.sort();
+    let rows: Vec<String> = switches.into_iter().map(|(_, key)| key).collect();
+    assert_eq!(rows, ["size", "replace", "own"]);
+    assert!(lua_host::reapply_settings_schema("astral.schema", "nothing = 1").is_err());
     stop_host();
 }
 
@@ -3456,6 +3480,30 @@ fn gateway_message_events_and_haptics(work: &Path) {
         ),
         "false:true"
     );
+    let heavy = format!(
+        r#"{{"op":0,"s":12,"t":"MESSAGE_CREATE","d":{{"embeds":[{{"description":"{}"}}],"attachments":[],"referenced_message":{{"id":"200000000000000018","author":{{"id":"200000000000000004"}},"content":"quoted"}},"id":"200000000000000017","channel_id":"200000000000000002","guild_id":"200000000000000005","author":{{"id":"200000000000000003"}},"mentions":[],"content":"heavy"}}}}"#,
+        "x".repeat(64 << 10)
+    );
+    assert!(process(&heavy).is_none());
+    assert_eq!(
+        eval(
+            "astral.gateway-events-test",
+            "local e = astral.storage.get('event'); return e.message_id .. ':' .. e.author_id .. ':' .. e.guild_id .. ':' .. tostring(e.direct)"
+        ),
+        "200000000000000017:200000000000000003:200000000000000005:false"
+    );
+    let filtered_heavy = heavy.replace(r#""content":"heavy""#, r#""content":"filtered heavy""#);
+    let filtered_heavy = process(&filtered_heavy).expect("filtered");
+    assert_eq!(
+        (
+            filtered_heavy["t"].as_str(),
+            filtered_heavy["s"].as_i64(),
+            filtered_heavy["d"]["embeds"][0]["description"]
+                .as_str()
+                .map(str::len)
+        ),
+        (Some("ASTRAL_FILTERED"), Some(12), Some(64 << 10))
+    );
     let mut color = 0u32;
     assert_eq!(
         unsafe {
@@ -4173,6 +4221,91 @@ fn wait_for_storage(identifier: &str, key: &str) -> String {
     String::new()
 }
 
+fn note_view_batch(out: astral_core::wire::out::Out) {
+    use astral_core::wire::format::{MAX_SPANS, Span, wire_scan};
+
+    unsafe extern "C" {
+        fn free(pointer: *mut core::ffi::c_void);
+    }
+
+    let bytes = unsafe { std::slice::from_raw_parts(out.bytes, out.length) }.to_vec();
+    out.discard();
+    let mut spans = vec![Span::default(); MAX_SPANS];
+    let mut count = 0;
+    assert_eq!(
+        unsafe { wire_scan(bytes.as_ptr(), bytes.len(), spans.as_mut_ptr(), &mut count) },
+        0
+    );
+    let mut length = 0;
+    let rewritten = unsafe {
+        astral_core::wire::children::wire_expand_child_edits(
+            bytes.as_ptr(),
+            bytes.len(),
+            spans.as_mut_ptr(),
+            &mut count,
+            &mut length,
+        )
+    };
+
+    if !rewritten.is_null() {
+        unsafe { free(rewritten.cast()) };
+    }
+}
+
+fn lazy_view_nodes(work: &Path) {
+    use astral_core::wire::out::Out;
+
+    let root = work.join("view-nodes-host");
+    plugin(
+        &root,
+        "nodes",
+        &manifest("astral.view-nodes-test", &["ui.patch"]),
+        "",
+    );
+    start_host(&root, developer_settings(&root), None);
+    let properties = astral_core::wire::properties::current();
+    let mut out = Out::batch();
+    out.create(7501, b"view", 1);
+    out.prop_string(properties.accessibility_id, b"composer-row");
+    out.create(7502, b"stack", 1);
+    out.prop_string(properties.accessibility_label, b"Attach");
+    out.create(7503, b"text", 1);
+    out.prop_string(properties.text, b"hello");
+    out.put_children(7501, &[7502, 7503]);
+    note_view_batch(out);
+
+    let nodes = |code: &str| eval("astral.view-nodes-test", code);
+    assert_eq!(
+        nodes("local n = astral.ui.node(7501) return type(n) .. n.id .. n.type .. n.identifier"),
+        "table7501viewcomposer-row"
+    );
+    assert_eq!(
+        nodes(
+            "local n = astral.ui.node(7501) return #n.children .. n.children[2] .. tostring(n.parent) .. tostring(n.label)"
+        ),
+        "27503nilnil"
+    );
+    assert_eq!(
+        nodes(
+            "local n = astral.ui.node(7503) return n.text .. astral.ui.node(n.parent).children[1] .. astral.ui.node(7502).label"
+        ),
+        "hello7502Attach"
+    );
+    assert_eq!(
+        nodes(
+            "local n = astral.ui.node(7501) local first = n.children n.children[1] = 0 return tostring(rawequal(first, n.children)) .. n.children[1]"
+        ),
+        "true0"
+    );
+    assert_eq!(nodes("return tostring(astral.ui.node(7599))"), "nil");
+
+    let mut removal = Out::batch();
+    removal.remove(&[7501]);
+    note_view_batch(removal);
+    assert_eq!(nodes("return tostring(astral.ui.node(7503))"), "nil");
+    stop_host();
+}
+
 fn shared_data(work: &Path) {
     let root = work.join("shared-data-host");
     plugin(
@@ -4290,6 +4423,34 @@ fn shared_data(work: &Path) {
         eval("astral.data-reader", "return astral.state.kept.order[2]"),
         "rust"
     );
+    stop_host();
+}
+
+fn workers_rest_in_the_background(work: &Path) {
+    let root = work.join("worker-rest-host");
+    plugin(
+        &root,
+        "rest",
+        &manifest("astral.worker-rest", &["storage"]),
+        "",
+    );
+    start_host(&root, developer_settings(&root), None);
+    lua_host::emit_event("app.background");
+    eval(
+        "astral.worker-rest",
+        "astral.worker.run(fn() return 7 end, nil, fn(result) astral.storage.set('done', result) end)",
+    );
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert_eq!(
+        eval(
+            "astral.worker-rest",
+            "return tostring(astral.storage.get('done'))"
+        ),
+        "nil"
+    );
+    lua_host::emit_event("app.memory_warning");
+    lua_host::emit_event("app.foreground");
+    assert_eq!(wait_for_storage("astral.worker-rest", "done"), "7");
     stop_host();
 }
 
@@ -4703,6 +4864,8 @@ fn lua_host_scenarios() {
     plugin_apis(&work);
     account_switch(&work);
     shared_data(&work);
+    lazy_view_nodes(&work);
+    workers_rest_in_the_background(&work);
     file_picker_and_dialogs(&work);
     gateway_message_events_and_haptics(&work);
     slider_settings_and_navigation(&work);

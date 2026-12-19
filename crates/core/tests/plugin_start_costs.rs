@@ -2,10 +2,13 @@ use std::path::Path;
 use std::time::Instant;
 
 use astral_core::lua::host as lua_host;
+use astral_core::support::enums::Event;
 
 use crate::support::developer_settings;
 
 const EMPTY_RUNS: usize = 21;
+const SUBSCRIBER_CHECKS: usize = 200_000;
+const FRAME_RUNS: usize = 20_000;
 
 fn copy_tree(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).expect("directory");
@@ -42,6 +45,42 @@ fn identifiers(plugins: &Path) -> Vec<String> {
         .collect();
     found.sort();
     found
+}
+
+fn message_frame() -> String {
+    let embed = r#"{"type":"rich","title":"A linked page","description":"A paragraph of preview text that Discord unfurled from the link.","url":"https://example.com/page","thumbnail":{"url":"https://example.com/a.png","width":400,"height":300}}"#;
+    format!(
+        r#"{{"op":0,"s":42,"t":"MESSAGE_CREATE","d":{{"type":0,"tts":false,"timestamp":"2026-12-19T12:00:00.000000+00:00","pinned":false,"nonce":"1450000000000000000","mentions":[],"mention_roles":[],"mention_everyone":false,"member":{{"roles":["300000000000000001"],"joined_at":"2025-01-01T00:00:00.000000+00:00","flags":0}},"id":"200000000000000017","flags":0,"embeds":[{embed},{embed},{embed}],"edited_timestamp":null,"content":"check this out https://example.com/page","components":[],"channel_id":"200000000000000002","author":{{"username":"someone","public_flags":0,"id":"200000000000000003","global_name":"Someone","discriminator":"0","avatar":"0123456789abcdef0123456789abcdef"}},"attachments":[],"guild_id":"200000000000000005"}}}}"#
+    )
+}
+
+fn frame_nanos(mut run: impl FnMut() -> bool) -> u128 {
+    let begun = Instant::now();
+    let kept = (0..FRAME_RUNS).filter(|_| run()).count();
+    std::hint::black_box(kept);
+    begun.elapsed().as_nanos() / FRAME_RUNS as u128
+}
+
+fn scanned_subscribers(event: Event) -> bool {
+    let _held = lua_host::lock();
+
+    lua_host::plugins().into_iter().any(|plugin| {
+        let plugin = unsafe { &*plugin };
+        plugin.running()
+            && plugin
+                .event_callbacks
+                .values()
+                .any(|callback| callback.event == event)
+    })
+}
+
+fn subscriber_check_nanos(event: Event, check: fn(Event) -> bool) -> u128 {
+    let begun = Instant::now();
+    let found = (0..SUBSCRIBER_CHECKS)
+        .filter(|_| check(std::hint::black_box(event)))
+        .count();
+    std::hint::black_box(found);
+    begun.elapsed().as_nanos() / SUBSCRIBER_CHECKS as u128
 }
 
 fn start_micros(identifier: &str) -> u128 {
@@ -99,6 +138,33 @@ fn plugin_start_costs() {
         empty[EMPTY_RUNS / 2]
     );
     println!("starting all {resumed} together, as at launch: {launch} us");
+
+    for event in [Event::ShareReceive, Event::MessageCreate, Event::Gateway] {
+        println!(
+            "checking for {} subscribers: {} ns, {} ns scanning every plugin",
+            event.value(),
+            subscriber_check_nanos(event, lua_host::events::subscribed),
+            subscriber_check_nanos(event, scanned_subscribers)
+        );
+    }
+
+    let frame = message_frame();
+    let through_hook = || {
+        frame_nanos(|| {
+            lua_host::events::process_gateway_message(std::hint::black_box(frame.as_bytes()))
+                .is_some()
+        })
+    };
+    let running = through_hook();
+    lua_host::pause();
+    let paused = through_hook();
+    println!(
+        "a {} byte MESSAGE_CREATE: {running} ns through the gateway hook with the catalog's subscribers, {paused} ns with no plugin running, {} ns to parse it whole",
+        frame.len(),
+        frame_nanos(|| {
+            serde_json::from_str::<serde_json::Value>(std::hint::black_box(&frame)).is_ok()
+        })
+    );
 
     lua_host::stop();
     let _ = std::fs::remove_dir_all(&root);

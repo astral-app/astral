@@ -71,6 +71,25 @@ fn plugin_summaries() -> Value {
     Value::Array(summaries)
 }
 
+pub fn runtime_engine(compatibility: &str) -> &'static str {
+    if crate::wire::host_names::loaded() {
+        "phoenix"
+    } else if compatibility.is_empty() {
+        "starting"
+    } else {
+        "react-native"
+    }
+}
+
+pub fn runtime_mode() -> Value {
+    let compatibility = with_launch(|launch| launch.compatibility.clone()).unwrap_or_default();
+
+    json!({
+        "engine": runtime_engine(&compatibility),
+        "launchClientKept": crate::wire::client_switch::kept(),
+    })
+}
+
 pub fn status_report(stage: &str, facts: &Value) -> Value {
     let (run_id, compatibility) = with_launch(|launch| {
         launch.stage = stage.to_owned();
@@ -105,6 +124,7 @@ pub fn status_report(stage: &str, facts: &Value) -> Value {
             json!(super::state::app().is_some_and(|current| current.recovering())),
         ),
         ("time", json!(time)),
+        ("runtime", runtime_mode()),
         ("plugins", plugin_summaries()),
     ] {
         report.insert(key.to_owned(), value);

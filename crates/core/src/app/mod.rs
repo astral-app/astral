@@ -1038,6 +1038,10 @@ pub fn emit_event(name: &str) {
 
     lua_host::emit_event(name);
 
+    if event == Some(Event::AppMemoryWarning) {
+        crate::render::swatch::forget_swatches();
+    }
+
     if event == Some(Event::AppForeground) {
         pages::refresh_catalog_if_due(false);
         changelog::open_if_new();

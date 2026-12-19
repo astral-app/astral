@@ -61,6 +61,7 @@ import { TouchTabs, createNarrowWindow, type TouchPane } from './touch-layout';
 import { Flow } from './flow/flow';
 import { appThemeNamed, Device } from './device';
 import { KEYS } from './keys';
+import { seedFromSearch, withSeed } from './world-seed';
 
 function dialogOpen(): boolean {
 	return document.querySelector('[role=dialog][aria-modal=true]') !== null;
@@ -127,6 +128,12 @@ export function StudioApp() {
 			);
 		}
 
+		const seed = seedFromSearch(location.search);
+
+		if (seed !== null) {
+			session.control.stir(seed);
+		}
+
 		void session.load();
 		void workspace.start();
 		void studio.load(fetchText);
@@ -143,6 +150,10 @@ export function StudioApp() {
 	createEffect(
 		() => workspace.cloud.session,
 		(token) => session.control.relayFor(token),
+	);
+	createEffect(
+		() => session.control.chaos,
+		(seed) => history.replaceState(history.state, '', withSeed(location.href, seed)),
 	);
 	createEffect(
 		() => ({ theme: studio.themeSource, emoji: studio.emojiImages }),

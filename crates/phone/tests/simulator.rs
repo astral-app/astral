@@ -1439,6 +1439,27 @@ fn addons_hear_the_phones_conditions() {
 }
 
 #[test]
+fn addons_see_the_gateway_drop_and_resume_the_session() {
+    let source = "astral.events.on('gateway', function(event) print('saw ' .. event.type .. ' ' .. tostring(event.sequence)) end, {'READY', 'RESUMED'})";
+    let mut run = start(Some(source), "usual");
+
+    for event in [
+        "gateway.invalid_session.resumable",
+        "gateway.reconnect",
+        "gateway.invalid_session",
+    ] {
+        run.simulator.happen(Input::System {
+            event: event.into(),
+        });
+    }
+    run.tick();
+    let logs = ask(&mut run, "GET", "/logs", &Value::Null).to_string();
+
+    assert_eq!(logs.matches("saw RESUMED").count(), 2, "{logs}");
+    assert!(logs.contains("saw READY"), "{logs}");
+}
+
+#[test]
 fn what_an_addon_changed_leads_back_to_it() {
     let source = r#"
         astral.ui.patch("message-row", function() return { opacity = 0.5 } end)

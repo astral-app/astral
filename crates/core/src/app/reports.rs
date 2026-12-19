@@ -165,6 +165,9 @@ pub fn report_environment() -> Value {
             .collect(),
     );
     environment["commit"] = json!(current.commit);
+    let runtime = super::launch::runtime_mode();
+    environment["engine"] = runtime["engine"].clone();
+    environment["launch_client_kept"] = runtime["launchClientKept"].clone();
 
     environment
 }
@@ -520,6 +523,19 @@ pub fn install() -> Value {
     })
 }
 
+fn note_runtime_engine(environment: &mut Value) {
+    if environment["engine"] != "react-native" {
+        return;
+    }
+
+    let marker = json!("Discord on React Native");
+
+    match environment["markers"].as_array_mut() {
+        Some(markers) => markers.push(marker),
+        None => environment["markers"] = json!([marker]),
+    }
+}
+
 pub fn environment() -> Value {
     let Some(current) = app() else {
         return json!({});
@@ -535,6 +551,7 @@ pub fn environment() -> Value {
 
     environment["commit"] = json!(current.commit);
     environment["image"] = json!(current.platform.image_name());
+    note_runtime_engine(&mut environment);
     let now = std::time::UNIX_EPOCH
         .elapsed()
         .map_or(0.0, |elapsed| elapsed.as_secs_f64());

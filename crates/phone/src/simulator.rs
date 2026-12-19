@@ -722,8 +722,18 @@ impl Simulator {
     }
 
     pub fn announce(&mut self, event: &str) {
-        self.phone
-            .complete(&json!({ "kind": "event", "name": event }));
+        match event {
+            "gateway.invalid_session" => self.server.drop_session(false),
+            "gateway.invalid_session.resumable" => self.server.drop_session(true),
+            "gateway.reconnect" => self.server.reconnect(),
+            _ => {
+                self.phone
+                    .complete(&json!({ "kind": "event", "name": event }));
+                return;
+            }
+        }
+
+        self.sync();
     }
 
     fn view(&self, snapshot: &Snapshot) -> View {

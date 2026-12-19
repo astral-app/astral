@@ -1316,7 +1316,7 @@ function astral.ui.last_press() end
 ---@field text? string the start of a text node's text
 ---@field parent? integer
 ---@field children integer[] child ids in Discord's order
----A node of the view tree on screen, such as `node.node` from a patch target; nil once Discord removes it. Needs `ui.patch`; API 0.1.41.
+---A node of the view tree on screen, such as `node.node` from a patch target; nil once Discord removes it. Fields load from the tree on first use and stay in the table. Needs `ui.patch`; API 0.1.41.
 ---@param id integer
 ---@return astral.ViewNode?
 function astral.ui.node(id) end

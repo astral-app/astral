@@ -57,16 +57,13 @@ fn wanted_by(plugin: *mut Plugin, event: Event, op: &str) -> Vec<i32> {
 }
 
 pub(crate) fn has_subscribers(event: Event) -> bool {
+    if !host::listening(event) {
+        return false;
+    }
+
     let _held = host::lock();
 
-    host::plugins().into_iter().any(|plugin| {
-        let plugin = unsafe { &*plugin };
-        plugin.running()
-            && plugin
-                .event_callbacks
-                .values()
-                .any(|callback| callback.event == event)
-    })
+    host::any_listening(event, Plugin::running)
 }
 
 fn run_subscribers(op: i64, data: Value) -> Outcome {
@@ -74,13 +71,17 @@ fn run_subscribers(op: i64, data: Value) -> Outcome {
 }
 
 pub(crate) fn run_event_subscribers(event: Event, op: i64, data: Value) -> Outcome {
+    if !host::listening(event) {
+        return Outcome::Keep;
+    }
+
     let name = op.to_string();
     let mut current = data;
     let mut changed = false;
     let mut replaced_by: Option<String> = None;
     let _held = host::lock();
 
-    for plugin in host::plugins() {
+    for plugin in host::listening_plugins(event) {
         for reference in wanted_by(plugin, event, &name) {
             let mut lua = unsafe { Lua::from_raw((*plugin).state()) };
             let top = lua.top();

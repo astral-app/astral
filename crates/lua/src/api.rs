@@ -12,6 +12,7 @@ pub type Writer = unsafe extern "C" fn(*mut LuaState, *const c_void, usize, *mut
 pub type CFunction = unsafe extern "C" fn(*mut LuaState) -> c_int;
 
 pub const OK: c_int = 0;
+pub const GCCOLLECT: c_int = 2;
 pub const GCGEN: c_int = 7;
 pub const TNIL: c_int = 0;
 pub const TBOOLEAN: c_int = 1;

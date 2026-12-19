@@ -246,6 +246,33 @@ fn write_source(path: &Path, source: &str) {
     }
 }
 
+fn put_plugin_settings(request: &Request) -> Response {
+    let body = &request.json;
+
+    let (Some(identifier), Some(text)) = (
+        body.get("id").and_then(Value::as_str),
+        body.get("settings").and_then(Value::as_str),
+    ) else {
+        return error(400, "id and settings are required");
+    };
+
+    if identifier.is_empty() || identifier.contains('/') || identifier.contains("..") {
+        return error(400, "invalid id");
+    }
+
+    if let Err(problem) = crate::lua::host::reapply_settings_schema(identifier, text) {
+        return error(400, &problem);
+    }
+
+    let directory = PathBuf::from(hooks(|hooks| hooks.state_directory.clone()))
+        .join("plugins")
+        .join(identifier);
+    write_file(&directory.join("settings.toml"), text.as_bytes());
+    super::refresh_settings();
+
+    response(200, json!({ "applied": true }))
+}
+
 fn put_plugin(request: &Request) -> Response {
     let body = &request.json;
 
@@ -485,6 +512,7 @@ pub fn handle(request: &mut Request, pairing: &str) -> Response {
         ("GET", "/trace") => response(200, crate::support::trace::chrome_trace()),
         ("POST", "/trace/threads") => sample_threads(request),
         ("PUT", "/plugin") => put_plugin(request),
+        ("PUT", "/plugin/settings") => put_plugin_settings(request),
         ("POST", "/eval") => eval(request),
         ("POST", "/plugin/enabled") => set_plugin_enabled(request),
         ("POST", "/debug") => response(200, crate::lua::debugger::handle(&request.json)),

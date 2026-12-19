@@ -187,6 +187,12 @@ pub fn color_text(argb: u32) -> String {
     }
 }
 
+pub fn forget_swatches() {
+    *CACHE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+}
+
 pub fn swatch_uri(argb: u32) -> Vec<u8> {
     let mut guard = CACHE
         .lock()

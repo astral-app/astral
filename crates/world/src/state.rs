@@ -162,6 +162,14 @@ impl World {
         self.events.push(Value::Object(event));
     }
 
+    pub(crate) fn send_opcode(&mut self, op: u8, data: &Value) {
+        self.events.push(json!({ "op": op, "d": data }));
+    }
+
+    pub(crate) fn restart_sequence(&mut self) {
+        self.sequence = 0;
+    }
+
     pub fn take_events(&mut self) -> Vec<Value> {
         std::mem::take(&mut self.events)
     }

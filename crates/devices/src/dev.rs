@@ -372,32 +372,59 @@ impl Dev {
         )
     }
 
+    fn apply_settings(&self, folder: &Path) -> Result<String, String> {
+        let manifest = signing::read_manifest(folder)?;
+        let settings = repo::read(&folder.join("settings.toml"))?;
+
+        self.json(
+            "PUT",
+            "/plugin/settings",
+            &json!({"id": manifest.id, "settings": settings}),
+        )
+    }
+
+    fn push_changes(&self, folder: &Path, changed: &[std::path::PathBuf]) {
+        let only_settings = changed.iter().all(|file| {
+            file.strip_prefix(folder)
+                .is_ok_and(|path| path == Path::new("settings.toml"))
+        });
+
+        if only_settings && let Ok(reply) = self.apply_settings(folder) {
+            println!("{reply}");
+            return;
+        }
+
+        if let Err(error) = self.push(folder) {
+            eprintln!("{error}");
+        }
+    }
+
     fn watch(&self, folder: &Path) -> Result<(), String> {
-        let latest = |folder: &Path| {
-            let mut newest = SystemTime::UNIX_EPOCH;
+        let changed_since = |folder: &Path, since: SystemTime| {
+            let mut changed = Vec::new();
+            let mut newest = since;
             files::walk(folder, &|_| false, &mut |file| {
                 if let Ok(modified) =
                     std::fs::metadata(file).and_then(|metadata| metadata.modified())
+                    && modified > since
                 {
                     newest = newest.max(modified);
+                    changed.push(file.to_path_buf());
                 }
             });
-            newest
+            (changed, newest)
         };
 
         self.push(folder)?;
-        let mut seen = latest(folder);
+        let mut seen = changed_since(folder, SystemTime::UNIX_EPOCH).1;
 
         loop {
             std::thread::sleep(Duration::from_millis(500));
-            let changed = latest(folder);
+            let (changed, newest) = changed_since(folder, seen);
 
-            if changed > seen {
-                seen = changed;
-
-                if let Err(error) = self.push(folder) {
-                    eprintln!("{error}");
-                }
+            if !changed.is_empty() {
+                seen = newest;
+                self.push_changes(folder, &changed);
             }
         }
     }
