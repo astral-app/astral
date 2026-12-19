@@ -2,12 +2,13 @@ use crate::code::BinOpr;
 use crate::expdesc::{ExpDesc, ExpKind};
 use crate::expr::{E_WALRUS, Prop, binopr, ch};
 use crate::func::{
-    BlockType, COLLECTIVE, GDKCONST, GDKREG, LabelName, RDKCONST, RDKCTC, RDKTOCLOSE, VDKREG,
+    BlockType, COLLECTIVE, GDKCONST, GDKREG, LabelName, RDKCONST, RDKCTC, RDKENUM, RDKTOCLOSE,
+    VDKREG,
 };
 use crate::lexer::*;
 use crate::opcodes::*;
 use crate::parser::{KeywordState, N_OVERRIDABLE, N_RESERVED, Parser};
-use crate::proto::Upvaldesc;
+use crate::proto::{Constant, Upvaldesc};
 use crate::strings::StrId;
 use crate::types::{MAX_TYPED_RETURNS, TDN_NOINFO, TypeHint, ValType};
 use crate::{Error, Result};
@@ -781,6 +782,71 @@ impl Parser<'_> {
         }
     }
 
+    fn enumstat(&mut self) -> Result<()> {
+        self.next();
+        let mut enum_index = None;
+        let mut is_enum_class = false;
+        if self.t.token != TK_BEGIN && self.t.token != TK_DO {
+            let names_class = self.t.token == TK_CLASS
+                || (self.t.token == TK_NAME
+                    && self
+                        .t
+                        .str()
+                        .is_some_and(|id| self.str_bytes(id) == b"class"));
+            if names_class {
+                is_enum_class = true;
+                self.next();
+            }
+            let name = self.str_checkname(0)?;
+            let vidx = self.new_localvar(name, None);
+            let index = self.enums.len();
+            let var = self.local_vardesc_mut(vidx);
+            var.kind = RDKENUM;
+            var.k = Constant::Int(index as i64);
+            self.enums.push(Vec::new());
+            self.fs().nactvar += 1;
+            enum_index = Some(index);
+        }
+        let line_begin = self.line_number();
+        if !self.testnext(TK_DO) {
+            self.checknext(TK_BEGIN)?;
+        }
+        let mut value: i64 = 1;
+        while self.t.token != TK_END {
+            let name = self.str_checkname(0)?;
+            let vidx = (!is_enum_class).then(|| self.new_localvar(name, None));
+            if self.testnext(ch(b'=')) {
+                let mut v = ExpDesc::default();
+                self.expr(&mut v, None, 0)?;
+                if v.k == ExpKind::Const
+                    && let Constant::Int(constant) = self.actvar[v.info() as usize].k
+                {
+                    v = ExpDesc::new(ExpKind::KInt, 0);
+                    v.set_ival(constant);
+                }
+                if v.k != ExpKind::KInt {
+                    return Err(self.syntax_error("expected integer constant"));
+                }
+                value = v.ival();
+            }
+            if let Some(index) = enum_index {
+                self.enums[index].push((name, value));
+            }
+            if let Some(vidx) = vidx {
+                let var = self.local_vardesc_mut(vidx);
+                var.kind = RDKCTC;
+                var.k = Constant::Int(value);
+                self.fs().nactvar += 1;
+            }
+            value += 1;
+            if self.t.token != ch(b',') {
+                break;
+            }
+            self.next();
+        }
+        self.check_match(TK_END, TK_ENUM, line_begin)
+    }
+
     fn usestat(&mut self) -> Result<()> {
         let is_annotation = self.t.token == TK_USEANN;
         let line = self.t.line;
@@ -1213,7 +1279,7 @@ impl Parser<'_> {
                 self.gotostat()?;
             }
             TK_SWITCH | TK_PSWITCH => self.switch_impl(ch(b':'), None)?,
-            TK_ENUM | TK_PENUM => return Err(Error::Unsupported("enum")),
+            TK_ENUM | TK_PENUM => self.enumstat()?,
             TK_PUSE | TK_USEANN => self.usestat()?,
             TK_PLUSPLUS => {
                 self.next();

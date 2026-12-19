@@ -55,6 +55,7 @@ pub struct Parser<'s> {
     pub laststat: i32,
     pub switch_depth: usize,
     pub used_walrus: bool,
+    pub enums: Vec<Vec<(StrId, i64)>>,
     pub glbn: StrId,
 }
 
@@ -86,6 +87,7 @@ impl<'s> Parser<'s> {
             laststat: TK_EOS,
             switch_depth: 0,
             used_walrus: false,
+            enums: Vec::new(),
             glbn,
         }
     }

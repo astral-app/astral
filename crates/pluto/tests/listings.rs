@@ -71,3 +71,10 @@ fn destructuring() {
         "local t = { a = 1, b = 2, [\"c d\"] = 3 }\nlocal { a, b } = t\nlocal { x = a, y = [\"c d\"] } = t\nlocal [ first, second ] = { 10, 20 }\nreturn a, b, x, y, first, second"
     ));
 }
+
+#[test]
+fn enums() {
+    insta::assert_snapshot!(listing(
+        "enum Color begin RED, GREEN = 5, BLUE end\nenum class Mode begin ON, OFF = 10 end\nlocal r = Color.RED + Mode.OFF + GREEN\nreturn r, Color:values(), Mode:names(), Color:kvmap(), Mode:vkmap()"
+    ));
+}

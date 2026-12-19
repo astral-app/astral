@@ -978,7 +978,7 @@ impl Parser<'_> {
                 self.build_var(varname, v, is_overridable)?;
             }
             if v.k == ExpKind::Enum {
-                return Err(unsupported("enum"));
+                self.enumexp(v, varname)?;
             }
             if is_overridable && v.k == ExpKind::Global {
                 self.prev();
@@ -1865,6 +1865,131 @@ impl Parser<'_> {
         self.expr(&mut first_arg, None, E_NO_CALL)?;
         self.exp2nextreg(&mut first_arg)?;
         self.funcargs(v)
+    }
+
+    fn enumexp(&mut self, v: &mut ExpDesc, varname: StrId) -> Result<()> {
+        let index = v.ival() as usize;
+        if self.t.token == ch(b'.') {
+            self.next();
+            self.check(TK_NAME)?;
+            let member = self.t.str();
+            let found = self.enums[index]
+                .iter()
+                .find(|(name, _)| Some(*name) == member)
+                .map(|(_, value)| *value);
+            let Some(value) = found else {
+                let message = format!(
+                    "{} is not a member of {}",
+                    String::from_utf8_lossy(member.map_or(&[][..], |id| self.str_bytes(id))),
+                    String::from_utf8_lossy(self.str_bytes(varname))
+                );
+                return Err(self.syntax_error(&message));
+            };
+            *v = ExpDesc::new(ExpKind::KInt, 0);
+            v.set_ival(value);
+            self.next();
+            return Ok(());
+        }
+        if self.t.token != ch(b':') {
+            return Err(self.syntax_error("unexpected symbol"));
+        }
+        self.next();
+        self.check(TK_NAME)?;
+        let method = self
+            .t
+            .str()
+            .map(|id| self.str_bytes(id).to_vec())
+            .unwrap_or_default();
+        let members = self.enums[index].clone();
+        let number = |value: i64| {
+            let mut e = ExpDesc::new(ExpKind::KInt, 0);
+            e.set_ival(value);
+            e
+        };
+        match method.as_slice() {
+            b"values" | b"names" => {
+                self.next();
+                self.checknext(ch(b'('))?;
+                self.checknext(ch(b')'))?;
+                let items = members
+                    .iter()
+                    .map(|(name, value)| {
+                        if method == b"values" {
+                            number(*value)
+                        } else {
+                            ExpDesc::string(*name)
+                        }
+                    })
+                    .collect();
+                self.new_list_table(v, items)
+            }
+            b"kvmap" | b"vkmap" => {
+                self.next();
+                self.checknext(ch(b'('))?;
+                self.checknext(ch(b')'))?;
+                let pairs = members
+                    .iter()
+                    .map(|(name, value)| {
+                        if method == b"kvmap" {
+                            (ExpDesc::string(*name), number(*value))
+                        } else {
+                            (number(*value), ExpDesc::string(*name))
+                        }
+                    })
+                    .collect();
+                self.new_map_table(v, pairs)
+            }
+            _ => Err(self.syntax_error(&format!(
+                "{} is not a member of enums",
+                String::from_utf8_lossy(&method)
+            ))),
+        }
+    }
+
+    fn new_table_cons(&mut self, v: &mut ExpDesc) -> Result<(i32, ConsControl)> {
+        let pc = self.code_vabc_k(OP_NEWTABLE, 0, 0, 0, 0)?;
+        self.code(0)?;
+        let freereg = i32::from(self.fs_ref().freereg);
+        *v = ExpDesc::new(ExpKind::NonReloc, freereg);
+        self.reserve_regs(1)?;
+        let cc = ConsControl {
+            v: ExpDesc::new(ExpKind::Void, 0),
+            t: *v,
+            td: None,
+            nh: 0,
+            na: 0,
+            tostore: 0,
+            maxtostore: max_to_store(self.fs_ref().freereg),
+        };
+        Ok((pc, cc))
+    }
+
+    fn new_list_table(&mut self, v: &mut ExpDesc, items: Vec<ExpDesc>) -> Result<()> {
+        let (pc, mut cc) = self.new_table_cons(v)?;
+        for item in items {
+            cc.v = item;
+            cc.tostore += 1;
+            self.close_list_field(&mut cc)?;
+        }
+        self.last_list_field(&mut cc)?;
+        self.set_table_size(pc, v.reg(), cc.na, cc.nh);
+        Ok(())
+    }
+
+    fn new_map_table(&mut self, v: &mut ExpDesc, pairs: Vec<(ExpDesc, ExpDesc)>) -> Result<()> {
+        let (pc, mut cc) = self.new_table_cons(v)?;
+        for (mut key, mut value) in pairs {
+            let reg = self.fs_ref().freereg;
+            self.exp2val(&mut key)?;
+            cc.nh += 1;
+            let mut tab = cc.t;
+            self.indexed(&mut tab, &mut key)?;
+            self.store_var(&tab, &mut value)?;
+            self.fs().freereg = reg;
+        }
+        self.last_list_field(&mut cc)?;
+        self.set_table_size(pc, v.reg(), cc.na, cc.nh);
+        Ok(())
     }
 
     fn custom_binary_operator(
