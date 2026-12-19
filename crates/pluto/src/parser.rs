@@ -489,7 +489,7 @@ impl<'s> Parser<'s> {
         }
     }
 
-    fn remove_vars(&mut self, tolevel: i32) {
+    pub fn remove_vars(&mut self, tolevel: i32) {
         let fsi = self.fs.len() - 1;
         let removed = i32::from(self.fs[fsi].nactvar) - tolevel;
         let new_len = (self.actvar_n as i32 - removed) as usize;

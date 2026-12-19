@@ -64,3 +64,10 @@ fn keyword_toggles() {
         "pluto_use switch = false\nlocal switch = 1\nlocal y = switch + 1\npluto_use \"0.6.0\"\nlocal x = 2\nswitch x do\n  case 2: x = y\nend\npluto_use * = false\nlocal class = 3\nreturn x, class"
     ));
 }
+
+#[test]
+fn destructuring() {
+    insta::assert_snapshot!(listing(
+        "local t = { a = 1, b = 2, [\"c d\"] = 3 }\nlocal { a, b } = t\nlocal { x = a, y = [\"c d\"] } = t\nlocal [ first, second ] = { 10, 20 }\nreturn a, b, x, y, first, second"
+    ));
+}
