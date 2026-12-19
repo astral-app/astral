@@ -67,11 +67,21 @@ pub fn hash_key(key: &Value) -> Option<u64> {
     })
 }
 
+#[inline(always)]
 fn same_key(stored: &Value, key: &Value) -> bool {
+    if let (Value::Str(left), Value::Str(right)) = (stored, key)
+        && std::rc::Rc::ptr_eq(left, right)
+    {
+        return true;
+    }
+    same_key_slowly(stored, key)
+}
+
+#[cold]
+#[inline(never)]
+fn same_key_slowly(stored: &Value, key: &Value) -> bool {
     match (stored, key) {
-        (Value::Str(left), Value::Str(right)) => {
-            std::rc::Rc::ptr_eq(left, right) || left[..] == right[..]
-        }
+        (Value::Str(left), Value::Str(right)) => left[..] == right[..],
         (Value::Int(left), Value::Int(right)) => left == right,
         (Value::Float(left), Value::Float(right)) => left.to_bits() == right.to_bits(),
         (Value::Bool(left), Value::Bool(right)) => left == right,
@@ -119,6 +129,7 @@ impl Table {
             .unwrap_or_default()
     }
 
+    #[inline(always)]
     fn hinted_slot(&self, key: &Value, hash: u64, hint: &Cell<u32>) -> Option<usize> {
         let guess = hint.get() as usize;
 
@@ -128,17 +139,35 @@ impl Table {
             return Some(guess);
         }
 
+        self.probe_and_hint(key, hash, hint)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn probe_and_hint(&self, key: &Value, hash: u64, hint: &Cell<u32>) -> Option<usize> {
         let slot = self.slot(key, hash)?;
         hint.set(slot as u32);
         Some(slot)
     }
 
+    #[inline(always)]
+    pub(crate) fn entry(&self, slot: usize) -> Option<&(Value, Value)> {
+        self.entries.get(slot)
+    }
+
+    #[inline(always)]
+    pub(crate) fn entry_mut(&mut self, slot: usize) -> Option<&mut (Value, Value)> {
+        self.entries.get_mut(slot)
+    }
+
+    #[inline(always)]
     pub fn get_hinted(&self, key: &Value, hash: u64, hint: &Cell<u32>) -> Value {
         self.hinted_slot(key, hash, hint)
             .map(|slot| self.entries[slot].1.clone())
             .unwrap_or_default()
     }
 
+    #[inline(always)]
     pub fn set_existing_hinted(
         &mut self,
         key: &Value,

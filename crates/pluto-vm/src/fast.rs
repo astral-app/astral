@@ -1,0 +1,894 @@
+use std::cell::Cell;
+
+use crate::load::Proto;
+use crate::op::*;
+use crate::value::{Closure, Value};
+use crate::vm::{Vm, number_order, quick_arith};
+
+pub(crate) struct Ctx {
+    regs: Cell<*mut Value>,
+    code: Cell<*const u32>,
+    length: Cell<usize>,
+    proto: Cell<*const Proto>,
+    closure: Cell<*const Closure>,
+    base: Cell<usize>,
+    stop: usize,
+    pub switched: Cell<bool>,
+}
+
+impl Ctx {
+    pub(crate) fn new(stop: usize) -> Ctx {
+        Ctx {
+            regs: Cell::new(std::ptr::null_mut()),
+            code: Cell::new(std::ptr::null()),
+            length: Cell::new(0),
+            proto: Cell::new(std::ptr::null()),
+            closure: Cell::new(std::ptr::null()),
+            base: Cell::new(0),
+            stop,
+            switched: Cell::new(false),
+        }
+    }
+
+    #[inline(always)]
+    pub(crate) fn reload(&self, vm: &mut Vm) -> usize {
+        let (closure, base, pc) = vm.frame_view();
+        let proto: &Proto = unsafe { &(*closure).proto };
+        self.regs.set(unsafe { vm.stack.as_mut_ptr().add(base) });
+        self.code.set(proto.code.as_ptr());
+        self.length.set(proto.code.len());
+        self.proto.set(proto);
+        self.closure.set(closure);
+        self.base.set(base);
+        pc
+    }
+}
+
+type Handler = fn(&mut Vm, &Ctx, *mut Value, *const u32, u32, usize) -> usize;
+
+macro_rules! next {
+    ($vm:expr, $ctx:expr, $regs:expr, $code:expr, $pc:expr) => {{
+        let pc = $pc;
+        if pc >= $ctx.length.get() {
+            return pc;
+        }
+        let instruction = unsafe { *$code.add(pc) };
+        become HANDLERS[opcode(instruction) as usize]($vm, $ctx, $regs, $code, instruction, pc)
+    }};
+}
+
+macro_rules! put {
+    ($vm:expr, $ctx:expr, $regs:expr, $code:expr, $slot:expr, $value:expr, $next:expr) => {{
+        let value = $value;
+        let slot = register($regs, $slot);
+        if slot.is_scalar() {
+            unsafe { std::ptr::write(slot, value) };
+            next!($vm, $ctx, $regs, $code, $next)
+        }
+        $vm.spare.write(value);
+        $vm.spare_slot = $slot;
+        become put_slow($vm, $ctx, $regs, $code, 0, $next)
+    }};
+}
+
+#[inline(never)]
+#[cold]
+fn put_slow(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    _instruction: u32,
+    pc: usize,
+) -> usize {
+    let value = unsafe { vm.spare.assume_init_read() };
+    *register(regs, vm.spare_slot) = value;
+    next!(vm, ctx, regs, code, pc)
+}
+
+pub(crate) fn run(vm: &mut Vm, ctx: &Ctx, pc: usize) -> usize {
+    if pc >= ctx.length.get() {
+        return pc;
+    }
+    let code = ctx.code.get();
+    let instruction = unsafe { *code.add(pc) };
+    HANDLERS[opcode(instruction) as usize](vm, ctx, ctx.regs.get(), code, instruction, pc)
+}
+
+#[inline(always)]
+fn register<'a>(regs: *mut Value, index: usize) -> &'a mut Value {
+    unsafe { &mut *regs.add(index) }
+}
+
+#[inline(always)]
+fn constant<'a>(ctx: &Ctx, index: usize) -> Option<&'a Value> {
+    proto(ctx).constants.get(index)
+}
+
+#[inline(always)]
+fn hint<'a>(ctx: &Ctx, pc: usize) -> &'a Cell<u32> {
+    unsafe { proto(ctx).slot_hints.get_unchecked(pc) }
+}
+
+#[inline(always)]
+fn hash(ctx: &Ctx, index: usize) -> u64 {
+    unsafe { *proto(ctx).constant_hashes.get_unchecked(index) }
+}
+
+#[inline(always)]
+fn proto<'a>(ctx: &Ctx) -> &'a Proto {
+    unsafe { &*ctx.proto.get() }
+}
+
+#[inline(always)]
+fn closure<'a>(ctx: &Ctx) -> &'a Closure {
+    unsafe { &*ctx.closure.get() }
+}
+
+fn slow(
+    _vm: &mut Vm,
+    _ctx: &Ctx,
+    _regs: *mut Value,
+    _code: *const u32,
+    _instruction: u32,
+    pc: usize,
+) -> usize {
+    pc
+}
+
+fn op_move(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let value = register(regs, arg_b(instruction)).duplicate();
+    put!(vm, ctx, regs, code, arg_a(instruction), value, pc + 1)
+}
+
+fn op_loadi(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    put!(
+        vm,
+        ctx,
+        regs,
+        code,
+        arg_a(instruction),
+        Value::Int(arg_sbx(instruction)),
+        pc + 1
+    )
+}
+
+fn op_loadf(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    put!(
+        vm,
+        ctx,
+        regs,
+        code,
+        arg_a(instruction),
+        Value::Float(arg_sbx(instruction) as f64),
+        pc + 1
+    )
+}
+
+fn op_loadk(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let Some(value) = constant(ctx, arg_bx(instruction)) else {
+        return pc;
+    };
+    put!(
+        vm,
+        ctx,
+        regs,
+        code,
+        arg_a(instruction),
+        value.clone(),
+        pc + 1
+    )
+}
+
+fn op_loadfalse(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    put!(
+        vm,
+        ctx,
+        regs,
+        code,
+        arg_a(instruction),
+        Value::Bool(false),
+        pc + 1
+    )
+}
+
+fn op_lfalseskip(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    put!(
+        vm,
+        ctx,
+        regs,
+        code,
+        arg_a(instruction),
+        Value::Bool(false),
+        pc + 2
+    )
+}
+
+fn op_loadtrue(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    put!(
+        vm,
+        ctx,
+        regs,
+        code,
+        arg_a(instruction),
+        Value::Bool(true),
+        pc + 1
+    )
+}
+
+fn op_loadnil(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let a = arg_a(instruction);
+    for slot in a..=a + arg_b(instruction) {
+        register(regs, slot).store(Value::Nil);
+    }
+    next!(vm, ctx, regs, code, pc + 1)
+}
+
+fn op_getupval(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let Some(cell) = closure(ctx).upvalues.get(arg_b(instruction)) else {
+        return pc;
+    };
+    let value = vm.upvalue_value(cell);
+    put!(vm, ctx, regs, code, arg_a(instruction), value, pc + 1)
+}
+
+fn op_gettabup(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let c = arg_c(instruction);
+    let (Some(cell), Some(key)) = (
+        closure(ctx).upvalues.get(arg_b(instruction)),
+        constant(ctx, c),
+    ) else {
+        return pc;
+    };
+    let table = vm.upvalue_value(cell);
+    let Some(value) = vm.field_fast(&table, key, hash(ctx, c), hint(ctx, pc), false) else {
+        return pc;
+    };
+    put!(vm, ctx, regs, code, arg_a(instruction), value, pc + 1)
+}
+
+#[inline(always)]
+fn same_string(stored: &Value, key: &Value) -> bool {
+    matches!((stored, key), (Value::Str(left), Value::Str(right)) if std::rc::Rc::ptr_eq(left, right))
+}
+
+fn op_getfield(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let c = arg_c(instruction);
+    let (Some(key), Value::Table(table)) = (constant(ctx, c), &*register(regs, arg_b(instruction)))
+    else {
+        become op_getfield_slow(vm, ctx, regs, code, instruction, pc)
+    };
+    let Ok(table) = (unsafe { table.try_borrow_unguarded() }) else {
+        return pc;
+    };
+    if let Some((stored, value)) = table.entry(hint(ctx, pc).get() as usize)
+        && same_string(stored, key)
+        && !value.is_nil()
+    {
+        let value = value.duplicate();
+        put!(vm, ctx, regs, code, arg_a(instruction), value, pc + 1)
+    }
+    become op_getfield_slow(vm, ctx, regs, code, instruction, pc)
+}
+
+#[inline(never)]
+fn op_getfield_slow(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let c = arg_c(instruction);
+    let Some(key) = constant(ctx, c) else {
+        return pc;
+    };
+    let object = register(regs, arg_b(instruction));
+    let Some(value) = vm.field_fast(object, key, hash(ctx, c), hint(ctx, pc), false) else {
+        return pc;
+    };
+    put!(vm, ctx, regs, code, arg_a(instruction), value, pc + 1)
+}
+
+fn op_self(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let c = arg_c(instruction);
+    let Some(key) = constant(ctx, c) else {
+        return pc;
+    };
+    let object = register(regs, arg_b(instruction)).clone();
+    let Some(value) = vm.field_fast(&object, key, hash(ctx, c), hint(ctx, pc), true) else {
+        return pc;
+    };
+    let a = arg_a(instruction);
+    register(regs, a + 1).store(object);
+    put!(vm, ctx, regs, code, a, value, pc + 1)
+}
+
+#[inline(always)]
+fn int_get(vm: &Vm, regs: *mut Value, instruction: u32, index: i64) -> bool {
+    let object = register(regs, arg_b(instruction));
+    let Some(value) = vm.int_index_fast(object, index) else {
+        return false;
+    };
+    register(regs, arg_a(instruction)).store(value);
+    true
+}
+
+fn op_geti(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    if !int_get(vm, regs, instruction, arg_c(instruction) as i64) {
+        return pc;
+    }
+    next!(vm, ctx, regs, code, pc + 1)
+}
+
+fn op_gettable(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let Value::Int(index) = *register(regs, arg_c(instruction)) else {
+        return pc;
+    };
+    if !int_get(vm, regs, instruction, index) {
+        return pc;
+    }
+    next!(vm, ctx, regs, code, pc + 1)
+}
+
+#[inline(always)]
+fn operand(ctx: &Ctx, regs: *mut Value, instruction: u32) -> Option<Value> {
+    if arg_k(instruction) {
+        constant(ctx, arg_c(instruction)).cloned()
+    } else {
+        Some(register(regs, arg_c(instruction)).clone())
+    }
+}
+
+fn op_setfield(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let b = arg_b(instruction);
+    let (Some(key), Value::Table(table)) = (constant(ctx, b), &*register(regs, arg_a(instruction)))
+    else {
+        become op_setfield_slow(vm, ctx, regs, code, instruction, pc)
+    };
+    let source = if arg_k(instruction) {
+        constant(ctx, arg_c(instruction))
+    } else {
+        Some(&*register(regs, arg_c(instruction)))
+    };
+    let Some(source) = source else {
+        return pc;
+    };
+    if !source.is_scalar() || source.is_nil() {
+        become op_setfield_slow(vm, ctx, regs, code, instruction, pc)
+    }
+    let Ok(mut table) = table.try_borrow_mut() else {
+        return pc;
+    };
+    if let Some((stored, slot)) = table.entry_mut(hint(ctx, pc).get() as usize)
+        && same_string(stored, key)
+        && slot.is_scalar()
+        && !slot.is_nil()
+    {
+        unsafe { std::ptr::write(slot, std::ptr::read(source)) };
+        drop(table);
+        next!(vm, ctx, regs, code, pc + 1)
+    }
+    drop(table);
+    become op_setfield_slow(vm, ctx, regs, code, instruction, pc)
+}
+
+#[inline(never)]
+fn op_setfield_slow(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let b = arg_b(instruction);
+    let (Some(key), Some(value)) = (constant(ctx, b), operand(ctx, regs, instruction)) else {
+        return pc;
+    };
+    let table = &*register(regs, arg_a(instruction));
+    if vm
+        .set_field_fast(table, key, hash(ctx, b), hint(ctx, pc), value)
+        .is_some()
+    {
+        return pc;
+    }
+    next!(vm, ctx, regs, code, pc + 1)
+}
+
+#[inline(always)]
+fn int_set(vm: &Vm, ctx: &Ctx, regs: *mut Value, instruction: u32, index: i64) -> bool {
+    let Value::Table(table) = register(regs, arg_a(instruction)) else {
+        return false;
+    };
+    let Some(value) = operand(ctx, regs, instruction) else {
+        return false;
+    };
+    let mut table = table.borrow_mut();
+    if !vm.raw_settable(&table) && table.get_int(index).is_nil() {
+        return false;
+    }
+    let _ = table.set(Value::Int(index), value);
+    true
+}
+
+fn op_seti(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    if !int_set(vm, ctx, regs, instruction, arg_b(instruction) as i64) {
+        return pc;
+    }
+    next!(vm, ctx, regs, code, pc + 1)
+}
+
+fn op_settable(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let Value::Int(index) = *register(regs, arg_b(instruction)) else {
+        return pc;
+    };
+    if !int_set(vm, ctx, regs, instruction, index) {
+        return pc;
+    }
+    next!(vm, ctx, regs, code, pc + 1)
+}
+
+fn op_addi(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let immediate = arg_sc(instruction);
+    let result = match register(regs, arg_b(instruction)) {
+        Value::Int(int) => Value::Int(int.wrapping_add(immediate)),
+        Value::Float(float) => Value::Float(*float + immediate as f64),
+        _ => return pc,
+    };
+    put!(vm, ctx, regs, code, arg_a(instruction), result, pc + 2)
+}
+
+fn op_arith_k(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let Some(right) = constant(ctx, arg_c(instruction)) else {
+        return pc;
+    };
+    let left = register(regs, arg_b(instruction));
+    let Some(result) = quick_arith(opcode(instruction) - OP_ADDK, left, right) else {
+        return pc;
+    };
+    put!(vm, ctx, regs, code, arg_a(instruction), result, pc + 2)
+}
+
+fn op_arith(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let left = register(regs, arg_b(instruction));
+    let right = register(regs, arg_c(instruction));
+    let Some(result) = quick_arith(opcode(instruction) - OP_ADD, left, right) else {
+        return pc;
+    };
+    put!(vm, ctx, regs, code, arg_a(instruction), result, pc + 2)
+}
+
+fn op_jmp(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    next!(
+        vm,
+        ctx,
+        regs,
+        code,
+        (pc as i64 + 1 + arg_sj(instruction)) as usize
+    )
+}
+
+#[inline(always)]
+fn branch(skip: bool, pc: usize) -> usize {
+    pc + 1 + usize::from(skip)
+}
+
+fn op_eq(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let left = register(regs, arg_a(instruction));
+    let right = register(regs, arg_b(instruction));
+    let equal = match (&*left, &*right) {
+        (Value::Table(_) | Value::Userdata(_), _) if !left.raw_equals(right) => return pc,
+        _ => left.raw_equals(right),
+    };
+    next!(vm, ctx, regs, code, branch(equal != arg_k(instruction), pc))
+}
+
+fn op_compare(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let left = register(regs, arg_a(instruction));
+    let right = register(regs, arg_b(instruction));
+    let Some(ordering) = number_order(left, right) else {
+        return pc;
+    };
+    let result = if opcode(instruction) == OP_LT {
+        ordering.is_lt()
+    } else {
+        ordering.is_le()
+    };
+    next!(
+        vm,
+        ctx,
+        regs,
+        code,
+        branch(result != arg_k(instruction), pc)
+    )
+}
+
+fn op_eqk(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let Some(right) = constant(ctx, arg_b(instruction)) else {
+        return pc;
+    };
+    let equal = register(regs, arg_a(instruction)).raw_equals(right);
+    next!(vm, ctx, regs, code, branch(equal != arg_k(instruction), pc))
+}
+
+fn op_compare_immediate(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let Value::Int(left) = *register(regs, arg_a(instruction)) else {
+        return pc;
+    };
+    let right = arg_sb(instruction);
+    let result = match opcode(instruction) {
+        OP_EQI => left == right,
+        OP_LTI => left < right,
+        OP_LEI => left <= right,
+        OP_GTI => left > right,
+        _ => left >= right,
+    };
+    next!(
+        vm,
+        ctx,
+        regs,
+        code,
+        branch(result != arg_k(instruction), pc)
+    )
+}
+
+fn op_test(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let truthy = register(regs, arg_a(instruction)).truthy();
+    next!(
+        vm,
+        ctx,
+        regs,
+        code,
+        branch(truthy != arg_k(instruction), pc)
+    )
+}
+
+fn op_testset(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let value = register(regs, arg_b(instruction));
+    if value.truthy() == arg_k(instruction) {
+        let value = value.clone();
+        put!(vm, ctx, regs, code, arg_a(instruction), value, pc + 1)
+    }
+    next!(vm, ctx, regs, code, pc + 2)
+}
+
+fn op_not(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let falsy = !register(regs, arg_b(instruction)).truthy();
+    put!(
+        vm,
+        ctx,
+        regs,
+        code,
+        arg_a(instruction),
+        Value::Bool(falsy),
+        pc + 1
+    )
+}
+
+fn op_forloop(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let a = arg_a(instruction);
+    let (&Value::Int(count), &Value::Int(step), &Value::Int(index)) = (
+        &*register(regs, a),
+        &*register(regs, a + 1),
+        &*register(regs, a + 2),
+    ) else {
+        return pc;
+    };
+    if count as u64 == 0 {
+        next!(vm, ctx, regs, code, pc + 1)
+    }
+    register(regs, a).store(Value::Int((count as u64 - 1) as i64));
+    put!(
+        vm,
+        ctx,
+        regs,
+        code,
+        a + 2,
+        Value::Int(index.wrapping_add(step)),
+        pc + 1 - arg_bx(instruction)
+    )
+}
+
+fn op_call(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    _code: *const u32,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let a = arg_a(instruction);
+    let b = arg_b(instruction);
+    if b == 0 {
+        return pc;
+    }
+    let slot = register(regs, a);
+    if !matches!(slot, Value::Lua(_)) {
+        return pc;
+    }
+    let Value::Lua(callee) = std::mem::take(slot) else {
+        return pc;
+    };
+    let wanted = arg_c(instruction) as i32 - 1;
+    if let Err(callee) = vm.enter_lua(callee, ctx.base.get() + a, b - 1, wanted, pc + 1) {
+        unsafe { std::ptr::write(register(regs, a), Value::Lua(callee)) };
+        return pc;
+    }
+    ctx.switched.set(true);
+    let start = ctx.reload(vm);
+    let (regs, code) = (ctx.regs.get(), ctx.code.get());
+    next!(vm, ctx, regs, code, start)
+}
+
+fn op_return_quick(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    _regs: *mut Value,
+    _code: *const u32,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let at = ctx.base.get() + arg_a(instruction);
+    if !vm.return_quickly(ctx.stop, at, opcode(instruction) == OP_RETURN1) {
+        return pc;
+    }
+    ctx.switched.set(true);
+    let start = ctx.reload(vm);
+    let (regs, code) = (ctx.regs.get(), ctx.code.get());
+    next!(vm, ctx, regs, code, start)
+}
+
+static HANDLERS: [Handler; 128] = {
+    let mut table = [slow as Handler; 128];
+    table[OP_MOVE as usize] = op_move;
+    table[OP_LOADI as usize] = op_loadi;
+    table[OP_LOADF as usize] = op_loadf;
+    table[OP_LOADK as usize] = op_loadk;
+    table[OP_LOADFALSE as usize] = op_loadfalse;
+    table[OP_LFALSESKIP as usize] = op_lfalseskip;
+    table[OP_LOADTRUE as usize] = op_loadtrue;
+    table[OP_LOADNIL as usize] = op_loadnil;
+    table[OP_GETUPVAL as usize] = op_getupval;
+    table[OP_GETTABUP as usize] = op_gettabup;
+    table[OP_GETTABLE as usize] = op_gettable;
+    table[OP_GETI as usize] = op_geti;
+    table[OP_GETFIELD as usize] = op_getfield;
+    table[OP_SETTABLE as usize] = op_settable;
+    table[OP_SETI as usize] = op_seti;
+    table[OP_SETFIELD as usize] = op_setfield;
+    table[OP_SELF as usize] = op_self;
+    table[OP_ADDI as usize] = op_addi;
+    table[OP_ADDK as usize] = op_arith_k;
+    table[OP_SUBK as usize] = op_arith_k;
+    table[OP_MULK as usize] = op_arith_k;
+    table[OP_MODK as usize] = op_arith_k;
+    table[OP_DIVK as usize] = op_arith_k;
+    table[OP_ADD as usize] = op_arith;
+    table[OP_SUB as usize] = op_arith;
+    table[OP_MUL as usize] = op_arith;
+    table[OP_MOD as usize] = op_arith;
+    table[OP_DIV as usize] = op_arith;
+    table[OP_NOT as usize] = op_not;
+    table[OP_JMP as usize] = op_jmp;
+    table[OP_EQ as usize] = op_eq;
+    table[OP_LT as usize] = op_compare;
+    table[OP_LE as usize] = op_compare;
+    table[OP_EQK as usize] = op_eqk;
+    table[OP_EQI as usize] = op_compare_immediate;
+    table[OP_LTI as usize] = op_compare_immediate;
+    table[OP_LEI as usize] = op_compare_immediate;
+    table[OP_GTI as usize] = op_compare_immediate;
+    table[OP_GEI as usize] = op_compare_immediate;
+    table[OP_TEST as usize] = op_test;
+    table[OP_TESTSET as usize] = op_testset;
+    table[OP_FORLOOP as usize] = op_forloop;
+    table[OP_CALL as usize] = op_call;
+    table[OP_RETURN0 as usize] = op_return_quick;
+    table[OP_RETURN1 as usize] = op_return_quick;
+    table
+};

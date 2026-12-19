@@ -3,9 +3,11 @@ use std::rc::Rc;
 
 use crate::load::{PF_VATAB, Proto};
 use crate::op::*;
+use crate::stack::Stack;
 use crate::table::Table;
 use crate::value::{Closure, TableRef, Upvalue, Value, float_to_int, format_float, number_text};
 
+const REGISTER_REACH: usize = 260;
 const MAX_FRAMES: usize = 200_000;
 const MAX_NATIVE_DEPTH: usize = 180;
 const MAX_STACK: usize = 8_000_000;
@@ -74,7 +76,7 @@ impl Coroutine {
 
         for frame in &self.state.frames {
             closure(&frame.closure);
-            frame.varargs.iter().for_each(&mut *value);
+            frame.varargs().iter().for_each(&mut *value);
         }
     }
 
@@ -114,7 +116,7 @@ impl Vm {
         let mut thread = thread.borrow_mut();
 
         thread.state = ThreadState {
-            stack: std::mem::take(&mut self.stack),
+            stack: std::mem::take(&mut self.stack).0,
             frames: std::mem::take(&mut self.frames),
             open: std::mem::take(&mut self.open),
             top: self.top,
@@ -127,7 +129,7 @@ impl Vm {
     fn enter(&mut self, thread: &Rc<RefCell<Coroutine>>) {
         let mut thread = thread.borrow_mut();
         let state = std::mem::take(&mut thread.state);
-        self.stack = state.stack;
+        self.stack = Stack(state.stack);
         self.frames = state.frames;
         self.open = state.open;
         self.top = state.top;
@@ -228,22 +230,72 @@ impl Vm {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 enum Catch {
+    #[default]
     None,
     Protected,
     Handler(Value),
+}
+
+#[derive(Default)]
+struct FrameExtra {
+    varargs: Vec<Value>,
+    catch: Catch,
+    closing: Vec<usize>,
 }
 
 struct Frame {
     closure: Rc<Closure>,
     base: usize,
     pc: usize,
-    varargs: Vec<Value>,
     ret: usize,
     wanted: i32,
-    catch: Catch,
-    closing: Vec<usize>,
+    extra: Option<Box<FrameExtra>>,
+}
+
+impl Frame {
+    fn varargs(&self) -> &[Value] {
+        self.extra.as_ref().map_or(&[], |extra| &extra.varargs)
+    }
+
+    fn closing(&self) -> &[usize] {
+        self.extra.as_ref().map_or(&[], |extra| &extra.closing)
+    }
+
+    fn catches(&self) -> bool {
+        self.extra
+            .as_ref()
+            .is_some_and(|extra| !matches!(extra.catch, Catch::None))
+    }
+
+    fn catch(&self) -> Catch {
+        self.extra
+            .as_ref()
+            .map_or(Catch::None, |extra| extra.catch.clone())
+    }
+
+    fn extra_mut(&mut self) -> &mut FrameExtra {
+        self.extra.get_or_insert_with(Box::default)
+    }
+
+    fn with(
+        closure: Rc<Closure>,
+        base: usize,
+        ret: usize,
+        wanted: i32,
+        extra: FrameExtra,
+    ) -> Frame {
+        let plain = extra.varargs.is_empty() && matches!(extra.catch, Catch::None);
+        Frame {
+            closure,
+            base,
+            pc: 0,
+            ret,
+            wanted,
+            extra: (!plain).then(|| Box::new(extra)),
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -339,7 +391,7 @@ pub struct Vm {
     pub string_meta: Option<TableRef>,
     table_meta: Option<TableRef>,
     pub output: Output,
-    pub(crate) stack: Vec<Value>,
+    pub(crate) stack: Stack,
     frames: Vec<Frame>,
     pub(crate) open: Vec<Rc<RefCell<Upvalue>>>,
     pub(crate) top: usize,
@@ -353,7 +405,10 @@ pub struct Vm {
     pub(crate) resumers: Vec<Rc<RefCell<Coroutine>>>,
     pub(crate) main: Rc<RefCell<Coroutine>>,
     pub instructions: u64,
-    pub instruction_limit: Option<u64>,
+    instruction_limit: Option<u64>,
+    watched: bool,
+    pub(crate) spare: std::mem::MaybeUninit<Value>,
+    pub(crate) spare_slot: usize,
     pub(crate) heap: crate::gc::Heap,
     hook: Option<Rc<HookFn>>,
     hook_mask: HookMask,
@@ -424,7 +479,7 @@ impl Vm {
                 use std::io::Write;
                 let _ = std::io::stdout().write_all(bytes);
             }),
-            stack: Vec::with_capacity(1024),
+            stack: Stack(Vec::with_capacity(1024)),
             frames: Vec::new(),
             open: Vec::new(),
             top: 0,
@@ -439,6 +494,9 @@ impl Vm {
             main,
             instructions: 0,
             instruction_limit: None,
+            watched: false,
+            spare: std::mem::MaybeUninit::uninit(),
+            spare_slot: 0,
             heap: crate::gc::Heap::default(),
             hook: None,
             hook_mask: HookMask::default(),
@@ -523,7 +581,7 @@ impl Vm {
         }
     }
 
-    fn raw_settable(&self, table: &Table) -> bool {
+    pub(crate) fn raw_settable(&self, table: &Table) -> bool {
         match &table.meta {
             None => true,
             Some(meta) => {
@@ -533,7 +591,7 @@ impl Vm {
         }
     }
 
-    fn int_index_fast(&self, object: &Value, index: i64) -> Option<Value> {
+    pub(crate) fn int_index_fast(&self, object: &Value, index: i64) -> Option<Value> {
         let Value::Table(table) = object else {
             return None;
         };
@@ -556,7 +614,8 @@ impl Vm {
             .then_some(Value::Nil)
     }
 
-    fn field_fast(
+    #[inline(always)]
+    pub(crate) fn field_fast(
         &self,
         object: &Value,
         key: &Value,
@@ -594,15 +653,16 @@ impl Vm {
         }
     }
 
-    fn set_field_fast(
-        &mut self,
-        at: usize,
+    #[inline(always)]
+    pub(crate) fn set_field_fast(
+        &self,
+        object: &Value,
         key: &Value,
         hash: u64,
         hint: &Cell<u32>,
         value: Value,
     ) -> Option<Value> {
-        let Value::Table(table) = &self.stack[at] else {
+        let Value::Table(table) = object else {
             return Some(value);
         };
 
@@ -709,6 +769,58 @@ impl Vm {
         Ok(())
     }
 
+    #[inline(always)]
+    pub(crate) fn enter_lua(
+        &mut self,
+        callee: Rc<Closure>,
+        function_slot: usize,
+        count: usize,
+        wanted: i32,
+        caller_pc: usize,
+    ) -> Result<(), Rc<Closure>> {
+        let proto = &callee.proto;
+        let base = function_slot + 1;
+        let size = base + proto.max_stack.max(count).max(REGISTER_REACH) + 1;
+
+        if proto.flag & (crate::load::PF_VAHID | PF_VATAB) != 0
+            || self.frames.len() + 1 >= MAX_FRAMES
+            || size > MAX_STACK
+        {
+            return Err(callee);
+        }
+
+        if self.stack.len() < size {
+            self.stack.resize(size, Value::Nil);
+        }
+
+        let params = proto.params;
+
+        for slot in &mut self.stack[base + count.min(params)..base + params] {
+            slot.store(Value::Nil);
+        }
+
+        if let Some(frame) = self.frames.last_mut() {
+            frame.pc = caller_pc;
+        }
+
+        self.frames.push(Frame {
+            closure: callee,
+            base,
+            pc: 0,
+            ret: function_slot,
+            wanted,
+            extra: None,
+        });
+
+        Ok(())
+    }
+
+    #[inline(always)]
+    pub(crate) fn frame_view(&mut self) -> (*const Closure, usize, usize) {
+        let frame = self.frames.last().expect("running frame");
+        (Rc::as_ptr(&frame.closure), frame.base, frame.pc)
+    }
+
     fn push_frame(
         &mut self,
         closure: Rc<Closure>,
@@ -727,14 +839,14 @@ impl Vm {
         let max_stack = proto.max_stack;
         let vararg = proto.flag & (crate::load::PF_VAHID | PF_VATAB) != 0;
         let vatab = proto.flag & PF_VATAB != 0;
-        self.ensure_stack(base + max_stack.max(count) + 1)?;
+        self.ensure_stack(base + max_stack.max(count).max(REGISTER_REACH) + 1)?;
         let mut varargs = Vec::new();
 
         if vararg && count > params {
             varargs = self.stack[base + params..base + count].to_vec();
         }
 
-        for slot in &mut self.stack[base + params.min(count)..base + max_stack.max(count)] {
+        for slot in &mut self.stack[base + count.min(params)..base + params] {
             slot.store(Value::Nil);
         }
 
@@ -753,18 +865,24 @@ impl Vm {
             self.stack[base + params] = Value::Table(table);
         }
 
-        self.frames.push(Frame {
+        self.frames.push(Frame::with(
             closure,
             base,
-            pc: 0,
-            varargs,
             ret,
             wanted,
-            catch,
-            closing: Vec::new(),
-        });
+            FrameExtra {
+                varargs,
+                catch,
+                closing: Vec::new(),
+            },
+        ));
 
         Ok(())
+    }
+
+    pub fn set_instruction_limit(&mut self, limit: Option<u64>) {
+        self.instruction_limit = limit;
+        self.watched = self.hook.is_some() || self.instruction_limit.is_some();
     }
 
     pub fn runtime_error(&self, message: &str) -> Error {
@@ -783,8 +901,7 @@ impl Vm {
             return None;
         }
 
-        let crossed_native = (1..level)
-            .any(|step| !matches!(self.frames[self.frames.len() - step].catch, Catch::None));
+        let crossed_native = (1..level).any(|step| self.frames[self.frames.len() - step].catches());
 
         if crossed_native {
             return None;
@@ -797,7 +914,22 @@ impl Vm {
         Some(format!("{}:{line}:", chunk_id(&proto.source)))
     }
 
-    fn upvalue_get(&self, cell: &Rc<RefCell<Upvalue>>) -> Value {
+    #[inline(always)]
+    pub(crate) fn upvalue_value(&self, cell: &Rc<RefCell<Upvalue>>) -> Value {
+        if let Ok(upvalue) = unsafe { cell.try_borrow_unguarded() } {
+            match upvalue {
+                Upvalue::Closed(value) => return value.duplicate(),
+                Upvalue::Open(thread, index) if *thread == self.current => {
+                    return self.stack[*index].duplicate();
+                }
+                Upvalue::Open(..) => {}
+            }
+        }
+
+        self.upvalue_get(cell)
+    }
+
+    pub(crate) fn upvalue_get(&self, cell: &Rc<RefCell<Upvalue>>) -> Value {
         match &*cell.borrow() {
             Upvalue::Closed(value) => value.clone(),
             Upvalue::Open(thread, index) if *thread == self.current => self.stack[*index].clone(),
@@ -862,7 +994,23 @@ impl Vm {
         cell
     }
 
+    #[inline(always)]
     fn close_upvalues(&mut self, level: usize) {
+        let nothing_to_close = match self.open.last() {
+            None => true,
+            Some(cell) => matches!(
+                unsafe { cell.try_borrow_unguarded() },
+                Ok(Upvalue::Open(_, index)) if *index < level
+            ),
+        };
+
+        if !nothing_to_close {
+            self.close_upvalues_slowly(level);
+        }
+    }
+
+    #[inline(never)]
+    fn close_upvalues_slowly(&mut self, level: usize) {
         while let Some(cell) = self.open.last() {
             let Upvalue::Open(_, index) = *cell.borrow() else {
                 self.open.pop();
@@ -883,7 +1031,7 @@ impl Vm {
         let mut pending_error = error;
 
         while let Some(frame) = self.frames.last_mut() {
-            let Some(&slot) = frame.closing.last() else {
+            let Some(&slot) = frame.closing().last() else {
                 break;
             };
 
@@ -891,7 +1039,7 @@ impl Vm {
                 break;
             }
 
-            frame.closing.pop();
+            frame.extra_mut().closing.pop();
             let value = self.stack[slot].clone();
             let handler = self.metamethod(&value, Event::Close);
             let argument = pending_error.clone().unwrap_or_default();
@@ -1345,6 +1493,7 @@ impl Vm {
         };
 
         self.hook = hook;
+        self.watched = self.hook.is_some() || self.instruction_limit.is_some();
         self.hook_countdown = self.hook_mask.count;
         self.hook_line = None;
     }
@@ -1524,7 +1673,7 @@ impl Vm {
     fn unwind(&mut self, stop: usize, error: Value) -> Result<(), Error> {
         let catcher = (stop + 1..self.frames.len())
             .rev()
-            .find(|index| !matches!(self.frames[*index].catch, Catch::None));
+            .find(|index| self.frames[*index].catches());
 
         let Some(catcher) = catcher else {
             while self.frames.len() > stop {
@@ -1556,7 +1705,7 @@ impl Vm {
 
         let frame = self.frames.pop().expect("catcher frame");
 
-        let handled = match frame.catch {
+        let handled = match frame.catch() {
             Catch::Handler(handler) => match self.call(handler, vec![error]) {
                 Ok(mut results) => {
                     if results.is_empty() {
@@ -1590,7 +1739,7 @@ impl Vm {
     fn run_frames(&mut self, stop: usize, yieldable: bool) -> Result<Vec<Value>, Error> {
         'frame: loop {
             let frame = self.frames.last().expect("running frame");
-            let closure = frame.closure.clone();
+            let closure: &Closure = unsafe { &*Rc::as_ptr(&frame.closure) };
             let proto = &closure.proto;
             let base = frame.base;
             let mut pc = frame.pc;
@@ -1619,20 +1768,34 @@ impl Vm {
             }
 
             loop {
-                if self.hooked() {
-                    attempt!(self.run_hooks(pc));
+                if self.watched {
+                    if self.hooked() {
+                        attempt!(self.run_hooks(pc));
+                    }
+
+                    if let Some(limit) = self.instruction_limit {
+                        self.instructions += 1;
+
+                        if self.instructions > limit {
+                            pc += 1;
+                            fail!("instruction limit reached");
+                        }
+                    }
+                }
+
+                if !self.watched {
+                    self.sync_pc(pc);
+                    let ctx = crate::fast::Ctx::new(stop);
+                    let start = ctx.reload(self);
+                    pc = crate::fast::run(self, &ctx, start);
+                    if ctx.switched.get() {
+                        self.sync_pc(pc);
+                        continue 'frame;
+                    }
                 }
 
                 let instruction = code[pc];
                 pc += 1;
-
-                if let Some(limit) = self.instruction_limit {
-                    self.instructions += 1;
-
-                    if self.instructions > limit {
-                        fail!("instruction limit reached");
-                    }
-                }
 
                 let a = arg_a(instruction);
                 let ra = base + a;
@@ -1809,7 +1972,13 @@ impl Vm {
                             let value = self.rk(instruction, base, constants);
 
                             if self
-                                .set_field_fast(ra, &constants[b], hashes[b], &hints[pc - 1], value)
+                                .set_field_fast(
+                                    &self.stack[ra],
+                                    &constants[b],
+                                    hashes[b],
+                                    &hints[pc - 1],
+                                    value,
+                                )
                                 .is_none()
                             {
                                 continue;
@@ -2140,7 +2309,7 @@ impl Vm {
                             }
 
                             if let Some(frame) = self.frames.last_mut() {
-                                frame.closing.push(ra);
+                                frame.extra_mut().closing.push(ra);
                             }
                         }
                     }
@@ -2374,7 +2543,7 @@ impl Vm {
                             let frame = self.frames.last().expect("frame");
                             let (old_base, ret, wanted_by_caller) =
                                 (frame.base, frame.ret, frame.wanted);
-                            let catch = frame.catch.clone();
+                            let catch = frame.catch();
                             self.close_variables(old_base, None)?;
 
                             for offset in 0..count {
@@ -2485,7 +2654,7 @@ impl Vm {
                             }
 
                             if let Some(frame) = self.frames.last_mut() {
-                                frame.closing.push(ra + 2);
+                                frame.extra_mut().closing.push(ra + 2);
                             }
                         }
 
@@ -2618,10 +2787,10 @@ impl Vm {
                             let table = table.borrow();
                             (1..=take).map(|index| table.get_int(index)).collect()
                         } else {
-                            let varargs = &self.frames.last().expect("frame").varargs;
+                            let varargs = self.frames.last().expect("frame").varargs();
 
                             if wanted < 0 {
-                                varargs.clone()
+                                varargs.to_vec()
                             } else {
                                 varargs.iter().take(wanted as usize).cloned().collect()
                             }
@@ -2631,7 +2800,7 @@ impl Vm {
                     }
                     OP_GETVARG => {
                         let key = &self.stack[base + arg_c(instruction)];
-                        let varargs = &self.frames.last().expect("frame").varargs;
+                        let varargs = self.frames.last().expect("frame").varargs();
 
                         let value = match key {
                             Value::Str(text) if &**text == b"n" => Value::Int(varargs.len() as i64),
@@ -2718,7 +2887,7 @@ impl Vm {
     ) -> Result<Option<Vec<Value>>, Error> {
         let base = self.frames.last().expect("frame").base;
 
-        if !self.frames.last().expect("frame").closing.is_empty() {
+        if !self.frames.last().expect("frame").closing().is_empty() {
             self.close_variables(base, None)?;
         } else {
             self.close_upvalues(base);
@@ -2726,7 +2895,7 @@ impl Vm {
 
         let frame = self.frames.pop().expect("frame");
 
-        if !matches!(frame.catch, Catch::None) {
+        if frame.catches() {
             results.insert(0, Value::Bool(true));
         }
 
@@ -2738,13 +2907,11 @@ impl Vm {
         Ok(None)
     }
 
-    fn return_quickly(&mut self, stop: usize, at: usize, has_value: bool) -> bool {
+    #[inline(always)]
+    pub(crate) fn return_quickly(&mut self, stop: usize, at: usize, has_value: bool) -> bool {
         let frame = self.frames.last().expect("frame");
 
-        if !frame.closing.is_empty()
-            || !matches!(frame.catch, Catch::None)
-            || self.frames.len() <= stop + 1
-        {
+        if frame.extra.is_some() || self.frames.len() <= stop + 1 {
             return false;
         }
 
@@ -3221,7 +3388,7 @@ fn hashed_key(name: &str) -> (Value, u64) {
 }
 
 #[inline(always)]
-fn quick_arith(offset: u32, left: &Value, right: &Value) -> Option<Value> {
+pub(crate) fn quick_arith(offset: u32, left: &Value, right: &Value) -> Option<Value> {
     const ADD: u32 = 0;
     const SUB: u32 = 1;
     const MUL: u32 = 2;
@@ -3249,7 +3416,7 @@ fn quick_arith(offset: u32, left: &Value, right: &Value) -> Option<Value> {
 }
 
 #[inline(always)]
-fn number_order(left: &Value, right: &Value) -> Option<std::cmp::Ordering> {
+pub(crate) fn number_order(left: &Value, right: &Value) -> Option<std::cmp::Ordering> {
     match (left, right) {
         (Value::Int(a), Value::Int(b)) => Some(a.cmp(b)),
         (Value::Float(a), Value::Float(b)) => {

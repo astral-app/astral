@@ -88,11 +88,25 @@ pub enum Value {
 
 impl Value {
     #[inline(always)]
-    pub(crate) fn store(&mut self, value: Value) {
-        if matches!(
+    pub(crate) fn is_scalar(&self) -> bool {
+        matches!(
             self,
             Value::Nil | Value::Bool(_) | Value::Int(_) | Value::Float(_) | Value::LightUserdata(_)
-        ) {
+        )
+    }
+
+    #[inline(always)]
+    pub(crate) fn duplicate(&self) -> Value {
+        if self.is_scalar() {
+            unsafe { std::ptr::read(self) }
+        } else {
+            self.clone()
+        }
+    }
+
+    #[inline(always)]
+    pub(crate) fn store(&mut self, value: Value) {
+        if self.is_scalar() {
             unsafe { std::ptr::write(self, value) }
         } else {
             *self = value;
