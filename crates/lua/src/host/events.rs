@@ -792,6 +792,8 @@ pub fn process_gateway_message(message: &[u8]) -> Option<String> {
     super::gateway_recording::note(message);
     super::voice::observe_gateway(message);
 
+    activate_dormant_plugins(message);
+
     if !wants_gateway_frame(message) {
         return None;
     }
@@ -854,6 +856,22 @@ fn wants_gateway_frame(message: &[u8]) -> bool {
     BUILT_IN_EVENTS.contains(&kind.as_str())
         || identity::appears_in(message)
         || has_gateway_subscriber(&kind)
+}
+
+fn activate_dormant_plugins(message: &[u8]) {
+    let EventKind::Named(kind) = event_kind(message) else {
+        return;
+    };
+    let started = {
+        let _held = host::lock();
+        if !host::wants_activation(&kind) {
+            return;
+        }
+        host::activate_for_event(&kind)
+    };
+    if started > 0 {
+        host::refresh_decorations();
+    }
 }
 
 fn has_gateway_subscriber(kind: &str) -> bool {

@@ -19,6 +19,8 @@ struct Manifest {
     description: Option<String>,
     platforms: Option<Vec<String>>,
     min_discord: Option<String>,
+    activate_on: Option<Vec<String>>,
+    start: Option<String>,
 }
 
 pub const PLATFORMS: [&str; 2] = ["ios", "android"];
@@ -33,6 +35,31 @@ pub fn platform_problems(platforms: &[String]) -> Vec<String> {
         .filter(|platform| !PLATFORMS.contains(&platform.as_str()))
         .map(|platform| format!("platform \"{platform}\" should be one of {PLATFORMS:?}"))
         .collect()
+}
+
+pub fn activation_problems(activate_on: &[String], start: Option<&str>) -> Vec<String> {
+    let mut problems: Vec<String> = activate_on
+        .iter()
+        .filter(|entry| {
+            entry.strip_prefix("gateway:").is_none_or(|kind| {
+                kind.is_empty()
+                    || !kind
+                        .bytes()
+                        .all(|byte| byte.is_ascii_uppercase() || byte == b'_')
+            })
+        })
+        .map(|entry| format!("activate_on entry \"{entry}\" should be \"gateway:EVENT_NAME\""))
+        .collect();
+
+    if activate_on.is_empty() {
+        problems.push("activate_on is empty; leave it out to start at launch".to_owned());
+    }
+
+    if start.is_some() {
+        problems.push("start has no effect with activate_on; remove one of them".to_owned());
+    }
+
+    problems
 }
 
 pub fn min_discord_problems(min_discord: &str) -> Vec<String> {
@@ -158,6 +185,10 @@ pub fn manifest_problems(kind: AddonKind, folder: &str, text: &str) -> Vec<Strin
 
     if let Some(min_discord) = &manifest.min_discord {
         problems.extend(min_discord_problems(min_discord));
+    }
+
+    if let Some(activate_on) = &manifest.activate_on {
+        problems.extend(activation_problems(activate_on, manifest.start.as_deref()));
     }
 
     problems

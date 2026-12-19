@@ -71,6 +71,8 @@ A manifest's `depends = ["astral.other"]` names plugins it needs, usually for th
 
 `start = "idle"` starts a plugin about two seconds after launch instead of during it, off the launch path. Use it for plugins that act only when the user does something (commands, message actions, sheets) and don't need launch traffic such as READY or the first render.
 
+`activate_on = ["gateway:TYPING_START"]` leaves a plugin unstarted until the first gateway event it names arrives; it then starts and receives that event like any subscriber. A plugin that reacts only to rare events costs nothing until one comes. It can't be combined with `start`, and `astral check` rejects entries that aren't `gateway:EVENT_NAME`.
+
 `astral check` fails when a plugin calls an `astral.*` function newer than its `min_api_version`. A function dates from the oldest release tag whose SDK declares it; one in no release yet needs any version above the newest release's. `astral check --fix` raises the manifest and its catalog entry to match.
 
 `min_api_version` uses three numeric components, such as `"0.1.0"`. astral skips a plugin whose minimum exceeds the client API version in `astral.api`; a missing field means `"0.0.0"`. The plugin API stays below `1.0.0` until its first release. CI runs `astral api diff`, which fails when the SDK gains or loses a function, enum member or permission since the last release without a new API version.
