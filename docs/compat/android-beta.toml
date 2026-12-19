@@ -22,6 +22,7 @@ MainActivity = true
 [methods]
 "GuestHost event callback" = true
 "GuestHost.applyOps([B, int)" = true
+"GuestHost.invoke([B)" = true
 "MainActivity.onActivityResult" = true
 "MainActivity.onPause" = true
 "MainActivity.onResume" = true
