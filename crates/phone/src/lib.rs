@@ -4,6 +4,7 @@ mod chaos;
 mod choices;
 mod controls;
 mod crawl;
+pub mod data_package;
 mod device;
 mod dress;
 mod har;

@@ -11,6 +11,7 @@ import { cell } from './cell';
 import { type Cover, NotificationCenter, type PostedNotification } from './notification-center';
 import { displaySize, type Display, type ScreenShape } from './phone-size';
 import { addGeneratedImage } from './sim/icons';
+import { type PackageFiles, readDataPackage } from './sim/data-package';
 import type { Moment, PastScreen, WrittenScenario } from './journal';
 import type { PhonePlatform } from './session';
 import type { WorldFacts } from './world-panel';
@@ -77,6 +78,22 @@ const HAPTIC_STRENGTHS = new Map([
 const MINUTE_MS = 60_000;
 const LAST_BATCH = 100_000;
 const WEB_LINK = /^https?:\/\//;
+
+export type PackageServer = { id: string; name: string; messages: number };
+
+/** The Discord data package the simulated phone starts from, and the servers it holds. */
+export type DataPackage = {
+	name: string;
+	server: string | null;
+	servers: PackageServer[];
+	channels: number;
+};
+
+type PackageRead = {
+	server: string | null;
+	servers: PackageServer[];
+	snapshot: JsonObject & { channels: JsonValue[]; people: Record<string, JsonObject> };
+};
 
 async function fetchServer(): Promise<JsonObject | null> {
 	try {
@@ -167,6 +184,9 @@ export class PhoneControl {
 	#addon?: () => PhoneAddon;
 	#capture?: Uint8Array;
 	#server?: Promise<JsonObject | null>;
+	#packageFiles?: PackageFiles;
+	#dataPackage = cell<DataPackage | null>(null);
+	#packageMe: JsonObject | null = null;
 	#starting?: Promise<void>;
 	#again = false;
 	#audio?: HTMLAudioElement;
@@ -713,6 +733,53 @@ export class PhoneControl {
 		await this.start();
 	}
 
+	/** @returns The data package the phone starts from, or null for the astral server. */
+	get dataPackage(): DataPackage | null {
+		return this.#dataPackage.get();
+	}
+
+	/**
+	 * Starts the phone from a Discord data package, read in the browser: one of its servers, its DMs and friends.
+	 * @param file The package's zip.
+	 */
+	async loadDataPackage(file: File) {
+		this.#packageFiles = await readDataPackage(file);
+		await this.choosePackageServer(null, file.name);
+	}
+
+	/**
+	 * Picks which of the data package's servers the phone shows.
+	 * @param server The server's id, or null for the one with the most messages.
+	 * @param name The package's file name.
+	 */
+	async choosePackageServer(server: string | null, name = this.#dataPackage.get()?.name ?? '') {
+		const files = this.#packageFiles;
+
+		if (!files) {
+			return;
+		}
+
+		const read = await this.phone.tool<PackageRead>('phone_data_package', { files, server });
+		this.#server = Promise.resolve(read.snapshot);
+		this.#packageMe = read.snapshot.people.me ?? null;
+		this.#dataPackage.set({
+			name,
+			server: read.server,
+			servers: read.servers,
+			channels: read.snapshot.channels.length,
+		});
+		this.restartIfOn();
+	}
+
+	/** Goes back to the astral server from the data package. */
+	forgetDataPackage() {
+		this.#packageFiles = undefined;
+		this.#packageMe = null;
+		this.#server = undefined;
+		this.#dataPackage.set(null);
+		this.restartIfOn();
+	}
+
 	/**
 	 * Sets what the simulated Discord looks like when the phone starts.
 	 * @param scene The scene's name, or an empty string for the usual one.
@@ -859,7 +926,7 @@ export class PhoneControl {
 
 		const setup: JsonObject = {
 			server,
-			me: this.#profile as JsonObject | null,
+			me: this.#packageMe ?? (this.#profile as JsonObject | null),
 			scene: this.#scene.get() || null,
 			api: this.#api,
 			offset_minutes: offsetMinutes(this.#zone),

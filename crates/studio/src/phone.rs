@@ -243,6 +243,18 @@ pub fn style(input: &str) -> Result<Value, String> {
     with_phone(|simulator| simulator.phone().repaint()).map(|()| Value::Null)
 }
 
+#[derive(Deserialize)]
+struct DataPackage {
+    files: astral_phone::data_package::Files,
+    server: Option<String>,
+}
+
+pub fn data_package(input: &str) -> Result<Value, String> {
+    let DataPackage { files, server } = parsed(input)?;
+
+    Ok(astral_phone::data_package::snapshot(&files, server.as_deref()))
+}
+
 pub fn dev(input: &str) -> Result<Value, String> {
     let job: Value = parsed(input)?;
 

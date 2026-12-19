@@ -1,9 +1,9 @@
-use astral_mirror::Person;
+use astral_mirror::{ME, Person, Snapshot};
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::mirrored::user_json;
-use crate::state::{FRIEND, World};
+use crate::state::{DM, FRIEND, GROUP_DM, World};
 
 const MINUTE_MS: i64 = 60_000;
 
@@ -31,6 +31,50 @@ struct Said {
 }
 
 impl World {
+    pub(crate) fn add_directs(&mut self, snapshot: &Snapshot) {
+        for (id, person) in snapshot.contacts.iter().filter(|(id, _)| *id != ME) {
+            if !self.users.contains_key(id) {
+                self.users.insert(id.clone(), user_json(id, person));
+                self.faces.insert(id.clone(), person.clone());
+            }
+        }
+
+        for friend in &snapshot.friends {
+            self.set_relationship(&friend.id, Some(FRIEND));
+        }
+
+        for direct in &snapshot.directs {
+            let people: Vec<String> = direct
+                .people
+                .iter()
+                .filter(|person| *person != ME && **person != self.me)
+                .cloned()
+                .collect();
+            let recipients: Vec<Value> = people
+                .iter()
+                .filter_map(|person| self.users.get(person).cloned())
+                .collect();
+            self.channels.insert(
+                direct.channel.id.clone(),
+                json!({
+                    "id": direct.channel.id,
+                    "type": if people.len() > 1 { GROUP_DM } else { DM },
+                    "recipient_ids": people,
+                    "recipients": recipients,
+                    "last_message_id": null,
+                    "name": null,
+                    "icon": null,
+                    "flags": 0,
+                    "is_spam": false,
+                }),
+            );
+        }
+
+        let me = self.me.clone();
+        self.set_presence(&me, "online", &json!([]));
+        self.take_events();
+    }
+
     pub(crate) fn befriend(&mut self) {
         let Known { acquaintances } =
             toml::from_str(include_str!("lounge.toml")).unwrap_or_default();
