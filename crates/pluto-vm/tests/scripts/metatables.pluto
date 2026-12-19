@@ -1,0 +1,52 @@
+local Vector = {}
+Vector.__index = Vector
+function Vector.new(x, y) return setmetatable({x = x, y = y}, Vector) end
+function Vector.__add(a, b) return Vector.new(a.x + b.x, a.y + b.y) end
+function Vector.__sub(a, b) return Vector.new(a.x - b.x, a.y - b.y) end
+function Vector.__mul(a, b)
+  if type(a) == "number" then return Vector.new(a * b.x, a * b.y) end
+  return Vector.new(a.x * b, a.y * b)
+end
+function Vector.__eq(a, b) return a.x == b.x and a.y == b.y end
+function Vector.__lt(a, b) return a:length() < b:length() end
+function Vector.__le(a, b) return a:length() <= b:length() end
+function Vector.__tostring(v) return "(" .. v.x .. ", " .. v.y .. ")" end
+function Vector.__len(v) return 2 end
+function Vector.__unm(v) return Vector.new(-v.x, -v.y) end
+function Vector.__concat(a, b) return tostring(a) .. tostring(b) end
+function Vector.__call(v, k) return v[k] end
+function Vector:length() return math.sqrt(self.x ^ 2 + self.y ^ 2) end
+local a, b = Vector.new(1, 2), Vector.new(3, 4)
+print(tostring(a + b), tostring(b - a), tostring(a * 2), tostring(3 * a))
+print(a == Vector.new(1, 2), a ~= b, a < b, b <= a, #a, tostring(-a))
+print(a .. b, a("x"), b:length())
+local idiv = setmetatable({}, {__idiv = function() return "idiv" end, __mod = function() return "mod" end,
+  __div = function() return "div" end, __pow = function() return "pow" end,
+  __band = function() return "band" end, __shl = function() return "shl" end, __bnot = function() return "bnot" end})
+print(idiv // 1, idiv % 1, idiv / 1, idiv ^ 1, idiv & 1, 1 << idiv, ~idiv)
+local readonly = setmetatable({}, {__newindex = function() error("read only", 2) end, __metatable = "locked"})
+print(pcall(function() readonly.x = 1 end))
+print(getmetatable(readonly), pcall(setmetatable, readonly, {}))
+local chain = setmetatable({}, {__index = setmetatable({}, {__index = {deep = "found"}})})
+print(chain.deep)
+local Animal = {}
+Animal.__index = Animal
+function Animal.new(name) return setmetatable({name = name}, Animal) end
+function Animal:speak() return self.name .. " makes a sound" end
+local Dog = setmetatable({}, {__index = Animal})
+Dog.__index = Dog
+function Dog.new(name) local d = Animal.new(name) return setmetatable(d, Dog) end
+function Dog:speak() return self.name .. " barks" end
+print(Animal.new("cat"):speak(), Dog.new("rex"):speak())
+local counted = setmetatable({}, {__pairs = function(t) return function(_, k) if not k then return 1, "one" end end, t, nil end})
+for k, v in pairs(counted) do print("pairs", k, v) end
+local named = setmetatable({}, {__name = "Thing"})
+print((tostring(named):gsub("0x%x+", "ADDR")))
+local closes = {}
+local function make(name) return setmetatable({}, {__close = function(_, err) closes[#closes + 1] = name .. ":" .. tostring(err) end}) end
+pcall(function()
+  local first <close> = make("first")
+  local second <close> = make("second")
+  error("oops", 0)
+end)
+print(table.concat(closes, " "))

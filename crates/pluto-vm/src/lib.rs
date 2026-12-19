@@ -1,0 +1,56 @@
+mod base;
+mod load;
+mod mathlib;
+mod op;
+mod pattern;
+mod stringlib;
+mod table;
+mod tablelib;
+mod value;
+mod vm;
+#[cfg(target_arch = "wasm32")]
+mod wasm;
+
+pub use load::{Proto, load};
+pub use table::Table;
+pub use value::Value;
+pub use vm::{Error, Vm, display};
+
+impl Vm {
+    pub fn new() -> Vm {
+        let mut vm = Vm::bare();
+        base::install(&mut vm);
+        vm
+    }
+
+    pub fn run(&mut self, source: &[u8], chunkname: &str) -> Result<Vec<Value>, Error> {
+        let function = self.load(source, chunkname)?;
+        self.call(function, Vec::new())
+    }
+}
+
+impl Default for Vm {
+    fn default() -> Vm {
+        Vm::new()
+    }
+}
+
+pub fn run_to_string(source: &[u8], chunkname: &str) -> String {
+    let printed = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let sink = printed.clone();
+    let mut vm = Vm::new();
+    vm.output = Box::new(move |bytes| sink.borrow_mut().extend_from_slice(bytes));
+
+    if let Err(error) = vm.run(source, chunkname) {
+        let message = match error.value() {
+            Value::Str(text) => String::from_utf8_lossy(&text).into_owned(),
+            other => format!("(error object is a {} value)", other.type_name()),
+        };
+        printed
+            .borrow_mut()
+            .extend_from_slice(format!("error: {message}\n").as_bytes());
+    }
+
+    let bytes = printed.borrow().clone();
+    String::from_utf8_lossy(&bytes).into_owned()
+}

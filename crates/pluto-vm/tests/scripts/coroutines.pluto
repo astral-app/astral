@@ -1,0 +1,69 @@
+local co = coroutine.create(function(a, b)
+  print("start", a, b)
+  local c = coroutine.yield(a + b)
+  print("got", c)
+  local d, e = coroutine.yield(c * 2)
+  print("got", d, e)
+  return "finished"
+end)
+print(coroutine.status(co))
+print(coroutine.resume(co, 1, 2))
+print(coroutine.status(co))
+print(coroutine.resume(co, 10))
+print(coroutine.resume(co, "x", "y"))
+print(coroutine.status(co), coroutine.resume(co))
+local gen = coroutine.wrap(function() for i = 1, 3 do coroutine.yield(i) end end)
+print(gen(), gen(), gen())
+local function range(n)
+  return coroutine.wrap(function() for i = 1, n do coroutine.yield(i, i * i) end end)
+end
+for i, sq in range(4) do print(i, sq) end
+local failing = coroutine.create(function() error("inside") end)
+print(coroutine.resume(failing))
+print(coroutine.status(failing))
+local failing2 = coroutine.create(function() error({code = 7}) end)
+local ok, err = coroutine.resume(failing2)
+print(ok, type(err), err.code)
+print(coroutine.isyieldable(), type(coroutine.running()))
+print(select(2, coroutine.running()))
+local nested = coroutine.wrap(function()
+  local inner = coroutine.wrap(function() coroutine.yield("inner1") coroutine.yield("inner2") end)
+  coroutine.yield(inner())
+  coroutine.yield(inner())
+  coroutine.yield("outer")
+end)
+print(nested(), nested(), nested())
+local shared = 0
+local producer = coroutine.create(function()
+  for i = 1, 3 do shared = i coroutine.yield() end
+end)
+local seen = {}
+while coroutine.resume(producer) do
+  if coroutine.status(producer) == "dead" then break end
+  seen[#seen + 1] = shared
+end
+print(table.concat(seen, ","))
+local upco = coroutine.wrap(function()
+  local hidden = 1
+  local function bump() hidden += 1 return hidden end
+  coroutine.yield(bump)
+  coroutine.yield(hidden)
+end)
+local bump = upco()
+print(bump(), bump(), upco())
+local pco = coroutine.create(function()
+  local ok, value = pcall(function()
+    local v = coroutine.yield("in pcall")
+    error("after " .. v)
+  end)
+  coroutine.yield(ok, value)
+  return "end"
+end)
+print(coroutine.resume(pco))
+print(coroutine.resume(pco, "resume"))
+print(coroutine.resume(pco))
+print(coroutine.resume(coroutine.create(function() return 1, 2, 3 end)))
+print(pcall(coroutine.yield))
+local closed = coroutine.create(function() coroutine.yield() end)
+coroutine.resume(closed)
+print(coroutine.close(closed), coroutine.status(closed))

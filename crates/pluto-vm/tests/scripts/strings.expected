@@ -1,0 +1,31 @@
+12	12	HELLO, WORLD	hello, world	dlroW ,olleH
+Hello	World	World	Hello, World		He
+72	100	72	101	108
+Hi	ababab	ab-ab-ab	
+8	5	9	nil	3	4
+nil	1	Hello	Hello	World
+key	trim|
+2024	01	15
+HELLO WORLD FROM LUA	4
+heLLo	heLlo	1
+-a-b-c-	4
+world hello	1
+Ann is 30	2
+1bc	3
+(a(b)c)	6	10
+3	one,two,three
+a	1
+b	2
+3	5	2
+h	o	nil
+true	true	false
+a;b;;c	 Camel Case String	3
+3	test
+2	aaa	12
+123	31	10.0	nil	2	255
+"tab\9here\0zero\"quote\\"
+  3.1	ab      |	-003.500
+2	ABC	line1
+line2
+long
+string	with ]] inside

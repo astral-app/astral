@@ -1,0 +1,617 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use crate::table::Table;
+use crate::value::{Value, number_text, parse_number};
+use crate::vm::{Error, Status, Vm, display};
+
+pub fn argument(arguments: &[Value], index: usize) -> Value {
+    arguments.get(index).cloned().unwrap_or_default()
+}
+
+pub fn bad_argument(index: usize, function: &str, message: &str) -> Error {
+    Error::message(format!(
+        "bad argument #{} to '{function}' ({message})",
+        index + 1
+    ))
+}
+
+pub fn expected(arguments: &[Value], index: usize, function: &str, wanted: &str) -> Error {
+    let got = match arguments.get(index) {
+        None => "no value",
+        Some(value) => value.type_name(),
+    };
+    bad_argument(index, function, &format!("{wanted} expected, got {got}"))
+}
+
+pub fn check_table(
+    arguments: &[Value],
+    index: usize,
+    function: &str,
+) -> Result<Rc<RefCell<Table>>, Error> {
+    match arguments.get(index) {
+        Some(Value::Table(table)) => Ok(table.clone()),
+        _ => Err(expected(arguments, index, function, "table")),
+    }
+}
+
+pub fn check_integer(arguments: &[Value], index: usize, function: &str) -> Result<i64, Error> {
+    match arguments.get(index) {
+        Some(Value::Int(int)) => Ok(*int),
+        Some(value @ (Value::Float(_) | Value::Str(_))) => match value.to_integer() {
+            Some(int) => Ok(int),
+            None if value.to_number().is_some() => Err(bad_argument(
+                index,
+                function,
+                "number has no integer representation",
+            )),
+            None => Err(expected(arguments, index, function, "number")),
+        },
+        _ => Err(expected(arguments, index, function, "number")),
+    }
+}
+
+pub fn optional_integer(
+    arguments: &[Value],
+    index: usize,
+    function: &str,
+    default: i64,
+) -> Result<i64, Error> {
+    match arguments.get(index) {
+        None | Some(Value::Nil) => Ok(default),
+        _ => check_integer(arguments, index, function),
+    }
+}
+
+pub fn check_number(arguments: &[Value], index: usize, function: &str) -> Result<Value, Error> {
+    match arguments.get(index).and_then(Value::to_number) {
+        Some(number) => Ok(number),
+        None => Err(expected(arguments, index, function, "number")),
+    }
+}
+
+pub fn check_bytes(arguments: &[Value], index: usize, function: &str) -> Result<Rc<[u8]>, Error> {
+    match arguments.get(index).and_then(Value::as_bytes) {
+        Some(bytes) => Ok(bytes),
+        None => Err(expected(arguments, index, function, "string")),
+    }
+}
+
+fn first(results: Vec<Value>) -> Value {
+    results.into_iter().next().unwrap_or_default()
+}
+
+fn print(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    let mut line = Vec::new();
+
+    for (index, value) in arguments.iter().enumerate() {
+        if index > 0 {
+            line.push(b'\t');
+        }
+        match vm.tostring(value)? {
+            Value::Str(text) => line.extend_from_slice(&text),
+            other => line.extend_from_slice(display(&other).as_bytes()),
+        }
+    }
+
+    line.push(b'\n');
+    (vm.output)(&line);
+    Ok(Vec::new())
+}
+
+fn tonumber(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    let value = argument(&arguments, 0);
+
+    if matches!(arguments.get(1), None | Some(Value::Nil)) {
+        if arguments.is_empty() {
+            return Err(bad_argument(0, "tonumber", "value expected"));
+        }
+        return Ok(vec![match &value {
+            Value::Int(_) | Value::Float(_) => value.clone(),
+            Value::Str(text) => parse_number(text).unwrap_or_default(),
+            _ => Value::Nil,
+        }]);
+    }
+
+    let base = check_integer(&arguments, 1, "tonumber")?;
+    if !(2..=36).contains(&base) {
+        return Err(bad_argument(1, "tonumber", "base out of range"));
+    }
+
+    let Value::Str(text) = &value else {
+        return Err(expected(&arguments, 0, "tonumber", "string"));
+    };
+    let text = String::from_utf8_lossy(text);
+    let text = text.trim();
+    let (negative, digits) = match text.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, text),
+    };
+
+    if digits.is_empty() {
+        return Ok(vec![Value::Nil]);
+    }
+
+    let mut result: i64 = 0;
+    for character in digits.chars() {
+        let Some(digit) = character
+            .to_digit(36)
+            .filter(|digit| i64::from(*digit) < base)
+        else {
+            return Ok(vec![Value::Nil]);
+        };
+        result = result.wrapping_mul(base).wrapping_add(i64::from(digit));
+    }
+
+    Ok(vec![Value::Int(if negative {
+        result.wrapping_neg()
+    } else {
+        result
+    })])
+}
+
+fn tostring(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    if arguments.is_empty() {
+        return Err(bad_argument(0, "tostring", "value expected"));
+    }
+    Ok(vec![vm.tostring(&arguments[0])?])
+}
+
+fn kind(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    match arguments.first() {
+        Some(value) => Ok(vec![Value::str(value.type_name())]),
+        None => Err(bad_argument(0, "type", "value expected")),
+    }
+}
+
+fn next(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    let table = check_table(&arguments, 0, "next")?;
+    let entry = table
+        .borrow()
+        .next(&argument(&arguments, 1))
+        .map_err(Error::message)?;
+    Ok(match entry {
+        Some((key, value)) => vec![key, value],
+        None => vec![Value::Nil],
+    })
+}
+
+fn pairs(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    let value = argument(&arguments, 0);
+    let handler = vm.metamethod(&value, crate::vm::Event::Index);
+    let _ = handler;
+
+    if let Some(meta) = vm.metatable(&value) {
+        let custom = meta.borrow().get_str("__pairs");
+        if !custom.is_nil() {
+            let mut results = vm.call(custom, vec![value])?;
+            results.resize(3, Value::Nil);
+            return Ok(results);
+        }
+    }
+
+    if arguments.is_empty() {
+        return Err(expected(&arguments, 0, "pairs", "table"));
+    }
+
+    Ok(vec![vm.global("next"), value, Value::Nil])
+}
+
+fn ipairs_step(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    let index = match argument(&arguments, 1) {
+        Value::Int(index) => index.wrapping_add(1),
+        _ => 1,
+    };
+    let value = vm.index(&argument(&arguments, 0), &Value::Int(index))?;
+    Ok(if value.is_nil() {
+        vec![Value::Nil]
+    } else {
+        vec![Value::Int(index), value]
+    })
+}
+
+fn select(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    let count = arguments.len() as i64 - 1;
+
+    if let Some(Value::Str(text)) = arguments.first()
+        && &**text == b"#"
+    {
+        return Ok(vec![Value::Int(count)]);
+    }
+
+    let index = check_integer(&arguments, 0, "select")?;
+    let start = if index < 0 {
+        if -index > count {
+            return Err(bad_argument(0, "select", "index out of range"));
+        }
+        count + index + 1
+    } else if index == 0 {
+        return Err(bad_argument(0, "select", "index out of range"));
+    } else {
+        index
+    };
+
+    Ok(arguments
+        .into_iter()
+        .skip(start.min(count + 1) as usize)
+        .collect())
+}
+
+fn error(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    let value = argument(&arguments, 0);
+
+    if value.is_nil() {
+        return Err(Error::Runtime(Value::str("<no error object>")));
+    }
+    let level = match arguments.get(1) {
+        None | Some(Value::Nil) => 1,
+        _ => check_integer(&arguments, 1, "error")?,
+    };
+
+    if let Value::Str(text) = &value
+        && level > 0
+        && !(vm.called_from_native && level == 1)
+        && let Some(position) = vm.where_at(level as usize)
+    {
+        let mut located = position.into_bytes();
+        located.push(b' ');
+        located.extend_from_slice(text);
+        return Err(Error::Runtime(Value::Str(Rc::from(located))));
+    }
+
+    Err(Error::Runtime(value))
+}
+
+fn assert(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    match arguments.first() {
+        None => Err(bad_argument(0, "assert", "value expected")),
+        Some(value) if value.truthy() => Ok(arguments),
+        Some(_) => match arguments.get(1) {
+            None | Some(Value::Nil) => Err(Error::message("assertion failed!")),
+            Some(Value::Str(message)) => Err(Error::message(
+                String::from_utf8_lossy(message).into_owned(),
+            )),
+            Some(message) => Err(Error::Runtime(message.clone())),
+        },
+    }
+}
+
+fn pcall(vm: &mut Vm, mut arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    if arguments.is_empty() {
+        return Err(bad_argument(0, "pcall", "value expected"));
+    }
+    let function = arguments.remove(0);
+    Ok(match vm.call(function, arguments) {
+        Ok(mut results) => {
+            results.insert(0, Value::Bool(true));
+            results
+        }
+        Err(Error::Yield(_)) => vec![
+            Value::Bool(false),
+            Value::str("attempt to yield across a C-call boundary"),
+        ],
+        Err(error) => vec![Value::Bool(false), error.value()],
+    })
+}
+
+fn xpcall(vm: &mut Vm, mut arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    if arguments.len() < 2 {
+        return Err(bad_argument(1, "xpcall", "value expected"));
+    }
+    let function = arguments.remove(0);
+    let handler = arguments.remove(0);
+    Ok(match vm.call(function, arguments) {
+        Ok(mut results) => {
+            results.insert(0, Value::Bool(true));
+            results
+        }
+        Err(error) => {
+            let handled = vm
+                .call(handler, vec![error.value()])
+                .map(first)
+                .unwrap_or_else(|nested| nested.value());
+            vec![Value::Bool(false), handled]
+        }
+    })
+}
+
+fn setmetatable(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    let table = check_table(&arguments, 0, "setmetatable")?;
+    let meta = match argument(&arguments, 1) {
+        Value::Nil => None,
+        Value::Table(meta) => Some(meta),
+        _ => return Err(expected(&arguments, 1, "setmetatable", "nil or table")),
+    };
+
+    if let Some(existing) = &table.borrow().meta
+        && !existing.borrow().get_str("__metatable").is_nil()
+    {
+        return Err(Error::message("cannot change a protected metatable"));
+    }
+
+    table.borrow_mut().meta = meta;
+    Ok(vec![Value::Table(table)])
+}
+
+fn getmetatable(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    let Some(meta) = vm.metatable(&argument(&arguments, 0)) else {
+        return Ok(vec![Value::Nil]);
+    };
+    let protected = meta.borrow().get_str("__metatable");
+    Ok(vec![if protected.is_nil() {
+        Value::Table(meta)
+    } else {
+        protected
+    }])
+}
+
+fn rawget(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    let table = check_table(&arguments, 0, "rawget")?;
+    let value = table.borrow().get(&argument(&arguments, 1));
+    Ok(vec![value])
+}
+
+fn rawset(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    let table = check_table(&arguments, 0, "rawset")?;
+    table
+        .borrow_mut()
+        .set(argument(&arguments, 1), argument(&arguments, 2))
+        .map_err(Error::message)?;
+    Ok(vec![Value::Table(table)])
+}
+
+fn rawequal(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    Ok(vec![Value::Bool(
+        argument(&arguments, 0).raw_equals(&argument(&arguments, 1)),
+    )])
+}
+
+fn rawlen(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    match argument(&arguments, 0) {
+        Value::Table(table) => Ok(vec![Value::Int(table.borrow().length())]),
+        Value::Str(text) => Ok(vec![Value::Int(text.len() as i64)]),
+        _ => Err(bad_argument(0, "rawlen", "table or string expected")),
+    }
+}
+
+fn load(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    let chunk = match argument(&arguments, 0) {
+        Value::Str(text) => text,
+        Value::Lua(_) | Value::Native(_) => {
+            let reader = argument(&arguments, 0);
+            let mut source = Vec::new();
+            loop {
+                let piece = first(vm.call(reader.clone(), Vec::new())?);
+                match piece {
+                    Value::Str(text) if !text.is_empty() => source.extend_from_slice(&text),
+                    _ => break,
+                }
+            }
+            Rc::from(source)
+        }
+        _ => return Err(expected(&arguments, 0, "load", "string")),
+    };
+    let name = match argument(&arguments, 1) {
+        Value::Str(name) => String::from_utf8_lossy(&name).into_owned(),
+        _ => String::from_utf8_lossy(&chunk).into_owned(),
+    };
+
+    let loaded = if chunk.starts_with(b"\x1bLua") {
+        vm.load_bytecode(&chunk)
+    } else {
+        vm.load(&chunk, &name)
+    };
+
+    match loaded {
+        Ok(function) => {
+            if let (Value::Lua(closure), Some(Value::Table(environment))) =
+                (&function, arguments.get(3))
+                && let Some(first) = closure.upvalues.first()
+            {
+                *first.borrow_mut() =
+                    crate::value::Upvalue::Closed(Value::Table(environment.clone()));
+            }
+            Ok(vec![function])
+        }
+        Err(error) => Ok(vec![Value::Nil, error.value()]),
+    }
+}
+
+fn unpack(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    let list = argument(&arguments, 0);
+    let start = optional_integer(&arguments, 1, "unpack", 1)?;
+    let end = match arguments.get(2) {
+        None | Some(Value::Nil) => match vm.length(&list)? {
+            Value::Int(length) => length,
+            _ => 0,
+        },
+        _ => check_integer(&arguments, 2, "unpack")?,
+    };
+
+    if start > end {
+        return Ok(Vec::new());
+    }
+
+    if (end as i128 - start as i128) >= 1_000_000 {
+        return Err(Error::message("too many results to unpack"));
+    }
+
+    let mut results = Vec::with_capacity((end - start + 1) as usize);
+    for index in start..=end {
+        results.push(match &list {
+            Value::Table(table) if table.borrow().meta.is_none() => table.borrow().get_int(index),
+            _ => vm.index(&list, &Value::Int(index))?,
+        });
+    }
+
+    Ok(results)
+}
+
+fn coroutine_of(
+    arguments: &[Value],
+    function: &str,
+) -> Result<Rc<RefCell<crate::vm::Coroutine>>, Error> {
+    match arguments.first() {
+        Some(Value::Thread(thread)) => Ok(thread.clone()),
+        _ => Err(expected(arguments, 0, function, "coroutine")),
+    }
+}
+
+fn install_coroutine(vm: &mut Vm) {
+    let library = vm.new_table();
+    let mut entries: Vec<(&'static str, Value)> = Vec::new();
+
+    entries.push((
+        "create",
+        Value::native("create", |vm, arguments| match arguments.first() {
+            Some(body @ (Value::Lua(_) | Value::Native(_))) => {
+                Ok(vec![vm.create_coroutine(body.clone())])
+            }
+            _ => Err(expected(&arguments, 0, "create", "function")),
+        }),
+    ));
+    entries.push((
+        "resume",
+        Value::native("resume", |vm, mut arguments| {
+            let coroutine = coroutine_of(&arguments, "resume")?;
+            arguments.remove(0);
+            Ok(match vm.resume(&coroutine, arguments) {
+                Ok(mut results) => {
+                    results.insert(0, Value::Bool(true));
+                    results
+                }
+                Err(error) => vec![Value::Bool(false), error.value()],
+            })
+        }),
+    ));
+    entries.push((
+        "yield",
+        Value::native("yield", |vm, arguments| {
+            if !vm.is_yieldable() {
+                return Err(Error::message("attempt to yield from outside a coroutine"));
+            }
+            Err(Error::Yield(arguments))
+        }),
+    ));
+    entries.push((
+        "status",
+        Value::native("status", |vm, arguments| {
+            let coroutine = coroutine_of(&arguments, "status")?;
+            let status = coroutine.borrow().status;
+            let current = coroutine.borrow().id == vm.current;
+            Ok(vec![Value::str(match status {
+                _ if current => "running",
+                Status::Suspended => "suspended",
+                Status::Running => "running",
+                Status::Normal => "normal",
+                Status::Dead => "dead",
+            })])
+        }),
+    ));
+    entries.push((
+        "running",
+        Value::native("running", |vm, _| {
+            let (thread, main) = vm.running();
+            Ok(vec![thread, Value::Bool(main)])
+        }),
+    ));
+    entries.push((
+        "isyieldable",
+        Value::native("isyieldable", |vm, _| {
+            Ok(vec![Value::Bool(vm.is_yieldable())])
+        }),
+    ));
+    entries.push((
+        "close",
+        Value::native("close", |vm, arguments| {
+            let coroutine = coroutine_of(&arguments, "close")?;
+            vm.close_coroutine(&coroutine)?;
+            Ok(vec![Value::Bool(true)])
+        }),
+    ));
+    entries.push((
+        "wrap",
+        Value::native("wrap", |vm, arguments| {
+            let body = match arguments.first() {
+                Some(body @ (Value::Lua(_) | Value::Native(_))) => body.clone(),
+                _ => return Err(expected(&arguments, 0, "wrap", "function")),
+            };
+            let Value::Thread(coroutine) = vm.create_coroutine(body) else {
+                unreachable!()
+            };
+            Ok(vec![Value::native("wrap", move |vm, arguments| {
+                vm.resume(&coroutine, arguments)
+                    .map_err(|error| match error.value() {
+                        Value::Str(text) if !text.starts_with(b"cannot resume") => {
+                            Error::Runtime(Value::Str(text))
+                        }
+                        Value::Str(text) => Error::Runtime(Value::str(
+                            &vm.located(&String::from_utf8_lossy(&text), 1),
+                        )),
+                        other => Error::Runtime(other),
+                    })
+            })])
+        }),
+    ));
+
+    {
+        let mut table = library.borrow_mut();
+        for (name, value) in entries {
+            table.set_str(name, value);
+        }
+    }
+
+    vm.set_global("coroutine", Value::Table(library));
+}
+
+pub fn install(vm: &mut Vm) {
+    let functions: Vec<(&'static str, Value)> = vec![
+        ("print", Value::native("print", print)),
+        ("tonumber", Value::native("tonumber", tonumber)),
+        ("tostring", Value::native("tostring", tostring)),
+        ("type", Value::native("type", kind)),
+        ("next", Value::native("next", next)),
+        ("pairs", Value::native("pairs", pairs)),
+        ("select", Value::native("select", select)),
+        ("error", Value::native("error", error)),
+        ("assert", Value::native("assert", assert)),
+        ("setmetatable", Value::native("setmetatable", setmetatable)),
+        ("getmetatable", Value::native("getmetatable", getmetatable)),
+        ("rawget", Value::native("rawget", rawget)),
+        ("rawset", Value::native("rawset", rawset)),
+        ("rawequal", Value::native("rawequal", rawequal)),
+        ("rawlen", Value::native("rawlen", rawlen)),
+        ("load", Value::native("load", load)),
+    ];
+
+    for (name, value) in functions {
+        vm.set_global(name, value);
+    }
+
+    let step = Value::native("ipairs_step", ipairs_step);
+    vm.set_global(
+        "ipairs",
+        Value::native("ipairs", move |_, arguments| {
+            if arguments.is_empty() {
+                return Err(bad_argument(0, "ipairs", "table expected, got no value"));
+            }
+            Ok(vec![step.clone(), argument(&arguments, 0), Value::Int(0)])
+        }),
+    );
+
+    let protected = Value::native("pcall", pcall);
+    let handled = Value::native("xpcall", xpcall);
+    vm.pcall = Some(protected.clone());
+    vm.xpcall = Some(handled.clone());
+    vm.set_global("pcall", protected);
+    vm.set_global("xpcall", handled);
+    vm.set_global("unpack", Value::native("unpack", unpack));
+    vm.set_global("_VERSION", Value::str("Lua 5.5"));
+    let globals = Value::Table(vm.globals.clone());
+    vm.set_global("_G", globals);
+    install_coroutine(vm);
+    crate::tablelib::install(vm);
+    crate::mathlib::install(vm);
+    crate::stringlib::install(vm);
+    let _ = number_text;
+}

@@ -1,0 +1,2526 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use crate::load::{PF_VATAB, Proto};
+use crate::op::*;
+use crate::table::Table;
+use crate::value::{Closure, TableRef, Upvalue, Value, float_to_int, format_float, number_text};
+
+const MAX_FRAMES: usize = 200_000;
+const MAX_NATIVE_DEPTH: usize = 180;
+const MAX_STACK: usize = 8_000_000;
+
+pub enum Error {
+    Runtime(Value),
+    Native(String),
+    Yield(Vec<Value>),
+}
+
+impl Error {
+    pub fn message(text: impl Into<String>) -> Error {
+        Error::Native(text.into())
+    }
+
+    pub fn value(&self) -> Value {
+        match self {
+            Error::Runtime(value) => value.clone(),
+            Error::Native(text) => Value::str(text),
+            Error::Yield(_) => Value::str("attempt to yield from outside a coroutine"),
+        }
+    }
+
+    pub fn unlocated(self) -> Error {
+        match self {
+            Error::Native(text) => Error::Runtime(Value::str(&text)),
+            other => other,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Status {
+    Suspended,
+    Running,
+    Normal,
+    Dead,
+}
+
+#[derive(Default)]
+struct ThreadState {
+    stack: Vec<Value>,
+    frames: Vec<Frame>,
+    open: Vec<Rc<RefCell<Upvalue>>>,
+    top: usize,
+}
+
+pub struct Coroutine {
+    pub id: usize,
+    pub status: Status,
+    body: Option<Value>,
+    state: ThreadState,
+    pending: Option<(usize, i32)>,
+}
+
+impl Vm {
+    pub fn create_coroutine(&mut self, body: Value) -> Value {
+        let id = self.threads.len();
+        let coroutine = Rc::new(RefCell::new(Coroutine {
+            id,
+            status: Status::Suspended,
+            body: Some(body),
+            state: ThreadState::default(),
+            pending: None,
+        }));
+        self.threads.push(Rc::downgrade(&coroutine));
+        Value::Thread(coroutine)
+    }
+
+    pub fn running(&self) -> (Value, bool) {
+        match self.thread(self.current) {
+            Some(thread) if self.current != 0 => (Value::Thread(thread), false),
+            _ => (Value::Thread(self.main.clone()), true),
+        }
+    }
+
+    pub fn is_yieldable(&self) -> bool {
+        self.current != 0
+    }
+
+    fn park(&mut self, thread: &Rc<RefCell<Coroutine>>, status: Status) {
+        let mut thread = thread.borrow_mut();
+        thread.state = ThreadState {
+            stack: std::mem::take(&mut self.stack),
+            frames: std::mem::take(&mut self.frames),
+            open: std::mem::take(&mut self.open),
+            top: self.top,
+        };
+        thread.pending = self.pending.take();
+        thread.status = status;
+    }
+
+    fn enter(&mut self, thread: &Rc<RefCell<Coroutine>>) {
+        let mut thread = thread.borrow_mut();
+        let state = std::mem::take(&mut thread.state);
+        self.stack = state.stack;
+        self.frames = state.frames;
+        self.open = state.open;
+        self.top = state.top;
+        self.pending = thread.pending.take();
+        self.current = thread.id;
+        thread.status = Status::Running;
+    }
+
+    pub fn resume(
+        &mut self,
+        coroutine: &Rc<RefCell<Coroutine>>,
+        arguments: Vec<Value>,
+    ) -> Result<Vec<Value>, Error> {
+        match coroutine.borrow().status {
+            Status::Suspended => {}
+            Status::Dead => return Err(Error::message("cannot resume dead coroutine")),
+            _ => return Err(Error::message("cannot resume non-suspended coroutine")),
+        }
+
+        if self.resumers.len() >= MAX_NATIVE_DEPTH {
+            return Err(Error::message("C stack overflow"));
+        }
+
+        let resumer = self
+            .thread(self.current)
+            .unwrap_or_else(|| self.main.clone());
+        self.park(&resumer, Status::Normal);
+        self.enter(coroutine);
+        self.resumers.push(resumer.clone());
+        let body = coroutine.borrow_mut().body.take();
+
+        let outcome = match body {
+            Some(Value::Lua(closure)) => {
+                let count = arguments.len();
+                let pushed = self.ensure_stack(count + 1).and_then(|()| {
+                    for (offset, argument) in arguments.into_iter().enumerate() {
+                        self.stack[offset] = argument;
+                    }
+                    self.push_frame(closure, 0, count, 0, -1, Catch::None)
+                });
+                pushed.and_then(|()| self.execute(0, true))
+            }
+            Some(other) => self.call(other, arguments),
+            None => match self.pending.take() {
+                Some((destination, wanted)) => self
+                    .place_results(arguments, destination, wanted)
+                    .and_then(|()| self.execute(0, true)),
+                None => Err(Error::message("cannot resume dead coroutine")),
+            },
+        };
+
+        let status = match &outcome {
+            Err(Error::Yield(_)) => Status::Suspended,
+            _ => {
+                self.close_upvalues(0);
+                self.frames.clear();
+                Status::Dead
+            }
+        };
+
+        self.resumers.pop();
+        self.park(coroutine, status);
+        self.enter(&resumer);
+
+        match outcome {
+            Err(Error::Yield(values)) => Ok(values),
+            other => other,
+        }
+    }
+
+    pub fn close_coroutine(&mut self, coroutine: &Rc<RefCell<Coroutine>>) -> Result<(), Error> {
+        let status = coroutine.borrow().status;
+        match status {
+            Status::Suspended | Status::Dead => {
+                let mut thread = coroutine.borrow_mut();
+                for cell in std::mem::take(&mut thread.state.open) {
+                    let index = match *cell.borrow() {
+                        Upvalue::Open(_, index) => Some(index),
+                        Upvalue::Closed(_) => None,
+                    };
+                    if let Some(index) = index {
+                        let value = thread.state.stack.get(index).cloned().unwrap_or_default();
+                        *cell.borrow_mut() = Upvalue::Closed(value);
+                    }
+                }
+                thread.status = Status::Dead;
+                thread.state = ThreadState::default();
+                thread.body = None;
+                Ok(())
+            }
+            _ => Err(Error::message("cannot close a running coroutine")),
+        }
+    }
+}
+
+#[derive(Clone)]
+enum Catch {
+    None,
+    Protected,
+    Handler(Value),
+}
+
+struct Frame {
+    closure: Rc<Closure>,
+    base: usize,
+    pc: usize,
+    varargs: Vec<Value>,
+    ret: usize,
+    wanted: i32,
+    catch: Catch,
+    closing: Vec<usize>,
+}
+
+#[derive(Clone, Copy)]
+pub enum Event {
+    Index,
+    NewIndex,
+    Len,
+    Call,
+    Eq,
+    Add,
+    Sub,
+    Mul,
+    Mod,
+    Pow,
+    Div,
+    Idiv,
+    Band,
+    Bor,
+    Bxor,
+    Shl,
+    Shr,
+    Unm,
+    Bnot,
+    Lt,
+    Le,
+    Concat,
+    Close,
+}
+
+impl Event {
+    pub fn name(self) -> &'static str {
+        match self {
+            Event::Index => "__index",
+            Event::NewIndex => "__newindex",
+            Event::Len => "__len",
+            Event::Call => "__call",
+            Event::Eq => "__eq",
+            Event::Add => "__add",
+            Event::Sub => "__sub",
+            Event::Mul => "__mul",
+            Event::Mod => "__mod",
+            Event::Pow => "__pow",
+            Event::Div => "__div",
+            Event::Idiv => "__idiv",
+            Event::Band => "__band",
+            Event::Bor => "__bor",
+            Event::Bxor => "__bxor",
+            Event::Shl => "__shl",
+            Event::Shr => "__shr",
+            Event::Unm => "__unm",
+            Event::Bnot => "__bnot",
+            Event::Lt => "__lt",
+            Event::Le => "__le",
+            Event::Concat => "__concat",
+            Event::Close => "__close",
+        }
+    }
+
+    fn from_tm(tm: u32) -> Option<Event> {
+        Some(match tm {
+            8 => Event::Add,
+            9 => Event::Sub,
+            10 => Event::Mul,
+            11 => Event::Mod,
+            12 => Event::Pow,
+            13 => Event::Div,
+            14 => Event::Idiv,
+            15 => Event::Band,
+            16 => Event::Bor,
+            17 => Event::Bxor,
+            18 => Event::Shl,
+            19 => Event::Shr,
+            20 => Event::Unm,
+            21 => Event::Bnot,
+            _ => return None,
+        })
+    }
+
+    fn is_bitwise(self) -> bool {
+        matches!(
+            self,
+            Event::Band | Event::Bor | Event::Bxor | Event::Shl | Event::Shr | Event::Bnot
+        )
+    }
+}
+
+pub type Output = Box<dyn FnMut(&[u8])>;
+
+pub struct Vm {
+    pub globals: TableRef,
+    pub string_meta: Option<TableRef>,
+    table_meta: Option<TableRef>,
+    pub output: Output,
+    pub(crate) stack: Vec<Value>,
+    frames: Vec<Frame>,
+    pub(crate) open: Vec<Rc<RefCell<Upvalue>>>,
+    pub(crate) top: usize,
+    pub(crate) native_depth: usize,
+    pub(crate) pcall: Option<Value>,
+    pub(crate) xpcall: Option<Value>,
+    pub(crate) pending: Option<(usize, i32)>,
+    pub(crate) called_from_native: bool,
+    pub(crate) current: usize,
+    pub(crate) threads: Vec<std::rc::Weak<RefCell<Coroutine>>>,
+    pub(crate) resumers: Vec<Rc<RefCell<Coroutine>>>,
+    pub(crate) main: Rc<RefCell<Coroutine>>,
+    pub instructions: u64,
+    pub instruction_limit: Option<u64>,
+}
+
+pub fn chunk_id(source: &[u8]) -> String {
+    let text = String::from_utf8_lossy(source);
+
+    if let Some(rest) = text.strip_prefix('=').or_else(|| text.strip_prefix('@')) {
+        return rest.to_owned();
+    }
+
+    let first_line = text.lines().next().unwrap_or("");
+    let truncated = first_line.len() < text.len() || first_line.len() > 45;
+    let shown: String = first_line.chars().take(45).collect();
+
+    if truncated {
+        format!("[string \"{shown}...\"]")
+    } else {
+        format!("[string \"{shown}\"]")
+    }
+}
+
+impl Vm {
+    pub fn bare() -> Vm {
+        let main = Rc::new(RefCell::new(Coroutine {
+            id: 0,
+            status: Status::Running,
+            body: None,
+            state: ThreadState::default(),
+            pending: None,
+        }));
+
+        Vm {
+            globals: Rc::new(RefCell::new(Table::default())),
+            string_meta: None,
+            table_meta: None,
+            output: Box::new(|bytes| {
+                use std::io::Write;
+                let _ = std::io::stdout().write_all(bytes);
+            }),
+            stack: Vec::with_capacity(1024),
+            frames: Vec::new(),
+            open: Vec::new(),
+            top: 0,
+            native_depth: 0,
+            pcall: None,
+            xpcall: None,
+            pending: None,
+            called_from_native: false,
+            current: 0,
+            threads: vec![Rc::downgrade(&main)],
+            resumers: Vec::new(),
+            main,
+            instructions: 0,
+            instruction_limit: None,
+        }
+    }
+
+    pub fn set_global(&mut self, name: &str, value: Value) {
+        self.globals.borrow_mut().set_str(name, value);
+    }
+
+    pub fn global(&self, name: &str) -> Value {
+        self.globals.borrow().get_str(name)
+    }
+
+    pub fn new_table(&mut self) -> TableRef {
+        Rc::new(RefCell::new(Table::default()))
+    }
+
+    fn default_table_meta(&mut self) -> TableRef {
+        if let Some(meta) = &self.table_meta {
+            return meta.clone();
+        }
+
+        let meta = Rc::new(RefCell::new(Table::default()));
+        let library = self.global("table");
+        meta.borrow_mut().set_str("__mindex", library);
+        self.table_meta = Some(meta.clone());
+        meta
+    }
+
+    fn fresh_table(&mut self, array: usize, hash: usize) -> TableRef {
+        let mut table = Table::with_capacity(array, hash);
+        table.meta = Some(self.default_table_meta());
+        Rc::new(RefCell::new(table))
+    }
+
+    pub fn load(&mut self, source: &[u8], chunkname: &str) -> Result<Value, Error> {
+        let bytecode = astral_pluto::compile(source, chunkname)
+            .map_err(|error| Error::message(error.to_string()))?;
+        self.load_bytecode(&bytecode)
+    }
+
+    pub fn load_bytecode(&mut self, bytecode: &[u8]) -> Result<Value, Error> {
+        let proto = crate::load::load(bytecode).map_err(Error::message)?;
+        let environment = Rc::new(RefCell::new(Upvalue::Closed(Value::Table(
+            self.globals.clone(),
+        ))));
+        let upvalues = (0..proto.upvalues.len())
+            .map(|_| environment.clone())
+            .collect();
+
+        Ok(Value::Lua(Rc::new(Closure { proto, upvalues })))
+    }
+
+    pub fn metatable(&self, value: &Value) -> Option<TableRef> {
+        match value {
+            Value::Table(table) => table.borrow().meta.clone(),
+            Value::Str(_) => self.string_meta.clone(),
+            _ => None,
+        }
+    }
+
+    pub fn metamethod(&self, value: &Value, event: Event) -> Value {
+        match self.metatable(value) {
+            Some(meta) => meta.borrow().get_str(event.name()),
+            None => Value::Nil,
+        }
+    }
+
+    fn method_index(&self, value: &Value) -> Value {
+        match self.metatable(value) {
+            Some(meta) => meta.borrow().get_str("__mindex"),
+            None => Value::Nil,
+        }
+    }
+
+    pub fn call(&mut self, function: Value, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+        if self.native_depth >= MAX_NATIVE_DEPTH {
+            return Err(self.runtime_error("stack overflow"));
+        }
+
+        self.native_depth += 1;
+        let result = self.call_inner(function, arguments);
+        self.native_depth -= 1;
+        result.map_err(Error::unlocated)
+    }
+
+    fn call_inner(
+        &mut self,
+        mut function: Value,
+        mut arguments: Vec<Value>,
+    ) -> Result<Vec<Value>, Error> {
+        for _ in 0..100 {
+            match function {
+                Value::Native(native) => {
+                    let saved = std::mem::replace(&mut self.called_from_native, true);
+                    let result = (native.call)(self, arguments);
+                    self.called_from_native = saved;
+                    return result;
+                }
+                Value::Lua(closure) => {
+                    let stop = self.frames.len();
+                    let at = self.top.max(
+                        self.frames
+                            .last()
+                            .map_or(0, |frame| frame.base + frame.closure.proto.max_stack),
+                    );
+                    self.ensure_stack(at + arguments.len() + 1)?;
+                    let count = arguments.len();
+
+                    for (offset, argument) in arguments.into_iter().enumerate() {
+                        self.stack[at + offset] = argument;
+                    }
+
+                    self.push_frame(closure, at, count, at, -1, Catch::None)?;
+                    let saved_top = self.top;
+                    let result = self.execute(stop, false);
+                    self.top = saved_top;
+                    return result;
+                }
+                other => {
+                    let handler = self.metamethod(&other, Event::Call);
+                    if handler.is_nil() {
+                        return Err(self.runtime_error(&format!(
+                            "attempt to call a {} value",
+                            other.type_name()
+                        )));
+                    }
+                    arguments.insert(0, other);
+                    function = handler;
+                }
+            }
+        }
+
+        Err(self.runtime_error("'__call' chain too long; possible loop"))
+    }
+
+    fn ensure_stack(&mut self, size: usize) -> Result<(), Error> {
+        if size > MAX_STACK {
+            return Err(self.runtime_error("stack overflow"));
+        }
+
+        if self.stack.len() < size {
+            self.stack.resize(size, Value::Nil);
+        }
+
+        Ok(())
+    }
+
+    fn push_frame(
+        &mut self,
+        closure: Rc<Closure>,
+        base: usize,
+        count: usize,
+        ret: usize,
+        wanted: i32,
+        catch: Catch,
+    ) -> Result<(), Error> {
+        if self.frames.len() >= MAX_FRAMES {
+            return Err(self.runtime_error("stack overflow"));
+        }
+
+        let proto = &closure.proto;
+        let params = proto.params;
+        let max_stack = proto.max_stack;
+        let vararg = proto.flag & (crate::load::PF_VAHID | PF_VATAB) != 0;
+        let vatab = proto.flag & PF_VATAB != 0;
+        self.ensure_stack(base + max_stack.max(count) + 1)?;
+        let mut varargs = Vec::new();
+
+        if vararg && count > params {
+            varargs = self.stack[base + params..base + count].to_vec();
+        }
+
+        self.stack[base + params.min(count)..base + max_stack.max(count)].fill(Value::Nil);
+
+        if vatab {
+            let table = self.fresh_table(varargs.len(), 1);
+            {
+                let mut table = table.borrow_mut();
+                table.set_str("n", Value::Int(varargs.len() as i64));
+                for (index, value) in varargs.drain(..).enumerate() {
+                    let _ = table.set(Value::Int(index as i64 + 1), value);
+                }
+            }
+            self.stack[base + params] = Value::Table(table);
+        }
+
+        self.frames.push(Frame {
+            closure,
+            base,
+            pc: 0,
+            varargs,
+            ret,
+            wanted,
+            catch,
+            closing: Vec::new(),
+        });
+
+        Ok(())
+    }
+
+    pub fn runtime_error(&self, message: &str) -> Error {
+        Error::Runtime(Value::str(&self.located(message, 1)))
+    }
+
+    pub fn located(&self, message: &str, level: usize) -> String {
+        match self.where_at(level) {
+            Some(position) => format!("{position} {message}"),
+            None => message.to_owned(),
+        }
+    }
+
+    pub fn where_at(&self, level: usize) -> Option<String> {
+        if level == 0 || level > self.frames.len() {
+            return None;
+        }
+
+        let crossed_native = (1..level)
+            .any(|step| !matches!(self.frames[self.frames.len() - step].catch, Catch::None));
+        if crossed_native {
+            return None;
+        }
+
+        let frame = &self.frames[self.frames.len() - level];
+        let proto = &frame.closure.proto;
+        let line = proto.line(frame.pc.saturating_sub(1))?;
+
+        Some(format!("{}:{line}:", chunk_id(&proto.source)))
+    }
+
+    fn upvalue_get(&self, cell: &Rc<RefCell<Upvalue>>) -> Value {
+        match &*cell.borrow() {
+            Upvalue::Closed(value) => value.clone(),
+            Upvalue::Open(thread, index) if *thread == self.current => self.stack[*index].clone(),
+            Upvalue::Open(thread, index) => self
+                .thread(*thread)
+                .map(|thread| {
+                    thread
+                        .borrow()
+                        .state
+                        .stack
+                        .get(*index)
+                        .cloned()
+                        .unwrap_or_default()
+                })
+                .unwrap_or_default(),
+        }
+    }
+
+    pub(crate) fn thread(&self, id: usize) -> Option<Rc<RefCell<Coroutine>>> {
+        self.threads.get(id).and_then(std::rc::Weak::upgrade)
+    }
+
+    fn upvalue_set(&mut self, cell: &Rc<RefCell<Upvalue>>, value: Value) {
+        let (thread, index) = match &mut *cell.borrow_mut() {
+            Upvalue::Closed(slot) => {
+                *slot = value;
+                return;
+            }
+            Upvalue::Open(thread, index) => (*thread, *index),
+        };
+
+        if thread == self.current {
+            self.stack[index] = value;
+        } else if let Some(thread) = self.thread(thread)
+            && let Some(slot) = thread.borrow_mut().state.stack.get_mut(index)
+        {
+            *slot = value;
+        }
+    }
+
+    fn find_upvalue(&mut self, index: usize) -> Rc<RefCell<Upvalue>> {
+        for cell in self.open.iter().rev() {
+            if let Upvalue::Open(_, at) = *cell.borrow() {
+                if at == index {
+                    return cell.clone();
+                }
+                if at < index {
+                    break;
+                }
+            }
+        }
+
+        let cell = Rc::new(RefCell::new(Upvalue::Open(self.current, index)));
+        let position = self
+            .open
+            .iter()
+            .position(|open| matches!(*open.borrow(), Upvalue::Open(_, at) if at > index))
+            .unwrap_or(self.open.len());
+        self.open.insert(position, cell.clone());
+        cell
+    }
+
+    fn close_upvalues(&mut self, level: usize) {
+        while let Some(cell) = self.open.last() {
+            let Upvalue::Open(_, index) = *cell.borrow() else {
+                self.open.pop();
+                continue;
+            };
+
+            if index < level {
+                break;
+            }
+
+            let value = self.stack[index].clone();
+            *cell.borrow_mut() = Upvalue::Closed(value);
+            self.open.pop();
+        }
+    }
+
+    fn close_variables(&mut self, level: usize, error: Option<Value>) -> Result<(), Error> {
+        let mut pending_error = error;
+
+        while let Some(frame) = self.frames.last_mut() {
+            let Some(&slot) = frame.closing.last() else {
+                break;
+            };
+
+            if slot < level {
+                break;
+            }
+
+            frame.closing.pop();
+            let value = self.stack[slot].clone();
+            let handler = self.metamethod(&value, Event::Close);
+            let argument = pending_error.clone().unwrap_or_default();
+
+            if let Err(error) = self.call(handler, vec![value, argument]) {
+                pending_error = Some(error.value());
+            }
+        }
+
+        self.close_upvalues(level);
+
+        match pending_error {
+            Some(value) if !matches!(&value, Value::Nil) => Err(Error::Runtime(value)),
+            _ => Ok(()),
+        }
+    }
+
+    pub fn index(&mut self, object: &Value, key: &Value) -> Result<Value, Error> {
+        self.index_with(object, key, false)
+    }
+
+    fn index_with(&mut self, object: &Value, key: &Value, method: bool) -> Result<Value, Error> {
+        let mut current = object.clone();
+
+        for _ in 0..2000 {
+            let handler = match &current {
+                Value::Table(table) => {
+                    let table = table.borrow();
+                    let value = table.get(key);
+
+                    if !value.is_nil() {
+                        return Ok(value);
+                    }
+
+                    let Some(meta) = &table.meta else {
+                        return Ok(Value::Nil);
+                    };
+                    let meta = meta.borrow();
+                    let handler = meta.get_str("__index");
+
+                    if handler.is_nil() && method {
+                        meta.get_str("__mindex")
+                    } else {
+                        handler
+                    }
+                }
+                Value::Str(text) => {
+                    if let Value::Int(position) = key {
+                        let length = text.len() as i64;
+                        let position = if *position < 0 {
+                            position + length + 1
+                        } else {
+                            *position
+                        };
+
+                        if position < 1 || position > length {
+                            return Ok(Value::Nil);
+                        }
+
+                        return Ok(Value::bytes(
+                            &text[position as usize - 1..position as usize],
+                        ));
+                    }
+
+                    let handler = self.metamethod(&current, Event::Index);
+                    if handler.is_nil() && method {
+                        self.method_index(&current)
+                    } else {
+                        handler
+                    }
+                }
+                _ => {
+                    let handler = self.metamethod(&current, Event::Index);
+                    let handler = if handler.is_nil() && method {
+                        self.method_index(&current)
+                    } else {
+                        handler
+                    };
+
+                    if handler.is_nil() {
+                        return Err(Error::message(format!(
+                            "attempt to index a {} value",
+                            current.type_name()
+                        )));
+                    }
+
+                    handler
+                }
+            };
+
+            if handler.is_nil() {
+                return Ok(Value::Nil);
+            }
+
+            if matches!(handler, Value::Lua(_) | Value::Native(_)) {
+                let mut results = self.call(handler, vec![current, key.clone()])?;
+                return Ok(if results.is_empty() {
+                    Value::Nil
+                } else {
+                    results.swap_remove(0)
+                });
+            }
+
+            current = handler;
+        }
+
+        Err(Error::message("'__index' chain too long; possible loop"))
+    }
+
+    pub fn set_index(&mut self, object: &Value, key: Value, value: Value) -> Result<(), Error> {
+        let mut current = object.clone();
+
+        for _ in 0..2000 {
+            let handler = match &current {
+                Value::Table(table) => {
+                    let mut table = table.borrow_mut();
+                    let existing = table.get(&key);
+
+                    let handler = match (&existing, &table.meta) {
+                        (Value::Nil, Some(meta)) => meta.borrow().get_str("__newindex"),
+                        _ => Value::Nil,
+                    };
+
+                    if handler.is_nil() {
+                        return table.set(key, value).map_err(Error::message);
+                    }
+
+                    handler
+                }
+                _ => {
+                    let handler = self.metamethod(&current, Event::NewIndex);
+                    if handler.is_nil() {
+                        return Err(Error::message(format!(
+                            "attempt to index a {} value",
+                            current.type_name()
+                        )));
+                    }
+                    handler
+                }
+            };
+
+            if matches!(handler, Value::Lua(_) | Value::Native(_)) {
+                self.call(handler, vec![current, key, value])?;
+                return Ok(());
+            }
+
+            current = handler;
+        }
+
+        Err(Error::message("'__newindex' chain too long; possible loop"))
+    }
+
+    pub fn equals(&mut self, left: &Value, right: &Value) -> Result<bool, Error> {
+        if left.raw_equals(right) {
+            return Ok(true);
+        }
+
+        let (Value::Table(_), Value::Table(_)) = (left, right) else {
+            return Ok(false);
+        };
+
+        let mut handler = self.metamethod(left, Event::Eq);
+        if handler.is_nil() {
+            handler = self.metamethod(right, Event::Eq);
+        }
+        if handler.is_nil() {
+            return Ok(false);
+        }
+
+        let results = self.call(handler, vec![left.clone(), right.clone()])?;
+        Ok(results.first().is_some_and(Value::truthy))
+    }
+
+    pub fn less_than(&mut self, left: &Value, right: &Value) -> Result<bool, Error> {
+        if let Some(result) = numeric_less(left, right, false) {
+            return Ok(result);
+        }
+
+        if let (Value::Str(a), Value::Str(b)) = (left, right) {
+            return Ok(a < b);
+        }
+
+        self.compare_with(left, right, Event::Lt)
+    }
+
+    pub fn less_equal(&mut self, left: &Value, right: &Value) -> Result<bool, Error> {
+        if let Some(result) = numeric_less(left, right, true) {
+            return Ok(result);
+        }
+
+        if let (Value::Str(a), Value::Str(b)) = (left, right) {
+            return Ok(a <= b);
+        }
+
+        self.compare_with(left, right, Event::Le)
+    }
+
+    fn compare_with(&mut self, left: &Value, right: &Value, event: Event) -> Result<bool, Error> {
+        let mut handler = self.metamethod(left, event);
+        if handler.is_nil() {
+            handler = self.metamethod(right, event);
+        }
+
+        if handler.is_nil() {
+            let (a, b) = (left.type_name(), right.type_name());
+            return Err(Error::message(if a == b {
+                format!("attempt to compare two {a} values")
+            } else {
+                format!("attempt to compare {a} with {b}")
+            }));
+        }
+
+        let results = self.call(handler, vec![left.clone(), right.clone()])?;
+        Ok(results.first().is_some_and(Value::truthy))
+    }
+
+    pub fn length(&mut self, value: &Value) -> Result<Value, Error> {
+        if let Value::Str(text) = value {
+            return Ok(Value::Int(text.len() as i64));
+        }
+
+        let handler = self.metamethod(value, Event::Len);
+
+        if !handler.is_nil() {
+            let mut results = self.call(handler, vec![value.clone()])?;
+            return Ok(if results.is_empty() {
+                Value::Nil
+            } else {
+                results.swap_remove(0)
+            });
+        }
+
+        match value {
+            Value::Table(table) => Ok(Value::Int(table.borrow().length())),
+            _ => Err(Error::message(format!(
+                "attempt to get length of a {} value",
+                value.type_name()
+            ))),
+        }
+    }
+
+    pub fn arithmetic(
+        &mut self,
+        event: Event,
+        left: &Value,
+        right: &Value,
+    ) -> Result<Value, Error> {
+        if let Some(result) = arith(event, left, right)? {
+            return Ok(result);
+        }
+
+        let coerced = (left.to_number(), right.to_number());
+        if let (Some(a), Some(b)) = &coerced
+            && let (Value::Str(_), _) | (_, Value::Str(_)) = (left, right)
+            && let Some(result) = arith(event, a, b)?
+        {
+            return Ok(result);
+        }
+
+        let mut handler = self.metamethod(left, event);
+        let string_involved = !event.is_bitwise()
+            && (matches!(left, Value::Str(_)) || matches!(right, Value::Str(_)));
+
+        if handler.is_nil() && string_involved {
+            let right_handler = self.metamethod(right, event);
+            if matches!(right, Value::Str(_)) || right_handler.is_nil() {
+                let operation = &event.name()[2..];
+                return Err(Error::message(format!(
+                    "attempt to {operation} a '{}' with a '{}'",
+                    left.type_name(),
+                    right.type_name()
+                )));
+            }
+            handler = right_handler;
+        }
+
+        if handler.is_nil() {
+            handler = self.metamethod(right, event);
+        }
+
+        if handler.is_nil() {
+            let culprit = if event.is_bitwise() {
+                if let (Some(_), Some(_)) = coerced {
+                    return Err(Error::message("number has no integer representation"));
+                }
+                if left.to_number().is_none() {
+                    left
+                } else {
+                    right
+                }
+            } else if left.to_number().is_none() {
+                left
+            } else {
+                right
+            };
+            let action = if event.is_bitwise() {
+                "perform bitwise operation on"
+            } else {
+                "perform arithmetic on"
+            };
+            return Err(Error::message(format!(
+                "attempt to {action} a {} value",
+                culprit.type_name()
+            )));
+        }
+
+        let mut results = self.call(handler, vec![left.clone(), right.clone()])?;
+        Ok(if results.is_empty() {
+            Value::Nil
+        } else {
+            results.swap_remove(0)
+        })
+    }
+
+    pub fn concat(&mut self, values: &[Value]) -> Result<Value, Error> {
+        let mut accumulator = values[values.len() - 1].clone();
+
+        for value in values[..values.len() - 1].iter().rev() {
+            accumulator = self.concat_pair(value, &accumulator)?;
+        }
+
+        Ok(accumulator)
+    }
+
+    fn concat_pair(&mut self, left: &Value, right: &Value) -> Result<Value, Error> {
+        if let (Some(a), Some(b)) = (concat_bytes(left), concat_bytes(right)) {
+            let mut joined = Vec::with_capacity(a.len() + b.len());
+            joined.extend_from_slice(&a);
+            joined.extend_from_slice(&b);
+            return Ok(Value::Str(Rc::from(joined)));
+        }
+
+        let mut handler = self.metamethod(left, Event::Concat);
+        if handler.is_nil() {
+            handler = self.metamethod(right, Event::Concat);
+        }
+
+        if handler.is_nil() {
+            let culprit = if concat_bytes(left).is_none() {
+                left
+            } else {
+                right
+            };
+            return Err(Error::message(format!(
+                "attempt to concatenate a {} value",
+                culprit.type_name()
+            )));
+        }
+
+        let mut results = self.call(handler, vec![left.clone(), right.clone()])?;
+        Ok(if results.is_empty() {
+            Value::Nil
+        } else {
+            results.swap_remove(0)
+        })
+    }
+
+    pub fn tostring(&mut self, value: &Value) -> Result<Value, Error> {
+        let meta = self.metatable(value);
+
+        if let Some(meta) = meta {
+            let custom = meta.borrow().get_str("__tostring");
+            if !custom.is_nil() {
+                let mut results = self.call(custom, vec![value.clone()])?;
+                let result = if results.is_empty() {
+                    Value::Nil
+                } else {
+                    results.swap_remove(0)
+                };
+                return match result {
+                    Value::Str(_) => Ok(result),
+                    Value::Int(_) | Value::Float(_) => Ok(Value::str(&number_text(&result))),
+                    _ => Err(Error::message("'__tostring' must return a string")),
+                };
+            }
+
+            if let Value::Str(name) = meta.borrow().get_str("__name")
+                && let Value::Table(_) = value
+            {
+                return Ok(Value::str(&format!(
+                    "{}: 0x{:x}",
+                    String::from_utf8_lossy(&name),
+                    value.identity()
+                )));
+            }
+        }
+
+        Ok(Value::str(&display(value)))
+    }
+
+    fn describe(&self, register: usize) -> String {
+        let Some(frame) = self.frames.last() else {
+            return String::new();
+        };
+        let proto = &frame.closure.proto;
+        let pc = frame.pc.saturating_sub(1);
+
+        match describe_register(proto, pc, register) {
+            Some(text) => format!(" ({text})"),
+            None => String::new(),
+        }
+    }
+
+    fn describe_upvalue(&self, index: usize) -> String {
+        let Some(frame) = self.frames.last() else {
+            return String::new();
+        };
+
+        match frame
+            .closure
+            .proto
+            .upvalues
+            .get(index)
+            .and_then(|upvalue| upvalue.name.as_ref())
+        {
+            Some(name) => format!(" (upvalue '{}')", String::from_utf8_lossy(name)),
+            None => String::new(),
+        }
+    }
+
+    fn sync_pc(&mut self, pc: usize) {
+        if let Some(frame) = self.frames.last_mut() {
+            frame.pc = pc;
+        }
+    }
+
+    fn place_results(
+        &mut self,
+        results: Vec<Value>,
+        destination: usize,
+        wanted: i32,
+    ) -> Result<(), Error> {
+        let count = if wanted < 0 {
+            results.len()
+        } else {
+            wanted as usize
+        };
+        self.ensure_stack(destination + count + 1)?;
+        let produced = results.len();
+
+        for (offset, value) in results.into_iter().take(count).enumerate() {
+            self.stack[destination + offset] = value;
+        }
+
+        for offset in produced..count {
+            self.stack[destination + offset] = Value::Nil;
+        }
+
+        if wanted < 0 {
+            self.top = destination + count;
+        }
+
+        Ok(())
+    }
+
+    fn unwind(&mut self, stop: usize, error: Value) -> Result<(), Error> {
+        let catcher = (stop + 1..self.frames.len())
+            .rev()
+            .find(|index| !matches!(self.frames[*index].catch, Catch::None));
+
+        let Some(catcher) = catcher else {
+            while self.frames.len() > stop {
+                let base = self.frames.last().map_or(0, |frame| frame.base);
+                let _ = self.close_variables(base, Some(error.clone()));
+                self.frames.pop();
+            }
+            return Err(Error::Runtime(error));
+        };
+
+        let mut error = error;
+
+        while self.frames.len() > catcher + 1 {
+            let base = self.frames.last().map_or(0, |frame| frame.base);
+            if let Err(closing) = self.close_variables(base, Some(error.clone())) {
+                error = closing.value();
+            }
+            self.frames.pop();
+        }
+
+        let base = self.frames[catcher].base;
+        if let Err(closing) = self.close_variables(base, Some(error.clone())) {
+            error = closing.value();
+        }
+
+        let frame = self.frames.pop().expect("catcher frame");
+        let handled = match frame.catch {
+            Catch::Handler(handler) => match self.call(handler, vec![error]) {
+                Ok(mut results) => {
+                    if results.is_empty() {
+                        Value::Nil
+                    } else {
+                        results.swap_remove(0)
+                    }
+                }
+                Err(nested) => nested.value(),
+            },
+            _ => error,
+        };
+
+        self.place_results(vec![Value::Bool(false), handled], frame.ret, frame.wanted)
+    }
+
+    pub(crate) fn execute(&mut self, stop: usize, yieldable: bool) -> Result<Vec<Value>, Error> {
+        loop {
+            match self.run_frames(stop, yieldable) {
+                Ok(values) => return Ok(values),
+                Err(Error::Yield(values)) => return Err(Error::Yield(values)),
+                Err(Error::Runtime(error)) => self.unwind(stop, error)?,
+                Err(Error::Native(message)) => {
+                    let located = self.runtime_error(&message).value();
+                    self.unwind(stop, located)?;
+                }
+            }
+        }
+    }
+
+    fn run_frames(&mut self, stop: usize, yieldable: bool) -> Result<Vec<Value>, Error> {
+        'frame: loop {
+            let frame = self.frames.last().expect("running frame");
+            let closure = frame.closure.clone();
+            let proto = closure.proto.clone();
+            let base = frame.base;
+            let mut pc = frame.pc;
+            let code = &proto.code;
+            let constants = &proto.constants;
+
+            macro_rules! fail {
+                ($message:expr) => {{
+                    self.sync_pc(pc);
+                    let message = $message;
+                    return Err(self.runtime_error(AsRef::<str>::as_ref(&message)));
+                }};
+            }
+
+            macro_rules! attempt {
+                ($expression:expr) => {{
+                    self.sync_pc(pc);
+                    match $expression {
+                        Ok(value) => value,
+                        Err(Error::Native(message)) => return Err(self.runtime_error(&message)),
+                        Err(error) => return Err(error),
+                    }
+                }};
+            }
+
+            loop {
+                let instruction = code[pc];
+                pc += 1;
+
+                if let Some(limit) = self.instruction_limit {
+                    self.instructions += 1;
+                    if self.instructions > limit {
+                        fail!("instruction limit reached");
+                    }
+                }
+
+                let a = arg_a(instruction);
+                let ra = base + a;
+
+                match opcode(instruction) {
+                    OP_MOVE => self.stack[ra] = self.stack[base + arg_b(instruction)].clone(),
+                    OP_LOADI => self.stack[ra] = Value::Int(arg_sbx(instruction)),
+                    OP_LOADF => self.stack[ra] = Value::Float(arg_sbx(instruction) as f64),
+                    OP_LOADK => self.stack[ra] = constants[arg_bx(instruction)].clone(),
+                    OP_LOADKX => {
+                        self.stack[ra] = constants[arg_ax(code[pc])].clone();
+                        pc += 1;
+                    }
+                    OP_LOADFALSE => self.stack[ra] = Value::Bool(false),
+                    OP_LFALSESKIP => {
+                        self.stack[ra] = Value::Bool(false);
+                        pc += 1;
+                    }
+                    OP_LOADTRUE => self.stack[ra] = Value::Bool(true),
+                    OP_LOADNIL => {
+                        self.stack[ra..=ra + arg_b(instruction)].fill(Value::Nil);
+                    }
+                    OP_GETUPVAL => {
+                        self.stack[ra] = self.upvalue_get(&closure.upvalues[arg_b(instruction)])
+                    }
+                    OP_SETUPVAL => {
+                        let value = self.stack[ra].clone();
+                        self.upvalue_set(&closure.upvalues[arg_b(instruction)], value);
+                    }
+                    OP_GETTABUP => {
+                        let table = self.upvalue_get(&closure.upvalues[arg_b(instruction)]);
+                        let key = &constants[arg_c(instruction)];
+                        let value = match &table {
+                            Value::Table(t) => {
+                                let fast = t.borrow().get(key);
+                                if fast.is_nil() && t.borrow().meta.is_some() {
+                                    attempt!(self.index(&table, key))
+                                } else {
+                                    fast
+                                }
+                            }
+                            _ => {
+                                let suffix = self.describe_upvalue(arg_b(instruction));
+                                self.sync_pc(pc);
+                                match self.index(&table, key) {
+                                    Ok(value) => value,
+                                    Err(_) => fail!(format!(
+                                        "attempt to index a {} value{}",
+                                        table.type_name(),
+                                        suffix
+                                    )),
+                                }
+                            }
+                        };
+                        self.stack[ra] = value;
+                    }
+                    OP_GETTABLE | OP_GETI | OP_GETFIELD | OP_SELF => {
+                        let op = opcode(instruction);
+                        let b = arg_b(instruction);
+                        let object = self.stack[base + b].clone();
+                        let key = match op {
+                            OP_GETTABLE => self.stack[base + arg_c(instruction)].clone(),
+                            OP_GETI => Value::Int(arg_c(instruction) as i64),
+                            _ => constants[arg_c(instruction)].clone(),
+                        };
+
+                        if op == OP_SELF {
+                            self.stack[ra + 1] = object.clone();
+                        }
+
+                        let fast = match &object {
+                            Value::Table(t) => {
+                                let t = t.borrow();
+                                let value = t.get(&key);
+                                if value.is_nil() && t.meta.is_some() {
+                                    None
+                                } else {
+                                    Some(value)
+                                }
+                            }
+                            _ => None,
+                        };
+
+                        let value = match fast {
+                            Some(value) => value,
+                            None => {
+                                self.sync_pc(pc);
+                                match self.index_with(
+                                    &object,
+                                    &key,
+                                    op == OP_SELF && arg_k(instruction),
+                                ) {
+                                    Ok(value) => value,
+                                    Err(Error::Native(message))
+                                        if message.starts_with("attempt to index")
+                                            && !matches!(object, Value::Table(_)) =>
+                                    {
+                                        let suffix = self.describe(b);
+                                        fail!(format!(
+                                            "attempt to index a {} value{}",
+                                            object.type_name(),
+                                            suffix
+                                        ))
+                                    }
+                                    Err(error) => attempt!(Err::<Value, Error>(error)),
+                                }
+                            }
+                        };
+                        self.stack[ra] = value;
+                    }
+                    OP_SETTABUP => {
+                        let table = self.upvalue_get(&closure.upvalues[a]);
+                        let key = constants[arg_b(instruction)].clone();
+                        let value = self.rk(instruction, base, constants);
+                        attempt!(self.set_index(&table, key, value));
+                    }
+                    OP_SETTABLE | OP_SETI | OP_SETFIELD => {
+                        let op = opcode(instruction);
+                        let object = self.stack[ra].clone();
+                        let key = match op {
+                            OP_SETTABLE => self.stack[base + arg_b(instruction)].clone(),
+                            OP_SETI => Value::Int(arg_b(instruction) as i64),
+                            _ => constants[arg_b(instruction)].clone(),
+                        };
+                        let value = self.rk(instruction, base, constants);
+
+                        if let Value::Table(t) = &object
+                            && (t.borrow().meta.is_none() || !t.borrow().get(&key).is_nil())
+                        {
+                            let result = t.borrow_mut().set(key, value);
+                            if let Err(message) = result {
+                                fail!(message.to_owned());
+                            }
+                            continue;
+                        }
+
+                        self.sync_pc(pc);
+                        match self.set_index(&object, key, value) {
+                            Ok(()) => {}
+                            Err(Error::Native(message))
+                                if message.starts_with("attempt to index")
+                                    && !matches!(object, Value::Table(_)) =>
+                            {
+                                let suffix = self.describe(a);
+                                fail!(format!(
+                                    "attempt to index a {} value{}",
+                                    object.type_name(),
+                                    suffix
+                                ))
+                            }
+                            Err(error) => attempt!(Err::<(), Error>(error)),
+                        }
+                    }
+                    OP_NEWTABLE => {
+                        let mut hash = arg_vb(instruction);
+                        let mut array = arg_vc(instruction);
+                        if hash > 0 {
+                            hash = 1 << (hash - 1);
+                        }
+                        if arg_k(instruction) {
+                            array += arg_ax(code[pc]) * (MAXARG_VC + 1);
+                        }
+                        pc += 1;
+                        let table = self.fresh_table(array, hash);
+                        self.stack[ra] = Value::Table(table);
+                    }
+                    OP_ADDI => {
+                        let left = &self.stack[base + arg_b(instruction)];
+                        let immediate = arg_sc(instruction);
+                        let result = match left {
+                            Value::Int(int) => Some(Value::Int(int.wrapping_add(immediate))),
+                            Value::Float(float) => Some(Value::Float(float + immediate as f64)),
+                            _ => None,
+                        };
+                        if let Some(result) = result {
+                            self.stack[ra] = result;
+                            pc += 1;
+                        }
+                    }
+                    OP_ADDK | OP_SUBK | OP_MULK | OP_MODK | OP_POWK | OP_DIVK | OP_IDIVK
+                    | OP_BANDK | OP_BORK | OP_BXORK => {
+                        let event = match opcode(instruction) {
+                            OP_ADDK => Event::Add,
+                            OP_SUBK => Event::Sub,
+                            OP_MULK => Event::Mul,
+                            OP_MODK => Event::Mod,
+                            OP_POWK => Event::Pow,
+                            OP_DIVK => Event::Div,
+                            OP_IDIVK => Event::Idiv,
+                            OP_BANDK => Event::Band,
+                            OP_BORK => Event::Bor,
+                            _ => Event::Bxor,
+                        };
+                        let left = self.stack[base + arg_b(instruction)].clone();
+                        let right = &constants[arg_c(instruction)];
+                        let result = match arith(event, &left, right) {
+                            Ok(result) => result,
+                            Err(Error::Native(message)) => fail!(message),
+                            Err(error) => return Err(error),
+                        };
+                        if let Some(result) = result {
+                            self.stack[ra] = result;
+                            pc += 1;
+                        }
+                    }
+                    OP_SHRI | OP_SHLI => {
+                        let left = &self.stack[base + arg_b(instruction)];
+                        let immediate = arg_sc(instruction);
+                        let result = match left {
+                            Value::Int(int) => Some(if opcode(instruction) == OP_SHRI {
+                                shift_left(*int, immediate.wrapping_neg())
+                            } else {
+                                shift_left(immediate, *int)
+                            }),
+                            Value::Float(float) => float_to_int(*float).map(|int| {
+                                if opcode(instruction) == OP_SHRI {
+                                    shift_left(int, immediate.wrapping_neg())
+                                } else {
+                                    shift_left(immediate, int)
+                                }
+                            }),
+                            _ => None,
+                        };
+                        if let Some(result) = result {
+                            self.stack[ra] = Value::Int(result);
+                            pc += 1;
+                        }
+                    }
+                    OP_ADD..=OP_SHR => {
+                        let event = match opcode(instruction) {
+                            OP_ADD => Event::Add,
+                            OP_SUB => Event::Sub,
+                            OP_MUL => Event::Mul,
+                            OP_MOD => Event::Mod,
+                            OP_POW => Event::Pow,
+                            OP_DIV => Event::Div,
+                            OP_IDIV => Event::Idiv,
+                            OP_BAND => Event::Band,
+                            OP_BOR => Event::Bor,
+                            OP_BXOR => Event::Bxor,
+                            OP_SHL => Event::Shl,
+                            _ => Event::Shr,
+                        };
+                        let result = match arith(
+                            event,
+                            &self.stack[base + arg_b(instruction)],
+                            &self.stack[base + arg_c(instruction)],
+                        ) {
+                            Ok(result) => result,
+                            Err(Error::Native(message)) => fail!(message),
+                            Err(error) => return Err(error),
+                        };
+                        if let Some(result) = result {
+                            self.stack[ra] = result;
+                            pc += 1;
+                        }
+                    }
+                    OP_MMBIN | OP_MMBINI | OP_MMBINK => {
+                        let previous = code[pc - 2];
+                        let destination = base + arg_a(previous);
+                        let event = Event::from_tm(arg_c(instruction) as u32).unwrap_or(Event::Add);
+                        let left = self.stack[ra].clone();
+                        let (operand, register) = match opcode(instruction) {
+                            OP_MMBIN => (
+                                self.stack[base + arg_b(instruction)].clone(),
+                                Some(arg_b(instruction)),
+                            ),
+                            OP_MMBINI => (Value::Int(arg_sb(instruction)), None),
+                            _ => (constants[arg_b(instruction)].clone(), None),
+                        };
+                        let flipped = opcode(instruction) != OP_MMBIN && arg_k(instruction);
+                        let (x, y) = if flipped {
+                            (operand.clone(), left.clone())
+                        } else {
+                            (left.clone(), operand.clone())
+                        };
+                        self.sync_pc(pc);
+                        let result = match self.arithmetic(event, &x, &y) {
+                            Ok(result) => result,
+                            Err(Error::Native(message))
+                                if message.starts_with("attempt to")
+                                    && !message.contains("' with a '") =>
+                            {
+                                let text = message.clone();
+                                let culprit_is_left = if event.is_bitwise() {
+                                    left.to_integer().is_none()
+                                } else {
+                                    left.to_number().is_none()
+                                };
+                                let suffix = if culprit_is_left {
+                                    self.describe(a)
+                                } else if let Some(register) = register {
+                                    self.describe(register)
+                                } else {
+                                    String::new()
+                                };
+                                fail!(format!("{}{}", text, suffix))
+                            }
+                            Err(error) => attempt!(Err::<Value, Error>(error)),
+                        };
+                        self.stack[destination] = result;
+                    }
+                    OP_UNM => {
+                        let value = self.stack[base + arg_b(instruction)].clone();
+                        self.stack[ra] = match value {
+                            Value::Int(int) => Value::Int(int.wrapping_neg()),
+                            Value::Float(float) => Value::Float(-float),
+                            _ => {
+                                self.sync_pc(pc);
+                                match self.arithmetic(Event::Unm, &value, &value) {
+                                    Ok(result) => result,
+                                    Err(Error::Native(message))
+                                        if message.starts_with("attempt to") =>
+                                    {
+                                        let suffix = self.describe(arg_b(instruction));
+                                        fail!(format!("{}{}", message, suffix))
+                                    }
+                                    Err(error) => attempt!(Err::<Value, Error>(error)),
+                                }
+                            }
+                        };
+                    }
+                    OP_BNOT => {
+                        let value = self.stack[base + arg_b(instruction)].clone();
+                        self.stack[ra] = match value
+                            .to_integer()
+                            .filter(|_| !matches!(value, Value::Str(_)))
+                        {
+                            Some(int) => Value::Int(!int),
+                            None => attempt!(self.arithmetic(Event::Bnot, &value, &value)),
+                        };
+                    }
+                    OP_NOT => {
+                        self.stack[ra] =
+                            Value::Bool(!self.stack[base + arg_b(instruction)].truthy())
+                    }
+                    OP_LEN => {
+                        let value = self.stack[base + arg_b(instruction)].clone();
+                        self.sync_pc(pc);
+                        self.stack[ra] = match self.length(&value) {
+                            Ok(result) => result,
+                            Err(Error::Native(message)) if message.starts_with("attempt to") => {
+                                let suffix = self.describe(arg_b(instruction));
+                                fail!(format!("{}{}", message, suffix))
+                            }
+                            Err(error) => return Err(error),
+                        };
+                    }
+                    OP_CONCAT => {
+                        let count = arg_b(instruction);
+                        let values: Vec<Value> = self.stack[ra..ra + count].to_vec();
+                        self.sync_pc(pc);
+                        let result = match self.concat(&values) {
+                            Ok(result) => result,
+                            Err(Error::Native(message))
+                                if message.starts_with("attempt to concatenate") =>
+                            {
+                                let culprit = values
+                                    .iter()
+                                    .rposition(|value| concat_bytes(value).is_none())
+                                    .unwrap_or(0);
+                                let suffix = self.describe(a + culprit);
+                                fail!(format!("{}{}", message, suffix))
+                            }
+                            Err(error) => return Err(error),
+                        };
+                        self.stack[ra] = result;
+                    }
+                    OP_CLOSE => {
+                        self.sync_pc(pc);
+                        self.close_variables(ra, None)?;
+                    }
+                    OP_TBC => {
+                        let value = &self.stack[ra];
+                        if !matches!(value, Value::Nil | Value::Bool(false)) {
+                            if self.metamethod(value, Event::Close).is_nil() {
+                                let name = proto
+                                    .local_name(a, pc - 1)
+                                    .map(|name| String::from_utf8_lossy(name).into_owned())
+                                    .unwrap_or_else(|| "?".to_owned());
+                                fail!(format!("variable '{}' got a non-closable value", name));
+                            }
+                            if let Some(frame) = self.frames.last_mut() {
+                                frame.closing.push(ra);
+                            }
+                        }
+                    }
+                    OP_JMP => pc = (pc as i64 + arg_sj(instruction)) as usize,
+                    OP_EQ => {
+                        let left = self.stack[ra].clone();
+                        let right = self.stack[base + arg_b(instruction)].clone();
+                        let result = attempt!(self.equals(&left, &right));
+                        if result != arg_k(instruction) {
+                            pc += 1;
+                        }
+                    }
+                    OP_LT | OP_LE => {
+                        let left = self.stack[ra].clone();
+                        let right = self.stack[base + arg_b(instruction)].clone();
+                        let result = if opcode(instruction) == OP_LT {
+                            attempt!(self.less_than(&left, &right))
+                        } else {
+                            attempt!(self.less_equal(&left, &right))
+                        };
+                        if result != arg_k(instruction) {
+                            pc += 1;
+                        }
+                    }
+                    OP_EQK => {
+                        let result = self.stack[ra].raw_equals(&constants[arg_b(instruction)]);
+                        if result != arg_k(instruction) {
+                            pc += 1;
+                        }
+                    }
+                    OP_EQI | OP_LTI | OP_LEI | OP_GTI | OP_GEI => {
+                        let left = self.stack[ra].clone();
+                        let immediate = Value::Int(arg_sb(instruction));
+                        let result = match opcode(instruction) {
+                            OP_EQI => left.raw_equals(&immediate),
+                            OP_LTI => attempt!(self.less_than(&left, &immediate)),
+                            OP_LEI => attempt!(self.less_equal(&left, &immediate)),
+                            OP_GTI => attempt!(self.less_than(&immediate, &left)),
+                            _ => attempt!(self.less_equal(&immediate, &left)),
+                        };
+                        if result != arg_k(instruction) {
+                            pc += 1;
+                        }
+                    }
+                    OP_TEST => {
+                        if self.stack[ra].truthy() != arg_k(instruction) {
+                            pc += 1;
+                        }
+                    }
+                    OP_TESTSET => {
+                        let value = self.stack[base + arg_b(instruction)].clone();
+                        if value.truthy() == arg_k(instruction) {
+                            self.stack[ra] = value;
+                        } else {
+                            pc += 1;
+                        }
+                    }
+                    OP_CALL | OP_TAILCALL => {
+                        let b = arg_b(instruction);
+                        let count = if b == 0 { self.top - ra - 1 } else { b - 1 };
+                        let tail = opcode(instruction) == OP_TAILCALL;
+                        let wanted = if tail {
+                            -1
+                        } else {
+                            arg_c(instruction) as i32 - 1
+                        };
+                        self.sync_pc(pc);
+
+                        let mut function = self.stack[ra].clone();
+                        let mut count = count;
+
+                        for _ in 0..100 {
+                            if matches!(function, Value::Lua(_) | Value::Native(_)) {
+                                break;
+                            }
+                            let handler = self.metamethod(&function, Event::Call);
+                            if handler.is_nil() {
+                                let suffix = self.describe(a);
+                                fail!(format!(
+                                    "attempt to call a {} value{}",
+                                    function.type_name(),
+                                    suffix
+                                ));
+                            }
+                            self.ensure_stack(ra + count + 3)?;
+                            for slot in (ra..=ra + count).rev() {
+                                self.stack[slot + 1] = self.stack[slot].clone();
+                            }
+                            self.stack[ra] = handler.clone();
+                            count += 1;
+                            function = handler;
+                        }
+
+                        if let Value::Native(native) = &function {
+                            let is_pcall =
+                                self.pcall.as_ref().is_some_and(|p| p.raw_equals(&function));
+                            let is_xpcall = self
+                                .xpcall
+                                .as_ref()
+                                .is_some_and(|p| p.raw_equals(&function));
+
+                            if (is_pcall && count >= 1) || (is_xpcall && count >= 2) {
+                                let target = self.stack[ra + 1].clone();
+                                let (catch, first, skip) = if is_xpcall {
+                                    (Catch::Handler(self.stack[ra + 2].clone()), ra + 3, 2)
+                                } else {
+                                    (Catch::Protected, ra + 2, 1)
+                                };
+                                if let Value::Lua(target_closure) = &target {
+                                    let arguments = count - skip;
+                                    let new_base = ra + 1;
+                                    for offset in 0..arguments {
+                                        self.stack[new_base + offset] =
+                                            self.stack[first + offset].clone();
+                                    }
+                                    self.push_frame(
+                                        target_closure.clone(),
+                                        new_base,
+                                        arguments,
+                                        ra,
+                                        wanted,
+                                        catch,
+                                    )?;
+                                    continue 'frame;
+                                }
+                            }
+
+                            let arguments = self.stack[ra + 1..ra + 1 + count].to_vec();
+                            self.native_depth += 1;
+                            let saved = std::mem::replace(&mut self.called_from_native, false);
+                            let outcome = if self.native_depth > MAX_NATIVE_DEPTH {
+                                Err(self.runtime_error("stack overflow"))
+                            } else {
+                                (native.call)(self, arguments)
+                            };
+                            self.called_from_native = saved;
+                            self.native_depth -= 1;
+                            let outcome = match outcome {
+                                Err(Error::Native(message)) => {
+                                    let method = describe_register(&proto, pc - 1, a)
+                                        .is_some_and(|text| text.starts_with("method"));
+                                    Err(self.runtime_error(&adjust_for_method(
+                                        message,
+                                        method,
+                                        native.name,
+                                    )))
+                                }
+                                other => other,
+                            };
+
+                            let results = match outcome {
+                                Ok(results) => results,
+                                Err(Error::Yield(values)) => {
+                                    if yieldable {
+                                        self.pending = Some((ra, wanted));
+                                        return Err(Error::Yield(values));
+                                    }
+                                    return Err(self.runtime_error(
+                                        "attempt to yield across a C-call boundary",
+                                    ));
+                                }
+                                Err(error) => return Err(error),
+                            };
+
+                            self.place_results(results, ra, wanted)?;
+                            continue;
+                        }
+
+                        let Value::Lua(callee) = function else {
+                            fail!("attempt to call a non-function value");
+                        };
+
+                        if tail {
+                            let frame = self.frames.last().expect("frame");
+                            let (old_base, ret, wanted_by_caller) =
+                                (frame.base, frame.ret, frame.wanted);
+                            let catch = frame.catch.clone();
+                            self.close_variables(old_base, None)?;
+                            for offset in 0..count {
+                                self.stack[old_base + offset] = self.stack[ra + 1 + offset].clone();
+                            }
+                            self.frames.pop();
+                            self.push_frame(callee, old_base, count, ret, wanted_by_caller, catch)?;
+                        } else {
+                            self.push_frame(callee, ra + 1, count, ra, wanted, Catch::None)?;
+                        }
+
+                        continue 'frame;
+                    }
+                    OP_RETURN | OP_RETURN0 | OP_RETURN1 => {
+                        let results = match opcode(instruction) {
+                            OP_RETURN0 => Vec::new(),
+                            OP_RETURN1 => vec![self.stack[ra].clone()],
+                            _ => {
+                                let b = arg_b(instruction);
+                                let count = if b == 0 { self.top - ra } else { b - 1 };
+                                self.stack[ra..ra + count].to_vec()
+                            }
+                        };
+                        self.sync_pc(pc);
+
+                        if let Some(values) = self.return_from_frame(stop, results)? {
+                            return Ok(values);
+                        }
+
+                        continue 'frame;
+                    }
+                    OP_FORLOOP => {
+                        if let Value::Int(step) = self.stack[ra + 1] {
+                            let Value::Int(count) = self.stack[ra] else {
+                                unreachable!()
+                            };
+                            if count as u64 > 0 {
+                                let Value::Int(index) = self.stack[ra + 2] else {
+                                    unreachable!()
+                                };
+                                self.stack[ra] = Value::Int((count as u64 - 1) as i64);
+                                self.stack[ra + 2] = Value::Int(index.wrapping_add(step));
+                                pc -= arg_bx(instruction);
+                            }
+                        } else {
+                            let (Value::Float(limit), Value::Float(step), Value::Float(index)) =
+                                (&self.stack[ra], &self.stack[ra + 1], &self.stack[ra + 2])
+                            else {
+                                unreachable!()
+                            };
+                            let next = index + step;
+                            let continues = if *step > 0.0 {
+                                next <= *limit
+                            } else {
+                                *limit <= next
+                            };
+                            if continues {
+                                self.stack[ra + 2] = Value::Float(next);
+                                pc -= arg_bx(instruction);
+                            }
+                        }
+                    }
+                    OP_FORPREP => {
+                        self.sync_pc(pc);
+                        let skip = match for_prepare(&mut self.stack[ra..ra + 3]) {
+                            Ok(skip) => skip,
+                            Err(message) => fail!(message),
+                        };
+                        if skip {
+                            pc += arg_bx(instruction) + 1;
+                        }
+                    }
+                    OP_TFORPREP => {
+                        if let Value::Table(table) = &self.stack[ra] {
+                            let callable = table
+                                .borrow()
+                                .meta
+                                .as_ref()
+                                .is_some_and(|meta| !meta.borrow().get_str("__call").is_nil());
+                            if !callable {
+                                self.stack[ra + 1] = self.stack[ra].clone();
+                                self.stack[ra] = self.global_next();
+                            }
+                        }
+                        self.stack.swap(ra + 2, ra + 3);
+                        let closing = &self.stack[ra + 2];
+                        if !matches!(closing, Value::Nil | Value::Bool(false)) {
+                            if self.metamethod(closing, Event::Close).is_nil() {
+                                fail!("variable '(for state)' got a non-closable value");
+                            }
+                            if let Some(frame) = self.frames.last_mut() {
+                                frame.closing.push(ra + 2);
+                            }
+                        }
+                        pc += arg_bx(instruction);
+                    }
+                    OP_TFORCALL => {
+                        self.stack[ra + 5] = self.stack[ra + 3].clone();
+                        self.stack[ra + 4] = self.stack[ra + 1].clone();
+                        self.stack[ra + 3] = self.stack[ra].clone();
+                        let wanted = arg_c(instruction) as i32;
+                        let function = self.stack[ra + 3].clone();
+                        self.sync_pc(pc);
+
+                        match function {
+                            Value::Lua(callee) => {
+                                self.push_frame(callee, ra + 4, 2, ra + 3, wanted, Catch::None)?;
+                                continue 'frame;
+                            }
+                            other => {
+                                let arguments =
+                                    vec![self.stack[ra + 4].clone(), self.stack[ra + 5].clone()];
+                                let results = match other {
+                                    Value::Native(native) => {
+                                        self.native_depth += 1;
+                                        let outcome = (native.call)(self, arguments);
+                                        self.native_depth -= 1;
+                                        match outcome {
+                                            Err(Error::Yield(values)) if yieldable => {
+                                                self.pending = Some((ra + 3, wanted));
+                                                return Err(Error::Yield(values));
+                                            }
+                                            outcome => attempt!(outcome),
+                                        }
+                                    }
+                                    other => {
+                                        if self.metamethod(&other, Event::Call).is_nil() {
+                                            fail!(format!(
+                                                "attempt to call a {} value",
+                                                other.type_name()
+                                            ));
+                                        }
+                                        attempt!(self.call(other, arguments))
+                                    }
+                                };
+                                self.place_results(results, ra + 3, wanted)?;
+                            }
+                        }
+                    }
+                    OP_TFORLOOP => {
+                        if !self.stack[ra + 3].is_nil() {
+                            pc -= arg_bx(instruction);
+                        }
+                    }
+                    OP_SETLIST => {
+                        let mut count = arg_vb(instruction);
+                        let mut last = arg_vc(instruction);
+                        if count == 0 {
+                            count = self.top - ra - 1;
+                        }
+                        if arg_k(instruction) {
+                            last += arg_ax(code[pc]) * (MAXARG_VC + 1);
+                            pc += 1;
+                        }
+                        let Value::Table(table) = &self.stack[ra] else {
+                            unreachable!()
+                        };
+                        let table = table.clone();
+                        let mut table = table.borrow_mut();
+                        for index in 1..=count {
+                            let _ = table.set(
+                                Value::Int((last + index) as i64),
+                                self.stack[ra + index].clone(),
+                            );
+                        }
+                    }
+                    OP_CLOSURE => {
+                        let child = proto.protos[arg_bx(instruction)].clone();
+                        let upvalues = child
+                            .upvalues
+                            .iter()
+                            .map(|info| {
+                                if info.instack {
+                                    self.find_upvalue(base + info.index)
+                                } else {
+                                    closure.upvalues[info.index].clone()
+                                }
+                            })
+                            .collect();
+                        self.stack[ra] = Value::Lua(Rc::new(Closure {
+                            proto: child,
+                            upvalues,
+                        }));
+                    }
+                    OP_VARARG => {
+                        let wanted = arg_c(instruction) as i32 - 1;
+                        let values: Vec<Value> = if arg_k(instruction) {
+                            let Value::Table(table) = self.stack[base + arg_b(instruction)].clone()
+                            else {
+                                fail!("vararg table has no proper 'n'");
+                            };
+                            let count = match table.borrow().get_str("n") {
+                                Value::Int(n) if (0..=i64::from(i32::MAX / 2)).contains(&n) => n,
+                                _ => fail!("vararg table has no proper 'n'"),
+                            };
+                            let take = if wanted < 0 {
+                                count
+                            } else {
+                                count.min(i64::from(wanted))
+                            };
+                            let table = table.borrow();
+                            (1..=take).map(|index| table.get_int(index)).collect()
+                        } else {
+                            let varargs = &self.frames.last().expect("frame").varargs;
+                            if wanted < 0 {
+                                varargs.clone()
+                            } else {
+                                varargs.iter().take(wanted as usize).cloned().collect()
+                            }
+                        };
+                        self.place_results(values, ra, wanted)?;
+                    }
+                    OP_GETVARG => {
+                        let key = &self.stack[base + arg_c(instruction)];
+                        let varargs = &self.frames.last().expect("frame").varargs;
+                        let value = match key {
+                            Value::Str(text) if &**text == b"n" => Value::Int(varargs.len() as i64),
+                            key => match key.to_integer().filter(|_| !matches!(key, Value::Str(_)))
+                            {
+                                Some(index)
+                                    if index >= 1 && (index as u64) <= varargs.len() as u64 =>
+                                {
+                                    varargs[index as usize - 1].clone()
+                                }
+                                _ => Value::Nil,
+                            },
+                        };
+                        self.stack[ra] = value;
+                    }
+                    OP_ERRNNIL => {
+                        if !self.stack[ra].is_nil() {
+                            let index = arg_bx(instruction);
+                            let name =
+                                match index.checked_sub(1).and_then(|index| constants.get(index)) {
+                                    Some(Value::Str(name)) => {
+                                        String::from_utf8_lossy(name).into_owned()
+                                    }
+                                    _ => "?".to_owned(),
+                                };
+                            fail!(format!("global '{}' already defined", name));
+                        }
+                    }
+                    OP_VARARGPREP => {}
+                    OP_EXTRAARG => {}
+                    OP_IN => {
+                        let needle = self.stack[ra].clone();
+                        let haystack = self.stack[base + arg_b(instruction)].clone();
+                        let found = match (&needle, &haystack) {
+                            (Value::Str(needle), Value::Str(haystack)) => {
+                                needle.is_empty()
+                                    || haystack
+                                        .windows(needle.len())
+                                        .any(|window| window == &needle[..])
+                            }
+                            (_, Value::Table(table)) => {
+                                let values: Vec<Value> = table.borrow().values().cloned().collect();
+                                let mut found = false;
+                                for value in &values {
+                                    if attempt!(self.equals(&needle, value)) {
+                                        found = true;
+                                        break;
+                                    }
+                                }
+                                found
+                            }
+                            (Value::Str(_), other) => fail!(format!(
+                                "expected second 'in' operand to be table or string, got {}",
+                                other.type_name()
+                            )),
+                            (_, other) => fail!(format!(
+                                "expected second 'in' operand to be table, got {}",
+                                other.type_name()
+                            )),
+                        };
+                        self.stack[ra] = Value::Bool(found);
+                    }
+                    other => fail!(format!("unknown opcode {}", other)),
+                }
+            }
+        }
+    }
+
+    fn global_next(&self) -> Value {
+        self.globals.borrow().get_str("next")
+    }
+
+    fn return_from_frame(
+        &mut self,
+        stop: usize,
+        mut results: Vec<Value>,
+    ) -> Result<Option<Vec<Value>>, Error> {
+        let base = self.frames.last().expect("frame").base;
+
+        if !self.frames.last().expect("frame").closing.is_empty() {
+            self.close_variables(base, None)?;
+        } else {
+            self.close_upvalues(base);
+        }
+
+        let frame = self.frames.pop().expect("frame");
+
+        if !matches!(frame.catch, Catch::None) {
+            results.insert(0, Value::Bool(true));
+        }
+
+        if self.frames.len() <= stop {
+            return Ok(Some(results));
+        }
+
+        self.place_results(results, frame.ret, frame.wanted)?;
+        Ok(None)
+    }
+
+    fn rk(&self, instruction: u32, base: usize, constants: &[Value]) -> Value {
+        if arg_k(instruction) {
+            constants[arg_c(instruction)].clone()
+        } else {
+            self.stack[base + arg_c(instruction)].clone()
+        }
+    }
+}
+
+fn adjust_for_method(message: String, method: bool, name: &str) -> String {
+    if !method {
+        return message;
+    }
+
+    let Some(rest) = message.strip_prefix("bad argument #") else {
+        return message;
+    };
+    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+    let Ok(index) = digits.parse::<usize>() else {
+        return message;
+    };
+    let tail = &rest[digits.len()..];
+
+    if index == 1 {
+        let reason = tail
+            .split_once('(')
+            .map_or("", |(_, reason)| reason.trim_end_matches(')'));
+        return format!("calling '{name}' on bad self ({reason})");
+    }
+
+    format!("bad argument #{}{tail}", index - 1)
+}
+
+fn concat_bytes(value: &Value) -> Option<Rc<[u8]>> {
+    match value {
+        Value::Str(text) => Some(text.clone()),
+        Value::Int(_) | Value::Float(_) => Some(Rc::from(number_text(value).as_bytes())),
+        _ => None,
+    }
+}
+
+pub fn display(value: &Value) -> String {
+    match value {
+        Value::Nil => "nil".to_owned(),
+        Value::Bool(flag) => flag.to_string(),
+        Value::Int(int) => int.to_string(),
+        Value::Float(float) => format_float(*float),
+        Value::Str(text) => String::from_utf8_lossy(text).into_owned(),
+        Value::Table(_) => format!("table: 0x{:x}", value.identity()),
+        Value::Lua(_) => format!("function: 0x{:x}", value.identity()),
+        Value::Native(_) => format!("function: 0x{:x}", value.identity()),
+        Value::Thread(_) => format!("thread: 0x{:x}", value.identity()),
+    }
+}
+
+fn describe_register(proto: &Proto, pc: usize, register: usize) -> Option<String> {
+    if let Some(name) = proto.local_name(register, pc) {
+        return Some(format!("local '{}'", String::from_utf8_lossy(name)));
+    }
+
+    let mut setter = None;
+
+    for (at, instruction) in proto.code.iter().enumerate().take(pc) {
+        let op = opcode(*instruction);
+        let a = arg_a(*instruction);
+        let writes = match op {
+            OP_LOADNIL => (a..=a + arg_b(*instruction)).contains(&register),
+            OP_TFORCALL => register >= a + 2,
+            OP_CALL | OP_TAILCALL => register >= a,
+            OP_JMP => {
+                let target = (at as i64 + 1 + arg_sj(*instruction)) as usize;
+                if target <= pc && target > at && setter.is_some_and(|setter| setter < target) {
+                    setter = None;
+                }
+                false
+            }
+            OP_SETTABUP | OP_SETTABLE | OP_SETI | OP_SETFIELD | OP_SETUPVAL | OP_SETLIST
+            | OP_EQ | OP_LT | OP_LE | OP_EQK | OP_EQI | OP_LTI | OP_LEI | OP_GTI | OP_GEI
+            | OP_TEST | OP_RETURN | OP_RETURN0 | OP_RETURN1 | OP_FORLOOP | OP_FORPREP
+            | OP_TFORPREP | OP_TFORLOOP | OP_CLOSE | OP_TBC | OP_MMBIN | OP_MMBINI | OP_MMBINK
+            | OP_EXTRAARG | OP_VARARGPREP | OP_ERRNNIL => false,
+            _ => a == register,
+        };
+
+        if writes {
+            setter = Some(at);
+        }
+    }
+
+    let at = setter?;
+    let instruction = proto.code[at];
+    let constant_name = |index: usize| match proto.constants.get(index) {
+        Some(Value::Str(name)) => Some(String::from_utf8_lossy(name).into_owned()),
+        _ => None,
+    };
+
+    match opcode(instruction) {
+        OP_MOVE => {
+            let source = arg_b(instruction);
+            if source < arg_a(instruction) {
+                return describe_register(proto, at, source);
+            }
+            None
+        }
+        OP_GETTABUP => {
+            let name = constant_name(arg_c(instruction))?;
+            let environment = proto
+                .upvalues
+                .get(arg_b(instruction))
+                .and_then(|upvalue| upvalue.name.as_deref())
+                .is_some_and(|upvalue| upvalue == b"_ENV");
+            Some(if environment {
+                format!("global '{name}'")
+            } else {
+                format!("field '{name}'")
+            })
+        }
+        OP_GETFIELD => Some(format!("field '{}'", constant_name(arg_c(instruction))?)),
+        OP_SELF => Some(format!("method '{}'", constant_name(arg_c(instruction))?)),
+        OP_GETUPVAL => {
+            let name = proto.upvalues.get(arg_b(instruction))?.name.as_ref()?;
+            Some(format!("upvalue '{}'", String::from_utf8_lossy(name)))
+        }
+        OP_LOADK => match proto.constants.get(arg_bx(instruction)) {
+            Some(Value::Str(text)) => Some(format!("constant '{}'", String::from_utf8_lossy(text))),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+pub fn numeric_less(left: &Value, right: &Value, or_equal: bool) -> Option<bool> {
+    Some(match (left, right) {
+        (Value::Int(a), Value::Int(b)) => {
+            if or_equal {
+                a <= b
+            } else {
+                a < b
+            }
+        }
+        (Value::Float(a), Value::Float(b)) => {
+            if or_equal {
+                a <= b
+            } else {
+                a < b
+            }
+        }
+        (Value::Int(a), Value::Float(b)) => int_less_float(*a, *b, or_equal),
+        (Value::Float(a), Value::Int(b)) => float_less_int(*a, *b, or_equal),
+        _ => return None,
+    })
+}
+
+const TWO_63: f64 = 9_223_372_036_854_775_808.0;
+
+fn int_less_float(int: i64, float: f64, or_equal: bool) -> bool {
+    if float.is_nan() {
+        return false;
+    }
+    if float >= TWO_63 {
+        return true;
+    }
+    if float < -TWO_63 {
+        return false;
+    }
+    if or_equal {
+        int <= float.floor() as i64
+    } else {
+        int < float.ceil() as i64
+    }
+}
+
+fn float_less_int(float: f64, int: i64, or_equal: bool) -> bool {
+    if float.is_nan() {
+        return false;
+    }
+    if float >= TWO_63 {
+        return false;
+    }
+    if float < -TWO_63 {
+        return true;
+    }
+    if or_equal {
+        float.ceil() as i64 <= int
+    } else {
+        (float.floor() as i64) < int
+    }
+}
+
+pub fn shift_left(value: i64, shift: i64) -> i64 {
+    if shift <= -64 || shift >= 64 {
+        0
+    } else if shift >= 0 {
+        ((value as u64) << shift) as i64
+    } else {
+        ((value as u64) >> (-shift)) as i64
+    }
+}
+
+fn to_bit_integer(value: &Value) -> Option<i64> {
+    match value {
+        Value::Int(int) => Some(*int),
+        Value::Float(float) => float_to_int(*float),
+        _ => None,
+    }
+}
+
+pub fn floor_mod_float(a: f64, b: f64) -> f64 {
+    let remainder = a % b;
+    if remainder != 0.0 && (remainder < 0.0) != (b < 0.0) {
+        remainder + b
+    } else {
+        remainder
+    }
+}
+
+pub fn arith(event: Event, left: &Value, right: &Value) -> Result<Option<Value>, Error> {
+    if event.is_bitwise() {
+        let (Some(a), Some(b)) = (to_bit_integer(left), to_bit_integer(right)) else {
+            if matches!(left, Value::Int(_) | Value::Float(_))
+                && matches!(right, Value::Int(_) | Value::Float(_))
+            {
+                return Err(Error::message("number has no integer representation"));
+            }
+            return Ok(None);
+        };
+        return Ok(Some(Value::Int(match event {
+            Event::Band => a & b,
+            Event::Bor => a | b,
+            Event::Bxor => a ^ b,
+            Event::Shl => shift_left(a, b),
+            Event::Shr => shift_left(a, b.wrapping_neg()),
+            _ => !a,
+        })));
+    }
+
+    if let (Value::Int(a), Value::Int(b)) = (left, right) {
+        let (a, b) = (*a, *b);
+        return Ok(Some(match event {
+            Event::Add => Value::Int(a.wrapping_add(b)),
+            Event::Sub => Value::Int(a.wrapping_sub(b)),
+            Event::Mul => Value::Int(a.wrapping_mul(b)),
+            Event::Unm => Value::Int(a.wrapping_neg()),
+            Event::Idiv => {
+                if b == 0 {
+                    return Err(Error::message("attempt to divide by zero"));
+                }
+                if b == -1 {
+                    Value::Int(a.wrapping_neg())
+                } else {
+                    let quotient = a / b;
+                    Value::Int(if (a % b != 0) && ((a < 0) != (b < 0)) {
+                        quotient - 1
+                    } else {
+                        quotient
+                    })
+                }
+            }
+            Event::Mod => {
+                if b == 0 {
+                    return Err(Error::message("attempt to perform 'n%0'"));
+                }
+                if b == -1 {
+                    Value::Int(0)
+                } else {
+                    let remainder = a % b;
+                    Value::Int(if remainder != 0 && ((remainder < 0) != (b < 0)) {
+                        remainder + b
+                    } else {
+                        remainder
+                    })
+                }
+            }
+            Event::Div => Value::Float(a as f64 / b as f64),
+            Event::Pow => Value::Float((a as f64).powf(b as f64)),
+            _ => return Ok(None),
+        }));
+    }
+
+    let (Some(a), Some(b)) = (number_as_float(left), number_as_float(right)) else {
+        return Ok(None);
+    };
+
+    Ok(Some(Value::Float(match event {
+        Event::Add => a + b,
+        Event::Sub => a - b,
+        Event::Mul => a * b,
+        Event::Div => a / b,
+        Event::Pow => {
+            if b == 2.0 {
+                a * a
+            } else {
+                a.powf(b)
+            }
+        }
+        Event::Idiv => (a / b).floor(),
+        Event::Mod => {
+            if b.is_infinite() && a.is_finite() {
+                if (a >= 0.0) == (b > 0.0) { a } else { b }
+            } else {
+                floor_mod_float(a, b)
+            }
+        }
+        Event::Unm => -a,
+        _ => return Ok(None),
+    })))
+}
+
+fn number_as_float(value: &Value) -> Option<f64> {
+    match value {
+        Value::Int(int) => Some(*int as f64),
+        Value::Float(float) => Some(*float),
+        _ => None,
+    }
+}
+
+fn for_error(value: &Value, what: &str) -> String {
+    format!(
+        "bad 'for' {what} (number expected, got {})",
+        value.type_name()
+    )
+}
+
+fn for_prepare(slots: &mut [Value]) -> Result<bool, String> {
+    if let (Value::Int(init), Value::Int(step)) = (&slots[0], &slots[2]) {
+        let (init, step) = (*init, *step);
+        if step == 0 {
+            return Err("'for' step is zero".to_owned());
+        }
+        let limit = match &slots[1] {
+            Value::Int(limit) => *limit,
+            other => {
+                let Some(float) = other.to_float().filter(|_| !matches!(other, Value::Str(_)))
+                else {
+                    return Err(for_error(other, "limit"));
+                };
+                if float.is_nan() {
+                    return Ok(true);
+                }
+                let rounded = if step < 0 {
+                    float.ceil()
+                } else {
+                    float.floor()
+                };
+                if rounded >= TWO_63 {
+                    if step < 0 {
+                        return Ok(true);
+                    }
+                    i64::MAX
+                } else if rounded < -TWO_63 {
+                    if step > 0 {
+                        return Ok(true);
+                    }
+                    i64::MIN
+                } else {
+                    rounded as i64
+                }
+            }
+        };
+        if if step > 0 { init > limit } else { init < limit } {
+            return Ok(true);
+        }
+        let count = if step > 0 {
+            let span = (limit as u64).wrapping_sub(init as u64);
+            if step != 1 { span / step as u64 } else { span }
+        } else {
+            let span = (init as u64).wrapping_sub(limit as u64);
+            span / ((-(step + 1)) as u64 + 1)
+        };
+        slots[0] = Value::Int(count as i64);
+        slots[1] = Value::Int(step);
+        slots[2] = Value::Int(init);
+        return Ok(false);
+    }
+
+    let number = |value: &Value, what: &str| match value {
+        Value::Int(int) => Ok(*int as f64),
+        Value::Float(float) => Ok(*float),
+        other => Err(for_error(other, what)),
+    };
+    let limit = number(&slots[1], "limit")?;
+    let step = number(&slots[2], "step")?;
+    let init = number(&slots[0], "initial value")?;
+
+    if step == 0.0 {
+        return Err("'for' step is zero".to_owned());
+    }
+
+    if if step > 0.0 {
+        limit < init
+    } else {
+        init < limit
+    } {
+        return Ok(true);
+    }
+
+    slots[0] = Value::Float(limit);
+    slots[1] = Value::Float(step);
+    slots[2] = Value::Float(init);
+    Ok(false)
+}

@@ -1,0 +1,69 @@
+local value = 5
+local label = value > 3 ? "big" : "small"
+print(label)
+switch value do
+  case 1:
+    print("one")
+    break
+  case 5:
+    print("five")
+    break
+  default:
+    print("other")
+end
+local result = switch value do
+  case 5 -> "matched five"
+  default -> "nope"
+end
+print(result)
+local square = |x| -> x * x
+print(square(7))
+class Point
+  function __construct(x, y)
+    self.x = x
+    self.y = y
+  end
+  function sum()
+    return self.x + self.y
+  end
+end
+local p = new Point(3, 4)
+print(p:sum(), p.x)
+class Point3 extends Point
+  function __construct(x, y, z)
+    parent:__construct(x, y)
+    self.z = z
+  end
+  function sum()
+    return parent:sum() + self.z
+  end
+end
+local q = new Point3(1, 2, 3)
+print(q:sum(), q instanceof Point3, q instanceof Point)
+local t = {1, 2, 3}
+local total = 0
+for t as v do total += v end
+print(total)
+local name = nil
+print(name ?? "default", name?.field)
+local nested = {a = {b = 1}}
+print(nested?.a?.b, nested?.x?.y)
+local str = $"value is {value} and square is {square(value)}"
+print(str)
+local n = 0
+while true do
+  n += 1
+  if n < 3 then continue end
+  break
+end
+print(n)
+enum Color begin RED, GREEN, BLUE end
+print(RED, GREEN, BLUE)
+local tbl = {x = 1}
+tbl.x ??= 5
+tbl.y ??= 6
+print(tbl.x, tbl.y)
+print(1 <=> 2, 2 <=> 2, 3 <=> 2)
+print(math.max(table.unpack({4, 9, 2})))
+local function named(a, b = 10) return a + b end
+print(named(1), named(1, 2))

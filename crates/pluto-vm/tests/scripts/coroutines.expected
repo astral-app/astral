@@ -1,0 +1,28 @@
+suspended
+start	1	2
+true	3
+suspended
+got	10
+true	20
+got	x	y
+true	finished
+dead	false	cannot resume dead coroutine
+1	2	3
+1	1
+2	4
+3	9
+4	16
+false	coroutines.pluto:21: inside
+dead
+false	table	7
+false	thread
+true
+inner1	inner2	outer
+1,2,3
+2	3	3
+true	in pcall
+true	false	coroutines.pluto:57: after resume
+true	end
+true	1	2	3
+false	attempt to yield from outside a coroutine
+true	dead

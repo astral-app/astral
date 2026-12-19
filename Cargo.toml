@@ -20,6 +20,7 @@ members = [
 	"crates/native-cache",
 	"crates/phone",
 	"crates/pluto",
+	"crates/pluto-vm",
 	"crates/text",
 	"crates/tools",
 	"crates/tools-build",

@@ -1,0 +1,11 @@
+(4, 6)	(2, 2)	(2, 4)	(3, 6)
+true	true	true	false	2	(-1, -2)
+(1, 2)(3, 4)	1	5.0
+idiv	mod	div	pow	band	shl	bnot
+false	metatables.pluto:28: read only
+locked	false	cannot change a protected metatable
+found
+cat makes a sound	rex barks
+pairs	1	one
+Thing: ADDR
+second:oops first:oops
