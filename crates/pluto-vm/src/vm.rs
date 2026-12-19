@@ -388,6 +388,7 @@ pub struct Vm {
     pub globals: TableRef,
     index_key: (Value, u64),
     newindex_key: (Value, u64),
+    interner: crate::load::Interner,
     pub string_meta: Option<TableRef>,
     table_meta: Option<TableRef>,
     pub output: Output,
@@ -469,10 +470,21 @@ impl Vm {
             pending: None,
         }));
 
+        let index_key = hashed_key(Event::Index.name());
+        let newindex_key = hashed_key(Event::NewIndex.name());
+        let mut interner = crate::load::Interner::default();
+
+        for (key, _) in [&index_key, &newindex_key] {
+            if let Value::Str(name) = key {
+                interner.adopt(name);
+            }
+        }
+
         Vm {
             globals: Rc::new(RefCell::new(Table::default())),
-            index_key: hashed_key(Event::Index.name()),
-            newindex_key: hashed_key(Event::NewIndex.name()),
+            index_key,
+            newindex_key,
+            interner,
             string_meta: None,
             table_meta: None,
             output: Box::new(|bytes| {
@@ -547,7 +559,7 @@ impl Vm {
     }
 
     pub fn load_bytecode(&mut self, bytecode: &[u8]) -> Result<Value, Error> {
-        let proto = crate::load::load(bytecode).map_err(Error::message)?;
+        let proto = crate::load::load(bytecode, &mut self.interner).map_err(Error::message)?;
         let environment = Rc::new(RefCell::new(Upvalue::Closed(Value::Table(
             self.globals.clone(),
         ))));
@@ -2935,6 +2947,9 @@ impl Vm {
 
         if count > 0 {
             self.stack[ret].store(value);
+        }
+
+        if count > 1 {
             self.stack[ret + 1..ret + count].fill(Value::Nil);
         }
 
