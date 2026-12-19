@@ -82,7 +82,10 @@ fn compile_error(source: &str) -> Option<String> {
                 return "syntax error".to_owned();
             }
 
-            CStr::from_ptr(text).to_string_lossy().into_owned()
+            astral_lua::fn_keyword::restore_message(
+                &CStr::from_ptr(text).to_string_lossy(),
+                source.as_bytes(),
+            )
         });
         lua_close(state);
 
