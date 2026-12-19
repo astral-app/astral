@@ -9,6 +9,7 @@ import { astralDocs } from './build/docs/index.ts';
 import { astralRelease } from './build/release.ts';
 import { astralToml } from './build/toml.ts';
 import { astralIsolation } from './build/isolation.ts';
+import { astralStudioOffline } from './build/studio-offline.ts';
 
 export default defineConfig({
 	plugins: [
@@ -20,6 +21,7 @@ export default defineConfig({
 		astralLinkPreviews(),
 		astralToml(),
 		astralIsolation(),
+		astralStudioOffline(),
 		// Prerender every page to static HTML; the site ships as plain files.
 		tanstackStart({ prerender: { enabled: true, crawlLinks: true } }),
 		solid({ ssr: true, extensions: ['.mdx'] }),
