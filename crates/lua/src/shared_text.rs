@@ -2,6 +2,7 @@ use core::ffi::c_void;
 use std::sync::Arc;
 
 use super::api::{self as lua, LuaState};
+use super::sandbox::{Sandbox, charge_external, refund_external};
 
 const SHORT_STRING_LIMIT: usize = 40;
 
@@ -16,36 +17,61 @@ impl SharedText {
         Self(Arc::new(bytes))
     }
 
-    fn text(&self) -> &[u8] {
-        &self.0[..self.0.len() - 1]
-    }
-
     pub fn holders(&self) -> usize {
         Arc::strong_count(&self.0)
     }
 
     pub unsafe fn push(&self, state: *mut LuaState) {
-        let text = self.text();
-
-        if text.len() <= SHORT_STRING_LIMIT {
-            unsafe { lua::push_bytes(state, text) };
-            return;
-        }
-
-        let owner = Arc::into_raw(Arc::clone(&self.0))
-            .cast_mut()
-            .cast::<c_void>();
-
-        unsafe {
-            lua::lua_pushexternalstring(
-                state,
-                self.0.as_ptr().cast(),
-                text.len(),
-                Some(release),
-                owner,
-            )
-        };
+        unsafe { push_external(state, Arc::clone(&self.0)) }
     }
+}
+
+struct External {
+    bytes: Arc<Vec<u8>>,
+    sandbox: *mut Sandbox,
+}
+
+unsafe fn push_external(state: *mut LuaState, terminated: Arc<Vec<u8>>) {
+    let length = terminated.len() - 1;
+
+    let charged = (length > SHORT_STRING_LIMIT)
+        .then(|| unsafe { charge_external(state, length) })
+        .flatten();
+
+    let Some(sandbox) = charged else {
+        unsafe { lua::push_bytes(state, &terminated[..length]) };
+        return;
+    };
+
+    let contents = terminated.as_ptr();
+    let owner = Box::into_raw(Box::new(External {
+        bytes: terminated,
+        sandbox,
+    }));
+
+    unsafe {
+        lua::lua_pushexternalstring(
+            state,
+            contents.cast(),
+            length,
+            Some(release),
+            owner.cast::<c_void>(),
+        )
+    };
+}
+
+/// # Safety
+///
+/// `state` must be a live Lua state with room for one more value. Long strings keep `bytes`
+/// without copying and count against the sandbox's memory limit until Lua frees them.
+pub unsafe fn push_owned(state: *mut LuaState, mut bytes: Vec<u8>) {
+    if bytes.len() <= SHORT_STRING_LIMIT {
+        unsafe { lua::push_bytes(state, &bytes) };
+        return;
+    }
+
+    bytes.push(0);
+    unsafe { push_external(state, Arc::new(bytes)) }
 }
 
 unsafe extern "C" fn release(
@@ -54,6 +80,7 @@ unsafe extern "C" fn release(
     _size: usize,
     _new_size: usize,
 ) -> *mut c_void {
-    drop(unsafe { Arc::from_raw(owner.cast_const().cast::<Vec<u8>>()) });
+    let external = unsafe { Box::from_raw(owner.cast::<External>()) };
+    unsafe { refund_external(external.sandbox, external.bytes.len() - 1) };
     core::ptr::null_mut()
 }

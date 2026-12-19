@@ -45,3 +45,38 @@ fn short_text_is_copied() {
     assert_eq!(shared.holders(), 1);
     unsafe { astral_lua_sandbox_free(sandbox) };
 }
+
+const GC_COLLECT: core::ffi::c_int = 2;
+
+fn memory(sandbox: *const astral_lua::sandbox::Sandbox) -> usize {
+    unsafe { astral_lua::sandbox::astral_lua_sandbox_memory(sandbox) }
+}
+
+#[test]
+fn owned_bytes_are_charged_to_the_sandbox_until_collected() {
+    let sandbox = astral_lua_sandbox_new(8 << 20, 40, 5000);
+    let state = unsafe { astral_lua_sandbox_state(sandbox) };
+    let before = memory(sandbox);
+
+    unsafe { astral_lua::shared_text::push_owned(state, vec![b'x'; 1 << 20]) };
+    assert_eq!(read_top(state).len(), 1 << 20);
+    assert!(memory(sandbox) >= before + (1 << 20));
+
+    unsafe { lua::lua_settop(state, 0) };
+    unsafe { lua::lua_gc(state, GC_COLLECT) };
+    assert!(memory(sandbox) < before + (1 << 10));
+    unsafe { astral_lua_sandbox_free(sandbox) };
+}
+
+#[test]
+fn shared_text_counts_against_each_sandbox() {
+    let content = "x".repeat(4096);
+    let shared = SharedText::new(&content);
+    let sandbox = astral_lua_sandbox_new(8 << 20, 40, 5000);
+    let state = unsafe { astral_lua_sandbox_state(sandbox) };
+    let before = memory(sandbox);
+    unsafe { shared.push(state) };
+    assert!(memory(sandbox) >= before + 4096);
+    unsafe { astral_lua_sandbox_free(sandbox) };
+    assert_eq!(shared.holders(), 1);
+}

@@ -326,7 +326,7 @@ fn encode_json(lua: &mut Lua) -> Outcome {
     }
 
     let text = encode(&value, indent);
-    lua.push_str(&text);
+    lua.push_owned_bytes(text.into_bytes());
 
     Ok(1)
 }
@@ -624,7 +624,7 @@ fn files_read(lua: &mut Lua) -> Outcome {
     let name = file_name(lua, "astral.files.read")?;
 
     match plugin_files::read(&root, &plugin, &name) {
-        Some(data) => lua.push_bytes(&data),
+        Some(data) => lua.push_owned_bytes(data),
         None => lua.push_nil(),
     }
 
@@ -1781,7 +1781,7 @@ fn diagnostics_archive(lua: &mut Lua) -> Outcome {
     lua.require_internal("astral.diagnostics.archive")?;
 
     match crate::runtime::runtime().and_then(|runtime| runtime.diagnostics_archive()) {
-        Some(zip) => lua.push_bytes(&zip),
+        Some(zip) => lua.push_owned_bytes(zip),
         None => lua.push_nil(),
     }
 
@@ -1939,7 +1939,7 @@ pub fn base64_encode(lua: &mut Lua) -> Outcome {
     }
 
     let encoded = super::install::encode_base64(bytes);
-    lua.push_str(&encoded);
+    lua.push_owned_bytes(encoded.into_bytes());
 
     Ok(1)
 }
@@ -1956,7 +1956,7 @@ pub fn base64_decode(lua: &mut Lua) -> Outcome {
         .and_then(super::install::decode_base64);
 
     match decoded {
-        Some(decoded) => lua.push_bytes(&decoded),
+        Some(decoded) => lua.push_owned_bytes(decoded),
         None => lua.push_nil(),
     }
 

@@ -55,6 +55,37 @@ unsafe extern "C" fn allocate(
     grown
 }
 
+/// # Safety
+///
+/// `state` must be a live Lua state. Returns the sandbox charged with `bytes` of memory the
+/// allocator never sees, or `None` when the state is not a sandbox's or the bytes don't fit.
+pub(crate) unsafe fn charge_external(state: *mut LuaState, bytes: usize) -> Option<*mut Sandbox> {
+    let mut user = core::ptr::null_mut();
+    let allocator = unsafe { lua::lua_getallocf(state, &raw mut user) };
+
+    if !core::ptr::fn_addr_eq(allocator, allocate as lua::Alloc) || user.is_null() {
+        return None;
+    }
+
+    let sandbox = user.cast::<Sandbox>();
+    let charged = unsafe { &mut *sandbox };
+
+    if charged.used + bytes > charged.memory_limit {
+        return None;
+    }
+
+    charged.used += bytes;
+    Some(sandbox)
+}
+
+/// # Safety
+///
+/// `sandbox` must have been returned by `charge_external` for these `bytes` and still be alive.
+pub(crate) unsafe fn refund_external(sandbox: *mut Sandbox, bytes: usize) {
+    let charged = unsafe { &mut *sandbox };
+    charged.used = charged.used.saturating_sub(bytes);
+}
+
 unsafe extern "C" fn sandbox_hook(state: *mut LuaState, debug: *mut LuaDebug) {
     let mut lua = unsafe { Lua::from_raw(state) };
 
