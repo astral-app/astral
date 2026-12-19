@@ -1157,6 +1157,102 @@ fn op_len(
     )
 }
 
+fn op_forprep(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    length: usize,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let a = arg_a(instruction);
+    let (&Value::Int(init), &Value::Int(limit), &Value::Int(step)) = (
+        &*register(regs, a),
+        &*register(regs, a + 1),
+        &*register(regs, a + 2),
+    ) else {
+        return pc;
+    };
+    if step == 0 {
+        return pc;
+    }
+    if if step > 0 { init > limit } else { init < limit } {
+        next!(vm, ctx, regs, code, length, pc + arg_bx(instruction) + 2)
+    }
+    let count = if step > 0 {
+        let span = (limit as u64).wrapping_sub(init as u64);
+        if step != 1 { span / step as u64 } else { span }
+    } else {
+        let span = (init as u64).wrapping_sub(limit as u64);
+        span / ((-(step + 1)) as u64 + 1)
+    };
+    unsafe {
+        std::ptr::write(register(regs, a), Value::Int(count as i64));
+        std::ptr::write(register(regs, a + 1), Value::Int(step));
+        std::ptr::write(register(regs, a + 2), Value::Int(init));
+    }
+    next!(vm, ctx, regs, code, length, pc + 1)
+}
+
+fn op_newtable(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    length: usize,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    if vm.heap.due || arg_k(instruction) {
+        return pc;
+    }
+    let hash = match arg_vb(instruction) {
+        0 => 0,
+        size => 1 << (size - 1),
+    };
+    let table = vm.fresh_table(arg_vc(instruction), hash);
+    put!(
+        vm,
+        ctx,
+        regs,
+        code,
+        length,
+        arg_a(instruction),
+        Value::Table(table),
+        pc + 2
+    )
+}
+
+fn op_setlist(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    length: usize,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let count = arg_vb(instruction);
+    if count == 0 || arg_k(instruction) {
+        return pc;
+    }
+    let a = arg_a(instruction);
+    let Value::Table(table) = register(regs, a) else {
+        return pc;
+    };
+    let Ok(mut table) = table.try_borrow_mut() else {
+        return pc;
+    };
+    let last = arg_vc(instruction);
+    for index in 1..=count {
+        let value = register(regs, a + index).duplicate();
+        let _ = table.set(Value::Int((last + index) as i64), value);
+    }
+    drop(table);
+    next!(vm, ctx, regs, code, length, pc + 1)
+}
+
 static HANDLERS: [Handler; 128] = {
     let mut table = [slow as Handler; 128];
     table[OP_MOVE as usize] = op_move;
@@ -1201,6 +1297,9 @@ static HANDLERS: [Handler; 128] = {
     table[OP_TEST as usize] = op_test;
     table[OP_TESTSET as usize] = op_testset;
     table[OP_FORLOOP as usize] = op_forloop;
+    table[OP_FORPREP as usize] = op_forprep;
+    table[OP_NEWTABLE as usize] = op_newtable;
+    table[OP_SETLIST as usize] = op_setlist;
     table[OP_CALL as usize] = op_call;
     table[OP_LEN as usize] = op_len;
     table[OP_RETURN0 as usize] = op_return_quick;
