@@ -6,6 +6,7 @@ mod dump;
 mod expdesc;
 mod expr;
 mod func;
+pub mod hashes;
 mod lexer;
 mod listing;
 mod number;
