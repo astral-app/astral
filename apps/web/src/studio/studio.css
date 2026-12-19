@@ -1188,3 +1188,73 @@
 	border-radius: 8px;
 	border: 1px solid color-mix(in srgb, var(--fg) 12%, transparent);
 }
+
+.pair-key {
+	flex: 1;
+	min-width: 0;
+	font: inherit;
+	font-size: var(--pg-meta);
+	padding: 4px 8px;
+	border-radius: 6px;
+	border: 1px solid color-mix(in srgb, var(--fg) 14%, transparent);
+	background: var(--wash);
+	color: var(--fg);
+}
+
+.pair-model {
+	font-family: var(--font-mono);
+	font-size: var(--pg-meta);
+	opacity: 0.6;
+}
+
+.pair-request {
+	width: 100%;
+	box-sizing: border-box;
+	font: inherit;
+	font-size: var(--pg-code);
+	padding: 8px;
+	border-radius: 6px;
+	border: 1px solid color-mix(in srgb, var(--fg) 14%, transparent);
+	background: var(--wash);
+	color: var(--fg);
+	resize: vertical;
+}
+
+.pair-step {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 6px 8px;
+	border-left: 2px solid color-mix(in srgb, var(--fg) 14%, transparent);
+}
+
+.pair-step[data-kind='thought'] {
+	opacity: 0.65;
+}
+
+.pair-step[data-kind='tool'] {
+	border-color: var(--accent);
+}
+
+.pair-step[data-kind='reply'] {
+	border-color: var(--success);
+}
+
+.pair-step[data-kind='error'] {
+	border-color: var(--danger);
+	color: var(--danger);
+}
+
+.pair-text {
+	margin: 0;
+	white-space: pre-wrap;
+	word-break: break-word;
+	font-family: var(--font-mono);
+	font-size: var(--pg-meta);
+}
+
+.pair-screen {
+	width: 160px;
+	border-radius: 8px;
+	border: 1px solid color-mix(in srgb, var(--fg) 12%, transparent);
+}
