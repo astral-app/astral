@@ -1,4 +1,4 @@
-signature = "tZnYCjFPlMdr+Od62+QojCGw+5VuGBf7NqfR/erwk9fmqBjHRjjqCtq2z6gbO2JqglqW49PMOhe2dna3rg9qDw=="
+signature = "B2q5404PhKDa9BHi95Sh2mDwuqmr3ok2incqgok+zAJVZ5bynhfDpYWqMKNeq8Y6Mx4rfmQy6SmbLAKdTmcxDg=="
 
 [files]
 "assets/desktop.png" = "76dd0618461b5467cb42ca43f0435cf80f294b7ce599075c21dd3ee173b6185d"
@@ -39,5 +39,5 @@ signature = "tZnYCjFPlMdr+Od62+QojCGw+5VuGBf7NqfR/erwk9fmqBjHRjjqCtq2z6gbO2Jqglq
 "i18n/zh-CN.toml" = "efdd8cd8f119cb0b1cb283cb1978a9444945d545933840e0949e69f801ee83b5"
 "i18n/zh-TW.toml" = "e5e299f6a07917ef15470ab480810efbfafaf16a55af23fa2c7d3becdd0d9e07"
 "main.lua" = "f6369b5cd448867931e65018a16404f8443df6399dc217234eb86e17c2f3d164"
-"main.luac" = "d13ce9d4d810495228a104e038c5cf3375e71ef0c03ba226f9552e06360ba22e"
+"main.luac" = "967420b83ad3e1274407d722f378805965571fb56315453c8c5d339d94366b7a"
 "manifest.toml" = "73af4f77b348e7ea3c8baf1e5096ef7b93e0b77391df1aeacf255f0abe0cdc1e"
