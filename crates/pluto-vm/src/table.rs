@@ -23,6 +23,22 @@ pub struct Table {
 impl Drop for Table {
     fn drop(&mut self) {
         release_values(&mut self.array);
+        release_entries(&mut self.entries);
+    }
+}
+
+fn release_entries(entries: &mut Vec<(Value, Value, u64)>) {
+    let length = entries.len();
+    unsafe {
+        entries.set_len(0);
+        for (key, value, _) in std::slice::from_raw_parts(entries.as_ptr(), length) {
+            if !key.is_scalar() {
+                std::ptr::read(key).release();
+            }
+            if !value.is_scalar() {
+                std::ptr::read(value).release();
+            }
+        }
     }
 }
 
