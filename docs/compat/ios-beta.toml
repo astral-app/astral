@@ -1,11 +1,11 @@
 phoenix = true
 channel = "beta"
 version = "360.0"
-build = "128033"
-phoenixUUID = "93611284-c11d-3746-8e13-b41693c19a87"
+build = "128159"
+phoenixUUID = "d12bd7ef-d6a1-340a-a1d3-2bcb088066a8"
 accessGate = 1
 expiring = []
-serdeTables = 2637
+serdeTables = 2644
 exports = [
     "_discord_dave_from_app_install",
     "_discord_krisp_from_app_install",
@@ -51,6 +51,7 @@ structs = [
     "CONJURE_DEBUG_AGENT_RUNES,Mana",
     "CONJURE_DEBUG_AGENT_TURN_TOTAL,Total",
     "CONJURE_DEBUG_ANALYTICS_ROLE_DB,Database",
+    "CONJURE_DEBUG_ANALYTICS_ROLE_LOGS,Logs",
     "CONJURE_DEBUG_ANALYTICS_ROLE_RUNTIME,Realtime",
     "CONJURE_DEBUG_BOT_GUILDS,Servers",
     "CONJURE_DEBUG_BOT_RECONNECTS,Reconnects",
@@ -71,6 +72,7 @@ structs = [
     "CONJURE_DEBUG_STORAGE_HEADING,Storage",
     "CONJURE_DEBUG_YES,Yes",
     "CONJURE_DESIGN_FEEDBACK_CANCEL,Cancel",
+    "CONJURE_DISCORD_ACCESS_ALLOW,Allow",
     "CONJURE_EFFORT_TITLE,Effort",
     "CONJURE_EXPORT,Export",
     "CONJURE_FILE_MENTION_UNKNOWN,file",
@@ -313,7 +315,6 @@ structs = [
     "av_error_reported,media_session_joined,screenshare_finished,voice_connection_success,voice_disconnect",
     "b,bps,byte,bytes,dp,fps,frames,gb,gib,hz,kb,kbps,khz,kib,mb,mbps,mhz,mib,min,ms,ns,pt,px,s,sec,secs,us,blocks,packets,pkts,samples,sent,recv,received,dropped,total,items,entries",
     "b,k",
-    "badges,_,connections",
     "base,shoes,outfit,face,hat,wearable,aura",
     "begin,end",
     "bg,bg,cs,cs,da,da,de,de,el,el",
@@ -322,7 +323,7 @@ structs = [
     "block,alert,timeout,allow",
     "bluetooth,bluetoothle",
     "bot,openid,identify",
-    "bot_permissions_changed,integration_installed,preview_ready,has_activity,owner_authorization_revoked,test_app_authorization_missing,approvable_bot_permissions,pending_bot_permissions,approved_bot_permissions",
+    "bot_permissions_changed,integration_installed,preview_ready,has_activity,owner_authorization_revoked,test_app_authorization_missing,approvable_bot_permissions,pending_bot_permissions,approved_bot_permissions,removed_bot_permissions",
     "bottom,anchored",
     "broadcast_upload,LiveActivityWidget,widget,LockscreenWidget,widget,NotificationService,notification_service,Share,share,ShareExtension,share",
     "buckets,filters",
@@ -346,7 +347,6 @@ structs = [
     "clip_id,offset,length",
     "codec,bitrate",
     "codec,resolution,decode_fps,bitrate",
-    "collapsed,expanded,closed",
     "collect_settings,collect_secrets",
     "communication,social,updates_and_announcements,tips,recommendations_and_events",
     "complete,incomplete,timed_out,failed",
@@ -358,6 +358,7 @@ structs = [
     "copy_text,edit,delete",
     "core_image,metal",
     "counts,events",
+    "cover_image,preview_cover_image",
     "cpp,hpp,cpp,cc,cpp,cxx,cpp",
     "cpu_brand,cpu_memory,gpu_count,gpu_device_vendor_id,gpu_device_device_id,gpu_driver_version,display_monitors,display_primary_width,display_primary_height",
     "cpu_brand,cpu_vendor,cpu_memory,gpu_brand,gpu_count,gpu_memory,gpu_device_vendor_id,gpu_device_device_id,gpu_device_sub_sys_id,gpu_device_revision,gpu_driver_version",
@@ -373,7 +374,6 @@ structs = [
     "data_saver,standard,best",
     "dd,dt",
     "decode,encode,process",
-    "deeplink,p",
     "default,brand,danger,premium,success",
     "default,nitro",
     "default,staging,local",
@@ -459,6 +459,7 @@ structs = [
     "item,checkbox,radio",
     "javascript,vbscript,data",
     "joining,connecting,connected,reconnecting,disconnected,failed",
+    "jpg,yc,mp4",
     "keys,note",
     "kind,ms_before_crash,screen,feature,state,online,transport,close_code,method,route,status,vendor,level,experiment_id,bucket",
     "krispCreateNcFloat,krispProcessNcFloat,krispCreateVadFloat,krispProcessVadFloat",
@@ -581,7 +582,7 @@ structs = [
     "simulcast_enabled,layers",
     "sku,id",
     "smart_context,context_switch,preview_add_bot_prompt",
-    "snail,goat,frog,bunny,cat,caterpillar,butterfly,dog,spider,bee,bot",
+    "snail,goat,frog,bunny,cat,caterpillar,butterfly,dog,spider,bee,bot,CONJURE_DISCORD_ACCESS_OWNER_ONLY",
     "soundpack,SOUNDPACK_WINTER_LABEL",
     "spatial_blend,bilinear_interpolation,hrtf_volume,hrtf_normalization,hrtf_file",
     "spend_limit,project_named,publish_status,publish_result,patch_notes_draft,force_compaction_result,restart_sandbox_result",
@@ -868,10 +869,10 @@ supported = true
 [probe]
 opsArrived = 4905468
 hostCall = 848292
-hostVtable = 90140808
+hostVtable = 90270592
 propertyCount = 1040
 resolved = 112
-reducerTable = 89281872
+reducerTable = 89495360
 
 [probe.properties]
 absolute = 0
