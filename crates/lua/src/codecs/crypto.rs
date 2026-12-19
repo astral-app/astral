@@ -260,6 +260,9 @@ unsafe fn relative_offset(
     Ok(offset)
 }
 
+const WITH_LIMIT: c_int = 3;
+const WITH_OFFSET_AND_LIMIT: c_int = 4;
+
 unsafe fn decompress(state: *mut LuaState) -> Outcome {
     let data = unsafe { required_bytes(state, 1)? };
     let second_is_name = unsafe { lua::lua_type(state, 2) } == lua::TSTRING;
@@ -269,15 +272,17 @@ unsafe fn decompress(state: *mut LuaState) -> Outcome {
             (required_bytes(state, 2)?, 0, compression::DEFAULT_LIMIT)
         },
         2 => (b"deflate", 0, unsafe { optional_limit(state, 2)? }),
-        3 if second_is_name => unsafe { (required_bytes(state, 2)?, 0, optional_limit(state, 3)?) },
-        3 => unsafe {
+        WITH_LIMIT if second_is_name => unsafe {
+            (required_bytes(state, 2)?, 0, optional_limit(state, 3)?)
+        },
+        WITH_LIMIT => unsafe {
             (
                 b"deflate".as_slice(),
                 relative_offset(state, 2, data.len())?,
                 optional_limit(state, 3)?,
             )
         },
-        4 => unsafe {
+        WITH_OFFSET_AND_LIMIT => unsafe {
             (
                 required_bytes(state, 2)?,
                 relative_offset(state, 3, data.len())?,

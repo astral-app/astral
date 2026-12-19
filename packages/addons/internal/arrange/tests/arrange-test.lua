@@ -32,6 +32,7 @@ end
 astral = {
 	i18n = { t = |key| -> key },
 	SheetColor = { Primary = "primary", Muted = "muted" },
+	SheetItemType = { Heading = "heading" },
 	ButtonStyle = { Secondary = "secondary" },
 	settings = {
 		button = fn(key, _, callback)
@@ -91,7 +92,7 @@ assert(ids(saved.message_menu) == "a/View Raw,b/Translate" and saved.message_men
 local hidden_sheet = mounted.render(mounted.state)
 local headings = {}
 for _, item in ipairs(hidden_sheet.items) do
-	if item.type == "heading" then
+	if item.type == astral.SheetItemType.Heading then
 		headings[#headings + 1] = item.first
 	end
 end
