@@ -10,5 +10,9 @@ crate-type = ["rlib", "cdylib"]
 [dependencies.astral-pluto]
 path = "../pluto"
 
+[dependencies.hashbrown]
+version = "0.17"
+default-features = false
+
 [lints.clippy]
 float_cmp = "allow"

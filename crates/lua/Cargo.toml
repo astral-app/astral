@@ -77,6 +77,9 @@ path = "../wire"
 [dev-dependencies]
 shuttle = "0.8"
 
+[dev-dependencies.astral-pluto-vm]
+path = "../pluto-vm"
+
 [[test]]
 name = "lua"
 path = "tests/main.rs"
@@ -84,6 +87,11 @@ path = "tests/main.rs"
 [[bench]]
 name = "gc"
 path = "benches/gc.rs"
+harness = false
+
+[[bench]]
+name = "vm"
+path = "benches/vm.rs"
 harness = false
 
 [dependencies.zstd]

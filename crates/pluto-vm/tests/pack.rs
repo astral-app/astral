@@ -34,20 +34,24 @@ fn packs_strings_and_floats() {
 
 #[test]
 fn measures_fixed_formats_with_alignment() {
-    let output = run("print(string.packsize('<I4I2'), string.packsize('!4 I2 I4'), pcall(string.packsize, 'z'))");
+    let output = run(
+        "print(string.packsize('<I4I2'), string.packsize('!4 I2 I4'), pcall(string.packsize, 'z'))",
+    );
     assert!(output.starts_with("6\t8\tfalse\t"), "{output}");
 }
 
 #[test]
 fn rejects_values_that_overflow_their_size() {
     let output = run("print(pcall(string.pack, 'B', 256))");
-    assert!(output.starts_with("false\t") && output.contains("overflow"), "{output}");
+    assert!(
+        output.starts_with("false\t") && output.contains("overflow"),
+        "{output}"
+    );
 }
 
 #[test]
 fn reads_varints_with_repeat_until_locals() {
-    let output = run(
-        r#"
+    let output = run(r#"
 local function read_varint(bytes, at)
     local value, shift = 0, 0
     repeat
@@ -72,8 +76,7 @@ local function varint(value)
 end
 print(read_varint("\x96\x01", 1))
 print(read_varint(varint(300) .. "x", 1))
-"#,
-    );
+"#);
     assert_eq!(output, "150\t3\n300\t3\n");
 }
 

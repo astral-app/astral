@@ -1,24 +1,45 @@
-use std::collections::HashMap;
-use std::rc::Rc;
+use std::cell::Cell;
+
+use hashbrown::HashTable;
 
 use crate::value::{TableRef, Value, float_to_int};
 
-#[derive(Clone, PartialEq, Eq, Hash)]
-enum Key {
-    Bool(bool),
-    Int(i64),
-    Float(u64),
-    Str(Rc<[u8]>),
-    Object(usize),
-}
+const MULTIPLIER: u64 = 0x9E37_79B9_7F4A_7C15;
+const BOOL_SEED: u64 = 0xB01;
+const FLOAT_SEED: u64 = 0xF10A7;
+const OBJECT_SEED: u64 = 0x0B1E;
 
 #[derive(Default)]
 pub struct Table {
     array: Vec<Value>,
-    slots: HashMap<Key, usize>,
+    slots: HashTable<usize>,
     entries: Vec<(Value, Value)>,
+    hashes: Vec<u64>,
     holes: usize,
     pub meta: Option<TableRef>,
+}
+
+fn finish(mut hash: u64) -> u64 {
+    hash ^= hash >> 29;
+    hash = hash.wrapping_mul(MULTIPLIER);
+    hash ^ (hash >> 32)
+}
+
+fn combine(hash: u64, word: u64) -> u64 {
+    (hash.rotate_left(5) ^ word).wrapping_mul(MULTIPLIER)
+}
+
+pub fn hash_bytes(bytes: &[u8]) -> u64 {
+    let mut hash = bytes.len() as u64;
+    let (chunks, rest) = bytes.as_chunks::<8>();
+
+    for chunk in chunks {
+        hash = combine(hash, u64::from_le_bytes(*chunk));
+    }
+
+    let mut tail = [0; 8];
+    tail[..rest.len()].copy_from_slice(rest);
+    finish(combine(hash, u64::from_le_bytes(tail)))
 }
 
 fn normalized(key: &Value) -> Value {
@@ -31,46 +52,120 @@ fn normalized(key: &Value) -> Value {
     }
 }
 
-fn key_of(key: &Value) -> Option<Key> {
+pub fn hash_key(key: &Value) -> Option<u64> {
     Some(match key {
         Value::Nil => return None,
-        Value::Bool(flag) => Key::Bool(*flag),
-        Value::Int(int) => Key::Int(*int),
+        Value::Bool(flag) => finish(BOOL_SEED + u64::from(*flag)),
+        Value::Int(int) => finish(*int as u64),
         Value::Float(float) if float.is_nan() => return None,
-        Value::Float(float) => Key::Float(float.to_bits()),
-        Value::Str(text) => Key::Str(text.clone()),
-        _ => Key::Object(key.identity()),
+        Value::Float(float) => match float_to_int(*float) {
+            Some(int) => finish(int as u64),
+            None => finish(float.to_bits() ^ FLOAT_SEED),
+        },
+        Value::Str(text) => hash_bytes(text),
+        _ => finish(key.identity() as u64 ^ OBJECT_SEED),
     })
+}
+
+fn same_key(stored: &Value, key: &Value) -> bool {
+    match (stored, key) {
+        (Value::Str(left), Value::Str(right)) => {
+            std::rc::Rc::ptr_eq(left, right) || left[..] == right[..]
+        }
+        (Value::Int(left), Value::Int(right)) => left == right,
+        (Value::Float(left), Value::Float(right)) => left.to_bits() == right.to_bits(),
+        (Value::Bool(left), Value::Bool(right)) => left == right,
+        _ => stored.identity() != 0 && stored.raw_equals(key),
+    }
 }
 
 impl Table {
     pub fn with_capacity(array: usize, hash: usize) -> Table {
         Table {
             array: Vec::with_capacity(array),
-            slots: HashMap::with_capacity(hash),
+            slots: HashTable::with_capacity(hash),
             entries: Vec::with_capacity(hash),
+            hashes: Vec::with_capacity(hash),
             ..Table::default()
         }
     }
 
-    pub fn get(&self, key: &Value) -> Value {
-        let key = normalized(key);
+    fn slot(&self, key: &Value, hash: u64) -> Option<usize> {
+        self.slots
+            .find(hash, |&slot| same_key(&self.entries[slot].0, key))
+            .copied()
+    }
 
-        if let Value::Int(int) = key
-            && int >= 1
-            && (int as u64) <= self.array.len() as u64
-        {
-            return self.array[int as usize - 1].clone();
+    pub fn get(&self, key: &Value) -> Value {
+        if let Value::Int(int) = key {
+            return self.get_int(*int);
         }
 
-        key_of(&key)
-            .and_then(|key| self.slots.get(&key))
-            .map(|slot| self.entries[*slot].1.clone())
+        let key = normalized(key);
+
+        if let Value::Int(int) = key {
+            return self.get_int(int);
+        }
+
+        match hash_key(&key) {
+            Some(hash) => self.get_hashed(&key, hash),
+            None => Value::Nil,
+        }
+    }
+
+    pub fn get_hashed(&self, key: &Value, hash: u64) -> Value {
+        self.slot(key, hash)
+            .map(|slot| self.entries[slot].1.clone())
             .unwrap_or_default()
     }
 
+    fn hinted_slot(&self, key: &Value, hash: u64, hint: &Cell<u32>) -> Option<usize> {
+        let guess = hint.get() as usize;
+
+        if let Some((stored, _)) = self.entries.get(guess)
+            && same_key(stored, key)
+        {
+            return Some(guess);
+        }
+
+        let slot = self.slot(key, hash)?;
+        hint.set(slot as u32);
+        Some(slot)
+    }
+
+    pub fn get_hinted(&self, key: &Value, hash: u64, hint: &Cell<u32>) -> Value {
+        self.hinted_slot(key, hash, hint)
+            .map(|slot| self.entries[slot].1.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn set_existing_hinted(
+        &mut self,
+        key: &Value,
+        hash: u64,
+        hint: &Cell<u32>,
+        value: Value,
+    ) -> Result<(), Value> {
+        match self.hinted_slot(key, hash, hint) {
+            Some(slot) if !self.entries[slot].1.is_nil() && !value.is_nil() => {
+                self.entries[slot].1.store(value);
+                Ok(())
+            }
+            _ => Err(value),
+        }
+    }
+
+    pub fn has_hashed(&self, key: &Value, hash: u64) -> bool {
+        self.slot(key, hash)
+            .is_some_and(|slot| !self.entries[slot].1.is_nil())
+    }
+
     pub fn get_int(&self, index: i64) -> Value {
-        self.get(&Value::Int(index))
+        if index >= 1 && (index as u64) <= self.array.len() as u64 {
+            return self.array[index as usize - 1].clone();
+        }
+
+        self.get_hashed(&Value::Int(index), finish(index as u64))
     }
 
     pub fn get_str(&self, key: &str) -> Value {
@@ -96,24 +191,30 @@ impl Table {
             }
 
             if int == length + 1 && !value.is_nil() {
-                self.remove_entry(&Key::Int(int));
+                self.remove_entry(&key);
                 self.array.push(value);
                 self.absorb();
                 return Ok(());
             }
         }
 
-        let Some(hashed) = key_of(&key) else {
+        let Some(hash) = hash_key(&key) else {
             return Ok(());
         };
 
-        match self.slots.get(&hashed) {
-            Some(&slot) => {
+        self.set_hashed(key, hash, value);
+        Ok(())
+    }
+
+    pub fn set_hashed(&mut self, key: Value, hash: u64, value: Value) {
+        match self.slot(&key, hash) {
+            Some(slot) => {
                 if value.is_nil() && !self.entries[slot].1.is_nil() {
                     self.holes += 1;
                 } else if !value.is_nil() && self.entries[slot].1.is_nil() {
                     self.holes -= 1;
                 }
+
                 self.entries[slot].1 = value;
             }
             None if value.is_nil() => {}
@@ -121,20 +222,27 @@ impl Table {
                 if self.holes > 16 && self.holes * 2 > self.entries.len() {
                     self.compact();
                 }
-                self.slots.insert(hashed, self.entries.len());
+
+                let slot = self.entries.len();
+                let hashes = &self.hashes;
+                self.slots
+                    .insert_unique(hash, slot, |&existing| hashes[existing]);
                 self.entries.push((key, value));
+                self.hashes.push(hash);
             }
         }
-
-        Ok(())
     }
 
     pub fn set_str(&mut self, key: &str, value: Value) {
         let _ = self.set(Value::str(key), value);
     }
 
-    fn remove_entry(&mut self, key: &Key) {
-        if let Some(&slot) = self.slots.get(key)
+    fn remove_entry(&mut self, key: &Value) {
+        let Some(hash) = hash_key(key) else {
+            return;
+        };
+
+        if let Some(slot) = self.slot(key, hash)
             && !self.entries[slot].1.is_nil()
         {
             self.entries[slot].1 = Value::Nil;
@@ -150,10 +258,12 @@ impl Table {
 
     fn absorb(&mut self) {
         loop {
-            let next = Key::Int(self.array.len() as i64 + 1);
-            let Some(&slot) = self.slots.get(&next) else {
+            let next = self.array.len() as i64 + 1;
+
+            let Some(slot) = self.slot(&Value::Int(next), finish(next as u64)) else {
                 return;
             };
+
             let value = std::mem::take(&mut self.entries[slot].1);
 
             if value.is_nil() {
@@ -166,13 +276,24 @@ impl Table {
     }
 
     fn compact(&mut self) {
-        self.entries.retain(|(_, value)| !value.is_nil());
-        self.slots = self
-            .entries
-            .iter()
-            .enumerate()
-            .filter_map(|(slot, (key, _))| key_of(key).map(|key| (key, slot)))
-            .collect();
+        let mut hashes = std::mem::take(&mut self.hashes).into_iter();
+        let entries = std::mem::take(&mut self.entries);
+
+        for (entry, hash) in entries.into_iter().zip(&mut hashes) {
+            if !entry.1.is_nil() {
+                self.entries.push(entry);
+                self.hashes.push(hash);
+            }
+        }
+
+        self.slots.clear();
+        let hashes = &self.hashes;
+
+        for (slot, &hash) in hashes.iter().enumerate() {
+            self.slots
+                .insert_unique(hash, slot, |&existing| hashes[existing]);
+        }
+
         self.holes = 0;
     }
 
@@ -215,8 +336,8 @@ impl Table {
                 start_array = *int as usize;
             }
             _ => {
-                let slot = key_of(&key)
-                    .and_then(|hashed| self.slots.get(&hashed).copied())
+                let slot = hash_key(&key)
+                    .and_then(|hash| self.slot(&key, hash))
                     .ok_or("invalid key to 'next'")?;
                 start_array = self.array.len();
                 start_entries = slot + 1;

@@ -35,7 +35,9 @@ pub struct Proto {
     pub flag: u8,
     pub max_stack: usize,
     pub code: Vec<u32>,
+    pub slot_hints: Box<[std::cell::Cell<u32>]>,
     pub constants: Vec<Value>,
+    pub constant_hashes: Vec<u64>,
     pub upvalues: Vec<UpvalueInfo>,
     pub protos: Vec<Rc<Proto>>,
     pub line_info: Vec<i8>,
@@ -88,6 +90,7 @@ impl Proto {
                 if remaining == 0 {
                     return Some(&local.name);
                 }
+
                 remaining -= 1;
             }
         }
@@ -112,9 +115,11 @@ impl Reader<'_> {
             .at
             .checked_add(count)
             .filter(|end| *end <= self.bytes.len());
+
         let Some(end) = end else {
             return fail("truncated");
         };
+
         let slice = &self.bytes[self.at..end];
         self.at = end;
 
@@ -260,6 +265,7 @@ impl Reader<'_> {
             if child.source.is_empty() {
                 child.source = source.clone();
             }
+
             children.push(Rc::new(child));
         }
 
@@ -274,6 +280,7 @@ impl Reader<'_> {
 
         if absolute_count > 0 {
             self.align()?;
+
             for _ in 0..absolute_count {
                 let pc = self.u32_le()? as usize;
                 let line = self.u32_le()? as i32;
@@ -295,6 +302,7 @@ impl Reader<'_> {
 
         for index in 0..name_count {
             let name = self.string()?;
+
             if let Some(upvalue) = upvalues.get_mut(index) {
                 upvalue.name = name;
             }
@@ -306,7 +314,14 @@ impl Reader<'_> {
             params,
             flag,
             max_stack,
+            slot_hints: (0..code.len())
+                .map(|_| std::cell::Cell::new(u32::MAX))
+                .collect(),
             code,
+            constant_hashes: constants
+                .iter()
+                .map(|constant| crate::table::hash_key(constant).unwrap_or_default())
+                .collect(),
             constants,
             upvalues,
             protos: children,
@@ -320,6 +335,7 @@ impl Reader<'_> {
 
 pub fn load(bytes: &[u8]) -> Result<Rc<Proto>, String> {
     astral_pluto::verify(bytes).map_err(|error| format!("bad bytecode: {error}"))?;
+
     let mut reader = Reader {
         bytes,
         at: 0,

@@ -32,6 +32,7 @@ impl Userdata {
     pub fn new(size: usize, user_values: usize) -> Userdata {
         let layout = Userdata::layout(size);
         let data = unsafe { std::alloc::alloc_zeroed(layout) };
+
         if data.is_null() {
             std::alloc::handle_alloc_error(layout);
         }
@@ -86,6 +87,18 @@ pub enum Value {
 }
 
 impl Value {
+    #[inline(always)]
+    pub(crate) fn store(&mut self, value: Value) {
+        if matches!(
+            self,
+            Value::Nil | Value::Bool(_) | Value::Int(_) | Value::Float(_) | Value::LightUserdata(_)
+        ) {
+            unsafe { std::ptr::write(self, value) }
+        } else {
+            *self = value;
+        }
+    }
+
     pub fn str(text: &str) -> Value {
         Value::Str(Rc::from(text.as_bytes()))
     }
@@ -215,6 +228,7 @@ pub fn format_float(value: f64) -> String {
     }
 
     let short = format_g(value, 15, false);
+
     let mut text = if short.parse::<f64>().ok() == Some(value) {
         short
     } else {
@@ -250,6 +264,7 @@ pub fn format_g(value: f64, precision: usize, alternate: bool) -> String {
         } else {
             trim_zeros(mantissa)
         };
+
         let sign = if power < 0 { '-' } else { '+' };
         return format!("{mantissa}e{sign}{:02}", power.abs());
     }
@@ -280,6 +295,7 @@ pub fn parse_number(text: &[u8]) -> Option<Value> {
     let text = std::str::from_utf8(text)
         .ok()?
         .trim_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']);
+
     let (negative, body) = match text.strip_prefix('-') {
         Some(rest) => (true, rest),
         None => (false, text.strip_prefix('+').unwrap_or(text)),
@@ -289,12 +305,15 @@ pub fn parse_number(text: &[u8]) -> Option<Value> {
         if hex.is_empty() || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
             return parse_hex_float(hex, negative);
         }
+
         let mut value: u64 = 0;
+
         for digit in hex.bytes() {
             value = value
                 .wrapping_mul(16)
                 .wrapping_add(u64::from((digit as char).to_digit(16)?));
         }
+
         let value = value as i64;
         return Some(Value::Int(if negative {
             value.wrapping_neg()
@@ -337,6 +356,7 @@ fn parse_hex_float(hex: &str, negative: bool) -> Option<Value> {
         Some(at) => (&hex[..at], hex[at + 1..].parse::<i32>().ok()?),
         None => (hex, 0),
     };
+
     let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
 
     if whole.is_empty() && fraction.is_empty() {

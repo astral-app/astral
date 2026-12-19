@@ -509,6 +509,7 @@ dependencies = [
  "astral-lint",
  "astral-native-cache",
  "astral-pluto",
+ "astral-pluto-vm",
  "astral-wire",
  "flate2",
  "libc",
@@ -581,7 +582,6 @@ name = "astral-pluto-capi"
 version = "0.0.0"
 dependencies = [
  "astral-pluto-vm",
- "workspace-hack",
 ]
 
 [[package]]
@@ -589,6 +589,7 @@ name = "astral-pluto-vm"
 version = "0.0.0"
 dependencies = [
  "astral-pluto",
+ "hashbrown 0.17.2",
 ]
 
 [[package]]
