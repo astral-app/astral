@@ -82,6 +82,9 @@ fn rust_compiler_matches_c_pluto() {
                 mismatched.push(format!("{name}: panicked"));
                 continue;
             };
+            if let Err(error) = astral_pluto::verify(&expected) {
+                mismatched.push(format!("{name}: verifier rejected C output: {error}"));
+            }
             match compiled {
                 Ok(actual) if actual == expected => matched += 1,
                 Ok(actual) => mismatched.push(format!(

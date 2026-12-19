@@ -502,6 +502,7 @@ dependencies = [
  "astral-graphics",
  "astral-lint",
  "astral-native-cache",
+ "astral-pluto",
  "astral-wire",
  "flate2",
  "libc",

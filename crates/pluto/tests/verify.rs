@@ -1,0 +1,54 @@
+const SOURCE: &[u8] = b"local t = {}\nfor i = 1, 10 do t[i] = i * 2 end\nfor k, v in pairs(t) do if v > 4 then print(k) end end\nlocal function f(x) return function() return x + t[1] end end\nreturn f(3)()";
+
+fn compiled() -> Vec<u8> {
+    astral_pluto::compile(SOURCE, "=verify").unwrap()
+}
+
+#[test]
+fn accepts_compiled_chunks() {
+    assert_eq!(astral_pluto::verify(&compiled()), Ok(()));
+}
+
+#[test]
+fn rejects_truncated_chunks() {
+    let bytecode = compiled();
+    for length in 0..bytecode.len() {
+        assert!(
+            astral_pluto::verify(&bytecode[..length]).is_err(),
+            "accepted {length} bytes"
+        );
+    }
+}
+
+#[test]
+fn rejects_trailing_bytes() {
+    let mut bytecode = compiled();
+    bytecode.push(0);
+    assert!(astral_pluto::verify(&bytecode).is_err());
+}
+
+#[test]
+fn survives_every_single_byte_corruption() {
+    let bytecode = compiled();
+    for at in 0..bytecode.len() {
+        for value in [0u8, 1, 0x7f, 0x80, 0xff, bytecode[at] ^ 0x55] {
+            let mut corrupted = bytecode.clone();
+            corrupted[at] = value;
+            let _ = astral_pluto::verify(&corrupted);
+        }
+    }
+}
+
+#[test]
+fn rejects_out_of_range_constants() {
+    let bytecode = astral_pluto::compile(b"return 'a'", "=verify").unwrap();
+    let loadk = bytecode
+        .windows(4)
+        .position(|window| {
+            u32::from_le_bytes([window[0], window[1], window[2], window[3]]) & 0x7f == 3
+        })
+        .unwrap();
+    let mut corrupted = bytecode.clone();
+    corrupted[loadk + 3] = 0x40;
+    assert!(astral_pluto::verify(&corrupted).is_err());
+}

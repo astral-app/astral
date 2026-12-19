@@ -49,6 +49,9 @@ features = ["derive"]
 version = "1"
 features = ["raw_value"]
 
+[dependencies.astral-pluto]
+path = "../pluto"
+
 [dependencies.astral-diagnostics]
 path = "../diagnostics"
 
