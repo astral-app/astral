@@ -102,9 +102,9 @@ fn spend_budget(lua: &mut Lua) {
 }
 
 pub const PLUTO_LIBRARIES: [(&str, lua::CFunction); 10] = [
-    ("base64", lua::luaopen_base64),
-    ("base32", lua::luaopen_base32),
-    ("base58", lua::luaopen_base58),
+    ("base64", crate::codecs::open_base64),
+    ("base32", crate::codecs::open_base32),
+    ("base58", crate::codecs::open_base58),
     ("crypto", lua::luaopen_crypto),
     ("url", lua::luaopen_url),
     ("xml", lua::luaopen_xml),
@@ -292,6 +292,7 @@ pub extern "C" fn astral_lua_sandbox_new(
         if !state.is_null() {
             lua::lua_gc(state, lua::GCGEN);
             open_safe_libraries(&mut Lua::from_raw(state));
+            crate::table_metatable::pin(state);
         }
     }
 

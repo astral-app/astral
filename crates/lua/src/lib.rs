@@ -9,6 +9,7 @@ use astral_wire as wire;
 
 pub mod api;
 pub mod bytecode_check;
+pub mod codecs;
 pub mod compiler;
 pub mod debugger;
 pub mod enums;
@@ -23,6 +24,7 @@ pub mod protobuf;
 pub mod runtime;
 pub mod sandbox;
 pub mod shared_text;
+pub mod table_metatable;
 pub mod unavailable_libraries;
 
 pub const API_VERSION: crate::plugins::package::ApiVersion =

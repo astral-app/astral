@@ -98,6 +98,11 @@ unsafe extern "C" {
     pub fn luaL_ref(state: *mut LuaState, table: c_int) -> c_int;
     pub fn luaL_unref(state: *mut LuaState, table: c_int, reference: c_int);
     pub fn luaL_len(state: *mut LuaState, index: c_int) -> Integer;
+    pub fn luaL_checklstring(
+        state: *mut LuaState,
+        index: c_int,
+        length: *mut usize,
+    ) -> *const c_char;
     pub fn luaL_tolstring(state: *mut LuaState, index: c_int, length: *mut usize) -> *const c_char;
     pub fn lua_dump(state: *mut LuaState, writer: Writer, data: *mut c_void, strip: c_int)
     -> c_int;
