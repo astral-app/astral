@@ -11,6 +11,7 @@
 		"db:migrate": "bun scripts/migrate.ts"
 	},
 	"dependencies": {
+		"@anthropic-ai/sdk": "^1.23.0",
 		"@better-auth/drizzle-adapter": "1.7.30",
 		"@bjorn3/browser_wasi_shim": "^0.4.2",
 		"@codemirror/autocomplete": "^6.20.4",

@@ -56,6 +56,7 @@ export type ConsoleTab =
 	| 'calls'
 	| 'bridge'
 	| 'notebook'
+	| 'pair'
 	| 'tests'
 	| 'debug'
 	| 'profile';
@@ -363,6 +364,18 @@ export class Session {
 		this.source = source;
 		this.relint();
 		this.syncPhone();
+	}
+
+	/**
+	 * Puts new source in the editor and waits until the sim has loaded it, for the AI pair.
+	 * @param source The complete main.lua.
+	 */
+	async runSource(source: string) {
+		this.source = source;
+		this.relint();
+		clearTimeout(this.coreTimer);
+		await this.control.reload();
+		this.relint();
 	}
 
 	/** Loads the plugin as it is now into the phone. */
