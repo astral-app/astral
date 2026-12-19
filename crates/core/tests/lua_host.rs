@@ -1503,6 +1503,50 @@ end)
     stop_host();
 }
 
+fn notebook_shapes(work: &Path) {
+    let root = work.join("notebook-shapes-host");
+    plugin(
+        &root,
+        "notebook",
+        &manifest("astral.notebook-shapes-test", &[]),
+        "return true",
+    );
+    start_host(&root, developer_settings(&root), None);
+    let shapes = |code: &str| -> serde_json::Value {
+        let answer = lua_host::eval_shapes("astral.notebook-shapes-test", code);
+        serde_json::from_str(&answer).unwrap_or_else(|_| panic!("{answer}"))
+    };
+
+    let values =
+        shapes("{ name = 'astral', list = { 1, 2, { deep = { deeper = true } } } }, 42, nil");
+    assert_eq!(values.as_array().map(Vec::len), Some(3));
+    assert_eq!(values[0]["type"], "table");
+    let entries = values[0]["entries"].as_array().unwrap();
+    let name = entries.iter().find(|entry| entry[0] == "name").unwrap();
+    assert_eq!(name[1]["text"], "astral");
+    let list = entries.iter().find(|entry| entry[0] == "list").unwrap();
+    let third = &list[1]["entries"][2][1];
+    assert_eq!(third["entries"][0][1]["type"], "table");
+    assert!(third["entries"][0][1].get("entries").is_none());
+    assert_eq!(
+        values[1],
+        serde_json::json!({ "type": "number", "text": "42" })
+    );
+    assert_eq!(values[2]["type"], "nil");
+
+    let many = shapes("(function() local t = {} for i = 1, 100 do t[i] = i end return t end)()");
+    assert_eq!(many[0]["entries"].as_array().map(Vec::len), Some(40));
+    assert_eq!(many[0]["more"], 60);
+
+    assert_eq!(shapes("local counted = 3"), serde_json::json!([]));
+    let failed = lua_host::eval_shapes("astral.notebook-shapes-test", "error('boom')");
+    assert!(
+        failed.starts_with("error: ") && failed.contains("boom"),
+        "{failed}"
+    );
+    stop_host();
+}
+
 fn node_region(work: &Path) {
     let root = work.join("node-region-host");
     plugin(
@@ -4915,6 +4959,7 @@ fn lua_host_scenarios() {
     node_insert_untyped(&work);
     node_insert_anchor_choices(&work);
     node_region(&work);
+    notebook_shapes(&work);
     node_insert_animate(&work);
     node_insert_long_press(&work);
     bytecode_only_when_signed(&work);

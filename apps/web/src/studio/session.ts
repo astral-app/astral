@@ -22,7 +22,7 @@ import {
 	type Problem,
 	type RecordedTap,
 } from './engine/tools';
-import { download, manifest, slug } from './export';
+import { download, manifest, slug, zip } from './export';
 import { permissionsFor, permissionsMap } from './permissions';
 import type { GatewayDispatch } from './sim/gateway';
 import { parseGatewayFixture } from './sim/gateway-fixture';
@@ -55,6 +55,7 @@ export type ConsoleTab =
 	| 'timers'
 	| 'calls'
 	| 'bridge'
+	| 'notebook'
 	| 'tests'
 	| 'debug'
 	| 'profile';
@@ -434,6 +435,46 @@ export class Session {
 	 * @param name The plugin's name.
 	 * @returns True when the device took it.
 	 */
+	/**
+	 * Runs Lua in the plugin on the paired phone through `cargo astral dev bridge`, answering the shapes of its values.
+	 * @param name The plugin's name, as it was pushed.
+	 * @param code The Lua.
+	 * @returns Core's `/eval` answer text.
+	 */
+	async evalOnDevice(name: string, code: string): Promise<string> {
+		const { id } = manifest({ name, api: neededApi(this.source), permissions: [] });
+		const response = await fetch(`${DEVICE_BRIDGE}/eval`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ plugin: id, code }),
+		});
+		const reply = (await response.json()) as { result?: string; error?: string };
+
+		return reply.result ?? `error: ${reply.error ?? response.statusText}`;
+	}
+
+	/**
+	 * Saves a notebook's kept cells as a plugin folder, zipped.
+	 * @param name The plugin's name.
+	 * @param main Its main.lua.
+	 */
+	exportNotebook(name: string, main: string) {
+		const built = manifest({
+			name,
+			api: neededApi(main),
+			permissions: this.permissionsOf(main),
+			authors: this.authors,
+		});
+
+		download(
+			zip([
+				{ name: `${built.id}/manifest.toml`, text: built.text },
+				{ name: `${built.id}/main.lua`, text: main },
+			]),
+			`${built.id}.zip`,
+		);
+	}
+
 	async pushToDevice(name: string): Promise<boolean> {
 		const built = manifest({
 			name,
@@ -600,6 +641,17 @@ export class Session {
 		this.recordedTaps = [];
 
 		return lua;
+	}
+
+	/**
+	 * The paired phone's screen through `cargo astral dev bridge`.
+	 * @returns A PNG data URL, or null when the phone could not capture it.
+	 */
+	async deviceScreen(): Promise<string | null> {
+		const response = await fetch(`${DEVICE_BRIDGE}/screenshot`).catch(() => null);
+		const reply = (await response?.json().catch(() => null)) as { png_base64?: string } | null;
+
+		return reply?.png_base64 ? `data:image/png;base64,${reply.png_base64}` : null;
 	}
 
 	async captureDeviceScreen(name: string): Promise<boolean> {

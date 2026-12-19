@@ -312,6 +312,19 @@ fn push_body(body: &[u8]) -> Result<Value, String> {
     Ok(json!({"manifest": text("manifest")?, "main": text("main")?, "modules": {}, "assets": {}}))
 }
 
+fn eval_body(body: &[u8]) -> Result<Value, String> {
+    let parsed: Value = serde_json::from_slice(body).map_err(|error| error.to_string())?;
+    let text = |key: &str| {
+        parsed
+            .get(key)
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+            .ok_or_else(|| format!("the eval has no {key}"))
+    };
+
+    Ok(json!({"plugin": text("plugin")?, "code": text("code")?, "shapes": true}))
+}
+
 fn relayed(relay: &Relay, request: &Request) -> (&'static str, String) {
     if query_value(&request.path, "token").as_deref() != Some(relay.token.as_str()) {
         return (
@@ -368,6 +381,7 @@ pub fn handle(target: &Target, request: &Request) -> (&'static str, String) {
         ("GET", "/logs") => target.call("GET", &log_route(&request.path), &Value::Null),
         ("GET", "/presses") => target.call("POST", "/presses", &presses_body(&request.path)),
         ("POST", "/push") => push_body(&request.body).and_then(|body| target.call("PUT", "/plugin", &body)),
+        ("POST", "/eval") => eval_body(&request.body).and_then(|body| target.call("POST", "/eval", &body)),
         _ => {
             return (
                 "404 Not Found",

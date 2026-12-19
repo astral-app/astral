@@ -364,6 +364,22 @@ export class PhoneControl {
 		return body as T;
 	}
 
+	/**
+	 * Runs Lua in the addon the phone runs, answering the shapes of the values it returns.
+	 * @param code The Lua.
+	 * @returns Core's `/eval` answer text.
+	 */
+	async evalShapes(code: string): Promise<string> {
+		const { body } = await this.phone.dev('POST', '/eval', {
+			plugin: this.#id,
+			code,
+			shapes: true,
+		});
+		const reply = body as { result?: string; error?: string };
+
+		return reply.result ?? `error: ${reply.error ?? 'no answer'}`;
+	}
+
 	/** @returns The id of the addon the phone runs, which names its main.lua chunk. */
 	get addonId(): string {
 		return this.#id;

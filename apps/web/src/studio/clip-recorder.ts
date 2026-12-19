@@ -3,6 +3,7 @@ import { createSignal } from 'solid-js';
 import { clipFinish, clipFrame, clipStart } from './engine/tools';
 import { download } from './export';
 import { paintNow } from './sim/gpu-painter';
+import { phoneCanvas } from './sim/phone-canvas';
 
 export type ClipFormat = 'video' | 'gif';
 
@@ -22,12 +23,6 @@ let active: Recording | undefined;
  */
 export function recordingClip(): ClipFormat | null {
 	return recording();
-}
-
-function phoneCanvas(): HTMLCanvasElement | undefined {
-	return [...document.querySelectorAll<HTMLCanvasElement>('canvas.phoenix-gpu')].find(
-		(canvas) => getComputedStyle(canvas).visibility !== 'hidden',
-	);
 }
 
 function videoType(): string {
@@ -104,7 +99,9 @@ function recordGif(source: HTMLCanvasElement, name: string): Recording | undefin
 	const scale = Math.min(1, GIF_MAX_WIDTH / source.width);
 	const width = Math.round(source.width * scale);
 	const height = Math.round(source.height * scale);
-	const context = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true });
+	const context = new OffscreenCanvas(width, height).getContext('2d', {
+		willReadFrequently: true,
+	});
 	const delay = 1000 / GIF_FRAMES_PER_SECOND;
 
 	if (!context) {
