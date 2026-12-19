@@ -99,3 +99,17 @@ fn exports() {
         "export version = \"1.0\"\nexport function greet(name)\n  return \"hi \" .. name\nend\nexport count, total = 1, 2"
     ));
 }
+
+#[test]
+fn classes() {
+    insta::assert_snapshot!(listing(
+        "class Animal\n  protected sound = \"...\"\n  function __construct(public name, private age)\n  end\n  function speak()\n    return self.name .. self.sound\n  end\nend\nclass Dog extends Animal\n  function speak()\n    return parent.speak(self) .. \"!\"\n  end\nend\nreturn new Dog(\"rex\")"
+    ));
+}
+
+#[test]
+fn aliases() {
+    insta::assert_snapshot!(listing(
+        "$alias add(a, b) = a + b\n$alias two = 2\nreturn add(1, two)"
+    ));
+}

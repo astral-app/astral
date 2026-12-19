@@ -56,6 +56,8 @@ pub struct Parser<'s> {
     pub switch_depth: usize,
     pub used_walrus: bool,
     pub enums: Vec<Vec<(StrId, i64)>>,
+    pub classes: Vec<crate::class::ClassData>,
+    pub class_protected_fields: HashMap<Vec<u8>, std::collections::HashSet<Vec<u8>>>,
     pub glbn: StrId,
 }
 
@@ -88,6 +90,8 @@ impl<'s> Parser<'s> {
             switch_depth: 0,
             used_walrus: false,
             enums: Vec::new(),
+            classes: Vec::new(),
+            class_protected_fields: HashMap::new(),
             glbn,
         }
     }

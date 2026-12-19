@@ -1,4 +1,5 @@
 use crate::number::{Number, str_to_number};
+use crate::preprocessor::{Included, Macros};
 use crate::strings::{StrId, Strings};
 use crate::{Error, Result};
 
@@ -802,17 +803,19 @@ fn utf8_escape(buffer: &mut [u8; 8], mut value: u32) -> usize {
     count
 }
 
-fn has_directive(tokens: &[Token], strings: &Strings) -> bool {
-    tokens.windows(2).any(|pair| {
-        pair[0].token == b'$' as i32
-            && pair[1].token == TK_NAME
-            && pair[1]
-                .str()
-                .is_some_and(|id| matches!(strings.get(id), b"alias" | b"include"))
-    })
+pub fn tokenize(source: &[u8], strings: &mut Strings) -> Result<Lexed> {
+    tokenize_with_macros(source, strings).map(|(lexed, _)| lexed)
 }
 
-pub fn tokenize(source: &[u8], strings: &mut Strings) -> Result<Lexed> {
+fn include_file(path: &[u8], strings: &mut Strings) -> Result<Included> {
+    let Ok(source) = std::fs::read(String::from_utf8_lossy(path).as_ref()) else {
+        return Ok(None);
+    };
+    let (lexed, macros) = tokenize_with_macros(&source, strings)?;
+    Ok(Some((lexed.tokens, macros)))
+}
+
+fn tokenize_with_macros(source: &[u8], strings: &mut Strings) -> Result<(Lexed, Macros)> {
     let mut lexer = Lexer {
         source,
         position: 0,
@@ -834,12 +837,14 @@ pub fn tokenize(source: &[u8], strings: &mut Strings) -> Result<Lexed> {
         }
     }
 
-    if has_directive(&lexer.tokens, lexer.strings) {
-        return Err(Error::Unsupported("preprocessor directive"));
-    }
-
-    Ok(Lexed {
-        tokens: lexer.tokens,
-        builtin_operators: lexer.builtin_operators,
-    })
+    let builtin_operators = lexer.builtin_operators;
+    let mut tokens = lexer.tokens;
+    let macros = crate::preprocessor::preprocess(&mut tokens, lexer.strings, &mut include_file)?;
+    Ok((
+        Lexed {
+            tokens,
+            builtin_operators,
+        },
+        macros,
+    ))
 }

@@ -50,6 +50,10 @@ const MATH: [&str; 35] = [
     "umod",
 ];
 const IO: [&str; 0] = [];
+const CRYPTO: [&str; 11] = [
+    "fnv1", "fnv1a", "fnv1a32", "joaat", "crc32", "crc32c", "sha1", "sha256", "sha384", "sha512",
+    "md5",
+];
 
 pub fn is_base_function(name: &[u8]) -> bool {
     BASE.iter().any(|function| function.as_bytes() == name)
@@ -59,6 +63,7 @@ pub fn library_functions(library: &[u8]) -> Option<&'static [&'static str]> {
     match library {
         b"math" => Some(&MATH),
         b"io" => Some(&IO),
+        b"crypto" => Some(&CRYPTO),
         _ => None,
     }
 }
@@ -67,6 +72,7 @@ pub fn call(library: Option<&[u8]>, name: &[u8], args: &[Value]) -> Outcome {
     match library {
         None => base(name, args),
         Some(b"math") => math(name, args),
+        Some(b"crypto") => crypto(name, args),
         Some(other) => Err(format!(
             "{} is not available in constant expression",
             String::from_utf8_lossy(other)
@@ -473,6 +479,91 @@ fn math(name: &[u8], args: &[Value]) -> Outcome {
     }
 }
 
+fn check_bytes(args: &[Value], index: usize) -> Result<Vec<u8>, String> {
+    match argument(args, index) {
+        Value::Str(bytes) => Ok(bytes.clone()),
+        Value::Int(_) | Value::Float(_) => Ok(tostring(argument(args, index))),
+        _ => Err(bad_argument(args, index, "string")),
+    }
+}
+
+fn crc(bytes: &[u8], init: u32, polynomial: u32) -> u32 {
+    let mut value = !init;
+    for &byte in bytes {
+        value ^= u32::from(byte);
+        for _ in 0..8 {
+            value = if value & 1 != 0 {
+                (value >> 1) ^ polynomial
+            } else {
+                value >> 1
+            };
+        }
+    }
+    !value
+}
+
+fn digest<D: sha2::Digest>(bytes: &[u8], binary: bool) -> Value {
+    let output = D::digest(bytes);
+    if binary {
+        return Value::Str(output.to_vec());
+    }
+    let hex = output.iter().flat_map(|byte| {
+        let digits = b"0123456789abcdef";
+        [
+            digits[usize::from(byte >> 4)],
+            digits[usize::from(byte & 15)],
+        ]
+    });
+    Value::Str(hex.collect())
+}
+
+fn crypto(name: &[u8], args: &[Value]) -> Outcome {
+    let bytes = check_bytes(args, 0)?;
+    let binary = truthy(argument(args, 1));
+    match name {
+        b"sha1" => return Ok(digest::<sha1::Sha1>(&bytes, binary)),
+        b"sha256" => return Ok(digest::<sha2::Sha256>(&bytes, binary)),
+        b"sha384" => return Ok(digest::<sha2::Sha384>(&bytes, binary)),
+        b"sha512" => return Ok(digest::<sha2::Sha512>(&bytes, binary)),
+        b"md5" => return Ok(digest::<md5::Md5>(&bytes, binary)),
+        _ => {}
+    }
+    let seed = || -> Result<u32, String> {
+        match argument(args, 1) {
+            Value::Nil => Ok(0),
+            _ => check_integer(args, 1).map(|value| value as u32),
+        }
+    };
+    let hash = match name {
+        b"fnv1" => bytes.iter().fold(0xcbf2_9ce4_8422_2325u64, |hash, &byte| {
+            hash.wrapping_mul(0x0100_0000_01b3) ^ u64::from(byte)
+        }) as i64,
+        b"fnv1a" => bytes.iter().fold(0xcbf2_9ce4_8422_2325u64, |hash, &byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+        }) as i64,
+        b"fnv1a32" => i64::from(bytes.iter().fold(2_166_136_261u32, |hash, &byte| {
+            (hash ^ u32::from(byte)).wrapping_mul(16_777_619)
+        })),
+        b"joaat" => {
+            let partial = bytes.iter().fold(0u32, |result, &byte| {
+                let mixed = 1025u32.wrapping_mul((byte as i8 as i32 as u32).wrapping_add(result));
+                (mixed >> 6) ^ mixed
+            });
+            let mixed = 9u32.wrapping_mul(partial);
+            i64::from(0x8001u32.wrapping_mul((mixed >> 11) ^ mixed))
+        }
+        b"crc32" => i64::from(crc(&bytes, seed()?, 0xEDB8_8320)),
+        b"crc32c" => i64::from(crc(&bytes, seed()?, 0x82F6_3B78)),
+        _ => {
+            return Err(format!(
+                "{} is not a member of crypto",
+                String::from_utf8_lossy(name)
+            ));
+        }
+    };
+    Ok(Value::Int(hash))
+}
+
 fn frexp(value: f64) -> f64 {
     if value == 0.0 || !value.is_finite() {
         return value;
@@ -511,6 +602,18 @@ mod tests {
             &[Value::Str(b"ff".to_vec()), Value::Int(16)],
         );
         assert_eq!(parsed, Ok(Value::Int(255)));
+    }
+
+    #[test]
+    fn crypto_hashes_match_pluto() {
+        let text = || vec![Value::Str(b"hello world".to_vec())];
+        let hash = |name: &[u8]| call(Some(b"crypto"), name, &text());
+        assert_eq!(hash(b"fnv1"), Ok(Value::Int(0x7DCF_62CD_B191_0E6F)));
+        assert_eq!(hash(b"fnv1a"), Ok(Value::Int(8_618_312_879_776_256_743)));
+        assert_eq!(hash(b"fnv1a32"), Ok(Value::Int(0xd58b_3fa7)));
+        assert_eq!(hash(b"joaat"), Ok(Value::Int(1_045_060_183)));
+        assert_eq!(hash(b"crc32"), Ok(Value::Int(222_957_957)));
+        assert_eq!(hash(b"crc32c"), Ok(Value::Int(3_381_945_770)));
     }
 
     #[test]
