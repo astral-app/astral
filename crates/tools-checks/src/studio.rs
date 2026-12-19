@@ -37,7 +37,7 @@ const ORDERED_LINT: &str = "astral-lint/ordered";
 const OUTPUT: [&str; 3] = ["target", "studio", "pluto.wasm"];
 const PREVIEW_OUTPUT: [&str; 3] = ["target", "studio", "preview.wasm"];
 const ARTIFACT: &str = "astral_studio.wasm";
-const SIMD_RUSTFLAGS: &str = "-C target-feature=+simd128";
+const WASM_RUSTFLAGS: &str = "-C target-feature=+simd128,+tail-call";
 const LANGUAGE_SERVER: &str = "astral-lsp.wasm";
 const LANGUAGE_SERVER_OUTPUT: [&str; 4] = ["apps", "vscode", "server", "astral-lsp.wasm"];
 
@@ -200,7 +200,7 @@ pub fn build(preview: bool) -> Result<(), String> {
     command
         .args(&arguments)
         .current_dir(&root)
-        .env("CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS", SIMD_RUSTFLAGS);
+        .env("CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS", WASM_RUSTFLAGS);
     c_toolchain(&mut command)?;
 
     let status = command

@@ -67,6 +67,9 @@ codegen-backend = "cranelift"
 [profile.cranelift.package."*"]
 codegen-backend = "llvm"
 
+[profile.cranelift.package.astral-pluto-vm]
+codegen-backend = "llvm"
+
 [profile.release]
 panic = "abort"
 opt-level = 3
