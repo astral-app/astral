@@ -1,0 +1,36 @@
+---
+source: crates/pluto/tests/listings.rs
+expression: "listing(\"export version = \\\"1.0\\\"\\nexport function greet(name)\\n  return \\\"hi \\\" .. name\\nend\\nexport count, total = 1, 2\")"
+---
+function main (lines 0-0, 0 params, 4 slots, 1 upvalues, vararg)
+     1 VARARGPREP 0 0 0
+     2 CLOSURE    0 0
+     3 LOADI      1 1
+     4 NEWTABLE   2 3 0
+     5 EXTRAARG   0
+     6 LOADK      3 1
+     7 SETFIELD   2 0 3
+     8 SETFIELD   2 2 0
+     9 SETFIELD   2 3 1
+    10 GETTABUP   3 0 4
+    11 GETFIELD   3 3 5
+    12 TEST       3 0 0
+    13 JMP        2
+    14 MOVE       4 2 0
+    15 CALL       3 2 1
+    16 RETURN     2 2 1
+    17 RETURN     2 1 1
+  k0 = "version"
+  k1 = "1.0"
+  k2 = "greet"
+  k3 = "count"
+  k4 = "table"
+  k5 = "freeze"
+  u0 = _ENV (stack 0 kind 0)
+function main.0 (lines 2-4, 1 params, 3 slots, 0 upvalues)
+     1 LOADK      1 0
+     2 MOVE       2 0 0
+     3 CONCAT     1 2 0
+     4 RETURN1    1 2 0
+     5 RETURN0    1 1 0
+  k0 = "hi "

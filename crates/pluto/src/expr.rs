@@ -2320,6 +2320,25 @@ impl Parser<'_> {
         Ok((pc, cc))
     }
 
+    pub fn new_symbol_table(&mut self, v: &mut ExpDesc, symbols: &[StrId]) -> Result<()> {
+        let (pc, mut cc) = self.new_table_cons(v)?;
+        for &symbol in symbols {
+            let reg = self.fs_ref().freereg;
+            let mut key = ExpDesc::string(symbol);
+            let mut value = ExpDesc::default();
+            self.build_var(symbol, &mut value, false)?;
+            self.exp2val(&mut key)?;
+            cc.nh += 1;
+            let mut tab = cc.t;
+            self.indexed(&mut tab, &mut key)?;
+            self.store_var(&tab, &mut value)?;
+            self.fs().freereg = reg;
+        }
+        self.last_list_field(&mut cc)?;
+        self.set_table_size(pc, v.reg(), cc.na, cc.nh);
+        Ok(())
+    }
+
     fn new_list_table(&mut self, v: &mut ExpDesc, items: Vec<ExpDesc>) -> Result<()> {
         let (pc, mut cc) = self.new_table_cons(v)?;
         for item in items {

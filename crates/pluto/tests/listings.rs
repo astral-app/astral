@@ -92,3 +92,10 @@ fn named_arguments() {
         "local function area(width, height, depth)\n  return width * height * (depth or 1)\nend\nlocal a = area(height = 2, width = 3)\nlocal b = area(4, depth = 5, height = 6)\nreturn a, b"
     ));
 }
+
+#[test]
+fn exports() {
+    insta::assert_snapshot!(listing(
+        "export version = \"1.0\"\nexport function greet(name)\n  return \"hi \" .. name\nend\nexport count, total = 1, 2"
+    ));
+}
