@@ -7,9 +7,6 @@ use crate::value::{Closure, Value};
 use crate::vm::{self as arith, Vm, number_order, quick_arith};
 
 pub(crate) struct Ctx {
-    regs: Cell<*mut Value>,
-    code: Cell<*const u32>,
-    length: Cell<usize>,
     proto: Cell<*const Proto>,
     closure: Cell<*const Closure>,
     base: Cell<usize>,
@@ -20,9 +17,6 @@ pub(crate) struct Ctx {
 impl Ctx {
     pub(crate) fn new(stop: usize) -> Ctx {
         Ctx {
-            regs: Cell::new(std::ptr::null_mut()),
-            code: Cell::new(std::ptr::null()),
-            length: Cell::new(0),
             proto: Cell::new(std::ptr::null()),
             closure: Cell::new(std::ptr::null()),
             base: Cell::new(0),
@@ -32,22 +26,30 @@ impl Ctx {
     }
 
     #[inline(always)]
-    pub(crate) fn reload(&self, vm: &mut Vm) -> usize {
+    fn reload(&self, vm: &mut Vm) -> (usize, Pins) {
         let (closure, base, pc) = vm.frame_view();
-        self.enter(vm, closure, base);
-        pc
+        (pc, self.enter(vm, closure, base))
     }
 
     #[inline(always)]
-    fn enter(&self, vm: &mut Vm, closure: *const Closure, base: usize) {
+    fn enter(&self, vm: &mut Vm, closure: *const Closure, base: usize) -> Pins {
         let proto: &Proto = unsafe { &(*closure).proto };
-        self.regs.set(unsafe { vm.stack.as_mut_ptr().add(base) });
-        self.code.set(proto.code.as_ptr());
-        self.length.set(proto.code.len());
         self.proto.set(proto);
         self.closure.set(closure);
         self.base.set(base);
+        Pins {
+            regs: unsafe { vm.stack.as_mut_ptr().add(base) },
+            code: proto.code.as_ptr(),
+            length: proto.code.len(),
+        }
     }
+}
+
+#[derive(Clone, Copy)]
+struct Pins {
+    regs: *mut Value,
+    code: *const u32,
+    length: usize,
 }
 
 type Handler = fn(&mut Vm, &Ctx, *mut Value, *const u32, usize, u32, usize) -> usize;
@@ -97,22 +99,22 @@ fn put_slow(
     pc: usize,
 ) -> usize {
     let value = unsafe { vm.spare.assume_init_read() };
-    *register(regs, vm.spare_slot) = value;
+    std::mem::replace(register(regs, vm.spare_slot), value).release();
     next!(vm, ctx, regs, code, length, pc)
 }
 
-pub(crate) fn run(vm: &mut Vm, ctx: &Ctx, pc: usize) -> usize {
-    if pc >= ctx.length.get() {
+pub(crate) fn run(vm: &mut Vm, ctx: &Ctx) -> usize {
+    let (pc, pins) = ctx.reload(vm);
+    if pc >= pins.length {
         return pc;
     }
-    let code = ctx.code.get();
-    let instruction = unsafe { *code.add(pc) };
+    let instruction = unsafe { *pins.code.add(pc) };
     HANDLERS[opcode(instruction) as usize](
         vm,
         ctx,
-        ctx.regs.get(),
-        code,
-        ctx.length.get(),
+        pins.regs,
+        pins.code,
+        pins.length,
         instruction,
         pc,
     )
@@ -1109,8 +1111,7 @@ fn op_call(
         return pc;
     }
     ctx.switched.set(true);
-    ctx.enter(vm, target, base);
-    let (regs, code, length) = (ctx.regs.get(), ctx.code.get(), ctx.length.get());
+    let Pins { regs, code, length } = ctx.enter(vm, target, base);
     next!(vm, ctx, regs, code, length, 0)
 }
 
@@ -1128,8 +1129,7 @@ fn op_return_quick(
         return pc;
     }
     ctx.switched.set(true);
-    let start = ctx.reload(vm);
-    let (regs, code, length) = (ctx.regs.get(), ctx.code.get(), ctx.length.get());
+    let (start, Pins { regs, code, length }) = ctx.reload(vm);
     next!(vm, ctx, regs, code, length, start)
 }
 

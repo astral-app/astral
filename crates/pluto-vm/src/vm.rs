@@ -1850,8 +1850,7 @@ impl Vm {
                 if !self.watched {
                     self.sync_pc(pc);
                     let ctx = crate::fast::Ctx::new(stop);
-                    let start = ctx.reload(self);
-                    pc = crate::fast::run(self, &ctx, start);
+                    pc = crate::fast::run(self, &ctx);
                     if ctx.switched.get() {
                         self.sync_pc(pc);
                         continue 'frame;

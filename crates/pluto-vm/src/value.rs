@@ -116,6 +116,23 @@ impl Value {
     }
 
     #[inline(always)]
+    pub(crate) fn release(self) {
+        match self {
+            Value::Str(text) => drop(text),
+            Value::Table(table) => drop(table),
+            Value::Lua(closure) => drop(closure),
+            Value::Native(native) => drop(native),
+            Value::Thread(thread) => drop(thread),
+            Value::Userdata(userdata) => drop(userdata),
+            Value::Nil
+            | Value::Bool(_)
+            | Value::Int(_)
+            | Value::Float(_)
+            | Value::LightUserdata(_) => {}
+        }
+    }
+
+    #[inline(always)]
     pub(crate) fn duplicate(&self) -> Value {
         if self.is_scalar() {
             let mut copy = std::mem::MaybeUninit::<Value>::uninit();
@@ -137,7 +154,7 @@ impl Value {
         if self.is_scalar() {
             unsafe { std::ptr::write(self, value) }
         } else {
-            *self = value;
+            std::mem::replace(self, value).release();
         }
     }
 
