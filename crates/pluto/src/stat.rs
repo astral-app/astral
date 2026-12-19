@@ -1,11 +1,14 @@
 use crate::code::BinOpr;
 use crate::expdesc::{ExpDesc, ExpKind};
 use crate::expr::{E_WALRUS, Prop, binopr, ch};
-use crate::func::{BlockType, LabelName, RDKCONST, RDKCTC, RDKTOCLOSE, VDKREG};
+use crate::func::{
+    BlockType, COLLECTIVE, GDKCONST, GDKREG, LabelName, RDKCONST, RDKCTC, RDKTOCLOSE, VDKREG,
+};
 use crate::lexer::*;
 use crate::opcodes::*;
 use crate::parser::{N_OVERRIDABLE, N_RESERVED, Parser};
 use crate::proto::Upvaldesc;
+use crate::strings::StrId;
 use crate::types::{MAX_TYPED_RETURNS, TDN_NOINFO, TypeHint, ValType};
 use crate::{Error, Result};
 
@@ -622,6 +625,96 @@ impl Parser<'_> {
         Ok(default)
     }
 
+    fn get_global_attribute(&mut self, default: u8) -> Result<u8> {
+        match self.get_var_attribute(default)? {
+            RDKTOCLOSE => Err(self.syntax_error("global variables cannot be to-be-closed")),
+            RDKCONST => Ok(GDKCONST),
+            kind => Ok(kind),
+        }
+    }
+
+    fn check_global(&mut self, varname: StrId, line: i32) -> Result<()> {
+        let mut var = ExpDesc::default();
+        self.build_global(varname, &mut var)?;
+        let k = var.ind_keystr();
+        self.exp2anyreg(&mut var)?;
+        self.fix_line(line);
+        let k = if k >= MAXARG_BX { 0 } else { k + 1 };
+        self.code_abx(OP_ERRNNIL, var.info(), k)?;
+        self.fix_line(line);
+        self.free_exp(&var);
+        Ok(())
+    }
+
+    fn init_global(&mut self, nvars: i32, firstidx: i32, n: i32, line: i32) -> Result<()> {
+        if n == nvars {
+            let mut e = ExpDesc::default();
+            let nexps = self.explist(&mut e, None)?;
+            return self.adjust_assign(nvars, nexps, &mut e);
+        }
+        let varname = self.local_vardesc(firstidx + n).name;
+        let mut var = ExpDesc::default();
+        self.build_global(varname, &mut var)?;
+        self.init_global(nvars, firstidx, n + 1, line)?;
+        self.check_global(varname, line)?;
+        self.store_var_top(&var)
+    }
+
+    fn global_names(&mut self, defkind: u8) -> Result<()> {
+        let mut nvars = 0;
+        let mut lastidx;
+        loop {
+            let vname = self.str_checkname(0)?;
+            let kind = self.get_global_attribute(defkind)?;
+            lastidx = self.new_varkind(vname, kind, None, false);
+            nvars += 1;
+            if !self.testnext(ch(b',')) {
+                break;
+            }
+        }
+        if self.testnext(ch(b'=')) {
+            let line = self.line_number();
+            self.init_global(nvars, lastidx - nvars + 1, 0, line)?;
+        }
+        let fs = self.fs();
+        fs.nactvar = (i32::from(fs.nactvar) + nvars) as _;
+        Ok(())
+    }
+
+    fn globalstat(&mut self) -> Result<()> {
+        let defkind = self.get_global_attribute(GDKREG)?;
+        if !self.testnext(ch(b'*')) {
+            return self.global_names(defkind);
+        }
+        self.new_varkind(COLLECTIVE, defkind, None, false);
+        self.fs().nactvar += 1;
+        Ok(())
+    }
+
+    fn globalfunc(&mut self, line: i32) -> Result<()> {
+        let fname = self.str_checkname(0)?;
+        self.new_varkind(fname, GDKREG, None, false);
+        self.fs().nactvar += 1;
+        let mut var = ExpDesc::default();
+        self.build_var(fname, &mut var, false)?;
+        let mut b = ExpDesc::default();
+        let body_line = self.line_number();
+        self.body(&mut b, 0, body_line, None)?;
+        self.check_global(fname, line)?;
+        self.store_var(&var, &mut b)?;
+        self.fix_line(line);
+        Ok(())
+    }
+
+    fn globalstatfunc(&mut self, line: i32) -> Result<()> {
+        self.next();
+        if self.testnext(TK_FUNCTION) {
+            self.globalfunc(line)
+        } else {
+            self.globalstat()
+        }
+    }
+
     fn check_to_close(&mut self, level: i32) -> Result<()> {
         if level != -1 {
             self.mark_to_be_closed();
@@ -877,7 +970,7 @@ impl Parser<'_> {
                 }
             }
             TK_EXPORT | TK_PEXPORT => return Err(Error::Unsupported("export")),
-            TK_GLOBAL => return Err(Error::Unsupported("global")),
+            TK_GLOBAL => self.globalstatfunc(line)?,
             TK_DBCOLON => {
                 self.next();
                 let name = self.str_checkname(N_RESERVED)?;
@@ -905,7 +998,7 @@ impl Parser<'_> {
                 if self.t.str() == Some(self.glbn)
                     && matches!(self.lookahead(), t if t == ch(b'<') || t == TK_NAME || t == ch(b'*') || t == TK_FUNCTION) =>
             {
-                return Err(Error::Unsupported("global"));
+                self.globalstatfunc(line)?;
             }
             _ => self.exprstat()?,
         }

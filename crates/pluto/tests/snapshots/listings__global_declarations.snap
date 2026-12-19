@@ -1,0 +1,36 @@
+---
+source: crates/pluto/tests/listings.rs
+expression: "listing(\"global <const> print\\nglobal counter, total = 0, 10\\nglobal function bump() counter = counter + 1 end\\nreturn total % -3.0\")"
+---
+function main (lines 0-0, 0 params, 3 slots, 1 upvalues, vararg)
+     1 VARARGPREP 0 0 0
+     2 LOADI      0 0
+     3 LOADI      1 10
+     4 GETTABUP   2 0 1
+     5 ERRNNIL    2 2
+     6 SETTABUP   0 1 1
+     7 GETTABUP   1 0 0
+     8 ERRNNIL    1 1
+     9 SETTABUP   0 0 0
+    10 CLOSURE    0 0
+    11 GETTABUP   1 0 2
+    12 ERRNNIL    1 3
+    13 SETTABUP   0 2 0
+    14 GETTABUP   0 0 1
+    15 MODK       0 0 3
+    16 MMBINK     0 3 11
+    17 RETURN     0 2 1
+    18 RETURN     0 1 1
+  k0 = "counter"
+  k1 = "total"
+  k2 = "bump"
+  k3 = -3.0
+  u0 = _ENV (stack 0 kind 0)
+function main.0 (lines 3-3, 0 params, 2 slots, 1 upvalues)
+     1 GETTABUP   0 0 0
+     2 ADDI       0 0 128
+     3 MMBINI     0 128 8
+     4 SETTABUP   0 0 0
+     5 RETURN0    0 1 0
+  k0 = "counter"
+  u0 = _ENV (upvalue 0 kind 0)

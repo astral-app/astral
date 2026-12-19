@@ -107,7 +107,7 @@ enum Mode {
 fn mode(op: u32) -> Mode {
     match op {
         1 | 2 => Mode::AsBx,
-        3 | 4 | 73..=75 | 77 | 79 => Mode::ABx,
+        3 | 4 | 73..=75 | 77 | 79 | 82 => Mode::ABx,
         19 | 78 => Mode::VAbc,
         56 => Mode::SJ,
         84 => Mode::Ax,

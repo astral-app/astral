@@ -193,6 +193,10 @@ impl ExpDesc {
         self.bytes[3] = u8::from(value);
     }
 
+    pub fn ind_keystr(&self) -> i32 {
+        self.read_i32(4)
+    }
+
     pub fn set_ind_keystr(&mut self, value: i32) {
         self.write_i32(4, value);
     }

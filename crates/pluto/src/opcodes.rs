@@ -57,6 +57,7 @@ pub const OP_SETLIST: u32 = 78;
 pub const OP_CLOSURE: u32 = 79;
 pub const OP_VARARG: u32 = 80;
 pub const OP_GETVARG: u32 = 81;
+pub const OP_ERRNNIL: u32 = 82;
 pub const OP_VARARGPREP: u32 = 83;
 pub const OP_EXTRAARG: u32 = 84;
 pub const OP_IN: u32 = 85;
