@@ -948,6 +948,14 @@ fn run_plugin_command(name: &str, data: &Value, context: &CommandContext) -> Out
 }
 
 fn command_owner(name: &str) -> Option<(*mut Plugin, c_int)> {
+    running_command_owner(name).or_else(|| {
+        (host::activate_for_command(name) > 0)
+            .then(|| running_command_owner(name))
+            .flatten()
+    })
+}
+
+fn running_command_owner(name: &str) -> Option<(*mut Plugin, c_int)> {
     host::plugins().into_iter().find_map(|plugin| {
         if !unsafe { (*plugin).running() } {
             return None;
@@ -1037,6 +1045,13 @@ pub fn command_list() -> Value {
                 "options": command.options, "plugin": plugin.identifier(),
             }));
         }
+    }
+
+    for (name, description, identifier) in host::dormant_commands() {
+        listed.push(json!({
+            "name": name, "description": description,
+            "options": [], "plugin": identifier,
+        }));
     }
 
     Value::Array(listed)

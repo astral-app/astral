@@ -2352,7 +2352,7 @@ fn activate_on_gateway_event(work: &Path) {
     plugin(
         &root,
         "typing",
-        "id = 'astral.typing-watcher'\nname = 'Typing'\nversion = '1.0'\nmain = 'main.lua'\npermissions = ['events.gateway']\nactivate_on = ['gateway:TYPING_START']\n",
+        "id = 'astral.typing-watcher'\nname = 'Typing'\nversion = '1.0'\nmain = 'main.lua'\npermissions = ['events.gateway']\nactivate_on = ['event:TYPING_START']\n",
         "astral.state.seen = {}\nastral.events.on('gateway', function(event) astral.state.seen[#astral.state.seen + 1] = event.type end, { types = { 'TYPING_START' } })\n",
     );
     start_host(&root, developer_settings(&root), None);
@@ -2368,6 +2368,44 @@ fn activate_on_gateway_event(work: &Path) {
         ),
         "1TYPING_START"
     );
+    stop_host();
+
+    let root = work.join("activate-on-command-host");
+    plugin(
+        &root,
+        "waker",
+        "id = 'astral.command-waker'\nname = 'Waker'\nversion = '1.0'\ndescription = 'Wakes on demand'\nmain = 'main.lua'\npermissions = ['commands']\nactivate_on = ['command:/wake']\n",
+        "astral.commands.register({name = 'wake', description = 'Wake', execute = function() return 'awake' end})\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+    assert!(!running("astral.command-waker"));
+    let listed = astral_core::lua::host::http::command_list();
+    assert!(listed.as_array().into_iter().flatten().any(|command| command["name"] == "wake" && command["plugin"] == "astral.command-waker"));
+    let context = astral_core::lua::host::http::CommandContext {
+        channel_id: "100000000000000003".to_owned(),
+        guild_id: None,
+    };
+    let reply = astral_core::lua::host::http::run_command("wake", &json!({}), &context);
+    assert!(running("astral.command-waker"));
+    assert!(
+        matches!(reply, Some(astral_core::lua::host::http::CommandReply::Local(ref value)) if value["content"] == "awake")
+    );
+    stop_host();
+
+    let root = work.join("activate-on-settings-host");
+    plugin(
+        &root,
+        "settings-waker",
+        "id = 'astral.settings-waker'\nname = 'Settings Waker'\nversion = '1.0'\nmain = 'main.lua'\nactivate_on = ['screen:settings']\n",
+        "astral.state.started = true\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+    assert!(!running("astral.settings-waker"));
+    assert!(astral_core::lua::host::activate_for_screen(
+        "astral.settings-waker",
+        "settings"
+    ));
+    assert!(running("astral.settings-waker"));
     stop_host();
 }
 
