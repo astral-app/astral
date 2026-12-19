@@ -244,6 +244,33 @@ impl Table {
     }
 
     #[inline(always)]
+    pub(crate) fn array_store_scalar(&mut self, index: i64, value: &Value, plain: bool) -> bool {
+        let position = (index as u64).wrapping_sub(1) as usize;
+
+        if let Some(slot) = self.array.get_mut(position) {
+            if slot.is_nil() && !plain {
+                return false;
+            }
+
+            return value.copy_scalar_into(slot);
+        }
+
+        if position == self.array.len()
+            && position < self.array.capacity()
+            && plain
+            && self.entries.is_empty()
+        {
+            unsafe {
+                std::ptr::copy_nonoverlapping(value, self.array.as_mut_ptr().add(position), 1);
+                self.array.set_len(position + 1);
+            }
+            return true;
+        }
+
+        false
+    }
+
+    #[inline(always)]
     pub(crate) fn array_set(&mut self, index: i64, value: Value) -> Result<(), Value> {
         if value.is_nil() {
             return Err(value);

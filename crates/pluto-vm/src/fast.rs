@@ -400,17 +400,17 @@ fn op_self(
 }
 
 #[inline(always)]
+fn array_value(regs: *mut Value, instruction: u32, index: i64) -> Option<Value> {
+    let Value::Table(table) = register(regs, arg_b(instruction)) else {
+        return None;
+    };
+    let table = unsafe { table.try_borrow_unguarded() }.ok()?;
+    let value = table.array_get(index)?;
+    (!value.is_nil()).then(|| value.duplicate())
+}
+
+#[inline(never)]
 fn int_get(vm: &Vm, regs: *mut Value, instruction: u32, index: i64) -> bool {
-    let object = register(regs, arg_b(instruction));
-    if let Value::Table(table) = object
-        && let Ok(table) = unsafe { table.try_borrow_unguarded() }
-        && let Some(value) = table.array_get(index)
-        && !value.is_nil()
-    {
-        let value = value.duplicate();
-        register(regs, arg_a(instruction)).store(value);
-        return true;
-    }
     int_get_slowly(vm, regs, instruction, index)
 }
 
@@ -432,10 +432,11 @@ fn op_geti(
     instruction: u32,
     pc: usize,
 ) -> usize {
-    if !int_get(vm, regs, instruction, arg_c(instruction) as i64) {
-        return pc;
+    let index = arg_c(instruction) as i64;
+    if let Some(value) = array_value(regs, instruction, index) {
+        put!(vm, ctx, regs, code, arg_a(instruction), value, pc + 1)
     }
-    next!(vm, ctx, regs, code, pc + 1)
+    become op_index_slow(vm, ctx, regs, code, instruction, pc)
 }
 
 fn op_gettable(
@@ -448,6 +449,29 @@ fn op_gettable(
 ) -> usize {
     let Value::Int(index) = *register(regs, arg_c(instruction)) else {
         return pc;
+    };
+    if let Some(value) = array_value(regs, instruction, index) {
+        put!(vm, ctx, regs, code, arg_a(instruction), value, pc + 1)
+    }
+    become op_index_slow(vm, ctx, regs, code, instruction, pc)
+}
+
+#[inline(never)]
+fn op_index_slow(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let index = if opcode(instruction) == OP_GETI {
+        arg_c(instruction) as i64
+    } else {
+        let Value::Int(index) = *register(regs, arg_c(instruction)) else {
+            return pc;
+        };
+        index
     };
     if !int_get(vm, regs, instruction, index) {
         return pc;
@@ -559,10 +583,10 @@ fn op_seti(
     instruction: u32,
     pc: usize,
 ) -> usize {
-    if !int_set(vm, ctx, regs, instruction, arg_b(instruction) as i64) {
-        return pc;
+    if array_store(vm, ctx, regs, instruction, arg_b(instruction) as i64) {
+        next!(vm, ctx, regs, code, pc + 1)
     }
-    next!(vm, ctx, regs, code, pc + 1)
+    become op_store_slow(vm, ctx, regs, code, instruction, pc)
 }
 
 fn op_settable(
@@ -575,6 +599,55 @@ fn op_settable(
 ) -> usize {
     let Value::Int(index) = *register(regs, arg_b(instruction)) else {
         return pc;
+    };
+    if array_store(vm, ctx, regs, instruction, index) {
+        next!(vm, ctx, regs, code, pc + 1)
+    }
+    become op_store_slow(vm, ctx, regs, code, instruction, pc)
+}
+
+#[inline(always)]
+fn array_store(vm: &Vm, ctx: &Ctx, regs: *mut Value, instruction: u32, index: i64) -> bool {
+    let Value::Table(table) = register(regs, arg_a(instruction)) else {
+        return false;
+    };
+    let value = if arg_k(instruction) {
+        match constant(ctx, arg_c(instruction)) {
+            Some(value) => value,
+            None => return false,
+        }
+    } else {
+        &*register(regs, arg_c(instruction))
+    };
+    if !value.is_scalar() || value.is_nil() {
+        return false;
+    }
+    let Ok(mut table) = table.try_borrow_mut() else {
+        return false;
+    };
+    let plain = match &table.meta {
+        None => true,
+        Some(_) => vm.raw_settable(&table),
+    };
+    table.array_store_scalar(index, value, plain)
+}
+
+#[inline(never)]
+fn op_store_slow(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let index = if opcode(instruction) == OP_SETI {
+        arg_b(instruction) as i64
+    } else {
+        let Value::Int(index) = *register(regs, arg_b(instruction)) else {
+            return pc;
+        };
+        index
     };
     if !int_set(vm, ctx, regs, instruction, index) {
         return pc;
