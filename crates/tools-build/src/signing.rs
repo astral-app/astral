@@ -572,11 +572,11 @@ pub fn verify_catalog(key: &VerifyingKey) -> Result<(), String> {
     let index = std::fs::read(repo::path(&[repo::CATALOG])).map_err(|error| error.to_string())?;
     let signature = repo::read(&repo::path(&["packages", "catalog", "index.toml.sig"]))?;
 
-    if verify(key, &index, &signature) {
-        Ok(())
-    } else {
-        Err("stale or invalid catalog signature (run astral sign)".into())
+    if !verify(key, &index, &signature) {
+        return Err("stale or invalid catalog signature (run astral sign)".into());
     }
+
+    crate::transparency::verify_current()
 }
 
 fn default_signing_key() -> String {
@@ -645,6 +645,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     }
 
     crate::readme::regenerate()?;
+    crate::transparency::record()?;
     let index = std::fs::read(repo::path(&[repo::CATALOG])).map_err(|error| error.to_string())?;
     let signature = STANDARD.encode(key.sign(&index).to_bytes());
 

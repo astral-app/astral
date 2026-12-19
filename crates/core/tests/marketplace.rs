@@ -6,7 +6,7 @@ use std::time::Duration;
 use astral_core::plugins::marketplace::{
     astral_marketplace_catalog, astral_marketplace_configure, astral_marketplace_install,
     astral_marketplace_install_status, astral_marketplace_refresh, astral_marketplace_state,
-    astral_marketplace_stop_list_reason,
+    astral_marketplace_stop_list_reason, catalog_sequence,
 };
 
 use astral_core::settings::store::{astral_settings_open, astral_settings_set};
@@ -383,4 +383,13 @@ fn catalog_entries_name_the_apis_they_use_and_provide() {
     assert!(!provides_api(&provider, "format@2"));
     assert_eq!(api_uses(&consumer), vec!["format@1.1", "other@2"]);
     assert!(api_uses(&provider).is_empty());
+}
+
+#[test]
+fn catalogs_are_ordered_by_their_signed_sequence() {
+    assert_eq!(
+        catalog_sequence(&serde_json::json!({"astral": {"sequence": 7}})),
+        7
+    );
+    assert_eq!(catalog_sequence(&serde_json::json!({"astral": {}})), 0);
 }
