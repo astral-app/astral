@@ -27,12 +27,17 @@ export function keepRecent(recent: RecentFrame[], added: RecentFrame): RecentFra
  * @param entries Core's recorded activity.
  * @returns The calls.
  */
-export function callsOfFrame(recent: RecentFrame[], index: number, entries: ActivityEntry[]): ApiCall[] {
+export function callsOfFrame(
+	recent: RecentFrame[],
+	index: number,
+	entries: ActivityEntry[],
+): ApiCall[] {
 	const through = recent[index]?.frame.activity ?? 0;
 	const after = index > 0 ? (recent[index - 1]?.frame.activity ?? 0) : through;
 
 	return entries.filter(
-		(entry): entry is ApiCall => entry.kind === 'call' && entry.id > after && entry.id <= through,
+		(entry): entry is ApiCall =>
+			entry.kind === 'call' && entry.id > after && entry.id <= through,
 	);
 }
 

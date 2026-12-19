@@ -14,33 +14,151 @@ const SUGGESTION_BAR = 44;
 const KEYBOARD_HEIGHTS: Record<PhonePlatform, number> = { ios: 336, android: 316 };
 
 const WORDS = [
-	'the', 'to', 'and', 'you', 'that', 'it', 'is', 'for', 'this', 'with', 'what', 'have', 'just', 'but',
-	'not', 'are', 'was', 'can', 'like', 'know', 'do', 'so', 'if', 'they', 'get', 'how', 'about', 'when',
-	'think', 'there', 'would', 'one', 'good', 'all', 'yeah', 'thanks', 'thank', 'time', 'going', 'want',
-	'really', 'right', 'now', 'here', 'people', 'server', 'channel', 'message', 'discord', 'plugin',
-	'please', 'maybe', 'sure', 'today', 'tomorrow', 'tonight', 'though', 'through', 'thought', 'which',
-	'where', 'why', 'who', 'will', 'work', 'working', 'works', 'well', 'were', 'what\'s', 'with', 'without',
-	'hello', 'hey', 'help', 'have', 'having', 'got', 'great', 'game', 'gonna', 'later', 'last', 'let',
-	'lol', 'look', 'love', 'make', 'more', 'much', 'need', 'new', 'nice', 'night', 'okay', 'only',
-	'other', 'over', 'play', 'probably', 'said', 'same', 'see', 'send', 'should', 'some', 'something',
-	'still', 'stuff', 'test', 'testing', 'than', 'then', 'them', 'these', 'thing', 'things', 'try',
-	'update', 'very', 'wait', 'way', 'week', 'weekend', 'your', 'you\'re', 'awesome', 'actually', 'again',
+	'the',
+	'to',
+	'and',
+	'you',
+	'that',
+	'it',
+	'is',
+	'for',
+	'this',
+	'with',
+	'what',
+	'have',
+	'just',
+	'but',
+	'not',
+	'are',
+	'was',
+	'can',
+	'like',
+	'know',
+	'do',
+	'so',
+	'if',
+	'they',
+	'get',
+	'how',
+	'about',
+	'when',
+	'think',
+	'there',
+	'would',
+	'one',
+	'good',
+	'all',
+	'yeah',
+	'thanks',
+	'thank',
+	'time',
+	'going',
+	'want',
+	'really',
+	'right',
+	'now',
+	'here',
+	'people',
+	'server',
+	'channel',
+	'message',
+	'discord',
+	'plugin',
+	'please',
+	'maybe',
+	'sure',
+	'today',
+	'tomorrow',
+	'tonight',
+	'though',
+	'through',
+	'thought',
+	'which',
+	'where',
+	'why',
+	'who',
+	'will',
+	'work',
+	'working',
+	'works',
+	'well',
+	'were',
+	"what's",
+	'with',
+	'without',
+	'hello',
+	'hey',
+	'help',
+	'have',
+	'having',
+	'got',
+	'great',
+	'game',
+	'gonna',
+	'later',
+	'last',
+	'let',
+	'lol',
+	'look',
+	'love',
+	'make',
+	'more',
+	'much',
+	'need',
+	'new',
+	'nice',
+	'night',
+	'okay',
+	'only',
+	'other',
+	'over',
+	'play',
+	'probably',
+	'said',
+	'same',
+	'see',
+	'send',
+	'should',
+	'some',
+	'something',
+	'still',
+	'stuff',
+	'test',
+	'testing',
+	'than',
+	'then',
+	'them',
+	'these',
+	'thing',
+	'things',
+	'try',
+	'update',
+	'very',
+	'wait',
+	'way',
+	'week',
+	'weekend',
+	'your',
+	"you're",
+	'awesome',
+	'actually',
+	'again',
 ];
 
 const CORRECTIONS: Record<string, string> = {
 	teh: 'the',
-	dont: 'don\'t',
-	cant: 'can\'t',
-	wont: 'won\'t',
-	im: 'I\'m',
-	ive: 'I\'ve',
+	dont: "don't",
+	cant: "can't",
+	wont: "won't",
+	im: "I'm",
+	ive: "I've",
 	i: 'I',
-	youre: 'you\'re',
-	thats: 'that\'s',
-	whats: 'what\'s',
-	doesnt: 'doesn\'t',
-	didnt: 'didn\'t',
-	isnt: 'isn\'t',
+	youre: "you're",
+	thats: "that's",
+	whats: "what's",
+	doesnt: "doesn't",
+	didnt: "didn't",
+	isnt: "isn't",
 	recieve: 'receive',
 	definately: 'definitely',
 	seperate: 'separate',
@@ -50,27 +168,81 @@ const CORRECTIONS: Record<string, string> = {
 };
 
 export const EMOJI = [
-	'😂', '❤️', '🤣', '👍', '😭', '🙏', '😘', '🥰', '😍', '😊', '🎉', '😁', '💕', '🥺', '😅', '🔥',
-	'☺️', '🤦', '♥️', '🤷', '🙄', '😆', '🤗', '😉', '🎂', '🤔', '👏', '🙂', '😳', '🥳', '😎', '👌',
-	'💜', '😔', '💪', '✨', '💖', '👀', '😋', '😏', '😢', '👉', '💗', '😩', '💯', '🌹', '💞', '🎈',
+	'😂',
+	'❤️',
+	'🤣',
+	'👍',
+	'😭',
+	'🙏',
+	'😘',
+	'🥰',
+	'😍',
+	'😊',
+	'🎉',
+	'😁',
+	'💕',
+	'🥺',
+	'😅',
+	'🔥',
+	'☺️',
+	'🤦',
+	'♥️',
+	'🤷',
+	'🙄',
+	'😆',
+	'🤗',
+	'😉',
+	'🎂',
+	'🤔',
+	'👏',
+	'🙂',
+	'😳',
+	'🥳',
+	'😎',
+	'👌',
+	'💜',
+	'😔',
+	'💪',
+	'✨',
+	'💖',
+	'👀',
+	'😋',
+	'😏',
+	'😢',
+	'👉',
+	'💗',
+	'😩',
+	'💯',
+	'🌹',
+	'💞',
+	'🎈',
 ];
 
 const IOS_LETTERS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
-const IOS_NUMBERS = ['1234567890', '-/:;()$&@"', '.,?!\''];
+const IOS_NUMBERS = ['1234567890', '-/:;()$&@"', ".,?!'"];
 const ANDROID_NUMBERS = ['1234567890', '@#$_&-+()/', '*"\':;!?'];
 
 const char = (value: string): Key => ({ kind: 'char', label: value, value, width: 1 });
-const special = (kind: KeyKind, label: string, width: number, value = ''): Key => ({ kind, label, value, width });
+const special = (kind: KeyKind, label: string, width: number, value = ''): Key => ({
+	kind,
+	label,
+	value,
+	width,
+});
 
 function middleRows(rows: string[], layer: KeyboardLayer): Key[][] {
 	const [first, second, third] = rows.map((row) => [...row].map(char));
-	const shiftKey = layer === 'letters' ? special('shift', '⇧', 1.4) : special('layer', '#+=', 1.4, 'letters');
+	const shiftKey =
+		layer === 'letters' ? special('shift', '⇧', 1.4) : special('layer', '#+=', 1.4, 'letters');
 
 	return [first, second, [shiftKey, ...third, special('delete', '⌫', 1.4)]];
 }
 
 function bottomRow(platform: PhonePlatform, layer: KeyboardLayer): Key[] {
-	const switcher = layer === 'letters' ? special('layer', platform === 'ios' ? '123' : '?123', 1.4, 'numbers') : special('layer', 'ABC', 1.4, 'letters');
+	const switcher =
+		layer === 'letters'
+			? special('layer', platform === 'ios' ? '123' : '?123', 1.4, 'numbers')
+			: special('layer', 'ABC', 1.4, 'letters');
 	const emoji = special('layer', '☺', 1.2, 'emoji');
 	const returnKey = special('return', platform === 'ios' ? 'return' : '↵', 2);
 
@@ -87,10 +259,17 @@ function bottomRow(platform: PhonePlatform, layer: KeyboardLayer): Key[] {
  */
 export function keyRows(platform: PhonePlatform, layer: KeyboardLayer): Key[][] {
 	if (layer === 'emoji') {
-		return [[special('layer', 'ABC', 1.4, 'letters'), special('space', 'space', 5), special('delete', '⌫', 1.4)]];
+		return [
+			[
+				special('layer', 'ABC', 1.4, 'letters'),
+				special('space', 'space', 5),
+				special('delete', '⌫', 1.4),
+			],
+		];
 	}
 
-	const rows = layer === 'letters' ? IOS_LETTERS : platform === 'ios' ? IOS_NUMBERS : ANDROID_NUMBERS;
+	const rows =
+		layer === 'letters' ? IOS_LETTERS : platform === 'ios' ? IOS_NUMBERS : ANDROID_NUMBERS;
 
 	return [...middleRows(rows, layer), bottomRow(platform, layer)];
 }
@@ -133,7 +312,9 @@ export function deleteBack(value: string, start: number, end: number): Edited {
 		return { value: value.slice(0, start) + value.slice(end), caret: start };
 	}
 
-	const before = [...new Intl.Segmenter().segment(value.slice(0, start))].map(({ segment }) => segment);
+	const before = [...new Intl.Segmenter().segment(value.slice(0, start))].map(
+		({ segment }) => segment,
+	);
 	const kept = before.slice(0, -1).join('');
 
 	return { value: kept + value.slice(start), caret: kept.length };
@@ -149,7 +330,9 @@ export function wordBefore(before: string): string {
 }
 
 function matchCase(word: string, typed: string): string {
-	return typed[0] && typed[0] === typed[0].toUpperCase() ? word[0].toUpperCase() + word.slice(1) : word;
+	return typed[0] && typed[0] === typed[0].toUpperCase()
+		? word[0].toUpperCase() + word.slice(1)
+		: word;
 }
 
 /**
@@ -172,17 +355,22 @@ export function suggestions(before: string): Suggestion[] {
 	const typed = wordBefore(before);
 
 	if (!typed) {
-		const starters = before.trim() === '' || /[.!?]\s*$/.test(before) ? ['I', 'The', 'I\'m'] : ['I', 'the', 'and'];
+		const starters =
+			before.trim() === '' || /[.!?]\s*$/.test(before)
+				? ['I', 'The', "I'm"]
+				: ['I', 'the', 'and'];
 
 		return starters.map((word, index) => ({ label: word, word, best: index === 1 }));
 	}
 
 	const lower = typed.toLowerCase();
 	const fix = corrected(typed);
-	const completions = WORDS.filter((word) => word.startsWith(lower) && word !== lower).map((word) =>
-		matchCase(word, typed),
+	const completions = WORDS.filter((word) => word.startsWith(lower) && word !== lower).map(
+		(word) => matchCase(word, typed),
 	);
-	const guesses = [...new Set([fix, ...completions].filter((word): word is string => Boolean(word)))];
+	const guesses = [
+		...new Set([fix, ...completions].filter((word): word is string => Boolean(word))),
+	];
 
 	return [
 		{ label: `“${typed}”`, word: typed, best: guesses.length === 0 },

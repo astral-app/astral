@@ -42,7 +42,9 @@ function sparkline(samples: MemorySample[]): string {
 }
 
 function tableLabel(table: HeapSnapshot['tables'][number]): string {
-	return table.count > 1 ? `${table.count} tables, ${table.entries} entries` : `${table.entries} entries`;
+	return table.count > 1
+		? `${table.count} tables, ${table.entries} entries`
+		: `${table.entries} entries`;
 }
 
 function byPlugin(samples: MemorySample[]): [string, MemorySample[]][] {

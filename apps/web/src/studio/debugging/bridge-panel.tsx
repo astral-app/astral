@@ -17,7 +17,11 @@ import { type DrawnNode, drawnNodes, renderOps } from './render-ops';
 const REFRESH_MS = 500;
 const CHANNELS: { channel: BridgeChannel; label: string; hint: string }[] = [
 	{ channel: 'invoke', label: 'invoke', hint: 'What the renderer told the phone' },
-	{ channel: 'applyOps', label: 'applyOps', hint: 'The nodes each frame created, changed or removed' },
+	{
+		channel: 'applyOps',
+		label: 'applyOps',
+		hint: 'The nodes each frame created, changed or removed',
+	},
 	{ channel: 'platform', label: 'platform', hint: 'What core asked of the platform side' },
 ];
 
@@ -62,7 +66,12 @@ export function BridgePanel(props: { session: Session }) {
 
 		if (fresh.length > 0) {
 			lastCall = fresh.at(-1)?.id ?? lastCall;
-			setEntries((kept) => keepEntries(kept, fresh.map((call) => platformEntry(call, Date.now()))));
+			setEntries((kept) =>
+				keepEntries(
+					kept,
+					fresh.map((call) => platformEntry(call, Date.now())),
+				),
+			);
 		}
 	}
 
@@ -125,7 +134,9 @@ export function BridgePanel(props: { session: Session }) {
 			>
 				{(entry) => (
 					<div class='timeline-entry'>
-						<span class={['timeline-kind', `bridge-${entry().channel}`]}>{entry().channel}</span>
+						<span class={['timeline-kind', `bridge-${entry().channel}`]}>
+							{entry().channel}
+						</span>
 						<code class='bridge-detail'>
 							{entry().title}
 							{entry().detail ? `\n${entry().detail}` : ''}

@@ -376,7 +376,10 @@ export class PhoneControl {
 	 * @returns Its answer.
 	 */
 	async instrument<T>(command: 'start' | 'stop' | 'heap', plugin?: string): Promise<T> {
-		const { body } = await this.phone.dev('POST', '/instrument', { command, plugin: plugin ?? '' });
+		const { body } = await this.phone.dev('POST', '/instrument', {
+			command,
+			plugin: plugin ?? '',
+		});
 
 		return body as T;
 	}

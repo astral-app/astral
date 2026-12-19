@@ -22,7 +22,9 @@ function nodeLabel(node: ScreenNode): string {
 }
 
 function propTexts(props: Record<string, JsonValue>): Record<string, string> {
-	return Object.fromEntries(Object.entries(props).map(([name, value]) => [name, JSON.stringify(value)]));
+	return Object.fromEntries(
+		Object.entries(props).map(([name, value]) => [name, JSON.stringify(value)]),
+	);
 }
 
 /**
@@ -35,7 +37,11 @@ export function drawnNodes(tree: ScreenNode): Map<number, DrawnNode> {
 	const waiting = [tree];
 
 	for (let node = waiting.pop(); node; node = waiting.pop()) {
-		nodes.set(node.id, { kind: node.kind, label: nodeLabel(node), props: propTexts(node.props) });
+		nodes.set(node.id, {
+			kind: node.kind,
+			label: nodeLabel(node),
+			props: propTexts(node.props),
+		});
 		waiting.push(...node.children);
 	}
 
@@ -54,7 +60,10 @@ function changedProps(before: DrawnNode, after: DrawnNode): string[] {
  * @param after The nodes drawn now.
  * @returns Created, updated and removed nodes.
  */
-export function renderOps(before: Map<number, DrawnNode>, after: Map<number, DrawnNode>): RenderOp[] {
+export function renderOps(
+	before: Map<number, DrawnNode>,
+	after: Map<number, DrawnNode>,
+): RenderOp[] {
 	const ops: RenderOp[] = [];
 
 	for (const [node, drawn] of after) {

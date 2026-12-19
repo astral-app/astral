@@ -182,7 +182,11 @@ export function HistoryPanel(props: { session: Session; title: string }) {
 					<div class='history-moment chosen'>
 						<For
 							each={scrubbedCalls()}
-							fallback={<div class='timeline-entry console-muted'>No Lua calls in this frame.</div>}
+							fallback={
+								<div class='timeline-entry console-muted'>
+									No Lua calls in this frame.
+								</div>
+							}
 						>
 							{(call) => (
 								<div class='timeline-entry'>
