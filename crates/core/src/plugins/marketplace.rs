@@ -479,7 +479,7 @@ fn catalog_value(contents: &[u8]) -> Option<Value> {
     };
 
     let entries = |name: &str| {
-        Value::Array(
+        let mut listed = Value::Array(
             parsed
                 .get(name)
                 .and_then(Value::as_array)
@@ -492,7 +492,9 @@ fn catalog_value(contents: &[u8]) -> Option<Value> {
                 })
                 .cloned()
                 .collect(),
-        )
+        );
+        super::compatible::mark_withdrawn(&mut listed, &parsed);
+        listed
     };
 
     let mut result = Map::new();
