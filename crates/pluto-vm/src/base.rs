@@ -3,7 +3,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::table::Table;
-use crate::value::{Value, number_text, parse_number};
+use crate::value::{FALLBACK, Value, number_text, parse_number};
 use crate::vm::{Error, Status, Vm, display};
 
 pub fn argument(arguments: &[Value], index: usize) -> Value {
@@ -156,6 +156,60 @@ fn tostring(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
         return Err(bad_argument(0, "tostring", "value expected"));
     }
     Ok(vec![vm.tostring(&arguments[0])?])
+}
+
+fn tostring_quick(vm: &mut Vm, base: usize, count: usize) -> Result<usize, Error> {
+    let text = match vm.quick_argument(base, count, 0) {
+        Some(Value::Str(_)) => return Ok(1),
+        Some(value @ (Value::Int(_) | Value::Float(_))) => Value::str(&number_text(value)),
+        _ => return Ok(FALLBACK),
+    };
+    vm.quick_put(base, text)?;
+    Ok(1)
+}
+
+fn next_quick(vm: &mut Vm, base: usize, count: usize) -> Result<usize, Error> {
+    let Some(Value::Table(table)) = vm.quick_argument(base, count, 0) else {
+        return Ok(FALLBACK);
+    };
+    let key = vm.quick_argument(base, count, 1).cloned().unwrap_or_default();
+    let Ok(entry) = table.borrow().next(&key) else {
+        return Ok(FALLBACK);
+    };
+    match entry {
+        Some((key, value)) => {
+            vm.quick_put(base, key)?;
+            vm.quick_put(base + 1, value)?;
+            Ok(2)
+        }
+        None => {
+            vm.quick_put(base, Value::Nil)?;
+            Ok(1)
+        }
+    }
+}
+
+fn ipairs_step_quick(vm: &mut Vm, base: usize, count: usize) -> Result<usize, Error> {
+    let (Some(Value::Table(table)), Some(Value::Int(index))) = (
+        vm.quick_argument(base, count, 0),
+        vm.quick_argument(base, count, 1),
+    ) else {
+        return Ok(FALLBACK);
+    };
+    let index = index.wrapping_add(1);
+    let table = table.borrow();
+    if table.meta.is_some() {
+        return Ok(FALLBACK);
+    }
+    let value = table.get_int(index);
+    drop(table);
+    if value.is_nil() {
+        vm.quick_put(base, Value::Nil)?;
+        return Ok(1);
+    }
+    vm.quick_put(base, Value::Int(index))?;
+    vm.quick_put(base + 1, value)?;
+    Ok(2)
 }
 
 fn kind(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
@@ -598,9 +652,12 @@ pub fn install(vm: &mut Vm) {
     let functions: Vec<(&'static str, Value)> = vec![
         ("print", Value::native("print", print)),
         ("tonumber", Value::native("tonumber", tonumber)),
-        ("tostring", Value::native("tostring", tostring)),
+        (
+            "tostring",
+            Value::native_with_quick("tostring", tostring, tostring_quick),
+        ),
         ("type", Value::native("type", kind)),
-        ("next", Value::native("next", next)),
+        ("next", Value::native_with_quick("next", next, next_quick)),
         ("pairs", Value::native("pairs", pairs)),
         ("select", Value::native("select", select)),
         ("error", Value::native("error", error)),
@@ -622,7 +679,7 @@ pub fn install(vm: &mut Vm) {
         vm.set_global(name, value);
     }
 
-    let step = Value::native("ipairs_step", ipairs_step);
+    let step = Value::native_with_quick("ipairs_step", ipairs_step, ipairs_step_quick);
     vm.set_global(
         "ipairs",
         Value::native("ipairs", move |_, arguments| {

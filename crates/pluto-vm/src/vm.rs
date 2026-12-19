@@ -6,7 +6,9 @@ use crate::load::{PF_VATAB, Proto};
 use crate::op::*;
 use crate::stack::Stack;
 use crate::table::Table;
-use crate::value::{Closure, TableRef, Upvalue, Value, float_to_int, format_float, number_text};
+use crate::value::{
+    Closure, FALLBACK, QuickFn, TableRef, Upvalue, Value, float_to_int, format_float, number_text,
+};
 
 const REGISTER_REACH: usize = 260;
 const MAX_FRAMES: usize = 200_000;
@@ -387,7 +389,7 @@ pub type Output = Box<dyn FnMut(&[u8])>;
 
 pub struct Vm {
     pub globals: TableRef,
-    index_key: (Value, u64),
+    pub(crate) index_key: (Value, u64),
     newindex_key: (Value, u64),
     len_key: (Value, u64),
     interner: crate::load::Interner,
@@ -799,6 +801,55 @@ impl Vm {
             values.clear();
             self.recycled.push(values);
         }
+    }
+
+    pub(crate) fn quick_argument(&self, base: usize, count: usize, index: usize) -> Option<&Value> {
+        if index < count {
+            self.stack.get(base + index)
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn quick_put(&mut self, at: usize, value: Value) -> Result<(), Error> {
+        self.ensure_stack(at + 1)?;
+        self.stack[at].store(value);
+        Ok(())
+    }
+
+    fn call_quick(
+        &mut self,
+        quick: QuickFn,
+        base: usize,
+        count: usize,
+        destination: usize,
+        wanted: i32,
+    ) -> bool {
+        let Ok(produced) = quick(self, base, count) else {
+            return false;
+        };
+        if produced == FALLBACK {
+            return false;
+        }
+        let kept = if wanted < 0 { produced } else { wanted as usize };
+        if self.ensure_stack(destination.max(base) + kept.max(produced) + 1).is_err() {
+            return false;
+        }
+        for offset in 0..kept {
+            let value = if offset < produced {
+                std::mem::take(&mut self.stack[base + offset])
+            } else {
+                Value::Nil
+            };
+            self.stack[destination + offset].store(value);
+        }
+        for offset in kept..produced {
+            self.stack[base + offset].store(Value::Nil);
+        }
+        if wanted < 0 {
+            self.top = destination + kept;
+        }
+        true
     }
 
     fn arguments_from(&mut self, start: usize, count: usize) -> Vec<Value> {
@@ -2563,6 +2614,12 @@ impl Vm {
                                 }
                             }
 
+                            if let Some(quick) = native.quick
+                                && self.call_quick(quick, ra + 1, count, ra, wanted)
+                            {
+                                continue;
+                            }
+
                             let arguments = self.arguments_from(ra + 1, count);
                             self.native_depth += 1;
                             let saved = std::mem::replace(&mut self.called_from_native, false);
@@ -2747,6 +2804,13 @@ impl Vm {
                                 continue 'frame;
                             }
                             other => {
+                                if let Value::Native(native) = &other
+                                    && let Some(quick) = native.quick
+                                    && self.call_quick(quick, ra + 4, 2, ra + 3, wanted)
+                                {
+                                    continue;
+                                }
+
                                 let arguments =
                                     vec![self.stack[ra + 4].clone(), self.stack[ra + 5].clone()];
 
@@ -3013,12 +3077,19 @@ impl Vm {
         unsafe { Rc::decrement_strong_count(Rc::into_raw(closure)) };
 
         if count == 1 {
-            let value = if has_value {
-                std::mem::take(&mut self.stack[at])
-            } else {
-                Value::Nil
-            };
-            unsafe { std::ptr::write(&mut self.stack[ret], value) };
+            if has_value && at < self.stack.len() && at != ret {
+                unsafe {
+                    let stack = self.stack.as_mut_ptr();
+                    std::ptr::copy_nonoverlapping(
+                        stack.add(at) as *const u64,
+                        stack.add(ret) as *mut u64,
+                        std::mem::size_of::<Value>() / 8,
+                    );
+                    std::ptr::write(stack.add(at), Value::Nil);
+                }
+            } else if !has_value {
+                unsafe { std::ptr::write(&mut self.stack[ret], Value::Nil) };
+            }
         }
 
         if wanted < 0 {

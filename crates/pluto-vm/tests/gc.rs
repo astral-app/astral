@@ -115,3 +115,29 @@ print(collectgarbage("count") < 2048)
 
     assert_eq!(output, "true\n");
 }
+
+#[test]
+fn copied_references_are_released_exactly_once() {
+    let output = run(r#"
+local seen = setmetatable({}, { __mode = "v" })
+do
+    local values = { {}, function() end, coroutine.create(function() end), print }
+    local copies = {}
+    for round = 1, 100 do
+        for index, value in ipairs(values) do
+            local copy = value
+            local function capture() return copy end
+            copies[index] = capture()
+            copies[index] = values[index]
+        end
+    end
+    for index, value in ipairs(values) do
+        seen[index] = value
+    end
+end
+collectgarbage()
+print(seen[1], seen[2], seen[3], seen[4] == print)
+"#);
+
+    assert_eq!(output, "nil\tnil\tnil\ttrue\n");
+}

@@ -66,12 +66,18 @@ impl Drop for Userdata {
     }
 }
 
+pub type QuickFn = fn(&mut Vm, usize, usize) -> Result<usize, Error>;
+
+pub const FALLBACK: usize = usize::MAX;
+
 pub struct Native {
     pub name: &'static str,
     pub call: Box<NativeFn>,
+    pub quick: Option<QuickFn>,
 }
 
 #[derive(Clone, Default)]
+#[repr(C, u8)]
 pub enum Value {
     #[default]
     Nil,
@@ -106,7 +112,7 @@ impl Value {
 
         let words = std::mem::size_of::<Value>() / 8;
         unsafe {
-            std::ptr::copy_nonoverlapping(
+            std::ptr::copy(
                 self as *const Value as *const u64,
                 target as *mut Value as *mut u64,
                 words,
@@ -134,18 +140,20 @@ impl Value {
 
     #[inline(always)]
     pub(crate) fn duplicate(&self) -> Value {
-        if self.is_scalar() {
-            let mut copy = std::mem::MaybeUninit::<Value>::uninit();
-            unsafe {
-                std::ptr::copy_nonoverlapping(
-                    self as *const Value as *const u64,
-                    copy.as_mut_ptr() as *mut u64,
-                    std::mem::size_of::<Value>() / 8,
-                );
-                copy.assume_init()
+        let start = self as *const Value as *const u8;
+        unsafe {
+            if !self.is_scalar() {
+                let payload = start.add(std::mem::align_of::<Value>()) as *const *mut usize;
+                let strong = *payload;
+                *strong = (*strong).wrapping_add(1);
             }
-        } else {
-            self.clone()
+            let mut copy = std::mem::MaybeUninit::<Value>::uninit();
+            std::ptr::copy_nonoverlapping(
+                start as *const u64,
+                copy.as_mut_ptr() as *mut u64,
+                std::mem::size_of::<Value>() / 8,
+            );
+            copy.assume_init()
         }
     }
 
@@ -173,6 +181,19 @@ impl Value {
         Value::Native(Rc::new(Native {
             name,
             call: Box::new(call),
+            quick: None,
+        }))
+    }
+
+    pub fn native_with_quick(
+        name: &'static str,
+        call: impl Fn(&mut Vm, Vec<Value>) -> Result<Vec<Value>, Error> + 'static,
+        quick: QuickFn,
+    ) -> Value {
+        Value::Native(Rc::new(Native {
+            name,
+            call: Box::new(call),
+            quick: Some(quick),
         }))
     }
 
