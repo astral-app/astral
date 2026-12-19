@@ -176,6 +176,16 @@ impl Table {
         self.holes = 0;
     }
 
+    pub(crate) fn visit_slots(&self, mut visit: impl FnMut(&Value, &Value)) {
+        for (index, value) in self.array.iter().enumerate() {
+            visit(&Value::Int(index as i64 + 1), value);
+        }
+
+        for (key, value) in &self.entries {
+            visit(key, value);
+        }
+    }
+
     pub fn length(&self) -> i64 {
         if !self.array.is_empty() {
             return self.array.len() as i64;

@@ -1,0 +1,117 @@
+fn run(source: &str) -> String {
+    astral_pluto_vm::run_to_string(source.as_bytes(), "=gc")
+}
+
+#[test]
+fn cycles_are_collected_and_weak_values_drop() {
+    let output = run(r#"
+local seen = setmetatable({}, { __mode = "v" })
+do
+    local a, b = {}, {}
+    a.other, b.other = b, a
+    seen[1], seen[2] = a, b
+end
+collectgarbage()
+print(seen[1] == nil, seen[2] == nil)
+"#);
+
+    assert_eq!(output, "true\ttrue\n");
+}
+
+#[test]
+fn reachable_values_survive_a_collection() {
+    let output = run(r#"
+local keep = { name = "kept" }
+keep.self = keep
+local seen = setmetatable({ keep }, { __mode = "v" })
+collectgarbage()
+print(seen[1] == keep, keep.self.name)
+"#);
+
+    assert_eq!(output, "true\tkept\n");
+}
+
+#[test]
+fn closures_that_capture_themselves_are_collected() {
+    let output = run(r#"
+local seen = setmetatable({}, { __mode = "k" })
+do
+    local recurse
+    recurse = function() return recurse end
+    seen[recurse] = true
+end
+collectgarbage()
+print(next(seen) == nil)
+"#);
+
+    assert_eq!(output, "true\n");
+}
+
+#[test]
+fn finalizers_run_once_for_unreachable_tables() {
+    let output = run(r#"
+local log = {}
+do
+    local object = setmetatable({ name = "object" }, { __gc = function(self) log[#log + 1] = self.name end })
+    object.loop = object
+end
+collectgarbage()
+collectgarbage()
+print(#log, log[1])
+local live = setmetatable({}, { __gc = function() log[#log + 1] = "live" end })
+collectgarbage()
+print(#log, live ~= nil)
+"#);
+
+    assert_eq!(output, "1\tobject\n1\ttrue\n");
+}
+
+#[test]
+fn weak_keys_are_ephemerons() {
+    let output = run(r#"
+local cache = setmetatable({}, { __mode = "k" })
+local kept = {}
+cache[kept] = { back = kept }
+do
+    local dropped = {}
+    cache[dropped] = { back = dropped }
+end
+collectgarbage()
+local count = 0
+for _ in pairs(cache) do count += 1 end
+print(count, cache[kept].back == kept)
+"#);
+
+    assert_eq!(output, "1\ttrue\n");
+}
+
+#[test]
+fn values_held_by_suspended_coroutines_survive() {
+    let output = run(r#"
+local seen = setmetatable({}, { __mode = "v" })
+local worker = coroutine.create(function()
+    local held = { "held" }
+    seen[1] = held
+    coroutine.yield()
+    return held[1]
+end)
+coroutine.resume(worker)
+collectgarbage()
+print(seen[1] ~= nil, select(2, coroutine.resume(worker)))
+"#);
+
+    assert_eq!(output, "true\theld\n");
+}
+
+#[test]
+fn automatic_collections_bound_cyclic_garbage() {
+    let output = run(r#"
+for index = 1, 200000 do
+    local node = {}
+    node.self = node
+end
+print(collectgarbage("count") < 2048)
+"#);
+
+    assert_eq!(output, "true\n");
+}

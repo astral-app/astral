@@ -315,7 +315,7 @@ fn xpcall(vm: &mut Vm, mut arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     })
 }
 
-fn setmetatable(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+fn setmetatable(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let table = check_table(&arguments, 0, "setmetatable")?;
     let meta = match argument(&arguments, 1) {
         Value::Nil => None,
@@ -329,8 +329,43 @@ fn setmetatable(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> 
         return Err(Error::message("cannot change a protected metatable"));
     }
 
+    let finalized = meta
+        .as_ref()
+        .is_some_and(|meta| !meta.borrow().get_str("__gc").is_nil());
     table.borrow_mut().meta = meta;
+    if finalized {
+        vm.heap.finalize_later(&table);
+    }
     Ok(vec![Value::Table(table)])
+}
+
+const KILOBYTE: f64 = 1024.0;
+const APPROXIMATE_OBJECT_BYTES: f64 = 64.0;
+
+fn collectgarbage(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    let option = match argument(&arguments, 0) {
+        Value::Nil => b"collect".to_vec(),
+        Value::Str(text) => text.to_vec(),
+        _ => return Err(expected(&arguments, 0, "collectgarbage", "string")),
+    };
+
+    match option.as_slice() {
+        b"collect" | b"step" => {
+            vm.collect_garbage();
+            Ok(vec![Value::Int(0)])
+        }
+        b"count" => {
+            let kilobytes = vm.heap.tracked() as f64 * APPROXIMATE_OBJECT_BYTES / KILOBYTE;
+            Ok(vec![Value::Float(kilobytes)])
+        }
+        b"isrunning" => Ok(vec![Value::Bool(true)]),
+        b"incremental" | b"generational" => Ok(vec![Value::str("incremental")]),
+        b"stop" | b"restart" => Ok(vec![Value::Int(0)]),
+        _ => Err(Error::message(format!(
+            "bad argument #1 to 'collectgarbage' (invalid option '{}')",
+            String::from_utf8_lossy(&option)
+        ))),
+    }
 }
 
 fn getmetatable(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
@@ -576,6 +611,10 @@ pub fn install(vm: &mut Vm) {
         ("error", Value::native("error", error)),
         ("assert", Value::native("assert", assert)),
         ("setmetatable", Value::native("setmetatable", setmetatable)),
+        (
+            "collectgarbage",
+            Value::native("collectgarbage", collectgarbage),
+        ),
         ("getmetatable", Value::native("getmetatable", getmetatable)),
         ("rawget", Value::native("rawget", rawget)),
         ("rawset", Value::native("rawset", rawset)),
