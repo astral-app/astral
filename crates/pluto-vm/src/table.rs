@@ -155,6 +155,18 @@ impl Table {
         }
     }
 
+    #[inline(always)]
+    pub(crate) fn find_hashed(&self, key: &Value, hash: u64) -> Option<&Value> {
+        let value = &self.entries[self.slot(key, hash)?].1;
+        (!value.is_nil()).then_some(value)
+    }
+
+    #[inline(always)]
+    pub(crate) fn find_hinted(&self, key: &Value, hash: u64, hint: &Cell<u32>) -> Option<&Value> {
+        let value = &self.entries[self.hinted_slot(key, hash, hint)?].1;
+        (!value.is_nil()).then_some(value)
+    }
+
     pub fn get_hashed(&self, key: &Value, hash: u64) -> Value {
         self.slot(key, hash)
             .map(|slot| self.entries[slot].1.clone())

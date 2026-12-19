@@ -645,29 +645,31 @@ impl Vm {
             return None;
         };
 
-        let table = table.borrow();
-        let value = table.get_hinted(key, hash, hint);
+        let table = unsafe { table.try_borrow_unguarded() }.ok()?;
 
-        if !value.is_nil() {
-            return Some(value);
+        if let Some(value) = table.find_hinted(key, hash, hint) {
+            return Some(value.duplicate());
         }
 
         let Some(meta) = &table.meta else {
             return Some(Value::Nil);
         };
 
+        let meta = unsafe { meta.try_borrow_unguarded() }.ok()?;
         let (index_name, index_hash) = &self.index_key;
-        let index = meta.borrow().get_hashed(index_name, *index_hash);
 
-        match index {
-            Value::Nil if method => None,
-            Value::Nil => Some(Value::Nil),
-            Value::Table(fallback) => {
-                let fallback = fallback.borrow();
-                let found = fallback.get_hinted(key, hash, hint);
-                (!found.is_nil() || (!method && fallback.meta.is_none())).then_some(found)
+        match meta.find_hashed(index_name, *index_hash) {
+            None if method => None,
+            None => Some(Value::Nil),
+            Some(Value::Table(fallback)) => {
+                let fallback = unsafe { fallback.try_borrow_unguarded() }.ok()?;
+
+                match fallback.find_hinted(key, hash, hint) {
+                    Some(found) => Some(found.duplicate()),
+                    None => (!method && fallback.meta.is_none()).then_some(Value::Nil),
+                }
             }
-            _ => None,
+            Some(_) => None,
         }
     }
 
