@@ -4,12 +4,7 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
-[package.metadata.cargo-machete]
-ignored = ["workspace-hack"]
-
 [lints.clippy]
 float_cmp = "allow"
 too_many_arguments = "allow"
 
-[dependencies]
-workspace-hack = { version = "0.1", path = "../workspace-hack" }
