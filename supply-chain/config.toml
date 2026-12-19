@@ -195,6 +195,10 @@ criteria = "safe-to-deploy"
 version = "1.12.2"
 criteria = "safe-to-deploy"
 
+[[exemptions.calendrical_calculations]]
+version = "0.2.4"
+criteria = "safe-to-deploy"
+
 [[exemptions.castaway]]
 version = "0.2.4"
 criteria = "safe-to-deploy"
@@ -301,6 +305,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.core-foundation]]
 version = "0.10.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.core_maths]]
+version = "0.1.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.cow-utils]]
@@ -585,6 +593,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.find-msvc-tools]]
 version = "0.1.18"
+criteria = "safe-to-deploy"
+
+[[exemptions.fixed_decimal]]
+version = "0.7.3"
 criteria = "safe-to-deploy"
 
 [[exemptions.fixedbitset]]
@@ -911,7 +923,31 @@ criteria = "safe-to-deploy"
 version = "1.22.0"
 criteria = "safe-to-deploy"
 
+[[exemptions.icu_calendar]]
+version = "2.4.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.icu_calendar_data]]
+version = "2.4.0"
+criteria = "safe-to-deploy"
+
 [[exemptions.icu_collections]]
+version = "2.4.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.icu_datetime]]
+version = "2.4.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.icu_datetime_data]]
+version = "2.4.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.icu_decimal]]
+version = "2.4.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.icu_decimal_data]]
 version = "2.4.0"
 criteria = "safe-to-deploy"
 
@@ -935,6 +971,18 @@ criteria = "safe-to-deploy"
 version = "2.4.0"
 criteria = "safe-to-deploy"
 
+[[exemptions.icu_pattern]]
+version = "0.5.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.icu_plurals]]
+version = "2.4.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.icu_plurals_data]]
+version = "2.4.0"
+criteria = "safe-to-deploy"
+
 [[exemptions.icu_properties]]
 version = "2.4.0"
 criteria = "safe-to-deploy"
@@ -952,6 +1000,14 @@ version = "2.4.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.icu_segmenter_data]]
+version = "2.4.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.icu_time]]
+version = "2.4.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.icu_time_data]]
 version = "2.4.0"
 criteria = "safe-to-deploy"
 

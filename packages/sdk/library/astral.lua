@@ -804,10 +804,21 @@ astral.i18n.locale = ""
 ---The device's preferred languages, most preferred first, as BCP 47 tags that usually carry the region, such as `en-AT`. API 0.2.0.
 ---@type string[]
 astral.i18n.languages = {}
+---A `count` value picks the key's plural form (a `[KEY]` table of `one`, `few`, `other`, ...) by the locale's CLDR rules (API 0.5.0).
 ---@param key string|integer A key from i18n/, or the integer id signing compiles a literal key to (API 0.2.0).
 ---@param values? table<string, string|number>
 ---@return string
 function astral.i18n.t(key, values) end
+---`value` grouped and punctuated for the device's preferred language, such as `1.234,5` in German; nil for NaN or infinity. API 0.5.0.
+---@param value number
+---@param options? { fraction?: integer } fraction: the exact number of fraction digits; by default up to three, trailing zeros dropped
+---@return string?
+function astral.i18n.number(value, options) end
+---The local date of a Unix timestamp in milliseconds, written for the device's preferred language and its calendar. API 0.5.0.
+---@param milliseconds integer
+---@param options? { length?: "short"|"medium"|"long", time?: boolean } length defaults to medium; time adds hours and minutes
+---@return string?
+function astral.i18n.date(milliseconds, options) end
 ---Discord's own translation of `key` (such as `"CROP"`) in the first of the device's preferred languages Discord ships, else British English, with `{name}` placeholders filled from `values`; nil when Discord has no such string. API 0.2.0.
 ---@param key string
 ---@param values? table<string, string|number>

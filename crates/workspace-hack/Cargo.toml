@@ -42,10 +42,7 @@ hashbrown-9067fe90e8c1f593 = { package = "hashbrown", version = "0.17" }
 hashbrown-986da7b5efc2b80e = { package = "hashbrown", version = "0.16", features = ["serde"] }
 http = { version = "1" }
 httparse = { version = "1" }
-icu_locale_core = { version = "2", default-features = false, features = ["alloc", "zerovec"] }
-icu_provider = { version = "2", default-features = false, features = ["alloc", "baked"] }
 indexmap = { version = "2", features = ["rayon", "serde"] }
-litemap = { version = "0.8", default-features = false, features = ["alloc"] }
 log = { version = "0.4", default-features = false, features = ["std"] }
 memchr = { version = "2" }
 num-traits = { version = "0.2", features = ["i128"] }
@@ -59,7 +56,6 @@ phf = { version = "0.14", features = ["macros"] }
 phf_shared = { version = "0.14", features = ["ptrhash"] }
 pkcs8 = { version = "0.11", default-features = false, features = ["pem", "std"] }
 plist = { version = "1" }
-potential_utf = { version = "0.1", default-features = false, features = ["alloc", "zerovec"] }
 proc-macro2 = { version = "1", features = ["span-locations"] }
 quinn = { version = "0.11", default-features = false, features = ["futures-io", "runtime-tokio", "rustls"] }
 quote = { version = "1" }
@@ -84,7 +80,6 @@ subtle = { version = "2", features = ["const-generics"] }
 syn-7b89eefb6aaa9bf3 = { package = "syn", version = "3", features = ["extra-traits", "fold", "full", "visit", "visit-mut"] }
 thiserror = { version = "2" }
 time = { version = "0.3", features = ["formatting", "macros", "parsing"] }
-tinystr = { version = "0.8", default-features = false, features = ["alloc", "zerovec"] }
 tokio = { version = "1", features = ["fs", "io-std", "io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 tokio-util = { version = "0.7", features = ["codec"] }
 toml_datetime = { version = "1", features = ["serde"] }
@@ -96,13 +91,10 @@ ttf-parser = { version = "0.25", features = ["gvar-alloc"] }
 ureq = { version = "3", default-features = false, features = ["json", "rustls"] }
 usvg = { version = "0.51", default-features = false, features = ["fontdb"] }
 winnow = { version = "1" }
-writeable = { version = "0.6", default-features = false, features = ["alloc"] }
+writeable = { version = "0.6", default-features = false, features = ["alloc", "either"] }
 yoke = { version = "0.8", features = ["derive"] }
 zerocopy = { version = "0.8", default-features = false, features = ["derive", "simd"] }
-zerofrom = { version = "0.1", default-features = false, features = ["alloc", "derive"] }
 zeroize = { version = "1", features = ["derive"] }
-zerotrie = { version = "0.2", default-features = false, features = ["alloc", "yoke", "zerofrom"] }
-zerovec = { version = "0.11", default-features = false, features = ["alloc", "derive", "yoke"] }
 zlib-rs = { version = "0.6" }
 zstd = { version = "0.14", default-features = false, features = ["zdict_builder"] }
 zstd-safe = { version = "8", default-features = false, features = ["std", "zdict_builder"] }
@@ -143,10 +135,7 @@ hashbrown-9067fe90e8c1f593 = { package = "hashbrown", version = "0.17" }
 hashbrown-986da7b5efc2b80e = { package = "hashbrown", version = "0.16", features = ["serde"] }
 http = { version = "1" }
 httparse = { version = "1" }
-icu_locale_core = { version = "2", default-features = false, features = ["alloc", "zerovec"] }
-icu_provider = { version = "2", default-features = false, features = ["alloc", "baked"] }
 indexmap = { version = "2", features = ["rayon", "serde"] }
-litemap = { version = "0.8", default-features = false, features = ["alloc"] }
 log = { version = "0.4", default-features = false, features = ["std"] }
 memchr = { version = "2" }
 num-traits = { version = "0.2", features = ["i128"] }
@@ -160,7 +149,6 @@ phf = { version = "0.14", features = ["macros"] }
 phf_shared = { version = "0.14", features = ["ptrhash"] }
 pkcs8 = { version = "0.11", default-features = false, features = ["pem", "std"] }
 plist = { version = "1" }
-potential_utf = { version = "0.1", default-features = false, features = ["alloc", "zerovec"] }
 proc-macro2 = { version = "1", features = ["span-locations"] }
 quinn = { version = "0.11", default-features = false, features = ["futures-io", "runtime-tokio", "rustls"] }
 quote = { version = "1" }
@@ -186,7 +174,6 @@ syn-7b89eefb6aaa9bf3 = { package = "syn", version = "3", features = ["extra-trai
 syn-f595c2ba2a3f28df = { package = "syn", version = "2", features = ["extra-traits", "full", "visit", "visit-mut"] }
 thiserror = { version = "2" }
 time = { version = "0.3", features = ["formatting", "macros", "parsing"] }
-tinystr = { version = "0.8", default-features = false, features = ["alloc", "zerovec"] }
 tokio = { version = "1", features = ["fs", "io-std", "io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 tokio-util = { version = "0.7", features = ["codec"] }
 toml_datetime = { version = "1", features = ["serde"] }
@@ -198,13 +185,10 @@ ttf-parser = { version = "0.25", features = ["gvar-alloc"] }
 ureq = { version = "3", default-features = false, features = ["json", "rustls"] }
 usvg = { version = "0.51", default-features = false, features = ["fontdb"] }
 winnow = { version = "1" }
-writeable = { version = "0.6", default-features = false, features = ["alloc"] }
+writeable = { version = "0.6", default-features = false, features = ["alloc", "either"] }
 yoke = { version = "0.8", features = ["derive"] }
 zerocopy = { version = "0.8", default-features = false, features = ["derive", "simd"] }
-zerofrom = { version = "0.1", default-features = false, features = ["alloc", "derive"] }
 zeroize = { version = "1", features = ["derive"] }
-zerotrie = { version = "0.2", default-features = false, features = ["alloc", "yoke", "zerofrom"] }
-zerovec = { version = "0.11", default-features = false, features = ["alloc", "derive", "yoke"] }
 zlib-rs = { version = "0.6" }
 zstd = { version = "0.14", default-features = false, features = ["zdict_builder"] }
 zstd-safe = { version = "8", default-features = false, features = ["std", "zdict_builder"] }

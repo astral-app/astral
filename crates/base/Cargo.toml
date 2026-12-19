@@ -10,6 +10,29 @@ libc = "0.2"
 memchr = "2"
 toml = "1.2"
 
+[dependencies.icu_calendar]
+version = "2.4"
+default-features = false
+
+[dependencies.icu_datetime]
+version = "2.4"
+default-features = false
+features = ["compiled_data"]
+
+[dependencies.icu_decimal]
+version = "2.4"
+default-features = false
+features = ["compiled_data"]
+
+[dependencies.icu_locale_core]
+version = "2.4"
+default-features = false
+
+[dependencies.icu_plurals]
+version = "2.4"
+default-features = false
+features = ["compiled_data"]
+
 [dependencies.postcard]
 version = "1"
 default-features = false

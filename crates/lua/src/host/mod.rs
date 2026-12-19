@@ -581,15 +581,44 @@ impl Plugin {
     }
 
     pub fn translate(&self, key: &str, values: &[(String, String)]) -> String {
-        let text = self
-            .package
-            .strings
-            .get(key)
-            .or_else(|| self.package.fallback_strings.get(key))
-            .map_or(key, String::as_str);
+        let count = plural_count(values);
+        let text = plural_form(&self.package.strings, &self.package.locale, key, count)
+            .or_else(|| {
+                plural_form(
+                    &self.package.fallback_strings,
+                    plugin_package::STRING_ID_LOCALE,
+                    key,
+                    count,
+                )
+            })
+            .unwrap_or(key);
 
         plugin_package::fill_placeholders(text, values)
     }
+}
+
+fn plural_count(values: &[(String, String)]) -> Option<f64> {
+    values
+        .iter()
+        .find(|(name, _)| name == "count")
+        .and_then(|(_, value)| value.parse::<f64>().ok())
+}
+
+fn plural_form<'a>(
+    strings: &'a BTreeMap<String, String>,
+    locale: &str,
+    key: &str,
+    count: Option<f64>,
+) -> Option<&'a str> {
+    let plural = count.and_then(|count| {
+        let category = crate::support::locale_format::plural_category(locale, count);
+
+        strings
+            .get(&format!("{key}.{category}"))
+            .or_else(|| strings.get(&format!("{key}.{}", plugin_package::PLURAL_FALLBACK)))
+    });
+
+    plural.or_else(|| strings.get(key)).map(String::as_str)
 }
 
 pub type PlatformCall = unsafe extern "C" fn(

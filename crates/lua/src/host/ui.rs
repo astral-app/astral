@@ -144,6 +144,83 @@ pub fn translate(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
+fn display_language() -> String {
+    super::host()
+        .config
+        .preferred_languages
+        .first()
+        .cloned()
+        .unwrap_or_else(|| crate::plugins::package::STRING_ID_LOCALE.to_owned())
+}
+
+fn optional_field_integer(lua: &mut Lua, index: c_int, field: &str) -> Option<i64> {
+    if !lua.is_table(index) {
+        return None;
+    }
+
+    lua.get_field(index, field);
+    let value = lua.integer(-1);
+    lua.pop(1);
+    value
+}
+
+fn optional_field_text(lua: &mut Lua, index: c_int, field: &str) -> Option<String> {
+    if !lua.is_table(index) {
+        return None;
+    }
+
+    lua.get_field(index, field);
+    let value = lua.text(-1);
+    lua.pop(1);
+    value
+}
+
+pub fn format_number(lua: &mut Lua) -> Outcome {
+    lua.check_type(1, lua::TNUMBER)?;
+    let value = lua.to_number(1);
+    let fraction = optional_field_integer(lua, 2, "fraction")
+        .map(|digits| {
+            usize::try_from(digits).map_err(|_| "astral.i18n.number: fraction is 0 or more")
+        })
+        .transpose()?;
+
+    match crate::support::locale_format::format_number(&display_language(), value, fraction) {
+        Some(text) => lua.push_str(&text),
+        None => lua.push_nil(),
+    }
+
+    Ok(1)
+}
+
+pub fn format_date(lua: &mut Lua) -> Outcome {
+    use crate::support::locale_format::DateLength;
+
+    let milliseconds = lua.check_integer(1)?;
+    let length = match optional_field_text(lua, 2, "length").as_deref() {
+        None | Some("medium") => DateLength::Medium,
+        Some("short") => DateLength::Short,
+        Some("long") => DateLength::Long,
+        Some(other) => {
+            return Err(format!(
+                "astral.i18n.date: length is short, medium or long, not {other}"
+            ));
+        }
+    };
+    let with_time = lua.is_table(2) && lua.table_flag(2, c"time");
+
+    match crate::support::locale_format::format_date(
+        &display_language(),
+        milliseconds,
+        length,
+        with_time,
+    ) {
+        Some(text) => lua.push_str(&text),
+        None => lua.push_nil(),
+    }
+
+    Ok(1)
+}
+
 pub fn translate_discord(lua: &mut Lua) -> Outcome {
     let key = lua.check_text(1)?;
     let values = placeholder_values(lua);

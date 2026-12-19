@@ -15,7 +15,7 @@ local fn bump(amount, label)
 end
 
 bump(2, "x")
-print(t("TITLE"), astral.settings.get("enabled"))
+print(t("TITLE"), t("FILES", { count = count }), astral.settings.get("enabled"))
 "#;
 
 const HOSTS: &str = r#"local M = {}
@@ -51,7 +51,11 @@ impl Plugin {
             "[[setting]]\nkey = \"enabled\"\ntype = \"switch\"\n",
         )
         .unwrap();
-        std::fs::write(root.join("i18n/en-US.toml"), "TITLE = \"Title\"\n").unwrap();
+        std::fs::write(
+            root.join("i18n/en-US.toml"),
+            "TITLE = \"Title\"\n\n[FILES]\none = \"{count} file\"\nother = \"{count} files\"\n",
+        )
+        .unwrap();
         std::fs::write(root.join("i18n/de.toml"), "TITLE = \"Titel\"\n").unwrap();
         Self { root }
     }
@@ -167,6 +171,17 @@ fn definition_jumps_to_locals_module_fields_files_and_keys() {
         position(&main, MAIN, "TITLE", 0),
     );
     assert_eq!(file_name(&text["result"][0]), "en-US.toml");
+
+    let plural = request(
+        &mut server,
+        "textDocument/definition",
+        position(&main, MAIN, "FILES", 0),
+    );
+    assert_eq!(file_name(&plural["result"][0]), "en-US.toml");
+    assert_eq!(
+        plural["result"][0]["range"]["start"],
+        json!({ "line": 2, "character": 1 })
+    );
 
     let sdk = request(
         &mut server,
