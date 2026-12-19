@@ -11,13 +11,13 @@ const PLUGINS: &str = "packages/addons/plugins/";
 
 static DECLARATION: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"^(?:function (astral(?:\.[a-z_]+)+)\(|(astral\.[A-Z][A-Za-z]*) = |function [A-Za-z_.]+(:[a-z_]+)\()",
+        r"^(?:function (astral(?:\.[a-z][a-z0-9_]*)+)\(|(astral\.[A-Z][A-Za-z]*) = |function [A-Za-z_.]+(:[a-z_]+)\()",
     )
     .expect("declaration pattern")
 });
 
 static CALL: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\b(astral(?:\.[a-z_]+)+)\s*\(|\b(astral\.[A-Z][A-Za-z]*)\b|(:[a-z_]+)\s*\(")
+    Regex::new(r"\b(astral(?:\.[a-z][a-z0-9_]*)+)\s*\(|\b(astral\.[A-Z][A-Za-z]*)\b|(:[a-z_]+)\s*\(")
         .expect("call pattern")
 });
 

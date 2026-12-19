@@ -275,6 +275,51 @@ local late = false
 group:add(fn() late = true end)
 assert(late, "adding to a cancelled group cancels at once")
 
+local listeners, switched_off = {}, {}
+astral.events = {
+	on = fn(_, callback)
+		listeners[#listeners + 1] = callback
+		return #listeners
+	end,
+	off = fn(subscription)
+		switched_off[#switched_off + 1] = "event " .. subscription
+	end,
+}
+astral.bus = {
+	on = fn(_, callback)
+		listeners[#listeners + 1] = callback
+		return #listeners
+	end,
+	off = fn(subscription)
+		switched_off[#switched_off + 1] = "bus " .. subscription
+	end,
+}
+group_timers = {}
+local heard, resumed, child = 0, 0, nil
+local scope = astral.task.scope(fn(outer, step)
+	outer:on("message", fn() heard += step end)
+	child = outer:scope(fn(inner)
+		inner:listen("topic", fn() heard += step end)
+	end)
+	astral.await(|done| -> outer:after(5, done))
+	resumed += 1
+end, 1)
+listeners[1]()
+listeners[2]()
+assert(heard == 2, "scoped listeners run while the scope is alive")
+scope:cancel()
+assert(child.cancelled, "child scopes are cancelled with their parent")
+assert(switched_off[1] == "bus 2" and switched_off[2] == "event 1", "the child goes first, then the parent's subscriptions")
+listeners[1]()
+group_timers[1]()
+assert(heard == 2 and resumed == 0, "callbacks and awaits never run after the scope is cancelled")
+local failed_ok, failure = pcall(astral.task.scope, fn(failing)
+	failing:on("message", fn() end)
+	error("broken")
+end)
+assert(not failed_ok and failure:find("broken"), "errors propagate")
+assert(switched_off[3] == "event 3", "a failing scope cancels what it started")
+
 local shrunk_ok, shrunk_problem = pcall(property.check, "small numbers", { property.integer(0, 1000) }, |number| -> number < 10)
 assert(not shrunk_ok and shrunk_problem:find("for %(10%)"), shrunk_problem)
 local text_ok, text_problem = pcall(property.check, "no x", { property.text({ alphabet = "abx", min = 1, max = 30 }) }, |text| -> not text:find("x"))

@@ -526,7 +526,42 @@ fn astral.task.group()
 		return astral.discord.request(options, guarded(callback))
 	end
 
+	fn group:on(event, callback, types)
+		local subscription = astral.events.on(event, guarded(callback), types)
+		self:add(|| -> astral.events.off(subscription))
+		return subscription
+	end
+
+	fn group:listen(topic, callback)
+		local subscription = astral.bus.on(topic, guarded(callback))
+		self:add(|| -> astral.bus.off(subscription))
+		return subscription
+	end
+
+	fn group:tap(module, callback)
+		local tap = astral.events.tap(module, guarded(callback))
+		self:add(|| -> astral.events.untap(tap))
+		return tap
+	end
+
+	fn group:worker(work, arguments, callback)
+		return astral.worker.run(work, arguments, guarded(callback))
+	end
+
+	fn group:async(func, ...)
+		return astral.async(guarded(func), ...)
+	end
+
+	fn group:scope(func, ...)
+		local child = astral.task.scope(func, ...)
+		self:add(|| -> child:cancel())
+		return child
+	end
+
 	fn group:cancel()
+		if self.cancelled then
+			return
+		end
 		self.cancelled = true
 		for index = #cancels, 1, -1 do
 			pcall(cancels[index])
@@ -534,6 +569,19 @@ fn astral.task.group()
 		cancels = {}
 	end
 
+	return group
+end
+
+fn astral.task.scope(func, ...)
+	local group = astral.task.group()
+	local arguments = table.pack(...)
+	local ok, failure = pcall(astral.async, fn()
+		func(group, table.unpack(arguments, 1, arguments.n))
+	end)
+	if not ok then
+		group:cancel()
+		error(failure, 2)
+	end
 	return group
 end
 
