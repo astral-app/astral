@@ -651,8 +651,12 @@ fn op_jmp(
 }
 
 #[inline(always)]
-fn branch(skip: bool, pc: usize) -> usize {
-    pc + 1 + usize::from(skip)
+fn branch(code: *const u32, skip: bool, pc: usize) -> usize {
+    if skip {
+        return pc + 2;
+    }
+    let jump = unsafe { *code.add(pc + 1) };
+    (pc as i64 + 2 + arg_sj(jump)) as usize
 }
 
 fn op_eq(
@@ -669,7 +673,13 @@ fn op_eq(
         (Value::Table(_) | Value::Userdata(_), _) if !left.raw_equals(right) => return pc,
         _ => left.raw_equals(right),
     };
-    next!(vm, ctx, regs, code, branch(equal != arg_k(instruction), pc))
+    next!(
+        vm,
+        ctx,
+        regs,
+        code,
+        branch(code, equal != arg_k(instruction), pc)
+    )
 }
 
 fn op_compare<const OPCODE: u32>(
@@ -695,7 +705,7 @@ fn op_compare<const OPCODE: u32>(
         ctx,
         regs,
         code,
-        branch(result != arg_k(instruction), pc)
+        branch(code, result != arg_k(instruction), pc)
     )
 }
 
@@ -711,7 +721,13 @@ fn op_eqk(
         return pc;
     };
     let equal = register(regs, arg_a(instruction)).raw_equals(right);
-    next!(vm, ctx, regs, code, branch(equal != arg_k(instruction), pc))
+    next!(
+        vm,
+        ctx,
+        regs,
+        code,
+        branch(code, equal != arg_k(instruction), pc)
+    )
 }
 
 fn op_compare_immediate<const OPCODE: u32>(
@@ -738,7 +754,7 @@ fn op_compare_immediate<const OPCODE: u32>(
         ctx,
         regs,
         code,
-        branch(result != arg_k(instruction), pc)
+        branch(code, result != arg_k(instruction), pc)
     )
 }
 
@@ -756,7 +772,7 @@ fn op_test(
         ctx,
         regs,
         code,
-        branch(truthy != arg_k(instruction), pc)
+        branch(code, truthy != arg_k(instruction), pc)
     )
 }
 
