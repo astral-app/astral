@@ -1,0 +1,254 @@
+use crate::base::{argument, bad_argument, check_integer, check_table, expected, optional_integer};
+use crate::value::Value;
+use crate::vm::{Error, Vm};
+
+fn length_of(vm: &mut Vm, list: &Value) -> Result<i64, Error> {
+    match vm.length(list)? {
+        Value::Int(length) => Ok(length),
+        _ => Err(Error::message("object length is not an integer")),
+    }
+}
+
+fn get(vm: &mut Vm, list: &Value, index: i64) -> Result<Value, Error> {
+    match list {
+        Value::Table(table) if table.borrow().meta.is_none() => Ok(table.borrow().get_int(index)),
+        _ => vm.index(list, &Value::Int(index)),
+    }
+}
+
+fn set(vm: &mut Vm, list: &Value, index: i64, value: Value) -> Result<(), Error> {
+    vm.set_index(list, Value::Int(index), value)
+}
+
+fn insert(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    let list = Value::Table(check_table(&arguments, 0, "insert")?);
+    let end = length_of(vm, &list)? + 1;
+
+    match arguments.len() {
+        2 => set(vm, &list, end, argument(&arguments, 1))?,
+        3 => {
+            let position = check_integer(&arguments, 1, "insert")?;
+            if (position as u64).wrapping_sub(1) >= end as u64 {
+                return Err(bad_argument(1, "insert", "position out of bounds"));
+            }
+            for index in (position + 1..=end).rev() {
+                let moved = get(vm, &list, index - 1)?;
+                set(vm, &list, index, moved)?;
+            }
+            set(vm, &list, position, argument(&arguments, 2))?;
+        }
+        _ => return Err(Error::message("wrong number of arguments to 'insert'")),
+    }
+
+    Ok(Vec::new())
+}
+
+fn remove(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    let list = Value::Table(check_table(&arguments, 0, "remove")?);
+    let size = length_of(vm, &list)?;
+    let mut position = optional_integer(&arguments, 1, "remove", size)?;
+
+    if arguments.len() > 1
+        && size + 1 != position
+        && (position as u64).wrapping_sub(1) > size as u64
+    {
+        return Err(bad_argument(1, "remove", "position out of bounds"));
+    }
+
+    let removed = get(vm, &list, position)?;
+
+    while position < size {
+        let moved = get(vm, &list, position + 1)?;
+        set(vm, &list, position, moved)?;
+        position += 1;
+    }
+
+    if position <= size || arguments.len() > 1 {
+        set(vm, &list, position, Value::Nil)?;
+    }
+
+    Ok(vec![removed])
+}
+
+fn concat(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    let list = Value::Table(check_table(&arguments, 0, "concat")?);
+    let separator = match arguments.get(1) {
+        None | Some(Value::Nil) => Vec::new(),
+        Some(value) => match value.as_bytes() {
+            Some(bytes) => bytes.to_vec(),
+            None => return Err(expected(&arguments, 1, "concat", "string")),
+        },
+    };
+    let start = optional_integer(&arguments, 2, "concat", 1)?;
+    let end = match arguments.get(3) {
+        None | Some(Value::Nil) => length_of(vm, &list)?,
+        _ => check_integer(&arguments, 3, "concat")?,
+    };
+    let mut joined = Vec::new();
+    let mut index = start;
+
+    while index <= end {
+        let value = get(vm, &list, index)?;
+        match value.as_bytes() {
+            Some(bytes) => joined.extend_from_slice(&bytes),
+            None => {
+                return Err(Error::message(format!(
+                    "invalid value ({}) at index {index} in table for 'concat'",
+                    value.type_name()
+                )));
+            }
+        }
+        if index < end {
+            joined.extend_from_slice(&separator);
+        }
+        if index == i64::MAX {
+            break;
+        }
+        index += 1;
+    }
+
+    Ok(vec![Value::bytes(&joined)])
+}
+
+fn pack(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    let table = vm.new_table();
+    {
+        let mut table = table.borrow_mut();
+        let count = arguments.len();
+        for (index, value) in arguments.into_iter().enumerate() {
+            let _ = table.set(Value::Int(index as i64 + 1), value);
+        }
+        table.set_str("n", Value::Int(count as i64));
+    }
+    Ok(vec![Value::Table(table)])
+}
+
+fn sort_less(vm: &mut Vm, comparator: &Value, left: &Value, right: &Value) -> Result<bool, Error> {
+    if comparator.is_nil() {
+        return vm.less_than(left, right);
+    }
+    let results = vm.call(comparator.clone(), vec![left.clone(), right.clone()])?;
+    Ok(results.first().is_some_and(Value::truthy))
+}
+
+fn merge_sort(vm: &mut Vm, items: &mut Vec<Value>, comparator: &Value) -> Result<(), Error> {
+    if items.len() <= 1 {
+        return Ok(());
+    }
+
+    let mut right = items.split_off(items.len() / 2);
+    merge_sort(vm, items, comparator)?;
+    merge_sort(vm, &mut right, comparator)?;
+    let left = std::mem::take(items);
+    let mut merged = Vec::with_capacity(left.len() + right.len());
+    let (mut i, mut j) = (0, 0);
+
+    while i < left.len() && j < right.len() {
+        if sort_less(vm, comparator, &right[j], &left[i])? {
+            merged.push(right[j].clone());
+            j += 1;
+        } else {
+            merged.push(left[i].clone());
+            i += 1;
+        }
+    }
+
+    merged.extend_from_slice(&left[i..]);
+    merged.extend_from_slice(&right[j..]);
+    *items = merged;
+    Ok(())
+}
+
+fn sort(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    let list = Value::Table(check_table(&arguments, 0, "sort")?);
+    let comparator = argument(&arguments, 1);
+
+    if !matches!(comparator, Value::Nil | Value::Lua(_) | Value::Native(_)) {
+        return Err(expected(&arguments, 1, "sort", "function"));
+    }
+
+    let size = length_of(vm, &list)?;
+    let mut items = Vec::with_capacity(size.max(0) as usize);
+
+    for index in 1..=size {
+        items.push(get(vm, &list, index)?);
+    }
+
+    merge_sort(vm, &mut items, &comparator)?;
+
+    for (offset, value) in items.into_iter().enumerate() {
+        set(vm, &list, offset as i64 + 1, value)?;
+    }
+
+    Ok(Vec::new())
+}
+
+fn move_elements(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    let source = Value::Table(check_table(&arguments, 0, "move")?);
+    let from = check_integer(&arguments, 1, "move")?;
+    let end = check_integer(&arguments, 2, "move")?;
+    let target_start = check_integer(&arguments, 3, "move")?;
+    let destination = match arguments.get(4) {
+        None | Some(Value::Nil) => source.clone(),
+        Some(Value::Table(table)) => Value::Table(table.clone()),
+        _ => return Err(expected(&arguments, 4, "move", "table")),
+    };
+
+    if end >= from {
+        let count = end - from;
+        let overlapping =
+            target_start > from && target_start <= end && source.raw_equals(&destination);
+        if overlapping {
+            for offset in (0..=count).rev() {
+                let value = get(vm, &source, from + offset)?;
+                set(vm, &destination, target_start + offset, value)?;
+            }
+        } else {
+            for offset in 0..=count {
+                let value = get(vm, &source, from + offset)?;
+                set(vm, &destination, target_start + offset, value)?;
+            }
+        }
+    }
+
+    Ok(vec![destination])
+}
+
+fn contains(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    let table = check_table(&arguments, 0, "contains")?;
+    let needle = argument(&arguments, 1);
+    let entries: Vec<(Value, Value)> = {
+        let table = table.borrow();
+        let mut entries = Vec::new();
+        let mut key = Value::Nil;
+        while let Ok(Some((next_key, value))) = table.next(&key) {
+            entries.push((next_key.clone(), value));
+            key = next_key;
+        }
+        entries
+    };
+
+    for (key, value) in entries {
+        if vm.equals(&value, &needle)? {
+            return Ok(vec![key]);
+        }
+    }
+
+    Ok(vec![Value::Nil])
+}
+
+pub fn install(vm: &mut Vm) {
+    let library = vm.new_table();
+    {
+        let mut table = library.borrow_mut();
+        table.set_str("insert", Value::native("insert", insert));
+        table.set_str("remove", Value::native("remove", remove));
+        table.set_str("concat", Value::native("concat", concat));
+        table.set_str("pack", Value::native("pack", pack));
+        table.set_str("unpack", vm.global("unpack"));
+        table.set_str("sort", Value::native("sort", sort));
+        table.set_str("move", Value::native("move", move_elements));
+        table.set_str("contains", Value::native("contains", contains));
+    }
+    vm.set_global("table", Value::Table(library));
+}

@@ -1,0 +1,41 @@
+errors.pluto:2: attempt to index a nil value (local 'x')
+errors.pluto:3: attempt to index a nil value (global 'undefinedglobal')
+errors.pluto:4: attempt to index a nil value (field 'a')
+errors.pluto:5: attempt to perform arithmetic on a table value
+errors.pluto:6: attempt to add a 'string' with a 'number'
+errors.pluto:7: attempt to get length of a nil value
+errors.pluto:8: attempt to compare two table values
+errors.pluto:9: attempt to compare number with string
+errors.pluto:10: attempt to concatenate a table value
+errors.pluto:11: attempt to call a nil value (global 'undefinedf')
+errors.pluto:12: attempt to index a nil value (field 'x')
+errors.pluto:13: attempt to call a nil value (method 'nomethod')
+errors.pluto:14: boom
+boom
+no position
+<no error object>
+errors.pluto:18: attempt to divide by zero
+errors.pluto:19: attempt to perform 'n%0'
+errors.pluto:20: number has no integer representation
+errors.pluto:21: attempt to perform bitwise operation on a table value
+errors.pluto:22: from index
+errors.pluto:23: assertion failed!
+errors.pluto:24: custom message
+passed
+errors.pluto:26: bad argument #1 to 'rep' (string expected, got no value)
+errors.pluto:27: bad argument #1 to 'rep' (number expected, got string)
+errors.pluto:28: bad argument #1 to 'setmetatable' (table expected, got number)
+errors.pluto:29: 'for' step is zero
+errors.pluto:30: bad 'for' initial value (number expected, got string)
+errors.pluto:31: attempt to index a nil value (local 't')
+errors.pluto:32: bad argument #1 to 'floor' (number expected, got string)
+errors.pluto:33: invalid value (table) at index 2 in table for 'concat'
+errors.pluto:34: bad argument #1 to 'tostring' (value expected)
+errors.pluto:35: attempt to call a nil value (method 'bad')
+false	handler: errors.pluto:36: handled
+true	7
+2
+false	table	42
+false	true
+true	false	nested
+false	errors.pluto:47: level test

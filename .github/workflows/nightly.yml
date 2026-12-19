@@ -314,6 +314,26 @@ jobs:
           fi
           echo "::warning::blaze could not run every build script; it reported no errors"
 
+  pluto-wasm:
+    name: Run Pluto on the Rust VM as wasm
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+
+      - name: Build the VM for wasm32-unknown-unknown
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo build -p astral-pluto-vm --release --target wasm32-unknown-unknown --config 'resolver.feature-unification="selected"'
+
+      - name: Compare it with C Pluto's recorded output
+        run: bun crates/pluto-vm/tests/wasm.ts
+
   frames:
     name: Hold the studio's frame budget
     runs-on: ubuntu-latest
