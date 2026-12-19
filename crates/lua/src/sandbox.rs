@@ -216,6 +216,24 @@ impl Sandbox {
 
     /// # Safety
     ///
+    /// The sandbox's state must not be in use elsewhere for the duration of the call, and
+    /// `bytecode` must come from astral's own compiler, never from a plugin.
+    pub unsafe fn load_trusted(&mut self, bytecode: &[u8], chunk: &CStr) -> Option<Vec<u8>> {
+        if self.state.is_null() {
+            return Some(b"out of memory".to_vec());
+        }
+
+        let mut lua = unsafe { Lua::from_raw(self.state) };
+
+        if lua.load_trusted_bytecode(bytecode, chunk) != lua::OK {
+            return Some(pop_error(&mut lua));
+        }
+
+        None
+    }
+
+    /// # Safety
+    ///
     /// The sandbox's state must not be in use elsewhere for the duration of the call.
     pub unsafe fn load_source(&mut self, source: &[u8], chunk: &[u8]) -> Option<Vec<u8>> {
         if self.state.is_null() {

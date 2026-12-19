@@ -19,3 +19,17 @@ A snapshot in the usual sense is not available: Pluto cannot clone or fork a `lu
 ## Lazy enums (2026-12-10)
 
 The first lazy namespace is the enums. The prelude used to build all 31 `astral.<Enum>` tables, each a frozen copy behind a metatable with four closures, in every plugin; timed inside a plugin on the Mac that loop costs 35 to 42 µs, about a fifth of the prelude's run. Plugins read 2.3 enums on average and 19 of 86 read none, so `astral` now builds an enum the first time a plugin reads it and stores it, and the loop is gone from launch.
+
+## Startup snapshots per plugin (2026-12-19)
+
+Measured again before building per-plugin heap snapshots: persisting each plugin's heap after its first start and restoring it instead of running `main.lua`. `plugin_start_costs` in `crates/core/tests` starts every catalog plugin one at a time, plus an empty plugin, on the Mac in a release build: `cargo test --release -p astral-core --test core plugin_start_costs -- --ignored --nocapture`.
+
+| | before | after |
+| --- | ---: | ---: |
+| median catalog plugin | 2.58 ms | 2.40 ms |
+| empty plugin | 1.95 ms | 1.76 ms |
+| all 92 enabled, started together as at launch | 234.0 ms | 213.7 ms |
+
+An empty plugin costs three quarters of a typical one, so running `main.lua` is about 0.6 ms of a median start; the rest is the state, the API tables and the prelude. A snapshot could save only that 0.6 ms and would pay its own restore, and the heap holds host closures and userdata that can't be written out. Snapshots are not built.
+
+The measurement found the cost that was worth cutting instead: since the bytecode verifier (#1440) every binary load ran it, the prelude's 33 KB included, about 0.19 ms per plugin. The prelude comes from astral's own compiler inside the binary, so it now loads through `Sandbox::load_trusted`, which skips the verifier; plugin bytecode is still verified. That is the "after" column.

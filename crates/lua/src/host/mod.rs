@@ -1516,7 +1516,7 @@ fn run_prelude(plugin: *mut Plugin) -> bool {
     };
 
     let error =
-        unsafe { (*sandbox.as_ptr()).load(crate::host::install::prelude(), b"astral", b"b\0") };
+        unsafe { (*sandbox.as_ptr()).load_trusted(crate::host::install::prelude(), c"=astral") };
 
     if let Some(error) = error {
         report(plugin, "prelude", &String::from_utf8_lossy(&error));
