@@ -467,6 +467,13 @@ struct PackageStage<'a> {
 }
 
 #[optimize(size)]
+pub fn catalog_sequence(catalog: &Value) -> u64 {
+    catalog
+        .pointer("/astral/sequence")
+        .and_then(Value::as_u64)
+        .unwrap_or(0)
+}
+
 fn catalog_value(contents: &[u8]) -> Option<Value> {
     let parsed = toml_json::parse(std::str::from_utf8(contents).ok()?)?;
 
@@ -569,11 +576,23 @@ impl Config {
         let catalog = self
             .parse_verified(key, &contents, &signature)
             .ok_or_else(|| "catalog signature or TOML is invalid".to_owned())?;
+        let accepted = index.with_extension("sequence");
+        let sequence = catalog_sequence(&catalog);
+        let highest = read_text(&accepted)
+            .and_then(|text| String::from_utf8_lossy(&text).trim().parse::<u64>().ok())
+            .unwrap_or(0);
+
+        if sequence < highest {
+            return Err(format!(
+                "catalog {sequence} is older than catalog {highest}, already accepted"
+            ));
+        }
 
         if url.starts_with("https://") {
             let _ = std::fs::create_dir_all(index.parent().unwrap_or(Path::new("/")));
             write_atomically(&index, &contents);
             write_atomically(&sig, &signature);
+            write_atomically(&accepted, sequence.to_string().as_bytes());
         }
 
         Ok(catalog)
