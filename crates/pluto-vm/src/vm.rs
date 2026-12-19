@@ -124,6 +124,7 @@ impl Vm {
             open: std::mem::take(&mut self.open),
             top: self.top,
         };
+        self.open_top = 0;
 
         thread.pending = self.pending.take();
         thread.status = status;
@@ -135,6 +136,7 @@ impl Vm {
         self.stack = Stack(state.stack);
         self.frames = state.frames;
         self.open = state.open;
+        self.track_open_top();
         self.top = state.top;
         self.pending = thread.pending.take();
         self.current = thread.id;
@@ -400,6 +402,7 @@ pub struct Vm {
     pub(crate) stack: Stack,
     frames: Vec<Frame>,
     pub(crate) open: Vec<Rc<RefCell<Upvalue>>>,
+    open_top: usize,
     pub(crate) top: usize,
     pub(crate) native_depth: usize,
     pub(crate) pcall: Option<Value>,
@@ -502,6 +505,7 @@ impl Vm {
             stack: Stack(Vec::with_capacity(1024)),
             frames: Vec::new(),
             open: Vec::new(),
+            open_top: 0,
             top: 0,
             native_depth: 0,
             pcall: None,
@@ -1088,20 +1092,23 @@ impl Vm {
             .position(|open| matches!(*open.borrow(), Upvalue::Open(_, at) if at > index))
             .unwrap_or(self.open.len());
         self.open.insert(position, cell.clone());
+        self.track_open_top();
         cell
+    }
+
+    fn track_open_top(&mut self) {
+        self.open_top = match self.open.last() {
+            None => 0,
+            Some(cell) => match unsafe { cell.try_borrow_unguarded() } {
+                Ok(Upvalue::Open(_, index)) => index + 1,
+                _ => usize::MAX,
+            },
+        };
     }
 
     #[inline(always)]
     fn close_upvalues(&mut self, level: usize) {
-        let nothing_to_close = match self.open.last() {
-            None => true,
-            Some(cell) => matches!(
-                unsafe { cell.try_borrow_unguarded() },
-                Ok(Upvalue::Open(_, index)) if *index < level
-            ),
-        };
-
-        if !nothing_to_close {
+        if self.open_top > level {
             self.close_upvalues_slowly(level);
         }
     }
@@ -1122,6 +1129,7 @@ impl Vm {
             *cell.borrow_mut() = Upvalue::Closed(value);
             self.open.pop();
         }
+        self.track_open_top();
     }
 
     fn close_variables(&mut self, level: usize, error: Option<Value>) -> Result<(), Error> {
@@ -2683,6 +2691,7 @@ impl Vm {
                             self.frames.pop();
                             self.push_frame(callee, old_base, count, ret, wanted_by_caller, catch)?;
                         } else {
+                            self.stack[ra].store(Value::Nil);
                             self.push_frame(callee, ra + 1, count, ra, wanted, Catch::None)?;
                         }
 
@@ -2793,9 +2802,9 @@ impl Vm {
                     OP_TFORCALL => {
                         self.stack[ra + 5] = self.stack[ra + 3].clone();
                         self.stack[ra + 4] = self.stack[ra + 1].clone();
-                        self.stack[ra + 3] = self.stack[ra].clone();
                         let wanted = arg_c(instruction) as i32;
-                        let function = self.stack[ra + 3].clone();
+                        let function = self.stack[ra].clone();
+                        self.stack[ra + 3].store(Value::Nil);
                         self.sync_pc(pc);
 
                         match function {
@@ -3061,8 +3070,7 @@ impl Vm {
             || self.frames.len() <= stop + 1
             || count > 1
             || Rc::strong_count(&frame.closure) < 2
-            || !self.stack[frame.ret].is_scalar()
-            || self.open_upvalue_at_or_above(frame.base)
+            || self.open_top > frame.base
         {
             return false;
         }
@@ -3100,16 +3108,6 @@ impl Vm {
     }
 
     #[inline(always)]
-    fn open_upvalue_at_or_above(&self, level: usize) -> bool {
-        match self.open.last() {
-            None => false,
-            Some(cell) => !matches!(
-                unsafe { cell.try_borrow_unguarded() },
-                Ok(Upvalue::Open(_, index)) if *index < level
-            ),
-        }
-    }
-
     fn rk(&self, instruction: u32, base: usize, constants: &[Value]) -> Value {
         if arg_k(instruction) {
             constants[arg_c(instruction)].clone()
