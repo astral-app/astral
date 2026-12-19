@@ -1,5 +1,6 @@
 mod builtin;
 mod code;
+mod constexpr;
 mod dump;
 mod expdesc;
 mod expr;

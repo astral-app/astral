@@ -617,7 +617,8 @@ impl Parser<'_> {
             self.next();
             return self.constexpr_definestat();
         }
-        Err(Error::Unsupported("constexpr"))
+        let mut discarded = ExpDesc::default();
+        self.const_expr(&mut discarded)
     }
 
     fn localfunc(&mut self) -> Result<()> {

@@ -373,6 +373,15 @@ impl<'s> Parser<'s> {
         }
     }
 
+    pub fn named_type(&mut self, name: StrId) -> HintId {
+        if let Some(id) = self.named_types.get(&name) {
+            return *id;
+        }
+        let id = self.new_typehint();
+        self.named_types.insert(name, id);
+        id
+    }
+
     pub fn global_prop(&mut self, name: StrId) -> HintId {
         if let Some(id) = self.global_props.get(&name) {
             return *id;

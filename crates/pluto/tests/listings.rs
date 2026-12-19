@@ -78,3 +78,10 @@ fn enums() {
         "enum Color begin RED, GREEN = 5, BLUE end\nenum class Mode begin ON, OFF = 10 end\nlocal r = Color.RED + Mode.OFF + GREEN\nreturn r, Color:values(), Mode:names(), Color:kvmap(), Mode:vkmap()"
     ));
 }
+
+#[test]
+fn constant_expressions() {
+    insta::assert_snapshot!(listing(
+        "$define N = 10\n$define DEBUG = true\nlocal a = $tostring(N)\nlocal b = $tonumber(\"ff\", 16)\nlocal c = $math.floor(2.7)\nlocal x, y = 1, 2\nlocal t = $object(x, y)\n$if DEBUG then\nprint(a)\n$else\nprint(b)\n$end\nreturn a, b, c, t"
+    ));
+}
