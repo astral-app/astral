@@ -14,6 +14,19 @@ pub enum KeywordState {
     EnabledByPlutoUninformed,
     EnabledByPlutoInformed,
     DisabledByPlutoInformed,
+    EnabledByScripter,
+    DisabledByScripter,
+}
+
+impl KeywordState {
+    pub fn enabled(self) -> bool {
+        matches!(
+            self,
+            KeywordState::EnabledByPlutoUninformed
+                | KeywordState::EnabledByPlutoInformed
+                | KeywordState::EnabledByScripter
+        )
+    }
 }
 
 pub const N_RESERVED_NON_VALUE: i32 = 1;
@@ -138,12 +151,45 @@ impl<'s> Parser<'s> {
         self.keyword_states[(token - FIRST_NON_COMPAT) as usize] = state;
     }
 
-    fn disable_keyword(&mut self, token: i32) {
+    pub fn disable_keyword(&mut self, token: i32) {
         for entry in &mut self.tokens[self.tidx..] {
             if entry.token == token {
                 entry.token = TK_NAME;
             }
         }
+    }
+
+    fn enable_keyword(&mut self, token: i32) {
+        let word = reserved_name(token).as_bytes();
+        let Some(id) = self.tokens[self.tidx..]
+            .iter()
+            .filter(|entry| entry.token == TK_NAME)
+            .filter_map(Token::str)
+            .find(|id| self.strings.get(*id) == word)
+        else {
+            return;
+        };
+        for entry in &mut self.tokens[self.tidx..] {
+            if entry.token == TK_NAME && entry.str() == Some(id) {
+                entry.token = token;
+            }
+        }
+    }
+
+    pub fn toggle_keyword(&mut self, token: i32, enable: bool) {
+        if self.keyword_state(token).enabled() != enable {
+            if enable {
+                self.enable_keyword(token);
+            } else {
+                self.disable_keyword(token);
+            }
+        }
+        let state = if enable {
+            KeywordState::EnabledByScripter
+        } else {
+            KeywordState::DisabledByScripter
+        };
+        self.set_keyword_state(token, state);
     }
 
     pub fn check_for_non_portable_code(&mut self) {
