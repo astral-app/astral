@@ -646,7 +646,7 @@ impl<'s> Parser<'s> {
             let stklevel = self.reglevel(i32::from(label.nactvar));
             let code = &mut self.fs().f.code;
             code[pc as usize + 1] = code[pc as usize];
-            code[pc as usize] = create_abck(OP_CLOSE, stklevel, 0, 0, 0);
+            code[pc as usize] = create_abc_k(OP_CLOSE, stklevel, 0, 0, 0);
             pc += 1;
         }
         self.patch_list(pc, label.pc)?;
@@ -679,7 +679,7 @@ impl<'s> Parser<'s> {
 
     pub fn new_goto_entry(&mut self, name: LabelName) -> Result<usize> {
         let pc = self.jump()?;
-        self.code_abck(OP_CLOSE, 0, 1, 0, 0)?;
+        self.code_abc_k(OP_CLOSE, 0, 1, 0, 0)?;
         Ok(self.new_label_entry(true, name, pc))
     }
 
@@ -737,7 +737,7 @@ impl<'s> Parser<'s> {
         let has_previous = self.fs_ref().bl.len() > 1;
         let stklevel = self.reglevel(i32::from(bl.nactvar));
         if has_previous && bl.upval {
-            self.code_abck(OP_CLOSE, stklevel, 0, 0, 0)?;
+            self.code_abc_k(OP_CLOSE, stklevel, 0, 0, 0)?;
         }
         self.fs().freereg = stklevel as u8;
         self.remove_vars(i32::from(bl.nactvar));

@@ -147,14 +147,14 @@ pub fn set_sj(instruction: &mut u32, value: i32) {
     set(instruction, value + OFFSET_SJ, POS_AX, 25);
 }
 
-pub fn create_abck(op: u32, a: i32, b: i32, c: i32, k: i32) -> u32 {
+pub fn create_abc_k(op: u32, a: i32, b: i32, c: i32, k: i32) -> u32 {
     op | ((a as u32) << POS_A)
         | ((b as u32) << POS_B)
         | ((c as u32) << POS_C)
         | ((k as u32) << POS_K)
 }
 
-pub fn create_vabck(op: u32, a: i32, b: i32, c: i32, k: i32) -> u32 {
+pub fn create_vabc_k(op: u32, a: i32, b: i32, c: i32, k: i32) -> u32 {
     op | ((a as u32) << POS_A)
         | ((b as u32) << POS_VB)
         | ((c as u32) << POS_VC)

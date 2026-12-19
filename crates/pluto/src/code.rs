@@ -225,7 +225,7 @@ impl Parser<'_> {
                 return Ok(());
             }
         }
-        self.code_abck(OP_LOADNIL, from, n - 1, 0, 0)?;
+        self.code_abc_k(OP_LOADNIL, from, n - 1, 0, 0)?;
         Ok(())
     }
 
@@ -277,12 +277,12 @@ impl Parser<'_> {
             _ => OP_RETURN,
         };
         self.check_limit(nret + 1, MAXARG_B, "returns")?;
-        self.code_abck(op, first, nret + 1, 0, 0)?;
+        self.code_abc_k(op, first, nret + 1, 0, 0)?;
         Ok(())
     }
 
     fn condjump(&mut self, op: u32, a: i32, b: i32, c: i32, k: i32) -> Result<i32> {
-        self.code_abck(op, a, b, c, k)?;
+        self.code_abc_k(op, a, b, c, k)?;
         self.jump()
     }
 
@@ -310,7 +310,7 @@ impl Parser<'_> {
         if reg != NO_REG && reg != arg_b(*instruction) {
             set_a(instruction, reg);
         } else {
-            *instruction = create_abck(OP_TEST, arg_b(*instruction), 0, 0, arg_k(*instruction));
+            *instruction = create_abc_k(OP_TEST, arg_b(*instruction), 0, 0, arg_k(*instruction));
         }
         true
     }
@@ -403,12 +403,12 @@ impl Parser<'_> {
         Ok(self.fs_ref().pc - 1)
     }
 
-    pub fn code_abck(&mut self, op: u32, a: i32, b: i32, c: i32, k: i32) -> Result<i32> {
-        self.code(create_abck(op, a, b, c, k))
+    pub fn code_abc_k(&mut self, op: u32, a: i32, b: i32, c: i32, k: i32) -> Result<i32> {
+        self.code(create_abc_k(op, a, b, c, k))
     }
 
-    pub fn code_vabck(&mut self, op: u32, a: i32, b: i32, c: i32, k: i32) -> Result<i32> {
-        self.code(create_vabck(op, a, b, c, k))
+    pub fn code_vabc_k(&mut self, op: u32, a: i32, b: i32, c: i32, k: i32) -> Result<i32> {
+        self.code(create_vabc_k(op, a, b, c, k))
     }
 
     pub fn code_abx(&mut self, op: u32, a: i32, bx: i32) -> Result<i32> {
@@ -670,41 +670,41 @@ impl Parser<'_> {
                 e.k = ExpKind::NonReloc;
             }
             ExpKind::Upval => {
-                let pc = self.code_abck(OP_GETUPVAL, 0, e.info(), 0, 0)?;
+                let pc = self.code_abc_k(OP_GETUPVAL, 0, e.info(), 0, 0)?;
                 e.set_pc(pc);
                 e.k = ExpKind::Reloc;
                 e.code_primitive = ValType::Any;
             }
             ExpKind::IndexUp => {
-                let pc = self.code_abck(OP_GETTABUP, 0, e.ind_t(), e.ind_idx(), 0)?;
+                let pc = self.code_abc_k(OP_GETTABUP, 0, e.ind_t(), e.ind_idx(), 0)?;
                 e.set_pc(pc);
                 e.k = ExpKind::Reloc;
                 e.code_primitive = ValType::Any;
             }
             ExpKind::IndexI => {
                 self.free_reg(e.ind_t());
-                let pc = self.code_abck(OP_GETI, 0, e.ind_t(), e.ind_idx(), 0)?;
+                let pc = self.code_abc_k(OP_GETI, 0, e.ind_t(), e.ind_idx(), 0)?;
                 e.set_pc(pc);
                 e.k = ExpKind::Reloc;
                 e.code_primitive = ValType::Any;
             }
             ExpKind::IndexStr => {
                 self.free_reg(e.ind_t());
-                let pc = self.code_abck(OP_GETFIELD, 0, e.ind_t(), e.ind_idx(), 0)?;
+                let pc = self.code_abc_k(OP_GETFIELD, 0, e.ind_t(), e.ind_idx(), 0)?;
                 e.set_pc(pc);
                 e.k = ExpKind::Reloc;
                 e.code_primitive = ValType::Any;
             }
             ExpKind::Indexed => {
                 self.free_regs(e.ind_t(), e.ind_idx());
-                let pc = self.code_abck(OP_GETTABLE, 0, e.ind_t(), e.ind_idx(), 0)?;
+                let pc = self.code_abc_k(OP_GETTABLE, 0, e.ind_t(), e.ind_idx(), 0)?;
                 e.set_pc(pc);
                 e.k = ExpKind::Reloc;
                 e.code_primitive = ValType::Any;
             }
             ExpKind::VargInd => {
                 self.free_regs(e.ind_t(), e.ind_idx());
-                let pc = self.code_abck(OP_GETVARG, 0, e.ind_t(), e.ind_idx(), 0)?;
+                let pc = self.code_abc_k(OP_GETVARG, 0, e.ind_t(), e.ind_idx(), 0)?;
                 e.set_pc(pc);
                 e.k = ExpKind::Reloc;
                 e.code_primitive = ValType::Any;
@@ -723,10 +723,10 @@ impl Parser<'_> {
         match e.k {
             ExpKind::Nil => self.k_nil(reg, 1)?,
             ExpKind::False => {
-                self.code_abck(OP_LOADFALSE, reg, 0, 0, 0)?;
+                self.code_abc_k(OP_LOADFALSE, reg, 0, 0, 0)?;
             }
             ExpKind::True => {
-                self.code_abck(OP_LOADTRUE, reg, 0, 0, 0)?;
+                self.code_abc_k(OP_LOADTRUE, reg, 0, 0, 0)?;
             }
             ExpKind::KStr | ExpKind::K => {
                 if e.k == ExpKind::KStr {
@@ -742,7 +742,7 @@ impl Parser<'_> {
             }
             ExpKind::NonReloc | ExpKind::SafeCall => {
                 if reg != e.reg() {
-                    self.code_abck(OP_MOVE, reg, e.reg(), 0, 0)?;
+                    self.code_abc_k(OP_MOVE, reg, e.reg(), 0, 0)?;
                 }
             }
             _ => return Ok(()),
@@ -763,7 +763,7 @@ impl Parser<'_> {
 
     fn code_loadbool(&mut self, a: i32, op: u32) -> Result<i32> {
         self.get_label();
-        self.code_abck(op, a, 0, 0, 0)
+        self.code_abc_k(op, a, 0, 0, 0)
     }
 
     fn need_value(&self, mut list: i32) -> bool {
@@ -880,7 +880,7 @@ impl Parser<'_> {
 
     fn code_abrk(&mut self, op: u32, a: i32, b: i32, ec: &mut ExpDesc) -> Result<()> {
         let k = self.exp2rk(ec)?;
-        self.code_abck(op, a, b, ec.info(), i32::from(k))?;
+        self.code_abc_k(op, a, b, ec.info(), i32::from(k))?;
         Ok(())
     }
 
@@ -892,7 +892,7 @@ impl Parser<'_> {
             }
             ExpKind::Upval => {
                 let e = self.exp2anyreg(ex)?;
-                self.code_abck(OP_SETUPVAL, e, var.info(), 0, 0)?;
+                self.code_abc_k(OP_SETUPVAL, e, var.info(), 0, 0)?;
             }
             ExpKind::IndexUp => self.code_abrk(OP_SETTABUP, var.ind_t(), var.ind_idx(), ex)?,
             ExpKind::IndexI => self.code_abrk(OP_SETI, var.ind_t(), var.ind_idx(), ex)?,
@@ -930,15 +930,15 @@ impl Parser<'_> {
             if freg == basereg + 1 {
                 self.check_stack(1)?;
                 let tmpreg = basereg + 2;
-                self.code_abck(OP_MOVE, tmpreg, freg, 0, 0)?;
+                self.code_abc_k(OP_MOVE, tmpreg, freg, 0, 0)?;
                 freg = tmpreg;
             }
-            self.code_abck(OP_MOVE, basereg + 1, ereg, 0, 0)?;
+            self.code_abc_k(OP_MOVE, basereg + 1, ereg, 0, 0)?;
             ereg = basereg + 1;
             fcanreloc = false;
         }
         if freg == basereg + 1 {
-            self.code_abck(OP_MOVE, basereg, freg, 0, 0)?;
+            self.code_abc_k(OP_MOVE, basereg, freg, 0, 0)?;
             freg = basereg;
         }
         if freg == -1 {
@@ -946,7 +946,7 @@ impl Parser<'_> {
                 self.check_stack(1)?;
                 self.exp2reg_inner(func, basereg + 2)?;
                 freg = basereg;
-                self.code_abck(OP_MOVE, freg, basereg + 2, 0, 0)?;
+                self.code_abc_k(OP_MOVE, freg, basereg + 2, 0, 0)?;
             } else {
                 freg = basereg;
                 self.exp2reg_inner(func, freg)?;
@@ -957,10 +957,10 @@ impl Parser<'_> {
             self.exp2reg_inner(e, ereg)?;
         }
         if basereg != freg {
-            self.code_abck(OP_MOVE, basereg, freg, 0, 0)?;
+            self.code_abc_k(OP_MOVE, basereg, freg, 0, 0)?;
         }
         if basereg + 1 != ereg {
-            self.code_abck(OP_MOVE, basereg + 1, ereg, 0, 0)?;
+            self.code_abc_k(OP_MOVE, basereg + 1, ereg, 0, 0)?;
         }
         self.fs().freereg = (basereg + 2) as u8;
         e.set_reg(basereg);
@@ -1077,7 +1077,7 @@ impl Parser<'_> {
             ExpKind::Reloc | ExpKind::NonReloc => {
                 self.discharge2anyreg(e)?;
                 self.free_exp(e);
-                let pc = self.code_abck(OP_NOT, 0, e.reg(), 0, 0)?;
+                let pc = self.code_abc_k(OP_NOT, 0, e.reg(), 0, 0)?;
                 e.set_pc(pc);
                 e.k = ExpKind::Reloc;
             }
@@ -1108,11 +1108,11 @@ impl Parser<'_> {
         e.k = ExpKind::NonReloc;
         self.reserve_regs(2)?;
         if self.strings.is_short(key.strval()) && self.exp2k(key) {
-            self.code_abck(OP_SELF, base, ereg, key.info(), 1)?;
+            self.code_abc_k(OP_SELF, base, ereg, key.info(), 1)?;
         } else {
             self.exp2anyreg(key)?;
-            self.code_abck(OP_MOVE, base + 1, ereg, 0, 0)?;
-            self.code_abck(OP_GETTABLE, base, ereg, key.info(), 1)?;
+            self.code_abc_k(OP_MOVE, base + 1, ereg, 0, 0)?;
+            self.code_abc_k(OP_GETTABLE, base, ereg, key.info(), 1)?;
         }
         self.free_exp(key);
         Ok(())
@@ -1187,7 +1187,7 @@ impl Parser<'_> {
     fn code_unexpval(&mut self, op: u32, e: &mut ExpDesc, line: i32) -> Result<()> {
         let r = self.exp2anyreg(e)?;
         self.free_exp(e);
-        let pc = self.code_abck(op, 0, r, 0, 0)?;
+        let pc = self.code_abc_k(op, 0, r, 0, 0)?;
         e.set_pc(pc);
         e.k = ExpKind::Reloc;
         self.fix_line(line);
@@ -1206,12 +1206,12 @@ impl Parser<'_> {
         event: i32,
     ) -> Result<()> {
         let v1 = self.exp2anyreg(e1)?;
-        let pc = self.code_abck(op, 0, v1, v2, 0)?;
+        let pc = self.code_abc_k(op, 0, v1, v2, 0)?;
         self.free_exps(e1, e2);
         e1.set_pc(pc);
         e1.k = ExpKind::Reloc;
         self.fix_line(line);
-        self.code_abck(mmop, v1, v2, event, flip)?;
+        self.code_abc_k(mmop, v1, v2, event, flip)?;
         self.fix_line(line);
         Ok(())
     }
@@ -1506,7 +1506,7 @@ impl Parser<'_> {
             set_a(instruction, e1.reg());
             set_b(instruction, n + 1);
         } else {
-            self.code_abck(OP_CONCAT, e1.reg(), 2, 0, 0)?;
+            self.code_abc_k(OP_CONCAT, e1.reg(), 2, 0, 0)?;
             self.free_exp(e2);
             self.fix_line(line);
         }
@@ -1635,7 +1635,7 @@ impl Parser<'_> {
             0
         };
         let code = &mut self.fs().f.code;
-        code[pc as usize] = create_vabck(OP_NEWTABLE, ra, hsize, rc, k);
+        code[pc as usize] = create_vabc_k(OP_NEWTABLE, ra, hsize, rc, k);
         code[pc as usize + 1] = create_ax(OP_EXTRAARG, extra);
     }
 
@@ -1644,11 +1644,11 @@ impl Parser<'_> {
             tostore = 0;
         }
         if nelems <= MAXARG_VC {
-            self.code_vabck(OP_SETLIST, base, tostore, nelems, 0)?;
+            self.code_vabc_k(OP_SETLIST, base, tostore, nelems, 0)?;
         } else {
             let extra = nelems / (MAXARG_VC + 1);
             nelems %= MAXARG_VC + 1;
-            self.code_vabck(OP_SETLIST, base, tostore, nelems, 1)?;
+            self.code_vabc_k(OP_SETLIST, base, tostore, nelems, 1)?;
             self.code_extra_arg(extra)?;
         }
         self.fs().freereg = (base + 1) as u8;
