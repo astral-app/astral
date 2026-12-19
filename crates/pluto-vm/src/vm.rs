@@ -2936,7 +2936,10 @@ impl Vm {
             Value::Nil
         };
 
-        self.frames.pop();
+        if let Some(Frame { closure, extra, .. }) = self.frames.pop() {
+            std::mem::forget(extra);
+            drop(closure);
+        }
         let produced = usize::from(has_value);
 
         let count = if wanted < 0 {

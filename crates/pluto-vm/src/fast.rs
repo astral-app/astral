@@ -33,6 +33,12 @@ impl Ctx {
     #[inline(always)]
     pub(crate) fn reload(&self, vm: &mut Vm) -> usize {
         let (closure, base, pc) = vm.frame_view();
+        self.enter(vm, closure, base);
+        pc
+    }
+
+    #[inline(always)]
+    fn enter(&self, vm: &mut Vm, closure: *const Closure, base: usize) {
         let proto: &Proto = unsafe { &(*closure).proto };
         self.regs.set(unsafe { vm.stack.as_mut_ptr().add(base) });
         self.code.set(proto.code.as_ptr());
@@ -40,7 +46,6 @@ impl Ctx {
         self.proto.set(proto);
         self.closure.set(closure);
         self.base.set(base);
-        pc
     }
 }
 
@@ -144,7 +149,11 @@ fn op_move(
     instruction: u32,
     pc: usize,
 ) -> usize {
-    let value = register(regs, arg_b(instruction)).duplicate();
+    let source = register(regs, arg_b(instruction));
+    if source.copy_scalar_into(register(regs, arg_a(instruction))) {
+        next!(vm, ctx, regs, code, pc + 1)
+    }
+    let value = source.duplicate();
     put!(vm, ctx, regs, code, arg_a(instruction), value, pc + 1)
 }
 
@@ -838,14 +847,16 @@ fn op_call(
         return pc;
     };
     let wanted = arg_c(instruction) as i32 - 1;
-    if let Err(callee) = vm.enter_lua(callee, ctx.base.get() + a, b - 1, wanted, pc + 1) {
+    let target = std::rc::Rc::as_ptr(&callee);
+    let base = ctx.base.get() + a + 1;
+    if let Err(callee) = vm.enter_lua(callee, base - 1, b - 1, wanted, pc + 1) {
         unsafe { std::ptr::write(register(regs, a), Value::Lua(callee)) };
         return pc;
     }
     ctx.switched.set(true);
-    let start = ctx.reload(vm);
+    ctx.enter(vm, target, base);
     let (regs, code) = (ctx.regs.get(), ctx.code.get());
-    next!(vm, ctx, regs, code, start)
+    next!(vm, ctx, regs, code, 0)
 }
 
 fn op_return_quick(

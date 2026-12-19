@@ -96,9 +96,34 @@ impl Value {
     }
 
     #[inline(always)]
+    pub(crate) fn copy_scalar_into(&self, target: &mut Value) -> bool {
+        if !self.is_scalar() || !target.is_scalar() {
+            return false;
+        }
+
+        let words = std::mem::size_of::<Value>() / 8;
+        unsafe {
+            std::ptr::copy_nonoverlapping(
+                self as *const Value as *const u64,
+                target as *mut Value as *mut u64,
+                words,
+            );
+        }
+        true
+    }
+
+    #[inline(always)]
     pub(crate) fn duplicate(&self) -> Value {
         if self.is_scalar() {
-            unsafe { std::ptr::read(self) }
+            let mut copy = std::mem::MaybeUninit::<Value>::uninit();
+            unsafe {
+                std::ptr::copy_nonoverlapping(
+                    self as *const Value as *const u64,
+                    copy.as_mut_ptr() as *mut u64,
+                    std::mem::size_of::<Value>() / 8,
+                );
+                copy.assume_init()
+            }
         } else {
             self.clone()
         }
