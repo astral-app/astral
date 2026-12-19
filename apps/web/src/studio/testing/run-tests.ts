@@ -1,5 +1,8 @@
 import { fetchText, longString } from '~/studio/session';
-import { engine } from '~/studio/engine/engine';
+
+import wasmUrl from '../../../../../target/studio/pluto.wasm?url';
+import { runOnLanes, workerCount } from './test-pool';
+import type { TestJob, TestReply } from './test-worker';
 
 import harness from '../../../../../crates/studio/lua/test-harness.lua?raw';
 import property from '../../../../../crates/tools/support/property.lua?raw';
@@ -67,24 +70,80 @@ export function testFiles(files: Record<string, string>): string[] {
 		.toSorted();
 }
 
+type Job = { file: string; platform: Platform; program: string };
+
+function testWorker(): Worker {
+	return new Worker(new URL('./test-worker.ts', import.meta.url), { type: 'module' });
+}
+
+function runOn(worker: Worker, id: number, job: Job): Promise<TestReply> {
+	return new Promise((resolve) => {
+		const answered = (event: MessageEvent<TestReply>) => {
+			if (event.data.id !== id) {
+				return;
+			}
+
+			worker.removeEventListener('message', answered);
+			resolve(event.data);
+		};
+
+		worker.addEventListener('message', answered);
+		worker.postMessage({ id, url: wasmUrl, program: job.program, file: job.file } satisfies TestJob);
+	});
+}
+
 /**
- * Runs each test file against the project on both platforms, in the studio's Pluto.
- * @param files The project's files by path, `main.lua` and `tests/*.lua` among them.
- * @returns One result per test file and platform.
+ * Every test file paired with each platform, in the order the grid shows them.
+ * @param files The project's files by path.
+ * @returns The file and platform of each cell.
  */
-export async function runTests(files: Record<string, string>): Promise<TestResult[]> {
+export function testCells(files: Record<string, string>): { file: string; platform: Platform }[] {
+	return testFiles(files).flatMap((file) => PLATFORMS.map((platform) => ({ file, platform })));
+}
+
+/**
+ * Runs each test file against the project on both platforms, in parallel Web Workers with their own Pluto.
+ * @param files The project's files by path, `main.lua` and `tests/*.lua` among them.
+ * @param finished Called as each file and platform ends, with its place in `testCells(files)`.
+ * @returns One result per test file and platform, in `testCells` order.
+ */
+export async function runTests(
+	files: Record<string, string>,
+	finished: (index: number, result: TestResult) => void = () => undefined,
+): Promise<TestResult[]> {
 	sdk ??= fetchText('astral.lua');
 	const source = await sdk;
-	const results: TestResult[] = [];
+	const jobs: Job[] = testCells(files).map(({ file, platform }) => ({
+		file,
+		platform,
+		program: program(files, file, platform, source),
+	}));
+	const workers = Array.from(
+		{ length: workerCount(jobs.length, navigator.hardwareConcurrency) },
+		testWorker,
+	);
+	let sent = 0;
 
-	for (const file of testFiles(files)) {
-		for (const platform of PLATFORMS) {
-			const started = performance.now();
-			const reply = parseReply(engine.test(program(files, file, platform, source), file));
+	try {
+		return await runOnLanes(
+			jobs,
+			workers.length,
+			async (job, lane) => {
+				sent += 1;
+				const reply = await runOn(workers[lane] as Worker, sent, job);
 
-			results.push({ file, platform, ...reply, milliseconds: performance.now() - started });
+				return {
+					file: job.file,
+					platform: job.platform,
+					...parseReply(reply.text),
+					milliseconds: reply.milliseconds,
+				};
+			},
+			finished,
+		);
+	} finally {
+		for (const worker of workers) {
+			worker.terminate();
 		}
 	}
-
-	return results;
 }

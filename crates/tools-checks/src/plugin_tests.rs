@@ -41,13 +41,6 @@ unsafe extern "C" fn read_file(state: *mut LuaState) -> c_int {
     }
 }
 
-unsafe extern "C" fn desugar(state: *mut LuaState) -> c_int {
-    let source = unsafe { lua::to_bytes(state, 1) }.unwrap_or_default();
-    let desugared = astral_core::lua::fn_keyword::desugar(source);
-    unsafe { lua::lua_pushlstring(state, desugared.as_ptr().cast(), desugared.len()) };
-    1
-}
-
 fn unix_seconds() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -195,7 +188,7 @@ unsafe fn push_native(state: *mut LuaState) {
     unsafe {
         lua::new_table(state);
         set_function(state, "read", read_file);
-        set_function(state, "desugar", desugar);
+        set_function(state, "desugar", astral_core::lua::host::test_globals::desugar);
         set_function(state, "time", time);
         set_function(state, "clock", clock);
         set_function(state, "date", date);
