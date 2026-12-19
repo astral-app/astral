@@ -1623,7 +1623,13 @@ impl Parser<'_> {
                 }
                 return Ok(());
             }
-            TK_NEW | TK_PNEW => return Err(unsupported("new")),
+            TK_NEW | TK_PNEW => {
+                if let Some(prop) = prop.as_deref_mut() {
+                    prop.n = 1;
+                    self.types.emplace_type(&mut prop.h[0], ValType::Table);
+                }
+                self.newexpr(v)?;
+            }
             TK_CLASS | TK_PCLASS => return Err(unsupported("class")),
             TK_SWITCH | TK_PSWITCH => return self.switch_expr(v),
             _ => return self.suffixedexp(v, flags, prop),
@@ -1695,8 +1701,16 @@ impl Parser<'_> {
             }
             let line = self.line_number();
             self.next();
-            if matches!(op, BinOpr::InstanceOf | BinOpr::Spaceship | BinOpr::IPow) {
-                return Err(unsupported("builtin operator"));
+            let custom: Option<&'static [u8]> = match op {
+                BinOpr::InstanceOf => Some(b"Pluto_operator_instanceof"),
+                BinOpr::Spaceship => Some(b"Pluto_operator_spaceship"),
+                BinOpr::IPow => Some(b"Pluto_operator_ipow"),
+                _ => None,
+            };
+            if let Some(implementation) = custom {
+                self.custom_binary_operator(v, flags, implementation)?;
+                op = binopr(self.t.token);
+                continue;
             }
             let mut sub_prop = false;
             if op == BinOpr::Concat {
@@ -1834,6 +1848,45 @@ impl Parser<'_> {
             self.patch_to_here(escape)?;
         }
         Ok(())
+    }
+
+    pub fn builtin_operator(&mut self, name: &[u8], var: &mut ExpDesc) -> Result<()> {
+        let name = self.intern(name);
+        *var = ExpDesc::new(ExpKind::Global, -1);
+        let fsi = self.fs.len() - 1;
+        self.singlevaraux(fsi, name, var, true)
+    }
+
+    fn newexpr(&mut self, v: &mut ExpDesc) -> Result<()> {
+        self.next();
+        self.builtin_operator(b"Pluto_operator_new", v)?;
+        self.exp2nextreg(v)?;
+        let mut first_arg = ExpDesc::default();
+        self.expr(&mut first_arg, None, E_NO_CALL)?;
+        self.exp2nextreg(&mut first_arg)?;
+        self.funcargs(v)
+    }
+
+    fn custom_binary_operator(
+        &mut self,
+        v: &mut ExpDesc,
+        flags: i32,
+        implementation: &[u8],
+    ) -> Result<BinOpr> {
+        let line = self.line_number();
+        let mut func = ExpDesc::default();
+        self.builtin_operator(implementation, &mut func)?;
+        self.prep_call_first_arg(v, &mut func)?;
+        let base = v.info();
+        let mut arg2 = ExpDesc::default();
+        let nextop = self.subexpr(&mut arg2, 3, None, flags | E_NESTED)?;
+        self.exp2nextreg(&mut arg2)?;
+        let nparams = i32::from(self.fs_ref().freereg) - (base + 1);
+        let pc = self.code_abc_k(OP_CALL, base, nparams + 1, 2, 0)?;
+        *v = ExpDesc::new(ExpKind::Call, pc);
+        self.fix_line(line);
+        self.fs().freereg = (base + 1) as u8;
+        Ok(nextop)
     }
 
     pub fn singlevaraux_current(&mut self, name: StrId, var: &mut ExpDesc) -> Result<()> {

@@ -40,7 +40,7 @@ fn varargs_and_calls() {
 #[test]
 fn pluto_operators() {
     insta::assert_snapshot!(listing(
-        "local t = { a = 1 }\nlocal x = t?.a ?? 0\nreturn x"
+        "local t = { a = 1 }\nlocal x = t?.a ?? 0\nlocal o = new t(1)\nlocal is = o instanceof t\nlocal order = 3 <=> 4\nlocal power = 2 ** 10\nt.a **= 2\nreturn x, is, order, power"
     ));
 }
 

@@ -81,13 +81,39 @@ impl Parser<'_> {
         Ok(())
     }
 
+    fn compound_ipow(&mut self, v: &ExpDesc, mut e: ExpDesc, line: i32) -> Result<()> {
+        let complex = v.k != ExpKind::Local;
+        if complex {
+            let regs = i32::from(self.fs_ref().freereg) - self.nvarstack();
+            self.discharge_vars(&mut e)?;
+            self.reserve_regs(regs)?;
+        }
+        let mut func = ExpDesc::default();
+        self.builtin_operator(b"Pluto_operator_ipow", &mut func)?;
+        self.prep_call_first_arg(&mut e, &mut func)?;
+        let mut v2 = ExpDesc::default();
+        self.expr(&mut v2, None, 0)?;
+        self.exp2nextreg(&mut v2)?;
+        let base = e.info();
+        let nparams = i32::from(self.fs_ref().freereg) - (base + 1);
+        let pc = self.code_abc_k(OP_CALL, base, nparams + 1, 2, 0)?;
+        e = ExpDesc::new(ExpKind::Call, pc);
+        self.fix_line(line);
+        self.fs().freereg = (base + 1) as u8;
+        if complex {
+            self.exp2nextreg(&mut e)?;
+        }
+        self.set_one_ret(&mut e);
+        self.store_var(v, &mut e)
+    }
+
     fn compound_assign(&mut self, v: &ExpDesc, op: BinOpr) -> Result<()> {
         self.next();
         let line = self.line_number();
         let mut e = *v;
         let mut v2 = ExpDesc::default();
         if op == BinOpr::IPow {
-            return Err(Error::Unsupported("builtin operator"));
+            return self.compound_ipow(v, e, line);
         }
         if v.k != ExpKind::Local {
             let regs = i32::from(self.fs_ref().freereg) - self.nvarstack();
@@ -1024,8 +1050,21 @@ impl Parser<'_> {
             },
         );
         fs.nups = 1;
+        self.parse_prelude()?;
         self.statlist(None)?;
         self.check(TK_EOS)?;
         self.close_func()
+    }
+
+    fn parse_prelude(&mut self) -> Result<()> {
+        let Some(prelude) = self.prelude.take() else {
+            return Ok(());
+        };
+        let source = std::mem::replace(&mut self.tokens, prelude);
+        self.setpos(0);
+        self.statlist(None)?;
+        self.tokens = source;
+        self.setpos(0);
+        Ok(())
     }
 }

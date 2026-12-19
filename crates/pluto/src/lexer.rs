@@ -187,7 +187,7 @@ const EOZ: i32 = -1;
 
 pub struct Lexed {
     pub tokens: Vec<Token>,
-    pub uses_builtin_operators: bool,
+    pub builtin_operators: crate::builtin::BuiltinOperators,
 }
 
 struct Lexer<'a> {
@@ -199,7 +199,7 @@ struct Lexer<'a> {
     buffer: Vec<u8>,
     tokens: Vec<Token>,
     strings: &'a mut Strings,
-    uses_builtin_operators: bool,
+    builtin_operators: crate::builtin::BuiltinOperators,
 }
 
 fn is_alpha(c: i32) -> bool {
@@ -568,8 +568,11 @@ impl<'a> Lexer<'a> {
             .position(|word| word.as_bytes() == name.as_slice())
         {
             let token = FIRST_RESERVED + index as i32;
-            if matches!(token, TK_NEW | TK_PNEW | TK_EXTENDS | TK_INSTANCEOF) {
-                self.uses_builtin_operators = true;
+            match token {
+                TK_NEW | TK_PNEW => self.builtin_operators.new = true,
+                TK_EXTENDS => self.builtin_operators.extends = true,
+                TK_INSTANCEOF => self.builtin_operators.instanceof = true,
+                _ => {}
             }
             return (token, Sem::Str(id));
         }
@@ -643,7 +646,7 @@ impl<'a> Lexer<'a> {
                     self.next();
                     if self.check_next1(b'=') {
                         if self.check_next1(b'>') {
-                            self.uses_builtin_operators = true;
+                            self.builtin_operators.spaceship = true;
                             return Ok((TK_SPACESHIP, Sem::Int(0)));
                         }
                         return Ok((TK_LE, Sem::Int(0)));
@@ -737,7 +740,7 @@ impl<'a> Lexer<'a> {
                         return Ok((b'=' as i32, Sem::Int(i64::from(b'*'))));
                     }
                     if self.check_next1(b'*') {
-                        self.uses_builtin_operators = true;
+                        self.builtin_operators.ipow = true;
                         return Ok(self.compound(TK_IPOW, TK_IPOW));
                     }
                     return Ok((b'*' as i32, Sem::Int(0)));
@@ -818,7 +821,7 @@ pub fn tokenize(source: &[u8], strings: &mut Strings) -> Result<Lexed> {
         buffer: Vec::new(),
         tokens: Vec::new(),
         strings,
-        uses_builtin_operators: false,
+        builtin_operators: crate::builtin::BuiltinOperators::default(),
     };
     lexer.next();
 
@@ -836,6 +839,6 @@ pub fn tokenize(source: &[u8], strings: &mut Strings) -> Result<Lexed> {
 
     Ok(Lexed {
         tokens: lexer.tokens,
-        uses_builtin_operators: lexer.uses_builtin_operators,
+        builtin_operators: lexer.builtin_operators,
     })
 }

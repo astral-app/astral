@@ -1,3 +1,4 @@
+mod builtin;
 mod code;
 mod dump;
 mod expdesc;
@@ -38,10 +39,12 @@ fn parse(source: &[u8], chunkname: &str) -> Result<(strings::Strings, proto::Pro
     let mut strings = strings::Strings::default();
     let source_name = strings.intern(chunkname.as_bytes());
     let lexed = lexer::tokenize(source, &mut strings)?;
-    if lexed.uses_builtin_operators {
-        return Err(Error::Unsupported("builtin operators"));
-    }
+    let prelude = lexed
+        .builtin_operators
+        .any()
+        .then(|| builtin::prelude(&mut strings, lexed.builtin_operators));
     let mut parser = parser::Parser::new(&mut strings, lexed.tokens, source_name);
+    parser.prelude = prelude;
     let main = parser.mainfunc()?;
     Ok((strings, main))
 }
