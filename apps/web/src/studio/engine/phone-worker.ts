@@ -15,6 +15,7 @@ import { isKept, readDisk, sameDisk, writeDisk, type PhoneDisk } from './phone-d
 import { createPluto, type Pluto } from './pluto';
 import { setPhoneClock, wallMs } from './phone-clock';
 import { measureInFont } from './phone-ruler';
+import { type FrameMailbox, postFrames, wasTaken } from './frame-mailbox';
 
 export type PhoneFile = { name: string; text?: string; bytes?: Uint8Array };
 
@@ -29,6 +30,7 @@ export type PhoneBoot = {
 	session: string | null;
 	har?: JsonValue;
 	chaos?: number;
+	mailbox?: FrameMailbox;
 };
 
 export type PhoneRequest =
@@ -83,6 +85,8 @@ let engine: Pluto | undefined;
 let screens = '';
 let alarm: ReturnType<typeof setTimeout> | undefined;
 let kept: PhoneFrame[] = [];
+let unread: PhoneFrame[] = [];
+let mailbox: FrameMailbox | undefined;
 let drawing = false;
 let diskKey: string | undefined;
 let disk: PhoneDisk = new Map();
@@ -207,7 +211,7 @@ function pathsIn(value: JsonValue, found: Set<string>) {
 	}
 }
 
-function sendPictures(frames: PhoneFrame[]) {
+function sendPictures(frames: PhoneFrame[]): boolean {
 	const paths = new Set<string>();
 
 	frames.forEach((frame) => pathsIn(frame.tree, paths));
@@ -227,20 +231,57 @@ function sendPictures(frames: PhoneFrame[]) {
 	if (fresh.length > 0) {
 		post({ event: 'files', files: fresh });
 	}
+
+	return fresh.length > 0;
 }
 
-function keep(frames: PhoneFrame[]) {
+function collapse(into: PhoneFrame[], frames: PhoneFrame[]) {
 	for (const frame of frames) {
-		if (kept.at(-1)?.page === frame.page) {
-			kept.pop();
+		if (into.at(-1)?.page === frame.page) {
+			into.pop();
 		}
 
-		kept.push(frame);
+		into.push(frame);
 	}
 }
 
+function keep(frames: PhoneFrame[]) {
+	collapse(kept, frames);
+}
+
+function showShared(shared: FrameMailbox): boolean {
+	if (sendPictures(kept)) {
+		return false;
+	}
+
+	if (wasTaken(shared)) {
+		unread = [];
+	}
+
+	const pending = [...unread];
+
+	collapse(pending, kept);
+
+	if (!postFrames(shared, pending)) {
+		return false;
+	}
+
+	unread = pending;
+	kept = [];
+
+	return true;
+}
+
 function show() {
-	if (drawing || kept.length === 0) {
+	if (kept.length === 0) {
+		return;
+	}
+
+	if (mailbox && showShared(mailbox)) {
+		return;
+	}
+
+	if (drawing) {
 		return;
 	}
 
@@ -364,7 +405,9 @@ async function boot({
 	session,
 	har,
 	chaos,
+	mailbox: shared,
 }: PhoneBoot) {
+	mailbox = shared;
 	signIn(session);
 	screens = from;
 	write(`${ROOT}/settings.toml`, encoder.encode(SETTINGS));

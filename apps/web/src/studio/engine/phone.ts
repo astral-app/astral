@@ -12,6 +12,7 @@ import type {
 	PhoneRequest,
 } from './phone-worker';
 import type { PhoenixNode } from './preview';
+import { type FrameMailbox, openMailbox, takeFrames } from './frame-mailbox';
 
 export type { PhoneEffect, PhoneFile } from './phone-worker';
 
@@ -72,6 +73,7 @@ export class SimulatedPhone {
 	private effects = new Set<(effect: PhoneEffect) => void>();
 	private lines = new Set<(line: string) => void>();
 	private watch?: ReturnType<typeof setTimeout>;
+	private painting?: number;
 
 	get frame() {
 		return this.#frame.get();
@@ -112,11 +114,17 @@ export class SimulatedPhone {
 		this.#failure.set(null);
 		worker.postMessage({ kind: 'clock', ...this.clock } satisfies PhoneRequest);
 
+		const mailbox = openMailbox();
 		const boot: PhoneBoot = {
 			...start,
 			engine: new URL(ENGINE_URL, location.origin).href,
 			screens: new URL(SCREENS_URL, location.origin).href,
+			mailbox,
 		};
+
+		if (mailbox) {
+			this.paintFrom(worker, mailbox, 0);
+		}
 
 		try {
 			const loaded = await this.ask({ kind: 'boot', boot });
@@ -147,6 +155,12 @@ export class SimulatedPhone {
 	stop() {
 		this.worker?.terminate();
 		this.worker = undefined;
+
+		if (this.painting !== undefined) {
+			cancelAnimationFrame(this.painting);
+			this.painting = undefined;
+		}
+
 		this.#on.set(false);
 		this.#past.set(null);
 		this.#recent = [];
@@ -289,6 +303,22 @@ export class SimulatedPhone {
 				'The phone stopped answering, so it was turned off. Look for a loop that never ends, then restart it.',
 			);
 		}
+	}
+
+	private paintFrom(worker: Worker, mailbox: FrameMailbox, seen: number) {
+		this.painting = requestAnimationFrame(() => {
+			if (worker !== this.worker) {
+				return;
+			}
+
+			const taken = takeFrames(mailbox, seen);
+
+			if (taken) {
+				this.receive({ event: 'frames', frames: taken.frames });
+			}
+
+			this.paintFrom(worker, mailbox, taken?.sequence ?? seen);
+		});
 	}
 
 	private receive(message: PhoneMessage) {
