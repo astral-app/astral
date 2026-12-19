@@ -2,12 +2,17 @@ import { join } from 'node:path';
 
 import { parseEnv } from '~/server/env';
 
+import { ISOLATED_PAGE_HEADERS, ISOLATED_SCRIPT_HEADERS, isIsolatedPage } from '../build/isolation';
+
 const env = parseEnv();
 const dist = join(import.meta.dirname, '..', 'dist');
 const { default: server } = await import(join(dist, 'server', 'server.js'));
 
 // Vite content-hashes everything under assets/, so a URL there never changes content.
-const IMMUTABLE = { 'cache-control': 'public, max-age=31536000, immutable' };
+const IMMUTABLE = {
+	'cache-control': 'public, max-age=31536000, immutable',
+	...ISOLATED_SCRIPT_HEADERS,
+};
 // Pages name the hashed assets of the build they came from, so a browser rechecks them instead of reusing a stale one.
 const REVALIDATE = { 'cache-control': 'no-cache' };
 const routes: Record<string, Bun.BunFile | Response | (() => Response)> = {};
@@ -19,8 +24,10 @@ for await (const path of new Bun.Glob('**/*').scan(join(dist, 'client'))) {
 	if (path.startsWith('assets/')) {
 		routes[route] = new Response(file, { headers: IMMUTABLE });
 	} else if (path.endsWith('.html')) {
+		const headers = isIsolatedPage(route) ? { ...REVALIDATE, ...ISOLATED_PAGE_HEADERS } : REVALIDATE;
+
 		// A handler, not a static Response, so a rebuild's page is read from disk on each request.
-		routes[route] = () => new Response(file, { headers: REVALIDATE });
+		routes[route] = () => new Response(file, { headers });
 	} else {
 		routes[route] = file;
 	}
