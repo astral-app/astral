@@ -886,11 +886,21 @@ function astral.audio.stream(url, options) end
 ---@field every fun(self: astral.TaskGroup, interval_ms: integer, callback: fun()): integer
 ---@field request fun(self: astral.TaskGroup, options: table, callback: fun(response: table)): integer `astral.net.request`, cancelled with the group
 ---@field discord fun(self: astral.TaskGroup, options: astral.DiscordApiRequest, callback: fun(response: table)): integer `astral.discord.request`, whose callback is skipped once the group is cancelled
+---@field on fun(self: astral.TaskGroup, event: astral.Event, callback: fun(event: any): any, types?: (astral.DispatchType|string)[]): integer `astral.events.on`, switched off with the group (API 0.5.0)
+---@field listen fun(self: astral.TaskGroup, topic: string, callback: fun(payload: any, sender: string)): integer `astral.bus.on`, switched off with the group (API 0.5.0)
+---@field tap fun(self: astral.TaskGroup, module: string, callback: fun(call: astral.TappedCall)): integer `astral.events.tap`, removed with the group (API 0.5.0)
+---@field worker fun(self: astral.TaskGroup, work: fun(arguments: any): any, arguments: any, callback: fun(result: any, error: string?)): integer `astral.worker.run`, whose callback is skipped once the group is cancelled (API 0.5.0)
+---@field async fun(self: astral.TaskGroup, func: fun(...), ...): thread `astral.async`, never resumed once the group is cancelled (API 0.5.0)
+---@field scope fun(self: astral.TaskGroup, func: fun(group: astral.TaskGroup, ...), ...): astral.TaskGroup a child scope, cancelled with this one (API 0.5.0)
 ---@field cancel fun(self: astral.TaskGroup)
 astral.task = {}
 ---One handle for a batch of timers and requests: `group:cancel()` stops every timer, cancels every request and skips every callback still to come, such as when a feature is switched off. API 0.1.54.
 ---@return astral.TaskGroup
 function astral.task.group() end
+---Structured cancellation: runs `func(group, ...)` as an `astral.async` task and returns the group. Everything started through the group, including child scopes and awaits, stops with `group:cancel()`; an error thrown before the first await cancels the group and is raised again. API 0.5.0.
+---@param func fun(group: astral.TaskGroup, ...)
+---@return astral.TaskGroup
+function astral.task.scope(func, ...) end
 
 astral.bus = {}
 ---Listens for messages other plugins, or this one, send on `topic`. The callback gets the payload and the sender's plugin id. At most 32 per plugin; API 0.1.54.

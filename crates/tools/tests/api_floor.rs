@@ -21,7 +21,12 @@ fn history() -> std::collections::BTreeMap<String, ApiVersion> {
     ];
     let current = snapshot(
         ApiVersion::new(0, 2, 0),
-        &["astral.ui.sheet", "astral.net.request", "astral.bus.emit"],
+        &[
+            "astral.ui.sheet",
+            "astral.net.request",
+            "astral.bus.emit",
+            "astral.i18n.number",
+        ],
     );
 
     introduced(&released, &current)
@@ -41,6 +46,11 @@ fn a_function_dates_from_the_oldest_release_that_declares_it() {
     assert_eq!(
         found.get("astral.bus.emit"),
         Some(&ApiVersion::new(0, 2, 0))
+    );
+    assert_eq!(
+        found.get("astral.i18n.number"),
+        Some(&ApiVersion::new(0, 2, 0)),
+        "names with digits, such as i18n, are dated too"
     );
     assert_eq!(
         api_of("pub const API_VERSION: ApiVersion = ApiVersion::new(0, 1, 7);"),
