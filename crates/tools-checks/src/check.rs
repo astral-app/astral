@@ -322,11 +322,31 @@ fn staged_files() -> Result<Vec<String>, String> {
     )
 }
 
+pub fn type_check_files(requested: &[String]) -> Result<Vec<String>, String> {
+    if !requested.is_empty() {
+        return Ok(requested
+            .iter()
+            .filter(|file| file.ends_with(".lua"))
+            .cloned()
+            .collect());
+    }
+
+    Ok(lint::pluto_files()?
+        .into_iter()
+        .filter(|file| file.starts_with("packages/addons/") && !file.contains("/tests/"))
+        .collect())
+}
+
 pub fn run(arguments: &[String]) -> Result<(), String> {
     let flags = Flags::new("check")
         .boolean("staged")
         .boolean("fix")
+        .boolean("types")
         .parse(arguments)?;
+
+    if flags.flag("types") {
+        return crate::lsp::check_types(&type_check_files(&flags.rest)?);
+    }
 
     let changed = if flags.flag("staged") {
         staged_files()?

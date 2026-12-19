@@ -42,6 +42,8 @@ pub struct Symbol {
     pub kind: SymbolKind,
     pub definition: Span,
     pub value: Value,
+    pub hint: Option<String>,
+    pub parameter_hints: Vec<Option<String>>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -63,6 +65,7 @@ pub struct Argument {
     pub span: Span,
     pub text: String,
     pub string: Option<(String, Span)>,
+    pub value: Value,
 }
 
 #[derive(Clone, Debug)]
@@ -226,6 +229,8 @@ impl<'s> Walker<'s> {
             kind,
             definition: Span::of(node),
             value,
+            hint: None,
+            parameter_hints: Vec::new(),
         });
         if let Some(scope) = self.scopes.last_mut() {
             scope.push((name, id));
@@ -288,6 +293,7 @@ impl<'s> Walker<'s> {
             ),
             "string" | "interpolated_string" => Value::Literal("string"),
             "true" | "false" => Value::Literal("boolean"),
+            "nil" => Value::Literal("nil"),
             "table_constructor" => Value::Literal("table"),
             "function_definition" | "lambda_expression" => Value::Function(self.parameters(node)),
             "identifier" => self
@@ -359,6 +365,45 @@ impl<'s> Walker<'s> {
             .unwrap_or_default()
     }
 
+    fn name_hints(&self, list: Node) -> Vec<Option<String>> {
+        let mut hints: Vec<Option<String>> = Vec::new();
+
+        for child in named_children(list) {
+            match child.kind() {
+                "type" => {
+                    if let Some(last) = hints.last_mut() {
+                        *last = Some(self.text(child).to_owned());
+                    }
+                }
+                "identifier" => hints.push(None),
+                _ => {}
+            }
+        }
+
+        hints
+    }
+
+    fn parameter_hints(&self, node: Node) -> Vec<Option<String>> {
+        node.child_by_field_name("parameters")
+            .map(|parameters| {
+                named_children(parameters)
+                    .into_iter()
+                    .filter(|parameter| {
+                        matches!(
+                            parameter.kind(),
+                            "parameter" | "identifier" | "vararg_expression"
+                        )
+                    })
+                    .map(|parameter| {
+                        parameter
+                            .child_by_field_name("type")
+                            .map(|hint| self.text(hint).to_owned())
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
     fn local_declaration(&mut self, node: Node) {
         let children = named_children(node);
         let assignment = children
@@ -393,11 +438,14 @@ impl<'s> Walker<'s> {
             return;
         };
 
+        let hints = self.name_hints(list);
+
         for (index, name) in field_children(list, "name").into_iter().enumerate() {
             let value = values
                 .get(index)
                 .map_or(Value::Unknown, |value| self.value_of(*value));
             let symbol = self.declare(name, SymbolKind::Local, value);
+            self.analysis.symbols[symbol].hint = hints.get(index).cloned().flatten();
 
             if let Some(table) = values
                 .get(index)
@@ -433,7 +481,9 @@ impl<'s> Walker<'s> {
         if let Some(name) = node.child_by_field_name("name") {
             match name.kind() {
                 "identifier" if is_local(node) => {
-                    self.declare(name, SymbolKind::Function, Value::Function(parameters));
+                    let symbol =
+                        self.declare(name, SymbolKind::Function, Value::Function(parameters));
+                    self.analysis.symbols[symbol].parameter_hints = self.parameter_hints(node);
                 }
                 "identifier" => {
                     self.reference(name);
@@ -459,7 +509,11 @@ impl<'s> Walker<'s> {
                                 walker.walk(default);
                             }
                             if let Some(name) = parameter.child_by_field_name("name") {
-                                walker.declare(name, SymbolKind::Parameter, Value::Unknown);
+                                let symbol =
+                                    walker.declare(name, SymbolKind::Parameter, Value::Unknown);
+                                walker.analysis.symbols[symbol].hint = parameter
+                                    .child_by_field_name("type")
+                                    .map(|hint| walker.text(hint).to_owned());
                             }
                         }
                         "identifier" => {
@@ -490,6 +544,8 @@ impl<'s> Walker<'s> {
                             end: base + offset + name.len(),
                         },
                         value: Value::Unknown,
+                        hint: None,
+                        parameter_hints: Vec::new(),
                     });
                     if let Some(scope) = walker.scopes.last_mut() {
                         scope.push((name, id));
@@ -633,6 +689,7 @@ impl<'s> Walker<'s> {
                         span: Span::of(argument),
                         text: self.text(argument).to_owned(),
                         string: string_content(self.source, argument),
+                        value: self.value_of(argument),
                     })
                     .collect()
             })
