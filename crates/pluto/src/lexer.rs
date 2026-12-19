@@ -23,6 +23,7 @@ pub const TK_OR: i32 = 272;
 pub const TK_CASE: i32 = 273;
 pub const TK_DEFAULT: i32 = 274;
 pub const TK_AS: i32 = 275;
+pub const TK_BEGIN: i32 = 276;
 pub const TK_EXTENDS: i32 = 277;
 pub const TK_INSTANCEOF: i32 = 278;
 pub const TK_PUSE: i32 = 279;

@@ -1,0 +1,39 @@
+---
+source: crates/pluto/tests/listings.rs
+expression: "listing(\"enum Color begin RED, GREEN = 5, BLUE end\\nenum class Mode begin ON, OFF = 10 end\\nlocal r = Color.RED + Mode.OFF + GREEN\\nreturn r, Color:values(), Mode:names(), Color:kvmap(), Mode:vkmap()\")"
+---
+function main (lines 0-0, 0 params, 6 slots, 1 upvalues, vararg)
+     1 VARARGPREP 0 0 0
+     2 LOADI      0 16
+     3 MOVE       1 0 0
+     4 NEWTABLE   2 0 3
+     5 EXTRAARG   0
+     6 LOADI      3 1
+     7 LOADI      4 5
+     8 LOADI      5 6
+     9 SETLIST    2 3 0
+    10 NEWTABLE   3 0 2
+    11 EXTRAARG   0
+    12 LOADK      4 0
+    13 LOADK      5 1
+    14 SETLIST    3 2 0
+    15 NEWTABLE   4 3 0
+    16 EXTRAARG   0
+    17 SETFIELD   4 2 3k
+    18 SETFIELD   4 4 5k
+    19 SETFIELD   4 6 7k
+    20 NEWTABLE   5 2 0
+    21 EXTRAARG   0
+    22 SETI       5 1 0k
+    23 SETI       5 10 1k
+    24 RETURN     1 6 1
+    25 RETURN     1 1 1
+  k0 = "ON"
+  k1 = "OFF"
+  k2 = "RED"
+  k3 = 1
+  k4 = "GREEN"
+  k5 = 5
+  k6 = "BLUE"
+  k7 = 6
+  u0 = _ENV (stack 0 kind 0)
