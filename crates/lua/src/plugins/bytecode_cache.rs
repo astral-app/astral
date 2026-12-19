@@ -104,16 +104,18 @@ fn write(file: &Path, bytecode: &[u8]) {
 
 fn start_writer(root: PathBuf) -> Mutex<Sender<Pending>> {
     let (sender, receiver) = mpsc::channel::<Pending>();
-    let _ = std::thread::Builder::new()
-        .name("astral-bytecode-cache".to_owned())
-        .spawn(move || {
+    let _ = astral_base::thread_priority::spawn(
+        "astral-bytecode-cache",
+        astral_base::thread_priority::Priority::Background,
+        move || {
             let _ = fs::create_dir_all(&root);
             prune(&root);
 
             for (file, bytecode) in receiver {
                 write(&file, &bytecode);
             }
-        });
+        },
+    );
 
     Mutex::new(sender)
 }

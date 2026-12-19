@@ -360,6 +360,9 @@ pub fn start(request: u64, options: Value, complete: fn(u64, &Value)) -> bool {
     std::thread::Builder::new()
         .name("astral-http".into())
         .spawn(move || {
+            astral_base::thread_priority::lower_current(
+                astral_base::thread_priority::Priority::Utility,
+            );
             let result = perform(&options);
 
             if !with_cancelled(|cancelled| cancelled.remove(&request)) {
@@ -475,6 +478,9 @@ pub fn stream(
     std::thread::Builder::new()
         .name("astral-stream".into())
         .spawn(move || {
+            astral_base::thread_priority::lower_current(
+                astral_base::thread_priority::Priority::Utility,
+            );
             let result = run_stream(request, &options, event);
 
             if !with_cancelled(|cancelled| cancelled.remove(&request)) {
