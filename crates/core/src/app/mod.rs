@@ -400,9 +400,17 @@ pub fn prepare(launch: Launch) -> &'static App {
         crate::discord::cache::set_data_directory(&launch.discord_directory);
     }
 
+    crate::support::discord_locale::restore(std::path::Path::new(&state));
+    if let Some(locale) = crate::discord::cache::account_locale() {
+        crate::support::discord_locale::remember(&locale);
+    }
+
     let languages =
         crate::support::pseudo_locale::restore_locale_override(std::path::Path::new(&state))
             .into_iter()
+            .chain(crate::support::discord_locale::restore(
+                std::path::Path::new(&state),
+            ))
             .chain(launch.languages.iter().cloned())
             .collect::<Vec<_>>();
     crate::support::translations::choose(&languages);
@@ -469,7 +477,7 @@ pub fn start() -> usize {
             current.settings_handle(),
             !safe_mode && !current.recovering() && !safe_start,
             Config {
-                preferred_languages: current.languages.clone(),
+                preferred_languages: crate::support::discord_locale::ahead_of(&current.languages),
                 storage_path: format!("{}/plugin-storage.sqlite", current.state),
                 discord_directory: current.discord_directory.clone(),
                 resource_directory: current.resources.clone(),

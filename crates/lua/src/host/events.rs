@@ -807,6 +807,7 @@ pub fn process_gateway_message(message: &[u8]) -> Option<String> {
 
     note_connected_accounts(&envelope);
     let refreshed = refresh_own_identity(&mut envelope);
+    note_discord_locale(&mut envelope);
     let overridden = override_settings(&mut envelope);
 
     if let Some(known) = known_gateway_events(&mut envelope) {
@@ -879,6 +880,34 @@ fn note_connected_accounts(envelope: &Value) {
         && let Some(runtime) = runtime()
     {
         runtime.accounts_connected(accounts);
+    }
+}
+
+fn note_discord_locale(envelope: &mut Value) {
+    let kind = envelope
+        .get("t")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
+    let Some(data) = envelope.get_mut("d") else {
+        return;
+    };
+
+    if kind == "READY" && crate::discord::settings_override::account_locale(&kind, data).is_none() {
+        crate::support::discord_locale::remember("");
+        return;
+    }
+
+    let Some(locale) = crate::discord::settings_override::account_locale(&kind, data) else {
+        return;
+    };
+
+    if crate::support::discord_locale::remember(&locale) {
+        let preferred =
+            crate::support::discord_locale::ahead_of(&host::host().config.preferred_languages);
+        crate::support::translations::choose(&crate::support::pseudo_locale::with_locale_override(
+            &preferred,
+        ));
     }
 }
 

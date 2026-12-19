@@ -28,3 +28,33 @@ fn overrides_apply_to_incoming_settings_and_record_the_original() {
     let mut untouched = json!({ "user_settings_proto": original });
     assert!(!settings_override::rewrite_event("READY", &mut untouched));
 }
+
+#[test]
+fn the_account_language_comes_from_the_settings_proto() {
+    let proto = encode_base64(&[0x62, 6, 0x0A, 4, 0x0A, 2, b'd', b'e']);
+    let mut ready = json!({ "user_settings_proto": proto });
+    assert_eq!(
+        settings_override::account_locale("READY", &mut ready).as_deref(),
+        Some("de")
+    );
+
+    let mut empty = json!({ "user_settings_proto": "" });
+    assert_eq!(settings_override::account_locale("READY", &mut empty), None);
+}
+
+#[test]
+fn the_discord_language_leads_the_preferred_list() {
+    use astral_core::support::discord_locale;
+
+    let state = std::env::temp_dir().join(format!("discord-locale-{}", std::process::id()));
+    std::fs::create_dir_all(&state).unwrap();
+    assert_eq!(discord_locale::restore(&state), None);
+    assert!(discord_locale::remember("en-US"));
+    assert!(!discord_locale::remember("en-US"));
+    assert_eq!(
+        discord_locale::ahead_of(&["de".to_owned()]),
+        ["en-US", "de"]
+    );
+    assert_eq!(discord_locale::restore(&state).as_deref(), Some("en-US"));
+    std::fs::remove_dir_all(&state).unwrap();
+}

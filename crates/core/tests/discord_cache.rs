@@ -348,3 +348,29 @@ fn assert_entity_search() {
     assert_eq!(ids, [USER, ROLE]);
     assert_eq!(entities::joined(&ids), format!("{USER}\n{ROLE}"));
 }
+
+#[test]
+fn reads_the_account_language_from_the_stored_settings() {
+    let directory =
+        std::env::temp_dir().join(format!("discord-locale-store-{}", std::process::id()));
+    let account = directory.join("store").join(OWNER);
+    std::fs::create_dir_all(&account).unwrap();
+    let database = Database::open(
+        &account.join("cache.sqlite").to_string_lossy(),
+        sqlite::OPEN_READWRITE | sqlite::OPEN_CREATE,
+    )
+    .unwrap();
+    assert!(database.execute("CREATE TABLE user_settings_proto (k TEXT PRIMARY KEY, v BLOB)"));
+    let proto: &[u8] = &[0x62, 7, 0x0A, 5, 0x0A, 3, b'j', b'a', b'!'];
+    let mut statement = database.prepare(
+        "INSERT INTO user_settings_proto (k, v) VALUES (?1, ?2)",
+        &[b"settings.preloaded", proto],
+    );
+    assert_eq!(statement.step(), sqlite::DONE);
+    drop(statement);
+    drop(database);
+
+    discord::set_data_directory(&directory.to_string_lossy());
+    assert_eq!(discord::account_locale().as_deref(), Some("ja!"));
+    std::fs::remove_dir_all(&directory).unwrap();
+}
