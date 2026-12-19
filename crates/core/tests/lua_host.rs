@@ -1468,6 +1468,41 @@ fn node_insert_group(work: &Path) {
     stop_host();
 }
 
+fn inserted_count(identifier: &CStr, prefix: &str) -> i32 {
+    let target = patch_target(identifier, c"view", prefix.len(), 0, 0);
+    let mut inserted = vec![AstralInsertNode::empty(); INSERT_CAPACITY];
+    let mut at_start = 0;
+
+    unsafe {
+        nodes::astral_lua_insert_nodes(
+            &raw const target,
+            inserted.as_mut_ptr(),
+            INSERT_CAPACITY,
+            &raw mut at_start,
+        )
+    }
+}
+
+fn node_insert_anchor_choices(work: &Path) {
+    let root = work.join("node-insert-anchor-host");
+    plugin(
+        &root,
+        "anchored",
+        &manifest("astral.node-insert-anchor-test", &["ui.insert"]),
+        "astral.ui.insert({ { id = 'member.name:' }, { id = 'member:' } }, fn()
+  return { type = 'text', text = 'tag' }
+end)
+",
+    );
+    start_host(&root, developer_settings(&root), None);
+
+    assert_eq!(inserted_count(c"member:1", "member:"), 1);
+    assert_eq!(inserted_count(c"member.name:1", "member.name:"), 1);
+    assert_eq!(inserted_count(c"member:1", "member:"), 0);
+    assert_eq!(inserted_count(c"member.name:2", "member.name:"), 1);
+    stop_host();
+}
+
 fn node_insert_untyped(work: &Path) {
     let root = work.join("node-insert-untyped-host");
     plugin(
@@ -4845,6 +4880,7 @@ fn lua_host_scenarios() {
     node_insert(&work);
     node_insert_group(&work);
     node_insert_untyped(&work);
+    node_insert_anchor_choices(&work);
     node_insert_animate(&work);
     node_insert_long_press(&work);
     bytecode_only_when_signed(&work);

@@ -1574,7 +1574,7 @@ local fn insert_spec(spec)
 	return converted
 end
 
-fn astral.ui.insert(selector, build, on_press)
+local fn insert_one(selector, build, on_press)
 	local id, kind, arrange = selector, nil, nil
 	if type(selector) == "table" then
 		id, kind, arrange = selector.id, selector.path or selector.type, selector.arrange
@@ -1582,6 +1582,38 @@ fn astral.ui.insert(selector, build, on_press)
 	return native.insert(id, kind, |node| -> insert_spec(build(wrap_node(node))), on_press and fn(node, action, value)
 		on_press(wrap_node(node), action, value)
 	end, arrange)
+end
+
+local fn anchor_choices(selector)
+	if type(selector) == "table" and selector[1] != nil then
+		return selector
+	end
+end
+
+local fn insert_pinned(choices, build, on_press)
+	local pinned = #choices + 1
+	for index, choice in ipairs(choices) do
+		insert_one(choice, fn(node)
+			if index > pinned then
+				return nil
+			end
+			if index < pinned then
+				pinned = index
+				if index < #choices then
+					astral.time.after(0, astral.ui.refresh)
+				end
+			end
+			return build(node)
+		end, on_press)
+	end
+end
+
+fn astral.ui.insert(selector, build, on_press)
+	local choices = anchor_choices(selector)
+	if choices then
+		return insert_pinned(choices, build, on_press)
+	end
+	return insert_one(selector, build, on_press)
 end
 
 local COMPOSER_ICON_COLOR = 0xFFABACB2
