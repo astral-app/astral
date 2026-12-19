@@ -119,6 +119,7 @@ mod svg_png;
 
 mod theme_editor;
 mod theme_schedule;
+mod thread_priority;
 mod toasts;
 mod tooltip_placement;
 mod trace;

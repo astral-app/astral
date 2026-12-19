@@ -75,9 +75,14 @@ fn request_miss_retry() {
     #[cfg(not(target_os = "wasi"))]
     RETRY_LOOP
         .get_or_init(|| {
-            std::thread::spawn(retry_misses_when_pending)
-                .thread()
-                .clone()
+            std::thread::spawn(|| {
+                astral_base::thread_priority::lower_current(
+                    astral_base::thread_priority::Priority::Utility,
+                );
+                retry_misses_when_pending();
+            })
+            .thread()
+            .clone()
         })
         .unpark();
 }

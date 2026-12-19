@@ -107,10 +107,12 @@ pub fn spawn<T>(job: impl FnOnce() -> T + Send + 'static) {
     let needs_worker = pool.idle < pool.queue.len() && pool.workers < MAX_WORKERS;
 
     if needs_worker {
-        let started = std::thread::Builder::new()
-            .name("astral-worker".into())
-            .spawn(work)
-            .is_ok();
+        let started = crate::thread_priority::spawn(
+            "astral-worker",
+            crate::thread_priority::Priority::Utility,
+            work,
+        )
+        .is_ok();
 
         if started {
             pool.workers += 1;
@@ -156,10 +158,12 @@ pub fn after<T>(delay: Duration, job: impl FnOnce() -> T + Send + 'static) {
 
     #[cfg(not(target_os = "wasi"))]
     if !timers.running {
-        if std::thread::Builder::new()
-            .name("astral-timers".into())
-            .spawn(tick)
-            .is_err()
+        if crate::thread_priority::spawn(
+            "astral-timers",
+            crate::thread_priority::Priority::Utility,
+            tick,
+        )
+        .is_err()
         {
             drop(timers);
             spawn(move || {

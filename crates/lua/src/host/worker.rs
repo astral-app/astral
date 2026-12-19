@@ -76,9 +76,11 @@ fn start_pool() -> Mutex<Sender<Job>> {
 
     for index in 0..THREADS {
         let receiver = receiver.clone();
-        let _ = std::thread::Builder::new()
-            .name(format!("astral-worker-{index}"))
-            .spawn(move || serve(&receiver));
+        let _ = astral_base::thread_priority::spawn(
+            &format!("astral-worker-{index}"),
+            astral_base::thread_priority::Priority::Utility,
+            move || serve(&receiver),
+        );
     }
 
     Mutex::new(sender)

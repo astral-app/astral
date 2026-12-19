@@ -142,7 +142,12 @@ pub fn coalesced_due(now: Instant, delay: i64) -> Instant {
 pub fn schedule(identifier: u64, delay: i64) {
     #[cfg(not(target_os = "wasi"))]
     THREAD.call_once(|| {
-        std::thread::spawn(run);
+        std::thread::spawn(|| {
+            astral_base::thread_priority::lower_current(
+                astral_base::thread_priority::Priority::Utility,
+            );
+            run();
+        });
     });
     let mut guard = queue();
     guard.sequence += 1;
