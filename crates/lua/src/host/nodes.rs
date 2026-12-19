@@ -976,7 +976,7 @@ pub unsafe extern "C" fn astral_lua_insert_nodes(
 
 pub const CODE_PREFIX: &str = "code:";
 
-fn tap_actions(tree: &mut Value, identifier: u64, key: &str) {
+pub(crate) fn tap_actions(tree: &mut Value, identifier: u64, key: &str) {
     match tree {
         Value::Array(nodes) => nodes
             .iter_mut()

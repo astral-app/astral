@@ -15,6 +15,9 @@ local native = {
 	hide = astral.ui.hide,
 	show = astral.ui.show,
 	insert = astral.ui.insert,
+	region_mount = astral.ui.region_mount,
+	region_update = astral.ui.region_update,
+	region_remove = astral.ui.region_remove,
 	register_composer_button = astral.ui.register_composer_button,
 	composer_in_pill = astral.ui.composer_in_pill,
 	toast = astral.ui.toast,
@@ -88,6 +91,7 @@ if native.register_lazy then
 end
 astral.enums = nil
 astral.ui.register_composer_button = nil
+astral.ui.region_mount, astral.ui.region_update, astral.ui.region_remove = nil, nil, nil
 astral.ui.composer_in_pill = nil
 
 if astral.media then
@@ -1614,6 +1618,22 @@ fn astral.ui.insert(selector, build, on_press)
 		return insert_pinned(choices, build, on_press)
 	end
 	return insert_one(selector, build, on_press)
+end
+
+fn astral.ui.region(anchor, tree, options)
+	options = options or {}
+	local on_press = options.on_press
+	local id = native.region_mount(anchor, insert_spec(tree), options.position == astral.InsertPosition.Start, on_press and fn(_, action, value)
+		on_press(action, value)
+	end)
+	return {
+		update = fn(_, next_tree)
+			native.region_update(id, insert_spec(next_tree))
+		end,
+		remove = fn()
+			native.region_remove(id)
+		end,
+	}
 end
 
 local COMPOSER_ICON_COLOR = 0xFFABACB2

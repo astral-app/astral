@@ -1555,10 +1555,24 @@ function astral.ui.show(selector) end
 ---@field max_lines? integer code-block inserts only
 ---@field grow? boolean take the room left in a row; code-block inserts only
 
----@param selector string|astral.PatchSelector
+---@param selector string|astral.PatchSelector|astral.PatchSelector[] a list is tried in order: the first one Discord draws pins the insert, API 0.5.0
 ---@param build fun(node: astral.PatchTarget): astral.InsertNode|astral.InsertNode[]|nil
 ---@param on_press? fun(node: astral.PatchTarget, action: string, value?: number) `value` is a slider's new position
 function astral.ui.insert(selector, build, on_press) end
+---@class astral.Region
+---@field update fun(self: astral.Region, tree: astral.InsertNode|astral.InsertNode[]) redraws every copy of the region
+---@field remove fun(self: astral.Region) takes the region away everywhere
+
+---@class astral.RegionOptions
+---@field position? astral.InsertPosition where the region goes among the anchor's children
+---@field on_press? fun(action: string, value?: number) called when a node with an `action` is pressed
+
+---Puts a whole region, up to 4096 nodes, under every node whose accessibility id starts with `anchor`. The tree is kept until `update`; Lua does not run per node. Needs `ui.insert`; at most 8 per plugin; API 0.5.0.
+---@param anchor string accessibility id prefix, 3 to 95 characters
+---@param tree astral.InsertNode|astral.InsertNode[]
+---@param options? astral.RegionOptions
+---@return astral.Region
+function astral.ui.region(anchor, tree, options) end
 ---Adds a tab to user profiles after Discord's own. Tapping it shows the nodes `build` returns in place of the tab pages; `node.author_id` is the profile's user. Needs `ui.insert`; at most 2 per plugin; API 0.1.31.
 ---@param label string 1 to 32 characters
 ---@param build fun(node: astral.PatchTarget): astral.InsertNode|astral.InsertNode[]|nil
