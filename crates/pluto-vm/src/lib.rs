@@ -1,10 +1,15 @@
+#![feature(explicit_tail_calls)]
+#![allow(incomplete_features)]
+
 mod base;
+mod fast;
 mod gc;
 mod load;
 mod mathlib;
 mod op;
 mod packlib;
 mod pattern;
+mod stack;
 mod stringlib;
 mod table;
 mod tablelib;

@@ -103,6 +103,40 @@ struct Reader<'a> {
     bytes: &'a [u8],
     at: usize,
     strings: Vec<Rc<[u8]>>,
+    interner: &'a mut Interner,
+}
+
+const INTERNED_LENGTH: usize = 40;
+
+#[derive(Default)]
+pub struct Interner {
+    strings: std::collections::HashSet<Rc<[u8]>>,
+    prune_at: usize,
+}
+
+impl Interner {
+    pub fn adopt(&mut self, string: &Rc<[u8]>) {
+        self.strings.insert(string.clone());
+    }
+
+    fn intern(&mut self, bytes: &[u8]) -> Rc<[u8]> {
+        if bytes.len() > INTERNED_LENGTH {
+            return Rc::from(bytes);
+        }
+
+        if let Some(existing) = self.strings.get(bytes) {
+            return existing.clone();
+        }
+
+        if self.strings.len() >= self.prune_at {
+            self.strings.retain(|string| Rc::strong_count(string) > 1);
+            self.prune_at = (self.strings.len() * 2).max(1024);
+        }
+
+        let string: Rc<[u8]> = Rc::from(bytes);
+        self.strings.insert(string.clone());
+        string
+    }
 }
 
 fn fail<T>(message: &str) -> Result<T, String> {
@@ -193,8 +227,9 @@ impl Reader<'_> {
             };
         }
 
-        let bytes = self.take(size)?;
-        let string: Rc<[u8]> = Rc::from(&bytes[..size - 1]);
+        let start = self.at;
+        self.take(size)?;
+        let string = self.interner.intern(&self.bytes[start..start + size - 1]);
         self.strings.push(string.clone());
 
         Ok(Some(string))
@@ -333,13 +368,14 @@ impl Reader<'_> {
     }
 }
 
-pub fn load(bytes: &[u8]) -> Result<Rc<Proto>, String> {
+pub fn load(bytes: &[u8], interner: &mut Interner) -> Result<Rc<Proto>, String> {
     astral_pluto::verify(bytes).map_err(|error| format!("bad bytecode: {error}"))?;
 
     let mut reader = Reader {
         bytes,
         at: 0,
         strings: Vec::new(),
+        interner,
     };
 
     if reader.take(HEADER.len())? != HEADER {

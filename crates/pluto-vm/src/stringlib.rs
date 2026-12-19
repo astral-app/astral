@@ -70,9 +70,10 @@ fn rep(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let text = check_bytes(&arguments, 0, "rep")?;
     let count = check_integer(&arguments, 1, "rep")?;
     let separator = match arguments.get(2) {
-        None | Some(Value::Nil) => Rc::from(&b""[..]),
-        _ => check_bytes(&arguments, 2, "rep")?,
+        None | Some(Value::Nil) => None,
+        _ => Some(check_bytes(&arguments, 2, "rep")?),
     };
+    let separator = separator.as_deref().unwrap_or_default();
 
     if count <= 0 {
         return Ok(vec![Value::str("")]);
@@ -86,7 +87,7 @@ fn rep(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let mut out = Vec::with_capacity(total as usize);
     for index in 0..count {
         if index > 0 {
-            out.extend_from_slice(&separator);
+            out.extend_from_slice(separator);
         }
         out.extend_from_slice(&text);
     }
