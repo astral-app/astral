@@ -53,10 +53,12 @@ fn dex_with(guest_host: &str, static_dispatch: bool) -> Vec<u8> {
         (event, "V"),
         (vec!["I", "I", INTENT], "V"),
         (vec![], "V"),
+        (vec!["[B"], "[B"),
     ];
     let declared = [
         (guest_host, "applyOps", 0usize),
         (guest_host, "a", 1),
+        (guest_host, "invoke", 4),
         (MAIN_ACTIVITY, "onActivityResult", 2),
         (MAIN_ACTIVITY, "onPause", 3),
         (MAIN_ACTIVITY, "onResume", 3),
@@ -72,6 +74,7 @@ fn dex_with(guest_host: &str, static_dispatch: bool) -> Vec<u8> {
         "V",
         "applyOps",
         "a",
+        "invoke",
         "onActivityResult",
         "onPause",
         "onResume",
@@ -262,6 +265,7 @@ fn scans_phoenix_classes_methods_properties_and_events() {
         Some(&true)
     );
     assert_eq!(result.methods.get("GuestHost event callback"), Some(&true));
+    assert_eq!(result.methods.get("GuestHost.invoke([B)"), Some(&true));
     assert_eq!(
         result.methods.get("MainActivity.onActivityResult"),
         Some(&true)

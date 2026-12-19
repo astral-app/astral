@@ -30,6 +30,7 @@ const GUEST_HOSTS: [&str; 2] = [
 
 const MAIN_ACTIVITY: &str = "Lcom/discord/nativeapp/MainActivity;";
 const APPLY_OPS: &str = "GuestHost.applyOps([B, int)";
+const HOST_INVOKE: &str = "GuestHost.invoke([B)";
 const EVENT_CALLBACK: &str = "GuestHost event callback";
 const USAGE: &str = "usage: astral android-compat (--channel <stable|beta|alpha> | --apk <Discord.apk> [--apk <split.apk> ...]) [--results android-compat.toml] [--report android-compat.md] [--write-kinds]";
 
@@ -915,6 +916,10 @@ fn record_methods(combined: &DexIndex, result: &mut AndroidCompat) {
                 result.methods.insert(APPLY_OPS.into(), true);
             }
 
+            if method.name == "invoke" && method.signature.starts_with("([B)") {
+                result.methods.insert(HOST_INVOKE.into(), true);
+            }
+
             if method.signature == "([BLkotlin/jvm/functions/Function0;)V"
                 || static_event_dispatch(&method.signature)
             {
@@ -1011,6 +1016,7 @@ pub fn scan_sources(sources: Vec<Source>, properties: &[String]) -> Result<Andro
     result.supported = result.phoenix
         && result.access_gate != Some(false)
         && method(APPLY_OPS)
+        && method(HOST_INVOKE)
         && method(EVENT_CALLBACK)
         && result.properties_expected == result.properties_found
         && has_string("press")
@@ -1055,6 +1061,10 @@ pub fn report(result: &AndroidCompat) -> String {
     report.push_str(&format!(
         "| `GuestHost.applyOps(byte[], int)` | {} |\n",
         lookup(&result.methods, APPLY_OPS)
+    ));
+    report.push_str(&format!(
+        "| `GuestHost.invoke(byte[])` host calls | {} |\n",
+        lookup(&result.methods, HOST_INVOKE)
     ));
     report.push_str(&format!(
         "| GuestHost event callback | {} |\n",

@@ -30,7 +30,7 @@ The seam this item proposes is one Rust entry point that both platforms feed the
 2. Route host calls (`invoke`) through the same `host_send` table that iOS uses, instead of looking up methods per call. `host_names` gives the numbers, and one hook on the bridge's dispatch method replaces the per-method hooks in `hook_host_calls`.
 3. Have `android_compat` list the bridge's dispatch method next to `applyOps`, so a Discord update that renames it fails the scan rather than the launch.
 
-Step 2 is the only behaviour change. Measure it with the existing `astral bench rewrite` and the AVD's frame timing before it ships, because hooks on the dispatch path run on every call.
+Steps 1 and 2 were already in place: `hook_host_calls` hooks the single `GuestHost.invoke(byte[])` and hands every frame to core's `rewrite_host_call`, the table iOS uses, so there is no per-method lookup left to remove. Step 3 shipped: `android_compat` records `GuestHost.invoke([B)` beside `applyOps`, the report lists it, and a build without it is not supported.
 
 ## 40: Discord's real client in the studio
 
