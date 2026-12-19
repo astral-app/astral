@@ -1,0 +1,40 @@
+---
+source: crates/pluto/tests/listings.rs
+expression: "listing(\"local t = { a = 1, b = 2, [\\\"c d\\\"] = 3 }\\nlocal { a, b } = t\\nlocal { x = a, y = [\\\"c d\\\"] } = t\\nlocal [ first, second ] = { 10, 20 }\\nreturn a, b, x, y, first, second\")"
+---
+function main (lines 0-0, 0 params, 13 slots, 1 upvalues, vararg)
+     1 VARARGPREP 0 0 0
+     2 NEWTABLE   0 3 0
+     3 EXTRAARG   0
+     4 SETFIELD   0 0 1k
+     5 SETFIELD   0 2 3k
+     6 SETFIELD   0 4 5k
+     7 LOADNIL    1 1 0
+     8 GETFIELD   1 0 0
+     9 GETFIELD   2 0 2
+    10 LOADNIL    3 1 0
+    11 GETFIELD   3 0 0
+    12 GETFIELD   4 0 4
+    13 LOADNIL    5 1 0
+    14 NEWTABLE   7 0 2
+    15 EXTRAARG   0
+    16 LOADI      8 10
+    17 LOADI      9 20
+    18 SETLIST    7 2 0
+    19 GETI       5 7 1
+    20 GETI       6 7 2
+    21 MOVE       7 1 0
+    22 MOVE       8 2 0
+    23 MOVE       9 3 0
+    24 MOVE       10 4 0
+    25 MOVE       11 5 0
+    26 MOVE       12 6 0
+    27 RETURN     7 7 1
+    28 RETURN     7 1 1
+  k0 = "a"
+  k1 = 1
+  k2 = "b"
+  k3 = 2
+  k4 = "c d"
+  k5 = 3
+  u0 = _ENV (stack 0 kind 0)

@@ -859,9 +859,100 @@ impl Parser<'_> {
         Ok(())
     }
 
+    fn rest_destructuring(&mut self, pairs: Vec<(StrId, ExpDesc)>) -> Result<()> {
+        self.checknext(ch(b'='))?;
+        let count = pairs.len() as i32;
+        for (name, _) in &pairs {
+            self.new_localvar(*name, None);
+        }
+        let mut nothing = ExpDesc {
+            k: ExpKind::Void,
+            ..ExpDesc::default()
+        };
+        self.adjust_assign(count, 0, &mut nothing)?;
+        self.adjust_local_vars(count);
+        let mut table = ExpDesc::default();
+        self.expr(&mut table, None, 0)?;
+        let mut temporary = None;
+        if table.k != ExpKind::Local {
+            if pairs.len() == 1 {
+                self.exp2anyreg(&mut table)?;
+            } else {
+                let name = self.intern(b"(temporary)");
+                self.new_localvar(name, None);
+                self.adjust_assign(1, 1, &mut table)?;
+                self.adjust_local_vars(1);
+                temporary = Some(name);
+            }
+        }
+        for (name, mut key) in pairs {
+            let mut value = table;
+            if let Some(temporary) = temporary {
+                self.build_var(temporary, &mut value, false)?;
+            }
+            self.indexed(&mut value, &mut key)?;
+            let mut local = ExpDesc::default();
+            self.build_var(name, &mut local, false)?;
+            self.store_var(&local, &mut value)?;
+        }
+        if temporary.is_some() {
+            let level = i32::from(self.fs_ref().nactvar) - 1;
+            self.remove_vars(level);
+        }
+        Ok(())
+    }
+
+    fn destructuring(&mut self) -> Result<()> {
+        let line = self.line_number();
+        self.next();
+        let mut pairs = Vec::new();
+        loop {
+            let var = self.str_checkname(N_OVERRIDABLE)?;
+            let mut prop = var;
+            if self.testnext(ch(b'=')) {
+                if self.testnext(ch(b'[')) {
+                    self.check(TK_STRING)?;
+                    prop = self.t.str().unwrap_or(prop);
+                    self.next();
+                    self.checknext(ch(b']'))?;
+                } else {
+                    prop = self.str_checkname(0)?;
+                }
+            }
+            pairs.push((var, ExpDesc::string(prop)));
+            if !(self.testnext(ch(b',')) && self.t.token != ch(b'}')) {
+                break;
+            }
+        }
+        self.check_match(ch(b'}'), ch(b'{'), line)?;
+        self.rest_destructuring(pairs)
+    }
+
+    fn array_destructuring(&mut self) -> Result<()> {
+        let line = self.line_number();
+        self.next();
+        let mut pairs = Vec::new();
+        let mut index = 1;
+        loop {
+            let name = self.str_checkname(N_OVERRIDABLE)?;
+            let mut key = ExpDesc::new(ExpKind::KInt, 0);
+            key.set_ival(index);
+            pairs.push((name, key));
+            index += 1;
+            if !(self.testnext(ch(b',')) && self.t.token != ch(b']')) {
+                break;
+            }
+        }
+        self.check_match(ch(b']'), ch(b'['), line)?;
+        self.rest_destructuring(pairs)
+    }
+
     fn localstat(&mut self) -> Result<()> {
-        if self.t.token == ch(b'{') || self.t.token == ch(b'[') {
-            return Err(Error::Unsupported("destructuring"));
+        if self.t.token == ch(b'{') {
+            return self.destructuring();
+        }
+        if self.t.token == ch(b'[') {
+            return self.array_destructuring();
         }
         let mut toclose = -1;
         let mut nvars = 0;
