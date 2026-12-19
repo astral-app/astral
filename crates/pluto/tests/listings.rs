@@ -50,3 +50,10 @@ fn compound_assignment_and_switch() {
         "local n = 1\nn += 2\nn *= 3\nswitch n do\n  case 9: n = 0\n  default: n = -1\nend\nreturn n"
     ));
 }
+
+#[test]
+fn global_declarations() {
+    insta::assert_snapshot!(listing(
+        "global <const> print\nglobal counter, total = 0, 10\nglobal function bump() counter = counter + 1 end\nreturn total % -3.0"
+    ));
+}

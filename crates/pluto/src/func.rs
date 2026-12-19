@@ -12,6 +12,7 @@ pub const RDKCTC: u8 = 5;
 pub const RDKENUM: u8 = 6;
 pub const GDKREG: u8 = 7;
 pub const GDKCONST: u8 = 8;
+pub const COLLECTIVE: StrId = StrId(u32::MAX);
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum KKey {

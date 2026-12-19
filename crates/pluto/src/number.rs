@@ -317,7 +317,7 @@ fn float_mod(a: f64, b: f64) -> f64 {
     if if remainder > 0.0 {
         b < 0.0
     } else {
-        remainder < 0.0 && b != remainder
+        remainder < 0.0 && b > 0.0
     } {
         remainder += b;
     }

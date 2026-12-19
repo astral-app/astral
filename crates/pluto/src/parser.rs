@@ -497,12 +497,15 @@ impl<'s> Parser<'s> {
         for i in (0..nactvar).rev() {
             let vd = self.actvar[(first + i) as usize].clone();
             if vd.is_global() {
-                if var.info() == -1 && vd.name != name {
-                    var.set_info(-2);
-                }
-                if vd.name == name {
+                if vd.name == COLLECTIVE {
+                    if var.info() < 0 {
+                        var.set_info(first + i);
+                    }
+                } else if vd.name == name {
                     *var = ExpDesc::new(ExpKind::Global, first + i);
                     return ExpKind::Global as i32;
+                } else if var.info() == -1 {
+                    var.set_info(-2);
                 }
             } else if vd.name == name {
                 if vd.kind == RDKCTC {
@@ -601,7 +604,7 @@ impl<'s> Parser<'s> {
         Ok(())
     }
 
-    fn build_global(&mut self, varname: StrId, var: &mut ExpDesc) -> Result<()> {
+    pub fn build_global(&mut self, varname: StrId, var: &mut ExpDesc) -> Result<()> {
         *var = ExpDesc::new(ExpKind::Global, -1);
         let fsi = self.fs.len() - 1;
         let envn = self.envn;
