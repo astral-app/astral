@@ -21,6 +21,7 @@ enum Method {
     Plugins,
     Reload,
     Eval,
+    EvalShapes,
     SetEnabled,
 }
 
@@ -34,6 +35,7 @@ impl Method {
             "plugins" => Method::Plugins,
             "reload" => Method::Reload,
             "eval" => Method::Eval,
+            "evalShapes" => Method::EvalShapes,
             "setEnabled" => Method::SetEnabled,
             _ => return None,
         })
@@ -352,6 +354,7 @@ fn dispatch(current: &App, method: Method, arguments: &Value, callback: AstralCa
             Value::Null
         }
         Method::Eval => json!(lua_host::eval(&text(0), &text(1))),
+        Method::EvalShapes => json!(lua_host::eval_shapes(&text(0), &text(1))),
         Method::SetEnabled => {
             lua_host::set_enabled(
                 &text(0),

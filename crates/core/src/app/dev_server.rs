@@ -411,9 +411,15 @@ fn eval(request: &Request) -> Response {
         return error(400, "plugin and code are required");
     };
 
+    let method = if body.get("shapes").and_then(Value::as_bool) == Some(true) {
+        "evalShapes"
+    } else {
+        "eval"
+    };
+
     response(
         200,
-        json!({"result": host("eval", &json!([plugin, code])).as_str().unwrap_or_default()}),
+        json!({"result": host(method, &json!([plugin, code])).as_str().unwrap_or_default()}),
     )
 }
 

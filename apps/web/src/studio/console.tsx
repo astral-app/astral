@@ -9,6 +9,7 @@ import type { Instruments } from './debugging/instruments';
 import { ComponentGallery } from './sim/component-gallery';
 import { DebuggerPanel } from './debugging/debugger-panel';
 import { BridgePanel } from './debugging/bridge-panel';
+import { NotebookPanel } from './notebook/notebook-panel';
 import { ProfilePanel } from './debugging/profile-panel';
 import { callText, costText, runLabel, timeline } from './activity';
 import { TestsPanel } from './testing/tests-panel';
@@ -35,6 +36,7 @@ const TABS: Tab[] = [
 	{ tab: 'timers', label: 'Timers' },
 	{ tab: 'calls', label: 'Calls' },
 	{ tab: 'bridge', label: 'Bridge' },
+	{ tab: 'notebook', label: 'Notebook' },
 	{ tab: 'tests', label: 'Tests' },
 	{ tab: 'debug', label: 'Debugger' },
 	{ tab: 'profile', label: 'Profile' },
@@ -368,6 +370,9 @@ export function Console(props: ConsoleProps) {
 								</div>
 							)}
 						</For>
+					</Match>
+					<Match when={props.session.consoleTab === 'notebook'}>
+						<NotebookPanel session={props.session} name={props.title} />
 					</Match>
 					<Match when={props.session.consoleTab === 'bridge'}>
 						<BridgePanel session={props.session} />

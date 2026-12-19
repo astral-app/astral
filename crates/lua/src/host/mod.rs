@@ -31,6 +31,7 @@ pub mod platform_call;
 pub mod plugin_apis;
 pub mod regex;
 pub mod regions;
+pub mod shapes;
 pub mod shared_data;
 pub mod shared_gets;
 pub mod sheet_style;
@@ -2928,6 +2929,30 @@ pub fn emit_event(name: &str) {
 }
 
 pub fn eval(identifier: &str, code: &str) -> String {
+    evaluate(identifier, code, |lua, first, last| {
+        (first..=last)
+            .map(|index| lua.display(index))
+            .collect::<Vec<_>>()
+            .join("\t")
+    })
+}
+
+/// Runs `code` like `eval` and answers JSON with the shape of each value it returns, for the studio's notebook.
+pub fn eval_shapes(identifier: &str, code: &str) -> String {
+    evaluate(identifier, code, |lua, first, last| {
+        let values: Vec<Value> = (first..=last)
+            .map(|index| shapes::shape(lua, index, 0))
+            .collect();
+
+        Value::Array(values).to_string()
+    })
+}
+
+fn evaluate(
+    identifier: &str,
+    code: &str,
+    collect: impl FnOnce(&mut crate::handle::Lua, c_int, c_int) -> String,
+) -> String {
     let _held = lock();
 
     let Some(plugin) = find(identifier) else {
@@ -2961,20 +2986,11 @@ pub fn eval(identifier: &str, code: &str) -> String {
         return format!("error: {}", String::from_utf8_lossy(&error));
     }
 
-    let mut joined = String::new();
     let last = lua.top();
-
-    for index in top + 1..=last {
-        if index > top + 1 {
-            joined.push('\t');
-        }
-
-        joined.push_str(&lua.display(index));
-    }
-
+    let collected = collect(&mut lua, top + 1, last);
     lua.set_top(top);
 
-    joined
+    collected
 }
 
 fn kept_state(plugin: Option<*mut Plugin>) -> Option<Value> {
