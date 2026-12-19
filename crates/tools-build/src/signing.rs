@@ -350,63 +350,10 @@ fn pack_files(folder: &Path) -> Result<BTreeMap<String, String>, String> {
     digests(folder, pack_paths(folder)?)
 }
 
-unsafe extern "C" fn collect(
-    _: *mut astral_core::lua::api::LuaState,
-    data: *const core::ffi::c_void,
-    size: usize,
-    into: *mut core::ffi::c_void,
-) -> core::ffi::c_int {
-    let into = unsafe { &mut *into.cast::<Vec<u8>>() };
-
-    if !data.is_null() && size > 0 {
-        into.extend_from_slice(unsafe { core::slice::from_raw_parts(data.cast::<u8>(), size) });
-    }
-
-    0
-}
-
 pub fn compile_lua(chunk: &str, source: &[u8]) -> Result<Vec<u8>, String> {
     let desugared = astral_core::lua::fn_keyword::desugar(source);
-    match astral_pluto::compile(&desugared, chunk) {
-        Ok(bytecode) => Ok(bytecode),
-        Err(_) => compile_lua_with_c(chunk, source),
-    }
-}
-
-pub fn compile_lua_with_c(chunk: &str, source: &[u8]) -> Result<Vec<u8>, String> {
-    use astral_core::lua::api as lua;
-    let state = unsafe { lua::luaL_newstate() };
-
-    if state.is_null() {
-        return Err("out of memory".into());
-    }
-
-    let chunk = std::ffi::CString::new(chunk).map_err(|error| error.to_string())?;
-    let mut bytecode = Vec::new();
-
-    let status = unsafe {
-        lua::luaL_loadbufferx(
-            state,
-            source.as_ptr().cast(),
-            source.len(),
-            chunk.as_ptr(),
-            c"t".as_ptr(),
-        )
-    };
-
-    let result = if status == lua::OK {
-        unsafe { lua::lua_dump(state, collect, (&mut bytecode as *mut Vec<u8>).cast(), 0) };
-        Ok(bytecode)
-    } else {
-        Err(
-            String::from_utf8_lossy(unsafe { lua::to_bytes(state, -1) }.unwrap_or_default())
-                .into_owned(),
-        )
-    };
-
-    unsafe { lua::lua_close(state) };
-
-    result
+    astral_pluto::compile(&desugared, chunk)
+        .map_err(|error| format!("{}:{error}", chunk.trim_start_matches('=')))
 }
 
 fn module_chunk(identifier: &str, main: &str, module: &str) -> String {

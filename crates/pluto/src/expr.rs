@@ -35,14 +35,14 @@ impl Default for Prop {
     }
 }
 
-struct ConsControl {
-    v: ExpDesc,
-    t: ExpDesc,
+pub struct ConsControl {
+    pub v: ExpDesc,
+    pub t: ExpDesc,
     td: Option<TypeDesc>,
-    nh: i32,
-    na: i32,
-    tostore: i32,
-    maxtostore: i32,
+    pub nh: i32,
+    pub na: i32,
+    pub tostore: i32,
+    pub maxtostore: i32,
 }
 
 fn value_type_name(ty: ValType) -> &'static str {
@@ -146,10 +146,6 @@ fn max_to_store(freereg: u8) -> i32 {
     } else {
         1
     }
-}
-
-fn unsupported(what: &'static str) -> Error {
-    Error::Unsupported(what)
 }
 
 impl Parser<'_> {
@@ -341,32 +337,55 @@ impl Parser<'_> {
         Ok(v)
     }
 
-    fn recfield(&mut self, cc: &mut ConsControl) -> Result<()> {
+    fn recfield(&mut self, cc: &mut ConsControl, for_class: bool) -> Result<()> {
         let reg = self.fs_ref().freereg;
         let mut name = None;
         let mut key = if self.t.token == TK_NAME {
-            let id = self.str_checkname(N_RESERVED)?;
+            let mut id = self.str_checkname(N_RESERVED)?;
+            if for_class {
+                match self.str_bytes(id) {
+                    b"public" => id = self.str_checkname(0)?,
+                    b"protected" | b"private" => {
+                        let private = self.str_bytes(id) == b"private";
+                        let field = self.str_checkname(0)?;
+                        let bytes = self.str_bytes(field).to_vec();
+                        id = self.restricted_name(&bytes, private);
+                    }
+                    _ => {}
+                }
+            }
             name = Some(id);
             ExpDesc::string(id)
         } else {
             self.yindex()?
         };
+        if for_class {
+            self.get_type_hint()?;
+        }
         cc.nh += 1;
         let mut tab = cc.t;
         self.indexed(&mut tab, &mut key)?;
-        self.checknext(ch(b'='))?;
         let mut val = ExpDesc::default();
-        match (name, cc.td.as_mut()) {
-            (Some(name), Some(td)) if td.nfields() != TDN_LIMIT => {
-                let mut th = TypeHint::default();
-                self.expr_propagate(&mut val, &mut th)?;
-                let id = self.types.alloc(th);
-                let td = cc.td.as_mut().expect("table descriptor");
-                td.names.push(name);
-                td.hints.push(id);
-                td.set_nfields(td.nfields() + 1);
+        if for_class {
+            if self.testnext(ch(b'=')) {
+                self.expr(&mut val, None, 0)?;
+            } else {
+                val = ExpDesc::new(ExpKind::Nil, 0);
             }
-            _ => self.expr(&mut val, None, 0)?,
+        } else {
+            self.checknext(ch(b'='))?;
+            match (name, cc.td.as_mut()) {
+                (Some(name), Some(td)) if td.nfields() != TDN_LIMIT => {
+                    let mut th = TypeHint::default();
+                    self.expr_propagate(&mut val, &mut th)?;
+                    let id = self.types.alloc(th);
+                    let td = cc.td.as_mut().expect("table descriptor");
+                    td.names.push(name);
+                    td.hints.push(id);
+                    td.set_nfields(td.nfields() + 1);
+                }
+                _ => self.expr(&mut val, None, 0)?,
+            }
         }
         self.store_var(&tab, &mut val)?;
         self.fs().freereg = reg;
@@ -389,7 +408,7 @@ impl Parser<'_> {
         Ok(())
     }
 
-    fn close_list_field(&mut self, cc: &mut ConsControl) -> Result<()> {
+    pub fn close_list_field(&mut self, cc: &mut ConsControl) -> Result<()> {
         self.exp2nextreg(&mut cc.v)?;
         cc.v.k = ExpKind::Void;
         if cc.tostore >= cc.maxtostore {
@@ -400,7 +419,7 @@ impl Parser<'_> {
         Ok(())
     }
 
-    fn last_list_field(&mut self, cc: &mut ConsControl) -> Result<()> {
+    pub fn last_list_field(&mut self, cc: &mut ConsControl) -> Result<()> {
         if cc.tostore == 0 {
             return Ok(());
         }
@@ -425,10 +444,24 @@ impl Parser<'_> {
     }
 
     fn funcfield(&mut self, cc: &mut ConsControl, ismethod: i32) -> Result<()> {
+        self.restricted_funcfield(cc, ismethod, None)
+    }
+
+    fn restricted_funcfield(
+        &mut self,
+        cc: &mut ConsControl,
+        ismethod: i32,
+        private: Option<bool>,
+    ) -> Result<()> {
         let reg = self.fs_ref().freereg;
         cc.nh += 1;
         self.next();
         let mut key = self.codename(N_RESERVED_NON_VALUE | N_OVERRIDABLE)?;
+        if let Some(private) = private {
+            let bytes = self.str_bytes(key.strval()).to_vec();
+            let id = self.restricted_name(&bytes, private);
+            key = ExpDesc::string(id);
+        }
         let mut ismethod = ismethod;
         if ismethod != 0 && self.str_bytes(key.strval()) == b"__construct" {
             ismethod += 1;
@@ -443,29 +476,43 @@ impl Parser<'_> {
         Ok(())
     }
 
-    fn field(&mut self, cc: &mut ConsControl) -> Result<()> {
+    pub fn field(&mut self, cc: &mut ConsControl, for_class: bool) -> Result<()> {
         if self.t.is_reserved() && self.lookahead() == ch(b'=') {
             let name = reserved_name(self.t.token);
             return self.prenamedfield(cc, name);
         }
         match self.t.token {
             TK_NAME => {
-                if self.lookahead() == TK_FUNCTION
-                    && self
+                if self.lookahead() == TK_FUNCTION {
+                    let word = self
                         .t
                         .str()
-                        .is_some_and(|id| self.str_bytes(id) == b"static")
-                {
-                    self.next();
-                    return self.funcfield(cc, 0);
+                        .map(|id| self.str_bytes(id).to_vec())
+                        .unwrap_or_default();
+                    if word == b"static" {
+                        self.next();
+                        return self.funcfield(cc, 0);
+                    }
+                    if for_class {
+                        let access = match word.as_slice() {
+                            b"public" => Some(None),
+                            b"protected" => Some(Some(false)),
+                            b"private" => Some(Some(true)),
+                            _ => None,
+                        };
+                        if let Some(private) = access {
+                            self.next();
+                            return self.restricted_funcfield(cc, 1, private);
+                        }
+                    }
                 }
-                if self.lookahead() != ch(b'=') {
+                if !for_class && self.lookahead() != ch(b'=') {
                     self.listfield(cc)
                 } else {
-                    self.recfield(cc)
+                    self.recfield(cc, for_class)
                 }
             }
-            t if t == ch(b'[') => self.recfield(cc),
+            t if t == ch(b'[') => self.recfield(cc, for_class),
             TK_FUNCTION => {
                 if self.lookahead() == ch(b'(') {
                     self.listfield(cc)
@@ -473,7 +520,12 @@ impl Parser<'_> {
                     self.funcfield(cc, 1)
                 }
             }
-            _ => self.listfield(cc),
+            _ => {
+                if for_class {
+                    return Err(self.syntax_error("unexpected token: expected a class member"));
+                }
+                self.listfield(cc)
+            }
         }
     }
 
@@ -506,7 +558,7 @@ impl Parser<'_> {
             if cc.v.k != ExpKind::Void {
                 self.close_list_field(&mut cc)?;
             }
-            self.field(&mut cc)?;
+            self.field(&mut cc, false)?;
             if !(self.testnext(ch(b',')) || self.testnext(ch(b';'))) {
                 break;
             }
@@ -554,7 +606,12 @@ impl Parser<'_> {
         }
     }
 
-    fn parlist(&mut self, fallbacks: &mut Vec<usize>, lambda: bool) -> Result<()> {
+    fn parlist(
+        &mut self,
+        mut promotions: Option<&mut Vec<(StrId, StrId)>>,
+        fallbacks: &mut Vec<usize>,
+        lambda: bool,
+    ) -> Result<()> {
         let mut nparams = 0;
         let mut varargk = false;
         if self.t.token != ch(b')') && self.t.token != ch(b'|') {
@@ -564,7 +621,23 @@ impl Parser<'_> {
                         && self.try_disable_keyword()
                         && self.is_name_token(N_OVERRIDABLE));
                 if is_name {
-                    let parname = self.str_checkname(N_OVERRIDABLE)?;
+                    let mut parname = self.str_checkname(N_OVERRIDABLE)?;
+                    if let Some(promotions) = promotions.as_deref_mut() {
+                        match self.str_bytes(parname) {
+                            b"public" => {
+                                parname = self.str_checkname(N_OVERRIDABLE)?;
+                                promotions.push((parname, parname));
+                            }
+                            b"protected" | b"private" => {
+                                let private = self.str_bytes(parname) == b"private";
+                                parname = self.str_checkname(N_OVERRIDABLE)?;
+                                let bytes = self.str_bytes(parname).to_vec();
+                                let field = self.restricted_name(&bytes, private);
+                                promotions.push((parname, field));
+                            }
+                            _ => {}
+                        }
+                    }
                     let parhint = self.get_type_hint()?;
                     let vidx = self.new_localvar(parname, Some(parhint.clone()));
                     let prop = self.local_vardesc(vidx).prop;
@@ -707,9 +780,26 @@ impl Parser<'_> {
             self.adjust_local_vars(1);
         }
         let mut fallbacks = Vec::new();
-        self.parlist(&mut fallbacks, false)?;
+        let mut promotions = Vec::new();
+        let promoting = (ismethod == 2).then_some(&mut promotions);
+        self.parlist(promoting, &mut fallbacks, false)?;
+        if self.t.token != ch(b')') && ismethod != 2 && self.lookbehind_is_access_word() {
+            return Err(
+                self.syntax_error("attempt to use constructor promotion outside of '__construct'")
+            );
+        }
         self.checknext(ch(b')'))?;
         self.default_arguments(ismethod, &fallbacks, 0)?;
+        for (parameter, field) in promotions {
+            let mut tab = ExpDesc::default();
+            let self_name = self.intern(b"self");
+            self.singlevaraux_current(self_name, &mut tab)?;
+            let mut key = ExpDesc::string(field);
+            self.indexed(&mut tab, &mut key)?;
+            let mut value = ExpDesc::default();
+            self.singlevaraux_current(parameter, &mut value)?;
+            self.store_var(&tab, &mut value)?;
+        }
         let mut rethint: [TypeHint; MAX_TYPED_RETURNS] = Default::default();
         self.get_func_ret_hint(&mut rethint)?;
         let nodiscard = self.get_function_attribute()?;
@@ -736,7 +826,7 @@ impl Parser<'_> {
     ) -> Result<()> {
         let index = self.open_child(line);
         let mut fallbacks = Vec::new();
-        self.parlist(&mut fallbacks, true)?;
+        self.parlist(None, &mut fallbacks, true)?;
         self.checknext(ch(b'|'))?;
         let mut rethint: [TypeHint; MAX_TYPED_RETURNS] = Default::default();
         self.get_func_ret_hint(&mut rethint)?;
@@ -812,7 +902,7 @@ impl Parser<'_> {
         self.t.token != TK_EOS && self.lookahead() == ch(b'=')
     }
 
-    fn funcargs(&mut self, f: &mut ExpDesc) -> Result<()> {
+    pub fn funcargs(&mut self, f: &mut ExpDesc) -> Result<()> {
         self.funcargs_with(f, None)
     }
 
@@ -964,7 +1054,7 @@ impl Parser<'_> {
         Ok(())
     }
 
-    fn method_call_funcargs(&mut self, v: &mut ExpDesc) -> Result<()> {
+    pub fn method_call_funcargs(&mut self, v: &mut ExpDesc) -> Result<()> {
         if self.testnext(ch(b'?')) {
             self.code_abc_k(OP_TEST, v.reg(), NO_REG, 0, 0)?;
             let jf = self.jump()?;
@@ -1086,6 +1176,9 @@ impl Parser<'_> {
             } else {
                 self.build_var(varname, v, is_overridable)?;
             }
+            if !self.classes.is_empty() && self.str_bytes(varname) == b"self" {
+                return self.selfexp(v);
+            }
             if v.k == ExpKind::Enum {
                 self.enumexp(v, varname)?;
             }
@@ -1109,8 +1202,7 @@ impl Parser<'_> {
             }
             TK_PARENT | TK_PPARENT => {
                 self.next();
-                let name = self.intern(b"parent");
-                self.build_var(name, v, false)
+                self.parentexp(v)
             }
             TK_STRING => {
                 let id = self.t.str().unwrap_or(StrId(0));
@@ -1281,7 +1373,7 @@ impl Parser<'_> {
         }
     }
 
-    fn expsuffix(
+    pub fn expsuffix(
         &mut self,
         v: &mut ExpDesc,
         line: i32,
@@ -1743,7 +1835,13 @@ impl Parser<'_> {
                 }
                 self.newexpr(v)?;
             }
-            TK_CLASS | TK_PCLASS => return Err(unsupported("class")),
+            TK_CLASS | TK_PCLASS => {
+                if let Some(prop) = prop.as_deref_mut() {
+                    prop.n = 1;
+                    self.types.emplace_type(&mut prop.h[0], ValType::Table);
+                }
+                return self.class_expression(v);
+            }
             TK_SWITCH | TK_PSWITCH => return self.switch_expr(v),
             _ => return self.suffixedexp(v, flags, prop),
         }
@@ -1970,7 +2068,7 @@ impl Parser<'_> {
         self.singlevaraux(fsi, name, var, true)
     }
 
-    fn newexpr(&mut self, v: &mut ExpDesc) -> Result<()> {
+    pub fn newexpr(&mut self, v: &mut ExpDesc) -> Result<()> {
         self.next();
         self.builtin_operator(b"Pluto_operator_new", v)?;
         self.exp2nextreg(v)?;
@@ -2302,7 +2400,7 @@ impl Parser<'_> {
         }
     }
 
-    fn new_table_cons(&mut self, v: &mut ExpDesc) -> Result<(i32, ConsControl)> {
+    pub fn new_table_cons(&mut self, v: &mut ExpDesc) -> Result<(i32, ConsControl)> {
         let pc = self.code_vabc_k(OP_NEWTABLE, 0, 0, 0, 0)?;
         self.code(0)?;
         let freereg = i32::from(self.fs_ref().freereg);
@@ -2387,6 +2485,14 @@ impl Parser<'_> {
         self.fix_line(line);
         self.fs().freereg = (base + 1) as u8;
         Ok(nextop)
+    }
+
+    fn lookbehind_is_access_word(&self) -> bool {
+        let behind = self.tokens[self.tidx - 1];
+        behind.token == TK_NAME
+            && behind.str().is_some_and(|id| {
+                matches!(self.str_bytes(id), b"private" | b"protected" | b"public")
+            })
     }
 
     pub fn singlevaraux_current(&mut self, name: StrId, var: &mut ExpDesc) -> Result<()> {

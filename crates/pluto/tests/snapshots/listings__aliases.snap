@@ -1,0 +1,13 @@
+---
+source: crates/pluto/tests/listings.rs
+expression: "listing(\"$alias add(a, b) = a + b\\n$alias two = 2\\nreturn add(1, two)\")"
+---
+function main (lines 0-0, 0 params, 2 slots, 1 upvalues, vararg)
+     1 VARARGPREP 0 0 0
+     2 GETTABUP   0 0 0
+     3 ADDI       0 0 128
+     4 MMBINI     0 128 8k
+     5 RETURN     0 2 1
+     6 RETURN     0 1 1
+  k0 = "two"
+  u0 = _ENV (stack 0 kind 0)

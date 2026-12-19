@@ -1,3 +1,4 @@
+use crate::Result;
 use crate::code::BinOpr;
 use crate::expdesc::{ExpDesc, ExpKind};
 use crate::expr::{E_WALRUS, Prop, binopr, ch};
@@ -11,7 +12,6 @@ use crate::parser::{KeywordState, N_OVERRIDABLE, N_RESERVED, Parser};
 use crate::proto::{Constant, Upvaldesc};
 use crate::strings::StrId;
 use crate::types::{MAX_TYPED_RETURNS, TDN_NOINFO, TypeHint, ValType};
-use crate::{Error, Result};
 
 impl Parser<'_> {
     pub fn statlist(&mut self, mut prop: Option<&mut Prop>) -> Result<()> {
@@ -903,10 +903,6 @@ impl Parser<'_> {
         self.check_match(TK_END, TK_ENUM, line_begin)
     }
 
-    fn localclass(&mut self, _exported: bool) -> Result<()> {
-        Err(Error::Unsupported("class"))
-    }
-
     fn usestat(&mut self) -> Result<()> {
         let is_annotation = self.t.token == TK_USEANN;
         let line = self.t.line;
@@ -1073,7 +1069,7 @@ impl Parser<'_> {
         self.rest_destructuring(pairs)
     }
 
-    fn localstat(&mut self, exported: bool) -> Result<()> {
+    pub fn localstat(&mut self, exported: bool) -> Result<()> {
         if self.t.token == ch(b'{') {
             return self.destructuring();
         }
@@ -1314,13 +1310,17 @@ impl Parser<'_> {
                 self.next();
                 self.funcstat(line)?;
             }
-            TK_CLASS | TK_PCLASS => return Err(Error::Unsupported("class")),
+            TK_CLASS | TK_PCLASS => {
+                self.next();
+                self.classstat(line)?;
+            }
             TK_LOCAL => {
                 self.next();
                 if self.testnext(TK_FUNCTION) {
                     self.localfunc(false)?;
                 } else if self.t.token == TK_CLASS || self.t.token == TK_PCLASS {
-                    return Err(Error::Unsupported("class"));
+                    self.next();
+                    self.local_class_statement()?;
                 } else {
                     self.localstat(false)?;
                 }
@@ -1349,7 +1349,11 @@ impl Parser<'_> {
                 self.next();
                 self.plusplus_statement()?;
             }
-            TK_NEW | TK_PNEW => return Err(Error::Unsupported("new")),
+            TK_NEW | TK_PNEW => {
+                let mut v = ExpDesc::default();
+                self.newexpr(&mut v)?;
+                self.expsuffix(&mut v, line, 0, prop)?;
+            }
             TK_NAME
                 if self.t.str() == Some(self.glbn)
                     && matches!(self.lookahead(), t if t == ch(b'<') || t == TK_NAME || t == ch(b'*') || t == TK_FUNCTION) =>

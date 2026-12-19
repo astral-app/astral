@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use astral_core::lua::{fn_keyword, platform_constants};
-use astral_tools_build::{platform_folding, signing};
+use astral_tools_build::platform_folding;
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -15,7 +15,10 @@ fn lua_files(folder: &Path, found: &mut Vec<PathBuf>) {
         let path = entry.path();
         if path.is_dir() {
             lua_files(&path, found);
-        } else if path.extension().is_some_and(|extension| extension == "lua") {
+        } else if path
+            .extension()
+            .is_some_and(|extension| extension == "lua" || extension == "pluto")
+        {
             found.push(path);
         }
     }
@@ -51,7 +54,6 @@ fn rust_compiler_matches_c_pluto() {
 
     let only = std::env::var("PLUTO_ONLY").ok();
     let mut matched = 0;
-    let mut unsupported = Vec::new();
     let mut mismatched = Vec::new();
 
     for path in &files {
@@ -70,7 +72,7 @@ fn rust_compiler_matches_c_pluto() {
             continue;
         };
         for variant in variants(&source) {
-            let Ok(expected) = signing::compile_lua_with_c("=corpus", &variant) else {
+            let Ok(expected) = compile_lua_with_c("=corpus", &variant) else {
                 continue;
             };
             let desugared = fn_keyword::desugar(&variant);
@@ -88,23 +90,61 @@ fn rust_compiler_matches_c_pluto() {
                     actual.len(),
                     expected.len()
                 )),
-                Err(astral_pluto::Error::Unsupported(feature)) => {
-                    unsupported.push(format!("{name}: {feature}"))
-                }
                 Err(error) => mismatched.push(format!("{name}: {error}")),
             }
         }
     }
 
-    eprintln!("matched {matched}, unsupported {}", unsupported.len());
-    for line in &unsupported {
-        eprintln!("unsupported {line}");
-    }
+    eprintln!("matched {matched}");
     assert!(
         mismatched.is_empty(),
         "{} mismatches:\n{}",
         mismatched.len(),
         mismatched.join("\n")
+    );
+}
+
+fn rename_identifier(source: &str, from: &str, to: &str) -> String {
+    let is_identifier = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_';
+    let bytes = source.as_bytes();
+    let mut renamed = String::with_capacity(source.len());
+    let mut at = 0;
+    while at < bytes.len() {
+        let starts_word = at == 0 || !is_identifier(bytes[at - 1]);
+        let end = at + from.len();
+        let ends_word = end >= bytes.len() || !is_identifier(bytes[end]);
+        if starts_word && ends_word && source[at..].starts_with(from) {
+            renamed.push_str(to);
+            at = end;
+        } else {
+            let character = source[at..].chars().next().expect("character");
+            renamed.push(character);
+            at += character.len_utf8();
+        }
+    }
+    renamed
+}
+
+#[test]
+fn pluto_basic_suite_matches_c_pluto() {
+    let source =
+        std::fs::read_to_string(workspace_root().join("vendor/pluto/testes/pluto/basic.pluto"))
+            .unwrap();
+    let source: String = rename_identifier(&source, "fn", "fnx")
+        .lines()
+        .map(|line| if line.contains("$url.") { "" } else { line })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let source = source.replace(
+        "    assert(t.scheme == \"https\")\n    assert(t.host == \"google.com\")",
+        "",
+    );
+    let expected = compile_lua_with_c("=basic", source.as_bytes()).unwrap();
+    let actual = astral_pluto::compile(&fn_keyword::desugar(source.as_bytes()), "=basic").unwrap();
+    assert!(
+        actual == expected,
+        "differs at byte {}",
+        first_difference(&actual, &expected)
     );
 }
 
@@ -114,7 +154,7 @@ fn snippet_matches_c_pluto() {
         return;
     };
     let source = snippet.replace("\\n", "\n");
-    let expected = signing::compile_lua_with_c("=corpus", source.as_bytes()).unwrap();
+    let expected = compile_lua_with_c("=corpus", source.as_bytes()).unwrap();
     let desugared = fn_keyword::desugar(source.as_bytes());
     let actual = astral_pluto::compile(&desugared, "=corpus").unwrap();
     let hex = |bytes: &[u8]| {
@@ -261,7 +301,7 @@ fn file_listing_matches_c_pluto() {
     };
     let source = std::fs::read(workspace_root().join(file)).unwrap();
     for variant in variants(&source) {
-        let expected = signing::compile_lua_with_c("=corpus", &variant).unwrap();
+        let expected = compile_lua_with_c("=corpus", &variant).unwrap();
         let actual = astral_pluto::compile(&fn_keyword::desugar(&variant), "=corpus").unwrap();
         let (expected, actual) = (listing(&expected), listing(&actual));
         if let Some(index) = expected
@@ -277,4 +317,55 @@ fn file_listing_matches_c_pluto() {
             panic!("listing differs");
         }
     }
+}
+
+unsafe extern "C" fn collect(
+    _: *mut astral_core::lua::api::LuaState,
+    data: *const core::ffi::c_void,
+    size: usize,
+    into: *mut core::ffi::c_void,
+) -> core::ffi::c_int {
+    let into = unsafe { &mut *into.cast::<Vec<u8>>() };
+
+    if !data.is_null() && size > 0 {
+        into.extend_from_slice(unsafe { core::slice::from_raw_parts(data.cast::<u8>(), size) });
+    }
+
+    0
+}
+
+pub fn compile_lua_with_c(chunk: &str, source: &[u8]) -> Result<Vec<u8>, String> {
+    use astral_core::lua::api as lua;
+    let state = unsafe { lua::luaL_newstate() };
+
+    if state.is_null() {
+        return Err("out of memory".into());
+    }
+
+    let chunk = std::ffi::CString::new(chunk).map_err(|error| error.to_string())?;
+    let mut bytecode = Vec::new();
+
+    let status = unsafe {
+        lua::luaL_loadbufferx(
+            state,
+            source.as_ptr().cast(),
+            source.len(),
+            chunk.as_ptr(),
+            c"t".as_ptr(),
+        )
+    };
+
+    let result = if status == lua::OK {
+        unsafe { lua::lua_dump(state, collect, (&mut bytecode as *mut Vec<u8>).cast(), 0) };
+        Ok(bytecode)
+    } else {
+        Err(
+            String::from_utf8_lossy(unsafe { lua::to_bytes(state, -1) }.unwrap_or_default())
+                .into_owned(),
+        )
+    };
+
+    unsafe { lua::lua_close(state) };
+
+    result
 }

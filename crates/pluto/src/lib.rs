@@ -1,4 +1,5 @@
 mod builtin;
+mod class;
 mod code;
 mod constexpr;
 mod dump;
@@ -10,6 +11,7 @@ mod listing;
 mod number;
 mod opcodes;
 mod parser;
+mod preprocessor;
 mod proto;
 mod stat;
 mod strings;
@@ -20,14 +22,12 @@ use std::fmt;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
     Syntax(String),
-    Unsupported(&'static str),
 }
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Error::Syntax(message) => write!(f, "syntax error: {message}"),
-            Error::Unsupported(feature) => write!(f, "unsupported Pluto feature: {feature}"),
+            Error::Syntax(message) => f.write_str(message),
         }
     }
 }
