@@ -40,8 +40,10 @@ jobs:
             since=$(date -u -d "-${RETRY_HOURS} hours" +%Y-%m-%dT%H:%M:%SZ)
             local refused
             refused=$(for workflow in beta.yml release.yml artifacts.yml; do
-                gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?per_page=30&created=>$since" \
-                  --jq '.workflow_runs[] | select(.conclusion == "cancelled" or .conclusion == "failure") | .id'
+                for status in cancelled failure; do
+                  gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?per_page=30&status=$status&created=>$since" \
+                    --jq '.workflow_runs[].id'
+                done
               done |
               while read -r run; do
                 gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" \
