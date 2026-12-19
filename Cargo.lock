@@ -577,6 +577,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "astral-pluto-capi"
+version = "0.0.0"
+dependencies = [
+ "astral-pluto-vm",
+ "workspace-hack",
+]
+
+[[package]]
 name = "astral-pluto-vm"
 version = "0.0.0"
 dependencies = [
@@ -596,9 +604,9 @@ dependencies = [
  "astral-lua",
  "astral-markdown",
  "astral-phone",
+ "astral-pluto-capi",
  "astral-text",
  "base64 0.23.1",
- "cc",
  "gif",
  "qrcode",
  "serde",

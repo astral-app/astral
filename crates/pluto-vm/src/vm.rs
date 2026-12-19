@@ -346,6 +346,35 @@ pub struct Vm {
     pub instructions: u64,
     pub instruction_limit: Option<u64>,
     pub(crate) heap: crate::gc::Heap,
+    hook: Option<Rc<HookFn>>,
+    hook_mask: HookMask,
+    hook_countdown: u32,
+    hook_line: Option<(usize, i32)>,
+    in_hook: bool,
+}
+
+pub type HookFn = dyn Fn(&mut Vm, HookEvent) -> Result<(), Error>;
+
+#[derive(Clone, Copy, Default)]
+pub struct HookMask {
+    pub count: u32,
+    pub lines: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HookEvent {
+    Count,
+    Line(i32),
+}
+
+pub struct FrameInfo {
+    pub source: Rc<[u8]>,
+    pub current_line: i32,
+    pub line_defined: i32,
+    pub is_main: bool,
+    pub params: usize,
+    pub upvalues: usize,
+    pub is_vararg: bool,
 }
 
 pub fn chunk_id(source: &[u8]) -> String {
@@ -400,6 +429,11 @@ impl Vm {
             instructions: 0,
             instruction_limit: None,
             heap: crate::gc::Heap::default(),
+            hook: None,
+            hook_mask: HookMask::default(),
+            hook_countdown: 0,
+            hook_line: None,
+            in_hook: false,
         }
     }
 
@@ -429,7 +463,7 @@ impl Vm {
         meta
     }
 
-    fn fresh_table(&mut self, array: usize, hash: usize) -> TableRef {
+    pub fn fresh_table(&mut self, array: usize, hash: usize) -> TableRef {
         let mut table = Table::with_capacity(array, hash);
         table.meta = Some(self.default_table_meta());
         let table = Rc::new(RefCell::new(table));
@@ -462,7 +496,18 @@ impl Vm {
         match value {
             Value::Table(table) => table.borrow().meta.clone(),
             Value::Str(_) => self.string_meta.clone(),
+            Value::Userdata(userdata) => userdata.meta.borrow().clone(),
             _ => None,
+        }
+    }
+
+    pub fn set_metatable(&mut self, table: &TableRef, meta: Option<TableRef>) {
+        let finalized = meta
+            .as_ref()
+            .is_some_and(|meta| !meta.borrow().get_str("__gc").is_nil());
+        table.borrow_mut().meta = meta;
+        if finalized {
+            self.heap.finalize_later(table);
         }
     }
 
@@ -1087,6 +1132,10 @@ impl Vm {
     }
 
     pub fn tostring(&mut self, value: &Value) -> Result<Value, Error> {
+        if let Value::Str(_) = value {
+            return Ok(value.clone());
+        }
+
         let meta = self.metatable(value);
 
         if let Some(meta) = meta {
@@ -1147,6 +1196,127 @@ impl Vm {
             Some(name) => format!(" (upvalue '{}')", String::from_utf8_lossy(name)),
             None => String::new(),
         }
+    }
+
+    pub fn set_hook(&mut self, hook: Option<Rc<HookFn>>, mask: HookMask) {
+        self.hook_mask = if hook.is_some() {
+            mask
+        } else {
+            HookMask::default()
+        };
+        self.hook = hook;
+        self.hook_countdown = self.hook_mask.count;
+        self.hook_line = None;
+    }
+
+    fn hooked(&self) -> bool {
+        self.hook.is_some() && !self.in_hook
+    }
+
+    fn run_hooks(&mut self, pc: usize) -> Result<(), Error> {
+        let Some(hook) = self.hook.clone() else {
+            return Ok(());
+        };
+        let mut events = Vec::new();
+
+        if self.hook_mask.count > 0 {
+            self.hook_countdown = self.hook_countdown.saturating_sub(1);
+            if self.hook_countdown == 0 {
+                self.hook_countdown = self.hook_mask.count;
+                events.push(HookEvent::Count);
+            }
+        }
+
+        if self.hook_mask.lines
+            && let Some(frame) = self.frames.last()
+            && let Some(line) = frame.closure.proto.line(pc)
+        {
+            let place = (self.frames.len(), line);
+            if self.hook_line != Some(place) {
+                self.hook_line = Some(place);
+                events.push(HookEvent::Line(line));
+            }
+        }
+
+        for event in events {
+            self.in_hook = true;
+            let outcome = hook(self, event);
+            self.in_hook = false;
+            outcome?;
+        }
+
+        Ok(())
+    }
+
+    pub fn frame_count(&self) -> usize {
+        self.frames.len()
+    }
+
+    pub fn frame_info(&self, level: usize) -> Option<FrameInfo> {
+        let frame = self.frames.get(self.frames.len().checked_sub(level + 1)?)?;
+        let proto = &frame.closure.proto;
+
+        Some(FrameInfo {
+            source: proto.source.clone(),
+            current_line: proto.line(frame.pc.saturating_sub(1)).unwrap_or(-1),
+            line_defined: proto.line_defined,
+            is_main: proto.line_defined == 0,
+            params: proto.params,
+            upvalues: frame.closure.upvalues.len(),
+            is_vararg: proto.flag & (crate::load::PF_VAHID | crate::load::PF_VATAB) != 0,
+        })
+    }
+
+    pub fn frame_function(&self, level: usize) -> Option<Value> {
+        let frame = self.frames.get(self.frames.len().checked_sub(level + 1)?)?;
+        Some(Value::Lua(frame.closure.clone()))
+    }
+
+    pub fn frame_local(&self, level: usize, number: usize) -> Option<(Rc<[u8]>, Value)> {
+        let frame = self.frames.get(self.frames.len().checked_sub(level + 1)?)?;
+        let name = frame
+            .closure
+            .proto
+            .nth_active_local(frame.pc.saturating_sub(1), number)?;
+        let value = self
+            .stack
+            .get(frame.base + number - 1)
+            .cloned()
+            .unwrap_or_default();
+        Some((name, value))
+    }
+
+    pub fn upvalue(&self, closure: &Rc<Closure>, number: usize) -> Option<(Rc<[u8]>, Value)> {
+        let cell = closure.upvalues.get(number.checked_sub(1)?)?;
+        let name = closure
+            .proto
+            .upvalues
+            .get(number - 1)
+            .and_then(|info| info.name.clone())
+            .unwrap_or_else(|| Rc::from(&b""[..]));
+        let value = match &*cell.borrow() {
+            Upvalue::Closed(value) => value.clone(),
+            Upvalue::Open(thread, index) => self.open_value(*thread, *index),
+        };
+        Some((name, value))
+    }
+
+    pub fn set_upvalue(&mut self, closure: &Rc<Closure>, number: usize, value: Value) -> bool {
+        let Some(cell) = closure.upvalues.get(number.wrapping_sub(1)).cloned() else {
+            return false;
+        };
+        self.upvalue_set(&cell, value);
+        true
+    }
+
+    fn open_value(&self, thread: usize, index: usize) -> Value {
+        if thread == self.current {
+            return self.stack.get(index).cloned().unwrap_or_default();
+        }
+
+        self.thread(thread)
+            .and_then(|coroutine| coroutine.borrow().state.stack.get(index).cloned())
+            .unwrap_or_default()
     }
 
     pub(crate) fn clear_dead_stack(&mut self, inside_native_call: bool) {
@@ -1294,6 +1464,9 @@ impl Vm {
             }
 
             loop {
+                if self.hooked() {
+                    attempt!(self.run_hooks(pc));
+                }
                 let instruction = code[pc];
                 pc += 1;
 
@@ -2238,6 +2411,9 @@ pub fn display(value: &Value) -> String {
         Value::Lua(_) => format!("function: 0x{:x}", value.identity()),
         Value::Native(_) => format!("function: 0x{:x}", value.identity()),
         Value::Thread(_) => format!("thread: 0x{:x}", value.identity()),
+        Value::Userdata(_) | Value::LightUserdata(_) => {
+            format!("userdata: 0x{:x}", value.identity())
+        }
     }
 }
 

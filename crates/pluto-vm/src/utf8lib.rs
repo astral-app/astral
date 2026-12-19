@@ -1,0 +1,262 @@
+use crate::base::{argument, bad_argument, check_bytes, check_integer, optional_integer};
+use crate::value::Value;
+use crate::vm::{Error, Vm};
+
+const MAX_CODE_POINT: i64 = 0x7FFF_FFFF;
+const CHAR_PATTERN: &[u8] = b"[\x00-\x7F\xC2-\xFD][\x80-\xBF]*";
+const CONTINUATION_MASK: u8 = 0xC0;
+const CONTINUATION: u8 = 0x80;
+
+fn encode(code: u32, out: &mut Vec<u8>) {
+    match char::from_u32(code) {
+        Some(character) => {
+            let mut buffer = [0; 4];
+            out.extend_from_slice(character.encode_utf8(&mut buffer).as_bytes());
+        }
+        None => encode_extended(code, out),
+    }
+}
+
+fn encode_extended(code: u32, out: &mut Vec<u8>) {
+    let mut tail = Vec::new();
+    let mut rest = code;
+    let mut limit = 0x3F;
+
+    while rest > limit {
+        tail.push(CONTINUATION | (rest & 0x3F) as u8);
+        rest >>= 6;
+        limit >>= 1;
+    }
+
+    let lead = ((!limit << 1) as u8) | rest as u8;
+    out.push(lead);
+    out.extend(tail.iter().rev());
+}
+
+fn decode(bytes: &[u8], at: usize, strict: bool) -> Option<(u32, usize)> {
+    let first = *bytes.get(at)?;
+
+    if first < CONTINUATION {
+        return Some((u32::from(first), 1));
+    }
+
+    let length = match first {
+        0xC0..=0xDF => 2,
+        0xE0..=0xEF => 3,
+        0xF0..=0xF7 => 4,
+        0xF8..=0xFB => 5,
+        0xFC..=0xFD => 6,
+        _ => return None,
+    };
+    let mut code = u32::from(first) & (0x7F >> length);
+
+    for offset in 1..length {
+        let byte = *bytes.get(at + offset)?;
+        if byte & CONTINUATION_MASK != CONTINUATION {
+            return None;
+        }
+        code = (code << 6) | u32::from(byte & 0x3F);
+    }
+
+    let overlong = match length {
+        2 => code < 0x80,
+        3 => code < 0x800,
+        4 => code < 0x1_0000,
+        _ => false,
+    };
+    let invalid = strict && (code > 0x10_FFFF || (0xD800..=0xDFFF).contains(&code));
+
+    (!overlong && !invalid).then_some((code, length))
+}
+
+fn position(relative: i64, length: usize) -> i64 {
+    if relative >= 0 {
+        relative
+    } else if relative.unsigned_abs() as usize > length {
+        0
+    } else {
+        length as i64 + relative + 1
+    }
+}
+
+fn lax(arguments: &[Value], index: usize) -> bool {
+    argument(arguments, index).truthy()
+}
+
+fn char(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    let mut out = Vec::new();
+
+    for index in 0..arguments.len() {
+        let code = check_integer(&arguments, index, "char")?;
+        if !(0..=MAX_CODE_POINT).contains(&code) {
+            return Err(bad_argument(index, "char", "value out of range"));
+        }
+        encode(code as u32, &mut out);
+    }
+
+    Ok(vec![Value::bytes(&out)])
+}
+
+fn len(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    let text = check_bytes(&arguments, 0, "len")?;
+    let start = position(optional_integer(&arguments, 1, "len", 1)?, text.len());
+    let end = position(optional_integer(&arguments, 2, "len", -1)?, text.len());
+    let strict = !lax(&arguments, 3);
+
+    if start < 1 || start > text.len() as i64 + 1 {
+        return Err(bad_argument(1, "len", "initial position out of bounds"));
+    }
+    if end > text.len() as i64 {
+        return Err(bad_argument(2, "len", "final position out of bounds"));
+    }
+
+    let mut at = start as usize - 1;
+    let mut count = 0;
+
+    while (at as i64) < end {
+        match decode(&text, at, strict) {
+            Some((_, width)) => at += width,
+            None => return Ok(vec![Value::Nil, Value::Int(at as i64 + 1)]),
+        }
+        count += 1;
+    }
+
+    Ok(vec![Value::Int(count)])
+}
+
+fn codepoint(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    let text = check_bytes(&arguments, 0, "codepoint")?;
+    let start = position(optional_integer(&arguments, 1, "codepoint", 1)?, text.len());
+    let end = position(
+        optional_integer(&arguments, 2, "codepoint", start)?,
+        text.len(),
+    );
+    let strict = !lax(&arguments, 3);
+
+    if start < 1 {
+        return Err(bad_argument(1, "codepoint", "out of bounds"));
+    }
+    if end > text.len() as i64 {
+        return Err(bad_argument(2, "codepoint", "out of bounds"));
+    }
+
+    let mut codes = Vec::new();
+    let mut at = start as usize - 1;
+
+    while (at as i64) < end {
+        let Some((code, width)) = decode(&text, at, strict) else {
+            return Err(Error::message("invalid UTF-8 code"));
+        };
+        codes.push(Value::Int(i64::from(code)));
+        at += width;
+    }
+
+    Ok(codes)
+}
+
+fn continuation(text: &[u8], at: usize) -> bool {
+    text.get(at)
+        .is_some_and(|byte| byte & CONTINUATION_MASK == CONTINUATION)
+}
+
+fn offset(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    let text = check_bytes(&arguments, 0, "offset")?;
+    let mut wanted = check_integer(&arguments, 1, "offset")?;
+    let default = if wanted >= 0 {
+        1
+    } else {
+        text.len() as i64 + 1
+    };
+    let start = position(
+        optional_integer(&arguments, 2, "offset", default)?,
+        text.len(),
+    );
+
+    if start < 1 || start > text.len() as i64 + 1 {
+        return Err(bad_argument(2, "offset", "position out of bounds"));
+    }
+
+    let mut at = start as usize - 1;
+
+    if wanted == 0 {
+        while at > 0 && continuation(&text, at) {
+            at -= 1;
+        }
+        return Ok(vec![Value::Int(at as i64 + 1)]);
+    }
+
+    if continuation(&text, at) {
+        return Err(Error::message("initial position is a continuation byte"));
+    }
+
+    if wanted < 0 {
+        while wanted < 0 && at > 0 {
+            at -= 1;
+            while at > 0 && continuation(&text, at) {
+                at -= 1;
+            }
+            wanted += 1;
+        }
+    } else {
+        wanted -= 1;
+        while wanted > 0 && at < text.len() {
+            at += 1;
+            while continuation(&text, at) {
+                at += 1;
+            }
+            wanted -= 1;
+        }
+    }
+
+    Ok(vec![if wanted == 0 {
+        Value::Int(at as i64 + 1)
+    } else {
+        Value::Nil
+    }])
+}
+
+fn codes_step(arguments: &[Value], strict: bool) -> Result<Vec<Value>, Error> {
+    let text = check_bytes(arguments, 0, "codes")?;
+    let mut at = check_integer(arguments, 1, "codes")? as usize;
+
+    if at > 0 {
+        at -= 1;
+        at += 1;
+        while continuation(&text, at) {
+            at += 1;
+        }
+    }
+
+    if at >= text.len() {
+        return Ok(vec![Value::Nil]);
+    }
+
+    match decode(&text, at, strict) {
+        Some((code, _)) => Ok(vec![Value::Int(at as i64 + 1), Value::Int(i64::from(code))]),
+        None => Err(Error::message("invalid UTF-8 code")),
+    }
+}
+
+fn codes(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    let text = check_bytes(&arguments, 0, "codes")?;
+    let strict = !lax(&arguments, 1);
+    let step = Value::native("codes iterator", move |_: &mut Vm, arguments| {
+        codes_step(&arguments, strict)
+    });
+
+    Ok(vec![step, Value::Str(text), Value::Int(0)])
+}
+
+pub fn install(vm: &mut Vm) {
+    let library = vm.new_table();
+    {
+        let mut table = library.borrow_mut();
+        table.set_str("char", Value::native("char", char));
+        table.set_str("len", Value::native("len", len));
+        table.set_str("codepoint", Value::native("codepoint", codepoint));
+        table.set_str("offset", Value::native("offset", offset));
+        table.set_str("codes", Value::native("codes", codes));
+        table.set_str("charpattern", Value::bytes(CHAR_PATTERN));
+    }
+    vm.set_global("utf8", Value::Table(library));
+}

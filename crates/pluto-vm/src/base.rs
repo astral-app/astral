@@ -329,13 +329,7 @@ fn setmetatable(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error>
         return Err(Error::message("cannot change a protected metatable"));
     }
 
-    let finalized = meta
-        .as_ref()
-        .is_some_and(|meta| !meta.borrow().get_str("__gc").is_nil());
-    table.borrow_mut().meta = meta;
-    if finalized {
-        vm.heap.finalize_later(&table);
-    }
+    vm.set_metatable(&table, meta);
     Ok(vec![Value::Table(table)])
 }
 
@@ -652,5 +646,6 @@ pub fn install(vm: &mut Vm) {
     crate::tablelib::install(vm);
     crate::mathlib::install(vm);
     crate::stringlib::install(vm);
+    crate::utf8lib::install(vm);
     let _ = number_text;
 }

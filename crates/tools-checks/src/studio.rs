@@ -159,8 +159,24 @@ fn copy_built(built: &std::path::Path, output: &std::path::Path) -> Result<(), S
     Ok(())
 }
 
-pub fn build(preview: bool) -> Result<(), String> {
+fn c_toolchain(command: &mut std::process::Command) -> Result<(), String> {
     let sdk = wasi_sdk()?;
+    command
+        .env("WASI_SDK_PATH", &sdk)
+        .env("CC_wasm32_wasip1", sdk.join("bin/clang"))
+        .env("AR_wasm32_wasip1", sdk.join("bin/llvm-ar"))
+        .env("CXXFLAGS_wasm32_wasip1", "-msimd128")
+        .env(
+            "CFLAGS_wasm32_wasip1",
+            format!(
+                "--sysroot={} -msimd128",
+                sdk.join("share/wasi-sysroot").display()
+            ),
+        );
+    Ok(())
+}
+
+pub fn build(preview: bool) -> Result<(), String> {
     let root = repo::root()?;
     let mut arguments = vec![
         "build",
@@ -180,21 +196,14 @@ pub fn build(preview: bool) -> Result<(), String> {
         arguments.extend(["--features", "preview", "--lib"]);
     }
 
-    let status = std::process::Command::new("cargo")
+    let mut command = std::process::Command::new("cargo");
+    command
         .args(&arguments)
         .current_dir(&root)
-        .env("WASI_SDK_PATH", &sdk)
-        .env("CC_wasm32_wasip1", sdk.join("bin/clang"))
-        .env("AR_wasm32_wasip1", sdk.join("bin/llvm-ar"))
-        .env("CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS", SIMD_RUSTFLAGS)
-        .env("CXXFLAGS_wasm32_wasip1", "-msimd128")
-        .env(
-            "CFLAGS_wasm32_wasip1",
-            format!(
-                "--sysroot={} -msimd128",
-                sdk.join("share/wasi-sysroot").display()
-            ),
-        )
+        .env("CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS", SIMD_RUSTFLAGS);
+    c_toolchain(&mut command)?;
+
+    let status = command
         .status()
         .map_err(|error| format!("Failed to run cargo for {PACKAGE}: {error}"))?;
 

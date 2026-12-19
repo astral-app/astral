@@ -58,9 +58,6 @@ unsafe extern "C-unwind" {
     fn luaopen_math(state: State) -> c_int;
     fn luaopen_utf8(state: State) -> c_int;
     fn luaopen_coroutine(state: State) -> c_int;
-    fn luaopen_base64(state: State) -> c_int;
-    fn luaopen_base32(state: State) -> c_int;
-    fn luaopen_crypto(state: State) -> c_int;
     fn luaopen_url(state: State) -> c_int;
     fn luaopen_xml(state: State) -> c_int;
     fn luaopen_bigint(state: State) -> c_int;
@@ -127,6 +124,21 @@ unsafe fn restore_error(state: State, source: &[u8]) {
     }
 }
 
+#[cfg(target_arch = "wasm32")]
+use astral_pluto_capi as _;
+
+unsafe extern "C-unwind" fn open_base64(state: State) -> c_int {
+    unsafe { astral_lua::codecs::open_base64(state.cast()) }
+}
+
+unsafe extern "C-unwind" fn open_base32(state: State) -> c_int {
+    unsafe { astral_lua::codecs::open_base32(state.cast()) }
+}
+
+unsafe extern "C-unwind" fn open_crypto(state: State) -> c_int {
+    unsafe { astral_lua::codecs::crypto::open_crypto(state.cast()) }
+}
+
 const LIBRARIES: [(&CStr, OpenLibrary); 13] = [
     (c"_G", luaopen_base),
     (c"table", luaopen_table),
@@ -134,9 +146,9 @@ const LIBRARIES: [(&CStr, OpenLibrary); 13] = [
     (c"math", luaopen_math),
     (c"utf8", luaopen_utf8),
     (c"coroutine", luaopen_coroutine),
-    (c"base64", luaopen_base64),
-    (c"base32", luaopen_base32),
-    (c"crypto", luaopen_crypto),
+    (c"base64", open_base64),
+    (c"base32", open_base32),
+    (c"crypto", open_crypto),
     (c"url", luaopen_url),
     (c"xml", luaopen_xml),
     (c"bigint", luaopen_bigint),

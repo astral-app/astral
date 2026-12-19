@@ -19,6 +19,51 @@ pub struct Closure {
     pub upvalues: Vec<Rc<RefCell<Upvalue>>>,
 }
 
+const USERDATA_ALIGNMENT: usize = 16;
+
+pub struct Userdata {
+    data: *mut u8,
+    size: usize,
+    pub meta: RefCell<Option<TableRef>>,
+    pub user_values: RefCell<Vec<Value>>,
+}
+
+impl Userdata {
+    pub fn new(size: usize, user_values: usize) -> Userdata {
+        let layout = Userdata::layout(size);
+        let data = unsafe { std::alloc::alloc_zeroed(layout) };
+        if data.is_null() {
+            std::alloc::handle_alloc_error(layout);
+        }
+
+        Userdata {
+            data,
+            size,
+            meta: RefCell::new(None),
+            user_values: RefCell::new(vec![Value::Nil; user_values]),
+        }
+    }
+
+    fn layout(size: usize) -> std::alloc::Layout {
+        std::alloc::Layout::from_size_align(size.max(1), USERDATA_ALIGNMENT)
+            .expect("userdata layout")
+    }
+
+    pub fn data(&self) -> *mut u8 {
+        self.data
+    }
+
+    pub fn size(&self) -> usize {
+        self.size
+    }
+}
+
+impl Drop for Userdata {
+    fn drop(&mut self) {
+        unsafe { std::alloc::dealloc(self.data, Userdata::layout(self.size)) };
+    }
+}
+
 pub struct Native {
     pub name: &'static str,
     pub call: Box<NativeFn>,
@@ -36,6 +81,8 @@ pub enum Value {
     Lua(Rc<Closure>),
     Native(Rc<Native>),
     Thread(Rc<RefCell<Coroutine>>),
+    Userdata(Rc<Userdata>),
+    LightUserdata(usize),
 }
 
 impl Value {
@@ -74,6 +121,7 @@ impl Value {
             Value::Table(_) => "table",
             Value::Lua(_) | Value::Native(_) => "function",
             Value::Thread(_) => "thread",
+            Value::Userdata(_) | Value::LightUserdata(_) => "userdata",
         }
     }
 
@@ -84,6 +132,8 @@ impl Value {
             Value::Native(native) => Rc::as_ptr(native) as *const u8 as usize,
             Value::Str(string) => string.as_ptr() as usize,
             Value::Thread(thread) => Rc::as_ptr(thread) as *const u8 as usize,
+            Value::Userdata(userdata) => userdata.data() as usize,
+            Value::LightUserdata(address) => *address,
             _ => 0,
         }
     }
@@ -102,6 +152,8 @@ impl Value {
             (Value::Lua(left), Value::Lua(right)) => Rc::ptr_eq(left, right),
             (Value::Native(left), Value::Native(right)) => Rc::ptr_eq(left, right),
             (Value::Thread(left), Value::Thread(right)) => Rc::ptr_eq(left, right),
+            (Value::Userdata(left), Value::Userdata(right)) => Rc::ptr_eq(left, right),
+            (Value::LightUserdata(left), Value::LightUserdata(right)) => left == right,
             _ => false,
         }
     }

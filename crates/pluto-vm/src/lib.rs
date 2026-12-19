@@ -3,10 +3,12 @@ mod gc;
 mod load;
 mod mathlib;
 mod op;
+mod packlib;
 mod pattern;
 mod stringlib;
 mod table;
 mod tablelib;
+mod utf8lib;
 mod value;
 mod vm;
 #[cfg(target_arch = "wasm32")]
@@ -14,8 +16,8 @@ mod wasm;
 
 pub use load::{Proto, load};
 pub use table::Table;
-pub use value::Value;
-pub use vm::{Error, Vm, display};
+pub use value::{Closure, TableRef, Userdata, Value, float_to_int, parse_number};
+pub use vm::{Error, FrameInfo, HookEvent, HookFn, HookMask, Vm, display};
 
 impl Vm {
     pub fn new() -> Vm {
