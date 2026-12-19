@@ -1030,6 +1030,9 @@ export function PhoneScreen(props: PhoneScreenProps) {
 				finishMove();
 				setPages([]);
 				flush();
+			} else if (phone.frame && pages().length === 0) {
+				show(phone.frame);
+				requestAnimationFrame(() => phone.drawn());
 			}
 		},
 	);
