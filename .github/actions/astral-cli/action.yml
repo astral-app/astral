@@ -18,7 +18,8 @@ runs:
       env:
         ACTION_PATH: ${{ github.action_path }}
       run: |
-        mapfile -t crates < <(python3 -I "$ACTION_PATH/closure.py" crates/tools)
+        listing=$(RUSTC_BOOTSTRAP=1 cargo +stable -Zscript -q "$ACTION_PATH/closure.rs" crates/tools)
+        mapfile -t crates <<< "$listing"
         digest=$(git ls-files -s -- Cargo.toml Cargo.lock .cargo/config.toml rust-toolchain.toml version.txt keys vendor/pluto packages/sdk packages/addons/internal "${crates[@]}" | sha256sum | cut -c1-40)
         echo "key=astral-cli-$RUNNER_OS-$digest" >> "$GITHUB_OUTPUT"
 
