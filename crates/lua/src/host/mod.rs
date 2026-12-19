@@ -532,6 +532,14 @@ impl Plugin {
         self.state.is_some() && !self.failed
     }
 
+    pub fn activates_on_event(&self) -> bool {
+        !self.package.activate_on.is_empty()
+    }
+
+    pub fn dormant(&self) -> bool {
+        self.enabled && self.activates_on_event() && !self.running() && !self.failed
+    }
+
     pub fn reset_health(&mut self) {
         self.errors = 0;
         self.slow_calls = 0;
@@ -1702,7 +1710,8 @@ pub fn scan() {
 
     let (idle, eager): (Vec<_>, Vec<_>) = added
         .into_iter()
-        .filter(|plugin| unsafe { (**plugin).enabled } && host().start_enabled)
+        .filter(|plugin| unsafe { (**plugin).enabled && !(**plugin).activates_on_event() })
+        .filter(|_| host().start_enabled)
         .partition(|plugin| unsafe { (**plugin).package.idle_start });
 
     for plugin in eager {
@@ -1710,6 +1719,32 @@ pub fn scan() {
     }
 
     start_when_idle(&idle);
+}
+
+pub fn wants_activation(kind: &str) -> bool {
+    plugins().into_iter().any(|plugin| {
+        let plugin = unsafe { &*plugin };
+        plugin.dormant() && plugin.package.activate_on.iter().any(|event| event == kind)
+    })
+}
+
+pub fn activate_for_event(kind: &str) -> usize {
+    if !host().start_enabled {
+        return 0;
+    }
+
+    let waiting: Vec<*mut Plugin> = plugins()
+        .into_iter()
+        .filter(|plugin| {
+            let plugin = unsafe { &**plugin };
+            plugin.dormant() && plugin.package.activate_on.iter().any(|event| event == kind)
+        })
+        .collect();
+
+    waiting
+        .into_iter()
+        .filter(|plugin| start_plugin(*plugin))
+        .count()
 }
 
 const IDLE_START_DELAY: std::time::Duration = std::time::Duration::from_secs(2);
@@ -1781,7 +1816,9 @@ pub fn resume() -> usize {
     let mut started = 0;
 
     for plugin in plugins() {
-        if unsafe { (*plugin).enabled && !(*plugin).running() } && start_plugin(plugin) {
+        if unsafe { (*plugin).enabled && !(*plugin).running() && !(*plugin).activates_on_event() }
+            && start_plugin(plugin)
+        {
             started += 1;
         }
     }
@@ -2010,9 +2047,9 @@ fn switch(identifier: &str, enabled: bool) {
     unsafe { (*plugin).enabled = enabled };
     store(&format!("{identifier}.enabled"), json!(enabled));
 
-    if enabled {
+    if enabled && unsafe { !(*plugin).activates_on_event() } {
         start_plugin(plugin);
-    } else {
+    } else if !enabled {
         stop_plugin(plugin);
     }
 }

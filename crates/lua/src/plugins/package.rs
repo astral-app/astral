@@ -152,6 +152,7 @@ pub struct Package {
     pub depends: Vec<super::dependency::Dependency>,
     pub library: bool,
     pub idle_start: bool,
+    pub activate_on: Vec<String>,
     pub settings_schema: Option<Value>,
     pub strings: BTreeMap<String, String>,
     pub fallback_strings: BTreeMap<String, String>,
@@ -389,6 +390,24 @@ fn authors_of(manifest: &toml::Table, limit: usize) -> Vec<(String, String)> {
         .collect()
 }
 
+pub const GATEWAY_ACTIVATION: &str = "gateway:";
+
+fn activation_events(manifest: &toml::Table) -> Vec<String> {
+    manifest
+        .get("activate_on")
+        .and_then(toml::Value::as_array)
+        .map(|entries| {
+            entries
+                .iter()
+                .filter_map(toml::Value::as_str)
+                .filter_map(|entry| entry.strip_prefix(GATEWAY_ACTIVATION))
+                .filter(|kind| !kind.is_empty())
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 pub fn load(directory: &str, preferred: &[String], limits: Limits) -> Option<Package> {
     let mut package = match super::package_cache::cached(directory, preferred, limits) {
         Some(package) => package,
@@ -475,6 +494,7 @@ fn parse(directory: &str, preferred: &[String], limits: Limits) -> Option<Packag
         .unwrap_or_default();
     package.library = manifest.get("library").and_then(toml::Value::as_bool) == Some(true);
     package.idle_start = manifest.get("start").and_then(toml::Value::as_str) == Some("idle");
+    package.activate_on = activation_events(&manifest);
     package.settings_schema = settings_schema(root, limits.source);
     load_translations(&mut package, preferred);
 

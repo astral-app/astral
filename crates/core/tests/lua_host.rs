@@ -2347,6 +2347,30 @@ fn idle_start(work: &Path) {
     stop_host();
 }
 
+fn activate_on_gateway_event(work: &Path) {
+    let root = work.join("activate-on-host");
+    plugin(
+        &root,
+        "typing",
+        "id = 'astral.typing-watcher'\nname = 'Typing'\nversion = '1.0'\nmain = 'main.lua'\npermissions = ['events.gateway']\nactivate_on = ['gateway:TYPING_START']\n",
+        "astral.state.seen = {}\nastral.events.on('gateway', function(event) astral.state.seen[#astral.state.seen + 1] = event.type end, { types = { 'TYPING_START' } })\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+    assert!(!running("astral.typing-watcher"));
+    process(r#"{"op":0,"t":"MESSAGE_DELETE","s":1,"d":{"id":"1","channel_id":"2"}}"#);
+    assert!(!running("astral.typing-watcher"));
+    process(r#"{"op":0,"t":"TYPING_START","s":2,"d":{"user_id":"3","channel_id":"2"}}"#);
+    assert!(running("astral.typing-watcher"));
+    assert_eq!(
+        eval(
+            "astral.typing-watcher",
+            "return #astral.state.seen .. astral.state.seen[1]"
+        ),
+        "1TYPING_START"
+    );
+    stop_host();
+}
+
 #[derive(Clone, Default)]
 struct NativeUi {
     alert: (String, String),
@@ -4332,6 +4356,7 @@ fn lua_host_scenarios() {
     internal_plugins_stay_on(&work);
     shared_modules(&work);
     idle_start(&work);
+    activate_on_gateway_event(&work);
     file_picker_and_dialogs(&work);
     gateway_message_events_and_haptics(&work);
     slider_settings_and_navigation(&work);
