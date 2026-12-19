@@ -49,9 +49,15 @@ env:
   RETENTION_DAYS: 14
 
 jobs:
+  runners:
+    uses: ./.github/workflows/runners.yml
+    permissions:
+      actions: read
+
   deb:
+    needs: runners
     name: Build the iOS tweak
-    runs-on: avrea-ubuntu-latest-8-vcpu-16gb
+    runs-on: ${{ needs.runners.outputs.large }}
     env:
       RUSTFLAGS: -Zthreads=8
     container:
@@ -124,8 +130,8 @@ jobs:
 
   ipa:
     name: Build the iOS sideload IPA
-    needs: deb
-    runs-on: avrea-ubuntu-latest-2-vcpu
+    needs: [deb, runners]
+    runs-on: ${{ needs.runners.outputs.small }}
     container:
       image: ghcr.io/astral-app/astral-ci@sha256:9ef12918d13bca18df6dcb73d65a4987cd7e99028e46c9ffda8a0531c79ac92e
       credentials:
@@ -203,8 +209,9 @@ jobs:
           retention-days: ${{ env.RETENTION_DAYS }}
 
   android:
+    needs: runners
     name: Build the Android module and patched APKs
-    runs-on: avrea-ubuntu-latest-8-vcpu-16gb
+    runs-on: ${{ needs.runners.outputs.large }}
     container:
       image: ghcr.io/astral-app/astral-ci@sha256:9aa058e43f6583065fea0d59283f2cfca89bb5fe15daefd4bd79e493a7119097
       credentials:
@@ -290,8 +297,8 @@ jobs:
 
   checksums:
     name: Record checksums and provenance
-    needs: [deb, ipa, android]
-    runs-on: avrea-ubuntu-latest-2-vcpu
+    needs: [deb, ipa, android, runners]
+    runs-on: ${{ needs.runners.outputs.small }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

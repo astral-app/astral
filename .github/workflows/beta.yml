@@ -17,9 +17,16 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  runners:
+    uses: ./.github/workflows/runners.yml
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    permissions:
+      actions: read
+
   beta:
+    needs: runners
     name: Cut a beta from main
-    runs-on: avrea-ubuntu-latest-2-vcpu
+    runs-on: ${{ needs.runners.outputs.small }}
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     environment: release
     outputs:
@@ -104,8 +111,8 @@ jobs:
 
   catalog:
     name: Sign the catalog after the release
-    needs: release
-    runs-on: avrea-ubuntu-latest-2-vcpu
+    needs: [release, runners]
+    runs-on: ${{ needs.runners.outputs.small }}
     permissions:
       actions: write
     steps:

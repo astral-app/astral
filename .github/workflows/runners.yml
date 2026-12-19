@@ -1,0 +1,62 @@
+name: Pick runners
+
+on:
+  workflow_call:
+    outputs:
+      small:
+        value: ${{ jobs.pick.outputs.small }}
+      large:
+        value: ${{ jobs.pick.outputs.large }}
+
+permissions:
+  actions: read
+
+jobs:
+  pick:
+    name: Pick release runners
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      small: ${{ steps.pick.outputs.small }}
+      large: ${{ steps.pick.outputs.large }}
+    steps:
+      - id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHOICE: ${{ vars.RELEASE_RUNNERS }}
+          RETRY_HOURS: "24"
+        run: |
+          set -euo pipefail
+          avrea() {
+            echo "small=avrea-ubuntu-latest-2-vcpu"
+            echo "large=avrea-ubuntu-latest-8-vcpu-16gb"
+          }
+          github() {
+            echo "small=ubuntu-latest"
+            echo "large=ubuntu-latest"
+          }
+          refused_recently() {
+            local since
+            since=$(date -u -d "-${RETRY_HOURS} hours" +%Y-%m-%dT%H:%M:%SZ)
+            local refused
+            refused=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?per_page=40&created=>$since" \
+              --jq '.workflow_runs[] | select(.name == "Beta" or .name == "Release" or .name == "Release artifacts") | .id' |
+              while read -r run; do
+                gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" \
+                  --jq '.jobs[] | select(any(.labels[]; startswith("avrea-"))) | select(.conclusion == "cancelled" and ((.runner_name // "") == "")) | .id'
+              done)
+            [ -n "$refused" ]
+          }
+          case "$CHOICE" in
+            avrea) avrea >> "$GITHUB_OUTPUT"; echo "Avrea (RELEASE_RUNNERS=avrea)" ;;
+            github) github >> "$GITHUB_OUTPUT"; echo "GitHub (RELEASE_RUNNERS=github)" ;;
+            *)
+              if refused_recently; then
+                github >> "$GITHUB_OUTPUT"
+                echo "::notice::Avrea refused a release job in the last ${RETRY_HOURS} h; using GitHub's runners"
+              else
+                avrea >> "$GITHUB_OUTPUT"
+                echo "Avrea"
+              fi
+              ;;
+          esac
