@@ -85,3 +85,10 @@ fn constant_expressions() {
         "$define N = 10\n$define DEBUG = true\nlocal a = $tostring(N)\nlocal b = $tonumber(\"ff\", 16)\nlocal c = $math.floor(2.7)\nlocal x, y = 1, 2\nlocal t = $object(x, y)\n$if DEBUG then\nprint(a)\n$else\nprint(b)\n$end\nreturn a, b, c, t"
     ));
 }
+
+#[test]
+fn named_arguments() {
+    insta::assert_snapshot!(listing(
+        "local function area(width, height, depth)\n  return width * height * (depth or 1)\nend\nlocal a = area(height = 2, width = 3)\nlocal b = area(4, depth = 5, height = 6)\nreturn a, b"
+    ));
+}
