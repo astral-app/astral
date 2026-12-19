@@ -65,9 +65,11 @@ unsafe fn value_at(state: *mut LuaState, index: c_int) -> Value {
 
 unsafe fn bytes_at<'a>(state: *mut LuaState, index: c_int) -> Option<&'a [u8]> {
     let kind = unsafe { lua::lua_type(state, index) };
+
     if kind != lua::TSTRING && kind != lua::TNUMBER {
         return None;
     }
+
     let mut length = 0;
     let text = unsafe { lua::lua_tolstring(state, index, &mut length) };
     Some(unsafe { core::slice::from_raw_parts(text.cast::<u8>(), length) })
@@ -81,9 +83,11 @@ unsafe fn required_bytes<'a>(state: *mut LuaState, index: c_int) -> Result<&'a [
 unsafe fn required_integer(state: *mut LuaState, index: c_int) -> Result<i64, String> {
     let mut is_number = 0;
     let value = unsafe { lua::lua_tointegerx(state, index, &mut is_number) };
+
     if is_number == 0 {
         return Err(format!("bad argument #{index} (number expected)"));
     }
+
     Ok(value)
 }
 
@@ -108,6 +112,7 @@ unsafe fn finish(state: *mut LuaState, outcome: Outcome) -> c_int {
                 lua::lua_pushlstring(state, bytes.as_ptr().cast(), bytes.len());
                 lua::lua_pushboolean(state, c_int::from(matched));
             }
+
             return 2;
         }
         Ok(Pushed::Inflated(inflated)) => {
@@ -119,10 +124,12 @@ unsafe fn finish(state: *mut LuaState, outcome: Outcome) -> c_int {
                 push_flag(state, c"checksum_present", inflated.checksum_present);
                 push_flag(state, c"checksum_mismatch", inflated.checksum_mismatch);
             }
+
             return 2;
         }
         Err(message) => message,
     };
+
     unsafe { lua::lua_pushlstring(state, failure.as_ptr().cast(), failure.len()) };
     drop(failure);
     unsafe { lua::lua_error(state) }
@@ -131,6 +138,7 @@ unsafe fn finish(state: *mut LuaState, outcome: Outcome) -> c_int {
 unsafe fn constant(state: *mut LuaState) -> Outcome {
     let name = unsafe { function_name(state) };
     let arguments = unsafe { [value_at(state, 1), value_at(state, 2)] };
+
     match hashes::constant(&name, &arguments)? {
         Value::Str(bytes) => Ok(Pushed::Bytes(bytes)),
         Value::Int(value) => Ok(Pushed::Integer(value)),
@@ -165,13 +173,17 @@ fn random_u64() -> Result<u64, String> {
 
 fn random_between(low: i64, high: i64) -> Result<i64, String> {
     let span = high.wrapping_sub(low) as u64;
+
     if span == u64::MAX {
         return Ok(random_u64()? as i64);
     }
+
     let range = span + 1;
     let limit = u64::MAX - (u64::MAX % range);
+
     loop {
         let draw = random_u64()?;
+
         if draw < limit {
             return Ok(low.wrapping_add((draw % range) as i64));
         }
@@ -185,24 +197,29 @@ unsafe fn random(state: *mut LuaState) -> Outcome {
         2 => unsafe { (required_integer(state, 1)?, required_integer(state, 2)?) },
         _ => return Err("wrong number of arguments".to_owned()),
     };
+
     if high == 0 {
         return Ok(Pushed::Integer(random_u64()? as i64));
     }
+
     if low > high {
         return Err("bad argument #1 (interval is empty)".to_owned());
     }
+
     Ok(Pushed::Integer(random_between(low, high)?))
 }
 
 unsafe fn simple(state: *mut LuaState) -> Outcome {
     let name = unsafe { function_name(state) };
     let data = unsafe { required_bytes(state, 1)? };
+
     let hash = match name.as_slice() {
         b"adler32" => i64::from(hashes::adler32(data)),
         b"djb2" => hashes::djb2(data) as i64,
         b"sdbm" => hashes::sdbm(data) as i64,
         _ => hashes::times33(data) as i64,
     };
+
     Ok(Pushed::Integer(hash))
 }
 
@@ -214,16 +231,19 @@ fn wrapper_named(name: &[u8]) -> Result<Wrapper, String> {
     if name == b"lzf" {
         return Err(lzf_withdrawn());
     }
+
     Wrapper::named(name).ok_or_else(|| "unknown algorithm".to_owned())
 }
 
 unsafe fn compress(state: *mut LuaState) -> Outcome {
     let data = unsafe { required_bytes(state, 1)? };
     let wrapper = wrapper_named(unsafe { required_bytes(state, 2)? })?;
+
     let level = match unsafe { lua::lua_type(state, 3) } {
         lua::TNONE | lua::TNIL => 6,
         _ => (unsafe { required_integer(state, 3)? }) & 0xff,
     };
+
     Ok(Pushed::Bytes(compression::compress(
         data,
         wrapper,
@@ -247,6 +267,7 @@ unsafe fn relative_offset(
     size: usize,
 ) -> Result<usize, String> {
     let position = unsafe { required_integer(state, index)? };
+
     let offset = if position > 0 {
         position as usize - 1
     } else if position == 0 {
@@ -254,9 +275,11 @@ unsafe fn relative_offset(
     } else {
         size.saturating_sub(position.unsigned_abs() as usize)
     };
+
     if offset > size {
         return Err("offset out of range".to_owned());
     }
+
     Ok(offset)
 }
 
@@ -266,6 +289,7 @@ const WITH_OFFSET_AND_LIMIT: c_int = 4;
 unsafe fn decompress(state: *mut LuaState) -> Outcome {
     let data = unsafe { required_bytes(state, 1)? };
     let second_is_name = unsafe { lua::lua_type(state, 2) } == lua::TSTRING;
+
     let (name, offset, limit): (&[u8], usize, usize) = match unsafe { lua::lua_gettop(state) } {
         1 => (b"deflate", 0, compression::DEFAULT_LIMIT),
         2 if second_is_name => unsafe {
@@ -291,7 +315,9 @@ unsafe fn decompress(state: *mut LuaState) -> Outcome {
         },
         _ => return Err("wrong number of arguments".to_owned()),
     };
+
     let data = &data[offset..];
+
     match wrapper_named(name)? {
         Wrapper::Gzip => {
             let (bytes, matched, _) = compression::gunzip(data, limit)?;
@@ -339,19 +365,24 @@ unsafe fn register(state: *mut LuaState, name: &CStr, function: lua::CFunction) 
 pub unsafe extern "C" fn open_crypto(state: *mut LuaState) -> c_int {
     unsafe {
         lua::lua_createtable(state, 0, 40);
+
         for name in CONSTANT_FUNCTIONS {
             register(state, name, constant_entry);
         }
+
         for name in [c"adler32", c"djb2", c"sdbm", c"times33"] {
             register(state, name, simple_entry);
         }
+
         for name in WITHDRAWN_FUNCTIONS {
             register(state, name, withdrawn_entry);
         }
+
         register(state, c"hmac", hmac_entry);
         register(state, c"random", random_entry);
         register(state, c"compress", compress_entry);
         register(state, c"decompress", decompress_entry);
     }
+
     1
 }
