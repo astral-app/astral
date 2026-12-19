@@ -143,6 +143,7 @@ pub struct Frame {
     pub motion: Option<Motion>,
     pub taps: Vec<i32>,
     pub holds: Vec<i32>,
+    pub activity: u64,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -224,6 +225,7 @@ pub struct Simulator {
     clear_after: usize,
     event_place: Option<String>,
     picking: Picking,
+    keyboard_height: f64,
     reacting: bool,
     reaction: usize,
     reactors: Vec<String>,
@@ -596,6 +598,7 @@ impl Simulator {
             clear_after: CLEAR_AFTER.len() - 1,
             event_place: None,
             picking: Picking::default(),
+            keyboard_height: 0.0,
             reacting: false,
             reaction: 0,
             reactors: Vec::new(),
@@ -706,6 +709,15 @@ impl Simulator {
         }
 
         self.stale = true;
+    }
+
+    pub fn set_keyboard(&mut self, height: f64) {
+        let height = height.max(0.0);
+
+        if height != self.keyboard_height {
+            self.keyboard_height = height;
+            self.stale = true;
+        }
     }
 
     pub fn set_network(&mut self, network: Network) {
@@ -905,6 +917,8 @@ impl Simulator {
 
         if stop.screen.route.starts_with(PICKER) {
             rest::raise_picker(&mut tree, self.picking.is_tall);
+        } else if self.keyboard_height > 0.0 {
+            rest::raise_keyboard(&mut tree, self.keyboard_height);
         }
 
         self.pictures.resolve(&mut tree);
@@ -973,6 +987,7 @@ impl Simulator {
             },
             taps,
             holds,
+            activity: astral_core::lua::host::activity::latest(),
         })
     }
 

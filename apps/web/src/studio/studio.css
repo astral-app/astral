@@ -558,6 +558,11 @@
 	padding-bottom: 6px;
 }
 
+.bridge-detail {
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+
 .history-scrubber {
 	display: flex;
 	align-items: center;

@@ -48,6 +48,7 @@ export type PhoneFrame = {
 	motion: 'push' | 'sheet' | 'step' | null;
 	taps: number[];
 	holds: number[];
+	activity: number;
 };
 
 export type PhonePicture = { path: string; data: Blob };

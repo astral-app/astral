@@ -235,6 +235,16 @@ pub fn shade_under_sheet(tree: &mut Value) {
     });
 }
 
+pub fn raise_keyboard(tree: &mut Value, height: f64) {
+    let slot = (height - HOME_INDICATOR_GAP).max(0.0);
+
+    visit(tree, &|node| {
+        if id_of(node) == "keyboard-slot" {
+            set(node, &[("height", slot)]);
+        }
+    });
+}
+
 pub fn raise_picker(tree: &mut Value, is_tall: bool) {
     let height = if is_tall {
         TALL_PICKER_HEIGHT

@@ -28,6 +28,8 @@ import { startReplySwipe, type ReplySwipe } from './reply-swipe';
 import { liftSheet, sheetOn, type SheetSlide } from './sheet-slide';
 import { hasLinks, linkAt } from './text-links';
 import { screenDirection, type Direction } from './direction';
+import { PhoneKeyboard } from './keyboard/phone-keyboard';
+import { keyboardHeight } from './keyboard/keyboard-layout';
 
 export type PhoneScreenProps = {
 	phone: SimulatedPhone;
@@ -74,6 +76,7 @@ const SHEET_SHARE = 1 / 3;
 const SLIDER_THUMB = 38;
 const ICON_BUTTON = 48;
 const COMPOSER = 'composer';
+const PICKER_ROUTE = 'emoji';
 const MESSAGE_ROW = 'message-row';
 const FLOATING = { width: 'fill', height: 'fill', pointerEvents: 'box-none' };
 
@@ -311,6 +314,35 @@ export function PhoneScreen(props: PhoneScreenProps) {
 
 		return target && !isScrim(target) && !isField(target) ? target : null;
 	}
+
+	const [typingInto, setTypingInto] = createSignal<Field | undefined>();
+	const frontRoute = () => pages().find((page) => page.key === front())?.frame.route ?? '';
+	const keyboardShown = () => (frontRoute().startsWith(PICKER_ROUTE) ? undefined : typingInto());
+
+	function isComposer(target: EventTarget | null): target is Field {
+		return isField(target) && nodeOf(target)?.props.accessibilityId === COMPOSER;
+	}
+
+	function focusIn({ target }: FocusEvent) {
+		if (isComposer(target)) {
+			setTypingInto(target);
+		}
+	}
+
+	function focusOut({ target, relatedTarget }: FocusEvent) {
+		if (target === typingInto() && !isComposer(relatedTarget)) {
+			setTypingInto(undefined);
+		}
+	}
+
+	createEffect(
+		() => (keyboardShown() ? keyboardHeight(props.platform) : 0),
+		(height) => {
+			if (phone.on) {
+				void phone.tool('phone_keyboard', height).catch(() => undefined);
+			}
+		},
+	);
 
 	function composerField(): Field | undefined {
 		return [...(frontElement()?.querySelectorAll<Field>('input, textarea') ?? [])].findLast(
@@ -1039,6 +1071,8 @@ export function PhoneScreen(props: PhoneScreenProps) {
 						onPointerCancel={pointerCancel}
 						onKeyDown={keyDown}
 						onInput={typed}
+						onFocusIn={focusIn}
+						onFocusOut={focusOut}
 						onContextMenu={(event) => event.preventDefault()}
 						role='presentation'
 					>
@@ -1067,6 +1101,9 @@ export function PhoneScreen(props: PhoneScreenProps) {
 								</div>
 							)}
 						</For>
+						<Show when={keyboardShown()}>
+							{(field) => <PhoneKeyboard platform={props.platform} field={field()} />}
+						</Show>
 					</div>
 				</Show>
 			</Show>

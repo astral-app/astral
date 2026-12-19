@@ -373,6 +373,12 @@ fn observed_calls() -> Vec<ObservedCall> {
         .collect()
 }
 
+pub fn keyboard(input: &str) -> Result<Value, String> {
+    let height: f64 = parsed(input)?;
+
+    with_phone(|simulator| simulator.set_keyboard(height)).map(|()| Value::Null)
+}
+
 pub fn bridge(input: &str) -> Result<Value, String> {
     let after = serde_json::from_str::<Value>(input)
         .ok()
