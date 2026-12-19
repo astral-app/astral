@@ -422,6 +422,8 @@ pub fn compile_plugin(folder: &Path) -> Result<(), String> {
         std::fs::remove_file(&path).map_err(|error| error.to_string())?;
     }
 
+    check_requires(folder)?;
+
     for module in plugin_modules(folder)? {
         for (path, bytecode) in module_variants(
             folder,
@@ -437,8 +439,19 @@ pub fn compile_plugin(folder: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn check_requires(folder: &Path) -> Result<(), String> {
+    let modules = plugin_modules(folder)?;
+    let shipped = modules.iter().cloned().collect();
+    let missing = crate::plugin_requires::missing_modules(folder, &modules, &shipped);
+    if missing.is_empty() {
+        return Ok(());
+    }
+    Err(format!("{}: {}", name_of(folder), missing.join("; ")))
+}
+
 pub fn verify_bytecode(folder: &Path) -> Result<(), String> {
     let manifest = read_manifest(folder)?;
+    check_requires(folder)?;
 
     for module in plugin_modules(folder)? {
         let chunk = module_chunk(&manifest.id, &manifest.main, &module);

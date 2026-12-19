@@ -35,6 +35,7 @@ pub mod macho;
 pub mod macho_strip;
 pub mod phoenix;
 pub mod platform_folding;
+pub mod plugin_requires;
 pub mod problems;
 pub mod readme;
 pub mod release;
