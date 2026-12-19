@@ -13,6 +13,11 @@ impl Lua {
         }
     }
 
+    /// Pushes `plugin` as light userdata, the first upvalue a host closure reads it back from.
+    pub fn push_plugin_pointer(&mut self, plugin: *mut Plugin) {
+        unsafe { lua::lua_pushlightuserdata(self.as_ptr(), plugin.cast()) }
+    }
+
     /// Pushes the `astral.enums` table.
     pub fn push_enums(&mut self) {
         unsafe { crate::enums::push_all(self.as_ptr()) }

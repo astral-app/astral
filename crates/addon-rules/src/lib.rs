@@ -1,5 +1,7 @@
 use serde::Deserialize;
 
+pub mod apis;
+
 const MAX_DESCRIPTION: usize = 200;
 const LOWERCASE_WORDS: [&str; 1] = ["astral"];
 const PLUGIN_ID_PREFIX: &str = "astral.";
@@ -211,6 +213,10 @@ pub fn manifest_problems(kind: AddonKind, folder: &str, text: &str) -> Vec<Strin
 
     if let Some(activate_on) = &manifest.activate_on {
         problems.extend(activation_problems(activate_on, manifest.start.as_deref()));
+    }
+
+    if let Ok(table) = toml::from_str::<toml::Table>(text) {
+        problems.extend(apis::api_problems(&table));
     }
 
     problems

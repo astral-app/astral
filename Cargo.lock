@@ -496,6 +496,7 @@ name = "astral-lua"
 version = "0.11.0"
 dependencies = [
  "ar_archive_writer",
+ "astral-addon-rules",
  "astral-base",
  "astral-diagnostics",
  "astral-discord",

@@ -371,3 +371,16 @@ fn installs_signed_plugins_themes_and_packs_from_a_file_catalog() {
     );
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn catalog_entries_name_the_apis_they_use_and_provide() {
+    use astral_core::plugins::marketplace::{api_uses, provides_api};
+    use serde_json::json;
+
+    let provider = json!({ "id": "astral.formatter", "provides": { "api": "format@1.2" } });
+    let consumer = json!({ "id": "astral.consumer", "uses": { "api": ["format@1.1", "other@2"] } });
+    assert!(provides_api(&provider, "format@1.1"));
+    assert!(!provides_api(&provider, "format@2"));
+    assert_eq!(api_uses(&consumer), vec!["format@1.1", "other@2"]);
+    assert!(api_uses(&provider).is_empty());
+}

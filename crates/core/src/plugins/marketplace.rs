@@ -1343,7 +1343,59 @@ fn install_with_dependencies(
         })?;
     }
 
+    for spec in api_uses(package) {
+        if crate::lua::host::plugin_apis::provider_of(&spec).is_some() {
+            continue;
+        }
+
+        let provider = catalog_provider(&spec)
+            .filter(|_| depth > 0)
+            .ok_or_else(|| {
+                format!("needs a plugin that provides {spec}, which the catalog does not list")
+            })?;
+        let provider_id = provider["id"].as_str().unwrap_or_default().to_owned();
+        install_with_dependencies(config, &provider, depth - 1).map_err(|failure| {
+            format!("Failed to install {provider_id}, which provides {spec}: {failure}")
+        })?;
+    }
+
     config.install_plugin(package)
+}
+
+#[optimize(size)]
+fn api_section(package: &Value, section: &str) -> Vec<String> {
+    match &package[section]["api"] {
+        Value::String(single) => vec![single.clone()],
+        Value::Array(many) => many
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+#[optimize(size)]
+pub fn api_uses(package: &Value) -> Vec<String> {
+    api_section(package, "uses")
+}
+
+#[optimize(size)]
+pub fn provides_api(package: &Value, spec: &str) -> bool {
+    api_section(package, "provides")
+        .iter()
+        .any(|provided| crate::lua::plugins::package::api_satisfies(provided, spec))
+}
+
+#[optimize(size)]
+fn catalog_provider(spec: &str) -> Option<Value> {
+    with_catalog(|catalog| {
+        catalog.entries["plugins"]
+            .as_array()?
+            .iter()
+            .find(|entry| provides_api(entry, spec))
+            .cloned()
+    })
 }
 
 #[optimize(size)]

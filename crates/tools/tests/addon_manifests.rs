@@ -110,3 +110,22 @@ fn min_discord_must_be_a_discord_version() {
     let valid = "id = \"astral.valid-user\"\nname = \"Valid User\"\ndescription = \"Resolves mentions.\"\nmin_discord = \"358.0\"\n";
     assert!(manifest_problems(AddonKind::Plugin, "valid-user", valid).is_empty());
 }
+
+#[test]
+fn every_used_api_needs_a_provider_among_the_addons() {
+    let parse = |text: &str| toml::from_str::<toml::Table>(text).expect("manifest");
+    let manifests = vec![
+        (
+            "a/manifest.toml".to_owned(),
+            parse("[provides]\napi = 'format@1.2'\n"),
+        ),
+        (
+            "b/manifest.toml".to_owned(),
+            parse("[uses]\napi = ['format@1.1', 'gone@1']\n"),
+        ),
+    ];
+    assert_eq!(
+        astral_tools::addon_manifests::unprovided_apis(&manifests),
+        vec!["b/manifest.toml: uses gone@1, which no addon in packages/addons provides"]
+    );
+}

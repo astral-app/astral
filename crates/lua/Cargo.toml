@@ -52,6 +52,9 @@ features = ["raw_value"]
 [dependencies.astral-pluto]
 path = "../pluto"
 
+[dependencies.astral-addon-rules]
+path = "../addon-rules"
+
 [dependencies.astral-diagnostics]
 path = "../diagnostics"
 

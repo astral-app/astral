@@ -194,6 +194,8 @@ entries! {
     bus_on => super::bus::subscribe,
     bus_off => super::bus::unsubscribe,
     bus_emit => super::bus::emit,
+    plugins_expose => super::plugin_apis::expose,
+    plugins_use => super::plugin_apis::use_api,
     unsubscribe => ui::unsubscribe_event,
     gateway_dispatch => ui::dispatch_gateway_event,
     gateway_resend => ui::resend_gateway_presence,
@@ -550,6 +552,12 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
         plugin,
         "bus",
         &[("on", bus_on), ("off", bus_off), ("emit", bus_emit)],
+    );
+    group(
+        lua,
+        plugin,
+        "plugins",
+        &[("expose", plugins_expose), ("use", plugins_use)],
     );
     group(
         lua,

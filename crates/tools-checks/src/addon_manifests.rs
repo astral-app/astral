@@ -1,19 +1,22 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use astral_addon_rules::apis;
 pub use astral_addon_rules::{
     AddonKind, description_problems, expected_id, manifest_problems, name_problems,
 };
 use astral_tools_build::{problems, repo};
 
 const ADDONS: [&str; 2] = ["packages", "addons"];
-const CATALOG_FIELDS: [&str; 6] = [
+const CATALOG_FIELDS: [&str; 8] = [
     "name",
     "description",
     "depends",
     "library",
     "platforms",
     "min_discord",
+    "provides",
+    "uses",
 ];
 
 fn stem(path: &Path) -> String {
@@ -102,12 +105,36 @@ pub fn catalog_problems(
         .collect()
 }
 
+pub fn unprovided_apis(manifests: &[(String, toml::Table)]) -> Vec<String> {
+    let provided: Vec<String> = manifests
+        .iter()
+        .flat_map(|(_, manifest)| apis::api_entries(manifest, "provides"))
+        .collect();
+
+    manifests
+        .iter()
+        .flat_map(|(path, manifest)| {
+            let uses = apis::api_entries(manifest, "uses");
+            apis::unmet_uses(&uses, provided.iter())
+                .into_iter()
+                .map(|spec| {
+                    format!("{path}: uses {spec}, which no addon in packages/addons provides")
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
 pub fn check() -> Result<(), String> {
     let catalog = catalog_entries(&repo::read(&repo::path(&[repo::CATALOG]))?)?;
     let mut problems = Vec::new();
+    let mut parsed = Vec::new();
 
     for (kind, folder, manifest) in addons() {
         let text = repo::read(&manifest)?;
+        if let Ok(table) = toml::from_str::<toml::Table>(&text) {
+            parsed.push((repo::relative(&manifest), table));
+        }
         let found = manifest_problems(kind, &folder, &text)
             .into_iter()
             .chain(catalog_problems(&text, &catalog));
@@ -116,6 +143,8 @@ pub fn check() -> Result<(), String> {
             problems.push(format!("{}: {problem}", repo::relative(&manifest)));
         }
     }
+
+    problems.extend(unprovided_apis(&parsed));
 
     problems::report("addon manifests", &problems)
 }

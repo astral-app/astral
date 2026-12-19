@@ -27,6 +27,7 @@ pub mod outgoing;
 pub mod phoenix;
 pub mod picked_files;
 pub mod platform_call;
+pub mod plugin_apis;
 pub mod regex;
 pub mod shared_gets;
 pub mod sheet_style;
@@ -500,6 +501,7 @@ pub struct Plugin {
     pub image_conversions: BTreeMap<u64, c_int>,
     pub event_callbacks: BTreeMap<u64, EventCallback>,
     pub bus_subscriptions: BTreeMap<u64, bus::Subscription>,
+    pub exposed_apis: BTreeMap<String, c_int>,
     pub http_hooks: Vec<HttpHook>,
     pub image_rewriters: Vec<(String, c_int)>,
     pub text_transforms: Vec<c_int>,
@@ -1218,6 +1220,10 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
     );
     release_all(
         lua.as_mut(),
+        core::mem::take(&mut plugin_ref.exposed_apis).into_values(),
+    );
+    release_all(
+        lua.as_mut(),
         core::mem::take(&mut plugin_ref.message_actions)
             .into_iter()
             .map(|action| action.reference),
@@ -1408,6 +1414,14 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
         let plugin = unsafe { &mut *plugin };
         plugin.failed = true;
         plugin.last_error = format!("needs {missing}; install it from the marketplace");
+        return false;
+    }
+
+    if let Some(api) = plugin_apis::missing_api(unsafe { &*plugin }) {
+        let plugin = unsafe { &mut *plugin };
+        plugin.failed = true;
+        plugin.last_error =
+            format!("needs a plugin that provides {api}; install one from the marketplace");
         return false;
     }
 
