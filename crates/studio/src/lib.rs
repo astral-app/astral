@@ -80,6 +80,19 @@ unsafe fn luaL_loadbufferx(
         unsafe { lua_pushlstring(state, message.as_ptr().cast(), message.len()) };
         return astral_lua::bytecode_check::ERRSYNTAX;
     }
+    let name_text = unsafe { CStr::from_ptr(name) };
+    let mode_text = unsafe { CStr::from_ptr(mode) };
+    if let Some(bytecode) = astral_lua::compiler::compile_text(source, name_text, mode_text) {
+        return unsafe {
+            pluto_loadbufferx(
+                state,
+                bytecode.as_ptr().cast(),
+                bytecode.len(),
+                name,
+                BINARY_MODE.as_ptr(),
+            )
+        };
+    }
     let desugared = astral_lua::fn_keyword::desugar(source);
 
     let status = unsafe {
