@@ -942,6 +942,9 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
                 .map(|literal| json!([literal.value, literal.member]))
                 .collect(),
         )),
+        "addon_signature_message" => addon_signing::signature_message(input),
+        "addon_signature_document" => addon_signing::signature_document(input),
+        "catalog_with_addon" => addon_signing::catalog_with_addon(input),
         "toml_parse" => toml_json::parse(input),
         "toml_stringify" => toml_stringify(input),
         "flow_read" => json_value(&astral_lint::flow::read(input)?),
@@ -968,6 +971,7 @@ unsafe extern "C" fn studio_tool(name: *const c_char, input: *const c_char) -> *
     store_reply(&reply.to_string())
 }
 
+mod addon_signing;
 mod ask;
 #[cfg(feature = "bench")]
 mod bench;

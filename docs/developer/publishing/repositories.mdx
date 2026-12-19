@@ -36,3 +36,13 @@ A repository is a folder anyone can host over https:
 </Steps>
 
 Opening the link asks the user to trust the repository and shows its key fingerprint. Its addons then appear in the marketplace, are verified with your key when installed, and run as signed.
+
+## From the Studio
+
+The studio can sign without the CLI. Publish to your own GitHub repository instead of `astral-app/astral` and make a signing passkey when it asks. The passkey's PRF extension gives a secret that only it can produce. The studio derives your Ed25519 key from that secret each time you publish, and never stores the key.
+
+When you open the pull request, the studio signs the addon's folder, adds the addon to `index.toml` and signs that too. The dialog shows the `astral://repo/add` link to share; it points at the repository's `index.toml` with your key.
+
+<Note>
+	The passkey needs PRF, which iCloud Keychain, Google Password Manager and most security keys support. Losing it means a new key, and users add the repository again with the new link.
+</Note>

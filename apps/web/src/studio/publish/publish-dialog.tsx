@@ -21,8 +21,26 @@ import { Button, TextField } from '~/ui';
 
 import { GithubError, openPullRequest, uploadPage, type PublishFile } from './pull-request';
 import { forgetGithubToken, githubToken, signInToGithub } from './github-sign-in';
+import {
+	createSigningPasskey,
+	repositoryLink,
+	type SigningPasskey,
+	signFolder,
+	signIndex,
+	signingPasskey,
+	unlockSigningKey,
+} from './passkey-signing';
 
 const CATALOG = 'astral-app/astral';
+const CATALOG_ROOT = 'packages/addons/';
+
+function folderIn(repository: string, folder: string): string {
+	if (repository === CATALOG) {
+		return folder.startsWith(CATALOG_ROOT) ? folder : `${CATALOG_ROOT}${folder}`;
+	}
+
+	return folder.startsWith(CATALOG_ROOT) ? folder.slice(CATALOG_ROOT.length) : folder;
+}
 
 type PublishDialogProps = {
 	open: boolean;
@@ -85,6 +103,49 @@ export function PublishDialog(props: PublishDialogProps) {
 	const otherProblems = () => problems().filter((problem) => !/^(description|id) /.test(problem));
 	const [busy, setBusy] = createSignal(false);
 	const [outcome, setOutcome] = createSignal<Outcome>({});
+	const [passkey, setPasskey] = createSignal<SigningPasskey | undefined>(signingPasskey());
+	const ownRepository = () => repository() !== CATALOG;
+	const section = () => CATALOG_FOLDERS[kind()].split('/').at(-1) ?? 'plugins';
+
+	function changeRepository(value: string) {
+		setRepository(value);
+		setFolder(folderIn(value, folder()));
+	}
+
+	async function makePasskey() {
+		try {
+			setPasskey(
+				await createSigningPasskey(props.workspace.authors[0]?.name ?? 'astral author'),
+			);
+		} catch (failure) {
+			setOutcome({ refused: (failure as Error).message });
+		}
+	}
+
+	async function signed(token: string, own: PublishFile[]): Promise<PublishFile[]> {
+		const stored = passkey();
+
+		if (!ownRepository() || !stored) {
+			return own;
+		}
+
+		const key = await unlockSigningKey(stored);
+		const { main } = built();
+		const manifestName = main === 'main.lua' ? 'manifest.toml' : main;
+		const manifestFile = own.find((file) => file.path.endsWith(`/${manifestName}`));
+		const folderAddon = kind() !== 'theme';
+		const signature = folderAddon ? [await signFolder(own, folder(), key)] : [];
+		const index = await signIndex({
+			token,
+			repository: repository(),
+			section: section(),
+			manifest: manifestFile?.text ?? '',
+			base: folderAddon ? `${folder()}/` : (manifestFile?.path ?? ''),
+			key,
+		});
+
+		return [...own, ...signature, ...index];
+	}
 
 	function files(): PublishFile[] {
 		const own = built().files.map(({ name: file, ...content }) => ({
@@ -107,7 +168,7 @@ export function PublishDialog(props: PublishDialogProps) {
 				token,
 				repository: repository(),
 				branch: `add-${slug(name())}-${Date.now().toString(36)}`,
-				files: files(),
+				files: await signed(token, files()),
 				title: `feat(${CATALOG_FOLDERS[kind()].split('/').at(-1)}): add ${name()}`,
 				body: `Adds ${name()} (\`${id()}\`), published from the astral studio.`,
 			});
@@ -151,7 +212,7 @@ export function PublishDialog(props: PublishDialogProps) {
 						label='Repository'
 						value={repository()}
 						spellcheck={false}
-						onValueChange={(value) => setRepository(value.trim())}
+						onValueChange={(value) => changeRepository(value.trim())}
 					/>
 					<TextField
 						label='Folder'
@@ -177,6 +238,38 @@ export function PublishDialog(props: PublishDialogProps) {
 						spellcheck={false}
 						onValueChange={(value) => setId(value.trim())}
 					/>
+					<Show when={ownRepository()}>
+						<Show
+							when={passkey()}
+							fallback={
+								<div class='ws-note'>
+									Your own repository is signed with your own key. Make a passkey
+									to hold it; the studio then signs the addon and index.toml when
+									you publish.
+									<Button
+										variant='secondary'
+										size='sm'
+										onClick={() => void makePasskey()}
+									>
+										Make a signing passkey
+									</Button>
+								</div>
+							}
+						>
+							{(stored) => (
+								<div class='ws-note'>
+									Signed with your passkey ({stored().publicKey.slice(0, 12)}…).
+									Share this link so people can add the repository:
+									<input
+										class='ws-link-field'
+										readonly
+										value={repositoryLink(repository(), stored().publicKey)}
+										onFocus={(event) => event.currentTarget.select()}
+									/>
+								</div>
+							)}
+						</Show>
+					</Show>
 					<For each={otherProblems()}>
 						{(problem) => <p class='ws-note'>{problem}</p>}
 					</For>
