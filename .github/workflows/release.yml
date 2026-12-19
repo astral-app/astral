@@ -32,9 +32,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  runners:
+    uses: ./.github/workflows/runners.yml
+    permissions:
+      actions: read
+
   label:
+    needs: runners
     name: Name the release
-    runs-on: avrea-ubuntu-latest-2-vcpu
+    runs-on: ${{ needs.runners.outputs.small }}
     outputs:
       version: ${{ steps.label.outputs.version }}
       order: ${{ steps.label.outputs.order }}
@@ -84,8 +90,8 @@ jobs:
 
   publish:
     name: Publish the beta and feeds
-    needs: [label, build, author-tools-linux]
-    runs-on: avrea-ubuntu-latest-2-vcpu
+    needs: [label, build, author-tools-linux, runners]
+    runs-on: ${{ needs.runners.outputs.small }}
     concurrency:
       group: pages
       cancel-in-progress: false
@@ -263,8 +269,8 @@ jobs:
 
   author-tools-linux:
     name: Build astral-dev for Linux
-    needs: label
-    runs-on: avrea-ubuntu-latest-2-vcpu
+    needs: [label, runners]
+    runs-on: ${{ needs.runners.outputs.small }}
     timeout-minutes: 60
     container:
       image: ghcr.io/astral-app/astral-ci@sha256:033acd4c399f4275d655ba8dd385a3b05b173486de1d7d39d1517f9a10cd71bf
@@ -300,8 +306,8 @@ jobs:
 
   pages:
     name: Deploy the feeds
-    needs: publish
-    runs-on: avrea-ubuntu-latest-2-vcpu
+    needs: [publish, runners]
+    runs-on: ${{ needs.runners.outputs.small }}
     concurrency:
       group: pages-deploy
       cancel-in-progress: false
@@ -314,3 +320,26 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346
+
+  prune:
+    name: Keep only the newest betas
+    needs: [publish, runners]
+    runs-on: ${{ needs.runners.outputs.small }}
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      KEEP: ${{ vars.KEPT_BETAS || '10' }}
+    steps:
+      - name: Delete betas past the newest ones
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.prerelease and (.draft | not)) | "\(.created_at) \(.tag_name)"' |
+            sort -r | tail -n +"$((KEEP + 1))" | while read -r _ tag; do
+              if gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes; then
+                echo "deleted $tag"
+              else
+                echo "::warning::Could not delete release $tag"
+              fi
+            done
