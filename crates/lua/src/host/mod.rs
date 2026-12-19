@@ -51,8 +51,8 @@ use crate::support::trace;
 use core::cell::{Cell, RefCell, UnsafeCell};
 use core::ffi::{c_char, c_int};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard};
 
 use serde_json::{Value, json};
 
@@ -74,7 +74,7 @@ pub const MAX_ERRORS: i32 = 5;
 pub const MAX_DISPLAYED_TEXTS: usize = 512;
 pub const MAX_DISPLAYED_TEXT: usize = 8000;
 
-static LOCK: Mutex<()> = Mutex::new(());
+static LOCK: parking_lot::Mutex<()> = parking_lot::const_mutex(());
 static HOLD_NUMBER: AtomicU64 = AtomicU64::new(1);
 static LOCK_WAITS: AtomicU64 = AtomicU64::new(0);
 static LOCK_WAIT_NANOS: AtomicU64 = AtomicU64::new(0);
@@ -100,17 +100,15 @@ pub fn lock_wait_stats() -> Value {
     })
 }
 
-fn contended_lock() -> MutexGuard<'static, ()> {
-    match LOCK.try_lock() {
-        Ok(guard) => guard,
-        Err(std::sync::TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
-        Err(std::sync::TryLockError::WouldBlock) => {
-            let started = std::time::Instant::now();
-            let guard = LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-            note_lock_wait(started);
-            guard
-        }
-    }
+type LuaGuard = parking_lot::MutexGuard<'static, ()>;
+
+fn contended_lock() -> LuaGuard {
+    LOCK.try_lock().unwrap_or_else(|| {
+        let started = std::time::Instant::now();
+        let guard = LOCK.lock();
+        note_lock_wait(started);
+        guard
+    })
 }
 static PLUGIN_GENERATION: AtomicU64 = AtomicU64::new(0);
 
@@ -119,7 +117,7 @@ pub(crate) fn plugin_generation() -> u64 {
 }
 
 thread_local! {
-    static HELD: RefCell<Option<MutexGuard<'static, ()>>> = const { RefCell::new(None) };
+    static HELD: RefCell<Option<LuaGuard>> = const { RefCell::new(None) };
     static DEPTH: Cell<usize> = const { Cell::new(0) };
     static HOLD: Cell<Option<Hold>> = const { Cell::new(None) };
     static GAVE_UP_ON: Cell<u64> = const { Cell::new(0) };
@@ -212,39 +210,24 @@ pub fn lock() -> Held {
 }
 
 const LOCK_PATIENCE: std::time::Duration = std::time::Duration::from_millis(4);
-const LOCK_RETRY: std::time::Duration = std::time::Duration::from_micros(100);
-
-fn lock_within(patience: std::time::Duration) -> Option<std::sync::MutexGuard<'static, ()>> {
-    let started = std::time::Instant::now();
-    let deadline = started + patience;
-    let mut waited = false;
-
-    loop {
-        match LOCK.try_lock() {
-            Ok(guard) => {
-                if waited {
-                    note_lock_wait(started);
-                }
-
-                return Some(guard);
-            }
-            Err(std::sync::TryLockError::Poisoned(poisoned)) => return Some(poisoned.into_inner()),
-            Err(std::sync::TryLockError::WouldBlock)
-                if GAVE_UP_ON.get() == HOLD_NUMBER.load(Ordering::Relaxed) =>
-            {
-                return None;
-            }
-            Err(std::sync::TryLockError::WouldBlock) if std::time::Instant::now() < deadline => {
-                waited = true;
-                std::thread::sleep(LOCK_RETRY)
-            }
-            Err(std::sync::TryLockError::WouldBlock) => {
-                GAVE_UP_ON.set(HOLD_NUMBER.load(Ordering::Relaxed));
-                note_lock_wait(started);
-                return None;
-            }
-        }
+fn lock_within(patience: std::time::Duration) -> Option<LuaGuard> {
+    if let Some(guard) = LOCK.try_lock() {
+        return Some(guard);
     }
+
+    if GAVE_UP_ON.get() == HOLD_NUMBER.load(Ordering::Relaxed) {
+        return None;
+    }
+
+    let started = std::time::Instant::now();
+    let guard = LOCK.try_lock_for(patience);
+
+    if guard.is_none() {
+        GAVE_UP_ON.set(HOLD_NUMBER.load(Ordering::Relaxed));
+    }
+
+    note_lock_wait(started);
+    guard
 }
 
 #[track_caller]

@@ -2,7 +2,7 @@ use core::ffi::{c_char, c_int};
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, MutexGuard, Once, OnceLock};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::{Map, Value, json};
@@ -40,7 +40,7 @@ struct State {
 static RETRY_PENDING: AtomicBool = AtomicBool::new(false);
 
 #[cfg_attr(target_os = "wasi", allow(dead_code))]
-static RETRY_LOOP: Once = Once::new();
+static RETRY_LOOP: OnceLock<std::thread::Thread> = OnceLock::new();
 
 static RETRY: OnceLock<fn()> = OnceLock::new();
 
@@ -69,21 +69,34 @@ const USER_FIELDS: [&str; 6] = [
     "premium_type",
 ];
 
-fn start_miss_retries() {
-    #[cfg(not(target_os = "wasi"))]
-    RETRY_LOOP.call_once(|| {
-        std::thread::spawn(|| {
-            loop {
-                std::thread::sleep(MISS_RETRY_INTERVAL);
+fn request_miss_retry() {
+    RETRY_PENDING.store(true, Ordering::Release);
 
-                if RETRY_PENDING.swap(false, Ordering::AcqRel)
-                    && let Some(retry) = RETRY.get()
-                {
-                    retry();
-                }
-            }
-        });
-    });
+    #[cfg(not(target_os = "wasi"))]
+    RETRY_LOOP
+        .get_or_init(|| {
+            std::thread::spawn(retry_misses_when_pending)
+                .thread()
+                .clone()
+        })
+        .unpark();
+}
+
+#[cfg(not(target_os = "wasi"))]
+fn retry_misses_when_pending() {
+    loop {
+        while !RETRY_PENDING.load(Ordering::Acquire) {
+            std::thread::park();
+        }
+
+        std::thread::sleep(MISS_RETRY_INTERVAL);
+
+        if RETRY_PENDING.swap(false, Ordering::AcqRel)
+            && let Some(retry) = RETRY.get()
+        {
+            retry();
+        }
+    }
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
@@ -349,8 +362,7 @@ impl State {
         }
 
         *attempts += 1;
-        RETRY_PENDING.store(true, Ordering::Release);
-        start_miss_retries();
+        request_miss_retry();
     }
 
     fn hit(&mut self, key: &str) -> Option<Option<Value>> {
@@ -362,7 +374,7 @@ impl State {
                 .get(key)
                 .is_some_and(|attempts| *attempts < MISS_RETRIES)
             {
-                RETRY_PENDING.store(true, Ordering::Release);
+                request_miss_retry();
             }
 
             return Some(None);
