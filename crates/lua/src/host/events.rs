@@ -94,9 +94,13 @@ fn pick_emoji(emoji: &str) -> bool {
 }
 
 pub fn receive_share(share: &serde_json::Value) -> bool {
+    if !host::listening(Event::ShareReceive) {
+        return false;
+    }
+
     let _held = host::lock();
 
-    for plugin in host::plugins() {
+    for plugin in host::listening_plugins(Event::ShareReceive) {
         for subscription in subscriptions(plugin, |callback| callback.event == Event::ShareReceive)
         {
             let Some(reference) = reference_of(plugin, subscription) else {
@@ -127,9 +131,13 @@ pub fn receive_share(share: &serde_json::Value) -> bool {
 }
 
 pub fn open_link(url: &str) -> bool {
+    if !host::listening(Event::LinkOpen) {
+        return false;
+    }
+
     let _held = host::lock();
 
-    for plugin in host::plugins() {
+    for plugin in host::listening_plugins(Event::LinkOpen) {
         for subscription in subscriptions(plugin, |callback| callback.event == Event::LinkOpen) {
             let Some(reference) = reference_of(plugin, subscription) else {
                 continue;
@@ -167,9 +175,13 @@ fn pick_expression_value(event: Event, field: &str, value: &str) -> bool {
     }
 
     let channel = channel.to_string();
+    if !host::listening(event) {
+        return false;
+    }
+
     let _held = host::lock();
 
-    for plugin in host::plugins() {
+    for plugin in host::listening_plugins(event) {
         for subscription in subscriptions(plugin, |callback| callback.event == event) {
             let Some(reference) = reference_of(plugin, subscription) else {
                 continue;
@@ -200,10 +212,14 @@ fn pick_expression_value(event: Event, field: &str, value: &str) -> bool {
     false
 }
 
-fn plugin_snapshot() -> Vec<*mut Plugin> {
+fn listeners(event: Event) -> Vec<*mut Plugin> {
+    if !host::listening(event) {
+        return Vec::new();
+    }
+
     let _held = host::lock();
 
-    host::plugins()
+    host::listening_plugins(event)
 }
 
 /// Takes the host lock for one plugin's turn, so a slow plugin no longer holds it for every plugin after it.
@@ -232,10 +248,14 @@ pub struct MessageFacts {
 }
 
 fn filter_message(facts: &MessageFacts, edited: bool) -> bool {
+    if !host::listening(Event::MessageFilter) {
+        return false;
+    }
+
     let _held = host::lock();
     let content = crate::shared_text::SharedText::new(&facts.content);
 
-    for plugin in host::plugins() {
+    for plugin in host::listening_plugins(Event::MessageFilter) {
         if !unsafe { (*plugin).running() } {
             continue;
         }
@@ -313,13 +333,13 @@ fn mentions_my_role(data: &Value, guild: &str, current_user: &str) -> bool {
 }
 
 pub fn subscribed(event: Event) -> bool {
+    if !host::listening(event) {
+        return false;
+    }
+
     let _held = host::lock();
 
-    host::plugins().into_iter().any(|plugin| {
-        let running = unsafe { (*plugin).running() };
-
-        running && !subscriptions(plugin, |callback| callback.event == event).is_empty()
-    })
+    host::any_listening(event, Plugin::running)
 }
 
 pub fn emit_messages_ahead(channel_id: &str, older: bool, messages: &[Value]) {
@@ -329,7 +349,7 @@ pub fn emit_messages_ahead(channel_id: &str, older: bool, messages: &[Value]) {
         "messages": messages,
     });
 
-    for plugin in plugin_snapshot() {
+    for plugin in listeners(Event::MessagesAhead) {
         let Some(_turn) = plugin_turn(plugin) else {
             continue;
         };
@@ -355,7 +375,7 @@ pub fn emit_messages_ahead(channel_id: &str, older: bool, messages: &[Value]) {
 }
 
 pub fn emit_payload(event: Event, payload: &Value) {
-    for plugin in plugin_snapshot() {
+    for plugin in listeners(event) {
         let Some(_turn) = plugin_turn(plugin) else {
             continue;
         };
@@ -386,7 +406,7 @@ pub fn emit_composer_change(channel_id: &str, text: &str) {
         payload["guild_id"] = guild.into();
     }
 
-    for plugin in plugin_snapshot() {
+    for plugin in listeners(Event::ComposerChange) {
         let Some(_turn) = plugin_turn(plugin) else {
             continue;
         };
@@ -413,7 +433,7 @@ pub fn emit_composer_change(channel_id: &str, text: &str) {
 }
 
 fn emit_message_create(facts: &MessageFacts, mentions: &Mentions) {
-    for plugin in plugin_snapshot() {
+    for plugin in listeners(Event::MessageCreate) {
         let Some(_turn) = plugin_turn(plugin) else {
             continue;
         };
@@ -498,7 +518,7 @@ fn run_gateway_subscribers(envelope: &mut Value, message: &[u8]) -> Verdict {
     let mut verdict = Verdict::Keep;
     let mut raw = raw_data(message);
 
-    for plugin in plugin_snapshot() {
+    for plugin in listeners(Event::Gateway) {
         let Some(_turn) = plugin_turn(plugin) else {
             continue;
         };
@@ -547,7 +567,7 @@ fn run_gateway_subscribers(envelope: &mut Value, message: &[u8]) -> Verdict {
 
             if lua.kind(-1) == lua::TBOOLEAN && !lua.to_bool(-1) {
                 lua.pop(1);
-                envelope["t"] = json!("ASTRAL_FILTERED");
+                envelope["t"] = json!(FILTERED_EVENT);
                 return Verdict::Drop;
             }
 
@@ -597,6 +617,10 @@ fn skip_oversized_event(plugin: *mut Plugin, kind: &str) {
     );
 }
 
+const GATEWAY_FED_EVENTS: u64 = host::event_bit(Event::Gateway)
+    | host::event_bit(Event::MessageCreate)
+    | host::event_bit(Event::MessageFilter);
+
 pub fn needs_gateway_events() -> bool {
     let _held = host::lock();
 
@@ -605,12 +629,8 @@ pub fn needs_gateway_events() -> bool {
         || host::plugins().into_iter().any(|plugin| {
             let plugin = unsafe { &*plugin };
             plugin.running()
-                && (plugin.event_callbacks.values().any(|callback| {
-                    matches!(
-                        callback.event,
-                        Event::Gateway | Event::MessageCreate | Event::MessageFilter
-                    )
-                }) || plugin.permissions.contains(&Capability::MessagesLocal)
+                && (plugin.event_mask & GATEWAY_FED_EVENTS != 0
+                    || plugin.permissions.contains(&Capability::MessagesLocal)
                     || plugin.permissions.contains(&Capability::DiscordVoice))
         })
 }
@@ -725,7 +745,7 @@ fn known_gateway_events(envelope: &mut Value) -> Option<String> {
     }
 
     if !from_me && filter_message(&facts, false) {
-        envelope["t"] = json!("ASTRAL_FILTERED");
+        envelope["t"] = json!(FILTERED_EVENT);
         return Some(envelope.to_string());
     }
 
@@ -805,6 +825,10 @@ pub fn process_gateway_message(message: &[u8]) -> Option<String> {
         return None;
     }
 
+    if let Some(handled) = process_message_frame(message) {
+        return handled;
+    }
+
     let mut envelope: Value = serde_json::from_slice(message)
         .ok()
         .filter(Value::is_object)?;
@@ -824,6 +848,99 @@ pub fn process_gateway_message(message: &[u8]) -> Option<String> {
     }
 
     (verdict == Verdict::Changed || refreshed || overridden).then(|| envelope.to_string())
+}
+
+const MESSAGE_FIELDS: [&[&str]; 11] = [
+    &["op"],
+    &["s"],
+    &["t"],
+    &["d", "id"],
+    &["d", "channel_id"],
+    &["d", "author", "id"],
+    &["d", "content"],
+    &["d", "guild_id"],
+    &["d", "mention_everyone"],
+    &["d", "mention_roles"],
+    &["d", "referenced_message", "author", "id"],
+];
+
+const FILTERED_EVENT: &str = "ASTRAL_FILTERED";
+
+static MESSAGE_FIELD_TREE: std::sync::LazyLock<sonic_rs::PointerTree> =
+    std::sync::LazyLock::new(|| {
+        let mut tree = sonic_rs::PointerTree::new();
+
+        for path in MESSAGE_FIELDS {
+            tree.add_path(path.iter().copied());
+        }
+
+        tree
+    });
+
+fn set_path(root: &mut Value, path: &[&str], value: Value) {
+    let Some((last, parents)) = path.split_last() else {
+        return;
+    };
+    let mut node = root;
+
+    for key in parents {
+        let Some(object) = node.as_object_mut() else {
+            return;
+        };
+        node = object.entry(*key).or_insert_with(|| json!({}));
+    }
+
+    if let Some(object) = node.as_object_mut() {
+        object.insert((*last).to_owned(), value);
+    }
+}
+
+fn message_fields(message: &[u8]) -> Option<Value> {
+    let found = sonic_rs::get_many(message, &MESSAGE_FIELD_TREE).ok()?;
+    let mut envelope = json!({});
+
+    for (path, value) in MESSAGE_FIELDS.iter().zip(found) {
+        let Some(value) = value else {
+            continue;
+        };
+        let value: Value = serde_json::from_str(value.as_raw_str()).ok()?;
+        set_path(&mut envelope, path, value);
+    }
+
+    Some(envelope)
+}
+
+fn message_listeners(kind: &str) -> bool {
+    host::listening(Event::MessageFilter)
+        || (kind == "MESSAGE_CREATE" && host::listening(Event::MessageCreate))
+}
+
+fn process_message_frame(message: &[u8]) -> Option<Option<String>> {
+    let EventKind::Named(kind) = event_kind(message) else {
+        return None;
+    };
+
+    if !matches!(kind.as_str(), "MESSAGE_CREATE" | "MESSAGE_UPDATE")
+        || identity::appears_in(message)
+        || has_gateway_subscriber(&kind)
+    {
+        return None;
+    }
+
+    if !message_listeners(&kind) {
+        return Some(None);
+    }
+
+    let mut envelope = message_fields(message)?;
+    let rewritten = known_gateway_events(&mut envelope);
+
+    if envelope.get("t").and_then(Value::as_str) != Some(FILTERED_EVENT) {
+        return Some(rewritten);
+    }
+
+    let mut full: Value = serde_json::from_slice(message).ok()?;
+    full["t"] = json!(FILTERED_EVENT);
+    Some(Some(full.to_string()))
 }
 
 const BUILT_IN_EVENTS: [&str; 5] = [
@@ -882,10 +999,13 @@ fn activate_dormant_plugins(message: &[u8]) {
 }
 
 fn has_gateway_subscriber(kind: &str) -> bool {
+    if !host::listening(Event::Gateway) {
+        return false;
+    }
+
     let _held = host::lock();
 
-    host::plugins().into_iter().any(|plugin| {
-        let plugin = unsafe { &*plugin };
+    host::any_listening(Event::Gateway, |plugin| {
         plugin.running()
             && plugin.event_callbacks.values().any(|callback| {
                 callback.event == Event::Gateway
@@ -1442,9 +1562,13 @@ pub fn composer_styles(text: &[u8]) -> Value {
 }
 
 pub fn silence_sound(sound: &str) -> bool {
+    if !host::listening(Event::SoundPlay) {
+        return false;
+    }
+
     let _held = host::lock();
 
-    for plugin in host::plugins() {
+    for plugin in host::listening_plugins(Event::SoundPlay) {
         for subscription in subscriptions(plugin, |callback| callback.event == Event::SoundPlay) {
             let Some(reference) = reference_of(plugin, subscription) else {
                 continue;
@@ -1478,9 +1602,13 @@ pub fn emit_audio_playback(
     change: crate::wire::playback::Change,
     playback: &crate::wire::playback::Playback,
 ) {
+    if !host::listening(Event::AudioPlayback) {
+        return;
+    }
+
     let _held = host::lock();
 
-    for plugin in host::plugins() {
+    for plugin in host::listening_plugins(Event::AudioPlayback) {
         if !unsafe { (*plugin).running() } {
             continue;
         }
@@ -1510,9 +1638,13 @@ pub fn emit_audio_playback(
 }
 
 pub fn emit_notification_reply(plugin_id: &str, channel: &str, message: &str, text: &str) {
+    if !host::listening(Event::NotificationReply) {
+        return;
+    }
+
     let _held = host::lock();
 
-    for plugin in host::plugins() {
+    for plugin in host::listening_plugins(Event::NotificationReply) {
         if !unsafe { (*plugin).running() } || unsafe { (*plugin).identifier() } != plugin_id {
             continue;
         }

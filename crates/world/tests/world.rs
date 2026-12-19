@@ -352,6 +352,56 @@ fn connecting_sends_the_whole_account() {
 }
 
 #[test]
+fn a_dropped_session_identifies_again_from_the_first_sequence() {
+    let mut world = lounge();
+    world.connect();
+    world.compose(CHAT, SOL, "before");
+    world.take_events();
+    world.drop_session(false);
+    let events = world.take_events();
+    assert_eq!(
+        (events[0]["op"].as_u64(), events[0]["d"].as_bool()),
+        (Some(9), Some(false))
+    );
+    assert_eq!(
+        (events[1]["t"].as_str(), events[1]["s"].as_u64()),
+        (Some("READY"), Some(1))
+    );
+    assert_eq!(events[2]["t"], "READY_SUPPLEMENTAL");
+}
+
+#[test]
+fn a_resumable_session_and_a_reconnect_resume_where_they_were() {
+    let mut world = lounge();
+    world.connect();
+    world.take_events();
+    world.drop_session(true);
+    world.reconnect();
+    let events = world.take_events();
+    let resumed = events[1]["s"].as_u64().expect("a sequence");
+    let shape: Vec<(Option<u64>, Option<&str>, Option<u64>)> = events
+        .iter()
+        .map(|event| {
+            (
+                event["op"].as_u64(),
+                event["t"].as_str(),
+                event["s"].as_u64(),
+            )
+        })
+        .collect();
+    assert!(resumed > 2);
+    assert_eq!(
+        shape,
+        [
+            (Some(9), None, None),
+            (Some(0), Some("RESUMED"), Some(resumed)),
+            (Some(7), None, None),
+            (Some(0), Some("RESUMED"), Some(resumed + 1)),
+        ]
+    );
+}
+
+#[test]
 fn reading_clears_a_mention() {
     let mut world = lounge();
     let message = world.compose(CHAT, SOL, &format!("<@{ME}> look"));

@@ -1,0 +1,46 @@
+# Plan: the Phoenix runtime in the studio and in reports
+
+Kept item 60 asked for one plan covering three items: running Discord's real client in the studio (40), a JNI seam around Android's `WasmRuntime.Bridge` (50), and reporting which runtime Discord is on (51). Written 2026-12-19.
+
+## 51: report the runtime (done)
+
+Both platforms force Discord's launch client to `phoenix` before Discord starts (iOS `AstralForcePhoenix`, Android `keep_phoenix`), and core asks `ClientSwitch.set` to keep it once Phoenix's host table loads. Until now every report said `engine = "Phoenix"` whatever happened.
+
+The engine is now worked out when the report is made:
+
+- `phoenix` once Phoenix's host name table is loaded;
+- `react-native` once the readiness check has answered without it;
+- `starting` before then.
+
+`launchClientKept` says whether `ClientSwitch.set` took. It goes into:
+
+- the launch status file, which the compat and smoke scans read;
+- the /debug environment;
+- crash and plugin reports.
+
+The debug card adds a "Discord on React Native" marker. Tests: `crates/core/tests/runtime_engine.rs`.
+
+## 50: `WasmRuntime.Bridge` as a JNI seam
+
+On Android, Phoenix's guest talks to the host through `GuestHost.applyOps([B, int)` for view operations and a handful of host calls. astral already hooks `applyOps` (`apps/android/native/src/phoenix/guest_host.rs`) and the guest creators on `WasmRuntime` (`launch/startup.rs`). `cargo astral compat` checks that both signatures still exist.
+
+The seam this item proposes is one Rust entry point that both platforms feed the same bytes through, so the rewrite path stays shared:
+
+1. Keep `applyOps` as the only write path; it already hands core a byte batch, as iOS does.
+2. Route host calls (`invoke`) through the same `host_send` table that iOS uses, instead of looking up methods per call. `host_names` gives the numbers, and one hook on the bridge's dispatch method replaces the per-method hooks in `hook_host_calls`.
+3. Have `android_compat` list the bridge's dispatch method next to `applyOps`, so a Discord update that renames it fails the scan rather than the launch.
+
+Step 2 is the only behaviour change. Measure it with the existing `astral bench rewrite` and the AVD's frame timing before it ships, because hooks on the dispatch path run on every call.
+
+## 40: Discord's real client in the studio
+
+`docs/phoenix-guest.md` settles this for now. Neither app ships the guest as wasm: both compile it for the CPU, so there is no module to load in a browser, and serving a build of it would redistribute Discord's client. The studio keeps replaying captured batches through core's own rewrite (`preview.wasm`), plus the simulated world and phone.
+
+What would reopen it:
+
+- a Discord release that ships `.wasm` guests, for example for over-the-air updates. `cargo astral compat` already searches the IPA and APKs for a `\0asm` module, so the scan would show it first;
+- if that happens, the studio loads the module from the person's own install and never from astral's servers, and feeds it the same host calls as item 50's seam.
+
+## Order
+
+51 is done. 50 comes next, behind a measurement. 40 waits for the compat scan to find a wasm guest.

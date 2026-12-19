@@ -37,6 +37,37 @@ struct Job {
 #[cfg(not(target_os = "wasi"))]
 static QUEUE: LazyLock<Mutex<Sender<Job>>> = LazyLock::new(start_pool);
 static PENDING: Mutex<BTreeMap<String, usize>> = Mutex::new(BTreeMap::new());
+static PAUSED: Mutex<bool> = Mutex::new(false);
+static RESUMED: std::sync::Condvar = std::sync::Condvar::new();
+
+pub fn set_paused(paused: bool) {
+    *PAUSED
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = paused;
+
+    if !paused {
+        RESUMED.notify_all();
+    }
+}
+
+pub fn paused() -> bool {
+    *PAUSED
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+#[cfg(not(target_os = "wasi"))]
+fn wait_while_paused() {
+    let mut paused = PAUSED
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+
+    while *paused {
+        paused = RESUMED
+            .wait(paused)
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+    }
+}
 
 #[cfg(not(target_os = "wasi"))]
 fn start_pool() -> Mutex<Sender<Job>> {
@@ -65,6 +96,7 @@ fn serve(receiver: &Mutex<Receiver<Job>>) {
         let Ok(job) = job else {
             return;
         };
+        wait_while_paused();
         complete(&job);
     }
 }

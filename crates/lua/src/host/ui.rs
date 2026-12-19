@@ -1,13 +1,13 @@
 use crate::enums::{Event, OptionType, SheetItemType, Target};
 use crate::handle::Lua;
 use crate::plugins::capability::Capability;
-use core::ffi::c_int;
+use core::ffi::{CStr, c_int};
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::{Value, json};
 
-use crate::api::{self as lua, NOREF};
+use crate::api::{self as lua, LuaState, NOREF};
 
 use crate::host::api::Outcome;
 
@@ -1575,17 +1575,91 @@ fn press_offset(lua: &mut Lua) -> Result<f64, String> {
     Ok(after)
 }
 
+const NODE_METATABLE: &CStr = c"astral.ui.node";
+
 pub fn view_node(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::UiPatch)?;
     let id = lua.check_integer(1)?;
-    let found = i32::try_from(id)
+    let Some(id) = i32::try_from(id)
         .ok()
-        .and_then(crate::wire::view_tree::node);
+        .filter(|id| crate::wire::children::node_record(*id).is_some())
+    else {
+        lua.push_nil();
+        return Ok(1);
+    };
 
-    match found {
-        Some(node) => lua.push_json(&node, 0),
-        None => lua.push_nil(),
+    lua.create_table(0, 4);
+    lua.push_integer(id.into());
+    lua.set_field(-2, "id");
+    push_node_metatable(lua);
+    lua.set_metatable(-2);
+
+    Ok(1)
+}
+
+fn push_node_metatable(lua: &mut Lua) {
+    if unsafe { lua::luaL_newmetatable(lua.as_ptr(), NODE_METATABLE.as_ptr()) } != 0 {
+        lua.push_closure(node_field_entry, 0);
+        lua.set_field(-2, "__index");
     }
+}
+
+unsafe extern "C" fn node_field_entry(state: *mut LuaState) -> c_int {
+    unsafe { super::api::guarded(state, node_field) }
+}
+
+fn load_node_record(lua: &mut Lua, id: i32) {
+    let Some(record) = crate::wire::children::node_record(id) else {
+        return;
+    };
+
+    for (key, value) in [
+        ("type", &record.kind),
+        ("identifier", &record.identifier),
+        ("label", &record.label),
+        ("text", &record.text),
+    ] {
+        if !value.is_empty() {
+            lua.push_str(value);
+            lua.set_field(1, key);
+        }
+    }
+}
+
+fn load_node_links(lua: &mut Lua, id: i32, key: &str) {
+    if key == "parent" {
+        if let Some(parent) = crate::wire::children::discord_parent(id) {
+            lua.push_integer(parent.into());
+            lua.set_field(1, "parent");
+        }
+        return;
+    }
+
+    let children = crate::wire::children::discord_children(id);
+    lua.create_table(c_int::try_from(children.len()).unwrap_or(0), 0);
+
+    for (position, child) in (1..).zip(children) {
+        lua.push_integer(child.into());
+        lua.raw_set_index(-2, position);
+    }
+
+    lua.set_field(1, "children");
+}
+
+fn node_field(lua: &mut Lua) -> Outcome {
+    let key = lua.text(2).unwrap_or_default();
+    lua.get_field(1, "id");
+    let id = i32::try_from(lua.to_integer(-1)).unwrap_or(-1);
+    lua.pop(1);
+
+    match key.as_str() {
+        "type" | "identifier" | "label" | "text" => load_node_record(lua, id),
+        "parent" | "children" => load_node_links(lua, id, &key),
+        _ => {}
+    }
+
+    lua.push_value(2);
+    lua.raw_get(1);
 
     Ok(1)
 }
@@ -2301,6 +2375,7 @@ pub fn subscribe_event(lua: &mut Lua) -> Outcome {
             types,
         },
     );
+    host::refresh_event_mask(plugin);
     lua.push_integer(subscription as i64);
 
     Ok(1)
@@ -2327,6 +2402,7 @@ pub fn unsubscribe_event(lua: &mut Lua) -> Outcome {
 
     if let Some(callback) = me(lua).event_callbacks.remove(&subscription) {
         lua.release(callback.reference);
+        host::refresh_event_mask(me(lua));
     }
 
     push_flag(lua, true)

@@ -11,6 +11,8 @@ macro_rules! lua_enums {
             }
 
             impl $enum_name {
+                pub const COUNT: usize = [$($value),+].len();
+
                 pub const fn value(self) -> &'static str {
                     match self {
                         $(Self::$member => $value),+

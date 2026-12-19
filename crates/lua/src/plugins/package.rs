@@ -188,6 +188,11 @@ fn read_table(path: &Path) -> Option<toml::Table> {
 
 fn settings_schema(root: &Path, limit: usize) -> Option<Value> {
     let text = String::from_utf8(read_limited(&root.join("settings.toml"), limit)?).ok()?;
+
+    parse_settings_schema(&text)
+}
+
+pub fn parse_settings_schema(text: &str) -> Option<Value> {
     let table = text.parse::<toml::Table>().ok()?;
     let entries = table.get("setting")?.as_array()?;
 

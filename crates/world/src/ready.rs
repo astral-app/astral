@@ -3,6 +3,8 @@ use serde_json::{Value, json};
 use crate::state::{World, is_private, is_thread};
 
 const SESSION: &str = "astralstudiosession00000000000000";
+const RECONNECT: u8 = 7;
+const INVALID_SESSION: u8 = 9;
 
 impl World {
     pub fn guild_create(&self, id: &str) -> Option<Value> {
@@ -109,5 +111,21 @@ impl World {
         });
         self.emit("READY", ready);
         self.emit("READY_SUPPLEMENTAL", supplemental);
+    }
+
+    pub fn drop_session(&mut self, resumable: bool) {
+        self.send_opcode(INVALID_SESSION, &json!(resumable));
+
+        if resumable {
+            self.emit("RESUMED", json!({}));
+        } else {
+            self.restart_sequence();
+            self.connect();
+        }
+    }
+
+    pub fn reconnect(&mut self) {
+        self.send_opcode(RECONNECT, &Value::Null);
+        self.emit("RESUMED", json!({}));
     }
 }

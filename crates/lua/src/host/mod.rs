@@ -501,6 +501,7 @@ pub struct Plugin {
     pub file_shares: BTreeMap<u64, c_int>,
     pub image_conversions: BTreeMap<u64, c_int>,
     pub event_callbacks: BTreeMap<u64, EventCallback>,
+    pub event_mask: u64,
     pub bus_subscriptions: BTreeMap<u64, bus::Subscription>,
     pub exposed_apis: BTreeMap<String, c_int>,
     pub http_hooks: Vec<HttpHook>,
@@ -638,6 +639,45 @@ pub fn host() -> &'static mut Host {
 
 pub fn plugins() -> Vec<*mut Plugin> {
     host().plugins.clone()
+}
+
+static LISTENED_EVENTS: AtomicU64 = AtomicU64::new(0);
+const _: () = assert!(crate::enums::Event::COUNT <= u64::BITS as usize);
+
+pub const fn event_bit(event: crate::enums::Event) -> u64 {
+    1 << event as u8
+}
+
+pub fn listening(event: crate::enums::Event) -> bool {
+    LISTENED_EVENTS.load(Ordering::Acquire) & event_bit(event) != 0
+}
+
+pub fn any_listening(event: crate::enums::Event, wants: impl Fn(&Plugin) -> bool) -> bool {
+    host().plugins.iter().any(|plugin| {
+        let plugin = unsafe { &**plugin };
+        plugin.event_mask & event_bit(event) != 0 && wants(plugin)
+    })
+}
+
+pub fn listening_plugins(event: crate::enums::Event) -> Vec<*mut Plugin> {
+    host()
+        .plugins
+        .iter()
+        .copied()
+        .filter(|plugin| unsafe { (**plugin).event_mask } & event_bit(event) != 0)
+        .collect()
+}
+
+pub fn refresh_event_mask(plugin: &mut Plugin) {
+    plugin.event_mask = plugin
+        .event_callbacks
+        .values()
+        .fold(0, |mask, callback| mask | event_bit(callback.event));
+    let listened = host()
+        .plugins
+        .iter()
+        .fold(0, |mask, other| mask | unsafe { (**other).event_mask });
+    LISTENED_EVENTS.store(listened | plugin.event_mask, Ordering::Release);
 }
 
 pub struct UnusedPermissions {
@@ -1213,6 +1253,7 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
             .into_values()
             .map(|callback| callback.reference),
     );
+    refresh_event_mask(plugin_ref);
     release_all(
         lua.as_mut(),
         core::mem::take(&mut plugin_ref.bus_subscriptions)
@@ -2092,6 +2133,80 @@ pub fn plugin_list() -> Value {
     Value::Array(list)
 }
 
+fn schema_keys(schema: Option<&Value>) -> Vec<String> {
+    schema
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| entry.get("key").and_then(Value::as_str))
+        .map(str::to_owned)
+        .collect()
+}
+
+fn schema_rank(keys: &[String], key: &str, order: usize) -> usize {
+    keys.iter()
+        .position(|known| known == key)
+        .unwrap_or(keys.len() + order)
+}
+
+fn rank_setting_rows(plugin: &mut Plugin, keys: &[String]) {
+    for row in &mut plugin.switches {
+        row.order = schema_rank(keys, &row.key, row.order);
+    }
+
+    for row in &mut plugin.text_settings {
+        row.order = schema_rank(keys, &row.key, row.order);
+    }
+
+    for row in &mut plugin.settings_notices {
+        row.order = schema_rank(keys, &row.key, row.order);
+    }
+
+    for row in &mut plugin.settings_buttons {
+        row.order += keys.len();
+    }
+
+    plugin.setting_count = keys.len()
+        + plugin.switches.len()
+        + plugin.text_settings.len()
+        + plugin.settings_notices.len()
+        + plugin.settings_buttons.len();
+}
+
+pub fn reapply_settings_schema(identifier: &str, text: &str) -> Result<(), String> {
+    let schema = plugin_package::parse_settings_schema(text)
+        .ok_or("settings.toml has no [[setting]] tables")?;
+    let _held = lock();
+    let plugin = find(identifier).ok_or("no such plugin")?;
+    let plugin_ref = unsafe { &mut *plugin };
+
+    if !plugin_ref.running() {
+        return Err("the plugin is not running".to_owned());
+    }
+
+    let mut dropped = schema_keys(plugin_ref.package.settings_schema.as_ref());
+    dropped.extend(schema_keys(Some(&schema)));
+    plugin_ref
+        .switches
+        .retain(|row| !dropped.contains(&row.key));
+    plugin_ref
+        .text_settings
+        .retain(|row| !dropped.contains(&row.key));
+    plugin_ref
+        .settings_notices
+        .retain(|row| !dropped.contains(&row.key));
+    plugin_ref.package.settings_schema = Some(schema);
+
+    if !apply_settings_schema(plugin) {
+        return Err(plugin_ref.last_error.clone());
+    }
+
+    let keys = schema_keys(plugin_ref.package.settings_schema.as_ref());
+    rank_setting_rows(plugin_ref, &keys);
+
+    Ok(())
+}
+
 pub fn set_enabled(identifier: &str, enabled: bool) {
     let _held = lock();
     switch(identifier, enabled);
@@ -2723,6 +2838,16 @@ pub fn complete_file_pick(
     );
 }
 
+fn collect_all_garbage() {
+    let _held = lock();
+
+    for plugin in plugins() {
+        if let Some(state) = unsafe { (*plugin).state } {
+            unsafe { lua::lua_gc(state.as_ptr(), lua::GCCOLLECT) };
+        }
+    }
+}
+
 pub fn emit_event(name: &str) {
     let Some(
         event @ (Event::AppForeground
@@ -2750,9 +2875,20 @@ pub fn emit_event(name: &str) {
         crate::support::executor::spawn(move || runtime.addons_changed());
     }
 
+    match event {
+        Event::AppBackground => worker::set_paused(true),
+        Event::AppForeground => worker::set_paused(false),
+        Event::AppMemoryWarning => collect_all_garbage(),
+        _ => {}
+    }
+
+    if !listening(event) {
+        return;
+    }
+
     let _held = lock();
 
-    for plugin in plugins() {
+    for plugin in listening_plugins(event) {
         if !unsafe { (*plugin).running() } {
             continue;
         }

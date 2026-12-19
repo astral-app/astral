@@ -39,3 +39,14 @@ Fat LTO with `codegen-units` 1, 4 and 16, same divan benches, each variant built
 | 16 | 1.27 ms | 37.5 µs | 27.7 µs | 527 µs | 296–363 µs | 404 s |
 
 Gateway parsing does not care. The rewrite path, the hot one, is 6 to 13% slower with more units, and 4 units saves only 37 s of a clean build while 16 saves nothing. Releases keep `codegen-units = 1`.
+
+## Cold crates at opt-level s, 2026-12-19
+
+Kept item 23 asked whether code that runs rarely should be built for size. 34 crates in the iOS dylib run only at install, when a signature is checked, or when a config file is parsed: the TOML stack and winnow, ed25519 and curve25519, x509 and its DER, PKCS8 and PEM crates, rustls-webpki and its roots, zip, qrcode, plist, quick-xml, regex-syntax, two-face, bincode, the tiff, fax and gif decoders, semver, sha1, md-5, and astral's own lint and addon rules. They got `[profile.release.package.<crate>] opt-level = "s"`, and two clean `cargo build --release -p astral-ios --target aarch64-apple-ios` builds were compared:
+
+| build | iOS dylib |
+| --- | --- |
+| release | 22,457,512 bytes |
+| release, 34 cold crates at `s` | 22,453,704 bytes |
+
+That saves 3.8 KB, or 0.02%. Fat LTO merges every crate into one module and optimizes it with the profile's level, so a per-crate level mostly changes code that LTO then rewrites. The overrides aren't worth a 34-entry list to maintain, and the release profile stays as it is.

@@ -11,13 +11,13 @@ import { DISCORD_ZONES, phoneZone, setPhoneZone } from './discord-data/zones';
 import { download } from './export';
 import { screenDirection, setRightToLeft } from './sim/direction';
 import { movePhoneClock, phoneClock, phoneNow } from './sim/phone-clock';
+import { SEED_RANGE } from './world-seed';
 
 const NETWORKS: { value: NetworkMode; label: string }[] = [
 	{ value: 'online', label: 'Online' },
 	{ value: 'slow', label: 'Slow' },
 	{ value: 'offline', label: 'Offline' },
 ];
-const SEED_RANGE = 1_000_000;
 const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
@@ -31,6 +31,9 @@ const SYSTEM_EVENTS = [
 	{ event: 'app.screenshot', label: 'Screenshot' },
 	{ event: 'app.background', label: 'Background' },
 	{ event: 'app.foreground', label: 'Foreground' },
+	{ event: 'gateway.invalid_session', label: 'Invalid session' },
+	{ event: 'gateway.invalid_session.resumable', label: 'Resumable invalid session' },
+	{ event: 'gateway.reconnect', label: 'Gateway reconnect' },
 ];
 
 function localInput(ms: number): string {
