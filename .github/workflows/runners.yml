@@ -36,19 +36,18 @@ jobs:
             echo "large=ubuntu-latest"
           }
           refused_recently() {
-            local since
-            since=$(date -u -d "-${RETRY_HOURS} hours" +%Y-%m-%dT%H:%M:%SZ)
             local refused
             refused=$(for workflow in beta.yml release.yml artifacts.yml; do
                 for status in cancelled failure; do
-                  gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?per_page=30&status=$status&created=>$since" \
-                    --jq '.workflow_runs[].id'
+                  gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?per_page=30&status=$status" \
+                    --jq ".workflow_runs[] | select((.created_at | fromdateiso8601) > (now - ${RETRY_HOURS} * 3600)) | .id"
                 done
               done |
               while read -r run; do
                 gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" \
                   --jq '.jobs[] | select(any(.labels[]; startswith("avrea-"))) | select(.conclusion == "cancelled" and ((.runner_name // "") == "")) | .id'
               done)
+            echo "Avrea release jobs cancelled without a runner in the last ${RETRY_HOURS} h: $(printf '%s' "$refused" | grep -c . || true)"
             [ -n "$refused" ]
           }
           case "$CHOICE" in
