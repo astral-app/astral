@@ -819,7 +819,7 @@ impl Vm {
 
     fn call_quick(
         &mut self,
-        quick: QuickFn,
+        quick: &QuickFn,
         base: usize,
         count: usize,
         destination: usize,
@@ -2614,7 +2614,7 @@ impl Vm {
                                 }
                             }
 
-                            if let Some(quick) = native.quick
+                            if let Some(quick) = &native.quick
                                 && self.call_quick(quick, ra + 1, count, ra, wanted)
                             {
                                 continue;
@@ -2805,7 +2805,7 @@ impl Vm {
                             }
                             other => {
                                 if let Value::Native(native) = &other
-                                    && let Some(quick) = native.quick
+                                    && let Some(quick) = &native.quick
                                     && self.call_quick(quick, ra + 4, 2, ra + 3, wanted)
                                 {
                                     continue;

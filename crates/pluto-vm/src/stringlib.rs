@@ -2,7 +2,7 @@ use crate::text::Str;
 
 use crate::base::{argument, bad_argument, check_bytes, check_integer, expected, optional_integer};
 use crate::pattern::{Capture, Matcher, has_specials};
-use crate::value::{Value, format_float, format_g, number_text, quote};
+use crate::value::{FALLBACK, Value, format_float, format_g, number_text, quote};
 use crate::vm::{Error, Vm};
 
 fn start_index(position: i64, length: usize) -> usize {
@@ -38,6 +38,74 @@ fn sub(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     } else {
         Value::bytes(&text[start - 1..end])
     }])
+}
+
+fn quick_text(vm: &Vm, base: usize, count: usize, index: usize) -> Option<Str> {
+    match vm.quick_argument(base, count, index) {
+        Some(Value::Str(text)) => Some(text.clone()),
+        _ => None,
+    }
+}
+
+fn quick_integer(vm: &Vm, base: usize, count: usize, index: usize, default: i64) -> Option<i64> {
+    match vm.quick_argument(base, count, index) {
+        None | Some(Value::Nil) => Some(default),
+        Some(Value::Int(int)) => Some(*int),
+        _ => None,
+    }
+}
+
+fn sub_quick(vm: &mut Vm, base: usize, count: usize) -> Result<usize, Error> {
+    let (Some(text), Some(first), Some(last)) = (
+        quick_text(vm, base, count, 0),
+        quick_integer(vm, base, count, 1, 1),
+        quick_integer(vm, base, count, 2, -1),
+    ) else {
+        return Ok(FALLBACK);
+    };
+    let start = start_index(first, text.len());
+    let end = end_index(last, text.len());
+    let piece = if start > end {
+        Value::str("")
+    } else if start == 1 && end == text.len() {
+        Value::Str(text)
+    } else {
+        Value::bytes(&text[start - 1..end])
+    };
+    vm.quick_put(base, piece)?;
+    Ok(1)
+}
+
+fn len_quick(vm: &mut Vm, base: usize, count: usize) -> Result<usize, Error> {
+    let Some(Value::Str(text)) = vm.quick_argument(base, count, 0) else {
+        return Ok(FALLBACK);
+    };
+    let length = text.len() as i64;
+    vm.quick_put(base, Value::Int(length))?;
+    Ok(1)
+}
+
+fn rep_quick(vm: &mut Vm, base: usize, count: usize) -> Result<usize, Error> {
+    let (Some(text), Some(times)) = (
+        quick_text(vm, base, count, 0),
+        vm.quick_argument(base, count, 1).and_then(|value| match value {
+            Value::Int(int) => Some(*int),
+            _ => None,
+        }),
+    ) else {
+        return Ok(FALLBACK);
+    };
+    if count > 2 || times < 0 || text.len() as u128 * times as u128 > 1 << 20 {
+        return Ok(FALLBACK);
+    }
+    let piece = text.len();
+    let joined = Str::filled_with(piece * times as usize, |buffer| {
+        for (slot, byte) in buffer.iter_mut().zip(text.iter().cycle()) {
+            slot.write(*byte);
+        }
+    });
+    vm.quick_put(base, Value::Str(joined))?;
+    Ok(1)
 }
 
 fn byte(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
@@ -177,31 +245,71 @@ fn gmatch(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let source = check_bytes(&arguments, 0, "gmatch")?;
     let pattern = check_bytes(&arguments, 1, "gmatch")?;
     let init = start_index(optional_integer(&arguments, 2, "gmatch", 1)?, source.len());
-    let position = std::cell::Cell::new(init - 1);
-    let last_end = std::cell::Cell::new(usize::MAX);
+    let state = std::rc::Rc::new(GmatchState {
+        source,
+        pattern,
+        position: std::cell::Cell::new(init - 1),
+        last_end: std::cell::Cell::new(usize::MAX),
+    });
+    let quick_state = state.clone();
 
-    Ok(vec![Value::native("gmatch_step", move |_, _| {
-        let anchored = pattern.first() == Some(&b'^');
+    Ok(vec![Value::native_with_quick(
+        "gmatch_step",
+        move |_, _| {
+            let mut results = Vec::new();
+            state.step(|value| results.push(value))?;
+            Ok(results)
+        },
+        move |vm, base, _| {
+            let mut produced = 0;
+            let mut failed: Option<Error> = None;
+            quick_state.step(|value| {
+                if failed.is_none()
+                    && let Err(error) = vm.quick_put(base + produced, value)
+                {
+                    failed = Some(error);
+                }
+                produced += 1;
+            })?;
+            if let Some(error) = failed {
+                return Err(error);
+            }
+            Ok(produced)
+        },
+    )])
+}
+
+struct GmatchState {
+    source: Str,
+    pattern: Str,
+    position: std::cell::Cell<usize>,
+    last_end: std::cell::Cell<usize>,
+}
+
+impl GmatchState {
+    fn step(&self, mut emit: impl FnMut(Value)) -> Result<(), Error> {
+        let anchored = self.pattern.first() == Some(&b'^');
         let body = if anchored {
-            &pattern[1..]
+            &self.pattern[1..]
         } else {
-            &pattern[..]
+            &self.pattern[..]
         };
-        let mut matcher = Matcher::new(&source, body);
-        let mut at = position.get();
+        let source = &self.source[..];
+        let mut matcher = Matcher::new(source, body);
+        let mut at = self.position.get();
 
         while at <= source.len() {
             matcher.reset();
             if let Some(end) = matcher.do_match(at, 0).map_err(Error::message)?
-                && end != last_end.get()
+                && end != self.last_end.get()
             {
-                position.set(end);
-                last_end.set(end);
+                self.position.set(end);
+                self.last_end.set(end);
                 let captures = matcher.captures(at, end, true).map_err(Error::message)?;
-                return Ok(captures
-                    .into_iter()
-                    .map(|capture| capture_value(&source, capture))
-                    .collect());
+                for capture in captures {
+                    emit(capture_value(source, capture));
+                }
+                return Ok(());
             }
             if anchored {
                 break;
@@ -209,9 +317,9 @@ fn gmatch(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
             at += 1;
         }
 
-        position.set(source.len() + 1);
-        Ok(vec![Value::Nil])
-    })])
+        self.position.set(source.len() + 1);
+        Ok(())
+    }
 }
 
 fn add_replacement(
@@ -706,16 +814,20 @@ pub fn install(vm: &mut Vm) {
     let entries: Vec<(&'static str, Value)> = vec![
         (
             "len",
-            Value::native("len", |_, arguments| {
-                Ok(vec![Value::Int(
-                    check_bytes(&arguments, 0, "len")?.len() as i64
-                )])
-            }),
+            Value::native_with_quick(
+                "len",
+                |_, arguments| {
+                    Ok(vec![Value::Int(
+                        check_bytes(&arguments, 0, "len")?.len() as i64
+                    )])
+                },
+                len_quick,
+            ),
         ),
-        ("sub", Value::native("sub", sub)),
+        ("sub", Value::native_with_quick("sub", sub, sub_quick)),
         ("byte", Value::native("byte", byte)),
         ("char", Value::native("char", char)),
-        ("rep", Value::native("rep", rep)),
+        ("rep", Value::native_with_quick("rep", rep, rep_quick)),
         (
             "upper",
             map_bytes("upper", |text| text.to_ascii_uppercase()),
