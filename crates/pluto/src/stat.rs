@@ -69,9 +69,9 @@ impl Parser<'_> {
         }
         if conflict {
             if v.k == ExpKind::Local {
-                self.code_abck(OP_MOVE, extra, v.var_ridx(), 0, 0)?;
+                self.code_abc_k(OP_MOVE, extra, v.var_ridx(), 0, 0)?;
             } else {
-                self.code_abck(OP_GETUPVAL, extra, v.info(), 0, 0)?;
+                self.code_abc_k(OP_GETUPVAL, extra, v.info(), 0, 0)?;
             }
             self.reserve_regs(1)?;
         }
@@ -217,7 +217,7 @@ impl Parser<'_> {
             let exit = self.jump()?;
             self.patch_to_here(condexit)?;
             let level = self.reglevel(i32::from(block.nactvar));
-            self.code_abck(OP_CLOSE, level, 0, 0, 0)?;
+            self.code_abc_k(OP_CLOSE, level, 0, 0, 0)?;
             condexit = self.jump()?;
             self.patch_to_here(exit)?;
         }
@@ -264,7 +264,7 @@ impl Parser<'_> {
         let here = self.get_label();
         self.fix_for_jump(prep, here, false)?;
         if isgen {
-            self.code_abck(OP_TFORCALL, base, 0, nvars, 0)?;
+            self.code_abc_k(OP_TFORCALL, base, 0, nvars, 0)?;
             self.fix_line(line);
         }
         let endfor = self.code_abx(if isgen { OP_TFORLOOP } else { OP_FORLOOP }, base, 0)?;
@@ -626,7 +626,7 @@ impl Parser<'_> {
         if level != -1 {
             self.mark_to_be_closed();
             let reg = self.reglevel(level);
-            self.code_abck(OP_TBC, reg, 0, 0, 0)?;
+            self.code_abc_k(OP_TBC, reg, 0, 0, 0)?;
         }
         Ok(())
     }
@@ -917,7 +917,7 @@ impl Parser<'_> {
     pub fn mainfunc(&mut self) -> Result<crate::proto::Proto> {
         self.open_func(crate::proto::Proto::default());
         self.fs().f.flag |= crate::proto::PF_VAHID;
-        self.code_abck(OP_VARARGPREP, 0, 0, 0, 0)?;
+        self.code_abc_k(OP_VARARGPREP, 0, 0, 0, 0)?;
         let envn = self.envn;
         let fs = self.fs();
         crate::proto::put(

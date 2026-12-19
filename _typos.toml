@@ -14,6 +14,7 @@ extend-exclude = [
 	"**/*.lottie",
 	"**/fixtures/",
 	"**/captures/",
+	"crates/yoga/tests/generated/",
 ]
 
 [default]
@@ -28,6 +29,7 @@ iif = "iif"
 pn = "pn"
 ue = "ue"
 ot = "ot"
+GTI = "GTI"
 fo = "fo"
 ba = "ba"
 rela = "rela"

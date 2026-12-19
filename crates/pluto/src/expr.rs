@@ -213,7 +213,7 @@ impl Parser<'_> {
         Ok(th)
     }
 
-    pub fn get_func_ret_hint(&mut self, ths: &mut [TypeHint; MAX_TYPED_RETURNS]) -> Result<i8> {
+    pub fn get_func_ret_hint(&mut self, hints: &mut [TypeHint; MAX_TYPED_RETURNS]) -> Result<i8> {
         if !self.testnext(ch(b':')) {
             return Ok(TDN_NOINFO);
         }
@@ -224,7 +224,7 @@ impl Parser<'_> {
                 if i < MAX_TYPED_RETURNS {
                     let mut hint = TypeHint::default();
                     self.check_type_hint(&mut hint)?;
-                    ths[i] = hint;
+                    hints[i] = hint;
                     i += 1;
                 } else {
                     let mut scratch = TypeHint::default();
@@ -246,7 +246,7 @@ impl Parser<'_> {
         }
         let mut hint = TypeHint::default();
         self.check_type_hint(&mut hint)?;
-        ths[0] = hint;
+        hints[0] = hint;
         Ok(1)
     }
 
@@ -284,9 +284,9 @@ impl Parser<'_> {
             self.checknext(ch(b')'))?;
         }
         if self.t.token == ch(b':') {
-            let mut ths: [TypeHint; MAX_TYPED_RETURNS] = Default::default();
-            td.nret = self.get_func_ret_hint(&mut ths)?;
-            for (i, hint) in ths.into_iter().enumerate().take(td.nret.max(0) as usize) {
+            let mut hints: [TypeHint; MAX_TYPED_RETURNS] = Default::default();
+            td.nret = self.get_func_ret_hint(&mut hints)?;
+            for (i, hint) in hints.into_iter().enumerate().take(td.nret.max(0) as usize) {
                 td.returns[i] = Some(self.types.alloc(hint));
             }
         }
@@ -462,7 +462,7 @@ impl Parser<'_> {
 
     pub fn constructor(&mut self, t: &mut ExpDesc, td: Option<&mut TypeDesc>) -> Result<()> {
         let line = self.line_number();
-        let pc = self.code_vabck(OP_NEWTABLE, 0, 0, 0, 0)?;
+        let pc = self.code_vabc_k(OP_NEWTABLE, 0, 0, 0, 0)?;
         self.code(0)?;
         let freereg = i32::from(self.fs_ref().freereg);
         *t = ExpDesc::new(ExpKind::NonReloc, freereg);
@@ -507,7 +507,7 @@ impl Parser<'_> {
 
     fn setvararg(&mut self) -> Result<()> {
         self.fs().f.flag |= crate::proto::PF_VAHID;
-        self.code_abck(OP_VARARGPREP, 0, 0, 0, 0)?;
+        self.code_abc_k(OP_VARARGPREP, 0, 0, 0, 0)?;
         Ok(())
     }
 
@@ -848,7 +848,7 @@ impl Parser<'_> {
             }
             i32::from(self.fs_ref().freereg) - (base + 1)
         };
-        let pc = self.code_abck(OP_CALL, base, nparams + 1, 2, 0)?;
+        let pc = self.code_abc_k(OP_CALL, base, nparams + 1, 2, 0)?;
         *f = ExpDesc::new(ExpKind::Call, pc);
         self.fix_line(line);
         self.fs().freereg = (base + 1) as u8;
@@ -857,7 +857,7 @@ impl Parser<'_> {
 
     fn method_call_funcargs(&mut self, v: &mut ExpDesc) -> Result<()> {
         if self.testnext(ch(b'?')) {
-            self.code_abck(OP_TEST, v.reg(), NO_REG, 0, 0)?;
+            self.code_abc_k(OP_TEST, v.reg(), NO_REG, 0, 0)?;
             let jf = self.jump()?;
             self.funcargs(v)?;
             let pc = v.pc();
@@ -876,7 +876,7 @@ impl Parser<'_> {
 
     fn safe_navigation(&mut self, v: &mut ExpDesc) -> Result<()> {
         self.exp2nextreg(v)?;
-        self.code_abck(OP_TEST, v.reg(), NO_REG, 0, 0)?;
+        self.code_abc_k(OP_TEST, v.reg(), NO_REG, 0, 0)?;
         let is_method_call = self.t.token == ch(b':');
         let old_free = self.fs_ref().freereg;
         let vreg = v.reg();
@@ -905,7 +905,7 @@ impl Parser<'_> {
         self.exp2nextreg(v)?;
         self.fs().freereg = old_free;
         if v.reg() != vreg {
-            self.code_abck(OP_MOVE, vreg, v.reg(), 0, 0)?;
+            self.code_abc_k(OP_MOVE, vreg, v.reg(), 0, 0)?;
             v.set_reg(vreg);
         }
         let mut jt = NO_JUMP;
@@ -1053,7 +1053,7 @@ impl Parser<'_> {
         self.fs().f.lastlinedefined = last;
         self.close_child(index, v)?;
         let base = v.reg();
-        let pc = self.code_abck(OP_CALL, base, 1, 2, 0)?;
+        let pc = self.code_abc_k(OP_CALL, base, 1, 2, 0)?;
         *v = ExpDesc::new(ExpKind::Call, pc);
         self.fs().freereg = (base + 1) as u8;
         Ok(())
@@ -1100,7 +1100,7 @@ impl Parser<'_> {
         self.fs().f.lastlinedefined = last;
         self.close_child(index, v)?;
         let base = v.reg();
-        let pc = self.code_abck(OP_CALL, base, 1, 2, 0)?;
+        let pc = self.code_abc_k(OP_CALL, base, 1, 2, 0)?;
         *v = ExpDesc::new(ExpKind::Call, pc);
         self.fs().freereg = (base + 1) as u8;
         Ok(())
@@ -1262,7 +1262,7 @@ impl Parser<'_> {
                         }
                         self.checknext(ch(b'|'))?;
                     }
-                    let pc = self.code_abck(OP_CALL, base, nparams + 1, 2, 0)?;
+                    let pc = self.code_abc_k(OP_CALL, base, nparams + 1, 2, 0)?;
                     *v = ExpDesc::new(ExpKind::Call, pc);
                     self.fix_line(line);
                     self.fs().freereg = (base + 1) as u8;
@@ -1570,7 +1570,7 @@ impl Parser<'_> {
                     return Err(self.syntax_error("cannot use '...' outside a vararg function"));
                 }
                 let numparams = i32::from(self.fs_ref().f.numparams);
-                let pc = self.code_abck(OP_VARARG, 0, numparams, 1, 0)?;
+                let pc = self.code_abc_k(OP_VARARG, 0, numparams, 1, 0)?;
                 *v = ExpDesc::new(ExpKind::Vararg, pc);
                 self.next();
             }
@@ -1638,7 +1638,7 @@ impl Parser<'_> {
         let mut v2 = ExpDesc::default();
         self.simpleexp(&mut v2, flags, None)?;
         self.exp2nextreg(&mut v2)?;
-        self.code_abck(OP_IN, v.reg(), v2.reg(), 0, 0)?;
+        self.code_abc_k(OP_IN, v.reg(), v2.reg(), 0, 0)?;
         self.fs().f.on_pluto_op_used(0);
         self.free_exp(&v2);
         Ok(())
