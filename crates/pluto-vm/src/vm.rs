@@ -586,7 +586,8 @@ impl Vm {
             None => true,
             Some(meta) => {
                 let (newindex_name, newindex_hash) = &self.newindex_key;
-                !meta.borrow().has_hashed(newindex_name, *newindex_hash)
+                meta.borrow()
+                    .lacks(crate::table::ABSENT_NEWINDEX, newindex_name, *newindex_hash)
             }
         }
     }
@@ -609,8 +610,7 @@ impl Vm {
 
         let (index_name, index_hash) = &self.index_key;
         meta.borrow()
-            .get_hashed(index_name, *index_hash)
-            .is_nil()
+            .lacks(crate::table::ABSENT_INDEX, index_name, *index_hash)
             .then_some(Value::Nil)
     }
 

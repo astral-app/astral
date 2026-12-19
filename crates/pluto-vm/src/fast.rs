@@ -392,6 +392,21 @@ fn op_self(
 #[inline(always)]
 fn int_get(vm: &Vm, regs: *mut Value, instruction: u32, index: i64) -> bool {
     let object = register(regs, arg_b(instruction));
+    if let Value::Table(table) = object
+        && let Ok(table) = unsafe { table.try_borrow_unguarded() }
+        && let Some(value) = table.array_get(index)
+        && !value.is_nil()
+    {
+        let value = value.duplicate();
+        register(regs, arg_a(instruction)).store(value);
+        return true;
+    }
+    int_get_slowly(vm, regs, instruction, index)
+}
+
+#[inline(never)]
+fn int_get_slowly(vm: &Vm, regs: *mut Value, instruction: u32, index: i64) -> bool {
+    let object = register(regs, arg_b(instruction));
     let Some(value) = vm.int_index_fast(object, index) else {
         return false;
     };
@@ -510,10 +525,18 @@ fn int_set(vm: &Vm, ctx: &Ctx, regs: *mut Value, instruction: u32, index: i64) -
     let Some(value) = operand(ctx, regs, instruction) else {
         return false;
     };
-    let mut table = table.borrow_mut();
-    if !vm.raw_settable(&table) && table.get_int(index).is_nil() {
+    let Ok(mut table) = table.try_borrow_mut() else {
+        return false;
+    };
+    let direct =
+        table.array_get(index).is_some_and(|slot| !slot.is_nil()) || vm.raw_settable(&table);
+    if !direct {
         return false;
     }
+    let value = match table.array_set(index, value) {
+        Ok(()) => return true,
+        Err(value) => value,
+    };
     let _ = table.set(Value::Int(index), value);
     true
 }

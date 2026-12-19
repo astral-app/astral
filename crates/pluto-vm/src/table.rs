@@ -16,8 +16,12 @@ pub struct Table {
     entries: Vec<(Value, Value)>,
     hashes: Vec<u64>,
     holes: usize,
+    absent: Cell<u8>,
     pub meta: Option<TableRef>,
 }
+
+pub(crate) const ABSENT_INDEX: u8 = 1;
+pub(crate) const ABSENT_NEWINDEX: u8 = 2;
 
 fn finish(mut hash: u64) -> u64 {
     hash ^= hash >> 29;
@@ -157,6 +161,7 @@ impl Table {
 
     #[inline(always)]
     pub(crate) fn entry_mut(&mut self, slot: usize) -> Option<&mut (Value, Value)> {
+        self.absent.set(0);
         self.entries.get_mut(slot)
     }
 
@@ -175,6 +180,7 @@ impl Table {
         hint: &Cell<u32>,
         value: Value,
     ) -> Result<(), Value> {
+        self.absent.set(0);
         match self.hinted_slot(key, hash, hint) {
             Some(slot) if !self.entries[slot].1.is_nil() && !value.is_nil() => {
                 self.entries[slot].1.store(value);
@@ -184,9 +190,50 @@ impl Table {
         }
     }
 
+    #[inline(always)]
+    pub(crate) fn lacks(&self, flag: u8, key: &Value, hash: u64) -> bool {
+        if self.absent.get() & flag != 0 {
+            return true;
+        }
+
+        let lacking = !self.has_hashed(key, hash);
+
+        if lacking {
+            self.absent.set(self.absent.get() | flag);
+        }
+
+        lacking
+    }
+
     pub fn has_hashed(&self, key: &Value, hash: u64) -> bool {
         self.slot(key, hash)
             .is_some_and(|slot| !self.entries[slot].1.is_nil())
+    }
+
+    #[inline(always)]
+    pub(crate) fn array_get(&self, index: i64) -> Option<&Value> {
+        self.array.get((index as u64).wrapping_sub(1) as usize)
+    }
+
+    #[inline(always)]
+    pub(crate) fn array_set(&mut self, index: i64, value: Value) -> Result<(), Value> {
+        if value.is_nil() {
+            return Err(value);
+        }
+
+        let position = (index as u64).wrapping_sub(1) as usize;
+
+        if let Some(slot) = self.array.get_mut(position) {
+            *slot = value;
+            return Ok(());
+        }
+
+        if position == self.array.len() && self.entries.is_empty() {
+            self.array.push(value);
+            return Ok(());
+        }
+
+        Err(value)
     }
 
     pub fn get_int(&self, index: i64) -> Value {
@@ -236,6 +283,7 @@ impl Table {
     }
 
     pub fn set_hashed(&mut self, key: Value, hash: u64, value: Value) {
+        self.absent.set(0);
         match self.slot(&key, hash) {
             Some(slot) => {
                 if value.is_nil() && !self.entries[slot].1.is_nil() {
@@ -263,10 +311,12 @@ impl Table {
     }
 
     pub fn set_str(&mut self, key: &str, value: Value) {
+        self.absent.set(0);
         let _ = self.set(Value::str(key), value);
     }
 
     fn remove_entry(&mut self, key: &Value) {
+        self.absent.set(0);
         let Some(hash) = hash_key(key) else {
             return;
         };
@@ -286,6 +336,7 @@ impl Table {
     }
 
     fn absorb(&mut self) {
+        self.absent.set(0);
         loop {
             let next = self.array.len() as i64 + 1;
 
@@ -305,6 +356,7 @@ impl Table {
     }
 
     fn compact(&mut self) {
+        self.absent.set(0);
         let mut hashes = std::mem::take(&mut self.hashes).into_iter();
         let entries = std::mem::take(&mut self.entries);
 
