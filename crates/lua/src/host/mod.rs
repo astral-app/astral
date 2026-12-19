@@ -30,6 +30,7 @@ pub mod picked_files;
 pub mod platform_call;
 pub mod plugin_apis;
 pub mod regex;
+pub mod regions;
 pub mod shared_data;
 pub mod shared_gets;
 pub mod sheet_style;
@@ -486,6 +487,7 @@ pub struct Plugin {
     pub node_patches: Vec<NodePatch>,
     pub node_inserts: Vec<NodeInsert>,
     pub profile_tabs: Vec<crate::wire::profile_tabs::Registered>,
+    pub regions: Vec<crate::wire::regions::Registered>,
     pub message_actions: Vec<MessageAction>,
     pub menu_actions: Vec<MessageAction>,
     pub network_requests: BTreeMap<u64, c_int>,
@@ -1315,8 +1317,10 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
     let plugin_ref = unsafe { &mut *plugin };
     plugin_ref.node_inserts.clear();
     plugin_ref.profile_tabs.clear();
+    plugin_ref.regions.clear();
     sync_insert_prefixes();
     sync_profile_tabs();
+    regions::sync_regions();
     trace_running();
 }
 

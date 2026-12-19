@@ -1503,6 +1503,39 @@ end)
     stop_host();
 }
 
+fn node_region(work: &Path) {
+    let root = work.join("node-region-host");
+    plugin(
+        &root,
+        "regioner",
+        &manifest("astral.node-region-test", &["ui.insert"]),
+        "astral.state.region = astral.ui.region('home.region:', { type = 'text', text = 'hi', action = 'go' }, { on_press = fn(action) astral.state.pressed = action end })\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+    let eval_here = |code: &str| eval("astral.node-region-test", code);
+
+    let regions = astral_core::wire::regions::registered();
+    assert_eq!(regions.len(), 1);
+    assert_eq!(regions[0].anchor, "home.region:");
+    assert!(!regions[0].at_start);
+    let tap = regions[0].tree["tap"]
+        .as_str()
+        .expect("the pressable node has a tap")
+        .to_owned();
+    assert!(tap.ends_with(":go:region"), "{tap}");
+    assert!(nodes::press_inserted_node(&tap));
+    assert_eq!(eval_here("return astral.state.pressed"), "go");
+
+    eval_here("astral.state.region:update({ type = 'text', text = 'bye' }) return ''");
+    let updated = astral_core::wire::regions::registered();
+    assert_eq!(updated[0].tree["text"], "bye");
+    assert_eq!(updated[0].version, 2);
+
+    eval_here("astral.state.region:remove() return ''");
+    assert!(astral_core::wire::regions::registered().is_empty());
+    stop_host();
+}
+
 fn node_insert_untyped(work: &Path) {
     let root = work.join("node-insert-untyped-host");
     plugin(
@@ -4881,6 +4914,7 @@ fn lua_host_scenarios() {
     node_insert_group(&work);
     node_insert_untyped(&work);
     node_insert_anchor_choices(&work);
+    node_region(&work);
     node_insert_animate(&work);
     node_insert_long_press(&work);
     bytecode_only_when_signed(&work);

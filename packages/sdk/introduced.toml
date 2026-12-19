@@ -12,6 +12,7 @@
 	"astral.storage.account.set",
 	"astral.supports",
 	"astral.time.idle",
+	"astral.ui.region",
 	"astral.voice.members",
 	"astral.voice.speaking",
 	"astral.voice.state",

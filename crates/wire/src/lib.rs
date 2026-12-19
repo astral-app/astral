@@ -49,6 +49,7 @@ pub mod profile_tabs;
 pub mod properties;
 pub mod property_index;
 pub mod provenance;
+pub mod regions;
 pub mod replay;
 pub mod rewrite;
 pub mod rewriter;
