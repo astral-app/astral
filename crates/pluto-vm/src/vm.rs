@@ -1722,13 +1722,13 @@ impl Vm {
         let produced = results.len();
 
         for (offset, value) in results.drain(..).take(count).enumerate() {
-            self.stack[destination + offset] = value;
+            self.stack[destination + offset].store(value);
         }
 
         self.recycle(results);
 
         for offset in produced..count {
-            self.stack[destination + offset] = Value::Nil;
+            self.stack[destination + offset].store(Value::Nil);
         }
 
         if wanted < 0 {
