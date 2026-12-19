@@ -57,3 +57,10 @@ fn global_declarations() {
         "global <const> print\nglobal counter, total = 0, 10\nglobal function bump() counter = counter + 1 end\nreturn total % -3.0"
     ));
 }
+
+#[test]
+fn keyword_toggles() {
+    insta::assert_snapshot!(listing(
+        "pluto_use switch = false\nlocal switch = 1\nlocal y = switch + 1\npluto_use \"0.6.0\"\nlocal x = 2\nswitch x do\n  case 2: x = y\nend\npluto_use * = false\nlocal class = 3\nreturn x, class"
+    ));
+}

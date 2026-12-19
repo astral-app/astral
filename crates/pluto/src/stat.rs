@@ -6,7 +6,7 @@ use crate::func::{
 };
 use crate::lexer::*;
 use crate::opcodes::*;
-use crate::parser::{N_OVERRIDABLE, N_RESERVED, Parser};
+use crate::parser::{KeywordState, N_OVERRIDABLE, N_RESERVED, Parser};
 use crate::proto::Upvaldesc;
 use crate::strings::StrId;
 use crate::types::{MAX_TYPED_RETURNS, TDN_NOINFO, TypeHint, ValType};
@@ -732,6 +732,115 @@ impl Parser<'_> {
         Ok(())
     }
 
+    fn check_keyword(&mut self) -> Result<i32> {
+        if self.t.token == TK_NAME {
+            let name = self.t.str().map(|id| self.str_bytes(id).to_vec());
+            if let Some(token) = (FIRST_NON_COMPAT..END_NON_COMPAT)
+                .find(|token| name.as_deref() == Some(reserved_name(*token).as_bytes()))
+            {
+                self.next();
+                return Ok(token);
+            }
+        }
+        if !self.t.is_non_compatible() {
+            return Err(self.syntax_error("expected keyword"));
+        }
+        let token = self.t.token;
+        self.next();
+        Ok(token)
+    }
+
+    fn version_tokens(&self, version: &[u8]) -> Result<Vec<i32>> {
+        let parts: Vec<u64> = String::from_utf8_lossy(version)
+            .split('.')
+            .map(|part| part.parse().unwrap_or(0))
+            .collect();
+        let at_least = |major: u64, minor: u64| {
+            let (have_major, have_minor) = (
+                parts.first().copied().unwrap_or(0),
+                parts.get(1).copied().unwrap_or(0),
+            );
+            (have_major, have_minor) >= (major, minor)
+        };
+        if at_least(0, 6) {
+            Ok(vec![
+                TK_SWITCH,
+                TK_CONTINUE,
+                TK_ENUM,
+                TK_NEW,
+                TK_CLASS,
+                TK_PARENT,
+                TK_EXPORT,
+            ])
+        } else if at_least(0, 5) {
+            Ok(vec![TK_SWITCH, TK_CONTINUE, TK_ENUM])
+        } else if at_least(0, 2) {
+            Ok(vec![TK_SWITCH, TK_CONTINUE])
+        } else {
+            Err(self.syntax_error("'pluto_use <version>' is not valid"))
+        }
+    }
+
+    fn usestat(&mut self) -> Result<()> {
+        let is_annotation = self.t.token == TK_USEANN;
+        let line = self.t.line;
+        self.next();
+        loop {
+            let mut is_version = false;
+            let tokens = if self.t.token == ch(b'*') {
+                self.next();
+                (FIRST_NON_COMPAT..END_NON_COMPAT).collect()
+            } else if self.t.token == TK_STRING {
+                is_version = true;
+                let version = self
+                    .t
+                    .str()
+                    .map(|id| self.str_bytes(id).to_vec())
+                    .unwrap_or_default();
+                let tokens = self.version_tokens(&version)?;
+                self.next();
+                tokens
+            } else {
+                vec![self.check_keyword()?]
+            };
+            let mut enable = true;
+            if self.testnext(ch(b'=')) {
+                if self.testnext(TK_FALSE) {
+                    enable = false;
+                } else {
+                    self.checknext(TK_TRUE)?;
+                }
+            }
+            if is_version && !enable {
+                return Err(
+                    self.syntax_error("'pluto_use <version>' is not valid for disabling tokens")
+                );
+            }
+            if is_version {
+                for token in FIRST_NON_COMPAT..END_NON_COMPAT {
+                    if self.keyword_state(token).enabled() {
+                        self.disable_keyword(token);
+                    }
+                    self.set_keyword_state(token, KeywordState::DisabledByScripter);
+                }
+            }
+            for token in tokens {
+                self.toggle_keyword(token, enable);
+            }
+            if !self.testnext(ch(b',')) {
+                break;
+            }
+        }
+        let pos = self.getpos();
+        self.setpos(pos);
+        if is_annotation {
+            while self.t.line == line && self.t.token != TK_EOS {
+                self.next();
+            }
+        }
+        Ok(())
+    }
+
     fn globalstatfunc(&mut self, line: i32) -> Result<()> {
         self.next();
         if self.testnext(TK_FUNCTION) {
@@ -1014,7 +1123,7 @@ impl Parser<'_> {
             }
             TK_SWITCH | TK_PSWITCH => self.switch_impl(ch(b':'), None)?,
             TK_ENUM | TK_PENUM => return Err(Error::Unsupported("enum")),
-            TK_PUSE | TK_USEANN => return Err(Error::Unsupported("use")),
+            TK_PUSE | TK_USEANN => self.usestat()?,
             TK_PLUSPLUS => {
                 self.next();
                 self.plusplus_statement()?;
