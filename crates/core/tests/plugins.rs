@@ -506,6 +506,26 @@ fn digest(contents: &[u8]) -> Vec<u8> {
 }
 
 #[test]
+fn a_folder_signed_in_the_studio_with_a_passkey_verifies() {
+    let data = support::repository().join("crates/core/tests/data");
+    let key = std::fs::read_to_string(data.join("passkey-signed.pub")).expect("key");
+    let folder = data.join("passkey-signed").to_string_lossy().into_owned();
+
+    assert!(verify_directory(
+        key.trim().as_bytes(),
+        folder.as_bytes(),
+        "main.lua",
+        digest
+    ));
+    assert!(!verify_directory(
+        b"MCowBQYDK2VwAyEAGb9ECWmEzf6FQbrBZ9w7lshQhqowtrbLDFw4rXAxZuE=",
+        folder.as_bytes(),
+        "main.lua",
+        digest
+    ));
+}
+
+#[test]
 fn signatures_cover_catalog_and_plugins() {
     let repository = support::repository();
     let key = std::fs::read_to_string(repository.join("keys/plugin-signing.pub")).expect("key");

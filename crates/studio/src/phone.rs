@@ -252,7 +252,10 @@ struct DataPackage {
 pub fn data_package(input: &str) -> Result<Value, String> {
     let DataPackage { files, server } = parsed(input)?;
 
-    Ok(astral_phone::data_package::snapshot(&files, server.as_deref()))
+    Ok(astral_phone::data_package::snapshot(
+        &files,
+        server.as_deref(),
+    ))
 }
 
 pub fn dev(input: &str) -> Result<Value, String> {

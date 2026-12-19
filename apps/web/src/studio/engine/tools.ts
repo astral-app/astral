@@ -353,3 +353,38 @@ export function clipFrame(rgba: string, delayMs: number): void {
 export function clipFinish(): string {
 	return engine.tool<{ gif: string }>('clip_finish', '{}').gif;
 }
+
+export type SignatureMessage = { message: string; files: Record<string, string> };
+
+/**
+ * The text an addon folder's signature covers, from the files' SHA-256 digests.
+ * @param files Each path in the folder with its lowercase hex digest.
+ * @returns The message and the files it lists.
+ */
+export function addonSignatureMessage(files: Record<string, string>): SignatureMessage {
+	return engine.tool('addon_signature_message', JSON.stringify({ files }));
+}
+
+/**
+ * The `signature` file astral verifies before installing an addon.
+ * @param files The signed paths and digests.
+ * @param signature The base64 Ed25519 signature of the message.
+ * @returns The file's TOML.
+ */
+export function addonSignatureDocument(files: Record<string, string>, signature: string): string {
+	return engine.tool('addon_signature_document', JSON.stringify({ files, signature }));
+}
+
+/**
+ * A repository's index.toml with an addon added, or replaced when its id is already listed.
+ * @param change The current index (empty for a new repository), the section, the addon's manifest and its base path.
+ * @returns The new index.toml.
+ */
+export function catalogWithAddon(change: {
+	index: string;
+	section: string;
+	manifest: string;
+	base: string;
+}): string {
+	return engine.tool('catalog_with_addon', JSON.stringify(change));
+}

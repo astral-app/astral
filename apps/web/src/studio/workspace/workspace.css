@@ -161,3 +161,17 @@
 	display: grid;
 	pointer-events: none;
 }
+
+.ws-link-field {
+	display: block;
+	width: 100%;
+	box-sizing: border-box;
+	margin-top: 6px;
+	padding: 4px 8px;
+	font-family: var(--font-mono);
+	font-size: var(--pg-meta);
+	border-radius: 6px;
+	border: 1px solid color-mix(in srgb, var(--fg) 14%, transparent);
+	background: var(--wash);
+	color: var(--fg);
+}
