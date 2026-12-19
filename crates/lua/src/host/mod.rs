@@ -2411,7 +2411,10 @@ fn deliver_network_response(request: u64, result: &Value) {
     }
 
     response["headers"] = Value::Object(headers);
-    let body = response["body"].as_str().unwrap_or_default().to_owned();
+    let mut body = match response.get_mut("body").map(Value::take) {
+        Some(Value::String(body)) => body,
+        _ => String::new(),
+    };
 
     if body.len() <= 64 << 10
         && !crate::support::json_bounds::nests_too_deeply(body.as_bytes(), 64)
@@ -2425,7 +2428,7 @@ fn deliver_network_response(request: u64, result: &Value) {
     }
 
     if body.len() > 1 << 20 {
-        response["body"] = json!("");
+        body.clear();
         response["ok"] = json!(false);
         response["error"] = json!("response body exceeds 1 MiB");
     }
@@ -2434,7 +2437,10 @@ fn deliver_network_response(request: u64, result: &Value) {
         return;
     };
 
-    if !lua.push_json_protected(&response, 0) {
+    if lua.push_json_protected(&response, 0) {
+        lua.push_owned_bytes(body.into_bytes());
+        lua.set_field(-2, "body");
+    } else {
         let refused = json!({ "ok": false, "status": 0, "error": "response does not fit in the plugin's memory" });
         lua.push_json(&refused, 0);
     }
