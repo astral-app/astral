@@ -3,6 +3,7 @@ mod bytecode_cache;
 mod codecs;
 mod command_choices;
 mod crypto;
+mod crypto_library;
 mod error_boundary;
 mod fn_keyword;
 mod freeze;

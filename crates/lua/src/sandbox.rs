@@ -105,7 +105,7 @@ pub const PLUTO_LIBRARIES: [(&str, lua::CFunction); 10] = [
     ("base64", crate::codecs::open_base64),
     ("base32", crate::codecs::open_base32),
     ("base58", crate::codecs::open_base58),
-    ("crypto", lua::luaopen_crypto),
+    ("crypto", crate::codecs::crypto::open_crypto),
     ("url", lua::luaopen_url),
     ("xml", lua::luaopen_xml),
     ("bigint", lua::luaopen_bigint),
