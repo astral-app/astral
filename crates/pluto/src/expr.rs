@@ -670,6 +670,9 @@ impl Parser<'_> {
             funcdesc.params = (0..funcdesc.nparam as usize)
                 .map(|i| self.actvar[first + i].hint)
                 .collect();
+            funcdesc.pnames = (0..funcdesc.nparam as usize)
+                .map(|i| Some(self.actvar[first + i].name))
+                .collect();
         }
     }
 
@@ -810,6 +813,92 @@ impl Parser<'_> {
     }
 
     fn funcargs(&mut self, f: &mut ExpDesc) -> Result<()> {
+        self.funcargs_with(f, None)
+    }
+
+    fn skip_over_simpleexp_within_parenlist(&mut self) {
+        let mut parens = 0;
+        let mut curlys = 0;
+        while self.t.token != TK_EOS {
+            let token = self.t.token;
+            if token == ch(b'(') {
+                parens += 1;
+            } else if token == ch(b')') {
+                if parens == 0 && curlys == 0 {
+                    break;
+                }
+                parens -= 1;
+            } else if token == ch(b'{') {
+                curlys += 1;
+            } else if token == ch(b'}') {
+                curlys -= 1;
+            } else if token == ch(b',') && parens == 0 && curlys == 0 {
+                break;
+            }
+            self.next();
+        }
+    }
+
+    fn named_arguments(
+        &mut self,
+        args: &mut ExpDesc,
+        funcdesc: Option<&TypeDesc>,
+        positional: usize,
+    ) -> Result<()> {
+        let Some(funcdesc) = funcdesc else {
+            return Err(self.syntax_error(
+                "can't use named arguments here because the function was not found at parse-time",
+            ));
+        };
+        let slots = (funcdesc.nparam.max(0) as usize).saturating_sub(positional);
+        let mut positions = vec![None; slots];
+        loop {
+            let name = self.str_checkname(0)?;
+            let Some(index) = funcdesc
+                .pnames
+                .iter()
+                .take(funcdesc.nparam.max(0) as usize)
+                .position(|pname| *pname == Some(name))
+            else {
+                let message = format!(
+                    "function does not have a '{}' parameter",
+                    String::from_utf8_lossy(self.str_bytes(name))
+                );
+                return Err(self.syntax_error(&message));
+            };
+            if positional > index {
+                let message = format!(
+                    "'{}' parameter was already assigned to positionally",
+                    String::from_utf8_lossy(self.str_bytes(name))
+                );
+                return Err(self.syntax_error(&message));
+            }
+            self.checknext(ch(b'='))?;
+            positions[index - positional] = Some(self.getpos());
+            self.skip_over_simpleexp_within_parenlist();
+            if !self.testnext(ch(b',')) || self.t.token == ch(b')') {
+                break;
+            }
+        }
+        let resume = self.getpos();
+        for (index, position) in positions.into_iter().enumerate() {
+            if index != 0 {
+                self.exp2nextreg(args)?;
+            }
+            match position {
+                Some(position) => {
+                    self.setpos(position);
+                    let mut th = TypeHint::default();
+                    self.expr_propagate(args, &mut th)?;
+                }
+                None => *args = ExpDesc::new(ExpKind::Nil, 0),
+            }
+        }
+        self.setpos(resume);
+        Ok(())
+    }
+
+    fn funcargs_with(&mut self, f: &mut ExpDesc, funcdesc: Option<TypeDesc>) -> Result<()> {
         let mut args = ExpDesc::default();
         let line = self.line_number();
         match self.t.token {
@@ -818,7 +907,9 @@ impl Parser<'_> {
                 if self.t.token == ch(b')') {
                     args.k = ExpKind::Void;
                 } else {
+                    let mut positional = 0;
                     if !self.is_named_arg() {
+                        positional += 1;
                         let mut th = TypeHint::default();
                         self.expr_propagate(&mut args, &mut th)?;
                         while self.testnext(ch(b',')) {
@@ -831,13 +922,14 @@ impl Parser<'_> {
                             }
                             let mut th = TypeHint::default();
                             self.expr_propagate(&mut args, &mut th)?;
+                            positional += 1;
                         }
                     }
                     if self.t.token != ch(b')') {
                         if !self.is_named_arg() {
                             self.check_match(ch(b')'), ch(b'('), line)?;
                         }
-                        return Err(unsupported("named arguments"));
+                        self.named_arguments(&mut args, funcdesc.as_ref(), positional)?;
                     }
                     if args.k.has_multret() && args.k != ExpKind::SafeCall {
                         self.set_multret(&mut args)?;
@@ -1231,7 +1323,8 @@ impl Parser<'_> {
                     if flags & E_PIPERHS != 0 && t == ch(b'(') {
                         return Ok(());
                     }
-                    if let Some(funcdesc) = self.funcdesc_for(v)
+                    let funcdesc = self.funcdesc_for(v);
+                    if let Some(funcdesc) = &funcdesc
                         && let Some(prop) = prop.as_deref_mut()
                         && funcdesc.nret != TDN_NOINFO
                     {
@@ -1243,7 +1336,7 @@ impl Parser<'_> {
                         }
                     }
                     self.exp2nextreg(v)?;
-                    self.funcargs(v)?;
+                    self.funcargs_with(v, funcdesc)?;
                 }
                 TK_PIPE => {
                     if flags & (E_NO_CALL | E_PIPERHS) != 0 {
