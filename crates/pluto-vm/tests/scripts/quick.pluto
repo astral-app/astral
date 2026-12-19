@@ -1,0 +1,33 @@
+local text = "hello, world"
+print(text:sub(1), text:sub(3), text:sub(-5), text:sub(2, 4), text:sub(0), text:sub(5, 2), text:sub(-100, 100))
+print(text:sub(2.0, 4), string.sub(text, 1, -1) == text, #text:sub(13), string.len(text), string.len(""))
+print(pcall(string.sub, nil), pcall(string.len, 12))
+print(string.rep("ab", 3), string.rep("", 5), string.rep("x", 0), string.rep("x", -1), string.rep("ab", 3, "-"))
+print(string.rep(5, 2), (pcall(string.rep, "x")))
+local out = {}
+for word in ("one two  three"):gmatch("%a+") do out[#out + 1] = word end
+print(table.concat(out, ";"))
+out = {}
+for key, value in ("a=1, b=2, c=3"):gmatch("(%w+)=(%w+)") do out[#out + 1] = key .. ":" .. value end
+print(table.concat(out, " "))
+out = {}
+for position in ("abc"):gmatch("()") do out[#out + 1] = position end
+print(table.concat(out, " "))
+out = {}
+for empty in ("ab"):gmatch("x*") do out[#out + 1] = "[" .. empty .. "]" end
+print(table.concat(out))
+local step = ("x y"):gmatch("%a")
+print(step(), step(), step(), step())
+print(tostring(12), tostring(1.5), tostring(-0.0), tostring("s"), tostring(nil), tostring(true))
+local t = { 10, 20, nil, 40 }
+out = {}
+for index, value in ipairs(t) do out[#out + 1] = index .. "=" .. value end
+print(table.concat(out, " "))
+local proxy = setmetatable({}, { __index = function(_, index) if index <= 3 then return index * 2 end end })
+out = {}
+for index, value in ipairs(proxy) do out[#out + 1] = index .. "=" .. value end
+print(table.concat(out, " "))
+local keys = {}
+for key in next, { a = 1, b = 2, c = 3 } do keys[#keys + 1] = key end
+table.sort(keys)
+print(table.concat(keys, ","), next({}), pcall(next, {}, "missing"))

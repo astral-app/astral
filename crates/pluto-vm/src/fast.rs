@@ -1230,8 +1230,9 @@ fn op_forloop(
     pc: usize,
 ) -> usize {
     let a = arg_a(instruction);
+    let counter = register(regs, a);
     let (&Value::Int(count), &Value::Int(step), &Value::Int(index)) = (
-        &*register(regs, a),
+        &*counter,
         &*register(regs, a + 1),
         &*register(regs, a + 2),
     ) else {
@@ -1240,18 +1241,13 @@ fn op_forloop(
     if count as u64 == 0 {
         next!(vm, ctx, regs, code, length, pc + 1)
     }
-    register(regs, a).store(Value::Int((count as u64 - 1) as i64));
-    put!(
-        vm,
-        ctx,
-        regs,
-        code,
-        length,
-        a + 2,
-        Value::Int(index.wrapping_add(step)),
-        pc + 1 - arg_bx(instruction)
-    )
+    unsafe {
+        std::ptr::write(counter, Value::Int((count as u64 - 1) as i64));
+        std::ptr::write(register(regs, a + 2), Value::Int(index.wrapping_add(step)));
+    }
+    next!(vm, ctx, regs, code, length, pc + 1 - arg_bx(instruction))
 }
+
 
 fn op_call(
     vm: &mut Vm,

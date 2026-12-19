@@ -66,14 +66,14 @@ impl Drop for Userdata {
     }
 }
 
-pub type QuickFn = fn(&mut Vm, usize, usize) -> Result<usize, Error>;
+pub type QuickFn = dyn Fn(&mut Vm, usize, usize) -> Result<usize, Error>;
 
 pub const FALLBACK: usize = usize::MAX;
 
 pub struct Native {
     pub name: &'static str,
     pub call: Box<NativeFn>,
-    pub quick: Option<QuickFn>,
+    pub quick: Option<Box<QuickFn>>,
 }
 
 #[derive(Clone, Default)]
@@ -188,12 +188,12 @@ impl Value {
     pub fn native_with_quick(
         name: &'static str,
         call: impl Fn(&mut Vm, Vec<Value>) -> Result<Vec<Value>, Error> + 'static,
-        quick: QuickFn,
+        quick: impl Fn(&mut Vm, usize, usize) -> Result<usize, Error> + 'static,
     ) -> Value {
         Value::Native(Rc::new(Native {
             name,
             call: Box::new(call),
-            quick: Some(quick),
+            quick: Some(Box::new(quick)),
         }))
     }
 

@@ -1,0 +1,14 @@
+hello, world	llo, world	world	ell	hello, world		hello, world
+ell	true	0	12	0
+false	true	2
+ababab				ab-ab-ab
+55	false
+one;two;three
+a:1 b:2 c:3
+1 2 3 4
+[][][]
+x	y	nil
+12	1.5	-0.0	s	nil	true
+1=10 2=20
+1=2 2=4 3=6
+a,b,c	nil	false	invalid key to 'next'
