@@ -59,6 +59,7 @@ pub struct Parser<'s> {
     pub classes: Vec<crate::class::ClassData>,
     pub class_protected_fields: HashMap<Vec<u8>, std::collections::HashSet<Vec<u8>>>,
     pub glbn: StrId,
+    pub optimizer: Option<crate::optimize::Optimizer>,
 }
 
 impl<'s> Parser<'s> {
@@ -93,6 +94,7 @@ impl<'s> Parser<'s> {
             classes: Vec::new(),
             class_protected_fields: HashMap::new(),
             glbn,
+            optimizer: None,
         }
     }
 

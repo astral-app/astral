@@ -20,10 +20,11 @@ fn each_platform_keeps_only_its_branch() {
         ("ios", "liquid glass", "material"),
         ("android", "material", "liquid glass"),
     ] {
-        let code = astral_core::lua::platform_constants::with_defines(
+        let mut code = astral_core::lua::platform_constants::with_defines(
             folded(platform).as_bytes(),
             platform,
         );
+        code.extend_from_slice(b"return pick()\n");
         let bytecode = astral_tools::signing::compile_lua("=fold", &code).unwrap();
 
         let has = |text: &str| {

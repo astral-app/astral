@@ -35,6 +35,9 @@ path = "../../base"
 [dependencies.astral-discord]
 path = "../../discord"
 
+[dependencies.astral-pluto]
+path = "../../pluto"
+
 [[bin]]
 name = "rewrite"
 path = "fuzz_targets/rewrite.rs"
@@ -103,6 +106,13 @@ bench = false
 [[bin]]
 name = "settings_protobuf"
 path = "fuzz_targets/settings_protobuf.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pluto_compiler"
+path = "fuzz_targets/pluto_compiler.rs"
 test = false
 doc = false
 bench = false

@@ -5,6 +5,40 @@ use crate::flags::Flags;
 use crate::repo::{self, strings};
 
 const FUZZ_TOOLCHAIN: &str = "+nightly-2026-12-18";
+const SOURCE_SEEDS: [(&str, &[&str]); 1] = [(
+    "pluto_compiler",
+    &["vendor/pluto/testes", "packages/addons/plugins"],
+)];
+
+fn source_seeds(target: &str) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for (_, folders) in SOURCE_SEEDS.iter().filter(|(name, _)| *name == target) {
+        for folder in *folders {
+            collect_sources(
+                &repo::path(&folder.split('/').collect::<Vec<_>>()),
+                &mut found,
+            );
+        }
+    }
+    found
+}
+
+fn collect_sources(folder: &std::path::Path, found: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_sources(&path, found);
+        } else if path
+            .extension()
+            .is_some_and(|extension| extension == "lua" || extension == "pluto")
+        {
+            found.push(path);
+        }
+    }
+}
 
 pub fn fuzz(arguments: &[String]) -> Result<(), String> {
     let flags = Flags::new("fuzz")
@@ -28,6 +62,14 @@ pub fn fuzz(arguments: &[String]) -> Result<(), String> {
 
         if !destination.exists() {
             files::copy(&seed, &destination)?;
+        }
+    }
+
+    for (index, seed) in source_seeds(&target).iter().enumerate() {
+        let destination = corpus.join(format!("seed-{index}"));
+
+        if !destination.exists() {
+            files::copy(seed, &destination)?;
         }
     }
 

@@ -673,9 +673,28 @@ impl Parser<'_> {
         self.localstat(true)
     }
 
+    fn unused_local_function(&mut self, line: i32) -> Result<()> {
+        let mut closure = ExpDesc::default();
+        self.body(&mut closure, 0, line, None)?;
+        self.remove_last_instruction();
+        let fs = self.fs();
+        fs.np -= 1;
+        fs.freereg -= 1;
+        Ok(())
+    }
+
     fn localfunc(&mut self, exported: bool) -> Result<()> {
         let fvar = i32::from(self.fs_ref().nactvar);
         let name = self.str_checkname(N_OVERRIDABLE)?;
+        if !exported
+            && self
+                .optimizer
+                .as_ref()
+                .is_some_and(|optimizer| optimizer.is_unused(name))
+        {
+            let line = self.line_number();
+            return self.unused_local_function(line);
+        }
         self.new_localvar(name, None);
         self.adjust_local_vars(1);
         let mut funcdesc = crate::types::TypeDesc::default();
@@ -1089,6 +1108,16 @@ impl Parser<'_> {
             } else {
                 self.get_var_attribute(defkind)?
             };
+            let kind = if kind == VDKREG
+                && self
+                    .optimizer
+                    .as_ref()
+                    .is_some_and(|optimizer| optimizer.is_never_reassigned(vname))
+            {
+                RDKCONST
+            } else {
+                kind
+            };
             self.local_vardesc_mut(vidx).kind = kind;
             if kind == RDKTOCLOSE {
                 if toclose != -1 {
@@ -1385,6 +1414,7 @@ impl Parser<'_> {
         );
         fs.nups = 1;
         self.parse_prelude()?;
+        self.lastline = 1;
         self.statlist(None)?;
         self.check(TK_EOS)?;
         self.close_func()
