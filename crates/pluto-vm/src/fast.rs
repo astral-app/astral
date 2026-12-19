@@ -347,7 +347,7 @@ fn op_getfield(
     let Ok(table) = (unsafe { table.try_borrow_unguarded() }) else {
         return pc;
     };
-    if let Some((stored, value)) = table.entry(hint(ctx, pc).get() as usize)
+    if let Some((stored, value, _)) = table.entry(hint(ctx, pc).get() as usize)
         && same_string(stored, key)
         && !value.is_nil()
     {
@@ -490,7 +490,7 @@ fn op_setfield(
     let Ok(mut table) = table.try_borrow_mut() else {
         return pc;
     };
-    if let Some((stored, slot)) = table.entry_mut(hint(ctx, pc).get() as usize)
+    if let Some((stored, slot, _)) = table.entry_mut(hint(ctx, pc).get() as usize)
         && same_string(stored, key)
         && slot.is_scalar()
         && !slot.is_nil()

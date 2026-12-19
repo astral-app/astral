@@ -13,12 +13,13 @@ const OBJECT_SEED: u64 = 0x0B1E;
 pub struct Table {
     array: Vec<Value>,
     slots: HashTable<usize>,
-    entries: Vec<(Value, Value)>,
-    hashes: Vec<u64>,
+    entries: Vec<(Value, Value, u64)>,
     holes: usize,
     absent: Cell<u8>,
     pub meta: Option<TableRef>,
 }
+
+const SMALL_TABLE: usize = 8;
 
 pub(crate) const ABSENT_INDEX: u8 = 1;
 pub(crate) const ABSENT_NEWINDEX: u8 = 2;
@@ -97,17 +98,42 @@ impl Table {
     pub fn with_capacity(array: usize, hash: usize) -> Table {
         Table {
             array: Vec::with_capacity(array),
-            slots: HashTable::with_capacity(hash),
+            slots: if hash > SMALL_TABLE {
+                HashTable::with_capacity(hash)
+            } else {
+                HashTable::new()
+            },
             entries: Vec::with_capacity(hash),
-            hashes: Vec::with_capacity(hash),
             ..Table::default()
         }
     }
 
     fn slot(&self, key: &Value, hash: u64) -> Option<usize> {
+        if self.entries.len() <= SMALL_TABLE {
+            return self
+                .entries
+                .iter()
+                .position(|entry| entry.2 == hash && same_key(&entry.0, key));
+        }
+
         self.slots
             .find(hash, |&slot| same_key(&self.entries[slot].0, key))
             .copied()
+    }
+
+    fn index_slots(&mut self) {
+        self.slots.clear();
+
+        if self.entries.len() <= SMALL_TABLE {
+            return;
+        }
+
+        let entries = &self.entries;
+
+        for (slot, entry) in entries.iter().enumerate() {
+            self.slots
+                .insert_unique(entry.2, slot, |&existing| entries[existing].2);
+        }
     }
 
     pub fn get(&self, key: &Value) -> Value {
@@ -137,7 +163,7 @@ impl Table {
     fn hinted_slot(&self, key: &Value, hash: u64, hint: &Cell<u32>) -> Option<usize> {
         let guess = hint.get() as usize;
 
-        if let Some((stored, _)) = self.entries.get(guess)
+        if let Some((stored, _, _)) = self.entries.get(guess)
             && same_key(stored, key)
         {
             return Some(guess);
@@ -155,12 +181,12 @@ impl Table {
     }
 
     #[inline(always)]
-    pub(crate) fn entry(&self, slot: usize) -> Option<&(Value, Value)> {
+    pub(crate) fn entry(&self, slot: usize) -> Option<&(Value, Value, u64)> {
         self.entries.get(slot)
     }
 
     #[inline(always)]
-    pub(crate) fn entry_mut(&mut self, slot: usize) -> Option<&mut (Value, Value)> {
+    pub(crate) fn entry_mut(&mut self, slot: usize) -> Option<&mut (Value, Value, u64)> {
         self.absent.set(0);
         self.entries.get_mut(slot)
     }
@@ -301,11 +327,15 @@ impl Table {
                 }
 
                 let slot = self.entries.len();
-                let hashes = &self.hashes;
-                self.slots
-                    .insert_unique(hash, slot, |&existing| hashes[existing]);
-                self.entries.push((key, value));
-                self.hashes.push(hash);
+                self.entries.push((key, value, hash));
+
+                if slot == SMALL_TABLE {
+                    self.index_slots();
+                } else if slot > SMALL_TABLE {
+                    let entries = &self.entries;
+                    self.slots
+                        .insert_unique(hash, slot, |&existing| entries[existing].2);
+                }
             }
         }
     }
@@ -357,24 +387,9 @@ impl Table {
 
     fn compact(&mut self) {
         self.absent.set(0);
-        let mut hashes = std::mem::take(&mut self.hashes).into_iter();
-        let entries = std::mem::take(&mut self.entries);
+        self.entries.retain(|entry| !entry.1.is_nil());
 
-        for (entry, hash) in entries.into_iter().zip(&mut hashes) {
-            if !entry.1.is_nil() {
-                self.entries.push(entry);
-                self.hashes.push(hash);
-            }
-        }
-
-        self.slots.clear();
-        let hashes = &self.hashes;
-
-        for (slot, &hash) in hashes.iter().enumerate() {
-            self.slots
-                .insert_unique(hash, slot, |&existing| hashes[existing]);
-        }
-
+        self.index_slots();
         self.holes = 0;
     }
 
@@ -383,7 +398,7 @@ impl Table {
             visit(&Value::Int(index as i64 + 1), value);
         }
 
-        for (key, value) in &self.entries {
+        for (key, value, _) in &self.entries {
             visit(key, value);
         }
     }
@@ -433,14 +448,14 @@ impl Table {
 
         Ok(self.entries[start_entries.min(self.entries.len())..]
             .iter()
-            .find(|(_, value)| !value.is_nil())
-            .cloned())
+            .find(|(_, value, _)| !value.is_nil())
+            .map(|(key, value, _)| (key.clone(), value.clone())))
     }
 
     pub fn values(&self) -> impl Iterator<Item = &Value> {
         self.array
             .iter()
-            .chain(self.entries.iter().map(|(_, value)| value))
+            .chain(self.entries.iter().map(|(_, value, _)| value))
             .filter(|value| !value.is_nil())
     }
 }
