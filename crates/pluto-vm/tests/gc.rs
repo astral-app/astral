@@ -141,3 +141,24 @@ print(seen[1], seen[2], seen[3], seen[4] == print)
 
     assert_eq!(output, "nil\tnil\tnil\ttrue\n");
 }
+
+#[test]
+fn called_functions_are_released_after_quick_returns() {
+    let output = run(r##"
+local seen = setmetatable({}, { __mode = "v" })
+do
+    local iterator = function(_, index) if index < 3 then return index + 1 end end
+    local variadic = function(...) return select("#", ...) end
+    local callable = setmetatable({}, { __call = function(_, value) return value end })
+    seen[1], seen[2], seen[3] = iterator, variadic, callable
+    local total = 0
+    for index in iterator, nil, 0 do total = total + index end
+    total = total + variadic(1, 2, 3) + callable(4)
+    print(total)
+end
+collectgarbage()
+print(seen[1], seen[2], seen[3])
+"##);
+
+    assert_eq!(output, "13\nnil\tnil\tnil\n");
+}
