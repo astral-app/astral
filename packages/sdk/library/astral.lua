@@ -943,22 +943,32 @@ function astral.plugins.expose(spec, methods) end
 function astral.plugins.use(spec) end
 
 astral.time = {}
+---@class astral.IsoOptions
+---@field local_time? boolean
 ---Milliseconds since the Unix epoch.
 ---@return integer
 function astral.time.now_ms() end
 ---@param delay_ms integer
 ---@param callback fun()
----@return integer timer
+---@return integer
 function astral.time.after(delay_ms, callback) end
 ---@param interval_ms integer
 ---@param callback fun()
----@return integer timer
+---@return integer
 function astral.time.every(interval_ms, callback) end
 ---Runs callback once no plugin code has run for a quarter second, or at deadline_ms (default 5000) at the latest.
 ---@param callback fun()
 ---@param deadline_ms? integer
----@return integer timer
+---@return integer
 function astral.time.idle(callback, deadline_ms) end
+---Formats a time, or now, as "YYYY-MM-DD HH:MM UTC", or in the device's time zone without the suffix with `{ local_time = true }`.
+---@param milliseconds? integer
+---@param options? astral.IsoOptions
+---@return string
+function astral.time.iso(milliseconds, options) end
+---@param timer integer
+function astral.time.cancel(timer) end
+
 astral.base64 = {}
 ---Encodes bytes as standard base64.
 ---@param text string
@@ -1059,13 +1069,6 @@ function astral.snowflake.is_valid(id) end
 ---@param right string
 ---@return integer?
 function astral.snowflake.compare(left, right) end
----Formats a time, or now, as "YYYY-MM-DD HH:MM UTC", or in the device's time zone without the suffix with `{ local_time = true }`.
----@param milliseconds? integer
----@param options? { local_time: boolean? }
----@return string
-function astral.time.iso(milliseconds, options) end
----@param timer integer
-function astral.time.cancel(timer) end
 
 ---Runs `func` as a task that can pause on `astral.await` and `astral.sleep`; returns its coroutine. API 0.1.21.
 ---@param func fun(...)
@@ -2250,7 +2253,7 @@ astral.storage = {}
 ---@return astral.StorageValue?
 function astral.storage.get(key, fallback) end
 ---@param key string
----@param value astral.StorageValue?
+---@param value? astral.StorageValue
 function astral.storage.set(key, value) end
 ---@param key string
 function astral.storage.remove(key) end
@@ -2264,7 +2267,7 @@ astral.storage.account = {}
 function astral.storage.account.get(key, fallback) end
 ---Stores a value for the signed-in account only; it counts toward the plugin's storage limit. API 0.5.0.
 ---@param key string
----@param value astral.StorageValue?
+---@param value? astral.StorageValue
 function astral.storage.account.set(key, value) end
 ---@param key string
 function astral.storage.account.remove(key) end

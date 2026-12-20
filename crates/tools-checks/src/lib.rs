@@ -30,6 +30,7 @@ pub mod phoenix_props;
 pub mod plugin_tests;
 pub mod pluto;
 pub mod previous_versions;
+pub mod sdk_wit;
 pub mod site_addons;
 pub mod studio_screens;
 pub use astral_tools_build::releases;
