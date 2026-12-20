@@ -88,12 +88,32 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
+      - name: Reuse the compat scan of this build
+        id: reuse
+        run: |
+          set -euo pipefail
+          changed=$(gh api "repos/$GITHUB_REPOSITORY/commits?sha=main&path=crates&per_page=1" --jq '.[0].commit.committer.date // ""')
+          reused=false
+          for run in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow discord-compat.yml --status success --limit 20 --json databaseId,createdAt --jq ".[] | select(.createdAt > \"$changed\") | .databaseId"); do
+            rm -rf reused
+            gh run download "$run" --repo "$GITHUB_REPOSITORY" --name compat-beta --dir reused 2>/dev/null || continue
+            scanned=$(sed -n 's/^build = "\(.*\)"$/\1/p' reused/compat.toml)
+            if [ "$scanned" = "$BUILD" ]; then
+              echo "Discord $BUILD passed the compat scan in run $run, after the last change to crates; pinning without a rescan" >> "$GITHUB_STEP_SUMMARY"
+              reused=true
+              break
+            fi
+          done
+          echo "reused=$reused" >> "$GITHUB_OUTPUT"
+
       - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6
+        if: steps.reuse.outputs.reused != 'true'
         with:
           version: "1.31.0"
           backend: local
 
       - name: Build the astral CLI
+        if: steps.reuse.outputs.reused != 'true'
         run: |
           mbx build --quiet -p astral-tools
           echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
@@ -110,6 +130,7 @@ jobs:
           timeout-seconds: "3300"
 
       - name: Restore the previous beta scan
+        if: steps.reuse.outputs.reused != 'true'
         run: |
           set -euo pipefail
           for run in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow discord-compat.yml --status success --limit 20 --json databaseId --jq '.[].databaseId'); do
@@ -121,6 +142,7 @@ jobs:
 
       - name: Scan for breakage
         id: scan
+        if: steps.reuse.outputs.reused != 'true'
         run: |
           set +e
           astral compat --ipa discord.ipa --channel beta --baseline baseline/compat.toml --results compat.toml --report report.md
@@ -134,7 +156,7 @@ jobs:
           fi
 
       - name: Pin it for the next release
-        if: steps.scan.outputs.outcome == 'supported'
+        if: steps.reuse.outputs.reused == 'true' || steps.scan.outputs.outcome == 'supported'
         env:
           ARTIFACT: ${{ steps.ipa.outputs.artifact-id }}
         run: |
