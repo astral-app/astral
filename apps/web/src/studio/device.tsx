@@ -1,5 +1,7 @@
 import { For, Show, createEffect, createSignal, onSettled } from 'solid-js';
 import { hudShown, setHudShown } from './sim/perf-hud';
+import { ThemeVersions } from './builders/theme-versions';
+import type { Version } from './workspace/history';
 
 import { Segmented, Tooltip } from '~/ui';
 import { RestartIcon } from '~/ui/icons';
@@ -18,7 +20,14 @@ import { frameSize, type PhoneSize } from './phone-size';
 import { KEYS } from './keys';
 import type { Buzz } from './phone-control';
 
-type DeviceProps = { session: Session; studio: Studio; popOut: () => void; tryOnPhone: () => void };
+type DeviceProps = {
+	session: Session;
+	studio: Studio;
+	popOut: () => void;
+	tryOnPhone: () => void;
+	versions: Version[];
+	restoreVersion: (source: string) => void;
+};
 
 // Below this the phone's text stops being readable; the column scrolls instead.
 const APP_THEME_LABELS: Record<AppTheme, string> = {
@@ -232,6 +241,9 @@ export function Device(props: DeviceProps) {
 				>
 					Performance
 				</button>
+				<Show when={props.studio.mode === 'theme'}>
+					<ThemeVersions versions={props.versions} restore={props.restoreVersion} />
+				</Show>
 				<Show when={props.studio.mode === 'theme'}>
 					<button
 						type='button'
