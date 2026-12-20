@@ -152,6 +152,7 @@ local Event = {
 	SoundPlay = "sound.play",
 	ShareReceive = "share.receive",
 	BackgroundRefresh = "background.refresh",
+	SheetChange = "sheet.change",
 }
 
 ---@enum astral.SheetItemType
@@ -1744,6 +1745,7 @@ astral.events = {}
 ---`astral.Event.ShareReceive` (needs `share.receive`, API 0.2.0) gets `{ text?, subject?, files }` when something is shared to Discord; each file has `name`, `type`, `size` and, up to 8 MB, `data_base64`. Returning `true` takes the share, so Discord skips its own share screen.
 ---`astral.Event.ComposerChange` (needs `ui.composer`, API 0.2.0) gets `{ text, channel_id, guild_id? }` each time the chat input's text changes, so a plugin can show its own suggestions with `astral.ui.insert` and complete them with `astral.ui.insert_text(text, { replace = true })`.
 ---`astral.Event.AccountSwitch` (needs `events.lifecycle`, API 0.5.0) gets `{ user_id, previous_user_id }` when Discord signs in as a different account; `astral.storage.account` then reads the new account's values.
+---`astral.Event.SheetChange` (needs `ui.navigate`, API 0.7.0) gets `{ state = "open"|"close", node, id }` when Discord opens or closes a sheet or modal; `id` is the first element ID inside it, such as `user-profile-sheet`. Call `astral.ui.dismiss()` from it to close what just opened.
 ---`astral.Event.ScreenChange` (needs `events.lifecycle`, API 0.1.43) fires when the device folds or unfolds, and on Android when the window resizes. It can fire more than once for one change.
 ---@param event astral.Event
 ---@param callback fun(event: any): any

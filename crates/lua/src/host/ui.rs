@@ -2393,9 +2393,10 @@ pub const fn event_permission(event: Event) -> Capability {
         Event::StickerPick | Event::EmojiPick | Event::GifPick | Event::ComposerChange => {
             Capability::UiComposer
         }
-        Event::LinkOpen | Event::PictureInPictureStart | Event::PictureInPictureStop => {
-            Capability::UiNavigate
-        }
+        Event::LinkOpen
+        | Event::PictureInPictureStart
+        | Event::PictureInPictureStop
+        | Event::SheetChange => Capability::UiNavigate,
         Event::AudioPlayback | Event::SoundPlay => Capability::Audio,
         Event::VoiceState | Event::VoiceSpeaking => Capability::DiscordVoice,
         Event::ShareReceive => Capability::ShareReceive,

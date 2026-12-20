@@ -269,6 +269,24 @@ unsafe extern "C" fn messages_ahead(channel: u64, anchor: u64, older: bool, coun
     });
 }
 
+fn sheet_changed(change: crate::wire::sheets::SheetChange) {
+    use crate::lua::host::events;
+
+    if overlays::owns(change.node) || !events::subscribed(Event::SheetChange) {
+        return;
+    }
+
+    let payload = json!({
+        "state": if change.opened { "open" } else { "close" },
+        "node": change.node,
+        "id": change.identifier,
+    });
+
+    crate::support::executor::spawn(move || {
+        events::emit_payload(Event::SheetChange, &payload);
+    });
+}
+
 unsafe extern "C" fn composer_changed(channel: u64, text: *const u8, length: usize) {
     use crate::lua::host::events;
 
@@ -298,6 +316,7 @@ pub fn install_decorators() {
     wire::image_rewrite::astral_wire_set_image_rewriter(Some(nodes::astral_lua_image_rewrite));
     wire::host_calls::astral_host_calls_set_image_rewriter(Some(nodes::astral_lua_image_rewrite));
     wire::host_calls::astral_host_calls_set_link_handler(Some(open_link));
+    wire::sheets::on_sheet_change(sheet_changed);
     wire::client_switch::on_refused(classic_client::refused);
     wire::discord_sounds::astral_discord_sounds_set_filter(Some(silence_discord_sound));
     wire::message_text::astral_wire_set_span_transformer(Some(spans::astral_lua_span_transform));

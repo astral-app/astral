@@ -1,3 +1,4 @@
+"0.7.0" = ["astral.Event.SheetChange"]
 "0.6.0" = ["astral.ui.animate"]
 "0.5.0" = [
 	"astral.data.copy",
