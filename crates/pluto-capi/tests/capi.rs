@@ -38,6 +38,14 @@ unsafe extern "C" {
     fn lua_copy(state: *mut LuaState, from: c_int, to: c_int);
     fn lua_gettop(state: *mut LuaState) -> c_int;
     fn lua_error(state: *mut LuaState) -> c_int;
+    fn lua_tothread(state: *mut LuaState, index: c_int) -> *mut LuaState;
+    fn lua_isyieldable(state: *mut LuaState) -> c_int;
+    fn lua_yieldk(
+        state: *mut LuaState,
+        results: c_int,
+        context: isize,
+        continuation: *const c_void,
+    ) -> c_int;
     fn lua_newuserdatauv(state: *mut LuaState, size: usize, user_values: c_int) -> *mut c_void;
     fn luaL_newmetatable(state: *mut LuaState, name: *const c_char) -> c_int;
     fn lua_setmetatable(state: *mut LuaState, index: c_int) -> c_int;
@@ -138,6 +146,30 @@ fn c_closures_keep_their_upvalues() {
     assert_eq!(
         run(state, "count(1); count(2); return tostring(count(3))"),
         Ok("16".to_owned())
+    );
+    unsafe { lua_close(state) };
+}
+
+unsafe extern "C" fn yield_from_c(state: *mut LuaState) -> c_int {
+    unsafe { lua_yieldk(state, 0, 0, core::ptr::null()) }
+}
+
+#[test]
+fn states_are_never_yieldable_threads() {
+    let state = unsafe { luaL_newstate() };
+    assert_eq!(unsafe { lua_isyieldable(state) }, 0);
+    assert!(run(state, "return coroutine.create(function() end)").is_ok());
+    assert!(unsafe { lua_tothread(state, -1) }.is_null());
+    unsafe {
+        lua_pushcclosure(state, yield_from_c, 0);
+        lua_setglobal(state, c"yield_from_c".as_ptr());
+    }
+    assert_eq!(
+        run(
+            state,
+            "local ok, message = pcall(yield_from_c); return message"
+        ),
+        Ok("attempt to yield from outside a coroutine".to_owned())
     );
     unsafe { lua_close(state) };
 }

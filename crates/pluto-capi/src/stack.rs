@@ -718,6 +718,27 @@ pub unsafe extern "C" fn lua_error(pointer: *mut LuaState) -> c_int {
 }
 
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn lua_tothread(_: *mut LuaState, _: c_int) -> *mut LuaState {
+    core::ptr::null_mut()
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lua_isyieldable(_: *mut LuaState) -> c_int {
+    0
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lua_yieldk(
+    pointer: *mut LuaState,
+    _: c_int,
+    _: isize,
+    _: *const c_void,
+) -> c_int {
+    state(pointer).pending = Some(Value::str("attempt to yield from outside a coroutine"));
+    0
+}
+
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn luaL_loadbufferx(
     pointer: *mut LuaState,
     buffer: *const c_char,
