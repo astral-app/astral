@@ -11,6 +11,8 @@ import { edit } from '~/studio/builders/editable';
 import { tokenNamed } from '~/studio/colors';
 import { pickedColours } from '~/studio/sim/colour-pick';
 import { setPickingColours } from '~/studio/sim/inspecting';
+import { setPackFamily } from '~/studio/sim/label-runs';
+import { PREVIEW_FAMILY } from '~/studio/builders/font-pack';
 import { PhoenixInspector } from '~/studio/sim/phoenix-inspector';
 import { PhoneScreen } from '~/studio/sim/phone-screen';
 import { StatusBar } from '~/studio/sim/status-bar';
@@ -67,6 +69,13 @@ function grown(radii: string, by: number): string {
 export function Phone(props: PhoneProps) {
 	const [swipe, setSwipe] = createSignal<Swipe>();
 	const isAndroid = () => props.session.platform === 'android';
+
+	createEffect(
+		() => (props.studio.fontRules ? PREVIEW_FAMILY : undefined),
+		(family) => {
+			setPackFamily(family);
+		},
+	);
 
 	createEffect(
 		() => props.studio.mode === 'theme',

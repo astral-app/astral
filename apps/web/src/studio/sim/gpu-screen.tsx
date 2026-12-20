@@ -16,6 +16,7 @@ import { createGpuPainter, type GpuPainter } from './gpu-painter';
 import { GpuTargets } from './gpu-targets';
 import { GpuVideos } from './gpu-videos';
 import { inspecting, pickingColours } from './inspecting';
+import { packFamily } from './label-runs';
 import { createPageGlide } from './page-glide';
 import { createWheelGlide } from './wheel-glide';
 import { fadedNode, withFaded } from './pressed-node';
@@ -119,6 +120,7 @@ export function GpuScreen(props: GpuScreenProps) {
 				props.frames,
 				fadedNode(),
 				inspecting() || pickingColours(),
+				packFamily(),
 			] as const,
 		([scene, tree, frames, faded, inspected]) => {
 			const screen = frames[''];

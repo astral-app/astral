@@ -1,7 +1,7 @@
 import type { DrawLabel, DrawRun, PhoenixFrame } from '~/studio/engine/preview';
 import { engine } from '~/studio/engine/engine';
 
-import { lineStart } from './label-runs';
+import { lineStart, packFamily } from './label-runs';
 import { screenDirection } from './direction';
 import { wrapRuns } from './text-layout';
 
@@ -23,7 +23,14 @@ type GlyphField = {
 	field: number[];
 };
 
-type Slot = { uv: PhoenixFrame; left: number; top: number; width: number; height: number; em: number };
+type Slot = {
+	uv: PhoenixFrame;
+	left: number;
+	top: number;
+	width: number;
+	height: number;
+	em: number;
+};
 
 const EMPTY: Slot = { uv: [0, 0, 0, 0], left: 0, top: 0, width: 0, height: 0, em: 1 };
 
@@ -106,7 +113,10 @@ export function createGlyphAtlas(
 
 			shaped.set(
 				key,
-				engine.tool<ShapedPiece | null>('text_glyphs', JSON.stringify({ text, weight, italic, size })),
+				engine.tool<ShapedPiece | null>(
+					'text_glyphs',
+					JSON.stringify({ text, weight, italic, size }),
+				),
 			);
 		}
 
@@ -172,7 +182,7 @@ export function createGlyphAtlas(
 	}
 
 	function layout(label: DrawLabel, [left, top, width]: PhoenixFrame): PlacedGlyph[] | undefined {
-		if (screenDirection() === 'rtl' || !label.runs.every(isPlain)) {
+		if (packFamily() || screenDirection() === 'rtl' || !label.runs.every(isPlain)) {
 			return undefined;
 		}
 
