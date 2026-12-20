@@ -1,7 +1,7 @@
 use crate::opcodes::{
     OFFSET_SJ, OP_CALL, OP_CLOSURE, OP_EQ, OP_EQK, OP_EXTRAARG, OP_FORLOOP, OP_FORPREP,
-    OP_GETTABUP, OP_GETUPVAL, OP_JMP, OP_LOADK, OP_LOADKX, OP_MMBINK, OP_RETURN, OP_RETURN0,
-    OP_RETURN1, OP_SETTABUP, OP_SETUPVAL, OP_TAILCALL, OP_TESTSET, OP_TFORCALL, OP_TFORLOOP,
+    OP_ADDI, OP_GETTABUP, OP_GETUPVAL, OP_JMP, OP_LFALSESKIP, OP_LOADK, OP_LOADKX, OP_MMBINK,
+    OP_NEWTABLE, OP_RETURN, OP_RETURN0, OP_RETURN1, OP_MMBIN, OP_SETLIST, OP_SETTABUP, OP_SETUPVAL, OP_TAILCALL, OP_TESTSET, OP_TFORCALL, OP_TFORLOOP,
     OP_TFORPREP, POS_A, POS_B, POS_BX, POS_C, POS_K, SIZE_OP,
 };
 
@@ -292,6 +292,12 @@ fn is_test(op: u32) -> bool {
     (OP_EQ..=OP_TESTSET).contains(&op)
 }
 
+fn skips_next(op: u32) -> bool {
+    is_test(op)
+        || (OP_ADDI..OP_MMBIN).contains(&op)
+        || matches!(op, OP_LFALSESKIP | OP_LOADKX | OP_NEWTABLE | OP_SETLIST)
+}
+
 fn is_return(op: u32) -> bool {
     matches!(op, OP_RETURN | OP_RETURN0 | OP_RETURN1 | OP_TAILCALL)
 }
@@ -359,6 +365,9 @@ fn check_instruction(function: &Function, pc: usize, instruction: u32) -> Result
     }
     if is_test(op) && next != Some(OP_JMP) {
         return fail("test is not followed by a jump");
+    }
+    if skips_next(op) && pc + 2 >= code.len() {
+        return fail("instruction skips past the end of the code");
     }
     match op {
         OP_LOADK => constant(function, bx, None)?,

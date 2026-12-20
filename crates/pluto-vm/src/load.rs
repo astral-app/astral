@@ -35,6 +35,7 @@ pub struct Proto {
     pub params: usize,
     pub flag: u8,
     pub max_stack: usize,
+    pub quick_size: usize,
     pub code: Vec<u32>,
     pub slot_hints: Box<[std::cell::Cell<u32>]>,
     pub constants: Vec<Value>,
@@ -350,6 +351,7 @@ impl Reader<'_> {
             params,
             flag,
             max_stack,
+            quick_size: quick_frame_size(flag, max_stack),
             slot_hints: (0..code.len())
                 .map(|_| std::cell::Cell::new(u32::MAX))
                 .collect(),
@@ -367,6 +369,13 @@ impl Reader<'_> {
             chunk: None,
         })
     }
+}
+
+fn quick_frame_size(flag: u8, max_stack: usize) -> usize {
+    if flag & (PF_VAHID | PF_VATAB) != 0 {
+        return usize::MAX / 2;
+    }
+    max_stack.max(crate::vm::REGISTER_REACH) + 1
 }
 
 pub fn load(bytes: &[u8], interner: &mut Interner) -> Result<Rc<Proto>, String> {

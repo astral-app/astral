@@ -7,6 +7,7 @@ mod gc;
 mod load;
 mod mathlib;
 mod op;
+mod packed;
 mod packlib;
 mod pattern;
 mod stack;

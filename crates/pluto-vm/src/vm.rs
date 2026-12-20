@@ -10,7 +10,7 @@ use crate::value::{
     Closure, FALLBACK, QuickFn, TableRef, Upvalue, Value, float_to_int, format_float, number_text,
 };
 
-const REGISTER_REACH: usize = 260;
+pub(crate) const REGISTER_REACH: usize = 260;
 const MAX_FRAMES: usize = 200_000;
 const MAX_NATIVE_DEPTH: usize = 180;
 const MAX_STACK: usize = 8_000_000;
@@ -873,32 +873,28 @@ impl Vm {
     ) -> Result<(), Rc<Closure>> {
         let proto = &callee.proto;
         let base = function_slot + 1;
-        let size = base + proto.max_stack.max(count).max(REGISTER_REACH) + 1;
+        let size = base + proto.quick_size;
+        let depth = self.frames.len();
 
-        if proto.flag & (crate::load::PF_VAHID | PF_VATAB) != 0
-            || self.frames.len() + 1 >= MAX_FRAMES
-            || self.frames.len() == self.frames.capacity()
-            || self.stack.len() < size
-        {
+        if count > u8::MAX as usize || depth == 0 || depth == self.frames.capacity() || self.stack.len() < size {
             return Err(callee);
         }
 
-        for index in base + count.min(proto.params)..base + proto.params {
-            let slot = &mut self.stack[index];
+        if count < proto.params {
+            for index in base + count..base + proto.params {
+                let slot = &mut self.stack[index];
 
-            if !slot.is_scalar() {
-                return Err(callee);
+                if !slot.is_scalar() {
+                    return Err(callee);
+                }
+
+                unsafe { std::ptr::write(slot, Value::Nil) };
             }
-
-            unsafe { std::ptr::write(slot, Value::Nil) };
-        }
-
-        if let Some(frame) = self.frames.last_mut() {
-            frame.pc = caller_pc;
         }
 
         unsafe {
-            let length = self.frames.len();
+            let length = depth;
+            (*self.frames.as_mut_ptr().add(length - 1)).pc = caller_pc;
             std::ptr::write(
                 self.frames.as_mut_ptr().add(length),
                 Frame {
@@ -964,6 +960,11 @@ impl Vm {
             }
 
             self.stack[base + params] = Value::Table(table);
+        }
+
+        if self.frames.len() == self.frames.capacity() {
+            let grown = (self.frames.capacity() * 2).clamp(8, MAX_FRAMES);
+            self.frames.reserve_exact(grown - self.frames.len());
         }
 
         self.frames.push(Frame::with(
@@ -2992,7 +2993,7 @@ impl Vm {
                                         .any(|window| window == &needle[..])
                             }
                             (_, Value::Table(table)) => {
-                                let values: Vec<Value> = table.borrow().values().cloned().collect();
+                                let values: Vec<Value> = table.borrow().values().collect();
                                 let mut found = false;
 
                                 for value in &values {
@@ -3055,20 +3056,14 @@ impl Vm {
 
     #[inline(always)]
     pub(crate) fn return_quickly(&mut self, stop: usize, at: usize, has_value: bool) -> bool {
-        let Some(frame) = self.frames.last() else {
+        let depth = self.frames.len();
+        if depth <= stop + 1 {
             return false;
-        };
+        }
+        let frame = unsafe { self.frames.get_unchecked(depth - 1) };
 
-        let produced = usize::from(has_value);
-        let count = if frame.wanted < 0 {
-            produced
-        } else {
-            frame.wanted as usize
-        };
-
-        if frame.extra.is_some()
-            || self.frames.len() <= stop + 1
-            || count > 1
+        if frame.wanted > 1
+            || frame.extra.is_some()
             || Rc::strong_count(&frame.closure) < 2
             || self.open_top > frame.base
         {
@@ -3076,6 +3071,11 @@ impl Vm {
         }
 
         let (ret, wanted) = (frame.ret, frame.wanted);
+        let count = if wanted < 0 {
+            usize::from(has_value)
+        } else {
+            wanted as usize
+        };
 
         let closure = unsafe {
             let length = self.frames.len() - 1;
