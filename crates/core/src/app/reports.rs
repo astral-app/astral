@@ -81,6 +81,17 @@ pub fn open_trace(state: &str, now: i64) -> OpenedSession {
     OpenedSession((found != 0).then_some(adopted))
 }
 
+fn turn_off_blamed(identifier: &str) {
+    if identifier.is_empty() || !lua_host::turn_off_after_crash(identifier) {
+        return;
+    }
+
+    crate::plugins::crash_holds::hold(identifier);
+    host::log(&format!(
+        "Turned off {identifier} after Discord closed while it was running"
+    ));
+}
+
 pub fn record_unexpected_exit(opened: OpenedSession) {
     let Some(session) = opened
         .0
@@ -88,6 +99,8 @@ pub fn record_unexpected_exit(opened: OpenedSession) {
     else {
         return;
     };
+
+    turn_off_blamed(&session.active);
 
     crate::diagnostics::reports::unexpected_exit(
         &session.active,
@@ -226,6 +239,10 @@ pub fn record_process_exit(
         }
         _ => (String::new(), String::new(), None),
     };
+
+    if kind == "crash" {
+        turn_off_blamed(&active);
+    }
 
     crate::diagnostics::reports::process_exit(
         kind,
