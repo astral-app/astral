@@ -2654,7 +2654,10 @@ fn press_labels(work: &Path) {
         last(&presses),
         Some(json!(["navigation.messages", false, 1.0, "Favorites"]))
     );
-    eval("astral.presser", "astral.ui.press('you_bar_profile_button')");
+    eval(
+        "astral.presser",
+        "astral.ui.press('you_bar_profile_button')",
+    );
     assert_eq!(
         last(&presses),
         Some(json!(["you_bar_profile_button", false, 0.0, ""]))

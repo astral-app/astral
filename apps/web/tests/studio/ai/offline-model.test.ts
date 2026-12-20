@@ -47,16 +47,16 @@ describe('offline assistant', () => {
 		const prompt = offlinePrompt(
 			'why does my toast not show?',
 			'astral.toasts.success(title, options)',
-			'astral.toasts.sucess("hi")',
+			'astral.toasts.succeed("hi")',
 			[
-				{ line: 1, severity: 'error', message: 'astral.toasts.sucess is not in the API' },
+				{ line: 1, severity: 'error', message: 'astral.toasts.succeed is not in the API' },
 				{ line: 1, severity: 'info', message: 'a hint' },
 			],
 		);
 
 		expect(prompt).toContain('astral.toasts.success(title, options)');
-		expect(prompt).toContain('astral.toasts.sucess("hi")');
-		expect(prompt).toContain('line 1: astral.toasts.sucess is not in the API');
+		expect(prompt).toContain('astral.toasts.succeed("hi")');
+		expect(prompt).toContain('line 1: astral.toasts.succeed is not in the API');
 		expect(prompt).not.toContain('a hint');
 		expect(prompt.endsWith('Question: why does my toast not show?')).toBe(true);
 	});
