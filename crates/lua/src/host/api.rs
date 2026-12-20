@@ -480,6 +480,12 @@ fn read_stored(lua: &mut Lua, stored: &str) -> Outcome {
     Ok(1)
 }
 
+fn declared_storage_limit(lua: &Lua) -> Option<usize> {
+    unsafe { super::plugin_of(lua.as_ptr()).as_ref() }?
+        .package
+        .storage_limit
+}
+
 fn write_stored(lua: &mut Lua, stored: &str, key: &str, function: &str) -> Outcome {
     let storage = available_storage(lua)?;
 
@@ -490,12 +496,13 @@ fn write_stored(lua: &mut Lua, stored: &str, key: &str, function: &str) -> Outco
     };
 
     let plugin = identifier(lua);
+    let limit = declared_storage_limit(lua).unwrap_or(STORAGE_LIMIT);
 
-    match storage.set(&plugin, stored, &value) {
+    match storage.set_within(&plugin, stored, &value, limit) {
         plugin_storage::SAVED | plugin_storage::REMOVED => Ok(0),
         plugin_storage::OVER_LIMIT => Err(format!(
             "astral.storage: {plugin} would exceed {} KB",
-            STORAGE_LIMIT >> 10
+            limit.min(STORAGE_LIMIT) >> 10
         )),
         _ => Err(format!("{function}: could not save '{key}'")),
     }

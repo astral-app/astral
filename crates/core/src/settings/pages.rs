@@ -1241,6 +1241,7 @@ fn plugin_page(identifier: &str) -> Page {
         .filter_map(Value::as_str)
         .map(str::to_owned)
         .collect();
+    let storage_kb = plugin.get("storageKb").and_then(Value::as_u64);
     let revoked_permissions = array(&plugin, "revokedPermissions");
     let mut permissions: Vec<Row> = array(&plugin, "permissions")
         .iter()
@@ -1264,6 +1265,10 @@ fn plugin_page(identifier: &str) -> Page {
 
             if permission == "network" && !network_hosts.is_empty() {
                 permission_row.subtitle(network_hosts.join(", "))
+            } else if let Some(kilobytes) = storage_kb.filter(|_| permission == "storage") {
+                permission_row.subtitle(
+                    tr("ASTRAL_PERMISSION_STORAGE_LIMIT").replace("{kb}", &kilobytes.to_string()),
+                )
             } else {
                 permission_row
             }

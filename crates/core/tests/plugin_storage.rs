@@ -139,3 +139,34 @@ fn copying_keeps_values_the_new_plugin_already_has() {
     assert_eq!(storage.get("astral.new", "count"), Some(json!(9)));
     assert_eq!(storage.get("astral.old", "theme"), Some(json!("dark")));
 }
+
+#[test]
+fn a_declared_limit_below_the_global_one_is_enforced() {
+    let storage = Storage::open(&scratch("declared"), 512 << 10);
+    let value = json!("x".repeat(3000));
+
+    assert_eq!(storage.set_within("small", "a", &value, 1 << 10), OVER_LIMIT);
+    assert_eq!(storage.set_within("small", "a", &value, 4 << 10), SAVED);
+    assert_eq!(storage.set_within("small", "b", &value, 4 << 10), OVER_LIMIT);
+}
+
+#[test]
+fn a_declared_limit_never_raises_the_global_one() {
+    let storage = Storage::open(&scratch("raise"), 1 << 10);
+    let value = json!("x".repeat(2000));
+
+    assert_eq!(storage.set_within("big", "a", &value, 64 << 10), OVER_LIMIT);
+}
+
+#[test]
+fn the_manifest_declares_storage_in_kilobytes() {
+    use astral_core::lua::plugins::package::storage_limit_of;
+
+    let declared: toml::Table = toml::from_str("storage_kb = 64").unwrap();
+    let zero: toml::Table = toml::from_str("storage_kb = 0").unwrap();
+    let missing: toml::Table = toml::from_str("name = \"x\"").unwrap();
+
+    assert_eq!(storage_limit_of(&declared), Some(64 << 10));
+    assert_eq!(storage_limit_of(&zero), None);
+    assert_eq!(storage_limit_of(&missing), None);
+}
