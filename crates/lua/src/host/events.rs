@@ -848,15 +848,16 @@ pub fn process_gateway_message(message: &[u8]) -> Option<String> {
     }
 
     super::gateway_recording::note(message);
-    super::voice::observe_gateway(message);
+    let kind = event_kind(message);
+    super::voice::observe_gateway(message, &kind);
 
-    activate_dormant_plugins(message);
+    activate_dormant_plugins(&kind);
 
-    if !wants_gateway_frame(message) {
+    if !wants_gateway_frame(message, &kind) {
         return None;
     }
 
-    if let Some(handled) = process_message_frame(message) {
+    if let Some(handled) = process_message_frame(message, &kind) {
         return handled;
     }
 
@@ -946,8 +947,8 @@ fn message_listeners(kind: &str) -> bool {
         || (kind == "MESSAGE_CREATE" && host::listening(Event::MessageCreate))
 }
 
-fn process_message_frame(message: &[u8]) -> Option<Option<String>> {
-    let EventKind::Named(kind) = event_kind(message) else {
+fn process_message_frame(message: &[u8], kind: &EventKind) -> Option<Option<String>> {
+    let EventKind::Named(kind) = kind else {
         return None;
     };
 
@@ -1001,8 +1002,8 @@ pub fn event_kind(message: &[u8]) -> EventKind {
     }
 }
 
-fn wants_gateway_frame(message: &[u8]) -> bool {
-    let kind = match event_kind(message) {
+fn wants_gateway_frame(message: &[u8], kind: &EventKind) -> bool {
+    let kind = match kind {
         EventKind::Named(kind) => kind,
         EventKind::Unnamed => return false,
         EventKind::Unreadable => return true,
@@ -1013,8 +1014,8 @@ fn wants_gateway_frame(message: &[u8]) -> bool {
         || has_gateway_subscriber(&kind)
 }
 
-fn activate_dormant_plugins(message: &[u8]) {
-    let EventKind::Named(kind) = event_kind(message) else {
+fn activate_dormant_plugins(kind: &EventKind) {
+    let EventKind::Named(kind) = kind else {
         return;
     };
     let started = {
