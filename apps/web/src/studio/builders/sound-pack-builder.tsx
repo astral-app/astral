@@ -19,6 +19,31 @@ import {
 export type SoundPackBuilderProps = { pack: SoundPack };
 
 const ACCEPT = SOUND_EXTENSIONS.map((extension) => `.${extension}`).join(',');
+const ORIGINAL_SOUNDS: ReadonlySet<string> = new Set([
+	'message1',
+	'mute',
+	'unmute',
+	'deafen',
+	'undeafen',
+	'ptt_start',
+	'ptt_stop',
+	'user_join',
+	'user_leave',
+	'disconnect',
+	'stream_started',
+	'stream_ended',
+	'call_ringing',
+]);
+
+function playable(pack: SoundPack, sound: SoundName): string | undefined {
+	const uploaded = pack.sounds[sound];
+
+	if (uploaded) {
+		return uploaded.url;
+	}
+
+	return ORIGINAL_SOUNDS.has(sound) ? `/discord-assets/sounds/${sound}.mp3` : undefined;
+}
 
 /**
  * The sound pack form: details, the pack's volume, then an upload and a play button per Discord sound.
@@ -30,14 +55,17 @@ export function SoundPackBuilder(props: SoundPackBuilderProps) {
 	let player: HTMLAudioElement | undefined;
 
 	function play(sound: SoundName) {
-		const file = props.pack.sounds[sound];
+		const url = playable(props.pack, sound);
 
-		if (!file) {
+		player?.pause();
+
+		if (!url || playing() === sound) {
+			setPlaying('');
+
 			return;
 		}
 
-		player?.pause();
-		player = new Audio(file.url);
+		player = new Audio(url);
 		player.volume = props.pack.volume;
 		player.addEventListener('ended', () => setPlaying(''));
 		setPlaying(sound);
@@ -94,7 +122,7 @@ export function SoundPackBuilder(props: SoundPackBuilderProps) {
 								<span class='builder-label'>
 									{entry.label} <span class='builder-meta'>{entry.sound}</span>
 								</span>
-								<Show when={props.pack.sounds[entry.sound]}>
+								<Show when={playable(props.pack, entry.sound)}>
 									<Button
 										class={
 											playing() === entry.sound
@@ -103,7 +131,7 @@ export function SoundPackBuilder(props: SoundPackBuilderProps) {
 										}
 										variant='secondary'
 										size='sm'
-										aria-label={`Play ${entry.label}`}
+										aria-label={`${playing() === entry.sound ? 'Stop' : 'Play'} ${props.pack.sounds[entry.sound] ? '' : "Discord's "}${entry.label}`}
 										onClick={() => play(entry.sound)}
 									>
 										<SpeakerIcon />
