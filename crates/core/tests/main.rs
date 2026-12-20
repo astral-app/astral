@@ -1,6 +1,7 @@
 mod chunking;
 mod content_encoding;
 mod dev_relay;
+mod dev_rtc;
 mod discord_sounds;
 mod discord_strings;
 mod gateway_watchdog;

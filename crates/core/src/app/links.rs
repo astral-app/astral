@@ -28,6 +28,7 @@ enum Pending {
     Repository(String, String, String),
     Url(serde_json::Value),
     DevPair(super::dev_relay::Pairing),
+    StudioPair(String),
     Setup(Vec<(String, String)>),
 }
 
@@ -97,6 +98,7 @@ fn walk_to_settings(step: usize, then: impl FnOnce() + Send + 'static) {
         then();
         return;
     };
+
     let count = super::press_outcome::count();
     crate::lua::host::platform_flag(crate::lua::host::platform_call::Call::PressNode {
         wanted,
@@ -251,6 +253,10 @@ fn prompt_dev_pair(url: &str) {
         return;
     }
 
+    if let Some(code) = query(url, "studio") {
+        return prompt_studio_pair(code.to_ascii_uppercase());
+    }
+
     let fallback = query(url, "fallback").unwrap_or_default();
     let pairing = query(url, "bridge")
         .zip(query(url, "token"))
@@ -266,6 +272,23 @@ fn prompt_dev_pair(url: &str) {
     confirm(
         tr("ASTRAL_LINK_DEV_PAIR_TITLE"),
         &tr_with("ASTRAL_LINK_DEV_PAIR_MESSAGE", &[("address", address)]),
+        "res://ic_mana_link",
+        "",
+        &[],
+        tr("ASTRAL_LINK_DEV_PAIR"),
+    );
+}
+
+fn prompt_studio_pair(code: String) {
+    if !super::dev_rtc::valid_code(&code) {
+        host::toast(tr("ASTRAL_LINK_DEV_PAIR_INVALID"), "");
+        return;
+    }
+
+    set_pending(Pending::StudioPair(code.clone()));
+    confirm(
+        tr("ASTRAL_LINK_STUDIO_PAIR_TITLE"),
+        &tr_with("ASTRAL_LINK_STUDIO_PAIR_MESSAGE", &[("code", code)]),
         "res://ic_mana_link",
         "",
         &[],
@@ -482,6 +505,11 @@ pub fn answered(install: bool) {
                 &tr_with("ASTRAL_LINK_DEV_PAIRED", &[("address", address)]),
                 "",
             );
+            return;
+        }
+        Some(Pending::StudioPair(code)) => {
+            super::dev_rtc::pair(code);
+            host::toast(tr("ASTRAL_LINK_STUDIO_PAIRING"), "");
             return;
         }
         Some(Pending::Setup(addons)) => {

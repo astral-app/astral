@@ -7,14 +7,30 @@ import {
 } from '@ui-sdk/solid/dialog';
 import { Show, createSignal, onSettled } from 'solid-js';
 
+import type { Session } from '~/studio/session';
+
 import { qrSvg } from '~/studio/engine/tools';
+import { Button } from '~/ui';
 
 const BRIDGE = 'http://127.0.0.1:9325';
 const POLL_MS = 2000;
 
 type Pairing = { link: string; connected: boolean };
 
-type PairDialogProps = { open: boolean; onOpenChange: (open: boolean) => void };
+type PairDialogProps = {
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
+	session: Session;
+};
+
+type Direct =
+	| { state: 'idle' }
+	| { state: 'waiting'; code: string }
+	| { state: 'failed'; message: string };
+
+function studioLink(code: string): string {
+	return `astral://dev/pair?studio=${code}`;
+}
 
 async function readPairing(): Promise<Pairing | string> {
 	try {
@@ -30,12 +46,28 @@ async function readPairing(): Promise<Pairing | string> {
 }
 
 /**
- * Shows the QR code a phone scans to take the studio's pushes over Wi-Fi, from `cargo astral dev bridge --wireless`.
+ * Pairs a phone with the studio: straight over WebRTC through a code, or over Wi-Fi from `cargo astral dev bridge --wireless`.
  * @param props Whether it's open, and how to close it.
  * @returns The dialog.
  */
 export function PairDialog(props: PairDialogProps) {
 	const [pairing, setPairing] = createSignal<Pairing | string>('');
+	const [direct, setDirect] = createSignal<Direct>({ state: 'idle' });
+
+	async function pairDirect() {
+		try {
+			await props.session.pairDirect((code) => setDirect({ state: 'waiting', code }));
+			setDirect({ state: 'idle' });
+		} catch (error) {
+			setDirect({ state: 'failed', message: (error as Error).message });
+		}
+	}
+
+	function waitingCode() {
+		const current = direct();
+
+		return current.state === 'waiting' ? current.code : undefined;
+	}
 
 	onSettled(() => {
 		const timer = setInterval(() => {
@@ -67,6 +99,43 @@ export function PairDialog(props: PairDialogProps) {
 			<DialogBackdrop />
 			<DialogContent class='ws-dialog pair-dialog'>
 				<DialogTitle class='ws-dialog-title'>Pair a phone</DialogTitle>
+				<Show
+					when={waitingCode()}
+					fallback={
+						<Show
+							when={props.session.phoneDirect}
+							fallback={
+								<div class='ws-dialog-actions'>
+									<Button
+										variant='primary'
+										size='sm'
+										onClick={() => void pairDirect()}
+									>
+										Pair over the internet
+									</Button>
+									<span class='ws-note'>
+										{direct().state === 'failed'
+											? (direct() as { message: string }).message
+											: 'No computer bridge needed.'}
+									</span>
+								</div>
+							}
+						>
+							<p class='ws-note'>The phone is paired over WebRTC.</p>
+						</Show>
+					}
+				>
+					{(code) => (
+						<>
+							<DialogDescription class='ws-dialog-message'>
+								Turn on Developer mode in astral's settings, then scan this with the
+								phone's camera. The phone connects to this page directly.
+							</DialogDescription>
+							<div class='pair-code' innerHTML={qrSvg(studioLink(code()))} />
+							<p class='ws-note'>Waiting for the phone with code {code()}…</p>
+						</>
+					)}
+				</Show>
 				<Show
 					when={shown()}
 					fallback={
