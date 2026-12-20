@@ -67,12 +67,25 @@ pub fn parse(text: &str) -> Result<Vec<Entry>, String> {
 
 pub fn read(folder: &Path) -> Result<Option<Vec<Entry>>, String> {
     let path = folder.join(FILE);
+    let mut entries = if path.is_file() {
+        parse(&repo::read(&path)?)?
+    } else {
+        Vec::new()
+    };
+    let main = folder.join("main.lua");
 
-    if !path.is_file() {
-        return Ok(None);
+    if main.is_file() {
+        let annotated = astral_core::lua::plugins::package::annotated_settings(&repo::read(&main)?)
+            .map_err(|error| format!("main.lua: {error}"))?;
+        entries.extend(
+            annotated
+                .iter()
+                .filter_map(toml::Value::as_table)
+                .map(entry),
+        );
     }
 
-    parse(&repo::read(&path)?).map(Some)
+    Ok((!entries.is_empty() || path.is_file()).then_some(entries))
 }
 
 fn default_problem(entry: &Entry) -> Option<String> {

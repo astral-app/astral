@@ -187,10 +187,57 @@ fn read_table(path: &Path) -> Option<toml::Table> {
     text.parse::<toml::Table>().ok()
 }
 
-fn settings_schema(root: &Path, limit: usize) -> Option<Value> {
-    let text = String::from_utf8(read_limited(&root.join("settings.toml"), limit)?).ok()?;
+const SETTING_ANNOTATION: &str = "@setting";
 
-    parse_settings_schema(&text)
+fn settings_schema(root: &Path, main: &str, limit: usize) -> Option<Value> {
+    let declared = read_limited(&root.join("settings.toml"), limit)
+        .and_then(|bytes| String::from_utf8(bytes).ok())
+        .and_then(|text| parse_settings_schema(&text))
+        .and_then(|schema| schema.as_array().cloned())
+        .unwrap_or_default();
+    let annotated = read_limited(&root.join(main), limit)
+        .and_then(|bytes| String::from_utf8(bytes).ok())
+        .and_then(|source| annotated_settings(&source).ok())
+        .unwrap_or_default();
+    let combined: Vec<Value> = declared
+        .into_iter()
+        .chain(
+            annotated
+                .iter()
+                .filter_map(|entry| serde_json::to_value(entry).ok()),
+        )
+        .collect();
+
+    (!combined.is_empty()).then_some(Value::Array(combined))
+}
+
+pub fn annotated_settings(source: &str) -> Result<Vec<toml::Value>, String> {
+    let mut found = Vec::new();
+
+    for (index, line) in source.lines().enumerate() {
+        let Some(rest) = line.trim_start().strip_prefix("--") else {
+            continue;
+        };
+        let Some(entry) = rest.trim_start().strip_prefix(SETTING_ANNOTATION) else {
+            continue;
+        };
+        let table: toml::Table =
+            format!("setting = {}", entry.trim())
+                .parse()
+                .map_err(|error| {
+                    format!(
+                        "line {}: @setting needs an inline table: {error}",
+                        index + 1
+                    )
+                })?;
+        let setting = table
+            .get("setting")
+            .filter(|setting| setting.is_table())
+            .ok_or_else(|| format!("line {}: @setting needs an inline table", index + 1))?;
+        found.push(setting.clone());
+    }
+
+    Ok(found)
 }
 
 pub fn parse_settings_schema(text: &str) -> Option<Value> {
@@ -564,7 +611,7 @@ fn parse(directory: &str, preferred: &[String], limits: Limits) -> Option<Packag
     package.activate_on = activation_events(&manifest);
     package.provides = api_list(&manifest, "provides");
     package.uses = api_list(&manifest, "uses");
-    package.settings_schema = settings_schema(root, limits.source);
+    package.settings_schema = settings_schema(root, &package.main, limits.source);
     load_translations(&mut package, preferred);
 
     if !load_modules(&mut package, limits.modules) {
