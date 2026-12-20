@@ -2233,6 +2233,42 @@ fn platform_names_the_running_platform(work: &Path) {
     stop_host();
 }
 
+fn a_crash_turns_off_only_the_blamed_plugin(work: &Path) {
+    let root = work.join("crash-host");
+    plugin(
+        &root,
+        "blamed",
+        &manifest("astral.blamed", &["storage"]),
+        "astral.state.loaded = true\n",
+    );
+    plugin(
+        &root,
+        "bystander",
+        &manifest("astral.bystander", &["storage"]),
+        "astral.state.loaded = true\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+    assert!(astral_core::lua::host::turn_off_after_crash("astral.blamed"));
+    assert!(!astral_core::lua::host::turn_off_after_crash("astral.blamed"));
+    let enabled = |id: &str| {
+        astral_core::lua::host::plugins_json()
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|plugin| plugin["id"] == id)
+            .map(|plugin| plugin["enabled"].as_bool() == Some(true))
+            .unwrap()
+    };
+    assert!(!enabled("astral.blamed"));
+    assert!(enabled("astral.bystander"));
+    stop_host();
+
+    start_host(&root, developer_settings(&root), None);
+    assert!(!enabled("astral.blamed"));
+    assert!(astral_core::lua::host::turn_off_after_crash("astral.not-loaded-yet"));
+    stop_host();
+}
+
 fn revoked_permissions_take_effect_on_restart(work: &Path) {
     let root = work.join("revoke-host");
     plugin(
@@ -5018,6 +5054,7 @@ fn lua_host_scenarios() {
     platform_names_the_running_platform(&work);
     revoked_permissions_take_effect_on_restart(&work);
     voice_tracks_states_and_speaking(&work);
+    a_crash_turns_off_only_the_blamed_plugin(&work);
     ai_generation_takes_a_schema_and_tools(&work);
     enums_build_on_first_use(&work);
     internal_plugins_stay_on(&work);

@@ -2256,6 +2256,23 @@ pub fn set_enabled(identifier: &str, enabled: bool) {
     refresh_decorations();
 }
 
+pub fn turn_off_after_crash(identifier: &str) -> bool {
+    let _held = lock();
+
+    match find(identifier) {
+        Some(plugin) if unsafe { (*plugin).internal || (*plugin).package.library } => false,
+        Some(plugin) if unsafe { !(*plugin).enabled } => false,
+        Some(_) => {
+            switch(identifier, false);
+            true
+        }
+        None => {
+            store(&format!("{identifier}.enabled"), json!(false));
+            true
+        }
+    }
+}
+
 fn switch(identifier: &str, enabled: bool) {
     let Some(plugin) = find(identifier) else {
         return;

@@ -454,6 +454,10 @@ fn crash_row(index: usize, report: &Value, installed: &[Value]) -> Row {
 
     if let Some(plugin) = &plugin {
         details.push(string(plugin, "name"));
+
+        if !plugin_enabled(plugin) && crate::plugins::crash_holds::is_held(&string(plugin, "id")) {
+            details.push(tr("ASTRAL_CRASH_TURNED_OFF").to_owned());
+        }
     }
 
     details.push(crash_status(report));

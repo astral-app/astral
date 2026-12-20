@@ -30,6 +30,12 @@ pub fn without_hold(held: Vec<String>, identifier: &str) -> Option<Vec<String>> 
     (remaining.len() != before).then_some(remaining)
 }
 
+pub fn is_held(identifier: &str) -> bool {
+    held(stored_value(SETTING).as_ref())
+        .iter()
+        .any(|entry| entry == identifier)
+}
+
 pub fn hold(identifier: &str) {
     let held = with_hold(held(stored_value(SETTING).as_ref()), identifier);
     store_value(SETTING, json!(held));
