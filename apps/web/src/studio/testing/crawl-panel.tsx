@@ -1,7 +1,9 @@
 import { For, Show, createSignal } from 'solid-js';
 
 import type { CrawledScreen } from '~/studio/phone-control';
+import { type SmallTarget, touchTargets } from '~/studio/engine/preview';
 import { setContrastNodes } from '~/studio/sim/contrast-outlines';
+import { shownLayout } from '~/studio/sim/phone-layout';
 import type { Session } from '~/studio/session';
 import { Button } from '~/ui';
 
@@ -30,6 +32,15 @@ export function CrawlPanel(props: { session: Session }) {
 		setContrastNodes(new Set(failures.map((failure) => failure.node)));
 	}
 	const errored = () => (screens() ?? []).filter((screen) => screen.errors.length > 0).length;
+	const [small, setSmall] = createSignal<SmallTarget[]>();
+	const minimumTarget = () => (props.session.platform === 'android' ? 48 : 44);
+
+	async function checkTargets() {
+		const found = await Promise.all(
+			shownLayout().map((layer) => touchTargets(layer.tree, layer.frames, minimumTarget())),
+		);
+		setSmall(found.flat());
+	}
 
 	async function crawl() {
 		setCrawling(true);
@@ -54,7 +65,36 @@ export function CrawlPanel(props: { session: Session }) {
 				>
 					{crawling() ? 'Crawling…' : 'Crawl screens'}
 				</Button>
+				<Button
+					variant='secondary'
+					size='sm'
+					title='Lists buttons on the shown screen smaller than a finger needs'
+					onClick={() => void checkTargets()}
+				>
+					Touch targets
+				</Button>
 			</div>
+			<Show when={small()}>
+				{(found) => (
+					<div class={['tests-result', { failed: found().length > 0 }]}>
+						<p class='console-muted'>
+							{found().length === 0
+								? `Every button on this screen is at least ${minimumTarget()} × ${minimumTarget()}`
+								: `${found().length} buttons smaller than ${minimumTarget()} × ${minimumTarget()}`}
+						</p>
+						<Show when={found().length > 0}>
+							<pre class='console-pre tests-error'>
+								{found()
+									.map(
+										(target) =>
+											`“${target.label}” ${Math.round(target.width)} × ${Math.round(target.height)}`,
+									)
+									.join('\n')}
+							</pre>
+						</Show>
+					</div>
+				)}
+			</Show>
 			<Show when={screens()}>
 				{(all) => (
 					<p class='console-muted'>

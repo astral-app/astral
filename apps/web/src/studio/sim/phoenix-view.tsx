@@ -1,4 +1,5 @@
 import './phoenix.css';
+import { textScale, withTextScale } from './text-scale';
 
 import { For, Match, Show, Switch, createEffect, createMemo, createSignal, flush } from 'solid-js';
 
@@ -43,6 +44,7 @@ export type PhoenixScreenProps = {
 	scene?: string;
 	painted?: (scene: string | undefined) => void;
 	resting?: boolean;
+	laidOut?: (tree: PhoenixNode, frames: PhoenixFrames) => void;
 };
 
 type LaidOut = { scene: string | undefined; tree: PhoenixNode; frames: PhoenixFrames };
@@ -300,7 +302,7 @@ export function PhoenixScreen(props: PhoenixScreenProps) {
 	const [host, setHost] = createSignal<HTMLDivElement>();
 	const [size, setSize] = createSignal<[number, number]>([0, 0]);
 	const [laidOut, setLaidOut] = createSignal<LaidOut>();
-	const tree = createMemo(() => withKindDefaults(props.node));
+	const tree = createMemo(() => withTextScale(withKindDefaults(props.node), textScale()));
 	const [failed, setFailed] = createSignal(false);
 	const frames = () => (laidOut()?.tree === tree() ? laidOut()?.frames : undefined);
 	const [styled, setStyled] = createSignal<Styled>();
@@ -362,6 +364,7 @@ export function PhoenixScreen(props: PhoenixScreenProps) {
 				.then((laid) => {
 					if (request === latest) {
 						setLaidOut({ scene, tree, frames: laid });
+						props.laidOut?.(tree, laid);
 						flush();
 					}
 				})

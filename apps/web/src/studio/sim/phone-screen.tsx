@@ -1,5 +1,6 @@
 import './discord-fonts.css';
 import './real-screen.css';
+import { rememberLayer } from './phone-layout';
 
 import { For, Show, createEffect, createSignal, flush, onCleanup } from 'solid-js';
 
@@ -1092,12 +1093,15 @@ export function PhoneScreen(props: PhoneScreenProps) {
 									ref={(element) => elements.set(page().key, element)}
 								>
 									<For each={layers(page().frame.tree)} keyed={false}>
-										{(layer) => (
+										{(layer, index) => (
 											<PhoenixScreen
 												node={layer()}
 												scene={`${page().key}:${page().frame.page}`}
 												painted={() => painted(page().key)}
 												resting={rests(page().key)}
+												laidOut={(tree, frames) =>
+													rememberLayer(index, { tree, frames })
+												}
 											/>
 										)}
 									</For>
