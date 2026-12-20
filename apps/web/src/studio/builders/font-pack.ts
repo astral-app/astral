@@ -156,23 +156,31 @@ function faceSource(face: Face): string | undefined {
 	return undefined;
 }
 
+export type PackFace = { weight: number; source: string };
+
+/**
+ * Each weight the pack replaces, with the CSS source of its face.
+ * @param pack The font pack.
+ * @returns The set weights, empty when the pack replaces none.
+ */
+export function packFaces(pack: FontPack): PackFace[] {
+	return FONT_FACES.flatMap(({ face, weight }) => {
+		const source = faceSource(pack.faces[face]);
+
+		return source ? [{ weight, source }] : [];
+	});
+}
+
 /**
  * The @font-face rules that preview the pack on the phone.
  * @param pack The font pack.
  * @returns CSS text, empty when no weight is set.
  */
 export function fontFaceRules(pack: FontPack): string {
-	const rules: string[] = [];
-
-	for (const { face, weight } of FONT_FACES) {
-		const source = faceSource(pack.faces[face]);
-
-		if (source) {
-			rules.push(
+	return packFaces(pack)
+		.map(
+			({ weight, source }) =>
 				`@font-face { font-family: "${PREVIEW_FAMILY}"; font-weight: ${weight}; src: ${source}; }`,
-			);
-		}
-	}
-
-	return rules.join('\n');
+		)
+		.join('\n');
 }

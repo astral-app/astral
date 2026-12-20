@@ -1,6 +1,7 @@
 import { Directory, File } from '@bjorn3/browser_wasi_shim';
 
 import type { JsonObject, JsonValue } from '~/json';
+import type { PackFace } from '~/studio/builders/font-pack';
 
 import {
 	connectAs,
@@ -15,6 +16,7 @@ import { isKept, readDisk, sameDisk, writeDisk, type PhoneDisk } from './phone-d
 import { createPluto, type Pluto, type Resume } from './pluto';
 import { setPhoneClock, wallMs } from './phone-clock';
 import { measureInFont } from './phone-ruler';
+import { hasFonts, usePackFaces } from './pack-fonts';
 import { type FrameMailbox, postFrames, wasTaken } from './frame-mailbox';
 import {
 	packSnapshot,
@@ -48,6 +50,8 @@ export type PhoneRequest =
 	| { kind: 'session'; session: string | null }
 	| { kind: 'clock'; offset: number; skipped: number }
 	| { kind: 'drawn' };
+
+export type PackFontRequest = { family: string | null; faces: PackFace[] };
 
 export type PhoneFrame = {
 	tree: JsonValue;
@@ -570,6 +574,14 @@ async function perform(asked: Extract<PhoneRequest, { id: number }>): Promise<Js
 
 			if (asked.name === 'phone_event' && happened?.kind === 'network') {
 				connectAs(happened.mode as PhoneNetwork);
+			}
+
+			if (asked.name === 'text_pack_font') {
+				const { family, faces } = asked.input as PackFontRequest;
+
+				if (hasFonts(self)) {
+					await usePackFaces(self.fonts, family ?? '', family ? faces : []);
+				}
 			}
 
 			return run<JsonValue>(
