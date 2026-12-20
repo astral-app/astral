@@ -75,6 +75,7 @@ export function SoundPackBuilder(props: SoundPackBuilderProps) {
 				<Field label='Volume'>
 					<Range
 						label='Volume'
+						reset={1}
 						value={props.pack.volume}
 						onChange={(value) => edit(props.pack, (pack) => (pack.volume = value))}
 					/>

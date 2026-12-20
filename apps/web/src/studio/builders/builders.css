@@ -474,3 +474,24 @@
 .sound-row .playing {
 	color: var(--accent);
 }
+
+.builder-reset[data-variant='icon'] {
+	flex-shrink: 0;
+	width: 28px;
+	height: 28px;
+}
+
+.builder-reset[data-variant='icon'] svg {
+	width: 14px;
+	height: 14px;
+}
+
+.builder-reset:disabled {
+	opacity: 0.3;
+}
+
+.builder-color-reset {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--s-1);
+}

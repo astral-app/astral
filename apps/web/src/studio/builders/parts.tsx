@@ -2,7 +2,7 @@ import type { JSX } from '@solidjs/web';
 import { Show } from 'solid-js';
 
 import { argbHex, cssColor, parseArgb, rgbHex } from '~/studio/colors';
-import { XIcon } from '~/ui/icons';
+import { ResetIcon, XIcon } from '~/ui/icons';
 import { Button } from '~/ui';
 
 import { edit, type Editable } from './editable';
@@ -16,13 +16,20 @@ type SectionProps = {
 	wide?: boolean;
 	children: JSX.Element;
 };
-type FieldProps = { label: JSX.Element; stacked?: boolean; children: JSX.Element };
+type FieldProps = {
+	label: JSX.Element;
+	stacked?: boolean;
+	reset?: () => void;
+	changed?: boolean;
+	children: JSX.Element;
+};
 type DetailsProps = { addon: Editable };
 type ColorInputProps = {
 	value: string;
 	onChange: (value: string) => void;
 	keepAlpha?: boolean;
 	label?: string;
+	reset?: string;
 };
 type RangeProps = {
 	value: number;
@@ -31,9 +38,11 @@ type RangeProps = {
 	max?: number;
 	step?: number;
 	label?: string;
+	reset?: number;
 };
 type SwatchProps = { argb: string | undefined };
 type RemoveButtonProps = { label: string; onClick: () => void };
+type ResetButtonProps = { label: string; changed: boolean; onReset: () => void };
 
 /**
  * A titled group of builder controls.
@@ -67,6 +76,15 @@ export function Field(props: FieldProps) {
 		<label class={['builder-field', { stacked: props.stacked }]}>
 			<span class='builder-label'>{props.label}</span>
 			{props.children}
+			<Show when={props.reset}>
+				{(reset) => (
+					<ResetButton
+						label={`Reset ${typeof props.label === 'string' ? props.label.toLowerCase() : 'value'}`}
+						changed={props.changed ?? true}
+						onReset={reset()}
+					/>
+				)}
+			</Show>
 		</label>
 	);
 }
@@ -150,7 +168,7 @@ export function ColorInput(props: ColorInputProps) {
 		);
 	}
 
-	return (
+	const input = (
 		<input
 			class='builder-color'
 			type='color'
@@ -158,6 +176,19 @@ export function ColorInput(props: ColorInputProps) {
 			value={shown()}
 			onInput={picked}
 		/>
+	);
+
+	return (
+		<Show when={props.reset !== undefined} fallback={input}>
+			<span class='builder-color-reset'>
+				{input}
+				<ResetButton
+					label={`Reset ${(props.label ?? 'colour').toLowerCase()}`}
+					changed={props.value.toUpperCase() !== (props.reset ?? '').toUpperCase()}
+					onReset={() => props.onChange(props.reset ?? props.value)}
+				/>
+			</span>
+		</Show>
 	);
 }
 
@@ -179,6 +210,13 @@ export function Range(props: RangeProps) {
 				onInput={(event) => props.onChange(event.currentTarget.valueAsNumber)}
 			/>
 			<span class='builder-readout'>{props.value.toFixed(2)}</span>
+			<Show when={props.reset !== undefined}>
+				<ResetButton
+					label={`Reset ${(props.label ?? 'value').toLowerCase()}`}
+					changed={Math.abs(props.value - (props.reset ?? props.value)) > 1e-9}
+					onReset={() => props.onChange(props.reset ?? props.value)}
+				/>
+			</Show>
 		</span>
 	);
 }
@@ -218,6 +256,30 @@ export function RemoveButton(props: RemoveButtonProps) {
 			onClick={() => props.onClick()}
 		>
 			<XIcon />
+		</Button>
+	);
+}
+
+/**
+ * Puts a builder control back to its default; disabled while the control already holds it.
+ * @param props What it resets, for its label, whether the value differs from the default, and the handler.
+ * @returns The button.
+ */
+export function ResetButton(props: ResetButtonProps) {
+	return (
+		<Button
+			class='builder-reset'
+			variant='icon'
+			type='button'
+			aria-label={props.label}
+			title={props.label}
+			disabled={!props.changed}
+			onClick={(event: MouseEvent) => {
+				event.preventDefault();
+				props.onReset();
+			}}
+		>
+			<ResetIcon />
 		</Button>
 	);
 }
