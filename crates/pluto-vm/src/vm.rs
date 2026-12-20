@@ -417,6 +417,7 @@ pub struct Vm {
     pub instructions: u64,
     instruction_limit: Option<u64>,
     watched: bool,
+    pub(crate) jit: bool,
     pub(crate) spare: std::mem::MaybeUninit<Value>,
     pub(crate) spare_slot: usize,
     pub(crate) heap: crate::gc::Heap,
@@ -520,6 +521,7 @@ impl Vm {
             instructions: 0,
             instruction_limit: None,
             watched: false,
+            jit: true,
             spare: std::mem::MaybeUninit::uninit(),
             spare_slot: 0,
             heap: crate::gc::Heap::default(),
@@ -1616,6 +1618,10 @@ impl Vm {
             Some(name) => format!(" (upvalue '{}')", String::from_utf8_lossy(name)),
             None => String::new(),
         }
+    }
+
+    pub fn set_jit(&mut self, on: bool) {
+        self.jit = on;
     }
 
     pub fn set_hook(&mut self, hook: Option<Rc<HookFn>>, mask: HookMask) {

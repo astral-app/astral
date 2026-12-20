@@ -13,6 +13,15 @@ fn borrowed(value: &Value) -> ManuallyDrop<Value> {
 }
 
 impl PackedArray {
+    #[cfg_attr(
+        not(all(
+            target_arch = "aarch64",
+            any(target_os = "macos", target_os = "linux", target_os = "android")
+        )),
+        allow(dead_code)
+    )]
+    pub(crate) const VALUES_OFFSET: usize = std::mem::offset_of!(PackedArray, values);
+
     pub(crate) fn with_capacity(capacity: usize) -> Self {
         PackedArray {
             values: Vec::with_capacity(capacity),

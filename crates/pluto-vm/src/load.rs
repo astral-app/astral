@@ -37,7 +37,7 @@ pub struct Proto {
     pub max_stack: usize,
     pub quick_size: usize,
     pub code: Vec<u32>,
-    pub fast_code: Box<[u32]>,
+    pub fast_code: Box<[std::cell::Cell<u32>]>,
     pub slot_hints: Box<[std::cell::Cell<u32>]>,
     pub constants: Vec<Value>,
     pub constant_hashes: Vec<u64>,
@@ -47,6 +47,14 @@ pub struct Proto {
     pub absolute_lines: Vec<(usize, i32)>,
     pub locals: Vec<LocalInfo>,
     pub chunk: Option<Str>,
+    #[cfg_attr(
+        not(all(
+            target_arch = "aarch64",
+            any(target_os = "macos", target_os = "linux", target_os = "android")
+        )),
+        allow(dead_code)
+    )]
+    pub(crate) jit: crate::jit::Loops,
 }
 
 impl Proto {
@@ -356,7 +364,10 @@ impl Reader<'_> {
             slot_hints: (0..code.len())
                 .map(|_| std::cell::Cell::new(u32::MAX))
                 .collect(),
-            fast_code: crate::fuse::fast_code(&code),
+            fast_code: crate::fuse::fast_code(&code)
+                .iter()
+                .map(|word| std::cell::Cell::new(*word))
+                .collect(),
             code,
             constant_hashes: constants
                 .iter()
@@ -369,6 +380,7 @@ impl Reader<'_> {
             absolute_lines,
             locals,
             chunk: None,
+            jit: Default::default(),
         })
     }
 }

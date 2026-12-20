@@ -5,6 +5,7 @@ mod base;
 mod fast;
 mod fuse;
 mod gc;
+mod jit;
 mod load;
 mod mathlib;
 mod op;
