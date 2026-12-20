@@ -1859,6 +1859,13 @@ function astral.background.keep_alive(on) end
 ---Whether this install registered for Discord's push notifications; Android installs always report true. Needs `background`.
 ---@return boolean
 function astral.background.push_registered() end
+---Keeps the current background refresh slot open until `astral.background.release(token)` or the slot's deadline, for a plugin's own work during `background.refresh`. Returns nil outside a slot. Needs `background`.
+---@return integer?
+function astral.background.hold() end
+---Gives back a hold from `astral.background.hold`; returns false for a token this plugin does not hold. Needs `background`.
+---@param token integer
+---@return boolean
+function astral.background.release(token) end
 
 astral.client = {}
 ---Discord's alternate icons that astral installed and the one in use (`current` is empty for Discord's own). Internal plugins only (`internal`).

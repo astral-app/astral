@@ -625,6 +625,8 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
         "background",
         &[
             ("keep_alive", api::astral_lua_background_keep_alive),
+            ("hold", api::astral_lua_background_hold),
+            ("release", api::astral_lua_background_release),
             (
                 "push_registered",
                 api::astral_lua_background_push_registered,
