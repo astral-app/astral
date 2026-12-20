@@ -99,6 +99,15 @@ local Target = {
 	ProfileName = "profile.name",
 }
 
+---@enum astral.Seam
+local Seam = {
+	UserPanel = "you-bar-card",
+	ChannelList = "channel-list-panel",
+	VoiceButtons = "voice-panel-buttons",
+	VoiceTray = "voice-panel-tray",
+	VoiceDock = "voice-dock-over-keyboard",
+}
+
 ---@enum astral.NodeKind
 local NodeKind = {
 	Author = "author",
@@ -635,6 +644,7 @@ function Section:choice(key, title, choices, default, options) end
 ---@field api string
 astral = {}
 astral.Target = Target
+astral.Seam = Seam
 astral.NodeKind = NodeKind
 astral.Shape = Shape
 astral.Event = Event

@@ -98,6 +98,13 @@ lua_enums! {
         ComposerPlaceholder = "composer.placeholder",
         ProfileName = "profile.name",
     }
+    Seam {
+        UserPanel = "you-bar-card",
+        ChannelList = "channel-list-panel",
+        VoiceButtons = "voice-panel-buttons",
+        VoiceTray = "voice-panel-tray",
+        VoiceDock = "voice-dock-over-keyboard",
+    }
     NodeKind {
         Author = "author",
         Reply = "reply",

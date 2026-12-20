@@ -2331,6 +2331,13 @@ fn voice_tracks_states_and_speaking(work: &Path) {
     assert_eq!(
         eval(
             "astral.voice-test",
+            "return astral.Seam.UserPanel .. '|' .. astral.Seam.VoiceButtons"
+        ),
+        "you-bar-card|voice-panel-buttons"
+    );
+    assert_eq!(
+        eval(
+            "astral.voice-test",
             "return table.concat(astral.state.events, ',')"
         ),
         "state:10:5,speaking:11:true,speaking:11:false,state:10:nil"
