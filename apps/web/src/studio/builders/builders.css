@@ -60,6 +60,10 @@
 	gap: var(--s-3);
 }
 
+.builder-field:has(> .builder-reset) {
+	grid-template-columns: 120px minmax(0, 1fr) auto;
+}
+
 .builder-field.stacked {
 	grid-template-columns: minmax(0, 1fr);
 	gap: 6px;
