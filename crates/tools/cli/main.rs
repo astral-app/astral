@@ -50,7 +50,11 @@ const COMMANDS: &[(&str, &str, Run)] = &[
         "build-ipa --ipa <decrypted Discord.ipa> [--deb <astral.deb>] [--output <astral.ipa>]",
         ipa::run,
     ),
-    ("check", "check [--staged] [--types] [--text] [file ...]", check::run),
+    (
+        "check",
+        "check [--staged] [--types] [--text] [file ...]",
+        check::run,
+    ),
     (
         "ci",
         "ci run <job> [--workflow <file>] [--matrix key=value] [--image <ref>] [--dry-run]",

@@ -238,11 +238,7 @@ mod sealed {
 
     pub unsafe fn install(prepared: &Prepared<'_>) -> Result<(), String> {
         let page = prepared.page;
-        protect(
-            page.start,
-            prepared.size,
-            page.protection | super::WRITABLE,
-        )?;
+        protect(page.start, prepared.size, page.protection | super::WRITABLE)?;
 
         for &(address, value) in &page.writes {
             word(address).store(value, Ordering::Release);

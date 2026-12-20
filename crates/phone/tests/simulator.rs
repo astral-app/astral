@@ -609,7 +609,10 @@ fn a_recording_keeps_long_runs_and_shares_repeated_state() {
     let frames = recorded["frames"].as_array().expect("frames").len();
     assert!(frames < 16, "{frames} distinct stacks");
     assert!(recorded["texts"].as_array().expect("texts").len() < steps.len());
-    assert!(elapsed < Duration::from_secs(20), "recording took {elapsed:?}");
+    assert!(
+        elapsed < Duration::from_secs(20),
+        "recording took {elapsed:?}"
+    );
 }
 
 const EARLY_SHEET: &str = r#"

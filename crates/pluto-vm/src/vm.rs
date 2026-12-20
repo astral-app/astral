@@ -835,8 +835,15 @@ impl Vm {
         if produced == FALLBACK {
             return false;
         }
-        let kept = if wanted < 0 { produced } else { wanted as usize };
-        if self.ensure_stack(destination.max(base) + kept.max(produced) + 1).is_err() {
+        let kept = if wanted < 0 {
+            produced
+        } else {
+            wanted as usize
+        };
+        if self
+            .ensure_stack(destination.max(base) + kept.max(produced) + 1)
+            .is_err()
+        {
             return false;
         }
         for offset in 0..kept {
@@ -876,7 +883,11 @@ impl Vm {
         let size = base + proto.quick_size;
         let depth = self.frames.len();
 
-        if count > u8::MAX as usize || depth == 0 || depth == self.frames.capacity() || self.stack.len() < size {
+        if count > u8::MAX as usize
+            || depth == 0
+            || depth == self.frames.capacity()
+            || self.stack.len() < size
+        {
             return Err(callee);
         }
 

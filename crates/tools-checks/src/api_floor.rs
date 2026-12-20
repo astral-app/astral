@@ -17,8 +17,10 @@ static DECLARATION: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 static CALL: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\b(astral(?:\.[a-z][a-z0-9_]*)+)\s*\(|\b(astral\.[A-Z][A-Za-z]*)\b|(:[a-z_]+)\s*\(")
-        .expect("call pattern")
+    Regex::new(
+        r"\b(astral(?:\.[a-z][a-z0-9_]*)+)\s*\(|\b(astral\.[A-Z][A-Za-z]*)\b|(:[a-z_]+)\s*\(",
+    )
+    .expect("call pattern")
 });
 
 fn first_group(capture: &regex::Captures) -> String {

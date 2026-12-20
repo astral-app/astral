@@ -82,7 +82,10 @@ fn best(mut run: impl FnMut() -> Duration) -> Duration {
 fn main() {
     let mut product = 1.0f64;
 
-    println!("{:<12} {:>10} {:>10} {:>7}", "workload", "c", "rust", "ratio");
+    println!(
+        "{:<12} {:>10} {:>10} {:>7}",
+        "workload", "c", "rust", "ratio"
+    );
 
     for (name, source) in WORKLOADS {
         let c = best(|| run_c(source));
