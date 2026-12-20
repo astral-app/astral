@@ -1,5 +1,6 @@
 use std::cell::Cell;
 
+use crate::fuse::*;
 use crate::load::Proto;
 use crate::op::*;
 use crate::table::Table;
@@ -40,9 +41,9 @@ impl Ctx {
         self.base.set(base);
         Pins {
             regs: unsafe { vm.stack.as_mut_ptr().add(base) },
-            code: proto.code.as_ptr(),
+            code: proto.fast_code.as_ptr(),
             consts: proto.constants.as_ptr(),
-            length: proto.code.len(),
+            length: proto.fast_code.len(),
         }
     }
 }
@@ -653,6 +654,25 @@ fn array_value(
     table.array_present(index)
 }
 
+#[inline(always)]
+fn scalar_array_read(regs: *mut Value, instruction: u32, index: i64) -> bool {
+    let Value::Table(table) = register(regs, arg_b(instruction)) else {
+        return false;
+    };
+    let Ok(table) = (unsafe { table.try_borrow_unguarded() }) else {
+        return false;
+    };
+    let Some((tag, payload)) = table.array_present(index) else {
+        return false;
+    };
+    let target = register(regs, arg_a(instruction));
+    if !crate::packed::is_scalar_tag(tag) || !target.is_scalar() {
+        return false;
+    }
+    unsafe { crate::packed::write_scalar(target, tag, payload) };
+    true
+}
+
 #[inline(never)]
 fn int_get(vm: &Vm, regs: *mut Value, instruction: u32, index: i64) -> bool {
     int_get_slowly(vm, regs, instruction, index)
@@ -679,6 +699,9 @@ fn op_geti(
 ) -> usize {
     let following = fetch(code, pc + 1);
     let index = arg_c(instruction) as i64;
+    if scalar_array_read(regs, instruction, index) {
+        next_with!(vm, ctx, regs, code, consts, following, pc + 1)
+    }
     if let Some((tag, payload)) = array_value(regs, instruction, index) {
         let value = unsafe { crate::packed::assemble(tag, payload) };
         put_from!(
@@ -709,6 +732,9 @@ fn op_gettable(
     let Value::Int(index) = *register(regs, arg_c(instruction)) else {
         return pc;
     };
+    if scalar_array_read(regs, instruction, index) {
+        next_with!(vm, ctx, regs, code, consts, following, pc + 1)
+    }
     if let Some((tag, payload)) = array_value(regs, instruction, index) {
         let value = unsafe { crate::packed::assemble(tag, payload) };
         put_from!(
@@ -1009,6 +1035,109 @@ fn op_arith_k<const OPERATOR: u32>(
         pc + 2,
         following
     )
+}
+
+macro_rules! then_loop {
+    ($vm:expr, $ctx:expr, $regs:expr, $code:expr, $consts:expr, $instruction:expr, $pc:expr, $result:expr) => {{
+        let result = $result;
+        let slot = register($regs, arg_a($instruction));
+        if !slot.is_scalar() {
+            let following = fetch($code, $pc + 2);
+            put!(
+                $vm,
+                $ctx,
+                $regs,
+                $code,
+                $consts,
+                arg_a($instruction),
+                result,
+                $pc + 2,
+                following
+            )
+        }
+        unsafe { std::ptr::write(slot, result) };
+        become op_forloop(
+            $vm,
+            $ctx,
+            $regs,
+            $code,
+            $consts,
+            fetch($code, $pc + 2),
+            $pc + 2,
+        )
+    }};
+}
+
+fn op_arith_loop<const OPERATOR: u32>(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    consts: *const Value,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let left = register(regs, arg_b(instruction));
+    let right = register(regs, arg_c(instruction));
+    let Some(result) = quick_arith(OPERATOR, left, right) else {
+        return pc;
+    };
+    then_loop!(vm, ctx, regs, code, consts, instruction, pc, result)
+}
+
+fn op_arith_k_loop<const OPERATOR: u32>(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    consts: *const Value,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let Some(right) = constant(consts, arg_c(instruction)) else {
+        return pc;
+    };
+    let left = register(regs, arg_b(instruction));
+    let Some(result) = quick_arith(OPERATOR, left, right) else {
+        return pc;
+    };
+    then_loop!(vm, ctx, regs, code, consts, instruction, pc, result)
+}
+
+fn op_addi_loop(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    consts: *const Value,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let immediate = arg_sc(instruction);
+    let result = match register(regs, arg_b(instruction)) {
+        Value::Int(int) => Value::Int(int.wrapping_add(immediate)),
+        Value::Float(float) => Value::Float(*float + immediate as f64),
+        _ => return pc,
+    };
+    then_loop!(vm, ctx, regs, code, consts, instruction, pc, result)
+}
+
+fn op_gettable_add_loop(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    consts: *const Value,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let Value::Int(index) = *register(regs, arg_c(instruction)) else {
+        return pc;
+    };
+    if !scalar_array_read(regs, instruction, index) {
+        become op_gettable(vm, ctx, regs, code, consts, instruction, pc)
+    }
+    become op_arith_loop::<{ arith::ADD }>(vm, ctx, regs, code, consts, fetch(code, pc + 1), pc + 1)
 }
 
 fn op_arith<const OPERATOR: u32>(
@@ -1573,6 +1702,13 @@ static HANDLERS: [Handler; 128] = {
     table[OP_SETLIST as usize] = op_setlist;
     table[OP_CALL as usize] = op_call;
     table[OP_LEN as usize] = op_len;
+    table[OP_ADD_LOOP as usize] = op_arith_loop::<{ arith::ADD }>;
+    table[OP_SUB_LOOP as usize] = op_arith_loop::<{ arith::SUB }>;
+    table[OP_MUL_LOOP as usize] = op_arith_loop::<{ arith::MUL }>;
+    table[OP_ADDK_LOOP as usize] = op_arith_k_loop::<{ arith::ADD }>;
+    table[OP_MULK_LOOP as usize] = op_arith_k_loop::<{ arith::MUL }>;
+    table[OP_ADDI_LOOP as usize] = op_addi_loop;
+    table[OP_GETTABLE_ADD_LOOP as usize] = op_gettable_add_loop;
     table[OP_RETURN0 as usize] = op_return_quick::<false>;
     table[OP_RETURN1 as usize] = op_return_quick::<true>;
     table

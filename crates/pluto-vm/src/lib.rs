@@ -3,6 +3,7 @@
 
 mod base;
 mod fast;
+mod fuse;
 mod gc;
 mod load;
 mod mathlib;

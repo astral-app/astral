@@ -47,7 +47,16 @@ pub(crate) unsafe fn assemble(tag: u8, payload: MaybeUninit<u64>) -> ManuallyDro
 }
 
 #[inline(always)]
-fn is_scalar_tag(tag: u8) -> bool {
+pub(crate) unsafe fn write_scalar(target: *mut Value, tag: u8, payload: MaybeUninit<u64>) {
+    let start = target as *mut u8;
+    unsafe {
+        *start = tag;
+        std::ptr::write(start.add(PAYLOAD) as *mut MaybeUninit<u64>, payload);
+    }
+}
+
+#[inline(always)]
+pub(crate) fn is_scalar_tag(tag: u8) -> bool {
     !(4..10).contains(&tag)
 }
 
