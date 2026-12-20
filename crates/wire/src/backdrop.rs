@@ -43,8 +43,8 @@ static BACKDROP: Mutex<Backdrop> = Mutex::new(Backdrop {
 });
 
 const CHAT_BODY: &[u8] = b"chat-body";
-const IMAGE_PROPERTIES: u16 = 5;
-const ANIMATION_PROPERTIES: u16 = 5;
+const IMAGE_PROPERTIES: u16 = 6;
+const ANIMATION_PROPERTIES: u16 = 6;
 const MAX_BODIES: usize = 32;
 
 fn put_image(out: &mut Out, body: &mut Body, image: &[u8], opacity: f64) {
@@ -57,6 +57,7 @@ fn put_image(out: &mut Out, body: &mut Body, image: &[u8], opacity: f64) {
         out.update(body.image_node, IMAGE_PROPERTIES);
     }
 
+    out.prop_bool(properties.absolute, true);
     out.prop_string(properties.width, b"fill");
     out.prop_string(properties.height, b"fill");
     out.prop_string(properties.resize_mode, b"cover");
@@ -75,6 +76,7 @@ fn put_animation(out: &mut Out, body: &mut Body, animation: &[u8], opacity: f64)
         out.update(body.image_node, ANIMATION_PROPERTIES);
     }
 
+    out.prop_bool(properties.absolute, true);
     out.prop_string(properties.width, b"fill");
     out.prop_string(properties.height, b"fill");
     out.prop_number(properties.opacity, opacity);

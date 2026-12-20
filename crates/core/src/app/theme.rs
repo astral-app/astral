@@ -178,13 +178,17 @@ pub fn apply(current: &App, identifier: &str) {
             });
         }
 
-        collect(&mut bytes, |buffer| unsafe {
-            crate::wire::backdrop::astral_wire_refresh_backdrop(buffer)
-        });
+        collect_backdrop(&mut bytes);
         bytes
     };
 
     host::deliver(&bytes);
+}
+
+pub fn collect_backdrop(bytes: &mut Vec<u8>) {
+    collect(bytes, |buffer| unsafe {
+        crate::wire::backdrop::astral_wire_refresh_backdrop(buffer)
+    });
 }
 
 pub fn import_unbound(current: &App, source: &str, fallback: &str) -> Option<String> {
