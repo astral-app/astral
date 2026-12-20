@@ -364,6 +364,50 @@ fn gradient_writes(
     writes
 }
 
+fn text_span_writes(
+    theme: &Theme,
+    bytes: &[u8],
+    start: usize,
+    end: usize,
+    keys: [u16; 2],
+) -> Vec<Write> {
+    let mut writes = Vec::new();
+    let mut cursor = Cursor::new(&bytes[..end], start);
+    let count = cursor.read32();
+
+    for _ in 0..count {
+        if cursor.failed() || cursor.read8() != Tag::Map {
+            break;
+        }
+
+        let fields = cursor.read32();
+
+        for _ in 0..fields {
+            if cursor.failed() {
+                return writes;
+            }
+
+            let key = cursor.read16();
+            let tag = cursor.read8();
+            let at = cursor.offset();
+            cursor.skip_value(tag, 2);
+
+            if cursor.failed() || !keys.contains(&key) || (tag != Tag::Int && tag != Tag::Long) {
+                continue;
+            }
+
+            let color =
+                u32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]]);
+
+            if let Some(color) = themed_color(theme, color) {
+                writes.push(Write { at, tag, color });
+            }
+        }
+    }
+
+    writes
+}
+
 fn apply(bytes: &mut [u8], writes: &[Write]) {
     for write in writes {
         bytes[write.at..write.at + 4].copy_from_slice(&write.color.to_le_bytes());
@@ -481,6 +525,20 @@ pub fn patch_colors(bytes: &mut [u8], spans: &[Span]) -> bool {
                             cursor.offset(),
                             replace_all,
                             properties.colors,
+                        ));
+                    }
+
+                    continue;
+                }
+
+                if property == properties.spans && tag == Tag::Array {
+                    if !theme.palette.is_empty() || any_tint(theme) {
+                        colors.extend(text_span_writes(
+                            theme,
+                            bytes,
+                            at,
+                            cursor.offset(),
+                            [properties.color, properties.bg],
                         ));
                     }
 

@@ -1093,6 +1093,30 @@ fn profile_relabel_test() {
     astral_wire_set_relabeler(None);
 }
 
+fn link_span(batch: &mut Batch, text: &str, color: u32) {
+    batch.short(468);
+    batch.byte(7);
+    batch.int(1);
+    batch.byte(8);
+    batch.int(2);
+    batch.short(499);
+    batch.byte(6);
+    batch.text(text);
+    batch.short(129);
+    batch.byte(3);
+    batch.int(color as i32);
+}
+
+fn text_span_theme_test() {
+    set_palette(0xFF4D_96EE, 0xFFE0_8CFF);
+    let mut batch = batch();
+    batch.create(810, "text", 1);
+    link_span(&mut batch, "https://astral.llc", 0xFF4D_96EE);
+    let bytes = rewritten(&batch);
+    assert!(has_color(&bytes, 0xFFE0_8CFF) && !has_color(&bytes, 0xFF4D_96EE));
+    clear_palette();
+}
+
 fn gradient_theme_test() {
     set_palette(0xFF11_1111, 0xFFAA_0000);
     let bytes = rewritten(&gradient_batch(800));
@@ -2214,6 +2238,7 @@ fn wire_harness_scenarios() {
     category_rows_test();
     profile_relabel_test();
     gradient_theme_test();
+    text_span_theme_test();
     assert_eq!(astral_wire_rewrite_failures(), 0);
     node_insert_test();
     picker_preview_insert_test();
