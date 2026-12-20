@@ -3,12 +3,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-pub const KINDS: [&str; 5] = [
+pub const KINDS: [&str; 6] = [
     "plugins",
     "themes",
     "icon-packs",
     "emoji-packs",
     "font-packs",
+    "sound-packs",
 ];
 
 pub type Bucket = Map<String, Value>;

@@ -1,5 +1,13 @@
 import type { AddonKind } from '~/addons/types';
-import { FontIcon, GridIcon, PaletteIcon, PlugIcon, SmileIcon, type Icon } from '~/ui/icons';
+import {
+	FontIcon,
+	GridIcon,
+	PaletteIcon,
+	PlugIcon,
+	SmileIcon,
+	SpeakerIcon,
+	type Icon,
+} from '~/ui/icons';
 
 export type KindEntry = {
 	kind: AddonKind;
@@ -44,6 +52,13 @@ export const KINDS: KindEntry[] = [
 		icon: SmileIcon,
 		text: "Replace Discord's emoji.",
 		name: 'My emoji',
+	},
+	{
+		kind: 'sound-pack',
+		label: 'Sound pack',
+		icon: SpeakerIcon,
+		text: "Replace Discord's sounds.",
+		name: 'My sounds',
 	},
 ];
 

@@ -24,6 +24,7 @@ const FALLBACK_IDS: Record<AddonKind, string> = {
 	'icon-pack': 'my-icons',
 	'font-pack': 'my-font',
 	'emoji-pack': 'my-emoji',
+	'sound-pack': 'my-sounds',
 };
 
 export const CATALOG_FOLDERS: Record<AddonKind, string> = {
@@ -32,6 +33,7 @@ export const CATALOG_FOLDERS: Record<AddonKind, string> = {
 	'icon-pack': 'packages/addons/icon-packs',
 	'font-pack': 'packages/addons/font-packs',
 	'emoji-pack': 'packages/addons/emoji-packs',
+	'sound-pack': 'packages/addons/sound-packs',
 };
 
 /**
@@ -121,6 +123,10 @@ function packKind(table: TomlTable, names: string[]): AddonKind | undefined {
 
 	if (has('fonts/') || table.faces) {
 		return 'font-pack';
+	}
+
+	if (has('sounds/')) {
+		return 'sound-pack';
 	}
 
 	return has('icons/') || table.aliases ? 'icon-pack' : undefined;

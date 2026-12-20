@@ -11,12 +11,20 @@ const SHARE_SHEET: u64 = crate::app::star_prompt::SHEET - 3;
 #[cfg(feature = "graphics")]
 const QR_MODULE_PIXELS: u32 = 8;
 const QR_SIZE: f64 = 240.0;
-const KINDS: [&str; 5] = ["plugin", "theme", "icon-pack", "emoji-pack", "font-pack"];
-const LISTED_KINDS: [(&str, &str); 4] = [
+const KINDS: [&str; 6] = [
+    "plugin",
+    "theme",
+    "icon-pack",
+    "emoji-pack",
+    "font-pack",
+    "sound-pack",
+];
+const LISTED_KINDS: [(&str, &str); 5] = [
     ("theme", "themes"),
     ("icon-pack", "iconPacks"),
     ("emoji-pack", "emojiPacks"),
     ("font-pack", "fontPacks"),
+    ("sound-pack", "soundPacks"),
 ];
 
 pub fn valid_identifier(identifier: &str) -> bool {

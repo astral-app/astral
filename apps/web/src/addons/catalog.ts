@@ -46,9 +46,9 @@ export const tabs: Tab[] = [
 		key: 'packs',
 		path: '/addons/packs',
 		label: 'Packs',
-		title: 'Icon, emoji and font packs',
-		lede: 'New icons, emoji and fonts in one go.',
-		kinds: ['icon-pack', 'emoji-pack', 'font-pack'],
+		title: 'Icon, emoji, font and sound packs',
+		lede: 'New icons, emoji, fonts and sounds in one go.',
+		kinds: ['icon-pack', 'emoji-pack', 'font-pack', 'sound-pack'],
 	},
 ];
 
@@ -58,6 +58,7 @@ export const kindLabel: Record<AddonKind, string> = {
 	'icon-pack': 'Icon pack',
 	'emoji-pack': 'Emoji pack',
 	'font-pack': 'Font pack',
+	'sound-pack': 'Sound pack',
 };
 
 /**

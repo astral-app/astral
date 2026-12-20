@@ -49,6 +49,7 @@ enum Route {
     Theme,
     IconPack,
     FontPack,
+    SoundPack,
     EmojiPack,
     Reload,
     ExportBackup,
@@ -75,6 +76,7 @@ impl Route {
             ("POST", "/theme") => Route::Theme,
             ("POST", "/icon-pack") => Route::IconPack,
             ("POST", "/font-pack") => Route::FontPack,
+            ("POST", "/sound-pack") => Route::SoundPack,
             ("POST", "/emoji-pack") => Route::EmojiPack,
             ("POST", "/reload") => Route::Reload,
             ("GET", "/backup") => Route::ExportBackup,
@@ -198,7 +200,7 @@ fn route(current: &App, request: &Value) -> Value {
             super::refresh_settings();
             response(OK, json!({ "active": theme::active(current) }))
         }
-        Route::Theme | Route::IconPack | Route::FontPack | Route::EmojiPack => {
+        Route::Theme | Route::IconPack | Route::FontPack | Route::EmojiPack | Route::SoundPack => {
             let Some(identifier) = parsed.get("id").and_then(Value::as_str).map(str::to_owned)
             else {
                 return response(BAD_REQUEST, json!({ "error": "id is required" }));
@@ -213,6 +215,9 @@ fn route(current: &App, request: &Value) -> Value {
                 }
                 Route::EmojiPack if !select_pack(current, PackKind::Emoji, &identifier) => {
                     return response(BAD_REQUEST, json!({ "error": "no such emoji pack" }));
+                }
+                Route::SoundPack if !select_pack(current, PackKind::Sounds, &identifier) => {
+                    return response(BAD_REQUEST, json!({ "error": "no such sound pack" }));
                 }
                 Route::Theme => theme::apply(current, &identifier),
                 _ => {}

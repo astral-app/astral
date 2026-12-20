@@ -13,13 +13,15 @@ const RECENT_RELEASES: usize = 12;
 const ICON_PREVIEWS: usize = 60;
 const EMOJI_SAMPLES: usize = 45;
 pub const ASSET_PREFIX: &str = "asset:";
+pub const SOUND_EXTENSIONS: [&str; 5] = ["mp3", "m4a", "wav", "caf", "aac"];
 
-const SECTIONS: [(&str, &str); 5] = [
+const SECTIONS: [(&str, &str); 6] = [
     ("plugins", "plugin"),
     ("themes", "theme"),
     ("icon-packs", "icon-pack"),
     ("emoji-packs", "emoji-pack"),
     ("font-packs", "font-pack"),
+    ("sound-packs", "sound-pack"),
 ];
 
 fn packages() -> PathBuf {
@@ -285,6 +287,20 @@ fn icon_previews(folder: &Path) -> Value {
     json!({ "count": icons.len(), "icons": previews })
 }
 
+fn sound_previews(folder: &Path) -> Value {
+    let sounds: Vec<Value> = sorted_names(&folder.join("sounds"))
+        .into_iter()
+        .filter_map(|name| {
+            let (stem, extension) = name.rsplit_once('.')?;
+            crate::site_addons::SOUND_EXTENSIONS
+                .contains(&extension)
+                .then(|| json!({ "name": stem, "src": asset(&folder.join("sounds").join(&name)) }))
+        })
+        .collect();
+
+    json!({ "sounds": sounds })
+}
+
 fn emoji_details(folder: &Path, base: &str) -> Value {
     let still = sorted_names(&folder.join("emoji"));
     let animated = sorted_names(&folder.join("animated"));
@@ -529,6 +545,7 @@ fn addon(kind: &str, section: &str, entry: &Value, permission_strings: &Value) -
             Value::Null
         },
         "fontPack": if kind == "font-pack" { json!({ "faces": faces }) } else { Value::Null },
+        "soundPack": if kind == "sound-pack" { sound_previews(&path) } else { Value::Null },
     }))
 }
 

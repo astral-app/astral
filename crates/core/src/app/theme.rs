@@ -6,7 +6,9 @@ use super::ffi::{collect, raw, take, take_json, take_optional};
 use super::host;
 use super::state::{App, app, signing_key, wire};
 use crate::lua::host as lua_host;
-use crate::plugins::marketplace::{KIND_EMOJI_PACK, KIND_FONT_PACK, KIND_ICON_PACK};
+use crate::plugins::marketplace::{
+    KIND_EMOJI_PACK, KIND_FONT_PACK, KIND_ICON_PACK, KIND_SOUND_PACK,
+};
 use crate::support::bridge::AstralRustString;
 use crate::support::generated_images;
 
@@ -232,7 +234,14 @@ unsafe extern "C" fn marketplace_installed(
         String::from_utf8_lossy(crate::support::bridge::bytes(identifier, length)).into_owned();
     let Some(current) = app() else { return };
 
-    if kind == KIND_ICON_PACK || kind == KIND_EMOJI_PACK || kind == KIND_FONT_PACK {
+    if [
+        KIND_ICON_PACK,
+        KIND_EMOJI_PACK,
+        KIND_FONT_PACK,
+        KIND_SOUND_PACK,
+    ]
+    .contains(&kind)
+    {
         current.invalidate_packs();
         return;
     }
@@ -364,6 +373,7 @@ pub enum PackageKind {
     IconPack,
     EmojiPack,
     FontPack,
+    SoundPack,
 }
 
 impl PackageKind {
@@ -373,6 +383,7 @@ impl PackageKind {
             "icon-pack" => PackageKind::IconPack,
             "emoji-pack" => PackageKind::EmojiPack,
             "font-pack" => PackageKind::FontPack,
+            "sound-pack" => PackageKind::SoundPack,
             _ => PackageKind::Plugin,
         }
     }
@@ -384,6 +395,7 @@ impl PackageKind {
             PackageKind::IconPack => KIND_ICON_PACK,
             PackageKind::EmojiPack => KIND_EMOJI_PACK,
             PackageKind::FontPack => KIND_FONT_PACK,
+            PackageKind::SoundPack => KIND_SOUND_PACK,
         }
     }
 }

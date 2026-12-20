@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.32.0"
 published = "0.32.0"
-sequence = 7
+sequence = 8
 
 [compatibility]
 passive = []
@@ -2784,5 +2784,16 @@ description = "Discord's text in Avenir Next, the geometric sans built into iOS.
 base = "font-packs/avenir-next/"
 
 [[font-packs.authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[sound-packs]]
+id = "chimes"
+name = "Chimes"
+version = "0.0.1"
+description = "Soft bell chimes for messages, mute, deafen, push to talk, voice joins and streams."
+base = "sound-packs/chimes/"
+
+[[sound-packs.authors]]
 name = "adrian"
 id = "224617799434108928"

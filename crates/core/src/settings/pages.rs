@@ -91,7 +91,7 @@ struct DesignKind {
     icon: &'static str,
 }
 
-const DESIGN_KINDS: [DesignKind; 4] = [
+const DESIGN_KINDS: [DesignKind; 5] = [
     DesignKind {
         tab: "themes",
         title: "ASTRAL_MARKET_THEMES",
@@ -124,14 +124,23 @@ const DESIGN_KINDS: [DesignKind; 4] = [
         market: "font-pack",
         icon: "res://ic_mana_letters",
     },
+    DesignKind {
+        tab: "sounds",
+        title: "ASTRAL_MARKET_SOUND_PACKS",
+        list: "sound_packs",
+        pack: "sound_pack",
+        market: "sound-pack",
+        icon: "res://ic_mana_soundboard",
+    },
 ];
 
-const MARKET_KINDS: [(&str, &str); 5] = [
+const MARKET_KINDS: [(&str, &str); 6] = [
     ("plugin", "ASTRAL_MARKET_PLUGINS"),
     ("theme", "ASTRAL_MARKET_THEMES"),
     ("icon-pack", "ASTRAL_MARKET_ICON_PACKS"),
     ("emoji-pack", "ASTRAL_MARKET_EMOJI_PACKS"),
     ("font-pack", "ASTRAL_MARKET_FONT_PACKS"),
+    ("sound-pack", "ASTRAL_MARKET_SOUND_PACKS"),
 ];
 
 #[optimize(size)]
@@ -2238,11 +2247,13 @@ fn pack_state() -> Value {
         "icon_packs": host_list("iconPacks"),
         "emoji_packs": host_list("emojiPacks"),
         "font_packs": host_list("fontPacks"),
+        "sound_packs": host_list("soundPacks"),
         "active": {
             "theme": host_text("activeTheme"),
             "icon_pack": host_text("activeIconPack"),
             "emoji_pack": host_text("activeEmojiPack"),
             "font_pack": host_text("activeFontPack"),
+            "sound_pack": host_text("activeSoundPack"),
         },
         "emoji_animated": host("emojiAnimated", &json!([])).as_bool().unwrap_or(false),
         "theme_schedule": host("themeSchedule", &json!([])).as_bool().unwrap_or(false),
@@ -2263,6 +2274,7 @@ pub(crate) fn select_pack(kind: &str, id: &str) -> bool {
         "icon_pack" => "selectIconPack",
         "emoji_pack" => "selectEmojiPack",
         "font_pack" => "selectFontPack",
+        "sound_pack" => "selectSoundPack",
         _ => return false,
     };
 
@@ -2277,6 +2289,7 @@ fn installed_version(identifier: &str, kind: &str) -> Option<String> {
         "icon-pack" => "iconPacks",
         "emoji-pack" => "emojiPacks",
         "font-pack" => "fontPacks",
+        "sound-pack" => "soundPacks",
         _ => "",
     };
 
@@ -2352,6 +2365,7 @@ fn package_card(newest: &Value, kind: &str) -> Card {
         "icon-pack" => "res://ic_mana_image".to_owned(),
         "emoji-pack" => "res://ic_mana_reaction".to_owned(),
         "font-pack" => "res://ic_mana_letters".to_owned(),
+        "sound-pack" => "res://ic_mana_soundboard".to_owned(),
         _ => package_icon(package, &identifier),
     };
 
@@ -3097,6 +3111,7 @@ fn link_kind_icon(kind: &str) -> &'static str {
         "icon-pack" => "res://ic_mana_image",
         "emoji-pack" => "res://ic_mana_reaction",
         "font-pack" => "res://ic_mana_letters",
+        "sound-pack" => "res://ic_mana_soundboard",
         _ => "res://astral_plug",
     }
 }

@@ -206,6 +206,10 @@ impl App {
         take_json(unsafe { packs::astral_packs_font_faces(self.packs_handle()) })
     }
 
+    pub fn pack_sound(&self, name: &str) -> Option<(String, f64)> {
+        packs::sound_file(self.packs_handle(), name)
+    }
+
     pub fn active_pack(&self, kind: PackKind) -> String {
         self.text("astral", kind.setting(), DEFAULT_PACK)
     }
@@ -244,6 +248,7 @@ pub enum PackKind {
     Icons,
     Emoji,
     Fonts,
+    Sounds,
 }
 
 impl PackKind {
@@ -252,6 +257,7 @@ impl PackKind {
             PackKind::Icons => 0,
             PackKind::Emoji => 1,
             PackKind::Fonts => 2,
+            PackKind::Sounds => 3,
         }
     }
 
@@ -260,6 +266,7 @@ impl PackKind {
             PackKind::Icons => "icon-pack",
             PackKind::Emoji => "emoji-pack",
             PackKind::Fonts => "font-pack",
+            PackKind::Sounds => "sound-pack",
         }
     }
 }

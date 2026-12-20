@@ -72,6 +72,7 @@ fn listed_method(kind: &str) -> &'static str {
         "icon-packs" => "iconPacks",
         "emoji-packs" => "emojiPacks",
         "font-packs" => "fontPacks",
+        "sound-packs" => "soundPacks",
         _ => "plugins",
     }
 }
@@ -82,6 +83,7 @@ fn active_method(kind: &str) -> Option<&'static str> {
         "icon-packs" => Some("activeIconPack"),
         "emoji-packs" => Some("activeEmojiPack"),
         "font-packs" => Some("activeFontPack"),
+        "sound-packs" => Some("activeSoundPack"),
         _ => None,
     }
 }
@@ -92,6 +94,7 @@ fn pack_kind(kind: &str) -> &'static str {
         "icon-packs" => "icon_pack",
         "emoji-packs" => "emoji_pack",
         "font-packs" => "font_pack",
+        "sound-packs" => "sound_pack",
         _ => "",
     }
 }

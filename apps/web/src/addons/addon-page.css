@@ -557,6 +557,22 @@
 	object-fit: contain;
 	padding: 6px;
 }
+.sound-list {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.sound-chip {
+	gap: 6px;
+}
+.sound-chip svg {
+	width: 14px;
+	height: 14px;
+}
+.sound-chip.playing {
+	color: var(--accent);
+	border-color: var(--accent);
+}
 .pack-note {
 	margin: 0;
 	font-size: var(--fs-small);

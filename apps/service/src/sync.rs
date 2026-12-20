@@ -7,12 +7,13 @@ use worker::{D1Database, Method, Request, Response, Result, RouteContext, Router
 use crate::account::{caller, signed_out};
 use crate::api::{self, error, now_ms};
 
-pub const KINDS: [&str; 5] = [
+pub const KINDS: [&str; 6] = [
     "plugins",
     "themes",
     "icon-packs",
     "font-packs",
     "emoji-packs",
+    "sound-packs",
 ];
 
 pub const CORE_BUCKET: &str = "astral";
