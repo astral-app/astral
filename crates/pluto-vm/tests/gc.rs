@@ -162,3 +162,32 @@ print(seen[1], seen[2], seen[3])
 
     assert_eq!(output, "13\nnil\tnil\tnil\n");
 }
+
+#[test]
+fn array_references_are_released_exactly_once() {
+    let output = run(r#"
+local seen = setmetatable({}, { __mode = "v" })
+local total = 0
+do
+    local items = {}
+    for index = 1, 200 do
+        items[index] = index % 2 == 0 and { index } or index
+    end
+    items[2] = 7
+    items[3] = { 3 }
+    table.remove(items)
+    for index, value in ipairs(items) do
+        if type(value) == "table" then
+            seen[index] = value
+            total = total + value[1]
+        else
+            total = total + value
+        end
+    end
+end
+collectgarbage()
+print(total, next(seen))
+"#);
+
+    assert_eq!(output, "19905\tnil\n");
+}

@@ -3,6 +3,9 @@ use std::cell::Cell;
 
 use hashbrown::HashTable;
 
+use std::mem::ManuallyDrop;
+
+use crate::packed::PackedArray;
 use crate::value::{TableRef, Value, float_to_int};
 
 const MULTIPLIER: u64 = 0x9E37_79B9_7F4A_7C15;
@@ -12,7 +15,7 @@ const OBJECT_SEED: u64 = 0x0B1E;
 
 #[derive(Default)]
 pub struct Table {
-    array: Vec<Value>,
+    array: PackedArray,
     slots: HashTable<usize>,
     entries: Vec<(Value, Value, u64)>,
     holes: usize,
@@ -22,7 +25,6 @@ pub struct Table {
 
 impl Drop for Table {
     fn drop(&mut self) {
-        release_values(&mut self.array);
         release_entries(&mut self.entries);
     }
 }
@@ -37,18 +39,6 @@ fn release_entries(entries: &mut Vec<(Value, Value, u64)>) {
             }
             if !value.is_scalar() {
                 std::ptr::read(value).release();
-            }
-        }
-    }
-}
-
-fn release_values(values: &mut Vec<Value>) {
-    let length = values.len();
-    unsafe {
-        values.set_len(0);
-        for value in std::slice::from_raw_parts_mut(values.as_mut_ptr(), length) {
-            if !value.is_scalar() {
-                std::ptr::drop_in_place(value);
             }
         }
     }
@@ -133,7 +123,7 @@ fn same_key_slowly(stored: &Value, key: &Value) -> bool {
 impl Table {
     pub fn with_capacity(array: usize, hash: usize) -> Table {
         Table {
-            array: Vec::with_capacity(array),
+            array: PackedArray::with_capacity(array),
             slots: if hash > SMALL_TABLE {
                 HashTable::with_capacity(hash)
             } else {
@@ -163,6 +153,25 @@ impl Table {
         self.slots
             .find(hash, |&slot| same_key(&self.entries[slot].0, key))
             .copied()
+    }
+
+    #[inline(always)]
+    pub(crate) fn insert_absent_small(
+        &mut self,
+        key: &Value,
+        hash: u64,
+        value: Value,
+    ) -> Result<usize, Value> {
+        if value.is_nil() || !self.surely_lacks_hash(hash) {
+            return Err(value);
+        }
+        let slot = self.entries.len();
+        if slot >= SMALL_TABLE {
+            return Err(value);
+        }
+        self.absent.set(0);
+        self.entries.push((key.clone(), value, hash));
+        Ok(slot)
     }
 
     #[inline(always)]
@@ -308,35 +317,31 @@ impl Table {
     }
 
     #[inline(always)]
-    pub(crate) fn array_get(&self, index: i64) -> Option<&Value> {
-        self.array.get((index as u64).wrapping_sub(1) as usize)
+    pub(crate) fn array_get(&self, index: i64) -> Option<ManuallyDrop<Value>> {
+        self.array.peek((index as u64).wrapping_sub(1) as usize)
+    }
+
+    #[inline(always)]
+    pub(crate) fn array_present(&self, index: i64) -> Option<(u8, std::mem::MaybeUninit<u64>)> {
+        self.array.present((index as u64).wrapping_sub(1) as usize)
     }
 
     #[inline(always)]
     pub(crate) fn array_store_scalar(&mut self, index: i64, value: &Value, plain: bool) -> bool {
         let position = (index as u64).wrapping_sub(1) as usize;
 
-        if let Some(slot) = self.array.get_mut(position) {
-            if slot.is_nil() && !plain {
+        if position < self.array.len() {
+            if !plain && self.array.is_nil_at(position) {
                 return false;
             }
 
-            return value.copy_scalar_into(slot);
+            return self.array.store_scalar(position, value);
         }
 
-        if position == self.array.len()
-            && position < self.array.capacity()
+        position == self.array.len()
             && plain
             && self.entries.is_empty()
-        {
-            unsafe {
-                std::ptr::copy_nonoverlapping(value, self.array.as_mut_ptr().add(position), 1);
-                self.array.set_len(position + 1);
-            }
-            return true;
-        }
-
-        false
+            && self.array.push_scalar(value)
     }
 
     #[inline(always)]
@@ -347,8 +352,8 @@ impl Table {
 
         let position = (index as u64).wrapping_sub(1) as usize;
 
-        if let Some(slot) = self.array.get_mut(position) {
-            *slot = value;
+        if position < self.array.len() {
+            drop(self.array.replace(position, value));
             return Ok(());
         }
 
@@ -361,8 +366,8 @@ impl Table {
     }
 
     pub fn get_int(&self, index: i64) -> Value {
-        if index >= 1 && (index as u64) <= self.array.len() as u64 {
-            return self.array[index as usize - 1].clone();
+        if let Some(value) = self.array_get(index) {
+            return (*value).clone();
         }
 
         self.get_hashed(&Value::Int(index), finish(index as u64))
@@ -385,7 +390,7 @@ impl Table {
             let length = self.array.len() as i64;
 
             if int >= 1 && int <= length {
-                self.array[int as usize - 1] = value;
+                drop(self.array.replace(int as usize - 1, value));
                 self.trim();
                 return Ok(());
             }
@@ -458,7 +463,7 @@ impl Table {
     }
 
     fn trim(&mut self) {
-        while self.array.last().is_some_and(Value::is_nil) {
+        while self.array.last_is_nil() {
             self.array.pop();
         }
     }
@@ -493,7 +498,7 @@ impl Table {
 
     pub(crate) fn visit_slots(&self, mut visit: impl FnMut(&Value, &Value)) {
         for (index, value) in self.array.iter().enumerate() {
-            visit(&Value::Int(index as i64 + 1), value);
+            visit(&Value::Int(index as i64 + 1), &value);
         }
 
         for (key, value, _) in &self.entries {
@@ -540,7 +545,7 @@ impl Table {
 
         for (index, value) in self.array.iter().enumerate().skip(start_array) {
             if !value.is_nil() {
-                return Ok(Some((Value::Int(index as i64 + 1), value.clone())));
+                return Ok(Some((Value::Int(index as i64 + 1), (*value).clone())));
             }
         }
 
@@ -550,10 +555,11 @@ impl Table {
             .map(|(key, value, _)| (key.clone(), value.clone())))
     }
 
-    pub fn values(&self) -> impl Iterator<Item = &Value> {
+    pub fn values(&self) -> impl Iterator<Item = Value> + '_ {
         self.array
             .iter()
-            .chain(self.entries.iter().map(|(_, value, _)| value))
+            .map(|value| (*value).clone())
+            .chain(self.entries.iter().map(|(_, value, _)| value.clone()))
             .filter(|value| !value.is_nil())
     }
 }

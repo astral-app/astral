@@ -54,6 +54,20 @@ fn rejects_out_of_range_constants() {
 }
 
 #[test]
+fn rejects_skips_past_the_end() {
+    let bytecode = astral_pluto::compile(b"return 'a'", "=verify").unwrap();
+    let loadk = bytecode
+        .windows(4)
+        .position(|window| {
+            u32::from_le_bytes([window[0], window[1], window[2], window[3]]) & 0x7f == 3
+        })
+        .unwrap();
+    let mut corrupted = bytecode.clone();
+    corrupted[loadk + 4..loadk + 8].copy_from_slice(&6u32.to_le_bytes());
+    assert!(astral_pluto::verify(&corrupted).is_err());
+}
+
+#[test]
 fn empty_chunk_compiles() {
     let bytecode = astral_pluto::compile(b"", "=empty").unwrap();
     assert_eq!(astral_pluto::verify(&bytecode), Ok(()));

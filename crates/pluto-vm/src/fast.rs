@@ -41,6 +41,7 @@ impl Ctx {
         Pins {
             regs: unsafe { vm.stack.as_mut_ptr().add(base) },
             code: proto.code.as_ptr(),
+            consts: proto.constants.as_ptr(),
             length: proto.code.len(),
         }
     }
@@ -50,24 +51,22 @@ impl Ctx {
 struct Pins {
     regs: *mut Value,
     code: *const u32,
+    consts: *const Value,
     length: usize,
 }
 
-type Handler = fn(&mut Vm, &Ctx, *mut Value, *const u32, usize, u32, usize) -> usize;
+type Handler = fn(&mut Vm, &Ctx, *mut Value, *const u32, *const Value, u32, usize) -> usize;
 
 macro_rules! next {
-    ($vm:expr, $ctx:expr, $regs:expr, $code:expr, $length:expr, $pc:expr) => {{
+    ($vm:expr, $ctx:expr, $regs:expr, $code:expr, $consts:expr, $pc:expr) => {{
         let pc = $pc;
-        if pc >= $length {
-            return pc;
-        }
         let instruction = unsafe { *$code.add(pc) };
         become HANDLERS[opcode(instruction) as usize](
             $vm,
             $ctx,
             $regs,
             $code,
-            $length,
+            $consts,
             instruction,
             pc,
         )
@@ -75,27 +74,27 @@ macro_rules! next {
 }
 
 macro_rules! put {
-    ($vm:expr, $ctx:expr, $regs:expr, $code:expr, $length:expr, $slot:expr, $value:expr, $next:expr) => {{
+    ($vm:expr, $ctx:expr, $regs:expr, $code:expr, $consts:expr, $slot:expr, $value:expr, $next:expr) => {{
         let value = $value;
         let slot = register($regs, $slot);
         if slot.is_scalar() {
             unsafe { std::ptr::write(slot, value) };
-            next!($vm, $ctx, $regs, $code, $length, $next)
+            next!($vm, $ctx, $regs, $code, $consts, $next)
         }
         $vm.spare.write(value);
         $vm.spare_slot = $slot;
-        become put_slow($vm, $ctx, $regs, $code, $length, 0, $next)
+        become put_slow($vm, $ctx, $regs, $code, $consts, 0, $next)
     }};
 }
 
 macro_rules! put_from {
-    ($vm:expr, $ctx:expr, $regs:expr, $code:expr, $length:expr, $slot:expr, $source:expr, $next:expr) => {{
+    ($vm:expr, $ctx:expr, $regs:expr, $code:expr, $consts:expr, $slot:expr, $source:expr, $next:expr) => {{
         let source: &Value = $source;
         if source.copy_scalar_into(register($regs, $slot)) {
-            next!($vm, $ctx, $regs, $code, $length, $next)
+            next!($vm, $ctx, $regs, $code, $consts, $next)
         }
         let value = source.duplicate();
-        put!($vm, $ctx, $regs, $code, $length, $slot, value, $next)
+        put!($vm, $ctx, $regs, $code, $consts, $slot, value, $next)
     }};
 }
 
@@ -106,13 +105,13 @@ fn put_slow(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     _instruction: u32,
     pc: usize,
 ) -> usize {
     let value = unsafe { vm.spare.assume_init_read() };
     std::mem::replace(register(regs, vm.spare_slot), value).release();
-    next!(vm, ctx, regs, code, length, pc)
+    next!(vm, ctx, regs, code, consts, pc)
 }
 
 pub(crate) fn run(vm: &mut Vm, ctx: &Ctx) -> usize {
@@ -126,7 +125,7 @@ pub(crate) fn run(vm: &mut Vm, ctx: &Ctx) -> usize {
         ctx,
         pins.regs,
         pins.code,
-        pins.length,
+        pins.consts,
         instruction,
         pc,
     )
@@ -138,8 +137,8 @@ fn register<'a>(regs: *mut Value, index: usize) -> &'a mut Value {
 }
 
 #[inline(always)]
-fn constant<'a>(ctx: &Ctx, index: usize) -> Option<&'a Value> {
-    proto(ctx).constants.get(index)
+fn constant<'a>(consts: *const Value, index: usize) -> Option<&'a Value> {
+    Some(unsafe { &*consts.add(index) })
 }
 
 #[inline(always)]
@@ -167,7 +166,7 @@ fn slow(
     _ctx: &Ctx,
     _regs: *mut Value,
     _code: *const u32,
-    _length: usize,
+    _consts: *const Value,
     _instruction: u32,
     pc: usize,
 ) -> usize {
@@ -179,13 +178,13 @@ fn op_move(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
     let source = register(regs, arg_b(instruction));
     if source.copy_scalar_into(register(regs, arg_a(instruction))) {
-        next!(vm, ctx, regs, code, length, pc + 1)
+        next!(vm, ctx, regs, code, consts, pc + 1)
     }
     let value = source.duplicate();
     put!(
@@ -193,7 +192,7 @@ fn op_move(
         ctx,
         regs,
         code,
-        length,
+        consts,
         arg_a(instruction),
         value,
         pc + 1
@@ -205,7 +204,7 @@ fn op_loadi(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
@@ -214,7 +213,7 @@ fn op_loadi(
         ctx,
         regs,
         code,
-        length,
+        consts,
         arg_a(instruction),
         Value::Int(arg_sbx(instruction)),
         pc + 1
@@ -226,7 +225,7 @@ fn op_loadf(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
@@ -235,7 +234,7 @@ fn op_loadf(
         ctx,
         regs,
         code,
-        length,
+        consts,
         arg_a(instruction),
         Value::Float(arg_sbx(instruction) as f64),
         pc + 1
@@ -247,11 +246,11 @@ fn op_loadk(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
-    let Some(value) = constant(ctx, arg_bx(instruction)) else {
+    let Some(value) = constant(consts, arg_bx(instruction)) else {
         return pc;
     };
     put!(
@@ -259,7 +258,7 @@ fn op_loadk(
         ctx,
         regs,
         code,
-        length,
+        consts,
         arg_a(instruction),
         value.clone(),
         pc + 1
@@ -271,7 +270,7 @@ fn op_loadfalse(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
@@ -280,7 +279,7 @@ fn op_loadfalse(
         ctx,
         regs,
         code,
-        length,
+        consts,
         arg_a(instruction),
         Value::Bool(false),
         pc + 1
@@ -292,7 +291,7 @@ fn op_lfalseskip(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
@@ -301,7 +300,7 @@ fn op_lfalseskip(
         ctx,
         regs,
         code,
-        length,
+        consts,
         arg_a(instruction),
         Value::Bool(false),
         pc + 2
@@ -313,7 +312,7 @@ fn op_loadtrue(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
@@ -322,7 +321,7 @@ fn op_loadtrue(
         ctx,
         regs,
         code,
-        length,
+        consts,
         arg_a(instruction),
         Value::Bool(true),
         pc + 1
@@ -334,7 +333,7 @@ fn op_loadnil(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
@@ -342,7 +341,7 @@ fn op_loadnil(
     for slot in a..=a + arg_b(instruction) {
         register(regs, slot).store(Value::Nil);
     }
-    next!(vm, ctx, regs, code, length, pc + 1)
+    next!(vm, ctx, regs, code, consts, pc + 1)
 }
 
 fn op_getupval(
@@ -350,26 +349,24 @@ fn op_getupval(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
-    let Some(cell) = closure(ctx).upvalues.get(arg_b(instruction)) else {
-        return pc;
-    };
+    let cell = unsafe { closure(ctx).upvalues.get_unchecked(arg_b(instruction)) };
     let source: *const Value = match unsafe { cell.try_borrow_unguarded() } {
         Ok(Upvalue::Closed(value)) => value,
         Ok(Upvalue::Open(thread, index)) if *thread == vm.current && *index < vm.stack.len() => unsafe {
             vm.stack.as_ptr().add(*index)
         },
-        _ => become op_getupval_slow(vm, ctx, regs, code, length, instruction, pc),
+        _ => become op_getupval_slow(vm, ctx, regs, code, consts, instruction, pc),
     };
     put_from!(
         vm,
         ctx,
         regs,
         code,
-        length,
+        consts,
         arg_a(instruction),
         unsafe { &*source },
         pc + 1
@@ -383,7 +380,7 @@ fn op_getupval_slow(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
@@ -396,7 +393,7 @@ fn op_getupval_slow(
         ctx,
         regs,
         code,
-        length,
+        consts,
         arg_a(instruction),
         value,
         pc + 1
@@ -408,14 +405,14 @@ fn op_gettabup(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
     let c = arg_c(instruction);
     let (Some(cell), Some(key)) = (
         closure(ctx).upvalues.get(arg_b(instruction)),
-        constant(ctx, c),
+        constant(consts, c),
     ) else {
         return pc;
     };
@@ -428,7 +425,7 @@ fn op_gettabup(
         ctx,
         regs,
         code,
-        length,
+        consts,
         arg_a(instruction),
         value,
         pc + 1
@@ -445,14 +442,14 @@ fn op_getfield(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
     let c = arg_c(instruction);
-    let (Some(key), Value::Table(table)) = (constant(ctx, c), &*register(regs, arg_b(instruction)))
+    let (Some(key), Value::Table(table)) = (constant(consts, c), &*register(regs, arg_b(instruction)))
     else {
-        become op_getfield_slow(vm, ctx, regs, code, length, instruction, pc)
+        become op_getfield_slow(vm, ctx, regs, code, consts, instruction, pc)
     };
     let Ok(table) = (unsafe { table.try_borrow_unguarded() }) else {
         return pc;
@@ -467,13 +464,13 @@ fn op_getfield(
             ctx,
             regs,
             code,
-            length,
+            consts,
             arg_a(instruction),
             value,
             pc + 1
         )
     }
-    become op_getfield_slow(vm, ctx, regs, code, length, instruction, pc)
+    become op_getfield_slow(vm, ctx, regs, code, consts, instruction, pc)
 }
 
 #[inline(never)]
@@ -482,12 +479,12 @@ fn op_getfield_slow(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
     let c = arg_c(instruction);
-    let Some(key) = constant(ctx, c) else {
+    let Some(key) = constant(consts, c) else {
         return pc;
     };
     let object = register(regs, arg_b(instruction));
@@ -499,7 +496,7 @@ fn op_getfield_slow(
         ctx,
         regs,
         code,
-        length,
+        consts,
         arg_a(instruction),
         value,
         pc + 1
@@ -539,26 +536,26 @@ fn op_self(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
     let c = arg_c(instruction);
     let object = register(regs, arg_b(instruction));
-    let (Some(key), Value::Table(table)) = (constant(ctx, c), &*object) else {
-        become op_self_slow(vm, ctx, regs, code, length, instruction, pc)
+    let (Some(key), Value::Table(table)) = (constant(consts, c), &*object) else {
+        become op_self_slow(vm, ctx, regs, code, consts, instruction, pc)
     };
     let Ok(table) = (unsafe { table.try_borrow_unguarded() }) else {
-        become op_self_slow(vm, ctx, regs, code, length, instruction, pc)
+        become op_self_slow(vm, ctx, regs, code, consts, instruction, pc)
     };
     let Some(method) = method_of(vm, table, key, hash(ctx, c), hint(ctx, pc)) else {
-        become op_self_slow(vm, ctx, regs, code, length, instruction, pc)
+        become op_self_slow(vm, ctx, regs, code, consts, instruction, pc)
     };
     let method = unsafe { (*method).duplicate() };
     let object = object.duplicate();
     let a = arg_a(instruction);
     register(regs, a + 1).store(object);
-    put!(vm, ctx, regs, code, length, a, method, pc + 1)
+    put!(vm, ctx, regs, code, consts, a, method, pc + 1)
 }
 
 #[inline(never)]
@@ -568,12 +565,12 @@ fn op_self_slow(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
     let c = arg_c(instruction);
-    let Some(key) = constant(ctx, c) else {
+    let Some(key) = constant(consts, c) else {
         return pc;
     };
     let object = register(regs, arg_b(instruction)).clone();
@@ -582,18 +579,20 @@ fn op_self_slow(
     };
     let a = arg_a(instruction);
     register(regs, a + 1).store(object);
-    put!(vm, ctx, regs, code, length, a, value, pc + 1)
+    put!(vm, ctx, regs, code, consts, a, value, pc + 1)
 }
 
 #[inline(always)]
-fn array_value<'a>(regs: *mut Value, instruction: u32, index: i64) -> Option<&'a Value> {
+fn array_value(
+    regs: *mut Value,
+    instruction: u32,
+    index: i64,
+) -> Option<(u8, std::mem::MaybeUninit<u64>)> {
     let Value::Table(table) = register(regs, arg_b(instruction)) else {
         return None;
     };
     let table = unsafe { table.try_borrow_unguarded() }.ok()?;
-    let value: *const Value = table.array_get(index)?;
-    let value = unsafe { &*value };
-    (!value.is_nil()).then_some(value)
+    table.array_present(index)
 }
 
 #[inline(never)]
@@ -616,24 +615,25 @@ fn op_geti(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
     let index = arg_c(instruction) as i64;
-    if let Some(value) = array_value(regs, instruction, index) {
+    if let Some((tag, payload)) = array_value(regs, instruction, index) {
+        let value = unsafe { crate::packed::assemble(tag, payload) };
         put_from!(
             vm,
             ctx,
             regs,
             code,
-            length,
+            consts,
             arg_a(instruction),
-            value,
+            &value,
             pc + 1
         )
     }
-    become op_index_slow(vm, ctx, regs, code, length, instruction, pc)
+    become op_index_slow(vm, ctx, regs, code, consts, instruction, pc)
 }
 
 fn op_gettable(
@@ -641,26 +641,27 @@ fn op_gettable(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
     let Value::Int(index) = *register(regs, arg_c(instruction)) else {
         return pc;
     };
-    if let Some(value) = array_value(regs, instruction, index) {
+    if let Some((tag, payload)) = array_value(regs, instruction, index) {
+        let value = unsafe { crate::packed::assemble(tag, payload) };
         put_from!(
             vm,
             ctx,
             regs,
             code,
-            length,
+            consts,
             arg_a(instruction),
-            value,
+            &value,
             pc + 1
         )
     }
-    become op_index_slow(vm, ctx, regs, code, length, instruction, pc)
+    become op_index_slow(vm, ctx, regs, code, consts, instruction, pc)
 }
 
 #[inline(never)]
@@ -669,7 +670,7 @@ fn op_index_slow(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
@@ -684,13 +685,13 @@ fn op_index_slow(
     if !int_get(vm, regs, instruction, index) {
         return pc;
     }
-    next!(vm, ctx, regs, code, length, pc + 1)
+    next!(vm, ctx, regs, code, consts, pc + 1)
 }
 
 #[inline(always)]
-fn operand(ctx: &Ctx, regs: *mut Value, instruction: u32) -> Option<Value> {
+fn operand(consts: *const Value, regs: *mut Value, instruction: u32) -> Option<Value> {
     if arg_k(instruction) {
-        constant(ctx, arg_c(instruction)).cloned()
+        constant(consts, arg_c(instruction)).cloned()
     } else {
         Some(register(regs, arg_c(instruction)).clone())
     }
@@ -701,17 +702,17 @@ fn op_setfield(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
     let b = arg_b(instruction);
-    let (Some(key), Value::Table(table)) = (constant(ctx, b), &*register(regs, arg_a(instruction)))
+    let (Some(key), Value::Table(table)) = (constant(consts, b), &*register(regs, arg_a(instruction)))
     else {
-        become op_setfield_slow(vm, ctx, regs, code, length, instruction, pc)
+        become op_setfield_slow(vm, ctx, regs, code, consts, instruction, pc)
     };
     let source = if arg_k(instruction) {
-        constant(ctx, arg_c(instruction))
+        constant(consts, arg_c(instruction))
     } else {
         Some(&*register(regs, arg_c(instruction)))
     };
@@ -719,7 +720,7 @@ fn op_setfield(
         return pc;
     };
     if !source.is_scalar() || source.is_nil() {
-        become op_setfield_slow(vm, ctx, regs, code, length, instruction, pc)
+        become op_setfield_slow(vm, ctx, regs, code, consts, instruction, pc)
     }
     let Ok(mut table) = table.try_borrow_mut() else {
         return pc;
@@ -731,10 +732,10 @@ fn op_setfield(
     {
         unsafe { std::ptr::write(slot, std::ptr::read(source)) };
         drop(table);
-        next!(vm, ctx, regs, code, length, pc + 1)
+        next!(vm, ctx, regs, code, consts, pc + 1)
     }
     drop(table);
-    become op_setfield_slow(vm, ctx, regs, code, length, instruction, pc)
+    become op_setfield_slow(vm, ctx, regs, code, consts, instruction, pc)
 }
 
 #[inline(never)]
@@ -743,30 +744,44 @@ fn op_setfield_slow(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
     let b = arg_b(instruction);
-    let (Some(key), Some(value)) = (constant(ctx, b), operand(ctx, regs, instruction)) else {
+    let (Some(key), Some(value)) = (constant(consts, b), operand(consts, regs, instruction)) else {
         return pc;
     };
     let table = &*register(regs, arg_a(instruction));
+    let value = match table {
+        Value::Table(cell) => match cell.try_borrow_mut() {
+            Ok(mut fields) if vm.raw_settable(&fields) => match fields.insert_absent_small(key, hash(ctx, b), value) {
+                Ok(slot) => {
+                    hint(ctx, pc).set(slot as u32);
+                    drop(fields);
+                    next!(vm, ctx, regs, code, consts, pc + 1)
+                }
+                Err(value) => value,
+            },
+            _ => value,
+        },
+        _ => value,
+    };
     if vm
         .set_field_fast(table, key, hash(ctx, b), hint(ctx, pc), value)
         .is_some()
     {
         return pc;
     }
-    next!(vm, ctx, regs, code, length, pc + 1)
+    next!(vm, ctx, regs, code, consts, pc + 1)
 }
 
 #[inline(always)]
-fn int_set(vm: &Vm, ctx: &Ctx, regs: *mut Value, instruction: u32, index: i64) -> bool {
+fn int_set(vm: &Vm, consts: *const Value, regs: *mut Value, instruction: u32, index: i64) -> bool {
     let Value::Table(table) = register(regs, arg_a(instruction)) else {
         return false;
     };
-    let Some(value) = operand(ctx, regs, instruction) else {
+    let Some(value) = operand(consts, regs, instruction) else {
         return false;
     };
     let Ok(mut table) = table.try_borrow_mut() else {
@@ -790,14 +805,14 @@ fn op_seti(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
-    if array_store(ctx, regs, instruction, arg_b(instruction) as i64) {
-        next!(vm, ctx, regs, code, length, pc + 1)
+    if array_store(consts, regs, instruction, arg_b(instruction) as i64) {
+        next!(vm, ctx, regs, code, consts, pc + 1)
     }
-    become op_store_slow(vm, ctx, regs, code, length, instruction, pc)
+    become op_store_slow(vm, ctx, regs, code, consts, instruction, pc)
 }
 
 fn op_settable(
@@ -805,26 +820,26 @@ fn op_settable(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
     let Value::Int(index) = *register(regs, arg_b(instruction)) else {
         return pc;
     };
-    if array_store(ctx, regs, instruction, index) {
-        next!(vm, ctx, regs, code, length, pc + 1)
+    if array_store(consts, regs, instruction, index) {
+        next!(vm, ctx, regs, code, consts, pc + 1)
     }
-    become op_store_slow(vm, ctx, regs, code, length, instruction, pc)
+    become op_store_slow(vm, ctx, regs, code, consts, instruction, pc)
 }
 
 #[inline(always)]
-fn array_store(ctx: &Ctx, regs: *mut Value, instruction: u32, index: i64) -> bool {
+fn array_store(consts: *const Value, regs: *mut Value, instruction: u32, index: i64) -> bool {
     let Value::Table(table) = register(regs, arg_a(instruction)) else {
         return false;
     };
     let value = if arg_k(instruction) {
-        match constant(ctx, arg_c(instruction)) {
+        match constant(consts, arg_c(instruction)) {
             Some(value) => value,
             None => return false,
         }
@@ -851,7 +866,7 @@ fn op_store_slow(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
@@ -863,10 +878,10 @@ fn op_store_slow(
         };
         index
     };
-    if !int_set(vm, ctx, regs, instruction, index) {
+    if !int_set(vm, consts, regs, instruction, index) {
         return pc;
     }
-    next!(vm, ctx, regs, code, length, pc + 1)
+    next!(vm, ctx, regs, code, consts, pc + 1)
 }
 
 fn op_addi(
@@ -874,7 +889,7 @@ fn op_addi(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
@@ -889,7 +904,7 @@ fn op_addi(
         ctx,
         regs,
         code,
-        length,
+        consts,
         arg_a(instruction),
         result,
         pc + 2
@@ -901,11 +916,11 @@ fn op_arith_k<const OPERATOR: u32>(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
-    let Some(right) = constant(ctx, arg_c(instruction)) else {
+    let Some(right) = constant(consts, arg_c(instruction)) else {
         return pc;
     };
     let left = register(regs, arg_b(instruction));
@@ -917,7 +932,7 @@ fn op_arith_k<const OPERATOR: u32>(
         ctx,
         regs,
         code,
-        length,
+        consts,
         arg_a(instruction),
         result,
         pc + 2
@@ -929,7 +944,7 @@ fn op_arith<const OPERATOR: u32>(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
@@ -943,7 +958,7 @@ fn op_arith<const OPERATOR: u32>(
         ctx,
         regs,
         code,
-        length,
+        consts,
         arg_a(instruction),
         result,
         pc + 2
@@ -955,7 +970,7 @@ fn op_jmp(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
@@ -964,7 +979,7 @@ fn op_jmp(
         ctx,
         regs,
         code,
-        length,
+        consts,
         (pc as i64 + 1 + arg_sj(instruction)) as usize
     )
 }
@@ -998,7 +1013,7 @@ fn op_eq(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
@@ -1010,11 +1025,11 @@ fn op_eq(
             ctx,
             regs,
             code,
-            length,
+            consts,
             branch(code, equal != arg_k(instruction), pc)
         )
     }
-    become op_eq_slow(vm, ctx, regs, code, length, instruction, pc)
+    become op_eq_slow(vm, ctx, regs, code, consts, instruction, pc)
 }
 
 #[inline(never)]
@@ -1023,7 +1038,7 @@ fn op_eq_slow(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
@@ -1038,7 +1053,7 @@ fn op_eq_slow(
         ctx,
         regs,
         code,
-        length,
+        consts,
         branch(code, equal != arg_k(instruction), pc)
     )
 }
@@ -1048,7 +1063,7 @@ fn op_compare<const OPCODE: u32>(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
@@ -1067,7 +1082,7 @@ fn op_compare<const OPCODE: u32>(
         ctx,
         regs,
         code,
-        length,
+        consts,
         branch(code, result != arg_k(instruction), pc)
     )
 }
@@ -1077,11 +1092,11 @@ fn op_eqk(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
-    let Some(right) = constant(ctx, arg_b(instruction)) else {
+    let Some(right) = constant(consts, arg_b(instruction)) else {
         return pc;
     };
     let left = register(regs, arg_a(instruction));
@@ -1091,11 +1106,11 @@ fn op_eqk(
             ctx,
             regs,
             code,
-            length,
+            consts,
             branch(code, equal != arg_k(instruction), pc)
         )
     }
-    become op_eqk_slow(vm, ctx, regs, code, length, instruction, pc)
+    become op_eqk_slow(vm, ctx, regs, code, consts, instruction, pc)
 }
 
 #[inline(never)]
@@ -1104,11 +1119,11 @@ fn op_eqk_slow(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
-    let Some(right) = constant(ctx, arg_b(instruction)) else {
+    let Some(right) = constant(consts, arg_b(instruction)) else {
         return pc;
     };
     let equal = register(regs, arg_a(instruction)).raw_equals(right);
@@ -1117,7 +1132,7 @@ fn op_eqk_slow(
         ctx,
         regs,
         code,
-        length,
+        consts,
         branch(code, equal != arg_k(instruction), pc)
     )
 }
@@ -1127,7 +1142,7 @@ fn op_compare_immediate<const OPCODE: u32>(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
@@ -1147,7 +1162,7 @@ fn op_compare_immediate<const OPCODE: u32>(
         ctx,
         regs,
         code,
-        length,
+        consts,
         branch(code, result != arg_k(instruction), pc)
     )
 }
@@ -1157,7 +1172,7 @@ fn op_test(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
@@ -1167,7 +1182,7 @@ fn op_test(
         ctx,
         regs,
         code,
-        length,
+        consts,
         branch(code, truthy != arg_k(instruction), pc)
     )
 }
@@ -1177,7 +1192,7 @@ fn op_testset(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
@@ -1189,13 +1204,13 @@ fn op_testset(
             ctx,
             regs,
             code,
-            length,
+            consts,
             arg_a(instruction),
             value,
             pc + 1
         )
     }
-    next!(vm, ctx, regs, code, length, pc + 2)
+    next!(vm, ctx, regs, code, consts, pc + 2)
 }
 
 fn op_not(
@@ -1203,7 +1218,7 @@ fn op_not(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
@@ -1213,7 +1228,7 @@ fn op_not(
         ctx,
         regs,
         code,
-        length,
+        consts,
         arg_a(instruction),
         Value::Bool(falsy),
         pc + 1
@@ -1225,7 +1240,7 @@ fn op_forloop(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
@@ -1239,13 +1254,13 @@ fn op_forloop(
         return pc;
     };
     if count as u64 == 0 {
-        next!(vm, ctx, regs, code, length, pc + 1)
+        next!(vm, ctx, regs, code, consts, pc + 1)
     }
     unsafe {
         std::ptr::write(counter, Value::Int((count as u64 - 1) as i64));
         std::ptr::write(register(regs, a + 2), Value::Int(index.wrapping_add(step)));
     }
-    next!(vm, ctx, regs, code, length, pc + 1 - arg_bx(instruction))
+    next!(vm, ctx, regs, code, consts, pc + 1 - arg_bx(instruction))
 }
 
 
@@ -1254,7 +1269,7 @@ fn op_call(
     ctx: &Ctx,
     regs: *mut Value,
     _code: *const u32,
-    _length: usize,
+    _consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
@@ -1277,26 +1292,29 @@ fn op_call(
         return pc;
     }
     ctx.switched.set(true);
-    let Pins { regs, code, length } = ctx.enter(vm, target, base);
-    next!(vm, ctx, regs, code, length, 0)
+    let Pins { regs, code, consts, .. } = ctx.enter(vm, target, base);
+    next!(vm, ctx, regs, code, consts, 0)
 }
 
-fn op_return_quick(
+fn op_return_quick<const HAS_VALUE: bool>(
     vm: &mut Vm,
     ctx: &Ctx,
     _regs: *mut Value,
     _code: *const u32,
-    _length: usize,
+    _consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
     let at = ctx.base.get() + arg_a(instruction);
-    if !vm.return_quickly(ctx.stop, at, opcode(instruction) == OP_RETURN1) {
+    if !vm.return_quickly(ctx.stop, at, HAS_VALUE) {
         return pc;
     }
     ctx.switched.set(true);
-    let (start, Pins { regs, code, length }) = ctx.reload(vm);
-    next!(vm, ctx, regs, code, length, start)
+    let (start, Pins { regs, code, consts, length }) = ctx.reload(vm);
+    if start >= length {
+        return start;
+    }
+    next!(vm, ctx, regs, code, consts, start)
 }
 
 fn op_len(
@@ -1304,7 +1322,7 @@ fn op_len(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
@@ -1316,7 +1334,7 @@ fn op_len(
         ctx,
         regs,
         code,
-        length,
+        consts,
         arg_a(instruction),
         Value::Int(size),
         pc + 1
@@ -1328,7 +1346,7 @@ fn op_forprep(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
@@ -1344,7 +1362,7 @@ fn op_forprep(
         return pc;
     }
     if if step > 0 { init > limit } else { init < limit } {
-        next!(vm, ctx, regs, code, length, pc + arg_bx(instruction) + 2)
+        next!(vm, ctx, regs, code, consts, pc + arg_bx(instruction) + 2)
     }
     let count = if step > 0 {
         let span = (limit as u64).wrapping_sub(init as u64);
@@ -1358,7 +1376,7 @@ fn op_forprep(
         std::ptr::write(register(regs, a + 1), Value::Int(step));
         std::ptr::write(register(regs, a + 2), Value::Int(init));
     }
-    next!(vm, ctx, regs, code, length, pc + 1)
+    next!(vm, ctx, regs, code, consts, pc + 1)
 }
 
 fn op_newtable(
@@ -1366,7 +1384,7 @@ fn op_newtable(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
@@ -1383,7 +1401,7 @@ fn op_newtable(
         ctx,
         regs,
         code,
-        length,
+        consts,
         arg_a(instruction),
         Value::Table(table),
         pc + 2
@@ -1395,7 +1413,7 @@ fn op_setlist(
     ctx: &Ctx,
     regs: *mut Value,
     code: *const u32,
-    length: usize,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
@@ -1416,7 +1434,7 @@ fn op_setlist(
         let _ = table.set(Value::Int((last + index) as i64), value);
     }
     drop(table);
-    next!(vm, ctx, regs, code, length, pc + 1)
+    next!(vm, ctx, regs, code, consts, pc + 1)
 }
 
 static HANDLERS: [Handler; 128] = {
@@ -1468,7 +1486,7 @@ static HANDLERS: [Handler; 128] = {
     table[OP_SETLIST as usize] = op_setlist;
     table[OP_CALL as usize] = op_call;
     table[OP_LEN as usize] = op_len;
-    table[OP_RETURN0 as usize] = op_return_quick;
-    table[OP_RETURN1 as usize] = op_return_quick;
+    table[OP_RETURN0 as usize] = op_return_quick::<false>;
+    table[OP_RETURN1 as usize] = op_return_quick::<true>;
     table
 };
