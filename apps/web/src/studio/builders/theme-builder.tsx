@@ -61,6 +61,10 @@ function Colours(props: BuilderProps) {
 		}
 	}
 
+	function originalColour(index: number): string {
+		return props.theme.colors[index].from;
+	}
+
 	function setAlpha(index: number, alpha: number) {
 		const color = parseArgb(props.theme.colors[index].to);
 
@@ -109,12 +113,14 @@ function Colours(props: BuilderProps) {
 								value={props.theme.colors[index].to}
 								keepAlpha
 								label='New colour'
+								reset={originalColour(index)}
 								onChange={(value) =>
 									edit(props.theme, (theme) => (theme.colors[index].to = value))
 								}
 							/>
 							<Range
 								label='Opacity'
+								reset={1}
 								value={(parseArgb(props.theme.colors[index].to)?.a ?? 255) / 255}
 								onChange={(alpha) => setAlpha(index, alpha)}
 							/>
@@ -183,7 +189,11 @@ function Background(props: BuilderProps) {
 			>
 				Add stop
 			</Button>
-			<Field label='Image URL'>
+			<Field
+				label='Image URL'
+				changed={Boolean(props.theme.image)}
+				reset={() => edit(props.theme, (theme) => (theme.image = ''))}
+			>
 				<input
 					class='builder-input'
 					placeholder='https://…'
@@ -198,6 +208,8 @@ function Background(props: BuilderProps) {
 			</Field>
 			<Field label='Image opacity'>
 				<Range
+					label='Image opacity'
+					reset={1}
 					value={props.theme.opacity}
 					onChange={(value) => edit(props.theme, (theme) => (theme.opacity = value))}
 				/>
@@ -221,6 +233,8 @@ function Tint(props: BuilderProps) {
 				<Field label='Colour'>
 					<ColorInput
 						value={props.theme.tint.color}
+						label='Tint colour'
+						reset='#F97316'
 						onChange={(value) =>
 							edit(props.theme, (theme) => (theme.tint.color = value))
 						}
@@ -228,6 +242,8 @@ function Tint(props: BuilderProps) {
 				</Field>
 				<Field label='Saturation'>
 					<Range
+						label='Saturation'
+						reset={0.4}
 						value={props.theme.tint.saturation}
 						onChange={(value) =>
 							edit(props.theme, (theme) => (theme.tint.saturation = value))
@@ -236,6 +252,8 @@ function Tint(props: BuilderProps) {
 				</Field>
 				<Field label='Neutral'>
 					<Range
+						label='Neutral'
+						reset={0.3}
 						value={props.theme.tint.neutral}
 						onChange={(value) =>
 							edit(props.theme, (theme) => (theme.tint.neutral = value))
@@ -264,6 +282,7 @@ function Tint(props: BuilderProps) {
 									<ColorInput
 										value={props.theme.surfaces[name].color}
 										label={`${name} tint`}
+										reset='#FFEDD5'
 										onChange={(value) =>
 											edit(
 												props.theme,
@@ -273,6 +292,7 @@ function Tint(props: BuilderProps) {
 									/>
 									<Range
 										label={`${name} saturation`}
+										reset={0.4}
 										value={props.theme.surfaces[name].saturation}
 										onChange={(value) =>
 											edit(
@@ -316,6 +336,8 @@ export function ThemeBuilder(props: ThemeBuilderProps) {
 			<Section title='Scale'>
 				<Field label='Corner radius'>
 					<Range
+						label='Corner radius'
+						reset={1}
 						value={props.theme.radius}
 						min={0}
 						max={2}
@@ -324,6 +346,8 @@ export function ThemeBuilder(props: ThemeBuilderProps) {
 				</Field>
 				<Field label='Font size'>
 					<Range
+						label='Font size'
+						reset={1}
 						value={props.theme.font}
 						min={0.8}
 						max={1.4}
