@@ -145,9 +145,15 @@ fn a_declared_limit_below_the_global_one_is_enforced() {
     let storage = Storage::open(&scratch("declared"), 512 << 10);
     let value = json!("x".repeat(3000));
 
-    assert_eq!(storage.set_within("small", "a", &value, 1 << 10), OVER_LIMIT);
+    assert_eq!(
+        storage.set_within("small", "a", &value, 1 << 10),
+        OVER_LIMIT
+    );
     assert_eq!(storage.set_within("small", "a", &value, 4 << 10), SAVED);
-    assert_eq!(storage.set_within("small", "b", &value, 4 << 10), OVER_LIMIT);
+    assert_eq!(
+        storage.set_within("small", "b", &value, 4 << 10),
+        OVER_LIMIT
+    );
 }
 
 #[test]

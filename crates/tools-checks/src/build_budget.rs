@@ -55,7 +55,10 @@ fn latest_report(target: &Path) -> Option<std::path::PathBuf> {
         .ok()?
         .filter_map(Result::ok)
         .map(|entry| entry.path())
-        .filter(|path| path.extension().is_some_and(|extension| extension == "html"))
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "html")
+        })
         .max_by_key(|path| path.metadata().and_then(|meta| meta.modified()).ok())
 }
 
