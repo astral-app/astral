@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { type Plugin, transformWithOxc } from 'vite';
 
-import { repoRoot } from './addons.ts';
+import { repoRoot, site } from './addons.ts';
 
 const WORKER_URL = '/studio-service-worker.js';
 const WORKER_SOURCE = join(
@@ -27,18 +27,6 @@ const ALWAYS_KEPT = [
 	ICON_URL,
 ];
 
-const MANIFEST = {
-	name: 'astral addon studio',
-	short_name: 'astral studio',
-	description: 'Build astral addons against a simulated Discord, offline.',
-	start_url: '/studio',
-	scope: '/studio',
-	display: 'standalone',
-	background_color: '#101014',
-	theme_color: '#101014',
-	icons: [{ src: ICON_URL, sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
-};
-
 function publicFiles(): string[] {
 	return readdirSync(PUBLIC_DIR, { recursive: true, withFileTypes: true })
 		.filter((entry) => entry.isFile() && !entry.name.startsWith('.'))
@@ -54,7 +42,7 @@ async function workerScript(): Promise<string> {
 function served(): Map<string, { type: string; body: () => Promise<string> | string }> {
 	return new Map([
 		[WORKER_URL, { type: 'text/javascript', body: workerScript }],
-		[MANIFEST_URL, { type: 'application/manifest+json', body: () => JSON.stringify(MANIFEST) }],
+		[MANIFEST_URL, { type: 'application/manifest+json', body: () => site('studio-manifest') }],
 		[ICON_URL, { type: 'image/svg+xml', body: () => readFileSync(ICON_SOURCE, 'utf8') }],
 	]);
 }
