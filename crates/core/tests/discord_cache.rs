@@ -14,6 +14,11 @@ const EMOJI: &str = "600000000000000001";
 const SPLIT_GUILD: &str = "100000000000000009";
 const SPLIT_EMOJI: &str = "600000000000000009";
 const DM_CHANNEL: &str = "400000000000000002";
+const UNLISTED_GUILD: &str = "900000000000000009";
+const UNLISTED_CHANNEL: &str = "900000000000000010";
+const UNLISTED_MESSAGE: &str = "900000000000000011";
+const UNCACHED_CHANNEL: &str = "900000000000000012";
+const UNCACHED_MESSAGE: &str = "900000000000000013";
 
 fn padded(id: &str) -> String {
     format!("{id:0>20}")
@@ -105,6 +110,24 @@ fn build_store() {
         "channels",
         &format!("{}:{}", padded("0"), padded(DM_CHANNEL)),
         &json!({"recipient_ids": [OWNER, USER]}),
+    );
+    insert(
+        &database,
+        "channels",
+        &format!("{}:{}", padded(UNLISTED_GUILD), padded(UNLISTED_CHANNEL)),
+        &json!({"name": "unlisted"}),
+    );
+    insert(
+        &database,
+        "messages",
+        &format!("{}:{}", padded(UNLISTED_CHANNEL), padded(UNLISTED_MESSAGE)),
+        &json!({"content": "hi"}),
+    );
+    insert(
+        &database,
+        "messages",
+        &format!("{}:{}", padded(UNCACHED_CHANNEL), padded(UNCACHED_MESSAGE)),
+        &json!({"content": "hi"}),
     );
     insert(
         &database,
@@ -220,6 +243,18 @@ fn reads_records_and_resolves_permissions() {
     assert_eq!(discord::dm_recipient_named(DM_CHANNEL, "Nobody"), None);
     assert_eq!(discord::channel_guild(CHANNEL).as_deref(), Some(GUILD));
     assert_eq!(discord::message_channel(MESSAGE).as_deref(), Some(CHANNEL));
+    assert_eq!(
+        discord::channel_guild(UNLISTED_CHANNEL).as_deref(),
+        Some(UNLISTED_GUILD)
+    );
+    assert_eq!(
+        discord::message_channel(UNLISTED_MESSAGE).as_deref(),
+        Some(UNLISTED_CHANNEL)
+    );
+    assert_eq!(
+        discord::message_channel(UNCACHED_MESSAGE).as_deref(),
+        Some(UNCACHED_CHANNEL)
+    );
     assert_eq!(
         discord::user(USER).unwrap(),
         json!({
