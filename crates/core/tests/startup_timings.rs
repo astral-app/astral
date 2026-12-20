@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use astral_core::settings::pages::startup_timings::{bar, timeline};
+use astral_core::settings::pages::startup_timings::{span, timeline};
 use astral_core::support::trace::{Phase, outermost};
 
 fn phase(name: &str, thread: u64, start: u64, duration: u64) -> Phase {
@@ -45,18 +45,12 @@ fn shows_each_milestone_once() {
 }
 
 #[test]
-fn draws_a_bar_where_the_phase_sits_in_the_launch() {
+fn places_each_phase_on_the_launch_timeline() {
     let total = Duration::from_millis(1_000);
 
-    assert_eq!(
-        bar(&phase("start", 1, 0, 500), total)
-            .chars()
-            .filter(|glyph| *glyph == '\u{2588}')
-            .count(),
-        10
-    );
-    assert!(bar(&phase("late", 1, 900, 100), total).ends_with('\u{2588}'));
-    assert_eq!(bar(&phase("instant", 1, 0, 0), total).chars().count(), 20);
+    assert_eq!(span(&phase("start", 1, 0, 500), total), (0, 500));
+    assert_eq!(span(&phase("late", 1, 900, 100), total), (900, 100));
+    assert_eq!(span(&phase("instant", 1, 0, 0), total), (0, 1));
 }
 
 #[test]

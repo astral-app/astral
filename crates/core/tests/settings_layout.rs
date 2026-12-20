@@ -106,7 +106,6 @@ fn general_page_groups_rows_under_appearance_backup_and_developer() {
         [
             "",
             tr("ASTRAL_APPEARANCE"),
-            "composer-buttons",
             tr("ASTRAL_BACKUP"),
             tr("ASTRAL_DEVELOPER"),
             "built-in"
@@ -131,14 +130,18 @@ fn general_page_groups_rows_under_appearance_backup_and_developer() {
     assert!(sections[0]["rows"][1].get("subtitle").is_none());
     assert_eq!(
         row_keys(&sections[1]),
-        ["built-in:astral.app-icons", "built-in:astral.cutout"]
+        [
+            "built-in:astral.app-icons",
+            "built-in:astral.cutout",
+            "built-in:astral.arrange"
+        ]
     );
     assert_eq!(
-        row_keys(&sections[3]),
+        row_keys(&sections[2]),
         ["sync", "export-backup", "import-backup"]
     );
     assert_eq!(
-        row_keys(&sections[4]),
+        row_keys(&sections[3]),
         [
             "developer-mode",
             "dev-bridges",
@@ -147,9 +150,9 @@ fn general_page_groups_rows_under_appearance_backup_and_developer() {
             "built-in:astral.network-inspector"
         ]
     );
-    assert_eq!(sections[4]["rows"][0]["subtitle"], "<developer-subtitle>");
+    assert_eq!(sections[3]["rows"][0]["subtitle"], "<developer-subtitle>");
     assert_eq!(
-        sections[4]["rows"][3]["subtitle"],
+        sections[3]["rows"][3]["subtitle"],
         tr("ASTRAL_FPS_OVERLAY_SUBTITLE")
     );
     assert_eq!(page["hero"]["title"], "");

@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use super::{ROW_INFO, ROW_LINK, page, row, section};
+use super::{ROW_INFO, ROW_LINK, ROW_TIMELINE, page, row, section};
 use crate::settings::model::{Page, Row};
 
 use crate::support::trace::{self, Phase};
@@ -8,10 +8,8 @@ use crate::support::translations::{tr, tr_with};
 
 pub const ROUTE: &str = "startup-timings";
 const SHORTEST: Duration = Duration::from_millis(1);
-const BAR_COLUMNS: usize = 20;
+const TIMELINE_SCALE: f64 = 1000.0;
 const MAX_ROWS: usize = 40;
-const ELAPSED: char = '\u{2591}';
-const BUSY: char = '\u{2588}';
 
 #[optimize(size)]
 fn millis(duration: Duration) -> String {
@@ -19,24 +17,17 @@ fn millis(duration: Duration) -> String {
 }
 
 #[optimize(size)]
-fn columns(part: Duration, total: Duration) -> usize {
+fn share(part: Duration, total: Duration) -> i64 {
     if total.is_zero() {
         return 0;
     }
 
-    ((part.as_secs_f64() / total.as_secs_f64()) * BAR_COLUMNS as f64).round() as usize
+    ((part.as_secs_f64() / total.as_secs_f64()) * TIMELINE_SCALE).round() as i64
 }
 
 #[optimize(size)]
-pub fn bar(phase: &Phase, total: Duration) -> String {
-    let offset = columns(phase.start, total).min(BAR_COLUMNS - 1);
-    let length = columns(phase.duration, total).clamp(1, BAR_COLUMNS - offset);
-    let rest = BAR_COLUMNS - offset - length;
-
-    [(ELAPSED, offset), (BUSY, length), (ELAPSED, rest)]
-        .iter()
-        .flat_map(|(glyph, count)| std::iter::repeat_n(*glyph, *count))
-        .collect()
+pub fn span(phase: &Phase, total: Duration) -> (i64, i64) {
+    (share(phase.start, total), share(phase.duration, total).max(1))
 }
 
 #[optimize(size)]
@@ -69,37 +60,24 @@ fn total(phases: &[Phase]) -> Duration {
 
 #[optimize(size)]
 fn phase_row(index: usize, phase: &Phase, total: Duration) -> Row {
-    let subtitle = if phase.duration.is_zero() {
-        tr_with(
+    let key = format!("startup-phase.{index}");
+
+    if phase.duration.is_zero() {
+        return row(&key, &phase.name, "res://ic_mana_circle_check", ROW_INFO).subtitle(tr_with(
             "ASTRAL_STARTUP_TIMINGS_AT",
             &[("time", millis(phase.start))],
-        )
-    } else {
-        format!(
-            "{}\n{}",
-            tr_with(
-                "ASTRAL_STARTUP_TIMINGS_SPAN",
-                &[
-                    ("start", millis(phase.start)),
-                    ("duration", millis(phase.duration))
-                ],
-            ),
-            bar(phase, total)
-        )
-    };
-    let icon = if phase.duration.is_zero() {
-        "res://ic_mana_circle_check"
-    } else {
-        "res://ic_mana_clock"
-    };
+        ));
+    }
 
-    row(
-        &format!("startup-phase.{index}"),
-        &phase.name,
-        icon,
-        ROW_INFO,
-    )
-    .subtitle(subtitle)
+    let (start, length) = span(phase, total);
+
+    row(&key, &phase.name, "", ROW_TIMELINE)
+        .subtitle(tr_with(
+            "ASTRAL_STARTUP_TIMINGS_STARTS",
+            &[("start", millis(phase.start))],
+        ))
+        .detail(millis(phase.duration))
+        .stepper(start, length)
 }
 
 #[optimize(size)]

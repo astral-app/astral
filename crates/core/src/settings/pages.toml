@@ -55,8 +55,8 @@ insert = "built-in:astral.app-icons"
 [[general.sections.rows]]
 insert = "built-in:astral.cutout"
 
-[[general.sections]]
-insert = "composer-buttons"
+[[general.sections.rows]]
+insert = "built-in:astral.arrange"
 
 [[general.sections]]
 title = "ASTRAL_BACKUP"

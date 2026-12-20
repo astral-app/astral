@@ -168,6 +168,9 @@ const ROW_NUMBER: c_int = 6;
 const ROW_DANGER: c_int = 8;
 const ROW_SEGMENTED: c_int = 9;
 const ROW_SEGMENT: c_int = 10;
+const ROW_TIMELINE: c_int = 11;
+const TIMELINE_SCALE: i64 = 1000;
+const TIMELINE_HEIGHT: f64 = 6.0;
 
 // Discord's `TableRow` draws its sub-label as text-sm (14/18) and trailing text as text-md (16/20), both muted.
 const ROW_SUBTITLE_SIZE: f64 = 14.0;
@@ -1566,6 +1569,39 @@ impl Builder<'_> {
         wrap
     }
 
+    fn timeline_spacer(&mut self, share: i64) -> i32 {
+        let spacer = self.node(b"view", 1);
+        self.out.prop_number(self.properties.flex, share as f64);
+        spacer
+    }
+
+    fn timeline_bar(&mut self, row: &Row) -> i32 {
+        let properties = self.properties;
+        let start = i64::from(row.steps).clamp(0, TIMELINE_SCALE - 1);
+        let length = i64::from(row.position).clamp(1, TIMELINE_SCALE - start);
+        let rest = TIMELINE_SCALE - start - length;
+        let wrap = self.node(b"view", 3);
+        self.out.prop_string(properties.align, b"stretch");
+        self.out
+            .prop_quad(properties.padding, [16.0, 0.0, 16.0, 14.0]);
+        self.out.prop_string(properties.width, b"fill");
+        let track = self.node(b"view", 5);
+        self.flag(properties.accessibility_hidden, true);
+        self.out.prop_string(properties.direction, b"row");
+        self.out.prop_number(properties.height, TIMELINE_HEIGHT);
+        self.out.prop_number(properties.radius, TIMELINE_HEIGHT / 2.0);
+        self.long(properties.background, SLIDER_INACTIVE);
+        let before = self.timeline_spacer(start);
+        let busy = self.node(b"view", 3);
+        self.out.prop_number(properties.flex, length as f64);
+        self.out.prop_number(properties.radius, TIMELINE_HEIGHT / 2.0);
+        self.long(properties.background, SLIDER_ACTIVE);
+        let after = self.timeline_spacer(rest);
+        self.children(track, &[before, busy, after]);
+        self.children(wrap, &[track]);
+        wrap
+    }
+
     fn spec_row(&mut self, row: &Row, segments: &[Chip], first: bool, last: bool) -> i32 {
         let properties = self.properties;
         let identifier = [b"astral.row.".as_slice(), &row.key].concat();
@@ -1578,7 +1614,11 @@ impl Builder<'_> {
             corner(properties.radius_bottom_right, last),
         ];
 
-        if row.kind == ROW_INFO || row.kind == ROW_NUMBER || row.kind == ROW_SEGMENTED {
+        if row.kind == ROW_INFO
+            || row.kind == ROW_NUMBER
+            || row.kind == ROW_SEGMENTED
+            || row.kind == ROW_TIMELINE
+        {
             row_changes.push(Change::drop(properties.on));
         }
 
@@ -1749,6 +1789,16 @@ impl Builder<'_> {
             self.out.prop_number(properties.flex, 1.0);
             let slider = self.slider(row);
             self.children(column, &[content, slider]);
+            self.children(row_id, &[column]);
+            return row_id;
+        }
+
+        if row.kind == ROW_TIMELINE {
+            let column = self.node(b"view", 2);
+            self.out.prop_string(properties.direction, b"column");
+            self.out.prop_number(properties.flex, 1.0);
+            let bar = self.timeline_bar(row);
+            self.children(column, &[content, bar]);
             self.children(row_id, &[column]);
             return row_id;
         }
