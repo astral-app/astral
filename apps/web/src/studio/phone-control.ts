@@ -16,6 +16,7 @@ import type { Moment, PastScreen, WrittenScenario } from './journal';
 import type { PhonePlatform } from './session';
 import type { WorldFacts } from './world-panel';
 import type { Why } from './why';
+import type { ReplayStep } from './real-session';
 import type { PackFontRequest } from './engine/phone-worker';
 
 export type Buzz = { at: number; intensity: number; duration: number };
@@ -267,6 +268,38 @@ export class PhoneControl {
 						.catch((error: Error) => this.note(`${type} failed: ${error.message}`));
 				}
 			}, after);
+		}
+	}
+
+	/**
+	 * Replays a session recorded on a real phone: its gateway dispatches and its presses, spaced as they happened.
+	 * @param steps The session's steps in order.
+	 */
+	replaySession(steps: ReplayStep[]) {
+		const playing = ++this.#playing;
+
+		for (const [index, step] of steps.entries()) {
+			setTimeout(() => {
+				if (playing !== this.#playing || !this.phone.on) {
+					return;
+				}
+
+				const happened =
+					step.kind === 'gateway'
+						? this.phone.tool('phone_gateway', {
+								op: 0,
+								s: index + 1,
+								t: step.dispatch.type,
+								d: step.dispatch.data,
+							})
+						: this.phone.dev('POST', '/press', { identifier: step.identifier });
+
+				void happened.catch((error: Error) =>
+					this.note(
+						`Replaying ${step.kind === 'gateway' ? step.dispatch.type : step.identifier} failed: ${error.message}`,
+					),
+				);
+			}, step.after);
 		}
 	}
 

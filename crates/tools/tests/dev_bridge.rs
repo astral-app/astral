@@ -205,6 +205,47 @@ mod relay {
     }
 
     #[test]
+    fn a_session_recording_switch_reaches_the_phone_only_as_a_flag() {
+        let relay = Arc::new(Relay::new("192.168.1.20:9325", "", TOKEN));
+        let phone = Arc::clone(&relay);
+        let answering = std::thread::spawn(move || {
+            let job = phone.next(Duration::from_secs(5)).expect("a queued job");
+            assert_eq!(job["route"], "/gateway/record");
+            let sent: Value =
+                serde_json::from_str(job["body"].as_str().unwrap_or_default()).unwrap_or_default();
+            assert_eq!(sent, json!({"on": true}));
+            phone.reply(
+                job["id"].as_u64().unwrap_or_default(),
+                json!({"status": 200, "body": {}}),
+            );
+        });
+        let target = Target::Phone(Arc::clone(&relay));
+        let (started, _) = handle(
+            &target,
+            &request(
+                "POST",
+                "/gateway/record",
+                "https://astral.llc",
+                r#"{"on":true,"extra":1}"#,
+            ),
+        );
+
+        answering.join().expect("the phone thread");
+        assert_eq!(started, "200 OK");
+
+        let (refused, _) = handle(
+            &target,
+            &request(
+                "POST",
+                "/gateway/record",
+                "https://astral.llc",
+                r#"{"on":"yes"}"#,
+            ),
+        );
+        assert_ne!(refused, "200 OK");
+    }
+
+    #[test]
     fn the_relay_refuses_a_wrong_token_and_the_studio_needs_its_origin() {
         let target = Target::Phone(Arc::new(Relay::new("192.168.1.20:9325", "", TOKEN)));
         let (status, _) = handle(&target, &request("GET", "/relay/next?token=wrong", "", ""));
