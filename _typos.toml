@@ -47,5 +47,6 @@ extend-glob = ["*-test.lua"]
 teh = "teh"
 
 [type.rust.extend-words]
+IZ = "IZ"
 neeeds = "neeeds"
 titel = "titel"

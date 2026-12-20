@@ -11,6 +11,7 @@ import { inspecting, setInspecting } from './sim/inspecting';
 import { createHint } from './commands';
 import { APP_THEMES, type AppTheme } from './colors';
 import { Phone } from './phone';
+import { MirrorView } from './mirror-view';
 import { Unsupported, UnusedPermissions } from './unsupported';
 import { frameSize, type PhoneSize } from './phone-size';
 import { KEYS } from './keys';
@@ -112,9 +113,12 @@ export function Device(props: DeviceProps) {
 	const scale = () => {
 		const { width, height } = frameSize(props.session.platform, props.session.shape);
 		const { width: roomWidth, height: roomHeight } = room() ?? { width, height };
+		const sharedWidth = props.session.phoneDirect ? roomWidth / 2 : roomWidth;
 
-		return Math.max(MIN_SCALE, Math.min(MAX_SCALE, roomWidth / width, roomHeight / height));
+		return Math.max(MIN_SCALE, Math.min(MAX_SCALE, sharedWidth / width, roomHeight / height));
 	};
+	const phoneHeight = () =>
+		frameSize(props.session.platform, props.session.shape).height * scale();
 	const hint = createHint();
 	let stage: HTMLElement | undefined;
 	let fit: HTMLElement | undefined;
@@ -300,6 +304,9 @@ export function Device(props: DeviceProps) {
 				>
 					<Phone session={props.session} studio={props.studio} />
 				</div>
+				<Show when={props.session.phoneDirect}>
+					<MirrorView session={props.session} height={phoneHeight()} />
+				</Show>
 			</div>
 		</section>
 	);

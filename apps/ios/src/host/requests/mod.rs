@@ -25,10 +25,12 @@ use app_icons::{app_icon_state, set_app_icon};
 use audio::{play_sound, set_keep_alive, speak, stop_audio};
 use clipboard::{read_clipboard, write_clipboard, write_clipboard_image};
 use date_picker::pick_date;
+
 use device::{
     announce, can_open_link, capture_screen, haptic, keep_awake, open_link, screen, show_alert,
     silent_mode,
 };
+
 use main_thread::main_async;
 use notifications::{notify, read_push_registered};
 
@@ -50,6 +52,7 @@ mod device;
 mod embeddings;
 mod haptic_pattern;
 mod main_thread;
+mod mirror;
 mod notifications;
 mod presenting;
 mod press;
@@ -365,6 +368,19 @@ fn answer(request: &Request) -> Reply {
         Request::WriteSecret { name, value } => write_secret(name, value),
         Request::Screen => screen(),
         Request::CaptureScreen => capture_screen(),
+        Request::MirrorStart {
+            frames_per_second,
+            bits_per_second,
+            longest_side,
+        } => Reply::Flag(mirror::start(
+            frames_per_second,
+            bits_per_second,
+            longest_side,
+        )),
+        Request::MirrorStop => {
+            mirror::stop();
+            Reply::Done
+        }
         Request::AiAvailability => ai::availability(),
         Request::SetIntents { intents } => crate::host::intents::publish(intents),
         Request::VisionText {

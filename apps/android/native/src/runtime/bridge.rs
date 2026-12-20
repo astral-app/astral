@@ -308,6 +308,26 @@ impl Bridge for JniBridge {
                 self.with_env(crate::interface::screen_geometry::capture)
                     .flatten(),
             ),
+            Request::MirrorStart {
+                frames_per_second,
+                bits_per_second,
+                longest_side,
+            } => match self.vm_handle() {
+                Some(vm) => self.flag_from(|env| {
+                    crate::interface::screen_mirror::start(
+                        env,
+                        vm,
+                        frames_per_second,
+                        bits_per_second,
+                        longest_side,
+                    )
+                }),
+                None => Reply::Flag(false),
+            },
+            Request::MirrorStop => {
+                crate::interface::screen_mirror::stop();
+                Reply::Done
+            }
             Request::EditMedia { request, url } => match self.vm_handle() {
                 Some(vm) => {
                     crate::interface::media_editor::edit(vm, request, url.to_owned());

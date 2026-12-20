@@ -7,6 +7,7 @@ pub mod daylight;
 pub mod debug;
 mod dev;
 pub mod dev_relay;
+pub mod dev_mirror;
 pub mod dev_rtc;
 pub mod dev_server;
 pub mod discord;

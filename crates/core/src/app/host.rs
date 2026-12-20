@@ -178,6 +178,12 @@ pub enum Request<'a> {
     },
     Screen,
     CaptureScreen,
+    MirrorStart {
+        frames_per_second: u32,
+        bits_per_second: u32,
+        longest_side: u32,
+    },
+    MirrorStop,
     AiAvailability,
     SetIntents {
         intents: &'a str,
