@@ -46,6 +46,36 @@ fn release_entries(entries: &mut Vec<(Value, Value, u64)>) {
 
 const SMALL_TABLE: usize = 8;
 
+#[cfg_attr(
+    not(all(
+        target_arch = "aarch64",
+        any(target_os = "macos", target_os = "linux", target_os = "android")
+    )),
+    allow(dead_code)
+)]
+pub(crate) struct TableOffsets {
+    pub array_values: usize,
+    pub entries: usize,
+    pub absent: usize,
+    pub meta: usize,
+}
+
+#[cfg_attr(
+    not(all(
+        target_arch = "aarch64",
+        any(target_os = "macos", target_os = "linux", target_os = "android")
+    )),
+    allow(dead_code)
+)]
+impl Table {
+    pub(crate) const OFFSETS: TableOffsets = TableOffsets {
+        array_values: std::mem::offset_of!(Table, array) + PackedArray::VALUES_OFFSET,
+        entries: std::mem::offset_of!(Table, entries),
+        absent: std::mem::offset_of!(Table, absent),
+        meta: std::mem::offset_of!(Table, meta),
+    };
+}
+
 pub(crate) const ABSENT_INDEX: u8 = 1;
 pub(crate) const ABSENT_NEWINDEX: u8 = 2;
 pub(crate) const ABSENT_LEN: u8 = 4;

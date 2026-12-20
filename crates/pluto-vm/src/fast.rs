@@ -42,7 +42,7 @@ impl Ctx {
         self.base.set(base);
         Pins {
             regs: unsafe { vm.stack.as_mut_ptr().add(base) },
-            code: proto.fast_code.as_ptr(),
+            code: proto.fast_code.as_ptr().cast::<u32>(),
             consts: proto.constants.as_ptr(),
             length: proto.fast_code.len(),
         }
@@ -653,7 +653,7 @@ fn array_value(
 }
 
 #[inline(always)]
-fn scalar_array_read(regs: *mut Value, instruction: u32, index: i64) -> bool {
+pub(crate) fn scalar_array_read(regs: *mut Value, instruction: u32, index: i64) -> bool {
     let Some(table) = register(regs, arg_b(instruction)).table() else {
         return false;
     };
@@ -920,7 +920,12 @@ fn op_settable(
 }
 
 #[inline(always)]
-fn array_store(consts: *const Value, regs: *mut Value, instruction: u32, index: i64) -> bool {
+pub(crate) fn array_store(
+    consts: *const Value,
+    regs: *mut Value,
+    instruction: u32,
+    index: i64,
+) -> bool {
     let Some(table) = register(regs, arg_a(instruction)).table() else {
         return false;
     };
@@ -1472,6 +1477,41 @@ fn op_forloop(
     pc
 }
 
+fn op_forloop_jit(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    consts: *const Value,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let a = arg_a(instruction);
+    let target = pc + 1 - arg_bx(instruction);
+    let counter = register(regs, a);
+    let Some((count, step, index)) =
+        Value::small_triple(counter, register(regs, a + 1), register(regs, a + 2))
+    else {
+        return pc;
+    };
+    if count == 0 {
+        next!(vm, ctx, regs, code, consts, pc + 1)
+    }
+    let advanced = index + step;
+    if !Value::fits_inline(advanced) {
+        return pc;
+    }
+    unsafe {
+        counter.set_small_int(count - 1);
+        register(regs, a + 2).set_small_int(advanced);
+    }
+    let resumed = vm
+        .jit
+        .then(|| crate::jit::resume_loop(proto(ctx), regs, consts, target - 1))
+        .flatten();
+    next!(vm, ctx, regs, code, consts, resumed.unwrap_or(target))
+}
+
 fn op_call(
     vm: &mut Vm,
     ctx: &Ctx,
@@ -1642,6 +1682,7 @@ fn op_forprep(
         let span = (init as u64).wrapping_sub(limit as u64);
         span / ((-(step + 1)) as u64 + 1)
     };
+    let trips = count;
     let (Some(count), Some(step), Some(init)) = (
         Value::small(count as i64),
         Value::small(step),
@@ -1652,6 +1693,13 @@ fn op_forprep(
     *register(regs, a) = count;
     *register(regs, a + 1) = step;
     *register(regs, a + 2) = init;
+    if crate::jit::AVAILABLE
+        && vm.jit
+        && trips >= crate::jit::HOT_TRIPS
+        && let Some(exit) = crate::jit::run_loop(proto(ctx), regs, consts, pc)
+    {
+        next!(vm, ctx, regs, code, consts, exit)
+    }
     next!(vm, ctx, regs, code, consts, pc + 1)
 }
 
@@ -1762,6 +1810,7 @@ static HANDLERS: [Handler; 128] = {
     table[OP_SETLIST as usize] = op_setlist;
     table[OP_CALL as usize] = op_call;
     table[OP_MOVE_CALL as usize] = op_move_call;
+    table[OP_FORLOOP_JIT as usize] = op_forloop_jit;
     table[OP_LEN as usize] = op_len;
     table[OP_ADD_LOOP as usize] = op_arith_loop::<{ arith::ADD }>;
     table[OP_SUB_LOOP as usize] = op_arith_loop::<{ arith::SUB }>;
