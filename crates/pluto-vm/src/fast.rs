@@ -1502,6 +1502,58 @@ fn op_call(
     next!(vm, ctx, regs, code, consts, 0)
 }
 
+fn op_move_call(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    consts: *const Value,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let function = arg_a(instruction);
+    let source = arg_b(instruction);
+    let Value::Lua(callee) = register(regs, source) else {
+        become op_move(vm, ctx, regs, code, consts, instruction, pc)
+    };
+    let target = std::rc::Rc::as_ptr(callee);
+    if !register(regs, function).is_scalar() {
+        become op_move(vm, ctx, regs, code, consts, instruction, pc)
+    }
+    let mut arguments = 0;
+    let mut next = fetch(code, pc + 1);
+    while opcode(next) == OP_MOVE {
+        let slot = register(regs, function + 1 + arguments);
+        let value = register(regs, arg_b(next));
+        if !value.copy_scalar_into(slot) {
+            if !slot.is_scalar() {
+                return pc;
+            }
+            unsafe { std::ptr::write(slot, value.duplicate()) };
+        }
+        arguments += 1;
+        next = fetch(code, pc + 1 + arguments);
+    }
+    let call = pc + 1 + arguments;
+    let wanted = arg_c(next) as i32 - 1;
+    let base = ctx.base.get() + function + 1;
+    let callee = unsafe {
+        std::rc::Rc::increment_strong_count(target);
+        std::rc::Rc::from_raw(target)
+    };
+    if vm
+        .enter_lua(callee, base - 1, arguments, wanted, call + 1)
+        .is_err()
+    {
+        return pc;
+    }
+    ctx.switched.set(true);
+    let Pins {
+        regs, code, consts, ..
+    } = ctx.enter(vm, target, base);
+    next!(vm, ctx, regs, code, consts, 0)
+}
+
 fn op_return_quick<const HAS_VALUE: bool>(
     vm: &mut Vm,
     ctx: &Ctx,
@@ -1701,6 +1753,7 @@ static HANDLERS: [Handler; 128] = {
     table[OP_NEWTABLE as usize] = op_newtable;
     table[OP_SETLIST as usize] = op_setlist;
     table[OP_CALL as usize] = op_call;
+    table[OP_MOVE_CALL as usize] = op_move_call;
     table[OP_LEN as usize] = op_len;
     table[OP_ADD_LOOP as usize] = op_arith_loop::<{ arith::ADD }>;
     table[OP_SUB_LOOP as usize] = op_arith_loop::<{ arith::SUB }>;
