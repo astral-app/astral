@@ -16,6 +16,10 @@ Vendored C++ (Pluto) is compiled once per source, flag and compiler hash: build 
 
 CI also runs on main every night at 02:07 UTC. A scheduled run is a full run, like a push to main, and is trusted to write mbx's shared object cache, so the first pull requests of the day start from objects built against the current dependencies and toolchain, and main's cache entries never age out of the Actions cache's seven-day eviction. A warm `target` baked into the container image would go stale on every `Cargo.lock` change and add gigabytes to every pull of the image; the object cache keeps the same work without either cost.
 
+## Shared build cache
+
+Every mbx step in `ci.yml` keys its GitHub objects cache on the toolchain, then `Cargo.lock`, then the job: `mbx-<rust-toolchain.toml hash>-<Cargo.lock hash>-<job>`. A job whose own entry is missing restores the newest entry any job saved for the same toolchain and lockfile, then for the same toolchain alone. `cli` runs first, so after a lockfile change `android-core`, `package` and the rest start from its objects (build scripts, proc macros, shared dependencies) instead of three cold builds, and a toolchain bump never restores objects built by the old compiler. The two lint and build jobs on `nightly-2026-12-18` share a key of their own. Once `MBX_REMOTE_URL` is set, every job reads and writes the remote `astral/shared` namespace instead.
+
 ## Android native library
 
 `android-core` builds the native library for `arm64-v8a` only and uploads `astral-native-android-arm64-v8a`; `android-module` packages it with `--abi arm64-v8a`. GitHub never builds x86_64; `astral android-core --abi x86_64` still builds it locally.
