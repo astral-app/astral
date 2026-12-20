@@ -1285,17 +1285,47 @@ button.console-row {
 	margin: 0 0 0 var(--s-4);
 }
 
-.device-mirror canvas {
+.mirror-screen {
+	position: relative;
 	flex: 1;
+	display: flex;
+	min-height: 0;
+}
+
+.device-mirror canvas {
 	min-height: 0;
 	max-width: 100%;
+	max-height: 100%;
 	border-radius: 28px;
 	background: #000;
+	cursor: crosshair;
+}
+
+.mirror-picked {
+	position: absolute;
+	pointer-events: none;
+	border: 2px solid var(--accent);
+	border-radius: 4px;
+	background: color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
 .device-mirror figcaption {
+	display: flex;
+	align-items: center;
+	gap: var(--s-2);
+	max-width: 100%;
 	font-size: 12px;
 	color: var(--fg-muted);
+}
+
+.device-mirror figcaption code {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.mirror-hook {
+	flex: none;
 }
 
 .elements-panel {

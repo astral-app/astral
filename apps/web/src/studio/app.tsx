@@ -721,6 +721,7 @@ export function StudioApp() {
 									workspace.projects.open?.addon ?? '',
 								)}
 								restoreVersion={(source) => workspace.restoreVersion(source)}
+								reveal={(line) => editor?.reveal(line)}
 							/>
 						</>
 					}

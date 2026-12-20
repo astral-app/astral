@@ -79,6 +79,10 @@ pub enum Request<'a> {
     FetchPickedMedia {
         limit: u64,
     },
+    IdentifyAt {
+        x: f64,
+        y: f64,
+    },
     PressNode {
         identifier: &'a str,
         prefix: bool,

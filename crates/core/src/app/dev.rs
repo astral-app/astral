@@ -59,6 +59,7 @@ enum Route {
     Network,
     HostCall,
     Tree,
+    At,
     Frames,
     Press,
     Open,
@@ -86,6 +87,7 @@ impl Route {
             ("POST", "/network") => Route::Network,
             ("POST", "/host-call") => Route::HostCall,
             ("POST", "/tree") => Route::Tree,
+            ("POST", "/at") => Route::At,
             ("POST", "/screen") => Route::Screen,
             ("POST", "/frames") => Route::Frames,
             ("POST", "/press") => Route::Press,
@@ -143,6 +145,7 @@ fn route(current: &App, request: &Value) -> Value {
             frames(parsed.get("on").and_then(Value::as_bool).unwrap_or(false)),
         ),
         Route::Press => press(&parsed),
+        Route::At => identify_at(&parsed),
         Route::Open => open(&parsed),
         Route::BackgroundRefresh => background_refresh(),
         Route::Locale => locale(&parsed),
@@ -569,6 +572,36 @@ fn open(parsed: &Value) -> Value {
             BAD_REQUEST,
             json!({ "error": format!("astral has nothing to open for {link}") }),
         )
+    }
+}
+
+fn fraction(parsed: &Value, key: &str) -> Option<f64> {
+    parsed
+        .get(key)
+        .and_then(Value::as_f64)
+        .filter(|value| (0.0..=1.0).contains(value))
+}
+
+fn identify_at(parsed: &Value) -> Value {
+    let (Some(x), Some(y)) = (fraction(parsed, "x"), fraction(parsed, "y")) else {
+        return response(
+            BAD_REQUEST,
+            json!({ "error": "x and y are fractions of the screen from 0 to 1" }),
+        );
+    };
+    let ticket = super::node_pick::asked();
+
+    if !super::host::request(super::host::Request::IdentifyAt { x, y }).flag() {
+        super::node_pick::answered(None);
+        return response(
+            BAD_REQUEST,
+            json!({ "error": "this platform can't look up views by position" }),
+        );
+    }
+
+    match super::node_pick::wait(ticket) {
+        Some(found) => response(OK, found),
+        None => response(BAD_REQUEST, json!({ "error": "nothing is drawn there" })),
     }
 }
 

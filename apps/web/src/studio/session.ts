@@ -6,6 +6,7 @@ import type { NetworkName } from './engine/network-profiles';
 
 import { openedUi, stageCosts, type ActivityEntry } from './activity';
 import { uiAudit } from './engine/preview';
+import { pickedView, type PickedView } from './mirror-pick';
 import { PhoneControl } from './phone-control';
 import {
 	apiEntries,
@@ -336,6 +337,22 @@ export class Session {
 		const channel = this.#phoneChannel.get();
 
 		return channel?.open ? channel.fetch(path, init) : fetch(`${DEVICE_BRIDGE}${path}`, init);
+	}
+
+	/**
+	 * Asks the paired phone which view is drawn at a point.
+	 * @param x The point's x as a fraction of the screen's width.
+	 * @param y The point's y as a fraction of the screen's height.
+	 * @returns The view, or undefined when nothing identifiable is there.
+	 */
+	async viewAt(x: number, y: number): Promise<PickedView | undefined> {
+		const response = await this.bridge('/at', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ x, y }),
+		});
+
+		return response.ok ? pickedView(await response.json()) : undefined;
 	}
 
 	/**

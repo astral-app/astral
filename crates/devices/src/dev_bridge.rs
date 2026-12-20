@@ -325,6 +325,19 @@ fn eval_body(body: &[u8]) -> Result<Value, String> {
     Ok(json!({"plugin": text("plugin")?, "code": text("code")?, "shapes": true}))
 }
 
+fn point_body(body: &[u8]) -> Result<Value, String> {
+    let parsed: Value = serde_json::from_slice(body).map_err(|error| error.to_string())?;
+    let fraction = |key: &str| {
+        parsed
+            .get(key)
+            .and_then(Value::as_f64)
+            .filter(|value| (0.0..=1.0).contains(value))
+            .ok_or_else(|| format!("the point needs {key} as a fraction from 0 to 1"))
+    };
+
+    Ok(json!({"x": fraction("x")?, "y": fraction("y")?}))
+}
+
 fn relayed(relay: &Relay, request: &Request) -> (&'static str, String) {
     if query_value(&request.path, "token").as_deref() != Some(relay.token.as_str()) {
         return (
@@ -382,6 +395,8 @@ pub fn handle(target: &Target, request: &Request) -> (&'static str, String) {
         ("GET", "/presses") => target.call("POST", "/presses", &presses_body(&request.path)),
         ("POST", "/push") => push_body(&request.body).and_then(|body| target.call("PUT", "/plugin", &body)),
         ("POST", "/eval") => eval_body(&request.body).and_then(|body| target.call("POST", "/eval", &body)),
+        ("POST", "/at") => point_body(&request.body).and_then(|body| target.call("POST", "/at", &body)),
+        ("POST", "/tree") => target.call("POST", "/tree", &json!({})),
         _ => {
             return (
                 "404 Not Found",

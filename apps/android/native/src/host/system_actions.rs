@@ -779,3 +779,137 @@ pub fn press_node(
 
     Ok(true)
 }
+
+struct Hit<'local> {
+    view: JObject<'local>,
+    path: Vec<String>,
+    identified: Option<JObject<'local>>,
+}
+
+fn visible_rect(env: &mut JNIEnv, view: &JObject) -> Result<Option<[i32; 4]>> {
+    let bounds = env.new_object("android/graphics/Rect", "()V", &[])?;
+    let visible = env
+        .call_method(
+            view,
+            "getGlobalVisibleRect",
+            "(Landroid/graphics/Rect;)Z",
+            &[JValue::Object(&bounds)],
+        )?
+        .z()?;
+
+    if !visible {
+        return Ok(None);
+    }
+
+    let left = env.get_field(&bounds, "left", "I")?.i()?;
+    let top = env.get_field(&bounds, "top", "I")?.i()?;
+    let right = env.get_field(&bounds, "right", "I")?.i()?;
+    let bottom = env.get_field(&bounds, "bottom", "I")?.i()?;
+
+    Ok(Some([left, top, right, bottom]))
+}
+
+fn deepest_at<'local>(
+    env: &mut JNIEnv<'local>,
+    view: JObject<'local>,
+    x: i32,
+    y: i32,
+    mut path: Vec<String>,
+    mut identified: Option<JObject<'local>>,
+) -> Result<Option<Hit<'local>>> {
+    if !is_shown(env, &view)? {
+        return Ok(None);
+    }
+
+    let Some([left, top, right, bottom]) = visible_rect(env, &view)? else {
+        return Ok(None);
+    };
+
+    if x < left || x >= right || y < top || y >= bottom {
+        return Ok(None);
+    }
+
+    if let Some(own) = view_identifier(env, &view).filter(|own| !own.is_empty()) {
+        path.insert(0, own);
+        identified = Some(env.new_local_ref(&view)?);
+    }
+
+    for child in children(env, &view)?.into_iter().rev() {
+        let identified_copy = match &identified {
+            Some(identified) => Some(env.new_local_ref(identified)?),
+            None => None,
+        };
+
+        if let Some(hit) = deepest_at(env, child, x, y, path.clone(), identified_copy)? {
+            return Ok(Some(hit));
+        }
+    }
+
+    Ok(Some(Hit {
+        view,
+        path,
+        identified,
+    }))
+}
+
+fn class_name(env: &mut JNIEnv, view: &JObject) -> Option<String> {
+    java::attempt(env, |env| {
+        let class = env.get_object_class(view)?;
+        let name = env
+            .call_method(&class, "getName", "()Ljava/lang/String;", &[])?
+            .l()?;
+
+        java::text(env, &name).map(Some)
+    })
+    .flatten()
+}
+
+fn identify(env: &mut JNIEnv, x: f64, y: f64) -> Result<Option<serde_json::Value>> {
+    let Some(activity) = activities::main(env)? else {
+        return Ok(None);
+    };
+    let root = screen_geometry::decor_view(env, &activity)?;
+    let Some([left, top, right, bottom]) = visible_rect(env, &root)? else {
+        return Ok(None);
+    };
+    let width = f64::from((right - left).max(1));
+    let height = f64::from((bottom - top).max(1));
+    let point_x = left + (x * width) as i32;
+    let point_y = top + (y * height) as i32;
+
+    let Some(hit) = deepest_at(env, root, point_x, point_y, Vec::new(), None)? else {
+        return Ok(None);
+    };
+    let chosen = match &hit.identified {
+        Some(identified) => env.new_local_ref(identified)?,
+        None => env.new_local_ref(&hit.view)?,
+    };
+    let identifier = view_identifier(env, &chosen).filter(|own| !own.is_empty());
+    let label = view_label(env, &chosen)
+        .or_else(|| view_label(env, &hit.view))
+        .map(|label| label.trim().to_owned())
+        .filter(|label| !label.is_empty());
+    let frame = visible_rect(env, &chosen)?.map_or([0.0; 4], |[from_x, from_y, to_x, to_y]| {
+        [
+            f64::from(from_x - left) / width,
+            f64::from(from_y - top) / height,
+            f64::from(to_x - from_x) / width,
+            f64::from(to_y - from_y) / height,
+        ]
+    });
+    let mut found = astral_core::app::node_pick::described(identifier, label, hit.path, frame);
+    found["kind"] = serde_json::json!(class_name(env, &hit.view));
+
+    Ok(Some(found))
+}
+
+pub fn identify_at(env: &mut JNIEnv, x: f64, y: f64) -> Result<bool> {
+    java::on_main(env, move |env| {
+        let found = java::attempt(env, |env| identify(env, x, y)).flatten();
+        astral_core::app::node_pick::answered(found);
+
+        Ok(())
+    })?;
+
+    Ok(true)
+}

@@ -28,6 +28,7 @@ type DeviceProps = {
 	tryOnPhone: () => void;
 	versions: Version[];
 	restoreVersion: (source: string) => void;
+	reveal: (line: number) => void;
 };
 
 // Below this the phone's text stops being readable; the column scrolls instead.
@@ -341,7 +342,11 @@ export function Device(props: DeviceProps) {
 					<Phone session={props.session} studio={props.studio} />
 				</div>
 				<Show when={props.session.phoneDirect}>
-					<MirrorView session={props.session} height={phoneHeight()} />
+					<MirrorView
+						session={props.session}
+						height={phoneHeight()}
+						reveal={props.reveal}
+					/>
 				</Show>
 			</div>
 		</section>

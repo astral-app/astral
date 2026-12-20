@@ -244,7 +244,7 @@ extern "C" fn encoded(_: Pointer, _: Pointer, status: i32, _: u32, sample: Point
     let time = unsafe { CMSampleBufferGetPresentationTimeStamp(sample) };
 
     let microseconds = if time.timescale > 0 {
-        (time.value as i128 * i128::from(MICROSECONDS) / i128::from(time.timescale)) as u64
+        (i128::from(time.value) * i128::from(MICROSECONDS) / i128::from(time.timescale)) as u64
     } else {
         0
     };
