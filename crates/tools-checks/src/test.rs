@@ -124,30 +124,115 @@ fn enum_arguments(work: &Path, mirror: &crate::desugared::Mirror) -> Result<[Str
     Ok([mirror.file(&preamble)?, repo::text(&path)])
 }
 
+fn mirrored(mirror: &crate::desugared::Mirror, path: &Path) -> Result<String, String> {
+    Ok(repo::text(&mirror.root().join(mirror.file(path)?)))
+}
+
+fn run_plugin_folder(
+    folder: &Path,
+    work: &Path,
+    mirror: &crate::desugared::Mirror,
+    shared: &[String; 3],
+) -> Result<(), String> {
+    let [preamble, enums, prelude] = shared;
+    let manifest = signing::read_manifest(folder)?;
+    let main = folder.join(&manifest.main);
+    let source = std::fs::read(&main).unwrap_or_default();
+
+    let platforms: &[&str] = if astral_core::lua::platform_constants::uses_constants(&source) {
+        &astral_core::lua::platform_constants::PLATFORMS
+    } else {
+        &["ios"]
+    };
+
+    let main = mirrored(mirror, &main)?;
+    let tests = crate::plugin_tests::tests_of(folder)
+        .iter()
+        .map(|test| mirrored(mirror, test))
+        .collect::<Result<Vec<_>, _>>()?;
+    let snapshots = work.join(format!("{}-snapshots.jsonl", signing::name_of(folder)));
+    let _ = std::fs::remove_file(&snapshots);
+    let snapshot_file = repo::text(&snapshots);
+
+    for platform in platforms {
+        for test in &tests {
+            crate::vm_runner::run(
+                &[
+                    preamble.clone(),
+                    enums.clone(),
+                    test.clone(),
+                    main.clone(),
+                    prelude.clone(),
+                    (*platform).to_owned(),
+                ],
+                &[(crate::ui_snapshots::FILE_VARIABLE, snapshot_file.as_str())],
+            )
+            .map_err(|error| format!("{}: {error}", signing::name_of(folder)))?;
+        }
+    }
+
+    crate::ui_snapshots::check(folder, &snapshots)
+}
+
+fn run_plugin_folders(
+    folders: &[std::path::PathBuf],
+    work: &Path,
+    mirror: &crate::desugared::Mirror,
+    shared: &[String; 3],
+) -> Vec<String> {
+    let workers = std::thread::available_parallelism().map_or(4, usize::from);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut failures = Vec::new();
+                    loop {
+                        let index = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some(folder) = folders.get(index) else {
+                            return failures;
+                        };
+                        if let Err(failure) = run_plugin_folder(folder, work, mirror, shared) {
+                            failures.push(failure);
+                        }
+                    }
+                })
+            })
+            .collect();
+        let mut failures: Vec<String> = handles
+            .into_iter()
+            .flat_map(|handle| handle.join().unwrap_or_default())
+            .collect();
+        failures.sort();
+        failures
+    })
+}
+
 pub fn test_lua(work: &Path) -> Result<(), String> {
-    let lua = build_lua()?;
     let mirror = crate::desugared::Mirror::new(work)?;
-    let root = mirror.root().to_path_buf();
     mirror.tree(&repo::path(&["crates", "tools", "support"]))?;
     let [preamble, enums] = enum_arguments(work, &mirror)?;
-    let prelude = mirror.file(&repo::path(&["crates", "lua", "src", "prelude.lua"]))?;
-    repo::run(
-        &root,
-        &lua,
+    let preamble = repo::text(&mirror.root().join(preamble));
+    let prelude = mirrored(
+        &mirror,
+        &repo::path(&["crates", "lua", "src", "prelude.lua"]),
+    )?;
+    crate::vm_runner::run(
         &[
             preamble.clone(),
             enums.clone(),
-            mirror.file(&repo::path(&[
-                "crates",
-                "core",
-                "tests",
-                "prelude-test.lua",
-            ]))?,
+            mirrored(
+                &mirror,
+                &repo::path(&["crates", "core", "tests", "prelude-test.lua"]),
+            )?,
             prelude.clone(),
         ],
-    )?;
+        &[],
+    )
+    .map_err(|error| format!("prelude: {error}"))?;
 
     let selected = selected_plugin_folders()?;
+    let mut folders = Vec::new();
 
     for folder in repo::all_plugin_folders()? {
         if !selected
@@ -156,49 +241,17 @@ pub fn test_lua(work: &Path) -> Result<(), String> {
         {
             continue;
         }
-
-        let manifest = signing::read_manifest(&folder)?;
-        let main = folder.join(&manifest.main);
-        let source = std::fs::read(&main).unwrap_or_default();
-
-        let platforms: &[&str] = if astral_core::lua::platform_constants::uses_constants(&source) {
-            &astral_core::lua::platform_constants::PLATFORMS
-        } else {
-            &["ios"]
-        };
-
         mirror.tree(&folder)?;
-        let main = mirror.file(&main)?;
-        let tests = crate::plugin_tests::tests_of(&folder)
-            .iter()
-            .map(|test| mirror.file(test))
-            .collect::<Result<Vec<_>, _>>()?;
-        let snapshots = work.join(format!("{}-snapshots.jsonl", signing::name_of(&folder)));
-        let _ = std::fs::remove_file(&snapshots);
-        let snapshot_file = repo::text(&snapshots);
-
-        for platform in platforms {
-            for test in &tests {
-                repo::run_with_env(
-                    &root,
-                    &[(crate::ui_snapshots::FILE_VARIABLE, snapshot_file.as_str())],
-                    &lua,
-                    &[
-                        preamble.clone(),
-                        enums.clone(),
-                        test.clone(),
-                        main.clone(),
-                        prelude.clone(),
-                        (*platform).to_owned(),
-                    ],
-                )?;
-            }
-        }
-
-        crate::ui_snapshots::check(&folder, &snapshots)?;
+        folders.push(folder);
     }
 
-    Ok(())
+    let failures = run_plugin_folders(&folders, work, &mirror, &[preamble, enums, prelude]);
+
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(failures.join("\n"))
+    }
 }
 
 fn plugin_dependencies() -> Result<std::collections::BTreeMap<String, (String, Vec<String>)>, String>

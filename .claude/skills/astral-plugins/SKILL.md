@@ -24,6 +24,6 @@ A plugin is a folder in `packages/addons/plugins/<folder>`: `manifest.toml`, `ma
 
 ## Tests
 
-`tests/<folder>-test.lua` runs against mocks of the `astral` API. Cover each setting and each path the plugin takes on a Discord payload; mock only what the plugin calls.
+`tests/<folder>-test.lua` runs against mocks of the `astral` API, in-process on the Rust pluto-vm with the same `regex` the device host gives plugins. Cover each setting and each path the plugin takes on a Discord payload; mock only what the plugin calls.
 
 Test: `cargo astral test --only lua` and `cargo astral lint --only lua` pass, and the plugin behaves on a device (see the `astral-device` skill).

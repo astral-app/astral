@@ -6,33 +6,6 @@ for _, name in ipairs({ "base64", "base32", "base58", "crypto", "url", "xml", "b
 	rawset(_G, name, require("pluto:" .. name))
 end
 
-local pluto_regex = require("pluto:regex")
-local test_regex = {}
-test_regex.__index = test_regex
-
-function test_regex.new(source)
-	local slashed = source:match("^/.+/%a*$") and source or "/" .. source .. "/"
-	return setmetatable({ source = source, compiled = pluto_regex.new(slashed) }, test_regex)
-end
-
-function test_regex:match(text)
-	return self.compiled:match(text) or nil
-end
-
-function test_regex:search(text, offset)
-	return self.compiled:search(text, offset)
-end
-
-function test_regex:replace(text, replacement)
-	return self.compiled:replace(text, replacement)
-end
-
-function test_regex:substitute(text, replacement)
-	return self.compiled:substitute(text, (replacement:gsub("%$&", "$0")))
-end
-
-rawset(_G, "regex", test_regex)
-
 local pluto_json = require("pluto:json")
 
 rawset(_G, "snapshot", function(name, kind, spec)
