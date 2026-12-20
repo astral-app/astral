@@ -1,3 +1,5 @@
+import type { JsonValue } from '~/json';
+
 import type { GatewayDispatch } from './sim/gateway';
 import { parseGatewayFixture } from './sim/gateway-fixture';
 
@@ -5,9 +7,7 @@ export type RecordedPress = { after: number; identifier: string };
 
 export type RealSession = { dispatches: GatewayDispatch[]; presses: RecordedPress[] };
 
-export type ReplayStep =
-	| { after: number; kind: 'gateway'; dispatch: GatewayDispatch }
-	| { after: number; kind: 'press'; identifier: string };
+export type DriveStep = { after: number; method: string; route: string; body: JsonValue };
 
 /**
  * Reads the presses the phone logged while it recorded, keeping those it timed.
@@ -47,28 +47,4 @@ export function realSession(gateway: unknown, presses: unknown): RealSession | u
 	const timed = timedPresses(presses);
 
 	return dispatches.length + timed.length > 0 ? { dispatches, presses: timed } : undefined;
-}
-
-/**
- * Puts a session's dispatches and presses on one timeline.
- * @param session The recorded session.
- * @returns Every step in the order it happened; a dispatch goes before a press at the same moment.
- */
-export function replaySteps(session: RealSession): ReplayStep[] {
-	const steps: ReplayStep[] = [
-		...session.dispatches.map((dispatch) => ({
-			after: dispatch.after,
-			kind: 'gateway' as const,
-			dispatch,
-		})),
-		...session.presses.map(({ after, identifier }) => ({
-			after,
-			kind: 'press' as const,
-			identifier,
-		})),
-	];
-
-	return steps.toSorted(
-		(left, right) => left.after - right.after || (left.kind === 'gateway' ? -1 : 1),
-	);
 }

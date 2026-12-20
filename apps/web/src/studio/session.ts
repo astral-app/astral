@@ -29,7 +29,7 @@ import { download, manifest, slug, zip } from './export';
 import { permissionsFor, permissionsMap } from './permissions';
 import type { GatewayDispatch } from './sim/gateway';
 import { parseGatewayFixture } from './sim/gateway-fixture';
-import { realSession, replaySteps, type RecordedPress, type RealSession } from './real-session';
+import { realSession, type RecordedPress, type RealSession } from './real-session';
 import { examples } from './examples';
 import { assetUrl } from './assets';
 import { cell } from './cell';
@@ -951,7 +951,7 @@ export class Session {
 		const recorded = this.#realSession.get();
 
 		if (recorded) {
-			this.control.replaySession(replaySteps(recorded));
+			void this.control.replaySession(recorded);
 		}
 	}
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { realSession, replaySteps, timedPresses } from '~/studio/real-session';
+import { realSession, timedPresses } from '~/studio/real-session';
 
 const dispatch = (after: number, type: string) => ({ after, type, data: { id: type } });
 
@@ -30,19 +30,5 @@ describe('real sessions', () => {
 		expect(session?.presses).toEqual([{ after: 10, identifier: 'chat-input' }]);
 		expect(realSession([], { presses: [] })).toBeUndefined();
 		expect(realSession('not a recording', { presses: [] })).toBeUndefined();
-	});
-
-	test('puts dispatches and presses on one timeline, a dispatch first at the same moment', () => {
-		const steps = replaySteps({
-			dispatches: [dispatch(200, 'MESSAGE_CREATE'), dispatch(0, 'TYPING_START')],
-			presses: [
-				{ after: 200, identifier: 'message-row' },
-				{ after: 50, identifier: 'chat-input' },
-			],
-		});
-
-		expect(
-			steps.map((step) => (step.kind === 'gateway' ? step.dispatch.type : step.identifier)),
-		).toEqual(['TYPING_START', 'chat-input', 'MESSAGE_CREATE', 'message-row']);
 	});
 });

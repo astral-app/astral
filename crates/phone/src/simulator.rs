@@ -3660,6 +3660,12 @@ impl Simulator {
             }
         }
 
+        for message in pumped.injected {
+            if let Ok(event) = serde_json::from_str::<Value>(&message) {
+                self.gateway(event);
+            }
+        }
+
         self.sync();
         let drawn = self.stale;
 

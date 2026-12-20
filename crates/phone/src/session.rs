@@ -57,6 +57,7 @@ pub struct Pumped {
     pub changed: bool,
     pub effects: Vec<Value>,
     pub inbound: Vec<String>,
+    pub injected: Vec<String>,
     pub next_ms: Option<f64>,
 }
 
@@ -267,6 +268,7 @@ impl Phone {
             changed: std::mem::take(&mut self.changed),
             effects,
             inbound: self.bridge.take_inbound(),
+            injected: self.bridge.take_injected(),
             next_ms: if moving { Some(0.0) } else { next_due_ms() },
         }
     }

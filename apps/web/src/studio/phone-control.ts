@@ -16,7 +16,7 @@ import type { Moment, PastScreen, WrittenScenario } from './journal';
 import type { PhonePlatform } from './session';
 import type { WorldFacts } from './world-panel';
 import type { Why } from './why';
-import type { ReplayStep } from './real-session';
+import type { DriveStep, RealSession } from './real-session';
 import type { PackFontRequest } from './engine/phone-worker';
 
 export type Buzz = { at: number; intensity: number; duration: number };
@@ -256,49 +256,33 @@ export class PhoneControl {
 	 * @param recorded The events, or undefined for a sample in the open channel.
 	 */
 	async playGateway(recorded?: GatewayDispatch[]) {
-		const playing = ++this.#playing;
 		const dispatches =
 			recorded ?? sampleGateway(await this.phone.tool<GatewayPlace>('phone_facts', null));
 
-		for (const [index, { after, type, data }] of dispatches.entries()) {
-			setTimeout(() => {
-				if (playing === this.#playing && this.phone.on) {
-					void this.phone
-						.tool('phone_gateway', { op: 0, s: index + 1, t: type, d: data })
-						.catch((error: Error) => this.note(`${type} failed: ${error.message}`));
-				}
-			}, after);
-		}
+		await this.drive({ dispatches });
 	}
 
 	/**
 	 * Replays a session recorded on a real phone: its gateway dispatches and its presses, spaced as they happened.
-	 * @param steps The session's steps in order.
+	 * @param recorded The session.
 	 */
-	replaySession(steps: ReplayStep[]) {
+	async replaySession(recorded: RealSession) {
+		await this.drive(recorded);
+	}
+
+	private async drive(recording: RealSession | { dispatches: GatewayDispatch[] }) {
 		const playing = ++this.#playing;
+		const steps = await this.phone.tool<DriveStep[]>('drive_steps', recording);
 
-		for (const [index, step] of steps.entries()) {
+		for (const step of steps) {
 			setTimeout(() => {
-				if (playing !== this.#playing || !this.phone.on) {
-					return;
+				if (playing === this.#playing && this.phone.on) {
+					void this.phone
+						.dev(step.method, step.route, step.body)
+						.catch((error: Error) =>
+							this.note(`${step.route} failed: ${error.message}`),
+						);
 				}
-
-				const happened =
-					step.kind === 'gateway'
-						? this.phone.tool('phone_gateway', {
-								op: 0,
-								s: index + 1,
-								t: step.dispatch.type,
-								d: step.dispatch.data,
-							})
-						: this.phone.dev('POST', '/press', { identifier: step.identifier });
-
-				void happened.catch((error: Error) =>
-					this.note(
-						`Replaying ${step.kind === 'gateway' ? step.dispatch.type : step.identifier} failed: ${error.message}`,
-					),
-				);
 			}, step.after);
 		}
 	}
