@@ -85,3 +85,16 @@ fn parsed_member_chunk(bencher: divan::Bencher) {
             .map(|value| value.is_object())
     });
 }
+
+#[divan::bench]
+fn unhooked_messages(bencher: divan::Bencher) {
+    let frames: Vec<String> = (0..FRAMES).map(message).collect();
+    bencher.bench(|| {
+        divan::black_box(&frames)
+            .iter()
+            .filter(|frame| {
+                astral_core::lua::host::events::process_gateway_message(frame.as_bytes()).is_some()
+            })
+            .count()
+    });
+}

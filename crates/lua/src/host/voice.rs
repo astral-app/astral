@@ -234,9 +234,8 @@ fn learn_update(message: &[u8]) -> Option<Value> {
     Some(payload)
 }
 
-pub fn observe_gateway(message: &[u8]) {
-    let crate::host::events::EventKind::Named(kind) = crate::host::events::event_kind(message)
-    else {
+pub fn observe_gateway(message: &[u8], kind: &crate::host::events::EventKind) {
+    let crate::host::events::EventKind::Named(kind) = kind else {
         return;
     };
 
