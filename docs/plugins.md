@@ -368,6 +368,10 @@ Each plugin callback is a signpost interval (subsystem `app.astral`, category `p
 
 `Application Support/store/<account>/cache.sqlite` holds JSON in key-value tables whose keys are snowflakes zero-padded to 20 digits: `guilds` (guild), `members` (guild:user), `channels` (guild:channel), `channel_overwrites` (guild:channel), `messages` (channel:message) and `users` (user).
 
+## Where a plugin runs
+
+A plugin's page has **Where It Runs**: everywhere, only in chosen servers and channels, or everywhere except them. Out of place, the plugin gets no gateway, message, message filter, composer or other events that carry a `channel_id` or `guild_id`, and its node patches are left off messages there. Patches refresh when the open channel changes. Events with no channel or server, such as lifecycle events, always arrive. The choice is stored per plugin as `<id>.scope`.
+
 ## Backup
 
 Export settings writes `astral-backup.toml` (format 1) through the share sheet: astral's settings, each installed plugin's enabled state and settings, and the marketplace addons installed. Import settings reads one back from Files, applies it and reinstalls missing marketplace items from the catalog. The file ends in a `[signature]` table, an Ed25519 signature with a key kept on the device: import refuses a file that was edited after export and warns before importing one with no signature. `astral dev backup export|import` does the same over the development API.

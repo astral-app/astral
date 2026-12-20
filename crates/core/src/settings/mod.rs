@@ -4,6 +4,7 @@ pub mod model;
 pub mod navigator;
 mod page_spec;
 pub mod pages;
+pub mod plugin_scope_page;
 pub mod reviews_page;
 pub use crate::support::settings_store as store;
 pub mod sync_page;

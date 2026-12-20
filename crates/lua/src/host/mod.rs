@@ -31,6 +31,7 @@ pub mod platform_call;
 pub mod plugin_apis;
 pub mod regex;
 pub mod regions;
+pub mod scopes;
 pub mod shapes;
 pub mod shared_data;
 pub mod shared_gets;
@@ -1947,6 +1948,8 @@ pub fn start(
     theme::set_resource_directory(&host.config.resource_directory);
 
     crate::host::api::set_storage_path(&host.config.storage_path);
+    scopes::forget_cache();
+    scopes::install();
     scan();
     let _span = trace::span("refresh decorations");
     refresh_decorations();

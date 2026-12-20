@@ -2275,6 +2275,51 @@ fn a_crash_turns_off_only_the_blamed_plugin(work: &Path) {
     stop_host();
 }
 
+fn plugin_scopes_limit_where_events_arrive(work: &Path) {
+    use astral_core::lua::host::scopes::{self, Mode, Scope};
+    let root = work.join("scope-host");
+    plugin(
+        &root,
+        "scoped",
+        &manifest("astral.scoped", &["ui.composer"]),
+        "astral.state.seen = ''\nastral.events.on(astral.Event.ComposerChange, function(change) astral.state.seen = astral.state.seen .. change.channel_id .. ';' end)\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+    let seen = || eval("astral.scoped", "return astral.state.seen");
+
+    scopes::set(
+        "astral.scoped",
+        Scope {
+            mode: Mode::Only,
+            guilds: Vec::new(),
+            channels: vec!["111".into()],
+        },
+    );
+    events::emit_composer_change("222", "a");
+    events::emit_composer_change("111", "b");
+    assert_eq!(seen(), "111;");
+
+    scopes::set(
+        "astral.scoped",
+        Scope {
+            mode: Mode::Except,
+            guilds: Vec::new(),
+            channels: vec!["111".into()],
+        },
+    );
+    events::emit_composer_change("111", "c");
+    events::emit_composer_change("222", "d");
+    assert_eq!(seen(), "111;222;");
+    stop_host();
+
+    start_host(&root, developer_settings(&root), None);
+    assert_eq!(scopes::get("astral.scoped").mode, Mode::Except);
+    scopes::set("astral.scoped", Scope::default());
+    events::emit_composer_change("111", "e");
+    assert_eq!(seen(), "111;");
+    stop_host();
+}
+
 fn revoked_permissions_take_effect_on_restart(work: &Path) {
     let root = work.join("revoke-host");
     plugin(
@@ -5061,6 +5106,7 @@ fn lua_host_scenarios() {
     revoked_permissions_take_effect_on_restart(&work);
     voice_tracks_states_and_speaking(&work);
     a_crash_turns_off_only_the_blamed_plugin(&work);
+    plugin_scopes_limit_where_events_arrive(&work);
     ai_generation_takes_a_schema_and_tools(&work);
     enums_build_on_first_use(&work);
     internal_plugins_stay_on(&work);
