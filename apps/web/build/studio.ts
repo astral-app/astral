@@ -4,12 +4,25 @@ import type { Plugin } from 'vite';
 import { repoRoot } from './addons.ts';
 import { studioOutput } from './studio-output.ts';
 
-const PREVIEW_URL = '/studio/preview.wasm';
-const PREVIEW_PATH = `${repoRoot}/target/studio/preview.wasm`;
-const PREVIEW_HINT = 'run cargo astral studio build --preview';
+type Served = { url: string; path: string; type: string; hint: string };
+
+const SERVED: Served[] = [
+	{
+		url: '/studio/preview.wasm',
+		path: `${repoRoot}/target/studio/preview.wasm`,
+		type: 'application/wasm',
+		hint: 'run cargo astral studio build --preview',
+	},
+	{
+		url: '/studio/discord-icons.pack',
+		path: `${repoRoot}/target/studio/discord-icons.pack`,
+		type: 'application/octet-stream',
+		hint: 'run cargo astral studio icons',
+	},
+];
 
 /**
- * Serves the studio's preview engine, built from the repository's Rust core, and copies it into the build.
+ * Serves the studio's preview engine and Discord icon pack, built by the astral CLI, and copies them into the build.
  * @returns The plugin.
  */
 export function astralStudio(): Plugin {
@@ -18,24 +31,27 @@ export function astralStudio(): Plugin {
 		config() {
 			studioOutput('pluto.wasm', 'studio', 'build');
 			studioOutput('preview.wasm', 'studio', 'build', '--preview');
+			studioOutput('discord-icons.pack', 'studio', 'icons');
 		},
 		configureServer(server) {
 			server.middlewares.use((request, response, next) => {
-				if (request.url?.split('?')[0] !== PREVIEW_URL) {
+				const served = SERVED.find(({ url }) => url === request.url?.split('?')[0]);
+
+				if (!served) {
 					next();
 
 					return;
 				}
 
-				if (!existsSync(PREVIEW_PATH)) {
+				if (!existsSync(served.path)) {
 					response.statusCode = 404;
-					response.end(PREVIEW_HINT);
+					response.end(served.hint);
 
 					return;
 				}
 
-				response.setHeader('Content-Type', 'application/wasm');
-				response.end(readFileSync(PREVIEW_PATH));
+				response.setHeader('Content-Type', served.type);
+				response.end(readFileSync(served.path));
 			});
 		},
 		generateBundle() {
@@ -43,17 +59,19 @@ export function astralStudio(): Plugin {
 				return;
 			}
 
-			if (!existsSync(PREVIEW_PATH)) {
-				this.warn(`Failed to copy the studio engine ${PREVIEW_URL}: ${PREVIEW_HINT}`);
+			for (const served of SERVED) {
+				if (!existsSync(served.path)) {
+					this.warn(`Failed to copy the studio file ${served.url}: ${served.hint}`);
 
-				return;
+					continue;
+				}
+
+				this.emitFile({
+					type: 'asset',
+					fileName: served.url.slice(1),
+					source: readFileSync(served.path),
+				});
 			}
-
-			this.emitFile({
-				type: 'asset',
-				fileName: PREVIEW_URL.slice(1),
-				source: readFileSync(PREVIEW_PATH),
-			});
 		},
 	};
 }

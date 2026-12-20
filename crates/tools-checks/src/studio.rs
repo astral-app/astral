@@ -230,11 +230,12 @@ pub fn build(preview: bool) -> Result<(), String> {
 pub fn run(arguments: &[String]) -> Result<(), String> {
     match arguments.first().map(String::as_str) {
         Some("build") => build(arguments.get(1).is_some_and(|flag| flag == "--preview")),
+        Some("icons") => crate::icon_pack::run(),
         Some("screen") => crate::studio_screens::run(&arguments[1..]),
         Some("defaults") => crate::phoenix_defaults::run(&arguments[1..]),
         Some("data") if arguments.len() == 2 => {
             crate::phoenix_data::run(std::path::Path::new(&arguments[1]))
         }
-        _ => Err("usage: studio phone [--port <port>] [--scene <scene>] [plugin folder]... | open <target> | build [--preview] | screen <capture directory> <name> | data <PhoenixFatClient Data directory> | defaults [--check]".into()),
+        _ => Err("usage: studio phone [--port <port>] [--scene <scene>] [plugin folder]... | open <target> | build [--preview] | icons | screen <capture directory> <name> | data <PhoenixFatClient Data directory> | defaults [--check]".into()),
     }
 }

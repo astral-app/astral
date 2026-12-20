@@ -5,14 +5,27 @@ import { type Plugin, transformWithOxc } from 'vite';
 import { repoRoot } from './addons.ts';
 
 const WORKER_URL = '/studio-service-worker.js';
-const WORKER_SOURCE = join(import.meta.dirname, '..', 'src', 'studio', 'offline', 'service-worker.ts');
+const WORKER_SOURCE = join(
+	import.meta.dirname,
+	'..',
+	'src',
+	'studio',
+	'offline',
+	'service-worker.ts',
+);
 const MANIFEST_URL = '/studio.webmanifest';
 const ICON_URL = '/studio-icon.svg';
 const ICON_SOURCE = join(repoRoot, 'packages', 'assets', 'logo.svg');
 const PUBLIC_DIR = join(import.meta.dirname, '..', 'public');
 const FILE_LIST_URL = '/studio-offline.json';
 const SKIPPED_EXTENSIONS = ['.map', '.html'];
-const ALWAYS_KEPT = ['/studio/preview.wasm', '/screens/flow.bin', MANIFEST_URL, ICON_URL];
+const ALWAYS_KEPT = [
+	'/studio/preview.wasm',
+	'/studio/discord-icons.pack',
+	'/screens/flow.bin',
+	MANIFEST_URL,
+	ICON_URL,
+];
 
 const MANIFEST = {
 	name: 'astral addon studio',

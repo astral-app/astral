@@ -3,7 +3,7 @@ import type { JsonValue } from '~/server/sync';
 
 import { discordAsset } from '../discord-assets/assets';
 
-import { discordIcon, iconSource } from './icons';
+import { discordIcon, iconSource, isDiscordArt } from './icons';
 import { phoneFile } from './phone-files';
 
 export type Span = {
@@ -103,7 +103,7 @@ export function isIcon(node: PhoenixNode): boolean {
 
 	const source = pictureSource(node);
 
-	return !source || (source.startsWith('/discord-icons/') && typeof node.props.tint === 'string');
+	return !source || (isDiscordArt(source) && typeof node.props.tint === 'string');
 }
 
 /**

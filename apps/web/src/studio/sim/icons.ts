@@ -18,6 +18,11 @@ const ASTRAL_ART = new Map([
 	['astral_plug', plug],
 ]);
 const ICON_SIZES = [24, 20, 18, 16, 14, 12];
+const PACK_URL = '/studio/discord-icons.pack';
+const PACK_MAGIC = 'AIP1';
+const [packed, setPacked] = createSignal(new Map<string, Blob>());
+const packedUrls = new Map<string, string>();
+const packedSources = new Set<string>();
 
 // Liquid Glass redraws each of Discord's icons, so its shapes stand in as masks for any the app's own art lacks.
 const stockFiles = import.meta.glob<string>(
@@ -39,8 +44,86 @@ function bareName(value: string): string {
 		.replace(/(@\dx)?\.png$/, '');
 }
 
+function readPack(bytes: ArrayBuffer): Map<string, Blob> {
+	const view = new DataView(bytes);
+	const decoder = new TextDecoder();
+	const magic = decoder.decode(new Uint8Array(bytes, 0, PACK_MAGIC.length));
+	const icons = new Map<string, Blob>();
+
+	if (magic !== PACK_MAGIC) {
+		throw new Error(`${PACK_URL} is not an icon pack`);
+	}
+
+	const count = view.getUint32(4, true);
+	const entries: [string, number][] = [];
+	let at = 8;
+
+	for (let index = 0; index < count; index += 1) {
+		const nameLength = view.getUint16(at, true);
+		const name = decoder.decode(new Uint8Array(bytes, at + 2, nameLength));
+
+		entries.push([name, view.getUint32(at + 2 + nameLength, true)]);
+		at += 6 + nameLength;
+	}
+
+	for (const [name, length] of entries) {
+		icons.set(name, new Blob([bytes.slice(at, at + length)], { type: 'image/png' }));
+		at += length;
+	}
+
+	return icons;
+}
+
+async function loadPack() {
+	try {
+		const response = await fetch(PACK_URL);
+
+		if (!response.ok) {
+			throw new Error(`${response.status} ${response.statusText}`);
+		}
+
+		setPacked(readPack(await response.arrayBuffer()));
+	} catch (error) {
+		console.warn(`Failed to load the Discord icon pack ${PACK_URL}:`, error);
+	}
+}
+
+if (typeof window !== 'undefined') {
+	void loadPack();
+}
+
+function packedUrl(name: string): string | undefined {
+	const blob = packed().get(name);
+
+	if (!blob) {
+		return undefined;
+	}
+
+	const known = packedUrls.get(name);
+
+	if (known) {
+		return known;
+	}
+
+	const url = URL.createObjectURL(blob);
+
+	packedUrls.set(name, url);
+	packedSources.add(url);
+
+	return url;
+}
+
 function discordFile(name: string): string | undefined {
-	return DISCORD_ICONS.has(name) ? `/discord-icons/${name}.png` : undefined;
+	return DISCORD_ICONS.has(name) ? (packedUrl(name) ?? `/discord-icons/${name}.png`) : undefined;
+}
+
+/**
+ * Whether an image URL is one of Discord's own icons, from the icon pack or its folder.
+ * @param source The image URL.
+ * @returns True for Discord's icon art.
+ */
+export function isDiscordArt(source: string): boolean {
+	return source.startsWith('/discord-icons/') || packedSources.has(source);
 }
 
 function sizedFile(name: string): string | undefined {
@@ -51,7 +134,7 @@ function sizedFile(name: string): string | undefined {
 		.join('');
 	const size = ICON_SIZES.find((candidate) => DISCORD_ICONS.has(`${stem}Icon_${candidate}px`));
 
-	return size === undefined ? undefined : `/discord-icons/${stem}Icon_${size}px.png`;
+	return size === undefined ? undefined : discordFile(`${stem}Icon_${size}px`);
 }
 
 /**
