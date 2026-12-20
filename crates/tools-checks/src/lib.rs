@@ -2,6 +2,7 @@ pub mod addon_manifests;
 pub mod api_diff;
 pub mod api_floor;
 pub mod bench_lua;
+pub mod build_budget;
 pub mod changes;
 pub mod check;
 pub mod ci_run;

@@ -77,6 +77,8 @@ jobs:
       RUSTFLAGS: -Zthreads=4 -Zshare-generics=y
       CARGO_PROFILE_DEV_SPLIT_DEBUGINFO: unpacked
       CARGO_PROFILE_TEST_SPLIT_DEBUGINFO: unpacked
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -171,6 +173,8 @@ jobs:
       RUSTFLAGS: -Zthreads=4 -Zshare-generics=y
       CARGO_PROFILE_DEV_SPLIT_DEBUGINFO: unpacked
       CARGO_PROFILE_TEST_SPLIT_DEBUGINFO: unpacked
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -261,6 +265,8 @@ jobs:
       RUSTFLAGS: -Zthreads=4 -Zshare-generics=y
       CARGO_PROFILE_DEV_SPLIT_DEBUGINFO: unpacked
       CARGO_PROFILE_TEST_SPLIT_DEBUGINFO: unpacked
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
     outputs:
       archived: ${{ steps.archive.outputs.archived }}
     steps:
@@ -318,7 +324,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/rust-tests"
           astral test --only rust
           if [ -f "$RUNNER_TEMP/rust-tests/tests.tar.zst" ]; then
-            cp target/debug/astral "$RUNNER_TEMP/rust-tests/astral"
+            cp "$(command -v astral)" "$RUNNER_TEMP/rust-tests/astral"
             echo "archived=true" >> "$GITHUB_OUTPUT"
           fi
 
@@ -378,7 +384,7 @@ jobs:
   cli:
     name: Build the astral CLI
     needs: changes
-    if: needs.changes.outputs.native == 'true'
+    if: github.event.action != 'closed'
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
     container:
       image: ghcr.io/astral-app/astral-ci@sha256:033acd4c399f4275d655ba8dd385a3b05b173486de1d7d39d1517f9a10cd71bf
@@ -672,3 +678,20 @@ jobs:
             cat mutants.out/missed.txt 2>/dev/null || echo "none"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  result:
+    name: CI result
+    needs: [check, rust-lint-verdict, rust-build, rust, cli, android-core, android-module, package, safari-extension]
+    if: ${{ always() && github.event.action != 'closed' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail when a job failed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do
+            case "$result" in
+              failure|cancelled) exit 1 ;;
+            esac
+          done
