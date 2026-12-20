@@ -1,5 +1,5 @@
 local actions, opened, handler, copied, closed = {}, nil, nil, nil, false
-local request, menu_actions, profile
+local request, menu_actions
 menu_actions = {}
 local strings = {
 	VIEW_RAW = "View Raw",
@@ -39,9 +39,6 @@ astral = {
 		end,
 		menu_action = fn(_, func, options)
 			menu_actions[_] = { fn = func, options = options }
-		end,
-		insert = fn(_, build, press)
-			profile = { build = build, press = press }
 		end,
 		sheet = fn(spec, func)
 			opened, handler = spec, func
@@ -83,9 +80,7 @@ assert(not guild_action.options.when({}) and guild_action.options.when({ guild_i
 assert(not guild_action.options.when({ guild_id = "9", channel_id = "8" }))
 guild_action.fn({ guild_id = "9" })
 assert(request == "/guilds/9" and opened.title == "Raw Guild Data")
-assert(profile.build({}) == nil)
-local row = profile.build({ author_id = "9" })
-assert(row.row and row.margin == nil and row.children[1].color == "text" and row.children[2].color == "text")
-profile.press(nil, row.action)
+assert(guild_action.options.when({ user_id = "9" }))
+guild_action.fn({ user_id = "9" })
 assert(request == "/users/9/profile" and opened.title == "Raw User Data")
 print("view-raw ok")

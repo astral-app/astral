@@ -654,6 +654,7 @@ pub struct Host {
     pub popover_title: String,
     pub popover_channel: String,
     pub popover_guild: String,
+    pub popover_user: String,
     pub current_user_id: String,
     pub code_block_code: HashMap<String, String>,
 }

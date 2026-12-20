@@ -81,30 +81,13 @@ end, {
 })
 
 astral.ui.menu_action(t("VIEW_RAW"), fn(menu)
-	if menu.guild_id then
+	if menu.user_id then
+		request_raw($"/users/{menu.user_id}/profile", "USER")
+	elseif menu.guild_id then
 		request_raw($"/guilds/{menu.guild_id}", "GUILD")
 	end
 end, {
 	icon = ICON,
-	when = |menu| -> menu.guild_id != nil and menu.channel_id == nil,
+	keep_menu = true,
+	when = |menu| -> menu.user_id != nil or (menu.guild_id != nil and menu.channel_id == nil),
 })
-
-astral.ui.insert({ id = "Note^>" }, fn(node)
-	if not node.author_id then
-		return nil
-	end
-	return {
-		type = astral.InsertNodeType.View,
-		action = $"user_{node.author_id}",
-		row = true,
-		children = {
-			{ type = astral.InsertNodeType.Image, icon = ICON, width = 16, height = 16, margin = { 0, 0, 8, 0 }, color = "text" },
-			{ type = astral.InsertNodeType.Text, text = t("VIEW_RAW"), size = 16, color = "text" },
-		},
-	}
-end, fn(_, action)
-	local user = action:match("^user_(%d+)$")
-	if user then
-		request_raw($"/users/{user}/profile", "USER")
-	end
-end)
