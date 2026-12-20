@@ -160,6 +160,19 @@ impl Phone {
         self.settle();
     }
 
+    pub fn restyle(&mut self) {
+        let batch = self.guest.repaint();
+        let rewritten = app::rewrite(&batch);
+        self.apply(rewritten.as_deref().unwrap_or(&batch));
+        let mut backdrop = Vec::new();
+        {
+            let _held = app::state::wire();
+            app::theme::collect_backdrop(&mut backdrop);
+        }
+        self.apply(&backdrop);
+        self.settle();
+    }
+
     fn apply(&mut self, bytes: &[u8]) {
         if bytes.is_empty() {
             return;

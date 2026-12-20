@@ -244,7 +244,7 @@ pub fn style(input: &str) -> Result<Value, String> {
     super::apply_screen_theme(&style.theme);
     super::apply_screen_emoji(&style.emoji);
 
-    with_phone(|simulator| simulator.phone().repaint()).map(|()| Value::Null)
+    with_phone(|simulator| simulator.phone().restyle()).map(|()| Value::Null)
 }
 
 #[derive(Deserialize)]
