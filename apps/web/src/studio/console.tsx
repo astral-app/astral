@@ -20,6 +20,7 @@ import { HistoryPanel } from './history-panel';
 import { KEYS } from './keys';
 import { LogLines } from './log-lines';
 import { WorldPanel } from './world-panel';
+import { ElementsPanel } from './elements/elements-panel';
 import { SdkText, sdkLinkIn } from './sdk-text';
 
 type Tab = { tab: ConsoleTab; label: string };
@@ -32,6 +33,7 @@ const TABS: Tab[] = [
 	{ tab: 'discord', label: 'Discord' },
 	{ tab: 'wire', label: 'Wire' },
 	{ tab: 'components', label: 'Components' },
+	{ tab: 'elements', label: 'Elements' },
 	{ tab: 'problems', label: 'Problems' },
 	{ tab: 'events', label: 'Events' },
 	{ tab: 'timers', label: 'Timers' },
@@ -209,6 +211,9 @@ export function Console(props: ConsoleProps) {
 					</Match>
 					<Match when={props.session.consoleTab === 'components'}>
 						<ComponentGallery />
+					</Match>
+					<Match when={props.session.consoleTab === 'elements'}>
+						<ElementsPanel control={props.session.control} />
 					</Match>
 					<Match when={props.session.consoleTab === 'timeline'}>
 						<For
