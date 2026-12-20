@@ -335,6 +335,7 @@ async fn standing(
     login: &str,
     helped_threads: usize,
     sponsored_before: bool,
+    hours: u64,
 ) -> Result<Standing> {
     let contribution = contribution(github_token, login).await?;
     let issues = solved_issues(github_token, login)
@@ -356,6 +357,7 @@ async fn standing(
         contribution,
         sponsor: crate::sponsorship::is_sponsor(sponsoring, sponsored_before),
         answers: crate::support::answers(helped_threads, issues),
+        hours,
     })
 }
 
@@ -542,7 +544,15 @@ fn granted(found: Standing) -> String {
         count => format!(" You helped solve {count} support questions."),
     };
 
-    format!("{contribution}{sponsor}{answers}")
+    let rank = match crate::usage::rank_of(found.hours) {
+        Some(rank) => format!(
+            " With {} hours in astral you hold the {} rank.",
+            found.hours, rank.name
+        ),
+        None => String::new(),
+    };
+
+    format!("{contribution}{sponsor}{answers}{rank}")
 }
 
 async fn github_callback(request: Request, context: RouteContext<()>) -> Result<Response> {
@@ -586,7 +596,8 @@ async fn link_github(
     let login = user.login.ok_or("GitHub did not say who you are")?;
     let helped = crate::support_scan::helped_threads(store, &pending.discord_id).await;
     let sponsored = sponsored_before(store, &pending.discord_id, &login).await;
-    let found = standing(&github_token, &login, helped, sponsored).await?;
+    let hours = crate::usage::hours(env, &pending.discord_id).await;
+    let found = standing(&github_token, &login, helped, sponsored, hours).await?;
 
     push_role_connection(env, &pending.discord, &login, found).await?;
     crate::badges::remember(store, &pending.discord_id, found).await?;
@@ -637,6 +648,12 @@ async fn register_metadata(env: &Env) -> Result<()> {
             "description": "Support threads and GitHub issues they helped solve",
             "type": INTEGER_AT_LEAST,
         },
+        {
+            "key": "hours",
+            "name": "Hours in astral",
+            "description": "Hours spent actively using Discord with astral",
+            "type": INTEGER_AT_LEAST,
+        },
     ]);
     let url = format!("{DISCORD_API}/applications/{client_id}/role-connections/metadata");
     let registered: Value = send_json(&url, Method::Get, bearer(&bot_token, "Bot")?, None).await?;
@@ -665,7 +682,15 @@ async fn refresh_link(env: &Env, store: &KvStore, key: &str) -> Result<()> {
     let discord = fresh_discord_tokens(env, link.discord.clone()).await?;
     let helped = crate::support_scan::helped_threads(store, &link.discord_id).await;
     let sponsored = crate::badges::earned(store, &link.discord_id).await.sponsor;
-    let found = standing(&link.github_token, &link.github_login, helped, sponsored).await?;
+    let hours = crate::usage::hours(env, &link.discord_id).await;
+    let found = standing(
+        &link.github_token,
+        &link.github_login,
+        helped,
+        sponsored,
+        hours,
+    )
+    .await?;
     push_role_connection(env, &discord, &link.github_login, found).await?;
     crate::badges::remember(store, &link.discord_id, found).await?;
 
@@ -680,6 +705,10 @@ async fn refresh_link(env: &Env, store: &KvStore, key: &str) -> Result<()> {
         .await?;
 
     Ok(())
+}
+
+pub(crate) async fn refresh_account(env: &Env, discord_id: &str) -> Result<()> {
+    refresh_link(env, &env.kv("LINKS")?, &format!("link:{discord_id}")).await
 }
 
 async fn refresh_batch(env: &Env) -> Result<()> {

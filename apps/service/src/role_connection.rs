@@ -8,6 +8,7 @@ pub fn metadata(found: Standing) -> Value {
         "contributor": u8::from(found.contribution.contributor()),
         "sponsor": u8::from(found.sponsor),
         "answers": found.answers,
+        "hours": found.hours,
     })
 }
 

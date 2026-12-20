@@ -22,6 +22,7 @@ pub mod studio;
 pub mod support;
 mod support_scan;
 pub mod sync;
+pub mod usage;
 
 use worker::{
     Context, Env, Request, Response, Result, Router, ScheduleContext, ScheduledEvent, event,
@@ -45,7 +46,7 @@ async fn scheduled(event: ScheduledEvent, env: Env, _context: ScheduleContext) {
 async fn fetch(request: Request, env: Env, _context: Context) -> Result<Response> {
     let router = publish_sign_in::routes(linked_roles::routes(Router::new()));
     let router = invite::routes(badges::routes(installs::routes(reviews::routes(router))));
-    let router = account::routes(sync::routes(studio::routes(router)));
+    let router = usage::routes(account::routes(sync::routes(studio::routes(router))));
     let router = pictures::routes(signal::routes(relay::routes(mirror_scan::routes(router))));
 
     favicon::routes(router).run(request, env).await

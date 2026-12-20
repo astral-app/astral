@@ -8,9 +8,9 @@ fn discord_answers_with_text_for_the_same_values() {
         contribution: Contribution::None,
         sponsor: true,
         answers: 2,
+        hours: 312,
     });
-    let stored =
-        json!({"addon_developer": "0", "contributor": "0", "sponsor": "1", "answers": "2"});
+    let stored = json!({"addon_developer": "0", "contributor": "0", "sponsor": "1", "answers": "2", "hours": "312"});
     assert!(matches(&json!({ "metadata": stored }), &sent));
 }
 
