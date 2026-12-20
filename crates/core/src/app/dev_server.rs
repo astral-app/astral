@@ -695,11 +695,14 @@ pub fn pairing_code() -> String {
                 code
             };
 
-            let file = PathBuf::from(hooks(|hooks| hooks.state_directory.clone()))
-                .join("dev-pairing-code");
+            let directory = hooks(|hooks| hooks.state_directory.clone());
 
-            if std::fs::write(&file, &code).is_ok() {
-                crate::support::os::set_path_mode(&file, 0o600);
+            if !directory.is_empty() {
+                let file = PathBuf::from(directory).join("dev-pairing-code");
+
+                if std::fs::write(&file, &code).is_ok() {
+                    crate::support::os::set_path_mode(&file, 0o600);
+                }
             }
 
             code

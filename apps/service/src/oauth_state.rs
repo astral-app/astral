@@ -26,16 +26,23 @@ pub async fn put(env: &Env, key: &str, value: &str) -> Result<()> {
     Ok(())
 }
 
-pub async fn take(env: &Env, key: &str) -> Result<Option<String>> {
-    let database = env.d1(DATABASE)?;
-    let value = database
+pub async fn read(env: &Env, key: &str) -> Result<Option<String>> {
+    env.d1(DATABASE)?
         .prepare(READ)
         .bind(&[key.into(), (now_ms() as f64).into()])?
         .first::<String>(Some("value"))
-        .await?;
+        .await
+}
+
+pub async fn take(env: &Env, key: &str) -> Result<Option<String>> {
+    let value = read(env, key).await?;
 
     if value.is_some() {
-        database.prepare(DELETE).bind(&[key.into()])?.run().await?;
+        env.d1(DATABASE)?
+            .prepare(DELETE)
+            .bind(&[key.into()])?
+            .run()
+            .await?;
     }
 
     Ok(value)

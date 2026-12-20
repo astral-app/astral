@@ -442,7 +442,8 @@ export function StudioApp() {
 				: false,
 			...(['video', 'gif'] as const).map((format) => ({
 				id: `clip-${format}`,
-				label: format === 'gif' ? 'Record a GIF of the phone' : 'Record a video of the phone',
+				label:
+					format === 'gif' ? 'Record a GIF of the phone' : 'Record a video of the phone',
 				group: 'View',
 				icon: ImageIcon,
 				run: () => void startClip(format, workspace.title || 'studio'),
@@ -728,7 +729,7 @@ export function StudioApp() {
 				workspace={workspace}
 			/>
 			<SyncDialog open={syncOpen()} onOpenChange={setSyncOpen} workspace={workspace} />
-			<PairDialog open={pairOpen()} onOpenChange={setPairOpen} />
+			<PairDialog open={pairOpen()} onOpenChange={setPairOpen} session={session} />
 			<PhoneLinkDialog
 				link={phoneLink()}
 				onOpenChange={(open) => !open && setPhoneLink(undefined)}

@@ -31,6 +31,7 @@ import { assetUrl } from './assets';
 import { cell } from './cell';
 import { appendPluginLines, type DeviceLogEntry, type PhoneLine } from './device-log';
 import { openLogStream } from './log-stream';
+import { PhoneChannel } from './phone-channel';
 
 const LIVE_DELAY_MS = 350;
 const CORE_SYNC_MS = 400;
@@ -116,6 +117,7 @@ export class Session {
 	#deviceNotice = cell<string | null>(null);
 	#tapRecording = cell(false);
 	#phoneLog = cell<PhoneLine[]>([]);
+	#phoneChannel = cell<PhoneChannel | undefined>(undefined);
 	#gatewayFixture = cell<{ name: string; dispatches: GatewayDispatch[] } | null>(null);
 	readonly control = new PhoneControl();
 
@@ -278,6 +280,37 @@ export class Session {
 	set deviceNotice(value: string | null) {
 		this.#deviceNotice.set(value);
 	}
+	/** True while a phone is paired straight to this page over WebRTC. */
+	get phoneDirect() {
+		return this.#phoneChannel.get() !== undefined;
+	}
+
+	/**
+	 * Pairs a phone straight to this page over WebRTC, through a code the phone opens as a link.
+	 * @param shown Called with the code while the page waits for the phone.
+	 */
+	async pairDirect(shown: (code: string) => void) {
+		this.#phoneChannel.get()?.close();
+		this.#phoneChannel.set(undefined);
+
+		const channel = await PhoneChannel.pair(shown);
+
+		channel.onClose(() => {
+			if (this.#phoneChannel.get() === channel) {
+				this.#phoneChannel.set(undefined);
+				this.deviceNotice = 'The phone disconnected.';
+			}
+		});
+		this.#phoneChannel.set(channel);
+		this.deviceNotice = 'The phone is paired over WebRTC.';
+	}
+
+	private bridge(path: string, init?: RequestInit): Promise<Response> {
+		const channel = this.#phoneChannel.get();
+
+		return channel?.open ? channel.fetch(path, init) : fetch(`${DEVICE_BRIDGE}${path}`, init);
+	}
+
 	get tapRecording() {
 		return this.#tapRecording.get();
 	}
@@ -456,7 +489,7 @@ export class Session {
 	 */
 	async evalOnDevice(name: string, code: string): Promise<string> {
 		const { id } = manifest({ name, api: neededApi(this.source), permissions: [] });
-		const response = await fetch(`${DEVICE_BRIDGE}/eval`, {
+		const response = await this.bridge(`/eval`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({ plugin: id, code }),
@@ -498,7 +531,7 @@ export class Session {
 
 		try {
 			const since = await this.latestPhoneLogId().catch(() => 0);
-			const response = await fetch(`${DEVICE_BRIDGE}/push`, {
+			const response = await this.bridge(`/push`, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({ manifest: built.text, main: this.source }),
@@ -523,7 +556,7 @@ export class Session {
 	}
 
 	private async latestPhoneLogId(): Promise<number> {
-		const response = await fetch(`${DEVICE_BRIDGE}/logs?since=0`);
+		const response = await this.bridge(`/logs?since=0`);
 		const entries = (await response.json()) as DeviceLogEntry[];
 
 		return entries.at(-1)?.id ?? 0;
@@ -544,7 +577,7 @@ export class Session {
 			}
 
 			try {
-				const response = await fetch(`${DEVICE_BRIDGE}/logs?since=${since}`);
+				const response = await this.bridge(`/logs?since=${since}`);
 				const entries = (await response.json()) as DeviceLogEntry[];
 
 				if (Array.isArray(entries) && entries.length > 0) {
@@ -558,11 +591,13 @@ export class Session {
 			this.phoneLogTimer = setTimeout(() => void poll(), PHONE_LOG_POLL_MS);
 		};
 
-		const transport = await openLogStream(DEVICE_BRIDGE, from, (entries) => {
-			if (generation === this.phoneLogGeneration && entries.length > 0) {
-				this.#phoneLog.set(appendPluginLines(this.#phoneLog.get(), entries, id));
-			}
-		});
+		const transport = this.phoneDirect
+			? undefined
+			: await openLogStream(DEVICE_BRIDGE, from, (entries) => {
+					if (generation === this.phoneLogGeneration && entries.length > 0) {
+						this.#phoneLog.set(appendPluginLines(this.#phoneLog.get(), entries, id));
+					}
+				});
 
 		if (generation !== this.phoneLogGeneration) {
 			transport?.close();
@@ -580,7 +615,7 @@ export class Session {
 	}
 
 	private async presses(after: number): Promise<DevicePresses> {
-		const response = await fetch(`${DEVICE_BRIDGE}/presses?after=${after}`);
+		const response = await this.bridge(`/presses?after=${after}`);
 
 		return (await response.json()) as DevicePresses;
 	}
@@ -661,7 +696,7 @@ export class Session {
 	 * @returns A PNG data URL, or null when the phone could not capture it.
 	 */
 	async deviceScreen(): Promise<string | null> {
-		const response = await fetch(`${DEVICE_BRIDGE}/screenshot`).catch(() => null);
+		const response = await this.bridge(`/screenshot`).catch(() => null);
 		const reply = (await response?.json().catch(() => null)) as { png_base64?: string } | null;
 
 		return reply?.png_base64 ? `data:image/png;base64,${reply.png_base64}` : null;
@@ -669,7 +704,7 @@ export class Session {
 
 	async captureDeviceScreen(name: string): Promise<boolean> {
 		try {
-			const response = await fetch(`${DEVICE_BRIDGE}/screenshot`);
+			const response = await this.bridge(`/screenshot`);
 			const reply = (await response.json()) as { png_base64?: string; error?: string };
 
 			if (!response.ok || !reply.png_base64) {
