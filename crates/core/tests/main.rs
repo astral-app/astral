@@ -16,6 +16,7 @@ mod sideloader_links;
 mod startup_timings;
 mod support;
 
+mod addon_archive;
 mod arrange;
 mod background_launch;
 mod background_once;

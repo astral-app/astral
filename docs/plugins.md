@@ -462,6 +462,8 @@ Opening the link asks the user to trust the repository and shows its key fingerp
 
 `astral://install/url?url=<plugin folder URL>` installs a single plugin from an https or `file://` folder holding `manifest.toml` and `signature`, if astral's key or a trusted repository's key signed it.
 
+The link-plus button on the Plugins page installs a plugin `.zip` from an https link or from Files. The archive holds the plugin folder, at its root or inside one folder, with an optional `signature`. When astral's key or a trusted repository's key signed every file, the sheet names the signer. Otherwise it warns that the plugin is unsigned and runs only with Developer Mode on.
+
 ## Async tasks
 
 `astral.async(fn, ...)` runs `fn` as a task. Inside it, `astral.await(start, ...)` calls `start(..., done)` and pauses until `done` is called, returning its arguments, so any callback-last API reads top to bottom; `astral.sleep(ms)` pauses for a while (API 0.1.21).
