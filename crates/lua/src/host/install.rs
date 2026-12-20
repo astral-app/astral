@@ -136,6 +136,7 @@ entries! {
     voice_state => super::voice::state,
     voice_members => super::voice::members,
     voice_speaking => super::voice::speaking,
+    voice_media => super::voice::media_state,
     worker_run => super::worker::run,
     net_send => super::sockets::send,
     net_close => super::sockets::close_socket,
@@ -313,6 +314,7 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
             ("state", voice_state),
             ("members", voice_members),
             ("speaking", voice_speaking),
+            ("media", voice_media),
         ],
     );
     group(lua, plugin, "worker", &[("run", worker_run)]);

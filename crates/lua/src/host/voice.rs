@@ -14,6 +14,9 @@ const SPEAKING: i64 = 5;
 const CLIENT_CONNECT: i64 = 12;
 const CLIENT_DISCONNECT: i64 = 13;
 const CLIENTS_CONNECT: i64 = 11;
+const SESSION_DESCRIPTION: i64 = 4;
+const VIDEO: i64 = 12;
+const MAX_STREAMS: usize = 8;
 const VOICE_KINDS: [&str; 3] = ["READY", "GUILD_CREATE", "VOICE_STATE_UPDATE"];
 const STATE_FIELDS: [&str; 7] = [
     "self_mute",
@@ -32,6 +35,75 @@ struct Voice {
     states: BTreeMap<String, Value>,
     ssrcs: BTreeMap<u64, String>,
     speaking: BTreeSet<String>,
+}
+
+#[derive(Default)]
+struct Media {
+    audio_codec: Option<String>,
+    video_codec: Option<String>,
+    streams: Vec<Value>,
+}
+
+static MEDIA: Mutex<Media> = Mutex::new(Media {
+    audio_codec: None,
+    video_codec: None,
+    streams: Vec::new(),
+});
+
+fn media() -> std::sync::MutexGuard<'static, Media> {
+    MEDIA
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn stream_quality(stream: &Value) -> Value {
+    let resolution = stream.get("max_resolution").unwrap_or(&Value::Null);
+    let mut quality = json!({});
+
+    for (from, to) in [
+        ("rid", "rid"),
+        ("type", "type"),
+        ("active", "active"),
+        ("quality", "quality"),
+        ("max_bitrate", "bitrate"),
+        ("max_framerate", "framerate"),
+    ] {
+        if let Some(value) = stream.get(from).filter(|value| !value.is_null()) {
+            quality[to] = value.clone();
+        }
+    }
+
+    for key in ["width", "height"] {
+        if let Some(value) = resolution.get(key).filter(|value| value.is_number()) {
+            quality[key] = value.clone();
+        }
+    }
+
+    quality
+}
+
+fn observe_media(op: i64, data: &Value) {
+    match op {
+        SESSION_DESCRIPTION => {
+            let mut media = media();
+            media.audio_codec = text(data, "audio_codec").or(media.audio_codec.take());
+            media.video_codec = text(data, "video_codec").or(media.video_codec.take());
+        }
+        VIDEO => {
+            if let Some(streams) = data.get("streams").and_then(Value::as_array) {
+                media().streams = streams
+                    .iter()
+                    .take(MAX_STREAMS)
+                    .map(stream_quality)
+                    .collect();
+            }
+        }
+        _ => {}
+    }
+}
+
+pub fn forget_media() {
+    *media() = Media::default();
 }
 
 static VOICE: Mutex<Voice> = Mutex::new(Voice {
@@ -149,6 +221,7 @@ fn learn_update(message: &[u8]) -> Option<Value> {
     if user == voice.me && previous != text(&update, "channel_id") {
         voice.speaking.clear();
         voice.ssrcs.clear();
+        forget_media();
     }
 
     let mut payload = voice
@@ -220,6 +293,8 @@ fn emit_speaking(user: &str, speaking: bool) {
 }
 
 pub fn observe_voice(op: i64, data: &Value, outgoing: bool) {
+    observe_media(op, data);
+
     if !matches!(
         op,
         SPEAKING | CLIENT_CONNECT | CLIENT_DISCONNECT | CLIENTS_CONNECT
@@ -291,6 +366,27 @@ pub fn members(lua: &mut Lua) -> Outcome {
     };
 
     lua.push_json(&Value::Array(channel_members(&channel)), 0);
+    Ok(1)
+}
+
+pub fn media_state(lua: &mut Lua) -> Outcome {
+    lua.require_permission(Capability::DiscordVoice)?;
+    let state = {
+        let media = media();
+        let mut state = json!({ "streams": media.streams });
+
+        if let Some(codec) = &media.audio_codec {
+            state["audio_codec"] = codec.clone().into();
+        }
+
+        if let Some(codec) = &media.video_codec {
+            state["video_codec"] = codec.clone().into();
+        }
+
+        state
+    };
+
+    lua.push_json(&state, 0);
     Ok(1)
 }
 
