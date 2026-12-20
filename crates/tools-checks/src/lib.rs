@@ -9,6 +9,7 @@ pub mod ci_run;
 pub mod dap;
 pub mod desugared;
 pub mod framing;
+pub mod icon_pack;
 pub mod introduced;
 pub mod json_files;
 pub mod lint;
