@@ -3854,6 +3854,16 @@ pub fn register_lazy(lua: &mut Lua) -> Outcome {
     Ok(0)
 }
 
+pub fn mark_task(lua: &mut Lua) -> Outcome {
+    let thread = unsafe { crate::api::lua_tothread(lua.as_ptr(), 1) };
+
+    if !thread.is_null() {
+        unsafe { crate::sandbox::mark_task(thread) };
+    }
+
+    Ok(0)
+}
+
 pub fn platform_supports(lua: &mut Lua) -> Outcome {
     let path = lua.check_text(1)?;
 

@@ -2,6 +2,7 @@ local registered = {}
 local lazy_payloads = { payload = { id = "1", name = "server", members = 3 } }
 local lazy_reads = 0
 astral = {
+	mark_task = fn() end,
 	lazy_field = fn(raw, key)
 		lazy_reads += 1
 		return lazy_payloads[raw][key]

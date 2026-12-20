@@ -4815,6 +4815,28 @@ fn workers_rest_in_the_background(work: &Path) {
     stop_host();
 }
 
+fn long_tasks_run_in_slices(work: &Path) {
+    let root = work.join("sliced-task-host");
+    plugin(
+        &root,
+        "sliced",
+        &manifest("astral.sliced-test", &["storage"]),
+        "astral.async(fn() local total = 0 for i = 1, 3000000 do total += i end astral.storage.set('sum', { total = total }) end)\nastral.async(fn() local seen = {} for i = 1, 3 do seen[#seen + 1] = i astral.task.yield() end astral.storage.set('yielded', { count = #seen }) end)\nlocal ok, problem = pcall(fn() local total = 0 for i = 1, 3000000 do total += i end return total end)\nastral.storage.set('main', { ok = ok, problem = problem })\nlocal generator = coroutine.wrap(fn() for i = 1, 2 do coroutine.yield(i) end end)\nastral.storage.set('generator', { first = generator(), second = generator() })\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+    let summed = wait_for_storage("astral.sliced-test", "sum");
+    assert!(summed.contains("4500001500000"), "{summed}");
+    assert!(wait_for_storage("astral.sliced-test", "yielded").contains('3'));
+    let main = wait_for_storage("astral.sliced-test", "main");
+    assert!(main.contains("instruction budget"), "{main}");
+    let generator = wait_for_storage("astral.sliced-test", "generator");
+    assert!(
+        generator.contains('1') && generator.contains('2'),
+        "{generator}"
+    );
+    stop_host();
+}
+
 fn worker_jobs(work: &Path) {
     let root = work.join("worker-host");
     plugin(
@@ -5201,6 +5223,7 @@ fn lua_host_scenarios() {
     live_markdown_instruction_budget(&work);
     declutter_server_themes_instruction_budget(&work);
     plugin_api_compatibility(&work);
+    long_tasks_run_in_slices(&work);
     message_background(&work);
     node_patch(&work);
     node_insert(&work);

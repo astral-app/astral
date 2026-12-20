@@ -924,6 +924,8 @@ function astral.task.group() end
 ---@param func fun(group: astral.TaskGroup, ...)
 ---@return astral.TaskGroup
 function astral.task.scope(func, ...) end
+---Pauses the task until the next tick so other work runs first. Only inside `astral.async`; long loops in a task also pause by themselves. API 0.8.0.
+function astral.task.yield() end
 
 astral.bus = {}
 ---Listens for messages other plugins, or this one, send on `topic`. The callback gets the payload and the sender's plugin id. At most 32 per plugin; API 0.1.54.
@@ -1093,7 +1095,7 @@ function astral.snowflake.is_valid(id) end
 ---@return integer?
 function astral.snowflake.compare(left, right) end
 
----Runs `func` as a task that can pause on `astral.await` and `astral.sleep`; returns its coroutine. API 0.1.21.
+---Runs `func` as a task that can pause on `astral.await` and `astral.sleep`; returns its coroutine. From API 0.8.0 a long loop in a task pauses every 8 ms and continues on the next tick instead of failing on the instruction budget. API 0.1.21.
 ---@param func fun(...)
 ---@return thread
 function astral.async(func, ...) end

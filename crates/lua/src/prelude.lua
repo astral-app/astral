@@ -34,11 +34,13 @@ local native = {
 	picked = astral.media?.picked,
 	picked_url = astral.media?.picked_url,
 	platform_supports = astral.platform_supports,
+	mark_task = astral.mark_task,
 	lazy_field = astral.lazy_field,
 	lazy_all = astral.lazy_all,
 	register_lazy = astral.register_lazy,
 }
 astral.platform_supports = nil
+astral.mark_task = nil
 astral.lazy_field = nil
 astral.lazy_all = nil
 astral.register_lazy = nil
@@ -480,20 +482,36 @@ local fn snowflake_integer(id)
 	return value
 end
 
+local awaiting = setmetatable({}, { __mode = "k" })
+
 local fn resume_task(task, ...)
 	local ok, failure = coroutine.resume(task, ...)
 	if not ok then
 		error(failure, 0)
 	end
+	if coroutine.status(task) == "suspended" and not awaiting[task] then
+		astral.time.after(0, fn()
+			resume_task(task)
+		end)
+	end
 end
 
 fn astral.async(func, ...)
 	local task = coroutine.create(func)
+	native.mark_task(task)
 	resume_task(task, ...)
 	return task
 end
 
 astral.task = {}
+
+fn astral.task.yield()
+	local _, main = coroutine.running()
+	if main then
+		error("astral.task.yield: call it inside astral.async", 2)
+	end
+	coroutine.yield()
+end
 
 fn astral.task.group()
 	local group = { cancelled = false }
@@ -612,12 +630,14 @@ fn astral.await(start, ...)
 		finished = true
 		results = received
 		if waiting then
+			awaiting[task] = nil
 			resume_task(task)
 		end
 	end
 	start(table.unpack(arguments, 1, arguments.n))
 	if not finished then
 		waiting = true
+		awaiting[task] = true
 		coroutine.yield()
 	end
 	return table.unpack(results, 1, results.n)
