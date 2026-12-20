@@ -62,22 +62,8 @@ const SNAPSHOT_WAIT_MS = 3000;
 const MAX_NOTES = 200;
 const ACTIVITY_POLL_MS = 400;
 const MAIN_FILE = 'main.lua:';
-const TAP_MS = 40;
-const DEFAULT_STRENGTH = 0.7;
-const HAPTIC_STRENGTHS = new Map([
-	['selection', 0.3],
-	['soft', 0.3],
-	['light', 0.4],
-	['medium', 0.7],
-	['rigid', 0.9],
-	['heavy', 1],
-	['success', 0.8],
-	['warning', 0.8],
-	['error', 1],
-]);
 const MINUTE_MS = 60_000;
 const LAST_BATCH = 100_000;
-const WEB_LINK = /^https?:\/\//;
 
 export type PackageServer = { id: string; name: string; messages: number };
 
@@ -1027,8 +1013,6 @@ export class PhoneControl {
 	private doubt(name: string) {
 		const doubted = this.#unsupported.get();
 
-		this.note(`Not simulated: ${name}`);
-
 		if (!doubted.includes(name)) {
 			this.#unsupported.set([...doubted, name]);
 		}
@@ -1065,7 +1049,7 @@ export class PhoneControl {
 		for (const event of Array.isArray(events) ? events : []) {
 			const { time, intensity, duration } = event as Record<string, number>;
 
-			setTimeout(() => this.vibrate(intensity ?? 1, duration || TAP_MS), time ?? 0);
+			setTimeout(() => this.vibrate(intensity, duration), time);
 		}
 	}
 
@@ -1081,44 +1065,20 @@ export class PhoneControl {
 
 	private perform(effect: PhoneEffect) {
 		const text = (name: string) => String(effect[name] ?? '');
-		const request = Number(effect.request);
 
 		switch (effect.kind) {
-			case 'haptic':
-				this.vibrate(HAPTIC_STRENGTHS.get(text('strength')) ?? DEFAULT_STRENGTH, TAP_MS);
-				break;
-			case 'haptics':
+			case 'buzz':
 				this.playPattern(effect.events);
 				break;
-			case 'alert':
-				this.#question.set({
-					kind: 'alert',
-					title: text('title'),
-					message: text('message'),
-					buttons: Array.isArray(effect.buttons) ? effect.buttons.map(String) : ['OK'],
-				});
+			case 'question':
+				this.#question.set(effect.question as PhoneQuestion);
 				break;
-			case 'editText':
-				this.#question.set({
-					kind: 'text',
-					request,
-					title: text('title'),
-					value: text('value'),
-					maximum: Number(effect.maximum) || Number.MAX_SAFE_INTEGER,
-				});
-				break;
-			case 'pickDate':
-				this.#question.set({ kind: 'date', request, spec: effect.spec as JsonObject });
-				break;
-			case 'pickFile':
-				this.#question.set({
-					kind: 'file',
-					request,
-					extensions: effect.extensions as string[],
-				});
-				break;
-			case 'share':
-				this.#question.set({ kind: 'share', text: text('text') });
+			case 'note':
+				this.note(text('text'));
+
+				if (typeof effect.doubted === 'string') {
+					this.doubt(effect.doubted);
+				}
 				break;
 			case 'clipboard':
 				navigator.clipboard
@@ -1126,11 +1086,11 @@ export class PhoneControl {
 					.catch(() => this.note('The browser did not allow copying.'));
 				break;
 			case 'open':
-				if (WEB_LINK.test(text('url'))) {
+				if (effect.web === true) {
 					window.open(text('url'), '_blank', 'noopener');
 				}
 
-				this.note(`Opened ${text('url')}`);
+				this.note(text('note'));
 				break;
 			case 'sound':
 				this.play(text('path'), Number(effect.volume));
@@ -1144,12 +1104,6 @@ export class PhoneControl {
 			case 'log':
 				this.logged(text('line'));
 				break;
-			case 'simulated':
-				this.note(text('line'));
-				break;
-			case 'unsupported':
-				this.doubt(text('name'));
-				break;
 			case 'image':
 				addGeneratedImage(text('name'), pngUrl(text('png')));
 				break;
@@ -1158,17 +1112,6 @@ export class PhoneControl {
 				break;
 			case 'theme':
 				this.#themeChosen?.(text('theme'));
-				break;
-			case 'unsimulated':
-				this.note(`Not simulated: ${text('name')}`);
-				break;
-			case 'relayed':
-				this.note(
-					`${text('host')} does not answer web pages, so its requests go through api.astral.llc`,
-				);
-				break;
-			case 'offline':
-				this.note(`Offline: ${text('method')} ${text('path')} was not sent`);
 				break;
 			case 'notification':
 				this.notifications.schedule(
