@@ -95,7 +95,10 @@ function Colours(props: BuilderProps) {
 			<div class='builder-rows'>
 				<Repeat count={props.theme.colors.length}>
 					{(index) => (
-						<div class='builder-color-row'>
+						<div
+							class='builder-color-row'
+							data-from={props.theme.colors[index].from.toUpperCase()}
+						>
 							<Swatch argb={props.theme.colors[index].from} />
 							<input
 								class='builder-input'

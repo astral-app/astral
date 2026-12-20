@@ -1,12 +1,16 @@
 import './phone.css';
 import './phone-overlays.css';
 
-import { Match, Show, Switch, createSignal } from 'solid-js';
+import { Match, Show, Switch, createEffect, createSignal } from 'solid-js';
 
 import { IconPreviewScreen } from '~/studio/builders/icon-preview-screen';
 import { HomeScreen, LockScreen, NotificationBanner, SystemEdges } from '~/studio/sim/lock-screen';
 import { PhoneQuestions } from '~/studio/sim/phone-questions';
 import { PerfOverlay } from '~/studio/sim/perf-overlay';
+import { edit } from '~/studio/builders/editable';
+import { tokenNamed } from '~/studio/colors';
+import { pickedColours } from '~/studio/sim/colour-pick';
+import { setPickingColours } from '~/studio/sim/inspecting';
 import { PhoenixInspector } from '~/studio/sim/phoenix-inspector';
 import { PhoneScreen } from '~/studio/sim/phone-screen';
 import { StatusBar } from '~/studio/sim/status-bar';
@@ -17,6 +21,31 @@ import { type BackEdge, type Point, backEdge, backProgress } from '~/studio/back
 import { directionFor } from './sim/direction';
 
 export type PhoneProps = { session: Session; studio: Studio };
+
+function showColourRow(from: string) {
+	requestAnimationFrame(() => {
+		const row = document.querySelector(`.builder-color-row[data-from="${from}"]`);
+
+		row?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+		row?.classList.remove('picked');
+		void row?.getBoundingClientRect();
+		row?.classList.add('picked');
+	});
+}
+
+function mapToken(studio: Studio, token: string) {
+	const from = tokenNamed(studio.palette, token)?.toUpperCase();
+
+	if (!from) {
+		return;
+	}
+
+	if (!studio.theme.colors.some((entry) => entry.from.toUpperCase() === from)) {
+		edit(studio.theme, (theme) => theme.colors.push({ from, to: from }));
+	}
+
+	showColourRow(from);
+}
 
 type Swipe = { edge: BackEdge; start: Point; progress: number };
 
@@ -38,6 +67,13 @@ function grown(radii: string, by: number): string {
 export function Phone(props: PhoneProps) {
 	const [swipe, setSwipe] = createSignal<Swipe>();
 	const isAndroid = () => props.session.platform === 'android';
+
+	createEffect(
+		() => props.studio.mode === 'theme',
+		(themed) => {
+			setPickingColours(themed);
+		},
+	);
 
 	function startSwipe(event: PointerEvent & { currentTarget: HTMLDivElement }): void {
 		const bounds = event.currentTarget.getBoundingClientRect();
@@ -125,7 +161,20 @@ export function Phone(props: PhoneProps) {
 						</div>
 					</Match>
 					<Match when={props.session.route !== 'icons'}>
-						<PhoenixInspector why={(node) => props.session.control.why(node)}>
+						<PhoenixInspector
+							why={(node) => props.session.control.why(node)}
+							colours={
+								props.studio.mode === 'theme'
+									? (node) =>
+											pickedColours(
+												node,
+												props.studio.palette,
+												props.studio.theme,
+											)
+									: undefined
+							}
+							onToken={(token) => mapToken(props.studio, token)}
+						>
 							<PhoneScreen
 								phone={props.session.control.phone}
 								platform={props.session.platform}

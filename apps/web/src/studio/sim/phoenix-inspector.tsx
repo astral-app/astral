@@ -9,11 +9,15 @@ import type { Why, WhyStep } from '~/studio/why';
 
 import { selectorCalls } from '~/studio/engine/tools';
 
+import type { PickedColour } from './colour-pick';
 import { contrastNodes } from './contrast-outlines';
 import { flashedNodes } from './perf-hud';
 import { hookHints } from './hook-hints';
 import { inspecting } from './inspecting';
 import { WhyPanel } from './why-panel';
+
+type Picked = { frame: DOMRect; x: number; y: number; colours: PickedColour[] };
+type ColourPicksProps = { picked: Picked; onToken: (token: string) => void; onClose: () => void };
 
 type Inspected = {
 	node: PhoenixNode;
@@ -120,6 +124,65 @@ function outlinedFrames(root: Element | undefined, nodes: ReadonlySet<number>): 
 		.map((element) => element.getBoundingClientRect());
 }
 
+function swatch(argb: string): string {
+	return `#${argb.slice(2)}${argb.slice(0, 2)}`;
+}
+
+function ColourPicks(props: ColourPicksProps) {
+	return (
+		<div
+			class='phoenix-inspector phoenix-colour-pick pinned'
+			style={{
+				left: `${Math.min(props.picked.x + 12, innerWidth - INSPECTOR_WIDTH - 8)}px`,
+				top: `${Math.max(8, Math.min(props.picked.y + 12, innerHeight - INSPECTOR_HEIGHT))}px`,
+			}}
+			role='dialog'
+			aria-label='Colours here'
+		>
+			<b>Colours here</b>
+			<Show when={props.picked.colours.length === 0}>
+				<div>This element draws no colour of its own.</div>
+			</Show>
+			<For each={props.picked.colours}>
+				{(colour) => (
+					<div class='phoenix-colour-row'>
+						<span
+							class='phoenix-colour-swatch'
+							style={{ background: swatch(colour.argb) }}
+						/>
+						<span>
+							{colour.prop} <code>{colour.argb}</code>
+						</span>
+						<div class='phoenix-colour-tokens'>
+							<Show
+								when={colour.tokens.length > 0}
+								fallback={<span>No Discord token has this colour.</span>}
+							>
+								<Show when={colour.closest}>
+									<span>Closest:</span>
+								</Show>
+								<For each={colour.tokens}>
+									{(token) => (
+										<button
+											type='button'
+											onClick={() => {
+												props.onToken(token);
+												props.onClose();
+											}}
+										>
+											{token}
+										</button>
+									)}
+								</For>
+							</Show>
+						</div>
+					</div>
+				)}
+			</For>
+		</div>
+	);
+}
+
 function outline(frame: DOMRect) {
 	return {
 		left: `${frame.left}px`,
@@ -130,17 +193,19 @@ function outline(frame: DOMRect) {
 }
 
 /**
- * Wraps a drawn Phoenix tree: holding Alt while hovering, or turning on inspecting, shows the node under the pointer,
- * its properties and the accessibility id a plugin's insert or patch would target there, with the hooks that reach it.
- * A click while inspecting presses nothing and says which addon changed what is there, from what to what.
+ * Wraps a drawn Phoenix tree: Alt-hover or inspecting shows a node's props, target and hooks, a click says what changed it,
+ * and a right-click lists the colours it draws with their Discord tokens.
  * @param props The drawn tree, and how to ask the phone about a node.
  * @returns The tree with the inspector.
  */
 export function PhoenixInspector(props: {
 	children: JSX.Element;
 	why: (node: number) => Promise<Why>;
+	colours?: (node: PhoenixNode) => PickedColour[];
+	onToken?: (token: string) => void;
 }) {
 	const [inspected, setInspected] = createSignal<Inspected | null>(null);
+	const [picked, setPicked] = createSignal<Picked | null>(null);
 	const [failing, setFailing] = createSignal<DOMRect[]>([]);
 	const [flashed, setFlashed] = createSignal<DOMRect[]>([]);
 	let root: HTMLDivElement | undefined;
@@ -203,6 +268,50 @@ export function PhoenixInspector(props: {
 			);
 	}
 
+	function pick(event: MouseEvent) {
+		const colours = props.colours;
+		const element = colours && seenAt(event.clientX, event.clientY);
+		const node = element && drawn.get(element);
+
+		if (!colours || !element || !node) {
+			return;
+		}
+
+		event.preventDefault();
+		setPicked({
+			frame: element.getBoundingClientRect(),
+			x: event.clientX,
+			y: event.clientY,
+			colours: colours(node),
+		});
+	}
+
+	function dismissPick(event: Event) {
+		if (event instanceof KeyboardEvent && event.key !== 'Escape') {
+			return;
+		}
+
+		if (event.target instanceof Element && event.target.closest('.phoenix-colour-pick')) {
+			return;
+		}
+
+		setPicked(null);
+	}
+
+	createEffect(picked, (shown) => {
+		if (!shown) {
+			return;
+		}
+
+		addEventListener('pointerdown', dismissPick, { capture: true });
+		addEventListener('keydown', dismissPick);
+
+		return () => {
+			removeEventListener('pointerdown', dismissPick, { capture: true });
+			removeEventListener('keydown', dismissPick);
+		};
+	});
+
 	function leave() {
 		if (!pinned()) {
 			setInspected(null);
@@ -227,9 +336,22 @@ export function PhoenixInspector(props: {
 			class={['phoenix-inspected', { inspecting: inspecting() }]}
 			onPointerMove={inspect}
 			onPointerLeave={leave}
+			onContextMenu={pick}
 			ref={listen}
 		>
 			{props.children}
+			<Show when={picked()}>
+				{(shown) => (
+					<Portal>
+						<div class='phoenix-outline picked' style={outline(shown().frame)} />
+						<ColourPicks
+							picked={shown()}
+							onToken={(token) => props.onToken?.(token)}
+							onClose={() => setPicked(null)}
+						/>
+					</Portal>
+				)}
+			</Show>
 			<Portal>
 				<For each={failing()}>
 					{(frame) => (
