@@ -170,8 +170,16 @@ end
 
 local enum_members = native.enums
 
+local lazy_namespaces
+
 setmetatable(astral, {
 	__index = fn(namespace, name)
+		local build = lazy_namespaces[name]
+		if build then
+			local built = build()
+			rawset(namespace, name, built)
+			return built
+		end
 		local members = enum_members[name]
 		if members == nil then
 			return nil
@@ -182,7 +190,7 @@ setmetatable(astral, {
 	end,
 })
 
-astral.Permission = astral.enum("Permission", native.permission)
+local permission_members = native.permission
 astral.discord.permission = nil
 
 local fn combine(...)
@@ -193,224 +201,228 @@ local fn combine(...)
 	return bits
 end
 
-astral.permissions = {
-	combine = combine,
-	any = fn(granted, ...)
-		return granted != nil and granted & combine(...) != 0
-	end,
-	all = fn(granted, ...)
-		local wanted = combine(...)
-		return granted != nil and granted & wanted == wanted
-	end,
-}
-
-local Color = astral.class("Color")
-
-local fn channel(value)
-	return math.max(0, math.min(255, math.floor(value + 0.5)))
+local fn build_permissions()
+	local permissions = {
+		combine = combine,
+		any = fn(granted, ...)
+			return granted != nil and granted & combine(...) != 0
+		end,
+		all = fn(granted, ...)
+			local wanted = combine(...)
+			return granted != nil and granted & wanted == wanted
+		end,
+	}
+	return permissions
 end
 
-fn Color:init(argb)
-	self.value = math.tointeger(argb) or 0
-end
+local fn build_colors()
+	local Color = astral.class("Color")
 
-fn Color.argb(value)
-	return Color.new(value)
-end
-
-fn Color.rgb(red, green, blue, alpha)
-	return Color.new((channel(alpha or 255) << 24) | (channel(red) << 16) | (channel(green) << 8) | channel(blue))
-end
-
-fn Color.hex(text)
-	local digits = tostring(text):gsub("^#", "")
-	if #digits == 3 then
-		digits = digits:gsub(".", "%0%0")
+	local fn channel(value)
+		return math.max(0, math.min(255, math.floor(value + 0.5)))
 	end
-	if #digits == 6 then
-		digits = $"FF{digits}"
+
+	fn Color:init(argb)
+		self.value = math.tointeger(argb) or 0
 	end
-	local value = #digits == 8 and tonumber(digits, 16)
-	if not value then
-		error($"Color.hex: '{tostring(text)}' is not #RGB, #RRGGBB or #AARRGGBB", 2)
+
+	fn Color.argb(value)
+		return Color.new(value)
 	end
-	return Color.new(value)
-end
 
-fn Color.from(value)
-	if Color.is(value) then
-		return value
+	fn Color.rgb(red, green, blue, alpha)
+		return Color.new((channel(alpha or 255) << 24) | (channel(red) << 16) | (channel(green) << 8) | channel(blue))
 	end
-	if type(value) == "string" then
-		return Color.hex(value)
+
+	fn Color.hex(text)
+		local digits = tostring(text):gsub("^#", "")
+		if #digits == 3 then
+			digits = digits:gsub(".", "%0%0")
+		end
+		if #digits == 6 then
+			digits = $"FF{digits}"
+		end
+		local value = #digits == 8 and tonumber(digits, 16)
+		if not value then
+			error($"Color.hex: '{tostring(text)}' is not #RGB, #RRGGBB or #AARRGGBB", 2)
+		end
+		return Color.new(value)
 	end
-	return Color.new(value)
-end
 
-fn Color:channels()
-	local value = self.value
-	return (value >> 16) & 0xFF, (value >> 8) & 0xFF, value & 0xFF, (value >> 24) & 0xFF
-end
-
-fn Color:opaque()
-	return Color.new(0xFF000000 | (self.value & 0xFFFFFF))
-end
-
-fn Color:with_alpha(alpha)
-	return Color.new((channel(alpha) << 24) | (self.value & 0xFFFFFF))
-end
-
-fn Color:is_transparent()
-	return self.value & 0xFFFFFF == 0
-end
-
-fn Color:luminance()
-	local total = 0
-	local red, green, blue = self:channels()
-	for index, value in ipairs({ red, green, blue }) do
-		local linear = value / 255
-		linear = linear <= 0.04045 and linear / 12.92 or ((linear + 0.055) / 1.055) ^ 2.4
-		total += linear * ({ 0.2126, 0.7152, 0.0722 })[index]
+	fn Color.from(value)
+		if Color.is(value) then
+			return value
+		end
+		if type(value) == "string" then
+			return Color.hex(value)
+		end
+		return Color.new(value)
 	end
-	return total
-end
 
-fn Color:describe()
-	return string.format("#%08X", self.value & 0xFFFFFFFF)
-end
-
-Color.__eq = |left, right| -> left.value == right.value
-
-Color.Black = Color.new(0xFF000000)
-Color.White = Color.new(0xFFFFFFFF)
-Color.Blurple = Color.new(0xFF5865F2)
-Color.Muted = Color.new(0xFF949BA4)
-
-fn Color.contrasting(backgrounds)
-	local white, black = math.huge, math.huge
-	for _, background in ipairs(backgrounds) do
-		local luminance = Color.from(background):luminance()
-		white = math.min(white, 1.05 / (luminance + 0.05))
-		black = math.min(black, (luminance + 0.05) / 0.05)
+	fn Color:channels()
+		local value = self.value
+		return (value >> 16) & 0xFF, (value >> 8) & 0xFF, value & 0xFF, (value >> 24) & 0xFF
 	end
-	return black > white and Color.Black or Color.White
-end
 
-astral.Color = Color
-
-local Pill = astral.class("Pill")
-
-fn Pill:init(text, options)
-	options = options or {}
-	self.text = text != nil and tostring(text) or ""
-	self.icon = options.icon
-	self.tint = options.tint and Color.from(options.tint) or nil
-	self.shape = options.shape or astral.Shape.Pill
-	self.stops = {}
-	for _, stop in ipairs(options.colors or { options.color }) do
-		self.stops[#self.stops + 1] = Color.from(stop)
+	fn Color:opaque()
+		return Color.new(0xFF000000 | (self.value & 0xFFFFFF))
 	end
-	self.text_color = options.text_color and Color.from(options.text_color) or nil
-	self.shines = options.sheen == true
-	self.joins = options.joins_badge == true
-	self.after_time = options.trailing == true
-	self.before_name = options.leading == true
-end
 
-fn Pill:color(color)
-	self.stops = { Color.from(color) }
-	return self
-end
-
-fn Pill:gradient(colors)
-	self.stops = {}
-	for _, stop in ipairs(colors) do
-		self.stops[#self.stops + 1] = Color.from(stop)
+	fn Color:with_alpha(alpha)
+		return Color.new((channel(alpha) << 24) | (self.value & 0xFFFFFF))
 	end
-	return self
-end
 
-fn Pill:text_colored(color)
-	self.text_color = Color.from(color)
-	return self
-end
+	fn Color:is_transparent()
+		return self.value & 0xFFFFFF == 0
+	end
 
-fn Pill:shaped(shape)
-	self.shape = shape
-	return self
-end
+	fn Color:luminance()
+		local total = 0
+		local red, green, blue = self:channels()
+		for index, value in ipairs({ red, green, blue }) do
+			local linear = value / 255
+			linear = linear <= 0.04045 and linear / 12.92 or ((linear + 0.055) / 1.055) ^ 2.4
+			total += linear * ({ 0.2126, 0.7152, 0.0722 })[index]
+		end
+		return total
+	end
 
-fn Pill:sheen(enabled)
-	self.shines = enabled != false
-	return self
-end
+	fn Color:describe()
+		return string.format("#%08X", self.value & 0xFFFFFFFF)
+	end
 
-fn Pill:joins_badge(enabled)
-	self.joins = enabled != false
-	return self
-end
+	Color.__eq = |left, right| -> left.value == right.value
 
-fn Pill:trailing(enabled)
-	self.after_time = enabled != false
-	return self
-end
+	Color.Black = Color.new(0xFF000000)
+	Color.White = Color.new(0xFFFFFFFF)
+	Color.Blurple = Color.new(0xFF5865F2)
+	Color.Muted = Color.new(0xFF949BA4)
 
-fn Pill:leading(enabled)
-	self.before_name = enabled != false
-	return self
-end
+	fn Color.contrasting(backgrounds)
+		local white, black = math.huge, math.huge
+		for _, background in ipairs(backgrounds) do
+			local luminance = Color.from(background):luminance()
+			white = math.min(white, 1.05 / (luminance + 0.05))
+			black = math.min(black, (luminance + 0.05) / 0.05)
+		end
+		return black > white and Color.Black or Color.White
+	end
 
-fn Pill:on_press(action)
-	self.action = action
-	return self
-end
 
-fn Pill:describe()
-	return self.text
-end
+	local Pill = astral.class("Pill")
 
-fn Pill:build()
-	if self.icon then
-		return {
-			icon = self.icon,
+	fn Pill:init(text, options)
+		options = options or {}
+		self.text = text != nil and tostring(text) or ""
+		self.icon = options.icon
+		self.tint = options.tint and Color.from(options.tint) or nil
+		self.shape = options.shape or astral.Shape.Pill
+		self.stops = {}
+		for _, stop in ipairs(options.colors or { options.color }) do
+			self.stops[#self.stops + 1] = Color.from(stop)
+		end
+		self.text_color = options.text_color and Color.from(options.text_color) or nil
+		self.shines = options.sheen == true
+		self.joins = options.joins_badge == true
+		self.after_time = options.trailing == true
+		self.before_name = options.leading == true
+	end
+
+	fn Pill:color(color)
+		self.stops = { Color.from(color) }
+		return self
+	end
+
+	fn Pill:gradient(colors)
+		self.stops = {}
+		for _, stop in ipairs(colors) do
+			self.stops[#self.stops + 1] = Color.from(stop)
+		end
+		return self
+	end
+
+	fn Pill:text_colored(color)
+		self.text_color = Color.from(color)
+		return self
+	end
+
+	fn Pill:shaped(shape)
+		self.shape = shape
+		return self
+	end
+
+	fn Pill:sheen(enabled)
+		self.shines = enabled != false
+		return self
+	end
+
+	fn Pill:joins_badge(enabled)
+		self.joins = enabled != false
+		return self
+	end
+
+	fn Pill:trailing(enabled)
+		self.after_time = enabled != false
+		return self
+	end
+
+	fn Pill:leading(enabled)
+		self.before_name = enabled != false
+		return self
+	end
+
+	fn Pill:on_press(action)
+		self.action = action
+		return self
+	end
+
+	fn Pill:describe()
+		return self.text
+	end
+
+	fn Pill:build()
+		if self.icon then
+			return {
+				icon = self.icon,
+				text = self.text,
+				tint = self.tint?.value or nil,
+				action = self.action,
+				trailing = self.after_time or nil,
+				leading = self.before_name or nil,
+			}
+		end
+		if self.shape == astral.Shape.Text then
+			return {
+				action = self.action,
+				text = self.text,
+				color = 0,
+				text_color = (self.text_color or Color.Muted).value,
+				shape = self.shape,
+			}
+		end
+		local stops = #self.stops > 0 and self.stops or { Color.Blurple }
+		local built = {
 			text = self.text,
-			tint = self.tint?.value or nil,
+			color = stops[1].value,
+			text_color = (self.text_color or Color.contrasting(stops)).value,
+			shape = self.shape,
 			action = self.action,
+			sheen = self.shines or nil,
+			joins_badge = self.joins or nil,
 			trailing = self.after_time or nil,
 			leading = self.before_name or nil,
 		}
-	end
-	if self.shape == astral.Shape.Text then
-		return {
-			action = self.action,
-			text = self.text,
-			color = 0,
-			text_color = (self.text_color or Color.Muted).value,
-			shape = self.shape,
-		}
-	end
-	local stops = #self.stops > 0 and self.stops or { Color.Blurple }
-	local built = {
-		text = self.text,
-		color = stops[1].value,
-		text_color = (self.text_color or Color.contrasting(stops)).value,
-		shape = self.shape,
-		action = self.action,
-		sheen = self.shines or nil,
-		joins_badge = self.joins or nil,
-		trailing = self.after_time or nil,
-		leading = self.before_name or nil,
-	}
-	if #stops >= 2 then
-		built.colors = {}
-		for index, stop in ipairs(stops) do
-			built.colors[index] = stop.value
+		if #stops >= 2 then
+			built.colors = {}
+			for index, stop in ipairs(stops) do
+				built.colors[index] = stop.value
+			end
 		end
+		return built
 	end
-	return built
-end
 
-astral.Pill = Pill
+	return Color, Pill
+end
 
 local BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 local BASE64_VALUES = {}
@@ -631,28 +643,31 @@ fn astral.sleep(milliseconds)
 	astral.await(astral.time.after, milliseconds)
 end
 
-astral.snowflake = {
-	EPOCH = DISCORD_EPOCH,
-	timestamp = fn(id)
-		local value = snowflake_integer(id)
-		return value and (value >> SNOWFLAKE_TIME_SHIFT) + DISCORD_EPOCH or nil
-	end,
-	from_time = fn(milliseconds)
-		local value = math.tointeger(milliseconds)
-		if not value or value < DISCORD_EPOCH then
-			return nil
-		end
-		return tostring((value - DISCORD_EPOCH) << SNOWFLAKE_TIME_SHIFT)
-	end,
-	is_valid = |id| -> type(id) == "string" and id:match("^%d+$") != nil and snowflake_integer(id) != nil,
-	compare = fn(left, right)
-		local a, b = snowflake_integer(left), snowflake_integer(right)
-		if not a or not b then
-			return nil
-		end
-		return a < b and -1 or (a > b and 1 or 0)
-	end,
-}
+local fn build_snowflake()
+	local snowflake = {
+		EPOCH = DISCORD_EPOCH,
+		timestamp = fn(id)
+			local value = snowflake_integer(id)
+			return value and (value >> SNOWFLAKE_TIME_SHIFT) + DISCORD_EPOCH or nil
+		end,
+		from_time = fn(milliseconds)
+			local value = math.tointeger(milliseconds)
+			if not value or value < DISCORD_EPOCH then
+				return nil
+			end
+			return tostring((value - DISCORD_EPOCH) << SNOWFLAKE_TIME_SHIFT)
+		end,
+		is_valid = |id| -> type(id) == "string" and id:match("^%d+$") != nil and snowflake_integer(id) != nil,
+		compare = fn(left, right)
+			local a, b = snowflake_integer(left), snowflake_integer(right)
+			if not a or not b then
+				return nil
+			end
+			return a < b and -1 or (a > b and 1 or 0)
+		end,
+	}
+	return snowflake
+end
 
 local CDN = "https://cdn.discordapp.com"
 local DEFAULT_AVATAR_COUNT = 6
@@ -701,97 +716,100 @@ fn astral.discord.avatar_url(user, options)
 	return $"{CDN}/embed/avatars/{default_avatar_index(user)}.png"
 end
 
-local fn unlink(entry)
-	entry.newer.older = entry.older
-	entry.older.newer = entry.newer
-end
-
-local fn link_newest(cache, entry)
-	entry.older = cache.head
-	entry.newer = cache.head.newer
-	cache.head.newer.older = entry
-	cache.head.newer = entry
-end
-
-local Lru = astral.class("LruCache")
-
-fn Lru:init(capacity)
-	assert(math.type(capacity) == "integer" and capacity > 0, "astral.cache.lru: capacity must be a positive integer")
-	self.capacity = capacity
-	self.entries = {}
-	self.count = 0
-	self.head = {}
-	self.tail = {}
-	self.head.newer = self.tail
-	self.tail.older = self.head
-end
-
-fn Lru:get(key)
-	local entry = self.entries[key]
-	if not entry then
-		return nil
+local fn build_cache()
+	local fn unlink(entry)
+		entry.newer.older = entry.older
+		entry.older.newer = entry.newer
 	end
-	unlink(entry)
-	link_newest(self, entry)
-	return entry.value
-end
 
-fn Lru:peek(key)
-	local entry = self.entries[key]
-	return entry?.value
-end
-
-fn Lru:has(key)
-	return self.entries[key] != nil
-end
-
-fn Lru:set(key, value)
-	if value == nil then
-		return self:delete(key)
+	local fn link_newest(cache, entry)
+		entry.older = cache.head
+		entry.newer = cache.head.newer
+		cache.head.newer.older = entry
+		cache.head.newer = entry
 	end
-	local entry = self.entries[key]
-	if entry then
-		entry.value = value
+
+	local Lru = astral.class("LruCache")
+
+	fn Lru:init(capacity)
+		assert(math.type(capacity) == "integer" and capacity > 0, "astral.cache.lru: capacity must be a positive integer")
+		self.capacity = capacity
+		self.entries = {}
+		self.count = 0
+		self.head = {}
+		self.tail = {}
+		self.head.newer = self.tail
+		self.tail.older = self.head
+	end
+
+	fn Lru:get(key)
+		local entry = self.entries[key]
+		if not entry then
+			return nil
+		end
 		unlink(entry)
 		link_newest(self, entry)
-		return
+		return entry.value
 	end
-	entry = { key = key, value = value }
-	self.entries[key] = entry
-	link_newest(self, entry)
-	self.count += 1
-	if self.count > self.capacity then
-		local oldest = self.tail.older
-		unlink(oldest)
-		self.entries[oldest.key] = nil
+
+	fn Lru:peek(key)
+		local entry = self.entries[key]
+		return entry?.value
+	end
+
+	fn Lru:has(key)
+		return self.entries[key] != nil
+	end
+
+	fn Lru:set(key, value)
+		if value == nil then
+			return self:delete(key)
+		end
+		local entry = self.entries[key]
+		if entry then
+			entry.value = value
+			unlink(entry)
+			link_newest(self, entry)
+			return
+		end
+		entry = { key = key, value = value }
+		self.entries[key] = entry
+		link_newest(self, entry)
+		self.count += 1
+		if self.count > self.capacity then
+			local oldest = self.tail.older
+			unlink(oldest)
+			self.entries[oldest.key] = nil
+			self.count -= 1
+		end
+	end
+
+	fn Lru:delete(key)
+		local entry = self.entries[key]
+		if not entry then
+			return
+		end
+		unlink(entry)
+		self.entries[key] = nil
 		self.count -= 1
 	end
-end
 
-fn Lru:delete(key)
-	local entry = self.entries[key]
-	if not entry then
-		return
+	fn Lru:size()
+		return self.count
 	end
-	unlink(entry)
-	self.entries[key] = nil
-	self.count -= 1
-end
 
-fn Lru:size()
-	return self.count
-end
+	fn Lru:clear()
+		self.entries = {}
+		self.count = 0
+		self.head.newer = self.tail
+		self.tail.older = self.head
+	end
 
-fn Lru:clear()
-	self.entries = {}
-	self.count = 0
-	self.head.newer = self.tail
-	self.tail.older = self.head
+	local cache = {
+		lru = |capacity| -> Lru.new(capacity),
+	}
+	return cache
 end
-
-astral.cache = {
-	lru = |capacity| -> Lru.new(capacity),
-}
 
 local DEFAULT_TEXT_SIZE = 16
 local LINE_HEIGHT = 1.25
@@ -868,48 +886,68 @@ astral.ui.measure = fn(node)
 	return { width = width, height = height, fills_width = node.fill == true, fills_height = node.fill_height == true }
 end
 
-astral.list = {
-	map = fn(items, transform)
-		local result = {}
-		for index, item in ipairs(items) do
-			result[index] = transform(item, index)
-		end
-		return result
-	end,
-	filter = fn(items, keep)
-		local result = {}
-		for index, item in ipairs(items) do
-			if keep(item, index) then
-				result[#result + 1] = item
+local fn build_list()
+	local list = {
+		map = fn(items, transform)
+			local result = {}
+			for index, item in ipairs(items) do
+				result[index] = transform(item, index)
 			end
-		end
-		return result
-	end,
-	find = fn(items, matches)
-		for index, item in ipairs(items) do
-			if matches(item, index) then
-				return item, index
+			return result
+		end,
+		filter = fn(items, keep)
+			local result = {}
+			for index, item in ipairs(items) do
+				if keep(item, index) then
+					result[#result + 1] = item
+				end
 			end
-		end
-		return nil
-	end,
-	contains = fn(items, wanted)
-		for _, item in ipairs(items) do
-			if item == wanted then
-				return true
+			return result
+		end,
+		find = fn(items, matches)
+			for index, item in ipairs(items) do
+				if matches(item, index) then
+					return item, index
+				end
 			end
-		end
-		return false
-	end,
-	push_unique = fn(items, item)
-		for _, existing in ipairs(items) do
-			if existing == item then
-				return items
+			return nil
+		end,
+		contains = fn(items, wanted)
+			for _, item in ipairs(items) do
+				if item == wanted then
+					return true
+				end
 			end
-		end
-		items[#items + 1] = item
-		return items
-	end,
+			return false
+		end,
+		push_unique = fn(items, item)
+			for _, existing in ipairs(items) do
+				if existing == item then
+					return items
+				end
+			end
+			items[#items + 1] = item
+			return items
+		end,
+	}
+	return list
+end
+
+local fn colors(wanted)
+	local Color, Pill = build_colors()
+	rawset(astral, "Color", Color)
+	rawset(astral, "Pill", Pill)
+	return wanted == "Pill" and Pill or Color
+end
+
+lazy_namespaces = {
+	Color = || -> colors("Color"),
+	Pill = || -> colors("Pill"),
+	Permission = || -> astral.enum("Permission", permission_members),
+	permissions = build_permissions,
+	snowflake = build_snowflake,
+	cache = build_cache,
+	list = build_list,
 }
 
 local values = {}
@@ -1145,15 +1183,15 @@ local fn build_pills(result)
 	if result == nil then
 		return nil
 	end
-	if Pill.is(result) then
+	if astral.Pill.is(result) then
 		result = { result }
 	end
 	local built = {}
 	for _, pill in ipairs(result) do
-		if Pill.is(pill) then
+		if astral.Pill.is(pill) then
 			built[#built + 1] = pill:build()
 		elseif pill then
-			built[#built + 1] = Pill.new(pill.text, pill):build()
+			built[#built + 1] = astral.Pill.new(pill.text, pill):build()
 		end
 	end
 	return #built > 0 and built or nil
