@@ -296,10 +296,38 @@ fn swift_compiler() -> Option<(String, Vec<String>, String)> {
     })
 }
 
+const BRIDGE: &str = "src/host/requests/ai/linked.rs";
+const BRIDGE_CRATE: &str = "astral_ios";
+
+fn swift_bridge_sources(output: &Path) -> std::io::Result<(PathBuf, [PathBuf; 2])> {
+    println!("cargo:rerun-if-changed={BRIDGE}");
+    let generated = output.join("swift-bridge");
+    swift_bridge_build::parse_bridges([BRIDGE]).write_all_concatenated(&generated, BRIDGE_CRATE);
+    let header = output.join("swift-bridge.h");
+    fs::write(
+        &header,
+        format!("#include \"SwiftBridgeCore.h\"\n#include \"{BRIDGE_CRATE}/{BRIDGE_CRATE}.h\"\n"),
+    )?;
+    let crate_swift = generated
+        .join(BRIDGE_CRATE)
+        .join(format!("{BRIDGE_CRATE}.swift"));
+
+    Ok((
+        header,
+        [generated.join("SwiftBridgeCore.swift"), crate_swift],
+    ))
+}
+
 fn compile_swift(output: &Path) -> bool {
     let source = PathBuf::from("swift/ai.swift");
     println!("cargo:rerun-if-changed={}", source.display());
     let Some((program, arguments, sdk)) = swift_compiler() else {
+        return false;
+    };
+    let Ok((header, bridge_sources)) = swift_bridge_sources(output) else {
+        println!(
+            "cargo:warning=swift-bridge bindings could not be written; astral.ai reports unsupported"
+        );
         return false;
     };
     let archive = output.join("libastral_swift.a");
@@ -323,8 +351,13 @@ fn compile_swift(output: &Path) -> bool {
             "-Xfrontend",
             "FoundationModels",
         ])
+        .arg("-import-objc-header")
+        .arg(&header)
+        .arg("-I")
+        .arg(output.join("swift-bridge"))
         .arg("-o")
         .arg(&archive)
+        .args(&bridge_sources)
         .arg(&source)
         .status()
         .is_ok_and(|status| status.success());

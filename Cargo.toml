@@ -69,9 +69,6 @@ hint-mostly-unused = true
 [profile.dev.package.str0m]
 hint-mostly-unused = true
 
-[profile.dev.package.aws-lc-rs]
-hint-mostly-unused = true
-
 [profile.dev.package.russh]
 hint-mostly-unused = true
 

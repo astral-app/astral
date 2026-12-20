@@ -4,8 +4,6 @@ import Foundation
 import FoundationModels
 #endif
 
-public typealias AstralAiFinished = @convention(c) (UInt64, UnsafePointer<CChar>?, UnsafePointer<CChar>?) -> Void
-
 private enum Availability: Int32 {
     case available = 0
     case unsupportedSystem = 1
@@ -15,8 +13,7 @@ private enum Availability: Int32 {
     case unavailable = 5
 }
 
-@_cdecl("astral_ai_availability")
-public func astralAiAvailability() -> Int32 {
+func ai_availability() -> Int32 {
     #if canImport(FoundationModels)
     guard #available(iOS 26.0, *) else {
         return Availability.unsupportedSystem.rawValue
@@ -38,20 +35,6 @@ public func astralAiAvailability() -> Int32 {
     return Availability.unsupportedSystem.rawValue
     #endif
 }
-
-private func finish(_ callback: AstralAiFinished, _ request: UInt64, text: String?, error: String?) {
-    switch (text, error) {
-    case let (text?, _):
-        text.withCString { callback(request, $0, nil) }
-    case let (_, error?):
-        error.withCString { callback(request, nil, $0) }
-    default:
-        callback(request, nil, nil)
-    }
-}
-
-public typealias AstralAiToolCall = @convention(c) (UInt64, UnsafePointer<CChar>?, UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar>?
-public typealias AstralAiToolAnswerFree = @convention(c) (UnsafeMutablePointer<CChar>?) -> Void
 
 private struct GenerationSpec {
     var schema: [String: Any]?
@@ -118,28 +101,14 @@ private struct PluginTool: Tool {
     let name: String
     let description: String
     let parameters: GenerationSchema
-    let invoke: AstralAiToolCall
-    let release: AstralAiToolAnswerFree
 
     func call(arguments: GeneratedContent) async throws -> String {
-        let answer = name.withCString { namePointer in
-            arguments.jsonString.withCString { argumentsPointer in
-                invoke(request, namePointer, argumentsPointer)
-            }
-        }
-        defer { release(answer) }
-
-        return answer.map { String(cString: $0) } ?? ""
+        ai_tool_call(request, name, arguments.jsonString).toString()
     }
 }
 
 @available(iOS 26.0, *)
-private func pluginTools(
-    _ spec: GenerationSpec,
-    request: UInt64,
-    invoke: @escaping AstralAiToolCall,
-    release: @escaping AstralAiToolAnswerFree
-) throws -> [any Tool] {
+private func pluginTools(_ spec: GenerationSpec, request: UInt64) throws -> [any Tool] {
     try spec.tools.compactMap { tool in
         guard let name = tool["name"] as? String, let description = tool["description"] as? String else {
             return nil
@@ -149,59 +118,53 @@ private func pluginTools(
             request: request,
             name: name,
             description: description,
-            parameters: try SchemaReader.generation(tool["parameters"] as? [String: Any] ?? ["type": "object"], name: name),
-            invoke: invoke,
-            release: release
+            parameters: try SchemaReader.generation(tool["parameters"] as? [String: Any] ?? ["type": "object"], name: name)
         )
     }
 }
 #endif
 
-@_cdecl("astral_ai_generate")
-public func astralAiGenerate(
-    _ request: UInt64,
-    _ prompt: UnsafePointer<CChar>,
-    _ instructions: UnsafePointer<CChar>?,
-    _ maximumTokens: Int32,
-    _ specification: UnsafePointer<CChar>?,
-    _ callback: AstralAiFinished,
-    _ toolCall: AstralAiToolCall,
-    _ toolAnswerFree: AstralAiToolAnswerFree
+func ai_generate(
+    request: UInt64,
+    prompt: RustString,
+    instructions: RustString,
+    maximum_tokens: Int32,
+    specification: RustString
 ) {
-    let promptText = String(cString: prompt)
-    let instructionText = instructions.map { String(cString: $0) } ?? ""
-    let spec = GenerationSpec(json: specification.map { String(cString: $0) } ?? "{}")
+    let promptText = prompt.toString()
+    let instructionText = instructions.toString()
+    let spec = GenerationSpec(json: specification.toString())
 
     #if canImport(FoundationModels)
     guard #available(iOS 26.0, *) else {
-        finish(callback, request, text: nil, error: "on-device models need iOS 26 or later")
+        ai_finished(request, nil, "on-device models need iOS 26 or later")
         return
     }
 
     Task.detached {
         do {
-            let tools = try pluginTools(spec, request: request, invoke: toolCall, release: toolAnswerFree)
+            let tools = try pluginTools(spec, request: request)
             let session = LanguageModelSession(
                 tools: tools,
                 instructions: instructionText.isEmpty ? nil : instructionText
             )
-            let options = maximumTokens > 0
-                ? GenerationOptions(maximumResponseTokens: Int(maximumTokens))
+            let options = maximum_tokens > 0
+                ? GenerationOptions(maximumResponseTokens: Int(maximum_tokens))
                 : GenerationOptions()
 
             if let schema = spec.schema {
                 let generation = try SchemaReader.generation(schema, name: "Answer")
                 let response = try await session.respond(to: promptText, schema: generation, options: options)
-                finish(callback, request, text: response.content.jsonString, error: nil)
+                ai_finished(request, response.content.jsonString, nil)
             } else {
                 let response = try await session.respond(to: promptText, options: options)
-                finish(callback, request, text: response.content, error: nil)
+                ai_finished(request, response.content, nil)
             }
         } catch {
-            finish(callback, request, text: nil, error: String(describing: error))
+            ai_finished(request, nil, String(describing: error))
         }
     }
     #else
-    finish(callback, request, text: nil, error: "on-device models need iOS 26 or later")
+    ai_finished(request, nil, "on-device models need iOS 26 or later")
     #endif
 }
