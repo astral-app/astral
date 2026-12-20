@@ -63,6 +63,7 @@ mod image_assets;
 
 #[cfg(feature = "graphics")]
 mod haptics;
+
 mod image_convert;
 mod ui_audit;
 
@@ -118,6 +119,7 @@ mod sticker_identifiers;
 #[cfg(feature = "graphics")]
 mod svg_png;
 
+mod springs;
 mod theme_editor;
 mod theme_schedule;
 mod thread_priority;

@@ -28,6 +28,7 @@ use super::pages::{wire_rewrite_pages, wire_set_template_source};
 use super::patch::wire_patch_nodes;
 use super::profile_tabs::wire_profile_tabs;
 use super::regions::wire_regions;
+use super::springs::wire_observe_springs;
 use super::theme::{wire_patch_colors, wire_theme_active, wire_track_colors};
 
 unsafe extern "C" {
@@ -191,6 +192,7 @@ fn rewrite(original: &[u8], spans: &mut [Span], buffer: &mut AstralWireBuffer) -
         wire_track_colors(bytes, pointer, count);
         wire_track_images(bytes, pointer, count);
         wire_track_media(bytes, pointer, count);
+        wire_observe_springs(bytes, pointer, count, length);
     }
 
     let raw = bytes;

@@ -196,6 +196,7 @@ pub fn format_date(lua: &mut Lua) -> Outcome {
     use crate::support::locale_format::DateLength;
 
     let milliseconds = lua.check_integer(1)?;
+
     let length = match optional_field_text(lua, 2, "length").as_deref() {
         None | Some("medium") => DateLength::Medium,
         Some("short") => DateLength::Short,
@@ -206,6 +207,7 @@ pub fn format_date(lua: &mut Lua) -> Outcome {
             ));
         }
     };
+
     let with_time = lua.is_table(2) && lua.table_flag(2, c"time");
 
     match crate::support::locale_format::format_date(
@@ -288,6 +290,7 @@ const DEFAULT_IDLE_DEADLINE: i64 = 5_000;
 pub fn idle(lua: &mut Lua) -> Outcome {
     let plugin = me(lua);
     lua.check_type(1, lua::TFUNCTION)?;
+
     let deadline = if lua.is_none_or_nil(2) {
         DEFAULT_IDLE_DEADLINE
     } else {
@@ -1657,6 +1660,7 @@ const NODE_METATABLE: &CStr = c"astral.ui.node";
 pub fn view_node(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::UiPatch)?;
     let id = lua.check_integer(1)?;
+
     let Some(id) = i32::try_from(id)
         .ok()
         .filter(|id| crate::wire::children::node_record(*id).is_some())
@@ -1709,6 +1713,7 @@ fn load_node_links(lua: &mut Lua, id: i32, key: &str) {
             lua.push_integer(parent.into());
             lua.set_field(1, "parent");
         }
+
         return;
     }
 
@@ -3106,6 +3111,92 @@ pub fn motion(lua: &mut Lua) -> Outcome {
     Ok(0)
 }
 
+pub fn animate(lua: &mut Lua) -> Outcome {
+    lua.require_permission(Capability::UiPatch)?;
+    let node = node_argument(lua, 1)?;
+    lua.check_type(2, lua::TTABLE)?;
+    let targets = animate_targets(lua, 2)?;
+    let spring = animate_spring(lua, 3);
+
+    if targets.is_empty() {
+        return Err("astral.ui.animate: no properties to animate".to_owned());
+    }
+
+    if let Err(refusal) = crate::wire::springs::animate(node, &targets, spring) {
+        lua.push_bool(false);
+        lua.push_str(refusal.message());
+        return Ok(2);
+    }
+
+    host::platform(crate::host::platform_call::Call::WakeTweens);
+    lua.push_bool(true);
+
+    Ok(1)
+}
+
+fn node_argument(lua: &mut Lua, index: c_int) -> Result<i32, String> {
+    let id = if lua.is_table(index) {
+        lua.get_field(index, "id");
+        let id = lua.to_integer(-1);
+        lua.pop(1);
+        id
+    } else {
+        lua.check_integer(index)?
+    };
+
+    i32::try_from(id)
+        .ok()
+        .filter(|id| crate::wire::children::node_record(*id).is_some())
+        .ok_or_else(|| format!("astral.ui.animate: unknown node {id}"))
+}
+
+fn animate_targets(
+    lua: &mut Lua,
+    index: c_int,
+) -> Result<Vec<(crate::wire::springs::Channel, f32)>, String> {
+    let mut targets = Vec::new();
+    lua.push_nil();
+
+    while lua.next(index) {
+        let name = if lua.kind(-2) == lua::TSTRING {
+            lua.text(-2).unwrap_or_default()
+        } else {
+            String::new()
+        };
+
+        let value = lua.is_number(-1).then(|| lua.to_number(-1));
+        lua.pop(1);
+
+        let Some(channel) = crate::wire::springs::Channel::parse(&name) else {
+            lua.pop(1);
+            return Err(format!("astral.ui.animate: unsupported property '{name}'"));
+        };
+
+        let Some(value) = value else {
+            lua.pop(1);
+            return Err(format!("astral.ui.animate: '{name}' needs a number"));
+        };
+
+        targets.push((channel, value as f32));
+    }
+
+    Ok(targets)
+}
+
+fn animate_spring(lua: &mut Lua, index: c_int) -> crate::wire::springs::Spring {
+    let base = crate::wire::springs::Spring::PHOENIX;
+
+    let field = |lua: &mut Lua, name: &CStr, fallback: f32| {
+        crate::host::api::table_number(lua, index, name).map_or(fallback, |value| value as f32)
+    };
+
+    crate::wire::springs::Spring {
+        mass: field(lua, c"mass", base.mass),
+        stiffness: field(lua, c"stiffness", base.stiffness),
+        damping: field(lua, c"damping", base.damping),
+    }
+}
+
 pub fn set_message_text(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::MessagesDisplay)?;
     let message = lua.message_argument(2)?;
@@ -3362,6 +3453,7 @@ fn network_options(mut options: Value) -> Result<Value, &'static str> {
     } else {
         MAX_TIMEOUT_MS
     };
+
     let mut timeout = 15000;
 
     if let Some(value) = options.get("timeout_ms") {
@@ -3450,10 +3542,12 @@ fn resolve_form(plugin: &str, options: &mut Value) -> Result<(), &'static str> {
     else {
         return Ok(());
     };
+
     let handle = file
         .get("handle")
         .and_then(Value::as_str)
         .unwrap_or_default();
+
     let Some(path) = host::picked_files::path_of(plugin, handle) else {
         return Err("astral.net.request: form.file.handle is not a file this plugin picked");
     };
@@ -3501,6 +3595,7 @@ fn start_network(lua: &mut Lua, method: host::platform_call::Method, name: &str)
     )?;
     resolve_form(me(lua).identifier(), &mut options).map_err(str::to_owned)?;
     let request = start_request(|plugin| &mut plugin.network_requests, me(lua), lua, 2);
+
     let sent = match method {
         host::platform_call::Method::NetworkRequest => host::shared_gets::start(request, &options),
         _ => Some(options),
@@ -3555,6 +3650,7 @@ fn shielded_discord_request(method: &str, options: &Value) -> bool {
         .get("path")
         .and_then(Value::as_str)
         .unwrap_or_default();
+
     let body = match options.get("body") {
         Some(Value::String(body)) => body.clone(),
         Some(Value::Null) | None => String::new(),

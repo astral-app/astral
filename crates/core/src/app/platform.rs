@@ -33,6 +33,7 @@ enum Method {
     FocusComposer,
     InsertComposerText,
     RefreshDecorations,
+    WakeTweens,
     Environment,
     DeveloperLog,
     RecordFailure,
@@ -111,6 +112,7 @@ impl Method {
             "focusComposer" => Method::FocusComposer,
             "insertComposerText" => Method::InsertComposerText,
             "refreshDecorations" => Method::RefreshDecorations,
+            "wakeTweens" => Method::WakeTweens,
             "environment" => Method::Environment,
             "developerLog" => Method::DeveloperLog,
             "recordFailure" => Method::RecordFailure,
@@ -298,6 +300,7 @@ fn play_haptics(encoded: &str) -> Value {
     else {
         return Value::Bool(false);
     };
+
     let Ok(events) = crate::lua::host::haptics::normalized(&raw) else {
         return Value::Bool(false);
     };
@@ -506,6 +509,10 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
         })),
         Method::RefreshDecorations => {
             refresh_decorations();
+            done()
+        }
+        Method::WakeTweens => {
+            host::wake_tweens();
             done()
         }
         Method::Environment => value(reports::environment()),
