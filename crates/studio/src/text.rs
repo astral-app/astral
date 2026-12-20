@@ -44,6 +44,18 @@ pub fn measure(input: &str) -> Result<Value, String> {
         .map_err(|error| error.to_string())
 }
 
+#[derive(Deserialize)]
+struct PackFont {
+    family: Option<String>,
+}
+
+pub fn pack_font(input: &str) -> Result<Value, String> {
+    let request: PackFont = serde_json::from_str(input).map_err(|error| error.to_string())?;
+    shaped(|shaper| shaper.set_pack(request.family.filter(|family| !family.is_empty())));
+
+    Ok(Value::Null)
+}
+
 pub fn wrap(input: &str) -> Result<Value, String> {
     let request: WrapRequest = serde_json::from_str(input).map_err(|error| error.to_string())?;
 

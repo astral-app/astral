@@ -866,6 +866,7 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
         "highlight" => json_value(&highlight(input)),
         "text_measure" => text::measure(input),
         "text_wrap" => text::wrap(input),
+        "text_pack_font" => text::pack_font(input),
         "text_glyphs" => text::glyphs(input),
         "glyph_field" => text::field(input),
         "clip_start" => read(input).and_then(|start| clip::start(&start)),

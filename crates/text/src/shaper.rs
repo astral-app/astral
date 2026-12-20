@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use crate::faces::face;
-use crate::label::{Label, Run, css_font};
+use crate::label::{Label, Run, css_font_in};
 use crate::wrap::Measure;
 
 const CACHE_LIMIT: usize = 20_000;
@@ -9,6 +9,7 @@ const CACHE_LIMIT: usize = 20_000;
 pub struct Shaper<F> {
     fallback: F,
     widths: HashMap<(String, String), f64>,
+    pack: Option<String>,
 }
 
 impl<F: FnMut(&str, &str) -> f64> Shaper<F> {
@@ -16,6 +17,14 @@ impl<F: FnMut(&str, &str) -> f64> Shaper<F> {
         Self {
             fallback,
             widths: HashMap::new(),
+            pack: None,
+        }
+    }
+
+    pub fn set_pack(&mut self, pack: Option<String>) {
+        if self.pack != pack {
+            self.pack = pack;
+            self.widths.clear();
         }
     }
 
@@ -71,7 +80,7 @@ impl<F: FnMut(&str, &str) -> f64> Measure for Shaper<F> {
             return 0.0;
         }
 
-        let font = css_font(label, run);
+        let font = css_font_in(label, run, self.pack.as_deref());
         let key = (text.to_owned(), font);
 
         if let Some(width) = self.widths.get(&key) {
@@ -82,7 +91,11 @@ impl<F: FnMut(&str, &str) -> f64> Measure for Shaper<F> {
             self.widths.clear();
         }
 
-        let width = self.shaped(text, label, run, &key.1);
+        let width = if self.pack.is_some() {
+            (self.fallback)(text, &key.1)
+        } else {
+            self.shaped(text, label, run, &key.1)
+        };
         self.widths.insert(key, width);
         width
     }

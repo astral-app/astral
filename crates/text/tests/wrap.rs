@@ -236,3 +236,25 @@ fn measures_what_gg_sans_cannot_draw_with_the_fallback() {
         "{asked:?}"
     );
 }
+
+#[test]
+fn measures_everything_in_a_font_pack_through_the_fallback() {
+    let mut asked = Vec::new();
+    let mut shaper = Shaper::new(|text: &str, font: &str| {
+        asked.push((text.to_owned(), font.to_owned()));
+        text.chars().count() as f64 * 10.0
+    });
+    shaper.set_pack(Some("astral-font-pack".to_owned()));
+    let label = label_of(vec![Run::plain("Hello world")], None);
+    let lines = wrap(&label, 500.0, &mut shaper);
+
+    drop(shaper);
+    assert_eq!(texts(&lines), ["Hello world"]);
+    assert!(!asked.is_empty());
+    assert!(
+        asked
+            .iter()
+            .all(|(_, font)| font.contains("\"astral-font-pack\", ")),
+        "{asked:?}"
+    );
+}

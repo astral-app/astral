@@ -16,6 +16,7 @@ import type { Moment, PastScreen, WrittenScenario } from './journal';
 import type { PhonePlatform } from './session';
 import type { WorldFacts } from './world-panel';
 import type { Why } from './why';
+import type { PackFontRequest } from './engine/phone-worker';
 
 export type Buzz = { at: number; intensity: number; duration: number };
 
@@ -153,6 +154,7 @@ export class PhoneControl {
 	#profile: CloudProfile | null = null;
 	#session: string | null = null;
 	#look: PhoneLook = { theme: '', emoji: '' };
+	#font: PackFontRequest = { family: null, faces: [] };
 	#network = 'online';
 	#replay = cell<JsonValue | null>(null);
 	#buzz = cell<Buzz | null>(null);
@@ -452,6 +454,32 @@ export class PhoneControl {
 				.tool('phone_style', look)
 				.catch((error: Error) => this.note(`The theme did not apply: ${error.message}`));
 		}
+	}
+
+	/**
+	 * Lays the phone's text out and draws it in a font pack's faces.
+	 * @param font The pack's family and faces, or a null family for Discord's own font.
+	 */
+	useFont(font: PackFontRequest) {
+		if (JSON.stringify(font) === JSON.stringify(this.#font)) {
+			return;
+		}
+
+		this.#font = font;
+
+		if (this.phone.on) {
+			void this.applyFont();
+		}
+	}
+
+	private applyFont(): Promise<void> {
+		return this.phone
+			.tool('text_pack_font', this.#font)
+			.then(() => this.phone.tool('phone_style', this.#look))
+			.then(
+				() => undefined,
+				(error: Error) => this.note(`The font pack did not apply: ${error.message}`),
+			);
 	}
 
 	/**
@@ -938,6 +966,10 @@ export class PhoneControl {
 
 		if (this.#network !== 'online') {
 			await this.phone.happen({ kind: 'network', mode: this.#network });
+		}
+
+		if (this.#font.family) {
+			await this.applyFont();
 		}
 
 		if (this.#viewingAs.get()) {

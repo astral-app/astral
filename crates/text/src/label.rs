@@ -74,11 +74,15 @@ impl Run {
 }
 
 pub fn css_font(label: &Label, run: &Run) -> String {
+    css_font_in(label, run, None)
+}
+
+pub fn css_font_in(label: &Label, run: &Run, pack: Option<&str>) -> String {
     let style = if run.italic { "italic " } else { "" };
-    let family = if run.monospace {
-        MONOSPACE_FONT
-    } else {
-        LABEL_FONT
+    let family = match pack {
+        _ if run.monospace => MONOSPACE_FONT.to_owned(),
+        Some(pack) => format!("\"{pack}\", {LABEL_FONT}"),
+        None => LABEL_FONT.to_owned(),
     };
     let weight = run.weight.unwrap_or(label.weight);
 
