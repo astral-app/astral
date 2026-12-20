@@ -1,0 +1,8 @@
+astral.events.on("gateway", function, {[1] = "MESSAGE_CREATE", [2] = "MESSAGE_UPDATE", [3] = "READY", [4] = "READY_SUPPLEMENTAL"})
+astral.net.intercept({method = "GET", path = "^/api/v%d+/channels/%d+/messages$", response = function})
+-- event 1: Gateway "MESSAGE_CREATE"
+returned {author = {id = "1", public_flags = 1}, content = "hello", id = "10", mentions = {[1] = {id = "2", public_flags = 64}}}
+-- event 2: Gateway "MESSAGE_UPDATE"
+-- event 3: Gateway "READY"
+returned {users = {[1] = {flags = 0, id = "4"}, [2] = {flags = 0, id = "5"}}}
+-- event 4: Gateway "TYPING_START"

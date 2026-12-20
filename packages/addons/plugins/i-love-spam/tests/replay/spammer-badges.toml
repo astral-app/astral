@@ -1,0 +1,15 @@
+[[event]]
+on = "Gateway"
+payload = { type = "MESSAGE_CREATE", data = { id = "10", content = "hello", author = { id = "1", public_flags = 1048577 }, mentions = [{ id = "2", public_flags = 64 }] } }
+
+[[event]]
+on = "Gateway"
+payload = { type = "MESSAGE_UPDATE", data = { id = "10", content = "edited", author = { id = "3", public_flags = 64 } } }
+
+[[event]]
+on = "Gateway"
+payload = { type = "READY", data = { users = [{ id = "4", flags = 1048576 }, { id = "5", flags = 0 }] } }
+
+[[event]]
+on = "Gateway"
+payload = { type = "TYPING_START", data = { user_id = "6" } }
