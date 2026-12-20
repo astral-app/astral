@@ -399,7 +399,17 @@ function tick() {
 }
 
 function signIn(session: string | null) {
-	relayAs(session, (host) => post({ event: 'effects', effects: [{ kind: 'relayed', host }] }));
+	relayAs(session, (host) =>
+		post({
+			event: 'effects',
+			effects: [
+				{
+					kind: 'note',
+					text: `${host} does not answer web pages, so its requests go through api.astral.llc`,
+				},
+			],
+		}),
+	);
 }
 
 function replaceFiles(next: Directory) {

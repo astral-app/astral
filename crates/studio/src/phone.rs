@@ -120,6 +120,10 @@ pub fn tick(input: &str) -> Result<Value, String> {
     stir_system(now_ms)?;
     let mut tick = with_phone(|simulator| simulator.tick(now_ms))?;
     tick.effects.append(&mut locked(&HTTP));
+    tick.effects = std::mem::take(&mut tick.effects)
+        .into_iter()
+        .map(crate::phone_effects::present)
+        .collect();
 
     serde_json::to_value(tick).map_err(|error| error.to_string())
 }

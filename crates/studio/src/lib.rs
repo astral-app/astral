@@ -993,6 +993,8 @@ mod bench;
 mod clip;
 #[cfg(feature = "preview")]
 mod phone;
+#[cfg_attr(not(feature = "preview"), allow(dead_code))]
+mod phone_effects;
 mod qr;
 mod selector;
 mod tap_macro;
