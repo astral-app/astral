@@ -62,6 +62,7 @@ export type ConsoleTab =
 	| 'bridge'
 	| 'notebook'
 	| 'pair'
+	| 'ask'
 	| 'tests'
 	| 'debug'
 	| 'profile';

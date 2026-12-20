@@ -1,4 +1,5 @@
 import { For, Match, Show, Switch, createMemo } from 'solid-js';
+import { AskPanel } from './ai/ask-panel';
 
 import { Segmented, Tooltip } from '~/ui';
 
@@ -41,6 +42,7 @@ const TABS: Tab[] = [
 	{ tab: 'bridge', label: 'Bridge' },
 	{ tab: 'notebook', label: 'Notebook' },
 	{ tab: 'pair', label: 'Pair' },
+	{ tab: 'ask', label: 'Ask offline' },
 	{ tab: 'tests', label: 'Tests' },
 	{ tab: 'debug', label: 'Debugger' },
 	{ tab: 'profile', label: 'Profile' },
@@ -380,6 +382,9 @@ export function Console(props: ConsoleProps) {
 					</Match>
 					<Match when={props.session.consoleTab === 'pair'}>
 						<PairPanel session={props.session} />
+					</Match>
+					<Match when={props.session.consoleTab === 'ask'}>
+						<AskPanel session={props.session} />
 					</Match>
 					<Match when={props.session.consoleTab === 'notebook'}>
 						<NotebookPanel session={props.session} name={props.title} />
