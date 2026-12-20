@@ -499,3 +499,13 @@
 	align-items: center;
 	gap: var(--s-1);
 }
+
+.builder-color-row.picked {
+	animation: builder-picked 1.2s ease-out;
+}
+
+@keyframes builder-picked {
+	from {
+		background: color-mix(in srgb, var(--accent, #a78bfa) 30%, transparent);
+	}
+}

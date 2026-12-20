@@ -15,7 +15,7 @@ import { pullOf } from './list-bounce';
 import { createGpuPainter, type GpuPainter } from './gpu-painter';
 import { GpuTargets } from './gpu-targets';
 import { GpuVideos } from './gpu-videos';
-import { inspecting } from './inspecting';
+import { inspecting, pickingColours } from './inspecting';
 import { createPageGlide } from './page-glide';
 import { createWheelGlide } from './wheel-glide';
 import { fadedNode, withFaded } from './pressed-node';
@@ -112,7 +112,14 @@ export function GpuScreen(props: GpuScreenProps) {
 	});
 
 	createEffect(
-		() => [props.scene, props.tree, props.frames, fadedNode(), inspecting()] as const,
+		() =>
+			[
+				props.scene,
+				props.tree,
+				props.frames,
+				fadedNode(),
+				inspecting() || pickingColours(),
+			] as const,
 		([scene, tree, frames, faded, inspected]) => {
 			const screen = frames[''];
 
