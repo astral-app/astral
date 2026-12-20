@@ -311,7 +311,13 @@ pub fn test_rust() -> Result<(), String> {
 
     match &archive {
         Some(TestArchive::Write(path)) => {
-            arguments.extend(strings(&["nextest", "archive", "--archive-file", path]));
+            arguments.extend(strings(&[
+                "nextest",
+                "archive",
+                "--archive-file",
+                path,
+                "--timings=html",
+            ]));
         }
         _ => arguments.extend(strings(&["nextest", "run"])),
     }
@@ -341,7 +347,18 @@ pub fn test_rust() -> Result<(), String> {
         run_options(&mut arguments);
     }
 
-    repo::run_with_env(&root, &environment, "cargo", &arguments)
+    repo::run_with_env(&root, &environment, "cargo", &arguments)?;
+
+    if matches!(archive, Some(TestArchive::Write(_))) {
+        let target = if cranelift {
+            root.join("target").join("cranelift")
+        } else {
+            root.join("target")
+        };
+        crate::build_budget::check(&root, &target)?;
+    }
+
+    Ok(())
 }
 
 fn test_partition() -> Option<String> {

@@ -1,0 +1,5 @@
+seconds = 420
+
+[crates]
+astral-core = 900
+astral-pluto-vm = 600

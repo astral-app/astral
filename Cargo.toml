@@ -60,6 +60,18 @@ hint-mostly-unused = true
 [profile.dev.package.windows-sys]
 hint-mostly-unused = true
 
+[profile.dev.package.gix]
+hint-mostly-unused = true
+
+[profile.dev.package.image]
+hint-mostly-unused = true
+
+[profile.dev.package.str0m]
+hint-mostly-unused = true
+
+[profile.dev.package.aws-lc-rs]
+hint-mostly-unused = true
+
 [profile.release]
 panic = "abort"
 opt-level = 3

@@ -4,9 +4,10 @@ use serde_json::Value;
 
 use astral_tools_build::repo::{self, strings};
 
-const WHOLE_WORKSPACE: [&str; 6] = [
+const LOCKFILE: &str = "Cargo.lock";
+
+const WHOLE_WORKSPACE: [&str; 5] = [
     "Cargo.toml",
-    "Cargo.lock",
     "rust-toolchain.toml",
     "rust-toolchain",
     "clippy.toml",
@@ -213,7 +214,7 @@ pub fn affected_packages(files: &[String]) -> Result<Option<Vec<String>>, String
     }
 
     let members = members()?;
-    let changed: BTreeSet<String> = members
+    let mut changed: BTreeSet<String> = members
         .iter()
         .filter(|(_, member)| {
             !member.folder.is_empty() && files.iter().any(|file| file.starts_with(&member.folder))
@@ -221,9 +222,115 @@ pub fn affected_packages(files: &[String]) -> Result<Option<Vec<String>>, String
         .map(|(name, _)| name.clone())
         .collect();
 
+    if files.iter().any(|file| file == LOCKFILE) {
+        let Some(reaching) = members_reaching_lockfile_changes() else {
+            return Ok(None);
+        };
+        changed.extend(reaching);
+    }
+
     Ok(Some(
         with_dependents(changed, &members).into_iter().collect(),
     ))
+}
+
+type LockedVersions = BTreeMap<String, BTreeSet<String>>;
+
+fn locked_versions(text: &str) -> Option<LockedVersions> {
+    let lock: toml::Table = toml::from_str(text).ok()?;
+    let mut versions = LockedVersions::new();
+
+    for package in lock.get("package")?.as_array()? {
+        let name = package.get("name")?.as_str()?;
+        let version = package.get("version")?.as_str()?;
+        let checksum = package
+            .get("checksum")
+            .and_then(toml::Value::as_str)
+            .unwrap_or_default();
+        versions
+            .entry(name.to_owned())
+            .or_default()
+            .insert(format!("{version} {checksum}"));
+    }
+
+    Some(versions)
+}
+
+pub fn changed_locked_packages(before: &str, after: &str) -> Option<BTreeSet<String>> {
+    let before = locked_versions(before)?;
+    let after = locked_versions(after)?;
+    let names: BTreeSet<&String> = before.keys().chain(after.keys()).collect();
+
+    Some(
+        names
+            .into_iter()
+            .filter(|name| before.get(*name) != after.get(*name))
+            .cloned()
+            .collect(),
+    )
+}
+
+pub fn members_reaching(
+    metadata: &Value,
+    changed: &BTreeSet<String>,
+) -> Option<BTreeSet<String>> {
+    let names: BTreeMap<&str, &str> = metadata["packages"]
+        .as_array()?
+        .iter()
+        .filter_map(|package| Some((package["id"].as_str()?, package["name"].as_str()?)))
+        .collect();
+    let graph: BTreeMap<&str, Vec<&str>> = metadata["resolve"]["nodes"]
+        .as_array()?
+        .iter()
+        .filter_map(|node| {
+            let dependencies = node["deps"]
+                .as_array()?
+                .iter()
+                .filter_map(|dependency| dependency["pkg"].as_str())
+                .collect();
+            Some((node["id"].as_str()?, dependencies))
+        })
+        .collect();
+    let mut reaching = BTreeSet::new();
+
+    for member in metadata["workspace_members"].as_array()? {
+        let member = member.as_str()?;
+        let mut seen = BTreeSet::new();
+        let mut queue = vec![member];
+
+        while let Some(id) = queue.pop() {
+            if !seen.insert(id) {
+                continue;
+            }
+
+            if id != member && names.get(id).is_some_and(|name| changed.contains(*name)) {
+                reaching.insert(names.get(member)?.to_string());
+                break;
+            }
+
+            queue.extend(graph.get(id).into_iter().flatten());
+        }
+    }
+
+    Some(reaching)
+}
+
+fn members_reaching_lockfile_changes() -> Option<BTreeSet<String>> {
+    let base = base_commit()?;
+    let before = repo::git(&["show", &format!("{base}:{LOCKFILE}")]).ok()?;
+    let root = repo::path(&[]);
+    let after = std::fs::read_to_string(root.join(LOCKFILE)).ok()?;
+    let changed = changed_locked_packages(&before, &after)?;
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
+    let bytes = repo::output_bytes(
+        &root,
+        &cargo,
+        &strings(&["metadata", "--format-version", "1", "--locked"]),
+    )
+    .ok()?;
+    let metadata: Value = serde_json::from_slice(&bytes).ok()?;
+
+    members_reaching(&metadata, &changed)
 }
 
 const REPOSITORY_READER: &str = "astral-tools";
@@ -277,7 +384,76 @@ pub fn dependency_audit_folders() -> Result<Vec<String>, String> {
 mod tests {
     use std::collections::BTreeMap;
 
-    use super::{changed_plugin_folders, dependencies_changed, with_plugin_dependents};
+    use serde_json::json;
+
+    use super::{
+        changed_locked_packages, changed_plugin_folders, dependencies_changed, members_reaching,
+        with_plugin_dependents,
+    };
+
+    const LOCK_BEFORE: &str = r#"
+version = 4
+
+[[package]]
+name = "serde"
+version = "1.0.0"
+checksum = "aa"
+
+[[package]]
+name = "str0m"
+version = "0.9.0"
+checksum = "bb"
+"#;
+
+    const LOCK_AFTER: &str = r#"
+version = 4
+
+[[package]]
+name = "serde"
+version = "1.0.0"
+checksum = "aa"
+
+[[package]]
+name = "str0m"
+version = "0.9.1"
+checksum = "cc"
+"#;
+
+    #[test]
+    fn lockfile_diffs_name_only_the_bumped_packages() {
+        assert_eq!(
+            changed_locked_packages(LOCK_BEFORE, LOCK_AFTER),
+            Some(["str0m".to_owned()].into())
+        );
+    }
+
+    #[test]
+    fn bumped_packages_select_the_members_that_reach_them() {
+        let metadata = json!({
+            "packages": [
+                {"id": "core", "name": "astral-core"},
+                {"id": "lua", "name": "astral-lua"},
+                {"id": "rtc", "name": "str0m"},
+                {"id": "serde", "name": "serde"},
+            ],
+            "workspace_members": ["core", "lua"],
+            "resolve": {"nodes": [
+                {"id": "core", "deps": [{"pkg": "lua"}, {"pkg": "rtc"}]},
+                {"id": "lua", "deps": [{"pkg": "serde"}]},
+                {"id": "rtc", "deps": [{"pkg": "serde"}]},
+                {"id": "serde", "deps": []},
+            ]},
+        });
+
+        assert_eq!(
+            members_reaching(&metadata, &["str0m".to_owned()].into()),
+            Some(["astral-core".to_owned()].into())
+        );
+        assert_eq!(
+            members_reaching(&metadata, &["serde".to_owned()].into()),
+            Some(["astral-core".to_owned(), "astral-lua".to_owned()].into())
+        );
+    }
 
     fn files(names: &[&str]) -> Vec<String> {
         names.iter().map(|name| (*name).to_owned()).collect()
