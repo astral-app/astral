@@ -37,6 +37,7 @@ pub struct Proto {
     pub max_stack: usize,
     pub quick_size: usize,
     pub code: Vec<u32>,
+    pub fast_code: Box<[u32]>,
     pub slot_hints: Box<[std::cell::Cell<u32>]>,
     pub constants: Vec<Value>,
     pub constant_hashes: Vec<u64>,
@@ -355,6 +356,7 @@ impl Reader<'_> {
             slot_hints: (0..code.len())
                 .map(|_| std::cell::Cell::new(u32::MAX))
                 .collect(),
+            fast_code: crate::fuse::fast_code(&code),
             code,
             constant_hashes: constants
                 .iter()
