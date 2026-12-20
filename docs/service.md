@@ -4,7 +4,7 @@ The `astral-api` worker (`apps/service`) at `https://api.astral.llc` backs the a
 
 ## Linked roles
 
-Linked roles get their GitHub data from it. A member links Discord and GitHub once; the worker reads their merged pull requests in `astral-app/astral` and their GitHub Sponsors sponsorship of the `astral-app` organization, and reports four values:
+Linked roles get their GitHub data from it. A member links Discord and GitHub once; the worker reads their merged pull requests in `astral-app/astral` and their GitHub Sponsors sponsorship of the `astral-app` organization, and reports five values:
 
 - `addon_developer`: every merged change is under `packages/addons/` or `packages/catalog/`.
 - `contributor`: at least one merged change is outside those folders.
@@ -12,6 +12,20 @@ Linked roles get their GitHub data from it. A member links Discord and GitHub on
 - `answers`: how many support questions they helped solve, for the Support role. It adds two counts:
   - threads in the `#support` forum opened by someone else where the opener reacted ✅ to one of their replies, or where the thread carries the `Solved` tag and they replied;
   - issues in `astral-app/astral` closed as completed that they commented on and did not open.
+- `hours`: whole hours they spent actively using Discord with astral, for the usage ranks.
+
+### Usage ranks
+
+A member signed in to the astral cloud earns hours while Discord is on screen and in use: astral counts a minute when the app is in the foreground and its screen changed within the last 5 minutes, and posts the minutes to `POST /v1/usage` every 15 minutes and when Discord leaves the screen. The worker credits at most 15 minutes per check-in, never more than the time since the previous one, and at most 24 hours a day. `GET /v1/usage` answers with the hours, the rank held and the next one; astral shows them on the astral cloud page. When a check-in crosses a rank, the worker pushes the new hours to Discord straight away. The table comes from `migrations/0005_usage.sql`.
+
+| Rank | Hours | Colour |
+| --- | --- | --- |
+| Iron | 100 | `#8A8D91` |
+| Bronze | 300 | `#CD7F32` |
+| Silver | 750 | `#C0C7D0` |
+| Gold | 1500 | `#F5C542` |
+| Diamond | 3000 | `#6FE3FF` |
+| Transcendent | 6000 | `#E8D7FF` |
 
 A cron run every 15 minutes scans up to 6 changed `#support` threads, registers the metadata and refreshes 8 linked members, so roles follow new merges and answers by themselves. Credits are kept per thread, so a ✅ taken back or a reply deleted drops the credit on the next scan.
 
@@ -27,7 +41,7 @@ A cron run every 15 minutes scans up to 6 changed `#support` threads, registers 
    for name in DISCORD_CLIENT_ID DISCORD_CLIENT_SECRET DISCORD_BOT_TOKEN GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET; do read -rsp "$name: " value && printf %s "$value" | cargo astral worker secret apps/service "$name"; done
    ```
 
-4. Server Settings, Roles: on Addon Developer, Contributor and Sponsor, Links, add the astral app with its matching requirement. On Support, require Support answers of at least 3.
+4. Server Settings, Roles: on Addon Developer, Contributor and Sponsor, Links, add the astral app with its matching requirement. On Support, require Support answers of at least 3. Each usage rank is a hoisted role in its colour that requires Hours in astral of at least its hours.
 5. The `#support` forum gets a `Solved` tag for moderators and openers to close answered threads, and its guidelines tell openers to react ✅ to the reply that fixed it.
 
 ## Accounts and sync

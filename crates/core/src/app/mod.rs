@@ -49,6 +49,7 @@ pub mod theme_schedule;
 pub mod toasts;
 pub mod token_tables;
 pub mod ui_audit;
+pub mod usage_hours;
 pub mod web_auth;
 mod wire_runtime;
 pub mod zone_coordinates;
@@ -599,6 +600,7 @@ const FIRST_FRAME_MARK: &str = "first frame";
 pub fn mark_visible() {
     crate::support::trace::mark(FIRST_FRAME_MARK);
     gateway_watchdog::set_hidden(false);
+    usage_hours::shown();
     guard_file(crate::diagnostics::launch_guard::astral_launch_guard_mark_shown);
 
     if STARTED.load(Ordering::Acquire) {
@@ -614,6 +616,7 @@ pub fn mark_visible() {
 
 pub fn mark_hidden() {
     gateway_watchdog::set_hidden(true);
+    usage_hours::hidden();
     guard_file(crate::diagnostics::launch_guard::astral_launch_guard_mark_hidden);
     guard_file(crate::diagnostics::exit_record::astral_exit_record_mark_ended);
 }

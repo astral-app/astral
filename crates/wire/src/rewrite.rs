@@ -250,6 +250,24 @@ pub fn on_next_batch(listener: fn()) {
     NEXT_BATCH.store(listener as *mut (), Ordering::Release);
 }
 
+static BATCH_EPOCH: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+static LAST_BATCH_SECONDS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+fn batch_clock() -> u64 {
+    BATCH_EPOCH
+        .get_or_init(std::time::Instant::now)
+        .elapsed()
+        .as_secs()
+}
+
+fn note_batch() {
+    LAST_BATCH_SECONDS.store(batch_clock(), Ordering::Relaxed);
+}
+
+pub fn seconds_since_batch() -> u64 {
+    batch_clock().saturating_sub(LAST_BATCH_SECONDS.load(Ordering::Relaxed))
+}
+
 fn notify_next_batch() {
     let listener = NEXT_BATCH.swap(core::ptr::null_mut(), Ordering::AcqRel);
 
@@ -266,6 +284,7 @@ pub unsafe extern "C" fn astral_settings_rewrite(
     buffer: *mut AstralWireBuffer,
 ) -> c_int {
     notify_next_batch();
+    note_batch();
 
     let Some(buffer) = (unsafe { buffer.as_mut() }) else {
         return 0;

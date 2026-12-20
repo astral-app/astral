@@ -315,7 +315,7 @@ fn account_rows() -> Vec<Row> {
         mana_asset("UserIcon")
     };
 
-    vec![
+    let mut rows = vec![
         row("cloud-account", &signed_in.name, &icon, ROW_INFO)
             .subtitle(tr("ASTRAL_CLOUD_DISCORD_ACCOUNT")),
         row(
@@ -330,7 +330,34 @@ fn account_rows() -> Vec<Row> {
             "res://ic_mana_trash",
             ROW_DANGER,
         ),
-    ]
+    ];
+
+    if let Some(rank) = rank_row() {
+        rows.insert(1, rank);
+    }
+
+    rows
+}
+
+fn rank_row() -> Option<Row> {
+    let line = crate::app::usage_hours::rank_line()?;
+    let hours = line.hours.to_string();
+    let title = line
+        .rank
+        .unwrap_or_else(|| tr("ASTRAL_RANK_NONE").to_owned());
+    let subtitle = match line.next {
+        Some((next, needed)) => tr_with(
+            "ASTRAL_RANK_PROGRESS",
+            &[
+                ("hours", hours),
+                ("left", needed.saturating_sub(line.hours).to_string()),
+                ("next", next),
+            ],
+        ),
+        None => tr_with("ASTRAL_RANK_TOP", &[("hours", hours)]),
+    };
+
+    Some(row("cloud-rank", &title, "res://ic_mana_crown", ROW_INFO).subtitle(&subtitle))
 }
 
 #[optimize(size)]

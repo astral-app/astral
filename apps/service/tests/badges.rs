@@ -12,6 +12,7 @@ fn badges_follow_the_linked_role_standing() {
         contribution: Contribution::Outside,
         sponsor: true,
         answers: 0,
+        hours: 0,
     };
 
     let ids: Vec<&str> = badges_of(Earned::from(standing))
