@@ -1,5 +1,6 @@
 import './studio.css';
 import './chrome.css';
+import { scrubbedTheme } from './sim/theme-scrub';
 
 import { Match, Show, Switch, createEffect, createMemo, createSignal, onSettled } from 'solid-js';
 import { createHotkeys } from '@tanstack/solid-hotkeys';
@@ -162,7 +163,7 @@ export function StudioApp() {
 		(seed) => history.replaceState(history.state, '', withSeed(location.href, seed)),
 	);
 	createEffect(
-		() => ({ theme: studio.themeSource, emoji: studio.emojiImages }),
+		() => ({ theme: scrubbedTheme() ?? studio.themeSource, emoji: studio.emojiImages }),
 		(look) => session.control.wear(look),
 	);
 	session.control.onTheme((name) => {
@@ -691,6 +692,10 @@ export function StudioApp() {
 								studio={studio}
 								popOut={() => void popout.popOut()}
 								tryOnPhone={() => void pushToDevice()}
+								versions={workspace.history.versions(
+									workspace.projects.open?.addon ?? '',
+								)}
+								restoreVersion={(source) => workspace.restoreVersion(source)}
 							/>
 						</>
 					}
