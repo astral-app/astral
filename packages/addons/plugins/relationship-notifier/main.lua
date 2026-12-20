@@ -6,13 +6,16 @@ local HISTORY_LIMIT = 50
 local SELF_ACTION_MS = 30000
 local SAVE_DELAY_MS = 2000
 local GROUP_DM = 3
--- A category that loses most of what we knew at once is more likely a partial READY than real removals.
+-- Losing most of the friends list at once is more likely a partial answer than real removals.
 local SUSPICIOUS_MINIMUM = 5
 local SUSPICIOUS_SHARE = 0.5
 local REFRESH_RETRY_MS = 2000
 local REFRESH_ATTEMPTS = 60
 local REFRESH_THROTTLE_MS = 120000
 local SETTLE_MS = 5000
+-- Discord's API lists servers 200 at a time. Five pages is more than any account can join.
+local GUILD_PAGE = 200
+local GUILD_PAGES = 5
 
 -- Discord's numeric relationship types, as they arrive on the gateway.
 local RELATIONSHIP_TYPES = { [1] = "friend", [2] = "blocked", [3] = "incoming", [4] = "outgoing" }
@@ -267,7 +270,9 @@ local fn report(kind, id, name, offline)
 		astral.ui.notify(title, body)
 	else
 		local icon = picture(kind, id)
-		astral.toasts.show({
+		-- astral keeps at most 8 toasts open per plugin. Past that, a removal is only in the history,
+		-- and the comparison carries on, so it still saves and nothing is reported twice.
+		local shown, problem = pcall(astral.toasts.show, {
 			title = title,
 			content = body,
 			duration = setting("notices", false) and 0 or 8000,
@@ -275,6 +280,9 @@ local fn report(kind, id, name, offline)
 			tinted_icon = icon == nil,
 			buttons = profile_buttons(kind, id),
 		})
+		if not shown then
+			astral.log("Couldn't show a toast:", problem)
+		end
 	end
 end
 
@@ -366,6 +374,21 @@ local fn covered(category, id, since)
 	return change != nil and (change.value == false or change.at >= since)
 end
 
+-- Servers known before that Discord's cache no longer has, and that no live event or leaving
+-- yourself explains.
+local fn missing_guilds(previous, cached, since)
+	local missing = {}
+	if type(previous) != "table" or type(previous.guilds) != "table" then
+		return missing
+	end
+	for id in pairs(previous.guilds) do
+		if cached[id] == nil and not by_self(id) and not covered("guilds", id, since) then
+			missing[#missing + 1] = id
+		end
+	end
+	return missing
+end
+
 local fn diff(previous, seen, since)
 	if type(previous) != "table" then
 		return
@@ -376,11 +399,56 @@ local fn diff(previous, seen, since)
 			report(kind, gone.id, named(gone.value.name), true)
 		end
 	end
-	for _, gone in ipairs(vanished("servers", previous.guilds, seen.guilds)) do
-		if not by_self(gone.id) and not covered("guilds", gone.id, since) then
-			report(KIND.Guild, gone.id, named(gone.value), true)
+	-- With server notices on, every server still missing here was confirmed gone by Discord's API:
+	-- the ones it still listed, or all of them when it couldn't answer, were put back first.
+	if type(previous.guilds) == "table" and type(seen.guilds) == "table" then
+		for id, name in pairs(previous.guilds) do
+			if seen.guilds[id] == nil and not by_self(id) and not covered("guilds", id, since) then
+				report(KIND.Guild, id, named(name), true)
+			end
 		end
 	end
+end
+
+-- The servers Discord's API says this account is in, read page by page. Discord's cache on disk can
+-- be short of servers it hasn't loaded back in after a reconnect, so it never decides a removal
+-- alone. Calls `done` with nil when Discord can't answer.
+local fn listed_guilds(done)
+	local listed = {}
+	local fn page(after, number)
+		local path = $"/users/@me/guilds?limit={GUILD_PAGE}" .. (after and $"&after={after}" or "")
+		-- A call that raises, such as with the discord.api permission turned off, is no answer.
+		local answered = false
+		local sent, problem = pcall(astral.discord.request, { method = "GET", path = path }, fn(response)
+			answered = true
+			local parsed, list = pcall(astral.json.decode, response.ok and response.body or "")
+			if not parsed or type(list) != "table" then
+				done(nil)
+				return
+			end
+			local last
+			for _, guild in ipairs(list) do
+				if type(guild) == "table" and type(guild.id) == "string" then
+					listed[guild.id] = named(guild.name) or true
+					last = guild.id
+				end
+			end
+			if #list < GUILD_PAGE then
+				done(listed)
+			elseif last and number < GUILD_PAGES then
+				page(last, number + 1)
+			else
+				done(nil)
+			end
+		end)
+		if not sent then
+			if answered then
+				error(problem, 0)
+			end
+			done(nil)
+		end
+	end
+	page(nil, 1)
 end
 
 -- Live changes made after the request went out are newer than its answer.
@@ -399,25 +467,29 @@ end
 local last_refresh = 0
 local refreshing = false
 
-local fn apply(account, seen, since)
+-- What a refresh compares against: for a different account, or the first load, what was saved for
+-- it. Already running, what's known now, to catch what the live events missed while suspended.
+local fn baseline(account)
 	if account != loaded_for then
-		-- A different account, or the first load: compare against what was saved for this account.
-		local key = SNAPSHOT_PREFIX .. account
-		local previous = astral.storage.get(key)
+		local saved = astral.storage.get(SNAPSHOT_PREFIX .. account)
+		return type(saved) == "table" and saved or nil
+	end
+	return snapshot()
+end
+
+local fn apply(account, previous, seen, since)
+	if account != loaded_for then
 		-- Start from what was saved, so a category that failed to load keeps its old contents.
-		local saved = type(previous) == "table" and previous or {}
+		local saved = previous or {}
 		state = { friends = saved.friends or {}, guilds = saved.guilds or {}, groups = saved.groups or {} }
 		if loaded_for then
 			self_actions = {}
 		end
 		loaded_for = account
 		me = account
-		if setting("offline", true) then
-			diff(previous, seen, since)
-		end
-	elseif setting("offline", true) then
-		-- Already running: anything the live events missed, such as while suspended.
-		diff(snapshot(), seen, since)
+	end
+	if setting("offline", true) then
+		diff(previous, seen, since)
 	end
 	state.friends = with_live("friends", seen.friends, since) or state.friends
 	state.guilds = with_live("guilds", seen.guilds, since) or state.guilds
@@ -462,12 +534,39 @@ local fn refresh(attempt)
 			end
 		end
 		astral.time.after(SETTLE_MS, fn()
-			refreshing = false
 			local guilds = cached_guilds() or (out_of_retries and {} or nil)
-			if account != astral.discord.me() or not guilds then
+			if account != astral.discord.me() or not guilds or in_background then
+				-- In the background Discord may still be reconnecting, with its cache half loaded:
+				-- the comparison waits for the next foreground, which refreshes again.
+				refreshing = false
+				last_refresh = 0
 				return
 			end
-			apply(account, { friends = friends, guilds = guilds }, since)
+			local previous = baseline(account)
+			local seen = { friends = friends, guilds = guilds }
+			local missing = (setting("offline", true) and setting("guilds", true))
+				and missing_guilds(previous, guilds, since)
+				or {}
+			if #missing == 0 then
+				refreshing = false
+				apply(account, previous, seen, since)
+				return
+			end
+			listed_guilds(fn(listed)
+				refreshing = false
+				if account != astral.discord.me() or in_background then
+					last_refresh = 0
+					return
+				end
+				-- Put back each missing server Discord still lists, or all of them when it couldn't
+				-- answer, so only confirmed removals are reported and the rest are checked again.
+				for _, id in ipairs(missing) do
+					if not listed or listed[id] then
+						guilds[id] = named(previous.guilds[id]) or (listed and listed[id]) or true
+					end
+				end
+				apply(account, previous, seen, since)
+			end)
 		end)
 	end)
 end
