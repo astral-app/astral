@@ -53,6 +53,7 @@ enum Method {
     WebAuth,
     CancelWebAuth,
     DispatchGateway,
+    DispatchGatewayMany,
     SendGateway,
     PickedMedia,
     PickedVideoUrl,
@@ -132,6 +133,7 @@ impl Method {
             "webAuth" => Method::WebAuth,
             "cancelWebAuth" => Method::CancelWebAuth,
             "dispatchGateway" => Method::DispatchGateway,
+            "dispatchGatewayMany" => Method::DispatchGatewayMany,
             "sendGateway" => Method::SendGateway,
             "pickedMedia" => Method::PickedMedia,
             "pickedVideoURL" => Method::PickedVideoUrl,
@@ -170,6 +172,7 @@ impl Method {
                     | Method::NetworkStream
                     | Method::DiscordRequest
                     | Method::DispatchGateway
+                    | Method::DispatchGatewayMany
                     | Method::SendGateway
             )
         )
@@ -665,6 +668,9 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
         }
         Method::DispatchGateway => flag(&host::request(Request::DispatchGateway {
             message: arguments.text(0),
+        })),
+        Method::DispatchGatewayMany => flag(&host::request(Request::DispatchGatewayMany {
+            messages: arguments.text(0),
         })),
         Method::SendGateway => flag(&host::request(Request::SendGateway {
             message: arguments.text(0),

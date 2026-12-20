@@ -2524,37 +2524,83 @@ pub fn send_gateway_frame(lua: &mut Lua) -> Outcome {
     push_flag(lua, sent)
 }
 
-pub fn dispatch_gateway_event(lua: &mut Lua) -> Outcome {
-    lua.require_permission(Capability::MessagesLocal)?;
-    let kind = lua.check_text(1)?;
+const MAX_DISPATCH_BATCH: usize = 1000;
 
+fn gateway_frame(function: &str, kind: &str, data: Value) -> Result<String, String> {
     if kind.is_empty() || kind.len() > 64 {
-        return Err("astral.gateway.dispatch: event types are 1 to 64 characters".into());
+        return Err(format!("{function}: event types are 1 to 64 characters"));
     }
 
     if !kind
         .bytes()
         .all(|byte| byte.is_ascii_uppercase() || byte == b'_')
     {
-        return Err(format!(
-            "astral.gateway.dispatch: '{kind}' is not a gateway event type"
-        ));
+        return Err(format!("{function}: '{kind}' is not a gateway event type"));
     }
+
+    let message = json!({"op": 0, "t": kind, "s": null, "d": data}).to_string();
+
+    if message.len() > 1 << 20 {
+        return Err(format!("{function}: event exceeds 1 MB"));
+    }
+
+    Ok(message)
+}
+
+pub fn dispatch_gateway_event(lua: &mut Lua) -> Outcome {
+    lua.require_permission(Capability::MessagesLocal)?;
+    let kind = lua.check_text(1)?;
 
     let Some(data) = lua.to_json(2, 0) else {
         return Err("astral.gateway.dispatch: data must be JSON-compatible".into());
     };
 
-    let message = json!({"op": 0, "t": kind, "s": null, "d": data}).to_string();
-
-    if message.len() > 1 << 20 {
-        return Err("astral.gateway.dispatch: event exceeds 1 MB".into());
-    }
+    let message = gateway_frame("astral.gateway.dispatch", &kind, data)?;
 
     push_flag(
         lua,
         host::platform_flag(crate::host::platform_call::Call::DispatchGateway {
             message: &message,
+        }),
+    )
+}
+
+pub fn dispatch_gateway_events(lua: &mut Lua) -> Outcome {
+    const FUNCTION: &str = "astral.gateway.dispatch_many";
+    lua.require_permission(Capability::MessagesLocal)?;
+
+    let events = match lua.to_json(1, 0) {
+        Some(Value::Array(events)) => events,
+        Some(Value::Object(fields)) if fields.is_empty() => Vec::new(),
+        _ => {
+            return Err(format!(
+                "{FUNCTION}: give a list of {{ type, data }} tables"
+            ));
+        }
+    };
+
+    if events.len() > MAX_DISPATCH_BATCH {
+        return Err(format!(
+            "{FUNCTION}: at most {MAX_DISPATCH_BATCH} events at a time"
+        ));
+    }
+
+    let frames = events
+        .into_iter()
+        .map(|mut event| {
+            let kind = event["type"].as_str().unwrap_or_default().to_owned();
+            gateway_frame(FUNCTION, &kind, event["data"].take())
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+
+    if frames.is_empty() {
+        return push_flag(lua, true);
+    }
+
+    push_flag(
+        lua,
+        host::platform_flag(crate::host::platform_call::Call::DispatchGatewayMany {
+            messages: &frames.join("\n"),
         }),
     )
 }

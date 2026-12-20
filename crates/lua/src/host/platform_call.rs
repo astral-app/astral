@@ -30,6 +30,7 @@ pub enum Method {
     DeveloperLog,
     Has,
     DispatchGateway,
+    DispatchGatewayMany,
     SendGateway,
     DiscordRequest,
     AiAvailability,
@@ -103,6 +104,7 @@ impl Method {
             Self::DeveloperLog => "developerLog",
             Self::Has => "has",
             Self::DispatchGateway => "dispatchGateway",
+            Self::DispatchGatewayMany => "dispatchGatewayMany",
             Self::SendGateway => "sendGateway",
             Self::DiscordRequest => "discordRequest",
             Self::AiAvailability => "aiAvailability",
@@ -247,6 +249,9 @@ pub enum Call<'a> {
     },
     DispatchGateway {
         message: &'a str,
+    },
+    DispatchGatewayMany {
+        messages: &'a str,
     },
     SendGateway {
         frame: &'a str,
@@ -409,6 +414,7 @@ impl Call<'_> {
             Self::DeveloperLog { .. } => Method::DeveloperLog,
             Self::Has { .. } => Method::Has,
             Self::DispatchGateway { .. } => Method::DispatchGateway,
+            Self::DispatchGatewayMany { .. } => Method::DispatchGatewayMany,
             Self::SendGateway { .. } => Method::SendGateway,
             Self::DiscordRequest { .. } => Method::DiscordRequest,
             Self::AiAvailability => Method::AiAvailability,
@@ -523,6 +529,7 @@ impl Call<'_> {
             Self::DeveloperLog { line } => json!([line]),
             Self::Has { method } => json!([method.name()]),
             Self::DispatchGateway { message } => json!([message]),
+            Self::DispatchGatewayMany { messages } => json!([messages]),
             Self::SendGateway { frame } => json!([frame]),
             Self::SpeechAvailability { language } => json!([language]),
             Self::SetIntents { intents } => json!([intents]),

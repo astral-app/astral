@@ -1786,6 +1786,10 @@ astral.gateway = {}
 ---@param data table
 ---@return boolean delivered
 function astral.gateway.dispatch(type, data) end
+---Delivers up to 1000 events in one call, in order, as `dispatch` would one at a time. Needs `messages.local`, API 0.8.0.
+---@param events { type: astral.DispatchType|string, data: table }[]
+---@return boolean delivered
+function astral.gateway.dispatch_many(events) end
 ---Sends Discord's last presence (op 3) again, so `astral.Event.GatewaySend` subscribers can change it. Needs `gateway.send`, API 0.1.37.
 ---@return boolean sent false before Discord has sent a presence
 function astral.gateway.resend_presence() end

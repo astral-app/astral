@@ -349,6 +349,12 @@ impl PhoneBridge {
                 self.performed(json!({ "kind": "composer", "text": text, "replace": replace }))
             }
             Request::DispatchGateway { message } => self.inbound(message),
+            Request::DispatchGatewayMany { messages } => Reply::Flag(
+                messages
+                    .lines()
+                    .map(|message| matches!(self.inbound(message), Reply::Flag(true)))
+                    .fold(true, |all, sent| all && sent),
+            ),
             Request::InjectGateway { message } => {
                 self.state().injected.push(message.to_owned());
                 Reply::Flag(true)
