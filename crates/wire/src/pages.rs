@@ -1589,12 +1589,14 @@ impl Builder<'_> {
         self.flag(properties.accessibility_hidden, true);
         self.out.prop_string(properties.direction, b"row");
         self.out.prop_number(properties.height, TIMELINE_HEIGHT);
-        self.out.prop_number(properties.radius, TIMELINE_HEIGHT / 2.0);
+        self.out
+            .prop_number(properties.radius, TIMELINE_HEIGHT / 2.0);
         self.long(properties.background, SLIDER_INACTIVE);
         let before = self.timeline_spacer(start);
         let busy = self.node(b"view", 3);
         self.out.prop_number(properties.flex, length as f64);
-        self.out.prop_number(properties.radius, TIMELINE_HEIGHT / 2.0);
+        self.out
+            .prop_number(properties.radius, TIMELINE_HEIGHT / 2.0);
         self.long(properties.background, SLIDER_ACTIVE);
         let after = self.timeline_spacer(rest);
         self.children(track, &[before, busy, after]);

@@ -270,10 +270,7 @@ pub fn changed_locked_packages(before: &str, after: &str) -> Option<BTreeSet<Str
     )
 }
 
-pub fn members_reaching(
-    metadata: &Value,
-    changed: &BTreeSet<String>,
-) -> Option<BTreeSet<String>> {
+pub fn members_reaching(metadata: &Value, changed: &BTreeSet<String>) -> Option<BTreeSet<String>> {
     let names: BTreeMap<&str, &str> = metadata["packages"]
         .as_array()?
         .iter()

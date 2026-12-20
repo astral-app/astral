@@ -1,6 +1,8 @@
 [[event]]
 on = "Gateway"
-payload = { type = "MESSAGE_CREATE", data = { id = "10", content = "hello", author = { id = "1", public_flags = 1048577 }, mentions = [{ id = "2", public_flags = 64 }] } }
+payload = { type = "MESSAGE_CREATE", data = { id = "10", content = "hello", author = { id = "1", public_flags = 1048577 }, mentions = [
+	{ id = "2", public_flags = 64 },
+] } }
 
 [[event]]
 on = "Gateway"

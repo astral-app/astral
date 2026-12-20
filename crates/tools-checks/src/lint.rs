@@ -316,7 +316,7 @@ pub fn test_rust() -> Result<(), String> {
                 "archive",
                 "--archive-file",
                 path,
-                "--timings=html",
+                "--timings",
             ]));
         }
         _ => arguments.extend(strings(&["nextest", "run"])),
