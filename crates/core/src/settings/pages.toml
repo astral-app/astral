@@ -90,6 +90,9 @@ subtitle = "@developer-subtitle"
 insert = "dev-bridges"
 
 [[general.sections.rows]]
+insert = "lua-console"
+
+[[general.sections.rows]]
 key = "staff-devtools"
 title = "ASTRAL_STAFF_DEVTOOLS"
 icon = "ic_mana_staff_badge"
