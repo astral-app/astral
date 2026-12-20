@@ -20,12 +20,12 @@ A member signed in to the astral cloud earns hours while Discord is on screen an
 
 | Rank | Hours | Colour |
 | --- | --- | --- |
-| Iron | 100 | `#8A8D91` |
-| Bronze | 300 | `#CD7F32` |
-| Silver | 750 | `#C0C7D0` |
-| Gold | 1500 | `#F5C542` |
-| Diamond | 3000 | `#6FE3FF` |
-| Transcendent | 6000 | `#E8D7FF` |
+| Iron Rank | 100 | `#8A8D91` |
+| Bronze Rank | 300 | `#CD7F32` |
+| Silver Rank | 750 | `#C0C7D0` |
+| Gold Rank | 1500 | `#F5C542` |
+| Diamond Rank | 3000 | `#6FE3FF` |
+| Transcendent Rank | 6000 | `#E8D7FF` |
 
 A cron run every 15 minutes scans up to 6 changed `#support` threads, registers the metadata and refreshes 8 linked members, so roles follow new merges and answers by themselves. Credits are kept per thread, so a ✅ taken back or a reply deleted drops the credit on the next scan.
 

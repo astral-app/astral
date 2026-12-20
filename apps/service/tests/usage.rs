@@ -64,20 +64,20 @@ fn ranks_climb_from_iron_to_transcendent() {
     assert_eq!(
         names,
         [
-            "Iron",
-            "Bronze",
-            "Silver",
-            "Gold",
-            "Diamond",
-            "Transcendent"
+            "Iron Rank",
+            "Bronze Rank",
+            "Silver Rank",
+            "Gold Rank",
+            "Diamond Rank",
+            "Transcendent Rank"
         ]
     );
     assert!(RANKS.windows(2).all(|pair| pair[0].hours < pair[1].hours));
     assert!(rank_of(99).is_none());
-    assert_eq!(rank_of(100).map(|rank| rank.name), Some("Iron"));
-    assert_eq!(rank_of(2_999).map(|rank| rank.name), Some("Gold"));
-    assert_eq!(rank_of(6_000).map(|rank| rank.name), Some("Transcendent"));
-    assert_eq!(next_rank(750).map(|rank| rank.name), Some("Gold"));
+    assert_eq!(rank_of(100).map(|rank| rank.name), Some("Iron Rank"));
+    assert_eq!(rank_of(2_999).map(|rank| rank.name), Some("Gold Rank"));
+    assert_eq!(rank_of(6_000).map(|rank| rank.name), Some("Transcendent Rank"));
+    assert_eq!(next_rank(750).map(|rank| rank.name), Some("Gold Rank"));
     assert!(next_rank(10_000).is_none());
 }
 
@@ -94,8 +94,8 @@ fn crossing_a_rank_is_noticed_once() {
 fn the_summary_names_the_rank_and_the_next_one() {
     let shown = summary(checked_in(320 * 60, NOON));
     assert_eq!(shown["hours"], 320);
-    assert_eq!(shown["rank"]["name"], "Bronze");
-    assert_eq!(shown["next"]["name"], "Silver");
+    assert_eq!(shown["rank"]["name"], "Bronze Rank");
+    assert_eq!(shown["next"]["name"], "Silver Rank");
     assert_eq!(shown["next"]["hours"], 750);
 }
 
