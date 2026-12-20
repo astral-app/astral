@@ -3,7 +3,7 @@ channel = "beta"
 version = "360.0"
 build = "128186"
 phoenixUUID = "6ff6064e-809c-3613-9124-0745754f9e77"
-accessGate = 0
+accessGate = 1
 expiring = []
 serdeTables = 3296
 exports = [
@@ -985,7 +985,7 @@ controls = [
     "you.status_large_circle",
     "you.status_small_circle",
 ]
-supported = false
+supported = true
 
 [probe]
 opsArrived = 4921368
