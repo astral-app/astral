@@ -30,6 +30,7 @@ pub mod phoenix;
 pub mod picked_files;
 pub mod platform_call;
 pub mod plugin_apis;
+pub(crate) mod prepare;
 pub mod regex;
 pub mod regions;
 pub mod scopes;
@@ -1516,7 +1517,11 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
     }
 
     let _span = trace::span_with("start", unsafe { (*plugin).identifier() });
-    let sandbox = astral_lua_sandbox_new(MEMORY_LIMIT, BUDGET_SLICES, SLICE_INSTRUCTIONS);
+    let prepared = prepare::take(unsafe { (*plugin).identifier() });
+    let main_loaded = prepared.is_some();
+    let sandbox = prepared.unwrap_or_else(|| {
+        astral_lua_sandbox_new(MEMORY_LIMIT, BUDGET_SLICES, SLICE_INSTRUCTIONS)
+    });
     let plugin_ref = unsafe { &mut *plugin };
     plugin_ref.permissions = granted_permissions(&plugin_ref.package);
     plugin_ref.reset_health();
@@ -1559,7 +1564,12 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
     let load_span = trace::span("load main");
 
     let loaded = unsafe {
-        if compiled {
+        if main_loaded {
+            let mut lua = Lua::from_raw((*plugin).state());
+            lua.push_value(1);
+            lua.remove(1);
+            None
+        } else if compiled {
             (*sandbox.as_ptr()).load(&plugin_ref.package.main_bytecode, &identifier, b"b\0")
         } else {
             let source = crate::platform_constants::source_for(
@@ -1819,10 +1829,13 @@ pub fn scan() {
         .filter(|_| host().start_enabled)
         .partition(|plugin| unsafe { (**plugin).package.idle_start });
 
+    prepare::prepare_all(&eager);
+
     for plugin in eager {
         start_plugin(plugin);
     }
 
+    prepare::discard_unused();
     start_when_idle(&idle);
 }
 
