@@ -1,3 +1,4 @@
+import type { JsonValue } from '~/json';
 import type { Positions } from './flow/scene';
 import { fits, type ScreenShape } from './phone-size';
 import type { Author } from '~/addons/types';
@@ -323,6 +324,24 @@ export class Session {
 		const channel = this.#phoneChannel.get();
 
 		return channel?.open ? channel.fetch(path, init) : fetch(`${DEVICE_BRIDGE}${path}`, init);
+	}
+
+	/**
+	 * The paired phone's view tree, as its development server draws it now.
+	 * @returns The tree.
+	 */
+	async deviceTree(): Promise<JsonValue> {
+		const response = await this.bridge('/tree', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: '{}',
+		});
+
+		if (!response.ok) {
+			throw new Error(await response.text());
+		}
+
+		return (await response.json()) as JsonValue;
 	}
 
 	get tapRecording() {
