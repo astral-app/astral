@@ -2,7 +2,8 @@ local t = astral.i18n.t
 
 local BATCH_SIZE = 100
 local SCAN_LIMIT = 200
-local STORE_GUILDS_PER_TICK = 2
+local STEP_BUDGET_MS = 40
+local ROWS_PER_TICK = 400
 local API_WORKERS = 4
 local MAX_RETRIES = 3
 local REQUEST_TIMEOUT_MS = 15000
@@ -293,6 +294,28 @@ local fn source_done()
 	pump()
 end
 
+local fn offer_all(current, guild_id, channels, done)
+	local position = 1
+	local fn step()
+		if run ~= current then
+			return
+		end
+		local deadline = astral.time.now_ms() + STEP_BUDGET_MS
+		local stop = math.min(position + ROWS_PER_TICK - 1, #channels)
+		while position <= stop and astral.time.now_ms() < deadline do
+			offer(guild_id, channels[position])
+			position = position + 1
+		end
+		pump()
+		if position <= #channels then
+			astral.time.after(1, safely(step))
+		else
+			done()
+		end
+	end
+	step()
+end
+
 -- Servers the cache has no channels for (or more than it can list) are asked of the API,
 -- a few at a time.
 local fn fetch_api(current, guild_ids)
@@ -315,11 +338,7 @@ local fn fetch_api(current, guild_ids)
 			if run ~= current then
 				return
 			end
-			for _, channel in ipairs(type(channels) == "table" and channels or {}) do
-				offer(guild_id, channel)
-			end
-			pump()
-			worker()
+			offer_all(current, guild_id, type(channels) == "table" and channels or {}, worker)
 		end)
 	end
 	if working == 0 then
@@ -331,29 +350,42 @@ local fn fetch_api(current, guild_ids)
 	end
 end
 
--- Discord's on-device cache: every cached channel of every server, a few servers per tick
--- (astral limits how much one callback may do). Servers it can't fully answer go to the API.
 local fn scan_store(current, guild_ids)
-	local position = 1
+	local guild_index = 1
+	local rows = nil
+	local row_index = 1
 	local missing = {}
 	local fn step()
 		if run ~= current then
 			return
 		end
-		local stop = math.min(position + STORE_GUILDS_PER_TICK - 1, #guild_ids)
-		for index = position, stop do
-			local guild_id = guild_ids[index]
-			local rows = astral.discord.stored_scan("channels", guild_id, SCAN_LIMIT) or {}
-			for _, row in ipairs(rows) do
-				offer(guild_id, type(row) == "table" and row.value or nil)
+		local deadline = astral.time.now_ms() + STEP_BUDGET_MS
+		local allowance = ROWS_PER_TICK
+		local fn has_time()
+			return allowance > 0 and astral.time.now_ms() < deadline
+		end
+		while guild_index <= #guild_ids and has_time() do
+			local guild_id = guild_ids[guild_index]
+			if rows == nil then
+				rows = astral.discord.stored_scan("channels", guild_id, SCAN_LIMIT) or {}
+				row_index = 1
+				if #rows == 0 or #rows >= SCAN_LIMIT then
+					missing[#missing + 1] = guild_id
+				end
 			end
-			if #rows == 0 or #rows >= SCAN_LIMIT then
-				missing[#missing + 1] = guild_id
+			while row_index <= #rows and has_time() do
+				local row = rows[row_index]
+				offer(guild_id, type(row) == "table" and row.value or nil)
+				row_index = row_index + 1
+				allowance = allowance - 1
+			end
+			if row_index > #rows then
+				rows = nil
+				guild_index = guild_index + 1
 			end
 		end
-		position = stop + 1
 		pump()
-		if position <= #guild_ids then
+		if guild_index <= #guild_ids then
 			astral.time.after(1, safely(step))
 		else
 			fetch_api(current, missing)

@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.33.0"
 published = "0.33.0"
-sequence = 12
+sequence = 13
 
 [compatibility]
 passive = []
@@ -2701,7 +2701,7 @@ id = "1288283101402763326"
 [[plugins]]
 id = "astral.mark-all-as-read"
 name = "Mark All As Read"
-version = "0.0.5"
+version = "0.0.6"
 min_api_version = "0.2.0"
 description = "Adds a Read all button under the Messages button that marks every channel in every server as read."
 icon = "ChatCheckIcon"

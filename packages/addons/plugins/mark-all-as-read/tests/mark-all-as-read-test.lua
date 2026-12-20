@@ -12,6 +12,7 @@ local timers = 0
 local tasks = {}
 local sequence = 0
 local now = 1700000000000
+local tick_ms = 0
 
 -- A fake Discord: API answers come back asynchronously, like on a phone; the on-device
 -- cache answers at once.
@@ -225,7 +226,7 @@ astral = {
 		end,
 	},
 	time = {
-		now_ms = fn() return now end,
+		now_ms = fn() now = now + tick_ms; return now end,
 		after = fn(ms, callback) timers = timers + 1; return schedule(ms, wrap(callback)) end,
 		cancel = fn(task)
 			for index, queued_task in ipairs(tasks) do
@@ -457,6 +458,53 @@ assert(count(local_acks()) == 150 * 199, "all read on the phone within a tenth o
 accept_all()
 local _big, big_total = acked_states()
 assert(big_total == 150 * 199 and #toasts == 0, big_total)
+
+local fn slowest_tick(action)
+	local most = 0
+	local real_dispatch = astral.gateway.dispatch
+	local in_tick = 0
+	local real_after = astral.time.after
+	astral.time.after = fn(ms, callback)
+		return real_after(ms, fn(...)
+			in_tick = 0
+			return callback(...)
+		end)
+	end
+	astral.gateway.dispatch = fn(...)
+		in_tick = in_tick + 1
+		if in_tick > most then most = in_tick end
+		return real_dispatch(...)
+	end
+	action()
+	astral.gateway.dispatch = real_dispatch
+	astral.time.after = real_after
+	return most
+end
+
+fresh_plugin()
+cached_guilds, stored_channels, api_channels = {}, {}, {}
+for server = 1, 20 do
+	local guild_id = tostring(200000 + server)
+	cached_guilds[server] = { id = guild_id }
+	local server_ids = {}
+	for channel = 1, 199 do
+		server_ids[channel] = guild_id .. string.format("%03d", channel)
+	end
+	stored_channels[guild_id] = rows_for(guild_id, server_ids)
+end
+tick_ms = 1
+local timers_at_start = timers
+local most_per_tick = slowest_tick(fn()
+	command.execute({}, {})
+	flush(10000)
+end)
+tick_ms = 0
+assert(count(local_acks()) == 20 * 199, "a slow phone still reads every channel")
+assert(most_per_tick < 199, "no tick does a whole server's work when time runs out: " .. most_per_tick)
+assert(timers - timers_at_start > 40, "the scan is spread over many ticks")
+accept_all()
+local _slow, slow_total = acked_states()
+assert(slow_total == 20 * 199 and #toasts == 0, slow_total)
 
 -- Nothing cached at all: the server list comes from the API first.
 fresh_plugin()
