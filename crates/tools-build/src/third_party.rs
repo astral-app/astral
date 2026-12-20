@@ -15,7 +15,7 @@ use crate::signing::{
 const PRIVATE_FILE: &str = "repo-signing.pem";
 const PUBLIC_FILE: &str = "repo-signing.pub";
 const CATALOG: &str = "index.toml";
-const PACK_FOLDERS: [&str; 3] = ["icon-packs", "emoji-packs", "font-packs"];
+const PACK_FOLDERS: [&str; 4] = ["icon-packs", "emoji-packs", "font-packs", "sound-packs"];
 const SIGSTORE_KEY_PREFIX: &str = "sigstore:github:";
 
 fn random_seed() -> Result<[u8; 32], String> {

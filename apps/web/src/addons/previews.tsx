@@ -1,10 +1,12 @@
 // The main card of an addon's page: what a plugin offers and asks for, or a preview of a theme or pack.
 import type { JSX } from '@solidjs/web';
-import { For, Show } from 'solid-js';
+import { createSignal, For, Show } from 'solid-js';
 
-import { ChevronLeftIcon, ShieldIcon, SlidersIcon, SmileIcon } from '~/ui/icons';
+import { Button } from '~/ui';
+import { ChevronLeftIcon, ShieldIcon, SlidersIcon, SmileIcon, SpeakerIcon } from '~/ui/icons';
 
 import { type Addon, areaNames, areaOf } from './catalog';
+import { soundLabel } from './discord-sounds';
 import { permissionWords } from './permissions';
 
 function rank(key: string) {
@@ -295,6 +297,45 @@ function FontSpecimen(props: FontSpecimenProps) {
 	);
 }
 
+type SoundListProps = { pack: NonNullable<Addon['soundPack']> };
+
+function SoundList(props: SoundListProps) {
+	const [playing, setPlaying] = createSignal('');
+	let player: HTMLAudioElement | undefined;
+
+	function play(sound: { name: string; src: string }) {
+		player?.pause();
+		player = new Audio(sound.src);
+		player.addEventListener('ended', () => setPlaying(''));
+		setPlaying(sound.name);
+		void player.play().catch(() => setPlaying(''));
+	}
+
+	return (
+		<div class='pack-preview'>
+			<div class='sound-list'>
+				<For each={props.pack.sounds}>
+					{(sound) => (
+						<Button
+							variant='secondary'
+							size='sm'
+							class={playing() === sound.name ? 'sound-chip playing' : 'sound-chip'}
+							onClick={() => play(sound)}
+						>
+							<SpeakerIcon />
+							{soundLabel(sound.name)}
+						</Button>
+					)}
+				</For>
+			</div>
+			<p class='pack-note'>
+				{props.pack.sounds.length} sounds. Anything the pack leaves out keeps Discord's own
+				sound.
+			</p>
+		</div>
+	);
+}
+
 /**
  * An addon page's main column: its preview, settings and permissions.
  * @param props The addon.
@@ -309,6 +350,7 @@ export function AddonBody(props: AddonProps) {
 			<Show when={addon().iconPack}>{(pack) => <IconGrid pack={pack()} />}</Show>
 			<Show when={addon().emojiPack}>{(pack) => <EmojiGrid pack={pack()} />}</Show>
 			<Show when={addon().fontPack}>{(pack) => <FontSpecimen pack={pack()} />}</Show>
+			<Show when={addon().soundPack}>{(pack) => <SoundList pack={pack()} />}</Show>
 			<Show when={addon().settings.length > 0}>
 				<Settings addon={addon()} />
 			</Show>

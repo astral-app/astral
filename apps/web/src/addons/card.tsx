@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/solid-router';
 import { For, Show } from 'solid-js';
 
-import { DownloadIcon, PaletteIcon } from '~/ui/icons';
+import { DownloadIcon, PaletteIcon, SpeakerIcon } from '~/ui/icons';
 
 import type { Author } from './types';
 
@@ -48,6 +48,11 @@ export function AddonGlyph(props: AddonGlyphProps) {
 			</Show>
 			<Show when={addon().kind === 'font-pack'}>
 				<span class='glyph-font'>Aa</span>
+			</Show>
+			<Show when={addon().kind === 'sound-pack'}>
+				<span class='glyph-theme'>
+					<SpeakerIcon />
+				</span>
 			</Show>
 		</span>
 	);

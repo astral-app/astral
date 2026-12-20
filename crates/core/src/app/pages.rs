@@ -47,6 +47,9 @@ enum Method {
     FontPacks,
     ActiveFontPack,
     SelectFontPack,
+    SoundPacks,
+    ActiveSoundPack,
+    SelectSoundPack,
     ActiveEmojiPack,
     EmojiAnimated,
     Catalog,
@@ -110,6 +113,9 @@ impl Method {
             "fontPacks" => Method::FontPacks,
             "activeFontPack" => Method::ActiveFontPack,
             "selectFontPack" => Method::SelectFontPack,
+            "soundPacks" => Method::SoundPacks,
+            "activeSoundPack" => Method::ActiveSoundPack,
+            "selectSoundPack" => Method::SelectSoundPack,
             "activeEmojiPack" => Method::ActiveEmojiPack,
             "emojiAnimated" => Method::EmojiAnimated,
             "catalog" => Method::Catalog,
@@ -316,6 +322,8 @@ fn dispatch(current: &App, method: Method, arguments: &Arguments, reply: Option<
         Method::EmojiPacks => current.packs(PackKind::Emoji),
         Method::FontPacks => current.packs(PackKind::Fonts),
         Method::ActiveFontPack => json!(current.active_pack(PackKind::Fonts)),
+        Method::SoundPacks => current.packs(PackKind::Sounds),
+        Method::ActiveSoundPack => json!(current.active_pack(PackKind::Sounds)),
         Method::ActiveEmojiPack => json!(current.active_pack(PackKind::Emoji)),
         Method::EmojiAnimated => json!(current.emoji_animated()),
         Method::Catalog => crate::plugins::marketplace::current_catalog(),
@@ -352,6 +360,10 @@ fn dispatch(current: &App, method: Method, arguments: &Arguments, reply: Option<
         }
         Method::SelectFontPack => {
             select_pack(current, PackKind::Fonts, arguments.text(0));
+            Value::Null
+        }
+        Method::SelectSoundPack => {
+            select_pack(current, PackKind::Sounds, arguments.text(0));
             Value::Null
         }
         Method::SelectEmojiPack => {

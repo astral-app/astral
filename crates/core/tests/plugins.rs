@@ -27,6 +27,7 @@ use support::{configure_pages, on_page, reset_pages, setting_flag, settings, wri
 const PACK_ICONS: core::ffi::c_int = 0;
 const PACK_EMOJI: core::ffi::c_int = 1;
 const PACK_FONTS: core::ffi::c_int = 2;
+const PACK_SOUNDS: core::ffi::c_int = 3;
 const SURFACE_TEXT: usize = 1;
 const SIX_HOURS: i64 = 6 * 60 * 60;
 
@@ -148,6 +149,54 @@ fn colors(style: &Value, key: &str) -> Vec<u64> {
         .flatten()
         .filter_map(Value::as_u64)
         .collect()
+}
+
+fn sound_packs(work: &Path) {
+    let (bundled, local) = (work.join("sounds/bundled"), work.join("sounds/local"));
+    write(
+        &local.join("sound-packs/retro/manifest.toml"),
+        "id = 'retro'\nname = 'Retro'\nvolume = 0.5\n",
+    );
+    write(&local.join("sound-packs/retro/sounds/message1.mp3"), "mp3");
+    write(&local.join("sound-packs/retro/sounds/ring.wav"), "wav");
+    write(&local.join("sound-packs/retro/sounds/notes.txt"), "text");
+    let handle = settings(&local);
+    let packs = Packs::open(handle, &local, &bundled);
+    let listed = packs.list(PACK_SOUNDS);
+
+    assert_eq!(listed[0]["id"], "discord");
+    assert_eq!(listed[1]["id"], "retro");
+    assert_eq!(listed[1]["count"], 3);
+    assert_eq!(
+        astral_core::plugins::packs::sound_file(packs.0, "message1"),
+        None
+    );
+    assert!(packs.select(PACK_SOUNDS, "retro"));
+
+    let (file, volume) = astral_core::plugins::packs::sound_file(packs.0, "message1").unwrap();
+    assert!(file.ends_with("sound-packs/retro/sounds/message1.mp3"));
+    assert_eq!(volume, 0.5);
+    assert!(
+        astral_core::plugins::packs::sound_file(packs.0, "ring")
+            .is_some_and(|(file, _)| file.ends_with("ring.wav"))
+    );
+    assert_eq!(
+        astral_core::plugins::packs::sound_file(packs.0, "notes"),
+        None
+    );
+    assert_eq!(
+        astral_core::plugins::packs::sound_file(packs.0, "../retro/sounds/message1"),
+        None
+    );
+    assert_eq!(
+        astral_core::plugins::packs::sound_file(packs.0, "call_ringing"),
+        None
+    );
+    assert!(packs.select(PACK_SOUNDS, "discord"));
+    assert_eq!(
+        astral_core::plugins::packs::sound_file(packs.0, "message1"),
+        None
+    );
 }
 
 fn shared_packs(work: &Path) {
@@ -457,6 +506,7 @@ fn catalog_updates(work: &Path) {
 fn packs_themes_and_pages() {
     let work = support::work("plugins");
     shared_packs(&work);
+    sound_packs(&work);
     theme_parity(&work);
     catalog_updates(&work);
     revoked_plugins(&work);

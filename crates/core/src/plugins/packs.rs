@@ -12,6 +12,9 @@ use crate::support::toml_json;
 const ICON_PACKS: &str = "icon-packs";
 const EMOJI_PACKS: &str = "emoji-packs";
 const FONT_PACKS: &str = "font-packs";
+const SOUND_PACKS: &str = "sound-packs";
+const SOUND_FOLDER: &[u8] = b"sounds";
+pub const SOUND_EXTENSIONS: [&str; 5] = ["mp3", "m4a", "wav", "caf", "aac"];
 const FONT_FACES: [&str; 5] = ["normal", "medium", "semibold", "bold", "extrabold"];
 const ICON_CACHE_LIMIT: usize = 4096;
 
@@ -23,6 +26,9 @@ struct Cache {
     icon_directory: String,
     icon_aliases: HashMap<String, String>,
     icon_paths: HashMap<String, String>,
+    loaded_sounds: Option<String>,
+    sound_directory: String,
+    sound_volume: f64,
 }
 
 pub struct AstralPacksHandle {
@@ -187,6 +193,7 @@ impl AstralPacksHandle {
         let description = match kind {
             EMOJI_PACKS => "Discord's own emoji",
             FONT_PACKS => "Discord's own font",
+            SOUND_PACKS => "Discord's own sounds",
             _ => "Discord's own icons",
         };
 
@@ -229,6 +236,12 @@ impl AstralPacksHandle {
 
                 if emoji {
                     manifest["count"] = json!(installed_emoji(&pack_text).still.len());
+                }
+
+                if kind == SOUND_PACKS {
+                    let sounds = join_path(&pack, SOUND_FOLDER);
+                    manifest["count"] =
+                        json!(list_directory(path(sounds.as_ptr().cast(), sounds.len())).len());
                 }
 
                 if kind == ICON_PACKS {
@@ -284,6 +297,68 @@ impl AstralPacksHandle {
     fn animated(&self) -> bool {
         unsafe { settings_store(self.settings as *const AstralSettingsHandle) }
             .is_none_or(|mut store| store.get_boolean("astral", "emoji-animated", true))
+    }
+
+    fn sound_file(&self, name: &str) -> Option<(String, f64)> {
+        if !safe_name(name) {
+            return None;
+        }
+
+        let active = self.setting_string("sound-pack", "discord");
+
+        if active == "discord" {
+            return None;
+        }
+
+        let cached = {
+            let cache = self
+                .cache
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            (cache.loaded_sounds.as_deref() == Some(active.as_str()))
+                .then(|| (cache.sound_directory.clone(), cache.sound_volume))
+        };
+
+        let (directory, volume) = cached.unwrap_or_else(|| {
+            let pack = self
+                .list(SOUND_PACKS)
+                .into_iter()
+                .rev()
+                .find(|pack| text(pack, "id") == active);
+            let directory = pack
+                .as_ref()
+                .map(|pack| text(pack, "directory"))
+                .unwrap_or_default();
+            let volume = pack
+                .as_ref()
+                .and_then(|pack| pack.get("volume"))
+                .and_then(Value::as_f64)
+                .filter(|volume| (0.0..=1.0).contains(volume))
+                .unwrap_or(1.0);
+            let mut cache = self
+                .cache
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            cache.loaded_sounds = Some(active.clone());
+            cache.sound_directory = directory.clone();
+            cache.sound_volume = volume;
+            (directory, volume)
+        });
+
+        if directory.is_empty() {
+            return None;
+        }
+
+        let sounds = join_path(directory.as_bytes(), SOUND_FOLDER);
+
+        SOUND_EXTENSIONS.iter().find_map(|extension| {
+            let file = resolve_inside(&sounds, format!("{name}.{extension}").as_bytes())?;
+            let file = String::from_utf8(file).ok()?;
+
+            std::path::Path::new(&file)
+                .is_file()
+                .then_some((file, volume))
+        })
     }
 
     fn icon_path(&self, name: &str) -> String {
@@ -479,6 +554,7 @@ fn pack_kind(code: c_int) -> (&'static str, &'static str) {
     match code {
         1 => (EMOJI_PACKS, "emoji-pack"),
         2 => (FONT_PACKS, "font-pack"),
+        3 => (SOUND_PACKS, "sound-pack"),
         _ => (ICON_PACKS, "icon-pack"),
     }
 }
@@ -518,6 +594,10 @@ pub unsafe extern "C" fn astral_packs_select(
     c_int::from(
         handle(packs).is_some_and(|packs| packs.select(kind, key, string_of(identifier, length))),
     )
+}
+
+pub fn sound_file(packs: *const AstralPacksHandle, name: &str) -> Option<(String, f64)> {
+    handle(packs)?.sound_file(name)
 }
 
 #[unsafe(no_mangle)]

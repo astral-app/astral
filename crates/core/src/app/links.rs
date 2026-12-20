@@ -21,7 +21,14 @@ const URL_ROUTE: &str = "install/url";
 const DEV_PAIR_ROUTE: &str = "dev/pair";
 const SETUP_ROUTE: &str = "setup";
 const SETUP_LISTED: usize = 6;
-const KINDS: [&str; 5] = ["plugin", "theme", "icon-pack", "emoji-pack", "font-pack"];
+const KINDS: [&str; 6] = [
+    "plugin",
+    "theme",
+    "icon-pack",
+    "emoji-pack",
+    "font-pack",
+    "sound-pack",
+];
 
 enum Pending {
     Package(String, String),

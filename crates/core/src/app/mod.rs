@@ -558,7 +558,21 @@ fn guard_file(update: unsafe extern "C" fn(*const c_char, usize) -> core::ffi::c
 }
 
 pub fn discord_sound_silenced(sound: &str) -> bool {
-    crate::lua::host::events::silence_sound(sound)
+    crate::lua::host::events::silence_sound(sound) || play_pack_sound(sound)
+}
+
+fn play_pack_sound(sound: &str) -> bool {
+    let Some((path, volume)) = app().and_then(|current| current.pack_sound(sound)) else {
+        return false;
+    };
+
+    !matches!(
+        crate::lua::host::platform(crate::lua::host::platform_call::Call::PlaySound {
+            path: &path,
+            volume,
+        }),
+        crate::lua::host::Platform::Missing
+    )
 }
 
 const FIRST_FRAME_MARK: &str = "first frame";
@@ -1395,6 +1409,7 @@ fn select_pack(current: &App, kind: PackKind, identifier: &str) -> bool {
         PackKind::Fonts => {
             host::request(Request::RefreshSettings);
         }
+        PackKind::Sounds => {}
     }
 
     true

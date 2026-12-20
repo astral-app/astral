@@ -5,9 +5,10 @@ import type { Theme } from '~/studio/theme';
 import type { EmojiPack } from './emoji-pack';
 import type { FontPack } from './font-pack';
 import type { IconPack } from './icon-pack';
+import type { SoundPack } from './sound-pack';
 
 /** The addons the studio builds, each held in a store. */
-export type Editable = Theme | IconPack | FontPack | EmojiPack;
+export type Editable = Theme | IconPack | FontPack | EmojiPack | SoundPack;
 
 type Write = (change: (draft: Editable) => void) => void;
 

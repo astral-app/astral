@@ -26,6 +26,12 @@ import {
 	type FontPack,
 } from './builders/font-pack';
 import {
+	emptySoundPack,
+	soundPackFiles,
+	soundPackFrom,
+	type SoundPack,
+} from './builders/sound-pack';
+import {
 	emptyIconPack,
 	iconOverrides,
 	iconPackFiles,
@@ -50,7 +56,7 @@ import type { PhonePlatform } from './session';
 
 export type Mode = AddonKind;
 export type VisualKind = Exclude<Mode, 'plugin'>;
-export type View = 'code' | 'flow' | 'form' | 'toml' | 'icons' | 'faces' | 'emoji';
+export type View = 'code' | 'flow' | 'form' | 'toml' | 'icons' | 'faces' | 'emoji' | 'sounds';
 export type ModeEntry = { mode: Mode; label: string };
 export type ViewEntry = { view: View; label: string };
 
@@ -65,6 +71,7 @@ export const MODES: ModeEntry[] = [
 	{ mode: 'icon-pack', label: 'Icon pack' },
 	{ mode: 'font-pack', label: 'Font pack' },
 	{ mode: 'emoji-pack', label: 'Emoji pack' },
+	{ mode: 'sound-pack', label: 'Sound pack' },
 ];
 
 /** The editor views each mode offers. */
@@ -80,6 +87,7 @@ export const VIEWS: Record<Mode, ViewEntry[]> = {
 	'icon-pack': [{ view: 'icons', label: 'Builder' }],
 	'font-pack': [{ view: 'faces', label: 'Builder' }],
 	'emoji-pack': [{ view: 'emoji', label: 'Builder' }],
+	'sound-pack': [{ view: 'sounds', label: 'Builder' }],
 };
 
 /** The themes in `themes/` a new theme can start from. */
@@ -91,9 +99,16 @@ const DEFAULT_VIEWS: Record<Mode, View> = {
 	'icon-pack': 'icons',
 	'font-pack': 'faces',
 	'emoji-pack': 'emoji',
+	'sound-pack': 'sounds',
 };
 
-export const VISUAL_KINDS: VisualKind[] = ['theme', 'icon-pack', 'font-pack', 'emoji-pack'];
+export const VISUAL_KINDS: VisualKind[] = [
+	'theme',
+	'icon-pack',
+	'font-pack',
+	'emoji-pack',
+	'sound-pack',
+];
 
 function withoutBytes(key: string, value: unknown) {
 	return key === 'bytes' ? undefined : value;
@@ -112,7 +127,7 @@ function packed(files: ZipFile[]): AddonSource {
 	};
 }
 
-/** The theme, icon pack, font pack and emoji pack being built, and which mode and view are showing. */
+/** The theme and the icon, font, emoji and sound packs being built, and which mode and view are showing. */
 export class Studio {
 	#mode = createSignal<Mode>('plugin');
 	#view = createSignal<Record<Mode, View>>(DEFAULT_VIEWS);
@@ -120,6 +135,7 @@ export class Studio {
 	#iconPack = createSignal<IconPack>(editable(emptyIconPack()));
 	#fontPack = createSignal<FontPack>(editable(emptyFontPack()));
 	#emojiPack = createSignal<EmojiPack>(editable(emptyEmojiPack()));
+	#soundPack = createSignal<SoundPack>(editable(emptySoundPack()));
 	#palette = createSignal<Palette>(EMPTY_PALETTE);
 	#appTheme = createSignal<AppTheme>('dark');
 	#platform: PhonePlatform = 'ios';
@@ -177,6 +193,15 @@ export class Studio {
 
 	set emojiPack(pack: EmojiPack) {
 		this.#emojiPack[1](editable(pack));
+	}
+
+	/** The sound pack, a store like `theme`. */
+	get soundPack(): SoundPack {
+		return this.#soundPack[0]();
+	}
+
+	set soundPack(pack: SoundPack) {
+		this.#soundPack[1](editable(pack));
 	}
 
 	get appTheme(): AppTheme {
@@ -365,6 +390,10 @@ export class Studio {
 			return this.iconPack;
 		}
 
+		if (kind === 'sound-pack') {
+			return this.soundPack;
+		}
+
 		return kind === 'font-pack' ? this.fontPack : this.emojiPack;
 	}
 
@@ -391,6 +420,10 @@ export class Studio {
 			return packed(iconPackFiles(this.iconPack));
 		}
 
+		if (kind === 'sound-pack') {
+			return packed(soundPackFiles(this.soundPack));
+		}
+
 		return packed(
 			kind === 'font-pack' ? fontPackFiles(this.fontPack) : emojiPackFiles(this.emojiPack),
 		);
@@ -410,6 +443,10 @@ export class Studio {
 			this.iconPack = content ? iconPackFrom(content.source, content.files) : emptyIconPack();
 		} else if (kind === 'font-pack') {
 			this.fontPack = content ? fontPackFrom(content.source, content.files) : emptyFontPack();
+		} else if (kind === 'sound-pack') {
+			this.soundPack = content
+				? soundPackFrom(content.source, content.files)
+				: emptySoundPack();
 		} else {
 			this.emojiPack = content
 				? emojiPackFrom(content.source, content.files)
@@ -424,6 +461,10 @@ export class Studio {
 
 		if (kind === 'icon-pack') {
 			return packed(iconPackFiles(emptyIconPack()));
+		}
+
+		if (kind === 'sound-pack') {
+			return packed(soundPackFiles(emptySoundPack()));
 		}
 
 		return packed(

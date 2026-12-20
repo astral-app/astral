@@ -47,6 +47,7 @@ fn addons() -> Vec<(AddonKind, String, PathBuf)> {
         ("icon-packs", AddonKind::Pack),
         ("font-packs", AddonKind::Pack),
         ("emoji-packs", AddonKind::Pack),
+        ("sound-packs", AddonKind::Pack),
     ] {
         for folder in folders(directory) {
             let manifest = folder.join("manifest.toml");

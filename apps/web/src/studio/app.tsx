@@ -29,6 +29,7 @@ import { EmojiPackBuilder } from './builders/emoji-pack-builder';
 import { AssetsDialog } from './discord-assets/assets-dialog';
 import { takeReturnedToken } from './publish/github-sign-in';
 import { FontPackBuilder } from './builders/font-pack-builder';
+import { SoundPackBuilder } from './builders/sound-pack-builder';
 import { IconPackBuilder } from './builders/icon-pack-builder';
 import { HistoryDialog } from './workspace/history-dialog';
 import { PublishDialog } from './publish/publish-dialog';
@@ -644,6 +645,11 @@ export function StudioApp() {
 							<Match when={studio.mode === 'emoji-pack'}>
 								<div class='pane builder'>
 									<EmojiPackBuilder pack={studio.emojiPack} />
+								</div>
+							</Match>
+							<Match when={studio.mode === 'sound-pack'}>
+								<div class='pane builder'>
+									<SoundPackBuilder pack={studio.soundPack} />
 								</div>
 							</Match>
 						</Switch>

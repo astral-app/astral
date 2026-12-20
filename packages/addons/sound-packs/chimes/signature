@@ -1,0 +1,17 @@
+signature = "GAm63/MA26DiJhD6gHj9sYnHTyXzxYtFnfmttGX56NRsUDCDwZ0yKwsKlZqaEs19xSbOk8Bop3Lk8LTrNG99Cw=="
+
+[files]
+"manifest.toml" = "865b0f5211069f9b1953860f49ae829d311ba20a4bc2bb2d426c55117eb6401d"
+"sounds/deafen.m4a" = "4543ad8ed168767ae6d2382f02961a4a373215b0f1940dca8d41270a0d05f83b"
+"sounds/disconnect.m4a" = "dd5c0591c850d5e56c503875826cec45d8760047243bb8a0c50940931ccb05ce"
+"sounds/message1.m4a" = "e467c31726be79149bf3d1bfdc6e5ee13f20e18d361f144a691c48d00a76f7be"
+"sounds/mute.m4a" = "667c8d631f97f64d7539393d90adba21e43836e17ff9c71ce8eb35f02f12966b"
+"sounds/ptt_start.m4a" = "da4b5c54bb1ead7863dac36441438cd92603b7f83d98f8385055a3bac77d3563"
+"sounds/ptt_stop.m4a" = "0d50a05b95c8ccd733472a598497b06a067d202f2889a9774b7a9e6530a370e7"
+"sounds/stream_ended.m4a" = "18a485bd0470c4884a16eb6cad5becaa797f251838c02ac8521a162888da36c2"
+"sounds/stream_started.m4a" = "fddb6ad33a9e3eb2b503750edc7138528cd9e18338198e01c379ed1c8973c088"
+"sounds/undeafen.m4a" = "eca6d46eb24c8720ebd648ad366e0cd12a217d14d8d31d3952348e5d20cb1a16"
+"sounds/unmute.m4a" = "e2f73b8b9cf475d87fee2f4646c3160b7901fbddf9793241f27c852843974daa"
+"sounds/user_join.m4a" = "6a164ebed075706fbc0e6cabb71524dfef000187a3dede118e67a638fa37b132"
+"sounds/user_leave.m4a" = "0ed21edefda7c4b709327277a3917aba58b6f490c9064c03043956c50b9fb5fc"
+"sounds/user_moved.m4a" = "9317deb587dd6b3f9c7c97f9cd8732afdd2cd3973cfd4964d3d5262bdf720ac6"

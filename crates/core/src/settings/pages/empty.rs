@@ -17,6 +17,7 @@ pub(super) fn noun(kind: &str) -> String {
         "icon-pack" | "icons" => "ASTRAL_ICONS_NOUN",
         "emoji-pack" | "emoji" => "ASTRAL_EMOJI_NOUN",
         "font-pack" | "fonts" => "ASTRAL_FONTS_NOUN",
+        "sound-pack" | "sounds" => "ASTRAL_SOUNDS_NOUN",
         _ => "ASTRAL_PLUGINS_NOUN",
     })
     .into()

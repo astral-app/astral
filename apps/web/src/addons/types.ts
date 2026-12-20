@@ -1,5 +1,11 @@
 // The shape of `virtual:astral-addons`, built by build/addons.ts from the catalog and git history.
-export type AddonKind = 'plugin' | 'theme' | 'icon-pack' | 'emoji-pack' | 'font-pack';
+export type AddonKind =
+	| 'plugin'
+	| 'theme'
+	| 'icon-pack'
+	| 'emoji-pack'
+	| 'font-pack'
+	| 'sound-pack';
 
 export type Change = {
 	type: 'added' | 'fixed' | 'improved' | 'changed';
@@ -46,4 +52,5 @@ export type Addon = {
 	iconPack?: { count: number; icons: { name: string; src: string }[] };
 	emojiPack?: { count: number; animatedCount: number; samples: string[] };
 	fontPack?: { faces: [string, string][] };
+	soundPack?: { sounds: { name: string; src: string }[] };
 };

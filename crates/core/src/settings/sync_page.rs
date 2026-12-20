@@ -13,12 +13,13 @@ use crate::support::translations::{tr, tr_with};
 pub const ROUTE: &str = "sync";
 const LISTED_IDS: usize = 3;
 
-const KIND_ROWS: [(&str, &str, &str); 5] = [
+const KIND_ROWS: [(&str, &str, &str); 6] = [
     ("plugins", "ASTRAL_PLUGINS", "PuzzlePieceIcon"),
     ("themes", "ASTRAL_THEMES", "PaintPaletteIcon"),
     ("icon-packs", "ASTRAL_ICON_PACKS", "ImageIcon"),
     ("emoji-packs", "ASTRAL_EMOJI_PACKS", "ReactionIcon"),
     ("font-packs", "ASTRAL_FONTS", "LettersIcon"),
+    ("sound-packs", "ASTRAL_SOUNDS", "MusicIcon"),
 ];
 
 const MODES: [(Mode, &str, &str, &str); 3] = [

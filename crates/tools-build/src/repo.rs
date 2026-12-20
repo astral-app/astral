@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 
-pub const PACK_KINDS: [&str; 3] = ["icon-packs", "emoji-packs", "font-packs"];
+pub const PACK_KINDS: [&str; 4] = ["icon-packs", "emoji-packs", "font-packs", "sound-packs"];
 pub const CATALOG: &str = "packages/catalog/index.toml";
 
 pub fn root() -> Result<PathBuf, String> {
