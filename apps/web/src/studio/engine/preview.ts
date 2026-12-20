@@ -230,6 +230,15 @@ export function uiAudit(source: string, ui: AuditedUi[]): Promise<Problem[]> {
 	return tool<Problem[]>('ui_audit', JSON.stringify({ source, ui }));
 }
 
+/**
+ * The tree as core shows it: each navigator cut to the screens it shows, hidden nodes marked and text split into runs.
+ * @param tree The node tree.
+ * @returns The shown tree, whose child-index paths are the ones Yoga's frames name.
+ */
+export function phoenixShown(tree: PhoenixNode): Promise<PhoenixNode> {
+	return tool<PhoenixNode>('phoenix_shown', JSON.stringify(tree));
+}
+
 export type PhoenixStyles = Record<string, string>;
 
 /**
