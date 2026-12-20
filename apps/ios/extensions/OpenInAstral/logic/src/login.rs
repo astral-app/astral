@@ -48,3 +48,38 @@ pub fn handoff(token: &str, key: &str) -> Option<String> {
         form_encode(RETURN_TO)
     ))
 }
+
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Status {
+    pub message: &'static str,
+    pub returns: bool,
+}
+
+pub fn status(event: &str) -> Option<Status> {
+    let (message, returns) = match event {
+        "waiting" => ("status_waiting", false),
+        "timed_out" => ("status_timed_out", false),
+        "returning" => ("status_returning", true),
+        "ready" => ("status_ready", true),
+        "handoff-failed" => ("status_retrying", false),
+        _ => return None,
+    };
+
+    Some(Status { message, returns })
+}
+
+#[cfg(test)]
+mod status_tests {
+    use super::*;
+
+    #[test]
+    fn only_a_finished_handoff_offers_the_way_back() {
+        assert_eq!(status("ready").map(|status| status.returns), Some(true));
+        assert_eq!(status("waiting").map(|status| status.returns), Some(false));
+    }
+
+    #[test]
+    fn stages_without_a_message_stay_quiet() {
+        assert_eq!(status("reader-loaded"), None);
+    }
+}

@@ -10,6 +10,11 @@ export type PageAction = {
 	banner: boolean;
 };
 
+export type LoginStatus = {
+	message: string;
+	returns: boolean;
+};
+
 export type LogicRequest =
 	| { op: 'links'; urls: string[] }
 	| { op: 'page'; url: string; signing_in: boolean }
@@ -18,6 +23,7 @@ export type LogicRequest =
 	| { op: 'restore_login'; stored: string; now: number }
 	| { op: 'login_remaining'; created_at: number; now: number }
 	| { op: 'handoff'; token: string; key: string }
+	| { op: 'login_status'; event: string }
 	| { op: 'popup_change'; id: string; value: boolean; show_banner: boolean; instant_open: boolean };
 
 export type LogicMessage = { logic: LogicRequest };

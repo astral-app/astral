@@ -1,4 +1,4 @@
-import { ask, type LoginSession, type PageAction } from './messages';
+import { ask, type LoginSession, type LoginStatus, type PageAction } from './messages';
 
 const LOGIN_STORAGE_KEY = 'browserLogin';
 const RETURN_FALLBACK_DELAY = 1500;
@@ -41,7 +41,7 @@ async function expireLogin() {
 		if (browserLogin?.state !== state) return;
 		clearLogin();
 		loginCallback = null;
-		setLoginStatus('Sign-in timed out. Start passkey sign-in again.');
+		void showLoginStatus('timed_out');
 	}, delay);
 }
 
@@ -130,7 +130,7 @@ function renderLoginStatus() {
 		marginTop: '10px',
 		padding: '9px 14px'
 	});
-	button.textContent = 'RETURN TO ASTRAL';
+	button.textContent = browser.i18n.getMessage('return_button');
 	button.addEventListener('click', event => {
 		event.preventDefault();
 		action();
@@ -138,14 +138,16 @@ function renderLoginStatus() {
 	panel.appendChild(button);
 }
 
-function setLoginStatus(message: string, action: (() => void) | null = null) {
-	loginStatus = message;
-	loginStatusAction = action;
-	renderLoginStatus();
-}
-
 function openLoginCallback() {
 	if (loginCallback) window.location.assign(loginCallback);
+}
+
+async function showLoginStatus(event: string) {
+	const status = await ask<LoginStatus | null>({ op: 'login_status', event });
+	if (!status) return;
+	loginStatus = browser.i18n.getMessage(status.message);
+	loginStatusAction = status.returns ? openLoginCallback : null;
+	renderLoginStatus();
 }
 
 async function handleHandoff(token: string, key: string) {
@@ -155,12 +157,12 @@ async function handleHandoff(token: string, key: string) {
 	browserLogin.returning = true;
 	window.addEventListener('pagehide', clearLogin, { once: true });
 	loginCallback = callback;
-	setLoginStatus('Returning to astral…', openLoginCallback);
+	void showLoginStatus('returning');
 	openLoginCallback();
 	setTimeout(() => {
 		if (browserLogin && loginCallback) {
 			browserLogin.returning = false;
-			setLoginStatus('Login is ready. Tap below to return to astral.', openLoginCallback);
+			void showLoginStatus('ready');
 		}
 	}, RETURN_FALLBACK_DELAY);
 }
@@ -172,7 +174,7 @@ window.addEventListener('message', event => {
 	const stage = data.browserLoginStage;
 	if (typeof stage === 'string') {
 		reportStage(stage);
-		if (stage === 'handoff-failed') setLoginStatus('Could not prepare the astral login handoff. Retrying…');
+		void showLoginStatus(stage);
 	}
 	const token = data.browserLoginHandoffToken;
 	const key = data.browserLoginHandoffKey;
@@ -201,13 +203,17 @@ function showBanner(open: string) {
 				<div class="brand-mark" aria-hidden="true">✦</div>
 				<div class="text-wrapper">
 					<div class="title">astral</div>
-					<div class="subtitle">Open in the Discord app</div>
+					<div class="subtitle"></div>
 				</div>
 			</div>
-			<button class="openInAstralButton">OPEN</button>
+			<button class="openInAstralButton"></button>
 		</div>
 	`);
-	document.querySelector('#astralBanner .openInAstralButton')?.addEventListener('click', event => {
+	const subtitle = document.querySelector('#astralBanner .subtitle');
+	if (subtitle) subtitle.textContent = browser.i18n.getMessage('banner_subtitle');
+	const openButton = document.querySelector('#astralBanner .openInAstralButton');
+	if (openButton) openButton.textContent = browser.i18n.getMessage('banner_open');
+	openButton?.addEventListener('click', event => {
 		event.preventDefault();
 		window.location.href = open;
 	});
@@ -279,7 +285,7 @@ async function start() {
 	if (!browserLogin) await restoreLogin();
 	if (browserLogin) {
 		void expireLogin();
-		setLoginStatus('Waiting for the Discord sign-in…');
+		void showLoginStatus('waiting');
 		injectTokenReader();
 	}
 	await checkUrl();
