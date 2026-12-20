@@ -104,7 +104,7 @@ export function MatrixDialog(props: MatrixDialogProps) {
 		() => props.open,
 		(open) => (open ? start() : stop()),
 	);
-	onCleanup(stop);
+	onCleanup(() => queueMicrotask(stop));
 
 	function toggle(locale: string, on: boolean) {
 		const chosen = on ? [...locales(), locale] : locales().filter((entry) => entry !== locale);
