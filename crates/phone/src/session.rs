@@ -205,10 +205,10 @@ impl Phone {
     }
 
     fn press_identified(&mut self, press: &QueuedPress) {
-        let found = self
-            .shown
-            .tree()
-            .and_then(|tree| identified(&tree, &press.identifier, press.prefix, press.after));
+        let found = self.shown.tree().and_then(|tree| {
+            identified(&tree, &press.identifier, press.prefix, press.after)
+                .filter(|node| reads(&tree, *node, &press.label))
+        });
         let Some(node) = found else {
             self.missed = true;
             app::press_outcome::performed(false);
@@ -412,6 +412,23 @@ pub(crate) fn identified(
     };
 
     i32::try_from(chosen["id"].as_i64()?).ok()
+}
+
+fn reads(tree: &Value, node: i32, label: &str) -> bool {
+    if label.is_empty() {
+        return true;
+    }
+
+    let mut nodes = Vec::new();
+    in_screen_order(tree, false, &mut nodes);
+
+    nodes.iter().any(|shown| {
+        shown.node["id"].as_i64() == Some(i64::from(node))
+            && shown.node["props"]["accessibilityLabel"]
+                .as_str()
+                .map(str::trim)
+                == Some(label)
+    })
 }
 
 fn owned(value: &Value) -> Option<String> {

@@ -547,6 +547,34 @@ pub fn insert_composer_text(env: &mut JNIEnv, text: String, replace: bool) -> Re
     Ok(true)
 }
 
+fn view_label(env: &mut JNIEnv, view: &JObject) -> Option<String> {
+    java::attempt(env, |env| {
+        let description = env
+            .call_method(
+                view,
+                "getContentDescription",
+                "()Ljava/lang/CharSequence;",
+                &[],
+            )?
+            .l()?;
+
+        if description.is_null() {
+            return Ok(None);
+        }
+
+        let text = env
+            .call_method(&description, "toString", "()Ljava/lang/String;", &[])?
+            .l()?;
+
+        java::text(env, &text).map(Some)
+    })
+    .flatten()
+}
+
+fn reads(env: &mut JNIEnv, view: &JObject, label: &str) -> bool {
+    label.is_empty() || view_label(env, view).is_some_and(|shown| shown.trim() == label)
+}
+
 fn view_identifier(env: &mut JNIEnv, view: &JObject) -> Option<String> {
     java::attempt(env, |env| {
         let info = env
@@ -671,7 +699,13 @@ fn screen_point(env: &mut JNIEnv, view: &JObject) -> Result<Located> {
     Ok((true, Some((f64::from(x), f64::from(y)))))
 }
 
-fn press(env: &mut JNIEnv, identifier: &str, prefix: bool, after: i64) -> Result<Located> {
+fn press(
+    env: &mut JNIEnv,
+    identifier: &str,
+    prefix: bool,
+    after: i64,
+    label: &str,
+) -> Result<Located> {
     let Some(activity) = activities::main(env)? else {
         return Ok(NOTHING);
     };
@@ -690,6 +724,10 @@ fn press(env: &mut JNIEnv, identifier: &str, prefix: bool, after: i64) -> Result
         },
         None => view,
     };
+
+    if !reads(env, &target, label) {
+        return Ok(NOTHING);
+    }
 
     if astral_core::app::press_outcome::locating() {
         return screen_point(env, &target);
@@ -716,11 +754,18 @@ fn press(env: &mut JNIEnv, identifier: &str, prefix: bool, after: i64) -> Result
     Ok((clicked, None))
 }
 
-pub fn press_node(env: &mut JNIEnv, identifier: String, prefix: bool, after: i64) -> Result<bool> {
+pub fn press_node(
+    env: &mut JNIEnv,
+    identifier: String,
+    prefix: bool,
+    after: i64,
+    label: String,
+) -> Result<bool> {
     astral_core::app::press_outcome::queued();
     java::on_main(env, move |env| {
         let (matched, point) =
-            java::attempt(env, |env| press(env, &identifier, prefix, after)).unwrap_or(NOTHING);
+            java::attempt(env, |env| press(env, &identifier, prefix, after, &label))
+                .unwrap_or(NOTHING);
         astral_core::app::press_outcome::finished(matched, point);
 
         if !matched {

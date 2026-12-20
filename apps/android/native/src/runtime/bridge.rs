@@ -221,8 +221,15 @@ impl Bridge for JniBridge {
                 identifier,
                 prefix,
                 after,
+                label,
             } => self.flag_from(|env| {
-                crate::host::system_actions::press_node(env, identifier.to_owned(), prefix, after)
+                crate::host::system_actions::press_node(
+                    env,
+                    identifier.to_owned(),
+                    prefix,
+                    after,
+                    label.to_owned(),
+                )
             }),
             Request::InsertComposerText { text, replace } => self.flag_from(|env| {
                 crate::host::system_actions::insert_composer_text(env, text.to_owned(), replace)

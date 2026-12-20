@@ -626,6 +626,7 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
             identifier: arguments.text(0),
             prefix: arguments.flag(1),
             after: arguments.number(2) as i64,
+            label: arguments.text(3),
         })),
         Method::RenderImage => render_image(arguments.at(0)),
         Method::PickFile => {

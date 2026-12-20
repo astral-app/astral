@@ -296,10 +296,21 @@ fn screen_point(window: &AnyObject, view: &AnyObject) -> Option<(f64, f64)> {
     (inside && (reached || row)).then_some((point.x, point.y))
 }
 
+fn reads(view: &AnyObject, label: &str) -> bool {
+    if label.is_empty() {
+        return true;
+    }
+
+    let shown: Option<Retained<NSString>> = unsafe { msg_send![view, accessibilityLabel] };
+
+    shown.is_some_and(|shown| shown.to_string().trim() == label)
+}
+
 pub(super) fn press_identified_view(
     identifier: &str,
     prefix: bool,
     after: usize,
+    label: &str,
 ) -> (bool, Option<(f64, f64)>) {
     for window in scene_windows().iter().rev() {
         let Some(view) = identified_view(window, identifier, prefix) else {
@@ -311,7 +322,7 @@ pub(super) fn press_identified_view(
         } else {
             Some(view)
         };
-        let Some(view) = target else {
+        let Some(view) = target.filter(|view| reads(view, label)) else {
             return (false, None);
         };
 

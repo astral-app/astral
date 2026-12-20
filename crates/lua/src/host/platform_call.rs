@@ -332,6 +332,7 @@ pub enum Call<'a> {
         wanted: &'a str,
         prefix: bool,
         after: f64,
+        label: &'a str,
     },
     OpenUrl {
         url: &'a str,
@@ -555,7 +556,8 @@ impl Call<'_> {
                 wanted,
                 prefix,
                 after,
-            } => json!([wanted, prefix, after]),
+                label,
+            } => json!([wanted, prefix, after, label]),
             Self::OpenUrl { url } => json!([url]),
             Self::SetAudioRate { rate } => json!([rate]),
             Self::KeepAwake { on } | Self::KeepAlive { on } | Self::PrivacyScreen { on } => {

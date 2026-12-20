@@ -83,6 +83,7 @@ pub enum Request<'a> {
         identifier: &'a str,
         prefix: bool,
         after: i64,
+        label: &'a str,
     },
     InsertComposerText {
         text: &'a str,
