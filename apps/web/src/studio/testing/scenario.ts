@@ -21,7 +21,7 @@ export type ScenarioStep = {
 
 export type StepOutcome = { step: string; passed: boolean; detail?: string; picture?: string };
 
-type ScreenNode = { props?: Record<string, JsonValue>; children?: ScreenNode[] };
+export type ScreenNode = { props?: Record<string, JsonValue>; children?: ScreenNode[] };
 
 const DEFAULT_WAIT_SECONDS = 10;
 const POLL_MS = 200;
