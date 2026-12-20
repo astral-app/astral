@@ -203,6 +203,23 @@ export function phoenixPreview(kind: PreviewKind, spec: JsonValue): Promise<Phoe
 
 export type AuditedUi = { kind: 'sheet' | 'toast'; spec: unknown };
 
+export type SmallTarget = { path: string; label: string; width: number; height: number };
+
+/**
+ * The tappable nodes on a laid-out screen smaller than a finger needs.
+ * @param tree The screen's tree.
+ * @param frames Its frames, by child-index path.
+ * @param minimum The smallest side allowed: 44 on iOS, 48 on Android.
+ * @returns The buttons that are too small.
+ */
+export function touchTargets(
+	tree: PhoenixNode,
+	frames: PhoenixFrames,
+	minimum: number,
+): Promise<SmallTarget[]> {
+	return tool<SmallTarget[]>('touch_targets', JSON.stringify({ tree, frames, minimum }));
+}
+
 /**
  * Checks the sheets and toasts a run opened for unlabelled press targets and low-contrast custom colours.
  * @param source The plugin source, to place each problem on the line of its action or colour.

@@ -2,6 +2,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/solid/popover';
 import { SHAPES } from './phone-size';
 import { For, Show, createMemo, createSignal } from 'solid-js';
 import { NETWORK_PROFILES } from './engine/network-profiles';
+import { SweepDialog } from './sim/sweep-dialog';
+import { TEXT_SIZES, setTextScale, textScale } from './sim/text-scale';
 
 import type { NetworkMode, Session } from './session';
 
@@ -50,6 +52,7 @@ function localInput(ms: number): string {
 export function Conditions(props: { session: Session; plugin: boolean }) {
 	const [open, setOpen] = createSignal(false);
 	const [roles, setRoles] = createSignal<{ id: string; name: string }[]>([]);
+	const [sweepOpen, setSweepOpen] = createSignal(false);
 
 	function opened(next: boolean) {
 		setOpen(next);
@@ -67,6 +70,7 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 			Number(phoneClock().offset + phoneClock().skipped !== 0) +
 			Number(props.session.network !== 'online') +
 			Number(screenDirection() === 'rtl') +
+			Number(textScale() !== 1) +
 			Number(props.session.control.chaos !== null) +
 			Number(props.session.control.viewingAs !== null) +
 			Number(props.session.shape !== 'portrait') +
@@ -147,6 +151,36 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 						</For>
 					</select>
 				</label>
+				<label class='conditions-row'>
+					Text size
+					<select
+						class='pg-input'
+						value={String(textScale())}
+						onChange={(event) => setTextScale(Number(event.currentTarget.value) || 1)}
+					>
+						<For each={TEXT_SIZES}>
+							{(size) => (
+								<option value={String(size.scale)}>
+									{size.label} ({Math.round(size.scale * 100)}%)
+								</option>
+							)}
+						</For>
+					</select>
+				</label>
+				<button
+					type='button'
+					data-variant='secondary'
+					data-size='sm'
+					title='Shows this screen in long languages, right to left and at large text sizes'
+					onClick={() => setSweepOpen(true)}
+				>
+					Sweep languages and sizes
+				</button>
+				<SweepDialog
+					session={props.session}
+					open={sweepOpen()}
+					onOpenChange={setSweepOpen}
+				/>
 				<label class='conditions-row'>
 					Time zone
 					<select

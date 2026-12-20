@@ -3,6 +3,7 @@ pub mod draw;
 mod gravity;
 mod presentation;
 pub mod space;
+pub mod targets;
 mod yoga;
 
 use std::collections::{BTreeMap, HashMap};

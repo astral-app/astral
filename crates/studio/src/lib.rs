@@ -608,6 +608,22 @@ fn ui_audit(input: &str) -> Result<Value, String> {
 }
 
 #[cfg(feature = "preview")]
+#[derive(serde::Deserialize)]
+struct TouchTargetsRequest {
+    tree: astral_layout::Tree,
+    frames: std::collections::BTreeMap<String, astral_layout::Frame>,
+    minimum: f32,
+}
+
+#[cfg(feature = "preview")]
+fn touch_targets(input: &str) -> Result<Value, String> {
+    let request: TouchTargetsRequest = read(input)?;
+    let found =
+        astral_layout::targets::small_targets(&request.tree, &request.frames, request.minimum);
+    serde_json::to_value(found).map_err(|error| error.to_string())
+}
+
+#[cfg(feature = "preview")]
 fn phoenix_preview(input: &str) -> Result<Value, String> {
     let request: PreviewRequest = read(input)?;
     let node = astral_core::app::phoenix_preview::node(&request.kind, &request.spec)?;
@@ -867,6 +883,8 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
         "phoenix_preview" => phoenix_preview(input),
         #[cfg(feature = "preview")]
         "ui_audit" => ui_audit(input),
+        #[cfg(feature = "preview")]
+        "touch_targets" => touch_targets(input),
         #[cfg(feature = "preview")]
         "phoenix_sheet" => {
             read::<Value>(input).map(|spec| astral_core::app::phoenix_preview::sheet_json(&spec))
