@@ -153,7 +153,7 @@ fn copy_built(built: &std::path::Path, output: &std::path::Path) -> Result<(), S
             .map_err(|error| format!("Failed to create {}: {error}", parent.display()))?;
     }
 
-    crate::shrink_wasm::shrink(built, output)?;
+    crate::wasm_artifact::copy(built, output)?;
     println!("wrote {}", repo::relative(output));
 
     Ok(())
