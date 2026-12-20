@@ -174,7 +174,7 @@ local lazy_namespaces
 
 setmetatable(astral, {
 	__index = fn(namespace, name)
-		local build = lazy_namespaces[name]
+		local build = lazy_namespaces and lazy_namespaces[name]
 		if build then
 			local built = build()
 			rawset(namespace, name, built)
