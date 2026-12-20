@@ -34,6 +34,7 @@ astral = {
 		message = |channel, message| -> { id = message, channel_id = channel, author = { bot = true } },
 	},
 }
+rawset(astral, "cache", nil)
 dofile(arg[1])
 
 local Color, Pill, Permission = astral.Color, astral.Pill, astral.Permission
