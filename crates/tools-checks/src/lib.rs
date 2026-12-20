@@ -32,6 +32,8 @@ pub mod pluto;
 pub mod previous_versions;
 pub mod sdk_wit;
 pub mod site_addons;
+pub mod site_release;
+pub mod site_studio;
 pub mod studio_screens;
 pub use astral_tools_build::releases;
 pub mod rust_magic;
