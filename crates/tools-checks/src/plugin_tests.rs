@@ -1,5 +1,5 @@
 use core::ffi::c_int;
-use std::ffi::CString;
+use std::ffi::{CStr, CString};
 use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -203,6 +203,16 @@ unsafe fn push_native(state: *mut LuaState) {
 }
 
 pub fn run_test(folder: &Path, test: &Path, main: &Path, platform: &str) -> Result<(), String> {
+    run_harness(folder, test, main, platform, None).map(|_| ())
+}
+
+fn run_harness(
+    folder: &Path,
+    test: &Path,
+    main: &Path,
+    platform: &str,
+    result_global: Option<&CStr>,
+) -> Result<Option<String>, String> {
     let state = unsafe { lua::luaL_newstate() };
 
     if state.is_null() {
@@ -242,7 +252,10 @@ pub fn run_test(folder: &Path, test: &Path, main: &Path, platform: &str) -> Resu
     };
 
     let result = if status == lua::OK {
-        Ok(())
+        Ok(result_global.and_then(|name| unsafe {
+            lua::lua_getglobal(state, name.as_ptr());
+            lua::to_bytes(state, -1).map(|bytes| String::from_utf8_lossy(bytes).into_owned())
+        }))
     } else {
         let message = unsafe { lua::to_bytes(state, -1) }.unwrap_or(b"unknown error");
         Err(String::from_utf8_lossy(message).into_owned())
@@ -274,6 +287,143 @@ fn test_platforms(main: &Path) -> Vec<&'static str> {
     }
 }
 
+const REPLAY_DRIVER: &str = include_str!("../../tools/support/replay-driver.lua");
+const UPDATE_REPLAYS: &str = "ASTRAL_UPDATE_REPLAYS";
+
+fn lua_literal(value: &serde_json::Value) -> String {
+    match value {
+        serde_json::Value::Null => "nil".into(),
+        serde_json::Value::Bool(flag) => flag.to_string(),
+        serde_json::Value::Number(number) => number.to_string(),
+        serde_json::Value::String(text) => format!("{text:?}"),
+        serde_json::Value::Array(items) => format!(
+            "{{{}}}",
+            items.iter().map(lua_literal).collect::<Vec<_>>().join(", ")
+        ),
+        serde_json::Value::Object(fields) => format!(
+            "{{{}}}",
+            fields
+                .iter()
+                .map(|(key, value)| format!("[{key:?}] = {}", lua_literal(value)))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    }
+}
+
+pub fn replay_cases(folder: &Path) -> Vec<PathBuf> {
+    let mut cases: Vec<PathBuf> = std::fs::read_dir(folder.join("tests").join("replay"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "toml")
+        })
+        .collect();
+    cases.sort();
+    cases
+}
+
+pub fn replay(folder: &Path, case: &Path, main: &Path, platform: &str) -> Result<String, String> {
+    let text = std::fs::read_to_string(case)
+        .map_err(|error| format!("Failed to read {}: {error}", case.display()))?;
+    let parsed: toml::Table =
+        toml::from_str(&text).map_err(|error| format!("{}: {error}", case.display()))?;
+    let events = serde_json::to_value(
+        parsed
+            .get("event")
+            .cloned()
+            .unwrap_or(toml::Value::Array(Vec::new())),
+    )
+    .map_err(|error| error.to_string())?;
+    let name = case.file_stem().unwrap_or_default().to_string_lossy();
+
+    replay_events(folder, &events, main, platform, &name)
+}
+
+pub fn load_replay(folder: &Path, main: &Path, platform: &str) -> Result<(), String> {
+    let traced = replay_events(folder, &serde_json::json!([]), main, platform, "load")?;
+    let errors: Vec<&str> = traced
+        .lines()
+        .filter(|line| line.starts_with("error: "))
+        .collect();
+
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "loading under the replay recorder failed: {}",
+            errors.join("; ")
+        ))
+    }
+}
+
+fn replay_events(
+    folder: &Path,
+    events: &serde_json::Value,
+    main: &Path,
+    platform: &str,
+    name: &str,
+) -> Result<String, String> {
+    let driver = std::env::temp_dir().join(format!(
+        "astral-replay-{}-{}-{name}.lua",
+        std::process::id(),
+        folder.file_name().unwrap_or_default().to_string_lossy()
+    ));
+    std::fs::write(
+        &driver,
+        format!("EVENTS = {}\n{REPLAY_DRIVER}", lua_literal(events)),
+    )
+    .map_err(|error| format!("Failed to write the replay driver: {error}"))?;
+    let traced = run_harness(
+        folder,
+        &driver,
+        main,
+        platform,
+        Some(c"ASTRAL_REPLAY_TRACE"),
+    );
+    let _ = std::fs::remove_file(&driver);
+
+    traced?.ok_or_else(|| "the replay left no trace".into())
+}
+
+fn check_replay(folder: &Path, case: &Path, main: &Path, platform: &str) -> Result<(), String> {
+    let actual = replay(folder, case, main, platform)?;
+    let expected_path = case.with_extension("expected");
+
+    if std::env::var_os(UPDATE_REPLAYS).is_some() {
+        return std::fs::write(&expected_path, &actual)
+            .map_err(|error| format!("Failed to write {}: {error}", expected_path.display()));
+    }
+
+    let expected = std::fs::read_to_string(&expected_path).map_err(|_| {
+        format!(
+            "{} has no snapshot; run with {UPDATE_REPLAYS}=1 to record it",
+            case.display()
+        )
+    })?;
+
+    if actual == expected {
+        return Ok(());
+    }
+
+    let line = actual
+        .lines()
+        .zip(expected.lines())
+        .position(|(left, right)| left != right)
+        .unwrap_or_else(|| actual.lines().count().min(expected.lines().count()));
+
+    Err(format!(
+        "{} differs from its snapshot at line {}:\n  now:      {}\n  recorded: {}",
+        case.display(),
+        line + 1,
+        actual.lines().nth(line).unwrap_or("<end>"),
+        expected.lines().nth(line).unwrap_or("<end>")
+    ))
+}
+
 pub fn run_folder(folder: &Path) -> Result<usize, String> {
     let manifest = signing::read_manifest(folder)?;
     let main = folder.join(&manifest.main);
@@ -290,5 +440,17 @@ pub fn run_folder(folder: &Path) -> Result<usize, String> {
         }
     }
 
-    Ok(tests.len())
+    let cases = replay_cases(folder);
+
+    for case in &cases {
+        check_replay(
+            folder,
+            case,
+            &main,
+            astral_core::lua::platform_constants::current(),
+        )
+        .map_err(|error| format!("{}: {error}", manifest.id))?;
+    }
+
+    Ok(tests.len() + cases.len())
 }

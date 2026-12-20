@@ -65,6 +65,10 @@ packages/addons/plugins/<name>/tests/*.lua     run by astral test against a mock
 
 Plugin tests can state properties: `property.check(name, { generators }, fn(...) return holds end, { runs?, seed? })` feeds `fn` generated values (`property.integer(low, high)`, `property.text({ alphabet?, min?, max? })`, `property.one_of(list)`, `property.list(element, { min?, max? })`, `property.map(generator, transform)`), with a fixed seed so runs repeat. When `fn` returns false or errors, it shrinks the input and fails with the smallest case it finds, the run number and the seed. `split-large-messages-property-test.lua` is an example.
 
+Replays test a plugin without writing mocks. Each `tests/replay/<case>.toml` lists `[[event]]` entries with `on` (an `astral.Event` name such as `Gateway`) and a `payload` (for `Gateway`, `{ type = "MESSAGE_CREATE", data = { ... } }`). The test runner loads the plugin against a recording `astral`, sends each event to the handlers it registered with `astral.events.on`, their dispatch filters included, and writes every API call, return value and error to `<case>.expected`. A later run fails when the trace changes. `ASTRAL_UPDATE_REPLAYS=1` records the snapshot again. `i-love-spam/tests/replay` is an example. CI also loads every catalog plugin against the recorder and fails on errors while loading.
+
+A hot reload keeps the plugin's `astral.state` table. The new code finds it already filled, and `astral.on_reload = fn(previous) ... end` runs once with it, to move the old shape to the new one. Only values `astral.json` can encode are kept.
+
 `astral test` also starts every marketplace plugin in the real core host against a stand-in Phoenix (`astral stand-in [--plugin <folder>]`): a scripted gateway (READY, messages, edits, typing, presence, reactions, deletes), a message-history response and fake host modules. A plugin that fails to start or logs an error fails the run.
 
 `astral pluto update [--tag <tag>]` moves `vendor/pluto` to the newest Pluto release (or the tag given) and reruns every plugin test, the stand-in and the compile check against it; `--check` only reports whether a newer release is out.
