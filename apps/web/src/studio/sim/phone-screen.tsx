@@ -1,6 +1,7 @@
 import './discord-fonts.css';
 import './real-screen.css';
 import { rememberLayer } from './phone-layout';
+import { androidFling, flingTravel } from './android-fling';
 
 import { For, Show, createEffect, createSignal, flush, onCleanup } from 'solid-js';
 
@@ -243,7 +244,39 @@ export function PhoneScreen(props: PhoneScreenProps) {
 		return typeof value === 'number' ? value : fallback;
 	}
 
+	function glideAndroid(scroller: HTMLElement, axis: Axis, velocity: number) {
+		const { duration, distance } = androidFling(
+			Math.max(-MAX_FLING, Math.min(MAX_FLING, velocity)),
+		);
+		const start = axis === 'y' ? scroller.scrollTop : scroller.scrollLeft;
+		const began = performance.now();
+
+		function step(now: number) {
+			const size = axis === 'y' ? scroller.clientHeight : scroller.clientWidth;
+			const room = (axis === 'y' ? scroller.scrollHeight : scroller.scrollWidth) - size;
+			const progress = duration > 0 ? (now - began) / duration : 1;
+			const wanted = Math.min(room, Math.max(0, start - distance * flingTravel(progress)));
+
+			if (axis === 'y') {
+				scroller.scrollTop = wanted;
+			} else {
+				scroller.scrollLeft = wanted;
+			}
+
+			if (progress < 1 && wanted > 0 && wanted < room) {
+				fling = requestAnimationFrame(step);
+			}
+		}
+
+		fling = requestAnimationFrame(step);
+	}
+
 	function glide(scroller: HTMLElement, axis: Axis, velocity: number) {
+		if (props.platform === 'android') {
+			glideAndroid(scroller, axis, velocity);
+			return;
+		}
+
 		let speed = Math.max(-MAX_FLING, Math.min(MAX_FLING, velocity));
 		let previous = performance.now();
 
