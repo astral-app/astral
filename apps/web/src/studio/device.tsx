@@ -2,6 +2,7 @@ import { For, Show, createEffect, createSignal, onSettled } from 'solid-js';
 import { hudShown, setHudShown } from './sim/perf-hud';
 import { ThemeVersions } from './builders/theme-versions';
 import type { Version } from './workspace/history';
+import { CompareDialog } from './sim/compare-dialog';
 
 import { Segmented, Tooltip } from '~/ui';
 import { RestartIcon } from '~/ui/icons';
@@ -120,6 +121,7 @@ export const ICON_SCREENS = [...SCREENS, { value: 'icons', label: 'Icons' }];
  */
 export function Device(props: DeviceProps) {
 	const [room, setRoom] = createSignal<PhoneSize>();
+	const [compareOpen, setCompareOpen] = createSignal(false);
 	const scale = () => {
 		const { width, height } = frameSize(props.session.platform, props.session.shape);
 		const { width: roomWidth, height: roomHeight } = room() ?? { width, height };
@@ -241,6 +243,19 @@ export function Device(props: DeviceProps) {
 				>
 					Performance
 				</button>
+				<button
+					type='button'
+					class='pg-input device-coverage'
+					title='Lists what differs between the paired phone and the simulator'
+					onClick={() => setCompareOpen(true)}
+				>
+					Compare
+				</button>
+				<CompareDialog
+					session={props.session}
+					open={compareOpen()}
+					onOpenChange={setCompareOpen}
+				/>
 				<Show when={props.studio.mode === 'theme'}>
 					<ThemeVersions versions={props.versions} restore={props.restoreVersion} />
 				</Show>

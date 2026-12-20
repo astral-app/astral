@@ -1396,3 +1396,14 @@ button.console-row {
 .element-routes {
 	padding-left: 4px;
 }
+
+.compare-results h4 {
+	margin: 12px 0 4px;
+	font-size: 12px;
+}
+
+.compare-results ul {
+	margin: 0;
+	padding-left: 18px;
+	font-size: 12px;
+}
