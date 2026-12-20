@@ -56,8 +56,13 @@ jobs:
           due=false
           if [ -n "$BUILD" ] && [ "$BUILD" != "$pinned" ]; then
             title="pin: Discord $VERSION ($BUILD) is not supported"
-            known=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq 'length')
-            [ "$known" = "0" ] && due=true
+            filed=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json createdAt --jq 'map(.createdAt) | max // ""')
+            if [ -z "$filed" ]; then
+              due=true
+            else
+              changed=$(gh api "repos/$GITHUB_REPOSITORY/commits?sha=main&path=crates&since=$filed&per_page=1" --jq 'length')
+              [ "$changed" != "0" ] && due=true
+            fi
           fi
           echo "Pinned $pinned, newest ${BUILD:-unknown}, pin: $due" >> "$GITHUB_STEP_SUMMARY"
           echo "due=$due" >> "$GITHUB_OUTPUT"
@@ -144,7 +149,13 @@ jobs:
             printf 'artifact = "%s"\nversion = "%s"\nbuild = "%s"\n' "$ARTIFACT" "$short" "$BUILD" > "$PIN_FILE"
             git add "$PIN_FILE"
             git commit -m "chore(release): pin Discord $short ($BUILD) for releases"
-            git push "$remote" HEAD:main && exit 0
+            if git push "$remote" HEAD:main; then
+              title="pin: Discord $VERSION ($BUILD) is not supported"
+              for issue in $(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[].number'); do
+                gh issue close "$issue" --repo "$GITHUB_REPOSITORY" --comment "A later scan supports this build; pinned for releases in $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID."
+              done
+              exit 0
+            fi
             sleep "$attempt"
           done
           exit 1
