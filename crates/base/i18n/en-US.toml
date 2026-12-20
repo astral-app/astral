@@ -168,6 +168,7 @@ ASTRAL_PERMISSION_MESSAGES_LOCAL = "Shows local events and messages only you see
 ASTRAL_PERMISSION_NETWORK = "Makes HTTPS requests"
 ASTRAL_PERMISSION_NET_DISCORD = "Reads and changes Discord's own requests, without your token"
 ASTRAL_PERMISSION_STORAGE = "Keeps its own data on this device"
+ASTRAL_PERMISSION_STORAGE_LIMIT = "Up to {kb} KB"
 ASTRAL_PERMISSION_UI_CLIPBOARD = "Copies text to the system clipboard"
 ASTRAL_PERMISSION_UI_COMPOSER = "Reads and styles draft text in the message composer"
 ASTRAL_PERMISSION_UI_DIALOGS = "Shows dialogs and pickers"

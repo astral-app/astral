@@ -36,6 +36,8 @@ struct Parsed {
     authors: Vec<(String, String)>,
     permissions: Vec<String>,
     network_hosts: Vec<String>,
+    #[serde(default)]
+    storage_limit: Option<usize>,
     modules: Vec<(String, String, u64)>,
     shared_modules: Vec<String>,
     depends: Vec<(String, Option<String>)>,
@@ -122,6 +124,7 @@ fn snapshot(package: &Package, root: &Path) -> Option<Parsed> {
         authors: package.authors.clone(),
         permissions: package.permissions.clone(),
         network_hosts: package.network_hosts.clone(),
+        storage_limit: package.storage_limit,
         modules,
         shared_modules: package.shared_modules.clone(),
         depends: package
@@ -172,6 +175,7 @@ fn restore(parsed: Parsed, directory: &str, limits: Limits) -> Option<Package> {
         authors: parsed.authors,
         permissions: parsed.permissions,
         network_hosts: parsed.network_hosts,
+        storage_limit: parsed.storage_limit,
         modules: parsed
             .modules
             .into_iter()

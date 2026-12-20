@@ -105,6 +105,10 @@ impl Storage {
     }
 
     pub fn set(&self, plugin: &str, key: &str, value: &Value) -> c_int {
+        self.set_within(plugin, key, value, self.limit)
+    }
+
+    pub fn set_within(&self, plugin: &str, key: &str, value: &Value, limit: usize) -> c_int {
         if self.database.is_none() {
             return UNAVAILABLE;
         }
@@ -127,7 +131,9 @@ impl Storage {
         };
 
         self.with(FAILED, |database| {
-            if Self::bytes_except(database, plugin, key) + key.len() + stored.len() > self.limit {
+            if Self::bytes_except(database, plugin, key) + key.len() + stored.len()
+                > limit.min(self.limit)
+            {
                 return OVER_LIMIT;
             }
 

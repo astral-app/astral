@@ -147,6 +147,7 @@ pub struct Package {
     pub authors: Vec<(String, String)>,
     pub permissions: Vec<String>,
     pub network_hosts: Vec<String>,
+    pub storage_limit: Option<usize>,
     pub modules: BTreeMap<String, Module>,
     pub shared_modules: Vec<String>,
     pub depends: Vec<super::dependency::Dependency>,
@@ -539,6 +540,7 @@ fn parse(directory: &str, preferred: &[String], limits: Limits) -> Option<Packag
     permissions.dedup();
     package.permissions = permissions;
     package.network_hosts = network_hosts_of(&manifest);
+    package.storage_limit = storage_limit_of(&manifest);
     package.shared_modules = manifest
         .get("shared_modules")
         .and_then(toml::Value::as_array)
@@ -572,6 +574,14 @@ fn parse(directory: &str, preferred: &[String], limits: Limits) -> Option<Packag
     Some(package)
 }
 
+pub fn storage_limit_of(manifest: &toml::Table) -> Option<usize> {
+    let kilobytes = manifest.get("storage_kb")?.as_integer()?;
+    usize::try_from(kilobytes)
+        .ok()
+        .filter(|kilobytes| *kilobytes > 0)
+        .map(|kilobytes| kilobytes << 10)
+}
+
 fn header(package: &Package) -> Value {
     json!({
         "identifier": package.identifier,
@@ -586,6 +596,7 @@ fn header(package: &Package) -> Value {
         "authors": package.authors,
         "permissions": package.permissions,
         "networkHosts": package.network_hosts,
+        "storageKb": package.storage_limit.map(|limit| limit >> 10),
         "locale": package.locale,
         "strings": package.strings,
         "fallbackStrings": package.fallback_strings,
