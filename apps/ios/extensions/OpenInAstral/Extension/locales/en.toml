@@ -5,3 +5,35 @@ description = "The display name for the extension."
 [extension_description]
 message = "Open Discord links in astral."
 description = "Description of what the extension does."
+
+[banner_subtitle]
+message = "Open in the Discord app"
+description = "Subtitle of the banner shown on Discord web pages."
+
+[banner_open]
+message = "OPEN"
+description = "Button on the banner that opens the page in astral."
+
+[return_button]
+message = "RETURN TO ASTRAL"
+description = "Button that returns to astral after signing in."
+
+[status_waiting]
+message = "Waiting for the Discord sign-in…"
+description = "Shown while the user signs in to Discord in Safari."
+
+[status_timed_out]
+message = "Sign-in timed out. Start passkey sign-in again."
+description = "Shown when the sign-in took too long."
+
+[status_returning]
+message = "Returning to astral…"
+description = "Shown while Safari hands the login back to astral."
+
+[status_ready]
+message = "Login is ready. Tap below to return to astral."
+description = "Shown when Safari could not switch back to astral by itself."
+
+[status_retrying]
+message = "Could not prepare the astral login handoff. Retrying…"
+description = "Shown when creating the login handoff failed and is retried."

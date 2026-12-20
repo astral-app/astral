@@ -1,4 +1,12 @@
 {
+	"banner_open": {
+		"description": "Button on the banner that opens the page in astral.",
+		"message": "OPEN"
+	},
+	"banner_subtitle": {
+		"description": "Subtitle of the banner shown on Discord web pages.",
+		"message": "Open in the Discord app"
+	},
 	"extension_description": {
 		"description": "Description of what the extension does.",
 		"message": "Open Discord links in astral."
@@ -6,5 +14,29 @@
 	"extension_name": {
 		"description": "The display name for the extension.",
 		"message": "Open in astral"
+	},
+	"return_button": {
+		"description": "Button that returns to astral after signing in.",
+		"message": "RETURN TO ASTRAL"
+	},
+	"status_ready": {
+		"description": "Shown when Safari could not switch back to astral by itself.",
+		"message": "Login is ready. Tap below to return to astral."
+	},
+	"status_retrying": {
+		"description": "Shown when creating the login handoff failed and is retried.",
+		"message": "Could not prepare the astral login handoff. Retrying…"
+	},
+	"status_returning": {
+		"description": "Shown while Safari hands the login back to astral.",
+		"message": "Returning to astral…"
+	},
+	"status_timed_out": {
+		"description": "Shown when the sign-in took too long.",
+		"message": "Sign-in timed out. Start passkey sign-in again."
+	},
+	"status_waiting": {
+		"description": "Shown while the user signs in to Discord in Safari.",
+		"message": "Waiting for the Discord sign-in…"
 	}
 }

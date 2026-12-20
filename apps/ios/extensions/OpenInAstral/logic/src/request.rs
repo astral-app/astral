@@ -38,6 +38,9 @@ enum Request {
         token: String,
         key: String,
     },
+    LoginStatus {
+        event: String,
+    },
     PopupChange {
         id: String,
         value: bool,
@@ -64,6 +67,7 @@ fn answer(request: Request) -> Value {
         Request::RestoreLogin { stored, now } => json!(login::restore(&stored, now)),
         Request::LoginRemaining { created_at, now } => json!(login::remaining(created_at, now)),
         Request::Handoff { token, key } => json!(login::handoff(&token, &key)),
+        Request::LoginStatus { event } => json!(login::status(&event)),
         Request::PopupChange {
             id,
             value,
