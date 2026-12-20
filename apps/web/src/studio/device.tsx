@@ -1,4 +1,5 @@
 import { For, Show, createEffect, createSignal, onSettled } from 'solid-js';
+import { hudShown, setHudShown } from './sim/perf-hud';
 
 import { Segmented, Tooltip } from '~/ui';
 import { RestartIcon } from '~/ui/icons';
@@ -222,6 +223,15 @@ export function Device(props: DeviceProps) {
 					<option value='android'>Android</option>
 				</select>
 				<Conditions session={props.session} plugin={props.studio.mode === 'plugin'} />
+				<button
+					type='button'
+					class='pg-input device-coverage'
+					aria-pressed={hudShown() ? 'true' : 'false'}
+					title='Frame rate, frame times and how much each phone frame changes'
+					onClick={() => setHudShown(!hudShown())}
+				>
+					Performance
+				</button>
 				<Show when={props.studio.mode === 'theme'}>
 					<button
 						type='button'

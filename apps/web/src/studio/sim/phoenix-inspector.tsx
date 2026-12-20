@@ -10,6 +10,7 @@ import type { Why, WhyStep } from '~/studio/why';
 import { selectorCalls } from '~/studio/engine/tools';
 
 import { contrastNodes } from './contrast-outlines';
+import { flashedNodes } from './perf-hud';
 import { hookHints } from './hook-hints';
 import { inspecting } from './inspecting';
 import { WhyPanel } from './why-panel';
@@ -141,6 +142,7 @@ export function PhoenixInspector(props: {
 }) {
 	const [inspected, setInspected] = createSignal<Inspected | null>(null);
 	const [failing, setFailing] = createSignal<DOMRect[]>([]);
+	const [flashed, setFlashed] = createSignal<DOMRect[]>([]);
 	let root: HTMLDivElement | undefined;
 
 	createEffect(contrastNodes, (nodes) => {
@@ -154,6 +156,9 @@ export function PhoenixInspector(props: {
 		const timer = setInterval(refresh, OUTLINE_REFRESH_MS);
 
 		return () => clearInterval(timer);
+	});
+	createEffect(flashedNodes, (nodes) => {
+		setFlashed(outlinedFrames(root, nodes));
 	});
 	const pinned = () => inspected()?.steps !== null && inspected() !== null;
 
@@ -227,7 +232,12 @@ export function PhoenixInspector(props: {
 			{props.children}
 			<Portal>
 				<For each={failing()}>
-					{(frame) => <div class='phoenix-outline contrast-failure' style={outline(frame)} />}
+					{(frame) => (
+						<div class='phoenix-outline contrast-failure' style={outline(frame)} />
+					)}
+				</For>
+				<For each={flashed()}>
+					{(frame) => <div class='phoenix-outline update-flash' style={outline(frame)} />}
 				</For>
 			</Portal>
 			<Show when={inspected()}>
