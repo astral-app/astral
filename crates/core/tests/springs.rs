@@ -2,8 +2,8 @@ use astral_core::wire::format::{MAX_SPANS, Span, find_words, wire_scan};
 use astral_core::wire::out::Out;
 
 use astral_core::wire::springs::{
-    Channel, Refusal, Spring, animate, observe, program, reset, set_words, spring_words,
-    take_batch, trailer_of,
+    Channel, Refusal, Spring, animate, animate_from, observe, program, reset, set_words,
+    spring_words, take_batch, trailer_of,
 };
 
 use astral_core::wire::tag::Op;
@@ -159,5 +159,33 @@ fn animate_binds_a_plain_view_and_springs_it_after_phoenix_sends_a_program() {
     let mut wanted = vec![9, 9, opacity as u32, translate as u32];
     wanted.sort_unstable();
     assert_eq!(releases, wanted);
+
+    let mut entering = Out::batch();
+    entering.create(PLAIN + 1, b"view", 0);
+    let entering = bytes_of(entering);
+    observe(&entering, &scan(&entering), WORKLET);
+    assert_eq!(
+        animate_from(
+            PLAIN + 1,
+            &[(Channel::Opacity, 0.0), (Channel::Scale, 0.9)],
+            &[(Channel::Opacity, 1.0), (Channel::Scale, 1.0)],
+            Spring::PHOENIX
+        ),
+        Ok(())
+    );
+    let entered = bytes_of(take_batch(WORKLET).expect("an entrance batch"));
+    let entered_spans = scan(&entered);
+    let entrance = entered_spans
+        .iter()
+        .find(|span| span.op == Op::Update && span.id == PLAIN + 1)
+        .expect("the entrance update");
+    let entrance_words = find_words(&entered, entrance, WORKLET).expect("entrance words");
+    let (fade, grow) = (entrance_words[4] as i32, entrance_words[10] as i32);
+    let mut entrance_commands = Vec::new();
+    entrance_commands.extend(set_words(fade, 0.0));
+    entrance_commands.extend(set_words(grow, 0.9));
+    entrance_commands.extend(spring_words(fade, 1.0, Spring::PHOENIX));
+    entrance_commands.extend(spring_words(grow, 1.0, Spring::PHOENIX));
+    assert_eq!(shared_values(&entered, &entered_spans), entrance_commands);
     reset();
 }

@@ -143,6 +143,7 @@
 "astral.ui.copy" = "ui.clipboard"
 "astral.ui.copy_image" = "ui.clipboard"
 "astral.ui.dismiss" = "ui.navigate"
+"astral.ui.entrance" = "ui.patch"
 "astral.ui.focus_composer" = "ui.navigate"
 "astral.ui.haptic" = "ui.haptics"
 "astral.ui.haptic_pattern" = "ui.haptics"

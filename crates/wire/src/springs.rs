@@ -186,6 +186,7 @@ impl State {
     fn animate(
         &mut self,
         node: i32,
+        from: &[(Channel, f32)],
         targets: &[(Channel, f32)],
         spring: Spring,
     ) -> Result<(), Refusal> {
@@ -204,6 +205,11 @@ impl State {
             .get(&node)
             .map(|bound| bound.channels.clone())
             .unwrap_or_default();
+        let start = |channel: Channel| {
+            from.iter()
+                .find(|(known, _)| *known == channel)
+                .map_or(channel.rest(), |(_, value)| *value)
+        };
         let missing: Vec<Channel> = targets
             .iter()
             .map(|(channel, _)| *channel)
@@ -221,8 +227,17 @@ impl State {
                 return Err(Refusal::NoSlots);
             };
 
-            channels.push((channel, slot, channel.rest()));
-            self.commands.extend(set_words(slot, channel.rest()));
+            channels.push((channel, slot, start(channel)));
+            self.commands.extend(set_words(slot, start(channel)));
+        }
+
+        for (channel, value) in from {
+            if let Some(entry) = channels.iter_mut().find(|(known, ..)| known == channel)
+                && entry.2 != *value
+            {
+                entry.2 = *value;
+                self.commands.extend(set_words(entry.1, *value));
+            }
         }
 
         if rebind {
@@ -246,7 +261,16 @@ impl State {
 }
 
 pub fn animate(node: i32, targets: &[(Channel, f32)], spring: Spring) -> Result<(), Refusal> {
-    with_state(|state| state.animate(node, targets, spring))
+    animate_from(node, &[], targets, spring)
+}
+
+pub fn animate_from(
+    node: i32,
+    from: &[(Channel, f32)],
+    targets: &[(Channel, f32)],
+    spring: Spring,
+) -> Result<(), Refusal> {
+    with_state(|state| state.animate(node, from, targets, spring))
 }
 
 pub fn pending() -> bool {

@@ -3118,12 +3118,17 @@ pub fn animate(lua: &mut Lua) -> Outcome {
     lua.check_type(2, lua::TTABLE)?;
     let targets = animate_targets(lua, 2)?;
     let spring = animate_spring(lua, 3);
+    let from = if lua.is_table(4) {
+        animate_targets(lua, 4)?
+    } else {
+        Vec::new()
+    };
 
     if targets.is_empty() {
         return Err("astral.ui.animate: no properties to animate".to_owned());
     }
 
-    if let Err(refusal) = crate::wire::springs::animate(node, &targets, spring) {
+    if let Err(refusal) = crate::wire::springs::animate_from(node, &from, &targets, spring) {
         lua.push_bool(false);
         lua.push_str(refusal.message());
         return Ok(2);
