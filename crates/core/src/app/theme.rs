@@ -289,7 +289,7 @@ pub fn export_backup(current: &App) -> String {
     let themes = host::json_text(&list(current));
     let (plugins_pointer, plugins_length) = raw(&plugins);
     let (themes_pointer, themes_length) = raw(&themes);
-    take(unsafe {
+    let body = take(unsafe {
         crate::plugins::backup::astral_backup_export(
             current.settings_handle(),
             version,
@@ -299,10 +299,42 @@ pub fn export_backup(current: &App) -> String {
             themes_pointer,
             themes_length,
         )
-    })
+    });
+
+    signed_backup(current, body)
+}
+
+fn signed_backup(current: &App, body: String) -> String {
+    use crate::plugins::backup_signature::{sign, signing_key};
+
+    signing_key(std::path::Path::new(&current.state))
+        .and_then(|key| sign(&body, &key))
+        .unwrap_or(body)
+}
+
+fn backup_signature_problem(contents: &str) -> Option<String> {
+    use crate::plugins::backup_signature::{Checked, check};
+
+    match check(contents) {
+        Checked::Signed { .. } => None,
+        Checked::Unsigned => {
+            host::toast(
+                crate::support::translations::tr("ASTRAL_BACKUP_UNSIGNED"),
+                "",
+            );
+            None
+        }
+        Checked::Changed => {
+            Some(crate::support::translations::tr("ASTRAL_BACKUP_CHANGED").to_owned())
+        }
+    }
 }
 
 pub fn apply_backup(current: &App, contents: &str) -> Option<String> {
+    if let Some(problem) = backup_signature_problem(contents) {
+        return Some(problem);
+    }
+
     let plugins = lua_host::plugins_json();
     let plugin_text = host::json_text(&plugins);
     let themes = host::json_text(&list(current));

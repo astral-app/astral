@@ -370,7 +370,7 @@ Each plugin callback is a signpost interval (subsystem `app.astral`, category `p
 
 ## Backup
 
-Export settings writes `astral-backup.toml` (format 1) through the share sheet: astral's settings, each installed plugin's enabled state and settings, and the marketplace addons installed. Import settings reads one back from Files, applies it and reinstalls missing marketplace items from the catalog. `astral dev backup export|import` does the same over the development API.
+Export settings writes `astral-backup.toml` (format 1) through the share sheet: astral's settings, each installed plugin's enabled state and settings, and the marketplace addons installed. Import settings reads one back from Files, applies it and reinstalls missing marketplace items from the catalog. The file ends in a `[signature]` table, an Ed25519 signature with a key kept on the device: import refuses a file that was edited after export and warns before importing one with no signature. `astral dev backup export|import` does the same over the development API.
 
 ## Reports
 
