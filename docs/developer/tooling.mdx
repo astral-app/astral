@@ -33,7 +33,9 @@ Inside the repository the same commands are `cargo astral ...`.
 
 ## Language Server
 
-`packages/sdk/library/astral.lua` describes the whole API, and `astral-dev lsp` is a language server built from it. It:
+`packages/sdk/library/astral.lua` describes the whole API, and `astral-dev lsp` is a language server built from it.
+
+`packages/sdk/astral.wit` describes parts of that API once, as WIT interfaces: `astral.time`, `astral.storage` and `astral.storage.account` so far. `cargo astral sdk wit` writes their blocks in `astral.lua` from it, and the LSP, the type checks for unsigned plugins, the studio's autocomplete and the SDK reference all read the result. An interface named `a-b` fills `astral.a.b`, records become `---@class`, enums and variants become `---@alias`, and a resource with a `call` method becomes a `fun(...)` callback. Edit the WIT, never the generated block: `cargo astral lint` fails when the two differ, or when a function in a generated namespace is defined outside its block. It:
 
 - reports Pluto syntax errors from Pluto's own parser
 - flags `astral.*` calls the API lacks, and `function` where Pluto wants `fn`

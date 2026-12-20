@@ -233,6 +233,11 @@ pub fn rules() -> Vec<Rule> {
             |_, _| crate::lua_enums::sync_sdk(true),
         ),
         Rule::whole(
+            "sdk wit",
+            |path| path == "packages/sdk/astral.wit" || path == "packages/sdk/library/astral.lua",
+            |_, _| crate::sdk_wit::run(true),
+        ),
+        Rule::whole(
             "sdk phoenix props",
             |path| {
                 path == "packages/sdk/library/phoenix.lua"

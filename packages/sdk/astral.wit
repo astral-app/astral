@@ -1,0 +1,56 @@
+package astral:plugin@0.5.0;
+
+interface lua {
+	resource any;
+	resource table;
+}
+
+interface callbacks {
+	resource callback {
+		call: func();
+	}
+}
+
+interface time {
+	use callbacks.{callback};
+
+	record iso-options {
+		local-time: option<bool>,
+	}
+
+	/// Milliseconds since the Unix epoch.
+	now-ms: func() -> s64;
+	after: func(delay-ms: s64, callback: borrow<callback>) -> s64;
+	every: func(interval-ms: s64, callback: borrow<callback>) -> s64;
+	/// Runs callback once no plugin code has run for a quarter second, or at deadline_ms (default 5000) at the latest.
+	idle: func(callback: borrow<callback>, deadline-ms: option<s64>) -> s64;
+	/// Formats a time, or now, as "YYYY-MM-DD HH:MM UTC", or in the device's time zone without the suffix with `{ local_time = true }`.
+	iso: func(milliseconds: option<s64>, options: option<iso-options>) -> string;
+	cancel: func(timer: s64);
+}
+
+interface storage {
+	use lua.{table};
+
+	variant storage-value {
+		text(string),
+		number(f64),
+		flag(bool),
+		table(table),
+	}
+
+	get: func(key: string, fallback: option<storage-value>) -> option<storage-value>;
+	set: func(key: string, value: option<storage-value>);
+	remove: func(key: string);
+	keys: func() -> list<string>;
+}
+
+interface storage-account {
+	/// Reads a key stored for the signed-in account only, so each account keeps its own value. Errors before the first account signs in. API 0.5.0.
+	get: func(key: string, fallback: option<storage-value>) -> option<storage-value>;
+	/// Stores a value for the signed-in account only; it counts toward the plugin's storage limit. API 0.5.0.
+	set: func(key: string, value: option<storage-value>);
+	remove: func(key: string);
+	/// The keys stored for the signed-in account. `astral.storage.keys()` never lists them. API 0.5.0.
+	keys: func() -> list<string>;
+}
