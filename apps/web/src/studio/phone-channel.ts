@@ -308,6 +308,15 @@ export class PhoneChannel {
 		return new Response(JSON.stringify(reply.body), { status: reply.status });
 	}
 
+	/**
+	 * Opens another data channel on the same connection.
+	 * @param label The channel's label, which tells the phone what it carries.
+	 * @returns The channel.
+	 */
+	openChannel(label: string): RTCDataChannel {
+		return this.connection.createDataChannel(label, { ordered: true });
+	}
+
 	close() {
 		this.channel.close();
 		this.connection.close();

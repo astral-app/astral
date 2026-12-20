@@ -8,5 +8,6 @@ pub mod navigation_back;
 pub mod picture_in_picture;
 pub mod plugin_sheet;
 pub mod screen_geometry;
+pub mod screen_mirror;
 pub mod tooltips;
 pub mod window_controls;

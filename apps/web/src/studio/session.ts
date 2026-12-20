@@ -32,6 +32,7 @@ import { cell } from './cell';
 import { appendPluginLines, type DeviceLogEntry, type PhoneLine } from './device-log';
 import { openLogStream } from './log-stream';
 import { PhoneChannel } from './phone-channel';
+import { MIRROR_LABEL, PhoneMirror } from './phone-mirror';
 
 const LIVE_DELAY_MS = 350;
 const CORE_SYNC_MS = 400;
@@ -303,6 +304,17 @@ export class Session {
 		});
 		this.#phoneChannel.set(channel);
 		this.deviceNotice = 'The phone is paired over WebRTC.';
+	}
+
+	/**
+	 * Streams the paired phone's screen onto a canvas.
+	 * @param canvas The canvas to draw on.
+	 * @returns The mirror, or undefined when no phone is paired over WebRTC.
+	 */
+	openMirror(canvas: HTMLCanvasElement): PhoneMirror | undefined {
+		const channel = this.#phoneChannel.get();
+
+		return channel && new PhoneMirror(channel.openChannel(MIRROR_LABEL), canvas);
 	}
 
 	private bridge(path: string, init?: RequestInit): Promise<Response> {

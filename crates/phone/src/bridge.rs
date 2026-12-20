@@ -424,6 +424,8 @@ impl PhoneBridge {
             Request::WriteSecret { name, value } => self.write_secret(name, value),
             Request::Screen => text(&self.state().device.screen()),
             Request::CaptureScreen => self.capture(),
+            Request::MirrorStart { .. } => Reply::Flag(false),
+            Request::MirrorStop => Reply::Done,
             Request::AiAvailability => self.unavailable(
                 ON_DEVICE_AI,
                 &json!({

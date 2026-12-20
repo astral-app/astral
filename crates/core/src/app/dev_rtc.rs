@@ -11,7 +11,7 @@ use str0m::channel::ChannelId;
 use str0m::net::{Protocol, Receive};
 use str0m::{Candidate, Event, IceConnectionState, Input, Output, Rtc};
 
-use super::dev_server;
+use super::{dev_mirror, dev_server};
 
 const SIGNAL_ROUTE: &str = "/v1/studio/signal/";
 const ROUTE_PROBE: &str = "192.0.2.1:80";
@@ -30,6 +30,7 @@ const FAMILY_V4: u8 = 0x01;
 const CODE_LENGTH: usize = 8;
 const CODE_ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const LONGEST_WAIT: Duration = Duration::from_millis(50);
+const MIRROR_WAIT: Duration = Duration::from_millis(5);
 const IDLE_LIMIT: Duration = Duration::from_secs(30 * 60);
 
 static GENERATION: AtomicU64 = AtomicU64::new(0);
@@ -301,6 +302,65 @@ impl Outbox {
     }
 }
 
+#[derive(Default)]
+struct Mirror {
+    channel: Option<ChannelId>,
+    outbox: Outbox,
+    next_id: u32,
+}
+
+impl Mirror {
+    fn open(&mut self, channel: ChannelId) {
+        self.channel = Some(channel);
+
+        if !dev_mirror::start() {
+            dev_server::append_log("Failed to start the screen mirror: the phone has no encoder");
+        }
+    }
+
+    fn close(&mut self, channel: ChannelId) {
+        if self.channel == Some(channel) {
+            self.channel = None;
+            dev_mirror::stop();
+        }
+    }
+
+    fn pump(&mut self, rtc: &mut Rtc) {
+        let Some(channel) = self.channel else {
+            return;
+        };
+
+        self.outbox.flush(rtc);
+
+        if !self.outbox.is_empty() {
+            return;
+        }
+
+        for message in dev_mirror::take() {
+            self.next_id = self.next_id.wrapping_add(1);
+            self.outbox.push(channel, self.next_id, &message);
+        }
+
+        self.outbox.flush(rtc);
+    }
+
+    fn longest_wait(&self) -> Duration {
+        if self.channel.is_some() {
+            MIRROR_WAIT
+        } else {
+            LONGEST_WAIT
+        }
+    }
+}
+
+impl Drop for Mirror {
+    fn drop(&mut self) {
+        if self.channel.take().is_some() {
+            dev_mirror::stop();
+        }
+    }
+}
+
 pub fn run(peer: Peer, keep_going: impl Fn() -> bool) -> Result<(), String> {
     let Peer {
         mut rtc,
@@ -310,10 +370,12 @@ pub fn run(peer: Peer, keep_going: impl Fn() -> bool) -> Result<(), String> {
     let mut buffer = vec![0u8; DATAGRAM];
     let mut assembler = Assembler::default();
     let mut outbox = Outbox::default();
+    let mut mirror = Mirror::default();
     let mut last_heard = Instant::now();
 
     while keep_going() && last_heard.elapsed() < IDLE_LIMIT {
         outbox.flush(&mut rtc);
+        mirror.pump(&mut rtc);
 
         let timeout = match rtc.poll_output().map_err(|error| error.to_string())? {
             Output::Timeout(at) => at,
@@ -324,10 +386,19 @@ pub fn run(peer: Peer, keep_going: impl Fn() -> bool) -> Result<(), String> {
             Output::Event(Event::IceConnectionStateChange(IceConnectionState::Disconnected)) => {
                 return Ok(());
             }
+            Output::Event(Event::ChannelOpen(channel, label)) if label == dev_mirror::LABEL => {
+                mirror.open(channel);
+                continue;
+            }
             Output::Event(Event::ChannelOpen(_, _)) => {
                 dev_server::append_log("The studio connected over WebRTC");
                 continue;
             }
+            Output::Event(Event::ChannelClose(channel)) => {
+                mirror.close(channel);
+                continue;
+            }
+            Output::Event(Event::ChannelData(data)) if Some(data.id) == mirror.channel => continue,
             Output::Event(Event::ChannelData(data)) => {
                 last_heard = Instant::now();
 
@@ -342,7 +413,7 @@ pub fn run(peer: Peer, keep_going: impl Fn() -> bool) -> Result<(), String> {
 
         let wait = timeout
             .saturating_duration_since(Instant::now())
-            .min(LONGEST_WAIT);
+            .min(mirror.longest_wait());
 
         if wait.is_zero() {
             rtc.handle_input(Input::Timeout(Instant::now()))
