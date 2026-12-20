@@ -1,6 +1,6 @@
 use astral_service::sync::{
-    Bucket, Document, Install, KindDocument, MAX_INSTALLS, TooLarge, empty_document, iso_time,
-    normalize_install_url, strip_document,
+    Bucket, Document, Install, KINDS, KindDocument, MAX_INSTALLS, TooLarge, empty_document,
+    iso_time, normalize_install_url, strip_document,
 };
 
 use serde_json::json;
@@ -144,7 +144,7 @@ fn too_many_installs_are_refused_not_cut() {
 #[test]
 fn every_kind_is_present_after_stripping() {
     let stripped = strip_document(&Document::default()).unwrap();
-    assert_eq!(stripped.addons.len(), 5);
+    assert_eq!(stripped.addons.len(), KINDS.len());
 }
 
 #[test]
