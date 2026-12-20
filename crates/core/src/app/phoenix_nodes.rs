@@ -182,9 +182,15 @@ pub fn edit_children(out: &mut Out, parent: i32, keep: usize, drop: u32, added: 
 pub fn deliver(out: Out) {
     let mut buffer = crate::app::ffi::WireBuffer::new();
 
-    if out.finish(unsafe { &mut *buffer.pointer() }) {
-        super::host::deliver(buffer.bytes());
+    if !out.finish(unsafe { &mut *buffer.pointer() }) {
+        return;
     }
+
+    if crate::wire::rewrite::astral_wire_unsupported_version() == 0 {
+        unsafe { crate::wire::rewrite::astral_wire_theme_page(buffer.pointer()) };
+    }
+
+    super::host::deliver(buffer.bytes());
 }
 
 pub const DECODED_KINDS: [&[u8]; 9] = [
