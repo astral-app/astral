@@ -1320,6 +1320,10 @@ function astral.ui.open(url) end
 ---@param message_id? string
 ---@return boolean opened
 function astral.ui.open_channel(channel_id, message_id) end
+---Opens Discord's User Settings, or one of its pages such as "account", "profile", "connections" or "premium" (API 0.8.0).
+---@param page? string
+---@return boolean opened
+function astral.ui.open_settings(page) end
 ---@class astral.ScrollOptions
 ---@field animated? boolean defaults to true
 ---@field align? astral.ScrollAlign defaults to `astral.ScrollAlign.Visible`, the least scrolling that shows it

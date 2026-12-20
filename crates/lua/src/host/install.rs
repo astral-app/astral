@@ -454,6 +454,7 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
             ("paste", api::astral_lua_ui_paste),
             ("open", api::astral_lua_ui_open),
             ("open_channel", api::astral_lua_ui_open_channel),
+            ("open_settings", api::astral_lua_ui_open_settings),
             ("scroll_to", api::astral_lua_ui_scroll_to),
             ("focus_composer", api::astral_lua_ui_focus_composer),
             ("dismiss", api::astral_lua_ui_dismiss),
