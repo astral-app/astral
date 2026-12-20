@@ -72,6 +72,9 @@ hint-mostly-unused = true
 [profile.dev.package.aws-lc-rs]
 hint-mostly-unused = true
 
+[profile.dev.package.russh]
+hint-mostly-unused = true
+
 [profile.release]
 panic = "abort"
 opt-level = 3
