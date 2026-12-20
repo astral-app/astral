@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 const WAIT: Duration = Duration::from_secs(5);
 const ME: &str = "1300000000020000100";
 const SOL: &str = "1300000000020000103";
+
 const MANIFEST: &str = r#"schema = 1
 id = "studio.probe"
 name = "Probe"
@@ -115,12 +116,14 @@ fn start_on(plugin: Option<&str>, released: &[&str], scene: &str, api: Option<&s
 
     add_screen(&mut simulator, "flow");
     simulator.boot();
+
     let mut run = Run {
         simulator,
         root,
         frames: Vec::new(),
         effects: Vec::new(),
     };
+
     run.tick();
 
     run
@@ -435,6 +438,10 @@ fn ask(run: &mut Run, method: &str, route: &str, body: &Value) -> Value {
     reply["body"].clone()
 }
 
+fn index_of(id: &Value) -> usize {
+    usize::try_from(id.as_u64().expect("an index")).expect("a usize")
+}
+
 const BUSY: &str = r#"
 astral.storage.set("count", 1)
 
@@ -488,12 +495,14 @@ fn an_addons_runs_calls_and_lines_are_recorded() {
         &json!({ "fire": timer["id"] }),
     );
     let entries = after["entries"].as_array().expect("entries");
+
     let find = |kind: &str, key: &str, value: &str| {
         entries
             .iter()
             .find(|entry| entry["kind"] == kind && entry[key] == value)
             .unwrap_or_else(|| panic!("no {kind} {value} in {entries:#?}"))
     };
+
     let started = find("run", "stage", "start");
     assert_eq!(started["times"], 1, "a push starts an addon once");
     assert_eq!(
@@ -532,28 +541,75 @@ fn an_addons_runs_calls_and_lines_are_recorded() {
         "/debug",
         &json!({ "command": "stopRecording" }),
     );
+    let text = |id: &Value| recorded["texts"][index_of(id)].clone();
     let steps = recorded["steps"].as_array().expect("steps");
     let inside = steps
         .iter()
-        .find(|step| step["line"] == 6)
+        .find(|step| step[0] == 6)
         .expect("the line inside add");
-    assert_eq!(inside["stack"][0]["name"], "add");
+    let frames = &recorded["frames"][index_of(&inside[3])];
+    assert_eq!(text(&frames[0][0]), "add");
+    let locals: Vec<(Value, Value)> = recorded["locals"][index_of(&inside[4])]
+        .as_array()
+        .expect("locals")
+        .iter()
+        .map(|local| (text(&local[0]), text(&local[1])))
+        .collect();
     assert_eq!(
-        inside["locals"],
-        json!([
-            { "name": "left", "value": "2" },
-            { "name": "right", "value": "3" },
-            { "name": "total", "value": "5" },
-        ])
+        locals,
+        [
+            (json!("left"), json!("2")),
+            (json!("right"), json!("3")),
+            (json!("total"), json!("5")),
+        ]
     );
-    let run_index = usize::try_from(inside["run"].as_u64().expect("a run")).expect("an index");
-    assert_eq!(recorded["runs"][run_index], "timer");
-    let storage = usize::try_from(inside["storage"].as_u64().expect("a state")).expect("an index");
+    assert_eq!(recorded["runs"][index_of(&inside[1])], "timer");
     assert_eq!(
-        recorded["storage"][storage - 1],
+        recorded["storage"][index_of(&inside[2]) - 1],
         json!([{ "key": "count", "value": "1" }])
     );
     ask(&mut run, "POST", "/activity", &json!({ "record": false }));
+}
+
+const LONG_LOOP: &str = r#"
+local total = 0
+for index = 1, 30000 do
+	total += index % 3
+end
+"#;
+
+#[test]
+fn a_recording_keeps_long_runs_and_shares_repeated_state() {
+    let mut run = start(None, "");
+    ask(
+        &mut run,
+        "POST",
+        "/debug",
+        &json!({ "command": "record", "chunk": "studio.probe" }),
+    );
+    let started = Instant::now();
+    let pushed = ask(
+        &mut run,
+        "PUT",
+        "/plugin",
+        &json!({ "manifest": MANIFEST, "main": LONG_LOOP }),
+    );
+    assert_eq!(pushed["running"], true, "{pushed}");
+    let recorded = ask(
+        &mut run,
+        "POST",
+        "/debug",
+        &json!({ "command": "stopRecording" }),
+    );
+    let elapsed = started.elapsed();
+
+    let steps = recorded["steps"].as_array().expect("steps");
+    assert!(steps.len() > 60_000, "{} steps", steps.len());
+    assert_eq!(recorded["full"], false);
+    let frames = recorded["frames"].as_array().expect("frames").len();
+    assert!(frames < 16, "{frames} distinct stacks");
+    assert!(recorded["texts"].as_array().expect("texts").len() < steps.len());
+    assert!(elapsed < Duration::from_secs(20), "recording took {elapsed:?}");
 }
 
 const EARLY_SHEET: &str = r#"
@@ -761,12 +817,14 @@ fn forums_list_sort_open_and_take_posts() {
     run.tick();
     run.tap("navigation.channel:1580000000000001005");
     assert_eq!(run.frame().route, "forum");
+
     let order = |run: &Run| {
         let tree = run.frame().tree.to_string();
         let first = tree.find("How do I hide").expect("a post");
         let second = tree.find("Theme colours reset").expect("a post");
         first > second && second < tree.find("Older Posts").expect("older posts")
     };
+
     assert!(order(&run));
     run.tap("Sort & View");
     run.tap("Date Posted");
@@ -884,11 +942,13 @@ fn notifications_follow_mentions_replies_and_friends() {
     run.write("who wants to test?");
     run.tap("send");
     let mine = run.row("who wants to test?").1;
+
     let act = |run: &mut Run, mut act: Value| {
         act["user"] = json!("1300000000020000103");
         run.simulator.act_as(&act).expect("an act");
         run.tick();
     };
+
     act(
         &mut run,
         json!({ "kind": "message", "content": "me!", "reply": mine }),
@@ -1282,6 +1342,7 @@ fn links_in_a_message_lead_where_they_say() {
     }
 
     let hidden = text_node(&run, "hidden words");
+
     let covered = |run: &Run| {
         let mut nodes = Vec::new();
         visit(&run.frame().tree, &mut nodes);
@@ -1292,6 +1353,7 @@ fn links_in_a_message_lead_where_they_say() {
             .find(|span| span["text"] == "hidden words")
             .map(|span| span["link"].is_string())
     };
+
     assert_eq!(covered(&run), Some(true));
     run.simulator.tap_link(hidden, "5", "hidden words");
     run.tick();
@@ -1452,6 +1514,7 @@ fn addons_see_the_gateway_drop_and_resume_the_session() {
             event: event.into(),
         });
     }
+
     run.tick();
     let logs = ask(&mut run, "GET", "/logs", &Value::Null).to_string();
 
@@ -1530,6 +1593,7 @@ astral.discord.request({ method = "GET", path = "/quests/@me" }, fn() end)
 fn a_styler_reaches_the_messages_shown_and_lets_go_of_them() {
     let mut run = start(None, "");
     let coloured = |run: &Run| run.frame().tree.to_string().matches("123456").count();
+
     let push = |run: &mut Run, main: &str| {
         ask(
             run,
@@ -1539,6 +1603,7 @@ fn a_styler_reaches_the_messages_shown_and_lets_go_of_them() {
         );
         run.tick();
     };
+
     push(
         &mut run,
         r#"
@@ -1659,6 +1724,7 @@ fn a_tapped_channel_is_highlighted_before_its_chat_opens() {
     let mut run = start(None, "usual");
     run.simulator.back();
     run.tick();
+
     let (node, channel) = {
         let mut found = Vec::new();
         visit(&run.frame().tree, &mut found);
@@ -1675,6 +1741,7 @@ fn a_tapped_channel_is_highlighted_before_its_chat_opens() {
             .next()
             .expect("another channel")
     };
+
     run.frames.clear();
     assert!(run.simulator.touch(&[node], Touch::Tap));
     run.tick();
@@ -2327,6 +2394,7 @@ fn a_reorder_row_offers_its_moves() {
     let mut run = start(None, "usual");
     run.simulator.visit("server.channels.reorder.categories");
     run.tick();
+
     let rows: Vec<i32> = {
         let mut found = Vec::new();
         visit(&run.frame().tree, &mut found);
@@ -2345,6 +2413,7 @@ fn a_reorder_row_offers_its_moves() {
             .filter_map(|node| i32::try_from(node["id"].as_i64()?).ok())
             .collect()
     };
+
     let first = *rows.first().expect("a reorder row");
     assert!(run.simulator.touch(&[first], Touch::Tap));
     run.tick();

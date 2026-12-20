@@ -13,14 +13,14 @@ type DebuggerPanelProps = { session: Session; debug: Debugger };
  * @returns The panel.
  */
 export function DebuggerPanel(props: DebuggerPanelProps) {
-	const steps = () => props.debug.steps;
+	const count = () => props.debug.count;
 	const current = () => props.debug.current;
 	const label = () => {
 		if (props.debug.recording) {
 			return 'Stop recording';
 		}
 
-		return steps().length > 0 ? 'Record again' : 'Record';
+		return count() > 0 ? 'Record again' : 'Record';
 	};
 
 	return (
@@ -37,13 +37,16 @@ export function DebuggerPanel(props: DebuggerPanelProps) {
 				>
 					{label()}
 				</Button>
-				<Show when={steps().length > 0 && !props.debug.recording}>
+				<Show when={count() > 0 && !props.debug.recording}>
 					<Button
 						variant='secondary'
 						size='sm'
 						onClick={() => props.debug.reverseContinue()}
 					>
 						Back to breakpoint
+					</Button>
+					<Button variant='secondary' size='sm' onClick={() => props.debug.stepOverBack()}>
+						Step over back
 					</Button>
 					<Button variant='secondary' size='sm' onClick={() => props.debug.stepBack()}>
 						Step back
@@ -58,7 +61,7 @@ export function DebuggerPanel(props: DebuggerPanelProps) {
 						Continue
 					</Button>
 					<span class='console-muted'>
-						step {props.debug.index + 1} of {steps().length}
+						step {props.debug.index + 1} of {count()}
 					</span>
 				</Show>
 			</div>
@@ -95,10 +98,15 @@ export function DebuggerPanel(props: DebuggerPanelProps) {
 							<h4>Locals at line {step().line}</h4>
 							<For each={step().locals}>
 								{(local) => (
-									<div class='console-row'>
+									<button
+										type='button'
+										class='console-row'
+										aria-label={`Go back to the line that set ${local.name}`}
+										onClick={() => props.debug.lastChange(local.name)}
+									>
 										<code>{local.name}</code>
 										<code class='console-muted'>{local.value}</code>
-									</div>
+									</button>
 								)}
 							</For>
 						</section>

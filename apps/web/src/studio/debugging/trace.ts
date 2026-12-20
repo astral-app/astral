@@ -18,18 +18,35 @@ export type StoredValue = { key: string; value: string; changed: boolean };
 
 type StorageState = { key: string; value: string }[];
 
+type CompactStep = [line: number, run: number, storage: number, frames: number, locals: number];
+
+type Pair = [number, number];
+
 type Recording = {
-	steps?: TraceStep[];
+	steps?: CompactStep[];
+	texts?: string[];
+	frames?: Pair[][];
+	locals?: Pair[][];
 	storage?: StorageState[];
 	runs?: string[];
 	full?: boolean;
 	error?: string;
 };
 
+type Compact = { steps: CompactStep[]; texts: string[]; frames: Pair[][]; locals: Pair[][] };
+
+const EMPTY: Compact = { steps: [], texts: [], frames: [], locals: [] };
+
+const LINE = 0;
+const RUN = 1;
+const STORAGE = 2;
+const FRAMES = 3;
+const LOCALS = 4;
+
 /** A recording of main.lua on the phone, line by line, that the studio steps through forwards and back. */
 export class Debugger {
 	private readonly breakpointsSignal = createSignal<number[]>([]);
-	private readonly stepsSignal = createSignal<TraceStep[]>([]);
+	private readonly compactSignal = createSignal<Compact>(EMPTY);
 	private readonly storageSignal = createSignal<StorageState[]>([]);
 	private readonly indexSignal = createSignal(0);
 	private readonly recordedSignal = createSignal<string | undefined>(undefined);
@@ -41,8 +58,9 @@ export class Debugger {
 		return this.breakpointsSignal[0]();
 	}
 
-	get steps(): TraceStep[] {
-		return this.stepsSignal[0]();
+	/** How many lines the recording holds. */
+	get count(): number {
+		return this.compactSignal[0]().steps.length;
 	}
 
 	get index(): number {
@@ -54,7 +72,62 @@ export class Debugger {
 	}
 
 	get current(): TraceStep | undefined {
-		return this.steps[this.index];
+		return this.stepAt(this.index);
+	}
+
+	/**
+	 * Expands one recorded line into its locals and call stack.
+	 * @param index The step's index.
+	 * @returns The step, or undefined outside the recording.
+	 */
+	stepAt(index: number): TraceStep | undefined {
+		const { steps, texts, frames, locals } = this.compactSignal[0]();
+		const step = steps[index];
+
+		if (!step) {
+			return undefined;
+		}
+
+		return {
+			line: step[LINE],
+			run: step[RUN],
+			storage: step[STORAGE],
+			locals: (locals[step[LOCALS]] ?? []).map(([name, value]) => ({
+				name: texts[name] ?? '',
+				value: texts[value] ?? '',
+			})),
+			stack: (frames[step[FRAMES]] ?? []).map(([name, line]) => ({
+				name: texts[name] ?? '',
+				line,
+			})),
+		};
+	}
+
+	private lineAt(index: number): number | undefined {
+		return this.compactSignal[0]().steps[index]?.[LINE];
+	}
+
+	private depthAt(index: number): number {
+		const { steps, frames } = this.compactSignal[0]();
+		const step = steps[index];
+
+		return step ? (frames[step[FRAMES]]?.length ?? 0) : 0;
+	}
+
+	private find(from: number, direction: 1 | -1, matches: (index: number) => boolean): number {
+		for (let index = from; index >= 0 && index < this.count; index += direction) {
+			if (matches(index)) {
+				return index;
+			}
+		}
+
+		return -1;
+	}
+
+	private stopsAt(index: number): boolean {
+		const line = this.lineAt(index);
+
+		return line !== undefined && this.breakpoints.includes(line);
 	}
 
 	/** Whether the phone is recording now. */
@@ -145,10 +218,15 @@ export class Debugger {
 		const recorded = await session.control
 			.debug<Recording>('stopRecording')
 			.catch((error: Error): Recording => ({ error: error.message }));
-		const steps = recorded.steps ?? [];
+		const compact: Compact = {
+			steps: recorded.steps ?? [],
+			texts: recorded.texts ?? [],
+			frames: recorded.frames ?? [],
+			locals: recorded.locals ?? [],
+		};
 
 		this.recordingSignal[1](false);
-		this.stepsSignal[1](() => steps);
+		this.compactSignal[1](() => compact);
 		this.storageSignal[1](() => recorded.storage ?? []);
 		this.runsSignal[1](() => recorded.runs ?? []);
 		this.errorSignal[1](
@@ -157,11 +235,7 @@ export class Debugger {
 					? 'The recording is full; it keeps the first lines that ran.'
 					: undefined),
 		);
-		this.indexSignal[1](() => {
-			const first = steps.findIndex((step) => this.breakpoints.includes(step.line));
-
-			return first === -1 ? 0 : first;
-		});
+		this.indexSignal[1](() => Math.max(0, this.find(0, 1, (index) => this.stopsAt(index))));
 		flush();
 	}
 
@@ -170,7 +244,7 @@ export class Debugger {
 	 * @param index The step's index, clamped to the recording.
 	 */
 	go(index: number) {
-		this.indexSignal[1](Math.min(Math.max(0, index), Math.max(0, this.steps.length - 1)));
+		this.indexSignal[1](Math.min(Math.max(0, index), Math.max(0, this.count - 1)));
 		flush();
 	}
 
@@ -186,29 +260,54 @@ export class Debugger {
 
 	/** Moves to the next step in the same or an outer function. */
 	stepOver() {
-		const depth = this.current?.stack.length ?? 0;
-		const next = this.steps.findIndex(
-			(step, index) => index > this.index && step.stack.length <= depth,
-		);
+		const depth = this.depthAt(this.index);
+		const next = this.find(this.index + 1, 1, (index) => this.depthAt(index) <= depth);
 
-		this.go(next === -1 ? this.steps.length - 1 : next);
+		this.go(next === -1 ? this.count - 1 : next);
+	}
+
+	/** Moves to the previous step in the same or an outer function. */
+	stepOverBack() {
+		const depth = this.depthAt(this.index);
+		const previous = this.find(this.index - 1, -1, (index) => this.depthAt(index) <= depth);
+
+		this.go(previous === -1 ? 0 : previous);
 	}
 
 	/** Moves to the next step that stops on a breakpoint, or the last step. */
 	continue() {
-		const next = this.steps.findIndex(
-			(step, index) => index > this.index && this.breakpoints.includes(step.line),
-		);
+		const next = this.find(this.index + 1, 1, (index) => this.stopsAt(index));
 
-		this.go(next === -1 ? this.steps.length - 1 : next);
+		this.go(next === -1 ? this.count - 1 : next);
 	}
 
 	/** Moves to the previous step that stops on a breakpoint, or the first step. */
 	reverseContinue() {
-		const previous = this.steps.findLastIndex(
-			(step, index) => index < this.index && this.breakpoints.includes(step.line),
-		);
+		const previous = this.find(this.index - 1, -1, (index) => this.stopsAt(index));
 
 		this.go(previous === -1 ? 0 : previous);
+	}
+
+	/**
+	 * Moves back to the line that gave a local the value it holds now.
+	 * @param name The local's name.
+	 */
+	lastChange(name: string) {
+		const value = this.localAt(this.index, name);
+		const differs = this.find(this.index - 1, -1, (index) => {
+			const earlier = this.localAt(index, name);
+
+			return earlier !== undefined && earlier !== value;
+		});
+
+		const changed = this.find(differs + 1, 1, (index) => this.localAt(index, name) === value);
+		const depth = this.depthAt(changed);
+		const setter = this.find(changed - 1, -1, (index) => this.depthAt(index) <= depth);
+
+		this.go(setter === -1 ? changed : setter);
+	}
+
+	private localAt(index: number, name: string): string | undefined {
+		return this.stepAt(index)?.locals.find((local) => local.name === name)?.value;
 	}
 }
