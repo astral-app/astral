@@ -67,3 +67,7 @@ print(1 <=> 2, 2 <=> 2, 3 <=> 2)
 print(math.max(table.unpack({4, 9, 2})))
 local function named(a, b = 10) return a + b end
 print(named(1), named(1, 2))
+local sixteen, word, missing = 16, "abc", nil
+local root = sixteen |> math.sqrt
+local shout = word |> string.upper
+print(root, shout, missing?.field)

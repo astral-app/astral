@@ -14,6 +14,7 @@ mod instrument;
 mod lua_bridge;
 mod lua_debugger;
 mod lua_regex;
+mod match_sugar;
 mod package_cache;
 mod shared_gets;
 mod shared_gets_interleavings;
