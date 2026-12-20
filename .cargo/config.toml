@@ -1,3 +1,5 @@
+target-applies-to-host = false
+
 [alias]
 astral = "run --quiet -p astral-tools --"
 
@@ -11,6 +13,7 @@ feature-unification = true
 codegen-backend = true
 embed-metadata = false
 profile-hint-mostly-unused = true
+target-applies-to-host = true
 
 [build]
 rustc-wrapper = ""
