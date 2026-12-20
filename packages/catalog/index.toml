@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.33.0"
 published = "0.33.0"
-sequence = 17
+sequence = 19
 
 [compatibility]
 passive = []
@@ -928,7 +928,6 @@ description = "View and copy raw data for messages, channels, guilds, and user p
 icon = "TextIcon"
 permissions = [
 	"discord.api",
-	"ui.insert",
 	"discord.messages",
 	"discord.messages.content",
 	"ui.message_actions",
@@ -2038,10 +2037,10 @@ id = "224617799434108928"
 id = "astral.better-you-bar"
 name = "Better You Bar"
 version = "0.0.3"
-min_api_version = "0.7.0"
+min_api_version = "0.8.0"
 description = "Adds Favorites and Settings shortcuts to the You bar."
 icon = "StarIcon"
-permissions = ["ui.insert", "ui.press"]
+permissions = ["ui.insert", "ui.press", "ui.navigate"]
 base = "plugins/astral.better-you-bar/"
 
 [[plugins.authors]]
