@@ -310,6 +310,20 @@ fn theme_parity(work: &Path) {
     assert_eq!(pictured["imageOpacity"].as_f64(), Some(0.4));
     assert_eq!(pictured["animation"].as_str(), Some(""));
     assert_eq!(style["image"].as_str(), Some(""));
+    assert!(
+        themes
+            .import(r##"{"name":"Tokens","semanticColors":{"BACKGROUND_BASE_LOW":["#112233","#ddeeff"],"TEXT_MUTED":"#445566"}}"##)
+            .is_none()
+    );
+    let tokens = themes.select(&themes.active())["tokens"].clone();
+    for expected in [
+        json!(["BACKGROUND_BASE_LOW", "dark", "#112233ff"]),
+        json!(["BACKGROUND_BASE_LOW", "onyx", "#112233ff"]),
+        json!(["BACKGROUND_BASE_LOW", "light", "#ddeeffff"]),
+        json!(["TEXT_MUTED", null, "#445566ff"]),
+    ] {
+        assert!(tokens.as_array().unwrap().contains(&expected), "{tokens}");
+    }
     let css = astral_core::plugins::css_theme::as_unbound_theme(
         "/* @name Css Night */\n:root { --tone: #13579b; --background-primary: var(--tone); }",
     );

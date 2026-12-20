@@ -122,6 +122,7 @@ mod theme_editor;
 mod theme_schedule;
 mod thread_priority;
 mod toasts;
+mod token_tables;
 mod tooltip_placement;
 mod trace;
 mod translations;

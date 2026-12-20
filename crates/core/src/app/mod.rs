@@ -38,6 +38,7 @@ pub mod shares;
 pub mod shown_screen;
 pub mod star_prompt;
 pub mod state;
+pub mod token_tables;
 pub mod theme;
 pub mod theme_editor;
 mod theme_import;
@@ -402,6 +403,7 @@ pub fn prepare(launch: Launch) -> &'static App {
     }
 
     crate::support::discord_locale::restore(std::path::Path::new(&state));
+
     if let Some(locale) = crate::discord::cache::account_locale() {
         crate::support::discord_locale::remember(&locale);
     }
@@ -988,6 +990,7 @@ pub fn complete_file_pick_from(request: u64, name: &str, file: impl std::io::Rea
             Ok(kept) => lua_host::complete_kept_file_pick(request, name.as_bytes(), &kept),
             Err(reason) => complete_file_pick(request, None, None, Some(reason)),
         }
+
         return;
     }
 

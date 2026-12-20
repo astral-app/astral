@@ -241,12 +241,30 @@ fn rewrite(original: &[u8], spans: &mut [Span], buffer: &mut AstralWireBuffer) -
     out.finish(buffer)
 }
 
+static NEXT_BATCH: core::sync::atomic::AtomicPtr<()> =
+    core::sync::atomic::AtomicPtr::new(core::ptr::null_mut());
+
+pub fn on_next_batch(listener: fn()) {
+    NEXT_BATCH.store(listener as *mut (), Ordering::Release);
+}
+
+fn notify_next_batch() {
+    let listener = NEXT_BATCH.swap(core::ptr::null_mut(), Ordering::AcqRel);
+
+    if !listener.is_null() {
+        let listener: fn() = unsafe { core::mem::transmute(listener) };
+        listener();
+    }
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn astral_settings_rewrite(
     bytes: *const u8,
     length: usize,
     buffer: *mut AstralWireBuffer,
 ) -> c_int {
+    notify_next_batch();
+
     let Some(buffer) = (unsafe { buffer.as_mut() }) else {
         return 0;
     };
