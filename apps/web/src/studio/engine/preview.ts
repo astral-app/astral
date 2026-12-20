@@ -1,4 +1,4 @@
-import type { JsonObject, JsonValue } from '~/server/sync';
+import type { JsonObject, JsonValue } from '~/json';
 import type { Problem } from './tools';
 
 import type { PreviewMessage, PreviewRequest } from './preview-worker';

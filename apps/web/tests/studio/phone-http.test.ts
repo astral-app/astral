@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 
 import { exchange, exchangeNow, relayAs, shapeAnswersWith } from '~/studio/engine/phone-http';
-import type { JsonObject } from '~/server/sync';
+import type { JsonObject } from '~/json';
 
 const RELAY = 'https://api.astral.llc/v1/studio/relay';
 const realFetch = globalThis.fetch;

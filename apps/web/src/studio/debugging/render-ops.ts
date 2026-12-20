@@ -1,4 +1,4 @@
-import type { JsonValue } from '~/server/sync';
+import type { JsonValue } from '~/json';
 import type { Happened, ScreenNode } from '~/studio/engine/phone';
 
 export type DrawnNode = { kind: string; label: string; props: Record<string, string> };

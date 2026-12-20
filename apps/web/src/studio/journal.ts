@@ -1,4 +1,4 @@
-import type { JsonObject, JsonValue } from '~/server/sync';
+import type { JsonObject, JsonValue } from '~/json';
 
 import type { ActivityEntry } from './activity';
 import type { PhoneFrame } from './engine/phone';

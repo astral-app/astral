@@ -1,10 +1,9 @@
 import { join } from 'node:path';
 
-import { parseEnv } from '~/server/env';
-
 import { ISOLATED_PAGE_HEADERS, ISOLATED_SCRIPT_HEADERS, isIsolatedPage } from '../build/isolation';
 
-const env = parseEnv();
+const HOST = process.env.HOST || '127.0.0.1';
+const PORT = Number(process.env.PORT || 3200);
 const dist = join(import.meta.dirname, '..', 'dist');
 const { default: server } = await import(join(dist, 'server', 'server.js'));
 
@@ -64,10 +63,10 @@ async function fallback(request: Request): Promise<Response> {
 }
 
 Bun.serve({
-	hostname: env.HOST,
-	port: env.PORT,
+	hostname: HOST,
+	port: PORT,
 	routes,
 	fetch: fallback,
 });
 
-console.log(`Serving ${Object.keys(routes).length} files and the API on ${env.HOST}:${env.PORT}.`);
+console.log(`Serving ${Object.keys(routes).length} files on ${HOST}:${PORT}.`);

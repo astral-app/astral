@@ -8,7 +8,7 @@ import {
 	WASI,
 } from '@bjorn3/browser_wasi_shim';
 
-import type { JsonValue } from '~/server/sync';
+import type { JsonValue } from '~/json';
 
 import { monotonicMs, wallMs } from './phone-clock';
 

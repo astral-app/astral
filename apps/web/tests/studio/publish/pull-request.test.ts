@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { openPullRequest } from '~/studio/publish/pull-request';
-import type { JsonValue } from '~/server/sync';
+import type { JsonValue } from '~/json';
 
 type Body = Record<string, JsonValue>;
 

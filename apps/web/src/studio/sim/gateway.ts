@@ -1,4 +1,4 @@
-import type { JsonObject } from '~/server/sync';
+import type { JsonObject } from '~/json';
 
 export type GatewayDispatch = { after: number; type: string; data: JsonObject };
 

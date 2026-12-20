@@ -21,13 +21,7 @@ import { Route as StudioPhoneRouteImport } from './routes/studio_.phone'
 import { Route as AddonsListingPacksRouteImport } from './routes/addons/_listing/packs'
 import { Route as AddonsListingPluginsRouteImport } from './routes/addons/_listing/plugins'
 import { Route as AddonsListingThemesRouteImport } from './routes/addons/_listing/themes'
-import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
-import { Route as ApiV1SyncRouteImport } from './routes/api/v1/sync'
 import { Route as DocsSectionSlugRouteImport } from './routes/docs/$section.$slug'
-import { Route as ApiV1AccountMeRouteImport } from './routes/api/v1/account/me'
-import { Route as ApiV1AccountOauthRouteImport } from './routes/api/v1/account/oauth'
-import { Route as ApiV1AccountSessionRouteImport } from './routes/api/v1/account/session'
-import { Route as ApiV1AccountSignInRouteImport } from './routes/api/v1/account/sign-in'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -89,39 +83,9 @@ const AddonsListingThemesRoute = AddonsListingThemesRouteImport.update({
   path: '/themes',
   getParentRoute: () => AddonsListingRoute,
 } as any)
-const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
-  id: '/api/auth/$',
-  path: '/api/auth/$',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiV1SyncRoute = ApiV1SyncRouteImport.update({
-  id: '/api/v1/sync',
-  path: '/api/v1/sync',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const DocsSectionSlugRoute = DocsSectionSlugRouteImport.update({
   id: '/docs/$section/$slug',
   path: '/docs/$section/$slug',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiV1AccountMeRoute = ApiV1AccountMeRouteImport.update({
-  id: '/api/v1/account/me',
-  path: '/api/v1/account/me',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiV1AccountOauthRoute = ApiV1AccountOauthRouteImport.update({
-  id: '/api/v1/account/oauth',
-  path: '/api/v1/account/oauth',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiV1AccountSessionRoute = ApiV1AccountSessionRouteImport.update({
-  id: '/api/v1/account/session',
-  path: '/api/v1/account/session',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiV1AccountSignInRoute = ApiV1AccountSignInRouteImport.update({
-  id: '/api/v1/account/sign-in',
-  path: '/api/v1/account/sign-in',
   getParentRoute: () => rootRouteImport,
 } as any)
 
@@ -138,13 +102,7 @@ export interface FileRoutesByFullPath {
   '/addons/packs': typeof AddonsListingPacksRoute
   '/addons/plugins': typeof AddonsListingPluginsRoute
   '/addons/themes': typeof AddonsListingThemesRoute
-  '/api/auth/$': typeof ApiAuthSplatRoute
-  '/api/v1/sync': typeof ApiV1SyncRoute
   '/docs/$section/$slug': typeof DocsSectionSlugRoute
-  '/api/v1/account/me': typeof ApiV1AccountMeRoute
-  '/api/v1/account/oauth': typeof ApiV1AccountOauthRoute
-  '/api/v1/account/session': typeof ApiV1AccountSessionRoute
-  '/api/v1/account/sign-in': typeof ApiV1AccountSignInRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -158,13 +116,7 @@ export interface FileRoutesByTo {
   '/addons/packs': typeof AddonsListingPacksRoute
   '/addons/plugins': typeof AddonsListingPluginsRoute
   '/addons/themes': typeof AddonsListingThemesRoute
-  '/api/auth/$': typeof ApiAuthSplatRoute
-  '/api/v1/sync': typeof ApiV1SyncRoute
   '/docs/$section/$slug': typeof DocsSectionSlugRoute
-  '/api/v1/account/me': typeof ApiV1AccountMeRoute
-  '/api/v1/account/oauth': typeof ApiV1AccountOauthRoute
-  '/api/v1/account/session': typeof ApiV1AccountSessionRoute
-  '/api/v1/account/sign-in': typeof ApiV1AccountSignInRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -180,13 +132,7 @@ export interface FileRoutesById {
   '/addons/_listing/packs': typeof AddonsListingPacksRoute
   '/addons/_listing/plugins': typeof AddonsListingPluginsRoute
   '/addons/_listing/themes': typeof AddonsListingThemesRoute
-  '/api/auth/$': typeof ApiAuthSplatRoute
-  '/api/v1/sync': typeof ApiV1SyncRoute
   '/docs/$section/$slug': typeof DocsSectionSlugRoute
-  '/api/v1/account/me': typeof ApiV1AccountMeRoute
-  '/api/v1/account/oauth': typeof ApiV1AccountOauthRoute
-  '/api/v1/account/session': typeof ApiV1AccountSessionRoute
-  '/api/v1/account/sign-in': typeof ApiV1AccountSignInRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -203,13 +149,7 @@ export interface FileRouteTypes {
     | '/addons/packs'
     | '/addons/plugins'
     | '/addons/themes'
-    | '/api/auth/$'
-    | '/api/v1/sync'
     | '/docs/$section/$slug'
-    | '/api/v1/account/me'
-    | '/api/v1/account/oauth'
-    | '/api/v1/account/session'
-    | '/api/v1/account/sign-in'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -223,13 +163,7 @@ export interface FileRouteTypes {
     | '/addons/packs'
     | '/addons/plugins'
     | '/addons/themes'
-    | '/api/auth/$'
-    | '/api/v1/sync'
     | '/docs/$section/$slug'
-    | '/api/v1/account/me'
-    | '/api/v1/account/oauth'
-    | '/api/v1/account/session'
-    | '/api/v1/account/sign-in'
   id:
     | '__root__'
     | '/'
@@ -244,13 +178,7 @@ export interface FileRouteTypes {
     | '/addons/_listing/packs'
     | '/addons/_listing/plugins'
     | '/addons/_listing/themes'
-    | '/api/auth/$'
-    | '/api/v1/sync'
     | '/docs/$section/$slug'
-    | '/api/v1/account/me'
-    | '/api/v1/account/oauth'
-    | '/api/v1/account/session'
-    | '/api/v1/account/sign-in'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -263,13 +191,7 @@ export interface RootRouteChildren {
   StudioPhoneRoute: typeof StudioPhoneRoute
   AddonsIndexRoute: typeof AddonsIndexRoute
   DocsIndexRoute: typeof DocsIndexRoute
-  ApiAuthSplatRoute: typeof ApiAuthSplatRoute
-  ApiV1SyncRoute: typeof ApiV1SyncRoute
   DocsSectionSlugRoute: typeof DocsSectionSlugRoute
-  ApiV1AccountMeRoute: typeof ApiV1AccountMeRoute
-  ApiV1AccountOauthRoute: typeof ApiV1AccountOauthRoute
-  ApiV1AccountSessionRoute: typeof ApiV1AccountSessionRoute
-  ApiV1AccountSignInRoute: typeof ApiV1AccountSignInRoute
 }
 
 declare module '@tanstack/solid-router' {
@@ -358,53 +280,11 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof AddonsListingThemesRouteImport
       parentRoute: typeof AddonsListingRoute
     }
-    '/api/auth/$': {
-      id: '/api/auth/$'
-      path: '/api/auth/$'
-      fullPath: '/api/auth/$'
-      preLoaderRoute: typeof ApiAuthSplatRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/v1/sync': {
-      id: '/api/v1/sync'
-      path: '/api/v1/sync'
-      fullPath: '/api/v1/sync'
-      preLoaderRoute: typeof ApiV1SyncRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/docs/$section/$slug': {
       id: '/docs/$section/$slug'
       path: '/docs/$section/$slug'
       fullPath: '/docs/$section/$slug'
       preLoaderRoute: typeof DocsSectionSlugRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/v1/account/me': {
-      id: '/api/v1/account/me'
-      path: '/api/v1/account/me'
-      fullPath: '/api/v1/account/me'
-      preLoaderRoute: typeof ApiV1AccountMeRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/v1/account/oauth': {
-      id: '/api/v1/account/oauth'
-      path: '/api/v1/account/oauth'
-      fullPath: '/api/v1/account/oauth'
-      preLoaderRoute: typeof ApiV1AccountOauthRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/v1/account/session': {
-      id: '/api/v1/account/session'
-      path: '/api/v1/account/session'
-      fullPath: '/api/v1/account/session'
-      preLoaderRoute: typeof ApiV1AccountSessionRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/v1/account/sign-in': {
-      id: '/api/v1/account/sign-in'
-      path: '/api/v1/account/sign-in'
-      fullPath: '/api/v1/account/sign-in'
-      preLoaderRoute: typeof ApiV1AccountSignInRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -436,13 +316,7 @@ const rootRouteChildren: RootRouteChildren = {
   StudioPhoneRoute: StudioPhoneRoute,
   AddonsIndexRoute: AddonsIndexRoute,
   DocsIndexRoute: DocsIndexRoute,
-  ApiAuthSplatRoute: ApiAuthSplatRoute,
-  ApiV1SyncRoute: ApiV1SyncRoute,
   DocsSectionSlugRoute: DocsSectionSlugRoute,
-  ApiV1AccountMeRoute: ApiV1AccountMeRoute,
-  ApiV1AccountOauthRoute: ApiV1AccountOauthRoute,
-  ApiV1AccountSessionRoute: ApiV1AccountSessionRoute,
-  ApiV1AccountSignInRoute: ApiV1AccountSignInRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -1,5 +1,5 @@
 import type { PhoenixNode } from '~/studio/engine/preview';
-import type { JsonValue } from '~/server/sync';
+import type { JsonValue } from '~/json';
 
 import { discordAsset } from '../discord-assets/assets';
 

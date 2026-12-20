@@ -1,5 +1,5 @@
 import type { BridgeCall } from './debugging/bridge-calls';
-import type { JsonObject, JsonValue } from '~/server/sync';
+import type { JsonObject, JsonValue } from '~/json';
 import type { CloudProfile } from './workspace/cloud';
 
 import { NO_ACTIVITY, type Activity, type ActivityEntry } from './activity';

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import type { SyncStep } from '~/studio/engine/tools';
 import { syncWithGithub } from '~/studio/publish/repo-sync';
-import type { JsonValue } from '~/server/sync';
+import type { JsonValue } from '~/json';
 
 type Body = Record<string, JsonValue>;
 

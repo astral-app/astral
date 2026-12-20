@@ -1,4 +1,4 @@
-import type { JsonObject, JsonValue } from '~/server/sync';
+import type { JsonObject, JsonValue } from '~/json';
 import type { AuditedUi } from './engine/preview';
 
 type Recorded = { id: number; run: number; plugin: string; at: number };

@@ -1,6 +1,6 @@
 import { cell } from './cell';
 
-import type { JsonValue } from '~/server/sync';
+import type { JsonValue } from '~/json';
 
 export type NotificationReply = {
 	plugin: string;

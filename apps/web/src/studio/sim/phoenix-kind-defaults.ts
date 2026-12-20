@@ -1,5 +1,5 @@
 import type { PhoenixNode } from '~/studio/engine/preview';
-import type { JsonObject } from '~/server/sync';
+import type { JsonObject } from '~/json';
 
 import defaults from './phoenix-defaults.toml';
 
