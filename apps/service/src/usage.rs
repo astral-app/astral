@@ -27,32 +27,32 @@ pub struct Rank {
 
 pub const RANKS: [Rank; 6] = [
     Rank {
-        name: "Iron",
+        name: "Iron Rank",
         hours: 100,
         color: 0x008A_8D91,
     },
     Rank {
-        name: "Bronze",
+        name: "Bronze Rank",
         hours: 300,
         color: 0x00CD_7F32,
     },
     Rank {
-        name: "Silver",
+        name: "Silver Rank",
         hours: 750,
         color: 0x00C0_C7D0,
     },
     Rank {
-        name: "Gold",
+        name: "Gold Rank",
         hours: 1_500,
         color: 0x00F5_C542,
     },
     Rank {
-        name: "Diamond",
+        name: "Diamond Rank",
         hours: 3_000,
         color: 0x006F_E3FF,
     },
     Rank {
-        name: "Transcendent",
+        name: "Transcendent Rank",
         hours: 6_000,
         color: 0x00E8_D7FF,
     },
