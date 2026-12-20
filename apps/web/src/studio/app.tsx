@@ -289,6 +289,16 @@ export function StudioApp() {
 		layout.showPanel();
 	}
 
+	async function toggleSessionRecording() {
+		if (session.sessionRecording) {
+			await session.stopSessionRecording();
+		} else {
+			await session.startSessionRecording();
+		}
+
+		layout.showPanel();
+	}
+
 	async function captureDeviceScreen() {
 		await session.captureDeviceScreen(workspace.title);
 		layout.showPanel();
@@ -366,6 +376,22 @@ export function StudioApp() {
 				group: 'Phone',
 				icon: PhoneIcon,
 				run: () => void toggleTapRecording(),
+			},
+			{
+				id: 'record-session',
+				label: session.sessionRecording
+					? 'Stop recording the real session'
+					: 'Record a real session on the phone',
+				group: 'Phone',
+				icon: PhoneIcon,
+				run: () => void toggleSessionRecording(),
+			},
+			Boolean(session.realSession) && {
+				id: 'replay-session',
+				label: 'Replay the real session in the simulator',
+				group: 'Phone',
+				icon: PhoneIcon,
+				run: () => session.replayRealSession(),
 			},
 			plugin && {
 				id: 'matrix',

@@ -325,6 +325,16 @@ fn eval_body(body: &[u8]) -> Result<Value, String> {
     Ok(json!({"plugin": text("plugin")?, "code": text("code")?, "shapes": true}))
 }
 
+fn recording_body(body: &[u8]) -> Result<Value, String> {
+    let parsed: Value = serde_json::from_slice(body).map_err(|error| error.to_string())?;
+    let on = parsed
+        .get("on")
+        .and_then(Value::as_bool)
+        .ok_or_else(|| "a recording body needs on: true or false".to_owned())?;
+
+    Ok(json!({ "on": on }))
+}
+
 fn point_body(body: &[u8]) -> Result<Value, String> {
     let parsed: Value = serde_json::from_slice(body).map_err(|error| error.to_string())?;
     let fraction = |key: &str| {
@@ -410,6 +420,8 @@ pub fn handle(target: &Target, request: &Request) -> (&'static str, String) {
         ("POST", "/tap") => point_body(&request.body).and_then(|body| target.call("POST", "/tap", &body)),
         ("POST", "/type") => typed_body(&request.body).and_then(|body| target.call("POST", "/type", &body)),
         ("POST", "/tree") => target.call("POST", "/tree", &json!({})),
+        ("POST", "/gateway/record") => recording_body(&request.body)
+            .and_then(|body| target.call("POST", "/gateway/record", &body)),
         _ => {
             return (
                 "404 Not Found",

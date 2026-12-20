@@ -143,6 +143,12 @@ export function jobFor(path: string, method: string, body: string): Job | undefi
 
 			return { method: 'POST', route: '/type', body: JSON.stringify({ text }) };
 		}
+		case 'POST /gateway/record':
+			return {
+				method: 'POST',
+				route: '/gateway/record',
+				body: JSON.stringify({ on: parsed().on === true }),
+			};
 		case 'POST /tree':
 			return { method: 'POST', route: '/tree', body: '{}' };
 		case 'GET /screenshot':

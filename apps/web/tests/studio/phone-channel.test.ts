@@ -74,4 +74,12 @@ describe('bridge requests as phone jobs', () => {
 		expect(jobFor('/screenshot', 'GET', '')).toEqual({ method: 'GET', route: '/screenshot' });
 		expect(jobFor('/webtransport', 'GET', '')).toBeUndefined();
 	});
+	test("turns a recording switch into the phone's gateway recording route", () => {
+		expect(jobFor('/gateway/record', 'POST', '{"on":true}')).toEqual({
+			method: 'POST',
+			route: '/gateway/record',
+			body: '{"on":true}',
+		});
+		expect(jobFor('/gateway/record', 'POST', '{"on":"yes"}')?.body).toBe('{"on":false}');
+	});
 });

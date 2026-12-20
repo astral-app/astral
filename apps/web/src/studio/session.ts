@@ -29,6 +29,7 @@ import { download, manifest, slug, zip } from './export';
 import { permissionsFor, permissionsMap } from './permissions';
 import type { GatewayDispatch } from './sim/gateway';
 import { parseGatewayFixture } from './sim/gateway-fixture';
+import { realSession, replaySteps, type RecordedPress, type RealSession } from './real-session';
 import { examples } from './examples';
 import { assetUrl } from './assets';
 import { cell } from './cell';
@@ -126,6 +127,8 @@ export class Session {
 	#plugin = 'draft';
 	#deviceNotice = cell<string | null>(null);
 	#tapRecording = cell(false);
+	#sessionRecording = cell(false);
+	#realSession = cell<RealSession | null>(null);
 	#hotReload = cell<string | undefined>(undefined);
 	#phoneLog = cell<PhoneLine[]>([]);
 	#phoneChannel = cell<PhoneChannel | undefined>(undefined);
@@ -143,6 +146,8 @@ export class Session {
 	private hotReloadTimer?: ReturnType<typeof setTimeout>;
 	private tapTimer?: ReturnType<typeof setTimeout>;
 	private recordedTaps: RecordedTap[] = [];
+	private sessionTimer?: ReturnType<typeof setTimeout>;
+	private sessionPresses: RecordedPress[] = [];
 
 	constructor() {
 		this.control.runs(() => this.addon());
@@ -850,6 +855,104 @@ export class Session {
 		this.recordedTaps = [];
 
 		return lua;
+	}
+
+	get sessionRecording() {
+		return this.#sessionRecording.get();
+	}
+	get realSession() {
+		return this.#realSession.get();
+	}
+
+	private async recordGateway(on: boolean): Promise<unknown> {
+		const response = await this.bridge('/gateway/record', {
+			method: 'POST',
+			body: JSON.stringify({ on }),
+		});
+
+		return response.json();
+	}
+
+	/**
+	 * Starts recording a real session on the paired phone: its gateway dispatches and the controls pressed.
+	 * @returns True when the phone started recording.
+	 */
+	async startSessionRecording(): Promise<boolean> {
+		let after: number;
+
+		try {
+			after = (await this.presses(0)).presses?.at(-1)?.sequence ?? 0;
+			await this.recordGateway(true);
+		} catch {
+			this.deviceNotice = 'Pair a phone and start the device bridge to record a session.';
+
+			return false;
+		}
+
+		const started = performance.now();
+		this.sessionPresses = [];
+		this.#sessionRecording.set(true);
+		this.deviceNotice =
+			"Recording the phone's gateway and presses. Run the command again to stop.";
+
+		const poll = async () => {
+			if (!this.#sessionRecording.get()) {
+				return;
+			}
+
+			try {
+				for (const press of (await this.presses(after)).presses ?? []) {
+					after = press.sequence;
+					this.sessionPresses.push({
+						after: Math.round(performance.now() - started),
+						identifier: press.identifier,
+					});
+				}
+			} catch {
+				void this.stopSessionRecording();
+				this.deviceNotice = 'Lost the phone while recording a session.';
+
+				return;
+			}
+
+			this.sessionTimer = setTimeout(() => void poll(), TAP_POLL_MS);
+		};
+
+		this.sessionTimer = setTimeout(() => void poll(), TAP_POLL_MS);
+
+		return true;
+	}
+
+	/**
+	 * Stops recording and keeps the session for replay in the simulator.
+	 * @returns The recorded session, or undefined when nothing was recorded.
+	 */
+	async stopSessionRecording(): Promise<RealSession | undefined> {
+		clearTimeout(this.sessionTimer);
+		this.#sessionRecording.set(false);
+		const gateway = await this.recordGateway(false).catch(() => []);
+		const recorded = realSession(gateway, { presses: this.sessionPresses });
+		this.sessionPresses = [];
+
+		if (!recorded) {
+			this.deviceNotice = 'Nothing happened on the phone while recording.';
+
+			return undefined;
+		}
+
+		this.#realSession.set(recorded);
+		this.deviceNotice = `Recorded ${recorded.dispatches.length} gateway dispatches and ${recorded.presses.length} presses.`;
+
+		return recorded;
+	}
+
+	/** Replays the recorded real session in the simulator. */
+	replayRealSession() {
+		const recorded = this.#realSession.get();
+
+		if (recorded) {
+			this.control.replaySession(replaySteps(recorded));
+		}
 	}
 
 	/**
