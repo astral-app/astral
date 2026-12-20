@@ -39,6 +39,7 @@ fn pooled(streaming: bool, timeout: Duration, build: fn(Duration) -> ureq::Agent
 fn build_agent(timeout: Duration) -> ureq::Agent {
     with_fallback_dns(
         ureq::Agent::config_builder()
+            .tls_config(crate::ring_tls::ring_tls())
             .timeout_global(Some(timeout))
             .max_redirects(0)
             .http_status_as_error(false)
@@ -375,6 +376,7 @@ pub fn start(request: u64, options: Value, complete: fn(u64, &Value)) -> bool {
 fn build_stream_agent(timeout: Duration) -> ureq::Agent {
     with_fallback_dns(
         ureq::Agent::config_builder()
+            .tls_config(crate::ring_tls::ring_tls())
             .timeout_connect(Some(timeout))
             .timeout_recv_response(Some(timeout))
             .timeout_recv_body(Some(Duration::from_millis(MAX_STREAM_MS)))

@@ -78,7 +78,7 @@ features = ["handshake"]
 [dependencies.ureq]
 version = "3"
 default-features = false
-features = ["rustls"]
+features = ["rustls-no-provider", "rustls-webpki-roots"]
 
 [dependencies.zip]
 version = "9.0.5"

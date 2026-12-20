@@ -306,7 +306,13 @@ fn usage() -> ExitCode {
     ExitCode::from(2)
 }
 
+#[allow(deprecated)]
+fn install_ring_provider() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+}
+
 fn main() -> ExitCode {
+    install_ring_provider();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
 
     let Some(name) = arguments.first() else {

@@ -650,6 +650,7 @@ dependencies = [
  "ratatui",
  "regex",
  "resvg",
+ "rustls",
  "serde",
  "serde_json",
  "sha2",
@@ -753,29 +754,6 @@ name = "autocfg"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
-
-[[package]]
-name = "aws-lc-rs"
-version = "1.20.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2dbbdc8722ddc7f6da71858a981715a41419aec33c97fee383567cece1b67ba8"
-dependencies = [
- "aws-lc-sys",
- "untrusted 0.7.1",
- "zeroize",
-]
-
-[[package]]
-name = "aws-lc-sys"
-version = "0.48.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "82ec955e13eec806cd038e664fd67b891ed5df90d973b525ce6b61464f0e2563"
-dependencies = [
- "cc",
- "cmake",
- "dunce",
- "pkg-config",
-]
 
 [[package]]
 name = "base16ct"
@@ -1136,15 +1114,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "197fd99cb113a8d5d9b6376f3aa817f32c1078f2343b714fff7d2ca44fdf67d5"
 dependencies = [
  "hashbrown 0.16.1",
-]
-
-[[package]]
-name = "cmake"
-version = "0.1.58"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c0f78a02292a74a88ac736019ab962ece0bc380e3f977bf72e376c5d78ff0678"
-dependencies = [
- "cc",
 ]
 
 [[package]]
@@ -1812,7 +1781,6 @@ dependencies = [
  "aes",
  "aes-gcm",
  "arrayvec",
- "aws-lc-rs",
  "ccm",
  "chacha20",
  "chacha20poly1305",
@@ -1827,7 +1795,6 @@ dependencies = [
  "p384",
  "pkcs8",
  "rand 0.10.4",
- "rcgen",
  "sec1",
  "sha2",
  "signature",
@@ -6492,7 +6459,6 @@ version = "0.14.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "83cc7c8e8367375810f3aaec74e67c1eeecbd2a32efabeaaa7fd210dc61f0ceb"
 dependencies = [
- "aws-lc-rs",
  "pem 4.0.0",
  "ring",
  "rustls-pki-types",
@@ -6641,7 +6607,7 @@ dependencies = [
  "cfg-if",
  "getrandom 0.2.17",
  "libc",
- "untrusted 0.9.0",
+ "untrusted",
  "windows-sys 0.52.0",
 ]
 
@@ -6825,7 +6791,6 @@ version = "0.23.48"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "86c8de8f13bac4bb046743409c751e2343621c0293a805c143ede57c5c95c3f8"
 dependencies = [
- "aws-lc-rs",
  "log",
  "once_cell",
  "ring",
@@ -6863,10 +6828,9 @@ version = "0.103.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e3a0760a887c14823fca5a1c970b01d47c328c696c0c64829d1df50e8f853fd5"
 dependencies = [
- "aws-lc-rs",
  "ring",
  "rustls-pki-types",
- "untrusted 0.9.0",
+ "untrusted",
 ]
 
 [[package]]
@@ -7477,8 +7441,6 @@ dependencies = [
 [[package]]
 name = "str0m-rust-crypto"
 version = "0.7.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "298554811ee24adbfee0bf8628c2e220989543c83c55c3869437dc1f3a43e340"
 dependencies = [
  "aes",
  "aes-gcm",
@@ -7486,6 +7448,7 @@ dependencies = [
  "dimpl",
  "hmac",
  "p256",
+ "rcgen",
  "sha1",
  "sha2",
  "str0m-proto",
@@ -8186,12 +8149,6 @@ dependencies = [
  "crypto-common",
  "ctutils",
 ]
-
-[[package]]
-name = "untrusted"
-version = "0.7.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a156c684c91ea7d62626509bce3cb4e1d9ed5c4d978f7b4352658f96a4c26b4a"
 
 [[package]]
 name = "untrusted"
@@ -9006,8 +8963,11 @@ dependencies = [
  "bytemuck",
  "bytes",
  "cc",
+ "chacha20",
+ "cipher",
  "const-oid",
  "crc32fast",
+ "crypto-bigint",
  "crypto-common",
  "curve25519-dalek",
  "der",
@@ -9030,8 +8990,10 @@ dependencies = [
  "gif",
  "hashbrown 0.16.1",
  "hashbrown 0.17.2",
+ "hmac",
  "http",
  "httparse",
+ "hybrid-array",
  "indexmap",
  "libc",
  "log",
@@ -9051,6 +9013,7 @@ dependencies = [
  "proc-macro2",
  "quinn",
  "quote",
+ "rcgen",
  "regex",
  "regex-automata",
  "regex-lite",
@@ -9058,7 +9021,6 @@ dependencies = [
  "resvg",
  "rustix",
  "rustls",
- "rustls-webpki",
  "serde",
  "serde_core",
  "serde_json",
@@ -9191,7 +9153,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d43b0f71ce057da06bc0851b23ee24f3f86190b07203dd8f567d0b706a185202"
 dependencies = [
  "asn1-rs",
- "aws-lc-rs",
  "data-encoding",
  "der-parser",
  "lazy_static",

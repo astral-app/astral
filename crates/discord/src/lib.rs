@@ -18,6 +18,9 @@ pub mod http3;
 #[cfg(feature = "http")]
 pub mod resolver;
 
+#[cfg(feature = "http")]
+mod ring_tls;
+
 #[cfg(not(feature = "http"))]
 #[path = "http_off.rs"]
 pub mod http;
