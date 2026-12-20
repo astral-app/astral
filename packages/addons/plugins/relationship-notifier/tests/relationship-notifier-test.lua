@@ -12,6 +12,13 @@ local current_me = nil
 local guild_list = {}
 local relationships_ok = true
 local api_ready = true
+-- The servers Discord's API lists for the account: what the cache shows unless set.
+local api_guilds = nil
+local guilds_ok = true
+local guilds_raise = false
+local guild_requests = {}
+-- How many more toasts astral lets this plugin open, when set: astral keeps at most 8 open.
+local toast_room = nil
 local decoded = {}
 local decode_error = false
 
@@ -117,6 +124,31 @@ astral = {
 		guild = |id| -> ({ g9 = { name = "Cached Guild" } })[id],
 		relationship = || -> nil,
 		request = fn(options, callback)
+			if options.path:find("^/users/@me/guilds%?") then
+				assert(options.method == "GET", options.method)
+				guild_requests[#guild_requests + 1] = options.path
+				if guilds_raise then
+					error("astral.discord.request: the discord.api permission is turned off")
+				end
+				if not api_ready or not guilds_ok then
+					callback({ ok = false, status = guilds_ok and 0 or 500 })
+					return
+				end
+				local after = options.path:match("[?&]after=(%w+)")
+				local limit = tonumber(options.path:match("[?&]limit=(%d+)")) or 200
+				local list = deep_copy(api_guilds or guild_list)
+				table.sort(list, |a, b| -> a.id < b.id)
+				local page = {}
+				for _, guild in ipairs(list) do
+					if (not after or guild.id > after) and #page < limit then
+						page[#page + 1] = guild
+					end
+				end
+				local body = "guilds" .. (after or "")
+				decoded[body] = page
+				callback({ ok = true, status = 200, body = body })
+				return
+			end
 			requests[#requests + 1] = options
 			assert(options.method == "GET" and options.path == "/users/@me/relationships", options.path)
 			if not api_ready then
@@ -128,6 +160,12 @@ astral = {
 	},
 	toasts = {
 		show = fn(options)
+			if toast_room then
+				if toast_room == 0 then
+					error("astral.toasts.show: at most 8 toasts per plugin")
+				end
+				toast_room -= 1
+			end
 			toasts[#toasts + 1] = options
 		end,
 	},
@@ -407,36 +445,141 @@ flush()
 assert(stored["snapshot:me"].friends.u12.name == "ivy")
 relationships_ok = true
 
--- Most of a category missing at once is treated as partial data.
+-- A server missing from Discord's cache is only reported once Discord's API confirms it: after a
+-- reconnect the cache can be short of servers Discord hasn't loaded back in yet.
 local fn guilds(n)
 	local list = {}
 	for index = 1, n do
-		list[index] = { id = $"big{index}", name = $"Big {index}" }
+		list[index] = { id = "big" .. string.format("%03d", index), name = $"Big {index}" }
 	end
 	return list
 end
 set_relationships({})
-guild_list = guilds(6)
+guild_list = guilds(30)
 launch()
 settle()
 flush()
-guild_list = guilds(1)
+assert(stored["snapshot:me"].guilds.big030 == "Big 30")
+
+-- Eight of thirty missing from the cache while Discord still lists them: nothing reported, and
+-- they stay in the snapshot.
+guild_list = guilds(22)
+api_guilds = guilds(30)
+guild_requests = {}
 count = #toasts
 launch()
 settle()
-for name in pairs(new_toasts(count)) do
-	assert(not name:find("Big"), "5 of 6 missing is skipped")
+flush()
+assert(#toasts == count, "Discord still lists them")
+assert(#guild_requests == 1, "asks Discord once")
+assert(stored["snapshot:me"].guilds.big030 == "Big 30", "kept for the next check")
+
+-- Nothing missing from the cache: Discord's API isn't asked.
+guild_list = guilds(30)
+guild_requests = {}
+launch()
+settle()
+flush()
+assert(#guild_requests == 0, "no request when nothing is missing")
+
+-- Discord confirms one of the missing servers is gone: only that one is reported.
+guild_list = guilds(22)
+api_guilds = guilds(29)
+count = #toasts
+launch()
+settle()
+assert(#toasts == count + 1 and last_toast() == "You're no longer in Big 30 (away)")
+flush()
+assert(stored["snapshot:me"].guilds.big030 == nil and stored["snapshot:me"].guilds.big029 == "Big 29")
+
+-- When Discord's API can't answer, nothing is reported and the servers wait for the next check.
+guild_list = guilds(28)
+api_guilds = guilds(28)
+guilds_ok = false
+count = #toasts
+launch()
+settle()
+flush()
+assert(#toasts == count, "no answer, no report")
+assert(stored["snapshot:me"].guilds.big029 == "Big 29", "kept until Discord answers")
+guilds_ok = true
+
+-- A request that raises, such as with the discord.api permission turned off, counts as no answer
+-- and doesn't leave the plugin stuck refreshing.
+guilds_raise = true
+now += 200000
+handlers["app.foreground"]()
+settle()
+assert(#toasts == count and stored["snapshot:me"].guilds.big029 == "Big 29")
+guilds_raise = false
+now += 200000
+handlers["app.foreground"]()
+settle()
+assert(#toasts == count + 1 and last_toast() == "You're no longer in Big 29 (away)")
+flush()
+
+-- Most of the servers missing from the cache at once are checked the same way.
+guild_list = guilds(3)
+count = #toasts
+launch()
+settle()
+flush()
+assert(#toasts == count and stored["snapshot:me"].guilds.big028 == "Big 28")
+
+-- Over 200 servers: Discord's list is read page by page.
+guild_list = guilds(250)
+api_guilds = nil
+launch()
+settle()
+flush()
+guild_list = guilds(200)
+api_guilds = guilds(249)
+guild_requests = {}
+count = #toasts
+launch()
+settle()
+assert(#guild_requests == 2, "two pages")
+assert(#toasts == count + 1 and last_toast() == "You're no longer in Big 250 (away)")
+flush()
+
+-- In the background nothing is compared: Discord may still be reconnecting. The check runs at the
+-- next foreground instead.
+now += 200000
+guild_list = guilds(248)
+api_guilds = guilds(248)
+count = #toasts
+local notified = #notifications
+handlers["app.foreground"]()
+handlers["app.background"]()
+settle()
+assert(#toasts == count and #notifications == notified, "not compared in the background")
+assert(stored["snapshot:me"].guilds.big249 == "Big 249")
+handlers["app.foreground"]()
+settle()
+assert(#toasts == count + 1 and last_toast() == "You're no longer in Big 249 (away)")
+flush()
+
+-- More removals at once than astral lets one plugin show toasts for: the comparison still finishes,
+-- every removal is in the history, and the snapshot is saved, so the next check doesn't report them
+-- again.
+guild_list = guilds(238)
+api_guilds = guilds(238)
+toast_room = 8
+count = #toasts
+launch()
+settle()
+flush()
+toast_room = nil
+assert(#toasts == count + 8, "the toasts astral allows")
+for index = 1, 10 do
+	assert(stored.history[index].kind == "guild" and stored.history[index].offline, "all ten in the history")
 end
-guild_list = guilds(6)
+assert(stored["snapshot:me"].guilds.big239 == nil and stored["snapshot:me"].guilds.big238 == "Big 238", "saved")
 launch()
 settle()
 flush()
-guild_list = guilds(5)
-count = #toasts
-launch()
-settle()
-assert(#toasts == count + 1 and last_toast() == "You're no longer in Big 6 (away)")
-flush()
+assert(#toasts == count + 8, "not reported again")
+api_guilds = nil
 
 -- Another account compares against its own snapshot only.
 current_me = "other"
@@ -451,9 +594,10 @@ assert(#toasts == count and stored["snapshot:other"].guilds.x1 == "Other's" and 
 -- With the check turned off, nothing is reported on launch.
 values.offline = false
 guild_list = { { id = "x2" } }
+guild_requests = {}
 launch()
 settle()
-assert(#toasts == count)
+assert(#toasts == count and #guild_requests == 0)
 values.offline = nil
 
 -- History: newest first, then cleared.

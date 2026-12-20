@@ -2435,7 +2435,7 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.relationship-notifier"
 name = "Relationship Notifier"
-version = "0.2.7"
+version = "0.2.8"
 min_api_version = "0.2.0"
 description = "Tells you when a friend removes you, a friend request is cancelled, or you're removed from a server or group DM. Friends and servers are also checked for changes while you were away."
 icon = "UserCircleIcon"
