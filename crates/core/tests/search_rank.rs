@@ -6,6 +6,7 @@ fn entry<'a>(name: &'a str, description: &'a str) -> Entry<'a> {
         id: "",
         description,
         authors: "",
+        popularity: 0.0,
     }
 }
 
@@ -57,4 +58,42 @@ fn similar_meaning_is_kept_without_shared_words() {
     };
 
     assert_eq!(rank_with("hide ads", &entries, &embed), [0]);
+}
+
+#[test]
+fn popular_well_rated_addons_rise_among_equal_matches() {
+    use astral_core::plugins::search_rank::popularity;
+
+    let mut quiet = entry("Translate Messages", "Translate any message");
+    let mut loved = entry("Translate Text", "Translate any message");
+    quiet.popularity = popularity(10, None);
+    loved.popularity = popularity(20_000, Some((4.8, 120)));
+
+    assert_eq!(
+        rank_with("translate", &[quiet, loved], &no_embeddings),
+        [1, 0]
+    );
+}
+
+#[test]
+fn popularity_never_brings_in_an_unrelated_addon() {
+    use astral_core::plugins::search_rank::popularity;
+
+    let mut famous = entry("Clear URLs", "Removes tracking parameters from links");
+    famous.popularity = popularity(1_000_000, Some((5.0, 10_000)));
+    let matching = entry("Message Logger", "Keeps deleted messages");
+
+    assert_eq!(
+        rank_with("logger", &[famous, matching], &no_embeddings),
+        [1]
+    );
+}
+
+#[test]
+fn few_reviews_count_less_than_many() {
+    use astral_core::plugins::search_rank::popularity;
+
+    assert!(popularity(0, Some((5.0, 1))) < popularity(0, Some((4.7, 200))));
+    assert!(popularity(0, None) < popularity(5_000, None));
+    assert!(popularity(10_000_000, Some((5.0, 1_000_000))) <= 1.0);
 }

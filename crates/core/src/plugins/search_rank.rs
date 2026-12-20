@@ -12,12 +12,29 @@ const SUFFIXES: [&str; 8] = ["ings", "ing", "ers", "er", "ed", "es", "ion", "s"]
 const MINIMUM_STEM: usize = 3;
 const FLOOR: f32 = 0.55;
 const BEST_MARGIN: f32 = 0.2;
+const POPULARITY_WEIGHT: f32 = 0.25;
+const INSTALLS_FOR_FULL_SCORE: f32 = 100_000.0;
+const PRIOR_RATING: f32 = 3.5;
+const PRIOR_REVIEWS: f32 = 5.0;
+const INSTALL_SHARE: f32 = 0.6;
 
 pub struct Entry<'a> {
     pub name: &'a str,
     pub id: &'a str,
     pub description: &'a str,
     pub authors: &'a str,
+    pub popularity: f32,
+}
+
+pub fn popularity(installs: u64, rating: Option<(f64, u64)>) -> f32 {
+    let installs = ((1.0 + installs as f32).ln() / (1.0 + INSTALLS_FOR_FULL_SCORE).ln()).min(1.0);
+    let (average, count) = rating.map_or((0.0, 0.0), |(average, count)| {
+        (average as f32, count as f32)
+    });
+    let smoothed = (average * count + PRIOR_RATING * PRIOR_REVIEWS) / (count + PRIOR_REVIEWS);
+    let rating = ((smoothed - 1.0) / 4.0).clamp(0.0, 1.0);
+
+    INSTALL_SHARE * installs + (1.0 - INSTALL_SHARE) * rating
 }
 
 pub type Embed<'a> = dyn Fn(&[String]) -> Option<Vec<Vec<f32>>> + 'a;
@@ -192,6 +209,11 @@ pub fn rank_with(query: &str, entries: &[Entry], embed: &Embed) -> Vec<usize> {
     let threshold = FLOOR.max(best - BEST_MARGIN);
 
     scored.retain(|(_, contained, score)| *contained || *score >= threshold);
+
+    for (index, _, score) in &mut scored {
+        *score += POPULARITY_WEIGHT * entries[*index].popularity;
+    }
+
     scored.sort_by(|left, right| {
         right
             .1
