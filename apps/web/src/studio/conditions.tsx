@@ -1,6 +1,7 @@
 import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/solid/popover';
 import { SHAPES } from './phone-size';
 import { For, Show, createMemo, createSignal } from 'solid-js';
+import { NETWORK_PROFILES } from './engine/network-profiles';
 
 import type { NetworkMode, Session } from './session';
 
@@ -13,11 +14,9 @@ import { screenDirection, setRightToLeft } from './sim/direction';
 import { movePhoneClock, phoneClock, phoneNow } from './sim/phone-clock';
 import { SEED_RANGE } from './world-seed';
 
-const NETWORKS: { value: NetworkMode; label: string }[] = [
-	{ value: 'online', label: 'Online' },
-	{ value: 'slow', label: 'Slow' },
-	{ value: 'offline', label: 'Offline' },
-];
+const NETWORKS: { value: NetworkMode; label: string }[] = Object.entries(NETWORK_PROFILES).map(
+	([value, profile]) => ({ value: value as NetworkMode, label: profile.label }),
+);
 const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;

@@ -1,6 +1,7 @@
 import type { Positions } from './flow/scene';
 import { fits, type ScreenShape } from './phone-size';
 import type { Author } from '~/addons/types';
+import type { NetworkName } from './engine/network-profiles';
 
 import { openedUi, stageCosts, type ActivityEntry } from './activity';
 import { uiAudit } from './engine/preview';
@@ -63,7 +64,7 @@ export type ConsoleTab =
 	| 'tests'
 	| 'debug'
 	| 'profile';
-export type NetworkMode = 'online' | 'slow' | 'offline';
+export type NetworkMode = NetworkName;
 export type PhonePlatform = 'ios' | 'android';
 
 /**
