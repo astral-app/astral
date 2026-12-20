@@ -3929,7 +3929,12 @@ fn gateway_and_http_intercepts(work: &Path) {
         "intercept",
         &manifest(
             "astral.intercept",
-            &["events.gateway", "messages.local", "net.discord"],
+            &[
+                "events.gateway",
+                "messages.local",
+                "net.discord",
+                "ui.navigate",
+            ],
         ),
         "seen = {}\nastral.events.on('gateway', function(event)\n  seen[#seen + 1] = event.type\n  if event.type == 'MESSAGE_DELETE' then return false end\n  if event.type == 'TYPING_START' then lastUser = event.data.user_id keys = 0 for _ in pairs(event.data) do keys = keys + 1 end event.data.gone = nil event.data.tagged = true return event.data end\nend, {'MESSAGE_DELETE', 'TYPING_START'})\nastral.net.intercept({method = 'GET', path = '^/api/v%d+/gifs/search', request = function(request)\n  auth = request.headers.authorization\n  return {url = request.url .. '&provider=tenor', headers = {['x-astral'] = '1'}}\nend, response = function(request, response)\n  local body = astral.json.decode(response.body)\n  body[#body + 1] = {id = 'extra'}\n  return {body = astral.json.encode(body)}\nend})\nastral.net.intercept({method = 'POST', path = '/stickers$', request = function(request)\n  held = request.id\n  return astral.net.HOLD\nend})\nastral.net.intercept({method = 'POST', path = '/interactions$', request = function()\n  return {status = 204}\nend})\ndispatched = astral.gateway.dispatch('MESSAGE_CREATE', {id = '1', mentions = astral.json.array()})\nlocalID = astral.messages.send_local('100000000000000002', {content = 'hi', embeds = {{title = 'x'}}})\nroundtrip = astral.json.encode(astral.json.decode('{\"a\":[],\"b\":{}}'))\ntomlTrip = astral.toml.encode(astral.toml.decode('name = \"x\"\\n[nested]\\ncount = 2\\n'))\ntomlBad = astral.toml.decode('= broken')\n",
     );
@@ -3937,6 +3942,12 @@ fn gateway_and_http_intercepts(work: &Path) {
     let record = dispatched.clone();
     on("dispatchGateway", move |arguments| {
         push(&record, text_at(arguments, 0));
+        json!(true)
+    });
+    let opened = recorder::<String>();
+    let open = opened.clone();
+    on("openURL", move |arguments| {
+        push(&open, text_at(arguments, 0));
         json!(true)
     });
     let batches = recorder::<String>();
@@ -3949,6 +3960,17 @@ fn gateway_and_http_intercepts(work: &Path) {
     start_host(&root, developer_settings(&root), None);
     assert!(events::needs_gateway_events());
     assert!(astral_core::app::network::wants_uncompressed_gateway());
+    assert_eq!(
+        eval(
+            "astral.intercept",
+            "return tostring(astral.ui.open_settings()) .. ' ' .. tostring(astral.ui.open_settings('connections')) .. ' ' .. tostring(pcall(astral.ui.open_settings, '../x'))",
+        ),
+        "true true false"
+    );
+    assert_eq!(
+        recorded(&opened),
+        ["discord://-/settings", "discord://-/settings/connections"]
+    );
     assert_eq!(eval("astral.intercept", "return dispatched"), "true");
     let messages = recorded(&dispatched);
     let first: Value = serde_json::from_str(&messages[0]).expect("dispatched");

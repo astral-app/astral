@@ -1644,6 +1644,42 @@ fn ui_open_channel(lua: &mut Lua) -> Outcome {
     flag(lua, opened)
 }
 
+const SETTINGS_LINK: &str = "discord://-/settings";
+const MAX_SETTINGS_PAGE: usize = 64;
+
+fn settings_page(page: &str) -> bool {
+    !page.is_empty()
+        && page.len() <= MAX_SETTINGS_PAGE
+        && page.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"-_:".contains(&byte)
+        })
+}
+
+pub fn settings_link(page: &str) -> String {
+    if page.is_empty() {
+        SETTINGS_LINK.to_owned()
+    } else {
+        format!("{SETTINGS_LINK}/{page}")
+    }
+}
+
+fn ui_open_settings(lua: &mut Lua) -> Outcome {
+    lua.require_permission(Capability::UiNavigate)?;
+    let page = optional_text(lua, 1).unwrap_or_default();
+
+    if !page.is_empty() && !settings_page(&page) {
+        return Err(format!(
+            "astral.ui.open_settings: '{page}' is not a settings page"
+        ));
+    }
+
+    let opened = platform_flag(crate::host::platform_call::Call::OpenUrl {
+        url: &settings_link(&page),
+    });
+
+    flag(lua, opened)
+}
+
 /// # Safety
 ///
 /// `state` must be the live state of the running host function.
@@ -1947,6 +1983,7 @@ lua_function!(astral_lua_audio_stop, audio_stop);
 lua_function!(astral_lua_audio_stream, audio_stream);
 lua_function!(astral_lua_ui_notify, ui_notify);
 lua_function!(astral_lua_ui_open_channel, ui_open_channel);
+lua_function!(astral_lua_ui_open_settings, ui_open_settings);
 lua_function!(astral_lua_ui_scroll_to, ui_scroll_to);
 lua_function!(astral_lua_ui_focus_composer, ui_focus_composer);
 lua_function!(astral_lua_ui_dismiss, ui_dismiss);

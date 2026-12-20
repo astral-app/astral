@@ -164,6 +164,7 @@
 "astral.ui.node" = "ui.patch"
 "astral.ui.notify" = "ui.notifications"
 "astral.ui.open_channel" = "ui.navigate"
+"astral.ui.open_settings" = "ui.navigate"
 "astral.ui.paste" = "ui.clipboard"
 "astral.ui.patch" = "ui.patch"
 "astral.ui.pick_date" = "ui.dialogs"
