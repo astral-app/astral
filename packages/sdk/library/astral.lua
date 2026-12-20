@@ -857,6 +857,18 @@ function astral.voice.members(channel_id) end
 ---The user IDs speaking in your call right now. Needs `discord.voice`; API 0.5.0.
 ---@return string[]
 function astral.voice.speaking() end
+---@class astral.VoiceStream
+---@field rid? string the simulcast layer, such as `"100"` for full quality
+---@field type? string `video`
+---@field active? boolean
+---@field quality? integer 0 to 100
+---@field bitrate? integer the most bits per second Discord sends
+---@field framerate? integer the most frames per second
+---@field width? integer the largest width
+---@field height? integer the largest height
+---The codecs your voice connection settled on and the video streams Discord sends, as the voice server (op 4) and Discord (op 12) last stated them: `{ audio_codec?, video_codec?, streams }`. Needs `discord.voice`; API 0.7.0.
+---@return { audio_codec?: string, video_codec?: string, streams: astral.VoiceStream[] }
+function astral.voice.media() end
 
 astral.haptics = {}
 ---Plays up to 64 haptic events within 10 seconds: Core Haptics on iOS, a vibration waveform on Android, where sharpness is ignored. Needs `ui.haptics`; API 0.3.0.

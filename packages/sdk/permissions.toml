@@ -178,6 +178,7 @@
 "astral.ui.tooltip" = "ui.toasts"
 "astral.ui.web_auth" = "ui.web_auth"
 "astral.vision.text" = "ai"
+"astral.voice.media" = "discord.voice"
 "astral.voice.members" = "discord.voice"
 "astral.voice.speaking" = "discord.voice"
 "astral.voice.state" = "discord.voice"

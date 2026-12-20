@@ -2299,6 +2299,19 @@ fn voice_tracks_states_and_speaking(work: &Path) {
         "10*,11+|11"
     );
     astral_core::lua::host::voice_gateway::process_incoming(
+        br#"{"op":4,"d":{"audio_codec":"opus","video_codec":"AV1","mode":"aead_aes256_gcm_rtpsize"}}"#,
+    );
+    astral_core::lua::host::voice_gateway::process_outgoing(
+        br#"{"op":12,"d":{"audio_ssrc":1,"video_ssrc":2,"streams":[{"type":"video","rid":"100","active":true,"quality":100,"max_bitrate":2500000,"max_framerate":30,"max_resolution":{"type":"fixed","width":1280,"height":720}}]}}"#,
+    );
+    assert_eq!(
+        eval(
+            "astral.voice-test",
+            "local media = astral.voice.media() local stream = media.streams[1] return media.audio_codec .. ':' .. media.video_codec .. ':' .. stream.rid .. ':' .. stream.width .. 'x' .. stream.height .. '@' .. stream.framerate .. ':' .. stream.bitrate"
+        ),
+        "opus:AV1:100:1280x720@30:2500000"
+    );
+    astral_core::lua::host::voice_gateway::process_incoming(
         br#"{"op":5,"d":{"ssrc":42,"speaking":0}}"#,
     );
     process(
@@ -2307,6 +2320,13 @@ fn voice_tracks_states_and_speaking(work: &Path) {
     assert_eq!(
         eval("astral.voice-test", "return tostring(astral.voice.state())"),
         "nil"
+    );
+    assert_eq!(
+        eval(
+            "astral.voice-test",
+            "local media = astral.voice.media() return tostring(media.video_codec) .. ':' .. #media.streams"
+        ),
+        "nil:0"
     );
     assert_eq!(
         eval(
