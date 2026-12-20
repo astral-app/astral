@@ -132,7 +132,7 @@ pub(crate) unsafe fn mark_task(thread: *mut LuaState) {
 }
 
 fn is_task(state: *mut LuaState) -> bool {
-    unsafe { *lua::extra_space(state) == TASK_MARK && lua::lua_isyieldable(state) != 0 }
+    unsafe { lua::lua_isyieldable(state) != 0 && *lua::extra_space(state) == TASK_MARK }
 }
 
 fn slice_spent(sandbox: &Sandbox) -> bool {
