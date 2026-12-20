@@ -7,6 +7,17 @@ import { shownLayout } from '~/studio/sim/phone-layout';
 import type { Session } from '~/studio/session';
 import { Button } from '~/ui';
 
+function groupedTargets(found: SmallTarget[]): string[] {
+	const counts = new Map<string, number>();
+
+	for (const target of found) {
+		const line = `“${target.label}” ${Math.round(target.width)} × ${Math.round(target.height)}`;
+		counts.set(line, (counts.get(line) ?? 0) + 1);
+	}
+
+	return [...counts].map(([line, count]) => (count > 1 ? `${line} ×${count}` : line));
+}
+
 /**
  * Opens every screen with the addon running and lists the ones that failed to open, logged errors or reached
  * something the simulator does not cover.
@@ -84,12 +95,7 @@ export function CrawlPanel(props: { session: Session }) {
 						</p>
 						<Show when={found().length > 0}>
 							<pre class='console-pre tests-error'>
-								{found()
-									.map(
-										(target) =>
-											`“${target.label}” ${Math.round(target.width)} × ${Math.round(target.height)}`,
-									)
-									.join('\n')}
+								{groupedTargets(found()).join('\n')}
 							</pre>
 						</Show>
 					</div>
