@@ -14,7 +14,7 @@ const IDLE_RESUME: Duration = Duration::from_secs(300);
 const REPLY_WAIT: Duration = Duration::from_secs(5);
 const MAX_CHILDREN: usize = 200;
 const MAX_TEXT: usize = 200;
-const MAX_STEPS: usize = 20_000;
+const MAX_STEPS: usize = 1 << 19;
 const MAX_PREVIEWED: usize = 8;
 const MAX_FRAMES: c_int = 64;
 const TFUNCTION: c_int = 6;
@@ -153,10 +153,43 @@ static SHARED: LazyLock<Mutex<Shared>> = LazyLock::new(|| {
 
 struct Recorder {
     chunk: String,
-    steps: Vec<Value>,
+    steps: Vec<[u32; STEP_FIELDS]>,
     runs: Vec<(u64, String)>,
     storage: Vec<Value>,
     changes: Option<u64>,
+    texts: Interned<String>,
+    frames: Interned<Vec<[u32; 2]>>,
+    locals: Interned<Vec<[u32; 2]>>,
+}
+
+const STEP_FIELDS: usize = 5;
+
+struct Interned<T> {
+    order: Vec<T>,
+    index: HashMap<T, u32>,
+}
+
+impl<T: Clone + Eq + core::hash::Hash> Default for Interned<T> {
+    fn default() -> Self {
+        Self {
+            order: Vec::new(),
+            index: HashMap::new(),
+        }
+    }
+}
+
+impl<T: Clone + Eq + core::hash::Hash> Interned<T> {
+    fn id(&mut self, value: T) -> u32 {
+        if let Some(id) = self.index.get(&value) {
+            return *id;
+        }
+
+        let id = u32::try_from(self.order.len()).unwrap_or(u32::MAX);
+        self.order.push(value.clone());
+        self.index.insert(value, id);
+
+        id
+    }
 }
 
 static RECORDER: Mutex<Option<Recorder>> = Mutex::new(None);
@@ -259,6 +292,7 @@ pub fn on_line(lua: &mut Lua, record: &mut DebugRecord) {
     let mut guard = shared();
 
     let universe = universe_of(lua);
+
     let Some(reason) = pause_reason(&guard, &chunk, line, universe, || stack_depth(lua)) else {
         return;
     };
@@ -309,7 +343,7 @@ fn table_preview(lua: &mut Lua, index: c_int) -> String {
     shortened(&format!("{{ {} }}", parts.join(", ")))
 }
 
-fn recorded_locals(lua: &mut Lua) -> Vec<Value> {
+fn recorded_locals(lua: &mut Lua, texts: &mut Interned<String>) -> Vec<[u32; 2]> {
     let mut found = Vec::new();
 
     let Some(record) = lua.frame(0) else {
@@ -327,13 +361,32 @@ fn recorded_locals(lua: &mut Lua) -> Vec<Value> {
             } else {
                 describe(lua, -1).0
             };
-            found.push(json!({ "name": name, "value": value }));
+
+            found.push([texts.id(name), texts.id(value)]);
         }
 
         lua.pop(1);
     }
 
     found
+}
+
+fn recorded_frames(lua: &mut Lua, texts: &mut Interned<String>) -> Vec<[u32; 2]> {
+    let mut frames = Vec::new();
+    let mut level = 0;
+
+    while level < MAX_FRAMES
+        && let Some(mut record) = lua.frame(level)
+    {
+        if lua.frame_info(&mut record, c"Snl") {
+            let line = u32::try_from(record.currentline).unwrap_or_default();
+            frames.push([texts.id(frame_name(&record)), line]);
+        }
+
+        level += 1;
+    }
+
+    frames
 }
 
 impl Recorder {
@@ -365,6 +418,7 @@ impl Recorder {
 
 fn record_line(lua: &mut Lua, chunk: &str, line: c_int) -> bool {
     let mut guard = recorder();
+
     let Some(recorder) = guard.as_mut() else {
         return false;
     };
@@ -374,15 +428,17 @@ fn record_line(lua: &mut Lua, chunk: &str, line: c_int) -> bool {
     }
 
     let top = lua.top();
-    let step = json!({
-        "line": line,
-        "run": recorder.note_run(),
-        "storage": recorder.note_storage(),
-        "stack": stack(lua),
-        "locals": recorded_locals(lua),
-    });
+    let run = recorder.note_run();
+    let storage = recorder.note_storage();
+    let frames = recorded_frames(lua, &mut recorder.texts);
+    let frames = recorder.frames.id(frames);
+    let locals = recorded_locals(lua, &mut recorder.texts);
+    let locals = recorder.locals.id(locals);
     lua.set_top(top);
-    recorder.steps.push(step);
+    let line = u32::try_from(line).unwrap_or_default();
+    let run = u32::try_from(run).unwrap_or(u32::MAX);
+    let storage = u32::try_from(storage).unwrap_or(u32::MAX);
+    recorder.steps.push([line, run, storage, frames, locals]);
 
     true
 }
@@ -398,6 +454,9 @@ fn start_recording(request: &Value) -> Value {
         runs: Vec::new(),
         storage: Vec::new(),
         changes: None,
+        texts: Interned::default(),
+        frames: Interned::default(),
+        locals: Interned::default(),
     });
     ACTIVE.store(true, Ordering::Relaxed);
 
@@ -410,6 +469,9 @@ fn recording() -> Value {
             "recording": true,
             "full": recorder.steps.len() == MAX_STEPS,
             "steps": recorder.steps,
+            "texts": recorder.texts.order,
+            "frames": recorder.frames.order,
+            "locals": recorder.locals.order,
             "storage": recorder.storage,
             "runs": recorder.runs.iter().map(|(_, stage)| stage).collect::<Vec<_>>(),
         }),
