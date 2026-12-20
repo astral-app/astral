@@ -84,6 +84,15 @@ fn is_member(token: &Token) -> bool {
     key || field
 }
 
+fn is_match_arm(token: &Token) -> bool {
+    token.text == "case"
+        && token.before.trim().is_empty()
+        && token
+            .after
+            .split(|character: char| !is_word_byte(character as u8))
+            .any(|word| word == "then")
+}
+
 fn bracket(text: &str) -> i8 {
     match text {
         "(" | "[" | "{" => 1,
@@ -103,7 +112,7 @@ fn kinds(line: &str) -> Vec<Kind> {
                 Kind::Close
             } else if token.text == "else" {
                 Kind::Else
-            } else if token.text == "elseif" {
+            } else if token.text == "elseif" || is_match_arm(token) {
                 Kind::ElseIf
             } else if OPENERS.contains(&token.text) || direction > 0 {
                 Kind::Open
