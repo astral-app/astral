@@ -894,6 +894,12 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
         "phoenix_layout" => read::<astral_layout::Request>(input)
             .and_then(|request| json_value(&astral_layout::layout(&request))),
         #[cfg(feature = "preview")]
+        "phoenix_shown" => read::<Value>(input).and_then(|node| {
+            serde_json::from_value::<astral_layout::Tree>(node.clone())
+                .map(|tree| astral_layout::shown::shown(&tree, &node))
+                .map_err(|error| error.to_string())
+        }),
+        #[cfg(feature = "preview")]
         "phoenix_styles" => read::<astral_layout::Tree>(input)
             .and_then(|tree| json_value(&astral_layout::css::styles(&tree))),
         #[cfg(feature = "preview")]

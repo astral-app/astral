@@ -2,6 +2,7 @@ pub mod css;
 pub mod draw;
 mod gravity;
 mod presentation;
+pub mod shown;
 pub mod space;
 pub mod targets;
 mod yoga;
@@ -121,7 +122,7 @@ fn is_text(tree: &Tree) -> bool {
     tree.kind == "text" || tree.kind == "input"
 }
 
-fn is_hidden(tree: &Tree) -> bool {
+pub(crate) fn is_hidden(tree: &Tree) -> bool {
     tree.props.get("hidden") == Some(&Value::Bool(true))
         || text(&tree.props, "display") == Some("none")
 }
@@ -134,9 +135,13 @@ fn is_absolute(tree: &Tree) -> bool {
     tree.props.get("absolute") == Some(&Value::Bool(true))
 }
 
-fn visible_children(tree: &Tree) -> &[Tree] {
+pub(crate) fn visible_children(tree: &Tree) -> &[Tree] {
+    &tree.children[visible_range(tree)]
+}
+
+pub(crate) fn visible_range(tree: &Tree) -> std::ops::Range<usize> {
     if tree.kind != "navigator" || tree.children.is_empty() {
-        return &tree.children;
+        return 0..tree.children.len();
     }
 
     let last = tree.children.len() - 1;
@@ -152,7 +157,8 @@ fn visible_children(tree: &Tree) -> &[Tree] {
         && presentation::is_page_sheet(&tree.children[index])
         && presentation::is_page_sheet(&tree.children[index - 1]);
     let first = if covers_sheet { index - 1 } else { index_below };
-    &tree.children[first..=index]
+
+    first..index + 1
 }
 
 fn justify(value: Option<&str>) -> Option<yoga::Justify> {

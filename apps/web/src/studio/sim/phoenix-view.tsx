@@ -9,6 +9,7 @@ import {
 	type PhoenixNode,
 	type PhoenixStyles,
 	phoenixLayout,
+	phoenixShown,
 	phoenixStyles,
 } from '~/studio/engine/preview';
 
@@ -20,7 +21,6 @@ import {
 	isText,
 	pictureSource,
 	spans,
-	visibleChildren,
 } from './phoenix-style';
 import { childPath, frameStyle, measureTexts, scrollEnd } from './phoenix-layout';
 import { withKindDefaults } from './phoenix-kind-defaults';
@@ -50,6 +50,8 @@ export type PhoenixScreenProps = {
 type LaidOut = { scene: string | undefined; tree: PhoenixNode; frames: PhoenixFrames };
 
 type Styled = { tree: PhoenixNode; styles: PhoenixStyles };
+
+type Shown = { built: PhoenixNode; tree: PhoenixNode };
 
 function screenHeight(root: PhoenixFrame | undefined): string | undefined {
 	return root?.[3] ? `height:${root[1] + root[3]}px` : undefined;
@@ -182,7 +184,7 @@ function PhoenixBox(props: PhoenixViewProps) {
 				setElement(target);
 			}}
 		>
-			<For each={visibleChildren(props.node)} keyed={false}>
+			<For each={props.node.children} keyed={false}>
 				{(child, index) => (
 					<PhoenixView
 						node={child()}
@@ -302,14 +304,34 @@ export function PhoenixScreen(props: PhoenixScreenProps) {
 	const [host, setHost] = createSignal<HTMLDivElement>();
 	const [size, setSize] = createSignal<[number, number]>([0, 0]);
 	const [laidOut, setLaidOut] = createSignal<LaidOut>();
-	const tree = createMemo(() => withTextScale(withKindDefaults(props.node), textScale()));
+	const built = createMemo(() => withTextScale(withKindDefaults(props.node), textScale()));
+	const [shownTree, setShownTree] = createSignal<Shown>();
 	const [failed, setFailed] = createSignal(false);
+	const tree = () => {
+		const shown = shownTree();
+
+		return shown?.built === built() ? shown.tree : undefined;
+	};
 	const frames = () => (laidOut()?.tree === tree() ? laidOut()?.frames : undefined);
 	const [styled, setStyled] = createSignal<Styled>();
 	const styles = () => (styled()?.tree === tree() ? styled()?.styles : undefined);
 	let latest = 0;
 
+	createEffect(built, (source) => {
+		phoenixShown(source)
+			.then((shown) => {
+				if (source === built()) {
+					setShownTree({ built: source, tree: shown });
+				}
+			})
+			.catch(() => setFailed(true));
+	});
+
 	createEffect(tree, (shown) => {
+		if (!shown) {
+			return;
+		}
+
 		phoenixStyles(shown)
 			.then((computed) => {
 				if (shown === tree()) {
@@ -341,7 +363,7 @@ export function PhoenixScreen(props: PhoenixScreenProps) {
 	createEffect(
 		() => [host(), tree(), size(), props.scene, screenDirection()] as const,
 		([element, tree, [width, height], scene]) => {
-			if (!element || width <= 0) {
+			if (!element || !tree || width <= 0) {
 				return;
 			}
 
@@ -385,7 +407,11 @@ export function PhoenixScreen(props: PhoenixScreenProps) {
 		},
 	);
 
-	const drawnByPage = () => <PhoenixView node={tree()} path='' frames={frames} styles={styles} />;
+	const drawnByPage = () => (
+		<Show when={tree() ?? (failed() ? built() : undefined)}>
+			{(shown) => <PhoenixView node={shown()} path='' frames={frames} styles={styles} />}
+		</Show>
+	);
 
 	return (
 		<div class='phoenix-screen' ref={setHost} style={screenHeight(frames()?.[''])}>

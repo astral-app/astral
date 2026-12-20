@@ -21,10 +21,6 @@ const GLYPH_SHARE = 0.84;
 const RESOURCE = /^res:\/\//;
 const PHONE_FILE = 'phone:';
 
-function numberOf(value: JsonValue | undefined): number | undefined {
-	return typeof value === 'number' ? value : undefined;
-}
-
 function textOf(value: JsonValue | undefined): string | undefined {
 	return typeof value === 'string' ? value : undefined;
 }
@@ -123,79 +119,25 @@ export function iconTint(node: PhoenixNode): string | undefined {
 
 /**
  * Whether core hid a node.
- * @param node The node.
+ * @param node A node of the shown tree.
  * @returns True when it draws nothing.
  */
 export function isHidden(node: PhoenixNode): boolean {
-	return node.props.hidden === true || node.props.display === 'none';
-}
-
-function isPageSheet(node: PhoenixNode | undefined): boolean {
-	return node?.props.presentation === 'pageSheet';
+	return node.props.hidden === true;
 }
 
 /**
- * The children a node shows: a navigator shows only its current screen.
- * @param node The node.
- * @returns The children to draw.
- */
-export function visibleChildren(node: PhoenixNode): PhoenixNode[] {
-	if (node.kind !== 'navigator') {
-		return node.children;
-	}
-
-	const index = numberOf(node.props.index) ?? node.children.length - 1;
-
-	const coversSheet =
-		index > 0 && isPageSheet(node.children[index]) && isPageSheet(node.children[index - 1]);
-
-	return node.children.slice(coversSheet ? index - 1 : index, index + 1);
-}
-
-function spanImage(image: JsonValue | undefined): string | undefined {
-	const uri =
-		typeof image === 'string'
-			? image
-			: image && typeof image === 'object' && !Array.isArray(image)
-				? textOf(image.uri)
-				: undefined;
-
-	return uri?.startsWith('https://') ? uri : undefined;
-}
-
-function spanOf(value: JsonValue): Span {
-	if (!value || typeof value !== 'object' || Array.isArray(value)) {
-		return {};
-	}
-
-	return {
-		text: textOf(value.text),
-		color: textOf(value.color),
-		bold: value.bold === true,
-		monospace: value.monospace === true,
-		background: textOf(value.background),
-		image: spanImage(value.image),
-	};
-}
-
-/**
- * Splits a text node into styled runs.
- * @param node The node.
- * @returns Its runs, or one run of its plain text.
+ * A text node's styled runs, as the shown tree carries them.
+ * @param node A text node of the shown tree.
+ * @returns Its runs.
  */
 export function spans(node: PhoenixNode): Span[] {
-	if (Array.isArray(node.props.spans)) {
-		return node.props.spans.map(spanOf);
-	}
-
-	const text = textOf(node.props.text) ?? textOf(node.props.value) ?? '';
-
-	return [{ text, monospace: node.props.fontFamily === 'monospace' }];
+	return Array.isArray(node.props.shownSpans) ? (node.props.shownSpans as Span[]) : [];
 }
 
 /**
  * Finds a node by the path Yoga's frames name it by.
- * @param tree The root node.
+ * @param tree The root of the shown tree.
  * @param path The path, empty for the root.
  * @returns The node, if the tree has it.
  */
@@ -207,7 +149,7 @@ export function nodeAt(tree: PhoenixNode, path: string): PhoenixNode | undefined
 	let node: PhoenixNode | undefined = tree;
 
 	for (const step of path.split('.')) {
-		node = node && visibleChildren(node)[Number(step)];
+		node = node?.children[Number(step)];
 	}
 
 	return node;

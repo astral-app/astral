@@ -6,7 +6,6 @@ import {
 	type PhoenixNode,
 } from '~/studio/engine/preview';
 
-import { visibleChildren } from './phoenix-style';
 import { measuredText } from './text-layout';
 
 /**
@@ -80,7 +79,7 @@ export function scrollEnd(
 	let x = 0;
 	let y = 0;
 
-	for (const index of visibleChildren(node).keys()) {
+	for (const index of node.children.keys()) {
 		const frame = frames[childPath(path, index)];
 
 		if (frame) {
