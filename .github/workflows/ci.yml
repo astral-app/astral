@@ -349,7 +349,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, parity]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -361,6 +361,7 @@ jobs:
           packages: clang libsqlite3-dev libssl-dev fonts-dejavu-core
 
       - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457
+        if: matrix.shard != 'parity'
         with:
           tool: cargo-nextest
 
@@ -370,6 +371,7 @@ jobs:
           path: ${{ runner.temp }}/rust-tests
 
       - name: Install the Rust toolchain
+        if: matrix.shard != 'parity'
         run: rustup toolchain install
 
       - name: Use the archived astral CLI
@@ -377,13 +379,14 @@ jobs:
           chmod +x "$RUNNER_TEMP/rust-tests/astral"
           echo "$RUNNER_TEMP/rust-tests" >> "$GITHUB_PATH"
 
-      - run: astral test --only rust
+      - if: matrix.shard != 'parity'
+        run: astral test --only rust
         env:
           ASTRAL_TEST_ARCHIVE: read:${{ runner.temp }}/rust-tests/tests.tar.zst
           ASTRAL_TEST_PARTITION: ${{ matrix.shard }}/3
 
       - name: Compare the studio with the recorded phone
-        if: matrix.shard == 1
+        if: matrix.shard == 'parity'
         run: astral parity
 
   cli:
