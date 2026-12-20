@@ -100,6 +100,9 @@ pub enum Request<'a> {
     DispatchGateway {
         message: &'a str,
     },
+    DispatchGatewayMany {
+        messages: &'a str,
+    },
     SendGateway {
         message: &'a str,
     },

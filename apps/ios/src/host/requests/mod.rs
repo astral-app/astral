@@ -300,6 +300,12 @@ fn answer(request: &Request) -> Reply {
         Request::DispatchGateway { message } => {
             Reply::Flag(network::AstralDispatchLocalGatewayEvent(&ns(message)).as_bool())
         }
+        Request::DispatchGatewayMany { messages } => Reply::Flag(
+            messages
+                .lines()
+                .map(|message| network::AstralDispatchLocalGatewayEvent(&ns(message)).as_bool())
+                .fold(true, |all, sent| all && sent),
+        ),
         Request::SendGateway { message } => {
             Reply::Flag(network::AstralSendGatewayFrame(&ns(message)).as_bool())
         }

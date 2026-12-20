@@ -208,6 +208,7 @@ entries! {
     plugins_use => super::plugin_apis::use_api,
     unsubscribe => ui::unsubscribe_event,
     gateway_dispatch => ui::dispatch_gateway_event,
+    gateway_dispatch_many => ui::dispatch_gateway_events,
     gateway_resend => ui::resend_gateway_presence,
     gateway_send => ui::send_gateway_frame,
     register_command => ui::register_command,
@@ -592,6 +593,7 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
         "gateway",
         &[
             ("dispatch", gateway_dispatch),
+            ("dispatch_many", gateway_dispatch_many),
             ("resend_presence", gateway_resend),
             ("send", gateway_send),
         ],

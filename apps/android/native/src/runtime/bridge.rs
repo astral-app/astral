@@ -249,6 +249,17 @@ impl Bridge for JniBridge {
                     })
                 })
             }
+            Request::DispatchGatewayMany { messages } => {
+                let messages = messages.to_owned();
+                self.run(|env| {
+                    crate::runtime::java::on_main(env, move |env| {
+                        for message in messages.lines() {
+                            crate::network::gateway_session::dispatch_local(env, message);
+                        }
+                        Ok(())
+                    })
+                })
+            }
             Request::SendGateway { message } => {
                 let message = message.to_owned();
                 self.run(|env| {

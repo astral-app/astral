@@ -3939,6 +3939,12 @@ fn gateway_and_http_intercepts(work: &Path) {
         push(&record, text_at(arguments, 0));
         json!(true)
     });
+    let batches = recorder::<String>();
+    let batch = batches.clone();
+    on("dispatchGatewayMany", move |arguments| {
+        push(&batch, text_at(arguments, 0));
+        json!(true)
+    });
     assert!(!astral_core::app::network::wants_uncompressed_gateway());
     start_host(&root, developer_settings(&root), None);
     assert!(events::needs_gateway_events());
@@ -3947,6 +3953,21 @@ fn gateway_and_http_intercepts(work: &Path) {
     let messages = recorded(&dispatched);
     let first: Value = serde_json::from_str(&messages[0]).expect("dispatched");
     assert!(first["t"] == "MESSAGE_CREATE" && first["d"]["mentions"].is_array());
+    assert_eq!(
+        eval(
+            "astral.intercept",
+            "local many = astral.gateway.dispatch_many({{type = 'MESSAGE_ACK', data = {channel_id = '1', message_id = '2'}}, {type = 'MESSAGE_ACK', data = {channel_id = '3', message_id = 'line\\nbreak'}}}) local empty = astral.gateway.dispatch_many({}) local bad = pcall(astral.gateway.dispatch_many, {{type = 'lower', data = {}}}) return tostring(many) .. ' ' .. tostring(empty) .. ' ' .. tostring(bad)"
+        ),
+        "true true false"
+    );
+    let batch = recorded(&batches);
+    assert_eq!(batch.len(), 1);
+    let frames: Vec<Value> = batch[0]
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("frame"))
+        .collect();
+    assert_eq!(frames.len(), 2);
+    assert_eq!(frames[1]["d"]["message_id"], "line\nbreak");
     let roundtrip: Value =
         serde_json::from_str(&eval("astral.intercept", "return roundtrip")).expect("roundtrip");
     assert_eq!(roundtrip, json!({"a": [], "b": {}}));

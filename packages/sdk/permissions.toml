@@ -91,6 +91,7 @@
 "astral.files.usage" = "storage"
 "astral.files.write" = "storage"
 "astral.gateway.dispatch" = "messages.local"
+"astral.gateway.dispatch_many" = "messages.local"
 "astral.gateway.resend_presence" = "gateway.send"
 "astral.gateway.send" = "gateway.send"
 "astral.haptics.pattern" = "ui.haptics"
