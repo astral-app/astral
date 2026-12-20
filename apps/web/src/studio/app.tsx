@@ -254,6 +254,11 @@ export function StudioApp() {
 		layout.showPanel();
 	}
 
+	async function toggleHotReload() {
+		await session.toggleHotReload(workspace.title);
+		layout.showPanel();
+	}
+
 	async function toggleTapRecording() {
 		if (!session.tapRecording) {
 			await session.startTapRecording();
@@ -325,6 +330,13 @@ export function StudioApp() {
 				group: 'Phone',
 				icon: PhoneIcon,
 				run: () => void pushToDevice(),
+			},
+			plugin && {
+				id: 'hot-reload',
+				label: session.hotReloading ? 'Stop hot reload on device' : 'Hot reload on device',
+				group: 'Phone',
+				icon: PhoneIcon,
+				run: () => void toggleHotReload(),
 			},
 			{
 				id: 'capture',

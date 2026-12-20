@@ -32,6 +32,7 @@ import { examples } from './examples';
 import { assetUrl } from './assets';
 import { cell } from './cell';
 import { appendPluginLines, type DeviceLogEntry, type PhoneLine } from './device-log';
+import { DevStream } from './dev-stream';
 import { openLogStream } from './log-stream';
 import { PhoneChannel } from './phone-channel';
 import { MIRROR_LABEL, PhoneMirror } from './phone-mirror';
@@ -41,6 +42,9 @@ const CORE_SYNC_MS = 400;
 const ICONS = 'icons';
 const FIRST_ROUTE = 'chat';
 const DEVICE_BRIDGE = 'http://127.0.0.1:9325';
+const HOT_RELOAD_PAUSE_MS = 400;
+
+type PushOutcome = { ok: boolean; text: string };
 const PHONE_LOG_POLL_MS = 1500;
 const TAP_POLL_MS = 500;
 
@@ -121,6 +125,7 @@ export class Session {
 	#plugin = 'draft';
 	#deviceNotice = cell<string | null>(null);
 	#tapRecording = cell(false);
+	#hotReload = cell<string | undefined>(undefined);
 	#phoneLog = cell<PhoneLine[]>([]);
 	#phoneChannel = cell<PhoneChannel | undefined>(undefined);
 	#gatewayFixture = cell<{ name: string; dispatches: GatewayDispatch[] } | null>(null);
@@ -133,6 +138,8 @@ export class Session {
 	private phoneLogTimer?: ReturnType<typeof setTimeout>;
 	private phoneLogGeneration = 0;
 	private phoneLogTransport?: WebTransport;
+	private devStream?: DevStream;
+	private hotReloadTimer?: ReturnType<typeof setTimeout>;
 	private tapTimer?: ReturnType<typeof setTimeout>;
 	private recordedTaps: RecordedTap[] = [];
 
@@ -151,6 +158,10 @@ export class Session {
 	}
 	set source(value: string) {
 		this.#source.set(value);
+		this.scheduleHotReload();
+	}
+	get hotReloading() {
+		return this.#hotReload.get() !== undefined;
 	}
 	get warnings() {
 		return this.#warnings.get();
@@ -565,28 +576,96 @@ export class Session {
 
 		try {
 			const since = await this.latestPhoneLogId().catch(() => 0);
-			const response = await this.bridge(`/push`, {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ manifest: built.text, main: this.source }),
-			});
-			const reply = await response.text();
+			const sent = await this.sendPush(
+				JSON.stringify({ manifest: built.text, main: this.source }),
+			);
 
-			this.deviceNotice = response.ok
+			this.deviceNotice = sent.ok
 				? `Pushed ${built.id} to the device.`
-				: `The device refused the push: ${reply}`;
+				: `The device refused the push: ${sent.text}`;
 
-			if (response.ok) {
+			if (sent.ok) {
 				void this.followPhoneLog(built.id, since);
 			}
 
-			return response.ok;
+			return sent.ok;
 		} catch {
 			this.deviceNotice =
 				'No device bridge is running. Start one with cargo astral dev bridge, then push again.';
 
 			return false;
 		}
+	}
+
+	async toggleHotReload(name: string) {
+		clearTimeout(this.hotReloadTimer);
+
+		if (this.hotReloading) {
+			this.#hotReload.set(undefined);
+			this.devStream?.close();
+			this.devStream = undefined;
+			this.deviceNotice = 'Hot reload is off.';
+
+			return;
+		}
+
+		this.#hotReload.set(name);
+
+		if (!(await this.pushToDevice(name))) {
+			this.#hotReload.set(undefined);
+		}
+	}
+
+	private scheduleHotReload() {
+		const name = this.#hotReload.get();
+
+		if (name === undefined) {
+			return;
+		}
+
+		clearTimeout(this.hotReloadTimer);
+		this.hotReloadTimer = setTimeout(() => void this.pushToDevice(name), HOT_RELOAD_PAUSE_MS);
+	}
+
+	private async sendPush(body: string): Promise<PushOutcome> {
+		const stream = this.phoneDirect ? undefined : await this.openDevStream();
+
+		if (stream) {
+			try {
+				const reply = await stream.push(body);
+
+				return { ok: reply.ok, text: (reply.ok ? reply.reply : reply.error) ?? '' };
+			} catch {
+				this.devStream = undefined;
+			}
+		}
+
+		const response = await this.bridge(`/push`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body,
+		});
+
+		return { ok: response.ok, text: await response.text() };
+	}
+
+	private async openDevStream(): Promise<DevStream | undefined> {
+		if (this.devStream) {
+			return this.devStream;
+		}
+
+		const stream = await DevStream.open(DEVICE_BRIDGE);
+
+		if (stream) {
+			this.devStream = stream;
+			void stream.closed.finally(() => {
+				if (this.devStream === stream) {
+					this.devStream = undefined;
+				}
+			});
+		}
+
+		return stream;
 	}
 
 	private async latestPhoneLogId(): Promise<number> {
