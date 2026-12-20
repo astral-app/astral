@@ -175,6 +175,11 @@ const COMMANDS: &[(&str, &str, Run)] = &[
         "studio phone [--port <port>] [--scene <scene>] [plugin folder]... | open <target> | build [--preview] | icons | screen <capture> <name> | data <dir> | defaults [--check] | frames [--browser chrome|firefox|<path>] [--url <page>] [--budget <ms>] | refresh [--only <capture>] [--write]",
         studio_phone::run,
     ),
+    (
+        "site",
+        "site addons | remixes | plugin-count (the addon catalog data the website builds from)",
+        astral_tools_checks::site_addons::run,
+    ),
     ("pluto", "pluto update [--tag <tag>] [--check]", pluto::run),
     ("build-deb", "build-deb [--suffix <text>]", ios_package::run),
     (

@@ -1,0 +1,600 @@
+use std::collections::{BTreeMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use astral_tools_build::repo;
+use regex::Regex;
+use serde_json::{Map, Value, json};
+
+const GITHUB: &str = "https://github.com/astral-app/astral";
+const PUBLISHED_CATALOG: &str = "https://astral.llc/catalog/";
+const FETCHED_ON_USE: [&str; 2] = ["emoji", "animated"];
+const RECENT_RELEASES: usize = 12;
+const ICON_PREVIEWS: usize = 60;
+const EMOJI_SAMPLES: usize = 45;
+pub const ASSET_PREFIX: &str = "asset:";
+
+const SECTIONS: [(&str, &str); 5] = [
+    ("plugins", "plugin"),
+    ("themes", "theme"),
+    ("icon-packs", "icon-pack"),
+    ("emoji-packs", "emoji-pack"),
+    ("font-packs", "font-pack"),
+];
+
+fn packages() -> PathBuf {
+    repo::path(&["packages"])
+}
+
+fn read_toml(path: &Path) -> Value {
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|text| toml::from_str::<Value>(&text).ok())
+        .unwrap_or_else(|| json!({}))
+}
+
+fn ordered_table(path: &Path, table: &str) -> Vec<(String, String)> {
+    let Some(document) = std::fs::read_to_string(path)
+        .ok()
+        .and_then(|text| text.parse::<toml_edit::DocumentMut>().ok())
+    else {
+        return Vec::new();
+    };
+    let Some(entries) = document.get(table).and_then(toml_edit::Item::as_table_like) else {
+        return Vec::new();
+    };
+
+    entries
+        .iter()
+        .filter_map(|(key, item)| Some((key.to_owned(), item.as_str()?.to_owned())))
+        .collect()
+}
+
+fn text<'a>(value: &'a Value, name: &str) -> Option<&'a str> {
+    value.get(name).and_then(Value::as_str)
+}
+
+fn asset(path: &Path) -> Value {
+    Value::String(format!("{ASSET_PREFIX}{}", path.display()))
+}
+
+fn folder_of(kind: &str, entry: &Value) -> PathBuf {
+    let addons = packages().join("addons");
+
+    if kind != "plugin" {
+        return addons.join(text(entry, "base").unwrap_or_default());
+    }
+
+    let id = text(entry, "id").unwrap_or_default();
+    addons
+        .join("plugins")
+        .join(id.strip_prefix("astral.").unwrap_or(id))
+}
+
+fn lua_files(path: &Path, prefix: &str, found: &mut Vec<String>) {
+    let Ok(entries) = std::fs::read_dir(path) else {
+        return;
+    };
+
+    for entry in entries.filter_map(Result::ok) {
+        let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
+        let child = entry.path();
+
+        if child.is_dir() {
+            lua_files(&child, &format!("{name}/"), found);
+        } else if name.ends_with(".lua") && !name.starts_with("tests") {
+            found.push(name);
+        }
+    }
+}
+
+fn remix_source(kind: &str, path: &Path) -> Option<String> {
+    if kind != "plugin" {
+        return None;
+    }
+
+    let mut files = Vec::new();
+    lua_files(path, "", &mut files);
+
+    (files == ["main.lua"])
+        .then(|| std::fs::read_to_string(path.join("main.lua")).ok())
+        .flatten()
+}
+
+fn catalog() -> Value {
+    read_toml(&packages().join("catalog").join("index.toml"))
+}
+
+fn entries<'a>(catalog: &'a Value, section: &str) -> impl Iterator<Item = &'a Value> {
+    catalog
+        .get(section)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+}
+
+fn authors(entry: &Value, manifest: &Value) -> Value {
+    entry
+        .get("authors")
+        .or_else(|| manifest.get("authors"))
+        .cloned()
+        .unwrap_or_else(|| json!([]))
+}
+
+pub fn remixes() -> Value {
+    let catalog = catalog();
+    let mut remixes = Map::new();
+
+    for entry in entries(&catalog, "plugins") {
+        let path = folder_of("plugin", entry);
+        let Some(source) = remix_source("plugin", &path) else {
+            continue;
+        };
+        let manifest = read_toml(&path.join("manifest.toml"));
+        remixes.insert(
+            text(entry, "id").unwrap_or_default().to_owned(),
+            json!({ "name": entry["name"], "authors": authors(entry, &manifest), "source": source }),
+        );
+    }
+
+    Value::Object(remixes)
+}
+
+pub fn plugin_count() -> usize {
+    entries(&catalog(), "plugins").count()
+}
+
+fn shipped_size(path: &Path) -> u64 {
+    if !path.is_dir() {
+        return std::fs::metadata(path).map_or(0, |metadata| metadata.len());
+    }
+
+    std::fs::read_dir(path)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let compiled = name.ends_with(".lua") && path.join(format!("{name}c")).exists();
+            name != "tests"
+                && name != "i18n"
+                && !FETCHED_ON_USE.contains(&name.as_str())
+                && !compiled
+        })
+        .map(|entry| shipped_size(&entry.path()))
+        .sum()
+}
+
+fn plugin_icon(entry: &Value, folder: &Path) -> Value {
+    let assets = packages().join("assets");
+
+    if let Some(icon) = text(entry, "icon") {
+        let png = assets.join("plugin-icons").join(format!("{icon}.png"));
+
+        if png.exists() {
+            return asset(&png);
+        }
+    }
+
+    let name = folder.file_name().unwrap_or_default().to_string_lossy();
+    let svg = assets.join("readme-icons").join(format!("{name}.svg"));
+
+    if svg.exists() {
+        asset(&svg)
+    } else {
+        Value::Null
+    }
+}
+
+fn plugin_settings(folder: &Path) -> Value {
+    let schema = read_toml(&folder.join("settings.toml"));
+    let strings = read_toml(&folder.join("i18n").join("en-US.toml"));
+    let translated = |key: Option<&str>| {
+        key.map(|key| Value::String(text(&strings, key).unwrap_or(key).to_owned()))
+            .unwrap_or(Value::Null)
+    };
+
+    schema
+        .get("setting")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|setting| text(setting, "type") != Some("notice"))
+        .map(|setting| {
+            compact(json!({
+                "type": setting["type"],
+                "title": translated(text(setting, "title")),
+                "subtitle": translated(text(setting, "subtitle")),
+            }))
+        })
+        .collect()
+}
+
+fn argb(value: &str) -> String {
+    let (alpha, rgb) = value.split_at(2.min(value.len()));
+    if alpha == "FF" {
+        format!("#{rgb}")
+    } else {
+        format!("#{rgb}{alpha}")
+    }
+}
+
+fn theme_details(path: &Path) -> Value {
+    let theme = read_toml(path);
+    let colors = ordered_table(path, "colors");
+    let accent = colors
+        .iter()
+        .find(|(key, _)| key == "FF5865F2")
+        .map(|(_, value)| argb(value))
+        .or_else(|| {
+            theme
+                .pointer("/tint/color")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        })
+        .unwrap_or_else(|| "#5865F2".to_owned());
+    let mut seen = HashSet::new();
+    let swatches: Vec<String> = colors
+        .iter()
+        .filter(|(_, value)| value.starts_with("FF"))
+        .map(|(_, value)| argb(value))
+        .filter(|swatch| seen.insert(swatch.clone()))
+        .collect();
+
+    compact(json!({
+        "accent": accent,
+        "gradient": theme.pointer("/background/gradient"),
+        "swatches": swatches,
+        "radiusScale": theme.pointer("/radius/scale"),
+        "fontScale": theme.pointer("/font/scale"),
+    }))
+}
+
+fn sorted_names(folder: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+fn spread<T: Clone>(items: &[T], most: usize) -> Vec<T> {
+    let step = (items.len() / most).max(1);
+    items.iter().step_by(step).take(most).cloned().collect()
+}
+
+fn icon_previews(folder: &Path) -> Value {
+    let icons: Vec<String> = sorted_names(&folder.join("icons"))
+        .into_iter()
+        .filter(|name| name.starts_with("ic_mana_"))
+        .collect();
+    let previews: Vec<Value> = spread(&icons, ICON_PREVIEWS)
+        .iter()
+        .map(|name| {
+            let label = name
+                .trim_start_matches("ic_mana_")
+                .trim_end_matches("@3x.png")
+                .replace('_', " ");
+            json!({ "name": label, "src": asset(&folder.join("icons").join(name)) })
+        })
+        .collect();
+
+    json!({ "count": icons.len(), "icons": previews })
+}
+
+fn emoji_details(folder: &Path, base: &str) -> Value {
+    let still = sorted_names(&folder.join("emoji"));
+    let animated = sorted_names(&folder.join("animated"));
+    let skin_tone = Regex::new("-1f3f[b-f]").expect("a valid pattern");
+    let plain: Vec<String> = animated
+        .iter()
+        .filter(|name| !name.contains("-fe0f") && !skin_tone.is_match(name))
+        .cloned()
+        .collect();
+    let samples: Vec<String> = spread(&plain, EMOJI_SAMPLES)
+        .iter()
+        .map(|name| format!("{PUBLISHED_CATALOG}{base}animated/{name}"))
+        .collect();
+
+    json!({ "count": still.len(), "animatedCount": animated.len(), "samples": samples })
+}
+
+fn git(arguments: &[&str]) -> String {
+    Command::new("git")
+        .args(arguments)
+        .current_dir(repo::path(&[]))
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
+        .unwrap_or_default()
+}
+
+fn change(subject: &str, sha: &str) -> Value {
+    let conventional = Regex::new(r"^(\w+)(?:\(([^)]*)\))?!?:\s*(.*)$").expect("a valid pattern");
+    let pull_request = Regex::new(r"\s*\(#(\d+)\)$").expect("a valid pattern");
+    let (kind, mut text) = conventional
+        .captures(subject)
+        .map_or(("", subject), |found| {
+            (
+                found.get(1).map_or("", |kind| kind.as_str()),
+                found.get(3).map_or(subject, |text| text.as_str()),
+            )
+        });
+    let number = pull_request.captures(text).map(|found| {
+        let number: u64 = found[1].parse().unwrap_or_default();
+        text = &text[..found.get(0).map_or(text.len(), |whole| whole.start())];
+        number
+    });
+    let mut letters = text.chars();
+    let text = letters
+        .next()
+        .map(|first| first.to_uppercase().chain(letters).collect::<String>())
+        .unwrap_or_default();
+    let kind = match kind {
+        "feat" => "added",
+        "fix" => "fixed",
+        "perf" => "improved",
+        _ => "changed",
+    };
+
+    compact(json!({ "type": kind, "text": text, "sha": &sha[..8.min(sha.len())], "pr": number }))
+}
+
+struct Commit {
+    sha: String,
+    date: String,
+    subject: String,
+}
+
+fn version_bumps(manifest: &str) -> BTreeMap<String, String> {
+    let bumped = Regex::new(r#"(?m)^\+version = "([^"]+)""#).expect("a valid pattern");
+
+    git(&["log", "--format=%x1e%H", "-p", "-U0", "--", manifest])
+        .split('\u{1e}')
+        .skip(1)
+        .filter_map(|block| {
+            let sha = block.get(..40)?.to_owned();
+            let version = bumped.captures(block)?[1].to_owned();
+            Some((sha, version))
+        })
+        .collect()
+}
+
+fn in_scope(subject: &str, scopes: &[&str]) -> bool {
+    let scoped = Regex::new(r"^\w+\(([^)]*)\)").expect("a valid pattern");
+
+    scoped.captures(subject).is_some_and(|found| {
+        found[1]
+            .split(',')
+            .any(|part| scopes.contains(&part.trim()))
+    })
+}
+
+fn releases(path: &Path, manifest: &Path, scopes: &[&str]) -> (Vec<Value>, Option<String>) {
+    let root = repo::path(&[]);
+    let relative = |target: &Path| {
+        target
+            .strip_prefix(&root)
+            .unwrap_or(target)
+            .display()
+            .to_string()
+    };
+    let bumps = version_bumps(&relative(manifest));
+    let log = git(&["log", "--format=%H\t%aI\t%s", "--", &relative(path)]);
+    let commits: Vec<Commit> = log
+        .lines()
+        .filter(|line| !line.is_empty())
+        .filter_map(|line| {
+            let mut parts = line.splitn(3, '\t');
+            Some(Commit {
+                sha: parts.next()?.to_owned(),
+                date: parts.next()?.to_owned(),
+                subject: parts.next().unwrap_or_default().to_owned(),
+            })
+        })
+        .rev()
+        .collect();
+    let mut found = Vec::new();
+    let mut seen = HashSet::new();
+    let mut pending: Vec<&Commit> = Vec::new();
+
+    for commit in &commits {
+        pending.push(commit);
+        let Some(version) = bumps.get(&commit.sha) else {
+            continue;
+        };
+        let own: Vec<&Commit> = pending
+            .iter()
+            .copied()
+            .filter(|entry| in_scope(&entry.subject, scopes))
+            .collect();
+        let listed = if own.is_empty() { vec![commit] } else { own };
+        let changes: Vec<Value> = listed
+            .iter()
+            .rev()
+            .map(|entry| change(&entry.subject, &entry.sha))
+            .collect();
+        pending.clear();
+
+        if seen.insert(version.clone()) {
+            found.push(json!({
+                "version": version,
+                "date": commit.date,
+                "sha": &commit.sha[..8.min(commit.sha.len())],
+                "changes": changes,
+            }));
+        }
+    }
+
+    let created = found
+        .first()
+        .and_then(|release| text(release, "date"))
+        .map(str::to_owned);
+    let recent = found.into_iter().rev().take(RECENT_RELEASES).collect();
+    (recent, created)
+}
+
+fn permission_text(key: &str, strings: &Value) -> String {
+    let name = format!("ASTRAL_PERMISSION_{}", key.to_uppercase().replace('.', "_"));
+    text(strings, &name).unwrap_or(key).to_owned()
+}
+
+fn compact(mut value: Value) -> Value {
+    if let Value::Object(map) = &mut value {
+        map.retain(|_, field| !field.is_null());
+    }
+    value
+}
+
+fn addon(kind: &str, section: &str, entry: &Value, permission_strings: &Value) -> Value {
+    let path = folder_of(kind, entry);
+    let is_folder = path.is_dir();
+    let manifest_path = if is_folder {
+        path.join("manifest.toml")
+    } else {
+        path.clone()
+    };
+    let manifest = read_toml(&manifest_path);
+    let slug = path
+        .file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    let slug = if is_folder {
+        path.file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned()
+    } else {
+        slug
+    };
+    let (recent, created) = releases(&path, &manifest_path, &[&slug, section]);
+    let description = text(entry, "description").unwrap_or_default();
+    let ios_only = Regex::new(r"\biOS only\b")
+        .expect("a valid pattern")
+        .is_match(description);
+    let permissions: Vec<Value> = manifest
+        .get("permissions")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(|key| json!({ "key": key, "text": permission_text(key, permission_strings) }))
+        .collect();
+    let min_api = text(entry, "min_api_version").filter(|version| *version != "0.0.0");
+    let folder_slash =
+        if kind != "plugin" && text(entry, "base").is_some_and(|base| base.ends_with('/')) {
+            "/"
+        } else {
+            ""
+        };
+    let relative = format!(
+        "{}{folder_slash}",
+        path.strip_prefix(repo::path(&[]))
+            .unwrap_or(&path)
+            .display()
+    );
+    let faces: Vec<Value> = ordered_table(&manifest_path, "faces")
+        .into_iter()
+        .map(|(face, file)| json!([face, file]))
+        .collect();
+
+    compact(json!({
+        "id": entry["id"],
+        "kind": kind,
+        "name": entry["name"],
+        "description": description,
+        "version": entry["version"],
+        "minApi": min_api,
+        "authors": authors(entry, &manifest),
+        "icon": if kind == "plugin" { plugin_icon(entry, &path) } else { Value::Null },
+        "platforms": if ios_only { json!(["iOS"]) } else { json!(["iOS", "Android"]) },
+        "size": shipped_size(&path),
+        "source": format!("{GITHUB}/tree/main/{relative}"),
+        "remixable": remix_source(kind, &path).is_some(),
+        "updated": recent.first().and_then(|release| release.get("date")),
+        "created": created,
+        "releases": recent,
+        "permissions": permissions,
+        "settings": if kind == "plugin" { plugin_settings(&path) } else { json!([]) },
+        "theme": if kind == "theme" { theme_details(&path) } else { Value::Null },
+        "iconPack": if kind == "icon-pack" { icon_previews(&path) } else { Value::Null },
+        "emojiPack": if kind == "emoji-pack" {
+            emoji_details(&path, text(entry, "base").unwrap_or_default())
+        } else {
+            Value::Null
+        },
+        "fontPack": if kind == "font-pack" { json!({ "faces": faces }) } else { Value::Null },
+    }))
+}
+
+pub fn addons() -> Value {
+    let catalog = catalog();
+    let permission_strings = read_toml(&packages().join("core").join("i18n").join("en-US.toml"));
+
+    SECTIONS
+        .iter()
+        .flat_map(|(section, kind)| {
+            entries(&catalog, section)
+                .map(|entry| addon(kind, section, entry, &permission_strings))
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+pub fn run(arguments: &[String]) -> Result<(), String> {
+    let output = match arguments.first().map(String::as_str) {
+        Some("addons") => addons(),
+        Some("remixes") => remixes(),
+        Some("plugin-count") => json!(plugin_count()),
+        _ => return Err("usage: site addons | remixes | plugin-count".into()),
+    };
+    println!("{output}");
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_conventional_subject_becomes_a_change_without_its_pull_request() {
+        assert_eq!(
+            change(
+                "fix(vencord-reviews): keep sort order (#1200)",
+                "0123456789abcdef"
+            ),
+            json!({ "type": "fixed", "text": "Keep sort order", "sha": "01234567", "pr": 1200 })
+        );
+    }
+
+    #[test]
+    fn an_unscoped_subject_is_changed() {
+        assert_eq!(
+            change("bump everything", "abcdef0123")["type"],
+            json!("changed")
+        );
+    }
+
+    #[test]
+    fn only_scoped_commits_count_for_an_addon() {
+        assert!(in_scope("feat(arrange, themes): x", &["themes"]));
+        assert!(!in_scope("feat: x", &["themes"]));
+    }
+
+    #[test]
+    fn argb_drops_an_opaque_alpha() {
+        assert_eq!(argb("FF5865F2"), "#5865F2");
+        assert_eq!(argb("805865F2"), "#5865F280");
+    }
+
+    #[test]
+    fn spread_samples_evenly() {
+        let items: Vec<u32> = (0..10).collect();
+        assert_eq!(spread(&items, 4), [0, 2, 4, 6]);
+    }
+}
