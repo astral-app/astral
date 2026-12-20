@@ -213,6 +213,17 @@ export function uiAudit(source: string, ui: AuditedUi[]): Promise<Problem[]> {
 	return tool<Problem[]>('ui_audit', JSON.stringify({ source, ui }));
 }
 
+export type PhoenixStyles = Record<string, string>;
+
+/**
+ * Turns every visible node's layout and paint props into inline CSS, the way core draws them.
+ * @param tree The node tree.
+ * @returns Each node's CSS declarations, by child-index path.
+ */
+export function phoenixStyles(tree: PhoenixNode): Promise<PhoenixStyles> {
+	return tool<PhoenixStyles>('phoenix_styles', JSON.stringify(tree));
+}
+
 /**
  * Reads the styled text of every text node, for the page to measure with its fonts.
  * @param tree The node tree.
