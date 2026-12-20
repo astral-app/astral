@@ -890,6 +890,13 @@ button.console-row {
 	border-top: 1px solid var(--border);
 }
 
+.scenario-script {
+	min-height: 120px;
+	font-family: var(--mono);
+	font-size: 12px;
+	resize: vertical;
+}
+
 .crawl-route {
 	padding: 0;
 	border: 0;

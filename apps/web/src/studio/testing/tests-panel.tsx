@@ -4,6 +4,7 @@ import type { Session } from '~/studio/session';
 import { Button } from '~/ui';
 
 import { CrawlPanel } from './crawl-panel';
+import { ScenarioPanel } from './scenario-panel';
 import { runTests, testCells, type Platform, type TestResult } from './run-tests';
 import { TEST_FILE, testStore } from './test-store';
 
@@ -67,13 +68,20 @@ export function TestsPanel(props: TestsPanelProps) {
 			<div class='tests-grid'>
 				<For each={results()}>
 					{(cell) => (
-						<div class={['tests-result', { failed: finished(cell) && !cell.ok, running: !finished(cell) }]}>
+						<div
+							class={[
+								'tests-result',
+								{ failed: finished(cell) && !cell.ok, running: !finished(cell) },
+							]}
+						>
 							<div class='console-row'>
 								<strong>{cellState(cell)}</strong>
 								<span>{cell.platform}</span>
 								<Show when={finished(cell) && cell}>
 									{(done) => (
-										<span class='console-muted'>{Math.round(done().milliseconds)} ms</span>
+										<span class='console-muted'>
+											{Math.round(done().milliseconds)} ms
+										</span>
 									)}
 								</Show>
 							</div>
@@ -81,13 +89,16 @@ export function TestsPanel(props: TestsPanelProps) {
 								{(error) => <pre class='console-pre tests-error'>{error()}</pre>}
 							</Show>
 							<Show when={finished(cell) && cell.output.length > 0 && cell}>
-								{(done) => <pre class='console-pre'>{done().output.join('\n')}</pre>}
+								{(done) => (
+									<pre class='console-pre'>{done().output.join('\n')}</pre>
+								)}
 							</Show>
 						</div>
 					)}
 				</For>
 			</div>
 			<CrawlPanel session={props.session} />
+			<ScenarioPanel session={props.session} />
 		</div>
 	);
 }
