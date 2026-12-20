@@ -41,6 +41,7 @@ struct State {
     effects: Vec<Value>,
     presses: Vec<QueuedPress>,
     inbound: Vec<String>,
+    injected: Vec<String>,
     early: Vec<Early>,
     calls: crate::bridge_log::BridgeLog,
 }
@@ -111,6 +112,10 @@ impl PhoneBridge {
 
     pub fn take_inbound(&self) -> Vec<String> {
         std::mem::take(&mut self.state().inbound)
+    }
+
+    pub fn take_injected(&self) -> Vec<String> {
+        std::mem::take(&mut self.state().injected)
     }
 
     /// Opens the sheets and questions addons asked for before Discord's screen was up.
@@ -343,8 +348,10 @@ impl PhoneBridge {
             Request::InsertComposerText { text, replace } => {
                 self.performed(json!({ "kind": "composer", "text": text, "replace": replace }))
             }
-            Request::DispatchGateway { message } | Request::InjectGateway { message } => {
-                self.inbound(message)
+            Request::DispatchGateway { message } => self.inbound(message),
+            Request::InjectGateway { message } => {
+                self.state().injected.push(message.to_owned());
+                Reply::Flag(true)
             }
             Request::SendGateway { message } => {
                 self.performed(json!({ "kind": "gateway", "message": message }))

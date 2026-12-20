@@ -1526,6 +1526,28 @@ fn addons_see_the_gateway_drop_and_resume_the_session() {
 }
 
 #[test]
+fn a_gateway_message_injected_through_the_dev_route_reaches_addons_as_if_received() {
+    let source = "astral.events.on('gateway', function(event) print('injected ' .. event.type) end, {'TYPING_START'})";
+    let mut run = start(Some(source), "usual");
+
+    let injected = ask(
+        &mut run,
+        "POST",
+        "/gateway",
+        &json!({
+            "op": 0, "s": 5, "t": "TYPING_START",
+            "d": { "user_id": SOL, "channel_id": "1300000000000000201" },
+        }),
+    );
+    assert_eq!(injected["queued"], true, "{injected}");
+    run.tick();
+    run.tick();
+
+    let logs = ask(&mut run, "GET", "/logs", &Value::Null).to_string();
+    assert!(logs.contains("injected TYPING_START"), "{logs}");
+}
+
+#[test]
 fn what_an_addon_changed_leads_back_to_it() {
     let source = r#"
         astral.ui.patch("message-row", function() return { opacity = 0.5 } end)

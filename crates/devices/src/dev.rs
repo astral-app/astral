@@ -42,6 +42,7 @@ const USAGE: &str = "usage: astral dev <command>
   at <x> <y>             the view drawn at a point given as fractions of the screen: its id, label, ids around it and frame
   tap <x> <y>            tap the phone at that point, as the studio's mirror does in Control
   type <text>            add text to the focused composer
+  replay <file>          play a recorded session (gateway dispatches and presses) on the phone, as the studio plays it on the simulator
   screen [--json]        what the device shows after astral's changes, with every property; needs screen keep
   screen <keep|forget>   start or stop keeping the shown screen, from the next launch of Discord
   activity [start|stop|clear]  what unsigned plugins ran, called and logged while recording
@@ -596,6 +597,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
             );
         }
         ("type", [text]) => println!("{}", dev.json("POST", "/type", &json!({"text": text}))?),
+        ("replay", [file]) => replay(&dev, &read(file)?)?,
         ("screen", [action]) if action == "keep" || action == "forget" => {
             dev.json("POST", "/screen", &json!({ "keep": action == "keep" }))?;
             println!("relaunch Discord for this to take effect");
@@ -900,6 +902,33 @@ const FRAME_SECONDS: u64 = 10;
 
 const GATEWAY_SECONDS: u64 = 30;
 const GATEWAY_FIXTURE: &str = "gateway-fixture.json";
+
+fn replay(dev: &Dev, recording: &[u8]) -> Result<(), String> {
+    let recording: Value = serde_json::from_slice(recording)
+        .map_err(|error| format!("Failed to read the recording: {error}"))?;
+    let steps = astral_core::app::drive::steps(&recording);
+    let started = std::time::Instant::now();
+
+    for step in &steps {
+        let due = std::time::Duration::from_millis(step["after"].as_u64().unwrap_or_default());
+
+        if let Some(wait) = due.checked_sub(started.elapsed()) {
+            std::thread::sleep(wait);
+        }
+
+        let route = step["route"].as_str().unwrap_or_default();
+        let reply = dev.json(
+            step["method"].as_str().unwrap_or("POST"),
+            route,
+            &step["body"],
+        )?;
+        println!("{:>9} ms  {route}  {reply}", due.as_millis());
+    }
+
+    println!("replayed {} steps", steps.len());
+
+    Ok(())
+}
 
 fn record_gateway(dev: &Dev, rest: &[String]) -> Result<(), String> {
     let seconds = rest.first().map_or(Ok(GATEWAY_SECONDS), |seconds| {

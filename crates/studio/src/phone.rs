@@ -268,12 +268,6 @@ pub fn dev(input: &str) -> Result<Value, String> {
     with_phone(|simulator| simulator.dev(&job))
 }
 
-pub fn gateway(input: &str) -> Result<Value, String> {
-    let event: Value = parsed(input)?;
-
-    with_phone(|simulator| simulator.gateway(event)).map(|()| Value::Null)
-}
-
 pub fn act(input: &str) -> Result<Value, String> {
     let command: Value = parsed(input)?;
 
