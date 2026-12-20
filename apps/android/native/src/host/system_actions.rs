@@ -834,22 +834,31 @@ fn deepest_at<'local>(
         identified = Some(env.new_local_ref(&view)?);
     }
 
+    let mut deepest: Option<Hit> = None;
+
     for child in children(env, &view)?.into_iter().rev() {
         let identified_copy = match &identified {
             Some(identified) => Some(env.new_local_ref(identified)?),
             None => None,
         };
 
-        if let Some(hit) = deepest_at(env, child, x, y, path.clone(), identified_copy)? {
-            return Ok(Some(hit));
+        let Some(hit) = deepest_at(env, child, x, y, path.clone(), identified_copy)? else {
+            continue;
+        };
+
+        if deepest
+            .as_ref()
+            .is_none_or(|found| hit.path.len() > found.path.len())
+        {
+            deepest = Some(hit);
         }
     }
 
-    Ok(Some(Hit {
+    Ok(Some(deepest.unwrap_or(Hit {
         view,
         path,
         identified,
-    }))
+    })))
 }
 
 fn class_name(env: &mut JNIEnv, view: &JObject) -> Option<String> {
