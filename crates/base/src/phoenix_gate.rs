@@ -1,4 +1,5 @@
 const ACCESS_SUFFIX: &[u8] = b"-phoenix-app-access";
+pub const EXPERIMENT_NAME_LENGTH: u64 = 7 + ACCESS_SUFFIX.len() as u64;
 
 pub fn experiment_offsets(bytes: &[u8]) -> impl Iterator<Item = usize> + '_ {
     bytes
@@ -376,6 +377,122 @@ pub fn referencing_evaluators(
     if !(1..=MAX_EVALUATORS).contains(&found.len()) {
         return Err(format!(
             "Phoenix access experiment has {} guarded readers; expected 1 to {MAX_EVALUATORS}",
+            found.len()
+        ));
+    }
+
+    Ok(found)
+}
+
+const MURMUR_FIRST: u32 = 0xcc9e_2d51;
+const MURMUR_SECOND: u32 = 0x1b87_3593;
+
+fn murmur_mix(block: u32) -> u32 {
+    block
+        .wrapping_mul(MURMUR_FIRST)
+        .rotate_left(15)
+        .wrapping_mul(MURMUR_SECOND)
+}
+
+pub fn murmur3(bytes: &[u8]) -> u32 {
+    let (blocks, tail) = bytes.as_chunks::<4>();
+    let mut hash = blocks.iter().fold(0u32, |hash, block| {
+        (hash ^ murmur_mix(u32::from_le_bytes(*block)))
+            .rotate_left(13)
+            .wrapping_mul(5)
+            .wrapping_add(0xe654_6b64)
+    });
+
+    if !tail.is_empty() {
+        let block = tail
+            .iter()
+            .rev()
+            .fold(0u32, |block, byte| (block << 8) | u32::from(*byte));
+        hash ^= murmur_mix(block);
+    }
+
+    hash ^= bytes.len() as u32;
+    hash ^= hash >> 16;
+    hash = hash.wrapping_mul(0x85eb_ca6b);
+    hash ^= hash >> 13;
+    hash = hash.wrapping_mul(0xc2b2_ae35);
+    hash ^ (hash >> 16)
+}
+
+const MOVE_WIDE_ZERO: Encoding = Encoding {
+    mask: 0x7fe0_0000,
+    value: 0x5280_0000,
+};
+const MOVE_WIDE_KEEP_HIGH: Encoding = Encoding {
+    mask: 0x7fe0_0000,
+    value: 0x72a0_0000,
+};
+const HASHED_WORDS: usize = 64;
+const MOVE_PAIR_DISTANCE: usize = 8;
+
+fn wide_immediate(word: u32) -> u32 {
+    (word >> IMMEDIATE_SHIFT) & 0xffff
+}
+
+fn materialized_constants(body: &[[u8; 4]]) -> Vec<u32> {
+    let words: Vec<u32> = body
+        .iter()
+        .take(HASHED_WORDS)
+        .map(|word| u32::from_le_bytes(*word))
+        .collect();
+
+    words
+        .iter()
+        .enumerate()
+        .filter(|(_, word)| MOVE_WIDE_ZERO.matches(**word))
+        .filter_map(|(index, low)| {
+            words[index + 1..]
+                .iter()
+                .take(MOVE_PAIR_DISTANCE)
+                .find(|high| MOVE_WIDE_KEEP_HIGH.matches(**high) && *high & 31 == low & 31)
+                .map(|high| wide_immediate(*high) << 16 | wide_immediate(*low))
+        })
+        .collect()
+}
+
+pub fn hashed_evaluators(
+    text: &[u8],
+    base: u64,
+    starts: &[u64],
+    names: &[&[u8]],
+) -> Result<Vec<u64>, String> {
+    let words = text.as_chunks::<4>().0;
+    let hashes: Vec<u32> = names.iter().map(|name| murmur3(name)).collect();
+    let mut found = Vec::new();
+
+    for (index, start) in starts.iter().enumerate() {
+        let end = starts
+            .get(index + 1)
+            .copied()
+            .unwrap_or(base + text.len() as u64);
+        let Some(body) = start
+            .checked_sub(base)
+            .zip(end.checked_sub(*start))
+            .and_then(|(offset, length)| {
+                let offset = usize::try_from(offset / 4).ok()?;
+                words.get(offset..offset.checked_add(usize::try_from(length / 4).ok()?)?)
+            })
+        else {
+            continue;
+        };
+
+        let names_experiment = materialized_constants(body)
+            .iter()
+            .any(|constant| hashes.contains(constant));
+
+        if names_experiment && decode_early_return_guard(body).is_some() {
+            found.push(*start);
+        }
+    }
+
+    if !(1..=MAX_EVALUATORS).contains(&found.len()) {
+        return Err(format!(
+            "Phoenix access experiment has {} guarded hash readers; expected 1 to {MAX_EVALUATORS}",
             found.len()
         ));
     }

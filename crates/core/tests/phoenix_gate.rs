@@ -1,5 +1,5 @@
 use astral_core::diagnostics::phoenix_gate::{
-    RETURN_TRUE, evaluators, experiment_offsets, referencing_evaluators,
+    RETURN_TRUE, evaluators, experiment_offsets, hashed_evaluators, murmur3, referencing_evaluators,
 };
 
 const BASE: u64 = 0x1000;
@@ -319,4 +319,88 @@ fn a_reader_before_a_guarded_function_is_not_an_evaluator() {
         referencing_evaluators(&text, BASE, &[], &[DEFINITION + 0x10]).unwrap(),
         [ENTRY + 0x10]
     );
+}
+
+const HASHED_EVALUATOR: [u32; 40] = [
+    0xf954_8008,
+    0xf100_091f,
+    0x5400_0480,
+    0x5297_9c08,
+    0x8b08_0008,
+    0xf940_0109,
+    0xb100_053f,
+    0x5400_03e0,
+    0x3975_1409,
+    0x3700_03a9,
+    0x397e_4009,
+    0x3400_0369,
+    0xd102_03ff,
+    0xa905_57f6,
+    0xa906_4ff4,
+    0xa907_7bfd,
+    0x9101_c3fd,
+    0x3961_2114,
+    0x7100_029f,
+    0x529f_6008,
+    0x72bb_ea68,
+    0x5282_9aa9,
+    0x72a3_41e9,
+    0x1a88_1122,
+    0xaa00_03e8,
+    0x9100_03e0,
+    0xaa08_03f5,
+    0x913a_4101,
+    0x97ff_cc5a,
+    0xf940_03e8,
+    0xf100_091f,
+    0x5400_0120,
+    0x3940_e3e8,
+    0x3718_00e8,
+    0xf940_13e8,
+    0xf100_051f,
+    0x1a9f_17f3,
+    0x1400_0004,
+    0x5280_0040,
+    0xd65f_03c0,
+];
+const ACCESS_EXPERIMENT: &[u8] = b"2026-11-phoenix-app-access";
+
+#[test]
+fn hashes_experiment_names_as_discord_does() {
+    assert_eq!(murmur3(ACCESS_EXPERIMENT), 0x1a0f_14d5);
+    assert_eq!(murmur3(b"2026-12-phoenix-app-access-desktop"), 0xdf53_fb00);
+    assert_eq!(murmur3(b""), 0);
+}
+
+#[test]
+fn finds_the_evaluator_that_names_the_experiment_by_its_hash() {
+    let mut text = vec![0; 0x200];
+    write_words(&mut text, 0, &HASHED_EVALUATOR);
+    let starts = [BASE, BASE + 0x100];
+    assert_eq!(
+        hashed_evaluators(&text, BASE, &starts, &[ACCESS_EXPERIMENT]).unwrap(),
+        [BASE]
+    );
+    text[..8].copy_from_slice(&RETURN_TRUE);
+    assert_eq!(
+        hashed_evaluators(&text, BASE, &starts, &[ACCESS_EXPERIMENT]).unwrap(),
+        [BASE]
+    );
+}
+
+#[test]
+fn ignores_guarded_functions_hashing_other_experiments() {
+    let mut text = vec![0; 0x200];
+    write_words(&mut text, 0, &HASHED_EVALUATOR);
+    let starts = [BASE, BASE + 0x100];
+    assert!(hashed_evaluators(&text, BASE, &starts, &[b"2026-11-phoenix-rollout"]).is_err());
+}
+
+#[test]
+fn a_hash_outside_a_guarded_function_is_not_an_evaluator() {
+    let mut evaluator = HASHED_EVALUATOR;
+    evaluator[38] = 0x5280_0020;
+    let mut text = vec![0; 0x200];
+    write_words(&mut text, 0, &evaluator);
+    assert!(hashed_evaluators(&text, BASE, &[BASE, BASE + 0x100], &[ACCESS_EXPERIMENT]).is_err());
 }
