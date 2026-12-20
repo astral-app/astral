@@ -1,4 +1,5 @@
 import type { JsonObject, JsonValue } from '~/json';
+import { NETWORK_PROFILES, type NetworkName, dropped, transferMs } from './network-profiles';
 
 export type HttpOptions = {
 	url: string;
@@ -9,10 +10,9 @@ export type HttpOptions = {
 	timeout_ms?: number;
 };
 
-export type PhoneNetwork = 'online' | 'slow' | 'offline';
+export type PhoneNetwork = NetworkName;
 
 const DEFAULT_TIMEOUT_MS = 15_000;
-const SLOW_MS = 1500;
 const BLOCKING_TIMEOUT_MS = 2000;
 const SILENT_FOR_MS = 60_000;
 const FORBIDDEN = new Set([
@@ -64,6 +64,10 @@ export function relayAs(token: string | null, listener: (host: string) => void) 
  */
 export function connectAs(next: PhoneNetwork) {
 	network = next;
+}
+
+function wait(ms: number): Promise<void> {
+	return ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
 }
 
 function bytesOf(encoded: string): Uint8Array<ArrayBuffer> {
@@ -240,9 +244,15 @@ export async function exchange(
 		return failure(options.url, OFFLINE);
 	}
 
-	if (network === 'slow') {
-		await new Promise((resolve) => setTimeout(resolve, SLOW_MS));
+	const profile = NETWORK_PROFILES[network];
+
+	if (dropped(profile)) {
+		await wait(profile.latencyMs);
+
+		return failure(options.url, TIMED_OUT);
 	}
+
+	await wait(profile.latencyMs);
 
 	const timeout = AbortSignal.timeout(options.timeout_ms ?? DEFAULT_TIMEOUT_MS);
 	const stopped = chunk ? signal : AbortSignal.any([signal, timeout]);
@@ -290,12 +300,10 @@ export async function exchange(
 			return { status: response.status, ok: true, url: options.url, headers, body: '' };
 		}
 
-		return result(
-			options.url,
-			response.status,
-			headers,
-			new Uint8Array(await response.arrayBuffer()),
-		);
+		const body = new Uint8Array(await response.arrayBuffer());
+		await wait(transferMs(profile, body.byteLength));
+
+		return result(options.url, response.status, headers, body);
 	} catch {
 		return failure(options.url, timeout.aborted ? TIMED_OUT : UNREACHABLE);
 	}
@@ -337,6 +345,10 @@ function sendNow(
 export function exchangeNow(options: HttpOptions): JsonValue {
 	if (network === 'offline') {
 		return failure(options.url, OFFLINE);
+	}
+
+	if (dropped(NETWORK_PROFILES[network])) {
+		return failure(options.url, TIMED_OUT);
 	}
 
 	const origin = originOf(options.url);
