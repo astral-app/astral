@@ -1,3 +1,4 @@
+use crate::value::Kind;
 use std::cell::Cell;
 
 use crate::fuse::*;
@@ -258,7 +259,7 @@ fn op_loadi(
         code,
         consts,
         arg_a(instruction),
-        Value::Int(arg_sbx(instruction)),
+        Value::small(arg_sbx(instruction)).unwrap_or_default(),
         pc + 1,
         following
     )
@@ -490,7 +491,7 @@ fn op_gettabup(
 
 #[inline(always)]
 fn same_string(stored: &Value, key: &Value) -> bool {
-    matches!((stored, key), (Value::Str(left), Value::Str(right)) if Str::ptr_eq(left, right))
+    stored.same_str(key)
 }
 
 fn op_getfield(
@@ -504,9 +505,10 @@ fn op_getfield(
 ) -> usize {
     let following = fetch(code, pc + 1);
     let c = arg_c(instruction);
-    let (Some(key), Value::Table(table)) =
-        (constant(consts, c), &*register(regs, arg_b(instruction)))
-    else {
+    let (Some(key), Kind::Table(table)) = (
+        constant(consts, c),
+        (register(regs, arg_b(instruction))).kind(),
+    ) else {
         become op_getfield_slow(vm, ctx, regs, code, consts, instruction, pc)
     };
     let Ok(table) = (unsafe { table.try_borrow_unguarded() }) else {
@@ -581,9 +583,7 @@ fn method_of(
     }
     let meta = unsafe { table.meta.as_ref()?.try_borrow_unguarded() }.ok()?;
     let (index_name, index_hash) = &vm.index_key;
-    let Value::Table(fallback) = meta.find_hashed(index_name, *index_hash)? else {
-        return None;
-    };
+    let fallback = meta.find_hashed(index_name, *index_hash)?.table()?;
     let fallback = unsafe { fallback.try_borrow_unguarded() }.ok()?;
     fallback
         .find_hinted(key, hash, hint)
@@ -601,7 +601,7 @@ fn op_self(
 ) -> usize {
     let c = arg_c(instruction);
     let object = register(regs, arg_b(instruction));
-    let (Some(key), Value::Table(table)) = (constant(consts, c), &*object) else {
+    let (Some(key), Kind::Table(table)) = (constant(consts, c), object.kind()) else {
         become op_self_slow(vm, ctx, regs, code, consts, instruction, pc)
     };
     let Ok(table) = (unsafe { table.try_borrow_unguarded() }) else {
@@ -646,31 +646,24 @@ fn array_value(
     regs: *mut Value,
     instruction: u32,
     index: i64,
-) -> Option<(u8, std::mem::MaybeUninit<u64>)> {
-    let Value::Table(table) = register(regs, arg_b(instruction)) else {
-        return None;
-    };
+) -> Option<std::mem::ManuallyDrop<Value>> {
+    let table = register(regs, arg_b(instruction)).table()?;
     let table = unsafe { table.try_borrow_unguarded() }.ok()?;
     table.array_present(index)
 }
 
 #[inline(always)]
 fn scalar_array_read(regs: *mut Value, instruction: u32, index: i64) -> bool {
-    let Value::Table(table) = register(regs, arg_b(instruction)) else {
+    let Some(table) = register(regs, arg_b(instruction)).table() else {
         return false;
     };
     let Ok(table) = (unsafe { table.try_borrow_unguarded() }) else {
         return false;
     };
-    let Some((tag, payload)) = table.array_present(index) else {
+    let Some(value) = table.array_present(index) else {
         return false;
     };
-    let target = register(regs, arg_a(instruction));
-    if !crate::packed::is_scalar_tag(tag) || !target.is_scalar() {
-        return false;
-    }
-    unsafe { crate::packed::write_scalar(target, tag, payload) };
-    true
+    value.copy_scalar_into(register(regs, arg_a(instruction)))
 }
 
 #[inline(never)]
@@ -702,8 +695,7 @@ fn op_geti(
     if scalar_array_read(regs, instruction, index) {
         next_with!(vm, ctx, regs, code, consts, following, pc + 1)
     }
-    if let Some((tag, payload)) = array_value(regs, instruction, index) {
-        let value = unsafe { crate::packed::assemble(tag, payload) };
+    if let Some(value) = array_value(regs, instruction, index) {
         put_from!(
             vm,
             ctx,
@@ -729,14 +721,13 @@ fn op_gettable(
     pc: usize,
 ) -> usize {
     let following = fetch(code, pc + 1);
-    let Value::Int(index) = *register(regs, arg_c(instruction)) else {
+    let Some(index) = register(regs, arg_c(instruction)).int() else {
         return pc;
     };
     if scalar_array_read(regs, instruction, index) {
         next_with!(vm, ctx, regs, code, consts, following, pc + 1)
     }
-    if let Some((tag, payload)) = array_value(regs, instruction, index) {
-        let value = unsafe { crate::packed::assemble(tag, payload) };
+    if let Some(value) = array_value(regs, instruction, index) {
         put_from!(
             vm,
             ctx,
@@ -765,7 +756,7 @@ fn op_index_slow(
     let index = if opcode(instruction) == OP_GETI {
         arg_c(instruction) as i64
     } else {
-        let Value::Int(index) = *register(regs, arg_c(instruction)) else {
+        let Some(index) = register(regs, arg_c(instruction)).int() else {
             return pc;
         };
         index
@@ -796,9 +787,10 @@ fn op_setfield(
 ) -> usize {
     let following = fetch(code, pc + 1);
     let b = arg_b(instruction);
-    let (Some(key), Value::Table(table)) =
-        (constant(consts, b), &*register(regs, arg_a(instruction)))
-    else {
+    let (Some(key), Kind::Table(table)) = (
+        constant(consts, b),
+        (register(regs, arg_a(instruction))).kind(),
+    ) else {
         become op_setfield_slow(vm, ctx, regs, code, consts, instruction, pc)
     };
     let source = if arg_k(instruction) {
@@ -843,8 +835,8 @@ fn op_setfield_slow(
         return pc;
     };
     let table = &*register(regs, arg_a(instruction));
-    let value = match table {
-        Value::Table(cell) => match cell.try_borrow_mut() {
+    let value = match table.kind() {
+        Kind::Table(cell) => match cell.try_borrow_mut() {
             Ok(mut fields) if vm.raw_settable(&fields) => {
                 match fields.insert_absent_small(key, hash(ctx, b), value) {
                     Ok(slot) => {
@@ -870,7 +862,7 @@ fn op_setfield_slow(
 
 #[inline(always)]
 fn int_set(vm: &Vm, consts: *const Value, regs: *mut Value, instruction: u32, index: i64) -> bool {
-    let Value::Table(table) = register(regs, arg_a(instruction)) else {
+    let Some(table) = register(regs, arg_a(instruction)).table() else {
         return false;
     };
     let Some(value) = operand(consts, regs, instruction) else {
@@ -918,7 +910,7 @@ fn op_settable(
     pc: usize,
 ) -> usize {
     let following = fetch(code, pc + 1);
-    let Value::Int(index) = *register(regs, arg_b(instruction)) else {
+    let Some(index) = register(regs, arg_b(instruction)).int() else {
         return pc;
     };
     if array_store(consts, regs, instruction, index) {
@@ -929,7 +921,7 @@ fn op_settable(
 
 #[inline(always)]
 fn array_store(consts: *const Value, regs: *mut Value, instruction: u32, index: i64) -> bool {
-    let Value::Table(table) = register(regs, arg_a(instruction)) else {
+    let Some(table) = register(regs, arg_a(instruction)).table() else {
         return false;
     };
     let value = if arg_k(instruction) {
@@ -967,7 +959,7 @@ fn op_store_slow(
     let index = if opcode(instruction) == OP_SETI {
         arg_b(instruction) as i64
     } else {
-        let Value::Int(index) = *register(regs, arg_b(instruction)) else {
+        let Some(index) = register(regs, arg_b(instruction)).int() else {
             return pc;
         };
         index
@@ -989,9 +981,12 @@ fn op_addi(
 ) -> usize {
     let following = fetch(code, pc + 2);
     let immediate = arg_sc(instruction);
-    let result = match register(regs, arg_b(instruction)) {
-        Value::Int(int) => Value::Int(int.wrapping_add(immediate)),
-        Value::Float(float) => Value::Float(*float + immediate as f64),
+    let result = match (register(regs, arg_b(instruction))).kind() {
+        Kind::Int(int) => match Value::small(int.wrapping_add(immediate)) {
+            Some(value) => value,
+            None => return pc,
+        },
+        Kind::Float(float) => Value::Float(float + immediate as f64),
         _ => return pc,
     };
     put!(
@@ -1114,9 +1109,12 @@ fn op_addi_loop(
     pc: usize,
 ) -> usize {
     let immediate = arg_sc(instruction);
-    let result = match register(regs, arg_b(instruction)) {
-        Value::Int(int) => Value::Int(int.wrapping_add(immediate)),
-        Value::Float(float) => Value::Float(*float + immediate as f64),
+    let result = match (register(regs, arg_b(instruction))).kind() {
+        Kind::Int(int) => match Value::small(int.wrapping_add(immediate)) {
+            Some(value) => value,
+            None => return pc,
+        },
+        Kind::Float(float) => Value::Float(float + immediate as f64),
         _ => return pc,
     };
     then_loop!(vm, ctx, regs, code, consts, instruction, pc, result)
@@ -1131,7 +1129,7 @@ fn op_gettable_add_loop(
     instruction: u32,
     pc: usize,
 ) -> usize {
-    let Value::Int(index) = *register(regs, arg_c(instruction)) else {
+    let Some(index) = register(regs, arg_c(instruction)).int() else {
         return pc;
     };
     if !scalar_array_read(regs, instruction, index) {
@@ -1198,13 +1196,16 @@ fn branch(code: *const u32, skip: bool, pc: usize) -> usize {
 
 #[inline(always)]
 fn quick_equal(left: &Value, right: &Value) -> Option<bool> {
-    match (left, right) {
-        (Value::Int(left), Value::Int(right)) => Some(left == right),
-        (Value::Nil, Value::Nil) => Some(true),
-        (Value::Bool(left), Value::Bool(right)) => Some(left == right),
-        (Value::Str(left), Value::Str(right)) if Str::ptr_eq(left, right) => Some(true),
-        (Value::Str(left), Value::Str(right)) if left.len() != right.len() => Some(false),
-        (Value::Nil | Value::Bool(_) | Value::Int(_), _) | (_, Value::Nil | Value::Bool(_)) => {
+    match (left.kind(), right.kind()) {
+        (Kind::Int(left), Kind::Int(right)) => Some(left == right),
+        (Kind::Nil, Kind::Nil) => Some(true),
+        (Kind::Bool(left), Kind::Bool(right)) => Some(left == right),
+        (Kind::Str(left), Kind::Str(right)) if Str::ptr_eq(&left, &right) => Some(true),
+        (Kind::Str(left), Kind::Str(right)) if left.len() != right.len() => Some(false),
+        (Kind::Int(int), Kind::Float(float)) | (Kind::Float(float), Kind::Int(int)) => {
+            Some(crate::value::float_equals_int(float, int))
+        }
+        (Kind::Nil | Kind::Bool(_) | Kind::Int(_), _) | (_, Kind::Nil | Kind::Bool(_)) => {
             Some(false)
         }
         _ => None,
@@ -1247,8 +1248,8 @@ fn op_eq_slow(
 ) -> usize {
     let left = register(regs, arg_a(instruction));
     let right = register(regs, arg_b(instruction));
-    let equal = match (&*left, &*right) {
-        (Value::Table(_) | Value::Userdata(_), _) if !left.raw_equals(right) => return pc,
+    let equal = match (left.kind(), right.kind()) {
+        (Kind::Table(_) | Kind::Userdata(_), _) if !left.raw_equals(right) => return pc,
         _ => left.raw_equals(right),
     };
     next!(
@@ -1349,7 +1350,7 @@ fn op_compare_immediate<const OPCODE: u32>(
     instruction: u32,
     pc: usize,
 ) -> usize {
-    let Value::Int(left) = *register(regs, arg_a(instruction)) else {
+    let Some(left) = register(regs, arg_a(instruction)).int() else {
         return pc;
     };
     let right = arg_sb(instruction);
@@ -1453,19 +1454,22 @@ fn op_forloop(
     let target = pc + 1 - arg_bx(instruction);
     let following = fetch(code, target);
     let counter = register(regs, a);
-    let (&Value::Int(count), &Value::Int(step), &Value::Int(index)) =
-        (&*counter, &*register(regs, a + 1), &*register(regs, a + 2))
-    else {
-        return pc;
-    };
-    if count as u64 == 0 {
-        next!(vm, ctx, regs, code, consts, pc + 1)
+    if let Some((count, step, index)) =
+        Value::small_triple(counter, register(regs, a + 1), register(regs, a + 2))
+    {
+        if count == 0 {
+            next!(vm, ctx, regs, code, consts, pc + 1)
+        }
+        let advanced = index + step;
+        if Value::fits_inline(advanced) && Value::fits_inline(count - 1) {
+            unsafe {
+                counter.set_small_int(count - 1);
+                register(regs, a + 2).set_small_int(advanced);
+            }
+            next_with!(vm, ctx, regs, code, consts, following, target)
+        }
     }
-    unsafe {
-        std::ptr::write(counter, Value::Int((count as u64 - 1) as i64));
-        std::ptr::write(register(regs, a + 2), Value::Int(index.wrapping_add(step)));
-    }
-    next_with!(vm, ctx, regs, code, consts, following, target)
+    pc
 }
 
 fn op_call(
@@ -1483,11 +1487,10 @@ fn op_call(
         return pc;
     }
     let slot = register(regs, a);
-    let Value::Lua(callee) = slot else {
+    if !slot.is_lua() {
         return pc;
-    };
-    let callee = unsafe { std::ptr::read(callee) };
-    unsafe { std::ptr::write(slot, Value::Nil) };
+    }
+    let callee = unsafe { std::ptr::replace(slot, Value::Nil).into_lua_unchecked() };
     let wanted = arg_c(instruction) as i32 - 1;
     let target = std::rc::Rc::as_ptr(&callee);
     let base = ctx.base.get() + a + 1;
@@ -1513,10 +1516,10 @@ fn op_move_call(
 ) -> usize {
     let function = arg_a(instruction);
     let source = arg_b(instruction);
-    let Value::Lua(callee) = register(regs, source) else {
+    let Some(callee) = register(regs, source).lua() else {
         become op_move(vm, ctx, regs, code, consts, instruction, pc)
     };
-    let target = std::rc::Rc::as_ptr(callee);
+    let target = std::rc::Rc::as_ptr(&callee);
     if !register(regs, function).is_scalar() {
         become op_move(vm, ctx, regs, code, consts, instruction, pc)
     }
@@ -1603,7 +1606,7 @@ fn op_len(
         code,
         consts,
         arg_a(instruction),
-        Value::Int(size),
+        Value::small(size).unwrap_or_default(),
         pc + 1,
         following
     )
@@ -1619,10 +1622,10 @@ fn op_forprep(
     pc: usize,
 ) -> usize {
     let a = arg_a(instruction);
-    let (&Value::Int(init), &Value::Int(limit), &Value::Int(step)) = (
-        &*register(regs, a),
-        &*register(regs, a + 1),
-        &*register(regs, a + 2),
+    let (Some(init), Some(limit), Some(step)) = (
+        register(regs, a).int(),
+        register(regs, a + 1).int(),
+        register(regs, a + 2).int(),
     ) else {
         return pc;
     };
@@ -1639,11 +1642,16 @@ fn op_forprep(
         let span = (init as u64).wrapping_sub(limit as u64);
         span / ((-(step + 1)) as u64 + 1)
     };
-    unsafe {
-        std::ptr::write(register(regs, a), Value::Int(count as i64));
-        std::ptr::write(register(regs, a + 1), Value::Int(step));
-        std::ptr::write(register(regs, a + 2), Value::Int(init));
-    }
+    let (Some(count), Some(step), Some(init)) = (
+        Value::small(count as i64),
+        Value::small(step),
+        Value::small(init),
+    ) else {
+        return pc;
+    };
+    *register(regs, a) = count;
+    *register(regs, a + 1) = step;
+    *register(regs, a + 2) = init;
     next!(vm, ctx, regs, code, consts, pc + 1)
 }
 
@@ -1690,7 +1698,7 @@ fn op_setlist(
         return pc;
     }
     let a = arg_a(instruction);
-    let Value::Table(table) = register(regs, a) else {
+    let Some(table) = register(regs, a).table() else {
         return pc;
     };
     let Ok(mut table) = table.try_borrow_mut() else {

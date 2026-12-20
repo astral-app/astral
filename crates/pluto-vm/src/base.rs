@@ -1,4 +1,5 @@
 use crate::text::Str;
+use crate::value::Kind;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -30,16 +31,16 @@ pub fn check_table(
     index: usize,
     function: &str,
 ) -> Result<Rc<RefCell<Table>>, Error> {
-    match arguments.get(index) {
-        Some(Value::Table(table)) => Ok(table.clone()),
+    match arguments.get(index).map(Value::kind) {
+        Some(Kind::Table(table)) => Ok(table.clone()),
         _ => Err(expected(arguments, index, function, "table")),
     }
 }
 
 pub fn check_integer(arguments: &[Value], index: usize, function: &str) -> Result<i64, Error> {
-    match arguments.get(index) {
-        Some(Value::Int(int)) => Ok(*int),
-        Some(value @ (Value::Float(_) | Value::Str(_))) => match value.to_integer() {
+    match arguments.get(index).map(Value::kind) {
+        Some(Kind::Int(int)) => Ok(int),
+        Some(value @ (Kind::Float(_) | Kind::Str(_))) => match value.to_integer() {
             Some(int) => Ok(int),
             None if value.to_number().is_some() => Err(bad_argument(
                 index,
@@ -59,7 +60,8 @@ pub fn optional_integer(
     default: i64,
 ) -> Result<i64, Error> {
     match arguments.get(index) {
-        None | Some(Value::Nil) => Ok(default),
+        None => Ok(default),
+        Some(value) if value.is_nil() => Ok(default),
         _ => check_integer(arguments, index, function),
     }
 }
@@ -89,9 +91,9 @@ fn print(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
         if index > 0 {
             line.push(b'\t');
         }
-        match vm.tostring(value)? {
-            Value::Str(text) => line.extend_from_slice(&text),
-            other => line.extend_from_slice(display(&other).as_bytes()),
+        match vm.tostring(value)?.kind() {
+            Kind::Str(text) => line.extend_from_slice(&text),
+            other => line.extend_from_slice(display(&other.to_value()).as_bytes()),
         }
     }
 
@@ -103,13 +105,13 @@ fn print(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
 fn tonumber(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let value = argument(&arguments, 0);
 
-    if matches!(arguments.get(1), None | Some(Value::Nil)) {
+    if arguments.get(1).is_none_or(Value::is_nil) {
         if arguments.is_empty() {
             return Err(bad_argument(0, "tonumber", "value expected"));
         }
-        return Ok(vec![match &value {
-            Value::Int(_) | Value::Float(_) => value.clone(),
-            Value::Str(text) => parse_number(text).unwrap_or_default(),
+        return Ok(vec![match value.kind() {
+            Kind::Int(_) | Kind::Float(_) => value.clone(),
+            Kind::Str(text) => parse_number(&text).unwrap_or_default(),
             _ => Value::Nil,
         }]);
     }
@@ -119,10 +121,10 @@ fn tonumber(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
         return Err(bad_argument(1, "tonumber", "base out of range"));
     }
 
-    let Value::Str(text) = &value else {
+    let Kind::Str(text) = value.kind() else {
         return Err(expected(&arguments, 0, "tonumber", "string"));
     };
-    let text = String::from_utf8_lossy(text);
+    let text = String::from_utf8_lossy(&text);
     let text = text.trim();
     let (negative, digits) = match text.strip_prefix('-') {
         Some(rest) => (true, rest),
@@ -159,9 +161,14 @@ fn tostring(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
 }
 
 fn tostring_quick(vm: &mut Vm, base: usize, count: usize) -> Result<usize, Error> {
-    let text = match vm.quick_argument(base, count, 0) {
-        Some(Value::Str(_)) => return Ok(1),
-        Some(value @ (Value::Int(_) | Value::Float(_))) => Value::str(&number_text(value)),
+    let text = match (vm.quick_argument(base, count, 0))
+        .as_ref()
+        .map(|value| value.kind())
+    {
+        Some(Kind::Str(_)) => return Ok(1),
+        Some(value @ (Kind::Int(_) | Kind::Float(_))) => {
+            Value::str(&number_text(&value.to_value()))
+        }
         _ => return Ok(FALLBACK),
     };
     vm.quick_put(base, text)?;
@@ -169,7 +176,10 @@ fn tostring_quick(vm: &mut Vm, base: usize, count: usize) -> Result<usize, Error
 }
 
 fn next_quick(vm: &mut Vm, base: usize, count: usize) -> Result<usize, Error> {
-    let Some(Value::Table(table)) = vm.quick_argument(base, count, 0) else {
+    let Some(Kind::Table(table)) = (vm.quick_argument(base, count, 0))
+        .as_ref()
+        .map(|value| value.kind())
+    else {
         return Ok(FALLBACK);
     };
     let key = vm
@@ -193,9 +203,13 @@ fn next_quick(vm: &mut Vm, base: usize, count: usize) -> Result<usize, Error> {
 }
 
 fn ipairs_step_quick(vm: &mut Vm, base: usize, count: usize) -> Result<usize, Error> {
-    let (Some(Value::Table(table)), Some(Value::Int(index))) = (
-        vm.quick_argument(base, count, 0),
-        vm.quick_argument(base, count, 1),
+    let (Some(Kind::Table(table)), Some(Kind::Int(index))) = (
+        (vm.quick_argument(base, count, 0))
+            .as_ref()
+            .map(|value| value.kind()),
+        (vm.quick_argument(base, count, 1))
+            .as_ref()
+            .map(|value| value.kind()),
     ) else {
         return Ok(FALLBACK);
     };
@@ -256,8 +270,8 @@ fn pairs(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
 }
 
 fn ipairs_step(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
-    let index = match argument(&arguments, 1) {
-        Value::Int(index) => index.wrapping_add(1),
+    let index = match (argument(&arguments, 1)).kind() {
+        Kind::Int(index) => index.wrapping_add(1),
         _ => 1,
     };
     let value = vm.index(&argument(&arguments, 0), &Value::Int(index))?;
@@ -271,7 +285,7 @@ fn ipairs_step(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> 
 fn select(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let count = arguments.len() as i64 - 1;
 
-    if let Some(Value::Str(text)) = arguments.first()
+    if let Some(Kind::Str(text)) = arguments.first().as_ref().map(|value| value.kind())
         && &**text == b"#"
     {
         return Ok(vec![Value::Int(count)]);
@@ -302,18 +316,19 @@ fn error(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
         return Err(Error::Runtime(Value::str("<no error object>")));
     }
     let level = match arguments.get(1) {
-        None | Some(Value::Nil) => 1,
+        None => 1,
+        Some(value) if value.is_nil() => 1,
         _ => check_integer(&arguments, 1, "error")?,
     };
 
-    if let Value::Str(text) = &value
+    if let Kind::Str(text) = value.kind()
         && level > 0
         && !(vm.called_from_native && level == 1)
         && let Some(position) = vm.where_at(level as usize)
     {
         let mut located = position.into_bytes();
         located.push(b' ');
-        located.extend_from_slice(text);
+        located.extend_from_slice(&text);
         return Err(Error::Runtime(Value::Str(Str::from(located))));
     }
 
@@ -324,12 +339,12 @@ fn assert(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     match arguments.first() {
         None => Err(bad_argument(0, "assert", "value expected")),
         Some(value) if value.truthy() => Ok(arguments),
-        Some(_) => match arguments.get(1) {
-            None | Some(Value::Nil) => Err(Error::message("assertion failed!")),
-            Some(Value::Str(message)) => Err(Error::message(
-                String::from_utf8_lossy(message).into_owned(),
+        Some(_) => match arguments.get(1).map(Value::kind) {
+            None | Some(Kind::Nil) => Err(Error::message("assertion failed!")),
+            Some(Kind::Str(message)) => Err(Error::message(
+                String::from_utf8_lossy(&message).into_owned(),
             )),
-            Some(message) => Err(Error::Runtime(message.clone())),
+            Some(message) => Err(Error::Runtime(message.to_value())),
         },
     }
 }
@@ -375,9 +390,9 @@ fn xpcall(vm: &mut Vm, mut arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
 
 fn setmetatable(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let table = check_table(&arguments, 0, "setmetatable")?;
-    let meta = match argument(&arguments, 1) {
-        Value::Nil => None,
-        Value::Table(meta) => Some(meta),
+    let meta = match (argument(&arguments, 1)).kind() {
+        Kind::Nil => None,
+        Kind::Table(meta) => Some((*meta).clone()),
         _ => return Err(expected(&arguments, 1, "setmetatable", "nil or table")),
     };
 
@@ -395,9 +410,9 @@ const KILOBYTE: f64 = 1024.0;
 const APPROXIMATE_OBJECT_BYTES: f64 = 64.0;
 
 fn collectgarbage(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
-    let option = match argument(&arguments, 0) {
-        Value::Nil => b"collect".to_vec(),
-        Value::Str(text) => text.to_vec(),
+    let option = match (argument(&arguments, 0)).kind() {
+        Kind::Nil => b"collect".to_vec(),
+        Kind::Str(text) => text.to_vec(),
         _ => return Err(expected(&arguments, 0, "collectgarbage", "string")),
     };
 
@@ -454,23 +469,23 @@ fn rawequal(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
 }
 
 fn rawlen(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
-    match argument(&arguments, 0) {
-        Value::Table(table) => Ok(vec![Value::Int(table.borrow().length())]),
-        Value::Str(text) => Ok(vec![Value::Int(text.len() as i64)]),
+    match (argument(&arguments, 0)).kind() {
+        Kind::Table(table) => Ok(vec![Value::Int(table.borrow().length())]),
+        Kind::Str(text) => Ok(vec![Value::Int(text.len() as i64)]),
         _ => Err(bad_argument(0, "rawlen", "table or string expected")),
     }
 }
 
 fn load(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
-    let chunk = match argument(&arguments, 0) {
-        Value::Str(text) => text,
-        Value::Lua(_) | Value::Native(_) => {
+    let chunk = match (argument(&arguments, 0)).kind() {
+        Kind::Str(text) => (*text).clone(),
+        Kind::Lua(_) | Kind::Native(_) => {
             let reader = argument(&arguments, 0);
             let mut source = Vec::new();
             loop {
                 let piece = first(vm.call(reader.clone(), Vec::new())?);
-                match piece {
-                    Value::Str(text) if !text.is_empty() => source.extend_from_slice(&text),
+                match piece.kind() {
+                    Kind::Str(text) if !text.is_empty() => source.extend_from_slice(&text),
                     _ => break,
                 }
             }
@@ -478,8 +493,8 @@ fn load(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
         }
         _ => return Err(expected(&arguments, 0, "load", "string")),
     };
-    let name = match argument(&arguments, 1) {
-        Value::Str(name) => String::from_utf8_lossy(&name).into_owned(),
+    let name = match (argument(&arguments, 1)).kind() {
+        Kind::Str(name) => String::from_utf8_lossy(&name).into_owned(),
         _ => String::from_utf8_lossy(&chunk).into_owned(),
     };
 
@@ -491,8 +506,8 @@ fn load(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
 
     match loaded {
         Ok(function) => {
-            if let (Value::Lua(closure), Some(Value::Table(environment))) =
-                (&function, arguments.get(3))
+            if let (Kind::Lua(closure), Some(Kind::Table(environment))) =
+                (function.kind(), arguments.get(3).map(Value::kind))
                 && let Some(first) = closure.upvalues.first()
             {
                 *first.borrow_mut() =
@@ -508,8 +523,8 @@ fn unpack(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let list = argument(&arguments, 0);
     let start = optional_integer(&arguments, 1, "unpack", 1)?;
     let end = match arguments.get(2) {
-        None | Some(Value::Nil) => match vm.length(&list)? {
-            Value::Int(length) => length,
+        _ if arguments.get(2).is_none_or(Value::is_nil) => match vm.length(&list)?.kind() {
+            Kind::Int(length) => length,
             _ => 0,
         },
         _ => check_integer(&arguments, 2, "unpack")?,
@@ -525,8 +540,8 @@ fn unpack(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
 
     let mut results = Vec::with_capacity((end - start + 1) as usize);
     for index in start..=end {
-        results.push(match &list {
-            Value::Table(table) if table.borrow().meta.is_none() => table.borrow().get_int(index),
+        results.push(match list.kind() {
+            Kind::Table(table) if table.borrow().meta.is_none() => table.borrow().get_int(index),
             _ => vm.index(&list, &Value::Int(index))?,
         });
     }
@@ -538,8 +553,8 @@ fn coroutine_of(
     arguments: &[Value],
     function: &str,
 ) -> Result<Rc<RefCell<crate::vm::Coroutine>>, Error> {
-    match arguments.first() {
-        Some(Value::Thread(thread)) => Ok(thread.clone()),
+    match arguments.first().as_ref().map(|value| value.kind()) {
+        Some(Kind::Thread(thread)) => Ok(thread.clone()),
         _ => Err(expected(arguments, 0, function, "coroutine")),
     }
 }
@@ -550,11 +565,13 @@ fn install_coroutine(vm: &mut Vm) {
 
     entries.push((
         "create",
-        Value::native("create", |vm, arguments| match arguments.first() {
-            Some(body @ (Value::Lua(_) | Value::Native(_))) => {
-                Ok(vec![vm.create_coroutine(body.clone())])
+        Value::native("create", |vm, arguments| {
+            match arguments.first().as_ref().map(|value| value.kind()) {
+                Some(body @ (Kind::Lua(_) | Kind::Native(_))) => {
+                    Ok(vec![vm.create_coroutine(body.to_value())])
+                }
+                _ => Err(expected(&arguments, 0, "create", "function")),
             }
-            _ => Err(expected(&arguments, 0, "create", "function")),
         }),
     ));
     entries.push((
@@ -619,23 +636,25 @@ fn install_coroutine(vm: &mut Vm) {
     entries.push((
         "wrap",
         Value::native("wrap", |vm, arguments| {
-            let body = match arguments.first() {
-                Some(body @ (Value::Lua(_) | Value::Native(_))) => body.clone(),
+            let body = match arguments.first().as_ref().map(|value| value.kind()) {
+                Some(body @ (Kind::Lua(_) | Kind::Native(_))) => body.to_value(),
                 _ => return Err(expected(&arguments, 0, "wrap", "function")),
             };
-            let Value::Thread(coroutine) = vm.create_coroutine(body) else {
+            let created = vm.create_coroutine(body);
+            let Kind::Thread(coroutine) = created.kind() else {
                 unreachable!()
             };
+            let coroutine = (*coroutine).clone();
             Ok(vec![Value::native("wrap", move |vm, arguments| {
                 vm.resume(&coroutine, arguments)
-                    .map_err(|error| match error.value() {
-                        Value::Str(text) if !text.starts_with(b"cannot resume") => {
-                            Error::Runtime(Value::Str(text))
+                    .map_err(|error| match error.value().kind() {
+                        Kind::Str(text) if !text.starts_with(b"cannot resume") => {
+                            Error::Runtime(Value::Str((*text).clone()))
                         }
-                        Value::Str(text) => Error::Runtime(Value::str(
+                        Kind::Str(text) => Error::Runtime(Value::str(
                             &vm.located(&String::from_utf8_lossy(&text), 1),
                         )),
-                        other => Error::Runtime(other),
+                        _ => Error::Runtime(error.value().clone()),
                     })
             })])
         }),

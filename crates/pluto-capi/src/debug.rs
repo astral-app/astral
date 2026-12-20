@@ -2,6 +2,7 @@ use core::ffi::{c_char, c_int, c_void};
 use std::ffi::CStr;
 use std::rc::Rc;
 
+use astral_pluto_vm::Kind;
 use astral_pluto_vm::{Error, HookEvent, HookMask, Value};
 
 use crate::Hook;
@@ -110,8 +111,8 @@ fn fill_lua_record(lua: &mut LuaState, record: &mut DebugRecord, level: usize) -
 }
 
 fn fill_function_record(lua: &mut LuaState, record: &mut DebugRecord, function: &Value) {
-    match function {
-        Value::Lua(closure) => {
+    match function.kind() {
+        Kind::Lua(closure) => {
             let proto = &closure.proto;
             record.source = lua.c_string(&proto.source);
             record.srclen = proto.source.len();
@@ -290,7 +291,8 @@ pub unsafe extern "C" fn lua_getupvalue(
     number: c_int,
 ) -> *const c_char {
     let lua = state(pointer);
-    let Value::Lua(closure) = lua.get(function) else {
+    let function = lua.get(function);
+    let Kind::Lua(closure) = function.kind() else {
         return core::ptr::null();
     };
     let Some((name, value)) = lua
@@ -311,7 +313,8 @@ pub unsafe extern "C" fn lua_setupvalue(
     number: c_int,
 ) -> *const c_char {
     let lua = state(pointer);
-    let Value::Lua(closure) = lua.get(function) else {
+    let function = lua.get(function);
+    let Kind::Lua(closure) = function.kind() else {
         return core::ptr::null();
     };
     let number = usize::try_from(number).unwrap_or(0);

@@ -1,4 +1,5 @@
 use crate::base::{argument, bad_argument, check_bytes, check_integer, check_number};
+use crate::value::Kind;
 use crate::value::Value;
 use crate::vm::{Error, Vm};
 
@@ -248,9 +249,9 @@ fn pack(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
                 next_argument += 1;
             }
             Item::Float | Item::Double => {
-                let value = match check_number(&arguments, next_argument, "pack")? {
-                    Value::Int(int) => int as f64,
-                    Value::Float(float) => float,
+                let value = match check_number(&arguments, next_argument, "pack")?.kind() {
+                    Kind::Int(int) => int as f64,
+                    Kind::Float(float) => float,
                     _ => 0.0,
                 };
                 let bytes = if matches!(item, Item::Float) {
@@ -312,8 +313,8 @@ fn pack(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
 fn unpack(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let template = check_bytes(&arguments, 0, "unpack")?;
     let data = check_bytes(&arguments, 1, "unpack")?;
-    let start = match argument(&arguments, 2) {
-        Value::Nil => 1,
+    let start = match (argument(&arguments, 2)).kind() {
+        Kind::Nil => 1,
         _ => check_integer(&arguments, 2, "unpack")?,
     };
     let mut at = if start < 0 {

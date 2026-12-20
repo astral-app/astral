@@ -1,6 +1,7 @@
 use core::ffi::{c_char, c_int, c_void};
 use std::ffi::CStr;
 
+use astral_pluto_vm::Kind;
 use astral_pluto_vm::Value;
 
 use crate::stack::{c_closure, key, push_text, string_at};
@@ -22,7 +23,7 @@ pub unsafe extern "C" fn luaL_ref(pointer: *mut LuaState, table: c_int) -> c_int
     if value.is_nil() {
         return REFNIL;
     }
-    let Value::Table(target) = target else {
+    let Kind::Table(target) = target.kind() else {
         return NOREF;
     };
     let reference = if table == REGISTRYINDEX {
@@ -42,7 +43,7 @@ pub unsafe extern "C" fn luaL_unref(pointer: *mut LuaState, table: c_int, refere
     if reference < 0 {
         return;
     }
-    if let Value::Table(target) = lua.get(table) {
+    if let Kind::Table(target) = lua.get(table).kind() {
         let _ = target
             .borrow_mut()
             .set(Value::Int(Integer::from(reference)), Value::Nil);
@@ -56,15 +57,18 @@ pub unsafe extern "C" fn luaL_unref(pointer: *mut LuaState, table: c_int, refere
 pub unsafe extern "C" fn luaL_len(pointer: *mut LuaState, index: c_int) -> Integer {
     let lua = state(pointer);
     let value = lua.get(index);
-    match lua.vm().length(&value) {
-        Ok(Value::Int(length)) => length,
-        Ok(Value::Float(length)) => length as Integer,
-        Ok(_) => {
-            lua.raise_text("object length is not an integer");
-            0
-        }
+    let length = match lua.vm().length(&value) {
+        Ok(length) => length,
         Err(error) => {
             lua.raise(error);
+            return 0;
+        }
+    };
+    match length.kind() {
+        Kind::Int(length) => length,
+        Kind::Float(length) => length as Integer,
+        _ => {
+            lua.raise_text("object length is not an integer");
             0
         }
     }
@@ -85,8 +89,8 @@ pub unsafe extern "C" fn luaL_tolstring(
             Value::str("")
         }
     };
-    let text = match text {
-        Value::Str(_) => text,
+    let text = match text.kind() {
+        Kind::Str(_) => text,
         _ => Value::str("'__tostring' must return a string"),
     };
     lua.push(text);
@@ -147,7 +151,8 @@ pub unsafe extern "C" fn luaL_testudata(
     name: *const c_char,
 ) -> *mut c_void {
     let lua = state(pointer);
-    let Value::Userdata(userdata) = lua.get(index) else {
+    let object = lua.get(index);
+    let Kind::Userdata(userdata) = object.kind() else {
         return core::ptr::null_mut();
     };
     let wanted = lua
@@ -155,8 +160,8 @@ pub unsafe extern "C" fn luaL_testudata(
         .map(|table| table.borrow().get(&key(name)))
         .unwrap_or_default();
     let meta = userdata.meta.borrow().clone();
-    let matches = match (&wanted, meta) {
-        (Value::Table(wanted), Some(meta)) => std::rc::Rc::ptr_eq(wanted, &meta),
+    let matches = match (wanted.kind(), meta.as_ref()) {
+        (Kind::Table(wanted), Some(meta)) => std::rc::Rc::ptr_eq(&wanted, meta),
         _ => false,
     };
     if matches {
@@ -189,7 +194,7 @@ pub unsafe extern "C" fn luaL_requiref(
     let lua = state(pointer);
     let loaded = loaded_table(lua);
     let module_name = key(name);
-    let Value::Table(loaded_modules) = &loaded else {
+    let Kind::Table(loaded_modules) = loaded.kind() else {
         return;
     };
     let mut module = loaded_modules.borrow().get(&module_name);
