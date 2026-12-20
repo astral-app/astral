@@ -1,0 +1,82 @@
+scopeName = "source.lua.pluto"
+injectionSelector = "L:source.lua -string -comment, L:meta.embedded.expression.pluto -comment"
+
+[[patterns]]
+include = "#interpolated-string"
+
+[[patterns]]
+include = "#lambda"
+
+[[patterns]]
+include = "#keywords"
+
+[[patterns]]
+include = "#operators"
+
+[repository]
+
+[repository.interpolated-string]
+name = "string.quoted.double.interpolated.pluto"
+begin = "\\$\""
+end = "\""
+
+[[repository.interpolated-string.patterns]]
+name = "constant.character.escape.pluto"
+match = "\\\\."
+
+[[repository.interpolated-string.patterns]]
+name = "meta.embedded.expression.pluto"
+begin = "\\{"
+end = "\\}"
+
+[repository.interpolated-string.patterns.beginCaptures]
+
+[repository.interpolated-string.patterns.beginCaptures.0]
+name = "punctuation.section.embedded.begin.pluto"
+
+[repository.interpolated-string.patterns.endCaptures]
+
+[repository.interpolated-string.patterns.endCaptures.0]
+name = "punctuation.section.embedded.end.pluto"
+
+[[repository.interpolated-string.patterns.patterns]]
+include = "source.lua"
+
+[repository.lambda]
+match = "(\\|)([A-Za-z_][\\w\\s,]*|\\s*)(\\|)\\s*(->)"
+
+[repository.lambda.captures]
+
+[repository.lambda.captures.1]
+name = "punctuation.definition.parameters.begin.pluto"
+
+[repository.lambda.captures.2]
+name = "variable.parameter.pluto"
+
+[repository.lambda.captures.3]
+name = "punctuation.definition.parameters.end.pluto"
+
+[repository.lambda.captures.4]
+name = "keyword.operator.arrow.pluto"
+
+[repository.keywords]
+
+[[repository.keywords.patterns]]
+name = "keyword.control.pluto"
+match = "\\b(switch|case|default|continue|as|begin|pluto_use)\\b"
+
+[[repository.keywords.patterns]]
+name = "storage.type.pluto"
+match = "\\b(class|extends|enum|export|new)\\b"
+
+[[repository.keywords.patterns]]
+name = "keyword.operator.word.pluto"
+match = "\\binstanceof\\b"
+
+[[repository.keywords.patterns]]
+name = "keyword.control.lua"
+match = "(?<![.:])\\bfn\\b(?!\\s*=[^=])"
+
+[repository.operators]
+name = "keyword.operator.pluto"
+match = "\\?\\?=?|\\?\\.|!=|\\.\\.=|//=|\\+=|-=|\\*=|/=|%=|\\^=|:="

@@ -24,7 +24,6 @@ pub struct EventIds {
     pub dismiss: Option<u16>,
     pub change_text: Option<u16>,
     pub submit: Option<u16>,
-    pub link_press: Option<u16>,
 }
 
 static IDS: OnceLock<EventIds> = OnceLock::new();
@@ -46,7 +45,6 @@ pub fn ids_from(names: &[String]) -> EventIds {
         dismiss: position(names, "dismiss"),
         change_text: position(names, "changeText"),
         submit: position(names, "submit"),
-        link_press: position(names, "linkPress"),
     }
 }
 
@@ -106,7 +104,6 @@ pub enum Event<'a> {
     Dismiss(i32),
     ChangeText(i32, &'a [u8]),
     Submit(i32),
-    LinkPress(i32),
     Other(i32),
 }
 
@@ -129,7 +126,6 @@ pub fn decode<'a>(event: &'a [u8], ids: &EventIds) -> Event<'a> {
         kind if kind == ids.dismiss => Event::Dismiss(node),
         kind if kind == ids.change_text => Event::ChangeText(node, &event[PAYLOAD_OFFSET..]),
         kind if kind == ids.submit => Event::Submit(node),
-        kind if kind == ids.link_press => Event::LinkPress(node),
         _ => Event::Other(node),
     }
 }
@@ -182,8 +178,7 @@ pub fn handle(event: &[u8]) -> i32 {
         Event::Submit(node) if super::phoenix_sheets::input_event(node, None) => HANDLED,
         Event::ChangeText(node, _) | Event::Submit(node) if super::overlays::owns(node) => HANDLED,
         Event::ChangeText(..) | Event::Submit(_) => PASS,
-        Event::LinkPress(node) if super::unloaded_mentions::press(node) => HANDLED,
-        Event::Dismiss(node) | Event::LinkPress(node) | Event::Other(node) => {
+        Event::Dismiss(node) | Event::Other(node) => {
             if super::overlays::owns(node) {
                 HANDLED
             } else {

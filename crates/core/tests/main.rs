@@ -130,7 +130,6 @@ mod token_tables;
 mod tooltip_placement;
 mod trace;
 mod translations;
-mod unloaded_mentions;
 mod value_cache;
 mod vec_stride;
 mod version_order;
