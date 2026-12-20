@@ -16,6 +16,24 @@ A theme (TOML) maps ARGB colours to ARGB colours under `[colors]` (gradient stop
 
 `[tokens]` recolours Phoenix's semantic tokens by name instead of by value, so two tokens that share a colour can differ: `BACKGROUND_BASE_LOW = "#1e1b2e"` sets it in every base theme, and `[tokens.TEXT_MUTED] dark = "#a0a0c0"` with `light`, `ash`, `onyx` or `all` sets one base theme or every one. Importing an Unbound theme writes its `semanticColors` here too: the first value for `ash`, `dark` and `onyx`, the second for `light`. Colours are CSS (`#rrggbb`, `#rrggbbaa`, `rgb()`, `hsl()`). astral copies Phoenix's four colour tables once, points Phoenix at the copy and writes the tokens into it, so a theme switch takes effect where Phoenix next reads a colour. Each Discord build is checked against the slot lists in [`palettes/`](themes/palettes/): when no list matches that build's tables, tokens stay off, the log says why, and `[colors]` keeps working. iOS 27 seals the pages holding Phoenix's colour pointers against protection changes and remapping, so on iOS the tables are found and checked but tokens stay off with that reason in the log.
 
+## Elements
+
+`[[elements]]` restyles one element of Discord's layout by its element ID, the `accessibilityId` Phoenix lays it out with. Each rule names an `id` (matched as a prefix, so `message.content:` covers every message), optionally a `within` ancestor ID and a node `type`, and the style to apply: `background`, `text_color` and `border_color` (hex, like `[colors]`), `border_width` (0 to 8, default 1), `radius` (0 to 64), `opacity` (0 to 1), `text_scale` (0.5 to 3), `padding` and `margin` (one number or four edges), or `hidden = true`.
+
+```toml
+[[elements]]
+id = "chat-input"
+background = "#1e1b2e"
+radius = 18
+
+[[elements]]
+id = "send-button"
+within = "chat-input"
+border_color = "#c792ea"
+```
+
+Rules apply under plugin patches, so a plugin that styles the same element wins. A theme holds up to 64 rules. The studio's Elements tab lists the IDs Discord lays out on each screen, with the IDs around them.
+
 ## Discord's palettes
 
 Phoenix sends colours as ARGB values, so a theme maps the values Discord draws with.

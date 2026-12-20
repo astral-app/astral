@@ -161,7 +161,31 @@ pub fn theme_style(theme: &Value, raw: &Value, tokens: &Value) -> Value {
         "neutral": number(&tint, "neutral"),
         "surfaces": surfaces,
         "tokens": token_overrides(&object(theme, "tokens")),
+        "elements": element_rules(theme),
     })
+}
+
+const ELEMENT_COLORS: [&str; 3] = ["background", "text_color", "border_color"];
+
+fn element_rules(theme: &Value) -> Vec<Value> {
+    theme
+        .get("elements")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_object)
+        .map(|rule| {
+            let mut converted = rule.clone();
+
+            for key in ELEMENT_COLORS {
+                if let Some(hex) = rule.get(key).and_then(Value::as_str) {
+                    converted.insert(key.to_owned(), json!(color(hex)));
+                }
+            }
+
+            Value::Object(converted)
+        })
+        .collect()
 }
 
 fn token_color(value: &Value) -> Option<String> {

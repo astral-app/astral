@@ -42,6 +42,7 @@ pub mod taps;
 pub mod test_globals;
 pub mod text_style;
 pub mod theme;
+pub mod theme_elements;
 pub mod timers;
 pub mod type_checks;
 pub mod ui;
@@ -1358,8 +1359,14 @@ fn sync_prefixes(
     collect: impl Fn(&Plugin) -> Vec<String>,
     apply: unsafe extern "C" fn(*const *const c_char, usize),
 ) {
-    let mut prefixes: Vec<String> = Vec::new();
+    sync_prefixes_with(collect, Vec::new(), apply);
+}
 
+fn sync_prefixes_with(
+    collect: impl Fn(&Plugin) -> Vec<String>,
+    mut prefixes: Vec<String>,
+    apply: unsafe extern "C" fn(*const *const c_char, usize),
+) {
     for plugin in plugins() {
         let plugin = unsafe { &*plugin };
 
@@ -1395,8 +1402,9 @@ fn wire_patch_prefix(patch: &NodePatch) -> String {
 }
 
 pub fn sync_patch_prefixes() {
-    sync_prefixes(
+    sync_prefixes_with(
         |plugin| plugin.node_patches.iter().map(wire_patch_prefix).collect(),
+        theme_elements::prefixes(),
         crate::wire::patch::astral_wire_set_patch_prefixes,
     );
 }
