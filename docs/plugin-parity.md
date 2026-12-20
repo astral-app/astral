@@ -8,6 +8,7 @@ astral ports Unbound's plugins as signed Lua packages. They behave and look like
 | --- | --- | --- |
 | [Always Animate](../packages/addons/plugins/always-animate/) | Animates avatars, server icons, banners and emoji everywhere, not only when you tap them. | `astral.ui.image_rewrite` |
 | [Avatar Radius](../packages/addons/plugins/avatar-radius/) | Rounds avatars to a corner radius you choose instead of circles. | `astral.ui.patch`, `astral.ui.refresh` |
+| [Better You Bar](../packages/addons/plugins/better-you-bar/) | Adds Favorites and Settings shortcuts beside the notifications bell in the You bar. | `astral.settings.on_change`, `astral.time.after`, `astral.ui.insert`, `astral.ui.press`, `astral.ui.refresh` |
 | [Call Join Confirmation](../packages/addons/plugins/call-join-confirmation/) | Asks before you join a voice channel or start a call, so a stray tap does not put you in one. | `astral.discord.request`, `astral.events.on`, `astral.gateway.send`, `astral.ui.confirm` |
 | [Channel Typing Indicators](../packages/addons/plugins/channel-typing-indicators/) | Shows typing dots beside channels where people are typing. | `astral.discord.relationship`, `astral.events.on`, `astral.ui.insert`, `astral.ui.refresh` |
 | [Chat Bubbles](../packages/addons/plugins/chat-bubbles/) | Draws a rounded bubble behind each message's text, media and embeds. | `astral.ui.message_background` |
@@ -72,6 +73,7 @@ astral ports Unbound's plugins as signed Lua packages. They behave and look like
 
 - **Message Link Embeds:** the preview lacks the author's avatar, the timestamp and attachments.
 - **Chat Bubbles:** a right corner beside a narrower neighbour stays squared; Unbound rounds it, which needs laid-out bubble widths core does not see.
+- **Better You Bar:** Settings opens over the You screen, because Phoenix routes no link to User Settings; the plugin presses the You screen's own Settings button. "Favorites past the limit" is not ported: it patches Discord's favorites store and limit constants, which no generic primitive reaches. Unbound's bell icon swap is not ported either: it resized the React Native bell, and Phoenix draws its own.
 
 ## Discord API calls
 

@@ -1,0 +1,12 @@
+id = "astral.better-you-bar"
+name = "Better You Bar"
+description = "Adds Favorites and Settings shortcuts to the You bar."
+version = "0.0.1"
+min_api_version = "0.2.0"
+icon = "StarIcon"
+main = "main.lua"
+permissions = ["ui.insert", "ui.press"]
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"
