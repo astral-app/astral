@@ -2458,25 +2458,36 @@ fn relevant(list: Vec<Value>, search: &str) -> Vec<Value> {
         return list;
     }
 
-    let fields: Vec<[String; 4]> = list
+    let fields: Vec<([String; 4], f32)> = list
         .iter()
         .map(|package| {
-            [
-                string(package, "name"),
-                string(package, "id"),
-                string(package, "description"),
-                author_names(package),
-            ]
+            let id = string(package, "id");
+            let popularity = search_rank::popularity(
+                crate::plugins::install_counts::installs(&id),
+                crate::plugins::reviews::rating(&id).map(|rating| (rating.average, rating.count)),
+            );
+            (
+                [
+                    string(package, "name"),
+                    id,
+                    string(package, "description"),
+                    author_names(package),
+                ],
+                popularity,
+            )
         })
         .collect();
     let entries: Vec<search_rank::Entry> = fields
         .iter()
-        .map(|[name, id, description, authors]| search_rank::Entry {
-            name,
-            id,
-            description,
-            authors,
-        })
+        .map(
+            |([name, id, description, authors], popularity)| search_rank::Entry {
+                name,
+                id,
+                description,
+                authors,
+                popularity: *popularity,
+            },
+        )
         .collect();
     let order = search_rank::rank(search, &entries);
     let mut slots: Vec<Option<Value>> = list.into_iter().map(Some).collect();
