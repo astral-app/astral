@@ -2088,6 +2088,54 @@ fn bytecode_only_when_signed(work: &Path) {
     stop_host();
 }
 
+fn signed_plugins_prepare_in_parallel(work: &Path) {
+    let root = work.join("prepared-host");
+
+    for name in ["first", "second", "third", "stale"] {
+        plugin(
+            &root,
+            name,
+            &format!(
+                "id = 'astral.prepared-{name}'\nname = 'Prepared'\nversion = '1.0'\nmain = 'main.lua'\n"
+            ),
+            "astral.state.from = 'source'\n",
+        );
+
+        let chunk = if name == "stale" {
+            b"\x1bLua not really bytecode".to_vec()
+        } else {
+            compiled_chunk(
+                &format!("astral.state.from = 'bytecode {name}'\n"),
+                &format!("=astral.prepared-{name}"),
+            )
+        };
+
+        std::fs::write(root.join("plugins").join(name).join("main.luac"), chunk).expect("main");
+    }
+
+    on("verifySignature", |_| json!(true));
+    start_host(&root, developer_settings(&root), None);
+
+    for name in ["first", "second", "third"] {
+        assert_eq!(
+            eval(
+                &format!("astral.prepared-{name}"),
+                "return astral.state.from"
+            ),
+            format!("bytecode {name}")
+        );
+    }
+
+    assert_ne!(
+        eval(
+            "astral.prepared-stale",
+            "return tostring(astral.state.from)"
+        ),
+        "bytecode stale"
+    );
+    stop_host();
+}
+
 fn unsigned_plugins_type_check_api_calls(work: &Path) {
     let root = work.join("type-check-host");
 
@@ -5235,6 +5283,7 @@ fn lua_host_scenarios() {
     node_insert_animate(&work);
     node_insert_long_press(&work);
     bytecode_only_when_signed(&work);
+    signed_plugins_prepare_in_parallel(&work);
     unsigned_plugins_type_check_api_calls(&work);
     signed_bytecode_keeps_error_lines(&work);
     settings_schema_draws_the_page(&work);
