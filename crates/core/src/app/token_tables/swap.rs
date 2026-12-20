@@ -20,6 +20,12 @@ struct SealedPage {
     writes: Vec<(usize, usize)>,
 }
 
+#[cfg(unix)]
+const WRITABLE: i32 = libc::PROT_WRITE;
+
+#[cfg(not(unix))]
+const WRITABLE: i32 = 2;
+
 fn page_size() -> usize {
     usize::try_from(unsafe { libc::sysconf(libc::_SC_PAGESIZE) }).unwrap_or(4096)
 }
@@ -72,7 +78,7 @@ fn plan(found: &Found, segments: &[Segment], copy: &Copy) -> Result<Plan, String
             .ok_or_else(|| format!("Failed to find the segment holding {address:#x}"))?;
         let write = (address, copy.address_of(found, held));
 
-        if protection & libc::PROT_WRITE != 0 {
+        if protection & WRITABLE != 0 {
             open.push(write);
             continue;
         }
@@ -206,7 +212,7 @@ mod sealed {
     }
 }
 
-#[cfg(not(target_vendor = "apple"))]
+#[cfg(all(unix, not(target_vendor = "apple")))]
 mod sealed {
     use super::{SealedPage, word};
     use std::sync::atomic::Ordering;
@@ -235,7 +241,7 @@ mod sealed {
         protect(
             page.start,
             prepared.size,
-            page.protection | libc::PROT_WRITE,
+            page.protection | super::WRITABLE,
         )?;
 
         for &(address, value) in &page.writes {
@@ -243,6 +249,21 @@ mod sealed {
         }
 
         protect(page.start, prepared.size, page.protection)
+    }
+}
+
+#[cfg(not(unix))]
+mod sealed {
+    use super::SealedPage;
+
+    pub struct Prepared;
+
+    pub unsafe fn prepare(_: &SealedPage, _: usize) -> Result<Prepared, String> {
+        Err("This platform cannot change page protection".to_owned())
+    }
+
+    pub unsafe fn install(_: &Prepared) -> Result<(), String> {
+        Err("This platform cannot change page protection".to_owned())
     }
 }
 
