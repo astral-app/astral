@@ -52,6 +52,7 @@ export type ConsoleTab =
 	| 'discord'
 	| 'wire'
 	| 'components'
+	| 'elements'
 	| 'problems'
 	| 'events'
 	| 'timers'
