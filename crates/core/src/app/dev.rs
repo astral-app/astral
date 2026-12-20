@@ -60,6 +60,8 @@ enum Route {
     HostCall,
     Tree,
     At,
+    Tap,
+    Type,
     Frames,
     Press,
     Open,
@@ -88,6 +90,8 @@ impl Route {
             ("POST", "/host-call") => Route::HostCall,
             ("POST", "/tree") => Route::Tree,
             ("POST", "/at") => Route::At,
+            ("POST", "/tap") => Route::Tap,
+            ("POST", "/type") => Route::Type,
             ("POST", "/screen") => Route::Screen,
             ("POST", "/frames") => Route::Frames,
             ("POST", "/press") => Route::Press,
@@ -146,6 +150,8 @@ fn route(current: &App, request: &Value) -> Value {
         ),
         Route::Press => press(&parsed),
         Route::At => identify_at(&parsed),
+        Route::Tap => tap_at(&parsed),
+        Route::Type => type_text(&parsed),
         Route::Open => open(&parsed),
         Route::BackgroundRefresh => background_refresh(),
         Route::Locale => locale(&parsed),
@@ -583,6 +589,35 @@ fn fraction(parsed: &Value, key: &str) -> Option<f64> {
 }
 
 fn identify_at(parsed: &Value) -> Value {
+    answer_at(parsed, |x, y| super::host::Request::IdentifyAt { x, y })
+}
+
+fn tap_at(parsed: &Value) -> Value {
+    answer_at(parsed, |x, y| super::host::Request::TapAt { x, y })
+}
+
+const MAXIMUM_TYPED_BYTES: usize = 4096;
+
+fn type_text(parsed: &Value) -> Value {
+    let text = parsed
+        .get("text")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+
+    if text.is_empty() || text.len() > MAXIMUM_TYPED_BYTES {
+        return response(BAD_REQUEST, json!({ "error": "text is 1 to 4096 bytes" }));
+    }
+
+    let typed = super::host::request(super::host::Request::InsertComposerText {
+        text,
+        replace: false,
+    })
+    .flag();
+
+    response(OK, json!({ "typed": typed }))
+}
+
+fn answer_at(parsed: &Value, asking: impl Fn(f64, f64) -> super::host::Request<'static>) -> Value {
     let (Some(x), Some(y)) = (fraction(parsed, "x"), fraction(parsed, "y")) else {
         return response(
             BAD_REQUEST,
@@ -591,7 +626,7 @@ fn identify_at(parsed: &Value) -> Value {
     };
     let ticket = super::node_pick::asked();
 
-    if !super::host::request(super::host::Request::IdentifyAt { x, y }).flag() {
+    if !super::host::request(asking(x, y)).flag() {
         super::node_pick::answered(None);
         return response(
             BAD_REQUEST,

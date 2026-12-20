@@ -220,6 +220,9 @@ impl Bridge for JniBridge {
             Request::IdentifyAt { x, y } => {
                 self.flag_from(|env| crate::host::system_actions::identify_at(env, x, y))
             }
+            Request::TapAt { x, y } => {
+                self.flag_from(|env| crate::host::system_actions::tap_at(env, x, y))
+            }
             Request::PressNode {
                 identifier,
                 prefix,

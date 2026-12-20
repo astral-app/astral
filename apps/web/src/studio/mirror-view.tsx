@@ -1,6 +1,16 @@
 import { createSignal, onSettled, Show } from 'solid-js';
 
-import { hookLine, screenFraction, type HookMatch, type PickedView } from './mirror-pick';
+import { Segmented } from '~/ui';
+
+import {
+	hookLine,
+	screenFraction,
+	typedKey,
+	TypingBuffer,
+	type HookMatch,
+	type MirrorMode,
+	type PickedView,
+} from './mirror-pick';
 import type { Session } from './session';
 
 type MirrorViewProps = {
@@ -9,21 +19,28 @@ type MirrorViewProps = {
 	reveal: (line: number) => void;
 };
 
-type Pick = { view: PickedView; hook: HookMatch | undefined };
+type Pick = { view: PickedView; hook: HookMatch | undefined; tapped: boolean };
+
+const MODES = [
+	{ value: 'pick', label: 'Pick' },
+	{ value: 'control', label: 'Control' },
+];
 
 function percent(fraction: number): string {
 	return `${(fraction * 100).toFixed(3)}%`;
 }
 
 /**
- * Shows the paired phone's live screen beside the simulated one; a click picks the real view under it.
+ * Shows the paired phone's live screen beside the simulated one. Pick finds the code behind a view; Control taps and types on the phone.
  * @param props The session, the height to match the simulated phone and how to show a source line.
  * @returns The mirror.
  */
 export function MirrorView(props: MirrorViewProps) {
 	let canvas: HTMLCanvasElement | undefined;
+	const [mode, setMode] = createSignal<MirrorMode>('pick');
 	const [pick, setPick] = createSignal<Pick | undefined>();
 	const [missed, setMissed] = createSignal(false);
+	const typing = new TypingBuffer((text) => props.session.typeOnPhone(text));
 
 	onSettled(() => {
 		const mirror = canvas && props.session.openMirror(canvas);
@@ -31,33 +48,73 @@ export function MirrorView(props: MirrorViewProps) {
 		return () => mirror?.close();
 	});
 
+	function pointOf(event: MouseEvent) {
+		return canvas && screenFraction(canvas.getBoundingClientRect(), event.clientX, event.clientY);
+	}
+
 	async function choose(event: MouseEvent) {
-		const point =
-			canvas && screenFraction(canvas.getBoundingClientRect(), event.clientX, event.clientY);
+		const point = pointOf(event);
 
 		if (!point) {
 			return;
 		}
 
-		const view = await props.session.viewAt(point.x, point.y).catch(() => undefined);
-
-		const hook = view && hookLine(props.session.source, view.path);
+		const tapping = mode() === 'control';
+		await typing.flush();
+		const view = await (tapping
+			? props.session.tapAt(point.x, point.y)
+			: props.session.viewAt(point.x, point.y)
+		).catch(() => undefined);
+		const hook = view && !tapping ? hookLine(props.session.source, view.path) : undefined;
 
 		setMissed(!view);
-		setPick(view && { view, hook });
+		setPick(view && { view, hook, tapped: tapping });
 
 		if (hook) {
 			props.reveal(hook.line);
 		}
 	}
 
+	function keyDown(event: KeyboardEvent) {
+		const text = mode() === 'control' ? typedKey(event) : undefined;
+
+		if (text) {
+			event.preventDefault();
+			typing.add(text);
+		}
+	}
+
+	function paste(event: ClipboardEvent) {
+		const text = mode() === 'control' ? event.clipboardData?.getData('text/plain') : undefined;
+
+		if (text) {
+			event.preventDefault();
+			typing.add(text);
+		}
+	}
+
 	return (
 		<figure class='device-mirror' style={{ height: `${props.height}px` }}>
+			<Segmented
+				class='pg-seg'
+				aria-label='What a click on the real phone does'
+				options={MODES}
+				value={mode()}
+				onValueChange={(value) => value && setMode(value as MirrorMode)}
+			/>
 			<div class='mirror-screen'>
 				<canvas
 					ref={(element) => (canvas = element)}
-					aria-label="The paired phone's screen; click a view to find the code that names it"
+					tabindex={0}
+					class={{ controlling: mode() === 'control' }}
+					aria-label={
+						mode() === 'control'
+							? "The paired phone's screen; click to tap it and type to write in its composer"
+							: "The paired phone's screen; click a view to find the code that names it"
+					}
 					onClick={(event) => void choose(event)}
+					onKeyDown={keyDown}
+					onPaste={paste}
 				/>
 				<Show when={pick()}>
 					{(shown) => (
@@ -80,24 +137,27 @@ export function MirrorView(props: MirrorViewProps) {
 				>
 					{(shown) => (
 						<>
-							<code>
-								{shown().view.identifier ?? shown().view.kind ?? 'Unnamed view'}
-							</code>
-							<Show
-								when={shown().hook}
-								fallback={
-									<span class='mirror-hook'>No line in this addon names it</span>
-								}
-							>
-								{(hook) => (
-									<button
-										type='button'
-										class='mirror-hook'
-										onClick={() => props.reveal(hook().line)}
-									>
-										Line {hook().line}
-									</button>
-								)}
+							<Show when={shown().tapped}>
+								<span>Tapped</span>
+							</Show>
+							<code>{shown().view.identifier ?? shown().view.kind ?? 'Unnamed view'}</code>
+							<Show when={!shown().tapped}>
+								<Show
+									when={shown().hook}
+									fallback={
+										<span class='mirror-hook'>No line in this addon names it</span>
+									}
+								>
+									{(hook) => (
+										<button
+											type='button'
+											class='mirror-hook'
+											onClick={() => props.reveal(hook().line)}
+										>
+											Line {hook().line}
+										</button>
+									)}
+								</Show>
 							</Show>
 						</>
 					)}

@@ -40,6 +40,8 @@ const USAGE: &str = "usage: astral dev <command>
   network <action>       Discord API traffic, credentials masked: start, stop, clear, list, follow, show <id>
   tree [node] [--json]   the view tree on screen (or under a node): type, accessibility id, label and text
   at <x> <y>             the view drawn at a point given as fractions of the screen: its id, label, ids around it and frame
+  tap <x> <y>            tap the phone at that point, as the studio's mirror does in Control
+  type <text>            add text to the focused composer
   screen [--json]        what the device shows after astral's changes, with every property; needs screen keep
   screen <keep|forget>   start or stop keeping the shown screen, from the next launch of Discord
   activity [start|stop|clear]  what unsigned plugins ran, called and logged while recording
@@ -576,22 +578,24 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         }
         ("locale", [tag]) => println!("{}", dev.json("POST", "/locale", &json!({"locale": tag}))?),
         ("tree", _) => tree(&dev, rest)?,
-        ("at", [x, y]) => {
+        ("at" | "tap", [x, y]) => {
             let fraction = |text: &str| {
                 text.parse::<f64>()
                     .ok()
                     .filter(|value| (0.0..=1.0).contains(value))
                     .ok_or_else(|| format!("{text} is not a fraction of the screen from 0 to 1"))
             };
+            let route = format!("/{command}");
             println!(
                 "{}",
                 dev.json(
                     "POST",
-                    "/at",
+                    &route,
                     &json!({"x": fraction(x)?, "y": fraction(y)?})
                 )?
             );
         }
+        ("type", [text]) => println!("{}", dev.json("POST", "/type", &json!({"text": text}))?),
         ("screen", [action]) if action == "keep" || action == "forget" => {
             dev.json("POST", "/screen", &json!({ "keep": action == "keep" }))?;
             println!("relaunch Discord for this to take effect");

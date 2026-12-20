@@ -834,22 +834,31 @@ fn deepest_at<'local>(
         identified = Some(env.new_local_ref(&view)?);
     }
 
+    let mut deepest: Option<Hit> = None;
+
     for child in children(env, &view)?.into_iter().rev() {
         let identified_copy = match &identified {
             Some(identified) => Some(env.new_local_ref(identified)?),
             None => None,
         };
 
-        if let Some(hit) = deepest_at(env, child, x, y, path.clone(), identified_copy)? {
-            return Ok(Some(hit));
+        let Some(hit) = deepest_at(env, child, x, y, path.clone(), identified_copy)? else {
+            continue;
+        };
+
+        if deepest
+            .as_ref()
+            .is_none_or(|found| hit.path.len() > found.path.len())
+        {
+            deepest = Some(hit);
         }
     }
 
-    Ok(Some(Hit {
+    Ok(Some(deepest.unwrap_or(Hit {
         view,
         path,
         identified,
-    }))
+    })))
 }
 
 fn class_name(env: &mut JNIEnv, view: &JObject) -> Option<String> {
@@ -906,6 +915,80 @@ fn identify(env: &mut JNIEnv, x: f64, y: f64) -> Result<Option<serde_json::Value
 pub fn identify_at(env: &mut JNIEnv, x: f64, y: f64) -> Result<bool> {
     java::on_main(env, move |env| {
         let found = java::attempt(env, |env| identify(env, x, y)).flatten();
+        astral_core::app::node_pick::answered(found);
+
+        Ok(())
+    })?;
+
+    Ok(true)
+}
+
+const MOTION_DOWN: i32 = 0;
+const MOTION_UP: i32 = 1;
+const NO_META_STATE: i32 = 0;
+
+fn uptime(env: &mut JNIEnv) -> Result<i64> {
+    env.call_static_method("android/os/SystemClock", "uptimeMillis", "()J", &[])?
+        .j()
+}
+
+fn send_touch(
+    env: &mut JNIEnv,
+    activity: &JObject,
+    action: i32,
+    down: i64,
+    point: (f32, f32),
+) -> Result<()> {
+    let now = uptime(env)?;
+    let event = env
+        .call_static_method(
+            "android/view/MotionEvent",
+            "obtain",
+            "(JJIFFI)Landroid/view/MotionEvent;",
+            &[
+                JValue::Long(down),
+                JValue::Long(now),
+                JValue::Int(action),
+                JValue::Float(point.0),
+                JValue::Float(point.1),
+                JValue::Int(NO_META_STATE),
+            ],
+        )?
+        .l()?;
+    env.call_method(
+        activity,
+        "dispatchTouchEvent",
+        "(Landroid/view/MotionEvent;)Z",
+        &[JValue::Object(&event)],
+    )?;
+    env.call_method(&event, "recycle", "()V", &[])?;
+
+    Ok(())
+}
+
+fn tap(env: &mut JNIEnv, x: f64, y: f64) -> Result<Option<serde_json::Value>> {
+    let Some(activity) = activities::main(env)? else {
+        return Ok(None);
+    };
+    let root = screen_geometry::decor_view(env, &activity)?;
+    let Some([left, top, right, bottom]) = visible_rect(env, &root)? else {
+        return Ok(None);
+    };
+    let point = (
+        left as f32 + (x * f64::from(right - left)) as f32,
+        top as f32 + (y * f64::from(bottom - top)) as f32,
+    );
+    let found = identify(env, x, y)?;
+    let down = uptime(env)?;
+    send_touch(env, &activity, MOTION_DOWN, down, point)?;
+    send_touch(env, &activity, MOTION_UP, down, point)?;
+
+    Ok(found)
+}
+
+pub fn tap_at(env: &mut JNIEnv, x: f64, y: f64) -> Result<bool> {
+    java::on_main(env, move |env| {
+        let found = java::attempt(env, |env| tap(env, x, y)).flatten();
         astral_core::app::node_pick::answered(found);
 
         Ok(())

@@ -132,10 +132,16 @@ export function jobFor(path: string, method: string, body: string): Job | undefi
 				route: '/presses',
 				body: JSON.stringify({ after: Number(url.searchParams.get('after') ?? 0) }),
 			};
-		case 'POST /at': {
+		case 'POST /at':
+		case 'POST /tap': {
 			const { x, y } = parsed();
 
-			return { method: 'POST', route: '/at', body: JSON.stringify({ x, y }) };
+			return { method: 'POST', route: url.pathname, body: JSON.stringify({ x, y }) };
+		}
+		case 'POST /type': {
+			const { text } = parsed();
+
+			return { method: 'POST', route: '/type', body: JSON.stringify({ text }) };
 		}
 		case 'POST /tree':
 			return { method: 'POST', route: '/tree', body: '{}' };

@@ -38,6 +38,16 @@ describe('bridge requests as phone jobs', () => {
 			route: '/at',
 			body: JSON.stringify({ x: 0.5, y: 0.25 }),
 		});
+		expect(jobFor('/tap', 'POST', JSON.stringify({ x: 0.1, y: 0.2 }))).toEqual({
+			method: 'POST',
+			route: '/tap',
+			body: JSON.stringify({ x: 0.1, y: 0.2 }),
+		});
+		expect(jobFor('/type', 'POST', JSON.stringify({ text: 'hi' }))).toEqual({
+			method: 'POST',
+			route: '/type',
+			body: JSON.stringify({ text: 'hi' }),
+		});
 		expect(jobFor('/tree', 'POST', '{}')).toEqual({
 			method: 'POST',
 			route: '/tree',
