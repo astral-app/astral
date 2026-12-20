@@ -518,15 +518,6 @@
 	font-size: 13px;
 }
 
-.flow-field input[type='color'] {
-	flex: none;
-	width: 36px;
-	height: 32px;
-	padding: 0;
-	border: 0;
-	background: none;
-}
-
 .flow-inline {
 	display: flex;
 	gap: 6px;

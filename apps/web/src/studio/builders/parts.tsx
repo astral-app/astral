@@ -6,6 +6,7 @@ import { ResetIcon, XIcon } from '~/ui/icons';
 import { Button } from '~/ui';
 
 import { edit, type Editable } from './editable';
+import { ColorPopover } from './color-picker';
 
 type SectionProps = {
 	title: string;
@@ -170,33 +171,13 @@ export function ColorInput(props: ColorInputProps) {
 		return true;
 	}
 
-	function typed(event: Event & { currentTarget: HTMLInputElement }) {
-		const field = event.currentTarget;
-
-		if (!apply(expandShortHex(field.value.trim()))) {
-			field.value = shown().toUpperCase();
-		}
-	}
-
 	const input = (
-		<span class='builder-color-pair'>
-			<input
-				class='builder-color'
-				type='color'
-				aria-label={props.label ?? 'Colour'}
-				value={shown()}
-				onInput={(event) => apply(event.currentTarget.value)}
-			/>
-			<input
-				class='builder-input builder-hex'
-				aria-label={`${props.label ?? 'Colour'} hex`}
-				spellcheck={false}
-				maxlength={7}
-				value={shown().toUpperCase()}
-				onChange={typed}
-				onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
-			/>
-		</span>
+		<ColorPopover
+			value={shown()}
+			label={props.label ?? 'Colour'}
+			alpha={props.keepAlpha ? (parseArgb(props.value)?.a ?? 255) / 255 : 1}
+			onChange={apply}
+		/>
 	);
 
 	return (
@@ -211,14 +192,6 @@ export function ColorInput(props: ColorInputProps) {
 			</span>
 		</Show>
 	);
-}
-
-function expandShortHex(text: string): string {
-	const digits = text.replace(/^#/, '');
-
-	return /^[0-9a-f]{3}$/i.test(digits)
-		? [...digits].map((digit) => digit + digit).join('')
-		: digits;
 }
 
 /**
