@@ -913,3 +913,77 @@ pub fn identify_at(env: &mut JNIEnv, x: f64, y: f64) -> Result<bool> {
 
     Ok(true)
 }
+
+const MOTION_DOWN: i32 = 0;
+const MOTION_UP: i32 = 1;
+const NO_META_STATE: i32 = 0;
+
+fn uptime(env: &mut JNIEnv) -> Result<i64> {
+    env.call_static_method("android/os/SystemClock", "uptimeMillis", "()J", &[])?
+        .j()
+}
+
+fn send_touch(
+    env: &mut JNIEnv,
+    activity: &JObject,
+    action: i32,
+    down: i64,
+    point: (f32, f32),
+) -> Result<()> {
+    let now = uptime(env)?;
+    let event = env
+        .call_static_method(
+            "android/view/MotionEvent",
+            "obtain",
+            "(JJIFFI)Landroid/view/MotionEvent;",
+            &[
+                JValue::Long(down),
+                JValue::Long(now),
+                JValue::Int(action),
+                JValue::Float(point.0),
+                JValue::Float(point.1),
+                JValue::Int(NO_META_STATE),
+            ],
+        )?
+        .l()?;
+    env.call_method(
+        activity,
+        "dispatchTouchEvent",
+        "(Landroid/view/MotionEvent;)Z",
+        &[JValue::Object(&event)],
+    )?;
+    env.call_method(&event, "recycle", "()V", &[])?;
+
+    Ok(())
+}
+
+fn tap(env: &mut JNIEnv, x: f64, y: f64) -> Result<Option<serde_json::Value>> {
+    let Some(activity) = activities::main(env)? else {
+        return Ok(None);
+    };
+    let root = screen_geometry::decor_view(env, &activity)?;
+    let Some([left, top, right, bottom]) = visible_rect(env, &root)? else {
+        return Ok(None);
+    };
+    let point = (
+        left as f32 + (x * f64::from(right - left)) as f32,
+        top as f32 + (y * f64::from(bottom - top)) as f32,
+    );
+    let found = identify(env, x, y)?;
+    let down = uptime(env)?;
+    send_touch(env, &activity, MOTION_DOWN, down, point)?;
+    send_touch(env, &activity, MOTION_UP, down, point)?;
+
+    Ok(found)
+}
+
+pub fn tap_at(env: &mut JNIEnv, x: f64, y: f64) -> Result<bool> {
+    java::on_main(env, move |env| {
+        let found = java::attempt(env, |env| tap(env, x, y)).flatten();
+        astral_core::app::node_pick::answered(found);
+
+        Ok(())
+    })?;
+
+    Ok(true)
+}

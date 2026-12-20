@@ -99,3 +99,64 @@ export function pickedView(value: unknown): PickedView | undefined {
 		kind: text('kind'),
 	};
 }
+
+export type MirrorMode = 'pick' | 'control';
+
+/**
+ * Reads the text a key press types, leaving shortcuts and named keys alone.
+ * @param event The key press.
+ * @returns The typed text, or undefined for keys that type nothing.
+ */
+export function typedKey(event: {
+	key: string;
+	ctrlKey: boolean;
+	metaKey: boolean;
+	altKey: boolean;
+}): string | undefined {
+	if (event.ctrlKey || event.metaKey || event.altKey) {
+		return undefined;
+	}
+
+	return [...event.key].length === 1 ? event.key : undefined;
+}
+
+/** Gathers quick key presses into one send, so typing on the phone keeps its order. */
+export class TypingBuffer {
+	private waiting = '';
+	private timer: ReturnType<typeof setTimeout> | undefined;
+	private sending = Promise.resolve();
+
+	constructor(
+		private readonly send: (text: string) => Promise<unknown>,
+		private readonly delay = 120,
+	) {}
+
+	/**
+	 * Adds text to the next send.
+	 * @param text The typed text.
+	 */
+	add(text: string) {
+		this.waiting += text;
+		clearTimeout(this.timer);
+		this.timer = setTimeout(() => this.flush(), this.delay);
+	}
+
+	/**
+	 * Sends what is waiting now.
+	 * @returns When every send so far has finished.
+	 */
+	flush(): Promise<void> {
+		clearTimeout(this.timer);
+		const text = this.waiting;
+		this.waiting = '';
+
+		if (text) {
+			this.sending = this.sending.then(() => this.send(text)).then(
+				() => undefined,
+				() => undefined,
+			);
+		}
+
+		return this.sending;
+	}
+}

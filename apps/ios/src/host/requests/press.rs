@@ -425,3 +425,40 @@ pub(super) fn identify_at(x: f64, y: f64) -> Option<serde_json::Value> {
 
     Some(found)
 }
+
+fn focus_text_input(view: &AnyObject) -> bool {
+    if !is_kind(view, class!(UITextView)) && !is_kind(view, class!(UITextField)) {
+        return false;
+    }
+
+    let focused: bool = unsafe { msg_send![view, becomeFirstResponder] };
+
+    focused
+}
+
+pub(super) fn tap_at(x: f64, y: f64) -> Option<serde_json::Value> {
+    let (window, hit) = topmost_hit(x, y)?;
+    let mut current = Some(hit.clone());
+
+    while let Some(view) = current {
+        if core::ptr::eq(&*view, &*window) {
+            break;
+        }
+
+        if focus_text_input(&view) || activate(&view) {
+            let mut found = astral_core::app::node_pick::described(
+                identifier_of(&view).filter(|identifier| !identifier.is_empty()),
+                label_of(&view),
+                identified_path(&view),
+                fraction_frame(&window, &view),
+            );
+            found["kind"] = serde_json::json!(class_name(&view));
+
+            return Some(found);
+        }
+
+        current = unsafe { msg_send![&*view, superview] };
+    }
+
+    None
+}

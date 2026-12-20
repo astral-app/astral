@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { hookLine, pickedView, screenFraction } from '~/studio/mirror-pick';
+import { hookLine, pickedView, screenFraction, typedKey, TypingBuffer } from '~/studio/mirror-pick';
 
 describe('hookLine', () => {
 	const source = [
@@ -62,5 +62,42 @@ describe('pickedView', () => {
 
 	test('rejects replies without a frame', () => {
 		expect(pickedView({ identifier: 'send', path: [] })).toBeUndefined();
+	});
+});
+
+describe('typedKey', () => {
+	const key = (value: string, modifiers: Partial<Record<'ctrlKey' | 'metaKey' | 'altKey', boolean>> = {}) => ({
+		key: value,
+		ctrlKey: false,
+		metaKey: false,
+		altKey: false,
+		...modifiers,
+	});
+
+	test('types printable keys, emoji included', () => {
+		expect(typedKey(key('a'))).toBe('a');
+		expect(typedKey(key('😀'))).toBe('😀');
+	});
+
+	test('leaves shortcuts and named keys alone', () => {
+		expect(typedKey(key('v', { metaKey: true }))).toBeUndefined();
+		expect(typedKey(key('Enter'))).toBeUndefined();
+	});
+});
+
+describe('TypingBuffer', () => {
+	test('sends quick presses together and in order', async () => {
+		const sent: string[] = [];
+		const buffer = new TypingBuffer(async (text) => {
+			sent.push(text);
+		}, 1000);
+
+		buffer.add('he');
+		buffer.add('llo');
+		await buffer.flush();
+		buffer.add('!');
+		await buffer.flush();
+
+		expect(sent).toEqual(['hello', '!']);
 	});
 });

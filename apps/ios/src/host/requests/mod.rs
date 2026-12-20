@@ -39,7 +39,7 @@ use presenting::{
     update_sheet, web_auth,
 };
 
-use press::{identify_at, press_identified_view};
+use press::{identify_at, press_identified_view, tap_at};
 use secrets::{read_secret, write_secret};
 
 mod ai;
@@ -268,6 +268,10 @@ fn answer(request: &Request) -> Reply {
         }
         Request::IdentifyAt { x, y } => {
             main_async(move || app::node_pick::answered(identify_at(x, y)));
+            Reply::Done
+        }
+        Request::TapAt { x, y } => {
+            main_async(move || app::node_pick::answered(tap_at(x, y)));
             Reply::Done
         }
         Request::PressNode {

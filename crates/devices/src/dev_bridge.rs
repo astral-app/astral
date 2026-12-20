@@ -338,6 +338,17 @@ fn point_body(body: &[u8]) -> Result<Value, String> {
     Ok(json!({"x": fraction("x")?, "y": fraction("y")?}))
 }
 
+fn typed_body(body: &[u8]) -> Result<Value, String> {
+    let parsed: Value = serde_json::from_slice(body).map_err(|error| error.to_string())?;
+
+    parsed
+        .get("text")
+        .and_then(Value::as_str)
+        .filter(|text| !text.is_empty())
+        .map(|text| json!({"text": text}))
+        .ok_or_else(|| "the typing has no text".to_owned())
+}
+
 fn relayed(relay: &Relay, request: &Request) -> (&'static str, String) {
     if query_value(&request.path, "token").as_deref() != Some(relay.token.as_str()) {
         return (
@@ -396,6 +407,8 @@ pub fn handle(target: &Target, request: &Request) -> (&'static str, String) {
         ("POST", "/push") => push_body(&request.body).and_then(|body| target.call("PUT", "/plugin", &body)),
         ("POST", "/eval") => eval_body(&request.body).and_then(|body| target.call("POST", "/eval", &body)),
         ("POST", "/at") => point_body(&request.body).and_then(|body| target.call("POST", "/at", &body)),
+        ("POST", "/tap") => point_body(&request.body).and_then(|body| target.call("POST", "/tap", &body)),
+        ("POST", "/type") => typed_body(&request.body).and_then(|body| target.call("POST", "/type", &body)),
         ("POST", "/tree") => target.call("POST", "/tree", &json!({})),
         _ => {
             return (

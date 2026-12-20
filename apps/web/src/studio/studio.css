@@ -1301,6 +1301,15 @@ button.console-row {
 	cursor: crosshair;
 }
 
+.device-mirror canvas.controlling {
+	cursor: pointer;
+}
+
+.device-mirror canvas:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+
 .mirror-picked {
 	position: absolute;
 	pointer-events: none;

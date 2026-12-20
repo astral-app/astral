@@ -356,6 +356,37 @@ export class Session {
 	}
 
 	/**
+	 * Taps the paired phone at a point.
+	 * @param x The point's x as a fraction of the screen's width.
+	 * @param y The point's y as a fraction of the screen's height.
+	 * @returns The view the tap reached, or undefined when nothing took it.
+	 */
+	async tapAt(x: number, y: number): Promise<PickedView | undefined> {
+		const response = await this.bridge('/tap', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ x, y }),
+		});
+
+		return response.ok ? pickedView(await response.json()) : undefined;
+	}
+
+	/**
+	 * Types into the paired phone's focused composer.
+	 * @param text The text to add.
+	 * @returns Whether the phone took it.
+	 */
+	async typeOnPhone(text: string): Promise<boolean> {
+		const response = await this.bridge('/type', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ text }),
+		});
+
+		return response.ok;
+	}
+
+	/**
 	 * The paired phone's view tree, as its development server draws it now.
 	 * @returns The tree.
 	 */
