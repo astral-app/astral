@@ -29,4 +29,4 @@ pub mod table_metatable;
 pub mod unavailable_libraries;
 
 pub const API_VERSION: crate::plugins::package::ApiVersion =
-    crate::plugins::package::ApiVersion::new(0, 5, 0);
+    crate::plugins::package::ApiVersion::new(0, 6, 0);

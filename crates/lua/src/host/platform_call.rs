@@ -26,6 +26,7 @@ pub enum Method {
     ScrollToMessage,
     AiGenerate,
     RefreshDecorations,
+    WakeTweens,
     DeveloperLog,
     Has,
     DispatchGateway,
@@ -98,6 +99,7 @@ impl Method {
             Self::ScrollToMessage => "scrollToMessage",
             Self::AiGenerate => "aiGenerate",
             Self::RefreshDecorations => "refreshDecorations",
+            Self::WakeTweens => "wakeTweens",
             Self::DeveloperLog => "developerLog",
             Self::Has => "has",
             Self::DispatchGateway => "dispatchGateway",
@@ -236,6 +238,7 @@ pub enum Call<'a> {
         spec: &'a str,
     },
     RefreshDecorations,
+    WakeTweens,
     DeveloperLog {
         line: &'a str,
     },
@@ -401,6 +404,7 @@ impl Call<'_> {
             Self::ScrollToMessage { .. } => Method::ScrollToMessage,
             Self::AiGenerate { .. } => Method::AiGenerate,
             Self::RefreshDecorations => Method::RefreshDecorations,
+            Self::WakeTweens => Method::WakeTweens,
             Self::DeveloperLog { .. } => Method::DeveloperLog,
             Self::Has { .. } => Method::Has,
             Self::DispatchGateway { .. } => Method::DispatchGateway,
@@ -468,6 +472,7 @@ impl Call<'_> {
             | Self::Screen
             | Self::ReadClipboard
             | Self::RefreshDecorations
+            | Self::WakeTweens
             | Self::AiAvailability
             | Self::DismissSheets
             | Self::SilentMode

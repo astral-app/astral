@@ -1,0 +1,163 @@
+use astral_core::wire::format::{MAX_SPANS, Span, find_words, wire_scan};
+use astral_core::wire::out::Out;
+
+use astral_core::wire::springs::{
+    Channel, Refusal, Spring, animate, observe, program, reset, set_words, spring_words,
+    take_batch, trailer_of,
+};
+
+use astral_core::wire::tag::Op;
+
+const WORKLET: u16 = 733;
+const MAGIC: u32 = 0x9524_55ed;
+const TRAILER: [u32; 4] = [0, 0x3f80_0000, 0x42c8_0000, 0x4120_0000];
+const NATIVE: i32 = 10;
+const PLAIN: i32 = 11;
+
+fn native_program() -> Vec<u32> {
+    let mut words = vec![MAGIC, 1, 7, 0, 75, 75, 75, 75];
+    words.extend(TRAILER);
+    words
+}
+
+fn bytes_of(out: Out) -> Vec<u8> {
+    let bytes = out.to_vec();
+    out.discard();
+    bytes
+}
+
+fn phoenix_batch() -> Vec<u8> {
+    let mut out = Out::batch();
+    out.create(NATIVE, b"view", 1);
+    out.prop_words(WORKLET, &native_program());
+    out.create(PLAIN, b"view", 0);
+    bytes_of(out)
+}
+
+fn scan(bytes: &[u8]) -> Vec<Span> {
+    let mut spans = vec![Span::default(); MAX_SPANS];
+    let mut count = 0;
+    assert_eq!(
+        unsafe { wire_scan(bytes.as_ptr(), bytes.len(), spans.as_mut_ptr(), &mut count) },
+        0
+    );
+    spans.truncate(count);
+    spans
+}
+
+fn shared_values(bytes: &[u8], spans: &[Span]) -> Vec<u32> {
+    let span = spans
+        .iter()
+        .find(|span| span.op == Op::SharedValues)
+        .expect("a SharedValues op");
+    let length = span.child_count as usize * 4;
+
+    bytes[span.children..span.children + length]
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|word| u32::from_le_bytes(*word))
+        .collect()
+}
+
+#[test]
+fn a_worklet_program_binds_each_channel_to_its_slot_and_keeps_phoenixs_trailer() {
+    let words = program(
+        &[
+            (Channel::Opacity, 65_535, 1.0),
+            (Channel::Scale, 65_534, 1.0),
+        ],
+        &TRAILER,
+    );
+
+    assert_eq!(&words[..2], &[MAGIC, 2]);
+    assert_eq!(&words[2..8], &[7, 0, 65_535, 65_535, 65_535, 65_535]);
+    assert_eq!(&words[8..14], &[3, 0, 65_534, 65_534, 65_534, 65_534]);
+    assert_eq!(&words[14..], &TRAILER);
+    assert_eq!(trailer_of(&words), Some(&TRAILER[..]));
+    assert_eq!(trailer_of(&[1, 2, 3]), None);
+}
+
+#[test]
+fn spring_commands_carry_the_target_and_the_spring() {
+    let words = spring_words(65_535, 0.5, Spring::PHOENIX);
+
+    assert_eq!(&words[..5], &[2, 65_535, 0, 7, 2]);
+    assert_eq!(f32::from_bits(words[5]), 0.5);
+    assert_eq!(f32::from_bits(words[6]), 1.0);
+    assert_eq!(f32::from_bits(words[7]), 300.0);
+    assert_eq!(f32::from_bits(words[8]), 27.0);
+    assert_eq!(set_words(3, 1.0), [8, 3, 1.0f32.to_bits()]);
+}
+
+#[test]
+fn animate_binds_a_plain_view_and_springs_it_after_phoenix_sends_a_program() {
+    reset();
+    assert_eq!(
+        animate(PLAIN, &[(Channel::Opacity, 0.0)], Spring::PHOENIX),
+        Err(Refusal::NoTrailer)
+    );
+
+    let phoenix = phoenix_batch();
+    observe(&phoenix, &scan(&phoenix), WORKLET);
+
+    assert_eq!(
+        animate(NATIVE, &[(Channel::Opacity, 0.0)], Spring::PHOENIX),
+        Err(Refusal::NativeWorklet)
+    );
+    assert_eq!(
+        animate(
+            PLAIN,
+            &[(Channel::Opacity, 0.25), (Channel::TranslateY, 40.0)],
+            Spring::PHOENIX
+        ),
+        Ok(())
+    );
+
+    let batch = bytes_of(take_batch(WORKLET).expect("a batch"));
+    let spans = scan(&batch);
+    let update = spans
+        .iter()
+        .find(|span| span.op == Op::Update)
+        .expect("the worklet update");
+    let words = find_words(&batch, update, WORKLET).expect("worklet words");
+
+    assert_eq!(update.id, PLAIN);
+    assert_eq!(&words[..2], &[MAGIC, 2]);
+    assert_eq!(trailer_of(&words), Some(&TRAILER[..]));
+
+    let commands = shared_values(&batch, &spans);
+    let opacity = words[4] as i32;
+    let translate = words[10] as i32;
+    let mut expected = Vec::new();
+    expected.extend(set_words(opacity, 1.0));
+    expected.extend(set_words(translate, 0.0));
+    expected.extend(spring_words(opacity, 0.25, Spring::PHOENIX));
+    expected.extend(spring_words(translate, 40.0, Spring::PHOENIX));
+    assert_eq!(commands, expected);
+    assert!(take_batch(WORKLET).is_none());
+
+    assert_eq!(
+        animate(PLAIN, &[(Channel::Opacity, 1.0)], Spring::PHOENIX),
+        Ok(())
+    );
+    let again = bytes_of(take_batch(WORKLET).expect("a second batch"));
+    let again_spans = scan(&again);
+    assert!(again_spans.iter().all(|span| span.op != Op::Update));
+    assert_eq!(
+        shared_values(&again, &again_spans),
+        spring_words(opacity, 1.0, Spring::PHOENIX)
+    );
+
+    let mut removal = Out::batch();
+    removal.remove(&[PLAIN]);
+    let removal = bytes_of(removal);
+    observe(&removal, &scan(&removal), WORKLET);
+    let released = bytes_of(take_batch(WORKLET).expect("a release batch"));
+    let mut releases = shared_values(&released, &scan(&released));
+    releases.sort_unstable();
+    let mut wanted = vec![9, 9, opacity as u32, translate as u32];
+    wanted.sort_unstable();
+    assert_eq!(releases, wanted);
+    reset();
+}

@@ -38,12 +38,12 @@ pub mod shares;
 pub mod shown_screen;
 pub mod star_prompt;
 pub mod state;
-pub mod token_tables;
 pub mod theme;
 pub mod theme_editor;
 mod theme_import;
 pub mod theme_schedule;
 pub mod toasts;
+pub mod token_tables;
 pub mod ui_audit;
 pub mod unloaded_mentions;
 pub mod web_auth;
@@ -738,6 +738,9 @@ pub fn pending_updates() -> Vec<u8> {
     collect(&mut merged, |buffer| unsafe {
         wire::regions::astral_wire_refresh_regions(buffer)
     });
+    collect(&mut merged, |buffer| unsafe {
+        wire::springs::astral_wire_take_springs(buffer)
+    });
     let authors_learned = wire::decorate::take_authors_learned();
 
     if REFRESH_DECORATIONS.swap(false, Ordering::AcqRel)
@@ -789,6 +792,9 @@ pub fn tween_frame(now_ms: f64) -> Vec<u8> {
     let mut bytes = Vec::new();
     collect(&mut bytes, |buffer| unsafe {
         crate::wire::tween::astral_wire_tween_frame(buffer, now_ms)
+    });
+    collect(&mut bytes, |buffer| unsafe {
+        crate::wire::springs::astral_wire_take_springs(buffer)
     });
 
     bytes

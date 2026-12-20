@@ -1435,6 +1435,13 @@ function astral.ui.relabel(target, relabeler) end
 ---@param kind "fade"|"layout"|"springs"|"transitions"
 ---@param enabled boolean
 function astral.ui.motion(kind, enabled) end
+---Springs a node's `opacity`, `scale`, `rotation` (degrees), `translate_x` or `translate_y` to the given values on Phoenix's own animation thread, from where the last call left them (opacity and scale start at 1, the rest at 0). `spring` defaults to Discord's switch spring: mass 1, stiffness 300, damping 27. Returns false and the reason when Phoenix runs its own animation on that node or has sent no animated view yet. Needs `ui.patch`; API 0.6.0.
+---@param node astral.Node|integer
+---@param properties {opacity?: number, scale?: number, rotation?: number, translate_x?: number, translate_y?: number}
+---@param spring? {mass?: number, stiffness?: number, damping?: number}
+---@return boolean animated
+---@return string? reason
+function astral.ui.animate(node, properties, spring) end
 function astral.ui.composer_button(key, options, on_press) end
 ---How many composer buttons the user moved into the dock above the composer.
 ---@return integer count
