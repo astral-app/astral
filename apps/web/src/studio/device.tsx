@@ -122,6 +122,7 @@ export const ICON_SCREENS = [...SCREENS, { value: 'icons', label: 'Icons' }];
 export function Device(props: DeviceProps) {
 	const [room, setRoom] = createSignal<PhoneSize>();
 	const [compareOpen, setCompareOpen] = createSignal(false);
+	const restartLabel = () => (props.studio.mode === 'plugin' ? 'Restart' : 'Reload preview');
 	const scale = () => {
 		const { width, height } = frameSize(props.session.platform, props.session.shape);
 		const { width: roomWidth, height: roomHeight } = room() ?? { width, height };
@@ -293,18 +294,16 @@ export function Device(props: DeviceProps) {
 						</optgroup>
 					</Show>
 				</select>
-				<Show when={props.studio.mode === 'plugin'}>
-					<Tooltip
-						class='pg-icon-button device-restart'
-						label={hint('Restart', KEYS.run)}
-						side='bottom'
-						aria-label='Restart'
-						disabled={!props.session.ready}
-						onClick={() => props.session.reset()}
-					>
-						<RestartIcon />
-					</Tooltip>
-				</Show>
+				<Tooltip
+					class='pg-icon-button device-restart'
+					label={hint(restartLabel(), KEYS.run)}
+					side='bottom'
+					aria-label={restartLabel()}
+					disabled={!props.session.ready}
+					onClick={() => props.session.reset()}
+				>
+					<RestartIcon />
+				</Tooltip>
 				<Tooltip
 					class={['pg-icon-button device-inspect', { active: inspecting() }]}
 					label='Why is this here? Click anything on the phone'

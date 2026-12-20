@@ -388,9 +388,9 @@ export function StudioApp() {
 				icon: GridIcon,
 				run: () => setAssetsOpen(true),
 			},
-			plugin && {
+			{
 				id: 'restart',
-				label: 'Restart',
+				label: plugin ? 'Restart' : 'Reload preview',
 				group: 'Code',
 				icon: RestartIcon,
 				keys: KEYS.run,
