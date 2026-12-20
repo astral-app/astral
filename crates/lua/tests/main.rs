@@ -16,6 +16,7 @@ mod lua_debugger;
 mod lua_regex;
 mod match_sugar;
 mod package_cache;
+mod setting_annotations;
 mod shared_gets;
 mod shared_gets_interleavings;
 mod shared_text;
