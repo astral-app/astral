@@ -6,8 +6,9 @@ import { ICON_NAMES } from '~/studio/icon-names';
 import { Icon } from '~/studio/sim/icon';
 import { Button, Switch } from '~/ui';
 
-import { iconName, pickFiles, readFile, type IconPack } from './icon-pack';
+import { pickFiles, readFile, type IconPack } from './icon-pack';
 import { Details, RemoveButton, Section } from './parts';
+import { matchIconName } from './icon-name';
 import { edit } from './editable';
 
 export type IconPackBuilderProps = { pack: IconPack };
@@ -19,6 +20,7 @@ type IconCellProps = {
 };
 
 const SHOWN_ICONS = 120;
+const KNOWN_ICONS: ReadonlySet<string> = new Set(ICON_NAMES);
 const PNG = /\.png$/i;
 
 function droppedPngs(event: DragEvent): File[] {
@@ -95,13 +97,19 @@ export function IconPackBuilder(props: IconPackBuilderProps) {
 		);
 	});
 
+	const unmatched = createMemo(() =>
+		Object.keys(props.pack.icons).filter((name) => !KNOWN_ICONS.has(name)),
+	);
+
 	function replacedLine(): string {
-		return `${Object.keys(props.pack.icons).length} of ${ICON_NAMES.length} replaced`;
+		const known = Object.keys(props.pack.icons).length - unmatched().length;
+
+		return `${known} of ${ICON_NAMES.length} replaced`;
 	}
 
 	async function addFiles(files: File[], forName?: string) {
 		for (const file of files) {
-			const name = forName ?? iconName(file.name);
+			const name = forName ?? matchIconName(file.name, KNOWN_ICONS);
 
 			if (!name) {
 				continue;
@@ -145,6 +153,14 @@ export function IconPackBuilder(props: IconPackBuilderProps) {
 					Drop PNGs here or click to choose
 					<span class='builder-meta'>Named like ic_mana_bell@3x.png</span>
 				</button>
+				<Show when={unmatched().length > 0}>
+					<p class='builder-meta builder-unmatched'>
+						{unmatched().length} PNG{unmatched().length === 1 ? '' : 's'} matched no
+						Discord icon: {unmatched().slice(0, 8).join(', ')}
+						{unmatched().length > 8 ? '…' : ''}. Rename them, or use them in an alias
+						below.
+					</p>
+				</Show>
 				<div class='builder-filter'>
 					<input
 						class='builder-input'
