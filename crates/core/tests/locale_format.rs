@@ -1,4 +1,6 @@
-use astral_core::support::locale_format::{DateLength, format_date, format_number, plural_category};
+use astral_core::support::locale_format::{
+    DateLength, format_date, format_number, plural_category,
+};
 
 const NEW_YEAR_2026_NOON_UTC: i64 = 1_767_268_800_000;
 
@@ -25,18 +27,27 @@ fn unknown_locales_fall_back_without_failing() {
 
 #[test]
 fn numbers_group_by_locale() {
-    assert_eq!(format_number("en-US", 1234567.0, None).as_deref(), Some("1,234,567"));
-    assert_eq!(format_number("de", 1234.5, Some(2)).as_deref(), Some("1.234,50"));
-    assert_eq!(format_number("en-US", 0.12345, None).as_deref(), Some("0.123"));
+    assert_eq!(
+        format_number("en-US", 1234567.0, None).as_deref(),
+        Some("1,234,567")
+    );
+    assert_eq!(
+        format_number("de", 1234.5, Some(2)).as_deref(),
+        Some("1.234,50")
+    );
+    assert_eq!(
+        format_number("en-US", 0.12345, None).as_deref(),
+        Some("0.123")
+    );
     assert_eq!(format_number("en-US", f64::INFINITY, None), None);
 }
 
 #[test]
 fn dates_follow_the_locale() {
-    let english = format_date("en-US", NEW_YEAR_2026_NOON_UTC, DateLength::Long, false)
-        .expect("formats");
-    let german = format_date("de", NEW_YEAR_2026_NOON_UTC, DateLength::Long, false)
-        .expect("formats");
+    let english =
+        format_date("en-US", NEW_YEAR_2026_NOON_UTC, DateLength::Long, false).expect("formats");
+    let german =
+        format_date("de", NEW_YEAR_2026_NOON_UTC, DateLength::Long, false).expect("formats");
 
     assert!(english.contains("2026"), "{english}");
     assert!(english.contains("January"), "{english}");
@@ -45,8 +56,8 @@ fn dates_follow_the_locale() {
 
 #[test]
 fn dates_with_time_include_the_minutes() {
-    let text = format_date("en-US", NEW_YEAR_2026_NOON_UTC, DateLength::Short, true)
-        .expect("formats");
+    let text =
+        format_date("en-US", NEW_YEAR_2026_NOON_UTC, DateLength::Short, true).expect("formats");
 
     assert!(text.contains(':'), "{text}");
 }

@@ -503,7 +503,8 @@ fn op_getfield(
 ) -> usize {
     let following = fetch(code, pc + 1);
     let c = arg_c(instruction);
-    let (Some(key), Value::Table(table)) = (constant(consts, c), &*register(regs, arg_b(instruction)))
+    let (Some(key), Value::Table(table)) =
+        (constant(consts, c), &*register(regs, arg_b(instruction)))
     else {
         become op_getfield_slow(vm, ctx, regs, code, consts, instruction, pc)
     };
@@ -769,7 +770,8 @@ fn op_setfield(
 ) -> usize {
     let following = fetch(code, pc + 1);
     let b = arg_b(instruction);
-    let (Some(key), Value::Table(table)) = (constant(consts, b), &*register(regs, arg_a(instruction)))
+    let (Some(key), Value::Table(table)) =
+        (constant(consts, b), &*register(regs, arg_a(instruction)))
     else {
         become op_setfield_slow(vm, ctx, regs, code, consts, instruction, pc)
     };
@@ -817,14 +819,16 @@ fn op_setfield_slow(
     let table = &*register(regs, arg_a(instruction));
     let value = match table {
         Value::Table(cell) => match cell.try_borrow_mut() {
-            Ok(mut fields) if vm.raw_settable(&fields) => match fields.insert_absent_small(key, hash(ctx, b), value) {
-                Ok(slot) => {
-                    hint(ctx, pc).set(slot as u32);
-                    drop(fields);
-                    next!(vm, ctx, regs, code, consts, pc + 1)
+            Ok(mut fields) if vm.raw_settable(&fields) => {
+                match fields.insert_absent_small(key, hash(ctx, b), value) {
+                    Ok(slot) => {
+                        hint(ctx, pc).set(slot as u32);
+                        drop(fields);
+                        next!(vm, ctx, regs, code, consts, pc + 1)
+                    }
+                    Err(value) => value,
                 }
-                Err(value) => value,
-            },
+            }
             _ => value,
         },
         _ => value,
@@ -1320,11 +1324,9 @@ fn op_forloop(
     let target = pc + 1 - arg_bx(instruction);
     let following = fetch(code, target);
     let counter = register(regs, a);
-    let (&Value::Int(count), &Value::Int(step), &Value::Int(index)) = (
-        &*counter,
-        &*register(regs, a + 1),
-        &*register(regs, a + 2),
-    ) else {
+    let (&Value::Int(count), &Value::Int(step), &Value::Int(index)) =
+        (&*counter, &*register(regs, a + 1), &*register(regs, a + 2))
+    else {
         return pc;
     };
     if count as u64 == 0 {
@@ -1336,7 +1338,6 @@ fn op_forloop(
     }
     next_with!(vm, ctx, regs, code, consts, following, target)
 }
-
 
 fn op_call(
     vm: &mut Vm,
@@ -1366,7 +1367,9 @@ fn op_call(
         return pc;
     }
     ctx.switched.set(true);
-    let Pins { regs, code, consts, .. } = ctx.enter(vm, target, base);
+    let Pins {
+        regs, code, consts, ..
+    } = ctx.enter(vm, target, base);
     next!(vm, ctx, regs, code, consts, 0)
 }
 
@@ -1384,7 +1387,15 @@ fn op_return_quick<const HAS_VALUE: bool>(
         return pc;
     }
     ctx.switched.set(true);
-    let (start, Pins { regs, code, consts, length }) = ctx.reload(vm);
+    let (
+        start,
+        Pins {
+            regs,
+            code,
+            consts,
+            length,
+        },
+    ) = ctx.reload(vm);
     if start >= length {
         return start;
     }

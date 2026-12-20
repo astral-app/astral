@@ -98,7 +98,11 @@ impl PackedArray {
     }
 
     fn block(&self) -> *mut u8 {
-        unsafe { self.base.as_ptr().sub(self.capacity * std::mem::size_of::<u64>()) }
+        unsafe {
+            self.base
+                .as_ptr()
+                .sub(self.capacity * std::mem::size_of::<u64>())
+        }
     }
 
     #[inline(always)]
@@ -204,7 +208,8 @@ impl PackedArray {
     }
 
     pub(crate) fn iter(&self) -> impl Iterator<Item = ManuallyDrop<Value>> + '_ {
-        (0..self.len).map(|position| unsafe { assemble(self.tag(position), self.payload(position)) })
+        (0..self.len)
+            .map(|position| unsafe { assemble(self.tag(position), self.payload(position)) })
     }
 }
 

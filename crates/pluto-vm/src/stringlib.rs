@@ -88,10 +88,11 @@ fn len_quick(vm: &mut Vm, base: usize, count: usize) -> Result<usize, Error> {
 fn rep_quick(vm: &mut Vm, base: usize, count: usize) -> Result<usize, Error> {
     let (Some(text), Some(times)) = (
         quick_text(vm, base, count, 0),
-        vm.quick_argument(base, count, 1).and_then(|value| match value {
-            Value::Int(int) => Some(*int),
-            _ => None,
-        }),
+        vm.quick_argument(base, count, 1)
+            .and_then(|value| match value {
+                Value::Int(int) => Some(*int),
+                _ => None,
+            }),
     ) else {
         return Ok(FALLBACK);
     };

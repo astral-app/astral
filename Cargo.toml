@@ -60,16 +60,6 @@ hint-mostly-unused = true
 [profile.dev.package.windows-sys]
 hint-mostly-unused = true
 
-[profile.cranelift]
-inherits = "test"
-codegen-backend = "cranelift"
-
-[profile.cranelift.package."*"]
-codegen-backend = "llvm"
-
-[profile.cranelift.package.astral-pluto-vm]
-codegen-backend = "llvm"
-
 [profile.release]
 panic = "abort"
 opt-level = 3

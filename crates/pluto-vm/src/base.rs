@@ -172,7 +172,10 @@ fn next_quick(vm: &mut Vm, base: usize, count: usize) -> Result<usize, Error> {
     let Some(Value::Table(table)) = vm.quick_argument(base, count, 0) else {
         return Ok(FALLBACK);
     };
-    let key = vm.quick_argument(base, count, 1).cloned().unwrap_or_default();
+    let key = vm
+        .quick_argument(base, count, 1)
+        .cloned()
+        .unwrap_or_default();
     let Ok(entry) = table.borrow().next(&key) else {
         return Ok(FALLBACK);
     };

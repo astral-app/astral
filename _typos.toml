@@ -24,6 +24,7 @@ extend-ignore-re = ["\"[A-Za-z0-9+/]{16,}={0,2}\""]
 
 [default.extend-words]
 udid = "udid"
+Januar = "Januar"
 caf = "caf"
 iput = "iput"
 hpe = "hpe"
