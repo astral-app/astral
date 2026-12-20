@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.33.0"
 published = "0.33.0"
-sequence = 14
+sequence = 15
 
 [compatibility]
 passive = []
@@ -922,7 +922,7 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.view-raw"
 name = "View Raw"
-version = "0.0.8"
+version = "0.0.9"
 min_api_version = "0.1.45"
 description = "View and copy raw data for messages, channels, guilds, and user profiles."
 icon = "TextIcon"

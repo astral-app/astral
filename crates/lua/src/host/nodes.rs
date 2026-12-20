@@ -2017,12 +2017,35 @@ fn channel_sheet_target(title: &str) -> Option<(String, Option<String>)> {
     Some((channel, guild))
 }
 
+fn profile_menu_user(title: &str) -> Option<String> {
+    title
+        .strip_prefix("user:")
+        .filter(|id| crate::discord::cache::snowflake(id))
+        .map(str::to_owned)
+}
+
+fn user_display_name(user: &str) -> String {
+    let cached = crate::discord::cache::user(user);
+    let name = |field: &str| {
+        cached
+            .as_ref()
+            .and_then(|value| value.get(field))
+            .and_then(Value::as_str)
+            .filter(|name| !name.is_empty())
+            .map(str::to_owned)
+    };
+    name("global_name")
+        .or_else(|| name("username"))
+        .unwrap_or_default()
+}
+
 fn push_popover(lua: &mut Lua) {
     let host = host::host();
-    lua.create_table(0, 3);
+    lua.create_table(0, 4);
     set_text(lua, "title", &host.popover_title);
     set_optional(lua, "guild_id", &host.popover_guild);
     set_optional(lua, "channel_id", &host.popover_channel);
+    set_optional(lua, "user_id", &host.popover_user);
 }
 
 fn popover_action_shows(plugin: *mut Plugin, when: c_int) -> bool {
@@ -2063,11 +2086,18 @@ pub unsafe extern "C" fn astral_lua_popover_menu(
     let title = unsafe { c_text(title) };
     let host = host::host();
 
+    host.popover_user = String::new();
+
     if let Some((channel, guild)) = channel_sheet_target(&title) {
         host.popover_title = crate::discord::cache::channel_name(&channel).unwrap_or_default();
         host.popover_guild = guild
             .unwrap_or_else(|| crate::discord::cache::channel_guild(&channel).unwrap_or_default());
         host.popover_channel = channel;
+    } else if let Some(user) = profile_menu_user(&title) {
+        host.popover_title = user_display_name(&user);
+        host.popover_guild = String::new();
+        host.popover_channel = String::new();
+        host.popover_user = user;
     } else {
         host.popover_guild = popover_guild(&title);
         host.popover_title = title;

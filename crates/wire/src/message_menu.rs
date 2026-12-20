@@ -45,6 +45,7 @@ const POPOVER_FIRST_ROW: &[u8] = b"menu-row-0";
 const POPOVER_MIDDLE_ROW: &[u8] = b"menu-row-1";
 const CHANNEL_SHEET_ANCHOR: &[u8] = b"Copy Channel ID";
 const CHANNEL_SHEET_TITLE_PREFIX: &[u8] = b"channel:";
+const PROFILE_MENU_TITLE_PREFIX: &[u8] = b"user:";
 const ROW_CLONE_DEPTH: u32 = 4;
 const SKIPPED_ACTIONS: [&[u8]; 3] = [b"quick_reaction", b"add_reaction", b"root"];
 
@@ -684,6 +685,38 @@ fn popover_row(out: &mut Out, batch: &Batch, template: i32, entry: &AstralMenuEn
     row
 }
 
+fn popover_title_and_list(batch: &Batch, bytes: *const u8) -> Option<(Vec<u8>, i32)> {
+    let properties = properties::current();
+    let titled = batch.spans.iter().find(|span| {
+        span.op == Op::Create
+            && find_string(batch_of(bytes, span), span, properties.accessibility_id)
+                == Some(POPOVER_TITLE)
+    });
+
+    if let Some(span) = titled {
+        let title = find_string(batch_of(bytes, span), span, properties.text).unwrap_or_default();
+        return Some((title.to_vec(), batch.parent(span.id)));
+    }
+
+    let user = super::insert::profile_user();
+
+    if user == 0 {
+        return None;
+    }
+
+    let first_row = batch.spans.iter().find(|span| {
+        span.op == Op::Create && batch.identifier(span.id) == Some(POPOVER_FIRST_ROW)
+    })?;
+
+    Some((profile_menu_title(user), batch.parent(first_row.id)))
+}
+
+fn profile_menu_title(user: u64) -> Vec<u8> {
+    let mut title = PROFILE_MENU_TITLE_PREFIX.to_vec();
+    title.extend_from_slice(user.to_string().as_bytes());
+    title
+}
+
 #[unsafe(export_name = "wirePopoverMenu")]
 pub unsafe extern "C" fn wire_popover_menu(
     bytes: *const u8,
@@ -706,19 +739,10 @@ pub unsafe extern "C" fn wire_popover_menu(
         spans: spans_of(pointer, count),
     };
 
-    let properties = properties::current();
-
-    let Some(title_span) = batch.spans.iter().find(|span| {
-        let data = batch_of(bytes, span);
-        span.op == Op::Create
-            && find_string(data, span, properties.accessibility_id) == Some(POPOVER_TITLE)
-    }) else {
+    let Some((title, list)) = popover_title_and_list(&batch, bytes) else {
         return;
     };
-
-    let title =
-        find_string(batch_of(bytes, title_span), title_span, properties.text).unwrap_or_default();
-    let list = batch.parent(title_span.id);
+    let title = title.as_slice();
     let children = batch.children(list);
     let template = [POPOVER_MIDDLE_ROW, POPOVER_FIRST_ROW]
         .iter()
