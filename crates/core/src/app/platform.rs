@@ -283,7 +283,7 @@ pub fn request_decoration_refresh() {
 
 fn refresh_decorations() {
     use std::sync::atomic::Ordering;
-    crate::lua::host::nodes::forget_tags();
+    crate::lua::host::nodes::forget_decorations();
     crate::wire::patch::refresh_all_node_patches();
     let already_pending = REFRESH_DECORATIONS.swap(true, Ordering::AcqRel);
     let now_ms = u64::try_from(crate::support::bridge::epoch_ms()).unwrap_or_default();

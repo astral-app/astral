@@ -1139,6 +1139,20 @@ pub unsafe extern "C" fn astral_lua_message_background(
         return 0;
     }
 
+    if let Some((result, remembered)) = remembered_background(context) {
+        *style = remembered;
+        return result;
+    }
+
+    let result = computed_background(context, style);
+    remember_background(context, result, *style);
+    result
+}
+
+fn computed_background(
+    context: &AstralMessageBackgroundContext,
+    style: &mut AstralMessageBackgroundStyle,
+) -> c_int {
     let message = snowflake(context.message_id);
     let channel = snowflake(context.channel_id);
     let mut user = snowflake(context.user_id);
@@ -1419,12 +1433,58 @@ fn remember_tags(context: &AstralDecorationContext, tags: &[AstralTag]) {
         .insert(row, (tags.to_vec(), std::time::Instant::now()));
 }
 
-pub fn forget_tags() {
+type BackgroundRow = (u64, u64, u64);
+
+type RememberedBackground = (c_int, AstralMessageBackgroundStyle, std::time::Instant);
+
+static BACKGROUND_MEMORY: Mutex<BTreeMap<BackgroundRow, RememberedBackground>> =
+    Mutex::new(BTreeMap::new());
+
+fn background_row(context: &AstralMessageBackgroundContext) -> BackgroundRow {
+    (context.message_id, context.user_id, context.channel_id)
+}
+
+fn remembered_background(
+    context: &AstralMessageBackgroundContext,
+) -> Option<(c_int, AstralMessageBackgroundStyle)> {
+    let memory = BACKGROUND_MEMORY
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let (result, style, stored) = memory.get(&background_row(context))?;
+
+    (stored.elapsed() <= FRESH_TAGS).then_some((*result, *style))
+}
+
+fn remember_background(
+    context: &AstralMessageBackgroundContext,
+    result: c_int,
+    style: AstralMessageBackgroundStyle,
+) {
+    let mut rows = BACKGROUND_MEMORY
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+
+    if rows.len() >= REMEMBERED_TAG_ROWS {
+        rows.clear();
+    }
+
+    rows.insert(
+        background_row(context),
+        (result, style, std::time::Instant::now()),
+    );
+}
+
+pub fn forget_decorations() {
     let mut memory = TAG_MEMORY
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     memory.rows.clear();
     memory.order.clear();
+    drop(memory);
+    BACKGROUND_MEMORY
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clear();
 }
 
 fn remembered_tags(

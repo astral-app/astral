@@ -907,7 +907,7 @@ pub(crate) fn install_hooks() {
 }
 
 pub fn refresh_decorations() {
-    crate::lua::host::nodes::forget_tags();
+    crate::lua::host::nodes::forget_decorations();
     crate::wire::patch::refresh_all_node_patches();
     REFRESH_DECORATIONS.store(true, Ordering::Release);
 }
