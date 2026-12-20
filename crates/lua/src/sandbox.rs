@@ -16,6 +16,9 @@ fn hash_seed(address: usize) -> core::ffi::c_uint {
 }
 
 const BUDGET_MESSAGE: &CStr = c"astral: plugin exceeded its instruction budget";
+const TASK_MARK: usize = 1;
+const TASK_SLICE: std::time::Duration = std::time::Duration::from_millis(8);
+const TASK_RESERVE_DIVISOR: c_int = 4;
 
 #[repr(C)]
 pub struct Sandbox {
@@ -25,6 +28,7 @@ pub struct Sandbox {
     budget_slices: c_int,
     slice_instructions: c_int,
     remaining: c_int,
+    call_started: std::time::Instant,
 }
 
 unsafe extern "C" fn allocate(
@@ -120,12 +124,33 @@ fn instrument_clock_ms() -> f64 {
         * 1000.0
 }
 
+/// # Safety
+///
+/// `thread` must be a live Lua thread of a sandbox.
+pub(crate) unsafe fn mark_task(thread: *mut LuaState) {
+    unsafe { *lua::extra_space(thread) = TASK_MARK };
+}
+
+fn is_task(state: *mut LuaState) -> bool {
+    unsafe { *lua::extra_space(state) == TASK_MARK && lua::lua_isyieldable(state) != 0 }
+}
+
+fn slice_spent(sandbox: &Sandbox) -> bool {
+    sandbox.remaining <= sandbox.budget_slices / TASK_RESERVE_DIVISOR
+        || sandbox.call_started.elapsed() >= TASK_SLICE
+}
+
 fn spend_budget(lua: &mut Lua) {
     let Some(sandbox) = (unsafe { lua.allocator_data().cast::<Sandbox>().as_mut() }) else {
         return;
     };
 
     sandbox.remaining -= 1;
+
+    if slice_spent(sandbox) && is_task(lua.as_ptr()) {
+        unsafe { lua::lua_yieldk(lua.as_ptr(), 0, 0, core::ptr::null()) };
+        return;
+    }
 
     if sandbox.remaining <= 0 {
         unsafe { lua::luaL_error(lua.as_ptr(), BUDGET_MESSAGE.as_ptr()) };
@@ -294,6 +319,7 @@ impl Sandbox {
 
         let mut lua = unsafe { Lua::from_raw(self.state) };
         self.remaining = self.budget_slices;
+        self.call_started = std::time::Instant::now();
 
         let mask = lua::MASKCOUNT
             | if crate::debugger::active() || crate::instrument::measuring() {
@@ -332,6 +358,7 @@ pub extern "C" fn astral_lua_sandbox_new(
         budget_slices,
         slice_instructions,
         remaining: 0,
+        call_started: std::time::Instant::now(),
     }));
 
     unsafe {
@@ -339,6 +366,7 @@ pub extern "C" fn astral_lua_sandbox_new(
         (*sandbox).state = state;
 
         if !state.is_null() {
+            *lua::extra_space(state) = 0;
             lua::lua_gc(state, lua::GCGEN);
             open_safe_libraries(&mut Lua::from_raw(state));
             crate::table_metatable::pin(state);

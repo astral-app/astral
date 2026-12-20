@@ -31,6 +31,14 @@ unsafe extern "C" {
     pub fn lua_close(state: *mut LuaState);
     pub fn lua_getallocf(state: *mut LuaState, user: *mut *mut c_void) -> Alloc;
     pub fn lua_sethook(state: *mut LuaState, hook: Option<Hook>, mask: c_int, count: c_int);
+    pub fn lua_tothread(state: *mut LuaState, index: c_int) -> *mut LuaState;
+    pub fn lua_isyieldable(state: *mut LuaState) -> c_int;
+    pub fn lua_yieldk(
+        state: *mut LuaState,
+        results: c_int,
+        context: isize,
+        continuation: *const c_void,
+    ) -> c_int;
     pub fn lua_getstack(state: *mut LuaState, level: c_int, record: *mut LuaDebug) -> c_int;
     pub fn lua_getinfo(state: *mut LuaState, what: *const c_char, record: *mut LuaDebug) -> c_int;
     pub fn lua_getlocal(
@@ -294,4 +302,13 @@ unsafe fn restore_error(state: *mut LuaState, source: &[u8]) {
         lua_settop(state, -2);
         lua_pushlstring(state, restored.as_ptr().cast(), restored.len());
     }
+}
+
+const EXTRA_SPACE: usize = core::mem::size_of::<*mut c_void>();
+
+/// # Safety
+///
+/// `state` must be a live Lua thread.
+pub unsafe fn extra_space(state: *mut LuaState) -> *mut usize {
+    unsafe { state.cast::<u8>().sub(EXTRA_SPACE).cast::<usize>() }
 }
