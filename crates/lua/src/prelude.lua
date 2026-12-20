@@ -1591,6 +1591,25 @@ fn astral.ui.patch(selector, patcher)
 	end)
 end
 
+fn astral.ui.entrance(selector, options)
+	options = options or {}
+	local from = options.from or { opacity = 0, scale = 0.92 }
+	local to = {}
+	for property in from do
+		to[property] = (property == "opacity" or property == "scale") and 1 or 0
+	end
+	local seen, count = {}, 0
+	return astral.ui.patch(selector, fn(node)
+		if node.node and not seen[node.node] then
+			if count >= 4096 then
+				seen, count = {}, 0
+			end
+			seen[node.node], count = true, count + 1
+			astral.ui.animate(node.node, to, options.spring, from)
+		end
+	end)
+end
+
 local fn insert_spec(spec)
 	if type(spec) != "table" then
 		return spec

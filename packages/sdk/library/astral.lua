@@ -1443,9 +1443,14 @@ function astral.ui.motion(kind, enabled) end
 ---@param node astral.Node|integer
 ---@param properties {opacity?: number, scale?: number, rotation?: number, translate_x?: number, translate_y?: number}
 ---@param spring? {mass?: number, stiffness?: number, damping?: number}
+---@param from? {opacity?: number, scale?: number, rotation?: number, translate_x?: number, translate_y?: number} values to jump to before springing, such as `{ opacity = 0 }` for a fade-in; API 0.7.0
 ---@return boolean animated
 ---@return string? reason
-function astral.ui.animate(node, properties, spring) end
+function astral.ui.animate(node, properties, spring, from) end
+---Animates each node matching `selector` in as Discord draws it: from `from` (default `{ opacity = 0, scale = 0.92 }`) to rest on Phoenix's animation thread, once per node, such as a fade or scale-fade for arriving messages. Needs `ui.patch`; API 0.7.0.
+---@param selector string|astral.PatchSelector
+---@param options? { from?: {opacity?: number, scale?: number, rotation?: number, translate_x?: number, translate_y?: number}, spring?: {mass?: number, stiffness?: number, damping?: number} }
+function astral.ui.entrance(selector, options) end
 function astral.ui.composer_button(key, options, on_press) end
 ---How many composer buttons the user moved into the dock above the composer.
 ---@return integer count
