@@ -828,7 +828,7 @@ pub fn developer_log(line: &str) {
 }
 
 pub fn refresh_decorations() {
-    nodes::forget_tags();
+    nodes::forget_decorations();
     platform(crate::host::platform_call::Call::RefreshDecorations);
 }
 
@@ -1337,7 +1337,7 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
     plugin_ref.settings_notices.clear();
     plugin_ref.setting_count = 0;
     plugin_ref.decorators.clear();
-    nodes::forget_tags();
+    nodes::forget_decorations();
     plugin_ref.relabelers.clear();
     plugin_ref.motion_off.clear();
     sync_motion();

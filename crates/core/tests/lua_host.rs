@@ -1368,6 +1368,43 @@ fn message_background(work: &Path) {
     stop_host();
 }
 
+fn message_backgrounds_are_reused_until_refresh(work: &Path) {
+    let root = work.join("background-reuse-host");
+    plugin(
+        &root,
+        "counter",
+        &manifest("astral.background-reuse", &["ui.message_background"]),
+        "astral.state.calls = 0\nastral.ui.message_background(function()\n  astral.state.calls += 1\n  return {color = '#123456', radius = 4}\nend)\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+
+    let context = AstralMessageBackgroundContext {
+        message_id: 200_000_000_000_000_021,
+        user_id: 100_000_000_000_000_001,
+        channel_id: 200_000_000_000_000_007,
+    };
+    let calls = || eval("astral.background-reuse", "return astral.state.calls");
+    let mut style = AstralMessageBackgroundStyle::default();
+
+    for _ in 0..3 {
+        assert_eq!(
+            unsafe { nodes::astral_lua_message_background(&raw const context, &raw mut style) },
+            1
+        );
+        assert_eq!(style.radius, 4.0);
+    }
+
+    assert_eq!(calls(), "1");
+    nodes::forget_decorations();
+    style = AstralMessageBackgroundStyle::default();
+    assert_eq!(
+        unsafe { nodes::astral_lua_message_background(&raw const context, &raw mut style) },
+        1
+    );
+    assert_eq!((calls(), style.radius), ("2".to_owned(), 4.0));
+    stop_host();
+}
+
 fn patch_target(
     identifier: &CStr,
     kind: &CStr,
@@ -5273,6 +5310,7 @@ fn lua_host_scenarios() {
     plugin_api_compatibility(&work);
     long_tasks_run_in_slices(&work);
     message_background(&work);
+    message_backgrounds_are_reused_until_refresh(&work);
     node_patch(&work);
     node_insert(&work);
     node_insert_group(&work);

@@ -172,7 +172,7 @@ pub struct AstralMessageBackgroundContext {
 }
 
 #[repr(C)]
-#[derive(Default)]
+#[derive(Clone, Copy, Default)]
 pub struct AstralMessageBackgroundStyle {
     pub color: u32,
     pub radius: f64,

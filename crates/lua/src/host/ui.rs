@@ -3137,7 +3137,7 @@ pub fn decorate(lua: &mut Lua) -> Outcome {
         registration,
         press,
     });
-    crate::host::nodes::forget_tags();
+    crate::host::nodes::forget_decorations();
 
     Ok(0)
 }
