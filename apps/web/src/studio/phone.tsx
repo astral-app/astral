@@ -6,6 +6,7 @@ import { Match, Show, Switch, createSignal } from 'solid-js';
 import { IconPreviewScreen } from '~/studio/builders/icon-preview-screen';
 import { HomeScreen, LockScreen, NotificationBanner, SystemEdges } from '~/studio/sim/lock-screen';
 import { PhoneQuestions } from '~/studio/sim/phone-questions';
+import { PerfOverlay } from '~/studio/sim/perf-overlay';
 import { PhoenixInspector } from '~/studio/sim/phoenix-inspector';
 import { PhoneScreen } from '~/studio/sim/phone-screen';
 import { StatusBar } from '~/studio/sim/status-bar';
@@ -159,6 +160,7 @@ export function Phone(props: PhoneProps) {
 					<HomeScreen control={props.session.control} />
 					<LockScreen control={props.session.control} />
 					<SystemEdges control={props.session.control} />
+					<PerfOverlay control={props.session.control} />
 				</div>
 				<Show when={isAndroid() && swipe()}>
 					{(current) => (

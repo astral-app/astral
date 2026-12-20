@@ -102,3 +102,62 @@
 .pg-phone .alert-button.danger {
 	color: var(--red);
 }
+
+.perf-overlay {
+	position: absolute;
+	top: 56px;
+	right: 10px;
+	z-index: 40;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	width: 210px;
+	padding: 8px 10px;
+	border-radius: 10px;
+	background: oklch(0.18 0.01 280 / 0.88);
+	color: oklch(0.95 0 0);
+	font: 11px/1.4 var(--font-sans, sans-serif);
+	pointer-events: auto;
+	backdrop-filter: blur(8px);
+}
+
+.perf-overlay dl {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	gap: 2px 8px;
+	margin: 0;
+}
+
+.perf-overlay dt {
+	color: oklch(0.75 0 0);
+}
+
+.perf-overlay dd {
+	margin: 0;
+	font-variant-numeric: tabular-nums;
+	text-align: right;
+}
+
+.perf-bars {
+	display: flex;
+	align-items: flex-end;
+	gap: 1px;
+	height: 28px;
+}
+
+.perf-bars span {
+	flex: 1;
+	min-height: 1px;
+	border-radius: 1px;
+	background: oklch(0.72 0.15 150);
+}
+
+.perf-bars span.slow {
+	background: oklch(0.68 0.2 25);
+}
+
+.perf-flash {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
