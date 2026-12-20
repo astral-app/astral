@@ -95,6 +95,8 @@ pub fn watch() {
     };
 
     WATCHING.set(true);
+    let traits: Retained<AnyObject> = unsafe { msg_send![&*scene, traitCollection] };
+    astral_core::app::theme_schedule::system_appearance_changed(appearance_of(&traits) == "dark");
     let handler = RcBlock::new(traits_changed);
 
     let _: Retained<AnyObject> =
