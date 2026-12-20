@@ -1,3 +1,4 @@
+use crate::value::Kind;
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -6,9 +7,9 @@ use crate::value::{Value, float_to_int};
 use crate::vm::{Error, Vm, floor_mod_float};
 
 fn float_of(arguments: &[Value], index: usize, function: &str) -> Result<f64, Error> {
-    match check_number(arguments, index, function)? {
-        Value::Int(int) => Ok(int as f64),
-        Value::Float(float) => Ok(float),
+    match check_number(arguments, index, function)?.kind() {
+        Kind::Int(int) => Ok(int as f64),
+        Kind::Float(float) => Ok(float),
         _ => Err(expected(arguments, index, function, "number")),
     }
 }
@@ -30,9 +31,9 @@ fn unary(name: &'static str, operation: fn(f64) -> f64) -> Value {
 
 fn rounding(name: &'static str, operation: fn(f64) -> f64) -> Value {
     Value::native(name, move |_, arguments| {
-        Ok(vec![match check_number(&arguments, 0, name)? {
-            Value::Int(int) => Value::Int(int),
-            Value::Float(float) => integer_or_float(operation(float)),
+        Ok(vec![match check_number(&arguments, 0, name)?.kind() {
+            Kind::Int(int) => Value::Int(int),
+            Kind::Float(float) => integer_or_float(operation(float)),
             _ => Value::Nil,
         }])
     })
@@ -145,9 +146,9 @@ pub fn install(vm: &mut Vm) {
         (
             "abs",
             Value::native("abs", |_, arguments| {
-                Ok(vec![match check_number(&arguments, 0, "abs")? {
-                    Value::Int(int) => Value::Int(int.wrapping_abs()),
-                    Value::Float(float) => Value::Float(float.abs()),
+                Ok(vec![match check_number(&arguments, 0, "abs")?.kind() {
+                    Kind::Int(int) => Value::Int(int.wrapping_abs()),
+                    Kind::Float(float) => Value::Float(float.abs()),
                     _ => Value::Nil,
                 }])
             }),
@@ -156,8 +157,8 @@ pub fn install(vm: &mut Vm) {
             "atan",
             Value::native("atan", |_, arguments| {
                 let y = float_of(&arguments, 0, "atan")?;
-                let x = match arguments.get(1) {
-                    None | Some(Value::Nil) => 1.0,
+                let x = match arguments.get(1).filter(|value| !value.is_nil()) {
+                    None => 1.0,
                     _ => float_of(&arguments, 1, "atan")?,
                 };
                 Ok(vec![Value::Float(y.atan2(x))])
@@ -167,8 +168,8 @@ pub fn install(vm: &mut Vm) {
             "log",
             Value::native("log", |_, arguments| {
                 let x = float_of(&arguments, 0, "log")?;
-                let result = match arguments.get(1) {
-                    None | Some(Value::Nil) => x.ln(),
+                let result = match arguments.get(1).filter(|value| !value.is_nil()) {
+                    None => x.ln(),
                     _ => {
                         let base = float_of(&arguments, 1, "log")?;
                         if base == 2.0 {
@@ -187,10 +188,10 @@ pub fn install(vm: &mut Vm) {
             "fmod",
             Value::native("fmod", |_, arguments| {
                 match (
-                    check_number(&arguments, 0, "fmod")?,
-                    check_number(&arguments, 1, "fmod")?,
+                    (check_number(&arguments, 0, "fmod")?).kind(),
+                    (check_number(&arguments, 1, "fmod")?).kind(),
                 ) {
-                    (Value::Int(a), Value::Int(b)) => {
+                    (Kind::Int(a), Kind::Int(b)) => {
                         if b == 0 {
                             return Err(bad_argument(1, "fmod", "zero"));
                         }
@@ -219,12 +220,15 @@ pub fn install(vm: &mut Vm) {
         (
             "tointeger",
             Value::native("tointeger", |_, arguments| {
-                Ok(vec![match argument(&arguments, 0) {
-                    Value::Int(int) => Value::Int(int),
-                    Value::Float(float) => float_to_int(float).map_or(Value::Nil, Value::Int),
-                    Value::Str(text) => match crate::value::parse_number(&text) {
-                        Some(Value::Int(int)) => Value::Int(int),
-                        Some(Value::Float(float)) => {
+                Ok(vec![match (argument(&arguments, 0)).kind() {
+                    Kind::Int(int) => Value::Int(int),
+                    Kind::Float(float) => float_to_int(float).map_or(Value::Nil, Value::Int),
+                    Kind::Str(text) => match crate::value::parse_number(&text)
+                        .as_ref()
+                        .map(|value| value.kind())
+                    {
+                        Some(Kind::Int(int)) => Value::Int(int),
+                        Some(Kind::Float(float)) => {
                             float_to_int(float).map_or(Value::Nil, Value::Int)
                         }
                         _ => Value::Nil,
@@ -239,9 +243,9 @@ pub fn install(vm: &mut Vm) {
                 if arguments.is_empty() {
                     return Err(bad_argument(0, "type", "value expected"));
                 }
-                Ok(vec![match argument(&arguments, 0) {
-                    Value::Int(_) => Value::str("integer"),
-                    Value::Float(_) => Value::str("float"),
+                Ok(vec![match (argument(&arguments, 0)).kind() {
+                    Kind::Int(_) => Value::str("integer"),
+                    Kind::Float(_) => Value::str("float"),
                     _ => Value::Nil,
                 }])
             }),
@@ -287,13 +291,13 @@ pub fn install(vm: &mut Vm) {
         (
             "randomseed",
             Value::native("randomseed", move |_, arguments| {
-                let seed = match arguments.first() {
+                let seed = match arguments.first().as_ref().map(|value| value.kind()) {
                     None => 0x5eed,
-                    Some(Value::Float(float)) => float.to_bits() as i64,
+                    Some(Kind::Float(float)) => float.to_bits() as i64,
                     Some(_) => check_integer(&arguments, 0, "randomseed")?,
                 };
-                let extra = match arguments.get(1) {
-                    None | Some(Value::Nil) => 0,
+                let extra = match arguments.get(1).filter(|value| !value.is_nil()) {
+                    None => 0,
                     _ => check_integer(&arguments, 1, "randomseed")?,
                 };
                 reseeder.reseed(seed as u64, extra as u64);

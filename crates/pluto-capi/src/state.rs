@@ -1,3 +1,4 @@
+use astral_pluto_vm::Kind;
 use astral_pluto_vm::Str;
 use core::ffi::{c_char, c_int, c_void};
 use std::cell::RefCell;
@@ -208,8 +209,8 @@ impl LuaState {
     }
 
     pub fn registry_table(&self) -> Option<TableRef> {
-        match &self.registry {
-            Value::Table(table) => Some(table.clone()),
+        match self.registry.kind() {
+            Kind::Table(table) => Some(table.clone()),
             _ => None,
         }
     }

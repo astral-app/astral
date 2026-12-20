@@ -1,3 +1,4 @@
+use astral_pluto_vm::Kind;
 use astral_pluto_vm::Str;
 use core::ffi::{c_char, c_int, c_uint, c_void};
 use std::cell::RefCell;
@@ -23,16 +24,16 @@ const BYTECODE_SIGNATURE: &[u8] = b"\x1bLua";
 const C_FUNCTION_NAME: &str = "?";
 
 pub fn type_code(value: &Value) -> c_int {
-    match value {
-        Value::Nil => TNIL,
-        Value::Bool(_) => TBOOLEAN,
-        Value::LightUserdata(_) => TLIGHTUSERDATA,
-        Value::Int(_) | Value::Float(_) => TNUMBER,
-        Value::Str(_) => TSTRING,
-        Value::Table(_) => TTABLE,
-        Value::Lua(_) | Value::Native(_) => TFUNCTION,
-        Value::Userdata(_) => TUSERDATA,
-        Value::Thread(_) => TTHREAD,
+    match value.kind() {
+        Kind::Nil => TNIL,
+        Kind::Bool(_) => TBOOLEAN,
+        Kind::LightUserdata(_) => TLIGHTUSERDATA,
+        Kind::Int(_) | Kind::Float(_) => TNUMBER,
+        Kind::Str(_) => TSTRING,
+        Kind::Table(_) => TTABLE,
+        Kind::Lua(_) | Kind::Native(_) => TFUNCTION,
+        Kind::Userdata(_) => TUSERDATA,
+        Kind::Thread(_) => TTHREAD,
     }
 }
 
@@ -114,12 +115,12 @@ fn take_call(lua: &mut LuaState, arguments: c_int) -> (Value, Vec<Value>) {
 }
 
 fn to_integer(value: &Value) -> Option<Integer> {
-    match value {
-        Value::Int(int) => Some(*int),
-        Value::Float(float) => float_to_int(*float),
-        Value::Str(text) => match parse_number(text)? {
-            Value::Int(int) => Some(int),
-            Value::Float(float) => float_to_int(float),
+    match value.kind() {
+        Kind::Int(int) => Some(int),
+        Kind::Float(float) => float_to_int(float),
+        Kind::Str(text) => match parse_number(&text)?.kind() {
+            Kind::Int(int) => Some(int),
+            Kind::Float(float) => float_to_int(float),
             _ => None,
         },
         _ => None,
@@ -127,12 +128,12 @@ fn to_integer(value: &Value) -> Option<Integer> {
 }
 
 fn to_number(value: &Value) -> Option<Number> {
-    match value {
-        Value::Int(int) => Some(*int as Number),
-        Value::Float(float) => Some(*float),
-        Value::Str(text) => match parse_number(text)? {
-            Value::Int(int) => Some(int as Number),
-            Value::Float(float) => Some(float),
+    match value.kind() {
+        Kind::Int(int) => Some(int as Number),
+        Kind::Float(float) => Some(float),
+        Kind::Str(text) => match parse_number(&text)?.kind() {
+            Kind::Int(int) => Some(int as Number),
+            Kind::Float(float) => Some(float),
             _ => None,
         },
         _ => None,
@@ -147,9 +148,9 @@ fn report(is_number: *mut c_int, found: bool) {
 
 pub fn string_at(lua: &mut LuaState, index: c_int, length: *mut usize) -> *const c_char {
     let value = lua.get(index);
-    let text = match &value {
-        Value::Str(text) => text.clone(),
-        Value::Int(_) | Value::Float(_) => {
+    let text = match value.kind() {
+        Kind::Str(text) => text.clone(),
+        Kind::Int(_) | Kind::Float(_) => {
             let text = value.as_bytes().unwrap_or_else(|| Str::from(&b""[..]));
             lua.set(index, Value::Str(text.clone()));
             text
@@ -319,7 +320,7 @@ pub unsafe extern "C" fn lua_tonumberx(
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn lua_isinteger(pointer: *mut LuaState, index: c_int) -> c_int {
-    c_int::from(matches!(state(pointer).get(index), Value::Int(_)))
+    c_int::from(matches!(state(pointer).get(index).kind(), Kind::Int(_)))
 }
 
 #[unsafe(no_mangle)]
@@ -330,8 +331,8 @@ pub unsafe extern "C" fn lua_isnumber(pointer: *mut LuaState, index: c_int) -> c
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn lua_isstring(pointer: *mut LuaState, index: c_int) -> c_int {
     c_int::from(matches!(
-        state(pointer).get(index),
-        Value::Str(_) | Value::Int(_) | Value::Float(_)
+        state(pointer).get(index).kind(),
+        Kind::Str(_) | Kind::Int(_) | Kind::Float(_)
     ))
 }
 
@@ -346,19 +347,19 @@ pub unsafe extern "C" fn lua_tolstring(
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn lua_rawlen(pointer: *mut LuaState, index: c_int) -> u64 {
-    match state(pointer).get(index) {
-        Value::Str(text) => text.len() as u64,
-        Value::Table(table) => table.borrow().length().max(0) as u64,
-        Value::Userdata(userdata) => userdata.size() as u64,
+    match state(pointer).get(index).kind() {
+        Kind::Str(text) => text.len() as u64,
+        Kind::Table(table) => table.borrow().length().max(0) as u64,
+        Kind::Userdata(userdata) => userdata.size() as u64,
         _ => 0,
     }
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn lua_touserdata(pointer: *mut LuaState, index: c_int) -> *mut c_void {
-    match state(pointer).get(index) {
-        Value::Userdata(userdata) => userdata.data().cast(),
-        Value::LightUserdata(address) => address as *mut c_void,
+    match state(pointer).get(index).kind() {
+        Kind::Userdata(userdata) => userdata.data().cast(),
+        Kind::LightUserdata(address) => address as *mut c_void,
         _ => core::ptr::null_mut(),
     }
 }
@@ -547,14 +548,14 @@ pub unsafe extern "C" fn lua_setglobal(pointer: *mut LuaState, name: *const c_ch
 }
 
 fn raw_get(object: &Value, key: &Value) -> Value {
-    match object {
-        Value::Table(table) => table.borrow().get(key),
+    match object.kind() {
+        Kind::Table(table) => table.borrow().get(key),
         _ => Value::Nil,
     }
 }
 
 fn raw_set(lua: &mut LuaState, object: &Value, key: Value, value: Value) {
-    if let Value::Table(table) = object
+    if let Kind::Table(table) = object.kind()
         && let Err(message) = table.borrow_mut().set(key, value)
     {
         lua.raise_text(message);
@@ -608,7 +609,7 @@ pub unsafe extern "C" fn lua_next(pointer: *mut LuaState, index: c_int) -> c_int
     let lua = state(pointer);
     let object = lua.get(index);
     let key = lua.pop();
-    let Value::Table(table) = object else {
+    let Kind::Table(table) = object.kind() else {
         return 0;
     };
     let next = table.borrow().next(&key);
@@ -643,13 +644,13 @@ pub unsafe extern "C" fn lua_getmetatable(pointer: *mut LuaState, index: c_int) 
 pub unsafe extern "C" fn lua_setmetatable(pointer: *mut LuaState, index: c_int) -> c_int {
     let lua = state(pointer);
     let object = lua.get(index);
-    let meta = match lua.pop() {
-        Value::Table(meta) => Some(meta),
+    let meta = match lua.pop().kind() {
+        Kind::Table(meta) => Some((*meta).clone()),
         _ => None,
     };
-    match object {
-        Value::Table(table) => lua.vm().set_metatable(&table, meta),
-        Value::Userdata(userdata) => *userdata.meta.borrow_mut() = meta,
+    match object.kind() {
+        Kind::Table(table) => lua.vm().set_metatable(&table, meta),
+        Kind::Userdata(userdata) => *userdata.meta.borrow_mut() = meta,
         _ => {}
     }
     1
@@ -777,7 +778,8 @@ pub unsafe extern "C" fn lua_dump(
     _strip: c_int,
 ) -> c_int {
     let lua = state(pointer);
-    let Value::Lua(closure) = lua.get(-1) else {
+    let function = lua.get(-1);
+    let Kind::Lua(closure) = function.kind() else {
         return 1;
     };
     let Some(chunk) = closure.proto.chunk.clone() else {

@@ -25,7 +25,7 @@ mod wasm;
 pub use load::{Proto, load};
 pub use table::Table;
 pub use text::Str;
-pub use value::{Closure, TableRef, Userdata, Value, float_to_int, parse_number};
+pub use value::{Closure, Held, Kind, TableRef, Userdata, Value, float_to_int, parse_number};
 pub use vm::{Error, FrameInfo, HookEvent, HookFn, HookMask, Vm, display};
 
 impl Vm {
@@ -54,8 +54,8 @@ pub fn run_to_string(source: &[u8], chunkname: &str) -> String {
     vm.output = Box::new(move |bytes| sink.borrow_mut().extend_from_slice(bytes));
 
     if let Err(error) = vm.run(source, chunkname) {
-        let message = match error.value() {
-            Value::Str(text) => String::from_utf8_lossy(&text).into_owned(),
+        let message = match error.value().kind() {
+            Kind::Str(text) => String::from_utf8_lossy(&text).into_owned(),
             other => format!("(error object is a {} value)", other.type_name()),
         };
         printed

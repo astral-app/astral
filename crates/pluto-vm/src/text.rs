@@ -9,6 +9,7 @@ struct Header {
     length: usize,
 }
 
+#[repr(transparent)]
 pub struct Str {
     header: NonNull<Header>,
 }

@@ -20,9 +20,10 @@ fn push_empty(pointer: *mut LuaState) -> c_int {
 
 fn traceback(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let message = arguments.into_iter().next().unwrap_or_default();
-    Ok(vec![match message {
-        Value::Nil => Value::str("stack traceback:"),
-        other => other,
+    Ok(vec![if message.is_nil() {
+        Value::str("stack traceback:")
+    } else {
+        message
     }])
 }
 

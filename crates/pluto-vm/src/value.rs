@@ -1,6 +1,9 @@
 use crate::text::Str;
 use std::cell::RefCell;
 use std::fmt::Write;
+use std::marker::PhantomData;
+use std::mem::ManuallyDrop;
+use std::ops::Deref;
 use std::rc::Rc;
 
 use crate::load::Proto;
@@ -76,32 +79,374 @@ pub struct Native {
     pub quick: Option<Box<QuickFn>>,
 }
 
-#[derive(Clone, Default)]
-#[repr(C, u8)]
-pub enum Value {
-    #[default]
+#[repr(transparent)]
+pub struct Value(u64);
+
+const _: () = assert!(size_of::<Value>() == 8);
+
+const TAG_SHIFT: u32 = 48;
+const PAYLOAD_MASK: u64 = (1 << TAG_SHIFT) - 1;
+const QUIET_NAN: u64 = 0x7FF8 << TAG_SHIFT;
+const SIGN: u64 = 1 << 63;
+
+const INT_TAG: u64 = 0xFFFF;
+const NIL_TAG: u64 = 0xFFFE;
+const BOOL_TAG: u64 = 0xFFFD;
+const LIGHT_TAG: u64 = 0xFFFC;
+const WIDE_TAG: u64 = 0x7FF9;
+const STR_TAG: u64 = 0x7FFA;
+const TABLE_TAG: u64 = 0x7FFB;
+const LUA_TAG: u64 = 0x7FFC;
+const NATIVE_TAG: u64 = 0x7FFD;
+const THREAD_TAG: u64 = 0x7FFE;
+const USERDATA_TAG: u64 = 0x7FFF;
+
+pub struct Held<'a, T> {
+    value: ManuallyDrop<T>,
+    borrowed: PhantomData<&'a T>,
+}
+
+impl<T> Deref for Held<'_, T> {
+    type Target = T;
+
+    #[inline(always)]
+    fn deref(&self) -> &T {
+        &self.value
+    }
+}
+
+pub enum Kind<'a> {
     Nil,
     Bool(bool),
     Int(i64),
     Float(f64),
-    Str(Str),
-    Table(TableRef),
-    Lua(Rc<Closure>),
-    Native(Rc<Native>),
-    Thread(Rc<RefCell<Coroutine>>),
-    Userdata(Rc<Userdata>),
+    Str(Held<'a, Str>),
+    Table(Held<'a, TableRef>),
+    Lua(Held<'a, Rc<Closure>>),
+    Native(Held<'a, Rc<Native>>),
+    Thread(Held<'a, Rc<RefCell<Coroutine>>>),
+    Userdata(Held<'a, Rc<Userdata>>),
     LightUserdata(usize),
 }
 
-const _: () = assert!(size_of::<Value>() == 16);
+impl Kind<'_> {
+    pub fn to_value(&self) -> Value {
+        match self {
+            Kind::Nil => Value::Nil,
+            Kind::Bool(value) => Value::Bool(*value),
+            Kind::Int(value) => Value::Int(*value),
+            Kind::Float(value) => Value::Float(*value),
+            Kind::Str(text) => Value::Str((**text).clone()),
+            Kind::Table(table) => Value::Table((**table).clone()),
+            Kind::Lua(closure) => Value::Lua((**closure).clone()),
+            Kind::Native(native) => Value::Native((**native).clone()),
+            Kind::Thread(thread) => Value::Thread((**thread).clone()),
+            Kind::Userdata(userdata) => Value::Userdata((**userdata).clone()),
+            Kind::LightUserdata(address) => Value::LightUserdata(*address),
+        }
+    }
+
+    pub fn type_name(&self) -> &'static str {
+        self.to_value().type_name()
+    }
+
+    pub fn to_number(&self) -> Option<Value> {
+        self.to_value().to_number()
+    }
+
+    pub fn to_integer(&self) -> Option<i64> {
+        self.to_value().to_integer()
+    }
+
+    pub fn to_float(&self) -> Option<f64> {
+        self.to_value().to_float()
+    }
+}
+
+#[inline(always)]
+fn boxed<T>(tag: u64, pointer: T) -> Value {
+    const { assert!(size_of::<T>() == size_of::<usize>()) };
+    let address =
+        unsafe { std::mem::transmute_copy::<T, usize>(&ManuallyDrop::new(pointer)) } as u64;
+    assert!(
+        address <= PAYLOAD_MASK,
+        "pluto-vm needs 48-bit heap addresses"
+    );
+    Value((tag << TAG_SHIFT) | address)
+}
+
+#[cold]
+#[inline(never)]
+fn wide(value: i64) -> Value {
+    boxed(WIDE_TAG, Rc::new(value))
+}
+
+#[inline(always)]
+fn inline(tag: u64, payload: u64) -> Value {
+    Value((tag << TAG_SHIFT) | (payload & PAYLOAD_MASK))
+}
+
+impl Default for Value {
+    #[inline(always)]
+    fn default() -> Value {
+        Value::Nil
+    }
+}
+
+#[allow(non_snake_case, non_upper_case_globals)]
+impl Value {
+    pub const Nil: Value = Value(NIL_TAG << TAG_SHIFT);
+
+    #[inline(always)]
+    pub fn Bool(value: bool) -> Value {
+        inline(BOOL_TAG, value as u64)
+    }
+
+    #[inline(always)]
+    pub fn Int(value: i64) -> Value {
+        if (value << 16) >> 16 == value {
+            inline(INT_TAG, value as u64)
+        } else {
+            wide(value)
+        }
+    }
+
+    #[inline(always)]
+    pub fn Float(value: f64) -> Value {
+        let bits = value.to_bits();
+
+        if value.is_nan() {
+            Value((bits & SIGN) | QUIET_NAN)
+        } else {
+            Value(bits)
+        }
+    }
+
+    #[inline(always)]
+    pub fn Str(text: Str) -> Value {
+        boxed(STR_TAG, text)
+    }
+
+    #[inline(always)]
+    pub fn Table(table: TableRef) -> Value {
+        boxed(TABLE_TAG, table)
+    }
+
+    #[inline(always)]
+    pub fn Lua(closure: Rc<Closure>) -> Value {
+        boxed(LUA_TAG, closure)
+    }
+
+    #[inline(always)]
+    pub fn Native(native: Rc<Native>) -> Value {
+        boxed(NATIVE_TAG, native)
+    }
+
+    #[inline(always)]
+    pub fn Thread(thread: Rc<RefCell<Coroutine>>) -> Value {
+        boxed(THREAD_TAG, thread)
+    }
+
+    #[inline(always)]
+    pub fn Userdata(userdata: Rc<Userdata>) -> Value {
+        boxed(USERDATA_TAG, userdata)
+    }
+
+    #[inline(always)]
+    pub fn LightUserdata(address: usize) -> Value {
+        assert!(
+            address as u64 <= PAYLOAD_MASK,
+            "pluto-vm needs 48-bit addresses"
+        );
+        inline(LIGHT_TAG, address as u64)
+    }
+}
 
 impl Value {
     #[inline(always)]
+    pub(crate) fn bits(&self) -> u64 {
+        self.0
+    }
+
+    #[inline(always)]
+    pub(crate) unsafe fn from_bits(bits: u64) -> Value {
+        Value(bits)
+    }
+
+    #[inline(always)]
+    fn tag(&self) -> u64 {
+        self.0 >> TAG_SHIFT
+    }
+
+    #[inline(always)]
+    fn address(&self) -> usize {
+        (self.0 & PAYLOAD_MASK) as usize
+    }
+
+    #[inline(always)]
+    fn held<T>(&self) -> Held<'_, T> {
+        Held {
+            value: ManuallyDrop::new(unsafe {
+                std::mem::transmute_copy::<usize, T>(&self.address())
+            }),
+            borrowed: PhantomData,
+        }
+    }
+
+    #[inline(always)]
+    fn is_float(&self) -> bool {
+        (self.tag() & 0x7FFF) < WIDE_TAG
+    }
+
+    #[inline(always)]
     pub(crate) fn is_scalar(&self) -> bool {
-        matches!(
-            self,
-            Value::Nil | Value::Bool(_) | Value::Int(_) | Value::Float(_) | Value::LightUserdata(_)
-        )
+        self.tag().wrapping_sub(WIDE_TAG) >= 7
+    }
+
+    #[inline(always)]
+    pub fn is_str(&self) -> bool {
+        self.tag() == STR_TAG
+    }
+
+    #[inline(always)]
+    pub fn same_str(&self, other: &Value) -> bool {
+        self.0 == other.0 && self.is_str()
+    }
+
+    #[inline(always)]
+    pub fn str_bytes(&self) -> Option<&[u8]> {
+        let text = self.str_ref()?;
+        Some(unsafe { std::slice::from_raw_parts(Str::as_ptr(&text), text.len()) })
+    }
+
+    #[inline(always)]
+    pub fn is_int(&self) -> bool {
+        self.tag() == INT_TAG || self.tag() == WIDE_TAG
+    }
+
+    #[inline(always)]
+    pub fn int(&self) -> Option<i64> {
+        match self.tag() {
+            INT_TAG => Some(((self.0 << 16) as i64) >> 16),
+            WIDE_TAG => Some(*self.held::<Rc<i64>>().value.as_ref()),
+            _ => None,
+        }
+    }
+
+    #[inline(always)]
+    pub fn float(&self) -> Option<f64> {
+        self.is_float().then(|| f64::from_bits(self.0))
+    }
+
+    #[inline(always)]
+    pub fn bool(&self) -> Option<bool> {
+        (self.tag() == BOOL_TAG).then_some(self.0 & 1 == 1)
+    }
+
+    #[inline(always)]
+    pub fn str_ref(&self) -> Option<Held<'_, Str>> {
+        (self.tag() == STR_TAG).then(|| self.held())
+    }
+
+    #[inline(always)]
+    pub fn table(&self) -> Option<Held<'_, TableRef>> {
+        (self.tag() == TABLE_TAG).then(|| self.held())
+    }
+
+    #[inline(always)]
+    pub fn lua(&self) -> Option<Held<'_, Rc<Closure>>> {
+        (self.tag() == LUA_TAG).then(|| self.held())
+    }
+
+    #[inline(always)]
+    pub fn is_lua(&self) -> bool {
+        self.tag() == LUA_TAG
+    }
+
+    #[inline(always)]
+    pub(crate) unsafe fn into_lua_unchecked(self) -> Rc<Closure> {
+        let closure = ManuallyDrop::into_inner(self.held::<Rc<Closure>>().value);
+        std::mem::forget(self);
+        closure
+    }
+
+    #[inline(always)]
+    pub fn into_lua(self) -> Result<Rc<Closure>, Value> {
+        if self.tag() != LUA_TAG {
+            return Err(self);
+        }
+
+        let closure = ManuallyDrop::into_inner(self.held::<Rc<Closure>>().value);
+        std::mem::forget(self);
+        Ok(closure)
+    }
+
+    #[inline(always)]
+    pub(crate) fn small_ints(left: &Value, right: &Value) -> Option<(i64, i64)> {
+        ((left.0 & right.0) >> TAG_SHIFT == INT_TAG).then_some((
+            ((left.0 << 16) as i64) >> 16,
+            ((right.0 << 16) as i64) >> 16,
+        ))
+    }
+
+    #[inline(always)]
+    pub(crate) fn small_triple(
+        first: &Value,
+        second: &Value,
+        third: &Value,
+    ) -> Option<(i64, i64, i64)> {
+        ((first.0 & second.0 & third.0) >> TAG_SHIFT == INT_TAG).then_some((
+            ((first.0 << 16) as i64) >> 16,
+            ((second.0 << 16) as i64) >> 16,
+            ((third.0 << 16) as i64) >> 16,
+        ))
+    }
+
+    #[inline(always)]
+    pub(crate) fn small(value: i64) -> Option<Value> {
+        Value::fits_inline(value).then(|| inline(INT_TAG, value as u64))
+    }
+
+    #[inline(always)]
+    pub(crate) fn fits_inline(value: i64) -> bool {
+        (value << 16) >> 16 == value
+    }
+
+    #[inline(always)]
+    pub(crate) unsafe fn set_small_int(&mut self, value: i64) {
+        self.0 = (INT_TAG << TAG_SHIFT) | (value as u64 & PAYLOAD_MASK);
+    }
+
+    #[inline(always)]
+    pub(crate) fn floats(left: &Value, right: &Value) -> Option<(f64, f64)> {
+        (left.is_float() && right.is_float())
+            .then_some((f64::from_bits(left.0), f64::from_bits(right.0)))
+    }
+
+    #[inline(always)]
+    pub fn kind(&self) -> Kind<'_> {
+        let tag = self.tag();
+
+        if tag == INT_TAG {
+            return Kind::Int(((self.0 << 16) as i64) >> 16);
+        }
+
+        if (tag & 0x7FFF) < WIDE_TAG {
+            return Kind::Float(f64::from_bits(self.0));
+        }
+
+        match (tag & 7) | ((tag >> 12) & 8) {
+            1 => Kind::Int(*self.held::<Rc<i64>>().value.as_ref()),
+            2 => Kind::Str(self.held()),
+            3 => Kind::Table(self.held()),
+            4 => Kind::Lua(self.held()),
+            5 => Kind::Native(self.held()),
+            6 => Kind::Thread(self.held()),
+            7 => Kind::Userdata(self.held()),
+            12 => Kind::LightUserdata(self.address()),
+            13 => Kind::Bool(self.0 & 1 == 1),
+            _ => Kind::Nil,
+        }
     }
 
     #[inline(always)]
@@ -110,62 +455,80 @@ impl Value {
             return false;
         }
 
-        let words = std::mem::size_of::<Value>() / 8;
-        unsafe {
-            std::ptr::copy(
-                self as *const Value as *const u64,
-                target as *mut Value as *mut u64,
-                words,
-            );
-        }
+        target.0 = self.0;
         true
     }
 
     #[inline(always)]
     pub(crate) fn release(self) {
-        match self {
-            Value::Str(text) => drop(text),
-            Value::Table(table) => drop(table),
-            Value::Lua(closure) => drop(closure),
-            Value::Native(native) => drop(native),
-            Value::Thread(thread) => drop(thread),
-            Value::Userdata(userdata) => drop(userdata),
-            Value::Nil
-            | Value::Bool(_)
-            | Value::Int(_)
-            | Value::Float(_)
-            | Value::LightUserdata(_) => {}
-        }
+        drop(self)
     }
 
     #[inline(always)]
     pub(crate) fn duplicate(&self) -> Value {
-        let start = self as *const Value as *const u8;
-        unsafe {
-            if !self.is_scalar() {
-                let payload = start.add(std::mem::align_of::<Value>()) as *const *mut usize;
-                let strong = *payload;
-                *strong = (*strong).wrapping_add(1);
-            }
-            let mut copy = std::mem::MaybeUninit::<Value>::uninit();
-            std::ptr::copy_nonoverlapping(
-                start as *const u64,
-                copy.as_mut_ptr() as *mut u64,
-                std::mem::size_of::<Value>() / 8,
-            );
-            copy.assume_init()
-        }
+        self.clone()
     }
 
     #[inline(always)]
     pub(crate) fn store(&mut self, value: Value) {
-        if self.is_scalar() {
-            unsafe { std::ptr::write(self, value) }
-        } else {
-            std::mem::replace(self, value).release();
-        }
+        *self = value;
     }
 
+    #[cold]
+    #[inline(never)]
+    fn release_last(&mut self) {
+        let address = self.address();
+        unsafe {
+            match self.tag() {
+                WIDE_TAG => drop(std::mem::transmute_copy::<usize, Rc<i64>>(&address)),
+                STR_TAG => drop(std::mem::transmute_copy::<usize, Str>(&address)),
+                TABLE_TAG => drop(std::mem::transmute_copy::<usize, TableRef>(&address)),
+                LUA_TAG => drop(std::mem::transmute_copy::<usize, Rc<Closure>>(&address)),
+                NATIVE_TAG => drop(std::mem::transmute_copy::<usize, Rc<Native>>(&address)),
+                THREAD_TAG => drop(std::mem::transmute_copy::<usize, Rc<RefCell<Coroutine>>>(
+                    &address,
+                )),
+                _ => drop(std::mem::transmute_copy::<usize, Rc<Userdata>>(&address)),
+            }
+        }
+    }
+}
+
+impl Clone for Value {
+    #[inline(always)]
+    fn clone(&self) -> Value {
+        if !self.is_scalar() {
+            unsafe {
+                let strong = self.address() as *mut usize;
+                *strong = (*strong).wrapping_add(1);
+            }
+        }
+
+        Value(self.0)
+    }
+}
+
+impl Drop for Value {
+    #[inline(always)]
+    fn drop(&mut self) {
+        if self.is_scalar() {
+            return;
+        }
+
+        unsafe {
+            let strong = self.address() as *mut usize;
+
+            if *strong > 1 {
+                *strong -= 1;
+                return;
+            }
+        }
+
+        self.release_last();
+    }
+}
+
+impl Value {
     pub fn str(text: &str) -> Value {
         Value::Str(Str::from(text.as_bytes()))
     }
@@ -197,88 +560,86 @@ impl Value {
         }))
     }
 
+    #[inline(always)]
     pub fn truthy(&self) -> bool {
-        !matches!(self, Value::Nil | Value::Bool(false))
+        self.0 != Value::Nil.0 && self.0 != Value::Bool(false).0
     }
 
+    #[inline(always)]
     pub fn is_nil(&self) -> bool {
-        matches!(self, Value::Nil)
+        self.0 == Value::Nil.0
     }
 
     pub fn type_name(&self) -> &'static str {
-        match self {
-            Value::Nil => "nil",
-            Value::Bool(_) => "boolean",
-            Value::Int(_) | Value::Float(_) => "number",
-            Value::Str(_) => "string",
-            Value::Table(_) => "table",
-            Value::Lua(_) | Value::Native(_) => "function",
-            Value::Thread(_) => "thread",
-            Value::Userdata(_) | Value::LightUserdata(_) => "userdata",
+        match self.kind() {
+            Kind::Nil => "nil",
+            Kind::Bool(_) => "boolean",
+            Kind::Int(_) | Kind::Float(_) => "number",
+            Kind::Str(_) => "string",
+            Kind::Table(_) => "table",
+            Kind::Lua(_) | Kind::Native(_) => "function",
+            Kind::Thread(_) => "thread",
+            Kind::Userdata(_) | Kind::LightUserdata(_) => "userdata",
         }
     }
 
     pub fn identity(&self) -> usize {
-        match self {
-            Value::Table(table) => Rc::as_ptr(table) as *const u8 as usize,
-            Value::Lua(closure) => Rc::as_ptr(closure) as *const u8 as usize,
-            Value::Native(native) => Rc::as_ptr(native) as *const u8 as usize,
-            Value::Str(string) => Str::as_ptr(string) as usize,
-            Value::Thread(thread) => Rc::as_ptr(thread) as *const u8 as usize,
-            Value::Userdata(userdata) => userdata.data() as usize,
-            Value::LightUserdata(address) => *address,
+        match self.kind() {
+            Kind::Table(table) => Rc::as_ptr(&table) as *const u8 as usize,
+            Kind::Lua(closure) => Rc::as_ptr(&closure) as *const u8 as usize,
+            Kind::Native(native) => Rc::as_ptr(&native) as *const u8 as usize,
+            Kind::Str(string) => Str::as_ptr(&string) as usize,
+            Kind::Thread(thread) => Rc::as_ptr(&thread) as *const u8 as usize,
+            Kind::Userdata(userdata) => userdata.data() as usize,
+            Kind::LightUserdata(address) => address,
             _ => 0,
         }
     }
 
     pub fn raw_equals(&self, other: &Value) -> bool {
-        match (self, other) {
-            (Value::Nil, Value::Nil) => true,
-            (Value::Bool(left), Value::Bool(right)) => left == right,
-            (Value::Int(left), Value::Int(right)) => left == right,
-            (Value::Float(left), Value::Float(right)) => left == right,
-            (Value::Int(int), Value::Float(float)) | (Value::Float(float), Value::Int(int)) => {
-                float_equals_int(*float, *int)
+        if self.0 == other.0 {
+            return !self.is_float() || !f64::from_bits(self.0).is_nan();
+        }
+
+        match (self.kind(), other.kind()) {
+            (Kind::Int(left), Kind::Int(right)) => left == right,
+            (Kind::Float(left), Kind::Float(right)) => left == right,
+            (Kind::Int(int), Kind::Float(float)) | (Kind::Float(float), Kind::Int(int)) => {
+                float_equals_int(float, int)
             }
-            (Value::Str(left), Value::Str(right)) => left == right,
-            (Value::Table(left), Value::Table(right)) => Rc::ptr_eq(left, right),
-            (Value::Lua(left), Value::Lua(right)) => Rc::ptr_eq(left, right),
-            (Value::Native(left), Value::Native(right)) => Rc::ptr_eq(left, right),
-            (Value::Thread(left), Value::Thread(right)) => Rc::ptr_eq(left, right),
-            (Value::Userdata(left), Value::Userdata(right)) => Rc::ptr_eq(left, right),
-            (Value::LightUserdata(left), Value::LightUserdata(right)) => left == right,
+            (Kind::Str(left), Kind::Str(right)) => *left == *right,
             _ => false,
         }
     }
 
     pub fn to_number(&self) -> Option<Value> {
-        match self {
-            Value::Int(_) | Value::Float(_) => Some(self.clone()),
-            Value::Str(text) => parse_number(text),
+        match self.kind() {
+            Kind::Int(_) | Kind::Float(_) => Some(self.clone()),
+            Kind::Str(text) => parse_number(&text),
             _ => None,
         }
     }
 
     pub fn to_float(&self) -> Option<f64> {
-        match self.to_number()? {
-            Value::Int(int) => Some(int as f64),
-            Value::Float(float) => Some(float),
+        match self.to_number()?.kind() {
+            Kind::Int(int) => Some(int as f64),
+            Kind::Float(float) => Some(float),
             _ => None,
         }
     }
 
     pub fn to_integer(&self) -> Option<i64> {
-        match self.to_number()? {
-            Value::Int(int) => Some(int),
-            Value::Float(float) => float_to_int(float),
+        match self.to_number()?.kind() {
+            Kind::Int(int) => Some(int),
+            Kind::Float(float) => float_to_int(float),
             _ => None,
         }
     }
 
     pub fn as_bytes(&self) -> Option<Str> {
-        match self {
-            Value::Str(text) => Some(text.clone()),
-            Value::Int(_) | Value::Float(_) => Some(Str::from(number_text(self).as_bytes())),
+        match self.kind() {
+            Kind::Str(text) => Some((*text).clone()),
+            Kind::Int(_) | Kind::Float(_) => Some(Str::from(number_text(self).as_bytes())),
             _ => None,
         }
     }
@@ -364,9 +725,9 @@ fn trim_zeros(text: &str) -> String {
 }
 
 pub fn number_text(value: &Value) -> String {
-    match value {
-        Value::Int(int) => int.to_string(),
-        Value::Float(float) => format_float(*float),
+    match value.kind() {
+        Kind::Int(int) => int.to_string(),
+        Kind::Float(float) => format_float(float),
         _ => String::new(),
     }
 }

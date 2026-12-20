@@ -1,4 +1,4 @@
-use crate::text::Str;
+use crate::value::Kind;
 use std::cell::Cell;
 
 use hashbrown::HashTable;
@@ -74,8 +74,8 @@ pub fn hash_bytes(bytes: &[u8]) -> u64 {
 }
 
 fn normalized(key: &Value) -> Value {
-    match key {
-        Value::Float(float) => match float_to_int(*float) {
+    match key.kind() {
+        Kind::Float(float) => match float_to_int(float) {
             Some(int) => Value::Int(int),
             None => key.clone(),
         },
@@ -84,25 +84,23 @@ fn normalized(key: &Value) -> Value {
 }
 
 pub fn hash_key(key: &Value) -> Option<u64> {
-    Some(match key {
-        Value::Nil => return None,
-        Value::Bool(flag) => finish(BOOL_SEED + u64::from(*flag)),
-        Value::Int(int) => finish(*int as u64),
-        Value::Float(float) if float.is_nan() => return None,
-        Value::Float(float) => match float_to_int(*float) {
+    Some(match key.kind() {
+        Kind::Nil => return None,
+        Kind::Bool(flag) => finish(BOOL_SEED + u64::from(flag)),
+        Kind::Int(int) => finish(int as u64),
+        Kind::Float(float) if float.is_nan() => return None,
+        Kind::Float(float) => match float_to_int(float) {
             Some(int) => finish(int as u64),
             None => finish(float.to_bits() ^ FLOAT_SEED),
         },
-        Value::Str(text) => hash_bytes(text),
+        Kind::Str(text) => hash_bytes(&text),
         _ => finish(key.identity() as u64 ^ OBJECT_SEED),
     })
 }
 
 #[inline(always)]
 fn same_key(stored: &Value, key: &Value) -> bool {
-    if let (Value::Str(left), Value::Str(right)) = (stored, key)
-        && Str::ptr_eq(left, right)
-    {
+    if stored.same_str(key) {
         return true;
     }
     same_key_slowly(stored, key)
@@ -111,11 +109,11 @@ fn same_key(stored: &Value, key: &Value) -> bool {
 #[cold]
 #[inline(never)]
 fn same_key_slowly(stored: &Value, key: &Value) -> bool {
-    match (stored, key) {
-        (Value::Str(left), Value::Str(right)) => left[..] == right[..],
-        (Value::Int(left), Value::Int(right)) => left == right,
-        (Value::Float(left), Value::Float(right)) => left.to_bits() == right.to_bits(),
-        (Value::Bool(left), Value::Bool(right)) => left == right,
+    match (stored.kind(), key.kind()) {
+        (Kind::Str(left), Kind::Str(right)) => left[..] == right[..],
+        (Kind::Int(left), Kind::Int(right)) => left == right,
+        (Kind::Float(left), Kind::Float(right)) => left.to_bits() == right.to_bits(),
+        (Kind::Bool(left), Kind::Bool(right)) => left == right,
         _ => stored.identity() != 0 && stored.raw_equals(key),
     }
 }
@@ -195,13 +193,13 @@ impl Table {
     }
 
     pub fn get(&self, key: &Value) -> Value {
-        if let Value::Int(int) = key {
-            return self.get_int(*int);
+        if let Kind::Int(int) = key.kind() {
+            return self.get_int(int);
         }
 
         let key = normalized(key);
 
-        if let Value::Int(int) = key {
+        if let Kind::Int(int) = key.kind() {
             return self.get_int(int);
         }
 
@@ -322,7 +320,7 @@ impl Table {
     }
 
     #[inline(always)]
-    pub(crate) fn array_present(&self, index: i64) -> Option<(u8, std::mem::MaybeUninit<u64>)> {
+    pub(crate) fn array_present(&self, index: i64) -> Option<ManuallyDrop<Value>> {
         self.array.present((index as u64).wrapping_sub(1) as usize)
     }
 
@@ -380,13 +378,13 @@ impl Table {
     pub fn set(&mut self, key: Value, value: Value) -> Result<(), &'static str> {
         let key = normalized(&key);
 
-        match &key {
-            Value::Nil => return Err("index is nil"),
-            Value::Float(float) if float.is_nan() => return Err("index is NaN"),
+        match key.kind() {
+            Kind::Nil => return Err("index is nil"),
+            Kind::Float(float) if float.is_nan() => return Err("index is NaN"),
             _ => {}
         }
 
-        if let Value::Int(int) = key {
+        if let Kind::Int(int) = key.kind() {
             let length = self.array.len() as i64;
 
             if int >= 1 && int <= length {
@@ -529,10 +527,10 @@ impl Table {
         let mut start_array = 0;
         let mut start_entries = 0;
 
-        match &key {
-            Value::Nil => {}
-            Value::Int(int) if *int >= 1 && (*int as u64) <= self.array.len() as u64 => {
-                start_array = *int as usize;
+        match key.kind() {
+            Kind::Nil => {}
+            Kind::Int(int) if int >= 1 && (int as u64) <= self.array.len() as u64 => {
+                start_array = int as usize;
             }
             _ => {
                 let slot = hash_key(&key)

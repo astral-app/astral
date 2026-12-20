@@ -1,3 +1,4 @@
+use crate::value::Kind;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::{Rc, Weak};
@@ -87,10 +88,10 @@ impl Object {
 }
 
 fn value_address(value: &Value) -> Option<usize> {
-    match value {
-        Value::Table(table) => Some(Rc::as_ptr(table) as *const u8 as usize),
-        Value::Lua(closure) => Some(Rc::as_ptr(closure) as *const u8 as usize),
-        Value::Thread(thread) => Some(Rc::as_ptr(thread) as *const u8 as usize),
+    match value.kind() {
+        Kind::Table(table) => Some(Rc::as_ptr(&table) as *const u8 as usize),
+        Kind::Lua(closure) => Some(Rc::as_ptr(&closure) as *const u8 as usize),
+        Kind::Thread(thread) => Some(Rc::as_ptr(&thread) as *const u8 as usize),
         _ => None,
     }
 }
@@ -108,7 +109,8 @@ fn weakness(table: &Table) -> Weakness {
     let Ok(meta) = meta.try_borrow() else {
         return Weakness::default();
     };
-    let Value::Str(mode) = meta.get_str("__mode") else {
+    let mode = meta.get_str("__mode");
+    let Kind::Str(mode) = mode.kind() else {
         return Weakness::default();
     };
 
@@ -319,7 +321,7 @@ impl Vm {
                 .as_ref()
                 .map(|meta| meta.borrow().get_str("__gc"))
                 .unwrap_or_default();
-            if matches!(handler, Value::Lua(_) | Value::Native(_)) {
+            if matches!(handler.kind(), Kind::Lua(_) | Kind::Native(_)) {
                 let _ = self.call(handler, vec![Value::Table(table)]);
             }
         }

@@ -1,4 +1,5 @@
 use crate::text::Str;
+use crate::value::Kind;
 
 use crate::base::{argument, bad_argument, check_bytes, check_integer, expected, optional_integer};
 use crate::pattern::{Capture, Matcher, has_specials};
@@ -41,16 +42,22 @@ fn sub(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
 }
 
 fn quick_text(vm: &Vm, base: usize, count: usize, index: usize) -> Option<Str> {
-    match vm.quick_argument(base, count, index) {
-        Some(Value::Str(text)) => Some(text.clone()),
+    match (vm.quick_argument(base, count, index))
+        .as_ref()
+        .map(|value| value.kind())
+    {
+        Some(Kind::Str(text)) => Some(text.clone()),
         _ => None,
     }
 }
 
 fn quick_integer(vm: &Vm, base: usize, count: usize, index: usize, default: i64) -> Option<i64> {
-    match vm.quick_argument(base, count, index) {
-        None | Some(Value::Nil) => Some(default),
-        Some(Value::Int(int)) => Some(*int),
+    match (vm.quick_argument(base, count, index))
+        .as_ref()
+        .map(|value| value.kind())
+    {
+        None | Some(Kind::Nil) => Some(default),
+        Some(Kind::Int(int)) => Some(int),
         _ => None,
     }
 }
@@ -77,7 +84,10 @@ fn sub_quick(vm: &mut Vm, base: usize, count: usize) -> Result<usize, Error> {
 }
 
 fn len_quick(vm: &mut Vm, base: usize, count: usize) -> Result<usize, Error> {
-    let Some(Value::Str(text)) = vm.quick_argument(base, count, 0) else {
+    let Some(Kind::Str(text)) = (vm.quick_argument(base, count, 0))
+        .as_ref()
+        .map(|value| value.kind())
+    else {
         return Ok(FALLBACK);
     };
     let length = text.len() as i64;
@@ -89,8 +99,8 @@ fn rep_quick(vm: &mut Vm, base: usize, count: usize) -> Result<usize, Error> {
     let (Some(text), Some(times)) = (
         quick_text(vm, base, count, 0),
         vm.quick_argument(base, count, 1)
-            .and_then(|value| match value {
-                Value::Int(int) => Some(*int),
+            .and_then(|value| match value.kind() {
+                Kind::Int(int) => Some(int),
                 _ => None,
             }),
     ) else {
@@ -138,8 +148,8 @@ fn char(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
 fn rep(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let text = check_bytes(&arguments, 0, "rep")?;
     let count = check_integer(&arguments, 1, "rep")?;
-    let separator = match arguments.get(2) {
-        None | Some(Value::Nil) => None,
+    let separator = match arguments.get(2).filter(|value| !value.is_nil()) {
+        None => None,
         _ => Some(check_bytes(&arguments, 2, "rep")?),
     };
     let separator = separator.as_deref().unwrap_or_default();
@@ -338,8 +348,8 @@ fn add_replacement(
         |capture| capture_value(source, *capture),
     );
 
-    let value = match replacement {
-        Value::Str(template) => {
+    let value = match replacement.kind() {
+        Kind::Str(template) => {
             let mut index = 0;
             while index < template.len() {
                 let byte = template[index];
@@ -375,12 +385,12 @@ fn add_replacement(
             }
             return Ok(());
         }
-        Value::Int(_) | Value::Float(_) => {
+        Kind::Int(_) | Kind::Float(_) => {
             out.extend_from_slice(number_text(replacement).as_bytes());
             return Ok(());
         }
-        Value::Table(_) => vm.index(replacement, &first)?,
-        Value::Lua(_) | Value::Native(_) => {
+        Kind::Table(_) => vm.index(replacement, &first)?,
+        Kind::Lua(_) | Kind::Native(_) => {
             let arguments = if captures.is_empty() {
                 vec![Value::bytes(whole)]
             } else {
@@ -401,14 +411,14 @@ fn add_replacement(
         }
     };
 
-    match value {
-        Value::Nil | Value::Bool(false) => out.extend_from_slice(whole),
-        other => match other.as_bytes() {
+    match value.kind() {
+        Kind::Nil | Kind::Bool(false) => out.extend_from_slice(whole),
+        _ => match value.as_bytes() {
             Some(bytes) => out.extend_from_slice(&bytes),
             None => {
                 return Err(Error::message(format!(
                     "invalid replacement value (a {})",
-                    other.type_name()
+                    value.type_name()
                 )));
             }
         },
@@ -423,13 +433,13 @@ fn gsub(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let replacement = argument(&arguments, 2);
 
     if !matches!(
-        replacement,
-        Value::Str(_)
-            | Value::Int(_)
-            | Value::Float(_)
-            | Value::Table(_)
-            | Value::Lua(_)
-            | Value::Native(_)
+        replacement.kind(),
+        Kind::Str(_)
+            | Kind::Int(_)
+            | Kind::Float(_)
+            | Kind::Table(_)
+            | Kind::Lua(_)
+            | Kind::Native(_)
     ) {
         return Err(expected(&arguments, 2, "gsub", "string/function/table"));
     }
@@ -747,13 +757,13 @@ fn format(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
             }
             b'q' => {
                 let value = &arguments[next];
-                match value {
-                    Value::Str(text) => quote(text),
-                    Value::Int(int) if *int == i64::MIN => "0x8000000000000000".to_owned(),
-                    Value::Int(int) => int.to_string(),
-                    Value::Float(float) => {
+                match value.kind() {
+                    Kind::Str(text) => quote(&text),
+                    Kind::Int(int) if int == i64::MIN => "0x8000000000000000".to_owned(),
+                    Kind::Int(int) => int.to_string(),
+                    Kind::Float(float) => {
                         if float.is_infinite() {
-                            if *float > 0.0 {
+                            if float > 0.0 {
                                 "1e9999".to_owned()
                             } else {
                                 "-1e9999".to_owned()
@@ -761,10 +771,10 @@ fn format(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
                         } else if float.is_nan() {
                             "(0/0)".to_owned()
                         } else {
-                            format_hex_float(*float)
+                            format_hex_float(float)
                         }
                     }
-                    Value::Nil | Value::Bool(_) => crate::vm::display(value),
+                    Kind::Nil | Kind::Bool(_) => crate::vm::display(value),
                     _ => return Err(bad_argument(next, "format", "value has no literal form")),
                 }
             }

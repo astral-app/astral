@@ -1,4 +1,5 @@
 use crate::text::Str;
+use crate::value::Kind;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -166,8 +167,8 @@ impl Vm {
         self.resumers.push(resumer.clone());
         let body = coroutine.borrow_mut().body.take();
 
-        let outcome = match body {
-            Some(Value::Lua(closure)) => {
+        let outcome = match body.map(Value::into_lua) {
+            Some(Ok(closure)) => {
                 let count = arguments.len();
                 let pushed = self.ensure_stack(count + 1).and_then(|()| {
                     for (offset, argument) in arguments.into_iter().enumerate() {
@@ -178,7 +179,7 @@ impl Vm {
                 });
                 pushed.and_then(|()| self.execute(0, true))
             }
-            Some(other) => self.call(other, arguments),
+            Some(Err(other)) => self.call(other, arguments),
             None => match self.pending.take() {
                 Some((destination, wanted)) => self
                     .place_results(arguments, destination, wanted)
@@ -484,8 +485,8 @@ impl Vm {
         let mut interner = crate::load::Interner::default();
 
         for (key, _) in [&index_key, &newindex_key, &len_key] {
-            if let Value::Str(name) = key {
-                interner.adopt(name);
+            if let Kind::Str(name) = key.kind() {
+                interner.adopt(&name);
             }
         }
 
@@ -586,10 +587,10 @@ impl Vm {
     }
 
     pub fn metatable(&self, value: &Value) -> Option<TableRef> {
-        match value {
-            Value::Table(table) => table.borrow().meta.clone(),
-            Value::Str(_) => self.string_meta.clone(),
-            Value::Userdata(userdata) => userdata.meta.borrow().clone(),
+        match value.kind() {
+            Kind::Table(table) => table.borrow().meta.clone(),
+            Kind::Str(_) => self.string_meta.clone(),
+            Kind::Userdata(userdata) => userdata.meta.borrow().clone(),
             _ => None,
         }
     }
@@ -621,9 +622,7 @@ impl Vm {
     }
 
     pub(crate) fn int_index_fast(&self, object: &Value, index: i64) -> Option<Value> {
-        let Value::Table(table) = object else {
-            return None;
-        };
+        let table = object.table()?;
 
         let table = table.borrow();
         let value = table.get_int(index);
@@ -651,9 +650,7 @@ impl Vm {
         hint: &Cell<u32>,
         method: bool,
     ) -> Option<Value> {
-        let Value::Table(table) = object else {
-            return None;
-        };
+        let table = object.table()?;
 
         let table = unsafe { table.try_borrow_unguarded() }.ok()?;
 
@@ -668,10 +665,13 @@ impl Vm {
         let meta = unsafe { meta.try_borrow_unguarded() }.ok()?;
         let (index_name, index_hash) = &self.index_key;
 
-        match meta.find_hashed(index_name, *index_hash) {
+        match (meta.find_hashed(index_name, *index_hash))
+            .as_ref()
+            .map(|value| value.kind())
+        {
             None if method => None,
             None => Some(Value::Nil),
-            Some(Value::Table(fallback)) => {
+            Some(Kind::Table(fallback)) => {
                 let fallback = unsafe { fallback.try_borrow_unguarded() }.ok()?;
 
                 match fallback.find_hinted(key, hash, hint) {
@@ -692,7 +692,7 @@ impl Vm {
         hint: &Cell<u32>,
         value: Value,
     ) -> Option<Value> {
-        let Value::Table(table) = object else {
+        let Some(table) = object.table() else {
             return Some(value);
         };
 
@@ -741,47 +741,43 @@ impl Vm {
         mut arguments: Vec<Value>,
     ) -> Result<Vec<Value>, Error> {
         for _ in 0..100 {
-            match function {
-                Value::Native(native) => {
-                    let saved = std::mem::replace(&mut self.called_from_native, true);
-                    let result = (native.call)(self, arguments);
-                    self.called_from_native = saved;
-                    return result;
-                }
-                Value::Lua(closure) => {
-                    let stop = self.frames.len();
-                    let at = self.top.max(
-                        self.frames
-                            .last()
-                            .map_or(0, |frame| frame.base + frame.closure.proto.max_stack),
-                    );
-                    self.ensure_stack(at + arguments.len() + 1)?;
-                    let count = arguments.len();
-
-                    for (offset, argument) in arguments.into_iter().enumerate() {
-                        self.stack[at + offset] = argument;
-                    }
-
-                    self.push_frame(closure, at, count, at, -1, Catch::None)?;
-                    let saved_top = self.top;
-                    let result = self.execute(stop, false);
-                    self.top = saved_top;
-                    return result;
-                }
-                other => {
-                    let handler = self.metamethod(&other, Event::Call);
-
-                    if handler.is_nil() {
-                        return Err(self.runtime_error(&format!(
-                            "attempt to call a {} value",
-                            other.type_name()
-                        )));
-                    }
-
-                    arguments.insert(0, other);
-                    function = handler;
-                }
+            if let Kind::Native(native) = function.kind() {
+                let saved = std::mem::replace(&mut self.called_from_native, true);
+                let result = (native.call)(self, arguments);
+                self.called_from_native = saved;
+                return result;
             }
+
+            if let Kind::Lua(closure) = function.kind() {
+                let closure = (*closure).clone();
+                let stop = self.frames.len();
+                let at = self.top.max(
+                    self.frames
+                        .last()
+                        .map_or(0, |frame| frame.base + frame.closure.proto.max_stack),
+                );
+                self.ensure_stack(at + arguments.len() + 1)?;
+                let count = arguments.len();
+
+                for (offset, argument) in arguments.into_iter().enumerate() {
+                    self.stack[at + offset] = argument;
+                }
+
+                self.push_frame(closure, at, count, at, -1, Catch::None)?;
+                let saved_top = self.top;
+                let result = self.execute(stop, false);
+                self.top = saved_top;
+                return result;
+            }
+
+            let handler = self.metamethod(&function, Event::Call);
+
+            if handler.is_nil() {
+                return Err(self
+                    .runtime_error(&format!("attempt to call a {} value", function.type_name())));
+            }
+
+            arguments.insert(0, std::mem::replace(&mut function, handler));
         }
 
         Err(self.runtime_error("'__call' chain too long; possible loop"))
@@ -1169,7 +1165,7 @@ impl Vm {
         self.close_upvalues(level);
 
         match pending_error {
-            Some(value) if !matches!(&value, Value::Nil) => Err(Error::Runtime(value)),
+            Some(value) if !value.is_nil() => Err(Error::Runtime(value)),
             _ => Ok(()),
         }
     }
@@ -1182,8 +1178,8 @@ impl Vm {
         let mut current = object.clone();
 
         for _ in 0..2000 {
-            let handler = match &current {
-                Value::Table(table) => {
+            let handler = match current.kind() {
+                Kind::Table(table) => {
                     let table = table.borrow();
                     let value = table.get(key);
 
@@ -1204,14 +1200,14 @@ impl Vm {
                         handler
                     }
                 }
-                Value::Str(text) => {
-                    if let Value::Int(position) = key {
+                Kind::Str(text) => {
+                    if let Kind::Int(position) = key.kind() {
                         let length = text.len() as i64;
 
-                        let position = if *position < 0 {
+                        let position = if position < 0 {
                             position + length + 1
                         } else {
-                            *position
+                            position
                         };
 
                         if position < 1 || position > length {
@@ -1255,7 +1251,7 @@ impl Vm {
                 return Ok(Value::Nil);
             }
 
-            if matches!(handler, Value::Lua(_) | Value::Native(_)) {
+            if matches!(handler.kind(), Kind::Lua(_) | Kind::Native(_)) {
                 let mut results = self.call(handler, vec![current, key.clone()])?;
                 return Ok(if results.is_empty() {
                     Value::Nil
@@ -1274,13 +1270,13 @@ impl Vm {
         let mut current = object.clone();
 
         for _ in 0..2000 {
-            let handler = match &current {
-                Value::Table(table) => {
+            let handler = match current.kind() {
+                Kind::Table(table) => {
                     let mut table = table.borrow_mut();
                     let existing = table.get(&key);
 
-                    let handler = match (&existing, &table.meta) {
-                        (Value::Nil, Some(meta)) => meta.borrow().get_str("__newindex"),
+                    let handler = match &table.meta {
+                        Some(meta) if existing.is_nil() => meta.borrow().get_str("__newindex"),
                         _ => Value::Nil,
                     };
 
@@ -1304,7 +1300,7 @@ impl Vm {
                 }
             };
 
-            if matches!(handler, Value::Lua(_) | Value::Native(_)) {
+            if matches!(handler.kind(), Kind::Lua(_) | Kind::Native(_)) {
                 self.call(handler, vec![current, key, value])?;
                 return Ok(());
             }
@@ -1320,7 +1316,7 @@ impl Vm {
             return Ok(true);
         }
 
-        let (Value::Table(_), Value::Table(_)) = (left, right) else {
+        let (Kind::Table(_), Kind::Table(_)) = (left.kind(), right.kind()) else {
             return Ok(false);
         };
 
@@ -1343,8 +1339,8 @@ impl Vm {
             return Ok(result);
         }
 
-        if let (Value::Str(a), Value::Str(b)) = (left, right) {
-            return Ok(a < b);
+        if let (Kind::Str(a), Kind::Str(b)) = (left.kind(), right.kind()) {
+            return Ok(*a < *b);
         }
 
         self.compare_with(left, right, Event::Lt)
@@ -1355,8 +1351,8 @@ impl Vm {
             return Ok(result);
         }
 
-        if let (Value::Str(a), Value::Str(b)) = (left, right) {
-            return Ok(a <= b);
+        if let (Kind::Str(a), Kind::Str(b)) = (left.kind(), right.kind()) {
+            return Ok(*a <= *b);
         }
 
         self.compare_with(left, right, Event::Le)
@@ -1384,9 +1380,9 @@ impl Vm {
 
     #[inline(always)]
     pub(crate) fn length_fast(&self, value: &Value) -> Option<i64> {
-        match value {
-            Value::Str(text) => Some(text.len() as i64),
-            Value::Table(table) => {
+        match value.kind() {
+            Kind::Str(text) => Some(text.len() as i64),
+            Kind::Table(table) => {
                 let table = unsafe { table.try_borrow_unguarded() }.ok()?;
                 let plain = match &table.meta {
                     None => true,
@@ -1403,7 +1399,7 @@ impl Vm {
     }
 
     pub fn length(&mut self, value: &Value) -> Result<Value, Error> {
-        if let Value::Str(text) = value {
+        if let Kind::Str(text) = value.kind() {
             return Ok(Value::Int(text.len() as i64));
         }
 
@@ -1418,8 +1414,8 @@ impl Vm {
             });
         }
 
-        match value {
-            Value::Table(table) => Ok(Value::Int(table.borrow().length())),
+        match value.kind() {
+            Kind::Table(table) => Ok(Value::Int(table.borrow().length())),
             _ => Err(Error::message(format!(
                 "attempt to get length of a {} value",
                 value.type_name()
@@ -1440,7 +1436,7 @@ impl Vm {
         let coerced = (left.to_number(), right.to_number());
 
         if let (Some(a), Some(b)) = &coerced
-            && let (Value::Str(_), _) | (_, Value::Str(_)) = (left, right)
+            && let (Kind::Str(_), _) | (_, Kind::Str(_)) = (left.kind(), right.kind())
             && let Some(result) = arith(event, a, b)?
         {
             return Ok(result);
@@ -1448,12 +1444,12 @@ impl Vm {
 
         let mut handler = self.metamethod(left, event);
         let string_involved = !event.is_bitwise()
-            && (matches!(left, Value::Str(_)) || matches!(right, Value::Str(_)));
+            && (matches!(left.kind(), Kind::Str(_)) || matches!(right.kind(), Kind::Str(_)));
 
         if handler.is_nil() && string_involved {
             let right_handler = self.metamethod(right, event);
 
-            if matches!(right, Value::Str(_)) || right_handler.is_nil() {
+            if matches!(right.kind(), Kind::Str(_)) || right_handler.is_nil() {
                 let operation = &event.name()[2..];
                 return Err(Error::message(format!(
                     "attempt to {operation} a '{}' with a '{}'",
@@ -1552,7 +1548,7 @@ impl Vm {
     }
 
     pub fn tostring(&mut self, value: &Value) -> Result<Value, Error> {
-        if let Value::Str(_) = value {
+        if let Kind::Str(_) = value.kind() {
             return Ok(value.clone());
         }
 
@@ -1570,15 +1566,15 @@ impl Vm {
                     results.swap_remove(0)
                 };
 
-                return match result {
-                    Value::Str(_) => Ok(result),
-                    Value::Int(_) | Value::Float(_) => Ok(Value::str(&number_text(&result))),
+                return match result.kind() {
+                    Kind::Str(_) => Ok(result),
+                    Kind::Int(_) | Kind::Float(_) => Ok(Value::str(&number_text(&result))),
                     _ => Err(Error::message("'__tostring' must return a string")),
                 };
             }
 
-            if let Value::Str(name) = meta.borrow().get_str("__name")
-                && let Value::Table(_) = value
+            if let Kind::Str(name) = meta.borrow().get_str("__name").kind()
+                && let Kind::Table(_) = value.kind()
             {
                 return Ok(Value::str(&format!(
                     "{}: 0x{:x}",
@@ -1970,8 +1966,8 @@ impl Vm {
                         let table = self.upvalue_get(&closure.upvalues[arg_b(instruction)]);
                         let key = &constants[arg_c(instruction)];
 
-                        let value = match &table {
-                            Value::Table(t) => {
+                        let value = match table.kind() {
+                            Kind::Table(t) => {
                                 let fast = t.borrow().get_hinted(
                                     key,
                                     hashes[arg_c(instruction)],
@@ -2007,8 +2003,8 @@ impl Vm {
 
                         let int_key = match op {
                             OP_GETI => Some(arg_c(instruction) as i64),
-                            OP_GETTABLE => match self.stack[base + arg_c(instruction)] {
-                                Value::Int(index) => Some(index),
+                            OP_GETTABLE => match (self.stack[base + arg_c(instruction)]).kind() {
+                                Kind::Int(index) => Some(index),
                                 _ => None,
                             },
                             _ => None,
@@ -2053,8 +2049,8 @@ impl Vm {
                             self.stack[ra + 1].store(object.clone());
                         }
 
-                        let fast = match &object {
-                            Value::Table(t) => {
+                        let fast = match object.kind() {
+                            Kind::Table(t) => {
                                 let t = t.borrow();
                                 let value = t.get(&key);
 
@@ -2080,7 +2076,7 @@ impl Vm {
                                     Ok(value) => value,
                                     Err(Error::Native(message))
                                         if message.starts_with("attempt to index")
-                                            && !matches!(object, Value::Table(_)) =>
+                                            && !matches!(object.kind(), Kind::Table(_)) =>
                                     {
                                         let suffix = self.describe(b);
                                         fail!(format!(
@@ -2133,7 +2129,7 @@ impl Vm {
 
                         let value = self.rk(instruction, base, constants);
 
-                        if let Value::Table(t) = &object
+                        if let Kind::Table(t) = object.kind()
                             && (self.raw_settable(&t.borrow()) || !t.borrow().get(&key).is_nil())
                         {
                             let result = t.borrow_mut().set(key, value);
@@ -2151,7 +2147,7 @@ impl Vm {
                             Ok(()) => {}
                             Err(Error::Native(message))
                                 if message.starts_with("attempt to index")
-                                    && !matches!(object, Value::Table(_)) =>
+                                    && !matches!(object.kind(), Kind::Table(_)) =>
                             {
                                 let suffix = self.describe(a);
                                 fail!(format!(
@@ -2188,9 +2184,9 @@ impl Vm {
                         let left = &self.stack[base + arg_b(instruction)];
                         let immediate = arg_sc(instruction);
 
-                        let result = match left {
-                            Value::Int(int) => Some(Value::Int(int.wrapping_add(immediate))),
-                            Value::Float(float) => Some(Value::Float(float + immediate as f64)),
+                        let result = match left.kind() {
+                            Kind::Int(int) => Some(Value::Int(int.wrapping_add(immediate))),
+                            Kind::Float(float) => Some(Value::Float(float + immediate as f64)),
                             _ => None,
                         };
 
@@ -2242,13 +2238,13 @@ impl Vm {
                         let left = &self.stack[base + arg_b(instruction)];
                         let immediate = arg_sc(instruction);
 
-                        let result = match left {
-                            Value::Int(int) => Some(if opcode(instruction) == OP_SHRI {
-                                shift_left(*int, immediate.wrapping_neg())
+                        let result = match left.kind() {
+                            Kind::Int(int) => Some(if opcode(instruction) == OP_SHRI {
+                                shift_left(int, immediate.wrapping_neg())
                             } else {
-                                shift_left(immediate, *int)
+                                shift_left(immediate, int)
                             }),
-                            Value::Float(float) => float_to_int(*float).map(|int| {
+                            Kind::Float(float) => float_to_int(float).map(|int| {
                                 if opcode(instruction) == OP_SHRI {
                                     shift_left(int, immediate.wrapping_neg())
                                 } else {
@@ -2361,9 +2357,9 @@ impl Vm {
                     OP_UNM => {
                         let value = self.stack[base + arg_b(instruction)].clone();
 
-                        self.stack[ra] = match value {
-                            Value::Int(int) => Value::Int(int.wrapping_neg()),
-                            Value::Float(float) => Value::Float(-float),
+                        self.stack[ra] = match value.kind() {
+                            Kind::Int(int) => Value::Int(int.wrapping_neg()),
+                            Kind::Float(float) => Value::Float(-float),
                             _ => {
                                 self.sync_pc(pc);
 
@@ -2385,7 +2381,7 @@ impl Vm {
 
                         self.stack[ra] = match value
                             .to_integer()
-                            .filter(|_| !matches!(value, Value::Str(_)))
+                            .filter(|_| !matches!(value.kind(), Kind::Str(_)))
                         {
                             Some(int) => Value::Int(!int),
                             None => attempt!(self.arithmetic(Event::Bnot, &value, &value)),
@@ -2443,7 +2439,7 @@ impl Vm {
                     OP_TBC => {
                         let value = &self.stack[ra];
 
-                        if !matches!(value, Value::Nil | Value::Bool(false)) {
+                        if !matches!(value.kind(), Kind::Nil | Kind::Bool(false)) {
                             if self.metamethod(value, Event::Close).is_nil() {
                                 let name = proto
                                     .local_name(a, pc - 1)
@@ -2506,7 +2502,7 @@ impl Vm {
                         }
                     }
                     OP_EQI | OP_LTI | OP_LEI | OP_GTI | OP_GEI => {
-                        if let Value::Int(left) = self.stack[ra] {
+                        if let Kind::Int(left) = self.stack[ra].kind() {
                             let right = arg_sb(instruction);
 
                             let result = match opcode(instruction) {
@@ -2570,7 +2566,7 @@ impl Vm {
                         let mut count = count;
 
                         for _ in 0..100 {
-                            if matches!(function, Value::Lua(_) | Value::Native(_)) {
+                            if matches!(function.kind(), Kind::Lua(_) | Kind::Native(_)) {
                                 break;
                             }
 
@@ -2596,7 +2592,7 @@ impl Vm {
                             function = handler;
                         }
 
-                        if let Value::Native(native) = &function {
+                        if let Kind::Native(native) = function.kind() {
                             let is_pcall =
                                 self.pcall.as_ref().is_some_and(|p| p.raw_equals(&function));
                             let is_xpcall = self
@@ -2613,7 +2609,7 @@ impl Vm {
                                     (Catch::Protected, ra + 2, 1)
                                 };
 
-                                if let Value::Lua(target_closure) = &target {
+                                if let Kind::Lua(target_closure) = target.kind() {
                                     let arguments = count - skip;
                                     let new_base = ra + 1;
 
@@ -2685,7 +2681,7 @@ impl Vm {
                             continue;
                         }
 
-                        let Value::Lua(callee) = function else {
+                        let Ok(callee) = function.into_lua() else {
                             fail!("attempt to call a non-function value");
                         };
 
@@ -2735,13 +2731,13 @@ impl Vm {
                         continue 'frame;
                     }
                     OP_FORLOOP => {
-                        if let Value::Int(step) = self.stack[ra + 1] {
-                            let Value::Int(count) = self.stack[ra] else {
+                        if let Some(step) = self.stack[ra + 1].int() {
+                            let Some(count) = self.stack[ra].int() else {
                                 unreachable!()
                             };
 
                             if count as u64 > 0 {
-                                let Value::Int(index) = self.stack[ra + 2] else {
+                                let Some(index) = self.stack[ra + 2].int() else {
                                     unreachable!()
                                 };
 
@@ -2750,18 +2746,20 @@ impl Vm {
                                 pc -= arg_bx(instruction);
                             }
                         } else {
-                            let (Value::Float(limit), Value::Float(step), Value::Float(index)) =
-                                (&self.stack[ra], &self.stack[ra + 1], &self.stack[ra + 2])
-                            else {
+                            let (Kind::Float(limit), Kind::Float(step), Kind::Float(index)) = (
+                                self.stack[ra].kind(),
+                                (self.stack[ra + 1]).kind(),
+                                (self.stack[ra + 2]).kind(),
+                            ) else {
                                 unreachable!()
                             };
 
                             let next = index + step;
 
-                            let continues = if *step > 0.0 {
-                                next <= *limit
+                            let continues = if step > 0.0 {
+                                next <= limit
                             } else {
-                                *limit <= next
+                                limit <= next
                             };
 
                             if continues {
@@ -2783,7 +2781,7 @@ impl Vm {
                         }
                     }
                     OP_TFORPREP => {
-                        if let Value::Table(table) = &self.stack[ra] {
+                        if let Kind::Table(table) = self.stack[ra].kind() {
                             let callable = table
                                 .borrow()
                                 .meta
@@ -2799,7 +2797,7 @@ impl Vm {
                         self.stack.swap(ra + 2, ra + 3);
                         let closing = &self.stack[ra + 2];
 
-                        if !matches!(closing, Value::Nil | Value::Bool(false)) {
+                        if !matches!(closing.kind(), Kind::Nil | Kind::Bool(false)) {
                             if self.metamethod(closing, Event::Close).is_nil() {
                                 fail!("variable '(for state)' got a non-closable value");
                             }
@@ -2819,13 +2817,13 @@ impl Vm {
                         self.stack[ra + 3].store(Value::Nil);
                         self.sync_pc(pc);
 
-                        match function {
-                            Value::Lua(callee) => {
+                        match function.into_lua() {
+                            Ok(callee) => {
                                 self.push_frame(callee, ra + 4, 2, ra + 3, wanted, Catch::None)?;
                                 continue 'frame;
                             }
-                            other => {
-                                if let Value::Native(native) = &other
+                            Err(other) => {
+                                if let Kind::Native(native) = other.kind()
                                     && let Some(quick) = &native.quick
                                     && self.call_quick(quick, ra + 4, 2, ra + 3, wanted)
                                 {
@@ -2835,8 +2833,8 @@ impl Vm {
                                 let arguments =
                                     vec![self.stack[ra + 4].clone(), self.stack[ra + 5].clone()];
 
-                                let results = match other {
-                                    Value::Native(native) => {
+                                let results = match other.kind() {
+                                    Kind::Native(native) => {
                                         self.native_depth += 1;
                                         let outcome = (native.call)(self, arguments);
                                         self.native_depth -= 1;
@@ -2849,7 +2847,7 @@ impl Vm {
                                             outcome => attempt!(outcome),
                                         }
                                     }
-                                    other => {
+                                    _ => {
                                         if self.metamethod(&other, Event::Call).is_nil() {
                                             fail!(format!(
                                                 "attempt to call a {} value",
@@ -2857,7 +2855,7 @@ impl Vm {
                                             ));
                                         }
 
-                                        attempt!(self.call(other, arguments))
+                                        attempt!(self.call(other.clone(), arguments))
                                     }
                                 };
 
@@ -2883,7 +2881,7 @@ impl Vm {
                             pc += 1;
                         }
 
-                        let Value::Table(table) = &self.stack[ra] else {
+                        let Some(table) = self.stack[ra].table() else {
                             unreachable!()
                         };
 
@@ -2926,13 +2924,13 @@ impl Vm {
                         let wanted = arg_c(instruction) as i32 - 1;
 
                         let values: Vec<Value> = if arg_k(instruction) {
-                            let Value::Table(table) = self.stack[base + arg_b(instruction)].clone()
-                            else {
+                            let packed = self.stack[base + arg_b(instruction)].clone();
+                            let Some(table) = packed.table() else {
                                 fail!("vararg table has no proper 'n'");
                             };
 
-                            let count = match table.borrow().get_str("n") {
-                                Value::Int(n) if (0..=i64::from(i32::MAX / 2)).contains(&n) => n,
+                            let count = match table.borrow().get_str("n").kind() {
+                                Kind::Int(n) if (0..=i64::from(i32::MAX / 2)).contains(&n) => n,
                                 _ => fail!("vararg table has no proper 'n'"),
                             };
 
@@ -2960,17 +2958,18 @@ impl Vm {
                         let key = &self.stack[base + arg_c(instruction)];
                         let varargs = self.frames.last().expect("frame").varargs();
 
-                        let value = match key {
-                            Value::Str(text) if &**text == b"n" => Value::Int(varargs.len() as i64),
-                            key => match key.to_integer().filter(|_| !matches!(key, Value::Str(_)))
-                            {
-                                Some(index)
-                                    if index >= 1 && (index as u64) <= varargs.len() as u64 =>
-                                {
-                                    varargs[index as usize - 1].clone()
+                        let value = match key.kind() {
+                            Kind::Str(text) if &**text == b"n" => Value::Int(varargs.len() as i64),
+                            key => {
+                                match key.to_integer().filter(|_| !matches!(key, Kind::Str(_))) {
+                                    Some(index)
+                                        if index >= 1 && (index as u64) <= varargs.len() as u64 =>
+                                    {
+                                        varargs[index as usize - 1].clone()
+                                    }
+                                    _ => Value::Nil,
                                 }
-                                _ => Value::Nil,
-                            },
+                            }
                         };
 
                         self.stack[ra].store(value);
@@ -2980,9 +2979,12 @@ impl Vm {
                             let index = arg_bx(instruction);
 
                             let name =
-                                match index.checked_sub(1).and_then(|index| constants.get(index)) {
-                                    Some(Value::Str(name)) => {
-                                        String::from_utf8_lossy(name).into_owned()
+                                match (index.checked_sub(1).and_then(|index| constants.get(index)))
+                                    .as_ref()
+                                    .map(|value| value.kind())
+                                {
+                                    Some(Kind::Str(name)) => {
+                                        String::from_utf8_lossy(&name).into_owned()
                                     }
                                     _ => "?".to_owned(),
                                 };
@@ -2996,14 +2998,14 @@ impl Vm {
                         let needle = self.stack[ra].clone();
                         let haystack = self.stack[base + arg_b(instruction)].clone();
 
-                        let found = match (&needle, &haystack) {
-                            (Value::Str(needle), Value::Str(haystack)) => {
+                        let found = match (needle.kind(), haystack.kind()) {
+                            (Kind::Str(needle), Kind::Str(haystack)) => {
                                 needle.is_empty()
                                     || haystack
                                         .windows(needle.len())
                                         .any(|window| window == &needle[..])
                             }
-                            (_, Value::Table(table)) => {
+                            (_, Kind::Table(table)) => {
                                 let values: Vec<Value> = table.borrow().values().collect();
                                 let mut found = false;
 
@@ -3016,7 +3018,7 @@ impl Vm {
 
                                 found
                             }
-                            (Value::Str(_), other) => fail!(format!(
+                            (Kind::Str(_), other) => fail!(format!(
                                 "expected second 'in' operand to be table or string, got {}",
                                 other.type_name()
                             )),
@@ -3182,9 +3184,9 @@ fn concat_plain(values: &[Value]) -> Option<Value> {
     let mut total = 0usize;
 
     for value in values {
-        total += match value {
-            Value::Str(text) => text.len(),
-            Value::Int(int) => integer_digits(*int, &mut digits).len(),
+        total += match value.kind() {
+            Kind::Str(text) => text.len(),
+            Kind::Int(int) => integer_digits(int, &mut digits).len(),
             _ => return None,
         };
     }
@@ -3193,10 +3195,10 @@ fn concat_plain(values: &[Value]) -> Option<Value> {
         let mut at = 0;
 
         for value in values {
-            let piece = match value {
-                Value::Str(text) => &text[..],
-                Value::Int(int) => integer_digits(*int, &mut digits),
-                _ => &[],
+            let piece = match (value.str_bytes(), value.int()) {
+                (Some(text), _) => text,
+                (None, Some(int)) => integer_digits(int, &mut digits),
+                (None, None) => &[],
             };
 
             for (slot, byte) in buffer[at..at + piece.len()].iter_mut().zip(piece) {
@@ -3211,25 +3213,25 @@ fn concat_plain(values: &[Value]) -> Option<Value> {
 }
 
 fn concat_bytes(value: &Value) -> Option<Str> {
-    match value {
-        Value::Str(text) => Some(text.clone()),
-        Value::Int(_) | Value::Float(_) => Some(Str::from(number_text(value).as_bytes())),
+    match value.kind() {
+        Kind::Str(text) => Some(text.clone()),
+        Kind::Int(_) | Kind::Float(_) => Some(Str::from(number_text(value).as_bytes())),
         _ => None,
     }
 }
 
 pub fn display(value: &Value) -> String {
-    match value {
-        Value::Nil => "nil".to_owned(),
-        Value::Bool(flag) => flag.to_string(),
-        Value::Int(int) => int.to_string(),
-        Value::Float(float) => format_float(*float),
-        Value::Str(text) => String::from_utf8_lossy(text).into_owned(),
-        Value::Table(_) => format!("table: 0x{:x}", value.identity()),
-        Value::Lua(_) => format!("function: 0x{:x}", value.identity()),
-        Value::Native(_) => format!("function: 0x{:x}", value.identity()),
-        Value::Thread(_) => format!("thread: 0x{:x}", value.identity()),
-        Value::Userdata(_) | Value::LightUserdata(_) => {
+    match value.kind() {
+        Kind::Nil => "nil".to_owned(),
+        Kind::Bool(flag) => flag.to_string(),
+        Kind::Int(int) => int.to_string(),
+        Kind::Float(float) => format_float(float),
+        Kind::Str(text) => String::from_utf8_lossy(&text).into_owned(),
+        Kind::Table(_) => format!("table: 0x{:x}", value.identity()),
+        Kind::Lua(_) => format!("function: 0x{:x}", value.identity()),
+        Kind::Native(_) => format!("function: 0x{:x}", value.identity()),
+        Kind::Thread(_) => format!("thread: 0x{:x}", value.identity()),
+        Kind::Userdata(_) | Kind::LightUserdata(_) => {
             format!("userdata: 0x{:x}", value.identity())
         }
     }
@@ -3275,8 +3277,8 @@ fn describe_register(proto: &Proto, pc: usize, register: usize) -> Option<String
     let at = setter?;
     let instruction = proto.code[at];
 
-    let constant_name = |index: usize| match proto.constants.get(index) {
-        Some(Value::Str(name)) => Some(String::from_utf8_lossy(name).into_owned()),
+    let constant_name = |index: usize| match proto.constants.get(index).map(Value::kind) {
+        Some(Kind::Str(name)) => Some(String::from_utf8_lossy(&name).into_owned()),
         _ => None,
     };
 
@@ -3309,8 +3311,8 @@ fn describe_register(proto: &Proto, pc: usize, register: usize) -> Option<String
             let name = proto.upvalues.get(arg_b(instruction))?.name.as_ref()?;
             Some(format!("upvalue '{}'", String::from_utf8_lossy(name)))
         }
-        OP_LOADK => match proto.constants.get(arg_bx(instruction)) {
-            Some(Value::Str(text)) => Some(format!("constant '{}'", String::from_utf8_lossy(text))),
+        OP_LOADK => match proto.constants.get(arg_bx(instruction)).map(Value::kind) {
+            Some(Kind::Str(text)) => Some(format!("constant '{}'", String::from_utf8_lossy(&text))),
             _ => None,
         },
         _ => None,
@@ -3318,23 +3320,23 @@ fn describe_register(proto: &Proto, pc: usize, register: usize) -> Option<String
 }
 
 pub fn numeric_less(left: &Value, right: &Value, or_equal: bool) -> Option<bool> {
-    Some(match (left, right) {
-        (Value::Int(a), Value::Int(b)) => {
+    Some(match (left.kind(), right.kind()) {
+        (Kind::Int(a), Kind::Int(b)) => {
             if or_equal {
                 a <= b
             } else {
                 a < b
             }
         }
-        (Value::Float(a), Value::Float(b)) => {
+        (Kind::Float(a), Kind::Float(b)) => {
             if or_equal {
                 a <= b
             } else {
                 a < b
             }
         }
-        (Value::Int(a), Value::Float(b)) => int_less_float(*a, *b, or_equal),
-        (Value::Float(a), Value::Int(b)) => float_less_int(*a, *b, or_equal),
+        (Kind::Int(a), Kind::Float(b)) => int_less_float(a, b, or_equal),
+        (Kind::Float(a), Kind::Int(b)) => float_less_int(a, b, or_equal),
         _ => return None,
     })
 }
@@ -3392,9 +3394,9 @@ pub fn shift_left(value: i64, shift: i64) -> i64 {
 }
 
 fn to_bit_integer(value: &Value) -> Option<i64> {
-    match value {
-        Value::Int(int) => Some(*int),
-        Value::Float(float) => float_to_int(*float),
+    match value.kind() {
+        Kind::Int(int) => Some(int),
+        Kind::Float(float) => float_to_int(float),
         _ => None,
     }
 }
@@ -3412,8 +3414,8 @@ pub fn floor_mod_float(a: f64, b: f64) -> f64 {
 pub fn arith(event: Event, left: &Value, right: &Value) -> Result<Option<Value>, Error> {
     if event.is_bitwise() {
         let (Some(a), Some(b)) = (to_bit_integer(left), to_bit_integer(right)) else {
-            if matches!(left, Value::Int(_) | Value::Float(_))
-                && matches!(right, Value::Int(_) | Value::Float(_))
+            if matches!(left.kind(), Kind::Int(_) | Kind::Float(_))
+                && matches!(right.kind(), Kind::Int(_) | Kind::Float(_))
             {
                 return Err(Error::message("number has no integer representation"));
             }
@@ -3431,8 +3433,8 @@ pub fn arith(event: Event, left: &Value, right: &Value) -> Result<Option<Value>,
         })));
     }
 
-    if let (Value::Int(a), Value::Int(b)) = (left, right) {
-        let (a, b) = (*a, *b);
+    if let (Kind::Int(a), Kind::Int(b)) = (left.kind(), right.kind()) {
+        let (a, b) = (a, b);
         return Ok(Some(match event {
             Event::Add => Value::Int(a.wrapping_add(b)),
             Event::Sub => Value::Int(a.wrapping_sub(b)),
@@ -3506,9 +3508,9 @@ pub fn arith(event: Event, left: &Value, right: &Value) -> Result<Option<Value>,
 }
 
 fn number_as_float(value: &Value) -> Option<f64> {
-    match value {
-        Value::Int(int) => Some(*int as f64),
-        Value::Float(float) => Some(*float),
+    match value.kind() {
+        Kind::Int(int) => Some(int as f64),
+        Kind::Float(float) => Some(float),
         _ => None,
     }
 }
@@ -3521,19 +3523,19 @@ fn for_error(value: &Value, what: &str) -> String {
 }
 
 fn for_prepare(slots: &mut [Value]) -> Result<bool, String> {
-    if let (Value::Int(init), Value::Int(step)) = (&slots[0], &slots[2]) {
-        let (init, step) = (*init, *step);
+    if let (Kind::Int(init), Kind::Int(step)) = (slots[0].kind(), slots[2].kind()) {
+        let (init, step) = (init, step);
 
         if step == 0 {
             return Err("'for' step is zero".to_owned());
         }
 
-        let limit = match &slots[1] {
-            Value::Int(limit) => *limit,
+        let limit = match slots[1].kind() {
+            Kind::Int(limit) => limit,
             other => {
-                let Some(float) = other.to_float().filter(|_| !matches!(other, Value::Str(_)))
+                let Some(float) = other.to_float().filter(|_| !matches!(other, Kind::Str(_)))
                 else {
-                    return Err(for_error(other, "limit"));
+                    return Err(for_error(&slots[1], "limit"));
                 };
 
                 if float.is_nan() {
@@ -3582,10 +3584,10 @@ fn for_prepare(slots: &mut [Value]) -> Result<bool, String> {
         return Ok(false);
     }
 
-    let number = |value: &Value, what: &str| match value {
-        Value::Int(int) => Ok(*int as f64),
-        Value::Float(float) => Ok(*float),
-        other => Err(for_error(other, what)),
+    let number = |value: &Value, what: &str| match value.kind() {
+        Kind::Int(int) => Ok(int as f64),
+        Kind::Float(float) => Ok(float),
+        _ => Err(for_error(value, what)),
     };
 
     let limit = number(&slots[1], "limit")?;
@@ -3624,33 +3626,36 @@ pub(crate) const DIV: u32 = 5;
 
 #[inline(always)]
 pub(crate) fn quick_arith(offset: u32, left: &Value, right: &Value) -> Option<Value> {
-    match (left, right) {
-        (Value::Int(a), Value::Int(b)) => match offset {
-            ADD => Some(Value::Int(a.wrapping_add(*b))),
-            SUB => Some(Value::Int(a.wrapping_sub(*b))),
-            MUL => Some(Value::Int(a.wrapping_mul(*b))),
-            MOD if *b > 0 => Some(Value::Int(a.rem_euclid(*b))),
-            DIV => Some(Value::Float(*a as f64 / *b as f64)),
+    if let Some((a, b)) = Value::small_ints(left, right) {
+        return match offset {
+            ADD => Value::small(a + b),
+            SUB => Value::small(a - b),
+            MUL => Value::small(a.wrapping_mul(b)),
+            MOD if b > 0 => Value::small(a.rem_euclid(b)),
+            DIV => Some(Value::Float(a as f64 / b as f64)),
             _ => None,
-        },
-        (Value::Float(a), Value::Float(b)) => match offset {
-            ADD => Some(Value::Float(a + b)),
-            SUB => Some(Value::Float(a - b)),
-            MUL => Some(Value::Float(a * b)),
-            DIV => Some(Value::Float(a / b)),
-            _ => None,
-        },
+        };
+    }
+
+    let (a, b) = Value::floats(left, right)?;
+    match offset {
+        ADD => Some(Value::Float(a + b)),
+        SUB => Some(Value::Float(a - b)),
+        MUL => Some(Value::Float(a * b)),
+        DIV => Some(Value::Float(a / b)),
         _ => None,
     }
 }
 
 #[inline(always)]
 pub(crate) fn number_order(left: &Value, right: &Value) -> Option<std::cmp::Ordering> {
-    match (left, right) {
-        (Value::Int(a), Value::Int(b)) => Some(a.cmp(b)),
-        (Value::Float(a), Value::Float(b)) => {
-            a.partial_cmp(b).or(Some(std::cmp::Ordering::Greater))
-        }
+    if let Some((a, b)) = Value::small_ints(left, right) {
+        return Some(a.cmp(&b));
+    }
+
+    match (left.kind(), right.kind()) {
+        (Kind::Int(a), Kind::Int(b)) => Some(a.cmp(&b)),
+        (Kind::Float(a), Kind::Float(b)) => a.partial_cmp(&b).or(Some(std::cmp::Ordering::Greater)),
         _ => None,
     }
 }

@@ -1,17 +1,18 @@
 use crate::base::{argument, bad_argument, check_integer, check_table, expected, optional_integer};
+use crate::value::Kind;
 use crate::value::Value;
 use crate::vm::{Error, Vm};
 
 fn length_of(vm: &mut Vm, list: &Value) -> Result<i64, Error> {
-    match vm.length(list)? {
-        Value::Int(length) => Ok(length),
+    match vm.length(list)?.kind() {
+        Kind::Int(length) => Ok(length),
         _ => Err(Error::message("object length is not an integer")),
     }
 }
 
 fn get(vm: &mut Vm, list: &Value, index: i64) -> Result<Value, Error> {
-    match list {
-        Value::Table(table) if table.borrow().meta.is_none() => Ok(table.borrow().get_int(index)),
+    match list.kind() {
+        Kind::Table(table) if table.borrow().meta.is_none() => Ok(table.borrow().get_int(index)),
         _ => vm.index(list, &Value::Int(index)),
     }
 }
@@ -72,16 +73,16 @@ fn remove(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
 
 fn concat(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let list = Value::Table(check_table(&arguments, 0, "concat")?);
-    let separator = match arguments.get(1) {
-        None | Some(Value::Nil) => Vec::new(),
+    let separator = match arguments.get(1).filter(|value| !value.is_nil()) {
+        None => Vec::new(),
         Some(value) => match value.as_bytes() {
             Some(bytes) => bytes.to_vec(),
             None => return Err(expected(&arguments, 1, "concat", "string")),
         },
     };
     let start = optional_integer(&arguments, 2, "concat", 1)?;
-    let end = match arguments.get(3) {
-        None | Some(Value::Nil) => length_of(vm, &list)?,
+    let end = match arguments.get(3).filter(|value| !value.is_nil()) {
+        None => length_of(vm, &list)?,
         _ => check_integer(&arguments, 3, "concat")?,
     };
     let mut joined = Vec::new();
@@ -163,7 +164,10 @@ fn sort(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let list = Value::Table(check_table(&arguments, 0, "sort")?);
     let comparator = argument(&arguments, 1);
 
-    if !matches!(comparator, Value::Nil | Value::Lua(_) | Value::Native(_)) {
+    if !matches!(
+        comparator.kind(),
+        Kind::Nil | Kind::Lua(_) | Kind::Native(_)
+    ) {
         return Err(expected(&arguments, 1, "sort", "function"));
     }
 
@@ -188,9 +192,9 @@ fn move_elements(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error
     let from = check_integer(&arguments, 1, "move")?;
     let end = check_integer(&arguments, 2, "move")?;
     let target_start = check_integer(&arguments, 3, "move")?;
-    let destination = match arguments.get(4) {
-        None | Some(Value::Nil) => source.clone(),
-        Some(Value::Table(table)) => Value::Table(table.clone()),
+    let destination = match arguments.get(4).map(Value::kind) {
+        None | Some(Kind::Nil) => source.clone(),
+        Some(Kind::Table(table)) => Value::Table(table.clone()),
         _ => return Err(expected(&arguments, 4, "move", "table")),
     };
 
