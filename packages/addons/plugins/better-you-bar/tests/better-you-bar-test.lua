@@ -26,7 +26,7 @@ astral = {
 			inserts[#inserts + 1] = { selector = selector, build = build, pressed = pressed }
 		end,
 		press = fn(id, options)
-			presses[#presses + 1] = { id = id, after = options and options.after }
+			presses[#presses + 1] = { id = id, after = options and options.after, label = options and options.label }
 		end,
 		refresh = fn() end,
 	},
@@ -47,6 +47,7 @@ assert(settings.children[1].icon == "res://ic_mana_settings", "draws Discord's g
 
 inserts[1].pressed({}, favorites.action)
 assert(presses[1].id == "navigation.messages" and presses[1].after == 1, "the star presses the Favorites button beside Direct Messages")
+assert(presses[1].label == "FAVORITES", "only when that button reads Favorites, so a server is never opened instead")
 assert(#timers == 0, "the star needs one press")
 
 inserts[2].pressed({}, settings.action)

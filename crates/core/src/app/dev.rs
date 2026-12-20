@@ -603,6 +603,7 @@ fn press(parsed: &Value) -> Value {
             wanted,
             prefix: identifier.ends_with('*'),
             after,
+            label: "",
         });
     let pressed = queued && super::press_outcome::wait(count);
     super::press_outcome::locate(false);

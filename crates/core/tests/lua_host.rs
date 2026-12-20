@@ -2630,6 +2630,45 @@ fn plugin_error(identifier: &str) -> String {
         .unwrap_or_default()
 }
 
+fn press_labels(work: &Path) {
+    let root = work.join("press-labels-host");
+    plugin(
+        &root,
+        "presser",
+        &manifest("astral.presser", &["ui.press"]),
+        "return true",
+    );
+    let presses = recorder::<Value>();
+    let record = presses.clone();
+    on("pressNode", move |arguments| {
+        push(&record, arguments.clone());
+        json!(true)
+    });
+    start_host(&root, developer_settings(&root), None);
+
+    eval(
+        "astral.presser",
+        "astral.ui.press('navigation.messages', { after = 1, label = 'Favorites' })",
+    );
+    assert_eq!(
+        last(&presses),
+        Some(json!(["navigation.messages", false, 1.0, "Favorites"]))
+    );
+    eval("astral.presser", "astral.ui.press('you_bar_profile_button')");
+    assert_eq!(
+        last(&presses),
+        Some(json!(["you_bar_profile_button", false, 0.0, ""]))
+    );
+    assert!(
+        eval(
+            "astral.presser",
+            "return select(2, pcall(astral.ui.press, 'x', { label = string.rep('a', 129) }))"
+        )
+        .contains("label is up to 128 bytes")
+    );
+    stop_host();
+}
+
 fn account_switch(work: &Path) {
     let root = work.join("account-switch-host");
     plugin(
@@ -5145,6 +5184,7 @@ fn lua_host_scenarios() {
     activate_on_gateway_event(&work);
     plugin_apis(&work);
     account_switch(&work);
+    press_labels(&work);
     shared_data(&work);
     lazy_view_nodes(&work);
     workers_rest_in_the_background(&work);

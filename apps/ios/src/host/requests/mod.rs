@@ -270,12 +270,14 @@ fn answer(request: &Request) -> Reply {
             identifier,
             prefix,
             after,
+            label,
         } => {
             let identifier = identifier.to_owned();
+            let label = label.to_owned();
             let after = usize::try_from(after).unwrap_or(0);
             astral_core::app::press_outcome::queued();
             main_async(move || {
-                let (matched, point) = press_identified_view(&identifier, prefix, after);
+                let (matched, point) = press_identified_view(&identifier, prefix, after, &label);
                 astral_core::app::press_outcome::finished(matched, point);
 
                 if !matched {

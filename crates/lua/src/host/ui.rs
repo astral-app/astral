@@ -1628,6 +1628,7 @@ pub fn press_node(lua: &mut Lua) -> Outcome {
     }
 
     let after = press_offset(lua)?;
+    let label = press_label(lua)?;
 
     push_flag(
         lua,
@@ -1635,8 +1636,25 @@ pub fn press_node(lua: &mut Lua) -> Outcome {
             wanted: &wanted,
             prefix,
             after,
+            label: &label,
         }),
     )
+}
+
+const MAX_PRESS_LABEL: usize = 128;
+
+fn press_label(lua: &mut Lua) -> Result<String, String> {
+    if lua.kind(2) != lua::TTABLE {
+        return Ok(String::new());
+    }
+
+    let label = field_string(lua, 2, "label");
+
+    if label.len() > MAX_PRESS_LABEL {
+        return Err("astral.ui.press: label is up to 128 bytes".into());
+    }
+
+    Ok(label)
 }
 
 const MAX_PRESS_OFFSET: f64 = 32.0;

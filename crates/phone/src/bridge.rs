@@ -23,6 +23,7 @@ pub struct QueuedPress {
     pub identifier: String,
     pub prefix: bool,
     pub after: usize,
+    pub label: String,
 }
 
 enum Early {
@@ -329,11 +330,13 @@ impl PhoneBridge {
                 identifier,
                 prefix,
                 after,
+                label,
             } => {
                 self.state().presses.push(QueuedPress {
                     identifier: identifier.to_owned(),
                     prefix,
                     after: usize::try_from(after).unwrap_or_default(),
+                    label: label.to_owned(),
                 });
                 Reply::Flag(true)
             }

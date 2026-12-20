@@ -111,6 +111,7 @@ fn walk_to_settings(step: usize, then: impl FnOnce() + Send + 'static) {
         wanted,
         prefix: false,
         after: 0.0,
+        label: "",
     });
 
     crate::support::executor::after(PRESS_ANSWER, move || {
