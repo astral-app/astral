@@ -290,6 +290,14 @@ pub unsafe extern "C" fn astral_lua_patch_node(
     let mut owners = crate::host::conflicts::PatchOwners::default();
     provenance::forget(target.node);
 
+    if crate::host::theme_elements::apply(&identifier, &kind, patch) {
+        provenance::claim_patch(
+            target.node,
+            crate::host::theme_elements::THEME_OWNER,
+            &identifier,
+        );
+    }
+
     for plugin in running_plugins() {
         let patches: Vec<(usize, c_int)> = unsafe { &*plugin }
             .node_patches
