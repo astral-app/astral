@@ -1,8 +1,8 @@
 [astral]
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
-version = "0.32.0"
-published = "0.32.0"
-sequence = 11
+version = "0.33.0"
+published = "0.33.0"
+sequence = 12
 
 [compatibility]
 passive = []
