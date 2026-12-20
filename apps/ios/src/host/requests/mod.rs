@@ -54,6 +54,7 @@ mod haptic_pattern;
 mod main_thread;
 mod mirror;
 mod notifications;
+mod own_links;
 mod presenting;
 mod press;
 mod secrets;
@@ -185,6 +186,10 @@ fn url(text: &str) -> Option<Retained<NSURL>> {
 }
 
 fn open_url(link: &NSURL) {
+    if own_links::opened_in_app(link) {
+        return;
+    }
+
     let options = NSDictionary::<NSString, AnyObject>::new();
     let nothing: *const AnyObject = core::ptr::null();
 
