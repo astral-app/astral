@@ -725,6 +725,35 @@ fn card_page_test() {
     popped();
 }
 
+fn timeline_page_test() {
+    let mut phase = row(c"startup-phase.0", c"load plugins", None, 11);
+    phase.steps = 250;
+    phase.position = 500;
+    phase.detail = c"500 ms".as_ptr();
+    let rows = [phase];
+    let sections = [AstralSectionSpec {
+        title: c"Ready after 1000 ms".as_ptr(),
+        rows: rows.as_ptr(),
+        count: 1,
+    }];
+    let page = AstralPageSpec {
+        title: c"Startup Timings".as_ptr(),
+        sections: sections.as_ptr(),
+        count: 1,
+        ..zeroed()
+    };
+
+    let line = pushed(&page);
+    assert!(line.contains("\"complete\":true"), "{line}");
+    assert!(line.contains("astral.row.startup-phase.0"), "{line}");
+    assert!(line.contains("\"row\""), "{line}");
+    assert!(line.contains(",5,250]"), "{line}");
+    assert!(line.contains(",5,500]"), "{line}");
+    assert!(line.contains(",5,250]"), "{line}");
+    assert!(!line.contains('\u{2588}'), "{line}");
+    popped();
+}
+
 fn empty_page_test() {
     let page = AstralPageSpec {
         title: c"Plugins".as_ptr(),
@@ -2179,6 +2208,7 @@ fn wire_harness_scenarios() {
     settings_pages_test();
     segmented_rows_test();
     empty_page_test();
+    timeline_page_test();
     plugin_header_test();
     card_page_test();
     category_rows_test();

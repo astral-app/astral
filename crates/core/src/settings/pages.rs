@@ -18,7 +18,6 @@ use crate::support::translations::{tr, tr_with};
 const PLUGIN_ROUTE: &str = "plugin:";
 const PLUGIN_SETTINGS_ROUTE: &str = "plugin-settings:";
 const BUILT_IN_ROW: &str = "built-in:";
-const COMPOSER_PILL_ROW: &str = "switch.composer-pill:";
 const PLUGIN_COLOR_ROUTE: &str = "plugin-color:";
 const PLUGIN_CHOICE_ROUTE: &str = "plugin-choice:";
 const CATALOG_REFRESH_SECONDS: i64 = 6 * 60 * 60;
@@ -43,6 +42,7 @@ pub(super) const ROW_NUMBER: i64 = 6;
 pub(super) const ROW_ACTION: i64 = 7;
 pub(super) const ROW_SEGMENTED: i64 = 9;
 pub(super) const ROW_SEGMENT: i64 = 10;
+pub(super) const ROW_TIMELINE: i64 = 11;
 const MAX_SEGMENTS: usize = 4;
 
 /// An action row drawn red, like Discord's `TableRow` danger variant, for something that cannot be undone.
@@ -716,7 +716,7 @@ pub const LAYOUT_VALUES: [&str; 12] = [
     updates::TONE,
 ];
 
-pub const LAYOUT_ROWS: [&str; 10] = [
+pub const LAYOUT_ROWS: [&str; 11] = [
     "sync",
     permissions::ROUTE,
     DEV_BRIDGES_ROW,
@@ -726,10 +726,11 @@ pub const LAYOUT_ROWS: [&str; 10] = [
     "addon-updates",
     "built-in:astral.app-icons",
     "built-in:astral.cutout",
+    "built-in:astral.arrange",
     "built-in:astral.network-inspector",
 ];
 
-pub const LAYOUT_SECTIONS: [&str; 2] = ["built-in", "composer-buttons"];
+pub const LAYOUT_SECTIONS: [&str; 1] = ["built-in"];
 
 struct PageSource {
     context: Context,
@@ -778,7 +779,6 @@ impl layout::Source for PageSource {
     fn section(&self, name: &str) -> Option<Section> {
         match name {
             "built-in" => built_in_section(),
-            "composer-buttons" => composer_buttons_section(),
             _ => None,
         }
     }
@@ -1063,44 +1063,6 @@ fn built_in_section() -> Option<Section> {
         .flat_map(built_in_rows)
         .collect();
     (!rows.is_empty()).then(|| section(tr("ASTRAL_BUILT_IN_FEATURES"), rows))
-}
-
-#[optimize(size)]
-fn composer_button_rows(plugin: &Value) -> Vec<Row> {
-    let identifier = string(plugin, "id");
-    let name = string(plugin, "name");
-    array(plugin, "composerButtons")
-        .iter()
-        .map(|button| {
-            row(
-                &format!("composer-pill:{identifier}/{}", string(button, "key")),
-                &string(button, "label"),
-                &string(button, "icon"),
-                ROW_SWITCH,
-            )
-            .subtitle(name.clone())
-            .on(flag(button, "pill"))
-        })
-        .collect()
-}
-
-#[optimize(size)]
-fn composer_buttons_section() -> Option<Section> {
-    let rows: Vec<Row> = plugins()
-        .iter()
-        .filter(|plugin| plugin_enabled(plugin))
-        .flat_map(composer_button_rows)
-        .collect();
-    (!rows.is_empty()).then(|| section(tr("ASTRAL_COMPOSER_BUTTONS"), rows))
-}
-
-#[optimize(size)]
-fn composer_pill_action(key: &str) -> Option<Option<String>> {
-    let (identifier, button) = key.strip_prefix(COMPOSER_PILL_ROW)?.split_once('/')?;
-    let pill = crate::lua::host::composer_in_pill(identifier, button);
-    crate::lua::host::set_composer_in_pill(identifier, button, !pill);
-    crate::lua::host::platform(crate::lua::host::platform_call::Call::RefreshDecorations);
-    Some(None)
 }
 
 #[optimize(size)]
@@ -3577,10 +3539,6 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
     }
 
     if let Some(destination) = built_in_action(key, &changed) {
-        return destination;
-    }
-
-    if let Some(destination) = composer_pill_action(key) {
         return destination;
     }
 

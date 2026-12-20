@@ -142,7 +142,7 @@ export function Account(props: AccountProps) {
 				>
 					<Tooltip
 						class='pg-sign-in'
-						label='Sync your plugins across browsers'
+						label='Sync your addons across browsers'
 						side='bottom'
 						onClick={() => props.workspace.signIn()}
 					>

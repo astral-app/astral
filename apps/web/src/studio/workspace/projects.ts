@@ -7,6 +7,7 @@ import { readStored as readStoredText, writeStored } from './opfs-store';
 
 const STORAGE_KEY = 'astral.playground.collections';
 const FIRST_PROJECT = 'My addons';
+const PLUGIN_ONLY_NAME = 'My plugins';
 
 export type GithubLink = { repository: string; branch: string; folder: string; base?: string };
 export type SavedAddon = {
@@ -87,6 +88,7 @@ function uniqueName(name: string, taken: string[]): string {
 function fromStored({ plugins, ...project }: StoredProject): Project {
 	return {
 		...project,
+		name: project.name === PLUGIN_ONLY_NAME ? FIRST_PROJECT : project.name,
 		addons: plugins,
 		expanded: project.expanded ?? true,
 		updated: project.updated ?? 0,

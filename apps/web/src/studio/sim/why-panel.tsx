@@ -31,7 +31,7 @@ function Value(props: { value: unknown }) {
 }
 
 function sourceText({ addon, way }: WhySource): string {
-	return `${addon.startsWith(STUDIO) ? 'Your plugin' : addon} · ${way}`;
+	return `${addon.startsWith(STUDIO) ? 'Your addon' : addon} · ${way}`;
 }
 
 function Sources(props: { by: WhySource[] }) {
