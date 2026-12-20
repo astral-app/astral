@@ -1,5 +1,6 @@
 import { For, Match, Show, Switch, createSignal } from 'solid-js';
 
+import { ColorPopover } from '~/studio/builders/color-picker';
 import { Button } from '~/ui';
 
 import {
@@ -18,6 +19,14 @@ export type FieldEditorProps = {
 };
 
 type SelectEvent = Event & { currentTarget: HTMLSelectElement };
+
+const FALLBACK_COLOR = '#000000';
+
+function pickerColor(text: string): string {
+	const hex = text.trim().slice(0, 7);
+
+	return /^#[0-9a-f]{6}$/i.test(hex) ? hex : FALLBACK_COLOR;
+}
 type InputEvent = Event & { currentTarget: HTMLInputElement };
 
 const CUSTOM_LUA = '__lua';
@@ -255,30 +264,13 @@ export function FieldEditor(props: FieldEditorProps) {
 					<ChoiceControl {...props} />
 				</Match>
 				<Match when={field().control === 'color'}>
-					<div class='flow-inline'>
-						<input
-							type='color'
-							value={field().text.slice(0, 7)}
-							onChange={(event) =>
-								props.edit({
-									op: 'text',
-									pointer: field().pointer,
-									text: event.currentTarget.value.toUpperCase(),
-								})
-							}
-						/>
-						<input
-							type='text'
-							value={field().text}
-							onChange={(event) =>
-								props.edit({
-									op: 'text',
-									pointer: field().pointer,
-									text: event.currentTarget.value,
-								})
-							}
-						/>
-					</div>
+					<ColorPopover
+						value={pickerColor(field().text)}
+						label={field().label}
+						onChange={(value) =>
+							props.edit({ op: 'text', pointer: field().pointer, text: value })
+						}
+					/>
 				</Match>
 				<Match when={field().control === 'name'}>
 					<input
