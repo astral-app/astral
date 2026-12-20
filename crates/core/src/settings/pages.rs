@@ -22,6 +22,7 @@ const PLUGIN_COLOR_ROUTE: &str = "plugin-color:";
 const PLUGIN_CHOICE_ROUTE: &str = "plugin-choice:";
 const CATALOG_REFRESH_SECONDS: i64 = 6 * 60 * 60;
 
+pub mod addon_install;
 pub mod console;
 mod empty;
 mod options;
@@ -1177,6 +1178,7 @@ fn plugins_page() -> Page {
         "ASTRAL_SEARCH_PLUGINS",
         vec![
             tool_button("browse", "res://ic_mana_download"),
+            tool_button(addon_install::BUTTON, "res://ic_mana_link_plus"),
             tool_button("options", OPTIONS_ICON),
         ],
     ));
@@ -3638,6 +3640,10 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
     match key {
         "options" => {
             options::open(route == "marketplace");
+            return None;
+        }
+        addon_install::BUTTON => {
+            addon_install::open();
             return None;
         }
         "import-unbound-theme" => {

@@ -1146,6 +1146,33 @@ fn refresh(notify: Notify) {
     });
 }
 
+pub fn archive_signer(archive: &super::addon_archive::Archive) -> Option<String> {
+    let config = config()?;
+
+    if archive.signed_by(&config.key) {
+        return Some("astral".to_owned());
+    }
+
+    trusted()
+        .into_iter()
+        .find(|repository| archive.signed_by(repository.key.as_bytes()))
+        .map(|repository| repository.name)
+}
+
+pub fn fetch_archive(url: &str) -> Result<Vec<u8>, String> {
+    let config = config().ok_or_else(|| "the marketplace is not ready".to_owned())?;
+
+    if !(url.starts_with("https://") && https_authority_valid(url)) {
+        return Err("addon links must use https".to_owned());
+    }
+
+    config.fetch_content(url, super::addon_archive::ARCHIVE_LIMIT)
+}
+
+pub fn plugins_root() -> Option<PathBuf> {
+    config().map(|config| config.state.join("plugins"))
+}
+
 pub struct UrlPackage {
     pub package: Value,
     pub signer: String,

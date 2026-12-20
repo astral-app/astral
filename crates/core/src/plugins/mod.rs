@@ -1,3 +1,4 @@
+pub mod addon_archive;
 pub mod backup;
 pub mod backup_signature;
 pub mod compatible;

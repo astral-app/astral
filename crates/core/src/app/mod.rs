@@ -1053,7 +1053,9 @@ pub fn complete_file_pick(
     data: Option<&[u8]>,
     error: Option<&str>,
 ) {
-    if theme_import::finish(request, data, error) {
+    if theme_import::finish(request, data, error)
+        || crate::settings::pages::addon_install::finish_pick(request, data, error)
+    {
         return;
     }
 
