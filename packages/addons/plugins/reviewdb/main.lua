@@ -406,6 +406,9 @@ local fn refresh(state)
 	if state.sheet then
 		state.sheet:update(render(state))
 	end
+	if state.on_refresh then
+		state.on_refresh()
+	end
 end
 
 local fn with_votes(reviews, votes)
@@ -801,39 +804,184 @@ links:button("support_server", t("SUPPORT_SERVER"), fn()
 	astral.ui.open(SUPPORT_SERVER_URL)
 end)
 
-astral.ui.insert({ id = "Note^>" }, fn(node)
+local TAB_REFRESH_SECONDS = 300
+local TAB_MAX_REVIEWS = 150
+local tab_states = {}
+
+local fn tab_state(user_id, fresh)
+	local state = tab_states[user_id]
+	if state and (state.loading or (not fresh and os.time() - state.loaded_at < TAB_REFRESH_SECONDS)) then
+		return state
+	end
+	state = { target = user_id, reviews = {}, expanded = {}, loaded_at = os.time() }
+	state.on_refresh = fn()
+		state.loaded_at = os.time()
+		astral.ui.refresh()
+	end
+	tab_states[user_id] = state
+	load(state, 0)
+	return state
+end
+
+local fn tab_text(text, options)
+	local node = { type = astral.InsertNodeType.Text, text = text, size = 15, color = "text" }
+	for key, value in pairs(options or {}) do
+		node[key] = value
+	end
+	return node
+end
+
+local fn tab_icon(name, action, color)
+	return {
+		type = astral.InsertNodeType.Image,
+		icon = $"res://ic_mana_{name}",
+		width = 16,
+		height = 16,
+		color = color or "text",
+		action = action,
+	}
+end
+
+local fn tab_votes(state, review)
+	if not permissions_for(review, state.target).vote then
+		return nil
+	end
+	local current = review.userVote
+	local prefix = $"{state.target}:{review.id}"
+	return {
+		type = astral.InsertNodeType.View,
+		row = true,
+		margin = { 0, 6, 0, 0 },
+		children = {
+			tab_icon("thumbs_up", $"up:{prefix}", current == true and "#23A55A" or nil),
+			tab_text(tostring(review.score or 0), { size = 14, bold = true, margin = { 6, 0, 6, 0 }, action = $"up:{prefix}" }),
+			tab_icon("thumbs_down", $"down:{prefix}", current == false and "#F23F43" or nil),
+		},
+	}
+end
+
+local fn tab_review(state, review)
+	local sender = type(review.sender) == "table" and review.sender or {}
+	local comment = tostring(review.comment or "")
+	local long = astral.text.length(comment) > COMMENT_PREVIEW_LENGTH
+	if long and not state.expanded[review.id] then
+		comment = astral.text.truncate(comment, COMMENT_PREVIEW_LENGTH)
+	end
+	local author = tostring(sender.username or t("USER"))
+	if blocked(sender.discordID) then
+		local label = t("BLOCKED")
+		author = $"{author} · {label}"
+	end
+	if not astral.settings.get("hide_timestamps", false) and tonumber(review.timestamp) then
+		author = $"{author} · {date_text(math.floor(review.timestamp))}"
+	end
+	local photo = tostring(sender.profilePhoto or "")
+	local header_children = {}
+	if photo:match("^https://") then
+		header_children[1] = {
+			type = astral.InsertNodeType.Image,
+			icon = photo,
+			width = 20,
+			height = 20,
+			radius = 10,
+			cover = true,
+			fixed = true,
+			margin = { 0, 0, 8, 0 },
+		}
+	end
+	header_children[#header_children + 1] = tab_text(author, { size = 14, bold = true })
+	local header = { type = astral.InsertNodeType.View, row = true, align = "center", children = header_children }
+	local body = { header, tab_text(comment, { margin = { 0, 4, 0, 0 } }) }
+	if long then
+		body[#body + 1] = tab_text(state.expanded[review.id] and t("SHOW_LESS") or t("READ_MORE"), {
+			size = 14,
+			bold = true,
+			color = "#00A8FC",
+			margin = { 0, 4, 0, 0 },
+			action = $"expand:{state.target}:{review.id}",
+		})
+	end
+	body[#body + 1] = tab_votes(state, review)
+	return {
+		type = astral.InsertNodeType.View,
+		margin = { 0, 0, 0, 16 },
+		long_action = $"actions:{state.target}:{review.id}",
+		children = body,
+	}
+end
+
+local fn tab_summary(state, system, users)
+	if state.loading and #state.reviews == 0 then
+		return tab_text(t("LOADING"))
+	end
+	if #users == 0 and #system == 0 then
+		return tab_text(t("NO_REVIEWS"), { bold = true })
+	end
+	return tab_text(count_text(state.count or #users), { size = 14, bold = true })
+end
+
+local fn tab_row(icon, text, action)
+	return {
+		type = astral.InsertNodeType.View,
+		row = true,
+		margin = { 0, 4, 0, 12 },
+		action = action,
+		children = { tab_icon(icon, action), tab_text(text, { size = 16, margin = { 8, 0, 0, 0 }, action = action }) },
+	}
+end
+
+local fn build_tab(node)
 	if not node.author_id then
 		return nil
 	end
-	return {
-		type = astral.InsertNodeType.View,
-		children = {
-			{ type = astral.InsertNodeType.Text, text = t("REVIEWS_TITLE"), size = 16, weight = 500, color = "text" },
-			{
-				type = astral.InsertNodeType.View,
-				row = true,
-				margin = { 0, 8, 0, 0 },
-				action = $"open_{node.author_id}",
-				children = {
-					{
-						type = astral.InsertNodeType.Image,
-						icon = "res://ic_mana_star",
-						width = 16,
-						height = 16,
-						margin = { 0, 0, 8, 0 },
-						color = "text",
-					},
-					{ type = astral.InsertNodeType.Text, text = t("VIEW_REVIEWS"), size = 16, color = "text" },
-				},
-			},
-		},
-	}
-end, fn(_, action)
-	local user_id = action:match("^open_(%d+)$")
-	if user_id then
-		open_reviews(user_id, user_name(user_id), false)
+	local state = tab_state(node.author_id)
+	local system, users = visible_reviews(state)
+	local children = { tab_summary(state, system, users) }
+	children[1].margin = { 0, 0, 0, 12 }
+	if node.author_id != my_id then
+		children[#children + 1] = tab_row("pencil", t("LEAVE_A_REVIEW"), $"write:{node.author_id}")
 	end
-end)
+	for _, review in ipairs(system) do
+		children[#children + 1] = tab_text(tostring(review.comment or ""), { size = 13, margin = { 0, 0, 0, 12 } })
+	end
+	for index = 1, math.min(#users, TAB_MAX_REVIEWS) do
+		children[#children + 1] = tab_review(state, users[index])
+	end
+	if state.has_next and #state.reviews < TAB_MAX_REVIEWS and not state.loading then
+		children[#children + 1] = tab_row("chevron_small_down", t("LOAD_MORE"), $"more:{node.author_id}")
+	end
+	return { type = astral.InsertNodeType.View, padding = 16, children = children }
+end
+
+local fn press_tab(_, action)
+	local kind, user_id, review_id = action:match("^(%a+):(%d+):?(%-?%d*)$")
+	local state = user_id and tab_states[user_id]
+	if kind == "write" then
+		open_reviews(user_id, user_name(user_id), false)
+		return
+	end
+	if not state then
+		return
+	end
+	if kind == "more" then
+		load(state, #state.reviews)
+		return
+	end
+	local review = find_review(state, review_id)
+	if not review then
+		return
+	end
+	if kind == "expand" then
+		state.expanded[review.id] = not state.expanded[review.id]
+		astral.ui.refresh()
+	elseif kind == "up" or kind == "down" then
+		vote(state, review, kind == "up")
+	elseif kind == "actions" then
+		review_actions(state, review)
+	end
+end
+
+astral.ui.profile_tab(t("REVIEWS_TITLE"), build_tab, press_tab)
 
 astral.ui.menu_action(t("SERVER_REVIEWS"), fn(menu)
 	open_reviews(menu.guild_id, menu.title, true)

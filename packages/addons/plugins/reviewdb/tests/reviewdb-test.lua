@@ -2,12 +2,13 @@ local menu
 local buttons, switches, inserter, presser, gateway = {}, {}, nil, nil, nil
 local requests, stored, toasts, sheets, auth = {}, {}, {}, {}, nil
 local discord_requests, toast_calls = {}, {}
+local refreshes = 0
 local strings = {
 	REVIEWDB = "ReviewDB",
 	REVIEW_COUNT = "{count, plural, one {# review} other {# reviews}}",
 	REVIEWS_FOR = "Reviews for @{name}",
 	REVIEW_PLACEHOLDER = "Review @{name}",
-	VIEW_REVIEWS = "View reviews",
+	LOADING = "Loading reviews…",
 	REVIEWS_TITLE = "Reviews",
 	SUBMIT_REVIEW = "Submit review",
 	LEAVE_A_REVIEW = "Leave a review",
@@ -81,9 +82,12 @@ astral = {
 			toasts[#toasts + 1] = text
 		end,
 		sheet = sheet_handle,
-		insert = fn(selector, build, on_press)
-			inserter = { selector = selector, build = build }
+		profile_tab = fn(label, build, on_press)
+			inserter = { label = label, build = build }
 			presser = on_press
+		end,
+		refresh = fn()
+			refreshes += 1
 		end,
 		menu_action = fn(label, func, options)
 			menu = { label = label, fn = func, options = options }
@@ -127,14 +131,37 @@ buttons.view_my_reviews.callback()
 assert(#sheets == before_ready + 1)
 gateway({ type = astral.DispatchType.Ready, data = { user = { id = "7" } } })
 
-assert(inserter.selector.id == "Note^>")
+assert(inserter.label == "Reviews")
 assert(inserter.build({}) == nil)
-local section = inserter.build({ author_id = "42" })
-assert(section.children[1].text == "Reviews" and section.children[2].action == "open_42")
-assert(section.margin == nil and section.children[1].color == "text")
-assert(section.children[2].children[1].color == "text" and section.children[2].children[2].color == "text")
+local tab_requests = #requests
+local page = inserter.build({ author_id = "42" })
+assert(#requests == tab_requests + 1 and requests[#requests].options.url:find("/users/42/reviews?offset=0", 1, true))
+assert(page.children[1].text == "Loading reviews…" and page.children[2].action == "write:42")
+requests[#requests].callback({
+	ok = true,
+	status = 200,
+	json = {
+		reviewCount = 7,
+		reviews = {
+			{ id = 0, type = 3, comment = "Be nice", sender = { username = "Warning" } },
+			{ id = 1, type = 0, comment = "one", sender = { username = "a" } },
+			{ id = 2, type = 0, comment = "two", sender = { username = "b" } },
+			{ id = 3, type = 0, comment = "three", sender = { username = "c" } },
+			{ id = 4, type = 0, comment = "four", sender = { username = "d" } },
+			{ id = 5, type = 0, comment = "five", sender = { username = "e" } },
+			{ id = 6, type = 0, comment = "six", sender = { username = "f" } },
+		},
+	},
+})
+assert(refreshes == 1)
+page = inserter.build({ author_id = "42" })
+assert(#requests == tab_requests + 1)
+assert(page.children[1].text == "7 reviews" and page.children[2].action == "write:42")
+assert(page.children[3].text == "Be nice")
+assert(page.children[4].children[1].children[1].text == "a" and page.children[4].children[2].text == "one")
+assert(page.children[4].long_action == "actions:42:1" and #page.children == 9)
 
-presser({}, "open_42")
+presser({}, "write:42")
 local sheet = sheets[#sheets]
 assert(sheet.spec.title == "Reviews for @friend")
 local load = requests[#requests]

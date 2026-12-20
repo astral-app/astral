@@ -109,6 +109,15 @@ const MAX_NATIVE_PROPS: usize = 24;
 const MAX_NATIVE_DEPTH: u32 = 4;
 const DEFAULT_SLIDER_STEPS: i32 = 100;
 pub const INSERT_CAPACITY: usize = 32;
+pub const PROFILE_TAB_PAGE_CAPACITY: usize = 1024;
+fn insert_capacity(identifier: &[u8]) -> usize {
+    if identifier.starts_with(crate::profile_tabs::PAGE_PREFIX.as_bytes()) {
+        PROFILE_TAB_PAGE_CAPACITY
+    } else {
+        INSERT_CAPACITY
+    }
+}
+
 pub const INSERT_FOLLOW_TEXT: u32 = 1 << 21;
 pub const INSERT_FOLLOW_SURFACE: u32 = 1 << 22;
 pub const INSERT_FOLLOW_SURFACE_RADIUS: u32 = 1 << 23;
@@ -1435,9 +1444,10 @@ fn evaluate(
         },
     };
 
-    let mut nodes = vec![AstralInsertNode::empty(); INSERT_CAPACITY];
+    let capacity = insert_capacity(&target.identifier);
+    let mut nodes = vec![AstralInsertNode::empty(); capacity];
     let mut at_start = 0;
-    let count = unsafe { inserter(&context, nodes.as_mut_ptr(), INSERT_CAPACITY, &mut at_start) };
+    let count = unsafe { inserter(&context, nodes.as_mut_ptr(), capacity, &mut at_start) };
 
     if count < 0 {
         wire_mark_refresh_busy();
@@ -1448,7 +1458,7 @@ fn evaluate(
         return false;
     }
 
-    let built = &nodes[..(count as usize).min(INSERT_CAPACITY)];
+    let built = &nodes[..(count as usize).min(capacity)];
     let signature = built_signature(built, at_start);
 
     if keep_unchanged && count > 0 && !target.inserted.is_empty() && signature == target.built {
