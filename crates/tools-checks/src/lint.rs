@@ -515,6 +515,7 @@ fn lint_lua() -> Result<(), String> {
 }
 
 pub fn format(_: &[String]) -> Result<(), String> {
+    astral_tools_build::toml_json::write_all()?;
     crate::lua_format::fix(&crate::lua_format::sdk_files()?)?;
     crate::toml_tables::fix(&crate::toml_tables::tracked_files()?)?;
     taplo(&strings(&["format"]))?;

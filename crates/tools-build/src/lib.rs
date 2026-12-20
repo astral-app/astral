@@ -47,6 +47,7 @@ pub mod sdk_files;
 pub mod signing;
 pub mod sigstore_sign;
 pub mod third_party;
+pub mod toml_json;
 pub mod transparency;
 pub mod version_bump;
 pub mod wasm_glue;

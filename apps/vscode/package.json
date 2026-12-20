@@ -31,13 +31,9 @@
 		"typescript": "^7.0.2"
 	},
 	"contributes": {
-		"grammars": [
+		"breakpoints": [
 			{
-				"scopeName": "source.lua.pluto",
-				"path": "./syntaxes/pluto.injection.json",
-				"injectTo": [
-					"source.lua"
-				]
+				"language": "lua"
 			}
 		],
 		"commands": [
@@ -71,101 +67,105 @@
 			}
 		],
 		"configuration": {
-			"title": "astral",
 			"properties": {
-				"astral.pushOnSave": {
-					"type": "boolean",
-					"default": true,
-					"description": "Push a plugin to the device when one of its files is saved."
-				},
 				"astral.cli": {
-					"type": "string",
 					"default": "",
-					"description": "Command that runs astral-dev. Empty uses astral-dev, or cargo inside the astral repository."
-				},
-				"astral.studioUrl": {
-					"type": "string",
-					"default": "",
-					"description": "The studio the simulator panel and Open in studio use. Empty uses https://astral.llc."
+					"description": "Command that runs astral-dev. Empty uses astral-dev, or cargo inside the astral repository.",
+					"type": "string"
 				},
 				"astral.device": {
-					"type": "string",
 					"default": "",
-					"description": "DEVICE for push: an IP address, android, or empty for the vphone."
+					"description": "DEVICE for push: an IP address, android, or empty for the vphone.",
+					"type": "string"
+				},
+				"astral.pushOnSave": {
+					"default": true,
+					"description": "Push a plugin to the device when one of its files is saved.",
+					"type": "boolean"
+				},
+				"astral.studioUrl": {
+					"default": "",
+					"description": "The studio the simulator panel and Open in studio use. Empty uses https://astral.llc.",
+					"type": "string"
 				}
-			}
+			},
+			"title": "astral"
 		},
+		"debuggers": [
+			{
+				"configurationAttributes": {
+					"attach": {
+						"properties": {
+							"plugin": {
+								"default": "${workspaceFolder}",
+								"description": "The plugin folder, the one holding manifest.toml.",
+								"type": "string"
+							}
+						},
+						"required": [
+							"plugin"
+						]
+					},
+					"launch": {
+						"properties": {
+							"plugin": {
+								"default": "${workspaceFolder}",
+								"description": "The plugin folder, the one holding manifest.toml.",
+								"type": "string"
+							},
+							"push": {
+								"default": true,
+								"description": "Push the plugin to the device before attaching.",
+								"type": "boolean"
+							}
+						},
+						"required": [
+							"plugin"
+						]
+					}
+				},
+				"configurationSnippets": [
+					{
+						"body": {
+							"name": "Debug plugin on the device",
+							"plugin": "^\"\\${workspaceFolder}\"",
+							"request": "launch",
+							"type": "astral"
+						},
+						"description": "Push the plugin, then stop at its breakpoints",
+						"label": "astral: Debug plugin on the device"
+					}
+				],
+				"initialConfigurations": [
+					{
+						"name": "Debug plugin on the device",
+						"plugin": "${workspaceFolder}",
+						"request": "launch",
+						"type": "astral"
+					}
+				],
+				"label": "astral",
+				"languages": [
+					"lua"
+				],
+				"type": "astral"
+			}
+		],
+		"grammars": [
+			{
+				"injectTo": [
+					"source.lua"
+				],
+				"path": "./syntaxes/pluto.injection.json",
+				"scopeName": "source.lua.pluto"
+			}
+		],
 		"keybindings": [
 			{
 				"command": "astral.runSelection",
 				"key": "ctrl+alt+enter",
 				"mac": "cmd+alt+enter",
 				"when": "editorLangId == lua"
-			}
-		],
-		"breakpoints": [
-			{
-				"language": "lua"
-			}
-		],
-		"debuggers": [
-			{
-				"type": "astral",
-				"label": "astral",
-				"languages": [
-					"lua"
-				],
-				"configurationAttributes": {
-					"launch": {
-						"required": [
-							"plugin"
-						],
-						"properties": {
-							"plugin": {
-								"type": "string",
-								"description": "The plugin folder, the one holding manifest.toml.",
-								"default": "${workspaceFolder}"
-							},
-							"push": {
-								"type": "boolean",
-								"description": "Push the plugin to the device before attaching.",
-								"default": true
-							}
-						}
-					},
-					"attach": {
-						"required": [
-							"plugin"
-						],
-						"properties": {
-							"plugin": {
-								"type": "string",
-								"description": "The plugin folder, the one holding manifest.toml.",
-								"default": "${workspaceFolder}"
-							}
-						}
-					}
-				},
-				"initialConfigurations": [
-					{
-						"type": "astral",
-						"request": "launch",
-						"name": "Debug plugin on the device",
-						"plugin": "${workspaceFolder}"
-					}
-				],
-				"configurationSnippets": [
-					{
-						"label": "astral: Debug plugin on the device",
-						"description": "Push the plugin, then stop at its breakpoints",
-						"body": {
-							"type": "astral",
-							"request": "launch",
-							"name": "Debug plugin on the device",
-							"plugin": "^\"\\${workspaceFolder}\""
-						}
-					}
-				]
 			}
 		]
 	},

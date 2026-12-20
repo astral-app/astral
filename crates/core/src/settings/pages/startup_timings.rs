@@ -27,7 +27,10 @@ fn share(part: Duration, total: Duration) -> i64 {
 
 #[optimize(size)]
 pub fn span(phase: &Phase, total: Duration) -> (i64, i64) {
-    (share(phase.start, total), share(phase.duration, total).max(1))
+    (
+        share(phase.start, total),
+        share(phase.duration, total).max(1),
+    )
 }
 
 #[optimize(size)]

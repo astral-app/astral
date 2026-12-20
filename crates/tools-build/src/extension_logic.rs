@@ -15,7 +15,44 @@ pub fn extension_path(parts: &[&str]) -> PathBuf {
     path
 }
 
+const MANIFEST_SOURCE: &str = "manifest.toml";
+const LOCALES_SOURCE: &str = "locales";
+
+pub fn generated_manifests() -> Result<Vec<(PathBuf, String)>, String> {
+    let extension = extension_path(&["Extension"]);
+    let resources = extension.join("Resources");
+    let mut outputs = vec![(
+        resources.join("manifest.json"),
+        crate::toml_json::json_from_toml(&extension.join(MANIFEST_SOURCE))?,
+    )];
+    let locales = extension.join(LOCALES_SOURCE);
+    let entries = std::fs::read_dir(&locales)
+        .map_err(|error| format!("Failed to read {}: {error}", locales.display()))?;
+
+    for entry in entries.filter_map(Result::ok) {
+        let path = entry.path();
+        let Some(locale) = path.file_stem().and_then(|stem| stem.to_str()).filter(|_| {
+            path.extension()
+                .is_some_and(|extension| extension == "toml")
+        }) else {
+            continue;
+        };
+        outputs.push((
+            resources
+                .join("_locales")
+                .join(locale)
+                .join("messages.json"),
+            crate::toml_json::json_from_toml(&path)?,
+        ));
+    }
+
+    outputs.sort();
+    Ok(outputs)
+}
+
 pub fn build() -> Result<PathBuf, String> {
+    crate::toml_json::write_all()?;
+
     let logic = extension_path(&["logic"]);
     let status = Command::new("cargo")
         .args(["build", "--quiet", "--release", "--target", WASM_TARGET])

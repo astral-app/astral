@@ -47,7 +47,6 @@ pub mod theme_schedule;
 pub mod toasts;
 pub mod token_tables;
 pub mod ui_audit;
-pub mod unloaded_mentions;
 pub mod web_auth;
 mod wire_runtime;
 pub mod zone_coordinates;
