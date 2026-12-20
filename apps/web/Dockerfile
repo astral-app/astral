@@ -3,8 +3,8 @@
 # from this commit. The production deploy runs it with a fresh clone as context:
 #   docker build -f apps/web/Dockerfile --target runtime --output type=local,dest=<dir> .
 # <dir> receives everything the server needs and no source: what `vite build` writes to dist, the
-# migrate and serve scripts bundled into scripts/, the drizzle migrations and the production
-# node_modules. Run it from <dir> with an .env beside it: bun scripts/migrate.js && bun scripts/serve.js
+# serve script bundled into scripts/ and the production node_modules. Run it from <dir>:
+# bun scripts/serve.js. Accounts and sync live in the astral-api worker (apps/service).
 
 FROM oven/bun:1.4.4-debian@sha256:93d5032fe06d163427822dc1598f420363759bb18155c9cc90eb1be05a64a19e AS bun
 
@@ -47,8 +47,8 @@ RUN --mount=type=cache,id=astral-web-target,target=/repo/target \
     && bun install --frozen-lockfile \
     && bun run build \
     && mkdir /out \
-    && cp -a dist drizzle package.json bun.lock /out/ \
-    && bun build scripts/migrate.ts scripts/serve.ts --target bun --outdir /out/scripts \
+    && cp -a dist package.json bun.lock /out/ \
+    && bun build scripts/serve.ts --target bun --outdir /out/scripts \
     && cd /out && bun install --production --frozen-lockfile
 
 FROM scratch AS runtime

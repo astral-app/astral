@@ -1,6 +1,6 @@
 import { Directory, File } from '@bjorn3/browser_wasi_shim';
 
-import type { JsonObject, JsonValue } from '~/server/sync';
+import type { JsonObject, JsonValue } from '~/json';
 
 import {
 	connectAs,

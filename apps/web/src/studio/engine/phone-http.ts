@@ -1,4 +1,4 @@
-import type { JsonObject, JsonValue } from '~/server/sync';
+import type { JsonObject, JsonValue } from '~/json';
 
 export type HttpOptions = {
 	url: string;

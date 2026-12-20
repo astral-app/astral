@@ -1,4 +1,4 @@
-import type { JsonObject, JsonValue } from '~/server/sync';
+import type { JsonObject, JsonValue } from '~/json';
 
 import wasmUrl from '../../../../../target/studio/pluto.wasm?url';
 import { measureInFont } from './phone-ruler';

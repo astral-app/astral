@@ -7,7 +7,7 @@ import {
 	type WireDifference,
 	type WireReplay,
 } from '~/studio/engine/preview';
-import type { JsonValue } from '~/server/sync';
+import type { JsonValue } from '~/json';
 
 import { PhoenixScreen } from './phoenix-view';
 

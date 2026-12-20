@@ -2,7 +2,7 @@ import { Show, createEffect, createSignal } from 'solid-js';
 import type { Fit, Alignment, Rive } from '@rive-app/canvas';
 import riveWasm from '@rive-app/canvas/rive.wasm?url';
 
-import type { JsonObject, JsonValue } from '~/server/sync';
+import type { JsonObject, JsonValue } from '~/json';
 
 import { discordAsset } from '../discord-assets/assets';
 

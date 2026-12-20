@@ -1,4 +1,4 @@
-import type { JsonObject } from '~/server/sync';
+import type { JsonObject } from '~/json';
 
 import type { GatewayDispatch } from './gateway';
 

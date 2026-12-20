@@ -1,5 +1,5 @@
 import { type RecentFrame, keepRecent } from '~/studio/sim/frame-scrub';
-import type { JsonValue } from '~/server/sync';
+import type { JsonValue } from '~/json';
 
 import { cell } from '~/studio/cell';
 import { keepPhoneFile } from '~/studio/sim/phone-files';
