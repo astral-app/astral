@@ -49,6 +49,7 @@ fn doh_agent() -> &'static ureq::Agent {
 
     AGENT.get_or_init(|| {
         ureq::Agent::config_builder()
+            .tls_config(crate::ring_tls::ring_tls())
             .timeout_global(Some(DOH_TIMEOUT))
             .max_redirects(0)
             .user_agent("astral")

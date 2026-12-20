@@ -71,7 +71,7 @@ wildcard_imports = "deny"
 [dependencies.ureq]
 version = "3"
 default-features = false
-features = ["rustls", "json"]
+features = ["rustls-no-provider", "rustls-webpki-roots", "json"]
 
 [dependencies.lzma-rs]
 version = "0.3"

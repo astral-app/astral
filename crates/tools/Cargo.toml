@@ -84,10 +84,15 @@ default-features = false
 version = "1"
 features = ["derive"]
 
+[dependencies.rustls]
+version = "0.23"
+default-features = false
+features = ["ring", "std", "tls12"]
+
 [dependencies.ureq]
 version = "3"
 default-features = false
-features = ["rustls"]
+features = ["rustls-no-provider", "rustls-webpki-roots"]
 
 [dependencies.zstd]
 version = "0.14"
