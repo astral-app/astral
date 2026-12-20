@@ -77,6 +77,7 @@ mod json_bounds;
 mod links;
 mod locale_format;
 mod locator_chains;
+mod lua_console;
 mod lua_host;
 mod marketplace;
 mod media_save;

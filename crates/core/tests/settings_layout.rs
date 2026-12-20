@@ -145,6 +145,7 @@ fn general_page_groups_rows_under_appearance_backup_and_developer() {
         [
             "developer-mode",
             "dev-bridges",
+            "lua-console",
             "staff-devtools",
             "fps-overlay",
             "built-in:astral.network-inspector"
@@ -152,7 +153,7 @@ fn general_page_groups_rows_under_appearance_backup_and_developer() {
     );
     assert_eq!(sections[3]["rows"][0]["subtitle"], "<developer-subtitle>");
     assert_eq!(
-        sections[3]["rows"][3]["subtitle"],
+        sections[3]["rows"][4]["subtitle"],
         tr("ASTRAL_FPS_OVERLAY_SUBTITLE")
     );
     assert_eq!(page["hero"]["title"], "");

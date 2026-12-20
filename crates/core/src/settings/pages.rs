@@ -22,6 +22,7 @@ const PLUGIN_COLOR_ROUTE: &str = "plugin-color:";
 const PLUGIN_CHOICE_ROUTE: &str = "plugin-choice:";
 const CATALOG_REFRESH_SECONDS: i64 = 6 * 60 * 60;
 
+pub mod console;
 mod empty;
 mod options;
 mod permissions;
@@ -729,13 +730,14 @@ pub const LAYOUT_VALUES: [&str; 12] = [
     updates::TONE,
 ];
 
-pub const LAYOUT_ROWS: [&str; 11] = [
+pub const LAYOUT_ROWS: [&str; 12] = [
     "sync",
     permissions::ROUTE,
     DEV_BRIDGES_ROW,
     "crashes",
     "notification-log",
     startup_timings::ROUTE,
+    console::ROUTE,
     "addon-updates",
     "built-in:astral.app-icons",
     "built-in:astral.cutout",
@@ -777,6 +779,7 @@ impl layout::Source for PageSource {
             permissions::ROUTE => vec![permissions::link_row()],
             NOTIFICATION_LOG_ROUTE => vec![notification_log_row()],
             startup_timings::ROUTE => vec![startup_timings::link_row()],
+            console::ROUTE => console::link_row(),
             "addon-updates" => updates::addon_rows(),
             DEV_BRIDGES_ROW => dev_bridge_rows(),
             _ => name
@@ -3580,6 +3583,11 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
 
     if key == startup_timings::ROUTE {
         return Some(startup_timings::ROUTE.into());
+    }
+
+    if key == console::ROUTE {
+        console::open();
+        return None;
     }
 
     if key == "crashes" {

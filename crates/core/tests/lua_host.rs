@@ -2248,8 +2248,12 @@ fn a_crash_turns_off_only_the_blamed_plugin(work: &Path) {
         "astral.state.loaded = true\n",
     );
     start_host(&root, developer_settings(&root), None);
-    assert!(astral_core::lua::host::turn_off_after_crash("astral.blamed"));
-    assert!(!astral_core::lua::host::turn_off_after_crash("astral.blamed"));
+    assert!(astral_core::lua::host::turn_off_after_crash(
+        "astral.blamed"
+    ));
+    assert!(!astral_core::lua::host::turn_off_after_crash(
+        "astral.blamed"
+    ));
     let enabled = |id: &str| {
         astral_core::lua::host::plugins_json()
             .as_array()
@@ -2265,7 +2269,9 @@ fn a_crash_turns_off_only_the_blamed_plugin(work: &Path) {
 
     start_host(&root, developer_settings(&root), None);
     assert!(!enabled("astral.blamed"));
-    assert!(astral_core::lua::host::turn_off_after_crash("astral.not-loaded-yet"));
+    assert!(astral_core::lua::host::turn_off_after_crash(
+        "astral.not-loaded-yet"
+    ));
     stop_host();
 }
 
