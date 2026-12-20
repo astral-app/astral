@@ -62,7 +62,65 @@ pub fn compile(source: &str) -> Result<Compiled, String> {
     Ok(Compiled { regex, global })
 }
 
-fn cached(source: &str) -> Result<Rc<Compiled>, String> {
+pub enum CaptureKey<'a> {
+    Name(&'a str),
+    Index(i64),
+}
+
+impl Compiled {
+    pub fn captures<'a>(&'a self, text: &str) -> Option<Vec<(CaptureKey<'a>, String)>> {
+        let captures = self.regex.captures(text)?;
+
+        Some(
+            self.regex
+                .capture_names()
+                .enumerate()
+                .filter_map(|(index, name)| {
+                    let found = captures.get(index)?;
+                    let key = name.map_or(CaptureKey::Index(index as i64), CaptureKey::Name);
+                    Some((key, found.as_str().to_owned()))
+                })
+                .collect(),
+        )
+    }
+
+    pub fn search(&self, text: &str, offset: i64) -> Option<(i64, i64)> {
+        let start = usize::try_from(offset.max(1) - 1)
+            .unwrap_or(0)
+            .min(text.len());
+        let found = text
+            .is_char_boundary(start)
+            .then(|| self.regex.find_at(text, start))
+            .flatten()?;
+
+        Some((found.start() as i64 + 1, found.end() as i64))
+    }
+}
+
+pub fn check_text(bytes: &[u8]) -> Result<String, String> {
+    if bytes.len() > MAX_TEXT {
+        return Err("regex: text exceeds 1 MiB".into());
+    }
+
+    Ok(String::from_utf8_lossy(bytes).into_owned())
+}
+
+pub fn rewritten(
+    compiled: &Compiled,
+    text: &str,
+    replacement: &str,
+    expand: bool,
+) -> Result<String, String> {
+    let rewritten = substitute(compiled, text, replacement, expand);
+
+    if rewritten.len() > MAX_TEXT * 4 {
+        return Err("regex: result exceeds 4 MiB".into());
+    }
+
+    Ok(rewritten)
+}
+
+pub fn cached(source: &str) -> Result<Rc<Compiled>, String> {
     if let Some(found) = CACHE.with(|cache| cache.borrow().get(source).cloned()) {
         return Ok(found);
     }
@@ -152,13 +210,7 @@ fn source_at(lua: &mut Lua, index: c_int) -> Result<String, String> {
 }
 
 fn text_at(lua: &Lua, index: c_int) -> Result<String, String> {
-    let bytes = lua.check_bytes(index)?;
-
-    if bytes.len() > MAX_TEXT {
-        return Err("regex: text exceeds 1 MiB".into());
-    }
-
-    Ok(String::from_utf8_lossy(bytes).into_owned())
+    check_text(lua.check_bytes(index)?)
 }
 
 pub fn new(lua: &mut Lua) -> Outcome {
@@ -177,23 +229,19 @@ pub fn match_text(lua: &mut Lua) -> Outcome {
     let compiled = cached(&source_at(lua, 1)?)?;
     let text = text_at(lua, 2)?;
 
-    let Some(captures) = compiled.regex.captures(&text) else {
+    let Some(captures) = compiled.captures(&text) else {
         lua.push_nil();
         return Ok(1);
     };
 
     lua.new_table();
 
-    for (index, name) in compiled.regex.capture_names().enumerate() {
-        let Some(found) = captures.get(index) else {
-            continue;
-        };
+    for (key, found) in captures {
+        lua.push_str(&found);
 
-        lua.push_str(found.as_str());
-
-        match name {
-            Some(name) => lua.set_field(-2, name),
-            None => lua.raw_set_index(-2, index as i64),
+        match key {
+            CaptureKey::Name(name) => lua.set_field(-2, name),
+            CaptureKey::Index(index) => lua.raw_set_index(-2, index),
         }
     }
 
@@ -210,21 +258,13 @@ pub fn search(lua: &mut Lua) -> Outcome {
         lua.check_integer(3)?
     };
 
-    let start = usize::try_from(offset.max(1) - 1)
-        .unwrap_or(0)
-        .min(text.len());
-    let found = text
-        .is_char_boundary(start)
-        .then(|| compiled.regex.find_at(&text, start))
-        .flatten();
-
-    let Some(found) = found else {
+    let Some((start, end)) = compiled.search(&text, offset) else {
         lua.push_nil();
         return Ok(1);
     };
 
-    lua.push_integer(found.start() as i64 + 1);
-    lua.push_integer(found.end() as i64);
+    lua.push_integer(start);
+    lua.push_integer(end);
 
     Ok(2)
 }
@@ -233,11 +273,7 @@ fn rewrite(lua: &mut Lua, expand: bool) -> Outcome {
     let compiled = cached(&source_at(lua, 1)?)?;
     let text = text_at(lua, 2)?;
     let replacement = text_at(lua, 3)?;
-    let rewritten = substitute(&compiled, &text, &replacement, expand);
-
-    if rewritten.len() > MAX_TEXT * 4 {
-        return Err("regex: result exceeds 4 MiB".into());
-    }
+    let rewritten = rewritten(&compiled, &text, &replacement, expand)?;
 
     lua.push_str(&rewritten);
 

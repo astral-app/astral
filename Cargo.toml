@@ -45,6 +45,12 @@ panic = "abort"
 opt-level = 2
 debug = false
 
+[profile.dev.package.astral-pluto-vm]
+opt-level = 2
+
+[profile.dev.package.astral-pluto]
+opt-level = 2
+
 [profile.dev.package.objc2-ui-kit]
 hint-mostly-unused = true
 

@@ -704,6 +704,7 @@ dependencies = [
  "astral-devices",
  "astral-lint",
  "astral-lsp",
+ "astral-pluto-vm",
  "astral-tools-build",
  "base64 0.23.1",
  "gix",
