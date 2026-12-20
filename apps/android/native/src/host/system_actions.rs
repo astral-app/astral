@@ -17,6 +17,7 @@ const ANDROID_Q: i32 = 29;
 const ACCESSIBILITY_CLICK: i32 = 16;
 const FILE_SCHEME: &str = "file://";
 const DISCORD_CHANNELS: &str = "https://discord.com/channels/";
+const DISCORD_SCHEME: &str = "discord://";
 
 pub fn toast(env: &mut JNIEnv, context: &JObject, message: &str, long: bool) -> Result<()> {
     let message = env.new_string(message)?;
@@ -349,7 +350,7 @@ pub fn open_url(env: &mut JNIEnv, url: String) -> Result<()> {
 
         let intent = intents::view(env, &url)?;
 
-        if url.starts_with(DISCORD_CHANNELS) {
+        if url.starts_with(DISCORD_CHANNELS) || url.starts_with(DISCORD_SCHEME) {
             let package = intents::package_name(env, &activity)?;
             intents::set_package(env, &intent, &package)?;
         }
