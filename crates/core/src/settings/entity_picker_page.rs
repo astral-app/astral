@@ -53,6 +53,10 @@ fn target(route: &str) -> Option<(&str, &str)> {
 
 #[optimize(size)]
 fn setting(identifier: &str, key: &str) -> Option<Value> {
+    if let Some(entry) = super::plugin_scope_page::picker_entry(identifier, key) {
+        return Some(entry);
+    }
+
     text_setting_for(&plugin_with_id(identifier)?, key)
         .filter(|entry| !text(entry, "entities").is_empty())
 }
@@ -162,6 +166,10 @@ pub fn model(route: &str) -> Option<Page> {
 
 #[optimize(size)]
 fn store(identifier: &str, key: &str, ids: &[String]) {
+    if super::plugin_scope_page::store_picked(identifier, key, ids) {
+        return;
+    }
+
     host("setText", &json!([identifier, key, entities::joined(ids)]));
 }
 

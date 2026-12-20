@@ -298,7 +298,17 @@ pub unsafe extern "C" fn astral_lua_patch_node(
         );
     }
 
+    let channel = if target.channel_id == 0 {
+        crate::wire::ids::current_channel()
+    } else {
+        target.channel_id
+    };
+
     for plugin in running_plugins() {
+        if !crate::host::scopes::allows_channel(unsafe { (*plugin).identifier() }, channel) {
+            continue;
+        }
+
         let patches: Vec<(usize, c_int)> = unsafe { &*plugin }
             .node_patches
             .iter()

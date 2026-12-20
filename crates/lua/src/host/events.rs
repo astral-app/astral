@@ -256,7 +256,13 @@ fn filter_message(facts: &MessageFacts, edited: bool) -> bool {
     let content = crate::shared_text::SharedText::new(&facts.content);
 
     for plugin in host::listening_plugins(Event::MessageFilter) {
-        if !unsafe { (*plugin).running() } {
+        if !unsafe { (*plugin).running() }
+            || !super::scopes::allows(
+                unsafe { (*plugin).identifier() },
+                Some(facts.guild_id.as_str()).filter(|guild| !guild.is_empty()),
+                Some(facts.channel_id.as_str()),
+            )
+        {
             continue;
         }
 
@@ -376,6 +382,10 @@ pub fn emit_messages_ahead(channel_id: &str, older: bool, messages: &[Value]) {
 
 pub fn emit_payload(event: Event, payload: &Value) {
     for plugin in listeners(event) {
+        if !super::scopes::allows_payload(unsafe { (*plugin).identifier() }, payload) {
+            continue;
+        }
+
         let Some(_turn) = plugin_turn(plugin) else {
             continue;
         };
@@ -407,6 +417,10 @@ pub fn emit_composer_change(channel_id: &str, text: &str) {
     }
 
     for plugin in listeners(Event::ComposerChange) {
+        if !super::scopes::allows_payload(unsafe { (*plugin).identifier() }, &payload) {
+            continue;
+        }
+
         let Some(_turn) = plugin_turn(plugin) else {
             continue;
         };
@@ -434,6 +448,14 @@ pub fn emit_composer_change(channel_id: &str, text: &str) {
 
 fn emit_message_create(facts: &MessageFacts, mentions: &Mentions) {
     for plugin in listeners(Event::MessageCreate) {
+        if !super::scopes::allows(
+            unsafe { (*plugin).identifier() },
+            Some(facts.guild_id.as_str()).filter(|guild| !guild.is_empty()),
+            Some(facts.channel_id.as_str()),
+        ) {
+            continue;
+        }
+
         let Some(_turn) = plugin_turn(plugin) else {
             continue;
         };
@@ -518,7 +540,16 @@ fn run_gateway_subscribers(envelope: &mut Value, message: &[u8]) -> Verdict {
     let mut verdict = Verdict::Keep;
     let mut raw = raw_data(message);
 
+    let data = json!({
+        "channel_id": envelope["d"]["channel_id"],
+        "guild_id": envelope["d"]["guild_id"],
+    });
+
     for plugin in listeners(Event::Gateway) {
+        if !super::scopes::allows_payload(unsafe { (*plugin).identifier() }, &data) {
+            continue;
+        }
+
         let Some(_turn) = plugin_turn(plugin) else {
             continue;
         };

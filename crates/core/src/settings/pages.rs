@@ -1338,6 +1338,10 @@ fn plugin_page(identifier: &str) -> Page {
         ));
     }
 
+    if !flag(&plugin, "internal") {
+        status.push(super::plugin_scope_page::link_row(identifier));
+    }
+
     if has_plugin_settings(&plugin) {
         status.push(row(
             "open-settings",
@@ -3272,6 +3276,8 @@ fn plugin_action(identifier: &str, key: &str, changed: &Changed) -> Option<Strin
         edit_source(identifier, &plugin, changed);
     } else if key == "open-settings" {
         return Some(format!("{PLUGIN_SETTINGS_ROUTE}{identifier}"));
+    } else if key == super::plugin_scope_page::ROW {
+        return Some(format!("{}{identifier}", super::plugin_scope_page::ROUTE));
     } else if key == "reset" {
         host("resetSettings", &json!([identifier]));
     } else if key == "clear-data" && !flag(&plugin, "internal") {
@@ -3492,6 +3498,10 @@ pub fn model(route: &str) -> Page {
         return super::entity_picker_page::model(target).unwrap_or_else(|| plugin_page(target));
     }
 
+    if let Some(identifier) = route.strip_prefix(super::plugin_scope_page::ROUTE) {
+        return super::plugin_scope_page::model(identifier).unwrap_or_else(missing_plugin_page);
+    }
+
     if let Some(identifier) = route.strip_prefix(PLUGIN_SETTINGS_ROUTE) {
         return plugin_settings_page(identifier);
     }
@@ -3541,6 +3551,12 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
 
     if let Some(target) = route.strip_prefix(super::entity_picker_page::ROUTE) {
         return super::entity_picker_page::action(target, key, &changed);
+    }
+
+    if let Some(identifier) = route.strip_prefix(super::plugin_scope_page::ROUTE) {
+        let destination = super::plugin_scope_page::action(identifier, key);
+        changed();
+        return destination;
     }
 
     if let Some(identifier) = route.strip_prefix(PLUGIN_SETTINGS_ROUTE) {

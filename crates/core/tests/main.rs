@@ -98,6 +98,7 @@ mod platform_codec;
 mod playback;
 mod plugin_package;
 mod plugin_rollback;
+mod plugin_scopes;
 mod plugin_storage;
 mod plugins;
 mod pressable;
