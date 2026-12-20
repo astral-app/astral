@@ -1,3 +1,5 @@
+import { createSignal } from 'solid-js';
+
 import type { DrawLabel, DrawRun } from '~/studio/engine/preview';
 
 import { screenDirection } from './direction';
@@ -6,6 +8,21 @@ import { screenDirection } from './direction';
 export const LABEL_FONT = "'gg sans', 'Noto Sans', sans-serif";
 const MONOSPACE_FONT = "'Source Code Pro', ui-monospace, monospace";
 const LINE_SPACING = 1.25;
+
+const [packFamily, setPackFamily] = createSignal<string | undefined>(undefined);
+
+export {
+	/** The font pack family labels draw in ahead of Discord's, when a font pack is open. */
+	packFamily,
+	/** Draws labels in a font pack's family, or back in Discord's with undefined. */
+	setPackFamily,
+};
+
+function labelFamily(): string {
+	const family = packFamily();
+
+	return family ? `"${family}", ${LABEL_FONT}` : LABEL_FONT;
+}
 
 export type PlacedPiece = { text: string; x: number; width: number; run: DrawRun };
 
@@ -19,7 +36,7 @@ export type PlacedLine = { pieces: PlacedPiece[]; start: number; width: number; 
  */
 export function runFont(label: DrawLabel, run: DrawRun): string {
 	const style = run.italic ? 'italic ' : '';
-	const family = run.monospace ? MONOSPACE_FONT : LABEL_FONT;
+	const family = run.monospace ? MONOSPACE_FONT : labelFamily();
 
 	return `${style}${run.weight ?? label.weight} ${label.size * run.scale}px ${family}`;
 }
@@ -30,7 +47,7 @@ export function runFont(label: DrawLabel, run: DrawRun): string {
  * @returns A CSS font shorthand.
  */
 export function labelFont(label: DrawLabel): string {
-	return `${label.weight} ${label.size}px ${LABEL_FONT}`;
+	return `${label.weight} ${label.size}px ${labelFamily()}`;
 }
 
 /**

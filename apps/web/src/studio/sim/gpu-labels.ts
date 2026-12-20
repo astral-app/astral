@@ -1,6 +1,13 @@
 import type { DrawLabel, DrawRun, PhoenixFrame } from '~/studio/engine/preview';
 
-import { labelFont, lineHeightOf, lineStart, runFont, type PlacedPiece } from './label-runs';
+import {
+	labelFont,
+	lineHeightOf,
+	lineStart,
+	packFamily,
+	runFont,
+	type PlacedPiece,
+} from './label-runs';
 import { screenDirection } from './direction';
 import { wrapRuns } from './text-layout';
 
@@ -273,7 +280,7 @@ export function createLabelAtlas(
 		[, , width, height]: PhoenixFrame,
 		scale: number,
 	): PlacedLabel | undefined {
-		const key = JSON.stringify([label, width, height, scale, screenDirection()]);
+		const key = JSON.stringify([label, width, height, scale, screenDirection(), packFamily()]);
 		const known = placed.get(key);
 
 		if (known) {
