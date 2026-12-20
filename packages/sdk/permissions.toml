@@ -26,6 +26,7 @@
 "astral.Event.PictureInPictureStop" = "ui.navigate"
 "astral.Event.ScreenChange" = "events.lifecycle"
 "astral.Event.ShareReceive" = "share.receive"
+"astral.Event.SheetChange" = "ui.navigate"
 "astral.Event.SoundPlay" = "audio"
 "astral.Event.StickerPick" = "ui.composer"
 "astral.Event.VoiceGatewayReceive" = "gateway.send"

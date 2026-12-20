@@ -5,6 +5,7 @@ use astral_core::wire::emoji::{astral_wire_set_emoji_resolver, glyph, wire_emoji
 use astral_core::wire::format::{MAX_SPANS, Span, wire_scan};
 use astral_core::wire::out::Out;
 use astral_core::wire::properties::current;
+use astral_core::wire::sheets::{self, SheetChange};
 use astral_core::wire::view_tree;
 
 unsafe extern "C" {
@@ -189,4 +190,57 @@ fn mirrors_the_view_tree_with_identifiers_labels_and_texts() {
     note_batch(&bytes_of(removal));
     assert!(view_tree::node(502).is_none());
     assert!(view_tree::node(501).is_none());
+}
+
+static SHEET_CHANGES: std::sync::Mutex<Vec<SheetChange>> = std::sync::Mutex::new(Vec::new());
+
+fn remember_sheet_change(change: SheetChange) {
+    SHEET_CHANGES.lock().unwrap().push(change);
+}
+
+#[test]
+fn reports_sheets_opening_and_closing_with_their_first_element_id() {
+    sheets::on_sheet_change(remember_sheet_change);
+    let properties = current();
+    let mut out = Out::batch();
+    out.create(701, b"sheet", 0);
+    out.create(702, b"view", 0);
+    out.create(703, b"view", 1);
+    out.prop_string(properties.accessibility_id, b"user-profile-sheet");
+    out.put_children(701, &[702]);
+    out.put_children(702, &[703]);
+    note_batch(&bytes_of(out));
+
+    assert_eq!(
+        sheets::open_sheets(),
+        [(701, "user-profile-sheet".to_owned())]
+    );
+
+    let mut removal = Out::batch();
+    removal.remove(&[701]);
+    note_batch(&bytes_of(removal));
+
+    let changes: Vec<SheetChange> = SHEET_CHANGES
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|change| change.node == 701)
+        .cloned()
+        .collect();
+    assert_eq!(
+        changes,
+        [
+            SheetChange {
+                node: 701,
+                opened: true,
+                identifier: "user-profile-sheet".to_owned()
+            },
+            SheetChange {
+                node: 701,
+                opened: false,
+                identifier: "user-profile-sheet".to_owned()
+            },
+        ]
+    );
+    assert!(sheets::open_sheets().iter().all(|(node, _)| *node != 701));
 }

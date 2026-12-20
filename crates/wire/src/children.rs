@@ -128,6 +128,7 @@ impl Lists {
                 return;
             }
 
+            self.note_removed_sheet(node);
             self.records.remove(&node);
 
             let Some(children) = self.children.remove(&node) else {
@@ -141,6 +142,16 @@ impl Lists {
                     pending.push(child);
                 }
             }
+        }
+    }
+
+    fn note_removed_sheet(&self, node: i32) {
+        if self
+            .records
+            .get(&node)
+            .is_some_and(|record| super::sheets::is_sheet(&record.kind))
+        {
+            super::sheets::note_removed(node);
         }
     }
 
@@ -238,6 +249,14 @@ fn note(lists: &mut Lists, bytes: &[u8], span: &Span) -> Option<Vec<i32>> {
         Some(Op::Create) => {
             lists.remove(&span.id);
             lists.record(bytes, span, true);
+
+            if lists
+                .records
+                .get(&span.id)
+                .is_some_and(|record| super::sheets::is_sheet(&record.kind))
+            {
+                super::sheets::note_created(span.id);
+            }
         }
         Some(Op::Update) => {
             lists.record(bytes, span, false);
@@ -249,6 +268,7 @@ fn note(lists: &mut Lists, bytes: &[u8], span: &Span) -> Option<Vec<i32>> {
             let mut descendants = Vec::new();
 
             for removed in children_at(bytes, span) {
+                lists.note_removed_sheet(removed);
                 lists.remove_subtree(removed, &mut descendants);
                 lists.parents.remove(&removed);
                 lists.records.remove(&removed);
@@ -318,6 +338,8 @@ pub unsafe extern "C" fn wire_expand_child_edits(
             expanded = true;
         }
     });
+
+    super::sheets::deliver_changes();
 
     if !expanded {
         out.discard();
@@ -411,4 +433,5 @@ pub extern "C" fn wire_discord_parent(id: i32) -> i32 {
 #[unsafe(export_name = "wireResetChildLists")]
 pub extern "C" fn wire_reset_child_lists() {
     with_lists(Lists::clear);
+    super::sheets::reset();
 }

@@ -55,6 +55,7 @@ pub mod rewrite;
 pub mod rewriter;
 pub mod rich;
 pub mod runtime;
+pub mod sheets;
 pub mod springs;
 pub mod summary;
 pub mod tag;
