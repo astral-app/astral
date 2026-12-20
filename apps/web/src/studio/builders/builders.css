@@ -509,3 +509,15 @@
 		background: color-mix(in srgb, var(--accent, #a78bfa) 30%, transparent);
 	}
 }
+
+.builder-color-pair {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.builder-hex {
+	width: 84px;
+	font-family: var(--font-mono, ui-monospace, monospace);
+	text-transform: uppercase;
+}
