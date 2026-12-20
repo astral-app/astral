@@ -130,6 +130,41 @@ mod relay {
     }
 
     #[test]
+    fn a_mirror_click_asks_the_phone_for_the_view_at_its_point() {
+        let relay = Arc::new(Relay::new("192.168.1.20:9325", "", TOKEN));
+        let phone = Arc::clone(&relay);
+        let answering = std::thread::spawn(move || {
+            let job = phone.next(Duration::from_secs(5)).expect("a queued job");
+            assert_eq!(job["route"], "/at");
+            let body: Value =
+                serde_json::from_str(job["body"].as_str().unwrap_or_default()).unwrap_or_default();
+            assert_eq!(body, json!({"x": 0.5, "y": 0.25}));
+            phone.reply(
+                job["id"].as_u64().unwrap_or_default(),
+                json!({"status": 200, "body": {"identifier": "send", "path": ["send"], "frame": [0.0, 0.0, 1.0, 1.0]}}),
+            );
+        });
+        let target = Target::Phone(Arc::clone(&relay));
+        let (status, body) = handle(
+            &target,
+            &request("POST", "/at", "https://astral.llc", r#"{"x":0.5,"y":0.25}"#),
+        );
+
+        answering.join().expect("the phone thread");
+        assert_eq!(status, "200 OK");
+        assert_eq!(
+            serde_json::from_str::<Value>(&body).unwrap_or_default()["identifier"],
+            "send"
+        );
+
+        let (status, _) = handle(
+            &target,
+            &request("POST", "/at", "https://astral.llc", r#"{"x":1.5,"y":0.25}"#),
+        );
+        assert_ne!(status, "200 OK");
+    }
+
+    #[test]
     fn the_relay_refuses_a_wrong_token_and_the_studio_needs_its_origin() {
         let target = Target::Phone(Arc::new(Relay::new("192.168.1.20:9325", "", TOKEN)));
         let (status, _) = handle(&target, &request("GET", "/relay/next?token=wrong", "", ""));

@@ -39,7 +39,7 @@ use presenting::{
     update_sheet, web_auth,
 };
 
-use press::press_identified_view;
+use press::{identify_at, press_identified_view};
 use secrets::{read_secret, write_secret};
 
 mod ai;
@@ -264,6 +264,10 @@ fn answer(request: &Request) -> Reply {
             crate::interface::picked_media::AstralFetchPickedMedia(
                 usize::try_from(limit).unwrap_or(usize::MAX),
             );
+            Reply::Done
+        }
+        Request::IdentifyAt { x, y } => {
+            main_async(move || app::node_pick::answered(identify_at(x, y)));
             Reply::Done
         }
         Request::PressNode {

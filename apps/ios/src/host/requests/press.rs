@@ -336,3 +336,92 @@ pub(super) fn press_identified_view(
 
     (false, None)
 }
+
+fn class_name(view: &AnyObject) -> String {
+    view.class().name().to_string_lossy().into_owned()
+}
+
+fn label_of(view: &AnyObject) -> Option<String> {
+    let label: Option<Retained<NSString>> = unsafe { msg_send![view, accessibilityLabel] };
+
+    label
+        .map(|label| label.to_string().trim().to_owned())
+        .filter(|label| !label.is_empty())
+}
+
+fn identified_path(view: &AnyObject) -> Vec<String> {
+    let mut path = Vec::new();
+    let mut current = Some(view.retain());
+
+    while let Some(view) = current {
+        if let Some(identifier) = identifier_of(&view).filter(|identifier| !identifier.is_empty()) {
+            path.push(identifier);
+        }
+
+        current = unsafe { msg_send![&*view, superview] };
+    }
+
+    path
+}
+
+fn fraction_frame(window: &AnyObject, view: &AnyObject) -> [f64; 4] {
+    let bounds: CGRect = unsafe { msg_send![view, bounds] };
+    let frame: CGRect = unsafe { msg_send![view, convertRect: bounds, toView: window] };
+    let screen: CGRect = unsafe { msg_send![window, bounds] };
+    let width = screen.size.width.max(1.0);
+    let height = screen.size.height.max(1.0);
+
+    [
+        frame.origin.x / width,
+        frame.origin.y / height,
+        frame.size.width / width,
+        frame.size.height / height,
+    ]
+}
+
+fn topmost_hit(x: f64, y: f64) -> Option<(Retained<AnyObject>, Retained<AnyObject>)> {
+    scene_windows().into_iter().rev().find_map(|window| {
+        let hidden: bool = unsafe { msg_send![&*window, isHidden] };
+
+        if hidden {
+            return None;
+        }
+
+        let bounds: CGRect = unsafe { msg_send![&*window, bounds] };
+        let point = CGPoint::new(x * bounds.size.width, y * bounds.size.height);
+        let nothing: *const AnyObject = core::ptr::null();
+        let hit: Option<Retained<AnyObject>> =
+            unsafe { msg_send![&*window, hitTest: point, withEvent: nothing] };
+
+        hit.filter(|hit| !core::ptr::eq(&**hit, &*window))
+            .map(|hit| (window, hit))
+    })
+}
+
+pub(super) fn identify_at(x: f64, y: f64) -> Option<serde_json::Value> {
+    let (window, hit) = topmost_hit(x, y)?;
+    let path = identified_path(&hit);
+    let mut current = Some(hit.clone());
+    let mut chosen = hit.clone();
+
+    while let Some(view) = current {
+        if identifier_of(&view).is_some_and(|identifier| !identifier.is_empty()) {
+            chosen = view;
+            break;
+        }
+
+        current = unsafe { msg_send![&*view, superview] };
+    }
+
+    let identifier = identifier_of(&chosen).filter(|identifier| !identifier.is_empty());
+    let label = label_of(&chosen).or_else(|| label_of(&hit));
+    let mut found = astral_core::app::node_pick::described(
+        identifier,
+        label,
+        path,
+        fraction_frame(&window, &chosen),
+    );
+    found["kind"] = serde_json::json!(class_name(&hit));
+
+    Some(found)
+}

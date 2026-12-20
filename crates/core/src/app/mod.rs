@@ -22,6 +22,7 @@ pub mod host;
 pub mod launch;
 pub mod links;
 pub mod network;
+pub mod node_pick;
 pub mod notification_log;
 pub mod overlays;
 mod pages;
@@ -276,11 +277,9 @@ fn sheet_changed(change: crate::wire::sheets::SheetChange) {
         return;
     }
 
-    let payload = json!({
-        "state": if change.opened { "open" } else { "close" },
-        "node": change.node,
-        "id": change.identifier,
-    });
+    let state = if change.opened { "open" } else { "close" };
+    let mut payload = json!({ "state": state, "node": change.node });
+    payload["id"] = serde_json::Value::from(change.identifier);
 
     crate::support::executor::spawn(move || {
         events::emit_payload(Event::SheetChange, &payload);
