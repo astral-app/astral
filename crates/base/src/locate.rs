@@ -727,6 +727,13 @@ fn phoenix_access_gate(image: &Image) -> Option<Vec<u64>> {
         .or_else(|_| {
             phoenix_gate::referencing_evaluators(text, image.text.addr, &strings, &descriptors)
         })
+        .or_else(|_| {
+            let names: Vec<&[u8]> = strings
+                .iter()
+                .filter_map(|name| image.bytes(*name, phoenix_gate::EXPERIMENT_NAME_LENGTH))
+                .collect();
+            phoenix_gate::hashed_evaluators(text, image.text.addr, &starts, &names)
+        })
         .ok()
         .map(|entries| {
             entries
