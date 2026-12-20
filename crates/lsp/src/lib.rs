@@ -33,6 +33,14 @@ const INLAY_TYPE: u8 = 1;
 const INLAY_PARAMETER: u8 = 2;
 
 pub type Compile = fn(&str) -> Option<String>;
+pub type Commands = fn(&str, &[Value]) -> Result<Value, String>;
+
+pub const DEVICE_COMMANDS: [&str; 4] = [
+    "astral-dev.push",
+    "astral-dev.save",
+    "astral-dev.eval",
+    "astral-dev.deviceErrors",
+];
 
 const SDK: &str = include_str!("../../../packages/sdk/library/astral.lua");
 
@@ -376,6 +384,7 @@ pub fn completions<'a>(entries: &'a BTreeMap<String, ApiEntry>, prefix: &str) ->
 
 pub struct Server {
     compile: Compile,
+    commands: Option<Commands>,
     documents: BTreeMap<String, String>,
     entries: BTreeMap<String, ApiEntry>,
     lint_entries: ApiEntries,
@@ -418,6 +427,7 @@ impl Server {
 
         Self {
             compile,
+            commands: None,
             documents: BTreeMap::new(),
             entries,
             lint_entries,
@@ -673,7 +683,33 @@ impl Server {
         json!({ "data": data })
     }
 
+    pub fn with_commands(mut self, commands: Commands) -> Self {
+        self.commands = Some(commands);
+        self
+    }
+
+    fn execute_command(&self, params: &Value) -> Result<Value, String> {
+        let commands = self.commands.ok_or("this server runs no device commands")?;
+        let name = params["command"].as_str().unwrap_or_default();
+        let arguments = params["arguments"]
+            .as_array()
+            .map_or(&[][..], Vec::as_slice);
+
+        commands(name, arguments)
+    }
+
     fn capabilities(&self) -> Value {
+        let mut capabilities = self.base_capabilities();
+
+        if self.commands.is_some() {
+            capabilities["capabilities"]["executeCommandProvider"] =
+                json!({ "commands": DEVICE_COMMANDS });
+        }
+
+        capabilities
+    }
+
+    fn base_capabilities(&self) -> Value {
         json!({
             "capabilities": {
                 "textDocumentSync": FULL_SYNC,
@@ -749,6 +785,7 @@ impl Server {
             "textDocument/inlayHint" => Some(Ok(self.inlay_hint(params))),
             "textDocument/documentSymbol" => Some(Ok(self.document_symbols(params))),
             "textDocument/codeLens" => Some(Ok(code_lenses(&uri))),
+            "workspace/executeCommand" => Some(self.execute_command(params)),
             _ => None,
         };
 
@@ -885,8 +922,24 @@ pub fn serve(
     input: &mut impl BufRead,
     output: &mut impl Write,
 ) {
-    let mut server = Server::new(compile, version);
+    serve_server(Server::new(compile, version), input, output);
+}
 
+pub fn serve_with_commands(
+    compile: Compile,
+    commands: Commands,
+    version: &'static str,
+    input: &mut impl BufRead,
+    output: &mut impl Write,
+) {
+    serve_server(
+        Server::new(compile, version).with_commands(commands),
+        input,
+        output,
+    );
+}
+
+fn serve_server(mut server: Server, input: &mut impl BufRead, output: &mut impl Write) {
     while let Some(message) = read_message(input) {
         if !server.handle(&message, output) {
             break;

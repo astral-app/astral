@@ -74,6 +74,51 @@ function runEditor(
 	});
 }
 
+const SERVER_COMMANDS: Record<string, string> = {
+	push: 'astral-dev.push',
+	save: 'astral-dev.save',
+	eval: 'astral-dev.eval',
+	errors: 'astral-dev.deviceErrors',
+};
+
+function serverRuns(root: string | undefined) {
+	return Boolean(client) && !usesBundledServer(settings().get<string>('cli', ''), root);
+}
+
+function asText(result: unknown) {
+	if (result === null || result === undefined) return '';
+
+	return typeof result === 'string' ? result : JSON.stringify(result);
+}
+
+async function runOnDevice(
+	action: string,
+	file: string,
+	root: string | undefined,
+	extra: string[] = [],
+): Promise<Outcome> {
+	const command = SERVER_COMMANDS[action];
+
+	if (!command || !client || !serverRuns(root)) return runEditor(action, file, root, extra);
+
+	try {
+		const stdout = asText(
+			await client.sendRequest('workspace/executeCommand', {
+				command,
+				arguments: [file, ...extra],
+			}),
+		);
+
+		if (stdout) output.appendLine(stdout);
+
+		return { code: 0, stdout };
+	} catch (error) {
+		output.appendLine(`Failed to run ${action} for ${file}: ${String(error)}`);
+
+		return { code: 1, stdout: '' };
+	}
+}
+
 function showResult(label: string, code: number) {
 	status.text = code === 0 ? `$(check) astral: ${label}` : `$(error) astral: ${label} failed`;
 	status.show();
@@ -161,14 +206,18 @@ function fileCommand(action: string, label: string) {
 			return;
 		}
 
-		const { code } = await runEditor(action, document.uri.fsPath, workspaceRoot(document.uri));
+		const { code } = await runOnDevice(
+			action,
+			document.uri.fsPath,
+			workspaceRoot(document.uri),
+		);
 
 		showResult(label, code);
 	};
 }
 
 async function showDeviceErrors(file: string, root: string | undefined) {
-	const { code, stdout } = await runEditor('errors', file, root);
+	const { code, stdout } = await runOnDevice('errors', file, root);
 
 	if (code !== 0) return;
 
@@ -198,7 +247,7 @@ async function runSelection() {
 	const selected =
 		editor.document.getText(editor.selection) ||
 		editor.document.lineAt(editor.selection.active.line).text;
-	const { code, stdout } = await runEditor(
+	const { code, stdout } = await runOnDevice(
 		'eval',
 		editor.document.uri.fsPath,
 		workspaceRoot(editor.document.uri),
@@ -218,7 +267,7 @@ async function runSelection() {
 async function pushSaved(document: vscode.TextDocument, file: string) {
 	pendingSaves.delete(file);
 	const root = workspaceRoot(document.uri);
-	const { code, stdout } = await runEditor('save', file, root);
+	const { code, stdout } = await runOnDevice('save', file, root);
 
 	if (code !== 0 || stdout.trim()) {
 		showResult('pushed', code);
@@ -258,7 +307,7 @@ function serverOptions(context: vscode.ExtensionContext, root: string | undefine
 
 	output.appendLine(`$ ${program} ${args.join(' ')}`);
 
-	return { command: program, args, options: { cwd: root } };
+	return { command: program, args, options: { cwd: root, env: environmentFor('push') } };
 }
 
 async function startLanguageServer(context: vscode.ExtensionContext) {

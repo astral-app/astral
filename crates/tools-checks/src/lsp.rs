@@ -27,10 +27,20 @@ pub fn diagnostics(source: &str, entries: &ApiEntries) -> Vec<Problem> {
     astral_lsp::diagnostics(source, entries, compile_error)
 }
 
-fn serve(version: &'static str) -> Result<(), String> {
+fn serve(version: &'static str, commands: Option<astral_lsp::Commands>) -> Result<(), String> {
     let mut input = BufReader::new(std::io::stdin().lock());
     let mut output = std::io::stdout().lock();
-    astral_lsp::serve(compile_error, version, &mut input, &mut output);
+
+    match commands {
+        Some(commands) => astral_lsp::serve_with_commands(
+            compile_error,
+            commands,
+            version,
+            &mut input,
+            &mut output,
+        ),
+        None => astral_lsp::serve(compile_error, version, &mut input, &mut output),
+    }
 
     Ok(())
 }
@@ -105,8 +115,16 @@ pub fn check_files(files: &[String]) -> Result<(), String> {
 }
 
 pub fn run(arguments: &[String], version: &'static str) -> Result<(), String> {
+    run_with_commands(arguments, version, None)
+}
+
+pub fn run_with_commands(
+    arguments: &[String],
+    version: &'static str,
+    commands: Option<astral_lsp::Commands>,
+) -> Result<(), String> {
     match arguments.first().map(String::as_str) {
-        None => serve(version),
+        None => serve(version, commands),
         Some("--check") if arguments.len() > 1 => check_files(&arguments[1..]),
         _ => Err(USAGE.into()),
     }
