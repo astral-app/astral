@@ -6,7 +6,9 @@ import {
 	type PhoenixFrame,
 	type PhoenixFrames,
 	type PhoenixNode,
+	type PhoenixStyles,
 	phoenixLayout,
+	phoenixStyles,
 } from '~/studio/engine/preview';
 
 import {
@@ -17,7 +19,6 @@ import {
 	isText,
 	pictureSource,
 	spans,
-	styleOf,
 	visibleChildren,
 } from './phoenix-style';
 import { childPath, frameStyle, measureTexts, scrollEnd } from './phoenix-layout';
@@ -33,6 +34,7 @@ export type PhoenixViewProps = {
 	node: PhoenixNode;
 	path?: string;
 	frames?: () => PhoenixFrames | undefined;
+	styles?: () => PhoenixStyles | undefined;
 };
 
 export type PhoenixScreenProps = {
@@ -45,6 +47,8 @@ export type PhoenixScreenProps = {
 
 type LaidOut = { scene: string | undefined; tree: PhoenixNode; frames: PhoenixFrames };
 
+type Styled = { tree: PhoenixNode; styles: PhoenixStyles };
+
 function screenHeight(root: PhoenixFrame | undefined): string | undefined {
 	return root?.[3] ? `height:${root[1] + root[3]}px` : undefined;
 }
@@ -52,7 +56,9 @@ function screenHeight(root: PhoenixFrame | undefined): string | undefined {
 const EDITABLE_PREFIX = 'astral.input.';
 
 function placedStyle(props: PhoenixViewProps): string {
-	return `${styleOf(props.node)}${frameStyle(props.frames?.()?.[props.path ?? ''])}`;
+	const path = props.path ?? '';
+
+	return `${props.styles?.()?.[path] ?? ''}${frameStyle(props.frames?.()?.[path])}`;
 }
 
 function stickToEnd(element: HTMLElement): () => void {
@@ -180,6 +186,7 @@ function PhoenixBox(props: PhoenixViewProps) {
 						node={child()}
 						path={childPath(props.path ?? '', index)}
 						frames={props.frames}
+						styles={props.styles}
 					/>
 				)}
 			</For>
@@ -205,13 +212,32 @@ export function PhoenixView(props: PhoenixViewProps) {
 	const style = () => placedStyle(props);
 
 	return (
-		<Switch fallback={<PhoenixBox node={node()} path={props.path} frames={props.frames} />}>
+		<Switch
+			fallback={
+				<PhoenixBox
+					node={node()}
+					path={props.path}
+					frames={props.frames}
+					styles={props.styles}
+				/>
+			}
+		>
 			<Match when={isHidden(node())}>{null}</Match>
 			<Match when={isEditable(node())}>
-				<PhoenixInput node={node()} path={props.path} frames={props.frames} />
+				<PhoenixInput
+					node={node()}
+					path={props.path}
+					frames={props.frames}
+					styles={props.styles}
+				/>
 			</Match>
 			<Match when={isText(node())}>
-				<PhoenixText node={node()} path={props.path} frames={props.frames} />
+				<PhoenixText
+					node={node()}
+					path={props.path}
+					frames={props.frames}
+					styles={props.styles}
+				/>
 			</Match>
 			<Match when={node().kind === 'lottie'}>
 				<LottieView
@@ -238,7 +264,12 @@ export function PhoenixView(props: PhoenixViewProps) {
 				)}
 			</Match>
 			<Match when={isIcon(node())}>
-				<PhoenixIcon node={node()} path={props.path} frames={props.frames} />
+				<PhoenixIcon
+					node={node()}
+					path={props.path}
+					frames={props.frames}
+					styles={props.styles}
+				/>
 			</Match>
 			<Match when={isPicture(node()) && pictureSource(node())}>
 				{(source) => (
@@ -272,7 +303,19 @@ export function PhoenixScreen(props: PhoenixScreenProps) {
 	const tree = createMemo(() => withKindDefaults(props.node));
 	const [failed, setFailed] = createSignal(false);
 	const frames = () => (laidOut()?.tree === tree() ? laidOut()?.frames : undefined);
+	const [styled, setStyled] = createSignal<Styled>();
+	const styles = () => (styled()?.tree === tree() ? styled()?.styles : undefined);
 	let latest = 0;
+
+	createEffect(tree, (shown) => {
+		phoenixStyles(shown)
+			.then((computed) => {
+				if (shown === tree()) {
+					setStyled({ tree: shown, styles: computed });
+				}
+			})
+			.catch(() => setFailed(true));
+	});
 
 	createEffect(host, (element) => {
 		if (!element) {
@@ -327,7 +370,11 @@ export function PhoenixScreen(props: PhoenixScreenProps) {
 	);
 
 	createEffect(
-		() => [failed() || (!gpuDrawing() && Boolean(frames())), props.scene] as const,
+		() =>
+			[
+				failed() || (!gpuDrawing() && Boolean(frames()) && Boolean(styles())),
+				props.scene,
+			] as const,
 		([shown, scene]) => {
 			if (shown) {
 				props.painted?.(scene);
@@ -335,7 +382,7 @@ export function PhoenixScreen(props: PhoenixScreenProps) {
 		},
 	);
 
-	const drawnByPage = () => <PhoenixView node={tree()} path='' frames={frames} />;
+	const drawnByPage = () => <PhoenixView node={tree()} path='' frames={frames} styles={styles} />;
 
 	return (
 		<div class='phoenix-screen' ref={setHost} style={screenHeight(frames()?.[''])}>
