@@ -2,6 +2,7 @@ pub mod activity;
 pub mod ai;
 pub mod api;
 pub mod arrange;
+pub mod background_holds;
 pub mod boundary;
 pub mod bus;
 pub mod client;
@@ -1168,6 +1169,7 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
     PLUGIN_GENERATION.fetch_add(1, Ordering::Relaxed);
     boundary::forget(plugin);
     picked_files::forget(unsafe { (*plugin).identifier() });
+    background_holds::forget(unsafe { (*plugin).identifier() });
     let mut lua = unsafe { (*plugin).lua() };
 
     if let Some(lua) = &mut lua {

@@ -684,7 +684,7 @@ fn background_refreshes(work: &Path) {
         &root,
         "refresher",
         &manifest("astral.background-test", &["background"]),
-        "astral.state.runs = 0\nastral.events.on(astral.Event.BackgroundRefresh, function()\n  astral.state.runs = astral.state.runs + 1\nend)\n",
+        "astral.state.runs = 0\nastral.state.outside = astral.background.hold()\nastral.events.on(astral.Event.BackgroundRefresh, function()\n  astral.state.runs = astral.state.runs + 1\n  astral.state.token = astral.background.hold()\nend)\n",
     );
     plugin(
         &root,
@@ -695,14 +695,44 @@ fn background_refreshes(work: &Path) {
     start_host(&root, developer_settings(&root), None);
     let (sender, receiver) = std::sync::mpsc::channel();
     astral_core::app::background::refresh(move || sender.send(()).unwrap_or_default());
+    assert_eq!(
+        eval("astral.background-test", "return astral.state.runs"),
+        "1"
+    );
+    assert_eq!(
+        eval("astral.background-test", "return astral.state.outside"),
+        "nil"
+    );
+    assert!(
+        receiver
+            .recv_timeout(std::time::Duration::from_millis(300))
+            .is_err()
+    );
+    assert_eq!(
+        eval(
+            "astral.background-restricted",
+            "return (pcall(astral.background.hold))"
+        ),
+        "false"
+    );
+    assert_eq!(
+        eval(
+            "astral.background-test",
+            "return astral.background.release(astral.state.token + 1)"
+        ),
+        "false"
+    );
+    assert_eq!(
+        eval(
+            "astral.background-test",
+            "return astral.background.release(astral.state.token)"
+        ),
+        "true"
+    );
     assert!(
         receiver
             .recv_timeout(std::time::Duration::from_secs(5))
             .is_ok()
-    );
-    assert_eq!(
-        eval("astral.background-test", "return astral.state.runs"),
-        "1"
     );
     assert_eq!(
         eval(

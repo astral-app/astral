@@ -1410,6 +1410,28 @@ fn background_keep_alive(lua: &mut Lua) -> Outcome {
     flag(lua, kept)
 }
 
+fn background_hold(lua: &mut Lua) -> Outcome {
+    lua.require_permission(Capability::Background)?;
+    let plugin = crate::host::identifier_of(lua);
+
+    match crate::host::background_holds::hold(&plugin) {
+        Some(token) => lua.push_integer(token as i64),
+        None => lua.push_nil(),
+    }
+
+    Ok(1)
+}
+
+fn background_release(lua: &mut Lua) -> Outcome {
+    lua.require_permission(Capability::Background)?;
+    let token = lua.check_integer(1)?;
+    let plugin = crate::host::identifier_of(lua);
+    let released = u64::try_from(token)
+        .is_ok_and(|token| crate::host::background_holds::release(&plugin, token));
+
+    flag(lua, released)
+}
+
 fn background_push_registered(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::Background)?;
     let registered = platform_flag(crate::host::platform_call::Call::PushRegistered);
@@ -1905,6 +1927,8 @@ lua_function!(astral_lua_secrets_set, secrets_set);
 lua_function!(astral_lua_secrets_delete, secrets_delete);
 lua_function!(astral_lua_media_set_audio_rate, media_set_audio_rate);
 lua_function!(astral_lua_background_keep_alive, background_keep_alive);
+lua_function!(astral_lua_background_hold, background_hold);
+lua_function!(astral_lua_background_release, background_release);
 lua_function!(astral_lua_ui_keep_awake, ui_keep_awake);
 lua_function!(astral_lua_ui_privacy_screen, ui_privacy_screen);
 lua_function!(astral_lua_device_silent_mode, device_silent_mode);
