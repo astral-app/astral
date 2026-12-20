@@ -33,7 +33,7 @@ icon: 'sparkle'
 
 ## How it loads
 
-The editor engine (`pluto.wasm`: parser, lint, formatter, text shaping) loads first. The phone engine (`preview.wasm`: core, Yoga and the simulated Discord) is fetched when the phone first shows, which on a phone or tablet is when you open the Phone tab. `cargo astral studio build` shrinks both with Binaryen's `wasm-opt`. Binaryen's `wasm-split` could cut the phone engine further into a part needed to draw the first screen and a part fetched later; it needs a profile of a typical session to decide the cut, and is not used yet.
+The editor engine (`pluto.wasm`: parser, lint, formatter, text shaping) loads first. The phone engine (`preview.wasm`: core, Yoga and the simulated Discord) is fetched when the phone first shows, which on a phone or tablet is when you open the Phone tab. Both build with the `wasm` profile at `opt-level = "z"`, except pluto-vm's interpreter loop, which stays at `"s"`; the result is smaller than the earlier `"s"` build after Binaryen's `wasm-opt`, so no post-link pass runs.
 
 Text on the GPU phone is drawn from signed distance fields: Rust draws each gg sans glyph once at 48 pixels from its outline, and every size and zoom reuses that glyph, so text stays sharp when zoomed. Text with emoji, pictures, chips, underlines or characters gg sans lacks is drawn as before, through the browser's canvas.
 

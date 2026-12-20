@@ -87,8 +87,11 @@ codegen-units = 16
 
 [profile.wasm]
 inherits = "release"
-opt-level = "s"
+opt-level = "z"
 strip = true
+
+[profile.wasm.package.astral-pluto-vm]
+opt-level = "s"
 
 [profile.ci]
 inherits = "dev"
