@@ -469,9 +469,15 @@ fn listen(target: Target, address: &str) -> Result<(), String> {
     let listener = TcpListener::bind(address).map_err(|error| format!("{address}: {error}"))?;
     let target = Arc::new(target);
     let logs = Arc::clone(&target);
-    crate::bridge_stream::serve(Arc::new(move |since| {
-        logs.call("GET", &format!("/logs?since={since}"), &Value::Null)
-    }));
+    let pushes = Arc::clone(&target);
+    crate::bridge_stream::serve(crate::bridge_stream::Device {
+        logs: Arc::new(move |since| {
+            logs.call("GET", &format!("/logs?since={since}"), &Value::Null)
+        }),
+        push: Arc::new(move |body| {
+            push_body(body).and_then(|body| pushes.call("PUT", "/plugin", &body))
+        }),
+    });
 
     for stream in listener.incoming().flatten() {
         let target = Arc::clone(&target);
