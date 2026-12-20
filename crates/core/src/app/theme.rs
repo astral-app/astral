@@ -16,6 +16,7 @@ const PLUGIN_ICON_PREFIX: &str = "astral_plugin_";
 const PLUGIN_ICON_PIXELS: u32 = 96;
 const PLUGIN_ICON_LIMIT: usize = 16_384;
 const SURFACE_COUNT: usize = 3;
+const RGBA_HEX_DIGITS: usize = 8;
 
 pub fn active(current: &App) -> String {
     current.text("astral", "theme", DEFAULT_THEME)
@@ -47,8 +48,41 @@ fn number(style: &Value, key: &str) -> f64 {
     style.get(key).and_then(Value::as_f64).unwrap_or(0.0)
 }
 
+fn style_tokens(style: &Value) -> Vec<(String, Option<String>, [u8; 4])> {
+    style
+        .get("tokens")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| {
+            let [name, base, color] = entry.as_array()?.as_slice() else {
+                return None;
+            };
+
+            let digits = color.as_str()?.strip_prefix('#')?;
+            let value = u32::from_str_radix(digits, 16)
+                .ok()
+                .filter(|_| digits.len() == RGBA_HEX_DIGITS)?;
+            Some((
+                name.as_str()?.to_owned(),
+                base.as_str().map(str::to_owned),
+                value.to_be_bytes(),
+            ))
+        })
+        .collect()
+}
+
+fn apply_tokens(style: &Value) {
+    match super::token_tables::apply(&style_tokens(style)) {
+        Ok(0) => {}
+        Ok(count) => host::log(&format!("Themed {count} Phoenix colour tokens")),
+        Err(reason) => host::log(&format!("Failed to theme Phoenix colour tokens: {reason}")),
+    }
+}
+
 pub fn apply_style(style: &Value) {
     use crate::wire::theme;
+    apply_tokens(style);
     let from = colors(style, "from");
     let to = colors(style, "to");
     let gradient = colors(style, "gradient");
@@ -408,6 +442,7 @@ fn prune_generated_images(directory: &std::path::Path) {
     let Ok(entries) = std::fs::read_dir(directory) else {
         return;
     };
+
     let files: Vec<std::path::PathBuf> = entries.flatten().map(|entry| entry.path()).collect();
 
     if files.len() <= GENERATED_IMAGES_KEPT {

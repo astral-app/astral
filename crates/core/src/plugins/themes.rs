@@ -160,7 +160,77 @@ pub fn theme_style(theme: &Value, raw: &Value, tokens: &Value) -> Value {
         "saturation": number(&tint, "saturation"),
         "neutral": number(&tint, "neutral"),
         "surfaces": surfaces,
+        "tokens": token_overrides(&object(theme, "tokens")),
     })
+}
+
+fn token_color(value: &Value) -> Option<String> {
+    let text = super::css_color::parse(value.as_str()?)?;
+    let digits = text.strip_prefix('#').unwrap_or(&text).to_ascii_lowercase();
+
+    match digits.len() {
+        RGB_HEX_LENGTH => Some(format!("#{digits}ff")),
+        ARGB_HEX_LENGTH => Some(format!("#{digits}")),
+        _ => None,
+    }
+}
+
+fn imported_token(name: &str, replacement: &Value) -> String {
+    let valid = name
+        .bytes()
+        .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_');
+    let css = |value: &Value| value.as_str().and_then(super::css_color::parse);
+
+    let bases: Vec<(&str, String)> = match replacement {
+        Value::Array(values) => {
+            let dark = values.first().and_then(css);
+            let light = values.get(1).and_then(css);
+            ["ash", "dark", "onyx"]
+                .into_iter()
+                .filter_map(|base| Some((base, dark.clone()?)))
+                .chain(light.map(|light| ("light", light)))
+                .collect()
+        }
+        other => css(other).map(|all| vec![("", all)]).unwrap_or_default(),
+    };
+
+    if !valid || bases.is_empty() {
+        return String::new();
+    }
+
+    let mut section = format!("\n[tokens.{name}]\n");
+
+    for (base, value) in bases {
+        let key = if base.is_empty() { "all" } else { base };
+        section.push_str(&format!("{key} = '{value}'\n"));
+    }
+
+    section
+}
+
+fn token_overrides(table: &Value) -> Vec<Value> {
+    let mut found = Vec::new();
+
+    for (name, value) in entries(table) {
+        if let Some(color) = token_color(value) {
+            found.push(json!([name, Value::Null, color]));
+            continue;
+        }
+
+        for (base, color) in entries(value) {
+            if let Some(color) = token_color(color) {
+                let base = if base == "all" {
+                    Value::Null
+                } else {
+                    Value::String(base.clone())
+                };
+
+                found.push(json!([name, base, color]));
+            }
+        }
+    }
+
+    found
 }
 
 fn slug(name: &str) -> String {
@@ -311,7 +381,10 @@ impl Themes<'_> {
             }
         }
 
+        let mut overrides = String::new();
+
         for (name, replacement) in entries(&tokens) {
+            overrides.push_str(&imported_token(name, replacement));
             let from = semantic(&object(&semantics, name), "dark", &base);
 
             let value = match replacement {
@@ -326,7 +399,7 @@ impl Themes<'_> {
             }
         }
 
-        if colors.is_empty() {
+        if colors.is_empty() && overrides.is_empty() {
             return Some("none of the theme's colours match Discord's palette");
         }
 
@@ -420,6 +493,8 @@ impl Themes<'_> {
                 tints[SURFACE_TEXT] & 0xFF_FFFF
             ));
         }
+
+        out.push_str(&overrides);
 
         let directory = self.directory();
         let target = join_path(&directory, format!("{identifier}.toml").as_bytes());
