@@ -6,6 +6,8 @@ mock.module('~/studio/engine/tools', () => ({
 }));
 mock.module('~/studio/sim/phone-canvas', () => ({ phoneSnapshot: () => 'data:image/png;base64,' }));
 
+import type { ScreenNode, StepOutcome } from '~/studio/testing/scenario';
+
 const { playScenario, scenarioToml, shownIn } = await import('~/studio/testing/scenario');
 
 type Answer = { status: number; body: unknown };
@@ -24,7 +26,7 @@ function fakePhone(answers: Record<string, (body: unknown) => unknown>) {
 	};
 }
 
-const screen = {
+const screen: ScreenNode = {
 	props: {},
 	children: [
 		{ props: { accessibilityId: 'astral.row.open-settings' }, children: [] },
@@ -49,7 +51,7 @@ describe('scenario', () => {
 				pressed: (body as { identifier: string }).identifier !== 'missing',
 			}),
 		});
-		const outcomes: { step: string; passed: boolean }[] = [];
+		const outcomes: StepOutcome[] = [];
 
 		await playScenario(
 			phone as never,
@@ -69,7 +71,7 @@ describe('scenario', () => {
 
 	test('checks an eval against what it expects', async () => {
 		const { phone } = fakePhone({ '/eval': () => ({ result: 'true' }) });
-		const outcomes: { passed: boolean; detail?: string }[] = [];
+		const outcomes: StepOutcome[] = [];
 
 		await playScenario(
 			phone as never,
