@@ -73,7 +73,33 @@ macro_rules! next {
     }};
 }
 
+macro_rules! next_with {
+    ($vm:expr, $ctx:expr, $regs:expr, $code:expr, $consts:expr, $following:expr, $pc:expr) => {{
+        let instruction: u32 = $following;
+        become HANDLERS[opcode(instruction) as usize](
+            $vm,
+            $ctx,
+            $regs,
+            $code,
+            $consts,
+            instruction,
+            $pc,
+        )
+    }};
+}
+
 macro_rules! put {
+    ($vm:expr, $ctx:expr, $regs:expr, $code:expr, $consts:expr, $slot:expr, $value:expr, $next:expr, $following:expr) => {{
+        let value = $value;
+        let slot = register($regs, $slot);
+        if slot.is_scalar() {
+            unsafe { std::ptr::write(slot, value) };
+            next_with!($vm, $ctx, $regs, $code, $consts, $following, $next)
+        }
+        $vm.spare.write(value);
+        $vm.spare_slot = $slot;
+        become put_slow($vm, $ctx, $regs, $code, $consts, 0, $next)
+    }};
     ($vm:expr, $ctx:expr, $regs:expr, $code:expr, $consts:expr, $slot:expr, $value:expr, $next:expr) => {{
         let value = $value;
         let slot = register($regs, $slot);
@@ -88,6 +114,14 @@ macro_rules! put {
 }
 
 macro_rules! put_from {
+    ($vm:expr, $ctx:expr, $regs:expr, $code:expr, $consts:expr, $slot:expr, $source:expr, $next:expr, $following:expr) => {{
+        let source: &Value = $source;
+        if source.copy_scalar_into(register($regs, $slot)) {
+            next_with!($vm, $ctx, $regs, $code, $consts, $following, $next)
+        }
+        let value = source.duplicate();
+        put!($vm, $ctx, $regs, $code, $consts, $slot, value, $next)
+    }};
     ($vm:expr, $ctx:expr, $regs:expr, $code:expr, $consts:expr, $slot:expr, $source:expr, $next:expr) => {{
         let source: &Value = $source;
         if source.copy_scalar_into(register($regs, $slot)) {
@@ -129,6 +163,11 @@ pub(crate) fn run(vm: &mut Vm, ctx: &Ctx) -> usize {
         instruction,
         pc,
     )
+}
+
+#[inline(always)]
+fn fetch(code: *const u32, pc: usize) -> u32 {
+    unsafe { *code.add(pc) }
 }
 
 #[inline(always)]
@@ -182,9 +221,10 @@ fn op_move(
     instruction: u32,
     pc: usize,
 ) -> usize {
+    let following = fetch(code, pc + 1);
     let source = register(regs, arg_b(instruction));
     if source.copy_scalar_into(register(regs, arg_a(instruction))) {
-        next!(vm, ctx, regs, code, consts, pc + 1)
+        next_with!(vm, ctx, regs, code, consts, following, pc + 1)
     }
     let value = source.duplicate();
     put!(
@@ -195,7 +235,8 @@ fn op_move(
         consts,
         arg_a(instruction),
         value,
-        pc + 1
+        pc + 1,
+        following
     )
 }
 
@@ -208,6 +249,7 @@ fn op_loadi(
     instruction: u32,
     pc: usize,
 ) -> usize {
+    let following = fetch(code, pc + 1);
     put!(
         vm,
         ctx,
@@ -216,7 +258,8 @@ fn op_loadi(
         consts,
         arg_a(instruction),
         Value::Int(arg_sbx(instruction)),
-        pc + 1
+        pc + 1,
+        following
     )
 }
 
@@ -229,6 +272,7 @@ fn op_loadf(
     instruction: u32,
     pc: usize,
 ) -> usize {
+    let following = fetch(code, pc + 1);
     put!(
         vm,
         ctx,
@@ -237,7 +281,8 @@ fn op_loadf(
         consts,
         arg_a(instruction),
         Value::Float(arg_sbx(instruction) as f64),
-        pc + 1
+        pc + 1,
+        following
     )
 }
 
@@ -250,6 +295,7 @@ fn op_loadk(
     instruction: u32,
     pc: usize,
 ) -> usize {
+    let following = fetch(code, pc + 1);
     let Some(value) = constant(consts, arg_bx(instruction)) else {
         return pc;
     };
@@ -261,7 +307,8 @@ fn op_loadk(
         consts,
         arg_a(instruction),
         value.clone(),
-        pc + 1
+        pc + 1,
+        following
     )
 }
 
@@ -274,6 +321,7 @@ fn op_loadfalse(
     instruction: u32,
     pc: usize,
 ) -> usize {
+    let following = fetch(code, pc + 1);
     put!(
         vm,
         ctx,
@@ -282,7 +330,8 @@ fn op_loadfalse(
         consts,
         arg_a(instruction),
         Value::Bool(false),
-        pc + 1
+        pc + 1,
+        following
     )
 }
 
@@ -316,6 +365,7 @@ fn op_loadtrue(
     instruction: u32,
     pc: usize,
 ) -> usize {
+    let following = fetch(code, pc + 1);
     put!(
         vm,
         ctx,
@@ -324,7 +374,8 @@ fn op_loadtrue(
         consts,
         arg_a(instruction),
         Value::Bool(true),
-        pc + 1
+        pc + 1,
+        following
     )
 }
 
@@ -353,6 +404,7 @@ fn op_getupval(
     instruction: u32,
     pc: usize,
 ) -> usize {
+    let following = fetch(code, pc + 1);
     let cell = unsafe { closure(ctx).upvalues.get_unchecked(arg_b(instruction)) };
     let source: *const Value = match unsafe { cell.try_borrow_unguarded() } {
         Ok(Upvalue::Closed(value)) => value,
@@ -369,7 +421,8 @@ fn op_getupval(
         consts,
         arg_a(instruction),
         unsafe { &*source },
-        pc + 1
+        pc + 1,
+        following
     )
 }
 
@@ -409,6 +462,7 @@ fn op_gettabup(
     instruction: u32,
     pc: usize,
 ) -> usize {
+    let following = fetch(code, pc + 1);
     let c = arg_c(instruction);
     let (Some(cell), Some(key)) = (
         closure(ctx).upvalues.get(arg_b(instruction)),
@@ -428,7 +482,8 @@ fn op_gettabup(
         consts,
         arg_a(instruction),
         value,
-        pc + 1
+        pc + 1,
+        following
     )
 }
 
@@ -446,6 +501,7 @@ fn op_getfield(
     instruction: u32,
     pc: usize,
 ) -> usize {
+    let following = fetch(code, pc + 1);
     let c = arg_c(instruction);
     let (Some(key), Value::Table(table)) = (constant(consts, c), &*register(regs, arg_b(instruction)))
     else {
@@ -467,7 +523,8 @@ fn op_getfield(
             consts,
             arg_a(instruction),
             value,
-            pc + 1
+            pc + 1,
+            following
         )
     }
     become op_getfield_slow(vm, ctx, regs, code, consts, instruction, pc)
@@ -619,6 +676,7 @@ fn op_geti(
     instruction: u32,
     pc: usize,
 ) -> usize {
+    let following = fetch(code, pc + 1);
     let index = arg_c(instruction) as i64;
     if let Some((tag, payload)) = array_value(regs, instruction, index) {
         let value = unsafe { crate::packed::assemble(tag, payload) };
@@ -630,7 +688,8 @@ fn op_geti(
             consts,
             arg_a(instruction),
             &value,
-            pc + 1
+            pc + 1,
+            following
         )
     }
     become op_index_slow(vm, ctx, regs, code, consts, instruction, pc)
@@ -645,6 +704,7 @@ fn op_gettable(
     instruction: u32,
     pc: usize,
 ) -> usize {
+    let following = fetch(code, pc + 1);
     let Value::Int(index) = *register(regs, arg_c(instruction)) else {
         return pc;
     };
@@ -658,7 +718,8 @@ fn op_gettable(
             consts,
             arg_a(instruction),
             &value,
-            pc + 1
+            pc + 1,
+            following
         )
     }
     become op_index_slow(vm, ctx, regs, code, consts, instruction, pc)
@@ -706,6 +767,7 @@ fn op_setfield(
     instruction: u32,
     pc: usize,
 ) -> usize {
+    let following = fetch(code, pc + 1);
     let b = arg_b(instruction);
     let (Some(key), Value::Table(table)) = (constant(consts, b), &*register(regs, arg_a(instruction)))
     else {
@@ -732,7 +794,7 @@ fn op_setfield(
     {
         unsafe { std::ptr::write(slot, std::ptr::read(source)) };
         drop(table);
-        next!(vm, ctx, regs, code, consts, pc + 1)
+        next_with!(vm, ctx, regs, code, consts, following, pc + 1)
     }
     drop(table);
     become op_setfield_slow(vm, ctx, regs, code, consts, instruction, pc)
@@ -809,8 +871,9 @@ fn op_seti(
     instruction: u32,
     pc: usize,
 ) -> usize {
+    let following = fetch(code, pc + 1);
     if array_store(consts, regs, instruction, arg_b(instruction) as i64) {
-        next!(vm, ctx, regs, code, consts, pc + 1)
+        next_with!(vm, ctx, regs, code, consts, following, pc + 1)
     }
     become op_store_slow(vm, ctx, regs, code, consts, instruction, pc)
 }
@@ -824,11 +887,12 @@ fn op_settable(
     instruction: u32,
     pc: usize,
 ) -> usize {
+    let following = fetch(code, pc + 1);
     let Value::Int(index) = *register(regs, arg_b(instruction)) else {
         return pc;
     };
     if array_store(consts, regs, instruction, index) {
-        next!(vm, ctx, regs, code, consts, pc + 1)
+        next_with!(vm, ctx, regs, code, consts, following, pc + 1)
     }
     become op_store_slow(vm, ctx, regs, code, consts, instruction, pc)
 }
@@ -893,6 +957,7 @@ fn op_addi(
     instruction: u32,
     pc: usize,
 ) -> usize {
+    let following = fetch(code, pc + 2);
     let immediate = arg_sc(instruction);
     let result = match register(regs, arg_b(instruction)) {
         Value::Int(int) => Value::Int(int.wrapping_add(immediate)),
@@ -907,7 +972,8 @@ fn op_addi(
         consts,
         arg_a(instruction),
         result,
-        pc + 2
+        pc + 2,
+        following
     )
 }
 
@@ -920,6 +986,7 @@ fn op_arith_k<const OPERATOR: u32>(
     instruction: u32,
     pc: usize,
 ) -> usize {
+    let following = fetch(code, pc + 2);
     let Some(right) = constant(consts, arg_c(instruction)) else {
         return pc;
     };
@@ -935,7 +1002,8 @@ fn op_arith_k<const OPERATOR: u32>(
         consts,
         arg_a(instruction),
         result,
-        pc + 2
+        pc + 2,
+        following
     )
 }
 
@@ -948,6 +1016,7 @@ fn op_arith<const OPERATOR: u32>(
     instruction: u32,
     pc: usize,
 ) -> usize {
+    let following = fetch(code, pc + 2);
     let left = register(regs, arg_b(instruction));
     let right = register(regs, arg_c(instruction));
     let Some(result) = quick_arith(OPERATOR, left, right) else {
@@ -961,7 +1030,8 @@ fn op_arith<const OPERATOR: u32>(
         consts,
         arg_a(instruction),
         result,
-        pc + 2
+        pc + 2,
+        following
     )
 }
 
@@ -1222,6 +1292,7 @@ fn op_not(
     instruction: u32,
     pc: usize,
 ) -> usize {
+    let following = fetch(code, pc + 1);
     let falsy = !register(regs, arg_b(instruction)).truthy();
     put!(
         vm,
@@ -1231,7 +1302,8 @@ fn op_not(
         consts,
         arg_a(instruction),
         Value::Bool(falsy),
-        pc + 1
+        pc + 1,
+        following
     )
 }
 
@@ -1245,6 +1317,8 @@ fn op_forloop(
     pc: usize,
 ) -> usize {
     let a = arg_a(instruction);
+    let target = pc + 1 - arg_bx(instruction);
+    let following = fetch(code, target);
     let counter = register(regs, a);
     let (&Value::Int(count), &Value::Int(step), &Value::Int(index)) = (
         &*counter,
@@ -1260,7 +1334,7 @@ fn op_forloop(
         std::ptr::write(counter, Value::Int((count as u64 - 1) as i64));
         std::ptr::write(register(regs, a + 2), Value::Int(index.wrapping_add(step)));
     }
-    next!(vm, ctx, regs, code, consts, pc + 1 - arg_bx(instruction))
+    next_with!(vm, ctx, regs, code, consts, following, target)
 }
 
 
@@ -1326,6 +1400,7 @@ fn op_len(
     instruction: u32,
     pc: usize,
 ) -> usize {
+    let following = fetch(code, pc + 1);
     let Some(size) = vm.length_fast(register(regs, arg_b(instruction))) else {
         return pc;
     };
@@ -1337,7 +1412,8 @@ fn op_len(
         consts,
         arg_a(instruction),
         Value::Int(size),
-        pc + 1
+        pc + 1,
+        following
     )
 }
 
