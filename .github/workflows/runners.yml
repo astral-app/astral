@@ -49,6 +49,7 @@ jobs:
             ids=$(api --paginate "repos/$GITHUB_REPOSITORY/actions/runners?per_page=100" --jq '.runners[] | select(.status == "online" and .busy == false) | select(([.labels[].name] | index("astral")) != null) | select(([.labels[].name] | index("X64")) != null) | select(([.labels[].name] | index("Linux")) != null) | .id') || ids=''
             for id in $ids; do
               info=$(api "repos/$GITHUB_REPOSITORY/actions/runners/$id") || continue
+              jq -e '.status == "online" and .busy == false' <<< "$info" >/dev/null || continue
               if ! jq -e '.labels | any(.name == "astral-available")' <<< "$info" >/dev/null; then
                 lease=$(jq -r '.labels[] | select(.name | startswith("astral-reserved-")) | .name' <<< "$info")
                 owner=${lease#astral-reserved-}
