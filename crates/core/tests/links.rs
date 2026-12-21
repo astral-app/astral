@@ -1,4 +1,4 @@
-use astral_core::app::links::{install_target, settings_routes};
+use astral_core::app::links::{discord_settings_page, install_target, settings_routes};
 
 #[test]
 fn reads_install_links() {
@@ -45,6 +45,24 @@ fn reads_settings_links() {
         None
     );
     assert_eq!(settings_routes("discord://-/settings"), None);
+}
+
+#[test]
+fn reads_discord_settings_links() {
+    let page = |name: &str| Some(name.to_owned());
+    assert_eq!(discord_settings_page("discord://-/settings"), page(""));
+    assert_eq!(discord_settings_page("discord://-/settings/"), page(""));
+    assert_eq!(
+        discord_settings_page("discord://-/settings/account"),
+        page("account")
+    );
+    assert_eq!(
+        discord_settings_page("discord://-/settings/premium?source=x"),
+        page("premium")
+    );
+    assert_eq!(discord_settings_page("discord://-/settingsx"), None);
+    assert_eq!(discord_settings_page("discord://-/channels/1/2"), None);
+    assert_eq!(discord_settings_page("astral://settings"), None);
 }
 
 #[test]

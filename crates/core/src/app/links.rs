@@ -16,6 +16,9 @@ const PRESS_ANSWER: std::time::Duration = std::time::Duration::from_millis(150);
 const SCREEN_CHANGE: std::time::Duration = std::time::Duration::from_millis(900);
 const SETTINGS_BUTTON: &str = "you_tab_settings_button";
 const WAY_TO_SETTINGS: [&str; 3] = [SETTINGS_BUTTON, "you_bar_profile_button", "nav.back"];
+const DISCORD_SETTINGS_LINK: &str = "discord://-/settings";
+const DISCORD_SETTINGS_ROW: &str = "settings.row.";
+const DISCORD_SETTINGS_STEPS: u32 = 5;
 const REPOSITORY_ROUTE: &str = "repo/add";
 const URL_ROUTE: &str = "install/url";
 const DEV_PAIR_ROUTE: &str = "dev/pair";
@@ -101,14 +104,33 @@ fn open_when_ready(routes: Vec<String>, attempts: u32) {
 }
 
 fn walk_to_settings(step: usize, then: impl FnOnce() + Send + 'static) {
-    let Some(wanted) = WAY_TO_SETTINGS.get(step) else {
-        then();
+    let way = WAY_TO_SETTINGS
+        .iter()
+        .map(|&wanted| wanted.to_owned())
+        .collect();
+
+    press_first(way, step, move |pressed| {
+        if pressed.is_some() {
+            crate::support::executor::after(SCREEN_CHANGE, then);
+        } else {
+            then();
+        }
+    });
+}
+
+fn press_first(
+    candidates: Vec<String>,
+    step: usize,
+    then: impl FnOnce(Option<String>) + Send + 'static,
+) {
+    let Some(wanted) = candidates.get(step).cloned() else {
+        then(None);
         return;
     };
 
     let count = super::press_outcome::count();
     crate::lua::host::platform_flag(crate::lua::host::platform_call::Call::PressNode {
-        wanted,
+        wanted: &wanted,
         prefix: false,
         after: 0.0,
         label: "",
@@ -116,9 +138,54 @@ fn walk_to_settings(step: usize, then: impl FnOnce() + Send + 'static) {
 
     crate::support::executor::after(PRESS_ANSWER, move || {
         if super::press_outcome::matched_since(count) {
-            crate::support::executor::after(SCREEN_CHANGE, then);
+            then(Some(wanted));
         } else {
-            walk_to_settings(step + 1, then);
+            press_first(candidates, step + 1, then);
+        }
+    });
+}
+
+pub fn discord_settings_page(url: &str) -> Option<String> {
+    let rest = url.strip_prefix(DISCORD_SETTINGS_LINK)?;
+    let rest = rest.split(['?', '#']).next().unwrap_or_default();
+
+    if !rest.is_empty() && !rest.starts_with('/') {
+        return None;
+    }
+
+    Some(rest.trim_matches('/').to_owned())
+}
+
+pub fn open_discord_settings(page: &str) {
+    let row = (!page.is_empty()).then(|| format!("{DISCORD_SETTINGS_ROW}{page}"));
+    walk_to_discord_settings(row, DISCORD_SETTINGS_STEPS);
+}
+
+fn walk_to_discord_settings(row: Option<String>, steps: u32) {
+    if steps == 0 {
+        return;
+    }
+
+    let candidates = row
+        .iter()
+        .cloned()
+        .chain(WAY_TO_SETTINGS.iter().map(|&wanted| wanted.to_owned()))
+        .collect();
+
+    press_first(candidates, 0, move |pressed| {
+        let Some(pressed) = pressed else {
+            return;
+        };
+
+        let arrived = match &row {
+            Some(row) => pressed == *row,
+            None => pressed == SETTINGS_BUTTON,
+        };
+
+        if !arrived {
+            crate::support::executor::after(SCREEN_CHANGE, move || {
+                walk_to_discord_settings(row, steps - 1);
+            });
         }
     });
 }

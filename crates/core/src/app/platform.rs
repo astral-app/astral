@@ -213,6 +213,15 @@ fn value(value: Value) -> Value {
     Value::Object(fields)
 }
 
+fn open_url(url: &str) -> Value {
+    if let Some(page) = super::links::discord_settings_page(url) {
+        super::links::open_discord_settings(&page);
+        return value(json!(true));
+    }
+
+    flag(&host::request(Request::OpenUrl { url }))
+}
+
 fn done() -> Value {
     value(Value::Null)
 }
@@ -434,9 +443,7 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
         })),
         Method::ReadClipboard => optional_text(host::request(Request::ReadClipboard).into_text()),
         Method::WriteClipboardImage => copy_image(arguments),
-        Method::OpenUrl => flag(&host::request(Request::OpenUrl {
-            url: arguments.text(0),
-        })),
+        Method::OpenUrl => open_url(arguments.text(0)),
         Method::TriggerHaptic => flag(&host::request(Request::TriggerHaptic {
             strength: arguments.text(0),
         })),
