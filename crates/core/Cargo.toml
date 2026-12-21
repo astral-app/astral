@@ -24,6 +24,9 @@ features = ["rust-crypto"]
 version = "0.3.1"
 default-features = false
 
+[dependencies.astral-search-rank]
+path = "../search-rank"
+
 [dependencies.astral-base]
 path = "../base"
 

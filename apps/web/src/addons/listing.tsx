@@ -42,11 +42,20 @@ import { FilterChips } from './filter-chips';
 import { FilterMenu } from './filter-menu';
 import { animateRail } from './rail';
 
-const sorts: { value: Sort; label: string }[] = [
+type SortChoice = Sort | 'best';
+
+const sorts: { value: SortChoice; label: string }[] = [
+	{ value: 'best', label: 'Best match' },
 	{ value: 'updated', label: 'Recently updated' },
 	{ value: 'created', label: 'Release date' },
 	{ value: 'name', label: 'Name' },
 ];
+
+function chosenSort(choice: SortChoice, searching: boolean): Sort | undefined {
+	if (choice === 'best') return undefined;
+
+	return choice === 'updated' && !searching ? undefined : choice;
+}
 
 type Creator = { icon: () => JSX.Element; href?: string };
 
@@ -73,7 +82,9 @@ export function AddonListing(props: ListingProps) {
 	const creator = (): Creator => creators[props.tab];
 	const results = createMemo(() => listing(props.tab, props.search()));
 	const set = (patch: Partial<ListingSearch>) => props.onSearch({ ...props.search(), ...patch });
-	const sort = () => props.search().sort ?? 'updated';
+	const searching = () => Boolean(props.search().q?.trim());
+	const sort = (): SortChoice => props.search().sort ?? (searching() ? 'best' : 'updated');
+	const choices = () => sorts.filter((entry) => entry.value !== 'best' || searching());
 	const pool = createMemo(() => tabPool(props.tab));
 	const filters = createMemo(() => filtersFromSearch(props.search()));
 	const setFilters = (next: AddonFilter[]) => set(searchFromFilters(next));
@@ -168,11 +179,9 @@ export function AddonListing(props: ListingProps) {
 					<MenuContent side='bottom' align='end' sideOffset={8}>
 						<MenuRadioGroup
 							value={sort()}
-							onValueChange={(value) =>
-								set({ sort: value === 'updated' ? undefined : value })
-							}
+							onValueChange={(value) => set({ sort: chosenSort(value as SortChoice, searching()) })}
 						>
-							<For each={sorts}>
+							<For each={choices()}>
 								{(entry) => (
 									<MenuRadioItem value={entry.value} closeOnSelect>
 										<MenuItemIndicator>

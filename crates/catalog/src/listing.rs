@@ -4,6 +4,7 @@ const DAY_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
 
 #[derive(Deserialize)]
 pub struct Addon {
+    pub id: String,
     pub kind: String,
     pub name: String,
     pub description: String,
@@ -52,7 +53,7 @@ pub struct Query {
     #[serde(default)]
     pub q: Option<String>,
     #[serde(default)]
-    pub sort: Sort,
+    pub sort: Option<Sort>,
     #[serde(default)]
     pub filters: Vec<Filter>,
     pub now: f64,
@@ -101,18 +102,6 @@ pub fn matches(addon: &Addon, filter: &Filter, now: f64) -> bool {
     }
 }
 
-fn mentions(addon: &Addon, needle: &str) -> bool {
-    let haystack = format!(
-        "{} {} {}",
-        addon.name,
-        addon.description,
-        addon.authors.join(" ")
-    )
-    .to_lowercase();
-
-    haystack.contains(needle)
-}
-
 fn by_name(a: &Addon, b: &Addon) -> core::cmp::Ordering {
     a.name
         .to_lowercase()
@@ -128,15 +117,46 @@ fn date_of(addon: &Addon, sort: Sort) -> &str {
     .unwrap_or_default()
 }
 
-pub fn list(addons: &[Addon], query: &Query) -> Vec<usize> {
-    let needle = query
-        .q
-        .as_deref()
-        .map(str::trim)
-        .filter(|needle| !needle.is_empty())
-        .map(str::to_lowercase);
+fn ranked(addons: &[Addon], candidates: Vec<usize>, query: &str) -> Vec<usize> {
+    let authors: Vec<String> = candidates
+        .iter()
+        .map(|&index| addons[index].authors.join(" "))
+        .collect();
+    let entries: Vec<astral_search_rank::Entry> = candidates
+        .iter()
+        .zip(&authors)
+        .map(|(&index, authors)| astral_search_rank::Entry {
+            name: &addons[index].name,
+            id: &addons[index].id,
+            description: &addons[index].description,
+            authors,
+            popularity: 0.0,
+        })
+        .collect();
 
-    let mut found: Vec<usize> = addons
+    astral_search_rank::rank_scored(query, &entries, &|_| 0.0)
+        .into_iter()
+        .map(|position| candidates[position])
+        .collect()
+}
+
+fn sorted(addons: &[Addon], mut found: Vec<usize>, sort: Sort) -> Vec<usize> {
+    found.sort_by(|&a, &b| {
+        let (a, b) = (&addons[a], &addons[b]);
+
+        match sort {
+            Sort::Name => by_name(a, b),
+            sort => date_of(b, sort)
+                .cmp(date_of(a, sort))
+                .then_with(|| by_name(a, b)),
+        }
+    });
+
+    found
+}
+
+pub fn list(addons: &[Addon], query: &Query) -> Vec<usize> {
+    let candidates: Vec<usize> = addons
         .iter()
         .enumerate()
         .filter(|(_, addon)| query.kinds.contains(&addon.kind))
@@ -146,20 +166,18 @@ pub fn list(addons: &[Addon], query: &Query) -> Vec<usize> {
                 .iter()
                 .all(|filter| matches(addon, filter, query.now))
         })
-        .filter(|(_, addon)| needle.as_deref().is_none_or(|needle| mentions(addon, needle)))
         .map(|(index, _)| index)
         .collect();
+    let text = query.q.as_deref().map(str::trim).unwrap_or_default();
 
-    found.sort_by(|&a, &b| {
-        let (a, b) = (&addons[a], &addons[b]);
+    if text.is_empty() {
+        return sorted(addons, candidates, query.sort.unwrap_or_default());
+    }
 
-        match query.sort {
-            Sort::Name => by_name(a, b),
-            sort => date_of(b, sort)
-                .cmp(date_of(a, sort))
-                .then_with(|| by_name(a, b)),
-        }
-    });
+    let found = ranked(addons, candidates, text);
 
-    found
+    match query.sort {
+        Some(sort) => sorted(addons, found, sort),
+        None => found,
+    }
 }

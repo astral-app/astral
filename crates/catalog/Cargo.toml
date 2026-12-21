@@ -14,6 +14,9 @@ features = ["derive"]
 [dependencies.serde_json]
 version = "1"
 
+[dependencies.astral-search-rank]
+path = "../search-rank"
+
 [profile.release]
 opt-level = "s"
 lto = true
