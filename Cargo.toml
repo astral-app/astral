@@ -123,4 +123,4 @@ path = "vendor/str0m-rust-crypto"
 
 [patch.crates-io.oxc_allocator]
 git = "https://github.com/oxc-project/oxc"
-tag = "oxlint_v1.97.0"
+tag = "oxlint_v1.98.0"
