@@ -82,7 +82,7 @@ fn apply_replaces_only_the_owned_block() {
 #[test]
 fn functions_outside_the_block_are_strays() {
     let generated = blocks(&parse(WIT).unwrap());
-    let library = format!("astral.clock = {{}}\n\nfunction astral.clock.extra() end\n");
+    let library = "astral.clock = {}\n\nfunction astral.clock.extra() end\n".to_owned();
     let written = apply(&library, &generated).unwrap();
 
     assert_eq!(
