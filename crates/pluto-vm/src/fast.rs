@@ -1182,19 +1182,34 @@ fn op_jmp(
 ) -> usize {
     let jump = arg_sj(instruction);
     if jump < 0 && vm.jit {
-        crate::jit::note_back_edge(proto(ctx));
+        crate::jit::note_back_edge(proto(ctx), &jit_frame(vm, ctx, regs, consts));
     }
     next!(vm, ctx, regs, code, consts, (pc as i64 + 1 + jump) as usize)
 }
 
 #[inline(always)]
-fn branch(vm: &Vm, ctx: &Ctx, code: *const u32, skip: bool, pc: usize) -> usize {
+fn jit_frame<'a>(
+    vm: &Vm,
+    ctx: &'a Ctx,
+    regs: *mut Value,
+    consts: *const Value,
+) -> crate::jit::Frame<'a> {
+    crate::jit::Frame {
+        regs,
+        consts,
+        upvalues: unsafe { &(*ctx.closure.get()).upvalues },
+        room: vm.stack.len() - ctx.base.get(),
+    }
+}
+
+#[inline(always)]
+fn branch(vm: &Vm, ctx: &Ctx, regs: *mut Value, code: *const u32, skip: bool, pc: usize) -> usize {
     if skip {
         return pc + 2;
     }
     let jump = arg_sj(unsafe { *code.add(pc + 1) });
     if jump < 0 && vm.jit {
-        crate::jit::note_back_edge(proto(ctx));
+        crate::jit::note_back_edge(proto(ctx), &jit_frame(vm, ctx, regs, std::ptr::null()));
     }
     (pc as i64 + 2 + jump) as usize
 }
@@ -1235,7 +1250,7 @@ fn op_eq(
             regs,
             code,
             consts,
-            branch(vm, ctx, code, equal != arg_k(instruction), pc)
+            branch(vm, ctx, regs, code, equal != arg_k(instruction), pc)
         )
     }
     become op_eq_slow(vm, ctx, regs, code, consts, instruction, pc)
@@ -1263,7 +1278,7 @@ fn op_eq_slow(
         regs,
         code,
         consts,
-        branch(vm, ctx, code, equal != arg_k(instruction), pc)
+        branch(vm, ctx, regs, code, equal != arg_k(instruction), pc)
     )
 }
 
@@ -1292,7 +1307,7 @@ fn op_compare<const OPCODE: u32>(
         regs,
         code,
         consts,
-        branch(vm, ctx, code, result != arg_k(instruction), pc)
+        branch(vm, ctx, regs, code, result != arg_k(instruction), pc)
     )
 }
 
@@ -1316,7 +1331,7 @@ fn op_eqk(
             regs,
             code,
             consts,
-            branch(vm, ctx, code, equal != arg_k(instruction), pc)
+            branch(vm, ctx, regs, code, equal != arg_k(instruction), pc)
         )
     }
     become op_eqk_slow(vm, ctx, regs, code, consts, instruction, pc)
@@ -1342,7 +1357,7 @@ fn op_eqk_slow(
         regs,
         code,
         consts,
-        branch(vm, ctx, code, equal != arg_k(instruction), pc)
+        branch(vm, ctx, regs, code, equal != arg_k(instruction), pc)
     )
 }
 
@@ -1372,7 +1387,7 @@ fn op_compare_immediate<const OPCODE: u32>(
         regs,
         code,
         consts,
-        branch(vm, ctx, code, result != arg_k(instruction), pc)
+        branch(vm, ctx, regs, code, result != arg_k(instruction), pc)
     )
 }
 
@@ -1392,7 +1407,7 @@ fn op_test(
         regs,
         code,
         consts,
-        branch(vm, ctx, code, truthy != arg_k(instruction), pc)
+        branch(vm, ctx, regs, code, truthy != arg_k(instruction), pc)
     )
 }
 
@@ -1507,7 +1522,7 @@ fn op_forloop_jit(
     }
     let resumed = vm
         .jit
-        .then(|| crate::jit::resume_loop(proto(ctx), regs, consts, target - 1))
+        .then(|| crate::jit::resume_loop(proto(ctx), &jit_frame(vm, ctx, regs, consts), target - 1))
         .flatten();
     next!(vm, ctx, regs, code, consts, resumed.unwrap_or(target))
 }
@@ -1557,7 +1572,7 @@ fn op_jit_enter(
     let proto = proto(ctx);
     let exit = vm
         .jit
-        .then(|| crate::jit::enter_function(proto, regs, consts, pc))
+        .then(|| crate::jit::enter_function(proto, &jit_frame(vm, ctx, regs, consts), pc))
         .flatten()
         .unwrap_or(pc);
     next_with!(
@@ -1722,7 +1737,7 @@ fn op_forprep(
     if crate::jit::AVAILABLE
         && vm.jit
         && trips >= crate::jit::HOT_TRIPS
-        && let Some(exit) = crate::jit::run_loop(proto(ctx), regs, consts, pc)
+        && let Some(exit) = crate::jit::run_loop(proto(ctx), &jit_frame(vm, ctx, regs, consts), pc)
     {
         next!(vm, ctx, regs, code, consts, exit)
     }

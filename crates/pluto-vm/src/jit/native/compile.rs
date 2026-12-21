@@ -1,16 +1,19 @@
-use std::collections::BTreeMap;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use super::helpers::{Helper, append_growing, get_index, get_table, set_index, set_table};
 use super::layout::table_layout;
 use super::memory::Executable;
 use super::patch::{Base, Cache, Condition, Context, Fill, Slot, Target, emit, fits};
 use super::stencils::{
-    ADD, CACHE, COMPARE, EPILOGUE, EXIT, FORLOOP, GET_ARRAY, HELPER, IDIV, JUMP, MOD, MUL,
-    PROLOGUE, SET_ARRAY, STORE, SUB, Stencil, TEST,
+    ADD, CACHE, COMPARE, EPILOGUE, EXIT, FORLOOP, GET_ARRAY, GUARD, GUARD_CELL, HELPER, IDIV, JUMP,
+    MOD, MUL, PROLOGUE, SET_ARRAY, STORE, SUB, Stencil, TEST,
 };
+use crate::jit::Frame;
 use crate::load::Proto;
 use crate::op::*;
-use crate::value::Value;
+use crate::value::{Kind, Upvalue, Value};
 
 const MAX_BODY: usize = 256;
 const INT_TAG: u64 = 0xFFFF;
@@ -20,6 +23,12 @@ const LOOP_STATE_WEIGHT: usize = 4;
 
 const MAX_SIDE_EXITS: u32 = 64;
 const MAX_FUNCTION: usize = 1024;
+const MAX_INLINED: usize = 48;
+const MAX_ARGUMENT_SETUP: usize = 32;
+const SITE_SHIFT: u32 = 20;
+const INLINABLE: [&Stencil; 10] = [
+    &STORE, &ADD, &SUB, &MUL, &MOD, &IDIV, &COMPARE, &TEST, &JUMP, &GET_ARRAY,
+];
 
 #[derive(Clone, Copy)]
 enum Region {
@@ -31,10 +40,18 @@ pub(super) struct Compiled {
     memory: Executable,
     pool: Box<[u64]>,
     entries: Vec<(usize, usize)>,
-    planned_exits: std::collections::BTreeSet<usize>,
+    planned_exits: BTreeSet<usize>,
     start: usize,
     finish: usize,
+    extent: usize,
     side_exits: std::cell::Cell<u32>,
+    _held: Held,
+}
+
+#[derive(Default)]
+struct Held {
+    callees: Vec<Value>,
+    cells: Vec<Rc<RefCell<Upvalue>>>,
 }
 
 type Entry = unsafe extern "C" fn(*mut Value, *const Value, *const u64, *const u8) -> usize;
@@ -52,9 +69,29 @@ impl Compiled {
         self.side_exits.get() > MAX_SIDE_EXITS
     }
 
-    fn enter(&self, regs: *mut Value, consts: *const Value, offset: usize) -> usize {
+    fn ready(&self, proto: &Proto, frame: &Frame) -> bool {
+        if self.extent > frame.room {
+            return false;
+        }
+        for slot in proto.max_stack..self.extent {
+            let value = unsafe { &mut *frame.regs.add(slot) };
+            if !value.is_scalar() {
+                *value = Value::Nil;
+            }
+        }
+        true
+    }
+
+    fn enter(&self, frame: &Frame, offset: usize) -> usize {
         let entry: Entry = unsafe { std::mem::transmute(self.memory.at(0)) };
-        unsafe { entry(regs, consts, self.pool.as_ptr(), self.memory.at(offset)) }
+        unsafe {
+            entry(
+                frame.regs,
+                frame.consts,
+                self.pool.as_ptr(),
+                self.memory.at(offset),
+            )
+        }
     }
 
     fn count(&self, planned: bool) {
@@ -65,28 +102,30 @@ impl Compiled {
         }
     }
 
-    pub(super) fn run(&self, regs: *mut Value, consts: *const Value) -> usize {
-        let exit = self.enter(regs, consts, self.entries[0].1);
+    pub(super) fn run(&self, proto: &Proto, frame: &Frame) -> Option<usize> {
+        if !self.ready(proto, frame) {
+            return None;
+        }
+        let exit = self.enter(frame, self.entries[0].1);
         self.count(exit == self.finish);
-        exit
+        Some(exit)
     }
 
-    pub(super) fn run_at(
-        &self,
-        regs: *mut Value,
-        consts: *const Value,
-        pc: usize,
-    ) -> Option<usize> {
+    pub(super) fn run_at(&self, proto: &Proto, frame: &Frame, pc: usize) -> Option<usize> {
         let at = self
             .entries
             .binary_search_by_key(&pc, |(entry, _)| *entry)
             .ok()?;
-        let exit = self.enter(regs, consts, self.entries[at].1);
+        if !self.ready(proto, frame) {
+            return None;
+        }
+        let exit = self.enter(frame, self.entries[at].1);
         self.count(self.planned_exits.contains(&exit));
         Some(exit)
     }
 }
 
+#[derive(Clone, Copy)]
 struct Step {
     pc: usize,
     stencil: &'static Stencil,
@@ -106,7 +145,11 @@ impl Pool {
     }
 
     fn slot(&mut self, value: Value) -> Slot {
-        self.0.push(value.bits());
+        self.bits(value.bits())
+    }
+
+    fn bits(&mut self, bits: u64) -> Slot {
+        self.0.push(bits);
         Slot {
             base: Base::Pool,
             index: (self.0.len() - 1) as u16,
@@ -492,15 +535,39 @@ fn pin_hot_registers(steps: &[Step]) -> Cache {
 struct Layout {
     steps: Vec<Step>,
     pool: Pool,
+    held: Held,
     entries: Vec<usize>,
     start: usize,
     finish: usize,
+}
+
+fn extent(steps: &[Step]) -> usize {
+    let register = |slot: Option<Slot>| {
+        slot.filter(|slot| slot.base == Base::Registers)
+            .map(|slot| usize::from(slot.index) + 1)
+    };
+    steps
+        .iter()
+        .flat_map(|step| {
+            let fill = &step.fill;
+            [
+                register(fill.left),
+                register(fill.right),
+                register(fill.key),
+                fill.dest.map(|dest| usize::from(dest) + 1),
+                fill.a.map(|a| usize::from(a) + 3),
+            ]
+        })
+        .flatten()
+        .max()
+        .unwrap_or(0)
 }
 
 fn assemble(layout: Layout) -> Option<Compiled> {
     let Layout {
         steps,
         pool,
+        held,
         entries,
         start,
         finish,
@@ -523,6 +590,9 @@ fn assemble(layout: Layout) -> Option<Compiled> {
             _ => None,
         })
         .collect();
+    if exit_pcs.iter().any(|pc| *pc >= finish.max(1 << SITE_SHIFT)) {
+        return None;
+    }
     let planned_exits = exit_pcs
         .iter()
         .copied()
@@ -615,30 +685,381 @@ fn assemble(layout: Layout) -> Option<Compiled> {
         planned_exits,
         start,
         finish,
+        extent: extent(&steps),
         side_exits: std::cell::Cell::new(0),
+        _held: held,
     })
 }
 
-pub(super) fn compile(proto: &Proto, prep: usize) -> Option<Compiled> {
-    let end = loop_end(&proto.code, prep)?;
-    let start = prep + 1;
-    let region = Region::Loop { start };
-    let mut pool = Pool::new();
-    let mut steps = Vec::new();
+fn virtual_pc(site: usize, pc: usize) -> usize {
+    ((site + 1) << SITE_SHIFT) + pc
+}
 
-    for pc in start..=end {
-        if let Plan::Lay(step) = plan(proto, &mut pool, pc, region)? {
-            steps.push(step);
+struct Inlining<'a> {
+    proto: &'a Proto,
+    frame: &'a Frame<'a>,
+    first: usize,
+    plans: Vec<Option<Plan>>,
+    pool: Pool,
+    held: Held,
+    extra: Vec<Step>,
+}
+
+#[derive(Clone, Copy)]
+struct Site {
+    index: usize,
+    call: usize,
+    a: usize,
+    load: usize,
+    wanted: usize,
+}
+
+impl Site {
+    fn offset(&self) -> usize {
+        self.a + 1
+    }
+
+    fn pc(&self, pc: usize) -> usize {
+        virtual_pc(self.index, pc)
+    }
+}
+
+enum Loader {
+    Register(usize),
+    Cell(Rc<RefCell<Upvalue>>, u64),
+}
+
+impl Inlining<'_> {
+    fn plan_at(&self, pc: usize) -> Option<&Plan> {
+        self.plans.get(pc.checked_sub(self.first)?)?.as_ref()
+    }
+
+    fn set_plan(&mut self, pc: usize, plan: Plan) {
+        self.plans[pc - self.first] = Some(plan);
+    }
+
+    fn load_pc(&self, call: usize, a: usize) -> Option<usize> {
+        let lowest = call.saturating_sub(MAX_ARGUMENT_SETUP).max(self.first);
+        for pc in (lowest..call).rev() {
+            let instruction = self.proto.code[pc];
+            if matches!(opcode(instruction), OP_MOVE | OP_GETUPVAL) && arg_a(instruction) == a {
+                return Some(pc);
+            }
+            match self.plan_at(pc)? {
+                Plan::Skip => {}
+                Plan::Lay(step) => {
+                    let setup = [
+                        &STORE, &ADD, &SUB, &MUL, &MOD, &IDIV, &GET_ARRAY, &COMPARE, &TEST, &JUMP,
+                    ]
+                    .iter()
+                    .any(|allowed| std::ptr::eq(*allowed, step.stencil));
+                    let writes_below = step.fill.dest.is_some_and(|dest| usize::from(dest) <= a);
+                    let leaves = targets(&step.fill)
+                        .any(|target| matches!(target, Target::Pc(to) if to <= pc || to > call));
+                    if !setup || writes_below || leaves {
+                        return None;
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    fn loader(&self, load: usize) -> Option<(Loader, Value)> {
+        let instruction = self.proto.code[load];
+        match opcode(instruction) {
+            OP_MOVE => {
+                let source = arg_b(instruction);
+                let value = unsafe { &*self.frame.regs.add(source) }.duplicate();
+                Some((Loader::Register(source), value))
+            }
+            OP_GETUPVAL => {
+                let cell = self.frame.upvalues.get(arg_b(instruction))?;
+                let Upvalue::Closed(value) = (unsafe { &*cell.as_ptr() }) else {
+                    return None;
+                };
+                let address = value as *const Value as u64;
+                Some((Loader::Cell(cell.clone(), address), value.duplicate()))
+            }
+            _ => None,
         }
     }
 
-    assemble(Layout {
-        steps,
+    fn relocate(&mut self, callee: &Proto, step: Step, site: &Site) -> Option<Step> {
+        let offset = site.offset();
+        let mut fill = step.fill;
+        let mut shift = |slot: Option<Slot>| -> Option<Option<Slot>> {
+            let Some(slot) = slot else {
+                return Some(None);
+            };
+            Some(Some(match slot.base {
+                Base::Registers => Some(Slot::register(usize::from(slot.index) + offset))
+                    .filter(|slot| fits(*slot))?,
+                Base::Constants => self
+                    .pool
+                    .bits(callee.constants.get(usize::from(slot.index))?.bits()),
+                Base::Pool => slot,
+            }))
+        };
+        fill.left = shift(fill.left)?;
+        fill.right = shift(fill.right)?;
+        fill.key = shift(fill.key)?;
+        let moved = |register: u16| u16::try_from(usize::from(register) + offset).ok();
+        fill.dest = fill
+            .dest
+            .map(moved)
+            .map(|dest| dest.ok_or(()))
+            .transpose()
+            .ok()?;
+        fill.a = fill.a.map(moved).map(|a| a.ok_or(())).transpose().ok()?;
+        let retarget = |target: Option<Target>| {
+            target.map(|target| match target {
+                Target::Pc(pc) => Target::Pc(site.pc(pc)),
+                Target::Exit(_) => Target::Exit(site.load),
+                Target::Epilogue => Target::Epilogue,
+            })
+        };
+        fill.exit = retarget(fill.exit);
+        fill.after = retarget(fill.after);
+        fill.skip = retarget(fill.skip);
+        fill.next = retarget(fill.next);
+        fill.jump = retarget(fill.jump);
+        Some(Step {
+            pc: site.pc(step.pc),
+            stencil: step.stencil,
+            fill,
+        })
+    }
+
+    fn returning(instruction: u32, pc: usize, site: &Site) -> Step {
+        let after = Target::Pc(site.call + 1);
+        let source = match opcode(instruction) {
+            OP_RETURN1 => Slot::register(arg_a(instruction) + site.offset()),
+            _ => Slot {
+                base: Base::Pool,
+                index: 0,
+            },
+        };
+        if site.wanted == 1 {
+            return Step {
+                pc,
+                stencil: &JUMP,
+                fill: Fill {
+                    jump: Some(after),
+                    ..Fill::default()
+                },
+            };
+        }
+        Step {
+            pc,
+            stencil: &STORE,
+            fill: Fill {
+                left: Some(source),
+                dest: Some(site.a as u16),
+                exit: Some(Target::Exit(site.load)),
+                next: Some(after),
+                ..Fill::default()
+            },
+        }
+    }
+
+    fn body(&mut self, callee: &Proto, site: &Site) -> Option<Vec<Step>> {
+        let mut scratch = Pool(Vec::new());
+        std::mem::swap(&mut scratch, &mut self.pool);
+        let mut planned = Vec::new();
+        for pc in 0..callee.code.len() {
+            let instruction = callee.code[pc];
+            if matches!(opcode(instruction), OP_RETURN0 | OP_RETURN1) {
+                planned.push(Some((pc, None)));
+                continue;
+            }
+            match plan(callee, &mut scratch, pc, Region::Function) {
+                Some(Plan::Lay(step)) => planned.push(Some((pc, Some(step)))),
+                Some(Plan::Skip) => planned.push(None),
+                None => {
+                    std::mem::swap(&mut scratch, &mut self.pool);
+                    return None;
+                }
+            }
+        }
+        std::mem::swap(&mut scratch, &mut self.pool);
+
+        let laid: BTreeSet<usize> = planned.iter().flatten().map(|(pc, _)| *pc).collect();
+        let mut steps = Vec::new();
+        for (pc, step) in planned.into_iter().flatten() {
+            let Some(step) = step else {
+                steps.push(Self::returning(callee.code[pc], site.pc(pc), site));
+                continue;
+            };
+            let inlinable = INLINABLE
+                .iter()
+                .any(|allowed| std::ptr::eq(*allowed, step.stencil));
+            let writes_parameter = step
+                .fill
+                .dest
+                .is_some_and(|dest| usize::from(dest) < callee.params);
+            let unlaid_target = targets(&step.fill)
+                .any(|target| matches!(target, Target::Pc(to) if !laid.contains(&to)));
+            if !inlinable || writes_parameter || unlaid_target {
+                return None;
+            }
+            steps.push(self.relocate(callee, step, site)?);
+        }
+        Some(steps)
+    }
+
+    fn inline(&mut self, call: usize, site: usize) -> Option<()> {
+        let instruction = self.proto.code[call];
+        let a = arg_a(instruction);
+        let arguments = arg_b(instruction).checked_sub(1)?;
+        let wanted = arg_c(instruction);
+        if !matches!(wanted, 1 | 2) {
+            return None;
+        }
+        let load = self.load_pc(call, a)?;
+        let (loader, value) = self.loader(load)?;
+        let Kind::Lua(closure) = value.kind() else {
+            return None;
+        };
+        let callee = closure.proto.clone();
+        if callee.params != arguments || callee.code.len() > MAX_INLINED {
+            return None;
+        }
+        let site = Site {
+            index: site,
+            call,
+            a,
+            load,
+            wanted,
+        };
+        let steps = self.body(&callee, &site)?;
+
+        let expected = self.pool.bits(value.bits());
+        let guard = match &loader {
+            Loader::Register(source) => Step {
+                pc: load,
+                stencil: &GUARD,
+                fill: Fill {
+                    left: Some(Slot::register(*source)),
+                    right: Some(expected),
+                    exit: Some(Target::Exit(load)),
+                    next: Some(Target::Pc(load + 1)),
+                    ..Fill::default()
+                },
+            },
+            Loader::Cell(_, address) => Step {
+                pc: load,
+                stencil: &GUARD_CELL,
+                fill: Fill {
+                    left: Some(self.pool.bits(*address)),
+                    right: Some(expected),
+                    exit: Some(Target::Exit(load)),
+                    next: Some(Target::Pc(load + 1)),
+                    ..Fill::default()
+                },
+            },
+        };
+        self.set_plan(load, Plan::Lay(guard));
+        for pc in load + 1..call {
+            if let Some(Some(Plan::Lay(step))) = self.plans.get_mut(pc - self.first) {
+                for target in [
+                    &mut step.fill.exit,
+                    &mut step.fill.after,
+                    &mut step.fill.skip,
+                    &mut step.fill.next,
+                    &mut step.fill.jump,
+                ] {
+                    if let Some(Target::Exit(_)) = target {
+                        *target = Some(Target::Exit(load));
+                    }
+                }
+            }
+        }
+        self.set_plan(
+            call,
+            Plan::Lay(Step {
+                pc: call,
+                stencil: &JUMP,
+                fill: Fill {
+                    jump: Some(Target::Pc(site.pc(0))),
+                    ..Fill::default()
+                },
+            }),
+        );
+        self.extra.extend(steps);
+        if let Loader::Cell(cell, _) = loader {
+            self.held.cells.push(cell);
+        }
+        self.held.callees.push(value);
+        Some(())
+    }
+
+    fn inline_calls(&mut self) {
+        let mut site = 0;
+        for pc in self.first..self.first + self.plans.len() {
+            if opcode(self.proto.code[pc]) == OP_CALL
+                && self.plan_at(pc).is_none()
+                && self.inline(pc, site).is_some()
+            {
+                site += 1;
+            }
+        }
+    }
+
+    fn into_layout(self, entries: Vec<usize>, start: usize, finish: usize) -> Layout {
+        let mut steps: Vec<Step> = self
+            .plans
+            .into_iter()
+            .flatten()
+            .filter_map(|plan| match plan {
+                Plan::Lay(step) => Some(step),
+                Plan::Skip => None,
+            })
+            .collect();
+        steps.extend(self.extra);
+        Layout {
+            steps,
+            pool: self.pool,
+            held: self.held,
+            entries,
+            start,
+            finish,
+        }
+    }
+}
+
+fn plan_range<'a>(
+    proto: &'a Proto,
+    frame: &'a Frame<'a>,
+    range: std::ops::Range<usize>,
+    region: Region,
+) -> Inlining<'a> {
+    let mut pool = Pool::new();
+    let plans = range
+        .clone()
+        .map(|pc| plan(proto, &mut pool, pc, region))
+        .collect();
+    let mut inlining = Inlining {
+        proto,
+        frame,
+        first: range.start,
+        plans,
         pool,
-        entries: vec![start],
-        start,
-        finish: end + 1,
-    })
+        held: Held::default(),
+        extra: Vec::new(),
+    };
+    inlining.inline_calls();
+    inlining
+}
+
+pub(super) fn compile(proto: &Proto, frame: &Frame, prep: usize) -> Option<Compiled> {
+    let end = loop_end(&proto.code, prep)?;
+    let start = prep + 1;
+    let inlining = plan_range(proto, frame, start..end + 1, Region::Loop { start });
+    if inlining.plans.iter().any(Option::is_none) {
+        return None;
+    }
+    assemble(inlining.into_layout(vec![start], start, end + 1))
 }
 
 fn loop_headers(proto: &Proto, covered: &[bool]) -> Vec<usize> {
@@ -656,37 +1077,25 @@ fn loop_headers(proto: &Proto, covered: &[bool]) -> Vec<usize> {
     headers
 }
 
-pub(super) fn compile_function(proto: &Proto) -> Option<Compiled> {
+pub(super) fn compile_function(proto: &Proto, frame: &Frame) -> Option<Compiled> {
     let length = proto.code.len();
     if length == 0 || length > MAX_FUNCTION {
         return None;
     }
-    let mut pool = Pool::new();
-    let mut steps = Vec::new();
-    let mut covered = vec![false; length];
-
-    for (pc, covers) in covered.iter_mut().enumerate() {
-        match plan(proto, &mut pool, pc, Region::Function) {
-            Some(Plan::Lay(step)) => {
-                steps.push(step);
-                *covers = true;
-            }
-            Some(Plan::Skip) => *covers = true,
-            None => {}
-        }
-    }
-
-    let laid: std::collections::BTreeSet<usize> = steps.iter().map(|step| step.pc).collect();
+    let inlining = plan_range(proto, frame, 0..length, Region::Function);
+    let covered: Vec<bool> = inlining.plans.iter().map(Option::is_some).collect();
+    let laid: BTreeSet<usize> = inlining
+        .plans
+        .iter()
+        .flatten()
+        .filter_map(|plan| match plan {
+            Plan::Lay(step) => Some(step.pc),
+            Plan::Skip => None,
+        })
+        .collect();
     let entries: Vec<usize> = loop_headers(proto, &covered)
         .into_iter()
         .filter(|header| laid.contains(header))
         .collect();
-
-    assemble(Layout {
-        steps,
-        pool,
-        entries,
-        start: 0,
-        finish: length,
-    })
+    assemble(inlining.into_layout(entries, 0, length))
 }
