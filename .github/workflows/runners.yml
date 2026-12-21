@@ -14,6 +14,7 @@ on:
         default: false
     secrets:
       RUNNER_STATUS_TOKEN:
+        description: Token with repository administration write access for runner reservations
         required: false
     outputs:
       small:
@@ -40,11 +41,36 @@ jobs:
           TRUSTED: ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)) }}
         run: |
           runner='["ubuntu-latest"]'
+          api() { timeout 10s gh api "$@" 2>/dev/null; }
+          add_label() {
+            printf '{"labels":["%s"]}\n' "$2" | api --silent --method POST "repos/$GITHUB_REPOSITORY/actions/runners/$1/labels" --input -
+          }
           if [ "$FORCE_HOSTED" != "true" ] && [ "$TRUSTED" = "true" ] && [ -n "$GH_TOKEN" ]; then
-            available=$(timeout 15s gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runners?per_page=100" --jq '.runners[] | select(.status == "online" and .busy == false) | select(([.labels[].name] | index("astral")) != null) | select(([.labels[].name] | index("X64")) != null) | select(([.labels[].name] | index("Linux")) != null) | .name' 2>/dev/null) || available=''
-            if [ -n "$available" ]; then
-              runner='["self-hosted","Linux","X64","astral"]'
-            fi
+            ids=$(api --paginate "repos/$GITHUB_REPOSITORY/actions/runners?per_page=100" --jq '.runners[] | select(.status == "online" and .busy == false) | select(([.labels[].name] | index("astral")) != null) | select(([.labels[].name] | index("X64")) != null) | select(([.labels[].name] | index("Linux")) != null) | .id') || ids=''
+            for id in $ids; do
+              info=$(api "repos/$GITHUB_REPOSITORY/actions/runners/$id") || continue
+              jq -e '.status == "online" and .busy == false' <<< "$info" >/dev/null || continue
+              if ! jq -e '.labels | any(.name == "astral-available")' <<< "$info" >/dev/null; then
+                lease=$(jq -r '.labels[] | select(.name | startswith("astral-reserved-")) | .name' <<< "$info")
+                owner=${lease#astral-reserved-}
+                case "$owner" in ''|*[!0-9]*) continue ;; esac
+                if [ "$owner" = "$GITHUB_RUN_ID" ]; then
+                  runner=$(jq -cn --arg lease "$lease" '["self-hosted","Linux","X64","astral",$lease]')
+                  break
+                fi
+                status=$(api "repos/$GITHUB_REPOSITORY/actions/runs/$owner" --jq '.status') || continue
+                [ "$status" = completed ] || continue
+                api --silent --method DELETE "repos/$GITHUB_REPOSITORY/actions/runners/$id/labels/$lease" || continue
+                add_label "$id" astral-available || continue
+              fi
+              api --silent --method DELETE "repos/$GITHUB_REPOSITORY/actions/runners/$id/labels/astral-available" || continue
+              lease="astral-reserved-$GITHUB_RUN_ID"
+              if add_label "$id" "$lease"; then
+                runner=$(jq -cn --arg lease "$lease" '["self-hosted","Linux","X64","astral",$lease]')
+                break
+              fi
+              echo "::warning::Runner reservation failed; using GitHub-hosted infrastructure"
+            done
           fi
           echo "runner=$runner" >> "$GITHUB_OUTPUT"
           echo "Build runner: $runner" >> "$GITHUB_STEP_SUMMARY"

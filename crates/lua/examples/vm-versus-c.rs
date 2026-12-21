@@ -100,13 +100,13 @@ fn main() {
     );
 
     for (name, source) in WORKLOADS {
-        let c = best(|| run_c(source));
+        let native = best(|| run_c(source));
         let rust = best(|| run_rust(source));
-        let ratio = rust.as_secs_f64() / c.as_secs_f64();
+        let ratio = rust.as_secs_f64() / native.as_secs_f64();
         product *= ratio;
         println!(
             "{name:<12} {:>8.1}ms {:>8.1}ms {ratio:>6.2}x",
-            c.as_secs_f64() * 1000.0,
+            native.as_secs_f64() * 1000.0,
             rust.as_secs_f64() * 1000.0
         );
     }

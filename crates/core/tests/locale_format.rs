@@ -28,7 +28,7 @@ fn unknown_locales_fall_back_without_failing() {
 #[test]
 fn numbers_group_by_locale() {
     assert_eq!(
-        format_number("en-US", 1234567.0, None).as_deref(),
+        format_number("en-US", 1_234_567.0, None).as_deref(),
         Some("1,234,567")
     );
     assert_eq!(

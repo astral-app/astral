@@ -120,6 +120,11 @@ pub fn problems(file: &str, text: &str) -> Vec<String> {
         Ok(document) => document,
         Err(error) => return vec![format!("{file}: {error}")],
     };
+
+    if file == HAKARI_FILE {
+        return Vec::new();
+    }
+
     let mut paths = Vec::new();
     inline_paths(document.as_table(), "", &mut paths);
 
@@ -162,6 +167,12 @@ pub fn fix(files: &[String]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn generated_hakari_tables_keep_their_own_format() {
+        assert!(problems(HAKARI_FILE, "dependency = { version = '1' }").is_empty());
+        assert!(!problems(HAKARI_FILE, "dependency = {").is_empty());
+    }
 
     #[test]
     fn inline_dependencies_become_sections_beside_their_parent() {

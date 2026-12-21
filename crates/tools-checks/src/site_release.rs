@@ -1,7 +1,9 @@
 use serde_json::{Map, Value, json};
 
 const RELEASES: &str = "https://api.github.com/repos/astral-app/astral/releases?per_page=1";
-const FILE_KINDS: [(&str, fn(&str) -> bool); 5] = [
+type FileKind = (&'static str, fn(&str) -> bool);
+
+const FILE_KINDS: [FileKind; 5] = [
     ("ipa", |name| name.ends_with(".ipa")),
     ("deb-roothide", |name| name.ends_with("-roothide.deb")),
     ("deb", is_plain_deb),

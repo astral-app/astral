@@ -86,7 +86,7 @@ jobs:
 
       - uses: ./.github/actions/wild
 
-      - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6
+      - uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718
         with:
           version: "1.31.0"
           backend: ${{ runner.environment == 'self-hosted' && 'local' || 'github' }}
@@ -185,7 +185,7 @@ jobs:
         with:
           packages: clang libclang-rt-dev libsqlite3-dev libssl-dev
 
-      - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c
         with:
           tool: cargo-nextest
 
@@ -363,7 +363,7 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
-      - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6
+      - uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718
         with:
           version: "1.31.0"
 
@@ -409,7 +409,7 @@ jobs:
           persist-credentials: false
           filter: blob:none
 
-      - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c
         with:
           tool: cargo-deny,cargo-vet
 
