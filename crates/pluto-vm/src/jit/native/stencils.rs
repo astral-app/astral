@@ -192,6 +192,23 @@ stencil!(STORE, store, [
     "b ." => Hole::Next,
 ]);
 
+stencil!(GUARD, guard, [
+    "ldr x9, [x19, #0]" => Hole::Left,
+    "ldr x10, [x19, #0]" => Hole::Right,
+    "cmp x9, x10",
+    "b.ne ." => Hole::Exit,
+    "b ." => Hole::Next,
+]);
+
+stencil!(GUARD_CELL, guard_cell, [
+    "ldr x9, [x19, #0]" => Hole::Left,
+    "ldr x9, [x9]",
+    "ldr x10, [x19, #0]" => Hole::Right,
+    "cmp x9, x10",
+    "b.ne ." => Hole::Exit,
+    "b ." => Hole::Next,
+]);
+
 stencil!(COMPARE, compare, [
     "ldr x9, [x19, #0]" => Hole::Left,
     "ldr x10, [x19, #0]" => Hole::Right,
@@ -365,7 +382,24 @@ stencil!(SET_ARRAY, set_array, [
     "b ." => Hole::Next,
 ]);
 
-pub(super) static ALL: [&Stencil; 17] = [
-    &PROLOGUE, &EPILOGUE, &EXIT, &JUMP, &ADD, &SUB, &MUL, &MOD, &IDIV, &STORE, &COMPARE, &TEST,
-    &HELPER, &FORLOOP, &CACHE, &GET_ARRAY, &SET_ARRAY,
+pub(super) static ALL: [&Stencil; 19] = [
+    &PROLOGUE,
+    &EPILOGUE,
+    &EXIT,
+    &JUMP,
+    &ADD,
+    &SUB,
+    &MUL,
+    &MOD,
+    &IDIV,
+    &STORE,
+    &COMPARE,
+    &TEST,
+    &HELPER,
+    &FORLOOP,
+    &CACHE,
+    &GET_ARRAY,
+    &SET_ARRAY,
+    &GUARD,
+    &GUARD_CELL,
 ];

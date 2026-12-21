@@ -238,3 +238,51 @@ fn floor_divides_in_while_and_repeat_loops() {
         "134103\t-24238\n",
     );
 }
+
+#[test]
+fn inlines_local_functions_into_loops() {
+    agrees(
+        "local function clamp(x, low, high)\n  local y = x * 3 + 1\n  if y < low then return low end\n  if y > high then return high end\n  return y\nend\nlocal total = 0\nfor i = 1, 2000 do total = total + clamp(i % 50, 10, 100) end\nprint(total)",
+        "133400\n",
+    );
+}
+
+#[test]
+fn inlines_closed_upvalue_functions() {
+    agrees(
+        "local function make()\n  local function square(x) return x * x end\n  return function(n) local total = 0 for i = 1, n do total = total + square(i % 100) end return total end\nend\nlocal run = make()\nprint(run(3000), run(10))",
+        "9850500\t385\n",
+    );
+}
+
+#[test]
+fn leaves_inlined_code_when_the_callee_changes() {
+    agrees(
+        "local function inc(x) return x + 1 end\nlocal function dbl(x) return x * 2 end\nlocal f = inc\nlocal total = 0\nfor i = 1, 400 do\n  if i == 200 then f = dbl end\n  total = total + f(i)\nend\nprint(total)",
+        "140699\n",
+    );
+}
+
+#[test]
+fn leaves_inlined_code_for_float_arguments() {
+    agrees(
+        "local function step(x) local y = x + 1 return y * 2 end\nlocal total = 0\nfor i = 1, 300 do\n  local v = i\n  if i > 150 then v = i + 0.5 end\n  total = total + step(v)\nend\nprint(total)",
+        "91050.0\n",
+    );
+}
+
+#[test]
+fn inlines_calls_made_as_statements() {
+    agrees(
+        "local count = 0\nlocal function touch(x) local y = x + 1 end\nlocal function nothing(x) end\nlocal total = 0\nfor i = 1, 500 do touch(i) nothing(i) total = total + i end\nprint(total, nothing(1))",
+        "125250\n",
+    );
+}
+
+#[test]
+fn reports_errors_from_inlined_code() {
+    agrees(
+        "local function make()\n  local function add(x, y) return x + y end\n  return function(values) local total = 0 for i = 1, 100 do total = total + add(i, values[i]) end return total end\nend\nlocal run = make()\nlocal values = {}\nfor i = 1, 100 do values[i] = i end\nvalues[77] = {}\nprint(pcall(run, values))",
+        "false\tjit:2: attempt to perform arithmetic on a table value (local 'y')\n",
+    );
+}

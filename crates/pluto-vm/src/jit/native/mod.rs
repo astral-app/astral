@@ -9,9 +9,9 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::OnceLock;
 
+use super::Frame;
 use crate::fuse::{OP_FORLOOP_JIT, OP_JIT_ENTER};
 use crate::load::Proto;
-use crate::value::Value;
 use compile::{Compiled, compile, compile_function};
 
 const OPCODE_MASK: u32 = 0x7f;
@@ -44,12 +44,12 @@ impl Loops {
             .and_then(|(_, known)| known.clone())
     }
 
-    fn compiled(&self, proto: &Proto, prep: usize) -> Option<Rc<Compiled>> {
+    fn compiled(&self, proto: &Proto, frame: &Frame, prep: usize) -> Option<Rc<Compiled>> {
         if let Some((_, known)) = self.compiled.borrow().iter().find(|(pc, _)| *pc == prep) {
             return known.clone();
         }
         let built = stencils_usable()
-            .then(|| compile(proto, prep))
+            .then(|| compile(proto, frame, prep))
             .flatten()
             .map(Rc::new);
         if let Some(compiled) = &built {
@@ -99,7 +99,7 @@ fn unpatch_entries(proto: &Proto, function: &Function) {
     }
 }
 
-pub(crate) fn note_back_edge(proto: &Proto) {
+pub(crate) fn note_back_edge(proto: &Proto, frame: &Frame) {
     let taken = proto.jit.back_edges.get();
     if taken > HOT_BACK_EDGES {
         return;
@@ -108,25 +108,20 @@ pub(crate) fn note_back_edge(proto: &Proto) {
     if taken + 1 != HOT_BACK_EDGES || !stencils_usable() {
         return;
     }
-    let Some(compiled) = compile_function(proto) else {
+    let Some(compiled) = compile_function(proto, frame) else {
         return;
     };
     *proto.jit.function.borrow_mut() = Some(Rc::new(patch_entries(proto, compiled)));
 }
 
-pub(crate) fn enter_function(
-    proto: &Proto,
-    regs: *mut Value,
-    consts: *const Value,
-    pc: usize,
-) -> Option<usize> {
+pub(crate) fn enter_function(proto: &Proto, frame: &Frame, pc: usize) -> Option<usize> {
     let function = proto.jit.function.borrow().clone()?;
     if function.compiled.retired() {
         unpatch_entries(proto, &function);
         *proto.jit.function.borrow_mut() = None;
         return None;
     }
-    function.compiled.run_at(regs, consts, pc)
+    function.compiled.run_at(proto, frame, pc)
 }
 
 pub(crate) fn resume_word(proto: &Proto, pc: usize) -> u32 {
@@ -151,25 +146,15 @@ pub(crate) fn resume_word(proto: &Proto, pc: usize) -> u32 {
 
 pub(crate) const AVAILABLE: bool = true;
 
-pub(crate) fn run_loop(
-    proto: &Proto,
-    regs: *mut Value,
-    consts: *const Value,
-    prep: usize,
-) -> Option<usize> {
+pub(crate) fn run_loop(proto: &Proto, frame: &Frame, prep: usize) -> Option<usize> {
     let compiled = proto
         .jit
-        .compiled(proto, prep)
+        .compiled(proto, frame, prep)
         .filter(|compiled| !compiled.retired())?;
-    Some(compiled.run(regs, consts))
+    compiled.run(proto, frame)
 }
 
-pub(crate) fn resume_loop(
-    proto: &Proto,
-    regs: *mut Value,
-    consts: *const Value,
-    prep: usize,
-) -> Option<usize> {
+pub(crate) fn resume_loop(proto: &Proto, frame: &Frame, prep: usize) -> Option<usize> {
     if !proto.jit.any.get() {
         return None;
     }
@@ -178,5 +163,5 @@ pub(crate) fn resume_loop(
         restore_fusions(proto, &compiled);
         return None;
     }
-    Some(compiled.run(regs, consts))
+    compiled.run(proto, frame)
 }
