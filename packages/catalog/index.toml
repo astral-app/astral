@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.34.0"
 published = "0.34.0"
-sequence = 20
+sequence = 23
 
 [compatibility]
 passive = []
@@ -2036,24 +2036,16 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.better-you-bar"
 name = "Better You Bar"
-version = "0.0.3"
-min_api_version = "0.8.0"
+version = "0.0.4"
+min_api_version = "0.7.0"
 description = "Adds Favorites and Settings shortcuts to the You bar."
 icon = "StarIcon"
-permissions = ["ui.insert", "ui.press", "ui.navigate"]
+permissions = ["ui.insert", "ui.press"]
 base = "plugins/astral.better-you-bar/"
 
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
-
-[[plugins.previous]]
-version = "0.0.2"
-min_api_version = "0.7.0"
-commit = "4218e00a59d02ce1ae8fe2e397a02cf6e321a576"
-folder = "packages/addons/plugins/better-you-bar"
-base = "plugins/astral.better-you-bar@0.0.2/"
-permissions = ["ui.insert", "ui.press"]
 
 [[plugins.previous]]
 version = "0.0.1"
