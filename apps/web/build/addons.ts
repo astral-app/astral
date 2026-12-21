@@ -1,6 +1,9 @@
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Plugin } from 'vite';
+
+import { studioOutput } from './studio-output.ts';
 
 const repo = resolve(import.meta.dirname, '../../..');
 const catalogPath = join(repo, 'packages', 'catalog', 'index.toml');
@@ -9,6 +12,8 @@ const resolvedId = `\0${virtualId}`;
 const countId = 'virtual:astral-addons/count';
 const resolvedCountId = `\0${countId}`;
 const remixId = 'virtual:astral-addons/remix';
+const listingId = 'virtual:astral-addons/listing-wasm';
+const resolvedListingId = `\0${listingId}`;
 const resolvedRemixId = `\0${remixId}`;
 const ASSET = /"asset:([^"]+)"/g;
 
@@ -56,10 +61,19 @@ export function astralAddons(): Plugin {
 					? resolvedCountId
 					: id === remixId
 						? resolvedRemixId
-						: undefined,
+						: id === listingId
+							? resolvedListingId
+							: undefined,
 		load(id) {
 			if (id === resolvedCountId) {
 				return `export const pluginCount = ${site('plugin-count')};\n`;
+			}
+
+			if (id === resolvedListingId) {
+				const wasm = studioOutput('catalog.wasm', 'site-wasm');
+				this.addWatchFile(wasm);
+
+				return `export const listingWasm = ${JSON.stringify(readFileSync(wasm).toString('base64'))};\n`;
 			}
 
 			if (id === resolvedRemixId) {

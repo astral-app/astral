@@ -3,13 +3,8 @@ import { addons } from 'virtual:astral-addons';
 
 import type { Addon, AddonKind } from './types';
 
-import {
-	type FilterSearch,
-	type RawSearch,
-	applyFilters,
-	filtersFromSearch,
-	readFilters,
-} from './filters';
+import { catalogIndex } from './catalog-wasm';
+import { type FilterSearch, type RawSearch, filtersFromSearch, readFilters } from './filters';
 
 export { addons };
 export type { Addon };
@@ -263,28 +258,22 @@ export const readSearch = (search: RawSearch): ListingSearch => ({
 export const tabPool = (tab: ListingTab) =>
 	addons.filter((addon) => tabs.find((entry) => entry.key === tab)!.kinds.includes(addon.kind));
 
-const byDate = (key: 'updated' | 'created') => (a: Addon, b: Addon) =>
-	(b[key] ?? '').localeCompare(a[key] ?? '') || a.name.localeCompare(b.name);
+let listIndexes: ReturnType<typeof catalogIndex> | undefined;
 
 /**
- * The tab's addons that match the search and filters, in the chosen order.
+ * The tab's addons that match the search and filters, in the chosen order; crates/catalog does the matching.
  * @param tab The tab.
  * @param search The search text, sort and filters.
  * @returns The matching addons, sorted.
  */
 export function listing(tab: ListingTab, search: ListingSearch) {
-	const needle = search.q?.trim().toLowerCase();
-	const found = applyFilters(tabPool(tab), filtersFromSearch(search)).filter(
-		(addon) =>
-			!needle ||
-			`${addon.name} ${addon.description} ${addon.authors.map((author) => author.name).join(' ')}`
-				.toLowerCase()
-				.includes(needle),
-	);
+	listIndexes ??= catalogIndex(addons, tagsOf);
 
-	return found.sort(
-		search.sort === 'name'
-			? (a, b) => a.name.localeCompare(b.name)
-			: byDate(search.sort ?? 'updated'),
-	);
+	return listIndexes({
+		kinds: tabs.find((entry) => entry.key === tab)!.kinds,
+		q: search.q,
+		sort: search.sort,
+		filters: filtersFromSearch(search),
+		now: Date.now(),
+	}).map((index) => addons[index]!);
 }
