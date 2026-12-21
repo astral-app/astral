@@ -13,9 +13,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  runners:
+    name: Choose build infrastructure
+    uses: ./.github/workflows/runners.yml
+    permissions:
+      actions: read
+    secrets:
+      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+
   plan:
+    needs: runners
     name: Plan tonight's runs
-    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     outputs:
       targets: ${{ steps.plan.outputs.targets }}
       miri: ${{ steps.plan.outputs.miri }}
@@ -43,8 +52,9 @@ jobs:
           echo "miri=$miri" >> "$GITHUB_OUTPUT"
 
   kani:
+    needs: runners
     name: Kani proofs for the wire cursor
-    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -62,8 +72,8 @@ jobs:
 
   fuzz:
     name: Fuzz ${{ matrix.target }}
-    needs: plan
-    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    needs: [runners, plan]
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     strategy:
       fail-fast: false
       matrix:
@@ -79,7 +89,7 @@ jobs:
       - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6
         with:
           version: "1.31.0"
-          backend: local
+          backend: ${{ runner.environment == 'self-hosted' && 'local' || 'github' }}
 
       - uses: ./.github/actions/apt
         with:
@@ -122,8 +132,9 @@ jobs:
           retention-days: 14
 
   bench:
+    needs: runners
     name: Benchmark the rewriter
-    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -150,8 +161,9 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   pluto-upstream:
+    needs: runners
     name: Compile the corpus against Pluto's main branch
-    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -190,9 +202,9 @@ jobs:
 
   miri:
     name: Run the rewriter under Miri
-    needs: plan
+    needs: [runners, plan]
     if: needs.plan.outputs.miri == 'true'
-    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -213,8 +225,9 @@ jobs:
         run: cargo +nightly-2026-12-18 miri test -p astral-wire --test harness -- --exact wire_harness_scenarios
 
   mutants:
+    needs: runners
     name: Mutate shard ${{ matrix.half }} of tonight's pair
-    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     timeout-minutes: 300
     strategy:
       fail-fast: false
@@ -315,8 +328,9 @@ jobs:
           echo "::warning::blaze could not run every build script; it reported no errors"
 
   pluto-wasm:
+    needs: runners
     name: Run Pluto on the Rust VM as wasm
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     permissions:
       contents: read
     steps:
@@ -337,8 +351,9 @@ jobs:
         run: bun crates/pluto-vm/tests/wasm.ts
 
   frames:
+    needs: runners
     name: Hold the studio's frame budget
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     permissions:
       contents: read
       actions: read
@@ -384,8 +399,9 @@ jobs:
         run: tail -50 "$RUNNER_TEMP/studio.log"
 
   supply-chain:
+    needs: runners
     name: Audit dependencies
-    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

@@ -15,10 +15,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  runners:
+    name: Choose build infrastructure
+    uses: ./.github/workflows/runners.yml
+    permissions:
+      actions: read
+    secrets:
+      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+
   triage:
+    needs: runners
     name: Assign plugin authors and check the issue form
     if: github.event_name == 'issues'
-    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     timeout-minutes: 20
     permissions:
       issues: write
@@ -42,9 +51,10 @@ jobs:
         run: astral issues triage "$NUMBER"
 
   stale:
+    needs: runners
     name: Close issues still missing a plugin
     if: github.event_name != 'issues'
-    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     timeout-minutes: 20
     permissions:
       issues: write

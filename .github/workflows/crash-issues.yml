@@ -13,10 +13,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  runners:
+    name: Choose build infrastructure
+    uses: ./.github/workflows/runners.yml
+    permissions:
+      actions: read
+    secrets:
+      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+
   file:
+    needs: runners
     name: File reported crashes
     if: vars.CRASH_INTAKE_URL != ''
-    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     timeout-minutes: 10
     permissions:
       issues: write

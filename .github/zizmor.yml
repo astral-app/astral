@@ -14,10 +14,14 @@ rules:
       - catalog.yml
       - ci-image.yml
       - ci.yml
+      - codeql.yml
+      - crash-issues.yml
+      - dependabot-merge.yml
       - discord-assets.yml
       - discord-compat.yml
       - discord-pin.yml
       - issue-triage.yml
+      - mac-tools.yml
       - nightly.yml
       - release.yml
       - toolchain-bump.yml

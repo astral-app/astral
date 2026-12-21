@@ -19,6 +19,8 @@ concurrency:
 jobs:
   runners:
     uses: ./.github/workflows/runners.yml
+    secrets:
+      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     permissions:
       actions: read
@@ -26,7 +28,7 @@ jobs:
   beta:
     needs: runners
     name: Cut a beta from main
-    runs-on: ${{ needs.runners.outputs.small }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     environment: release
     outputs:
@@ -46,7 +48,7 @@ jobs:
       - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6
         with:
           version: "1.31.0"
-          backend: local
+          backend: ${{ runner.environment == 'self-hosted' && 'local' || 'github' }}
 
       - uses: ./.github/actions/apt
         with:
@@ -97,6 +99,7 @@ jobs:
     with:
       version: ${{ needs.beta.outputs.version }}
     secrets:
+      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
       DKRYPT_API_KEY: ${{ secrets.DKRYPT_API_KEY }}
       ASTRAL_ANDROID_SIGNING_KEY: ${{ secrets.ASTRAL_ANDROID_SIGNING_KEY }}
       ASTRAL_ANDROID_SIGNING_CERTIFICATE: ${{ secrets.ASTRAL_ANDROID_SIGNING_CERTIFICATE }}
@@ -112,7 +115,7 @@ jobs:
   catalog:
     name: Sign the catalog after the release
     needs: [release, runners]
-    runs-on: ${{ needs.runners.outputs.small }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     permissions:
       actions: write
     steps:
