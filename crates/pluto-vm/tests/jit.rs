@@ -286,3 +286,35 @@ fn reports_errors_from_inlined_code() {
         "false\tjit:2: attempt to perform arithmetic on a table value (local 'y')\n",
     );
 }
+
+#[test]
+fn inlines_math_intrinsics() {
+    agrees(
+        "local total = 0\nfor i = 1, 3000 do\n  local x = i % 200 - 100\n  total = total + math.abs(x) + math.max(x, 7) + math.min(x, -3) + math.floor(x) + math.ceil(i) + math.tointeger(i)\nend\nprint(total)",
+        "9156375\n",
+    );
+}
+
+#[test]
+fn leaves_inlined_intrinsics_for_floats() {
+    agrees(
+        "local total = 0\nfor i = 1, 400 do\n  local x = i\n  if i > 300 then x = i + 0.25 end\n  total = total + math.floor(x) + math.abs(-x) + math.max(x, 50)\nend\nprint(total)",
+        "241875.0\n",
+    );
+}
+
+#[test]
+fn respects_reassigned_library_functions() {
+    agrees(
+        "local real = math.floor\nlocal function run(n) local total = 0 for i = 1, n do total = total + math.floor(i) end return total end\nlocal before = run(300)\nmath.floor = function(x) return x * 1000 end\nlocal after = run(300)\nmath.floor = real\nprint(before, after, run(300))",
+        "45150\t45150000\t45150\n",
+    );
+}
+
+#[test]
+fn inlines_aliased_intrinsics_and_global_functions() {
+    agrees(
+        "local max = math.max\nfunction twice(x) return x * 2 end\nlocal total = 0\nfor i = 1, 2000 do total = total + max(i % 9, 4) + twice(i) math.abs(i) end\nprint(total)",
+        "4012220\n",
+    );
+}

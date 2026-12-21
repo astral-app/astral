@@ -192,6 +192,25 @@ stencil!(STORE, store, [
     "b ." => Hole::Next,
 ]);
 
+int_operands!(WHOLE, whole, []);
+
+int_operands!(ABS, absolute, ["cmp x9, #0", "cneg x9, x9, lt",]);
+
+int_operands!(MAX, maximum, ["cmp x9, x10", "csel x9, x9, x10, gt",]);
+
+int_operands!(MIN, minimum, ["cmp x9, x10", "csel x9, x9, x10, lt",]);
+
+stencil!(GUARD_PATH, guard_path, [
+    "ldr x0, [x19, #0]" => Hole::Left,
+    "movz x16, #0" => Hole::Address(0),
+    "movk x16, #0, lsl #16" => Hole::Address(1),
+    "movk x16, #0, lsl #32" => Hole::Address(2),
+    "movk x16, #0, lsl #48" => Hole::Address(3),
+    "blr x16",
+    "cbz w0, ." => Hole::Exit,
+    "b ." => Hole::Next,
+]);
+
 stencil!(GUARD, guard, [
     "ldr x9, [x19, #0]" => Hole::Left,
     "ldr x10, [x19, #0]" => Hole::Right,

@@ -1189,7 +1189,7 @@ fn op_jmp(
 
 #[inline(always)]
 fn jit_frame<'a>(
-    vm: &Vm,
+    vm: &'a Vm,
     ctx: &'a Ctx,
     regs: *mut Value,
     consts: *const Value,
@@ -1198,6 +1198,7 @@ fn jit_frame<'a>(
         regs,
         consts,
         upvalues: unsafe { &(*ctx.closure.get()).upvalues },
+        intrinsics: &vm.intrinsics,
         room: vm.stack.len() - ctx.base.get(),
     }
 }
