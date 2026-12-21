@@ -22,21 +22,27 @@ pub fn argument(arguments: &[Value], index: usize) -> Value {
 
 pub fn library(vm: &mut Vm, functions: Vec<(&'static str, Value)>) -> TableRef {
     let table = vm.new_table();
+
     {
         let mut borrowed = table.borrow_mut();
+
         for (name, function) in functions {
             borrowed.set_str(name, function);
         }
     }
+
     table
 }
 
+#[expect(clippy::needless_pass_by_value)]
 fn sethook(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let hook = argument(&arguments, 0);
+
     if hook.is_nil() {
         vm.set_hook(None, HookMask::default());
         return Ok(Vec::new());
     }
+
     let count = arguments
         .get(2)
         .and_then(Value::to_integer)
@@ -63,6 +69,7 @@ fn install_debug(vm: &mut Vm) {
             table
         }
     };
+
     debug
         .borrow_mut()
         .set_str("sethook", Value::native("sethook", sethook));
@@ -76,6 +83,7 @@ pub fn run(files: &[String], environment: &[(&str, &str)]) -> Result<(), String>
     let Some((main, rest)) = files.split_first() else {
         return Err("lua: no file to run".into());
     };
+
     let environment: HashMap<String, String> = environment
         .iter()
         .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
@@ -87,11 +95,13 @@ pub fn run(files: &[String], environment: &[(&str, &str)]) -> Result<(), String>
     crate::vm_modules::install(&mut vm);
 
     let arg = vm.new_table();
+
     for (index, file) in files.iter().enumerate() {
         arg.borrow_mut()
             .set(Value::Int(index as i64), Value::str(file))
             .map_err(String::from)?;
     }
+
     vm.set_global("arg", Value::Table(arg));
 
     let bootstrap = vm

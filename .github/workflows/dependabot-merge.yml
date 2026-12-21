@@ -2,9 +2,12 @@ name: Dependabot merge
 
 on:
   workflow_run:
-    workflows: [CI]
+    workflows: [CI, VS Code extension, Addon action]
     types: [completed]
     branches: ['dependabot/**']
+  workflow_dispatch:
+  schedule:
+    - cron: "13,28,43,58 * * * *"
 
 permissions:
   contents: read
@@ -22,36 +25,35 @@ jobs:
     needs: runners
     name: Merge dependency updates once checks pass
     if: >-
-      github.event.workflow_run.event == 'pull_request' &&
-      github.event.workflow_run.actor.login == 'dependabot[bot]' &&
-      github.event.workflow_run.conclusion == 'success'
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success')
     runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
-    timeout-minutes: 5
+    timeout-minutes: 30
     permissions:
       contents: write
       pull-requests: write
       checks: read
+      actions: read
     concurrency:
-      group: dependabot-merge-${{ github.event.workflow_run.head_sha }}
+      group: dependabot-merge
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           submodules: recursive
           persist-credentials: false
 
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        id: cli
+      - uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718
         with:
-          path: .astral-cli
-          key: astral-cli-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', '.cargo/config.toml', 'version.txt', 'keys/**', 'vendor/pluto/**', 'crates/**', 'packages/sdk/**', 'packages/addons/internal/**') }}
+          version: "1.31.0"
+          backend: ${{ runner.environment == 'self-hosted' && 'local' || 'github' }}
+          cache-key: mbx-dependabot-${{ hashFiles('Cargo.lock') }}
 
-      - if: steps.cli.outputs.cache-hit != 'true'
-        run: echo "::notice::No cached astral CLI for the default branch yet; a later CI run merges this update."
+      - uses: ./.github/actions/astral-cli
+        with:
+          token: ${{ github.token }}
+          wait-minutes: "0"
 
-      - name: Merge patch, minor and submodule updates when every check passed
-        if: steps.cli.outputs.cache-hit == 'true'
+      - name: Merge passing dependency updates
         env:
           GH_TOKEN: ${{ github.token }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
-        run: .astral-cli/astral dependabot merge
+        run: astral dependabot merge --all

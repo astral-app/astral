@@ -120,6 +120,7 @@ fn contended_lock() -> LuaGuard {
         guard
     })
 }
+
 static PLUGIN_GENERATION: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) fn plugin_generation() -> u64 {
@@ -220,6 +221,7 @@ pub fn lock() -> Held {
 }
 
 const LOCK_PATIENCE: std::time::Duration = std::time::Duration::from_millis(4);
+
 fn lock_within(patience: std::time::Duration) -> Option<LuaGuard> {
     if let Some(guard) = LOCK.try_lock() {
         return Some(guard);
@@ -1089,9 +1091,11 @@ pub(crate) fn call(plugin: *mut Plugin, arguments: c_int, results: c_int, stage:
 
     let _interval = crate::support::system_trace::interval(|| format!("{identifier} {stage}"));
     let started = std::time::Instant::now();
+
     if stage != timers::IDLE_STAGE {
         timers::note_activity(started);
     }
+
     let cpu_before = freeze::thread_cpu_time();
     let error = unsafe { (*sandbox.as_ptr()).call(arguments, results) };
     let cpu_after = freeze::thread_cpu_time();
@@ -1278,6 +1282,7 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
             .map(|command| command.reference),
     );
     plugin_ref.web_scripts.clear();
+
     if plugin_ref.rewrites_message_text() {
         crate::wire::message_text::astral_wire_invalidate_transforms();
     }
@@ -1519,9 +1524,8 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
     let _span = trace::span_with("start", unsafe { (*plugin).identifier() });
     let prepared = prepare::take(unsafe { (*plugin).identifier() });
     let main_loaded = prepared.is_some();
-    let sandbox = prepared.unwrap_or_else(|| {
-        astral_lua_sandbox_new(MEMORY_LIMIT, BUDGET_SLICES, SLICE_INSTRUCTIONS)
-    });
+    let sandbox = prepared
+        .unwrap_or_else(|| astral_lua_sandbox_new(MEMORY_LIMIT, BUDGET_SLICES, SLICE_INSTRUCTIONS));
     let plugin_ref = unsafe { &mut *plugin };
     plugin_ref.permissions = granted_permissions(&plugin_ref.package);
     plugin_ref.reset_health();
@@ -1874,12 +1878,14 @@ pub fn activate_for_command(name: &str) -> usize {
 
 pub fn activate_for_screen(identifier: &str, screen: &str) -> bool {
     let held = lock();
+
     let Some(plugin) = find(identifier) else {
         return false;
     };
 
     let waiting =
         unsafe { (*plugin).dormant() && (*plugin).package.activates_on(SCREEN_ACTIVATION, screen) };
+
     let started = waiting && host().start_enabled && start_plugin(plugin);
     drop(held);
 
@@ -2474,6 +2480,7 @@ pub fn identifier_of(lua: &Lua) -> String {
 pub fn start_callback(lua: &mut Lua, index: c_int) -> u64 {
     let request = next_request();
     let reference = lua.reference_at(index);
+
     unsafe {
         (*plugin_of(lua.as_ptr()))
             .network_requests
@@ -2499,9 +2506,11 @@ pub fn socket_event(request: u64, event: &Value, finished: bool) -> bool {
     } else {
         take_callback(|plugin| plugin.network_requests.get(&request).copied())
     };
+
     let Some((plugin, reference)) = found else {
         return false;
     };
+
     let Some(mut lua) = running_callback(plugin, reference, finished) else {
         return false;
     };
@@ -2607,6 +2616,7 @@ fn deliver_network_response(request: u64, result: &Value) {
     }
 
     response["headers"] = Value::Object(headers);
+
     let mut body = match response.get_mut("body").map(Value::take) {
         Some(Value::String(body)) => body,
         _ => String::new(),

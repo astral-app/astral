@@ -175,6 +175,7 @@ fn pick_expression_value(event: Event, field: &str, value: &str) -> bool {
     }
 
     let channel = channel.to_string();
+
     if !host::listening(event) {
         return false;
     }
@@ -913,12 +914,14 @@ fn set_path(root: &mut Value, path: &[&str], value: Value) {
     let Some((last, parents)) = path.split_last() else {
         return;
     };
+
     let mut node = root;
 
     for key in parents {
         let Some(object) = node.as_object_mut() else {
             return;
         };
+
         node = object.entry(*key).or_insert_with(|| json!({}));
     }
 
@@ -935,6 +938,7 @@ fn message_fields(message: &[u8]) -> Option<Value> {
         let Some(value) = value else {
             continue;
         };
+
         let value: Value = serde_json::from_str(value.as_raw_str()).ok()?;
         set_path(&mut envelope, path, value);
     }
@@ -954,12 +958,12 @@ fn process_message_frame(message: &[u8], kind: &EventKind) -> Option<Option<Stri
 
     if !matches!(kind.as_str(), "MESSAGE_CREATE" | "MESSAGE_UPDATE")
         || identity::appears_in(message)
-        || has_gateway_subscriber(&kind)
+        || has_gateway_subscriber(kind)
     {
         return None;
     }
 
-    if !message_listeners(&kind) {
+    if !message_listeners(kind) {
         return Some(None);
     }
 
@@ -1011,20 +1015,24 @@ fn wants_gateway_frame(message: &[u8], kind: &EventKind) -> bool {
 
     BUILT_IN_EVENTS.contains(&kind.as_str())
         || identity::appears_in(message)
-        || has_gateway_subscriber(&kind)
+        || has_gateway_subscriber(kind)
 }
 
 fn activate_dormant_plugins(kind: &EventKind) {
     let EventKind::Named(kind) = kind else {
         return;
     };
+
     let started = {
         let _held = host::lock();
-        if !host::wants_activation(&kind) {
+
+        if !host::wants_activation(kind) {
             return;
         }
-        host::activate_for_event(&kind)
+
+        host::activate_for_event(kind)
     };
+
     if started > 0 {
         host::refresh_decorations();
     }
@@ -1066,6 +1074,7 @@ fn note_discord_locale(envelope: &mut Value) {
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_owned();
+
     let Some(data) = envelope.get_mut("d") else {
         return;
     };
