@@ -77,17 +77,19 @@ fn signed_binaries_verify_and_run() {
         let directory = work(name);
         let binary = compile(&directory, &flags).expect("cc builds the test binary");
         let mut entitlements = Dictionary::new();
-        entitlements.insert("get-task-allow".into(), Value::Boolean(true));
         entitlements.insert(
-            "com.apple.security.application-groups".into(),
-            Value::Array(vec![Value::String("group.app.astral".into())]),
+            "com.apple.security.cs.disable-library-validation".into(),
+            Value::Boolean(true),
         );
         sign_file(&binary, Some(&entitlements), true);
         let (verified, report) = codesign(&["--verify", "--strict", "-vvvv"], &binary);
         assert!(verified, "{name}: {report}");
         let (_, details) = codesign(&["-dvvv", "--entitlements", "-"], &binary);
         assert!(details.contains("Signature=adhoc"), "{name}: {details}");
-        assert!(details.contains("group.app.astral"), "{name}: {details}");
+        assert!(
+            details.contains("com.apple.security.cs.disable-library-validation"),
+            "{name}: {details}"
+        );
         assert!(
             Command::new(&binary).status().expect("run").success(),
             "{name} did not run"
@@ -95,7 +97,7 @@ fn signed_binaries_verify_and_run() {
         sign_file(&binary, None, true);
         let (_, kept) = codesign(&["-d", "--entitlements", "-"], &binary);
         assert!(
-            kept.contains("group.app.astral"),
+            kept.contains("com.apple.security.cs.disable-library-validation"),
             "{name} lost its entitlements: {kept}"
         );
         assert!(

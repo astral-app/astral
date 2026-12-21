@@ -63,6 +63,7 @@ pub fn dependencies_changed(files: Option<&[String]>) -> bool {
 }
 
 const PLUGIN_ROOTS: [&str; 2] = ["packages/addons/plugins/", "packages/addons/internal/"];
+
 const SHARED_BY_PLUGIN_TESTS: [&str; 5] = [
     "crates/",
     "packages/sdk/",
@@ -226,6 +227,7 @@ pub fn affected_packages(files: &[String]) -> Result<Option<Vec<String>>, String
         let Some(reaching) = members_reaching_lockfile_changes() else {
             return Ok(None);
         };
+
         changed.extend(reaching);
     }
 
@@ -318,6 +320,11 @@ fn members_reaching_lockfile_changes() -> Option<BTreeSet<String>> {
     let root = repo::path(&[]);
     let after = std::fs::read_to_string(root.join(LOCKFILE)).ok()?;
     let changed = changed_locked_packages(&before, &after)?;
+
+    if changed.is_empty() {
+        return None;
+    }
+
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
     let bytes = repo::output_bytes(
         &root,

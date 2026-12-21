@@ -44,6 +44,7 @@ A plugin changes Discord only through these hooks. Events arrive through `astral
 | `astral.Event.ShareReceive` | `share.receive` | `share.receive` |
 | `astral.Event.BackgroundRefresh` | `background.refresh` | `background` |
 | `astral.Event.SheetChange` | `sheet.change` | `ui.navigate` |
+| `astral.Event.NotificationPush` | `notification.push` | `ui.notifications` |
 
 ## Other hooks
 
@@ -58,7 +59,7 @@ Each registers a function astral calls whenever its moment comes, until the plug
 | `astral.ui.relabel(target, fn)` |
 | `astral.ui.message_background(fn)` |
 | `astral.ui.message_action(label, fn, { icon, danger, when, keep_menu, place })` |
-| `astral.ui.menu_action(label, fn, { icon, danger, when })` |
+| `astral.ui.menu_action(label, fn, { icon, danger, when, menus })` |
 | `astral.ui.composer_button(key, { label, icon, color, visible }, fn)` |
 | `astral.ui.style_sheets(fn)` |
 | `astral.ui.style_text(fn)` |

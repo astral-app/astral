@@ -96,7 +96,7 @@ fn stun_replies_give_the_mapped_address() {
     reply.extend_from_slice(&request[4..20]);
     reply.extend_from_slice(&[0x00, 0x20, 0x00, 0x08, 0x00, 0x01]);
     reply.extend_from_slice(&(5000u16 ^ 0x2112).to_be_bytes());
-    reply.extend_from_slice(&[203 ^ 0x21, 0 ^ 0x12, 113 ^ 0xA4, 7 ^ 0x42]);
+    reply.extend_from_slice(&[203 ^ 0x21, 0x12, 113 ^ 0xA4, 7 ^ 0x42]);
 
     assert_eq!(&request[..2], &[0x00, 0x01]);
     assert_eq!(
@@ -113,7 +113,7 @@ fn pairing_codes_use_the_studio_alphabet() {
     assert!(!valid_code("abcd2345"));
 }
 
-fn request_over_a_data_channel(job: Value) -> (u32, Value) {
+fn request_over_a_data_channel(job: &Value) -> (u32, Value) {
     let socket = UdpSocket::bind((LOOPBACK, 0)).expect("a studio socket");
     let local = socket.local_addr().expect("a studio address");
     let mut rtc = Rtc::builder()
@@ -165,7 +165,7 @@ fn request_over_a_data_channel(job: Value) -> (u32, Value) {
 #[test]
 fn the_studio_runs_requests_on_the_phone_over_a_data_channel() {
     let (id, body) =
-        request_over_a_data_channel(json!({ "id": 1, "method": "GET", "route": "/status" }));
+        request_over_a_data_channel(&json!({ "id": 1, "method": "GET", "route": "/status" }));
 
     assert_eq!(id, 1);
     assert!(body["status"].as_u64().is_some(), "{body}");
@@ -174,9 +174,9 @@ fn the_studio_runs_requests_on_the_phone_over_a_data_channel() {
 #[test]
 fn messages_larger_than_the_send_buffer_arrive_whole() {
     let padding = "x".repeat(LARGER_THAN_THE_SEND_BUFFER);
-    let (id, body) = request_over_a_data_channel(
-        json!({ "id": 1, "method": "GET", "route": "/status", "padding": padding }),
-    );
+    let (id, body) = request_over_a_data_channel(&json!(
+        { "id": 1, "method": "GET", "route": "/status", "padding": padding }
+    ));
 
     assert_eq!(id, 1);
     assert!(body["status"].as_u64().is_some(), "{body}");

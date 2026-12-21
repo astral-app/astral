@@ -150,7 +150,6 @@ local Event = {
 	VoiceState = "voice.state",
 	VoiceSpeaking = "voice.speaking",
 	NotificationReply = "notification.reply",
-	NotificationPush = "notification.push",
 	StickerPick = "picker.sticker",
 	EmojiPick = "picker.emoji",
 	GifPick = "picker.gif",
@@ -163,6 +162,7 @@ local Event = {
 	ShareReceive = "share.receive",
 	BackgroundRefresh = "background.refresh",
 	SheetChange = "sheet.change",
+	NotificationPush = "notification.push",
 }
 
 ---@enum astral.SheetItemType

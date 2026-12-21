@@ -352,8 +352,7 @@ impl PhoneBridge {
             Request::DispatchGatewayMany { messages } => Reply::Flag(
                 messages
                     .lines()
-                    .map(|message| matches!(self.inbound(message), Reply::Flag(true)))
-                    .fold(true, |all, sent| all && sent),
+                    .all(|message| matches!(self.inbound(message), Reply::Flag(true))),
             ),
             Request::InjectGateway { message } => {
                 self.state().injected.push(message.to_owned());

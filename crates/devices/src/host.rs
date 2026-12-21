@@ -18,6 +18,7 @@ pub fn free_gigabytes(directory: &Path) -> i64 {
     let Ok(path) = std::ffi::CString::new(directory.as_os_str().as_bytes()) else {
         return 0;
     };
+
     let mut stats = std::mem::MaybeUninit::<libc::statvfs>::uninit();
 
     if unsafe { libc::statvfs(path.as_ptr(), stats.as_mut_ptr()) } != 0 {
@@ -42,6 +43,7 @@ pub fn process_paths() -> Vec<(i32, String)> {
         .filter_map(|pid| {
             let length =
                 unsafe { libc::proc_pidpath(pid, buffer.as_mut_ptr().cast(), buffer.len() as u32) };
+
             (length > 0).then(|| {
                 (
                     pid,
@@ -69,10 +71,20 @@ pub fn process_paths() -> Vec<(i32, String)> {
 }
 
 pub fn find_process(fragment: &str) -> Option<i32> {
-    process_paths()
-        .into_iter()
-        .find(|(_, path)| path.contains(fragment))
-        .map(|(pid, _)| pid)
+    let me = std::process::id() as i32;
+    let mut found = None;
+
+    for (pid, path) in process_paths() {
+        if path.contains(fragment) {
+            if pid == me {
+                return Some(pid);
+            }
+
+            found = found.or(Some(pid));
+        }
+    }
+
+    found
 }
 
 pub fn process_running(pattern: &str) -> bool {
@@ -81,6 +93,7 @@ pub fn process_running(pattern: &str) -> bool {
     let Ok(mut system) = System::new() else {
         return false;
     };
+
     system.refresh_processes_specifics(
         ProcessesToUpdate::All,
         true,

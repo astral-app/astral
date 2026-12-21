@@ -32,7 +32,7 @@ end
 astral = {
 	i18n = { t = |key| -> key },
 	SheetColor = { Primary = "primary", Muted = "muted" },
-	SheetItemType = { Heading = "heading" },
+	SheetItemType = { Heading = "heading", Row = "row" },
 	ButtonStyle = { Secondary = "secondary" },
 	settings = {
 		button = fn(key, _, callback)
@@ -74,8 +74,11 @@ local sheet = mounted.render(mounted.state)
 assert(sheet.title == "COMPOSER", "opens the composer editor")
 assert(sheet.items[1].first == "IN_COMPOSER", "groups composer buttons first")
 local first_row = sheet.items[2]
-assert(first_row.type == "row" and first_row.first.action == "pick:1", "a row picks its item up")
-assert(first_row.second[1].first == "res://ic_mana_drag", "rows lead with Discord's drag handle")
+assert(
+	first_row.type == astral.SheetItemType.Row and first_row.first.action == "pick:1",
+	"a row picks its item up"
+)
+assert(first_row.second[1].first == "drag", "rows lead with Discord's drag handle")
 
 act("pick", 1)
 sheet = mounted.render(mounted.state)

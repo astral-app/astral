@@ -11,7 +11,7 @@ fn unix_seconds() -> i64 {
         .map_or(0, |elapsed| elapsed.as_secs() as i64)
 }
 
-fn date(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+fn date(_: &mut Vm, arguments: &[Value]) -> Result<Vec<Value>, Error> {
     let format = arguments
         .first()
         .map(text_of)
@@ -44,7 +44,10 @@ pub fn install(vm: &mut Vm, environment: HashMap<String, String>) {
             ("getenv", getenv),
             ("clock", clock),
             ("time", time),
-            ("date", Value::native("date", date)),
+            (
+                "date",
+                Value::native("date", |vm, arguments| date(vm, &arguments)),
+            ),
         ],
     );
     vm.set_global("os", Value::Table(os));
