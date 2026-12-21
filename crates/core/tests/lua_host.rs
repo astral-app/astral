@@ -1620,7 +1620,7 @@ fn node_region(work: &Path) {
         &root,
         "regioner",
         &manifest("astral.node-region-test", &["ui.insert"]),
-        "astral.state.region = astral.ui.region('home.region:', { type = 'text', text = 'hi', action = 'go' }, { on_press = fn(action) astral.state.pressed = action end })\n",
+        "astral.state.presses = 0\nastral.state.region = astral.ui.region('home.region:', { type = 'text', text = 'hi', action = 'go' }, { on_press = fn(action) astral.state.pressed = action astral.state.presses += 1 end })\n",
     );
     start_host(&root, developer_settings(&root), None);
     let eval_here = |code: &str| eval("astral.node-region-test", code);
@@ -1636,6 +1636,9 @@ fn node_region(work: &Path) {
     assert!(tap.ends_with(":go:region"), "{tap}");
     assert!(nodes::press_inserted_node(&tap));
     assert_eq!(eval_here("return astral.state.pressed"), "go");
+    assert!(astral_core::app::pressable::press(&tap));
+    assert!(astral_core::app::pressable::press(&tap));
+    assert_eq!(eval_here("return astral.state.presses"), "2");
 
     eval_here("astral.state.region:update({ type = 'text', text = 'bye' }) return ''");
     let updated = astral_core::wire::regions::registered();

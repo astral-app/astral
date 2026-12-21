@@ -8,6 +8,8 @@ use super::phoenix_nodes::{Node, Prop, SpanRun};
 use crate::wire::properties::{self, AstralWireProperties};
 
 pub const PREFIX: &str = "astral.sheet.";
+const RESOURCE_SCHEME: &str = "res://";
+const MANA_ICON_PREFIX: &str = "ic_mana_";
 const PRIMARY_TEXT: u32 = 0xFFF2_F3F5;
 const MUTED_TEXT: u32 = 0xFFB5_BAC1;
 const LINK_TEXT: u32 = 0xFF00_A8FC;
@@ -359,6 +361,8 @@ impl Renderer<'_> {
     fn icon(&self, item: &Value) -> Node {
         let size = item["size"].as_f64().unwrap_or(ICON_SIZE);
         let name = text_field(item, "name");
+        let name = name.strip_prefix(RESOURCE_SCHEME).unwrap_or(name);
+        let name = name.strip_prefix(MANA_ICON_PREFIX).unwrap_or(name);
         let image = ICON_IMAGES
             .iter()
             .find(|(alias, _)| *alias == name)
@@ -366,7 +370,7 @@ impl Renderer<'_> {
         Node::new(b"image")
             .with(
                 self.properties.uri,
-                Prop::Text(format!("res://ic_mana_{image}").into_bytes()),
+                Prop::Text(format!("{RESOURCE_SCHEME}{MANA_ICON_PREFIX}{image}").into_bytes()),
             )
             .with(self.properties.width, Prop::Number(size))
             .with(self.properties.height, Prop::Number(size))

@@ -165,3 +165,17 @@ fn preview_json_lists_press_targets_and_inputs_in_order() {
     );
     assert_eq!(json["node"]["kind"], "view");
 }
+
+#[test]
+fn accepts_icon_names_written_as_full_resource_uris() {
+    let keys = properties::current();
+
+    for name in ["drag", "ic_mana_drag", "res://ic_mana_drag"] {
+        let rendered = sheet(&json!([{ "type": "icon", "name": name }]));
+        assert_eq!(
+            text(image(&rendered), keys.uri).as_deref(),
+            Some("res://ic_mana_drag"),
+            "{name}"
+        );
+    }
+}

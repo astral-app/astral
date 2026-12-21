@@ -6,6 +6,10 @@ const SLIDER_PREFIX: &str = "astral.slider.";
 const INSERTED_PREFIX: &str = "astral.tap.";
 const MESSAGE_ACTION_PREFIX: &str = "astral.action.";
 const TAG_PREFIX: &str = "astral.tag.";
+const REPEAT_WINDOW: std::time::Duration = std::time::Duration::from_millis(300);
+
+static LAST_INSERTED_PRESS: std::sync::Mutex<Option<(String, std::time::Instant)>> =
+    std::sync::Mutex::new(None);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pressable {
@@ -40,8 +44,44 @@ pub fn pressable(identifier: &str) -> Pressable {
     }
 }
 
+fn last_inserted_press() -> std::sync::MutexGuard<'static, Option<(String, std::time::Instant)>> {
+    LAST_INSERTED_PRESS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn repeated(identifier: &str) -> bool {
+    last_inserted_press().as_ref().is_some_and(|(previous, at)| {
+        previous == identifier && at.elapsed() < REPEAT_WINDOW
+    })
+}
+
+fn remember_inserted_press(identifier: &str) {
+    *last_inserted_press() = Some((identifier.to_owned(), std::time::Instant::now()));
+}
+
 pub fn press(identifier: &str) -> bool {
-    match pressable(identifier) {
+    let kind = pressable(identifier);
+
+    if kind != Pressable::Inserted {
+        return dispatch(identifier, kind);
+    }
+
+    if repeated(identifier) {
+        return true;
+    }
+
+    let handled = dispatch(identifier, kind);
+
+    if handled {
+        remember_inserted_press(identifier);
+    }
+
+    handled
+}
+
+fn dispatch(identifier: &str, kind: Pressable) -> bool {
+    match kind {
         Pressable::Navigator => {
             navigator::tap(identifier);
             true

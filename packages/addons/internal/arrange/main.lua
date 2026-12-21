@@ -80,7 +80,7 @@ local fn item_row(state, index)
 		padding = 12,
 		action = action,
 	}, {
-		build.icon("res://ic_mana_drag", {
+		build.icon("drag", {
 			size = 22,
 			color = picked and astral.SheetColor.Primary or astral.SheetColor.Muted,
 		}),
