@@ -5,6 +5,7 @@ import obtainiumIcon from './sources/obtainium.webp';
 import sidestoreIcon from './sources/sidestore.webp';
 import altstoreIcon from './sources/altstore.webp';
 import featherIcon from './sources/feather.webp';
+import ryukSignIcon from './sources/ryuksign.webp';
 import sileoIcon from './sources/sileo.webp';
 import zebraIcon from './sources/zebra.webp';
 
@@ -16,6 +17,8 @@ type ObtainiumApp = { id: string; name: string; file: RegExp };
 // The URL schemes match AltDirect's, the same ones Unbound's install page uses.
 export const appManagers: SourceApp[] = [
 	{ name: 'Feather', icon: featherIcon, href: `feather://source/${links.altstore}` },
+	// RyukSign handles sources through Feather's scheme; ryuksign:// only handles premium keys.
+	{ name: 'RyukSign', icon: ryukSignIcon, href: `feather://source/${links.altstore}` },
 	{ name: 'SideStore', icon: sidestoreIcon, href: `sidestore://source?url=${links.altstore}` },
 	{
 		name: 'AltStore',

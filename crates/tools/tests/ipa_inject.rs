@@ -203,6 +203,12 @@ fn injects_the_package_into_the_app() {
             .and_then(Value::as_string)
             .is_some_and(|usage| !usage.is_empty())
     );
+    let schemes = info
+        .get("LSApplicationQueriesSchemes")
+        .and_then(Value::as_array)
+        .expect("query schemes");
+    assert!(schemes.contains(&Value::String("feather".into())));
+    assert!(schemes.contains(&Value::String("ryuksign".into())));
 }
 
 #[test]

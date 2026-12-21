@@ -12,8 +12,9 @@ fn every_sideloader_gets_an_install_link() {
     );
     let links = sideloader_links(IPA, "", |_| false);
     let names: Vec<&str> = links.iter().map(|(name, _)| *name).collect();
-    assert_eq!(names, ["AltStore", "SideStore", "Feather"]);
+    assert_eq!(names, ["AltStore", "SideStore", "Feather", "RyukSign"]);
     assert_eq!(links[2].1, format!("feather://install/{IPA}"));
+    assert_eq!(links[3].1, format!("feather://install/{IPA}"));
     assert!(
         links[0]
             .1
@@ -37,11 +38,15 @@ fn the_installing_sideloader_comes_first() {
 
     assert_eq!(
         names("Development · SideStore"),
-        ["SideStore", "Feather", "AltStore"]
+        ["SideStore", "Feather", "AltStore", "RyukSign"]
     );
     assert_eq!(
         names("Development · AltStore/SideStore"),
-        ["AltStore", "SideStore", "Feather"]
+        ["AltStore", "SideStore", "Feather", "RyukSign"]
     );
-    assert_eq!(names(""), ["Feather", "AltStore", "SideStore"]);
+    assert_eq!(
+        names("Development · RyukSign"),
+        ["RyukSign", "Feather", "AltStore", "SideStore"]
+    );
+    assert_eq!(names(""), ["Feather", "AltStore", "SideStore", "RyukSign"]);
 }

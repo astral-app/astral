@@ -146,7 +146,7 @@ fn any_file_document_type() -> Value {
     Value::Array(vec![Value::Dictionary(kind)])
 }
 
-const SIDELOADER_SCHEMES: [&str; 3] = ["altstore-classic", "sidestore", "feather"];
+const SIDELOADER_SCHEMES: [&str; 4] = ["altstore-classic", "sidestore", "feather", "ryuksign"];
 
 fn query_sideloader_schemes(info: &mut Dictionary) {
     let mut schemes = match info.remove("LSApplicationQueriesSchemes") {

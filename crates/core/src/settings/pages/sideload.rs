@@ -20,7 +20,7 @@ struct Sideloader {
     link: fn(&str) -> String,
 }
 
-const SIDELOADERS: [Sideloader; 3] = [
+const SIDELOADERS: [Sideloader; 4] = [
     Sideloader {
         name: "AltStore",
         detect: "altstore",
@@ -37,6 +37,12 @@ const SIDELOADERS: [Sideloader; 3] = [
         name: "Feather",
         detect: "feather",
         scheme: "feather://",
+        link: |ipa| format!("feather://install/{ipa}"),
+    },
+    Sideloader {
+        name: "RyukSign",
+        detect: "ryuksign",
+        scheme: "ryuksign://",
         link: |ipa| format!("feather://install/{ipa}"),
     },
 ];
