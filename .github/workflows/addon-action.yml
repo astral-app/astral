@@ -20,9 +20,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  runners:
+    name: Choose build infrastructure
+    uses: ./.github/workflows/runners.yml
+    permissions:
+      actions: read
+    secrets:
+      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+
   check:
+    needs: runners
     name: Check ${{ matrix.case }} on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ fromJSON(matrix.os == 'ubuntu-latest' && needs.runners.outputs.small || format('["{0}"]', matrix.os)) }}
     timeout-minutes: 20
     strategy:
       fail-fast: false

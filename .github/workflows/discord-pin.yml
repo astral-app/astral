@@ -17,9 +17,18 @@ env:
   PIN_FILE: packages/release/discord-ios.toml
 
 jobs:
+  runners:
+    name: Choose build infrastructure
+    uses: ./.github/workflows/runners.yml
+    permissions:
+      actions: read
+    secrets:
+      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+
   resolve:
+    needs: runners
     name: Find the newest TestFlight build
-    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -69,9 +78,9 @@ jobs:
 
   pin:
     name: Scan and pin it for releases
-    needs: resolve
+    needs: [runners, resolve]
     if: needs.resolve.outputs.due == 'true'
-    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     timeout-minutes: 75
     permissions:
       actions: read
@@ -110,7 +119,7 @@ jobs:
         if: steps.reuse.outputs.reused != 'true'
         with:
           version: "1.31.0"
-          backend: local
+          backend: ${{ runner.environment == 'self-hosted' && 'local' || 'github' }}
 
       - name: Build the astral CLI
         if: steps.reuse.outputs.reused != 'true'

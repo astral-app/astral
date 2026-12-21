@@ -15,9 +15,18 @@ permissions:
   contents: read
 
 jobs:
+  runners:
+    name: Choose build infrastructure
+    uses: ./.github/workflows/runners.yml
+    permissions:
+      actions: read
+    secrets:
+      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+
   sign:
+    needs: runners
     name: Sign the addons
-    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     environment: release
     concurrency:
       group: sign-addons
@@ -87,7 +96,7 @@ jobs:
     name: Publish the marketplace catalog
     needs: sign
     if: needs.sign.outputs.signed != 'true'
-    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     concurrency:
       group: pages
       cancel-in-progress: false
@@ -114,7 +123,7 @@ jobs:
   pages:
     name: Deploy the site
     needs: publish
-    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     concurrency:
       group: pages-deploy
       cancel-in-progress: false

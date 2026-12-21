@@ -19,9 +19,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  runners:
+    name: Choose build infrastructure
+    uses: ./.github/workflows/runners.yml
+    permissions:
+      actions: read
+    secrets:
+      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+
   image:
+    needs: runners
     name: Build and push the CI image
-    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     permissions:
       contents: read
       packages: write
@@ -36,7 +45,7 @@ jobs:
       - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6
         with:
           version: "1.31.0"
-          backend: local
+          backend: ${{ runner.environment == 'self-hosted' && 'local' || 'github' }}
 
       - name: Build the astral CLI
         run: |

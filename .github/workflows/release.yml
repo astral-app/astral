@@ -7,6 +7,8 @@ on:
         type: string
         required: true
     secrets:
+      RUNNER_STATUS_TOKEN:
+        required: false
       DKRYPT_API_KEY:
         required: true
       ASTRAL_ANDROID_SIGNING_KEY:
@@ -34,13 +36,15 @@ concurrency:
 jobs:
   runners:
     uses: ./.github/workflows/runners.yml
+    secrets:
+      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
     permissions:
       actions: read
 
   label:
     needs: runners
     name: Name the release
-    runs-on: ${{ needs.runners.outputs.small }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     outputs:
       version: ${{ steps.label.outputs.version }}
       order: ${{ steps.label.outputs.order }}
@@ -84,6 +88,7 @@ jobs:
       build_suffix: ${{ needs.label.outputs.order }}
       version: ${{ needs.label.outputs.version }}
     secrets:
+      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
       DKRYPT_API_KEY: ${{ secrets.DKRYPT_API_KEY }}
       ASTRAL_ANDROID_SIGNING_KEY: ${{ secrets.ASTRAL_ANDROID_SIGNING_KEY }}
       ASTRAL_ANDROID_SIGNING_CERTIFICATE: ${{ secrets.ASTRAL_ANDROID_SIGNING_CERTIFICATE }}
@@ -91,7 +96,7 @@ jobs:
   publish:
     name: Publish the beta and feeds
     needs: [label, build, author-tools-linux, runners]
-    runs-on: ${{ needs.runners.outputs.small }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     concurrency:
       group: pages
       cancel-in-progress: false
@@ -212,8 +217,8 @@ jobs:
 
   catalog:
     name: Offer the release in the catalog
-    needs: [label, publish]
-    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    needs: [runners, label, publish]
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     environment: release
     concurrency:
       group: catalog
@@ -270,9 +275,21 @@ jobs:
   author-tools-linux:
     name: Build astral-dev for Linux
     needs: [label, runners]
-    runs-on: ${{ needs.runners.outputs.small }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     timeout-minutes: 60
     container:
+      env:
+        MBX_CACHE_DIR: /astral-cache/mbx
+        MBX_SHIMS_DIR: /astral-cache/shims/release-author-tools-linux
+        MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(needs.runners.outputs.small), 'self-hosted') && '200GiB' || 'none' }}
+        MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(needs.runners.outputs.small), 'self-hosted') && '50GiB' || '5GiB' }}
+        ASTRAL_NATIVE_CACHE: /astral-cache/native
+        BUN_INSTALL_CACHE_DIR: /astral-cache/bun
+        GRADLE_USER_HOME: /astral-cache/gradle
+      volumes:
+        - /home/adrian/.local/share/astral-runner/cache:/astral-cache
+        - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
+        - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
       image: ghcr.io/astral-app/astral-ci@sha256:033acd4c399f4275d655ba8dd385a3b05b173486de1d7d39d1517f9a10cd71bf
       credentials:
         username: ${{ github.actor }}
@@ -294,7 +311,7 @@ jobs:
       - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6
         with:
           version: "1.31.0"
-          backend: github
+          backend: ${{ runner.environment == 'self-hosted' && 'local' || 'github' }}
           cache-key: mbx-release-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-release-${{ github.job }}-
@@ -319,7 +336,7 @@ jobs:
   pages:
     name: Deploy the feeds
     needs: [publish, runners]
-    runs-on: ${{ needs.runners.outputs.small }}
+    runs-on: ubuntu-latest
     concurrency:
       group: pages-deploy
       cancel-in-progress: false
@@ -336,7 +353,7 @@ jobs:
   prune:
     name: Keep only the newest betas
     needs: [publish, runners]
-    runs-on: ${{ needs.runners.outputs.small }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     permissions:
       contents: write
     env:

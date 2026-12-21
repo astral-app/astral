@@ -1,65 +1,79 @@
 name: Pick runners
 
 on:
+  workflow_dispatch:
+    inputs:
+      force-hosted:
+        description: Verify the GitHub-hosted fallback
+        type: boolean
+        default: false
   workflow_call:
+    inputs:
+      force-hosted:
+        type: boolean
+        default: false
+    secrets:
+      RUNNER_STATUS_TOKEN:
+        required: false
     outputs:
       small:
-        value: ${{ jobs.pick.outputs.small }}
+        value: ${{ jobs.pick.outputs.runner }}
       large:
-        value: ${{ jobs.pick.outputs.large }}
+        value: ${{ jobs.pick.outputs.runner }}
 
 permissions:
   actions: read
 
 jobs:
   pick:
-    name: Pick release runners
+    name: Pick build runners
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 2
     outputs:
-      small: ${{ steps.pick.outputs.small }}
-      large: ${{ steps.pick.outputs.large }}
+      runner: ${{ steps.select.outputs.runner }}
     steps:
-      - id: pick
+      - name: Prefer an idle homelab runner
+        id: select
         env:
-          GH_TOKEN: ${{ github.token }}
-          CHOICE: ${{ vars.RELEASE_RUNNERS }}
-          RETRY_HOURS: "24"
+          GH_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+          FORCE_HOSTED: ${{ inputs.force-hosted }}
+          TRUSTED: ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)) }}
         run: |
-          set -euo pipefail
-          avrea() {
-            echo "small=avrea-ubuntu-latest-2-vcpu"
-            echo "large=avrea-ubuntu-latest-8-vcpu-16gb"
-          }
-          github() {
-            echo "small=ubuntu-latest"
-            echo "large=ubuntu-latest"
-          }
-          refused_recently() {
-            local refused
-            refused=$(for workflow in beta.yml release.yml artifacts.yml; do
-                for status in cancelled failure; do
-                  gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?per_page=30&status=$status" \
-                    --jq ".workflow_runs[] | select((.created_at | fromdateiso8601) > (now - ${RETRY_HOURS} * 3600)) | .id"
-                done
-              done |
-              while read -r run; do
-                gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" \
-                  --jq '.jobs[] | select(any(.labels[]; startswith("avrea-"))) | select(.conclusion == "cancelled" and ((.runner_name // "") == "")) | .id'
-              done)
-            echo "Avrea release jobs cancelled without a runner in the last ${RETRY_HOURS} h: $(printf '%s' "$refused" | grep -c . || true)"
-            [ -n "$refused" ]
-          }
-          case "$CHOICE" in
-            avrea) avrea >> "$GITHUB_OUTPUT"; echo "Avrea (RELEASE_RUNNERS=avrea)" ;;
-            github) github >> "$GITHUB_OUTPUT"; echo "GitHub (RELEASE_RUNNERS=github)" ;;
-            *)
-              if refused_recently; then
-                github >> "$GITHUB_OUTPUT"
-                echo "::notice::Avrea refused a release job in the last ${RETRY_HOURS} h; using GitHub's runners"
-              else
-                avrea >> "$GITHUB_OUTPUT"
-                echo "Avrea"
-              fi
-              ;;
-          esac
+          runner='["ubuntu-latest"]'
+          if [ "$FORCE_HOSTED" != "true" ] && [ "$TRUSTED" = "true" ] && [ -n "$GH_TOKEN" ]; then
+            available=$(timeout 15s gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runners?per_page=100" --jq '.runners[] | select(.status == "online" and .busy == false) | select(([.labels[].name] | index("astral")) != null) | select(([.labels[].name] | index("X64")) != null) | select(([.labels[].name] | index("Linux")) != null) | .name' 2>/dev/null) || available=''
+            if [ -n "$available" ]; then
+              runner='["self-hosted","Linux","X64","astral"]'
+            fi
+          fi
+          echo "runner=$runner" >> "$GITHUB_OUTPUT"
+          echo "Build runner: $runner" >> "$GITHUB_STEP_SUMMARY"
+
+  probe:
+    name: Verify the selected runner
+    if: github.workflow == 'Pick runners' && github.event_name == 'workflow_dispatch'
+    needs: pick
+    runs-on: ${{ fromJSON(needs.pick.outputs.runner) }}
+    timeout-minutes: 5
+    container:
+      image: ubuntu:24.04
+      volumes:
+        - /home/adrian/.local/share/astral-runner/cache:/astral-cache
+    steps:
+      - name: Check resources and persistent storage
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -eu
+          /__e/node24/bin/node --version
+          nproc
+          df -h /astral-cache
+          if [ "$RUNNER_ENVIRONMENT" = self-hosted ]; then
+            test "$(nproc)" -ge 12
+            test "$(cat /sys/fs/cgroup/memory.max)" = max
+          fi
+          if [ -f /astral-cache/runner-probe ]; then
+            printf 'Previous probe: '
+            cat /astral-cache/runner-probe
+          fi
+          date -u > /astral-cache/runner-probe

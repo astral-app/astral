@@ -28,10 +28,19 @@ env:
   AWS_SECRET_ACCESS_KEY: ${{ secrets.MBX_R2_SECRET_ACCESS_KEY }}
 
 jobs:
+  runners:
+    name: Choose build infrastructure
+    uses: ./.github/workflows/runners.yml
+    permissions:
+      actions: read
+    secrets:
+      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+
   changes:
+    needs: runners
     name: Detect changed areas
     if: github.event.action != 'closed'
-    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     outputs:
       native: ${{ steps.diff.outputs.native }}
       core: ${{ steps.diff.outputs.core }}
@@ -71,9 +80,9 @@ jobs:
 
   check:
     name: Lint and test
-    needs: [changes, cli]
+    needs: [runners, changes, cli]
     if: ${{ !cancelled() && github.event.action != 'closed' }}
-    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     env:
       RUSTC_BOOTSTRAP: "1"
       RUSTFLAGS: -Zthreads=4 -Zshare-generics=y
@@ -97,7 +106,7 @@ jobs:
       - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6
         with:
           version: "1.31.0"
-          backend: ${{ env.SHARED_CACHE && 'remote' || 'github' }}
+          backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
           remote-url: ${{ env.SHARED_CACHE }}
           namespace: ${{ env.SHARED_CACHE && 'astral/shared' || format('astral/{0}', github.job) }}
           cache-key: mbx-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}-${{ github.job }}
@@ -166,9 +175,9 @@ jobs:
 
   rust-lint:
     name: Lint (rust) build
-    needs: [changes, cli]
+    needs: [runners, changes, cli]
     if: ${{ !cancelled() && github.event.action != 'closed' }}
-    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     outputs:
       outcome: ${{ steps.lint.outcome }}
     env:
@@ -191,7 +200,7 @@ jobs:
       - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6
         with:
           version: "1.31.0"
-          backend: ${{ env.SHARED_CACHE && 'remote' || 'github' }}
+          backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
           remote-url: ${{ env.SHARED_CACHE }}
           namespace: ${{ env.SHARED_CACHE && 'astral/shared' || format('astral/{0}', github.job) }}
           cache-key: mbx-nightly-2026-12-18-${{ hashFiles('Cargo.lock') }}-rust-lint
@@ -246,9 +255,9 @@ jobs:
 
   rust-lint-verdict:
     name: Lint (rust)
-    needs: rust-lint
+    needs: [runners, rust-lint]
     if: ${{ !cancelled() && needs.rust-lint.result == 'success' }}
-    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     steps:
       - name: Fail when the Rust lint failed
         env:
@@ -261,9 +270,9 @@ jobs:
 
   rust-build:
     name: Build the Rust tests
-    needs: changes
+    needs: [runners, changes]
     if: github.event.action != 'closed'
-    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     env:
       RUSTC_BOOTSTRAP: "1"
       RUSTFLAGS: -Zthreads=4 -Zshare-generics=y
@@ -286,7 +295,7 @@ jobs:
       - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6
         with:
           version: "1.31.0"
-          backend: ${{ env.SHARED_CACHE && 'remote' || 'github' }}
+          backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
           remote-url: ${{ env.SHARED_CACHE }}
           namespace: ${{ env.SHARED_CACHE && 'astral/shared' || format('astral/{0}', github.job) }}
           cache-key: mbx-nightly-2026-12-18-${{ hashFiles('Cargo.lock') }}-rust-build
@@ -343,9 +352,9 @@ jobs:
 
   rust:
     name: Test (rust)
-    needs: rust-build
+    needs: [runners, rust-build]
     if: needs.rust-build.outputs.archived == 'true'
-    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     strategy:
       fail-fast: false
       matrix:
@@ -391,10 +400,22 @@ jobs:
 
   cli:
     name: Build the astral CLI
-    needs: changes
+    needs: [runners, changes]
     if: github.event.action != 'closed'
-    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     container:
+      env:
+        MBX_CACHE_DIR: /astral-cache/mbx
+        MBX_SHIMS_DIR: /astral-cache/shims/ci-cli
+        MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(needs.runners.outputs.small), 'self-hosted') && '200GiB' || 'none' }}
+        MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(needs.runners.outputs.small), 'self-hosted') && '50GiB' || '5GiB' }}
+        ASTRAL_NATIVE_CACHE: /astral-cache/native
+        BUN_INSTALL_CACHE_DIR: /astral-cache/bun
+        GRADLE_USER_HOME: /astral-cache/gradle
+      volumes:
+        - /home/adrian/.local/share/astral-runner/cache:/astral-cache
+        - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
+        - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
       image: ghcr.io/astral-app/astral-ci@sha256:033acd4c399f4275d655ba8dd385a3b05b173486de1d7d39d1517f9a10cd71bf
       credentials:
         username: ${{ github.actor }}
@@ -418,7 +439,7 @@ jobs:
         uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6
         with:
           version: "1.31.0"
-          backend: ${{ env.SHARED_CACHE && 'remote' || 'github' }}
+          backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
           remote-url: ${{ env.SHARED_CACHE }}
           namespace: ${{ env.SHARED_CACHE && 'astral/shared' || format('astral/{0}', github.job) }}
           cache-key: mbx-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}-${{ github.job }}
@@ -442,10 +463,22 @@ jobs:
 
   android-core:
     name: Build the native library for Android
-    needs: [changes, cli]
+    needs: [runners, changes, cli]
     if: needs.changes.outputs.native == 'true' && (github.event_name != 'pull_request' || vars.MERGE_QUEUE != 'true')
-    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     container:
+      env:
+        MBX_CACHE_DIR: /astral-cache/mbx
+        MBX_SHIMS_DIR: /astral-cache/shims/ci-android-core
+        MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(needs.runners.outputs.small), 'self-hosted') && '200GiB' || 'none' }}
+        MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(needs.runners.outputs.small), 'self-hosted') && '50GiB' || '5GiB' }}
+        ASTRAL_NATIVE_CACHE: /astral-cache/native
+        BUN_INSTALL_CACHE_DIR: /astral-cache/bun
+        GRADLE_USER_HOME: /astral-cache/gradle
+      volumes:
+        - /home/adrian/.local/share/astral-runner/cache:/astral-cache
+        - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
+        - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
       image: ghcr.io/astral-app/astral-ci@sha256:9aa058e43f6583065fea0d59283f2cfca89bb5fe15daefd4bd79e493a7119097
       credentials:
         username: ${{ github.actor }}
@@ -464,7 +497,7 @@ jobs:
       - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6
         with:
           version: "1.31.0"
-          backend: ${{ env.SHARED_CACHE && 'remote' || 'github' }}
+          backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
           remote-url: ${{ env.SHARED_CACHE }}
           namespace: ${{ env.SHARED_CACHE && 'astral/shared' || format('astral/{0}', github.job) }}
           cache-key: mbx-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}-${{ github.job }}-arm64-v8a
@@ -493,10 +526,22 @@ jobs:
 
   android-module:
     name: Build the Android module
-    needs: [changes, cli, android-core]
+    needs: [runners, changes, cli, android-core]
     if: needs.changes.outputs.native == 'true' && (github.event_name != 'pull_request' || vars.MERGE_QUEUE != 'true')
-    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     container:
+      env:
+        MBX_CACHE_DIR: /astral-cache/mbx
+        MBX_SHIMS_DIR: /astral-cache/shims/ci-android-module
+        MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(needs.runners.outputs.small), 'self-hosted') && '200GiB' || 'none' }}
+        MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(needs.runners.outputs.small), 'self-hosted') && '50GiB' || '5GiB' }}
+        ASTRAL_NATIVE_CACHE: /astral-cache/native
+        BUN_INSTALL_CACHE_DIR: /astral-cache/bun
+        GRADLE_USER_HOME: /astral-cache/gradle
+      volumes:
+        - /home/adrian/.local/share/astral-runner/cache:/astral-cache
+        - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
+        - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
       image: ghcr.io/astral-app/astral-ci@sha256:9aa058e43f6583065fea0d59283f2cfca89bb5fe15daefd4bd79e493a7119097
       credentials:
         username: ${{ github.actor }}
@@ -535,10 +580,22 @@ jobs:
 
   package:
     name: Build the iOS tweak
-    needs: [changes, cli]
+    needs: [runners, changes, cli]
     if: needs.changes.outputs.native == 'true' && (github.event_name != 'pull_request' || vars.MERGE_QUEUE != 'true')
-    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     container:
+      env:
+        MBX_CACHE_DIR: /astral-cache/mbx
+        MBX_SHIMS_DIR: /astral-cache/shims/ci-package
+        MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(needs.runners.outputs.small), 'self-hosted') && '200GiB' || 'none' }}
+        MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(needs.runners.outputs.small), 'self-hosted') && '50GiB' || '5GiB' }}
+        ASTRAL_NATIVE_CACHE: /astral-cache/native
+        BUN_INSTALL_CACHE_DIR: /astral-cache/bun
+        GRADLE_USER_HOME: /astral-cache/gradle
+      volumes:
+        - /home/adrian/.local/share/astral-runner/cache:/astral-cache
+        - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
+        - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
       image: ghcr.io/astral-app/astral-ci@sha256:9ef12918d13bca18df6dcb73d65a4987cd7e99028e46c9ffda8a0531c79ac92e
       credentials:
         username: ${{ github.actor }}
@@ -557,7 +614,7 @@ jobs:
       - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6
         with:
           version: "1.31.0"
-          backend: ${{ env.SHARED_CACHE && 'remote' || 'github' }}
+          backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
           remote-url: ${{ env.SHARED_CACHE }}
           namespace: ${{ env.SHARED_CACHE && 'astral/shared' || format('astral/{0}', github.job) }}
           cache-key: mbx-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}-${{ github.job }}
@@ -589,10 +646,22 @@ jobs:
 
   safari-extension:
     name: Build the Safari extension
-    needs: [changes, cli]
+    needs: [runners, changes, cli]
     if: needs.changes.outputs.extension == 'true'
-    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     container:
+      env:
+        MBX_CACHE_DIR: /astral-cache/mbx
+        MBX_SHIMS_DIR: /astral-cache/shims/ci-safari-extension
+        MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(needs.runners.outputs.small), 'self-hosted') && '200GiB' || 'none' }}
+        MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(needs.runners.outputs.small), 'self-hosted') && '50GiB' || '5GiB' }}
+        ASTRAL_NATIVE_CACHE: /astral-cache/native
+        BUN_INSTALL_CACHE_DIR: /astral-cache/bun
+        GRADLE_USER_HOME: /astral-cache/gradle
+      volumes:
+        - /home/adrian/.local/share/astral-runner/cache:/astral-cache
+        - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
+        - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
       image: ghcr.io/astral-app/astral-ci@sha256:9ef12918d13bca18df6dcb73d65a4987cd7e99028e46c9ffda8a0531c79ac92e
       credentials:
         username: ${{ github.actor }}
@@ -609,7 +678,7 @@ jobs:
       - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6
         with:
           version: "1.31.0"
-          backend: ${{ env.SHARED_CACHE && 'remote' || 'github' }}
+          backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
           remote-url: ${{ env.SHARED_CACHE }}
           namespace: ${{ env.SHARED_CACHE && 'astral/shared' || format('astral/{0}', github.job) }}
           cache-key: mbx-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}-${{ github.job }}
@@ -652,9 +721,9 @@ jobs:
 
   mutants:
     name: Mutate the changed core lines
-    needs: changes
+    needs: [runners, changes]
     if: github.event_name == 'pull_request' && github.event.action != 'closed' && needs.changes.outputs.core == 'true'
-    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     timeout-minutes: 60
     continue-on-error: true
     steps:
@@ -693,7 +762,7 @@ jobs:
 
   result:
     name: CI result
-    needs: [check, rust-lint-verdict, rust-build, rust, cli, android-core, android-module, package, safari-extension]
+    needs: [runners, check, rust-lint-verdict, rust-build, rust, cli, android-core, android-module, package, safari-extension]
     if: ${{ always() && github.event.action != 'closed' }}
     runs-on: ubuntu-latest
     steps:

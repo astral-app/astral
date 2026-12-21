@@ -18,9 +18,18 @@ concurrency:
   group: discord-compat-${{ inputs.channel || 'all' }}
 
 jobs:
+  runners:
+    name: Choose build infrastructure
+    uses: ./.github/workflows/runners.yml
+    permissions:
+      actions: read
+    secrets:
+      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+
   cli:
+    needs: runners
     name: Get the astral CLI once
-    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     timeout-minutes: 40
     permissions:
       actions: read
@@ -34,7 +43,7 @@ jobs:
       - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6
         with:
           version: "1.31.0"
-          backend: local
+          backend: ${{ runner.environment == 'self-hosted' && 'local' || 'github' }}
 
       - uses: ./.github/actions/astral-cli
         with:
@@ -48,9 +57,9 @@ jobs:
 
   scan:
     name: scan
-    needs: cli
+    needs: [runners, cli]
     if: inputs.channel != 'alpha'
-    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     timeout-minutes: 60
     permissions:
       actions: read
@@ -175,8 +184,8 @@ jobs:
 
   android:
     name: android
-    needs: cli
-    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    needs: [runners, cli]
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     timeout-minutes: 30
     permissions:
       actions: read
@@ -265,9 +274,9 @@ jobs:
 
   record:
     name: Record the results in the docs
-    needs: [scan, android]
+    needs: [runners, scan, android]
     if: always() && github.ref == 'refs/heads/main'
-    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     timeout-minutes: 10
     permissions:
       actions: read
