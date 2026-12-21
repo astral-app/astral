@@ -246,7 +246,10 @@ export type ListingSearch = { q?: string; sort?: Sort } & FilterSearch;
  */
 export const readSearch = (search: RawSearch): ListingSearch => ({
 	q: typeof search.q === 'string' && search.q ? search.q : undefined,
-	sort: search.sort === 'name' || search.sort === 'created' ? search.sort : undefined,
+	sort:
+		search.sort === 'name' || search.sort === 'created' || search.sort === 'updated'
+			? search.sort
+			: undefined,
 	...readFilters(search),
 });
 

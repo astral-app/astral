@@ -60,6 +60,7 @@ function call(exports: Exports, text: string, run: (pointer: number, length: num
 export function catalogIndex(addons: Addon[], tagsOf: (addon: Addon) => string[]) {
 	const exports = instantiate();
 	const rows = addons.map((addon) => ({
+		id: addon.id,
 		kind: addon.kind,
 		name: addon.name,
 		description: addon.description,

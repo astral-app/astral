@@ -309,6 +309,7 @@ dependencies = [
  "astral-graphics",
  "astral-lua",
  "astral-markdown",
+ "astral-search-rank",
  "astral-wire",
  "divan",
  "ed25519-dalek",
@@ -595,6 +596,10 @@ dependencies = [
  "hashbrown 0.17.2",
  "libc",
 ]
+
+[[package]]
+name = "astral-search-rank"
+version = "0.1.0"
 
 [[package]]
 name = "astral-studio"

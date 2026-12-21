@@ -2,6 +2,7 @@ use astral_catalog::listing::{Addon, Query, list};
 
 fn addon(kind: &str, name: &str, authors: &[&str], tags: &[&str], updated: &str, updated_ms: f64) -> Addon {
     Addon {
+        id: name.to_lowercase(),
         kind: kind.into(),
         name: name.into(),
         description: format!("{name} does things"),
@@ -39,10 +40,18 @@ fn sorts_by_name_ignoring_case() {
 }
 
 #[test]
-fn searches_names_descriptions_and_authors() {
+fn searches_with_core_ranking() {
     let addons = pool();
     assert_eq!(list(&addons, &query(r#"{"kinds":["plugin"],"q":"  MARIO ","now":0}"#)), vec![1, 3]);
-    assert_eq!(list(&addons, &query(r#"{"kinds":["plugin"],"q":"zebra does","now":0}"#)), vec![0]);
+    assert_eq!(list(&addons, &query(r#"{"kinds":["plugin"],"q":"zebras","now":0}"#)), vec![0]);
+    assert_eq!(list(&addons, &query(r#"{"kinds":["plugin"],"q":"mango thing","now":0}"#)), vec![3]);
+}
+
+#[test]
+fn an_explicit_sort_reorders_search_results() {
+    let addons = pool();
+    let by_name = r#"{"kinds":["plugin"],"q":"does","sort":"name","now":0}"#;
+    assert_eq!(list(&addons, &query(by_name)), vec![1, 3, 0]);
 }
 
 #[test]

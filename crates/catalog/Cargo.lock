@@ -6,9 +6,14 @@ version = 4
 name = "astral-catalog"
 version = "0.1.0"
 dependencies = [
+ "astral-search-rank",
  "serde",
  "serde_json",
 ]
+
+[[package]]
+name = "astral-search-rank"
+version = "0.1.0"
 
 [[package]]
 name = "itoa"

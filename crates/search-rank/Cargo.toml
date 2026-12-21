@@ -1,0 +1,9 @@
+[package]
+name = "astral-search-rank"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lints.rust]
+nonstandard_style = "deny"
+unsafe_op_in_unsafe_fn = "deny"

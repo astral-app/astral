@@ -22,6 +22,7 @@ members = [
 	"crates/pluto",
 	"crates/pluto-capi",
 	"crates/pluto-vm",
+	"crates/search-rank",
 	"crates/text",
 	"crates/tools",
 	"crates/tools-build",
