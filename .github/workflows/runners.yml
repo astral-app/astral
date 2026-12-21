@@ -53,6 +53,10 @@ jobs:
                 lease=$(jq -r '.labels[] | select(.name | startswith("astral-reserved-")) | .name' <<< "$info")
                 owner=${lease#astral-reserved-}
                 case "$owner" in ''|*[!0-9]*) continue ;; esac
+                if [ "$owner" = "$GITHUB_RUN_ID" ]; then
+                  runner=$(jq -cn --arg lease "$lease" '["self-hosted","Linux","X64","astral",$lease]')
+                  break
+                fi
                 status=$(api "repos/$GITHUB_REPOSITORY/actions/runs/$owner" --jq '.status') || continue
                 [ "$status" = completed ] || continue
                 api --silent --method DELETE "repos/$GITHUB_REPOSITORY/actions/runners/$id/labels/$lease" || continue
