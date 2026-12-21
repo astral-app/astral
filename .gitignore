@@ -15,6 +15,7 @@ apps/ios/extensions/OpenInAstral/build/
 /.github/ci-image/ios-toolchain/
 crates/core/fuzz/target/
 apps/ios/extensions/OpenInAstral/logic/target/
+crates/catalog/target/
 apps/ios/extensions/OpenInAstral/web/node_modules/
 crates/core/fuzz/artifacts/
 crates/core/fuzz/coverage/

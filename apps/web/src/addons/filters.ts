@@ -128,42 +128,6 @@ export function toggleValue(
 		: removeFilter(filters, field);
 }
 
-const day = 24 * 60 * 60 * 1000;
-
-function matches(addon: Addon, filter: AddonFilter, now: number) {
-	if (filter.field === 'updated') {
-		const within =
-			addon.updated !== undefined &&
-			now - Date.parse(addon.updated) <= Number(filter.values[0]) * day;
-
-		return filter.operator === 'none' ? !within : within;
-	}
-
-	const have =
-		filter.field === 'tag' ? tagsOf(addon) : addon.authors.map((author) => author.name);
-	const hits = filter.values.filter((value) => have.includes(value)).length;
-
-	if (filter.operator === 'all') {
-		return hits === filter.values.length;
-	}
-
-	if (filter.operator === 'none') {
-		return hits === 0;
-	}
-
-	return hits > 0;
-}
-
-/**
- * Keeps the addons every filter matches.
- * @param pool The addons to filter.
- * @param filters The filters to apply.
- * @param now The time `updated` windows count back from.
- * @returns The matching addons.
- */
-export const applyFilters = (pool: Addon[], filters: AddonFilter[], now = Date.now()) =>
-	pool.filter((addon) => filters.every((filter) => matches(addon, filter, now)));
-
 // URL form: `tags=Media,Web&tagMatch=all&authors=adrian&updated=30`. The default operator stays out of it.
 const keys: Record<FilterField, [string, string]> = {
 	tag: ['tags', 'tagMatch'],

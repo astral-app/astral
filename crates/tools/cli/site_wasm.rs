@@ -1,17 +1,37 @@
 use crate::repo;
 
 const USAGE: &str = "usage: astral site-wasm";
-const CRATE: [&str; 2] = ["crates", "site"];
 const TARGET: &str = "wasm32-unknown-unknown";
-const BUILT: &str = "astral_site.wasm";
-const OUTPUT: [&str; 3] = ["target", "studio", "site.wasm"];
+
+struct SiteWasm {
+    folder: &'static str,
+    built: &'static str,
+    output: &'static str,
+}
+
+const MODULES: [SiteWasm; 2] = [
+    SiteWasm {
+        folder: "site",
+        built: "astral_site.wasm",
+        output: "site.wasm",
+    },
+    SiteWasm {
+        folder: "catalog",
+        built: "astral_catalog.wasm",
+        output: "catalog.wasm",
+    },
+];
 
 pub fn run(arguments: &[String]) -> Result<(), String> {
     if !arguments.is_empty() {
         return Err(USAGE.into());
     }
 
-    let directory = repo::path(&CRATE);
+    MODULES.iter().try_for_each(build)
+}
+
+fn build(module: &SiteWasm) -> Result<(), String> {
+    let directory = repo::path(&["crates", module.folder]);
     let sdk = astral_tools_checks::studio::wasi_sdk()?;
     let status = std::process::Command::new("cargo")
         .args(["build", "--quiet", "--release", "--target", TARGET])
@@ -20,17 +40,17 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         .env("CC_wasm32_unknown_unknown", sdk.join("bin/clang"))
         .env("AR_wasm32_unknown_unknown", sdk.join("bin/llvm-ar"))
         .status()
-        .map_err(|error| format!("Failed to run cargo for the site crate: {error}"))?;
+        .map_err(|error| format!("Failed to run cargo for crates/{}: {error}", module.folder))?;
 
     if !status.success() {
-        return Err("Failed to build the site crate".into());
+        return Err(format!("Failed to build crates/{}", module.folder));
     }
     let built = directory
         .join("target")
         .join(TARGET)
         .join("release")
-        .join(BUILT);
-    let output = repo::path(&OUTPUT);
+        .join(module.built);
+    let output = repo::path(&["target", "studio", module.output]);
 
     if let Some(parent) = output.parent() {
         std::fs::create_dir_all(parent)

@@ -121,7 +121,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ),
     (
         "site-wasm",
-        "site-wasm (rebuild target/studio/site.wasm, the site's TOML parser and highlighter)",
+        "site-wasm (rebuild target/studio/site.wasm and catalog.wasm: the site's TOML parser, highlighter and addon listing)",
         site_wasm::run,
     ),
     (

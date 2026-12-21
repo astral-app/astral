@@ -36,7 +36,7 @@ members = [
 	"crates/studio",
 	"crates/workspace-hack",
 ]
-exclude = ["apps/crash-intake", "apps/service", "crates/core/fuzz", "crates/lint", "crates/site"]
+exclude = ["apps/crash-intake", "apps/service", "crates/catalog", "crates/core/fuzz", "crates/lint", "crates/site"]
 
 [profile.dev]
 panic = "abort"

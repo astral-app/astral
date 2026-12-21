@@ -13,3 +13,7 @@ declare module 'virtual:astral-addons/remix' {
 
 	export const remixes: Record<string, { name: string; authors: Author[]; source: string }>;
 }
+
+declare module 'virtual:astral-addons/listing-wasm' {
+	export const listingWasm: string;
+}
