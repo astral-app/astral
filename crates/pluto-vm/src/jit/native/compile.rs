@@ -7,10 +7,10 @@ use super::layout::table_layout;
 use super::memory::Executable;
 use super::patch::{Base, Cache, Condition, Context, Fill, Slot, Target, emit, fits};
 use super::stencils::{
-    ADD, CACHE, COMPARE, EPILOGUE, EXIT, FORLOOP, GET_ARRAY, GUARD, GUARD_CELL, HELPER, IDIV, JUMP,
-    MOD, MUL, PROLOGUE, SET_ARRAY, STORE, SUB, Stencil, TEST,
+    ABS, ADD, CACHE, COMPARE, EPILOGUE, EXIT, FORLOOP, GET_ARRAY, GUARD, GUARD_CELL, GUARD_PATH,
+    HELPER, IDIV, JUMP, MAX, MIN, MOD, MUL, PROLOGUE, SET_ARRAY, STORE, SUB, Stencil, TEST, WHOLE,
 };
-use crate::jit::Frame;
+use crate::jit::{Frame, Intrinsic};
 use crate::load::Proto;
 use crate::op::*;
 use crate::value::{Kind, Upvalue, Value};
@@ -52,6 +52,61 @@ pub(super) struct Compiled {
 struct Held {
     callees: Vec<Value>,
     cells: Vec<Rc<RefCell<Upvalue>>>,
+    #[expect(clippy::vec_box)]
+    paths: Vec<Box<LookupPath>>,
+}
+
+struct LookupPath {
+    environment: Rc<RefCell<Upvalue>>,
+    keys: Vec<PathKey>,
+    expected: u64,
+}
+
+struct PathKey {
+    name: Value,
+    hash: u64,
+    hint: std::cell::Cell<u32>,
+}
+
+impl LookupPath {
+    fn resolve(&self) -> Option<Value> {
+        let cell = self.environment.try_borrow().ok()?;
+        let Upvalue::Closed(environment) = &*cell else {
+            return None;
+        };
+        let mut value = environment.duplicate();
+        drop(cell);
+        for key in &self.keys {
+            let next = value.table()?.try_borrow().ok()?.get(&key.name);
+            value = next;
+        }
+        Some(value)
+    }
+
+    fn holds(&self) -> bool {
+        let Ok(Upvalue::Closed(environment)) = (unsafe { self.environment.try_borrow_unguarded() })
+        else {
+            return false;
+        };
+        let mut current: *const Value = environment;
+        for key in &self.keys {
+            let Some(table) = (unsafe { &*current }).table() else {
+                return false;
+            };
+            let Ok(table) = (unsafe { table.try_borrow_unguarded() }) else {
+                return false;
+            };
+            let Some(found) = table.find_hinted(&key.name, key.hash, &key.hint) else {
+                return false;
+            };
+            current = found;
+        }
+        unsafe { &*current }.bits() == self.expected
+    }
+}
+
+unsafe extern "C" fn lookup_path_holds(path: *const LookupPath) -> u32 {
+    unsafe { &*path }.holds().into()
 }
 
 type Entry = unsafe extern "C" fn(*mut Value, *const Value, *const u64, *const u8) -> usize;
@@ -727,6 +782,7 @@ impl Site {
 enum Loader {
     Register(usize),
     Cell(Rc<RefCell<Upvalue>>, u64),
+    Path(Box<LookupPath>),
 }
 
 impl Inlining<'_> {
@@ -742,8 +798,19 @@ impl Inlining<'_> {
         let lowest = call.saturating_sub(MAX_ARGUMENT_SETUP).max(self.first);
         for pc in (lowest..call).rev() {
             let instruction = self.proto.code[pc];
-            if matches!(opcode(instruction), OP_MOVE | OP_GETUPVAL) && arg_a(instruction) == a {
+            if matches!(opcode(instruction), OP_MOVE | OP_GETUPVAL | OP_GETTABUP)
+                && arg_a(instruction) == a
+            {
                 return Some(pc);
+            }
+            if opcode(instruction) == OP_GETFIELD
+                && arg_a(instruction) == a
+                && arg_b(instruction) == a
+                && pc > self.first
+                && opcode(self.proto.code[pc - 1]) == OP_GETTABUP
+                && arg_a(self.proto.code[pc - 1]) == a
+            {
+                return Some(pc - 1);
             }
             match self.plan_at(pc)? {
                 Plan::Skip => {}
@@ -781,8 +848,36 @@ impl Inlining<'_> {
                 let address = value as *const Value as u64;
                 Some((Loader::Cell(cell.clone(), address), value.duplicate()))
             }
+            OP_GETTABUP => {
+                let environment = self.frame.upvalues.get(arg_b(instruction))?.clone();
+                let mut keys = vec![self.path_key(arg_c(instruction))?];
+                let field = self.proto.code[load + 1];
+                if opcode(field) == OP_GETFIELD
+                    && arg_a(field) == arg_a(instruction)
+                    && arg_b(field) == arg_a(instruction)
+                {
+                    keys.push(self.path_key(arg_c(field))?);
+                }
+                let mut path = LookupPath {
+                    environment,
+                    keys,
+                    expected: 0,
+                };
+                let value = path.resolve()?;
+                path.expected = value.bits();
+                Some((Loader::Path(Box::new(path)), value))
+            }
             _ => None,
         }
+    }
+
+    fn path_key(&self, index: usize) -> Option<PathKey> {
+        let name = self.proto.constants.get(index)?;
+        name.is_str().then(|| PathKey {
+            name: name.duplicate(),
+            hash: self.proto.constant_hashes[index],
+            hint: std::cell::Cell::new(0),
+        })
     }
 
     fn relocate(&mut self, callee: &Proto, step: Step, site: &Site) -> Option<Step> {
@@ -829,6 +924,41 @@ impl Inlining<'_> {
             stencil: step.stencil,
             fill,
         })
+    }
+
+    fn intrinsic(intrinsic: Intrinsic, site: &Site) -> Step {
+        let pc = site.pc(0);
+        let after = Target::Pc(site.call + 1);
+        if site.wanted == 1 {
+            return Step {
+                pc,
+                stencil: &JUMP,
+                fill: Fill {
+                    jump: Some(after),
+                    ..Fill::default()
+                },
+            };
+        }
+        let stencil = match intrinsic {
+            Intrinsic::Whole => &WHOLE,
+            Intrinsic::Abs => &ABS,
+            Intrinsic::Max => &MAX,
+            Intrinsic::Min => &MIN,
+        };
+        let first = Slot::register(site.offset());
+        let second = Slot::register(site.offset() + intrinsic.arity() - 1);
+        Step {
+            pc,
+            stencil,
+            fill: Fill {
+                left: Some(first),
+                right: Some(second),
+                dest: Some(site.a as u16),
+                exit: Some(Target::Exit(site.load)),
+                next: Some(after),
+                ..Fill::default()
+            },
+        }
     }
 
     fn returning(instruction: u32, pc: usize, site: &Site) -> Step {
@@ -918,13 +1048,6 @@ impl Inlining<'_> {
         }
         let load = self.load_pc(call, a)?;
         let (loader, value) = self.loader(load)?;
-        let Kind::Lua(closure) = value.kind() else {
-            return None;
-        };
-        let callee = closure.proto.clone();
-        if callee.params != arguments || callee.code.len() > MAX_INLINED {
-            return None;
-        }
         let site = Site {
             index: site,
             call,
@@ -932,7 +1055,29 @@ impl Inlining<'_> {
             load,
             wanted,
         };
-        let steps = self.body(&callee, &site)?;
+        let (target, steps) = match value.kind() {
+            Kind::Lua(closure) => {
+                let callee = closure.proto.clone();
+                if callee.params != arguments || callee.code.len() > MAX_INLINED {
+                    return None;
+                }
+                (Target::Pc(site.pc(0)), self.body(&callee, &site)?)
+            }
+            Kind::Native(_) => {
+                let intrinsic = self
+                    .frame
+                    .intrinsics
+                    .iter()
+                    .find(|(known, _)| known.bits() == value.bits())
+                    .map(|(_, intrinsic)| *intrinsic)?;
+                if intrinsic.arity() != arguments {
+                    return None;
+                }
+                let step = Self::intrinsic(intrinsic, &site);
+                (Target::Pc(step.pc), vec![step])
+            }
+            _ => return None,
+        };
 
         let expected = self.pool.bits(value.bits());
         let guard = match &loader {
@@ -958,7 +1103,24 @@ impl Inlining<'_> {
                     ..Fill::default()
                 },
             },
+            Loader::Path(path) => Step {
+                pc: load,
+                stencil: &GUARD_PATH,
+                fill: Fill {
+                    left: Some(self.pool.bits(&**path as *const LookupPath as u64)),
+                    address: lookup_path_holds as unsafe extern "C" fn(*const LookupPath) -> u32
+                        as usize as u64,
+                    exit: Some(Target::Exit(load)),
+                    next: Some(Target::Pc(load + path.keys.len())),
+                    ..Fill::default()
+                },
+            },
         };
+        if let Loader::Path(path) = &loader
+            && path.keys.len() == 2
+        {
+            self.set_plan(load + 1, Plan::Skip);
+        }
         self.set_plan(load, Plan::Lay(guard));
         for pc in load + 1..call {
             if let Some(Some(Plan::Lay(step))) = self.plans.get_mut(pc - self.first) {
@@ -981,14 +1143,16 @@ impl Inlining<'_> {
                 pc: call,
                 stencil: &JUMP,
                 fill: Fill {
-                    jump: Some(Target::Pc(site.pc(0))),
+                    jump: Some(target),
                     ..Fill::default()
                 },
             }),
         );
         self.extra.extend(steps);
-        if let Loader::Cell(cell, _) = loader {
-            self.held.cells.push(cell);
+        match loader {
+            Loader::Cell(cell, _) => self.held.cells.push(cell),
+            Loader::Path(path) => self.held.paths.push(path),
+            Loader::Register(_) => {}
         }
         self.held.callees.push(value);
         Some(())

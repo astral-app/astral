@@ -309,6 +309,9 @@ pub fn install(vm: &mut Vm) {
     {
         let mut table = library.borrow_mut();
         for (name, value) in entries {
+            if let Some(intrinsic) = crate::jit::Intrinsic::named(name) {
+                vm.intrinsics.push((value.clone(), intrinsic));
+            }
             table.set_str(name, value);
         }
     }
