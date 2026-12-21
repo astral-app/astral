@@ -166,6 +166,16 @@ int_operands!(MOD, modulo, [
     "csel x9, x12, x9, lt",
 ]);
 
+int_operands!(IDIV, floor_divide, [
+    "cmp x10, #0",
+    "b.le ." => Hole::Exit,
+    "sdiv x11, x9, x10",
+    "msub x12, x11, x10, x9",
+    "sub x13, x11, #1",
+    "cmp x12, #0",
+    "csel x9, x13, x11, lt",
+]);
+
 stencil!(STORE, store, [
     "ldr x9, [x19, #0]" => Hole::Left,
     "lsr x10, x9, #48",
@@ -355,7 +365,7 @@ stencil!(SET_ARRAY, set_array, [
     "b ." => Hole::Next,
 ]);
 
-pub(super) static ALL: [&Stencil; 16] = [
-    &PROLOGUE, &EPILOGUE, &EXIT, &JUMP, &ADD, &SUB, &MUL, &MOD, &STORE, &COMPARE, &TEST, &HELPER,
-    &FORLOOP, &CACHE, &GET_ARRAY, &SET_ARRAY,
+pub(super) static ALL: [&Stencil; 17] = [
+    &PROLOGUE, &EPILOGUE, &EXIT, &JUMP, &ADD, &SUB, &MUL, &MOD, &IDIV, &STORE, &COMPARE, &TEST,
+    &HELPER, &FORLOOP, &CACHE, &GET_ARRAY, &SET_ARRAY,
 ];

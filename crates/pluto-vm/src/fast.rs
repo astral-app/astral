@@ -1180,23 +1180,23 @@ fn op_jmp(
     instruction: u32,
     pc: usize,
 ) -> usize {
-    next!(
-        vm,
-        ctx,
-        regs,
-        code,
-        consts,
-        (pc as i64 + 1 + arg_sj(instruction)) as usize
-    )
+    let jump = arg_sj(instruction);
+    if jump < 0 && vm.jit {
+        crate::jit::note_back_edge(proto(ctx));
+    }
+    next!(vm, ctx, regs, code, consts, (pc as i64 + 1 + jump) as usize)
 }
 
 #[inline(always)]
-fn branch(code: *const u32, skip: bool, pc: usize) -> usize {
+fn branch(vm: &Vm, ctx: &Ctx, code: *const u32, skip: bool, pc: usize) -> usize {
     if skip {
         return pc + 2;
     }
-    let jump = unsafe { *code.add(pc + 1) };
-    (pc as i64 + 2 + arg_sj(jump)) as usize
+    let jump = arg_sj(unsafe { *code.add(pc + 1) });
+    if jump < 0 && vm.jit {
+        crate::jit::note_back_edge(proto(ctx));
+    }
+    (pc as i64 + 2 + jump) as usize
 }
 
 #[inline(always)]
@@ -1235,7 +1235,7 @@ fn op_eq(
             regs,
             code,
             consts,
-            branch(code, equal != arg_k(instruction), pc)
+            branch(vm, ctx, code, equal != arg_k(instruction), pc)
         )
     }
     become op_eq_slow(vm, ctx, regs, code, consts, instruction, pc)
@@ -1263,7 +1263,7 @@ fn op_eq_slow(
         regs,
         code,
         consts,
-        branch(code, equal != arg_k(instruction), pc)
+        branch(vm, ctx, code, equal != arg_k(instruction), pc)
     )
 }
 
@@ -1292,7 +1292,7 @@ fn op_compare<const OPCODE: u32>(
         regs,
         code,
         consts,
-        branch(code, result != arg_k(instruction), pc)
+        branch(vm, ctx, code, result != arg_k(instruction), pc)
     )
 }
 
@@ -1316,7 +1316,7 @@ fn op_eqk(
             regs,
             code,
             consts,
-            branch(code, equal != arg_k(instruction), pc)
+            branch(vm, ctx, code, equal != arg_k(instruction), pc)
         )
     }
     become op_eqk_slow(vm, ctx, regs, code, consts, instruction, pc)
@@ -1342,7 +1342,7 @@ fn op_eqk_slow(
         regs,
         code,
         consts,
-        branch(code, equal != arg_k(instruction), pc)
+        branch(vm, ctx, code, equal != arg_k(instruction), pc)
     )
 }
 
@@ -1372,7 +1372,7 @@ fn op_compare_immediate<const OPCODE: u32>(
         regs,
         code,
         consts,
-        branch(code, result != arg_k(instruction), pc)
+        branch(vm, ctx, code, result != arg_k(instruction), pc)
     )
 }
 
@@ -1392,7 +1392,7 @@ fn op_test(
         regs,
         code,
         consts,
-        branch(code, truthy != arg_k(instruction), pc)
+        branch(vm, ctx, code, truthy != arg_k(instruction), pc)
     )
 }
 
@@ -1543,6 +1543,32 @@ fn op_call(
         regs, code, consts, ..
     } = ctx.enter(vm, target, base);
     next!(vm, ctx, regs, code, consts, 0)
+}
+
+fn op_jit_enter(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    consts: *const Value,
+    _instruction: u32,
+    pc: usize,
+) -> usize {
+    let proto = proto(ctx);
+    let exit = vm
+        .jit
+        .then(|| crate::jit::enter_function(proto, regs, consts, pc))
+        .flatten()
+        .unwrap_or(pc);
+    next_with!(
+        vm,
+        ctx,
+        regs,
+        code,
+        consts,
+        crate::jit::resume_word(proto, exit),
+        exit
+    )
 }
 
 fn op_move_call(
@@ -1811,6 +1837,7 @@ static HANDLERS: [Handler; 128] = {
     table[OP_CALL as usize] = op_call;
     table[OP_MOVE_CALL as usize] = op_move_call;
     table[OP_FORLOOP_JIT as usize] = op_forloop_jit;
+    table[OP_JIT_ENTER as usize] = op_jit_enter;
     table[OP_LEN as usize] = op_len;
     table[OP_ADD_LOOP as usize] = op_arith_loop::<{ arith::ADD }>;
     table[OP_SUB_LOOP as usize] = op_arith_loop::<{ arith::SUB }>;

@@ -5,8 +5,8 @@ use super::layout::table_layout;
 use super::memory::Executable;
 use super::patch::{Base, Cache, Condition, Context, Fill, Slot, Target, emit, fits};
 use super::stencils::{
-    ADD, CACHE, COMPARE, EPILOGUE, EXIT, FORLOOP, GET_ARRAY, HELPER, JUMP, MOD, MUL, PROLOGUE,
-    SET_ARRAY, STORE, SUB, Stencil, TEST,
+    ADD, CACHE, COMPARE, EPILOGUE, EXIT, FORLOOP, GET_ARRAY, HELPER, IDIV, JUMP, MOD, MUL,
+    PROLOGUE, SET_ARRAY, STORE, SUB, Stencil, TEST,
 };
 use crate::load::Proto;
 use crate::op::*;
@@ -19,11 +19,19 @@ const CACHE_REGISTERS: [u32; 6] = [23, 24, 25, 26, 27, 28];
 const LOOP_STATE_WEIGHT: usize = 4;
 
 const MAX_SIDE_EXITS: u32 = 64;
+const MAX_FUNCTION: usize = 1024;
+
+#[derive(Clone, Copy)]
+enum Region {
+    Loop { start: usize },
+    Function,
+}
 
 pub(super) struct Compiled {
     memory: Executable,
     pool: Box<[u64]>,
-    entry: usize,
+    entries: Vec<(usize, usize)>,
+    planned_exits: std::collections::BTreeSet<usize>,
     start: usize,
     finish: usize,
     side_exits: std::cell::Cell<u32>,
@@ -36,19 +44,46 @@ impl Compiled {
         self.start..=self.finish - 1
     }
 
+    pub(super) fn entry_pcs(&self) -> impl Iterator<Item = usize> + '_ {
+        self.entries.iter().map(|(pc, _)| *pc)
+    }
+
     pub(super) fn retired(&self) -> bool {
         self.side_exits.get() > MAX_SIDE_EXITS
     }
 
-    pub(super) fn run(&self, regs: *mut Value, consts: *const Value) -> usize {
+    fn enter(&self, regs: *mut Value, consts: *const Value, offset: usize) -> usize {
         let entry: Entry = unsafe { std::mem::transmute(self.memory.at(0)) };
-        let exit = unsafe { entry(regs, consts, self.pool.as_ptr(), self.memory.at(self.entry)) };
-        if exit == self.finish {
+        unsafe { entry(regs, consts, self.pool.as_ptr(), self.memory.at(offset)) }
+    }
+
+    fn count(&self, planned: bool) {
+        if planned {
             self.side_exits.set(0);
         } else {
             self.side_exits.set(self.side_exits.get() + 1);
         }
+    }
+
+    pub(super) fn run(&self, regs: *mut Value, consts: *const Value) -> usize {
+        let exit = self.enter(regs, consts, self.entries[0].1);
+        self.count(exit == self.finish);
         exit
+    }
+
+    pub(super) fn run_at(
+        &self,
+        regs: *mut Value,
+        consts: *const Value,
+        pc: usize,
+    ) -> Option<usize> {
+        let at = self
+            .entries
+            .binary_search_by_key(&pc, |(entry, _)| *entry)
+            .ok()?;
+        let exit = self.enter(regs, consts, self.entries[at].1);
+        self.count(self.planned_exits.contains(&exit));
+        Some(exit)
     }
 }
 
@@ -253,6 +288,7 @@ fn arithmetic_plan(proto: &Proto, pool: &mut Pool, pc: usize, instruction: u32) 
         OP_SUB => arithmetic(&SUB, pc, left, register_right, a),
         OP_MUL => arithmetic(&MUL, pc, left, register_right, a),
         OP_MOD => arithmetic(&MOD, pc, left, register_right, a),
+        OP_IDIV => arithmetic(&IDIV, pc, left, register_right, a),
         OP_ADDI => arithmetic(
             &ADD,
             pc,
@@ -281,19 +317,24 @@ fn arithmetic_plan(proto: &Proto, pool: &mut Pool, pc: usize, instruction: u32) 
             int_constant(proto, arg_c(instruction))?.0,
             a,
         ),
-        OP_MODK => {
+        OP_MODK | OP_IDIVK => {
             let (slot, divisor) = int_constant(proto, arg_c(instruction))?;
             if divisor <= 0 {
                 return None;
             }
-            arithmetic(&MOD, pc, left, slot, a)
+            let stencil = if opcode(instruction) == OP_MODK {
+                &MOD
+            } else {
+                &IDIV
+            };
+            arithmetic(stencil, pc, left, slot, a)
         }
         _ => return None,
     };
     Some(plan)
 }
 
-fn plan(proto: &Proto, pool: &mut Pool, pc: usize, start: usize) -> Option<Plan> {
+fn plan(proto: &Proto, pool: &mut Pool, pc: usize, region: Region) -> Option<Plan> {
     let code = &proto.code;
     let instruction = code[pc];
     let a = arg_a(instruction);
@@ -312,9 +353,8 @@ fn plan(proto: &Proto, pool: &mut Pool, pc: usize, start: usize) -> Option<Plan>
             }
             store(pc, slot, a)
         }
-        OP_ADD | OP_SUB | OP_MUL | OP_MOD | OP_ADDI | OP_ADDK | OP_SUBK | OP_MULK | OP_MODK => {
-            arithmetic_plan(proto, pool, pc, instruction)?
-        }
+        OP_ADD | OP_SUB | OP_MUL | OP_MOD | OP_IDIV | OP_ADDI | OP_ADDK | OP_SUBK | OP_MULK
+        | OP_MODK | OP_IDIVK => arithmetic_plan(proto, pool, pc, instruction)?,
         OP_MMBIN | OP_MMBINI | OP_MMBINK => Plan::Skip,
         OP_GETTABLE | OP_GETI | OP_SETTABLE | OP_SETI if table_layout().is_some() => {
             table_access(proto, pool, pc, instruction)?
@@ -370,17 +410,22 @@ fn plan(proto: &Proto, pool: &mut Pool, pc: usize, start: usize) -> Option<Plan>
             };
             branch(code, pc, &TEST, fill, Condition::Equal, arg_k(instruction))?
         }
-        OP_FORLOOP => Plan::Lay(Step {
-            pc,
-            stencil: &FORLOOP,
-            fill: Fill {
-                a: Some(a as u16),
-                exit: Some(Target::Exit(pc)),
-                after: Some(Target::Exit(pc + 1)),
-                jump: Some(Target::Pc(start)),
-                ..Fill::default()
-            },
-        }),
+        OP_FORLOOP => {
+            let Region::Loop { start } = region else {
+                return None;
+            };
+            Plan::Lay(Step {
+                pc,
+                stencil: &FORLOOP,
+                fill: Fill {
+                    a: Some(a as u16),
+                    exit: Some(Target::Exit(pc)),
+                    after: Some(Target::Exit(pc + 1)),
+                    jump: Some(Target::Pc(start)),
+                    ..Fill::default()
+                },
+            })
+        }
         _ => return None,
     };
     Some(plan)
@@ -444,19 +489,23 @@ fn pin_hot_registers(steps: &[Step]) -> Cache {
     )
 }
 
-pub(super) fn compile(proto: &Proto, prep: usize) -> Option<Compiled> {
-    let end = loop_end(&proto.code, prep)?;
-    let start = prep + 1;
-    let mut pool = Pool::new();
-    let mut steps = Vec::new();
+struct Layout {
+    steps: Vec<Step>,
+    pool: Pool,
+    entries: Vec<usize>,
+    start: usize,
+    finish: usize,
+}
 
-    for pc in start..=end {
-        if let Plan::Lay(step) = plan(proto, &mut pool, pc, start)? {
-            steps.push(step);
-        }
-    }
-
-    if pool.0.len() > usize::from(u16::MAX) {
+fn assemble(layout: Layout) -> Option<Compiled> {
+    let Layout {
+        steps,
+        pool,
+        entries,
+        start,
+        finish,
+    } = layout;
+    if pool.0.len() > usize::from(u16::MAX) || entries.is_empty() {
         return None;
     }
 
@@ -474,6 +523,11 @@ pub(super) fn compile(proto: &Proto, prep: usize) -> Option<Compiled> {
             _ => None,
         })
         .collect();
+    let planned_exits = exit_pcs
+        .iter()
+        .copied()
+        .filter(|pc| !laid.contains_key(pc))
+        .collect();
 
     let elide: Vec<bool> = steps
         .iter()
@@ -485,9 +539,10 @@ pub(super) fn compile(proto: &Proto, prep: usize) -> Option<Compiled> {
         .collect();
 
     let cache = pin_hot_registers(&steps);
+    let trampoline = (cache.pinned().len() * CACHE.tags.len() + JUMP.tags.len()) * 4;
     let preheader = PROLOGUE.tags.len() * 4;
+    let mut at = preheader + entries.len() * trampoline;
     let mut offsets = BTreeMap::new();
-    let mut at = preheader + cache.pinned().len() * CACHE.tags.len() * 4;
     for (step, elided) in steps.iter().zip(&elide) {
         offsets.insert(step.pc, at);
         at += (step.stencil.tags.len() - usize::from(*elided)) * 4;
@@ -515,13 +570,23 @@ pub(super) fn compile(proto: &Proto, prep: usize) -> Option<Compiled> {
     };
     let mut words = Vec::with_capacity(epilogue / 4 + EPILOGUE.tags.len());
     emit(&PROLOGUE, &Fill::default(), false, &context, &mut words)?;
-    for &(slot, machine) in cache.pinned() {
+    for &entry in &entries {
+        if !offsets.contains_key(&entry) {
+            return None;
+        }
+        for &(slot, machine) in cache.pinned() {
+            let fill = Fill {
+                dest: Some(slot),
+                machine,
+                ..Fill::default()
+            };
+            emit(&CACHE, &fill, false, &context, &mut words)?;
+        }
         let fill = Fill {
-            dest: Some(slot),
-            machine,
+            jump: Some(Target::Pc(entry)),
             ..Fill::default()
         };
-        emit(&CACHE, &fill, false, &context, &mut words)?;
+        emit(&JUMP, &fill, false, &context, &mut words)?;
     }
     for (step, elided) in steps.iter().zip(&elide) {
         emit(step.stencil, &step.fill, *elided, &context, &mut words)?;
@@ -535,16 +600,93 @@ pub(super) fn compile(proto: &Proto, prep: usize) -> Option<Compiled> {
     }
     emit(&EPILOGUE, &Fill::default(), false, &context, &mut words)?;
 
-    if offsets.get(&start) != Some(&(preheader + cache.pinned().len() * CACHE.tags.len() * 4)) {
+    if words.len() * 4 != epilogue + EPILOGUE.tags.len() * 4 {
         return None;
     }
 
     Some(Compiled {
         memory: Executable::new(&words)?,
         pool: pool.0.into_boxed_slice(),
-        entry: preheader,
+        entries: entries
+            .iter()
+            .enumerate()
+            .map(|(index, pc)| (*pc, preheader + index * trampoline))
+            .collect(),
+        planned_exits,
+        start,
+        finish,
+        side_exits: std::cell::Cell::new(0),
+    })
+}
+
+pub(super) fn compile(proto: &Proto, prep: usize) -> Option<Compiled> {
+    let end = loop_end(&proto.code, prep)?;
+    let start = prep + 1;
+    let region = Region::Loop { start };
+    let mut pool = Pool::new();
+    let mut steps = Vec::new();
+
+    for pc in start..=end {
+        if let Plan::Lay(step) = plan(proto, &mut pool, pc, region)? {
+            steps.push(step);
+        }
+    }
+
+    assemble(Layout {
+        steps,
+        pool,
+        entries: vec![start],
         start,
         finish: end + 1,
-        side_exits: std::cell::Cell::new(0),
+    })
+}
+
+fn loop_headers(proto: &Proto, covered: &[bool]) -> Vec<usize> {
+    let mut headers: Vec<usize> = proto
+        .code
+        .iter()
+        .enumerate()
+        .filter(|(_, instruction)| opcode(**instruction) == OP_JMP && arg_sj(**instruction) < 0)
+        .map(|(pc, instruction)| (jump_target(pc, *instruction), pc))
+        .filter(|(header, back_edge)| covered[*header..=*back_edge].iter().all(|covers| *covers))
+        .map(|(header, _)| header)
+        .collect();
+    headers.sort_unstable();
+    headers.dedup();
+    headers
+}
+
+pub(super) fn compile_function(proto: &Proto) -> Option<Compiled> {
+    let length = proto.code.len();
+    if length == 0 || length > MAX_FUNCTION {
+        return None;
+    }
+    let mut pool = Pool::new();
+    let mut steps = Vec::new();
+    let mut covered = vec![false; length];
+
+    for (pc, covers) in covered.iter_mut().enumerate() {
+        match plan(proto, &mut pool, pc, Region::Function) {
+            Some(Plan::Lay(step)) => {
+                steps.push(step);
+                *covers = true;
+            }
+            Some(Plan::Skip) => *covers = true,
+            None => {}
+        }
+    }
+
+    let laid: std::collections::BTreeSet<usize> = steps.iter().map(|step| step.pc).collect();
+    let entries: Vec<usize> = loop_headers(proto, &covered)
+        .into_iter()
+        .filter(|header| laid.contains(header))
+        .collect();
+
+    assemble(Layout {
+        steps,
+        pool,
+        entries,
+        start: 0,
+        finish: length,
     })
 }
