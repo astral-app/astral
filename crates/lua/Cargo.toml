@@ -7,7 +7,7 @@ autotests = false
 
 [dependencies]
 libc = "0.2"
-parking_lot = "0.12"
+parking_lot = "0.13"
 semver = "1"
 sonic-rs = "0.5"
 toml = "1.2"
@@ -75,7 +75,7 @@ path = "../lint"
 path = "../wire"
 
 [dev-dependencies]
-shuttle = "0.8"
+shuttle = "0.9"
 
 [dev-dependencies.astral-pluto-vm]
 path = "../pluto-vm"
