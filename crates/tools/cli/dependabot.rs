@@ -236,7 +236,7 @@ fn merge_update(github: &GitHub, branch: &str, sha: &str) -> Result<(), String> 
         .map(|file| text(file, "/filename"))
         .collect();
     let message = text(&github.get(&format!("commits/{sha}"))?, "/commit/message");
-    let runs = check_runs(&github, &sha)?;
+    let runs = check_runs(github, sha)?;
 
     match verdict(&message, &files, &runs) {
         Verdict::Merge => {
