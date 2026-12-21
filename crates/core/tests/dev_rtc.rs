@@ -175,7 +175,7 @@ fn the_studio_runs_requests_on_the_phone_over_a_data_channel() {
 fn messages_larger_than_the_send_buffer_arrive_whole() {
     let padding = "x".repeat(LARGER_THAN_THE_SEND_BUFFER);
     let (id, body) = request_over_a_data_channel(
-        json!({ "id": 1, "method": "GET", "route": "/status", "padding": padding }),
+        &json!({ "id": 1, "method": "GET", "route": "/status", "padding": padding }),
     );
 
     assert_eq!(id, 1);
