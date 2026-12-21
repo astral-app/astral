@@ -346,6 +346,8 @@ fn install_startup_hooks(env: &mut JNIEnv, data_directory: &str, names: &[String
     java::log_failure(env, "install picture in picture", pip);
     let touches = tooltips::watch_touches(env);
     java::log_failure(env, "watch touches for tooltips", touches);
+    let pushes = crate::host::push_rewrite::install(env);
+    java::log_failure(env, "rewrite push notifications", pushes);
     let fonts = font_packs::install(env);
     java::log_failure(env, "install font packs", fonts);
     let web = web_scripts::install(env);

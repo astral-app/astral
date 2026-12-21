@@ -1071,6 +1071,18 @@ pub fn complete_text_edit(request: u64, value: Option<String>) {
     pages::complete_text_edit(request, value);
 }
 
+pub fn rewrite_push(
+    title: &str,
+    body: &str,
+    channel: &str,
+) -> crate::lua::host::events::PushRewrite {
+    crate::lua::host::events::rewrite_push(&crate::lua::host::events::Push {
+        title: title.to_owned(),
+        body: body.to_owned(),
+        channel_id: channel.to_owned(),
+    })
+}
+
 pub fn notification_reply(plugin: String, channel: String, message: String, text: String) {
     if plugin.is_empty() || channel.is_empty() || text.trim().is_empty() {
         return;

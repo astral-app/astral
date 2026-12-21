@@ -2715,6 +2715,36 @@ fn plugin_error(identifier: &str) -> String {
         .unwrap_or_default()
 }
 
+fn push_notifications_are_rewritten(work: &Path) {
+    use astral_core::lua::host::events::PushRewrite;
+
+    let root = work.join("push-rewrite-host");
+    plugin(
+        &root,
+        "push-rewriter",
+        &manifest("astral.push-rewriter", &["ui.notifications"]),
+        "astral.events.on('notification.push', function(push)\n  if push.body:find('spoiler', 1, true) then return false end\n  if push.title == 'loud' then return { title = 'quiet', body = push.body:upper() } end\nend)\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+
+    assert!(matches!(
+        astral_core::app::rewrite_push("plain", "nothing to change", ""),
+        PushRewrite::Keep
+    ));
+    assert!(matches!(
+        astral_core::app::rewrite_push("anyone", "a spoiler here", ""),
+        PushRewrite::Drop
+    ));
+    match astral_core::app::rewrite_push("loud", "hello", "200000000000000007") {
+        PushRewrite::Change { title, body } => {
+            assert_eq!(title, "quiet");
+            assert_eq!(body, "HELLO");
+        }
+        _ => panic!("the push was not rewritten"),
+    }
+    stop_host();
+}
+
 fn press_labels(work: &Path) {
     let root = work.join("press-labels-host");
     plugin(
@@ -5365,6 +5395,7 @@ fn lua_host_scenarios() {
     plugin_apis(&work);
     account_switch(&work);
     press_labels(&work);
+    push_notifications_are_rewritten(&work);
     shared_data(&work);
     lazy_view_nodes(&work);
     workers_rest_in_the_background(&work);

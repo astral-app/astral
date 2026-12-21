@@ -21,6 +21,7 @@
 "astral.Event.MessagesAhead" = "discord.messages.content"
 "astral.Event.NetworkOffline" = "events.lifecycle"
 "astral.Event.NetworkOnline" = "events.lifecycle"
+"astral.Event.NotificationPush" = "ui.notifications"
 "astral.Event.NotificationReply" = "ui.notifications"
 "astral.Event.PictureInPictureStart" = "ui.navigate"
 "astral.Event.PictureInPictureStop" = "ui.navigate"
