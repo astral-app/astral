@@ -1,3 +1,5 @@
+os = nil
+local now = 1764028800000
 local menu
 local buttons, switches, inserter, presser, gateway = {}, {}, nil, nil, nil
 local requests, stored, toasts, sheets, auth = {}, {}, {}, {}, nil
@@ -38,6 +40,8 @@ fn Section.button(_, key, title, callback)
 	buttons[key] = { title = title, callback = callback }
 end
 astral = {
+	Align = { Center = "center" },
+	time = { now_ms = || -> now },
 	log = fn() end,
 	i18n = {
 		t = |key| -> strings[key] or key,
@@ -137,6 +141,11 @@ local tab_requests = #requests
 local page = inserter.build({ author_id = "42" })
 assert(#requests == tab_requests + 1 and requests[#requests].options.url:find("/users/42/reviews?offset=0", 1, true))
 assert(page.children[1].text == "Loading reviews…" and page.children[2].action == "write:42")
+now += 300000
+for _ = 1, 100 do
+    assert(inserter.build({ author_id = "42" }).children[1].text == "Loading reviews…")
+end
+assert(#requests == tab_requests + 1)
 requests[#requests].callback({
 	ok = true,
 	status = 200,
@@ -160,6 +169,16 @@ assert(page.children[1].text == "7 reviews" and page.children[2].action == "writ
 assert(page.children[3].text == "Be nice")
 assert(page.children[4].children[1].children[1].text == "a" and page.children[4].children[2].text == "one")
 assert(page.children[4].long_action == "actions:42:1" and #page.children == 9)
+
+now += 299999
+for _ = 1, 100 do
+    assert(inserter.build({ author_id = "42" }).children[1].text == "7 reviews")
+end
+assert(#requests == tab_requests + 1)
+now += 1
+assert(inserter.build({ author_id = "42" }).children[1].text == "Loading reviews…")
+assert(#requests == tab_requests + 2)
+requests[#requests].callback({ ok = true, status = 200, json = { reviewCount = 0, reviews = {} } })
 
 presser({}, "write:42")
 local sheet = sheets[#sheets]

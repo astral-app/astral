@@ -719,7 +719,6 @@ pub fn composer_event(event: &[u8]) -> Option<Vec<u8>> {
         return None;
     }
 
-    let _held = wire();
     let mut before = ffi::WireBuffer::new();
 
     (unsafe {

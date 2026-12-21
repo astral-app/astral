@@ -267,6 +267,12 @@ fn quad_at(bytes: &[u8], span: &Span, wanted: u16) -> Option<[f32; 4]> {
     None
 }
 
+fn injected(batch: &Batch, id: i32, prefix: &str, properties: &AstralWireProperties) -> bool {
+    batch
+        .string(id, properties.accessibility_id)
+        .is_some_and(|identifier| identifier.starts_with(prefix.as_bytes()))
+}
+
 fn is_tab(batch: &Batch, id: i32, properties: &AstralWireProperties) -> bool {
     batch.string(id, properties.role) == Some(TAB_ROLE)
 }
@@ -290,8 +296,16 @@ fn detect(batch: &Batch, pages: i32, user: u64) -> Option<Profile> {
         return None;
     }
 
-    let row_children = batch.children(row)?;
-    let parent_children = batch.children(pages_parent)?;
+    let row_children: Vec<i32> = batch
+        .children(row)?
+        .into_iter()
+        .filter(|id| !injected(batch, *id, TAB_PREFIX, &properties))
+        .collect();
+    let parent_children = batch
+        .children(pages_parent)?
+        .into_iter()
+        .filter(|id| !injected(batch, *id, PAGE_PREFIX, &properties))
+        .collect();
     let mut natives = Vec::new();
     let mut indicator = 0;
 
@@ -409,8 +423,12 @@ fn put_tab(
     out.put_children(own.tab, &[own.text, own.underline]);
 }
 
-fn put_page(out: &mut Out, page: i32, properties: &AstralWireProperties) {
-    out.create(page, b"view", 5);
+fn put_page(out: &mut Out, own: &OwnTab, properties: &AstralWireProperties) {
+    out.create(own.page, b"view", 6);
+    out.prop_string(
+        properties.accessibility_id,
+        page_identifier(own.identifier).as_bytes(),
+    );
     out.prop_string(properties.direction, b"column");
     out.prop_string(properties.width, b"fill");
     out.prop_string(properties.align, b"stretch");
@@ -472,12 +490,13 @@ fn build_own(out: &mut Out, profile: &mut Profile, registered: &[Registered]) {
         };
 
         put_tab(out, &own, &tab.label, profile, &properties);
-        put_page(out, own.page, &properties);
+        put_page(out, &own, &properties);
         super::insert::adopt_page(
             out,
             own.page,
             page_identifier(tab.identifier).as_bytes(),
             profile.user,
+            profile.pages,
         );
         profile.own.push(own);
     }
@@ -610,6 +629,29 @@ fn removed(batch: &Batch, profile: &Profile) -> bool {
 fn rewrite(state: &mut State, batch: &Batch, writer: &mut Writer) {
     let properties = properties::current();
     state.profiles.retain(|profile| !removed(batch, profile));
+    let stale: Vec<i32> = batch
+        .spans
+        .iter()
+        .filter(|span| span.op == Op::Create)
+        .filter(|span| {
+            injected(batch, span.id, TAB_PREFIX, &properties)
+                || injected(batch, span.id, PAGE_PREFIX, &properties)
+        })
+        .filter(|span| {
+            !state.profiles.iter().any(|profile| {
+                profile
+                    .own
+                    .iter()
+                    .any(|own| own.tab == span.id || own.page == span.id)
+            })
+        })
+        .map(|span| span.id)
+        .collect();
+
+    if !stale.is_empty() {
+        writer.begin().remove(&stale);
+    }
+
     let fresh: Vec<i32> = batch
         .spans
         .iter()
@@ -626,6 +668,10 @@ fn rewrite(state: &mut State, batch: &Batch, writer: &mut Writer) {
     let user = super::insert::profile_user();
 
     for pages in fresh {
+        if state.profiles.iter().any(|profile| profile.pages == pages) {
+            continue;
+        }
+
         let Some(mut profile) = detect(batch, pages, user) else {
             continue;
         };
@@ -656,6 +702,10 @@ fn rewrite(state: &mut State, batch: &Batch, writer: &mut Writer) {
                 {
                     profile.row_children = (0..span.child_count)
                         .map(|position| child(data, span, position))
+                        .filter(|id| {
+                            !profile.own.iter().any(|own| own.tab == *id)
+                                && !injected(batch, *id, TAB_PREFIX, &properties)
+                        })
                         .collect();
                     let children = row_children(profile);
                     writer.begin().put_children(profile.row, &children);
@@ -672,7 +722,10 @@ fn rewrite(state: &mut State, batch: &Batch, writer: &mut Writer) {
                         continue;
                     }
 
-                    profile.parent_children = children;
+                    profile.parent_children = children
+                        .into_iter()
+                        .filter(|id| !injected(batch, *id, PAGE_PREFIX, &properties))
+                        .collect();
                     let children = parent_children(profile);
                     writer.begin().put_children(profile.pages_parent, &children);
                 }
