@@ -9,6 +9,7 @@ pub const OP_ADDI_LOOP: u32 = 105;
 pub const OP_GETTABLE_ADD_LOOP: u32 = 106;
 pub const OP_MOVE_CALL: u32 = 107;
 pub const OP_FORLOOP_JIT: u32 = 108;
+pub const OP_JIT_ENTER: u32 = 109;
 
 const MAX_CALL_ARGUMENTS: usize = 8;
 

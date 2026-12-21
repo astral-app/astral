@@ -182,3 +182,59 @@ fn keeps_loop_variables_after_side_exits() {
         "100\t10\t99\n",
     );
 }
+
+#[test]
+fn compiles_hot_functions_with_branches() {
+    agrees(
+        "local function clamp(x, low, high)\n  local y = x * 3 + 1\n  if y < low then return low end\n  if y > high then return high end\n  return y\nend\nlocal total = 0\nfor i = 1, 500 do total = total + clamp(i % 50, 10, 100) end\nprint(total)",
+        "33350\n",
+    );
+}
+
+#[test]
+fn leaves_compiled_functions_for_floats() {
+    agrees(
+        "local function step(x) local y = x + 1 local z = y * 2 return z - 3 end\nlocal total = 0\nfor i = 1, 300 do\n  if i > 200 then total = total + step(i + 0.5) else total = total + step(i) end\nend\nprint(total)",
+        "90100.0\n",
+    );
+}
+
+#[test]
+fn resumes_compiled_functions_after_calls() {
+    agrees(
+        "local function double(x) return x * 2 end\nlocal function work(n)\n  local a = n + 1\n  local b = a * 3\n  local c = double(b)\n  local d = c + a\n  local e = d % 7\n  return e + double(d)\nend\nlocal total = 0\nfor i = 1, 400 do total = total + work(i) end\nprint(total)",
+        "1128400\n",
+    );
+}
+
+#[test]
+fn recurses_through_compiled_functions() {
+    agrees(
+        "local function fib(n) if n < 2 then return n end return fib(n - 1) + fib(n - 2) end\nprint(fib(22))",
+        "17711\n",
+    );
+}
+
+#[test]
+fn reads_tables_in_compiled_functions() {
+    agrees(
+        "local items = {}\nfor i = 1, 100 do items[i] = i end\nlocal function pick(t, i) local j = i % 100 + 1 local v = t[j] t[j] = v + 1 return v end\nlocal total = 0\nfor i = 1, 1000 do total = total + pick(items, i) end\nprint(total)",
+        "55000\n",
+    );
+}
+
+#[test]
+fn reports_errors_after_compiled_function_entry() {
+    agrees(
+        "local function check(x) local y = x + 1 local z = y * 2 if z > 400 then error('too big: ' .. z) end return z end\nlocal ok, message = pcall(function() local total = 0 for i = 1, 300 do total = total + check(i) end return total end)\nprint(ok, message)",
+        "false\tjit:1: too big: 402\n",
+    );
+}
+
+#[test]
+fn floor_divides_in_while_and_repeat_loops() {
+    agrees(
+        "local function walk(n) local x, steps = n, 0 repeat if x % 2 == 0 then x = x // 2 else x = 3 * x + 1 end steps = steps + 1 until x == 1 return steps end\nlocal total = 0\nfor i = 1, 2000 do total = total + walk(i) end\nlocal i, down = 0, 0\nwhile i < 500 do i = i + 1 down = down + (-i) // 3 + i // 7 end\nprint(total, down)",
+        "134103\t-24238\n",
+    );
+}

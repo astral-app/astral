@@ -11,6 +11,8 @@ mod native;
 #[path = "disabled.rs"]
 mod native;
 
-pub(crate) use native::{AVAILABLE, Loops, resume_loop, run_loop};
+pub(crate) use native::{
+    AVAILABLE, Loops, enter_function, note_back_edge, resume_loop, resume_word, run_loop,
+};
 
 pub(crate) const HOT_TRIPS: u64 = 32;
