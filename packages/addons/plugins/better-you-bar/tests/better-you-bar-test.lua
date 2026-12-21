@@ -3,7 +3,6 @@ local inserts = {}
 local presses = {}
 local timers = {}
 local listeners = {}
-local opened_settings = 0
 astral = {
 	InsertNodeType = { View = "view", Image = "image" },
 	InsertPosition = { Start = "start" },
@@ -30,11 +29,6 @@ astral = {
 			presses[#presses + 1] = { id = id, after = options and options.after, label = options and options.label }
 		end,
 		refresh = fn() end,
-		open_settings = fn(page)
-			assert(page == nil, "opens User Settings itself")
-			opened_settings += 1
-			return true
-		end,
 	},
 }
 dofile(arg[1])
@@ -57,8 +51,11 @@ assert(presses[1].label == "FAVORITES", "only when that button reads Favorites, 
 assert(#timers == 0, "the star needs one press")
 
 inserts[2].pressed({}, settings.action)
-assert(opened_settings == 1, "the gear opens User Settings directly")
-assert(#presses == 1 and #timers == 0, "without pressing through the profile sheet")
+assert(presses[2].id == "you_bar_profile_button", "the gear opens the You screen first")
+assert(#timers == 1 and timers[1].ms > 0, "waits for the You screen before the next press")
+timers[1].func()
+assert(presses[3].id == "you_tab_settings_button", "then presses its Settings button")
+assert(#timers == 1, "stops after the last press")
 
 values.showFavorites = false
 assert(inserts[1].build({}) == nil, "hides the star when its switch is off")
@@ -68,4 +65,4 @@ assert(inserts[2].build({}) == nil, "hides the gear when its switch is off")
 assert(listeners.showFavorites and listeners.showSettings, "redraws when either switch changes")
 
 inserts[1].pressed({}, "unknown")
-assert(#presses == 1 and opened_settings == 1, "ignores actions it did not add")
+assert(#presses == 3, "ignores actions it did not add")

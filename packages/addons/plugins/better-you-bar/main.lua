@@ -19,7 +19,7 @@ local SHORTCUTS = {
 		setting = "showSettings",
 		icon = "res://ic_mana_settings",
 		label = "SETTINGS",
-		open = || -> astral.ui.open_settings(),
+		presses = { { id = "you_bar_profile_button" }, { id = "you_tab_settings_button" } },
 	},
 }
 
@@ -71,9 +71,7 @@ end
 
 local fn pressed(_node, action)
 	local shortcut = SHORTCUTS[action]
-	if shortcut?.open then
-		shortcut.open()
-	elseif shortcut then
+	if shortcut then
 		press_from(shortcut.presses, 1)
 	end
 end
