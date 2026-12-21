@@ -3651,7 +3651,7 @@ fn gateway_message_events_and_haptics(work: &Path) {
                 "storage",
             ],
         ),
-        "astral.events.on('message.filter', function(message) return message.content:find('filtered', 1, true) ~= nil end)\nastral.ui.style_text(function(message) if message.kind == astral.TextKind.Message and message.reply_to_me then return 0x805865F2 end end)\nastral.ui.message_action('Inspect', function(message) astral.storage.set('action', message.message_id .. ':' .. message.channel_id) end, { keep_menu = true, place = 'before_delete' })\nastral.events.on('message.create', function(message)\n  astral.storage.set('event', message)\n  if not message.from_me and not (message.open and not astral.settings.get('open', false)) and (message.mentioned or message.direct) then astral.ui.haptic('medium') end\nend)\n",
+        "astral.events.on('message.filter', function(message) return message.content:find('filtered', 1, true) ~= nil end)\nastral.ui.style_text(function(message) if message.kind == astral.TextKind.Message and message.reply_to_me then return 0x805865F2 end end)\nastral.ui.message_action('Inspect', function(message) astral.storage.set('action', message.message_id .. ':' .. message.channel_id) end, { keep_menu = true, place = 'before_delete' })\nastral.ui.menu_action('Everywhere', function(menu) astral.storage.set('menu', menu.kind .. ':' .. menu.message_id) end, { menus = { 'message', 'server' } })\nastral.events.on('message.create', function(message)\n  astral.storage.set('event', message)\n  if not message.from_me and not (message.open and not astral.settings.get('open', false)) and (message.mentioned or message.direct) then astral.ui.haptic('medium') end\nend)\n",
     );
     plugin(
         &root,
@@ -3957,6 +3957,12 @@ fn gateway_message_events_and_haptics(work: &Path) {
     assert!(action.starts_with("astral.action.overlay."));
     assert!(!astral_core::app::pressable::press(&action));
     nodes::set_menu_message(200_000_000_000_000_007, 200_000_000_000_000_011);
+    assert_eq!(
+        unsafe { nodes::astral_lua_message_menu(entries.as_mut_ptr(), entries.len()) },
+        2
+    );
+    assert_eq!(c_text(&entries[1].label), "Everywhere");
+    let everywhere = c_text(&entries[1].action_id);
     assert!(astral_core::app::pressable::press(&action));
     assert_eq!(
         eval(
@@ -3964,6 +3970,24 @@ fn gateway_message_events_and_haptics(work: &Path) {
             "return astral.storage.get('action')"
         ),
         "200000000000000011:200000000000000007"
+    );
+    assert!(astral_core::app::pressable::press(&everywhere));
+    assert_eq!(
+        eval(
+            "astral.gateway-events-test",
+            "return astral.storage.get('menu')"
+        ),
+        "message:200000000000000011"
+    );
+    assert_eq!(
+        unsafe {
+            nodes::astral_lua_popover_menu(
+                c"user:200000000000000003".as_ptr(),
+                entries.as_mut_ptr(),
+                entries.len(),
+            )
+        },
+        0
     );
     let arranged =
         astral_core::lua::host::arrange::items(astral_core::lua::host::arrange::MESSAGE_MENU);
@@ -3973,7 +3997,7 @@ fn gateway_message_events_and_haptics(work: &Path) {
         .expect("hide");
     assert_eq!(
         unsafe { nodes::astral_lua_message_menu(entries.as_mut_ptr(), entries.len()) },
-        0
+        1
     );
     assert_eq!(
         astral_core::lua::host::arrange::items(astral_core::lua::host::arrange::MESSAGE_MENU)[0]["place"],
@@ -3983,7 +4007,7 @@ fn gateway_message_events_and_haptics(work: &Path) {
         .expect("show");
     assert_eq!(
         unsafe { nodes::astral_lua_message_menu(entries.as_mut_ptr(), entries.len()) },
-        1
+        2
     );
     stop_host();
 }

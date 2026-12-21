@@ -1269,17 +1269,54 @@ fn astral.ui.message_action(label, callback, options)
 	return native.message_action(label, |node| -> callback(wrap_node(node)), wrapped)
 end
 
-fn astral.ui.menu_action(label, callback, options)
-	local wrapped = options
-	if options?.when then
-		wrapped = {
-			icon = options.icon,
-			danger = options.danger,
-			keep_menu = options.keep_menu,
-			when = |menu| -> options.when(wrap_node(menu)) == true,
-		}
+local fn message_menu(node)
+	local menu = wrap_node(node)
+	rawset(menu, "kind", "message")
+	return menu
+end
+
+local fn lists_menu(menus, kind)
+	if menus == nil then
+		return kind != "message"
 	end
-	return native.menu_action(label, |menu| -> callback(wrap_node(menu)), wrapped)
+	for _, wanted in ipairs(menus) do
+		if wanted == kind then
+			return true
+		end
+	end
+	return false
+end
+
+fn astral.ui.menu_action(label, callback, options)
+	local menus = options?.menus
+	local fn shown(menu)
+		if not lists_menu(menus, menu.kind) then
+			return false
+		end
+		if options?.when then
+			return options.when(menu) == true
+		end
+		return true
+	end
+	local registered = true
+	if menus == nil or #menus > 1 or menus[1] != "message" then
+		registered = native.menu_action(label, |menu| -> callback(wrap_node(menu)), {
+			icon = options?.icon,
+			danger = options?.danger,
+			keep_menu = options?.keep_menu,
+			when = (menus != nil or options?.when != nil) and |menu| -> shown(wrap_node(menu)) or nil,
+		})
+	end
+	if lists_menu(menus, "message") then
+		registered = native.message_action(label, |node| -> callback(message_menu(node)), {
+			icon = options?.icon,
+			danger = options?.danger,
+			keep_menu = options?.keep_menu,
+			place = options?.place,
+			when = |node| -> shown(message_menu(node)),
+		})
+	end
+	return registered
 end
 
 fn astral.ui.composer(formatter)

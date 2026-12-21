@@ -2101,11 +2101,24 @@ fn user_display_name(user: &str) -> String {
 
 fn push_popover(lua: &mut Lua) {
     let host = host::host();
-    lua.create_table(0, 4);
+    lua.create_table(0, 5);
+    set_text(lua, "kind", popover_kind(host));
     set_text(lua, "title", &host.popover_title);
     set_optional(lua, "guild_id", &host.popover_guild);
     set_optional(lua, "channel_id", &host.popover_channel);
     set_optional(lua, "user_id", &host.popover_user);
+}
+
+fn popover_kind(host: &host::Host) -> &'static str {
+    if !host.popover_channel.is_empty() {
+        "channel"
+    } else if !host.popover_user.is_empty() {
+        "user"
+    } else if !host.popover_guild.is_empty() {
+        "server"
+    } else {
+        "menu"
+    }
 }
 
 fn popover_action_shows(plugin: *mut Plugin, when: c_int) -> bool {

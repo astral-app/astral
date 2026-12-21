@@ -1678,6 +1678,7 @@ function astral.ui.message_background(decorator) end
 ---@param options? astral.MessageActionOptions
 function astral.ui.message_action(label, callback, options) end
 ---@class astral.Menu : astral.Node
+---@field kind "message" | "server" | "channel" | "user" | "menu" which long-press menu this is, API 0.9.0
 ---@field title string the menu's title, such as a server or folder name
 ---@field guild_id? astral.Snowflake the server the menu is for: the long-pressed server, or the channel's server
 ---@field channel_id? astral.Snowflake set when the menu is a long-pressed channel's sheet
@@ -1685,7 +1686,10 @@ function astral.ui.message_action(label, callback, options) end
 ---@field icon? string
 ---@field danger? boolean
 ---@field when? fun(menu: astral.Menu): boolean|string shows the action only in menus it returns true for; a string shows it under that label
----Adds a row to Discord's popover menus: a long-pressed server's popover, or a long-pressed channel's sheet, after Copy Channel ID. Needs `ui.message_actions`.
+---@field menus? ("message" | "server" | "channel" | "user" | "menu")[] the long-press menus the row joins; every menu but messages when left out, API 0.9.0
+---@field keep_menu? boolean presents a plugin sheet over the menu and returns to it when the sheet closes
+---@field place? "top" | "before_delete" where the row goes in message menus
+---Adds a row to Discord's long-press menus: a server's popover, a channel's sheet after Copy Channel ID, a profile's menu, any other titled popover, and with `menus` a message's menu, where `menu` also carries the message's fields. Needs `ui.message_actions`.
 ---@param label string
 ---@param callback fun(menu: astral.Menu)
 ---@param options? astral.MenuActionOptions
