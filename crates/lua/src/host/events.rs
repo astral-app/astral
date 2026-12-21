@@ -1669,6 +1669,92 @@ pub fn emit_audio_playback(
     }
 }
 
+pub struct Push {
+    pub title: String,
+    pub body: String,
+    pub channel_id: String,
+}
+
+pub enum PushRewrite {
+    Keep,
+    Drop,
+    Change { title: String, body: String },
+}
+
+pub fn rewrite_push(push: &Push) -> PushRewrite {
+    if !host::listening(Event::NotificationPush) {
+        return PushRewrite::Keep;
+    }
+
+    let _held = host::lock();
+    let channel = Some(push.channel_id.as_str()).filter(|channel| !channel.is_empty());
+    let mut title = push.title.clone();
+    let mut body = push.body.clone();
+    let mut changed = false;
+
+    for plugin in host::listening_plugins(Event::NotificationPush) {
+        if !unsafe { (*plugin).running() }
+            || !super::scopes::allows(unsafe { (*plugin).identifier() }, None, channel)
+        {
+            continue;
+        }
+
+        for subscription in
+            subscriptions(plugin, |callback| callback.event == Event::NotificationPush)
+        {
+            let Some(reference) = reference_of(plugin, subscription) else {
+                continue;
+            };
+
+            let Some(mut lua) = plugin_lua(plugin) else {
+                continue;
+            };
+
+            lua.push_reference(reference);
+            lua.create_table(0, 3);
+            lua.set_text("title", &title);
+            lua.set_text("body", &body);
+            lua.set_optional("channel_id", &push.channel_id);
+
+            if !host::call_or_stop(plugin, 1, 1, Event::NotificationPush.value()) {
+                break;
+            }
+
+            if lua.kind(-1) == lua::TBOOLEAN && !lua.to_bool(-1) {
+                lua.pop(1);
+                return PushRewrite::Drop;
+            }
+
+            if lua.is_table(-1) {
+                if let Some(rewritten) = returned_text(&mut lua, "title") {
+                    title = rewritten;
+                    changed = true;
+                }
+
+                if let Some(rewritten) = returned_text(&mut lua, "body") {
+                    body = rewritten;
+                    changed = true;
+                }
+            }
+
+            lua.pop(1);
+        }
+    }
+
+    if changed {
+        PushRewrite::Change { title, body }
+    } else {
+        PushRewrite::Keep
+    }
+}
+
+fn returned_text(lua: &mut Lua, key: &str) -> Option<String> {
+    lua.get_field(-1, key);
+    let text = lua.is_string(-1).then(|| lua.text(-1)).flatten();
+    lua.pop(1);
+    text
+}
+
 pub fn emit_notification_reply(plugin_id: &str, channel: &str, message: &str, text: &str) {
     if !host::listening(Event::NotificationReply) {
         return;

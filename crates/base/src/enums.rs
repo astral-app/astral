@@ -154,6 +154,7 @@ lua_enums! {
         ShareReceive = "share.receive",
         BackgroundRefresh = "background.refresh",
         SheetChange = "sheet.change",
+        NotificationPush = "notification.push",
     }
     SheetItemType {
         Heading = "heading",

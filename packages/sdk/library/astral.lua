@@ -150,6 +150,7 @@ local Event = {
 	VoiceState = "voice.state",
 	VoiceSpeaking = "voice.speaking",
 	NotificationReply = "notification.reply",
+	NotificationPush = "notification.push",
 	StickerPick = "picker.sticker",
 	EmojiPick = "picker.emoji",
 	GifPick = "picker.gif",
