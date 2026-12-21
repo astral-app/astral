@@ -4042,6 +4042,19 @@ fn gateway_message_events_and_haptics(work: &Path) {
         unsafe { nodes::astral_lua_message_menu(entries.as_mut_ptr(), entries.len()) },
         2
     );
+    let mut reordered = arranged.clone();
+    reordered.swap(0, 1);
+    astral_core::lua::host::arrange::set(astral_core::lua::host::arrange::MESSAGE_MENU, &reordered)
+        .expect("reorder");
+    let ids = |items: &[serde_json::Value]| -> Vec<serde_json::Value> {
+        items.iter().map(|item| item["id"].clone()).collect()
+    };
+    assert_eq!(
+        ids(&astral_core::lua::host::arrange::items(
+            astral_core::lua::host::arrange::MESSAGE_MENU
+        )),
+        ids(&reordered)
+    );
     stop_host();
 }
 

@@ -15,7 +15,7 @@ fn order_key(kind: &str) -> String {
 }
 
 fn places_key() -> String {
-    format!("astral.arrange.{MESSAGE_MENU}.places")
+    format!("astral.arrange.places.{MESSAGE_MENU}")
 }
 
 pub fn order(kind: &str) -> Vec<String> {
