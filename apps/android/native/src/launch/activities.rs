@@ -59,12 +59,12 @@ fn on_resume(env: &mut JNIEnv, activity: &JObject) -> Result<()> {
         MAIN.set(env, Some(activity))?;
     }
 
-    let back = navigation_back::resumed(env, activity, is_main);
-    java::log_failure(env, "follow a resumed activity for system back", back);
     let cutout = cutout_overlay::resumed(env, activity);
     java::log_failure(env, "follow a resumed activity for the cutout", cutout);
 
     if is_main {
+        let healthy = navigation_back::main_resumed(env, activity);
+        java::log_failure(env, "follow the resumed main activity", healthy);
         let events = host_events::attach(env, activity);
         java::log_failure(env, "watch host events", events);
         app::emit_event("app.foreground");
@@ -83,12 +83,11 @@ fn on_pause(env: &mut JNIEnv, activity: &JObject) -> Result<()> {
     }
 
     let is_main = is_main_activity(env, activity)?;
-    let back = navigation_back::paused(env, was_resumed, is_main);
-    java::log_failure(env, "follow a paused activity for system back", back);
     let cutout = cutout_overlay::paused(env, activity);
     java::log_failure(env, "follow a paused activity for the cutout", cutout);
 
     if is_main {
+        navigation_back::main_paused();
         app::emit_event("app.inactive");
         app::emit_event("app.background");
     }
