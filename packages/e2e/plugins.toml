@@ -26,6 +26,10 @@ iphone = 0
 android = 0
 iphone = 0
 
+["astral.better-you-bar"]
+android = 0
+iphone = 0
+
 ["astral.blur-nsfw"]
 android = 0
 iphone = 0
@@ -323,6 +327,10 @@ android = 0
 iphone = 0
 
 ["astral.sticker-sizes"]
+android = 0
+iphone = 0
+
+["astral.stream-codec-selector"]
 android = 0
 iphone = 0
 

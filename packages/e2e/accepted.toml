@@ -57,3 +57,57 @@ reason = "Without favorites or recent emoji the picker opens on people."
 control = "message.content:#"
 property = "voiceOverLeads"
 reason = "The phone's first drawn message continues a group that starts above the visible chat, so it does not lead; the studio's first message starts its group."
+
+[[difference]]
+control = "page*"
+property = "worklet"
+reason = "astral copies its rows from Discord's, and Discord 358 shortened their press animation; the studio's captures predate it."
+
+[[difference]]
+control = "page"
+property = "kind"
+reason = "astral copies its page from Discord's, and Discord 358 draws it as a plain column; the studio's captures predate it."
+
+[[difference]]
+control = "page"
+property = "direction"
+reason = "astral copies its page from Discord's, and Discord 358 draws it as a plain column; the studio's captures predate it."
+
+[[difference]]
+control = "page/0:settings-phone/0:/0:/2:"
+property = "scrollOffset"
+reason = "astral copies its scroller from Discord's, and Discord 358 no longer reports its offset; the studio's captures predate it."
+
+[[difference]]
+control = "page/0:settings-phone/0:/0:/2:"
+property = "scrollSettle"
+reason = "astral copies its scroller from Discord's, and Discord 358 no longer reports when it settles; the studio's captures predate it."
+
+[[difference]]
+control = "you-tab-pages"
+property = "pageInterval"
+reason = "Discord 358 leaves this unset; the studio's captures predate it."
+
+[[difference]]
+control = "navigation.category:#"
+property = "pressDelay"
+reason = "Discord 358 adds a press delay to categories; the studio's captures predate it."
+
+[[difference]]
+control = "guild.action:server_boosts"
+property = "accessibilityKeepsChildren"
+reason = "Discord 358 leaves this unset; the studio's captures predate it."
+
+[[difference]]
+control = "build-status-launch-client"
+reason = "The phone's build status lists one more row than the studio's."
+
+[[difference]]
+control = "build-status-update"
+property = "radiusBottomLeft"
+reason = "The phone's build status lists one more row below this one, so it is not the rounded last row."
+
+[[difference]]
+control = "build-status-update"
+property = "radiusBottomRight"
+reason = "The phone's build status lists one more row below this one, so it is not the rounded last row."

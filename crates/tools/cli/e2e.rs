@@ -3,7 +3,7 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::dev::STUDIO;
 use crate::flags::Flags;
@@ -204,43 +204,34 @@ fn wait_until(device: Device, locator: &str, present: bool, seconds: u64) -> Res
     }
 }
 
-fn tap(device: Device, identifier: &str, after: &str) -> Result<bool, String> {
-    let reply = astral(device, &["dev", "find", identifier, "--after", after])?;
+fn tap_emulator(identifier: &str, after: &str) -> Result<bool, String> {
+    let reply = astral(Device::Avd, &["dev", "find", identifier, "--after", after])?;
     let found: Value = serde_json::from_str(&reply)
         .map_err(|error| format!("Failed to read where {identifier} is: {error}"))?;
     let (Some(x), Some(y)) = (found["x"].as_f64(), found["y"].as_f64()) else {
         return Ok(false);
     };
 
-    match device {
-        Device::Vphone => {
-            crate::vphone_client::Client::new()?.call("input.tap", json!({ "x": x, "y": y }))?;
-        }
-        Device::Avd => {
-            crate::adb::open("")?.shell(&format!("input tap {} {}", x as i64, y as i64))?;
-        }
-        Device::Studio => return Ok(false),
-    }
+    crate::adb::open("")?.shell(&format!("input tap {} {}", x as i64, y as i64))?;
 
     Ok(true)
 }
 
-fn press(device: Device, identifier: &str, after: u64) -> Result<(), String> {
-    let after = after.to_string();
+fn press_by_name(device: Device, identifier: &str, after: &str) -> Result<bool, String> {
+    let reply = astral(device, &["dev", "press", identifier, "--after", after])?;
 
-    if device != Device::Studio {
-        return if tap(device, identifier, &after)? {
-            Ok(())
-        } else {
-            Err(format!("{identifier} is not on the screen"))
-        };
-    }
-
-    let reply = astral(device, &["dev", "press", identifier, "--after", &after])?;
-    let pressed = serde_json::from_str::<Value>(&reply)
+    Ok(serde_json::from_str::<Value>(&reply)
         .ok()
         .and_then(|reply| reply.get("pressed").and_then(Value::as_bool))
-        .unwrap_or(false);
+        .unwrap_or(false))
+}
+
+fn press(device: Device, identifier: &str, after: u64) -> Result<(), String> {
+    let after = after.to_string();
+    let pressed = match device {
+        Device::Avd => tap_emulator(identifier, &after)?,
+        Device::Vphone | Device::Studio => press_by_name(device, identifier, &after)?,
+    };
 
     if pressed {
         Ok(())

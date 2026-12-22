@@ -68,10 +68,10 @@ const SYNC_WITH_HOST: &str = "Sync with Host";
 const ANDROID_EMULATOR: &str = "qemu-system";
 
 fn turn_off_sync_with_host() -> bool {
-    let Some(pid) = crate::host::find_process(VPHONE_APP) else {
-        return false;
-    };
-    let Some(item) = crate::menu::menu_item(pid, FEATURES_MENU, SYNC_WITH_HOST) else {
+    let Some(item) = crate::host::find_processes(VPHONE_APP)
+        .into_iter()
+        .find_map(|pid| crate::menu::menu_item(pid, FEATURES_MENU, SYNC_WITH_HOST))
+    else {
         return false;
     };
 

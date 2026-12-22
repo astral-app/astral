@@ -8,7 +8,7 @@ const MESSAGE_ACTION_PREFIX: &str = "astral.action.";
 const TAG_PREFIX: &str = "astral.tag.";
 const REPEAT_WINDOW: std::time::Duration = std::time::Duration::from_millis(300);
 
-static LAST_INSERTED_PRESS: std::sync::Mutex<Option<(String, std::time::Instant)>> =
+static LAST_PRESS: std::sync::Mutex<Option<(String, std::time::Instant)>> =
     std::sync::Mutex::new(None);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,26 +44,26 @@ pub fn pressable(identifier: &str) -> Pressable {
     }
 }
 
-fn last_inserted_press() -> std::sync::MutexGuard<'static, Option<(String, std::time::Instant)>> {
-    LAST_INSERTED_PRESS
+fn last_press() -> std::sync::MutexGuard<'static, Option<(String, std::time::Instant)>> {
+    LAST_PRESS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 fn repeated(identifier: &str) -> bool {
-    last_inserted_press()
+    last_press()
         .as_ref()
         .is_some_and(|(previous, at)| previous == identifier && at.elapsed() < REPEAT_WINDOW)
 }
 
-fn remember_inserted_press(identifier: &str) {
-    *last_inserted_press() = Some((identifier.to_owned(), std::time::Instant::now()));
+fn remember_press(identifier: &str) {
+    *last_press() = Some((identifier.to_owned(), std::time::Instant::now()));
 }
 
 pub fn press(identifier: &str) -> bool {
     let kind = pressable(identifier);
 
-    if kind != Pressable::Inserted {
+    if !matches!(kind, Pressable::Inserted | Pressable::Navigator) {
         return dispatch(identifier, kind);
     }
 
@@ -74,7 +74,7 @@ pub fn press(identifier: &str) -> bool {
     let handled = dispatch(identifier, kind);
 
     if handled {
-        remember_inserted_press(identifier);
+        remember_press(identifier);
     }
 
     handled
