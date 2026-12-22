@@ -57,6 +57,10 @@ default-features = false
 [dependencies.astral-phone]
 path = "../phone"
 
+[dependencies.astral-paint]
+path = "../paint"
+features = ["gpu"]
+
 [dependencies.astral-graphics]
 path = "../graphics"
 default-features = false

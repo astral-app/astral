@@ -1,4 +1,4 @@
-use astral_tools::render::{Fonts, parse_spec, png};
+use astral_tools::render::{Fonts, gpu_png, parse_spec, png};
 use resvg::tiny_skia::Pixmap;
 use serde_json::json;
 
@@ -162,4 +162,39 @@ fn decorations_draw_pill_gradients() {
         .iter()
         .any(|pixel| pixel.blue() > 200 && pixel.red() < 60);
     assert!(reddish && bluish);
+}
+
+const GPU_EDGE_SHARE: f32 = 0.02;
+
+#[test]
+fn gpu_renders_match_the_cpu_goldens_apart_from_edges() {
+    if astral_paint::Canvas::new(1, 1, 1.0, [0.0; 4]).is_err() {
+        return;
+    }
+
+    let fonts = pinned_fonts();
+
+    for kind in GOLDENS {
+        let spec = parse_spec(
+            kind,
+            &std::fs::read_to_string(fixture(&format!("render/{kind}.toml"))).expect("spec"),
+        )
+        .expect("spec toml");
+        let bytes = gpu_png(kind, &spec, 390.0, 2.0, &fonts, true).expect("gpu render");
+        let golden = fixture(&format!("render/{kind}.png"));
+        let expected = Pixmap::decode_png(&std::fs::read(&golden).expect("golden")).expect("png");
+        let actual = Pixmap::decode_png(&bytes).expect("png");
+
+        assert_eq!(
+            (actual.width(), actual.height()),
+            (expected.width(), expected.height())
+        );
+
+        let allowed = (expected.pixels().len() as f32 * GPU_EDGE_SHARE) as usize;
+        let changed = differing(&actual, &expected);
+        assert!(
+            changed <= allowed,
+            "{kind} on the GPU differs from its golden in {changed} pixels, more than {allowed}"
+        );
+    }
 }

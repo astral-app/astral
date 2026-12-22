@@ -1,0 +1,28 @@
+[package]
+name = "astral-paint"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+gpu = ["dep:wgpu", "dep:pollster", "dep:bytemuck"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../workspace-hack" }
+
+[dependencies.wgpu]
+version = "31"
+default-features = false
+features = ["metal", "vulkan", "dx12", "wgsl", "std"]
+optional = true
+
+[dependencies.pollster]
+version = "1"
+optional = true
+
+[dependencies.bytemuck]
+version = "1"
+optional = true
+
+[package.metadata.cargo-machete]
+ignored = ["workspace-hack"]
