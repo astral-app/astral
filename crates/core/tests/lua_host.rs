@@ -2331,6 +2331,60 @@ fn unsigned_plugins_type_check_api_calls(work: &Path) {
     stop_host();
 }
 
+fn misspelled_names_are_explained(work: &Path) {
+    let root = work.join("suggestion-host");
+    plugin(
+        &root,
+        "speller",
+        &manifest("astral.speller", &["discord.message"]),
+        "astral.settings.switch('enabled', 'Enabled', true)\n",
+    );
+    on("verifySignature", |_| json!(false));
+    let lines = recorder::<String>();
+    let logged = lines.clone();
+    on("developerLog", move |arguments| {
+        push(
+            &logged,
+            arguments[0].as_str().unwrap_or_default().to_owned(),
+        );
+        Value::Null
+    });
+    start_host(&root, developer_settings(&root), None);
+    let failure = |code: &str| {
+        eval(
+            "astral.speller",
+            &format!("return select(2, pcall(function() {code} end))"),
+        )
+    };
+
+    assert!(failure("return astral.Event.AppForegroun").contains("did you mean 'AppForeground'?"));
+    assert!(!failure("return astral.Event.Hovercraft").contains("did you mean"));
+    assert!(
+        failure("astral.discord.message('1', '2')")
+            .contains("it declares 'discord.message'; did you mean 'discord.messages'?")
+    );
+    assert_eq!(
+        eval("astral.speller", "return tostring(astral.nothing == nil)"),
+        "true"
+    );
+    eval(
+        "astral.speller",
+        "astral.settings.get('enable') astral.settings.get('enable') astral.settings.get('enabled') astral.settings.get('last_seen') return ''",
+    );
+    let found = recorded(&lines);
+    let about = |text: &str| found.iter().filter(|line| line.contains(text)).count();
+    assert_eq!(
+        about("no setting is called 'enable'; did you mean 'enabled'?"),
+        1
+    );
+    assert_eq!(about("no setting is called"), 1);
+    assert_eq!(
+        about("permission 'discord.message' does not exist; did you mean 'discord.messages'?"),
+        1
+    );
+    stop_host();
+}
+
 fn signed_bytecode_keeps_error_lines(work: &Path) {
     let root = work.join("stripped-host");
     let main = "astral.state.ready = true\nfunction astral.state.boom()\n  local missing = nil\n  return missing.field\nend\nastral.state.helper = require('lib.helper')\n";
@@ -5514,6 +5568,7 @@ fn lua_host_scenarios() {
     bytecode_only_when_signed(&work);
     signed_plugins_prepare_in_parallel(&work);
     unsigned_plugins_type_check_api_calls(&work);
+    misspelled_names_are_explained(&work);
     signed_bytecode_keeps_error_lines(&work);
     settings_schema_draws_the_page(&work);
     translations_pick_plural_forms_and_format_numbers(&work);

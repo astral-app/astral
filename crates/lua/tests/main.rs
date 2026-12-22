@@ -21,6 +21,7 @@ mod shared_gets;
 mod shared_gets_interleavings;
 mod shared_text;
 mod shielded_requests;
+mod suggestions;
 mod table_metatable;
 mod theme;
 mod web_scripts;
