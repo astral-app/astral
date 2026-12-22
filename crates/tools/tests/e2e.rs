@@ -60,10 +60,11 @@ fn page_locators_match_astral_settings_rows() {
 #[test]
 fn a_press_by_text_finds_the_control_around_it() {
     let tree = json!({"identifier": "page", "children": [
-        {"identifier": "one", "children": [{"text": "Close"}]},
+        {"identifier": "one", "children": [{"text": "Add a Server"}]},
         {"identifier": "two", "children": [{"text": "Add"}]}
     ]});
     assert_eq!(press_target(&tree, "text:Add").as_deref(), Some("two"));
+    assert_eq!(press_target(&tree, "text:Server").as_deref(), Some("one"));
     assert_eq!(press_target(&tree, "text:Remove"), None);
     assert_eq!(press_target(&tree, "two").as_deref(), Some("two"));
 }

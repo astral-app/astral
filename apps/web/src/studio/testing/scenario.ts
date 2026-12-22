@@ -113,19 +113,27 @@ export function shownIn(tree: ScreenNode, locator: string): boolean {
 	);
 }
 
-function namedAround(tree: ScreenNode, locator: string, around: string): string | undefined {
+type Shows = (node: ScreenNode) => boolean;
+
+function namedAround(tree: ScreenNode, shows: Shows, around: string): string | undefined {
 	const own = tree.props?.accessibilityId;
 	const name = typeof own === 'string' && own ? own : around;
 
 	for (const child of tree.children ?? []) {
-		const found = namedAround(child, locator, name);
+		const found = namedAround(child, shows, name);
 
 		if (found) {
 			return found;
 		}
 	}
 
-	return name && nodeMatches(tree, locator) ? name : undefined;
+	return name && shows(tree) ? name : undefined;
+}
+
+function showsExactly(node: ScreenNode, text: string): boolean {
+	const props = node.props ?? {};
+
+	return textOf(props) === text || props.accessibilityLabel === text;
 }
 
 /**
@@ -135,7 +143,16 @@ function namedAround(tree: ScreenNode, locator: string, around: string): string 
  * @returns The control's accessibility id, or undefined when no control shows the text.
  */
 export function pressTarget(tree: ScreenNode, target: string): string | undefined {
-	return target.startsWith('text:') ? namedAround(tree, target, '') : target;
+	if (!target.startsWith('text:')) {
+		return target;
+	}
+
+	const text = target.slice('text:'.length);
+
+	return (
+		namedAround(tree, (node) => showsExactly(node, text), '') ??
+		namedAround(tree, (node) => nodeMatches(node, target), '')
+	);
 }
 
 async function controlNamed(phone: SimulatedPhone, target: string): Promise<string | undefined> {

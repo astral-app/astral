@@ -25,24 +25,24 @@ wait = "text:Hi"
 seconds = 3
 
 [[steps]]
-title = "Only tag yourself"
+title = "Only tag bots"
 text = """
-`node.author_id` is who wrote the message, and `astral.discord.me()` is you. Returning nothing leaves a name alone.
+The node says who wrote the message: `node:is_bot()` is true for a bot, and `node.author_id` is the author's id. Returning nothing leaves a name alone.
 
-Show `That's me` on your own messages and nothing on the rest.
+Show `Robot` beside bots and nothing beside everyone else.
 """
-hint = "Put the return inside `if node.author_id == astral.discord.me() then … end`."
+hint = "Put the return inside `if node:is_bot() then … end`."
 solution = """
 astral.ui.decorate(astral.Target.MessageAuthor, fn(node)
-	if node.author_id == astral.discord.me() then
-		return astral.Pill("That's me")
+	if node:is_bot() then
+		return astral.Pill("Robot")
 	end
 end)
 """
 calls = ["astral.ui.decorate"]
 
 [[steps.checks]]
-wait = "text:That's me"
+wait = "text:Robot"
 seconds = 3
 
 [[steps.checks]]

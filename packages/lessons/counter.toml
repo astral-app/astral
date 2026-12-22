@@ -78,10 +78,6 @@ end, { count = 41 }, {
 """
 
 [[steps.checks]]
-wait = "text:Add"
-seconds = 3
-
-[[steps.checks]]
 press = "text:Add"
 
 [[steps.checks]]

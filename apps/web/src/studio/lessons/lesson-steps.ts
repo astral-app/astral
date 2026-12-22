@@ -1,5 +1,7 @@
 import type { ScenarioStep } from '~/studio/testing/scenario';
 
+const ROOT = /^astral\./;
+
 export type LessonStep = {
 	title: string;
 	text: string;
@@ -31,9 +33,9 @@ export function isPassive(step: LessonStep): boolean {
 /**
  * The first call a step asks for that the plugin has not made.
  * @param step The step.
- * @param made The paths of the API calls the phone recorded.
+ * @param made The paths of the API calls the phone recorded, which leave out `astral.`.
  * @returns The missing call's path.
  */
 export function missingCall(step: LessonStep, made: ReadonlySet<string>): string | undefined {
-	return (step.calls ?? []).find((path) => !made.has(path));
+	return (step.calls ?? []).find((path) => !made.has(path.replace(ROOT, '')));
 }

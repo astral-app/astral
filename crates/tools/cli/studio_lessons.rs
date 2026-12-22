@@ -13,6 +13,7 @@ const LESSONS: [&str; 2] = ["packages", "lessons"];
 const PERMISSIONS: [&str; 3] = ["packages", "sdk", "permissions.toml"];
 const INTERNAL: &str = "internal";
 const PLUGIN: &str = "astral.lesson";
+const ROOT: &str = "astral.";
 const USAGE: &str = "usage: studio lessons [id]";
 
 #[derive(Deserialize)]
@@ -43,7 +44,10 @@ pub fn lessons() -> Result<Vec<Lesson>, String> {
     let mut files: Vec<_> = std::fs::read_dir(&folder)
         .map_err(|error| format!("{}: {error}", folder.display()))?
         .filter_map(|entry| Some(entry.ok()?.path()))
-        .filter(|path| path.extension().is_some_and(|extension| extension == "toml"))
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "toml")
+        })
         .collect();
     files.sort();
 
@@ -69,11 +73,20 @@ fn manifest() -> Result<String, String> {
         .collect();
     let permissions: Vec<&str> = permissions.into_iter().collect();
 
-    Ok(crate::create::manifest(PLUGIN, "Lesson", "adrian", &permissions))
+    Ok(crate::create::manifest(
+        PLUGIN,
+        "Lesson",
+        "adrian",
+        &permissions,
+    ))
 }
 
 fn load(phone: &Dev, manifest: &str, source: &str) -> Result<(), String> {
-    phone.json("POST", "/activity", &json!({ "record": true, "clear": true }))?;
+    phone.json(
+        "POST",
+        "/activity",
+        &json!({ "record": true, "clear": true }),
+    )?;
     let reply = phone.json(
         "PUT",
         "/plugin",
@@ -102,7 +115,7 @@ fn missing_call(phone: &Dev, step: &LessonStep) -> Result<Option<String>, String
     Ok(step
         .calls
         .iter()
-        .find(|call| !made.contains(call.as_str()))
+        .find(|call| !made.contains(call.trim_start_matches(ROOT)))
         .cloned())
 }
 

@@ -230,7 +230,18 @@ fn press_by_name(device: Device, identifier: &str, after: &str) -> Result<bool, 
         .unwrap_or(false))
 }
 
-fn named_around<'a>(node: &'a Value, locator: &str, around: &'a str) -> Option<&'a str> {
+fn shows_exactly(node: &Value, text: &str) -> bool {
+    ["text", "label"].iter().any(|key| node[*key] == text)
+        || ["text", "accessibilityLabel"]
+            .iter()
+            .any(|key| node["props"][*key] == text)
+}
+
+fn named_around<'a>(
+    node: &'a Value,
+    shows: &dyn Fn(&Value) -> bool,
+    around: &'a str,
+) -> Option<&'a str> {
     let own = node
         .get("identifier")
         .or_else(|| node.get("props")?.get("accessibilityId"))
@@ -242,16 +253,18 @@ fn named_around<'a>(node: &'a Value, locator: &str, around: &'a str) -> Option<&
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .find_map(|child| named_around(child, locator, own))
-        .or_else(|| (!own.is_empty() && matches(node, locator)).then_some(own))
+        .find_map(|child| named_around(child, shows, own))
+        .or_else(|| (!own.is_empty() && shows(node)).then_some(own))
 }
 
 pub fn press_target(tree: &Value, target: &str) -> Option<String> {
-    if target.starts_with("text:") {
-        named_around(tree, target, "").map(str::to_owned)
-    } else {
-        Some(target.to_owned())
-    }
+    let Some(text) = target.strip_prefix("text:") else {
+        return Some(target.to_owned());
+    };
+
+    named_around(tree, &|node| shows_exactly(node, text), "")
+        .or_else(|| named_around(tree, &|node| matches(node, target), ""))
+        .map(str::to_owned)
 }
 
 fn press(device: Device, target: &str, after: u64) -> Result<(), String> {
@@ -261,8 +274,8 @@ fn press(device: Device, target: &str, after: u64) -> Result<(), String> {
     } else {
         Value::Null
     };
-    let identifier = &press_target(&tree, target)
-        .ok_or_else(|| format!("nothing to press shows {target}"))?;
+    let identifier =
+        &press_target(&tree, target).ok_or_else(|| format!("nothing to press shows {target}"))?;
     let after = after.to_string();
     let pressed = match device {
         Device::Avd => tap_emulator(identifier, &after)?,

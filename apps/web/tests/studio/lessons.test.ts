@@ -17,8 +17,8 @@ test('only steps that just look at the phone are checked on their own', () => {
 test('a step names the first call it still waits for', () => {
 	const calls = ['astral.time.after', 'astral.toasts.info'];
 
-	expect(missingCall(step({ calls }), new Set(['astral.time.after']))).toBe('astral.toasts.info');
-	expect(missingCall(step({ calls }), new Set(calls))).toBeUndefined();
+	expect(missingCall(step({ calls }), new Set(['time.after']))).toBe('astral.toasts.info');
+	expect(missingCall(step({ calls }), new Set(['time.after', 'toasts.info']))).toBeUndefined();
 });
 
 test('an addon keeps its place in a lesson when it is saved', () => {
