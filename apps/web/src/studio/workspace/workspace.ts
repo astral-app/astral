@@ -33,7 +33,7 @@ const SIDEBAR_MIN_WIDTH = 1180;
 const AUTOSAVE_MS = 500;
 
 export type NewAddonAnswer = { kind: AddonKind; name: string; project: string; start?: string };
-export type NewAddonRequest = { kind?: AddonKind; project?: string };
+export type NewAddonRequest = { kind?: AddonKind; project?: string; start?: string };
 
 function readSidebar(): boolean {
 	try {
@@ -254,6 +254,11 @@ export class Workspace {
 		this.draft = null;
 		this.put({ ...addon, kind: kindOf(addon), files }, addon.id);
 		this.markSaved();
+
+		if (lessonNamed(addon.lesson?.id)?.steps[addon.lesson?.step ?? 0]) {
+			this.session.consoleTab = 'lesson';
+		}
+
 		await this.dress(turn);
 	}
 
@@ -554,7 +559,6 @@ export class Workspace {
 			files: [],
 			lesson: { id, step: 0 },
 		});
-		this.session.consoleTab = 'lesson';
 	}
 
 	async newProject() {

@@ -1,7 +1,7 @@
 import type { PhoneControl } from '~/studio/phone-control';
-import { playScenario, type StepOutcome } from '~/studio/testing/scenario';
+import { playScenario } from '~/studio/testing/scenario';
 
-import { missingCall, type Lesson, type LessonStep } from './lesson-steps';
+import { checkProblem, missingCall, type Lesson, type LessonStep } from './lesson-steps';
 
 export type LessonResult = { passed: boolean; detail?: string };
 
@@ -11,6 +11,8 @@ const files = import.meta.glob<Lesson>('../../../../../packages/lessons/*.toml',
 	import: 'default',
 	eager: true,
 });
+
+const START = 'lesson:';
 
 /** Every lesson, easiest first. */
 export const lessons: Lesson[] = Object.values(files).toSorted(
@@ -25,8 +27,21 @@ export function lessonNamed(id: string | undefined): Lesson | undefined {
 	return lessons.find((lesson) => lesson.id === id);
 }
 
-function failure(outcome: StepOutcome): string {
-	return outcome.detail ?? `${outcome.step} did not work`;
+/**
+ * What the New addon dialog calls starting from a lesson.
+ * @param id The lesson's id.
+ * @returns The start's id.
+ */
+export function lessonStart(id: string): string {
+	return `${START}${id}`;
+}
+
+/**
+ * @param start What a new addon starts from.
+ * @returns The lesson's id, or undefined when it starts from something else.
+ */
+export function lessonIn(start: string): string | undefined {
+	return start.startsWith(START) ? start.slice(START.length) : undefined;
 }
 
 /**
@@ -40,10 +55,16 @@ export async function checkStep(control: PhoneControl, step: LessonStep): Promis
 		return { passed: false, detail: control.problem };
 	}
 
+	const checks = step.checks ?? [];
+	let done = 0;
 	let failed: string | undefined;
 
-	await playScenario(control.phone, step.checks ?? [], control.addonId, (outcome) => {
-		failed ??= outcome.passed ? undefined : failure(outcome);
+	await playScenario(control.phone, checks, control.addonId, (outcome) => {
+		if (!outcome.passed) {
+			failed = checkProblem(checks[done]) ?? outcome.detail ?? 'That does not work yet.';
+		}
+
+		done += 1;
 	});
 
 	if (failed) {

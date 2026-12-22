@@ -1,6 +1,11 @@
 import { expect, test } from 'bun:test';
 
-import { isPassive, missingCall, type LessonStep } from '~/studio/lessons/lesson-steps';
+import {
+	checkProblem,
+	isPassive,
+	missingCall,
+	type LessonStep,
+} from '~/studio/lessons/lesson-steps';
 import { Projects } from '~/studio/workspace/projects';
 
 function step(part: Partial<LessonStep>): LessonStep {
@@ -19,6 +24,15 @@ test('a step names the first call it still waits for', () => {
 
 	expect(missingCall(step({ calls }), new Set(['time.after']))).toBe('astral.toasts.info');
 	expect(missingCall(step({ calls }), new Set(['time.after', 'toasts.info']))).toBeUndefined();
+});
+
+test('a failed check reads as a sentence', () => {
+	expect(checkProblem({ wait: 'text:Counter' })).toBe('The phone does not show “Counter” yet.');
+	expect(checkProblem({ gone: 'text:Hi' })).toBe('The phone still shows “Hi”.');
+	expect(checkProblem({ press: 'text:Add' })).toBe(
+		'There is no “Add” to press on the phone yet.',
+	);
+	expect(checkProblem({ eval: 'return 1' })).toBeUndefined();
 });
 
 test('an addon keeps its place in a lesson when it is saved', () => {

@@ -74,7 +74,10 @@ describe('scenario', () => {
 		const buttons: ScreenNode = {
 			props: { accessibilityId: 'page' },
 			children: [
-				{ props: { accessibilityId: 'one' }, children: [{ props: { text: 'Add a Server' } }] },
+				{
+					props: { accessibilityId: 'one' },
+					children: [{ props: { text: 'Add a Server' } }],
+				},
 				{ props: { accessibilityId: 'two' }, children: [{ props: { text: 'Add' } }] },
 			],
 		};

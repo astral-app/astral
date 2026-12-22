@@ -5,7 +5,7 @@ import { For, Show, createEffect, createMemo, createSignal } from 'solid-js';
 
 import type { AddonKind } from '~/addons/types';
 import { exampleDescriptions, examples } from '~/studio/examples';
-import { lessons } from '~/studio/lessons/lessons';
+import { lessonIn, lessons, lessonStart } from '~/studio/lessons/lessons';
 import { BUILT_IN_THEMES } from '~/studio/studio';
 import type { Workspace } from '~/studio/workspace/workspace';
 import { Button } from '~/ui';
@@ -15,7 +15,6 @@ import { KINDS, kindEntry } from './kinds';
 type NewAddonDialogProps = { workspace: Workspace };
 type Start = { id: string; name: string; text?: string };
 
-const LESSON = 'lesson:';
 const BLANK: Start = { id: '', name: 'Blank', text: 'Start from nothing.' };
 
 const THEME_NAMES: Record<string, string> = {
@@ -30,7 +29,7 @@ function startsFor(kind: AddonKind): Start[] {
 		return [
 			BLANK,
 			...lessons.map(({ id, title, summary }) => ({
-				id: `${LESSON}${id}`,
+				id: lessonStart(id),
 				name: title,
 				text: `Lesson: ${summary}`,
 			})),
@@ -73,7 +72,7 @@ export function NewAddonDialog(props: NewAddonDialogProps) {
 			setKind(request.kind ?? 'plugin');
 			setProject(request.project ?? props.workspace.projects.home().id);
 			setTyped('');
-			setStart('');
+			setStart(request.start ?? '');
 		},
 	);
 
@@ -85,12 +84,10 @@ export function NewAddonDialog(props: NewAddonDialogProps) {
 	function submit(event: SubmitEvent) {
 		event.preventDefault();
 
-		if (start().startsWith(LESSON)) {
-			void props.workspace.startLesson(
-				start().slice(LESSON.length),
-				project(),
-				name().trim(),
-			);
+		const lesson = lessonIn(start());
+
+		if (lesson) {
+			void props.workspace.startLesson(lesson, project(), name().trim());
 
 			return;
 		}

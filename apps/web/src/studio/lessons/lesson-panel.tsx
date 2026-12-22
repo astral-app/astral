@@ -58,24 +58,29 @@ export function LessonPanel(props: LessonPanelProps) {
 	const [hinted, setHinted] = createSignal(false);
 	let turn = 0;
 
-	async function check() {
+	async function check(asked: boolean) {
 		const current = step();
 
-		if (!current) {
+		if (!current || (!asked && checking())) {
 			return;
 		}
 
 		turn += 1;
 		const mine = turn;
 
-		setChecking(true);
+		setChecking(asked);
 
 		const outcome = await checkStep(props.session.control, current);
 
-		if (mine === turn) {
-			setResult(outcome);
-			setChecking(false);
+		if (mine !== turn) {
+			return;
 		}
+
+		if (asked || outcome.passed) {
+			setResult(outcome);
+		}
+
+		setChecking(false);
 	}
 
 	createEffect(
@@ -100,7 +105,7 @@ export function LessonPanel(props: LessonPanelProps) {
 				return;
 			}
 
-			const waiting = setTimeout(() => void check(), SETTLE_MS);
+			const waiting = setTimeout(() => void check(false), SETTLE_MS);
 
 			return () => clearTimeout(waiting);
 		},
@@ -193,7 +198,7 @@ export function LessonPanel(props: LessonPanelProps) {
 												disabled={
 													checking() || !props.session.control.phone.on
 												}
-												onClick={() => void check()}
+												onClick={() => void check(true)}
 											>
 												{checking() ? 'Checking…' : 'Check'}
 											</Button>
