@@ -111,7 +111,7 @@ jobs:
           persist-credentials: false
 
       - name: Fetch the release tags the API floor check reads
-        run: git fetch --no-tags --depth=1 origin 'refs/tags/v0.*:refs/tags/v0.*'
+        run: git fetch --no-tags --depth=1 --refetch --no-filter origin 'refs/tags/v0.*:refs/tags/v0.*'
 
       - uses: ./.github/actions/wild
 
@@ -323,6 +323,24 @@ jobs:
     needs: [runners, changes, runner-rust-build]
     if: github.event.action != 'closed'
     runs-on: ${{ fromJSON(needs.runner-rust-build.outputs.small || '["ubuntu-latest"]') }}
+    container:
+      env:
+        MBX_CACHE_DIR: /astral-cache/mbx
+        MBX_SHIMS_DIR: /astral-cache/shims/ci-rust
+        MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(needs.runner-rust-build.outputs.small || '["ubuntu-latest"]'), 'self-hosted') && '200GiB' || 'none' }}
+        MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(needs.runner-rust-build.outputs.small || '["ubuntu-latest"]'), 'self-hosted') && '50GiB' || '5GiB' }}
+        ASTRAL_NATIVE_CACHE: /astral-cache/native
+      volumes:
+        - /home/adrian/.local/share/astral-runner/cache:/astral-cache
+        - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
+        - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
+      image: ghcr.io/astral-app/astral-ci@sha256:033acd4c399f4275d655ba8dd385a3b05b173486de1d7d39d1517f9a10cd71bf
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+    defaults:
+      run:
+        shell: bash
     env:
       RUSTC_BOOTSTRAP: "1"
       RUSTFLAGS: -Zthreads=4 -Zshare-generics=y
@@ -453,6 +471,24 @@ jobs:
     needs: [runners, rust-build, runner-rust-1, runner-rust-2, runner-rust-3, runner-rust-parity]
     if: needs.rust-build.outputs.archived == 'true'
     runs-on: ${{ fromJSON(needs[format('runner-rust-{0}', matrix.shard)].outputs.small || '["ubuntu-latest"]') }}
+    container:
+      env:
+        MBX_CACHE_DIR: /astral-cache/mbx
+        MBX_SHIMS_DIR: /astral-cache/shims/ci-rust
+        MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(needs[format('runner-rust-{0}', matrix.shard)].outputs.small || '["ubuntu-latest"]'), 'self-hosted') && '200GiB' || 'none' }}
+        MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(needs[format('runner-rust-{0}', matrix.shard)].outputs.small || '["ubuntu-latest"]'), 'self-hosted') && '50GiB' || '5GiB' }}
+        ASTRAL_NATIVE_CACHE: /astral-cache/native
+      volumes:
+        - /home/adrian/.local/share/astral-runner/cache:/astral-cache
+        - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
+        - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
+      image: ghcr.io/astral-app/astral-ci@sha256:033acd4c399f4275d655ba8dd385a3b05b173486de1d7d39d1517f9a10cd71bf
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+    defaults:
+      run:
+        shell: bash
     strategy:
       fail-fast: false
       matrix:
