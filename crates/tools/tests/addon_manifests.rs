@@ -129,3 +129,16 @@ fn every_used_api_needs_a_provider_among_the_addons() {
         vec!["b/manifest.toml: uses gone@1, which no addon in packages/addons provides"]
     );
 }
+
+#[test]
+fn a_misspelled_permission_names_the_real_one() {
+    use astral_core::lua::plugins::capability::manifest_problems as permission_problems;
+
+    assert_eq!(
+        permission_problems(
+            "permissions = [\"discord.message\", \"phoenix.Clipboard\", \"storage\"]"
+        ),
+        ["permission 'discord.message' does not exist; did you mean 'discord.messages'?"]
+    );
+    assert!(permission_problems("name = \"No permissions\"").is_empty());
+}

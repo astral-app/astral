@@ -41,9 +41,32 @@ pub struct Problem {
     pub line: usize,
     pub severity: Severity,
     pub message: String,
+    pub fix: Option<Fix>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fix {
+    pub start: usize,
+    pub end: usize,
+    pub replacement: String,
 }
 
 impl Problem {
+    pub fn new(line: usize, severity: Severity, message: impl Into<String>) -> Self {
+        Self {
+            line,
+            severity,
+            message: message.into(),
+            fix: None,
+        }
+    }
+
+    #[must_use]
+    pub fn with_fix(mut self, fix: Fix) -> Self {
+        self.fix = Some(fix);
+        self
+    }
+
     pub fn to_json(&self) -> Value {
         json!({ "line": self.line, "severity": self.severity.name(), "message": self.message })
     }
@@ -67,6 +90,28 @@ impl ApiEntries {
             parents,
             signatures: BTreeMap::new(),
         }
+    }
+
+    pub fn suggestion(&self, unknown: &str) -> Option<String> {
+        let (parent, name) = unknown.rsplit_once('.')?;
+        let siblings = self
+            .kinds
+            .keys()
+            .filter_map(|path| path.rsplit_once('.'))
+            .filter(|(holder, _)| *holder == parent)
+            .map(|(_, sibling)| sibling);
+
+        if let Some(sibling) = crate::suggest::closest(name, siblings) {
+            return Some(format!("{parent}.{sibling}"));
+        }
+
+        let mut elsewhere = self.kinds.keys().filter(|path| {
+            path.rsplit_once('.')
+                .is_some_and(|(holder, found)| found == name && holder != parent)
+        });
+        let found = elsewhere.next()?;
+
+        elsewhere.next().is_none().then(|| found.clone())
     }
 
     pub fn is_function(&self, path: &str) -> bool {
@@ -103,11 +148,7 @@ fn script_location(text: &str) -> Option<(usize, &str)> {
 fn error_problems(error: Option<&str>) -> Vec<Problem> {
     error
         .and_then(script_location)
-        .map(|(line, message)| Problem {
-            line,
-            severity: Severity::Error,
-            message: message.to_owned(),
-        })
+        .map(|(line, message)| Problem::new(line, Severity::Error, message.to_owned()))
         .into_iter()
         .collect()
 }
@@ -126,11 +167,7 @@ fn pluto_problems(warnings: &[String]) -> Vec<Problem> {
                 None => head.to_owned(),
             };
 
-            Some(Problem {
-                line,
-                severity: Severity::Warning,
-                message,
-            })
+            Some(Problem::new(line, Severity::Warning, message))
         })
         .collect()
 }
@@ -138,11 +175,7 @@ fn pluto_problems(warnings: &[String]) -> Vec<Problem> {
 fn long_keyword_problems(source: &str) -> Vec<Problem> {
     long_keywords(source)
         .into_iter()
-        .map(|word| Problem {
-            line: word.line,
-            severity: Severity::Warning,
-            message: "Write fn instead of function".into(),
-        })
+        .map(|word| Problem::new(word.line, Severity::Warning, "Write fn instead of function"))
         .collect()
 }
 
@@ -217,26 +250,44 @@ fn astral_paths(mask: &str) -> Vec<(usize, String)> {
 fn constant_problems(source: &str) -> Vec<Problem> {
     constants(source)
         .into_iter()
-        .map(|constant| Problem {
-            line: constant.line,
-            severity: Severity::Info,
-            message: format!(
-                "{} never changes; declare it local {} <const> so Pluto folds it",
-                constant.name, constant.name
-            ),
+        .map(|constant| {
+            Problem::new(
+                constant.line,
+                Severity::Info,
+                format!(
+                    "{} never changes; declare it local {} <const> so Pluto folds it",
+                    constant.name, constant.name
+                ),
+            )
         })
         .collect()
+}
+
+fn unknown_api(source: &str, start: usize, unknown: &str, entries: &ApiEntries) -> Problem {
+    let problem = |hint: String| {
+        Problem::new(
+            line_of(source, start),
+            Severity::Error,
+            format!("{unknown} is not part of the astral API{hint}"),
+        )
+    };
+
+    match entries.suggestion(unknown) {
+        Some(meant) => problem(crate::suggest::question(&meant)).with_fix(Fix {
+            start,
+            end: start + unknown.len(),
+            replacement: meant,
+        }),
+        None => problem(String::new()),
+    }
 }
 
 fn api_problems(source: &str, mask: &str, entries: &ApiEntries) -> Vec<Problem> {
     astral_paths(mask)
         .into_iter()
         .filter_map(|(start, path)| {
-            first_unknown(&path, entries).map(|unknown| Problem {
-                line: line_of(source, start),
-                severity: Severity::Error,
-                message: format!("{unknown} is not part of the astral API"),
-            })
+            first_unknown(&path, entries)
+                .map(|unknown| unknown_api(source, start, &unknown, entries))
         })
         .collect()
 }
@@ -351,11 +402,11 @@ fn argument_problems(source: &str, mask: &str, entries: &ApiEntries) -> Vec<Prob
         };
 
         for message in mismatches(&path, &signature.params, &arguments, entries) {
-            problems.push(Problem {
-                line: line_of(source, start),
-                severity: Severity::Warning,
+            problems.push(Problem::new(
+                line_of(source, start),
+                Severity::Warning,
                 message,
-            });
+            ));
         }
     }
 
@@ -365,24 +416,22 @@ fn argument_problems(source: &str, mask: &str, entries: &ApiEntries) -> Vec<Prob
 fn modern_problems(source: &str, entries: &ApiEntries) -> Vec<Problem> {
     crate::modern::findings(source, &|path| entries.is_function(path))
         .into_iter()
-        .map(|finding| Problem {
-            line: finding.line,
-            severity: Severity::Warning,
-            message: finding.message,
-        })
+        .map(|finding| Problem::new(finding.line, Severity::Warning, finding.message))
         .collect()
 }
 
 fn hot_path_problems(source: &str) -> Vec<Problem> {
     crate::hot_path::findings(source)
         .into_iter()
-        .map(|finding| Problem {
-            line: finding.line,
-            severity: Severity::Warning,
-            message: format!(
-                "{} runs on every redraw inside {}; read it once outside, or cache it",
-                finding.call, finding.registrar
-            ),
+        .map(|finding| {
+            Problem::new(
+                finding.line,
+                Severity::Warning,
+                format!(
+                    "{} runs on every redraw inside {}; read it once outside, or cache it",
+                    finding.call, finding.registrar
+                ),
+            )
         })
         .collect()
 }
@@ -390,13 +439,15 @@ fn hot_path_problems(source: &str) -> Vec<Problem> {
 fn literal_problems(source: &str, literals: &[EnumLiteral]) -> Vec<Problem> {
     literal_findings(source, literals)
         .into_iter()
-        .map(|finding| Problem {
-            line: finding.line,
-            severity: Severity::Warning,
-            message: format!(
-                "Use {} instead of the string {:?}",
-                finding.member, finding.literal
-            ),
+        .map(|finding| {
+            Problem::new(
+                finding.line,
+                Severity::Warning,
+                format!(
+                    "Use {} instead of the string {:?}",
+                    finding.member, finding.literal
+                ),
+            )
         })
         .collect()
 }
@@ -411,21 +462,21 @@ fn format_problems(source: &str) -> Vec<Problem> {
             && line != *wanted
             && line.trim() == wanted.trim()
         {
-            problems.push(Problem {
-                line: index + 1,
-                severity: Severity::Info,
-                message: "Indentation differs from astral format".into(),
-            });
+            problems.push(Problem::new(
+                index + 1,
+                Severity::Info,
+                "Indentation differs from astral format",
+            ));
         }
 
         let trimmed = line.trim_end_matches([' ', '\t']);
 
         if trimmed.len() != line.len() && !trimmed.trim().is_empty() {
-            problems.push(Problem {
-                line: index + 1,
-                severity: Severity::Info,
-                message: "Trailing whitespace".into(),
-            });
+            problems.push(Problem::new(
+                index + 1,
+                Severity::Info,
+                "Trailing whitespace",
+            ));
         }
     }
 

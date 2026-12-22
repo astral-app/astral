@@ -3,6 +3,7 @@ pub mod framing;
 pub mod hints;
 pub mod introduced;
 pub mod navigation;
+pub mod settings_keys;
 pub mod types;
 pub mod workspace;
 
@@ -11,7 +12,7 @@ use std::io::{BufRead, Write};
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-use astral_lint::lint::{ApiEntries, LintInput, Problem, Severity};
+use astral_lint::lint::{ApiEntries, Fix, LintInput, Problem, Severity};
 use regex::Regex;
 use serde_json::{Value, json};
 
@@ -19,6 +20,7 @@ use crate::analysis::{Analysis, OutlineItem, Span, analyse};
 use crate::framing::{frame, read_message};
 use crate::hints::{HintKind, SdkSignature, inlay_hints, sdk_signatures, symbol_kind};
 use crate::navigation::{Context, Location, Target, definition, references, renamable, target_at};
+use crate::settings_keys::Keys;
 use crate::workspace::{Files, path_of, plugin_root, uri_of};
 
 const FULL_SYNC: u8 = 1;
@@ -276,18 +278,34 @@ fn severity_number(severity: Severity) -> u8 {
 }
 
 fn diagnostic_json(problem: &Problem, source: &str) -> Value {
+    let range = problem.fix.as_ref().map_or_else(
+        || line_range(problem, source),
+        |fix| range_of(source, fix_span(fix)),
+    );
+
+    json!({
+        "range": range,
+        "severity": severity_number(problem.severity),
+        "source": "astral",
+        "message": problem.message,
+    })
+}
+
+fn fix_span(fix: &Fix) -> Span {
+    Span {
+        start: fix.start,
+        end: fix.end,
+    }
+}
+
+fn line_range(problem: &Problem, source: &str) -> Value {
     let line = problem.line.saturating_sub(1);
     let length = source
         .split('\n')
         .nth(line)
         .map_or(0, |text| text.encode_utf16().count());
 
-    json!({
-        "range": { "start": { "line": line, "character": 0 }, "end": { "line": line, "character": length } },
-        "severity": severity_number(problem.severity),
-        "source": "astral",
-        "message": problem.message,
-    })
+    json!({ "start": { "line": line, "character": 0 }, "end": { "line": line, "character": length } })
 }
 
 fn completion_kind(kind: &str) -> u8 {
@@ -442,12 +460,58 @@ impl Server {
         }
     }
 
+    fn problems(&self, uri: &str, text: &str) -> Vec<Problem> {
+        let mut problems = diagnostics(text, &self.lint_entries, self.compile);
+        let files = Files::new(&self.documents);
+        let keys = path_of(uri).as_deref().and_then(plugin_root).map_or_else(
+            || Keys::collect("", [text]),
+            |root| Keys::of_plugin(&root, &files),
+        );
+
+        problems.extend(keys.problems(text));
+        problems
+    }
+
+    fn code_actions(&self, params: &Value) -> Value {
+        let uri = params["textDocument"]["uri"].as_str().unwrap_or_default();
+        let Some(text) = self.documents.get(uri) else {
+            return json!([]);
+        };
+        let offset = |position: &Value| {
+            let number = |field: &str| {
+                position[field]
+                    .as_u64()
+                    .and_then(|value| usize::try_from(value).ok())
+                    .unwrap_or_default()
+            };
+            position_offset(text, number("line"), number("character"))
+        };
+        let start = offset(&params["range"]["start"]);
+        let end = offset(&params["range"]["end"]);
+
+        self.problems(uri, text)
+            .iter()
+            .filter_map(|problem| Some((problem, problem.fix.as_ref()?)))
+            .filter(|(_, fix)| fix.start <= end && start <= fix.end)
+            .map(|(problem, fix)| {
+                json!({
+                    "title": format!("Change to {}", fix.replacement),
+                    "kind": "quickfix",
+                    "isPreferred": true,
+                    "diagnostics": [diagnostic_json(problem, text)],
+                    "edit": { "changes": { uri: [{ "range": range_of(text, fix_span(fix)), "newText": fix.replacement }] } },
+                })
+            })
+            .collect()
+    }
+
     fn publish(&self, output: &mut impl Write, uri: &str) {
         let Some(text) = self.documents.get(uri) else {
             return;
         };
 
-        let items: Vec<Value> = diagnostics(text, &self.lint_entries, self.compile)
+        let items: Vec<Value> = self
+            .problems(uri, text)
             .iter()
             .map(|problem| diagnostic_json(problem, text))
             .collect();
@@ -727,6 +791,7 @@ impl Server {
                 "inlayHintProvider": true,
                 "documentSymbolProvider": true,
                 "documentFormattingProvider": true,
+                "codeActionProvider": { "codeActionKinds": ["quickfix"] },
                 "codeLensProvider": { "resolveProvider": false },
                 "semanticTokensProvider": {
                     "legend": { "tokenTypes": SEMANTIC_TYPES, "tokenModifiers": SEMANTIC_MODIFIERS },
@@ -790,6 +855,7 @@ impl Server {
             "textDocument/rename" => Some(self.rename(params)),
             "textDocument/inlayHint" => Some(Ok(self.inlay_hint(params))),
             "textDocument/documentSymbol" => Some(Ok(self.document_symbols(params))),
+            "textDocument/codeAction" => Some(Ok(self.code_actions(params))),
             "textDocument/codeLens" => Some(Ok(code_lenses(&uri))),
             "workspace/executeCommand" => Some(self.execute_command(params)),
             _ => None,

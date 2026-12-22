@@ -96,11 +96,11 @@ pub fn cost_hints(source: &str, costs: &[StageCost]) -> Vec<Problem> {
         .iter()
         .filter(|cost| cost.runs > 0)
         .filter_map(|cost| {
-            Some(Problem {
-                line: registration_line(&lines, &cost.stage)? + 1,
-                severity: Severity::Info,
-                message: hint(cost),
-            })
+            Some(Problem::new(
+                registration_line(&lines, &cost.stage)? + 1,
+                Severity::Info,
+                hint(cost),
+            ))
         })
         .collect()
 }
