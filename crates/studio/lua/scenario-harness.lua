@@ -3,32 +3,32 @@ local steps = {}
 
 local ESCAPES = { ['"'] = '\\"', ['\\'] = '\\\\', ['\n'] = '\\n', ['\r'] = '\\r', ['\t'] = '\\t' }
 
-local function quote(text)
-	local escaped = text:gsub('[%c"\\]', function(character)
+local fn quote(text)
+	local escaped = text:gsub('[%c"\\]', fn(character)
 		return ESCAPES[character] or string.format('\\u%04x', character:byte())
 	end)
 	return '"' .. escaped .. '"'
 end
 
-local function encode(value)
+local fn encode(value)
 	if type(value) == 'number' then
 		return string.format('%.17g', value)
 	end
 	return quote(tostring(value))
 end
 
-local function record(fields)
+local fn record(fields)
 	steps[#steps + 1] = fields
 end
 
-local function text_argument(value, what, call)
+local fn text_argument(value, what, call)
 	if type(value) ~= 'string' or value == '' then
 		error(call .. ' needs ' .. what, 3)
 	end
 	return value
 end
 
-local function number_argument(value, what, call)
+local fn number_argument(value, what, call)
 	if value ~= nil and type(value) ~= 'number' then
 		error(call .. ': ' .. what .. ' is a number', 3)
 	end
@@ -36,29 +36,29 @@ local function number_argument(value, what, call)
 end
 
 local scenario = {
-	open = function(target)
+	open = fn(target)
 		record({ { 'open', text_argument(target, 'a settings page or astral:// link', 'open') } })
 	end,
-	press = function(identifier, after)
+	press = fn(identifier, after)
 		record({ { 'press', text_argument(identifier, 'an accessibility id', 'press') }, { 'after', number_argument(after, 'after', 'press') } })
 	end,
-	wait = function(locator, seconds)
+	wait = fn(locator, seconds)
 		record({ { 'wait', text_argument(locator, 'a text: or id: locator', 'wait') }, { 'seconds', number_argument(seconds, 'seconds', 'wait') } })
 	end,
-	gone = function(locator, seconds)
+	gone = fn(locator, seconds)
 		record({ { 'gone', text_argument(locator, 'a text: or id: locator', 'gone') }, { 'seconds', number_argument(seconds, 'seconds', 'gone') } })
 	end,
-	eval = function(code, expect, plugin)
+	eval = fn(code, expect, plugin)
 		record({
 			{ 'eval', text_argument(code, 'Lua to run in the addon', 'eval') },
 			{ 'expect', expect ~= nil and tostring(expect) or nil },
 			{ 'plugin', plugin },
 		})
 	end,
-	pause = function(seconds)
+	pause = fn(seconds)
 		record({ { 'pause', number_argument(seconds, 'seconds', 'pause') or 1 } })
 	end,
-	screenshot = function(name)
+	screenshot = fn(name)
 		record({ { 'screenshot', text_argument(name, 'a name', 'screenshot') } })
 	end,
 }

@@ -17,7 +17,7 @@ on:
         default: false
     secrets:
       RUNNER_STATUS_TOKEN:
-        description: Token with repository administration and contents write access for runner reservations
+        description: Token with repository administration and issues write access for runner reservations
         required: false
     outputs:
       small:
@@ -47,8 +47,8 @@ jobs:
         run: |
           runner='["ubuntu-latest"]'
           api() { timeout 10s gh api "$@" 2>/dev/null; }
-          state_commit() {
-            jq -cn --arg state "$1" --arg tree "$2" --arg parent "$3" '{message:("ci(tools): update runner reservation\n\n" + $state),tree:$tree,parents:[$parent]}' | api --method POST "repos/$GITHUB_REPOSITORY/git/commits" --input - --jq '.sha'
+          delete_lock() {
+            jq -cn --arg id "$1" '{query:"mutation($id: ID!) { deleteLabel(input: {id: $id}) { clientMutationId } }",variables:{id:$id}}' | api graphql --input - | jq -e '(.errors // [] | length) == 0 and .data.deleteLabel != null' >/dev/null
           }
           if [ "$TRUSTED" != "true" ] && [ -n "$PR_NUMBER" ] && [ -n "$GH_TOKEN" ]; then
             pull=$(api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER") || pull=''
@@ -60,44 +60,44 @@ jobs:
           fi
           desired_lease="astral-reserved-$GITHUB_RUN_ID-${GITHUB_RUN_ATTEMPT:-1}"
           [ -z "$JOB_NAME" ] || desired_lease="$desired_lease:$JOB_NAME"
-          claim=$(jq -cn --arg run "$GITHUB_RUN_ID" --arg attempt "${GITHUB_RUN_ATTEMPT:-1}" --arg job "$JOB_NAME" --arg lease "$desired_lease" '{run:$run,attempt:$attempt,job:$job,lease:$lease}')
+          claim=$(jq -cn --arg run "$GITHUB_RUN_ID" --arg attempt "${GITHUB_RUN_ATTEMPT:-1}" --arg job "$JOB_NAME" '{run:$run,attempt:$attempt,job:$job}')
           if [ "$FORCE_HOSTED" != "true" ] && [ "$TRUSTED" = "true" ] && [ -n "$GH_TOKEN" ]; then
-            ids=$(api --paginate "repos/$GITHUB_REPOSITORY/actions/runners?per_page=100" --jq '.runners[] | select(.status == "online" and .busy == false) | select(([.labels[].name] | index("astral")) != null) | select(([.labels[].name] | index("X64")) != null) | select(([.labels[].name] | index("Linux")) != null) | .id') || ids=''
+            ids=$(api --paginate "repos/$GITHUB_REPOSITORY/actions/runners?per_page=100" --jq '.runners[] | select(.status == "online" and .busy == false) | select(([.labels[].name] | index("astral-ci")) != null) | select(([.labels[].name] | index("X64")) != null) | select(([.labels[].name] | index("Linux")) != null) | .id') || ids=''
             for id in $ids; do
               info=$(api "repos/$GITHUB_REPOSITORY/actions/runners/$id") || continue
               jq -e '.status == "online" and .busy == false' <<< "$info" >/dev/null || continue
-              state_ref="astral-runners/$id"
-              head=$(api "repos/$GITHUB_REPOSITORY/git/ref/$state_ref" --jq '.object.sha') || head=''
-              if [ -z "$head" ]; then
-                base=$(api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA") || continue
-                tree=$(jq -er '.tree.sha' <<< "$base") || continue
-                head=$(state_commit '{}' "$tree" "$GITHUB_SHA") || continue
-                jq -cn --arg ref "refs/$state_ref" --arg sha "$head" '{ref:$ref,sha:$sha}' | api --silent --method POST "repos/$GITHUB_REPOSITORY/git/refs" --input - || continue
-              fi
-              state=$(api "repos/$GITHUB_REPOSITORY/git/commits/$head") || continue
-              holder=$(jq -ec '.message | split("\n\n") | last | fromjson' <<< "$state") || continue
-              lease=$(jq -r '.lease // ""' <<< "$holder")
-              if [ "$lease" != "$desired_lease" ]; then
-                owner=$(jq -r '.run // ""' <<< "$holder")
-                if [ -n "$owner" ]; then
+              lock_name="runner-lock-$id"
+              lock=$(api "repos/$GITHUB_REPOSITORY/labels/$lock_name") || lock=''
+              if [ -n "$lock" ]; then
+                holder=$(jq -ec '.description | fromjson' <<< "$lock") || continue
+                if ! jq -e --argjson claim "$claim" '. == $claim' <<< "$holder" >/dev/null; then
+                  owner=$(jq -r '.run // ""' <<< "$holder")
                   attempt=$(jq -r '.attempt // ""' <<< "$holder")
                   job=$(jq -r '.job // ""' <<< "$holder")
-                  case "$owner" in *[!0-9]*) continue ;; esac
+                  case "$owner" in ''|*[!0-9]*) continue ;; esac
                   case "$attempt" in ''|*[!0-9]*) continue ;; esac
-                  status=$(api "repos/$GITHUB_REPOSITORY/actions/runs/$owner" --jq '.status') || continue
-                  if [ "$status" != completed ]; then
-                    [ -n "$job" ] || continue
+                  owner_run=$(api "repos/$GITHUB_REPOSITORY/actions/runs/$owner") || continue
+                  if [ -n "$job" ]; then
                     jobs=$(api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$owner/attempts/$attempt/jobs?per_page=100") || continue
-                    jq -es --arg job "$job" '[.[].jobs[] | select(.name == $job)] | last | .status == "completed"' <<< "$jobs" >/dev/null || continue
+                    job_status=$(jq -rs --arg job "$job" '[.[].jobs[] | select(.name == $job)] | last | .status // ""' <<< "$jobs") || continue
+                    if [ "$job_status" != completed ]; then
+                      jq -e '.status == "completed" and .conclusion == "cancelled"' <<< "$owner_run" >/dev/null || continue
+                    fi
+                  else
+                    jq -e '.status == "completed"' <<< "$owner_run" >/dev/null || continue
                   fi
+                  lock_id=$(jq -er '.node_id' <<< "$lock") || continue
+                  delete_lock "$lock_id" || continue
+                  lock=''
                 fi
-                tree=$(jq -er '.tree.sha' <<< "$state") || continue
-                next=$(state_commit "$claim" "$tree" "$head") || continue
-                jq -cn --arg sha "$next" '{sha:$sha,force:false}' | api --silent --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/$state_ref" --input - || continue
               fi
-              labels=$(jq -c --arg lease "$desired_lease" '{labels:([.labels[] | select(.type == "custom") | .name | select(. != "astral-available" and (startswith("astral-reserved-") | not))] + [$lease])}' <<< "$info")
+              if [ -z "$lock" ]; then
+                lock=$(jq -cn --arg name "$lock_name" --arg description "$claim" '{name:$name,description:$description,color:"8b5cf6"}' | api --method POST "repos/$GITHUB_REPOSITORY/labels" --input -) || continue
+                jq -e --argjson claim "$claim" '.description | fromjson | . == $claim' <<< "$lock" >/dev/null || continue
+              fi
+              labels=$(jq -c --arg lease "$desired_lease" '{labels:([.labels[] | select(.type == "custom") | .name | select(. != "astral" and . != "astral-available" and (startswith("astral-reserved-") | not))] + [$lease])}' <<< "$info")
               if printf '%s\n' "$labels" | api --silent --method PUT "repos/$GITHUB_REPOSITORY/actions/runners/$id/labels" --input -; then
-                runner=$(jq -cn --arg lease "$desired_lease" '["self-hosted","Linux","X64","astral",$lease]')
+                runner=$(jq -cn --arg lease "$desired_lease" '["self-hosted","Linux","X64","astral-ci",$lease]')
                 break
               fi
               echo "::warning::Runner reservation failed; using GitHub-hosted infrastructure"

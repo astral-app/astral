@@ -26,7 +26,7 @@ astral = {
 			inserts[#inserts + 1] = { selector = selector, build = build, pressed = pressed }
 		end,
 		press = fn(id, options)
-			presses[#presses + 1] = { id = id, after = options and options.after, label = options and options.label }
+			presses[#presses + 1] = { id = id, after = options?.after, label = options?.label }
 		end,
 		refresh = fn() end,
 	},
@@ -40,7 +40,7 @@ end
 
 local favorites = inserts[1].build({})
 local settings = inserts[2].build({})
-assert(favorites.position == "start" and settings.position == "start", "puts both buttons before the bell")
+assert(favorites.position == astral.InsertPosition.Start and settings.position == astral.InsertPosition.Start, "puts both buttons before the bell")
 assert(favorites.label == "FAVORITES" and settings.label == "SETTINGS", "labels each button for accessibility")
 assert(favorites.children[1].icon == "res://ic_mana_star", "draws Discord's star")
 assert(settings.children[1].icon == "res://ic_mana_settings", "draws Discord's gear")

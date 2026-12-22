@@ -10,7 +10,7 @@ unused_dependencies = "allow"
 ### BEGIN HAKARI SECTION
 [dependencies]
 aho-corasick = { version = "1" }
-allocator-api2 = { version = "0.4" }
+allocator-api2 = { version = "0.2" }
 arrayvec = { version = "0.7" }
 base64 = { version = "0.23" }
 bitflags = { version = "2", default-features = false, features = ["serde", "std"] }
@@ -52,10 +52,10 @@ memchr = { version = "2" }
 num-traits = { version = "0.2", features = ["i128"] }
 once_cell = { version = "1" }
 oxc-schemars = { version = "0.9", features = ["indexmap2", "regex"] }
-oxc_allocator = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.97.0", default-features = false, features = ["bitset", "fixed_size", "serialize"] }
-oxc_data_structures = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.97.0", features = ["box_macros", "branch_hints", "brands", "buffered_vec", "code_buffer", "fieldless_enum", "inline_string", "slice_iter", "stack", "types"] }
-oxc_estree = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.97.0", features = ["serialize"] }
-oxc_span = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.97.0", features = ["schemars", "serialize"] }
+oxc_allocator = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.98.0", default-features = false, features = ["bitset", "fixed_size", "pool", "serialize"] }
+oxc_data_structures = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.98.0", features = ["box_macros", "branch_hints", "brands", "buffered_vec", "code_buffer", "fieldless_enum", "inline_string", "slice_iter", "stack", "types"] }
+oxc_estree = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.98.0", features = ["serialize"] }
+oxc_span = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.98.0", features = ["schemars", "serialize"] }
 phf = { version = "0.14", features = ["macros"] }
 phf_shared = { version = "0.14", features = ["ptrhash"] }
 pkcs8 = { version = "0.11", default-features = false, features = ["pem", "std"] }
@@ -106,7 +106,7 @@ zstd-sys = { version = "2", default-features = false, features = ["std", "zdict_
 
 [build-dependencies]
 aho-corasick = { version = "1" }
-allocator-api2 = { version = "0.4" }
+allocator-api2 = { version = "0.2" }
 arrayvec = { version = "0.7" }
 base64 = { version = "0.23" }
 bitflags = { version = "2", default-features = false, features = ["serde", "std"] }
@@ -149,10 +149,10 @@ memchr = { version = "2" }
 num-traits = { version = "0.2", features = ["i128"] }
 once_cell = { version = "1" }
 oxc-schemars = { version = "0.9", features = ["indexmap2", "regex"] }
-oxc_allocator = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.97.0", default-features = false, features = ["bitset", "fixed_size", "serialize"] }
-oxc_data_structures = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.97.0", features = ["box_macros", "branch_hints", "brands", "buffered_vec", "code_buffer", "fieldless_enum", "inline_string", "slice_iter", "stack", "types"] }
-oxc_estree = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.97.0", features = ["serialize"] }
-oxc_span = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.97.0", features = ["schemars", "serialize"] }
+oxc_allocator = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.98.0", default-features = false, features = ["bitset", "fixed_size", "pool", "serialize"] }
+oxc_data_structures = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.98.0", features = ["box_macros", "branch_hints", "brands", "buffered_vec", "code_buffer", "fieldless_enum", "inline_string", "slice_iter", "stack", "types"] }
+oxc_estree = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.98.0", features = ["serialize"] }
+oxc_span = { git = "https://github.com/oxc-project/oxc", tag = "oxlint_v1.98.0", features = ["schemars", "serialize"] }
 phf = { version = "0.14", features = ["macros"] }
 phf_shared = { version = "0.14", features = ["ptrhash"] }
 pkcs8 = { version = "0.11", default-features = false, features = ["pem", "std"] }
