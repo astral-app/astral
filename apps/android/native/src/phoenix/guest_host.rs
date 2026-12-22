@@ -11,10 +11,7 @@ use jni::sys::jlong;
 
 use crate::runtime::bridge::log;
 
-use crate::{
-    interface::navigation_back, launch::activities, launch::startup, runtime::java,
-    runtime::reflection,
-};
+use crate::{launch::activities, launch::startup, runtime::java, runtime::reflection};
 
 const BRIDGE_PACKAGES: [&str; 2] = [
     "com.discord.nativeapp.leyline.bridge",
@@ -109,12 +106,6 @@ where
     post_after(env, 0, work)
 }
 
-fn refresh_back(env: &JNIEnv) {
-    if let Ok(vm) = env.get_java_vm() {
-        navigation_back::refresh_from(&vm);
-    }
-}
-
 fn int_value(env: &mut JNIEnv, boxed: &JObject) -> Result<i32> {
     env.call_method(boxed, "intValue", "()I", &[])?.i()
 }
@@ -157,7 +148,6 @@ fn applied_ops<'local>(
     capture(batch);
     let rewritten = (!batch.is_empty()).then(|| app::rewrite(batch)).flatten();
     app::shown_screen::note(rewritten.as_deref().unwrap_or(batch));
-    refresh_back(env);
 
     let result = match &rewritten {
         Some(rewritten) => {
@@ -186,7 +176,6 @@ fn apply(env: &mut JNIEnv, ops: &[u8]) -> Result<()> {
 
     match delivered {
         Ok(_) => {
-            refresh_back(env);
             schedule_tween(env);
         }
         Err(error) => {
