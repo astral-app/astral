@@ -33,19 +33,9 @@ runs:
         path: ~/.cache/apt-debs
         key: ${{ steps.missing.outputs.key }}
 
-    - name: Install cached packages
-      if: steps.missing.outputs.packages != '' && steps.cache.outputs.cache-hit == 'true'
-      id: cached
-      continue-on-error: true
-      shell: bash
-      run: |-
-        apt_privilege=()
-        [ "$(id -u)" -eq 0 ] || apt_privilege=(sudo)
-        "${apt_privilege[@]}" dpkg -i ~/.cache/apt-debs/*.deb
-
-    - name: Download and install packages
-      if: steps.missing.outputs.packages != '' && (steps.cache.outputs.cache-hit != 'true' || steps.cached.outcome == 'failure')
-      id: download
+    - name: Install packages
+      if: steps.missing.outputs.packages != ''
+      id: install
       shell: bash
       env:
         MISSING: ${{ steps.missing.outputs.packages }}
@@ -55,13 +45,12 @@ runs:
         [ "$(id -u)" -eq 0 ] || apt_privilege=(sudo)
         "${apt_privilege[@]}" apt-get -o Acquire::Retries=5 update -qq
         debs="$HOME/.cache/apt-debs"
-        "${apt_privilege[@]}" rm -rf "$debs"
         mkdir -p "$debs/partial"
         "${apt_privilege[@]}" apt-get -o Acquire::Retries=5 -o Dir::Cache::archives="$debs" -o APT::Keep-Downloaded-Packages=true install -y -qq "${packages[@]}"
         "${apt_privilege[@]}" rm -rf "$debs/partial" "$debs/lock"
 
     - name: Save packages
-      if: steps.download.outcome == 'success' && steps.cache.outputs.cache-hit != 'true'
+      if: steps.install.outcome == 'success' && steps.cache.outputs.cache-hit != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: ~/.cache/apt-debs
