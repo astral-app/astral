@@ -1987,7 +1987,7 @@ pub fn submit_inserted_node(identifier: &str) -> bool {
         return true;
     }
 
-    press_inserted_node_with(identifier, Some(PressValue::Text(text)), false);
+    press_inserted_node_with(identifier, Some(PressValue::Text(&text)), false);
     host::platform(super::platform_call::Call::RefreshDecorations);
 
     true
@@ -2007,9 +2007,10 @@ fn keep_typed_text(node: &mut AstralInsertNode) {
     }
 }
 
-enum PressValue {
+#[derive(Clone, Copy)]
+enum PressValue<'a> {
     Number(f64),
-    Text(String),
+    Text(&'a str),
 }
 
 fn node_actions(lua: &mut Lua) -> Option<String> {
@@ -2037,7 +2038,7 @@ fn chosen_action(actions: &str, long: bool) -> &str {
     }
 }
 
-fn press_inserted_node_with(identifier: &str, value: Option<PressValue>, long: bool) -> bool {
+fn press_inserted_node_with(identifier: &str, value: Option<PressValue<'_>>, long: bool) -> bool {
     let _held = host::lock();
 
     let Some(rest) = identifier

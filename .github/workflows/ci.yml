@@ -279,23 +279,11 @@ jobs:
           ASTRAL_BASE: ${{ github.event.pull_request.base.sha }}
           ASTRAL_FULL: ${{ github.event_name == 'pull_request' && '0' || '1' }}
 
-  runner-rust-lint-verdict:
-    name: Choose runner for Lint (rust)
-    needs: [runners, rust-lint]
-    if: ${{ !cancelled() && needs.rust-lint.result == 'success' }}
-    uses: ./.github/workflows/runners.yml
-    permissions:
-      actions: read
-    with:
-      job-name: Lint (rust)
-    secrets:
-      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
-
   rust-lint-verdict:
     name: Lint (rust)
-    needs: [runners, rust-lint, runner-rust-lint-verdict]
+    needs: rust-lint
     if: ${{ !cancelled() && needs.rust-lint.result == 'success' }}
-    runs-on: ${{ fromJSON(needs.runner-rust-lint-verdict.outputs.small || '["ubuntu-latest"]') }}
+    runs-on: ubuntu-latest
     steps:
       - name: Fail when the Rust lint failed
         env:
@@ -315,6 +303,7 @@ jobs:
       actions: read
     with:
       job-name: Build the Rust tests
+      wait-seconds: 720
     secrets:
       RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
 
@@ -993,7 +982,7 @@ jobs:
 
   result:
     name: CI result
-    needs: [runners, check, rust-lint-verdict, rust-build, rust, cli, android-core, android-module, package, safari-extension, runner-check, runner-rust-lint, runner-rust-lint-verdict, runner-rust-build, runner-rust-1, runner-rust-2, runner-rust-3, runner-rust-parity, runner-cli, runner-android-core, runner-android-module, runner-package, runner-safari-extension, runner-mutants]
+    needs: [runners, check, rust-lint-verdict, rust-build, rust, cli, android-core, android-module, package, safari-extension, runner-check, runner-rust-lint, runner-rust-build, runner-rust-1, runner-rust-2, runner-rust-3, runner-rust-parity, runner-cli, runner-android-core, runner-android-module, runner-package, runner-safari-extension, runner-mutants]
     if: ${{ always() && github.event.action != 'closed' }}
     runs-on: ubuntu-latest
     steps:
