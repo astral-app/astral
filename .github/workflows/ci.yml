@@ -721,9 +721,16 @@ jobs:
 
   mutants:
     name: Mutate the changed core lines
-    needs: [runners, changes]
+    needs: [runners, changes, rust-build, cli]
     if: github.event_name == 'pull_request' && github.event.action != 'closed' && needs.changes.outputs.core == 'true'
     runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
+    env:
+      RUSTC_BOOTSTRAP: "1"
+      RUSTFLAGS: -Zthreads=4 -Zshare-generics=y
+      CARGO_PROFILE_DEV_SPLIT_DEBUGINFO: unpacked
+      CARGO_PROFILE_TEST_SPLIT_DEBUGINFO: unpacked
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
     timeout-minutes: 60
     continue-on-error: true
     steps:
@@ -734,6 +741,20 @@ jobs:
           persist-credentials: false
 
       - uses: ./.github/actions/wild
+
+      - uses: ./.github/actions/native-cache
+
+      - uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718
+        with:
+          version: "1.31.0"
+          backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
+          remote-url: ${{ env.SHARED_CACHE }}
+          namespace: ${{ env.SHARED_CACHE && 'astral/shared' || 'astral/rust-build' }}
+          cache-key: mbx-nightly-2026-12-18-${{ hashFiles('Cargo.lock') }}-rust-build
+          restore-keys: |
+            mbx-nightly-2026-12-18-${{ hashFiles('Cargo.lock') }}-
+            mbx-nightly-2026-12-18-
+          incremental: "false"
 
       - uses: ./.github/actions/apt
         with:
