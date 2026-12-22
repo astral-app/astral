@@ -954,10 +954,10 @@ local fn build_list()
 end
 
 local fn colors(wanted)
-	local Color, Pill = build_colors()
-	rawset(astral, "Color", Color)
-	rawset(astral, "Pill", Pill)
-	return wanted == "Pill" and Pill or Color
+	local color_type, pill_type = build_colors()
+	rawset(astral, "Color", color_type)
+	rawset(astral, "Pill", pill_type)
+	return wanted == "Pill" and pill_type or color_type
 end
 
 lazy_namespaces = {
@@ -1673,11 +1673,11 @@ fn astral.ui.patch(selector, patcher)
 			if field:find("color$") or field == "background" then
 				patch[field] = astral.Color.from(value).value
 			elseif field == "gradient" and type(value) == "table" then
-				local colors = {}
+				local gradient_colors = {}
 				for index, color in ipairs(value.colors or {}) do
-					colors[index] = astral.Color.from(color).value
+					gradient_colors[index] = astral.Color.from(color).value
 				end
-				patch.gradient = { angle = value.angle, colors = colors }
+				patch.gradient = { angle = value.angle, colors = gradient_colors }
 			else
 				patch[field] = value
 			end

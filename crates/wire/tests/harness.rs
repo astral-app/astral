@@ -646,12 +646,14 @@ fn card_page_test() {
             ..zeroed()
         })
         .collect();
+
     let long_page = AstralPageSpec {
         title: c"Marketplace".as_ptr(),
         cards: long_list.as_ptr(),
         card_count: LONG_LIST,
         ..zeroed()
     };
+
     let line = pushed(&long_page);
     assert_eq!(
         line.matches("[9,6,\"astral.row.plugin.dev.astral.tags\"]")
@@ -736,6 +738,7 @@ fn timeline_page_test() {
         rows: rows.as_ptr(),
         count: 1,
     }];
+
     let page = AstralPageSpec {
         title: c"Startup Timings".as_ptr(),
         sections: sections.as_ptr(),
@@ -1321,30 +1324,47 @@ fn composer_result(event: &Batch) -> (c_int, Vec<u8>) {
     taken(|buffer| unsafe { astral_wire_composer_event(event.0.as_ptr(), event.0.len(), buffer) })
 }
 
-fn composer_send_test() {
+fn composer_send_scenario(change_text: u16, press: u16) {
     astral_wire_set_send_transform(Some(clean_links));
     rewrite(&composer_batch("see https://a.test/x?utm=1"));
     assert_eq!(
         composer_result(&composer_event(
             1600,
-            576,
+            change_text,
             Some("see https://a.test/x?utm=1"),
             4
         ))
         .0,
         0
     );
-    let (result, out) = composer_result(&composer_event(1601, 614, None, 0));
+    let (result, out) = composer_result(&composer_event(1601, press, None, 0));
     assert_ne!(result, 0);
-    assert!(out.len() > 8 && out[6] == (576 & 0xff) as u8);
+    assert!(out.len() > 8 && out[6] == (change_text & 0xff) as u8);
     assert!(contains(&out, b"see https://a.test/x"));
     assert!(!contains(&out, b"utm"));
     let count = i32::from_le_bytes(out[out.len() - 4..].try_into().expect("count"));
     assert_eq!(count, 5);
 
     rewrite(&composer_batch(""));
-    assert_eq!(composer_result(&composer_event(1601, 614, None, 0)).0, 0);
+    assert_eq!(composer_result(&composer_event(1601, press, None, 0)).0, 0);
     astral_wire_set_send_transform(None);
+}
+
+fn composer_send_test() {
+    composer_send_scenario(576, 614);
+    let names = [c"changeText".as_ptr(), c"press".as_ptr()];
+
+    unsafe {
+        astral_wire::properties::astral_wire_resolve_properties(
+            names.as_ptr(),
+            names.len(),
+            null_mut(),
+        );
+    }
+
+    composer_send_scenario(0, 1);
+    astral_wire::properties::astral_wire_reset_properties();
+    composer_send_scenario(576, 614);
 }
 
 fn fade_overlay_test() {
@@ -2039,6 +2059,7 @@ fn segmented_rows_test() {
         rows: rows.as_ptr(),
         count: rows.len(),
     }];
+
     let page = AstralPageSpec {
         title: c"Segmented".as_ptr(),
         sections: sections.as_ptr(),

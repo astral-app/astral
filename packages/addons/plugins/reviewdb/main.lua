@@ -804,18 +804,18 @@ links:button("support_server", t("SUPPORT_SERVER"), fn()
 	astral.ui.open(SUPPORT_SERVER_URL)
 end)
 
-local TAB_REFRESH_SECONDS = 300
+local TAB_REFRESH_MS = 300000
 local TAB_MAX_REVIEWS = 150
 local tab_states = {}
 
 local fn tab_state(user_id, fresh)
 	local state = tab_states[user_id]
-	if state and (state.loading or (not fresh and os.time() - state.loaded_at < TAB_REFRESH_SECONDS)) then
+	if state and (state.loading or (not fresh and astral.time.now_ms() - state.loaded_at < TAB_REFRESH_MS)) then
 		return state
 	end
-	state = { target = user_id, reviews = {}, expanded = {}, loaded_at = os.time() }
+	state = { target = user_id, reviews = {}, expanded = {}, loaded_at = astral.time.now_ms() }
 	state.on_refresh = fn()
-		state.loaded_at = os.time()
+		state.loaded_at = astral.time.now_ms()
 		astral.ui.refresh()
 	end
 	tab_states[user_id] = state
@@ -890,7 +890,7 @@ local fn tab_review(state, review)
 		}
 	end
 	header_children[#header_children + 1] = tab_text(author, { size = 14, bold = true })
-	local header = { type = astral.InsertNodeType.View, row = true, align = "center", children = header_children }
+	local header = { type = astral.InsertNodeType.View, row = true, align = astral.Align.Center, children = header_children }
 	local body = { header, tab_text(comment, { margin = { 0, 4, 0, 0 } }) }
 	if long then
 		body[#body + 1] = tab_text(state.expanded[review.id] and t("SHOW_LESS") or t("READ_MORE"), {

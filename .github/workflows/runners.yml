@@ -9,11 +9,15 @@ on:
         default: false
   workflow_call:
     inputs:
+      job-name:
+        type: string
+        default: ""
       force-hosted:
         type: boolean
         default: false
     secrets:
       RUNNER_STATUS_TOKEN:
+        description: Token with repository administration and contents write access for runner reservations
         required: false
     outputs:
       small:
@@ -37,14 +41,67 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
           FORCE_HOSTED: ${{ inputs.force-hosted }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          JOB_NAME: ${{ inputs.job-name }}
           TRUSTED: ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)) }}
         run: |
           runner='["ubuntu-latest"]'
-          if [ "$FORCE_HOSTED" != "true" ] && [ "$TRUSTED" = "true" ] && [ -n "$GH_TOKEN" ]; then
-            available=$(timeout 15s gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runners?per_page=100" --jq '.runners[] | select(.status == "online" and .busy == false) | select(([.labels[].name] | index("astral")) != null) | select(([.labels[].name] | index("X64")) != null) | select(([.labels[].name] | index("Linux")) != null) | .name' 2>/dev/null) || available=''
-            if [ -n "$available" ]; then
-              runner='["self-hosted","Linux","X64","astral"]'
+          api() { timeout 10s gh api "$@" 2>/dev/null; }
+          state_commit() {
+            jq -cn --arg state "$1" --arg tree "$2" --arg parent "$3" '{message:("ci(tools): update runner reservation\n\n" + $state),tree:$tree,parents:[$parent]}' | api --method POST "repos/$GITHUB_REPOSITORY/git/commits" --input - --jq '.sha'
+          }
+          if [ "$TRUSTED" != "true" ] && [ -n "$PR_NUMBER" ] && [ -n "$GH_TOKEN" ]; then
+            pull=$(api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER") || pull=''
+            author=$(jq -er --arg repository "$GITHUB_REPOSITORY" 'select(.head.repo.full_name == $repository) | .user.login' <<< "$pull") || author=''
+            if [ -n "$author" ]; then
+              permission=$(api "repos/$GITHUB_REPOSITORY/collaborators/$author/permission" --jq '.permission') || permission=''
+              case "$permission" in admin|maintain|write) TRUSTED=true ;; esac
             fi
+          fi
+          desired_lease="astral-reserved-$GITHUB_RUN_ID-${GITHUB_RUN_ATTEMPT:-1}"
+          [ -z "$JOB_NAME" ] || desired_lease="$desired_lease:$JOB_NAME"
+          claim=$(jq -cn --arg run "$GITHUB_RUN_ID" --arg attempt "${GITHUB_RUN_ATTEMPT:-1}" --arg job "$JOB_NAME" --arg lease "$desired_lease" '{run:$run,attempt:$attempt,job:$job,lease:$lease}')
+          if [ "$FORCE_HOSTED" != "true" ] && [ "$TRUSTED" = "true" ] && [ -n "$GH_TOKEN" ]; then
+            ids=$(api --paginate "repos/$GITHUB_REPOSITORY/actions/runners?per_page=100" --jq '.runners[] | select(.status == "online" and .busy == false) | select(([.labels[].name] | index("astral")) != null) | select(([.labels[].name] | index("X64")) != null) | select(([.labels[].name] | index("Linux")) != null) | .id') || ids=''
+            for id in $ids; do
+              info=$(api "repos/$GITHUB_REPOSITORY/actions/runners/$id") || continue
+              jq -e '.status == "online" and .busy == false' <<< "$info" >/dev/null || continue
+              state_ref="astral-runners/$id"
+              head=$(api "repos/$GITHUB_REPOSITORY/git/ref/$state_ref" --jq '.object.sha') || head=''
+              if [ -z "$head" ]; then
+                base=$(api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA") || continue
+                tree=$(jq -er '.tree.sha' <<< "$base") || continue
+                head=$(state_commit '{}' "$tree" "$GITHUB_SHA") || continue
+                jq -cn --arg ref "refs/$state_ref" --arg sha "$head" '{ref:$ref,sha:$sha}' | api --silent --method POST "repos/$GITHUB_REPOSITORY/git/refs" --input - || continue
+              fi
+              state=$(api "repos/$GITHUB_REPOSITORY/git/commits/$head") || continue
+              holder=$(jq -ec '.message | split("\n\n") | last | fromjson' <<< "$state") || continue
+              lease=$(jq -r '.lease // ""' <<< "$holder")
+              if [ "$lease" != "$desired_lease" ]; then
+                owner=$(jq -r '.run // ""' <<< "$holder")
+                if [ -n "$owner" ]; then
+                  attempt=$(jq -r '.attempt // ""' <<< "$holder")
+                  job=$(jq -r '.job // ""' <<< "$holder")
+                  case "$owner" in *[!0-9]*) continue ;; esac
+                  case "$attempt" in ''|*[!0-9]*) continue ;; esac
+                  status=$(api "repos/$GITHUB_REPOSITORY/actions/runs/$owner" --jq '.status') || continue
+                  if [ "$status" != completed ]; then
+                    [ -n "$job" ] || continue
+                    jobs=$(api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$owner/attempts/$attempt/jobs?per_page=100") || continue
+                    jq -es --arg job "$job" '[.[].jobs[] | select(.name == $job)] | last | .status == "completed"' <<< "$jobs" >/dev/null || continue
+                  fi
+                fi
+                tree=$(jq -er '.tree.sha' <<< "$state") || continue
+                next=$(state_commit "$claim" "$tree" "$head") || continue
+                jq -cn --arg sha "$next" '{sha:$sha,force:false}' | api --silent --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/$state_ref" --input - || continue
+              fi
+              labels=$(jq -c --arg lease "$desired_lease" '{labels:([.labels[] | select(.type == "custom") | .name | select(. != "astral-available" and (startswith("astral-reserved-") | not))] + [$lease])}' <<< "$info")
+              if printf '%s\n' "$labels" | api --silent --method PUT "repos/$GITHUB_REPOSITORY/actions/runners/$id/labels" --input -; then
+                runner=$(jq -cn --arg lease "$desired_lease" '["self-hosted","Linux","X64","astral",$lease]')
+                break
+              fi
+              echo "::warning::Runner reservation failed; using GitHub-hosted infrastructure"
+            done
           fi
           echo "runner=$runner" >> "$GITHUB_OUTPUT"
           echo "Build runner: $runner" >> "$GITHUB_STEP_SUMMARY"

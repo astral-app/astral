@@ -2,7 +2,7 @@ use super::tag::Op;
 use core::ffi::{CStr, c_char, c_int};
 use std::ffi::CString;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use super::cursor::Cursor;
 use super::format::{Span, batch_of, child, find_string, spans_of};
@@ -41,6 +41,18 @@ struct Composer {
 }
 
 static COMPOSER: Mutex<Option<Composer>> = Mutex::new(None);
+
+static EVENT_KINDS: AtomicU32 = AtomicU32::new(
+    (properties::FALLBACK.press as u32) << u16::BITS | properties::FALLBACK.change_text as u32,
+);
+
+pub(crate) fn set_event_kinds(press: u16, change_text: u16) {
+    EVENT_KINDS.store(
+        u32::from(press) << u16::BITS | u32::from(change_text),
+        Ordering::Relaxed,
+    );
+}
+
 static CONTROLS_CHANGED: AtomicBool = AtomicBool::new(false);
 static TRANSFORM: crate::abi::Callback = crate::abi::Callback::new();
 static CHANGED: crate::abi::Callback = crate::abi::Callback::new();
@@ -261,11 +273,13 @@ fn composer_event(event: &[u8]) -> Option<Out> {
         return None;
     }
 
-    let properties = properties::current();
+    let kinds = EVENT_KINDS.load(Ordering::Relaxed);
+    let press = (kinds >> u16::BITS) as u16;
+    let change_text_kind = kinds as u16;
     let kind = event_kind(event);
     let node = event_node(event);
 
-    if kind == properties.change_text {
+    if kind == change_text_kind {
         with_composer(|composer| {
             if node == composer.input_node
                 && let Some(typed) = typed_text(event)
@@ -276,9 +290,13 @@ fn composer_event(event: &[u8]) -> Option<Out> {
         return None;
     }
 
+    if kind != press {
+        return None;
+    }
+
     transform()?;
     let typed = with_composer(|composer| {
-        let ready = kind == properties.press
+        let ready = kind == press
             && composer.send_node != 0
             && node == composer.send_node
             && composer.input_node != 0

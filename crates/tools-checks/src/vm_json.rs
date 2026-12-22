@@ -7,6 +7,7 @@ const MAX_DEPTH: usize = 100;
 
 fn escape(out: &mut Vec<u8>, bytes: &[u8]) {
     out.push(b'"');
+
     for byte in bytes {
         match byte {
             b'\t' => out.extend_from_slice(b"\\t"),
@@ -18,6 +19,7 @@ fn escape(out: &mut Vec<u8>, bytes: &[u8]) {
             other => out.push(*other),
         }
     }
+
     out.push(b'"');
 }
 
@@ -25,13 +27,17 @@ fn float_text(number: f64) -> String {
     if number.fract() == 0.0 {
         return format!("{}.0", number as i64);
     }
+
     let mut text = format!("{number:.6}");
+
     while text.ends_with('0') {
         text.pop();
     }
+
     if text.ends_with('.') {
         text.push('0');
     }
+
     text
 }
 
@@ -39,13 +45,16 @@ fn sequence_end(table: &TableRef) -> Result<Option<i64>, Error> {
     let table = table.borrow();
     let mut key = Value::Nil;
     let mut end = 1;
+
     while let Some((next, _)) = table.next(&key).map_err(Error::message)? {
         if !matches!(next.kind(), Kind::Int(index) if index > 0) {
             return Ok(None);
         }
+
         end += 1;
         key = next;
     }
+
     Ok(Some(end))
 }
 
@@ -53,62 +62,82 @@ fn sequence(table: &TableRef) -> Result<Option<Vec<Value>>, Error> {
     let Some(end) = sequence_end(table)? else {
         return Ok(None);
     };
+
     let mut items = Vec::new();
+
     for index in 1..end {
         let item = table.borrow().get(&Value::Int(index));
+
         if item.is_nil() {
             return Ok(None);
         }
+
         items.push(item);
     }
+
     Ok(Some(items))
 }
 
 fn pairs(table: &TableRef) -> Result<Vec<(Value, Value)>, Error> {
     let order = table.borrow().get_str("__order");
     let mut pairs = Vec::new();
+
     if let Some(order) = order.table() {
         let order = order.borrow();
         let mut key = Value::Nil;
+
         while let Some((next, name)) = order.next(&key).map_err(Error::message)? {
             let item = table.borrow().get(&name);
+
             if !item.is_nil() {
                 pairs.push((name, item));
             }
+
             key = next;
         }
+
         return Ok(pairs);
     }
+
     let borrowed = table.borrow();
     let mut key = Value::Nil;
+
     while let Some((next, item)) = borrowed.next(&key).map_err(Error::message)? {
         pairs.push((next.clone(), item));
         key = next;
     }
+
     Ok(pairs)
 }
 
 fn encode_table(out: &mut Vec<u8>, table: &TableRef, depth: usize) -> Result<(), Error> {
     if let Some(items) = sequence(table)? {
         out.push(b'[');
+
         for (position, item) in items.iter().enumerate() {
             if position > 0 {
                 out.push(b',');
             }
+
             encode_value(out, item, depth + 1)?;
         }
+
         out.push(b']');
         return Ok(());
     }
+
     out.push(b'{');
+
     for (position, (key, item)) in pairs(table)?.iter().enumerate() {
         if position > 0 {
             out.push(b',');
         }
+
         encode_value(out, key, depth + 1)?;
         out.push(b':');
         encode_value(out, item, depth + 1)?;
     }
+
     out.push(b'}');
     Ok(())
 }
@@ -117,6 +146,7 @@ fn encode_value(out: &mut Vec<u8>, value: &Value, depth: usize) -> Result<(), Er
     if depth > MAX_DEPTH * 2 {
         return Err(Error::message("json: nesting too deep"));
     }
+
     match value.kind() {
         Kind::Bool(flag) => out.extend_from_slice(if flag { b"true" } else { b"false" }),
         Kind::Int(number) => out.extend_from_slice(number.to_string().as_bytes()),
@@ -138,6 +168,7 @@ fn encode_value(out: &mut Vec<u8>, value: &Value, depth: usize) -> Result<(), Er
             )));
         }
     }
+
     Ok(())
 }
 
@@ -157,6 +188,7 @@ impl Reader<'_> {
         {
             self.position += 1;
         }
+
         self.bytes.get(self.position).copied()
     }
 
@@ -175,6 +207,7 @@ impl Reader<'_> {
     fn escaped(&mut self, out: &mut Vec<u8>) -> Option<()> {
         let escape = *self.bytes.get(self.position)?;
         self.position += 1;
+
         match escape {
             b'n' => out.push(b'\n'),
             b't' => out.push(b'\t'),
@@ -183,6 +216,7 @@ impl Reader<'_> {
             b'f' => out.push(12),
             b'u' => {
                 let mut code = self.hex()?;
+
                 if (0xD800..0xDC00).contains(&code)
                     && self.bytes[self.position..].starts_with(b"\\u")
                 {
@@ -190,21 +224,25 @@ impl Reader<'_> {
                     let low = self.hex()?;
                     code = 0x10000 + ((code - 0xD800) << 10) + (low.wrapping_sub(0xDC00) & 0x3FF);
                 }
+
                 let character = char::from_u32(code).unwrap_or('\u{FFFD}');
                 let mut buffer = [0; 4];
                 out.extend_from_slice(character.encode_utf8(&mut buffer).as_bytes());
             }
             other => out.push(other),
         }
+
         Some(())
     }
 
     fn string(&mut self) -> Option<Vec<u8>> {
         self.position += 1;
         let mut out = Vec::new();
+
         loop {
             let byte = *self.bytes.get(self.position)?;
             self.position += 1;
+
             match byte {
                 b'"' => return Some(out),
                 b'\\' => self.escaped(&mut out)?,
@@ -215,6 +253,7 @@ impl Reader<'_> {
 
     fn number(&mut self) -> Option<Value> {
         let start = self.position;
+
         while self
             .bytes
             .get(self.position)
@@ -222,12 +261,15 @@ impl Reader<'_> {
         {
             self.position += 1;
         }
+
         let text = std::str::from_utf8(&self.bytes[start..self.position]).ok()?;
+
         if !text.contains(['.', 'e', 'E'])
             && let Ok(number) = text.parse::<i64>()
         {
             return Some(Value::Int(number));
         }
+
         text.parse::<f64>().ok().map(Value::Float)
     }
 
@@ -235,33 +277,43 @@ impl Reader<'_> {
         self.position += 1;
         let table = vm.new_table();
         let order = self.with_order.then(|| vm.new_table());
+
         if let Some(order) = &order {
             table
                 .borrow_mut()
                 .set_str("__order", Value::Table(order.clone()));
         }
+
         if self.peek()? == b'}' {
             self.position += 1;
             return Some(Value::Table(table));
         }
+
         let mut count = 0;
+
         loop {
             if self.peek()? != b'"' {
                 return None;
             }
+
             let key = Value::bytes(&self.string()?);
+
             if self.peek()? != b':' {
                 return None;
             }
+
             self.position += 1;
             let item = self.value(vm, depth + 1)?;
+
             if !item.is_nil() {
                 table.borrow_mut().set(key.clone(), item).ok()?;
             }
+
             if let Some(order) = &order {
                 count += 1;
                 order.borrow_mut().set(Value::Int(count), key).ok()?;
             }
+
             match self.peek()? {
                 b',' => self.position += 1,
                 b'}' => {
@@ -276,17 +328,22 @@ impl Reader<'_> {
     fn array(&mut self, vm: &mut Vm, depth: usize) -> Option<Value> {
         self.position += 1;
         let table = vm.new_table();
+
         if self.peek()? == b']' {
             self.position += 1;
             return Some(Value::Table(table));
         }
+
         let mut index = 0;
+
         loop {
             let item = self.value(vm, depth + 1)?;
             index += 1;
+
             if !item.is_nil() {
                 table.borrow_mut().set(Value::Int(index), item).ok()?;
             }
+
             match self.peek()? {
                 b',' => self.position += 1,
                 b']' => {
@@ -302,6 +359,7 @@ impl Reader<'_> {
         if depth > MAX_DEPTH {
             return None;
         }
+
         match self.peek()? {
             b'{' => self.object(vm, depth),
             b'[' => self.array(vm, depth),
@@ -320,23 +378,28 @@ impl Reader<'_> {
     }
 }
 
+#[expect(clippy::needless_pass_by_value)]
 fn encode(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let mut out = Vec::new();
     encode_value(&mut out, &argument(&arguments, 0), 0)?;
     Ok(vec![Value::bytes(&out)])
 }
 
+#[expect(clippy::needless_pass_by_value)]
 fn decode(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let bytes = bytes_of(&argument(&arguments, 0));
     let flags = arguments.get(1).and_then(Value::to_integer).unwrap_or(0);
+
     let mut reader = Reader {
         bytes: &bytes,
         position: 0,
         with_null: flags & 1 != 0,
         with_order: flags & 2 != 0,
     };
+
     let value = reader.value(vm, 0);
     let finished = reader.peek().is_none();
+
     match value {
         Some(value) if finished => Ok(vec![value]),
         _ => Err(Error::message("json: invalid input")),
@@ -351,11 +414,13 @@ pub fn library_value(vm: &mut Vm) -> Value {
             ("decode", Value::native("decode", decode)),
         ],
     );
+
     {
         let mut borrowed = table.borrow_mut();
         borrowed.set_str("null", Value::LightUserdata(NULL));
         borrowed.set_str("withnull", Value::Int(1));
         borrowed.set_str("withorder", Value::Int(2));
     }
+
     Value::Table(table)
 }

@@ -110,6 +110,7 @@ const MAX_NATIVE_DEPTH: u32 = 4;
 const DEFAULT_SLIDER_STEPS: i32 = 100;
 pub const INSERT_CAPACITY: usize = 32;
 pub const PROFILE_TAB_PAGE_CAPACITY: usize = 1024;
+
 fn insert_capacity(identifier: &[u8]) -> usize {
     if identifier.starts_with(crate::profile_tabs::PAGE_PREFIX.as_bytes()) {
         PROFILE_TAB_PAGE_CAPACITY
@@ -269,6 +270,7 @@ pub type NodeInserter = unsafe extern "C" fn(
 
 #[derive(Clone, Default)]
 struct Target {
+    style_source: i32,
     identifier: Vec<u8>,
     parent: Vec<u8>,
     label: Vec<u8>,
@@ -502,7 +504,13 @@ pub fn profile_user() -> u64 {
     PROFILE_USER.load(Ordering::Relaxed)
 }
 
-pub(crate) fn adopt_page(out: &mut Out, id: i32, identifier: &[u8], user: u64) -> bool {
+pub(crate) fn adopt_page(
+    out: &mut Out,
+    id: i32,
+    identifier: &[u8],
+    user: u64,
+    style_source: i32,
+) -> bool {
     with_state(|state| {
         if state.prefixes.is_empty() || !state.has_room_for(id) {
             return false;
@@ -511,6 +519,7 @@ pub(crate) fn adopt_page(out: &mut Out, id: i32, identifier: &[u8], user: u64) -
         let prefixes = state.prefixes.clone();
 
         let mut target = Target {
+            style_source,
             identifier: identifier.to_vec(),
             kind: b"view".to_vec(),
             user,
@@ -1148,6 +1157,14 @@ fn discord_text_color(target: i32) -> Option<u32> {
     discord_color(target, properties::current().color, true).map(|(_, color)| color)
 }
 
+fn target_text_color(id: i32, target: &Target) -> Option<u32> {
+    discord_text_color(if target.style_source > 0 {
+        target.style_source
+    } else {
+        id
+    })
+}
+
 fn discord_surface(target: i32) -> Surface {
     let properties = properties::current();
 
@@ -1478,7 +1495,7 @@ fn evaluate(
             let wants = |flag: u32| built.iter().any(|node| node.fields & flag != 0);
 
             let text = if wants(INSERT_FOLLOW_TEXT) {
-                discord_text_color(id)
+                target_text_color(id, target)
             } else {
                 None
             };
@@ -2432,6 +2449,30 @@ mod follow_text_tests {
         assert_eq!(discord_text_color(7_001), Some(0xFF11_2C01));
         assert_eq!(discord_text_color(7_004), Some(0xFF11_2C01));
         assert_eq!(discord_text_color(7_999), None);
+        batch.discard();
+    }
+
+    #[test]
+    fn profile_pages_follow_the_body_instead_of_the_header_button() {
+        let properties = properties::current();
+        let mut batch = Out::batch();
+        batch.create(7_101, b"view", 0);
+        batch.create(7_102, b"text", 1);
+        batch.prop_long(properties.color, 0xFFFF_FFFF);
+        batch.create(7_103, b"hscroll", 0);
+        batch.create(7_104, b"text", 1);
+        batch.prop_long(properties.color, 0xFF11_1111);
+        batch.create(7_105, b"view", 0);
+        batch.put_children(7_103, &[7_104]);
+        batch.put_children(7_101, &[7_102, 7_103, 7_105]);
+        observe(&batch);
+
+        let target = Target {
+            style_source: 7_103,
+            ..Target::default()
+        };
+
+        assert_eq!(target_text_color(7_105, &target), Some(0xFF11_1111));
         batch.discard();
     }
 
