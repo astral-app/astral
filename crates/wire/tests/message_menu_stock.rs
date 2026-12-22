@@ -69,6 +69,34 @@ fn menu_batch() -> Vec<u8> {
     bytes_of(out)
 }
 
+const DIVIDERS: [i32; 2] = [16, 17];
+
+fn divided_batch() -> Vec<u8> {
+    let mut out = Out::batch();
+    out.create(GROUP, b"view", 0);
+    action(&mut out, COPY, b"edit", [12, 12, 0, 0]);
+    action(&mut out, REPLY, b"reply", [0; 4]);
+    action(&mut out, PIN, b"forward", [0; 4]);
+    action(&mut out, DELETE, b"create_thread", [0, 0, 12, 12]);
+    out.create(DIVIDERS[0], b"view", 0);
+    out.create(SEPARATOR, b"view", 0);
+    out.create(DIVIDERS[1], b"view", 0);
+    out.put_children(
+        GROUP,
+        &[
+            COPY,
+            DIVIDERS[0],
+            REPLY,
+            SEPARATOR,
+            PIN,
+            DIVIDERS[1],
+            DELETE,
+        ],
+    );
+
+    bytes_of(out)
+}
+
 fn rewritten(bytes: &[u8]) -> Option<Vec<u8>> {
     let mut spans = vec![Span::default(); MAX_SPANS];
     let mut count = 0;
@@ -177,5 +205,34 @@ fn arranges_discords_own_menu_rows() {
     let emptied = rewritten(&batch).expect("hides a whole section");
     assert_eq!(children_written(&emptied, GROUP), Some(vec![COPY, REPLY]));
 
+    set_native_arrangement(Vec::new(), Vec::new());
+    keeps_a_divided_group_square_inside();
+}
+
+fn keeps_a_divided_group_square_inside() {
+    let batch = divided_batch();
+    set_native_arrangement(vec![b"forward".to_vec(), b"reply".to_vec()], Vec::new());
+    let reordered = rewritten(&batch).expect("reorders rows with dividers between them");
+    assert_eq!(
+        children_written(&reordered, GROUP),
+        Some(vec![
+            COPY,
+            DIVIDERS[0],
+            PIN,
+            SEPARATOR,
+            REPLY,
+            DIVIDERS[1],
+            DELETE
+        ])
+    );
+
+    for row in [COPY, PIN, REPLY, DELETE] {
+        assert!(!updated(&reordered, row), "row {row} keeps its corners");
+    }
+
+    set_native_arrangement(vec![b"forward".to_vec(), b"edit".to_vec()], Vec::new());
+    let first = rewritten(&batch).expect("moves a row to the top of the group");
+    assert!(updated(&first, PIN) && updated(&first, COPY));
+    assert!(!updated(&first, REPLY) && !updated(&first, DELETE));
     set_native_arrangement(Vec::new(), Vec::new());
 }

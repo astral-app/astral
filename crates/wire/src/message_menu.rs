@@ -740,14 +740,34 @@ fn slot_corners(first: Corners, last: Corners, index: usize, count: usize) -> Co
     Corners([top[0], top[1], bottom[2], bottom[3]])
 }
 
-fn sections(batch: &Batch, children: &[i32]) -> Vec<Vec<i32>> {
+fn group_breaks(batch: &Batch, children: &[i32]) -> Vec<i32> {
+    let rounded = |row: Option<&i32>, corners: [usize; 2]| {
+        row.is_some_and(|row| {
+            let radii = corners_of(batch, *row).0;
+            corners.iter().any(|corner| radii[*corner] > 0.0)
+        })
+    };
+    let is_row = |id: &&i32| native_action(batch, **id).is_some();
+
+    children
+        .iter()
+        .enumerate()
+        .filter(|(index, id)| {
+            is_separator(batch, **id)
+                && rounded(children[..*index].iter().rev().find(is_row), [2, 3])
+                && rounded(children[index + 1..].iter().find(is_row), [0, 1])
+        })
+        .map(|(_, id)| *id)
+        .collect()
+}
+
+fn sections(batch: &Batch, children: &[i32], breaks: &[i32]) -> Vec<Vec<i32>> {
     let mut found: Vec<Vec<i32>> = vec![Vec::new()];
 
     for &id in children {
         if native_action(batch, id).is_some() {
             found.last_mut().unwrap_or(&mut Vec::new()).push(id);
-        } else if is_separator(batch, id) && found.last().is_some_and(|section| !section.is_empty())
-        {
+        } else if breaks.contains(&id) && found.last().is_some_and(|section| !section.is_empty()) {
             found.push(Vec::new());
         }
     }
@@ -760,7 +780,7 @@ fn is_separator(batch: &Batch, id: i32) -> bool {
     batch.identifier(id).is_none_or(<[u8]>::is_empty) && batch.creation(id).is_some()
 }
 
-fn without_hidden(batch: &Batch, children: &[i32], hidden: &[Vec<u8>]) -> Vec<i32> {
+fn without_hidden(batch: &Batch, children: &[i32], hidden: &[Vec<u8>], breaks: &[i32]) -> Vec<i32> {
     let visible = children.iter().copied().filter(|&id| {
         native_action(batch, id).is_none_or(|action| !hidden.iter().any(|name| name == action))
     });
@@ -770,6 +790,12 @@ fn without_hidden(batch: &Batch, children: &[i32], hidden: &[Vec<u8>]) -> Vec<i3
         let follows_separator = kept.last().is_none_or(|last| is_separator(batch, *last));
 
         if is_separator(batch, id) && follows_separator {
+            if breaks.contains(&id)
+                && let Some(last) = kept.last_mut()
+            {
+                *last = id;
+            }
+
             continue;
         }
 
@@ -792,7 +818,8 @@ fn arranged_group(out: &mut Out, batch: &Batch, children: &[i32]) -> Option<Vec<
         return None;
     }
 
-    let mut kept = without_hidden(batch, children, &arrangement.hidden);
+    let breaks = group_breaks(batch, children);
+    let mut kept = without_hidden(batch, children, &arrangement.hidden, &breaks);
     let rank = |id: i32| {
         let action = native_action(batch, id)?;
         arrangement.order.iter().position(|name| name == action)
@@ -811,13 +838,13 @@ fn arranged_group(out: &mut Out, batch: &Batch, children: &[i32]) -> Option<Vec<
         return None;
     }
 
-    let Some(template) = sections(batch, children).into_iter().next() else {
+    let Some(template) = sections(batch, children, &breaks).into_iter().next() else {
         return Some(kept);
     };
     let first = corners_of(batch, template[0]);
     let last = corners_of(batch, template[template.len() - 1]);
 
-    for section in sections(batch, &kept) {
+    for section in sections(batch, &kept, &breaks) {
         for (index, row) in section.iter().enumerate() {
             let wanted = slot_corners(first, last, index, section.len());
 

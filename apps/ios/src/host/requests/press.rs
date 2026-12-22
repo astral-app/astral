@@ -11,6 +11,8 @@ use super::{
     application, class_getInstanceVariable, object_getIvar,
 };
 
+const MESSAGE_ACTIONS: &str = "Message Actions";
+
 fn is_kind(object: &AnyObject, class: &AnyClass) -> bool {
     let kind: Bool = unsafe { msg_send![object, isKindOfClass: class] };
 
@@ -89,6 +91,62 @@ fn hold_inserted(view: &AnyObject) -> bool {
     }
 
     false
+}
+
+fn custom_actions(view: &AnyObject) -> Vec<Retained<AnyObject>> {
+    let actions: Option<Retained<NSArray<AnyObject>>> =
+        unsafe { msg_send![view, accessibilityCustomActions] };
+
+    actions.map(|actions| actions.to_vec()).unwrap_or_default()
+}
+
+fn perform_custom_action(action: &AnyObject) -> bool {
+    let handler: Option<Retained<AnyObject>> = unsafe { msg_send![action, actionHandler] };
+
+    if let Some(handler) = handler {
+        let handler: &block2::Block<dyn Fn(*const AnyObject) -> Bool> =
+            unsafe { &*Retained::as_ptr(&handler).cast() };
+
+        return handler.call((core::ptr::from_ref(action),)).as_bool();
+    }
+
+    let target: Option<Retained<AnyObject>> = unsafe { msg_send![action, target] };
+    let selector: Option<Sel> = unsafe { msg_send![action, selector] };
+    let (Some(target), Some(selector)) = (target, selector) else {
+        return false;
+    };
+
+    let performed: Bool = unsafe {
+        let method: unsafe extern "C-unwind" fn(&AnyObject, Sel, &AnyObject) -> Bool =
+            core::mem::transmute(objc2::ffi::objc_msgSend as *const ());
+        method(&target, selector, action)
+    };
+
+    performed.as_bool()
+}
+
+fn descendants_with_actions(view: &AnyObject, found: &mut Vec<Retained<AnyObject>>) {
+    found.extend(custom_actions(view));
+
+    for child in subviews(view) {
+        descendants_with_actions(&child, found);
+    }
+}
+
+fn open_message_actions(view: &AnyObject) -> bool {
+    let Some(cell) = ancestor(view, class!(UICollectionViewCell)) else {
+        return false;
+    };
+    let mut actions = Vec::new();
+    descendants_with_actions(&cell, &mut actions);
+
+    actions
+        .into_iter()
+        .find(|action| {
+            let name: Option<Retained<NSString>> = unsafe { msg_send![&**action, name] };
+            name.is_some_and(|name| name.to_string() == MESSAGE_ACTIONS)
+        })
+        .is_some_and(|action| perform_custom_action(&action))
 }
 
 fn fire_hold_recognizer(view: &AnyObject) -> bool {
@@ -493,7 +551,7 @@ pub(super) fn tap_at(x: f64, y: f64, hold: bool) -> Option<serde_json::Value> {
     let (window, hit) = topmost_hit(x, y)?;
 
     if hold {
-        return (hold_inserted(&hit) || fire_hold_recognizer(&hit))
+        return (hold_inserted(&hit) || open_message_actions(&hit) || fire_hold_recognizer(&hit))
             .then(|| identify_at(x, y))
             .flatten();
     }
