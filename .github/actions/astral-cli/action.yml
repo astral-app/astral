@@ -23,8 +23,25 @@ runs:
         digest=$(git ls-files -s -- Cargo.toml Cargo.lock .cargo/config.toml rust-toolchain.toml version.txt keys vendor/pluto packages/sdk packages/addons/internal "${crates[@]}" | sha256sum | cut -c1-40)
         echo "key=astral-cli-$RUNNER_OS-$digest" >> "$GITHUB_OUTPUT"
 
+    - name: Use the homelab's own copy
+      id: local
+      if: runner.environment == 'self-hosted'
+      shell: bash
+      env:
+        KEY: ${{ steps.key.outputs.key }}
+      run: |
+        stored="${ASTRAL_CI_CACHE:-$HOME/.cache/astral-ci}/cli/$KEY/astral"
+        if [ -x "$stored" ]; then
+          mkdir -p "$RUNNER_TEMP/astral-cli"
+          cp "$stored" "$RUNNER_TEMP/astral-cli/astral"
+          echo "$RUNNER_TEMP/astral-cli" >> "$GITHUB_PATH"
+          echo "hit=true" >> "$GITHUB_OUTPUT"
+          echo "Using the homelab's astral CLI for $KEY"
+        fi
+
     - name: Restore the cached astral CLI
       id: cached
+      if: steps.local.outputs.hit != 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: .astral-cli
@@ -41,7 +58,7 @@ runs:
 
     - name: Download CI's astral CLI
       id: download
-      if: steps.cached.outputs.cache-hit != 'true'
+      if: steps.local.outputs.hit != 'true' && steps.cached.outputs.cache-hit != 'true'
       shell: bash
       env:
         TOKEN: ${{ inputs.token }}
@@ -81,7 +98,7 @@ runs:
 
     - name: Build the astral CLI
       id: build
-      if: steps.cached.outputs.cache-hit != 'true' && steps.download.outputs.found != 'true'
+      if: steps.local.outputs.hit != 'true' && steps.cached.outputs.cache-hit != 'true' && steps.download.outputs.found != 'true'
       shell: bash
       run: |
         "$(command -v mbx || command -v cargo)" build --quiet -p astral-tools
@@ -97,3 +114,15 @@ runs:
       with:
         path: .astral-cli
         key: ${{ steps.key.outputs.key }}
+
+    - name: Keep a copy on the homelab
+      if: runner.environment == 'self-hosted' && steps.local.outputs.hit != 'true'
+      shell: bash
+      env:
+        KEY: ${{ steps.key.outputs.key }}
+      run: |
+        root="${ASTRAL_CI_CACHE:-$HOME/.cache/astral-ci}/cli"
+        mkdir -p "$root/$KEY"
+        cp "$RUNNER_TEMP/astral-cli/astral" "$root/$KEY/astral.partial"
+        mv "$root/$KEY/astral.partial" "$root/$KEY/astral"
+        find "$root" -mindepth 1 -maxdepth 1 -type d -mtime +14 -exec rm -rf {} +
