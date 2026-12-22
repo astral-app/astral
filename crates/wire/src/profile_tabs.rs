@@ -106,15 +106,11 @@ fn with_state<T>(work: impl FnOnce(&mut State) -> T) -> T {
 pub fn set_registered(registered: Vec<Registered>) {
     with_state(|state| {
         let same = state.registered.len() == registered.len()
-            && state
-                .registered
-                .iter()
-                .zip(&registered)
-                .all(|(old, new)| {
-                    old.identifier == new.identifier
-                        && old.label == new.label
-                        && old.footer == new.footer
-                });
+            && state.registered.iter().zip(&registered).all(|(old, new)| {
+                old.identifier == new.identifier
+                    && old.label == new.label
+                    && old.footer == new.footer
+            });
 
         if same {
             return;
@@ -721,9 +717,10 @@ fn rewrite(state: &mut State, batch: &Batch, writer: &mut Writer) {
         })
         .filter(|span| {
             !state.profiles.iter().any(|profile| {
-                profile.own.iter().any(|own| {
-                    own.tab == span.id || own.page == span.id || own.footer == span.id
-                })
+                profile
+                    .own
+                    .iter()
+                    .any(|own| own.tab == span.id || own.page == span.id || own.footer == span.id)
             })
         })
         .map(|span| span.id)
@@ -827,7 +824,9 @@ fn rewrite(state: &mut State, batch: &Batch, writer: &mut Writer) {
                         .filter(|id| !injected(batch, *id, FOOTER_PREFIX, &properties))
                         .collect();
                     let children = scroll_children(profile);
-                    writer.begin().put_children(profile.scroll_parent, &children);
+                    writer
+                        .begin()
+                        .put_children(profile.scroll_parent, &children);
                 }
                 Some(Op::Update) => reassert |= note_update(profile, data, span, &properties),
                 _ => {}

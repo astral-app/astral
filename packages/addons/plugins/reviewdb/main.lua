@@ -838,9 +838,9 @@ end
 
 local fn tab_action(state, kind, review_id)
 	state.action_count += 1
-	local token = $"{state.key}.{kind}.{state.action_count}"
-	state.actions[token] = { kind = kind, review = review_id }
-	return token
+	local action = $"{state.key}.{kind}.{state.action_count}"
+	state.actions[action] = { kind = kind, review = review_id }
+	return action
 end
 
 local fn tab_background()
@@ -1061,7 +1061,7 @@ local fn has_own_review(users)
 end
 
 local fn tab_composer(state)
-	local submit = $"{state.key}.submit.0"
+	local submit_action = $"{state.key}.submit.0"
 	if not token() then
 		return { tab_button(t("SIGN_IN_TO_REVIEW"), $"{state.key}.signin.0") }
 	end
@@ -1078,7 +1078,7 @@ local fn tab_composer(state)
 		{
 			type = astral.InsertNodeType.Input,
 			placeholder = has_own and t("UPDATE_PLACEHOLDER", { name = name }) or t("REVIEW_PLACEHOLDER", { name = name }),
-			action = submit,
+			action = submit_action,
 			fill = true,
 			size = 15,
 			color = "text",
@@ -1093,7 +1093,7 @@ local fn tab_composer(state)
 			height = 44,
 			padding = { 14, 0, 14, 0 },
 			margin = { 8, 0, 0, 0 },
-			action = submit,
+			action = submit_action,
 		}),
 	}, { margin = { 0, 8, 0, 0 } })
 	return children

@@ -33,7 +33,10 @@ fn bytes_of(out: Out) -> Vec<u8> {
 fn action(out: &mut Out, id: i32, name: &[u8], radius: [i64; 4]) {
     let properties = current();
     out.create(id, b"view", 5);
-    out.prop_string(properties.accessibility_id, &[b"message.actions.".as_slice(), name].concat());
+    out.prop_string(
+        properties.accessibility_id,
+        &[b"message.actions.".as_slice(), name].concat(),
+    );
     out.prop_long(properties.radius_top_left, radius[0]);
     out.prop_long(properties.radius_top_right, radius[1]);
     out.prop_long(properties.radius_bottom_left, radius[2]);
@@ -121,7 +124,9 @@ fn updated(bytes: &[u8], id: i32) -> bool {
         0
     );
 
-    spans[..count].iter().any(|span| span.op == 2 && span.id == id)
+    spans[..count]
+        .iter()
+        .any(|span| span.op == 2 && span.id == id)
 }
 
 #[test]
@@ -130,7 +135,10 @@ fn arranges_discords_own_menu_rows() {
     let batch = menu_batch();
 
     set_native_arrangement(Vec::new(), Vec::new());
-    assert!(rewritten(&batch).is_none(), "leaves the menu alone without an arrangement");
+    assert!(
+        rewritten(&batch).is_none(),
+        "leaves the menu alone without an arrangement"
+    );
 
     let seen: Vec<(String, String)> = seen_native_rows()
         .into_iter()
@@ -160,7 +168,10 @@ fn arranges_discords_own_menu_rows() {
         children_written(&hidden, GROUP),
         Some(vec![COPY, REPLY, SEPARATOR, DELETE])
     );
-    assert!(updated(&hidden, DELETE), "a lone row is rounded on every corner");
+    assert!(
+        updated(&hidden, DELETE),
+        "a lone row is rounded on every corner"
+    );
 
     set_native_arrangement(Vec::new(), vec![b"pin".to_vec(), b"delete".to_vec()]);
     let emptied = rewritten(&batch).expect("hides a whole section");

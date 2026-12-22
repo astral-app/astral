@@ -712,7 +712,8 @@ fn corners_of(batch: &Batch, row: i32) -> Corners {
     };
 
     let uniform = number_at(data, creation, properties.radius).map_or(0.0, |radius| radius as f64);
-    let corner = |property: u16| number_at(data, creation, property).map_or(uniform, |radius| radius as f64);
+    let corner =
+        |property: u16| number_at(data, creation, property).map_or(uniform, |radius| radius as f64);
 
     Corners([
         corner(properties.radius_top_left),
@@ -745,7 +746,8 @@ fn sections(batch: &Batch, children: &[i32]) -> Vec<Vec<i32>> {
     for &id in children {
         if native_action(batch, id).is_some() {
             found.last_mut().unwrap_or(&mut Vec::new()).push(id);
-        } else if is_separator(batch, id) && found.last().is_some_and(|section| !section.is_empty()) {
+        } else if is_separator(batch, id) && found.last().is_some_and(|section| !section.is_empty())
+        {
             found.push(Vec::new());
         }
     }
@@ -795,7 +797,9 @@ fn arranged_group(out: &mut Out, batch: &Batch, children: &[i32]) -> Option<Vec<
         let action = native_action(batch, id)?;
         arrangement.order.iter().position(|name| name == action)
     };
-    let ranked_slots: Vec<usize> = (0..kept.len()).filter(|index| rank(kept[*index]).is_some()).collect();
+    let ranked_slots: Vec<usize> = (0..kept.len())
+        .filter(|index| rank(kept[*index]).is_some())
+        .collect();
     let mut ranked: Vec<i32> = ranked_slots.iter().map(|index| kept[*index]).collect();
     ranked.sort_by_key(|id| rank(*id));
 
@@ -1358,7 +1362,6 @@ pub unsafe extern "C" fn wire_message_menu(
             .map_or_else(|| batch.children(parent), |(_, children)| children.clone())
     };
     let group_children = children_of(group);
-
 
     let (lower, entries) = match delete {
         Some(_) => (lower, entries),

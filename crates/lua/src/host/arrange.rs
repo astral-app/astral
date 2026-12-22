@@ -91,12 +91,18 @@ pub fn sync_stock_menu() {
     let places = places();
     let order = order(MESSAGE_MENU)
         .into_iter()
-        .filter_map(|id| id.strip_prefix(STOCK_PREFIX).map(|action| action.as_bytes().to_vec()))
+        .filter_map(|id| {
+            id.strip_prefix(STOCK_PREFIX)
+                .map(|action| action.as_bytes().to_vec())
+        })
         .collect();
     let hidden = places
         .iter()
         .filter(|(_, place)| place.as_str() == Some(PLACE_HIDDEN))
-        .filter_map(|(id, _)| id.strip_prefix(STOCK_PREFIX).map(|action| action.as_bytes().to_vec()))
+        .filter_map(|(id, _)| {
+            id.strip_prefix(STOCK_PREFIX)
+                .map(|action| action.as_bytes().to_vec())
+        })
         .collect();
 
     crate::wire::message_menu::set_native_arrangement(order, hidden);

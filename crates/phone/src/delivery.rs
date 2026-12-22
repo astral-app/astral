@@ -25,7 +25,9 @@ fn collect_pictures(value: &Value, found: &mut BTreeSet<String>) {
             }
         }
         Value::Array(items) => items.iter().for_each(|item| collect_pictures(item, found)),
-        Value::Object(fields) => fields.values().for_each(|field| collect_pictures(field, found)),
+        Value::Object(fields) => fields
+            .values()
+            .for_each(|field| collect_pictures(field, found)),
         _ => {}
     }
 }
