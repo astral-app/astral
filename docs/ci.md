@@ -26,6 +26,8 @@ Every mbx step in `ci.yml` keys its GitHub objects cache with `.github/actions/d
 
 The homelab runs one job at a time, so only `cli` and `rust-build` ask for it, one after the other; everything else in CI, and every small workflow, runs on GitHub. There `rust-build` compiles, runs all Rust tests and the phone comparison in one job and uploads nothing. On a GitHub runner it archives the tests instead and the `rust` shards run them.
 
+The picker (`runners.yml`) waits for a busy homelab, up to 8 minutes for `cli` and 12 for `rust-build`, because a warm homelab build takes about 2 minutes and a cold one on GitHub took 17. The runner disappears for a moment between jobs, so the picker looks four times before it gives up, and it logs what it saw.
+
 ## Android native library
 
 `android-core` builds the native library for `arm64-v8a` only and uploads `astral-native-android-arm64-v8a`; `android-module` packages it with `--abi arm64-v8a`. GitHub never builds x86_64; `astral android-core --abi x86_64` still builds it locally.

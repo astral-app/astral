@@ -488,6 +488,7 @@ jobs:
       actions: read
     with:
       job-name: Build the astral CLI
+      wait-seconds: 480
     secrets:
       RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
 
