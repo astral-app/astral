@@ -753,7 +753,7 @@ jobs:
             exit 0
           fi
           mutation_status=0
-          cargo mutants -p astral-core -p astral-lua --test-package astral-core --test-tool nextest --in-place --in-diff changes.diff --timeout 300 --jobs 1 -- --test core || mutation_status=$?
+          cargo mutants -p astral-core -p astral-lua --test-package astral-core --test-tool nextest --in-place --in-diff changes.diff --timeout 300 -- --test core || mutation_status=$?
           {
             echo "Mutation command exit status: $mutation_status"
             echo "### Mutants that survived on changed lines"
