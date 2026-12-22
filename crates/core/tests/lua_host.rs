@@ -311,6 +311,13 @@ fn network_requests(work: &Path) {
     assert_eq!(
         eval(
             "astral.network-test",
+            "local assets = pcall(astral.discord.request, { path = '/oauth2/applications/1234/assets' }, function() end) local token = pcall(astral.discord.request, { method = 'POST', path = '/oauth2/applications/1234/assets' }, function() end) local other = pcall(astral.discord.request, { path = '/oauth2/tokens' }, function() end) return tostring(assets) .. tostring(token) .. tostring(other)"
+        ),
+        "truefalsefalse"
+    );
+    assert_eq!(
+        eval(
+            "astral.network-test",
             "return tostring(astral.supports('time.idle')) .. tostring(astral.supports('astral.time.nope')) .. tostring(astral.supports('Event.MessageCreate')) .. tostring(astral.supports('Event.Nope')) .. tostring(astral.supports('discord.request')) .. tostring(astral.platform_supports)"
         ),
         "truefalsetruefalsetruenil"

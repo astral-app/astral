@@ -3728,9 +3728,19 @@ fn shielded_discord_request(method: &str, options: &Value) -> bool {
         Some(body) => body.to_string(),
     };
 
-    let route = path.split('?').next().unwrap_or(path);
+    let route = crate::host::http::api_path(path.split('?').next().unwrap_or(path));
 
-    route != AUTHORIZE_ROUTE && crate::host::http::shielded(method, path, body.as_bytes())
+    route != AUTHORIZE_ROUTE
+        && !public_application_assets(method, route)
+        && crate::host::http::shielded(method, path, body.as_bytes())
+}
+
+fn public_application_assets(method: &str, route: &str) -> bool {
+    method.eq_ignore_ascii_case("GET")
+        && route
+            .strip_prefix("/oauth2/applications/")
+            .and_then(|rest| rest.strip_suffix("/assets"))
+            .is_some_and(|id| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit()))
 }
 
 fn discord_request_options(mut options: Value) -> Result<Value, &'static str> {
