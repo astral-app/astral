@@ -20,6 +20,7 @@ import {
 	SidebarIcon,
 	TocIcon,
 	TerminalIcon,
+	UsersIcon,
 	WandIcon,
 } from '~/ui/icons';
 import { Segmented } from '~/ui';
@@ -44,6 +45,7 @@ import { ThemeBuilder } from './builders/theme-builder';
 import { PhonePopout, createPopout } from './popout';
 import { MatrixDialog } from './matrix-dialog';
 import { PairDialog } from './publish/pair-dialog';
+import { CoEditDialog } from './co-edit/co-edit-dialog';
 import { PhoneLinkDialog } from './phone-link-dialog';
 import { Workspace } from './workspace/workspace';
 import { addonActions, projectActions, startActions, type ProjectHost } from './projects/actions';
@@ -88,6 +90,7 @@ export function StudioApp() {
 	const [historyOpen, setHistoryOpen] = createSignal(false);
 	const [publishOpen, setPublishOpen] = createSignal(takeReturnedToken());
 	const [pairOpen, setPairOpen] = createSignal(false);
+	const [coEditOpen, setCoEditOpen] = createSignal(false);
 	const [phoneLink, setPhoneLink] = createSignal<string | undefined>();
 	const [matrixOpen, setMatrixOpen] = createSignal(false);
 	const [syncOpen, setSyncOpen] = createSignal(false);
@@ -406,6 +409,13 @@ export function StudioApp() {
 				group: 'Phone',
 				icon: PhoneIcon,
 				run: () => setPairOpen(true),
+			},
+			{
+				id: 'co-edit',
+				label: 'Edit together…',
+				group: 'Code',
+				icon: UsersIcon,
+				run: () => setCoEditOpen(true),
 			},
 			plugin && {
 				id: 'discord-assets',
@@ -793,6 +803,7 @@ export function StudioApp() {
 			/>
 			<SyncDialog open={syncOpen()} onOpenChange={setSyncOpen} workspace={workspace} />
 			<PairDialog open={pairOpen()} onOpenChange={setPairOpen} session={session} />
+			<CoEditDialog open={coEditOpen()} onOpenChange={setCoEditOpen} session={session} />
 			<PhoneLinkDialog
 				link={phoneLink()}
 				onOpenChange={(open) => !open && setPhoneLink(undefined)}

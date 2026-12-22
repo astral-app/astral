@@ -37,6 +37,8 @@ import { appendPluginLines, type DeviceLogEntry, type PhoneLine } from './device
 import { DevStream } from './dev-stream';
 import { openLogStream } from './log-stream';
 import { PhoneChannel } from './phone-channel';
+import { hostCoEdit, joinCoEdit } from './co-edit/peer';
+import { startCoEdit, type CoEditing } from './co-edit/sync';
 import { MIRROR_LABEL, PhoneMirror } from './phone-mirror';
 
 const LIVE_DELAY_MS = 350;
@@ -104,6 +106,7 @@ export function fetchText(path: string): Promise<string> {
 /** The plugin being written: its source, what the linter finds in it, and the phone that runs it. */
 export class Session {
 	#source = cell('');
+	#coEditing = cell<CoEditing | undefined>(undefined);
 	#warnings = cell<string[]>([]);
 	#problems = cell<Problem[]>([]);
 	#accessibility: Problem[] = [];
@@ -164,7 +167,55 @@ export class Session {
 	}
 	set source(value: string) {
 		this.#source.set(value);
+		this.#coEditing.get()?.changed(value);
 		this.scheduleHotReload();
+	}
+	/** True while another studio edits this addon's source live with this one. */
+	get coEditing() {
+		return this.#coEditing.get() !== undefined;
+	}
+
+	/**
+	 * Lets another studio edit this addon's source live, through a code it types in.
+	 * @param shown Called with the code while the page waits for the other studio.
+	 */
+	async hostCoEdit(shown: (code: string) => void) {
+		await this.beginCoEdit(await hostCoEdit(shown), true);
+	}
+
+	/**
+	 * Edits another studio's addon source live with it.
+	 * @param code The code that studio shows.
+	 */
+	async joinCoEdit(code: string) {
+		await this.beginCoEdit(await joinCoEdit(code), false);
+	}
+
+	/** Ends live co-editing; both studios keep the source as it stands. */
+	stopCoEdit() {
+		this.#coEditing.get()?.stop();
+	}
+
+	private async beginCoEdit(channel: RTCDataChannel, host: boolean) {
+		this.stopCoEdit();
+
+		const session = await startCoEdit(channel, {
+			host,
+			source: () => this.#source.get(),
+			apply: (text) => {
+				this.#source.set(text);
+				this.scheduleHotReload();
+			},
+			ended: () => {
+				if (this.#coEditing.get() === session) {
+					this.#coEditing.set(undefined);
+					this.deviceNotice = 'Co-editing ended.';
+				}
+			},
+		});
+
+		this.#coEditing.set(session);
+		this.deviceNotice = 'Editing live with another studio.';
 	}
 	get hotReloading() {
 		return this.#hotReload.get() !== undefined;
