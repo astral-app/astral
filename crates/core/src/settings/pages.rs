@@ -25,6 +25,7 @@ const CATALOG_REFRESH_SECONDS: i64 = 6 * 60 * 60;
 pub mod addon_install;
 pub mod console;
 mod empty;
+mod everywhere;
 mod options;
 mod permissions;
 mod setup_share;
@@ -1046,17 +1047,20 @@ fn built_in_rows(plugin: &Value) -> Vec<Row> {
     let identifier = string(plugin, "id");
     setting_entries(plugin)
         .iter()
-        .map(|(entry, text_setting)| {
-            let mut result = if !text_setting && !array(entry, "options").is_empty() {
-                searchable_choice_row(entry)
-            } else {
-                setting_row(entry, *text_setting)
-            };
-
-            result.key = format!("{BUILT_IN_ROW}{identifier}/{}", result.key);
-            result
-        })
+        .map(|(entry, text_setting)| placed_row(&identifier, entry, *text_setting))
         .collect()
+}
+
+#[optimize(size)]
+fn placed_row(identifier: &str, entry: &Value, text_setting: bool) -> Row {
+    let mut result = if !text_setting && !array(entry, "options").is_empty() {
+        searchable_choice_row(entry)
+    } else {
+        setting_row(entry, text_setting)
+    };
+
+    result.key = format!("{BUILT_IN_ROW}{identifier}/{}", result.key);
+    result
 }
 
 /// Internal plugins a page in pages.toml already places with a `built-in:<id>` row insert.
@@ -3526,6 +3530,7 @@ pub fn model(route: &str) -> Page {
     }
 
     match route {
+        everywhere::ROUTE => everywhere::model(),
         "design" => design_page(),
         "marketplace" => marketplace_page(),
         "updates" => declared_page("updates", context),
@@ -3592,6 +3597,14 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
 
     if route == super::theme_editor_page::ROUTE {
         return super::theme_editor_page::action(key, &changed);
+    }
+
+    if key == everywhere::ROUTE {
+        return Some(everywhere::ROUTE.into());
+    }
+
+    if let Some(destination) = everywhere::destination(key) {
+        return Some(destination);
     }
 
     if let Some(destination) = built_in_action(key, &changed) {

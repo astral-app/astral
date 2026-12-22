@@ -1,0 +1,257 @@
+use serde_json::Value;
+
+use astral_search_rank::{Entry, contains_query, rank_scored, word_score};
+
+use super::{
+    BUILT_IN_ROW, PLUGIN_ROUTE, PLUGIN_SETTINGS_ROUTE, ROW_INFO, ROW_LINK, array, category,
+    declared_page, flag, has_plugin_settings, mana_asset, pack_state, page, placed_row,
+    plugin_enabled, plugin_icon, plugins, query, row, search_toolbar, section, setting_entries,
+    string,
+};
+use crate::settings::model::{Page, Row};
+use crate::support::translations::tr;
+
+pub const ROUTE: &str = "search";
+const SEARCH: &str = "everywhere";
+const OPEN: &str = "open:";
+const SHOWN_PER_SECTION: usize = 8;
+const DECLARED_ROUTES: [&str; 2] = ["general", "updates"];
+const PACKS: [(&str, &str, &str); 5] = [
+    ("themes", "ASTRAL_THEMES", "PaintPaletteIcon"),
+    ("icon_packs", "ASTRAL_ICON_PACKS", "ImageIcon"),
+    ("emoji_packs", "ASTRAL_EMOJI_PACKS", "ReactionIcon"),
+    ("font_packs", "ASTRAL_FONTS", "LettersIcon"),
+    ("sound_packs", "ASTRAL_SOUNDS", "MusicIcon"),
+];
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Group {
+    Pages,
+    Addons,
+    Settings,
+}
+
+impl Group {
+    const ALL: [Self; 3] = [Self::Pages, Self::Addons, Self::Settings];
+
+    fn title(self) -> &'static str {
+        match self {
+            Self::Pages => "ASTRAL_PAGES",
+            Self::Addons => "ASTRAL_ADDONS",
+            Self::Settings => "ASTRAL_SETTINGS",
+        }
+    }
+}
+
+struct Candidate {
+    group: Group,
+    name: String,
+    id: String,
+    description: String,
+    build: Box<dyn Fn() -> Row>,
+}
+
+#[optimize(size)]
+fn opening(route: &str, title: &str, icon: &str, subtitle: &str) -> Row {
+    row(&format!("{OPEN}{route}"), title, icon, ROW_LINK).subtitle(subtitle.to_owned())
+}
+
+#[optimize(size)]
+fn page_candidates() -> Vec<Candidate> {
+    array(&category(), "rows")
+        .into_iter()
+        .map(|entry| {
+            let name = string(&entry, "title");
+
+            Candidate {
+                group: Group::Pages,
+                id: string(&entry, "key"),
+                description: String::new(),
+                build: Box::new({
+                    let name = name.clone();
+                    move || opening(&string(&entry, "key"), &name, &string(&entry, "icon"), "")
+                }),
+                name,
+            }
+        })
+        .collect()
+}
+
+#[optimize(size)]
+fn declared_candidates() -> Vec<Candidate> {
+    DECLARED_ROUTES
+        .iter()
+        .flat_map(|route| declared_page(route, super::context()).sections)
+        .flat_map(|section| section.rows)
+        .filter(|row| row.kind != ROW_INFO && !row.key.contains(BUILT_IN_ROW))
+        .map(|row| Candidate {
+            group: Group::Settings,
+            name: row.title.clone(),
+            id: row.key.clone(),
+            description: row.subtitle.clone(),
+            build: Box::new(move || row.clone()),
+        })
+        .collect()
+}
+
+#[optimize(size)]
+fn addon_candidates(installed: &[Value]) -> Vec<Candidate> {
+    let plugins = installed
+        .iter()
+        .filter(|plugin| !flag(plugin, "internal"))
+        .cloned()
+        .map(|plugin| Candidate {
+            group: Group::Addons,
+            name: string(&plugin, "name"),
+            id: string(&plugin, "id"),
+            description: string(&plugin, "description"),
+            build: Box::new(move || {
+                let route = if plugin_enabled(&plugin) && has_plugin_settings(&plugin) {
+                    PLUGIN_SETTINGS_ROUTE
+                } else {
+                    PLUGIN_ROUTE
+                };
+
+                opening(
+                    &format!("{route}{}", string(&plugin, "id")),
+                    &string(&plugin, "name"),
+                    &plugin_icon(&plugin),
+                    &string(&plugin, "description"),
+                )
+            }),
+        });
+    let state = pack_state();
+    let packs = PACKS.iter().flat_map(|(kind, title, icon)| {
+        array(&state, kind).into_iter().map(move |pack| {
+            let name = string(&pack, "name");
+
+            Candidate {
+                group: Group::Addons,
+                id: string(&pack, "id"),
+                description: tr(title).to_owned(),
+                build: Box::new({
+                    let name = name.clone();
+                    move || opening("design", &name, &mana_asset(icon), tr(title))
+                }),
+                name,
+            }
+        })
+    });
+
+    plugins.chain(packs).collect()
+}
+
+#[optimize(size)]
+fn setting_candidates(installed: &[Value]) -> Vec<Candidate> {
+    installed
+        .iter()
+        .filter(|plugin| plugin_enabled(plugin))
+        .flat_map(|plugin| {
+            let identifier = string(plugin, "id");
+            let owner = string(plugin, "name");
+
+            setting_entries(plugin)
+                .into_iter()
+                .filter(|(entry, _)| string(entry, "notice").is_empty())
+                .map(move |(entry, text)| {
+                    let identifier = identifier.clone();
+                    let owner = owner.clone();
+
+                    Candidate {
+                        group: Group::Settings,
+                        name: string(&entry, "title"),
+                        id: String::new(),
+                        description: format!("{} {owner}", string(&entry, "subtitle")),
+                        build: Box::new(move || {
+                            placed_row(&identifier, &entry, text).subtitle(owner.clone())
+                        }),
+                    }
+                })
+        })
+        .collect()
+}
+
+#[optimize(size)]
+fn candidates() -> Vec<Candidate> {
+    let installed = plugins();
+    let mut found = page_candidates();
+    found.extend(addon_candidates(&installed));
+    found.extend(setting_candidates(&installed));
+    found.extend(declared_candidates());
+    found
+}
+
+#[optimize(size)]
+fn ranked(query: &str, all: &[Candidate]) -> Vec<usize> {
+    let needle = query.trim().to_lowercase();
+    let entries: Vec<Entry> = all
+        .iter()
+        .map(|candidate| Entry {
+            name: &candidate.name,
+            id: &candidate.id,
+            description: &candidate.description,
+            authors: "",
+            popularity: 0.0,
+        })
+        .collect();
+    let mut order: Vec<usize> = rank_scored(query, &entries, &|_| 0.0)
+        .into_iter()
+        .filter(|index| {
+            let entry = &entries[*index];
+            contains_query(query, entry) || word_score(query, entry) >= 1.0
+        })
+        .collect();
+    order.sort_by_key(|index| {
+        let name = entries[*index].name.to_lowercase();
+
+        match (name.starts_with(&needle), name.contains(&needle)) {
+            (true, _) => 0,
+            (false, true) => 1,
+            _ => 2,
+        }
+    });
+    order
+}
+
+#[optimize(size)]
+pub fn model() -> Page {
+    let query = query(SEARCH);
+    let all = if query.trim().is_empty() {
+        page_candidates()
+    } else {
+        candidates()
+    };
+    let order = ranked(&query, &all);
+    let sections = Group::ALL
+        .iter()
+        .filter_map(|group| {
+            let rows: Vec<Row> = order
+                .iter()
+                .map(|index| &all[*index])
+                .filter(|candidate| candidate.group == *group)
+                .take(SHOWN_PER_SECTION)
+                .map(|candidate| (candidate.build)())
+                .collect();
+
+            (!rows.is_empty()).then(|| section(tr(group.title()), rows))
+        })
+        .collect::<Vec<_>>();
+    let nothing = sections.is_empty();
+    let mut found = page(tr("ASTRAL_SEARCH"), sections);
+    found.toolbar = Some(search_toolbar(
+        SEARCH,
+        "ASTRAL_SEARCH_EVERYWHERE",
+        Vec::new(),
+    ));
+
+    if nothing {
+        found.empty = Some(super::empty::no_results());
+    }
+
+    found
+}
+
+#[optimize(size)]
+pub fn destination(key: &str) -> Option<String> {
+    key.strip_prefix(OPEN).map(str::to_owned)
+}
