@@ -115,6 +115,22 @@ crate = "rand_core@0.9.5"
 reason = "older copy pulled by str0m's sctp-proto (studio WebRTC)"
 
 [[bans.skip]]
+crate = "bit-set@0.8.0"
+reason = "older copy pulled by syntect's fancy-regex"
+
+[[bans.skip]]
+crate = "bit-vec@0.8.0"
+reason = "older copy pulled by syntect's fancy-regex through bit-set 0.8"
+
+[[bans.skip]]
+crate = "libloading@0.8.9"
+reason = "older copy pulled by wgpu-hal and ash (astral render --gpu)"
+
+[[bans.skip]]
+crate = "rustc-hash@1.1.0"
+reason = "older copy pulled by naga (astral render --gpu)"
+
+[[bans.skip]]
 crate = "nom@7.1.3"
 reason = "older copy pulled by wtransport's x509-parser through asn1-rs 0.7"
 

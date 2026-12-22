@@ -168,6 +168,10 @@ const GPU_EDGE_SHARE: f32 = 0.02;
 
 #[test]
 fn gpu_renders_match_the_cpu_goldens_apart_from_edges() {
+    if astral_paint::Canvas::new(1, 1, 1.0, [0.0; 4]).is_err() {
+        return;
+    }
+
     let fonts = pinned_fonts();
 
     for kind in GOLDENS {

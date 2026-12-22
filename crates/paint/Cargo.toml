@@ -7,6 +7,9 @@ publish = false
 [features]
 gpu = ["dep:wgpu", "dep:pollster", "dep:bytemuck"]
 
+[dependencies]
+workspace-hack = { version = "0.1", path = "../workspace-hack" }
+
 [dependencies.wgpu]
 version = "31"
 default-features = false
@@ -20,3 +23,6 @@ optional = true
 [dependencies.bytemuck]
 version = "1"
 optional = true
+
+[package.metadata.cargo-machete]
+ignored = ["workspace-hack"]
