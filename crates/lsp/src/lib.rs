@@ -392,6 +392,12 @@ pub struct Server {
     version: &'static str,
 }
 
+#[cfg(target_arch = "wasm32")]
+fn sdk_file(_: &str) -> Option<PathBuf> {
+    None
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn sdk_file(version: &str) -> Option<PathBuf> {
     static FILE: OnceLock<Option<PathBuf>> = OnceLock::new();
 

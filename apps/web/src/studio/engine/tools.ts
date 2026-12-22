@@ -1,3 +1,5 @@
+import type { JsonValue } from '~/json';
+
 import { engine, takePrinted } from './engine';
 
 export type Severity = 'error' | 'warning' | 'info';
@@ -387,4 +389,21 @@ export function catalogWithAddon(change: {
 	base: string;
 }): string {
 	return engine.tool('catalog_with_addon', JSON.stringify(change));
+}
+
+export type LspMessage = {
+	jsonrpc: '2.0';
+	id?: number;
+	method?: string;
+	params?: JsonValue;
+	result?: JsonValue;
+};
+
+/**
+ * Sends one message to astral's language server, which runs in the studio's wasm.
+ * @param message A JSON-RPC request or notification, as an editor would send over stdio.
+ * @returns The replies and notifications the server wrote back, in order.
+ */
+export function languageServer(message: LspMessage): LspMessage[] {
+	return engine.tool<LspMessage[]>('language_server', JSON.stringify(message));
 }

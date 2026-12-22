@@ -55,6 +55,7 @@ import { KEYS } from '~/studio/keys';
 
 import { EditorMenu } from './context-menu';
 import { intellisense } from './intellisense';
+import { languageServerFeatures } from './language-server';
 import { DECREASE_INDENT, INCREASE_INDENT, pluto } from './language';
 import { astralTheme } from './theme';
 
@@ -430,6 +431,7 @@ export function CodeEditor(props: CodeEditorProps) {
 			wrapping.of([]),
 			vimKeys.of([]),
 			...smarts.extensions,
+			...languageServerFeatures(),
 			keymap.of([
 				{ key: 'Alt-z', run: toggleWrap },
 				{ key: 'Mod-/', run: toggleComment },
