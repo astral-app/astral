@@ -251,7 +251,7 @@ assert(page.children[3].children[2].children[3].children[2].text == "3")
 footer = inserter.footer({ author_id = "42" })
 assert(footer.children[1].text == "Leave a review")
 local composer = footer.children[2].children
-assert(composer[1].type == "input" and composer[1].placeholder == "Review @friend")
+assert(composer[1].type == astral.InsertNodeType.Input and composer[1].placeholder == "Review @friend")
 assert(composer[1].action == composer[2].action and composer[2].children[1].text == "Submit review")
 
 presser({}, composer[1].action, "lovely person")

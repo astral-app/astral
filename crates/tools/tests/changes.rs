@@ -42,7 +42,7 @@ fn docs_change_skips_clippy() {
 #[test]
 fn workspace_files_widen_to_everything() {
     assert!(
-        affected_packages(&files(&["Cargo.lock"]))
+        affected_packages(&files(&["Cargo.toml"]))
             .expect("metadata")
             .is_none()
     );

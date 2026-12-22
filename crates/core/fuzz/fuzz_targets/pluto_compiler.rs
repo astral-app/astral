@@ -9,6 +9,21 @@ use libfuzzer_sys::fuzz_target;
 const CHUNK: &std::ffi::CStr = c"=fuzz";
 const INCLUDE: &[u8] = b"include";
 const ALIAS: &[u8] = b"alias";
+
+unsafe extern "C" fn collect(
+    _: *mut lua::LuaState,
+    chunk: *const c_void,
+    length: usize,
+    data: *mut c_void,
+) -> c_int {
+    if length > 0 {
+        let bytecode = unsafe { &mut *data.cast::<Vec<u8>>() };
+        bytecode.extend_from_slice(unsafe { std::slice::from_raw_parts(chunk.cast(), length) });
+    }
+
+    0
+}
+
 fn compile_with_c(source: &[u8]) -> Option<Vec<u8>> {
     let state = unsafe { lua::luaL_newstate() };
     if state.is_null() {
@@ -41,7 +56,11 @@ fuzz_target!(|source: &[u8]| {
     }
     let rust = astral_pluto::compile(&fn_keyword::desugar(source), "=fuzz");
     if let Ok(bytecode) = &rust {
-        assert_eq!(astral_pluto::verify(bytecode), Ok(()), "Rust output failed verification");
+        assert_eq!(
+            astral_pluto::verify(bytecode),
+            Ok(()),
+            "Rust output failed verification"
+        );
     }
     if contains(source, ALIAS) {
         return;
@@ -49,7 +68,11 @@ fuzz_target!(|source: &[u8]| {
     let Some(expected) = compile_with_c(source) else {
         return;
     };
-    assert_eq!(astral_pluto::verify(&expected), Ok(()), "C output failed verification");
+    assert_eq!(
+        astral_pluto::verify(&expected),
+        Ok(()),
+        "C output failed verification"
+    );
     match rust {
         Ok(actual) => assert!(actual == expected, "Rust and C bytecode differ"),
         Err(error) => panic!("C compiled what Rust rejected: {error}"),

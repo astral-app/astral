@@ -818,12 +818,12 @@ local fn tab_state(user_id, fresh)
 	end
 	state = {
 		target = user_id,
-		name = state and state.name,
+		name = state?.name,
 		reviews = {},
 		expanded = {},
 		actions = {},
 		action_count = 0,
-		key = state and state.key or #tab_keys + 1,
+		key = state?.key or #tab_keys + 1,
 		loaded_at = astral.time.now_ms(),
 	}
 	tab_keys[state.key] = user_id

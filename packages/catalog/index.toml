@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.36.0"
 published = "0.36.0"
-sequence = 30
+sequence = 32
 
 [compatibility]
 passive = []
@@ -166,8 +166,8 @@ permissions = [
 [[plugins]]
 id = "astral.reviewdb"
 name = "ReviewDB"
-version = "0.0.17"
-min_api_version = "0.2.0"
+version = "0.0.18"
+min_api_version = "0.10.0"
 description = "Leave reviews on other users' profiles and see what others think of you."
 icon = "StarIcon"
 permissions = [
