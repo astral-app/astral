@@ -58,6 +58,12 @@ jobs:
             mac-tools-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-
             mac-tools-
 
+      - uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718
+        with:
+          version: "1.31.0"
+          backend: ${{ runner.environment == 'self-hosted' && 'local' || 'github' }}
+          cache-key: mbx-mac-tools-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+
       - name: Fetch crates, retrying a stalled git clone
         env:
           CARGO_NET_GIT_FETCH_WITH_CLI: "true"
@@ -65,7 +71,7 @@ jobs:
           CARGO_HTTP_TIMEOUT: "120"
         run: |
           for attempt in 1 2 3; do
-            if timeout 600 cargo fetch --locked --target "$TARGET"; then
+            if timeout 600 cargo fetch --locked; then
               exit 0
             fi
             echo "::warning::cargo fetch attempt $attempt failed"
@@ -104,7 +110,7 @@ jobs:
 
       - name: Build astral and astral-dev
         run: |
-          cargo build --profile author-tools --locked --offline -p astral-tools --bins --target "$TARGET"
+          mbx build --profile author-tools --locked --offline -p astral-tools --bins --target "$TARGET"
           mkdir -p dist
           tar -czf "dist/astral-dev-${TARGET}.tgz" -C "target/${TARGET}/author-tools" astral astral-dev
 
