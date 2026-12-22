@@ -1,5 +1,5 @@
-const SIGNAL = 'https://api.astral.llc/v1/studio/signal';
-const STUN = 'stun:stun.cloudflare.com:3478';
+export const SIGNAL = 'https://api.astral.llc/v1/studio/signal';
+export const STUN = 'stun:stun.cloudflare.com:3478';
 const LABEL = 'astral-dev';
 const FRAME_HEADER = 8;
 const FRAME_PAYLOAD = 16 * 1024;
@@ -159,7 +159,11 @@ export function jobFor(path: string, method: string, body: string): Job | undefi
 	}
 }
 
-async function gathered(connection: RTCPeerConnection) {
+/**
+ * Waits until a connection has gathered its ICE candidates, or four seconds pass.
+ * @param connection The connection.
+ */
+export async function gathered(connection: RTCPeerConnection) {
 	if (connection.iceGatheringState === 'complete') {
 		return;
 	}
@@ -176,7 +180,13 @@ async function gathered(connection: RTCPeerConnection) {
 	});
 }
 
-async function signalled<T>(response: Response): Promise<T> {
+/**
+ * Reads astral-api's signalling reply, throwing its message on failure.
+ * @template T The reply's shape.
+ * @param response The response.
+ * @returns The reply.
+ */
+export async function signalled<T>(response: Response): Promise<T> {
 	const reply = (await response.json().catch(() => ({}))) as T & { message?: string };
 
 	if (!response.ok) {
