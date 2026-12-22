@@ -309,17 +309,17 @@ pub fn test_rust() -> Result<(), String> {
         None => None,
     };
 
+    let timed = archive.is_some() || std::env::var_os("CI").is_some();
+
     match &archive {
         Some(TestArchive::Write(path)) => {
-            arguments.extend(strings(&[
-                "nextest",
-                "archive",
-                "--archive-file",
-                path,
-                "--timings",
-            ]));
+            arguments.extend(strings(&["nextest", "archive", "--archive-file", path]));
         }
         _ => arguments.extend(strings(&["nextest", "run"])),
+    }
+
+    if timed {
+        arguments.push("--timings".to_owned());
     }
 
     match scope.as_deref() {
@@ -349,7 +349,7 @@ pub fn test_rust() -> Result<(), String> {
 
     repo::run_with_env(&root, &environment, "cargo", &arguments)?;
 
-    if matches!(archive, Some(TestArchive::Write(_))) {
+    if timed {
         let target = if cranelift {
             root.join("target").join("cranelift")
         } else {

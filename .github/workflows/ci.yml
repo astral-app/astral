@@ -28,21 +28,10 @@ env:
   AWS_SECRET_ACCESS_KEY: ${{ secrets.MBX_R2_SECRET_ACCESS_KEY }}
 
 jobs:
-  runners:
-    name: Choose build infrastructure
-    uses: ./.github/workflows/runners.yml
-    permissions:
-      actions: read
-    with:
-      job-name: Detect changed areas
-    secrets:
-      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
-
   changes:
-    needs: runners
     name: Detect changed areas
     if: github.event.action != 'closed'
-    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
+    runs-on: ubuntu-latest
     outputs:
       native: ${{ steps.diff.outputs.native }}
       core: ${{ steps.diff.outputs.core }}
@@ -80,23 +69,11 @@ jobs:
             echo "extension=$extension"
           } >> "$GITHUB_OUTPUT"
 
-  runner-check:
-    name: Choose runner for Lint and test
-    needs: [runners, changes, cli]
-    if: ${{ !cancelled() && github.event.action != 'closed' }}
-    uses: ./.github/workflows/runners.yml
-    permissions:
-      actions: read
-    with:
-      job-name: Lint and test
-    secrets:
-      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
-
   check:
     name: Lint and test
-    needs: [runners, changes, cli, runner-check]
+    needs: [changes, cli]
     if: ${{ !cancelled() && github.event.action != 'closed' }}
-    runs-on: ${{ fromJSON(needs.runner-check.outputs.small || '["ubuntu-latest"]') }}
+    runs-on: ubuntu-latest
     env:
       RUSTC_BOOTSTRAP: "1"
       RUSTFLAGS: -Zthreads=4 -Zshare-generics=y
@@ -109,6 +86,9 @@ jobs:
         with:
           submodules: recursive
           persist-credentials: false
+
+      - uses: ./.github/actions/deps
+        id: deps
 
       - name: Fetch the release tags the API floor check reads
         run: git fetch --no-tags --depth=1 --refetch --no-filter origin 'refs/tags/v0.*:refs/tags/v0.*'
@@ -123,17 +103,25 @@ jobs:
           backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
           remote-url: ${{ env.SHARED_CACHE }}
           namespace: ${{ env.SHARED_CACHE && 'astral/shared' || format('astral/{0}', github.job) }}
-          cache-key: mbx-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}-${{ github.job }}
+          cache-key: mbx-ci-${{ steps.deps.outputs.digest }}-${{ github.job }}
           restore-keys: |
-            mbx-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}-
-            mbx-${{ hashFiles('rust-toolchain.toml') }}-
+            mbx-ci-${{ steps.deps.outputs.digest }}-
+            mbx-ci-${{ steps.deps.outputs.toolchain }}-
           incremental: "false"
 
-      - if: needs.cli.result == 'success'
-        uses: ./.github/actions/download
-        with:
-          name: astral-cli
-          path: ${{ runner.temp }}/astral-cli
+      - parallel:
+          - if: needs.cli.result == 'success'
+            uses: ./.github/actions/download
+            with:
+              name: astral-cli
+              path: ${{ runner.temp }}/astral-cli
+
+          - uses: ./.github/actions/apt
+            with:
+              packages: clang libclang-rt-dev libsqlite3-dev libssl-dev fonts-dejavu-core
+
+          - name: Install Rust lint tools
+            run: rustup component add clippy rustfmt
 
       - name: Use CI's astral CLI
         if: needs.cli.result == 'success'
@@ -154,10 +142,6 @@ jobs:
             ~/.local/tools
           key: lint-tools-${{ runner.os }}-taplo-0.10.0-zizmor-1.33.1-typos-1.53.0
 
-      - uses: ./.github/actions/apt
-        with:
-          packages: clang libclang-rt-dev libsqlite3-dev libssl-dev fonts-dejavu-core
-
       - name: Install tools
         env:
           CACHE_HIT: ${{ steps.tools.outputs.cache-hit }}
@@ -172,9 +156,6 @@ jobs:
             curl -fsSL https://github.com/crate-ci/typos/releases/download/v1.53.0/typos-v1.53.0-x86_64-unknown-linux-musl.tar.gz | tar -xz -C "$tools/bin" ./typos
           fi
 
-      - name: Install Rust lint tools
-        run: rustup component add clippy rustfmt
-
       - run: astral lint --only lua,native,web
         env:
           ASTRAL_BASE: ${{ github.event.pull_request.base.sha }}
@@ -187,23 +168,11 @@ jobs:
 
       - run: astral test --only lua,native,web --skip-signatures
 
-  runner-rust-lint:
-    name: Choose runner for Lint (rust) build
-    needs: [runners, changes, cli]
-    if: ${{ !cancelled() && github.event.action != 'closed' }}
-    uses: ./.github/workflows/runners.yml
-    permissions:
-      actions: read
-    with:
-      job-name: Lint (rust) build
-    secrets:
-      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
-
   rust-lint:
     name: Lint (rust) build
-    needs: [runners, changes, cli, runner-rust-lint]
+    needs: [changes, cli]
     if: ${{ !cancelled() && github.event.action != 'closed' }}
-    runs-on: ${{ fromJSON(needs.runner-rust-lint.outputs.small || '["ubuntu-latest"]') }}
+    runs-on: ubuntu-latest
     outputs:
       outcome: ${{ steps.lint.outcome }}
     env:
@@ -219,6 +188,9 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
+      - uses: ./.github/actions/deps
+        id: deps
+
       - uses: ./.github/actions/wild
 
       - uses: ./.github/actions/native-cache
@@ -229,36 +201,37 @@ jobs:
           backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
           remote-url: ${{ env.SHARED_CACHE }}
           namespace: ${{ env.SHARED_CACHE && 'astral/shared' || format('astral/{0}', github.job) }}
-          cache-key: mbx-nightly-2026-12-18-${{ hashFiles('Cargo.lock') }}-rust-lint
+          cache-key: mbx-tests-${{ steps.deps.outputs.digest }}-rust-lint
           restore-keys: |
-            mbx-nightly-2026-12-18-${{ hashFiles('Cargo.lock') }}-
-            mbx-nightly-2026-12-18-
+            mbx-tests-${{ steps.deps.outputs.digest }}-
+            mbx-tests-${{ steps.deps.outputs.toolchain }}-
           incremental: "false"
 
-      - uses: ./.github/actions/apt
-        with:
-          packages: clang libclang-rt-dev libsqlite3-dev libssl-dev fonts-dejavu-core
+      - parallel:
+          - if: needs.cli.result == 'success'
+            uses: ./.github/actions/download
+            with:
+              name: astral-cli
+              path: ${{ runner.temp }}/astral-cli
 
-      - name: Install Rust tools
-        run: |
-          rustup component add clippy rustfmt
-          rustup toolchain install nightly-2026-12-18 --profile minimal --component rustc-codegen-cranelift-preview
+          - uses: ./.github/actions/apt
+            with:
+              packages: clang libclang-rt-dev libsqlite3-dev libssl-dev fonts-dejavu-core
 
-      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c
-        with:
-          tool: cargo-nextest,cargo-machete,cargo-deny,cargo-vet,cargo-hakari
+          - name: Install Rust tools
+            run: |
+              rustup component add clippy rustfmt
+              rustup toolchain install nightly-2026-12-18 --profile minimal --component rustc-codegen-cranelift-preview
+
+          - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c
+            with:
+              tool: cargo-nextest,cargo-machete,cargo-deny,cargo-vet,cargo-hakari
 
       - if: github.event_name == 'pull_request'
         name: Fetch the base commit
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: git fetch --no-tags --depth=1 origin "$BASE"
-
-      - if: needs.cli.result == 'success'
-        uses: ./.github/actions/download
-        with:
-          name: astral-cli
-          path: ${{ runner.temp }}/astral-cli
 
       - name: Use CI's astral CLI
         if: needs.cli.result == 'success'
@@ -296,8 +269,8 @@ jobs:
 
   runner-rust-build:
     name: Choose runner for Build the Rust tests
-    needs: [runners, changes]
-    if: github.event.action != 'closed'
+    needs: [changes, cli]
+    if: ${{ !cancelled() && github.event.action != 'closed' }}
     uses: ./.github/workflows/runners.yml
     permissions:
       actions: read
@@ -309,8 +282,8 @@ jobs:
 
   rust-build:
     name: Build the Rust tests
-    needs: [runners, changes, runner-rust-build]
-    if: github.event.action != 'closed'
+    needs: [changes, cli, runner-rust-build]
+    if: ${{ !cancelled() && github.event.action != 'closed' }}
     runs-on: ${{ fromJSON(needs.runner-rust-build.outputs.small || '["ubuntu-latest"]') }}
     container:
       env:
@@ -335,8 +308,10 @@ jobs:
       RUSTFLAGS: -Zthreads=4 -Zshare-generics=y
       CARGO_PROFILE_DEV_SPLIT_DEBUGINFO: unpacked
       CARGO_PROFILE_TEST_SPLIT_DEBUGINFO: unpacked
-      CARGO_PROFILE_DEV_DEBUG: line-tables-only
-      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_PROFILE_DEV_STRIP: debuginfo
+      CARGO_PROFILE_TEST_STRIP: debuginfo
     outputs:
       archived: ${{ steps.archive.outputs.archived }}
     steps:
@@ -344,6 +319,9 @@ jobs:
         with:
           submodules: recursive
           persist-credentials: false
+
+      - uses: ./.github/actions/deps
+        id: deps
 
       - uses: ./.github/actions/wild
 
@@ -355,24 +333,31 @@ jobs:
           backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
           remote-url: ${{ env.SHARED_CACHE }}
           namespace: ${{ env.SHARED_CACHE && 'astral/shared' || format('astral/{0}', github.job) }}
-          cache-key: mbx-nightly-2026-12-18-${{ hashFiles('Cargo.lock') }}-rust-build
+          cache-key: mbx-tests-${{ steps.deps.outputs.digest }}-rust-build
           restore-keys: |
-            mbx-nightly-2026-12-18-${{ hashFiles('Cargo.lock') }}-
-            mbx-nightly-2026-12-18-
+            mbx-tests-${{ steps.deps.outputs.digest }}-
+            mbx-tests-${{ steps.deps.outputs.toolchain }}-
           incremental: "false"
 
-      - uses: ./.github/actions/apt
-        with:
-          packages: clang libclang-rt-dev libsqlite3-dev libssl-dev fonts-dejavu-core
+      - parallel:
+          - uses: ./.github/actions/apt
+            with:
+              packages: clang libclang-rt-dev libsqlite3-dev libssl-dev fonts-dejavu-core
 
-      - name: Install Rust tools
-        run: |
-          rustup component add clippy rustfmt
-          rustup toolchain install nightly-2026-12-18 --profile minimal --component rustc-codegen-cranelift-preview
+          - name: Install Rust tools
+            run: |
+              rustup component add clippy rustfmt
+              rustup toolchain install nightly-2026-12-18 --profile minimal --component rustc-codegen-cranelift-preview
 
-      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c
-        with:
-          tool: cargo-nextest,cargo-machete
+          - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c
+            with:
+              tool: cargo-nextest
+
+          - if: needs.cli.result == 'success'
+            uses: ./.github/actions/download
+            with:
+              name: astral-cli
+              path: ${{ runner.temp }}/astral-cli
 
       - if: github.event_name == 'pull_request'
         name: Fetch the base commit
@@ -380,13 +365,33 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: git fetch --no-tags --depth=1 origin "$BASE"
 
+      - name: Use CI's astral CLI
+        if: needs.cli.result == 'success'
+        run: |
+          chmod +x "$RUNNER_TEMP/astral-cli/astral"
+          echo "$RUNNER_TEMP/astral-cli" >> "$GITHUB_PATH"
+
       - name: Build the astral CLI
+        if: needs.cli.result != 'success'
         run: |
           mbx build --quiet -p astral-tools
           echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
 
+      - parallel:
+          - name: Build and run the affected tests
+            if: runner.environment == 'self-hosted'
+            run: astral test --only rust
+            env:
+              ASTRAL_BASE: ${{ github.event.pull_request.base.sha }}
+              ASTRAL_FULL: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+
+          - name: Compare the studio with the recorded phone
+            if: runner.environment == 'self-hosted'
+            run: astral parity
+
       - name: Archive the affected tests
         id: archive
+        if: runner.environment != 'self-hosted'
         env:
           ASTRAL_BASE: ${{ github.event.pull_request.base.sha }}
           ASTRAL_FULL: ${{ github.event_name == 'pull_request' && '0' || '1' }}
@@ -407,65 +412,17 @@ jobs:
           retention-days: 1
           compression-level: 0
 
-  runner-rust-1:
-    name: Choose runner for Test (rust) (1)
-    needs: [runners, rust-build]
-    if: needs.rust-build.outputs.archived == 'true'
-    uses: ./.github/workflows/runners.yml
-    permissions:
-      actions: read
-    with:
-      job-name: Test (rust) (1)
-    secrets:
-      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
-
-  runner-rust-2:
-    name: Choose runner for Test (rust) (2)
-    needs: [runners, rust-build]
-    if: needs.rust-build.outputs.archived == 'true'
-    uses: ./.github/workflows/runners.yml
-    permissions:
-      actions: read
-    with:
-      job-name: Test (rust) (2)
-    secrets:
-      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
-
-  runner-rust-3:
-    name: Choose runner for Test (rust) (3)
-    needs: [runners, rust-build]
-    if: needs.rust-build.outputs.archived == 'true'
-    uses: ./.github/workflows/runners.yml
-    permissions:
-      actions: read
-    with:
-      job-name: Test (rust) (3)
-    secrets:
-      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
-
-  runner-rust-parity:
-    name: Choose runner for Test (rust) (parity)
-    needs: [runners, rust-build]
-    if: needs.rust-build.outputs.archived == 'true'
-    uses: ./.github/workflows/runners.yml
-    permissions:
-      actions: read
-    with:
-      job-name: Test (rust) (parity)
-    secrets:
-      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
-
   rust:
     name: Test (rust)
-    needs: [runners, rust-build, runner-rust-1, runner-rust-2, runner-rust-3, runner-rust-parity]
+    needs: rust-build
     if: needs.rust-build.outputs.archived == 'true'
-    runs-on: ${{ fromJSON(needs[format('runner-rust-{0}', matrix.shard)].outputs.small || '["ubuntu-latest"]') }}
+    runs-on: ubuntu-latest
     container:
       env:
         MBX_CACHE_DIR: /astral-cache/mbx
         MBX_SHIMS_DIR: /astral-cache/shims/ci-rust
-        MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(needs[format('runner-rust-{0}', matrix.shard)].outputs.small || '["ubuntu-latest"]'), 'self-hosted') && '200GiB' || 'none' }}
-        MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(needs[format('runner-rust-{0}', matrix.shard)].outputs.small || '["ubuntu-latest"]'), 'self-hosted') && '50GiB' || '5GiB' }}
+        MBX_GC_MAX_TOTAL_SIZE: none
+        MBX_GC_MIN_FREE_SIZE: 5GiB
         ASTRAL_NATIVE_CACHE: /astral-cache/native
       volumes:
         - /home/adrian/.local/share/astral-runner/cache:/astral-cache
@@ -524,19 +481,20 @@ jobs:
 
   runner-cli:
     name: Choose runner for Build the astral CLI
-    needs: [runners, changes]
+    needs: changes
     if: github.event.action != 'closed'
     uses: ./.github/workflows/runners.yml
     permissions:
       actions: read
     with:
       job-name: Build the astral CLI
+      wait-seconds: 480
     secrets:
       RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
 
   cli:
     name: Build the astral CLI
-    needs: [runners, changes, runner-cli]
+    needs: [changes, runner-cli]
     if: github.event.action != 'closed'
     runs-on: ${{ fromJSON(needs.runner-cli.outputs.small || '["ubuntu-latest"]') }}
     container:
@@ -565,6 +523,9 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
+      - uses: ./.github/actions/deps
+        id: deps
+
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         id: built
         with:
@@ -578,10 +539,10 @@ jobs:
           backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
           remote-url: ${{ env.SHARED_CACHE }}
           namespace: ${{ env.SHARED_CACHE && 'astral/shared' || format('astral/{0}', github.job) }}
-          cache-key: mbx-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}-${{ github.job }}
+          cache-key: mbx-ci-${{ steps.deps.outputs.digest }}-${{ github.job }}
           restore-keys: |
-            mbx-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}-
-            mbx-${{ hashFiles('rust-toolchain.toml') }}-
+            mbx-ci-${{ steps.deps.outputs.digest }}-
+            mbx-ci-${{ steps.deps.outputs.toolchain }}-
           github-cache-mode: objects
           isolate-objects-cache: ${{ runner.environment != 'self-hosted' && !env.SHARED_CACHE }}
 
@@ -597,29 +558,17 @@ jobs:
           path: .astral-cli/astral
           retention-days: 1
 
-  runner-android-core:
-    name: Choose runner for Build the native library for Android
-    needs: [runners, changes, cli]
-    if: needs.changes.outputs.native == 'true' && (github.event_name != 'pull_request' || vars.MERGE_QUEUE != 'true')
-    uses: ./.github/workflows/runners.yml
-    permissions:
-      actions: read
-    with:
-      job-name: Build the native library for Android
-    secrets:
-      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
-
   android-core:
     name: Build the native library for Android
-    needs: [runners, changes, cli, runner-android-core]
+    needs: [changes, cli]
     if: needs.changes.outputs.native == 'true' && (github.event_name != 'pull_request' || vars.MERGE_QUEUE != 'true')
-    runs-on: ${{ fromJSON(needs.runner-android-core.outputs.small || '["ubuntu-latest"]') }}
+    runs-on: ubuntu-latest
     container:
       env:
         MBX_CACHE_DIR: /astral-cache/mbx
         MBX_SHIMS_DIR: /astral-cache/shims/ci-android-core
-        MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(needs.runner-android-core.outputs.small), 'self-hosted') && '200GiB' || 'none' }}
-        MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(needs.runner-android-core.outputs.small), 'self-hosted') && '50GiB' || '5GiB' }}
+        MBX_GC_MAX_TOTAL_SIZE: none
+        MBX_GC_MIN_FREE_SIZE: 5GiB
         ASTRAL_NATIVE_CACHE: /astral-cache/native
         BUN_INSTALL_CACHE_DIR: /astral-cache/bun
         GRADLE_USER_HOME: /astral-cache/gradle
@@ -642,16 +591,19 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
+      - uses: ./.github/actions/deps
+        id: deps
+
       - uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718
         with:
           version: "1.31.0"
           backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
           remote-url: ${{ env.SHARED_CACHE }}
           namespace: ${{ env.SHARED_CACHE && 'astral/shared' || format('astral/{0}', github.job) }}
-          cache-key: mbx-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}-${{ github.job }}-arm64-v8a
+          cache-key: mbx-ci-${{ steps.deps.outputs.digest }}-${{ github.job }}-arm64-v8a
           restore-keys: |
-            mbx-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}-
-            mbx-${{ hashFiles('rust-toolchain.toml') }}-
+            mbx-ci-${{ steps.deps.outputs.digest }}-
+            mbx-ci-${{ steps.deps.outputs.toolchain }}-
           github-cache-mode: objects
           isolate-objects-cache: ${{ runner.environment != 'self-hosted' && !env.SHARED_CACHE }}
 
@@ -672,29 +624,17 @@ jobs:
           name: astral-native-android-arm64-v8a
           path: apps/android/build/native/
 
-  runner-android-module:
-    name: Choose runner for Build the Android module
-    needs: [runners, changes, cli, android-core]
-    if: needs.changes.outputs.native == 'true' && (github.event_name != 'pull_request' || vars.MERGE_QUEUE != 'true')
-    uses: ./.github/workflows/runners.yml
-    permissions:
-      actions: read
-    with:
-      job-name: Build the Android module
-    secrets:
-      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
-
   android-module:
     name: Build the Android module
-    needs: [runners, changes, cli, android-core, runner-android-module]
+    needs: [changes, cli, android-core]
     if: needs.changes.outputs.native == 'true' && (github.event_name != 'pull_request' || vars.MERGE_QUEUE != 'true')
-    runs-on: ${{ fromJSON(needs.runner-android-module.outputs.small || '["ubuntu-latest"]') }}
+    runs-on: ubuntu-latest
     container:
       env:
         MBX_CACHE_DIR: /astral-cache/mbx
         MBX_SHIMS_DIR: /astral-cache/shims/ci-android-module
-        MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(needs.runner-android-module.outputs.small), 'self-hosted') && '200GiB' || 'none' }}
-        MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(needs.runner-android-module.outputs.small), 'self-hosted') && '50GiB' || '5GiB' }}
+        MBX_GC_MAX_TOTAL_SIZE: none
+        MBX_GC_MIN_FREE_SIZE: 5GiB
         ASTRAL_NATIVE_CACHE: /astral-cache/native
         BUN_INSTALL_CACHE_DIR: /astral-cache/bun
         GRADLE_USER_HOME: /astral-cache/gradle
@@ -738,29 +678,17 @@ jobs:
           path: apps/android/build/astral/astral-module.apk
           compression-level: 0
 
-  runner-package:
-    name: Choose runner for Build the iOS tweak
-    needs: [runners, changes, cli]
-    if: needs.changes.outputs.native == 'true' && (github.event_name != 'pull_request' || vars.MERGE_QUEUE != 'true')
-    uses: ./.github/workflows/runners.yml
-    permissions:
-      actions: read
-    with:
-      job-name: Build the iOS tweak
-    secrets:
-      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
-
   package:
     name: Build the iOS tweak
-    needs: [runners, changes, cli, runner-package]
+    needs: [changes, cli]
     if: needs.changes.outputs.native == 'true' && (github.event_name != 'pull_request' || vars.MERGE_QUEUE != 'true')
-    runs-on: ${{ fromJSON(needs.runner-package.outputs.small || '["ubuntu-latest"]') }}
+    runs-on: ubuntu-latest
     container:
       env:
         MBX_CACHE_DIR: /astral-cache/mbx
         MBX_SHIMS_DIR: /astral-cache/shims/ci-package
-        MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(needs.runner-package.outputs.small), 'self-hosted') && '200GiB' || 'none' }}
-        MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(needs.runner-package.outputs.small), 'self-hosted') && '50GiB' || '5GiB' }}
+        MBX_GC_MAX_TOTAL_SIZE: none
+        MBX_GC_MIN_FREE_SIZE: 5GiB
         ASTRAL_NATIVE_CACHE: /astral-cache/native
         BUN_INSTALL_CACHE_DIR: /astral-cache/bun
         GRADLE_USER_HOME: /astral-cache/gradle
@@ -783,16 +711,19 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
+      - uses: ./.github/actions/deps
+        id: deps
+
       - uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718
         with:
           version: "1.31.0"
           backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
           remote-url: ${{ env.SHARED_CACHE }}
           namespace: ${{ env.SHARED_CACHE && 'astral/shared' || format('astral/{0}', github.job) }}
-          cache-key: mbx-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}-${{ github.job }}
+          cache-key: mbx-ci-${{ steps.deps.outputs.digest }}-${{ github.job }}
           restore-keys: |
-            mbx-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}-
-            mbx-${{ hashFiles('rust-toolchain.toml') }}-
+            mbx-ci-${{ steps.deps.outputs.digest }}-
+            mbx-ci-${{ steps.deps.outputs.toolchain }}-
           github-cache-mode: objects
           isolate-objects-cache: ${{ runner.environment != 'self-hosted' && !env.SHARED_CACHE }}
 
@@ -816,29 +747,17 @@ jobs:
           path: apps/ios/packages/*.deb
           compression-level: 0
 
-  runner-safari-extension:
-    name: Choose runner for Build the Safari extension
-    needs: [runners, changes, cli]
-    if: needs.changes.outputs.extension == 'true'
-    uses: ./.github/workflows/runners.yml
-    permissions:
-      actions: read
-    with:
-      job-name: Build the Safari extension
-    secrets:
-      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
-
   safari-extension:
     name: Build the Safari extension
-    needs: [runners, changes, cli, runner-safari-extension]
+    needs: [changes, cli]
     if: needs.changes.outputs.extension == 'true'
-    runs-on: ${{ fromJSON(needs.runner-safari-extension.outputs.small || '["ubuntu-latest"]') }}
+    runs-on: ubuntu-latest
     container:
       env:
         MBX_CACHE_DIR: /astral-cache/mbx
         MBX_SHIMS_DIR: /astral-cache/shims/ci-safari-extension
-        MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(needs.runner-safari-extension.outputs.small), 'self-hosted') && '200GiB' || 'none' }}
-        MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(needs.runner-safari-extension.outputs.small), 'self-hosted') && '50GiB' || '5GiB' }}
+        MBX_GC_MAX_TOTAL_SIZE: none
+        MBX_GC_MIN_FREE_SIZE: 5GiB
         ASTRAL_NATIVE_CACHE: /astral-cache/native
         BUN_INSTALL_CACHE_DIR: /astral-cache/bun
         GRADLE_USER_HOME: /astral-cache/gradle
@@ -859,16 +778,19 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
+      - uses: ./.github/actions/deps
+        id: deps
+
       - uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718
         with:
           version: "1.31.0"
           backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
           remote-url: ${{ env.SHARED_CACHE }}
           namespace: ${{ env.SHARED_CACHE && 'astral/shared' || format('astral/{0}', github.job) }}
-          cache-key: mbx-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}-${{ github.job }}
+          cache-key: mbx-ci-${{ steps.deps.outputs.digest }}-${{ github.job }}
           restore-keys: |
-            mbx-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}-
-            mbx-${{ hashFiles('rust-toolchain.toml') }}-
+            mbx-ci-${{ steps.deps.outputs.digest }}-
+            mbx-ci-${{ steps.deps.outputs.toolchain }}-
           incremental: "false"
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
@@ -903,23 +825,11 @@ jobs:
           astral extension --output "$RUNNER_TEMP/OpenInAstralBuild"
           test -x "$RUNNER_TEMP/OpenInAstralBuild/OpenInAstral-build/OpenInAstral.appex/OpenInAstral"
 
-  runner-mutants:
-    name: Choose runner for Mutate the changed core lines
-    needs: [runners, changes, rust-build, cli]
-    if: github.event_name == 'pull_request' && github.event.action != 'closed' && needs.changes.outputs.core == 'true'
-    uses: ./.github/workflows/runners.yml
-    permissions:
-      actions: read
-    with:
-      job-name: Mutate the changed core lines
-    secrets:
-      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
-
   mutants:
     name: Mutate the changed core lines
-    needs: [runners, changes, rust-build, cli, runner-mutants]
+    needs: [changes, rust-build, cli]
     if: github.event_name == 'pull_request' && github.event.action != 'closed' && needs.changes.outputs.core == 'true'
-    runs-on: ${{ fromJSON(needs.runner-mutants.outputs.small || '["ubuntu-latest"]') }}
+    runs-on: ubuntu-latest
     env:
       RUSTC_BOOTSTRAP: "1"
       RUSTFLAGS: -Zthreads=4 -Zshare-generics=y
@@ -936,6 +846,9 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - uses: ./.github/actions/deps
+        id: deps
+
       - uses: ./.github/actions/wild
 
       - uses: ./.github/actions/native-cache
@@ -946,10 +859,10 @@ jobs:
           backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
           remote-url: ${{ env.SHARED_CACHE }}
           namespace: ${{ env.SHARED_CACHE && 'astral/shared' || 'astral/rust-build' }}
-          cache-key: mbx-nightly-2026-12-18-${{ hashFiles('Cargo.lock') }}-rust-build
+          cache-key: mbx-tests-${{ steps.deps.outputs.digest }}-rust-build
           restore-keys: |
-            mbx-nightly-2026-12-18-${{ hashFiles('Cargo.lock') }}-
-            mbx-nightly-2026-12-18-
+            mbx-tests-${{ steps.deps.outputs.digest }}-
+            mbx-tests-${{ steps.deps.outputs.toolchain }}-
           incremental: "false"
 
       - uses: ./.github/actions/apt
@@ -970,7 +883,7 @@ jobs:
             exit 0
           fi
           mutation_status=0
-          cargo mutants -p astral-core -p astral-lua --test-package astral-core --test-tool nextest --in-place --in-diff changes.diff --timeout 300 -- --test core || mutation_status=$?
+          cargo mutants -p astral-core -p astral-lua --test-package astral-core --test-tool nextest --in-place --in-diff changes.diff --timeout 300 --baseline skip -- --test core || mutation_status=$?
           {
             echo "Mutation command exit status: $mutation_status"
             echo "### Mutants that survived on changed lines"
@@ -982,7 +895,7 @@ jobs:
 
   result:
     name: CI result
-    needs: [runners, check, rust-lint-verdict, rust-build, rust, cli, android-core, android-module, package, safari-extension, runner-check, runner-rust-lint, runner-rust-build, runner-rust-1, runner-rust-2, runner-rust-3, runner-rust-parity, runner-cli, runner-android-core, runner-android-module, runner-package, runner-safari-extension, runner-mutants]
+    needs: [check, rust-lint-verdict, rust-build, rust, cli, android-core, android-module, package, safari-extension, runner-rust-build, runner-cli]
     if: ${{ always() && github.event.action != 'closed' }}
     runs-on: ubuntu-latest
     steps:

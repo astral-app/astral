@@ -36,18 +36,9 @@ env:
   AWS_SECRET_ACCESS_KEY: ${{ secrets.MBX_R2_SECRET_ACCESS_KEY }}
 
 jobs:
-  runners:
-    name: Choose build infrastructure
-    uses: ./.github/workflows/runners.yml
-    permissions:
-      actions: read
-    secrets:
-      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
-
   extension:
-    needs: runners
     name: Check, package and publish
-    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: apps/vscode

@@ -18,7 +18,15 @@ CI also runs on main every night at 02:07 UTC. A scheduled run is a full run, li
 
 ## Shared build cache
 
-Every mbx step in `ci.yml` keys its GitHub objects cache on the toolchain, then `Cargo.lock`, then the job: `mbx-<rust-toolchain.toml hash>-<Cargo.lock hash>-<job>`. A job whose own entry is missing restores the newest entry any job saved for the same toolchain and lockfile, then for the same toolchain alone. `cli` runs first, so after a lockfile change `android-core`, `package` and the rest start from its objects (build scripts, proc macros, shared dependencies) instead of three cold builds, and a toolchain bump never restores objects built by the old compiler. The two lint and build jobs on `nightly-2026-12-18` share a key of their own. Once `MBX_REMOTE_URL` is set, every job reads and writes the remote `astral/shared` namespace instead.
+Every mbx step in `ci.yml` keys its GitHub objects cache with `.github/actions/deps`: a digest of `rust-toolchain.toml` and the external packages in `Cargo.lock`, then the job. A version bump of astral's own crates leaves the digest alone, so an entry is saved once per dependency change instead of after every beta, and the jobs that hit it skip a 2 GB upload. A job whose own entry is missing restores the newest entry any job saved for the same digest, then for the same toolchain alone. `cli` runs first, so after a dependency change `android-core`, `package` and the rest start from its objects, and a toolchain bump never restores objects built by the old compiler. The Rust lint and test builds share a `mbx-tests` key of their own.
+
+`MBX_REMOTE_URL` turns on the remote `astral/shared` namespace. It stays unset: reading objects one by one from R2 took 2272 s where the same build took 164 s without it.
+
+## Homelab runner
+
+The homelab runs one job at a time, so only `cli` and `rust-build` ask for it, one after the other; everything else in CI, and every small workflow, runs on GitHub. There `rust-build` compiles, runs all Rust tests and the phone comparison in one job and uploads nothing. On a GitHub runner it archives the tests instead and the `rust` shards run them.
+
+The picker (`runners.yml`) waits for a busy homelab, up to 8 minutes for `cli` and 12 for `rust-build`, because a warm homelab build takes about 2 minutes and a cold one on GitHub took 17. The runner disappears for a moment between jobs, so the picker looks four times before it gives up, and it logs what it saw.
 
 ## Android native library
 

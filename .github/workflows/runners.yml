@@ -55,18 +55,20 @@ jobs:
             jq -cn --arg id "$1" '{query:"mutation($id: ID!) { deleteLabel(input: {id: $id}) { clientMutationId } }",variables:{id:$id}}' | api graphql --input - | jq -e '(.errors // [] | length) == 0 and .data.deleteLabel != null' >/dev/null
           }
           if [ "$TRUSTED" != "true" ] && [ -n "$PR_NUMBER" ] && [ -n "$GH_TOKEN" ]; then
-            pull=$(api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER") || pull=''
+            pull=$(api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER") || pull=$(sleep 3; api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER") || pull=''
             author=$(jq -er --arg repository "$GITHUB_REPOSITORY" 'select(.head.repo.full_name == $repository) | .user.login' <<< "$pull") || author=''
             if [ -n "$author" ]; then
-              permission=$(api "repos/$GITHUB_REPOSITORY/collaborators/$author/permission" --jq '.permission') || permission=''
+              permission=$(api "repos/$GITHUB_REPOSITORY/collaborators/$author/permission" --jq '.permission') || permission=$(sleep 3; api "repos/$GITHUB_REPOSITORY/collaborators/$author/permission" --jq '.permission') || permission=''
               case "$permission" in admin|maintain|write) TRUSTED=true ;; esac
             fi
           fi
           desired_lease="astral-reserved-$GITHUB_RUN_ID-${GITHUB_RUN_ATTEMPT:-1}"
           [ -z "$JOB_NAME" ] || desired_lease="$desired_lease:$JOB_NAME"
           claim=$(jq -cn --arg run "$GITHUB_RUN_ID" --arg attempt "${GITHUB_RUN_ATTEMPT:-1}" --arg job "$JOB_NAME" '{run:$run,attempt:$attempt,job:$job}')
+          echo "Trusted: $TRUSTED"
           if [ "$FORCE_HOSTED" != "true" ] && [ "$TRUSTED" = "true" ] && [ -n "$GH_TOKEN" ]; then
             deadline=$((SECONDS + WAIT_SECONDS))
+            absences=0
             while :; do
               online=$(api --paginate "repos/$GITHUB_REPOSITORY/actions/runners?per_page=100" --jq '.runners[] | select(.status == "online") | select(([.labels[].name] | index("astral-ci")) != null) | select(([.labels[].name] | index("X64")) != null) | select(([.labels[].name] | index("Linux")) != null) | "\(.id) \(.busy)"') || online=''
               ids=$(awk '$2 == "false" { print $1 }' <<< "$online")
@@ -109,7 +111,9 @@ jobs:
                 fi
                 echo "::warning::Runner reservation failed; using GitHub-hosted infrastructure"
               done
-              if [ "$runner" != '["ubuntu-latest"]' ] || [ -z "$online" ] || [ "$SECONDS" -ge "$deadline" ]; then
+              if [ -n "$online" ]; then absences=0; else absences=$((absences + 1)); fi
+              echo "${SECONDS}s: runners and busy state: ${online:-none online}"
+              if [ "$runner" != '["ubuntu-latest"]' ] || [ "$absences" -ge 4 ] || [ "$SECONDS" -ge "$deadline" ]; then
                 break
               fi
               sleep 20

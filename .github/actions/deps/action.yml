@@ -1,0 +1,24 @@
+name: Digest the dependencies
+description: Hashes the toolchain and the external packages in Cargo.lock, so a version bump of astral's own crates keeps every build cache.
+
+outputs:
+  digest:
+    description: The digest build cache keys use
+    value: ${{ steps.digest.outputs.digest }}
+  toolchain:
+    description: The digest of the toolchain alone, the prefix of the other one
+    value: ${{ steps.digest.outputs.toolchain }}
+
+runs:
+  using: composite
+  steps:
+    - id: digest
+      shell: bash
+      run: |-
+        set -euo pipefail
+        toolchain=$(sha256sum rust-toolchain.toml | cut -c1-12)
+        packages=$(awk 'BEGIN { RS = ""; ORS = "\n\n" } /\nsource = /' Cargo.lock | sha256sum | cut -c1-20)
+        {
+          echo "toolchain=$toolchain"
+          echo "digest=$toolchain-$packages"
+        } >> "$GITHUB_OUTPUT"
