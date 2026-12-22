@@ -45,6 +45,8 @@ jobs:
     needs: runners
     name: Name the release
     runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
+    permissions:
+      contents: write
     outputs:
       version: ${{ steps.label.outputs.version }}
       order: ${{ steps.label.outputs.order }}
@@ -79,6 +81,17 @@ jobs:
             echo "order=$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y%m%d%H%M%S)"
             echo "previous=$previous"
           } >> "$GITHUB_OUTPUT"
+
+      - name: Tag the commit while it is still main's newest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ steps.label.outputs.version }}
+        run: |
+          set -euo pipefail
+          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" --silent 2>/dev/null; then
+            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/${TAG}" --silent
+          fi
+          gh api "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/tags/${TAG}" -f sha="$GITHUB_SHA" --silent
 
   build:
     needs: label
@@ -165,12 +178,9 @@ jobs:
           if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || true)" = "true" ]; then
             gh release delete "$TAG" --yes
           fi
-          if gh api "repos/${GITHUB_REPOSITORY}/git/refs/tags/${TAG}" >/dev/null 2>&1; then
-            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/${TAG}"
-          fi
           astral sbom --version "$VERSION" --output "sbom/${release}.cdx.json"
           cp "sbom/${release}.cdx.json" assets/
-          gh release create "$TAG" --draft --prerelease --target "$GITHUB_SHA" --title "astral ${VERSION}" --notes "$notes"
+          gh release create "$TAG" --draft --prerelease --verify-tag --title "astral ${VERSION}" --notes "$notes"
           gh release upload "$TAG" assets/*
           ipa="assets/${release}.ipa"
           {

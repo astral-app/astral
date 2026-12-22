@@ -89,7 +89,7 @@ jobs:
           set -euo pipefail
           version="$(astral release --next)"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "Releasing astral ${version}; it is tagged only once it publishes." >> "$GITHUB_STEP_SUMMARY"
+          echo "Releasing astral ${version}." >> "$GITHUB_STEP_SUMMARY"
 
   release:
     name: Release
