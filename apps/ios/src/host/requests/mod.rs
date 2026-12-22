@@ -74,6 +74,7 @@ const ICON_PREFIX: &str = "Astral";
 const BACKUP_FILE: &str = "astral-backup.toml";
 const FILE_SCHEME: &str = "file://";
 const VISIBLE_ALPHA: CGFloat = 0.01;
+const GESTURE_BEGAN: isize = 1;
 const GESTURE_ENDED: isize = 3;
 const GESTURE_POSSIBLE: isize = 0;
 const TOUCH_UP_INSIDE: usize = 1 << 6;
@@ -270,8 +271,8 @@ fn answer(request: &Request) -> Reply {
             main_async(move || app::node_pick::answered(identify_at(x, y)));
             Reply::Done
         }
-        Request::TapAt { x, y } => {
-            main_async(move || app::node_pick::answered(tap_at(x, y)));
+        Request::TapAt { x, y, hold } => {
+            main_async(move || app::node_pick::answered(tap_at(x, y, hold)));
             Reply::Done
         }
         Request::PressNode {

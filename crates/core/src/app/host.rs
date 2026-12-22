@@ -86,6 +86,7 @@ pub enum Request<'a> {
     TapAt {
         x: f64,
         y: f64,
+        hold: bool,
     },
     PressNode {
         identifier: &'a str,

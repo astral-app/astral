@@ -61,6 +61,7 @@ enum Route {
     Tree,
     At,
     Tap,
+    Hold,
     Type,
     Frames,
     Press,
@@ -91,6 +92,7 @@ impl Route {
             ("POST", "/tree") => Route::Tree,
             ("POST", "/at") => Route::At,
             ("POST", "/tap") => Route::Tap,
+            ("POST", "/hold") => Route::Hold,
             ("POST", "/type") => Route::Type,
             ("POST", "/screen") => Route::Screen,
             ("POST", "/frames") => Route::Frames,
@@ -150,7 +152,8 @@ fn route(current: &App, request: &Value) -> Value {
         ),
         Route::Press => press(&parsed),
         Route::At => identify_at(&parsed),
-        Route::Tap => tap_at(&parsed),
+        Route::Tap => tap_at(&parsed, false),
+        Route::Hold => tap_at(&parsed, true),
         Route::Type => type_text(&parsed),
         Route::Open => open(&parsed),
         Route::BackgroundRefresh => background_refresh(),
@@ -592,8 +595,8 @@ fn identify_at(parsed: &Value) -> Value {
     answer_at(parsed, |x, y| super::host::Request::IdentifyAt { x, y })
 }
 
-fn tap_at(parsed: &Value) -> Value {
-    answer_at(parsed, |x, y| super::host::Request::TapAt { x, y })
+fn tap_at(parsed: &Value, hold: bool) -> Value {
+    answer_at(parsed, |x, y| super::host::Request::TapAt { x, y, hold })
 }
 
 const MAXIMUM_TYPED_BYTES: usize = 4096;

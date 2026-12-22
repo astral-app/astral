@@ -27,6 +27,8 @@ description: Prove an astral change on the iOS vphone or the Android emulator. U
 
 `cargo astral dev push packages/addons/plugins/<folder>`, `cargo astral dev eval <id> '<lua>'`, `cargo astral dev status`, `cargo astral dev logs -f`. Set `DEVICE=android` to reach the emulator.
 
+The vphone's guest API touches don't reach Discord. Drive it in-app with `cargo astral dev tap <x> <y>` and `cargo astral dev hold <x> <y>` (a long press), the point as fractions of the screen; `cargo astral dev press <id>` presses a view by accessibility id.
+
 ## Rules
 
 - Run one device at a time: never the vphone and the emulator together.

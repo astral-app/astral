@@ -966,7 +966,9 @@ fn send_touch(
     Ok(())
 }
 
-fn tap(env: &mut JNIEnv, x: f64, y: f64) -> Result<Option<serde_json::Value>> {
+const HOLD_MS: i64 = 700;
+
+fn tap(env: &mut JNIEnv, x: f64, y: f64, hold: bool) -> Result<Option<serde_json::Value>> {
     let Some(activity) = activities::main(env)? else {
         return Ok(None);
     };
@@ -981,14 +983,22 @@ fn tap(env: &mut JNIEnv, x: f64, y: f64) -> Result<Option<serde_json::Value>> {
     let found = identify(env, x, y)?;
     let down = uptime(env)?;
     send_touch(env, &activity, MOTION_DOWN, down, point)?;
-    send_touch(env, &activity, MOTION_UP, down, point)?;
+
+    if hold {
+        let activity = env.new_global_ref(&activity)?;
+        java::on_main_after(env, HOLD_MS, move |env| {
+            send_touch(env, activity.as_obj(), MOTION_UP, down, point)
+        })?;
+    } else {
+        send_touch(env, &activity, MOTION_UP, down, point)?;
+    }
 
     Ok(found)
 }
 
-pub fn tap_at(env: &mut JNIEnv, x: f64, y: f64) -> Result<bool> {
+pub fn tap_at(env: &mut JNIEnv, x: f64, y: f64, hold: bool) -> Result<bool> {
     java::on_main(env, move |env| {
-        let found = java::attempt(env, |env| tap(env, x, y)).flatten();
+        let found = java::attempt(env, |env| tap(env, x, y, hold)).flatten();
         astral_core::app::node_pick::answered(found);
 
         Ok(())
