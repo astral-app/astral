@@ -33,6 +33,8 @@ jobs:
     uses: ./.github/workflows/runners.yml
     permissions:
       actions: read
+    with:
+      job-name: Detect changed areas
     secrets:
       RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
 
@@ -78,11 +80,23 @@ jobs:
             echo "extension=$extension"
           } >> "$GITHUB_OUTPUT"
 
-  check:
-    name: Lint and test
+  runner-check:
+    name: Choose runner for Lint and test
     needs: [runners, changes, cli]
     if: ${{ !cancelled() && github.event.action != 'closed' }}
-    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
+    uses: ./.github/workflows/runners.yml
+    permissions:
+      actions: read
+    with:
+      job-name: Lint and test
+    secrets:
+      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+
+  check:
+    name: Lint and test
+    needs: [runners, changes, cli, runner-check]
+    if: ${{ !cancelled() && github.event.action != 'closed' }}
+    runs-on: ${{ fromJSON(needs.runner-check.outputs.small || '["ubuntu-latest"]') }}
     env:
       RUSTC_BOOTSTRAP: "1"
       RUSTFLAGS: -Zthreads=4 -Zshare-generics=y
@@ -173,11 +187,23 @@ jobs:
 
       - run: astral test --only lua,native,web --skip-signatures
 
-  rust-lint:
-    name: Lint (rust) build
+  runner-rust-lint:
+    name: Choose runner for Lint (rust) build
     needs: [runners, changes, cli]
     if: ${{ !cancelled() && github.event.action != 'closed' }}
-    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
+    uses: ./.github/workflows/runners.yml
+    permissions:
+      actions: read
+    with:
+      job-name: Lint (rust) build
+    secrets:
+      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+
+  rust-lint:
+    name: Lint (rust) build
+    needs: [runners, changes, cli, runner-rust-lint]
+    if: ${{ !cancelled() && github.event.action != 'closed' }}
+    runs-on: ${{ fromJSON(needs.runner-rust-lint.outputs.small || '["ubuntu-latest"]') }}
     outputs:
       outcome: ${{ steps.lint.outcome }}
     env:
@@ -253,11 +279,23 @@ jobs:
           ASTRAL_BASE: ${{ github.event.pull_request.base.sha }}
           ASTRAL_FULL: ${{ github.event_name == 'pull_request' && '0' || '1' }}
 
-  rust-lint-verdict:
-    name: Lint (rust)
+  runner-rust-lint-verdict:
+    name: Choose runner for Lint (rust)
     needs: [runners, rust-lint]
     if: ${{ !cancelled() && needs.rust-lint.result == 'success' }}
-    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
+    uses: ./.github/workflows/runners.yml
+    permissions:
+      actions: read
+    with:
+      job-name: Lint (rust)
+    secrets:
+      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+
+  rust-lint-verdict:
+    name: Lint (rust)
+    needs: [runners, rust-lint, runner-rust-lint-verdict]
+    if: ${{ !cancelled() && needs.rust-lint.result == 'success' }}
+    runs-on: ${{ fromJSON(needs.runner-rust-lint-verdict.outputs.small || '["ubuntu-latest"]') }}
     steps:
       - name: Fail when the Rust lint failed
         env:
@@ -268,11 +306,23 @@ jobs:
             exit 1
           fi
 
-  rust-build:
-    name: Build the Rust tests
+  runner-rust-build:
+    name: Choose runner for Build the Rust tests
     needs: [runners, changes]
     if: github.event.action != 'closed'
-    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
+    uses: ./.github/workflows/runners.yml
+    permissions:
+      actions: read
+    with:
+      job-name: Build the Rust tests
+    secrets:
+      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+
+  rust-build:
+    name: Build the Rust tests
+    needs: [runners, changes, runner-rust-build]
+    if: github.event.action != 'closed'
+    runs-on: ${{ fromJSON(needs.runner-rust-build.outputs.small || '["ubuntu-latest"]') }}
     env:
       RUSTC_BOOTSTRAP: "1"
       RUSTFLAGS: -Zthreads=4 -Zshare-generics=y
@@ -350,11 +400,59 @@ jobs:
           retention-days: 1
           compression-level: 0
 
-  rust:
-    name: Test (rust)
+  runner-rust-1:
+    name: Choose runner for Test (rust) (1)
     needs: [runners, rust-build]
     if: needs.rust-build.outputs.archived == 'true'
-    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
+    uses: ./.github/workflows/runners.yml
+    permissions:
+      actions: read
+    with:
+      job-name: Test (rust) (1)
+    secrets:
+      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+
+  runner-rust-2:
+    name: Choose runner for Test (rust) (2)
+    needs: [runners, rust-build]
+    if: needs.rust-build.outputs.archived == 'true'
+    uses: ./.github/workflows/runners.yml
+    permissions:
+      actions: read
+    with:
+      job-name: Test (rust) (2)
+    secrets:
+      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+
+  runner-rust-3:
+    name: Choose runner for Test (rust) (3)
+    needs: [runners, rust-build]
+    if: needs.rust-build.outputs.archived == 'true'
+    uses: ./.github/workflows/runners.yml
+    permissions:
+      actions: read
+    with:
+      job-name: Test (rust) (3)
+    secrets:
+      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+
+  runner-rust-parity:
+    name: Choose runner for Test (rust) (parity)
+    needs: [runners, rust-build]
+    if: needs.rust-build.outputs.archived == 'true'
+    uses: ./.github/workflows/runners.yml
+    permissions:
+      actions: read
+    with:
+      job-name: Test (rust) (parity)
+    secrets:
+      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+
+  rust:
+    name: Test (rust)
+    needs: [runners, rust-build, runner-rust-1, runner-rust-2, runner-rust-3, runner-rust-parity]
+    if: needs.rust-build.outputs.archived == 'true'
+    runs-on: ${{ fromJSON(needs[format('runner-rust-{0}', matrix.shard)].outputs.small || '["ubuntu-latest"]') }}
     strategy:
       fail-fast: false
       matrix:
@@ -398,11 +496,23 @@ jobs:
         if: matrix.shard == 'parity'
         run: astral parity
 
-  cli:
-    name: Build the astral CLI
+  runner-cli:
+    name: Choose runner for Build the astral CLI
     needs: [runners, changes]
     if: github.event.action != 'closed'
-    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
+    uses: ./.github/workflows/runners.yml
+    permissions:
+      actions: read
+    with:
+      job-name: Build the astral CLI
+    secrets:
+      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+
+  cli:
+    name: Build the astral CLI
+    needs: [runners, changes, runner-cli]
+    if: github.event.action != 'closed'
+    runs-on: ${{ fromJSON(needs.runner-cli.outputs.small || '["ubuntu-latest"]') }}
     container:
       env:
         MBX_CACHE_DIR: /astral-cache/mbx
@@ -461,11 +571,23 @@ jobs:
           path: .astral-cli/astral
           retention-days: 1
 
-  android-core:
-    name: Build the native library for Android
+  runner-android-core:
+    name: Choose runner for Build the native library for Android
     needs: [runners, changes, cli]
     if: needs.changes.outputs.native == 'true' && (github.event_name != 'pull_request' || vars.MERGE_QUEUE != 'true')
-    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
+    uses: ./.github/workflows/runners.yml
+    permissions:
+      actions: read
+    with:
+      job-name: Build the native library for Android
+    secrets:
+      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+
+  android-core:
+    name: Build the native library for Android
+    needs: [runners, changes, cli, runner-android-core]
+    if: needs.changes.outputs.native == 'true' && (github.event_name != 'pull_request' || vars.MERGE_QUEUE != 'true')
+    runs-on: ${{ fromJSON(needs.runner-android-core.outputs.small || '["ubuntu-latest"]') }}
     container:
       env:
         MBX_CACHE_DIR: /astral-cache/mbx
@@ -524,11 +646,23 @@ jobs:
           name: astral-native-android-arm64-v8a
           path: apps/android/build/native/
 
-  android-module:
-    name: Build the Android module
+  runner-android-module:
+    name: Choose runner for Build the Android module
     needs: [runners, changes, cli, android-core]
     if: needs.changes.outputs.native == 'true' && (github.event_name != 'pull_request' || vars.MERGE_QUEUE != 'true')
-    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
+    uses: ./.github/workflows/runners.yml
+    permissions:
+      actions: read
+    with:
+      job-name: Build the Android module
+    secrets:
+      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+
+  android-module:
+    name: Build the Android module
+    needs: [runners, changes, cli, android-core, runner-android-module]
+    if: needs.changes.outputs.native == 'true' && (github.event_name != 'pull_request' || vars.MERGE_QUEUE != 'true')
+    runs-on: ${{ fromJSON(needs.runner-android-module.outputs.small || '["ubuntu-latest"]') }}
     container:
       env:
         MBX_CACHE_DIR: /astral-cache/mbx
@@ -578,11 +712,23 @@ jobs:
           path: apps/android/build/astral/astral-module.apk
           compression-level: 0
 
-  package:
-    name: Build the iOS tweak
+  runner-package:
+    name: Choose runner for Build the iOS tweak
     needs: [runners, changes, cli]
     if: needs.changes.outputs.native == 'true' && (github.event_name != 'pull_request' || vars.MERGE_QUEUE != 'true')
-    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
+    uses: ./.github/workflows/runners.yml
+    permissions:
+      actions: read
+    with:
+      job-name: Build the iOS tweak
+    secrets:
+      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+
+  package:
+    name: Build the iOS tweak
+    needs: [runners, changes, cli, runner-package]
+    if: needs.changes.outputs.native == 'true' && (github.event_name != 'pull_request' || vars.MERGE_QUEUE != 'true')
+    runs-on: ${{ fromJSON(needs.runner-package.outputs.small || '["ubuntu-latest"]') }}
     container:
       env:
         MBX_CACHE_DIR: /astral-cache/mbx
@@ -644,11 +790,23 @@ jobs:
           path: apps/ios/packages/*.deb
           compression-level: 0
 
-  safari-extension:
-    name: Build the Safari extension
+  runner-safari-extension:
+    name: Choose runner for Build the Safari extension
     needs: [runners, changes, cli]
     if: needs.changes.outputs.extension == 'true'
-    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
+    uses: ./.github/workflows/runners.yml
+    permissions:
+      actions: read
+    with:
+      job-name: Build the Safari extension
+    secrets:
+      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+
+  safari-extension:
+    name: Build the Safari extension
+    needs: [runners, changes, cli, runner-safari-extension]
+    if: needs.changes.outputs.extension == 'true'
+    runs-on: ${{ fromJSON(needs.runner-safari-extension.outputs.small || '["ubuntu-latest"]') }}
     container:
       env:
         MBX_CACHE_DIR: /astral-cache/mbx
@@ -719,11 +877,23 @@ jobs:
           astral extension --output "$RUNNER_TEMP/OpenInAstralBuild"
           test -x "$RUNNER_TEMP/OpenInAstralBuild/OpenInAstral-build/OpenInAstral.appex/OpenInAstral"
 
-  mutants:
-    name: Mutate the changed core lines
+  runner-mutants:
+    name: Choose runner for Mutate the changed core lines
     needs: [runners, changes, rust-build, cli]
     if: github.event_name == 'pull_request' && github.event.action != 'closed' && needs.changes.outputs.core == 'true'
-    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
+    uses: ./.github/workflows/runners.yml
+    permissions:
+      actions: read
+    with:
+      job-name: Mutate the changed core lines
+    secrets:
+      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+
+  mutants:
+    name: Mutate the changed core lines
+    needs: [runners, changes, rust-build, cli, runner-mutants]
+    if: github.event_name == 'pull_request' && github.event.action != 'closed' && needs.changes.outputs.core == 'true'
+    runs-on: ${{ fromJSON(needs.runner-mutants.outputs.small || '["ubuntu-latest"]') }}
     env:
       RUSTC_BOOTSTRAP: "1"
       RUSTFLAGS: -Zthreads=4 -Zshare-generics=y
@@ -786,7 +956,7 @@ jobs:
 
   result:
     name: CI result
-    needs: [runners, check, rust-lint-verdict, rust-build, rust, cli, android-core, android-module, package, safari-extension]
+    needs: [runners, check, rust-lint-verdict, rust-build, rust, cli, android-core, android-module, package, safari-extension, runner-check, runner-rust-lint, runner-rust-lint-verdict, runner-rust-build, runner-rust-1, runner-rust-2, runner-rust-3, runner-rust-parity, runner-cli, runner-android-core, runner-android-module, runner-package, runner-safari-extension, runner-mutants]
     if: ${{ always() && github.event.action != 'closed' }}
     runs-on: ubuntu-latest
     steps:

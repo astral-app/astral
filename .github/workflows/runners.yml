@@ -9,6 +9,9 @@ on:
         default: false
   workflow_call:
     inputs:
+      job-name:
+        type: string
+        default: ""
       force-hosted:
         type: boolean
         default: false
@@ -39,12 +42,13 @@ jobs:
           GH_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
           FORCE_HOSTED: ${{ inputs.force-hosted }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          JOB_NAME: ${{ inputs.job-name }}
           TRUSTED: ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)) }}
         run: |
           runner='["ubuntu-latest"]'
           api() { timeout 10s gh api "$@" 2>/dev/null; }
           add_label() {
-            printf '{"labels":["%s"]}\n' "$2" | api --silent --method POST "repos/$GITHUB_REPOSITORY/actions/runners/$1/labels" --input -
+            jq -cn --arg label "$2" '{labels:[$label]}' | api --silent --method POST "repos/$GITHUB_REPOSITORY/actions/runners/$1/labels" --input -
           }
           if [ "$TRUSTED" != "true" ] && [ -n "$PR_NUMBER" ] && [ -n "$GH_TOKEN" ]; then
             pull=$(api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER") || pull=''
@@ -54,6 +58,8 @@ jobs:
               case "$permission" in admin|maintain|write) TRUSTED=true ;; esac
             fi
           fi
+          desired_lease="astral-reserved-$GITHUB_RUN_ID-${GITHUB_RUN_ATTEMPT:-1}"
+          [ -z "$JOB_NAME" ] || desired_lease="$desired_lease:$JOB_NAME"
           if [ "$FORCE_HOSTED" != "true" ] && [ "$TRUSTED" = "true" ] && [ -n "$GH_TOKEN" ]; then
             ids=$(api --paginate "repos/$GITHUB_REPOSITORY/actions/runners?per_page=100" --jq '.runners[] | select(.status == "online" and .busy == false) | select(([.labels[].name] | index("astral")) != null) | select(([.labels[].name] | index("X64")) != null) | select(([.labels[].name] | index("Linux")) != null) | .id') || ids=''
             for id in $ids; do
@@ -61,19 +67,31 @@ jobs:
               jq -e '.status == "online" and .busy == false' <<< "$info" >/dev/null || continue
               if ! jq -e '.labels | any(.name == "astral-available")' <<< "$info" >/dev/null; then
                 lease=$(jq -r '.labels[] | select(.name | startswith("astral-reserved-")) | .name' <<< "$info")
-                owner=${lease#astral-reserved-}
+                holder=${lease#astral-reserved-}
+                scope=${holder%%:*}
+                owner=${scope%%-*}
+                attempt=${scope#*-}
+                [ "$attempt" != "$scope" ] || attempt=''
+                job=''
+                case "$holder" in *:*) job=${holder#*:} ;; esac
                 case "$owner" in ''|*[!0-9]*) continue ;; esac
-                if [ "$owner" = "$GITHUB_RUN_ID" ]; then
+                case "$attempt" in *[!0-9]*) continue ;; esac
+                if [ "$lease" = "$desired_lease" ]; then
                   runner=$(jq -cn --arg lease "$lease" '["self-hosted","Linux","X64","astral",$lease]')
                   break
                 fi
                 status=$(api "repos/$GITHUB_REPOSITORY/actions/runs/$owner" --jq '.status') || continue
-                [ "$status" = completed ] || continue
-                api --silent --method DELETE "repos/$GITHUB_REPOSITORY/actions/runners/$id/labels/$lease" || continue
+                if [ "$status" != completed ]; then
+                  [ -n "$job" ] && [ -n "$attempt" ] || continue
+                  jobs=$(api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$owner/attempts/$attempt/jobs?per_page=100") || continue
+                  jq -es --arg job "$job" '[.[].jobs[] | select(.name == $job)] | last | .status == "completed"' <<< "$jobs" >/dev/null || continue
+                fi
+                encoded_lease=$(jq -rn --arg lease "$lease" '$lease | @uri')
+                api --silent --method DELETE "repos/$GITHUB_REPOSITORY/actions/runners/$id/labels/$encoded_lease" || continue
                 add_label "$id" astral-available || continue
               fi
               api --silent --method DELETE "repos/$GITHUB_REPOSITORY/actions/runners/$id/labels/astral-available" || continue
-              lease="astral-reserved-$GITHUB_RUN_ID"
+              lease="$desired_lease"
               if add_label "$id" "$lease"; then
                 runner=$(jq -cn --arg lease "$lease" '["self-hosted","Linux","X64","astral",$lease]')
                 break
