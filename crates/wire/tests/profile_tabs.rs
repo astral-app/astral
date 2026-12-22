@@ -16,6 +16,8 @@ const TEXT: i32 = 12;
 const INDICATOR: i32 = 13;
 const PAGES_PARENT: i32 = 20;
 const PAGES: i32 = 21;
+const SCROLL_PARENT: i32 = 30;
+const SCROLL: i32 = 31;
 
 fn bytes_of(out: Out) -> Vec<u8> {
     let bytes = unsafe { core::slice::from_raw_parts(out.bytes, out.length) }.to_vec();
@@ -47,7 +49,11 @@ fn profile_batch() -> Vec<u8> {
     out.prop_string(properties.accessibility_id, b"profile-tab-pages");
     out.put_children(TAB, &[TEXT]);
     out.put_children(ROW, &[TAB, INDICATOR]);
+    out.create(SCROLL_PARENT, b"view", 0);
+    out.create(SCROLL, b"scroll", 1);
+    out.prop_string(properties.accessibility_id, b"profile-scroll");
     out.put_children(PAGES_PARENT, &[PAGES]);
+    out.put_children(SCROLL_PARENT, &[SCROLL]);
 
     bytes_of(out)
 }
@@ -101,6 +107,7 @@ fn adds_a_registered_tab_and_swaps_the_pages_when_it_is_pressed() {
     set_registered(vec![Registered {
         identifier: 900,
         label: "Demo".into(),
+        footer: false,
     }]);
     let _ = refreshed();
     let output = rewritten(&profile_batch()).expect("the profile batch gains a tab");
@@ -115,6 +122,29 @@ fn adds_a_registered_tab_and_swaps_the_pages_when_it_is_pressed() {
     assert!(refreshed().is_some());
     assert!(!native_pressed(TAB));
     replays_and_reloads_do_not_duplicate_tabs();
+    pins_a_footer_below_the_profile_scroll();
+}
+
+fn pins_a_footer_below_the_profile_scroll() {
+    let mut removed = Out::batch();
+    removed.remove(&[ROW, PAGES_PARENT, SCROLL_PARENT]);
+    let _ = rewritten(&bytes_of(removed));
+    set_registered(vec![Registered {
+        identifier: 950,
+        label: "Reviews".into(),
+        footer: true,
+    }]);
+    let _ = refreshed();
+    let output = rewritten(&profile_batch()).expect("the profile batch gains a footer");
+    assert!(contains(&output, b"astral.profile-footer.950"));
+    assert_eq!(child_count(&output, SCROLL_PARENT), 2);
+    assert!(press("astral.profile-tab.950"));
+    assert!(refreshed().is_some());
+    set_registered(Vec::new());
+    assert_eq!(
+        child_count(&refreshed().expect("remove the footer"), SCROLL_PARENT),
+        1
+    );
 }
 
 fn child_count(bytes: &[u8], id: i32) -> u32 {
@@ -139,6 +169,7 @@ fn replays_and_reloads_do_not_duplicate_tabs() {
     set_registered(vec![Registered {
         identifier: 901,
         label: "Reviews".into(),
+        footer: false,
     }]);
     let _ = refreshed();
     let mut output = rewritten(&profile_batch()).expect("initial profile tab");
@@ -151,6 +182,7 @@ fn replays_and_reloads_do_not_duplicate_tabs() {
         set_registered(vec![Registered {
             identifier,
             label: "Reviews".into(),
+            footer: false,
         }]);
         let reload = refreshed().expect("reload profile tab");
         output = rewritten(&reload).unwrap_or(reload);

@@ -9,7 +9,7 @@ use super::decorate::{
 use super::insert::{
     ABSOLUTE, ALIGN, ANIMATED, AstralInsertNode, BACKGROUND, BOLD, COLOR, COVER, FILL, FILL_HEIGHT,
     FIXED, FONT_SIZE, HEIGHT, INSERT_CAPACITY, INSERT_HSCROLL, INSERT_IMAGE, INSERT_LOTTIE,
-    INSERT_NATIVE, INSERT_PLAYER, INSERT_SLIDER, INSERT_TEXT, INSERT_VIEW, JUSTIFY, MARGIN, MUTED,
+    INSERT_INPUT, INSERT_NATIVE, INSERT_PLAYER, INSERT_SLIDER, INSERT_TEXT, INSERT_VIEW, JUSTIFY, MARGIN, MUTED,
     PADDING, RADIUS, ROW, TINT, WIDTH, put_node,
 };
 
@@ -84,6 +84,7 @@ fn insert_kind(spec: &Value) -> c_int {
         Some(InsertNodeType::Hscroll) => INSERT_HSCROLL,
         Some(InsertNodeType::Slider) => INSERT_SLIDER,
         Some(InsertNodeType::Native) => INSERT_NATIVE,
+        Some(InsertNodeType::Input) => INSERT_INPUT,
         Some(InsertNodeType::View) | None => INSERT_VIEW,
     }
 }

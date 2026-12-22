@@ -8,7 +8,7 @@ local DROP_BACKGROUND = 0x0A808080
 local KINDS = {
 	composer = {
 		title = "COMPOSER",
-		groups = { { key = false, title = "IN_COMPOSER" }, { key = true, title = "IN_DOCK" } },
+		groups = { { key = false, title = "IN_COMPOSER", stock = true, plugins = true }, { key = true, title = "IN_DOCK" } },
 		field = "dock",
 	},
 	message_menu = {
@@ -16,7 +16,8 @@ local KINDS = {
 		groups = {
 			{ key = "top", title = "AT_TOP" },
 			{ key = "before_delete", title = "ABOVE_DELETE" },
-			{ key = "hidden", title = "HIDDEN" },
+			{ key = "discord", title = "DISCORD_ROWS", stock = true },
+			{ key = "hidden", title = "HIDDEN", stock = true, plugins = true },
 		},
 		field = "place",
 	},
@@ -41,6 +42,22 @@ local fn members(kind, items, group)
 	return found
 end
 
+local fn accepts(group, item)
+	if group.stock and group.plugins then
+		return true
+	end
+	return not group.stock == not item.stock
+end
+
+local fn group_named(kind, key)
+	for _, group in ipairs(KINDS[kind].groups) do
+		if group.key == key then
+			return group
+		end
+	end
+	return KINDS[kind].groups[1]
+end
+
 local fn move(items, from, to)
 	local moved = table.remove(items, from)
 	table.insert(items, to, moved)
@@ -49,12 +66,18 @@ end
 
 local fn drop_before(kind, items, picked, target)
 	local field = KINDS[kind].field
+	if not accepts(group_named(kind, items[target][field]), items[picked]) then
+		return nil
+	end
 	items[picked][field] = items[target][field]
 	return move(items, picked, picked < target and target - 1 or target)
 end
 
 local fn drop_at_end(kind, items, picked, group)
 	local spec = KINDS[kind]
+	if not accepts(spec.groups[group], items[picked]) then
+		return nil
+	end
 	items[picked][spec.field] = spec.groups[group].key
 	local peers = members(kind, items, group)
 	local last = 0
@@ -67,6 +90,15 @@ local fn drop_at_end(kind, items, picked, group)
 		return move(items, picked, #items)
 	end
 	return move(items, picked, picked < last and last or last + 1)
+end
+
+local STOCK_LABELS = { ["discord/expressions"] = "EMOJI_BUTTON" }
+
+local fn label_of(item)
+	if item.label != nil and item.label != "" then
+		return item.label
+	end
+	return STOCK_LABELS[item.id] and t(STOCK_LABELS[item.id]) or item.id
 end
 
 local fn item_row(state, index)
@@ -85,7 +117,7 @@ local fn item_row(state, index)
 			color = picked and astral.SheetColor.Primary or astral.SheetColor.Muted,
 		}),
 		build.column({ grow = true, spacing = 2 }, {
-			build.text(item.label, { bold = true, lines = 1 }),
+			build.text(label_of(item), { bold = true, lines = 1 }),
 			build.text(item.plugin, { color = astral.SheetColor.Muted, size = 13, lines = 1 }),
 		}),
 	})
@@ -113,7 +145,7 @@ local fn render(state)
 			for _, index in ipairs(peers) do
 				items[#items + 1] = item_row(state, index)
 			end
-			if state.picked then
+			if state.picked and accepts(group, state.items[state.picked]) then
 				items[#items + 1] = drop_slot(group_index)
 			end
 		end
@@ -146,13 +178,15 @@ local ACTIONS = {
 		if not state.picked then
 			return pick(state, tonumber(index))
 		end
-		return dropped(state, drop_before(state.kind, state.items, state.picked, tonumber(index)))
+		local items = drop_before(state.kind, state.items, state.picked, tonumber(index))
+		return items and dropped(state, items)
 	end,
 	["end"] = fn(state, _, group)
 		if not state.picked then
 			return nil
 		end
-		return dropped(state, drop_at_end(state.kind, state.items, state.picked, tonumber(group)))
+		local items = drop_at_end(state.kind, state.items, state.picked, tonumber(group))
+		return items and dropped(state, items)
 	end,
 }
 

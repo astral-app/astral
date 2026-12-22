@@ -408,6 +408,7 @@ pub struct EventCallback {
 
 pub const OVERLAY_ACTION_PREFIX: &str = "astral.action.overlay.";
 pub const INSERTED_SLIDER_PREFIX: &str = "astral.slide.";
+pub const INSERTED_INPUT_PREFIX: &str = "astral.type.";
 
 pub struct MessageAction {
     pub identifier: u64,
@@ -660,6 +661,7 @@ pub struct Host {
     pub popover_user: String,
     pub current_user_id: String,
     pub code_block_code: HashMap<String, String>,
+    pub typed_inputs: HashMap<String, String>,
 }
 
 struct HostCell(UnsafeCell<Option<Host>>);

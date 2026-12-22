@@ -39,7 +39,7 @@ use crate::wire::decorate::{
 
 use crate::wire::insert::{
     AstralInsertNode, INSERT_FOLLOW_SURFACE, INSERT_FOLLOW_SURFACE_RADIUS, INSERT_FOLLOW_TEXT,
-    INSERT_HSCROLL, INSERT_IMAGE, INSERT_LOTTIE, INSERT_NATIVE, INSERT_PLAYER, INSERT_SLIDER,
+    INSERT_HSCROLL, INSERT_IMAGE, INSERT_INPUT, INSERT_LOTTIE, INSERT_NATIVE, INSERT_PLAYER, INSERT_SLIDER,
     INSERT_TEXT, INSERT_VIEW, InsertMotion,
 };
 
@@ -754,6 +754,7 @@ fn read_insert_node(
         Some(InsertNodeType::Hscroll) => INSERT_HSCROLL,
         Some(InsertNodeType::Slider) => INSERT_SLIDER,
         Some(InsertNodeType::Native) => INSERT_NATIVE,
+        Some(InsertNodeType::Input) => INSERT_INPUT,
         Some(InsertNodeType::View) | None => INSERT_VIEW,
     };
 
@@ -780,6 +781,10 @@ fn read_insert_node(
         node.kind = INSERT_VIEW;
     }
 
+    if node.kind == INSERT_INPUT {
+        copy_field(lua, "placeholder", &mut node.placeholder);
+    }
+
     if node.kind == INSERT_SLIDER {
         node.value = lua.node_number("value", 0.0, 1.0).unwrap_or(0.0);
         node.steps = lua
@@ -803,6 +808,8 @@ fn read_insert_node(
     {
         let prefix = if node.kind == INSERT_SLIDER {
             super::INSERTED_SLIDER_PREFIX
+        } else if node.kind == INSERT_INPUT {
+            super::INSERTED_INPUT_PREFIX
         } else if absolute {
             OVERFLOW_INSERT_PREFIX
         } else {
@@ -817,6 +824,10 @@ fn read_insert_node(
         if c_string_length(&node.tap) >= node.tap.len() - 1 {
             node.tap[0] = 0;
         }
+    }
+
+    if node.kind == INSERT_INPUT {
+        keep_typed_text(node);
     }
 
     let index = *count as c_int;
@@ -910,6 +921,8 @@ pub unsafe extern "C" fn astral_lua_insert_nodes(
         .collect();
     let order = arrange::order(arrange::COMPOSER);
     let matching = arrange::arranged(matching, &order, |entry| entry.arranged.clone());
+    let stock_rank = arrange::stock_composer_rank(&order, &identifier);
+    let mut leading = 0;
 
     {
         for MatchingInsert {
@@ -918,9 +931,16 @@ pub unsafe extern "C" fn astral_lua_insert_nodes(
             prefix_length,
             build,
             press,
-            ..
+            arranged,
         } in matching
         {
+            let before_stock = stock_rank.is_some_and(|stock| {
+                arranged
+                    .as_deref()
+                    .and_then(|id| arrange::rank(&order, id))
+                    .is_some_and(|rank| rank < stock)
+            });
+            let count_before = count;
             if !unsafe { (*plugin).running() } {
                 continue;
             }
@@ -980,7 +1000,18 @@ pub unsafe extern "C" fn astral_lua_insert_nodes(
             }
 
             lua.set_top(top);
+
+            if before_stock {
+                leading += nodes[count_before..count]
+                    .iter()
+                    .filter(|node| node.parent < 0)
+                    .count();
+            }
         }
+    }
+
+    if leading > 0 && unsafe { *at_start } == 0 {
+        unsafe { *at_start = crate::wire::insert::LEADING_OFFSET + leading as c_int };
     }
 
     let groups = groups.into_inner();
@@ -1897,7 +1928,22 @@ pub fn set_menu_message(channel: u64, message: u64) {
 }
 
 pub fn press_inserted_node(identifier: &str) -> bool {
+    if let Some(input) = submitting_input(identifier) {
+        return submit_inserted_node(&input);
+    }
+
     press_inserted_node_with(identifier, None, false)
+}
+
+fn submitting_input(identifier: &str) -> Option<String> {
+    let input = format!(
+        "{}{}",
+        super::INSERTED_INPUT_PREFIX,
+        identifier.strip_prefix("astral.tap.")?
+    );
+    let _held = host::lock();
+
+    host::host().typed_inputs.contains_key(&input).then_some(input)
 }
 
 pub fn long_press_inserted_node(identifier: &str) -> bool {
@@ -1905,7 +1951,59 @@ pub fn long_press_inserted_node(identifier: &str) -> bool {
 }
 
 pub fn slide_inserted_node(identifier: &str, value: f64) -> bool {
-    press_inserted_node_with(identifier, Some(value), false)
+    press_inserted_node_with(identifier, Some(PressValue::Number(value)), false)
+}
+
+pub fn type_in_inserted_node(identifier: &str, text: &str) -> bool {
+    if !identifier.starts_with(super::INSERTED_INPUT_PREFIX) {
+        return false;
+    }
+
+    let _held = host::lock();
+    host::host()
+        .typed_inputs
+        .insert(identifier.to_owned(), text.to_owned());
+
+    true
+}
+
+pub fn submit_inserted_node(identifier: &str) -> bool {
+    if !identifier.starts_with(super::INSERTED_INPUT_PREFIX) {
+        return false;
+    }
+
+    let text = {
+        let _held = host::lock();
+        host::host().typed_inputs.remove(identifier).unwrap_or_default()
+    };
+
+    if text.trim().is_empty() {
+        return true;
+    }
+
+    press_inserted_node_with(identifier, Some(PressValue::Text(text)), false);
+    host::platform(super::platform_call::Call::RefreshDecorations);
+
+    true
+}
+
+fn keep_typed_text(node: &mut AstralInsertNode) {
+    let tap = String::from_utf8_lossy(
+        &node.tap[..c_string_length(&node.tap)]
+            .iter()
+            .map(|byte| *byte as u8)
+            .collect::<Vec<u8>>(),
+    )
+    .into_owned();
+
+    if let Some(text) = host::host().typed_inputs.get(&tap) {
+        write_text(&mut node.text, text);
+    }
+}
+
+enum PressValue {
+    Number(f64),
+    Text(String),
 }
 
 fn node_actions(lua: &mut Lua) -> Option<String> {
@@ -1933,13 +2031,14 @@ fn chosen_action(actions: &str, long: bool) -> &str {
     }
 }
 
-fn press_inserted_node_with(identifier: &str, value: Option<f64>, long: bool) -> bool {
+fn press_inserted_node_with(identifier: &str, value: Option<PressValue>, long: bool) -> bool {
     let _held = host::lock();
 
     let Some(rest) = identifier
         .strip_prefix(OVERFLOW_INSERT_PREFIX)
         .or_else(|| identifier.strip_prefix("astral.tap."))
         .or_else(|| identifier.strip_prefix(super::INSERTED_SLIDER_PREFIX))
+        .or_else(|| identifier.strip_prefix(super::INSERTED_INPUT_PREFIX))
     else {
         return false;
     };
@@ -2028,8 +2127,10 @@ fn press_inserted_node_with(identifier: &str, value: Option<f64>, long: bool) ->
         push_patch_target(&mut lua, &target, prefix.len(), true);
         lua.push_str(action);
 
-        if let Some(value) = value {
-            lua.push_number(value);
+        match &value {
+            Some(PressValue::Number(number)) => lua.push_number(*number),
+            Some(PressValue::Text(text)) => lua.push_str(text),
+            None => {}
         }
 
         if !host::call(plugin, 2 + c_int::from(value.is_some()), 0, "insert press") {
@@ -2373,6 +2474,7 @@ pub unsafe extern "C" fn astral_lua_message_menu(
         return busy(0);
     };
 
+    arrange::sync_stock_menu();
     let entries = unsafe { core::slice::from_raw_parts_mut(entries, capacity) };
     let mut count = 0;
 

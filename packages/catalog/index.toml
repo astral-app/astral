@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.36.0"
 published = "0.36.0"
-sequence = 27
+sequence = 29
 
 [compatibility]
 passive = []
@@ -166,7 +166,7 @@ permissions = [
 [[plugins]]
 id = "astral.reviewdb"
 name = "ReviewDB"
-version = "0.0.15"
+version = "0.0.16"
 min_api_version = "0.2.0"
 description = "Leave reviews on other users' profiles and see what others think of you."
 icon = "StarIcon"
@@ -188,6 +188,26 @@ base = "plugins/astral.reviewdb/"
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.15"
+min_api_version = "0.2.0"
+commit = "0c2f7e3eda8e7b64a0aec8e5580030d84d459d45"
+folder = "packages/addons/plugins/reviewdb"
+base = "plugins/astral.reviewdb@0.0.15/"
+permissions = [
+	"secrets",
+	"discord.api",
+	"network",
+	"storage",
+	"ui.web_auth",
+	"ui.toasts",
+	"ui.dialogs",
+	"ui.insert",
+	"ui.message_actions",
+	"events.gateway",
+	"discord.users",
+]
 
 [[plugins.previous]]
 version = "0.0.10"
@@ -215,26 +235,6 @@ min_api_version = "0.1.45"
 commit = "01ab1270754254323cfe8bdfb65a925f6c1868ed"
 folder = "packages/addons/plugins/reviewdb"
 base = "plugins/astral.reviewdb@0.0.9/"
-permissions = [
-	"secrets",
-	"discord.api",
-	"network",
-	"storage",
-	"ui.web_auth",
-	"ui.toasts",
-	"ui.dialogs",
-	"ui.insert",
-	"ui.message_actions",
-	"events.gateway",
-	"discord.users",
-]
-
-[[plugins.previous]]
-version = "0.0.8"
-min_api_version = "0.1.29"
-commit = "85881ea1b13f17798d3615416f7a910fde691a3a"
-folder = "packages/addons/plugins/reviewdb"
-base = "plugins/astral.reviewdb@0.0.8/"
 permissions = [
 	"secrets",
 	"discord.api",
