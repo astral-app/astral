@@ -9,6 +9,7 @@ const UNAVAILABLE: &str = "network requests are not built into this binary";
 pub struct Host {
     pub start: fn(u64, &Value, bool),
     pub cancel: fn(u64),
+    pub finish: fn(u64, &Value) -> Option<Value>,
     pub perform: fn(&Value) -> Value,
 }
 
@@ -166,8 +167,13 @@ pub fn finish_started() {
             .as_ref()
             .is_some_and(|waiting| waiting.contains_key(&request));
 
-        if known && let Some(response) = with_host(|host| (host.perform)(&options)) {
-            completed(request, &response);
+        if !known {
+            continue;
+        }
+
+        match with_host(|host| (host.finish)(request, &options)).flatten() {
+            Some(response) => completed(request, &response),
+            None => started().push((request, options)),
         }
     }
 }

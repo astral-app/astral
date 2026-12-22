@@ -1019,6 +1019,8 @@ mod ask;
 #[cfg(feature = "bench")]
 mod bench;
 mod clip;
+#[cfg_attr(not(feature = "preview"), allow(dead_code))]
+mod held_request;
 mod language_server;
 #[cfg(feature = "preview")]
 mod phone;

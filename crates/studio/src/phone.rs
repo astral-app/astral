@@ -12,6 +12,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::ask::ask_page;
+use crate::held_request::{Held, claim};
 
 const VERSION: &str = include_str!("../../../version.txt");
 
@@ -73,8 +74,23 @@ fn connect_network() {
             with_har(|har| har.cancelled(request));
             locked(&HTTP).push(json!({ "kind": "cancelHttp", "request": request }));
         },
+        finish: finish_held,
         perform: |options| ask_page(&json!({ "kind": "http", "options": options })),
     });
+}
+
+fn finish_held(request: u64, options: &Value) -> Option<Value> {
+    let held = claim(&mut locked(&HTTP), &mut locked(&REPLAYED), request, options);
+
+    let response = match held {
+        Held::Answered(response) => response,
+        Held::Unsent => ask_page(&json!({ "kind": "http", "options": options })),
+        Held::Sent => return None,
+    };
+
+    with_har(|har| har.completed(request, &response, epoch_ms()));
+
+    Some(response)
 }
 
 pub fn start(input: &str) -> Result<Value, String> {
