@@ -15,18 +15,9 @@ permissions:
   contents: read
 
 jobs:
-  runners:
-    name: Choose build infrastructure
-    uses: ./.github/workflows/runners.yml
-    permissions:
-      actions: read
-    secrets:
-      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
-
   sign:
-    needs: runners
     name: Sign the addons
-    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
+    runs-on: ubuntu-latest
     environment: release
     concurrency:
       group: sign-addons

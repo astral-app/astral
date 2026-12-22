@@ -23,13 +23,13 @@ ENV DEBIAN_FRONTEND=noninteractive \
 RUN apt-get update -qq \
     && apt-get install -y --no-install-recommends \
         ca-certificates curl gnupg git jq zip unzip xz-utils make build-essential pkg-config \
-        mold \
+        mold clang libclang-rt-dev libsqlite3-dev libssl-dev fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/* \
     && git config --system --add safe.directory '*'
 
 RUN curl --fail --silent --show-error --location https://sh.rustup.rs -o /tmp/rustup.sh \
     && sh /tmp/rustup.sh -y --no-modify-path --profile minimal --default-toolchain nightly-2026-12-18 \
-    && rustup component add clippy rustfmt \
+    && rustup component add clippy rustfmt rustc-codegen-cranelift-preview \
     && chmod -R a+rwX /opt/rustup /opt/cargo \
     && rm /tmp/rustup.sh
 

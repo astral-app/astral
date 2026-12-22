@@ -17,18 +17,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  runners:
-    uses: ./.github/workflows/runners.yml
-    secrets:
-      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
-    permissions:
-      actions: read
-
   beta:
-    needs: runners
     name: Cut a beta from main
-    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
+    runs-on: ubuntu-latest
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     environment: release
     outputs:
@@ -114,8 +105,8 @@ jobs:
 
   catalog:
     name: Sign the catalog after the release
-    needs: [release, runners]
-    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
+    needs: release
+    runs-on: ubuntu-latest
     permissions:
       actions: write
     steps:

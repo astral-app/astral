@@ -13,21 +13,12 @@ permissions:
   contents: read
 
 jobs:
-  runners:
-    name: Choose build infrastructure
-    uses: ./.github/workflows/runners.yml
-    permissions:
-      actions: read
-    secrets:
-      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
-
   merge:
-    needs: runners
     name: Merge dependency updates once checks pass
     if: >-
       github.event_name != 'workflow_run' ||
       (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success')
-    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: write

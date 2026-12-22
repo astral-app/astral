@@ -218,15 +218,30 @@ fn pinned(action: &str) -> bool {
     })
 }
 
-fn check_steps(job: &Job, problems: &mut Vec<String>) -> BTreeSet<String> {
-    let mut ids = BTreeSet::new();
+const WAITS: [&str; 3] = ["wait", "wait-all", "cancel"];
 
-    for (index, step) in get(job.body, "steps")
+fn flat_steps<'a>(job: &'a Yaml<'a>) -> Vec<&'a Yaml<'a>> {
+    get(job, "steps")
         .and_then(Yaml::as_sequence)
         .into_iter()
         .flatten()
-        .enumerate()
-    {
+        .flat_map(
+            |step| match get(step, "parallel").and_then(Yaml::as_sequence) {
+                Some(group) => group.iter().collect(),
+                None => vec![step],
+            },
+        )
+        .collect()
+}
+
+fn check_steps(job: &Job, problems: &mut Vec<String>) -> BTreeSet<String> {
+    let mut ids = BTreeSet::new();
+
+    for (index, step) in flat_steps(job.body).into_iter().enumerate() {
+        if WAITS.iter().any(|key| get(step, key).is_some()) {
+            continue;
+        }
+
         let label = format!("job `{}` step {}", job.id, index + 1);
         let uses = get(step, "uses").and_then(text);
         let run = get(step, "run");

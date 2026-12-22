@@ -48,6 +48,15 @@ fn workflow_mistakes_are_reported() {
 }
 
 #[test]
+fn parallel_steps_are_checked_like_any_other() {
+    let source = "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - parallel:\n          - id: one\n            run: echo\n          - uses: actions/checkout@v4\n      - wait-all:\n      - run: echo ${{ steps.one.outputs.x }}\n";
+    let problems = lint_workflow(source);
+
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(problems[0].contains("step 2: pin `actions/checkout@v4`"));
+}
+
+#[test]
 fn needs_references_must_be_declared_needs() {
     let source = "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n  b:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ${{ needs.a.result }}\n";
     assert!(
