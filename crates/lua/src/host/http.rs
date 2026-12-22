@@ -201,7 +201,7 @@ const SHIELDED_PATHS: [&str; 4] = [
     "/users/@me/password",
 ];
 
-fn api_path(path: &str) -> &str {
+pub fn api_path(path: &str) -> &str {
     let Some(rest) = path.strip_prefix("/api/v") else {
         return path.strip_prefix("/api").unwrap_or(path);
     };

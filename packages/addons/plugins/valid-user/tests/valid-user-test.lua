@@ -15,7 +15,7 @@ local context = { channel_id = "10" }
 astral = {
 	OptionType = { String = 3 },
 	Event = { Gateway = "gateway" },
-	time = { now_ms = fn() return 1700000000000 end },
+	time = { now_ms = fn() return 1700000000000 end, after = fn(_delay, callback) callback() end },
 	TextKind = { Mention = "mention" },
 	i18n = { t = fn(key, data) return data and data.name .. " @" .. data.username or key end },
 	settings = {
@@ -124,7 +124,8 @@ local hist_body = {
 	{ id = "501", channel_id = "10", content = "hi <@" .. id2 .. ">", mentions = {} },
 }
 astral.json.decode = fn() return hist_body end
-local patched = intercept.response({}, { status = 200, body = "[]" })
+local patched = intercept.response({}, { status = 200, body = "[<@>]" })
+assert(intercept.response({}, { status = 200, body = "[]" }) == nil)
 assert(patched == nil)
 assert(#dispatches == 1 and dispatches[1].kind == astral.DispatchType.MessageUpdate and dispatches[1].data.id == "501")
 assert(#dispatches[1].data.mentions == 1 and dispatches[1].data.mentions[1].username == "second")

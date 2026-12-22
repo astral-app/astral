@@ -350,6 +350,25 @@ local fn process_message(message)
 	return changed
 end
 
+local HISTORY_BATCH = 20
+
+local fn process_history(messages, from)
+	local last = math.min(from + HISTORY_BATCH - 1, #messages)
+	for index = from, last do
+		process_message(messages[index])
+	end
+	if last < #messages then
+		astral.time.after(0, || -> process_history(messages, last + 1))
+	end
+end
+
+local fn process_history_body(body)
+	local messages = astral.json.decode(body)
+	if type(messages) == "table" then
+		process_history(messages, 1)
+	end
+end
+
 astral.net.intercept({
 	method = "GET",
 	path = HISTORY,
@@ -357,12 +376,9 @@ astral.net.intercept({
 		if type(response) ~= "table" or response.status ~= 200 or type(response.body) ~= "string" then
 			return nil
 		end
-		local messages = astral.json.decode(response.body)
-		if type(messages) ~= "table" then
-			return nil
-		end
-		for _, message in ipairs(messages) do
-			process_message(message)
+		if response.body:find("<@", 1, true) then
+			local body = response.body
+			astral.time.after(0, || -> process_history_body(body))
 		end
 		return nil
 	end,
