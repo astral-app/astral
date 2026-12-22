@@ -1,0 +1,33 @@
+# Ideas measured and closed
+
+Ideas that looked good on a list and did not hold up when the code was read or measured on 2026-12-22. Reopen one only when the fact that closed it has changed.
+
+## WebAssembly JSPI in the studio's phone engine
+
+JSPI lets WebAssembly wait for a promise. It does not connect threads, so the messages between the page and the phone's worker stay, and so does the worker, which is what lets the page stop an addon that loops forever.
+
+- Addon requests already finish through callbacks. Suspending one engine call per request would let them finish out of order on the engine's single shadow stack and overwrite each other's frames. `wasm-bindgen` saves and restores that stack, but its generated code is compiled out on `wasm32-wasip1`, which the engine needs for its file system and clock.
+- `phone_tick` holds the phone's lock while it runs, so any other call made during a suspension would try to take it again.
+- The part that works is replacing the synchronous request behind core's blocking `perform`. It saves about 50 lines and drops Safari 26 and Firefox before 153.
+
+## Remembering the results of pure hooks
+
+Decoration rules, which core runs without calling Lua at all, cover the hooks this would have helped and need no proof that a function is pure.
+
+## Escape analysis for temporary tables
+
+The aim was to turn a table that never leaves its function into locals. The catalog has none to turn.
+
+| | count |
+| --- | ---: |
+| `NEWTABLE` sites in the committed bytecode | 2,867 |
+| sites a linear scan leaves inside their function | 85 |
+| `local name = { field = … }` declarations | 263 |
+| of those, used only as `name.field` | 4 |
+| of those, inside a function | 0 |
+
+The four are at file scope and allocated once. Most of the 85 are `x or {}` fallbacks, where the table may belong to someone else. These are static counts, and the scan does not follow branches.
+
+## Patching the second `build_expiry` function
+
+Phoenix has two functions holding the 14 and 7 day limits. One writes the status that the clock and the banners read, and astral already patches it on both platforms. The other returns the next moment the status will change; it never reports "expired", and the check it schedules calls the patched function again. A second patch would save a rare timer and add one more thing to find after each Discord update.
