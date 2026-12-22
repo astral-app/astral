@@ -52,14 +52,22 @@ export function stageCosts(
 	entries: readonly ActivityEntry[],
 	plugin: string,
 ): { stage: string; runs: number; total_ms: number; worst_ms: number }[] {
-	const costs = new Map<string, { stage: string; runs: number; total_ms: number; worst_ms: number }>();
+	const costs = new Map<
+		string,
+		{ stage: string; runs: number; total_ms: number; worst_ms: number }
+	>();
 
 	for (const entry of entries) {
 		if (entry.kind !== 'run' || entry.plugin !== plugin) {
 			continue;
 		}
 
-		const cost = costs.get(entry.stage) ?? { stage: entry.stage, runs: 0, total_ms: 0, worst_ms: 0 };
+		const cost = costs.get(entry.stage) ?? {
+			stage: entry.stage,
+			runs: 0,
+			total_ms: 0,
+			worst_ms: 0,
+		};
 		cost.runs += entry.times;
 		cost.total_ms += entry.ms;
 		cost.worst_ms = Math.max(cost.worst_ms, entry.ms / Math.max(entry.times, 1));

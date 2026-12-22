@@ -49,7 +49,9 @@ export function MirrorView(props: MirrorViewProps) {
 	});
 
 	function pointOf(event: MouseEvent) {
-		return canvas && screenFraction(canvas.getBoundingClientRect(), event.clientX, event.clientY);
+		return (
+			canvas && screenFraction(canvas.getBoundingClientRect(), event.clientX, event.clientY)
+		);
 	}
 
 	async function choose(event: MouseEvent) {
@@ -61,9 +63,8 @@ export function MirrorView(props: MirrorViewProps) {
 
 		const tapping = mode() === 'control';
 		await typing.flush();
-		const view = await (tapping
-			? props.session.tapAt(point.x, point.y)
-			: props.session.viewAt(point.x, point.y)
+		const view = await (
+			tapping ? props.session.tapAt(point.x, point.y) : props.session.viewAt(point.x, point.y)
 		).catch(() => undefined);
 		const hook = view && !tapping ? hookLine(props.session.source, view.path) : undefined;
 
@@ -140,12 +141,16 @@ export function MirrorView(props: MirrorViewProps) {
 							<Show when={shown().tapped}>
 								<span>Tapped</span>
 							</Show>
-							<code>{shown().view.identifier ?? shown().view.kind ?? 'Unnamed view'}</code>
+							<code>
+								{shown().view.identifier ?? shown().view.kind ?? 'Unnamed view'}
+							</code>
 							<Show when={!shown().tapped}>
 								<Show
 									when={shown().hook}
 									fallback={
-										<span class='mirror-hook'>No line in this addon names it</span>
+										<span class='mirror-hook'>
+											No line in this addon names it
+										</span>
 									}
 								>
 									{(hook) => (

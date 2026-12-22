@@ -23,7 +23,9 @@ for await (const path of new Bun.Glob('**/*').scan(join(dist, 'client'))) {
 	if (path.startsWith('assets/')) {
 		routes[route] = new Response(file, { headers: IMMUTABLE });
 	} else if (path.endsWith('.html')) {
-		const headers = isIsolatedPage(route) ? { ...REVALIDATE, ...ISOLATED_PAGE_HEADERS } : REVALIDATE;
+		const headers = isIsolatedPage(route)
+			? { ...REVALIDATE, ...ISOLATED_PAGE_HEADERS }
+			: REVALIDATE;
 
 		// A handler, not a static Response, so a rebuild's page is read from disk on each request.
 		routes[route] = () => new Response(file, { headers });

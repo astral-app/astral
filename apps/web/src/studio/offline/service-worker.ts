@@ -18,7 +18,13 @@ const CACHE = 'astral-studio';
 const PAGE = '/studio';
 const FILE_LIST = '/studio-offline.json';
 const HASHED = '/assets/';
-const REVALIDATED = ['/studio/', '/screens/', '/discord-', '/studio-icon.svg', '/studio.webmanifest'];
+const REVALIDATED = [
+	'/studio/',
+	'/screens/',
+	'/discord-',
+	'/studio-icon.svg',
+	'/studio.webmanifest',
+];
 const PASSED = ['/api/', FILE_LIST, '/studio-service-worker.js'];
 const PARALLEL_FETCHES = 16;
 

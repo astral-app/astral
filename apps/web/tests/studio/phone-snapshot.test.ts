@@ -9,7 +9,13 @@ function phoneFiles() {
 	const settings = new File(new TextEncoder().encode('[astral]\n'));
 	const plugins = new Directory([['main.lua', new File(new TextEncoder().encode('return 1'))]]);
 	const root = new Directory([
-		['astral', new Directory([['settings.toml', settings], ['plugins', plugins]])],
+		[
+			'astral',
+			new Directory([
+				['settings.toml', settings],
+				['plugins', plugins],
+			]),
+		],
 		['plugin-storage.sqlite', storage],
 	]);
 
@@ -66,9 +72,17 @@ describe('phone snapshots', () => {
 	test('a resumed file written through its descriptor changes the restored tree', () => {
 		const { root, storage } = phoneFiles();
 		const snapshot = unpackSnapshot(
-			packSnapshot(new Uint8Array(), root, [undefined, undefined, undefined, undefined, new OpenFile(storage)], [], null),
+			packSnapshot(
+				new Uint8Array(),
+				root,
+				[undefined, undefined, undefined, undefined, new OpenFile(storage)],
+				[],
+				null,
+			),
 		);
-		const reopened = snapshot.fds(new PreopenDirectory('/', snapshot.files.contents))[4] as OpenFile;
+		const reopened = snapshot.fds(
+			new PreopenDirectory('/', snapshot.files.contents),
+		)[4] as OpenFile;
 
 		reopened.fd_write(new Uint8Array([42]));
 

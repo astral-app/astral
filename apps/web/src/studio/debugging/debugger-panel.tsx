@@ -45,7 +45,11 @@ export function DebuggerPanel(props: DebuggerPanelProps) {
 					>
 						Back to breakpoint
 					</Button>
-					<Button variant='secondary' size='sm' onClick={() => props.debug.stepOverBack()}>
+					<Button
+						variant='secondary'
+						size='sm'
+						onClick={() => props.debug.stepOverBack()}
+					>
 						Step over back
 					</Button>
 					<Button variant='secondary' size='sm' onClick={() => props.debug.stepBack()}>

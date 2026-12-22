@@ -4,7 +4,16 @@ import { postFrames, takeFrames, wasTaken } from '~/studio/engine/frame-mailbox'
 import type { PhoneFrame } from '~/studio/engine/phone-worker';
 
 function frame(page: number): PhoneFrame {
-	return { tree: null, page, depth: 0, route: 'chat', motion: null, taps: [], holds: [], activity: 0 };
+	return {
+		tree: null,
+		page,
+		depth: 0,
+		route: 'chat',
+		motion: null,
+		taps: [],
+		holds: [],
+		activity: 0,
+	};
 }
 
 describe('frame mailbox', () => {

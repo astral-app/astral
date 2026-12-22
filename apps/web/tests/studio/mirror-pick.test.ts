@@ -66,7 +66,10 @@ describe('pickedView', () => {
 });
 
 describe('typedKey', () => {
-	const key = (value: string, modifiers: Partial<Record<'ctrlKey' | 'metaKey' | 'altKey', boolean>> = {}) => ({
+	const key = (
+		value: string,
+		modifiers: Partial<Record<'ctrlKey' | 'metaKey' | 'altKey', boolean>> = {},
+	) => ({
 		key: value,
 		ctrlKey: false,
 		metaKey: false,

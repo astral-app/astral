@@ -553,7 +553,9 @@
 	border: 2px solid #fff;
 	border-radius: 50%;
 	background: var(--color-picker-color);
-	box-shadow: 0 0 0 1px #0006, 0 1px 3px #0008;
+	box-shadow:
+		0 0 0 1px #0006,
+		0 1px 3px #0008;
 	transform: translate(-50%, -50%);
 	outline: none;
 }

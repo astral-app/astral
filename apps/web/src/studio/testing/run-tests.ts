@@ -88,7 +88,12 @@ function runOn(worker: Worker, id: number, job: Job): Promise<TestReply> {
 		};
 
 		worker.addEventListener('message', answered);
-		worker.postMessage({ id, url: wasmUrl, program: job.program, file: job.file } satisfies TestJob);
+		worker.postMessage({
+			id,
+			url: wasmUrl,
+			program: job.program,
+			file: job.file,
+		} satisfies TestJob);
 	});
 }
 

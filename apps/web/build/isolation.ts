@@ -29,7 +29,9 @@ export function astralIsolation(): Plugin {
 		configureServer(server) {
 			server.middlewares.use((request, response, next) => {
 				const pathname = new URL(request.url ?? '/', 'http://localhost').pathname;
-				const headers = isIsolatedPage(pathname) ? ISOLATED_PAGE_HEADERS : ISOLATED_SCRIPT_HEADERS;
+				const headers = isIsolatedPage(pathname)
+					? ISOLATED_PAGE_HEADERS
+					: ISOLATED_SCRIPT_HEADERS;
 
 				for (const [name, value] of Object.entries(headers)) {
 					response.setHeader(name, value);

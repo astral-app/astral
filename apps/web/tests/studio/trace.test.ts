@@ -5,8 +5,22 @@ import type { Session } from '~/studio/session';
 
 const recording = {
 	texts: ['main', 'add', 'left', '2', 'total', '5', 'count', '0', '1'],
-	frames: [[[0, 4]], [[1, 2], [0, 4]]],
-	locals: [[[6, 7]], [[2, 3]], [[2, 3], [4, 5]], [[6, 8]]],
+	frames: [
+		[[0, 4]],
+		[
+			[1, 2],
+			[0, 4],
+		],
+	],
+	locals: [
+		[[6, 7]],
+		[[2, 3]],
+		[
+			[2, 3],
+			[4, 5],
+		],
+		[[6, 8]],
+	],
 	steps: [
 		[3, 0, 0, 0, 0],
 		[1, 0, 0, 1, 1],

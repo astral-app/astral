@@ -235,7 +235,12 @@ export class Debugger {
 					? 'The recording is full; it keeps the first lines that ran.'
 					: undefined),
 		);
-		this.indexSignal[1](() => Math.max(0, this.find(0, 1, (index) => this.stopsAt(index))));
+		this.indexSignal[1](() =>
+			Math.max(
+				0,
+				this.find(0, 1, (index) => this.stopsAt(index)),
+			),
+		);
 		flush();
 	}
 

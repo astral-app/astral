@@ -151,10 +151,12 @@ export class TypingBuffer {
 		this.waiting = '';
 
 		if (text) {
-			this.sending = this.sending.then(() => this.send(text)).then(
-				() => undefined,
-				() => undefined,
-			);
+			this.sending = this.sending
+				.then(() => this.send(text))
+				.then(
+					() => undefined,
+					() => undefined,
+				);
 		}
 
 		return this.sending;

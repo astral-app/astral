@@ -179,7 +179,9 @@ export function AddonListing(props: ListingProps) {
 					<MenuContent side='bottom' align='end' sideOffset={8}>
 						<MenuRadioGroup
 							value={sort()}
-							onValueChange={(value) => set({ sort: chosenSort(value as SortChoice, searching()) })}
+							onValueChange={(value) =>
+								set({ sort: chosenSort(value as SortChoice, searching()) })
+							}
 						>
 							<For each={choices()}>
 								{(entry) => (

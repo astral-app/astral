@@ -57,7 +57,9 @@ function describeFd(fd: Fd | undefined, paths: Map<unknown, string>, root: Direc
 	if (fd instanceof OpenFile) {
 		const path = paths.get(fd.file);
 
-		return path === undefined ? null : { path, directory: false, position: String(fd.file_pos) };
+		return path === undefined
+			? null
+			: { path, directory: false, position: String(fd.file_pos) };
 	}
 
 	if (fd instanceof OpenDirectory) {
@@ -232,7 +234,9 @@ export function unpackSnapshot(packed: Uint8Array): PhoneSnapshot {
 
 async function folder(): Promise<FileSystemDirectoryHandle | undefined> {
 	try {
-		return await (await navigator.storage.getDirectory()).getDirectoryHandle(FOLDER, {
+		return await (
+			await navigator.storage.getDirectory()
+		).getDirectoryHandle(FOLDER, {
 			create: true,
 		});
 	} catch {
@@ -311,7 +315,9 @@ export async function writeSnapshot(
 	try {
 		await dropOldest(directory, `${key}.bin`);
 
-		const writable = await (await directory.getFileHandle(`${key}.bin`, { create: true })).createWritable();
+		const writable = await (
+			await directory.getFileHandle(`${key}.bin`, { create: true })
+		).createWritable();
 
 		await writable.write(packed);
 		await writable.close();
