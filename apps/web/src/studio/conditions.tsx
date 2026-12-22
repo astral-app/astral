@@ -4,6 +4,7 @@ import { For, Show, createMemo, createSignal } from 'solid-js';
 import { NETWORK_PROFILES } from './engine/network-profiles';
 import { SweepDialog } from './sim/sweep-dialog';
 import { TEXT_SIZES, setTextScale, textScale } from './sim/text-scale';
+import { COLOUR_VISIONS, colourVision, setColourVision } from './sim/colour-vision';
 
 import type { NetworkMode, Session } from './session';
 
@@ -73,6 +74,7 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 			Number(props.session.network !== 'online') +
 			Number(screenDirection() === 'rtl') +
 			Number(textScale() !== 1) +
+			Number(colourVision() !== '') +
 			Number(props.session.control.chaos !== null) +
 			Number(props.session.control.viewingAs !== null) +
 			Number(props.session.shape !== 'portrait') +
@@ -190,6 +192,28 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 							{(size) => (
 								<option value={String(size.scale)}>
 									{size.label} ({Math.round(size.scale * 100)}%)
+								</option>
+							)}
+						</For>
+					</select>
+				</label>
+				<label class='conditions-row'>
+					Colour vision
+					<select
+						class='pg-input'
+						value={colourVision()}
+						onChange={(event) =>
+							setColourVision(
+								COLOUR_VISIONS.find(({ id }) => id === event.currentTarget.value)
+									?.id ?? '',
+							)
+						}
+					>
+						<option value=''>Normal</option>
+						<For each={COLOUR_VISIONS}>
+							{(kind) => (
+								<option value={kind.id} title={kind.id}>
+									{kind.label}
 								</option>
 							)}
 						</For>

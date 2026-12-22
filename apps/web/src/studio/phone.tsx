@@ -21,6 +21,8 @@ import type { Session } from '~/studio/session';
 import type { Studio } from '~/studio/studio';
 import { type BackEdge, type Point, backEdge, backProgress } from '~/studio/back-gesture';
 import { directionFor } from './sim/direction';
+import { COLOUR_VISION_FILTER, colourVision } from './sim/colour-vision';
+import { ColourVisionFilter } from './sim/colour-vision-filter';
 
 export type PhoneProps = { session: Session; studio: Studio };
 
@@ -118,6 +120,7 @@ export function Phone(props: PhoneProps) {
 	const style = () => ({
 		...props.studio.phoneStyle,
 		'--pack-font': props.studio.fontRules ? '"astral-font-pack"' : undefined,
+		filter: colourVision() ? `url(#${COLOUR_VISION_FILTER})` : undefined,
 	});
 
 	const shaped = () => props.session.shape !== 'portrait';
@@ -142,6 +145,7 @@ export function Phone(props: PhoneProps) {
 			data-shape={shaped() ? props.session.shape : undefined}
 			style={frame()}
 		>
+			<ColourVisionFilter />
 			<div
 				class={[
 					'pg-phone',
