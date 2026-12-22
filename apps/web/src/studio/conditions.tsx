@@ -10,13 +10,7 @@ import type { NetworkMode, Session } from './session';
 import { Switch } from '~/ui';
 import { DISCORD_LOCALES } from './discord-strings/locales';
 import { DEFAULT_LOCALE, setDiscordLocale } from './discord-strings/strings';
-import {
-	buildLabel,
-	chooseDiscordBuild,
-	chosenBuild,
-	discordBuilds,
-	loadDiscordBuilds,
-} from './discord-builds';
+import { buildLabel, chooseDiscordBuild, chosenBuild, discordBuilds } from './discord-builds';
 import discordBuild from './discord-build.toml';
 import { DISCORD_ZONES, phoneZone, setPhoneZone } from './discord-data/zones';
 import { download } from './export';
@@ -64,10 +58,6 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 
 	function opened(next: boolean) {
 		setOpen(next);
-
-		if (next) {
-			void loadDiscordBuilds();
-		}
 
 		if (next && props.session.control.phone.on) {
 			void props.session.control
@@ -182,8 +172,10 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 						<option value=''>
 							iOS {discordBuild.ios.version} ({discordBuild.ios.build}), as captured
 						</option>
-						<For each={discordBuilds()}>
-							{(build) => <option value={build.id}>{buildLabel(build)} colours</option>}
+						<For each={discordBuilds}>
+							{(build) => (
+								<option value={build.id}>{buildLabel(build)} colours</option>
+							)}
 						</For>
 					</select>
 				</label>

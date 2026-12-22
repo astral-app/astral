@@ -125,7 +125,8 @@ export function CoEditDialog(props: CoEditDialogProps) {
 					>
 						{(shown) => (
 							<p class='ws-note'>
-								Waiting for the other studio to join with code <strong>{shown()}</strong>…
+								Waiting for the other studio to join with code{' '}
+								<strong>{shown()}</strong>…
 							</p>
 						)}
 					</Show>

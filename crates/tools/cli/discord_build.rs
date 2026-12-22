@@ -13,7 +13,7 @@ use crate::{discord_strings, phoenix_palette, repo};
 
 const BUILD: &str = "apps/web/src/studio/discord-build.toml";
 const ARCHIVE: &str = "apps/web/public/discord-builds";
-const ARCHIVE_INDEX: &str = "index.json";
+const ARCHIVE_INDEX: &str = "apps/web/src/studio/discord-builds.toml";
 const PALETTES: [&str; 2] = [
     "docs/themes/palettes/phoenix-tokens.toml",
     "docs/themes/palettes/phoenix-tokens-android.toml",
@@ -305,6 +305,11 @@ pub struct Archived {
     pub palette: String,
 }
 
+#[derive(Default, Serialize, Deserialize)]
+struct Archive {
+    builds: Vec<Archived>,
+}
+
 pub fn archived_from(source: &str) -> Option<Archived> {
     let described = source.strip_prefix("Discord ")?;
     let version = described.split_whitespace().next()?.to_owned();
@@ -352,11 +357,11 @@ pub fn merged_index(mut index: Vec<Archived>, added: Archived) -> Vec<Archived> 
 fn archive() -> Result<(), String> {
     let folder = Path::new(ARCHIVE);
     std::fs::create_dir_all(folder).map_err(|error| format!("{ARCHIVE}: {error}"))?;
-    let index_path = folder.join(ARCHIVE_INDEX);
-    let mut index: Vec<Archived> = std::fs::read_to_string(&index_path)
+    let mut index = std::fs::read_to_string(ARCHIVE_INDEX)
         .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default();
+        .and_then(|text| toml::from_str::<Archive>(&text).ok())
+        .unwrap_or_default()
+        .builds;
 
     for palette in PALETTES {
         let text =
@@ -370,9 +375,8 @@ fn archive() -> Result<(), String> {
         index = merged_index(index, entry);
     }
 
-    let text = serde_json::to_string_pretty(&index).map_err(|error| error.to_string())?;
-    std::fs::write(&index_path, text + "\n")
-        .map_err(|error| format!("{}: {error}", index_path.display()))
+    let text = toml::to_string(&Archive { builds: index }).map_err(|error| error.to_string())?;
+    std::fs::write(ARCHIVE_INDEX, text).map_err(|error| format!("{ARCHIVE_INDEX}: {error}"))
 }
 
 fn update(ipa: &str, release: Release) -> Result<(), String> {

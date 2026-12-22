@@ -509,7 +509,8 @@ export class PhoneControl {
 	private applyBuildPalette(): Promise<void> {
 		return this.phone.tool('phone_build_palette', { palette: this.#buildPalette }).then(
 			() => undefined,
-			(error: Error) => this.note(`The Discord build's colours did not apply: ${error.message}`),
+			(error: Error) =>
+				this.note(`The Discord build's colours did not apply: ${error.message}`),
 		);
 	}
 
