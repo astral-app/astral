@@ -53,6 +53,10 @@ pub struct Step {
 }
 
 impl Step {
+    pub fn run_in(&mut self, plugin: &str) {
+        self.plugin.get_or_insert_with(|| plugin.to_owned());
+    }
+
     pub fn settles(&self) -> bool {
         self.wait.is_some() || self.gone.is_some()
     }
@@ -226,7 +230,39 @@ fn press_by_name(device: Device, identifier: &str, after: &str) -> Result<bool, 
         .unwrap_or(false))
 }
 
-fn press(device: Device, identifier: &str, after: u64) -> Result<(), String> {
+fn named_around<'a>(node: &'a Value, locator: &str, around: &'a str) -> Option<&'a str> {
+    let own = node
+        .get("identifier")
+        .or_else(|| node.get("props")?.get("accessibilityId"))
+        .and_then(Value::as_str)
+        .filter(|own| !own.is_empty())
+        .unwrap_or(around);
+
+    node.get("children")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .find_map(|child| named_around(child, locator, own))
+        .or_else(|| (!own.is_empty() && matches(node, locator)).then_some(own))
+}
+
+pub fn press_target(tree: &Value, target: &str) -> Option<String> {
+    if target.starts_with("text:") {
+        named_around(tree, target, "").map(str::to_owned)
+    } else {
+        Some(target.to_owned())
+    }
+}
+
+fn press(device: Device, target: &str, after: u64) -> Result<(), String> {
+    let tree = if target.starts_with("text:") {
+        let screen = astral(device, &["dev", "screen", "--json"])?;
+        serde_json::from_str(&screen).map_err(|error| format!("the screen: {error}"))?
+    } else {
+        Value::Null
+    };
+    let identifier = &press_target(&tree, target)
+        .ok_or_else(|| format!("nothing to press shows {target}"))?;
     let after = after.to_string();
     let pressed = match device {
         Device::Avd => tap_emulator(identifier, &after)?,
@@ -369,7 +405,7 @@ fn screenshot(device: Device, output: &Path, name: &str) -> Result<(), String> {
     .map(|_| ())
 }
 
-fn run_step(device: Device, step: &Step, output: &Path) -> Result<String, String> {
+pub fn run_step(device: Device, step: &Step, output: &Path) -> Result<String, String> {
     let seconds = step.seconds.unwrap_or(DEFAULT_WAIT_SECONDS);
 
     if let Some(folder) = &step.push {

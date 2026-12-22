@@ -1,0 +1,50 @@
+id = "author-pill"
+title = "A pill beside a name"
+summary = "Decorate message authors, and only the ones you choose."
+start = """
+-- Open a channel on the phone to see its messages.
+"""
+
+[[steps]]
+title = "Tag every author"
+text = """
+`astral.ui.decorate` runs your function for each thing Discord draws of one kind. `astral.Target.MessageAuthor` is the name above a message.
+
+Return `astral.Pill("Hi")` to put a pill beside every name.
+"""
+hint = "The function takes the node it is drawing: `astral.ui.decorate(astral.Target.MessageAuthor, fn(node) return astral.Pill(\"Hi\") end)`."
+solution = """
+astral.ui.decorate(astral.Target.MessageAuthor, fn(node)
+	return astral.Pill("Hi")
+end)
+"""
+calls = ["astral.ui.decorate"]
+
+[[steps.checks]]
+wait = "text:Hi"
+seconds = 3
+
+[[steps]]
+title = "Only tag yourself"
+text = """
+`node.author_id` is who wrote the message, and `astral.discord.me()` is you. Returning nothing leaves a name alone.
+
+Show `That's me` on your own messages and nothing on the rest.
+"""
+hint = "Put the return inside `if node.author_id == astral.discord.me() then … end`."
+solution = """
+astral.ui.decorate(astral.Target.MessageAuthor, fn(node)
+	if node.author_id == astral.discord.me() then
+		return astral.Pill("That's me")
+	end
+end)
+"""
+calls = ["astral.ui.decorate"]
+
+[[steps.checks]]
+wait = "text:That's me"
+seconds = 3
+
+[[steps.checks]]
+gone = "text:Hi"
+seconds = 3

@@ -113,6 +113,41 @@ export function shownIn(tree: ScreenNode, locator: string): boolean {
 	);
 }
 
+function namedAround(tree: ScreenNode, locator: string, around: string): string | undefined {
+	const own = tree.props?.accessibilityId;
+	const name = typeof own === 'string' && own ? own : around;
+
+	for (const child of tree.children ?? []) {
+		const found = namedAround(child, locator, name);
+
+		if (found) {
+			return found;
+		}
+	}
+
+	return name && nodeMatches(tree, locator) ? name : undefined;
+}
+
+/**
+ * The control to press for what a scenario names.
+ * @param tree The phone's screen.
+ * @param target An accessibility id, or `text:<shown text>` for the control around that text.
+ * @returns The control's accessibility id, or undefined when no control shows the text.
+ */
+export function pressTarget(tree: ScreenNode, target: string): string | undefined {
+	return target.startsWith('text:') ? namedAround(tree, target, '') : target;
+}
+
+async function controlNamed(phone: SimulatedPhone, target: string): Promise<string | undefined> {
+	if (!target.startsWith('text:')) {
+		return target;
+	}
+
+	const { body } = await phone.dev('POST', '/screen');
+
+	return pressTarget((body ?? {}) as ScreenNode, target);
+}
+
 async function onScreen(phone: SimulatedPhone, locator: string): Promise<boolean> {
 	const { body } = await phone.dev('POST', '/screen');
 
@@ -191,8 +226,14 @@ async function runStep(
 	}
 
 	if (step.press !== undefined) {
+		const identifier = await controlNamed(phone, step.press);
+
+		if (!identifier) {
+			throw new Error(`${step.press} is not on the screen`);
+		}
+
 		const { body } = await phone.dev('POST', '/press', {
-			identifier: step.press,
+			identifier,
 			after: step.after ?? 0,
 		});
 		const reply = body as { pressed?: boolean; error?: string };

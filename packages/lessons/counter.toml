@@ -1,0 +1,89 @@
+id = "counter"
+title = "A counter sheet"
+summary = "Open a sheet, keep state in it, and react to a button."
+start = """
+local b = astral.ui.build
+"""
+
+[[steps]]
+title = "Show a sheet"
+text = """
+A sheet slides up from the bottom of the screen. `astral.ui.mount` draws one from a function that returns its title and items.
+
+Give it the title `Counter` and one heading, made with `b.heading("0")`.
+"""
+hint = "`astral.ui.mount(fn(state) return { title = \"Counter\", items = { b.heading(\"0\") } } end, {})`"
+solution = """
+local b = astral.ui.build
+
+astral.ui.mount(fn(state)
+	return {
+		title = "Counter",
+		items = { b.heading("0") },
+	}
+end, {})
+"""
+
+[[steps.checks]]
+wait = "text:Counter"
+seconds = 3
+
+[[steps]]
+title = "Keep a count"
+text = """
+The second argument is the sheet's state, and your function gets it each time the sheet draws.
+
+Start with `{ count = 41 }` and show `state.count` in the heading. `tostring` turns a number into text.
+"""
+hint = "The heading becomes `b.heading(tostring(state.count))`."
+solution = """
+local b = astral.ui.build
+
+astral.ui.mount(fn(state)
+	return {
+		title = "Counter",
+		items = { b.heading(tostring(state.count)) },
+	}
+end, { count = 41 })
+"""
+
+[[steps.checks]]
+wait = "text:41"
+seconds = 3
+
+[[steps]]
+title = "Count up"
+text = """
+Buttons name an action, and the third argument says what each action does. What an action returns is merged into the state, and the sheet draws again.
+
+Add `b.button("Add", "add")` to the items, and an `add` action that returns the next count. Then press **Check**, which taps the button for you.
+"""
+hint = "The third argument is `{ add = fn(state) return { count = state.count + 1 } end }`."
+solution = """
+local b = astral.ui.build
+
+astral.ui.mount(fn(state)
+	return {
+		title = "Counter",
+		items = {
+			b.heading(tostring(state.count)),
+			b.button("Add", "add"),
+		},
+	}
+end, { count = 41 }, {
+	add = fn(state)
+		return { count = state.count + 1 }
+	end,
+})
+"""
+
+[[steps.checks]]
+wait = "text:Add"
+seconds = 3
+
+[[steps.checks]]
+press = "text:Add"
+
+[[steps.checks]]
+wait = "text:42"
+seconds = 3

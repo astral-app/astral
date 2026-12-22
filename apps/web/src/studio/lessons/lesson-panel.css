@@ -1,0 +1,67 @@
+.lesson {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px 24px;
+}
+
+.lesson-steps {
+	display: flex;
+	flex: 0 1 180px;
+	flex-direction: column;
+	gap: 2px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.lesson-step {
+	display: flex;
+	gap: 8px;
+	width: 100%;
+	padding: 6px 8px;
+	border: 0;
+	border-radius: 6px;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+}
+
+.lesson-step[aria-current='step'] {
+	background: var(--border);
+}
+
+.lesson-step:disabled {
+	opacity: 0.55;
+}
+
+.lesson-body {
+	flex: 1 1 280px;
+	max-width: 68ch;
+}
+
+.lesson-body h3,
+.lesson-body p {
+	margin: 0 0 8px;
+}
+
+.lesson-hint {
+	padding: 8px 10px;
+	border: 1px solid var(--border);
+	border-radius: 6px;
+}
+
+.lesson-hint p:last-child {
+	margin: 0;
+}
+
+.lesson-result {
+	font-weight: 600;
+}
+
+.lesson-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 12px;
+}

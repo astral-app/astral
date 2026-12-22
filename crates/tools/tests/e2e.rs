@@ -1,4 +1,4 @@
-use astral_tools::e2e::{find, matches};
+use astral_tools::e2e::{find, matches, press_target};
 use serde_json::json;
 
 #[test]
@@ -55,4 +55,15 @@ fn page_locators_match_astral_settings_rows() {
     assert!(page_has(&page, "text:Customize theme"));
     assert!(page_has(&page, "id:theme-*"));
     assert!(!page_has(&page, "text:Fonts"));
+}
+
+#[test]
+fn a_press_by_text_finds_the_control_around_it() {
+    let tree = json!({"identifier": "page", "children": [
+        {"identifier": "one", "children": [{"text": "Close"}]},
+        {"identifier": "two", "children": [{"text": "Add"}]}
+    ]});
+    assert_eq!(press_target(&tree, "text:Add").as_deref(), Some("two"));
+    assert_eq!(press_target(&tree, "text:Remove"), None);
+    assert_eq!(press_target(&tree, "two").as_deref(), Some("two"));
 }

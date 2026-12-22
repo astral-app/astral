@@ -26,6 +26,7 @@ pub mod proto_fixture;
 pub mod render;
 pub mod site_wasm;
 pub mod studio_frames;
+pub mod studio_lessons;
 pub mod studio_phone;
 pub mod studio_refresh;
 pub mod toml_get;

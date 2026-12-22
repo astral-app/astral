@@ -1,6 +1,7 @@
 import type { Action } from '~/studio/commands';
 import { KEYS } from '~/studio/keys';
 import { examples } from '~/studio/examples';
+import { lessons } from '~/studio/lessons/lessons';
 import type { Studio } from '~/studio/studio';
 import { kindOf, type OpenAddon } from '~/studio/workspace/projects';
 import type { Workspace } from '~/studio/workspace/workspace';
@@ -88,6 +89,20 @@ export function startActions(workspace: Workspace): Action[] {
 			group: 'New',
 			icon: PlusIcon,
 			run: () => (workspace.creating = {}),
+		},
+		{
+			id: 'start-lesson',
+			label: 'Start a lesson',
+			group: 'New',
+			icon: PlusIcon,
+			choices: lessons.map(({ id, title }) => ({
+				id: `lesson-${id}`,
+				label: title,
+				group: 'New',
+				icon: PlusIcon,
+				run: () => void workspace.startLesson(id),
+			})),
+			run: () => undefined,
 		},
 		{
 			id: 'new-project',

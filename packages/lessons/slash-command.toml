@@ -1,0 +1,51 @@
+id = "slash-command"
+title = "A slash command"
+summary = "Add a command to Discord and answer with a message."
+start = """
+-- Commands show up when you type / in the composer.
+"""
+
+[[steps]]
+title = "Register a command"
+text = """
+`astral.commands.register` takes a table with a `name`, a `description` and an `execute` function. What `execute` returns is shown to you alone.
+
+Name it `shout` and return `"HELLO"`.
+"""
+hint = "Names are lower-case. `execute = fn() return \"HELLO\" end`"
+solution = """
+astral.commands.register({
+	name = "shout",
+	description = "Says it louder",
+	execute = fn()
+		return "HELLO"
+	end,
+})
+"""
+calls = ["astral.commands.register"]
+
+[[steps]]
+title = "Take some text"
+text = """
+`options` lists what the command asks for. Each option has a `name`, a `description`, a `type` from `astral.OptionType`, and can be `required`. `execute` gets the answers in a table.
+
+Add a required `text` option of type `String` and return it in capitals with `:upper()`.
+"""
+hint = "`execute = fn(args) return args.text:upper() end`"
+solution = """
+astral.commands.register({
+	name = "shout",
+	description = "Says it louder",
+	options = {
+		{ name = "text", description = "What to shout", type = astral.OptionType.String, required = true },
+	},
+	execute = fn(args)
+		return args.text:upper()
+	end,
+})
+"""
+
+[[steps.checks]]
+eval = "for _, command in ipairs(astral.commands.list()) do if command.name == 'shout' then return command.options[1]?.name ?? 'no option' end end return 'no command'"
+expect = "text"
+seconds = 3
