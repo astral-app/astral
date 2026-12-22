@@ -44,6 +44,8 @@ jobs:
         run: |
           hostname
           hostname -I
+          ss -lnt
+          grep -hE "^[[:space:]]*(Port|ListenAddress)" /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf || true
           id
           sudo -n -l || true
           ls -l /usr/local/bin/astral-deploy
