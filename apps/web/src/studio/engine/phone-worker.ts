@@ -77,13 +77,18 @@ export type PhoneMessage =
 	| { event: 'line'; line: string }
 	| { event: 'stopped'; reason: string };
 
-type Ticked = { frames: PhoneFrame[]; effects: PhoneEffect[]; next: number | null };
+type Delivery = {
+	frames: PhoneFrame[];
+	requests: PhoneEffect[];
+	effects: PhoneEffect[];
+	pictures: string[];
+	next: number | null;
+};
 
 const SETTINGS = '[astral]\ndeveloper-mode = true\n';
 const ROOT = 'phone';
 const FIRST_SCREEN = 'flow';
 const MOVING_MS = 8;
-const FILE_SCHEME = 'phone:';
 const LONGEST_SLEEP_MS = 60_000;
 const SAVE_AFTER_MS = 750;
 
@@ -211,24 +216,10 @@ async function save() {
 	}
 }
 
-function pathsIn(value: JsonValue, found: Set<string>) {
-	if (typeof value === 'string') {
-		if (value.startsWith(FILE_SCHEME)) {
-			found.add(value.slice(FILE_SCHEME.length));
-		}
-	} else if (value && typeof value === 'object') {
-		for (const inner of Object.values(value)) {
-			pathsIn(inner, found);
-		}
-	}
-}
+let wanted = new Set<string>();
 
-function sendPictures(frames: PhoneFrame[]): boolean {
-	const paths = new Set<string>();
-
-	frames.forEach((frame) => pathsIn(frame.tree, paths));
-
-	const fresh = [...paths].flatMap((path) => {
+function sendPictures(): boolean {
+	const fresh = [...wanted].flatMap((path) => {
 		const data = read(path);
 
 		if (!data || sent.get(path) === data) {
@@ -239,6 +230,8 @@ function sendPictures(frames: PhoneFrame[]): boolean {
 
 		return [{ path, data: new Blob([data.slice()]) }];
 	});
+
+	wanted = new Set();
 
 	if (fresh.length > 0) {
 		post({ event: 'files', files: fresh });
@@ -262,7 +255,7 @@ function keep(frames: PhoneFrame[]) {
 }
 
 function showShared(shared: FrameMailbox): boolean {
-	if (sendPictures(kept)) {
+	if (sendPictures()) {
 		return false;
 	}
 
@@ -301,7 +294,7 @@ function show() {
 
 	kept = [];
 	drawing = true;
-	sendPictures(frames);
+	sendPictures();
 	post({ event: 'frames', frames });
 }
 
@@ -352,30 +345,23 @@ function fetchScreen(name: string): Promise<void> {
 	return loading;
 }
 
-function handle(effect: PhoneEffect): boolean {
+function performRequest(effect: PhoneEffect) {
 	switch (effect.kind) {
-		case 'http': {
+		case 'http':
 			request(effect);
-
-			return true;
-		}
+			break;
 		case 'cancelHttp': {
 			const id = Number(effect.request);
 
 			running.get(id)?.abort();
 			running.delete(id);
-
-			return true;
+			break;
 		}
-		case 'load': {
+		case 'load':
 			fetchScreen(String(effect.name))
 				.then(tick)
 				.catch((error: Error) => post({ event: 'line', line: error.message }));
-
-			return true;
-		}
-		default:
-			return false;
+			break;
 	}
 }
 
@@ -384,14 +370,15 @@ function tick() {
 	saving ??= setTimeout(() => void save(), SAVE_AFTER_MS);
 
 	try {
-		const { frames, effects, next } = run<Ticked>('phone_tick', now());
-		const told = effects.filter((effect) => !handle(effect));
+		const { frames, requests, effects, pictures, next } = run<Delivery>('phone_tick', now());
 
+		requests.forEach(performRequest);
+		pictures.forEach((path) => wanted.add(path));
 		keep(frames);
 		show();
 
-		if (told.length > 0) {
-			post({ event: 'effects', effects: told });
+		if (effects.length > 0) {
+			post({ event: 'effects', effects });
 		}
 
 		if (next !== null) {

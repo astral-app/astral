@@ -125,7 +125,7 @@ pub fn tick(input: &str) -> Result<Value, String> {
         .map(crate::phone_effects::present)
         .collect();
 
-    serde_json::to_value(tick).map_err(|error| error.to_string())
+    serde_json::to_value(astral_phone::delivery::delivered(tick)).map_err(|error| error.to_string())
 }
 
 fn finish_http(request: u64, response: &Value) {
