@@ -16,14 +16,14 @@ static DECLARATION: LazyLock<Regex> = LazyLock::new(|| {
     .expect("declaration pattern")
 });
 
-static CALL: LazyLock<Regex> = LazyLock::new(|| {
+pub(crate) static CALL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"\b(astral(?:\.[a-z][a-z0-9_]*)+)\s*\(|\b(astral\.[A-Z][A-Za-z]*)\b|(:[a-z_]+)\s*\(",
     )
     .expect("call pattern")
 });
 
-fn first_group(capture: &regex::Captures) -> String {
+pub(crate) fn first_group(capture: &regex::Captures) -> String {
     (1..capture.len())
         .find_map(|group| capture.get(group))
         .map(|found| found.as_str().to_owned())
@@ -250,7 +250,7 @@ pub fn raised_in_catalog(catalog: &str, identifier: &str, version: ApiVersion) -
     )
 }
 
-fn identifier_of(manifest: &str) -> Option<String> {
+pub(crate) fn identifier_of(manifest: &str) -> Option<String> {
     let table: toml::Table = toml::from_str(manifest).ok()?;
 
     Some(table.get("id")?.as_str()?.to_owned())

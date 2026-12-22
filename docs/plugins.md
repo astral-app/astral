@@ -89,7 +89,7 @@ A manifest's `depends = ["astral.other"]` names plugins it needs, usually for th
 
 `astral check` fails when a plugin calls an `astral.*` function newer than its `min_api_version`. A function dates from the oldest release tag whose SDK declares it; one in no release yet needs any version above the newest release's. `astral check --fix` raises the manifest and its catalog entry to match.
 
-`min_api_version` uses three numeric components, such as `"0.1.0"`. astral skips a plugin whose minimum exceeds the client API version in `astral.api`; a missing field means `"0.0.0"`. The plugin API stays below `1.0.0` until its first release. CI runs `astral api diff`, which fails when the SDK gains or loses a function, enum member or permission since the last release without a new API version.
+`min_api_version` uses three numeric components, such as `"0.1.0"`. astral skips a plugin whose minimum exceeds the client API version in `astral.api`; a missing field means `"0.0.0"`. The plugin API stays below `1.0.0` until its first release. CI runs `astral api diff`, which fails when the SDK gains or loses a function, enum member or permission, or a signature stops accepting what it accepted, since the last release without a new API version. It lists the plugins that call a removed or changed API, with file and line, and fails while a plugin in this repository still does. A plugin whose `min_api_version` is already the new version counts as adapted to changed signatures.
 
 astral ships no plugins. Every plugin comes from the marketplace and lives in `Documents/astral/plugins`; developer pushes land there too.
 
