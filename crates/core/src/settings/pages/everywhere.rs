@@ -8,10 +8,15 @@ use super::{
     plugin_enabled, plugin_icon, plugins, query, row, search_toolbar, section, setting_entries,
     string,
 };
+use crate::lua::host::intents;
+use crate::lua::host::keys::{self, KeyCommand};
 use crate::settings::model::{Page, Row};
 use crate::support::translations::tr;
 
 pub const ROUTE: &str = "search";
+pub const SHORTCUT: &str = "astral/search";
+const LINK: &str = "astral://settings/search";
+const KEY_COMMAND: u64 = u64::MAX;
 const SEARCH: &str = "everywhere";
 const OPEN: &str = "open:";
 const SHOWN_PER_SECTION: usize = 8;
@@ -29,16 +34,18 @@ enum Group {
     Pages,
     Addons,
     Settings,
+    Commands,
 }
 
 impl Group {
-    const ALL: [Self; 3] = [Self::Pages, Self::Addons, Self::Settings];
+    const ALL: [Self; 4] = [Self::Pages, Self::Addons, Self::Settings, Self::Commands];
 
     fn title(self) -> &'static str {
         match self {
             Self::Pages => "ASTRAL_PAGES",
             Self::Addons => "ASTRAL_ADDONS",
             Self::Settings => "ASTRAL_SETTINGS",
+            Self::Commands => "ASTRAL_COMMANDS",
         }
     }
 }
@@ -172,18 +179,37 @@ fn setting_candidates(installed: &[Value]) -> Vec<Candidate> {
 }
 
 #[optimize(size)]
+fn command_candidates() -> Vec<Candidate> {
+    let Value::Array(listed) = crate::lua::host::http::command_list() else {
+        return Vec::new();
+    };
+
+    listed
+        .into_iter()
+        .map(|command| Candidate {
+            group: Group::Commands,
+            name: format!("/{}", string(&command, "name")),
+            id: String::new(),
+            description: string(&command, "description"),
+            build: Box::new(move || super::commands::row_of(&command)),
+        })
+        .collect()
+}
+
+#[optimize(size)]
 fn candidates() -> Vec<Candidate> {
     let installed = plugins();
     let mut found = page_candidates();
     found.extend(addon_candidates(&installed));
     found.extend(setting_candidates(&installed));
     found.extend(declared_candidates());
+    found.extend(command_candidates());
     found
 }
 
 #[optimize(size)]
 fn ranked(query: &str, all: &[Candidate]) -> Vec<usize> {
-    let needle = query.trim().to_lowercase();
+    let needle = query.trim().trim_start_matches('/').to_lowercase();
     let entries: Vec<Entry> = all
         .iter()
         .map(|candidate| Entry {
@@ -202,7 +228,7 @@ fn ranked(query: &str, all: &[Candidate]) -> Vec<usize> {
         })
         .collect();
     order.sort_by_key(|index| {
-        let name = entries[*index].name.to_lowercase();
+        let name = entries[*index].name.trim_start_matches('/').to_lowercase();
 
         match (name.starts_with(&needle), name.contains(&needle)) {
             (true, _) => 0,
@@ -218,6 +244,9 @@ pub fn model() -> Page {
     let query = query(SEARCH);
     let all = if query.trim().is_empty() {
         page_candidates()
+            .into_iter()
+            .chain(command_candidates())
+            .collect()
     } else {
         candidates()
     };
@@ -249,6 +278,35 @@ pub fn model() -> Page {
     }
 
     found
+}
+
+fn open() {
+    crate::app::links::open(LINK);
+}
+
+#[optimize(size)]
+pub fn open_shortcut(key: &str) -> bool {
+    if key != SHORTCUT {
+        return false;
+    }
+
+    open();
+    true
+}
+
+#[optimize(size)]
+pub fn publish_shortcuts() {
+    let title = tr("ASTRAL_SEARCH_EVERYWHERE");
+    intents::publish_built_in(SHORTCUT, "astral", title, "magnifyingglass");
+    keys::set_built_in(
+        KeyCommand {
+            id: KEY_COMMAND,
+            input: "k".to_owned(),
+            modifiers: keys::COMMAND | keys::SHIFT,
+            title: title.to_owned(),
+        },
+        open,
+    );
 }
 
 #[optimize(size)]

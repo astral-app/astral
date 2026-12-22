@@ -3283,6 +3283,8 @@ fn activate_on_gateway_event(work: &Path) {
     );
     stop_host();
 
+    run_a_dormant_command_from_search(work);
+
     let root = work.join("activate-on-settings-host");
     plugin(
         &root,
@@ -3297,6 +3299,103 @@ fn activate_on_gateway_event(work: &Path) {
         "settings"
     ));
     assert!(running("astral.settings-waker"));
+    stop_host();
+}
+
+fn wait_for(what: &str, ready: impl Fn() -> bool) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+
+    while !ready() {
+        assert!(std::time::Instant::now() < deadline, "waited for {what}");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
+fn shortcuts_open_the_search() {
+    use astral_core::settings::pages::everywhere::{open_shortcut, publish_shortcuts};
+    use lua_host::keys;
+
+    let published = support::recorder::<String>();
+    let record = published.clone();
+    on("setIntents", move |arguments| {
+        push(&record, text_at(arguments, 0));
+        json!(true)
+    });
+    publish_shortcuts();
+
+    let listed: Value =
+        serde_json::from_str(support::recorded(&published).last().expect("shortcuts"))
+            .expect("json");
+    assert_eq!(listed[0]["url"], "discord://-/astral/intent/astral/search");
+    assert!(open_shortcut("astral/search"));
+    assert!(!open_shortcut("astral.example/search"));
+
+    let command = keys::commands().remove(0);
+    assert_eq!(command.input, "k");
+    assert_eq!(command.modifiers, keys::COMMAND | keys::SHIFT);
+    assert!(keys::press(command.id));
+}
+
+fn run_a_dormant_command_from_search(work: &Path) {
+    use astral_core::settings::pages::commands::{answered, start};
+
+    let root = work.join("search-command-host");
+    plugin(
+        &root,
+        "roller",
+        "id = 'astral.roller'\nname = 'Roller'\nversion = '1.0'\ndescription = 'Rolls'\nmain = 'main.lua'\npermissions = ['commands']\nactivate_on = ['command:/roll']\n",
+        "astral.commands.register({name = 'roll', description = 'Roll', options = {{name = 'sides', description = 'Sides', type = 'integer', required = true}}, execute = function(options, context) astral.state.sides = options.sides + 1 return {send = {content = 'rolled ' .. options.sides .. ' in ' .. context.channel_id}} end})\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+    let sent = support::recorder::<Value>();
+    let record = sent.clone();
+    on("discordRequest", move |arguments| {
+        push(&record, arguments[1].clone());
+        Value::Null
+    });
+    let prompts = support::recorder::<String>();
+    let record = prompts.clone();
+    support::on_page("editText", move |arguments, reply| {
+        push(&record, text_at(arguments, 0));
+
+        if let Some(reply) = reply {
+            reply(Some("6".to_owned()));
+        }
+
+        Value::Null
+    });
+    support::configure_pages(core::ptr::null(), "0.0.1");
+    assert!(!running("astral.roller"));
+
+    let run = |accepted: bool| {
+        eval("astral.roller", "astral.state.sides = nil");
+        start("roll", 100_000_000_000_000_003);
+        wait_for("the command", || {
+            eval("astral.roller", "return astral.state.sides") == "7"
+        });
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        assert!(support::recorded(&sent).is_empty());
+        answered(accepted);
+    };
+
+    shortcuts_open_the_search();
+    start("roll", 0);
+    assert!(!running("astral.roller"));
+    assert!(astral_core::lua::host::http::started_command("roll").is_some());
+    run(false);
+    assert!(support::recorded(&sent).is_empty());
+    run(true);
+    assert_eq!(support::recorded(&prompts), ["/roll sides", "/roll sides"]);
+
+    let requests = support::recorded(&sent);
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0]["method"], "POST");
+    assert_eq!(requests[0]["path"], "/channels/100000000000000003/messages");
+    assert_eq!(
+        requests[0]["body"],
+        json!({ "content": "rolled 6 in 100000000000000003" }).to_string()
+    );
+    support::reset_pages();
     stop_host();
 }
 

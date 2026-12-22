@@ -1,10 +1,23 @@
 use std::sync::{Arc, Mutex};
 
 use astral_core::settings::model::Page;
+use astral_core::settings::pages::commands::answer;
 use astral_core::settings::pages::{action, model, search};
 use serde_json::{Value, json};
 
 use crate::support::{changed, configure_pages, on_page, reset_pages};
+
+#[test]
+fn written_answers_become_what_the_option_takes() {
+    assert_eq!(answer(4, " 12 "), Some(json!(12)));
+    assert_eq!(answer(4, "twelve"), None);
+    assert_eq!(answer(10, "1.5"), Some(json!(1.5)));
+    assert_eq!(answer(10, "inf"), None);
+    assert_eq!(answer(5, "Yes"), Some(json!(true)));
+    assert_eq!(answer(5, "no"), Some(json!(false)));
+    assert_eq!(answer(3, "hello"), Some(json!("hello")));
+    assert_eq!(answer(3, "  "), None);
+}
 
 const FIELD: &str = "everywhere";
 

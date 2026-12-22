@@ -1057,6 +1057,33 @@ pub fn command_list() -> Value {
     Value::Array(listed)
 }
 
+pub fn started_command(name: &str) -> Option<Value> {
+    let _held = host::lock();
+    command_owner(name)?;
+
+    command_list()
+        .as_array()?
+        .iter()
+        .find(|command| command["name"] == name)
+        .cloned()
+}
+
+pub fn post_message(channel: &str, message: &Value) -> bool {
+    let options = json!({
+        "method": "POST",
+        "path": format!("/channels/{channel}/messages"),
+        "body": message.to_string(),
+    });
+
+    !matches!(
+        host::platform(crate::host::platform_call::Call::DiscordRequest {
+            request: 0,
+            options: &options,
+        }),
+        host::Platform::Threw | host::Platform::Missing
+    )
+}
+
 fn attachment_payload(index: usize, attachment: &Attachment) -> Value {
     let mut payload = json!({"id": index, "filename": attachment.name});
 

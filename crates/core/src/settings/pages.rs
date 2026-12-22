@@ -23,9 +23,10 @@ const PLUGIN_CHOICE_ROUTE: &str = "plugin-choice:";
 const CATALOG_REFRESH_SECONDS: i64 = 6 * 60 * 60;
 
 pub mod addon_install;
+pub mod commands;
 pub mod console;
 mod empty;
-mod everywhere;
+pub mod everywhere;
 mod options;
 mod permissions;
 mod setup_share;
@@ -81,6 +82,7 @@ static MARKET_KIND: Mutex<String> = Mutex::new(String::new());
 static CONSENT_PENDING: Mutex<Option<(String, Changed)>> = Mutex::new(None);
 pub const UPDATE_CONSENT_PROMPT: u64 = crate::app::recovery::PROMPT - 5;
 pub const CLEAR_DATA_PROMPT: u64 = crate::app::recovery::PROMPT - 6;
+pub const COMMAND_PROMPT: u64 = crate::app::recovery::PROMPT - 8;
 
 static CLEAR_DATA_PENDING: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 static DESIGN_KIND: Mutex<String> = Mutex::new(String::new());
@@ -3601,6 +3603,11 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
 
     if key == everywhere::ROUTE {
         return Some(everywhere::ROUTE.into());
+    }
+
+    if let Some(name) = key.strip_prefix(commands::RUN) {
+        commands::run(name);
+        return None;
     }
 
     if let Some(destination) = everywhere::destination(key) {
