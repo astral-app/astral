@@ -1,8 +1,8 @@
 phoenix = true
 channel = "stable"
-version = "359.0"
-build = "127764"
-phoenixUUID = "b7fbe0dc-966b-34c1-8637-53be47e1901b"
+version = "359.1"
+build = "128162"
+phoenixUUID = "db47c400-2f68-395d-8fc4-a11e2f369736"
 accessGate = 1
 expiring = []
 serdeTables = 2635
@@ -870,10 +870,10 @@ supported = true
 [probe]
 opsArrived = 4878700
 hostCall = 846844
-hostVtable = 90462872
+hostVtable = 90463080
 propertyCount = 1040
 resolved = 112
-reducerTable = 89372616
+reducerTable = 89372824
 
 [probe.properties]
 absolute = 0
