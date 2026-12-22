@@ -297,24 +297,24 @@ astral.bus = {
 	end,
 }
 group_timers = {}
-local heard, resumed, child = 0, 0, nil
+local scoped_heard, resumed, child = 0, 0, nil
 local scope = astral.task.scope(fn(outer, step)
-	outer:on("message", fn() heard += step end)
+	outer:on("message", fn() scoped_heard += step end)
 	child = outer:scope(fn(inner)
-		inner:listen("topic", fn() heard += step end)
+		inner:listen("topic", fn() scoped_heard += step end)
 	end)
 	astral.await(|done| -> outer:after(5, done))
 	resumed += 1
 end, 1)
 listeners[1]()
 listeners[2]()
-assert(heard == 2, "scoped listeners run while the scope is alive")
+assert(scoped_heard == 2, "scoped listeners run while the scope is alive")
 scope:cancel()
 assert(child.cancelled, "child scopes are cancelled with their parent")
 assert(switched_off[1] == "bus 2" and switched_off[2] == "event 1", "the child goes first, then the parent's subscriptions")
 listeners[1]()
 group_timers[1]()
-assert(heard == 2 and resumed == 0, "callbacks and awaits never run after the scope is cancelled")
+assert(scoped_heard == 2 and resumed == 0, "callbacks and awaits never run after the scope is cancelled")
 local failed_ok, failure = pcall(astral.task.scope, fn(failing)
 	failing:on("message", fn() end)
 	error("broken")

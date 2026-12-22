@@ -42,6 +42,10 @@ jobs:
       - name: Inspect deployment launcher
         if: inputs.inspect
         run: |
+          hostname
+          hostname -I
+          id
+          sudo -n -l || true
           ls -l /usr/local/bin/astral-deploy
           python3 - <<'PYTHON'
           from pathlib import Path
