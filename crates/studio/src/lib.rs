@@ -976,6 +976,7 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
                 .collect(),
         )),
         "outline" => Ok(Value::Array(astral_lsp::document_symbols(input))),
+        "language_server" => language_server::answer(input),
         "enum_literals" => Ok(Value::Array(
             enums::sdk_literals(input, enums::LITERAL_ENUMS)
                 .into_iter()
@@ -1016,6 +1017,7 @@ mod ask;
 #[cfg(feature = "bench")]
 mod bench;
 mod clip;
+mod language_server;
 #[cfg(feature = "preview")]
 mod phone;
 #[cfg_attr(not(feature = "preview"), allow(dead_code))]
