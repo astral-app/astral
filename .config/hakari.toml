@@ -26,6 +26,7 @@ workspace-members = [
 	"astral-markdown",
 	"astral-mirror",
 	"astral-native-cache",
+	"astral-search-rank",
 	"astral-studio",
 	"astral-text",
 	"astral-wire",

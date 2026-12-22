@@ -1,12 +1,12 @@
 import { describe, expect, mock, test } from 'bun:test';
 
+import type { ScreenNode, StepOutcome } from '~/studio/testing/scenario';
+
 mock.module('~/studio/engine/engine', () => ({ engine: { test: () => '{"steps":[]}' } }));
 mock.module('~/studio/engine/tools', () => ({
 	stringifyToml: (table: object) => JSON.stringify(table),
 }));
 mock.module('~/studio/sim/phone-canvas', () => ({ phoneSnapshot: () => 'data:image/png;base64,' }));
-
-import type { ScreenNode, StepOutcome } from '~/studio/testing/scenario';
 
 const { playScenario, scenarioToml, shownIn } = await import('~/studio/testing/scenario');
 

@@ -17,6 +17,9 @@ import {
 const STORAGE_KEY = 'astral.studio.signing-passkey';
 const INDEX = 'index.toml';
 const CHALLENGE_BYTES = 32;
+const PRF_EXTENSIONS: AuthenticationExtensionsClientInputs & {
+	prf: { eval: { first: Uint8Array<ArrayBuffer> } };
+} = { prf: { eval: { first: PRF_SALT } } };
 
 export type SigningPasskey = { credential: string; publicKey: string };
 
@@ -53,9 +56,7 @@ async function prfOf(credential: string): Promise<ArrayBuffer> {
 			rpId: location.hostname,
 			allowCredentials: [{ type: 'public-key', id: credentialBytes(credential) }],
 			userVerification: 'required',
-			extensions: {
-				prf: { eval: { first: PRF_SALT } },
-			} as AuthenticationExtensionsClientInputs,
+			extensions: PRF_EXTENSIONS,
 		},
 	})) as PublicKeyCredential | null;
 	const first = (assertion?.getClientExtensionResults() as PrfResults | undefined)?.prf?.results
@@ -87,9 +88,7 @@ export async function createSigningPasskey(author: string): Promise<SigningPassk
 				{ type: 'public-key', alg: -257 },
 			],
 			authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
-			extensions: {
-				prf: { eval: { first: PRF_SALT } },
-			} as AuthenticationExtensionsClientInputs,
+			extensions: PRF_EXTENSIONS,
 		},
 	})) as PublicKeyCredential | null;
 

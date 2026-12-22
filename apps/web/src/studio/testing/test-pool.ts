@@ -26,7 +26,7 @@ export async function runOnLanes<J, R>(
 	run: (job: J, lane: number) => Promise<R>,
 	finished: (index: number, result: R) => void = () => undefined,
 ): Promise<R[]> {
-	const results: R[] = new Array<R>(jobs.length);
+	const results: R[] = [];
 	let next = 0;
 
 	async function lane(number: number) {

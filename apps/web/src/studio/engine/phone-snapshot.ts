@@ -5,7 +5,7 @@ import {
 	Inode,
 	OpenDirectory,
 	OpenFile,
-	PreopenDirectory,
+	type PreopenDirectory,
 } from '@bjorn3/browser_wasi_shim';
 
 type NodeRecord = { path: string; ino: string; directory: boolean; offset: number; length: number };

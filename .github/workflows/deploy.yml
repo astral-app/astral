@@ -17,11 +17,6 @@ on:
       - "_typos.toml"
       - "deny.toml"
   workflow_dispatch:
-    inputs:
-      inspect:
-        description: Inspect the deployment launcher without deploying
-        type: boolean
-        default: false
 
 permissions: {}
 
@@ -39,27 +34,7 @@ jobs:
     runs-on: astral-deploy
     timeout-minutes: 60
     steps:
-      - name: Inspect deployment launcher
-        if: inputs.inspect
-        run: |
-          hostname
-          hostname -I
-          ss -lnt
-          grep -hE "^[[:space:]]*(Port|ListenAddress)" /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf || true
-          id
-          sudo -n -l || true
-          ls -l /usr/local/bin/astral-deploy
-          python3 - <<'PYTHON'
-          from pathlib import Path
-          import re
-          text = Path('/usr/local/bin/astral-deploy').read_text()
-          for line in text.splitlines():
-              sensitive = re.search(r'PASSWORD|SECRET|TOKEN|DATABASE_URL|PRIVATE_KEY|AUTHORIZATION|ghp_|github_pat_', line, re.I)
-              print('<credential line omitted>' if sensitive else line)
-          PYTHON
-
       - name: Deploy production
-        if: ${{ !inputs.inspect }}
         env:
           SHA: ${{ github.sha }}
         run: |

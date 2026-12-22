@@ -60,7 +60,13 @@ export class Instruments {
 	async snapshotHeap(session: Session, plugin: string) {
 		const snapshot = await session.control
 			.instrument<HeapSnapshot>('heap', plugin)
-			.catch((error: Error) => ({ error: error.message }) as HeapSnapshot);
+			.catch((error: Error): HeapSnapshot => ({
+				heap_bytes: 0,
+				kinds: [],
+				tables: [],
+				truncated: false,
+				error: error.message,
+			}));
 
 		this.#error.set(snapshot.error);
 		this.#heap.set(snapshot.error ? undefined : snapshot);
