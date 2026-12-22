@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 
-use super::{BUDGET_SLICES, MEMORY_LIMIT, Plugin, READ_WORKERS, SLICE_INSTRUCTIONS};
+use super::{BUDGET_SLICES, MEMORY_LIMIT, Plugin, SLICE_INSTRUCTIONS};
 use crate::sandbox::{Sandbox, astral_lua_sandbox_free, astral_lua_sandbox_new};
 
 struct Prepared(*mut Sandbox);
@@ -57,21 +57,20 @@ fn prepared(job: &Job) -> Option<Prepared> {
 }
 
 fn worker_count(jobs: usize) -> usize {
-    std::thread::available_parallelism()
-        .map_or(1, std::num::NonZero::get)
-        .clamp(1, READ_WORKERS)
-        .min(jobs)
+    super::worker_threads().min(jobs)
 }
 
 pub(crate) fn prepare_all(plugins: &[*mut Plugin]) {
     let jobs: Vec<Job> = plugins.iter().filter_map(|plugin| job(*plugin)).collect();
 
-    if jobs.len() < 2 {
+    let workers = worker_count(jobs.len());
+
+    if workers < 2 {
         return;
     }
 
     let _span = super::trace::span("prepare plugins");
-    let chunk = jobs.len().div_ceil(worker_count(jobs.len()));
+    let chunk = jobs.len().div_ceil(workers);
 
     let ready: Vec<(String, Prepared)> = std::thread::scope(|scope| {
         let workers: Vec<_> = jobs

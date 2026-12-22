@@ -1709,11 +1709,21 @@ fn plugin_from(read: ReadPackage) -> Box<Plugin> {
     })
 }
 
+#[cfg(target_family = "wasm")]
+pub(crate) fn worker_threads() -> usize {
+    1
+}
+
+#[cfg(not(target_family = "wasm"))]
+pub(crate) fn worker_threads() -> usize {
+    std::thread::available_parallelism()
+        .map_or(1, std::num::NonZero::get)
+        .clamp(1, READ_WORKERS)
+}
+
 fn read_all(directories: &[String]) -> Vec<Option<ReadPackage>> {
     let languages = host().config.preferred_languages.clone();
-    let workers = std::thread::available_parallelism()
-        .map_or(1, std::num::NonZero::get)
-        .clamp(1, READ_WORKERS);
+    let workers = worker_threads();
 
     if workers == 1 {
         return directories
