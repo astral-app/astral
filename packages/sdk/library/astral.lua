@@ -93,6 +93,7 @@ function Node:is_bot() end
 ---@enum astral.Target
 local Target = {
 	MessageAuthor = "message.author",
+	MessageTimestamp = "message.timestamp",
 	ChannelName = "channel.name",
 	MemberName = "member.name",
 	ComposerPlaceholder = "composer.placeholder",
@@ -116,6 +117,7 @@ local NodeKind = {
 	Member = "member",
 	Composer = "composer",
 	Profile = "profile",
+	Timestamp = "timestamp",
 }
 
 ---@enum astral.Shape

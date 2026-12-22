@@ -15,10 +15,11 @@ const EDGE_COUNT: i64 = 4;
 use crate::wire::abi::{
     AstralLabelContext, AstralMentionContext, AstralMentionDecoration, AstralNodePatch,
     AstralPatchTarget, LABEL_AUTHOR, LABEL_CHANNEL, LABEL_COMPOSER, LABEL_MEMBER, LABEL_PROFILE,
-    LABEL_REPLY, PATCH_BACKGROUND, PATCH_BORDER, PATCH_GRADIENT, PATCH_GRADIENT_STOPS,
-    PATCH_HIDDEN, PATCH_LABEL_COLOR, PATCH_LABEL_TEXT, PATCH_LABEL_TINT, PATCH_MARGIN,
-    PATCH_NO_HOLES, PATCH_OPACITY, PATCH_PADDING, PATCH_RADIUS, PATCH_REVERSE, PATCH_SEE_THROUGH,
-    PATCH_SELECTABLE, PATCH_SIZE_SCALE, PATCH_TEXT_COLOR, PATCH_TEXT_SCALE,
+    LABEL_REPLY, LABEL_TIMESTAMP, PATCH_BACKGROUND, PATCH_BORDER, PATCH_GRADIENT,
+    PATCH_GRADIENT_STOPS, PATCH_HIDDEN, PATCH_LABEL_COLOR, PATCH_LABEL_TEXT, PATCH_LABEL_TINT,
+    PATCH_MARGIN, PATCH_NO_HOLES, PATCH_OPACITY, PATCH_PADDING, PATCH_RADIUS, PATCH_REVERSE,
+    PATCH_SEE_THROUGH, PATCH_SELECTABLE, PATCH_SIZE_SCALE, PATCH_TEXT_COLOR, PATCH_TEXT_SCALE,
+    RELABEL_BUSY, RELABEL_UNCHANGED,
 };
 
 const GRADIENT_ANGLE: f64 = 180.0;
@@ -213,6 +214,7 @@ fn label_node_kind(kind: c_int) -> NodeKind {
         LABEL_MEMBER => NodeKind::Member,
         LABEL_COMPOSER => NodeKind::Composer,
         LABEL_PROFILE => NodeKind::Profile,
+        LABEL_TIMESTAMP => NodeKind::Timestamp,
         _ => NodeKind::Author,
     }
 }
@@ -223,6 +225,7 @@ const fn label_target(kind: NodeKind) -> Target {
         NodeKind::Member => Target::MemberName,
         NodeKind::Composer => Target::ComposerPlaceholder,
         NodeKind::Profile => Target::ProfileName,
+        NodeKind::Timestamp => Target::MessageTimestamp,
         NodeKind::Author | NodeKind::Reply => Target::MessageAuthor,
     }
 }
@@ -236,11 +239,11 @@ pub unsafe extern "C" fn astral_lua_relabel(
     capacity: usize,
 ) -> c_int {
     let Some(_held) = host::try_lock() else {
-        return busy(-1);
+        return busy(RELABEL_BUSY);
     };
 
     let Some(context) = (unsafe { context.as_ref() }) else {
-        return -1;
+        return RELABEL_UNCHANGED;
     };
 
     let message = snowflake(context.message_id);
@@ -272,7 +275,7 @@ pub unsafe extern "C" fn astral_lua_relabel(
             lua.set_optional("message_id", &message);
             lua.set_optional("channel_id", &channel);
 
-            if context.kind == LABEL_AUTHOR {
+            if context.kind == LABEL_AUTHOR || context.kind == LABEL_TIMESTAMP {
                 let user = crate::wire::commands::astral_wire_message_author(context.message_id);
 
                 if user != 0 {
@@ -312,7 +315,7 @@ pub unsafe extern "C" fn astral_lua_relabel(
     }
 
     if !changed {
-        return -1;
+        return RELABEL_UNCHANGED;
     }
 
     unsafe { write_raw(out, capacity, &current) }

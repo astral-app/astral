@@ -4167,6 +4167,24 @@ fn finish_backgrounds(
     reapply_times(&retimed, batch.bytes, out, changed);
 }
 
+pub fn retime(node: i32, text: &[u8]) {
+    if text.len() >= TIME_TEXT_CAPACITY {
+        return;
+    }
+
+    with_backgrounds(|backgrounds| {
+        if let Some(state) = backgrounds
+            .rows
+            .values_mut()
+            .find(|state| state.timestamp == node)
+        {
+            state.time_text = text.to_vec();
+            let listed = backgrounds.inside.contains(&state.id);
+            publish_time(state, listed);
+        }
+    });
+}
+
 fn refresh_time_texts(batch: &Batch, backgrounds: &mut Backgrounds) -> Vec<u64> {
     let mut retimed = Vec::new();
 
