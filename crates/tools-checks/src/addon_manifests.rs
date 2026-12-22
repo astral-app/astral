@@ -138,6 +138,9 @@ pub fn check() -> Result<(), String> {
         }
         let found = manifest_problems(kind, &folder, &text)
             .into_iter()
+            .chain(astral_core::lua::plugins::capability::manifest_problems(
+                &text,
+            ))
             .chain(catalog_problems(&text, &catalog));
 
         for problem in found {

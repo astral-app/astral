@@ -62,11 +62,7 @@ fn line_of(source: &str, offset: usize) -> usize {
 }
 
 fn warning(source: &str, offset: usize, message: String) -> Problem {
-    Problem {
-        line: line_of(source, offset),
-        severity: Severity::Warning,
-        message,
-    }
+    Problem::new(line_of(source, offset), Severity::Warning, message)
 }
 
 fn declaration_problems(

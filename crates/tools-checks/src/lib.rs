@@ -39,6 +39,7 @@ pub use astral_tools_build::releases;
 pub mod rust_magic;
 pub mod rust_padding;
 pub mod screen_text;
+pub mod setting_keys;
 pub mod settings_schema;
 pub mod stand_in;
 pub mod studio;

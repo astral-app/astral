@@ -40,6 +40,47 @@ macro_rules! capabilities {
     };
 }
 
+pub fn is_known(permission: &str) -> bool {
+    Capability::parse(permission).is_some()
+        || crate::host::phoenix::module_of_permission(permission).is_some()
+}
+
+pub fn names() -> impl Iterator<Item = &'static str> {
+    Capability::ALL.iter().map(|capability| capability.value())
+}
+
+pub fn problems(permissions: &[String]) -> Vec<String> {
+    permissions
+        .iter()
+        .filter(|permission| !is_known(permission))
+        .map(|permission| {
+            format!(
+                "permission '{permission}' does not exist{}",
+                astral_lint::suggest::hint(permission, names())
+            )
+        })
+        .collect()
+}
+
+pub fn manifest_problems(manifest: &str) -> Vec<String> {
+    let declared: Vec<String> = toml::from_str::<toml::Table>(manifest)
+        .ok()
+        .and_then(|table| {
+            table
+                .get("permissions")
+                .and_then(toml::Value::as_array)
+                .map(|list| {
+                    list.iter()
+                        .filter_map(toml::Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
+        })
+        .unwrap_or_default();
+
+    problems(&declared)
+}
+
 capabilities! {
     DiscordGuilds = "discord.guilds", "ASTRAL_PERMISSION_DISCORD_GUILDS", "res://ic_mana_server";
     DiscordMembers = "discord.members", "ASTRAL_PERMISSION_DISCORD_MEMBERS", "res://ic_mana_group";

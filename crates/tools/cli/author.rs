@@ -74,6 +74,10 @@ fn lint_folder(
     lua_permissions::plugin_sources(folder, &mut source)?;
     let mut problems = compile_problems(folder)?;
     problems.extend(crate::settings_schema::folder_problems(folder)?);
+    problems.extend(crate::setting_keys::problems(folder));
+    problems.extend(astral_core::lua::plugins::capability::problems(
+        &manifest.permissions,
+    ));
     let missing = lua_permissions::missing_permissions(map, &declared, &source)
         .into_iter()
         .chain(lua_permissions::missing_method_permissions(

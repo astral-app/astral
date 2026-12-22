@@ -811,7 +811,12 @@ fn manifest_lint(input: &str) -> Result<Value, String> {
         _ => AddonKind::Pack,
     };
 
-    json_value(&manifest_problems(kind, &request.folder, &request.text))
+    let mut problems = manifest_problems(kind, &request.folder, &request.text);
+    problems.extend(astral_lua::plugins::capability::manifest_problems(
+        &request.text,
+    ));
+
+    json_value(&problems)
 }
 
 fn utf16_offsets(source: &str) -> Vec<usize> {
