@@ -741,7 +741,7 @@ jobs:
 
       - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c
         with:
-          tool: cargo-mutants
+          tool: cargo-mutants,cargo-nextest
 
       - name: Mutate only the lines this pull request changes
         env:
@@ -752,13 +752,16 @@ jobs:
             echo "No core or Lua host lines changed" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          cargo mutants -p astral-core -p astral-lua --test-package astral-core --in-diff changes.diff --timeout 300 --jobs 2 -- --test core || true
+          mutation_status=0
+          cargo mutants -p astral-core -p astral-lua --test-package astral-core --test-tool nextest --in-place --in-diff changes.diff --timeout 300 --jobs 1 -- --test core || mutation_status=$?
           {
+            echo "Mutation command exit status: $mutation_status"
             echo "### Mutants that survived on changed lines"
             echo '```'
             cat mutants.out/missed.txt 2>/dev/null || echo "none"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          case "$mutation_status" in 0|2|3) exit 0 ;; *) exit "$mutation_status" ;; esac
 
   result:
     name: CI result
