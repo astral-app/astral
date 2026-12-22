@@ -110,7 +110,7 @@ harness = false
 
 [dev-dependencies]
 divan = "0.1"
-shuttle = "0.8"
+shuttle = "0.9"
 
 [dev-dependencies.flate2]
 version = "1"

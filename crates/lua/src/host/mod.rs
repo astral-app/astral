@@ -84,7 +84,7 @@ pub const MAX_ERRORS: i32 = 5;
 pub const MAX_DISPLAYED_TEXTS: usize = 512;
 pub const MAX_DISPLAYED_TEXT: usize = 8000;
 
-static LOCK: parking_lot::Mutex<()> = parking_lot::const_mutex(());
+static LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 static HOLD_NUMBER: AtomicU64 = AtomicU64::new(1);
 static LOCK_WAITS: AtomicU64 = AtomicU64::new(0);
 static LOCK_WAIT_NANOS: AtomicU64 = AtomicU64::new(0);
