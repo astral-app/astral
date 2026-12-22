@@ -485,6 +485,7 @@ fn prefix_length(prefixes: &[Vec<u8>], identifier: &[u8]) -> usize {
 }
 
 static PROFILE_USER: AtomicU64 = AtomicU64::new(0);
+static OWN_USER: AtomicU64 = AtomicU64::new(0);
 
 pub fn profile_user_of(method: &str, path: &str) -> Option<u64> {
     if method != "GET" {
@@ -509,6 +510,14 @@ pub fn profile_user_of(method: &str, path: &str) -> Option<u64> {
 
 pub fn profile_user() -> u64 {
     PROFILE_USER.load(Ordering::Relaxed)
+}
+
+pub fn own_user() -> u64 {
+    OWN_USER.load(Ordering::Relaxed)
+}
+
+pub fn set_own_user(user: u64) {
+    OWN_USER.store(user, Ordering::Relaxed);
 }
 
 pub(crate) fn adopt_page(

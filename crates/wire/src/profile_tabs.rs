@@ -16,6 +16,7 @@ pub const TAB_PREFIX: &str = "astral.profile-tab.";
 pub const PAGE_PREFIX: &str = "astral.profile-page.";
 pub const FOOTER_PREFIX: &str = "astral.profile-footer.";
 const PAGES_IDENTIFIER: &[u8] = b"profile-tab-pages";
+const OWN_PAGES_IDENTIFIER: &[u8] = b"you-tab-pages";
 const SCROLL_IDENTIFIER: &[u8] = b"profile-scroll";
 const TAB_ROLE: &[u8] = b"tab";
 const PROFILE_CAPACITY: usize = 4;
@@ -289,6 +290,14 @@ fn is_tab(batch: &Batch, id: i32, properties: &AstralWireProperties) -> bool {
 
 fn unselected_from(selected: i64) -> i64 {
     (selected & 0x00FF_FFFF) | (UNSELECTED_ALPHA << 24)
+}
+
+pub fn profile_owner(pages_identifier: &[u8]) -> Option<u64> {
+    match pages_identifier {
+        PAGES_IDENTIFIER => Some(super::insert::profile_user()),
+        OWN_PAGES_IDENTIFIER => Some(super::insert::own_user()),
+        _ => None,
+    }
 }
 
 fn detect(batch: &Batch, pages: i32, user: u64) -> Option<Profile> {
@@ -730,22 +739,22 @@ fn rewrite(state: &mut State, batch: &Batch, writer: &mut Writer) {
         writer.begin().remove(&stale);
     }
 
-    let fresh: Vec<i32> = batch
+    let fresh: Vec<(i32, u64)> = batch
         .spans
         .iter()
         .filter(|span| span.op == Op::Create)
-        .filter(|span| {
-            find_string(
+        .filter_map(|span| {
+            let identifier = find_string(
                 batch_of(batch.bytes, span),
                 span,
                 properties.accessibility_id,
-            ) == Some(PAGES_IDENTIFIER)
-        })
-        .map(|span| span.id)
-        .collect();
-    let user = super::insert::profile_user();
+            )?;
 
-    for pages in fresh {
+            profile_owner(identifier).map(|user| (span.id, user))
+        })
+        .collect();
+
+    for (pages, user) in fresh {
         if state.profiles.iter().any(|profile| profile.pages == pages) {
             continue;
         }

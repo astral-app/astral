@@ -1,11 +1,12 @@
 use core::ffi::c_int;
 
 use astral_wire::format::{MAX_SPANS, Span, wire_scan};
+use astral_wire::insert::{note_profile_request, set_own_user};
 use astral_wire::out::{AstralWireBuffer, Out};
 
 use astral_wire::profile_tabs::{
-    Registered, astral_wire_refresh_profile_tabs, native_pressed, press, set_registered,
-    wire_profile_tabs,
+    Registered, astral_wire_refresh_profile_tabs, native_pressed, press, profile_owner,
+    set_registered, wire_profile_tabs,
 };
 
 use astral_wire::properties::current;
@@ -33,6 +34,10 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
 }
 
 fn profile_batch() -> Vec<u8> {
+    batch_named(b"profile-tab-pages", b"profile-scroll")
+}
+
+fn batch_named(pages: &[u8], scroll: &[u8]) -> Vec<u8> {
     let properties = current();
     let mut out = Out::batch();
     out.create(ROW, b"view", 0);
@@ -46,12 +51,12 @@ fn profile_batch() -> Vec<u8> {
     out.create(INDICATOR, b"stack", 0);
     out.create(PAGES_PARENT, b"view", 0);
     out.create(PAGES, b"hscroll", 1);
-    out.prop_string(properties.accessibility_id, b"profile-tab-pages");
+    out.prop_string(properties.accessibility_id, pages);
     out.put_children(TAB, &[TEXT]);
     out.put_children(ROW, &[TAB, INDICATOR]);
     out.create(SCROLL_PARENT, b"view", 0);
     out.create(SCROLL, b"scroll", 1);
-    out.prop_string(properties.accessibility_id, b"profile-scroll");
+    out.prop_string(properties.accessibility_id, scroll);
     out.put_children(PAGES_PARENT, &[PAGES]);
     out.put_children(SCROLL_PARENT, &[SCROLL]);
 
@@ -123,6 +128,28 @@ fn adds_a_registered_tab_and_swaps_the_pages_when_it_is_pressed() {
     assert!(!native_pressed(TAB));
     replays_and_reloads_do_not_duplicate_tabs();
     pins_a_footer_below_the_profile_scroll();
+    adds_the_tab_to_the_own_profile_sheet();
+}
+
+fn adds_the_tab_to_the_own_profile_sheet() {
+    let mut removed = Out::batch();
+    removed.remove(&[ROW, PAGES_PARENT, SCROLL_PARENT]);
+    let _ = rewritten(&bytes_of(removed));
+    set_registered(vec![Registered {
+        identifier: 960,
+        label: "Reviews".into(),
+        footer: true,
+    }]);
+    let _ = refreshed();
+    note_profile_request("GET", "/api/v9/users/222/profile");
+    set_own_user(111);
+    let output = rewritten(&batch_named(b"you-tab-pages", b"you-scroll"))
+        .expect("the own profile sheet gains a tab");
+    assert!(contains(&output, b"astral.profile-tab.960"));
+    assert!(!contains(&output, b"astral.profile-footer.960"));
+    assert_eq!(profile_owner(b"you-tab-pages"), Some(111));
+    assert_eq!(profile_owner(b"profile-tab-pages"), Some(222));
+    assert_eq!(profile_owner(b"gallery-pages"), None);
 }
 
 fn pins_a_footer_below_the_profile_scroll() {
