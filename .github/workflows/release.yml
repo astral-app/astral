@@ -316,7 +316,7 @@ jobs:
           restore-keys: |
             mbx-release-${{ github.job }}-
           github-cache-mode: objects
-          isolate-objects-cache: "true"
+          isolate-objects-cache: ${{ runner.environment != 'self-hosted' }}
 
       - name: Build astral and astral-dev
         env:

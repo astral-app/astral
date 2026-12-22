@@ -517,8 +517,8 @@ jobs:
       env:
         MBX_CACHE_DIR: /astral-cache/mbx
         MBX_SHIMS_DIR: /astral-cache/shims/ci-cli
-        MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(needs.runners.outputs.small), 'self-hosted') && '200GiB' || 'none' }}
-        MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(needs.runners.outputs.small), 'self-hosted') && '50GiB' || '5GiB' }}
+        MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(needs.runner-cli.outputs.small), 'self-hosted') && '200GiB' || 'none' }}
+        MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(needs.runner-cli.outputs.small), 'self-hosted') && '50GiB' || '5GiB' }}
         ASTRAL_NATIVE_CACHE: /astral-cache/native
         BUN_INSTALL_CACHE_DIR: /astral-cache/bun
         GRADLE_USER_HOME: /astral-cache/gradle
@@ -557,7 +557,7 @@ jobs:
             mbx-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}-
             mbx-${{ hashFiles('rust-toolchain.toml') }}-
           github-cache-mode: objects
-          isolate-objects-cache: ${{ env.SHARED_CACHE && 'false' || 'true' }}
+          isolate-objects-cache: ${{ runner.environment != 'self-hosted' && !env.SHARED_CACHE }}
 
       - if: steps.built.outputs.cache-hit != 'true'
         run: |
@@ -592,8 +592,8 @@ jobs:
       env:
         MBX_CACHE_DIR: /astral-cache/mbx
         MBX_SHIMS_DIR: /astral-cache/shims/ci-android-core
-        MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(needs.runners.outputs.small), 'self-hosted') && '200GiB' || 'none' }}
-        MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(needs.runners.outputs.small), 'self-hosted') && '50GiB' || '5GiB' }}
+        MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(needs.runner-android-core.outputs.small), 'self-hosted') && '200GiB' || 'none' }}
+        MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(needs.runner-android-core.outputs.small), 'self-hosted') && '50GiB' || '5GiB' }}
         ASTRAL_NATIVE_CACHE: /astral-cache/native
         BUN_INSTALL_CACHE_DIR: /astral-cache/bun
         GRADLE_USER_HOME: /astral-cache/gradle
@@ -627,7 +627,7 @@ jobs:
             mbx-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}-
             mbx-${{ hashFiles('rust-toolchain.toml') }}-
           github-cache-mode: objects
-          isolate-objects-cache: ${{ env.SHARED_CACHE && 'false' || 'true' }}
+          isolate-objects-cache: ${{ runner.environment != 'self-hosted' && !env.SHARED_CACHE }}
 
       - uses: ./.github/actions/download
         with:
@@ -667,8 +667,8 @@ jobs:
       env:
         MBX_CACHE_DIR: /astral-cache/mbx
         MBX_SHIMS_DIR: /astral-cache/shims/ci-android-module
-        MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(needs.runners.outputs.small), 'self-hosted') && '200GiB' || 'none' }}
-        MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(needs.runners.outputs.small), 'self-hosted') && '50GiB' || '5GiB' }}
+        MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(needs.runner-android-module.outputs.small), 'self-hosted') && '200GiB' || 'none' }}
+        MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(needs.runner-android-module.outputs.small), 'self-hosted') && '50GiB' || '5GiB' }}
         ASTRAL_NATIVE_CACHE: /astral-cache/native
         BUN_INSTALL_CACHE_DIR: /astral-cache/bun
         GRADLE_USER_HOME: /astral-cache/gradle
@@ -733,8 +733,8 @@ jobs:
       env:
         MBX_CACHE_DIR: /astral-cache/mbx
         MBX_SHIMS_DIR: /astral-cache/shims/ci-package
-        MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(needs.runners.outputs.small), 'self-hosted') && '200GiB' || 'none' }}
-        MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(needs.runners.outputs.small), 'self-hosted') && '50GiB' || '5GiB' }}
+        MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(needs.runner-package.outputs.small), 'self-hosted') && '200GiB' || 'none' }}
+        MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(needs.runner-package.outputs.small), 'self-hosted') && '50GiB' || '5GiB' }}
         ASTRAL_NATIVE_CACHE: /astral-cache/native
         BUN_INSTALL_CACHE_DIR: /astral-cache/bun
         GRADLE_USER_HOME: /astral-cache/gradle
@@ -768,7 +768,7 @@ jobs:
             mbx-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock') }}-
             mbx-${{ hashFiles('rust-toolchain.toml') }}-
           github-cache-mode: objects
-          isolate-objects-cache: ${{ env.SHARED_CACHE && 'false' || 'true' }}
+          isolate-objects-cache: ${{ runner.environment != 'self-hosted' && !env.SHARED_CACHE }}
 
       - uses: ./.github/actions/download
         with:
@@ -811,8 +811,8 @@ jobs:
       env:
         MBX_CACHE_DIR: /astral-cache/mbx
         MBX_SHIMS_DIR: /astral-cache/shims/ci-safari-extension
-        MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(needs.runners.outputs.small), 'self-hosted') && '200GiB' || 'none' }}
-        MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(needs.runners.outputs.small), 'self-hosted') && '50GiB' || '5GiB' }}
+        MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(needs.runner-safari-extension.outputs.small), 'self-hosted') && '200GiB' || 'none' }}
+        MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(needs.runner-safari-extension.outputs.small), 'self-hosted') && '50GiB' || '5GiB' }}
         ASTRAL_NATIVE_CACHE: /astral-cache/native
         BUN_INSTALL_CACHE_DIR: /astral-cache/bun
         GRADLE_USER_HOME: /astral-cache/gradle
