@@ -12,6 +12,12 @@ use crate::studio_phone::{Look, start_phone};
 use crate::{discord_strings, phoenix_palette, repo};
 
 const BUILD: &str = "apps/web/src/studio/discord-build.toml";
+const ARCHIVE: &str = "apps/web/public/discord-builds";
+const ARCHIVE_INDEX: &str = "index.json";
+const PALETTES: [&str; 2] = [
+    "docs/themes/palettes/phoenix-tokens.toml",
+    "docs/themes/palettes/phoenix-tokens-android.toml",
+];
 const STRINGS: &str = "apps/web/public/discord-strings";
 const CAPTURED_LOCALE: &str = "en-GB";
 const SHOWN: usize = 60;
@@ -291,6 +297,82 @@ fn matched() -> Result<Matched, String> {
     toml::from_str(&text).map_err(|error| format!("{BUILD}: {error}"))
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Archived {
+    pub id: String,
+    pub platform: String,
+    pub version: String,
+    pub palette: String,
+}
+
+pub fn archived_from(source: &str) -> Option<Archived> {
+    let described = source.strip_prefix("Discord ")?;
+    let version = described.split_whitespace().next()?.to_owned();
+    let platform = if described.contains("Android") {
+        "android"
+    } else if described.contains("iOS") {
+        "ios"
+    } else {
+        return None;
+    };
+    let id = format!("{platform}-{version}");
+
+    Some(Archived {
+        palette: format!("{id}.toml"),
+        id,
+        platform: platform.to_owned(),
+        version,
+    })
+}
+
+fn palette_source(text: &str) -> Option<&str> {
+    text.lines()
+        .find_map(|line| line.strip_prefix("source = \""))
+        .and_then(|rest| rest.strip_suffix('"'))
+}
+
+fn version_parts(version: &str) -> Vec<u64> {
+    version
+        .split('.')
+        .map(|part| part.parse().unwrap_or(0))
+        .collect()
+}
+
+pub fn merged_index(mut index: Vec<Archived>, added: Archived) -> Vec<Archived> {
+    index.retain(|known| known.id != added.id);
+    index.push(added);
+    index.sort_by(|a, b| {
+        a.platform
+            .cmp(&b.platform)
+            .then_with(|| version_parts(&b.version).cmp(&version_parts(&a.version)))
+    });
+    index
+}
+
+fn archive() -> Result<(), String> {
+    let folder = Path::new(ARCHIVE);
+    std::fs::create_dir_all(folder).map_err(|error| format!("{ARCHIVE}: {error}"))?;
+    let index_path = folder.join(ARCHIVE_INDEX);
+    let mut index: Vec<Archived> = std::fs::read_to_string(&index_path)
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+
+    for palette in PALETTES {
+        let text = std::fs::read_to_string(palette).map_err(|error| format!("{palette}: {error}"))?;
+        let Some(entry) = palette_source(&text).and_then(archived_from) else {
+            return Err(format!("{palette}: no Discord source line names the build"));
+        };
+        std::fs::write(folder.join(&entry.palette), &text)
+            .map_err(|error| format!("{ARCHIVE}/{}: {error}", entry.palette))?;
+        println!("{ARCHIVE}/{}", entry.palette);
+        index = merged_index(index, entry);
+    }
+
+    let text = serde_json::to_string_pretty(&index).map_err(|error| error.to_string())?;
+    std::fs::write(&index_path, text + "\n").map_err(|error| format!("{}: {error}", index_path.display()))
+}
+
 fn update(ipa: &str, release: Release) -> Result<(), String> {
     let matched = Matched { ios: release };
     let text = toml::to_string(&matched).map_err(|error| error.to_string())?;
@@ -302,10 +384,15 @@ fn update(ipa: &str, release: Release) -> Result<(), String> {
         ipa.into(),
         "--origin".into(),
         format!("Discord {} for iOS", matched.ios.version),
-    ])
+    ])?;
+    archive()
 }
 
 pub fn run(arguments: &[String]) -> Result<(), String> {
+    if arguments.first().map(String::as_str) == Some("archive") {
+        return archive();
+    }
+
     let flags = Flags::new("discord-build")
         .string("ipa", "")
         .string("report", "")
@@ -315,7 +402,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
 
     if ipa.is_empty() {
         return Err(
-            "usage: astral discord-build --ipa <Discord.ipa> [--report <report.md>] [--update]"
+            "usage: astral discord-build --ipa <Discord.ipa> [--report <report.md>] [--update] | archive"
                 .into(),
         );
     }

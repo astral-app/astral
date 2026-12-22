@@ -156,6 +156,7 @@ export class PhoneControl {
 	#session: string | null = null;
 	#look: PhoneLook = { theme: '', emoji: '' };
 	#font: PackFontRequest = { family: null, faces: [] };
+	#buildPalette: string | null = null;
 	#network = 'online';
 	#replay = cell<JsonValue | null>(null);
 	#buzz = cell<Buzz | null>(null);
@@ -487,6 +488,29 @@ export class PhoneControl {
 		if (this.phone.on) {
 			void this.applyFont();
 		}
+	}
+
+	/**
+	 * Draws the phone in another Discord build's colours, or back in the captured build's.
+	 * @param palette The build's Phoenix palette as TOML, or null for the build the screens were captured in.
+	 */
+	useBuildPalette(palette: string | null) {
+		if (palette === this.#buildPalette) {
+			return;
+		}
+
+		this.#buildPalette = palette;
+
+		if (this.phone.on) {
+			void this.applyBuildPalette();
+		}
+	}
+
+	private applyBuildPalette(): Promise<void> {
+		return this.phone.tool('phone_build_palette', { palette: this.#buildPalette }).then(
+			() => undefined,
+			(error: Error) => this.note(`The Discord build's colours did not apply: ${error.message}`),
+		);
 	}
 
 	private applyFont(): Promise<void> {
@@ -987,6 +1011,10 @@ export class PhoneControl {
 
 		if (this.#font.family) {
 			await this.applyFont();
+		}
+
+		if (this.#buildPalette !== null) {
+			await this.applyBuildPalette();
 		}
 
 		if (this.#viewingAs.get()) {

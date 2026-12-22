@@ -194,7 +194,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ),
     (
         "discord-build",
-        "discord-build --ipa <Discord.ipa> [--report <report.md>] [--update] (what a Discord build changes for the studio)",
+        "discord-build --ipa <Discord.ipa> [--report <report.md>] [--update] | archive (what a Discord build changes for the studio; archive keeps each build's palette for the studio's build switcher)",
         discord_build::run,
     ),
     (

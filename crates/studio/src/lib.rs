@@ -932,6 +932,8 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
         #[cfg(feature = "preview")]
         "phone_style" => phone::style(input),
         #[cfg(feature = "preview")]
+        "phone_build_palette" => phone::build_palette(input),
+        #[cfg(feature = "preview")]
         "phone_act" => phone::act(input),
         #[cfg(feature = "preview")]
         "phone_facts" => phone::facts(),

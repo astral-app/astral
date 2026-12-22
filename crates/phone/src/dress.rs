@@ -102,6 +102,10 @@ impl Dress {
         self.recolorings.clear();
     }
 
+    pub fn forget_colors(&mut self) {
+        self.recolorings.clear();
+    }
+
     fn pressed(&self) -> i32 {
         if self.theme == LIGHT {
             PRESSED_ON_LIGHT

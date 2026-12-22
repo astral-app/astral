@@ -248,6 +248,20 @@ pub fn style(input: &str) -> Result<Value, String> {
 }
 
 #[derive(Deserialize)]
+struct BuildPalette {
+    palette: Option<String>,
+}
+
+pub fn build_palette(input: &str) -> Result<Value, String> {
+    let chosen: BuildPalette = parsed(input)?;
+
+    with_phone(|simulator| {
+        let tokens = simulator.phone().use_build_palette(chosen.palette.as_deref());
+        json!({ "tokens": tokens })
+    })
+}
+
+#[derive(Deserialize)]
 struct DataPackage {
     files: astral_phone::data_package::Files,
     server: Option<String>,

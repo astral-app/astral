@@ -1,0 +1,14 @@
+[
+  {
+    "id": "android-359.211",
+    "platform": "android",
+    "version": "359.211",
+    "palette": "android-359.211.toml"
+  },
+  {
+    "id": "ios-358.0",
+    "platform": "ios",
+    "version": "358.0",
+    "palette": "ios-358.0.toml"
+  }
+]

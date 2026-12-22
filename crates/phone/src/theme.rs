@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock, RwLock};
 
 const TOKENS: &str = include_str!("../../../docs/themes/palettes/phoenix-tokens.toml");
 pub const DARK: &str = "dark";
@@ -19,9 +19,11 @@ pub enum Role {
 }
 
 struct Token {
-    name: &'static str,
+    name: String,
     colors: [u32; THEMES.len()],
 }
+
+static BUILD_TOKENS: RwLock<Option<Arc<Vec<Token>>>> = RwLock::new(None);
 
 const VEIL: u32 = 0x8f00_0000;
 const VEIL_OF: &str = "BACKGROUND_BASE_LOWEST";
@@ -128,15 +130,14 @@ fn argb(css: &str) -> Option<u32> {
     Some(rgba.rotate_right(8))
 }
 
-fn quoted(line: &'static str, key: &str) -> Option<&'static str> {
+fn quoted<'a>(line: &'a str, key: &str) -> Option<&'a str> {
     line.strip_prefix(key)?
         .strip_prefix(" = \"")?
         .strip_suffix('"')
 }
 
-fn read_tokens() -> Vec<Token> {
-    TOKENS
-        .split("[colors.")
+fn read_tokens(text: &str) -> Vec<Token> {
+    text.split("[colors.")
         .skip(1)
         .filter_map(|section| {
             let (name, values) = section.split_once(']')?;
@@ -149,30 +150,60 @@ fn read_tokens() -> Vec<Token> {
                     .and_then(argb)?;
             }
 
-            Some(Token { name, colors })
+            Some(Token {
+                name: name.to_owned(),
+                colors,
+            })
         })
         .collect()
 }
 
 fn tokens() -> &'static [Token] {
     static READ: OnceLock<Vec<Token>> = OnceLock::new();
-    READ.get_or_init(read_tokens)
+    READ.get_or_init(|| read_tokens(TOKENS))
 }
 
-fn token(name: &str, theme: usize) -> Option<u32> {
-    tokens()
+fn build_tokens() -> Option<Arc<Vec<Token>>> {
+    BUILD_TOKENS
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+}
+
+pub fn use_build_palette(palette: Option<&str>) -> usize {
+    let read = palette.map(|text| Arc::new(read_tokens(text)));
+    let count = read.as_ref().map_or(tokens().len(), |tokens| tokens.len());
+    *BUILD_TOKENS
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = read;
+    count
+}
+
+fn find_in(tokens: &[Token], name: &str, theme: usize) -> Option<u32> {
+    tokens
         .iter()
         .find(|token| token.name == name)
         .map(|token| token.colors[theme])
 }
 
+fn token(name: &str, theme: usize) -> Option<u32> {
+    find_in(tokens(), name, theme)
+}
+
+fn shown(name: &str, theme: usize) -> Option<u32> {
+    build_tokens()
+        .and_then(|tokens| find_in(&tokens, name, theme))
+        .or_else(|| token(name, theme))
+}
+
 pub fn shade(name: &str, theme: &str) -> Option<u32> {
     let theme = THEMES.iter().position(|known| *known == theme)?;
-    token(name, theme)
+    shown(name, theme)
 }
 
 pub struct Recoloring {
     recorded: bool,
+    rebuilt: bool,
     from: usize,
     to: usize,
     known: HashMap<(Role, u32), u32>,
@@ -180,7 +211,9 @@ pub struct Recoloring {
 
 impl Recoloring {
     pub fn between(from: &str, to: &str) -> Option<Recoloring> {
-        if from == to {
+        let rebuilt = build_tokens().is_some();
+
+        if from == to && !rebuilt {
             return None;
         }
 
@@ -189,6 +222,7 @@ impl Recoloring {
 
         Some(Recoloring {
             recorded: from == AS_RECORDED,
+            rebuilt,
             from: place(from).unwrap_or(dark),
             to: place(to).unwrap_or(dark),
             known: HashMap::new(),
@@ -205,7 +239,7 @@ impl Recoloring {
             RECORDED
                 .iter()
                 .find(|(named, known, _)| *named == wanted && seen(*known))
-                .and_then(|(_, _, name)| token(name, self.to))
+                .and_then(|(_, _, name)| shown(name, self.to))
         };
 
         if role == Role::Fade && color == 0 {
@@ -213,7 +247,7 @@ impl Recoloring {
         }
 
         if place == Role::Fill && color == VEIL {
-            return token(VEIL_OF, self.to).map(|shown| shown & !ALPHA | VEIL);
+            return shown(VEIL_OF, self.to).map(|color| color & !ALPHA | VEIL);
         }
 
         named(role, &|known| known == color)
@@ -230,7 +264,7 @@ impl Recoloring {
             .iter()
             .filter(|(named, _)| *named == role)
             .find(|(_, name)| token(name, self.from) == Some(color))
-            .and_then(|(_, name)| token(name, self.to))
+            .and_then(|(_, name)| shown(name, self.to))
     }
 
     fn faded(&self, color: u32) -> Option<u32> {
@@ -240,12 +274,12 @@ impl Recoloring {
                 token(name, self.from)
                     .is_some_and(|known| known == color || known & !ALPHA == color)
             })
-            .and_then(|name| token(name, self.to))
-            .map(|shown| shown & (color | !ALPHA))
+            .and_then(|name| shown(name, self.to))
+            .map(|faded| faded & (color | !ALPHA))
     }
 
     fn commonest(&self, role: Role, color: u32) -> Option<u32> {
-        if self.from == self.to {
+        if self.from == self.to && !self.rebuilt {
             return None;
         }
 
@@ -271,17 +305,13 @@ impl Recoloring {
         } else {
             related
         };
-        let votes = |color: u32| {
-            voters
-                .iter()
-                .filter(|token| token.colors[self.to] == color)
-                .count()
-        };
+        let target = |token: &Token| shown(&token.name, self.to).unwrap_or(token.colors[self.to]);
+        let votes = |color: u32| voters.iter().filter(|token| target(token) == color).count();
 
         voters
             .iter()
             .rev()
-            .map(|token| token.colors[self.to])
+            .map(|token| target(token))
             .max_by_key(|color| votes(*color))
     }
 
@@ -291,7 +321,7 @@ impl Recoloring {
         if switch
             && role == Role::Fill
             && token(SWITCH_THUMB, self.from) == Some(color)
-            && let Some(thumb) = token(SWITCH_THUMB, self.to)
+            && let Some(thumb) = shown(SWITCH_THUMB, self.to)
         {
             return thumb;
         }
