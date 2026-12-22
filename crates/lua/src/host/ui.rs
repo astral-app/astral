@@ -2407,8 +2407,7 @@ pub const fn event_permission(event: Event) -> Capability {
         Event::GatewaySend | Event::VoiceGatewaySend | Event::VoiceGatewayReceive => {
             Capability::GatewaySend
         }
-        Event::NotificationReply => Capability::UiNotifications,
-        Event::NotificationPush => Capability::UiNotifications,
+        Event::NotificationReply | Event::NotificationPush => Capability::UiNotifications,
         Event::StickerPick | Event::EmojiPick | Event::GifPick | Event::ComposerChange => {
             Capability::UiComposer
         }
@@ -2527,7 +2526,7 @@ pub fn send_gateway_frame(lua: &mut Lua) -> Outcome {
 
 const MAX_DISPATCH_BATCH: usize = 1000;
 
-fn gateway_frame(function: &str, kind: &str, data: Value) -> Result<String, String> {
+fn gateway_frame(function: &str, kind: &str, data: &Value) -> Result<String, String> {
     if kind.is_empty() || kind.len() > 64 {
         return Err(format!("{function}: event types are 1 to 64 characters"));
     }
@@ -2556,7 +2555,7 @@ pub fn dispatch_gateway_event(lua: &mut Lua) -> Outcome {
         return Err("astral.gateway.dispatch: data must be JSON-compatible".into());
     };
 
-    let message = gateway_frame("astral.gateway.dispatch", &kind, data)?;
+    let message = gateway_frame("astral.gateway.dispatch", &kind, &data)?;
 
     push_flag(
         lua,
@@ -2588,9 +2587,9 @@ pub fn dispatch_gateway_events(lua: &mut Lua) -> Outcome {
 
     let frames = events
         .into_iter()
-        .map(|mut event| {
+        .map(|event| {
             let kind = event["type"].as_str().unwrap_or_default().to_owned();
-            gateway_frame(FUNCTION, &kind, event["data"].take())
+            gateway_frame(FUNCTION, &kind, &event["data"])
         })
         .collect::<Result<Vec<_>, _>>()?;
 
@@ -3183,6 +3182,7 @@ pub fn animate(lua: &mut Lua) -> Outcome {
     lua.check_type(2, lua::TTABLE)?;
     let targets = animate_targets(lua, 2)?;
     let spring = animate_spring(lua, 3);
+
     let from = if lua.is_table(4) {
         animate_targets(lua, 4)?
     } else {

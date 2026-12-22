@@ -291,7 +291,7 @@ fn drain_once(env: &mut JNIEnv, codec: &JObject, info: &JObject, size: (u16, u16
     Ok(())
 }
 
-fn drain(vm: JavaVM, codec: GlobalRef, size: (u16, u16), generation: u64) {
+fn drain(vm: &JavaVM, codec: &GlobalRef, size: (u16, u16), generation: u64) {
     let Ok(mut env) = vm.attach_current_thread() else {
         return;
     };
@@ -380,7 +380,7 @@ pub fn start(
     let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
     let _ = std::thread::Builder::new()
         .name("astral-mirror".to_owned())
-        .spawn(move || drain(vm, codec, size, generation));
+        .spawn(move || drain(&vm, &codec, size, generation));
     java::on_main(env, move |env| frame(env, generation))?;
 
     Ok(true)

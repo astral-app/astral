@@ -11,6 +11,7 @@ fn unix_seconds() -> i64 {
         .map_or(0, |elapsed| elapsed.as_secs() as i64)
 }
 
+#[expect(clippy::needless_pass_by_value)]
 fn date(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let format = arguments
         .first()

@@ -18,11 +18,13 @@ impl File {
             .data
             .get(self.position..)
             .filter(|rest| !rest.is_empty())?;
+
         let (line, consumed) = match rest.iter().position(|byte| *byte == b'\n') {
             Some(index) if keep_newline => (&rest[..=index], index + 1),
             Some(index) => (&rest[..index], index + 1),
             None => (rest, rest.len()),
         };
+
         let line = line.to_vec();
         self.position += consumed;
         Some(line)
@@ -38,6 +40,7 @@ impl File {
         if self.position >= self.data.len() && count > 0 {
             return None;
         }
+
         let end = (self.position + count).min(self.data.len());
         let chunk = self.data[self.position..end].to_vec();
         self.position = end;
@@ -53,6 +56,7 @@ impl File {
                 _ => self.read_line(false),
             },
         };
+
         read.map_or(Value::Nil, |bytes| Value::bytes(&bytes))
     }
 
@@ -61,6 +65,7 @@ impl File {
             self.data.extend_from_slice(bytes);
             return Ok(());
         };
+
         std::fs::OpenOptions::new()
             .create(true)
             .append(true)
@@ -74,9 +79,11 @@ fn file_value(vm: &mut Vm, file: File) -> Value {
     let reader = state.clone();
     let read = Value::native("read", move |_, arguments| {
         let mut file = reader.borrow_mut();
+
         if arguments.len() < 2 {
             return Ok(vec![file.read(&Value::str("l"))]);
         }
+
         Ok(arguments[1..]
             .iter()
             .map(|format| file.read(format))
@@ -93,10 +100,12 @@ fn file_value(vm: &mut Vm, file: File) -> Value {
     let writer = state;
     let write = Value::native("write", move |_, arguments| {
         let mut file = writer.borrow_mut();
+
         for value in arguments.iter().skip(1) {
             file.append(&bytes_of(value))
                 .map_err(|error| Error::message(error.to_string()))?;
         }
+
         Ok(vec![argument(&arguments, 0)])
     });
     let close = Value::native("close", |_, _| Ok(vec![Value::Bool(true)]));
@@ -111,9 +120,11 @@ fn file_value(vm: &mut Vm, file: File) -> Value {
     ))
 }
 
+#[expect(clippy::needless_pass_by_value)]
 fn open(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let path = text_of(&argument(&arguments, 0));
     let mode = arguments.get(1).map(text_of).unwrap_or_else(|| "r".into());
+
     let failure = |error: std::io::Error| {
         Ok(vec![
             Value::Nil,
@@ -121,6 +132,7 @@ fn open(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
             Value::Int(i64::from(error.raw_os_error().unwrap_or(2))),
         ])
     };
+
     let file = if mode.starts_with('a') {
         File {
             data: Vec::new(),
@@ -137,15 +149,19 @@ fn open(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
             Err(error) => return failure(error),
         }
     };
+
     Ok(vec![file_value(vm, file)])
 }
 
+#[expect(clippy::needless_pass_by_value)]
 fn write(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let mut out = std::io::stdout().lock();
+
     for value in &arguments {
         out.write_all(&bytes_of(value))
             .map_err(|error| Error::message(error.to_string()))?;
     }
+
     Ok(Vec::new())
 }
 

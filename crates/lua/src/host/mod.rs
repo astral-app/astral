@@ -1524,9 +1524,8 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
     let _span = trace::span_with("start", unsafe { (*plugin).identifier() });
     let prepared = prepare::take(unsafe { (*plugin).identifier() });
     let main_loaded = prepared.is_some();
-    let sandbox = prepared.unwrap_or_else(|| {
-        astral_lua_sandbox_new(MEMORY_LIMIT, BUDGET_SLICES, SLICE_INSTRUCTIONS)
-    });
+    let sandbox = prepared
+        .unwrap_or_else(|| astral_lua_sandbox_new(MEMORY_LIMIT, BUDGET_SLICES, SLICE_INSTRUCTIONS));
     let plugin_ref = unsafe { &mut *plugin };
     plugin_ref.permissions = granted_permissions(&plugin_ref.package);
     plugin_ref.reset_health();

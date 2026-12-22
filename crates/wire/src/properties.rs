@@ -12,6 +12,7 @@ pub fn current() -> AstralWireProperties {
 
 fn replace(properties: AstralWireProperties) {
     unsafe { addr_of_mut!(gAstralWireProperties).write(properties) };
+    super::composer::set_event_kinds(properties.press, properties.change_text);
 }
 
 fn position(names: &[*const c_char], wanted: &str) -> Option<u16> {

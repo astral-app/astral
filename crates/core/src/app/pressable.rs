@@ -51,9 +51,9 @@ fn last_inserted_press() -> std::sync::MutexGuard<'static, Option<(String, std::
 }
 
 fn repeated(identifier: &str) -> bool {
-    last_inserted_press().as_ref().is_some_and(|(previous, at)| {
-        previous == identifier && at.elapsed() < REPEAT_WINDOW
-    })
+    last_inserted_press()
+        .as_ref()
+        .is_some_and(|(previous, at)| previous == identifier && at.elapsed() < REPEAT_WINDOW)
 }
 
 fn remember_inserted_press(identifier: &str) {

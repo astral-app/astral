@@ -10,6 +10,7 @@ fn new_json_data_is_refused() {
     let files = [
         "packages/addons/plugins/x/settings.json".to_owned(),
         "apps/web/package.json".to_owned(),
+        "vendor/third-party/.cargo_vcs_info.json".to_owned(),
     ];
 
     assert_eq!(problems(&files).len(), 1);

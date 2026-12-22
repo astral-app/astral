@@ -1,14 +1,14 @@
 use core::ffi::c_int;
 
-use astral_core::wire::format::{MAX_SPANS, Span, wire_scan};
-use astral_core::wire::out::{AstralWireBuffer, Out};
+use astral_wire::format::{MAX_SPANS, Span, wire_scan};
+use astral_wire::out::{AstralWireBuffer, Out};
 
-use astral_core::wire::profile_tabs::{
+use astral_wire::profile_tabs::{
     Registered, astral_wire_refresh_profile_tabs, native_pressed, press, set_registered,
     wire_profile_tabs,
 };
 
-use astral_core::wire::properties::current;
+use astral_wire::properties::current;
 
 const ROW: i32 = 10;
 const TAB: i32 = 11;
@@ -91,7 +91,7 @@ fn refreshed() -> Option<Vec<u8>> {
     }
 
     let bytes = unsafe { core::slice::from_raw_parts(buffer.bytes, buffer.length) }.to_vec();
-    unsafe { astral_core::wire::rewrite::astral_wire_buffer_free(&mut buffer) };
+    unsafe { astral_wire::rewrite::astral_wire_buffer_free(&mut buffer) };
 
     Some(bytes)
 }
@@ -114,4 +114,55 @@ fn adds_a_registered_tab_and_swaps_the_pages_when_it_is_pressed() {
     assert!(native_pressed(TAB));
     assert!(refreshed().is_some());
     assert!(!native_pressed(TAB));
+    replays_and_reloads_do_not_duplicate_tabs();
+}
+
+fn child_count(bytes: &[u8], id: i32) -> u32 {
+    let mut spans = vec![Span::default(); MAX_SPANS];
+    let mut count = 0;
+    assert_eq!(
+        unsafe { wire_scan(bytes.as_ptr(), bytes.len(), spans.as_mut_ptr(), &mut count) },
+        0
+    );
+    spans[..count]
+        .iter()
+        .rev()
+        .find(|span| span.id == id && span.op == astral_wire::tag::Op::SetChildren)
+        .expect("tab row")
+        .child_count
+}
+
+fn replays_and_reloads_do_not_duplicate_tabs() {
+    let mut removed = Out::batch();
+    removed.remove(&[ROW, PAGES_PARENT]);
+    let _ = rewritten(&bytes_of(removed));
+    set_registered(vec![Registered {
+        identifier: 901,
+        label: "Reviews".into(),
+    }]);
+    let _ = refreshed();
+    let mut output = rewritten(&profile_batch()).expect("initial profile tab");
+
+    let cached = output.clone();
+
+    for identifier in 902..912 {
+        output = rewritten(&output).unwrap_or(output);
+        assert_eq!(child_count(&output, ROW), 3);
+        set_registered(vec![Registered {
+            identifier,
+            label: "Reviews".into(),
+        }]);
+        let reload = refreshed().expect("reload profile tab");
+        output = rewritten(&reload).unwrap_or(reload);
+        assert_eq!(child_count(&output, ROW), 3);
+        let replayed = rewritten(&cached).unwrap_or_else(|| cached.clone());
+        assert_eq!(child_count(&replayed, ROW), 3);
+        assert_eq!(child_count(&replayed, PAGES_PARENT), 2);
+    }
+
+    set_registered(Vec::new());
+    assert_eq!(
+        child_count(&refreshed().expect("remove profile tab"), ROW),
+        2
+    );
 }

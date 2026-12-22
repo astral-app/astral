@@ -34,20 +34,24 @@ fn without_whitespace(value: &Value) -> Vec<u8> {
 fn base64_library(vm: &mut Vm) -> Value {
     let encode = Value::native("encode", |_, arguments| {
         let bytes = bytes_of(&argument(&arguments, 0));
+
         let encoded = if arguments.get(1).is_none_or(Value::truthy) {
             STANDARD.encode(bytes)
         } else {
             STANDARD_NO_PAD.encode(bytes)
         };
+
         Ok(vec![Value::str(&encoded)])
     });
     let urlencode = Value::native("urlencode", |_, arguments| {
         let bytes = bytes_of(&argument(&arguments, 0));
+
         let encoded = if arguments.get(1).is_some_and(Value::truthy) {
             URL_SAFE.encode(bytes)
         } else {
             URL_SAFE_NO_PAD.encode(bytes)
         };
+
         Ok(vec![Value::str(&encoded)])
     });
     let standard = lenient(&base64::alphabet::STANDARD);
@@ -77,13 +81,16 @@ fn base64_library(vm: &mut Vm) -> Value {
 
 fn compiled_at(arguments: &[Value]) -> Result<Rc<Compiled>, Error> {
     let target = argument(arguments, 0);
+
     let source = match target.table() {
         Some(table) => table.borrow().get_str("source"),
         None => target.clone(),
     };
+
     if !source.is_str() {
         return Err(Error::message("regex: expected a regex made by regex.new"));
     }
+
     regex::cached(&text_of(&source)).map_err(Error::message)
 }
 
@@ -100,26 +107,33 @@ fn rewrite(arguments: &[Value], expand: bool) -> Result<Vec<Value>, Error> {
     Ok(vec![Value::str(&rewritten)])
 }
 
+#[expect(clippy::needless_pass_by_value)]
 fn match_text(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let compiled = compiled_at(&arguments)?;
     let text = text_at(&arguments, 1)?;
+
     let Some(captures) = compiled.captures(&text) else {
         return Ok(vec![Value::Nil]);
     };
+
     let table = vm.new_table();
+
     for (key, found) in captures {
         let key = match key {
             CaptureKey::Name(name) => Value::str(name),
             CaptureKey::Index(index) => Value::Int(index),
         };
+
         table
             .borrow_mut()
             .set(key, Value::str(&found))
             .map_err(Error::message)?;
     }
+
     Ok(vec![Value::Table(table)])
 }
 
+#[expect(clippy::needless_pass_by_value)]
 fn search(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let compiled = compiled_at(&arguments)?;
     let text = text_at(&arguments, 1)?;
@@ -155,11 +169,13 @@ fn regex_library(vm: &mut Vm) -> TableRef {
         vm.set_metatable(&object, Some(metatable.clone()));
         Ok(vec![Value::Table(object)])
     });
+
     {
         let mut borrowed = methods.borrow_mut();
         borrowed.set_str("new", new);
         borrowed.set_str("__index", Value::Table(methods.clone()));
     }
+
     methods
 }
 
@@ -171,25 +187,30 @@ pub fn install(vm: &mut Vm) {
     let preload = vm.new_table();
     let json = crate::vm_json::library_value(vm);
     let base64 = base64_library(vm);
+
     {
         let mut borrowed = preload.borrow_mut();
         borrowed.set_str("pluto:json", preloaded(json));
         borrowed.set_str("pluto:base64", preloaded(base64));
     }
+
     for name in STUBBED_MODULES {
         let stub = Value::Table(vm.new_table());
         preload.borrow_mut().set_str(name, preloaded(stub));
     }
+
     let regex = regex_library(vm);
     vm.set_global("regex", Value::Table(regex));
 
     let package = vm.new_table();
     let loaded = vm.new_table();
+
     {
         let mut borrowed = package.borrow_mut();
         borrowed.set_str("path", Value::str("./?.lua;./?/init.lua"));
         borrowed.set_str("loaded", Value::Table(loaded));
         borrowed.set_str("preload", Value::Table(preload));
     }
+
     vm.set_global("package", Value::Table(package));
 }

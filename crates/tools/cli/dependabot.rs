@@ -1,7 +1,8 @@
 use serde_json::{Value, json};
 
-const USAGE: &str =
-    "usage: astral dependabot merge (reads GITHUB_REPOSITORY, GH_TOKEN, HEAD_SHA and HEAD_BRANCH)";
+const USAGE: &str = "usage: astral dependabot merge [--all] (reads GITHUB_REPOSITORY, GH_TOKEN, HEAD_SHA and HEAD_BRANCH)";
+
+const CI_RESULT: &str = "CI result";
 
 const MERGE_JOB: &str = "Merge dependency updates once checks pass";
 
@@ -84,16 +85,21 @@ pub fn verdict(message: &str, files: &[String], runs: &[CheckRun]) -> Verdict {
         .cloned()
         .collect();
 
-    if runs.iter().any(|run| run.status != "completed") {
+    if runs.is_empty() || runs.iter().any(|run| run.status != "completed") {
         return Verdict::Running;
     }
 
     let failed = failing(&runs);
 
-    if failed.is_empty() {
+    if !failed.is_empty() {
+        Verdict::Failing(failed)
+    } else if runs
+        .iter()
+        .any(|run| run.name == CI_RESULT && run.conclusion.as_deref() == Some("success"))
+    {
         Verdict::Merge
     } else {
-        Verdict::Failing(failed)
+        Verdict::Running
     }
 }
 
@@ -217,16 +223,8 @@ fn check_runs(github: &GitHub, sha: &str) -> Result<Vec<CheckRun>, String> {
         .collect())
 }
 
-fn merge(arguments: &[String]) -> Result<(), String> {
-    if !arguments.is_empty() {
-        return Err(USAGE.into());
-    }
-
-    let github = GitHub::from_environment()?;
-    let sha = environment("HEAD_SHA")?;
-    let branch = environment("HEAD_BRANCH")?;
-
-    let Some(number) = pull_request(&github, &branch, &sha)? else {
+fn merge_update(github: &GitHub, branch: &str, sha: &str) -> Result<(), String> {
+    let Some(number) = pull_request(github, branch, sha)? else {
         println!("No open Dependabot pull request at {sha}.");
 
         return Ok(());
@@ -238,7 +236,7 @@ fn merge(arguments: &[String]) -> Result<(), String> {
         .map(|file| text(file, "/filename"))
         .collect();
     let message = text(&github.get(&format!("commits/{sha}"))?, "/commit/message");
-    let runs = check_runs(&github, &sha)?;
+    let runs = check_runs(github, sha)?;
 
     match verdict(&message, &files, &runs) {
         Verdict::Merge => {
@@ -269,6 +267,34 @@ fn merge(arguments: &[String]) -> Result<(), String> {
     }
 
     Ok(())
+}
+
+fn merge(arguments: &[String]) -> Result<(), String> {
+    let github = GitHub::from_environment()?;
+
+    match arguments {
+        [] => merge_update(
+            &github,
+            &environment("HEAD_BRANCH")?,
+            &environment("HEAD_SHA")?,
+        ),
+        [all] if all == "--all" => {
+            for pull in github.pages("pulls?state=open", None)? {
+                if text(&pull, "/user/login") == "dependabot[bot]"
+                    && text(&pull, "/head/repo/full_name") == github.repository
+                {
+                    merge_update(
+                        &github,
+                        &text(&pull, "/head/ref"),
+                        &text(&pull, "/head/sha"),
+                    )?;
+                }
+            }
+
+            Ok(())
+        }
+        _ => Err(USAGE.into()),
+    }
 }
 
 pub fn run(arguments: &[String]) -> Result<(), String> {

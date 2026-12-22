@@ -1,18 +1,20 @@
 use astral_core::lua::host::theme_elements;
 use astral_core::plugins::themes::theme_style;
+
 use astral_core::wire::abi::{
     AstralNodePatch, PATCH_BACKGROUND, PATCH_BORDER, PATCH_HIDDEN, PATCH_PADDING, PATCH_RADIUS,
 };
+
 use serde_json::{Value, json};
 
-fn themed(rules: Value) -> Vec<theme_elements::ElementRule> {
+fn themed(rules: &Value) -> Vec<theme_elements::ElementRule> {
     let style = theme_style(&json!({ "elements": rules }), &Value::Null, &Value::Null);
     theme_elements::parse(&style["elements"])
 }
 
 #[test]
 fn theme_elements_restyle_nodes_by_element_id() {
-    let rules = themed(json!([
+    let rules = themed(&json!([
         { "id": "chat-input", "background": "#202030", "radius": 18, "padding": [4, 8, 4, 8] },
         { "id": "send-button", "within": "chat-input", "border_color": "#ff8800" },
         { "id": "gift-button", "hidden": true },
