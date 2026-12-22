@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use astral_tools::discord_build::{
-    Archived, Release, Screens, Shown, Surface, archived_from, compare, merged_index, outdated, report,
+    Archived, Release, Screens, Shown, Surface, archived_from, compare, merged_index, outdated,
+    report,
 };
 
 fn texts(entries: &[(&str, &str)]) -> BTreeMap<String, String> {
@@ -124,12 +125,18 @@ fn archiving_a_build_again_replaces_its_entry_and_keeps_newest_first() {
     let older = archived_from("Discord 99.0 for iOS").expect("a build");
     let newer = archived_from("Discord 358.0 for iOS").expect("a build");
     let android = archived_from("Discord 359.211 libapp.so (Android)").expect("a build");
-    let index: Vec<Archived> = merged_index(merged_index(merged_index(Vec::new(), older.clone()), android.clone()), newer.clone());
+    let index: Vec<Archived> = merged_index(
+        merged_index(merged_index(Vec::new(), older.clone()), android.clone()),
+        newer.clone(),
+    );
     let again = merged_index(index.clone(), newer.clone());
 
     assert_eq!(again, index);
     assert_eq!(
-        index.iter().map(|entry| entry.id.as_str()).collect::<Vec<_>>(),
+        index
+            .iter()
+            .map(|entry| entry.id.as_str())
+            .collect::<Vec<_>>(),
         ["android-359.211", "ios-358.0", "ios-99.0"]
     );
 }

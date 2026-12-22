@@ -341,10 +341,10 @@ fn version_parts(version: &str) -> Vec<u64> {
 pub fn merged_index(mut index: Vec<Archived>, added: Archived) -> Vec<Archived> {
     index.retain(|known| known.id != added.id);
     index.push(added);
-    index.sort_by(|a, b| {
-        a.platform
-            .cmp(&b.platform)
-            .then_with(|| version_parts(&b.version).cmp(&version_parts(&a.version)))
+    index.sort_by(|left, right| {
+        left.platform
+            .cmp(&right.platform)
+            .then_with(|| version_parts(&right.version).cmp(&version_parts(&left.version)))
     });
     index
 }
@@ -359,7 +359,8 @@ fn archive() -> Result<(), String> {
         .unwrap_or_default();
 
     for palette in PALETTES {
-        let text = std::fs::read_to_string(palette).map_err(|error| format!("{palette}: {error}"))?;
+        let text =
+            std::fs::read_to_string(palette).map_err(|error| format!("{palette}: {error}"))?;
         let Some(entry) = palette_source(&text).and_then(archived_from) else {
             return Err(format!("{palette}: no Discord source line names the build"));
         };
@@ -370,7 +371,8 @@ fn archive() -> Result<(), String> {
     }
 
     let text = serde_json::to_string_pretty(&index).map_err(|error| error.to_string())?;
-    std::fs::write(&index_path, text + "\n").map_err(|error| format!("{}: {error}", index_path.display()))
+    std::fs::write(&index_path, text + "\n")
+        .map_err(|error| format!("{}: {error}", index_path.display()))
 }
 
 fn update(ipa: &str, release: Release) -> Result<(), String> {

@@ -15,6 +15,9 @@ on:
       force-hosted:
         type: boolean
         default: false
+      wait-seconds:
+        type: number
+        default: 0
     secrets:
       RUNNER_STATUS_TOKEN:
         description: Token with repository administration and issues write access for runner reservations
@@ -32,7 +35,7 @@ jobs:
   pick:
     name: Pick build runners
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 15
     outputs:
       runner: ${{ steps.select.outputs.runner }}
     steps:
@@ -43,6 +46,7 @@ jobs:
           FORCE_HOSTED: ${{ inputs.force-hosted }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           JOB_NAME: ${{ inputs.job-name }}
+          WAIT_SECONDS: ${{ inputs.wait-seconds || 0 }}
           TRUSTED: ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)) }}
         run: |
           runner='["ubuntu-latest"]'
@@ -62,45 +66,53 @@ jobs:
           [ -z "$JOB_NAME" ] || desired_lease="$desired_lease:$JOB_NAME"
           claim=$(jq -cn --arg run "$GITHUB_RUN_ID" --arg attempt "${GITHUB_RUN_ATTEMPT:-1}" --arg job "$JOB_NAME" '{run:$run,attempt:$attempt,job:$job}')
           if [ "$FORCE_HOSTED" != "true" ] && [ "$TRUSTED" = "true" ] && [ -n "$GH_TOKEN" ]; then
-            ids=$(api --paginate "repos/$GITHUB_REPOSITORY/actions/runners?per_page=100" --jq '.runners[] | select(.status == "online" and .busy == false) | select(([.labels[].name] | index("astral-ci")) != null) | select(([.labels[].name] | index("X64")) != null) | select(([.labels[].name] | index("Linux")) != null) | .id') || ids=''
-            for id in $ids; do
-              info=$(api "repos/$GITHUB_REPOSITORY/actions/runners/$id") || continue
-              jq -e '.status == "online" and .busy == false' <<< "$info" >/dev/null || continue
-              lock_name="runner-lock-$id"
-              lock=$(api "repos/$GITHUB_REPOSITORY/labels/$lock_name") || lock=''
-              if [ -n "$lock" ]; then
-                holder=$(jq -ec '.description | fromjson' <<< "$lock") || continue
-                if ! jq -e --argjson claim "$claim" '. == $claim' <<< "$holder" >/dev/null; then
-                  owner=$(jq -r '.run // ""' <<< "$holder")
-                  attempt=$(jq -r '.attempt // ""' <<< "$holder")
-                  job=$(jq -r '.job // ""' <<< "$holder")
-                  case "$owner" in ''|*[!0-9]*) continue ;; esac
-                  case "$attempt" in ''|*[!0-9]*) continue ;; esac
-                  owner_run=$(api "repos/$GITHUB_REPOSITORY/actions/runs/$owner") || continue
-                  if [ -n "$job" ]; then
-                    jobs=$(api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$owner/attempts/$attempt/jobs?per_page=100") || continue
-                    job_status=$(jq -rs --arg job "$job" '[.[].jobs[] | select(.name == $job)] | last | .status // ""' <<< "$jobs") || continue
-                    if [ "$job_status" != completed ]; then
-                      jq -e '.status == "completed" and .conclusion == "cancelled"' <<< "$owner_run" >/dev/null || continue
+            deadline=$((SECONDS + WAIT_SECONDS))
+            while :; do
+              online=$(api --paginate "repos/$GITHUB_REPOSITORY/actions/runners?per_page=100" --jq '.runners[] | select(.status == "online") | select(([.labels[].name] | index("astral-ci")) != null) | select(([.labels[].name] | index("X64")) != null) | select(([.labels[].name] | index("Linux")) != null) | "\(.id) \(.busy)"') || online=''
+              ids=$(awk '$2 == "false" { print $1 }' <<< "$online")
+              for id in $ids; do
+                info=$(api "repos/$GITHUB_REPOSITORY/actions/runners/$id") || continue
+                jq -e '.status == "online" and .busy == false' <<< "$info" >/dev/null || continue
+                lock_name="runner-lock-$id"
+                lock=$(api "repos/$GITHUB_REPOSITORY/labels/$lock_name") || lock=''
+                if [ -n "$lock" ]; then
+                  holder=$(jq -ec '.description | fromjson' <<< "$lock") || continue
+                  if ! jq -e --argjson claim "$claim" '. == $claim' <<< "$holder" >/dev/null; then
+                    owner=$(jq -r '.run // ""' <<< "$holder")
+                    attempt=$(jq -r '.attempt // ""' <<< "$holder")
+                    job=$(jq -r '.job // ""' <<< "$holder")
+                    case "$owner" in ''|*[!0-9]*) continue ;; esac
+                    case "$attempt" in ''|*[!0-9]*) continue ;; esac
+                    owner_run=$(api "repos/$GITHUB_REPOSITORY/actions/runs/$owner") || continue
+                    if [ -n "$job" ]; then
+                      jobs=$(api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$owner/attempts/$attempt/jobs?per_page=100") || continue
+                      job_status=$(jq -rs --arg job "$job" '[.[].jobs[] | select(.name == $job)] | last | .status // ""' <<< "$jobs") || continue
+                      if [ "$job_status" != completed ]; then
+                        jq -e '.status == "completed" and .conclusion == "cancelled"' <<< "$owner_run" >/dev/null || continue
+                      fi
+                    else
+                      jq -e '.status == "completed"' <<< "$owner_run" >/dev/null || continue
                     fi
-                  else
-                    jq -e '.status == "completed"' <<< "$owner_run" >/dev/null || continue
+                    lock_id=$(jq -er '.node_id' <<< "$lock") || continue
+                    delete_lock "$lock_id" || continue
+                    lock=''
                   fi
-                  lock_id=$(jq -er '.node_id' <<< "$lock") || continue
-                  delete_lock "$lock_id" || continue
-                  lock=''
                 fi
-              fi
-              if [ -z "$lock" ]; then
-                lock=$(jq -cn --arg name "$lock_name" --arg description "$claim" '{name:$name,description:$description,color:"8b5cf6"}' | api --method POST "repos/$GITHUB_REPOSITORY/labels" --input -) || continue
-                jq -e --argjson claim "$claim" '.description | fromjson | . == $claim' <<< "$lock" >/dev/null || continue
-              fi
-              labels=$(jq -c --arg lease "$desired_lease" '{labels:([.labels[] | select(.type == "custom") | .name | select(. != "astral" and . != "astral-available" and (startswith("astral-reserved-") | not))] + [$lease])}' <<< "$info")
-              if printf '%s\n' "$labels" | api --silent --method PUT "repos/$GITHUB_REPOSITORY/actions/runners/$id/labels" --input -; then
-                runner=$(jq -cn --arg lease "$desired_lease" '["self-hosted","Linux","X64","astral-ci",$lease]')
+                if [ -z "$lock" ]; then
+                  lock=$(jq -cn --arg name "$lock_name" --arg description "$claim" '{name:$name,description:$description,color:"8b5cf6"}' | api --method POST "repos/$GITHUB_REPOSITORY/labels" --input -) || continue
+                  jq -e --argjson claim "$claim" '.description | fromjson | . == $claim' <<< "$lock" >/dev/null || continue
+                fi
+                labels=$(jq -c --arg lease "$desired_lease" '{labels:([.labels[] | select(.type == "custom") | .name | select(. != "astral" and . != "astral-available" and (startswith("astral-reserved-") | not))] + [$lease])}' <<< "$info")
+                if printf '%s\n' "$labels" | api --silent --method PUT "repos/$GITHUB_REPOSITORY/actions/runners/$id/labels" --input -; then
+                  runner=$(jq -cn --arg lease "$desired_lease" '["self-hosted","Linux","X64","astral-ci",$lease]')
+                  break
+                fi
+                echo "::warning::Runner reservation failed; using GitHub-hosted infrastructure"
+              done
+              if [ "$runner" != '["ubuntu-latest"]' ] || [ -z "$online" ] || [ "$SECONDS" -ge "$deadline" ]; then
                 break
               fi
-              echo "::warning::Runner reservation failed; using GitHub-hosted infrastructure"
+              sleep 20
             done
           fi
           echo "runner=$runner" >> "$GITHUB_OUTPUT"

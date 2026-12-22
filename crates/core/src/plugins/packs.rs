@@ -550,11 +550,15 @@ pub unsafe extern "C" fn astral_packs_close(packs: *mut AstralPacksHandle) {
     }
 }
 
+const PACK_KIND_EMOJI: c_int = 1;
+const PACK_KIND_FONT: c_int = 2;
+const PACK_KIND_SOUND: c_int = 3;
+
 fn pack_kind(code: c_int) -> (&'static str, &'static str) {
     match code {
-        1 => (EMOJI_PACKS, "emoji-pack"),
-        2 => (FONT_PACKS, "font-pack"),
-        3 => (SOUND_PACKS, "sound-pack"),
+        PACK_KIND_EMOJI => (EMOJI_PACKS, "emoji-pack"),
+        PACK_KIND_FONT => (FONT_PACKS, "font-pack"),
+        PACK_KIND_SOUND => (SOUND_PACKS, "sound-pack"),
         _ => (ICON_PACKS, "icon-pack"),
     }
 }
