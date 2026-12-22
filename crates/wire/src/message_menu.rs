@@ -87,6 +87,39 @@ static TRACKING: Mutex<Option<Tracking>> = Mutex::new(None);
 static PROVIDER: Callback = Callback::new();
 static POPOVER_PROVIDER: Callback = Callback::new();
 static NEXT_MENU_ID: AtomicI32 = AtomicI32::new(FIRST_MENU_ID);
+static NATIVE_ARRANGEMENT: Mutex<NativeArrangement> = Mutex::new(NativeArrangement {
+    order: Vec::new(),
+    hidden: Vec::new(),
+});
+static SEEN_NATIVE_ROWS: Mutex<Vec<NativeRow>> = Mutex::new(Vec::new());
+const MAX_SEEN_NATIVE_ROWS: usize = 64;
+
+struct NativeArrangement {
+    order: Vec<Vec<u8>>,
+    hidden: Vec<Vec<u8>>,
+}
+
+#[derive(Clone)]
+pub struct NativeRow {
+    pub action: String,
+    pub label: String,
+    pub icon: String,
+}
+
+pub fn set_native_arrangement(order: Vec<Vec<u8>>, hidden: Vec<Vec<u8>>) {
+    let mut arrangement = NATIVE_ARRANGEMENT
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    arrangement.order = order;
+    arrangement.hidden = hidden;
+}
+
+pub fn seen_native_rows() -> Vec<NativeRow> {
+    SEEN_NATIVE_ROWS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+}
 
 fn with_tracking<T>(work: impl FnOnce(&mut Tracking) -> T) -> Option<T> {
     let mut tracking = TRACKING.lock().ok()?;
@@ -591,10 +624,206 @@ fn separator_in(batch: &Batch, children: &[i32]) -> i32 {
     children
         .iter()
         .copied()
-        .find(|id| {
-            batch.identifier(*id).is_none_or(<[u8]>::is_empty) && batch.creation(*id).is_some()
-        })
+        .find(|id| is_separator(batch, *id))
         .unwrap_or(0)
+}
+
+fn native_action<'a>(batch: &'a Batch, id: i32) -> Option<&'a [u8]> {
+    let (creation, data) = batch.creation(id)?;
+
+    if !is_action_row(data, creation) {
+        return None;
+    }
+
+    find_string(data, creation, properties::current().accessibility_id)?.strip_prefix(ACTION_PREFIX)
+}
+
+fn native_label(batch: &Batch, row: i32) -> Vec<u8> {
+    let properties = properties::current();
+
+    if let Some((creation, data)) = batch.creation(row)
+        && let Some(label) = find_string(data, creation, properties.accessibility_label)
+        && !label.is_empty()
+    {
+        return label.to_vec();
+    }
+
+    subtree(batch, row)
+        .into_iter()
+        .find_map(|id| {
+            let (creation, data) = batch.creation(id)?;
+            type_is(data, creation, b"text")
+                .then(|| find_string(data, creation, properties.text))
+                .flatten()
+                .map(<[u8]>::to_vec)
+        })
+        .unwrap_or_default()
+}
+
+fn native_icon(batch: &Batch, row: i32) -> Vec<u8> {
+    let properties = properties::current();
+
+    subtree(batch, row)
+        .into_iter()
+        .find_map(|id| {
+            let (creation, data) = batch.creation(id)?;
+            type_is(data, creation, b"image")
+                .then(|| find_string(data, creation, properties.uri))
+                .flatten()
+                .map(<[u8]>::to_vec)
+        })
+        .unwrap_or_default()
+}
+
+fn note_native_rows(batch: &Batch, rows: &[(i32, Vec<u8>)]) {
+    let mut seen = SEEN_NATIVE_ROWS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+
+    for (row, action) in rows {
+        let action = String::from_utf8_lossy(action).into_owned();
+
+        if seen.iter().any(|known| known.action == action) || seen.len() >= MAX_SEEN_NATIVE_ROWS {
+            continue;
+        }
+
+        let label = String::from_utf8_lossy(&native_label(batch, *row)).into_owned();
+
+        if label.is_empty() {
+            continue;
+        }
+
+        seen.push(NativeRow {
+            action,
+            label,
+            icon: String::from_utf8_lossy(&native_icon(batch, *row)).into_owned(),
+        });
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct Corners([f64; 4]);
+
+fn corners_of(batch: &Batch, row: i32) -> Corners {
+    let properties = properties::current();
+
+    let Some((creation, data)) = batch.creation(row) else {
+        return Corners([0.0; 4]);
+    };
+
+    let uniform = number_at(data, creation, properties.radius).map_or(0.0, |radius| radius as f64);
+    let corner = |property: u16| number_at(data, creation, property).map_or(uniform, |radius| radius as f64);
+
+    Corners([
+        corner(properties.radius_top_left),
+        corner(properties.radius_top_right),
+        corner(properties.radius_bottom_left),
+        corner(properties.radius_bottom_right),
+    ])
+}
+
+fn put_corners(out: &mut Out, row: i32, corners: Corners) {
+    let properties = properties::current();
+    out.update(row, 5);
+    out.prop_number(properties.radius, 0.0);
+    out.prop_number(properties.radius_top_left, corners.0[0]);
+    out.prop_number(properties.radius_top_right, corners.0[1]);
+    out.prop_number(properties.radius_bottom_left, corners.0[2]);
+    out.prop_number(properties.radius_bottom_right, corners.0[3]);
+}
+
+fn slot_corners(first: Corners, last: Corners, index: usize, count: usize) -> Corners {
+    let top = if index == 0 { first.0 } else { [0.0; 4] };
+    let bottom = if index + 1 == count { last.0 } else { [0.0; 4] };
+
+    Corners([top[0], top[1], bottom[2], bottom[3]])
+}
+
+fn sections(batch: &Batch, children: &[i32]) -> Vec<Vec<i32>> {
+    let mut found: Vec<Vec<i32>> = vec![Vec::new()];
+
+    for &id in children {
+        if native_action(batch, id).is_some() {
+            found.last_mut().unwrap_or(&mut Vec::new()).push(id);
+        } else if is_separator(batch, id) && found.last().is_some_and(|section| !section.is_empty()) {
+            found.push(Vec::new());
+        }
+    }
+
+    found.retain(|section| !section.is_empty());
+    found
+}
+
+fn is_separator(batch: &Batch, id: i32) -> bool {
+    batch.identifier(id).is_none_or(<[u8]>::is_empty) && batch.creation(id).is_some()
+}
+
+fn without_hidden(batch: &Batch, children: &[i32], hidden: &[Vec<u8>]) -> Vec<i32> {
+    let visible = children.iter().copied().filter(|&id| {
+        native_action(batch, id).is_none_or(|action| !hidden.iter().any(|name| name == action))
+    });
+    let mut kept: Vec<i32> = Vec::with_capacity(children.len());
+
+    for id in visible {
+        let follows_separator = kept.last().is_none_or(|last| is_separator(batch, *last));
+
+        if is_separator(batch, id) && follows_separator {
+            continue;
+        }
+
+        kept.push(id);
+    }
+
+    if kept.last().is_some_and(|last| is_separator(batch, *last)) {
+        kept.pop();
+    }
+
+    kept
+}
+
+fn arranged_group(out: &mut Out, batch: &Batch, children: &[i32]) -> Option<Vec<i32>> {
+    let arrangement = NATIVE_ARRANGEMENT
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+
+    if arrangement.order.is_empty() && arrangement.hidden.is_empty() {
+        return None;
+    }
+
+    let mut kept = without_hidden(batch, children, &arrangement.hidden);
+    let rank = |id: i32| {
+        let action = native_action(batch, id)?;
+        arrangement.order.iter().position(|name| name == action)
+    };
+    let ranked_slots: Vec<usize> = (0..kept.len()).filter(|index| rank(kept[*index]).is_some()).collect();
+    let mut ranked: Vec<i32> = ranked_slots.iter().map(|index| kept[*index]).collect();
+    ranked.sort_by_key(|id| rank(*id));
+
+    for (slot, id) in ranked_slots.iter().zip(ranked) {
+        kept[*slot] = id;
+    }
+
+    if kept == children {
+        return None;
+    }
+
+    let Some(template) = sections(batch, children).into_iter().next() else {
+        return Some(kept);
+    };
+    let first = corners_of(batch, template[0]);
+    let last = corners_of(batch, template[template.len() - 1]);
+
+    for section in sections(batch, &kept) {
+        for (index, row) in section.iter().enumerate() {
+            let wanted = slot_corners(first, last, index, section.len());
+
+            if corners_of(batch, *row) != wanted {
+                put_corners(out, *row, wanted);
+            }
+        }
+    }
+
+    Some(kept)
 }
 
 fn empty_entries() -> Vec<AstralMenuEntry> {
@@ -1085,15 +1314,10 @@ pub unsafe extern "C" fn wire_message_menu(
         .find(|span| is_action_row(batch_of(bytes, span), span))
         .map_or(0, |span| batch.parent(span.id));
 
-    let group_children = if group != 0 {
-        batch.children(group)
-    } else {
-        Vec::new()
-    };
-
     if template == 0
-        || group_children.is_empty()
-        || group_children.len() > MAX_GROUP_CHILDREN as usize
+        || group == 0
+        || batch.children(group).is_empty()
+        || batch.children(group).len() > MAX_GROUP_CHILDREN as usize
     {
         return;
     }
@@ -1102,22 +1326,55 @@ pub unsafe extern "C" fn wire_message_menu(
         .into_iter()
         .partition(|entry| entry.before_delete != 0);
 
+    let native_rows: Vec<(i32, Vec<u8>)> = batch
+        .spans
+        .iter()
+        .filter_map(|span| native_action(&batch, span.id).map(|action| (span.id, action.to_vec())))
+        .collect();
+    note_native_rows(&batch, &native_rows);
+
+    let mut parents: Vec<i32> = Vec::new();
+
+    for (row, _) in &native_rows {
+        let parent = batch.parent(*row);
+
+        if parent != 0 && !parents.contains(&parent) {
+            parents.push(parent);
+        }
+    }
+
+    let mut update = Out::default();
+    let arranged: Vec<(i32, Vec<i32>)> = parents
+        .into_iter()
+        .filter_map(|parent| {
+            arranged_group(&mut update, &batch, &batch.children(parent))
+                .map(|children| (parent, children))
+        })
+        .collect();
+    let children_of = |parent: i32| {
+        arranged
+            .iter()
+            .find(|(known, _)| *known == parent)
+            .map_or_else(|| batch.children(parent), |(_, children)| children.clone())
+    };
+    let group_children = children_of(group);
+
+
     let (lower, entries) = match delete {
         Some(_) => (lower, entries),
         None => (Vec::new(), entries.into_iter().chain(lower).collect()),
     };
 
-    if entries.is_empty() && lower.is_empty() {
+    if entries.is_empty() && lower.is_empty() && arranged.is_empty() {
+        update.discard();
         return;
     }
 
-    let mut separator = separator_in(&batch, &group_children);
+    let mut separator = separator_in(&batch, &batch.children(group));
 
     if separator == 0 {
         separator = separator_in(&batch, &batch.children(batch.parent(template)));
     }
-
-    let mut update = Out::default();
 
     let rows_for = |update: &mut Out, entries: &[AstralMenuEntry], rounded_first: bool| {
         let mut rows = Vec::new();
@@ -1154,7 +1411,7 @@ pub unsafe extern "C" fn wire_message_menu(
     let mut children = rows_for(&mut update, &entries, true);
     let placement = delete.filter(|_| !lower.is_empty()).and_then(|delete| {
         let parent = batch.parent(delete);
-        let siblings = batch.children(parent);
+        let siblings = children_of(parent);
         let position = siblings.iter().position(|id| *id == delete)?;
         Some((parent, siblings, position))
     });
@@ -1165,7 +1422,7 @@ pub unsafe extern "C" fn wire_message_menu(
             rows_for(&mut update, &lower, opens_group)
         });
 
-    if update.failed != 0 || (children.is_empty() && lower_rows.is_empty()) {
+    if update.failed != 0 || (children.is_empty() && lower_rows.is_empty() && arranged.is_empty()) {
         update.discard();
         return;
     }
@@ -1181,6 +1438,7 @@ pub unsafe extern "C" fn wire_message_menu(
     }
 
     let mut group_order = group_children.clone();
+    let mut written: Vec<i32> = Vec::new();
 
     if let (Some((parent, siblings, position)), false) = (&placement, lower_rows.is_empty()) {
         if *position == 0 && !squared.contains(&siblings[0]) {
@@ -1195,6 +1453,7 @@ pub unsafe extern "C" fn wire_message_menu(
             group_order = ordered;
         } else {
             put_children(&mut update, *parent, &ordered);
+            written.push(*parent);
         }
     }
 
@@ -1202,9 +1461,16 @@ pub unsafe extern "C" fn wire_message_menu(
         square_top_corners(&mut update, &batch, node);
     }
 
-    if !children.is_empty() || group_order != group_children {
+    if !children.is_empty() || group_order != batch.children(group) {
         children.extend(group_order);
         put_children(&mut update, group, &children);
+        written.push(group);
+    }
+
+    for (parent, ordered) in &arranged {
+        if !written.contains(parent) {
+            put_children(&mut update, *parent, ordered);
+        }
     }
 
     if *changed == 0 {

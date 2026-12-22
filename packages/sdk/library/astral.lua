@@ -239,6 +239,7 @@ local InsertNodeType = {
 	Hscroll = "hscroll",
 	Slider = "slider",
 	Native = "native",
+	Input = "input",
 }
 
 ---@enum astral.InsertPosition
@@ -1485,13 +1486,14 @@ function astral.ui.composer_button(key, options, on_press) end
 ---@return integer count
 function astral.ui.composer_dock_size() end
 ---@class astral.ArrangedItem
----@field id string the owning plugin's id and the item's key or label, joined by a slash
+---@field id string the owning plugin's id and the item's key or label, joined by a slash; `discord/<action>` for one of Discord's own rows
 ---@field label string
 ---@field icon string
----@field plugin string the owning plugin's name
+---@field plugin string the owning plugin's name, or "Discord"
 ---@field dock? boolean for `composer`: shown in the dock above the composer
----@field place? "top" | "before_delete" for `message_menu`: where the row sits
----The user's order of plugin composer buttons (`composer`) or message menu rows (`message_menu`), first to last. Internal plugins only.
+---@field place? "top" | "before_delete" | "discord" | "hidden" for `message_menu`: where the row sits; Discord's own rows take `discord` or `hidden`
+---@field stock? boolean one of Discord's own message menu rows, seen once its menu has opened; API 0.10.0
+---The user's order of composer buttons (`composer`) or message menu rows (`message_menu`), first to last. Internal plugins only.
 ---@param kind "composer" | "message_menu"
 ---@return astral.ArrangedItem[]
 function astral.ui.arrangement(kind) end
@@ -1610,6 +1612,7 @@ function astral.ui.show(selector) end
 ---@field steps? integer a slider's number of stops, 100 by default; API 0.1.22
 ---@field kind? astral.PhoenixKind|string a `native` node's Phoenix view type, such as "ring"; API 0.1.22
 ---@field props? astral.PhoenixProps a `native` node's Phoenix properties by name; API 0.1.22
+---@field placeholder? string an `input` node's hint while empty; its `action` gets the text when submitted or when a node in the same build with the same `action` is tapped, and astral keeps what was typed across rebuilds; API 0.10.0
 ---@field pulse? number fades the node in and out forever, one cycle every this many milliseconds (200 to 10000)
 ---@field pulse_delay? number milliseconds the pulse is offset by, to stagger several nodes
 ---@field animate? astral.InsertMotion starts the node at these values and moves it to rest each time astral builds it (API 0.2.0)
@@ -1639,11 +1642,15 @@ function astral.ui.insert(selector, build, on_press) end
 ---@param options? astral.RegionOptions
 ---@return astral.Region
 function astral.ui.region(anchor, tree, options) end
+---@class astral.ProfileTabOptions
+---@field footer? fun(node: astral.PatchTarget): astral.InsertNode|astral.InsertNode[]|nil nodes pinned below the profile's scroll while the tab is shown, such as an `input`; API 0.10.0
+
 ---Adds a tab to user profiles after Discord's own. Tapping it shows the nodes `build` returns in place of the tab pages; `node.author_id` is the profile's user. Needs `ui.insert`; at most 2 per plugin; API 0.1.31.
 ---@param label string 1 to 32 characters
 ---@param build fun(node: astral.PatchTarget): astral.InsertNode|astral.InsertNode[]|nil
----@param on_press? fun(node: astral.PatchTarget, action: string, value?: number)
-function astral.ui.profile_tab(label, build, on_press) end
+---@param on_press? fun(node: astral.PatchTarget, action: string, value?: number|string) `value` is a slider's position or an `input`'s submitted text
+---@param options? astral.ProfileTabOptions
+function astral.ui.profile_tab(label, build, on_press, options) end
 ---@class astral.MessageBackgroundStyle
 ---@field color astral.Color|integer|string
 ---@field radius? number

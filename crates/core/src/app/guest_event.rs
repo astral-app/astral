@@ -174,8 +174,10 @@ pub fn handle(event: &[u8]) -> i32 {
         {
             HANDLED
         }
+        Event::ChangeText(node, payload) if typed_in_insert(node, Some(payload)) => HANDLED,
         Event::ChangeText(node, payload) if settings_search(node, payload) => HANDLED,
         Event::Submit(node) if super::phoenix_sheets::input_event(node, None) => HANDLED,
+        Event::Submit(node) if typed_in_insert(node, None) => HANDLED,
         Event::ChangeText(node, _) | Event::Submit(node) if super::overlays::owns(node) => HANDLED,
         Event::ChangeText(..) | Event::Submit(_) => PASS,
         Event::Dismiss(node) | Event::Other(node) => {
@@ -184,6 +186,31 @@ pub fn handle(event: &[u8]) -> i32 {
             } else {
                 PASS
             }
+        }
+    }
+}
+
+fn typed_in_insert(node: i32, payload: Option<&[u8]>) -> bool {
+    let Some(identifier) = crate::wire::identifiers::identifier(node) else {
+        return false;
+    };
+
+    let identifier = String::from_utf8_lossy(&identifier).into_owned();
+
+    if !identifier.starts_with(crate::lua::host::INSERTED_INPUT_PREFIX) {
+        return false;
+    }
+
+    match payload {
+        Some(payload) => {
+            let text = crate::wire::events::event_text(payload).unwrap_or_default();
+            crate::lua::host::nodes::type_in_inserted_node(&identifier, &text)
+        }
+        None => {
+            crate::support::executor::spawn(move || {
+                crate::lua::host::nodes::submit_inserted_node(&identifier);
+            });
+            true
         }
     }
 }

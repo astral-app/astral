@@ -105,10 +105,14 @@ pub const INSERT_LOTTIE: c_int = 5;
 pub const INSERT_HSCROLL: c_int = 6;
 pub const INSERT_SLIDER: c_int = 7;
 pub const INSERT_NATIVE: c_int = 8;
+pub const INSERT_INPUT: c_int = 9;
+const INPUT_EVENTS: [&[u8]; 2] = [b"changeText", b"submit"];
+const INPUT_PLACEHOLDER_COLOR: u32 = 0xFF94_9BA4;
 const MAX_NATIVE_PROPS: usize = 24;
 const MAX_NATIVE_DEPTH: u32 = 4;
 const DEFAULT_SLIDER_STEPS: i32 = 100;
 pub const INSERT_CAPACITY: usize = 32;
+pub const LEADING_OFFSET: c_int = 2;
 pub const PROFILE_TAB_PAGE_CAPACITY: usize = 1024;
 
 fn insert_capacity(identifier: &[u8]) -> usize {
@@ -216,6 +220,7 @@ pub struct AstralInsertNode {
     pub native_kind: [c_char; 32],
     pub native_props: [c_char; 1024],
     pub label: [c_char; 128],
+    pub placeholder: [c_char; 128],
     pub owner: u32,
 }
 
@@ -247,6 +252,7 @@ impl AstralInsertNode {
             native_kind: [0; 32],
             native_props: [0; 1024],
             label: [0; 128],
+            placeholder: [0; 128],
             owner: 0,
         }
     }
@@ -281,6 +287,7 @@ struct Target {
     players: Vec<i32>,
     top_level: usize,
     at_start: bool,
+    leading: usize,
     user: u64,
     built: u64,
     seen: u64,
@@ -586,6 +593,7 @@ fn property_count(node: &AstralInsertNode) -> u16 {
     count += 6 * u16::from(node.kind == INSERT_PLAYER && !text_of(&node.uri).is_empty());
     count += 2 * u16::from(node.kind == INSERT_LOTTIE && !text_of(&node.uri).is_empty());
     count += 2 * u16::from(node.kind == INSERT_SLIDER);
+    count += input_property_count(node);
     count += native_props(node).len() as u16;
     let labelled = !text_of(&node.label).is_empty();
     count += u16::from(labelled);
@@ -731,6 +739,7 @@ pub(crate) fn put_node(out: &mut Out, id: i32, node: &AstralInsertNode) {
         INSERT_LOTTIE => b"lottie",
         INSERT_HSCROLL => b"hscroll",
         INSERT_SLIDER => b"slider",
+        INSERT_INPUT => b"input",
         INSERT_NATIVE => text_of(&node.native_kind),
         _ => b"view",
     };
@@ -754,6 +763,10 @@ pub(crate) fn put_node(out: &mut Out, id: i32, node: &AstralInsertNode) {
     if node.kind == INSERT_LOTTIE && !uri.is_empty() {
         out.prop_string(properties.src, uri);
         out.prop_bool(properties.r#loop, true);
+    }
+
+    if node.kind == INSERT_INPUT {
+        put_input(out, node, text);
     }
 
     if node.kind == INSERT_PLAYER && !uri.is_empty() {
@@ -890,6 +903,8 @@ pub(crate) fn put_node(out: &mut Out, id: i32, node: &AstralInsertNode) {
 
         let events: &[&[u8]] = if node.kind == INSERT_SLIDER {
             &[b"change"]
+        } else if node.kind == INSERT_INPUT {
+            &INPUT_EVENTS
         } else if holds_long_action(tap) {
             &[b"press", b"longPress"]
         } else {
@@ -904,6 +919,37 @@ pub(crate) fn put_node(out: &mut Out, id: i32, node: &AstralInsertNode) {
             out.put_tag(Tag::String);
             out.put_string(event);
         }
+    }
+}
+
+fn input_placeholder_properties() -> Option<(u16, u16)> {
+    Some((
+        properties::property_named("placeholder")?,
+        properties::property_named("placeholderColor")?,
+    ))
+}
+
+fn input_property_count(node: &AstralInsertNode) -> u16 {
+    if node.kind != INSERT_INPUT {
+        return 0;
+    }
+
+    let placeholder = !text_of(&node.placeholder).is_empty() && input_placeholder_properties().is_some();
+
+    1 + 2 * u16::from(placeholder)
+}
+
+fn put_input(out: &mut Out, node: &AstralInsertNode, value: &[u8]) {
+    out.prop_string(properties::current().value, value);
+    let placeholder = text_of(&node.placeholder);
+
+    if placeholder.is_empty() {
+        return;
+    }
+
+    if let Some((text, color)) = input_placeholder_properties() {
+        out.prop_string(text, placeholder);
+        put_long(out, color, INPUT_PLACEHOLDER_COLOR);
     }
 }
 
@@ -1138,11 +1184,17 @@ fn put_target_children(out: &mut Out, id: i32, target: &Target) {
 
     let top = &target.inserted[..target.top_level];
 
-    let children: Vec<i32> = if target.at_start {
-        top.iter().chain(&target.children).copied().collect()
+    let leading = if target.at_start {
+        top.len()
     } else {
-        target.children.iter().chain(top).copied().collect()
+        target.leading.min(top.len())
     };
+    let children: Vec<i32> = top[..leading]
+        .iter()
+        .chain(&target.children)
+        .chain(&top[leading..])
+        .copied()
+        .collect();
 
     put_children(out, id, &children);
 }
@@ -1360,6 +1412,7 @@ impl Fnv {
             &node.native_kind,
             &node.native_props,
             &node.label,
+            &node.placeholder,
         ] {
             self.text(field);
         }
@@ -1485,7 +1538,8 @@ fn evaluate(
     let appearing = target.built != 0 && target.inserted.is_empty();
     target.built = signature;
     remove_inserted(out, target);
-    target.at_start = at_start != 0;
+    target.at_start = at_start == 1;
+    target.leading = usize::try_from(at_start.saturating_sub(LEADING_OFFSET)).unwrap_or(0);
     let mut motions = Vec::new();
 
     if count > 0 {

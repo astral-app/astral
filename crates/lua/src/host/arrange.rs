@@ -8,7 +8,99 @@ pub const MESSAGE_MENU: &str = "message_menu";
 const PLACE_TOP: &str = "top";
 const PLACE_BEFORE_DELETE: &str = "before_delete";
 const PLACE_HIDDEN: &str = "hidden";
+const PLACE_DISCORD: &str = "discord";
+const STOCK_PREFIX: &str = "discord/";
+const STOCK_PLUGIN: &str = "Discord";
 const MAX_ITEMS: usize = 256;
+
+fn stock_rows_key() -> String {
+    format!("astral.arrange.stock.{MESSAGE_MENU}")
+}
+
+fn stock_rows() -> Vec<Value> {
+    let mut rows: Vec<Value> = host::stored(&stock_rows_key())
+        .and_then(|value| value.as_array().cloned())
+        .unwrap_or_default();
+    let known = rows.len();
+
+    for row in crate::wire::message_menu::seen_native_rows() {
+        if rows
+            .iter()
+            .any(|stored| stored.get("action").and_then(Value::as_str) == Some(&row.action))
+        {
+            continue;
+        }
+
+        rows.push(json!({ "action": row.action, "label": row.label, "icon": row.icon }));
+    }
+
+    if rows.len() != known {
+        host::store(&stock_rows_key(), Value::Array(rows.clone()));
+    }
+
+    rows
+}
+
+fn stock_items(places: &serde_json::Map<String, Value>) -> Vec<Value> {
+    stock_rows()
+        .into_iter()
+        .filter_map(|row| {
+            let action = row.get("action").and_then(Value::as_str)?;
+            let id = format!("{STOCK_PREFIX}{action}");
+            let place = if hidden(places, &id) {
+                PLACE_HIDDEN
+            } else {
+                PLACE_DISCORD
+            };
+
+            Some(json!({
+                "place": place,
+                "id": id,
+                "label": row.get("label").cloned().unwrap_or(Value::Null),
+                "icon": row.get("icon").cloned().unwrap_or(Value::Null),
+                "plugin": STOCK_PLUGIN,
+                "stock": true,
+            }))
+        })
+        .collect()
+}
+
+const STOCK_COMPOSER_ANCHOR: &str = "composer.expressions";
+const STOCK_COMPOSER_ID: &str = "discord/expressions";
+
+pub fn stock_composer_rank(order: &[String], identifier: &str) -> Option<usize> {
+    if !identifier.starts_with(STOCK_COMPOSER_ANCHOR) {
+        return None;
+    }
+
+    rank(order, STOCK_COMPOSER_ID)
+}
+
+fn stock_composer_item() -> Value {
+    json!({
+        "id": STOCK_COMPOSER_ID,
+        "label": "",
+        "icon": "res://ic_mana_reaction",
+        "plugin": STOCK_PLUGIN,
+        "dock": false,
+        "stock": true,
+    })
+}
+
+pub fn sync_stock_menu() {
+    let places = places();
+    let order = order(MESSAGE_MENU)
+        .into_iter()
+        .filter_map(|id| id.strip_prefix(STOCK_PREFIX).map(|action| action.as_bytes().to_vec()))
+        .collect();
+    let hidden = places
+        .iter()
+        .filter(|(_, place)| place.as_str() == Some(PLACE_HIDDEN))
+        .filter_map(|(id, _)| id.strip_prefix(STOCK_PREFIX).map(|action| action.as_bytes().to_vec()))
+        .collect();
+
+    crate::wire::message_menu::set_native_arrangement(order, hidden);
+}
 
 fn order_key(kind: &str) -> String {
     format!("astral.arrange.{kind}")
@@ -151,9 +243,11 @@ pub fn items(kind: &str) -> Vec<Value> {
                     })
                 })
             })
+            .chain(std::iter::once(stock_composer_item()))
             .collect(),
         MESSAGE_MENU => {
             let places = places();
+            let stock = stock_items(&places);
             plugins
                 .iter()
                 .flat_map(|&plugin| {
@@ -177,6 +271,7 @@ pub fn items(kind: &str) -> Vec<Value> {
                         },
                     )
                 })
+                .chain(stock)
                 .collect()
         }
         _ => Vec::new(),
@@ -212,12 +307,20 @@ pub fn set(kind: &str, items: &[Value]) -> Result<(), String> {
                 continue;
             };
 
-            if [PLACE_TOP, PLACE_BEFORE_DELETE, PLACE_HIDDEN].contains(&place) {
+            let stock = id.starts_with(STOCK_PREFIX);
+            let allowed = if stock {
+                [PLACE_DISCORD, PLACE_HIDDEN].contains(&place)
+            } else {
+                [PLACE_TOP, PLACE_BEFORE_DELETE, PLACE_HIDDEN].contains(&place)
+            };
+
+            if allowed {
                 stored.insert(id.to_owned(), Value::String(place.to_owned()));
             }
         }
 
         host::store(&places_key(), Value::Object(stored));
+        sync_stock_menu();
     } else {
         for item in items {
             let (Some(id), Some(dock)) = (
@@ -226,6 +329,10 @@ pub fn set(kind: &str, items: &[Value]) -> Result<(), String> {
             ) else {
                 continue;
             };
+
+            if id.starts_with(STOCK_PREFIX) {
+                continue;
+            }
 
             if let Some((plugin, key)) = id.split_once('/') {
                 host::set_composer_in_pill(plugin, key, dock);

@@ -20,7 +20,7 @@ use astral_core::wire::decorate::{
 
 use astral_core::wire::insert::{
     AstralInsertNode, INSERT_CAPACITY, INSERT_FOLLOW_SURFACE, INSERT_FOLLOW_TEXT, INSERT_IMAGE,
-    INSERT_MOTION, INSERT_NATIVE, INSERT_SLIDER, INSERT_TEXT,
+    INSERT_INPUT, INSERT_MOTION, INSERT_NATIVE, INSERT_SLIDER, INSERT_TEXT,
 };
 
 use astral_core::wire::message_menu::AstralMenuEntry;
@@ -1786,6 +1786,58 @@ fn node_insert_long_press(work: &Path) {
     assert_eq!(pressed(), "copy");
     assert!(nodes::long_press_inserted_node(&c_text(&inserted[2].tap)));
     assert_eq!(pressed(), "copy");
+    stop_host();
+}
+
+fn node_insert_input(work: &Path) {
+    let root = work.join("node-insert-input-host");
+    plugin(
+        &root,
+        "typed",
+        &manifest("astral.node-insert-input-test", &["ui.insert"]),
+        "astral.ui.insert('message.content:', fn()\n  return { { type = 'input', placeholder = 'Say something', action = 'send' }, { type = 'text', text = 'Send', action = 'send' } }\nend, fn(node, action, value) astral.state.pressed = action .. ':' .. tostring(value) end)\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+    let target = patch_target(
+        c"message.content:200000000000000015",
+        c"view",
+        "message.content:".len(),
+        200_000_000_000_000_015,
+        0,
+    );
+    let build = || {
+        let mut inserted = vec![AstralInsertNode::empty(); INSERT_CAPACITY];
+        let mut at_start = 0;
+        let count = unsafe {
+            nodes::astral_lua_insert_nodes(
+                &raw const target,
+                inserted.as_mut_ptr(),
+                INSERT_CAPACITY,
+                &raw mut at_start,
+            )
+        };
+        inserted.truncate(count as usize);
+        inserted
+    };
+    let pressed = || eval("astral.node-insert-input-test", "return astral.state.pressed");
+
+    let inserted = build();
+    assert!(inserted[0].kind == INSERT_INPUT);
+    assert_eq!(c_text(&inserted[0].placeholder), "Say something");
+    let input = c_text(&inserted[0].tap);
+    let button = c_text(&inserted[1].tap);
+    assert!(input.starts_with("astral.type.") && input.contains(":send:200000000000000015"));
+    assert!(nodes::type_in_inserted_node(&input, "hello"));
+    assert_eq!(c_text(&build()[0].text), "hello");
+    assert!(nodes::submit_inserted_node(&input));
+    assert_eq!(pressed(), "send:hello");
+    assert_eq!(c_text(&build()[0].text), "");
+    assert!(nodes::type_in_inserted_node(&input, "again"));
+    assert!(nodes::press_inserted_node(&button));
+    assert_eq!(pressed(), "send:again");
+    assert!(nodes::press_inserted_node(&button));
+    assert_eq!(pressed(), "send:nil");
+    assert!(!nodes::type_in_inserted_node("astral.tap.1:send:2", "x"));
     stop_host();
 }
 
@@ -5397,6 +5449,7 @@ fn lua_host_scenarios() {
     notebook_shapes(&work);
     node_insert_animate(&work);
     node_insert_long_press(&work);
+    node_insert_input(&work);
     bytecode_only_when_signed(&work);
     signed_plugins_prepare_in_parallel(&work);
     unsigned_plugins_type_check_api_calls(&work);

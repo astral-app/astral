@@ -215,6 +215,7 @@ lua_enums! {
         Hscroll = "hscroll",
         Slider = "slider",
         Native = "native",
+        Input = "input",
     }
     InsertPosition {
         Start = "start",

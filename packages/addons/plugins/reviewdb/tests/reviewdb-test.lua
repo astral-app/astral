@@ -10,6 +10,7 @@ local strings = {
 	REVIEW_COUNT = "{count, plural, one {# review} other {# reviews}}",
 	REVIEWS_FOR = "Reviews for @{name}",
 	REVIEW_PLACEHOLDER = "Review @{name}",
+	NO_REVIEWS = "No reviews yet",
 	LOADING = "Loading reviews…",
 	REVIEWS_TITLE = "Reviews",
 	SUBMIT_REVIEW = "Submit review",
@@ -40,7 +41,9 @@ fn Section.button(_, key, title, callback)
 	buttons[key] = { title = title, callback = callback }
 end
 astral = {
-	Align = { Center = "center" },
+	Align = { Center = "center", Start = "start" },
+	Justify = { Center = "center" },
+	InsertNodeType = { View = "view", Text = "text", Image = "image", Input = "input" },
 	time = { now_ms = || -> now },
 	log = fn() end,
 	i18n = {
@@ -86,13 +89,14 @@ astral = {
 			toasts[#toasts + 1] = text
 		end,
 		sheet = sheet_handle,
-		profile_tab = fn(label, build, on_press)
-			inserter = { label = label, build = build }
+		profile_tab = fn(label, build, on_press, options)
+			inserter = { label = label, build = build, footer = options.footer }
 			presser = on_press
 		end,
 		refresh = fn()
 			refreshes += 1
 		end,
+		theme = || -> nil,
 		menu_action = fn(label, func, options)
 			menu = { label = label, fn = func, options = options }
 		end,
@@ -140,10 +144,12 @@ assert(inserter.build({}) == nil)
 local tab_requests = #requests
 local page = inserter.build({ author_id = "42" })
 assert(#requests == tab_requests + 1 and requests[#requests].options.url:find("/users/42/reviews?offset=0", 1, true))
-assert(page.children[1].text == "Loading reviews…" and page.children[2].action == "write:42")
+assert(page.children[1].children[1].text == "Reviews for @friend")
+assert(page.children[1].children[2].text == "Loading reviews…")
+assert(page.background == 0xFF2B2D31 and page.radius == 12)
 now += 300000
 for _ = 1, 100 do
-    assert(inserter.build({ author_id = "42" }).children[1].text == "Loading reviews…")
+    assert(inserter.build({ author_id = "42" }).children[1].children[2].text == "Loading reviews…")
 end
 assert(#requests == tab_requests + 1)
 requests[#requests].callback({
@@ -165,27 +171,21 @@ requests[#requests].callback({
 assert(refreshes == 1)
 page = inserter.build({ author_id = "42" })
 assert(#requests == tab_requests + 1)
-assert(page.children[1].text == "7 reviews" and page.children[2].action == "write:42")
-assert(page.children[3].text == "Be nice")
-assert(page.children[4].children[1].children[1].text == "a" and page.children[4].children[2].text == "one")
-assert(page.children[4].long_action == "actions:42:1" and #page.children == 9)
+assert(page.children[1].children[2].text == "7 reviews")
+assert(page.children[2].children[2].children[2].text == "Be nice")
+local first = page.children[3]
+assert(first.children[2].children[1].children[1].text == "a" and first.children[2].children[2].text == "one")
+assert(first.long_action:match("^%d+%.actions%.%d+$") and #page.children == 8)
 
 now += 299999
 for _ = 1, 100 do
-    assert(inserter.build({ author_id = "42" }).children[1].text == "7 reviews")
+    assert(inserter.build({ author_id = "42" }).children[1].children[2].text == "7 reviews")
 end
 assert(#requests == tab_requests + 1)
 now += 1
-assert(inserter.build({ author_id = "42" }).children[1].text == "Loading reviews…")
+assert(inserter.build({ author_id = "42" }).children[1].children[2].text == "Loading reviews…")
 assert(#requests == tab_requests + 2)
-requests[#requests].callback({ ok = true, status = 200, json = { reviewCount = 0, reviews = {} } })
-
-presser({}, "write:42")
-local sheet = sheets[#sheets]
-assert(sheet.spec.title == "Reviews for @friend")
-local load = requests[#requests]
-assert(load.options.url:find("/users/42/reviews?offset=0&limit=50", 1, true))
-load.callback({
+requests[#requests].callback({
 	ok = true,
 	status = 200,
 	json = {
@@ -212,26 +212,25 @@ load.callback({
 		},
 	},
 })
-sheet = sheets[#sheets]
-assert(sheet.spec.subtitle == "2 reviews")
-local items = sheet.spec.items
-assert(items[1].background and items[1].items[2].items[2].text == "Be nice")
-local review = items[2]
-assert(review.long_action == "actions:9" and review.items[1].round)
-local review_header = review.items[2].items[1].items
+page = inserter.build({ author_id = "42" })
+assert(page.children[1].children[2].text == "2 reviews")
+local review = page.children[3]
+local review_header = review.children[2].children[1].children
 assert(review_header[1].text == "pal" and review_header[4].text == "Nov 25, 2025" and #review_header == 4)
-assert(review_header[2].type == astral.SheetItemType.Image and review_header[2].url == "https://cdn.discordapp.com/emojis/1.gif")
-assert(review_header[2].size == 16 and review_header[2].action == "badge:9:1" and review_header[3].action == "badge:9:2")
-sheet.handler("badge:9:1", "")
+assert(review_header[2].icon == "https://cdn.discordapp.com/emojis/1.gif" and review_header[2].width == 16)
+presser({}, review_header[2].action)
 assert(toast_calls[#toast_calls].title == "Admin" and toast_calls[#toast_calls].text == "An admin.")
-sheet.handler("badge:9:2", "")
+presser({}, review_header[3].action)
 assert(toast_calls[#toast_calls].title == "Pal" and toast_calls[#toast_calls].text == nil)
-assert(sheet.spec.footer[1].buttons[1].label == "Sign in to leave a review")
+local footer = inserter.footer({ author_id = "42" })
+local sign_in_button = footer.children[1]
+assert(sign_in_button.children[1].text == "Sign in to leave a review")
+assert(inserter.footer({ author_id = "7" }) == nil)
 
-sheet.handler("up:9", "")
+presser({}, review.children[2].children[3].children[1].action)
 assert(toasts[#toasts] == "AUTHORIZE_TO_VOTE")
 
-sheet.handler("sign_in", "")
+presser({}, sign_in_button.action)
 local authorize = discord_requests[#discord_requests]
 assert(authorize.options.method == "POST" and authorize.options.path:find("/oauth2/authorize?client_id=", 1, true))
 authorize.callback({ ok = false, status = 401 })
@@ -241,16 +240,21 @@ requests[#requests].callback({ ok = true, status = 200, json = { token = "secret
 assert(stored.token == "secret" and buttons.authorize.title == "Reauthorize with ReviewDB")
 requests[#requests].callback({ ok = true, status = 200, json = { discordID = "7", type = 0, lastReviewID = 3 } })
 
-sheet.handler("up:9", "")
+page = inserter.build({ author_id = "42" })
+presser({}, page.children[3].children[2].children[3].children[1].action)
 local voted = requests[#requests]
 assert(voted.options.url:find("/reviews/9/vote", 1, true) and voted.options.method == "POST")
 assert(voted.options.headers.Authorization == "secret")
 voted.callback({ ok = true, status = 200, json = {} })
-assert(sheets[#sheets].spec.items[2].items[2].items[3].items[2].text == "3")
-local header = sheets[#sheets].spec.footer
-assert(header[#header].type == astral.SheetItemType.Input and header[#header].action == "submit")
+page = inserter.build({ author_id = "42" })
+assert(page.children[3].children[2].children[3].children[2].text == "3")
+footer = inserter.footer({ author_id = "42" })
+assert(footer.children[1].text == "Leave a review")
+local composer = footer.children[2].children
+assert(composer[1].type == "input" and composer[1].placeholder == "Review @friend")
+assert(composer[1].action == composer[2].action and composer[2].children[1].text == "Submit review")
 
-sheet.handler("submit", "lovely person")
+presser({}, composer[1].action, "lovely person")
 local put = requests[#requests]
 assert(put.options.method == "PUT" and put.options.body == "comment=lovely person;vote=nil")
 print("reviewdb ok")

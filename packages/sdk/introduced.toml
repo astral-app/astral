@@ -1,3 +1,4 @@
+"0.10.0" = ["astral.InsertNodeType.Input", "astral.ProfileTabOptions"]
 "0.8.0" = ["astral.gateway.dispatch_many", "astral.task.yield", "astral.ui.open_settings"]
 "0.7.0" = [
 	"astral.Seam",

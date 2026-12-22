@@ -14,7 +14,9 @@ use super::tag::{Op, Tag};
 
 pub const TAB_PREFIX: &str = "astral.profile-tab.";
 pub const PAGE_PREFIX: &str = "astral.profile-page.";
+pub const FOOTER_PREFIX: &str = "astral.profile-footer.";
 const PAGES_IDENTIFIER: &[u8] = b"profile-tab-pages";
+const SCROLL_IDENTIFIER: &[u8] = b"profile-scroll";
 const TAB_ROLE: &[u8] = b"tab";
 const PROFILE_CAPACITY: usize = 4;
 const SEARCH_DEPTH: u32 = 4;
@@ -26,6 +28,7 @@ const UNDERLINE_HEIGHT: f64 = 2.0;
 pub struct Registered {
     pub identifier: u64,
     pub label: String,
+    pub footer: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -61,6 +64,7 @@ struct OwnTab {
     text: i32,
     underline: i32,
     page: i32,
+    footer: i32,
 }
 
 struct Profile {
@@ -68,8 +72,10 @@ struct Profile {
     indicator: i32,
     pages: i32,
     pages_parent: i32,
+    scroll_parent: i32,
     row_children: Vec<i32>,
     parent_children: Vec<i32>,
+    scroll_siblings: Vec<i32>,
     natives: Vec<NativeTab>,
     own: Vec<OwnTab>,
     style: TextStyle,
@@ -104,7 +110,11 @@ pub fn set_registered(registered: Vec<Registered>) {
                 .registered
                 .iter()
                 .zip(&registered)
-                .all(|(old, new)| old.identifier == new.identifier && old.label == new.label);
+                .all(|(old, new)| {
+                    old.identifier == new.identifier
+                        && old.label == new.label
+                        && old.footer == new.footer
+                });
 
         if same {
             return;
@@ -122,6 +132,10 @@ pub fn tab_identifier(identifier: u64) -> String {
 
 pub fn page_identifier(identifier: u64) -> String {
     format!("{PAGE_PREFIX}{identifier}")
+}
+
+pub fn footer_identifier(identifier: u64) -> String {
+    format!("{FOOTER_PREFIX}{identifier}")
 }
 
 struct Batch<'a> {
@@ -306,6 +320,20 @@ fn detect(batch: &Batch, pages: i32, user: u64) -> Option<Profile> {
         .into_iter()
         .filter(|id| !injected(batch, *id, PAGE_PREFIX, &properties))
         .collect();
+    let scroll = batch
+        .spans
+        .iter()
+        .filter(|span| span.op == Op::Create)
+        .map(|span| span.id)
+        .find(|id| batch.string(*id, properties.accessibility_id) == Some(SCROLL_IDENTIFIER))
+        .unwrap_or(0);
+    let scroll_parent = if scroll > 0 { batch.parent(scroll) } else { 0 };
+    let scroll_siblings = batch
+        .children(scroll_parent)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|id| !injected(batch, *id, FOOTER_PREFIX, &properties))
+        .collect();
     let mut natives = Vec::new();
     let mut indicator = 0;
 
@@ -367,8 +395,10 @@ fn detect(batch: &Batch, pages: i32, user: u64) -> Option<Profile> {
         indicator,
         pages,
         pages_parent,
+        scroll_parent: scroll_parent.max(0),
         row_children,
         parent_children,
+        scroll_siblings,
         natives,
         own: Vec::new(),
         style,
@@ -423,6 +453,17 @@ fn put_tab(
     out.put_children(own.tab, &[own.text, own.underline]);
 }
 
+fn put_footer(out: &mut Out, own: &OwnTab, properties: &AstralWireProperties) {
+    out.create(own.footer, b"view", 4);
+    out.prop_string(
+        properties.accessibility_id,
+        footer_identifier(own.identifier).as_bytes(),
+    );
+    out.prop_string(properties.direction, b"column");
+    out.prop_string(properties.width, b"fill");
+    out.prop_bool(properties.hidden, true);
+}
+
 fn put_page(out: &mut Out, own: &OwnTab, properties: &AstralWireProperties) {
     out.create(own.page, b"view", 6);
     out.prop_string(
@@ -464,7 +505,8 @@ fn build_own(out: &mut Out, profile: &mut Profile, registered: &[Registered]) {
     let old: Vec<i32> = profile
         .own
         .iter()
-        .flat_map(|own| [own.tab, own.page])
+        .flat_map(|own| [own.tab, own.page, own.footer])
+        .filter(|id| *id != 0)
         .collect();
 
     if !old.is_empty() {
@@ -487,10 +529,27 @@ fn build_own(out: &mut Out, profile: &mut Profile, registered: &[Registered]) {
             text: wire_allocate_node(),
             underline: wire_allocate_node(),
             page: wire_allocate_node(),
+            footer: if tab.footer && profile.scroll_parent > 0 {
+                wire_allocate_node()
+            } else {
+                0
+            },
         };
 
         put_tab(out, &own, &tab.label, profile, &properties);
         put_page(out, &own, &properties);
+
+        if own.footer != 0 {
+            put_footer(out, &own, &properties);
+            super::insert::adopt_page(
+                out,
+                own.footer,
+                footer_identifier(tab.identifier).as_bytes(),
+                profile.user,
+                profile.pages,
+            );
+        }
+
         super::insert::adopt_page(
             out,
             own.page,
@@ -503,6 +562,23 @@ fn build_own(out: &mut Out, profile: &mut Profile, registered: &[Registered]) {
 
     out.put_children(profile.row, &row_children(profile));
     out.put_children(profile.pages_parent, &parent_children(profile));
+
+    if profile.scroll_parent > 0 {
+        out.put_children(profile.scroll_parent, &scroll_children(profile));
+    }
+}
+
+fn scroll_children(profile: &Profile) -> Vec<i32> {
+    let mut children = profile.scroll_siblings.clone();
+    children.extend(
+        profile
+            .own
+            .iter()
+            .map(|own| own.footer)
+            .filter(|footer| *footer != 0),
+    );
+
+    children
 }
 
 fn put_selection(out: &mut Out, profile: &Profile) {
@@ -554,6 +630,11 @@ fn put_selection(out: &mut Out, profile: &Profile) {
         );
         out.update(own.page, 1);
         out.prop_bool(properties.hidden, !selected);
+
+        if own.footer != 0 {
+            out.update(own.footer, 1);
+            out.prop_bool(properties.hidden, !selected);
+        }
     }
 }
 
@@ -636,13 +717,13 @@ fn rewrite(state: &mut State, batch: &Batch, writer: &mut Writer) {
         .filter(|span| {
             injected(batch, span.id, TAB_PREFIX, &properties)
                 || injected(batch, span.id, PAGE_PREFIX, &properties)
+                || injected(batch, span.id, FOOTER_PREFIX, &properties)
         })
         .filter(|span| {
             !state.profiles.iter().any(|profile| {
-                profile
-                    .own
-                    .iter()
-                    .any(|own| own.tab == span.id || own.page == span.id)
+                profile.own.iter().any(|own| {
+                    own.tab == span.id || own.page == span.id || own.footer == span.id
+                })
             })
         })
         .map(|span| span.id)
@@ -728,6 +809,25 @@ fn rewrite(state: &mut State, batch: &Batch, writer: &mut Writer) {
                         .collect();
                     let children = parent_children(profile);
                     writer.begin().put_children(profile.pages_parent, &children);
+                }
+                Some(Op::SetChildren) if span.id == profile.scroll_parent => {
+                    let children: Vec<i32> = (0..span.child_count)
+                        .map(|position| child(data, span, position))
+                        .collect();
+
+                    if children
+                        .iter()
+                        .any(|id| profile.own.iter().any(|own| own.footer == *id && *id != 0))
+                    {
+                        continue;
+                    }
+
+                    profile.scroll_siblings = children
+                        .into_iter()
+                        .filter(|id| !injected(batch, *id, FOOTER_PREFIX, &properties))
+                        .collect();
+                    let children = scroll_children(profile);
+                    writer.begin().put_children(profile.scroll_parent, &children);
                 }
                 Some(Op::Update) => reassert |= note_update(profile, data, span, &properties),
                 _ => {}

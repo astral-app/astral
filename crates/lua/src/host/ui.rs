@@ -2998,6 +2998,18 @@ pub fn register_node_insert(lua: &mut Lua) -> Outcome {
 
 const PROFILE_TAB_LABEL: core::ops::RangeInclusive<usize> = 1..=32;
 
+fn profile_tab_footer(lua: &mut Lua) -> Option<c_int> {
+    if !lua.is_table(4) {
+        return None;
+    }
+
+    lua.get_field(4, "footer");
+    let footer = lua.is_function(-1).then(|| lua.reference_at(-1));
+    lua.pop(1);
+
+    footer
+}
+
 pub fn register_profile_tab(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::UiInsert)?;
     let label = lua.check_text(1)?;
@@ -3021,6 +3033,7 @@ pub fn register_profile_tab(lua: &mut Lua) -> Outcome {
         NOREF
     };
 
+    let footer = profile_tab_footer(lua);
     let identifier = host::NEXT_INSERT.fetch_add(1, Ordering::Relaxed);
     plugin.node_inserts.push(crate::host::NodeInsert {
         identifier,
@@ -3030,9 +3043,31 @@ pub fn register_profile_tab(lua: &mut Lua) -> Outcome {
         press,
         arrange: String::new(),
     });
+
+    if let Some(footer) = footer {
+        let footer_press = if lua.is_function(3) {
+            lua.reference_at(3)
+        } else {
+            NOREF
+        };
+
+        plugin.node_inserts.push(crate::host::NodeInsert {
+            identifier: host::NEXT_INSERT.fetch_add(1, Ordering::Relaxed),
+            prefix: crate::wire::profile_tabs::footer_identifier(identifier),
+            kind: String::new(),
+            build: footer,
+            press: footer_press,
+            arrange: String::new(),
+        });
+    }
+
     plugin
         .profile_tabs
-        .push(crate::wire::profile_tabs::Registered { identifier, label });
+        .push(crate::wire::profile_tabs::Registered {
+            identifier,
+            label,
+            footer: footer.is_some(),
+        });
     host::sync_insert_prefixes();
     host::sync_profile_tabs();
 
