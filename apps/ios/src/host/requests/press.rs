@@ -7,7 +7,7 @@ use objc2_core_foundation::{CGFloat, CGPoint, CGRect};
 use objc2_foundation::{NSArray, NSString};
 
 use super::{
-    BUTTON_TRAIT, GESTURE_ENDED, GESTURE_POSSIBLE, TOUCH_UP_INSIDE, VISIBLE_ALPHA, application,
+    BUTTON_TRAIT, GESTURE_BEGAN, GESTURE_ENDED, GESTURE_POSSIBLE, TOUCH_UP_INSIDE, VISIBLE_ALPHA, application,
     class_getInstanceVariable, object_getIvar,
 };
 
@@ -68,6 +68,52 @@ fn identified_view(
         .find_map(|child| identified_view(child, identifier, prefix))
 }
 
+fn is_enabled_hold(recognizer: &AnyObject) -> bool {
+    let enabled: bool = unsafe { msg_send![recognizer, isEnabled] };
+
+    enabled && is_kind(recognizer, class!(UILongPressGestureRecognizer))
+}
+
+fn hold_inserted(view: &AnyObject) -> bool {
+    let mut current = Some(view.retain());
+
+    while let Some(view) = current {
+        if let Some(identifier) = identifier_of(&view).filter(|identifier| {
+            astral_core::app::pressable::holds_long_action(identifier)
+        }) {
+            std::thread::spawn(move || astral_core::app::pressable::long_press(&identifier));
+            return true;
+        }
+
+        current = unsafe { msg_send![&*view, superview] };
+    }
+
+    false
+}
+
+fn fire_hold_recognizer(view: &AnyObject) -> bool {
+    let mut current = Some(view.retain());
+    let mut fallback: Option<Retained<AnyObject>> = None;
+
+    while let Some(view) = current {
+        let held = recognizers(&view)
+            .into_iter()
+            .find(|recognizer| is_enabled_hold(recognizer));
+
+        if let Some(recognizer) = held {
+            if identifier_of(&view).is_some_and(|identifier| !identifier.is_empty()) {
+                return fire_through(&recognizer, &[GESTURE_BEGAN, GESTURE_ENDED]);
+            }
+
+            fallback.get_or_insert(recognizer);
+        }
+
+        current = unsafe { msg_send![&*view, superview] };
+    }
+
+    fallback.is_some_and(|recognizer| fire_through(&recognizer, &[GESTURE_BEGAN, GESTURE_ENDED]))
+}
+
 fn is_enabled_tap(recognizer: &AnyObject) -> bool {
     let enabled: bool = unsafe { msg_send![recognizer, isEnabled] };
 
@@ -114,6 +160,10 @@ fn set_state(recognizer: &AnyObject, state: isize) {
 }
 
 fn fire(recognizer: &AnyObject) -> bool {
+    fire_through(recognizer, &[GESTURE_ENDED])
+}
+
+fn fire_through(recognizer: &AnyObject, states: &[isize]) -> bool {
     let Some(targets) =
         ivar(recognizer, c"_targets").and_then(|targets| unsafe { Retained::retain(targets) })
     else {
@@ -128,9 +178,12 @@ fn fire(recognizer: &AnyObject) -> bool {
             continue;
         };
 
-        set_state(recognizer, GESTURE_ENDED);
-        let _: *mut AnyObject =
-            unsafe { msg_send![&*target, performSelector: action, withObject: recognizer] };
+        for state in states {
+            set_state(recognizer, *state);
+            let _: *mut AnyObject =
+                unsafe { msg_send![&*target, performSelector: action, withObject: recognizer] };
+        }
+
         set_state(recognizer, GESTURE_POSSIBLE);
         fired = true;
     }
@@ -436,8 +489,15 @@ fn focus_text_input(view: &AnyObject) -> bool {
     focused
 }
 
-pub(super) fn tap_at(x: f64, y: f64) -> Option<serde_json::Value> {
+pub(super) fn tap_at(x: f64, y: f64, hold: bool) -> Option<serde_json::Value> {
     let (window, hit) = topmost_hit(x, y)?;
+
+    if hold {
+        return (hold_inserted(&hit) || fire_hold_recognizer(&hit))
+            .then(|| identify_at(x, y))
+            .flatten();
+    }
+
     let mut current = Some(hit.clone());
 
     while let Some(view) = current {
