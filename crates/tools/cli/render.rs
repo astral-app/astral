@@ -15,9 +15,10 @@ use resvg::tiny_skia::{
 
 use ttf_parser::{Face, OutlineBuilder, Tag};
 
+use astral_paint::{Canvas, Gradient, Shape, Stop, color_of};
 use astral_tools_build::flags::Flags;
 
-const USAGE: &str = "usage: astral render <sheet|toast|insert|decoration> <spec.toml|spec.json|-> [--output <png>] [--width 390] [--scale 2] [--font <ttf>] [--mono <ttf>] [--offline]\n       astral render lottie <animation.json> [--output <png>] [--frame 0] [--size <width>x<height>]";
+const USAGE: &str = "usage: astral render <sheet|toast|insert|decoration> <spec.toml|spec.json|-> [--output <png>] [--width 390] [--scale 2] [--font <ttf>] [--mono <ttf>] [--offline] [--gpu]\n       astral render lottie <animation.json> [--output <png>] [--frame 0] [--size <width>x<height>]";
 const SHEET_BACKGROUND: u32 = 0xFF2B_2D31;
 const TOAST_BACKGROUND: u32 = 0xFF31_3338;
 const CHAT_BACKGROUND: u32 = 0xFF31_3338;
@@ -800,9 +801,101 @@ struct Painter<'a> {
     layout: Layout<'a>,
     images: HashMap<String, Option<Pixmap>>,
     offline: bool,
+    gpu: Option<Canvas>,
+    overlay_dirty: bool,
+}
+
+fn gpu_gradient(colors: &[u32], opacity: f32) -> Option<Gradient> {
+    let last = colors.len().checked_sub(1).filter(|last| *last > 0)?;
+
+    Some(Gradient {
+        angle: 90.0,
+        stops: colors
+            .iter()
+            .enumerate()
+            .map(|(index, argb)| Stop {
+                color: color_of(*argb, opacity),
+                at: index as f32 / last as f32,
+            })
+            .collect(),
+    })
+}
+
+fn gpu_shape(frame: &Frame, style: &Style, opacity: f32) -> Option<Shape> {
+    let gradient = gpu_gradient(&style.gradient, opacity);
+    let fill = style
+        .background
+        .filter(|_| gradient.is_none())
+        .map(|argb| color_of(argb, opacity));
+    let border = style.border_color.filter(|_| style.border_width > 0.0);
+
+    if gradient.is_none() && fill.is_none() && border.is_none() {
+        return None;
+    }
+
+    Some(Shape {
+        rect: astral_paint::Rect {
+            left: frame.left,
+            top: frame.top,
+            width: frame.width,
+            height: frame.height,
+        },
+        fill: fill.unwrap_or_default(),
+        border: border.map_or(0.0, |_| style.border_width),
+        border_color: border.map_or([0.0; 4], |argb| color_of(argb, opacity)),
+        radii: [style.radius; 4],
+        gradient,
+        ..Shape::default()
+    })
 }
 
 impl Painter<'_> {
+    fn flush_overlay(&mut self) {
+        let Some(canvas) = self.gpu.as_ref().filter(|_| self.overlay_dirty) else {
+            return;
+        };
+
+        canvas.overlay(self.pixmap.data());
+        self.pixmap.fill(Color::TRANSPARENT);
+        self.overlay_dirty = false;
+    }
+
+    fn backdrop(&mut self, element: &Element, frame: &Frame, opacity: f32) {
+        if self.gpu.is_some() {
+            if let Some(shape) = gpu_shape(frame, &element.style, opacity) {
+                self.flush_overlay();
+
+                if let Some(canvas) = self.gpu.as_ref() {
+                    canvas.shapes(&[shape]);
+                }
+            }
+
+            return;
+        }
+
+        if let Some(gradient) = gradient_paint(frame, &element.style.gradient, opacity) {
+            self.fill_with(frame, element.style.radius, &gradient);
+        } else if let Some(background) = element.style.background {
+            self.fill(frame, element.style.radius, background, opacity);
+        }
+
+        self.border(frame, &element.style, opacity);
+    }
+
+    fn finished(mut self) -> Result<Pixmap, String> {
+        self.flush_overlay();
+
+        let Some(canvas) = self.gpu else {
+            return Ok(self.pixmap);
+        };
+
+        let size = IntSize::from_wh(self.pixmap.width(), self.pixmap.height())
+            .ok_or("the render is empty")?;
+
+        Pixmap::from_vec(canvas.read()?, size)
+            .ok_or_else(|| "the GPU canvas has the wrong size".into())
+    }
+
     fn fill(&mut self, frame: &Frame, radius: f32, argb: u32, opacity: f32) {
         self.fill_with(frame, radius, &paint(argb, opacity));
     }
@@ -1015,19 +1108,15 @@ impl Painter<'_> {
     fn draw(&mut self, element: &Element, frame: &Frame, parent_opacity: f32) {
         let opacity = parent_opacity * element.style.opacity;
 
-        if let Some(gradient) = gradient_paint(frame, &element.style.gradient, opacity) {
-            self.fill_with(frame, element.style.radius, &gradient);
-        } else if let Some(background) = element.style.background {
-            self.fill(frame, element.style.radius, background, opacity);
-        }
-
-        self.border(frame, &element.style, opacity);
+        self.backdrop(element, frame, opacity);
 
         match element.content {
             Content::Text(_) => self.text(element, frame, opacity),
             Content::Picture(_) => self.picture(element, frame, opacity),
-            Content::Container => {}
+            Content::Container => return,
         }
+
+        self.overlay_dirty = self.gpu.is_some();
     }
 }
 
@@ -1071,6 +1160,29 @@ pub fn png(
     fonts: &Fonts,
     offline: bool,
 ) -> Result<Vec<u8>, String> {
+    painted(kind, spec, width, scale, fonts, offline, false)
+}
+
+pub fn gpu_png(
+    kind: &str,
+    spec: &serde_json::Value,
+    width: f32,
+    scale: f32,
+    fonts: &Fonts,
+    offline: bool,
+) -> Result<Vec<u8>, String> {
+    painted(kind, spec, width, scale, fonts, offline, true)
+}
+
+fn painted(
+    kind: &str,
+    spec: &serde_json::Value,
+    width: f32,
+    scale: f32,
+    fonts: &Fonts,
+    offline: bool,
+    on_gpu: bool,
+) -> Result<Vec<u8>, String> {
     let (node, background) = match kind {
         "sheet" => (phoenix_sheets::preview(spec), SHEET_BACKGROUND),
         "toast" => (toasts::preview(spec), TOAST_BACKGROUND),
@@ -1096,8 +1208,18 @@ pub fn png(
     let pixel_width = (width * scale).ceil() as u32;
     let pixel_height = (height.max(1.0) * scale).ceil() as u32;
     let mut pixmap = Pixmap::new(pixel_width, pixel_height).ok_or("the render is empty")?;
-    let [alpha, red, green, blue] = background.to_be_bytes();
-    pixmap.fill(Color::from_rgba8(red, green, blue, alpha));
+    let gpu = if on_gpu {
+        Some(Canvas::new(
+            pixel_width,
+            pixel_height,
+            scale,
+            color_of(background, 1.0),
+        )?)
+    } else {
+        let [alpha, red, green, blue] = background.to_be_bytes();
+        pixmap.fill(Color::from_rgba8(red, green, blue, alpha));
+        None
+    };
 
     let mut painter = Painter {
         pixmap,
@@ -1105,6 +1227,8 @@ pub fn png(
         layout: Layout { fonts },
         images: HashMap::new(),
         offline,
+        gpu,
+        overlay_dirty: false,
     };
 
     for (frame, element, inherited) in &frames {
@@ -1112,7 +1236,7 @@ pub fn png(
     }
 
     painter
-        .pixmap
+        .finished()?
         .encode_png()
         .map_err(|error| error.to_string())
 }
@@ -1171,6 +1295,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         .string("font", "")
         .string("mono", "")
         .boolean("offline")
+        .boolean("gpu")
         .string("frame", "0")
         .string("size", "")
         .parse(arguments)?;
@@ -1193,7 +1318,8 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         .parse()
         .map_err(|_| "--scale must be a number")?;
     let fonts = Fonts::load(&flags.get("font"), &flags.get("mono"))?;
-    let bytes = png(kind, &spec, width, scale, &fonts, flags.flag("offline"))?;
+    let render = if flags.flag("gpu") { gpu_png } else { png };
+    let bytes = render(kind, &spec, width, scale, &fonts, flags.flag("offline"))?;
 
     let output = match flags.get("output") {
         path if path.is_empty() => format!(
