@@ -3,6 +3,7 @@ mod adhoc_sign;
 mod android;
 mod android_compat;
 mod android_stub;
+mod api_breaks;
 mod api_diff;
 mod api_floor;
 mod apk_patcher;

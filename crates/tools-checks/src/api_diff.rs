@@ -1,8 +1,11 @@
 use std::collections::BTreeSet;
 
 use astral_core::plugins::package::ApiVersion;
+use astral_lint::flow::sdk::Sdk;
 use astral_tools_build::flags::Flags;
 use astral_tools_build::repo;
+
+use crate::api_breaks::{self, State};
 
 const LIBRARY: &str = "packages/sdk/library/astral.lua";
 const PERMISSIONS: &str = "packages/sdk/permissions.toml";
@@ -17,6 +20,7 @@ const VERSION_MARKER: &str = "ApiVersion::new(";
 pub struct ApiChanges {
     pub removed: Vec<String>,
     pub added: Vec<String>,
+    pub changed: Vec<String>,
 }
 
 fn function_name(line: &str) -> Option<String> {
@@ -83,11 +87,12 @@ pub fn changes(base: &BTreeSet<String>, head: &BTreeSet<String>) -> ApiChanges {
     ApiChanges {
         removed: base.difference(head).cloned().collect(),
         added: head.difference(base).cloned().collect(),
+        changed: Vec::new(),
     }
 }
 
 pub fn verdict(changes: &ApiChanges, base_version: &str, head_version: &str) -> Result<(), String> {
-    if changes.removed.is_empty() && changes.added.is_empty() {
+    if changes.removed.is_empty() && changes.added.is_empty() && changes.changed.is_empty() {
         return Ok(());
     }
 
@@ -110,11 +115,12 @@ pub fn verdict(changes: &ApiChanges, base_version: &str, head_version: &str) -> 
         .iter()
         .map(|item| format!("  - {item}"))
         .chain(changes.added.iter().map(|item| format!("  + {item}")))
+        .chain(changes.changed.iter().map(|item| format!("  ~ {item}")))
         .collect::<Vec<_>>()
         .join("\n");
 
     Err(format!(
-        "the SDK changed since {base_version} but API_VERSION is {head_version}; new or removed APIs bump the minor, so set it to at least {wanted} in {VERSION_SOURCE}:\n{listed}"
+        "the SDK changed since {base_version} but API_VERSION is {head_version}; new, changed or removed APIs bump the minor, so set it to at least {wanted} in {VERSION_SOURCE}:\n{listed}"
     ))
 }
 
@@ -168,6 +174,47 @@ fn version_of(source: &str, label: &str) -> Result<String, String> {
     api_version(source).ok_or_else(|| format!("Failed to read API_VERSION at {label}"))
 }
 
+fn report_breaks(
+    breaks: &[api_breaks::Break],
+    base_sdk: &Sdk,
+    base: &str,
+    head_version: &str,
+) -> Result<(), String> {
+    let affected = api_breaks::affected(
+        breaks,
+        base_sdk,
+        &api_breaks::current_plugins()?,
+        &api_breaks::released_plugins(base)?,
+        ApiVersion::parse(head_version).unwrap_or_default(),
+    );
+    let table = api_breaks::table(breaks, &affected);
+    println!("{table}");
+    write_summary(&table)?;
+
+    let broken: Vec<String> = affected
+        .iter()
+        .filter(|row| row.state == State::Broken)
+        .map(|row| format!("{} {}:{}: {}", row.plugin, row.file, row.line, row.change))
+        .collect();
+
+    astral_tools_build::problems::report("plugins broken by API changes", &broken)
+}
+
+fn write_summary(table: &str) -> Result<(), String> {
+    let path = astral_tools_build::flags::environment("GITHUB_STEP_SUMMARY");
+
+    if path.is_empty() {
+        return Ok(());
+    }
+
+    std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(&path)
+        .and_then(|mut file| std::io::Write::write_all(&mut file, table.as_bytes()))
+        .map_err(|error| format!("{path}: {error}"))
+}
+
 pub fn run(arguments: &[String]) -> Result<(), String> {
     let flags = Flags::new("api diff").string("base", "").parse(arguments)?;
 
@@ -182,12 +229,22 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     };
 
     ensure_available(&base)?;
-    let base_surface = surface(&file_at(&base, LIBRARY)?, &file_at(&base, PERMISSIONS)?);
-    let head_surface = surface(
-        &repo::read(&repo::path(&[LIBRARY]))?,
-        &repo::read(&repo::path(&[PERMISSIONS]))?,
+    let base_library = file_at(&base, LIBRARY)?;
+    let base_permissions = file_at(&base, PERMISSIONS)?;
+    let head_library = repo::read(&repo::path(&[LIBRARY]))?;
+    let head_permissions = repo::read(&repo::path(&[PERMISSIONS]))?;
+    let base_sdk = Sdk::parse(&base_library);
+    let breaks = api_breaks::breaks(
+        &base_sdk,
+        &Sdk::parse(&head_library),
+        &base_permissions,
+        &head_permissions,
     );
-    let found = changes(&base_surface, &head_surface);
+    let mut found = changes(
+        &surface(&base_library, &base_permissions),
+        &surface(&head_library, &head_permissions),
+    );
+    found.changed = breaks.iter().map(ToString::to_string).collect();
     let base_version = version_of(
         &file_at(&base, VERSION_SOURCE)
             .or_else(|_| file_at(&base, LEGACY_VERSION_SOURCES[0]))
@@ -202,5 +259,9 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         found.added.len()
     );
 
-    Ok(())
+    if breaks.is_empty() {
+        return Ok(());
+    }
+
+    report_breaks(&breaks, &base_sdk, &base, &head_version)
 }
