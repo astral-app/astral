@@ -5,12 +5,12 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use astral_core::lua::host::http::{HttpRequest, HttpResponse};
-use astral_core::lua::host::{self as lua_host, events, http, nodes, ui};
+use astral_core::lua::host::{self as lua_host, events, hooks, http, nodes, ui};
 use astral_core::support::sqlite_api::{self as sqlite, Database};
 
 use astral_core::wire::abi::{
-    AstralNodePatch, AstralPatchTarget, PATCH_BACKGROUND, PATCH_HIDDEN, PATCH_PADDING,
-    PATCH_RADIUS, PATCH_REVERSE, PATCH_SIZE_SCALE,
+    AstralLabelContext, AstralNodePatch, AstralPatchTarget, LABEL_AUTHOR, LABEL_TIMESTAMP,
+    PATCH_BACKGROUND, PATCH_HIDDEN, PATCH_PADDING, PATCH_RADIUS, PATCH_REVERSE, PATCH_SIZE_SCALE,
 };
 
 use astral_core::wire::decorate::{
@@ -1654,6 +1654,49 @@ fn node_region(work: &Path) {
 
     eval_here("astral.state.region:remove() return ''");
     assert!(astral_core::wire::regions::registered().is_empty());
+    stop_host();
+}
+
+fn relabeled_timestamp(work: &Path) {
+    let root = work.join("relabel-timestamp-host");
+    plugin(
+        &root,
+        "relabel",
+        &manifest("astral.relabel-timestamp-test", &[]),
+        "astral.ui.relabel(astral.Target.MessageTimestamp, fn(node)\n  return node.kind .. ' ' .. node.message_id .. ' ' .. node.text\nend)\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+    let label = |kind| {
+        let context = AstralLabelContext {
+            kind,
+            message_id: 200_000_000_000_000_015,
+            channel_id: 0,
+            target_id: 0,
+        };
+        let mut out = [0 as c_char; 128];
+
+        let written = unsafe {
+            hooks::astral_lua_relabel(
+                &raw const context,
+                c"12:30".as_ptr(),
+                5,
+                out.as_mut_ptr(),
+                out.len(),
+            )
+        };
+
+        (written >= 0).then(|| {
+            unsafe { CStr::from_ptr(out.as_ptr()) }
+                .to_string_lossy()
+                .into_owned()
+        })
+    };
+
+    assert_eq!(
+        label(LABEL_TIMESTAMP).as_deref(),
+        Some("timestamp 200000000000000015 12:30")
+    );
+    assert_eq!(label(LABEL_AUTHOR), None);
     stop_host();
 }
 
@@ -5461,6 +5504,7 @@ fn lua_host_scenarios() {
     node_insert(&work);
     node_insert_group(&work);
     node_insert_untyped(&work);
+    relabeled_timestamp(&work);
     node_insert_anchor_choices(&work);
     node_region(&work);
     notebook_shapes(&work);

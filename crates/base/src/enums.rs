@@ -93,6 +93,7 @@ lua_number_enums! {
 lua_enums! {
     Target {
         MessageAuthor = "message.author",
+        MessageTimestamp = "message.timestamp",
         ChannelName = "channel.name",
         MemberName = "member.name",
         ComposerPlaceholder = "composer.placeholder",
@@ -112,6 +113,7 @@ lua_enums! {
         Member = "member",
         Composer = "composer",
         Profile = "profile",
+        Timestamp = "timestamp",
     }
     Shape {
         Pill = "pill",

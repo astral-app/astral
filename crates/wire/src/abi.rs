@@ -98,6 +98,10 @@ pub const LABEL_CHANNEL: c_int = 2;
 pub const LABEL_MEMBER: c_int = 3;
 pub const LABEL_COMPOSER: c_int = 4;
 pub const LABEL_PROFILE: c_int = 5;
+pub const LABEL_TIMESTAMP: c_int = 6;
+
+pub const RELABEL_UNCHANGED: c_int = -1;
+pub const RELABEL_BUSY: c_int = -2;
 
 #[repr(C)]
 #[derive(Clone, Copy)]

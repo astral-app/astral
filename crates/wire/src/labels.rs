@@ -6,9 +6,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::abi::{
     AstralLabelContext, Callback, LABEL_AUTHOR, LABEL_CHANNEL, LABEL_COMPOSER, LABEL_MEMBER,
-    LABEL_PROFILE, LABEL_REPLY, avatar_user, current_channel, prefixed, tracked_author,
+    LABEL_PROFILE, LABEL_REPLY, LABEL_TIMESTAMP, RELABEL_BUSY, RELABEL_UNCHANGED, avatar_user,
+    current_channel, prefixed, tracked_author,
 };
 
+use super::decorate::{TRACK_TIMESTAMP, tracked_value};
 use super::format::{Span, child, property_cursor, type_is};
 use super::out::{AstralWireBuffer, Out};
 use super::properties;
@@ -37,7 +39,7 @@ const LABEL_ROWS: [(&core::ffi::CStr, c_int); 2] = [
 static RELABELER: Callback = Callback::new();
 static SHOWN: Mutex<Option<HashMap<i32, Shown>>> = Mutex::new(None);
 static TRACKING: AtomicBool = AtomicBool::new(false);
-const SHOWN_CAPACITY: usize = 1024;
+const SHOWN_CAPACITY: usize = 2048;
 
 pub fn set_tracking(enabled: bool) {
     TRACKING.store(enabled, Ordering::Release);
@@ -78,9 +80,9 @@ fn relabeled(
     relabeler: Relabeler,
     context: &AstralLabelContext,
     original: &[u8],
-) -> Option<Vec<u8>> {
+) -> Result<Vec<u8>, c_int> {
     if original.len() >= LABEL_CAPACITY {
-        return None;
+        return Err(RELABEL_UNCHANGED);
     }
 
     let mut terminated = original.to_vec();
@@ -98,10 +100,10 @@ fn relabeled(
     };
 
     if written < 0 || written as usize >= LABEL_CAPACITY {
-        return None;
+        return Err(written.min(RELABEL_UNCHANGED));
     }
 
-    Some(
+    Ok(
         unsafe { core::slice::from_raw_parts(text.as_ptr().cast::<u8>(), written as usize) }
             .to_vec(),
     )
@@ -124,12 +126,15 @@ pub unsafe extern "C" fn astral_wire_refresh_labels(buffer: *mut AstralWireBuffe
 
     let properties = properties::current();
     let mut out = Out::batch();
+    let mut retimed = Vec::new();
     let wrote = with_shown(|shown| {
         let mut wrote = false;
 
         for (node, entry) in shown.iter_mut() {
-            let Some(text) = relabeled(relabeler, &entry.context, &entry.original) else {
-                continue;
+            let text = match relabeled(relabeler, &entry.context, &entry.original) {
+                Ok(text) => text,
+                Err(RELABEL_BUSY) => continue,
+                Err(_) => entry.original.clone(),
             };
 
             if text == entry.text {
@@ -138,6 +143,11 @@ pub unsafe extern "C" fn astral_wire_refresh_labels(buffer: *mut AstralWireBuffe
 
             out.update(*node, 1);
             out.prop_string(properties.text, &text);
+
+            if entry.context.kind == LABEL_TIMESTAMP {
+                retimed.push((*node, text.clone()));
+            }
+
             entry.text = text;
             wrote = true;
         }
@@ -148,6 +158,10 @@ pub unsafe extern "C" fn astral_wire_refresh_labels(buffer: *mut AstralWireBuffe
     if !wrote {
         out.discard();
         return 0;
+    }
+
+    for (node, text) in &retimed {
+        super::decorate::retime(*node, text);
     }
 
     c_int::from(out.finish(buffer))
@@ -535,7 +549,7 @@ fn collect(relabel: &mut Relabel, spans: &[Span]) {
     let bytes = relabel.bytes;
     let mut links = HashMap::default();
     let mut rows = Vec::new();
-    let mut authors: Vec<(i32, u64)> = Vec::new();
+    let mut labelled: Vec<(i32, u64, c_int)> = Vec::new();
 
     for span in spans {
         let data = &bytes[..span.end];
@@ -561,10 +575,17 @@ fn collect(relabel: &mut Relabel, spans: &[Span]) {
                 rows.push(span.id);
             }
 
-            if let Some(message) = prefixed(text, c"message.author:")
-                && authors.len() < MAX_NODES
-            {
-                authors.push((span.id, message));
+            let labels = [
+                (c"message.author:", LABEL_AUTHOR),
+                (c"message.timestamp:", LABEL_TIMESTAMP),
+            ];
+
+            for (prefix, kind) in labels {
+                if let Some(message) = prefixed(text, prefix)
+                    && labelled.len() < MAX_NODES
+                {
+                    labelled.push((span.id, message, kind));
+                }
             }
         }
     }
@@ -574,13 +595,16 @@ fn collect(relabel: &mut Relabel, spans: &[Span]) {
         .filter(|span| span.op == Op::Create || span.op == Op::Update)
     {
         let data = &bytes[..span.end];
-        let message = authors
+        let (message, kind) = labelled
             .iter()
             .rev()
-            .find(|(node, _)| *node == span.id)
-            .map(|(_, message)| *message)
-            .or_else(|| tracked_author(span.id))
-            .unwrap_or(0);
+            .find(|(node, _, _)| *node == span.id)
+            .map(|(_, message, kind)| (*message, *kind))
+            .or_else(|| tracked_author(span.id).map(|message| (message, LABEL_AUTHOR)))
+            .or_else(|| {
+                tracked_value(span.id, TRACK_TIMESTAMP).map(|message| (message, LABEL_TIMESTAMP))
+            })
+            .unwrap_or((0, LABEL_AUTHOR));
 
         if message != 0
             && let Some(text) = string_at(data, span, properties.text)
@@ -588,7 +612,7 @@ fn collect(relabel: &mut Relabel, spans: &[Span]) {
             relabel.add_shown(
                 span.id,
                 &text,
-                &label_context(LABEL_AUTHOR, message, current_channel(), 0),
+                &label_context(kind, message, current_channel(), 0),
             );
             continue;
         }
@@ -611,11 +635,11 @@ fn collect(relabel: &mut Relabel, spans: &[Span]) {
             continue;
         }
 
-        let replying = authors
+        let replying = labelled
             .iter()
             .rev()
-            .find(|(node, _)| row_of(&links, &rows, *node) == row)
-            .map(|(_, message)| *message)
+            .find(|(node, _, kind)| *kind == LABEL_AUTHOR && row_of(&links, &rows, *node) == row)
+            .map(|(_, message, _)| *message)
             .unwrap_or(0);
 
         if replying != 0 {

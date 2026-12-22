@@ -8,7 +8,8 @@ mod batch;
 
 use astral_wire::abi::{
     AstralLabelContext, AstralNodePatch, AstralPatchTarget, LABEL_CHANNEL, LABEL_PROFILE,
-    LABEL_REPLY, PATCH_BACKGROUND, PATCH_HIDDEN, PATCH_RADIUS, PATCH_SELECTABLE, PATCH_SIZE_SCALE,
+    LABEL_REPLY, LABEL_TIMESTAMP, PATCH_BACKGROUND, PATCH_HIDDEN, PATCH_RADIUS, PATCH_SELECTABLE,
+    PATCH_SIZE_SCALE, RELABEL_UNCHANGED,
 };
 
 use astral_wire::children::wire_discord_children;
@@ -28,7 +29,7 @@ use astral_wire::insert::{
     astral_wire_set_insert_prefixes, astral_wire_set_node_inserter,
 };
 
-use astral_wire::labels::astral_wire_set_relabeler;
+use astral_wire::labels::{astral_wire_refresh_labels, astral_wire_set_relabeler};
 use astral_wire::message_menu::{astral_wire_message_for_node, astral_wire_message_for_row};
 use astral_wire::out::{AstralWireBuffer, Out, wire_put8};
 
@@ -1044,6 +1045,56 @@ fn recycled_author_test() {
     let line = line_of(&rewritten(&recycled));
     assert!(line.contains("\"complete\":true"), "{line}");
     assert!(line.contains("[499,6,{\"n\":8"), "{line}");
+    astral_wire_set_relabeler(None);
+}
+
+static CLOCK_HIDDEN: AtomicU64 = AtomicU64::new(0);
+
+unsafe extern "C" fn clock_relabeler(
+    context: *const AstralLabelContext,
+    text: *const c_char,
+    length: usize,
+    out: *mut c_char,
+    capacity: usize,
+) -> c_int {
+    let context = unsafe { &*context };
+
+    if context.kind != LABEL_TIMESTAMP || CLOCK_HIDDEN.load(SeqCst) != 0 {
+        return RELABEL_UNCHANGED;
+    }
+
+    let text = unsafe { core::slice::from_raw_parts(text.cast::<u8>(), length) };
+    let text = String::from_utf8_lossy(text);
+
+    write_reply(out, capacity, &format!("{text} @{}", context.message_id))
+}
+
+fn timestamp_relabel_test() {
+    let refreshed = || taken(|buffer| unsafe { astral_wire_refresh_labels(buffer) }).1;
+
+    astral_wire_set_relabeler(Some(clock_relabeler));
+    let mut first = batch();
+    first.create(985, "text", 2);
+    first.string(9, "message.author:100000000000000015");
+    first.string(499, "Kode");
+    first.create(986, "text", 2);
+    first.string(9, "message.timestamp:100000000000000015");
+    first.string(499, "12:30");
+    let bytes = rewritten(&first);
+    assert!(contains(&bytes, b"12:30 @100000000000000015"));
+    assert!(!contains(&bytes, b"Kode @"));
+
+    let mut later = update(986, 1);
+    later.string(499, "12:31");
+    assert!(contains(&rewritten(&later), b"12:31 @100000000000000015"));
+
+    CLOCK_HIDDEN.store(1, SeqCst);
+    let restored = refreshed();
+    assert!(contains(&restored, b"12:31"));
+    assert!(!contains(&restored, b"12:31 @"));
+
+    CLOCK_HIDDEN.store(0, SeqCst);
+    assert!(contains(&refreshed(), b"12:31 @100000000000000015"));
     astral_wire_set_relabeler(None);
 }
 
@@ -2236,6 +2287,7 @@ fn wire_harness_scenarios() {
     gradient_tag_test();
     relabel_test();
     recycled_author_test();
+    timestamp_relabel_test();
     palette_test();
     recolor_test();
     surface_tint_test();
