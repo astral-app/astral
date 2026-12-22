@@ -49,6 +49,7 @@ Every plugin runs on astral's real core while the phone opens each of its screen
 | Avatar Radius | Works | Works |
 | Better Ban Reasons | Works | Works |
 | Better Status Indicators | Works | Works |
+| Better You Bar | Works | Works |
 | Blur NSFW | Works | Works |
 | Call Join Confirmation | Works | Works |
 | Channel Typing Indicators | Works | Works |
@@ -124,6 +125,7 @@ Every plugin runs on astral's real core while the phone opens each of its screen
 | Split Large Messages | Works | Works |
 | Sticker Preview | Works | Works |
 | Sticker Sizes | Works | Works |
+| Stream Codec Selector | Works | Works |
 | Text Replace | Works | Works |
 | Tone Indicators | Works | Works |
 | Translate | Works | Works |
@@ -154,6 +156,17 @@ Every plugin runs on astral's real core while the phone opens each of its screen
 | `expression.category:recent` | all | The studio's account has not used an emoji yet. |
 | `expression.category:people` | accessibilitySelected | Without favorites or recent emoji the picker opens on people. |
 | `message.content:#` | voiceOverLeads | The phone's first drawn message continues a group that starts above the visible chat, so it does not lead; the studio's first message starts its group. |
+| `page*` | worklet | astral copies its rows from Discord's, and Discord 358 shortened their press animation; the studio's captures predate it. |
+| `page` | kind | astral copies its page from Discord's, and Discord 358 draws it as a plain column; the studio's captures predate it. |
+| `page` | direction | astral copies its page from Discord's, and Discord 358 draws it as a plain column; the studio's captures predate it. |
+| `page/0:settings-phone/0:/0:/2:` | scrollOffset | astral copies its scroller from Discord's, and Discord 358 no longer reports its offset; the studio's captures predate it. |
+| `page/0:settings-phone/0:/0:/2:` | scrollSettle | astral copies its scroller from Discord's, and Discord 358 no longer reports when it settles; the studio's captures predate it. |
+| `you-tab-pages` | pageInterval | Discord 358 leaves this unset; the studio's captures predate it. |
+| `navigation.category:#` | pressDelay | Discord 358 adds a press delay to categories; the studio's captures predate it. |
+| `guild.action:server_boosts` | accessibilityKeepsChildren | Discord 358 leaves this unset; the studio's captures predate it. |
+| `build-status-launch-client` | all | The phone's build status lists one more row than the studio's. |
+| `build-status-update` | radiusBottomLeft | The phone's build status lists one more row below this one, so it is not the rounded last row. |
+| `build-status-update` | radiusBottomRight | The phone's build status lists one more row below this one, so it is not the rounded last row. |
 
 ## Left out
 

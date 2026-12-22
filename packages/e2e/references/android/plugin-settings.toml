@@ -376,7 +376,34 @@ scale = "fit"
 kind = "image"
 
 [[screens.astral]]
-path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/2:astral.row.options"
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/2:astral.row.install-addon"
+
+[screens.astral.props]
+accessibilityId = "astral.row.install-addon"
+align = "center"
+justify = "center"
+background = "#97979f33"
+activeBackground = "#97979f47"
+width = 40
+height = 40
+radius = 20
+role = "button"
+shrink = 0
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/2:astral.row.install-addon/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_link_plus"
+width = 20
+height = 20
+tint = "#28282dff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/3:astral.row.options"
 
 [screens.astral.props]
 accessibilityId = "astral.row.options"
@@ -392,7 +419,7 @@ shrink = 0
 kind = "view"
 
 [[screens.astral]]
-path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/2:astral.row.options/0:"
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/3:astral.row.options/0:"
 
 [screens.astral.props]
 uri = "res://ic_mana_filters_horizontal"
@@ -967,7 +994,117 @@ maxLines = 1
 kind = "text"
 
 [[screens.astral]]
-path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.open-settings"
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.scope"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+align = "stretch"
+role = "button"
+accessibilityLabel = "Where It Runs"
+accessibilityId = "astral.row.scope"
+activeBackground = 520093696
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.scope/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.scope/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_compass"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#28282dff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.scope/0:/1:"
+
+[screens.astral.props]
+text = "Where It Runs"
+color = "#28282dff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+includeFontPadding = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.scope/0:/2:"
+
+[screens.astral.props]
+text = "Everywhere"
+color = "#28282dff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+includeFontPadding = true
+opacity = 0.62
+maxLines = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.scope/0:/3:"
+
+[screens.astral.props]
+direction = "row"
+margin = [8, 0, 8, 0]
+width = 12
+height = 24
+align = "center"
+justify = "center"
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.scope/0:/3:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chevron_small_right"
+width = 12
+height = 24
+tint = "#595a63ff"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/3:"
+
+[screens.astral.props]
+padding = [56, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/3:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f47"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/4:astral.row.open-settings"
 
 [screens.astral.props]
 direction = "column"
@@ -983,7 +1120,7 @@ radiusBottomRight = 12
 kind = "view"
 
 [[screens.astral]]
-path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.open-settings/0:"
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/4:astral.row.open-settings/0:"
 
 [screens.astral.props]
 direction = "row"
@@ -994,7 +1131,7 @@ align = "center"
 kind = "view"
 
 [[screens.astral]]
-path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.open-settings/0:/0:"
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/4:astral.row.open-settings/0:/0:"
 
 [screens.astral.props]
 uri = "res://ic_mana_settings"
@@ -1006,7 +1143,7 @@ scale = "fit"
 kind = "image"
 
 [[screens.astral]]
-path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.open-settings/0:/1:"
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/4:astral.row.open-settings/0:/1:"
 
 [screens.astral.props]
 text = "Settings"
@@ -1020,7 +1157,7 @@ flex = 1
 kind = "text"
 
 [[screens.astral]]
-path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.open-settings/0:/2:"
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/4:astral.row.open-settings/0:/2:"
 
 [screens.astral.props]
 direction = "row"
@@ -1033,7 +1170,7 @@ clip = true
 kind = "view"
 
 [[screens.astral]]
-path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.open-settings/0:/2:/0:"
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/4:astral.row.open-settings/0:/2:/0:"
 
 [screens.astral.props]
 uri = "res://ic_mana_chevron_small_right"
@@ -2577,8 +2714,6 @@ height = 24
 tint = "#595a63ff"
 kind = "image"
 
-[screens.discord]
-
 [screens.discord.Acknowledgements]
 direction = "column"
 width = "fill"
@@ -3021,7 +3156,7 @@ paging = true
 pageInterval = true
 scrollIndicator = false
 bounces = false
-height = 492.952
+height = 472.762
 kind = "hscroll"
 
 [screens.discord."you.status_large_circle"]
@@ -3566,7 +3701,34 @@ scale = "fit"
 kind = "image"
 
 [[screens.astral]]
-path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/2:astral.row.options"
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/2:astral.row.install-addon"
+
+[screens.astral.props]
+accessibilityId = "astral.row.install-addon"
+align = "center"
+justify = "center"
+background = "#97979f33"
+activeBackground = "#97979f47"
+width = 40
+height = 40
+radius = 20
+role = "button"
+shrink = 0
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/2:astral.row.install-addon/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_link_plus"
+width = 20
+height = 20
+tint = "#28282dff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/3:astral.row.options"
 
 [screens.astral.props]
 accessibilityId = "astral.row.options"
@@ -3582,7 +3744,7 @@ shrink = 0
 kind = "view"
 
 [[screens.astral]]
-path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/2:astral.row.options/0:"
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/3:astral.row.options/0:"
 
 [screens.astral.props]
 uri = "res://ic_mana_filters_horizontal"
@@ -4381,7 +4543,117 @@ maxLines = 1
 kind = "text"
 
 [[screens.astral]]
-path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.open-settings"
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.scope"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+align = "stretch"
+role = "button"
+accessibilityLabel = "Where It Runs"
+accessibilityId = "astral.row.scope"
+activeBackground = 520093696
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.scope/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.scope/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_compass"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#28282dff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.scope/0:/1:"
+
+[screens.astral.props]
+text = "Where It Runs"
+color = "#28282dff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+includeFontPadding = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.scope/0:/2:"
+
+[screens.astral.props]
+text = "Everywhere"
+color = "#28282dff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+includeFontPadding = true
+opacity = 0.62
+maxLines = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.scope/0:/3:"
+
+[screens.astral.props]
+direction = "row"
+margin = [8, 0, 8, 0]
+width = 12
+height = 24
+align = "center"
+justify = "center"
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.scope/0:/3:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chevron_small_right"
+width = 12
+height = 24
+tint = "#595a63ff"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/3:"
+
+[screens.astral.props]
+padding = [56, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/3:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f47"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/4:astral.row.open-settings"
 
 [screens.astral.props]
 direction = "column"
@@ -4397,7 +4669,7 @@ radiusBottomRight = 12
 kind = "view"
 
 [[screens.astral]]
-path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.open-settings/0:"
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/4:astral.row.open-settings/0:"
 
 [screens.astral.props]
 direction = "row"
@@ -4408,7 +4680,7 @@ align = "center"
 kind = "view"
 
 [[screens.astral]]
-path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.open-settings/0:/0:"
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/4:astral.row.open-settings/0:/0:"
 
 [screens.astral.props]
 uri = "res://ic_mana_settings"
@@ -4420,7 +4692,7 @@ scale = "fit"
 kind = "image"
 
 [[screens.astral]]
-path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.open-settings/0:/1:"
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/4:astral.row.open-settings/0:/1:"
 
 [screens.astral.props]
 text = "Settings"
@@ -4434,7 +4706,7 @@ flex = 1
 kind = "text"
 
 [[screens.astral]]
-path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.open-settings/0:/2:"
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/4:astral.row.open-settings/0:/2:"
 
 [screens.astral.props]
 direction = "row"
@@ -4447,7 +4719,7 @@ clip = true
 kind = "view"
 
 [[screens.astral]]
-path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.open-settings/0:/2:/0:"
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/4:astral.row.open-settings/0:/2:/0:"
 
 [screens.astral.props]
 uri = "res://ic_mana_chevron_small_right"
@@ -6214,8 +6486,6 @@ height = 24
 tint = "#595a63ff"
 kind = "image"
 
-[screens.discord]
-
 [screens.discord.Acknowledgements]
 direction = "column"
 width = "fill"
@@ -6658,7 +6928,7 @@ paging = true
 pageInterval = true
 scrollIndicator = false
 bounces = false
-height = 492.952
+height = 472.762
 kind = "hscroll"
 
 [screens.discord."you.status_large_circle"]

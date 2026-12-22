@@ -16,21 +16,23 @@ kind = "view"
 path = "page"
 
 [screens.astral.props]
+direction = "column"
 width = "fill"
 height = "fill"
 fullScreenBack = true
 uikitPush = true
-kind = "stack"
+kind = "view"
 
 [[screens.astral]]
 path = "page"
 
 [screens.astral.props]
+direction = "column"
 width = "fill"
 height = "fill"
 fullScreenBack = true
 uikitPush = true
-kind = "stack"
+kind = "view"
 
 [[screens.astral]]
 path = "page/0:"
@@ -160,8 +162,6 @@ margin = [0, 0, 0, 0]
 width = "fill"
 flex = 1
 revealEndInset = 50
-scrollSettle = true
-scrollOffset = true
 runsUnderNavBar = true
 keyboardShouldPersistTaps = "always"
 keyboardDismiss = "onDrag"
@@ -175,8 +175,6 @@ margin = [0, 0, 0, 0]
 width = "fill"
 flex = 1
 revealEndInset = 50
-scrollSettle = true
-scrollOffset = true
 runsUnderNavBar = true
 keyboardShouldPersistTaps = "always"
 keyboardDismiss = "onDrag"
@@ -376,7 +374,34 @@ scale = "fit"
 kind = "image"
 
 [[screens.astral]]
-path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/2:astral.row.options"
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/2:astral.row.install-addon"
+
+[screens.astral.props]
+accessibilityId = "astral.row.install-addon"
+align = "center"
+justify = "center"
+background = "#97979f33"
+activeBackground = "#97979f47"
+width = 40
+height = 40
+radius = 20
+role = "button"
+shrink = 0
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/2:astral.row.install-addon/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_link_plus"
+width = 20
+height = 20
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/3:astral.row.options"
 
 [screens.astral.props]
 accessibilityId = "astral.row.options"
@@ -392,7 +417,7 @@ shrink = 0
 kind = "view"
 
 [[screens.astral]]
-path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/2:astral.row.options/0:"
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/3:astral.row.options/0:"
 
 [screens.astral.props]
 uri = "res://ic_mana_filters_horizontal"
@@ -793,7 +818,7 @@ kind = "view"
 words = 5
 
 [screens.astral.props.worklet]
-words = 66
+words = 53
 
 [[screens.astral]]
 path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:astral.row.enabled/0:"
@@ -971,7 +996,122 @@ maxLines = 1
 kind = "text"
 
 [[screens.astral]]
-path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.open-settings"
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.scope"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "Where It Runs"
+accessibilityId = "astral.row.scope"
+pressDelay = 130
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 53
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.scope/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.scope/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_compass"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.scope/0:/1:"
+
+[screens.astral.props]
+text = "Where It Runs"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.scope/0:/2:"
+
+[screens.astral.props]
+text = "Everywhere"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+opacity = 0.62
+maxLines = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.scope/0:/3:"
+
+[screens.astral.props]
+direction = "row"
+margin = [8, 0, 8, 0]
+width = 12
+height = 24
+align = "center"
+justify = "center"
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.scope/0:/3:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chevron_small_right"
+width = 12
+height = 24
+tint = "#abacb2ff"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/3:"
+
+[screens.astral.props]
+padding = [56, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/3:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f1f"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/4:astral.row.open-settings"
 
 [screens.astral.props]
 direction = "column"
@@ -991,10 +1131,10 @@ kind = "view"
 words = 5
 
 [screens.astral.props.worklet]
-words = 66
+words = 53
 
 [[screens.astral]]
-path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.open-settings/0:"
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/4:astral.row.open-settings/0:"
 
 [screens.astral.props]
 direction = "row"
@@ -1005,7 +1145,7 @@ align = "center"
 kind = "view"
 
 [[screens.astral]]
-path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.open-settings/0:/0:"
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/4:astral.row.open-settings/0:/0:"
 
 [screens.astral.props]
 uri = "res://ic_mana_settings"
@@ -1017,7 +1157,7 @@ scale = "fit"
 kind = "image"
 
 [[screens.astral]]
-path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.open-settings/0:/1:"
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/4:astral.row.open-settings/0:/1:"
 
 [screens.astral.props]
 text = "Settings"
@@ -1030,7 +1170,7 @@ flex = 1
 kind = "text"
 
 [[screens.astral]]
-path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.open-settings/0:/2:"
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/4:astral.row.open-settings/0:/2:"
 
 [screens.astral.props]
 direction = "row"
@@ -1043,7 +1183,7 @@ clip = true
 kind = "view"
 
 [[screens.astral]]
-path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.open-settings/0:/2:/0:"
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/4:astral.row.open-settings/0:/2:/0:"
 
 [screens.astral.props]
 uri = "res://ic_mana_chevron_small_right"
@@ -1107,7 +1247,7 @@ kind = "view"
 words = 5
 
 [screens.astral.props.worklet]
-words = 66
+words = 53
 
 [[screens.astral]]
 path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/0:astral.row.permission.discord.messages/0:"
@@ -1185,7 +1325,7 @@ kind = "view"
 words = 5
 
 [screens.astral.props.worklet]
-words = 66
+words = 53
 
 [[screens.astral]]
 path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/2:astral.row.permission.discord.messages.content/0:"
@@ -1263,7 +1403,7 @@ kind = "view"
 words = 5
 
 [screens.astral.props.worklet]
-words = 66
+words = 53
 
 [[screens.astral]]
 path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/4:astral.row.permission.events.gateway/0:"
@@ -1341,7 +1481,7 @@ kind = "view"
 words = 5
 
 [screens.astral.props.worklet]
-words = 66
+words = 53
 
 [[screens.astral]]
 path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/6:astral.row.permission.ui.composer/0:"
@@ -1421,7 +1561,7 @@ kind = "view"
 words = 5
 
 [screens.astral.props.worklet]
-words = 66
+words = 53
 
 [[screens.astral]]
 path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/8:astral.row.permission.ui.dialogs/0:"
@@ -1514,7 +1654,7 @@ kind = "view"
 words = 5
 
 [screens.astral.props.worklet]
-words = 66
+words = 53
 
 [[screens.astral]]
 path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/0:astral.row.edit-source/0:"
@@ -1638,7 +1778,7 @@ kind = "view"
 words = 5
 
 [screens.astral.props.worklet]
-words = 66
+words = 53
 
 [[screens.astral]]
 path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/2:astral.row.reset/0:"
@@ -1762,7 +1902,7 @@ kind = "view"
 words = 5
 
 [screens.astral.props.worklet]
-words = 66
+words = 53
 
 [[screens.astral]]
 path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/4:astral.row.clear-data/0:"
@@ -1888,7 +2028,7 @@ kind = "view"
 words = 5
 
 [screens.astral.props.worklet]
-words = 66
+words = 53
 
 [[screens.astral]]
 path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/6:astral.row.uninstall/0:"
@@ -2056,7 +2196,7 @@ exactHitArea = true
 kind = "view"
 
 [screens.astral.props.worklet]
-words = 62
+words = 49
 
 [[screens.astral]]
 path = "page/0:settings-phone/0:/0:/3:/0:/0:/0:/0:astral.back"
@@ -2077,7 +2217,7 @@ exactHitArea = true
 kind = "view"
 
 [screens.astral.props.worklet]
-words = 62
+words = 49
 
 [[screens.astral]]
 path = "page/0:settings-phone/0:/0:/3:/0:/0:/0:/0:astral.back/0:"
@@ -2253,7 +2393,7 @@ kind = "view"
 words = 5
 
 [screens.astral.props.worklet]
-words = 66
+words = 53
 
 [[screens.astral]]
 path = "page/1:/0:settings.row.astral.general/0:"
@@ -2354,7 +2494,7 @@ kind = "view"
 words = 5
 
 [screens.astral.props.worklet]
-words = 66
+words = 53
 
 [[screens.astral]]
 path = "page/1:/2:settings.row.astral.plugins/0:"
@@ -2455,7 +2595,7 @@ kind = "view"
 words = 5
 
 [screens.astral.props.worklet]
-words = 66
+words = 53
 
 [[screens.astral]]
 path = "page/1:/4:settings.row.astral.design/0:"
@@ -2556,7 +2696,7 @@ kind = "view"
 words = 5
 
 [screens.astral.props.worklet]
-words = 66
+words = 53
 
 [[screens.astral]]
 path = "page/1:/6:settings.row.astral.marketplace/0:"
@@ -2659,7 +2799,7 @@ kind = "view"
 words = 5
 
 [screens.astral.props.worklet]
-words = 66
+words = 53
 
 [[screens.astral]]
 path = "page/1:/8:settings.row.astral.updates/0:"
@@ -2719,8 +2859,6 @@ width = 12
 height = 24
 tint = "#abacb2ff"
 kind = "image"
-
-[screens.discord]
 
 [screens.discord.Acknowledgements]
 direction = "column"
@@ -2848,6 +2986,15 @@ width = "fill"
 height = "fill"
 kind = "stack"
 
+[screens.discord.build-status-launch-client]
+direction = "column"
+width = "fill"
+radiusBottomRight = 12
+radiusBottomLeft = 12
+align = "stretch"
+accessibilityChecked = true
+kind = "view"
+
 [screens.discord.build-status-phoenix-active]
 direction = "column"
 width = "fill"
@@ -2860,8 +3007,6 @@ kind = "view"
 [screens.discord.build-status-update]
 direction = "column"
 width = "fill"
-radiusBottomRight = 12
-radiusBottomLeft = 12
 align = "stretch"
 pressDelay = 130
 kind = "view"
@@ -3034,7 +3179,6 @@ kind = "view"
 radius = 12
 accessibilitySelected = false
 accessible = true
-accessibilityKeepsChildren = true
 kind = "stack"
 
 [screens.discord."guild.menu"]
@@ -3059,20 +3203,6 @@ kind = "view"
 width = "fill"
 height = "fill"
 kind = "stack"
-
-[screens.discord.launch-pad-app]
-absolute = true
-paddingBox = true
-width = "fill"
-height = "fill"
-kind = "stack"
-
-[screens.discord.launch-pad-app-corners]
-width = "fill"
-height = "fill"
-clip = true
-align = "stretch"
-kind = "view"
 
 [screens.discord.launch-pad-frame]
 absolute = true
@@ -3160,6 +3290,7 @@ kind = "view"
 
 [screens.discord."message.content:#"]
 width = "fill"
+voiceOverLeads = true
 align = "stretch"
 rowActionsTarget = true
 kind = "view"
@@ -3198,6 +3329,7 @@ width = "fill"
 align = "center"
 accessibilityExpanded = true
 longPressDuration = 500
+pressDelay = 150
 kind = "view"
 
 [screens.discord."navigation.channel:#"]
@@ -3343,13 +3475,11 @@ pressDelay = 130
 kind = "view"
 
 [screens.discord.suggestions]
-direction = "column"
 width = "fill"
 height = 0
-maxHeight = 653
-clip = true
-align = "stretch"
-kind = "view"
+maxHeight = 645
+alwaysBounce = false
+kind = "scroll"
 
 [screens.discord.user_settings_search_input]
 minHeight = 38
@@ -3444,10 +3574,8 @@ kind = "scroll"
 [screens.discord.you-tab-pages]
 width = "fill"
 paging = true
-pageInterval = true
 scrollIndicator = false
 bounces = false
-height = 824
 kind = "hscroll"
 
 [screens.discord."you.status_large_circle"]
@@ -3516,31 +3644,34 @@ kind = "view"
 path = "page"
 
 [screens.astral.props]
+direction = "column"
 width = "fill"
 height = "fill"
 fullScreenBack = true
 uikitPush = true
-kind = "stack"
+kind = "view"
 
 [[screens.astral]]
 path = "page"
 
 [screens.astral.props]
+direction = "column"
 width = "fill"
 height = "fill"
 fullScreenBack = true
 uikitPush = true
-kind = "stack"
+kind = "view"
 
 [[screens.astral]]
 path = "page"
 
 [screens.astral.props]
+direction = "column"
 width = "fill"
 height = "fill"
 fullScreenBack = true
 uikitPush = true
-kind = "stack"
+kind = "view"
 
 [[screens.astral]]
 path = "page/0:"
@@ -3723,8 +3854,6 @@ margin = [0, 0, 0, 0]
 width = "fill"
 flex = 1
 revealEndInset = 50
-scrollSettle = true
-scrollOffset = true
 runsUnderNavBar = true
 keyboardShouldPersistTaps = "always"
 keyboardDismiss = "onDrag"
@@ -3738,8 +3867,6 @@ margin = [0, 0, 0, 0]
 width = "fill"
 flex = 1
 revealEndInset = 50
-scrollSettle = true
-scrollOffset = true
 runsUnderNavBar = true
 keyboardShouldPersistTaps = "always"
 keyboardDismiss = "onDrag"
@@ -3753,8 +3880,6 @@ margin = [0, 0, 0, 0]
 width = "fill"
 flex = 1
 revealEndInset = 50
-scrollSettle = true
-scrollOffset = true
 runsUnderNavBar = true
 keyboardShouldPersistTaps = "always"
 keyboardDismiss = "onDrag"
@@ -3991,7 +4116,34 @@ scale = "fit"
 kind = "image"
 
 [[screens.astral]]
-path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/2:astral.row.options"
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/2:astral.row.install-addon"
+
+[screens.astral.props]
+accessibilityId = "astral.row.install-addon"
+align = "center"
+justify = "center"
+background = "#97979f33"
+activeBackground = "#97979f47"
+width = 40
+height = 40
+radius = 20
+role = "button"
+shrink = 0
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/2:astral.row.install-addon/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_link_plus"
+width = 20
+height = 20
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/3:astral.row.options"
 
 [screens.astral.props]
 accessibilityId = "astral.row.options"
@@ -4007,7 +4159,7 @@ shrink = 0
 kind = "view"
 
 [[screens.astral]]
-path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/2:astral.row.options/0:"
+path = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/0:/3:astral.row.options/0:"
 
 [screens.astral.props]
 uri = "res://ic_mana_filters_horizontal"
@@ -4144,7 +4296,7 @@ kind = "view"
 words = 5
 
 [screens.astral.props.worklet]
-words = 66
+words = 53
 
 [[screens.astral]]
 path = "page/0:settings-phone/0:/0:/2:/0:/0:/1:/0:astral.row.setting.loud/0:"
@@ -4268,7 +4420,7 @@ kind = "view"
 words = 5
 
 [screens.astral.props.worklet]
-words = 66
+words = 53
 
 [[screens.astral]]
 path = "page/0:settings-phone/0:/0:/2:/0:/0:/1:/2:astral.row.number.count/0:"
@@ -4643,7 +4795,7 @@ kind = "view"
 words = 5
 
 [screens.astral.props.worklet]
-words = 66
+words = 53
 
 [[screens.astral]]
 path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/0:astral.row.enabled/0:"
@@ -4821,7 +4973,122 @@ maxLines = 1
 kind = "text"
 
 [[screens.astral]]
-path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.open-settings"
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.scope"
+
+[screens.astral.props]
+direction = "column"
+width = "fill"
+background = "#97979f14"
+pressFeedback = "none"
+align = "stretch"
+role = "button"
+accessibilityLabel = "Where It Runs"
+accessibilityId = "astral.row.scope"
+pressDelay = 130
+kind = "view"
+
+[screens.astral.props.viewMotion]
+words = 5
+
+[screens.astral.props.worklet]
+words = 53
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.scope/0:"
+
+[screens.astral.props]
+direction = "row"
+padding = [12, 12, 12, 12]
+width = "fill"
+minHeight = 56
+align = "center"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.scope/0:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_compass"
+margin = [4, 4, 16, 4]
+width = 24
+height = 24
+tint = "#fbfbfbff"
+scale = "fit"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.scope/0:/1:"
+
+[screens.astral.props]
+text = "Where It Runs"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+flex = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.scope/0:/2:"
+
+[screens.astral.props]
+text = "Everywhere"
+color = "#fbfbfbff"
+fontSize = 16
+fontWeight = 500
+lineHeight = 20
+lineHeightExact = true
+opacity = 0.62
+maxLines = 1
+kind = "text"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.scope/0:/3:"
+
+[screens.astral.props]
+direction = "row"
+margin = [8, 0, 8, 0]
+width = 12
+height = 24
+align = "center"
+justify = "center"
+clip = true
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.scope/0:/3:/0:"
+
+[screens.astral.props]
+uri = "res://ic_mana_chevron_small_right"
+width = 12
+height = 24
+tint = "#abacb2ff"
+kind = "image"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/3:"
+
+[screens.astral.props]
+padding = [56, 0, 0, 0]
+margin = [0, -1, 0, 0]
+width = "fill"
+height = 1
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/3:/0:"
+
+[screens.astral.props]
+width = "fill"
+height = 1
+background = "#97979f1f"
+align = "stretch"
+kind = "view"
+
+[[screens.astral]]
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/4:astral.row.open-settings"
 
 [screens.astral.props]
 direction = "column"
@@ -4841,10 +5108,10 @@ kind = "view"
 words = 5
 
 [screens.astral.props.worklet]
-words = 66
+words = 53
 
 [[screens.astral]]
-path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.open-settings/0:"
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/4:astral.row.open-settings/0:"
 
 [screens.astral.props]
 direction = "row"
@@ -4855,7 +5122,7 @@ align = "center"
 kind = "view"
 
 [[screens.astral]]
-path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.open-settings/0:/0:"
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/4:astral.row.open-settings/0:/0:"
 
 [screens.astral.props]
 uri = "res://ic_mana_settings"
@@ -4867,7 +5134,7 @@ scale = "fit"
 kind = "image"
 
 [[screens.astral]]
-path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.open-settings/0:/1:"
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/4:astral.row.open-settings/0:/1:"
 
 [screens.astral.props]
 text = "Settings"
@@ -4880,7 +5147,7 @@ flex = 1
 kind = "text"
 
 [[screens.astral]]
-path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.open-settings/0:/2:"
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/4:astral.row.open-settings/0:/2:"
 
 [screens.astral.props]
 direction = "row"
@@ -4893,7 +5160,7 @@ clip = true
 kind = "view"
 
 [[screens.astral]]
-path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/2:astral.row.open-settings/0:/2:/0:"
+path = "page/0:settings-phone/0:/0:/2:/0:/1:/0:/4:astral.row.open-settings/0:/2:/0:"
 
 [screens.astral.props]
 uri = "res://ic_mana_chevron_small_right"
@@ -4936,7 +5203,7 @@ kind = "view"
 words = 5
 
 [screens.astral.props.worklet]
-words = 66
+words = 53
 
 [[screens.astral]]
 path = "page/0:settings-phone/0:/0:/2:/0:/1:/1:/0:astral.row.reset/0:"
@@ -5075,7 +5342,7 @@ kind = "view"
 words = 5
 
 [screens.astral.props.worklet]
-words = 66
+words = 53
 
 [[screens.astral]]
 path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/0:astral.row.permission.discord.messages/0:"
@@ -5153,7 +5420,7 @@ kind = "view"
 words = 5
 
 [screens.astral.props.worklet]
-words = 66
+words = 53
 
 [[screens.astral]]
 path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/2:astral.row.permission.discord.messages.content/0:"
@@ -5231,7 +5498,7 @@ kind = "view"
 words = 5
 
 [screens.astral.props.worklet]
-words = 66
+words = 53
 
 [[screens.astral]]
 path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/4:astral.row.permission.events.gateway/0:"
@@ -5309,7 +5576,7 @@ kind = "view"
 words = 5
 
 [screens.astral.props.worklet]
-words = 66
+words = 53
 
 [[screens.astral]]
 path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/6:astral.row.permission.ui.composer/0:"
@@ -5389,7 +5656,7 @@ kind = "view"
 words = 5
 
 [screens.astral.props.worklet]
-words = 66
+words = 53
 
 [[screens.astral]]
 path = "page/0:settings-phone/0:/0:/2:/0:/2:/1:/8:astral.row.permission.ui.dialogs/0:"
@@ -5482,7 +5749,7 @@ kind = "view"
 words = 5
 
 [screens.astral.props.worklet]
-words = 66
+words = 53
 
 [[screens.astral]]
 path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/0:astral.row.edit-source/0:"
@@ -5606,7 +5873,7 @@ kind = "view"
 words = 5
 
 [screens.astral.props.worklet]
-words = 66
+words = 53
 
 [[screens.astral]]
 path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/2:astral.row.reset/0:"
@@ -5730,7 +5997,7 @@ kind = "view"
 words = 5
 
 [screens.astral.props.worklet]
-words = 66
+words = 53
 
 [[screens.astral]]
 path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/4:astral.row.clear-data/0:"
@@ -5856,7 +6123,7 @@ kind = "view"
 words = 5
 
 [screens.astral.props.worklet]
-words = 66
+words = 53
 
 [[screens.astral]]
 path = "page/0:settings-phone/0:/0:/2:/0:/3:/1:/6:astral.row.uninstall/0:"
@@ -6068,7 +6335,7 @@ exactHitArea = true
 kind = "view"
 
 [screens.astral.props.worklet]
-words = 62
+words = 49
 
 [[screens.astral]]
 path = "page/0:settings-phone/0:/0:/3:/0:/0:/0:/0:astral.back"
@@ -6089,7 +6356,7 @@ exactHitArea = true
 kind = "view"
 
 [screens.astral.props.worklet]
-words = 62
+words = 49
 
 [[screens.astral]]
 path = "page/0:settings-phone/0:/0:/3:/0:/0:/0:/0:astral.back"
@@ -6110,7 +6377,7 @@ exactHitArea = true
 kind = "view"
 
 [screens.astral.props.worklet]
-words = 62
+words = 49
 
 [[screens.astral]]
 path = "page/0:settings-phone/0:/0:/3:/0:/0:/0:/0:astral.back/0:"
@@ -6357,7 +6624,7 @@ kind = "view"
 words = 5
 
 [screens.astral.props.worklet]
-words = 66
+words = 53
 
 [[screens.astral]]
 path = "page/1:/0:settings.row.astral.general/0:"
@@ -6458,7 +6725,7 @@ kind = "view"
 words = 5
 
 [screens.astral.props.worklet]
-words = 66
+words = 53
 
 [[screens.astral]]
 path = "page/1:/2:settings.row.astral.plugins/0:"
@@ -6559,7 +6826,7 @@ kind = "view"
 words = 5
 
 [screens.astral.props.worklet]
-words = 66
+words = 53
 
 [[screens.astral]]
 path = "page/1:/4:settings.row.astral.design/0:"
@@ -6660,7 +6927,7 @@ kind = "view"
 words = 5
 
 [screens.astral.props.worklet]
-words = 66
+words = 53
 
 [[screens.astral]]
 path = "page/1:/6:settings.row.astral.marketplace/0:"
@@ -6763,7 +7030,7 @@ kind = "view"
 words = 5
 
 [screens.astral.props.worklet]
-words = 66
+words = 53
 
 [[screens.astral]]
 path = "page/1:/8:settings.row.astral.updates/0:"
@@ -6823,8 +7090,6 @@ width = 12
 height = 24
 tint = "#abacb2ff"
 kind = "image"
-
-[screens.discord]
 
 [screens.discord.Acknowledgements]
 direction = "column"
@@ -6952,6 +7217,15 @@ width = "fill"
 height = "fill"
 kind = "stack"
 
+[screens.discord.build-status-launch-client]
+direction = "column"
+width = "fill"
+radiusBottomRight = 12
+radiusBottomLeft = 12
+align = "stretch"
+accessibilityChecked = true
+kind = "view"
+
 [screens.discord.build-status-phoenix-active]
 direction = "column"
 width = "fill"
@@ -6964,8 +7238,6 @@ kind = "view"
 [screens.discord.build-status-update]
 direction = "column"
 width = "fill"
-radiusBottomRight = 12
-radiusBottomLeft = 12
 align = "stretch"
 pressDelay = 130
 kind = "view"
@@ -7138,7 +7410,6 @@ kind = "view"
 radius = 12
 accessibilitySelected = false
 accessible = true
-accessibilityKeepsChildren = true
 kind = "stack"
 
 [screens.discord."guild.menu"]
@@ -7163,20 +7434,6 @@ kind = "view"
 width = "fill"
 height = "fill"
 kind = "stack"
-
-[screens.discord.launch-pad-app]
-absolute = true
-paddingBox = true
-width = "fill"
-height = "fill"
-kind = "stack"
-
-[screens.discord.launch-pad-app-corners]
-width = "fill"
-height = "fill"
-clip = true
-align = "stretch"
-kind = "view"
 
 [screens.discord.launch-pad-frame]
 absolute = true
@@ -7264,6 +7521,7 @@ kind = "view"
 
 [screens.discord."message.content:#"]
 width = "fill"
+voiceOverLeads = true
 align = "stretch"
 rowActionsTarget = true
 kind = "view"
@@ -7302,6 +7560,7 @@ width = "fill"
 align = "center"
 accessibilityExpanded = true
 longPressDuration = 500
+pressDelay = 150
 kind = "view"
 
 [screens.discord."navigation.channel:#"]
@@ -7447,13 +7706,11 @@ pressDelay = 130
 kind = "view"
 
 [screens.discord.suggestions]
-direction = "column"
 width = "fill"
 height = 0
-maxHeight = 653
-clip = true
-align = "stretch"
-kind = "view"
+maxHeight = 645
+alwaysBounce = false
+kind = "scroll"
 
 [screens.discord.user_settings_search_input]
 minHeight = 38
@@ -7548,10 +7805,8 @@ kind = "scroll"
 [screens.discord.you-tab-pages]
 width = "fill"
 paging = true
-pageInterval = true
 scrollIndicator = false
 bounces = false
-height = 824
 kind = "hscroll"
 
 [screens.discord."you.status_large_circle"]

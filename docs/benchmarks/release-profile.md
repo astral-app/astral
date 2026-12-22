@@ -50,3 +50,9 @@ Kept item 23 asked whether code that runs rarely should be built for size. 34 cr
 | release, 34 cold crates at `s` | 22,453,704 bytes |
 
 That saves 3.8 KB, or 0.02%. Fat LTO merges every crate into one module and optimizes it with the profile's level, so a per-crate level mostly changes code that LTO then rewrites. The overrides aren't worth a 34-entry list to maintain, and the release profile stays as it is.
+
+## AutoFDO on Android, 2026-12-22
+
+AutoFDO trains on samples from the running app instead of an instrumented build. `simpleperf` sampled Discord on the emulator with `cpu-clock` at 4000 Hz for 75 s while astral's Plugins page scrolled.
+
+Only 983 samples landed in `libastral.so`, about a quarter of a second of CPU time. `llvm-profgen` asked for 2,700 times as many. Even a 10% faster core would have saved about 25 ms of those 75 s, so no AutoFDO build was made and Android releases stay on fat LTO. Propeller needs branch records, which the emulator doesn't have.

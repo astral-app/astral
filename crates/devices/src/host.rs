@@ -68,11 +68,16 @@ pub fn process_paths() -> Vec<(i32, String)> {
         .collect()
 }
 
-pub fn find_process(fragment: &str) -> Option<i32> {
+pub fn find_processes(fragment: &str) -> Vec<i32> {
     process_paths()
         .into_iter()
-        .find(|(_, path)| path.contains(fragment))
+        .filter(|(_, path)| path.contains(fragment))
         .map(|(pid, _)| pid)
+        .collect()
+}
+
+pub fn find_process(fragment: &str) -> Option<i32> {
+    find_processes(fragment).first().copied()
 }
 
 pub fn process_running(pattern: &str) -> bool {
