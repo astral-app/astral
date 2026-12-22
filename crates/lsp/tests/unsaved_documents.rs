@@ -22,12 +22,25 @@ fn definition_works_in_a_document_with_no_folder_on_disk() {
     let uri = "file:///studio/editor-1/main.lua";
     let text = "local fn greet()\nend\ngreet()\n";
 
-    send(&mut server, json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "capabilities": {} } }));
-    send(&mut server, json!({ "jsonrpc": "2.0", "method": "textDocument/didOpen", "params": { "textDocument": { "uri": uri, "languageId": "lua", "version": 1, "text": text } } }));
-    let reply = send(&mut server, json!({ "jsonrpc": "2.0", "id": 2, "method": "textDocument/definition", "params": { "textDocument": { "uri": uri }, "position": { "line": 2, "character": 1 } } }));
+    send(
+        &mut server,
+        json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "capabilities": {} } }),
+    );
+    send(
+        &mut server,
+        json!({ "jsonrpc": "2.0", "method": "textDocument/didOpen", "params": { "textDocument": { "uri": uri, "languageId": "lua", "version": 1, "text": text } } }),
+    );
+    let reply = send(
+        &mut server,
+        json!({ "jsonrpc": "2.0", "id": 2, "method": "textDocument/definition", "params": { "textDocument": { "uri": uri }, "position": { "line": 2, "character": 1 } } }),
+    );
 
     let result = &reply["result"];
-    let location = if result.is_array() { &result[0] } else { result };
+    let location = if result.is_array() {
+        &result[0]
+    } else {
+        result
+    };
 
     assert_eq!(location["uri"], uri, "{reply}");
     assert_eq!(location["range"]["start"]["line"], 0, "{reply}");

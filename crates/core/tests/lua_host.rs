@@ -1819,7 +1819,12 @@ fn node_insert_input(work: &Path) {
         inserted.truncate(count as usize);
         inserted
     };
-    let pressed = || eval("astral.node-insert-input-test", "return astral.state.pressed");
+    let pressed = || {
+        eval(
+            "astral.node-insert-input-test",
+            "return astral.state.pressed",
+        )
+    };
 
     let inserted = build();
     assert!(inserted[0].kind == INSERT_INPUT);

@@ -7,8 +7,8 @@ use objc2_core_foundation::{CGFloat, CGPoint, CGRect};
 use objc2_foundation::{NSArray, NSString};
 
 use super::{
-    BUTTON_TRAIT, GESTURE_BEGAN, GESTURE_ENDED, GESTURE_POSSIBLE, TOUCH_UP_INSIDE, VISIBLE_ALPHA, application,
-    class_getInstanceVariable, object_getIvar,
+    BUTTON_TRAIT, GESTURE_BEGAN, GESTURE_ENDED, GESTURE_POSSIBLE, TOUCH_UP_INSIDE, VISIBLE_ALPHA,
+    application, class_getInstanceVariable, object_getIvar,
 };
 
 fn is_kind(object: &AnyObject, class: &AnyClass) -> bool {
@@ -78,9 +78,9 @@ fn hold_inserted(view: &AnyObject) -> bool {
     let mut current = Some(view.retain());
 
     while let Some(view) = current {
-        if let Some(identifier) = identifier_of(&view).filter(|identifier| {
-            astral_core::app::pressable::holds_long_action(identifier)
-        }) {
+        if let Some(identifier) = identifier_of(&view)
+            .filter(|identifier| astral_core::app::pressable::holds_long_action(identifier))
+        {
             std::thread::spawn(move || astral_core::app::pressable::long_press(&identifier));
             return true;
         }

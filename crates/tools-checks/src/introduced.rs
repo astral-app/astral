@@ -36,7 +36,10 @@ pub fn table(introduced: &BTreeMap<String, ApiVersion>) -> String {
 pub fn run(check: bool) -> Result<(), String> {
     let path = repo::path(&[FILE]);
     let recorded = std::fs::read_to_string(&path).unwrap_or_default();
-    let wanted = table(&keep_recorded(crate::api_floor::introduced_now()?, &recorded));
+    let wanted = table(&keep_recorded(
+        crate::api_floor::introduced_now()?,
+        &recorded,
+    ));
 
     if std::fs::read_to_string(&path).is_ok_and(|known| known == wanted) {
         return Ok(());

@@ -934,7 +934,8 @@ fn input_property_count(node: &AstralInsertNode) -> u16 {
         return 0;
     }
 
-    let placeholder = !text_of(&node.placeholder).is_empty() && input_placeholder_properties().is_some();
+    let placeholder =
+        !text_of(&node.placeholder).is_empty() && input_placeholder_properties().is_some();
 
     1 + 2 * u16::from(placeholder)
 }

@@ -39,8 +39,8 @@ use crate::wire::decorate::{
 
 use crate::wire::insert::{
     AstralInsertNode, INSERT_FOLLOW_SURFACE, INSERT_FOLLOW_SURFACE_RADIUS, INSERT_FOLLOW_TEXT,
-    INSERT_HSCROLL, INSERT_IMAGE, INSERT_INPUT, INSERT_LOTTIE, INSERT_NATIVE, INSERT_PLAYER, INSERT_SLIDER,
-    INSERT_TEXT, INSERT_VIEW, InsertMotion,
+    INSERT_HSCROLL, INSERT_IMAGE, INSERT_INPUT, INSERT_LOTTIE, INSERT_NATIVE, INSERT_PLAYER,
+    INSERT_SLIDER, INSERT_TEXT, INSERT_VIEW, InsertMotion,
 };
 
 use crate::wire::message_menu::AstralMenuEntry;
@@ -1943,7 +1943,10 @@ fn submitting_input(identifier: &str) -> Option<String> {
     );
     let _held = host::lock();
 
-    host::host().typed_inputs.contains_key(&input).then_some(input)
+    host::host()
+        .typed_inputs
+        .contains_key(&input)
+        .then_some(input)
 }
 
 pub fn long_press_inserted_node(identifier: &str) -> bool {
@@ -1974,7 +1977,10 @@ pub fn submit_inserted_node(identifier: &str) -> bool {
 
     let text = {
         let _held = host::lock();
-        host::host().typed_inputs.remove(identifier).unwrap_or_default()
+        host::host()
+            .typed_inputs
+            .remove(identifier)
+            .unwrap_or_default()
     };
 
     if text.trim().is_empty() {
