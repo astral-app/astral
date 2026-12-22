@@ -130,6 +130,13 @@ impl Phone {
         app::theme_schedule::system_appearance_changed(theme != LIGHT);
     }
 
+    pub fn use_build_palette(&mut self, palette: Option<&str>) -> usize {
+        let count = crate::theme::use_build_palette(palette);
+        self.dress.forget_colors();
+        self.restyle();
+        count
+    }
+
     pub fn bridge(&self) -> &PhoneBridge {
         &self.bridge
     }

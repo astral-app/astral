@@ -1,6 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use astral_tools::discord_build::{Release, Screens, Shown, Surface, compare, outdated, report};
+use astral_tools::discord_build::{
+    Archived, Release, Screens, Shown, Surface, archived_from, compare, merged_index, outdated, report,
+};
 
 fn texts(entries: &[(&str, &str)]) -> BTreeMap<String, String> {
     entries
@@ -101,4 +103,33 @@ fn an_unchanged_build_says_so() {
     );
 
     assert!(text.contains("No control, text or colour the studio knows about changed."));
+}
+
+#[test]
+fn names_archived_builds_by_platform_and_version() {
+    let ios = archived_from("Discord 358.0 for iOS").expect("an iOS build");
+    assert_eq!(ios.id, "ios-358.0");
+    assert_eq!(ios.platform, "ios");
+    assert_eq!(ios.palette, "ios-358.0.toml");
+
+    let android = archived_from("Discord 359.211 libapp.so (Android)").expect("an Android build");
+    assert_eq!(android.id, "android-359.211");
+    assert_eq!(android.version, "359.211");
+
+    assert_eq!(archived_from("Phoenix semantic colours"), None);
+}
+
+#[test]
+fn archiving_a_build_again_replaces_its_entry_and_keeps_newest_first() {
+    let older = archived_from("Discord 99.0 for iOS").expect("a build");
+    let newer = archived_from("Discord 358.0 for iOS").expect("a build");
+    let android = archived_from("Discord 359.211 libapp.so (Android)").expect("a build");
+    let index: Vec<Archived> = merged_index(merged_index(merged_index(Vec::new(), older.clone()), android.clone()), newer.clone());
+    let again = merged_index(index.clone(), newer.clone());
+
+    assert_eq!(again, index);
+    assert_eq!(
+        index.iter().map(|entry| entry.id.as_str()).collect::<Vec<_>>(),
+        ["android-359.211", "ios-358.0", "ios-99.0"]
+    );
 }

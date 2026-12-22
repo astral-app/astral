@@ -10,6 +10,14 @@ import type { NetworkMode, Session } from './session';
 import { Switch } from '~/ui';
 import { DISCORD_LOCALES } from './discord-strings/locales';
 import { DEFAULT_LOCALE, setDiscordLocale } from './discord-strings/strings';
+import {
+	buildLabel,
+	chooseDiscordBuild,
+	chosenBuild,
+	discordBuilds,
+	loadDiscordBuilds,
+} from './discord-builds';
+import discordBuild from './discord-build.toml';
 import { DISCORD_ZONES, phoneZone, setPhoneZone } from './discord-data/zones';
 import { download } from './export';
 import { screenDirection, setRightToLeft } from './sim/direction';
@@ -57,6 +65,10 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 	function opened(next: boolean) {
 		setOpen(next);
 
+		if (next) {
+			void loadDiscordBuilds();
+		}
+
 		if (next && props.session.control.phone.on) {
 			void props.session.control
 				.world()
@@ -75,6 +87,7 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 			Number(props.session.control.viewingAs !== null) +
 			Number(props.session.shape !== 'portrait') +
 			Number(props.session.olderApi !== '') +
+			Number(chosenBuild() !== '') +
 			props.session.denied.length,
 	);
 
@@ -101,6 +114,14 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 		const { offset, skipped } = phoneClock();
 
 		moveClock(offset + wanted - phoneNow(), skipped);
+	}
+
+	async function pickBuild(id: string) {
+		try {
+			props.session.control.useBuildPalette(await chooseDiscordBuild(id));
+		} catch (error) {
+			console.error(`Failed to switch the phone to Discord build ${id}:`, error);
+		}
 	}
 
 	let harInput: HTMLInputElement | undefined;
@@ -148,6 +169,21 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 						<option value={DEFAULT_LOCALE}>{DEFAULT_LOCALE}</option>
 						<For each={DISCORD_LOCALES}>
 							{(locale) => <option value={locale}>{locale}</option>}
+						</For>
+					</select>
+				</label>
+				<label class='conditions-row'>
+					Discord build
+					<select
+						class='pg-input'
+						value={chosenBuild()}
+						onChange={(event) => void pickBuild(event.currentTarget.value)}
+					>
+						<option value=''>
+							iOS {discordBuild.ios.version} ({discordBuild.ios.build}), as captured
+						</option>
+						<For each={discordBuilds()}>
+							{(build) => <option value={build.id}>{buildLabel(build)} colours</option>}
 						</For>
 					</select>
 				</label>
