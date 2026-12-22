@@ -399,11 +399,11 @@ jobs:
       - name: Archive the affected tests
         id: archive
         env:
-          ASTRAL_TEST_ARCHIVE: write:${{ runner.temp }}/rust-tests/tests.tar.zst
           ASTRAL_BASE: ${{ github.event.pull_request.base.sha }}
           ASTRAL_FULL: ${{ github.event_name == 'pull_request' && '0' || '1' }}
         run: |
           mkdir -p "$RUNNER_TEMP/rust-tests"
+          export ASTRAL_TEST_ARCHIVE="write:$RUNNER_TEMP/rust-tests/tests.tar.zst"
           astral test --only rust
           if [ -f "$RUNNER_TEMP/rust-tests/tests.tar.zst" ]; then
             cp "$(command -v astral)" "$RUNNER_TEMP/rust-tests/astral"
@@ -523,9 +523,10 @@ jobs:
           echo "$RUNNER_TEMP/rust-tests" >> "$GITHUB_PATH"
 
       - if: matrix.shard != 'parity'
-        run: astral test --only rust
+        run: |
+          export ASTRAL_TEST_ARCHIVE="read:$RUNNER_TEMP/rust-tests/tests.tar.zst"
+          astral test --only rust
         env:
-          ASTRAL_TEST_ARCHIVE: read:${{ runner.temp }}/rust-tests/tests.tar.zst
           ASTRAL_TEST_PARTITION: ${{ matrix.shard }}/3
 
       - name: Compare the studio with the recorded phone

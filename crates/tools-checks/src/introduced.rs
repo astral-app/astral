@@ -35,7 +35,8 @@ pub fn table(introduced: &BTreeMap<String, ApiVersion>) -> String {
 
 pub fn run(check: bool) -> Result<(), String> {
     let path = repo::path(&[FILE]);
-    let wanted = table(&crate::api_floor::introduced_now()?);
+    let recorded = std::fs::read_to_string(&path).unwrap_or_default();
+    let wanted = table(&keep_recorded(crate::api_floor::introduced_now()?, &recorded));
 
     if std::fs::read_to_string(&path).is_ok_and(|known| known == wanted) {
         return Ok(());
@@ -49,4 +50,26 @@ pub fn run(check: bool) -> Result<(), String> {
     println!("wrote {FILE}");
 
     Ok(())
+}
+
+pub fn keep_recorded(
+    mut found: BTreeMap<String, ApiVersion>,
+    recorded: &str,
+) -> BTreeMap<String, ApiVersion> {
+    for (name, version) in recorded_versions(recorded) {
+        if let Some(current) = found.get_mut(&name) {
+            *current = version;
+        }
+    }
+
+    found
+}
+
+fn recorded_versions(recorded: &str) -> Vec<(String, ApiVersion)> {
+    toml::from_str::<BTreeMap<String, Vec<String>>>(recorded)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|(version, names)| ApiVersion::parse(&version).map(|version| (version, names)))
+        .flat_map(|(version, names)| names.into_iter().map(move |name| (name, version)))
+        .collect()
 }
