@@ -270,7 +270,7 @@ dependencies = [
 
 [[package]]
 name = "astral-android"
-version = "0.37.0"
+version = "0.37.1"
 dependencies = [
  "ar_archive_writer",
  "astral-art",
@@ -318,7 +318,7 @@ dependencies = [
 
 [[package]]
 name = "astral-core"
-version = "0.37.0"
+version = "0.37.1"
 dependencies = [
  "arc-swap",
  "astral-base",
@@ -471,7 +471,7 @@ dependencies = [
 
 [[package]]
 name = "astral-ios"
-version = "0.37.0"
+version = "0.37.1"
 dependencies = [
  "astral-core",
  "block2",
@@ -665,7 +665,7 @@ dependencies = [
 
 [[package]]
 name = "astral-tools"
-version = "0.37.0"
+version = "0.37.1"
 dependencies = [
  "astral-core",
  "astral-devices",
