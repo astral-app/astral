@@ -2,8 +2,8 @@ use astral_core::wire::format::{MAX_SPANS, Span, find_words, wire_scan};
 use astral_core::wire::out::Out;
 
 use astral_core::wire::springs::{
-    Binding, Channel, Level, Refusal, Spring, animate, animate_from, observe, program, reset,
-    set_words, spring_words, take_batch, trailer_of,
+    Binding, Channel, Drag, Level, Refusal, Spring, animate, animate_from, drag, observe, program,
+    reset, set_words, spring_words, stop_drag, take_batch, trailer_of, worklet_hash,
 };
 
 use astral_core::wire::tag::Op;
@@ -76,6 +76,57 @@ fn a_worklet_program_binds_each_channel_to_its_slot_and_keeps_phoenixs_trailer()
     assert_eq!(&words[14..], &TRAILER);
     assert_eq!(trailer_of(&words), Some(&TRAILER[..]));
     assert_eq!(trailer_of(&[1, 2, 3]), None);
+}
+
+#[test]
+fn a_drag_program_names_the_native_worklet_and_its_inputs() {
+    let drag = Drag {
+        points: vec![[0.0, 0.0], [120.0, 40.0]],
+        bounds: [0.0, 0.0, 120.0, 40.0],
+        momentum: 0.25,
+        spring: Spring::PHOENIX,
+    };
+    let words = drag.program([7, 8]);
+
+    assert_eq!(
+        worklet_hash("libdiscord_worklets::builtin::sampled"),
+        0x8f57_bba9
+    );
+    assert_eq!(&words[..4], &[0x11de_3390, 7, 8, 2]);
+    assert_eq!(f32::from_bits(words[6]), 120.0);
+    assert_eq!(f32::from_bits(words[10]), 120.0);
+    assert_eq!(f32::from_bits(words[13]), 300.0);
+    assert_eq!(f32::from_bits(words[18]), 0.25);
+    assert_eq!(&words[19..], &[0, 0, 0]);
+}
+
+#[test]
+fn stopping_a_drag_springs_the_view_back_to_its_place() {
+    reset();
+    let phoenix = phoenix_batch();
+    observe(&phoenix, &scan(&phoenix), WORKLET);
+    let snapping = Drag {
+        points: vec![[0.0, 0.0], [120.0, 40.0]],
+        bounds: [0.0, 0.0, 120.0, 40.0],
+        momentum: 0.25,
+        spring: Spring::PHOENIX,
+    };
+    assert_eq!(drag(PLAIN, &snapping), Ok(()));
+    let started = bytes_of(take_batch(WORKLET).expect("the drag"));
+    let slots: Vec<i32> = shared_values(&started, &scan(&started))
+        .chunks_exact(set_words(0, 0.0).len())
+        .take(2)
+        .map(|command| command[1] as i32)
+        .collect();
+
+    stop_drag(PLAIN);
+
+    let stopped = bytes_of(take_batch(WORKLET).expect("the stop"));
+    let home: Vec<u32> = slots
+        .iter()
+        .flat_map(|slot| spring_words(*slot, 0.0, Spring::PHOENIX))
+        .collect();
+    assert_eq!(shared_values(&stopped, &scan(&stopped)), home);
 }
 
 #[test]

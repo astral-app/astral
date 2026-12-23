@@ -19,7 +19,13 @@ struct Tap {
 static TAPS: Mutex<Vec<Tap>> = Mutex::new(Vec::new());
 
 fn sync_modules(taps: &[Tap]) {
-    host_taps::set_modules(taps.iter().map(|tap| tap.number));
+    let numbers = |events: bool| {
+        taps.iter()
+            .filter(move |tap| host_taps::is_event(&tap.module) == events)
+            .map(|tap| tap.number)
+    };
+    host_taps::set_modules(numbers(false));
+    host_taps::set_events(numbers(true));
 }
 
 fn deliver(call: Value) {
@@ -49,8 +55,15 @@ pub fn tap(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::EventsGateway)?;
     let module = lua.check_text(1)?;
     lua.check_type(2, crate::api::TFUNCTION)?;
+
+    if host_taps::is_event(&module) && host_taps::is_withheld(&module) {
+        return Err(format!(
+            "astral.events.tap: '{module}' can carry sign-in, payment or private data and is withheld"
+        ));
+    }
+
     let number = host_taps::module_number(&module).ok_or_else(|| {
-        format!("astral.events.tap: Phoenix has no native module named '{module}'")
+        format!("astral.events.tap: Phoenix has no native module or event named '{module}'")
     })?;
     let plugin = super::identifier_of(lua);
 
