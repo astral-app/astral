@@ -1,8 +1,8 @@
 use core::ffi::{c_char, c_int};
 use std::collections::{BTreeSet, HashMap};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::{Map, Value, json};
@@ -10,9 +10,10 @@ use serde_json::{Map, Value, json};
 use astral_base::bridge::{AstralRustString, bytes};
 use astral_base::sqlite_api::{self as sqlite, Database};
 
+use crate::guild_index::GuildIndex;
+
 const FRESHNESS: Duration = Duration::from_secs(30);
 const MISS_FRESHNESS: Duration = Duration::from_secs(2);
-const EMOJI_INDEX_FRESHNESS: Duration = Duration::from_secs(30);
 const MISS_RETRIES: u8 = 30;
 const MISS_TRACKED: usize = 1024;
 
@@ -31,10 +32,6 @@ struct State {
     database: Option<Database>,
     cache: HashMap<String, (Instant, Value)>,
     misses: HashMap<String, u8>,
-    emoji_names: HashMap<String, Value>,
-    emoji_ids: HashMap<String, Value>,
-    sticker_ids: HashMap<String, Value>,
-    emoji_indexed_at: Option<Instant>,
 }
 
 static RETRY_PENDING: AtomicBool = AtomicBool::new(false);
@@ -126,7 +123,7 @@ fn key(id: &str) -> String {
     format!("{}{id}", "0".repeat(20 - id.len().min(20)))
 }
 
-fn unpadded(value: &str) -> String {
+pub(crate) fn unpadded(value: &str) -> String {
     let trimmed = value.trim_start_matches('0');
 
     if trimmed.is_empty() && !value.is_empty() {
@@ -276,7 +273,7 @@ fn bits(value: Option<&Value>) -> u64 {
     digits.parse().unwrap_or(0)
 }
 
-fn parsed(text: Option<Vec<u8>>, object: bool) -> Option<Value> {
+pub(crate) fn parsed(text: Option<Vec<u8>>, object: bool) -> Option<Value> {
     let value: Value = serde_json::from_slice(&text?).ok()?;
 
     let shaped = if object {
@@ -309,6 +306,16 @@ fn newest_store(directory: &str) -> Option<PathBuf> {
     newest.map(|(_, path)| path)
 }
 
+pub(crate) fn open_read_only(path: &Path) -> Option<Database> {
+    let uri = format!("file:{}?mode=ro", path.display());
+    let database = Database::open(
+        &uri,
+        sqlite::OPEN_READONLY | sqlite::OPEN_URI | sqlite::OPEN_NOMUTEX,
+    )?;
+    database.busy_timeout(50);
+    Some(database)
+}
+
 impl State {
     fn store_path(&self) -> Option<PathBuf> {
         match self.current_user_id.as_deref() {
@@ -326,12 +333,7 @@ impl State {
         if self.database.is_none() {
             let path = self.store_path()?;
 
-            let uri = format!("file:{}?mode=ro", path.display());
-            let database = Database::open(
-                &uri,
-                sqlite::OPEN_READONLY | sqlite::OPEN_URI | sqlite::OPEN_NOMUTEX,
-            )?;
-            database.busy_timeout(50);
+            let database = open_read_only(&path)?;
             self.cache.clear();
             self.database = Some(database);
         }
@@ -451,10 +453,6 @@ impl State {
         self.database = None;
         self.cache.clear();
         self.misses.clear();
-        self.emoji_names.clear();
-        self.emoji_ids.clear();
-        self.sticker_ids.clear();
-        self.emoji_indexed_at = None;
     }
 
     fn set_data_directory(&mut self, directory: &str) {
@@ -568,25 +566,6 @@ impl State {
             false,
         );
         guild_stickers(&json!({ "stickers": listed.unwrap_or_default() }))
-    }
-
-    fn table_lists(&mut self, table: &str, field: &str) -> Vec<(String, Value)> {
-        let Some(database) = self.database() else {
-            return Vec::new();
-        };
-
-        let mut statement = database.prepare(&format!("SELECT k, v FROM {table}"), &[]);
-        let mut lists = Vec::new();
-
-        while statement.step() == sqlite::ROW {
-            let guild_id = unpadded(&String::from_utf8_lossy(&statement.text(0)));
-
-            if let Some(list) = parsed(Some(statement.blob(1)), false) {
-                lists.push((guild_id, json!({ field: list })));
-            }
-        }
-
-        lists
     }
 
     fn member(&mut self, guild_id: &str, user_id: &str) -> Option<Value> {
@@ -1032,86 +1011,24 @@ impl State {
         found
     }
 
-    fn refresh_guild_index(&mut self) -> Option<()> {
-        if self
-            .emoji_indexed_at
-            .is_some_and(|indexed| indexed.elapsed() <= EMOJI_INDEX_FRESHNESS)
-        {
-            return Some(());
-        }
-
-        let records = {
-            let database = self.database()?;
-            let mut statement = database.prepare("SELECT k, v FROM guilds", &[]);
-            let mut records = Vec::new();
-
-            while statement.step() == sqlite::ROW {
-                records.push((statement.text(0), statement.blob(1)));
-            }
-
-            records
-        };
-
-        let (mut names, mut emojis, mut stickers) =
-            (HashMap::new(), HashMap::new(), HashMap::new());
-        let mut lists: Vec<(String, Value)> = records
-            .into_iter()
-            .filter_map(|(guild_key, record)| {
-                parsed(Some(record), true)
-                    .map(|record| (unpadded(&String::from_utf8_lossy(&guild_key)), record))
-            })
-            .collect();
-        lists.extend(self.table_lists("guild_emojis", "emojis"));
-        lists.extend(self.table_lists("guild_stickers", "stickers"));
-
-        for (guild_id, record) in lists {
-            for emoji in guild_emojis(&record).as_array().into_iter().flatten() {
-                if let Some(name) = emoji.get("name").and_then(Value::as_str) {
-                    names
-                        .entry(name.to_owned())
-                        .or_insert_with(|| with_guild(emoji, &guild_id));
-                }
-
-                if let Some(id) = emoji.get("id").and_then(Value::as_str) {
-                    emojis.insert(id.to_owned(), with_guild(emoji, &guild_id));
-                }
-            }
-
-            for sticker in guild_stickers(&record).as_array().into_iter().flatten() {
-                if let Some(id) = sticker.get("id").and_then(Value::as_str) {
-                    stickers.insert(id.to_owned(), with_guild(sticker, &guild_id));
-                }
-            }
-        }
-
-        self.emoji_names = names;
-        self.emoji_ids = emojis;
-        self.sticker_ids = stickers;
-        self.emoji_indexed_at = Some(Instant::now());
-
-        Some(())
+    fn guild_index(&self) -> Option<Arc<GuildIndex>> {
+        crate::guild_index::current(&self.store_path()?)
     }
 
-    fn emoji_named_in_guilds(&mut self, name: &str) -> Option<Value> {
-        self.refresh_guild_index()?;
-
-        self.emoji_names.get(name).cloned()
+    fn emoji_named_in_guilds(&self, name: &str) -> Option<Value> {
+        self.guild_index()?.emoji_names.get(name).cloned()
     }
 
-    fn emoji_in_guilds(&mut self, emoji_id: &str) -> Option<Value> {
-        self.refresh_guild_index()?;
-
-        self.emoji_ids.get(emoji_id).cloned()
+    fn emoji_in_guilds(&self, emoji_id: &str) -> Option<Value> {
+        self.guild_index()?.emoji_ids.get(emoji_id).cloned()
     }
 
-    fn sticker(&mut self, sticker_id: &str) -> Option<Value> {
+    fn sticker(&self, sticker_id: &str) -> Option<Value> {
         if !snowflake(sticker_id) {
             return None;
         }
 
-        self.refresh_guild_index()?;
-
-        self.sticker_ids.get(sticker_id).cloned()
+        self.guild_index()?.sticker_ids.get(sticker_id).cloned()
     }
 
     fn current_user(&self) -> Option<String> {
@@ -1371,7 +1288,7 @@ fn muted_now(setting: &Value, now: &str) -> bool {
     })
 }
 
-fn guild_emojis(record: &Value) -> Value {
+pub(crate) fn guild_emojis(record: &Value) -> Value {
     let emojis: Vec<Value> = array(record, "emojis")
         .iter()
         .filter_map(|emoji| {
@@ -1395,7 +1312,7 @@ fn guild_emojis(record: &Value) -> Value {
     Value::Array(emojis)
 }
 
-fn with_guild(item: &Value, guild_id: &str) -> Value {
+pub(crate) fn with_guild(item: &Value, guild_id: &str) -> Value {
     let mut item = item.clone();
 
     if let Some(object) = item.as_object_mut() {
@@ -1405,7 +1322,7 @@ fn with_guild(item: &Value, guild_id: &str) -> Value {
     item
 }
 
-fn guild_stickers(record: &Value) -> Value {
+pub(crate) fn guild_stickers(record: &Value) -> Value {
     let stickers: Vec<Value> = array(record, "stickers")
         .iter()
         .filter_map(|sticker| {
@@ -1453,6 +1370,13 @@ fn emoji_in_reactions(record: &Value, emoji_id: &str) -> Option<Value> {
 
 pub fn set_data_directory(directory: &str) {
     with(|state| state.set_data_directory(directory));
+}
+
+/// Starts reading every server's emoji and stickers, so the first image that needs them doesn't wait.
+pub fn warm_guild_index() {
+    if let Some(store) = store_path() {
+        crate::guild_index::warm(store);
+    }
 }
 
 pub fn store_path() -> Option<PathBuf> {

@@ -64,7 +64,7 @@ use core::cell::{Cell, RefCell, UnsafeCell};
 use core::ffi::{c_char, c_int};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 use serde_json::{Value, json};
 
@@ -280,6 +280,29 @@ pub fn while_unlocked<T>(work: impl FnOnce() -> T) -> T {
     }));
 
     result
+}
+
+/// Lets threads that wait for the lock have it for a moment, between two pieces of a long job.
+fn give_way() {
+    if DEPTH.get() != 1 {
+        return;
+    }
+
+    HELD.with(|held| {
+        if let Some(guard) = held.borrow_mut().as_mut() {
+            LuaGuard::bump(guard);
+        }
+    });
+
+    if let Some(hold) = HOLD.take() {
+        HOLD.set(Some(Hold {
+            started: std::time::Instant::now(),
+            ..hold
+        }));
+        note_hold(hold);
+    }
+
+    HOLD_NUMBER.fetch_add(1, Ordering::Relaxed);
 }
 
 impl Drop for Held {
@@ -1791,14 +1814,13 @@ pub(crate) fn worker_threads() -> usize {
         .clamp(1, READ_WORKERS)
 }
 
-fn read_all(directories: &[String]) -> Vec<Option<ReadPackage>> {
-    let languages = host().config.preferred_languages.clone();
+fn read_all(directories: &[String], languages: &[String]) -> Vec<Option<ReadPackage>> {
     let workers = worker_threads();
 
     if workers == 1 {
         return directories
             .iter()
-            .map(|directory| read(directory, &languages))
+            .map(|directory| read(directory, languages))
             .collect();
     }
 
@@ -1815,7 +1837,7 @@ fn read_all(directories: &[String]) -> Vec<Option<ReadPackage>> {
                         break;
                     };
 
-                    let read = read(directory, &languages);
+                    let read = read(directory, languages);
                     *slots[index]
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner) = read;
@@ -1858,7 +1880,9 @@ fn load_internal(added: &mut Vec<*mut Plugin>) {
 
     let directories = crate::plugins::internal::extract(&root);
 
-    for read in read_all(&directories).into_iter().flatten() {
+    let languages = host().config.preferred_languages.clone();
+
+    for read in read_all(&directories, &languages).into_iter().flatten() {
         let mut plugin = plugin_from(read);
 
         if find(plugin.identifier()).is_some() {
@@ -1872,6 +1896,45 @@ fn load_internal(added: &mut Vec<*mut Plugin>) {
         host().plugins.push(plugin);
         added.push(plugin);
     }
+}
+
+fn identifiers(plugins: &[*mut Plugin]) -> Vec<String> {
+    plugins
+        .iter()
+        .map(|plugin| unsafe { (**plugin).identifier().to_owned() })
+        .collect()
+}
+
+static BATCHES: AtomicUsize = AtomicUsize::new(0);
+
+pub(crate) fn starting_plugins() -> bool {
+    BATCHES.load(Ordering::Acquire) > 0
+}
+
+/// Starts plugins one by one, letting other threads at the lock in between.
+fn start_each(plugins: &[*mut Plugin]) -> usize {
+    BATCHES.fetch_add(1, Ordering::AcqRel);
+    let mut started = 0;
+
+    for identifier in identifiers(plugins) {
+        if !host().start_enabled {
+            break;
+        }
+
+        let Some(plugin) = find(&identifier) else {
+            continue;
+        };
+
+        if unsafe { (*plugin).enabled && !(*plugin).running() } && start_plugin(plugin) {
+            started += 1;
+        }
+
+        give_way();
+    }
+
+    BATCHES.fetch_sub(1, Ordering::AcqRel);
+    permission_prompt::open_waiting();
+    started
 }
 
 pub fn scan() {
@@ -1893,7 +1956,10 @@ pub fn scan() {
         })
         .collect();
 
-    for read in read_all(&folders).into_iter().flatten() {
+    let languages = host().config.preferred_languages.clone();
+    let packages = while_unlocked(|| read_all(&folders, &languages));
+
+    for read in packages.into_iter().flatten() {
         let plugin = plugin_from(read);
 
         if find(plugin.identifier()).is_some() {
@@ -1915,12 +1981,9 @@ pub fn scan() {
         .filter(|_| host().start_enabled)
         .partition(|plugin| unsafe { (**plugin).package.idle_start });
 
-    prepare::prepare_all(&eager);
-
-    for plugin in eager {
-        start_plugin(plugin);
-    }
-
+    let jobs = prepare::jobs(&eager);
+    while_unlocked(|| prepare::prepare_all(&jobs));
+    start_each(&eager);
     prepare::discard_unused();
     start_when_idle(&idle);
 }
@@ -2006,10 +2069,7 @@ fn start_when_idle(plugins: &[*mut Plugin]) {
         return;
     }
 
-    let identifiers: Vec<String> = plugins
-        .iter()
-        .map(|plugin| unsafe { (**plugin).identifier().to_owned() })
-        .collect();
+    let identifiers = identifiers(plugins);
 
     crate::support::executor::after(IDLE_START_DELAY, move || {
         for identifier in identifiers {
@@ -2067,15 +2127,11 @@ pub fn resume() -> usize {
     }
 
     host().start_enabled = true;
-    let mut started = 0;
-
-    for plugin in plugins() {
-        if unsafe { (*plugin).enabled && !(*plugin).running() && !(*plugin).activates_on_event() }
-            && start_plugin(plugin)
-        {
-            started += 1;
-        }
-    }
+    let waiting: Vec<*mut Plugin> = plugins()
+        .into_iter()
+        .filter(|plugin| unsafe { !(**plugin).activates_on_event() })
+        .collect();
+    let started = start_each(&waiting);
 
     drop(_held);
     refresh_decorations();

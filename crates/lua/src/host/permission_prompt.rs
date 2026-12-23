@@ -249,8 +249,24 @@ fn spec(plugin: &Plugin, capabilities: &[Capability]) -> Value {
     })
 }
 
+/// Opens the first waiting question, which plugins that start together leave for the end.
+pub(crate) fn open_waiting() {
+    let waiting = guard()
+        .as_ref()
+        .is_some_and(|prompts| prompts.open.is_none() && !prompts.waiting.is_empty());
+
+    if waiting {
+        crate::support::executor::spawn(open_next);
+    }
+}
+
 fn open_next() {
     let _held = super::lock();
+
+    if super::starting_plugins() {
+        return;
+    }
+
     let Some((sheet, identifier)) = with(|prompts| {
         if prompts.open.is_some() {
             return None;

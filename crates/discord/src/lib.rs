@@ -6,6 +6,7 @@ pub mod event_stream;
 pub mod gateway_url;
 pub mod gateway_watchdog;
 pub mod gateway_zstd;
+mod guild_index;
 pub mod host_requests;
 
 #[cfg(feature = "http")]
