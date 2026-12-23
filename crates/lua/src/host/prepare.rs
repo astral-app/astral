@@ -1,7 +1,9 @@
 use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 
+use super::install::{Identity, install_api, install_require, prelude};
 use super::{BUDGET_SLICES, MEMORY_LIMIT, Plugin, SLICE_INSTRUCTIONS};
+use crate::handle::Lua;
 use crate::sandbox::{Sandbox, astral_lua_sandbox_free, astral_lua_sandbox_new};
 
 struct Prepared(*mut Sandbox);
@@ -24,18 +26,26 @@ impl Drop for Prepared {
 
 static PREPARED: Mutex<BTreeMap<String, Prepared>> = Mutex::new(BTreeMap::new());
 
+/// The plugin a prepared state calls back into. Workers store the address and never follow it.
+struct Owner(*mut Plugin);
+
+unsafe impl Send for Owner {}
+unsafe impl Sync for Owner {}
+
 pub(crate) struct Job {
-    identifier: String,
+    owner: Owner,
+    identity: Identity,
     bytecode: Vec<u8>,
 }
 
-fn job(plugin: *mut Plugin) -> Option<Job> {
-    let plugin: &Plugin = unsafe { &*plugin };
+fn job(owner: *mut Plugin) -> Option<Job> {
+    let plugin: &Plugin = unsafe { &*owner };
     let compiled = plugin.signed && !plugin.package.main_bytecode.is_empty();
     let supported = plugin.package.min_api_version <= super::older::api_version();
 
     (compiled && supported).then(|| Job {
-        identifier: plugin.identifier().to_owned(),
+        owner: Owner(owner),
+        identity: Identity::of(plugin),
         bytecode: plugin.package.main_bytecode.clone(),
     })
 }
@@ -47,11 +57,24 @@ fn prepared(job: &Job) -> Option<Prepared> {
         SLICE_INSTRUCTIONS,
     ));
 
-    if unsafe { crate::sandbox::astral_lua_sandbox_state(sandbox.0) }.is_null() {
+    let state = unsafe { crate::sandbox::astral_lua_sandbox_state(sandbox.0) };
+
+    if state.is_null() {
         return None;
     }
 
-    let failed = unsafe { (*sandbox.0).load(&job.bytecode, job.identifier.as_bytes(), b"b\0") };
+    let lua = &mut unsafe { Lua::from_raw(state) };
+    install_api(lua, job.owner.0, &job.identity);
+    install_require(lua, job.owner.0);
+
+    let failed = unsafe {
+        let sandbox = &mut *sandbox.0;
+
+        sandbox
+            .load_trusted(prelude(), c"=astral")
+            .or_else(|| sandbox.call(0, 0))
+            .or_else(|| sandbox.load(&job.bytecode, job.identity.identifier.as_bytes(), b"b\0"))
+    };
 
     failed.is_none().then_some(sandbox)
 }
@@ -67,7 +90,7 @@ pub(crate) fn jobs(plugins: &[*mut Plugin]) -> Vec<Job> {
 pub(crate) fn prepare_all(jobs: &[Job]) {
     let workers = worker_count(jobs.len());
 
-    if workers < 2 {
+    if workers < 2 || super::provenance::is_on() {
         return;
     }
 
@@ -82,7 +105,7 @@ pub(crate) fn prepare_all(jobs: &[Job]) {
                     batch
                         .iter()
                         .filter_map(|job| {
-                            prepared(job).map(|sandbox| (job.identifier.clone(), sandbox))
+                            prepared(job).map(|sandbox| (job.identity.identifier.clone(), sandbox))
                         })
                         .collect::<Vec<_>>()
                 })

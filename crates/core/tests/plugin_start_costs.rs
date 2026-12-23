@@ -4,11 +4,12 @@ use std::time::Instant;
 use astral_core::lua::host as lua_host;
 use astral_core::support::enums::Event;
 
-use crate::support::developer_settings;
+use crate::support::{developer_settings, on, start_host};
 
 const EMPTY_RUNS: usize = 21;
 const SUBSCRIBER_CHECKS: usize = 200_000;
 const FRAME_RUNS: usize = 20_000;
+const LAUNCHES: usize = 6;
 
 fn copy_tree(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).expect("directory");
@@ -167,5 +168,52 @@ fn plugin_start_costs() {
     );
 
     lua_host::stop();
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+fn compile_mains(plugins: &Path) {
+    for entry in std::fs::read_dir(plugins).expect("plugins").flatten() {
+        let folder = entry.path();
+        let Ok(manifest) = std::fs::read_to_string(folder.join("manifest.toml")) else {
+            continue;
+        };
+        let table: toml::Table = manifest.parse().expect("manifest");
+        let identifier = table["id"].as_str().expect("id");
+        let source = std::fs::read(folder.join("main.lua")).unwrap_or_default();
+
+        if let Ok(bytecode) = astral_pluto::compile_optimized(&source, &format!("={identifier}")) {
+            std::fs::write(folder.join("main.luac"), bytecode).expect("bytecode");
+        }
+    }
+}
+
+#[test]
+#[ignore = "benchmark: cargo test --release -p astral-core --test core launch_costs -- --ignored --nocapture"]
+fn launch_costs() {
+    let root = std::env::temp_dir().join(format!("astral-launch-costs-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let plugins = root.join("plugins");
+    copy_tree(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/addons/plugins"),
+        &plugins,
+    );
+    compile_mains(&plugins);
+    on("verifySignature", |_| serde_json::json!(true));
+
+    let settings = developer_settings(&root);
+    let launches: Vec<u128> = (0..LAUNCHES)
+        .map(|_| {
+            let begun = Instant::now();
+            start_host(&root, settings, None);
+            let launch = begun.elapsed().as_micros();
+            lua_host::stop();
+            launch
+        })
+        .collect();
+    println!(
+        "launching with compiled plugins: {} us, then {:?} us in the same process",
+        launches[0],
+        &launches[1..]
+    );
     let _ = std::fs::remove_dir_all(&root);
 }

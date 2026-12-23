@@ -282,8 +282,25 @@ const PERMISSIONS: [(&str, i64); 14] = [
     ("MODERATE_MEMBERS", 1 << 40),
 ];
 
-fn push_languages(lua: &mut Lua) {
-    let languages = super::host().config.preferred_languages.clone();
+/// What a plugin's API tables hold about the plugin itself, copied out so that they can be
+/// built away from the host's lock.
+pub(crate) struct Identity {
+    pub identifier: String,
+    pub locale: String,
+    pub languages: Vec<String>,
+}
+
+impl Identity {
+    pub(crate) fn of(plugin: &Plugin) -> Self {
+        Self {
+            identifier: plugin.identifier().to_owned(),
+            locale: plugin.package.locale.clone(),
+            languages: super::host().config.preferred_languages.clone(),
+        }
+    }
+}
+
+fn push_languages(lua: &mut Lua, languages: &[String]) {
     lua.create_table(i32::try_from(languages.len()).unwrap_or(0), 0);
 
     for (position, language) in languages.iter().enumerate() {
@@ -292,12 +309,9 @@ fn push_languages(lua: &mut Lua) {
     }
 }
 
-pub(crate) fn install_api(plugin: *mut Plugin) {
-    let mut lua = unsafe { Lua::from_raw((*plugin).state()) };
-    let lua = &mut lua;
-    let identifier = unsafe { (*plugin).identifier().to_owned() };
-    let locale = unsafe { (*plugin).package.locale.clone() };
-
+/// Builds the `astral` table the prelude starts from. `plugin` is only stored for later calls,
+/// never read.
+pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identity) {
     lua.new_table();
     function(lua, plugin, "log", log);
     function(lua, plugin, "platform_supports", platform_supports);
@@ -306,7 +320,7 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
     function(lua, plugin, "closest", closest);
     function(lua, plugin, "lazy_all", lazy_all);
     function(lua, plugin, "register_lazy", register_lazy);
-    lua.push_str(&identifier);
+    lua.push_str(&identity.identifier);
     lua.set_field(-2, "id");
     lua.push_str(&crate::host::older::api_version().to_string());
     lua.set_field(-2, "api");
@@ -343,9 +357,9 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
     function(lua, plugin, "discord", translate_discord);
     function(lua, plugin, "number", i18n_number);
     function(lua, plugin, "date", i18n_date);
-    lua.push_str(&locale);
+    lua.push_str(&identity.locale);
     lua.set_field(-2, "locale");
-    push_languages(lua);
+    push_languages(lua, &identity.languages);
     lua.set_field(-2, "languages");
     lua.set_field(-2, "i18n");
     group(
@@ -827,8 +841,7 @@ fn install_regex(lua: &mut Lua, plugin: *mut Plugin) {
     lua.set_global(c"regex");
 }
 
-pub(crate) fn install_require(plugin: *mut Plugin) {
-    let mut lua = unsafe { Lua::from_raw((*plugin).state()) };
+pub(crate) fn install_require(lua: &mut Lua, plugin: *mut Plugin) {
     lua.new_table();
     lua.set_field(lua::REGISTRYINDEX, "astral.loaded");
     lua.push_host_function(plugin, require);

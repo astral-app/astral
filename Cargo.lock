@@ -316,6 +316,7 @@ dependencies = [
  "astral-graphics",
  "astral-lua",
  "astral-markdown",
+ "astral-pluto",
  "astral-search-rank",
  "astral-wire",
  "divan",
