@@ -35,10 +35,10 @@ fn hunted(source: &str) -> (Result<Option<String>, String>, Reached) {
     (answered, reached)
 }
 
-fn without_name(error: String) -> String {
+fn without_name(mut error: String) -> String {
+    error.truncate(error.find(" (").unwrap_or(error.len()));
+
     error
-        .split_once(" (")
-        .map_or(error.clone(), |(before, _)| before.to_owned())
 }
 
 #[test]

@@ -19,7 +19,9 @@ describe('hunt', () => {
 			tool<T>(_name: string, input: unknown): Promise<T> {
 				asked.push(input);
 
-				return Promise.resolve({ ...REPORT, trials: asked.length } as T);
+				const answer: HuntReport = { ...REPORT, trials: asked.length };
+
+				return Promise.resolve(answer as T);
 			},
 		};
 
