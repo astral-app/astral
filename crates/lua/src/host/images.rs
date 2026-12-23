@@ -49,8 +49,8 @@ fn urls_at(lua: &mut Lua, index: c_int, function: &str) -> Result<Vec<String>, S
     let discord_only = urls
         .iter()
         .all(|url| DISCORD_MEDIA_HOSTS.contains(&url_host(url).as_str()));
-    let reachable = lua.has_permission(Capability::Network)
-        || (discord_only && lua.has_permission(Capability::NetDiscord));
+    let reachable = (discord_only && lua.has_permission(Capability::NetDiscord))
+        || lua.require_permission(Capability::Network).is_ok();
 
     if !reachable {
         return Err(format!(

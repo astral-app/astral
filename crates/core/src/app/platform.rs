@@ -179,6 +179,14 @@ impl Method {
     }
 }
 
+const PROMPT_WAITS: usize = 10;
+
+fn prompt_can_wait() -> bool {
+    static WAITED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+    WAITED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < PROMPT_WAITS
+}
+
 struct Arguments<'a>(&'a Value);
 
 impl Arguments<'_> {
@@ -604,6 +612,10 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
 
             if super::open_plugin_sheet(sheet, arguments.at(1)) {
                 return flag(&host::Reply::Flag(true));
+            }
+
+            if crate::lua::host::permission_prompt::is_prompt(sheet) && prompt_can_wait() {
+                return flag(&host::Reply::Flag(false));
             }
 
             let spec = host::json_text(arguments.at(1));

@@ -2710,6 +2710,156 @@ fn revoked_permissions_take_effect_on_restart(work: &Path) {
     stop_host();
 }
 
+type Shared<T> = Arc<Mutex<T>>;
+type Sheets = Shared<Vec<(u64, Value)>>;
+
+fn eventually(what: &str, ready: impl Fn() -> bool) {
+    for _ in 0..300 {
+        if ready() {
+            return;
+        }
+
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+
+    panic!("{what}");
+}
+
+fn shown(sheets: &Sheets) -> u64 {
+    sheets.lock().unwrap().last().map_or(0, |(sheet, _)| *sheet)
+}
+
+fn asking_host(root: &Path) -> (Sheets, Shared<Vec<u64>>) {
+    let sheets: Sheets = Shared::default();
+    let sent: Shared<Vec<u64>> = Shared::default();
+    let opened = sheets.clone();
+    on("openSheet", move |arguments| {
+        opened.lock().unwrap().push((
+            arguments[0].as_u64().unwrap_or_default(),
+            arguments[1].clone(),
+        ));
+        json!(true)
+    });
+    on("closeSheet", |_| Value::Null);
+    let requests = sent.clone();
+    on("networkRequest", move |arguments| {
+        requests
+            .lock()
+            .unwrap()
+            .push(arguments[0].as_u64().unwrap_or_default());
+        Value::Null
+    });
+    support::start_asking_host(root, developer_settings(root));
+
+    (sheets, sent)
+}
+
+fn sensitive_permissions_ask_on_first_use(work: &Path) {
+    use astral_core::lua::host::{always_permissions, sheet_event};
+
+    let root = work.join("ask-host");
+    let id = "astral.ask";
+    plugin(
+        &root,
+        "ask",
+        &manifest(id, &["network", "discord.messages.send", "ui.dialogs"]),
+        "astral.state.answers = {}\nfn astral.state.go(path) return astral.net.request({ url = 'https://example.com/' .. path }, fn(r) table.insert(astral.state.answers, tostring(r.ok) .. ':' .. tostring(r.error)) end) end\nastral.messages.transform(fn(text) return text .. '!' end)\n",
+    );
+    let go = |path: &str| {
+        eval(
+            id,
+            &format!("return tostring(astral.state.go('{path}') > 0)"),
+        )
+    };
+    let answers = || eval(id, "return table.concat(astral.state.answers, ',')");
+    let transform = || events::transform_outgoing_message("1", "create", "hi");
+
+    let (sheets, sent) = asking_host(&root);
+    assert_eq!(go("a"), "true");
+    assert_eq!(go("b"), "true");
+    assert_eq!(transform(), None);
+    eventually("one sheet opens", || sheets.lock().unwrap().len() == 1);
+    assert!(sent.lock().unwrap().is_empty());
+    let undecided = astral_core::lua::host::permission_prompt::undecided_names;
+    let asked = undecided(unsafe { &*astral_core::lua::host::find(id).unwrap() });
+    assert_eq!(asked, ["discord.messages.send", "network"]);
+    eval(id, "astral.net.cancel(astral.state.go('c')) return ''");
+
+    sheet_event(shown(&sheets), "", "", true);
+    eventually("dismissing refuses", || {
+        answers() == "false:permission denied,false:permission denied"
+    });
+    assert_eq!(
+        eval(id, "return tostring(pcall(astral.state.go, 'd'))"),
+        "false"
+    );
+    assert_eq!(sheets.lock().unwrap().len(), 1);
+    stop_host();
+
+    let (sheets, sent) = asking_host(&root);
+    go("a");
+    eventually("asks again after a restart", || {
+        sheets.lock().unwrap().len() == 1
+    });
+    sheet_event(shown(&sheets), "permission.once", "", false);
+    eventually("once sends it", || sent.lock().unwrap().len() == 1);
+    go("b");
+    assert_eq!(sent.lock().unwrap().len(), 2);
+    assert_eq!(transform().as_deref(), Some("hi!"));
+    assert!(always_permissions(id).is_empty());
+    stop_host();
+
+    let (sheets, sent) = asking_host(&root);
+    go("a");
+    eventually("once does not persist", || {
+        sheets.lock().unwrap().len() == 1
+    });
+    sheet_event(shown(&sheets), "permission.always", "", false);
+    sheet_event(shown(&sheets), "", "", true);
+    eventually("always sends it", || sent.lock().unwrap().len() == 1);
+    stop_host();
+
+    let (sheets, sent) = asking_host(&root);
+    go("a");
+    assert_eq!(sent.lock().unwrap().len(), 1);
+    assert!(sheets.lock().unwrap().is_empty());
+    astral_core::lua::host::set_permission_always(id, "network", false);
+    go("b");
+    eventually("asks for what is left", || {
+        sheets.lock().unwrap().len() == 1
+    });
+    sheet_event(shown(&sheets), "permission.deny", "", false);
+    eventually("deny persists", || {
+        astral_core::lua::host::revoked_permissions(id) == ["network"]
+    });
+    assert_eq!(
+        eval(id, "return tostring(pcall(astral.state.go, 'c'))"),
+        "false"
+    );
+    stop_host();
+}
+
+fn one_answer_can_allow_every_plugin(work: &Path) {
+    let root = work.join("ask-all-host");
+
+    for name in ["first", "second", "third"] {
+        plugin(
+            &root,
+            name,
+            &manifest(&format!("astral.{name}"), &["network"]),
+            &format!("astral.net.request({{ url = 'https://example.com/{name}' }}, fn() end)\n"),
+        );
+    }
+
+    let (sheets, sent) = asking_host(&root);
+    eventually("one sheet opens", || sheets.lock().unwrap().len() == 1);
+    assert!(sent.lock().unwrap().is_empty());
+    lua_host::sheet_event(shown(&sheets), "permission.always_all", "", false);
+    eventually("every request is sent", || sent.lock().unwrap().len() == 3);
+    assert_eq!(sheets.lock().unwrap().len(), 1);
+    stop_host();
+}
+
 fn voice_tracks_states_and_speaking(work: &Path) {
     let root = work.join("voice-host");
     plugin(
@@ -5760,6 +5910,8 @@ fn lua_host_scenarios() {
     translations_resolve_signed_string_ids(&work);
     platform_names_the_running_platform(&work);
     revoked_permissions_take_effect_on_restart(&work);
+    sensitive_permissions_ask_on_first_use(&work);
+    one_answer_can_allow_every_plugin(&work);
     voice_tracks_states_and_speaking(&work);
     a_crash_turns_off_only_the_blamed_plugin(&work);
     plugin_scopes_limit_where_events_arrive(&work);

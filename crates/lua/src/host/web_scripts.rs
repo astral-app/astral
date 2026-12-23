@@ -55,8 +55,16 @@ pub fn running_document_script() -> String {
     let _held = super::lock();
     let scripts: Vec<WebScript> = super::plugins()
         .into_iter()
-        .filter(|plugin| unsafe { (**plugin).running() })
-        .flat_map(|plugin| unsafe { (*plugin).web_scripts.clone() })
+        .map(|plugin| unsafe { &*plugin })
+        .filter(|plugin| {
+            plugin.running()
+                && !plugin.web_scripts.is_empty()
+                && super::permission_prompt::allowed_or_ask(
+                    plugin,
+                    crate::plugins::capability::Capability::WebInject,
+                )
+        })
+        .flat_map(|plugin| plugin.web_scripts.clone())
         .collect();
 
     document_script(&scripts)

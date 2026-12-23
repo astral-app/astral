@@ -34,6 +34,7 @@ fn directory(lua: &Lua) -> String {
 }
 
 use crate::host::Platform;
+use crate::host::permission_prompt::{self, Decision};
 
 use crate::host::{platform, platform_flag};
 
@@ -41,7 +42,7 @@ pub unsafe fn has_permission(state: *mut LuaState, capability: Capability) -> bo
     let Some(plugin) = (unsafe { crate::host::plugin_of(state).as_mut() }) else {
         return false;
     };
-    let allowed = plugin.permissions.contains(&capability);
+    let allowed = permission_prompt::decide(plugin, capability) == Decision::Granted;
 
     if allowed {
         plugin.used_permissions.insert(capability);
@@ -50,23 +51,58 @@ pub unsafe fn has_permission(state: *mut LuaState, capability: Capability) -> bo
     allowed
 }
 
+pub unsafe fn require_declared(
+    state: *mut LuaState,
+    capability: Capability,
+) -> Result<Decision, String> {
+    let plugin = unsafe { crate::host::plugin_of(state).as_mut() };
+    let decision = plugin.as_deref().map_or(Decision::Denied, |plugin| {
+        permission_prompt::decide(plugin, capability)
+    });
+
+    if decision == Decision::Denied {
+        return Err(refusal(plugin.as_deref(), capability));
+    }
+
+    if let Some(plugin) = plugin {
+        plugin.used_permissions.insert(capability);
+    }
+
+    Ok(decision)
+}
+
+fn refusal(plugin: Option<&crate::host::Plugin>, capability: Capability) -> String {
+    let declared = plugin
+        .map(|plugin| plugin.package.permissions.as_slice())
+        .unwrap_or_default();
+
+    if declared.iter().any(|known| known == capability.value()) {
+        return format!("permission '{}' is turned off", capability.value());
+    }
+
+    format!(
+        "permission '{}' is not declared in manifest.toml{}",
+        capability.value(),
+        crate::host::suggestions::permission_hint(declared, capability)
+    )
+}
+
 pub unsafe fn require_permission(
     state: *mut LuaState,
     capability: Capability,
 ) -> Result<(), String> {
-    if unsafe { has_permission(state, capability) } {
-        Ok(())
-    } else {
-        let declared = unsafe { crate::host::plugin_of(state).as_ref() }
-            .map(|plugin| plugin.package.permissions.as_slice())
-            .unwrap_or_default();
-
-        Err(format!(
-            "permission '{}' is not declared in manifest.toml{}",
-            capability.value(),
-            crate::host::suggestions::permission_hint(declared, capability)
-        ))
+    if unsafe { require_declared(state, capability) }? == Decision::Granted {
+        return Ok(());
     }
+
+    if let Some(plugin) = unsafe { crate::host::plugin_of(state).as_ref() } {
+        permission_prompt::refuse_until_answered(plugin);
+    }
+
+    Err(format!(
+        "permission '{}' is waiting for an answer",
+        capability.value()
+    ))
 }
 
 pub unsafe fn require_internal(state: *mut LuaState, call: &str) -> Result<(), String> {

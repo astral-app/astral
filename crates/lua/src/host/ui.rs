@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use crate::api::{self as lua, LuaState, NOREF};
 
 use crate::host::api::Outcome;
+use crate::host::permission_prompt::Decision;
 use crate::host::rules::{PatchRule, TextRule};
 
 use crate::host::{
@@ -1296,8 +1297,8 @@ pub fn share_file(lua: &mut Lua) -> Outcome {
     }
 
     let discord_media = DISCORD_MEDIA_HOSTS.contains(&url_host(&url));
-    let reachable = lua.has_permission(Capability::Network)
-        || (discord_media && lua.has_permission(Capability::NetDiscord));
+    let reachable = (discord_media && lua.has_permission(Capability::NetDiscord))
+        || lua.require_permission(Capability::Network).is_ok();
 
     if !reachable {
         return Err("astral.ui.share_file: needs network, or net.discord for Discord media".into());
@@ -1335,8 +1336,8 @@ pub fn convert_image(lua: &mut Lua) -> Outcome {
     }
 
     let discord_media = DISCORD_MEDIA_HOSTS.contains(&url_host(&url));
-    let reachable = lua.has_permission(Capability::Network)
-        || (discord_media && lua.has_permission(Capability::NetDiscord));
+    let reachable = (discord_media && lua.has_permission(Capability::NetDiscord))
+        || lua.require_permission(Capability::Network).is_ok();
 
     if !reachable {
         return Err("astral.image.convert: needs network, or net.discord for Discord media".into());
@@ -1565,7 +1566,7 @@ pub fn web_inject(lua: &mut Lua) -> Outcome {
         MAX_HOSTS, MAX_SCRIPT_BYTES, MAX_SCRIPTS, WebScript, valid_host,
     };
 
-    lua.require_permission(Capability::WebInject)?;
+    lua.require_declared(Capability::WebInject)?;
     lua.check_type(1, lua::TTABLE)?;
     let options = lua.to_json(1, 0).unwrap_or(Value::Null);
     let hosts: Vec<String> = options
@@ -2212,7 +2213,7 @@ fn cancel_request(
     table: impl FnOnce(&mut Plugin) -> &mut std::collections::BTreeMap<u64, c_int>,
     cancel: fn(u64) -> host::platform_call::Call<'static>,
 ) -> Outcome {
-    lua.require_permission(permission)?;
+    lua.require_declared(permission)?;
     let value = lua.check_integer(1)?;
 
     if value <= 0 {
@@ -2226,6 +2227,11 @@ fn cancel_request(
     };
 
     lua.release(reference);
+
+    if host::permission_prompt::drop_held(request) {
+        return push_flag(lua, true);
+    }
+
     let call = cancel(request);
 
     if !matches!(call, host::platform_call::Call::CancelNetworkRequest { .. })
@@ -2436,7 +2442,7 @@ pub fn subscribe_event(lua: &mut Lua) -> Outcome {
         return Err(format!("astral.events.on: unsupported event '{name}'"));
     };
 
-    lua.require_permission(event_permission(event))?;
+    lua.require_declared(event_permission(event))?;
     lua.check_type(2, lua::TFUNCTION)?;
 
     if plugin.event_callbacks.len() >= 32 {
@@ -2505,7 +2511,7 @@ pub fn unsubscribe_event(lua: &mut Lua) -> Outcome {
         return push_flag(lua, false);
     };
 
-    lua.require_permission(event_permission(event))?;
+    lua.require_declared(event_permission(event))?;
 
     if let Some(callback) = me(lua).event_callbacks.remove(&subscription) {
         lua.release(callback.reference);
@@ -2522,9 +2528,20 @@ pub fn resend_gateway_presence(lua: &mut Lua) -> Outcome {
 }
 
 pub fn send_gateway_frame(lua: &mut Lua) -> Outcome {
-    lua.require_permission(Capability::GatewaySend)?;
+    let decision = lua.require_declared(Capability::GatewaySend)?;
     let op = lua.check_integer(1)?;
     let data = lua.to_json(2, 0).unwrap_or(Value::Null);
+
+    if decision == Decision::Ask {
+        let held = host::permission_prompt::hold(me(lua), 0, move |allowed| {
+            if allowed {
+                let _ = crate::host::outgoing::send(op, &data);
+            }
+        });
+
+        return push_flag(lua, held);
+    }
+
     let sent = crate::host::outgoing::send(op, &data)?;
 
     push_flag(lua, sent)
@@ -2750,7 +2767,7 @@ fn register_function(
     list: impl FnOnce(&mut Plugin) -> &mut Vec<c_int>,
 ) -> Outcome {
     if let Some(permission) = permission {
-        lua.require_permission(permission)?;
+        lua.require_declared(permission)?;
     }
 
     lua.check_type(1, lua::TFUNCTION)?;
@@ -3724,8 +3741,66 @@ fn network_call(
     }
 }
 
+fn send_network(method: host::platform_call::Method, request: u64, options: Value) -> bool {
+    let sent = match method {
+        host::platform_call::Method::NetworkRequest => host::shared_gets::start(request, &options),
+        _ => Some(options),
+    };
+
+    let failed = sent.is_some_and(|sent| {
+        matches!(
+            host::platform(network_call(method, request, &sent)),
+            Platform::Threw | Platform::Missing
+        )
+    });
+
+    if failed {
+        host::shared_gets::leave(request);
+    }
+
+    !failed
+}
+
+fn send_discord(request: u64, options: &Value) -> bool {
+    !matches!(
+        host::platform(host::platform_call::Call::DiscordRequest { request, options }),
+        Platform::Threw | Platform::Missing
+    )
+}
+
+fn hold_request(
+    lua: &mut Lua,
+    request: u64,
+    name: &str,
+    send: impl FnOnce() -> bool + Send + 'static,
+) -> Outcome {
+    let held = host::permission_prompt::hold(me(lua), request, move |allowed| {
+        let error = if !allowed {
+            "permission denied"
+        } else if !send() {
+            "could not start the request"
+        } else {
+            return;
+        };
+
+        host::complete_network_request(
+            request,
+            &json!({ "ok": false, "status": 0, "error": error }),
+        );
+    });
+
+    if !held {
+        abandon_request(|plugin| &mut plugin.network_requests, me(lua), lua, request);
+        return Err(format!("{name}: too many requests wait for a permission"));
+    }
+
+    lua.push_integer(request as i64);
+
+    Ok(1)
+}
+
 fn start_network(lua: &mut Lua, method: host::platform_call::Method, name: &str) -> Outcome {
-    lua.require_permission(Capability::Network)?;
+    let decision = lua.require_declared(Capability::Network)?;
 
     if !host::platform_has(method) {
         return Err("astral.net is unavailable on this client".into());
@@ -3746,18 +3821,13 @@ fn start_network(lua: &mut Lua, method: host::platform_call::Method, name: &str)
     resolve_form(me(lua).identifier(), &mut options).map_err(str::to_owned)?;
     let request = start_request(|plugin| &mut plugin.network_requests, me(lua), lua, 2);
 
-    let sent = match method {
-        host::platform_call::Method::NetworkRequest => host::shared_gets::start(request, &options),
-        _ => Some(options),
-    };
+    if decision == Decision::Ask {
+        return hold_request(lua, request, name, move || {
+            send_network(method, request, options)
+        });
+    }
 
-    if let Some(sent) = sent
-        && matches!(
-            host::platform(network_call(method, request, &sent)),
-            Platform::Threw | Platform::Missing
-        )
-    {
-        host::shared_gets::leave(request);
+    if !send_network(method, request, options) {
         abandon_request(|plugin| &mut plugin.network_requests, me(lua), lua, request);
         return Err(format!("{name}: could not start the request"));
     }
@@ -3966,7 +4036,7 @@ pub fn platform_supports(lua: &mut Lua) -> Outcome {
 }
 
 pub fn discord_request(lua: &mut Lua) -> Outcome {
-    lua.require_permission(Capability::DiscordApi)?;
+    let decision = lua.require_declared(Capability::DiscordApi)?;
 
     if !host::platform_has(crate::host::platform_call::Method::DiscordRequest) {
         return Err("astral.discord.request is unavailable on this client".into());
@@ -3983,13 +4053,13 @@ pub fn discord_request(lua: &mut Lua) -> Outcome {
 
     let request = start_request(|plugin| &mut plugin.network_requests, me(lua), lua, 2);
 
-    if matches!(
-        host::platform(crate::host::platform_call::Call::DiscordRequest {
-            request,
-            options: &options
-        }),
-        Platform::Threw | Platform::Missing
-    ) {
+    if decision == Decision::Ask {
+        return hold_request(lua, request, "astral.discord.request", move || {
+            send_discord(request, &options)
+        });
+    }
+
+    if !send_discord(request, &options) {
         abandon_request(|plugin| &mut plugin.network_requests, me(lua), lua, request);
         return Err("astral.discord.request: could not start the request".into());
     }

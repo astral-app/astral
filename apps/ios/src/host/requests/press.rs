@@ -371,6 +371,11 @@ fn activate(view: &AnyObject) -> bool {
         return true;
     }
 
+    if is_kind(view, class!(UIButton)) {
+        let _: () = unsafe { msg_send![view, sendActionsForControlEvents: TOUCH_UP_INSIDE] };
+        return true;
+    }
+
     let activated: bool = unsafe { msg_send![view, accessibilityActivate] };
 
     if activated || fire_tap_recognizer(view, true) {

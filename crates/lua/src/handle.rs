@@ -306,6 +306,13 @@ impl Lua {
         unsafe { host_api::require_permission(self.as_ptr(), capability) }
     }
 
+    pub fn require_declared(
+        &self,
+        capability: Capability,
+    ) -> Result<crate::host::permission_prompt::Decision, String> {
+        unsafe { host_api::require_declared(self.as_ptr(), capability) }
+    }
+
     pub fn require_internal(&self, call: &str) -> Result<(), String> {
         unsafe { host_api::require_internal(self.as_ptr(), call) }
     }
