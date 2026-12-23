@@ -246,7 +246,7 @@ fn compiler_runtime(clang: &Clang) -> Option<PathBuf> {
     path.is_file().then_some(path)
 }
 
-fn link(archive: &Path, runtime: Option<PathBuf>) {
+fn link_pluto(archive: &Path) {
     println!(
         "cargo:rustc-cdylib-link-arg=-Wl,-force_load,{}",
         text(archive)
@@ -256,6 +256,10 @@ fn link(archive: &Path, runtime: Option<PathBuf>) {
         "cargo:rustc-cdylib-link-arg=-Wl,-object_path_lto,{}",
         text(&lto_object)
     );
+    println!("cargo:rustc-link-lib=c++");
+}
+
+fn link(runtime: Option<PathBuf>) {
     println!("cargo:rustc-cdylib-link-arg=-Wl,-install_name,@rpath/astral.dylib");
 
     for framework in FRAMEWORKS {
@@ -267,7 +271,6 @@ fn link(archive: &Path, runtime: Option<PathBuf>) {
     }
 
     println!("cargo:rustc-link-lib=objc");
-    println!("cargo:rustc-link-lib=c++");
 
     if let Some(runtime) = runtime {
         println!("cargo:rustc-cdylib-link-arg={}", text(&runtime));
@@ -391,7 +394,12 @@ fn main() {
     }
 
     let output = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
-    let archive = compile_native(&output);
-    link(&archive, compiler_runtime(&clang()));
+    defines();
+
+    if env::var_os("CARGO_FEATURE_RUST_VM").is_none() {
+        link_pluto(&compile_native(&output));
+    }
+
+    link(compiler_runtime(&clang()));
     compile_swift(&output);
 }

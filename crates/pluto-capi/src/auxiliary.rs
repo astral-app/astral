@@ -4,7 +4,7 @@ use std::ffi::CStr;
 use astral_pluto_vm::Kind;
 use astral_pluto_vm::Value;
 
-use crate::stack::{c_closure, key, push_text, string_at};
+use crate::stack::{c_closure, push_text, string_at};
 use crate::state::{LuaState, state};
 use crate::{CFunction, Integer, REGISTRYINDEX};
 
@@ -130,18 +130,17 @@ pub unsafe extern "C" fn luaL_checklstring(
 pub unsafe extern "C" fn luaL_newmetatable(pointer: *mut LuaState, name: *const c_char) -> c_int {
     let lua = state(pointer);
     let registry = lua.registry.clone();
-    let existing = lua.vm().index(&registry, &key(name)).unwrap_or_default();
+    let name = lua.key(unsafe { CStr::from_ptr(name) });
+    let existing = lua.vm().index(&registry, &name).unwrap_or_default();
     if !existing.is_nil() {
         lua.push(existing);
         return 0;
     }
 
     let meta = lua.vm().new_table();
-    meta.borrow_mut().set_str("__name", key(name));
+    meta.borrow_mut().set_str("__name", name.clone());
     if let Some(table) = lua.registry_table() {
-        let _ = table
-            .borrow_mut()
-            .set(key(name), Value::Table(meta.clone()));
+        let _ = table.borrow_mut().set(name, Value::Table(meta.clone()));
     }
     lua.push(Value::Table(meta));
     1
@@ -160,7 +159,11 @@ pub unsafe extern "C" fn luaL_testudata(
     };
     let wanted = lua
         .registry_table()
-        .map(|table| table.borrow().get(&key(name)))
+        .map(|table| {
+            table
+                .borrow()
+                .get(&lua.key(unsafe { CStr::from_ptr(name) }))
+        })
         .unwrap_or_default();
     let meta = userdata.meta.borrow().clone();
     let matches = match (wanted.kind(), meta.as_ref()) {
@@ -196,7 +199,7 @@ pub unsafe extern "C" fn luaL_requiref(
 ) {
     let lua = state(pointer);
     let loaded = loaded_table(lua);
-    let module_name = key(name);
+    let module_name = lua.key(unsafe { CStr::from_ptr(name) });
     let Kind::Table(loaded_modules) = loaded.kind() else {
         return;
     };

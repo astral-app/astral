@@ -1,6 +1,7 @@
 use crate::value::Kind;
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
 use std::rc::{Rc, Weak};
 
 use crate::memory::Account;
@@ -11,6 +12,32 @@ use crate::vm::{Coroutine, Vm};
 
 const FIRST_THRESHOLD: usize = 4096;
 const GROWTH: usize = 2;
+const SWEEP_SHARE: usize = 2;
+const ADDRESS_MULTIPLIER: u64 = 0x9E37_79B9_7F4A_7C15;
+
+/// Addresses are already distinct, so one multiplication spreads them well enough.
+#[derive(Clone, Copy, Default)]
+struct AddressHasher(u64);
+
+impl Hasher for AddressHasher {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        for byte in bytes {
+            self.write_usize(usize::from(*byte));
+        }
+    }
+
+    fn write_usize(&mut self, address: usize) {
+        self.0 = (self.0 ^ address as u64)
+            .wrapping_mul(ADDRESS_MULTIPLIER)
+            .rotate_right(u32::BITS);
+    }
+}
+
+type AddressMap = HashMap<usize, usize, BuildHasherDefault<AddressHasher>>;
 
 #[derive(Default)]
 pub(crate) struct Heap {
@@ -19,6 +46,7 @@ pub(crate) struct Heap {
     cells: Vec<Weak<RefCell<Upvalue>>>,
     finalizable: Vec<TableRef>,
     allocated: usize,
+    live: usize,
     threshold: usize,
     pub(crate) due: bool,
     pub(crate) account: Account,
@@ -28,9 +56,23 @@ pub(crate) struct Heap {
 impl Heap {
     fn allocated(&mut self) {
         self.allocated += 1;
-        if self.allocated >= self.threshold.max(FIRST_THRESHOLD) || self.account.is_over() {
+        if self.allocated >= FIRST_THRESHOLD.max(self.live / SWEEP_SHARE) || self.account.is_over()
+        {
             self.due = true;
         }
+    }
+
+    /// Forgets the objects that reference counting already freed. Returns whether so many are left
+    /// that looking for unreachable cycles is worth it.
+    fn sweep(&mut self) -> bool {
+        self.due = false;
+        self.allocated = 0;
+        self.tables.retain(is_live);
+        self.closures.retain(is_live);
+        self.cells.retain(is_live);
+        self.live = self.tables.len() + self.closures.len() + self.cells.len();
+
+        self.live >= self.threshold.max(FIRST_THRESHOLD) || self.account.is_over()
     }
 
     pub(crate) fn track_table(&mut self, table: &TableRef) {
@@ -167,118 +209,141 @@ fn weakness(table: &Table) -> Weakness {
     }
 }
 
-struct Edges {
-    strong: Vec<usize>,
-    weak_keys: Vec<(usize, Option<usize>)>,
-    weak_values: Vec<usize>,
-    thread_ids: Vec<usize>,
+struct WeakKey {
+    owner: usize,
+    key: usize,
+    value: Option<usize>,
 }
 
-impl Edges {
-    fn new() -> Edges {
-        Edges {
-            strong: Vec::new(),
-            weak_keys: Vec::new(),
-            weak_values: Vec::new(),
-            thread_ids: Vec::new(),
-        }
-    }
-
-    fn counted(&self) -> impl Iterator<Item = usize> + '_ {
-        self.strong
-            .iter()
-            .copied()
-            .chain(self.weak_values.iter().copied())
-            .chain(self.weak_keys.iter().map(|(key, _)| *key))
-            .chain(self.weak_keys.iter().filter_map(|(_, value)| *value))
-    }
-}
-
-fn table_edges(table: &Table) -> Edges {
-    let mut edges = Edges::new();
-    let mode = weakness(table);
-
-    if let Some(meta) = &table.meta {
-        edges.strong.push(Rc::as_ptr(meta) as *const u8 as usize);
-    }
-
-    table.visit_slots(|key, value| {
-        let key = value_address(key);
-        let value = value_address(value);
-
-        match (mode.keys, mode.values) {
-            (false, false) => edges.strong.extend(key.into_iter().chain(value)),
-            (false, true) => {
-                edges.strong.extend(key);
-                edges.weak_values.extend(value);
-            }
-            (true, false) => match key {
-                Some(key) => edges.weak_keys.push((key, value)),
-                None => edges.strong.extend(value),
-            },
-            (true, true) => {
-                edges.weak_values.extend(key.into_iter().chain(value));
-            }
-        }
-    });
-
-    edges
-}
-
-fn object_edges(object: &Object) -> Option<Edges> {
-    let mut edges = Edges::new();
-
-    match object {
-        Object::Table(table) => return table.try_borrow().ok().map(|table| table_edges(&table)),
-        Object::Closure(closure) => edges.strong.extend(
-            closure
-                .upvalues
-                .iter()
-                .map(|cell| Rc::as_ptr(cell) as *const u8 as usize),
-        ),
-        Object::Cell(cell) => match &*cell.try_borrow().ok()? {
-            Upvalue::Closed(value) => edges.strong.extend(value_address(value)),
-            Upvalue::Open(thread, _) => edges.thread_ids.push(*thread),
-        },
-        Object::Thread(thread) => {
-            let thread = thread.try_borrow().ok()?;
-            let found = RefCell::new(Vec::new());
-            thread.visit_references(
-                &mut |value| found.borrow_mut().extend(value_address(value)),
-                &mut |closure| {
-                    found
-                        .borrow_mut()
-                        .push(Rc::as_ptr(closure) as *const u8 as usize)
-                },
-                &mut |cell| {
-                    found
-                        .borrow_mut()
-                        .push(Rc::as_ptr(cell) as *const u8 as usize)
-                },
-            );
-            edges.strong = found.into_inner();
-        }
-    }
-
-    Some(edges)
-}
-
+/// Every reference between tracked objects, as positions in `objects`.
 struct Graph {
     objects: Vec<Object>,
-    index: HashMap<usize, usize>,
-    edges: Vec<Edges>,
-    threads: HashMap<usize, usize>,
+    index: AddressMap,
+    strong: Vec<usize>,
+    strong_ends: Vec<usize>,
+    weak_values: Vec<(usize, usize)>,
+    weak_keys: Vec<WeakKey>,
+    open_cells: Vec<(usize, usize)>,
 }
 
 impl Graph {
     fn target(&self, address: usize) -> Option<usize> {
         self.index.get(&address).copied()
     }
+
+    fn strong_of(&self, position: usize) -> &[usize] {
+        let start = if position == 0 {
+            0
+        } else {
+            self.strong_ends[position - 1]
+        };
+        &self.strong[start..self.strong_ends[position]]
+    }
+
+    fn add_strong(&mut self, address: usize) {
+        self.strong.extend(self.target(address));
+    }
+
+    fn add_value(&mut self, value: &Value) {
+        if let Some(address) = value_address(value) {
+            self.add_strong(address);
+        }
+    }
+
+    fn add_weak_value(&mut self, owner: usize, value: &Value) {
+        let target = value_address(value).and_then(|address| self.target(address));
+        self.weak_values
+            .extend(target.map(|target| (owner, target)));
+    }
+
+    fn add_table(&mut self, owner: usize, table: &Table) {
+        let mode = weakness(table);
+
+        if let Some(meta) = &table.meta {
+            self.add_strong(Rc::as_ptr(meta) as *const u8 as usize);
+        }
+
+        table.visit_slots(|key, value| match (mode.keys, mode.values) {
+            (false, false) => {
+                self.add_value(key);
+                self.add_value(value);
+            }
+            (false, true) => {
+                self.add_value(key);
+                self.add_weak_value(owner, value);
+            }
+            (true, true) => {
+                self.add_weak_value(owner, key);
+                self.add_weak_value(owner, value);
+            }
+            (true, false) => match value_address(key).and_then(|address| self.target(address)) {
+                Some(key) => {
+                    let value = value_address(value).and_then(|address| self.target(address));
+                    self.weak_keys.push(WeakKey { owner, key, value });
+                }
+                None => self.add_value(value),
+            },
+        });
+    }
+
+    fn add_object(&mut self, position: usize) -> Option<()> {
+        match self.objects[position].clone() {
+            Object::Table(table) => self.add_table(position, &*table.try_borrow().ok()?),
+            Object::Closure(closure) => {
+                for cell in &closure.upvalues {
+                    self.add_strong(Rc::as_ptr(cell) as *const u8 as usize);
+                }
+            }
+            Object::Cell(cell) => {
+                if let Upvalue::Closed(value) = &*cell.try_borrow().ok()? {
+                    self.add_value(value);
+                }
+            }
+            Object::Thread(thread) => {
+                let thread = thread.try_borrow().ok()?;
+                let found = RefCell::new(Vec::new());
+                thread.visit_references(
+                    &mut |value| found.borrow_mut().extend(value_address(value)),
+                    &mut |closure| {
+                        found
+                            .borrow_mut()
+                            .push(Rc::as_ptr(closure) as *const u8 as usize);
+                    },
+                    &mut |cell| {
+                        found
+                            .borrow_mut()
+                            .push(Rc::as_ptr(cell) as *const u8 as usize);
+                    },
+                );
+                for address in found.into_inner() {
+                    self.add_strong(address);
+                }
+            }
+        }
+
+        self.strong_ends.push(self.strong.len());
+        Some(())
+    }
 }
 
-fn prune<T: ?Sized>(list: &mut Vec<Weak<T>>) -> Vec<Rc<T>> {
-    list.retain(|weak| weak.strong_count() > 0);
-    list.iter().filter_map(Weak::upgrade).collect()
+/// The coroutine an open variable still lives in, by its position.
+fn open_thread(object: &Object, threads: &HashMap<usize, usize>) -> Option<usize> {
+    let Object::Cell(cell) = object else {
+        return None;
+    };
+
+    match &*cell.try_borrow().ok()? {
+        Upvalue::Open(thread, _) => threads.get(thread).copied(),
+        Upvalue::Closed(_) => None,
+    }
+}
+
+fn is_live<T>(weak: &Weak<T>) -> bool {
+    weak.strong_count() > 0
+}
+
+fn upgraded<T>(list: &[Weak<T>]) -> impl Iterator<Item = Rc<T>> + '_ {
+    list.iter().filter_map(Weak::upgrade)
 }
 
 impl Vm {
@@ -319,14 +384,10 @@ impl Vm {
     }
 
     fn heap_graph(&mut self) -> Option<Graph> {
-        let mut objects: Vec<Object> = Vec::new();
-        objects.extend(prune(&mut self.heap.tables).into_iter().map(Object::Table));
-        objects.extend(
-            prune(&mut self.heap.closures)
-                .into_iter()
-                .map(Object::Closure),
-        );
-        objects.extend(prune(&mut self.heap.cells).into_iter().map(Object::Cell));
+        let mut objects = Vec::with_capacity(self.heap.live);
+        objects.extend(upgraded(&self.heap.tables).map(Object::Table));
+        objects.extend(upgraded(&self.heap.closures).map(Object::Closure));
+        objects.extend(upgraded(&self.heap.cells).map(Object::Cell));
         let mut threads = HashMap::new();
         for (id, weak) in self.threads.iter().enumerate() {
             if let Some(thread) = weak.upgrade()
@@ -337,22 +398,34 @@ impl Vm {
             }
         }
 
-        let index: HashMap<usize, usize> = objects
+        let index = objects
             .iter()
             .enumerate()
             .map(|(position, object)| (object.address(), position))
             .collect();
-        let edges = objects
-            .iter()
-            .map(object_edges)
-            .collect::<Option<Vec<_>>>()?;
-
-        Some(Graph {
+        let count = objects.len();
+        let mut graph = Graph {
             objects,
             index,
-            edges,
-            threads,
-        })
+            strong: Vec::with_capacity(count),
+            strong_ends: Vec::with_capacity(count),
+            weak_values: Vec::new(),
+            weak_keys: Vec::new(),
+            open_cells: Vec::new(),
+        };
+
+        for position in 0..count {
+            graph.add_object(position)?;
+        }
+
+        graph.open_cells = graph
+            .objects
+            .iter()
+            .enumerate()
+            .filter_map(|(position, object)| Some((position, open_thread(object, &threads)?)))
+            .collect();
+
+        Some(graph)
     }
 
     pub fn collect_garbage(&mut self) -> usize {
@@ -361,6 +434,10 @@ impl Vm {
     }
 
     pub(crate) fn collect_at_allocation(&mut self) -> usize {
+        if !self.heap.sweep() {
+            return 0;
+        }
+
         self.clear_dead_stack(false);
         let cleared = self.collect();
 
@@ -376,9 +453,14 @@ impl Vm {
         self.collect();
     }
 
+    pub(crate) fn collect_when_due(&mut self) {
+        if self.heap.due && self.heap.sweep() {
+            self.collect();
+        }
+    }
+
     fn collect(&mut self) -> usize {
-        self.heap.due = false;
-        self.heap.allocated = 0;
+        self.heap.sweep();
         let Some(graph) = self.heap_graph() else {
             return 0;
         };
@@ -401,7 +483,7 @@ impl Vm {
             .iter()
             .filter_map(|table| graph.target(Rc::as_ptr(table) as *const u8 as usize))
             .collect();
-        mark_from(&graph, &mut marked, resurrected, true);
+        mark_resurrected(&graph, &mut marked, resurrected);
 
         clear_weak_entries(&graph, &marked);
         let cleared = clear_garbage(&graph, &marked);
@@ -439,11 +521,16 @@ impl Vm {
             }
         }
 
-        for edges in &graph.edges {
-            for address in edges.counted() {
-                if let Some(target) = graph.target(address) {
-                    references[target] -= 1;
-                }
+        for target in &graph.strong {
+            references[*target] -= 1;
+        }
+        for (_, target) in &graph.weak_values {
+            references[*target] -= 1;
+        }
+        for weak in &graph.weak_keys {
+            references[weak.key] -= 1;
+            if let Some(value) = weak.value {
+                references[value] -= 1;
             }
         }
 
@@ -455,12 +542,25 @@ impl Vm {
         let roots = (0..graph.objects.len())
             .filter(|position| references[*position] > 0)
             .collect();
-        mark_from(graph, &mut marked, roots, false);
+        mark_from(graph, &mut marked, roots, |_| false);
         Some(marked)
     }
 }
 
-fn mark_from(graph: &Graph, marked: &mut [bool], roots: Vec<usize>, through_weak: bool) {
+/// Keeps finalized tables and everything they lead to, weak references included.
+fn mark_resurrected(graph: &Graph, marked: &mut [bool], roots: Vec<usize>) {
+    if !roots.is_empty() {
+        let reached = marked.to_vec();
+        mark_from(graph, marked, roots, |owner| !reached[owner]);
+    }
+}
+
+fn mark_from(
+    graph: &Graph,
+    marked: &mut [bool],
+    roots: Vec<usize>,
+    through_weak: impl Fn(usize) -> bool,
+) {
     let mut queue = roots;
 
     loop {
@@ -469,40 +569,40 @@ fn mark_from(graph: &Graph, marked: &mut [bool], roots: Vec<usize>, through_weak
                 continue;
             }
 
-            let edges = &graph.edges[position];
-            let mut push = |address: usize| {
-                if let Some(target) = graph.target(address)
-                    && !marked[target]
-                {
-                    queue.push(target);
-                }
-            };
-            edges.strong.iter().copied().for_each(&mut push);
-            if through_weak {
-                edges.counted().for_each(&mut push);
+            queue.extend(
+                graph
+                    .strong_of(position)
+                    .iter()
+                    .copied()
+                    .filter(|target| !marked[*target]),
+            );
+        }
+
+        let mut follow = |owner: usize, target: usize| {
+            if marked[owner] && !marked[target] {
+                queue.push(target);
             }
-            for thread in &edges.thread_ids {
-                if let Some(target) = graph.threads.get(thread)
-                    && !marked[*target]
-                {
-                    queue.push(*target);
-                }
+        };
+
+        for (cell, thread) in &graph.open_cells {
+            follow(*cell, *thread);
+        }
+
+        for (owner, target) in &graph.weak_values {
+            if through_weak(*owner) {
+                follow(*owner, *target);
             }
         }
 
-        for (position, edges) in graph.edges.iter().enumerate() {
-            if !marked[position] {
-                continue;
+        for weak in &graph.weak_keys {
+            let through = through_weak(weak.owner);
+            if through {
+                follow(weak.owner, weak.key);
             }
-            for (key, value) in &edges.weak_keys {
-                let key_alive = graph.target(*key).is_none_or(|target| marked[target]);
-                if let Some(value) = value
-                    && key_alive
-                    && let Some(target) = graph.target(*value)
-                    && !marked[target]
-                {
-                    queue.push(target);
-                }
+            if let Some(value) = weak.value
+                && (through || marked[weak.key])
+            {
+                follow(weak.owner, value);
             }
         }
 

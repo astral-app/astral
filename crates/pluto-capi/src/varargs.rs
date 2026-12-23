@@ -76,7 +76,12 @@ pub unsafe extern "C" fn luaL_error(
 ) -> c_int {
     let template = unsafe { CStr::from_ptr(template) }.to_bytes();
     let message = format(template, &mut Arguments { at: arguments });
-    raise_message(state(pointer), &message)
+    let lua = state(pointer);
+    let message = match lua.vm().where_at(1) {
+        Some(position) => [position.as_bytes(), b" ", &message].concat(),
+        None => message,
+    };
+    raise_message(lua, &message)
 }
 
 #[unsafe(no_mangle)]

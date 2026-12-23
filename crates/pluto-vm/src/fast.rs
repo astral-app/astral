@@ -76,6 +76,7 @@ macro_rules! next {
 }
 
 const CALL_COST: i64 = 8;
+const QUICK_CALL_COST: i64 = 1;
 
 macro_rules! jump {
     ($vm:expr, $ctx:expr, $regs:expr, $code:expr, $consts:expr, $pc:expr, $target:expr) => {{
@@ -1618,7 +1619,7 @@ fn op_call_quick(
     let Pins {
         regs, code, consts, ..
     } = ctx.enter(vm, ctx.closure.get(), ctx.base.get());
-    if spent(vm, CALL_COST) {
+    if spent(vm, QUICK_CALL_COST) {
         return pc + 1;
     }
     next!(vm, ctx, regs, code, consts, pc + 1)

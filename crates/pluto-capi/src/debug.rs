@@ -123,8 +123,8 @@ unsafe fn run_hook(pointer: *mut LuaState, hook: Hook, event: HookEvent) -> Resu
         }
     }
     record.i_ci = level_pointer(0);
-    state(pointer).pending = None;
     let lua = state(pointer);
+    let raised_before = lua.pending.take();
     let base = lua.stack.len();
     lua.frames.push(crate::state::Frame {
         base,
@@ -136,7 +136,8 @@ unsafe fn run_hook(pointer: *mut LuaState, hook: Hook, event: HookEvent) -> Resu
     lua.frames.pop();
     lua.stack.truncate(base);
     let preempting = core::mem::take(&mut lua.preempting);
-    match lua.pending.take() {
+    let raised = core::mem::replace(&mut lua.pending, raised_before);
+    match raised {
         Some(error) => Err(Error::Runtime(error)),
         None if preempting => Err(lua.vm().preempt()),
         None => Ok(()),

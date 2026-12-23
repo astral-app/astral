@@ -31,7 +31,7 @@ mod wasm;
 
 pub use dump::dump;
 pub use load::{Interner, Proto, load};
-pub use table::Table;
+pub use table::{Table, hash_bytes};
 pub use text::Str;
 pub use value::{Closure, Held, Kind, TableRef, Userdata, Value, float_to_int, parse_number};
 pub use vm::{Error, FrameInfo, HookEvent, HookFn, HookMask, Vm, chunk_id, display};

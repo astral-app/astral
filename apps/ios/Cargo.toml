@@ -8,6 +8,9 @@ publish = false
 name = "astral_ios"
 crate-type = ["cdylib"]
 
+[features]
+rust-vm = ["astral-core/rust-vm"]
+
 [target.'cfg(target_os = "ios")'.dependencies]
 toml = "1.2"
 swift-bridge = "0.1.59"

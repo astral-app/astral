@@ -1356,10 +1356,15 @@ impl Vm {
             let handler = match current.kind() {
                 Kind::Table(table) => {
                     let mut table = table.borrow_mut();
-                    let existing = table.get(&key);
+
+                    if self.raw_settable(&table) {
+                        return table.set(key, value).map_err(Error::message);
+                    }
 
                     let handler = match &table.meta {
-                        Some(meta) if existing.is_nil() => meta.borrow().get_str("__newindex"),
+                        Some(meta) if table.get(&key).is_nil() => {
+                            meta.borrow().get_str("__newindex")
+                        }
                         _ => Value::Nil,
                     };
 

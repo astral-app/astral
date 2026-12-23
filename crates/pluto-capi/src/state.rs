@@ -2,6 +2,7 @@ use astral_pluto_vm::Kind;
 use astral_pluto_vm::Str;
 use core::ffi::{c_char, c_int, c_void};
 use std::cell::RefCell;
+use std::ffi::CStr;
 use std::rc::Rc;
 
 use astral_pluto_vm::{Error, TableRef, Value, Vm};
@@ -9,6 +10,8 @@ use astral_pluto_vm::{Error, TableRef, Value, Vm};
 use crate::{Alloc, REGISTRYINDEX, RIDX_GLOBALS, RIDX_MAINTHREAD};
 
 const FIRST_REFERENCE: c_int = 3;
+const RECENT_STRINGS: usize = 256;
+const LONGEST_RECENT: usize = 40;
 
 pub type Upvalues = Rc<RefCell<Vec<Value>>>;
 
@@ -35,6 +38,7 @@ pub struct LuaState {
     pub allocate: Alloc,
     pub user: *mut c_void,
     name: Option<Str>,
+    recent: Box<[Option<Str>; RECENT_STRINGS]>,
     free_references: Vec<c_int>,
     next_reference: c_int,
 }
@@ -79,6 +83,7 @@ impl LuaState {
             allocate: allocate.unwrap_or(refuse_allocation),
             user,
             name: None,
+            recent: Box::new([const { None }; RECENT_STRINGS]),
             free_references: Vec::new(),
             next_reference: FIRST_REFERENCE,
         };
@@ -110,6 +115,7 @@ impl LuaState {
             let lua = &mut (*allocation).state;
             lua.stack.clear();
             lua.registry = Value::Nil;
+            lua.recent.fill(None);
             lua.vm().close();
             drop(Box::from_raw(lua.vm));
             drop(Box::from_raw(allocation));
@@ -239,6 +245,29 @@ impl LuaState {
     /// Holds the last function name that was looked up, so its pointer stays valid.
     pub fn keep_name(&mut self, name: Str) -> *const c_char {
         c_string(self.name.insert(name))
+    }
+
+    /// A string with these bytes, shared with the last one made from them when it is short.
+    pub fn text(&mut self, bytes: &[u8]) -> Str {
+        if bytes.len() > LONGEST_RECENT {
+            return Str::from(bytes);
+        }
+
+        let place = astral_pluto_vm::hash_bytes(bytes) as usize % RECENT_STRINGS;
+
+        if let Some(known) = &self.recent[place]
+            && known[..] == *bytes
+        {
+            return known.clone();
+        }
+
+        let text = Str::from(bytes);
+        self.recent[place] = Some(text.clone());
+        text
+    }
+
+    pub fn key(&mut self, name: &CStr) -> Value {
+        Value::Str(self.text(name.to_bytes()))
     }
 
     pub fn reference(&mut self) -> c_int {

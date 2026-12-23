@@ -37,10 +37,6 @@ pub fn type_code(value: &Value) -> c_int {
     }
 }
 
-pub fn key(name: *const c_char) -> Value {
-    Value::bytes(unsafe { CStr::from_ptr(name) }.to_bytes())
-}
-
 fn bytes_from<'a>(text: *const c_char, length: usize) -> &'a [u8] {
     if text.is_null() || length == 0 {
         &[]
@@ -57,6 +53,7 @@ pub unsafe fn call_c(
     arguments: Vec<Value>,
 ) -> Result<Vec<Value>, Error> {
     let lua = state(pointer);
+    let raised_before = lua.pending.take();
     let base = lua.stack.len();
     lua.frames.push(Frame {
         base,
@@ -76,6 +73,7 @@ pub unsafe fn call_c(
         }
     };
     lua.stack.truncate(base);
+    lua.pending = raised_before;
     outcome
 }
 
@@ -170,7 +168,7 @@ pub fn string_at(lua: &mut LuaState, index: c_int, length: *mut usize) -> *const
 }
 
 pub fn push_text(lua: &mut LuaState, bytes: &[u8]) -> *const c_char {
-    let text: Str = Str::from(bytes);
+    let text = lua.text(bytes);
     let pointer = crate::state::c_string(&text);
     lua.vm().adopt(bytes.len());
     lua.push(Value::Str(text));
@@ -497,6 +495,27 @@ fn assign(lua: &mut LuaState, object: &Value, key: Value, value: Value) {
     }
 }
 
+/// # Safety
+///
+/// `pointer` must be a live state with a value at `index`.
+pub unsafe fn get_field(pointer: *mut LuaState, index: c_int, name: &str) -> c_int {
+    let lua = state(pointer);
+    let object = lua.get(index);
+    let key = Value::Str(lua.text(name.as_bytes()));
+    index_value(lua, &object, &key)
+}
+
+/// # Safety
+///
+/// `pointer` must be a live state with a value on top and another at `index`.
+pub unsafe fn set_field(pointer: *mut LuaState, index: c_int, name: &str) {
+    let lua = state(pointer);
+    let object = lua.get(index);
+    let value = lua.pop();
+    let key = Value::Str(lua.text(name.as_bytes()));
+    assign(lua, &object, key, value);
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn lua_getfield(
     pointer: *mut LuaState,
@@ -505,7 +524,8 @@ pub unsafe extern "C" fn lua_getfield(
 ) -> c_int {
     let lua = state(pointer);
     let object = lua.get(index);
-    index_value(lua, &object, &key(name))
+    let key = lua.key(unsafe { CStr::from_ptr(name) });
+    index_value(lua, &object, &key)
 }
 
 #[unsafe(no_mangle)]
@@ -513,7 +533,8 @@ pub unsafe extern "C" fn lua_setfield(pointer: *mut LuaState, index: c_int, name
     let lua = state(pointer);
     let object = lua.get(index);
     let value = lua.pop();
-    assign(lua, &object, key(name), value);
+    let key = lua.key(unsafe { CStr::from_ptr(name) });
+    assign(lua, &object, key, value);
 }
 
 #[unsafe(no_mangle)]
@@ -537,7 +558,8 @@ pub unsafe extern "C" fn lua_settable(pointer: *mut LuaState, index: c_int) {
 pub unsafe extern "C" fn lua_getglobal(pointer: *mut LuaState, name: *const c_char) -> c_int {
     let lua = state(pointer);
     let globals = Value::Table(lua.vm().globals.clone());
-    index_value(lua, &globals, &key(name))
+    let key = lua.key(unsafe { CStr::from_ptr(name) });
+    index_value(lua, &globals, &key)
 }
 
 #[unsafe(no_mangle)]
@@ -545,7 +567,8 @@ pub unsafe extern "C" fn lua_setglobal(pointer: *mut LuaState, name: *const c_ch
     let lua = state(pointer);
     let globals = Value::Table(lua.vm().globals.clone());
     let value = lua.pop();
-    assign(lua, &globals, key(name), value);
+    let key = lua.key(unsafe { CStr::from_ptr(name) });
+    assign(lua, &globals, key, value);
 }
 
 fn raw_get(object: &Value, key: &Value) -> Value {

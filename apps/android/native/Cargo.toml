@@ -9,6 +9,9 @@ name = "astral"
 path = "src/lib.rs"
 crate-type = ["cdylib"]
 
+[features]
+rust-vm = ["astral-core/rust-vm"]
+
 [dependencies]
 serde_json = "1"
 toml = "1.2"
