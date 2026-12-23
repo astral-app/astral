@@ -166,12 +166,13 @@ pub fn string_at(lua: &mut LuaState, index: c_int, length: *mut usize) -> *const
     if !length.is_null() {
         unsafe { *length = text.len() };
     }
-    lua.c_string(&text)
+    crate::state::c_string(&text)
 }
 
 pub fn push_text(lua: &mut LuaState, bytes: &[u8]) -> *const c_char {
     let text: Str = Str::from(bytes);
-    let pointer = lua.c_string(&text);
+    let pointer = crate::state::c_string(&text);
+    lua.vm().adopt(bytes.len());
     lua.push(Value::Str(text));
     pointer
 }
@@ -650,7 +651,7 @@ pub unsafe extern "C" fn lua_setmetatable(pointer: *mut LuaState, index: c_int) 
     };
     match object.kind() {
         Kind::Table(table) => lua.vm().set_metatable(&table, meta),
-        Kind::Userdata(userdata) => *userdata.meta.borrow_mut() = meta,
+        Kind::Userdata(userdata) => lua.vm().set_userdata_metatable(&userdata, meta),
         _ => {}
     }
     1
@@ -734,6 +735,24 @@ pub unsafe fn mark_task(pointer: *mut LuaState, index: c_int) {
     let lua = state(pointer);
     let coroutine = lua.get(index);
     lua.vm().mark_task(&coroutine);
+}
+
+/// # Safety
+///
+/// `pointer` must be a live state.
+pub unsafe fn set_memory_limit(pointer: *mut LuaState, bytes: usize) {
+    state(pointer).vm().set_memory_limit(bytes);
+}
+
+/// # Safety
+///
+/// `pointer` must be a live state or null.
+pub unsafe fn memory(pointer: *mut LuaState) -> usize {
+    if pointer.is_null() {
+        return 0;
+    }
+
+    state(pointer).vm().memory()
 }
 
 /// # Safety

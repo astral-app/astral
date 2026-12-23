@@ -3,8 +3,10 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 
+use crate::memory::Account;
 use crate::table::Table;
-use crate::value::{Closure, TableRef, Upvalue, Value};
+use crate::text::Str;
+use crate::value::{Closure, Graveyard, TableRef, Upvalue, Userdata, Value};
 use crate::vm::{Coroutine, Vm};
 
 const FIRST_THRESHOLD: usize = 4096;
@@ -19,12 +21,14 @@ pub(crate) struct Heap {
     allocated: usize,
     threshold: usize,
     pub(crate) due: bool,
+    pub(crate) account: Account,
+    graveyard: Graveyard,
 }
 
 impl Heap {
     fn allocated(&mut self) {
         self.allocated += 1;
-        if self.allocated >= self.threshold.max(FIRST_THRESHOLD) {
+        if self.allocated >= self.threshold.max(FIRST_THRESHOLD) || self.account.is_over() {
             self.due = true;
         }
     }
@@ -54,8 +58,8 @@ impl Heap {
         }
     }
 
-    pub(crate) fn tracked(&self) -> usize {
-        self.tables.len() + self.closures.len() + self.cells.len()
+    pub(crate) fn new_objects(&self) -> usize {
+        self.allocated
     }
 }
 
@@ -77,6 +81,39 @@ impl Object {
         }
     }
 
+    fn bytes(&self) -> usize {
+        match self {
+            Object::Table(table) => {
+                let Ok(table) = table.try_borrow() else {
+                    return 0;
+                };
+                let mut bytes = table.bytes();
+                table.visit_slots(|key, value| {
+                    bytes += value_bytes(key) + value_bytes(value) - 2 * size_of::<Value>();
+                });
+                bytes
+            }
+            Object::Closure(closure) => {
+                size_of::<Closure>() + closure.upvalues.len() * size_of::<usize>()
+            }
+            Object::Cell(cell) => match cell.try_borrow().as_deref() {
+                Ok(Upvalue::Closed(value)) => size_of::<Upvalue>() + value_bytes(value),
+                _ => size_of::<Upvalue>(),
+            },
+            Object::Thread(thread) => {
+                let mut bytes = size_of::<Coroutine>();
+                if let Ok(thread) = thread.try_borrow() {
+                    thread.visit_references(
+                        &mut |value| bytes += value_bytes(value),
+                        &mut |_| (),
+                        &mut |_| (),
+                    );
+                }
+                bytes
+            }
+        }
+    }
+
     fn strong(&self) -> usize {
         match self {
             Object::Table(table) => Rc::strong_count(table),
@@ -85,6 +122,16 @@ impl Object {
             Object::Thread(thread) => Rc::strong_count(thread),
         }
     }
+}
+
+/// Splits the size of a shared string or userdata between everything that points to it.
+fn value_bytes(value: &Value) -> usize {
+    size_of::<Value>()
+        + match value.kind() {
+            Kind::Str(text) => text.len() / Str::strong_count(&text),
+            Kind::Userdata(userdata) => userdata.size() / Rc::strong_count(&userdata),
+            _ => 0,
+        }
 }
 
 fn value_address(value: &Value) -> Option<usize> {
@@ -235,6 +282,42 @@ fn prune<T: ?Sized>(list: &mut Vec<Weak<T>>) -> Vec<Rc<T>> {
 }
 
 impl Vm {
+    pub fn set_userdata_metatable(&mut self, userdata: &Userdata, meta: Option<TableRef>) {
+        let finalized = meta
+            .as_ref()
+            .is_some_and(|meta| !meta.borrow().get_str("__gc").is_nil());
+        *userdata.meta.borrow_mut() = meta;
+        userdata.finalize_into(finalized.then(|| self.heap.graveyard.clone()));
+    }
+
+    /// Calls `__gc` for userdata that nothing points to any more.
+    #[inline(always)]
+    pub fn finalize_userdata(&mut self) {
+        if !self.heap.graveyard.borrow().is_empty() {
+            self.empty_graveyard();
+        }
+    }
+
+    #[cold]
+    fn empty_graveyard(&mut self) {
+        let buried = std::mem::take(&mut *self.heap.graveyard.borrow_mut());
+
+        for value in buried {
+            self.finalize(value);
+        }
+    }
+
+    fn finalize(&mut self, value: Value) {
+        let handler = self
+            .metatable(&value)
+            .map(|meta| meta.borrow().get_str("__gc"))
+            .unwrap_or_default();
+
+        if matches!(handler.kind(), Kind::Lua(_) | Kind::Native(_)) {
+            let _ = self.call(handler, vec![value]);
+        }
+    }
+
     fn heap_graph(&mut self) -> Option<Graph> {
         let mut objects: Vec<Object> = Vec::new();
         objects.extend(prune(&mut self.heap.tables).into_iter().map(Object::Table));
@@ -273,17 +356,29 @@ impl Vm {
     }
 
     pub fn collect_garbage(&mut self) -> usize {
-        self.collect(true)
+        self.clear_dead_stack(true);
+        self.collect()
     }
 
     pub(crate) fn collect_at_allocation(&mut self) -> usize {
-        self.collect(false)
+        self.clear_dead_stack(false);
+        let cleared = self.collect();
+
+        if self.heap.account.is_over() {
+            self.fuel = 0;
+        }
+
+        cleared
     }
 
-    fn collect(&mut self, inside_native_call: bool) -> usize {
+    /// Collects at any point, so everything up to the top of the stack counts as used.
+    pub(crate) fn collect_under_pressure(&mut self) {
+        self.collect();
+    }
+
+    fn collect(&mut self) -> usize {
         self.heap.due = false;
         self.heap.allocated = 0;
-        self.clear_dead_stack(inside_native_call);
         let Some(graph) = self.heap_graph() else {
             return 0;
         };
@@ -311,21 +406,23 @@ impl Vm {
         clear_weak_entries(&graph, &marked);
         let cleared = clear_garbage(&graph, &marked);
         let live = marked.iter().filter(|flag| **flag).count();
+        let held = graph
+            .objects
+            .iter()
+            .zip(&marked)
+            .filter(|(_, marked)| **marked)
+            .map(|(object, _)| object.bytes())
+            .sum::<usize>();
         drop(graph);
+        let stacked: usize = self.stack.iter().map(value_bytes).sum();
+        self.heap.account.measured(held + stacked);
         self.heap.threshold = live.saturating_mul(GROWTH);
 
         for table in finalize {
-            let handler = table
-                .borrow()
-                .meta
-                .as_ref()
-                .map(|meta| meta.borrow().get_str("__gc"))
-                .unwrap_or_default();
-            if matches!(handler.kind(), Kind::Lua(_) | Kind::Native(_)) {
-                let _ = self.call(handler, vec![Value::Table(table)]);
-            }
+            self.finalize(Value::Table(table));
         }
 
+        self.finalize_userdata();
         cleared
     }
 

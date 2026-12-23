@@ -12,6 +12,9 @@ const NOREF: c_int = -2;
 const REFNIL: c_int = -1;
 const LOADED: &str = "_LOADED";
 const GCCOLLECT: c_int = 2;
+const GCCOUNT: c_int = 3;
+const GCCOUNTB: c_int = 4;
+const KIBIBYTE: usize = 1024;
 const GCSTEP: c_int = 5;
 const EMPTY: &CStr = c"";
 
@@ -231,6 +234,8 @@ pub fn collect(lua: &mut LuaState, what: c_int) -> c_int {
             lua.vm().collect_garbage();
             0
         }
+        GCCOUNT => (lua.vm().memory() / KIBIBYTE) as c_int,
+        GCCOUNTB => (lua.vm().memory() % KIBIBYTE) as c_int,
         _ => 0,
     }
 }

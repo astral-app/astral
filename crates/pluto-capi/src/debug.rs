@@ -77,7 +77,7 @@ fn fill_lua_record(lua: &mut LuaState, record: &mut DebugRecord, level: usize) -
     let Some(info) = lua.vm().frame_info(level) else {
         return false;
     };
-    record.source = lua.c_string(&info.source);
+    record.source = crate::state::c_string(&info.source);
     record.srclen = info.source.len();
     record.short_src = short_source(&info.source);
     record.what = if info.is_main { c"main" } else { c"Lua" }.as_ptr();
@@ -90,11 +90,11 @@ fn fill_lua_record(lua: &mut LuaState, record: &mut DebugRecord, level: usize) -
     true
 }
 
-fn fill_function_record(lua: &mut LuaState, record: &mut DebugRecord, function: &Value) {
+fn fill_function_record(record: &mut DebugRecord, function: &Value) {
     match function.kind() {
         Kind::Lua(closure) => {
             let proto = &closure.proto;
-            record.source = lua.c_string(&proto.source);
+            record.source = crate::state::c_string(&proto.source);
             record.srclen = proto.source.len();
             record.short_src = short_source(&proto.source);
             record.what = if proto.line_defined == 0 {
@@ -216,7 +216,7 @@ pub unsafe extern "C" fn lua_getinfo(
 
     let function = if options.first() == Some(&b'>') {
         let function = lua.pop();
-        fill_function_record(lua, record, &function);
+        fill_function_record(record, &function);
         function
     } else if record.i_ci as usize == C_LEVEL {
         fill_c_record(record);
@@ -227,6 +227,12 @@ pub unsafe extern "C" fn lua_getinfo(
         };
         if !fill_lua_record(lua, record, level) {
             return 0;
+        }
+        if options.contains(&b'n')
+            && let Some((name, kind)) = lua.vm().frame_name(level)
+        {
+            record.name = lua.keep_name(name);
+            record.namewhat = kind.as_ptr();
         }
         lua.vm().frame_function(level).unwrap_or_default()
     };
@@ -258,7 +264,7 @@ pub unsafe extern "C" fn lua_getlocal(
     }
     match lua.vm().frame_local(level, number) {
         Some((name, value)) => {
-            let name = lua.c_string(&name);
+            let name = crate::state::c_string(&name);
             lua.push(value);
             name
         }
@@ -283,7 +289,7 @@ pub unsafe extern "C" fn lua_getupvalue(
     else {
         return core::ptr::null();
     };
-    let name = lua.c_string(&name);
+    let name = crate::state::c_string(&name);
     lua.push(value);
     name
 }
@@ -305,5 +311,5 @@ pub unsafe extern "C" fn lua_setupvalue(
     };
     let value = lua.pop();
     lua.vm().set_upvalue(&closure, number, value);
-    lua.c_string(&name)
+    crate::state::c_string(&name)
 }

@@ -7,6 +7,13 @@ pub(crate) struct PackedArray {
     values: Vec<Value>,
 }
 
+impl Drop for PackedArray {
+    #[inline(always)]
+    fn drop(&mut self) {
+        crate::memory::shrank(self.bytes());
+    }
+}
+
 #[inline(always)]
 fn borrowed(value: &Value) -> ManuallyDrop<Value> {
     ManuallyDrop::new(unsafe { Value::from_bits(value.bits()) })
@@ -23,9 +30,14 @@ impl PackedArray {
     pub(crate) const VALUES_OFFSET: usize = std::mem::offset_of!(PackedArray, values);
 
     pub(crate) fn with_capacity(capacity: usize) -> Self {
-        PackedArray {
-            values: Vec::with_capacity(capacity),
-        }
+        let values = Vec::with_capacity(capacity);
+        crate::memory::grew(capacity * size_of::<Value>());
+        PackedArray { values }
+    }
+
+    #[inline(always)]
+    pub(crate) fn bytes(&self) -> usize {
+        self.values.capacity() * size_of::<Value>()
     }
 
     #[inline(always)]
@@ -74,9 +86,19 @@ impl PackedArray {
         std::mem::replace(&mut self.values[position], value)
     }
 
+    #[cold]
+    fn grow(&mut self) {
+        let before = self.values.capacity();
+        self.values.reserve(before.max(4));
+        crate::memory::resized(
+            before * size_of::<Value>(),
+            self.values.capacity() * size_of::<Value>(),
+        );
+    }
+
     pub(crate) fn push(&mut self, value: Value) {
         if self.values.len() == self.values.capacity() {
-            self.values.reserve((self.values.capacity()).max(4));
+            self.grow();
         }
         self.values.push(value);
     }

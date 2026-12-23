@@ -99,6 +99,7 @@ fn getinfo(vm: &mut Vm, arguments: Vec<Value>) -> Results {
     }
 
     let subject = argument(&arguments, 0);
+    let mut name = None;
     let (info, function) = match subject.kind() {
         Kind::Lua(closure) => (Some(describe_closure(&closure)), subject),
         Kind::Native(_) => (None, subject),
@@ -107,7 +108,10 @@ fn getinfo(vm: &mut Vm, arguments: Vec<Value>) -> Results {
             match usize::try_from(level) {
                 Ok(0) => (None, Value::native("getinfo", getinfo)),
                 Ok(level) => match vm.frame_info(level - 1) {
-                    Some(info) => (Some(info), vm.frame_function(level - 1).unwrap_or_default()),
+                    Some(info) => {
+                        name = vm.frame_name(level - 1);
+                        (Some(info), vm.frame_function(level - 1).unwrap_or_default())
+                    }
                     None => return Ok(vec![Value::Nil]),
                 },
                 Err(_) => return Ok(vec![Value::Nil]),
@@ -116,6 +120,14 @@ fn getinfo(vm: &mut Vm, arguments: Vec<Value>) -> Results {
     };
     let record = vm.new_table();
     fill(&record, &options, info.as_ref());
+
+    if options.contains(&b'n')
+        && let Some((name, kind)) = name
+    {
+        let mut record = record.borrow_mut();
+        record.set_str("name", Value::Str(name));
+        record.set_str("namewhat", Value::str(&kind.to_string_lossy()));
+    }
 
     if options.contains(&b'L') {
         let lines = active_lines(vm, &function)?;

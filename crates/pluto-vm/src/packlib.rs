@@ -217,7 +217,7 @@ fn read_int(bytes: &[u8], signed: bool, little: bool) -> Result<i64, Error> {
     Ok(value as i64)
 }
 
-fn pack(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+fn pack(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let template = check_bytes(&arguments, 0, "pack")?;
     let mut format = format_of(&template);
     let mut out = Vec::new();
@@ -276,6 +276,7 @@ fn pack(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
                         "string longer than given size",
                     ));
                 }
+                vm.reserve(size)?;
                 out.extend_from_slice(&text);
                 out.extend(std::iter::repeat_n(0, size - text.len()));
                 next_argument += 1;

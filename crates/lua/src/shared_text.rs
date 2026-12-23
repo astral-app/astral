@@ -1,7 +1,9 @@
+#[cfg(not(feature = "rust-vm"))]
 use core::ffi::c_void;
 use std::sync::Arc;
 
 use super::api::{self as lua, LuaState};
+#[cfg(not(feature = "rust-vm"))]
 use super::sandbox::{Sandbox, charge_external, refund_external};
 
 const SHORT_STRING_LIMIT: usize = 40;
@@ -30,11 +32,18 @@ impl SharedText {
     }
 }
 
+#[cfg(not(feature = "rust-vm"))]
 struct External {
     bytes: Arc<Vec<u8>>,
     sandbox: *mut Sandbox,
 }
 
+#[cfg(feature = "rust-vm")]
+unsafe fn push_external(state: *mut LuaState, terminated: Arc<Vec<u8>>) {
+    unsafe { lua::push_bytes(state, &terminated[..terminated.len() - 1]) };
+}
+
+#[cfg(not(feature = "rust-vm"))]
 unsafe fn push_external(state: *mut LuaState, terminated: Arc<Vec<u8>>) {
     let length = terminated.len() - 1;
 
@@ -78,6 +87,7 @@ pub unsafe fn push_owned(state: *mut LuaState, mut bytes: Vec<u8>) {
     unsafe { push_external(state, Arc::new(bytes)) }
 }
 
+#[cfg(not(feature = "rust-vm"))]
 unsafe extern "C" fn release(
     owner: *mut c_void,
     _contents: *mut c_void,

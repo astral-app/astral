@@ -26,7 +26,8 @@ fn long_text_is_shared_by_every_state_until_they_close() {
         assert_eq!(read_top(state), content.as_bytes());
     }
 
-    assert_eq!(shared.holders(), 4);
+    let copies = cfg!(feature = "rust-vm");
+    assert_eq!(shared.holders(), if copies { 1 } else { 4 });
 
     for sandbox in sandboxes {
         unsafe { astral_lua_sandbox_free(sandbox) };

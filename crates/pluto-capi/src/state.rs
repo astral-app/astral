@@ -2,7 +2,6 @@ use astral_pluto_vm::Kind;
 use astral_pluto_vm::Str;
 use core::ffi::{c_char, c_int, c_void};
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 use astral_pluto_vm::{Error, TableRef, Value, Vm};
@@ -10,10 +9,8 @@ use astral_pluto_vm::{Error, TableRef, Value, Vm};
 use crate::{Alloc, REGISTRYINDEX, RIDX_GLOBALS, RIDX_MAINTHREAD};
 
 const FIRST_REFERENCE: c_int = 3;
-const MIN_STRING_SWEEP: usize = 256;
 
 pub type Upvalues = Rc<RefCell<Vec<Value>>>;
-type TerminatedCopy = (Str, Box<[u8]>);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum FrameKind {
@@ -37,8 +34,7 @@ pub struct LuaState {
     pub preempting: bool,
     pub allocate: Alloc,
     pub user: *mut c_void,
-    strings: HashMap<usize, TerminatedCopy>,
-    sweep_at: usize,
+    name: Option<Str>,
     free_references: Vec<c_int>,
     next_reference: c_int,
 }
@@ -82,8 +78,7 @@ impl LuaState {
             preempting: false,
             allocate: allocate.unwrap_or(refuse_allocation),
             user,
-            strings: HashMap::new(),
-            sweep_at: MIN_STRING_SWEEP,
+            name: None,
             free_references: Vec::new(),
             next_reference: FIRST_REFERENCE,
         };
@@ -111,8 +106,14 @@ impl LuaState {
                 .sub(core::mem::offset_of!(Allocation, state))
                 .cast::<Allocation>()
         };
-        let allocation = unsafe { Box::from_raw(allocation) };
-        drop(unsafe { Box::from_raw(allocation.state.vm) });
+        unsafe {
+            let lua = &mut (*allocation).state;
+            lua.stack.clear();
+            lua.registry = Value::Nil;
+            lua.vm().close();
+            drop(Box::from_raw(lua.vm));
+            drop(Box::from_raw(allocation));
+        }
     }
 
     #[allow(clippy::mut_from_ref)]
@@ -235,26 +236,9 @@ impl LuaState {
         }
     }
 
-    pub fn c_string(&mut self, text: &Str) -> *const c_char {
-        let key = text.as_ptr() as usize;
-
-        if let Some((_, terminated)) = self.strings.get(&key) {
-            return terminated.as_ptr().cast();
-        }
-
-        if self.strings.len() >= self.sweep_at {
-            self.strings
-                .retain(|_, (owner, _)| Str::strong_count(owner) > 1);
-            self.sweep_at = (self.strings.len() * 2).max(MIN_STRING_SWEEP);
-        }
-
-        let mut terminated = Vec::with_capacity(text.len() + 1);
-        terminated.extend_from_slice(text);
-        terminated.push(0);
-        let terminated = terminated.into_boxed_slice();
-        let pointer = terminated.as_ptr().cast();
-        self.strings.insert(key, (text.clone(), terminated));
-        pointer
+    /// Holds the last function name that was looked up, so its pointer stays valid.
+    pub fn keep_name(&mut self, name: Str) -> *const c_char {
+        c_string(self.name.insert(name))
     }
 
     pub fn reference(&mut self) -> c_int {
@@ -274,4 +258,13 @@ impl LuaState {
 
 pub fn state<'a>(pointer: *mut LuaState) -> &'a mut LuaState {
     unsafe { &mut *pointer }
+}
+
+/// Valid for as long as something in the VM holds `text`.
+pub fn c_string(text: &Str) -> *const c_char {
+    if text.is_empty() {
+        return c"".as_ptr();
+    }
+
+    Str::as_ptr(text).cast()
 }

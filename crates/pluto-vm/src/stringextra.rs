@@ -154,7 +154,7 @@ fn truncate(_: &mut Vm, arguments: Vec<Value>) -> Results {
     Ok(vec![Value::bytes(&kept)])
 }
 
-fn replace(_: &mut Vm, arguments: Vec<Value>) -> Results {
+fn replace(vm: &mut Vm, arguments: Vec<Value>) -> Results {
     let text = check_bytes(&arguments, 0, "replace")?;
     let original = check_bytes(&arguments, 1, "replace")?;
     let replacement = check_bytes(&arguments, 2, "replace")?;
@@ -183,6 +183,7 @@ fn replace(_: &mut Vm, arguments: Vec<Value>) -> Results {
     {
         out.extend_from_slice(&text[start..at]);
         out.extend_from_slice(&replacement);
+        vm.reserve(out.len())?;
         start = at + original.len();
         replaced += 1;
     }
