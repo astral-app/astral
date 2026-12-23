@@ -1,4 +1,5 @@
-//! Tells a bug hunt which way every condition in a plugin went, and what it compared.
+//! Tells the studio which way every condition in a plugin went, and what it compared: a bug hunt
+//! once for each way, and a question about one handler in the order it happened.
 
 use core::ffi::{CStr, c_int};
 use std::collections::{BTreeMap, BTreeSet};
@@ -9,6 +10,8 @@ use astral_lint::syntax::concrete::{Node, parse};
 use serde::Serialize;
 
 use crate::api::{self as lua, LuaState};
+use crate::callbacks;
+use crate::debugger::{defined_at, described};
 use crate::handle::Lua;
 use crate::origins::Insertion;
 
@@ -16,7 +19,12 @@ const BRANCH: &str = "__astral_branch";
 const BRANCH_GLOBAL: &CStr = c"__astral_branch";
 const SEEN: &str = "__astral_seen";
 const SEEN_GLOBAL: &CStr = c"__astral_seen";
+const ENTERED: &str = "__astral_entered";
+const ENTERED_GLOBAL: &CStr = c"__astral_entered";
+const HANDED: &str = "__astral_handed";
+const HANDED_GLOBAL: &CStr = c"__astral_handed";
 const LONGEST_TEXT: usize = 256;
+const LONGEST_TRAIL: usize = 1 << 16;
 const MOST_PAIRS: usize = 32;
 const COMPARISONS: [&str; 7] = ["==", "~=", "!=", "<", "<=", ">", ">="];
 const SEARCHES: [&str; 5] = ["find", "match", "gmatch", "startswith", "contains"];
@@ -38,21 +46,63 @@ pub enum BranchKind {
     Ternary,
     Comparison,
     Search,
+    Function,
+    Return,
+    Callback,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Site {
     pub chunk: String,
+    pub at: usize,
     pub line: usize,
     pub kind: BranchKind,
     pub text: String,
+    /// The function this is written in, which is a site itself. Only known while following.
+    pub function: Option<usize>,
+    /// The condition around this and the way it has to go to get here. Only known while following.
+    pub guard: Option<(usize, bool)>,
 }
 
 impl Site {
     /// Whether this site chooses between two ways, rather than only comparing values.
     pub fn is_branch(&self) -> bool {
-        !matches!(self.kind, BranchKind::Comparison | BranchKind::Search)
+        !matches!(
+            self.kind,
+            BranchKind::Comparison
+                | BranchKind::Search
+                | BranchKind::Function
+                | BranchKind::Return
+                | BranchKind::Callback
+        )
     }
+}
+
+/// One thing a followed plugin did, by the number of the [`Site`] where it did it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Passed {
+    Entered(usize),
+    Returned(usize),
+    Went(usize, bool),
+    Compared(usize, String, String),
+}
+
+/// A callback a plugin gave to an API, and what it had registered just before.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Handed {
+    pub site: usize,
+    pub chunk: String,
+    pub line: usize,
+    pub patches: usize,
+    pub inserts: usize,
+    pub last_event: u64,
+}
+
+#[derive(Default)]
+struct Follow {
+    trail: Vec<Passed>,
+    left: BTreeMap<usize, String>,
+    handed: Vec<Handed>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -96,9 +146,11 @@ struct Hunt {
     left: BTreeMap<usize, Operand>,
     pairs: BTreeMap<usize, BTreeSet<(Operand, Operand)>>,
     fresh: Reached,
+    follow: Option<Follow>,
 }
 
 static HUNTING: AtomicBool = AtomicBool::new(false);
+static FOLLOWING: AtomicBool = AtomicBool::new(false);
 static HUNT: Mutex<Option<Hunt>> = Mutex::new(None);
 
 fn hunt() -> MutexGuard<'static, Option<Hunt>> {
@@ -112,7 +164,42 @@ pub fn hunting() -> bool {
 /// Marks the branches of every plugin loaded from now on, or stops and forgets what was seen.
 pub fn set_hunting(on: bool) {
     *hunt() = on.then(Hunt::default);
+    FOLLOWING.store(false, Ordering::Relaxed);
     HUNTING.store(on, Ordering::Relaxed);
+}
+
+/// Marks every plugin loaded from now on so that [`trail`] tells what it did, in order.
+pub fn set_following(on: bool) {
+    *hunt() = on.then(|| Hunt {
+        follow: Some(Follow::default()),
+        ..Hunt::default()
+    });
+    FOLLOWING.store(on, Ordering::Relaxed);
+    HUNTING.store(on, Ordering::Relaxed);
+}
+
+/// What followed plugins did since the last call.
+pub fn trail() -> Vec<Passed> {
+    hunt()
+        .as_mut()
+        .and_then(|hunt| hunt.follow.as_mut())
+        .map_or_else(Vec::new, |follow| core::mem::take(&mut follow.trail))
+}
+
+/// The callbacks followed plugins gave to an API so far.
+pub fn handed() -> Vec<Handed> {
+    hunt()
+        .as_ref()
+        .and_then(|hunt| hunt.follow.as_ref())
+        .map_or_else(Vec::new, |follow| follow.handed.clone())
+}
+
+fn pass(hunt: &mut Hunt, passed: Passed) {
+    if let Some(follow) = &mut hunt.follow
+        && follow.trail.len() < LONGEST_TRAIL
+    {
+        follow.trail.push(passed);
+    }
 }
 
 pub fn sites() -> Vec<Site> {
@@ -134,6 +221,9 @@ struct Marker<'a> {
     first: usize,
     sites: Vec<Site>,
     insertions: Vec<Insertion>,
+    follows: bool,
+    function: Option<usize>,
+    guard: Option<(usize, bool)>,
 }
 
 impl Marker<'_> {
@@ -141,11 +231,14 @@ impl Marker<'_> {
         let text = &self.source[node.start_byte()..node.end_byte()];
         self.sites.push(Site {
             chunk: self.chunk.to_owned(),
+            at: node.start_byte(),
             line: self
                 .line_starts
                 .partition_point(|start| *start <= node.start_byte()),
             kind,
             text: clipped(text).to_owned(),
+            function: self.function,
+            guard: self.guard,
         });
 
         self.first + self.sites.len() - 1
@@ -162,12 +255,55 @@ impl Marker<'_> {
         });
     }
 
-    fn branch(&mut self, condition: Option<Node>, kind: BranchKind) {
-        let Some(condition) = condition.filter(wrappable) else {
-            return;
-        };
+    fn branch(&mut self, condition: Option<Node>, kind: BranchKind) -> Option<usize> {
+        let condition = condition.filter(wrappable)?;
         let id = self.site(condition, kind);
         self.wrap(condition, format!("{BRANCH}({id},"));
+
+        Some(id)
+    }
+
+    fn insert(&mut self, at: usize, text: String) {
+        self.insertions.push(Insertion { at, text });
+    }
+
+    fn enter(&mut self, node: Node) {
+        let id = self.site(node, BranchKind::Function);
+        self.function = Some(id);
+        self.guard = None;
+
+        if node.kind() == "lambda_expression" {
+            if let Some(body) = node.child_by_field_name("body") {
+                self.insert(body.start_byte(), format!("({ENTERED}({id}) or ("));
+                self.insert(body.end_byte(), "))".to_owned());
+            }
+
+            return;
+        }
+
+        let start = if node.kind() == "chunk" {
+            Some(0)
+        } else {
+            node.child_by_field_name("body")
+                .or_else(|| node.children().last())
+                .map(|body| body.start_byte())
+        };
+
+        if let Some(at) = start {
+            self.insert(at, format!("{ENTERED}({id});"));
+        }
+    }
+
+    fn leave(&mut self, node: Node) {
+        let id = self.site(node, BranchKind::Return);
+        self.insert(node.start_byte(), format!("{ENTERED}({id});"));
+    }
+
+    fn hand_over(&mut self, node: Node) {
+        for argument in callbacks::given(self.source, &node) {
+            let id = self.site(argument, BranchKind::Callback);
+            self.wrap(argument, format!("{HANDED}({id},"));
+        }
     }
 
     fn compared(&mut self, whole: Node, left: Node, right: Node, kind: BranchKind) {
@@ -190,8 +326,12 @@ impl Marker<'_> {
         };
 
         match self.source[left.end_byte()..right.start_byte()].trim() {
-            "and" => self.branch(Some(left), BranchKind::And),
-            "or" => self.branch(Some(left), BranchKind::Or),
+            "and" => {
+                self.branch(Some(left), BranchKind::And);
+            }
+            "or" => {
+                self.branch(Some(left), BranchKind::Or);
+            }
             operator if COMPARISONS.contains(&operator) => {
                 self.compared(node, left, right, BranchKind::Comparison);
             }
@@ -220,23 +360,50 @@ impl Marker<'_> {
     }
 
     fn visit(&mut self, node: Node) {
+        let around = (self.function, self.guard);
         let condition = node.child_by_field_name("condition");
+        let mut chosen = None;
 
         match node.kind() {
-            "if_statement" | "elseif_statement" => self.branch(condition, BranchKind::If),
-            "while_statement" => self.branch(condition, BranchKind::While),
-            "repeat_statement" => self.branch(condition, BranchKind::Repeat),
-            "ternary_expression" => self.branch(condition, BranchKind::Ternary),
+            "if_statement" | "elseif_statement" => {
+                chosen = self.branch(condition, BranchKind::If);
+            }
+            "while_statement" => chosen = self.branch(condition, BranchKind::While),
+            "repeat_statement" => {
+                self.branch(condition, BranchKind::Repeat);
+            }
+            "ternary_expression" => {
+                self.branch(condition, BranchKind::Ternary);
+            }
             "binary_expression" => self.operator(node),
+            "return_statement" if self.follows => self.leave(node),
+            "chunk" | "function_declaration" | "function_definition" | "lambda_expression"
+                if self.follows =>
+            {
+                self.enter(node);
+            }
             "function_call" => {
+                if self.follows {
+                    self.hand_over(node);
+                }
+
                 self.call(node);
             }
             _ => {}
         }
 
+        let inside = self.guard;
+
         for child in node.children() {
+            self.guard = match (chosen, child.field_name()) {
+                (Some(id), Some("consequence" | "body")) => Some((id, true)),
+                (Some(id), Some("alternative")) => Some((id, false)),
+                _ => inside,
+            };
             self.visit(child);
         }
+
+        (self.function, self.guard) = around;
     }
 }
 
@@ -275,6 +442,9 @@ pub(crate) fn insertions(chunk: &str, source: &str) -> Vec<Insertion> {
         first: known.unwrap_or(hunt.sites.len()),
         sites: Vec::new(),
         insertions: Vec::new(),
+        follows: hunt.follow.is_some(),
+        function: None,
+        guard: None,
     };
     marker.visit(tree.root_node());
 
@@ -315,6 +485,8 @@ unsafe extern "C" fn branch(state: *mut LuaState) -> c_int {
         if *runs == 1 {
             hunt.fresh.sides.push((id, side));
         }
+
+        pass(hunt, Passed::Went(id, side));
     }
 
     1
@@ -326,8 +498,19 @@ unsafe extern "C" fn seen(state: *mut LuaState) -> c_int {
     let id = lua.to_integer(1) as usize;
     let is_right = lua.to_integer(2) == 1;
     let value = operand(&mut lua, 3);
+    let shown = FOLLOWING
+        .load(Ordering::Relaxed)
+        .then(|| described(&mut lua, 3));
 
     if let Some(hunt) = hunt().as_mut() {
+        if let (Some(follow), Some(shown)) = (&mut hunt.follow, shown) {
+            if !is_right {
+                follow.left.insert(id, shown);
+            } else if let Some(left) = follow.left.remove(&id) {
+                pass(hunt, Passed::Compared(id, left, shown));
+            }
+        }
+
         if is_right {
             if let (Some(left), Some(right)) = (hunt.left.remove(&id), value) {
                 let pairs = hunt.pairs.entry(id).or_default();
@@ -346,8 +529,67 @@ unsafe extern "C" fn seen(state: *mut LuaState) -> c_int {
     1
 }
 
+unsafe extern "C" fn entered(state: *mut LuaState) -> c_int {
+    let lua = unsafe { Lua::from_raw(state) };
+    let id = lua.to_integer(1) as usize;
+
+    if let Some(hunt) = hunt().as_mut() {
+        let returns = hunt
+            .sites
+            .get(id)
+            .is_some_and(|site| site.kind == BranchKind::Return);
+        pass(
+            hunt,
+            if returns {
+                Passed::Returned(id)
+            } else {
+                Passed::Entered(id)
+            },
+        );
+    }
+
+    0
+}
+
+unsafe extern "C" fn hand(state: *mut LuaState) -> c_int {
+    let mut lua = unsafe { Lua::from_raw(state) };
+    lua.set_top(2);
+    let site = lua.to_integer(1) as usize;
+    let registered = lua.plugin().map_or((0, 0, 0), |plugin| {
+        (
+            plugin.node_patches.len(),
+            plugin.node_inserts.len(),
+            plugin
+                .event_callbacks
+                .last_key_value()
+                .map_or(0, |(id, _)| *id),
+        )
+    });
+
+    if let Some((chunk, line)) = defined_at(&mut lua, 2)
+        && let Some(follow) = hunt().as_mut().and_then(|hunt| hunt.follow.as_mut())
+        && follow.handed.len() < LONGEST_TRAIL
+    {
+        let (patches, inserts, last_event) = registered;
+        follow.handed.push(Handed {
+            site,
+            chunk,
+            line,
+            patches,
+            inserts,
+            last_event,
+        });
+    }
+
+    1
+}
+
 /// Lets marked source run in this state.
 pub fn install(lua: &mut Lua) {
+    lua.push_function(entered);
+    lua.set_global(ENTERED_GLOBAL);
+    lua.push_function(hand);
+    lua.set_global(HANDED_GLOBAL);
     lua.push_function(branch);
     lua.set_global(BRANCH_GLOBAL);
     lua.push_function(seen);

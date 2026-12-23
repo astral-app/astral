@@ -702,6 +702,28 @@ fn describe(lua: &mut Lua, index: c_int) -> (String, &'static str) {
     }
 }
 
+/// A value as the debugger shows it, on one line.
+pub(crate) fn described(lua: &mut Lua, index: c_int) -> String {
+    describe(lua, index).0
+}
+
+/// The chunk and line where the Lua function at `index` was written.
+pub(crate) fn defined_at(lua: &mut Lua, index: c_int) -> Option<(String, usize)> {
+    if !lua.is_function(index) {
+        return None;
+    }
+
+    let mut record = unsafe { DebugRecord::empty() };
+    lua.push_value(index);
+    let known = unsafe { lua::lua_getinfo(lua.as_ptr(), c">S".as_ptr(), record.raw()) != 0 };
+    let line = usize::try_from(record.linedefined).ok()?;
+
+    known
+        .then(|| chunk_of(&record))
+        .flatten()
+        .map(|chunk| (chunk, line))
+}
+
 fn variable(lua: &mut Lua, shared: &mut Shared, name: &str, holder: Option<Holder>) -> Value {
     let (value, kind) = describe(lua, -1);
 

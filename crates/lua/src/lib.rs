@@ -10,6 +10,7 @@ use astral_wire as wire;
 pub mod api;
 pub mod branches;
 pub mod bytecode_check;
+pub mod callbacks;
 pub mod codecs;
 pub mod compiler;
 pub mod debugger;

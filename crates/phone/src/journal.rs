@@ -52,6 +52,8 @@ pub enum Cause {
     Person {
         name: String,
         deed: String,
+        #[serde(skip)]
+        command: Value,
     },
     Addon {
         route: String,

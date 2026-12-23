@@ -19,6 +19,7 @@ import type { Moment, PastScreen, WrittenScenario } from './journal';
 import type { PhonePlatform } from './session';
 import type { WorldFacts } from './world-panel';
 import type { Why } from './why';
+import type { Callback, Explained, Replay, Silence } from './debugging/silence';
 import type { DriveStep, RealSession } from './real-session';
 import type { PackFontRequest } from './engine/phone-worker';
 
@@ -1061,6 +1062,59 @@ export class PhoneControl {
 		await phone.happen({ kind: 'network', mode: 'offline' });
 
 		return { phone, plugin: addon.id };
+	}
+
+	/**
+	 * Lists the functions a plugin's source gives to astral.
+	 * @param source The source.
+	 * @returns The callbacks, in the order they are written.
+	 */
+	callbacks(source: string): Promise<Callback[]> {
+		return this.phone.tool<Callback[]>('phone_silence', { command: 'callbacks', source });
+	}
+
+	/**
+	 * Does everything up to a moment again on a second, unseen phone and asks how far a callback got.
+	 * @param callback The callback.
+	 * @param moment The moment.
+	 * @returns The explanation, and what the second phone could not do again.
+	 */
+	async whySilent(callback: Callback, moment: number): Promise<Explained> {
+		const addon = this.#addon?.();
+
+		if (!addon) {
+			throw new Error('There is no addon to ask about.');
+		}
+
+		const replay = await this.phone
+			.tool<Replay>('phone_silence', { command: 'leading', moment })
+			.catch((error: Error) => {
+				throw new Error(`The studio can't ${error.message} again on a second phone.`);
+			});
+		const phone = new SimulatedPhone();
+
+		await this.phone.save();
+
+		try {
+			await phone.start({
+				files: phoneFiles(addon),
+				setup: this.setup((await this.#server) ?? null),
+				style: this.#look,
+				opened: this.#capture,
+				disk: addon.disk,
+				standsIn: true,
+				session: null,
+			});
+
+			const silence = await phone.tool<Silence>('phone_silence', {
+				command: 'explain',
+				question: { plugin: addon.id, at: callback.at, call: callback.call, ...replay },
+			});
+
+			return { silence, missed: replay.missed };
+		} finally {
+			phone.stop();
+		}
 	}
 
 	private setup(server: JsonObject | null): JsonObject {
