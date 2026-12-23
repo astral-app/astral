@@ -272,6 +272,7 @@ impl Bridge for JniBridge {
                         for message in messages.lines() {
                             crate::network::gateway_session::dispatch_local(env, message);
                         }
+
                         Ok(())
                     })
                 })

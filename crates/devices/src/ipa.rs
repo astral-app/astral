@@ -573,6 +573,7 @@ pub fn build(
 
     let work = repo::scratch()?;
     let extension = build_open_in_astral(&work.0, &host_app(ipa)?)?;
+
     let source = Source {
         ipa,
         deb,

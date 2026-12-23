@@ -91,6 +91,7 @@ fn submit(request: u64, title: &str) -> bool {
     let identifier = ns(&identifier);
     let nothing: *mut AnyObject = core::ptr::null_mut();
     let handler = RcBlock::new(move |task: NonNull<AnyObject>| launched(request, task));
+
     let registered: Bool = unsafe {
         msg_send![&*scheduler, registerForTaskWithIdentifier: &*identifier, usingQueue: nothing, launchHandler: &*handler]
     };
@@ -102,8 +103,10 @@ fn submit(request: u64, title: &str) -> bool {
     let task: Retained<AnyObject> = unsafe {
         msg_send![msg_send![class, alloc], initWithIdentifier: &*identifier, title: &*ns(title), subtitle: &*NSString::new()]
     };
+
     let _: () = unsafe { msg_send![&*task, setStrategy: FAIL_WHEN_BUSY] };
     let error: *mut *mut AnyObject = core::ptr::null_mut();
+
     let submitted: Bool =
         unsafe { msg_send![&*scheduler, submitTaskRequest: &*task, error: error] };
 
@@ -116,6 +119,7 @@ fn application() -> Retained<AnyObject> {
 
 fn hold_briefly(request: u64, title: &str) {
     let handler = RcBlock::new(move || expired(request));
+
     let task: usize = unsafe {
         msg_send![&*application(), beginBackgroundTaskWithName: &*ns(title), expirationHandler: &*handler]
     };
@@ -169,9 +173,11 @@ pub(super) fn start(request: u64, title: &str) -> Reply {
 
 pub(super) fn report(request: u64, title: &str, permille: i64, subtitle: &str) -> Reply {
     let works = works();
+
     let Some(Work::Continued(task)) = works.get(&request) else {
         return Reply::Flag(works.contains_key(&request));
     };
+
     let task = *task as *mut AnyObject;
     let progress: Retained<AnyObject> = unsafe { msg_send![task, progress] };
     let _: () = unsafe { msg_send![&*progress, setCompletedUnitCount: permille] };

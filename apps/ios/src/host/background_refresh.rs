@@ -89,8 +89,10 @@ fn schedule(class: &AnyClass) {
 
     let request: Retained<AnyObject> =
         unsafe { msg_send![msg_send![request_class, alloc], initWithIdentifier: &*identifier] };
+
     let begin: Retained<AnyObject> =
         unsafe { msg_send![class!(NSDate), dateWithTimeIntervalSinceNow: EARLIEST_BEGIN_SECONDS] };
+
     let _: () = unsafe { msg_send![&*request, setEarliestBeginDate: &*begin] };
     let error: *mut *mut AnyObject = core::ptr::null_mut();
     let _: Bool = unsafe { msg_send![&*scheduler, submitTaskRequest: &*request, error: error] };
@@ -98,12 +100,14 @@ fn schedule(class: &AnyClass) {
 
 fn run(class: &'static AnyClass, task: NonNull<AnyObject>) {
     schedule(class);
+
     let Some(task) = (unsafe { Retained::retain(task.as_ptr()) }) else {
         return;
     };
 
     let task = Retained::into_raw(task) as usize;
     let completed = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+
     let complete = move || {
         if completed.swap(true, std::sync::atomic::Ordering::AcqRel) {
             return;
@@ -115,6 +119,7 @@ fn run(class: &'static AnyClass, task: NonNull<AnyObject>) {
 
         let _: () = unsafe { msg_send![&*task, setTaskCompletedWithSuccess: Bool::YES] };
     };
+
     let expired = RcBlock::new(complete.clone());
     let _: () = unsafe { msg_send![task as *mut AnyObject, setExpirationHandler: &*expired] };
     astral_core::app::background::refresh(complete);
@@ -131,6 +136,7 @@ fn launch_now() -> bool {
 
     let selector = objc2::sel!(_simulateLaunchForTaskWithIdentifier:);
     let responds: Bool = unsafe { msg_send![&*scheduler, respondsToSelector: selector] };
+
     if !responds.as_bool() {
         return false;
     }
@@ -140,16 +146,20 @@ fn launch_now() -> bool {
     };
 
     schedule(class);
+
     let _: () =
         unsafe { msg_send![&*scheduler, _simulateLaunchForTaskWithIdentifier: &*identifier] };
+
     true
 }
 
 fn observe_backgrounding(class: &'static AnyClass) {
     let center: Retained<AnyObject> =
         unsafe { msg_send![class!(NSNotificationCenter), defaultCenter] };
+
     let nothing: *mut AnyObject = core::ptr::null_mut();
     let handler = RcBlock::new(move |_: NonNull<AnyObject>| schedule(class));
+
     let _: Option<Retained<AnyObject>> = unsafe {
         msg_send![&*center, addObserverForName: UIApplicationDidEnterBackgroundNotification, object: nothing, queue: nothing, usingBlock: &*handler]
     };
@@ -170,9 +180,11 @@ pub fn install() {
 
     let nothing: *mut AnyObject = core::ptr::null_mut();
     let handler = RcBlock::new(move |task: NonNull<AnyObject>| run(class, task));
+
     let _: Bool = unsafe {
         msg_send![&*scheduler, registerForTaskWithIdentifier: &*identifier, usingQueue: nothing, launchHandler: &*handler]
     };
+
     observe_backgrounding(class);
     astral_core::app::background::set_platform_launch(launch_now);
 }

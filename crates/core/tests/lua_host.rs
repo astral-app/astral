@@ -2954,6 +2954,7 @@ fn a_turned_off_permission_is_no_plugin_error(work: &Path) {
 
 fn draw_overview() {
     let overview = support::batch::Batch::overview();
+
     let mut buffer = astral_core::wire::out::AstralWireBuffer {
         bytes: core::ptr::null_mut(),
         length: 0,
@@ -2971,11 +2972,13 @@ fn draw_overview() {
 
 fn a_failing_insert_never_blocks_the_draw(work: &Path) {
     let root = work.join("failing-insert-host");
+
     let insert = |body: &str| {
         format!(
             "astral.state.calls = 0\nastral.ui.insert('settings.row.', fn() astral.state.calls += 1 {body} end)\n"
         )
     };
+
     plugin(
         &root,
         "broken",
@@ -6081,11 +6084,13 @@ fn failure_reports_show_the_calls_but_no_values(work: &Path) {
 
     for (folder, _, error, shown) in &plugins {
         let identifier = format!("astral.{folder}");
+
         let find = || {
             recorded(&reports)
                 .into_iter()
                 .find(|report| report[0] == identifier.as_str())
         };
+
         eventually("the failure is reported", || find().is_some());
         let report = find().expect("report");
         let trace = report[3].as_str().unwrap_or_default();

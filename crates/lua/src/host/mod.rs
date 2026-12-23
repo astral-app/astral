@@ -1272,9 +1272,11 @@ pub(crate) fn run_stage(
     work: impl FnOnce(&mut Sandbox) -> Ran,
 ) -> Stage {
     let (identifier, sandbox) = unsafe { ((*plugin).identifier().to_owned(), (*plugin).sandbox) };
+
     let Some(sandbox) = sandbox else {
         return Stage::Failed;
     };
+
     unsafe { (*plugin).refused = false };
     trace_enter_stage(&identifier, stage);
     let observed = unsafe { !(*plugin).signed } && !SETUP_STAGES.contains(&stage);
@@ -1304,6 +1306,7 @@ pub(crate) fn run_stage(
             Ran::Failed(message) => Some(String::from_utf8_lossy(message)),
             Ran::Finished | Ran::Paused => None,
         };
+
         activity::leave(unsafe { (*sandbox.as_ptr()).spent() }, message.as_deref());
     }
 

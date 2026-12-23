@@ -218,6 +218,7 @@ fn profile_finds_the_signed_application_group() {
 #[test]
 fn profile_prefers_the_group_that_belongs_to_discord() {
     let day = Duration::from_secs(86_400);
+
     let chosen = |groups: &[&str]| {
         profile(SystemTime::now() + day, groups).application_group("dev.example.discord")
     };
