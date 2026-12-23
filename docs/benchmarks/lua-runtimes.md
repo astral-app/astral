@@ -49,6 +49,20 @@ Measured on an M-series Mac, 2026-12-23, as cycles against main, best of 5, with
 
 Passing the inline-cache pointer in one of the freed registers as well saved 2.3% on fields, lost 5% on upvalues and nothing changed on average, so it stays in memory.
 
+## Host calls, loops, methods and patterns
+
+Measured on an M-series Mac, 2026-12-23, against main, with mimalloc as on the phones and no JIT. Cycles, because the Mac was busy.
+
+| workload | cycles |
+| --- | ---: |
+| `plugin` (60,000 messages through `gsub`, a name check, a counter and a node list) | 0.72x |
+| host functions that add two integers, read a field and do nothing, with the system allocator | 0.44x |
+
+- **Host calls** (every `astral.*` function) read their arguments and leave their results on the VM's stack. They used to copy them through two vectors, and each call left the fast loop.
+- **Built-in functions, generic `for`, methods of strings and tables, and concatenation** stay in the fast loop too. Before, one message left it about 30 times.
+- **Names** that the host or a library uses are the same string object as in plugin code, so finding a field compares pointers.
+- **Patterns** skip straight to the next byte that can start a match, and look character classes up in a table.
+
 ## JIT, AOT, Daslang and WebAssembly
 
 Checked on 2026-12-23 to decide whether plugins should move off Pluto, or whether sideloaded iPhones should get the JIT through StikDebug. Neither happens.
