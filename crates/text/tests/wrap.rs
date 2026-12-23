@@ -1,4 +1,6 @@
-use astral_text::{Emoji, Label, Line, Picture, PieceKind, Run, Shaper, measured, wrap};
+use astral_text::{
+    Emoji, Label, Line, Picture, PieceKind, Run, Shaper, measured, wrap, wrap_aligned,
+};
 
 fn ten_per_character(text: &str, _run: &Run) -> f64 {
     text.chars().count() as f64 * 10.0
@@ -12,6 +14,7 @@ fn label_of(runs: Vec<Run>, max_lines: Option<f64>) -> Label {
         line_height: None,
         max_lines,
         indent: 0.0,
+        align: "left".to_owned(),
     }
 }
 
@@ -257,4 +260,24 @@ fn measures_everything_in_a_font_pack_through_the_fallback() {
             .all(|(_, font)| font.contains("\"astral-font-pack\", ")),
         "{asked:?}"
     );
+}
+
+#[test]
+fn lines_start_where_the_label_is_aligned() {
+    let left = |align: &str, right_to_left: bool| {
+        let label = Label {
+            align: align.to_owned(),
+            ..label_of(vec![Run::plain("four")], None)
+        };
+
+        wrap_aligned(&label, 100.0, right_to_left, &mut ten_per_character)[0].left
+    };
+
+    assert_eq!(left("left", true), 0.0);
+    assert_eq!(left("center", false), 30.0);
+    assert_eq!(left("right", false), 60.0);
+    assert_eq!(left("start", false), 0.0);
+    assert_eq!(left("start", true), 60.0);
+    assert_eq!(left("end", false), 60.0);
+    assert_eq!(left("end", true), 0.0);
 }

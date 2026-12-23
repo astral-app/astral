@@ -6,6 +6,7 @@ use sha2::{Digest, Sha256};
 
 use astral_devices::android_module::tools_cache;
 use astral_tools_build::repo;
+use astral_tools_build::wasm_glue::{Target, generate};
 
 const WASI_SDK_VERSION: &str = "34.0";
 const WASI_SDK_TAG: &str = "wasi-sdk-34";
@@ -36,6 +37,11 @@ const SELECTED_FEATURES: &str = "resolver.feature-unification=\"selected\"";
 const ORDERED_LINT: &str = "astral-lint/ordered";
 const OUTPUT: [&str; 3] = ["target", "studio", "pluto.wasm"];
 const PREVIEW_OUTPUT: [&str; 3] = ["target", "studio", "preview.wasm"];
+const PAINTER_PACKAGE: &str = "astral-paint-web";
+const PAINTER_TARGET: &str = "wasm32-unknown-unknown";
+const PAINTER_ARTIFACT: &str = "astral_paint_web.wasm";
+const PAINTER_OUTPUT: [&str; 2] = ["target", "studio"];
+const PAINTER_NAME: &str = "painter";
 const ARTIFACT: &str = "astral_studio.wasm";
 const WASM_RUSTFLAGS: &str = "-C target-feature=+simd128,+tail-call";
 const LANGUAGE_SERVER: &str = "astral-lsp.wasm";
@@ -227,8 +233,50 @@ pub fn build(preview: bool) -> Result<(), String> {
     )
 }
 
+fn build_painter() -> Result<(), String> {
+    let root = repo::root()?;
+    let status = std::process::Command::new("cargo")
+        .args([
+            "build",
+            "--config",
+            SELECTED_FEATURES,
+            "--package",
+            PAINTER_PACKAGE,
+            "--profile",
+            PROFILE,
+            "--target",
+            PAINTER_TARGET,
+        ])
+        .current_dir(&root)
+        .status()
+        .map_err(|error| format!("Failed to run cargo for {PAINTER_PACKAGE}: {error}"))?;
+
+    if !status.success() {
+        return Err(format!("Failed to build {PAINTER_PACKAGE}"));
+    }
+
+    let output = repo::path(&PAINTER_OUTPUT);
+
+    generate(
+        &root
+            .join("target")
+            .join(PAINTER_TARGET)
+            .join(PROFILE)
+            .join(PAINTER_ARTIFACT),
+        &output,
+        PAINTER_NAME,
+        Target::Web,
+    )?;
+    println!("wrote {}/{PAINTER_NAME}.js", repo::relative(&output));
+
+    Ok(())
+}
+
 pub fn run(arguments: &[String]) -> Result<(), String> {
     match arguments.first().map(String::as_str) {
+        Some("build") if arguments.get(1).is_some_and(|flag| flag == "--painter") => {
+            build_painter()
+        }
         Some("build") => build(arguments.get(1).is_some_and(|flag| flag == "--preview")),
         Some("icons") => crate::icon_pack::run(),
         Some("screen") => crate::studio_screens::run(&arguments[1..]),
@@ -236,6 +284,6 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         Some("data") if arguments.len() == 2 => {
             crate::phoenix_data::run(std::path::Path::new(&arguments[1]))
         }
-        _ => Err("usage: studio phone [--port <port>] [--scene <scene>] [plugin folder]... | open <target> | build [--preview] | icons | screen <capture directory> <name> | data <PhoenixFatClient Data directory> | defaults [--check]".into()),
+        _ => Err("usage: studio phone [--port <port>] [--scene <scene>] [plugin folder]... | open <target> | build [--preview | --painter] | icons | screen <capture directory> <name> | data <PhoenixFatClient Data directory> | defaults [--check]".into()),
     }
 }

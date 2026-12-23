@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::presentation;
@@ -18,7 +18,7 @@ const MAX_STOPS: usize = 4;
 const TO_BOTTOM: f32 = 180.0;
 const TO_RIGHT: f32 = 90.0;
 
-#[derive(Debug, Serialize, PartialEq, Clone)]
+#[derive(Debug, Serialize, Deserialize, PartialEq, Clone)]
 pub struct Run {
     pub text: String,
     pub color: Option<[f32; 4]>,
@@ -35,26 +35,26 @@ pub struct Run {
     pub image: Option<RunImage>,
 }
 
-#[derive(Debug, Serialize, PartialEq, Clone)]
+#[derive(Debug, Serialize, Deserialize, PartialEq, Clone)]
 pub struct Emoji {
     pub size: f32,
     pub width: f32,
 }
 
-#[derive(Debug, Serialize, PartialEq, Clone)]
+#[derive(Debug, Serialize, Deserialize, PartialEq, Clone)]
 pub struct Chip {
     pub height: Option<f32>,
     pub radius: f32,
 }
 
-#[derive(Debug, Serialize, PartialEq, Clone)]
+#[derive(Debug, Serialize, Deserialize, PartialEq, Clone)]
 pub struct RunImage {
     pub uri: String,
     pub size: Option<f32>,
     pub tint: Option<[f32; 4]>,
 }
 
-#[derive(Debug, Serialize, PartialEq, Clone)]
+#[derive(Debug, Serialize, Deserialize, PartialEq, Clone)]
 pub struct Label {
     pub text: String,
     pub runs: Vec<Run>,
@@ -67,19 +67,19 @@ pub struct Label {
     pub align: String,
 }
 
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Debug, Serialize, Deserialize, PartialEq, Clone)]
 pub struct Gradient {
     pub angle: f32,
     pub stops: Vec<Stop>,
 }
 
-#[derive(Debug, Serialize, PartialEq, Clone, Copy)]
+#[derive(Debug, Serialize, Deserialize, PartialEq, Clone, Copy)]
 pub struct Stop {
     pub at: f32,
     pub color: [f32; 4],
 }
 
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Debug, Serialize, Deserialize, PartialEq, Clone, Default)]
 pub struct Shape {
     pub frame: Frame,
     pub rotation: f32,
@@ -101,7 +101,7 @@ pub struct Shape {
     pub hole: bool,
 }
 
-#[derive(Debug, Serialize, PartialEq, Clone, Copy, Default)]
+#[derive(Debug, Serialize, Deserialize, PartialEq, Clone, Copy, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum Fit {
     #[default]
@@ -629,7 +629,7 @@ fn scrolls(tree: &Tree) -> bool {
     matches!(tree.kind.as_str(), "list" | "scroll" | "hscroll")
 }
 
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Debug, Serialize, Deserialize, PartialEq, Clone)]
 pub struct Scroller {
     pub path: String,
     pub parent: Option<usize>,

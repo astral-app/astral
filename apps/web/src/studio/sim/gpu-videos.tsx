@@ -2,16 +2,25 @@ import { For, createEffect, createMemo } from 'solid-js';
 
 import type { DrawTarget, Drawing, PhoenixFrame, PhoenixNode } from '~/studio/engine/preview';
 
-import { intersect, layerOf, placeLayers, shifted, type Offset } from './gpu-layers';
+import type { Layer } from './gpu-painter';
 import { nodeAt, pictureSource } from './phoenix-style';
 
 type GpuVideosProps = {
 	tree: PhoenixNode;
 	drawing: Drawing;
-	offsets: Offset[];
+	layers: Layer[];
 	resting: boolean;
 };
 type GpuVideoProps = { node: PhoenixNode; frame: PhoenixFrame; seen: boolean };
+
+function meet(left: PhoenixFrame, right: PhoenixFrame): boolean {
+	return (
+		left[0] < right[0] + right[2] &&
+		right[0] < left[0] + left[2] &&
+		left[1] < right[1] + right[3] &&
+		right[1] < left[1] + left[3]
+	);
+}
 
 function GpuVideo(props: GpuVideoProps) {
 	let element: HTMLVideoElement | undefined;
@@ -52,28 +61,31 @@ function GpuVideo(props: GpuVideoProps) {
 /**
  * The videos of a WebGPU-drawn screen, laid behind its canvas and seen through the windows the painter cuts for them.
  * What is drawn over a video covers it there too, and only the videos on screen play.
- * @param props The drawn tree, core's drawing and how far each scroller is scrolled.
+ * @param props The drawn tree, core's drawing and where the painter placed each scroller.
  * @returns The videos.
  */
 export function GpuVideos(props: GpuVideosProps) {
-	const layers = createMemo(() =>
-		placeLayers(props.drawing.scrollers, props.offsets, window.devicePixelRatio || 1),
-	);
 	const videos = createMemo(() =>
 		props.drawing.targets.filter(
 			({ media, path }) => media && nodeAt(props.tree, path)?.kind === 'player',
 		),
 	);
 
-	function frameOf({ frame, scroller }: DrawTarget): PhoenixFrame {
-		return shifted(frame, layers()[layerOf(scroller)]?.shift ?? [0, 0]);
+	function layerOf({ scroller }: DrawTarget): Layer | undefined {
+		return props.layers[scroller === null ? 0 : scroller + 1];
+	}
+
+	function frameOf(target: DrawTarget): PhoenixFrame {
+		const [x, y, width, height] = target.frame;
+		const [left, top] = layerOf(target)?.shift ?? [0, 0];
+
+		return [x + left, y + top, width, height];
 	}
 
 	function isSeen(target: DrawTarget): boolean {
-		const clip = layers()[layerOf(target.scroller)]?.clip ?? null;
-		const [, , width, height] = intersect(clip, frameOf(target));
+		const clip = layerOf(target)?.clip;
 
-		return width > 0 && height > 0;
+		return clip !== undefined && meet(clip, frameOf(target));
 	}
 
 	return (

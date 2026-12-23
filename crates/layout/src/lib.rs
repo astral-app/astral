@@ -92,6 +92,7 @@ fn number(props: &Map<String, Value>, name: &str) -> Option<f32> {
         .get(name)
         .and_then(Value::as_f64)
         .map(|value| value as f32)
+        .filter(|value| value.is_finite())
 }
 
 fn text<'a>(props: &'a Map<String, Value>, name: &str) -> Option<&'a str> {

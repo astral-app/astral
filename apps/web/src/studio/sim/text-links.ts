@@ -69,7 +69,7 @@ export async function linkAt(element: Element, point: TextPoint): Promise<TextLi
 	const spans = (node.props.spans ?? []) as LinkedSpan[];
 
 	for (const place of placesNear(touched)) {
-		const run = runAt(lines, label, width, place);
+		const run = runAt(lines, place);
 		const span = run && spans[label.runs.indexOf(run)];
 
 		if (span?.link !== undefined) {

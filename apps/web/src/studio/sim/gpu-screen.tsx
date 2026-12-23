@@ -10,9 +10,8 @@ import {
 	type PhoenixNode,
 } from '~/studio/engine/preview';
 
-import type { Offset } from './gpu-layers';
 import { pullOf } from './list-bounce';
-import { createGpuPainter, type GpuPainter } from './gpu-painter';
+import { createGpuPainter, type GpuPainter, type Layer, type Offset } from './gpu-painter';
 import { GpuTargets } from './gpu-targets';
 import { GpuVideos } from './gpu-videos';
 import { arranging, inspecting, pickingColours } from './inspecting';
@@ -51,12 +50,6 @@ function extentOf([x, y, width, height]: PhoenixFrame) {
 	return { width: x + width, height: y + height };
 }
 
-function withoutFields(drawing: Drawing, edited: ReadonlySet<string>): Drawing {
-	const shapes = drawing.shapes.filter(({ field }) => field === null || !edited.has(field));
-
-	return { ...drawing, shapes };
-}
-
 function canMove(element: Element, [left, top]: Offset, deltaX: number, deltaY: number): boolean {
 	return (
 		(deltaX < 0 && left > 0) ||
@@ -79,7 +72,7 @@ export function GpuScreen(props: GpuScreenProps) {
 	const [failed, setFailed] = createSignal(false);
 	const [drawn, setDrawn] = createSignal<Drawn>();
 	const [editing, setEditing] = createSignal<ReadonlySet<string>>(new Set<string>());
-	const [offsets, setOffsets] = createSignal<Offset[]>([]);
+	const [layers, setLayers] = createSignal<Layer[]>([]);
 	const elements = new Map<string, HTMLElement>();
 	const moved = new Map<string, Offset>();
 	const wheel = createWheelGlide();
@@ -164,8 +157,16 @@ export function GpuScreen(props: GpuScreenProps) {
 
 			const resting = scrollers.map(offsetOf);
 
-			gpu.load(withoutFields(shown.drawing, edited), shown.width, shown.height, resting);
-			setOffsets(resting);
+			try {
+				gpu.load(shown.drawing, [shown.width, shown.height], resting, [...edited]);
+			} catch (error) {
+				console.error('Failed to paint the phone with WebGPU:', error);
+				setFailed(true);
+
+				return;
+			}
+
+			setLayers(gpu.layers());
 			props.painted?.(shown.scene);
 		},
 	);
@@ -246,7 +247,7 @@ export function GpuScreen(props: GpuScreenProps) {
 			}
 		});
 		painter()?.scroll(current);
-		setOffsets(current);
+		setLayers(painter()?.layers() ?? []);
 	}
 
 	function onWheel(event: WheelEvent & { currentTarget: HTMLElement }) {
@@ -295,7 +296,7 @@ export function GpuScreen(props: GpuScreenProps) {
 						<GpuVideos
 							tree={shown().tree}
 							drawing={shown().drawing}
-							offsets={offsets()}
+							layers={layers()}
 							resting={props.resting === true}
 						/>
 					)}

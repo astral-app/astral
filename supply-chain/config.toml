@@ -660,10 +660,6 @@ version = "0.2.2"
 criteria = "safe-to-deploy"
 
 [[exemptions.getrandom]]
-version = "0.2.17"
-criteria = "safe-to-deploy"
-
-[[exemptions.getrandom]]
 version = "0.4.4"
 criteria = "safe-to-deploy"
 
@@ -1468,10 +1464,6 @@ version = "0.3.2"
 criteria = "safe-to-deploy"
 
 [[exemptions.object]]
-version = "0.39.1"
-criteria = "safe-to-deploy"
-
-[[exemptions.object]]
 version = "0.41.1"
 criteria = "safe-to-deploy"
 
@@ -2229,6 +2221,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.tempfile]]
 version = "3.3.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.termcolor]]
+version = "1.4.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.terminal_size]]

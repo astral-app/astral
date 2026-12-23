@@ -20,6 +20,8 @@ thread_local! {
 struct WrapRequest {
     label: Label,
     width: f64,
+    #[serde(default)]
+    right_to_left: bool,
 }
 
 fn canvas_width(text: &str, font: &str) -> f64 {
@@ -60,7 +62,7 @@ pub fn wrap(input: &str) -> Result<Value, String> {
     let request: WrapRequest = serde_json::from_str(input).map_err(|error| error.to_string())?;
 
     serde_json::to_value(shaped(|shaper| {
-        astral_text::wrap(&request.label, request.width, shaper)
+        astral_text::wrap_aligned(&request.label, request.width, request.right_to_left, shaper)
     }))
     .map_err(|error| error.to_string())
 }
@@ -90,6 +92,7 @@ pub fn phone_width(question: &Value) -> Value {
         line_height: None,
         max_lines: None,
         indent: 0.0,
+        align: String::new(),
     };
 
     json!(shaped(|shaper| shaper.width(
