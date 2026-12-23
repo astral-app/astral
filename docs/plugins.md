@@ -446,7 +446,7 @@ A plugin's page has **Where It Runs**: everywhere, only in chosen servers and ch
 
 ## Backup
 
-Export settings writes `astral-backup.toml` (format 1) through the share sheet: astral's settings, each installed plugin's enabled state and settings, and the marketplace addons installed. Import settings reads one back from Files, applies it and reinstalls missing marketplace items from the catalog. The file ends in a `[signature]` table, an Ed25519 signature with a key kept on the device: import refuses a file that was edited after export and warns before importing one with no signature. `astral dev backup export|import` does the same over the development API.
+Export settings writes `astral-backup.toml` (format 1) through the share sheet: astral's settings, each installed plugin's enabled state and settings, and the marketplace addons installed: plugins, themes, and icon, emoji, font and sound packs. A backup holds up to 8 MiB; when it would be larger, export leaves out the stored data of the plugins that keep the most and names them. Import settings reads one back from Files, applies it and reinstalls missing marketplace items from the catalog. The file ends in a `[signature]` table, an Ed25519 signature with a key kept on the device: import refuses a file that was edited after export and warns before importing one with no signature. `astral dev backup export|import` does the same over the development API.
 
 ## Reports
 

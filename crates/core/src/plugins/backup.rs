@@ -1,18 +1,31 @@
-use core::ffi::{c_char, c_int};
-
 use serde_json::{Map, Value, json};
 
 use crate::plugins::storage::Storage;
 
 use crate::plugins::marketplace::current_catalog;
-use crate::settings::store::{AstralSettingsHandle, Store, store as settings_store};
-use crate::support::bridge::{AstralRustString, bytes};
+use crate::settings::store::Store;
 
 const FORMAT: i64 = 1;
-const MAX_BACKUP: usize = 1 << 20;
+pub const MAX_BACKUP: usize = 8 << 20;
+pub const TOO_LARGE: &str = "backup exceeds 8 MiB";
+const SIGNATURE_ROOM: usize = 1 << 10;
 const MAX_PLUGIN_ID: usize = 128;
 const MAX_SETTING_KEY: usize = 48;
 const SKIPPED_SETTING: &str = "enabledPlugin";
+
+pub const KINDS: [(&str, &str); 6] = [
+    ("plugin", "plugins"),
+    ("theme", "themes"),
+    ("icon-pack", "icon-packs"),
+    ("emoji-pack", "emoji-packs"),
+    ("font-pack", "font-packs"),
+    ("sound-pack", "sound-packs"),
+];
+
+pub struct Export {
+    pub text: String,
+    pub left_out: Vec<String>,
+}
 
 fn toml_value(value: &Value) -> Option<toml::Value> {
     match value {
@@ -60,13 +73,57 @@ fn local_identifiers(values: &Value) -> Vec<Value> {
         .collect()
 }
 
-pub fn export(
-    store: &mut Store,
-    storage: &Storage,
-    version: &str,
-    plugins: &Value,
-    themes: &Value,
-) -> String {
+fn marketplace(installed: &Value) -> Map<String, Value> {
+    KINDS
+        .iter()
+        .map(|(_, list)| {
+            (
+                (*list).to_owned(),
+                json!(local_identifiers(&installed[*list])),
+            )
+        })
+        .collect()
+}
+
+fn encoded(backup: &Value) -> String {
+    let table = toml_value(backup).unwrap_or(toml::Value::Table(toml::Table::new()));
+
+    format!(
+        "{}\n",
+        toml::to_string(&table).unwrap_or_default().trim_end()
+    )
+}
+
+fn largest_storage(backup: &Value) -> Option<String> {
+    backup["plugins"]
+        .as_object()?
+        .iter()
+        .filter_map(|(id, entry)| Some((id, entry.get("storage")?.to_string().len())))
+        .max_by_key(|(_, size)| *size)
+        .map(|(id, _)| id.clone())
+}
+
+fn fitted(mut backup: Value, limit: usize) -> Export {
+    let mut text = encoded(&backup);
+    let mut left_out = Vec::new();
+
+    while text.len() > limit {
+        let Some(id) = largest_storage(&backup) else {
+            break;
+        };
+
+        if let Some(entry) = backup["plugins"][&id].as_object_mut() {
+            entry.remove("storage");
+        }
+
+        left_out.push(id);
+        text = encoded(&backup);
+    }
+
+    Export { text, left_out }
+}
+
+pub fn export(store: &mut Store, storage: &Storage, version: &str, installed: &Value) -> Export {
     let mut astral = store
         .snapshot()
         .get("astral")
@@ -80,7 +137,7 @@ pub fn export(
 
     let mut plugin_settings = Map::new();
 
-    for plugin in plugins.as_array().into_iter().flatten() {
+    for plugin in installed["plugins"].as_array().into_iter().flatten() {
         let Some(id) = identifier(plugin) else {
             continue;
         };
@@ -134,14 +191,10 @@ pub fn export(
         "astral": version,
         "settings": astral,
         "plugins": plugin_settings,
-        "marketplace": {"plugins": local_identifiers(plugins), "themes": local_identifiers(themes)},
+        "marketplace": marketplace(installed),
     });
-    let table = toml_value(&backup).unwrap_or(toml::Value::Table(toml::Table::new()));
 
-    format!(
-        "{}\n",
-        toml::to_string(&table).unwrap_or_default().trim_end()
-    )
+    fitted(backup, MAX_BACKUP - SIGNATURE_ROOM)
 }
 
 fn stored_values(storage: &Storage, plugin: &str) -> Map<String, Value> {
@@ -159,13 +212,13 @@ fn restore_storage(storage: &Storage, plugin: &str, entry: &Value) {
         .into_iter()
         .flatten()
     {
-        if !key.is_empty() && key.len() <= MAX_SETTING_KEY {
+        if !key.is_empty() {
             storage.set(plugin, key, value);
         }
     }
 }
 
-fn installed(values: &Value, wanted: &str) -> bool {
+fn is_installed(values: &Value, wanted: &str) -> bool {
     values
         .as_array()
         .into_iter()
@@ -175,18 +228,18 @@ fn installed(values: &Value, wanted: &str) -> bool {
 
 fn missing(
     wanted: Option<&Value>,
-    kind: &str,
-    installed_items: &Value,
+    (kind, list): (&str, &str),
+    installed: &Value,
     catalog: &Value,
 ) -> Vec<Value> {
-    let entries = catalog.get(format!("{kind}s")).and_then(Value::as_array);
+    let entries = catalog.get(list).and_then(Value::as_array);
 
     wanted
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
         .filter_map(Value::as_str)
-        .filter(|id| !id.is_empty() && !installed(installed_items, id))
+        .filter(|id| !id.is_empty() && !is_installed(&installed[list], id))
         .filter_map(|id| {
             entries?
                 .iter()
@@ -201,11 +254,10 @@ pub fn import(
     store: &mut Store,
     storage: &Storage,
     contents: &[u8],
-    plugins: &Value,
-    themes: &Value,
+    installed: &Value,
 ) -> Result<Value, &'static str> {
     if contents.len() > MAX_BACKUP {
-        return Err("backup exceeds 1 MiB");
+        return Err(TOO_LARGE);
     }
 
     let backup = std::str::from_utf8(contents)
@@ -259,86 +311,13 @@ pub fn import(
     store.save();
     let marketplace = backup.get("marketplace");
     let catalog = current_catalog();
-    let mut installs = missing(
-        marketplace.and_then(|value| value.get("plugins")),
-        "plugin",
-        plugins,
-        &catalog,
-    );
-    installs.extend(missing(
-        marketplace.and_then(|value| value.get("themes")),
-        "theme",
-        themes,
-        &catalog,
-    ));
+    let installs = KINDS
+        .iter()
+        .flat_map(|kind| {
+            let wanted = marketplace.and_then(|value| value.get(kind.1));
+            missing(wanted, *kind, installed, &catalog)
+        })
+        .collect();
 
     Ok(Value::Array(installs))
-}
-
-fn parse(data: *const c_char, length: usize) -> Value {
-    serde_json::from_slice(bytes(data, length)).unwrap_or(Value::Null)
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_backup_export(
-    settings: *const AstralSettingsHandle,
-    version: *const c_char,
-    version_length: usize,
-    plugins: *const c_char,
-    plugins_length: usize,
-    themes: *const c_char,
-    themes_length: usize,
-) -> AstralRustString {
-    let Some(mut store) = (unsafe { settings_store(settings) }) else {
-        return AstralRustString::new(Vec::new());
-    };
-
-    let version = String::from_utf8_lossy(bytes(version, version_length)).into_owned();
-    let storage = crate::lua::host::api::storage();
-
-    AstralRustString::new(
-        export(
-            &mut store,
-            storage,
-            &version,
-            &parse(plugins, plugins_length),
-            &parse(themes, themes_length),
-        )
-        .into_bytes(),
-    )
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_backup_import(
-    settings: *const AstralSettingsHandle,
-    contents: *const c_char,
-    contents_length: usize,
-    plugins: *const c_char,
-    plugins_length: usize,
-    themes: *const c_char,
-    themes_length: usize,
-    result: *mut AstralRustString,
-) -> c_int {
-    let Some(mut store) = (unsafe { settings_store(settings) }) else {
-        return 0;
-    };
-
-    let outcome = import(
-        &mut store,
-        crate::lua::host::api::storage(),
-        bytes(contents, contents_length),
-        &parse(plugins, plugins_length),
-        &parse(themes, themes_length),
-    );
-
-    let (ok, text) = match outcome {
-        Ok(installs) => (1, installs.to_string()),
-        Err(failure) => (0, failure.to_owned()),
-    };
-
-    if let Some(result) = unsafe { result.as_mut() } {
-        *result = AstralRustString::new(text.into_bytes());
-    }
-
-    ok
 }

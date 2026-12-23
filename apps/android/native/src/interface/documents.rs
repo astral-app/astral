@@ -25,7 +25,6 @@ const OWN_REQUESTS: [i32; 4] = [
 ];
 
 const RESULT_OK: i32 = -1;
-const MAXIMUM_BACKUP_BYTES: usize = 1 << 20;
 const BACKUP_NAME: &str = "astral-backup.toml";
 const BACKUP_TYPE: &str = "application/toml";
 const DISPLAY_NAME: &str = "_display_name";
@@ -380,7 +379,6 @@ fn read_backup(env: &mut JNIEnv, activity: &JObject, uri: &JObject) -> Result<Op
 fn load_backup(env: &mut JNIEnv, activity: &JObject, uri: &JObject) {
     let message = match java::attempt(env, |env| read_backup(env, activity, uri)).flatten() {
         None => "Could not import the backup".to_owned(),
-        Some(bytes) if bytes.len() > MAXIMUM_BACKUP_BYTES => "Backup exceeds 1 MiB".to_owned(),
         Some(bytes) => match app::apply_backup(&String::from_utf8_lossy(&bytes)) {
             Some(failure) => failure,
             None => "Settings imported".to_owned(),
