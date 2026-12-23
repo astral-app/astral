@@ -11,7 +11,7 @@ import type { PhonePlatform, Session } from './session';
 import type { Studio } from './studio';
 
 import { Conditions } from './conditions';
-import { inspecting, setInspecting } from './sim/inspecting';
+import { arranging, inspecting, setArranging, setInspecting } from './sim/inspecting';
 import { createHint } from './commands';
 import { APP_THEMES, type AppTheme } from './colors';
 import { Phone } from './phone';
@@ -311,12 +311,32 @@ export function Device(props: DeviceProps) {
 					side='bottom'
 					aria-label='Inspect the phone'
 					aria-pressed={inspecting() ? 'true' : 'false'}
-					onClick={() => setInspecting(!inspecting())}
+					onClick={() => {
+						setArranging(false);
+						setInspecting(!inspecting());
+					}}
 				>
 					<svg viewBox='0 0 16 16' aria-hidden='true'>
 						<path d='M7 13H3.5A1.5 1.5 0 0 1 2 11.5v-8A1.5 1.5 0 0 1 3.5 2h9A1.5 1.5 0 0 1 14 3.5V7M8 8l2 6 1.2-2.8L14 10z' />
 					</svg>
 				</Tooltip>
+				<Show when={props.studio.mode === 'plugin'}>
+					<Tooltip
+						class={['pg-icon-button device-arrange', { active: arranging() }]}
+						label='Move and resize what your plugin adds'
+						side='bottom'
+						aria-label='Arrange elements'
+						aria-pressed={arranging() ? 'true' : 'false'}
+						onClick={() => {
+							setInspecting(false);
+							setArranging(!arranging());
+						}}
+					>
+						<svg viewBox='0 0 16 16' aria-hidden='true'>
+							<path d='M8 2v12M2 8h12M6 4l2-2 2 2M6 12l2 2 2-2M4 6 2 8l2 2M12 6l2 2-2 2' />
+						</svg>
+					</Tooltip>
+				</Show>
 				<Tooltip
 					class='pg-icon-button device-popout'
 					label={hint('Pop out phone', KEYS.popout)}

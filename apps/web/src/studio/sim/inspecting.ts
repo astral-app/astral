@@ -1,6 +1,7 @@
 import { createSignal } from 'solid-js';
 
 const [inspecting, setInspecting] = createSignal(false);
+const [arranging, setArranging] = createSignal(false);
 const [pickingColours, setPickingColours] = createSignal(false);
 
 export {
@@ -8,6 +9,10 @@ export {
 	inspecting,
 	/** Turns explaining on or off. */
 	setInspecting,
+	/** Whether dragging an element on the phone moves it in the addon's code. */
+	arranging,
+	/** Turns arranging on or off. */
+	setArranging,
 	/** Whether a right-click on the phone lists the colours there, which needs every node pointable. */
 	pickingColours,
 	/** Turns colour picking on or off. */

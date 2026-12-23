@@ -1411,6 +1411,7 @@ impl Fnv {
     }
 
     fn node(&mut self, node: &AstralInsertNode) {
+        self.bytes(&node.owner.to_le_bytes());
         self.bytes(&node.kind.to_le_bytes());
         self.bytes(&node.parent.to_le_bytes());
         self.bytes(&node.fields.to_le_bytes());

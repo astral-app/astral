@@ -1589,6 +1589,28 @@ fn what_an_addon_changed_leads_back_to_it() {
 }
 
 #[test]
+fn an_inserted_node_leads_back_to_the_table_that_made_it() {
+    let source = r#"
+        local function badge(text) return { type = "text", text = text } end
+        astral.ui.insert("message-row", function()
+            return { type = "view", children = { badge("first badge"), badge("second badge") } }
+        end)
+    "#;
+    let mut run = start(Some(source), "usual");
+    settle(&mut run);
+
+    let first = run
+        .node(|node| node["props"]["text"].to_string().contains("first badge"))
+        .expect("the first badge");
+    let placed = run.simulator.why(first.into()).placed.expect("its place");
+    assert_eq!(placed.addon, "studio.probe");
+    assert!(source[placed.offset..].starts_with(r#"{ type = "text", text = text }"#));
+    assert_eq!(placed.node, i64::from(first));
+    assert!(placed.nodes.len() >= 2, "{placed:?}");
+    assert_eq!(placed.nodes.len() % 2, 0, "{placed:?}");
+}
+
+#[test]
 fn what_an_addon_uses_that_the_phone_cannot_vouch_for_is_named() {
     let mut run = start(
         Some(

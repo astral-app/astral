@@ -1564,6 +1564,10 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
         crate::host::install::install_require(plugin);
     }
 
+    if provenance::is_on() {
+        crate::origins::install(&mut unsafe { Lua::from_raw((*plugin).state()) });
+    }
+
     if !run_prelude(plugin) || !apply_settings_schema(plugin) {
         fail_and_stop(plugin);
         return false;
@@ -1596,11 +1600,7 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
         } else if compiled {
             (*sandbox.as_ptr()).load(&plugin_ref.package.main_bytecode, &identifier, b"b\0")
         } else {
-            let source = crate::platform_constants::source_for(
-                &plugin_ref.package.source,
-                crate::platform_constants::current(),
-            );
-            (*sandbox.as_ptr()).load_source(&source, &identifier)
+            load_marked(sandbox, &plugin_ref.package.source, &identifier)
         }
     };
 
@@ -1631,6 +1631,28 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
     trace_running();
 
     true
+}
+
+/// Loads a plugin's source, marked with where its tables were written while astral keeps track of who made what.
+unsafe fn load_marked(
+    sandbox: core::ptr::NonNull<Sandbox>,
+    source: &[u8],
+    identifier: &[u8],
+) -> Option<Vec<u8>> {
+    let load = |source: &[u8]| {
+        let source =
+            crate::platform_constants::source_for(source, crate::platform_constants::current());
+        unsafe { (*sandbox.as_ptr()).load_source(&source, identifier) }
+    };
+    let marked = provenance::is_on()
+        .then(|| core::str::from_utf8(source).ok())
+        .flatten()
+        .map(crate::origins::mark);
+
+    match marked {
+        Some(marked) if load(marked.as_bytes()).is_none() => None,
+        _ => load(source),
+    }
 }
 
 const STALE_BYTECODE: &str = "bad binary format";

@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -8,9 +8,13 @@ const MAX_ANSWERS: usize = 4096;
 const MAX_CLAIMS: usize = 20_000;
 const SHORTEST_TEXT: usize = 2;
 
+/// Where in an addon's code something was made, in bytes from the start.
+pub type Place = usize;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Claim {
     pub owner: String,
+    pub place: Option<Place>,
     pub way: String,
 }
 
@@ -20,9 +24,12 @@ pub enum Answer {
     Color(u32),
 }
 
+type Maker = (String, Option<Place>);
+
 #[derive(Default)]
 struct Ledger {
-    owners: Vec<String>,
+    owners: Vec<Maker>,
+    numbers: HashMap<Maker, u32>,
     claims: BTreeMap<i32, Vec<Claim>>,
     answers: VecDeque<(Claim, Answer)>,
 }
@@ -47,19 +54,23 @@ pub fn is_on() -> bool {
     ON.load(Ordering::Acquire)
 }
 
-pub fn owner_number(owner: &str) -> u32 {
+pub fn owner_number(owner: &str, place: Option<Place>) -> u32 {
     if !is_on() {
         return 0;
     }
 
     with_ledger(|ledger| {
-        let known = ledger.owners.iter().position(|name| name == owner);
-        let index = known.unwrap_or_else(|| {
-            ledger.owners.push(owner.to_owned());
-            ledger.owners.len() - 1
-        });
+        let maker = (owner.to_owned(), place);
 
-        u32::try_from(index + 1).unwrap_or(0)
+        if let Some(number) = ledger.numbers.get(&maker) {
+            return *number;
+        }
+
+        ledger.owners.push(maker.clone());
+        let number = u32::try_from(ledger.owners.len()).unwrap_or(0);
+        ledger.numbers.insert(maker, number);
+
+        number
     })
 }
 
@@ -69,7 +80,7 @@ pub fn claim_made(node: i32, owner: u32, way: &str) {
     }
 
     with_ledger(|ledger| {
-        let Some(owner) = ledger.owners.get(owner as usize - 1).cloned() else {
+        let Some((owner, place)) = ledger.owners.get(owner as usize - 1).cloned() else {
             return;
         };
 
@@ -77,6 +88,7 @@ pub fn claim_made(node: i32, owner: u32, way: &str) {
             node,
             Claim {
                 owner,
+                place,
                 way: way.to_owned(),
             },
         );
@@ -93,6 +105,7 @@ pub fn claim_patch(node: i32, owner: &str, target: &str) {
             node,
             Claim {
                 owner: owner.to_owned(),
+                place: None,
                 way: format!("astral.ui.patch {target}"),
             },
         );
@@ -113,6 +126,7 @@ pub fn answered(owner: &str, way: &str, answer: Answer) {
     let entry = (
         Claim {
             owner: owner.to_owned(),
+            place: None,
             way: way.to_owned(),
         },
         answer,
@@ -205,10 +219,13 @@ mod tests {
         assert_eq!(who(json!([{ "text": "oh hello" }])).as_deref(), Some("two"));
         assert_eq!(who(json!("x")), None);
 
-        let owner = owner_number("one");
+        let owner = owner_number("one", Some(12));
         claim_made(7, owner, "astral.ui.insert");
         claim_made(7, owner, "astral.ui.insert");
         assert_eq!(claims_on(7).len(), 1);
+        assert_eq!(claims_on(7)[0].place, Some(12));
+        assert_eq!(owner_number("one", Some(12)), owner);
+        assert_ne!(owner_number("one", Some(13)), owner);
         forget(7);
         assert!(claims_on(7).is_empty());
     }

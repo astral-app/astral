@@ -8,6 +8,7 @@ import { For, Show, createEffect, createSignal, flush, onCleanup } from 'solid-j
 import type { DrawSheet } from '~/studio/engine/preview';
 import type { PhoneFrame, ScreenNode, SimulatedPhone } from '~/studio/engine/phone';
 
+import { asArranged } from './arrange';
 import { nodeOf } from './phoenix-inspector';
 import { isField, type Field } from './field';
 import { bounceBack, pullOf, scrollOrPull, type Axis } from './list-bounce';
@@ -1125,7 +1126,7 @@ export function PhoneScreen(props: PhoneScreenProps) {
 									]}
 									ref={(element) => elements.set(page().key, element)}
 								>
-									<For each={layers(page().frame.tree)} keyed={false}>
+									<For each={layers(asArranged(page().frame.tree))} keyed={false}>
 										{(layer, index) => (
 											<PhoenixScreen
 												node={layer()}
