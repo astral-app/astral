@@ -1,0 +1,13 @@
+false
+42	43
+false	stopped
+closing	while closing
+false	while closing
+1
+false	bad argument #1 to 'sort' (array too big)
+-a-b-c-d-	5
+[a   ][   b][+000100.]
+2	4
+2	2
+nil	attempt to load a text chunk (mode is 'b')
+2

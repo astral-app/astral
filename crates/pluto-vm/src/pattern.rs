@@ -357,10 +357,10 @@ impl<'a> Matcher<'a> {
     }
 
     fn match_capture(&self, at: usize, digit: u8) -> Result<Option<usize>, String> {
-        let index = usize::from(digit - b'1');
+        let index = usize::from(digit.wrapping_sub(b'1'));
 
         if index >= self.level || self.lengths[index] == UNFINISHED {
-            return Err(format!("invalid capture index %{}", index + 1));
+            return Err(format!("invalid capture index %{}", digit as char));
         }
 
         let length = self.lengths[index].max(0) as usize;
@@ -386,6 +386,7 @@ fn class_matches(byte: u8, class: u8) -> bool {
         b'u' => byte.is_ascii_uppercase(),
         b'w' => byte.is_ascii_alphanumeric(),
         b'x' => byte.is_ascii_hexdigit(),
+        b'z' => byte == 0,
         _ => return class == byte,
     };
 

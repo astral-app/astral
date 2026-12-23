@@ -159,6 +159,22 @@ fn continuation(text: &[u8], at: usize) -> bool {
         .is_some_and(|byte| byte & CONTINUATION_MASK == CONTINUATION)
 }
 
+/// Where the character at `at` starts and ends, counted from 1.
+fn character_bounds(text: &[u8], at: usize) -> Result<Vec<Value>, Error> {
+    if continuation(text, at) {
+        return Err(Error::message("initial position is a continuation byte"));
+    }
+
+    let is_long = text.get(at).is_some_and(|byte| *byte >= CONTINUATION);
+    let mut last = at;
+
+    while is_long && continuation(text, last + 1) {
+        last += 1;
+    }
+
+    Ok(vec![Value::Int(at as i64 + 1), Value::Int(last as i64 + 1)])
+}
+
 fn offset(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let text = check_bytes(&arguments, 0, "offset")?;
     let mut wanted = check_integer(&arguments, 1, "offset")?;
@@ -182,7 +198,7 @@ fn offset(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
         while at > 0 && continuation(&text, at) {
             at -= 1;
         }
-        return Ok(vec![Value::Int(at as i64 + 1)]);
+        return character_bounds(&text, at);
     }
 
     if continuation(&text, at) {
@@ -208,11 +224,11 @@ fn offset(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
         }
     }
 
-    Ok(vec![if wanted == 0 {
-        Value::Int(at as i64 + 1)
+    if wanted == 0 {
+        character_bounds(&text, at)
     } else {
-        Value::Nil
-    }])
+        Ok(vec![Value::Nil])
+    }
 }
 
 fn codes_step(arguments: &[Value], strict: bool) -> Result<Vec<Value>, Error> {
@@ -232,14 +248,21 @@ fn codes_step(arguments: &[Value], strict: bool) -> Result<Vec<Value>, Error> {
     }
 
     match decode(&text, at, strict) {
-        Some((code, _)) => Ok(vec![Value::Int(at as i64 + 1), Value::Int(i64::from(code))]),
-        None => Err(Error::message("invalid UTF-8 code")),
+        Some((code, width)) if !continuation(&text, at + width) => {
+            Ok(vec![Value::Int(at as i64 + 1), Value::Int(i64::from(code))])
+        }
+        _ => Err(Error::message("invalid UTF-8 code")),
     }
 }
 
 fn codes(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let text = check_bytes(&arguments, 0, "codes")?;
     let strict = !lax(&arguments, 1);
+
+    if continuation(&text, 0) {
+        return Err(bad_argument(0, "codes", "invalid UTF-8 code"));
+    }
+
     let step = Value::native("codes iterator", move |_: &mut Vm, arguments| {
         codes_step(&arguments, strict)
     });

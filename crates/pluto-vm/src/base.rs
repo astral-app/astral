@@ -135,7 +135,7 @@ fn tonumber(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let text = text.trim();
     let (negative, digits) = match text.strip_prefix('-') {
         Some(rest) => (true, rest),
-        None => (false, text),
+        None => (false, text.strip_prefix('+').unwrap_or(text)),
     };
 
     if digits.is_empty() {
@@ -307,14 +307,12 @@ fn next(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
 
 fn pairs(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let value = argument(&arguments, 0);
-    let handler = vm.metamethod(&value, crate::vm::Event::Index);
-    let _ = handler;
 
     if let Some(meta) = vm.metatable(&value) {
         let custom = meta.borrow().get_str("__pairs");
         if !custom.is_nil() {
             let mut results = vm.call(custom, vec![value])?;
-            results.resize(3, Value::Nil);
+            results.resize(4, Value::Nil);
             return Ok(results);
         }
     }
@@ -543,7 +541,10 @@ fn load(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
             let reader = argument(&arguments, 0);
             let mut source = Vec::new();
             loop {
-                let piece = first(vm.call(reader.clone(), Vec::new())?);
+                let piece = match vm.call(reader.clone(), Vec::new()) {
+                    Ok(pieces) => first(pieces),
+                    Err(error) => return Ok(vec![Value::Nil, error.value()]),
+                };
                 match piece.kind() {
                     Kind::Str(text) if !text.is_empty() => source.extend_from_slice(&text),
                     _ => break,
@@ -558,7 +559,18 @@ fn load(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
         _ => String::from_utf8_lossy(&chunk).into_owned(),
     };
 
-    let loaded = if chunk.starts_with(b"\x1bLua") {
+    let is_binary = chunk.starts_with(b"\x1bLua");
+
+    if let Kind::Str(mode) = argument(&arguments, 2).kind()
+        && !mode.contains(if is_binary { &b'b' } else { &b't' })
+    {
+        let kind = if is_binary { "binary" } else { "text" };
+        let mode = String::from_utf8_lossy(&mode);
+        let problem = format!("attempt to load a {kind} chunk (mode is '{mode}')");
+        return Ok(vec![Value::Nil, Value::str(&problem)]);
+    }
+
+    let loaded = if is_binary {
         vm.load_bytecode(&chunk)
     } else {
         vm.load(&chunk, &name)
@@ -566,12 +578,10 @@ fn load(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
 
     match loaded {
         Ok(function) => {
-            if let (Kind::Lua(closure), Some(Kind::Table(environment))) =
-                (function.kind(), arguments.get(3).map(Value::kind))
+            if let (Kind::Lua(closure), Some(environment)) = (function.kind(), arguments.get(3))
                 && let Some(first) = closure.upvalues.first()
             {
-                *first.borrow_mut() =
-                    crate::value::Upvalue::Closed(Value::Table(environment.clone()));
+                *first.borrow_mut() = crate::value::Upvalue::Closed(environment.clone());
             }
             Ok(vec![function])
         }
@@ -681,16 +691,22 @@ fn install_coroutine(vm: &mut Vm) {
     ));
     entries.push((
         "isyieldable",
-        Value::native("isyieldable", |vm, _| {
-            Ok(vec![Value::Bool(vm.is_yieldable())])
+        Value::native("isyieldable", |vm, arguments| {
+            let yieldable = match arguments.first().map(Value::kind) {
+                Some(Kind::Thread(coroutine)) => coroutine.borrow().id != 0,
+                _ => vm.can_yield(),
+            };
+            Ok(vec![Value::Bool(yieldable)])
         }),
     ));
     entries.push((
         "close",
         Value::native("close", |vm, arguments| {
             let coroutine = coroutine_of(&arguments, "close")?;
-            vm.close_coroutine(&coroutine)?;
-            Ok(vec![Value::Bool(true)])
+            Ok(match vm.close_coroutine(&coroutine)? {
+                Some(failure) => vec![Value::Bool(false), failure],
+                None => vec![Value::Bool(true)],
+            })
         }),
     ));
     entries.push((

@@ -42,6 +42,10 @@ fn rounding(name: &'static str, operation: fn(f64) -> f64) -> Value {
 
 fn extreme(name: &'static str, pick_greater: bool) -> Value {
     Value::native(name, move |vm, arguments| {
+        if arguments.is_empty() {
+            return Err(bad_argument(0, name, "value expected"));
+        }
+
         let mut best = check_number(&arguments, 0, name)?;
         for index in 1..arguments.len() {
             let candidate = check_number(&arguments, index, name)?;
@@ -314,14 +318,14 @@ pub fn install(vm: &mut Vm) {
         (
             "modf",
             Value::native("modf", |_, arguments| {
+                if let Kind::Int(whole) = argument(&arguments, 0).kind() {
+                    return Ok(vec![Value::Int(whole), Value::Float(0.0)]);
+                }
+
                 let x = float_of(&arguments, 0, "modf")?;
                 let whole = if x.is_infinite() { x } else { x.trunc() };
                 let fraction = if x.is_infinite() { 0.0 } else { x - whole };
-                let whole = match float_to_int(whole) {
-                    Some(_) => Value::Float(whole),
-                    None => Value::Float(whole),
-                };
-                Ok(vec![whole, Value::Float(fraction)])
+                Ok(vec![Value::Float(whole), Value::Float(fraction)])
             }),
         ),
         (

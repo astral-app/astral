@@ -3,6 +3,7 @@ use crate::value::Kind;
 use crate::value::Value;
 use crate::vm::{Error, Vm};
 
+const MAX_SIZE: usize = i64::MAX as usize;
 const MAX_INTEGER_SIZE: usize = 16;
 const NATIVE_ALIGNMENT: usize = 8;
 const INT_SIZE: usize = 4;
@@ -30,15 +31,18 @@ struct Format<'a> {
 }
 
 impl Format<'_> {
+    /// Reads digits while the number fits, so one more digit is an unknown option.
     fn number(&mut self) -> Option<usize> {
-        let start = self.at;
-        while self.at < self.text.len() && self.text[self.at].is_ascii_digit() {
+        let mut number = None;
+
+        while let Some(digit) = self.text.get(self.at).filter(|byte| byte.is_ascii_digit())
+            && number.is_none_or(|number| number <= (MAX_SIZE - 9) / 10)
+        {
+            number = Some(number.unwrap_or(0) * 10 + usize::from(digit - b'0'));
             self.at += 1;
         }
-        std::str::from_utf8(&self.text[start..self.at])
-            .ok()?
-            .parse()
-            .ok()
+
+        number
     }
 
     fn size(&mut self, default: usize, function: &str) -> Result<usize, Error> {
@@ -52,100 +56,123 @@ impl Format<'_> {
     }
 
     fn next(&mut self, function: &str) -> Result<Option<(Item, usize)>, Error> {
-        while let Some(&option) = self.text.get(self.at) {
-            self.at += 1;
-            let item = match option {
-                b'b' => Item::Int {
-                    size: 1,
-                    signed: true,
-                },
-                b'B' => Item::Int {
-                    size: 1,
-                    signed: false,
-                },
-                b'h' => Item::Int {
-                    size: 2,
-                    signed: true,
-                },
-                b'H' => Item::Int {
-                    size: 2,
-                    signed: false,
-                },
-                b'i' => Item::Int {
-                    size: self.size(INT_SIZE, function)?,
-                    signed: true,
-                },
-                b'I' => Item::Int {
-                    size: self.size(INT_SIZE, function)?,
-                    signed: false,
-                },
-                b'l' | b'j' => Item::Int {
-                    size: LONG_SIZE,
-                    signed: true,
-                },
-                b'L' | b'J' | b'T' => Item::Int {
-                    size: LONG_SIZE,
-                    signed: false,
-                },
-                b'f' => Item::Float,
-                b'd' | b'n' => Item::Double,
-                b's' => Item::Sized(self.size(SIZE_T_SIZE, function)?),
-                b'c' => match self.number() {
-                    Some(size) => Item::Fixed(size),
-                    None => return Err(Error::message("missing size for format option 'c'")),
-                },
-                b'z' => Item::Zero,
-                b'x' => Item::Padding,
-                b'X' => {
-                    let (next, _) = self
-                        .next(function)?
-                        .ok_or_else(|| Error::message("invalid next option for option 'X'"))?;
-                    Item::AlignTo(alignment_of(next).unwrap_or(1))
-                }
-                b' ' => Item::Skip,
-                b'<' => {
-                    self.little = true;
-                    Item::Skip
-                }
-                b'>' => {
-                    self.little = false;
-                    Item::Skip
-                }
-                b'=' => {
-                    self.little = cfg!(target_endian = "little");
-                    Item::Skip
-                }
-                b'!' => {
-                    self.max_align = self.number().unwrap_or(NATIVE_ALIGNMENT);
-                    Item::Skip
-                }
-                other => {
-                    return Err(Error::message(format!(
-                        "invalid format option '{}'",
-                        other as char
-                    )));
-                }
-            };
-            if matches!(item, Item::Skip) {
-                continue;
+        while let Some(item) = self.option(function)? {
+            if !matches!(item, Item::Skip) {
+                return Ok(Some((item, self.alignment(item, function)?)));
             }
-            let padding = self.padding_for(item);
-            return Ok(Some((item, padding)));
         }
+
         Ok(None)
     }
 
-    fn padding_for(&self, item: Item) -> usize {
-        let Some(alignment) = alignment_of(item) else {
-            return 0;
+    fn option(&mut self, function: &str) -> Result<Option<Item>, Error> {
+        let Some(&option) = self.text.get(self.at) else {
+            return Ok(None);
         };
-        alignment.min(self.max_align)
+        self.at += 1;
+        let item = match option {
+            b'b' => Item::Int {
+                size: 1,
+                signed: true,
+            },
+            b'B' => Item::Int {
+                size: 1,
+                signed: false,
+            },
+            b'h' => Item::Int {
+                size: 2,
+                signed: true,
+            },
+            b'H' => Item::Int {
+                size: 2,
+                signed: false,
+            },
+            b'i' => Item::Int {
+                size: self.size(INT_SIZE, function)?,
+                signed: true,
+            },
+            b'I' => Item::Int {
+                size: self.size(INT_SIZE, function)?,
+                signed: false,
+            },
+            b'l' | b'j' => Item::Int {
+                size: LONG_SIZE,
+                signed: true,
+            },
+            b'L' | b'J' | b'T' => Item::Int {
+                size: LONG_SIZE,
+                signed: false,
+            },
+            b'f' => Item::Float,
+            b'd' | b'n' => Item::Double,
+            b's' => Item::Sized(self.size(SIZE_T_SIZE, function)?),
+            b'c' => match self.number() {
+                Some(size) => Item::Fixed(size),
+                None => return Err(Error::message("missing size for format option 'c'")),
+            },
+            b'z' => Item::Zero,
+            b'x' => Item::Padding,
+            b'X' => {
+                let alignment = match self.option(function)? {
+                    Some(Item::Padding) => Some(1),
+                    Some(Item::AlignTo(_)) | None => None,
+                    Some(next) => alignment_of(next),
+                };
+                let Some(alignment) = alignment else {
+                    return Err(bad_argument(
+                        0,
+                        function,
+                        "invalid next option for option 'X'",
+                    ));
+                };
+                Item::AlignTo(alignment)
+            }
+            b' ' => Item::Skip,
+            b'<' => {
+                self.little = true;
+                Item::Skip
+            }
+            b'>' => {
+                self.little = false;
+                Item::Skip
+            }
+            b'=' => {
+                self.little = cfg!(target_endian = "little");
+                Item::Skip
+            }
+            b'!' => {
+                self.max_align = self.size(NATIVE_ALIGNMENT, function)?;
+                Item::Skip
+            }
+            other => {
+                return Err(Error::message(format!(
+                    "invalid format option '{}'",
+                    other as char
+                )));
+            }
+        };
+
+        Ok(Some(item))
+    }
+
+    fn alignment(&self, item: Item, function: &str) -> Result<usize, Error> {
+        let alignment = alignment_of(item).unwrap_or(1).min(self.max_align);
+
+        if !alignment.is_power_of_two() {
+            return Err(bad_argument(
+                0,
+                function,
+                "format asks for alignment not power of 2",
+            ));
+        }
+
+        Ok(alignment)
     }
 }
 
 fn alignment_of(item: Item) -> Option<usize> {
     match item {
-        Item::Int { size, .. } => Some(size),
+        Item::Int { size, .. } | Item::Sized(size) => Some(size),
         Item::Float => Some(4),
         Item::Double => Some(8),
         Item::AlignTo(alignment) => Some(alignment),
@@ -163,9 +190,6 @@ fn format_of(text: &[u8]) -> Format<'_> {
 }
 
 fn pad(out_len: usize, alignment: usize) -> usize {
-    if alignment <= 1 || !alignment.is_power_of_two() {
-        return 0;
-    }
     (alignment - out_len % alignment) % alignment
 }
 
@@ -268,6 +292,9 @@ fn pack(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
                 next_argument += 1;
             }
             Item::Fixed(size) => {
+                if size > MAX_SIZE - out.len() {
+                    return Err(bad_argument(next_argument, "pack", "result too long"));
+                }
                 let text = check_bytes(&arguments, next_argument, "pack")?;
                 if text.len() > size {
                     return Err(bad_argument(
@@ -335,7 +362,7 @@ fn unpack(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
         at += pad(at, alignment);
         let little = format.little;
         let mut take = |count: usize| -> Result<&[u8], Error> {
-            let slice = data.get(at..at + count).ok_or_else(short)?;
+            let slice = data.get(at..at.saturating_add(count)).ok_or_else(short)?;
             at += count;
             Ok(slice)
         };
@@ -389,7 +416,7 @@ fn packsize(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
 
     while let Some((item, alignment)) = format.next("packsize")? {
         total += pad(total, alignment);
-        total += match item {
+        let size = match item {
             Item::Int { size, .. } => size,
             Item::Float => 4,
             Item::Double => 8,
@@ -400,6 +427,12 @@ fn packsize(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
             }
             Item::AlignTo(_) | Item::Skip => 0,
         };
+
+        if size > MAX_SIZE - total {
+            return Err(bad_argument(0, "packsize", "format result too large"));
+        }
+
+        total += size;
     }
 
     Ok(vec![Value::Int(total as i64)])

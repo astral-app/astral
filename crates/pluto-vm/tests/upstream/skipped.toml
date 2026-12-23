@@ -1,0 +1,346 @@
+[["heavy.lua"]]
+reason = "It fills the whole memory on purpose."
+
+[["db.lua"]]
+reason = "It tests the parts of the debug library that plugins don't get."
+
+[["sort.lua"]]
+block = "debug.getmetatable(0)"
+reason = "Plugins can't give numbers a metatable."
+
+[["sort.lua"]]
+line = "table overflow"
+reason = "The Rust VM caps the space it sets aside, so the size is fine."
+
+[["strings.lua"]]
+line = 'checkerror("contains zeros"'
+reason = "The Rust VM formats strings with zeros, which C can't."
+
+[["events.lua"]]
+from = "debug.setmetatable(10, mt)"
+through = "debug.setmetatable(nil, {})"
+reason = "Plugins can't give numbers, booleans and nil a metatable."
+
+[["events.lua"]]
+line = "rawlen, io.stdin"
+reason = "There is no io library."
+
+[["closure.lua"]]
+from = "while x[1] do"
+through = "end"
+reason = "It waits for a collection, but counting references frees this garbage at once."
+
+[["closure.lua"]]
+from = 'string.gmatch("x", "x"), 1'
+through = "upvaluejoin, foo1, 1, print, 1"
+reason = "Plugins don't get debug.upvaluejoin."
+
+[["calls.lua"]]
+block = "C-stack overflow while handling"
+reason = "A handler that fails again gets its own error, not 'error in error handling'."
+
+[["strings.lua"]]
+block = "short strings are internalized"
+reason = "Equal strings can have different addresses in the Rust VM."
+
+[["math.lua"]]
+line = "field 'huge'"
+reason = "The error for a constant shift does not name the field."
+
+[["strings.lua"]]
+from = 'string.format("%+.2A", 12)'
+through = 'string.format("%.4A", -12)'
+reason = "The precision of '%a' is ignored."
+
+[["strings.lua"]]
+from = 'check("%100.3d"'
+through = 'check("%F"'
+reason = "The Rust VM accepts flags and widths that C refuses."
+
+[["nextvar.lua"]]
+block = "local inc = coroutine.yield()"
+reason = "A coroutine can't pause inside __pairs."
+
+[["coroutine.lua"]]
+line = "coroutine.close(co)   -- close it again"
+reason = "A coroutine that is being closed can't be closed again."
+
+[["calls.lua"]]
+block = "extraargs"
+reason = "debug.getinfo does not count the arguments that __call adds."
+
+[["locals.lua"]]
+from = "local function getenv (f)"
+through = 'assert(getenv(load"a=3") == _G)'
+reason = "Plugins don't get debug.getupvalue."
+
+[["strings.lua"]]
+line = 'string.format("%.u", 0)'
+reason = "The Rust VM still writes the 0 when the precision is zero."
+
+[["locals.lua"]]
+line = "assert(getenv(f) == c)"
+reason = "Plugins don't get debug.getupvalue."
+
+[["sort.lua"]]
+from = "check{1,2,3,4}"
+through = "check{1,2,3,4,5,6}"
+reason = "The Rust VM's sort finishes with any order function, so it reports none as invalid."
+
+[["locals.lua"]]
+line = "assert(getenv(foo) == mt)"
+reason = "Plugins don't get debug.getupvalue."
+
+[["calls.lua"]]
+block = "testing chains too long"
+reason = "The error for a long __call chain has another text."
+
+[["coroutine.lua"]]
+line = 'Y.what == "C"'
+reason = "debug.getinfo does not count pcall as a level."
+
+[["coroutine.lua"]]
+block = "testing single trace of coroutines"
+reason = "Plugins don't get debug.sethook."
+
+[["gc.lua"]]
+from = "changing modes should return previous mode"
+through = 'collectgarbage("incremental") == "incremental"'
+reason = "The Rust VM has one collector, without modes."
+
+[["gc.lua"]]
+block = "local opause"
+reason = "The Rust VM's collector has no parameters."
+
+[["pm.lua"]]
+block = "test reuse of original string in gsub"
+reason = "string.gsub returns a new string even when nothing matched."
+
+[["coroutine.lua"]]
+block = "local st, res = coroutine.resume(co, foo)    -- call 'foo' protected"
+reason = "A coroutine that starts with pcall itself can't pause inside it."
+
+[["coroutine.lua"]]
+block = "coroutines closing itself"
+reason = "A coroutine can't close itself."
+
+[["goto.lua"]]
+from = 'if not T then  -- when not in "test mode"'
+through = "end"
+reason = "Pluto reserves the word global."
+
+[["coroutine.lua"]]
+from = "local f = function (s, i) return coroutine.yield(i) end"
+through = "assert(r1 and not r2 and v[1] ==  (10 + 1)*10/2)"
+reason = "A coroutine can't pause inside a pcall that xpcall called."
+
+[["locals.lua"]]
+line = 'debug.getinfo(2).name == "foo"'
+reason = "debug.getinfo does not name the function that a __close handler interrupts."
+
+[["locals.lua"]]
+every = 'debug.getinfo(2).name == "pcall"'
+reason = "debug.getinfo does not count pcall as a level."
+
+[["locals.lua"]]
+line = "in metamethod 'close'"
+reason = "Tracebacks do not name metamethods."
+
+[["locals.lua"]]
+line = "metamethod 'close'"
+reason = "The error for a missing __close handler has another text."
+
+[["calls.lua"]]
+from = "-- load when _ENV is not first upvalue"
+through = "assert(x() == 123)"
+reason = "Plugins don't get debug.getupvalue."
+
+[["calls.lua"]]
+line = "XX = nil"
+reason = "The skipped lines above declare it."
+
+[["gc.lua"]]
+every = "until finish"
+reason = "Only userdata can have __gc."
+
+[["coroutine.lua"]]
+line = "assert(C[1] == undef)"
+reason = "coroutine.wrap gives a native function, and weak tables keep those."
+
+[["pluto/basic.pluto"]]
+blocks = [
+    'require("assert")',
+    'require "pluto:vector3"',
+    'require("crypto")',
+    'require("base64")',
+    'require("base32")',
+    'local { assert, json }',
+    'require "pluto:xml"',
+    'require"xml".encode(root)',
+    'require"pluto:url"',
+    'require"pluto:cat"',
+    'local { base64, bigint, crypto }',
+    'require "pluto:crypto"',
+    'require "pluto:bigint"',
+    'local { scheduler } =',
+    'local { scheduler, socket }',
+    'require "pluto:regex"',
+    'require "buffer"',
+    'local { base64, wasm }',
+    'require "pluto:base58"',
+    'require"base64".encode(true)',
+    '$crypto.joaat("Pluto")',
+    'require"json".encode',
+    'local { bigint } =',
+]
+reason = "Plugins don't get Pluto's extra libraries."
+
+[["pluto/basic.pluto"]]
+blocks = [
+    'io.part("/deez/nuts", "parent")',
+    'io.exists("file_that_doesnt_exist")',
+    'local coro = coroutine.create(function() end)',
+    'select(2, require("example_module"))',
+    'DEFER(io.remove("example_module.pluto"))',
+]
+reason = "Plugins don't get io and os."
+
+[["pluto/basic.pluto"]]
+blocks = [
+    'debug.sethook(function() end, "c", 1)',
+]
+reason = "Plugins don't get debug.sethook."
+
+[["locals.lua"]]
+every = "tracegc."
+reason = "Plugins don't get debug.setmetatable."
+
+[["calls.lua"]]
+from = "-- test for dump/undump with upvalues"
+through = "assert(x() == 24)"
+reason = "Plugins don't get debug.setupvalue."
+
+[["calls.lua"]]
+block = "debug.upvaluejoin(f, i, h, 1)"
+reason = "Plugins don't get debug.upvaluejoin."
+
+[["gc.lua"]]
+line = "assert(next(a) == nil)"
+reason = "The skipped GC function above starts the collections."
+
+[["coroutine.lua"]]
+block = "local x = 134"
+reason = "A coroutine can't pause inside xpcall when it calls coroutine.yield directly."
+
+[["pluto/basic.pluto"]]
+from = "assert(wcall(function(_msg)"
+through = 'end) ~= "")'
+reason = "load drops the compiler's warnings."
+
+[["pluto/basic.pluto"]]
+from = "assert(wcall(function(_msg)"
+through = 'end) == "")'
+reason = "load drops the compiler's warnings."
+
+[["calls.lua"]]
+line = 'string.find(msg, "truncated")'
+reason = "The error for a cut-off chunk has another text."
+
+[["coroutine.lua"]]
+from = "assert(run(function () if (a>=b)"
+through = 'end, {"nidx", "idx"}) == print)'
+reason = "A coroutine can't pause inside a metamethod."
+
+[["coroutine.lua"]]
+from = "debug.setupvalue(f, 1, g)"
+through = "assert(g.k.AAA == 11)"
+reason = "A coroutine can't pause inside a metamethod."
+
+[["gc.lua"]]
+line = "assert(m==10)"
+reason = "Only userdata can have __gc."
+
+[["locals.lua"]]
+block = "return hooks in Lua functions"
+reason = "Plugins don't get debug.sethook."
+
+[["pluto/basic.pluto"]]
+from = "local warning = wcall(function()"
+through = 'assert(not warning:find("local a = 97"'
+reason = "load drops the compiler's warnings."
+
+[["gc.lua"]]
+line = 'collectgarbage("count") <= m + 1'
+reason = "A table holds on to a removed string key until it grows again."
+
+[["locals.lua"]]
+blocks = [
+    "-- yielding inside closing metamethods",
+    "-- yielding inside closing metamethods while returning",
+    "-- yielding inside closing metamethods after an error",
+]
+reason = "A coroutine can't pause inside a __close handler."
+
+[["pluto/basic.pluto"]]
+block = "This shouldn't leak memory"
+reason = "load drops the compiler's warnings, so none of them can be an error."
+
+[["errors.lua"]]
+reason = "The Rust VM words many errors in its own way."
+
+[["pluto/include.pluto"]]
+reason = "Plugins can't include files by path."
+
+[["pluto/many-locals.pluto"]]
+reason = "Pluto refuses this file as well: it checks the error for too many registers."
+
+[["pluto/test_compilation_errors.pluto"]]
+reason = "Plugins don't get Pluto's assert library."
+
+[["pluto/warning_messages.pluto"]]
+reason = "load drops the compiler's warnings."
+
+[["gc.lua"]]
+blocks = [
+    "function () collected = true end",
+    "check that the collector is not reentrant",
+]
+reason = "Only userdata can have __gc."
+
+[["gc.lua"]]
+block = "steps should not unblock the collector"
+reason = "The Rust VM frees most objects at once, so memory does not grow while the collector is stopped."
+
+[["locals.lua"]]
+block = "debug.getlocal(2, 2)"
+reason = "Plugins don't get debug.getlocal."
+
+[["pluto/basic.pluto"]]
+blocks = [
+    'assert(table.slice(t, 1, 3)[1] == 1)',
+    'assert(range(10):min() == 1)',
+]
+reason = "The Rust VM leaves out Pluto functions that plugins have no use for."
+
+[["pluto/basic.pluto"]]
+line = "assert(t:size() == 2)"
+reason = "The length of a table that starts with nil may be 0 or 2, and the Rust VM gives 0."
+
+[["pluto/basic.pluto"]]
+block = "pcall(|| -> dumpvar(root))"
+reason = "The error for a table that is too deep has the line in front."
+
+[["pluto/basic.pluto"]]
+from = 'string.upper("hello", 1)'
+through = 'string.lower("HELLO", -14)'
+reason = "string.upper and string.lower change the whole string only."
+
+[["pluto/basic.pluto"]]
+from = 'string.format("%Q"'
+through = '"%#10b %#10x"'
+reason = "string.format doesn't know %Q and %b."
+
+[["pluto/basic.pluto"]]
+from = 'local v3 = require"pluto:vector3"'
+through = 'todir("yr").z == 1'
+reason = "Plugins don't get Pluto's extra libraries."
