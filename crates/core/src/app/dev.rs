@@ -293,8 +293,12 @@ fn debug_report(diagnostics: bool) -> Value {
         guild_id: None,
     };
 
-    let Some(CommandReply::Send { attachments, .. }) = run_command("debug", &options, &context)
-    else {
+    let reply = {
+        let _held = crate::lua::host::lock();
+        run_command("debug", &options, &context)
+    };
+
+    let Some(CommandReply::Send { attachments, .. }) = reply else {
         return response(
             BAD_REQUEST,
             json!({ "error": "the astral.debug internal plugin is not running" }),

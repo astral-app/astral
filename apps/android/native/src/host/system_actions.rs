@@ -69,6 +69,31 @@ pub fn trigger_haptic(env: &mut JNIEnv, strength: &str) -> Result<()> {
     })
 }
 
+pub fn dismiss_keyboard(env: &mut JNIEnv) -> Result<()> {
+    on_usable_main(env, |env, activity| {
+        let decor = screen_geometry::decor_view(env, activity)?;
+        let token = env
+            .call_method(&decor, "getWindowToken", "()Landroid/os/IBinder;", &[])?
+            .l()?;
+        let name = env.new_string("input_method")?;
+        let keyboard = env
+            .call_method(
+                activity,
+                "getSystemService",
+                "(Ljava/lang/String;)Ljava/lang/Object;",
+                &[JValue::Object(&name)],
+            )?
+            .l()?;
+        env.call_method(
+            &keyboard,
+            "hideSoftInputFromWindow",
+            "(Landroid/os/IBinder;I)Z",
+            &[JValue::Object(&token), JValue::Int(0)],
+        )?;
+        Ok(())
+    })
+}
+
 pub fn haptic_pattern(env: &mut JNIEnv, events: &[HapticEvent]) -> Result<()> {
     let (timings, amplitudes) = waveform(events);
 

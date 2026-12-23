@@ -5,6 +5,11 @@ title = "astral"
 caption = "@version"
 
 [[general.tiles]]
+key = "search"
+title = "ASTRAL_SEARCH"
+icon = "ic_mana_magnifying_glass"
+
+[[general.tiles]]
 key = "soft-restart"
 title = "ASTRAL_RESTART"
 icon = "ic_mana_retry"

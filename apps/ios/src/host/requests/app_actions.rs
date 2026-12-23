@@ -3,7 +3,7 @@ use astral_core::app::host::Reply;
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool};
-use objc2::{class, msg_send};
+use objc2::{class, msg_send, sel};
 use objc2_core_foundation::{CGFloat, CGSize};
 use objc2_foundation::{NSData, NSDictionary, NSString, NSURL};
 use serde_json::{Value, json};
@@ -33,6 +33,25 @@ pub(super) fn type_text(text: &str) -> Reply {
         if !crate::interface::lua_composer::type_into_focused(&text) {
             crate::interface::lua_composer::AstralInsertComposerText(&text, Bool::NO);
         }
+    });
+
+    Reply::Flag(true)
+}
+
+pub(super) fn dismiss_keyboard() -> Reply {
+    main_async(|| {
+        let application: Retained<AnyObject> =
+            unsafe { msg_send![class!(UIApplication), sharedApplication] };
+        let nobody: Option<&AnyObject> = None;
+        let _: bool = unsafe {
+            msg_send![
+                &*application,
+                sendAction: sel!(resignFirstResponder),
+                to: nobody,
+                from: nobody,
+                forEvent: nobody
+            ]
+        };
     });
 
     Reply::Flag(true)
