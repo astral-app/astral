@@ -62,11 +62,14 @@ pub struct Proto {
 
 impl Proto {
     pub fn nth_active_local(&self, pc: usize, number: usize) -> Option<Str> {
+        self.active_locals(pc).nth(number.checked_sub(1)?).cloned()
+    }
+
+    pub(crate) fn active_locals(&self, pc: usize) -> impl Iterator<Item = &Str> {
         self.locals
             .iter()
-            .filter(|local| local.start <= pc && pc < local.end)
-            .nth(number.checked_sub(1)?)
-            .map(|local| local.name.clone())
+            .filter(move |local| local.start <= pc && pc < local.end)
+            .map(|local| &local.name)
     }
 
     /// The line of the instruction before `next`; a vararg function's own first one has no line.

@@ -238,16 +238,23 @@ fn now() -> f64 {
         .map_or(0.0, |elapsed| elapsed.as_secs_f64())
 }
 
-pub fn plugin_failure(identifier: &str, name: &str, error: &str, environment: &Value) -> bool {
-    let detail = sanitize(error.as_bytes());
+pub fn plugin_failure(
+    identifier: &str,
+    name: &str,
+    error: &str,
+    trace: &str,
+    environment: &Value,
+) -> bool {
+    let error = sanitize(error.as_bytes());
+    let detail = format!("{error}\n\n{trace}");
     add(&json!({
         "kind": "plugin",
         "time": now(),
         "id": identifier,
         "plugin": identifier,
         "title": format!("{} stopped after errors", sanitize(name.as_bytes())),
-        "detail": if detail.is_empty() { "Plugin failure".to_owned() } else { detail.clone() },
-        "fingerprint": fingerprint(&format!("{identifier}{detail}")),
+        "detail": if error.is_empty() { "Plugin failure" } else { detail.trim_end() },
+        "fingerprint": fingerprint(&format!("{identifier}{error}")),
         "environment": environment,
     }))
 }

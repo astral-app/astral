@@ -15,6 +15,7 @@ pub mod codecs;
 pub mod compiler;
 pub mod debugger;
 pub mod enums;
+pub mod error_trace;
 pub mod fn_keyword;
 pub mod frozen;
 pub mod handle;

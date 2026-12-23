@@ -5682,6 +5682,85 @@ fn late_errors_name_the_line_that_started_them(work: &Path) {
     stop_host();
 }
 
+fn failure_reports_show_the_calls_but_no_values(work: &Path) {
+    let root = work.join("failure-report-host");
+    let plugins = [
+        (
+            "deep-report",
+            "local fn show(user)\n\treturn user.name.first\nend\nastral.time.after(1, fn()\n\tlocal word = 'hunter2'\n\tlocal shown = show({ id = 1 })\n\treturn shown, word\nend)\n",
+            "timer: astral.deep-report:2: attempt to index a nil value (field 'name') (started at astral.deep-report:4)",
+            vec![
+                "  astral.deep-report:2 in show (user table)",
+                "  astral.deep-report:6 in the function at line 4 (word string)",
+            ],
+        ),
+        (
+            "full-report",
+            "local seen = {}\nastral.time.after(1, fn()\n\tfor i = 1, 1e9 do\n\t\tseen['person' .. i] = { string.rep('x', 9000) .. i }\n\tend\nend)\n",
+            "timer: not enough memory (started at astral.full-report:2)",
+            vec![
+                "  astral.full-report:4 in the function at line 2 (i number)",
+                "largest tables:",
+                "  seen[*] holds ",
+            ],
+        ),
+        (
+            "busy-report",
+            "astral.time.after(1, fn()\n\tlocal total = 0\n\twhile true do\n\t\ttotal += 1\n\tend\nend)\n",
+            "",
+            vec![
+                " in the function at line 1 (total number)",
+                "hottest line: astral.busy-report:",
+            ],
+        ),
+    ];
+
+    for (folder, main, _, _) in &plugins {
+        plugin(
+            &root,
+            folder,
+            &manifest(&format!("astral.{folder}"), &[]),
+            main,
+        );
+    }
+
+    let reports = recorder::<Value>();
+    let record = reports.clone();
+    on("recordFailure", move |arguments| {
+        push(&record, arguments.clone());
+        Value::Null
+    });
+    start_host(&root, developer_settings(&root), None);
+
+    for (folder, _, error, shown) in &plugins {
+        let identifier = format!("astral.{folder}");
+        let find = || {
+            recorded(&reports)
+                .into_iter()
+                .find(|report| report[0] == identifier.as_str())
+        };
+        eventually("the failure is reported", || find().is_some());
+        let report = find().expect("report");
+        let trace = report[3].as_str().unwrap_or_default();
+        assert!(
+            error.is_empty() || report[2] == *error,
+            "{}",
+            report[2].as_str().unwrap_or_default()
+        );
+
+        for part in shown {
+            assert!(trace.contains(part), "no {part:?} in:\n{trace}");
+        }
+
+        assert!(
+            !trace.contains("hunter2") && !trace.contains("person"),
+            "{trace}"
+        );
+    }
+
+    stop_host();
+}
+
 fn worker_jobs(work: &Path) {
     let root = work.join("worker-host");
     plugin(
@@ -6098,6 +6177,7 @@ fn lua_host_scenarios() {
     plugin_api_compatibility(&work);
     long_tasks_run_in_slices(&work);
     late_errors_name_the_line_that_started_them(&work);
+    failure_reports_show_the_calls_but_no_values(&work);
     message_background(&work);
     message_backgrounds_are_reused_until_refresh(&work);
     node_patch(&work);
