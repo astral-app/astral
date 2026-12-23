@@ -7,6 +7,7 @@ use astral_core::network::http;
 use astral_core::support::base64::{decode_base64, encode_base64};
 use astral_core::support::bridge::epoch_ms;
 use astral_phone::hunt::{Deed, Hunt};
+use astral_phone::silence;
 use astral_phone::{
     Chaos, Har, Input, ObservedCall, Pace, Setup, Simulator, write_hunted_test, write_plugin_test,
     write_scenario,
@@ -414,6 +415,30 @@ pub fn hunt(input: &str) -> Result<Value, String> {
             Value::Null
         }),
         HuntCommand::Test { deeds, problem } => Ok(json!(write_hunted_test(&deeds, &problem))),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "command", rename_all = "snake_case")]
+enum SilenceCommand {
+    Callbacks { source: String },
+    Leading { moment: u64 },
+    Explain { question: silence::Question },
+}
+
+pub fn silence(input: &str) -> Result<Value, String> {
+    match parsed(input)? {
+        SilenceCommand::Callbacks { source } => {
+            Ok(json!(astral_core::lua::callbacks::handlers(&source)))
+        }
+        SilenceCommand::Leading { moment } => {
+            with_phone(|simulator| silence::leading_to(simulator.journal(), moment))?
+                .map(|replay| json!(replay))
+        }
+        SilenceCommand::Explain { question } => {
+            with_phone(|simulator| silence::explain(simulator, &question))?
+                .map(|explained| json!(explained))
+        }
     }
 }
 

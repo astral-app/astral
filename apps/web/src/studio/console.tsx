@@ -199,7 +199,11 @@ export function Console(props: ConsoleProps) {
 						/>
 					</Match>
 					<Match when={props.session.consoleTab === 'history'}>
-						<HistoryPanel session={props.session} title={props.title} />
+						<HistoryPanel
+							session={props.session}
+							title={props.title}
+							reveal={props.reveal}
+						/>
 					</Match>
 					<Match when={props.session.consoleTab === 'discord'}>
 						<WorldPanel control={props.session.control} />
