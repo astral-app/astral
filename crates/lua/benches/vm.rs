@@ -1,7 +1,4 @@
-use std::ffi::CString;
 use std::time::{Duration, Instant};
-
-use astral_lua::api as lua;
 
 const ROUNDS: usize = 3;
 
@@ -36,38 +33,7 @@ const WORKLOADS: [(&str, &str); 7] = [
     ),
 ];
 
-fn run_c(source: &str) -> Duration {
-    let source = CString::new(source).expect("source without NUL");
-
-    unsafe {
-        let state = lua::luaL_newstate();
-
-        for (name, open) in [
-            (c"_G", lua::luaopen_base as lua::CFunction),
-            (c"table", lua::luaopen_table),
-            (c"string", lua::luaopen_string),
-        ] {
-            lua::luaL_requiref(state, name.as_ptr(), open, 1);
-            lua::pop(state, 1);
-        }
-
-        let started = Instant::now();
-        let loaded = lua::luaL_loadbufferx(
-            state,
-            source.as_ptr(),
-            source.as_bytes().len(),
-            c"=bench".as_ptr(),
-            c"t".as_ptr(),
-        );
-        assert_eq!(loaded, lua::OK, "C Pluto failed to load");
-        assert_eq!(lua::pcall(state, 0, 1), lua::OK, "C Pluto failed to run");
-        let elapsed = started.elapsed();
-        lua::lua_close(state);
-        elapsed
-    }
-}
-
-fn run_rust(source: &str) -> Duration {
+fn run(source: &str) -> Duration {
     let mut vm = astral_pluto_vm::Vm::new();
     let started = Instant::now();
     let results = vm.run(source.as_bytes(), "=bench");
@@ -80,25 +46,8 @@ fn best(mut run: impl FnMut() -> Duration) -> Duration {
 }
 
 fn main() {
-    let mut product = 1.0f64;
-
-    println!(
-        "{:<12} {:>10} {:>10} {:>7}",
-        "workload", "c", "rust", "ratio"
-    );
-
     for (name, source) in WORKLOADS {
-        let native = best(|| run_c(source));
-        let rust = best(|| run_rust(source));
-        let ratio = rust.as_secs_f64() / native.as_secs_f64();
-        product *= ratio;
-        println!(
-            "{name:<12} {:>8.1}ms {:>8.1}ms {ratio:>6.2}x",
-            native.as_secs_f64() * 1000.0,
-            rust.as_secs_f64() * 1000.0
-        );
+        let elapsed = best(|| run(source));
+        println!("{name:<12} {:>8.1}ms", elapsed.as_secs_f64() * 1000.0);
     }
-
-    let geometric = product.powf(1.0 / WORKLOADS.len() as f64);
-    println!("geometric mean ratio {geometric:.2}x");
 }

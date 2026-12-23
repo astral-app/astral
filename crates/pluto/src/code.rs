@@ -447,6 +447,24 @@ impl Parser<'_> {
         Ok(())
     }
 
+    /// Calls that Pluto adds itself, as for exports and pipes, may hold arguments no one reserved.
+    fn fit_call_arguments(&mut self, pc: usize) -> Result<()> {
+        let instruction = self.fs().f.code[pc];
+
+        if !matches!(opcode(instruction), OP_CALL | OP_TAILCALL) {
+            return Ok(());
+        }
+
+        let used = arg_a(instruction) + arg_b(instruction);
+
+        if used > i32::from(self.fs().f.maxstacksize) {
+            self.check_limit(used, MAX_FSTACK, "registers")?;
+            self.fs().f.maxstacksize = used as u8;
+        }
+
+        Ok(())
+    }
+
     pub fn reserve_regs(&mut self, n: i32) -> Result<()> {
         self.check_stack(n)?;
         let fs = self.fs();
@@ -1704,6 +1722,7 @@ impl Parser<'_> {
         let numparams = i32::from(fs.f.numparams);
         let needclose = fs.needclose;
         for i in 0..fs.pc as usize {
+            self.fit_call_arguments(i)?;
             let code = &mut self.fs().f.code;
             let op = opcode(code[i]);
             match op {

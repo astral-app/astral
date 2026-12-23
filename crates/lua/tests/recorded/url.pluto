@@ -1,0 +1,10 @@
+local pieces = { "http", "https", ":", "//", "/", "?", "#", "@", "user", "pw", "a.b", "8080", "443", "%20", "%4", "%zz", "%", "=", "&", "~", "\xff", " " }
+for round = 1, 4000 do
+    local text = from(pieces, 12)
+    note("encode", url.encode(text))
+    note("decode", url.decode(text))
+    local address = text:gsub("@", "") .. "."
+    local readable, parsed = pcall(url.parse, address)
+    if readable then note("parse", address, parsed) end
+end
+return finish()

@@ -125,9 +125,6 @@ unsafe fn restore_error(state: State, source: &[u8]) {
     }
 }
 
-#[cfg(target_arch = "wasm32")]
-use astral_pluto_capi as _;
-
 unsafe extern "C-unwind" fn open_base64(state: State) -> c_int {
     unsafe { astral_lua::codecs::open_base64(state.cast()) }
 }
@@ -197,7 +194,6 @@ unsafe fn run(state: State, harness: &CStr, source: *const c_char) -> String {
             lua_settop(state, -2);
         }
 
-        astral_lua::table_metatable::pin(state.cast());
         astral_lua::host::test_globals::install(state.cast());
 
         EXECUTED.store(0, Ordering::Relaxed);

@@ -1,0 +1,41 @@
+local unused = 1
+local count: number = "x"
+local fine: ?string = nil
+local count = 3
+local function twice(value: number, other: ?string): number
+	return "s"
+end
+twice("x")
+twice(1, "a", 2)
+twice()
+twice{1}
+local function must()<nodiscard> return 1 end
+must()
+local t = { a = 1, a = 2, ["a"] = 3 }
+for i = 1, 3 do
+	break
+	print(i)
+end
+while true do goto out ::out:: break end
+if false then print(1) end
+if nil then print(1) elseif false then print(2) end
+local { x, y } = t
+print(x)
+local function inner(a, b) local a = b return function() local b = a end end
+local late: number
+late = "text"
+late = {}
+local cb: function = |q| -> q
+cb(1)
+local obj: { x: number } = { y = 1 }
+local s <close> = nil
+for _, v in t do local v = v end
+-- @pluto_warnings disable-next
+local hidden = 1
+switch count do case 1: break case 2: local z = 1 break end
+local lam = |a: number, b: string|: string -> a
+lam("a", 1)
+twice(value = "q")
+local w = 5
+w = 6
+function t.m(p) local p2 = p end

@@ -139,14 +139,6 @@ fn check_file(path: PathBuf) -> Check {
     })
 }
 
-fn check_vendor() -> Result<String, String> {
-    if !repo::path(&["vendor", "pluto", "src", "lua.h"]).exists() {
-        return Err("missing vendor/pluto/src/lua.h".into());
-    }
-
-    Ok("pluto".into())
-}
-
 fn check_tpde() -> Result<String, String> {
     repo::tpde_plugin()
         .map(|plugin| {
@@ -375,12 +367,6 @@ fn check_target_size() -> Result<String, String> {
 
 fn diagnoses(pins: &std::collections::BTreeMap<String, String>) -> Vec<Diagnosis> {
     let mut items = vec![
-        diagnosis(
-            "vendored sources",
-            true,
-            Box::new(check_vendor),
-            "run: git submodule update --init",
-        ),
         diagnosis(
             "plugin signing key",
             true,

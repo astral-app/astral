@@ -84,7 +84,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          submodules: recursive
           persist-credentials: false
 
       - uses: ./.github/actions/deps
@@ -94,8 +93,6 @@ jobs:
         run: git fetch --no-tags --depth=1 --refetch --no-filter origin 'refs/tags/v0.*:refs/tags/v0.*'
 
       - uses: ./.github/actions/wild
-
-      - uses: ./.github/actions/native-cache
 
       - uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718
         with:
@@ -185,15 +182,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          submodules: recursive
           persist-credentials: false
 
       - uses: ./.github/actions/deps
         id: deps
 
       - uses: ./.github/actions/wild
-
-      - uses: ./.github/actions/native-cache
 
       - uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718
         with:
@@ -317,15 +311,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          submodules: recursive
           persist-credentials: false
 
       - uses: ./.github/actions/deps
         id: deps
 
       - uses: ./.github/actions/wild
-
-      - uses: ./.github/actions/native-cache
 
       - uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718
         with:
@@ -442,7 +433,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          submodules: recursive
           persist-credentials: false
 
       - uses: ./.github/actions/apt
@@ -524,7 +514,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          submodules: recursive
           persist-credentials: false
 
       - uses: ./.github/actions/deps
@@ -534,7 +523,7 @@ jobs:
         id: built
         with:
           path: .astral-cli
-          key: astral-cli-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', '.cargo/config.toml', 'version.txt', 'keys/**', 'vendor/pluto/**', 'crates/**', 'packages/sdk/**', 'packages/addons/internal/**') }}
+          key: astral-cli-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', '.cargo/config.toml', 'version.txt', 'keys/**', 'crates/**', 'packages/sdk/**', 'packages/addons/internal/**') }}
 
       - if: steps.built.outputs.cache-hit != 'true'
         uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718
@@ -592,7 +581,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          submodules: recursive
           persist-credentials: false
 
       - uses: ./.github/actions/deps
@@ -712,7 +700,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          submodules: recursive
           persist-credentials: false
 
       - uses: ./.github/actions/deps
@@ -779,7 +766,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          submodules: recursive
           persist-credentials: false
 
       - uses: ./.github/actions/deps
@@ -846,7 +832,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          submodules: recursive
           fetch-depth: 0
           persist-credentials: false
 
@@ -854,8 +839,6 @@ jobs:
         id: deps
 
       - uses: ./.github/actions/wild
-
-      - uses: ./.github/actions/native-cache
 
       - uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718
         with:

@@ -5,9 +5,6 @@ edition = "2024"
 publish = false
 autotests = false
 
-[features]
-rust-vm = ["dep:astral-pluto-capi"]
-
 [dependencies]
 libc = "0.2"
 parking_lot = "0.13"
@@ -66,7 +63,6 @@ path = "../pluto"
 
 [dependencies.astral-pluto-capi]
 path = "../pluto-capi"
-optional = true
 
 [dependencies.astral-addon-rules]
 path = "../addon-rules"
@@ -101,11 +97,6 @@ name = "lua"
 path = "tests/main.rs"
 
 [[bench]]
-name = "gc"
-path = "benches/gc.rs"
-harness = false
-
-[[bench]]
 name = "vm"
 path = "benches/vm.rs"
 harness = false
@@ -129,9 +120,3 @@ redundant_else = "deny"
 struct_field_names = "deny"
 unreadable_literal = "deny"
 wildcard_imports = "deny"
-
-[build-dependencies.astral-native-cache]
-path = "../native-cache"
-
-[build-dependencies.ar_archive_writer]
-version = "0.5"

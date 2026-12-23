@@ -20,8 +20,10 @@ mod stat;
 mod strings;
 mod types;
 mod verify;
+mod warnings;
 
 pub use verify::verify;
+pub use warnings::{Warning, WarningKind};
 
 use std::fmt;
 
@@ -44,30 +46,42 @@ pub use report::chunk_id;
 
 pub type Result<T> = std::result::Result<T, Error>;
 
+fn parser_for<'s>(
+    source: &'s [u8],
+    chunkname: &'s str,
+    strings: &'s mut strings::Strings,
+) -> Result<parser::Parser<'s>> {
+    let source_name = strings.intern(chunkname.as_bytes());
+    let reporter = report::Reporter {
+        source,
+        chunk: chunkname,
+    };
+    let lexed = lexer::tokenize(reporter, strings)?;
+    let prelude = lexed
+        .builtin_operators
+        .any()
+        .then(|| builtin::prelude(strings, lexed.builtin_operators));
+    let mut parser = parser::Parser::new(strings, lexed.tokens, source_name, reporter);
+    parser.prelude = prelude;
+    Ok(parser)
+}
+
 fn parse(
     source: &[u8],
     chunkname: &str,
     optimize: bool,
 ) -> Result<(strings::Strings, proto::Proto)> {
     let mut strings = strings::Strings::default();
-    let source_name = strings.intern(chunkname.as_bytes());
-    let reporter = report::Reporter {
-        source,
-        chunk: chunkname,
-    };
-    let lexed = lexer::tokenize(reporter, &mut strings)?;
-    let prelude = lexed
-        .builtin_operators
-        .any()
-        .then(|| builtin::prelude(&mut strings, lexed.builtin_operators));
-    let mut parser = parser::Parser::new(&mut strings, lexed.tokens, source_name, reporter);
-    parser.prelude = prelude;
+    let mut parser = parser_for(source, chunkname, &mut strings)?;
     if optimize {
         parser.optimizer = Some(optimize::Optimizer::new(&parser.tokens));
     }
     let main = parser.mainfunc()?;
     Ok((strings, main))
 }
+
+/// Changes whenever the compiler writes different bytecode for the same source.
+pub const BYTECODE_VERSION: &str = "Pluto 0.14.1, astral 1";
 
 pub fn compile(source: &[u8], chunkname: &str) -> Result<Vec<u8>> {
     let (strings, main) = parse(source, chunkname, false)?;
@@ -87,4 +101,16 @@ pub fn listing_optimized(source: &[u8], chunkname: &str) -> Result<String> {
 pub fn listing(source: &[u8], chunkname: &str) -> Result<String> {
     let (strings, main) = parse(source, chunkname, false)?;
     Ok(listing::listing(&strings, &main))
+}
+
+/// What looks wrong in source that compiles, in source order.
+pub fn warnings(source: &[u8], chunkname: &str) -> Result<Vec<Warning>> {
+    let mut strings = strings::Strings::default();
+    let mut parser = parser_for(source, chunkname, &mut strings)?;
+    parser.quiet = false;
+    parser.mainfunc()?;
+    let mut warnings = parser.warnings;
+    warnings.retain(|warning| warning.kind.on_by_default());
+    warnings.sort_by_key(|warning| warning.line);
+    Ok(warnings)
 }

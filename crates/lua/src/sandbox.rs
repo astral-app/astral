@@ -16,8 +16,6 @@ fn hash_seed(address: usize) -> core::ffi::c_uint {
 }
 
 const BUDGET_MESSAGE: &CStr = c"astral: plugin exceeded its instruction budget";
-#[cfg(not(feature = "rust-vm"))]
-const TASK_MARK: usize = 1;
 const TASK_SLICE: std::time::Duration = std::time::Duration::from_millis(8);
 const TASK_RESERVE_DIVISOR: c_int = 4;
 
@@ -60,39 +58,6 @@ unsafe extern "C" fn allocate(
     grown
 }
 
-#[cfg(not(feature = "rust-vm"))]
-/// # Safety
-///
-/// `state` must be a live Lua state. Returns the sandbox charged with `bytes` of memory the
-/// allocator never sees, or `None` when the state is not a sandbox's or the bytes don't fit.
-pub(crate) unsafe fn charge_external(state: *mut LuaState, bytes: usize) -> Option<*mut Sandbox> {
-    let mut user = core::ptr::null_mut();
-    let allocator = unsafe { lua::lua_getallocf(state, &raw mut user) };
-
-    if !core::ptr::fn_addr_eq(allocator, allocate as lua::Alloc) || user.is_null() {
-        return None;
-    }
-
-    let sandbox = user.cast::<Sandbox>();
-    let charged = unsafe { &mut *sandbox };
-
-    if charged.used + bytes > charged.memory_limit {
-        return None;
-    }
-
-    charged.used += bytes;
-    Some(sandbox)
-}
-
-#[cfg(not(feature = "rust-vm"))]
-/// # Safety
-///
-/// `sandbox` must have been returned by `charge_external` for these `bytes` and still be alive.
-pub(crate) unsafe fn refund_external(sandbox: *mut Sandbox, bytes: usize) {
-    let charged = unsafe { &mut *sandbox };
-    charged.used = charged.used.saturating_sub(bytes);
-}
-
 unsafe extern "C" fn sandbox_hook(state: *mut LuaState, debug: *mut LuaDebug) {
     let mut lua = unsafe { Lua::from_raw(state) };
 
@@ -127,55 +92,25 @@ fn instrument_clock_ms() -> f64 {
         * 1000.0
 }
 
-#[cfg(not(feature = "rust-vm"))]
-pub(crate) fn mark_task(lua: &mut Lua, index: c_int) {
-    let thread = unsafe { lua::lua_tothread(lua.as_ptr(), index) };
-
-    if !thread.is_null() {
-        unsafe { *lua::extra_space(thread) = TASK_MARK };
-    }
-}
-
-#[cfg(not(feature = "rust-vm"))]
-fn is_task(state: *mut LuaState) -> bool {
-    unsafe { lua::lua_isyieldable(state) != 0 && *lua::extra_space(state) == TASK_MARK }
-}
-
-#[cfg(feature = "rust-vm")]
 pub(crate) fn mark_task(lua: &mut Lua, index: c_int) {
     unsafe { astral_pluto_capi::mark_task(lua.as_ptr().cast(), index) };
 }
 
-#[cfg(feature = "rust-vm")]
 fn is_task(state: *mut LuaState) -> bool {
     unsafe { astral_pluto_capi::can_preempt(state.cast()) }
 }
 
-#[cfg(feature = "rust-vm")]
 fn limit_memory(state: *mut LuaState, bytes: usize) {
     unsafe { astral_pluto_capi::set_memory_limit(state.cast(), bytes) };
 }
 
-#[cfg(not(feature = "rust-vm"))]
-fn limit_memory(_: *mut LuaState, _: usize) {}
-
-#[cfg(feature = "rust-vm")]
 fn measure_libraries(state: *mut LuaState) {
     unsafe { lua::lua_gc(state, lua::GCCOLLECT) };
 }
 
-#[cfg(not(feature = "rust-vm"))]
-fn measure_libraries(_: *mut LuaState) {}
-
 impl Sandbox {
-    #[cfg(feature = "rust-vm")]
     fn heap_bytes(&self) -> usize {
         self.used + unsafe { astral_pluto_capi::memory(self.state.cast()) }
-    }
-
-    #[cfg(not(feature = "rust-vm"))]
-    fn heap_bytes(&self) -> usize {
-        self.used
     }
 }
 
@@ -410,11 +345,9 @@ pub extern "C" fn astral_lua_sandbox_new(
         (*sandbox).state = state;
 
         if !state.is_null() {
-            *lua::extra_space(state) = 0;
             limit_memory(state, memory);
             lua::lua_gc(state, lua::GCGEN);
             open_safe_libraries(&mut Lua::from_raw(state));
-            crate::table_metatable::pin(state);
             measure_libraries(state);
         }
     }

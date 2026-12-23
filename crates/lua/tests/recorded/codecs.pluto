@@ -1,0 +1,18 @@
+local ALPHA64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/-_=!"
+local ALPHA32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567=a1"
+local ALPHA58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz0OIl"
+for round = 1, 3000 do
+    local length = math.random(0, 40)
+    local data = bytes(length)
+    if round % 7 == 0 then data = "\0\0" .. data end
+    note("base64_encode", base64.encode(data), base64.encode(data, false))
+    note("base64_urlencode", base64.urlencode(data), base64.urlencode(data, true))
+    local text = letters(ALPHA64, length)
+    note("base64_decode", base64.decode(text), base64.urldecode(text))
+    note("base32_encode", base32.encode(data), base32.encode(data, false))
+    note("base32_decode", base32.decode(letters(ALPHA32, length)), base32.decode(base32.encode(data)))
+    note("base58_encode", base58.encode(data), base58.encode(data, true))
+    note("base58_decode", base58.decode(letters(ALPHA58, math.random(0, 30))))
+end
+note("base64_number", base64.encode(12345))
+return finish()

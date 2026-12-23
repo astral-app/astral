@@ -17,7 +17,6 @@ members = [
 	"crates/lua",
 	"crates/markdown",
 	"crates/mirror",
-	"crates/native-cache",
 	"crates/paint",
 	"crates/phone",
 	"crates/pluto",

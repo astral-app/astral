@@ -293,10 +293,11 @@ fn is_test(op: u32) -> bool {
     (OP_EQ..=OP_TESTSET).contains(&op)
 }
 
-fn skips_next(op: u32) -> bool {
+fn skips_next(op: u32, k: bool) -> bool {
     is_test(op)
         || (OP_ADDI..OP_MMBIN).contains(&op)
-        || matches!(op, OP_LFALSESKIP | OP_LOADKX | OP_NEWTABLE | OP_SETLIST)
+        || matches!(op, OP_LFALSESKIP | OP_LOADKX | OP_NEWTABLE)
+        || (op == OP_SETLIST && k)
 }
 
 fn is_return(op: u32) -> bool {
@@ -367,7 +368,7 @@ fn check_instruction(function: &Function, pc: usize, instruction: u32) -> Result
     if is_test(op) && next != Some(OP_JMP) {
         return fail("test is not followed by a jump");
     }
-    if skips_next(op) && pc + 2 >= code.len() {
+    if skips_next(op, k) && pc + 2 >= code.len() {
         return fail("instruction skips past the end of the code");
     }
     match op {

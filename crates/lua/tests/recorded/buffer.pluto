@@ -1,0 +1,4 @@
+local out = buffer.new()
+out:append("a") out:append(12) out:append("\0z")
+note("append", out:tostring(), tostring(out))
+return finish()

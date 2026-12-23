@@ -11,6 +11,7 @@ use crate::parser::{KeywordState, N_OVERRIDABLE, N_RESERVED, Parser};
 use crate::proto::{Constant, Upvaldesc};
 use crate::strings::StrId;
 use crate::types::{MAX_TYPED_RETURNS, TDN_NOINFO, TypeHint, ValType};
+use crate::warnings::WarningKind;
 use crate::{Error, Result};
 
 impl Parser<'_> {
@@ -221,9 +222,8 @@ impl Parser<'_> {
                 if last.k == ExpKind::Local {
                     let mut hint = prop.h[0].clone();
                     self.exp_propagate(&e, &mut hint);
-                    self.process_assign(last.var_vidx(), &hint);
+                    self.process_assign(last.var_vidx(), &hint, line);
                 }
-                let _ = line;
                 return self.store_var(&last, &mut e);
             }
         }
@@ -401,6 +401,7 @@ impl Parser<'_> {
         self.check_stack(2)?;
         self.checknext(TK_AS)?;
         let name = self.str_checkname(0)?;
+        self.warn_shadowing(name, line);
         self.local_vardesc_mut(vidx).name = name;
         self.forbody(base, line, nvars - 3, true, prop)
     }
@@ -507,6 +508,14 @@ impl Parser<'_> {
         v.normalize_false();
         self.go_if_true(&mut v)?;
         let condtrue = v.f;
+        if self.is_always_false(&v, false) {
+            let line = self.line_number();
+            self.warn(
+                WarningKind::UnreachableCode,
+                line,
+                "unreachable code: this condition will never be truthy".into(),
+            );
+        }
         if !self.testnext(TK_THEN) && !self.testnext(TK_DO) {
             return Err(self.unexpected_symbol("expected 'then' or 'do' to open the block"));
         }
@@ -1051,6 +1060,9 @@ impl Parser<'_> {
             let mut local = ExpDesc::default();
             self.build_var(name, &mut local, false)?;
             self.store_var(&local, &mut value)?;
+            if local.k == ExpKind::Local {
+                self.local_vardesc_mut(local.var_vidx()).used = false;
+            }
         }
         if temporary.is_some() {
             let level = i32::from(self.fs_ref().nactvar) - 1;
@@ -1111,6 +1123,7 @@ impl Parser<'_> {
         if self.t.token == ch(b'[') {
             return self.array_destructuring();
         }
+        let line = self.line_number();
         let mut toclose = -1;
         let mut nvars = 0;
         let defkind = self.get_var_attribute(VDKREG)?;
@@ -1118,7 +1131,7 @@ impl Parser<'_> {
         loop {
             let vname = self.str_checkname(N_OVERRIDABLE)?;
             let hint = self.get_type_hint()?;
-            vidx = self.new_varkind(vname, VDKREG, Some(hint), false);
+            vidx = self.new_varkind_on_line(vname, VDKREG, Some(hint), false, line);
             let kind = if exported {
                 RDKCONST
             } else {
@@ -1169,7 +1182,7 @@ impl Parser<'_> {
             nexps = 0;
             let mut null = TypeHint::default();
             self.types.emplace_type(&mut null, ValType::Null);
-            self.process_assign(vidx, &null);
+            self.process_assign(vidx, &null, line);
         }
         if nvars == nexps {
             let constant = if self.local_vardesc(vidx).kind == RDKCONST {
@@ -1186,7 +1199,7 @@ impl Parser<'_> {
             } else {
                 let first = vidx - nvars + 1;
                 for (offset, t) in ts.iter().enumerate() {
-                    self.process_assign(first + offset as i32, t);
+                    self.process_assign(first + offset as i32, t, line);
                 }
                 self.adjust_assign(nvars, nexps, &mut e)?;
                 self.adjust_local_vars(nvars);
@@ -1245,6 +1258,14 @@ impl Parser<'_> {
         let pc = v.pc() as usize;
         let code = &mut self.fs().f.code[pc];
         set_c(code, 1);
+        if self.nodiscard {
+            let line = self.lastline;
+            self.warn(
+                WarningKind::DiscardedReturn,
+                line,
+                "discarding return value of function declared '<nodiscard>'".into(),
+            );
+        }
         Ok(())
     }
 
@@ -1362,6 +1383,7 @@ impl Parser<'_> {
     pub fn statement(&mut self, prop: Option<&mut Prop>) -> Result<()> {
         let line = self.line_number();
         if self.t.token != ch(b';') {
+            self.warn_unreachable(line);
             self.laststat = self.t.token;
         }
         self.check_for_non_portable_code();
@@ -1471,7 +1493,9 @@ impl Parser<'_> {
         };
         let source = std::mem::replace(&mut self.tokens, prelude);
         self.setpos(0);
+        let quiet = std::mem::replace(&mut self.quiet, true);
         self.statlist(None)?;
+        self.quiet = quiet;
         self.tokens = source;
         self.setpos(0);
         Ok(())

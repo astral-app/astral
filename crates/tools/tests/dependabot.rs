@@ -8,10 +8,6 @@ fn run(name: &str, status: &str, conclusion: Option<&str>) -> CheckRun {
     }
 }
 
-fn files(paths: &[&str]) -> Vec<String> {
-    paths.iter().map(|path| (*path).to_owned()).collect()
-}
-
 const MINOR: &str = "build(deps): bump serde\n\n---\nupdated-dependencies:\n- dependency-name: serde\n  update-type: version-update:semver-minor\n";
 
 const MAJOR: &str = "build(deps): bump toml\n\n  update-type: version-update:semver-major\n  update-type: version-update:semver-minor\n";
@@ -41,36 +37,12 @@ fn merges_a_passing_minor_update() {
         ),
     ];
 
-    assert_eq!(
-        verdict(MINOR, &files(&["Cargo.lock"]), &runs),
-        Verdict::Merge
-    );
+    assert_eq!(verdict(MINOR, &runs), Verdict::Merge);
 }
 
 #[test]
 fn leaves_major_updates_for_review() {
-    assert!(matches!(
-        verdict(MAJOR, &files(&["Cargo.lock"]), &[]),
-        Verdict::MajorUpdate(_)
-    ));
-}
-
-#[test]
-fn merges_submodule_bumps_without_metadata_only_when_every_file_is_vendored() {
-    let passing = [run("CI result", "completed", Some("success"))];
-
-    assert_eq!(
-        verdict("chore: bump pluto", &files(&["vendor/pluto"]), &passing),
-        Verdict::Merge
-    );
-    assert_eq!(
-        verdict(
-            "chore: bump pluto",
-            &files(&["vendor/pluto", "Cargo.lock"]),
-            &passing
-        ),
-        Verdict::NoMetadata
-    );
+    assert!(matches!(verdict(MAJOR, &[]), Verdict::MajorUpdate(_)));
 }
 
 #[test]
@@ -81,40 +53,28 @@ fn waits_for_running_checks_and_names_failing_ones() {
         run("Test (rust)", "completed", Some("success")),
     ];
 
+    assert_eq!(verdict(MINOR, &running), Verdict::Running);
     assert_eq!(
-        verdict(MINOR, &files(&["Cargo.lock"]), &running),
-        Verdict::Running
-    );
-    assert_eq!(
-        verdict(MINOR, &files(&["Cargo.lock"]), &failed),
+        verdict(MINOR, &failed),
         Verdict::Failing(vec!["failure Lint (rust)".to_owned()])
     );
 }
 
 #[test]
 fn waits_until_checks_have_been_created() {
-    assert_eq!(
-        verdict(MINOR, &files(&["Cargo.lock"]), &[]),
-        Verdict::Running
-    );
+    assert_eq!(verdict(MINOR, &[]), Verdict::Running);
 }
 
 #[test]
 fn waits_for_the_aggregate_ci_result() {
     let runs = [run("CodeQL", "completed", Some("success"))];
 
-    assert_eq!(
-        verdict(MINOR, &files(&["Cargo.lock"]), &runs),
-        Verdict::Running
-    );
+    assert_eq!(verdict(MINOR, &runs), Verdict::Running);
 }
 
 #[test]
 fn skipped_aggregate_ci_does_not_authorize_a_merge() {
     let runs = [run("CI result", "completed", Some("skipped"))];
 
-    assert_eq!(
-        verdict(MINOR, &files(&["Cargo.lock"]), &runs),
-        Verdict::Running
-    );
+    assert_eq!(verdict(MINOR, &runs), Verdict::Running);
 }

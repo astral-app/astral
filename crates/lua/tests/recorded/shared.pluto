@@ -1,0 +1,46 @@
+math.randomseed(1886)
+local notes, order = {}, {}
+local fn show(value)
+    if type(value) == "table" then
+        local keys = {}
+        for key in pairs(value) do keys[#keys + 1] = key end
+        table.sort(keys, |a, b| -> tostring(a) < tostring(b))
+        local out = {}
+        for _, key in ipairs(keys) do out[#out + 1] = tostring(key) .. "=" .. show(value[key]) end
+        return "{" .. table.concat(out, ",") .. "}"
+    end
+    return type(value) == "string" ? string.format("%q", value) : tostring(value)
+end
+local fn note(topic, ...)
+    if notes[topic] == nil then
+        notes[topic] = {}
+        order[#order + 1] = topic
+    end
+    local kept = notes[topic]
+    for _, value in ipairs({ ... }) do kept[#kept + 1] = show(value) end
+end
+local fn finish()
+    local lines = {}
+    for _, topic in ipairs(order) do
+        lines[#lines + 1] = topic .. " = " .. crypto.sha256(table.concat(notes[topic], "\n"))
+    end
+    return table.concat(lines, "\n") .. "\n"
+end
+local fn from(pieces, most)
+    local out = {}
+    for i = 1, math.random(0, most) do out[i] = pieces[math.random(1, #pieces)] end
+    return table.concat(out)
+end
+local fn letters(alphabet, length)
+    local out = {}
+    for i = 1, length do
+        local at = math.random(1, #alphabet)
+        out[i] = alphabet:sub(at, at)
+    end
+    return table.concat(out)
+end
+local fn bytes(length)
+    local out = {}
+    for i = 1, length do out[i] = string.char(math.random(0, 255)) end
+    return table.concat(out)
+end

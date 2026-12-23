@@ -29,12 +29,9 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
-          submodules: recursive
           persist-credentials: false
 
       - uses: ./.github/actions/wild
-
-      - uses: ./.github/actions/native-cache
 
       - uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718
         with:

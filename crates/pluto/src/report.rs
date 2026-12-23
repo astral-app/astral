@@ -59,6 +59,10 @@ impl Reporter<'_> {
             .map_or(&[], trimmed)
     }
 
+    pub fn line_text(&self, number: i32) -> String {
+        String::from_utf8_lossy(self.line(number)).into_owned()
+    }
+
     /// The last line up to `number` that isn't blank, for errors about the end of the source.
     pub fn last_written_line(&self, number: i32) -> i32 {
         (1..=number)

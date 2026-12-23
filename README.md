@@ -81,7 +81,6 @@ Outside this repository, `astral-dev lsp` gives any LSP editor diagnostics, comp
 Requirements: Rust (rustup installs the nightly pinned in `rust-toolchain.toml`), [Forge](https://github.com/0xtlt/forge) for local builds and tests, and [mr-boxington](https://mr-boxington.jdx.dev/) for device and release builds. Xcode for iOS (on Linux, `astral prepare-ios` fetches the iOS SDK and toolchain), the Android NDK and clang 21 or newer for Android.
 
 ```bash
-git submodule update --init
 curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/0xtlt/forge/main/install.sh | sh
 forge doctor
 cargo install mbx --locked --version 1.31.0

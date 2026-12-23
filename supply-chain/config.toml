@@ -79,10 +79,6 @@ criteria = "safe-to-deploy"
 version = "0.5.1"
 criteria = "safe-to-deploy"
 
-[[exemptions.ar_archive_writer]]
-version = "0.5.5"
-criteria = "safe-to-deploy"
-
 [[exemptions.arc-swap]]
 version = "1.9.5"
 criteria = "safe-to-deploy"

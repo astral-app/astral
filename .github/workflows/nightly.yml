@@ -46,7 +46,7 @@ jobs:
           miri=false
           if [ "$EVENT" = "workflow_dispatch" ] || [ "$(date -u +%u)" = "7" ]; then
             miri=true
-          elif [ -n "$(git log --since='25 hours ago' --format=%H -- crates/base crates/wire crates/core crates/lua vendor/pluto Cargo.lock)" ]; then
+          elif [ -n "$(git log --since='25 hours ago' --format=%H -- crates/base crates/wire crates/core crates/lua Cargo.lock)" ]; then
             miri=true
           fi
           echo "miri=$miri" >> "$GITHUB_OUTPUT"
@@ -81,7 +81,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          submodules: recursive
           persist-credentials: false
 
       - uses: ./.github/actions/wild
@@ -138,7 +137,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          submodules: recursive
           persist-credentials: false
 
       - uses: ./.github/actions/wild
@@ -160,46 +158,6 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-  pluto-upstream:
-    needs: runners
-    name: Compile the corpus against Pluto's main branch
-    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          submodules: recursive
-          persist-credentials: false
-
-      - name: Move vendor/pluto to upstream main
-        id: upstream
-        working-directory: vendor/pluto
-        run: |
-          git fetch --quiet --depth 1 origin main
-          git checkout --quiet FETCH_HEAD
-          echo "commit=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
-
-      - uses: ./.github/actions/wild
-
-      - uses: ./.github/actions/apt
-        with:
-          packages: clang libclang-rt-dev libsqlite3-dev libssl-dev
-
-      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c
-        with:
-          tool: cargo-nextest
-
-      - name: Compare the Rust compiler with upstream Pluto
-        env:
-          COMMIT: ${{ steps.upstream.outputs.commit }}
-        run: |
-          if cargo nextest run -p astral-tools-build --test pluto_compiler; then
-            echo "The Rust compiler matches Pluto main ($COMMIT) on the whole corpus." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "::error title=Pluto main diverged::The Rust compiler no longer matches Pluto main ($COMMIT); see the test output"
-            exit 1
-          fi
-
   miri:
     name: Run the rewriter under Miri
     needs: [runners, plan]
@@ -208,7 +166,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          submodules: recursive
           persist-credentials: false
 
       - uses: ./.github/actions/apt
@@ -236,7 +193,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          submodules: recursive
           persist-credentials: false
 
       - uses: ./.github/actions/wild
@@ -276,7 +232,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          submodules: recursive
           persist-credentials: false
 
       - uses: ./.github/actions/apt
@@ -302,7 +257,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          submodules: recursive
           persist-credentials: false
 
       - name: Install blaze
@@ -360,7 +314,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          submodules: recursive
           persist-credentials: false
 
       - uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718

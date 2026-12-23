@@ -1,0 +1,38 @@
+---
+source: crates/pluto/tests/warnings.rs
+expression: listed(EVERY_WARNING)
+---
+1 [unused] unused local variable: 'unused' is unused
+2 [type-mismatch] variable type mismatch: 'count' type-hinted as 'number', but provided with 'string' value
+3 [unused] unused local variable: 'fine' is unused
+4 [var-shadow] duplicate local declaration: this shadows the initial declaration of 'count' on line 2
+5 [type-mismatch] function was hinted to return number but actually returns string
+5 [unused] unused local variable: 'other' is unused
+5 [unused] unused local variable: 'value' is unused
+8 [type-mismatch] argument type mismatch: Function's 'value' parameter was type-hinted as 'number' but provided with 'string'
+9 [excessive-arguments] too many arguments: expected 2 arguments, got 3
+10 [type-mismatch] argument type mismatch: Function's 'value' parameter was type-hinted as 'number' but provided with 'void'
+11 [type-mismatch] argument type mismatch: Function's 'value' parameter was type-hinted as 'number' but provided with '{}'
+13 [discarded-return] discarding return value of function declared '<nodiscard>'
+14 [field-shadow] duplicate table field: this overwrites the value assigned to field 'a' earlier
+17 [unreachable-code] unreachable code: this code comes after an escaping 'break' statement
+22 [unused] unused local variable: 'y' is unused
+24 [var-shadow] duplicate local declaration: this shadows the initial declaration of 'a' on line 24
+24 [var-shadow] duplicate local declaration: this shadows the initial declaration of 'b' on line 24
+24 [unused] unused local variable: 'b' is unused
+24 [unused] unused local variable: 'inner' is unused
+25 [type-mismatch] variable type mismatch: 'late' type-hinted as 'number', but provided with 'void' value
+26 [type-mismatch] variable type mismatch: 'late' type-hinted as 'number', but provided with 'string' value
+27 [type-mismatch] variable type mismatch: 'late' type-hinted as 'number', but provided with '{}' value
+30 [type-mismatch] variable type mismatch: 'obj' type-hinted as '{x: number}', but provided with '{y: int}' value
+30 [unused] unused local variable: 'obj' is unused
+31 [unused] unused local variable: 's' is unused
+32 [var-shadow] duplicate local declaration: this shadows the initial declaration of 'v' on line 32
+32 [unused] unused local variable: 'v' is unused
+35 [unused] unused local variable: 'z' is unused
+36 [type-mismatch] function was hinted to return string but actually returns void
+36 [unused] unused local variable: 'b' is unused
+37 [type-mismatch] argument type mismatch: Function's 'a' parameter was type-hinted as 'number' but provided with 'string'
+37 [type-mismatch] argument type mismatch: Function's 'b' parameter was type-hinted as 'string' but provided with 'int'
+38 [type-mismatch] argument type mismatch: Function's 'value' parameter was type-hinted as 'number' but provided with 'string'
+41 [unused] unused local variable: 'p2' is unused

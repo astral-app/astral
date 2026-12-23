@@ -1,6 +1,6 @@
 # Lua runtimes
 
-Median of 5 runs per workload, in milliseconds, from `astral bench-lua` on the build machine. Pluto 0.13.3 is built with `-O2` as in the app; Luau runs with `luau -O2`. The ratio is Pluto time over Luau time, so below 1 means Pluto is faster.
+Median of 5 runs per workload, in milliseconds, on the build machine, from a tool since removed with C Pluto. Pluto 0.13.3 is built with `-O2` as in the app; Luau runs with `luau -O2`. The ratio is Pluto time over Luau time, so below 1 means Pluto is faster.
 
 | workload | Pluto | Luau | ratio |
 | --- | --- | --- | --- |
@@ -13,7 +13,7 @@ Median of 5 runs per workload, in milliseconds, from `astral bench-lua` on the b
 
 ## The Rust VM under the sandbox's budget
 
-`cargo run --release -p astral-lua --example vm-versus-c` on an M-series Mac, 2026-12-23. The sandbox stops runaway plugins with a hook every 5,000 instructions. In C Pluto that hook makes every instruction check for it, so it nearly doubles the time. The Rust VM charges loops and calls instead. The ratio is against C with the budget, which is what phones run today.
+Measured on an M-series Mac, 2026-12-23, the last comparison before C Pluto was removed. The sandbox stops runaway plugins with a hook every 5,000 instructions. In C Pluto that hook makes every instruction check for it, so it nearly doubles the time. The Rust VM charges loops and calls instead. The ratio is against C with the budget, which is what phones run today.
 
 | workload | C | C, budget | Rust, budget, no JIT | ratio |
 | --- | ---: | ---: | ---: | ---: |

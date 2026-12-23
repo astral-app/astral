@@ -62,6 +62,9 @@ pub struct Parser<'s> {
     pub glbn: StrId,
     pub optimizer: Option<crate::optimize::Optimizer>,
     pub reporter: Reporter<'s>,
+    pub warnings: Vec<crate::warnings::Warning>,
+    pub quiet: bool,
+    pub nodiscard: bool,
 }
 
 impl<'s> Parser<'s> {
@@ -103,6 +106,9 @@ impl<'s> Parser<'s> {
             glbn,
             optimizer: None,
             reporter,
+            warnings: Vec::new(),
+            quiet: true,
+            nodiscard: false,
         }
     }
 
@@ -463,13 +469,14 @@ impl<'s> Parser<'s> {
         }
     }
 
-    pub fn process_assign(&mut self, vidx: i32, t: &TypeHint) {
+    pub fn process_assign(&mut self, vidx: i32, t: &TypeHint, line: i32) {
         let var = self.local_vardesc(vidx).clone();
         let hint = self.types.get(var.hint).clone();
         let hinted = !hint.empty();
         let known_value = !t.empty();
         let incompatible = !self.types.is_compatible_with_hint(&hint, t);
         if hinted && known_value && incompatible {
+            self.warn_assignment(var.name, &hint, t, line);
             self.types.hints[var.prop].clear();
         } else {
             self.types.merge_into(var.prop, t);
@@ -519,7 +526,7 @@ impl<'s> Parser<'s> {
         self.reglevel(i32::from(self.fs_ref().nactvar))
     }
 
-    fn local_debug_info(&self, fsi: usize, vidx: i32) -> Option<usize> {
+    pub fn local_debug_info(&self, fsi: usize, vidx: i32) -> Option<usize> {
         let vd = self.local_vardesc_in(fsi, vidx);
         vd.in_reg().then_some(vd.pidx as usize)
     }
@@ -531,6 +538,18 @@ impl<'s> Parser<'s> {
         hint: Option<TypeHint>,
         used: bool,
     ) -> i32 {
+        self.new_varkind_on_line(name, kind, hint, used, self.line_number())
+    }
+
+    pub fn new_varkind_on_line(
+        &mut self,
+        name: StrId,
+        kind: u8,
+        hint: Option<TypeHint>,
+        used: bool,
+        line: i32,
+    ) -> i32 {
+        self.warn_shadowing(name, line);
         let hint_id = self.new_typehint();
         let prop = self.new_typehint();
         if let Some(hint) = hint
@@ -549,6 +568,7 @@ impl<'s> Parser<'s> {
                 ridx: 0,
                 pidx: 0,
                 name,
+                line,
                 used,
                 k: Constant::Nil,
             },
@@ -630,6 +650,7 @@ impl<'s> Parser<'s> {
         while i32::from(self.fs[fsi].nactvar) > tolevel {
             self.fs[fsi].nactvar -= 1;
             let vidx = i32::from(self.fs[fsi].nactvar);
+            self.warn_unused(vidx);
             if let Some(index) = self.local_debug_info(fsi, vidx) {
                 let pc = self.fs[fsi].pc;
                 self.fs[fsi].f.locvars[index].endpc = pc;

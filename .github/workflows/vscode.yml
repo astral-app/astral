@@ -45,7 +45,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          submodules: recursive
           persist-credentials: false
 
       # The astral-cli action builds the CLI with mbx when CI has none for this commit, as on pull requests.
@@ -68,7 +67,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: apps/vscode/server/astral-lsp.wasm
-          key: astral-lsp-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'vendor/pluto/src/**', 'crates/lua/src/pluto/**', 'crates/studio/**', 'crates/lsp/**', 'crates/lint/**', 'crates/markdown/**', 'packages/sdk/**') }}
+          key: astral-lsp-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'crates/studio/**', 'crates/lsp/**', 'crates/lint/**', 'crates/markdown/**', 'packages/sdk/**') }}
 
       - name: Build the language server
         if: steps.language-server.outputs.cache-hit != 'true'

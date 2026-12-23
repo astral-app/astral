@@ -31,8 +31,6 @@ unsafe extern "C" {
     pub fn lua_close(state: *mut LuaState);
     pub fn lua_getallocf(state: *mut LuaState, user: *mut *mut c_void) -> Alloc;
     pub fn lua_sethook(state: *mut LuaState, hook: Option<Hook>, mask: c_int, count: c_int);
-    pub fn lua_tothread(state: *mut LuaState, index: c_int) -> *mut LuaState;
-    pub fn lua_isyieldable(state: *mut LuaState) -> c_int;
     pub fn lua_yieldk(
         state: *mut LuaState,
         results: c_int,
@@ -72,13 +70,6 @@ unsafe extern "C" {
         state: *mut LuaState,
         text: *const c_char,
         length: usize,
-    ) -> *const c_char;
-    pub fn lua_pushexternalstring(
-        state: *mut LuaState,
-        text: *const c_char,
-        length: usize,
-        release: Option<Alloc>,
-        owner: *mut c_void,
     ) -> *const c_char;
     pub fn lua_createtable(state: *mut LuaState, array: c_int, record: c_int);
     pub fn lua_rawequal(state: *mut LuaState, left: c_int, right: c_int) -> c_int;
@@ -231,26 +222,12 @@ pub unsafe fn push_str(state: *mut LuaState, text: &str) {
     unsafe { push_bytes(state, text.as_bytes()) };
 }
 
-#[cfg(feature = "rust-vm")]
 pub unsafe fn set_field(state: *mut LuaState, index: c_int, key: &str) {
     unsafe { astral_pluto_capi::set_field(state.cast(), index, key) };
 }
 
-#[cfg(feature = "rust-vm")]
 pub unsafe fn get_field(state: *mut LuaState, index: c_int, key: &str) -> c_int {
     unsafe { astral_pluto_capi::get_field(state.cast(), index, key) }
-}
-
-#[cfg(not(feature = "rust-vm"))]
-pub unsafe fn set_field(state: *mut LuaState, index: c_int, key: &str) {
-    let key = std::ffi::CString::new(key).unwrap_or_default();
-    unsafe { lua_setfield(state, index, key.as_ptr()) };
-}
-
-#[cfg(not(feature = "rust-vm"))]
-pub unsafe fn get_field(state: *mut LuaState, index: c_int, key: &str) -> c_int {
-    let key = std::ffi::CString::new(key).unwrap_or_default();
-    unsafe { lua_getfield(state, index, key.as_ptr()) }
 }
 
 pub unsafe fn reference(state: *mut LuaState) -> c_int {
@@ -280,7 +257,6 @@ pub unsafe fn luaL_loadbufferx(
 ) -> c_int {
     let source = unsafe { core::slice::from_raw_parts(buffer.cast::<u8>(), size) };
     let desugared = crate::fn_keyword::desugar(source);
-    crate::unavailable_libraries::keep_linked();
 
     let status = unsafe {
         pluto_loadbufferx(
@@ -314,13 +290,4 @@ unsafe fn restore_error(state: *mut LuaState, source: &[u8]) {
         lua_settop(state, -2);
         lua_pushlstring(state, restored.as_ptr().cast(), restored.len());
     }
-}
-
-const EXTRA_SPACE: usize = core::mem::size_of::<*mut c_void>();
-
-/// # Safety
-///
-/// `state` must be a live Lua thread.
-pub unsafe fn extra_space(state: *mut LuaState) -> *mut usize {
-    unsafe { state.cast::<u8>().sub(EXTRA_SPACE).cast::<usize>() }
 }

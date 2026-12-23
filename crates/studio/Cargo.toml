@@ -72,6 +72,3 @@ path = "../text"
 [dependencies.serde]
 version = "1"
 features = ["derive"]
-
-[target.'cfg(target_arch = "wasm32")'.dependencies.astral-pluto-capi]
-path = "../pluto-capi"
