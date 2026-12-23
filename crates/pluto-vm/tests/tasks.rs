@@ -1,7 +1,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use astral_pluto_vm::{HookEvent, HookMask, Kind, Value, Vm};
+use astral_pluto_vm::{HookEvent, HookMask, Kind, Pausable, Value, Vm};
 
 const SLICE: u32 = 500;
 
@@ -107,4 +107,137 @@ fn an_unmarked_coroutine_never_pauses() {
     let source = b"return function() local n = 0 for i = 1, 20000 do n += 1 end return n end";
     let run = run_task(source, false).expect("the coroutine finishes");
     assert_eq!((number(&run), run.pauses), (Some(20_000), 0));
+}
+
+fn pausing(source: &[u8]) -> (Vm, Rc<Cell<usize>>) {
+    let mut vm = Vm::new();
+    assert!(vm.run(source, "=draw").is_ok());
+    let pauses = Rc::new(Cell::new(0));
+    let counted = pauses.clone();
+    vm.set_hook(
+        Some(Rc::new(move |vm: &mut Vm, _: HookEvent| {
+            if !vm.can_preempt() {
+                return Ok(());
+            }
+            counted.set(counted.get() + 1);
+            Err(vm.preempt())
+        })),
+        HookMask {
+            count: SLICE,
+            lines: false,
+        },
+    );
+
+    (vm, pauses)
+}
+
+fn first_pause(vm: &mut Vm, function: &str, arguments: Vec<Value>) -> Value {
+    let function = vm.global(function);
+
+    match vm.call_pausable(function, arguments) {
+        Ok(Pausable::Paused(rest)) => rest,
+        _ => panic!("the call does not pause"),
+    }
+}
+
+fn finished(vm: &mut Vm, rest: &Value) -> Result<Vec<Value>, String> {
+    loop {
+        match vm.resume_paused(rest) {
+            Ok(Pausable::Finished(values)) => return Ok(values),
+            Ok(Pausable::Paused(_)) => {}
+            Err(error) => {
+                return Err(
+                    String::from_utf8_lossy(&error.value().as_bytes().unwrap()).into_owned()
+                );
+            }
+        }
+    }
+}
+
+fn numbers(values: &[Value]) -> Vec<Option<i64>> {
+    values.iter().map(Value::int).collect()
+}
+
+#[test]
+fn an_ordinary_call_goes_on_later_with_its_locals_and_captured_variables() {
+    let (mut vm, pauses) = pausing(
+        br#"
+        function draw(limit)
+            local total = 0
+            local function add(value) total += value end
+            for value = 1, limit do add(value) end
+            return total, select(2, pcall(function()
+                for value = 1, limit do add(1) end
+                return total
+            end))
+        end"#,
+    );
+    let rest = first_pause(&mut vm, "draw", vec![Value::Int(4000)]);
+    vm.collect_garbage();
+
+    assert_eq!(
+        numbers(&finished(&mut vm, &rest).expect("finishes")),
+        [Some(8_002_000), Some(8_006_000)]
+    );
+    assert!(pauses.get() > 10);
+}
+
+#[test]
+fn other_calls_run_while_one_is_paused() {
+    let (mut vm, _) = pausing(
+        br#"
+        count = 0
+        function draw(limit) for value = 1, limit do count += 1 end return count end
+        function event() count += 1000000 return count end"#,
+    );
+    let first = first_pause(&mut vm, "draw", vec![Value::Int(3000)]);
+    let second = first_pause(&mut vm, "draw", vec![Value::Int(2000)]);
+    let event = vm.global("event");
+    assert!(vm.call(event, Vec::new()).is_ok());
+
+    assert!(finished(&mut vm, &second).is_ok());
+    assert_eq!(
+        numbers(&finished(&mut vm, &first).expect("finishes")),
+        [Some(1_005_000)]
+    );
+}
+
+#[test]
+fn a_call_without_a_pause_returns_at_once_and_errors_stay_errors() {
+    let (mut vm, pauses) = pausing(
+        br#"
+        function quick() return 7 end
+        function broken() for value = 1, 3000 do end error("late", 0) end
+        function yields() for value = 1, 3000 do end coroutine.yield() end"#,
+    );
+    let quick = vm.global("quick");
+    let Ok(Pausable::Finished(values)) = vm.call_pausable(quick, Vec::new()) else {
+        panic!("the call pauses");
+    };
+    assert_eq!((numbers(&values), pauses.get()), (vec![Some(7)], 0));
+
+    let broken = first_pause(&mut vm, "broken", Vec::new());
+    assert_eq!(finished(&mut vm, &broken).err().as_deref(), Some("late"));
+
+    let yields = first_pause(&mut vm, "yields", Vec::new());
+    assert_eq!(
+        finished(&mut vm, &yields).err().as_deref(),
+        Some("attempt to yield from outside a coroutine")
+    );
+}
+
+#[test]
+fn a_call_from_inside_another_one_runs_to_its_end() {
+    let (mut vm, _) = pausing(b"function draw() for value = 1, 3000 do end return 1 end");
+    let draw = vm.global("draw");
+    let nested = Value::native("nested", move |vm, _| {
+        match vm.call_pausable(draw.clone(), Vec::new())? {
+            Pausable::Finished(values) => Ok(values),
+            Pausable::Paused(_) => Err(astral_pluto_vm::Error::message("paused")),
+        }
+    });
+    vm.set_global("nested", nested);
+
+    let results = vm.run(b"return nested() + nested()", "=outer");
+    assert_eq!(numbers(&results.ok().expect("runs")), [Some(2)]);
 }

@@ -1903,6 +1903,7 @@ fn ui_refresh(lua: &mut Lua) -> Outcome {
         crate::wire::message_text::astral_wire_invalidate_transforms();
     }
 
+    crate::host::drawing::outdate_answers();
     platform(crate::host::platform_call::Call::RefreshDecorations);
 
     Ok(0)

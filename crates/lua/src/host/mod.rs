@@ -11,6 +11,7 @@ pub mod client;
 pub mod conflicts;
 pub mod crypto;
 pub mod debug_alt;
+pub(crate) mod drawing;
 pub mod events;
 pub mod exports;
 pub mod freeze;
@@ -80,7 +81,7 @@ use crate::api::{self as lua, LuaState, NOREF};
 use crate::handle::Lua;
 use crate::plugins::package::{self as plugin_package, Limits, Package};
 use crate::plugins::package::{COMMAND_ACTIVATION, EVENT_ACTIVATION, SCREEN_ACTIVATION};
-use crate::sandbox::{Sandbox, astral_lua_sandbox_free, astral_lua_sandbox_new};
+use crate::sandbox::{Ran, Sandbox, astral_lua_sandbox_free, astral_lua_sandbox_new};
 use crate::support::settings_store::{AstralSettingsHandle, Store};
 use crate::wire::provenance;
 
@@ -586,6 +587,7 @@ pub struct Plugin {
     pub http_hooks: Vec<HttpHook>,
     pub image_rewriters: Vec<(String, c_int)>,
     pub text_transforms: Vec<c_int>,
+    pub drawing: drawing::Drawing,
     pub commands: Vec<Command>,
     pub web_scripts: Vec<web_scripts::WebScript>,
 }
@@ -908,6 +910,12 @@ pub fn developer_log(line: &str) {
 }
 
 pub fn refresh_decorations() {
+    drawing::outdate_answers();
+    redraw();
+}
+
+/// Draws everything again although nothing the callbacks answer from has changed.
+pub(crate) fn redraw() {
     nodes::forget_decorations();
     platform(crate::host::platform_call::Call::RefreshDecorations);
 }
@@ -919,7 +927,7 @@ pub fn redraw_after_busy() {
 
     crate::support::executor::after(std::time::Duration::from_millis(250), || {
         REDRAW_AFTER_BUSY.store(false, Ordering::SeqCst);
-        refresh_decorations();
+        redraw();
     });
 }
 
@@ -1240,8 +1248,33 @@ pub(crate) fn call_started(
     results: c_int,
     stage: &str,
 ) -> bool {
+    run_stage(plugin, started, results, stage, |sandbox| {
+        match unsafe { sandbox.call(arguments, results) } {
+            Some(message) => Ran::Failed(message),
+            None => Ran::Finished,
+        }
+    }) == Stage::Finished
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Stage {
+    Finished,
+    Paused,
+    Failed,
+}
+
+/// Runs a part of a plugin with everything that watches over it, and reports its error.
+pub(crate) fn run_stage(
+    plugin: *mut Plugin,
+    started: Option<&started::Started>,
+    results: c_int,
+    stage: &str,
+    work: impl FnOnce(&mut Sandbox) -> Ran,
+) -> Stage {
     let (identifier, sandbox) = unsafe { ((*plugin).identifier().to_owned(), (*plugin).sandbox) };
-    let Some(sandbox) = sandbox else { return false };
+    let Some(sandbox) = sandbox else {
+        return Stage::Failed;
+    };
     unsafe { (*plugin).refused = false };
     trace_enter_stage(&identifier, stage);
     let observed = unsafe { !(*plugin).signed } && !SETUP_STAGES.contains(&stage);
@@ -1259,7 +1292,7 @@ pub(crate) fn call_started(
 
     let cpu_before = freeze::thread_cpu_time();
     let outer = unsafe { core::mem::replace(&mut (*plugin).started, started.cloned()) };
-    let error = unsafe { (*sandbox.as_ptr()).call(arguments, results) };
+    let ran = work(unsafe { &mut *sandbox.as_ptr() });
     unsafe { (*plugin).started = outer };
     let cpu_after = freeze::thread_cpu_time();
     let finished = std::time::Instant::now();
@@ -1267,7 +1300,10 @@ pub(crate) fn call_started(
     trace_leave();
 
     if observed {
-        let message = error.as_deref().map(String::from_utf8_lossy);
+        let message = match &ran {
+            Ran::Failed(message) => Some(String::from_utf8_lossy(message)),
+            Ran::Finished | Ran::Paused => None,
+        };
         activity::leave(unsafe { (*sandbox.as_ptr()).spent() }, message.as_deref());
     }
 
@@ -1277,16 +1313,17 @@ pub(crate) fn call_started(
         freeze::held(finished - began, cpu_before, cpu_after),
     );
 
-    match error {
-        None => {
+    match ran {
+        Ran::Paused => Stage::Paused,
+        Ran::Finished => {
             if results == 1 && provenance::is_on() {
                 let mut lua = unsafe { Lua::from_raw((*plugin).state()) };
                 note_answer(&mut lua, &identifier, stage, ANSWER_DEPTH);
             }
 
-            true
+            Stage::Finished
         }
-        Some(error) => {
+        Ran::Failed(error) => {
             let trace = unsafe { (*sandbox.as_ptr()).take_trace() };
             report_started(
                 plugin,
@@ -1295,7 +1332,7 @@ pub(crate) fn call_started(
                 started,
                 trace,
             );
-            false
+            Stage::Failed
         }
     }
 }
@@ -1548,6 +1585,10 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
     release_all(
         lua.as_mut(),
         core::mem::take(&mut plugin_ref.text_transforms),
+    );
+    release_all(
+        lua.as_mut(),
+        core::mem::take(&mut plugin_ref.drawing).into_references(),
     );
     release_all(
         lua.as_mut(),

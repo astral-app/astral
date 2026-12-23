@@ -1,7 +1,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use astral_core::app;
-use jni::JNIEnv;
+use jni::Env;
 use jni::errors::{Error, Result};
 use jni::objects::{JByteArray, JObject, JValue};
 
@@ -21,12 +21,16 @@ const ANDROID_R: i32 = 30;
 
 static RECORDED: AtomicBool = AtomicBool::new(false);
 
-fn trace_bytes(env: &mut JNIEnv, exit: &JObject, limit: usize) -> Result<Vec<u8>> {
-    let stream = match env.call_method(exit, "getTraceInputStream", "()Ljava/io/InputStream;", &[])
-    {
+fn trace_bytes(env: &mut Env, exit: &JObject, limit: usize) -> Result<Vec<u8>> {
+    let stream = match env.call_method(
+        exit,
+        jni::jni_str!("getTraceInputStream"),
+        jni::jni_sig!("()Ljava/io/InputStream;"),
+        &[],
+    ) {
         Ok(stream) => stream.l()?,
         Err(Error::JavaException) => {
-            env.exception_clear()?;
+            env.exception_clear();
             return Ok(Vec::new());
         }
         Err(other) => return Err(other),
@@ -37,13 +41,18 @@ fn trace_bytes(env: &mut JNIEnv, exit: &JObject, limit: usize) -> Result<Vec<u8>
     }
 
     let limit = i32::try_from(limit).unwrap_or(i32::MAX);
-    let read = env.call_method(&stream, "readNBytes", "(I)[B", &[JValue::Int(limit)]);
-    let _ = env.call_method(&stream, "close", "()V", &[]);
+    let read = env.call_method(
+        &stream,
+        jni::jni_str!("readNBytes"),
+        jni::jni_sig!("(I)[B"),
+        &[JValue::Int(limit)],
+    );
+    let _ = env.call_method(&stream, jni::jni_str!("close"), jni::jni_sig!("()V"), &[]);
 
     let bytes = match read {
-        Ok(bytes) => JByteArray::from(bytes.l()?),
+        Ok(bytes) => crate::runtime::java::typed::<JByteArray>(bytes.l()?),
         Err(Error::JavaException) => {
-            env.exception_clear()?;
+            env.exception_clear();
             return Ok(Vec::new());
         }
         Err(other) => return Err(other),
@@ -84,7 +93,7 @@ fn native_trace(bytes: &[u8]) -> String {
         .collect()
 }
 
-fn trace(env: &mut JNIEnv, exit: &JObject, reason: i32, timestamp_ms: i64) -> Result<String> {
+fn trace(env: &mut Env, exit: &JObject, reason: i32, timestamp_ms: i64) -> Result<String> {
     Ok(match reason {
         REASON_ANR => {
             String::from_utf8_lossy(&trace_bytes(env, exit, MAXIMUM_TRACE_BYTES)?).into_owned()
@@ -94,8 +103,10 @@ fn trace(env: &mut JNIEnv, exit: &JObject, reason: i32, timestamp_ms: i64) -> Re
     })
 }
 
-fn record_exit(env: &mut JNIEnv, exit: &JObject) -> Result<()> {
-    let reason = env.call_method(exit, "getReason", "()I", &[])?.i()?;
+fn record_exit(env: &mut Env, exit: &JObject) -> Result<()> {
+    let reason = env
+        .call_method(exit, jni::jni_str!("getReason"), jni::jni_sig!("()I"), &[])?
+        .i()?;
 
     let kind = match reason {
         REASON_CRASH | REASON_CRASH_NATIVE => "crash",
@@ -103,9 +114,21 @@ fn record_exit(env: &mut JNIEnv, exit: &JObject) -> Result<()> {
         _ => return Ok(()),
     };
 
-    let timestamp = env.call_method(exit, "getTimestamp", "()J", &[])?.j()?;
+    let timestamp = env
+        .call_method(
+            exit,
+            jni::jni_str!("getTimestamp"),
+            jni::jni_sig!("()J"),
+            &[],
+        )?
+        .j()?;
     let description = env
-        .call_method(exit, "getDescription", "()Ljava/lang/String;", &[])?
+        .call_method(
+            exit,
+            jni::jni_str!("getDescription"),
+            jni::jni_sig!("()Ljava/lang/String;"),
+            &[],
+        )?
         .l()?;
     let description = java::text(env, &description)?;
     let trace = trace(env, exit, reason, timestamp)?;
@@ -120,7 +143,7 @@ fn record_exit(env: &mut JNIEnv, exit: &JObject) -> Result<()> {
     Ok(())
 }
 
-pub fn record(env: &mut JNIEnv, context: &JObject) -> Result<()> {
+pub fn record(env: &mut Env, context: &JObject) -> Result<()> {
     if java::sdk_level(env)? < ANDROID_R || RECORDED.swap(true, Ordering::Relaxed) {
         return Ok(());
     }
@@ -129,8 +152,8 @@ pub fn record(env: &mut JNIEnv, context: &JObject) -> Result<()> {
     let manager = env
         .call_method(
             context,
-            "getSystemService",
-            "(Ljava/lang/Class;)Ljava/lang/Object;",
+            jni::jni_str!("getSystemService"),
+            jni::jni_sig!("(Ljava/lang/Class;)Ljava/lang/Object;"),
             &[JValue::Object(&manager_class)],
         )?
         .l()?;
@@ -143,8 +166,8 @@ pub fn record(env: &mut JNIEnv, context: &JObject) -> Result<()> {
     let exits = env
         .call_method(
             &manager,
-            "getHistoricalProcessExitReasons",
-            "(Ljava/lang/String;II)Ljava/util/List;",
+            jni::jni_str!("getHistoricalProcessExitReasons"),
+            jni::jni_sig!("(Ljava/lang/String;II)Ljava/util/List;"),
             &[
                 JValue::Object(&package),
                 JValue::Int(0),
@@ -152,19 +175,21 @@ pub fn record(env: &mut JNIEnv, context: &JObject) -> Result<()> {
             ],
         )?
         .l()?;
-    let count = env.call_method(&exits, "size", "()I", &[])?.i()?;
+    let count = env
+        .call_method(&exits, jni::jni_str!("size"), jni::jni_sig!("()I"), &[])?
+        .i()?;
 
     for index in 0..count {
         let exit = env
             .call_method(
                 &exits,
-                "get",
-                "(I)Ljava/lang/Object;",
+                jni::jni_str!("get"),
+                jni::jni_sig!("(I)Ljava/lang/Object;"),
                 &[JValue::Int(index)],
             )?
             .l()?;
         record_exit(env, &exit)?;
-        env.delete_local_ref(exit)?;
+        env.delete_local_ref(exit);
     }
 
     Ok(())

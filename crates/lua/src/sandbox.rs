@@ -5,6 +5,7 @@ use crate::api::{self as lua, LuaDebug, LuaState};
 use crate::debugger::DebugRecord;
 use crate::error_trace::{HotLines, describe};
 use crate::handle::Lua;
+use crate::host::freeze::{held, thread_cpu_time};
 use crate::host::install::prelude;
 use crate::support::bridge::{AstralRustString, bytes};
 
@@ -19,6 +20,11 @@ fn hash_seed(address: usize) -> core::ffi::c_uint {
 
 const BUDGET_MESSAGE: &CStr = c"astral: plugin exceeded its instruction budget";
 const TASK_SLICE: std::time::Duration = std::time::Duration::from_millis(8);
+/// How long a callback may hold up a frame that Discord is drawing.
+const DRAW_SLICE: std::time::Duration = std::time::Duration::from_millis(2);
+/// Callbacks that draw look at the clock this many times as often, since a few calls into
+/// native code already fill their time.
+const DRAW_CHECKS: c_int = 10;
 const TASK_RESERVE_DIVISOR: c_int = 4;
 
 #[repr(C)]
@@ -30,6 +36,8 @@ pub struct Sandbox {
     slice_instructions: c_int,
     remaining: c_int,
     call_started: std::time::Instant,
+    cpu_started: Option<std::time::Duration>,
+    is_drawing: bool,
     hot_lines: HotLines,
     trace: Option<String>,
 }
@@ -123,8 +131,19 @@ impl Sandbox {
 }
 
 fn slice_spent(sandbox: &Sandbox) -> bool {
-    sandbox.remaining <= sandbox.budget_slices / TASK_RESERVE_DIVISOR
+    if sandbox.is_drawing {
+        return sandbox.remaining > 0 && has_run_for(sandbox, DRAW_SLICE);
+    }
+
+    sandbox.remaining <= sandbox.budget() / TASK_RESERVE_DIVISOR
         || sandbox.call_started.elapsed() >= TASK_SLICE
+}
+
+/// Leaves out the time the system gave to other threads.
+fn has_run_for(sandbox: &Sandbox, limit: std::time::Duration) -> bool {
+    let elapsed = sandbox.call_started.elapsed();
+
+    elapsed >= limit && held(elapsed, sandbox.cpu_started, thread_cpu_time()) >= limit
 }
 
 fn spend_budget(lua: &mut Lua) {
@@ -132,7 +151,7 @@ fn spend_budget(lua: &mut Lua) {
         return;
     };
 
-    sandbox.remaining -= 1;
+    sandbox.remaining -= sandbox.instructions_between_checks();
 
     if let Some(place) = unsafe { astral_pluto_capi::running_place(lua.as_ptr().cast()) } {
         sandbox.hot_lines.count(place);
@@ -234,10 +253,40 @@ fn pop_error(lua: &mut Lua) -> Vec<u8> {
     message
 }
 
+/// How a call that may be paused went.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Ran {
+    Finished,
+    /// The rest of the call is on top of the stack.
+    Paused,
+    Failed(Vec<u8>),
+}
+
+impl Ran {
+    fn error(self) -> Option<Vec<u8>> {
+        match self {
+            Ran::Failed(message) => Some(message),
+            Ran::Finished | Ran::Paused => None,
+        }
+    }
+}
+
 impl Sandbox {
     /// About how many instructions the last call ran, counted in slices.
     pub fn spent(&self) -> i64 {
-        i64::from(self.budget_slices - self.remaining) * i64::from(self.slice_instructions)
+        i64::from(self.budget() - self.remaining)
+    }
+
+    fn budget(&self) -> c_int {
+        self.budget_slices.saturating_mul(self.slice_instructions)
+    }
+
+    fn instructions_between_checks(&self) -> c_int {
+        if self.is_drawing {
+            (self.slice_instructions / DRAW_CHECKS).max(1)
+        } else {
+            self.slice_instructions
+        }
     }
 
     /// # Safety
@@ -303,12 +352,57 @@ impl Sandbox {
     /// The sandbox's state must not be in use elsewhere for the duration of the call, and must
     /// hold a function and its `arguments` on the stack.
     pub unsafe fn call(&mut self, arguments: c_int, results: c_int) -> Option<Vec<u8>> {
+        self.remaining = self.budget();
+        self.run(|lua| lua.pcall(arguments, results)).error()
+    }
+
+    /// Calls a function while Discord draws, which pauses once it has held up the frame too long.
+    ///
+    /// # Safety
+    ///
+    /// The sandbox's state must not be in use elsewhere for the duration of the call, and must
+    /// hold a function and its `arguments` on the stack.
+    pub unsafe fn draw(&mut self, arguments: c_int, results: c_int) -> Ran {
+        self.remaining = self.budget();
+        self.run_drawing(|lua| unsafe {
+            astral_pluto_capi::call_pausable(lua.as_ptr().cast(), arguments, results)
+        })
+    }
+
+    /// Goes on with a paused call, for as long as `draw` lets one run. `remaining` is what the
+    /// call had left of its budget.
+    ///
+    /// # Safety
+    ///
+    /// The sandbox's state must not be in use elsewhere for the duration of the call, and must
+    /// hold the rest of a paused call on top of the stack.
+    pub unsafe fn resume(&mut self, results: c_int, remaining: c_int) -> Ran {
+        self.remaining = remaining;
+        self.run_drawing(|lua| unsafe {
+            astral_pluto_capi::resume_paused(lua.as_ptr().cast(), results)
+        })
+    }
+
+    /// What the last call left of its budget.
+    pub fn remaining(&self) -> c_int {
+        self.remaining
+    }
+
+    fn run_drawing(&mut self, work: impl FnOnce(&mut Lua) -> c_int) -> Ran {
+        self.is_drawing = true;
+        self.cpu_started = thread_cpu_time();
+        let ran = self.run(work);
+        self.is_drawing = false;
+
+        ran
+    }
+
+    fn run(&mut self, work: impl FnOnce(&mut Lua) -> c_int) -> Ran {
         if self.state.is_null() {
-            return Some(b"out of memory".to_vec());
+            return Ran::Failed(b"out of memory".to_vec());
         }
 
         let mut lua = unsafe { Lua::from_raw(self.state) };
-        self.remaining = self.budget_slices;
         self.call_started = std::time::Instant::now();
         self.hot_lines.clear();
         self.trace = None;
@@ -322,12 +416,14 @@ impl Sandbox {
             } else {
                 0
             };
-        lua.set_hook(Some(sandbox_hook), mask, self.slice_instructions);
-        let status = lua.pcall(arguments, results);
+        lua.set_hook(Some(sandbox_hook), mask, self.instructions_between_checks());
+        let status = work(&mut lua);
         lua.set_hook(None, 0, 0);
 
-        if status == lua::OK {
-            return None;
+        match status {
+            lua::OK => return Ran::Finished,
+            astral_pluto_capi::PAUSED => return Ran::Paused,
+            _ => {}
         }
 
         let trace = unsafe { astral_pluto_capi::take_trace(lua.as_ptr().cast()) };
@@ -335,7 +431,7 @@ impl Sandbox {
         let ran_out = message.ends_with(BUDGET_MESSAGE.to_bytes());
         self.trace = trace.map(|trace| describe(&trace, ran_out.then_some(&self.hot_lines)));
 
-        Some(message)
+        Ran::Failed(message)
     }
 
     /// Where the last call failed and with what variables, without their values.
@@ -376,6 +472,8 @@ pub fn astral_lua_sandbox_new(
         slice_instructions,
         remaining: 0,
         call_started: std::time::Instant::now(),
+        cpu_started: None,
+        is_drawing: false,
         hot_lines: HotLines::default(),
         trace: None,
     }));

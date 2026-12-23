@@ -1,4 +1,4 @@
-use jni::JNIEnv;
+use jni::Env;
 use jni::errors::Result;
 use jni::objects::{JObject, JValue};
 use serde_json::Value;
@@ -7,15 +7,19 @@ use crate::host::{content, intents};
 
 const PREFIX: &str = "astral:";
 
-fn text_list<'local>(env: &mut JNIEnv<'local>, values: &[String]) -> Result<JObject<'local>> {
-    let list = env.new_object("java/util/ArrayList", "()V", &[])?;
+fn text_list<'local>(env: &mut Env<'local>, values: &[String]) -> Result<JObject<'local>> {
+    let list = env.new_object(
+        jni::jni_str!("java/util/ArrayList"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
 
     for value in values {
         let value = env.new_string(value)?;
         env.call_method(
             &list,
-            "add",
-            "(Ljava/lang/Object;)Z",
+            jni::jni_str!("add"),
+            jni::jni_sig!("(Ljava/lang/Object;)Z"),
             &[JValue::Object(&value)],
         )?;
     }
@@ -23,26 +27,38 @@ fn text_list<'local>(env: &mut JNIEnv<'local>, values: &[String]) -> Result<JObj
     Ok(list)
 }
 
-fn ours<'local>(env: &mut JNIEnv<'local>, manager: &JObject) -> Result<Vec<String>> {
+fn ours<'local>(env: &mut Env<'local>, manager: &JObject) -> Result<Vec<String>> {
     let shortcuts = env
-        .call_method(manager, "getDynamicShortcuts", "()Ljava/util/List;", &[])?
+        .call_method(
+            manager,
+            jni::jni_str!("getDynamicShortcuts"),
+            jni::jni_sig!("()Ljava/util/List;"),
+            &[],
+        )?
         .l()?;
-    let size = env.call_method(&shortcuts, "size", "()I", &[])?.i()?;
+    let size = env
+        .call_method(&shortcuts, jni::jni_str!("size"), jni::jni_sig!("()I"), &[])?
+        .i()?;
     let mut identifiers = Vec::new();
 
     for index in 0..size {
         let shortcut = env
             .call_method(
                 &shortcuts,
-                "get",
-                "(I)Ljava/lang/Object;",
+                jni::jni_str!("get"),
+                jni::jni_sig!("(I)Ljava/lang/Object;"),
                 &[JValue::Int(index)],
             )?
             .l()?;
         let identifier = env
-            .call_method(&shortcut, "getId", "()Ljava/lang/String;", &[])?
+            .call_method(
+                &shortcut,
+                jni::jni_str!("getId"),
+                jni::jni_sig!("()Ljava/lang/String;"),
+                &[],
+            )?
             .l()?;
-        let identifier: String = env.get_string(&identifier.into())?.into();
+        let identifier = crate::runtime::java::text(env, &identifier)?;
 
         if identifier.starts_with(PREFIX) {
             identifiers.push(identifier);
@@ -53,7 +69,7 @@ fn ours<'local>(env: &mut JNIEnv<'local>, manager: &JObject) -> Result<Vec<Strin
 }
 
 fn shortcut<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     context: &JObject,
     package: &JObject,
     icon: &JObject,
@@ -65,8 +81,8 @@ fn shortcut<'local>(
     let view = intents::view(env, &text("url"))?;
     intents::set_package(env, &view, package)?;
     let builder = env.new_object(
-        "android/content/pm/ShortcutInfo$Builder",
-        "(Landroid/content/Context;Ljava/lang/String;)V",
+        jni::jni_str!("android/content/pm/ShortcutInfo$Builder"),
+        jni::jni_sig!("(Landroid/content/Context;Ljava/lang/String;)V"),
         &[JValue::Object(context), JValue::Object(&identifier)],
     )?;
     let short_label = env.new_string(&title)?;
@@ -78,66 +94,74 @@ fn shortcut<'local>(
     let builder_type = "Landroid/content/pm/ShortcutInfo$Builder;";
     env.call_method(
         &builder,
-        "setShortLabel",
-        format!("(Ljava/lang/CharSequence;){builder_type}"),
+        jni::jni_str!("setShortLabel"),
+        crate::runtime::java::signature(format!("(Ljava/lang/CharSequence;){builder_type}"))?
+            .method_signature(),
         &[JValue::Object(&short_label)],
     )?;
     env.call_method(
         &builder,
-        "setLongLabel",
-        format!("(Ljava/lang/CharSequence;){builder_type}"),
+        jni::jni_str!("setLongLabel"),
+        crate::runtime::java::signature(format!("(Ljava/lang/CharSequence;){builder_type}"))?
+            .method_signature(),
         &[JValue::Object(&long_label)],
     )?;
     env.call_method(
         &builder,
-        "setIntent",
-        format!("(Landroid/content/Intent;){builder_type}"),
+        jni::jni_str!("setIntent"),
+        crate::runtime::java::signature(format!("(Landroid/content/Intent;){builder_type}"))?
+            .method_signature(),
         &[JValue::Object(&view)],
     )?;
 
     if !icon.is_null() {
         env.call_method(
             &builder,
-            "setIcon",
-            format!("(Landroid/graphics/drawable/Icon;){builder_type}"),
+            jni::jni_str!("setIcon"),
+            crate::runtime::java::signature(format!(
+                "(Landroid/graphics/drawable/Icon;){builder_type}"
+            ))?
+            .method_signature(),
             &[JValue::Object(icon)],
         )?;
     }
 
     env.call_method(
         &builder,
-        "build",
-        "()Landroid/content/pm/ShortcutInfo;",
+        jni::jni_str!("build"),
+        jni::jni_sig!("()Landroid/content/pm/ShortcutInfo;"),
         &[],
     )?
     .l()
 }
 
-fn app_icon<'local>(env: &mut JNIEnv<'local>, context: &JObject) -> Result<JObject<'local>> {
+fn app_icon<'local>(env: &mut Env<'local>, context: &JObject) -> Result<JObject<'local>> {
     let info = env
         .call_method(
             context,
-            "getApplicationInfo",
-            "()Landroid/content/pm/ApplicationInfo;",
+            jni::jni_str!("getApplicationInfo"),
+            jni::jni_sig!("()Landroid/content/pm/ApplicationInfo;"),
             &[],
         )?
         .l()?;
-    let resource = env.get_field(&info, "icon", "I")?.i()?;
+    let resource = env
+        .get_field(&info, jni::jni_str!("icon"), jni::jni_sig!("I"))?
+        .i()?;
 
     if resource == 0 {
         return Ok(JObject::null());
     }
 
     env.call_static_method(
-        "android/graphics/drawable/Icon",
-        "createWithResource",
-        "(Landroid/content/Context;I)Landroid/graphics/drawable/Icon;",
+        jni::jni_str!("android/graphics/drawable/Icon"),
+        jni::jni_str!("createWithResource"),
+        jni::jni_sig!("(Landroid/content/Context;I)Landroid/graphics/drawable/Icon;"),
         &[JValue::Object(context), JValue::Int(resource)],
     )?
     .l()
 }
 
-pub fn publish(env: &mut JNIEnv, listed: &str) -> Result<bool> {
+pub fn publish(env: &mut Env, listed: &str) -> Result<bool> {
     let Ok(Value::Array(listed)) = serde_json::from_str::<Value>(listed) else {
         return Ok(false);
     };
@@ -154,8 +178,8 @@ pub fn publish(env: &mut JNIEnv, listed: &str) -> Result<bool> {
         let previous = text_list(env, &previous)?;
         env.call_method(
             &manager,
-            "removeDynamicShortcuts",
-            "(Ljava/util/List;)V",
+            jni::jni_str!("removeDynamicShortcuts"),
+            jni::jni_sig!("(Ljava/util/List;)V"),
             &[JValue::Object(&previous)],
         )?;
     }
@@ -166,22 +190,26 @@ pub fn publish(env: &mut JNIEnv, listed: &str) -> Result<bool> {
 
     let package = intents::package_name(env, &context)?;
     let icon = app_icon(env, &context)?;
-    let shortcuts = env.new_object("java/util/ArrayList", "()V", &[])?;
+    let shortcuts = env.new_object(
+        jni::jni_str!("java/util/ArrayList"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
 
     for intent in &listed {
         let built = shortcut(env, &context, &package, &icon, intent)?;
         env.call_method(
             &shortcuts,
-            "add",
-            "(Ljava/lang/Object;)Z",
+            jni::jni_str!("add"),
+            jni::jni_sig!("(Ljava/lang/Object;)Z"),
             &[JValue::Object(&built)],
         )?;
     }
 
     env.call_method(
         &manager,
-        "addDynamicShortcuts",
-        "(Ljava/util/List;)Z",
+        jni::jni_str!("addDynamicShortcuts"),
+        jni::jni_sig!("(Ljava/util/List;)Z"),
         &[JValue::Object(&shortcuts)],
     )?
     .z()

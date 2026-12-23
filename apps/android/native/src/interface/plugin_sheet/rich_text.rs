@@ -1,6 +1,7 @@
-use jni::JNIEnv;
+use crate::runtime::java::GlobalRef;
+use jni::Env;
 use jni::errors::Result;
-use jni::objects::{GlobalRef, JObject, JValue};
+use jni::objects::{JObject, JValue};
 
 use super::palette::{CODE_SPAN, QUOTE, SPOILER, TRANSPARENT};
 use super::spec::{self, Item};
@@ -12,11 +13,11 @@ const ITALIC: i32 = 2;
 const ALIGN_BASELINE: i32 = 1;
 const INLINE_IMAGE_DP: i32 = 18;
 
-fn span(env: &mut JNIEnv, text: &JObject, what: &JObject, start: i32, end: i32) -> Result<()> {
+fn span(env: &mut Env, text: &JObject, what: &JObject, start: i32, end: i32) -> Result<()> {
     env.call_method(
         text,
-        "setSpan",
-        "(Ljava/lang/Object;III)V",
+        jni::jni_str!("setSpan"),
+        jni::jni_sig!("(Ljava/lang/Object;III)V"),
         &[
             JValue::Object(what),
             JValue::Int(start),
@@ -28,26 +29,30 @@ fn span(env: &mut JNIEnv, text: &JObject, what: &JObject, start: i32, end: i32) 
     Ok(())
 }
 
-fn int_span<'local>(env: &mut JNIEnv<'local>, class: &str, value: i32) -> Result<JObject<'local>> {
-    env.new_object(class, "(I)V", &[JValue::Int(value)])
+fn int_span<'local>(env: &mut Env<'local>, class: &str, value: i32) -> Result<JObject<'local>> {
+    env.new_object(
+        crate::runtime::java::name(class),
+        jni::jni_sig!("(I)V"),
+        &[JValue::Int(value)],
+    )
 }
 
-fn style_span<'local>(env: &mut JNIEnv<'local>, style: i32) -> Result<JObject<'local>> {
+fn style_span<'local>(env: &mut Env<'local>, style: i32) -> Result<JObject<'local>> {
     int_span(env, "android/text/style/StyleSpan", style)
 }
 
-fn foreground<'local>(env: &mut JNIEnv<'local>, color: i32) -> Result<JObject<'local>> {
+fn foreground<'local>(env: &mut Env<'local>, color: i32) -> Result<JObject<'local>> {
     int_span(env, "android/text/style/ForegroundColorSpan", color)
 }
 
-fn background<'local>(env: &mut JNIEnv<'local>, color: i32) -> Result<JObject<'local>> {
+fn background<'local>(env: &mut Env<'local>, color: i32) -> Result<JObject<'local>> {
     int_span(env, "android/text/style/BackgroundColorSpan", color)
 }
 
-fn relative_size<'local>(env: &mut JNIEnv<'local>, scale: f32) -> Result<JObject<'local>> {
+fn relative_size<'local>(env: &mut Env<'local>, scale: f32) -> Result<JObject<'local>> {
     env.new_object(
-        "android/text/style/RelativeSizeSpan",
-        "(F)V",
+        jni::jni_str!("android/text/style/RelativeSizeSpan"),
+        jni::jni_sig!("(F)V"),
         &[JValue::Float(scale)],
     )
 }
@@ -66,7 +71,7 @@ pub struct Target {
 }
 
 fn inline_image(
-    env: &mut JNIEnv,
+    env: &mut Env,
     text: &JObject,
     run: &Item,
     range: (i32, i32),
@@ -91,8 +96,8 @@ fn inline_image(
     let size = widgets::dp(target.density, INLINE_IMAGE_DP);
     env.call_method(
         &drawable,
-        "setBounds",
-        "(IIII)V",
+        jni::jni_str!("setBounds"),
+        jni::jni_sig!("(IIII)V"),
         &[
             JValue::Int(0),
             JValue::Int(0),
@@ -101,8 +106,8 @@ fn inline_image(
         ],
     )?;
     let image = env.new_object(
-        "android/text/style/ImageSpan",
-        "(Landroid/graphics/drawable/Drawable;I)V",
+        jni::jni_str!("android/text/style/ImageSpan"),
+        jni::jni_sig!("(Landroid/graphics/drawable/Drawable;I)V"),
         &[JValue::Object(&drawable), JValue::Int(ALIGN_BASELINE)],
     )?;
 
@@ -110,7 +115,7 @@ fn inline_image(
 }
 
 fn style_run(
-    env: &mut JNIEnv,
+    env: &mut Env,
     text: &JObject,
     run: &Item,
     range: (i32, i32),
@@ -124,17 +129,23 @@ fn style_run(
     match style.as_str() {
         "bold" => spans.push(style_span(env, BOLD)?),
         "italic" => spans.push(style_span(env, ITALIC)?),
-        "underline" => {
-            spans.push(env.new_object("android/text/style/UnderlineSpan", "()V", &[])?)
-        }
+        "underline" => spans.push(env.new_object(
+            jni::jni_str!("android/text/style/UnderlineSpan"),
+            jni::jni_sig!("()V"),
+            &[],
+        )?),
         "strike" => {
-            spans.push(env.new_object("android/text/style/StrikethroughSpan", "()V", &[])?);
+            spans.push(env.new_object(
+                jni::jni_str!("android/text/style/StrikethroughSpan"),
+                jni::jni_sig!("()V"),
+                &[],
+            )?);
         }
         "code" => {
             let family = env.new_string("monospace")?;
             spans.push(env.new_object(
-                "android/text/style/TypefaceSpan",
-                "(Ljava/lang/String;)V",
+                jni::jni_str!("android/text/style/TypefaceSpan"),
+                jni::jni_sig!("(Ljava/lang/String;)V"),
                 &[JValue::Object(&family)],
             )?);
             spans.push(background(env, CODE_SPAN)?);
@@ -164,17 +175,19 @@ fn style_run(
 }
 
 pub fn rich_text<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     item: &Item,
     target: &Target,
 ) -> Result<JObject<'local>> {
     let plain = env.new_string(spec::text(item, "text"))?;
     let text = env.new_object(
-        "android/text/SpannableStringBuilder",
-        "(Ljava/lang/CharSequence;)V",
+        jni::jni_str!("android/text/SpannableStringBuilder"),
+        jni::jni_sig!("(Ljava/lang/CharSequence;)V"),
         &[JValue::Object(&plain)],
     )?;
-    let length = env.call_method(&text, "length", "()I", &[])?.i()?;
+    let length = env
+        .call_method(&text, jni::jni_str!("length"), jni::jni_sig!("()I"), &[])?
+        .i()?;
 
     for run in spec::items(item.get("runs")) {
         let start = spec::int(run, "from", -1);

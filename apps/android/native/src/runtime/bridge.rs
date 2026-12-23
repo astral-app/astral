@@ -40,7 +40,7 @@ impl JniBridge {
 }
 
 fn java_value<T>(
-    env: &mut jni::JNIEnv,
+    env: &mut jni::Env,
     operation: &str,
     outcome: jni::errors::Result<T>,
 ) -> Option<T> {
@@ -56,16 +56,14 @@ fn java_value<T>(
 
 impl JniBridge {
     fn vm_handle(&self) -> Option<JavaVM> {
-        unsafe { JavaVM::from_raw(self.vm.get_java_vm_pointer()) }.ok()
+        Some(self.vm.clone())
     }
 
-    fn with_env<T>(&self, work: impl FnOnce(&mut jni::JNIEnv) -> T) -> Option<T> {
-        let mut env = self.vm.attach_current_thread().ok()?;
-
-        Some(work(&mut env))
+    fn with_env<T>(&self, work: impl FnOnce(&mut jni::Env) -> T) -> Option<T> {
+        crate::runtime::java::attached(&self.vm, work).ok()
     }
 
-    fn flag_from(&self, work: impl FnOnce(&mut jni::JNIEnv) -> jni::errors::Result<bool>) -> Reply {
+    fn flag_from(&self, work: impl FnOnce(&mut jni::Env) -> jni::errors::Result<bool>) -> Reply {
         let flag = self.with_env(|env| {
             let outcome = work(env);
             java_value(env, "answer a host request", outcome)
@@ -74,7 +72,7 @@ impl JniBridge {
         Reply::Flag(flag.flatten().unwrap_or(false))
     }
 
-    fn run(&self, work: impl FnOnce(&mut jni::JNIEnv) -> jni::errors::Result<()>) -> Reply {
+    fn run(&self, work: impl FnOnce(&mut jni::Env) -> jni::errors::Result<()>) -> Reply {
         self.flag_from(|env| work(env).map(|()| true))
     }
 
@@ -88,7 +86,7 @@ impl JniBridge {
             .flatten()
     }
 
-    fn done(&self, work: impl FnOnce(&mut jni::JNIEnv) -> jni::errors::Result<()>) -> Reply {
+    fn done(&self, work: impl FnOnce(&mut jni::Env) -> jni::errors::Result<()>) -> Reply {
         match self.run(work) {
             Reply::Flag(false) => Reply::Flag(false),
             _ => Reply::Done,

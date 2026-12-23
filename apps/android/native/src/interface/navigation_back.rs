@@ -1,7 +1,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use astral_core::app;
-use jni::JNIEnv;
+use jni::Env;
 use jni::errors::{Error, Result};
 use jni::objects::JObject;
 
@@ -12,12 +12,14 @@ const PREDICTIVE_BACK_LEVEL: i32 = 33;
 
 static HEALTHY_GENERATION: AtomicU64 = AtomicU64::new(0);
 
-fn disable_predictive_back(env: &mut JNIEnv) -> Result<()> {
+fn disable_predictive_back(env: &mut Env) -> Result<()> {
     if java::sdk_level(env)? < PREDICTIVE_BACK_LEVEL {
         return Ok(());
     }
 
-    let dispatcher = env.find_class("android/window/WindowOnBackInvokedDispatcher")?;
+    let dispatcher = env.find_class(jni::jni_str!(
+        "android/window/WindowOnBackInvokedDispatcher"
+    ))?;
     let checks =
         java::declared_methods_named(env, &dispatcher, &["isOnBackInvokedCallbackEnabled"])?;
 
@@ -35,7 +37,7 @@ fn disable_predictive_back(env: &mut JNIEnv) -> Result<()> {
     Ok(())
 }
 
-fn schedule_healthy_launch(env: &mut JNIEnv) -> Result<()> {
+fn schedule_healthy_launch(env: &mut Env) -> Result<()> {
     let generation = HEALTHY_GENERATION.fetch_add(1, Ordering::Relaxed) + 1;
 
     java::on_main_after(env, HEALTHY_LAUNCH_DELAY_MS, move |env| {
@@ -49,7 +51,7 @@ fn schedule_healthy_launch(env: &mut JNIEnv) -> Result<()> {
     })
 }
 
-pub fn main_resumed(env: &mut JNIEnv, activity: &JObject) -> Result<()> {
+pub fn main_resumed(env: &mut Env, activity: &JObject) -> Result<()> {
     let recorded = exit_diagnostics::record(env, activity);
     java::log_failure(env, "read Discord's exit history", recorded);
     app::mark_visible();
@@ -62,16 +64,21 @@ pub fn main_paused() {
     app::mark_hidden();
 }
 
-fn hook_back_presses(env: &mut JNIEnv) -> Result<()> {
+fn hook_back_presses(env: &mut Env) -> Result<()> {
     let main = java::first_discord_class(env, activities::main_activity_names(), false)?;
     let mut current = JObject::from(main);
 
     while !current.is_null() {
-        let class = jni::objects::JClass::from(current);
+        let class = crate::runtime::java::typed::<jni::objects::JClass>(current);
 
         for (_, method) in java::declared_methods_named(env, &class, &["onBackPressed"])? {
             let parameters = env
-                .call_method(&method, "getParameterCount", "()I", &[])?
+                .call_method(
+                    &method,
+                    jni::jni_str!("getParameterCount"),
+                    jni::jni_sig!("()I"),
+                    &[],
+                )?
                 .i()?;
 
             if parameters == 0 {
@@ -86,14 +93,19 @@ fn hook_back_presses(env: &mut JNIEnv) -> Result<()> {
         }
 
         current = env
-            .call_method(&class, "getSuperclass", "()Ljava/lang/Class;", &[])?
+            .call_method(
+                &class,
+                jni::jni_str!("getSuperclass"),
+                jni::jni_sig!("()Ljava/lang/Class;"),
+                &[],
+            )?
             .l()?;
     }
 
     Ok(())
 }
 
-pub fn install(env: &mut JNIEnv) -> Result<()> {
+pub fn install(env: &mut Env) -> Result<()> {
     let disabled = disable_predictive_back(env);
     java::log_failure(env, "turn off predictive back", disabled);
     hook_back_presses(env)

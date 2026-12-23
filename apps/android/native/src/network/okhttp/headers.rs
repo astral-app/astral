@@ -1,4 +1,4 @@
-use jni::JNIEnv;
+use jni::Env;
 use jni::errors::Result;
 use jni::objects::{JObject, JObjectArray};
 
@@ -7,15 +7,16 @@ use crate::runtime::{java, reflection};
 
 use super::shape;
 
-pub(super) fn header_texts(env: &mut JNIEnv, headers: &JObject) -> Result<Vec<String>> {
+pub(super) fn header_texts(env: &mut Env, headers: &JObject) -> Result<Vec<String>> {
     if headers.is_null() {
         return Ok(Vec::new());
     }
 
     let class = reflection::class_of(env, headers)?;
-    let strings = env.find_class("[Ljava/lang/String;")?;
+    let strings = env.find_class(jni::jni_str!("[Ljava/lang/String;"))?;
     let field = reflection::typed_field(env, &class, &strings)?;
-    let values = JObjectArray::from(reflection::get(env, &field, headers)?);
+    let values =
+        crate::runtime::java::typed::<JObjectArray>(reflection::get(env, &field, headers)?);
 
     if values.is_null() {
         return Ok(Vec::new());
@@ -23,8 +24,8 @@ pub(super) fn header_texts(env: &mut JNIEnv, headers: &JObject) -> Result<Vec<St
 
     let mut texts = Vec::new();
 
-    for index in 0..env.get_array_length(&values)? {
-        let value = env.get_object_array_element(&values, index)?;
+    for index in 0..values.len(env)? {
+        let value = values.get_element(env, index)?;
         texts.push(java::text(env, &value)?);
     }
 
@@ -51,7 +52,7 @@ pub(super) fn header_value<'value>(
 }
 
 pub(super) fn new_headers<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     headers: &[(String, String)],
 ) -> Result<JObject<'local>> {
     let texts: Vec<&str> = headers
@@ -63,10 +64,7 @@ pub(super) fn new_headers<'local>(
     reflection::construct(env, shape()?.headers_constructor.as_obj(), &[&texts])
 }
 
-pub(super) fn request_headers(
-    env: &mut JNIEnv,
-    request: &JObject,
-) -> Result<Vec<(String, String)>> {
+pub(super) fn request_headers(env: &mut Env, request: &JObject) -> Result<Vec<(String, String)>> {
     let shape = shape()?;
     let headers = reflection::get(env, shape.request_headers.as_obj(), request)?;
 
