@@ -6,7 +6,6 @@ pub type Emptied = Arc<dyn Fn() + Send + Sync>;
 struct Slot {
     open: bool,
     generation: u64,
-    next: u64,
     held: BTreeMap<u64, String>,
     emptied: Option<Emptied>,
 }
@@ -14,7 +13,6 @@ struct Slot {
 static SLOT: Mutex<Slot> = Mutex::new(Slot {
     open: false,
     generation: 0,
-    next: 1,
     held: BTreeMap::new(),
     emptied: None,
 });
@@ -69,8 +67,7 @@ pub fn hold(plugin: &str) -> Option<u64> {
         return None;
     }
 
-    let token = guard.next;
-    guard.next += 1;
+    let token = super::next_request();
     guard.held.insert(token, plugin.to_owned());
 
     Some(token)

@@ -160,6 +160,11 @@ lua_enums! {
         SheetChange = "sheet.change",
         NotificationPush = "notification.push",
     }
+    BackgroundWork {
+        Continued = "continued",
+        Short = "short",
+        None = "none",
+    }
     SheetItemType {
         Heading = "heading",
         Text = "text",

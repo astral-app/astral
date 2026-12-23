@@ -48,6 +48,7 @@ mod app_icons;
 mod audio;
 mod capture;
 mod clipboard;
+mod continued_work;
 mod date_picker;
 mod device;
 mod embeddings;
@@ -347,6 +348,14 @@ fn answer(request: &Request) -> Reply {
             });
             Reply::Flag(true)
         }
+        Request::ContinueWork { request, title } => continued_work::start(request, title),
+        Request::ReportWork {
+            request,
+            title,
+            permille,
+            subtitle,
+        } => continued_work::report(request, title, permille, subtitle),
+        Request::EndWork { request, success } => continued_work::end(request, success),
         Request::OfferPick { name, data } => Reply::Flag(
             crate::interface::pick_offer::astral_offer_pick(&NSData::with_bytes(data), &ns(name))
                 .as_bool(),

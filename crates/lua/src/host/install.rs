@@ -136,6 +136,8 @@ entries! {
     intents_unregister => super::intents::unregister,
     motion_start => super::motion::start,
     motion_stop => super::motion::stop,
+    background_continue => super::background_work::continue_work,
+    background_progress => super::background_work::progress,
     camera_capture => super::capture::photo,
     microphone_record => super::capture::record,
     microphone_stop => super::capture::stop_recording,
@@ -673,6 +675,8 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
         "background",
         &[
             ("keep_alive", api::astral_lua_background_keep_alive),
+            ("continue", background_continue),
+            ("progress", background_progress),
             ("hold", api::astral_lua_background_hold),
             ("release", api::astral_lua_background_release),
             (

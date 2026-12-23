@@ -1503,8 +1503,11 @@ fn background_release(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::Background)?;
     let token = lua.check_integer(1)?;
     let plugin = crate::host::identifier_of(lua);
-    let released = u64::try_from(token)
-        .is_ok_and(|token| crate::host::background_holds::release(&plugin, token));
+    let success = lua.is_none_or_nil(2) || lua.to_bool(2);
+    let released = u64::try_from(token).is_ok_and(|token| {
+        crate::host::background_holds::release(&plugin, token)
+            || crate::host::background_work::finish(lua, token, success)
+    });
 
     flag(lua, released)
 }

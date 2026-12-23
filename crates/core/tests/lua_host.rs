@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use astral_core::lua::host::http::{HttpRequest, HttpResponse};
 use astral_core::lua::host::{self as lua_host, events, hooks, http, nodes, ui};
+use astral_core::support::enums::BackgroundWork;
 use astral_core::support::sqlite_api::{self as sqlite, Database};
 
 use astral_core::wire::abi::{
@@ -755,6 +756,94 @@ fn background_refreshes(work: &Path) {
         "false"
     );
     stop_host();
+}
+
+fn continued_jobs(work: &Path) {
+    let root = work.join("continued-host");
+    let identifier = "astral.continued-test";
+    plugin(
+        &root,
+        "worker",
+        &manifest(identifier, &["background"]),
+        "astral.state.seen = {}\nfunction begin(title)\n  return astral.background.continue(title, function(kind, token)\n    table.insert(astral.state.seen, kind .. ':' .. token)\n  end, function(token)\n    table.insert(astral.state.seen, 'stopped:' .. token)\n  end)\nend\nastral.state.first = begin('Uploading')\nastral.state.second = begin('Exporting')\nastral.state.third = begin('Refused')\n",
+    );
+    let calls = recorder::<(&'static str, Vec<Value>)>();
+
+    for name in ["continueWork", "reportWork", "endWork"] {
+        let record = calls.clone();
+        on(name, move |arguments| {
+            push(
+                &record,
+                (name, arguments.as_array().cloned().unwrap_or_default()),
+            );
+            json!(arguments[1] != "Refused")
+        });
+    }
+
+    start_host(&root, developer_settings(&root), None);
+    let state = |field: &str| number(&eval(identifier, &format!("return astral.state.{field}")));
+    let seen = || eval(identifier, "return table.concat(astral.state.seen, ' ')");
+    let (first, second, third) = (state("first"), state("second"), state("third"));
+
+    for _ in 0..HOLD_ATTEMPTS {
+        if !seen().is_empty() {
+            break;
+        }
+
+        std::thread::sleep(HOLD_POLL);
+    }
+
+    assert_eq!(seen(), format!("none:{third}"));
+    astral_core::app::background_work_started(first, BackgroundWork::Continued);
+    astral_core::app::background_work_started(first, BackgroundWork::Short);
+    assert_eq!(seen(), format!("none:{third} continued:{first}"));
+    assert_eq!(
+        eval(
+            identifier,
+            "return astral.background.progress(astral.state.first, 0.25, 'A quarter')"
+        ),
+        "true"
+    );
+    assert_eq!(
+        last(&calls),
+        Some((
+            "reportWork",
+            vec![
+                json!(first),
+                json!("Uploading"),
+                json!(250),
+                json!("A quarter")
+            ]
+        ))
+    );
+    assert_eq!(
+        eval(
+            identifier,
+            "return astral.background.release(astral.state.first, false)"
+        ),
+        "true"
+    );
+    assert_eq!(
+        last(&calls),
+        Some(("endWork", vec![json!(first), json!(false)]))
+    );
+    assert_eq!(
+        eval(
+            identifier,
+            "return astral.background.progress(astral.state.first, 1)"
+        ),
+        "false"
+    );
+    astral_core::app::background_work_stopped(second);
+    assert_eq!(
+        seen(),
+        format!("none:{third} continued:{first} stopped:{second}")
+    );
+    stop_host();
+    assert_eq!(
+        last(&calls),
+        Some(("endWork", vec![json!(third), json!(false)]))
+    );
 }
 
 fn picked_uploads(work: &Path) {
@@ -6244,6 +6333,7 @@ fn lua_host_scenarios() {
     discord_sounds(&work);
     received_shares(&work);
     background_refreshes(&work);
+    continued_jobs(&work);
     picked_uploads(&work);
     live_markdown_instruction_budget(&work);
     declutter_server_themes_instruction_budget(&work);

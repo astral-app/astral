@@ -1027,6 +1027,14 @@ pub fn complete_media_edit(request: u64, saved: bool) {
     }
 }
 
+pub fn background_work_started(request: u64, kind: crate::support::enums::BackgroundWork) {
+    lua_host::background_work::started(request, kind);
+}
+
+pub fn background_work_stopped(request: u64) {
+    lua_host::background_work::stopped(request);
+}
+
 pub fn complete_date(request: u64, picked: Option<i64>) {
     if request != 0 {
         lua_host::complete_date(request, picked);

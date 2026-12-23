@@ -180,6 +180,7 @@ fn a_new_bundle_id_takes_the_background_task_along() {
         "BGTaskSchedulerPermittedIdentifiers".into(),
         Value::Array(vec![
             Value::String(astral_tools::ipa::BACKGROUND_TASK.into()),
+            Value::String(astral_tools::ipa::CONTINUED_TASK.into()),
             Value::String("com.other.task".into()),
         ]),
     );
@@ -192,6 +193,7 @@ fn a_new_bundle_id_takes_the_background_task_along() {
         info["BGTaskSchedulerPermittedIdentifiers"],
         Value::Array(vec![
             Value::String("dev.example.discord.astral-refresh".into()),
+            Value::String("dev.example.discord.astral-work.*".into()),
             Value::String("com.other.task".into()),
         ])
     );

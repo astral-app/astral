@@ -433,6 +433,9 @@ impl Bridge for JniBridge {
             Request::AppIcons
             | Request::SetAppIcon { .. }
             | Request::KeepAlive { .. }
+            | Request::ContinueWork { .. }
+            | Request::ReportWork { .. }
+            | Request::EndWork { .. }
             | Request::OfferPick { .. }
             | Request::DismissSheets
             | Request::RefreshSettings

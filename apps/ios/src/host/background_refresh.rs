@@ -18,7 +18,7 @@ unsafe extern "C" {
     static UIApplicationDidEnterBackgroundNotification: &'static NSString;
 }
 
-fn scheduler_class() -> Option<&'static AnyClass> {
+pub fn scheduler_class() -> Option<&'static AnyClass> {
     unsafe {
         libc::dlopen(
             c"/System/Library/Frameworks/BackgroundTasks.framework/BackgroundTasks".as_ptr(),
@@ -29,26 +29,38 @@ fn scheduler_class() -> Option<&'static AnyClass> {
     AnyClass::get(c"BGTaskScheduler")
 }
 
+fn permitted_tasks() -> Vec<String> {
+    let identifiers: Option<Retained<NSArray<NSString>>> = unsafe {
+        msg_send![&*NSBundle::mainBundle(), objectForInfoDictionaryKey: &*NSString::from_str(PERMITTED_IDENTIFIERS)]
+    };
+
+    identifiers
+        .iter()
+        .flat_map(|identifiers| identifiers.iter())
+        .map(|identifier| identifier.to_string())
+        .collect()
+}
+
+fn bundle_id() -> String {
+    NSBundle::mainBundle()
+        .bundleIdentifier()
+        .map(|identifier| identifier.to_string())
+        .unwrap_or_default()
+}
+
 fn refresh_task() -> &'static RefreshTask {
     static TASK: OnceLock<RefreshTask> = OnceLock::new();
 
-    TASK.get_or_init(|| {
-        let bundle = NSBundle::mainBundle();
-        let identifiers: Option<Retained<NSArray<NSString>>> = unsafe {
-            msg_send![&*bundle, objectForInfoDictionaryKey: &*NSString::from_str(PERMITTED_IDENTIFIERS)]
-        };
-        let permitted: Vec<String> = identifiers
-            .iter()
-            .flat_map(|identifiers| identifiers.iter())
-            .map(|identifier| identifier.to_string())
-            .collect();
-        let bundle_id = bundle
-            .bundleIdentifier()
-            .map(|identifier| identifier.to_string())
-            .unwrap_or_default();
+    TASK.get_or_init(|| refresh_task::find(&permitted_tasks(), &bundle_id(), in_live_container()))
+}
 
-        refresh_task::find(&permitted, &bundle_id, in_live_container())
-    })
+pub fn continued_task(request: u64) -> Option<String> {
+    refresh_task::continued(
+        &permitted_tasks(),
+        &bundle_id(),
+        in_live_container(),
+        request,
+    )
 }
 
 fn task_identifier() -> Option<Retained<NSString>> {
@@ -62,7 +74,7 @@ pub fn unreachable() -> bool {
     *refresh_task() == RefreshTask::Unreachable
 }
 
-fn shared_scheduler(class: &AnyClass) -> Option<Retained<AnyObject>> {
+pub fn shared_scheduler(class: &AnyClass) -> Option<Retained<AnyObject>> {
     unsafe { msg_send![class, sharedScheduler] }
 }
 

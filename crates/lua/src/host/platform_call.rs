@@ -66,6 +66,9 @@ pub enum Method {
     SetAudioRate,
     KeepAwake,
     KeepAlive,
+    ContinueWork,
+    ReportWork,
+    EndWork,
     PrivacyScreen,
     SilentMode,
     AppIcons,
@@ -145,6 +148,9 @@ impl Method {
             Self::SetAudioRate => "setAudioRate",
             Self::KeepAwake => "keepAwake",
             Self::KeepAlive => "keepAlive",
+            Self::ContinueWork => "continueWork",
+            Self::ReportWork => "reportWork",
+            Self::EndWork => "endWork",
             Self::PrivacyScreen => "privacyScreen",
             Self::SilentMode => "silentMode",
             Self::AppIcons => "appIcons",
@@ -383,6 +389,20 @@ pub enum Call<'a> {
     KeepAlive {
         on: bool,
     },
+    ContinueWork {
+        request: u64,
+        title: &'a str,
+    },
+    ReportWork {
+        request: u64,
+        title: &'a str,
+        permille: i64,
+        subtitle: &'a str,
+    },
+    EndWork {
+        request: u64,
+        success: bool,
+    },
     PrivacyScreen {
         on: bool,
     },
@@ -479,6 +499,9 @@ impl Call<'_> {
             Self::SetAudioRate { .. } => Method::SetAudioRate,
             Self::KeepAwake { .. } => Method::KeepAwake,
             Self::KeepAlive { .. } => Method::KeepAlive,
+            Self::ContinueWork { .. } => Method::ContinueWork,
+            Self::ReportWork { .. } => Method::ReportWork,
+            Self::EndWork { .. } => Method::EndWork,
             Self::PrivacyScreen { .. } => Method::PrivacyScreen,
             Self::SilentMode => Method::SilentMode,
             Self::AppIcons => Method::AppIcons,
@@ -614,6 +637,14 @@ impl Call<'_> {
             Self::KeepAwake { on } | Self::KeepAlive { on } | Self::PrivacyScreen { on } => {
                 json!([on])
             }
+            Self::ContinueWork { request, title } => json!([request, title]),
+            Self::ReportWork {
+                request,
+                title,
+                permille,
+                subtitle,
+            } => json!([request, title, permille, subtitle]),
+            Self::EndWork { request, success } => json!([request, success]),
             Self::SetCutout { visible } => json!([visible]),
             Self::FocusComposer { focus } => json!([focus]),
             Self::InsertComposerText { text, replace } => json!([text, replace]),

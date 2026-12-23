@@ -227,7 +227,7 @@ fn info_entries_are_declared_once() {
     assert_eq!(strings("UIBackgroundModes"), ["audio", "fetch"]);
     assert_eq!(
         strings("BGTaskSchedulerPermittedIdentifiers"),
-        [ipa::BACKGROUND_TASK]
+        [ipa::BACKGROUND_TASK, ipa::CONTINUED_TASK]
     );
     assert_eq!(
         strings("NSBonjourServices"),
