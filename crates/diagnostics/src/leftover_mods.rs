@@ -38,29 +38,3 @@ pub fn marker(directory: &std::path::Path) -> String {
 
     format!("leftover data from {}", names.join(", "))
 }
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_leftover_mods(
-    entries: *const c_char,
-    length: usize,
-) -> AstralRustString {
-    let entries: Vec<Vec<u8>> = bytes(entries, length)
-        .split(|byte| *byte == 0)
-        .filter(|entry| !entry.is_empty())
-        .map(<[u8]>::to_vec)
-        .collect();
-    let names: Vec<Vec<u8>> = leftover_mods(&entries)
-        .into_iter()
-        .map(|name| name.as_bytes().to_vec())
-        .collect();
-
-    AstralRustString::list(&names)
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_leftover_mods_marker(
-    directory: *const c_char,
-    length: usize,
-) -> AstralRustString {
-    AstralRustString::new(marker(path(directory, length)).into_bytes())
-}

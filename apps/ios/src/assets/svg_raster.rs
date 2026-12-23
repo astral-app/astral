@@ -24,13 +24,3 @@ pub fn render(
 
     Some(image.imageWithRenderingMode(mode))
 }
-
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralRenderSVG(svg: &NSString, points: CGFloat) -> *mut UIImage {
-    returned(render(svg, points, UIImageRenderingMode::AlwaysTemplate))
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralRenderSVGOriginal(svg: &NSString, points: CGFloat) -> *mut UIImage {
-    returned(render(svg, points, UIImageRenderingMode::AlwaysOriginal))
-}

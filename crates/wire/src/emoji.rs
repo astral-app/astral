@@ -126,8 +126,7 @@ fn track_emoji_nodes(bytes: &[u8], spans: &[Span]) {
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_set_emoji_resolver(resolver: Option<EmojiResolver>) {
+pub fn astral_wire_set_emoji_resolver(resolver: Option<EmojiResolver>) {
     RESOLVER.set(resolver);
 }
 
@@ -454,31 +453,6 @@ pub fn glyph(codepoints: &[u8], capacity: usize) -> Vec<u8> {
     glyph
 }
 
-#[unsafe(export_name = "wireGlyphOf")]
-pub unsafe extern "C" fn wire_glyph_of(
-    codepoints: *const c_char,
-    out: *mut c_char,
-    capacity: usize,
-) {
-    if out.is_null() || capacity == 0 {
-        return;
-    }
-
-    let points = if codepoints.is_null() {
-        &[][..]
-    } else {
-        unsafe { CStr::from_ptr(codepoints) }.to_bytes()
-    };
-
-    let encoded = glyph(points, capacity);
-    let length = encoded.len().min(capacity - 1);
-
-    unsafe {
-        core::ptr::copy_nonoverlapping(encoded.as_ptr(), out.cast::<u8>(), length);
-        *out.add(length) = 0;
-    }
-}
-
 fn put_reaction_image(out: &mut Out, text: i32, glyph: &[u8], url: &[u8], size: f64) {
     let properties = properties::current();
     out.update(text, 1);
@@ -704,8 +678,7 @@ fn replay_reactions(out: &mut Out) -> usize {
     updates
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_refresh_emoji(buffer: *mut AstralWireBuffer) -> c_int {
+pub unsafe fn astral_wire_refresh_emoji(buffer: *mut AstralWireBuffer) -> c_int {
     let Some(buffer) = (unsafe { buffer.as_mut() }) else {
         return 0;
     };

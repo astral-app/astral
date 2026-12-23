@@ -70,8 +70,7 @@ fn subscribe() {
     let _ = SUBSCRIBER.set(Shared(subscriber));
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralStartCrashReports() {
+pub fn AstralStartCrashReports() {
     static STARTED: OnceLock<()> = OnceLock::new();
 
     if STARTED.set(()).is_err() {

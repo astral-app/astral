@@ -279,8 +279,7 @@ fn parse(data: *const c_char, length: usize) -> Value {
     serde_json::from_slice(bytes(data, length)).unwrap_or(Value::Null)
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_backup_export(
+pub unsafe fn astral_backup_export(
     settings: *const AstralSettingsHandle,
     version: *const c_char,
     version_length: usize,
@@ -308,8 +307,7 @@ pub unsafe extern "C" fn astral_backup_export(
     )
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_backup_import(
+pub unsafe fn astral_backup_import(
     settings: *const AstralSettingsHandle,
     contents: *const c_char,
     contents_length: usize,

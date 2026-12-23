@@ -673,8 +673,7 @@ fn clipped(value: Vec<u8>) -> Vec<u8> {
     value.into_iter().take(CATEGORY_TEXT - 1).collect()
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_set_category(
+pub unsafe fn astral_wire_set_category(
     title: *const c_char,
     rows: *const AstralRowSpec,
     count: usize,
@@ -2318,8 +2317,7 @@ pub fn push_blocker() -> Option<String> {
     .flatten()
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_page_push(
+pub unsafe fn astral_page_push(
     spec: *const AstralPageSpec,
     buffer: *mut AstralWireBuffer,
 ) -> c_int {
@@ -2478,8 +2476,7 @@ pub unsafe extern "C" fn astral_page_push(
     .unwrap_or(0)
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_page_refresh(
+pub unsafe fn astral_page_refresh(
     spec: *const AstralPageSpec,
     buffer: *mut AstralWireBuffer,
 ) -> c_int {
@@ -2550,8 +2547,7 @@ pub unsafe extern "C" fn astral_page_refresh(
     .unwrap_or(0)
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_page_pop(buffer: *mut AstralWireBuffer) -> c_int {
+pub unsafe fn astral_page_pop(buffer: *mut AstralWireBuffer) -> c_int {
     let Some(buffer) = empty_buffer(buffer) else {
         return 0;
     };
@@ -2585,8 +2581,7 @@ pub unsafe extern "C" fn astral_page_pop(buffer: *mut AstralWireBuffer) -> c_int
     .unwrap_or(0)
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_page_depth() -> c_int {
+pub fn astral_page_depth() -> c_int {
     with_state(|state| state.pages.len() as c_int).unwrap_or(0)
 }
 
@@ -2672,8 +2667,7 @@ pub unsafe extern "C" fn wire_rewrite_pages(
     });
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_page_template_status() -> *const c_char {
+pub fn astral_page_template_status() -> *const c_char {
     let status = with_state(|state| {
         if state.templates_ready {
             "ready".to_string()
@@ -2691,8 +2685,7 @@ pub extern "C" fn astral_page_template_status() -> *const c_char {
     stored.insert(text).as_ptr()
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_page_navigator_count() -> u32 {
+pub fn astral_page_navigator_count() -> u32 {
     with_state(|state| state.navigators.len() as u32).unwrap_or(0)
 }
 

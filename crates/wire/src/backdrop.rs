@@ -296,8 +296,7 @@ fn observe_app_gradient(backdrop: &mut Backdrop, bytes: *const u8, spans: &[Span
     }
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_app_gradient(
+pub unsafe fn astral_wire_app_gradient(
     colors: *mut u32,
     capacity: usize,
     angle: *mut f64,
@@ -382,8 +381,7 @@ pub fn set_background(source: &[u8], opacity: f64, animated: bool) {
     }
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_refresh_backdrop(buffer: *mut AstralWireBuffer) -> c_int {
+pub unsafe fn astral_wire_refresh_backdrop(buffer: *mut AstralWireBuffer) -> c_int {
     let Some(buffer) = (unsafe { buffer.as_mut() }) else {
         return 0;
     };

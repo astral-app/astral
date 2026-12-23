@@ -428,8 +428,7 @@ pub type AuthorPrefetch = unsafe extern "C" fn(users: *const u64, count: usize);
 
 static AUTHOR_PREFETCH: Callback = Callback::new();
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_set_author_prefetch(prefetch: Option<AuthorPrefetch>) {
+pub fn astral_wire_set_author_prefetch(prefetch: Option<AuthorPrefetch>) {
     AUTHOR_PREFETCH.set(prefetch);
 }
 
@@ -523,13 +522,11 @@ pub extern "C" fn wire_message_author(message: u64) -> u64 {
     author_of(message)
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_set_decorator(decorator: Option<AstralDecorator>) {
+pub fn astral_wire_set_decorator(decorator: Option<AstralDecorator>) {
     DECORATOR.set(decorator);
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_set_message_background_decorator(
+pub fn astral_wire_set_message_background_decorator(
     decorator: Option<AstralMessageBackgroundDecorator>,
 ) {
     BACKGROUND_DECORATOR.set(decorator);
@@ -539,8 +536,7 @@ pub fn set_tracking(enabled: bool) {
     TRACKING.store(enabled, Ordering::Release);
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_stats() -> AstralWireStats {
+pub fn astral_wire_stats() -> AstralWireStats {
     AstralWireStats {
         authors: STAT_AUTHORS.load(Ordering::Relaxed),
         with_user: STAT_WITH_USER.load(Ordering::Relaxed),
@@ -3616,10 +3612,7 @@ fn apply_background_style(
     remove_media_host(out, stale_host);
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_refresh_message_backgrounds(
-    buffer: *mut AstralWireBuffer,
-) -> c_int {
+pub unsafe fn astral_wire_refresh_message_backgrounds(buffer: *mut AstralWireBuffer) -> c_int {
     let Some(buffer) = (unsafe { buffer.as_mut() }) else {
         return 0;
     };
@@ -5297,8 +5290,7 @@ pub unsafe extern "C" fn wire_decorate(
     }
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_refresh_author_tags(buffer: *mut AstralWireBuffer) -> c_int {
+pub unsafe fn astral_wire_refresh_author_tags(buffer: *mut AstralWireBuffer) -> c_int {
     let Some(buffer) = (unsafe { buffer.as_mut() }) else {
         return 0;
     };

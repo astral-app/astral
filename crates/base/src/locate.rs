@@ -767,8 +767,7 @@ pub fn build_expiry(view: &AstralImageView) -> u64 {
         .unwrap_or(0)
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_locate_phoenix_access_gate(
+pub unsafe fn astral_locate_phoenix_access_gate(
     image: *const AstralImageView,
     out: *mut u64,
     capacity: usize,
@@ -786,8 +785,7 @@ pub unsafe extern "C" fn astral_locate_phoenix_access_gate(
     entries.len()
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_locate_function_referencing(
+pub unsafe fn astral_locate_function_referencing(
     image: *const AstralImageView,
     needle: *const c_char,
 ) -> u64 {
@@ -800,16 +798,11 @@ pub unsafe extern "C" fn astral_locate_function_referencing(
     })
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_locate_unique_caller(
-    image: *const AstralImageView,
-    callee: u64,
-) -> u64 {
+pub unsafe fn astral_locate_unique_caller(image: *const AstralImageView, callee: u64) -> u64 {
     view(image).map_or(0, |image| unique_caller(&image, callee))
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_locate_const_referencing(
+pub unsafe fn astral_locate_const_referencing(
     image: *const AstralImageView,
     needle: *const c_char,
 ) -> u64 {
@@ -822,8 +815,7 @@ pub unsafe extern "C" fn astral_locate_const_referencing(
     })
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_locate_callers(
+pub unsafe fn astral_locate_callers(
     image: *const AstralImageView,
     callee: u64,
     out: *mut u64,
@@ -842,26 +834,6 @@ pub unsafe extern "C" fn astral_locate_callers(
     count
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_locate_pointer_to(
-    image: *const AstralImageView,
-    offset: u64,
-    out: *mut u64,
-    capacity: usize,
-) -> usize {
-    if out.is_null() {
-        return 0;
-    }
-
-    let Some(image) = view(image) else { return 0 };
-    let found = pointer_to(&image, offset);
-    let out = unsafe { core::slice::from_raw_parts_mut(out, capacity) };
-    let count = found.len().min(capacity);
-    out[..count].copy_from_slice(&found[..count]);
-
-    count
-}
-
 fn host_call_of(image: &Image, ops_arrived: u64) -> u64 {
     unique_caller(
         image,
@@ -869,16 +841,11 @@ fn host_call_of(image: &Image, ops_arrived: u64) -> u64 {
     )
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_locate_host_call(
-    image: *const AstralImageView,
-    ops_arrived: u64,
-) -> u64 {
+pub unsafe fn astral_locate_host_call(image: *const AstralImageView, ops_arrived: u64) -> u64 {
     view(image).map_or(0, |image| host_call_of(&image, ops_arrived))
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_read_property_names(
+pub unsafe fn astral_read_property_names(
     image: *const AstralImageView,
     names: *mut *const c_char,
     capacity: usize,
@@ -1284,8 +1251,7 @@ pub fn host_vtable(view: &AstralImageView) -> Option<u64> {
     host_vtable_of(&parse(view)?)
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_locate_host_vtable(image: *const AstralImageView) -> u64 {
+pub unsafe fn astral_locate_host_vtable(image: *const AstralImageView) -> u64 {
     view(image)
         .and_then(|image| host_vtable_of(&image))
         .unwrap_or(0)
@@ -1601,27 +1567,6 @@ pub fn panic_location_functions(view: &AstralImageView, file: &str, line: u32) -
     functions.dedup();
 
     functions
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_locate_panic_location(
-    image: *const AstralImageView,
-    file: *const c_char,
-    line: u32,
-) -> u64 {
-    if file.is_null() {
-        return 0;
-    }
-
-    let Some(view) = (unsafe { image.as_ref() }) else {
-        return 0;
-    };
-    let file = unsafe { CStr::from_ptr(file) }.to_string_lossy();
-
-    match panic_location_functions(view, &file, line).as_slice() {
-        [only] => *only,
-        _ => 0,
-    }
 }
 
 const DEBUG_SCAN_LIMIT: usize = 4096;

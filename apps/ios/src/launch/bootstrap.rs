@@ -106,13 +106,6 @@ pub fn state_directory() -> &'static str {
     STATE_DIRECTORY.get().map_or("", String::as_str)
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralStateDirectory() -> *mut NSString {
-    Retained::autorelease_return(NSString::from_str(
-        STATE_DIRECTORY.get().map_or("", String::as_str),
-    ))
-}
-
 fn own_image() -> Option<libc::Dl_info> {
     let mut info: libc::Dl_info = unsafe { core::mem::zeroed() };
     let address = AstralResourceDirectory as *const c_void;
@@ -158,14 +151,8 @@ pub fn resource_directory() -> &'static str {
     })
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralResourceDirectory() -> *mut NSString {
+pub fn AstralResourceDirectory() -> *mut NSString {
     Retained::autorelease_return(NSString::from_str(resource_directory()))
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralVersion() -> *mut NSString {
-    Retained::autorelease_return(NSString::from_str(VERSION))
 }
 
 fn info_string(key: &str) -> Option<String> {

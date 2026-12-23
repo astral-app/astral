@@ -455,88 +455,6 @@ fn list(markers: Vec<String>) -> AstralRustString {
     )
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_env_is_beta_build(build: *const c_char, length: usize) -> c_int {
-    c_int::from(is_beta_build(&String::from_utf8_lossy(bytes(
-        build, length,
-    ))))
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_env_apple_markers(
-    facts: *const c_char,
-    length: usize,
-) -> AstralRustString {
-    list(apple_markers(&parsed(facts, length)))
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_env_android_markers(
-    facts: *const c_char,
-    length: usize,
-) -> AstralRustString {
-    list(android_markers(&parsed(facts, length)))
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_env_locale_markers(
-    facts: *const c_char,
-    length: usize,
-) -> AstralRustString {
-    list(locale_markers(&parsed(facts, length)))
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_env_display_markers(
-    refresh_rate: i64,
-    bold_text: c_int,
-) -> AstralRustString {
-    list(display_markers(refresh_rate, bold_text != 0))
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_env_duplicate_copy_marker(
-    path: *const c_char,
-    length: usize,
-) -> AstralRustString {
-    AstralRustString::new(
-        duplicate_copy_marker(&String::from_utf8_lossy(bytes(path, length))).into_bytes(),
-    )
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_env_https_verdict(
-    check: *const c_char,
-    length: usize,
-) -> AstralRustString {
-    AstralRustString::new(
-        https_verdict(&parsed(check, length))
-            .to_string()
-            .into_bytes(),
-    )
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_env_android_install_line(
-    facts: *const c_char,
-    length: usize,
-) -> AstralRustString {
-    let facts: Value = serde_json::from_slice(bytes(facts, length)).unwrap_or(Value::Null);
-
-    AstralRustString::new(android_install_line(&facts).into_bytes())
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_env_crash_summary(
-    reports: *const c_char,
-    length: usize,
-    now: f64,
-) -> AstralRustString {
-    let reports: Value = serde_json::from_slice(bytes(reports, length)).unwrap_or(Value::Null);
-
-    AstralRustString::new(crash_summary(&reports, now).to_string().into_bytes())
-}
-
 pub fn record_https_check(check: Value) {
     *LATEST_HTTPS
         .lock()
@@ -549,27 +467,4 @@ pub fn current_https_check() -> Value {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .clone()
         .unwrap_or_else(|| json!({}))
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_env_record_https_check(check: *const c_char, length: usize) {
-    let check: Value = serde_json::from_slice(bytes(check, length)).unwrap_or(Value::Null);
-    *LATEST_HTTPS
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(check);
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_env_current_https_check() -> AstralRustString {
-    let current = LATEST_HTTPS
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .clone();
-
-    AstralRustString::new(
-        current
-            .unwrap_or_else(|| json!({}))
-            .to_string()
-            .into_bytes(),
-    )
 }

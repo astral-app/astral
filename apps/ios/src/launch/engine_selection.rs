@@ -6,8 +6,7 @@ use crate::runtime::bridging::{returned_dictionary, text};
 
 const PHOENIX: &str = "phoenix";
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralForcePhoenix() -> *mut NSDictionary {
+pub fn AstralForcePhoenix() -> *mut NSDictionary {
     let suite = ns_string!("discord_fat_client");
     let client_key = ns_string!("launch_client");
     let unhealthy_key = ns_string!("unhealthy_phoenix_launches");

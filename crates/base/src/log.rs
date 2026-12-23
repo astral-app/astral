@@ -118,8 +118,7 @@ pub fn format_line(category: &[u8], message: &[u8]) -> Vec<u8> {
     line
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_set_log_sink(
+pub unsafe fn astral_set_log_sink(
     callback: Option<LogCallback>,
     context: *mut c_void,
     release: Option<Release>,
@@ -132,111 +131,4 @@ pub unsafe extern "C" fn astral_set_log_sink(
             release,
         }),
     );
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_set_system_log_sink(
-    callback: Option<SystemLogCallback>,
-    context: *mut c_void,
-    release: Option<Release>,
-) {
-    replace(
-        &SYSTEM_SINK,
-        callback.map(|callback| Sink {
-            callback,
-            context,
-            release,
-        }),
-    );
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_write_system_log(level: c_int, line: *const c_char, length: usize) {
-    write_system(level, bytes(line, length));
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_log(
-    level: c_int,
-    category: *const c_char,
-    category_length: usize,
-    message: *const c_char,
-    message_length: usize,
-) {
-    if let Some(sink) = current(&SINK) {
-        let message = crate::secret_mask::mask_bytes(bytes(message, message_length));
-
-        unsafe {
-            (sink.callback)(
-                sink.context,
-                level,
-                category,
-                category_length,
-                message.as_ptr().cast(),
-                message.len(),
-            )
-        };
-    }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_is_log_category(category: *const c_char, length: usize) -> c_int {
-    c_int::from(is_category(bytes(category, length)))
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_log_level_from_index(index: c_int) -> c_int {
-    level_from_index(index)
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_format_log_line(
-    category: *const c_char,
-    category_length: usize,
-    message: *const c_char,
-    message_length: usize,
-) -> AstralRustString {
-    AstralRustString::new(format_line(
-        bytes(category, category_length),
-        bytes(message, message_length),
-    ))
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_log_from_platform(
-    level: c_int,
-    category: *const c_char,
-    category_length: usize,
-    message: *const c_char,
-    message_length: usize,
-) {
-    let category = bytes(category, category_length);
-    let message = bytes(message, message_length);
-    let level = level_from_index(level);
-
-    if is_category(category) {
-        unsafe {
-            astral_log(
-                level,
-                category.as_ptr().cast(),
-                category.len(),
-                message.as_ptr().cast(),
-                message.len(),
-            )
-        };
-
-        return;
-    }
-
-    let line = format_line(category, message);
-
-    unsafe {
-        astral_log(
-            level,
-            DEFAULT_CATEGORY.as_ptr().cast(),
-            DEFAULT_CATEGORY.len(),
-            line.as_ptr().cast(),
-            line.len(),
-        )
-    };
 }

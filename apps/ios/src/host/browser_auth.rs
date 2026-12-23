@@ -399,8 +399,7 @@ fn open(
     });
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralOpenPluginWebAuth(
+pub fn AstralOpenPluginWebAuth(
     request: u64,
     url: &NSString,
     callback: &NSString,
@@ -418,8 +417,7 @@ pub extern "C" fn AstralOpenPluginWebAuth(
     true
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralCancelPluginWebAuth(request: u64) {
+pub fn AstralCancelPluginWebAuth(request: u64) {
     DispatchQueue::main().exec_async(move || {
         let controller = WEB_AUTHS.with_borrow(|auths| auths.get(&request).cloned());
 

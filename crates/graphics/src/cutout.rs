@@ -75,24 +75,6 @@ pub fn corner_radius(kind: Kind, frame: AstralCutoutFrame) -> f64 {
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_cutout_kind(frame: AstralCutoutFrame) -> c_int {
-    kind(frame).map_or(-1, Kind::code)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_cutout_corner_radius(kind: c_int, frame: AstralCutoutFrame) -> f64 {
-    corner_radius(Kind::from_code(kind), frame)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_cutout_logo_frame(
-    kind: c_int,
-    frame: AstralCutoutFrame,
-) -> AstralCutoutFrame {
-    logo_frame(Kind::from_code(kind), frame)
-}
-
 pub fn logo_frame(kind: Kind, frame: AstralCutoutFrame) -> AstralCutoutFrame {
     let ratio = if kind == Kind::Hole {
         HOLE_LOGO_RATIO

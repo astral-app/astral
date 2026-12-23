@@ -41,13 +41,11 @@ struct Pending {
     tries: u32,
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_set_mention_decorator(decorator: Option<MentionDecorator>) {
+pub fn astral_wire_set_mention_decorator(decorator: Option<MentionDecorator>) {
     DECORATOR.set(decorator);
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_set_message_text_colorizer(colorizer: Option<TextColorizer>) {
+pub fn astral_wire_set_message_text_colorizer(colorizer: Option<TextColorizer>) {
     COLORIZER.set(colorizer);
 }
 
@@ -544,13 +542,11 @@ fn remember(bytes: &[u8], span: &Span, message: u64) {
     });
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_pending_mentions() -> c_int {
+pub fn astral_wire_pending_mentions() -> c_int {
     with_pending(|pending| pending.len() as c_int).unwrap_or(0)
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_retry_mentions(buffer: *mut AstralWireBuffer) -> c_int {
+pub unsafe fn astral_wire_retry_mentions(buffer: *mut AstralWireBuffer) -> c_int {
     let Some(buffer) = (unsafe { buffer.as_mut() }) else {
         return 0;
     };

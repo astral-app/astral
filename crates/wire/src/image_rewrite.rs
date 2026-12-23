@@ -7,8 +7,7 @@ use super::tag::{Op, Tag};
 static REWRITER: Slot = Slot::new();
 const ANIMATED_QUERY: &[u8] = b"animated=true";
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_set_image_rewriter(rewriter: Option<ImageRewriter>) {
+pub fn astral_wire_set_image_rewriter(rewriter: Option<ImageRewriter>) {
     REWRITER.set(rewriter);
 }
 

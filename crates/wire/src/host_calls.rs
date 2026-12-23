@@ -21,13 +21,11 @@ static REWRITER: Slot = Slot::new();
 static LINK_HANDLER: crate::abi::Callback = crate::abi::Callback::new();
 static REWRITTEN: AtomicU32 = AtomicU32::new(0);
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_host_calls_set_image_rewriter(rewriter: Option<ImageRewriter>) {
+pub fn astral_host_calls_set_image_rewriter(rewriter: Option<ImageRewriter>) {
     REWRITER.set(rewriter);
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_host_calls_set_link_handler(handler: Option<LinkHandler>) {
+pub fn astral_host_calls_set_link_handler(handler: Option<LinkHandler>) {
     LINK_HANDLER.set(handler);
 }
 
@@ -152,8 +150,7 @@ pub fn claimed(frame: &[u8]) -> bool {
     first_link(arguments).is_some_and(|url| unsafe { handler(url.as_ptr(), url.len()) } != 0)
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_host_call_claimed(frame: *const u8, length: usize) -> c_int {
+pub unsafe fn astral_host_call_claimed(frame: *const u8, length: usize) -> c_int {
     if frame.is_null() || length == 0 {
         return 0;
     }
@@ -163,8 +160,7 @@ pub unsafe extern "C" fn astral_host_call_claimed(frame: *const u8, length: usiz
     }))
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_host_calls_rewritten() -> u32 {
+pub fn astral_host_calls_rewritten() -> u32 {
     REWRITTEN.load(Ordering::Relaxed)
 }
 
@@ -294,8 +290,7 @@ pub fn rewrite(frame: &[u8]) -> Option<Out> {
     Some(out)
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_host_call_rewrite(
+pub unsafe fn astral_host_call_rewrite(
     frame: *const u8,
     length: usize,
     buffer: *mut AstralWireBuffer,

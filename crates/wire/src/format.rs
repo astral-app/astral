@@ -56,25 +56,6 @@ fn c_bytes<'a>(text: *const c_char) -> &'a [u8] {
     unsafe { CStr::from_ptr(text) }.to_bytes()
 }
 
-#[unsafe(export_name = "wireSkipValue")]
-pub unsafe extern "C" fn wire_skip_value(pointer: *mut CCursor, tag: u8, depth: c_int) {
-    let Some(state) = (unsafe { pointer.as_mut() }) else {
-        return;
-    };
-
-    if state.failed != 0 {
-        return;
-    }
-
-    let mut cursor = Cursor::new(batch(state.bytes, state.length), state.offset);
-    cursor.skip_value(tag, depth.max(0) as u32);
-    state.offset = cursor.offset();
-
-    if cursor.failed() {
-        state.failed = 1;
-    }
-}
-
 fn scan_span(cursor: &mut Cursor, span: &mut Span) -> bool {
     span.op = cursor.read8();
 
@@ -229,11 +210,6 @@ pub unsafe extern "C" fn wire_child(bytes: *const u8, span: *const Span, index: 
     };
 
     child(span_bytes(bytes, span), span, index)
-}
-
-#[unsafe(export_name = "wireChildAt")]
-pub unsafe extern "C" fn wire_child_at(bytes: *const u8, span: *const Span, index: u32) -> i32 {
-    unsafe { wire_child(bytes, span, index) }
 }
 
 #[unsafe(export_name = "wireChildList")]

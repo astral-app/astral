@@ -56,8 +56,7 @@ pub fn take(string: AstralRustString) -> Vec<u8> {
     string.into_bytes()
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_rust_string_free(string: AstralRustString) {
+pub unsafe fn astral_rust_string_free(string: AstralRustString) {
     if string.bytes.is_null() {
         return;
     }
@@ -100,14 +99,6 @@ pub fn epoch_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_millis() as i64)
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_rust_string_from(
-    data: *const c_char,
-    length: usize,
-) -> AstralRustString {
-    AstralRustString::new(bytes(data, length).to_vec())
 }
 
 pub fn optional(found: Option<Vec<u8>>) -> AstralRustString {

@@ -460,16 +460,11 @@ fn with_state<T>(work: impl FnOnce(&mut State) -> T) -> Option<T> {
     Some(work(state.get_or_insert_with(State::default)))
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_set_node_inserter(inserter: Option<NodeInserter>) {
+pub fn astral_wire_set_node_inserter(inserter: Option<NodeInserter>) {
     INSERTER.set(inserter);
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_set_insert_prefixes(
-    prefixes: *const *const c_char,
-    count: usize,
-) {
+pub unsafe fn astral_wire_set_insert_prefixes(prefixes: *const *const c_char, count: usize) {
     let prefixes = unsafe { c_strings(prefixes, count, MAX_PREFIXES, MAX_PREFIX_LENGTH) };
     with_state(|state| {
         state.prefixes = prefixes;
@@ -2309,8 +2304,7 @@ pub unsafe extern "C" fn wire_insert_nodes(
     });
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_refresh_node_inserts(buffer: *mut AstralWireBuffer) -> c_int {
+pub unsafe fn astral_wire_refresh_node_inserts(buffer: *mut AstralWireBuffer) -> c_int {
     let Some(buffer) = (unsafe { buffer.as_mut() }) else {
         return 0;
     };

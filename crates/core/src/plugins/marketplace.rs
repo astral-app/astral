@@ -1539,9 +1539,8 @@ fn text<'a>(data: *const c_char, length: usize) -> &'a str {
     std::str::from_utf8(bytes(data, length)).unwrap_or("")
 }
 
-#[unsafe(no_mangle)]
 #[optimize(size)]
-pub unsafe extern "C" fn astral_marketplace_configure(
+pub unsafe fn astral_marketplace_configure(
     settings: *const AstralSettingsHandle,
     state: *const c_char,
     state_length: usize,
@@ -1570,27 +1569,23 @@ pub unsafe extern "C" fn astral_marketplace_configure(
     CONFIG.store(Some(Arc::new(configured)));
 }
 
-#[unsafe(no_mangle)]
 #[optimize(size)]
-pub extern "C" fn astral_marketplace_catalog() -> AstralRustString {
+pub fn astral_marketplace_catalog() -> AstralRustString {
     AstralRustString::new(with_catalog(|catalog| catalog.entries.to_string()).into_bytes())
 }
 
-#[unsafe(no_mangle)]
 #[optimize(size)]
-pub extern "C" fn astral_marketplace_state() -> AstralRustString {
+pub fn astral_marketplace_state() -> AstralRustString {
     AstralRustString::new(with_catalog(|catalog| catalog.state).as_bytes().to_vec())
 }
 
-#[unsafe(no_mangle)]
 #[optimize(size)]
-pub extern "C" fn astral_marketplace_error() -> AstralRustString {
+pub fn astral_marketplace_error() -> AstralRustString {
     AstralRustString::new(with_catalog(|catalog| catalog.error.clone()).into_bytes())
 }
 
-#[unsafe(no_mangle)]
 #[optimize(size)]
-pub extern "C" fn astral_marketplace_url() -> AstralRustString {
+pub fn astral_marketplace_url() -> AstralRustString {
     AstralRustString::new(
         config()
             .map(|config| config.catalog_url())
@@ -1599,9 +1594,8 @@ pub extern "C" fn astral_marketplace_url() -> AstralRustString {
     )
 }
 
-#[unsafe(no_mangle)]
 #[optimize(size)]
-pub unsafe extern "C" fn astral_marketplace_install_status(
+pub unsafe fn astral_marketplace_install_status(
     identifier: *const c_char,
     length: usize,
 ) -> AstralRustString {
@@ -1617,9 +1611,8 @@ pub unsafe extern "C" fn astral_marketplace_install_status(
     }))
 }
 
-#[unsafe(no_mangle)]
 #[optimize(size)]
-pub unsafe extern "C" fn astral_marketplace_refresh(
+pub unsafe fn astral_marketplace_refresh(
     changed: Option<Changed>,
     context: *mut c_void,
     release: Option<Release>,
@@ -1631,9 +1624,8 @@ pub unsafe extern "C" fn astral_marketplace_refresh(
     });
 }
 
-#[unsafe(no_mangle)]
 #[optimize(size)]
-pub unsafe extern "C" fn astral_marketplace_install(
+pub unsafe fn astral_marketplace_install(
     package: *const c_char,
     length: usize,
     kind: c_int,
@@ -1654,9 +1646,8 @@ pub unsafe extern "C" fn astral_marketplace_install(
     install(package, kind, notify);
 }
 
-#[unsafe(no_mangle)]
 #[optimize(size)]
-pub unsafe extern "C" fn astral_marketplace_stop_list_reason(
+pub unsafe fn astral_marketplace_stop_list_reason(
     phoenix: *const c_char,
     length: usize,
 ) -> AstralRustString {

@@ -449,13 +449,11 @@ pub extern "C" fn wire_tween_forget(node: i32) {
     forget(node);
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_tweens_active() -> c_int {
+pub fn astral_wire_tweens_active() -> c_int {
     TWEENS.lock().map_or(0, |tweens| tweens.len() as c_int)
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_tween_frame(buffer: *mut AstralWireBuffer, now: f64) -> c_int {
+pub unsafe fn astral_wire_tween_frame(buffer: *mut AstralWireBuffer, now: f64) -> c_int {
     let Some(buffer) = (unsafe { buffer.as_mut() }) else {
         return 0;
     };

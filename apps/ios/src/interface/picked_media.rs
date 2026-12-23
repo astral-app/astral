@@ -100,8 +100,7 @@ fn fetch_entries(limit: usize) -> Vec<Value> {
         .collect()
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralFetchPickedMedia(limit: usize) {
+pub fn AstralFetchPickedMedia(limit: usize) {
     let utility = DispatchQueue::global_queue(GlobalQueueIdentifier::QualityOfService(
         DispatchQoS::Utility,
     ));
@@ -182,8 +181,7 @@ fn absolute(url: &NSURL) -> String {
         .unwrap_or_default()
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralIsPickedVideoURL(url: Option<&NSURL>) -> Bool {
+pub fn AstralIsPickedVideoURL(url: Option<&NSURL>) -> Bool {
     Bool::new(url.is_some_and(|url| astral_core::app::picked_media::is_video_url(&absolute(url))))
 }
 
@@ -203,15 +201,13 @@ fn picked_video_path(url: &NSURL) -> Option<String> {
     Some(file)
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralPickedVideoFile(url: &NSURL) -> *mut NSURL {
+pub fn AstralPickedVideoFile(url: &NSURL) -> *mut NSURL {
     picked_video_path(url).map_or(core::ptr::null_mut(), |path| {
         Retained::autorelease_return(NSURL::fileURLWithPath(&NSString::from_str(&path)))
     })
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralByteRange(header: Option<&NSString>, length: usize) -> NSRange {
+pub fn AstralByteRange(header: Option<&NSString>, length: usize) -> NSRange {
     header
         .and_then(|header| {
             astral_core::app::picked_media::byte_range(&header.to_string(), length as u64)

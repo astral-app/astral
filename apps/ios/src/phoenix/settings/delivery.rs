@@ -43,8 +43,7 @@ pub(super) fn send_bytes(bytes: &[u8]) {
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralPhoenixDeliver(bytes: *const u8, length: usize) {
+pub fn AstralPhoenixDeliver(bytes: *const u8, length: usize) {
     let Some(queue) = queue() else {
         return;
     };
@@ -65,13 +64,11 @@ pub extern "C" fn AstralPhoenixDeliver(bytes: *const u8, length: usize) {
     });
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralPhoenixLockWire() {
+pub fn AstralPhoenixLockWire() {
     LOCK.lock();
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralPhoenixUnlockWire() {
+pub fn AstralPhoenixUnlockWire() {
     LOCK.unlock();
 }
 
@@ -94,8 +91,7 @@ pub(super) fn flush() {
     });
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralPhoenixRefreshDecorations() {
+pub fn AstralPhoenixRefreshDecorations() {
     app::refresh_decorations();
     flush();
 }

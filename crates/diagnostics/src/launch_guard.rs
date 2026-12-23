@@ -158,50 +158,18 @@ fn update(directory: &Path, change: impl FnOnce(&mut Marker) -> bool) -> bool {
     write_atomically(&file, &marker_json(&marker))
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_launch_guard_begin(
-    directory: *const c_char,
-    length: usize,
-    previous: c_int,
-) -> AstralLaunchVerdict {
-    begin(path(directory, length), previous)
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_launch_guard_succeed(
-    directory: *const c_char,
-    length: usize,
-) -> c_int {
+pub unsafe fn astral_launch_guard_succeed(directory: *const c_char, length: usize) -> c_int {
     c_int::from(remove(&guard_path(path(directory, length))))
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_launch_guard_mark_frozen(
-    directory: *const c_char,
-    length: usize,
-) -> c_int {
-    c_int::from(update(path(directory, length), |marker| {
-        marker.frozen = true;
-        true
-    }))
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_launch_guard_mark_hidden(
-    directory: *const c_char,
-    length: usize,
-) -> c_int {
+pub unsafe fn astral_launch_guard_mark_hidden(directory: *const c_char, length: usize) -> c_int {
     c_int::from(update(path(directory, length), |marker| {
         marker.shown = false;
         true
     }))
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_launch_guard_mark_shown(
-    directory: *const c_char,
-    length: usize,
-) -> c_int {
+pub unsafe fn astral_launch_guard_mark_shown(directory: *const c_char, length: usize) -> c_int {
     c_int::from(update(path(directory, length), |marker| {
         let hidden = !marker.shown;
         marker.shown = true;
@@ -211,14 +179,4 @@ pub unsafe extern "C" fn astral_launch_guard_mark_shown(
 
 fn notice(key: &'static str, failures: c_int) -> AstralRustString {
     AstralRustString::new(tr_with(key, &[("count", failures.to_string())]).into_bytes())
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_launch_roll_back_notice(failures: c_int) -> AstralRustString {
-    notice("ASTRAL_LAUNCH_ROLLED_BACK", failures)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_launch_recovery_notice(failures: c_int) -> AstralRustString {
-    notice("ASTRAL_LAUNCH_RECOVERY", failures)
 }

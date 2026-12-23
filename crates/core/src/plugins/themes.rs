@@ -556,8 +556,7 @@ fn themes<'a>(
     }
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_themes_list(
+pub unsafe fn astral_themes_list(
     state: *const c_char,
     state_length: usize,
     resources: *const c_char,
@@ -570,8 +569,7 @@ pub unsafe extern "C" fn astral_themes_list(
     )
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_themes_select(
+pub unsafe fn astral_themes_select(
     settings: *const AstralSettingsHandle,
     state: *const c_char,
     state_length: usize,
@@ -599,8 +597,7 @@ pub unsafe extern "C" fn astral_themes_select(
     AstralRustString::new(style.to_string().into_bytes())
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_themes_import_unbound(
+pub unsafe fn astral_themes_import_unbound(
     settings: *const AstralSettingsHandle,
     state: *const c_char,
     state_length: usize,

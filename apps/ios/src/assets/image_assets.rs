@@ -205,23 +205,6 @@ pub fn discord_icon(uri: &str) -> Option<Retained<AnyObject>> {
         .or_else(|| shared_image(name))
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralDiscordIcon(uri: &NSString) -> *mut AnyObject {
-    discord_icon(&uri.to_string()).map_or(core::ptr::null_mut(), Retained::autorelease_return)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralRegisterIconSVG(name: &NSString, svg: &NSString) -> *mut NSString {
-    let (uri, changed) =
-        astral_core::render::image_assets::register_svg(&name.to_string(), &svg.to_string());
-
-    if changed && let (Some(asset), Some(cache)) = (uri.strip_prefix(RESOURCE_SCHEME), images()) {
-        unsafe { cache.removeObjectForKey(&NSString::from_str(asset)) };
-    }
-
-    Retained::autorelease_return(NSString::from_str(&uri))
-}
-
 fn without_generation(name: *mut NSString) -> Option<Retained<NSString>> {
     let name = unsafe { name.as_ref() }?;
     let text = name.to_string();
@@ -297,8 +280,7 @@ fn hook(image: &AnyClass, selector: Sel, replacement: NamedImage, original: &Onc
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralInstallImageAssets() {
+pub fn AstralInstallImageAssets() {
     if IMAGES.set(Shared(unsafe { NSCache::new() })).is_err() {
         return;
     }

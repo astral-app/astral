@@ -247,13 +247,11 @@ pub extern "C" fn wire_mark_refresh_busy() {
     REFRESH_BUSY.store(true, Ordering::Relaxed);
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_take_refresh_busy() -> c_int {
+pub fn astral_wire_take_refresh_busy() -> c_int {
     c_int::from(REFRESH_BUSY.swap(false, Ordering::Relaxed))
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_set_node_patcher(patcher: Option<NodePatcher>) {
+pub fn astral_wire_set_node_patcher(patcher: Option<NodePatcher>) {
     PATCHER.set(patcher);
 }
 
@@ -280,11 +278,7 @@ pub unsafe fn c_strings(
         .collect()
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_set_patch_prefixes(
-    prefixes: *const *const c_char,
-    count: usize,
-) {
+pub unsafe fn astral_wire_set_patch_prefixes(prefixes: *const *const c_char, count: usize) {
     let prefixes = unsafe { c_strings(prefixes, count, MAX_PREFIXES, MAX_PREFIX_LENGTH) };
     TEXT_SUFFIXES.store(
         prefixes
@@ -396,8 +390,7 @@ pub unsafe extern "C" fn wire_message_of_identifier(identifier: *const c_char) -
     message_of_identifier(unsafe { core::ffi::CStr::from_ptr(identifier) }.to_bytes())
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_message_of(identifier: *const c_char) -> u64 {
+pub unsafe fn astral_wire_message_of(identifier: *const c_char) -> u64 {
     unsafe { wire_message_of_identifier(identifier) }
 }
 
@@ -632,31 +625,6 @@ fn copy_c(text: &[u8], out: *mut c_char, capacity: usize) {
         core::ptr::copy_nonoverlapping(text.as_ptr(), out.cast::<u8>(), length);
         *out.add(length) = 0;
     }
-}
-
-#[unsafe(export_name = "wireReadIdentifier")]
-pub unsafe extern "C" fn wire_read_identifier(
-    bytes: *const u8,
-    span: *const Span,
-    identifier: *mut c_char,
-    kind: *mut c_char,
-) -> c_int {
-    let Some(span) = (unsafe { span.as_ref() }) else {
-        return 0;
-    };
-
-    if identifier.is_null() || kind.is_null() {
-        return 0;
-    }
-
-    let Some((text, name)) = read_identifier(batch_of(bytes, span), span) else {
-        return 0;
-    };
-
-    copy_c(text, identifier, IDENTIFIER_LENGTH);
-    copy_c(name, kind, TYPE_LENGTH);
-
-    1
 }
 
 const PATH_SEPARATOR: u8 = 0x1e;
@@ -2351,13 +2319,11 @@ pub fn refresh_all_node_patches() {
     with_state(|state| state.refresh_all = true);
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_request_node_patch_refresh() {
+pub fn astral_wire_request_node_patch_refresh() {
     refresh_all_node_patches();
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_refresh_node_patches(buffer: *mut AstralWireBuffer) -> c_int {
+pub unsafe fn astral_wire_refresh_node_patches(buffer: *mut AstralWireBuffer) -> c_int {
     let Some(buffer) = (unsafe { buffer.as_mut() }) else {
         return 0;
     };

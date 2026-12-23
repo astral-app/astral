@@ -15,8 +15,7 @@ pub fn current_channel() -> u64 {
     CURRENT_CHANNEL.load(Ordering::Relaxed)
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_current_channel() -> u64 {
+pub fn astral_wire_current_channel() -> u64 {
     current_channel()
 }
 
@@ -24,8 +23,7 @@ pub fn pressed_channel() -> u64 {
     PRESSED_CHANNEL.load(Ordering::Relaxed)
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_note_pressed_identifier(text: *const u8, length: usize) {
+pub unsafe fn astral_wire_note_pressed_identifier(text: *const u8, length: usize) {
     if text.is_null() {
         return;
     }
@@ -67,32 +65,6 @@ pub extern "C" fn wire_set_current_channel(channel: u64) {
     {
         changed(channel);
     }
-}
-
-#[unsafe(export_name = "wireAvatarUser")]
-pub unsafe extern "C" fn wire_avatar_user(text: *const u8, length: usize) -> u64 {
-    if text.is_null() {
-        return 0;
-    }
-
-    avatar_user(unsafe { core::slice::from_raw_parts(text, length) })
-}
-
-#[unsafe(export_name = "wirePrefixed")]
-pub unsafe extern "C" fn wire_prefixed(
-    text: *const u8,
-    length: usize,
-    prefix: *const c_char,
-    suffix: *mut u64,
-) -> c_int {
-    if text.is_null() || prefix.is_null() || suffix.is_null() {
-        return 0;
-    }
-
-    let text = unsafe { core::slice::from_raw_parts(text, length) };
-    let id = prefixed(text, unsafe { CStr::from_ptr(prefix) }.to_bytes()).unwrap_or(0);
-    unsafe { *suffix = id };
-    c_int::from(id != 0)
 }
 
 const PRESS_LOG_CAPACITY: usize = 256;

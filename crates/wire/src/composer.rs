@@ -67,13 +67,11 @@ fn transform() -> Option<SendTransform> {
     TRANSFORM.get::<SendTransform>()
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_set_send_transform(function: Option<SendTransform>) {
+pub fn astral_wire_set_send_transform(function: Option<SendTransform>) {
     TRANSFORM.set(function);
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_set_composer_changed(function: Option<ComposerChanged>) {
+pub fn astral_wire_set_composer_changed(function: Option<ComposerChanged>) {
     CHANGED.set(function);
 }
 
@@ -309,8 +307,7 @@ fn composer_event(event: &[u8]) -> Option<Out> {
     Some(change_text(&typed, &text))
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_composer_event(
+pub unsafe fn astral_wire_composer_event(
     event: *const u8,
     length: usize,
     before: *mut AstralWireBuffer,
@@ -354,8 +351,7 @@ pub extern "C" fn wire_composer_node() -> i32 {
     with_composer(|composer| composer.input_node).unwrap_or(0)
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_composer_text(text: *mut c_char, capacity: usize) -> usize {
+pub unsafe fn astral_wire_composer_text(text: *mut c_char, capacity: usize) -> usize {
     if text.is_null() || capacity == 0 {
         return 0;
     }

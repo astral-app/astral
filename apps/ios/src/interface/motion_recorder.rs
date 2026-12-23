@@ -342,8 +342,7 @@ fn begin(attempts: u32) {
     watch_marker();
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralStartMotionRecorder() {
+pub fn AstralStartMotionRecorder() {
     if std::path::Path::new(&marker_path()).exists() {
         begin(WINDOW_ATTEMPTS);
     }

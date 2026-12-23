@@ -667,76 +667,6 @@ fn none() -> AstralRustString {
     }
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_plugin_package_load(
-    directory: *const c_char,
-    directory_length: usize,
-    preferred: *const c_char,
-    preferred_length: usize,
-    source_limit: usize,
-    modules_limit: usize,
-) -> AstralRustString {
-    let directory = String::from_utf8_lossy(bytes(directory, directory_length)).into_owned();
-
-    let limits = Limits {
-        source: source_limit,
-        modules: modules_limit,
-        ..Limits::default()
-    };
-
-    let Some(package) = load(&directory, &list_of(preferred, preferred_length), limits) else {
-        return none();
-    };
-
-    let mut frames = vec![
-        header(&package).to_string().into_bytes(),
-        package.source.clone(),
-        package.main_bytecode.clone(),
-    ];
-
-    for (name, module) in &package.modules {
-        let (source, bytecode) = module.code().unwrap_or_default();
-        frames.push(name.clone().into_bytes());
-        frames.push(source.to_vec());
-        frames.push(bytecode.to_vec());
-    }
-
-    AstralRustString::frames(&frames)
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_lua_best_locale(
-    available: *const c_char,
-    available_length: usize,
-    preferred: *const c_char,
-    preferred_length: usize,
-) -> AstralRustString {
-    best_locale(
-        &list_of(available, available_length),
-        &list_of(preferred, preferred_length),
-    )
-    .map_or_else(none, |locale| AstralRustString::new(locale.into_bytes()))
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_lua_fill_placeholders(
-    text: *const c_char,
-    text_length: usize,
-    values: *const c_char,
-    values_length: usize,
-) -> AstralRustString {
-    let pairs: Vec<String> = list_of_frames(bytes(values, values_length));
-    let values: Vec<(String, String)> = pairs
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|[name, value]| (name.clone(), value.clone()))
-        .collect();
-    let text = String::from_utf8_lossy(bytes(text, text_length));
-
-    AstralRustString::new(fill_placeholders(&text, &values).into_bytes())
-}
-
 fn list_of_frames(data: &[u8]) -> Vec<String> {
     let mut entries = Vec::new();
     let mut at = 0;
@@ -755,16 +685,6 @@ fn list_of_frames(data: &[u8]) -> Vec<String> {
     }
 
     entries
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_lua_valid_plugin_identifier(
-    identifier: *const c_char,
-    length: usize,
-) -> c_int {
-    c_int::from(valid_plugin_identifier(&String::from_utf8_lossy(bytes(
-        identifier, length,
-    ))))
 }
 
 const MAX_NETWORK_HOSTS: usize = 32;

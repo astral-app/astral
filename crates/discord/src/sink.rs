@@ -120,31 +120,3 @@ pub fn respond_with(status: i32, headers: &[(Vec<u8>, Vec<u8>)], body: &[u8]) ->
 
     format!("{base}r/{token}").into_bytes()
 }
-
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_sink_start() -> u16 {
-    start()
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_sink_url() -> AstralRustString {
-    AstralRustString::new(url().into_bytes())
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_sink_respond_with(
-    status: i32,
-    headers: *const c_char,
-    headers_length: usize,
-    body: *const c_char,
-    body_length: usize,
-) -> AstralRustString {
-    let mut parts = bytes(headers, headers_length).split(|byte| *byte == 0);
-    let mut pairs = Vec::new();
-
-    while let (Some(name), Some(value)) = (parts.next(), parts.next()) {
-        pairs.push((name.to_vec(), value.to_vec()));
-    }
-
-    AstralRustString::new(respond_with(status, &pairs, bytes(body, body_length)))
-}

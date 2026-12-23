@@ -74,11 +74,3 @@ pub fn sanitize(text: &[u8]) -> String {
 
     truncated(&sanitized, LIMIT).to_owned()
 }
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_sanitize_diagnostic_text(
-    text: *const c_char,
-    length: usize,
-) -> AstralRustString {
-    AstralRustString::new(sanitize(bytes(text, length)).into_bytes())
-}

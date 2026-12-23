@@ -177,13 +177,3 @@ pub fn hex(data: &[u8]) -> String {
 
     text
 }
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_sha256(data: *const c_char, length: usize) -> AstralRustString {
-    AstralRustString::new(sha256(bytes(data, length)).to_vec())
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_hex(data: *const c_char, length: usize) -> AstralRustString {
-    AstralRustString::new(hex(bytes(data, length)).into_bytes())
-}

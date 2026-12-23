@@ -255,34 +255,3 @@ pub unsafe fn push_json_protected(state: *mut LuaState, value: &Value, depth: i3
 
     false
 }
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_lua_to_json(
-    state: *mut LuaState,
-    index: c_int,
-    depth: c_int,
-) -> AstralRustString {
-    match unsafe { to_json(state, index, depth) } {
-        Some(value) => AstralRustString::new(value.to_string().into_bytes()),
-        None => AstralRustString {
-            bytes: core::ptr::null_mut(),
-            length: 0,
-        },
-    }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_lua_push_json(
-    state: *mut LuaState,
-    json: *const c_char,
-    length: usize,
-    depth: c_int,
-) {
-    let value: Value = serde_json::from_slice(bytes(json, length)).unwrap_or(Value::Null);
-    unsafe { push_json(state, &value, depth) };
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_lua_push_array_metatable(state: *mut LuaState) {
-    unsafe { push_array_metatable(state) };
-}

@@ -324,8 +324,7 @@ fn outcome(error: Option<Vec<u8>>) -> AstralRustString {
     )
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_lua_sandbox_new(
+pub fn astral_lua_sandbox_new(
     memory: usize,
     budget_slices: c_int,
     slice_instructions: c_int,
@@ -355,8 +354,7 @@ pub extern "C" fn astral_lua_sandbox_new(
     sandbox
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_lua_sandbox_free(sandbox: *mut Sandbox) {
+pub unsafe fn astral_lua_sandbox_free(sandbox: *mut Sandbox) {
     if sandbox.is_null() {
         return;
     }
@@ -370,18 +368,15 @@ pub unsafe extern "C" fn astral_lua_sandbox_free(sandbox: *mut Sandbox) {
     }
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_lua_sandbox_state(sandbox: *const Sandbox) -> *mut LuaState {
+pub unsafe fn astral_lua_sandbox_state(sandbox: *const Sandbox) -> *mut LuaState {
     unsafe { sandbox.as_ref() }.map_or(core::ptr::null_mut(), |sandbox| sandbox.state)
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_lua_sandbox_memory(sandbox: *const Sandbox) -> usize {
+pub unsafe fn astral_lua_sandbox_memory(sandbox: *const Sandbox) -> usize {
     unsafe { sandbox.as_ref() }.map_or(0, Sandbox::heap_bytes)
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_lua_sandbox_load(
+pub unsafe fn astral_lua_sandbox_load(
     sandbox: *mut Sandbox,
     source: *const c_char,
     length: usize,
@@ -398,8 +393,7 @@ pub unsafe extern "C" fn astral_lua_sandbox_load(
     outcome(unsafe { sandbox.load(bytes(source, length), bytes(chunk, chunk_length), mode) })
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_lua_sandbox_call(
+pub unsafe fn astral_lua_sandbox_call(
     sandbox: *mut Sandbox,
     arguments: c_int,
     results: c_int,

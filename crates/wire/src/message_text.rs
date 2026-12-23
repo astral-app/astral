@@ -49,8 +49,7 @@ struct Transformed {
 static TEXTS: Mutex<Option<HashMap<u64, TrackedText>>> = Mutex::new(None);
 static TRANSFORM_GENERATION: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_invalidate_transforms() {
+pub fn astral_wire_invalidate_transforms() {
     TRANSFORM_GENERATION.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
 }
 
@@ -60,13 +59,11 @@ fn transform_generation() -> u64 {
 static PROVIDER: crate::abi::Callback = crate::abi::Callback::new();
 static TRANSFORMER: crate::abi::Callback = crate::abi::Callback::new();
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_set_message_text_provider(provider: Option<TextProvider>) {
+pub fn astral_wire_set_message_text_provider(provider: Option<TextProvider>) {
     PROVIDER.set(provider);
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_set_span_transformer(transformer: Option<SpanTransformer>) {
+pub fn astral_wire_set_span_transformer(transformer: Option<SpanTransformer>) {
     TRANSFORMER.set(transformer);
 }
 
@@ -580,8 +577,7 @@ pub unsafe extern "C" fn wire_message_texts(
     update.discard();
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_refresh_message_texts(buffer: *mut AstralWireBuffer) -> c_int {
+pub unsafe fn astral_wire_refresh_message_texts(buffer: *mut AstralWireBuffer) -> c_int {
     let Some(buffer) = (unsafe { buffer.as_mut() }) else {
         return 0;
     };

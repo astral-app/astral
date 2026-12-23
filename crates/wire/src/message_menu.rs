@@ -138,18 +138,15 @@ pub fn is_message_boundary(identifier: &[u8]) -> bool {
     identifier == b"message-row" || identifier.starts_with(b"message.content:")
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_set_message_menu_provider(provider: Option<MenuProvider>) {
+pub fn astral_wire_set_message_menu_provider(provider: Option<MenuProvider>) {
     PROVIDER.set(provider);
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_set_popover_menu_provider(provider: Option<PopoverProvider>) {
+pub fn astral_wire_set_popover_menu_provider(provider: Option<PopoverProvider>) {
     POPOVER_PROVIDER.set(provider);
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_message_for_node(node: i32) -> u64 {
+pub fn astral_wire_message_for_node(node: i32) -> u64 {
     with_tracking(|tracking| tracking.messages.get(&node).copied().unwrap_or(0)).unwrap_or(0)
 }
 
@@ -307,13 +304,11 @@ fn message_for_row(tracking: &Tracking, list: i32, index: i64) -> u64 {
         .unwrap_or(0)
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_message_for_row(list: i32, index: i64) -> u64 {
+pub fn astral_wire_message_for_row(list: i32, index: i64) -> u64 {
     with_tracking(|tracking| message_for_row(tracking, list, index)).unwrap_or(0)
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_message_at_row(index: i64) -> u64 {
+pub fn astral_wire_message_at_row(index: i64) -> u64 {
     with_tracking(|tracking| {
         tracking
             .lists

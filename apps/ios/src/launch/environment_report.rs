@@ -337,22 +337,6 @@ pub fn environment_facts() -> Map<String, Value> {
     facts.as_object().cloned().unwrap_or_default()
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralEnvironmentFacts() -> *mut AnyObject {
-    let json = Value::Object(environment_facts()).to_string();
-    let data = NSData::with_bytes(json.as_bytes());
-    let failure: *mut *mut AnyObject = core::ptr::null_mut();
-
-    let facts: Option<Retained<AnyObject>> = unsafe {
-        msg_send![class!(NSJSONSerialization), JSONObjectWithData: &*data, options: MUTABLE_CONTAINERS, error: failure]
-    };
-
-    let facts =
-        facts.unwrap_or_else(|| unsafe { msg_send![class!(NSMutableDictionary), dictionary] });
-
-    Retained::autorelease_return(facts)
-}
-
 fn probe() {
     let configuration: Retained<AnyObject> = unsafe {
         msg_send![
@@ -406,8 +390,7 @@ fn probe() {
     let _: () = unsafe { msg_send![&*task, resume] };
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralStartHttpsCheck() {
+pub fn AstralStartHttpsCheck() {
     let later = DispatchTime::try_from(HTTPS_CHECK_DELAY).unwrap_or(DispatchTime::NOW);
     let utility = DispatchQueue::global_queue(GlobalQueueIdentifier::QualityOfService(
         DispatchQoS::Utility,

@@ -25,13 +25,11 @@ fn position(names: &[*const c_char], wanted: &str) -> Option<u16> {
         .map(|index| index as u16)
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_reset_properties() {
+pub fn astral_wire_reset_properties() {
     replace(FALLBACK);
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_resolve_properties(
+pub unsafe fn astral_wire_resolve_properties(
     names: *const *const c_char,
     count: usize,
     missing: *mut *const c_char,

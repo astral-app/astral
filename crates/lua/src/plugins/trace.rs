@@ -220,8 +220,7 @@ fn map(directory: &std::path::Path) -> Option<*mut Record> {
     (mapped != libc::MAP_FAILED).then_some(mapped.cast())
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_trace_open(
+pub unsafe fn astral_trace_open(
     directory: *const c_char,
     length: usize,
     now: i64,
@@ -247,18 +246,15 @@ pub unsafe extern "C" fn astral_trace_open(
     give(trace.previous.clone(), into)
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_trace_previous(into: *mut AstralPreviousSession) -> c_int {
+pub unsafe fn astral_trace_previous(into: *mut AstralPreviousSession) -> c_int {
     give(lock().previous.clone(), into)
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_trace_enter(plugin: *const c_char, length: usize) {
+pub unsafe fn astral_trace_enter(plugin: *const c_char, length: usize) {
     unsafe { astral_trace_enter_stage(plugin, length, core::ptr::null(), 0) };
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_trace_enter_stage(
+pub unsafe fn astral_trace_enter_stage(
     plugin: *const c_char,
     length: usize,
     stage: *const c_char,
@@ -287,8 +283,7 @@ pub unsafe extern "C" fn astral_trace_enter_stage(
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_trace_leave() {
+pub fn astral_trace_leave() {
     let mut trace = lock();
 
     if trace.depth == 0 {
@@ -316,8 +311,7 @@ pub fn set_away(away: bool) {
     }
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_trace_set_running(plugins: *const c_char, length: usize) {
+pub unsafe fn astral_trace_set_running(plugins: *const c_char, length: usize) {
     let trace = lock();
 
     let Some(record) = (unsafe { trace.record.as_mut() }) else {
@@ -344,8 +338,7 @@ pub unsafe extern "C" fn astral_trace_set_running(plugins: *const c_char, length
     put(&mut record.running, &joined);
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_trace_close() {
+pub fn astral_trace_close() {
     let mut trace = lock();
 
     #[cfg(unix)]

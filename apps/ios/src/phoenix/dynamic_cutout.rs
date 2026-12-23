@@ -431,8 +431,7 @@ fn after(delay: Duration, action: impl FnOnce() + Send + 'static) {
     let _ = DispatchQueue::main().after(later, action);
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralInitializeDynamicCutout() {
+pub fn AstralInitializeDynamicCutout() {
     if INITIALIZED.replace(true) {
         return;
     }
@@ -460,8 +459,7 @@ pub extern "C" fn AstralInitializeDynamicCutout() {
     });
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralSetDynamicCutoutEnabled(enabled: Bool) {
+pub fn AstralSetDynamicCutoutEnabled(enabled: Bool) {
     let enabled = enabled.as_bool();
     DispatchQueue::main().exec_async(move || {
         ENABLED.set(enabled);

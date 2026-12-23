@@ -564,8 +564,7 @@ fn text<'a>(data: *const c_char, length: usize) -> &'a str {
     std::str::from_utf8(bytes(data, length)).unwrap_or("")
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_settings_open(
+pub unsafe fn astral_settings_open(
     file: *const c_char,
     length: usize,
     recheck_ms: u64,
@@ -578,148 +577,7 @@ pub unsafe extern "C" fn astral_settings_open(
     Box::into_raw(Box::new(AstralSettingsHandle(Mutex::new(store))))
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_settings_close(handle: *mut AstralSettingsHandle) {
-    if !handle.is_null() {
-        drop(unsafe { Box::from_raw(handle) });
-    }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_settings_load(handle: *const AstralSettingsHandle) {
-    if let Some(mut store) = lock(handle) {
-        store.load();
-    }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_settings_readable(handle: *const AstralSettingsHandle) -> c_int {
-    lock(handle).map_or(0, |store| c_int::from(!store.unreadable))
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_settings_reload(handle: *const AstralSettingsHandle) {
-    if let Some(mut store) = lock(handle) {
-        store.reload();
-    }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_settings_refresh(handle: *const AstralSettingsHandle) {
-    if let Some(mut store) = lock(handle) {
-        store.refresh();
-    }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_settings_save(handle: *const AstralSettingsHandle) -> c_int {
-    lock(handle).map_or(0, |mut store| c_int::from(store.save()))
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_settings_flush(handle: *const AstralSettingsHandle) -> c_int {
-    lock(handle).map_or(0, |mut store| c_int::from(!store.dirty || store.save()))
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_settings_snapshot(
-    handle: *const AstralSettingsHandle,
-    pretty: c_int,
-) -> AstralRustString {
-    let Some(mut store) = lock(handle) else {
-        return AstralRustString::new(b"{}".to_vec());
-    };
-
-    let snapshot = store.snapshot();
-
-    let text = if pretty != 0 {
-        serde_json::to_string_pretty(&snapshot)
-    } else {
-        serde_json::to_string(&snapshot)
-    };
-
-    AstralRustString::new(text.unwrap_or_else(|_| "{}".to_owned()).into_bytes())
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_settings_replace(
-    handle: *const AstralSettingsHandle,
-    json: *const c_char,
-    length: usize,
-) -> c_int {
-    lock(handle).map_or(0, |mut store| {
-        c_int::from(store.replace(bytes(json, length)))
-    })
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_settings_get(
-    handle: *const AstralSettingsHandle,
-    store: *const c_char,
-    store_length: usize,
-    key: *const c_char,
-    key_length: usize,
-    into: *mut AstralRustString,
-) -> c_int {
-    let Some(mut settings) = lock(handle) else {
-        return 0;
-    };
-
-    let Some(value) = settings.get(text(store, store_length), text(key, key_length)) else {
-        return 0;
-    };
-
-    if let Some(into) = unsafe { into.as_mut() } {
-        *into = AstralRustString::new(value.to_string().into_bytes());
-    }
-
-    1
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_settings_get_boolean(
-    handle: *const AstralSettingsHandle,
-    store: *const c_char,
-    store_length: usize,
-    key: *const c_char,
-    key_length: usize,
-    fallback: c_int,
-) -> c_int {
-    lock(handle).map_or(fallback, |mut settings| {
-        c_int::from(settings.get_boolean(
-            text(store, store_length),
-            text(key, key_length),
-            fallback != 0,
-        ))
-    })
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_settings_get_string(
-    handle: *const AstralSettingsHandle,
-    store: *const c_char,
-    store_length: usize,
-    key: *const c_char,
-    key_length: usize,
-    into: *mut AstralRustString,
-) -> c_int {
-    let Some(mut settings) = lock(handle) else {
-        return 0;
-    };
-
-    let Some(value) = settings.get_string(text(store, store_length), text(key, key_length)) else {
-        return 0;
-    };
-
-    if let Some(into) = unsafe { into.as_mut() } {
-        *into = AstralRustString::new(value.into_bytes());
-    }
-
-    1
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_settings_set(
+pub unsafe fn astral_settings_set(
     handle: *const AstralSettingsHandle,
     store: *const c_char,
     store_length: usize,
@@ -734,29 +592,5 @@ pub unsafe extern "C" fn astral_settings_set(
 
     lock(handle).map_or(0, |mut settings| {
         c_int::from(settings.set(text(store, store_length), text(key, key_length), value))
-    })
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_settings_remove(
-    handle: *const AstralSettingsHandle,
-    store: *const c_char,
-    store_length: usize,
-    key: *const c_char,
-    key_length: usize,
-) {
-    if let Some(mut settings) = lock(handle) {
-        settings.remove(text(store, store_length), text(key, key_length));
-    }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_settings_stage(
-    handle: *const AstralSettingsHandle,
-    changes: *const c_char,
-    length: usize,
-) -> c_int {
-    lock(handle).map_or(0, |mut settings| {
-        c_int::from(settings.stage(bytes(changes, length)))
     })
 }

@@ -143,8 +143,7 @@ impl Default for Flow {
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_set_messages_ahead(callback: Option<MessagesAhead>) {
+pub fn astral_wire_set_messages_ahead(callback: Option<MessagesAhead>) {
     MESSAGES_AHEAD.set(callback);
 }
 

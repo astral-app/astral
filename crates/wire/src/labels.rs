@@ -109,8 +109,7 @@ fn relabeled(
     )
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_refresh_labels(buffer: *mut AstralWireBuffer) -> c_int {
+pub unsafe fn astral_wire_refresh_labels(buffer: *mut AstralWireBuffer) -> c_int {
     let Some(buffer) = (unsafe { buffer.as_mut() }) else {
         return 0;
     };
@@ -167,8 +166,7 @@ pub unsafe extern "C" fn astral_wire_refresh_labels(buffer: *mut AstralWireBuffe
     c_int::from(out.finish(buffer))
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_set_relabeler(relabeler: Option<Relabeler>) {
+pub fn astral_wire_set_relabeler(relabeler: Option<Relabeler>) {
     RELABELER.set(relabeler);
 }
 

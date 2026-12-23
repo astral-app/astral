@@ -47,8 +47,7 @@ fn command(build: impl FnOnce(&mut Out)) -> bool {
     built
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_scroll_to_message(
+pub unsafe fn astral_wire_scroll_to_message(
     message: u64,
     animated: c_int,
     align: *const c_char,
@@ -79,8 +78,7 @@ pub unsafe extern "C" fn astral_wire_scroll_to_message(
     }))
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_focus_composer(focus: c_int) -> c_int {
+pub fn astral_wire_focus_composer(focus: c_int) -> c_int {
     let composer = unsafe { wire_composer_node() };
 
     if focus != 0 && composer == 0 {
@@ -97,8 +95,7 @@ pub extern "C" fn astral_wire_focus_composer(focus: c_int) -> c_int {
     }))
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_take_commands(buffer: *mut AstralWireBuffer) -> c_int {
+pub unsafe fn astral_wire_take_commands(buffer: *mut AstralWireBuffer) -> c_int {
     let Some(buffer) = (unsafe { buffer.as_mut() }) else {
         return 0;
     };
@@ -123,7 +120,6 @@ pub unsafe extern "C" fn astral_wire_take_commands(buffer: *mut AstralWireBuffer
     c_int::from(out.finish(buffer))
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_message_author(message: u64) -> u64 {
+pub fn astral_wire_message_author(message: u64) -> u64 {
     super::decorate::author_of(message)
 }

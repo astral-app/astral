@@ -205,8 +205,7 @@ unsafe extern "C-unwind" fn perform_requests_with_options(
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralInstallBrowserLogin() {
+pub fn AstralInstallBrowserLogin() {
     static INSTALL: Once = Once::new();
     INSTALL.call_once(|| {
         let Some(controller) = AnyClass::get(c"ASAuthorizationController") else {
@@ -243,8 +242,7 @@ pub extern "C" fn AstralInstallBrowserLogin() {
     });
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralBrowserLoginStatus() -> *mut NSDictionary<NSString, NSNumber> {
+pub fn AstralBrowserLoginStatus() -> *mut NSDictionary<NSString, NSNumber> {
     let capabilities = inspect_phoenix_passkeys();
     let keys = [
         NSString::from_str("nativeModule"),

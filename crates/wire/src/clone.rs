@@ -220,34 +220,3 @@ pub fn clone_creation(out: &mut Out, bytes: &[u8], span: &Span, id: i32, changes
         };
     }
 }
-
-#[unsafe(export_name = "wireCloneCreation")]
-pub unsafe extern "C" fn wire_clone_creation(
-    out: *mut Out,
-    bytes: *const u8,
-    span: *const Span,
-    id: i32,
-    changes: *const CChange,
-    count: usize,
-) {
-    let (Some(out), Some(span)) = (unsafe { out.as_mut() }, unsafe { span.as_ref() }) else {
-        return;
-    };
-
-    let changes: Vec<Change> = if changes.is_null() || count == 0 {
-        Vec::new()
-    } else {
-        unsafe { core::slice::from_raw_parts(changes, count) }
-            .iter()
-            .map(from_c)
-            .collect()
-    };
-
-    clone_creation(
-        out,
-        super::format::batch_of(bytes, span),
-        span,
-        id,
-        &changes,
-    );
-}

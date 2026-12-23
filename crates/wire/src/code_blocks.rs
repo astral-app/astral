@@ -64,8 +64,7 @@ fn with_state<T>(work: impl FnOnce(&mut State) -> T) -> T {
     work(guard.get_or_insert_with(State::default))
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_set_code_block_decorator(decorator: Option<CodeBlockDecorator>) {
+pub fn astral_wire_set_code_block_decorator(decorator: Option<CodeBlockDecorator>) {
     DECORATOR.set(decorator);
 }
 
@@ -438,8 +437,7 @@ pub unsafe extern "C" fn wire_code_blocks(
     update.discard();
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_refresh_code_blocks(buffer: *mut AstralWireBuffer) -> c_int {
+pub unsafe fn astral_wire_refresh_code_blocks(buffer: *mut AstralWireBuffer) -> c_int {
     let Some(buffer) = (unsafe { buffer.as_mut() }) else {
         return 0;
     };

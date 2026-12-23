@@ -738,33 +738,6 @@ pub fn start(
     });
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_dev_start(
-    host: Option<HostCall>,
-    settings: *const AstralSettingsHandle,
-    version: *const c_char,
-    version_length: usize,
-    state_directory: *const c_char,
-    state_directory_length: usize,
-) {
-    start(
-        host,
-        settings,
-        text(version, version_length),
-        text(state_directory, state_directory_length),
-    );
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_dev_append_log(line: *const c_char, length: usize) {
-    append_log(&text(line, length));
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_dev_pairing_code() -> AstralRustString {
-    AstralRustString::new(pairing_code().into_bytes())
-}
-
 pub fn log_lines() -> Vec<String> {
     let log = LOG.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
 

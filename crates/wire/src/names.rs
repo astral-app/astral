@@ -76,13 +76,11 @@ fn dots_to_still() -> Vec<i32> {
     dots.nodes.clone()
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_set_name_colorizer(colorizer: Option<NameColorizer>) {
+pub fn astral_wire_set_name_colorizer(colorizer: Option<NameColorizer>) {
     COLORIZER.set(colorizer);
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_set_typing_decorator(decorator: Option<TypingDecorator>) {
+pub fn astral_wire_set_typing_decorator(decorator: Option<TypingDecorator>) {
     TYPING.set(decorator);
 }
 

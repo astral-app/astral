@@ -65,8 +65,7 @@ fn is_overflow_action(view: &AnyObject) -> bool {
     identifier_of(view).is_some_and(|identifier| identifier.starts_with(OVERFLOW_ACTION_PREFIX))
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralTrackOverflowAction(view: &AnyObject) {
+pub fn AstralTrackOverflowAction(view: &AnyObject) {
     if !is_overflow_action(view) {
         return;
     }
@@ -390,14 +389,12 @@ fn dismiss(completion: RcBlock<dyn Fn()>) {
     completion.call(());
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralDismissMessageMenu(completion: &DynBlock<dyn Fn()>) {
+pub fn AstralDismissMessageMenu(completion: &DynBlock<dyn Fn()>) {
     let pending = Sendable(completion.copy());
     DispatchQueue::main().exec_async(move || dismiss(pending.into_inner()));
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralInstallMessageMenu() {
+pub fn AstralInstallMessageMenu() {
     static INSTALL: Once = Once::new();
     INSTALL.call_once(|| {
         let window = class!(UIWindow);

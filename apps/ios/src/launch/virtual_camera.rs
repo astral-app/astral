@@ -56,8 +56,7 @@ pub fn is_virtual_device() -> bool {
     read == 0 && present == 1
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralDeviceModel() -> *mut NSString {
+pub fn AstralDeviceModel() -> *mut NSString {
     let suffix = if is_virtual_device() { " virtual" } else { "" };
     let model = format!(
         "{} {}{suffix}",
@@ -66,11 +65,6 @@ pub extern "C" fn AstralDeviceModel() -> *mut NSString {
     );
 
     Retained::autorelease_return(NSString::from_str(&model))
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralIsVirtualDevice() -> bool {
-    is_virtual_device()
 }
 
 fn never_nil(class: &AnyClass, selector: Sel) {
@@ -125,8 +119,7 @@ fn inherits_from(class: &AnyClass, ancestor: &AnyClass) -> bool {
     false
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralFixVirtualCamera() {
+pub fn AstralFixVirtualCamera() {
     if !is_virtual_device() {
         return;
     }

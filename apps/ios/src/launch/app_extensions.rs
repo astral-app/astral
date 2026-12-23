@@ -131,16 +131,6 @@ pub fn missing_extensions() -> Vec<String> {
         .collect()
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralMissingAppExtensions() -> *mut NSArray<NSString> {
-    let names: Vec<Retained<NSString>> = missing_extensions()
-        .iter()
-        .map(|name| NSString::from_str(name))
-        .collect();
-
-    Retained::autorelease_return(NSArray::from_retained_slice(&names))
-}
-
 fn install_identity(bundle: &NSBundle) -> Retained<AnyObject> {
     let bundle_path = bundle.bundlePath();
     let executable = bundle
@@ -225,8 +215,7 @@ fn present(key: Retained<NSString>, install: Retained<AnyObject>, missing: &[Str
     crate::interface::file_picker::show_alert(TITLE, &missing_message(missing), Some(done));
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralReportMissingAppExtensions() {
+pub fn AstralReportMissingAppExtensions() {
     let missing = missing_extensions();
 
     if missing.is_empty() {
