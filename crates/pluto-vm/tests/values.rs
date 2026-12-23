@@ -104,3 +104,10 @@ print(debug.getinfo(print).what, debug.getinfo(1, "l").currentline, debug.getinf
          C\t8\tnil\tfalse\tbad argument #2 to 'getinfo' (invalid option)\n"
     );
 }
+
+#[test]
+fn every_vm_starts_with_its_own_random_numbers() {
+    let draw = || astral_pluto_vm::run_to_string(b"print(math.random(0), math.random(0))", "@draw");
+
+    assert_ne!(draw(), draw());
+}
