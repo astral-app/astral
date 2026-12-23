@@ -3,10 +3,13 @@ use std::cell::Cell;
 use std::mem::MaybeUninit;
 use std::ptr::NonNull;
 
+use crate::marks::{self, Marks};
+
 #[repr(C)]
 struct Header {
     strong: Cell<usize>,
-    length: usize,
+    length: u32,
+    marks: Marks,
     hash: Cell<u64>,
 }
 
@@ -28,7 +31,19 @@ fn layout_for(length: usize) -> Layout {
 }
 
 impl Str {
+    /// Makes a string that carries the marks of the native call making it.
     pub fn filled_with(length: usize, fill: impl FnOnce(&mut [MaybeUninit<u8>])) -> Str {
+        Str::filled_with_marks(length, marks::current(), fill)
+    }
+
+    pub fn filled_with_marks(
+        length: usize,
+        marks: Marks,
+        fill: impl FnOnce(&mut [MaybeUninit<u8>]),
+    ) -> Str {
+        let Ok(stored_length) = u32::try_from(length) else {
+            panic!("string of {length} bytes is too large");
+        };
         let layout = layout_for(length);
         let raw = unsafe { alloc(layout) } as *mut Header;
         let Some(header) = NonNull::new(raw) else {
@@ -38,7 +53,8 @@ impl Str {
         unsafe {
             header.as_ptr().write(Header {
                 strong: Cell::new(1),
-                length,
+                length: stored_length,
+                marks,
                 hash: Cell::new(NOT_HASHED),
             });
             let bytes = std::slice::from_raw_parts_mut(raw.add(1) as *mut MaybeUninit<u8>, length);
@@ -53,6 +69,31 @@ impl Str {
 
     fn header(&self) -> &Header {
         unsafe { self.header.as_ref() }
+    }
+
+    #[inline(always)]
+    pub fn marks(this: &Str) -> Marks {
+        this.header().marks
+    }
+
+    /// The same text with `marks` added. The original keeps its own.
+    pub fn with_marks(this: &Str, marks: Marks) -> Str {
+        let marks = Str::marks(this) | marks;
+
+        if marks == Str::marks(this) {
+            return this.clone();
+        }
+
+        marks::used();
+        Str::copied(this, marks)
+    }
+
+    pub(crate) fn copied(bytes: &[u8], marks: Marks) -> Str {
+        Str::filled_with_marks(bytes.len(), marks, |slots| {
+            for (slot, byte) in slots.iter_mut().zip(bytes) {
+                slot.write(*byte);
+            }
+        })
     }
 
     pub fn ptr_eq(left: &Str, right: &Str) -> bool {
@@ -111,7 +152,7 @@ impl Drop for Str {
 #[inline(never)]
 fn release(header: NonNull<Header>) {
     unsafe {
-        let layout = layout_for(header.as_ref().length);
+        let layout = layout_for(header.as_ref().length as usize);
         crate::memory::shrank(layout.size());
         dealloc(header.as_ptr() as *mut u8, layout);
     }
@@ -122,7 +163,7 @@ impl std::ops::Deref for Str {
 
     #[inline(always)]
     fn deref(&self) -> &[u8] {
-        unsafe { std::slice::from_raw_parts(Str::as_ptr(self), self.header().length) }
+        unsafe { std::slice::from_raw_parts(Str::as_ptr(self), self.header().length as usize) }
     }
 }
 
@@ -140,11 +181,7 @@ impl std::borrow::Borrow<[u8]> for Str {
 
 impl From<&[u8]> for Str {
     fn from(bytes: &[u8]) -> Str {
-        Str::filled_with(bytes.len(), |slots| {
-            for (slot, byte) in slots.iter_mut().zip(bytes) {
-                slot.write(*byte);
-            }
-        })
+        Str::copied(bytes, marks::current())
     }
 }
 

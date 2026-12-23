@@ -26,6 +26,7 @@ pub enum Outgoing {
 
 struct Open {
     plugin: String,
+    url: String,
     outgoing: Sender<Outgoing>,
 }
 
@@ -231,6 +232,7 @@ pub fn open(lua: &mut Lua) -> Outcome {
     lua.check_type(2, lua::TFUNCTION)?;
     let target = target(&url).map_err(|error| format!("astral.net.socket: {error}"))?;
     super::require_network_host(lua, &url, "astral.net.socket")?;
+    super::private_text::check(lua, &url, "astral.net.socket")?;
     let plugin = super::identifier_of(lua);
 
     if with_open(|open| {
@@ -285,6 +287,7 @@ fn launch(request: u64, plugin: String, url: String, target: Target) -> Result<(
             request,
             Open {
                 plugin,
+                url: url.clone(),
                 outgoing: sender,
             },
         );
@@ -317,6 +320,10 @@ pub fn send(lua: &mut Lua) -> Outcome {
 
     if data.len() > MAX_MESSAGE {
         return Err("astral.net.send: messages are at most 1 MiB".into());
+    }
+
+    if let Some(url) = with_open(|open| open.get(&request).map(|socket| socket.url.clone())) {
+        super::private_text::check(lua, &url, "astral.net.send")?;
     }
 
     let message = if lua.to_bool(3) {

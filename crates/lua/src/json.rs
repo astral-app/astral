@@ -1,5 +1,6 @@
 use core::ffi::{c_char, c_int};
 
+use astral_pluto_capi::marks::{self, Marks};
 use serde_json::{Map, Number, Value};
 
 use crate::api::{self as lua, LuaState};
@@ -221,11 +222,13 @@ fn write(lua: &mut Lua, value: &Value, depth: i32) {
 struct PendingPush<'a> {
     value: &'a Value,
     depth: i32,
+    marks: Marks,
 }
 
 unsafe extern "C" fn push_pending(state: *mut LuaState) -> c_int {
     let mut lua = unsafe { Lua::from_raw(state) };
     let pending = unsafe { &*lua::lua_touserdata(state, 1).cast::<PendingPush>() };
+    marks::add(pending.marks);
     write(&mut lua, pending.value, pending.depth);
 
     1
@@ -236,7 +239,11 @@ unsafe extern "C" fn push_pending(state: *mut LuaState) -> c_int {
 /// `state` must be a live Lua state the caller owns for the duration of the call.
 pub unsafe fn push_json_protected(state: *mut LuaState, value: &Value, depth: i32) -> bool {
     let mut lua = unsafe { Lua::from_raw(state) };
-    let mut pending = PendingPush { value, depth };
+    let mut pending = PendingPush {
+        value,
+        depth,
+        marks: marks::current(),
+    };
     lua.push_function(push_pending);
     lua.push_light_userdata(&mut pending);
 

@@ -67,6 +67,11 @@ fn fetch(url: &str, limit: u64) -> Option<Vec<u8>> {
 
 pub fn prefetch(lua: &mut Lua) -> Outcome {
     let urls = urls_at(lua, 1, "astral.images.prefetch")?;
+
+    for url in &urls {
+        super::private_text::check(lua, url, "astral.images.prefetch")?;
+    }
+
     image_cache::prefetch(urls, fetch);
 
     Ok(0)
@@ -74,6 +79,11 @@ pub fn prefetch(lua: &mut Lua) -> Outcome {
 
 pub fn pin(lua: &mut Lua) -> Outcome {
     let urls = urls_at(lua, 1, "astral.images.pin")?;
+
+    for url in &urls {
+        super::private_text::check(lua, url, "astral.images.pin")?;
+    }
+
     let owner = owner(lua, "astral.images.pin")?;
 
     if !urls.iter().all(|url| image_cache::pin(&owner, url)) {

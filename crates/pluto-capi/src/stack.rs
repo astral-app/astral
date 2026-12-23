@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::ffi::CStr;
 use std::rc::Rc;
 
-use astral_pluto_vm::{Error, Userdata, Value, float_to_int, parse_number};
+use astral_pluto_vm::{Error, Userdata, Value, float_to_int, marks, parse_number};
 
 use crate::state::{Frame, FrameKind, LuaState, Upvalues, state};
 use crate::{Alloc, CFunction, ERRRUN, ERRSYNTAX, Integer, MULTRET, Number, OK, Writer};
@@ -147,7 +147,10 @@ fn report(is_number: *mut c_int, found: bool) {
 pub fn string_at(lua: &mut LuaState, index: c_int, length: *mut usize) -> *const c_char {
     let value = lua.get(index);
     let text = match value.kind() {
-        Kind::Str(text) => text.clone(),
+        Kind::Str(text) => {
+            marks::add(Str::marks(&text));
+            text.clone()
+        }
         Kind::Int(_) | Kind::Float(_) => {
             let text = value.as_bytes().unwrap_or_else(|| Str::from(&b""[..]));
             lua.set(index, Value::Str(text.clone()));

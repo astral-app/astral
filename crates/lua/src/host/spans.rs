@@ -1,3 +1,5 @@
+use astral_pluto_capi::marks::{self, Marks};
+
 use crate::wire::tag::Tag;
 use core::ffi::{c_char, c_int};
 
@@ -393,6 +395,7 @@ pub unsafe extern "C" fn astral_lua_span_transform(
             index += 1;
             let mut lua = unsafe { Lua::from_raw((*plugin).state()) };
             let top = lua.top();
+            let _marks = marks::Scope::with(Marks::MESSAGE);
             lua.push_reference(reference);
 
             if !push_spans(&mut lua, &current) {

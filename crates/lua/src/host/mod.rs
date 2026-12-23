@@ -34,6 +34,7 @@ pub mod picked_files;
 pub mod platform_call;
 pub mod plugin_apis;
 pub(crate) mod prepare;
+pub mod private_text;
 pub mod regex;
 pub mod regions;
 pub mod rules;
@@ -62,6 +63,7 @@ pub mod worker;
 use crate::enums::Event;
 use crate::plugins::capability::Capability;
 use crate::support::trace;
+use astral_pluto_capi::marks::{self, Marks};
 use core::cell::{Cell, RefCell, UnsafeCell};
 use core::ffi::{c_char, c_int};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -536,6 +538,7 @@ pub struct Plugin {
     pub message_actions: Vec<MessageAction>,
     pub menu_actions: Vec<MessageAction>,
     pub network_requests: BTreeMap<u64, c_int>,
+    pub discord_requests: BTreeSet<u64>,
     pub timers: BTreeMap<u64, Timer>,
     pub web_auth_requests: BTreeMap<u64, c_int>,
     pub confirm_requests: BTreeMap<u64, c_int>,
@@ -2820,6 +2823,13 @@ fn deliver_network_response(request: u64, result: &Value) {
     let Some(mut lua) = running_callback(plugin, reference, true) else {
         return;
     };
+
+    let from_discord = unsafe { &mut *plugin }.discord_requests.remove(&request);
+    let _marks = marks::Scope::with(if from_discord {
+        Marks::MESSAGE | Marks::ACCOUNT
+    } else {
+        Marks::NONE
+    });
 
     if lua.push_json_protected(&response, 0) {
         lua.push_str(&body);

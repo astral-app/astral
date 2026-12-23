@@ -2346,6 +2346,8 @@ pub fn web_auth(lua: &mut Lua) -> Outcome {
         return Err("astral.ui.web_auth: URLs must be valid HTTPS URLs without credentials".into());
     }
 
+    host::private_text::check(lua, &url, "astral.ui.web_auth")?;
+
     let redirects = redirect_uri(&url).starts_with(&callback);
 
     if (authority(&url) != authority(&callback) && !redirects) || callback.contains(['?', '#']) {
@@ -3820,6 +3822,14 @@ fn start_network(lua: &mut Lua, method: host::platform_call::Method, name: &str)
             .unwrap_or_default(),
         name,
     )?;
+    host::private_text::check(
+        lua,
+        options
+            .get("url")
+            .and_then(Value::as_str)
+            .unwrap_or_default(),
+        name,
+    )?;
     resolve_form(me(lua).identifier(), &mut options).map_err(str::to_owned)?;
     let request = start_request(|plugin| &mut plugin.network_requests, me(lua), lua, 2);
 
@@ -4049,6 +4059,7 @@ pub fn discord_request(lua: &mut Lua) -> Outcome {
     }
 
     let request = start_request(|plugin| &mut plugin.network_requests, me(lua), lua, 2);
+    me(lua).discord_requests.insert(request);
 
     if decision == Decision::Ask {
         return hold_request(lua, request, "astral.discord.request", move || {

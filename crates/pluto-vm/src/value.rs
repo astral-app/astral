@@ -1,5 +1,6 @@
+use crate::marks::{self, Marks};
 use crate::text::Str;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::marker::PhantomData;
 use std::mem::ManuallyDrop;
 use std::ops::Deref;
@@ -29,6 +30,8 @@ pub struct Userdata {
     size: usize,
     pub meta: RefCell<Option<TableRef>>,
     pub user_values: RefCell<Vec<Value>>,
+    /// What it was made or changed with, which text read from it carries on.
+    pub marks: Cell<Marks>,
     graveyard: RefCell<Option<Graveyard>>,
 }
 
@@ -50,6 +53,7 @@ impl Userdata {
             size,
             meta: RefCell::new(None),
             user_values: RefCell::new(vec![Value::Nil; user_values]),
+            marks: Cell::new(marks::current()),
             graveyard: RefCell::new(None),
         }
     }
@@ -82,6 +86,7 @@ impl Drop for Userdata {
                 size: self.size,
                 meta: RefCell::new(self.meta.get_mut().take()),
                 user_values: RefCell::new(std::mem::take(self.user_values.get_mut())),
+                marks: Cell::new(self.marks.get()),
                 graveyard: RefCell::new(None),
             })));
             return;
@@ -100,6 +105,8 @@ pub struct Native {
     pub name: &'static str,
     pub call: Box<NativeFn>,
     pub quick: Option<Box<QuickFn>>,
+    /// The marks of the call that made it, such as the text a `gmatch` iterator walks.
+    pub marks: Marks,
 }
 
 #[repr(transparent)]
@@ -568,6 +575,7 @@ impl Value {
             name,
             call: Box::new(call),
             quick: None,
+            marks: marks::current(),
         }))
     }
 
@@ -580,6 +588,7 @@ impl Value {
             name,
             call: Box::new(call),
             quick: Some(Box::new(quick)),
+            marks: marks::current(),
         }))
     }
 

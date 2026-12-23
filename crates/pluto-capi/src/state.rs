@@ -249,7 +249,7 @@ impl LuaState {
 
     /// A string with these bytes, shared with the last one made from them when it is short.
     pub fn text(&mut self, bytes: &[u8]) -> Str {
-        if bytes.len() > LONGEST_RECENT {
+        if bytes.len() > LONGEST_RECENT || !astral_pluto_vm::marks::current().is_empty() {
             return Str::from(bytes);
         }
 
