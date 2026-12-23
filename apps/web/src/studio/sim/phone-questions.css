@@ -164,6 +164,57 @@
 	cursor: pointer;
 }
 
+.camera {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	background: #000;
+}
+
+.camera-view {
+	flex: 1;
+	min-height: 0;
+	width: 100%;
+	object-fit: contain;
+}
+
+.camera-view.front {
+	transform: scaleX(-1);
+}
+
+.camera-bar {
+	display: grid;
+	grid-template-columns: 1fr auto 1fr;
+	align-items: center;
+	padding: 20px 24px 44px;
+}
+
+.camera-cancel {
+	justify-self: start;
+	border: 0;
+	background: none;
+	color: #fff;
+	font: inherit;
+	font-size: 17px;
+	cursor: pointer;
+}
+
+.camera-shutter {
+	width: 68px;
+	height: 68px;
+	border: 4px solid #000;
+	border-radius: 50%;
+	outline: 4px solid #fff;
+	background: #fff;
+	cursor: pointer;
+}
+
+.camera-shutter:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+
 .pg-phone.android .system-sheet {
 	border-radius: 28px 28px 0 0;
 	background: #2b2930;

@@ -1066,7 +1066,10 @@ fn plugin_api_compatibility(work: &Path) {
                 "network",
                 "events.gateway",
                 "ai",
-                "intents"
+                "intents",
+                "sensors.motion",
+                "camera",
+                "microphone"
             ]
         )
     );
@@ -1230,6 +1233,8 @@ fn plugin_api_compatibility(work: &Path) {
         ),
         "truefalse"
     );
+    motion_reaches_plugins_at_their_own_rate();
+    captures_reach_the_plugin_that_asked();
     assert_eq!(
         eval(
             "astral.api-supported",
@@ -3459,6 +3464,100 @@ fn wait_for(what: &str, ready: impl Fn() -> bool) {
         assert!(std::time::Instant::now() < deadline, "waited for {what}");
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
+}
+
+fn captures_reach_the_plugin_that_asked() {
+    use lua_host::capture::{Captured, MAX_BYTES};
+
+    let asked = support::recorder::<Value>();
+
+    for method in ["capturePhoto", "recordAudio", "stopRecording"] {
+        let record = asked.clone();
+        on(method, move |arguments| {
+            push(&record, arguments.clone());
+            json!(true)
+        });
+    }
+
+    assert_eq!(
+        eval(
+            "astral.api-supported",
+            "shots = {} photo_request = astral.camera.capture({ facing = 'front', max_size = 640 }, fn(photo, reason) shots[#shots + 1] = photo ? #photo.data .. photo.format .. photo.width .. 'x' .. photo.height : reason end) voice_request = astral.microphone.record({ seconds = 5 }, fn(clip, reason) shots[#shots + 1] = clip ? clip.format .. clip.duration_ms : reason end) return tostring(pcall(astral.camera.capture, { facing = 'side' }, fn() end)) .. tostring(pcall(astral.microphone.record, { seconds = 121 }, fn() end)) .. tostring(astral.microphone.stop(voice_request)) .. tostring(astral.microphone.stop(0))"
+        ),
+        "falsefalsetruefalse"
+    );
+    let calls = support::recorded(&asked);
+    let photo = calls[0][0].as_u64().expect("a photo request");
+    let voice = calls[1][0].as_u64().expect("a recording request");
+    assert_eq!(calls[0], json!([photo, true, 640]));
+    assert_eq!(calls[1], json!([voice, 5]));
+    assert_eq!(calls[2], json!([voice]));
+
+    let captured = |data, format, width, height, duration_ms| Captured {
+        data,
+        format,
+        width,
+        height,
+        duration_ms,
+    };
+    let oversized = vec![0; MAX_BYTES + 1];
+    astral_core::app::complete_capture(photo, Ok(captured(b"jpeg", "jpg", 640, 480, 0)));
+    astral_core::app::complete_capture(photo, Err("late"));
+    astral_core::app::complete_capture(voice, Ok(captured(&oversized, "m4a", 0, 0, 5000)));
+    assert_eq!(
+        eval("astral.api-supported", "return table.concat(shots, '|')"),
+        "4jpg640x480|the capture exceeds 4 MiB"
+    );
+}
+
+fn motion_reaches_plugins_at_their_own_rate() {
+    const READINGS: u32 = 60;
+    const GAP_MS: f64 = 1000.0 / 60.0;
+
+    let rates = support::recorder::<i64>();
+    let record = rates.clone();
+    on("setMotion", move |arguments| {
+        push(&record, arguments[0].as_i64().expect("a rate"));
+        json!(true)
+    });
+    assert_eq!(
+        eval(
+            "astral.api-supported",
+            "slow, fast = 0, 0 upright = nil slow_token = astral.motion.start(fn() slow = slow + 1 end, { rate = 10 }) fast_token = astral.motion.start(fn(sample) fast = fast + 1 upright = sample.pitch end, { rate = 60 }) return tostring(pcall(astral.motion.start, fn() end, { rate = 61 }))"
+        ),
+        "false"
+    );
+    assert_eq!(support::recorded(&rates), [10, 60]);
+
+    for index in 0..READINGS {
+        astral_core::app::motion_sample(lua_host::motion::Sample {
+            at_ms: 1000.0 + f64::from(index) * GAP_MS,
+            gravity: [0.0, -1.0, 0.0],
+            ..Default::default()
+        });
+        let wanted = (index + 1).to_string();
+        wait_for("a reading", || {
+            eval("astral.api-supported", "return tostring(fast)") == wanted
+        });
+    }
+
+    assert_eq!(
+        eval(
+            "astral.api-supported",
+            "return string.format('%d %.2f', slow, upright)"
+        ),
+        "10 1.57"
+    );
+    astral_core::app::emit_event("app.background");
+    astral_core::app::emit_event("app.foreground");
+    assert_eq!(
+        eval(
+            "astral.api-supported",
+            "return tostring(astral.motion.stop(fast_token)) .. tostring(astral.motion.stop(slow_token)) .. tostring(astral.motion.stop(slow_token))"
+        ),
+        "truetruefalse"
+    );
+    assert_eq!(support::recorded(&rates), [10, 60, 0, 60, 10, 0]);
 }
 
 fn shortcuts_open_the_search() {

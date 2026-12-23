@@ -13,6 +13,7 @@ import type { CrowdChoice } from './world-seed';
 import { type Cover, NotificationCenter, type PostedNotification } from './notification-center';
 import { displaySize, type Display, type ScreenShape } from './phone-size';
 import { addGeneratedImage } from './sim/icons';
+import { listenToMotion } from './sim/tilt';
 import { type PackageFiles, readDataPackage } from './sim/data-package';
 import type { Moment, PastScreen, WrittenScenario } from './journal';
 import type { PhonePlatform } from './session';
@@ -57,6 +58,8 @@ export type PhoneQuestion =
 	| { kind: 'text'; request: number; title: string; value: string; maximum: number }
 	| { kind: 'date'; request: number; spec: JsonObject }
 	| { kind: 'file'; request: number; extensions: string[] }
+	| { kind: 'camera'; request: number; front: boolean; maximum: number }
+	| { kind: 'recorder'; request: number; seconds: number }
 	| { kind: 'share'; text: string };
 
 type PushReply = { id?: string; running?: boolean; error?: string | null };
@@ -154,6 +157,7 @@ function screenOf({ width, height, top, bottom }: Display) {
 export class PhoneControl {
 	readonly phone = new SimulatedPhone();
 	#question = cell<PhoneQuestion | null>(null);
+	#stopRecording: ((request: number) => void) | null = null;
 	#notes = cell<PhoneLine[]>([]);
 	#unsupported = cell<string[]>([]);
 	#unusedPermissions = cell<string[]>([]);
@@ -833,6 +837,7 @@ export class PhoneControl {
 		const disk = this.#addon?.().disk;
 
 		if (disk) {
+			listenToMotion(0, () => undefined);
 			this.phone.stop();
 			await eraseDisk(disk);
 		}
@@ -985,8 +990,15 @@ export class PhoneControl {
 			return;
 		}
 
-		const kinds = { text: 'editText', date: 'pickDate', file: 'pickFile' } as const;
-		const empty: JsonObject = asked.kind === 'file' ? { error: 'cancelled' } : {};
+		const kinds = {
+			text: 'editText',
+			date: 'pickDate',
+			file: 'pickFile',
+			camera: 'capture',
+			recorder: 'capture',
+		} as const;
+		const empty: JsonObject =
+			asked.kind === 'text' || asked.kind === 'date' ? {} : { error: 'cancelled' };
 
 		void this.phone
 			.tool('phone_complete', {
@@ -995,6 +1007,22 @@ export class PhoneControl {
 				...(answer ?? empty),
 			})
 			.catch(() => undefined);
+	}
+
+	/**
+	 * Lets a plugin end the recording on screen.
+	 * @param stop Ends the recording with this request, or null once it is over.
+	 */
+	onStopRecording(stop: ((request: number) => void) | null) {
+		this.#stopRecording = stop;
+	}
+
+	private dropCapture(request: number) {
+		const asked = this.question;
+
+		if ((asked?.kind === 'camera' || asked?.kind === 'recorder') && asked.request === request) {
+			this.#question.set(null);
+		}
 	}
 
 	/**
@@ -1256,6 +1284,19 @@ export class PhoneControl {
 				break;
 			case 'stopAudio':
 				this.#audio?.pause();
+				break;
+			case 'motion':
+				listenToMotion(Number(effect.rate) || 0, (reading) => {
+					void this.phone
+						.tool('phone_complete', { kind: 'motion', ...reading })
+						.catch(() => listenToMotion(0, () => undefined));
+				});
+				break;
+			case 'stopRecording':
+				this.#stopRecording?.(Number(effect.request));
+				break;
+			case 'cancelCapture':
+				this.dropCapture(Number(effect.request));
 				break;
 			case 'speak':
 				speechSynthesis.speak(new SpeechSynthesisUtterance(text('text')));

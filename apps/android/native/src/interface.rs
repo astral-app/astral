@@ -1,9 +1,11 @@
+pub mod capture;
 pub mod composer;
 pub mod cutout_overlay;
 pub mod dialogs;
 pub mod documents;
 pub mod fps_overlay;
 pub mod media_editor;
+pub mod motion;
 pub mod navigation_back;
 pub mod picture_in_picture;
 pub mod plugin_sheet;

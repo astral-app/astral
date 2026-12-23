@@ -205,6 +205,24 @@ pub enum Request<'a> {
     SetIntents {
         intents: &'a str,
     },
+    SetMotion {
+        rate: i64,
+    },
+    CapturePhoto {
+        request: u64,
+        front: bool,
+        max_side: i64,
+    },
+    RecordAudio {
+        request: u64,
+        seconds: i64,
+    },
+    StopRecording {
+        request: u64,
+    },
+    CancelCapture {
+        request: u64,
+    },
     VisionText {
         request: u64,
         data: &'a [u8],

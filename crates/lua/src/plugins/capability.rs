@@ -38,6 +38,8 @@ macro_rules! capabilities {
                         | Self::GatewaySend
                         | Self::DiscordMessagesSend
                         | Self::WebInject
+                        | Self::Camera
+                        | Self::Microphone
                 )
             }
 
@@ -142,5 +144,8 @@ capabilities! {
     Secrets = "secrets", "ASTRAL_PERMISSION_SECRETS", "res://ic_mana_lock";
     Ai = "ai", "ASTRAL_PERMISSION_AI", "res://ic_mana_chat";
     Intents = "intents", "ASTRAL_PERMISSION_INTENTS", "res://ic_mana_touch";
+    SensorsMotion = "sensors.motion", "ASTRAL_PERMISSION_SENSORS_MOTION", "res://ic_mana_mobile_phone";
+    Camera = "camera", "ASTRAL_PERMISSION_CAMERA", "res://ic_mana_image";
+    Microphone = "microphone", "ASTRAL_PERMISSION_MICROPHONE", "res://ic_mana_bell";
     ShareReceive = "share.receive", "ASTRAL_PERMISSION_SHARE_RECEIVE", "res://ic_mana_share";
 }

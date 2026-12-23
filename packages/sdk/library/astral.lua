@@ -2080,6 +2080,59 @@ function astral.speech.available(language) end
 ---@param callback fun(result: astral.AiResult)
 ---@return integer request
 function astral.speech.transcribe(audio, options, callback) end
+astral.camera = {}
+---@class astral.CaptureOptions
+---@field facing? "back"|"front" the camera to start with, "back" when nil
+---@field max_size? integer the longest side in pixels, 64 to 4096, 2048 when nil
+---@class astral.Photo
+---@field data string a JPEG of at most 4 MiB
+---@field format "jpg"
+---@field width integer
+---@field height integer
+---Opens the system camera. The callback gets the photo, or nil and a reason: "cancelled", "busy" during a call or another capture, "denied" when Discord may not use the camera, or "unavailable". Needs `camera`; API 0.15.0.
+---@param options astral.CaptureOptions
+---@param callback fun(photo: astral.Photo?, reason: string?)
+---@return integer request
+function astral.camera.capture(options, callback) end
+astral.microphone = {}
+---@class astral.RecordOptions
+---@field seconds? integer the longest recording, 1 to 120, 30 when nil
+---@class astral.Recording
+---@field data string the audio, at most 4 MiB
+---@field format "m4a"|"webm" always "m4a" on real phones; "webm" in the studio in browsers that cannot record m4a
+---@field duration_ms integer
+---Records the microphone behind a system sheet that shows the time and a stop button. The callback gets the recording, or nil and a reason: "cancelled", "busy" during a call or another capture, "denied" when Discord may not use the microphone, or "unavailable". Needs `microphone`; API 0.15.0.
+---@param options astral.RecordOptions
+---@param callback fun(recording: astral.Recording?, reason: string?)
+---@return integer request
+function astral.microphone.record(options, callback) end
+---Ends a recording early and keeps what was recorded; false when it had already ended.
+---@param request integer
+---@return boolean
+function astral.microphone.stop(request) end
+astral.motion = {}
+---@class astral.Axes
+---@field x number to the right of the screen
+---@field y number towards the top of the screen
+---@field z number out of the screen
+---@class astral.MotionSample
+---@field at number when it was read, in ms; compare readings with each other, not with the clock
+---@field gravity astral.Axes in g; `{ x = 0, y = 0, z = -1 }` lying flat, face up
+---@field acceleration astral.Axes in g, without gravity
+---@field rotation astral.Axes in radians per second
+---@field pitch number in radians, how far the top edge is raised: 0 flat, π/2 upright
+---@field roll number in radians, how far the phone leans to its right
+---@class astral.MotionOptions
+---@field rate? integer 1 to 60 readings per second, 30 when nil
+---Calls `callback` with the phone's movement until `astral.motion.stop`. The sensors are off while Discord is in the background, and readings that arrive while the last one is being handled are dropped. At most 4 per plugin; phones without the sensors never call back. Needs `sensors.motion`; API 0.15.0.
+---@param callback fun(sample: astral.MotionSample)
+---@param options astral.MotionOptions?
+---@return integer token
+function astral.motion.start(callback, options) end
+---Stops one of this plugin's motion callbacks; false when it was not running.
+---@param token integer
+---@return boolean
+function astral.motion.stop(token) end
 astral.intents = {}
 ---@class astral.IntentCall
 ---@field id string the intent's id

@@ -129,6 +129,11 @@ entries! {
     ai_available => super::ai::available,
     intents_register => super::intents::register,
     intents_unregister => super::intents::unregister,
+    motion_start => super::motion::start,
+    motion_stop => super::motion::stop,
+    camera_capture => super::capture::photo,
+    microphone_record => super::capture::record,
+    microphone_stop => super::capture::stop_recording,
     ai_generate => super::ai::generate,
     vision_text => super::ai::vision_text,
     speech_available => super::ai::speech_available,
@@ -566,6 +571,19 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
         &[("available", ai_available), ("generate", ai_generate)],
     );
     group(lua, plugin, "vision", &[("text", vision_text)]);
+    group(
+        lua,
+        plugin,
+        "motion",
+        &[("start", motion_start), ("stop", motion_stop)],
+    );
+    group(lua, plugin, "camera", &[("capture", camera_capture)]);
+    group(
+        lua,
+        plugin,
+        "microphone",
+        &[("record", microphone_record), ("stop", microphone_stop)],
+    );
     group(
         lua,
         plugin,

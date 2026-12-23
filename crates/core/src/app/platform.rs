@@ -78,6 +78,11 @@ enum Method {
     AiGenerate,
     VisionText,
     SetIntents,
+    SetMotion,
+    CapturePhoto,
+    RecordAudio,
+    StopRecording,
+    CancelCapture,
     SpeechAvailability,
     SpeechTranscribe,
 }
@@ -104,6 +109,11 @@ impl Method {
             "aiGenerate" => Method::AiGenerate,
             "visionText" => Method::VisionText,
             "setIntents" => Method::SetIntents,
+            "setMotion" => Method::SetMotion,
+            "capturePhoto" => Method::CapturePhoto,
+            "recordAudio" => Method::RecordAudio,
+            "stopRecording" => Method::StopRecording,
+            "cancelCapture" => Method::CancelCapture,
             "speechAvailability" => Method::SpeechAvailability,
             "speechTranscribe" => Method::SpeechTranscribe,
             "playSound" => Method::PlaySound,
@@ -738,6 +748,27 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
         Method::Screen => value(json_reply(host::request(Request::Screen))),
         Method::AiAvailability => value(json_reply(host::request(Request::AiAvailability))),
         Method::VisionText => recognize_text(arguments),
+        Method::CapturePhoto => flag(&host::request(Request::CapturePhoto {
+            request: arguments.identifier(0),
+            front: arguments.flag(1),
+            max_side: arguments.number(2) as i64,
+        })),
+        Method::RecordAudio => flag(&host::request(Request::RecordAudio {
+            request: arguments.identifier(0),
+            seconds: arguments.number(1) as i64,
+        })),
+        Method::StopRecording => flag(&host::request(Request::StopRecording {
+            request: arguments.identifier(0),
+        })),
+        Method::CancelCapture => {
+            host::request(Request::CancelCapture {
+                request: arguments.identifier(0),
+            });
+            done()
+        }
+        Method::SetMotion => flag(&host::request(Request::SetMotion {
+            rate: arguments.at(0).as_i64().unwrap_or_default(),
+        })),
         Method::SetIntents => flag(&host::request(Request::SetIntents {
             intents: arguments.text(0),
         })),

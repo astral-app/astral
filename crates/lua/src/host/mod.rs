@@ -5,6 +5,7 @@ pub mod arrange;
 pub mod background_holds;
 pub mod boundary;
 pub mod bus;
+pub mod capture;
 pub mod client;
 pub mod conflicts;
 pub mod crypto;
@@ -23,6 +24,7 @@ pub mod inspector;
 pub mod install;
 pub mod intents;
 pub mod keys;
+pub mod motion;
 pub mod nodes;
 pub mod older;
 pub mod outgoing;
@@ -544,6 +546,7 @@ pub struct Plugin {
     pub sheets: BTreeMap<u64, c_int>,
     pub toasts: BTreeMap<u64, c_int>,
     pub file_picks: BTreeMap<u64, c_int>,
+    pub captures: BTreeMap<u64, c_int>,
     pub file_shares: BTreeMap<u64, c_int>,
     pub image_conversions: BTreeMap<u64, c_int>,
     pub event_callbacks: BTreeMap<u64, EventCallback>,
@@ -1345,6 +1348,11 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
         release_all(lua.as_mut(), [reference]);
     }
 
+    release_all(
+        lua.as_mut(),
+        capture::cancel_all(core::mem::take(&mut plugin_ref.captures)),
+    );
+
     crate::host::http::release_hooks(plugin);
     let plugin_ref = unsafe { &mut *plugin };
     release_all(
@@ -1432,6 +1440,7 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
     plugin_ref.node_patches.clear();
     taps::forget_plugin(plugin_ref.identifier());
     intents::forget_plugin(plugin_ref.identifier());
+    motion::forget_plugin(plugin_ref.identifier());
     conflicts::forget(plugin_ref.identifier());
     sync_patch_prefixes();
     let plugin_ref = unsafe { &mut *plugin };
@@ -3138,8 +3147,14 @@ pub fn emit_event(name: &str) {
     }
 
     match event {
-        Event::AppBackground => worker::set_paused(true),
-        Event::AppForeground => worker::set_paused(false),
+        Event::AppBackground => {
+            worker::set_paused(true);
+            motion::set_away(true);
+        }
+        Event::AppForeground => {
+            worker::set_paused(false);
+            motion::set_away(false);
+        }
         Event::AppMemoryWarning => collect_all_garbage(),
         _ => {}
     }

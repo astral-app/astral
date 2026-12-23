@@ -429,6 +429,23 @@ impl PhoneBridge {
                 weight,
             } => self.measure(text, size_permille, weight),
             Request::KeepAlive { on } => self.performed(json!({ "kind": "keepAlive", "on": on })),
+            Request::CapturePhoto {
+                request,
+                front,
+                max_side,
+            } => self.performed(json!({
+                "kind": "capturePhoto", "request": request, "front": front, "maximum": max_side,
+            })),
+            Request::RecordAudio { request, seconds } => self.performed(json!({
+                "kind": "recordAudio", "request": request, "seconds": seconds,
+            })),
+            Request::StopRecording { request } => {
+                self.performed(json!({ "kind": "stopRecording", "request": request }))
+            }
+            Request::CancelCapture { request } => {
+                self.performed(json!({ "kind": "cancelCapture", "request": request }))
+            }
+            Request::SetMotion { rate } => self.performed(json!({ "kind": "motion", "rate": rate })),
             Request::KeepAwake { on } => self.performed(json!({ "kind": "keepAwake", "on": on })),
             Request::PrivacyScreen { on } => {
                 self.performed(json!({ "kind": "privacyScreen", "on": on }))
