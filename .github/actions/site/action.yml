@@ -1,12 +1,15 @@
 name: Assemble the site
-description: Builds the GitHub Pages feeds (AltStore source, APT repo, marketplace catalog) and uploads them as the Pages artifact.
+description: Builds the GitHub Pages feeds (AltStore sources, APT repo, marketplace catalog) and uploads them as the Pages artifact.
 
 inputs:
   ipa:
-    description: A new sideload IPA to add to the AltStore source
+    description: A new sideload IPA to add to the AltStore sources
     default: ""
-  ipa-url:
-    description: Where the new IPA is downloaded from
+  slim-ipa:
+    description: The same release without the classic app
+    default: ""
+  ipa-folder:
+    description: The release folder both IPAs are downloaded from
     default: ""
   description:
     description: The new version's release notes
@@ -14,6 +17,11 @@ inputs:
   token:
     description: A token that can read the repository's releases
     required: true
+
+outputs:
+  listed-tags:
+    description: The releases the AltStore sources still offer, separated by spaces
+    value: ${{ steps.assemble.outputs.listed-tags }}
 
 runs:
   using: composite
@@ -30,11 +38,13 @@ runs:
       shell: bash
       run: git lfs pull
     - name: Assemble
+      id: assemble
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.token }}
         IPA: ${{ inputs.ipa }}
-        IPA_URL: ${{ inputs.ipa-url }}
+        SLIM_IPA: ${{ inputs.slim-ipa }}
+        IPA_FOLDER: ${{ inputs.ipa-folder }}
         DESCRIPTION: ${{ inputs.description }}
         SITE_URL: https://astral.llc
       run: |
@@ -45,28 +55,43 @@ runs:
         cp packages/assets/logo.svg site/favicon.svg
         cp -R docs/assets/screenshots site/screenshots
         cp packages/release/icon.png site/repo/CydiaIcon.png
-        curl --fail --silent --show-error --location -H "Cache-Control: no-cache" "$SITE_URL/app-repo.json?t=$(date +%s)" -o site/app-repo.json || rm -f site/app-repo.json
+        feeds="app-repo.json app-repo-slim.json app-repo-daily.json app-repo-daily-slim.json"
+        for feed in $feeds; do
+          curl --fail --silent --show-error --location --retry 3 -H "Cache-Control: no-cache" "$SITE_URL/$feed?t=$(date +%s)" -o "site/$feed" || rm -f "site/$feed"
+        done
         latest="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 20 --json tagName,isDraft \
           --jq '[.[] | select((.isDraft | not) and (.tagName | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")))][0].tagName // ""')"
         if [ -z "$IPA" ] && [ -n "$latest" ]; then
-          listed="$(jq -r '.apps[0].versions[0].downloadURL // ""' site/app-repo.json 2>/dev/null || true)"
-          case "$listed" in
-            */releases/download/"$latest"/*) ;;
-            *)
-              mkdir -p "$RUNNER_TEMP/latest-ipa"
-              if gh release download "$latest" --repo "$GITHUB_REPOSITORY" --pattern '*.ipa' --dir "$RUNNER_TEMP/latest-ipa" --clobber; then
-                IPA="$(ls "$RUNNER_TEMP"/latest-ipa/*.ipa | head -1)"
-                IPA_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$latest/$(basename "$IPA")"
-                DESCRIPTION="astral ${latest#v}"
-              fi
-              ;;
-          esac
+          behind=""
+          for feed in $feeds; do
+            listed="$(jq -r '.apps[0].versions[0].downloadURL // ""' "site/$feed" 2>/dev/null || true)"
+            case "$feed:$listed" in
+              *:) behind=yes ;;
+              app-repo-daily*) ;;
+              *:*/releases/download/"$latest"/*) ;;
+              *) behind=yes ;;
+            esac
+          done
+          if [ -n "$behind" ]; then
+            mkdir -p "$RUNNER_TEMP/latest-ipa"
+            full="astral-${latest#v}.ipa"
+            slim="astral-${latest#v}-slim.ipa"
+            if gh release download "$latest" --repo "$GITHUB_REPOSITORY" --pattern "$full" --pattern "$slim" --dir "$RUNNER_TEMP/latest-ipa" --clobber &&
+              [ -f "$RUNNER_TEMP/latest-ipa/$full" ] && [ -f "$RUNNER_TEMP/latest-ipa/$slim" ]; then
+              IPA="$RUNNER_TEMP/latest-ipa/$full"
+              SLIM_IPA="$RUNNER_TEMP/latest-ipa/$slim"
+              IPA_FOLDER="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$latest"
+              DESCRIPTION="astral ${latest#v}"
+            fi
+          fi
         fi
         if [ -n "$IPA" ]; then
-          astral feed app-source --source site/app-repo.json --template packages/release/app-repo.toml --ipa "$IPA" --url "$IPA_URL" --date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --description "$DESCRIPTION"
+          astral feed app-sources --site site --template packages/release/app-repo.toml --ipa "$IPA" --slim "$SLIM_IPA" --url "$IPA_FOLDER" --date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --description "$DESCRIPTION"
         else
-          astral feed app-source --source site/app-repo.json --template packages/release/app-repo.toml
+          astral feed app-sources --site site --template packages/release/app-repo.toml
         fi
+        listed_tags="$(jq -r '.apps[0].versions[].downloadURL | split("/")[-2]' site/app-repo*.json | sort -u | tr '\n' ' ')"
+        echo "listed-tags=$listed_tags" >> "$GITHUB_OUTPUT"
         jq -n --arg version "${latest#v}" '{version: $version}' > site/release.json
         if [ -n "$latest" ]; then
           gh release download "$latest" --repo "$GITHUB_REPOSITORY" --pattern '*.deb' --dir site/repo/debs --clobber || true

@@ -1,7 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+use serde::Deserialize;
 use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
 
 use crate::flags::Flags;
 use crate::ipa_archive::{Ipa, text};
@@ -9,9 +11,46 @@ use crate::macho;
 
 const FIRST_PHOENIX_MAJOR: u64 = 357;
 const PRIVACY_SUFFIX: &str = "UsageDescription";
-const USAGE: &str = "usage: astral feed app-source --source <app-repo.json> [--template <app-repo.toml>] [--ipa <astral.ipa> --url <download URL> [--date <ISO date>] [--description <text>]]";
+const KEPT_VERSIONS: usize = 5;
+const DAY_LENGTH: usize = "2026-12-23".len();
+const USAGE: &str = "usage: astral feed app-sources --template <app-repo.toml> --site <directory> [--ipa <astral.ipa> --slim <astral-slim.ipa> --url <release download folder> [--date <ISO date>] [--description <text>]]";
 const SOURCE_OWN_KEYS: [&str; 2] = ["apps", "news"];
 const APP_OWN_KEYS: [&str; 2] = ["versions", "appPermissions"];
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Track {
+    Every,
+    Daily,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Feed {
+    file: String,
+    track: Track,
+    slim: bool,
+    name: String,
+    identifier: String,
+    subtitle: String,
+}
+
+struct Template {
+    shared: Value,
+    feeds: Vec<Feed>,
+}
+
+struct Release {
+    full: Build,
+    slim: Build,
+    date: String,
+    description: String,
+}
+
+struct Build {
+    facts: IpaFacts,
+    url: String,
+}
 
 #[derive(Debug, PartialEq)]
 pub struct IpaFacts {
@@ -19,8 +58,15 @@ pub struct IpaFacts {
     pub build: String,
     pub minimum_os: String,
     pub size: u64,
+    pub sha256: String,
     pub entitlements: BTreeSet<String>,
     pub privacy: BTreeMap<String, String>,
+}
+
+fn file_sha256(path: &Path) -> Result<String, String> {
+    let bytes = std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
+
+    Ok(crate::hex::lower(&Sha256::digest(bytes)))
 }
 
 pub fn ipa_facts(path: &Path) -> Result<IpaFacts, String> {
@@ -46,6 +92,7 @@ pub fn ipa_facts(path: &Path) -> Result<IpaFacts, String> {
         build: text(&info, "CFBundleVersion"),
         minimum_os: text(&info, "MinimumOSVersion"),
         size,
+        sha256: file_sha256(path)?,
         entitlements,
         privacy,
     })
@@ -81,13 +128,37 @@ fn ships_phoenix(version: &str) -> bool {
         .is_some_and(|major| major >= FIRST_PHOENIX_MAJOR)
 }
 
+fn day(date: &str) -> &str {
+    date.get(..DAY_LENGTH).unwrap_or(date)
+}
+
+fn waits_for_tomorrow(track: Track, listed: &[Value], date: &str) -> bool {
+    track == Track::Daily
+        && listed
+            .first()
+            .and_then(|newest| newest["date"].as_str())
+            .is_some_and(|listed| day(listed) == day(date))
+}
+
+fn kept_versions(app: &Map<String, Value>, url: &str) -> Vec<Value> {
+    app.get("versions")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|entry| entry["downloadURL"] != url)
+        .filter(|entry| entry["version"].as_str().is_some_and(ships_phoenix))
+        .cloned()
+        .collect()
+}
+
 pub fn add_version(
     source: &mut Value,
+    track: Track,
     facts: &IpaFacts,
     url: &str,
     date: &str,
     description: &str,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     if !ships_phoenix(&facts.version) {
         return Err(format!(
             "Discord {} does not ship Phoenix; astral needs {FIRST_PHOENIX_MAJOR} or newer",
@@ -101,11 +172,18 @@ pub fn add_version(
         .and_then(|apps| apps.first_mut())
         .and_then(Value::as_object_mut)
         .ok_or("the source has no apps")?;
+    let mut versions = kept_versions(app, url);
+
+    if waits_for_tomorrow(track, &versions, date) {
+        return Ok(false);
+    }
+
     let mut entry = Map::new();
     entry.insert("version".into(), json!(facts.version));
     entry.insert("buildVersion".into(), json!(facts.build));
     entry.insert("date".into(), json!(date));
     entry.insert("size".into(), json!(facts.size));
+    entry.insert("sha256".into(), json!(facts.sha256));
     entry.insert("downloadURL".into(), json!(url));
     entry.insert("localizedDescription".into(), json!(description));
 
@@ -115,9 +193,11 @@ pub fn add_version(
 
     let permissions = merged_permissions(app.get("appPermissions"), facts);
     app.insert("appPermissions".into(), permissions);
-    app.insert("versions".into(), json!([Value::Object(entry)]));
+    versions.insert(0, Value::Object(entry));
+    versions.truncate(KEPT_VERSIONS);
+    app.insert("versions".into(), Value::Array(versions));
 
-    Ok(())
+    Ok(true)
 }
 
 pub fn sync_metadata(source: &mut Value, template: &Value) -> Result<(), String> {
@@ -163,11 +243,88 @@ fn read_json(path: &str) -> Result<Value, String> {
     serde_json::from_str(&text).map_err(|error| format!("{path}: {error}"))
 }
 
-fn read_template(path: &str) -> Result<Value, String> {
+fn read_template(path: &str) -> Result<Template, String> {
     let text = std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
-    let table: toml::Table = toml::from_str(&text).map_err(|error| format!("{path}: {error}"))?;
+    let mut table: toml::Table =
+        toml::from_str(&text).map_err(|error| format!("{path}: {error}"))?;
+    let feeds = table
+        .remove("feeds")
+        .ok_or_else(|| format!("{path}: no feeds"))?
+        .try_into()
+        .map_err(|error| format!("{path}: {error}"))?;
+    let shared = serde_json::to_value(table).map_err(|error| format!("{path}: {error}"))?;
 
-    serde_json::to_value(table).map_err(|error| format!("{path}: {error}"))
+    Ok(Template { shared, feeds })
+}
+
+fn feed_metadata(shared: &Value, feed: &Feed) -> Value {
+    let mut metadata = shared.clone();
+    metadata["name"] = json!(feed.name);
+    metadata["identifier"] = json!(feed.identifier);
+    metadata["subtitle"] = json!(feed.subtitle);
+
+    metadata
+}
+
+fn write_feed(
+    site: &Path,
+    shared: &Value,
+    feed: &Feed,
+    release: Option<&Release>,
+) -> Result<(), String> {
+    let path = site.join(&feed.file);
+    let name = path.display().to_string();
+    let metadata = feed_metadata(shared, feed);
+
+    let mut source = if path.exists() {
+        read_json(&name)?
+    } else {
+        metadata.clone()
+    };
+
+    sync_metadata(&mut source, &metadata)?;
+
+    if let Some(release) = release {
+        let build = if feed.slim {
+            &release.slim
+        } else {
+            &release.full
+        };
+
+        let added = add_version(
+            &mut source,
+            feed.track,
+            &build.facts,
+            &build.url,
+            &release.date,
+            &release.description,
+        )?;
+
+        let verb = if added {
+            "added"
+        } else {
+            "one build a day, skipped"
+        };
+
+        println!("{name}: {verb} {}", build.facts.version);
+    }
+
+    let rendered = serde_json::to_string_pretty(&source).map_err(|error| error.to_string())?;
+
+    std::fs::write(&path, rendered + "\n").map_err(|error| format!("{name}: {error}"))
+}
+
+fn read_build(ipa: &str, folder: &str) -> Result<Build, String> {
+    let path = Path::new(ipa);
+    let file = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or_else(|| format!("{ipa}: not a file"))?;
+
+    Ok(Build {
+        facts: ipa_facts(path)?,
+        url: format!("{}/{file}", folder.trim_end_matches('/')),
+    })
 }
 
 pub fn run(arguments: &[String]) -> Result<(), String> {
@@ -175,56 +332,46 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         return Err(USAGE.into());
     };
 
-    if command != "app-source" {
+    if command != "app-sources" {
         return Err(USAGE.into());
     }
 
-    let flags = Flags::new("feed app-source")
-        .string("source", "")
+    let flags = Flags::new("feed app-sources")
+        .string("site", "")
         .string("template", "")
         .string("ipa", "")
+        .string("slim", "")
         .string("url", "")
         .string("date", "")
         .string("description", "")
         .parse(rest)?;
-    let (source_path, template, ipa, url) = (
-        flags.get("source"),
-        flags.get("template"),
-        flags.get("ipa"),
-        flags.get("url"),
-    );
+    let (site, template) = (flags.get("site"), flags.get("template"));
+    let build = ["ipa", "slim", "url"].map(|name| flags.get(name));
+    let given = build.iter().filter(|value| !value.is_empty()).count();
 
-    if source_path.is_empty()
-        || (template.is_empty() && ipa.is_empty())
-        || ipa.is_empty() != url.is_empty()
-    {
+    if site.is_empty() || template.is_empty() || ![0, build.len()].contains(&given) {
         return Err(USAGE.into());
     }
 
-    let template = (!template.is_empty())
-        .then(|| read_template(&template).map(|value| (template, value)))
-        .transpose()?;
+    let template = read_template(&template)?;
 
-    let mut source = match (&template, Path::new(&source_path).exists()) {
-        (Some((_, value)), false) => value.clone(),
-        _ => read_json(&source_path)?,
+    let release = if given == 0 {
+        None
+    } else {
+        let [ipa, slim, url] = &build;
+
+        Some(Release {
+            full: read_build(ipa, url)?,
+            slim: read_build(slim, url)?,
+            date: flags.get("date"),
+            description: flags.get("description"),
+        })
     };
 
-    if let Some((template, value)) = &template {
-        sync_metadata(&mut source, value)?;
-        println!("synced metadata from {template} into {source_path}");
-    }
-
-    if !ipa.is_empty() {
-        let (date, description) = (flags.get("date"), flags.get("description"));
-        let facts = ipa_facts(Path::new(&ipa))?;
-        add_version(&mut source, &facts, &url, &date, &description)?;
-        println!("added {} ({}) to {source_path}", facts.version, facts.build);
-    }
-
-    let rendered = serde_json::to_string_pretty(&source).map_err(|error| error.to_string())?;
-
-    std::fs::write(&source_path, rendered + "\n").map_err(|error| format!("{source_path}: {error}"))
+    template
+        .feeds
+        .iter()
+        .try_for_each(|feed| write_feed(Path::new(&site), &template.shared, feed, release.as_ref()))
 }
 
 #[cfg(test)]
