@@ -247,6 +247,26 @@ fn codes(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     Ok(vec![step, Value::Str(text), Value::Int(0)])
 }
 
+fn to16(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    let text = check_bytes(&arguments, 0, "to16")?;
+    let units: Vec<u8> = String::from_utf8_lossy(&text)
+        .encode_utf16()
+        .flat_map(u16::to_ne_bytes)
+        .collect();
+    Ok(vec![Value::bytes(&units)])
+}
+
+fn from16(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    let bytes = check_bytes(&arguments, 0, "from16")?;
+    let units: Vec<u16> = bytes
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| u16::from_ne_bytes(*pair))
+        .collect();
+    Ok(vec![Value::str(&String::from_utf16_lossy(&units))])
+}
+
 pub fn install(vm: &mut Vm) {
     let library = vm.new_table();
     {
@@ -256,6 +276,8 @@ pub fn install(vm: &mut Vm) {
         table.set_str("codepoint", Value::native("codepoint", codepoint));
         table.set_str("offset", Value::native("offset", offset));
         table.set_str("codes", Value::native("codes", codes));
+        table.set_str("to16", Value::native("to16", to16));
+        table.set_str("from16", Value::native("from16", from16));
         table.set_str("charpattern", Value::bytes(CHAR_PATTERN));
     }
     vm.set_global("utf8", Value::Table(library));

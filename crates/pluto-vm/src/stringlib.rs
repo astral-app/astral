@@ -6,7 +6,7 @@ use crate::pattern::{Capture, Matcher, has_specials};
 use crate::value::{FALLBACK, Value, format_float, format_g, number_text, quote};
 use crate::vm::{Error, Vm};
 
-fn start_index(position: i64, length: usize) -> usize {
+pub(crate) fn start_index(position: i64, length: usize) -> usize {
     let length = length as i64;
     if position > 0 {
         position as usize
@@ -180,7 +180,7 @@ fn map_bytes(name: &'static str, operation: fn(&[u8]) -> Vec<u8>) -> Value {
     })
 }
 
-fn find_plain(haystack: &[u8], needle: &[u8], from: usize) -> Option<usize> {
+pub(crate) fn find_plain(haystack: &[u8], needle: &[u8], from: usize) -> Option<usize> {
     if needle.is_empty() {
         return Some(from);
     }
@@ -197,7 +197,7 @@ fn capture_value(source: &[u8], capture: Capture) -> Value {
     }
 }
 
-fn find_or_match(arguments: &[Value], find: bool) -> Result<Vec<Value>, Error> {
+pub(crate) fn find_or_match(arguments: &[Value], find: bool) -> Result<Vec<Value>, Error> {
     let name = if find { "find" } else { "match" };
     let source = check_bytes(arguments, 0, name)?;
     let pattern = check_bytes(arguments, 1, name)?;
@@ -758,7 +758,11 @@ fn format(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
             b'q' => {
                 let value = &arguments[next];
                 match value.kind() {
-                    Kind::Str(text) => quote(&text),
+                    Kind::Str(text) => {
+                        out.extend(quote(&text));
+                        next += 1;
+                        continue;
+                    }
                     Kind::Int(int) if int == i64::MIN => "0x8000000000000000".to_owned(),
                     Kind::Int(int) => int.to_string(),
                     Kind::Float(float) => {
@@ -781,16 +785,14 @@ fn format(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
             b's' => {
                 let value = vm.tostring(&arguments[next])?;
                 let bytes = value.as_bytes().unwrap_or_else(|| Str::from(&b""[..]));
-                let mut text = String::from_utf8_lossy(&bytes).into_owned();
-                if let Some(precision) = spec.precision {
-                    text =
-                        String::from_utf8_lossy(&bytes[..precision.min(bytes.len())]).into_owned();
-                } else if spec.width.is_none() {
-                    out.extend_from_slice(&bytes);
-                    next += 1;
-                    continue;
-                }
-                pad(text, &spec, false)
+                let shown = &bytes[..spec.precision.unwrap_or(bytes.len()).min(bytes.len())];
+                let padding = spec.width.unwrap_or(0).saturating_sub(shown.len());
+                let before = if spec.flags.contains('-') { 0 } else { padding };
+                out.resize(out.len() + before, b' ');
+                out.extend_from_slice(shown);
+                out.resize(out.len() + padding - before, b' ');
+                next += 1;
+                continue;
             }
             other => {
                 return Err(Error::message(format!(
@@ -876,7 +878,11 @@ pub fn install(vm: &mut Vm) {
 
     {
         let mut table = library.borrow_mut();
-        for (name, value) in entries.into_iter().chain(crate::packlib::entries()) {
+        for (name, value) in entries
+            .into_iter()
+            .chain(crate::packlib::entries())
+            .chain(crate::stringextra::entries())
+        {
             table.set_str(name, value);
         }
     }

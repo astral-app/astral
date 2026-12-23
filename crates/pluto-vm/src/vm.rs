@@ -427,6 +427,24 @@ pub struct Vm {
     hook_countdown: u32,
     hook_line: Option<(usize, i32)>,
     in_hook: bool,
+    pub(crate) warnings: Option<Vec<u8>>,
+    pub(crate) called_once: Vec<(CallSite, Value)>,
+}
+
+#[derive(Clone)]
+pub(crate) struct CallSite {
+    proto: Option<Rc<Proto>>,
+    pc: usize,
+}
+
+impl PartialEq for CallSite {
+    fn eq(&self, other: &CallSite) -> bool {
+        self.pc == other.pc
+            && match (&self.proto, &other.proto) {
+                (Some(left), Some(right)) => Rc::ptr_eq(left, right),
+                (left, right) => left.is_none() && right.is_none(),
+            }
+    }
 }
 
 pub type HookFn = dyn Fn(&mut Vm, HookEvent) -> Result<(), Error>;
@@ -447,27 +465,40 @@ pub struct FrameInfo {
     pub source: Str,
     pub current_line: i32,
     pub line_defined: i32,
+    pub last_line_defined: i32,
     pub is_main: bool,
     pub params: usize,
     pub upvalues: usize,
     pub is_vararg: bool,
 }
 
+const CHUNK_NAME_LENGTH: usize = 59;
+const CHUNK_TEXT_LENGTH: usize = 45;
+const ELLIPSIS: &str = "...";
+
+/// The short name of a chunk that errors and debug records show.
 pub fn chunk_id(source: &[u8]) -> String {
-    let text = String::from_utf8_lossy(source);
-
-    if let Some(rest) = text.strip_prefix('=').or_else(|| text.strip_prefix('@')) {
-        return rest.to_owned();
-    }
-
-    let first_line = text.lines().next().unwrap_or("");
-    let truncated = first_line.len() < text.len() || first_line.len() > 45;
-    let shown: String = first_line.chars().take(45).collect();
-
-    if truncated {
-        format!("[string \"{shown}...\"]")
-    } else {
-        format!("[string \"{shown}\"]")
+    match source {
+        [b'=', name @ ..] => {
+            String::from_utf8_lossy(&name[..name.len().min(CHUNK_NAME_LENGTH)]).into_owned()
+        }
+        [b'@', path @ ..] if path.len() <= CHUNK_NAME_LENGTH => {
+            String::from_utf8_lossy(path).into_owned()
+        }
+        [b'@', path @ ..] => {
+            let end = &path[path.len() + ELLIPSIS.len() - CHUNK_NAME_LENGTH..];
+            format!("{ELLIPSIS}{}", String::from_utf8_lossy(end))
+        }
+        _ => {
+            let line = source
+                .split(|byte| *byte == b'\n')
+                .next()
+                .unwrap_or_default();
+            let whole = line.len() == source.len() && line.len() < CHUNK_TEXT_LENGTH;
+            let shown = String::from_utf8_lossy(&line[..line.len().min(CHUNK_TEXT_LENGTH)]);
+            let tail = if whole { "" } else { ELLIPSIS };
+            format!("[string \"{shown}{tail}\"]")
+        }
     }
 }
 
@@ -532,6 +563,8 @@ impl Vm {
             hook_countdown: 0,
             hook_line: None,
             in_hook: false,
+            warnings: None,
+            called_once: Vec::new(),
         }
     }
 
@@ -1731,6 +1764,14 @@ impl Vm {
         Ok(())
     }
 
+    pub(crate) fn call_site(&self) -> CallSite {
+        let frame = self.frames.last();
+        CallSite {
+            proto: frame.map(|frame| frame.closure.proto.clone()),
+            pc: frame.map_or(0, |frame| frame.pc),
+        }
+    }
+
     pub fn frame_count(&self) -> usize {
         self.frames.len()
     }
@@ -1743,6 +1784,7 @@ impl Vm {
             source: proto.source.clone(),
             current_line: proto.line(frame.pc.saturating_sub(1)).unwrap_or(-1),
             line_defined: proto.line_defined,
+            last_line_defined: proto.last_line_defined,
             is_main: proto.line_defined == 0,
             params: proto.params,
             upvalues: frame.closure.upvalues.len(),

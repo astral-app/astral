@@ -62,3 +62,45 @@ fn runs_loops_whose_count_passes_the_inline_range() {
     );
     assert_eq!(output, "4\t5\n");
 }
+
+#[test]
+fn reordering_keeps_the_order_of_the_keys() {
+    let source = br#"
+        local list = { [2] = "a", [30] = "b", [400] = "c", name = "kept" }
+        table.reorder(list)
+        print(list[1], list[2], list[3], list[30], list.name, #table.reordered({ [5] = 1, [9] = 2 }))
+    "#;
+    assert_eq!(
+        astral_pluto_vm::run_to_string(source, "=reorder"),
+        "a\tb\tc\tnil\tkept\t2\n"
+    );
+}
+
+#[test]
+fn debug_records_name_the_calling_function() {
+    let printed = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let sink = printed.clone();
+    let mut vm = astral_pluto_vm::Vm::new();
+    vm.output = Box::new(move |bytes| sink.borrow_mut().extend_from_slice(bytes));
+    let library = vm.debug_library();
+    vm.set_global("debug", astral_pluto_vm::Value::Table(library));
+    let source = br#"
+local function inner(a, b)
+    local info = debug.getinfo(1)
+    print(info.short_src, info.what, info.currentline, info.linedefined, info.lastlinedefined, info.nparams)
+    print(debug.traceback("here"))
+end
+inner()
+print(debug.getinfo(print).what, debug.getinfo(1, "l").currentline, debug.getinfo(50), pcall(debug.getinfo, 1, "x"))
+"#;
+    assert!(vm.run(source, "@debug.lua").is_ok());
+    let printed = String::from_utf8(printed.borrow().clone()).expect("text");
+    assert_eq!(
+        printed,
+        "debug.lua\tLua\t3\t2\t6\t2\n\
+         here\nstack traceback:\n\
+         \tdebug.lua:5: in function <debug.lua:2>\n\
+         \tdebug.lua:7: in main chunk\n\
+         C\t8\tnil\tfalse\tbad argument #2 to 'getinfo' (invalid option)\n"
+    );
+}

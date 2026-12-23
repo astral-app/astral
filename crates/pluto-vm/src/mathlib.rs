@@ -57,6 +57,57 @@ fn extreme(name: &'static str, pick_greater: bool) -> Value {
     })
 }
 
+fn bits(name: &'static str, operation: fn(i64) -> u32) -> Value {
+    Value::native(name, move |_, arguments| {
+        let value = check_integer(&arguments, 0, name)?;
+        Ok(vec![Value::Int(i64::from(operation(value)))])
+    })
+}
+
+fn divide(name: &'static str, operation: fn(i64, i64) -> i64) -> Value {
+    Value::native(name, move |_, arguments| {
+        let left = check_integer(&arguments, 0, name)?;
+        let right = check_integer(&arguments, 1, name)?;
+        Ok(vec![Value::Int(operation(left, right))])
+    })
+}
+
+const EXPONENT_BIAS: i64 = 1022;
+const EXPONENT_MASK: u64 = 0x7ff;
+const MANTISSA_BITS: u32 = 52;
+const SUBNORMAL_SHIFT: i64 = 64;
+const LARGEST_STEP: i64 = 1000;
+
+fn frexp(value: f64) -> (f64, i64) {
+    if value == 0.0 || !value.is_finite() {
+        return (value, 0);
+    }
+
+    let exponent = (value.to_bits() >> MANTISSA_BITS) & EXPONENT_MASK;
+
+    if exponent == 0 {
+        let (fraction, exponent) = frexp(value * 2f64.powi(SUBNORMAL_SHIFT as i32));
+        return (fraction, exponent - SUBNORMAL_SHIFT);
+    }
+
+    let cleared = value.to_bits() & !(EXPONENT_MASK << MANTISSA_BITS);
+    let fraction = f64::from_bits(cleared | (EXPONENT_BIAS as u64) << MANTISSA_BITS);
+    (fraction, exponent as i64 - EXPONENT_BIAS)
+}
+
+fn ldexp(fraction: f64, exponent: i64) -> f64 {
+    let mut value = fraction;
+    let mut left = exponent.clamp(-3 * LARGEST_STEP, 3 * LARGEST_STEP);
+
+    while left != 0 {
+        let step = left.clamp(-LARGEST_STEP, LARGEST_STEP);
+        value *= 2f64.powi(step as i32);
+        left -= step;
+    }
+
+    value
+}
+
 struct Xoshiro {
     state: [Cell<u64>; 4],
 }
@@ -143,6 +194,69 @@ pub fn install(vm: &mut Vm) {
         ("ceil", rounding("ceil", f64::ceil)),
         ("max", extreme("max", true)),
         ("min", extreme("min", false)),
+        ("round", rounding("round", f64::round)),
+        ("trunc", rounding("trunc", f64::trunc)),
+        ("cbrt", unary("cbrt", f64::cbrt)),
+        ("deg", unary("deg", |x| x * (180.0 / std::f64::consts::PI))),
+        ("rad", unary("rad", |x| x * (std::f64::consts::PI / 180.0))),
+        ("inf", Value::Float(f64::INFINITY)),
+        ("clz", bits("clz", i64::leading_zeros)),
+        ("ctz", bits("ctz", i64::trailing_zeros)),
+        ("popcnt", bits("popcnt", i64::count_ones)),
+        (
+            "sdiv",
+            divide("sdiv", |a, b| {
+                a.checked_div(b).unwrap_or(if b == 0 { 0 } else { a })
+            }),
+        ),
+        (
+            "smod",
+            divide("smod", |a, b| {
+                a.checked_rem(b).unwrap_or(if b == 0 { a } else { 0 })
+            }),
+        ),
+        (
+            "udiv",
+            divide("udiv", |a, b| {
+                (a as u64).checked_div(b as u64).unwrap_or(0) as i64
+            }),
+        ),
+        (
+            "umod",
+            divide("umod", |a, b| {
+                (a as u64).checked_rem(b as u64).unwrap_or(a as u64) as i64
+            }),
+        ),
+        (
+            "hypot",
+            Value::native("hypot", |_, arguments| {
+                let x = float_of(&arguments, 0, "hypot")?;
+                let y = float_of(&arguments, 1, "hypot")?;
+                Ok(vec![Value::Float(x.hypot(y))])
+            }),
+        ),
+        (
+            "isnan",
+            Value::native("isnan", |_, arguments| {
+                let value = argument(&arguments, 0).float();
+                Ok(vec![Value::Bool(value.is_some_and(f64::is_nan))])
+            }),
+        ),
+        (
+            "frexp",
+            Value::native("frexp", |_, arguments| {
+                let (fraction, exponent) = frexp(float_of(&arguments, 0, "frexp")?);
+                Ok(vec![Value::Float(fraction), Value::Int(exponent)])
+            }),
+        ),
+        (
+            "ldexp",
+            Value::native("ldexp", |_, arguments| {
+                let fraction = float_of(&arguments, 0, "ldexp")?;
+                let exponent = check_integer(&arguments, 1, "ldexp")?;
+                Ok(vec![Value::Float(ldexp(fraction, exponent))])
+            }),
+        ),
         (
             "abs",
             Value::native("abs", |_, arguments| {
@@ -314,6 +428,11 @@ pub fn install(vm: &mut Vm) {
             }
             table.set_str(name, value);
         }
+    }
+
+    for (alias, name) in [("atan2", "atan"), ("rand", "random")] {
+        let function = library.borrow().get_str(name);
+        library.borrow_mut().set_str(alias, function);
     }
 
     let _ = floor_mod_float;
