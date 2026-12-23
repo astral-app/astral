@@ -333,7 +333,7 @@ jobs:
       - parallel:
           - uses: ./.github/actions/apt
             with:
-              packages: clang libclang-rt-dev libsqlite3-dev libssl-dev fonts-dejavu-core
+              packages: clang libclang-rt-dev libsqlite3-dev libssl-dev fonts-dejavu-core mesa-vulkan-drivers
 
           - name: Install Rust tools
             run: |
@@ -437,7 +437,7 @@ jobs:
 
       - uses: ./.github/actions/apt
         with:
-          packages: clang libsqlite3-dev libssl-dev fonts-dejavu-core
+          packages: clang libsqlite3-dev libssl-dev fonts-dejavu-core mesa-vulkan-drivers
 
       - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c
         if: matrix.shard != 'parity'
