@@ -57,6 +57,7 @@ mod lua_syntax;
 mod macho_strip;
 mod macho_weaken;
 mod mcp;
+mod mcp_sim;
 mod modern_apis;
 mod native_insert;
 mod objc_boxing;

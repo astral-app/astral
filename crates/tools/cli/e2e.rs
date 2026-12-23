@@ -495,10 +495,13 @@ fn play_into(
     let scenario = read_scenario(file)?;
     let _phone = (device == Device::Studio)
         .then(|| {
-            RunningPhone::start(&Look {
-                scene: scenario.scene.clone(),
-                ..look.clone()
-            })
+            RunningPhone::start(
+                &Look {
+                    scene: scenario.scene.clone(),
+                    ..look.clone()
+                },
+                &[],
+            )
         })
         .transpose()?;
     let opens_first = scenario

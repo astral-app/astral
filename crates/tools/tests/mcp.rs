@@ -18,7 +18,21 @@ fn lists_the_headless_tools() {
         .filter_map(|tool| tool["name"].as_str())
         .collect();
 
-    for name in ["test_plugin", "render", "stand_in"] {
+    for name in [
+        "test_plugin",
+        "render",
+        "stand_in",
+        "sim_start",
+        "sim_open",
+        "sim_tap",
+        "sim_type",
+        "sim_back",
+        "sim_read",
+        "sim_history",
+        "sim_rewind",
+        "sim_compare",
+        "sim_stop",
+    ] {
         assert!(names.contains(&name), "{name}");
     }
 }

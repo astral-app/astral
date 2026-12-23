@@ -41,6 +41,7 @@ pub use input::Input;
 pub use journal::Journal;
 pub use library::Library;
 pub use plugin_test::{ObservedCall, write_plugin_test};
+pub use rest::uncover;
 pub use routes::{ANDROID_CAPTURE, Motion, SCREENS, Screen, Touch};
 pub use scenario::write_scenario;
 pub use session::{Phone, Pressed, Pumped, Start};

@@ -10,7 +10,7 @@ use serde_json::{Map, Value, json};
 use crate::dev::STUDIO_PORT;
 use crate::dev_bridge::{self, Request};
 use crate::flags::Flags;
-use crate::{files, repo, studio};
+use crate::{files, repo, studio, studio_hand};
 
 const IDLE: Duration = Duration::from_millis(4);
 const BOOT_LIMIT: Duration = Duration::from_secs(60);
@@ -18,6 +18,8 @@ const BOOT_POLL: Duration = Duration::from_millis(50);
 const CAPTURES: &str = "apps/web/public/screens";
 const DEVELOPER_MODE: &str = "[astral]\ndeveloper-mode = true\n";
 const OK: &str = "200 OK";
+const HAND: &str = "/studio/hand/";
+const ATTACHED: &str = "attached";
 
 pub fn now_ms() -> f64 {
     std::time::UNIX_EPOCH
@@ -140,7 +142,16 @@ fn query_of(path: &str) -> (&str, Map<String, Value>) {
 fn answer(simulator: &mut Simulator, request: &Request) -> (String, Value) {
     let (route, query) = query_of(&request.path);
     let body = String::from_utf8_lossy(&request.body);
+    let number = |name: &str| query.get(name)?.as_str()?.parse().ok();
     let outcome = match (request.method.as_str(), route) {
+        ("POST", _) if route.starts_with(HAND) => {
+            studio_hand::answer(simulator, &route[HAND.len()..], &body)
+        }
+        ("GET", "/studio/history") => studio_hand::recall(
+            simulator,
+            number("moment"),
+            number("after").unwrap_or_default(),
+        ),
         ("POST", "/studio/open") => simulator.go_to(&body).map(|()| simulator.facts()),
         ("POST", "/studio/act") => serde_json::from_str(&body)
             .map_err(|error| error.to_string())
@@ -226,6 +237,13 @@ fn report_unused_permissions(plugins: &serde_json::Value) {
     }
 }
 
+fn stop_with_parent() {
+    std::thread::spawn(|| {
+        let _ = std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink());
+        std::process::exit(0);
+    });
+}
+
 fn phone(arguments: &[String]) -> Result<(), String> {
     let flags = Flags::new("studio phone")
         .string("port", &STUDIO_PORT.to_string())
@@ -233,6 +251,7 @@ fn phone(arguments: &[String]) -> Result<(), String> {
         .string("state", "")
         .string("platform", "ios")
         .string("theme", "")
+        .boolean(ATTACHED)
         .parse(arguments)?;
     let port = flags
         .get("port")
@@ -243,11 +262,17 @@ fn phone(arguments: &[String]) -> Result<(), String> {
         android: flags.get("platform") == "android",
         theme: flags.get("theme"),
     };
+
+    if flags.flag(ATTACHED) {
+        stop_with_parent();
+    }
+
     let scratch = repo::scratch()?;
     let state = Some(flags.get("state"))
         .filter(|state| !state.is_empty())
         .map_or_else(|| scratch.0.clone(), PathBuf::from);
     let mut simulator = start_phone(&state, &look, &flags.rest)?;
+    simulator.keep_journal(true);
 
     serve(&mut simulator, port)
 }
@@ -277,7 +302,7 @@ impl Drop for RunningPhone {
 }
 
 impl RunningPhone {
-    pub fn start(look: &Look) -> Result<RunningPhone, String> {
+    pub fn start(look: &Look, plugins: &[String]) -> Result<RunningPhone, String> {
         if crate::dev::Dev::studio().reachable() {
             return Err("another simulated phone is already running; stop it first".into());
         }
@@ -288,8 +313,11 @@ impl RunningPhone {
         let child = Command::new(binary)
             .args(["studio", "phone"])
             .args(look.arguments())
+            .arg(format!("--{ATTACHED}"))
             .arg("--state")
             .arg(&state.0)
+            .args(plugins)
+            .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .spawn()
             .map_err(|error| format!("Failed to start the simulated phone: {error}"))?;

@@ -95,7 +95,7 @@ Use `forge` wherever you would type `cargo` (`forge build`, `forge clippy`, `for
 
 `cargo astral` builds the `astral` CLI; run it with no arguments to list every command. `cargo astral watch` keeps a booted device in step while you work: edited plugins are pushed, and core or native edits redeploy to the vphone (`DEVICE=android` for the emulator).
 
-`cargo astral mcp` serves the device tools (status, plugin push and eval, logs, network, open, tap, screenshot, wire capture, any CLI command) to coding agents over MCP stdio, plus headless tools that need no device: a plugin's mocked tests, a stand-in Phoenix run and sheet or toast renders. The repository's `.mcp.json` registers it.
+`cargo astral mcp` serves the device tools (status, plugin push and eval, logs, network, open, tap, screenshot, wire capture, any CLI command) to coding agents over MCP stdio, plus headless tools that need no device: a plugin's mocked tests, a stand-in Phoenix run, sheet or toast renders, and a simulated phone they can start, read, tap, type on, rewind and compare (`sim_*`). The repository's `.mcp.json` registers it.
 
 Add the Cargo shim directory printed by `mbx setup` to your shell's `PATH` so plain Cargo and editor builds share the cache. The CLI, commit hook, native package builds and CI use mbx directly. Run `mbx doctor` to inspect setup and `mbx stats` to inspect reuse.
 
