@@ -99,6 +99,8 @@ pub struct Shape {
     pub scroller: Option<usize>,
     pub field: Option<String>,
     pub hole: bool,
+    #[serde(skip)]
+    pub path: String,
 }
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Clone, Copy, Default)]
@@ -528,6 +530,7 @@ fn shape(tree: &Tree, space: &Space, opacity: f32, scroller: Option<usize>) -> S
         scroller,
         field: None,
         hole: false,
+        path: String::new(),
     }
 }
 
@@ -551,6 +554,7 @@ fn block(frame: Frame, fill: [f32; 4], radius: f32, scroller: Option<usize>) -> 
         scroller,
         field: None,
         hole: false,
+        path: String::new(),
     }
 }
 
@@ -575,7 +579,7 @@ fn shadow(tree: &Tree, cast_by: &Shape, scale: f32) -> Option<Shape> {
     })
 }
 
-fn visible(shape: &Shape) -> bool {
+pub(crate) fn is_visible(shape: &Shape) -> bool {
     shape.opacity > 0.0
         && (shape.fill[3] > 0.0
             || (shape.border > 0.0 && shape.border_color[3] > 0.0)
@@ -822,7 +826,7 @@ impl<'a> Walk<'a> {
     fn paint(&mut self, tree: &Tree, space: &Space, held: &Held, clip: Option<Clip>) {
         let placed = shape(tree, space, held.opacity, held.scroller);
 
-        if let Some(shadow) = shadow(tree, &placed, space.scale).filter(|_| visible(&placed)) {
+        if let Some(shadow) = shadow(tree, &placed, space.scale).filter(|_| is_visible(&placed)) {
             self.drawing.shapes.push(Shape {
                 clip: held.clip,
                 ..shadow
@@ -833,7 +837,7 @@ impl<'a> Walk<'a> {
             self.drawing.shapes.push(Shape { clip, ..window });
         }
 
-        if !visible(&placed) {
+        if !is_visible(&placed) {
             return;
         }
 
@@ -857,7 +861,7 @@ impl<'a> Walk<'a> {
             ..placed
         };
 
-        if visible(&behind) {
+        if is_visible(&behind) {
             self.drawing.shapes.push(behind);
         }
 
@@ -869,6 +873,12 @@ impl<'a> Walk<'a> {
 
         for index in stacking(children) {
             self.node(&children[index], &child_path(path, index), space, held);
+        }
+    }
+
+    fn sign(&mut self, from: usize, path: &str) {
+        for shape in &mut self.drawing.shapes[from..] {
+            path.clone_into(&mut shape.path);
         }
     }
 
@@ -970,6 +980,8 @@ impl<'a> Walk<'a> {
             }
         }
 
+        self.sign(before, path);
+
         let mut within = Held {
             clip,
             touch: held.touch && !matches!(events, "none" | "box-only"),
@@ -1009,9 +1021,10 @@ impl<'a> Walk<'a> {
             .or_else(|| page_sheet.then_some(presentation::PAGE_SHEET_SCRIM));
 
         if let Some(scrim) = scrim {
-            self.drawing
-                .shapes
-                .push(block(screen, faded(scrim, opacity), 0.0, None));
+            self.drawing.shapes.push(Shape {
+                path: path.clone(),
+                ..block(screen, faded(scrim, opacity), 0.0, None)
+            });
         }
 
         let order = self.order();
@@ -1055,9 +1068,10 @@ impl<'a> Walk<'a> {
                 height,
             ];
 
-            self.drawing
-                .shapes
-                .push(block(place, faded(handle, opacity), height / 2.0, None));
+            self.drawing.shapes.push(Shape {
+                path,
+                ..block(place, faded(handle, opacity), height / 2.0, None)
+            });
         }
     }
 }

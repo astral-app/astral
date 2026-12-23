@@ -389,6 +389,37 @@ export function phoenixDraw(
 	return tool<Drawing>('phoenix_draw', JSON.stringify({ tree, frames, inspected }));
 }
 
+export type Waste =
+	| { kind: 'covered'; by: number }
+	| { kind: 'clipped' }
+	| { kind: 'off_screen' }
+	| { kind: 'clear' };
+
+export type WastedShape = { shape: number; path: string; frame: PhoenixFrame; why: Waste };
+
+export type ScreenLayers = {
+	planes: number[][];
+	paths: string[];
+	wasted: WastedShape[];
+	overdraw: number;
+	heat: { cell: number; columns: number; paints: number[] };
+};
+
+/**
+ * Sorts a drawing's shapes into planes that overlap and finds the ones nobody sees.
+ * @param tree The node tree.
+ * @param frames Its frames from phoenixLayout.
+ * @param offsets How far each scroller of the drawing is scrolled.
+ * @returns The planes from the bottom up, the wasted shapes and how often each place is painted.
+ */
+export function phoenixLayers(
+	tree: PhoenixNode,
+	frames: PhoenixFrames,
+	offsets: [x: number, y: number][],
+): Promise<ScreenLayers> {
+	return tool<ScreenLayers>('phoenix_layers', JSON.stringify({ tree, frames, offsets }));
+}
+
 function base64(bytes: Uint8Array): string {
 	let binary = '';
 

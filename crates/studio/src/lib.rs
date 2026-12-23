@@ -674,6 +674,27 @@ struct DrawRequest {
 }
 
 #[cfg(feature = "preview")]
+#[derive(Deserialize)]
+struct LayersRequest {
+    #[serde(flatten)]
+    drawn: DrawRequest,
+    offsets: Vec<[f32; 2]>,
+}
+
+#[cfg(feature = "preview")]
+fn phoenix_layers(input: &str) -> Result<Value, String> {
+    let LayersRequest { drawn, offsets } = read(input)?;
+    let drawing = astral_layout::draw::draw(&drawn.tree, &drawn.frames);
+    let [_, _, width, height] = drawn.frames.get("").copied().unwrap_or_default();
+
+    json_value(&astral_layout::layers::layers(
+        &drawing,
+        [width, height],
+        &offsets,
+    ))
+}
+
+#[cfg(feature = "preview")]
 fn lottie_load(input: &str) -> Result<Value, String> {
     use base64::Engine;
 
@@ -936,6 +957,8 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
 
             json_value(&draw(&request.tree, &request.frames))
         }),
+        #[cfg(feature = "preview")]
+        "phoenix_layers" => phoenix_layers(input),
         #[cfg(feature = "preview")]
         "lottie_load" => lottie_load(input),
         #[cfg(feature = "preview")]

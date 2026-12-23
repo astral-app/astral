@@ -1,6 +1,7 @@
 pub mod css;
 pub mod draw;
 mod gravity;
+pub mod layers;
 mod presentation;
 pub mod shown;
 pub mod space;

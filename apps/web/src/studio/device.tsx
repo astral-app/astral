@@ -3,6 +3,8 @@ import { hudShown, setHudShown } from './sim/perf-hud';
 import { ThemeVersions } from './builders/theme-versions';
 import type { Version } from './workspace/history';
 import { CompareDialog } from './sim/compare-dialog';
+import { gpuDrawing } from './sim/gpu-mode';
+import { LayersDialog } from './sim/layers-dialog';
 
 import { Segmented, Tooltip } from '~/ui';
 import { RestartIcon } from '~/ui/icons';
@@ -123,6 +125,7 @@ export const ICON_SCREENS = [...SCREENS, { value: 'icons', label: 'Icons' }];
 export function Device(props: DeviceProps) {
 	const [room, setRoom] = createSignal<PhoneSize>();
 	const [compareOpen, setCompareOpen] = createSignal(false);
+	const [layersOpen, setLayersOpen] = createSignal(false);
 	const restartLabel = () => (props.studio.mode === 'plugin' ? 'Restart' : 'Reload preview');
 	const scale = () => {
 		const { width, height } = frameSize(props.session.platform, props.session.shape);
@@ -258,6 +261,17 @@ export function Device(props: DeviceProps) {
 					open={compareOpen()}
 					onOpenChange={setCompareOpen}
 				/>
+				<Show when={gpuDrawing()}>
+					<button
+						type='button'
+						class='pg-input device-coverage'
+						title='Pulls the screen apart to show its layers, overlaps and wasted drawing'
+						onClick={() => setLayersOpen(true)}
+					>
+						Layers
+					</button>
+					<LayersDialog open={layersOpen()} onOpenChange={setLayersOpen} />
+				</Show>
 				<Show when={props.studio.mode === 'theme'}>
 					<ThemeVersions versions={props.versions} restore={props.restoreVersion} />
 				</Show>
