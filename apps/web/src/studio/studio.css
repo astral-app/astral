@@ -282,6 +282,8 @@
 .device-bar {
 	flex: none;
 	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
 	align-items: center;
 	gap: var(--s-1);
 	max-width: 100%;

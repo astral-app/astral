@@ -98,7 +98,7 @@ pub struct Hole {
     pub radius: f32,
 }
 
-fn intersect(left: Frame, right: Frame) -> Frame {
+pub(crate) fn intersect(left: Frame, right: Frame) -> Frame {
     let x = left[0].max(right[0]);
     let y = left[1].max(right[1]);
     let end = [
