@@ -357,7 +357,7 @@ A pill with two or three colours draws Phoenix's native `backgroundGradient`; `S
 
 ## End-to-end scenarios
 
-`astral e2e [--device vphone|avd|studio] <scenario.toml>...` drives Discord on the vphone, the emulator or the studio's simulated phone through a list of steps and stops at the first that fails, saving `failed-step-<n>.jpg` in `--output` (`e2e-output` by default). Each `[[steps]]` table holds one of:
+`astral e2e [--device vphone|avd|studio] <scenario.toml>...` drives Discord on the vphone, the emulator or the studio's simulated phone through a list of steps and stops at the first that fails, saving a `failed-step-<n>` screenshot (`.jpg`, or `.png` from the studio) in `--output` (`e2e-output` by default). Each `[[steps]]` table holds one of:
 
 - `push = "packages/e2e/plugins/probe"`: installs a plugin folder and hot reloads it.
 - `open = "settings"`, `open = "settings plugins"` (any path an `astral://settings/…` link takes) or `open = "test-channel"`, reached by pressing Discord's own controls.

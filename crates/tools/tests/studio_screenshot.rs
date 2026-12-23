@@ -116,9 +116,6 @@ fn icons_are_found_under_the_names_discord_uses() {
     assert_eq!(icon_name("res://ic_mana_gift@3x.png#4"), "ic_mana_gift");
 
     for name in ["ic_mana_gift", "astral_logo", "rn_status_idle"] {
-        assert!(
-            icon_files(name).iter().any(|file| file.is_file()),
-            "{name}"
-        );
+        assert!(icon_files(name).iter().any(|file| file.is_file()), "{name}");
     }
 }
