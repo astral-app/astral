@@ -148,7 +148,7 @@ pub fn style(kind: TextKind, fields: &[(&str, Field)]) -> Option<TextStyle> {
         }
 
         if unsafe { (*plugin).failed } {
-            host::stop_plugin(plugin);
+            host::draw_failed(plugin);
         }
     }
 

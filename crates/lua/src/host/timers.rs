@@ -195,7 +195,7 @@ pub(crate) fn fire(identifier: u64) {
 
         if !host::call_started(plugin, timer.callback.started.as_ref(), 0, 0, stage) {
             lua.set_top(top);
-            host::fail_and_stop(plugin);
+            host::callback_failed(plugin);
             return;
         }
 

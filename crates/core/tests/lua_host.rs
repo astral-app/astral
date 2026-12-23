@@ -2748,6 +2748,7 @@ fn plugin_scopes_limit_where_events_arrive(work: &Path) {
 }
 
 const REFUSED_CALLS: usize = 8;
+const DRAW_LIMIT: std::time::Duration = std::time::Duration::from_secs(20);
 
 fn a_turned_off_permission_is_no_plugin_error(work: &Path) {
     let root = work.join("refused-host");
@@ -2771,6 +2772,65 @@ fn a_turned_off_permission_is_no_plugin_error(work: &Path) {
         REFUSED_CALLS.to_string()
     );
     assert!(running("astral.refused"));
+    stop_host();
+}
+
+fn draw_overview() {
+    let overview = support::batch::Batch::overview();
+    let mut buffer = astral_core::wire::out::AstralWireBuffer {
+        bytes: core::ptr::null_mut(),
+        length: 0,
+    };
+
+    unsafe {
+        astral_core::wire::rewrite::astral_settings_rewrite(
+            overview.0.as_ptr(),
+            overview.0.len(),
+            &raw mut buffer,
+        );
+        astral_core::wire::rewrite::astral_wire_buffer_free(&raw mut buffer);
+    }
+}
+
+fn a_failing_insert_never_blocks_the_draw(work: &Path) {
+    let root = work.join("failing-insert-host");
+    let insert = |body: &str| {
+        format!(
+            "astral.state.calls = 0\nastral.ui.insert('settings.row.', fn() astral.state.calls += 1 {body} end)\n"
+        )
+    };
+    plugin(
+        &root,
+        "broken",
+        &manifest("astral.broken-insert", &["ui.insert"]),
+        &insert("error('broken')"),
+    );
+    plugin(
+        &root,
+        "refused",
+        &manifest("astral.refused-insert", &["ui.insert", "storage"]),
+        &insert("astral.storage.set('a', 1)"),
+    );
+    astral_core::lua::host::set_permission_revoked("astral.refused-insert", "storage", true);
+    start_host(&root, developer_settings(&root), None);
+    astral_core::wire::insert::astral_wire_set_node_inserter(Some(nodes::astral_lua_insert_nodes));
+    let (done, drawn) = std::sync::mpsc::channel();
+
+    std::thread::spawn(move || {
+        draw_overview();
+        let _ = done.send(());
+    });
+
+    drawn
+        .recv_timeout(DRAW_LIMIT)
+        .expect("the draw finishes when a plugin fails in it");
+    astral_core::wire::insert::astral_wire_set_node_inserter(None);
+    assert!(!running("astral.broken-insert"));
+    assert!(running("astral.refused-insert"));
+    assert_ne!(
+        eval("astral.refused-insert", "return astral.state.calls"),
+        "0"
+    );
     stop_host();
 }
 
@@ -6314,6 +6374,7 @@ fn lua_host_scenarios() {
     platform_names_the_running_platform(&work);
     revoked_permissions_take_effect_on_restart(&work);
     a_turned_off_permission_is_no_plugin_error(&work);
+    a_failing_insert_never_blocks_the_draw(&work);
     sensitive_permissions_ask_on_first_use(&work);
     one_answer_can_allow_every_plugin(&work);
     voice_tracks_states_and_speaking(&work);
