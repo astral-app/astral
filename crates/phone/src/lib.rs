@@ -31,6 +31,7 @@ mod theme_choice;
 mod voice;
 mod why;
 
+pub use astral_world::Pace;
 pub use bridge::{Ask, PhoneBridge};
 pub use chaos::Chaos;
 pub use device::Device;

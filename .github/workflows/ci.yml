@@ -479,6 +479,10 @@ jobs:
         if: matrix.shard == 'parity'
         run: astral parity
 
+      - name: Work through the studio's lessons
+        if: matrix.shard == 'parity'
+        run: astral studio lessons
+
   runner-cli:
     name: Choose runner for Build the astral CLI
     needs: changes

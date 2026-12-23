@@ -54,7 +54,7 @@ test('an addon dropped on another goes in front of it', () => {
 	expect(projects.project(home)?.addons.map((entry) => entry.name)).toEqual(['Night', 'Toast']);
 });
 
-test('work saved before projects held every kind opens as plugins and goes back unchanged', () => {
+test('work saved before projects held every kind opens as plugins and keeps everything but the old default name', () => {
 	const projects = new Projects();
 	const saved = {
 		collections: [
@@ -72,7 +72,10 @@ test('work saved before projects held every kind opens as plugins and goes back 
 	projects.adopt(saved);
 
 	expect(projects.find({ project: 'c', addon: 'p' })?.source).toBe('print()');
-	expect(projects.cloudState()).toEqual(saved);
+	expect(projects.cloudState()).toEqual({
+		...saved,
+		collections: [{ ...saved.collections[0], name: 'My addons' }],
+	});
 });
 
 test('the open addon is followed when another browser moved it', () => {

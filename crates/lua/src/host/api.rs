@@ -57,9 +57,14 @@ pub unsafe fn require_permission(
     if unsafe { has_permission(state, capability) } {
         Ok(())
     } else {
+        let declared = unsafe { crate::host::plugin_of(state).as_ref() }
+            .map(|plugin| plugin.package.permissions.as_slice())
+            .unwrap_or_default();
+
         Err(format!(
-            "permission '{}' is not declared in manifest.toml",
-            capability.value()
+            "permission '{}' is not declared in manifest.toml{}",
+            capability.value(),
+            crate::host::suggestions::permission_hint(declared, capability)
         ))
     }
 }

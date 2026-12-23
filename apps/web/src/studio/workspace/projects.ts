@@ -10,6 +10,7 @@ const FIRST_PROJECT = 'My addons';
 const PLUGIN_ONLY_NAME = 'My plugins';
 
 export type GithubLink = { repository: string; branch: string; folder: string; base?: string };
+export type LessonProgress = { id: string; step: number };
 export type SavedAddon = {
 	id: string;
 	kind?: AddonKind;
@@ -19,10 +20,11 @@ export type SavedAddon = {
 	positions?: Positions;
 	authors?: Author[];
 	github?: GithubLink;
+	lesson?: LessonProgress;
 	updated: number;
 };
 export type NewAddon = Pick<SavedAddon, 'kind' | 'name' | 'source'> &
-	Partial<Pick<SavedAddon, 'files' | 'positions' | 'authors'>>;
+	Partial<Pick<SavedAddon, 'files' | 'positions' | 'authors' | 'lesson'>>;
 export type Project = {
 	id: string;
 	name: string;
@@ -427,6 +429,7 @@ export class Projects {
 			...(content.authors?.length
 				? { authors: structuredClone(snapshot(content.authors)) }
 				: {}),
+			...(content.lesson ? { lesson: { ...content.lesson } } : {}),
 			updated: Date.now(),
 		};
 
@@ -439,11 +442,24 @@ export class Projects {
 	}
 
 	/**
+	 * Remembers how far an addon's lesson got.
+	 * @param open Where the addon lives.
+	 * @param step The index of the step to do next.
+	 */
+	reachStep(open: OpenAddon, step: number) {
+		this.changeAddon(open, (addon) => {
+			if (addon.lesson) {
+				addon.lesson = { ...addon.lesson, step };
+			}
+		});
+	}
+
+	/**
 	 * Writes what the editor holds into a saved addon.
 	 * @param open Where the addon lives.
 	 * @param content Its name, source, Flow positions and file count.
 	 */
-	save(open: OpenAddon, content: Omit<NewAddon, 'kind' | 'authors'>) {
+	save(open: OpenAddon, content: Omit<NewAddon, 'kind' | 'authors' | 'lesson'>) {
 		const positions = structuredClone(snapshot(content.positions ?? {}));
 
 		this.changeAddon(open, (addon) => {

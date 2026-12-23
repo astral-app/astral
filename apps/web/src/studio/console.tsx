@@ -4,6 +4,7 @@ import { AskPanel } from './ai/ask-panel';
 import { Segmented, Tooltip } from '~/ui';
 
 import type { ConsoleTab, Session } from './session';
+import type { Workspace } from './workspace/workspace';
 import type { Debugger } from './debugging/trace';
 import type { Instruments } from './debugging/instruments';
 
@@ -14,6 +15,7 @@ import { PairPanel } from './ai/pair-panel';
 import { NotebookPanel } from './notebook/notebook-panel';
 import { ProfilePanel } from './debugging/profile-panel';
 import { callText, costText, runLabel, timeline } from './activity';
+import { LessonPanel } from './lessons/lesson-panel';
 import { TestsPanel } from './testing/tests-panel';
 import { WireScreen } from './sim/wire-screen';
 import { createHint } from './commands';
@@ -26,6 +28,7 @@ import { SdkText, sdkLinkIn } from './sdk-text';
 
 type Tab = { tab: ConsoleTab; label: string };
 
+const LESSON: Tab = { tab: 'lesson', label: 'Lesson' };
 const TABS: Tab[] = [
 	{ tab: 'log', label: 'Log' },
 	{ tab: 'phone', label: 'Phone log' },
@@ -48,10 +51,11 @@ const TABS: Tab[] = [
 	{ tab: 'profile', label: 'Profile' },
 ];
 
-const CONSOLE_TABS = new Set<string>(TABS.map((entry) => entry.tab));
+const CONSOLE_TABS = new Set<string>([LESSON, ...TABS].map((entry) => entry.tab));
 
 export type ConsoleProps = {
 	session: Session;
+	workspace: Workspace;
 	plugin: string;
 	title: string;
 	debug: Debugger;
@@ -89,8 +93,11 @@ export function Console(props: ConsoleProps) {
 	const hasErrors = createMemo(() =>
 		props.session.problems.some((problem) => problem.severity === 'error'),
 	);
+	const learning = () => props.workspace.projects.current?.lesson !== undefined;
+	const shown = () =>
+		props.session.consoleTab === 'lesson' && !learning() ? 'log' : props.session.consoleTab;
 	const options = createMemo(() =>
-		TABS.map(({ tab, label }) => ({
+		(learning() ? [LESSON, ...TABS] : TABS).map(({ tab, label }) => ({
 			value: tab,
 			label: (
 				<>
@@ -134,7 +141,7 @@ export function Console(props: ConsoleProps) {
 					class='pg-seg'
 					aria-label='Console'
 					options={options()}
-					value={props.session.consoleTab}
+					value={shown()}
 					onValueChange={(tab) => tab && select(tab)}
 				/>
 				<Tooltip
@@ -171,7 +178,10 @@ export function Console(props: ConsoleProps) {
 			</Show>
 			<div class='console-body'>
 				<Switch>
-					<Match when={props.session.consoleTab === 'log'}>
+					<Match when={shown() === 'lesson'}>
+						<LessonPanel session={props.session} workspace={props.workspace} />
+					</Match>
+					<Match when={shown() === 'log'}>
 						<LogLines
 							lines={props.session.control.notes}
 							empty='print() and astral.log() output shows here.'

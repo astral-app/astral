@@ -5,6 +5,7 @@ import { eraseDisk } from '~/studio/engine/phone-disk';
 import { manifestProblems, parseToml } from '~/studio/engine/tools';
 import { download, slug, zip } from '~/studio/export';
 import { examples } from '~/studio/examples';
+import { lessonNamed } from '~/studio/lessons/lessons';
 import { fetchText, type Session } from '~/studio/session';
 import { phoneLink, readShared, sharedLink, type Shared } from '~/studio/share';
 import { edit } from '~/studio/builders/editable';
@@ -22,7 +23,7 @@ import { Cloud } from './cloud';
 import { Dialogs } from './dialog-state';
 import { History } from './history';
 import { erasePackFiles, readPackFiles, writePackFiles } from './pack-store';
-import { kindOf, Projects, type OpenAddon, type SavedAddon } from './projects';
+import { kindOf, Projects, type NewAddon, type OpenAddon, type SavedAddon } from './projects';
 import { readRemix, type Remix } from './remix';
 
 const BLANK_PLUGIN = `astral.toasts.success("Hello", { content = "My plugin is running." })\n`;
@@ -32,7 +33,7 @@ const SIDEBAR_MIN_WIDTH = 1180;
 const AUTOSAVE_MS = 500;
 
 export type NewAddonAnswer = { kind: AddonKind; name: string; project: string; start?: string };
-export type NewAddonRequest = { kind?: AddonKind; project?: string };
+export type NewAddonRequest = { kind?: AddonKind; project?: string; start?: string };
 
 function readSidebar(): boolean {
 	try {
@@ -253,6 +254,11 @@ export class Workspace {
 		this.draft = null;
 		this.put({ ...addon, kind: kindOf(addon), files }, addon.id);
 		this.markSaved();
+
+		if (lessonNamed(addon.lesson?.id)?.steps[addon.lesson?.step ?? 0]) {
+			this.session.consoleTab = 'lesson';
+		}
+
 		await this.dress(turn);
 	}
 
@@ -501,7 +507,7 @@ export class Workspace {
 		await this.add(this.projects.home().id, { kind: 'plugin', files: [], ...remix });
 	}
 
-	private async add(project: string, content: ImportedAddon) {
+	private async add(project: string, content: ImportedAddon & Pick<NewAddon, 'lesson'>) {
 		const addon = this.store(project, content);
 
 		if (addon) {
@@ -530,6 +536,29 @@ export class Workspace {
 		const blank = this.studio.blank(kind);
 
 		await this.add(project, { kind, name, ...blank, source: theme || blank.source });
+	}
+
+	/**
+	 * Adds the plugin a lesson builds and opens it on the first step.
+	 * @param id The lesson's id.
+	 * @param project The project it joins, the open or first one by default.
+	 * @param name What to call it, the lesson's title by default.
+	 */
+	async startLesson(id: string, project = this.projects.home().id, name?: string) {
+		const lesson = lessonNamed(id);
+
+		if (!lesson) {
+			return;
+		}
+
+		this.creating = null;
+		await this.add(project, {
+			kind: 'plugin',
+			name: name || lesson.title,
+			source: lesson.start,
+			files: [],
+			lesson: { id, step: 0 },
+		});
 	}
 
 	async newProject() {

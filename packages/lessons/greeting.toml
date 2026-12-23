@@ -1,0 +1,59 @@
+id = "greeting"
+title = "A greeting with a setting"
+summary = "Show a toast, greet the user by name, then let them turn it off."
+start = """
+-- Your plugin runs from top to bottom as soon as you stop typing.
+"""
+
+[[steps]]
+title = "Show a toast"
+text = """
+A toast is the small message that slides in over Discord. Call `astral.toasts.success` with a title, and it shows on the phone as soon as the plugin loads.
+
+Make the title `Hello`.
+"""
+hint = "`astral.toasts.success(\"Hello\")` is the whole plugin."
+solution = """
+astral.toasts.success("Hello")
+"""
+calls = ["astral.toasts.success"]
+
+[[steps]]
+title = "Greet by name"
+text = """
+`astral.discord.me()` gives your user id, and `astral.discord.user(id)` looks that person up. Their display name is `global_name`.
+
+A string that starts with `$` fills in what stands between braces: `$"Hi {name}"`. Pass the greeting as `content` in a table after the title.
+"""
+hint = "Keep the person in a local first: `local me = astral.discord.user(astral.discord.me())`."
+solution = """
+local me = astral.discord.user(astral.discord.me())
+astral.toasts.success("Hello", { content = $"Welcome back, {me.global_name}!" })
+"""
+calls = ["astral.discord.user", "astral.toasts.success"]
+
+[[steps.checks]]
+wait = "text:Welcome back"
+seconds = 3
+
+[[steps]]
+title = "Add a switch"
+text = """
+Settings belong to a section. `astral.settings.section("General")` makes one, and `:switch(key, title, default)` adds a switch to it and returns what it's set to.
+
+Use the key `enabled` and only greet when it is on.
+"""
+hint = "`local enabled = astral.settings.section(\"General\"):switch(\"enabled\", \"Show greetings\", true)`, then wrap the greeting in `if enabled then … end`."
+solution = """
+local enabled = astral.settings.section("General"):switch("enabled", "Show greetings", true)
+
+if enabled then
+	local me = astral.discord.user(astral.discord.me())
+	astral.toasts.success("Hello", { content = $"Welcome back, {me.global_name}!" })
+end
+"""
+
+[[steps.checks]]
+eval = "return tostring(astral.settings.get('enabled'))"
+expect = "true"
+seconds = 3

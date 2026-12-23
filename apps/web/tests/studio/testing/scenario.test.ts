@@ -8,7 +8,8 @@ mock.module('~/studio/engine/tools', () => ({
 }));
 mock.module('~/studio/sim/phone-canvas', () => ({ phoneSnapshot: () => 'data:image/png;base64,' }));
 
-const { playScenario, scenarioToml, shownIn } = await import('~/studio/testing/scenario');
+const { playScenario, pressTarget, scenarioToml, shownIn } =
+	await import('~/studio/testing/scenario');
 
 type Answer = { status: number; body: unknown };
 
@@ -67,6 +68,24 @@ describe('scenario', () => {
 
 		expect(outcomes.map((outcome) => outcome.passed)).toEqual([true, true, false]);
 		expect(calls).toEqual(['/open', '/screen', '/press']);
+	});
+
+	test('presses the control around a text', () => {
+		const buttons: ScreenNode = {
+			props: { accessibilityId: 'page' },
+			children: [
+				{
+					props: { accessibilityId: 'one' },
+					children: [{ props: { text: 'Add a Server' } }],
+				},
+				{ props: { accessibilityId: 'two' }, children: [{ props: { text: 'Add' } }] },
+			],
+		};
+
+		expect(pressTarget(buttons, 'text:Add')).toBe('two');
+		expect(pressTarget(buttons, 'text:Server')).toBe('one');
+		expect(pressTarget(buttons, 'text:Remove')).toBeUndefined();
+		expect(pressTarget(buttons, 'two')).toBe('two');
 	});
 
 	test('checks an eval against what it expects', async () => {

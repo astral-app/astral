@@ -6,7 +6,7 @@ use astral_core::network::http;
 use astral_core::support::base64::decode_base64;
 use astral_core::support::bridge::epoch_ms;
 use astral_phone::{
-    Chaos, Har, Input, ObservedCall, Setup, Simulator, write_plugin_test, write_scenario,
+    Chaos, Har, Input, ObservedCall, Pace, Setup, Simulator, write_plugin_test, write_scenario,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -178,6 +178,34 @@ pub fn chaos(input: &str) -> Result<Value, String> {
     Ok(chaos
         .as_ref()
         .map_or(Value::Null, |chaos| Value::from(chaos.seed())))
+}
+
+#[derive(Deserialize)]
+struct CrowdJob {
+    seed: Option<u64>,
+    #[serde(default)]
+    pace: Pace,
+    #[serde(default)]
+    model: bool,
+}
+
+pub fn crowd(input: &str) -> Result<Value, String> {
+    let CrowdJob { seed, pace, model } = parsed(input)?;
+
+    with_phone(|simulator| simulator.gather(seed.map(|seed| (seed, pace, model))))
+        .map(|()| Value::Null)
+}
+
+#[derive(Deserialize)]
+struct LineJob {
+    request: u64,
+    text: Option<String>,
+}
+
+pub fn line(input: &str) -> Result<Value, String> {
+    let LineJob { request, text } = parsed(input)?;
+
+    with_phone(|simulator| simulator.say_line(request, text.as_deref())).map(|()| Value::Null)
 }
 
 fn answer_replayed() {

@@ -67,7 +67,7 @@ import { TouchTabs, createNarrowWindow, type TouchPane } from './touch-layout';
 import { Flow } from './flow/flow';
 import { appThemeNamed, Device } from './device';
 import { KEYS } from './keys';
-import { seedFromSearch, withSeed } from './world-seed';
+import { crowdFromSearch, seedFromSearch, withCrowd, withSeed } from './world-seed';
 import { keepStudioOffline } from './offline/keep-offline';
 
 function dialogOpen(): boolean {
@@ -126,6 +126,9 @@ export function StudioApp() {
 		}
 	}
 
+	session.control.stir(seedFromSearch(location.search));
+	session.control.gather(crowdFromSearch(location.search));
+
 	onSettled(() => {
 		void keepStudioOffline();
 	});
@@ -138,12 +141,6 @@ export function StudioApp() {
 			void import('./frame-budget').then(({ measureFrames }) =>
 				measureFrames(`http://127.0.0.1:${receiver}/frames`),
 			);
-		}
-
-		const seed = seedFromSearch(location.search);
-
-		if (seed !== null) {
-			session.control.stir(seed);
 		}
 
 		void session.load();
@@ -166,6 +163,10 @@ export function StudioApp() {
 	createEffect(
 		() => session.control.chaos,
 		(seed) => history.replaceState(history.state, '', withSeed(location.href, seed)),
+	);
+	createEffect(
+		() => session.control.crowd,
+		(crowd) => history.replaceState(history.state, '', withCrowd(location.href, crowd)),
 	);
 	createEffect(
 		() => ({ theme: scrubbedTheme() ?? studio.themeSource, emoji: studio.emojiImages }),
@@ -726,6 +727,7 @@ export function StudioApp() {
 					/>
 					<Console
 						session={session}
+						workspace={workspace}
 						plugin={workspace.projects.open?.addon ?? 'draft'}
 						title={workspace.title}
 						debug={debug}

@@ -1,5 +1,7 @@
 mod client;
 mod contacts;
+mod crowd;
+mod dice;
 pub mod ids;
 mod mirrored;
 mod people;
@@ -12,6 +14,8 @@ mod settings;
 mod state;
 
 pub use client::{Row, reacted};
+pub use crowd::{Crowd, Deed, Intent, Pace};
+pub use dice::Dice;
 pub use mirrored::person_of;
 pub use people::{Act, Tie};
 pub use rest::Response;

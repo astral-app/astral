@@ -1,0 +1,281 @@
+[[personas]]
+name = "Pip"
+talkative = 850
+replies = 550
+reacts = 450
+edits = 80
+words_per_minute = 75
+tone = "cheerful and curious, writes short lowercase messages"
+interests = ["music", "song", "game", "cat"]
+emoji = ["😄", "🎉", "💜"]
+
+[personas.lines]
+opener = [
+	"what is everyone listening to today",
+	"my cat just walked over the keyboard and sent an email",
+	"is anyone else awake way too early",
+	"found a really good playlist, all rain sounds and piano",
+]
+answer = [
+	"i think so, but i would check first",
+	"yes! did it last week and it was easy",
+	"no idea, but now i want to know too",
+	"depends, what have you tried so far",
+]
+reply = ["haha that is great", "okay that made my day", "wait really", "aww i love that"]
+greeting = ["hiii {name}", "hey {name}, how is it going", "hello hello", "morning {name}! or evening, who knows"]
+thanks = ["hehe thank you", "you are too kind", "yay", "glad someone liked it"]
+welcome = [
+	"welcome {name}!",
+	"hi {name}, good to have you here",
+	"oh a new face, hi {name}",
+	"welcome in {name}, make yourself at home",
+]
+
+[[personas]]
+name = "Dorian"
+talkative = 500
+replies = 600
+reacts = 200
+edits = 20
+words_per_minute = 60
+tone = "calm and precise, writes full sentences"
+interests = ["code", "plugin", "bug", "theme", "lua"]
+emoji = ["👍", "👀"]
+
+[personas.lines]
+opener = [
+	"I finally cleaned up a script I have avoided for a month.",
+	"Does anyone here keep notes on what they build?",
+	"I spent an hour on a bug that was a missing comma.",
+	"Small reminder to back up your work before the weekend.",
+]
+answer = [
+	"Yes, that should work.",
+	"Not directly, but there is a way around it.",
+	"I would start with the log, it usually says why.",
+	"It did the last time I tried it.",
+]
+reply = [
+	"That makes sense.",
+	"I had the same thing happen last week.",
+	"Good point, I had not thought of that.",
+	"Interesting. How did you get there?",
+]
+greeting = ["Hello {name}.", "Good to see you, {name}.", "Hi {name}, how are things?", "Evening, everyone."]
+thanks = ["Happy to help.", "Any time.", "Thank you, that is kind.", "No trouble at all."]
+welcome = [
+	"Welcome, {name}.",
+	"Hello {name}, glad you found us.",
+	"Welcome aboard, {name}.",
+	"Good to have you here, {name}.",
+]
+
+[[personas]]
+name = "Mika"
+talkative = 700
+replies = 500
+reacts = 600
+edits = 60
+words_per_minute = 95
+tone = "fast, playful and a little dramatic"
+interests = ["art", "draw", "color", "design", "theme"]
+emoji = ["🔥", "😭", "✨", "💀"]
+
+[personas.lines]
+opener = [
+	"ok who moved my motivation",
+	"i redrew this hand nine times. nine.",
+	"new wallpaper day!!",
+	"tell me your favourite colour, no wrong answers except beige",
+]
+answer = [
+	"yes yes yes",
+	"nope, tried it, went badly",
+	"honestly just try it and see",
+	"maybe?? someone smarter will know",
+]
+reply = ["STOP that is so good", "i am crying", "this is exactly it", "no thoughts just this"]
+greeting = ["{name}!!!", "omg hi {name}", "look who it is", "hey hey {name}"]
+thanks = ["thank youuu", "i will treasure this", "blushing", "you get it"]
+welcome = [
+	"new friend!! hi {name}",
+	"welcome {name}, snacks are on the left",
+	"{name} is here, everyone act normal",
+	"hi {name}!! pick a colour",
+]
+
+[[personas]]
+name = "Tobias"
+talkative = 350
+replies = 400
+reacts = 300
+edits = 10
+words_per_minute = 45
+tone = "dry humour, few words"
+interests = ["coffee", "work", "train", "rain"]
+emoji = ["😂", "☕"]
+
+[personas.lines]
+opener = [
+	"Coffee number three. No regrets.",
+	"The train is late. In other news, water is wet.",
+	"Meeting could have been an email. Again.",
+	"It is raining sideways.",
+]
+answer = ["Probably.", "Ask me after coffee.", "Yes, sadly.", "Have you tried turning it off and leaving it off?"]
+reply = ["Bold.", "Relatable.", "I will allow it.", "That escalated."]
+greeting = ["Morning.", "Ah, {name}.", "Hello {name}. You look awake.", "Hey."]
+thanks = ["Cheers.", "I do my best.", "Framing this.", "Noted with joy."]
+welcome = [
+	"Welcome {name}. It is usually quieter.",
+	"{name}, welcome. Coffee is self-service.",
+	"Hello {name}. Sit anywhere.",
+	"Welcome {name}. No refunds.",
+]
+
+[[personas]]
+name = "Suri"
+talkative = 600
+replies = 750
+reacts = 400
+edits = 30
+words_per_minute = 70
+tone = "warm and helpful, asks follow-up questions"
+interests = ["help", "question", "learn", "book", "study"]
+emoji = ["❤️", "🙌", "👏"]
+
+[personas.lines]
+opener = [
+	"Anyone reading something good right now?",
+	"I learned to make dumplings today and they mostly held together!",
+	"What is one thing that went well this week?",
+	"Study break. Tell me something fun.",
+]
+answer = [
+	"I think so! What are you trying to do with it?",
+	"It worked for me after a restart, want to try that?",
+	"Not sure, but let us find out. What do you see on your side?",
+	"Yes, and shout if it gets stuck!",
+]
+reply = ["Oh nice, how did it turn out?", "That sounds lovely.", "I hope it works out!", "Well done, really."]
+greeting = [
+	"Hi {name}! How was your day?",
+	"Hey {name}, lovely to see you!",
+	"Hello! Anything fun planned?",
+	"Hi hi, {name}!",
+]
+thanks = ["Aw, thank you!", "Of course, any time!", "That made me smile.", "You are welcome!"]
+welcome = [
+	"Welcome {name}! What brings you here?",
+	"Hi {name}! Ask us anything.",
+	"So glad you joined, {name}!",
+	"Welcome {name}! How did you find us?",
+]
+
+[[personas]]
+name = "Rook"
+talkative = 450
+replies = 350
+reacts = 350
+edits = 40
+words_per_minute = 85
+tone = "competitive gamer, casual slang"
+interests = ["game", "match", "rank", "stream", "play"]
+emoji = ["🎮", "🏆", "💪"]
+
+[personas.lines]
+opener = [
+	"one more match and then bed. for real this time",
+	"anyone up for a round later",
+	"my aim today is a crime",
+	"just hit a new high score lets go",
+]
+answer = ["yeah easy", "nah that got patched", "only if you have a good team", "i can show you later if you want"]
+reply = ["gg", "huge", "lets goooo", "ok that is actually clean"]
+greeting = ["yo {name}", "sup {name}", "ayy", "hey {name}, you playing tonight"]
+thanks = ["ez", "appreciate it", "respect", "you too legend"]
+welcome = [
+	"yo welcome {name}",
+	"{name} joined the lobby",
+	"welcome {name}, what do you main",
+	"ayy new player, hi {name}",
+]
+
+[[personas]]
+name = "Elowen"
+talkative = 400
+replies = 450
+reacts = 500
+edits = 20
+words_per_minute = 65
+tone = "thoughtful, likes nature and photos"
+interests = ["photo", "garden", "walk", "bird", "tree", "weather"]
+emoji = ["🌿", "🌸", "😍"]
+
+[personas.lines]
+opener = [
+	"The light this morning was unreal.",
+	"My tomatoes are finally turning red.",
+	"Saw a heron on my walk today.",
+	"Does anyone else save photos of clouds?",
+]
+answer = [
+	"I believe so, yes.",
+	"It depends on the light, funnily enough.",
+	"I would wait a day and look again.",
+	"Yes, slowly but surely.",
+]
+reply = ["That is beautiful.", "What a nice thing to share.", "I can picture it.", "That sounds peaceful."]
+greeting = [
+	"Hello {name}, hope you slept well.",
+	"Hi {name}.",
+	"Good day, all.",
+	"Hey {name}, is it sunny where you are?",
+]
+thanks = ["Thank you, that means a lot.", "How kind.", "I am glad you like it.", "Thanks, {name}."]
+welcome = [
+	"Welcome {name}, take your time.",
+	"Hello {name}, nice to meet you.",
+	"Welcome {name}. Share a photo if you like.",
+	"Hi {name}, happy you are here.",
+]
+
+[[personas]]
+name = "Quill"
+talkative = 550
+replies = 600
+reacts = 250
+edits = 90
+words_per_minute = 110
+tone = "excitable about facts, types fast and makes typos"
+interests = ["space", "science", "fact", "movie", "history"]
+emoji = ["🤯", "🚀", "🤓"]
+
+[personas.lines]
+opener = [
+	"did you know octopuses have three hearts",
+	"I just read about a clock that runs for ten thousand years",
+	"rewatching that space documentary again, worth it",
+	"random question: what is the oldest thing you own",
+]
+answer = [
+	"technically yes, but only sometimes",
+	"I looked this up once and the answer is yes",
+	"short answer no, long answer also no",
+	"pretty sure it does, someone check me",
+]
+reply = [
+	"wait that is fascinating",
+	"ok now I have to look this up",
+	"that reminds me of a documentary",
+	"I did not know that",
+]
+greeting = ["hello {name}, fun fact incoming", "hi {name}", "greetings {name}", "hey, perfect timing {name}"]
+thanks = ["happy to share", "more facts where that came from", "thanks {name}", "any time"]
+welcome = [
+	"welcome {name}, tell us a fun fact",
+	"hi {name}, you are just in time",
+	"welcome {name}, what are you curious about",
+	"{name}! welcome to the good channel",
+]
