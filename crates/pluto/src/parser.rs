@@ -5,6 +5,7 @@ use crate::func::*;
 use crate::lexer::*;
 use crate::opcodes::*;
 use crate::proto::{Constant, LocVar, Proto, Upvaldesc, put};
+use crate::record::Findings;
 use crate::report::{Place, Reporter, quoted, quoted_kind};
 use crate::strings::{StrId, Strings};
 use crate::types::{HintId, TypeHint, Types, ValType};
@@ -63,6 +64,8 @@ pub struct Parser<'s> {
     pub defern: StrId,
     pub tryn: StrId,
     pub recordn: StrId,
+    pub isn: StrId,
+    pub findings: Vec<Findings>,
     pub optimizer: Option<crate::optimize::Optimizer>,
     pub reporter: Reporter<'s>,
     pub warnings: Vec<crate::warnings::Warning>,
@@ -82,6 +85,7 @@ impl<'s> Parser<'s> {
         let defern = strings.intern(b"defer");
         let tryn = strings.intern(b"try");
         let recordn = strings.intern(b"record");
+        let isn = strings.intern(b"is");
         let first = tokens[0];
         Parser {
             strings,
@@ -113,6 +117,8 @@ impl<'s> Parser<'s> {
             defern,
             tryn,
             recordn,
+            isn,
+            findings: Vec::new(),
             optimizer: None,
             reporter,
             warnings: Vec::new(),
@@ -488,7 +494,10 @@ impl<'s> Parser<'s> {
     pub fn exp_propagate(&self, e: &ExpDesc, t: &mut TypeHint) {
         if e.k == ExpKind::Local {
             let block = self.fs_ref().block();
-            if let Some(over) = block.var_override_th
+            if let Some(record) = self.narrowed_hint(e.var_vidx()) {
+                let source = self.types.get(record).clone();
+                self.types.merge(t, &source);
+            } else if let Some(over) = block.var_override_th
                 && i32::from(block.var_override_vidx) == e.var_vidx()
             {
                 let source = self.types.get(over).clone();
@@ -991,6 +1000,7 @@ impl<'s> Parser<'s> {
             insidetbc,
             var_override_th: None,
             var_override_vidx: 0,
+            narrowed: Vec::new(),
             export_symbols: Vec::new(),
         });
         id

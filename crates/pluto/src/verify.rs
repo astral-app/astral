@@ -1,12 +1,12 @@
 use crate::opcodes::{
     OFFSET_SJ, OP_ADDI, OP_CALL, OP_CLOSURE, OP_DEFER, OP_EQ, OP_EQK, OP_EXTRAARG, OP_FORLOOP,
-    OP_FORPREP, OP_GETTABUP, OP_GETUPVAL, OP_JMP, OP_LFALSESKIP, OP_LOADK, OP_LOADKX, OP_MMBIN,
-    OP_MMBINK, OP_NEWTABLE, OP_RETURN, OP_RETURN0, OP_RETURN1, OP_SETLIST, OP_SETTABUP,
+    OP_FORPREP, OP_GETTABUP, OP_GETUPVAL, OP_ISRECORD, OP_JMP, OP_LFALSESKIP, OP_LOADK, OP_LOADKX,
+    OP_MMBIN, OP_MMBINK, OP_NEWTABLE, OP_RETURN, OP_RETURN0, OP_RETURN1, OP_SETLIST, OP_SETTABUP,
     OP_SETUPVAL, OP_TAILCALL, OP_TESTSET, OP_TFORCALL, OP_TFORLOOP, OP_TFORPREP, OP_TRYCALL,
     OP_TRYTEST, POS_A, POS_B, POS_BX, POS_C, POS_K, SIZE_OP,
 };
 
-const NUM_OPCODES: u32 = 89;
+const NUM_OPCODES: u32 = 90;
 const MAX_DEPTH: usize = 200;
 const LUA_VNIL: u8 = 0;
 const LUA_VFALSE: u8 = 1;
@@ -426,6 +426,10 @@ fn check_instruction(function: &Function, pc: usize, instruction: u32) -> Result
         }
         OP_CALL if b > 0 => register(function, a + b - 1)?,
         OP_DEFER => register(function, a)?,
+        OP_ISRECORD => {
+            register(function, a)?;
+            constant(function, bx, Some(Kind::Str))?;
+        }
         OP_TRYCALL => {
             if c != TRIED_RESULTS + 1 {
                 return fail("tried call keeps the wrong number of results");

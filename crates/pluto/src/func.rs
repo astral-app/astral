@@ -70,6 +70,13 @@ pub enum BlockType {
     Continue,
 }
 
+/// A local variable known to be a record from here to the end of a block.
+#[derive(Clone, Copy, Debug)]
+pub struct Narrowed {
+    pub variable: i32,
+    pub record: StrId,
+}
+
 #[derive(Clone, Debug)]
 pub struct BlockCnt {
     pub id: u32,
@@ -81,6 +88,7 @@ pub struct BlockCnt {
     pub insidetbc: bool,
     pub var_override_th: Option<HintId>,
     pub var_override_vidx: u16,
+    pub narrowed: Vec<Narrowed>,
     pub export_symbols: Vec<StrId>,
 }
 

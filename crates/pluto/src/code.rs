@@ -903,6 +903,7 @@ impl Parser<'_> {
     }
 
     pub fn store_var(&mut self, var: &ExpDesc, ex: &mut ExpDesc) -> Result<()> {
+        self.forget_narrowed(var);
         match var.k {
             ExpKind::Local => {
                 self.free_exp(ex);

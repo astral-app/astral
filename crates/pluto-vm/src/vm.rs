@@ -551,6 +551,7 @@ pub struct Vm {
     in_hook: bool,
     pub(crate) warnings: Option<Vec<u8>>,
     pub(crate) called_once: Vec<(CallSite, Value)>,
+    pub(crate) shapes: crate::shape::Known,
 }
 
 #[derive(Clone)]
@@ -663,6 +664,7 @@ impl Vm {
             in_hook: false,
             warnings: None,
             called_once: Vec::new(),
+            shapes: crate::shape::Known::default(),
         }
     }
 
@@ -2755,6 +2757,11 @@ impl Vm {
                         if let Some(frame) = self.frames.last_mut() {
                             frame.extra_mut().closing.push(ra);
                         }
+                    }
+                    OP_ISRECORD => {
+                        let value = self.stack[ra].clone();
+                        let fits = attempt!(self.fits(value, &constants[arg_bx(instruction)]));
+                        self.stack[ra].store(Value::Bool(fits));
                     }
                     OP_TRYTEST => {
                         if !self.stack[ra].is_nil() || self.stack[ra + 1].is_nil() {

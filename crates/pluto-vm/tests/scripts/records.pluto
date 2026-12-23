@@ -1,0 +1,43 @@
+record Reply { id: string, author: string, quoted: ?Reply }
+record Point { x: number, y: int, label: ?string|number, on: boolean, run: function, extra: any }
+record Box { size: { w: number, h: number }, tags: table }
+
+local function reply(id, quoted) return { id = id, author = "ada", quoted = quoted } end
+
+print(reply("1") is Reply, reply("1", reply("2")) is Reply, reply("1", reply(2)) is Reply)
+print({} is Reply, nil is Reply, "text" is Reply, 1 is Reply, print is Reply, { id = 1, author = "a" } is Reply)
+print({ id = "1", author = "a", more = 5 } is Reply)
+
+local point = { x = 1.5, y = 2, on = true, run = print }
+print(point is Point)
+point.y = 2.5 print(point is Point) point.y = 2
+point.label = "a" print(point is Point) point.label = 1 print(point is Point) point.label = {} print(point is Point)
+point.label = nil point.run = nil print(point is Point)
+
+print({ size = { w = 1, h = 2 }, tags = {} } is Box, { size = { w = 1 }, tags = {} } is Box, { size = 1, tags = {} } is Box)
+
+local loop = reply("1") loop.quoted = loop
+print(loop is Reply)
+local long = reply("0")
+for i = 1, 20000 do long = reply("a", long) end
+print(long is Reply)
+long.quoted.quoted.quoted.id = nil
+print(long is Reply)
+
+local read = {}
+local lazy = setmetatable({}, { __index = function(_, key) read:insert(key) return key == "quoted" ? nil : key end })
+print(lazy is Reply, read:concat(" "))
+print(pcall(function() return setmetatable({}, { __index = function() error("no field", 0) end }) is Reply end))
+
+local value = reply("7")
+if value is Reply and value.id == "7" then print("fits", value.author) end
+if not (value is Reply) then print("never") else print(value.quoted) end
+print(not value is Reply, value is Reply ? "yes" : "no", value is Reply == true, (value is Reply) or 5)
+
+local is = 1
+is += 1
+print(is, is == 2)
+local t = { is = 3 }
+print(t.is, t is Reply)
+record Either { from: Reply|string }
+print({ from = "ada" } is Either, { from = reply("1") } is Either, { from = {} } is Either, { from = 1 } is Either)
