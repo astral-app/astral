@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use super::cursor::Cursor;
-use super::format::{Span, batch_of, property_cursor, spans_of, type_is};
+use super::format::{Span, batch_of, property_cursor, spans_of};
 use super::out::{AstralWireBuffer, Out};
 use super::patch::read_identifier;
 use super::properties;
