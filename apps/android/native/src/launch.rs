@@ -12,7 +12,7 @@ use std::sync::{Arc, OnceLock};
 
 use astral_core::app::state::Platform;
 use astral_core::app::{self, Launch};
-use jni::JNIEnv;
+use jni::Env;
 use jni::errors::Result;
 use jni::objects::{JClass, JObject, JObjectArray};
 use serde_json::{Value, json};
@@ -40,17 +40,17 @@ struct Application {
     package_name: String,
 }
 
-fn string_field(env: &mut JNIEnv, object: &JObject, name: &str) -> Result<String> {
-    let value = env.get_field(object, name, "Ljava/lang/String;")?.l()?;
+fn string_field(env: &mut Env, object: &JObject, name: &str) -> Result<String> {
+    let value = env.get_field(object, name, jni::jni_sig!("Ljava/lang/String;"))?.l()?;
     java::text(env, &value)
 }
 
-fn strings_field(env: &mut JNIEnv, object: &JObject, name: &str) -> Result<Vec<String>> {
-    let value = env.get_field(object, name, "[Ljava/lang/String;")?.l()?;
+fn strings_field(env: &mut Env, object: &JObject, name: &str) -> Result<Vec<String>> {
+    let value = env.get_field(object, name, jni::jni_sig!("[Ljava/lang/String;"))?.l()?;
     strings(env, &JObjectArray::from(value))
 }
 
-fn strings(env: &mut JNIEnv, array: &JObjectArray) -> Result<Vec<String>> {
+fn strings(env: &mut Env, array: &JObjectArray) -> Result<Vec<String>> {
     if array.is_null() {
         return Ok(Vec::new());
     }
@@ -68,7 +68,7 @@ fn strings(env: &mut JNIEnv, array: &JObjectArray) -> Result<Vec<String>> {
 }
 
 impl Application {
-    fn read(env: &mut JNIEnv, info: &JObject) -> Result<Self> {
+    fn read(env: &mut Env, info: &JObject) -> Result<Self> {
         Ok(Self {
             data_directory: string_field(env, info, "dataDir")?,
             source_directory: string_field(env, info, "sourceDir")?,
@@ -85,20 +85,20 @@ impl Application {
     }
 }
 
-fn build_text(env: &mut JNIEnv, class: &str, name: &str) -> String {
+fn build_text(env: &mut Env, class: &str, name: &str) -> String {
     java::attempt(env, |env| {
         let value = env
-            .get_static_field(class, name, "Ljava/lang/String;")?
+            .get_static_field(class, name, jni::jni_sig!("Ljava/lang/String;"))?
             .l()?;
         java::text(env, &value)
     })
     .unwrap_or_default()
 }
 
-fn first_abi(env: &mut JNIEnv) -> String {
+fn first_abi(env: &mut Env) -> String {
     java::attempt(env, |env| {
         let value = env
-            .get_static_field("android/os/Build", "SUPPORTED_ABIS", "[Ljava/lang/String;")?
+            .get_static_field(jni::jni_str!("android/os/Build"), jni::jni_str!("SUPPORTED_ABIS"), jni::jni_sig!("[Ljava/lang/String;"))?
             .l()?;
         strings(env, &JObjectArray::from(value))
     })
@@ -106,20 +106,20 @@ fn first_abi(env: &mut JNIEnv) -> String {
     .unwrap_or_default()
 }
 
-fn language_tag(env: &mut JNIEnv, locale: &JObject) -> Result<String> {
+fn language_tag(env: &mut Env, locale: &JObject) -> Result<String> {
     let tag = env
-        .call_method(locale, "toLanguageTag", "()Ljava/lang/String;", &[])?
+        .call_method(locale, jni::jni_str!("toLanguageTag"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
         .l()?;
     java::text(env, &tag)
 }
 
-fn default_locale(env: &mut JNIEnv) -> String {
+fn default_locale(env: &mut Env) -> String {
     java::attempt(env, |env| {
         let locale = env
             .call_static_method(
-                "java/util/Locale",
-                "getDefault",
-                "()Ljava/util/Locale;",
+                jni::jni_str!("java/util/Locale"),
+                jni::jni_str!("getDefault"),
+                jni::jni_sig!("()Ljava/util/Locale;"),
                 &[],
             )?
             .l()?;
@@ -128,25 +128,25 @@ fn default_locale(env: &mut JNIEnv) -> String {
     .unwrap_or_default()
 }
 
-fn languages(env: &mut JNIEnv) -> Vec<String> {
+fn languages(env: &mut Env) -> Vec<String> {
     java::attempt(env, |env| {
         let list = env
             .call_static_method(
-                "android/os/LocaleList",
-                "getDefault",
-                "()Landroid/os/LocaleList;",
+                jni::jni_str!("android/os/LocaleList"),
+                jni::jni_str!("getDefault"),
+                jni::jni_sig!("()Landroid/os/LocaleList;"),
                 &[],
             )?
             .l()?;
-        let size = env.call_method(&list, "size", "()I", &[])?.i()?;
+        let size = env.call_method(&list, jni::jni_str!("size"), jni::jni_sig!("()I"), &[])?.i()?;
         let mut tags = Vec::with_capacity(usize::try_from(size).unwrap_or(0));
 
         for index in 0..size {
             let locale = env
                 .call_method(
                     &list,
-                    "get",
-                    "(I)Ljava/util/Locale;",
+                    jni::jni_str!("get"),
+                    jni::jni_sig!("(I)Ljava/util/Locale;"),
                     &[jni::objects::JValue::Int(index)],
                 )?
                 .l()?;
@@ -159,7 +159,7 @@ fn languages(env: &mut JNIEnv) -> Vec<String> {
     .unwrap_or_default()
 }
 
-fn environment(env: &mut JNIEnv) -> Value {
+fn environment(env: &mut Env) -> Value {
     let manufacturer = build_text(env, "android/os/Build", "MANUFACTURER");
     let model = build_text(env, "android/os/Build", "MODEL");
     let release = build_text(env, "android/os/Build$VERSION", "RELEASE");
@@ -178,29 +178,29 @@ fn environment(env: &mut JNIEnv) -> Value {
     })
 }
 
-fn discord_version(env: &mut JNIEnv) -> String {
+fn discord_version(env: &mut Env) -> String {
     java::attempt(env, |env| {
         let thread = env
             .call_static_method(
-                "android/app/ActivityThread",
-                "currentActivityThread",
-                "()Landroid/app/ActivityThread;",
+                jni::jni_str!("android/app/ActivityThread"),
+                jni::jni_str!("currentActivityThread"),
+                jni::jni_sig!("()Landroid/app/ActivityThread;"),
                 &[],
             )?
             .l()?;
         let context = env
             .call_method(
                 &thread,
-                "getSystemContext",
-                "()Landroid/app/ContextImpl;",
+                jni::jni_str!("getSystemContext"),
+                jni::jni_sig!("()Landroid/app/ContextImpl;"),
                 &[],
             )?
             .l()?;
         let manager = env
             .call_method(
                 &context,
-                "getPackageManager",
-                "()Landroid/content/pm/PackageManager;",
+                jni::jni_str!("getPackageManager"),
+                jni::jni_sig!("()Landroid/content/pm/PackageManager;"),
                 &[],
             )?
             .l()?;
@@ -208,21 +208,21 @@ fn discord_version(env: &mut JNIEnv) -> String {
         let info = env
             .call_method(
                 &manager,
-                "getPackageInfo",
-                "(Ljava/lang/String;I)Landroid/content/pm/PackageInfo;",
+                jni::jni_str!("getPackageInfo"),
+                jni::jni_sig!("(Ljava/lang/String;I)Landroid/content/pm/PackageInfo;"),
                 &[(&package).into(), jni::objects::JValue::Int(0)],
             )?
             .l()?;
         let name = string_field(env, &info, "versionName")?;
         let code = env
-            .call_method(&info, "getLongVersionCode", "()J", &[])?
+            .call_method(&info, jni::jni_str!("getLongVersionCode"), jni::jni_sig!("()J"), &[])?
             .j()?;
         Ok(format!("{name} · {code}"))
     })
     .unwrap_or_default()
 }
 
-fn attach_bridge(env: &JNIEnv) {
+fn attach_bridge(env: &Env) {
     let Ok(vm) = env.get_java_vm() else { return };
     let bridge = Arc::new(JniBridge::new(vm));
     let _ = HOST_BRIDGE.set(Arc::clone(&bridge));
@@ -270,7 +270,7 @@ unsafe fn invoke_host_answered(frame: *const u8, length: usize, token: u64) -> c
     1
 }
 
-fn property_names(env: &mut JNIEnv, application: &Application) -> Vec<String> {
+fn property_names(env: &mut Env, application: &Application) -> Vec<String> {
     match property_table::names(
         env,
         &application.data_directory,
@@ -294,7 +294,7 @@ fn property_names(env: &mut JNIEnv, application: &Application) -> Vec<String> {
 }
 
 fn initialize(
-    env: &mut JNIEnv,
+    env: &mut Env,
     application: &Application,
     names: &[String],
     resources: String,
@@ -318,7 +318,7 @@ fn initialize(
     app::initialize_in_background(launch)
 }
 
-fn install_startup_hooks(env: &mut JNIEnv, data_directory: &str, names: &[String]) {
+fn install_startup_hooks(env: &mut Env, data_directory: &str, names: &[String]) {
     let crashes = startup::record_java_crashes(env, data_directory);
     java::log_failure(env, "record Java crashes", crashes);
     guest_host::set_capturing(startup::configure_capture(data_directory, names));
@@ -350,7 +350,7 @@ fn install_startup_hooks(env: &mut JNIEnv, data_directory: &str, names: &[String
     java::log_failure(env, "install web scripts", web);
 }
 
-fn install_guest_host(env: &mut JNIEnv) {
+fn install_guest_host(env: &mut Env) {
     let host = guest_host::install(env);
     java::log_failure(env, "hook Phoenix's GuestHost", host);
     let documents = documents::install(env);
@@ -361,7 +361,7 @@ fn install_guest_host(env: &mut JNIEnv) {
     java::log_failure(env, "hook Phoenix's message composer", composer);
 }
 
-fn install_network(env: &mut JNIEnv, application: &Application) {
+fn install_network(env: &mut Env, application: &Application) {
     let resolved = classes::resolve(
         env,
         &application.source_directory,
@@ -376,7 +376,7 @@ fn install_network(env: &mut JNIEnv, application: &Application) {
     java::log_failure(env, "hook Phoenix's WebSockets", sockets);
 }
 
-fn resolve_host_names(env: &JNIEnv, application: &Application) {
+fn resolve_host_names(env: &Env, application: &Application) {
     let Ok(vm) = env.get_java_vm() else { return };
     host_names::resolve_in_background(
         vm,
@@ -386,18 +386,18 @@ fn resolve_host_names(env: &JNIEnv, application: &Application) {
 }
 
 fn read_param<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     module: &JObject,
     param: &JObject,
 ) -> Result<(Application, String, JObject<'local>)> {
     let info = env
-        .call_method(param, "getApplicationInfo", APPLICATION_INFO, &[])?
+        .call_method(param, jni::jni_str!("getApplicationInfo"), APPLICATION_INFO, &[])?
         .l()?;
     let module_info = env
-        .call_method(module, "getModuleApplicationInfo", APPLICATION_INFO, &[])?
+        .call_method(module, jni::jni_str!("getModuleApplicationInfo"), APPLICATION_INFO, &[])?
         .l()?;
     let loader = env
-        .call_method(param, "getClassLoader", "()Ljava/lang/ClassLoader;", &[])?
+        .call_method(param, jni::jni_str!("getClassLoader"), jni::jni_sig!("()Ljava/lang/ClassLoader;"), &[])?
         .l()?;
     Ok((
         Application::read(env, &info)?,
@@ -407,7 +407,7 @@ fn read_param<'local>(
 }
 
 pub fn start(
-    env: &mut JNIEnv,
+    env: &mut Env,
     module: &JObject,
     param: &JObject,
     handler: &JClass,
@@ -420,7 +420,7 @@ pub fn start(
 }
 
 pub fn boot(
-    env: &mut JNIEnv,
+    env: &mut Env,
     loader: &JObject,
     info: &JObject,
     signature: &str,
@@ -443,7 +443,7 @@ pub fn boot(
 }
 
 fn run(
-    env: &mut JNIEnv,
+    env: &mut Env,
     application: &Application,
     module_apk: &str,
 ) -> std::result::Result<(), String> {

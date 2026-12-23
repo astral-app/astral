@@ -2,9 +2,10 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use astral_core::app;
-use jni::JNIEnv;
+use jni::Env;
 use jni::errors::Result;
-use jni::objects::{GlobalRef, JObject, JValue};
+use crate::runtime::java::GlobalRef;
+use jni::objects::{JObject, JValue};
 use serde_json::{Value, json};
 
 use super::images;
@@ -69,7 +70,7 @@ fn object(value: &Value) -> Item {
 }
 
 pub fn view_for<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     build: &mut Build,
     item: &Item,
 ) -> Result<Option<JObject<'local>>> {
@@ -94,7 +95,7 @@ pub fn view_for<'local>(
 }
 
 fn decorate(
-    env: &mut JNIEnv,
+    env: &mut Env,
     build: &Build,
     view: &JObject,
     item: &Item,
@@ -126,7 +127,7 @@ fn decorate(
 }
 
 fn content<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     build: &mut Build,
     item: &Item,
     kind: &str,
@@ -138,7 +139,7 @@ fn content<'local>(
     let view = match kind {
         "heading" => {
             let heading = label(env, build, item, 13.0, true, palette.muted)?;
-            build.item_labels.push(env.new_global_ref(&heading)?);
+            build.item_labels.push(java::keep(env, &heading)?);
             heading
         }
         "text" => {
@@ -147,7 +148,7 @@ fn content<'local>(
 
             if item.contains_key("runs") {
                 let target = Target {
-                    view: env.new_global_ref(&body)?,
+                    view: java::keep(env, &body)?,
                     density: build.density,
                 };
 
@@ -155,7 +156,7 @@ fn content<'local>(
                 widgets::set_char_sequence(env, &body, "setText", &styled)?;
             }
 
-            build.item_labels.push(env.new_global_ref(&body)?);
+            build.item_labels.push(java::keep(env, &body)?);
             body
         }
         "message" => message(env, build, item)?,
@@ -187,7 +188,7 @@ fn content<'local>(
 }
 
 fn label<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     build: &Build,
     item: &Item,
     size: f32,
@@ -286,7 +287,7 @@ fn message_layout(item: &Item) -> Value {
 }
 
 fn message<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     build: &mut Build,
     item: &Item,
 ) -> Result<JObject<'local>> {
@@ -294,7 +295,7 @@ fn message<'local>(
 }
 
 fn attachment<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     build: &mut Build,
     item: &Item,
 ) -> Result<JObject<'local>> {
@@ -320,8 +321,8 @@ fn attachment<'local>(
     let end = widgets::enum_value(env, "android/text/TextUtils$TruncateAt", "END")?;
     env.call_method(
         &title,
-        "setEllipsize",
-        "(Landroid/text/TextUtils$TruncateAt;)V",
+        jni::jni_str!("setEllipsize"),
+        jni::jni_sig!("(Landroid/text/TextUtils$TruncateAt;)V"),
         &[JValue::Object(&end)],
     )?;
     let params = widgets::linear_params(env, 0, WRAP_CONTENT, 1.0)?;
@@ -331,7 +332,7 @@ fn attachment<'local>(
     Ok(layout)
 }
 
-fn code<'local>(env: &mut JNIEnv<'local>, build: &Build, item: &Item) -> Result<JObject<'local>> {
+fn code<'local>(env: &mut Env<'local>, build: &Build, item: &Item) -> Result<JObject<'local>> {
     let context = build.activity.as_obj();
     let body = widgets::styled_text(
         env,
@@ -371,7 +372,7 @@ fn code<'local>(env: &mut JNIEnv<'local>, build: &Build, item: &Item) -> Result<
 }
 
 fn image_view<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     context: &JObject,
     cover: bool,
 ) -> Result<JObject<'local>> {
@@ -383,15 +384,15 @@ fn image_view<'local>(
     )?;
     env.call_method(
         &view,
-        "setScaleType",
-        "(Landroid/widget/ImageView$ScaleType;)V",
+        jni::jni_str!("setScaleType"),
+        jni::jni_sig!("(Landroid/widget/ImageView$ScaleType;)V"),
         &[JValue::Object(&scale)],
     )?;
 
     Ok(view)
 }
 
-fn image<'local>(env: &mut JNIEnv<'local>, build: &Build, item: &Item) -> Result<JObject<'local>> {
+fn image<'local>(env: &mut Env<'local>, build: &Build, item: &Item) -> Result<JObject<'local>> {
     let context = build.activity.as_obj();
     let size = int(item, "size", 40);
     let width = build.dp(int(item, "width", size));
@@ -437,7 +438,7 @@ fn image<'local>(env: &mut JNIEnv<'local>, build: &Build, item: &Item) -> Result
     Ok(container)
 }
 
-fn video<'local>(env: &mut JNIEnv<'local>, build: &Build, item: &Item) -> Result<JObject<'local>> {
+fn video<'local>(env: &mut Env<'local>, build: &Build, item: &Item) -> Result<JObject<'local>> {
     let width = build.dp(int(item, "width", 240));
     let height = build.dp(int(item, "height", 160));
     let view = widgets::view(env, "android/widget/VideoView", build.activity.as_obj())?;
@@ -451,19 +452,19 @@ fn video<'local>(env: &mut JNIEnv<'local>, build: &Build, item: &Item) -> Result
     let address = env.new_string(address)?;
     let uri = env
         .call_static_method(
-            "android/net/Uri",
-            "parse",
-            "(Ljava/lang/String;)Landroid/net/Uri;",
+            jni::jni_str!("android/net/Uri"),
+            jni::jni_str!("parse"),
+            jni::jni_sig!("(Ljava/lang/String;)Landroid/net/Uri;"),
             &[JValue::Object(&address)],
         )?
         .l()?;
     env.call_method(
         &view,
-        "setVideoURI",
-        "(Landroid/net/Uri;)V",
+        jni::jni_str!("setVideoURI"),
+        jni::jni_sig!("(Landroid/net/Uri;)V"),
         &[JValue::Object(&uri)],
     )?;
-    let playing = env.new_global_ref(&view)?;
+    let playing = java::keep(env, &view)?;
     let listener = dialogs::listener(
         env,
         "android/media/MediaPlayer$OnPreparedListener",
@@ -472,31 +473,31 @@ fn video<'local>(env: &mut JNIEnv<'local>, build: &Build, item: &Item) -> Result
             call_bool(env, &player, "setLooping", true)?;
             env.call_method(
                 &player,
-                "setVolume",
-                "(FF)V",
+                jni::jni_str!("setVolume"),
+                jni::jni_sig!("(FF)V"),
                 &[JValue::Float(0.0), JValue::Float(0.0)],
             )?;
-            env.call_method(playing.as_obj(), "start", "()V", &[])?;
+            env.call_method(playing.as_obj(), jni::jni_str!("start"), jni::jni_sig!("()V"), &[])?;
             Ok(())
         },
     )?;
     env.call_method(
         &view,
-        "setOnPreparedListener",
-        "(Landroid/media/MediaPlayer$OnPreparedListener;)V",
+        jni::jni_str!("setOnPreparedListener"),
+        jni::jni_sig!("(Landroid/media/MediaPlayer$OnPreparedListener;)V"),
         &[JValue::Object(&listener)],
     )?;
 
     Ok(view)
 }
 
-fn web<'local>(env: &mut JNIEnv<'local>, build: &Build, item: &Item) -> Result<JObject<'local>> {
+fn web<'local>(env: &mut Env<'local>, build: &Build, item: &Item) -> Result<JObject<'local>> {
     let height = build.dp(int(item, "height", 240));
     let view = widgets::view(env, "android/webkit/WebView", build.activity.as_obj())?;
     widgets::set_linear_size(env, &view, MATCH_PARENT, height)?;
     call_int(env, &view, "setBackgroundColor", TRANSPARENT)?;
     let settings = env
-        .call_method(&view, "getSettings", "()Landroid/webkit/WebSettings;", &[])?
+        .call_method(&view, jni::jni_str!("getSettings"), jni::jni_sig!("()Landroid/webkit/WebSettings;"), &[])?
         .l()?;
     call_bool(env, &settings, "setJavaScriptEnabled", true)?;
     call_bool(env, &settings, "setAllowFileAccess", false)?;
@@ -515,8 +516,8 @@ fn web<'local>(env: &mut JNIEnv<'local>, build: &Build, item: &Item) -> Result<J
         let none = JObject::null();
         env.call_method(
             &view,
-            "loadDataWithBaseURL",
-            "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+            jni::jni_str!("loadDataWithBaseURL"),
+            jni::jni_sig!("(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V"),
             &[
                 JValue::Object(&none),
                 JValue::Object(&html),
@@ -529,8 +530,8 @@ fn web<'local>(env: &mut JNIEnv<'local>, build: &Build, item: &Item) -> Result<J
         let address = env.new_string(address)?;
         env.call_method(
             &view,
-            "loadUrl",
-            "(Ljava/lang/String;)V",
+            jni::jni_str!("loadUrl"),
+            jni::jni_sig!("(Ljava/lang/String;)V"),
             &[JValue::Object(&address)],
         )?;
     }
@@ -538,18 +539,18 @@ fn web<'local>(env: &mut JNIEnv<'local>, build: &Build, item: &Item) -> Result<J
     Ok(view)
 }
 
-fn drawable_named(env: &mut JNIEnv, context: &JObject, name: &str) -> Result<i32> {
+fn drawable_named(env: &mut Env, context: &JObject, name: &str) -> Result<i32> {
     let resources = widgets::resources(env, context)?;
     let package = env
-        .call_method(context, "getPackageName", "()Ljava/lang/String;", &[])?
+        .call_method(context, jni::jni_str!("getPackageName"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
         .l()?;
     let name = env.new_string(format!("ic_mana_{name}"))?;
     let kind = env.new_string("drawable")?;
 
     env.call_method(
         &resources,
-        "getIdentifier",
-        "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I",
+        jni::jni_str!("getIdentifier"),
+        jni::jni_sig!("(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I"),
         &[
             JValue::Object(&name),
             JValue::Object(&kind),
@@ -559,7 +560,7 @@ fn drawable_named(env: &mut JNIEnv, context: &JObject, name: &str) -> Result<i32
     .i()
 }
 
-fn icon<'local>(env: &mut JNIEnv<'local>, build: &Build, item: &Item) -> Result<JObject<'local>> {
+fn icon<'local>(env: &mut Env<'local>, build: &Build, item: &Item) -> Result<JObject<'local>> {
     let context = build.activity.as_obj();
     let name = text(item, "name");
     let points = int(item, "size", 16);
@@ -587,7 +588,7 @@ fn icon<'local>(env: &mut JNIEnv<'local>, build: &Build, item: &Item) -> Result<
 }
 
 fn group<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     build: &mut Build,
     item: &Item,
     horizontal: bool,
@@ -638,7 +639,7 @@ fn group<'local>(
 }
 
 fn filled_button<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     build: &Build,
     label: &str,
     fill: i32,
@@ -651,8 +652,8 @@ fn filled_button<'local>(
     let none = JObject::null();
     env.call_method(
         &button,
-        "setStateListAnimator",
-        "(Landroid/animation/StateListAnimator;)V",
+        jni::jni_str!("setStateListAnimator"),
+        jni::jni_sig!("(Landroid/animation/StateListAnimator;)V"),
         &[JValue::Object(&none)],
     )?;
     widgets::set_rounded_background(env, &button, fill, build.corner())?;
@@ -661,7 +662,7 @@ fn filled_button<'local>(
 }
 
 fn buttons<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     build: &Build,
     item: &Item,
 ) -> Result<JObject<'local>> {
@@ -721,17 +722,17 @@ fn buttons<'local>(
     Ok(layout)
 }
 
-fn limit_length(env: &mut JNIEnv, field: &JObject) -> Result<()> {
+fn limit_length(env: &mut Env, field: &JObject) -> Result<()> {
     let filter = env.new_object(
-        "android/text/InputFilter$LengthFilter",
-        "(I)V",
+        jni::jni_str!("android/text/InputFilter$LengthFilter"),
+        jni::jni_sig!("(I)V"),
         &[JValue::Int(MAXIMUM_INPUT)],
     )?;
-    let filters = env.new_object_array(1, "android/text/InputFilter", &filter)?;
+    let filters = env.new_object_array(1, jni::jni_str!("android/text/InputFilter"), &filter)?;
     env.call_method(
         field,
-        "setFilters",
-        "([Landroid/text/InputFilter;)V",
+        jni::jni_str!("setFilters"),
+        jni::jni_sig!("([Landroid/text/InputFilter;)V"),
         &[JValue::Object(&filters)],
     )?;
 
@@ -739,7 +740,7 @@ fn limit_length(env: &mut JNIEnv, field: &JObject) -> Result<()> {
 }
 
 fn text_field<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     build: &Build,
     item: &Item,
 ) -> Result<JObject<'local>> {
@@ -754,7 +755,7 @@ fn text_field<'local>(
     Ok(field)
 }
 
-fn track(env: &mut JNIEnv, build: &mut Build, field: &JObject, item: &Item) -> Result<()> {
+fn track(env: &mut Env, build: &mut Build, field: &JObject, item: &Item) -> Result<()> {
     let key = text(item, "key");
     let value = build
         .kept_texts
@@ -764,7 +765,7 @@ fn track(env: &mut JNIEnv, build: &mut Build, field: &JObject, item: &Item) -> R
     widgets::set_text(env, field, &value)?;
 
     if !key.is_empty() {
-        build.keyed_inputs.insert(key, env.new_global_ref(field)?);
+        build.keyed_inputs.insert(key, java::keep(env, field)?);
     }
 
     let change_action = text(item, "change_action");
@@ -796,8 +797,8 @@ fn track(env: &mut JNIEnv, build: &mut Build, field: &JObject, item: &Item) -> R
     )?;
     env.call_method(
         field,
-        "addTextChangedListener",
-        "(Landroid/text/TextWatcher;)V",
+        jni::jni_str!("addTextChangedListener"),
+        jni::jni_sig!("(Landroid/text/TextWatcher;)V"),
         &[JValue::Object(&watcher)],
     )?;
 
@@ -805,13 +806,13 @@ fn track(env: &mut JNIEnv, build: &mut Build, field: &JObject, item: &Item) -> R
 }
 
 fn submit_on_click(
-    env: &mut JNIEnv,
+    env: &mut Env,
     build: &Build,
     button: &JObject,
     field: &JObject,
     action: String,
 ) -> Result<()> {
-    let field = env.new_global_ref(field)?;
+    let field = java::keep(env, field)?;
     let sheet = build.sheet;
 
     widgets::on_click(env, button, move |env| {
@@ -829,7 +830,7 @@ fn submit_on_click(
 }
 
 fn labelled_input<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     build: &mut Build,
     item: &Item,
 ) -> Result<JObject<'local>> {
@@ -858,10 +859,10 @@ fn labelled_input<'local>(
     Ok(layout)
 }
 
-fn send_button<'local>(env: &mut JNIEnv<'local>, build: &Build) -> Result<JObject<'local>> {
+fn send_button<'local>(env: &mut Env<'local>, build: &Build) -> Result<JObject<'local>> {
     let send = widgets::view(env, "android/widget/ImageButton", build.activity.as_obj())?;
     let icon = env
-        .get_static_field("android/R$drawable", "ic_menu_send", "I")?
+        .get_static_field(jni::jni_str!("android/R$drawable"), jni::jni_str!("ic_menu_send"), jni::jni_sig!("I"))?
         .i()?;
     call_int(env, &send, "setImageResource", icon)?;
     call_int(env, &send, "setColorFilter", WHITE)?;
@@ -871,7 +872,7 @@ fn send_button<'local>(env: &mut JNIEnv<'local>, build: &Build) -> Result<JObjec
 }
 
 fn input<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     build: &mut Build,
     item: &Item,
 ) -> Result<JObject<'local>> {
@@ -907,7 +908,7 @@ fn input<'local>(
 }
 
 fn card<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     build: &Build,
     content: &JObject,
     item: &Item,
@@ -931,8 +932,8 @@ fn card<'local>(
         let color = build.palette.color(item.get("border"), build.palette.muted);
         env.call_method(
             &drawable,
-            "setStroke",
-            "(II)V",
+            jni::jni_str!("setStroke"),
+            jni::jni_sig!("(II)V"),
             &[JValue::Int(width), JValue::Int(color)],
         )?;
     }

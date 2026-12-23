@@ -1,6 +1,6 @@
 use astral_core::app::exchange;
 use astral_core::lua::host::http::HttpResponse;
-use jni::JNIEnv;
+use jni::Env;
 use jni::errors::Result;
 use jni::objects::JObject;
 
@@ -16,7 +16,7 @@ const CONTENT_TYPE: &str = "content-type";
 const DECODED_HEADERS: [&str; 2] = ["content-encoding", "content-length"];
 
 fn response_body<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     content_type: Option<&str>,
     bytes: &[u8],
 ) -> Result<JObject<'local>> {
@@ -51,7 +51,7 @@ fn response_body<'local>(
 }
 
 fn response<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     request: &JObject,
     status: i32,
     message: &str,
@@ -61,7 +61,7 @@ fn response<'local>(
     let shape = shape()?;
     let classes = classes::classes()?;
     let builder_class = local(env, &classes.response_builder)?;
-    let builder = env.new_object(&builder_class, "()V", &[])?;
+    let builder = env.new_object(&builder_class, jni::jni_sig!("()V"), &[])?;
     reflection::set(env, shape.builder_request.as_obj(), &builder, request)?;
     reflection::set(
         env,
@@ -79,14 +79,14 @@ fn response<'local>(
 }
 
 pub(super) fn no_content<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     request: &JObject,
 ) -> Result<JObject<'local>> {
     response(env, request, 204, "No Content", None, &[])
 }
 
 pub(super) fn local_response<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     request: &JObject,
     answer: &HttpResponse,
 ) -> Result<JObject<'local>> {
@@ -103,7 +103,7 @@ pub(super) fn local_response<'local>(
 }
 
 pub(super) fn read_response<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     response: &JObject,
 ) -> Result<ReadResponse<'local>> {
     let shape = shape()?;
@@ -120,7 +120,7 @@ pub(super) fn read_response<'local>(
 }
 
 fn set_body(
-    env: &mut JNIEnv,
+    env: &mut Env,
     response: &JObject,
     content_type: Option<&str>,
     body: &[u8],
@@ -130,7 +130,7 @@ fn set_body(
     reflection::set(env, shape()?.response_body.as_obj(), response, &body)
 }
 
-fn set_headers(env: &mut JNIEnv, response: &JObject, headers: &[(String, String)]) -> Result<()> {
+fn set_headers(env: &mut Env, response: &JObject, headers: &[(String, String)]) -> Result<()> {
     let headers = new_headers(env, headers)?;
 
     reflection::set(env, shape()?.response_headers.as_obj(), response, &headers)
@@ -149,7 +149,7 @@ fn without_encoding(headers: &[(String, String)]) -> Vec<(String, String)> {
 }
 
 pub(super) fn finish_response(
-    env: &mut JNIEnv,
+    env: &mut Env,
     response: &JObject,
     exchange_id: u64,
 ) -> Result<()> {

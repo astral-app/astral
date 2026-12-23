@@ -2,9 +2,10 @@ use std::cell::Cell;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use astral_core::app::exchange;
-use jni::JNIEnv;
+use jni::Env;
 use jni::errors::{Error, Result};
-use jni::objects::{GlobalRef, JObject, JValue};
+use crate::runtime::java::GlobalRef;
+use jni::objects::{JObject, JValue};
 
 use crate::phoenix::classes::{self, local};
 use crate::runtime::bridge::log;
@@ -103,7 +104,7 @@ fn progress() -> Progress {
 }
 
 fn proceed<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     chain: &JObject,
     request: &JObject,
 ) -> Result<JObject<'local>> {
@@ -127,7 +128,7 @@ struct ReadResponse<'local> {
     headers: Vec<(String, String)>,
 }
 
-pub fn install(env: &mut JNIEnv) -> Result<()> {
+pub fn install(env: &mut Env) -> Result<()> {
     let verified = verify_shape(env)?;
     let _ = SHAPE.set(verified);
     let classes = classes::classes()?;
@@ -159,8 +160,8 @@ pub fn install(env: &mut JNIEnv) -> Result<()> {
     let constructor = env
         .call_method(
             &client_type,
-            "getDeclaredConstructor",
-            "([Ljava/lang/Class;)Ljava/lang/reflect/Constructor;",
+            jni::jni_str!("getDeclaredConstructor"),
+            jni::jni_sig!("([Ljava/lang/Class;)Ljava/lang/reflect/Constructor;"),
             &[JValue::Object(&parameters)],
         )?
         .l()?;

@@ -1,9 +1,10 @@
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use jni::objects::{GlobalRef, JByteBuffer, JObject, JValue};
+use crate::runtime::java::GlobalRef;
+use jni::objects::{JByteBuffer, JObject, JValue};
 use jni::sys::jlong;
-use jni::{JNIEnv, JavaVM};
+use jni::{Env, JavaVM};
 
 use crate::runtime::java;
 
@@ -34,29 +35,29 @@ fn encoder() -> std::sync::MutexGuard<'static, Option<Encoder>> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-fn window_of<'local>(env: &mut JNIEnv<'local>) -> Result<Option<(JObject<'local>, i32, i32)>> {
+fn window_of<'local>(env: &mut Env<'local>) -> Result<Option<(JObject<'local>, i32, i32)>> {
     let Some(activity) = crate::launch::activities::main(env)? else {
         return Ok(None);
     };
 
     let window = env
-        .call_method(&activity, "getWindow", "()Landroid/view/Window;", &[])?
+        .call_method(&activity, jni::jni_str!("getWindow"), jni::jni_sig!("()Landroid/view/Window;"), &[])?
         .l()?;
     let decor = env
-        .call_method(&window, "getDecorView", "()Landroid/view/View;", &[])?
+        .call_method(&window, jni::jni_str!("getDecorView"), jni::jni_sig!("()Landroid/view/View;"), &[])?
         .l()?;
-    let width = env.call_method(&decor, "getWidth", "()I", &[])?.i()?;
-    let height = env.call_method(&decor, "getHeight", "()I", &[])?.i()?;
+    let width = env.call_method(&decor, jni::jni_str!("getWidth"), jni::jni_sig!("()I"), &[])?.i()?;
+    let height = env.call_method(&decor, jni::jni_str!("getHeight"), jni::jni_sig!("()I"), &[])?.i()?;
 
     Ok((width > 0 && height > 0).then_some((window, width, height)))
 }
 
-fn set_integer(env: &mut JNIEnv, format: &JObject, key: &str, value: i32) -> Result<()> {
+fn set_integer(env: &mut Env, format: &JObject, key: &str, value: i32) -> Result<()> {
     let key = env.new_string(key)?;
     env.call_method(
         format,
-        "setInteger",
-        "(Ljava/lang/String;I)V",
+        jni::jni_str!("setInteger"),
+        jni::jni_sig!("(Ljava/lang/String;I)V"),
         &[JValue::Object(&key), JValue::Int(value)],
     )?;
 
@@ -64,7 +65,7 @@ fn set_integer(env: &mut JNIEnv, format: &JObject, key: &str, value: i32) -> Res
 }
 
 fn create_codec<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     width: i32,
     height: i32,
     frames_per_second: i32,
@@ -73,17 +74,17 @@ fn create_codec<'local>(
     let mime = env.new_string(MIME)?;
     let codec = env
         .call_static_method(
-            "android/media/MediaCodec",
-            "createEncoderByType",
-            "(Ljava/lang/String;)Landroid/media/MediaCodec;",
+            jni::jni_str!("android/media/MediaCodec"),
+            jni::jni_str!("createEncoderByType"),
+            jni::jni_sig!("(Ljava/lang/String;)Landroid/media/MediaCodec;"),
             &[JValue::Object(&mime)],
         )?
         .l()?;
     let format = env
         .call_static_method(
-            "android/media/MediaFormat",
-            "createVideoFormat",
-            "(Ljava/lang/String;II)Landroid/media/MediaFormat;",
+            jni::jni_str!("android/media/MediaFormat"),
+            jni::jni_str!("createVideoFormat"),
+            jni::jni_sig!("(Ljava/lang/String;II)Landroid/media/MediaFormat;"),
             &[
                 JValue::Object(&mime),
                 JValue::Int(width),
@@ -97,8 +98,8 @@ fn create_codec<'local>(
     set_integer(env, &format, "i-frame-interval", KEYFRAME_SECONDS)?;
     env.call_method(
         &codec,
-        "configure",
-        "(Landroid/media/MediaFormat;Landroid/view/Surface;Landroid/media/MediaCrypto;I)V",
+        jni::jni_str!("configure"),
+        jni::jni_sig!("(Landroid/media/MediaFormat;Landroid/view/Surface;Landroid/media/MediaCrypto;I)V"),
         &[
             JValue::Object(&format),
             JValue::Object(&JObject::null()),
@@ -109,29 +110,29 @@ fn create_codec<'local>(
     let surface = env
         .call_method(
             &codec,
-            "createInputSurface",
-            "()Landroid/view/Surface;",
+            jni::jni_str!("createInputSurface"),
+            jni::jni_sig!("()Landroid/view/Surface;"),
             &[],
         )?
         .l()?;
-    env.call_method(&codec, "start", "()V", &[])?;
+    env.call_method(&codec, jni::jni_str!("start"), jni::jni_sig!("()V"), &[])?;
 
     Ok((codec, surface))
 }
 
-fn bitmap<'local>(env: &mut JNIEnv<'local>, width: i32, height: i32) -> Result<JObject<'local>> {
+fn bitmap<'local>(env: &mut Env<'local>, width: i32, height: i32) -> Result<JObject<'local>> {
     let config = env
         .get_static_field(
-            "android/graphics/Bitmap$Config",
-            "ARGB_8888",
-            "Landroid/graphics/Bitmap$Config;",
+            jni::jni_str!("android/graphics/Bitmap$Config"),
+            jni::jni_str!("ARGB_8888"),
+            jni::jni_sig!("Landroid/graphics/Bitmap$Config;"),
         )?
         .l()?;
 
     env.call_static_method(
-        "android/graphics/Bitmap",
-        "createBitmap",
-        "(IILandroid/graphics/Bitmap$Config;)Landroid/graphics/Bitmap;",
+        jni::jni_str!("android/graphics/Bitmap"),
+        jni::jni_str!("createBitmap"),
+        jni::jni_sig!("(IILandroid/graphics/Bitmap$Config;)Landroid/graphics/Bitmap;"),
         &[
             JValue::Int(width),
             JValue::Int(height),
@@ -141,7 +142,7 @@ fn bitmap<'local>(env: &mut JNIEnv<'local>, width: i32, height: i32) -> Result<J
     .l()
 }
 
-fn post_bitmap(env: &mut JNIEnv) -> Result<()> {
+fn post_bitmap(env: &mut Env) -> Result<()> {
     let guard = encoder();
 
     let Some(encoder) = guard.as_ref() else {
@@ -151,15 +152,15 @@ fn post_bitmap(env: &mut JNIEnv) -> Result<()> {
     let canvas = env
         .call_method(
             encoder.surface.as_obj(),
-            "lockHardwareCanvas",
-            "()Landroid/graphics/Canvas;",
+            jni::jni_str!("lockHardwareCanvas"),
+            jni::jni_sig!("()Landroid/graphics/Canvas;"),
             &[],
         )?
         .l()?;
     env.call_method(
         &canvas,
-        "drawBitmap",
-        "(Landroid/graphics/Bitmap;FFLandroid/graphics/Paint;)V",
+        jni::jni_str!("drawBitmap"),
+        jni::jni_sig!("(Landroid/graphics/Bitmap;FFLandroid/graphics/Paint;)V"),
         &[
             JValue::Object(encoder.bitmap.as_obj()),
             JValue::Float(0.0),
@@ -169,20 +170,20 @@ fn post_bitmap(env: &mut JNIEnv) -> Result<()> {
     )?;
     env.call_method(
         encoder.surface.as_obj(),
-        "unlockCanvasAndPost",
-        "(Landroid/graphics/Canvas;)V",
+        jni::jni_str!("unlockCanvasAndPost"),
+        jni::jni_sig!("(Landroid/graphics/Canvas;)V"),
         &[JValue::Object(&canvas)],
     )?;
 
     Ok(())
 }
 
-fn next_frame(env: &mut JNIEnv, generation: u64, interval_ms: jlong) {
+fn next_frame(env: &mut Env, generation: u64, interval_ms: jlong) {
     let scheduled = java::on_main_after(env, interval_ms, move |env| frame(env, generation));
     java::log_failure(env, "schedule the next mirror frame", scheduled);
 }
 
-fn frame(env: &mut JNIEnv, generation: u64) -> Result<()> {
+fn frame(env: &mut Env, generation: u64) -> Result<()> {
     if GENERATION.load(Ordering::SeqCst) != generation {
         return Ok(());
     }
@@ -208,7 +209,7 @@ fn frame(env: &mut JNIEnv, generation: u64) -> Result<()> {
         &interface,
         std::sync::Arc::new(move |env, invocation| {
             let boxed = java::element(env, &invocation.arguments, 0)?;
-            let result = env.call_method(&boxed, "intValue", "()I", &[])?.i()?;
+            let result = env.call_method(&boxed, jni::jni_str!("intValue"), jni::jni_sig!("()I"), &[])?.i()?;
 
             if result == PIXEL_COPY_SUCCESS && GENERATION.load(Ordering::SeqCst) == generation {
                 let posted = post_bitmap(env);
@@ -221,21 +222,21 @@ fn frame(env: &mut JNIEnv, generation: u64) -> Result<()> {
     )?;
     let looper = env
         .call_static_method(
-            "android/os/Looper",
-            "getMainLooper",
-            "()Landroid/os/Looper;",
+            jni::jni_str!("android/os/Looper"),
+            jni::jni_str!("getMainLooper"),
+            jni::jni_sig!("()Landroid/os/Looper;"),
             &[],
         )?
         .l()?;
     let handler = env.new_object(
-        "android/os/Handler",
-        "(Landroid/os/Looper;)V",
+        jni::jni_str!("android/os/Handler"),
+        jni::jni_sig!("(Landroid/os/Looper;)V"),
         &[JValue::Object(&looper)],
     )?;
     env.call_static_method(
-        "android/view/PixelCopy",
-        "request",
-        "(Landroid/view/Window;Landroid/graphics/Bitmap;Landroid/view/PixelCopy$OnPixelCopyFinishedListener;Landroid/os/Handler;)V",
+        jni::jni_str!("android/view/PixelCopy"),
+        jni::jni_str!("request"),
+        jni::jni_sig!("(Landroid/view/Window;Landroid/graphics/Bitmap;Landroid/view/PixelCopy$OnPixelCopyFinishedListener;Landroid/os/Handler;)V"),
         &[
             JValue::Object(&window),
             JValue::Object(&bitmap),
@@ -247,12 +248,12 @@ fn frame(env: &mut JNIEnv, generation: u64) -> Result<()> {
     Ok(())
 }
 
-fn drain_once(env: &mut JNIEnv, codec: &JObject, info: &JObject, size: (u16, u16)) -> Result<()> {
+fn drain_once(env: &mut Env, codec: &JObject, info: &JObject, size: (u16, u16)) -> Result<()> {
     let index = env
         .call_method(
             codec,
-            "dequeueOutputBuffer",
-            "(Landroid/media/MediaCodec$BufferInfo;J)I",
+            jni::jni_str!("dequeueOutputBuffer"),
+            jni::jni_sig!("(Landroid/media/MediaCodec$BufferInfo;J)I"),
             &[JValue::Object(info), JValue::Long(DEQUEUE_TIMEOUT_US)],
         )?
         .i()?;
@@ -264,14 +265,14 @@ fn drain_once(env: &mut JNIEnv, codec: &JObject, info: &JObject, size: (u16, u16
     let buffer = env
         .call_method(
             codec,
-            "getOutputBuffer",
-            "(I)Ljava/nio/ByteBuffer;",
+            jni::jni_str!("getOutputBuffer"),
+            jni::jni_sig!("(I)Ljava/nio/ByteBuffer;"),
             &[JValue::Int(index)],
         )?
         .l()?;
-    let offset = env.get_field(info, "offset", "I")?.i()?.max(0) as usize;
-    let length = env.get_field(info, "size", "I")?.i()?.max(0) as usize;
-    let timestamp = env.get_field(info, "presentationTimeUs", "J")?.j()?.max(0) as u64;
+    let offset = env.get_field(info, jni::jni_str!("offset"), jni::jni_sig!("I"))?.i()?.max(0) as usize;
+    let length = env.get_field(info, jni::jni_str!("size"), jni::jni_sig!("I"))?.i()?.max(0) as usize;
+    let timestamp = env.get_field(info, jni::jni_str!("presentationTimeUs"), jni::jni_sig!("J"))?.j()?.max(0) as u64;
     let buffer = JByteBuffer::from(buffer);
     let address = env.get_direct_buffer_address(&buffer)?;
     let capacity = env.get_direct_buffer_capacity(&buffer)?;
@@ -283,20 +284,17 @@ fn drain_once(env: &mut JNIEnv, codec: &JObject, info: &JObject, size: (u16, u16
 
     env.call_method(
         codec,
-        "releaseOutputBuffer",
-        "(IZ)V",
-        &[JValue::Int(index), JValue::Bool(0)],
+        jni::jni_str!("releaseOutputBuffer"),
+        jni::jni_sig!("(IZ)V"),
+        &[JValue::Int(index), JValue::Bool(false)],
     )?;
 
     Ok(())
 }
 
 fn drain(vm: &JavaVM, codec: &GlobalRef, size: (u16, u16), generation: u64) {
-    let Ok(mut env) = vm.attach_current_thread() else {
-        return;
-    };
-
-    let info = env.new_object("android/media/MediaCodec$BufferInfo", "()V", &[]);
+    let _ = java::attached(vm, |env| {
+    let info = env.new_object(jni::jni_str!("android/media/MediaCodec$BufferInfo"), jni::jni_sig!("()V"), &[]);
 
     let Ok(info) = info else {
         return;
@@ -306,16 +304,17 @@ fn drain(vm: &JavaVM, codec: &GlobalRef, size: (u16, u16), generation: u64) {
         let drained = env.with_local_frame(8, |env| drain_once(env, codec.as_obj(), &info, size));
 
         if drained.is_err() {
-            let _ = env.exception_clear();
+            env.exception_clear();
             break;
         }
     }
 
-    let released = release(&mut env, generation);
-    java::log_failure(&mut env, "release the mirror encoder", released);
+    let released = release(env, generation);
+    java::log_failure(env, "release the mirror encoder", released);
+});
 }
 
-fn release(env: &mut JNIEnv, generation: u64) -> Result<()> {
+fn release(env: &mut Env, generation: u64) -> Result<()> {
     let taken = {
         let mut guard = encoder();
 
@@ -330,17 +329,17 @@ fn release(env: &mut JNIEnv, generation: u64) -> Result<()> {
         return Ok(());
     };
 
-    let _ = env.call_method(encoder.codec.as_obj(), "stop", "()V", &[]);
-    let _ = env.exception_clear();
-    env.call_method(encoder.codec.as_obj(), "release", "()V", &[])?;
-    env.call_method(encoder.surface.as_obj(), "release", "()V", &[])?;
-    env.call_method(encoder.bitmap.as_obj(), "recycle", "()V", &[])?;
+    let _ = env.call_method(encoder.codec.as_obj(), jni::jni_str!("stop"), jni::jni_sig!("()V"), &[]);
+    env.exception_clear();
+    env.call_method(encoder.codec.as_obj(), jni::jni_str!("release"), jni::jni_sig!("()V"), &[])?;
+    env.call_method(encoder.surface.as_obj(), jni::jni_str!("release"), jni::jni_sig!("()V"), &[])?;
+    env.call_method(encoder.bitmap.as_obj(), jni::jni_str!("recycle"), jni::jni_sig!("()V"), &[])?;
 
     Ok(())
 }
 
 pub fn start(
-    env: &mut JNIEnv,
+    env: &mut Env,
     vm: JavaVM,
     frames_per_second: u32,
     bits_per_second: u32,
@@ -366,14 +365,14 @@ pub fn start(
     )?;
     let bitmap = bitmap(env, width as i32, height as i32)?;
     let size = (width as u16, height as u16);
-    let codec = env.new_global_ref(&codec)?;
+    let codec = java::keep(env, &codec)?;
     let interval_ms = jlong::from(MILLISECONDS_PER_SECOND / frames_per_second.max(1));
 
     *encoder() = Some(Encoder {
         codec: codec.clone(),
-        surface: env.new_global_ref(&surface)?,
-        bitmap: env.new_global_ref(&bitmap)?,
-        window: env.new_global_ref(&window)?,
+        surface: java::keep(env, &surface)?,
+        bitmap: java::keep(env, &bitmap)?,
+        window: java::keep(env, &window)?,
         interval_ms,
     });
 

@@ -1,7 +1,7 @@
 use astral_core::app;
 use jni::errors::Result;
 use jni::objects::{JObject, JValue};
-use jni::{JNIEnv, JavaVM};
+use jni::{Env, JavaVM};
 
 use crate::runtime::bridge::log;
 use crate::{host::content, host::intents, launch::activities, runtime::java};
@@ -19,7 +19,7 @@ fn image_type(bytes: &[u8]) -> &'static str {
 }
 
 fn store<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     bytes: &[u8],
     kind: &str,
 ) -> Result<Option<JObject<'local>>> {
@@ -32,9 +32,9 @@ fn store<'local>(
     let name = format!("astral-{millis}.{extension}");
     let collection = env
         .get_static_field(
-            "android/provider/MediaStore$Images$Media",
-            "EXTERNAL_CONTENT_URI",
-            "Landroid/net/Uri;",
+            jni::jni_str!("android/provider/MediaStore$Images$Media"),
+            jni::jni_str!("EXTERNAL_CONTENT_URI"),
+            jni::jni_sig!("Landroid/net/Uri;"),
         )?
         .l()?;
     let entries = [
@@ -46,8 +46,8 @@ fn store<'local>(
     intents::insert_bytes(env, &context, &collection, &entries, bytes)
 }
 
-fn open_editor(env: &mut JNIEnv, uri: &JObject, kind: &str) -> Result<()> {
-    let uri = env.new_global_ref(uri)?;
+fn open_editor(env: &mut Env, uri: &JObject, kind: &str) -> Result<()> {
+    let uri = java::keep(env, uri)?;
     let kind = kind.to_owned();
 
     java::on_main(env, move |env| {
@@ -59,8 +59,8 @@ fn open_editor(env: &mut JNIEnv, uri: &JObject, kind: &str) -> Result<()> {
         let kind = env.new_string(&kind)?;
         env.call_method(
             &edit,
-            "setDataAndType",
-            "(Landroid/net/Uri;Ljava/lang/String;)Landroid/content/Intent;",
+            jni::jni_str!("setDataAndType"),
+            jni::jni_sig!("(Landroid/net/Uri;Ljava/lang/String;)Landroid/content/Intent;"),
             &[JValue::Object(uri.as_obj()), JValue::Object(&kind)],
         )?;
         intents::grant_uri_access(env, &edit)?;
@@ -83,11 +83,8 @@ fn save_and_edit(vm: &JavaVM, address: &str) -> bool {
 
     let kind = image_type(&bytes);
 
-    let Ok(mut env) = vm.attach_current_thread() else {
-        return false;
-    };
-
-    let opened = java::attempt(&mut env, |env| {
+    java::attached(&vm, |env| {
+    let opened = java::attempt(env, |env| {
         let Some(uri) = store(env, &bytes, kind)? else {
             return Ok(false);
         };
@@ -101,6 +98,7 @@ fn save_and_edit(vm: &JavaVM, address: &str) -> bool {
     }
 
     opened.unwrap_or(false)
+}).unwrap_or(false)
 }
 
 pub fn edit(vm: JavaVM, request: u64, address: String) {

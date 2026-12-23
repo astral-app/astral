@@ -1,5 +1,5 @@
 use astral_core::app::shares::{MAX_FILE_BYTES, MAX_FILES, Share, SharedFile};
-use jni::JNIEnv;
+use jni::Env;
 use jni::errors::Result;
 use jni::objects::{JObject, JValue};
 
@@ -15,7 +15,7 @@ const EXTRA_SUBJECT: &str = "android.intent.extra.SUBJECT";
 const EXTRA_STREAM: &str = "android.intent.extra.STREAM";
 const READ_CHUNK: i32 = 64 * 1024;
 
-fn text_of(env: &mut JNIEnv, value: &JObject) -> Result<Option<String>> {
+fn text_of(env: &mut Env, value: &JObject) -> Result<Option<String>> {
     if value.is_null() {
         return Ok(None);
     }
@@ -23,13 +23,13 @@ fn text_of(env: &mut JNIEnv, value: &JObject) -> Result<Option<String>> {
     Ok(Some(java::text(env, value)?))
 }
 
-fn string_extra(env: &mut JNIEnv, intent: &JObject, key: &str) -> Result<Option<String>> {
+fn string_extra(env: &mut Env, intent: &JObject, key: &str) -> Result<Option<String>> {
     let key = env.new_string(key)?;
     let value = env
         .call_method(
             intent,
-            "getCharSequenceExtra",
-            "(Ljava/lang/String;)Ljava/lang/CharSequence;",
+            jni::jni_str!("getCharSequenceExtra"),
+            jni::jni_sig!("(Ljava/lang/String;)Ljava/lang/CharSequence;"),
             &[JValue::Object(&key)],
         )?
         .l()?;
@@ -39,14 +39,14 @@ fn string_extra(env: &mut JNIEnv, intent: &JObject, key: &str) -> Result<Option<
     }
 
     let value = env
-        .call_method(&value, "toString", "()Ljava/lang/String;", &[])?
+        .call_method(&value, jni::jni_str!("toString"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
         .l()?;
 
     text_of(env, &value)
 }
 
 fn streams<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     intent: &JObject,
     multiple: bool,
 ) -> Result<Vec<JObject<'local>>> {
@@ -56,8 +56,8 @@ fn streams<'local>(
         let uri = env
             .call_method(
                 intent,
-                "getParcelableExtra",
-                "(Ljava/lang/String;)Landroid/os/Parcelable;",
+                jni::jni_str!("getParcelableExtra"),
+                jni::jni_sig!("(Ljava/lang/String;)Landroid/os/Parcelable;"),
                 &[JValue::Object(&key)],
             )?
             .l()?;
@@ -68,8 +68,8 @@ fn streams<'local>(
     let list = env
         .call_method(
             intent,
-            "getParcelableArrayListExtra",
-            "(Ljava/lang/String;)Ljava/util/ArrayList;",
+            jni::jni_str!("getParcelableArrayListExtra"),
+            jni::jni_sig!("(Ljava/lang/String;)Ljava/util/ArrayList;"),
             &[JValue::Object(&key)],
         )?
         .l()?;
@@ -78,12 +78,12 @@ fn streams<'local>(
         return Ok(Vec::new());
     }
 
-    let count = env.call_method(&list, "size", "()I", &[])?.i()?;
+    let count = env.call_method(&list, jni::jni_str!("size"), jni::jni_sig!("()I"), &[])?.i()?;
     let mut uris = Vec::new();
 
     for index in 0..count.min(MAX_FILES as i32) {
         let uri = env
-            .call_method(&list, "get", "(I)Ljava/lang/Object;", &[JValue::Int(index)])?
+            .call_method(&list, jni::jni_str!("get"), jni::jni_sig!("(I)Ljava/lang/Object;"), &[JValue::Int(index)])?
             .l()?;
 
         if !uri.is_null() {
@@ -94,14 +94,14 @@ fn streams<'local>(
     Ok(uris)
 }
 
-fn read_capped(env: &mut JNIEnv, stream: &JObject) -> Result<(Option<Vec<u8>>, u64)> {
+fn read_capped(env: &mut Env, stream: &JObject) -> Result<(Option<Vec<u8>>, u64)> {
     let buffer = env.new_byte_array(READ_CHUNK)?;
     let mut bytes = Vec::new();
     let mut size = 0u64;
 
     loop {
         let count = env
-            .call_method(stream, "read", "([B)I", &[JValue::Object(&buffer)])?
+            .call_method(stream, jni::jni_str!("read"), jni::jni_sig!("([B)I"), &[JValue::Object(&buffer)])?
             .i()?;
 
         if count < 0 {
@@ -120,13 +120,13 @@ fn read_capped(env: &mut JNIEnv, stream: &JObject) -> Result<(Option<Vec<u8>>, u
     Ok(((bytes.len() <= MAX_FILE_BYTES).then_some(bytes), size))
 }
 
-fn shared_file(env: &mut JNIEnv, resolver: &JObject, uri: &JObject) -> Result<SharedFile> {
+fn shared_file(env: &mut Env, resolver: &JObject, uri: &JObject) -> Result<SharedFile> {
     let name = picked_name(env, resolver, uri);
     let kind = env
         .call_method(
             resolver,
-            "getType",
-            "(Landroid/net/Uri;)Ljava/lang/String;",
+            jni::jni_str!("getType"),
+            jni::jni_sig!("(Landroid/net/Uri;)Ljava/lang/String;"),
             &[JValue::Object(uri)],
         )?
         .l()?;
@@ -134,8 +134,8 @@ fn shared_file(env: &mut JNIEnv, resolver: &JObject, uri: &JObject) -> Result<Sh
     let stream = env
         .call_method(
             resolver,
-            "openInputStream",
-            "(Landroid/net/Uri;)Ljava/io/InputStream;",
+            jni::jni_str!("openInputStream"),
+            jni::jni_sig!("(Landroid/net/Uri;)Ljava/io/InputStream;"),
             &[JValue::Object(uri)],
         )?
         .l()?;
@@ -161,7 +161,7 @@ fn shared_file(env: &mut JNIEnv, resolver: &JObject, uri: &JObject) -> Result<Sh
     })
 }
 
-fn share_of(env: &mut JNIEnv, intent: &JObject, multiple: bool) -> Result<Share> {
+fn share_of(env: &mut Env, intent: &JObject, multiple: bool) -> Result<Share> {
     let text = string_extra(env, intent, EXTRA_TEXT)?;
     let subject = string_extra(env, intent, EXTRA_SUBJECT)?;
     let application = content::application(env)?;
@@ -181,13 +181,13 @@ fn share_of(env: &mut JNIEnv, intent: &JObject, multiple: bool) -> Result<Share>
     })
 }
 
-pub fn claim_share(env: &mut JNIEnv, activity: &JObject, intent: &JObject) -> Result<()> {
+pub fn claim_share(env: &mut Env, activity: &JObject, intent: &JObject) -> Result<()> {
     if intent.is_null() {
         return Ok(());
     }
 
     let action = env
-        .call_method(intent, "getAction", "()Ljava/lang/String;", &[])?
+        .call_method(intent, jni::jni_str!("getAction"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
         .l()?;
     let action = text_of(env, &action)?.unwrap_or_default();
     let multiple = action == ACTION_SEND_MULTIPLE;
@@ -206,8 +206,8 @@ pub fn claim_share(env: &mut JNIEnv, activity: &JObject, intent: &JObject) -> Re
         let key = env.new_string(key)?;
         env.call_method(
             intent,
-            "removeExtra",
-            "(Ljava/lang/String;)V",
+            jni::jni_str!("removeExtra"),
+            jni::jni_sig!("(Ljava/lang/String;)V"),
             &[JValue::Object(&key)],
         )?;
     }
@@ -215,11 +215,11 @@ pub fn claim_share(env: &mut JNIEnv, activity: &JObject, intent: &JObject) -> Re
     let main = env.new_string(ACTION_MAIN)?;
     env.call_method(
         intent,
-        "setAction",
-        "(Ljava/lang/String;)Landroid/content/Intent;",
+        jni::jni_str!("setAction"),
+        jni::jni_sig!("(Ljava/lang/String;)Landroid/content/Intent;"),
         &[JValue::Object(&main)],
     )?;
-    env.call_method(activity, "finish", "()V", &[])?;
+    env.call_method(activity, jni::jni_str!("finish"), jni::jni_sig!("()V"), &[])?;
 
     Ok(())
 }

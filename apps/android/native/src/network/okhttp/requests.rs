@@ -1,5 +1,5 @@
 use astral_core::lua::host::http::HttpRequest;
-use jni::JNIEnv;
+use jni::Env;
 use jni::errors::Result;
 use jni::objects::{JClass, JObject, JValue};
 
@@ -11,7 +11,7 @@ use super::shape;
 use super::shape::string_class;
 use super::urls::url_like;
 
-fn body_factory_matches(env: &mut JNIEnv, method: &JObject, body_type: &JClass) -> Result<bool> {
+fn body_factory_matches(env: &mut Env, method: &JObject, body_type: &JClass) -> Result<bool> {
     let string = string_class(env)?;
     let parameters = reflection::parameter_types(env, method)?;
 
@@ -37,7 +37,7 @@ fn body_factory_matches(env: &mut JNIEnv, method: &JObject, body_type: &JClass) 
 }
 
 fn body_factory<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     body_type: &JClass,
 ) -> Result<(JObject<'local>, JObject<'local>)> {
     for method in reflection::declared_methods(env, body_type)? {
@@ -61,7 +61,7 @@ fn body_factory<'local>(
             continue;
         }
 
-        env.call_method(&field, "setAccessible", "(Z)V", &[JValue::Bool(1)])?;
+        env.call_method(&field, jni::jni_str!("setAccessible"), jni::jni_sig!("(Z)V"), &[JValue::Bool(true)])?;
         let companion = reflection::get(env, &field, &JObject::null())?;
 
         if companion.is_null() {
@@ -83,7 +83,7 @@ fn body_factory<'local>(
 }
 
 fn request_body<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     body_type: &JClass,
     content: &str,
 ) -> Result<JObject<'local>> {
@@ -106,7 +106,7 @@ fn request_body<'local>(
 }
 
 pub(super) fn new_request<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     template: &JObject,
     address: &str,
     method: &str,
@@ -128,7 +128,7 @@ pub(super) fn new_request<'local>(
     };
 
     let string = string_class(env)?;
-    let map = env.find_class("java/util/Map")?;
+    let map = env.find_class(jni::jni_str!("java/util/Map"))?;
     let method = java::string(env, method)?;
 
     for constructor in reflection::declared_constructors(env, &request_type)? {
@@ -162,7 +162,7 @@ pub(super) fn new_request<'local>(
             } else if reflection::same(env, parameter, &body_type)? {
                 env.new_local_ref(&body)?
             } else if reflection::assignable(env, &map, parameter)? {
-                env.new_object("java/util/LinkedHashMap", "()V", &[])?
+                env.new_object(jni::jni_str!("java/util/LinkedHashMap"), jni::jni_sig!("()V"), &[])?
             } else {
                 JObject::null()
             };
@@ -178,7 +178,7 @@ pub(super) fn new_request<'local>(
 }
 
 pub(super) fn rebuilt_request<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     request: &JObject,
     changed: &HttpRequest,
 ) -> Result<JObject<'local>> {

@@ -2,8 +2,9 @@ use std::sync::Mutex;
 
 use astral_core::render::tooltip;
 use jni::errors::Result;
-use jni::objects::{GlobalRef, JObject, JValue, WeakRef};
-use jni::{JNIEnv, JavaVM};
+use crate::runtime::java::GlobalRef;
+use jni::objects::{JObject, JValue, WeakRef};
+use jni::{Env, JavaVM};
 
 use crate::runtime::bridge::log;
 use crate::runtime::java;
@@ -29,9 +30,9 @@ struct Touch {
 static LAST_TOUCH: Mutex<Option<Touch>> = Mutex::new(None);
 static SHOWN: Mutex<Option<GlobalRef>> = Mutex::new(None);
 
-fn identifier_at(env: &mut JNIEnv, root: &JObject, x: i32, y: i32) -> Result<Option<String>> {
+fn identifier_at(env: &mut Env, root: &JObject, x: i32, y: i32) -> Result<Option<String>> {
     let view_group = java::framework_class(env, "android/view/ViewGroup")?;
-    let bounds = env.new_object("android/graphics/Rect", "()V", &[])?;
+    let bounds = env.new_object(jni::jni_str!("android/graphics/Rect"), jni::jni_sig!("()V"), &[])?;
     let mut pending = vec![env.new_local_ref(root)?];
     let mut visited = 0;
     let mut deepest = None;
@@ -42,22 +43,22 @@ fn identifier_at(env: &mut JNIEnv, root: &JObject, x: i32, y: i32) -> Result<Opt
         }
 
         visited += 1;
-        let shown = env.call_method(&view, "isShown", "()Z", &[])?.z()?;
+        let shown = env.call_method(&view, jni::jni_str!("isShown"), jni::jni_sig!("()Z"), &[])?.z()?;
 
         if !shown
             || !env
                 .call_method(
                     &view,
-                    "getGlobalVisibleRect",
-                    "(Landroid/graphics/Rect;)Z",
+                    jni::jni_str!("getGlobalVisibleRect"),
+                    jni::jni_sig!("(Landroid/graphics/Rect;)Z"),
                     &[JValue::Object(&bounds)],
                 )?
                 .z()?
             || !env
                 .call_method(
                     &bounds,
-                    "contains",
-                    "(II)Z",
+                    jni::jni_str!("contains"),
+                    jni::jni_sig!("(II)Z"),
                     &[JValue::Int(x), JValue::Int(y)],
                 )?
                 .z()?
@@ -69,15 +70,15 @@ fn identifier_at(env: &mut JNIEnv, root: &JObject, x: i32, y: i32) -> Result<Opt
         let node = env
             .call_method(
                 &view,
-                "createAccessibilityNodeInfo",
-                "()Landroid/view/accessibility/AccessibilityNodeInfo;",
+                jni::jni_str!("createAccessibilityNodeInfo"),
+                jni::jni_sig!("()Landroid/view/accessibility/AccessibilityNodeInfo;"),
                 &[],
             )?
             .l()?;
 
         if !node.is_null() {
             let name = env
-                .call_method(&node, "getViewIdResourceName", "()Ljava/lang/String;", &[])?
+                .call_method(&node, jni::jni_str!("getViewIdResourceName"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
                 .l()?;
             let identifier = java::text(env, &name)?;
 
@@ -97,14 +98,14 @@ fn identifier_at(env: &mut JNIEnv, root: &JObject, x: i32, y: i32) -> Result<Opt
         }
 
         if env.is_instance_of(&view, &view_group)? {
-            let count = env.call_method(&view, "getChildCount", "()I", &[])?.i()?;
+            let count = env.call_method(&view, jni::jni_str!("getChildCount"), jni::jni_sig!("()I"), &[])?.i()?;
 
             for index in 0..count {
                 let child = env
                     .call_method(
                         &view,
-                        "getChildAt",
-                        "(I)Landroid/view/View;",
+                        jni::jni_str!("getChildAt"),
+                        jni::jni_sig!("(I)Landroid/view/View;"),
                         &[JValue::Int(index)],
                     )?
                     .l()?;
@@ -121,9 +122,9 @@ fn identifier_at(env: &mut JNIEnv, root: &JObject, x: i32, y: i32) -> Result<Opt
     Ok(deepest)
 }
 
-fn note_pressed(env: &mut JNIEnv, activity: &JObject, x: f32, y: f32) -> Result<()> {
+fn note_pressed(env: &mut Env, activity: &JObject, x: f32, y: f32) -> Result<()> {
     let window = env
-        .call_method(activity, "getWindow", "()Landroid/view/Window;", &[])?
+        .call_method(activity, jni::jni_str!("getWindow"), jni::jni_sig!("()Landroid/view/Window;"), &[])?
         .l()?;
 
     if window.is_null() {
@@ -131,7 +132,7 @@ fn note_pressed(env: &mut JNIEnv, activity: &JObject, x: f32, y: f32) -> Result<
     }
 
     let decor = env
-        .call_method(&window, "getDecorView", "()Landroid/view/View;", &[])?
+        .call_method(&window, jni::jni_str!("getDecorView"), jni::jni_sig!("()Landroid/view/View;"), &[])?
         .l()?;
 
     if decor.is_null() {
@@ -152,20 +153,20 @@ fn note_pressed(env: &mut JNIEnv, activity: &JObject, x: f32, y: f32) -> Result<
     Ok(())
 }
 
-fn record_touch(env: &mut JNIEnv, chain: &JObject) -> Result<()> {
+fn record_touch(env: &mut Env, chain: &JObject) -> Result<()> {
     let event = java::argument(env, chain, 0)?;
 
     if event.is_null()
         || env
-            .call_method(&event, "getActionMasked", "()I", &[])?
+            .call_method(&event, jni::jni_str!("getActionMasked"), jni::jni_sig!("()I"), &[])?
             .i()?
             != ACTION_DOWN
     {
         return Ok(());
     }
 
-    let x = env.call_method(&event, "getRawX", "()F", &[])?.f()?;
-    let y = env.call_method(&event, "getRawY", "()F", &[])?.f()?;
+    let x = env.call_method(&event, jni::jni_str!("getRawX"), jni::jni_sig!("()F"), &[])?.f()?;
+    let y = env.call_method(&event, jni::jni_str!("getRawY"), jni::jni_sig!("()F"), &[])?.f()?;
     let activity = java::this_object(env, chain)?;
 
     if let Some(weak) = env.new_weak_ref(&activity)? {
@@ -181,9 +182,9 @@ fn record_touch(env: &mut JNIEnv, chain: &JObject) -> Result<()> {
     note_pressed(env, &activity, x, y)
 }
 
-pub fn watch_touches(env: &mut JNIEnv) -> Result<()> {
-    let activity = env.find_class("android/app/Activity")?;
-    let motion_event = env.find_class("android/view/MotionEvent")?;
+pub fn watch_touches(env: &mut Env) -> Result<()> {
+    let activity = env.find_class(jni::jni_str!("android/app/Activity"))?;
+    let motion_event = env.find_class(jni::jni_str!("android/view/MotionEvent"))?;
     let dispatch = java::declared_method(env, &activity, "dispatchTouchEvent", &[&motion_event])?;
     java::hook(env, &dispatch, |env, chain| {
         let recorded = record_touch(env, chain);
@@ -192,34 +193,34 @@ pub fn watch_touches(env: &mut JNIEnv) -> Result<()> {
     })
 }
 
-fn density_and_width(env: &mut JNIEnv, activity: &JObject) -> Result<(f32, i32)> {
+fn density_and_width(env: &mut Env, activity: &JObject) -> Result<(f32, i32)> {
     let resources = env
         .call_method(
             activity,
-            "getResources",
-            "()Landroid/content/res/Resources;",
+            jni::jni_str!("getResources"),
+            jni::jni_sig!("()Landroid/content/res/Resources;"),
             &[],
         )?
         .l()?;
     let metrics = env
         .call_method(
             &resources,
-            "getDisplayMetrics",
-            "()Landroid/util/DisplayMetrics;",
+            jni::jni_str!("getDisplayMetrics"),
+            jni::jni_sig!("()Landroid/util/DisplayMetrics;"),
             &[],
         )?
         .l()?;
-    let density = env.get_field(&metrics, "density", "F")?.f()?;
-    let width = env.get_field(&metrics, "widthPixels", "I")?.i()?;
+    let density = env.get_field(&metrics, jni::jni_str!("density"), jni::jni_sig!("F"))?.f()?;
+    let width = env.get_field(&metrics, jni::jni_str!("widthPixels"), jni::jni_sig!("I"))?.i()?;
     Ok((density, width))
 }
 
-fn safe_top(env: &mut JNIEnv, decor: &JObject) -> Result<i32> {
+fn safe_top(env: &mut Env, decor: &JObject) -> Result<i32> {
     let insets = env
         .call_method(
             decor,
-            "getRootWindowInsets",
-            "()Landroid/view/WindowInsets;",
+            jni::jni_str!("getRootWindowInsets"),
+            jni::jni_sig!("()Landroid/view/WindowInsets;"),
             &[],
         )?
         .l()?;
@@ -228,67 +229,67 @@ fn safe_top(env: &mut JNIEnv, decor: &JObject) -> Result<i32> {
         return Ok(0);
     }
 
-    env.call_method(&insets, "getSystemWindowInsetTop", "()I", &[])?
+    env.call_method(&insets, jni::jni_str!("getSystemWindowInsetTop"), jni::jni_sig!("()I"), &[])?
         .i()
 }
 
 fn label<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     activity: &JObject,
     text: &str,
     density: f32,
 ) -> Result<JObject<'local>> {
     let label = env.new_object(
-        "android/widget/TextView",
-        "(Landroid/content/Context;)V",
+        jni::jni_str!("android/widget/TextView"),
+        jni::jni_sig!("(Landroid/content/Context;)V"),
         &[JValue::Object(activity)],
     )?;
     let text = env.new_string(text)?;
     env.call_method(
         &label,
-        "setText",
-        "(Ljava/lang/CharSequence;)V",
+        jni::jni_str!("setText"),
+        jni::jni_sig!("(Ljava/lang/CharSequence;)V"),
         &[JValue::Object(&text)],
     )?;
-    env.call_method(&label, "setTextColor", "(I)V", &[JValue::Int(WHITE)])?;
+    env.call_method(&label, jni::jni_str!("setTextColor"), jni::jni_sig!("(I)V"), &[JValue::Int(WHITE)])?;
     env.call_method(
         &label,
-        "setTextSize",
-        "(IF)V",
+        jni::jni_str!("setTextSize"),
+        jni::jni_sig!("(IF)V"),
         &[JValue::Int(COMPLEX_UNIT_SP), JValue::Float(TEXT_SIZE)],
     )?;
     let paint = env
-        .call_method(&label, "getPaint", "()Landroid/text/TextPaint;", &[])?
+        .call_method(&label, jni::jni_str!("getPaint"), jni::jni_sig!("()Landroid/text/TextPaint;"), &[])?
         .l()?;
-    env.call_method(&paint, "setFakeBoldText", "(Z)V", &[JValue::Bool(1)])?;
-    env.call_method(&label, "setMaxLines", "(I)V", &[JValue::Int(MAXIMUM_LINES)])?;
+    env.call_method(&paint, jni::jni_str!("setFakeBoldText"), jni::jni_sig!("(Z)V"), &[JValue::Bool(true)])?;
+    env.call_method(&label, jni::jni_str!("setMaxLines"), jni::jni_sig!("(I)V"), &[JValue::Int(MAXIMUM_LINES)])?;
     env.call_method(
         &label,
-        "setMaxWidth",
-        "(I)V",
+        jni::jni_str!("setMaxWidth"),
+        jni::jni_sig!("(I)V"),
         &[JValue::Int(
             (tooltip::MAX_TEXT_WIDTH as f32 * density) as i32,
         )],
     )?;
-    env.call_method(&label, "setGravity", "(I)V", &[JValue::Int(GRAVITY_CENTER)])?;
-    let background = env.new_object("android/graphics/drawable/GradientDrawable", "()V", &[])?;
-    env.call_method(&background, "setColor", "(I)V", &[JValue::Int(BACKGROUND)])?;
+    env.call_method(&label, jni::jni_str!("setGravity"), jni::jni_sig!("(I)V"), &[JValue::Int(GRAVITY_CENTER)])?;
+    let background = env.new_object(jni::jni_str!("android/graphics/drawable/GradientDrawable"), jni::jni_sig!("()V"), &[])?;
+    env.call_method(&background, jni::jni_str!("setColor"), jni::jni_sig!("(I)V"), &[JValue::Int(BACKGROUND)])?;
     env.call_method(
         &background,
-        "setCornerRadius",
-        "(F)V",
+        jni::jni_str!("setCornerRadius"),
+        jni::jni_sig!("(F)V"),
         &[JValue::Float(tooltip::RADIUS as f32 * density)],
     )?;
     env.call_method(
         &label,
-        "setBackground",
-        "(Landroid/graphics/drawable/Drawable;)V",
+        jni::jni_str!("setBackground"),
+        jni::jni_sig!("(Landroid/graphics/drawable/Drawable;)V"),
         &[JValue::Object(&background)],
     )?;
     env.call_method(
         &label,
-        "measure",
-        "(II)V",
+        jni::jni_str!("measure"),
+        jni::jni_sig!("(II)V"),
         &[
             JValue::Int(MEASURE_UNSPECIFIED),
             JValue::Int(MEASURE_UNSPECIFIED),
@@ -297,20 +298,20 @@ fn label<'local>(
     Ok(label)
 }
 
-fn dismiss_shown(env: &mut JNIEnv) -> Result<()> {
+fn dismiss_shown(env: &mut Env) -> Result<()> {
     let shown = SHOWN
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .take();
 
     if let Some(popup) = shown {
-        env.call_method(popup.as_obj(), "dismiss", "()V", &[])?;
+        env.call_method(popup.as_obj(), jni::jni_str!("dismiss"), jni::jni_sig!("()V"), &[])?;
     }
 
     Ok(())
 }
 
-fn dismiss_if_shown(env: &mut JNIEnv, popup: &GlobalRef) -> Result<()> {
+fn dismiss_if_shown(env: &mut Env, popup: &GlobalRef) -> Result<()> {
     let mut shown = SHOWN
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -323,13 +324,13 @@ fn dismiss_if_shown(env: &mut JNIEnv, popup: &GlobalRef) -> Result<()> {
     if same {
         *shown = None;
         drop(shown);
-        env.call_method(popup.as_obj(), "dismiss", "()V", &[])?;
+        env.call_method(popup.as_obj(), jni::jni_str!("dismiss"), jni::jni_sig!("()V"), &[])?;
     }
 
     Ok(())
 }
 
-fn show_now(env: &mut JNIEnv, text: &str) -> Result<()> {
+fn show_now(env: &mut Env, text: &str) -> Result<()> {
     let touch = LAST_TOUCH
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -344,7 +345,7 @@ fn show_now(env: &mut JNIEnv, text: &str) -> Result<()> {
         return Ok(());
     };
 
-    if env.call_method(&activity, "isFinishing", "()Z", &[])?.z()? {
+    if env.call_method(&activity, jni::jni_str!("isFinishing"), jni::jni_sig!("()Z"), &[])?.z()? {
         return Ok(());
     }
 
@@ -353,16 +354,16 @@ fn show_now(env: &mut JNIEnv, text: &str) -> Result<()> {
     let density_f64 = f64::from(density);
     let label = label(env, &activity, text, density)?;
     let measured_width = env
-        .call_method(&label, "getMeasuredWidth", "()I", &[])?
+        .call_method(&label, jni::jni_str!("getMeasuredWidth"), jni::jni_sig!("()I"), &[])?
         .i()?;
     let measured_height = env
-        .call_method(&label, "getMeasuredHeight", "()I", &[])?
+        .call_method(&label, jni::jni_str!("getMeasuredHeight"), jni::jni_sig!("()I"), &[])?
         .i()?;
     let window = env
-        .call_method(&activity, "getWindow", "()Landroid/view/Window;", &[])?
+        .call_method(&activity, jni::jni_str!("getWindow"), jni::jni_sig!("()Landroid/view/Window;"), &[])?
         .l()?;
     let decor = env
-        .call_method(&window, "getDecorView", "()Landroid/view/View;", &[])?
+        .call_method(&window, jni::jni_str!("getDecorView"), jni::jni_sig!("()Landroid/view/View;"), &[])?
         .l()?;
     let top = safe_top(env, &decor)?;
     let (body_width, body_height) = tooltip::body_size(
@@ -380,8 +381,8 @@ fn show_now(env: &mut JNIEnv, text: &str) -> Result<()> {
     let (padding_x, padding_y) = (pixels(tooltip::PADDING_X), pixels(tooltip::PADDING_Y));
     env.call_method(
         &label,
-        "setPadding",
-        "(IIII)V",
+        jni::jni_str!("setPadding"),
+        jni::jni_sig!("(IIII)V"),
         &[
             JValue::Int(padding_x),
             JValue::Int(padding_y),
@@ -397,29 +398,29 @@ fn show_now(env: &mut JNIEnv, text: &str) -> Result<()> {
     };
 
     let popup = env.new_object(
-        "android/widget/PopupWindow",
-        "(Landroid/view/View;IIZ)V",
+        jni::jni_str!("android/widget/PopupWindow"),
+        jni::jni_sig!("(Landroid/view/View;IIZ)V"),
         &[
             JValue::Object(&label),
             JValue::Int(pixels(placed.width)),
             JValue::Int(pixels(placed.height - tooltip::ARROW_HEIGHT)),
-            JValue::Bool(0),
+            JValue::Bool(false),
         ],
     )?;
-    env.call_method(&popup, "setTouchable", "(Z)V", &[JValue::Bool(0)])?;
+    env.call_method(&popup, jni::jni_str!("setTouchable"), jni::jni_sig!("(Z)V"), &[JValue::Bool(false)])?;
     let animation = env
-        .get_static_field("android/R$style", "Animation_Toast", "I")?
+        .get_static_field(jni::jni_str!("android/R$style"), jni::jni_str!("Animation_Toast"), jni::jni_sig!("I"))?
         .i()?;
     env.call_method(
         &popup,
-        "setAnimationStyle",
-        "(I)V",
+        jni::jni_str!("setAnimationStyle"),
+        jni::jni_sig!("(I)V"),
         &[JValue::Int(animation)],
     )?;
     env.call_method(
         &popup,
-        "showAtLocation",
-        "(Landroid/view/View;III)V",
+        jni::jni_str!("showAtLocation"),
+        jni::jni_sig!("(Landroid/view/View;III)V"),
         &[
             JValue::Object(&decor),
             JValue::Int(GRAVITY_TOP_START),
@@ -427,7 +428,7 @@ fn show_now(env: &mut JNIEnv, text: &str) -> Result<()> {
             JValue::Int(pixels(placed.y + body_top)),
         ],
     )?;
-    let popup = env.new_global_ref(&popup)?;
+    let popup = java::keep(env, &popup)?;
     *SHOWN
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(popup.clone());
@@ -437,18 +438,16 @@ fn show_now(env: &mut JNIEnv, text: &str) -> Result<()> {
 }
 
 pub fn show(vm: &JavaVM, text: String) -> bool {
-    let Ok(mut env) = vm.attach_current_thread() else {
-        return false;
-    };
-
-    let posted = java::on_main(&mut env, move |env| show_now(env, &text));
+    java::attached(vm, |env| {
+    let posted = java::on_main(env, move |env| show_now(env, &text));
 
     match posted {
         Ok(()) => true,
         Err(error) => {
-            let described = java::describe_failure(&mut env, &error);
+            let described = java::describe_failure(env, &error);
             log(&format!("Failed to show a tooltip: {described}"));
             false
         }
     }
+}).unwrap_or(false)
 }

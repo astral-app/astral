@@ -1,5 +1,5 @@
 use astral_core::network::gateway_url;
-use jni::JNIEnv;
+use jni::Env;
 use jni::errors::Result;
 use jni::objects::{JClass, JObject, JValue};
 
@@ -8,12 +8,12 @@ use crate::runtime::{java, reflection};
 
 use super::shape::{int_class, string_class};
 
-fn is_compression_pair(env: &mut JNIEnv, list: &JObject, index: i32) -> Result<bool> {
+fn is_compression_pair(env: &mut Env, list: &JObject, index: i32) -> Result<bool> {
     let name = env
-        .call_method(list, "get", "(I)Ljava/lang/Object;", &[JValue::Int(index)])?
+        .call_method(list, jni::jni_str!("get"), jni::jni_sig!("(I)Ljava/lang/Object;"), &[JValue::Int(index)])?
         .l()?;
 
-    if name.is_null() || !env.is_instance_of(&name, "java/lang/String")? {
+    if name.is_null() || !env.is_instance_of(&name, jni::jni_str!("java/lang/String"))? {
         return Ok(false);
     }
 
@@ -22,11 +22,11 @@ fn is_compression_pair(env: &mut JNIEnv, list: &JObject, index: i32) -> Result<b
     )?))
 }
 
-fn list_size(env: &mut JNIEnv, list: &JObject) -> Result<i32> {
-    env.call_method(list, "size", "()I", &[])?.i()
+fn list_size(env: &mut Env, list: &JObject) -> Result<i32> {
+    env.call_method(list, jni::jni_str!("size"), jni::jni_sig!("()I"), &[])?.i()
 }
 
-fn has_compression(env: &mut JNIEnv, list: &JObject) -> Result<bool> {
+fn has_compression(env: &mut Env, list: &JObject) -> Result<bool> {
     let size = list_size(env, list)?;
 
     for index in (0..size).step_by(2) {
@@ -39,10 +39,10 @@ fn has_compression(env: &mut JNIEnv, list: &JObject) -> Result<bool> {
 }
 
 fn without_compression_pairs<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     list: &JObject,
 ) -> Result<JObject<'local>> {
-    let kept = env.new_object("java/util/ArrayList", "()V", &[])?;
+    let kept = env.new_object(jni::jni_str!("java/util/ArrayList"), jni::jni_sig!("()V"), &[])?;
     let size = list_size(env, list)?;
 
     for index in (0..size).step_by(2) {
@@ -52,12 +52,12 @@ fn without_compression_pairs<'local>(
 
         for offset in index..(index + 2).min(size) {
             let value = env
-                .call_method(list, "get", "(I)Ljava/lang/Object;", &[JValue::Int(offset)])?
+                .call_method(list, jni::jni_str!("get"), jni::jni_sig!("(I)Ljava/lang/Object;"), &[JValue::Int(offset)])?
                 .l()?;
             env.call_method(
                 &kept,
-                "add",
-                "(Ljava/lang/Object;)Z",
+                jni::jni_str!("add"),
+                jni::jni_sig!("(Ljava/lang/Object;)Z"),
                 &[JValue::Object(&value)],
             )?;
         }
@@ -77,7 +77,7 @@ fn single<'local>(found: Vec<JObject<'local>>, what: &str) -> Result<JObject<'lo
 }
 
 pub(super) fn remove_gateway_compression(
-    env: &mut JNIEnv,
+    env: &mut Env,
     url: &JObject,
     address: &str,
 ) -> Result<()> {
@@ -87,7 +87,7 @@ pub(super) fn remove_gateway_compression(
 
     let class = reflection::class_of(env, url)?;
     let string = string_class(env)?;
-    let list = env.find_class("java/util/List")?;
+    let list = env.find_class(jni::jni_str!("java/util/List"))?;
     let mut address_fields = Vec::new();
     let mut query_fields = Vec::new();
 
@@ -166,10 +166,10 @@ fn raw_path_and_query(address: &str) -> (String, Option<String>) {
 }
 
 fn string_list<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     values: &[Option<String>],
 ) -> Result<JObject<'local>> {
-    let list = env.new_object("java/util/ArrayList", "()V", &[])?;
+    let list = env.new_object(jni::jni_str!("java/util/ArrayList"), jni::jni_sig!("()V"), &[])?;
 
     for value in values {
         let element = match value {
@@ -179,8 +179,8 @@ fn string_list<'local>(
 
         env.call_method(
             &list,
-            "add",
-            "(Ljava/lang/Object;)Z",
+            jni::jni_str!("add"),
+            jni::jni_sig!("(Ljava/lang/Object;)Z"),
             &[JValue::Object(&element)],
         )?;
     }
@@ -188,9 +188,9 @@ fn string_list<'local>(
     Ok(list)
 }
 
-fn url_constructor<'local>(env: &mut JNIEnv<'local>, url_type: &JClass) -> Result<JObject<'local>> {
+fn url_constructor<'local>(env: &mut Env<'local>, url_type: &JClass) -> Result<JObject<'local>> {
     let int = int_class(env)?;
-    let list = env.find_class("java/util/ArrayList")?;
+    let list = env.find_class(jni::jni_str!("java/util/ArrayList"))?;
     let string = string_class(env)?;
 
     for constructor in reflection::declared_constructors(env, url_type)? {
@@ -213,7 +213,7 @@ fn url_constructor<'local>(env: &mut JNIEnv<'local>, url_type: &JClass) -> Resul
 }
 
 pub(super) fn url_like<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     template: &JObject,
     address: &str,
 ) -> Result<JObject<'local>> {
@@ -236,7 +236,7 @@ pub(super) fn url_like<'local>(
     });
     let string = string_class(env)?;
     let int = int_class(env)?;
-    let list = env.find_class("java/util/ArrayList")?;
+    let list = env.find_class(jni::jni_str!("java/util/ArrayList"))?;
     let mut identity = Vec::new();
 
     for field in reflection::instance_fields(env, &url_type)? {

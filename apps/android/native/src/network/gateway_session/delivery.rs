@@ -3,9 +3,10 @@ use std::cell::Cell;
 use astral_core::app;
 use astral_core::network::gateway_url;
 use astral_core::network::gateway_zstd::GatewayTranscoder;
-use jni::JNIEnv;
+use jni::Env;
 use jni::errors::Result;
-use jni::objects::{GlobalRef, JObject};
+use crate::runtime::java::GlobalRef;
+use jni::objects::{JObject};
 
 use crate::network::byte_string;
 use crate::runtime::bridge::log;
@@ -17,15 +18,15 @@ use super::{
 };
 
 pub(super) fn opened(
-    env: &mut JNIEnv,
+    env: &mut Env,
     socket: &JObject,
     listener: &JObject,
     uncompressed: bool,
     sender: Option<GlobalRef>,
 ) -> Result<()> {
     let opened = Session {
-        socket: env.new_global_ref(socket)?,
-        listener: env.new_global_ref(listener)?,
+        socket: java::keep(env, socket)?,
+        listener: java::keep(env, listener)?,
         sender,
         on_message: None,
         on_binary: None,
@@ -38,7 +39,7 @@ pub(super) fn opened(
 }
 
 pub(super) fn prepare_stream(
-    env: &mut JNIEnv,
+    env: &mut Env,
     listener: &JObject,
     described: &str,
 ) -> Result<bool> {
@@ -51,7 +52,7 @@ pub(super) fn prepare_stream(
     forget_stream(env, listener)?;
 
     if let Some(stream) = stream {
-        let owner = env.new_global_ref(listener)?;
+        let owner = java::keep(env, listener)?;
         let mut streams = streams();
 
         if streams.len() >= MAX_STREAMS {
@@ -66,7 +67,7 @@ pub(super) fn prepare_stream(
     Ok(uncompressed)
 }
 
-pub(super) fn is_gateway(env: &mut JNIEnv, candidate: &JObject) -> Result<bool> {
+pub(super) fn is_gateway(env: &mut Env, candidate: &JObject) -> Result<bool> {
     let Some(current) = snapshot() else {
         return Ok(false);
     };
@@ -75,7 +76,7 @@ pub(super) fn is_gateway(env: &mut JNIEnv, candidate: &JObject) -> Result<bool> 
 }
 
 pub(super) fn deliver_invalid_session(
-    env: &mut JNIEnv,
+    env: &mut Env,
     target: &JObject,
     from: &JObject,
     method: &JObject,
@@ -94,7 +95,7 @@ pub(super) fn deliver_invalid_session(
     }
 }
 
-pub(super) fn after_message(env: &mut JNIEnv, from: &JObject, method: &GlobalRef) -> Result<()> {
+pub(super) fn after_message(env: &mut Env, from: &JObject, method: &GlobalRef) -> Result<()> {
     if from.is_null() {
         return Ok(());
     }
@@ -125,7 +126,7 @@ pub(super) fn after_message(env: &mut JNIEnv, from: &JObject, method: &GlobalRef
 }
 
 fn deliver_binary(
-    env: &mut JNIEnv,
+    env: &mut Env,
     current: &Snapshot,
     method: &GlobalRef,
     text: &str,
@@ -146,7 +147,7 @@ fn deliver_binary(
     .map(drop)
 }
 
-pub(super) fn drain_queued(env: &mut JNIEnv, current: &Snapshot, method: &GlobalRef) {
+pub(super) fn drain_queued(env: &mut Env, current: &Snapshot, method: &GlobalRef) {
     loop {
         let next = {
             let mut waiting = queued();
@@ -171,7 +172,7 @@ pub(super) fn with_delivery<T>(work: impl FnOnce() -> T) -> T {
 }
 
 pub(super) fn dispatch_binary(
-    env: &mut JNIEnv,
+    env: &mut Env,
     current: &Snapshot,
     method: &GlobalRef,
     message: &str,

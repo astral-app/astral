@@ -1,9 +1,10 @@
 use std::cell::Cell;
 
 use astral_core::app;
-use jni::JNIEnv;
+use jni::Env;
 use jni::errors::Result;
-use jni::objects::{GlobalRef, JClass, JObject};
+use crate::runtime::java::GlobalRef;
+use jni::objects::{JClass, JObject};
 
 use crate::network::byte_string;
 use crate::phoenix::classes::{self};
@@ -20,7 +21,7 @@ use super::{
 };
 
 fn incoming_frame<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     chain: &JObject<'local>,
     method: &GlobalRef,
 ) -> Result<JObject<'local>> {
@@ -67,7 +68,7 @@ fn processed_text(frame: &str) -> String {
     app::with_staff_ready(&outgoing).unwrap_or(outgoing)
 }
 
-fn drop_stream(env: &mut JNIEnv, listener: &JObject, socket: &JObject, error: &str) {
+fn drop_stream(env: &mut Env, listener: &JObject, socket: &JObject, error: &str) {
     log(&format!(
         "Failed to decode a compressed gateway frame, reconnecting: {error}"
     ));
@@ -78,7 +79,7 @@ fn drop_stream(env: &mut JNIEnv, listener: &JObject, socket: &JObject, error: &s
 }
 
 fn decoded_frame(
-    env: &mut JNIEnv,
+    env: &mut Env,
     listener: &JObject,
     message: &JObject,
 ) -> Result<std::result::Result<String, String>> {
@@ -93,7 +94,7 @@ fn decoded_frame(
 }
 
 fn incoming_binary<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     chain: &JObject<'local>,
     method: &GlobalRef,
 ) -> Result<JObject<'local>> {
@@ -133,7 +134,7 @@ fn incoming_binary<'local>(
     Ok(result)
 }
 
-fn after_binary(env: &mut JNIEnv, from: &JObject, method: &GlobalRef) -> Result<()> {
+fn after_binary(env: &mut Env, from: &JObject, method: &GlobalRef) -> Result<()> {
     {
         let mut guard = session();
 
@@ -159,7 +160,7 @@ fn after_binary(env: &mut JNIEnv, from: &JObject, method: &GlobalRef) -> Result<
     Ok(())
 }
 
-fn hook_binary_listener(env: &mut JNIEnv, listener: &JClass, socket_type: &JClass) -> Result<()> {
+fn hook_binary_listener(env: &mut Env, listener: &JClass, socket_type: &JClass) -> Result<()> {
     let name = reflection::class_name(env, listener)?;
     let okio = classes::classes()?.okio_package.clone();
     let void = reflection::primitive(env, "java/lang/Void")?;
@@ -189,7 +190,7 @@ fn hook_binary_listener(env: &mut JNIEnv, listener: &JClass, socket_type: &JClas
     let (method, byte_string_class) = binaries.remove(0);
     byte_string::learn(env, &byte_string_class)?;
     let method_name = reflection::member_name(env, &method)?;
-    let global = env.new_global_ref(&method)?;
+    let global = java::keep(env, &method)?;
     java::hook(env, &method, move |env, chain| {
         incoming_binary(env, chain, &global)
     })?;
@@ -201,7 +202,7 @@ fn hook_binary_listener(env: &mut JNIEnv, listener: &JClass, socket_type: &JClas
 }
 
 pub(super) fn hook_listener(
-    env: &mut JNIEnv,
+    env: &mut Env,
     listener: &JClass,
     socket_type: &JClass,
 ) -> Result<()> {
@@ -214,7 +215,7 @@ pub(super) fn hook_listener(
     let binary = hook_binary_listener(env, listener, socket_type);
     java::log_failure(env, "hook compressed WebSocket messages", binary);
     let void = reflection::primitive(env, "java/lang/Void")?;
-    let string = env.find_class("java/lang/String")?;
+    let string = env.find_class(jni::jni_str!("java/lang/String"))?;
     let mut messages = Vec::new();
 
     for method in reflection::declared_methods(env, listener)? {
@@ -240,7 +241,7 @@ pub(super) fn hook_listener(
 
     let method = messages.remove(0);
     let method_name = reflection::member_name(env, &method)?;
-    let global = env.new_global_ref(&method)?;
+    let global = java::keep(env, &method)?;
     java::hook(env, &method, move |env, chain| {
         incoming_frame(env, chain, &global)
     })?;

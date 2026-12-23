@@ -1,4 +1,4 @@
-use jni::JNIEnv;
+use jni::Env;
 use jni::errors::Result;
 use jni::objects::{JObject, JObjectArray};
 
@@ -7,13 +7,13 @@ use crate::runtime::{java, reflection};
 
 use super::shape;
 
-pub(super) fn header_texts(env: &mut JNIEnv, headers: &JObject) -> Result<Vec<String>> {
+pub(super) fn header_texts(env: &mut Env, headers: &JObject) -> Result<Vec<String>> {
     if headers.is_null() {
         return Ok(Vec::new());
     }
 
     let class = reflection::class_of(env, headers)?;
-    let strings = env.find_class("[Ljava/lang/String;")?;
+    let strings = env.find_class(jni::jni_str!("[Ljava/lang/String;"))?;
     let field = reflection::typed_field(env, &class, &strings)?;
     let values = JObjectArray::from(reflection::get(env, &field, headers)?);
 
@@ -51,7 +51,7 @@ pub(super) fn header_value<'value>(
 }
 
 pub(super) fn new_headers<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     headers: &[(String, String)],
 ) -> Result<JObject<'local>> {
     let texts: Vec<&str> = headers
@@ -64,7 +64,7 @@ pub(super) fn new_headers<'local>(
 }
 
 pub(super) fn request_headers(
-    env: &mut JNIEnv,
+    env: &mut Env,
     request: &JObject,
 ) -> Result<Vec<(String, String)>> {
     let shape = shape()?;

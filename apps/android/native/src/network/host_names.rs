@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use jni::JNIEnv;
+use jni::Env;
 use jni::JavaVM;
 use jni::errors::Result;
 
@@ -20,7 +20,7 @@ const KINDS: [&[&str]; 4] = [
 
 type Table = (String, Vec<String>);
 
-fn read(env: &mut JNIEnv, location: &str) -> Result<Option<Vec<String>>> {
+fn read(env: &mut Env, location: &str) -> Result<Option<Vec<String>>> {
     let Some((class_name, field_name)) = location.split_once('#') else {
         return Ok(None);
     };
@@ -41,7 +41,7 @@ fn read(env: &mut JNIEnv, location: &str) -> Result<Option<Vec<String>>> {
     })
 }
 
-fn candidates(env: &mut JNIEnv, name: &str) -> Result<Vec<Table>> {
+fn candidates(env: &mut Env, name: &str) -> Result<Vec<Table>> {
     let locations = env.with_local_frame(32, |env| -> Result<Vec<String>> {
         let Some(class) = java::discord_class(env, name, false)? else {
             return Ok(Vec::new());
@@ -77,7 +77,7 @@ fn kind_of(table: &[String]) -> Option<usize> {
     })
 }
 
-fn search(env: &mut JNIEnv, apk: &Path) -> Result<Vec<Table>> {
+fn search(env: &mut Env, apk: &Path) -> Result<Vec<Table>> {
     let classes = dex_classes::obfuscated_classes(apk).unwrap_or_else(|error| {
         log(&format!(
             "Failed to read Discord's classes from {}: {error}",
@@ -102,7 +102,7 @@ fn search(env: &mut JNIEnv, apk: &Path) -> Result<Vec<Table>> {
     Ok(found.into_values().collect())
 }
 
-fn cached(env: &mut JNIEnv, cache: &Path, key: &str) -> Result<Option<Vec<Vec<String>>>> {
+fn cached(env: &mut Env, cache: &Path, key: &str) -> Result<Option<Vec<Vec<String>>>> {
     let Ok(text) = std::fs::read_to_string(cache) else {
         return Ok(None);
     };
@@ -133,7 +133,7 @@ fn cached(env: &mut JNIEnv, cache: &Path, key: &str) -> Result<Option<Vec<Vec<St
 }
 
 fn tables(
-    env: &mut JNIEnv,
+    env: &mut Env,
     data_directory: &str,
     source_directory: &str,
 ) -> Result<Vec<Vec<String>>> {
@@ -159,7 +159,7 @@ fn tables(
     Ok(found.into_iter().map(|(_, table)| table).collect())
 }
 
-fn install(env: &mut JNIEnv, data_directory: &str, source_directory: &str) -> Result<()> {
+fn install(env: &mut Env, data_directory: &str, source_directory: &str) -> Result<()> {
     let tables = tables(env, data_directory, source_directory)?;
 
     if tables.is_empty() {
@@ -184,13 +184,12 @@ pub fn resolve_in_background(vm: JavaVM, data_directory: String, source_director
     let spawned = std::thread::Builder::new()
         .name("astral-host-names".to_owned())
         .spawn(move || {
-            let Ok(mut env) = vm.attach_current_thread() else {
-                return;
-            };
-
-            let installed = install(&mut env, &data_directory, &source_directory);
-            java::log_failure(&mut env, "read Phoenix's host names", installed);
-        });
+            let _ = java::attached(&vm, |env| {
+            let installed = install(env, &data_directory, &source_directory);
+            java::log_failure(env, "read Phoenix's host names", installed);
+        
+});
+});
 
     if let Err(error) = spawned {
         log(&format!(

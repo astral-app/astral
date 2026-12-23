@@ -1,6 +1,6 @@
 use astral_core::app;
 use astral_core::lua::host::events::PushRewrite;
-use jni::JNIEnv;
+use jni::Env;
 use jni::errors::Result;
 use jni::objects::{JObject, JValue};
 
@@ -16,11 +16,11 @@ thread_local! {
     static REWRITING: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
 }
 
-pub fn install(env: &mut JNIEnv) -> Result<()> {
-    let manager = env.find_class("android/app/NotificationManager")?;
-    let string = env.find_class("java/lang/String")?;
+pub fn install(env: &mut Env) -> Result<()> {
+    let manager = env.find_class(jni::jni_str!("android/app/NotificationManager"))?;
+    let string = env.find_class(jni::jni_str!("java/lang/String"))?;
     let int = crate::runtime::reflection::primitive(env, "java/lang/Integer")?;
-    let notification = env.find_class("android/app/Notification")?;
+    let notification = env.find_class(jni::jni_str!("android/app/Notification"))?;
     let tagged = java::declared_method(env, &manager, "notify", &[&string, &int, &notification])?;
     let untagged = java::declared_method(env, &manager, "notify", &[&int, &notification])?;
 
@@ -29,7 +29,7 @@ pub fn install(env: &mut JNIEnv) -> Result<()> {
 }
 
 fn intercept<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     chain: &JObject<'local>,
     notification_index: i32,
 ) -> Result<JObject<'local>> {
@@ -57,13 +57,13 @@ fn intercept<'local>(
     proceeded
 }
 
-fn rewrite(env: &mut JNIEnv, notification: &JObject) -> Result<bool> {
+fn rewrite(env: &mut Env, notification: &JObject) -> Result<bool> {
     if notification.is_null() || channel_of(env, notification)? == ASTRAL_CHANNEL {
         return Ok(true);
     }
 
     let extras = env
-        .get_field(notification, "extras", "Landroid/os/Bundle;")?
+        .get_field(notification, jni::jni_str!("extras"), jni::jni_sig!("Landroid/os/Bundle;"))?
         .l()?;
 
     if extras.is_null() {
@@ -85,20 +85,20 @@ fn rewrite(env: &mut JNIEnv, notification: &JObject) -> Result<bool> {
     }
 }
 
-fn channel_of(env: &mut JNIEnv, notification: &JObject) -> Result<String> {
+fn channel_of(env: &mut Env, notification: &JObject) -> Result<String> {
     let channel = env
-        .call_method(notification, "getChannelId", "()Ljava/lang/String;", &[])?
+        .call_method(notification, jni::jni_str!("getChannelId"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
         .l()?;
     java::text(env, &channel)
 }
 
-fn bundle_text(env: &mut JNIEnv, bundle: &JObject, key: &str) -> Result<String> {
+fn bundle_text(env: &mut Env, bundle: &JObject, key: &str) -> Result<String> {
     let key = env.new_string(key)?;
     let value = env
         .call_method(
             bundle,
-            "getCharSequence",
-            "(Ljava/lang/String;)Ljava/lang/CharSequence;",
+            jni::jni_str!("getCharSequence"),
+            jni::jni_sig!("(Ljava/lang/String;)Ljava/lang/CharSequence;"),
             &[JValue::Object(&key)],
         )?
         .l()?;
@@ -108,30 +108,30 @@ fn bundle_text(env: &mut JNIEnv, bundle: &JObject, key: &str) -> Result<String> 
     }
 
     let text = env
-        .call_method(&value, "toString", "()Ljava/lang/String;", &[])?
+        .call_method(&value, jni::jni_str!("toString"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
         .l()?;
     java::text(env, &text)
 }
 
-fn put_text(env: &mut JNIEnv, bundle: &JObject, key: &str, value: &str) -> Result<()> {
+fn put_text(env: &mut Env, bundle: &JObject, key: &str, value: &str) -> Result<()> {
     let key = env.new_string(key)?;
     let value = env.new_string(value)?;
     env.call_method(
         bundle,
-        "putCharSequence",
-        "(Ljava/lang/String;Ljava/lang/CharSequence;)V",
+        jni::jni_str!("putCharSequence"),
+        jni::jni_sig!("(Ljava/lang/String;Ljava/lang/CharSequence;)V"),
         &[JValue::Object(&key), JValue::Object(&value)],
     )?;
     Ok(())
 }
 
-fn rewrite_last_message(env: &mut JNIEnv, extras: &JObject, body: &str) -> Result<()> {
+fn rewrite_last_message(env: &mut Env, extras: &JObject, body: &str) -> Result<()> {
     let key = env.new_string(EXTRA_MESSAGES)?;
     let messages = env
         .call_method(
             extras,
-            "getParcelableArray",
-            "(Ljava/lang/String;)[Landroid/os/Parcelable;",
+            jni::jni_str!("getParcelableArray"),
+            jni::jni_sig!("(Ljava/lang/String;)[Landroid/os/Parcelable;"),
             &[JValue::Object(&key)],
         )?
         .l()?;
@@ -149,7 +149,7 @@ fn rewrite_last_message(env: &mut JNIEnv, extras: &JObject, body: &str) -> Resul
 
     let last = env.get_object_array_element(&messages, count - 1)?;
 
-    if last.is_null() || !env.is_instance_of(&last, "android/os/Bundle")? {
+    if last.is_null() || !env.is_instance_of(&last, jni::jni_str!("android/os/Bundle"))? {
         return Ok(());
     }
 

@@ -5,7 +5,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use astral_core::app;
-use jni::JNIEnv;
+use jni::Env;
 use jni::errors::Result;
 use jni::objects::{JClass, JObject, JValue};
 
@@ -207,7 +207,7 @@ fn bridge_class_names(name: &str) -> Vec<String> {
 }
 
 pub fn bridge_class<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     name: &str,
     initialize: bool,
 ) -> Result<JClass<'local>> {
@@ -217,7 +217,7 @@ pub fn bridge_class<'local>(
 }
 
 pub fn open_phoenix_access(
-    env: &mut JNIEnv,
+    env: &mut Env,
     native_directory: &str,
     apks: &[String],
 ) -> std::result::Result<(), String> {
@@ -239,13 +239,13 @@ pub fn open_phoenix_access(
     }
 }
 
-fn guest_source(env: &mut JNIEnv, creator: &str, chain: &JObject) -> Result<String> {
+fn guest_source(env: &mut Env, creator: &str, chain: &JObject) -> Result<String> {
     if creator == LINKED_CREATOR {
         return Ok("bundled".to_owned());
     }
 
     let source = java::argument(env, chain, 1)?;
-    let is_text = !source.is_null() && env.is_instance_of(&source, "java/lang/String")?;
+    let is_text = !source.is_null() && env.is_instance_of(&source, jni::jni_str!("java/lang/String"))?;
 
     let source = if is_text {
         java::text(env, &source)?
@@ -256,7 +256,7 @@ fn guest_source(env: &mut JNIEnv, creator: &str, chain: &JObject) -> Result<Stri
     Ok(format!("{creator}:{source}"))
 }
 
-pub fn watch_guest_source(env: &mut JNIEnv) -> Result<()> {
+pub fn watch_guest_source(env: &mut Env) -> Result<()> {
     let runtime = bridge_class(env, "WasmRuntime", false)?;
     let creators = java::declared_methods_named(env, &runtime, &GUEST_CREATORS)?;
 
@@ -276,17 +276,17 @@ pub fn watch_guest_source(env: &mut JNIEnv) -> Result<()> {
     Ok(())
 }
 
-fn is_volume_down(env: &mut JNIEnv, event: &JObject) -> Result<bool> {
-    let code = env.call_method(event, "getKeyCode", "()I", &[])?.i()?;
-    let action = env.call_method(event, "getAction", "()I", &[])?.i()?;
+fn is_volume_down(env: &mut Env, event: &JObject) -> Result<bool> {
+    let code = env.call_method(event, jni::jni_str!("getKeyCode"), jni::jni_sig!("()I"), &[])?.i()?;
+    let action = env.call_method(event, jni::jni_str!("getAction"), jni::jni_sig!("()I"), &[])?.i()?;
     Ok(code == KEYCODE_VOLUME_DOWN && action == ACTION_DOWN)
 }
 
-pub fn watch_safe_start(env: &mut JNIEnv) -> Result<()> {
+pub fn watch_safe_start(env: &mut Env) -> Result<()> {
     let launched = Instant::now();
     let requested = Arc::new(AtomicBool::new(false));
-    let activity = env.find_class("android/app/Activity")?;
-    let key_event = env.find_class("android/view/KeyEvent")?;
+    let activity = env.find_class(jni::jni_str!("android/app/Activity"))?;
+    let key_event = env.find_class(jni::jni_str!("android/view/KeyEvent"))?;
     let dispatch = java::declared_method(env, &activity, "dispatchKeyEvent", &[&key_event])?;
     java::hook(env, &dispatch, move |env, chain| {
         let event = java::argument(env, chain, 0)?;
@@ -305,13 +305,13 @@ pub fn watch_safe_start(env: &mut JNIEnv) -> Result<()> {
     })
 }
 
-fn claim_link(env: &mut JNIEnv, intent: &JObject) -> Result<()> {
+fn claim_link(env: &mut Env, intent: &JObject) -> Result<()> {
     if intent.is_null() {
         return Ok(());
     }
 
     let url = env
-        .call_method(intent, "getDataString", "()Ljava/lang/String;", &[])?
+        .call_method(intent, jni::jni_str!("getDataString"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
         .l()?;
 
     if url.is_null() || !app::links::open(&java::text(env, &url)?) {
@@ -320,22 +320,22 @@ fn claim_link(env: &mut JNIEnv, intent: &JObject) -> Result<()> {
 
     env.call_method(
         intent,
-        "setData",
-        "(Landroid/net/Uri;)Landroid/content/Intent;",
+        jni::jni_str!("setData"),
+        jni::jni_sig!("(Landroid/net/Uri;)Landroid/content/Intent;"),
         &[JValue::Object(&JObject::null())],
     )?;
     Ok(())
 }
 
-pub fn route_incoming_links(env: &mut JNIEnv) -> Result<()> {
-    let activity = env.find_class("android/app/Activity")?;
-    let bundle = env.find_class("android/os/Bundle")?;
-    let intent = env.find_class("android/content/Intent")?;
+pub fn route_incoming_links(env: &mut Env) -> Result<()> {
+    let activity = env.find_class(jni::jni_str!("android/app/Activity"))?;
+    let bundle = env.find_class(jni::jni_str!("android/os/Bundle"))?;
+    let intent = env.find_class(jni::jni_str!("android/content/Intent"))?;
     let create = java::declared_method(env, &activity, "onCreate", &[&bundle])?;
     java::hook(env, &create, |env, chain| {
         let activity = java::this_object(env, chain)?;
         let intent = env
-            .call_method(&activity, "getIntent", "()Landroid/content/Intent;", &[])?
+            .call_method(&activity, jni::jni_str!("getIntent"), jni::jni_sig!("()Landroid/content/Intent;"), &[])?
             .l()?;
         claim_link(env, &intent)?;
         crate::host::shares::claim_share(env, &activity, &intent)?;
@@ -359,20 +359,20 @@ fn now_ms() -> i64 {
         })
 }
 
-fn record_crash(env: &mut JNIEnv, thread: &JObject, error: &JObject) -> Result<()> {
+fn record_crash(env: &mut Env, thread: &JObject, error: &JObject) -> Result<()> {
     let Some(path) = CRASH_TRACE.get() else {
         return Ok(());
     };
 
     let name = env
-        .call_method(thread, "getName", "()Ljava/lang/String;", &[])?
+        .call_method(thread, jni::jni_str!("getName"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
         .l()?;
     let name = java::text(env, &name)?;
     let trace = env
         .call_static_method(
-            "android/util/Log",
-            "getStackTraceString",
-            "(Ljava/lang/Throwable;)Ljava/lang/String;",
+            jni::jni_str!("android/util/Log"),
+            jni::jni_str!("getStackTraceString"),
+            jni::jni_sig!("(Ljava/lang/Throwable;)Ljava/lang/String;"),
             &[JValue::Object(error)],
         )?
         .l()?;
@@ -389,20 +389,20 @@ fn record_crash(env: &mut JNIEnv, thread: &JObject, error: &JObject) -> Result<(
     Ok(())
 }
 
-pub fn record_java_crashes(env: &mut JNIEnv, data_directory: &str) -> Result<()> {
+pub fn record_java_crashes(env: &mut Env, data_directory: &str) -> Result<()> {
     let _ = CRASH_TRACE.set(Path::new(data_directory).join(CRASH_FILE));
     let previous = env
         .call_static_method(
-            "java/lang/Thread",
-            "getDefaultUncaughtExceptionHandler",
-            "()Ljava/lang/Thread$UncaughtExceptionHandler;",
+            jni::jni_str!("java/lang/Thread"),
+            jni::jni_str!("getDefaultUncaughtExceptionHandler"),
+            jni::jni_sig!("()Ljava/lang/Thread$UncaughtExceptionHandler;"),
             &[],
         )?
         .l()?;
     let previous = (!previous.is_null())
-        .then(|| env.new_global_ref(&previous))
+        .then(|| java::keep(env, &previous))
         .transpose()?;
-    let interface = env.find_class("java/lang/Thread$UncaughtExceptionHandler")?;
+    let interface = env.find_class(jni::jni_str!("java/lang/Thread$UncaughtExceptionHandler"))?;
     let handler = java::proxy(
         env,
         &interface,
@@ -411,14 +411,14 @@ pub fn record_java_crashes(env: &mut JNIEnv, data_directory: &str) -> Result<()>
             let error = java::element(env, &invocation.arguments, 1)?;
 
             if record_crash(env, &thread, &error).is_err() {
-                let _ = env.exception_clear();
+                env.exception_clear();
             }
 
             if let Some(previous) = &previous {
                 env.call_method(
                     previous.as_obj(),
-                    "uncaughtException",
-                    "(Ljava/lang/Thread;Ljava/lang/Throwable;)V",
+                    jni::jni_str!("uncaughtException"),
+                    jni::jni_sig!("(Ljava/lang/Thread;Ljava/lang/Throwable;)V"),
                     &[JValue::Object(&thread), JValue::Object(&error)],
                 )?;
             }
@@ -427,9 +427,9 @@ pub fn record_java_crashes(env: &mut JNIEnv, data_directory: &str) -> Result<()>
         }),
     )?;
     env.call_static_method(
-        "java/lang/Thread",
-        "setDefaultUncaughtExceptionHandler",
-        "(Ljava/lang/Thread$UncaughtExceptionHandler;)V",
+        jni::jni_str!("java/lang/Thread"),
+        jni::jni_str!("setDefaultUncaughtExceptionHandler"),
+        jni::jni_sig!("(Ljava/lang/Thread$UncaughtExceptionHandler;)V"),
         &[JValue::Object(&handler)],
     )?;
     Ok(())

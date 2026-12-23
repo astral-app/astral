@@ -9,9 +9,10 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use astral_core::app;
-use jni::JNIEnv;
+use jni::Env;
 use jni::errors::Result;
-use jni::objects::{GlobalRef, JObject, JValue};
+use crate::runtime::java::GlobalRef;
+use jni::objects::{JObject, JValue};
 use serde_json::Value;
 
 use self::palette::{Palette, TRANSPARENT};
@@ -98,12 +99,12 @@ fn parse(spec: &str) -> Option<Item> {
     }
 }
 
-fn palette_of(env: &mut JNIEnv, activity: &JObject) -> Result<Palette> {
+fn palette_of(env: &mut Env, activity: &JObject) -> Result<Palette> {
     Ok(Palette::new(palette::is_dark(env, activity)?))
 }
 
 fn padded_stack<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     activity: &JObject,
     density: f32,
     bottom: bool,
@@ -120,7 +121,7 @@ fn padded_stack<'local>(
 }
 
 fn grabber<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     activity: &JObject,
     density: f32,
     palette: &Palette,
@@ -142,7 +143,7 @@ fn grabber<'local>(
 }
 
 fn heading_text<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     activity: &JObject,
     density: f32,
     style: (i32, f32, Face),
@@ -167,14 +168,14 @@ fn heading_text<'local>(
 }
 
 fn size_window(
-    env: &mut JNIEnv,
+    env: &mut Env,
     dialog: &JObject,
     activity: &JObject,
     spec: &Item,
     compact: bool,
 ) -> Result<()> {
     let window = env
-        .call_method(dialog, "getWindow", "()Landroid/view/Window;", &[])?
+        .call_method(dialog, jni::jni_str!("getWindow"), jni::jni_sig!("()Landroid/view/Window;"), &[])?
         .l()?;
 
     if window.is_null() {
@@ -182,14 +183,14 @@ fn size_window(
     }
 
     let clear = env.new_object(
-        "android/graphics/drawable/ColorDrawable",
-        "(I)V",
+        jni::jni_str!("android/graphics/drawable/ColorDrawable"),
+        jni::jni_sig!("(I)V"),
         &[JValue::Int(TRANSPARENT)],
     )?;
     env.call_method(
         &window,
-        "setBackgroundDrawable",
-        "(Landroid/graphics/drawable/Drawable;)V",
+        jni::jni_str!("setBackgroundDrawable"),
+        jni::jni_sig!("(Landroid/graphics/drawable/Drawable;)V"),
         &[JValue::Object(&clear)],
     )?;
     call_int(env, &window, "setGravity", GRAVITY_BOTTOM)?;
@@ -208,20 +209,20 @@ fn size_window(
 
     env.call_method(
         &window,
-        "setLayout",
-        "(II)V",
+        jni::jni_str!("setLayout"),
+        jni::jni_sig!("(II)V"),
         &[JValue::Int(MATCH_PARENT), JValue::Int(height)],
     )?;
 
     call_int(env, &window, "setSoftInputMode", SOFT_INPUT_ADJUST_RESIZE)
 }
 
-fn build_sheet(env: &mut JNIEnv, activity: &JObject, spec: &Item) -> Result<Sheet> {
+fn build_sheet(env: &mut Env, activity: &JObject, spec: &Item) -> Result<Sheet> {
     let density = widgets::density(env, activity)?;
     let palette = palette_of(env, activity)?;
     let dialog = env.new_object(
-        "android/app/Dialog",
-        "(Landroid/content/Context;)V",
+        jni::jni_str!("android/app/Dialog"),
+        jni::jni_sig!("(Landroid/content/Context;)V"),
         &[JValue::Object(activity)],
     )?;
     let root = widgets::linear(env, activity, VERTICAL)?;
@@ -270,26 +271,26 @@ fn build_sheet(env: &mut JNIEnv, activity: &JObject, spec: &Item) -> Result<Shee
     widgets::add(env, &root, &footer)?;
     env.call_method(
         &dialog,
-        "setContentView",
-        "(Landroid/view/View;)V",
+        jni::jni_str!("setContentView"),
+        jni::jni_sig!("(Landroid/view/View;)V"),
         &[JValue::Object(&root)],
     )?;
     size_window(env, &dialog, activity, spec, compact)?;
 
     Ok(Sheet {
-        activity: env.new_global_ref(activity)?,
-        dialog: env.new_global_ref(&dialog)?,
-        grabber: env.new_global_ref(&grabber)?,
-        title: env.new_global_ref(&title)?,
-        subtitle: env.new_global_ref(&subtitle)?,
-        header: env.new_global_ref(&header)?,
-        footer: env.new_global_ref(&footer)?,
-        content: env.new_global_ref(&content)?,
+        activity: java::keep(env, activity)?,
+        dialog: java::keep(env, &dialog)?,
+        grabber: java::keep(env, &grabber)?,
+        title: java::keep(env, &title)?,
+        subtitle: java::keep(env, &subtitle)?,
+        header: java::keep(env, &header)?,
+        footer: java::keep(env, &footer)?,
+        content: java::keep(env, &content)?,
         state: Mutex::new(State::default()),
     })
 }
 
-fn apply_chrome(env: &mut JNIEnv, held: &Sheet, spec: &Item) -> Result<()> {
+fn apply_chrome(env: &mut Env, held: &Sheet, spec: &Item) -> Result<()> {
     let dismissable = spec::flag(spec, "dismissable", true);
     call_bool(env, held.dialog.as_obj(), "setCancelable", dismissable)?;
     call_bool(
@@ -306,7 +307,7 @@ fn apply_chrome(env: &mut JNIEnv, held: &Sheet, spec: &Item) -> Result<()> {
     )
 }
 
-fn show(env: &mut JNIEnv, sheet: u64, activity: &JObject, spec: &Item) -> Result<()> {
+fn show(env: &mut Env, sheet: u64, activity: &JObject, spec: &Item) -> Result<()> {
     let held = Arc::new(build_sheet(env, activity, spec)?);
     apply_chrome(env, &held, spec)?;
     dialogs::on_dialog(
@@ -318,12 +319,12 @@ fn show(env: &mut JNIEnv, sheet: u64, activity: &JObject, spec: &Item) -> Result
     )?;
     keep(sheet, held.clone());
     render(env, sheet, &held, spec)?;
-    env.call_method(held.dialog.as_obj(), "show", "()V", &[])?;
+    env.call_method(held.dialog.as_obj(), jni::jni_str!("show"), jni::jni_sig!("()V"), &[])?;
 
     Ok(())
 }
 
-fn update_in_place(env: &mut JNIEnv, held: &Sheet, spec: &Item) -> Result<bool> {
+fn update_in_place(env: &mut Env, held: &Sheet, spec: &Item) -> Result<bool> {
     let shape = spec::shape(spec);
 
     let labels = {
@@ -371,7 +372,7 @@ struct Focus {
     selection: i32,
 }
 
-fn kept_inputs(env: &mut JNIEnv, held: &Sheet) -> Result<(HashMap<String, String>, Option<Focus>)> {
+fn kept_inputs(env: &mut Env, held: &Sheet) -> Result<(HashMap<String, String>, Option<Focus>)> {
     let inputs: Vec<(String, GlobalRef)> = held
         .state()
         .keyed_inputs
@@ -384,12 +385,12 @@ fn kept_inputs(env: &mut JNIEnv, held: &Sheet) -> Result<(HashMap<String, String
     for (key, field) in inputs {
         texts.insert(key.clone(), widgets::edit_text_value(env, field.as_obj())?);
         let focused = env
-            .call_method(field.as_obj(), "hasFocus", "()Z", &[])?
+            .call_method(field.as_obj(), jni::jni_str!("hasFocus"), jni::jni_sig!("()Z"), &[])?
             .z()?;
 
         if focused && focus.is_none() {
             let selection = env
-                .call_method(field.as_obj(), "getSelectionStart", "()I", &[])?
+                .call_method(field.as_obj(), jni::jni_str!("getSelectionStart"), jni::jni_sig!("()I"), &[])?
                 .i()?;
             focus = Some(Focus { key, selection });
         }
@@ -399,14 +400,14 @@ fn kept_inputs(env: &mut JNIEnv, held: &Sheet) -> Result<(HashMap<String, String
 }
 
 fn fill_stack(
-    env: &mut JNIEnv,
+    env: &mut Env,
     build: &mut Build,
     stack: &JObject,
     spec: &Item,
     key: &str,
     allow_fill: bool,
 ) -> Result<()> {
-    env.call_method(stack, "removeAllViews", "()V", &[])?;
+    env.call_method(stack, jni::jni_str!("removeAllViews"), jni::jni_sig!("()V"), &[])?;
     let gap = build.dp(12);
 
     for item in views::spec_items(spec, key) {
@@ -431,27 +432,27 @@ fn fill_stack(
     Ok(())
 }
 
-fn show_if_filled(env: &mut JNIEnv, stack: &JObject) -> Result<()> {
+fn show_if_filled(env: &mut Env, stack: &JObject) -> Result<()> {
     let filled = widgets::child_count(env, stack)? > 0;
 
     widgets::set_shown(env, stack, filled)
 }
 
-fn set_heading(env: &mut JNIEnv, label: &JObject, text: &str) -> Result<()> {
+fn set_heading(env: &mut Env, label: &JObject, text: &str) -> Result<()> {
     widgets::set_text(env, label, text)?;
 
     widgets::set_shown(env, label, !text.is_empty())
 }
 
-fn refocus(env: &mut JNIEnv, field: &JObject, selection: i32) -> Result<()> {
-    env.call_method(field, "requestFocus", "()Z", &[])?;
+fn refocus(env: &mut Env, field: &JObject, selection: i32) -> Result<()> {
+    env.call_method(field, jni::jni_str!("requestFocus"), jni::jni_sig!("()Z"), &[])?;
     let length = widgets::edit_text_value(env, field)?.encode_utf16().count();
     let selection = selection.clamp(0, i32::try_from(length).unwrap_or(i32::MAX));
 
     call_int(env, field, "setSelection", selection)
 }
 
-fn render(env: &mut JNIEnv, sheet: u64, held: &Sheet, spec: &Item) -> Result<()> {
+fn render(env: &mut Env, sheet: u64, held: &Sheet, spec: &Item) -> Result<()> {
     if update_in_place(env, held, spec)? {
         return Ok(());
     }
@@ -495,7 +496,7 @@ fn render(env: &mut JNIEnv, sheet: u64, held: &Sheet, spec: &Item) -> Result<()>
     }
 }
 
-fn open_on_main(env: &mut JNIEnv, sheet: u64, spec: Option<Item>) -> Result<()> {
+fn open_on_main(env: &mut Env, sheet: u64, spec: Option<Item>) -> Result<()> {
     let activity = activities::usable_main(env)?;
 
     let (Some(spec), Some(activity)) = (spec, activity) else {
@@ -510,7 +511,7 @@ fn open_on_main(env: &mut JNIEnv, sheet: u64, spec: Option<Item>) -> Result<()> 
         ));
 
         if let Some(held) = take(sheet) {
-            let dismissed = env.call_method(held.dialog.as_obj(), "dismiss", "()V", &[]);
+            let dismissed = env.call_method(held.dialog.as_obj(), jni::jni_str!("dismiss"), jni::jni_sig!("()V"), &[]);
             java::log_failure(env, "dismiss a failed plugin sheet", dismissed.map(drop));
         }
 
@@ -520,13 +521,13 @@ fn open_on_main(env: &mut JNIEnv, sheet: u64, spec: Option<Item>) -> Result<()> 
     Ok(())
 }
 
-pub fn open(env: &mut JNIEnv, sheet: u64, spec: &str) -> Result<()> {
+pub fn open(env: &mut Env, sheet: u64, spec: &str) -> Result<()> {
     let spec = parse(spec);
 
     java::on_main(env, move |env| open_on_main(env, sheet, spec))
 }
 
-pub fn update(env: &mut JNIEnv, sheet: u64, spec: &str) -> Result<()> {
+pub fn update(env: &mut Env, sheet: u64, spec: &str) -> Result<()> {
     let Some(spec) = parse(spec) else {
         return Ok(());
     };
@@ -541,13 +542,13 @@ pub fn update(env: &mut JNIEnv, sheet: u64, spec: &str) -> Result<()> {
     })
 }
 
-pub fn close(env: &mut JNIEnv, sheet: u64) -> Result<()> {
+pub fn close(env: &mut Env, sheet: u64) -> Result<()> {
     java::on_main(env, move |env| {
         let Some(held) = find(sheet) else {
             return Ok(());
         };
 
-        env.call_method(held.dialog.as_obj(), "dismiss", "()V", &[])?;
+        env.call_method(held.dialog.as_obj(), jni::jni_str!("dismiss"), jni::jni_sig!("()V"), &[])?;
         Ok(())
     })
 }

@@ -3,7 +3,7 @@ use std::time::Duration;
 use astral_core::app;
 use jni::errors::Result;
 use jni::objects::{JObject, JValue};
-use jni::{JNIEnv, JavaVM};
+use jni::{Env, JavaVM};
 use serde_json::{Value, json};
 
 use crate::host::content::{self, Query};
@@ -25,37 +25,37 @@ struct SavedItem {
     video: bool,
 }
 
-fn files<'local>(env: &mut JNIEnv<'local>) -> Result<JObject<'local>> {
+fn files<'local>(env: &mut Env<'local>) -> Result<JObject<'local>> {
     let volume = env.new_string("external")?;
 
     env.call_static_method(
-        "android/provider/MediaStore$Files",
-        "getContentUri",
-        "(Ljava/lang/String;)Landroid/net/Uri;",
+        jni::jni_str!("android/provider/MediaStore$Files"),
+        jni::jni_str!("getContentUri"),
+        jni::jni_sig!("(Ljava/lang/String;)Landroid/net/Uri;"),
         &[JValue::Object(&volume)],
     )?
     .l()
 }
 
-fn collection<'local>(env: &mut JNIEnv<'local>, video: bool) -> Result<JObject<'local>> {
+fn collection<'local>(env: &mut Env<'local>, video: bool) -> Result<JObject<'local>> {
     let class = if video {
         "android/provider/MediaStore$Video$Media"
     } else {
         "android/provider/MediaStore$Images$Media"
     };
 
-    env.get_static_field(class, "EXTERNAL_CONTENT_URI", "Landroid/net/Uri;")?
+    env.get_static_field(class, jni::jni_str!("EXTERNAL_CONTENT_URI"), jni::jni_sig!("Landroid/net/Uri;"))?
         .l()
 }
 
 fn newest_saved_item(
-    env: &mut JNIEnv,
+    env: &mut Env,
     context: &JObject,
     since_ms: i64,
 ) -> Result<Option<SavedItem>> {
     let earliest = (since_ms / 1000 - RECENT_WINDOW_SECONDS).to_string();
     let package = env
-        .call_method(context, "getPackageName", "()Ljava/lang/String;", &[])?
+        .call_method(context, jni::jni_str!("getPackageName"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
         .l()?;
     let package = java::text(env, &package)?;
     let selection = format!(
@@ -79,12 +79,12 @@ fn newest_saved_item(
         return Ok(None);
     }
 
-    let item = if env.call_method(&cursor, "moveToFirst", "()Z", &[])?.z()? {
+    let item = if env.call_method(&cursor, jni::jni_str!("moveToFirst"), jni::jni_sig!("()Z"), &[])?.z()? {
         Some(SavedItem {
             id: content::cursor_long(env, &cursor, 0)?.unwrap_or(0),
             relative_path: content::cursor_text(env, &cursor, 1)?,
             video: env
-                .call_method(&cursor, "getInt", "(I)I", &[JValue::Int(2)])?
+                .call_method(&cursor, jni::jni_str!("getInt"), jni::jni_sig!("(I)I"), &[JValue::Int(2)])?
                 .i()?
                 == MEDIA_TYPE_VIDEO,
         })
@@ -97,7 +97,7 @@ fn newest_saved_item(
     Ok(item)
 }
 
-fn move_item(env: &mut JNIEnv, context: &JObject, item: &SavedItem, album: &str) -> Result<bool> {
+fn move_item(env: &mut Env, context: &JObject, item: &SavedItem, album: &str) -> Result<bool> {
     let root = if item.video { "Movies" } else { "Pictures" };
     let target = format!("{root}/{album}/");
 
@@ -105,13 +105,13 @@ fn move_item(env: &mut JNIEnv, context: &JObject, item: &SavedItem, album: &str)
         return Ok(true);
     }
 
-    let values = env.new_object("android/content/ContentValues", "()V", &[])?;
+    let values = env.new_object(jni::jni_str!("android/content/ContentValues"), jni::jni_sig!("()V"), &[])?;
     let key = env.new_string("relative_path")?;
     let target = env.new_string(&target)?;
     env.call_method(
         &values,
-        "put",
-        "(Ljava/lang/String;Ljava/lang/String;)V",
+        jni::jni_str!("put"),
+        jni::jni_sig!("(Ljava/lang/String;Ljava/lang/String;)V"),
         &[JValue::Object(&key), JValue::Object(&target)],
     )?;
     let collection = collection(env, item.video)?;
@@ -120,8 +120,8 @@ fn move_item(env: &mut JNIEnv, context: &JObject, item: &SavedItem, album: &str)
     let updated = env
         .call_method(
             &resolver,
-            "update",
-            "(Landroid/net/Uri;Landroid/content/ContentValues;Ljava/lang/String;[Ljava/lang/String;)I",
+            jni::jni_str!("update"),
+            jni::jni_sig!("(Landroid/net/Uri;Landroid/content/ContentValues;Ljava/lang/String;[Ljava/lang/String;)I"),
             &[JValue::Object(&uri), JValue::Object(&values), JValue::Object(&JObject::null()), JValue::Object(&JObject::null())],
         )?
         .i()?;
@@ -129,7 +129,7 @@ fn move_item(env: &mut JNIEnv, context: &JObject, item: &SavedItem, album: &str)
     Ok(updated > 0)
 }
 
-fn file_into_album(env: &mut JNIEnv, album: &str, since_ms: i64) -> Result<()> {
+fn file_into_album(env: &mut Env, album: &str, since_ms: i64) -> Result<()> {
     if java::sdk_level(env)? < ANDROID_Q {
         return Ok(());
     }
@@ -167,21 +167,20 @@ pub fn file_saved(vm: JavaVM, album: String, since_ms: i64) -> bool {
     std::thread::Builder::new()
         .name("astral-saved-media".to_owned())
         .spawn(move || {
-            let Ok(mut env) = vm.attach_current_thread() else {
-                return;
-            };
-
-            let filed = file_into_album(&mut env, &album, since_ms);
+            let _ = java::attached(&vm, |env| {
+            let filed = file_into_album(env, &album, since_ms);
             java::log_failure(
-                &mut env,
+                env,
                 &format!("file saved media into album {album}"),
                 filed,
             );
-        })
+        
+});
+})
         .is_ok()
 }
 
-fn picked(env: &mut JNIEnv, limit: usize) -> Result<Vec<Value>> {
+fn picked(env: &mut Env, limit: usize) -> Result<Vec<Value>> {
     let context = content::application(env)?;
     let resolver = content::resolver(env, &context)?;
     let uri = files(env)?;
@@ -204,17 +203,17 @@ fn picked(env: &mut JNIEnv, limit: usize) -> Result<Vec<Value>> {
 
     let mut entries = Vec::new();
 
-    while entries.len() < limit && env.call_method(&cursor, "moveToNext", "()Z", &[])?.z()? {
+    while entries.len() < limit && env.call_method(&cursor, jni::jni_str!("moveToNext"), jni::jni_sig!("()Z"), &[])?.z()? {
         let entry = env.with_local_frame(16, |env| -> Result<Value> {
             let is_video = env
-                .call_method(&cursor, "getInt", "(I)I", &[JValue::Int(1)])?
+                .call_method(&cursor, jni::jni_str!("getInt"), jni::jni_sig!("(I)I"), &[JValue::Int(1)])?
                 .i()?
                 == MEDIA_TYPE_VIDEO;
             let collection = collection(env, is_video)?;
             let id = content::cursor_long(env, &cursor, 3)?.unwrap_or(0);
             let item = content::with_id(env, &collection, id)?;
             let item = env
-                .call_method(&item, "toString", "()Ljava/lang/String;", &[])?
+                .call_method(&item, jni::jni_str!("toString"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
                 .l()?;
             let item = java::text(env, &item)?;
 
@@ -245,21 +244,20 @@ pub fn fetch_picked(vm: JavaVM, limit: i64) {
     let spawned = std::thread::Builder::new()
         .name("astral-picked-media".to_owned())
         .spawn(move || {
-            let Ok(mut env) = vm.attach_current_thread() else {
-                return;
-            };
-
-            let entries = match picked(&mut env, limit) {
+            let _ = java::attached(&vm, |env| {
+            let entries = match picked(env, limit) {
                 Ok(entries) => entries,
                 Err(error) => {
-                    let described = java::describe_failure(&mut env, &error);
+                    let described = java::describe_failure(env, &error);
                     log(&format!("Failed to read picker media {limit}: {described}"));
                     Vec::new()
                 }
             };
 
             app::picked_media_fetched(&Value::Array(entries).to_string());
-        });
+        
+});
+});
 
     if let Err(error) = spawned {
         log(&format!("Failed to start reading picker media: {error}"));

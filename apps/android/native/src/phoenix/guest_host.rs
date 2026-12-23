@@ -4,9 +4,10 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use astral_core::app::{self, guest_event};
 use astral_core::wire::host_calls;
-use jni::JNIEnv;
+use jni::Env;
 use jni::errors::Result;
-use jni::objects::{GlobalRef, JByteArray, JClass, JObject, JValue};
+use crate::runtime::java::GlobalRef;
+use jni::objects::{JByteArray, JClass, JObject, JValue};
 use jni::sys::jlong;
 
 use crate::runtime::bridge::log;
@@ -52,7 +53,7 @@ fn host() -> Option<GlobalRef> {
         .clone()
 }
 
-fn remember_host(env: &mut JNIEnv, host: &JObject) -> Result<()> {
+fn remember_host(env: &mut Env, host: &JObject) -> Result<()> {
     let mut held = HOST
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -63,54 +64,54 @@ fn remember_host(env: &mut JNIEnv, host: &JObject) -> Result<()> {
         return Ok(());
     }
 
-    *held = Some(env.new_global_ref(host)?);
+    *held = Some(java::keep(env, host)?);
     Ok(())
 }
 
-fn worker<'local>(env: &mut JNIEnv<'local>) -> Result<JObject<'local>> {
+fn worker<'local>(env: &mut Env<'local>) -> Result<JObject<'local>> {
     if let Some(handler) = WORKER.get() {
         return env.new_local_ref(handler.as_obj());
     }
 
     let name = env.new_string("astral-wire")?;
     let thread = env.new_object(
-        "android/os/HandlerThread",
-        "(Ljava/lang/String;)V",
+        jni::jni_str!("android/os/HandlerThread"),
+        jni::jni_sig!("(Ljava/lang/String;)V"),
         &[JValue::Object(&name)],
     )?;
-    env.call_method(&thread, "start", "()V", &[])?;
+    env.call_method(&thread, jni::jni_str!("start"), jni::jni_sig!("()V"), &[])?;
     let looper = env
-        .call_method(&thread, "getLooper", "()Landroid/os/Looper;", &[])?
+        .call_method(&thread, jni::jni_str!("getLooper"), jni::jni_sig!("()Landroid/os/Looper;"), &[])?
         .l()?;
     let handler = env.new_object(
-        "android/os/Handler",
-        "(Landroid/os/Looper;)V",
+        jni::jni_str!("android/os/Handler"),
+        jni::jni_sig!("(Landroid/os/Looper;)V"),
         &[JValue::Object(&looper)],
     )?;
-    let global = env.new_global_ref(&handler)?;
+    let global = java::keep(env, &handler)?;
     env.new_local_ref(WORKER.get_or_init(|| global).as_obj())
 }
 
-fn post_after<F>(env: &mut JNIEnv, delay_ms: jlong, work: F) -> Result<()>
+fn post_after<F>(env: &mut Env, delay_ms: jlong, work: F) -> Result<()>
 where
-    F: for<'any> FnOnce(&mut JNIEnv<'any>) -> Result<()> + Send + 'static,
+    F: for<'any> FnOnce(&mut Env<'any>) -> Result<()> + Send + 'static,
 {
     let handler = worker(env)?;
     java::post_delayed(env, &handler, delay_ms, "run astral's ViewWire work", work)
 }
 
-fn post<F>(env: &mut JNIEnv, work: F) -> Result<()>
+fn post<F>(env: &mut Env, work: F) -> Result<()>
 where
-    F: for<'any> FnOnce(&mut JNIEnv<'any>) -> Result<()> + Send + 'static,
+    F: for<'any> FnOnce(&mut Env<'any>) -> Result<()> + Send + 'static,
 {
     post_after(env, 0, work)
 }
 
-fn int_value(env: &mut JNIEnv, boxed: &JObject) -> Result<i32> {
-    env.call_method(boxed, "intValue", "()I", &[])?.i()
+fn int_value(env: &mut Env, boxed: &JObject) -> Result<i32> {
+    env.call_method(boxed, jni::jni_str!("intValue"), jni::jni_sig!("()I"), &[])?.i()
 }
 
-fn byte_argument(env: &mut JNIEnv, chain: &JObject, index: i32) -> Result<Option<Vec<u8>>> {
+fn byte_argument(env: &mut Env, chain: &JObject, index: i32) -> Result<Option<Vec<u8>>> {
     let value = java::argument(env, chain, index)?;
 
     if value.is_null() {
@@ -127,7 +128,7 @@ fn capture(batch: &[u8]) {
 }
 
 fn applied_ops<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     chain: &JObject<'local>,
 ) -> Result<JObject<'local>> {
     let host = java::this_object(env, chain)?;
@@ -163,7 +164,7 @@ fn applied_ops<'local>(
     Ok(result)
 }
 
-fn apply(env: &mut JNIEnv, ops: &[u8]) -> Result<()> {
+fn apply(env: &mut Env, ops: &[u8]) -> Result<()> {
     let (Some(host), Some(method)) = (host(), APPLY_OPS.get()) else {
         return Ok(());
     };
@@ -189,7 +190,7 @@ fn apply(env: &mut JNIEnv, ops: &[u8]) -> Result<()> {
     Ok(())
 }
 
-fn apply_if_any(env: &mut JNIEnv, ops: &[u8]) -> Result<()> {
+fn apply_if_any(env: &mut Env, ops: &[u8]) -> Result<()> {
     if ops.is_empty() || host().is_none() {
         return Ok(());
     }
@@ -197,22 +198,22 @@ fn apply_if_any(env: &mut JNIEnv, ops: &[u8]) -> Result<()> {
     apply(env, ops)
 }
 
-pub fn deliver(env: &mut JNIEnv, ops: Vec<u8>) -> Result<()> {
+pub fn deliver(env: &mut Env, ops: Vec<u8>) -> Result<()> {
     post(env, move |env| apply(env, &ops))
 }
 
-pub fn post_pending_updates(env: &mut JNIEnv) -> Result<()> {
+pub fn post_pending_updates(env: &mut Env) -> Result<()> {
     post(env, |env| apply_if_any(env, &app::pending_updates()))
 }
 
-fn uptime_ms(env: &mut JNIEnv) -> Result<f64> {
+fn uptime_ms(env: &mut Env) -> Result<f64> {
     let uptime = env
-        .call_static_method("android/os/SystemClock", "uptimeMillis", "()J", &[])?
+        .call_static_method(jni::jni_str!("android/os/SystemClock"), jni::jni_str!("uptimeMillis"), jni::jni_sig!("()J"), &[])?
         .j()?;
     Ok(uptime as f64)
 }
 
-fn tween_frame(env: &mut JNIEnv) -> Result<()> {
+fn tween_frame(env: &mut Env) -> Result<()> {
     let applied = uptime_ms(env).and_then(|now| apply_if_any(env, &app::tween_frame(now)));
     TWEENING.store(false, Ordering::Release);
 
@@ -223,14 +224,14 @@ fn tween_frame(env: &mut JNIEnv) -> Result<()> {
     applied
 }
 
-pub fn wake_tweens(env: &mut JNIEnv) -> Result<()> {
+pub fn wake_tweens(env: &mut Env) -> Result<()> {
     post(env, |env| {
         schedule_tween(env);
         Ok(())
     })
 }
 
-fn schedule_tween(env: &mut JNIEnv) {
+fn schedule_tween(env: &mut Env) {
     if TWEENING
         .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
         .is_err()
@@ -247,7 +248,7 @@ fn schedule_tween(env: &mut JNIEnv) {
     java::log_failure(env, "schedule a ViewWire tween frame", scheduled);
 }
 
-fn retry(env: &mut JNIEnv) -> Result<()> {
+fn retry(env: &mut Env) -> Result<()> {
     let applied = apply_if_any(env, &app::pending_updates());
     schedule_tween(env);
     post_after(env, RETRY_INTERVAL_MS, retry)?;
@@ -255,7 +256,7 @@ fn retry(env: &mut JNIEnv) -> Result<()> {
 }
 
 fn send_unhooked<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     invoke: &GlobalRef,
     host: &JObject,
     frame: &[u8],
@@ -270,25 +271,23 @@ fn send_unhooked<'local>(
 }
 
 fn resend_request(vm: &jni::JavaVM, host: &GlobalRef, frame: &[u8]) {
-    let Ok(mut env) = vm.attach_current_thread() else {
-        return;
-    };
-
+    let _ = java::attached(vm, |env| {
     let outgoing = app::intercept_host_request(frame).unwrap_or_else(|| frame.to_vec());
 
     let Some(invoke) = HOST_INVOKE.get() else {
         return;
     };
 
-    if let Err(error) = send_unhooked(&mut env, invoke, host.as_obj(), &outgoing) {
-        let described = java::describe_failure(&mut env, &error);
+    if let Err(error) = send_unhooked(env, invoke, host.as_obj(), &outgoing) {
+        let described = java::describe_failure(env, &error);
         log(&format!(
             "Failed to send a Discord request after plugins ran: {described}"
         ));
     }
+});
 }
 
-fn host_call<'local>(env: &mut JNIEnv<'local>, chain: &JObject<'local>) -> Result<JObject<'local>> {
+fn host_call<'local>(env: &mut Env<'local>, chain: &JObject<'local>) -> Result<JObject<'local>> {
     let Some(frame) = byte_argument(env, chain, 0)? else {
         return java::proceed(env, chain);
     };
@@ -302,7 +301,7 @@ fn host_call<'local>(env: &mut JNIEnv<'local>, chain: &JObject<'local>) -> Resul
 
     if app::host_request_wanted(&frame) {
         let host = java::this_object(env, chain)?;
-        let host = env.new_global_ref(host)?;
+        let host = java::keep(env, host)?;
         let vm = env.get_java_vm()?;
         std::thread::spawn(move || resend_request(&vm, &host, &frame));
         return Ok(JObject::null());
@@ -321,11 +320,11 @@ fn host_call<'local>(env: &mut JNIEnv<'local>, chain: &JObject<'local>) -> Resul
     }
 }
 
-pub fn invoke_host(env: &mut JNIEnv, frame: &[u8]) -> bool {
+pub fn invoke_host(env: &mut Env, frame: &[u8]) -> bool {
     invoke_host_answered(env, frame).is_some()
 }
 
-pub fn invoke_host_answered(env: &mut JNIEnv, frame: &[u8]) -> Option<Vec<u8>> {
+pub fn invoke_host_answered(env: &mut Env, frame: &[u8]) -> Option<Vec<u8>> {
     let (Some(host), Some(invoke)) = (host(), HOST_INVOKE.get()) else {
         return None;
     };
@@ -342,12 +341,12 @@ pub fn invoke_host_answered(env: &mut JNIEnv, frame: &[u8]) -> Option<Vec<u8>> {
     }
 }
 
-fn answer_bytes(env: &mut JNIEnv, answer: JObject) -> Vec<u8> {
+fn answer_bytes(env: &mut Env, answer: JObject) -> Vec<u8> {
     if answer.is_null() {
         return Vec::new();
     }
 
-    let is_bytes = env.is_instance_of(&answer, "[B").unwrap_or(false);
+    let is_bytes = env.is_instance_of(&answer, jni::jni_str!("[B")).unwrap_or(false);
 
     if !is_bytes {
         return Vec::new();
@@ -357,36 +356,36 @@ fn answer_bytes(env: &mut JNIEnv, answer: JObject) -> Vec<u8> {
         .unwrap_or_default()
 }
 
-fn hook_host_calls(env: &mut JNIEnv, class: &JClass) -> Result<()> {
-    let bytes = env.find_class("[B")?;
+fn hook_host_calls(env: &mut Env, class: &JClass) -> Result<()> {
+    let bytes = env.find_class(jni::jni_str!("[B"))?;
 
     let invoke = match java::declared_method(env, class, "invoke", &[&bytes]) {
         Ok(invoke) => invoke,
         Err(jni::errors::Error::JavaException) => {
-            env.exception_clear()?;
+            env.exception_clear();
             log("GuestHost has no invoke method; host calls are not rewritten");
             return Ok(());
         }
         Err(other) => return Err(other),
     };
 
-    env.call_method(&invoke, "setAccessible", "(Z)V", &[JValue::Bool(1)])?;
-    let _ = HOST_INVOKE.set(env.new_global_ref(&invoke)?);
+    env.call_method(&invoke, jni::jni_str!("setAccessible"), jni::jni_sig!("(Z)V"), &[JValue::Bool(true)])?;
+    let _ = HOST_INVOKE.set(java::keep(env, &invoke)?);
     java::hook(env, &invoke, host_call)?;
     log("Hooked GuestHost.invoke for host calls");
     Ok(())
 }
 
-fn dismiss_message_menu(env: &mut JNIEnv) -> Result<()> {
+fn dismiss_message_menu(env: &mut Env) -> Result<()> {
     let Some(activity) = activities::main(env)? else {
         return Ok(());
     };
 
-    env.call_method(&activity, "onBackPressed", "()V", &[])?;
+    env.call_method(&activity, jni::jni_str!("onBackPressed"), jni::jni_sig!("()V"), &[])?;
     Ok(())
 }
 
-fn handled(env: &mut JNIEnv, event: &[u8]) -> Result<bool> {
+fn handled(env: &mut Env, event: &[u8]) -> Result<bool> {
     let outcome = guest_event::handle(event);
 
     if outcome == GUEST_EVENT_CLOSE_MENU {
@@ -403,7 +402,7 @@ struct EventMethod {
     static_dispatch: bool,
 }
 
-fn completion<'local>(env: &mut JNIEnv<'local>, method: &EventMethod) -> Result<JObject<'local>> {
+fn completion<'local>(env: &mut Env<'local>, method: &EventMethod) -> Result<JObject<'local>> {
     let function0 = JClass::from(env.new_local_ref(method.function0.as_obj())?);
     let unit = method.unit.clone();
     java::proxy(
@@ -414,7 +413,7 @@ fn completion<'local>(env: &mut JNIEnv<'local>, method: &EventMethod) -> Result<
 }
 
 fn deliver_event(
-    env: &mut JNIEnv,
+    env: &mut Env,
     method: &EventMethod,
     host: &JObject,
     event: &[u8],
@@ -437,12 +436,12 @@ fn deliver_event(
     Ok(())
 }
 
-fn run_completion(env: &mut JNIEnv, done: &JObject) -> Result<()> {
+fn run_completion(env: &mut Env, done: &JObject) -> Result<()> {
     if done.is_null() {
         return Ok(());
     }
 
-    let done = env.new_global_ref(done)?;
+    let done = java::keep(env, done)?;
     post(env, move |env| {
         let class = reflection::class_of(env, done.as_obj())?;
         let invoke = reflection::method_named(env, &class, "invoke", &[])?;
@@ -452,7 +451,7 @@ fn run_completion(env: &mut JNIEnv, done: &JObject) -> Result<()> {
 }
 
 fn guest_event_call<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     chain: &JObject<'local>,
     method: &EventMethod,
 ) -> Result<JObject<'local>> {
@@ -487,13 +486,13 @@ fn single<'local>(mut found: Vec<JObject<'local>>) -> Option<JObject<'local>> {
 }
 
 fn event_methods<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     class: &JClass,
     function0: &JClass,
 ) -> Result<(Option<JObject<'local>>, Option<JObject<'local>>)> {
     let void = reflection::primitive(env, "java/lang/Void")?;
     let int = reflection::primitive(env, "java/lang/Integer")?;
-    let bytes = env.find_class("[B")?;
+    let bytes = env.find_class(jni::jni_str!("[B"))?;
     let (mut legacy, mut dispatch) = (Vec::new(), Vec::new());
 
     for method in reflection::declared_methods(env, class)? {
@@ -525,12 +524,12 @@ fn event_methods<'local>(
     Ok((single(legacy), single(dispatch)))
 }
 
-fn completion_result(env: &mut JNIEnv) -> Result<GlobalRef> {
-    let result = env.new_object("java/lang/Object", "()V", &[])?;
-    env.new_global_ref(result)
+fn completion_result(env: &mut Env) -> Result<GlobalRef> {
+    let result = env.new_object(jni::jni_str!("java/lang/Object"), jni::jni_sig!("()V"), &[])?;
+    java::keep(env, result)
 }
 
-fn hook_events(env: &mut JNIEnv, class: &JClass) -> Result<()> {
+fn hook_events(env: &mut Env, class: &JClass) -> Result<()> {
     let function0 = java::discord_class(env, FUNCTION0, false)?
         .ok_or_else(|| reflection::missing(FUNCTION0))?;
     let (legacy, dispatch) = event_methods(env, class, &function0)?;
@@ -544,8 +543,8 @@ fn hook_events(env: &mut JNIEnv, class: &JClass) -> Result<()> {
     let name = reflection::member_name(env, &enqueue)?;
 
     let method = EventMethod {
-        enqueue: env.new_global_ref(&enqueue)?,
-        function0: env.new_global_ref(&function0)?,
+        enqueue: java::keep(env, &enqueue)?,
+        function0: java::keep(env, &function0)?,
         unit: completion_result(env)?,
         static_dispatch,
     };
@@ -557,7 +556,7 @@ fn hook_events(env: &mut JNIEnv, class: &JClass) -> Result<()> {
     Ok(())
 }
 
-fn guest_host_class<'local>(env: &mut JNIEnv<'local>) -> Result<JClass<'local>> {
+fn guest_host_class<'local>(env: &mut Env<'local>) -> Result<JClass<'local>> {
     let names: Vec<String> = BRIDGE_PACKAGES
         .iter()
         .map(|package| format!("{package}.GuestHost"))
@@ -566,13 +565,13 @@ fn guest_host_class<'local>(env: &mut JNIEnv<'local>) -> Result<JClass<'local>> 
     java::first_discord_class(env, &names, false)
 }
 
-pub fn install(env: &mut JNIEnv) -> Result<()> {
+pub fn install(env: &mut Env) -> Result<()> {
     let class = guest_host_class(env)?;
-    let bytes = env.find_class("[B")?;
+    let bytes = env.find_class(jni::jni_str!("[B"))?;
     let int = reflection::primitive(env, "java/lang/Integer")?;
     let apply_ops = java::declared_method(env, &class, "applyOps", &[&bytes, &int])?;
-    env.call_method(&apply_ops, "setAccessible", "(Z)V", &[JValue::Bool(1)])?;
-    let _ = APPLY_OPS.set(env.new_global_ref(&apply_ops)?);
+    env.call_method(&apply_ops, jni::jni_str!("setAccessible"), jni::jni_sig!("(Z)V"), &[JValue::Bool(true)])?;
+    let _ = APPLY_OPS.set(java::keep(env, &apply_ops)?);
     java::hook(env, &apply_ops, applied_ops)?;
     let calls = hook_host_calls(env, &class);
     java::log_failure(env, "hook GuestHost host calls", calls);

@@ -2,9 +2,10 @@ use std::cell::Cell;
 use std::sync::Mutex;
 
 use astral_core::network::gateway_zstd::GatewayTranscoder;
-use jni::JNIEnv;
+use jni::Env;
 use jni::errors::Result;
-use jni::objects::{GlobalRef, JObject};
+use crate::runtime::java::GlobalRef;
+use jni::objects::{JObject};
 
 use crate::phoenix::classes::{self, local};
 use crate::runtime::bridge::log;
@@ -79,7 +80,7 @@ fn streams() -> std::sync::MutexGuard<'static, Vec<(GlobalRef, GatewayTranscoder
 }
 
 fn with_stream<T>(
-    env: &mut JNIEnv,
+    env: &mut Env,
     listener: &JObject,
     work: impl FnOnce(&mut GatewayTranscoder) -> T,
 ) -> Result<Option<T>> {
@@ -94,11 +95,11 @@ fn with_stream<T>(
     Ok(None)
 }
 
-fn has_stream(env: &mut JNIEnv, listener: &JObject) -> Result<bool> {
+fn has_stream(env: &mut Env, listener: &JObject) -> Result<bool> {
     Ok(with_stream(env, listener, |_| ())?.is_some())
 }
 
-fn forget_stream(env: &mut JNIEnv, listener: &JObject) -> Result<()> {
+fn forget_stream(env: &mut Env, listener: &JObject) -> Result<()> {
     let mut streams = streams();
     let mut kept = Vec::with_capacity(streams.len());
 
@@ -119,13 +120,13 @@ fn queued() -> std::sync::MutexGuard<'static, Vec<String>> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-pub fn install(env: &mut JNIEnv) -> Result<()> {
+pub fn install(env: &mut Env) -> Result<()> {
     let classes = classes::classes()?;
     let client = local(env, &classes.client)?;
     let request = local(env, &classes.request)?;
     let method = opener(env, &client, &request)?;
     let socket_type = reflection::return_type(env, &method)?;
-    let socket_type = env.new_global_ref(socket_type)?;
+    let socket_type = java::keep(env, socket_type)?;
     java::hook(env, &method, move |env, chain| {
         opened_socket(env, chain, &socket_type)
     })?;

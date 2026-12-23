@@ -2,9 +2,10 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use astral_core::app::{self, web_auth};
-use jni::JNIEnv;
+use jni::Env;
 use jni::errors::Result;
-use jni::objects::{GlobalRef, JObject, JValue, WeakRef};
+use crate::runtime::java::GlobalRef;
+use jni::objects::{JObject, JValue, WeakRef};
 
 use crate::runtime::bridge::log;
 use crate::{interface::dialogs, launch::activities, runtime::java, runtime::reflection};
@@ -41,16 +42,16 @@ fn keep_session(request: u64, session: Session) {
         .insert(request, session);
 }
 
-fn close_session(env: &mut JNIEnv, session: &Session) -> Result<()> {
-    env.call_method(session.webview.as_obj(), "stopLoading", "()V", &[])?;
-    env.call_method(session.dialog.as_obj(), "dismiss", "()V", &[])?;
-    env.call_method(session.webview.as_obj(), "destroy", "()V", &[])?;
+fn close_session(env: &mut Env, session: &Session) -> Result<()> {
+    env.call_method(session.webview.as_obj(), jni::jni_str!("stopLoading"), jni::jni_sig!("()V"), &[])?;
+    env.call_method(session.dialog.as_obj(), jni::jni_str!("dismiss"), jni::jni_sig!("()V"), &[])?;
+    env.call_method(session.webview.as_obj(), jni::jni_str!("destroy"), jni::jni_sig!("()V"), &[])?;
 
     Ok(())
 }
 
 fn finish(
-    env: &mut JNIEnv,
+    env: &mut Env,
     request: u64,
     url: Option<String>,
     cookies: Option<String>,
@@ -65,12 +66,12 @@ fn finish(
     app::complete_web_auth(request, url, cookies, error.map(str::to_owned));
 }
 
-fn cookie_header(env: &mut JNIEnv, url: &str) -> Result<String> {
+fn cookie_header(env: &mut Env, url: &str) -> Result<String> {
     let manager = env
         .call_static_method(
-            "android/webkit/CookieManager",
-            "getInstance",
-            "()Landroid/webkit/CookieManager;",
+            jni::jni_str!("android/webkit/CookieManager"),
+            jni::jni_str!("getInstance"),
+            jni::jni_sig!("()Landroid/webkit/CookieManager;"),
             &[],
         )?
         .l()?;
@@ -78,8 +79,8 @@ fn cookie_header(env: &mut JNIEnv, url: &str) -> Result<String> {
     let cookies = env
         .call_method(
             &manager,
-            "getCookie",
-            "(Ljava/lang/String;)Ljava/lang/String;",
+            jni::jni_str!("getCookie"),
+            jni::jni_sig!("(Ljava/lang/String;)Ljava/lang/String;"),
             &[JValue::Object(&url)],
         )?
         .l()?;
@@ -87,85 +88,85 @@ fn cookie_header(env: &mut JNIEnv, url: &str) -> Result<String> {
     java::text(env, &cookies)
 }
 
-fn accept_cookies(env: &mut JNIEnv) -> Result<()> {
+fn accept_cookies(env: &mut Env) -> Result<()> {
     let manager = env
         .call_static_method(
-            "android/webkit/CookieManager",
-            "getInstance",
-            "()Landroid/webkit/CookieManager;",
+            jni::jni_str!("android/webkit/CookieManager"),
+            jni::jni_str!("getInstance"),
+            jni::jni_sig!("()Landroid/webkit/CookieManager;"),
             &[],
         )?
         .l()?;
-    env.call_method(&manager, "setAcceptCookie", "(Z)V", &[JValue::Bool(1)])?;
+    env.call_method(&manager, jni::jni_str!("setAcceptCookie"), jni::jni_sig!("(Z)V"), &[JValue::Bool(true)])?;
 
     Ok(())
 }
 
-fn web_view<'local>(env: &mut JNIEnv<'local>, activity: &JObject) -> Result<JObject<'local>> {
+fn web_view<'local>(env: &mut Env<'local>, activity: &JObject) -> Result<JObject<'local>> {
     let view = env.new_object(
-        "android/webkit/WebView",
-        "(Landroid/content/Context;)V",
+        jni::jni_str!("android/webkit/WebView"),
+        jni::jni_sig!("(Landroid/content/Context;)V"),
         &[JValue::Object(activity)],
     )?;
     let resources = env
         .call_method(
             activity,
-            "getResources",
-            "()Landroid/content/res/Resources;",
+            jni::jni_str!("getResources"),
+            jni::jni_sig!("()Landroid/content/res/Resources;"),
             &[],
         )?
         .l()?;
     let metrics = env
         .call_method(
             &resources,
-            "getDisplayMetrics",
-            "()Landroid/util/DisplayMetrics;",
+            jni::jni_str!("getDisplayMetrics"),
+            jni::jni_sig!("()Landroid/util/DisplayMetrics;"),
             &[],
         )?
         .l()?;
-    let height = env.get_field(&metrics, "heightPixels", "I")?.i()?;
+    let height = env.get_field(&metrics, jni::jni_str!("heightPixels"), jni::jni_sig!("I"))?.i()?;
     let height = (height as f32 * HEIGHT_FRACTION) as i32;
     let parameters = env.new_object(
-        "android/view/ViewGroup$LayoutParams",
-        "(II)V",
+        jni::jni_str!("android/view/ViewGroup$LayoutParams"),
+        jni::jni_sig!("(II)V"),
         &[JValue::Int(MATCH_PARENT), JValue::Int(height)],
     )?;
     env.call_method(
         &view,
-        "setLayoutParams",
-        "(Landroid/view/ViewGroup$LayoutParams;)V",
+        jni::jni_str!("setLayoutParams"),
+        jni::jni_sig!("(Landroid/view/ViewGroup$LayoutParams;)V"),
         &[JValue::Object(&parameters)],
     )?;
     let settings = env
-        .call_method(&view, "getSettings", "()Landroid/webkit/WebSettings;", &[])?
+        .call_method(&view, jni::jni_str!("getSettings"), jni::jni_sig!("()Landroid/webkit/WebSettings;"), &[])?
         .l()?;
     env.call_method(
         &settings,
-        "setJavaScriptEnabled",
-        "(Z)V",
-        &[JValue::Bool(1)],
+        jni::jni_str!("setJavaScriptEnabled"),
+        jni::jni_sig!("(Z)V"),
+        &[JValue::Bool(true)],
     )?;
     env.call_method(
         &settings,
-        "setDomStorageEnabled",
-        "(Z)V",
-        &[JValue::Bool(1)],
+        jni::jni_str!("setDomStorageEnabled"),
+        jni::jni_sig!("(Z)V"),
+        &[JValue::Bool(true)],
     )?;
 
     Ok(view)
 }
 
-fn navigation_url(env: &mut JNIEnv, navigation: &JObject) -> Result<String> {
+fn navigation_url(env: &mut Env, navigation: &JObject) -> Result<String> {
     let uri = env
-        .call_method(navigation, "getUrl", "()Landroid/net/Uri;", &[])?
+        .call_method(navigation, jni::jni_str!("getUrl"), jni::jni_sig!("()Landroid/net/Uri;"), &[])?
         .l()?;
 
     reflection::to_text(env, &uri)
 }
 
-fn intercepted(env: &mut JNIEnv, request: u64, navigation: &JObject) -> Result<bool> {
+fn intercepted(env: &mut Env, request: u64, navigation: &JObject) -> Result<bool> {
     let main_frame = env
-        .call_method(navigation, "isForMainFrame", "()Z", &[])?
+        .call_method(navigation, jni::jni_str!("isForMainFrame"), jni::jni_sig!("()Z"), &[])?
         .z()?;
     let address = navigation_url(env, navigation)?;
 
@@ -179,7 +180,7 @@ fn intercepted(env: &mut JNIEnv, request: u64, navigation: &JObject) -> Result<b
     Ok(true)
 }
 
-fn client<'local>(env: &mut JNIEnv<'local>, request: u64) -> Result<JObject<'local>> {
+fn client<'local>(env: &mut Env<'local>, request: u64) -> Result<JObject<'local>> {
     java::shim(
         env,
         CLIENT_SHIM,
@@ -196,7 +197,7 @@ fn client<'local>(env: &mut JNIEnv<'local>, request: u64) -> Result<JObject<'loc
 }
 
 fn cancel_on(
-    env: &mut JNIEnv,
+    env: &mut Env,
     dialog: &JObject,
     setter: &str,
     interface: &'static str,
@@ -205,14 +206,12 @@ fn cancel_on(
     let vm = env.get_java_vm()?;
 
     dialogs::on_dialog(env, dialog, setter, interface, move || {
-        if let Ok(mut env) = vm.attach_current_thread() {
-            finish(&mut env, request, None, None, Some(CANCELLED));
-        }
+        let _ = java::attached(&vm, |env| finish(env, request, None, None, Some(CANCELLED)));
     })
 }
 
 fn show(
-    env: &mut JNIEnv,
+    env: &mut Env,
     activity: &JObject,
     request: u64,
     url: &str,
@@ -228,13 +227,13 @@ fn show(
         finish(env, request, None, None, Some(CANCELLED));
     })?;
     let dialog = env
-        .call_method(&builder, "create", "()Landroid/app/AlertDialog;", &[])?
+        .call_method(&builder, jni::jni_str!("create"), jni::jni_sig!("()Landroid/app/AlertDialog;"), &[])?
         .l()?;
     let client = client(env, request)?;
     env.call_method(
         &view,
-        "setWebViewClient",
-        "(Landroid/webkit/WebViewClient;)V",
+        jni::jni_str!("setWebViewClient"),
+        jni::jni_sig!("(Landroid/webkit/WebViewClient;)V"),
         &[JValue::Object(&client)],
     )?;
     cancel_on(
@@ -258,23 +257,23 @@ fn show(
         request,
         Session {
             activity: activity_ref,
-            dialog: env.new_global_ref(&dialog)?,
-            webview: env.new_global_ref(&view)?,
+            dialog: java::keep(env, &dialog)?,
+            webview: java::keep(env, &view)?,
         },
     );
-    env.call_method(&dialog, "show", "()V", &[])?;
+    env.call_method(&dialog, jni::jni_str!("show"), jni::jni_sig!("()V"), &[])?;
     let url = env.new_string(url)?;
     env.call_method(
         &view,
-        "loadUrl",
-        "(Ljava/lang/String;)V",
+        jni::jni_str!("loadUrl"),
+        jni::jni_sig!("(Ljava/lang/String;)V"),
         &[JValue::Object(&url)],
     )?;
 
     Ok(())
 }
 
-pub fn open(env: &mut JNIEnv, request: u64, url: String, callback_url: String) -> Result<()> {
+pub fn open(env: &mut Env, request: u64, url: String, callback_url: String) -> Result<()> {
     java::on_main(env, move |env| {
         let Some(activity) = activities::usable_main(env)? else {
             app::complete_web_auth(request, None, None, Some(UNAVAILABLE.to_owned()));
@@ -294,14 +293,14 @@ pub fn open(env: &mut JNIEnv, request: u64, url: String, callback_url: String) -
     })
 }
 
-pub fn cancel(env: &mut JNIEnv, request: u64) -> Result<()> {
+pub fn cancel(env: &mut Env, request: u64) -> Result<()> {
     java::on_main(env, move |env| {
         finish(env, request, None, None, Some(CANCELLED));
         Ok(())
     })
 }
 
-fn sessions_of(env: &mut JNIEnv, activity: &JObject) -> Result<Vec<u64>> {
+fn sessions_of(env: &mut Env, activity: &JObject) -> Result<Vec<u64>> {
     let held: Vec<(u64, WeakRef)> = SESSIONS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -324,8 +323,8 @@ fn sessions_of(env: &mut JNIEnv, activity: &JObject) -> Result<Vec<u64>> {
     Ok(matching)
 }
 
-pub fn install(env: &mut JNIEnv) -> Result<()> {
-    let activity = env.find_class("android/app/Activity")?;
+pub fn install(env: &mut Env) -> Result<()> {
+    let activity = env.find_class(jni::jni_str!("android/app/Activity"))?;
     let destroy = java::declared_method(env, &activity, "onDestroy", &[])?;
 
     java::hook(env, &destroy, |env, chain| {

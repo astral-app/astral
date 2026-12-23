@@ -1,6 +1,6 @@
 use astral_core::app::{self, exchange};
 use astral_core::network::host_requests::path_of;
-use jni::JNIEnv;
+use jni::Env;
 use jni::errors::Result;
 use jni::objects::{JClass, JObject};
 
@@ -43,10 +43,10 @@ fn replacement(url: &str) -> Option<String> {
     answered_replacement(url)
 }
 
-fn redirect<'local>(env: &mut JNIEnv<'local>, chain: &JObject<'local>) -> Result<JObject<'local>> {
+fn redirect<'local>(env: &mut Env<'local>, chain: &JObject<'local>) -> Result<JObject<'local>> {
     let url = java::argument(env, chain, 0)?;
 
-    if url.is_null() || !env.is_instance_of(&url, "java/lang/String")? {
+    if url.is_null() || !env.is_instance_of(&url, jni::jni_str!("java/lang/String"))? {
         return java::proceed(env, chain);
     }
 
@@ -61,7 +61,7 @@ fn redirect<'local>(env: &mut JNIEnv<'local>, chain: &JObject<'local>) -> Result
     reflection::proceed_replacing(env, chain, 0, &replaced)
 }
 
-fn is_request_builder(env: &mut JNIEnv, method: &JObject, string: &JClass) -> Result<bool> {
+fn is_request_builder(env: &mut Env, method: &JObject, string: &JClass) -> Result<bool> {
     if reflection::member_name(env, method)? != NEW_REQUEST || reflection::is_abstract(env, method)?
     {
         return Ok(false);
@@ -75,14 +75,14 @@ fn is_request_builder(env: &mut JNIEnv, method: &JObject, string: &JClass) -> Re
     }
 }
 
-fn hook_engine(env: &mut JNIEnv, engine: &JObject) -> Result<()> {
+fn hook_engine(env: &mut Env, engine: &JObject) -> Result<()> {
     let class = reflection::class_of(env, engine)?;
 
     if !HOOKED_ENGINES.first(reflection::class_name(env, &class)?) {
         return Ok(());
     }
 
-    let string = env.find_class("java/lang/String")?;
+    let string = env.find_class(jni::jni_str!("java/lang/String"))?;
     let mut current = Some(class);
 
     while let Some(class) = current {
@@ -108,7 +108,7 @@ fn hook_engine(env: &mut JNIEnv, engine: &JObject) -> Result<()> {
     Ok(())
 }
 
-pub fn install(env: &mut JNIEnv) -> Result<()> {
+pub fn install(env: &mut Env) -> Result<()> {
     let builder = java::discord_class(env, ENGINE_BUILDER, false)?
         .ok_or_else(|| reflection::missing(ENGINE_BUILDER))?;
     let build = java::declared_method(env, &builder, "buildExperimental", &[])?;

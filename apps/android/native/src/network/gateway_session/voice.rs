@@ -1,8 +1,9 @@
 use std::sync::Mutex;
 
-use jni::JNIEnv;
+use jni::Env;
 use jni::errors::Result;
-use jni::objects::{GlobalRef, JObject};
+use crate::runtime::java::GlobalRef;
+use jni::objects::{JObject};
 
 const VOICE_HOST_SUFFIX: &str = ".discord.media";
 const MAX_VOICE_SOCKETS: usize = 4;
@@ -23,8 +24,8 @@ pub(super) fn is_voice_request(described: &str) -> bool {
         .is_some_and(|host| host.ends_with(VOICE_HOST_SUFFIX))
 }
 
-pub(super) fn remember_voice(env: &mut JNIEnv, socket: &JObject) -> Result<()> {
-    let socket = env.new_global_ref(socket)?;
+pub(super) fn remember_voice(env: &mut Env, socket: &JObject) -> Result<()> {
+    let socket = crate::runtime::java::keep(env, socket)?;
     let mut sockets = voice_sockets();
 
     if sockets.len() >= MAX_VOICE_SOCKETS {
@@ -36,7 +37,7 @@ pub(super) fn remember_voice(env: &mut JNIEnv, socket: &JObject) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn is_voice(env: &mut JNIEnv, candidate: &JObject) -> Result<bool> {
+pub(super) fn is_voice(env: &mut Env, candidate: &JObject) -> Result<bool> {
     if candidate.is_null() {
         return Ok(false);
     }

@@ -1,8 +1,9 @@
 use std::sync::OnceLock;
 
-use jni::JNIEnv;
+use jni::Env;
 use jni::errors::Result;
-use jni::objects::{GlobalRef, JByteArray, JClass, JObject};
+use crate::runtime::java::GlobalRef;
+use jni::objects::{JByteArray, JClass, JObject};
 
 use crate::runtime::reflection;
 
@@ -11,7 +12,7 @@ struct Shape {
     constructor: GlobalRef,
 }
 
-fn bytes_getter(env: &mut JNIEnv, class: &JClass, bytes: &JClass) -> Result<String> {
+fn bytes_getter(env: &mut Env, class: &JClass, bytes: &JClass) -> Result<String> {
     for method in reflection::declared_methods(env, class)? {
         if reflection::is_static(env, &method)? || reflection::is_abstract(env, &method)? {
             continue;
@@ -33,7 +34,7 @@ fn bytes_getter(env: &mut JNIEnv, class: &JClass, bytes: &JClass) -> Result<Stri
 static SHAPE: OnceLock<Shape> = OnceLock::new();
 
 fn byte_array_constructor<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     class: &JClass,
     bytes: &JClass,
 ) -> Result<JObject<'local>> {
@@ -57,18 +58,18 @@ fn byte_array_constructor<'local>(
     Ok(found.remove(0))
 }
 
-pub fn learn(env: &mut JNIEnv, class: &JClass) -> Result<()> {
+pub fn learn(env: &mut Env, class: &JClass) -> Result<()> {
     if SHAPE.get().is_some() {
         return Ok(());
     }
 
-    let bytes = env.find_class("[B")?;
+    let bytes = env.find_class(jni::jni_str!("[B"))?;
     let to_bytes = bytes_getter(env, class, &bytes)?;
     let constructor = byte_array_constructor(env, class, &bytes)?;
 
     let shape = Shape {
         to_bytes,
-        constructor: env.new_global_ref(constructor)?,
+        constructor: crate::runtime::java::keep(env, constructor)?,
     };
 
     let _ = SHAPE.set(shape);
@@ -76,16 +77,16 @@ pub fn learn(env: &mut JNIEnv, class: &JClass) -> Result<()> {
     Ok(())
 }
 
-pub fn bytes_of(env: &mut JNIEnv, value: &JObject) -> Result<Vec<u8>> {
+pub fn bytes_of(env: &mut Env, value: &JObject) -> Result<Vec<u8>> {
     let shape = SHAPE
         .get()
         .ok_or_else(|| reflection::missing("the okio ByteString shape"))?;
-    let data = env.call_method(value, &shape.to_bytes, "()[B", &[])?.l()?;
+    let data = env.call_method(value, &shape.to_bytes, jni::jni_sig!("()[B"), &[])?.l()?;
 
     env.convert_byte_array(JByteArray::from(data))
 }
 
-pub fn from_bytes<'local>(env: &mut JNIEnv<'local>, bytes: &[u8]) -> Result<JObject<'local>> {
+pub fn from_bytes<'local>(env: &mut Env<'local>, bytes: &[u8]) -> Result<JObject<'local>> {
     let shape = SHAPE
         .get()
         .ok_or_else(|| reflection::missing("the okio ByteString shape"))?;

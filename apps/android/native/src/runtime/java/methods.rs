@@ -1,4 +1,4 @@
-use jni::JNIEnv;
+use jni::Env;
 use jni::errors::{Error, Result};
 use jni::objects::{JClass, JObject, JObjectArray, JValue};
 use jni::sys::jint;
@@ -6,7 +6,7 @@ use jni::sys::jint;
 use super::values::{class_array, text};
 
 pub fn declared_method<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     class: &JClass,
     name: &str,
     parameters: &[&JClass],
@@ -16,23 +16,23 @@ pub fn declared_method<'local>(
 
     env.call_method(
         class,
-        "getDeclaredMethod",
-        "(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;",
+        jni::jni_str!("getDeclaredMethod"),
+        jni::jni_sig!("(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;"),
         &[JValue::Object(&name), JValue::Object(&parameters)],
     )?
     .l()
 }
 
 pub fn declared_methods_named<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     class: &JClass,
     names: &[&str],
 ) -> Result<Vec<(String, JObject<'local>)>> {
     let methods = JObjectArray::from(
         env.call_method(
             class,
-            "getDeclaredMethods",
-            "()[Ljava/lang/reflect/Method;",
+            jni::jni_str!("getDeclaredMethods"),
+            jni::jni_sig!("()[Ljava/lang/reflect/Method;"),
             &[],
         )?
         .l()?,
@@ -42,7 +42,7 @@ pub fn declared_methods_named<'local>(
     for index in 0..env.get_array_length(&methods)? {
         let method = env.get_object_array_element(&methods, index)?;
         let name = env
-            .call_method(&method, "getName", "()Ljava/lang/String;", &[])?
+            .call_method(&method, jni::jni_str!("getName"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
             .l()?;
         let name = text(env, &name)?;
 
@@ -55,7 +55,7 @@ pub fn declared_methods_named<'local>(
 }
 
 pub fn element<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     array: &JObjectArray,
     index: jint,
 ) -> Result<JObject<'local>> {
@@ -67,19 +67,19 @@ pub fn element<'local>(
 }
 
 pub fn public_method<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     class: &JObject,
     name: &str,
 ) -> Result<JObject<'local>> {
     let methods = JObjectArray::from(
-        env.call_method(class, "getMethods", "()[Ljava/lang/reflect/Method;", &[])?
+        env.call_method(class, jni::jni_str!("getMethods"), jni::jni_sig!("()[Ljava/lang/reflect/Method;"), &[])?
             .l()?,
     );
 
     for index in 0..env.get_array_length(&methods)? {
         let method = env.get_object_array_element(&methods, index)?;
         let found = env
-            .call_method(&method, "getName", "()Ljava/lang/String;", &[])?
+            .call_method(&method, jni::jni_str!("getName"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
             .l()?;
 
         if text(env, &found)? == name {
@@ -94,11 +94,11 @@ pub fn public_method<'local>(
 }
 
 pub(super) fn first_parameter<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     method: &JObject,
 ) -> Result<JObject<'local>> {
     let types = JObjectArray::from(
-        env.call_method(method, "getParameterTypes", "()[Ljava/lang/Class;", &[])?
+        env.call_method(method, jni::jni_str!("getParameterTypes"), jni::jni_sig!("()[Ljava/lang/Class;"), &[])?
             .l()?,
     );
 

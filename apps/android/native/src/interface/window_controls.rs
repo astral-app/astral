@@ -1,4 +1,4 @@
-use jni::JNIEnv;
+use jni::Env;
 use jni::errors::Result;
 use jni::objects::JValue;
 
@@ -10,38 +10,38 @@ const RINGER_MODE_NORMAL: i32 = 2;
 const ANTI_ALIAS_FLAG: i32 = 1;
 const PERMILLE: f32 = 1000.0;
 
-fn set_window_flag(env: &mut JNIEnv, flag: i32, on: bool) -> Result<bool> {
+fn set_window_flag(env: &mut Env, flag: i32, on: bool) -> Result<bool> {
     let Some(activity) = activities::main(env)? else {
         return Ok(false);
     };
 
-    let activity = env.new_global_ref(activity)?;
+    let activity = java::keep(env, activity)?;
     java::on_main(env, move |env| {
         let window = env
             .call_method(
                 activity.as_obj(),
-                "getWindow",
-                "()Landroid/view/Window;",
+                jni::jni_str!("getWindow"),
+                jni::jni_sig!("()Landroid/view/Window;"),
                 &[],
             )?
             .l()?;
         let change = if on { "addFlags" } else { "clearFlags" };
-        env.call_method(&window, change, "(I)V", &[JValue::Int(flag)])?;
+        env.call_method(&window, change, jni::jni_sig!("(I)V"), &[JValue::Int(flag)])?;
         Ok(())
     })?;
 
     Ok(true)
 }
 
-pub fn keep_awake(env: &mut JNIEnv, on: bool) -> Result<bool> {
+pub fn keep_awake(env: &mut Env, on: bool) -> Result<bool> {
     set_window_flag(env, FLAG_KEEP_SCREEN_ON, on)
 }
 
-pub fn privacy_screen(env: &mut JNIEnv, on: bool) -> Result<bool> {
+pub fn privacy_screen(env: &mut Env, on: bool) -> Result<bool> {
     set_window_flag(env, FLAG_SECURE, on)
 }
 
-pub fn silent_mode(env: &mut JNIEnv) -> Result<bool> {
+pub fn silent_mode(env: &mut Env) -> Result<bool> {
     let Some(activity) = activities::main(env)? else {
         return Ok(false);
     };
@@ -50,8 +50,8 @@ pub fn silent_mode(env: &mut JNIEnv) -> Result<bool> {
     let manager = env
         .call_method(
             &activity,
-            "getSystemService",
-            "(Ljava/lang/String;)Ljava/lang/Object;",
+            jni::jni_str!("getSystemService"),
+            jni::jni_sig!("(Ljava/lang/String;)Ljava/lang/Object;"),
             &[JValue::Object(&service)],
         )?
         .l()?;
@@ -61,13 +61,13 @@ pub fn silent_mode(env: &mut JNIEnv) -> Result<bool> {
     }
 
     let mode = env
-        .call_method(&manager, "getRingerMode", "()I", &[])?
+        .call_method(&manager, jni::jni_str!("getRingerMode"), jni::jni_sig!("()I"), &[])?
         .i()?;
 
     Ok(mode != RINGER_MODE_NORMAL)
 }
 
-fn scaled_density(env: &mut JNIEnv) -> Result<f32> {
+fn scaled_density(env: &mut Env) -> Result<f32> {
     let Some(activity) = activities::main(env)? else {
         return Ok(1.0);
     };
@@ -75,73 +75,73 @@ fn scaled_density(env: &mut JNIEnv) -> Result<f32> {
     let resources = env
         .call_method(
             &activity,
-            "getResources",
-            "()Landroid/content/res/Resources;",
+            jni::jni_str!("getResources"),
+            jni::jni_sig!("()Landroid/content/res/Resources;"),
             &[],
         )?
         .l()?;
     let metrics = env
         .call_method(
             &resources,
-            "getDisplayMetrics",
-            "()Landroid/util/DisplayMetrics;",
+            jni::jni_str!("getDisplayMetrics"),
+            jni::jni_sig!("()Landroid/util/DisplayMetrics;"),
             &[],
         )?
         .l()?;
 
-    env.get_field(&metrics, "scaledDensity", "F")?.f()
+    env.get_field(&metrics, jni::jni_str!("scaledDensity"), jni::jni_sig!("F"))?.f()
 }
 
 pub fn measure_text(
-    env: &mut JNIEnv,
+    env: &mut Env,
     text: &str,
     size_permille: i64,
     weight: i64,
 ) -> Result<String> {
     let density = scaled_density(env)?;
     let paint = env.new_object(
-        "android/graphics/Paint",
-        "(I)V",
+        jni::jni_str!("android/graphics/Paint"),
+        jni::jni_sig!("(I)V"),
         &[JValue::Int(ANTI_ALIAS_FLAG)],
     )?;
     env.call_method(
         &paint,
-        "setTextSize",
-        "(F)V",
+        jni::jni_str!("setTextSize"),
+        jni::jni_sig!("(F)V"),
         &[JValue::Float(size_permille as f32 / PERMILLE * density)],
     )?;
     let default = env
         .get_static_field(
-            "android/graphics/Typeface",
-            "DEFAULT",
-            "Landroid/graphics/Typeface;",
+            jni::jni_str!("android/graphics/Typeface"),
+            jni::jni_str!("DEFAULT"),
+            jni::jni_sig!("Landroid/graphics/Typeface;"),
         )?
         .l()?;
     let weight = i32::try_from(weight.clamp(1, 1000)).unwrap_or(400);
     let typeface = env
         .call_static_method(
-            "android/graphics/Typeface",
-            "create",
-            "(Landroid/graphics/Typeface;IZ)Landroid/graphics/Typeface;",
+            jni::jni_str!("android/graphics/Typeface"),
+            jni::jni_str!("create"),
+            jni::jni_sig!("(Landroid/graphics/Typeface;IZ)Landroid/graphics/Typeface;"),
             &[
                 JValue::Object(&default),
                 JValue::Int(weight),
-                JValue::Bool(0),
+                JValue::Bool(false),
             ],
         )?
         .l()?;
     env.call_method(
         &paint,
-        "setTypeface",
-        "(Landroid/graphics/Typeface;)Landroid/graphics/Typeface;",
+        jni::jni_str!("setTypeface"),
+        jni::jni_sig!("(Landroid/graphics/Typeface;)Landroid/graphics/Typeface;"),
         &[JValue::Object(&typeface)],
     )?;
     let text = env.new_string(text)?;
     let width = env
         .call_method(
             &paint,
-            "measureText",
-            "(Ljava/lang/String;)F",
+            jni::jni_str!("measureText"),
+            jni::jni_sig!("(Ljava/lang/String;)F"),
             &[JValue::Object(&text)],
         )?
         .f()?;

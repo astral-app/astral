@@ -1,4 +1,4 @@
-use jni::JNIEnv;
+use jni::Env;
 use jni::errors::Result;
 use jni::objects::{JObject, JValue};
 
@@ -15,72 +15,72 @@ const CATEGORY_OPENABLE: &str = "android.intent.category.OPENABLE";
 const GRANT_READ_URI: i32 = 0x1;
 const GRANT_WRITE_URI: i32 = 0x2;
 
-pub fn new<'local>(env: &mut JNIEnv<'local>, action: &str) -> Result<JObject<'local>> {
+pub fn new<'local>(env: &mut Env<'local>, action: &str) -> Result<JObject<'local>> {
     let action = env.new_string(action)?;
 
     env.new_object(
-        "android/content/Intent",
-        "(Ljava/lang/String;)V",
+        jni::jni_str!("android/content/Intent"),
+        jni::jni_sig!("(Ljava/lang/String;)V"),
         &[JValue::Object(&action)],
     )
 }
 
-pub fn view<'local>(env: &mut JNIEnv<'local>, url: &str) -> Result<JObject<'local>> {
+pub fn view<'local>(env: &mut Env<'local>, url: &str) -> Result<JObject<'local>> {
     let intent = new(env, ACTION_VIEW)?;
     let uri = content::parse_uri(env, url)?;
     env.call_method(
         &intent,
-        "setData",
-        "(Landroid/net/Uri;)Landroid/content/Intent;",
+        jni::jni_str!("setData"),
+        jni::jni_sig!("(Landroid/net/Uri;)Landroid/content/Intent;"),
         &[JValue::Object(&uri)],
     )?;
 
     Ok(intent)
 }
 
-pub fn set_package(env: &mut JNIEnv, intent: &JObject, package: &JObject) -> Result<()> {
+pub fn set_package(env: &mut Env, intent: &JObject, package: &JObject) -> Result<()> {
     env.call_method(
         intent,
-        "setPackage",
-        "(Ljava/lang/String;)Landroid/content/Intent;",
+        jni::jni_str!("setPackage"),
+        jni::jni_sig!("(Ljava/lang/String;)Landroid/content/Intent;"),
         &[JValue::Object(package)],
     )?;
 
     Ok(())
 }
 
-pub fn put_text(env: &mut JNIEnv, intent: &JObject, key: &str, value: &str) -> Result<()> {
+pub fn put_text(env: &mut Env, intent: &JObject, key: &str, value: &str) -> Result<()> {
     let key = env.new_string(key)?;
     let value = env.new_string(value)?;
     env.call_method(
         intent,
-        "putExtra",
-        "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;",
+        jni::jni_str!("putExtra"),
+        jni::jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;"),
         &[JValue::Object(&key), JValue::Object(&value)],
     )?;
 
     Ok(())
 }
 
-pub fn put_int(env: &mut JNIEnv, intent: &JObject, key: &str, value: i32) -> Result<()> {
+pub fn put_int(env: &mut Env, intent: &JObject, key: &str, value: i32) -> Result<()> {
     let key = env.new_string(key)?;
     env.call_method(
         intent,
-        "putExtra",
-        "(Ljava/lang/String;I)Landroid/content/Intent;",
+        jni::jni_str!("putExtra"),
+        jni::jni_sig!("(Ljava/lang/String;I)Landroid/content/Intent;"),
         &[JValue::Object(&key), JValue::Int(value)],
     )?;
 
     Ok(())
 }
 
-pub fn text_extra(env: &mut JNIEnv, intent: &JObject, key: &str) -> Result<String> {
+pub fn text_extra(env: &mut Env, intent: &JObject, key: &str) -> Result<String> {
     let key = env.new_string(key)?;
     let value = env
         .call_method(
             intent,
-            "getStringExtra",
-            "(Ljava/lang/String;)Ljava/lang/String;",
+            jni::jni_str!("getStringExtra"),
+            jni::jni_sig!("(Ljava/lang/String;)Ljava/lang/String;"),
             &[JValue::Object(&key)],
         )?
         .l()?;
@@ -92,35 +92,35 @@ pub fn text_extra(env: &mut JNIEnv, intent: &JObject, key: &str) -> Result<Strin
     crate::runtime::java::text(env, &value)
 }
 
-pub fn int_extra(env: &mut JNIEnv, intent: &JObject, key: &str) -> Result<i32> {
+pub fn int_extra(env: &mut Env, intent: &JObject, key: &str) -> Result<i32> {
     let key = env.new_string(key)?;
 
     env.call_method(
         intent,
-        "getIntExtra",
-        "(Ljava/lang/String;I)I",
+        jni::jni_str!("getIntExtra"),
+        jni::jni_sig!("(Ljava/lang/String;I)I"),
         &[JValue::Object(&key), JValue::Int(0)],
     )?
     .i()
 }
 
-pub fn add_flags(env: &mut JNIEnv, intent: &JObject, flags: i32) -> Result<()> {
+pub fn add_flags(env: &mut Env, intent: &JObject, flags: i32) -> Result<()> {
     env.call_method(
         intent,
-        "addFlags",
-        "(I)Landroid/content/Intent;",
+        jni::jni_str!("addFlags"),
+        jni::jni_sig!("(I)Landroid/content/Intent;"),
         &[JValue::Int(flags)],
     )?;
 
     Ok(())
 }
 
-pub fn grant_uri_access(env: &mut JNIEnv, intent: &JObject) -> Result<()> {
+pub fn grant_uri_access(env: &mut Env, intent: &JObject) -> Result<()> {
     add_flags(env, intent, GRANT_READ_URI | GRANT_WRITE_URI)
 }
 
 pub fn openable_document<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     action: &str,
     kind: &str,
 ) -> Result<JObject<'local>> {
@@ -128,77 +128,77 @@ pub fn openable_document<'local>(
     let category = env.new_string(CATEGORY_OPENABLE)?;
     env.call_method(
         &intent,
-        "addCategory",
-        "(Ljava/lang/String;)Landroid/content/Intent;",
+        jni::jni_str!("addCategory"),
+        jni::jni_sig!("(Ljava/lang/String;)Landroid/content/Intent;"),
         &[JValue::Object(&category)],
     )?;
     let kind = env.new_string(kind)?;
     env.call_method(
         &intent,
-        "setType",
-        "(Ljava/lang/String;)Landroid/content/Intent;",
+        jni::jni_str!("setType"),
+        jni::jni_sig!("(Ljava/lang/String;)Landroid/content/Intent;"),
         &[JValue::Object(&kind)],
     )?;
 
     Ok(intent)
 }
 
-pub fn put_texts(env: &mut JNIEnv, intent: &JObject, key: &str, values: &[&str]) -> Result<()> {
+pub fn put_texts(env: &mut Env, intent: &JObject, key: &str, values: &[&str]) -> Result<()> {
     let key = env.new_string(key)?;
     let values = content::strings(env, values)?;
     env.call_method(
         intent,
-        "putExtra",
-        "(Ljava/lang/String;[Ljava/lang/String;)Landroid/content/Intent;",
+        jni::jni_str!("putExtra"),
+        jni::jni_sig!("(Ljava/lang/String;[Ljava/lang/String;)Landroid/content/Intent;"),
         &[JValue::Object(&key), JValue::Object(&values)],
     )?;
 
     Ok(())
 }
 
-pub fn data<'local>(env: &mut JNIEnv<'local>, intent: &JObject) -> Result<Option<JObject<'local>>> {
+pub fn data<'local>(env: &mut Env<'local>, intent: &JObject) -> Result<Option<JObject<'local>>> {
     if intent.is_null() {
         return Ok(None);
     }
 
     let uri = env
-        .call_method(intent, "getData", "()Landroid/net/Uri;", &[])?
+        .call_method(intent, jni::jni_str!("getData"), jni::jni_sig!("()Landroid/net/Uri;"), &[])?
         .l()?;
 
     Ok((!uri.is_null()).then_some(uri))
 }
 
 pub fn start_for_result(
-    env: &mut JNIEnv,
+    env: &mut Env,
     activity: &JObject,
     intent: &JObject,
     request: i32,
 ) -> Result<()> {
     env.call_method(
         activity,
-        "startActivityForResult",
-        "(Landroid/content/Intent;I)V",
+        jni::jni_str!("startActivityForResult"),
+        jni::jni_sig!("(Landroid/content/Intent;I)V"),
         &[JValue::Object(intent), JValue::Int(request)],
     )?;
 
     Ok(())
 }
 
-pub fn chooser<'local>(env: &mut JNIEnv<'local>, intent: &JObject) -> Result<JObject<'local>> {
+pub fn chooser<'local>(env: &mut Env<'local>, intent: &JObject) -> Result<JObject<'local>> {
     env.call_static_method(
-        "android/content/Intent",
-        "createChooser",
-        "(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;",
+        jni::jni_str!("android/content/Intent"),
+        jni::jni_str!("createChooser"),
+        jni::jni_sig!("(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;"),
         &[JValue::Object(intent), JValue::Object(&JObject::null())],
     )?
     .l()
 }
 
-pub fn start(env: &mut JNIEnv, activity: &JObject, intent: &JObject) -> Result<()> {
+pub fn start(env: &mut Env, activity: &JObject, intent: &JObject) -> Result<()> {
     env.call_method(
         activity,
-        "startActivity",
-        "(Landroid/content/Intent;)V",
+        jni::jni_str!("startActivity"),
+        jni::jni_sig!("(Landroid/content/Intent;)V"),
         &[JValue::Object(intent)],
     )?;
 
@@ -206,15 +206,15 @@ pub fn start(env: &mut JNIEnv, activity: &JObject, intent: &JObject) -> Result<(
 }
 
 pub fn package_name<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     context: &JObject,
 ) -> Result<JObject<'local>> {
-    env.call_method(context, "getPackageName", "()Ljava/lang/String;", &[])?
+    env.call_method(context, jni::jni_str!("getPackageName"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
         .l()
 }
 
 pub fn system_service<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     context: &JObject,
     name: &str,
 ) -> Result<JObject<'local>> {
@@ -222,26 +222,26 @@ pub fn system_service<'local>(
 
     env.call_method(
         context,
-        "getSystemService",
-        "(Ljava/lang/String;)Ljava/lang/Object;",
+        jni::jni_str!("getSystemService"),
+        jni::jni_sig!("(Ljava/lang/String;)Ljava/lang/Object;"),
         &[JValue::Object(&name)],
     )?
     .l()
 }
 
 pub fn content_values<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     entries: &[(&str, &str)],
 ) -> Result<JObject<'local>> {
-    let values = env.new_object("android/content/ContentValues", "()V", &[])?;
+    let values = env.new_object(jni::jni_str!("android/content/ContentValues"), jni::jni_sig!("()V"), &[])?;
 
     for (key, value) in entries {
         let key = env.new_string(key)?;
         let value = env.new_string(value)?;
         env.call_method(
             &values,
-            "put",
-            "(Ljava/lang/String;Ljava/lang/String;)V",
+            jni::jni_str!("put"),
+            jni::jni_sig!("(Ljava/lang/String;Ljava/lang/String;)V"),
             &[JValue::Object(&key), JValue::Object(&value)],
         )?;
     }
@@ -250,7 +250,7 @@ pub fn content_values<'local>(
 }
 
 pub fn insert_bytes<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     context: &JObject,
     collection: &JObject,
     entries: &[(&str, &str)],
@@ -261,8 +261,8 @@ pub fn insert_bytes<'local>(
     let uri = env
         .call_method(
             &resolver,
-            "insert",
-            "(Landroid/net/Uri;Landroid/content/ContentValues;)Landroid/net/Uri;",
+            jni::jni_str!("insert"),
+            jni::jni_sig!("(Landroid/net/Uri;Landroid/content/ContentValues;)Landroid/net/Uri;"),
             &[JValue::Object(collection), JValue::Object(&values)],
         )?
         .l()?;
@@ -274,8 +274,8 @@ pub fn insert_bytes<'local>(
     let stream = env
         .call_method(
             &resolver,
-            "openOutputStream",
-            "(Landroid/net/Uri;)Ljava/io/OutputStream;",
+            jni::jni_str!("openOutputStream"),
+            jni::jni_sig!("(Landroid/net/Uri;)Ljava/io/OutputStream;"),
             &[JValue::Object(&uri)],
         )?
         .l()?;
@@ -291,12 +291,12 @@ pub fn insert_bytes<'local>(
     Ok(Some(uri))
 }
 
-pub fn mime_for_extension(env: &mut JNIEnv, extension: &str) -> Result<Option<String>> {
+pub fn mime_for_extension(env: &mut Env, extension: &str) -> Result<Option<String>> {
     let map = env
         .call_static_method(
-            "android/webkit/MimeTypeMap",
-            "getSingleton",
-            "()Landroid/webkit/MimeTypeMap;",
+            jni::jni_str!("android/webkit/MimeTypeMap"),
+            jni::jni_str!("getSingleton"),
+            jni::jni_sig!("()Landroid/webkit/MimeTypeMap;"),
             &[],
         )?
         .l()?;
@@ -304,8 +304,8 @@ pub fn mime_for_extension(env: &mut JNIEnv, extension: &str) -> Result<Option<St
     let mime = env
         .call_method(
             &map,
-            "getMimeTypeFromExtension",
-            "(Ljava/lang/String;)Ljava/lang/String;",
+            jni::jni_str!("getMimeTypeFromExtension"),
+            jni::jni_sig!("(Ljava/lang/String;)Ljava/lang/String;"),
             &[JValue::Object(&extension)],
         )?
         .l()?;
