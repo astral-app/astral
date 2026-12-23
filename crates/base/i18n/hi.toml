@@ -1,4 +1,5 @@
 ASTRAL_ABOUT = "परिचय"
+ASTRAL_PERMISSION_ANY_HOST = "कोई भी वेबसाइट"
 ASTRAL_RESTART = "रीस्टार्ट करें"
 ASTRAL_ADDONS = "ऐड-ऑन"
 ASTRAL_ANIMATED_EMOJI = "एनिमेटेड इमोजी"

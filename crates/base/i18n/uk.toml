@@ -1,4 +1,5 @@
 ASTRAL_ABOUT = "Про застосунок"
+ASTRAL_PERMISSION_ANY_HOST = "Будь-який сайт"
 ASTRAL_RESTART = "Перезапустити"
 ASTRAL_ADDONS = "Доповнення"
 ASTRAL_ANIMATED_EMOJI = "Анімовані емодзі"

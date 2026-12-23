@@ -112,6 +112,31 @@ fn min_discord_must_be_a_discord_version() {
 }
 
 #[test]
+fn networked_plugins_must_say_which_hosts_they_reach() {
+    let problems = |hosts: &str| {
+        manifest_problems(
+            AddonKind::Plugin,
+            "valid-user",
+            &format!(
+                "id = \"astral.valid-user\"\nname = \"Valid User\"\ndescription = \"Resolves mentions.\"\npermissions = [\"network\"]\n{hosts}"
+            ),
+        )
+    };
+
+    assert!(problems("")[0].starts_with("network_hosts is missing"));
+    assert!(problems("network_hosts = [\"api.example.com\", \"*.example.org\"]").is_empty());
+    assert!(problems("network_hosts = [\"*\"]").is_empty());
+    assert!(
+        problems("network_hosts = [\"*\", \"api.example.com\"]")[0]
+            .starts_with("network_hosts has \"*\"")
+    );
+    assert!(
+        problems("network_hosts = [\"https://api.example.com\"]")[0]
+            .contains("without a scheme, port or path")
+    );
+}
+
+#[test]
 fn every_used_api_needs_a_provider_among_the_addons() {
     let parse = |text: &str| toml::from_str::<toml::Table>(text).expect("manifest");
     let manifests = vec![

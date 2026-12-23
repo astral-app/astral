@@ -1,4 +1,5 @@
 ASTRAL_ABOUT = "Giới thiệu"
+ASTRAL_PERMISSION_ANY_HOST = "Bất kỳ trang web nào"
 ASTRAL_RESTART = "Khởi động lại"
 ASTRAL_ADDONS = "Tiện ích bổ sung"
 ASTRAL_ANIMATED_EMOJI = "Emoji động"

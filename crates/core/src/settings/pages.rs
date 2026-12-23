@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use serde_json::{Value, json};
 
+use crate::plugins::package::reaches_any_host;
 use crate::plugins::search_rank;
 use crate::render::swatch::{color_text, parse_color, swatch_uri};
 use crate::settings::layout;
@@ -1260,11 +1261,13 @@ fn plugin_page(identifier: &str) -> Page {
         return missing_plugin_page();
     };
 
-    let network_hosts: Vec<String> = array(&plugin, "networkHosts")
-        .iter()
-        .filter_map(Value::as_str)
-        .map(str::to_owned)
-        .collect();
+    let listed_hosts = array(&plugin, "networkHosts");
+    let network_hosts: Vec<&str> = listed_hosts.iter().filter_map(Value::as_str).collect();
+    let network_hosts = if reaches_any_host(&network_hosts) {
+        tr("ASTRAL_PERMISSION_ANY_HOST").to_owned()
+    } else {
+        network_hosts.join(", ")
+    };
     let storage_kb = plugin.get("storageKb").and_then(Value::as_u64);
     let revoked_permissions = array(&plugin, "revokedPermissions");
     let undecided = permissions::undecided(&plugin);
@@ -1290,8 +1293,8 @@ fn plugin_page(identifier: &str) -> Page {
                 permission_row
             };
 
-            if permission == "network" && !network_hosts.is_empty() {
-                permission_row.subtitle(network_hosts.join(", "))
+            if permission == "network" {
+                permission_row.subtitle(network_hosts.clone())
             } else if let Some(kilobytes) = storage_kb.filter(|_| permission == "storage") {
                 permission_row.subtitle(
                     tr("ASTRAL_PERMISSION_STORAGE_LIMIT").replace("{kb}", &kilobytes.to_string()),

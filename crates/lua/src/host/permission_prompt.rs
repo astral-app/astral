@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 
 use super::Plugin;
 use crate::plugins::capability::Capability;
+use crate::plugins::package::reaches_any_host;
 use crate::support::translations::tr;
 
 const FIRST_SHEET: u64 = 1 << 60;
@@ -211,11 +212,15 @@ fn others_undecided(identifier: &str) -> Vec<String> {
 
 fn spec(plugin: &Plugin, capabilities: &[Capability]) -> Value {
     let others_ask = !others_undecided(plugin.identifier()).is_empty();
-    let hosts = plugin.package.network_hosts.join(", ");
+    let hosts = if reaches_any_host(&plugin.package.network_hosts) {
+        tr("ASTRAL_PERMISSION_ANY_HOST").to_owned()
+    } else {
+        plugin.package.network_hosts.join(", ")
+    };
     let mut items: Vec<Value> = capabilities
         .iter()
         .map(|capability| {
-            let text = if *capability == Capability::Network && !hosts.is_empty() {
+            let text = if *capability == Capability::Network {
                 format!("{}: {hosts}", capability.description())
             } else {
                 capability.description().to_owned()
