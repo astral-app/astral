@@ -421,6 +421,7 @@ pub fn prepare(launch: Launch) -> &'static App {
 
     if !launch.discord_directory.is_empty() {
         crate::discord::cache::set_data_directory(&launch.discord_directory);
+        crate::discord::cache::warm_guild_index();
     }
 
     crate::support::discord_locale::restore(std::path::Path::new(&state));

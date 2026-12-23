@@ -24,19 +24,19 @@ impl Drop for Prepared {
 
 static PREPARED: Mutex<BTreeMap<String, Prepared>> = Mutex::new(BTreeMap::new());
 
-struct Job<'a> {
+pub(crate) struct Job {
     identifier: String,
-    bytecode: &'a [u8],
+    bytecode: Vec<u8>,
 }
 
-fn job<'a>(plugin: *mut Plugin) -> Option<Job<'a>> {
-    let plugin: &'a Plugin = unsafe { &*plugin };
+fn job(plugin: *mut Plugin) -> Option<Job> {
+    let plugin: &Plugin = unsafe { &*plugin };
     let compiled = plugin.signed && !plugin.package.main_bytecode.is_empty();
     let supported = plugin.package.min_api_version <= super::older::api_version();
 
     (compiled && supported).then(|| Job {
         identifier: plugin.identifier().to_owned(),
-        bytecode: &plugin.package.main_bytecode,
+        bytecode: plugin.package.main_bytecode.clone(),
     })
 }
 
@@ -51,7 +51,7 @@ fn prepared(job: &Job) -> Option<Prepared> {
         return None;
     }
 
-    let failed = unsafe { (*sandbox.0).load(job.bytecode, job.identifier.as_bytes(), b"b\0") };
+    let failed = unsafe { (*sandbox.0).load(&job.bytecode, job.identifier.as_bytes(), b"b\0") };
 
     failed.is_none().then_some(sandbox)
 }
@@ -60,9 +60,11 @@ fn worker_count(jobs: usize) -> usize {
     super::worker_threads().min(jobs)
 }
 
-pub(crate) fn prepare_all(plugins: &[*mut Plugin]) {
-    let jobs: Vec<Job> = plugins.iter().filter_map(|plugin| job(*plugin)).collect();
+pub(crate) fn jobs(plugins: &[*mut Plugin]) -> Vec<Job> {
+    plugins.iter().filter_map(|plugin| job(*plugin)).collect()
+}
 
+pub(crate) fn prepare_all(jobs: &[Job]) {
     let workers = worker_count(jobs.len());
 
     if workers < 2 {

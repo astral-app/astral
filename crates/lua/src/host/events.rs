@@ -794,6 +794,7 @@ fn note_ready_user(user: &Value) {
     };
 
     crate::discord::cache::set_current_user(current);
+    crate::discord::cache::warm_guild_index();
     crate::wire::insert::set_own_user(current.parse().unwrap_or(0));
 
     if !previous.is_empty() && previous != current {
