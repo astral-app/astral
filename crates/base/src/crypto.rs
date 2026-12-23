@@ -1,7 +1,3 @@
-use core::ffi::c_char;
-
-use crate::bridge::{AstralRustString, bytes};
-
 const BLOCK_BYTES: usize = 64;
 const LENGTH_OFFSET: usize = BLOCK_BYTES - 8;
 

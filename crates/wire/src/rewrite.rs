@@ -35,10 +35,9 @@ unsafe extern "C" {
     fn free(pointer: *mut c_void);
 }
 
-type Stage = unsafe extern "C" fn(*const u8, *const Span, usize, *mut Out, *mut c_int, usize);
+type Stage = unsafe fn(*const u8, *const Span, usize, *mut Out, *mut c_int, usize);
 
-type Expansion =
-    unsafe extern "C" fn(*const u8, usize, *mut Span, *mut usize, *mut usize) -> *mut u8;
+type Expansion = unsafe fn(*const u8, usize, *mut Span, *mut usize, *mut usize) -> *mut u8;
 
 const STAGES: [Stage; 16] = [
     wire_decorate,

@@ -1,11 +1,10 @@
-use core::ffi::{c_char, c_int};
+use core::ffi::c_int;
 
 use astral_pluto_capi::marks::{self, Marks};
 use serde_json::{Map, Number, Value};
 
 use crate::api::{self as lua, LuaState};
 use crate::handle::Lua;
-use crate::support::bridge::{AstralRustString, bytes};
 
 pub const MAXIMUM_TABLE_DEPTH: i32 = 32;
 const SLOTS_PER_LEVEL: c_int = 6;

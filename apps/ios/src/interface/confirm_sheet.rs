@@ -461,7 +461,7 @@ fn present(spec: Value, completion: Completion) {
     };
 }
 
-pub fn AstralShowConfirm(spec: &NSDictionary, completion: &DynBlock<dyn Fn(Bool)>) -> Bool {
+pub fn astral_show_confirm(spec: &NSDictionary, completion: &DynBlock<dyn Fn(Bool)>) -> Bool {
     let spec = json_value(spec);
     let completion = Sendable(completion.copy());
     DispatchQueue::main().exec_async(move || present(spec, completion.into_inner()));

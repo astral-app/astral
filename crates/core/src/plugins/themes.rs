@@ -597,6 +597,7 @@ pub unsafe fn astral_themes_select(
     AstralRustString::new(style.to_string().into_bytes())
 }
 
+#[allow(clippy::too_many_arguments)]
 pub unsafe fn astral_themes_import_unbound(
     settings: *const AstralSettingsHandle,
     state: *const c_char,

@@ -24,10 +24,10 @@ const TYPING_DOT_SIZE: f64 = 6.0;
 const TYPING_DOTS: usize = 3;
 const ROUND_RADIUS: f64 = 999.0;
 
-pub type NameColorizer = unsafe extern "C" fn(*const AstralNameContext, *mut u32) -> c_int;
+pub type NameColorizer = unsafe fn(*const AstralNameContext, *mut u32) -> c_int;
 
 pub type TypingDecorator =
-    unsafe extern "C" fn(*const AstralNameContext, *mut AstralMentionDecoration) -> c_int;
+    unsafe fn(*const AstralNameContext, *mut AstralMentionDecoration) -> c_int;
 
 const MAX_NAME_TEXT: usize = 128;
 const VOTER_ROW: &[u8] = b"voter";
@@ -674,8 +674,7 @@ fn put_color(out: &mut Out, id: i32, color: u32) {
     out.put(&i64::from(color).to_le_bytes());
 }
 
-#[unsafe(export_name = "wireColorNames")]
-pub unsafe extern "C" fn wire_color_names(
+pub unsafe fn wire_color_names(
     bytes: *const u8,
     pointer: *const Span,
     count: usize,

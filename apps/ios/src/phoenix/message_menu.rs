@@ -65,7 +65,7 @@ fn is_overflow_action(view: &AnyObject) -> bool {
     identifier_of(view).is_some_and(|identifier| identifier.starts_with(OVERFLOW_ACTION_PREFIX))
 }
 
-pub fn AstralTrackOverflowAction(view: &AnyObject) {
+pub fn astral_track_overflow_action(view: &AnyObject) {
     if !is_overflow_action(view) {
         return;
     }
@@ -246,7 +246,7 @@ fn note_pressed_profile_tab(view: &AnyObject) {
         astral_core::wire::profile_tabs::astral_wire_note_pressed_label(label.as_ptr(), label.len())
     } != 0
     {
-        crate::phoenix::settings::AstralPhoenixRefreshDecorations();
+        crate::phoenix::settings::astral_phoenix_refresh_decorations();
     }
 }
 
@@ -279,7 +279,7 @@ fn note_touches(event: &AnyObject) {
     let touches: Retained<NSArray<AnyObject>> = unsafe { msg_send![&*touches, allObjects] };
 
     for touch in &touches {
-        crate::phoenix::tooltips::AstralNoteTouch(&touch);
+        crate::phoenix::tooltips::astral_note_touch(&touch);
     }
 
     let began = touches.iter().find_map(|touch| {
@@ -389,12 +389,12 @@ fn dismiss(completion: RcBlock<dyn Fn()>) {
     completion.call(());
 }
 
-pub fn AstralDismissMessageMenu(completion: &DynBlock<dyn Fn()>) {
+pub fn astral_dismiss_message_menu(completion: &DynBlock<dyn Fn()>) {
     let pending = Sendable(completion.copy());
     DispatchQueue::main().exec_async(move || dismiss(pending.into_inner()));
 }
 
-pub fn AstralInstallMessageMenu() {
+pub fn astral_install_message_menu() {
     static INSTALL: Once = Once::new();
     INSTALL.call_once(|| {
         let window = class!(UIWindow);

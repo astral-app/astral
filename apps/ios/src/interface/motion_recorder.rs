@@ -342,7 +342,7 @@ fn begin(attempts: u32) {
     watch_marker();
 }
 
-pub fn AstralStartMotionRecorder() {
+pub fn astral_start_motion_recorder() {
     if std::path::Path::new(&marker_path()).exists() {
         begin(WINDOW_ATTEMPTS);
     }

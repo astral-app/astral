@@ -35,6 +35,7 @@ pub mod site_release;
 pub mod site_studio;
 pub mod studio_screens;
 pub use astral_tools_build::releases;
+pub mod rust_exports;
 pub mod rust_magic;
 pub mod rust_padding;
 pub mod screen_text;

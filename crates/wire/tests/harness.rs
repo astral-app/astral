@@ -188,7 +188,7 @@ fn row(key: &CStr, title: &CStr, icon: Option<&CStr>, kind: c_int) -> AstralRowS
     }
 }
 
-fn set_prefixes(prefixes: &[&CStr], setter: unsafe extern "C" fn(*const *const c_char, usize)) {
+fn set_prefixes(prefixes: &[&CStr], setter: unsafe fn(*const *const c_char, usize)) {
     let pointers: Vec<*const c_char> = prefixes.iter().map(|prefix| prefix.as_ptr()).collect();
     unsafe { setter(pointers.as_ptr(), pointers.len()) };
 }
@@ -277,7 +277,7 @@ fn gradient_batch(id: i32) -> Batch {
     batch
 }
 
-unsafe extern "C" fn tag_owner(
+unsafe fn tag_owner(
     context: *const AstralDecorationContext,
     tags: *mut AstralTag,
     capacity: usize,
@@ -301,7 +301,7 @@ static BACKGROUND_ENABLED: AtomicBool = AtomicBool::new(true);
 static BACKGROUND_CALLS: AtomicUsize = AtomicUsize::new(0);
 static BACKGROUND_USER: AtomicU64 = AtomicU64::new(0);
 
-unsafe extern "C" fn message_background(
+unsafe fn message_background(
     context: *const AstralMessageBackgroundContext,
     style: *mut AstralMessageBackgroundStyle,
 ) -> c_int {
@@ -376,7 +376,7 @@ fn message_background_test() {
     astral_wire_set_message_background_decorator(None);
 }
 
-unsafe extern "C" fn tag_owner_before_name(
+unsafe fn tag_owner_before_name(
     context: *const AstralDecorationContext,
     tags: *mut AstralTag,
     capacity: usize,
@@ -942,7 +942,7 @@ fn palette_test() {
     clear_palette();
 }
 
-unsafe extern "C" fn label_with_user(
+unsafe fn label_with_user(
     context: *const AstralLabelContext,
     text: *const c_char,
     _length: usize,
@@ -1019,7 +1019,7 @@ fn relabel_test() {
     astral_wire_set_relabeler(None);
 }
 
-unsafe extern "C" fn label_with_message(
+unsafe fn label_with_message(
     context: *const AstralLabelContext,
     text: *const c_char,
     _length: usize,
@@ -1050,7 +1050,7 @@ fn recycled_author_test() {
 
 static CLOCK_HIDDEN: AtomicU64 = AtomicU64::new(0);
 
-unsafe extern "C" fn clock_relabeler(
+unsafe fn clock_relabeler(
     context: *const AstralLabelContext,
     text: *const c_char,
     length: usize,
@@ -1100,7 +1100,7 @@ fn timestamp_relabel_test() {
 
 static PROFILE_USER: AtomicU64 = AtomicU64::new(0);
 
-unsafe extern "C" fn profile_relabeler(
+unsafe fn profile_relabeler(
     context: *const AstralLabelContext,
     text: *const c_char,
     length: usize,
@@ -1321,7 +1321,7 @@ fn list_row_test() {
     );
 }
 
-unsafe extern "C" fn clean_links(
+unsafe fn clean_links(
     _channel: u64,
     text: *const c_char,
     rewritten: *mut c_char,
@@ -1491,10 +1491,7 @@ fn target_identifier<'a>(target: &AstralPatchTarget) -> &'a [u8] {
     text_of(target.identifier)
 }
 
-unsafe extern "C" fn patch_node(
-    target: *const AstralPatchTarget,
-    patch: *mut AstralNodePatch,
-) -> c_int {
+unsafe fn patch_node(target: *const AstralPatchTarget, patch: *mut AstralNodePatch) -> c_int {
     let target = unsafe { &*target };
 
     if target_identifier(target) != b"demo.card:42" || text_of(target.kind) != b"view" {
@@ -1555,10 +1552,7 @@ fn node_patch_test() {
     clear_patcher();
 }
 
-unsafe extern "C" fn scale_sticker(
-    target: *const AstralPatchTarget,
-    patch: *mut AstralNodePatch,
-) -> c_int {
+unsafe fn scale_sticker(target: *const AstralPatchTarget, patch: *mut AstralNodePatch) -> c_int {
     let target = unsafe { &*target };
     let prefix = b"source:https://cdn.example/stickers/";
 
@@ -1625,7 +1619,7 @@ fn labelled_source_size_patch_test() {
     clear_patcher();
 }
 
-unsafe extern "C" fn hide_status_backing(
+unsafe fn hide_status_backing(
     target: *const AstralPatchTarget,
     patch: *mut AstralNodePatch,
 ) -> c_int {
@@ -1685,10 +1679,7 @@ fn late_source_prefix_test() {
 
 static WITHIN_CALLS: AtomicI32 = AtomicI32::new(0);
 
-unsafe extern "C" fn hide_within_grid(
-    target: *const AstralPatchTarget,
-    patch: *mut AstralNodePatch,
-) -> c_int {
+unsafe fn hide_within_grid(target: *const AstralPatchTarget, patch: *mut AstralNodePatch) -> c_int {
     let target = unsafe { &*target };
     let identifier = target_identifier(target);
 
@@ -1750,10 +1741,7 @@ fn within_patch_test() {
     clear_patcher();
 }
 
-unsafe extern "C" fn hide_late_card(
-    target: *const AstralPatchTarget,
-    patch: *mut AstralNodePatch,
-) -> c_int {
+unsafe fn hide_late_card(target: *const AstralPatchTarget, patch: *mut AstralNodePatch) -> c_int {
     let target = unsafe { &*target };
 
     if target_identifier(target) != b"late.card:7" || PATCH_MODE.load(SeqCst) == 0 {
@@ -1765,7 +1753,7 @@ unsafe extern "C" fn hide_late_card(
     1
 }
 
-unsafe extern "C" fn hide_voice_message(
+unsafe fn hide_voice_message(
     target: *const AstralPatchTarget,
     patch: *mut AstralNodePatch,
 ) -> c_int {
@@ -1806,10 +1794,7 @@ fn composer_send_patch_test() {
     clear_patcher();
 }
 
-unsafe extern "C" fn select_bio(
-    target: *const AstralPatchTarget,
-    patch: *mut AstralNodePatch,
-) -> c_int {
+unsafe fn select_bio(target: *const AstralPatchTarget, patch: *mut AstralNodePatch) -> c_int {
     let target = unsafe { &*target };
 
     if target_identifier(target) != b"bio.scroll" {
@@ -1879,7 +1864,7 @@ fn early_node_patch_test() {
     clear_patcher();
 }
 
-unsafe extern "C" fn insert_nodes(
+unsafe fn insert_nodes(
     target: *const AstralPatchTarget,
     nodes: *mut AstralInsertNode,
     capacity: usize,
@@ -1966,7 +1951,7 @@ fn node_insert_test() {
     unsafe { astral_wire_set_insert_prefixes(null(), 0) };
 }
 
-unsafe extern "C" fn picker_preview_nodes(
+unsafe fn picker_preview_nodes(
     target: *const AstralPatchTarget,
     nodes: *mut AstralInsertNode,
     capacity: usize,

@@ -693,8 +693,7 @@ pub unsafe fn astral_wire_set_category(
     });
 }
 
-#[unsafe(export_name = "wireSetTemplateSource")]
-pub extern "C" fn wire_set_template_source(raw: *const u8) {
+pub fn wire_set_template_source(raw: *const u8) {
     TEMPLATE_SOURCE.store(raw.cast_mut(), Ordering::Relaxed);
 }
 
@@ -2585,8 +2584,7 @@ pub fn astral_page_depth() -> c_int {
     with_state(|state| state.pages.len() as c_int).unwrap_or(0)
 }
 
-#[unsafe(export_name = "wireRewritePages")]
-pub unsafe extern "C" fn wire_rewrite_pages(
+pub unsafe fn wire_rewrite_pages(
     bytes: *const u8,
     pointer: *const Span,
     count: usize,

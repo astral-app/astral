@@ -315,8 +315,7 @@ fn c_bytes<'a>(text: *const c_char) -> &'a [u8] {
     unsafe { CStr::from_ptr(text) }.to_bytes()
 }
 
-#[unsafe(export_name = "wirePut8")]
-pub unsafe extern "C" fn wire_put8(pointer: *mut Out, value: u8) {
+pub unsafe fn wire_put8(pointer: *mut Out, value: u8) {
     if let Some(out) = out(pointer) {
         out.put8(value);
     }
@@ -327,27 +326,19 @@ fn property(out: &mut Out, property: u16, tag: Tag) {
     out.put_tag(tag);
 }
 
-#[unsafe(export_name = "wirePropString")]
-pub unsafe extern "C" fn wire_prop_string(pointer: *mut Out, id: u16, value: *const c_char) {
+pub unsafe fn wire_prop_string(pointer: *mut Out, id: u16, value: *const c_char) {
     let Some(out) = out(pointer) else { return };
     property(out, id, Tag::String);
     out.put_string(c_bytes(value));
 }
 
-#[unsafe(export_name = "wirePropInt")]
-pub unsafe extern "C" fn wire_prop_int(pointer: *mut Out, id: u16, value: i32) {
+pub unsafe fn wire_prop_int(pointer: *mut Out, id: u16, value: i32) {
     let Some(out) = out(pointer) else { return };
     property(out, id, Tag::Int);
     out.put(&value.to_le_bytes());
 }
 
-#[unsafe(export_name = "wirePutChildren")]
-pub unsafe extern "C" fn wire_put_children(
-    pointer: *mut Out,
-    parent: i32,
-    children: *const i32,
-    count: u32,
-) {
+pub unsafe fn wire_put_children(pointer: *mut Out, parent: i32, children: *const i32, count: u32) {
     let Some(out) = out(pointer) else { return };
 
     if count == 0 {
@@ -368,8 +359,7 @@ pub unsafe extern "C" fn wire_put_children(
     });
 }
 
-#[unsafe(export_name = "wirePropGradient")]
-pub unsafe extern "C" fn wire_prop_gradient(
+pub unsafe fn wire_prop_gradient(
     pointer: *mut Out,
     id: u16,
     angle: f64,

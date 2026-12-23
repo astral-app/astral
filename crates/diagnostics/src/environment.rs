@@ -1,6 +1,4 @@
-use core::ffi::{c_char, c_int};
-
-use astral_base::bridge::{AstralRustString, bytes, optional};
+use core::ffi::c_int;
 
 pub const RECEIPT_NONE: c_int = 0;
 pub const RECEIPT_APP_STORE: c_int = 1;
@@ -8,8 +6,6 @@ pub const RECEIPT_TEST_FLIGHT: c_int = 2;
 
 const SANDBOX_RECEIPT_NAME: &[u8] = b"sandboxReceipt";
 const DISCORD_TEAM_IDENTIFIER: &[u8] = b"53Q6R32WPB";
-const VIRTUAL_DEVICE_MACHINE: &[u8] = b"iPhone99,11";
-
 pub fn receipt_kind(receipt_name: Option<&[u8]>, receipt_exists: bool) -> c_int {
     match receipt_name {
         Some(name) if receipt_exists => {
@@ -228,17 +224,6 @@ pub fn provisioning_profile_plist(profile: &[u8]) -> Option<Vec<u8>> {
     let end = find(profile, END, start)?;
 
     Some(profile[start..end + END.len()].to_vec())
-}
-
-pub fn is_virtual_device_machine(machine: &[u8]) -> bool {
-    machine == VIRTUAL_DEVICE_MACHINE
-}
-
-pub fn os_version_label(version: &[u8], build: Option<&[u8]>) -> Vec<u8> {
-    match build {
-        Some(build) => [version, b" (", build, b")"].concat(),
-        None => version.to_vec(),
-    }
 }
 
 const ROUTE_MESSAGE_HEADER_SIZE: usize = 92;
@@ -489,43 +474,4 @@ pub fn jailbreak_label(name: &[u8], version: &[u8]) -> Vec<u8> {
     } else {
         [name, b" ", version].concat()
     }
-}
-
-fn present<'a>(data: *const c_char, length: usize) -> Option<&'a [u8]> {
-    (!data.is_null()).then(|| bytes(data, length))
-}
-
-fn list(data: *const c_char, length: usize) -> Vec<Vec<u8>> {
-    let joined = bytes(data, length);
-
-    if joined.is_empty() {
-        return Vec::new();
-    }
-
-    joined
-        .strip_suffix(&[0])
-        .unwrap_or(joined)
-        .split(|&byte| byte == 0)
-        .map(<[u8]>::to_vec)
-        .collect()
-}
-
-fn give(value: impl Into<Vec<u8>>) -> AstralRustString {
-    AstralRustString::new(value.into())
-}
-
-#[repr(C)]
-pub struct AstralSigningFacts {
-    pub team_identifier: *const c_char,
-    pub team_identifier_length: usize,
-    pub get_task_allow: c_int,
-    pub has_profile: c_int,
-    pub provisions_all_devices: c_int,
-    pub lists_devices: c_int,
-    pub profile_expiry: *const c_char,
-    pub profile_expiry_length: usize,
-    pub team_name: *const c_char,
-    pub team_name_length: usize,
-    pub sideloader: *const c_char,
-    pub sideloader_length: usize,
 }

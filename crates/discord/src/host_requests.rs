@@ -1,6 +1,3 @@
-use core::ffi::c_char;
-
-use astral_base::bridge::{AstralRustString, bytes};
 use astral_base::cursor::Cursor;
 
 use astral_base::tag::Tag;
@@ -242,61 +239,4 @@ pub fn rebuild(frame: &[u8], request: &Request) -> Vec<u8> {
     out.extend_from_slice(&request.body);
 
     out
-}
-
-fn frames_of(data: &[u8]) -> Vec<Vec<u8>> {
-    let mut entries = Vec::new();
-    let mut at = 0;
-
-    while at + 4 <= data.len() {
-        let length =
-            u32::from_le_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]]) as usize;
-        at += 4;
-
-        if length > data.len() - at {
-            break;
-        }
-
-        entries.push(data[at..at + length].to_vec());
-        at += length;
-    }
-
-    entries
-}
-
-fn request_of(frames: &[Vec<u8>]) -> Option<Request> {
-    let [method, url, path, body, headers @ ..] = frames else {
-        return None;
-    };
-
-    let text = |value: &Vec<u8>| String::from_utf8_lossy(value).into_owned();
-
-    Some(Request {
-        method: text(method),
-        url: text(url),
-        path: text(path),
-        body: body.clone(),
-        headers: headers
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|[name, value]| (text(name), text(value)))
-            .collect(),
-    })
-}
-
-fn frames_from(request: &Request) -> Vec<Vec<u8>> {
-    let mut frames = vec![
-        request.method.clone().into_bytes(),
-        request.url.clone().into_bytes(),
-        request.path.clone().into_bytes(),
-        request.body.clone(),
-    ];
-
-    for (name, value) in &request.headers {
-        frames.push(name.clone().into_bytes());
-        frames.push(value.clone().into_bytes());
-    }
-
-    frames
 }

@@ -215,7 +215,7 @@ pub fn fetch(url: &str) -> (c_int, Vec<u8>) {
     crate::network::http::fetch(url)
 }
 
-unsafe extern "C" fn marketplace_fetch(
+unsafe fn marketplace_fetch(
     _: *mut c_void,
     url: *const c_char,
     length: usize,
@@ -231,7 +231,7 @@ unsafe extern "C" fn marketplace_fetch(
     status
 }
 
-unsafe extern "C" fn marketplace_installed(
+unsafe fn marketplace_installed(
     _: *mut c_void,
     kind: c_int,
     identifier: *const c_char,
@@ -445,13 +445,13 @@ pub fn refresh_navigator() -> Changed {
     std::sync::Arc::new(super::refresh_settings)
 }
 
-unsafe extern "C" fn notify_changed(context: *mut c_void) {
+unsafe fn notify_changed(context: *mut c_void) {
     if let Some(changed) = unsafe { context.cast::<Changed>().as_ref() } {
         changed();
     }
 }
 
-unsafe extern "C" fn release_changed(context: *mut c_void) {
+unsafe fn release_changed(context: *mut c_void) {
     if !context.is_null() {
         drop(unsafe { Box::from_raw(context.cast::<Changed>()) });
     }

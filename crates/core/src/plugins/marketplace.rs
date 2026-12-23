@@ -38,12 +38,11 @@ pub const KIND_EMOJI_PACK: c_int = 3;
 pub const KIND_FONT_PACK: c_int = 4;
 pub const KIND_SOUND_PACK: c_int = 5;
 
-pub type Fetch =
-    unsafe extern "C" fn(*mut c_void, *const c_char, usize, *mut AstralRustString) -> c_int;
+pub type Fetch = unsafe fn(*mut c_void, *const c_char, usize, *mut AstralRustString) -> c_int;
 
-pub type Installed = unsafe extern "C" fn(*mut c_void, c_int, *const c_char, usize);
-pub type Changed = unsafe extern "C" fn(*mut c_void);
-pub type Release = unsafe extern "C" fn(*mut c_void);
+pub type Installed = unsafe fn(*mut c_void, c_int, *const c_char, usize);
+pub type Changed = unsafe fn(*mut c_void);
+pub type Release = unsafe fn(*mut c_void);
 
 struct Config {
     settings: usize,
@@ -1540,6 +1539,7 @@ fn text<'a>(data: *const c_char, length: usize) -> &'a str {
 }
 
 #[optimize(size)]
+#[allow(clippy::too_many_arguments)]
 pub unsafe fn astral_marketplace_configure(
     settings: *const AstralSettingsHandle,
     state: *const c_char,

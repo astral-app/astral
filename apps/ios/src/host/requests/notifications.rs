@@ -121,7 +121,7 @@ pub(super) fn notify(delay_ms: i64, title: &str, payload: &str) -> Reply {
             let _: () = unsafe { msg_send![&*content, setUserInfo: &*info] };
         }
 
-        crate::host::notification_taps::AstralRouteNotificationTaps();
+        crate::host::notification_taps::astral_route_notification_taps();
     }
 
     let delay = delay_ms as f64 / PERMILLE;
@@ -141,7 +141,7 @@ pub(super) fn notify(delay_ms: i64, title: &str, payload: &str) -> Reply {
         let _: () = unsafe { msg_send![&*content, setCategoryIdentifier: category.as_ref()] };
         post_when_authorized(notification_request(&content, trigger.as_deref()));
     });
-    crate::host::notification_taps::AstralWithReplyCategory(&reply, &ready);
+    crate::host::notification_taps::astral_with_reply_category(&reply, &ready);
 
     Reply::Flag(true)
 }

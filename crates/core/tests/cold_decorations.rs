@@ -12,7 +12,7 @@ use astral_core::wire::rewrite::{astral_settings_rewrite, astral_wire_buffer_fre
 
 static BUSY: AtomicBool = AtomicBool::new(true);
 
-unsafe extern "C" fn owner(
+unsafe fn owner(
     _context: *const AstralDecorationContext,
     tags: *mut AstralTag,
     capacity: usize,

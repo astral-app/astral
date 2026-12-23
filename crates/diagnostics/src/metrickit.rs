@@ -3,15 +3,9 @@ use std::sync::RwLock;
 
 use serde_json::Value;
 
-use astral_base::bridge::{AstralRustString, bytes};
-
 const MAX_FRAMES: usize = 60;
 
-pub const CRASH: c_int = 0;
-pub const HANG: c_int = 1;
-pub const DISK_WRITE: c_int = 2;
-
-pub type ImageCheck = unsafe extern "C" fn(*const c_char, usize) -> c_int;
+pub type ImageCheck = unsafe fn(*const c_char, usize) -> c_int;
 
 static IMAGE_CHECK: RwLock<Option<ImageCheck>> = RwLock::new(None);
 static APP_IMAGES: RwLock<Option<AppImages>> = RwLock::new(None);

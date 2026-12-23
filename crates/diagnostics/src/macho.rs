@@ -1,9 +1,7 @@
-use core::ffi::{c_char, c_int};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
-use astral_base::bridge::{AstralRustString, bytes, optional, path};
 use astral_base::crypto::{hex, sha256};
 
 const BLOB_HEADER: usize = 8;

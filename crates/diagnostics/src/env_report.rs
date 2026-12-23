@@ -1,10 +1,7 @@
-use core::ffi::{c_char, c_int};
 use std::sync::Mutex;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-
-use astral_base::bridge::{AstralRustString, bytes};
 
 const STANDARD_PAGE_SIZE: i64 = 4096;
 
@@ -440,19 +437,6 @@ pub fn crash_summary(reports: &Value, now: f64) -> Value {
     summary["crashes_24h"] = json!(recent);
 
     summary
-}
-
-fn parsed<T: for<'a> Deserialize<'a> + Default>(data: *const c_char, length: usize) -> T {
-    serde_json::from_slice(bytes(data, length)).unwrap_or_default()
-}
-
-fn list(markers: Vec<String>) -> AstralRustString {
-    AstralRustString::list(
-        &markers
-            .into_iter()
-            .map(String::into_bytes)
-            .collect::<Vec<_>>(),
-    )
 }
 
 pub fn record_https_check(check: Value) {

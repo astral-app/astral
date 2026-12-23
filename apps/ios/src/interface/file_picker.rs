@@ -242,7 +242,7 @@ fn strings(values: &NSArray<NSString>) -> Vec<String> {
     values.iter().map(|value| value.to_string()).collect()
 }
 
-pub fn AstralPickFile(
+pub fn astral_pick_file(
     extensions: &NSArray<NSString>,
     completion: &DynBlock<dyn Fn(*mut AnyObject, *mut NSString)>,
 ) {
@@ -285,7 +285,7 @@ fn plugin_failure(completion: &PluginCompletion, request: u64, error: &str) {
     ));
 }
 
-pub fn AstralPickPluginFile(
+pub fn astral_pick_plugin_file(
     request: u64,
     extensions: &NSArray<NSString>,
     completion: &DynBlock<dyn Fn(u64, *mut NSString, *mut NSString, *mut NSString)>,
@@ -324,7 +324,7 @@ pub fn AstralPickPluginFile(
     Bool::YES
 }
 
-pub fn AstralCancelPluginFile(request: u64) {
+pub fn astral_cancel_plugin_file(request: u64) {
     DispatchQueue::main().exec_async(move || {
         let Some(picker) = PICKER
             .with_borrow(Clone::clone)
@@ -568,7 +568,7 @@ fn verbatim_input(text_view: &AnyObject) {
     }
 }
 
-pub fn AstralEditText(
+pub fn astral_edit_text(
     title: &NSString,
     value: &NSString,
     maximum_length: usize,

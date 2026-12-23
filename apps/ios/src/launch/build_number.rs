@@ -112,7 +112,7 @@ fn stamped_values() -> Vec<Restored> {
     .collect()
 }
 
-pub fn AstralRestoreDiscordBuild() {
+pub fn astral_restore_discord_build() {
     let values = stamped_values();
 
     let Some(bundle) = AnyClass::get(c"NSBundle").filter(|_| !values.is_empty()) else {

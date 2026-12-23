@@ -366,8 +366,7 @@ unsafe extern "C" {
     fn malloc(size: usize) -> *mut core::ffi::c_void;
 }
 
-#[unsafe(export_name = "AstralLuaSpanTransform")]
-pub unsafe extern "C" fn astral_lua_span_transform(
+pub unsafe fn astral_lua_span_transform(
     message_id: u64,
     spans: *const u8,
     length: usize,

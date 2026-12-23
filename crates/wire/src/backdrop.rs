@@ -329,8 +329,7 @@ pub unsafe fn astral_wire_app_gradient(
     count
 }
 
-#[unsafe(export_name = "wireObserveAppGradient")]
-pub unsafe extern "C" fn wire_observe_app_gradient(
+pub unsafe fn wire_observe_app_gradient(
     bytes: *const u8,
     pointer: *const Span,
     count: usize,

@@ -39,7 +39,7 @@ fn load(path: &str) -> Option<Retained<UIImage>> {
     Some(image)
 }
 
-pub fn AstralIconPackImage(name: &NSString) -> *mut UIImage {
+pub fn astral_icon_pack_image(name: &NSString) -> *mut UIImage {
     let path = astral_core::app::icon_path(&text(name));
 
     returned(if path.is_empty() { None } else { load(&path) })

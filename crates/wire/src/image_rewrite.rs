@@ -81,8 +81,7 @@ fn rewritten_uri(bytes: &[u8], span: &Span) -> Option<Vec<u8>> {
     REWRITER.rewrite(uri)
 }
 
-#[unsafe(export_name = "wireRewriteImages")]
-pub unsafe extern "C" fn wire_rewrite_images(
+pub unsafe fn wire_rewrite_images(
     bytes: *const u8,
     length: usize,
     spans: *mut Span,

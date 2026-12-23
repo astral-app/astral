@@ -12,11 +12,11 @@ use objc2_foundation::{NSArray, NSString, NSURL};
 use crate::runtime::shared::Sendable;
 
 use super::{
-    AstralRepaintEmojiComposers, BROKEN, CACHES_DIRECTORY, CFRelease, CGImageRelease,
-    CGImageSourceCopyPropertiesAtIndex, CGImageSourceCreateThumbnailAtIndex,
-    CGImageSourceCreateWithData, CGImageSourceGetCount, DEFAULT_DELAY, HTTP_OK, IMAGES, LOADING,
-    MAX_FRAMES, MINIMUM_DELAY, NSSearchPathForDirectoriesInDomains, ORIENTATION_UP, OVERLAY_PIXELS,
-    USER_DOMAIN, kCGImagePropertyGIFDelayTime, kCGImagePropertyGIFDictionary,
+    BROKEN, CACHES_DIRECTORY, CFRelease, CGImageRelease, CGImageSourceCopyPropertiesAtIndex,
+    CGImageSourceCreateThumbnailAtIndex, CGImageSourceCreateWithData, CGImageSourceGetCount,
+    DEFAULT_DELAY, HTTP_OK, IMAGES, LOADING, MAX_FRAMES, MINIMUM_DELAY,
+    NSSearchPathForDirectoriesInDomains, ORIENTATION_UP, OVERLAY_PIXELS, USER_DOMAIN,
+    astral_repaint_emoji_composers, kCGImagePropertyGIFDelayTime, kCGImagePropertyGIFDictionary,
     kCGImagePropertyGIFUnclampedDelayTime, kCGImagePropertyWebPDelayTime,
     kCGImagePropertyWebPDictionary, kCGImagePropertyWebPUnclampedDelayTime,
     kCGImageSourceCreateThumbnailFromImageAlways, kCGImageSourceCreateThumbnailWithTransform,
@@ -196,7 +196,7 @@ fn download(url: &str) {
             let address = address.clone();
             DispatchQueue::main().exec_async(move || {
                 LOADING.with_borrow_mut(|loading| loading.remove(&address));
-                AstralRepaintEmojiComposers();
+                astral_repaint_emoji_composers();
             });
         },
     );
@@ -232,7 +232,7 @@ fn finish_decode(url: String, decoded: Decoded) {
                 unsafe { images.setObject_forKey(&image, &NSString::from_str(&url)) };
             }
         });
-        AstralRepaintEmojiComposers();
+        astral_repaint_emoji_composers();
     });
 }
 

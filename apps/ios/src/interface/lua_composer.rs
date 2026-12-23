@@ -600,7 +600,7 @@ fn paint(text_view: &AnyObject) {
     let _: () = unsafe { msg_send![text_view, setNeedsDisplay] };
 }
 
-pub fn AstralRepaintLuaComposers() {
+pub fn astral_repaint_lua_composers() {
     for text_view in composers() {
         paint(&text_view);
     }
@@ -637,7 +637,7 @@ fn observe_composer_edits(center: &AnyObject, name: &NSString) {
     };
 }
 
-pub fn AstralInstallLuaComposer() {
+pub fn astral_install_lua_composer() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         COMPOSERS.set(Some(NSHashTable::weakObjectsHashTable()));
@@ -719,7 +719,7 @@ fn find_in_windows(
         })
 }
 
-pub fn AstralInsertComposerText(text: &NSString, replace: Bool) -> Bool {
+pub fn astral_insert_composer_text(text: &NSString, replace: Bool) -> Bool {
     let Some(composer) = visible_composer() else {
         return Bool::NO;
     };

@@ -9,7 +9,7 @@ const MAXIMUM_AHEAD: u32 = 50;
 const RATE_WEIGHT: f32 = 0.5;
 const MAXIMUM_PENDING: usize = 256;
 
-pub type MessagesAhead = unsafe extern "C" fn(channel: u64, anchor: u64, older: bool, count: u32);
+pub type MessagesAhead = unsafe fn(channel: u64, anchor: u64, older: bool, count: u32);
 
 static MESSAGES_AHEAD: Callback = Callback::new();
 static FLOW: Mutex<Flow> = Mutex::new(Flow::new());

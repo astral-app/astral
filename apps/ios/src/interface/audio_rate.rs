@@ -69,7 +69,7 @@ unsafe extern "C-unwind" fn play(player: *mut AnyObject, selector: Sel) -> Bool 
         .map_or(Bool::NO, |original| unsafe { original(player, selector) })
 }
 
-pub fn AstralSetAudioRate(new_rate: f32) -> Bool {
+pub fn astral_set_audio_rate(new_rate: f32) -> Bool {
     RATE.store(new_rate.to_bits(), Ordering::Relaxed);
     let current = players()
         .lock()
@@ -101,7 +101,7 @@ fn hook(
     }
 }
 
-pub fn AstralInstallAudioRate() {
+pub fn astral_install_audio_rate() {
     let Some(player) = AnyClass::get(c"AVAudioPlayer") else {
         return;
     };

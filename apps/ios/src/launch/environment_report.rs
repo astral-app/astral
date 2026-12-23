@@ -22,7 +22,6 @@ const PAD_IDIOM: isize = 1;
 const RIGHT_TO_LEFT: isize = 2;
 const DECIMAL_STYLE: usize = 1;
 const DEFAULT_HANDLING: isize = 1;
-const MUTABLE_CONTAINERS: usize = 1;
 const DOCUMENT_DIRECTORY: usize = 9;
 const USER_DOMAIN: usize = 1;
 
@@ -390,7 +389,7 @@ fn probe() {
     let _: () = unsafe { msg_send![&*task, resume] };
 }
 
-pub fn AstralStartHttpsCheck() {
+pub fn astral_start_https_check() {
     let later = DispatchTime::try_from(HTTPS_CHECK_DELAY).unwrap_or(DispatchTime::NOW);
     let utility = DispatchQueue::global_queue(GlobalQueueIdentifier::QualityOfService(
         DispatchQoS::Utility,

@@ -22,11 +22,7 @@ unsafe extern "C" {
     fn free(pointer: *mut core::ffi::c_void);
 }
 
-unsafe extern "C" fn swap_host(
-    uri: *const c_char,
-    rewritten: *mut c_char,
-    capacity: usize,
-) -> c_int {
+unsafe fn swap_host(uri: *const c_char, rewritten: *mut c_char, capacity: usize) -> c_int {
     let original = unsafe { core::ffi::CStr::from_ptr(uri) }.to_bytes();
 
     let replacement: &[u8] = if original.starts_with(b"https://a.example/") {

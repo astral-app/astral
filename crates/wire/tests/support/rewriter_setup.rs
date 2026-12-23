@@ -7,7 +7,7 @@ use astral_wire::labels::astral_wire_set_relabeler;
 use astral_wire::pages::{AstralRowSpec, astral_wire_set_category};
 use astral_wire::theme::{astral_wire_set_palette, astral_wire_set_scales};
 
-unsafe extern "C" fn moderator_tag(
+unsafe fn moderator_tag(
     _context: *const AstralDecorationContext,
     tags: *mut AstralTag,
     capacity: usize,
@@ -29,7 +29,7 @@ unsafe extern "C" fn moderator_tag(
     1
 }
 
-unsafe extern "C" fn user_label(
+unsafe fn user_label(
     _context: *const AstralLabelContext,
     text: *const c_char,
     length: usize,

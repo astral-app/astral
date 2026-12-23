@@ -1,10 +1,9 @@
-use core::ffi::{c_char, c_int};
+use core::ffi::c_int;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::Value;
 
-use crate::support::bridge::{AstralRustString, bytes};
 use crate::support::sqlite_api::{self as sqlite, Bound, Database};
 
 pub const SAVED: c_int = 0;
@@ -201,12 +200,4 @@ impl Storage {
                 == sqlite::DONE
         })
     }
-}
-
-fn text(data: *const c_char, length: usize) -> String {
-    String::from_utf8_lossy(bytes(data, length)).into_owned()
-}
-
-fn storage<'a>(handle: *const Storage) -> Option<&'a Storage> {
-    unsafe { handle.as_ref() }
 }

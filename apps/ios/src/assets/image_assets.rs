@@ -7,7 +7,7 @@ use objc2::{MainThreadMarker, Message, class, msg_send, sel};
 use objc2_core_foundation::CGFloat;
 use objc2_foundation::{NSArray, NSBundle, NSCache, NSData, NSString};
 
-use crate::assets::icon_packs::AstralIconPackImage;
+use crate::assets::icon_packs::astral_icon_pack_image;
 use crate::runtime::core_graphics::CGImage;
 use crate::runtime::shared::Shared;
 use crate::runtime::swizzle::{Kind, replace};
@@ -120,7 +120,7 @@ fn rendered_asset(name: &str) -> Option<Retained<AnyObject>> {
 }
 
 fn icon_pack_image(name: &NSString) -> Option<Retained<AnyObject>> {
-    unsafe { Retained::retain(AstralIconPackImage(name).cast::<AnyObject>()) }
+    unsafe { Retained::retain(astral_icon_pack_image(name).cast::<AnyObject>()) }
 }
 
 fn images() -> Option<&'static NSCache<NSString, AnyObject>> {
@@ -280,7 +280,7 @@ fn hook(image: &AnyClass, selector: Sel, replacement: NamedImage, original: &Onc
     }
 }
 
-pub fn AstralInstallImageAssets() {
+pub fn astral_install_image_assets() {
     if IMAGES.set(Shared(unsafe { NSCache::new() })).is_err() {
         return;
     }

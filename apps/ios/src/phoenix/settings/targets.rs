@@ -174,7 +174,7 @@ define_class!(
                 }),
                 Pressable::MessageAction => {
                     let pending = RcBlock::new(move || press_later(identifier.clone()));
-                    crate::phoenix::message_menu::AstralDismissMessageMenu(&pending);
+                    crate::phoenix::message_menu::astral_dismiss_message_menu(&pending);
                 }
                 Pressable::Inserted => press_later(identifier),
                 _ => {}

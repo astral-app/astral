@@ -3,7 +3,7 @@ use objc2_core_foundation::CGFloat;
 use objc2_foundation::{NSData, NSString};
 use objc2_ui_kit::{UIImage, UIImageRenderingMode};
 
-use crate::runtime::bridging::{returned, text};
+use crate::runtime::bridging::text;
 
 const RENDER_SCALE: CGFloat = 3.0;
 

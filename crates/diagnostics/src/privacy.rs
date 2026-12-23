@@ -1,9 +1,6 @@
-use core::ffi::c_char;
 use std::sync::OnceLock;
 
 use regex_lite::Regex;
-
-use astral_base::bridge::{AstralRustString, bytes};
 
 const LIMIT: usize = 6000;
 

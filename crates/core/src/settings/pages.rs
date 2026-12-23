@@ -1,5 +1,5 @@
 use crate::plugins::capability::Capability;
-use core::ffi::{c_char, c_int};
+use core::ffi::c_char;
 use core::sync::atomic::{AtomicBool, Ordering};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
@@ -12,8 +12,8 @@ use crate::render::swatch::{color_text, parse_color, swatch_uri};
 use crate::settings::layout;
 use crate::settings::model::{Card, Chip, Empty, Page, Row, Search, Section, ToolButton, Toolbar};
 use crate::settings::store::{AstralSettingsHandle, store};
-use crate::support::bridge::{AstralRustString, optional, text};
-use crate::support::host_callback::{AstralCallback, Changed, Reply, adopt_changed};
+use crate::support::bridge::AstralRustString;
+use crate::support::host_callback::{AstralCallback, Changed, Reply};
 use crate::support::translations::{tr, tr_with};
 
 const PLUGIN_ROUTE: &str = "plugin:";
@@ -53,7 +53,7 @@ const MAX_SEGMENTS: usize = 4;
 /// An action row drawn red, like Discord's `TableRow` danger variant, for something that cannot be undone.
 pub(super) const ROW_DANGER: i64 = 8;
 
-pub type HostCall = unsafe extern "C" fn(
+pub type HostCall = unsafe fn(
     method: *const c_char,
     method_length: usize,
     arguments: *const c_char,
@@ -3833,9 +3833,4 @@ pub fn configure(host: Option<HostCall>, settings: *const AstralSettingsHandle, 
         settings: settings as usize,
         version,
     };
-}
-
-#[optimize(size)]
-fn json_string(value: &impl serde::Serialize) -> AstralRustString {
-    AstralRustString::new(serde_json::to_vec(value).unwrap_or_default())
 }

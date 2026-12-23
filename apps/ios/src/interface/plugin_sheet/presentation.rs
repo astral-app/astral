@@ -96,14 +96,14 @@ fn controller(sheet: u64) -> Option<Retained<PluginSheet>> {
     SHEETS.with_borrow(|sheets| sheets.get(&sheet).cloned())
 }
 
-pub fn AstralOpenSheet(sheet: u64, spec: &NSDictionary) -> Bool {
+pub fn astral_open_sheet(sheet: u64, spec: &NSDictionary) -> Bool {
     let spec = json_value(spec);
     on_main(move || open(sheet, &spec));
 
     Bool::YES
 }
 
-pub fn AstralUpdateSheet(sheet: u64, spec: &NSDictionary) {
+pub fn astral_update_sheet(sheet: u64, spec: &NSDictionary) {
     let spec = json_value(spec);
     on_main(move || {
         let Some(controller) = controller(sheet) else {
@@ -120,7 +120,7 @@ pub fn AstralUpdateSheet(sheet: u64, spec: &NSDictionary) {
     });
 }
 
-pub fn AstralCloseSheet(sheet: u64) {
+pub fn astral_close_sheet(sheet: u64) {
     on_main(move || {
         let Some(controller) = controller(sheet) else {
             return;

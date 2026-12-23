@@ -43,7 +43,7 @@ pub(super) fn send_bytes(bytes: &[u8]) {
     }
 }
 
-pub fn AstralPhoenixDeliver(bytes: *const u8, length: usize) {
+pub fn astral_phoenix_deliver(bytes: *const u8, length: usize) {
     let Some(queue) = queue() else {
         return;
     };
@@ -64,11 +64,11 @@ pub fn AstralPhoenixDeliver(bytes: *const u8, length: usize) {
     });
 }
 
-pub fn AstralPhoenixLockWire() {
+pub fn astral_phoenix_lock_wire() {
     LOCK.lock();
 }
 
-pub fn AstralPhoenixUnlockWire() {
+pub fn astral_phoenix_unlock_wire() {
     LOCK.unlock();
 }
 
@@ -91,7 +91,7 @@ pub(super) fn flush() {
     });
 }
 
-pub fn AstralPhoenixRefreshDecorations() {
+pub fn astral_phoenix_refresh_decorations() {
     app::refresh_decorations();
     flush();
 }

@@ -1,11 +1,11 @@
-use core::ffi::{c_char, c_int};
+use core::ffi::c_char;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use serde_json::{Map, Value, json};
 
 use crate::privacy::sanitize;
-use astral_base::bridge::{AstralRustString, bytes, path};
+use astral_base::bridge::path;
 use astral_base::files::{read_toml, write_toml};
 
 const MAX_REPORTS: usize = 20;
@@ -474,14 +474,6 @@ pub fn issue_url(report: &Value) -> String {
         encode(&body),
         encode(&cell(report.get("kind")))
     )
-}
-
-fn json_of(data: *const c_char, length: usize) -> Value {
-    serde_json::from_slice(bytes(data, length)).unwrap_or(Value::Null)
-}
-
-fn string_of<'a>(data: *const c_char, length: usize) -> &'a str {
-    std::str::from_utf8(bytes(data, length)).unwrap_or("")
 }
 
 pub unsafe fn astral_reports_configure(directory: *const c_char, length: usize) {

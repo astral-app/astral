@@ -1,16 +1,15 @@
-use core::ffi::{c_char, c_int, c_void};
+use core::ffi::c_void;
 use std::cell::Cell;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::settings::pages as settings_pages;
-use crate::support::bridge::text;
 use crate::support::translations::tr;
 use crate::wire::identifiers::astral_wire_note_identifiers;
 use crate::wire::out::AstralWireBuffer;
 
 use crate::wire::pages::{
-    AstralPageSpec, astral_page_depth, astral_page_pop, astral_page_push, astral_page_refresh,
+    astral_page_depth, astral_page_pop, astral_page_push, astral_page_refresh,
 };
 
 pub use super::page_spec::with_spec;
@@ -31,9 +30,9 @@ const SWITCH_DEBOUNCE: Duration = Duration::from_millis(400);
 
 static LAST_SWITCH: Mutex<Option<(String, Instant)>> = Mutex::new(None);
 
-pub type Deliver = unsafe extern "C" fn(bytes: *const u8, length: usize);
-pub type Work = unsafe extern "C" fn(context: *mut c_void);
-pub type WithWire = unsafe extern "C" fn(work: Work, context: *mut c_void);
+pub type Deliver = unsafe fn(bytes: *const u8, length: usize);
+pub type Work = unsafe fn(context: *mut c_void);
+pub type WithWire = unsafe fn(work: Work, context: *mut c_void);
 
 #[derive(Clone, Copy, PartialEq)]
 enum Delivery {
@@ -82,7 +81,7 @@ fn enter<T>(fallback: T, work: impl FnOnce(&mut Navigator) -> T) -> T {
 }
 
 #[optimize(size)]
-unsafe extern "C" fn run_work(context: *mut c_void) {
+unsafe fn run_work(context: *mut c_void) {
     if let Some(work) = unsafe { context.cast::<&mut dyn FnMut()>().as_mut() } {
         work();
     }
@@ -452,5 +451,3 @@ pub fn open_routes(routes: &[String]) -> bool {
         !navigator.routes.is_empty()
     })
 }
-
-pub type SpecBody = unsafe extern "C" fn(context: *mut c_void, spec: *const AstralPageSpec);

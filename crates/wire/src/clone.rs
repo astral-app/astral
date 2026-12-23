@@ -1,5 +1,4 @@
 use super::tag::{Op, Tag};
-use core::ffi::{CStr, c_char, c_int};
 
 use super::cursor::Cursor;
 use super::format::Span;
@@ -54,56 +53,6 @@ impl Change {
             property,
             edit: Edit::Long(i64::from(argb)),
         }
-    }
-}
-
-#[repr(C)]
-pub struct CChange {
-    pub property: u16,
-    pub edit: c_int,
-    pub text: *const c_char,
-    pub number: f64,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum EditKind {
-    Keep,
-    Drop,
-    Text,
-    Number,
-    Integer,
-    Flag,
-}
-
-impl EditKind {
-    const fn from_c(edit: c_int) -> EditKind {
-        match edit {
-            1 => EditKind::Drop,
-            2 => EditKind::Text,
-            3 => EditKind::Number,
-            4 => EditKind::Integer,
-            5 => EditKind::Flag,
-            _ => EditKind::Keep,
-        }
-    }
-}
-
-fn from_c(change: &CChange) -> Change {
-    let edit = match EditKind::from_c(change.edit) {
-        EditKind::Drop => Edit::Drop,
-        EditKind::Text if !change.text.is_null() => {
-            Edit::Text(unsafe { CStr::from_ptr(change.text) }.to_bytes().to_vec())
-        }
-        EditKind::Text => Edit::Text(Vec::new()),
-        EditKind::Number => Edit::Number(change.number),
-        EditKind::Integer => Edit::Integer(change.number as i32),
-        EditKind::Flag => Edit::Flag(change.number != 0.0),
-        EditKind::Keep => Edit::Keep,
-    };
-
-    Change {
-        property: change.property,
-        edit,
     }
 }
 

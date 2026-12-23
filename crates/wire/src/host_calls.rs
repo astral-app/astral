@@ -15,7 +15,7 @@ const LINKING_MODULE: u16 = 37;
 const LINKING_OPEN_URL: u32 = 150;
 const MAX_LINK_BYTES: usize = 4096;
 
-pub type LinkHandler = unsafe extern "C" fn(*const u8, usize) -> c_int;
+pub type LinkHandler = unsafe fn(*const u8, usize) -> c_int;
 
 static REWRITER: Slot = Slot::new();
 static LINK_HANDLER: crate::abi::Callback = crate::abi::Callback::new();

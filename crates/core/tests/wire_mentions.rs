@@ -11,7 +11,7 @@ use astral_core::wire::mentions::{
 use astral_core::wire::out::Out;
 use astral_core::wire::properties::current;
 
-unsafe extern "C" fn decorate(
+unsafe fn decorate(
     context: *const AstralMentionContext,
     decoration: *mut AstralMentionDecoration,
 ) -> c_int {
@@ -33,7 +33,7 @@ unsafe extern "C" fn decorate(
     1
 }
 
-unsafe extern "C" fn tint(_: u64, _: u64, color: *mut u32) -> c_int {
+unsafe fn tint(_: u64, _: u64, color: *mut u32) -> c_int {
     unsafe { *color = 0x80FF_0000 };
 
     1

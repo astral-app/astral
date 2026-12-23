@@ -57,16 +57,7 @@ pub fn take(string: AstralRustString) -> Vec<u8> {
 }
 
 pub unsafe fn astral_rust_string_free(string: AstralRustString) {
-    if string.bytes.is_null() {
-        return;
-    }
-
-    drop(unsafe {
-        Box::from_raw(core::ptr::slice_from_raw_parts_mut(
-            string.bytes,
-            string.length,
-        ))
-    });
+    drop(string.into_bytes());
 }
 
 pub fn bytes<'a>(data: *const c_char, length: usize) -> &'a [u8] {

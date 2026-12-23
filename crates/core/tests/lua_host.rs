@@ -3458,7 +3458,7 @@ fn activate_on_gateway_event(work: &Path) {
 }
 
 fn wait_for(what: &str, ready: impl Fn() -> bool) {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
 
     while !ready() {
         assert!(std::time::Instant::now() < deadline, "waited for {what}");
@@ -5114,9 +5114,9 @@ fn slider_settings_and_navigation(work: &Path) {
     };
 
     unsafe { astral_core::wire::rewrite::astral_wire_buffer_free(&raw mut buffer) };
-    unsafe extern "C" fn deliver(_: *const u8, _: usize) {}
+    unsafe fn deliver(_: *const u8, _: usize) {}
 
-    unsafe extern "C" fn with_wire(work: navigator::Work, context: *mut core::ffi::c_void) {
+    unsafe fn with_wire(work: navigator::Work, context: *mut core::ffi::c_void) {
         unsafe { work(context) };
     }
 

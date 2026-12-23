@@ -848,8 +848,7 @@ fn rewrite(state: &mut State, batch: &Batch, writer: &mut Writer) {
     }
 }
 
-#[unsafe(export_name = "wireProfileTabs")]
-pub unsafe extern "C" fn wire_profile_tabs(
+pub unsafe fn wire_profile_tabs(
     bytes: *const u8,
     pointer: *const Span,
     count: usize,

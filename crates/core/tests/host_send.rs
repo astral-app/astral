@@ -200,11 +200,7 @@ fn reads_host_names_from_a_phoenix_binary() {
     println!("host vtable {vtable:#x}");
 }
 
-unsafe extern "C" fn answer_with_a_count(
-    _frame: *const u8,
-    _length: usize,
-    token: u64,
-) -> core::ffi::c_int {
+unsafe fn answer_with_a_count(_frame: *const u8, _length: usize, token: u64) -> core::ffi::c_int {
     let mut answer = vec![8, 1, 0, 0, 0];
     answer.extend_from_slice(&5u16.to_le_bytes());
     answer.extend_from_slice(&[3, 7, 0, 0, 0]);

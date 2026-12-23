@@ -87,9 +87,9 @@ fn status(stage: &str) {
         "settings": settings.0.unwrap_or_default(),
         "settingsRefusal": settings.1.unwrap_or_default(),
         "missingExtensions": MISSING_EXTENSIONS.get().cloned().unwrap_or_default(),
-        "browserLogin": dictionary_json(crate::host::browser_login::AstralBrowserLoginStatus().cast()),
+        "browserLogin": dictionary_json(crate::host::browser_login::astral_browser_login_status().cast()),
         "route": crate::phoenix::settings::route(),
-        "device": text_of(crate::launch::virtual_camera::AstralDeviceModel()),
+        "device": text_of(crate::launch::virtual_camera::astral_device_model()),
         "timings": crate::phoenix::settings::timings(),
     });
     app::launch::write_status(stage, &facts.to_string());
@@ -108,7 +108,7 @@ pub fn state_directory() -> &'static str {
 
 fn own_image() -> Option<libc::Dl_info> {
     let mut info: libc::Dl_info = unsafe { core::mem::zeroed() };
-    let address = AstralResourceDirectory as *const c_void;
+    let address = astral_resource_directory as *const c_void;
     let found = unsafe { libc::dladdr(address, &mut info) } != 0 && !info.dli_fname.is_null();
 
     found.then_some(info)
@@ -151,7 +151,7 @@ pub fn resource_directory() -> &'static str {
     })
 }
 
-pub fn AstralResourceDirectory() -> *mut NSString {
+pub fn astral_resource_directory() -> *mut NSString {
     Retained::autorelease_return(NSString::from_str(resource_directory()))
 }
 
@@ -201,9 +201,9 @@ fn launch_environment() -> Value {
     json!({
         "package_version": PACKAGE_VERSION,
         "binary_uuid": binary_uuid,
-        "phoenix_uuid": text_of(crate::phoenix::image::AstralPhoenixUUID()),
+        "phoenix_uuid": text_of(crate::phoenix::image::astral_phoenix_uuid()),
         "install_mode": if sideloaded { "sideload" } else { "package" },
-        "device": text_of(crate::launch::virtual_camera::AstralDeviceModel()),
+        "device": text_of(crate::launch::virtual_camera::astral_device_model()),
         "architecture": if cfg!(target_arch = "aarch64") { "arm64" } else { "unknown" },
         "system": system(),
         "locale": preferred_languages().first().cloned().unwrap_or_default(),
@@ -299,22 +299,22 @@ fn start_plugins() {
     }
 
     use_discord_strings();
-    crate::phoenix::dynamic_cutout::AstralInitializeDynamicCutout();
-    crate::phoenix::key_commands::AstralInstallKeyCommands();
-    crate::interface::reduced_motion::AstralInstallReducedMotion();
+    crate::phoenix::dynamic_cutout::astral_initialize_dynamic_cutout();
+    crate::phoenix::key_commands::astral_install_key_commands();
+    crate::interface::reduced_motion::astral_install_reduced_motion();
     app::start();
-    crate::phoenix::message_menu::AstralInstallMessageMenu();
+    crate::phoenix::message_menu::astral_install_message_menu();
     crate::phoenix::row_presses::install();
-    crate::interface::audio_rate::AstralInstallAudioRate();
-    crate::phoenix::tooltips::AstralInstallTooltips();
-    crate::interface::emoji_composer::AstralInstallEmojiComposer();
-    crate::interface::lua_composer::AstralInstallLuaComposer();
-    crate::launch::crash_reports::AstralStartCrashReports();
-    crate::interface::motion_recorder::AstralStartMotionRecorder();
+    crate::interface::audio_rate::astral_install_audio_rate();
+    crate::phoenix::tooltips::astral_install_tooltips();
+    crate::interface::emoji_composer::astral_install_emoji_composer();
+    crate::interface::lua_composer::astral_install_lua_composer();
+    crate::launch::crash_reports::astral_start_crash_reports();
+    crate::interface::motion_recorder::astral_start_motion_recorder();
     after(LAUNCH_SUCCESS_DELAY, app::mark_ready);
     crate::phoenix::settings::record_moment("pluginsMs");
     crate::phoenix::settings::plugins_ready();
-    crate::phoenix::settings::AstralPhoenixRefreshDecorations();
+    crate::phoenix::settings::astral_phoenix_refresh_decorations();
     status(if is_recovering() {
         "plugins-recovery"
     } else {
@@ -327,7 +327,7 @@ fn emit(event: Event) {
 }
 
 fn check_readiness() {
-    let compatibility = text_of(crate::phoenix::image::AstralPhoenixCompatibility());
+    let compatibility = text_of(crate::phoenix::image::astral_phoenix_compatibility());
     let readiness = app::launch::check_readiness(&compatibility);
 
     if readiness.action == READINESS_START {
@@ -470,18 +470,18 @@ fn create_state_directory() -> Option<String> {
 }
 
 extern "C" fn bootstrap() {
-    if !crate::phoenix::image::AstralIsDiscordApp().as_bool() {
+    if !crate::phoenix::image::astral_is_discord_app().as_bool() {
         return;
     }
 
-    crate::launch::build_number::AstralRestoreDiscordBuild();
-    crate::host::browser_login::AstralInstallBrowserLogin();
-    crate::host::incoming_links::AstralRouteIncomingLinks();
+    crate::launch::build_number::astral_restore_discord_build();
+    crate::host::browser_login::astral_install_browser_login();
+    crate::host::incoming_links::astral_route_incoming_links();
     crate::host::background_refresh::install();
     crate::host::network_filter::install();
-    crate::launch::virtual_camera::AstralFixVirtualCamera();
+    crate::launch::virtual_camera::astral_fix_virtual_camera();
     let _ = ENGINE.set(dictionary_json(
-        crate::launch::engine_selection::AstralForcePhoenix().cast(),
+        crate::launch::engine_selection::astral_force_phoenix().cast(),
     ));
     let state_directory = create_state_directory();
 
@@ -490,15 +490,17 @@ extern "C" fn bootstrap() {
     }
 
     crate::launch::access_gate::arm();
-    crate::assets::image_assets::AstralInstallImageAssets();
-    crate::assets::font_packs::AstralInstallFontPacks();
-    crate::assets::web_scripts::AstralInstallWebScripts();
+    crate::assets::image_assets::astral_install_image_assets();
+    crate::assets::font_packs::astral_install_font_packs();
+    crate::assets::web_scripts::astral_install_web_scripts();
 
     let Some(state_directory) = state_directory else {
         return;
     };
 
-    crate::launch::virtual_session::AstralSyncVirtualSession(&NSString::from_str(&state_directory));
+    crate::launch::virtual_session::astral_sync_virtual_session(&NSString::from_str(
+        &state_directory,
+    ));
     crate::host::requests::attach();
     prepare(&state_directory);
     let _ = MISSING_EXTENSIONS.set(crate::launch::app_extensions::missing_extensions());
@@ -506,8 +508,8 @@ extern "C" fn bootstrap() {
     crate::phoenix::settings::start_route_when_loaded(start_plugins);
     DispatchQueue::main().exec_async(|| {
         status("injected");
-        crate::launch::environment_report::AstralStartHttpsCheck();
-        crate::launch::app_extensions::AstralReportMissingAppExtensions();
+        crate::launch::environment_report::astral_start_https_check();
+        crate::launch::app_extensions::astral_report_missing_app_extensions();
         observe_lifecycle();
 
         if is_active() {

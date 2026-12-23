@@ -267,12 +267,8 @@ fn text_of(field: &[c_char]) -> &[u8] {
     unsafe { core::slice::from_raw_parts(field.as_ptr().cast::<u8>(), length) }
 }
 
-pub type NodeInserter = unsafe extern "C" fn(
-    *const AstralPatchTarget,
-    *mut AstralInsertNode,
-    usize,
-    *mut c_int,
-) -> c_int;
+pub type NodeInserter =
+    unsafe fn(*const AstralPatchTarget, *mut AstralInsertNode, usize, *mut c_int) -> c_int;
 
 #[derive(Clone, Default)]
 struct Target {
@@ -1149,8 +1145,7 @@ fn remove_inserted(out: &mut Out, target: &mut Target) {
     target.top_level = 0;
 }
 
-#[unsafe(export_name = "wireInsertedChildren")]
-pub unsafe extern "C" fn wire_inserted_children(
+pub unsafe fn wire_inserted_children(
     parent: i32,
     children: *mut i32,
     capacity: u32,
@@ -2173,8 +2168,7 @@ fn retarget(
     state.track(span.id, target);
 }
 
-#[unsafe(export_name = "wireInsertNodes")]
-pub unsafe extern "C" fn wire_insert_nodes(
+pub unsafe fn wire_insert_nodes(
     bytes: *const u8,
     pointer: *const Span,
     count: usize,

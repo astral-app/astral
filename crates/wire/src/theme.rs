@@ -92,8 +92,7 @@ pub unsafe fn astral_wire_set_background_gradient(colors: *const u32, count: usi
     theme(|theme| theme.background_stops = stops);
 }
 
-#[unsafe(export_name = "wireBackgroundStops")]
-pub unsafe extern "C" fn wire_background_stops(colors: *mut u32, capacity: usize) -> usize {
+pub unsafe fn wire_background_stops(colors: *mut u32, capacity: usize) -> usize {
     theme(|theme| {
         let count = theme.background_stops.len().min(capacity);
 
@@ -572,12 +571,7 @@ pub fn patch_colors(bytes: &mut [u8], spans: &[Span]) -> bool {
     patched
 }
 
-#[unsafe(export_name = "wirePatchColors")]
-pub unsafe extern "C" fn wire_patch_colors(
-    bytes: *mut u8,
-    pointer: *const Span,
-    count: usize,
-) -> c_int {
+pub unsafe fn wire_patch_colors(bytes: *mut u8, pointer: *const Span, count: usize) -> c_int {
     let spans = spans_of(pointer, count);
 
     let Some(end) = spans.iter().map(|span| span.end).max() else {
@@ -654,8 +648,7 @@ fn removed_properties(properties: &AstralWireProperties) -> [u16; 16] {
     ]
 }
 
-#[unsafe(export_name = "wireTrackColors")]
-pub unsafe extern "C" fn wire_track_colors(bytes: *const u8, pointer: *const Span, count: usize) {
+pub unsafe fn wire_track_colors(bytes: *const u8, pointer: *const Span, count: usize) {
     let spans = spans_of(pointer, count);
     let properties = properties::current();
     with_tracked(|tracked| {
@@ -830,8 +823,7 @@ pub fn astral_wire_forget_colors() {
     DROPPED.store(0, Ordering::Relaxed);
 }
 
-#[unsafe(export_name = "wireThemeActive")]
-pub extern "C" fn wire_theme_active() -> c_int {
+pub fn wire_theme_active() -> c_int {
     theme(|theme| {
         c_int::from(
             !theme.palette.is_empty()

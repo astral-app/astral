@@ -1,12 +1,10 @@
-use core::ffi::{c_char, c_int};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use serde_json::{Value, json};
+use serde_json::Value;
 
-use crate::support::bridge::{AstralRustString, bytes};
 pub use crate::support::locale::{best_locale, fill_placeholders};
 use crate::support::pseudo_locale::{PSEUDO_LOCALE, pseudo_localize};
 
@@ -21,10 +19,6 @@ pub struct ApiVersion {
 }
 
 impl ApiVersion {
-    pub const fn next_patch(self) -> Self {
-        Self::new(self.major, self.minor, self.patch.saturating_add(1))
-    }
-
     pub const fn next_feature(self) -> Self {
         Self::new(self.major, self.minor.saturating_add(1), 0)
     }
@@ -629,62 +623,6 @@ pub fn storage_limit_of(manifest: &toml::Table) -> Option<usize> {
         .ok()
         .filter(|kilobytes| *kilobytes > 0)
         .map(|kilobytes| kilobytes << 10)
-}
-
-fn header(package: &Package) -> Value {
-    json!({
-        "identifier": package.identifier,
-        "name": package.name,
-        "version": package.version,
-        "minApiVersion": package.min_api_version.to_string(),
-        "description": package.description,
-        "icon": package.icon,
-        "iconSvg": package.icon_svg,
-        "main": package.main,
-        "directory": package.directory,
-        "authors": package.authors,
-        "permissions": package.permissions,
-        "networkHosts": package.network_hosts,
-        "storageKb": package.storage_limit.map(|limit| limit >> 10),
-        "locale": package.locale,
-        "strings": package.strings,
-        "fallbackStrings": package.fallback_strings,
-    })
-}
-
-fn list_of(data: *const c_char, length: usize) -> Vec<String> {
-    bytes(data, length)
-        .split(|byte| *byte == 0)
-        .filter(|entry| !entry.is_empty())
-        .map(|entry| String::from_utf8_lossy(entry).into_owned())
-        .collect()
-}
-
-fn none() -> AstralRustString {
-    AstralRustString {
-        bytes: core::ptr::null_mut(),
-        length: 0,
-    }
-}
-
-fn list_of_frames(data: &[u8]) -> Vec<String> {
-    let mut entries = Vec::new();
-    let mut at = 0;
-
-    while at + 4 <= data.len() {
-        let length =
-            u32::from_le_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]]) as usize;
-        at += 4;
-
-        if length > data.len() - at {
-            break;
-        }
-
-        entries.push(String::from_utf8_lossy(&data[at..at + length]).into_owned());
-        at += length;
-    }
-
-    entries
 }
 
 const MAX_NETWORK_HOSTS: usize = 32;

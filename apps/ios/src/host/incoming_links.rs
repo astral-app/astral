@@ -448,7 +448,7 @@ fn observe(name: &NSString, handler: &RcBlock<dyn Fn(NonNull<AnyObject>)>) {
     };
 }
 
-pub fn AstralRouteIncomingLinks() {
+pub fn astral_route_incoming_links() {
     originals();
 
     if let Some(class) = declared_scene_delegate() {

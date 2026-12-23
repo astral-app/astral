@@ -60,7 +60,7 @@ fn transitions_changed(off: bool) {
     DispatchQueue::main().exec_async(move || apply(off));
 }
 
-pub fn AstralInstallReducedMotion() {
+pub fn astral_install_reduced_motion() {
     on_transitions_change(transitions_changed);
 
     if !enabled(Motion::Transitions) {

@@ -155,8 +155,7 @@ fn note_removed(out: &mut Out, state: &mut State, data: &[u8], span: &Span) -> b
     any
 }
 
-#[unsafe(export_name = "wireRegions")]
-pub unsafe extern "C" fn wire_regions(
+pub unsafe fn wire_regions(
     bytes: *const u8,
     pointer: *const Span,
     count: usize,

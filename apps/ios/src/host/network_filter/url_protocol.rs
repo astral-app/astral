@@ -28,7 +28,7 @@ use super::{
 };
 
 fn is_picked_video(url: Option<&NSURL>) -> bool {
-    crate::interface::picked_media::AstralIsPickedVideoURL(url).as_bool()
+    crate::interface::picked_media::astral_is_picked_video_url(url).as_bool()
 }
 
 fn url_error(code: isize) -> Retained<AnyObject> {
@@ -180,7 +180,7 @@ impl NetworkFilter {
                 let (this, thread, url) = job.into_inner();
                 let file = url.and_then(|url| unsafe {
                     Retained::retain_autoreleased(
-                        crate::interface::picked_media::AstralPickedVideoFile(&url),
+                        crate::interface::picked_media::astral_picked_video_file(&url),
                     )
                 });
                 let file = as_pointer(file.as_deref().map(AsRef::<AnyObject>::as_ref));
@@ -290,7 +290,7 @@ impl NetworkFilter {
         let length = data.length();
         let range_header = header(&self.request(), "Range").map(|range| ns_string(&range));
         let mut range =
-            crate::interface::picked_media::AstralByteRange(range_header.as_deref(), length);
+            crate::interface::picked_media::astral_byte_range(range_header.as_deref(), length);
         let partial = range.location != NOT_FOUND;
 
         if !partial {

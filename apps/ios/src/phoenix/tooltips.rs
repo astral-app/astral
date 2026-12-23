@@ -150,7 +150,7 @@ fn dismiss_tooltip() {
     );
 }
 
-pub fn AstralNoteTouch(touch: &AnyObject) {
+pub fn astral_note_touch(touch: &AnyObject) {
     let phase: isize = unsafe { msg_send![touch, phase] };
 
     let is_opening = || {
@@ -232,7 +232,7 @@ fn hook_resign(class: &AnyClass, replacement: Resign, original: &OnceLock<Resign
     }
 }
 
-pub fn AstralInstallTooltips() {
+pub fn astral_install_tooltips() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         hook_resign(class!(UITextView), text_view_resign, &TEXT_VIEW_RESIGN);
@@ -444,7 +444,7 @@ fn show(text: &NSString) {
     });
 }
 
-pub fn AstralShowTooltip(text: &NSString) {
+pub fn astral_show_tooltip(text: &NSString) {
     let text = Shared(text.retain());
     DispatchQueue::main().exec_async(move || show(text.get()));
 }

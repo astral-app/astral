@@ -24,10 +24,9 @@ pub struct AstralMenuEntry {
     pub before_delete: c_int,
 }
 
-pub type MenuProvider = unsafe extern "C" fn(*mut AstralMenuEntry, usize) -> usize;
+pub type MenuProvider = unsafe fn(*mut AstralMenuEntry, usize) -> usize;
 
-pub type PopoverProvider =
-    unsafe extern "C" fn(*const c_char, *mut AstralMenuEntry, usize) -> usize;
+pub type PopoverProvider = unsafe fn(*const c_char, *mut AstralMenuEntry, usize) -> usize;
 
 const LABEL_DEPTH: c_int = 4;
 const MESSAGE_NODE_CAPACITY: usize = 32768;
@@ -248,12 +247,7 @@ fn track_list_window(tracking: &mut Tracking, bytes: &[u8], span: &Span) {
     }
 }
 
-#[unsafe(export_name = "wireRowOfMessage")]
-pub unsafe extern "C" fn wire_row_of_message(
-    message: u64,
-    list: *mut i32,
-    index: *mut i64,
-) -> c_int {
+pub unsafe fn wire_row_of_message(message: u64, list: *mut i32, index: *mut i64) -> c_int {
     let found = with_tracking(|tracking| {
         tracking
             .lists
@@ -388,12 +382,7 @@ fn subtree(batch: &Batch, root: i32) -> Vec<i32> {
     nodes
 }
 
-#[unsafe(export_name = "wireTrackMessageNodes")]
-pub unsafe extern "C" fn wire_track_message_nodes(
-    bytes: *const u8,
-    pointer: *const Span,
-    count: usize,
-) {
+pub unsafe fn wire_track_message_nodes(bytes: *const u8, pointer: *const Span, count: usize) {
     let batch = Batch {
         bytes,
         spans: spans_of(pointer, count),
@@ -972,8 +961,7 @@ fn profile_menu_title(user: u64) -> Vec<u8> {
     title
 }
 
-#[unsafe(export_name = "wirePopoverMenu")]
-pub unsafe extern "C" fn wire_popover_menu(
+pub unsafe fn wire_popover_menu(
     bytes: *const u8,
     pointer: *const Span,
     count: usize,
@@ -1156,8 +1144,7 @@ fn bottom_corners(batch: &Batch, row: i32) -> Vec<(u16, f64)> {
     .collect()
 }
 
-#[unsafe(export_name = "wireChannelSheet")]
-pub unsafe extern "C" fn wire_channel_sheet(
+pub unsafe fn wire_channel_sheet(
     bytes: *const u8,
     pointer: *const Span,
     count: usize,
@@ -1309,8 +1296,7 @@ fn square_top_corners(out: &mut Out, batch: &Batch, node: i32) {
     }
 }
 
-#[unsafe(export_name = "wireMessageMenu")]
-pub unsafe extern "C" fn wire_message_menu(
+pub unsafe fn wire_message_menu(
     bytes: *const u8,
     pointer: *const Span,
     count: usize,

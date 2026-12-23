@@ -1,12 +1,9 @@
-use core::ffi::c_char;
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicU16, AtomicU64, Ordering};
 use std::sync::{Mutex, Once};
 use std::time::Duration;
-
-use astral_base::bridge::{AstralRustString, bytes};
 
 const EMPTY_RESPONSE: &[u8] =
     b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";

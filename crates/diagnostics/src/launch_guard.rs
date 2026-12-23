@@ -4,10 +4,9 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value, json};
 
 use crate::exit_record::EXIT_ENDED;
-use astral_base::bridge::{AstralRustString, path};
+use astral_base::bridge::path;
 use astral_base::files::{read_text, remove, write_atomically};
 use astral_base::log::{ERROR, INFO, WARNING, log};
-use astral_base::translations::tr_with;
 
 const FILE: &str = "launch-guard.toml";
 const ROLL_BACK_AFTER: c_int = 2;
@@ -175,8 +174,4 @@ pub unsafe fn astral_launch_guard_mark_shown(directory: *const c_char, length: u
         marker.shown = true;
         hidden
     }))
-}
-
-fn notice(key: &'static str, failures: c_int) -> AstralRustString {
-    AstralRustString::new(tr_with(key, &[("count", failures.to_string())]).into_bytes())
 }

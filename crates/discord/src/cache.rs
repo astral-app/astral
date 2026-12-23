@@ -1,4 +1,3 @@
-use core::ffi::{c_char, c_int};
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -7,7 +6,6 @@ use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::{Map, Value, json};
 
-use astral_base::bridge::{AstralRustString, bytes};
 use astral_base::sqlite_api::{self as sqlite, Database};
 
 use crate::guild_index::GuildIndex;
@@ -1601,27 +1599,6 @@ pub fn current_user() -> Option<String> {
 
 pub fn permissions(guild_id: &str, user_id: &str, channel_id: Option<&str>) -> Option<u64> {
     with(|state| state.permissions(guild_id, user_id, channel_id))
-}
-
-fn text(data: *const c_char, length: usize) -> String {
-    String::from_utf8_lossy(bytes(data, length)).into_owned()
-}
-
-fn none() -> AstralRustString {
-    AstralRustString {
-        bytes: core::ptr::null_mut(),
-        length: 0,
-    }
-}
-
-fn json_result(value: Option<Value>) -> AstralRustString {
-    value.map_or_else(none, |value| {
-        AstralRustString::new(value.to_string().into_bytes())
-    })
-}
-
-fn text_result(value: Option<String>) -> AstralRustString {
-    value.map_or_else(none, |value| AstralRustString::new(value.into_bytes()))
 }
 
 fn reaction_summary(reaction: &Value) -> Option<Value> {

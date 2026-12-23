@@ -123,7 +123,7 @@ pub(super) fn route_expression_tap(view: &AnyObject) {
 }
 
 pub(super) fn route_view(view: &AnyObject) {
-    crate::phoenix::message_menu::AstralTrackOverflowAction(view);
+    crate::phoenix::message_menu::astral_track_overflow_action(view);
     let identifier = identifier_of(view);
     let overview_row = astral_core::settings::navigator::is_overview_row(&identifier);
     let mut routed_guest_tap = false;

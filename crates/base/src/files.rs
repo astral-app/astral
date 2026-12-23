@@ -1,5 +1,4 @@
 use crate::os::{self, OsStrExt};
-use core::ffi::{CStr, c_char, c_int};
 use std::ffi::OsStr;
 use std::fs::{self, File, OpenOptions};
 use std::io::{ErrorKind, Write};
@@ -7,7 +6,7 @@ use std::os::fd::AsRawFd;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use crate::bridge::{AstralRustString, bytes, epoch_ms, give, path};
+use crate::bridge::epoch_ms;
 use crate::disk_full::note_write_failure;
 use crate::toml_json::without_nulls;
 
@@ -17,61 +16,10 @@ pub fn read_text(path: &Path) -> Option<Vec<u8>> {
     fs::read(path).ok()
 }
 
-fn error_text(code: i32) -> String {
-    let text = unsafe { libc::strerror(code) };
-
-    if text.is_null() {
-        return format!("error {code}");
-    }
-
-    unsafe { CStr::from_ptr(text) }
-        .to_string_lossy()
-        .into_owned()
-}
-
-pub fn unreadable_reason(path: &Path) -> String {
-    let metadata = match fs::metadata(path) {
-        Ok(metadata) => metadata,
-        Err(error) if error.kind() == ErrorKind::NotFound => {
-            return "the file is missing".to_owned();
-        }
-        Err(error) => return error_text(error.raw_os_error().unwrap_or(0)),
-    };
-
-    match File::open(path) {
-        Ok(_) => "it could not be read".to_owned(),
-        Err(error) => {
-            let code = error.raw_os_error().unwrap_or(0);
-            let reason = error_text(code);
-
-            if code == libc::EACCES {
-                format!("{reason} (owned by uid {})", os::owner_uid(&metadata))
-            } else {
-                reason
-            }
-        }
-    }
-}
-
 fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     let mut joined = path.as_os_str().to_owned();
     joined.push(suffix);
     PathBuf::from(joined)
-}
-
-pub fn move_aside_unreadable(path: &Path) -> bool {
-    let code = match File::open(path) {
-        Ok(_) => return false,
-        Err(error) => error.raw_os_error().unwrap_or(0),
-    };
-
-    if code != libc::EACCES && code != libc::EPERM {
-        return false;
-    }
-
-    let aside = with_suffix(path, ".unreadable");
-    let _ = fs::remove_file(&aside);
-    fs::rename(path, aside).is_ok()
 }
 
 fn staging_file(path: &Path) -> std::io::Result<(PathBuf, File)> {
@@ -178,20 +126,6 @@ pub fn is_contained_relative(relative: &[u8]) -> bool {
     relative
         .split(|byte| *byte == b'/')
         .all(|part| part != b".." && part != b".")
-}
-
-pub fn remove_tree(root: &[u8], relative: &[u8]) -> bool {
-    if root.is_empty() || !is_contained_relative(relative) {
-        return false;
-    }
-
-    let target = Path::new(OsStr::from_bytes(root)).join(OsStr::from_bytes(relative));
-
-    match fs::symlink_metadata(&target) {
-        Ok(metadata) if metadata.is_dir() => fs::remove_dir_all(&target).is_ok(),
-        Ok(_) => fs::remove_file(&target).is_ok(),
-        Err(_) => false,
-    }
 }
 
 pub fn file_size(path: &Path) -> u64 {

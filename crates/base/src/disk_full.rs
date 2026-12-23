@@ -1,10 +1,7 @@
 use crate::os::OsStrExt;
-use core::ffi::{c_char, c_int};
 use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
-
-use crate::bridge::{AstralRustString, path};
 
 static LATEST: Mutex<Option<(i64, Vec<u8>)>> = Mutex::new(None);
 static CHECKED_AT: AtomicI64 = AtomicI64::new(i64::MIN);

@@ -3,15 +3,14 @@ use core::ptr::{addr_of, addr_of_mut};
 
 include!(concat!(env!("OUT_DIR"), "/properties.rs"));
 
-#[unsafe(no_mangle)]
-pub static mut gAstralWireProperties: AstralWireProperties = FALLBACK;
+pub static mut WIRE_PROPERTIES: AstralWireProperties = FALLBACK;
 
 pub fn current() -> AstralWireProperties {
-    unsafe { addr_of!(gAstralWireProperties).read() }
+    unsafe { addr_of!(WIRE_PROPERTIES).read() }
 }
 
 fn replace(properties: AstralWireProperties) {
-    unsafe { addr_of_mut!(gAstralWireProperties).write(properties) };
+    unsafe { addr_of_mut!(WIRE_PROPERTIES).write(properties) };
     super::composer::set_event_kinds(properties.press, properties.change_text);
 }
 

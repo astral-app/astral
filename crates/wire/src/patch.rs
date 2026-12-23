@@ -19,8 +19,7 @@ use super::ids::parse_id;
 use super::out::{AstralWireBuffer, Out};
 use super::properties::{self, AstralWireProperties};
 
-pub type NodePatcher =
-    unsafe extern "C" fn(*const AstralPatchTarget, *mut AstralNodePatch) -> c_int;
+pub type NodePatcher = unsafe fn(*const AstralPatchTarget, *mut AstralNodePatch) -> c_int;
 
 const MAX_PREFIXES: usize = 128;
 const MAX_PREFIX_LENGTH: usize = 96;
@@ -242,8 +241,7 @@ fn with_state<T>(work: impl FnOnce(&mut State) -> T) -> Option<T> {
     Some(work(state.get_or_insert_with(State::default)))
 }
 
-#[unsafe(export_name = "wireMarkRefreshBusy")]
-pub extern "C" fn wire_mark_refresh_busy() {
+pub fn wire_mark_refresh_busy() {
     REFRESH_BUSY.store(true, Ordering::Relaxed);
 }
 
@@ -363,8 +361,7 @@ fn promote_seen(state: &mut State) -> bool {
     promoted
 }
 
-#[unsafe(export_name = "wirePatchingActive")]
-pub extern "C" fn wire_patching_active() -> c_int {
+pub fn wire_patching_active() -> c_int {
     let prefixes = with_state(|state| !state.prefixes.is_empty()).unwrap_or(false);
 
     c_int::from(PATCHER.get::<NodePatcher>().is_some() && prefixes)
@@ -381,8 +378,7 @@ pub fn message_of_identifier(identifier: &[u8]) -> u64 {
         .map_or(0, |colon| parse_id(&identifier[colon + 1..]))
 }
 
-#[unsafe(export_name = "wireMessageOfIdentifier")]
-pub unsafe extern "C" fn wire_message_of_identifier(identifier: *const c_char) -> u64 {
+pub unsafe fn wire_message_of_identifier(identifier: *const c_char) -> u64 {
     if identifier.is_null() {
         return 0;
     }
@@ -616,15 +612,6 @@ fn patch_identifier<'a>(bytes: &'a [u8], span: &Span) -> Option<(Vec<u8>, &'a [u
     }
 
     reversed_text_identifier(text?).map(|identifier| (identifier, kind))
-}
-
-fn copy_c(text: &[u8], out: *mut c_char, capacity: usize) {
-    let length = text.len().min(capacity - 1);
-
-    unsafe {
-        core::ptr::copy_nonoverlapping(text.as_ptr(), out.cast::<u8>(), length);
-        *out.add(length) = 0;
-    }
 }
 
 const PATH_SEPARATOR: u8 = 0x1e;
@@ -2114,8 +2101,7 @@ fn remember_early_nodes(bytes: *const u8, spans: &[Span]) {
     });
 }
 
-#[unsafe(export_name = "wirePatchNodes")]
-pub unsafe extern "C" fn wire_patch_nodes(
+pub unsafe fn wire_patch_nodes(
     bytes: *const u8,
     pointer: *const Span,
     count: usize,

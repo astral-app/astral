@@ -3,15 +3,10 @@ use astral_base::enums::ScrollAlign;
 use core::ffi::{CStr, c_char, c_int};
 use std::sync::Mutex;
 
+use super::composer::wire_composer_node;
+use super::message_menu::wire_row_of_message;
 use super::out::{AstralWireBuffer, Out};
 use super::properties;
-
-unsafe extern "C" {
-    #[link_name = "wireRowOfMessage"]
-    fn wire_row_of_message(message: u64, list: *mut i32, index: *mut i64) -> c_int;
-    #[link_name = "wireComposerNode"]
-    fn wire_composer_node() -> i32;
-}
 
 static PENDING: Mutex<Vec<u8>> = Mutex::new(Vec::new());
 
@@ -79,7 +74,7 @@ pub unsafe fn astral_wire_scroll_to_message(
 }
 
 pub fn astral_wire_focus_composer(focus: c_int) -> c_int {
-    let composer = unsafe { wire_composer_node() };
+    let composer = wire_composer_node();
 
     if focus != 0 && composer == 0 {
         return 0;

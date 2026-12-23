@@ -215,7 +215,7 @@ fn present(key: Retained<NSString>, install: Retained<AnyObject>, missing: &[Str
     crate::interface::file_picker::show_alert(TITLE, &missing_message(missing), Some(done));
 }
 
-pub fn AstralReportMissingAppExtensions() {
+pub fn astral_report_missing_app_extensions() {
     let missing = missing_extensions();
 
     if missing.is_empty() {

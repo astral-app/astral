@@ -1,4 +1,3 @@
-use core::ffi::{CStr, c_char, c_int};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub use astral_base::ids::{avatar_user, parse_id, prefixed};
@@ -56,8 +55,7 @@ pub fn remember_press(identifier: &str) {
     }
 }
 
-#[unsafe(export_name = "wireSetCurrentChannel")]
-pub extern "C" fn wire_set_current_channel(channel: u64) {
+pub fn wire_set_current_channel(channel: u64) {
     let previous = CURRENT_CHANNEL.swap(channel, Ordering::Relaxed);
 
     if previous != channel

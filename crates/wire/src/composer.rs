@@ -9,10 +9,8 @@ use super::format::{Span, batch_of, child, find_string, spans_of};
 use super::out::{AstralWireBuffer, Out};
 use super::properties;
 
-pub type SendTransform = unsafe extern "C" fn(u64, *const c_char, *mut c_char, usize) -> c_int;
-pub type ComposerChanged = unsafe extern "C" fn(u64, *const u8, usize);
-
-unsafe extern "C" {}
+pub type SendTransform = unsafe fn(u64, *const c_char, *mut c_char, usize) -> c_int;
+pub type ComposerChanged = unsafe fn(u64, *const u8, usize);
 
 const EVENT_HEADER: usize = 8;
 const MAX_TEXT: usize = 32768;
@@ -95,8 +93,7 @@ fn note_value(composer: &mut Composer, bytes: &[u8], span: &Span) {
     };
 }
 
-#[unsafe(export_name = "wireTrackComposer")]
-pub unsafe extern "C" fn wire_track_composer(bytes: *const u8, pointer: *const Span, count: usize) {
+pub unsafe fn wire_track_composer(bytes: *const u8, pointer: *const Span, count: usize) {
     let accessibility = properties::current().accessibility_id;
     let edited = with_composer(|composer| {
         let typed_before = composer.value.clone();
@@ -346,8 +343,7 @@ pub fn can_send_staged() -> bool {
     .unwrap_or(false)
 }
 
-#[unsafe(export_name = "wireComposerNode")]
-pub extern "C" fn wire_composer_node() -> i32 {
+pub fn wire_composer_node() -> i32 {
     with_composer(|composer| composer.input_node).unwrap_or(0)
 }
 

@@ -172,7 +172,7 @@ fn hook_key_commands(class: &AnyClass) -> bool {
     true
 }
 
-pub fn AstralInstallKeyCommands() {
+pub fn astral_install_key_commands() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         let Some(class) = AnyClass::get(APP_DELEGATE) else {

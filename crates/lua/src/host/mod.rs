@@ -673,7 +673,7 @@ fn plural_form<'a>(
     plural.or_else(|| strings.get(key)).map(String::as_str)
 }
 
-pub type PlatformCall = unsafe extern "C" fn(
+pub type PlatformCall = unsafe fn(
     method: *const c_char,
     method_length: usize,
     arguments: *const c_char,
@@ -1458,7 +1458,7 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
 
 fn sync_prefixes(
     collect: impl Fn(&Plugin) -> Vec<String>,
-    apply: unsafe extern "C" fn(*const *const c_char, usize),
+    apply: unsafe fn(*const *const c_char, usize),
 ) {
     sync_prefixes_with(collect, Vec::new(), apply);
 }
@@ -1466,7 +1466,7 @@ fn sync_prefixes(
 fn sync_prefixes_with(
     collect: impl Fn(&Plugin) -> Vec<String>,
     mut prefixes: Vec<String>,
-    apply: unsafe extern "C" fn(*const *const c_char, usize),
+    apply: unsafe fn(*const *const c_char, usize),
 ) {
     for plugin in plugins() {
         let plugin = unsafe { &*plugin };

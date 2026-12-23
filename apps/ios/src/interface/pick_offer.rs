@@ -230,7 +230,7 @@ fn write_offer(data: &NSData, name: &str) -> Option<PathBuf> {
     Some(file)
 }
 
-pub fn AstralOfferPick(data: &NSData, name: &NSString) -> Bool {
+pub fn astral_offer_pick(data: &NSData, name: &NSString) -> Bool {
     let Some(file) = write_offer(data, &name.to_string()) else {
         return Bool::NO;
     };

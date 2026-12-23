@@ -15,7 +15,7 @@ use super::format::{
 use super::out::{AstralWireBuffer, Out};
 use super::properties;
 
-pub type EmojiResolver = unsafe extern "C" fn(*const c_char, *mut c_char, usize) -> c_int;
+pub type EmojiResolver = unsafe fn(*const c_char, *mut c_char, usize) -> c_int;
 
 const MAX_URL: usize = 512;
 const MAX_CODEPOINTS: usize = 128;
@@ -305,8 +305,7 @@ fn copy_node(bytes: &[u8], span: &Span, out: &mut Out) -> bool {
     !cursor.failed() && replaced
 }
 
-#[unsafe(export_name = "wireEmojiBatch")]
-pub unsafe extern "C" fn wire_emoji_batch(
+pub unsafe fn wire_emoji_batch(
     bytes: *const u8,
     length: usize,
     spans: *mut Span,
@@ -469,8 +468,7 @@ fn put_reaction_image(out: &mut Out, text: i32, glyph: &[u8], url: &[u8], size: 
     out.prop_number(properties.size, size);
 }
 
-#[unsafe(export_name = "wireReactionEmoji")]
-pub unsafe extern "C" fn wire_reaction_emoji(
+pub unsafe fn wire_reaction_emoji(
     bytes: *const u8,
     pointer: *const Span,
     count: usize,

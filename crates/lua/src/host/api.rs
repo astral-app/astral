@@ -1945,7 +1945,6 @@ fn code_highlight(lua: &mut Lua) -> Outcome {
 
 macro_rules! lua_function {
     ($name:ident, $body:ident) => {
-        #[unsafe(no_mangle)]
         pub unsafe extern "C" fn $name(state: *mut LuaState) -> c_int {
             unsafe { guarded(state, $body) }
         }

@@ -175,7 +175,7 @@ impl Arguments<'_> {
     }
 }
 
-fn marketplace_text(produce: extern "C" fn() -> AstralRustString) -> Value {
+fn marketplace_text(produce: fn() -> AstralRustString) -> Value {
     json!(super::ffi::take(produce()))
 }
 
@@ -441,7 +441,7 @@ fn dispatch(current: &App, method: Method, arguments: &Arguments, reply: Option<
     }
 }
 
-unsafe extern "C" fn pages_host_call(
+unsafe fn pages_host_call(
     method: *const c_char,
     method_length: usize,
     arguments: *const c_char,
@@ -471,7 +471,7 @@ unsafe extern "C" fn pages_host_call(
     AstralRustString::new(host::json_text(&result).into_bytes())
 }
 
-unsafe extern "C" fn deliver_navigator(bytes: *const u8, length: usize) {
+unsafe fn deliver_navigator(bytes: *const u8, length: usize) {
     if bytes.is_null() || length == 0 {
         return;
     }
@@ -479,7 +479,7 @@ unsafe extern "C" fn deliver_navigator(bytes: *const u8, length: usize) {
     host::deliver(unsafe { core::slice::from_raw_parts(bytes, length) });
 }
 
-unsafe extern "C" fn with_wire(work: Work, context: *mut c_void) {
+unsafe fn with_wire(work: Work, context: *mut c_void) {
     let _held = wire();
     unsafe { work(context) };
 }

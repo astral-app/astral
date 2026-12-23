@@ -96,7 +96,7 @@ unsafe extern "C-unwind" fn font_with_name_size(
     unsafe { original(font_class, selector, name, size) }
 }
 
-pub fn AstralInstallFontPacks() {
+pub fn astral_install_font_packs() {
     let Some(font) = AnyClass::get(c"UIFont") else {
         return;
     };

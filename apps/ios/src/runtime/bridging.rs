@@ -10,10 +10,6 @@ pub fn returned<T: objc2::Message>(value: Option<Retained<T>>) -> *mut T {
     value.map_or(core::ptr::null_mut(), Retained::autorelease_return)
 }
 
-pub fn non_empty(value: &str) -> Option<Retained<NSString>> {
-    (!value.is_empty()).then(|| NSString::from_str(value))
-}
-
 pub fn json_object(json: &str) -> Option<Retained<AnyObject>> {
     if json.is_empty() {
         return None;

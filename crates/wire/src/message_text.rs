@@ -9,14 +9,13 @@ use super::out::{AstralWireBuffer, Out};
 use super::properties;
 use super::tween::wire_tween_fade;
 
-pub type TextProvider = unsafe extern "C" fn(u64, *mut c_char, usize, *mut c_char, usize) -> c_int;
+pub type TextProvider = unsafe fn(u64, *mut c_char, usize, *mut c_char, usize) -> c_int;
 
-pub type SpanTransformer =
-    unsafe extern "C" fn(u64, *const u8, usize, *mut *mut u8, *mut usize) -> c_int;
+pub type SpanTransformer = unsafe fn(u64, *const u8, usize, *mut *mut u8, *mut usize) -> c_int;
+
+use super::patch::wire_mark_refresh_busy;
 
 unsafe extern "C" {
-    #[link_name = "wireMarkRefreshBusy"]
-    fn wire_mark_refresh_busy();
     fn free(pointer: *mut core::ffi::c_void);
 }
 
@@ -258,7 +257,7 @@ fn transformed_spans(text: &mut TrackedText, message: u64) -> Option<Vec<u8>> {
 
     match (outcome, produced) {
         (outcome, _) if outcome < 0 => {
-            unsafe { wire_mark_refresh_busy() };
+            wire_mark_refresh_busy();
             text.transformed
                 .as_ref()
                 .filter(|cached| cached.source == source)
@@ -391,8 +390,7 @@ pub fn reapply_message_texts(out: &mut Out, messages: &[u64]) -> bool {
     .unwrap_or(false)
 }
 
-#[unsafe(export_name = "wireApplyMessageText")]
-pub unsafe extern "C" fn wire_apply_message_text(out: *mut Out, message: u64) {
+pub unsafe fn wire_apply_message_text(out: *mut Out, message: u64) {
     let Some(out) = (unsafe { out.as_mut() }) else {
         return;
     };
@@ -481,8 +479,7 @@ fn rehome_recycled(
     any
 }
 
-#[unsafe(export_name = "wireMessageTexts")]
-pub unsafe extern "C" fn wire_message_texts(
+pub unsafe fn wire_message_texts(
     bytes: *const u8,
     pointer: *const Span,
     count: usize,

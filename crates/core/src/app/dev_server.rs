@@ -1,4 +1,3 @@
-use core::ffi::c_char;
 use std::collections::{BTreeMap, VecDeque};
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
@@ -11,7 +10,6 @@ use serde_json::{Value, json};
 
 use crate::settings::pages::HostCall;
 use crate::settings::store::{AstralSettingsHandle, store};
-use crate::support::bridge::{AstralRustString, text};
 use crate::support::host_callback::AstralCallback;
 
 const PAIRING_CODE_LENGTH: usize = 8;

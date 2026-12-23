@@ -211,7 +211,7 @@ fn export_session(path: &Path) {
     let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(OWNER_ONLY));
 }
 
-pub fn AstralSyncVirtualSession(state_directory: &NSString) {
+pub fn astral_sync_virtual_session(state_directory: &NSString) {
     if !is_virtual_device() {
         return;
     }

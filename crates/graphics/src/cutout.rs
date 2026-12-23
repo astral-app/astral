@@ -25,24 +25,6 @@ pub enum Kind {
     Hole,
 }
 
-impl Kind {
-    const fn code(self) -> c_int {
-        match self {
-            Kind::Island => KIND_ISLAND,
-            Kind::Notch => KIND_NOTCH,
-            Kind::Hole => KIND_HOLE,
-        }
-    }
-
-    const fn from_code(code: c_int) -> Kind {
-        match code {
-            KIND_NOTCH => Kind::Notch,
-            KIND_HOLE => Kind::Hole,
-            _ => Kind::Island,
-        }
-    }
-}
-
 pub fn kind(frame: AstralCutoutFrame) -> Option<Kind> {
     if frame.width <= 0.0 || frame.height <= 0.0 {
         return None;

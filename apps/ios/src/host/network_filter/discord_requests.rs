@@ -187,7 +187,7 @@ fn send_discord_request(identifier: u64, method: &str, path: &str, body: &str) {
     start_task(&request, &completion);
 }
 
-pub fn AstralSendDiscordRequest(
+pub fn astral_send_discord_request(
     identifier: u64,
     method: &NSString,
     path: &NSString,

@@ -33,7 +33,7 @@ pub struct AstralCodeBlockContext {
 }
 
 pub type CodeBlockDecorator =
-    unsafe extern "C" fn(*const AstralCodeBlockContext, *mut AstralRustString) -> c_int;
+    unsafe fn(*const AstralCodeBlockContext, *mut AstralRustString) -> c_int;
 
 #[derive(Default)]
 struct Block {
@@ -310,8 +310,7 @@ fn forget(state: &mut State, node: i32) {
     state.parents.remove(&node);
 }
 
-#[unsafe(export_name = "wireCodeBlocks")]
-pub unsafe extern "C" fn wire_code_blocks(
+pub unsafe fn wire_code_blocks(
     bytes: *const u8,
     pointer: *const Span,
     count: usize,

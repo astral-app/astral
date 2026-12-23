@@ -8,8 +8,8 @@ use super::tag::Tag;
 
 const CALL_KIND: u8 = 1;
 
-pub type Invoker = unsafe extern "C" fn(*const u8, usize) -> c_int;
-pub type AnsweringInvoker = unsafe extern "C" fn(*const u8, usize, u64) -> c_int;
+pub type Invoker = unsafe fn(*const u8, usize) -> c_int;
+pub type AnsweringInvoker = unsafe fn(*const u8, usize, u64) -> c_int;
 pub type Answered = Box<dyn FnOnce(serde_json::Value) + Send>;
 
 const MAX_PENDING_ANSWERS: usize = 256;

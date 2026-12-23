@@ -13,8 +13,6 @@ const MAX_SEGMENTS: usize = 16;
 const MAX_TARGETS: usize = 24;
 const MAX_STRING_SECTIONS: usize = 8;
 const MAX_DATA_SECTIONS: usize = 32;
-const POINTER_SLOTS: usize = 16;
-
 const PROPERTY_ANCHOR: [u8; 16] = [
     b't', b'e', b'x', b't', b'T', b'r', b'a', b'n', b's', b'f', b'o', b'r', b'm', 0, 0, 0xED,
 ];
@@ -460,35 +458,6 @@ fn callers(image: &Image, callee: u64) -> Vec<u64> {
     }
 
     functions
-}
-
-fn pointer_to(image: &Image, offset: u64) -> Vec<u64> {
-    if offset == 0 {
-        return Vec::new();
-    }
-
-    let target = (image.text_base.wrapping_add(offset) as i64).wrapping_add(image.slide) as u64;
-    let needle = target.to_le_bytes();
-    let mut found = Vec::new();
-
-    for section in &image.data {
-        let Some(bytes) = image.bytes(section.addr, section.size) else {
-            continue;
-        };
-
-        for (index, window) in bytes.as_chunks::<8>().0.iter().enumerate() {
-            if *window == needle {
-                let slot = section.addr + (index as u64) * 8;
-                found.push((slot as i64).wrapping_add(image.slide) as u64);
-
-                if found.len() >= POINTER_SLOTS {
-                    return found;
-                }
-            }
-        }
-    }
-
-    found
 }
 
 fn decode_address_reference(words: &[[u8; 4]], index: usize, word: u32, text: u64) -> Option<u64> {
@@ -1034,8 +1003,6 @@ pub const VIA_STRING_XREF: &str = "string xref";
 pub const VIA_CALLER_CHAIN: &str = "caller chain";
 pub const VIA_BYTE_PATTERN: &str = "byte pattern";
 pub const VIA_DATA_SHAPE: &str = "data shape";
-pub const VIA_VEC_STRIDE: &str = "vec stride";
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Located {
     pub offset: u64,
@@ -1087,32 +1054,6 @@ pub fn hook_points(view: &AstralImageView) -> (u64, u64) {
     let (ops_arrived, host_call) = located_hook_points(view);
 
     (ops_arrived.offset, host_call.offset)
-}
-
-pub fn function_words(view: &AstralImageView, offset: u64, count: usize) -> Vec<u32> {
-    let Some(image) = parse(view) else {
-        return Vec::new();
-    };
-
-    let Some(words) = image.text_words() else {
-        return Vec::new();
-    };
-
-    let address = image.text_base.wrapping_add(offset);
-
-    let Some(first) = address
-        .checked_sub(image.text.addr)
-        .and_then(|delta| usize::try_from(delta / 4).ok())
-    else {
-        return Vec::new();
-    };
-
-    words
-        .iter()
-        .skip(first)
-        .take(count)
-        .map(|word| u32::from_le_bytes(*word))
-        .collect()
 }
 
 const VTABLE_TRAMPOLINE: [u32; 3] = [0xf940_0804, 0xf940_0000, 0xd61f_0080];
@@ -1932,12 +1873,9 @@ pub fn debug_struct(view: &AstralImageView, name: &str) -> Option<Vec<(String, u
     )
 }
 
-const STRIDE_HOPS: usize = 3;
 const VEC_HEAD_WORDS: usize = 64;
-const MAX_WALKER_WORDS: usize = 4096;
 const VEC_POINTER_OFFSET: i64 = 8;
 const VEC_LENGTH_OFFSET: i64 = 16;
-const DEBUG_VTABLE_FORMAT_SLOT: u64 = 24;
 const LOAD_OPCODE_MASK: u32 = 0xffc0_0000;
 const LOAD_X_UNSIGNED_OFFSET: u32 = 0xf940_0000;
 const LOAD_PAIR_X_SIGNED_OFFSET: u32 = 0xa940_0000;
@@ -1950,26 +1888,6 @@ const ARGUMENT_REGISTERS: u32 = 8;
 pub struct VecWalker {
     pub function: u64,
     pub stride: u64,
-}
-
-fn function_body<'a>(image: &Image<'a>, offset: u64) -> &'a [[u8; 4]] {
-    let Some(words) = image.text_words() else {
-        return &[];
-    };
-    let start = image.text_base.wrapping_add(offset);
-    let starts = image.decoded_starts.get_or_init(|| image.decode_starts());
-    let end = starts
-        .get(starts.partition_point(|known| *known <= start))
-        .copied()
-        .unwrap_or(image.text.addr + image.text.size);
-    let first = start.saturating_sub(image.text.addr) / 4;
-    let last = end.saturating_sub(image.text.addr) / 4;
-    let first = usize::try_from(first).unwrap_or(usize::MAX);
-    let last = usize::try_from(last)
-        .unwrap_or(usize::MAX)
-        .min(first.saturating_add(MAX_WALKER_WORDS));
-
-    words.get(first..last.min(words.len())).unwrap_or(&[])
 }
 
 fn loads_from_argument(word: u32) -> Vec<(u32, i64)> {
@@ -2010,12 +1928,6 @@ fn step_of(word: u32) -> Option<u64> {
     None
 }
 
-fn walker_stride(body: &[[u8; 4]]) -> Option<u64> {
-    let words: Vec<u32> = body.iter().map(|word| u32::from_le_bytes(*word)).collect();
-
-    vec_stride(&words)
-}
-
 pub fn vec_stride(words: &[u32]) -> Option<u64> {
     let head: Vec<(u32, i64)> = words
         .iter()
@@ -2043,82 +1955,4 @@ pub fn vec_stride(words: &[u32]) -> Option<u64> {
         [stride] => Some(*stride),
         _ => None,
     }
-}
-
-fn referencing_functions(image: &Image, target: u64) -> Vec<u64> {
-    let mut functions: Vec<u64> = references_to(image, &[target])
-        .into_iter()
-        .map(|pc| image.function_start(pc))
-        .filter(|start| *start != 0)
-        .map(|start| start - image.text_base)
-        .collect();
-    functions.sort_unstable();
-    functions.dedup();
-
-    functions
-}
-
-fn users_of(image: &Image, function: u64) -> Vec<u64> {
-    let mut users = callers(image, function);
-
-    for slot in pointer_to(image, function) {
-        let slot = (slot as i64).wrapping_sub(image.slide) as u64;
-        users.extend(referencing_functions(image, slot));
-        users.extend(referencing_functions(
-            image,
-            slot.wrapping_sub(DEBUG_VTABLE_FORMAT_SLOT),
-        ));
-    }
-
-    users.sort_unstable();
-    users.dedup();
-
-    users
-}
-
-fn vec_walkers_of(image: &Image, seeds: Vec<u64>) -> Vec<VecWalker> {
-    let mut seen: std::collections::BTreeSet<u64> = seeds.iter().copied().collect();
-    let mut level = seeds;
-
-    for _ in 0..STRIDE_HOPS {
-        level = level
-            .iter()
-            .flat_map(|function| users_of(image, *function))
-            .filter(|caller| seen.insert(*caller))
-            .collect();
-
-        let found: Vec<VecWalker> = level
-            .iter()
-            .filter_map(|function| {
-                walker_stride(function_body(image, *function)).map(|stride| VecWalker {
-                    function: *function,
-                    stride,
-                })
-            })
-            .collect();
-
-        if !found.is_empty() {
-            return found;
-        }
-    }
-
-    Vec::new()
-}
-
-pub fn vec_walkers(view: &AstralImageView, element: u64) -> Vec<VecWalker> {
-    parse(view).map_or_else(Vec::new, |image| vec_walkers_of(&image, vec![element]))
-}
-
-pub fn debug_struct_stride(view: &AstralImageView, name: &str) -> Option<u64> {
-    let image = parse(view)?;
-    let (formatter, fields) = debug_formatter(&image, name)?;
-    let widest = fields
-        .iter()
-        .map(|(_, offset)| *offset)
-        .max()
-        .unwrap_or_default();
-    let walkers = vec_walkers_of(&image, vec![formatter]);
-    let first = walkers.first()?.stride;
-
-    (first > widest && walkers.iter().all(|walker| walker.stride == first)).then_some(first)
 }

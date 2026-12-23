@@ -180,8 +180,7 @@ fn disabled_properties() -> Vec<u16> {
         .collect()
 }
 
-#[unsafe(export_name = "wireMotion")]
-pub unsafe extern "C" fn wire_motion(
+pub unsafe fn wire_motion(
     bytes: *const u8,
     pointer: *const Span,
     count: usize,

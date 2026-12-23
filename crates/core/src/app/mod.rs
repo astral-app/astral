@@ -192,7 +192,7 @@ fn install_category() {
     strings.push(title);
 }
 
-unsafe extern "C" fn open_link(url: *const u8, length: usize) -> core::ffi::c_int {
+unsafe fn open_link(url: *const u8, length: usize) -> core::ffi::c_int {
     if url.is_null() || length == 0 {
         return 0;
     }
@@ -203,7 +203,7 @@ unsafe extern "C" fn open_link(url: *const u8, length: usize) -> core::ffi::c_in
     core::ffi::c_int::from(crate::lua::host::events::open_link(&url))
 }
 
-unsafe extern "C" fn silence_discord_sound(name: *const u8, length: usize) -> core::ffi::c_int {
+unsafe fn silence_discord_sound(name: *const u8, length: usize) -> core::ffi::c_int {
     if name.is_null() || length == 0 {
         return 0;
     }
@@ -214,7 +214,7 @@ unsafe extern "C" fn silence_discord_sound(name: *const u8, length: usize) -> co
     core::ffi::c_int::from(discord_sound_silenced(&name))
 }
 
-unsafe extern "C" fn prefetch_authors(users: *const u64, count: usize) {
+unsafe fn prefetch_authors(users: *const u64, count: usize) {
     if users.is_null() || count == 0 {
         return;
     }
@@ -248,7 +248,7 @@ fn predecorate_ahead(channel: u64, anchor: u64, older: bool, count: u32) {
     crate::lua::host::nodes::predecorate(channel, &rows);
 }
 
-unsafe extern "C" fn messages_ahead(channel: u64, anchor: u64, older: bool, count: u32) {
+unsafe fn messages_ahead(channel: u64, anchor: u64, older: bool, count: u32) {
     use crate::lua::host::events;
 
     crate::support::executor::spawn(move || predecorate_ahead(channel, anchor, older, count));
@@ -288,7 +288,7 @@ fn sheet_changed(change: crate::wire::sheets::SheetChange) {
     });
 }
 
-unsafe extern "C" fn composer_changed(channel: u64, text: *const u8, length: usize) {
+unsafe fn composer_changed(channel: u64, text: *const u8, length: usize) {
     use crate::lua::host::events;
 
     if text.is_null() || !events::subscribed(Event::ComposerChange) {
@@ -340,7 +340,7 @@ pub fn prepare_wire_tracking() {
     crate::wire::decorate::set_tracking(true);
 }
 
-unsafe extern "C" fn resolve_emoji(
+unsafe fn resolve_emoji(
     codepoints: *const c_char,
     url: *mut c_char,
     capacity: usize,
@@ -581,7 +581,7 @@ fn log_start(version: &str, resolved: usize, plugins: usize) {
     ));
 }
 
-fn guard_file(update: unsafe extern "C" fn(*const c_char, usize) -> core::ffi::c_int) {
+fn guard_file(update: unsafe fn(*const c_char, usize) -> core::ffi::c_int) {
     if let Some(current) = app() {
         let (directory, length) = raw(&current.state);
         unsafe { update(directory, length) };
@@ -1329,10 +1329,6 @@ pub fn process_gateway_message(message: &str) -> Option<String> {
     crate::lua::host::events::process_gateway_message(message.as_bytes())
 }
 
-pub fn is_telemetry(host_name: &str, path: &str) -> bool {
-    crate::network::policy::is_telemetry_request(host_name, path)
-}
-
 pub fn is_current_user(host_name: &str, path: &str) -> bool {
     crate::network::policy::is_current_user_request(host_name, path)
 }
@@ -1494,14 +1490,6 @@ pub fn refresh_settings() {
 
 pub fn restart_softly() -> usize {
     app().map_or(0, soft_restart)
-}
-
-pub fn page_category() -> String {
-    host::json_text(&crate::settings::pages::category())
-}
-
-pub fn page_model(route: &str) -> String {
-    serde_json::to_string(&crate::settings::pages::model(route)).unwrap_or_default()
 }
 
 pub fn page_action(route: &str, key: &str) -> Option<String> {

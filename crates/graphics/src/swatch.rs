@@ -1,8 +1,5 @@
-use core::ffi::{c_char, c_int};
 use std::collections::HashMap;
 use std::sync::Mutex;
-
-use astral_base::bridge::{AstralRustString, bytes};
 
 const OPAQUE_ALPHA: u32 = 0xFF;
 

@@ -243,7 +243,7 @@ fn install_host_vtable(image: *const c_void) {
     log("phoenix: host callbacks reference not found; astral cannot send host calls");
 }
 
-unsafe extern "C" fn invoke_host_call(frame: *const u8, length: usize) -> c_int {
+unsafe fn invoke_host_call(frame: *const u8, length: usize) -> c_int {
     let callbacks = HOST_CALLBACKS.load(Ordering::Acquire);
 
     if host_vtable_original().is_none() || callbacks.is_null() || frame.is_null() || length == 0 {
@@ -262,11 +262,7 @@ unsafe extern "C" fn invoke_host_call(frame: *const u8, length: usize) -> c_int 
     1
 }
 
-unsafe extern "C" fn invoke_answered_host_call(
-    frame: *const u8,
-    length: usize,
-    token: u64,
-) -> c_int {
+unsafe fn invoke_answered_host_call(frame: *const u8, length: usize, token: u64) -> c_int {
     let callbacks = HOST_CALLBACKS.load(Ordering::Acquire);
 
     if host_vtable_original().is_none() || callbacks.is_null() || frame.is_null() || length == 0 {

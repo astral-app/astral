@@ -56,7 +56,7 @@ pub fn is_virtual_device() -> bool {
     read == 0 && present == 1
 }
 
-pub fn AstralDeviceModel() -> *mut NSString {
+pub fn astral_device_model() -> *mut NSString {
     let suffix = if is_virtual_device() { " virtual" } else { "" };
     let model = format!(
         "{} {}{suffix}",
@@ -119,7 +119,7 @@ fn inherits_from(class: &AnyClass, ancestor: &AnyClass) -> bool {
     false
 }
 
-pub fn AstralFixVirtualCamera() {
+pub fn astral_fix_virtual_camera() {
     if !is_virtual_device() {
         return;
     }

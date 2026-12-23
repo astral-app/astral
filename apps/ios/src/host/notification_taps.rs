@@ -174,7 +174,7 @@ fn notification_center() -> Retained<AnyObject> {
     unsafe { msg_send![class!(UNUserNotificationCenter), currentNotificationCenter] }
 }
 
-pub fn AstralRouteNotificationTaps() {
+pub fn astral_route_notification_taps() {
     DispatchQueue::main().exec_async(|| {
         let delegate: Option<Retained<AnyObject>> =
             unsafe { msg_send![&*notification_center(), delegate] };
@@ -230,7 +230,7 @@ fn knows(existing: &AnyObject, category: &NSString) -> bool {
     })
 }
 
-pub fn AstralWithReplyCategory(
+pub fn astral_with_reply_category(
     reply: &NSDictionary<NSString, AnyObject>,
     ready: &DynBlock<dyn Fn(NonNull<NSString>)>,
 ) {

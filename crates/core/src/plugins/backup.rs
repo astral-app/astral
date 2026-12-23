@@ -307,6 +307,7 @@ pub unsafe fn astral_backup_export(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 pub unsafe fn astral_backup_import(
     settings: *const AstralSettingsHandle,
     contents: *const c_char,
