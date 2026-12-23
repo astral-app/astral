@@ -1509,7 +1509,7 @@ function astral.ui.animate(node, properties, spring, from) end
 ---@field momentum? number how far a flick carries, 0 to 1; default 0.2
 ---@field spring? {mass?: number, stiffness?: number, damping?: number}
 
----Lets a finger drag a node and springs it to the nearest of `points` on release, on Phoenix's own animation thread. The drag stays inside the box around the points. Pass nil to stop. Returns false and the reason when Phoenix runs its own animation on that node or has sent no animated view yet. Needs `ui.patch`; experimental, API 0.16.0.
+---Lets a finger drag a node and springs it to the nearest of `points` on release, on Phoenix's own animation thread. The drag stays inside the box around the points. Pass nil to stop and spring it back. Returns false and the reason when Phoenix runs its own animation on that node or has sent no animated view yet. Needs `ui.patch`; experimental, API 0.16.0.
 ---@param node astral.Node|integer
 ---@param options? astral.DragOptions
 ---@return boolean dragging

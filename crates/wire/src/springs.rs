@@ -410,6 +410,21 @@ impl State {
         Ok(())
     }
 
+    fn stop_drag(&mut self, node: i32) {
+        self.drags.push((node, None));
+
+        let Some(bound) = self.bound.get_mut(&node) else {
+            return;
+        };
+
+        for binding in &mut bound.channels {
+            if matches!(binding.channel, Channel::TranslateX | Channel::TranslateY) {
+                binding.level = Level::Number(0.0);
+                binding.spring(Spring::PHOENIX, &mut self.commands);
+            }
+        }
+    }
+
     fn pending(&self) -> bool {
         !self.programs.is_empty() || !self.drags.is_empty() || !self.commands.is_empty()
     }
@@ -444,7 +459,7 @@ pub fn drag(node: i32, drag: &Drag) -> Result<(), Refusal> {
 }
 
 pub fn stop_drag(node: i32) {
-    with_state(|state| state.drags.push((node, None)));
+    with_state(|state| state.stop_drag(node));
 }
 
 pub fn pending() -> bool {
