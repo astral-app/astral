@@ -5,6 +5,7 @@ import { Button } from '~/ui';
 import {
 	type ModelAvailability,
 	type OfflineSession,
+	ADDON_HELP,
 	offlineAvailability,
 	offlinePrompt,
 	startOfflineSession,
@@ -44,7 +45,11 @@ export function AskPanel(props: { session: Session }) {
 	});
 
 	async function ensureModel(signal: AbortSignal): Promise<OfflineSession> {
-		model ??= await startOfflineSession((fraction) => setLoaded(fraction), signal);
+		model ??= await startOfflineSession({
+			system: ADDON_HELP,
+			progress: (fraction) => setLoaded(fraction),
+			signal,
+		});
 		setState('available');
 		setLoaded(undefined);
 

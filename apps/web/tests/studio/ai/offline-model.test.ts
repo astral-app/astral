@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 
-import { offlineAvailability, offlinePrompt, startOfflineSession } from '~/studio/ai/offline-model';
+import {
+	ADDON_HELP,
+	offlineAvailability,
+	offlinePrompt,
+	startOfflineSession,
+} from '~/studio/ai/offline-model';
 
 const globals = globalThis as { LanguageModel?: unknown };
 
@@ -37,7 +42,10 @@ describe('offline assistant', () => {
 		const progress: number[] = [];
 
 		expect(await offlineAvailability()).toBe('downloadable');
-		await startOfflineSession((loaded) => progress.push(loaded));
+		await startOfflineSession({
+			system: ADDON_HELP,
+			progress: (loaded) => progress.push(loaded),
+		});
 
 		expect(progress).toEqual([0.5]);
 		expect(JSON.stringify(created)).toContain('astral');
