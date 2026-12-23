@@ -1066,7 +1066,8 @@ fn plugin_api_compatibility(work: &Path) {
                 "network",
                 "events.gateway",
                 "ai",
-                "intents"
+                "intents",
+                "sensors.motion"
             ]
         )
     );
@@ -1230,6 +1231,7 @@ fn plugin_api_compatibility(work: &Path) {
         ),
         "truefalse"
     );
+    motion_reaches_plugins_at_their_own_rate();
     assert_eq!(
         eval(
             "astral.api-supported",
@@ -3459,6 +3461,56 @@ fn wait_for(what: &str, ready: impl Fn() -> bool) {
         assert!(std::time::Instant::now() < deadline, "waited for {what}");
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
+}
+
+fn motion_reaches_plugins_at_their_own_rate() {
+    const READINGS: u32 = 60;
+    const GAP_MS: f64 = 1000.0 / 60.0;
+
+    let rates = support::recorder::<i64>();
+    let record = rates.clone();
+    on("setMotion", move |arguments| {
+        push(&record, arguments[0].as_i64().expect("a rate"));
+        json!(true)
+    });
+    assert_eq!(
+        eval(
+            "astral.api-supported",
+            "slow, fast = 0, 0 upright = nil slow_token = astral.motion.start(fn() slow = slow + 1 end, { rate = 10 }) fast_token = astral.motion.start(fn(sample) fast = fast + 1 upright = sample.pitch end, { rate = 60 }) return tostring(pcall(astral.motion.start, fn() end, { rate = 61 }))"
+        ),
+        "false"
+    );
+    assert_eq!(support::recorded(&rates), [10, 60]);
+
+    for index in 0..READINGS {
+        astral_core::app::motion_sample(lua_host::motion::Sample {
+            at_ms: 1000.0 + f64::from(index) * GAP_MS,
+            gravity: [0.0, -1.0, 0.0],
+            ..Default::default()
+        });
+        let wanted = (index + 1).to_string();
+        wait_for("a reading", || {
+            eval("astral.api-supported", "return tostring(fast)") == wanted
+        });
+    }
+
+    assert_eq!(
+        eval(
+            "astral.api-supported",
+            "return string.format('%d %.2f', slow, upright)"
+        ),
+        "10 1.57"
+    );
+    astral_core::app::emit_event("app.background");
+    astral_core::app::emit_event("app.foreground");
+    assert_eq!(
+        eval(
+            "astral.api-supported",
+            "return tostring(astral.motion.stop(fast_token)) .. tostring(astral.motion.stop(slow_token)) .. tostring(astral.motion.stop(slow_token))"
+        ),
+        "truetruefalse"
+    );
+    assert_eq!(support::recorded(&rates), [10, 60, 0, 60, 10, 0]);
 }
 
 fn shortcuts_open_the_search() {

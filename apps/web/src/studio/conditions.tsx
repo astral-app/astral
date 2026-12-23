@@ -3,6 +3,16 @@ import { SHAPES } from './phone-size';
 import { For, Show, createMemo, createSignal } from 'solid-js';
 import { NETWORK_PROFILES } from './engine/network-profiles';
 import { SweepDialog } from './sim/sweep-dialog';
+import {
+	STEEPEST_PITCH,
+	STEEPEST_ROLL,
+	UPRIGHT,
+	motionRate,
+	setTilt,
+	shake,
+	tilt,
+	turn,
+} from './sim/tilt';
 import { TEXT_SIZES, setTextScale, textScale } from './sim/text-scale';
 import { COLOUR_VISIONS, colourVision, setColourVision } from './sim/colour-vision';
 
@@ -344,6 +354,50 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 						</For>
 					</select>
 				</label>
+				<Show when={motionRate() > 0}>
+					<label class='conditions-row'>
+						Tilt back and forth
+						<input
+							type='range'
+							min={-STEEPEST_PITCH}
+							max={STEEPEST_PITCH}
+							value={tilt().pitch}
+							onInput={(event) =>
+								turn({ pitch: event.currentTarget.valueAsNumber })
+							}
+						/>
+					</label>
+					<label class='conditions-row'>
+						Tilt left and right
+						<input
+							type='range'
+							min={-STEEPEST_ROLL}
+							max={STEEPEST_ROLL}
+							value={tilt().roll}
+							onInput={(event) =>
+								turn({ roll: event.currentTarget.valueAsNumber })
+							}
+						/>
+					</label>
+					<div class='conditions-events'>
+						<button
+							type='button'
+							data-variant='secondary'
+							data-size='sm'
+							onClick={shake}
+						>
+							Shake
+						</button>
+						<button
+							type='button'
+							data-variant='secondary'
+							data-size='sm'
+							onClick={() => setTilt(UPRIGHT)}
+						>
+							Hold upright
+						</button>
+					</div>
+				</Show>
 				<label class='conditions-row'>
 					Network
 					<select

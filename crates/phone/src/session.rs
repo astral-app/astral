@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use astral_core::app::state::Platform;
 use astral_core::app::{self, CompletedRequest, Launch, guest_event};
+use astral_core::lua::host::motion::Sample;
 use astral_core::lua::host::older;
 use astral_core::plugins::package::ApiVersion;
 use astral_core::wire::events::event_text;
@@ -444,6 +445,10 @@ fn owned(value: &Value) -> Option<String> {
     value.as_str().map(str::to_owned)
 }
 
+fn axes(value: &Value) -> [f64; 3] {
+    ["x", "y", "z"].map(|axis| value[axis].as_f64().unwrap_or_default())
+}
+
 fn complete(answer: &Value) {
     let request = answer["request"].as_u64().unwrap_or_default();
 
@@ -488,6 +493,12 @@ fn complete(answer: &Value) {
             owned(&answer["message"]).unwrap_or_default(),
             owned(&answer["text"]).unwrap_or_default(),
         ),
+        "motion" => app::motion_sample(Sample {
+            at_ms: answer["at"].as_f64().unwrap_or_default(),
+            gravity: axes(&answer["gravity"]),
+            acceleration: axes(&answer["acceleration"]),
+            rotation: axes(&answer["rotation"]),
+        }),
         "event" => app::emit_event(answer["name"].as_str().unwrap_or_default()),
         _ => {}
     }

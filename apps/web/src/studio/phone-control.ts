@@ -13,6 +13,7 @@ import type { CrowdChoice } from './world-seed';
 import { type Cover, NotificationCenter, type PostedNotification } from './notification-center';
 import { displaySize, type Display, type ScreenShape } from './phone-size';
 import { addGeneratedImage } from './sim/icons';
+import { listenToMotion } from './sim/tilt';
 import { type PackageFiles, readDataPackage } from './sim/data-package';
 import type { Moment, PastScreen, WrittenScenario } from './journal';
 import type { PhonePlatform } from './session';
@@ -833,6 +834,7 @@ export class PhoneControl {
 		const disk = this.#addon?.().disk;
 
 		if (disk) {
+			listenToMotion(0, () => undefined);
 			this.phone.stop();
 			await eraseDisk(disk);
 		}
@@ -1256,6 +1258,13 @@ export class PhoneControl {
 				break;
 			case 'stopAudio':
 				this.#audio?.pause();
+				break;
+			case 'motion':
+				listenToMotion(Number(effect.rate) || 0, (reading) => {
+					void this.phone
+						.tool('phone_complete', { kind: 'motion', ...reading })
+						.catch(() => listenToMotion(0, () => undefined));
+				});
 				break;
 			case 'speak':
 				speechSynthesis.speak(new SpeechSynthesisUtterance(text('text')));

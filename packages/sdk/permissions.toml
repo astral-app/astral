@@ -111,6 +111,7 @@
 "astral.messages.send_local" = "messages.local"
 "astral.messages.set_text" = "messages.display"
 "astral.messages.transform" = "discord.messages.send"
+"astral.motion.start" = "sensors.motion"
 "astral.net.cancel" = "network"
 "astral.net.intercept" = "net.discord"
 "astral.net.release" = "net.discord"

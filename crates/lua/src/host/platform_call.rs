@@ -36,6 +36,7 @@ pub enum Method {
     AiAvailability,
     SpeechAvailability,
     SetIntents,
+    SetMotion,
     CancelNetworkRequest,
     CancelWebAuth,
     CancelFilePick,
@@ -110,6 +111,7 @@ impl Method {
             Self::AiAvailability => "aiAvailability",
             Self::SpeechAvailability => "speechAvailability",
             Self::SetIntents => "setIntents",
+            Self::SetMotion => "setMotion",
             Self::CancelNetworkRequest => "cancelNetworkRequest",
             Self::CancelWebAuth => "cancelWebAuth",
             Self::CancelFilePick => "cancelFilePick",
@@ -267,6 +269,9 @@ pub enum Call<'a> {
     SetIntents {
         intents: &'a str,
     },
+    SetMotion {
+        rate: i64,
+    },
     CancelNetworkRequest {
         request: u64,
     },
@@ -420,6 +425,7 @@ impl Call<'_> {
             Self::AiAvailability => Method::AiAvailability,
             Self::SpeechAvailability { .. } => Method::SpeechAvailability,
             Self::SetIntents { .. } => Method::SetIntents,
+            Self::SetMotion { .. } => Method::SetMotion,
             Self::CancelNetworkRequest { .. } => Method::CancelNetworkRequest,
             Self::CancelWebAuth { .. } => Method::CancelWebAuth,
             Self::CancelFilePick { .. } => Method::CancelFilePick,
@@ -533,6 +539,7 @@ impl Call<'_> {
             Self::SendGateway { frame } => json!([frame]),
             Self::SpeechAvailability { language } => json!([language]),
             Self::SetIntents { intents } => json!([intents]),
+            Self::SetMotion { rate } => json!([rate]),
             Self::CancelNetworkRequest { request }
             | Self::CancelWebAuth { request }
             | Self::CancelFilePick { request } => json!([request]),

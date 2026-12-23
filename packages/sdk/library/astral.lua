@@ -2080,6 +2080,29 @@ function astral.speech.available(language) end
 ---@param callback fun(result: astral.AiResult)
 ---@return integer request
 function astral.speech.transcribe(audio, options, callback) end
+astral.motion = {}
+---@class astral.Axes
+---@field x number to the right of the screen
+---@field y number towards the top of the screen
+---@field z number out of the screen
+---@class astral.MotionSample
+---@field at number when it was read, in ms; compare readings with each other, not with the clock
+---@field gravity astral.Axes in g; `{ x = 0, y = 0, z = -1 }` lying flat, face up
+---@field acceleration astral.Axes in g, without gravity
+---@field rotation astral.Axes in radians per second
+---@field pitch number in radians, how far the top edge is raised: 0 flat, π/2 upright
+---@field roll number in radians, how far the phone leans to its right
+---@class astral.MotionOptions
+---@field rate? integer 1 to 60 readings per second, 30 when nil
+---Calls `callback` with the phone's movement until `astral.motion.stop`. The sensors are off while Discord is in the background, and readings that arrive while the last one is being handled are dropped. At most 4 per plugin; phones without the sensors never call back. Needs `sensors.motion`; API 0.15.0.
+---@param callback fun(sample: astral.MotionSample)
+---@param options astral.MotionOptions?
+---@return integer token
+function astral.motion.start(callback, options) end
+---Stops one of this plugin's motion callbacks; false when it was not running.
+---@param token integer
+---@return boolean
+function astral.motion.stop(token) end
 astral.intents = {}
 ---@class astral.IntentCall
 ---@field id string the intent's id

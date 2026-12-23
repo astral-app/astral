@@ -1537,6 +1537,10 @@ pub fn complete_platform_callback(request: u64, result: &Value) {
     }
 }
 
+pub fn motion_sample(sample: lua_host::motion::Sample) {
+    lua_host::motion::sample(sample);
+}
+
 pub fn complete_network_request(request: u64, response: &str) {
     if request == 0 {
         return;

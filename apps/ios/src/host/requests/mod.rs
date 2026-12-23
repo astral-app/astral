@@ -53,6 +53,7 @@ mod embeddings;
 mod haptic_pattern;
 mod main_thread;
 mod mirror;
+mod motion;
 mod notifications;
 mod own_links;
 mod presenting;
@@ -356,6 +357,7 @@ fn answer(request: &Request) -> Reply {
             )
             .as_bool(),
         ),
+        Request::SetMotion { rate } => motion::set_motion(rate),
         Request::KeepAwake { on } => keep_awake(on),
         Request::SilentMode => Reply::Flag(silent_mode()),
         Request::PrivacyScreen { on } => {

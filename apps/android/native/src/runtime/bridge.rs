@@ -370,6 +370,7 @@ impl Bridge for JniBridge {
                     crate::interface::dialogs::DateSpec::from_spec(spec),
                 )
             }),
+            Request::SetMotion { rate } => Reply::Flag(crate::interface::motion::set_motion(rate)),
             Request::KeepAwake { on } => {
                 self.flag_from(|env| crate::interface::window_controls::keep_awake(env, on))
             }

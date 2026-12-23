@@ -142,5 +142,6 @@ capabilities! {
     Secrets = "secrets", "ASTRAL_PERMISSION_SECRETS", "res://ic_mana_lock";
     Ai = "ai", "ASTRAL_PERMISSION_AI", "res://ic_mana_chat";
     Intents = "intents", "ASTRAL_PERMISSION_INTENTS", "res://ic_mana_touch";
+    SensorsMotion = "sensors.motion", "ASTRAL_PERMISSION_SENSORS_MOTION", "res://ic_mana_mobile_phone";
     ShareReceive = "share.receive", "ASTRAL_PERMISSION_SHARE_RECEIVE", "res://ic_mana_share";
 }

@@ -429,6 +429,7 @@ impl PhoneBridge {
                 weight,
             } => self.measure(text, size_permille, weight),
             Request::KeepAlive { on } => self.performed(json!({ "kind": "keepAlive", "on": on })),
+            Request::SetMotion { rate } => self.performed(json!({ "kind": "motion", "rate": rate })),
             Request::KeepAwake { on } => self.performed(json!({ "kind": "keepAwake", "on": on })),
             Request::PrivacyScreen { on } => {
                 self.performed(json!({ "kind": "privacyScreen", "on": on }))

@@ -23,6 +23,7 @@ pub mod inspector;
 pub mod install;
 pub mod intents;
 pub mod keys;
+pub mod motion;
 pub mod nodes;
 pub mod older;
 pub mod outgoing;
@@ -1432,6 +1433,7 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
     plugin_ref.node_patches.clear();
     taps::forget_plugin(plugin_ref.identifier());
     intents::forget_plugin(plugin_ref.identifier());
+    motion::forget_plugin(plugin_ref.identifier());
     conflicts::forget(plugin_ref.identifier());
     sync_patch_prefixes();
     let plugin_ref = unsafe { &mut *plugin };
@@ -3138,8 +3140,14 @@ pub fn emit_event(name: &str) {
     }
 
     match event {
-        Event::AppBackground => worker::set_paused(true),
-        Event::AppForeground => worker::set_paused(false),
+        Event::AppBackground => {
+            worker::set_paused(true);
+            motion::set_away(true);
+        }
+        Event::AppForeground => {
+            worker::set_paused(false);
+            motion::set_away(false);
+        }
         Event::AppMemoryWarning => collect_all_garbage(),
         _ => {}
     }

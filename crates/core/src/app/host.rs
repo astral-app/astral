@@ -205,6 +205,9 @@ pub enum Request<'a> {
     SetIntents {
         intents: &'a str,
     },
+    SetMotion {
+        rate: i64,
+    },
     VisionText {
         request: u64,
         data: &'a [u8],
