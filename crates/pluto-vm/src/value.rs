@@ -29,7 +29,11 @@ pub struct Userdata {
     size: usize,
     pub meta: RefCell<Option<TableRef>>,
     pub user_values: RefCell<Vec<Value>>,
+    graveyard: RefCell<Option<Graveyard>>,
 }
+
+/// Where userdata with a `__gc` metamethod goes when nothing points to it any more.
+pub(crate) type Graveyard = Rc<RefCell<Vec<Value>>>;
 
 impl Userdata {
     pub fn new(size: usize, user_values: usize) -> Userdata {
@@ -40,11 +44,13 @@ impl Userdata {
             std::alloc::handle_alloc_error(layout);
         }
 
+        crate::memory::grew(size);
         Userdata {
             data,
             size,
             meta: RefCell::new(None),
             user_values: RefCell::new(vec![Value::Nil; user_values]),
+            graveyard: RefCell::new(None),
         }
     }
 
@@ -60,10 +66,28 @@ impl Userdata {
     pub fn size(&self) -> usize {
         self.size
     }
+
+    pub(crate) fn finalize_into(&self, graveyard: Option<Graveyard>) {
+        *self.graveyard.borrow_mut() = graveyard;
+    }
 }
 
 impl Drop for Userdata {
     fn drop(&mut self) {
+        if let Some(graveyard) = self.graveyard.get_mut().take()
+            && let Ok(mut buried) = graveyard.try_borrow_mut()
+        {
+            buried.push(Value::Userdata(Rc::new(Userdata {
+                data: self.data,
+                size: self.size,
+                meta: RefCell::new(self.meta.get_mut().take()),
+                user_values: RefCell::new(std::mem::take(self.user_values.get_mut())),
+                graveyard: RefCell::new(None),
+            })));
+            return;
+        }
+
+        crate::memory::shrank(self.size);
         unsafe { std::alloc::dealloc(self.data, Userdata::layout(self.size)) };
     }
 }

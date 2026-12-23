@@ -464,7 +464,6 @@ fn setmetatable(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error>
 }
 
 const KILOBYTE: f64 = 1024.0;
-const APPROXIMATE_OBJECT_BYTES: f64 = 64.0;
 
 fn collectgarbage(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let option = match (argument(&arguments, 0)).kind() {
@@ -479,7 +478,7 @@ fn collectgarbage(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Erro
             Ok(vec![Value::Int(0)])
         }
         b"count" => {
-            let kilobytes = vm.heap.tracked() as f64 * APPROXIMATE_OBJECT_BYTES / KILOBYTE;
+            let kilobytes = vm.memory() as f64 / KILOBYTE;
             Ok(vec![Value::Float(kilobytes)])
         }
         b"isrunning" => Ok(vec![Value::Bool(true)]),

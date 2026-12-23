@@ -106,6 +106,7 @@ fn run(script: &str) -> Result<String, String> {
 }
 
 #[test]
+#[cfg_attr(feature = "rust-vm", ignore = "needs C Pluto to compare with")]
 fn rust_codecs_match_pluto() {
     assert_eq!(run(DIFFERENTIAL), Ok("3000".to_owned()));
 }

@@ -17,7 +17,7 @@ const OBJECT_SEED: u64 = 0x0B1E;
 pub struct Table {
     array: PackedArray,
     slots: HashTable<usize>,
-    entries: Vec<(Value, Value, u64)>,
+    entries: Vec<Entry>,
     holes: usize,
     absent: Cell<u8>,
     trimmed: usize,
@@ -26,11 +26,12 @@ pub struct Table {
 
 impl Drop for Table {
     fn drop(&mut self) {
+        crate::memory::shrank(self.entry_bytes());
         release_entries(&mut self.entries);
     }
 }
 
-fn release_entries(entries: &mut Vec<(Value, Value, u64)>) {
+fn release_entries(entries: &mut Vec<Entry>) {
     let length = entries.len();
     unsafe {
         entries.set_len(0);
@@ -68,7 +69,36 @@ pub(crate) struct TableOffsets {
     )),
     allow(dead_code)
 )]
+type Entry = (Value, Value, u64);
+
 impl Table {
+    #[inline(always)]
+    fn entry_bytes(&self) -> usize {
+        self.entries.capacity() * size_of::<Entry>()
+    }
+
+    #[inline(always)]
+    fn make_room(&mut self) {
+        if self.entries.len() == self.entries.capacity() {
+            self.grow_entries();
+        }
+    }
+
+    #[cold]
+    fn grow_entries(&mut self) {
+        let before = self.entry_bytes();
+        self.entries.reserve(1);
+        crate::memory::resized(before, self.entry_bytes());
+    }
+
+    /// The bytes this table holds itself, without what its keys and values point to.
+    pub(crate) fn bytes(&self) -> usize {
+        size_of::<Table>()
+            + self.array.bytes()
+            + self.entry_bytes()
+            + self.slots.capacity() * size_of::<usize>()
+    }
+
     pub(crate) const OFFSETS: TableOffsets = TableOffsets {
         array_values: std::mem::offset_of!(Table, array) + PackedArray::VALUES_OFFSET,
         entries: std::mem::offset_of!(Table, entries),
@@ -151,6 +181,7 @@ fn same_key_slowly(stored: &Value, key: &Value) -> bool {
 
 impl Table {
     pub fn with_capacity(array: usize, hash: usize) -> Table {
+        crate::memory::grew(hash * size_of::<Entry>());
         Table {
             array: PackedArray::with_capacity(array),
             slots: if hash > SMALL_TABLE {
@@ -200,6 +231,7 @@ impl Table {
             return Err(value);
         }
         self.absent.set(0);
+        self.make_room();
         self.entries.push((key.clone(), value, hash));
         Ok(slot)
     }
@@ -281,12 +313,12 @@ impl Table {
     }
 
     #[inline(always)]
-    pub(crate) fn entry(&self, slot: usize) -> Option<&(Value, Value, u64)> {
+    pub(crate) fn entry(&self, slot: usize) -> Option<&Entry> {
         self.entries.get(slot)
     }
 
     #[inline(always)]
-    pub(crate) fn entry_mut(&mut self, slot: usize) -> Option<&mut (Value, Value, u64)> {
+    pub(crate) fn entry_mut(&mut self, slot: usize) -> Option<&mut Entry> {
         self.absent.set(0);
         self.entries.get_mut(slot)
     }
@@ -460,6 +492,7 @@ impl Table {
                 }
 
                 let slot = self.entries.len();
+                self.make_room();
                 self.entries.push((key, value, hash));
 
                 if slot == SMALL_TABLE {

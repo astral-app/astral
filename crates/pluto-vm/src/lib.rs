@@ -11,6 +11,7 @@ mod gc;
 mod jit;
 mod load;
 mod mathlib;
+mod memory;
 mod op;
 mod packed;
 mod packlib;

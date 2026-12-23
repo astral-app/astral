@@ -16,7 +16,7 @@ pub struct Str {
 
 fn layout_for(length: usize) -> Layout {
     let Ok(layout) =
-        Layout::from_size_align(size_of::<Header>() + length.max(1), align_of::<Header>())
+        Layout::from_size_align(size_of::<Header>() + length + 1, align_of::<Header>())
     else {
         panic!("string of {length} bytes is too large");
     };
@@ -39,7 +39,10 @@ impl Str {
             });
             let bytes = std::slice::from_raw_parts_mut(raw.add(1) as *mut MaybeUninit<u8>, length);
             fill(bytes);
+            (raw.add(1) as *mut u8).add(length).write(0);
         }
+
+        crate::memory::grew(layout.size());
 
         Str { header }
     }
@@ -52,6 +55,7 @@ impl Str {
         left.header == right.header
     }
 
+    /// Points at the bytes, which a zero byte outside the length follows.
     pub fn as_ptr(this: &Str) -> *const u8 {
         unsafe { this.header.as_ptr().add(1) as *const u8 }
     }
@@ -89,8 +93,9 @@ impl Drop for Str {
 #[inline(never)]
 fn release(header: NonNull<Header>) {
     unsafe {
-        let length = header.as_ref().length;
-        dealloc(header.as_ptr() as *mut u8, layout_for(length));
+        let layout = layout_for(header.as_ref().length);
+        crate::memory::shrank(layout.size());
+        dealloc(header.as_ptr() as *mut u8, layout);
     }
 }
 

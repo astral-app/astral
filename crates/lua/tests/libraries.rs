@@ -216,6 +216,7 @@ fn matches(script: &str) {
 }
 
 #[test]
+#[cfg_attr(feature = "rust-vm", ignore = "needs C Pluto to compare with")]
 fn url_matches_pluto() {
     matches(URL);
 }
@@ -239,21 +240,25 @@ fn url_with_a_login_keeps_its_path() {
 }
 
 #[test]
+#[cfg_attr(feature = "rust-vm", ignore = "needs C Pluto to compare with")]
 fn xml_matches_pluto() {
     matches(XML);
 }
 
 #[test]
+#[cfg_attr(feature = "rust-vm", ignore = "needs C Pluto to compare with")]
 fn bigint_matches_pluto() {
     matches(BIGINT);
 }
 
 #[test]
+#[cfg_attr(feature = "rust-vm", ignore = "needs C Pluto to compare with")]
 fn canvas_matches_pluto() {
     matches(CANVAS);
 }
 
 #[test]
+#[cfg_attr(feature = "rust-vm", ignore = "needs C Pluto to compare with")]
 fn buffer_matches_pluto() {
     matches(BUFFER);
 }

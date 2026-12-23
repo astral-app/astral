@@ -34,6 +34,7 @@ fn range(vm: &mut Vm, arguments: Vec<Value>) -> Results {
         list.borrow_mut()
             .set(Value::Int(index), Value::Int(value))
             .map_err(Error::message)?;
+        vm.check_memory()?;
         next = value.checked_add(step);
         index += 1;
     }

@@ -112,6 +112,7 @@ fn run(script: &str) -> Result<String, String> {
 }
 
 #[test]
+#[cfg_attr(feature = "rust-vm", ignore = "needs C Pluto to compare with")]
 fn rust_crypto_matches_pluto() {
     assert_eq!(run(DIFFERENTIAL), Ok("400".to_owned()));
 }

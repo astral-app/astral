@@ -110,6 +110,9 @@ fn rep_quick(vm: &mut Vm, base: usize, count: usize) -> Result<usize, Error> {
         return Ok(FALLBACK);
     }
     let piece = text.len();
+    if vm.reserve(piece * times as usize).is_err() {
+        return Ok(FALLBACK);
+    }
     let joined = Str::filled_with(piece * times as usize, |buffer| {
         for (slot, byte) in buffer.iter_mut().zip(text.iter().cycle()) {
             slot.write(*byte);
@@ -145,7 +148,7 @@ fn char(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     Ok(vec![Value::bytes(&bytes)])
 }
 
-fn rep(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+fn rep(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let text = check_bytes(&arguments, 0, "rep")?;
     let count = check_integer(&arguments, 1, "rep")?;
     let separator = match arguments.get(2).filter(|value| !value.is_nil()) {
@@ -163,6 +166,7 @@ fn rep(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
         return Err(Error::message("resulting string too large"));
     }
 
+    vm.reserve(total as usize)?;
     let mut out = Vec::with_capacity(total as usize);
     for index in 0..count {
         if index > 0 {
@@ -463,6 +467,7 @@ fn gsub(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
             count += 1;
             let captures = matcher.captures(at, end, false).map_err(Error::message)?;
             add_replacement(vm, &mut out, &source, at, end, &captures, &replacement)?;
+            vm.reserve(out.len())?;
             if end > at {
                 at = end;
             } else if at < source.len() {

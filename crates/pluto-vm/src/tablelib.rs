@@ -102,6 +102,7 @@ fn concat(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
         if index < end {
             joined.extend_from_slice(&separator);
         }
+        vm.reserve(joined.len())?;
         if index == i64::MAX {
             break;
         }

@@ -60,6 +60,7 @@ unsafe extern "C" fn allocate(
     grown
 }
 
+#[cfg(not(feature = "rust-vm"))]
 /// # Safety
 ///
 /// `state` must be a live Lua state. Returns the sandbox charged with `bytes` of memory the
@@ -83,6 +84,7 @@ pub(crate) unsafe fn charge_external(state: *mut LuaState, bytes: usize) -> Opti
     Some(sandbox)
 }
 
+#[cfg(not(feature = "rust-vm"))]
 /// # Safety
 ///
 /// `sandbox` must have been returned by `charge_external` for these `bytes` and still be alive.
@@ -108,7 +110,7 @@ unsafe extern "C" fn sandbox_hook(state: *mut LuaState, debug: *mut LuaDebug) {
 
     if crate::instrument::measuring() {
         let heap_bytes = unsafe { lua.allocator_data().cast::<Sandbox>().as_ref() }
-            .map_or(0, |sandbox| sandbox.used);
+            .map_or(0, Sandbox::heap_bytes);
         crate::instrument::on_count(&mut lua, heap_bytes, instrument_clock_ms());
     }
 
@@ -147,6 +149,34 @@ pub(crate) fn mark_task(lua: &mut Lua, index: c_int) {
 #[cfg(feature = "rust-vm")]
 fn is_task(state: *mut LuaState) -> bool {
     unsafe { astral_pluto_capi::can_preempt(state.cast()) }
+}
+
+#[cfg(feature = "rust-vm")]
+fn limit_memory(state: *mut LuaState, bytes: usize) {
+    unsafe { astral_pluto_capi::set_memory_limit(state.cast(), bytes) };
+}
+
+#[cfg(not(feature = "rust-vm"))]
+fn limit_memory(_: *mut LuaState, _: usize) {}
+
+#[cfg(feature = "rust-vm")]
+fn measure_libraries(state: *mut LuaState) {
+    unsafe { lua::lua_gc(state, lua::GCCOLLECT) };
+}
+
+#[cfg(not(feature = "rust-vm"))]
+fn measure_libraries(_: *mut LuaState) {}
+
+impl Sandbox {
+    #[cfg(feature = "rust-vm")]
+    fn heap_bytes(&self) -> usize {
+        self.used + unsafe { astral_pluto_capi::memory(self.state.cast()) }
+    }
+
+    #[cfg(not(feature = "rust-vm"))]
+    fn heap_bytes(&self) -> usize {
+        self.used
+    }
 }
 
 fn slice_spent(sandbox: &Sandbox) -> bool {
@@ -381,9 +411,11 @@ pub extern "C" fn astral_lua_sandbox_new(
 
         if !state.is_null() {
             *lua::extra_space(state) = 0;
+            limit_memory(state, memory);
             lua::lua_gc(state, lua::GCGEN);
             open_safe_libraries(&mut Lua::from_raw(state));
             crate::table_metatable::pin(state);
+            measure_libraries(state);
         }
     }
 
@@ -412,7 +444,7 @@ pub unsafe extern "C" fn astral_lua_sandbox_state(sandbox: *const Sandbox) -> *m
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn astral_lua_sandbox_memory(sandbox: *const Sandbox) -> usize {
-    unsafe { sandbox.as_ref() }.map_or(0, |sandbox| sandbox.used)
+    unsafe { sandbox.as_ref() }.map_or(0, Sandbox::heap_bytes)
 }
 
 #[unsafe(no_mangle)]

@@ -1,6 +1,7 @@
 use crate::text::Str;
 use crate::value::Kind;
 use std::cell::{Cell, RefCell};
+use std::ffi::CStr;
 use std::rc::Rc;
 
 use crate::load::{PF_VATAB, Proto};
@@ -810,9 +811,20 @@ impl Vm {
             return Err(self.runtime_error("stack overflow"));
         }
 
+        let is_outermost = self.native_depth == 0 && self.frames.is_empty();
+        if is_outermost {
+            self.heap.account.start();
+        }
+
         self.native_depth += 1;
         let result = self.call_inner(function, arguments);
         self.native_depth -= 1;
+
+        if is_outermost {
+            self.finalize_userdata();
+            self.heap.account.stop();
+        }
+
         result.map_err(Error::unlocated)
     }
 
@@ -826,6 +838,7 @@ impl Vm {
                 let saved = std::mem::replace(&mut self.called_from_native, true);
                 let result = (native.call)(self, arguments);
                 self.called_from_native = saved;
+                self.settle_memory()?;
                 return result;
             }
 
@@ -955,6 +968,9 @@ impl Vm {
         }
         if wanted < 0 {
             self.top = destination + kept;
+        }
+        if self.heap.account.is_over() {
+            self.fuel = 0;
         }
         true
     }
@@ -1609,6 +1625,7 @@ impl Vm {
 
     fn concat_pair(&mut self, left: &Value, right: &Value) -> Result<Value, Error> {
         if let (Some(a), Some(b)) = (concat_bytes(left), concat_bytes(right)) {
+            self.reserve(a.len() + b.len())?;
             let mut joined = Vec::with_capacity(a.len() + b.len());
             joined.extend_from_slice(&a);
             joined.extend_from_slice(&b);
@@ -1746,7 +1763,7 @@ impl Vm {
     fn refuel(&mut self) -> Result<(), Error> {
         if !self.counts_only() {
             self.fuel = i64::MAX;
-            return Ok(());
+            return self.check_memory();
         }
 
         self.fuel = i64::from(self.hook_mask.count);
@@ -1759,7 +1776,8 @@ impl Vm {
         let outcome = hook(self, HookEvent::Count);
         self.in_hook = false;
 
-        outcome
+        self.finalize_userdata();
+        self.check_memory().and(outcome)
     }
 
     fn hooked(&self) -> bool {
@@ -1812,6 +1830,19 @@ impl Vm {
         }
     }
 
+    /// Lets go of everything the program made and runs the finalizers that are left.
+    pub fn close(&mut self) {
+        self.hook = None;
+        self.frames.clear();
+        self.open.clear();
+        self.stack.fill(Value::Nil);
+        self.string_meta = None;
+        self.intrinsics.clear();
+        self.called_once.clear();
+        drop(std::mem::take(&mut *self.globals.borrow_mut()));
+        self.collect_garbage();
+    }
+
     pub fn frame_count(&self) -> usize {
         self.frames.len()
     }
@@ -1830,6 +1861,31 @@ impl Vm {
             upvalues: frame.closure.upvalues.len(),
             is_vararg: proto.flag & (crate::load::PF_VAHID | crate::load::PF_VATAB) != 0,
         })
+    }
+
+    /// What the caller of the function at `level` calls it, and what kind of name that is.
+    pub fn frame_name(&self, level: usize) -> Option<(Str, &'static CStr)> {
+        let called = self.frames.len().checked_sub(level + 1)?;
+
+        if self.frames.get(called)?.catches() {
+            return None;
+        }
+
+        let caller = self.frames.get(called.checked_sub(1)?)?;
+        let proto = &caller.closure.proto;
+        let pc = caller.pc.checked_sub(1)?;
+        let instruction = *proto.code.get(pc)?;
+
+        if opcode(instruction) != OP_CALL {
+            return None;
+        }
+
+        let described = describe_register(proto, pc, arg_a(instruction))?;
+        let (kind, name) = described.split_once(' ')?;
+        let kind = NAME_KINDS
+            .iter()
+            .find(|known| known.to_bytes() == kind.as_bytes())?;
+        Some((Str::from(name.trim_matches('\'').as_bytes()), *kind))
     }
 
     pub fn frame_function(&self, level: usize) -> Option<Value> {
@@ -1889,6 +1945,7 @@ impl Vm {
 
     pub(crate) fn clear_dead_stack(&mut self, inside_native_call: bool) {
         let Some(frame) = self.frames.last() else {
+            self.stack.fill(Value::Nil);
             return;
         };
 
@@ -2058,7 +2115,10 @@ impl Vm {
 
                 if self.watched {
                     if self.hooked() {
-                        attempt!(self.run_hooks(pc));
+                        self.sync_pc(pc + 1);
+                        let outcome = self.run_hooks(pc);
+                        self.sync_pc(pc);
+                        attempt!(outcome);
                     }
                 } else {
                     self.sync_pc(pc);
@@ -2549,7 +2609,9 @@ impl Vm {
                     OP_CONCAT => {
                         let count = arg_b(instruction);
 
-                        if let Some(joined) = concat_plain(&self.stack[ra..ra + count]) {
+                        if let Some(length) = plain_length(&self.stack[ra..ra + count]) {
+                            attempt!(self.reserve(length));
+                            let joined = concat_plain(&self.stack[ra..ra + count], length);
                             self.stack[ra].store(joined);
                             continue;
                         }
@@ -2775,6 +2837,7 @@ impl Vm {
                             if let Some(quick) = &native.quick
                                 && self.call_quick(quick, ra + 1, count, ra, wanted)
                             {
+                                self.check_memory()?;
                                 continue;
                             }
 
@@ -2820,6 +2883,7 @@ impl Vm {
                             };
 
                             self.place_results(results, ra, wanted)?;
+                            self.check_memory()?;
                             continue;
                         }
 
@@ -3321,7 +3385,7 @@ fn integer_digits(value: i64, buffer: &mut [u8; 20]) -> &[u8] {
     &buffer[at..]
 }
 
-fn concat_plain(values: &[Value]) -> Option<Value> {
+fn plain_length(values: &[Value]) -> Option<usize> {
     let mut digits = [0u8; 20];
     let mut total = 0usize;
 
@@ -3333,7 +3397,12 @@ fn concat_plain(values: &[Value]) -> Option<Value> {
         };
     }
 
-    let joined = Str::filled_with(total, |buffer| {
+    Some(total)
+}
+
+fn concat_plain(values: &[Value], length: usize) -> Value {
+    let mut digits = [0u8; 20];
+    let joined = Str::filled_with(length, |buffer| {
         let mut at = 0;
 
         for value in values {
@@ -3351,7 +3420,7 @@ fn concat_plain(values: &[Value]) -> Option<Value> {
         }
     });
 
-    Some(Value::Str(joined))
+    Value::Str(joined)
 }
 
 fn concat_bytes(value: &Value) -> Option<Str> {
@@ -3378,6 +3447,15 @@ pub fn display(value: &Value) -> String {
         }
     }
 }
+
+const NAME_KINDS: [&CStr; 6] = [
+    c"local",
+    c"global",
+    c"field",
+    c"method",
+    c"upvalue",
+    c"constant",
+];
 
 fn describe_register(proto: &Proto, pc: usize, register: usize) -> Option<String> {
     if let Some(name) = proto.local_name(register, pc) {
