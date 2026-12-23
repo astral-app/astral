@@ -273,7 +273,8 @@ fn a_scroller_inside_another_moves_with_it_and_stays_inside() {
 #[test]
 fn half_pixels_snap_the_same_way_on_both_sides_of_zero() {
     let scroller = scroller(None, [0.0, 100.25, 300.0, 400.0], [0.0, 0.0]);
-    let shift_at = |offset| place_layers(&[scroller.clone()], &[[0.0, offset]], 2.0)[1].shift[1];
+    let shift_at =
+        |offset| place_layers(std::slice::from_ref(&scroller), &[[0.0, offset]], 2.0)[1].shift[1];
 
     assert_eq!(shift_at(300.0), -199.5);
     assert_eq!(shift_at(0.0), 100.5);

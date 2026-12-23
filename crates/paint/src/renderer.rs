@@ -406,8 +406,7 @@ impl Renderer {
     pub fn draw<'a>(
         &self,
         encoder: &mut wgpu::CommandEncoder,
-        target: &wgpu::TextureView,
-        load: wgpu::LoadOp<wgpu::Color>,
+        target: Target<'_>,
         prepared: &'a Prepared,
         layers: &[Layer],
         screen: Screen,
@@ -422,7 +421,7 @@ impl Renderer {
         let mut painted = Vec::new();
         let mut current_layer = None;
         let mut current_ink = None;
-        let mut pass = begin_pass(encoder, target, load);
+        let mut pass = begin_pass(encoder, target);
 
         for step in &prepared.steps {
             let (Some(layer), Some(Some(scissor))) =
@@ -532,7 +531,13 @@ impl Renderer {
         );
 
         let view = target.create_view(&wgpu::TextureViewDescriptor::default());
-        let mut pass = begin_pass(encoder, &view, wgpu::LoadOp::Load);
+        let mut pass = begin_pass(
+            encoder,
+            Target {
+                view: &view,
+                load: wgpu::LoadOp::Load,
+            },
+        );
 
         pass.set_pipeline(&self.pipelines.glass);
         pass.set_bind_group(0, &group, &[]);
@@ -569,10 +574,15 @@ impl Renderer {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct Target<'a> {
+    pub view: &'a wgpu::TextureView,
+    pub load: wgpu::LoadOp<wgpu::Color>,
+}
+
 fn begin_pass<'a>(
     encoder: &'a mut wgpu::CommandEncoder,
-    view: &wgpu::TextureView,
-    load: wgpu::LoadOp<wgpu::Color>,
+    Target { view, load }: Target<'_>,
 ) -> wgpu::RenderPass<'a> {
     encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         label: None,

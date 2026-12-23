@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use astral_layout::Frame;
 use astral_layout::draw::{Label, Scroller, Shape};
-use astral_paint::renderer::{Prepared, Screen};
+use astral_paint::renderer::{Prepared, Screen, Target};
 use astral_paint::scene::{Ink, Layer, PlacedGlyph, PlacedLabel, TextInk, place_layers, steps};
 use wasm_bindgen::prelude::*;
 use web_sys::HtmlCanvasElement;
@@ -221,8 +221,10 @@ impl Painter {
         let moving = renderer
             .draw(
                 &mut encoder,
-                &view,
-                wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                Target {
+                    view: &view,
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                },
                 &scene.prepared,
                 &scene.layers,
                 scene.screen,

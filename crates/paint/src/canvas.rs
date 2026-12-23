@@ -1,7 +1,7 @@
 use astral_layout::Frame;
 use astral_layout::draw::Shape;
 
-use crate::renderer::{Renderer, Screen};
+use crate::renderer::{Renderer, Screen, Target};
 use crate::scene::{Ink, Layer, Step, Steps};
 use crate::{packed_overlay, packed_shape};
 
@@ -111,8 +111,7 @@ impl Canvas {
 
         self.renderer.draw(
             &mut encoder,
-            &view,
-            load,
+            Target { view: &view, load },
             &prepared,
             &[Layer::default()],
             self.screen,
