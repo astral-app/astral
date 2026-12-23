@@ -1366,9 +1366,9 @@ function astral.ui.text_transform(transform) end
 ---@param prefix string
 ---@param rewrite fun(url: string): string?
 function astral.ui.image_rewrite(prefix, rewrite) end
----Presses Discord's own control with this accessibility id, or the first starting with it when it ends in "*". With `after`, presses the control that many places later in screen order (API 0.1.34).
+---Presses Discord's own control with this accessibility id, or the first starting with it when it ends in "*". With `after`, presses the control that many places later in screen order (API 0.1.34). With `label`, presses only a control with that accessibility label, and `string` names the Discord string it is, so it matches in every language (API 0.16.0).
 ---@param identifier string
----@param options? { after?: integer }
+---@param options? { after?: integer, label?: string, string?: string }
 ---@return boolean pressed
 function astral.ui.press(identifier, options) end
 ---The identifier of the last Discord node astral names that the user pressed, such as "message.sticker:<id>".
@@ -1573,6 +1573,7 @@ function astral.ui.style_sheets(styler) end
 ---@field id? string accessibilityId prefix, such as "message.content:"
 ---@field label? string patches only: matches nodes without an accessibilityId whose accessibility label is exactly this text
 ---@field text_suffix? string patches only: matches text nodes without an accessibilityId or label whose text ends with this text, such as Discord's "N blocked messages" rows
+---@field string? string the key of the Discord string that `label` or `text_suffix` is, such as "QUESTS"; the selector then matches it in the language Discord shows, and US English keeps the text given; API 0.16.0
 ---@field source? string patches only: matches image, player and Lottie nodes without an accessibilityId or label whose source URL starts with this text; API 0.1.19
 ---@field within? string patches only: matches only nodes under a node with this accessibilityId, such as "xp.grid"; API 0.1.20
 ---@field type? astral.PatchNodeType

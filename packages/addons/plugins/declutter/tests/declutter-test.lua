@@ -1,3 +1,4 @@
+local strings = {}
 local patches, gateway, intercepts = {}, nil, {}
 package.loaded["lib.server-themes"] = true
 local values = {}
@@ -19,6 +20,9 @@ astral = {
 	},
 	ui = {
 		patch = fn(selector, func)
+			if selector.string then
+				strings[selector.string] = selector.label or selector.text_suffix
+			end
 			patches[selector.id or ($"label:{selector.label}")] = func
 		end,
 	},
@@ -49,6 +53,8 @@ assert(follows("guild.action:premium_progress_bar", "boostGoal", false))
 assert(follows("guild-premium-progress-bar", "boostGoal", false))
 assert(patches["happening-now"] == nil)
 assert(follows("label:Quests", "quests", false))
+assert(strings.QUESTS == "Quests" and strings.PREMIUM == "Nitro", "names the Discord string behind each label")
+assert(strings.USER_PROFILE_ACCOUNT_POPOUT_ORBS_MENU_ITEM_LABEL == " Orbs")
 assert(gateway({ type = astral.DispatchType.MessageCreate, data = { author = { id = "1", avatar_decoration_data = {} } } }) == nil)
 values.avatarDecorations = true
 values.serverTags = true

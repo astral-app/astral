@@ -187,10 +187,10 @@ function fileSystem(root: Directory, printErr: (line: string) => void) {
 }
 
 /**
- * Instantiates a compiled Pluto or preview engine and wraps its entry points.
- * @param module The compiled pluto.wasm or preview.wasm.
+ * Instantiates a compiled engine and wraps its entry points.
+ * @param module The compiled preview.wasm.
  * @param printErr Receives each line the engine prints.
- * @param root A file system for the preview engine, which reads plugins and settings from disk.
+ * @param root A file system for the simulated phone, which reads plugins and settings from disk.
  * @param ask Answers what the simulated phone needs at once, such as a text's width.
  * @returns The engine.
  */
@@ -221,7 +221,7 @@ export async function createPluto(
 	const instance = await WebAssembly.instantiate(module, imports);
 
 	if (!isExports(instance.exports)) {
-		throw new Error('pluto.wasm is missing its studio exports');
+		throw new Error('preview.wasm is missing its studio exports');
 	}
 
 	const ready: Exports = instance.exports;

@@ -149,7 +149,7 @@ impl<'a> MachO<'a> {
         })
     }
 
-    fn first_section_offset(&self) -> u32 {
+    pub fn first_section_offset(&self) -> u32 {
         let mut first = u32::MAX;
 
         for raw in self.loads.iter().filter(|raw| command(raw) == SEGMENT_64) {
@@ -299,11 +299,13 @@ fn weaken_imports(data: &mut [u8], fixups: usize, ordinal: usize) -> Result<(), 
     let field = |offset: usize| little(data, fixups + offset).ok_or("truncated chained fixups");
     let imports = fixups + field(8)? as usize;
     let count = field(16)? as usize;
+
     let (width, ordinal_bits, weak_bit) = match field(20)? {
         IMPORT | IMPORT_ADDEND => (4, 8, 8),
         IMPORT_ADDEND64 => (8, 16, 16),
         format => return Err(format!("unknown chained import format {format}")),
     };
+
     let mask = (1u64 << ordinal_bits) - 1;
 
     for index in 0..count {
@@ -489,6 +491,7 @@ pub fn exported_symbols(data: &[u8]) -> Vec<String> {
     let Ok(file) = parse(data) else {
         return Vec::new();
     };
+
     let Some(table) = file
         .loads
         .iter()
@@ -496,15 +499,19 @@ pub fn exported_symbols(data: &[u8]) -> Vec<String> {
     else {
         return Vec::new();
     };
+
     let field = |offset| little(table, offset).map(|value| value as usize);
+
     let (Some(symbols), Some(count), Some(strings), Some(strings_size)) =
         (field(8), field(12), field(16), field(20))
     else {
         return Vec::new();
     };
+
     let Some(strings) = data.get(strings..strings.saturating_add(strings_size)) else {
         return Vec::new();
     };
+
     let mut names: Vec<String> = (0..count)
         .filter_map(|index| {
             let entry = data.get(symbols + index * NLIST_64..symbols + (index + 1) * NLIST_64)?;

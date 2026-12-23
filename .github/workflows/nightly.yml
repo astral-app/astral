@@ -350,7 +350,6 @@ jobs:
       - name: Build the simulated phone
         run: |
           rustup target add wasm32-wasip1
-          astral studio build
           astral studio build --preview
           astral studio build --painter
 

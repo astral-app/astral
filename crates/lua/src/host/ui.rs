@@ -240,6 +240,29 @@ pub fn translate_discord(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
+pub fn shown_string(lua: &mut Lua) -> Outcome {
+    let key = lua.check_text(1)?;
+
+    match crate::discord::strings::shown(&super::host().config.preferred_languages, &key) {
+        Some(text) => lua.push_str(&text),
+        None => lua.push_nil(),
+    }
+
+    Ok(1)
+}
+
+pub fn shown_ending(lua: &mut Lua) -> Outcome {
+    let key = lua.check_text(1)?;
+    let shown = crate::discord::strings::shown(&super::host().config.preferred_languages, &key);
+
+    match shown.as_deref().and_then(crate::discord::strings::ending) {
+        Some(ending) => lua.push_str(ending),
+        None => lua.push_nil(),
+    }
+
+    Ok(1)
+}
+
 const MAX_TIMERS: usize = 64;
 const MAX_TIMER_DELAY: i64 = 24 * 60 * 60 * 1000;
 const MIN_TIMER_INTERVAL: i64 = 16;
@@ -1655,7 +1678,11 @@ fn press_label(lua: &mut Lua) -> Result<String, String> {
         return Ok(String::new());
     }
 
-    let label = field_string(lua, 2, "label");
+    let key = field_string(lua, 2, "string");
+    let label = (!key.is_empty())
+        .then(|| crate::discord::strings::shown(&super::host().config.preferred_languages, &key))
+        .flatten()
+        .unwrap_or_else(|| field_string(lua, 2, "label"));
 
     if label.len() > MAX_PRESS_LABEL {
         return Err("astral.ui.press: label is up to 128 bytes".into());

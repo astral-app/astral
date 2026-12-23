@@ -124,6 +124,8 @@ entries! {
     register_lazy => ui::register_lazy,
     translate => ui::translate,
     translate_discord => ui::translate_discord,
+    shown_string => ui::shown_string,
+    shown_ending => ui::shown_ending,
     i18n_number => ui::format_number,
     i18n_date => ui::format_date,
     ui_theme => super::theme::theme,
@@ -331,6 +333,8 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
     function(lua, plugin, "leave_task", leave_task);
     function(lua, plugin, "lazy_field", lazy_field);
     function(lua, plugin, "closest", closest);
+    function(lua, plugin, "shown_string", shown_string);
+    function(lua, plugin, "shown_ending", shown_ending);
     function(lua, plugin, "lazy_all", lazy_all);
     function(lua, plugin, "register_lazy", register_lazy);
     lua.push_str(&identity.identifier);

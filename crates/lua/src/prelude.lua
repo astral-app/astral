@@ -43,6 +43,8 @@ local native = {
 	lazy_all = astral.lazy_all,
 	register_lazy = astral.register_lazy,
 	closest = astral.closest,
+	shown_string = astral.shown_string,
+	shown_ending = astral.shown_ending,
 }
 astral.platform_supports = nil
 astral.mark_task = nil
@@ -52,6 +54,8 @@ astral.lazy_field = nil
 astral.lazy_all = nil
 astral.register_lazy = nil
 astral.closest = nil
+astral.shown_string = nil
+astral.shown_ending = nil
 astral.ui.keep_origin = nil
 
 local lazy_states = setmetatable({}, { __mode = "k" })
@@ -1678,14 +1682,24 @@ fn astral.ui.style_text(styler)
 	end)
 end
 
+local fn shown_label(selector)
+	local key = selector.string
+	return native.shown_string(key) or selector.label or astral.i18n.discord(key) or key
+end
+
+local fn shown_ending(selector)
+	return selector.string and native.shown_ending(selector.string) or tostring(selector.text_suffix)
+end
+
 local fn node_selector(selector)
 	local id, kind = selector, nil
 	if type(selector) == "table" then
 		id, kind = selector.id, selector.path or selector.type
-		if selector.label then
-			id = $"label:{tostring(selector.label)}\31"
-		elseif selector.text_suffix then
-			id = $"text<:{tostring(selector.text_suffix):reverse()}"
+		if selector.text_suffix then
+			id = $"text<:{shown_ending(selector):reverse()}"
+		elseif selector.label or selector.string then
+			local label = selector.string and shown_label(selector) or selector.label
+			id = $"label:{tostring(label)}\31"
 		elseif selector.source then
 			id = $"source:{tostring(selector.source)}"
 		end

@@ -422,17 +422,8 @@ fn modern_problems(source: &str, entries: &ApiEntries) -> Vec<Problem> {
 
 fn hot_path_problems(source: &str) -> Vec<Problem> {
     crate::hot_path::findings(source)
-        .into_iter()
-        .map(|finding| {
-            Problem::new(
-                finding.line,
-                Severity::Warning,
-                format!(
-                    "{} runs on every redraw inside {}; read it once outside, or cache it",
-                    finding.call, finding.registrar
-                ),
-            )
-        })
+        .iter()
+        .map(crate::hot_path::problem)
         .collect()
 }
 

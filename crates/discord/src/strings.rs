@@ -1,5 +1,5 @@
-use std::collections::{BTreeMap, HashMap};
-use std::io::Read;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::io::{Read, Seek};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -8,6 +8,12 @@ const MAXIMUM_ENTRY: usize = 16 << 20;
 const ARCHIVE_DATA: &str = "assets/data/";
 const DICTIONARY_PREFIX: &str = "zstd-dict-";
 const ENGLISH_FALLBACK: &str = "en-GB";
+const SHARED_MANIFEST: &str = "rn-strings.json";
+const ARCHIVE_RESOURCES: &str = "res/raw/";
+const SHARED_EXTENSION: &str = ".jsona";
+const SHARED_ID_LENGTH: usize = 6;
+const SHORTEST_ENDING: usize = 3;
+const PLACEHOLDER_KINDS: [u64; 2] = [1, 2];
 
 pub struct Entry {
     pub name: String,
@@ -21,11 +27,29 @@ pub type Locales = BTreeMap<String, Messages>;
 
 #[derive(Clone)]
 pub enum Source {
-    Pack { pack: PathBuf, data: PathBuf },
+    Pack {
+        pack: PathBuf,
+        data: PathBuf,
+        assets: PathBuf,
+    },
     Archive(PathBuf),
 }
 
-type Table = Arc<HashMap<String, String>>;
+#[derive(Default)]
+struct Strings {
+    packed: HashMap<String, String>,
+    shared: HashMap<String, String>,
+}
+
+impl Strings {
+    fn get(&self, key: &str) -> Option<&String> {
+        self.packed
+            .get(key)
+            .or_else(|| self.shared.get(&shared_id(key)))
+    }
+}
+
+type Table = Arc<Strings>;
 
 struct State {
     source: Option<Source>,
@@ -105,6 +129,71 @@ pub fn messages(json: &[u8]) -> Result<Messages, String> {
         .collect())
 }
 
+pub fn shared_id(key: &str) -> String {
+    let mut id =
+        astral_base::base64::encode_base64(&crate::xxh64::hash(key.as_bytes()).to_le_bytes());
+    id.truncate(SHARED_ID_LENGTH);
+
+    id
+}
+
+fn shared_text(message: &serde_json::Value) -> Option<String> {
+    message
+        .as_array()?
+        .iter()
+        .try_fold(String::new(), |text, part| {
+            if let Some(literal) = part.as_str() {
+                return Some(text + literal);
+            }
+
+            let kind = part.get(0)?.as_u64()?;
+            let name = part.get(1)?.as_str()?;
+
+            PLACEHOLDER_KINDS
+                .contains(&kind)
+                .then(|| format!("{text}{{{name}}}"))
+        })
+}
+
+pub fn shared_messages(json: &[u8]) -> Result<Messages, String> {
+    let messages: HashMap<String, serde_json::Value> =
+        serde_json::from_slice(json).map_err(|error| error.to_string())?;
+
+    Ok(messages
+        .into_iter()
+        .filter_map(|(id, message)| Some((id, shared_text(&message)?)))
+        .collect())
+}
+
+pub fn android_resource(path: &str) -> String {
+    let name: String = path
+        .trim_end_matches(SHARED_EXTENSION)
+        .trim_start_matches('.')
+        .replace('/', "_")
+        .chars()
+        .map(|character| character.to_ascii_lowercase())
+        .filter(|character| character.is_ascii_alphanumeric() || *character == '_')
+        .collect();
+
+    format!("{ARCHIVE_RESOURCES}{name}{SHARED_EXTENSION}")
+}
+
+fn shared_locale(
+    locale: &str,
+    manifest: &[u8],
+    mut read: impl FnMut(&str) -> Result<Vec<u8>, String>,
+) -> Messages {
+    let manifest: serde_json::Value = serde_json::from_slice(manifest).unwrap_or_default();
+    let paths = manifest["locales"][locale].as_array();
+
+    paths
+        .into_iter()
+        .flatten()
+        .filter_map(|path| shared_messages(&read(path.as_str()?).ok()?).ok())
+        .flatten()
+        .collect()
+}
+
 fn decompress(
     decompressor: &mut zstd::bulk::Decompressor<'_>,
     name: &str,
@@ -136,7 +225,12 @@ pub fn unpack(pack: &[u8], dictionary: &[u8]) -> Result<Locales, String> {
     Ok(locales)
 }
 
-fn pack_locale(pack: &PathBuf, data: &PathBuf, locale: &str) -> Result<Messages, String> {
+fn pack_locale(
+    pack: &PathBuf,
+    data: &PathBuf,
+    assets: &std::path::Path,
+    locale: &str,
+) -> Result<Strings, String> {
     let bytes = std::fs::read(pack).map_err(|error| error.to_string())?;
     let dictionary = std::fs::read_dir(data)
         .map_err(|error| error.to_string())?
@@ -160,12 +254,45 @@ fn pack_locale(pack: &PathBuf, data: &PathBuf, locale: &str) -> Result<Messages,
         }
     }
 
-    Ok(found)
+    let shared = std::fs::read(data.join(SHARED_MANIFEST)).map_or_else(
+        |_| Messages::new(),
+        |manifest| {
+            shared_locale(locale, &manifest, |path| {
+                std::fs::read(assets.join(path)).map_err(|error| error.to_string())
+            })
+        },
+    );
+
+    Ok(Strings {
+        packed: found.into_iter().collect(),
+        shared: shared.into_iter().collect(),
+    })
 }
 
-fn archive_locale(path: &PathBuf, locale: &str) -> Result<Messages, String> {
+fn archive_locale(path: &PathBuf, locale: &str) -> Result<Strings, String> {
     let file = std::fs::File::open(path).map_err(|error| error.to_string())?;
     let mut archive = zip::ZipArchive::new(file).map_err(|error| error.to_string())?;
+
+    archive_strings(&mut archive, locale)
+}
+
+pub fn missing_from_archive<R: Read + Seek>(
+    archive: &mut zip::ZipArchive<R>,
+    keys: &BTreeSet<String>,
+) -> Result<Vec<String>, String> {
+    let strings = archive_strings(archive, ENGLISH_FALLBACK)?;
+
+    Ok(keys
+        .iter()
+        .filter(|key| strings.get(key).is_none())
+        .cloned()
+        .collect())
+}
+
+fn archive_strings<R: Read + Seek>(
+    archive: &mut zip::ZipArchive<R>,
+    locale: &str,
+) -> Result<Strings, String> {
     let names: Vec<String> = archive
         .file_names()
         .filter_map(Result::ok)
@@ -202,17 +329,25 @@ fn archive_locale(path: &PathBuf, locale: &str) -> Result<Messages, String> {
         }
     }
 
-    Ok(found)
+    let shared = read(&format!("{ARCHIVE_DATA}{SHARED_MANIFEST}")).map_or_else(
+        |_| Messages::new(),
+        |manifest| shared_locale(locale, &manifest, |path| read(&android_resource(path))),
+    );
+
+    Ok(Strings {
+        packed: found.into_iter().collect(),
+        shared: shared.into_iter().collect(),
+    })
 }
 
 fn load(source: &Source, locale: &str) -> Option<Table> {
-    let messages = match source {
-        Source::Pack { pack, data } => pack_locale(pack, data, locale),
+    let strings = match source {
+        Source::Pack { pack, data, assets } => pack_locale(pack, data, assets, locale),
         Source::Archive(path) => archive_locale(path, locale),
     }
     .ok()?;
 
-    (!messages.is_empty()).then(|| Arc::new(messages.into_iter().collect()))
+    (!strings.packed.is_empty() || !strings.shared.is_empty()).then(|| Arc::new(strings))
 }
 
 pub fn set_source(source: Source) {
@@ -239,6 +374,33 @@ fn table(locale: &str) -> Option<Table> {
         .insert(locale.to_owned(), loaded.clone());
 
     loaded
+}
+
+pub fn ending(text: &str) -> Option<&str> {
+    match text.rsplit_once('}') {
+        Some((_, ending)) => (ending.trim().chars().count() >= SHORTEST_ENDING).then_some(ending),
+        None => Some(text),
+    }
+}
+
+fn is_us_english(locale: &str) -> bool {
+    locale == "en" || locale.starts_with("en-") && locale != ENGLISH_FALLBACK
+}
+
+pub fn shown(preferred: &[String], key: &str) -> Option<String> {
+    for locale in preferred {
+        if is_us_english(locale) {
+            return None;
+        }
+
+        let language = locale.split('-').next().unwrap_or(locale);
+
+        if let Some(strings) = table(locale).or_else(|| table(language)) {
+            return strings.get(key).cloned();
+        }
+    }
+
+    None
 }
 
 fn candidates(preferred: &[String]) -> Vec<String> {

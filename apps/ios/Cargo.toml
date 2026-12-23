@@ -18,6 +18,9 @@ block2 = "0.6"
 [build-dependencies]
 swift-bridge-build = "0.1.59"
 
+[target.'cfg(target_os = "ios")'.dependencies.astral-app-group]
+path = "../../crates/app-group"
+
 [target.'cfg(target_os = "ios")'.dependencies.astral-core]
 path = "../../crates/core"
 

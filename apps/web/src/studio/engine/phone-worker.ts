@@ -18,6 +18,7 @@ import { createPluto, type Pluto, type Resume } from './pluto';
 import { setPhoneClock, wallMs } from './phone-clock';
 import { measureInFont } from './phone-ruler';
 import { hasFonts, usePackFaces } from './pack-fonts';
+import type { CompiledEngine } from './compiled-engine';
 import { type FrameMailbox, postFrames, wasTaken } from './frame-mailbox';
 import {
 	packSnapshot,
@@ -31,7 +32,7 @@ import { SCREEN_URLS, screenUrl } from './screens';
 export type PhoneFile = { name: string; text?: string; bytes?: Uint8Array };
 
 export type PhoneBoot = {
-	engine: string;
+	engine: CompiledEngine;
 	files: PhoneFile[];
 	setup: JsonObject;
 	style: JsonObject;
@@ -423,12 +424,6 @@ function replaceFiles(next: Directory) {
 	}
 }
 
-function engineIdentity(url: string, response: Response): string {
-	const header = (name: string) => response.headers.get(name) ?? '';
-
-	return [url, header('etag'), header('last-modified'), header('content-length')].join('|');
-}
-
 const REWRITTEN_EACH_BOOT = /^catalog-refreshed-at = .*$/gm;
 
 function stableBytes(path: string, data: Uint8Array): Uint8Array {
@@ -490,7 +485,7 @@ function takeSnapshot(booted: JsonValue) {
 }
 
 async function boot(asked: PhoneBoot) {
-	const { engine: url, files: given, setup, style, opened, disk: key } = asked;
+	const { engine: compiled, files: given, setup, style, opened, disk: key } = asked;
 	const { session, har, chaos, mailbox: shared } = asked;
 	const started = performance.now();
 
@@ -507,9 +502,7 @@ async function boot(asked: PhoneBoot) {
 		connectAs('offline');
 	}
 
-	const response = await fetch(url);
-	const identity = engineIdentity(url, response);
-	const module = await WebAssembly.compileStreaming(response);
+	const { module, identity } = compiled;
 	const lookup = await bootKey(identity, asked);
 
 	shapeAnswersWith((raw) => phone().tool<JsonValue>('net_answer', JSON.stringify(raw)));

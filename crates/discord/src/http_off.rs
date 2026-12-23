@@ -56,6 +56,7 @@ fn with_form(mut options: Value) -> Result<Value, &'static str> {
     let Some(form) = options.get("form") else {
         return Ok(options);
     };
+
     let form = crate::multipart::from_options(form)?;
     let content_type = form.content_type.clone();
     let mut body = Vec::new();
@@ -227,4 +228,20 @@ pub fn fetch_https(url: &str, limit: u64) -> Option<Vec<u8>> {
     let body = body_of(&response);
 
     (response["ok"] == json!(true) && body.len() as u64 <= limit).then_some(body)
+}
+
+pub fn fetch_redirected(url: &str, limit: u64) -> Option<Vec<u8>> {
+    fetch_https(url, limit)
+}
+
+pub fn fetch_range(url: &str, range: &std::ops::Range<u64>) -> Option<Vec<u8>> {
+    let last = range.end.checked_sub(1)?;
+    let response = perform(&json!({
+        "url": url,
+        "method": "GET",
+        "headers": { "range": format!("bytes={}-{last}", range.start) },
+    }));
+    let body = body_of(&response);
+
+    (response["ok"] == json!(true) && body.len() as u64 == range.end - range.start).then_some(body)
 }

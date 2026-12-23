@@ -5,6 +5,7 @@ use astral_lint::lint::{Problem, Severity};
 use astral_lint::signatures::{Signature, hint_kinds};
 
 use crate::analysis::{Analysis, Call, SymbolKind, Value, analyse};
+use crate::infer::certain_problems;
 
 type Kinds = BTreeSet<&'static str>;
 
@@ -198,6 +199,7 @@ pub fn type_problems(source: &str) -> Vec<Problem> {
     let signatures = sdk_signatures();
     let mut problems = declaration_problems(source, &analysis, signatures);
     problems.extend(call_problems(source, &analysis, signatures));
+    problems.extend(certain_problems(source));
     problems.sort_by_key(|problem| problem.line);
     problems
 }
