@@ -1232,6 +1232,7 @@ fn plugin_api_compatibility(work: &Path) {
         "truefalse"
     );
     motion_reaches_plugins_at_their_own_rate();
+    captures_reach_the_plugin_that_asked();
     assert_eq!(
         eval(
             "astral.api-supported",
@@ -3461,6 +3462,50 @@ fn wait_for(what: &str, ready: impl Fn() -> bool) {
         assert!(std::time::Instant::now() < deadline, "waited for {what}");
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
+}
+
+fn captures_reach_the_plugin_that_asked() {
+    use lua_host::capture::{Captured, MAX_BYTES};
+
+    let asked = support::recorder::<Value>();
+
+    for method in ["capturePhoto", "recordAudio", "stopRecording"] {
+        let record = asked.clone();
+        on(method, move |arguments| {
+            push(&record, arguments.clone());
+            json!(true)
+        });
+    }
+
+    assert_eq!(
+        eval(
+            "astral.api-supported",
+            "shots = {} photo_request = astral.camera.capture({ facing = 'front', max_size = 640 }, fn(photo, reason) shots[#shots + 1] = photo ? #photo.data .. photo.format .. photo.width .. 'x' .. photo.height : reason end) voice_request = astral.microphone.record({ seconds = 5 }, fn(clip, reason) shots[#shots + 1] = clip ? clip.format .. clip.duration_ms : reason end) return tostring(pcall(astral.camera.capture, { facing = 'side' }, fn() end)) .. tostring(pcall(astral.microphone.record, { seconds = 121 }, fn() end)) .. tostring(astral.microphone.stop(voice_request)) .. tostring(astral.microphone.stop(0))"
+        ),
+        "falsefalsetruefalse"
+    );
+    let calls = support::recorded(&asked);
+    let photo = calls[0][0].as_u64().expect("a photo request");
+    let voice = calls[1][0].as_u64().expect("a recording request");
+    assert_eq!(calls[0], json!([photo, true, 640]));
+    assert_eq!(calls[1], json!([voice, 5]));
+    assert_eq!(calls[2], json!([voice]));
+
+    let captured = |data, format, width, height, duration_ms| Captured {
+        data,
+        format,
+        width,
+        height,
+        duration_ms,
+    };
+    let oversized = vec![0; MAX_BYTES + 1];
+    astral_core::app::complete_capture(photo, Ok(captured(b"jpeg", "jpg", 640, 480, 0)));
+    astral_core::app::complete_capture(photo, Err("late"));
+    astral_core::app::complete_capture(voice, Ok(captured(&oversized, "m4a", 0, 0, 5000)));
+    assert_eq!(
+        eval("astral.api-supported", "return table.concat(shots, '|')"),
+        "4jpg640x480|the capture exceeds 4 MiB"
+    );
 }
 
 fn motion_reaches_plugins_at_their_own_rate() {

@@ -207,6 +207,20 @@ impl Bridge for JniBridge {
             } => self.run(|env| {
                 crate::interface::documents::pick_file(env, request, extensions.to_owned())
             }),
+            Request::CapturePhoto {
+                request,
+                front,
+                max_side,
+            } => self.run(|env| crate::interface::capture::photo(env, request, front, max_side)),
+            Request::RecordAudio { request, seconds } => {
+                self.run(|env| crate::interface::capture::record(env, request, seconds))
+            }
+            Request::StopRecording { request } => {
+                self.run(|env| crate::interface::capture::stop(env, request))
+            }
+            Request::CancelCapture { request } => {
+                self.done(|env| crate::interface::capture::cancel(env, request))
+            }
             Request::CancelFilePick { request } => {
                 self.done(|env| crate::interface::documents::cancel_file_pick(env, request))
             }

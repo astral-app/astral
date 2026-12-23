@@ -37,6 +37,10 @@ pub enum Method {
     SpeechAvailability,
     SetIntents,
     SetMotion,
+    CapturePhoto,
+    RecordAudio,
+    StopRecording,
+    CancelCapture,
     CancelNetworkRequest,
     CancelWebAuth,
     CancelFilePick,
@@ -112,6 +116,10 @@ impl Method {
             Self::SpeechAvailability => "speechAvailability",
             Self::SetIntents => "setIntents",
             Self::SetMotion => "setMotion",
+            Self::CapturePhoto => "capturePhoto",
+            Self::RecordAudio => "recordAudio",
+            Self::StopRecording => "stopRecording",
+            Self::CancelCapture => "cancelCapture",
             Self::CancelNetworkRequest => "cancelNetworkRequest",
             Self::CancelWebAuth => "cancelWebAuth",
             Self::CancelFilePick => "cancelFilePick",
@@ -272,6 +280,21 @@ pub enum Call<'a> {
     SetMotion {
         rate: i64,
     },
+    CapturePhoto {
+        request: u64,
+        front: bool,
+        max_side: i64,
+    },
+    RecordAudio {
+        request: u64,
+        seconds: i64,
+    },
+    StopRecording {
+        request: u64,
+    },
+    CancelCapture {
+        request: u64,
+    },
     CancelNetworkRequest {
         request: u64,
     },
@@ -426,6 +449,10 @@ impl Call<'_> {
             Self::SpeechAvailability { .. } => Method::SpeechAvailability,
             Self::SetIntents { .. } => Method::SetIntents,
             Self::SetMotion { .. } => Method::SetMotion,
+            Self::CapturePhoto { .. } => Method::CapturePhoto,
+            Self::RecordAudio { .. } => Method::RecordAudio,
+            Self::StopRecording { .. } => Method::StopRecording,
+            Self::CancelCapture { .. } => Method::CancelCapture,
             Self::CancelNetworkRequest { .. } => Method::CancelNetworkRequest,
             Self::CancelWebAuth { .. } => Method::CancelWebAuth,
             Self::CancelFilePick { .. } => Method::CancelFilePick,
@@ -540,6 +567,13 @@ impl Call<'_> {
             Self::SpeechAvailability { language } => json!([language]),
             Self::SetIntents { intents } => json!([intents]),
             Self::SetMotion { rate } => json!([rate]),
+            Self::CapturePhoto {
+                request,
+                front,
+                max_side,
+            } => json!([request, front, max_side]),
+            Self::RecordAudio { request, seconds } => json!([request, seconds]),
+            Self::StopRecording { request } | Self::CancelCapture { request } => json!([request]),
             Self::CancelNetworkRequest { request }
             | Self::CancelWebAuth { request }
             | Self::CancelFilePick { request } => json!([request]),

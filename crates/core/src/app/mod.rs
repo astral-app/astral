@@ -1537,6 +1537,10 @@ pub fn complete_platform_callback(request: u64, result: &Value) {
     }
 }
 
+pub fn complete_capture(request: u64, outcome: Result<lua_host::capture::Captured, &str>) {
+    lua_host::capture::complete(request, outcome);
+}
+
 pub fn motion_sample(sample: lua_host::motion::Sample) {
     lua_host::motion::sample(sample);
 }

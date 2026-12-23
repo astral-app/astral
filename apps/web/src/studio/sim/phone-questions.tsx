@@ -1,9 +1,10 @@
 import './phone-questions.css';
 
-import { For, Match, Show, Switch, createSignal } from 'solid-js';
+import { For, Match, Show, Switch, createSignal, onCleanup } from 'solid-js';
 
 import type { PhoneControl, PhoneQuestion } from '~/studio/phone-control';
 
+import { closeStream, openStream, photoOf, recordStream, type Recorder } from './captures';
 import { createGlassRef } from './liquid-glass';
 
 type QuestionProps<Kind extends PhoneQuestion['kind']> = {
@@ -178,6 +179,171 @@ function FileQuestion(props: QuestionProps<'file'>) {
 	);
 }
 
+function CameraQuestion(props: QuestionProps<'camera'>) {
+	const [ready, setReady] = createSignal(false);
+	let video: HTMLVideoElement | undefined;
+	let stream: MediaStream | undefined;
+	let gone = false;
+
+	const open = async (element: HTMLVideoElement) => {
+		video = element;
+
+		const opened = await openStream({
+			video: { facingMode: props.question.front ? 'user' : 'environment' },
+		});
+
+		if (typeof opened === 'string') {
+			if (!gone) {
+				props.control.answer({ error: opened });
+			}
+
+			return;
+		}
+
+		if (gone) {
+			closeStream(opened);
+
+			return;
+		}
+
+		stream = opened;
+		element.srcObject = opened;
+		await element.play().catch(() => undefined);
+		setReady(true);
+	};
+
+	const shoot = async () => {
+		if (video) {
+			props.control.answer(await photoOf(video, props.question.maximum));
+		}
+	};
+
+	onCleanup(() => {
+		gone = true;
+		closeStream(stream);
+	});
+
+	return (
+		<div class='camera'>
+			<video
+				ref={(element) => void open(element)}
+				class={['camera-view', { front: props.question.front }]}
+				playsinline
+				muted
+			/>
+			<div class='camera-bar'>
+				<button
+					class='camera-cancel'
+					type='button'
+					onClick={() => props.control.answer(null)}
+				>
+					Cancel
+				</button>
+				<button
+					class='camera-shutter'
+					type='button'
+					aria-label='Take photo'
+					disabled={!ready()}
+					onClick={() => void shoot()}
+				/>
+			</div>
+		</div>
+	);
+}
+
+const SECOND_MS = 1000;
+
+function clock(seconds: number): string {
+	return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+function RecorderQuestion(props: QuestionProps<'recorder'>) {
+	const glassRef = createGlassRef();
+	const [elapsed, setElapsed] = createSignal(0);
+	let recorder: Recorder | undefined;
+	let stream: MediaStream | undefined;
+	let timer: ReturnType<typeof setInterval> | undefined;
+	let gone = false;
+
+	const stop = async () => {
+		const running = recorder;
+
+		recorder = undefined;
+		clearInterval(timer);
+
+		if (running) {
+			props.control.answer(await running.stop());
+		}
+	};
+
+	const begin = async () => {
+		const opened = await openStream({ audio: true });
+
+		if (typeof opened === 'string') {
+			if (!gone) {
+				props.control.answer({ error: opened });
+			}
+
+			return;
+		}
+
+		if (gone) {
+			closeStream(opened);
+
+			return;
+		}
+
+		stream = opened;
+		recorder = recordStream(opened);
+
+		const started = performance.now();
+
+		timer = setInterval(() => {
+			const seconds = Math.floor((performance.now() - started) / SECOND_MS);
+
+			setElapsed(seconds);
+
+			if (seconds >= props.question.seconds) {
+				void stop();
+			}
+		}, SECOND_MS / 4);
+	};
+
+	props.control.onStopRecording((request) => {
+		if (request === props.question.request) {
+			void stop();
+		}
+	});
+	void begin();
+	onCleanup(() => {
+		gone = true;
+		clearInterval(timer);
+		closeStream(stream);
+		props.control.onStopRecording(null);
+	});
+
+	return (
+		<div class='alert' ref={glassRef} data-glass>
+			<div class='alert-title'>Recording</div>
+			<div class='alert-message'>
+				{clock(elapsed())} / {clock(props.question.seconds)}
+			</div>
+			<div class='alert-buttons'>
+				<button
+					class='alert-button'
+					type='button'
+					onClick={() => props.control.answer(null)}
+				>
+					Cancel
+				</button>
+				<button class='alert-button' type='button' onClick={() => void stop()}>
+					Stop
+				</button>
+			</div>
+		</div>
+	);
+}
+
 const SHARE_APPS = ['AirDrop', 'Messages', 'Mail', 'Notes'];
 
 function ShareQuestion(props: QuestionProps<'share'>) {
@@ -236,7 +402,12 @@ export function PhoneQuestions(props: { control: PhoneControl }) {
 
 	return (
 		<Show when={props.control.question}>
-			<div class={['backdrop', { center: !asked('file') && !asked('share') }]}>
+			<div
+				class={[
+					'backdrop',
+					{ center: !asked('file') && !asked('share') && !asked('camera') },
+				]}
+			>
 				<Switch>
 					<Match when={asked('alert')}>
 						{(question) => (
@@ -256,6 +427,16 @@ export function PhoneQuestions(props: { control: PhoneControl }) {
 					<Match when={asked('file')}>
 						{(question) => (
 							<FileQuestion question={question()} control={props.control} />
+						)}
+					</Match>
+					<Match when={asked('camera')}>
+						{(question) => (
+							<CameraQuestion question={question()} control={props.control} />
+						)}
+					</Match>
+					<Match when={asked('recorder')}>
+						{(question) => (
+							<RecorderQuestion question={question()} control={props.control} />
 						)}
 					</Match>
 					<Match when={asked('share')}>

@@ -6,6 +6,7 @@ use jni::errors::Result;
 use jni::objects::{JClass, JObject, JValue};
 
 use crate::host::content::{self, Query};
+use crate::interface::capture;
 use crate::runtime::bridge::log;
 
 use crate::{
@@ -16,10 +17,11 @@ const EXPORT_BACKUP_REQUEST: i32 = 0xA571;
 const IMPORT_BACKUP_REQUEST: i32 = 0xA572;
 const PICK_FILE_REQUEST: i32 = 0xA574;
 
-const OWN_REQUESTS: [i32; 3] = [
+const OWN_REQUESTS: [i32; 4] = [
     EXPORT_BACKUP_REQUEST,
     IMPORT_BACKUP_REQUEST,
     PICK_FILE_REQUEST,
+    capture::CAMERA_REQUEST,
 ];
 
 const RESULT_OK: i32 = -1;
@@ -402,6 +404,7 @@ fn follow_result(
     };
 
     match request {
+        capture::CAMERA_REQUEST => capture::camera_result(env, activity, result)?,
         PICK_FILE_REQUEST => {
             let Some(id) = pending_file_pick().take() else {
                 return Ok(());

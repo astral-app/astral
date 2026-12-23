@@ -46,6 +46,7 @@ mod ai;
 mod app_actions;
 mod app_icons;
 mod audio;
+mod capture;
 mod clipboard;
 mod date_picker;
 mod device;
@@ -358,6 +359,14 @@ fn answer(request: &Request) -> Reply {
             .as_bool(),
         ),
         Request::SetMotion { rate } => motion::set_motion(rate),
+        Request::CapturePhoto {
+            request,
+            front,
+            max_side,
+        } => capture::capture_photo(request, front, max_side),
+        Request::RecordAudio { request, seconds } => capture::record_audio(request, seconds),
+        Request::StopRecording { request } => capture::stop_recording(request),
+        Request::CancelCapture { request } => capture::cancel(request),
         Request::KeepAwake { on } => keep_awake(on),
         Request::SilentMode => Reply::Flag(silent_mode()),
         Request::PrivacyScreen { on } => {

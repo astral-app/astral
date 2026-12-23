@@ -5,6 +5,7 @@ pub mod arrange;
 pub mod background_holds;
 pub mod boundary;
 pub mod bus;
+pub mod capture;
 pub mod client;
 pub mod conflicts;
 pub mod crypto;
@@ -545,6 +546,7 @@ pub struct Plugin {
     pub sheets: BTreeMap<u64, c_int>,
     pub toasts: BTreeMap<u64, c_int>,
     pub file_picks: BTreeMap<u64, c_int>,
+    pub captures: BTreeMap<u64, c_int>,
     pub file_shares: BTreeMap<u64, c_int>,
     pub image_conversions: BTreeMap<u64, c_int>,
     pub event_callbacks: BTreeMap<u64, EventCallback>,
@@ -1345,6 +1347,11 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
         platform(crate::host::platform_call::Call::CancelFilePick { request });
         release_all(lua.as_mut(), [reference]);
     }
+
+    release_all(
+        lua.as_mut(),
+        capture::cancel_all(core::mem::take(&mut plugin_ref.captures)),
+    );
 
     crate::host::http::release_hooks(plugin);
     let plugin_ref = unsafe { &mut *plugin };

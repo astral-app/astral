@@ -114,6 +114,17 @@ pub fn present(effect: Value) -> Value {
             "request": request,
             "extensions": strings(&effect, "extensions"),
         })),
+        "capturePhoto" => question(json!({
+            "kind": "camera",
+            "request": request,
+            "front": effect["front"],
+            "maximum": number(&effect, "maximum"),
+        })),
+        "recordAudio" => question(json!({
+            "kind": "recorder",
+            "request": request,
+            "seconds": number(&effect, "seconds"),
+        })),
         "share" => question(json!({ "kind": "share", "text": text(&effect, "text") })),
         "open" => {
             let url = text(&effect, "url");
