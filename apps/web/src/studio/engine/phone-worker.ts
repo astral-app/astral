@@ -25,12 +25,12 @@ import {
 	unpackSnapshot,
 	writeSnapshot,
 } from './phone-snapshot';
+import { SCREEN_URLS, screenUrl } from './screens';
 
 export type PhoneFile = { name: string; text?: string; bytes?: Uint8Array };
 
 export type PhoneBoot = {
 	engine: string;
-	screens: string;
 	files: PhoneFile[];
 	setup: JsonObject;
 	style: JsonObject;
@@ -99,7 +99,6 @@ const sent = new Map<string, Uint8Array>();
 const running = new Map<number, AbortController>();
 const fetched = new Map<string, Promise<void>>();
 let engine: Pluto | undefined;
-let screens = '';
 let alarm: ReturnType<typeof setTimeout> | undefined;
 let kept: PhoneFrame[] = [];
 let unread: PhoneFrame[] = [];
@@ -320,6 +319,16 @@ function request(effect: PhoneEffect) {
 	});
 }
 
+async function screenBytes(name: string): Promise<Uint8Array> {
+	const response = await fetch(screenUrl(name));
+
+	if (!response.ok) {
+		throw new Error(`The captured screen ${name} answered ${response.status}`);
+	}
+
+	return new Uint8Array(await response.arrayBuffer());
+}
+
 function fetchScreen(name: string): Promise<void> {
 	const known = fetched.get(name);
 
@@ -327,17 +336,9 @@ function fetchScreen(name: string): Promise<void> {
 		return known;
 	}
 
-	const loading = fetch(`${screens}/${name}.bin`)
-		.then((response) => {
-			if (!response.ok) {
-				throw new Error(`The captured screen ${name} answered ${response.status}`);
-			}
-
-			return response.arrayBuffer();
-		})
-		.then((bytes) => {
-			phone().loadScreen<JsonValue>(name, new Uint8Array(bytes));
-		});
+	const loading = screenBytes(name).then((bytes) => {
+		phone().loadScreen<JsonValue>(name, bytes);
+	});
 
 	loading.catch(() => fetched.delete(name));
 	fetched.set(name, loading);
@@ -432,7 +433,7 @@ function bootKey(identity: string, boot: PhoneBoot): Promise<string> {
 
 	return snapshotKey([
 		identity,
-		screens,
+		JSON.stringify(SCREEN_URLS),
 		JSON.stringify({ setup, style, session, har, chaos }),
 		...[...disk].flatMap(([path, data]) => [path, stableBytes(path, data)]),
 		...given.flatMap((file) => [file.name, file.bytes ?? file.text ?? '']),
@@ -478,13 +479,12 @@ function takeSnapshot(booted: JsonValue) {
 }
 
 async function boot(asked: PhoneBoot) {
-	const { engine: url, screens: from, files: given, setup, style, opened, disk: key } = asked;
+	const { engine: url, files: given, setup, style, opened, disk: key } = asked;
 	const { session, har, chaos, mailbox: shared } = asked;
 	const started = performance.now();
 
 	mailbox = shared;
 	signIn(session);
-	screens = from;
 
 	if (key) {
 		diskKey = key;
@@ -519,7 +519,7 @@ async function boot(asked: PhoneBoot) {
 		write(`${ROOT}/${file.name}`, file.bytes ?? encoder.encode(file.text ?? ''));
 	}
 
-	const flow = fetch(`${screens}/${FIRST_SCREEN}.bin`).then((answered) => answered.arrayBuffer());
+	const flow = screenBytes(FIRST_SCREEN);
 
 	engine = await makeEngine(module);
 
@@ -533,7 +533,7 @@ async function boot(asked: PhoneBoot) {
 
 	const plugins = run<JsonValue>('phone_start', { root: `/${ROOT}`, now_ms: now(), ...setup });
 
-	engine.loadScreen<JsonValue>(FIRST_SCREEN, new Uint8Array(await flow));
+	engine.loadScreen<JsonValue>(FIRST_SCREEN, await flow);
 	fetched.set(FIRST_SCREEN, Promise.resolve());
 
 	if (opened) {
