@@ -393,6 +393,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         lint_rust()?;
         crate::rust_magic::check_all()?;
         crate::rust_exports::check_all()?;
+        crate::objc_calls::check_all()?;
     }
 
     if parts.contains(&"web") {

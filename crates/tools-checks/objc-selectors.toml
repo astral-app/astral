@@ -1,0 +1,866 @@
+private = [
+    "_exclusionArea",
+    "_initWithItemProvider:itemIdentifier:",
+    "_simulateLaunchForTaskWithIdentifier:",
+    "alloc",
+    "capabilitiesForHardware",
+    "conformsToProtocol:",
+    "createPlayerWithPattern:error:",
+    "getControlPointAtIndex:values:",
+    "getStateOfExtensionWithIdentifier:completionHandler:",
+    "hinge",
+    "initAndReturnError:",
+    "initWithDictionary:error:",
+    "initWithUpdateHandler:",
+    "instancesRespondToSelector:",
+    "isKindOfClass:",
+    "occlusionRegionKind",
+    "performSelector:",
+    "performSelector:withObject:",
+    "registerForTraitChanges:withHandler:",
+    "reservedRegionsOfKind:options:",
+    "respondsToSelector:",
+    "self",
+    "setIsAutoShutdownEnabled:",
+    "setReduceMotion:",
+    "shared",
+    "startAndReturnError:",
+    "startAtTime:error:",
+    "supportsHaptics",
+]
+
+[public]
+CGColor = ["@"]
+CGImage = ["@"]
+CGPath = ["@"]
+HTTPBody = ["@"]
+HTTPBodyStream = ["@"]
+"JSONObjectWithData:options:error:" = ["@ @ Q ^"]
+"PNGDataWithActions:" = ["@ ?"]
+URL = ["@"]
+"URLProtocol:didFailWithError:" = ["v @ @"]
+"URLProtocol:didLoadData:" = ["v @ @"]
+"URLProtocol:didReceiveResponse:cacheStoragePolicy:" = ["v @ @ Q"]
+"URLProtocolDidFinishLoading:" = ["v @"]
+"URLsForDirectory:inDomains:" = ["@ Q Q"]
+UUID = ["@"]
+UUIDString = ["@"]
+accessibilityActivate = ["B"]
+accessibilityCustomActions = ["@"]
+accessibilityIdentifier = ["@"]
+accessibilityLabel = ["@"]
+accessibilityPerformEscape = ["B"]
+accessibilityTraits = ["Q"]
+actionHandler = [
+    "?",
+    "@",
+]
+actionIdentifier = ["@"]
+"actionWithIdentifier:title:options:textInputButtonTitle:textInputPlaceholder:" = ["@ @ @ Q @ @"]
+"actionWithTitle:style:handler:" = ["@ @ q @"]
+"activateConstraints:" = ["v @"]
+activationState = ["q"]
+"addAction:" = ["v @"]
+"addArcWithCenter:radius:startAngle:endAngle:clockwise:" = ["v CGPoint d d d B"]
+"addArrangedSubview:" = ["v @"]
+"addAssets:" = ["v @"]
+"addAttribute:value:range:" = ["v @ @ NSRange"]
+"addGestureRecognizer:" = ["v @"]
+"addInteraction:" = ["v @"]
+"addLineToPoint:" = ["v CGPoint"]
+"addNotificationRequest:withCompletionHandler:" = ["v @ @"]
+"addObject:" = ["v @"]
+"addObjectsFromArray:" = ["v @"]
+"addObserverForName:object:queue:usingBlock:" = ["@ @ @ @ @"]
+"addSublayer:" = ["v @"]
+"addSubview:" = ["v @"]
+"addTarget:action:" = ["v @ :"]
+"addTarget:action:forControlEvents:" = ["v @ : Q"]
+"addToRunLoop:forMode:" = ["v @ @"]
+affineTransform = ["CGAffineTransform"]
+"alertControllerWithTitle:message:preferredStyle:" = ["@ @ @ q"]
+allObjects = ["@"]
+allTouches = ["@"]
+alpha = [
+    "@",
+    "d",
+]
+alternateIconName = ["@"]
+angle = [
+    "d",
+    "f",
+]
+"animateChanges:" = ["v @"]
+"animateWithDuration:animations:" = ["v d @"]
+"animateWithDuration:animations:completion:" = ["v d @ @"]
+"animatedImageWithImages:duration:" = ["@ @ d"]
+"animationForKey:" = ["@ @"]
+animationKeys = ["@"]
+appStoreReceiptURL = ["@"]
+"application:openURL:options:" = ["B @ @ @"]
+applicationState = ["q"]
+arrangedSubviews = ["@"]
+array = ["@"]
+"arrayByAddingObjectsFromArray:" = ["@ @"]
+"arrayWithContentsOfFile:" = ["@ @"]
+"arrayWithObject:" = ["@ @"]
+"assetResourcesForAsset:" = ["@ @"]
+"attribute:atIndex:effectiveRange:" = ["@ @ Q @"]
+"attributedStringWithAttachment:" = ["@ @"]
+"attributesAtIndex:effectiveRange:" = ["@ Q @"]
+"attributesOfItemAtPath:error:" = ["@ @ ^"]
+authorizationRequests = ["@"]
+authorizationStatus = [
+    "i",
+    "q",
+]
+"authorizationStatusForAccessLevel:" = ["q q"]
+"authorizationStatusForMediaType:" = ["q @"]
+background = ["@"]
+"base64EncodedStringWithOptions:" = ["@ Q"]
+becomeCurrent = ["v"]
+becomeFirstResponder = ["B"]
+beginEditing = ["v"]
+bestTranscription = ["@"]
+bezierPath = ["@"]
+"bezierPathWithRoundedRect:byRoundingCorners:cornerRadii:" = ["@ CGRect Q CGSize"]
+blackColor = ["@"]
+"boolForKey:" = ["B @"]
+boundingBox = ["CGRect"]
+"boundingRectForGlyphRange:inTextContainer:" = ["CGRect NSRange @"]
+bounds = ["CGRect"]
+"bringSubviewToFront:" = ["v @"]
+builtInPlugInsPath = ["@"]
+bundlePath = ["@"]
+"buttonWithConfiguration:primaryAction:" = ["@ @ @"]
+cachePolicy = ["Q"]
+calendarIdentifier = ["@"]
+"canOpenURL:" = ["B @"]
+"cancelWithCloseCode:reason:" = ["v q @"]
+category = [
+    "@",
+    "q",
+]
+categoryOptions = ["Q"]
+"categoryWithIdentifier:actions:intentIdentifiers:options:" = ["@ @ @ @ Q"]
+"cellForItemAtIndexPath:" = ["@ @"]
+"changeRequestForAssetCollection:" = ["@ @"]
+"characterAtIndex:" = ["S Q"]
+"characterDirectionForLanguage:" = ["Q @"]
+clearColor = ["@"]
+client = ["@"]
+clipsToBounds = ["B"]
+close = ["v"]
+closeFile = ["v"]
+closePath = ["v"]
+code = [
+    "@",
+    "q",
+]
+"collectionView:didSelectItemAtIndexPath:" = ["v @ @"]
+"colorWithAlphaComponent:" = ["@ d"]
+"colorWithDynamicProvider:" = ["@ @"]
+"colorWithRed:green:blue:alpha:" = ["@ d d d d"]
+"colorWithWhite:alpha:" = ["@ d d"]
+"completeRequestReturningItems:completionHandler:" = ["v @ @"]
+confidence = [
+    "f",
+    "q",
+]
+configuration = ["@"]
+"configurationWithPointSize:weight:" = ["@ d q"]
+connectedScenes = ["@"]
+"constraintEqualToAnchor:" = ["@ @"]
+"constraintEqualToAnchor:constant:" = ["@ @ d"]
+"constraintEqualToConstant:" = ["@ d"]
+"constraintGreaterThanOrEqualToAnchor:constant:" = ["@ @ d"]
+"constraintGreaterThanOrEqualToConstant:" = ["@ d"]
+"containsObject:" = ["B @"]
+content = ["@"]
+contentLayoutGuide = ["@"]
+contentSize = ["CGSize"]
+"convertPoint:fromView:" = ["CGPoint CGPoint @"]
+"convertRect:fromCoordinateSpace:" = ["CGRect CGRect @"]
+"convertRect:toView:" = ["CGRect CGRect @"]
+coordinateSpace = ["@"]
+copy = ["@"]
+count = [
+    "Q",
+    "q",
+]
+creationDate = ["@"]
+"creationRequestForAssetCollectionWithTitle:" = ["@ @"]
+"creationRequestForAssetFromImageAtFileURL:" = ["@ @"]
+currentDevice = ["@"]
+currentItem = ["@"]
+currentLocale = ["@"]
+currentNotificationCenter = ["@"]
+currentThread = ["@"]
+currentTime = [
+    "?",
+    "d",
+]
+"customDetentWithIdentifier:resolver:" = ["? @ @"]
+damping = ["d"]
+data = ["@"]
+"dataTaskWithRequest:completionHandler:" = ["@ @ @"]
+"dataTaskWithURL:completionHandler:" = ["@ @ @"]
+"dataWithContentsOfFile:" = ["@ @"]
+"dataWithContentsOfURL:options:error:" = ["@ @ Q ^"]
+"dataWithJSONObject:options:error:" = ["@ @ Q ^"]
+"dataWithPropertyList:format:options:error:" = ["@ @ Q Q ^"]
+date = ["@"]
+"dateWithTimeIntervalSince1970:" = ["@ d"]
+"dateWithTimeIntervalSinceNow:" = ["@ d"]
+defaultCenter = ["@"]
+defaultDataStore = ["@"]
+defaultFormat = ["@"]
+defaultManager = ["@"]
+defaultMetrics = ["@"]
+defaultSessionConfiguration = ["@"]
+defaultSound = ["@"]
+delegate = ["@"]
+deleteBackward = ["v"]
+"deleteSavedUserActivitiesWithPersistentIdentifiers:completionHandler:" = ["v @ @"]
+description = ["@"]
+dictionary = ["@"]
+"dictionaryForKey:" = ["@ @"]
+dimension = [
+    "Q",
+    "d",
+]
+"dismissViewControllerAnimated:completion:" = ["v B @"]
+"displayLinkWithTarget:selector:" = ["@ @ :"]
+domain = ["@"]
+doubleValue = ["d"]
+"downloadTaskWithURL:completionHandler:" = ["@ @ @"]
+"drawInRect:" = ["v CGRect"]
+"drawViewHierarchyInRect:afterScreenUpdates:" = ["B CGRect B"]
+duration = [
+    "?",
+    "@",
+    "d",
+]
+editedMask = ["Q"]
+"effectWithStyle:" = ["@ q"]
+effectiveGeometry = ["@"]
+endEditing = ["v"]
+"ensureLayoutForTextContainer:" = ["v @"]
+"enumerateAttribute:inRange:options:usingBlock:" = ["v @ NSRange Q @"]
+"enumerateSubstringsInRange:options:usingBlock:" = ["v NSRange Q @"]
+ephemeralSessionConfiguration = ["@"]
+"errorWithDomain:code:userInfo:" = ["@ @ q @"]
+"fetchAssetCollectionsWithType:subtype:options:" = ["@ q q @"]
+"fetchAssetsInAssetCollection:options:" = ["@ @ @"]
+"fetchAssetsWithLocalIdentifiers:options:" = ["@ @ @"]
+"fetchAssetsWithOptions:" = ["@ @"]
+"fileHandleForReadingFromURL:error:" = ["@ @ ^"]
+filledButtonConfiguration = ["@"]
+finishTasksAndInvalidate = ["v"]
+firstObject = ["@"]
+font = ["@"]
+fontDescriptor = ["@"]
+"fontDescriptorWithSymbolicTraits:" = ["@ I"]
+"fontWithDescriptor:size:" = ["@ @ d"]
+"fontWithName:size:" = ["@ @ d"]
+formattedString = ["@"]
+frame = ["CGRect"]
+frameLayoutGuide = ["@"]
+generalPasteboard = ["@"]
+gestureRecognizers = ["@"]
+"getAllCookies:" = ["v @"]
+"getNotificationCategoriesWithCompletionHandler:" = ["v @"]
+"getNotificationSettingsWithCompletionHandler:" = ["v @"]
+"glyphRangeForCharacterRange:actualCharacterRange:" = ["NSRange NSRange @"]
+gravity = [
+    "?",
+    "@",
+]
+grayButtonConfiguration = ["@"]
+"hitTest:withEvent:" = ["@ CGPoint @"]
+httpCookieStore = ["@"]
+"iconWithSystemImageName:" = ["@ @"]
+identifier = [
+    "@",
+    "Q",
+]
+"imageNamed:" = ["@ @"]
+"imagePickerController:didFinishPickingMediaWithInfo:" = ["v @ @"]
+"imageWithActions:" = ["@ ?"]
+"imageWithCGImage:" = ["@ @"]
+"imageWithCGImage:scale:orientation:" = ["@ @ d q"]
+"imageWithContentsOfFile:" = ["@ @"]
+"imageWithData:" = ["@ @"]
+"imageWithRenderingMode:" = ["@ q"]
+impactOccurred = ["v"]
+"impactOccurredWithIntensity:" = ["v d"]
+"indexPathForCell:" = ["@ @"]
+"indexPathForItemAtPoint:" = ["@ CGPoint"]
+infoDictionary = ["@"]
+init = ["@"]
+"initForOpeningContentTypes:" = ["@ @"]
+"initWithActivityItems:applicationActivities:" = ["@ @ @"]
+"initWithActivityType:" = ["@ @"]
+"initWithArrangedSubviews:" = ["@ @"]
+"initWithBarButtonSystemItem:target:action:" = ["@ q @ @"]
+"initWithBase64EncodedString:options:" = ["@ @ Q"]
+"initWithBounds:" = ["@ CGRect"]
+"initWithContentsOfURL:" = ["@ @"]
+"initWithContentsOfURL:error:" = [
+    "@ @ @",
+    "@ @ ^",
+]
+"initWithData:" = ["@ @"]
+"initWithData:error:" = ["@ @ ^"]
+"initWithData:options:" = ["@ @ @"]
+"initWithEffect:" = ["@ @"]
+"initWithFrame:" = ["@ CGRect"]
+"initWithFrame:configuration:" = ["@ CGRect @"]
+"initWithIdentifier:" = ["@ @"]
+"initWithImage:" = ["@ @"]
+"initWithLocale:" = ["@ @"]
+"initWithLocaleIdentifier:" = ["@ @"]
+"initWithPlayerLayer:" = ["@ @"]
+"initWithRootViewController:" = ["@ @"]
+"initWithSize:format:" = ["@ CGSize @"]
+"initWithString:" = ["@ @"]
+"initWithString:attributes:" = ["@ @ @"]
+"initWithStyle:" = ["@ q"]
+"initWithTarget:action:" = ["@ @ @"]
+"initWithTitle:" = ["@ @"]
+"initWithType:localizedTitle:localizedSubtitle:icon:userInfo:" = ["@ @ @ @ @ @"]
+"initWithURL:" = ["@ @"]
+"initWithURL:settings:error:" = ["@ @ @ ^"]
+"initWithURL:statusCode:HTTPVersion:headerFields:" = ["@ @ q @ @"]
+input = ["@"]
+"insertText:" = ["v @"]
+interfaceOrientation = ["q"]
+invalidate = ["v"]
+invalidateDetents = ["v"]
+"invalidateDisplayForCharacterRange:" = ["v NSRange"]
+isAccessibilityElement = ["B"]
+isActive = ["B"]
+isBeingDismissed = ["B"]
+"isCameraDeviceAvailable:" = ["B q"]
+"isDescendantOfView:" = ["B @"]
+isDeviceMotionActive = ["B"]
+isEnabled = ["B"]
+"isEqualToDictionary:" = ["B @"]
+isFinal = ["B"]
+isFirstResponder = ["B"]
+isHidden = ["B"]
+isInterfaceOrientationLocked = ["B"]
+isKeyWindow = ["B"]
+isPictureInPictureActive = ["B"]
+isPictureInPicturePossible = ["B"]
+isPictureInPictureSupported = ["B"]
+isPlaying = ["B"]
+isRegisteredForRemoteNotifications = ["B"]
+"isSourceTypeAvailable:" = ["B q"]
+isUserInteractionEnabled = ["B"]
+"isValidJSONObject:" = ["B @"]
+isViewLoaded = ["B"]
+item = [
+    "@",
+    "q",
+]
+"keyCommandWithInput:modifierFlags:action:" = ["@ @ q :"]
+keyboardLayoutGuide = ["@"]
+layer = [
+    "@",
+    "q",
+]
+layoutManager = ["@"]
+length = [
+    "I",
+    "Q",
+    "d",
+    "i",
+    "q",
+]
+"lineFragmentRectForGlyphAtIndex:effectiveRange:" = ["CGRect Q @"]
+"lineFragmentUsedRectForGlyphAtIndex:effectiveRange:" = ["CGRect Q @"]
+lineHeight = [
+    "@",
+    "d",
+]
+"loadHTMLString:baseURL:" = [
+    "@ @ @",
+    "v @ @",
+]
+"loadRequest:" = [
+    "@ @",
+    "v @",
+]
+loadViewIfNeeded = ["v"]
+localIdentifier = ["@"]
+localizedDescription = ["@"]
+"localizedStringFromNumber:numberStyle:" = ["@ @ Q"]
+localizedTitle = ["@"]
+"locationInView:" = ["CGPoint @"]
+longLongValue = ["q"]
+longValue = ["q"]
+mainBundle = ["@"]
+mainQueue = ["@"]
+mainRunLoop = ["@"]
+mainScreen = ["@"]
+markedTextRange = ["@"]
+mass = ["d"]
+maximumDetentValue = ["d"]
+maximumFramesPerSecond = ["q"]
+maximumValue = [
+    "d",
+    "f",
+]
+mediaType = [
+    "@",
+    "q",
+]
+minimumValue = [
+    "d",
+    "f",
+]
+mode = [
+    "@",
+    "q",
+]
+modifierFlags = [
+    "?",
+    "q",
+]
+"monospacedDigitSystemFontOfSize:weight:" = ["@ d d"]
+"monospacedSystemFontOfSize:weight:" = ["@ d d"]
+"moveToPoint:" = ["v CGPoint"]
+mutableCopy = ["@"]
+name = ["@"]
+nativeBounds = ["CGRect"]
+navigationController = ["@"]
+navigationItem = ["@"]
+new = ["@"]
+nonPersistentDataStore = ["@"]
+notification = ["@"]
+"numberWithBool:" = ["@ B"]
+"numberWithDouble:" = ["@ d"]
+"numberWithInt:" = ["@ i"]
+"numberWithInteger:" = ["@ q"]
+object = ["@"]
+"objectAtIndex:" = ["@ Q"]
+"objectForInfoDictionaryKey:" = ["@ @"]
+"objectForKey:" = ["@ @"]
+opacity = [
+    "d",
+    "f",
+]
+open = ["v"]
+"openURL:options:completionHandler:" = ["v @ @ @"]
+path = ["@"]
+"pathForResource:ofType:" = ["@ @ @"]
+pause = [
+    "@",
+    "v",
+]
+"performChanges:completionHandler:" = ["v ? @"]
+"performChangesAndWait:error:" = ["B ? ^"]
+"performRequests:error:" = ["B @ ^"]
+"performSelector:onThread:withObject:waitUntilDone:" = ["v : @ @ B"]
+phase = [
+    "Q",
+    "q",
+]
+"picker:didFinishPicking:" = ["v @ @"]
+play = [
+    "B",
+    "v",
+]
+player = ["@"]
+playerLayer = ["@"]
+"playerWithURL:" = ["@ @"]
+pointSize = ["d"]
+popoverPresentationController = ["@"]
+position = [
+    "?",
+    "@",
+    "CGPoint",
+    "Q",
+    "f",
+    "q",
+]
+"postNotificationName:object:" = ["v @ @"]
+"predicateWithFormat:argumentArray:" = ["@ @ @"]
+"preferredFontForTextStyle:" = ["@ @"]
+preferredLanguages = ["@"]
+preferredMIMEType = ["@"]
+prepare = ["v"]
+"presentViewController:animated:completion:" = ["v @ B @"]
+presentationController = ["@"]
+presentationLayer = ["@"]
+presentedViewController = ["@"]
+presentingViewController = ["@"]
+processInfo = ["@"]
+"propertyForKey:inRequest:" = ["@ @ @"]
+protocolClasses = ["@"]
+rangeValue = ["NSRange"]
+rate = [
+    "d",
+    "f",
+]
+"read:maxLength:" = ["q @ Q"]
+"readDataOfLength:" = ["@ Q"]
+"recognitionTaskWithRequest:resultHandler:" = ["@ @ @"]
+record = ["B"]
+rect = ["CGRect"]
+"registerClass:" = ["B @"]
+"registerForTaskWithIdentifier:usingQueue:launchHandler:" = ["B @ @ @"]
+relyingPartyIdentifier = ["@"]
+"removeAttribute:range:" = ["v @ NSRange"]
+removeFromSuperview = ["v"]
+"removeInteraction:" = ["v @"]
+"removeObserver:" = ["v @"]
+"removeTarget:action:" = ["v @ @"]
+"removeTarget:action:forControlEvents:" = ["v @ @ Q"]
+"replaceCharactersInRange:withAttributedString:" = ["v NSRange @"]
+request = ["@"]
+"requestAVAssetForVideo:options:resultHandler:" = ["i @ @ @"]
+"requestAccessForMediaType:completionHandler:" = ["v @ @"]
+"requestAuthorization:" = ["v @"]
+"requestAuthorizationForAccessLevel:handler:" = ["v q @"]
+"requestAuthorizationWithOptions:completionHandler:" = ["v Q @"]
+"requestWithIdentifier:content:trigger:" = ["@ @ @ @"]
+"requestWithURL:" = ["@ @"]
+"requestWithURL:cachePolicy:timeoutInterval:" = ["@ @ Q d"]
+"requireGestureRecognizerToFail:" = ["v @"]
+resignFirstResponder = ["B"]
+results = ["@"]
+resume = [
+    "B",
+    "v",
+]
+rootViewController = ["@"]
+rotationRate = ["?"]
+safeAreaInsets = ["UIEdgeInsets"]
+safeAreaLayoutGuide = ["@"]
+scale = [
+    "d",
+    "f",
+    "s",
+]
+"scaledValueForValue:compatibleWithTraitCollection:" = ["d d @"]
+"scene:openURLContexts:" = ["v @ @"]
+scheme = ["@"]
+screen = ["@"]
+"seekToTime:completionHandler:" = ["v ? @"]
+selectedRange = ["NSRange"]
+selector = [
+    ":",
+    "@",
+]
+"sendAction:to:from:forEvent:" = ["B : @ @ @"]
+"sendActionsForControlEvents:" = ["v Q"]
+"sendMessage:completionHandler:" = ["v @ @"]
+"sentenceEmbeddingForLanguage:" = ["@ @"]
+"sessionWithConfiguration:" = ["@ @"]
+"sessionWithConfiguration:delegate:delegateQueue:" = ["@ @ @ @"]
+"setAccessibilityLabel:" = ["v @"]
+"setActive:" = ["v B"]
+"setActive:error:" = ["B B ^"]
+"setAlignment:" = ["v q"]
+"setAllHTTPHeaderFields:" = ["v @"]
+"setAllowsInlineMediaPlayback:" = ["v B"]
+"setAlpha:" = ["v d"]
+"setAlternateIconName:completionHandler:" = ["v @ @"]
+"setAlwaysBounceVertical:" = ["v B"]
+"setAttributedText:" = ["v @"]
+"setAutocapitalizationType:" = ["v q"]
+"setAutocorrectionType:" = ["v q"]
+"setAutoresizingMask:" = [
+    "v I",
+    "v Q",
+]
+"setAxis:" = [
+    "v @",
+    "v q",
+]
+"setBackground:" = ["v @"]
+"setBackgroundColor:" = ["v @"]
+"setBaseBackgroundColor:" = ["v @"]
+"setBaseForegroundColor:" = ["v @"]
+"setBody:" = ["v @"]
+"setBorderColor:" = ["v @"]
+"setBorderWidth:" = [
+    "v @",
+    "v d",
+]
+"setBounds:" = ["v CGRect"]
+"setByAddingObject:" = ["@ @"]
+"setCameraDevice:" = ["v q"]
+"setCancelsTouchesInView:" = ["v B"]
+"setCategory:error:" = ["B @ ^"]
+"setCategory:mode:options:error:" = ["B @ @ Q ^"]
+"setCategory:withOptions:error:" = ["B @ Q ^"]
+"setCategoryIdentifier:" = ["v @"]
+"setClipsToBounds:" = ["v B"]
+"setConstant:" = ["v d"]
+"setContentCompressionResistancePriority:forAxis:" = ["v f q"]
+"setContentHuggingPriority:forAxis:" = ["v f q"]
+"setContentMode:" = ["v q"]
+"setCornerCurve:" = ["v @"]
+"setCornerRadius:" = ["v d"]
+"setCornerStyle:" = ["v q"]
+"setCustomSpacing:afterView:" = ["v d @"]
+"setData:forPasteboardType:" = ["v @ @"]
+"setDataSource:" = ["v @"]
+"setDate:" = ["v @"]
+"setDatePickerMode:" = ["v q"]
+"setDelegate:" = ["v @"]
+"setDetents:" = ["v @"]
+"setDeviceMotionUpdateInterval:" = ["v d"]
+"setDiscoverabilityTitle:" = ["v @"]
+"setDistribution:" = ["v q"]
+"setEarliestBeginDate:" = ["v @"]
+"setEdges:" = ["v Q"]
+"setEditable:" = ["v B"]
+"setEligibleForPrediction:" = ["v B"]
+"setEligibleForSearch:" = ["v B"]
+"setEnableRate:" = ["v B"]
+"setEnabled:" = ["v B"]
+"setExpirationHandler:" = ["v @"]
+"setFetchLimit:" = ["v Q"]
+"setFillColor:" = ["v @"]
+"setFont:" = ["v @"]
+"setFrame:" = ["v CGRect"]
+"setHTTPBody:" = ["v @"]
+"setHTTPBodyStream:" = ["v @"]
+"setHTTPMethod:" = ["v @"]
+"setHidden:" = ["v B"]
+"setIdleTimerDisabled:" = ["v B"]
+"setImage:" = ["v @"]
+"setIsAccessibilityElement:" = ["v B"]
+"setItems:" = ["v @"]
+"setKeyboardDismissMode:" = ["v q"]
+"setLayoutMargins:" = ["v UIEdgeInsets"]
+"setLayoutMarginsRelativeArrangement:" = ["v B"]
+"setLeftBarButtonItem:" = ["v @"]
+"setMask:" = ["v @"]
+"setMasksToBounds:" = ["v B"]
+"setMaxConcurrentOperationCount:" = ["v q"]
+"setMaximumDate:" = ["v @"]
+"setMessage:" = ["v @"]
+"setMinimumDate:" = ["v @"]
+"setMinimumPressDuration:" = ["v d"]
+"setModalInPresentation:" = ["v B"]
+"setModalPresentationStyle:" = ["v q"]
+"setMuted:" = ["v B"]
+"setNavigationDelegate:" = ["v @"]
+setNeedsDisplay = ["v"]
+"setNetworkAccessAllowed:" = ["v B"]
+"setNotificationCategories:" = ["v @"]
+"setNumberOfLines:" = ["v q"]
+"setNumberOfLoops:" = ["v q"]
+"setObject:forKey:" = ["v @ @"]
+"setOpaque:" = ["v B"]
+"setPath:" = ["v @"]
+"setPersistentIdentifier:" = ["v @"]
+"setPlayer:" = ["v @"]
+"setPredicate:" = ["v @"]
+"setPreferredContentSize:" = ["v CGSize"]
+"setPreferredCornerRadius:" = ["v d"]
+"setPreferredDatePickerStyle:" = ["v q"]
+"setPreferredFrameRateRange:" = ["v ?"]
+"setPrefersGrabberVisible:" = ["v B"]
+"setProperty:forKey:inRequest:" = ["v @ @ @"]
+"setProtocolClasses:" = ["v @"]
+"setRate:" = ["v f"]
+"setRecognitionLevel:" = ["v q"]
+"setRequiresOnDeviceRecognition:" = ["v B"]
+"setRightBarButtonItem:" = ["v @"]
+"setScale:" = [
+    "v d",
+    "v f",
+]
+"setScrollEnabled:" = ["v B"]
+"setSelectable:" = ["v B"]
+"setSelectedRange:" = ["v NSRange"]
+"setShadowColor:" = ["v @"]
+"setShadowOffset:" = [
+    "v CGPoint",
+    "v CGSize",
+]
+"setShadowOpacity:" = ["v f"]
+"setShadowRadius:" = [
+    "v d",
+    "v f",
+]
+"setShortcutItems:" = ["v @"]
+"setShouldReportPartialResults:" = ["v B"]
+"setSmartDashesType:" = ["v q"]
+"setSmartInsertDeleteType:" = ["v q"]
+"setSmartQuotesType:" = ["v q"]
+"setSortDescriptors:" = ["v @"]
+"setSound:" = ["v @"]
+"setSourceType:" = ["v q"]
+"setSourceView:" = ["v @"]
+"setSpacing:" = ["v d"]
+"setSpellCheckingType:" = ["v q"]
+"setState:" = [
+    "v @",
+    "v q",
+]
+"setString:" = ["v @"]
+"setSuggestedName:" = ["v @"]
+"setTag:" = ["v q"]
+"setTaskCompletedWithSuccess:" = ["v B"]
+"setText:" = ["v @"]
+"setTextAlignment:" = ["v q"]
+"setTextColor:" = ["v @"]
+"setTextContainerInset:" = ["v UIEdgeInsets"]
+"setTimeoutIntervalForRequest:" = ["v d"]
+"setTintColor:" = ["v @"]
+"setTitle:" = ["v @"]
+"setTitleTextAttributesTransformer:" = ["v @"]
+"setTranslatesAutoresizingMaskIntoConstraints:" = ["v B"]
+"setURL:" = ["v @"]
+"setUserInfo:" = ["v @"]
+"setUserInteractionEnabled:" = ["v B"]
+"setUsesLanguageCorrection:" = ["v B"]
+"setValue:forHTTPHeaderField:" = ["v @ @"]
+"setValue:forKey:" = ["v @ @"]
+"setVersion:" = [
+    "v @",
+    "v q",
+]
+"setVideoGravity:" = ["v @"]
+"setView:" = ["v @"]
+"setVoice:" = ["v @"]
+"setVolume:" = [
+    "v @",
+    "v f",
+]
+"setWantsPriorityOverSystemBehavior:" = ["v B"]
+"setWebsiteDataStore:" = ["v @"]
+"setWithArray:" = ["@ @"]
+"setWithObject:" = ["@ @"]
+"setZPosition:" = ["v d"]
+sharedApplication = ["@"]
+sharedInstance = ["@"]
+sharedPhotoLibrary = ["@"]
+sharedScheduler = ["@"]
+sharedSession = ["@"]
+sheetPresentationController = ["@"]
+shortcutItem = ["@"]
+shortcutItems = ["@"]
+size = [
+    "?",
+    "@",
+    "CGPoint",
+    "CGSize",
+    "Q",
+    "f",
+    "i",
+]
+"sizeThatFits:" = ["CGSize CGSize"]
+"sizeWithAttributes:" = ["CGSize @"]
+"sortDescriptorWithKey:ascending:" = ["@ @ B"]
+"speakUtterance:" = ["v @"]
+"speechUtteranceWithString:" = ["@ @"]
+standardUserDefaults = ["@"]
+startAccessingSecurityScopedResource = ["B"]
+"startDeviceMotionUpdatesToQueue:withHandler:" = [
+    "v @ ?",
+    "v @ @",
+]
+startPictureInPicture = ["v"]
+state = [
+    "@",
+    "Q",
+    "q",
+]
+status = [
+    "@",
+    "Q",
+    "q",
+]
+statusCode = ["q"]
+stiffness = ["d"]
+stop = ["v"]
+stopAccessingSecurityScopedResource = ["v"]
+stopDeviceMotionUpdates = ["v"]
+stopLoading = ["v"]
+stopPictureInPicture = ["v"]
+"stopSpeakingAtBoundary:" = ["B q"]
+string = ["@"]
+stringByStandardizingPath = ["@"]
+"subdataWithRange:" = ["@ NSRange"]
+sublayers = ["@"]
+"submitTaskRequest:error:" = ["B @ ^"]
+"substringWithRange:" = ["@ NSRange"]
+subviews = ["@"]
+superview = ["@"]
+supportsAlternateIcons = ["B"]
+supportsOnDeviceRecognition = ["B"]
+symbolicTraits = ["I"]
+systemBackgroundColor = ["@"]
+"systemFontOfSize:" = ["@ d"]
+"systemFontOfSize:weight:" = ["@ d d"]
+"systemImageNamed:" = ["@ @"]
+"systemImageNamed:withConfiguration:" = ["@ @ @"]
+"systemLayoutSizeFittingSize:withHorizontalFittingPriority:verticalFittingPriority:" = ["CGSize CGSize f f"]
+systemName = ["@"]
+systemVersion = [
+    "@",
+    "I",
+]
+tag = ["q"]
+target = ["@"]
+text = ["@"]
+textColor = ["@"]
+textContainer = ["@"]
+textContainerInset = ["UIEdgeInsets"]
+textStorage = ["@"]
+timeIntervalSince1970 = ["d"]
+timeoutInterval = ["d"]
+timestamp = [
+    "?",
+    "@",
+    "d",
+]
+timingFunction = ["@"]
+"topCandidates:" = ["@ Q"]
+traitCollection = ["@"]
+"translationInView:" = ["CGPoint @"]
+"triggerWithTimeInterval:repeats:" = ["@ d B"]
+type = [
+    "@",
+    "B",
+    "CGRect",
+    "d",
+    "q",
+]
+"typeWithFilenameExtension:" = ["@ @"]
+"typeWithIdentifier:" = ["@ @"]
+url = ["@"]
+userAcceleration = ["?"]
+userActivities = ["@"]
+userInfo = ["@"]
+userInterfaceIdiom = ["q"]
+userInterfaceStyle = ["q"]
+userText = ["@"]
+value = [
+    "@",
+    "I",
+    "d",
+    "f",
+    "i",
+]
+"valueForHTTPHeaderField:" = ["@ @"]
+"valueForKey:" = ["@ @"]
+"valueWithRange:" = ["@ NSRange"]
+"vectorForString:" = ["@ @"]
+view = ["@"]
+"voiceWithLanguage:" = ["@ @"]
+websiteDataStore = ["@"]
+whiteColor = ["@"]
+window = ["@"]
+windowScene = ["@"]
+windows = ["@"]
+"writeToFile:atomically:" = ["B @ B"]
+"writeToFile:options:error:" = ["B @ Q ^"]

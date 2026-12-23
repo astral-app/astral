@@ -63,6 +63,7 @@ mod mcp_sim;
 mod modern_apis;
 mod native_insert;
 mod objc_boxing;
+mod objc_calls;
 mod og;
 mod parity;
 mod phoenix_apk;
