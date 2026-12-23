@@ -1,6 +1,7 @@
-use jni::JNIEnv;
+use crate::runtime::java::GlobalRef;
+use jni::Env;
 use jni::errors::Result;
-use jni::objects::{GlobalRef, JClass, JObject};
+use jni::objects::{JClass, JObject};
 
 use crate::phoenix::classes::local;
 use crate::runtime::{java, reflection};
@@ -11,7 +12,7 @@ use super::senders::hook_sender;
 use super::voice::{is_voice_request, remember_voice};
 
 pub(super) fn opened_socket<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     chain: &JObject<'local>,
     socket_type: &GlobalRef,
 ) -> Result<JObject<'local>> {
@@ -61,7 +62,7 @@ pub(super) fn opened_socket<'local>(
 }
 
 pub(super) fn opener<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     client: &JClass,
     request: &JClass,
 ) -> Result<JObject<'local>> {

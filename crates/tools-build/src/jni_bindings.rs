@@ -35,11 +35,11 @@ pub fn parameter_type(rust: &str) -> Result<&'static str, String> {
 
 pub fn return_type(name: &str, rust: &str) -> Result<&'static str, String> {
     Ok(match base_type(rust) {
-        "jstring" => "Ljava/lang/String;",
-        "jbyteArray" => "[B",
-        "jdoubleArray" => "[D",
-        "jobjectArray" => "[Ljava/lang/String;",
-        "jobject" => "Ljava/lang/Object;",
+        "jstring" | "JString" => "Ljava/lang/String;",
+        "jbyteArray" | "JByteArray" => "[B",
+        "jdoubleArray" | "JDoubleArray" => "[D",
+        "jobjectArray" | "JObjectArray" => "[Ljava/lang/String;",
+        "jobject" | "JObject" => "Ljava/lang/Object;",
         "jint" => "I",
         "jlong" => "J",
         "jboolean" => "Z",
@@ -99,10 +99,10 @@ fn export_at(source: &str) -> Result<Export, String> {
         .peekable();
 
     if parameters
-        .next_if(|(_, rust)| base_type(rust) == "JNIEnv")
+        .next_if(|(_, rust)| base_type(rust) == "EnvUnowned")
         .is_none()
     {
-        return Err(format!("{name} does not take JNIEnv first"));
+        return Err(format!("{name} does not take EnvUnowned first"));
     }
 
     parameters.next_if(|(_, rust)| base_type(rust) == "JClass");

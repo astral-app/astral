@@ -1,7 +1,7 @@
 use astral_core::app::{self, CompletedRequest};
 use jni::errors::Result;
 use jni::objects::JObject;
-use jni::{JNIEnv, JavaVM};
+use jni::{Env, JavaVM};
 use serde_json::{Map, Value};
 
 use crate::host::content;
@@ -34,7 +34,7 @@ fn api_base(template_url: &str) -> Option<String> {
 }
 
 fn template_headers(
-    env: &mut JNIEnv,
+    env: &mut Env,
     template: &JObject,
     body: &str,
 ) -> Result<Vec<(String, String)>> {
@@ -51,7 +51,7 @@ fn template_headers(
 }
 
 fn new_call<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     template: &Template,
     request: &JObject,
 ) -> Result<JObject<'local>> {
@@ -81,10 +81,7 @@ fn new_call<'local>(
     Err(reflection::missing("Phoenix's call constructor"))
 }
 
-fn execute_method<'local>(
-    env: &mut JNIEnv<'local>,
-    call_class: &JObject,
-) -> Result<JObject<'local>> {
+fn execute_method<'local>(env: &mut Env<'local>, call_class: &JObject) -> Result<JObject<'local>> {
     let shape = shape()?;
     let response = local(env, &shape.response)?;
     let mut candidates = Vec::new();
@@ -123,7 +120,7 @@ fn headers_json(headers: &[(String, String)]) -> String {
 }
 
 fn execute_discord_request(
-    env: &mut JNIEnv,
+    env: &mut Env,
     method: &str,
     path: &str,
     body: &str,
@@ -176,17 +173,17 @@ fn execute_discord_request(
         })
     });
 
-    let pending = env.exception_occurred()?;
+    let pending = env.exception_occurred();
 
-    if !pending.is_null() {
-        env.exception_clear()?;
+    if pending.is_some() {
+        env.exception_clear();
     }
 
-    if env.is_instance_of(&response, "java/io/Closeable")? {
+    if env.is_instance_of(&response, jni::jni_str!("java/io/Closeable"))? {
         content::close(env, &response);
     }
 
-    if !pending.is_null() {
+    if let Some(pending) = pending {
         env.throw(pending)?;
     }
 
@@ -232,30 +229,26 @@ fn discord_request(
     path: &str,
     body: &str,
 ) -> CompletedRequest {
-    let Ok(mut env) = vm.attach_current_thread() else {
-        return not_ready(request);
-    };
+    java::attached(vm, |env| {
+        let outcome = execute_discord_request(env, method, path, body);
 
-    let outcome = execute_discord_request(&mut env, method, path, body);
+        let Some(Some(answer)) = logged(env, &format!("send Discord request {request}"), outcome)
+        else {
+            return direct(request, method, path, body);
+        };
 
-    let Some(Some(answer)) = logged(
-        &mut env,
-        &format!("send Discord request {request}"),
-        outcome,
-    ) else {
-        return direct(request, method, path, body);
-    };
-
-    CompletedRequest {
-        request,
-        status: i64::from(answer.status),
-        ok: (200..300).contains(&answer.status),
-        url: answer.url,
-        headers: answer.headers,
-        body: answer.body,
-        body_base64: None,
-        error: None,
-    }
+        CompletedRequest {
+            request,
+            status: i64::from(answer.status),
+            ok: (200..300).contains(&answer.status),
+            url: answer.url,
+            headers: answer.headers,
+            body: answer.body,
+            body_base64: None,
+            error: None,
+        }
+    })
+    .unwrap_or_else(|_| not_ready(request))
 }
 
 pub fn send_discord_request(vm: JavaVM, request: u64, method: String, path: String, body: String) {
