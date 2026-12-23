@@ -48,8 +48,9 @@ fn a_missing_field_follows_the_style_around_it() {
 fn a_constant_changes_where_it_is_written() {
     let source = "local WIDE = 40\nreturn { width = WIDE }";
     let offset = source.find('{').expect("a table");
-    let placed = place(source, offset, &[number("width", 60.0)]).expect("placed");
-    assert_eq!(placed.source, "local WIDE = 60\nreturn { width = WIDE }");
+    let placed = place(source, offset, &[number("width", 160.0)]).expect("placed");
+    assert_eq!(placed.source, "local WIDE = 160\nreturn { width = WIDE }");
+    assert_eq!(placed.offset, offset + 1);
     assert!(!placed.shared);
 
     let twice = "local WIDE = 40\nreturn { width = WIDE, height = WIDE }";

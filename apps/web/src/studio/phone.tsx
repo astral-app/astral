@@ -6,6 +6,7 @@ import { Match, Show, Switch, createEffect, createSignal } from 'solid-js';
 import { IconPreviewScreen } from '~/studio/builders/icon-preview-screen';
 import { HomeScreen, LockScreen, NotificationBanner, SystemEdges } from '~/studio/sim/lock-screen';
 import { PhoneQuestions } from '~/studio/sim/phone-questions';
+import { ArrangeOverlay } from '~/studio/sim/arrange-overlay';
 import { PerfOverlay } from '~/studio/sim/perf-overlay';
 import { edit } from '~/studio/builders/editable';
 import { tokenNamed } from '~/studio/colors';
@@ -188,12 +189,14 @@ export function Phone(props: PhoneProps) {
 							}
 							onToken={(token) => mapToken(props.studio, token)}
 						>
-							<PhoneScreen
-								phone={props.session.control.phone}
-								platform={props.session.platform}
-								shape={props.session.shape}
-								direction={directionFor(props.session.locale)}
-							/>
+							<ArrangeOverlay session={props.session}>
+								<PhoneScreen
+									phone={props.session.control.phone}
+									platform={props.session.platform}
+									shape={props.session.shape}
+									direction={directionFor(props.session.locale)}
+								/>
+							</ArrangeOverlay>
 						</PhoenixInspector>
 						<Show when={props.session.control.phone.past}>
 							<button

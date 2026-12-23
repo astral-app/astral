@@ -6,6 +6,7 @@ use astral_addon_rules::{AddonKind, manifest_problems};
 use astral_lint::enums::{self, EnumLiteral};
 use astral_lint::format;
 use astral_lint::lint::{ApiEntries, LintInput, Problem};
+use astral_lint::place::{Want, place};
 use astral_lint::syntax;
 use astral_lint::toml_json;
 use serde::Deserialize;
@@ -253,6 +254,24 @@ extern "C" fn studio_alloc(size: usize) -> *mut u8 {
 #[unsafe(no_mangle)]
 unsafe extern "C" fn studio_free(pointer: *mut u8, size: usize) {
     unsafe { drop(Vec::from_raw_parts(pointer, 0, size)) };
+}
+
+#[derive(serde::Deserialize)]
+struct PlaceRequest {
+    source: String,
+    offset: usize,
+    wants: Vec<Want>,
+}
+
+fn place_edit(input: &str) -> Result<Value, String> {
+    let request: PlaceRequest = serde_json::from_str(input).map_err(|error| error.to_string())?;
+
+    Ok(
+        match place(&request.source, request.offset, &request.wants) {
+            Ok(placed) => json!(placed),
+            Err(refusal) => json!({ "refused": refusal.to_string() }),
+        },
+    )
 }
 
 fn store_reply(reply: &str) -> *const c_char {
@@ -846,6 +865,7 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
         "format" => Ok(Value::String(format::format(&astral_lint::consts::fix(
             input,
         )))),
+        "place_edit" => place_edit(input),
         "api_versions" => Ok(json!(astral_lsp::introduced::versions())),
         "api_needed" => Ok(json!(astral_lsp::introduced::needed(input))),
         "api_version" => Ok(json!(api_version())),

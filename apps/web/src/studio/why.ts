@@ -11,4 +11,6 @@ export type WhyStep = {
 	changes: WhyChange[];
 };
 /** Why a node looks as it does, and the accessibility id an insert or patch would target there. */
-export type Why = { target: string | null; steps: WhyStep[] };
+export type Why = { target: string | null; placed: PlacedNode | null; steps: WhyStep[] };
+/** The table in an addon's code that made a node, by its byte offset, and every node on screen it made. */
+export type PlacedNode = { addon: string; offset: number; node: number; nodes: number[] };

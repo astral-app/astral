@@ -24,6 +24,7 @@ pub enum Want {
 #[derive(Debug, PartialEq, Serialize)]
 pub struct Placed {
     pub source: String,
+    pub offset: usize,
     pub shared: bool,
 }
 
@@ -305,9 +306,15 @@ impl<'a> Editor<'a> {
         Ok(())
     }
 
-    fn finish(mut self) -> Placed {
+    fn finish(mut self, offset: usize) -> Placed {
         self.edits.sort_by_key(|edit| edit.range.start);
         let mut source = self.source.to_owned();
+        let moved: isize = self
+            .edits
+            .iter()
+            .filter(|edit| edit.range.end <= offset)
+            .map(|edit| edit.text.len() as isize - edit.range.len() as isize)
+            .sum();
 
         for edit in self.edits.iter().rev() {
             source.replace_range(edit.range.clone(), &edit.text);
@@ -315,6 +322,7 @@ impl<'a> Editor<'a> {
 
         Placed {
             source,
+            offset: offset.saturating_add_signed(moved),
             shared: self.shared,
         }
     }
@@ -346,5 +354,5 @@ pub fn place(source: &str, offset: usize, wants: &[Want]) -> Result<Placed, Refu
         editor.set_edges(&table, edges)?;
     }
 
-    Ok(editor.finish())
+    Ok(editor.finish(offset))
 }

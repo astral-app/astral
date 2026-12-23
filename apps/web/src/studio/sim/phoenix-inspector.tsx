@@ -92,7 +92,13 @@ function propsText(node: PhoenixNode): string {
 	return text.length > MAX_PROPS_TEXT ? `${text.slice(0, MAX_PROPS_TEXT)}…` : text;
 }
 
-function seenAt(x: number, y: number): Element | undefined {
+/**
+ * Finds what is drawn at a point of the window.
+ * @param x The point from the left.
+ * @param y The point from the top.
+ * @returns The topmost element that draws a node there.
+ */
+export function seenAt(x: number, y: number): Element | undefined {
 	return document.elementsFromPoint(x, y).find((hit) => drawn.has(hit));
 }
 
@@ -111,7 +117,25 @@ function describe(element: Element, x: number, y: number): Inspected | null {
 		: null;
 }
 
-function outlinedFrames(root: Element | undefined, nodes: ReadonlySet<number>): DOMRect[] {
+/**
+ * Finds the element that draws a node.
+ * @param root Where to look.
+ * @param id The node's id.
+ * @returns The element, or undefined when the node is not on screen.
+ */
+export function elementOf(root: Element, id: number): HTMLElement | undefined {
+	return [...root.querySelectorAll<HTMLElement>('*')].find(
+		(element) => (drawn.get(element) as ScreenNode | undefined)?.id === id,
+	);
+}
+
+/**
+ * Measures where nodes are drawn.
+ * @param root Where to look.
+ * @param nodes The nodes' ids.
+ * @returns A window rectangle for each node on screen.
+ */
+export function outlinedFrames(root: Element | undefined, nodes: ReadonlySet<number>): DOMRect[] {
 	if (!root || nodes.size === 0) {
 		return [];
 	}
@@ -183,7 +207,12 @@ function ColourPicks(props: ColourPicksProps) {
 	);
 }
 
-function outline(frame: DOMRect) {
+/**
+ * Places an outline over a window rectangle.
+ * @param frame The rectangle.
+ * @returns The style.
+ */
+export function outline(frame: DOMRect) {
 	return {
 		left: `${frame.left}px`,
 		top: `${frame.top}px`,
