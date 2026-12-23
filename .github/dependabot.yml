@@ -26,6 +26,7 @@ updates:
     ignore:
       - dependency-name: jni
         update-types: ["version-update:semver-minor"]
+      - dependency-name: allocator-api2
     commit-message:
       prefix: build(deps)
     groups:
