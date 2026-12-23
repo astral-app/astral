@@ -362,9 +362,7 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 							min={-STEEPEST_PITCH}
 							max={STEEPEST_PITCH}
 							value={tilt().pitch}
-							onInput={(event) =>
-								turn({ pitch: event.currentTarget.valueAsNumber })
-							}
+							onInput={(event) => turn({ pitch: event.currentTarget.valueAsNumber })}
 						/>
 					</label>
 					<label class='conditions-row'>
@@ -374,9 +372,7 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 							min={-STEEPEST_ROLL}
 							max={STEEPEST_ROLL}
 							value={tilt().roll}
-							onInput={(event) =>
-								turn({ roll: event.currentTarget.valueAsNumber })
-							}
+							onInput={(event) => turn({ roll: event.currentTarget.valueAsNumber })}
 						/>
 					</label>
 					<div class='conditions-events'>

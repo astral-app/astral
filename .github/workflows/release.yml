@@ -298,7 +298,7 @@ jobs:
         - /home/adrian/.local/share/astral-runner/cache:/astral-cache
         - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
         - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
-      image: ghcr.io/astral-app/astral-ci@sha256:033acd4c399f4275d655ba8dd385a3b05b173486de1d7d39d1517f9a10cd71bf
+      image: ghcr.io/astral-app/astral-ci@sha256:501ac4e95e00b133bd74b1ae9fbf9fc406eb8972447b3145426b7bd35e4c2680
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
