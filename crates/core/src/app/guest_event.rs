@@ -61,6 +61,10 @@ pub fn ids_from(names: &[String]) -> EventIds {
 }
 
 pub fn remember(names: &[String]) {
+    if names.is_empty() {
+        return;
+    }
+
     let _ = IDS.set(ids_from(names));
     let _ = NAMES.set(
         names
@@ -439,6 +443,15 @@ mod tests {
         event.extend_from_slice(payload);
 
         event
+    }
+
+    #[test]
+    fn an_empty_table_leaves_room_for_the_real_names() {
+        remember(&[]);
+        assert_eq!(NAMES.get(), None);
+
+        remember(&["press".into(), "rowPress".into()]);
+        assert_eq!(IDS.get().and_then(|ids| ids.row_press), Some(1));
     }
 
     #[test]
