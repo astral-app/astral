@@ -10,6 +10,7 @@ use astral_tools_build::compat;
 use astral_tools_build::flags::Flags;
 use astral_tools_build::phoenix::{ANDROID_LIBRARIES, opens_android_access_gate};
 use astral_tools_build::repo;
+use astral_tools_build::selector_strings;
 
 const DEX_ENDIAN_CONSTANT: u32 = 0x1234_5678;
 const PACKED_SWITCH_PAYLOAD: u16 = 0x0100;
@@ -31,6 +32,7 @@ const GUEST_HOSTS: [&str; 2] = [
 const MAIN_ACTIVITY: &str = "Lcom/discord/nativeapp/MainActivity;";
 const APPLY_OPS: &str = "GuestHost.applyOps([B, int)";
 const HOST_INVOKE: &str = "GuestHost.invoke([B)";
+const STRINGS: &str = "assets/data/rn-strings.json";
 const EVENT_CALLBACK: &str = "GuestHost event callback";
 const USAGE: &str = "usage: astral android-compat (--channel <stable|beta|alpha> | --apk <Discord.apk> [--apk <split.apk> ...]) [--results android-compat.toml] [--report android-compat.md] [--write-kinds]";
 
@@ -55,6 +57,8 @@ pub struct AndroidCompat {
     pub missing_hook_anchors: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub access_gate: Option<bool>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub missing_strings: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub changed_property_kinds: Vec<String>,
     #[serde(skip)]
@@ -856,9 +860,22 @@ fn opens_access_gate(
     Ok(opened)
 }
 
+fn missing_strings(
+    archive: &mut zip::ZipArchive<Box<dyn ReadSeek>>,
+    wanted: &BTreeSet<String>,
+) -> Result<Vec<String>, String> {
+    if wanted.is_empty() || archive.index_for_name(STRINGS).is_none() {
+        return Ok(Vec::new());
+    }
+
+    astral_core::discord::strings::missing_from_archive(archive, wanted)
+        .map_err(|error| format!("Failed to read Discord's strings: {error}"))
+}
+
 fn combine(
     sources: Vec<Source>,
     properties: &[String],
+    strings: &BTreeSet<String>,
     result: &mut AndroidCompat,
 ) -> Result<DexIndex, String> {
     let wanted: BTreeSet<&str> = properties
@@ -872,6 +889,9 @@ fn combine(
         let mut archive = zip::ZipArchive::new(reader)
             .map_err(|error| format!("Failed to read {apk_name}: {error}"))?;
         result.access_gate = result.access_gate.or(opens_access_gate(&mut archive)?);
+        result
+            .missing_strings
+            .extend(missing_strings(&mut archive, strings)?);
         let names = dex_entries(&archive);
 
         if names.is_empty() {
@@ -971,12 +991,16 @@ fn remote_sources(code: i64, splits: &[&str]) -> Result<Vec<Source>, String> {
 }
 
 pub fn scan(apks: &[PathBuf], properties: &[String]) -> Result<AndroidCompat, String> {
-    scan_sources(local_sources(apks)?, properties)
+    scan_sources(local_sources(apks)?, properties, &BTreeSet::new())
 }
 
-pub fn scan_sources(sources: Vec<Source>, properties: &[String]) -> Result<AndroidCompat, String> {
+pub fn scan_sources(
+    sources: Vec<Source>,
+    properties: &[String],
+    strings: &BTreeSet<String>,
+) -> Result<AndroidCompat, String> {
     let mut result = AndroidCompat::default();
-    let combined = combine(sources, properties, &mut result)?;
+    let combined = combine(sources, properties, strings, &mut result)?;
     let has_class = |class: &str| combined.classes.contains(class);
     let has_string = |value: &str| combined.strings.contains(value);
     let guest_host = GUEST_HOSTS.iter().any(|class| has_class(class));
@@ -1107,6 +1131,13 @@ pub fn report(result: &AndroidCompat) -> String {
         ));
     }
 
+    if !result.missing_strings.is_empty() {
+        report.push_str(&format!(
+            "\nDiscord no longer has these strings, which addon selectors name: `{}`.\n",
+            result.missing_strings.join("`, `")
+        ));
+    }
+
     if !result.missing_properties.is_empty() {
         report.push_str(&format!(
             "\nMissing Phoenix properties: `{}`.\n",
@@ -1152,7 +1183,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     };
 
     let properties = properties()?;
-    let mut result = scan_sources(sources, &properties)?;
+    let mut result = scan_sources(sources, &properties, &selector_strings::used_by_addons()?)?;
 
     if flags.flag("write-kinds") {
         std::fs::write(

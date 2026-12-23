@@ -285,11 +285,12 @@ fn is_recovering() -> bool {
 }
 
 fn use_discord_strings() {
-    let data =
-        std::path::PathBuf::from(bundle_path()).join("Frameworks/PhoenixFatClient.framework/Data");
+    let assets = std::path::PathBuf::from(bundle_path());
+    let data = assets.join("Frameworks/PhoenixFatClient.framework/Data");
     astral_core::discord::strings::set_source(astral_core::discord::strings::Source::Pack {
         pack: data.join("strings.pack"),
         data,
+        assets,
     });
 }
 

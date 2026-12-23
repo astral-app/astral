@@ -13,7 +13,7 @@ local SHORTCUTS = {
 		setting = "showFavorites",
 		icon = "res://ic_mana_star",
 		label = "FAVORITES",
-		presses = { { id = "navigation.messages", after = 1, label = t("FAVORITES") } },
+		presses = { { id = "navigation.messages", after = 1, label = t("FAVORITES"), string = "FAVORITES" } },
 	},
 	settings = {
 		setting = "showSettings",
@@ -63,7 +63,7 @@ local fn press_from(presses, index)
 	if not step then
 		return
 	end
-	astral.ui.press(step.id, { after = step.after, label = step.label })
+	astral.ui.press(step.id, { after = step.after, label = step.label, string = step.string })
 	if presses[index + 1] then
 		astral.time.after(SHEET_SETTLE_MS, || -> press_from(presses, index + 1))
 	end

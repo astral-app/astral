@@ -387,7 +387,10 @@ end
 -- with an id, and an insert is registered there with the child path back down to the label's
 -- container. The selector is saved so later ban screens get the chips straight away.
 
-local LABEL_TEXTS = { "Reason for Ban", "Reason for ban" }
+local LABEL_SELECTORS = {
+	{ text_suffix = "Reason for Ban", string = "FORM_LABEL_REASON_BAN" },
+	{ text_suffix = "Reason for ban" },
+}
 local ANCHOR_KEY = "ban_screen_anchor"
 local MAX_ANCHOR_DEPTH = 12
 local MAX_CHIPS = 8
@@ -596,8 +599,8 @@ local fn discover(label_id)
 	discovery_log = table.concat(lines, "\n")
 end
 
-for _, text in ipairs(LABEL_TEXTS) do
-	astral.ui.patch({ text_suffix = text }, fn(target)
+for _, selector in ipairs(LABEL_SELECTORS) do
+	astral.ui.patch(selector, fn(target)
 		local id = type(target) == "table" and target.node or nil
 		if id and id ~= label_node then
 			label_node = id

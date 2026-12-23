@@ -51,7 +51,8 @@ pub use astral_tools_build::{
     axml, axml_writer, bump, bundle_sign, catalog, compat, deb_reader, deb_writer, dex, dex_code,
     dictionary, feed, files, flags, hex, ipa_archive, ipa_inject, ipa_slim, java_keystore, macho,
     macho_strip, phoenix, platform_folding, problems, readme, release, release_notes, repo, sbom,
-    sdk_files, signing, sigstore_sign, third_party, version_bump, wire_probe, zip_align,
+    sdk_files, selector_strings, signing, sigstore_sign, third_party, version_bump, wire_probe,
+    zip_align,
 };
 
 pub use astral_tools_checks::{
