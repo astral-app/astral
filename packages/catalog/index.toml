@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.48.0"
 published = "0.48.0"
-sequence = 69
+sequence = 70
 
 [compatibility]
 passive = []
@@ -672,6 +672,14 @@ name = "adrian"
 id = "224617799434108928"
 
 [[plugins.previous]]
+version = "0.0.20"
+min_api_version = "0.12.0"
+commit = "84fdf0768bcaf679c8cea153f4fa05c7ce57c9ae"
+folder = "packages/addons/plugins/declutter"
+base = "plugins/astral.declutter@0.0.20/"
+permissions = ["ui.patch", "events.gateway", "net.discord", "discord.api", "messages.local"]
+
+[[plugins.previous]]
 version = "0.0.19"
 min_api_version = "0.2.0"
 commit = "29956f363ae6ce32b699c913038aedfd5a894dce"
@@ -685,14 +693,6 @@ min_api_version = "0.1.55"
 commit = "0f47786c2732330f2c836c6357d2c43e8767a151"
 folder = "packages/addons/plugins/declutter"
 base = "plugins/astral.declutter@0.0.17/"
-permissions = ["ui.patch", "events.gateway", "net.discord", "discord.api", "messages.local"]
-
-[[plugins.previous]]
-version = "0.0.16"
-min_api_version = "0.1.2"
-commit = "49a87156f267eebd8121f0f5068a647ba23bef60"
-folder = "packages/addons/plugins/declutter"
-base = "plugins/astral.declutter@0.0.16/"
 permissions = ["ui.patch", "events.gateway", "net.discord", "discord.api", "messages.local"]
 
 [[plugins]]
@@ -2091,6 +2091,22 @@ name = "adrian"
 id = "224617799434108928"
 
 [[plugins.previous]]
+version = "0.0.4"
+min_api_version = "0.7.0"
+commit = "e6f4271ac1bea6d049d6e07876ce08a8009fd6e3"
+folder = "packages/addons/plugins/better-you-bar"
+base = "plugins/astral.better-you-bar@0.0.4/"
+permissions = ["ui.insert", "ui.press"]
+
+[[plugins.previous]]
+version = "0.0.3"
+min_api_version = "0.8.0"
+commit = "33834f3a12863efd0697d8a84773d2225f2287f7"
+folder = "packages/addons/plugins/better-you-bar"
+base = "plugins/astral.better-you-bar@0.0.3/"
+permissions = ["ui.insert", "ui.press", "ui.navigate"]
+
+[[plugins.previous]]
 version = "0.0.1"
 min_api_version = "0.2.0"
 commit = "07baea03f66787a54ba29ab4e883b7372ba28d46"
@@ -2755,6 +2771,14 @@ base = "plugins/astral.better-ban-reasons/"
 [[plugins.authors]]
 name = "Vanity"
 id = "1288283101402763326"
+
+[[plugins.previous]]
+version = "0.0.2"
+min_api_version = "0.1.49"
+commit = "3abb9f9eae2db525068d06887b777faa739fd8c5"
+folder = "packages/addons/plugins/better-ban-reasons"
+base = "plugins/astral.better-ban-reasons@0.0.2/"
+permissions = ["net.discord", "storage", "ui.dialogs", "discord.users", "ui.patch", "ui.insert", "ui.clipboard"]
 
 [[plugins]]
 id = "astral.mark-all-as-read"
