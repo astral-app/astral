@@ -209,6 +209,16 @@ fn record_is_a_word_only_where_it_declares_a_type() {
 }
 
 #[test]
+fn is_is_a_word_only_where_it_tests_for_a_record() {
+    let source = "record Point { x: number }\nif not p is Point and f(p).x is Point then print(p) end\nlocal is = 1\nis = 2\nprint(is, t.is)\n";
+    let tree = parse(source);
+    let shape = tree.root_node().to_sexp();
+
+    assert!(!tree.root_node().has_error(), "{shape}");
+    assert_eq!(shape.matches("record_test").count(), 2, "{shape}");
+}
+
+#[test]
 fn fields_name_the_parts_of_a_declaration() {
     let source = "local fn add(a: number, b = 1): number\n\treturn a + b\nend\n";
     let tree = parse(source);

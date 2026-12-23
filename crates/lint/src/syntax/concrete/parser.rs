@@ -43,6 +43,7 @@ const WORDS: &[&str] = &[
     "defer",
     "try",
     "record",
+    "is",
     "default",
     "$if",
     "$elseif",
@@ -1331,7 +1332,23 @@ impl Parser<'_> {
             return self.finish("unary_expression", &kids);
         }
 
-        self.simple()
+        let value = self.simple();
+
+        if self.is("is") && self.is_name_at(1) {
+            return self.record_test(value);
+        }
+
+        value
+    }
+
+    fn record_test(&mut self, value: usize) -> usize {
+        let keyword = self.anonymous();
+        let record = self.identifier();
+        let mut kids = Kids::default();
+        kids.field("value", value)
+            .add(keyword)
+            .field("record", record);
+        self.finish("record_test", &kids)
     }
 
     fn simple(&mut self) -> usize {

@@ -1,0 +1,19 @@
+---
+source: crates/pluto/tests/listings.rs
+expression: "listing(\"record Node { value: number|string, next: ?Node, at: { x: int }, any: any }\\nlocal n = f()\\nif n is Node then return n.value end\")"
+---
+function main (lines 0-0, 0 params, 2 slots, 1 upvalues, vararg)
+     1 VARARGPREP 0 0 0
+     2 GETTABUP   0 0 0
+     3 CALL       0 1 2
+     4 MOVE       1 0 0
+     5 ISRECORD   1 1
+     6 TEST       1 0 0
+     7 JMP        2
+     8 GETFIELD   1 0 2
+     9 RETURN     1 2 1
+    10 RETURN     1 1 1
+  k0 = "f"
+  k1 = "value:ns,next:0t0,at:t1,any:*;x:i"
+  k2 = "value"
+  u0 = _ENV (stack 0 kind 0)

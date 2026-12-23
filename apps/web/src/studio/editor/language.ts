@@ -12,7 +12,7 @@ import { tags, type Tag } from '@lezer/highlight';
 import { highlight, type ApiEntry } from '~/studio/engine/tools';
 
 const KEYWORDS =
-	'and break class continue defer do else elseif end enum export false fn for function goto if in local new nil not or repeat return switch case default then true try until while begin'.split(
+	'and break class continue defer do else elseif end enum export false fn for function goto if in is local new nil not or record repeat return switch case default then true try until while begin'.split(
 		' ',
 	);
 const BUILTINS =

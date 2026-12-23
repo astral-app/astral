@@ -6,7 +6,7 @@ use crate::opcodes::{
 use crate::proto::{Constant, Proto};
 use crate::strings::Strings;
 
-const NAMES: [&str; 89] = [
+const NAMES: [&str; 90] = [
     "MOVE",
     "LOADI",
     "LOADF",
@@ -96,6 +96,7 @@ const NAMES: [&str; 89] = [
     "DEFER",
     "TRYCALL",
     "TRYTEST",
+    "ISRECORD",
 ];
 
 enum Mode {
@@ -110,7 +111,7 @@ enum Mode {
 fn mode(op: u32) -> Mode {
     match op {
         1 | 2 => Mode::AsBx,
-        3 | 4 | 73..=75 | 77 | 79 | 82 => Mode::ABx,
+        3 | 4 | 73..=75 | 77 | 79 | 82 | 89 => Mode::ABx,
         19 | 78 => Mode::VAbc,
         56 => Mode::SJ,
         84 => Mode::Ax,

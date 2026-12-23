@@ -65,6 +65,10 @@
 					"name": "keyword.control.pluto"
 				},
 				{
+					"match": "(?<![.:])\\bis\\b(?=\\s+[A-Za-z_])",
+					"name": "keyword.operator.pluto"
+				},
+				{
 					"match": "\\b(class|extends|enum|export|new)\\b",
 					"name": "storage.type.pluto"
 				},

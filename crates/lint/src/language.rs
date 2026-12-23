@@ -5,6 +5,7 @@ type Syntax = (&'static str, &'static str);
 const DEFER: Syntax = ("0.14.0", "defer");
 const TRY: Syntax = ("0.14.0", "try");
 const RECORD: Syntax = ("0.15.0", "record");
+const IS: Syntax = ("0.16.0", "is");
 
 fn syntax_in(node: Node) -> Option<Syntax> {
     match node.kind() {
@@ -13,6 +14,7 @@ fn syntax_in(node: Node) -> Option<Syntax> {
             let own = match kind {
                 "defer_statement" => Some(DEFER),
                 "try_expression" => Some(TRY),
+                "record_test" => Some(IS),
                 _ => None,
             };
             let inner = node.children().filter_map(syntax_in);
@@ -26,7 +28,7 @@ fn syntax_in(node: Node) -> Option<Syntax> {
 
 /// The API version that added the newest syntax in `source`, and the word it uses.
 pub fn newest_syntax(source: &str) -> Option<Syntax> {
-    if ![DEFER, TRY, RECORD]
+    if ![DEFER, TRY, RECORD, IS]
         .iter()
         .any(|(_, word)| source.contains(word))
     {
@@ -66,6 +68,15 @@ mod tests {
         }
 
         for source in [
+            "record Point { x: number }\nprint(p is Point)",
+            "if not (f() is Point) then return end",
+        ] {
+            assert_eq!(newest_syntax(source), Some(("0.16.0", "is")), "{source}");
+        }
+
+        for source in [
+            "local is = 1\nprint(is)",
+            "is(1)",
             "local record = 1\nprint(record)",
             "record.x = 1",
             "record({ x = 1 })",

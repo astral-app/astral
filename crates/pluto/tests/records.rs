@@ -137,3 +137,52 @@ fn a_variable_that_stops_being_its_record_is_warned_about() {
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(found[0].message.contains("'?Point'"), "{found:?}");
 }
+
+#[test]
+fn a_test_tells_what_the_variable_is() {
+    let refused_after = "record 'Point' has no field 'z'";
+
+    for source in [
+        "local p = f() if p is Point then return p.z end",
+        "local p = f() if p is Point and p.x then return p.z end",
+        "local p = f() if not (p is Point) then return end return p.z",
+        "local p = f() if not (p is Point) then return else return p.z end",
+        "local p = f() if not p is Point or p.x == 1 then return end return p.z",
+        "local p, q = f() if q is Line then return elseif p is Point then return p.z end",
+        "for _, p in f() do if not (p is Point) then continue end print(p.z) end",
+        "local p = f() if p is Point then local q = p return q.z end",
+        "local p = f() if p is Point then if c then return p.z end end",
+    ] {
+        refused(source, refused_after);
+    }
+
+    for source in [
+        "local p = f() if p is Point then return p.x end return p.z",
+        "local p = f() if p is Point or c then return p.z end",
+        "local p = f() if not (p is Point) then print(p.z) end return p.z",
+        "local p = f() if (p is Point) == c then return p.z end",
+        "local p = f() if p is Point then p = f() return p.z end",
+        "local p = f() if p is Point then p, c = f() return p.z end",
+        "local p = f() if p is Point then c(function() p = f() end) return p.z end",
+        "local p = f() if p is Point then local p = f() return p.z end",
+        "return f() is Point ? 1 : 2, not f().x is Line",
+        "local p = f() return function() return p is Point end",
+    ] {
+        fine(source);
+    }
+}
+
+#[test]
+fn a_test_needs_a_record_and_is_can_still_be_a_variable() {
+    refused(
+        "return f() is Circle",
+        "'is' needs a record, and 'Circle' is none",
+    );
+    refused(
+        "local Point = 1 return f() is Point",
+        "'is' needs a record, and 'Point' is none",
+    );
+    fine("local is = 1 is = 2 is += 1 return is, { is = is }.is");
+    fine("local p = f() is(p) is.x = 1 is { 1 } is:go() return is");
+    fine("local p = is\nlocal q = p\nis = q");
+}

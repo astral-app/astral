@@ -2035,7 +2035,12 @@ impl Parser<'_> {
             let line = self.line_number();
             self.next();
             self.subexpr(v, UNARY_PRIORITY, None, flags | E_NESTED)?;
+            let findings = v.findings;
             self.prefix(uop, v, line)?;
+            v.findings = match uop {
+                UnOpr::Not => self.negated_findings(findings),
+                _ => None,
+            };
         } else if self.t.token == TK_IF {
             self.ifexpr(v)?;
         } else if self.t.token == ch(b'+') {
@@ -2055,6 +2060,12 @@ impl Parser<'_> {
             if self.t.token == TK_IN {
                 self.inexpr(v, flags)?;
                 if let Some(prop) = prop.as_deref_mut() {
+                    self.types.emplace_type(&mut prop.h[0], ValType::Bool);
+                }
+            } else if self.is_record_test() {
+                self.record_test(v)?;
+                if let Some(prop) = prop.as_deref_mut() {
+                    prop.h[0].clear();
                     self.types.emplace_type(&mut prop.h[0], ValType::Bool);
                 }
             }
@@ -2148,7 +2159,9 @@ impl Parser<'_> {
                 let sub = if sub_prop { prop.as_deref_mut() } else { None };
                 self.subexpr(&mut v2, priority(op).1, sub, flags | E_NESTED)?
             };
+            let findings = self.joined_findings(op, v, &v2);
             self.posfix(op, v, &mut v2, line)?;
+            v.findings = findings;
             if can_chain(op) && can_chain(nextop) {
                 loop {
                     op = nextop;
@@ -2186,6 +2199,7 @@ impl Parser<'_> {
         if !self.testnext(ch(b'?')) {
             return Ok(());
         }
+        v.findings = None;
         if flags & E_NO_CONSUME_COLON != 0 {
             return Err(self.syntax_error("cannot use a ternary expression in this context"));
         }

@@ -44,9 +44,9 @@ const CONDITIONAL: [&str; 11] = [
 
 const REPEAT: [&str; 7] = ["for", "while", "repeat", "until", "do", "in", "as"];
 
-const KEYWORDS: [&str; 13] = [
+const KEYWORDS: [&str; 14] = [
     "local", "global", "goto", "end", "class", "extends", "enum", "begin", "export", "new",
-    "defer", "try", "record",
+    "defer", "try", "record", "is",
 ];
 
 const CAPTURE_NAMES: [&str; 33] = [
@@ -202,6 +202,7 @@ fn identifier_patterns(node: Node, text: &str, found: &mut Vec<(usize, &'static 
     if ["enum_declaration", "record_declaration"]
         .iter()
         .any(|declaration| is_field_of(node, "name", declaration))
+        || is_field_of(node, "record", "record_test")
     {
         found.push((16, "type"));
     }
