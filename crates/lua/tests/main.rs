@@ -11,6 +11,7 @@ mod gateway_event_kind;
 mod gateway_recording;
 mod heap;
 mod instrument;
+mod libraries;
 mod lua_bridge;
 mod lua_debugger;
 mod lua_regex;

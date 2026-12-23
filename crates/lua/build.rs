@@ -5,7 +5,10 @@ use std::process::Command;
 
 fn main() {
     export_pluto_version();
-    link_lua_for_host();
+
+    if env::var_os("CARGO_FEATURE_RUST_VM").is_none() {
+        link_lua_for_host();
+    }
 }
 
 fn export_pluto_version() {

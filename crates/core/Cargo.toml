@@ -123,6 +123,7 @@ default-features = false
 features = ["handshake"]
 
 [features]
+rust-vm = ["astral-lua/rust-vm"]
 default = ["highlight", "graphics", "http"]
 highlight = ["astral-graphics/highlight"]
 graphics = ["astral-graphics/graphics", "dep:ttf-parser", "dep:resvg", "dep:image", "dep:qrcode"]
