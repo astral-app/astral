@@ -44,8 +44,9 @@ const CONDITIONAL: [&str; 11] = [
 
 const REPEAT: [&str; 7] = ["for", "while", "repeat", "until", "do", "in", "as"];
 
-const KEYWORDS: [&str; 10] = [
+const KEYWORDS: [&str; 12] = [
     "local", "global", "goto", "end", "class", "extends", "enum", "begin", "export", "new",
+    "defer", "try",
 ];
 
 const CAPTURE_NAMES: [&str; 33] = [

@@ -113,3 +113,10 @@ fn aliases() {
         "$alias add(a, b) = a + b\n$alias two = 2\nreturn add(1, two)"
     ));
 }
+
+#[test]
+fn defer_and_try() {
+    insta::assert_snapshot!(listing(
+        "local function save(f)\n  for i = 1, 2 do\n    defer f(i) end\n    if i == 2 then break end\n  end\n  local v = try f(1, 2)\n  return v, try f.open()\nend\nreturn save"
+    ));
+}

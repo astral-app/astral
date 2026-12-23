@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
 use astral_core::plugins::package::ApiVersion;
+use astral_lint::language::newest_syntax;
 use regex::Regex;
 
 use crate::lua_casing::strip_lua_text;
@@ -202,6 +203,9 @@ pub fn floor(
 
                     introduced.get(&name).map(|version| (*version, name))
                 })
+                .chain(newest_syntax(source).and_then(|(version, word)| {
+                    Some((ApiVersion::parse(version)?, word.to_owned()))
+                }))
                 .collect::<Vec<_>>()
         })
         .max_by_key(|(version, _)| *version)

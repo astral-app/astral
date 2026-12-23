@@ -124,3 +124,29 @@ fn a_bad_pattern_is_reported() {
     assert!(match_sugar::check("match x do\ncase then\nend\n").is_err());
     assert!(failed.contains("not a field pattern"), "{failed}");
 }
+
+#[test]
+fn a_defer_block_inside_an_arm_does_not_end_the_match() {
+    let script = r#"
+local log = {}
+local fn note(kind)
+	match kind do
+	case "one" then defer table.insert(log, "deferred") end table.insert(log, "one")
+	case "two" then
+		defer
+			table.insert(log, "later")
+		end
+		table.insert(log, "two")
+	end
+	table.insert(log, "after")
+end
+note("one")
+note("two")
+return table.concat(log, " ")
+"#;
+
+    assert_eq!(
+        run(script).as_deref(),
+        Ok("one deferred after two later after")
+    );
+}

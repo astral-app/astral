@@ -1,12 +1,12 @@
 use crate::opcodes::{
-    OFFSET_SJ, OP_ADDI, OP_CALL, OP_CLOSURE, OP_EQ, OP_EQK, OP_EXTRAARG, OP_FORLOOP, OP_FORPREP,
-    OP_GETTABUP, OP_GETUPVAL, OP_JMP, OP_LFALSESKIP, OP_LOADK, OP_LOADKX, OP_MMBIN, OP_MMBINK,
-    OP_NEWTABLE, OP_RETURN, OP_RETURN0, OP_RETURN1, OP_SETLIST, OP_SETTABUP, OP_SETUPVAL,
-    OP_TAILCALL, OP_TESTSET, OP_TFORCALL, OP_TFORLOOP, OP_TFORPREP, POS_A, POS_B, POS_BX, POS_C,
-    POS_K, SIZE_OP,
+    OFFSET_SJ, OP_ADDI, OP_CALL, OP_CLOSURE, OP_DEFER, OP_EQ, OP_EQK, OP_EXTRAARG, OP_FORLOOP,
+    OP_FORPREP, OP_GETTABUP, OP_GETUPVAL, OP_JMP, OP_LFALSESKIP, OP_LOADK, OP_LOADKX, OP_MMBIN,
+    OP_MMBINK, OP_NEWTABLE, OP_RETURN, OP_RETURN0, OP_RETURN1, OP_SETLIST, OP_SETTABUP,
+    OP_SETUPVAL, OP_TAILCALL, OP_TESTSET, OP_TFORCALL, OP_TFORLOOP, OP_TFORPREP, OP_TRYCALL,
+    OP_TRYTEST, POS_A, POS_B, POS_BX, POS_C, POS_K, SIZE_OP,
 };
 
-const NUM_OPCODES: u32 = 86;
+const NUM_OPCODES: u32 = 89;
 const MAX_DEPTH: usize = 200;
 const LUA_VNIL: u8 = 0;
 const LUA_VFALSE: u8 = 1;
@@ -23,6 +23,7 @@ const OP_BXORK: u32 = 31;
 const OP_SETTABLE: u32 = 16;
 const OP_SETI: u32 = 17;
 const OP_ERRNNIL: u32 = 82;
+const TRIED_RESULTS: u32 = 2;
 const HEADER: &[u8] = b"\x1bLua\x55";
 const LUAC_DATA: &[u8] = b"\x19\x93\r\n\x1a\n";
 
@@ -296,7 +297,7 @@ fn is_test(op: u32) -> bool {
 fn skips_next(op: u32, k: bool) -> bool {
     is_test(op)
         || (OP_ADDI..OP_MMBIN).contains(&op)
-        || matches!(op, OP_LFALSESKIP | OP_LOADKX | OP_NEWTABLE)
+        || matches!(op, OP_LFALSESKIP | OP_LOADKX | OP_NEWTABLE | OP_TRYTEST)
         || (op == OP_SETLIST && k)
 }
 
@@ -424,6 +425,19 @@ fn check_instruction(function: &Function, pc: usize, instruction: u32) -> Result
             }
         }
         OP_CALL if b > 0 => register(function, a + b - 1)?,
+        OP_DEFER => register(function, a)?,
+        OP_TRYCALL => {
+            if c != TRIED_RESULTS + 1 {
+                return fail("tried call keeps the wrong number of results");
+            }
+            register(function, a + b.max(TRIED_RESULTS) - 1)?;
+        }
+        OP_TRYTEST => {
+            if next != Some(OP_RETURN) {
+                return fail("tried call is not followed by its return");
+            }
+            register(function, a + 1)?;
+        }
         _ => {}
     }
     if matches!(op, OP_SETTABUP | OP_SETTABLE | OP_SETI | OP_SETFIELD) && k {

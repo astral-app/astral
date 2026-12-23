@@ -29,6 +29,6 @@ pub mod sandbox;
 pub mod shared_text;
 
 pub const API_VERSION: crate::plugins::package::ApiVersion =
-    crate::plugins::package::ApiVersion::new(0, 13, 0);
+    crate::plugins::package::ApiVersion::new(0, 14, 0);
 
 use astral_pluto_capi as _;

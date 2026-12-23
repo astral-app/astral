@@ -6,7 +6,7 @@ use crate::opcodes::{
 use crate::proto::{Constant, Proto};
 use crate::strings::Strings;
 
-const NAMES: [&str; 86] = [
+const NAMES: [&str; 89] = [
     "MOVE",
     "LOADI",
     "LOADF",
@@ -93,6 +93,9 @@ const NAMES: [&str; 86] = [
     "VARARGPREP",
     "EXTRAARG",
     "IN",
+    "DEFER",
+    "TRYCALL",
+    "TRYTEST",
 ];
 
 enum Mode {

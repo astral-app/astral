@@ -61,6 +61,9 @@ pub const OP_ERRNNIL: u32 = 82;
 pub const OP_VARARGPREP: u32 = 83;
 pub const OP_EXTRAARG: u32 = 84;
 pub const OP_IN: u32 = 85;
+pub const OP_DEFER: u32 = 86;
+pub const OP_TRYCALL: u32 = 87;
+pub const OP_TRYTEST: u32 = 88;
 
 pub const SIZE_OP: u32 = 7;
 pub const POS_A: u32 = 7;

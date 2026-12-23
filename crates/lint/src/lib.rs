@@ -6,6 +6,7 @@ pub mod flow;
 pub mod format;
 pub mod hot_path;
 pub mod keywords;
+pub mod language;
 pub mod lint;
 pub mod mask;
 pub mod modern;

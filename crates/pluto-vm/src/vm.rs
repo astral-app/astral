@@ -238,8 +238,47 @@ impl Vm {
         }
     }
 
+    /// Runs what a suspended coroutine deferred and closes its variables, innermost function first.
+    fn close_suspended(&mut self, coroutine: &Rc<RefCell<Coroutine>>) -> Result<(), Error> {
+        let has_closers = coroutine
+            .borrow()
+            .state
+            .frames
+            .iter()
+            .any(|frame| !frame.closing().is_empty());
+
+        if !has_closers {
+            return Ok(());
+        }
+
+        let resumer = self
+            .thread(self.current)
+            .unwrap_or_else(|| self.main.clone());
+        self.park(&resumer, Status::Normal);
+        self.enter(coroutine);
+        self.resumers.push(resumer.clone());
+        let mut outcome: Result<(), Error> = Ok(());
+
+        while let Some(base) = self.frames.last().map(|frame| frame.base) {
+            let pending = outcome.err().map(|error| error.value());
+            outcome = self.close_variables(base, pending);
+            self.frames.pop();
+        }
+
+        self.resumers.pop();
+        self.park(coroutine, Status::Suspended);
+        self.enter(&resumer);
+
+        outcome
+    }
+
     pub fn close_coroutine(&mut self, coroutine: &Rc<RefCell<Coroutine>>) -> Result<(), Error> {
         let status = coroutine.borrow().status;
+        let closed = if matches!(status, Status::Suspended) {
+            self.close_suspended(coroutine)
+        } else {
+            Ok(())
+        };
 
         match status {
             Status::Suspended | Status::Dead => {
@@ -260,11 +299,22 @@ impl Vm {
                 thread.status = Status::Dead;
                 thread.state = ThreadState::default();
                 thread.body = None;
-                Ok(())
+                closed
             }
             _ => Err(Error::message("cannot close a running coroutine")),
         }
     }
+}
+
+/// What a call after `try` leaves when it raised `error`.
+fn tried(error: Value) -> Vec<Value> {
+    let error = if error.is_nil() {
+        Value::Str(Str::from(&b"<no error object>"[..]))
+    } else {
+        error
+    };
+
+    vec![Value::Nil, error]
 }
 
 #[derive(Clone, Default)]
@@ -272,6 +322,7 @@ enum Catch {
     #[default]
     None,
     Protected,
+    Try,
     Handler(Value),
 }
 
@@ -304,6 +355,12 @@ impl Frame {
         self.extra
             .as_ref()
             .is_some_and(|extra| !matches!(extra.catch, Catch::None))
+    }
+
+    fn reports_success(&self) -> bool {
+        self.extra
+            .as_ref()
+            .is_some_and(|extra| matches!(extra.catch, Catch::Protected | Catch::Handler(_)))
     }
 
     fn catch(&self) -> Catch {
@@ -1093,7 +1150,8 @@ impl Vm {
             return None;
         }
 
-        let crossed_native = (1..level).any(|step| self.frames[self.frames.len() - step].catches());
+        let crossed_native =
+            (1..level).any(|step| self.frames[self.frames.len() - step].reports_success());
 
         if crossed_native {
             return None;
@@ -1237,10 +1295,16 @@ impl Vm {
 
             frame.extra_mut().closing.pop();
             let value = self.stack[slot].clone();
-            let handler = self.metamethod(&value, Event::Close);
-            let argument = pending_error.clone().unwrap_or_default();
 
-            if let Err(error) = self.call(handler, vec![value, argument]) {
+            let outcome = if matches!(value.kind(), Kind::Lua(_)) {
+                self.call(value, Vec::new())
+            } else {
+                let handler = self.metamethod(&value, Event::Close);
+                let argument = pending_error.clone().unwrap_or_default();
+                self.call(handler, vec![value, argument])
+            };
+
+            if let Err(error) = outcome {
                 pending_error = Some(error.value());
             }
         }
@@ -1844,7 +1908,7 @@ impl Vm {
     pub fn frame_name(&self, level: usize) -> Option<(Str, &'static CStr)> {
         let called = self.frames.len().checked_sub(level + 1)?;
 
-        if self.frames.get(called)?.catches() {
+        if self.frames.get(called)?.reports_success() {
             return None;
         }
 
@@ -1853,7 +1917,7 @@ impl Vm {
         let pc = caller.pc.checked_sub(1)?;
         let instruction = *proto.code.get(pc)?;
 
-        if opcode(instruction) != OP_CALL {
+        if !matches!(opcode(instruction), OP_CALL | OP_TRYCALL) {
             return None;
         }
 
@@ -1931,7 +1995,7 @@ impl Vm {
 
         if inside_native_call
             && let Some(&instruction) = proto.code.get(frame.pc.wrapping_sub(1))
-            && matches!(opcode(instruction), OP_CALL | OP_TAILCALL)
+            && matches!(opcode(instruction), OP_CALL | OP_TAILCALL | OP_TRYCALL)
         {
             live = live.min(frame.base + arg_a(instruction));
         }
@@ -2025,6 +2089,9 @@ impl Vm {
                 }
                 Err(nested) => nested.value(),
             },
+            Catch::Try => {
+                return self.place_results(tried(error), frame.ret, frame.wanted);
+            }
             _ => error,
         };
 
@@ -2083,7 +2150,7 @@ impl Vm {
                 }};
             }
 
-            loop {
+            'instruction: loop {
                 self.fuel -= 1;
 
                 if self.fuel <= 0 {
@@ -2634,6 +2701,16 @@ impl Vm {
                             }
                         }
                     }
+                    OP_DEFER => {
+                        if let Some(frame) = self.frames.last_mut() {
+                            frame.extra_mut().closing.push(ra);
+                        }
+                    }
+                    OP_TRYTEST => {
+                        if !self.stack[ra].is_nil() || self.stack[ra + 1].is_nil() {
+                            pc += 1;
+                        }
+                    }
                     OP_JMP => pc = (pc as i64 + arg_sj(instruction)) as usize,
                     OP_EQ => {
                         let left = self.stack[ra].clone();
@@ -2730,7 +2807,8 @@ impl Vm {
                             pc += 1;
                         }
                     }
-                    OP_CALL | OP_TAILCALL => {
+                    OP_CALL | OP_TAILCALL | OP_TRYCALL => {
+                        let is_try = opcode(instruction) == OP_TRYCALL;
                         let b = arg_b(instruction);
                         let count = if b == 0 { self.top - ra - 1 } else { b - 1 };
                         let tail = opcode(instruction) == OP_TAILCALL;
@@ -2755,11 +2833,19 @@ impl Vm {
 
                             if handler.is_nil() {
                                 let suffix = self.describe(a);
-                                fail!(format!(
+                                let message = format!(
                                     "attempt to call a {} value{}",
                                     function.type_name(),
                                     suffix
-                                ));
+                                );
+
+                                if is_try {
+                                    let error = self.runtime_error(&message).value();
+                                    self.place_results(tried(error), ra, wanted)?;
+                                    continue 'instruction;
+                                }
+
+                                fail!(message);
                             }
 
                             self.ensure_stack(ra + count + 3)?;
@@ -2856,6 +2942,7 @@ impl Vm {
                                         "attempt to yield across a C-call boundary",
                                     ));
                                 }
+                                Err(error) if is_try => tried(error.value()),
                                 Err(error) => return Err(error),
                             };
 
@@ -2883,7 +2970,8 @@ impl Vm {
                             self.push_frame(callee, old_base, count, ret, wanted_by_caller, catch)?;
                         } else {
                             self.stack[ra].store(Value::Nil);
-                            self.push_frame(callee, ra + 1, count, ra, wanted, Catch::None)?;
+                            let catch = if is_try { Catch::Try } else { Catch::None };
+                            self.push_frame(callee, ra + 1, count, ra, wanted, catch)?;
                         }
 
                         continue 'frame;
@@ -3238,7 +3326,7 @@ impl Vm {
 
         let frame = self.frames.pop().expect("frame");
 
-        if frame.catches() {
+        if frame.reports_success() {
             results.insert(0, Value::Bool(true));
         }
 
@@ -3448,7 +3536,7 @@ fn describe_register(proto: &Proto, pc: usize, register: usize) -> Option<String
         let writes = match op {
             OP_LOADNIL => (a..=a + arg_b(*instruction)).contains(&register),
             OP_TFORCALL => register >= a + 2,
-            OP_CALL | OP_TAILCALL => register >= a,
+            OP_CALL | OP_TAILCALL | OP_TRYCALL => register >= a,
             OP_JMP => {
                 let target = (at as i64 + 1 + arg_sj(*instruction)) as usize;
 
@@ -3462,7 +3550,7 @@ fn describe_register(proto: &Proto, pc: usize, register: usize) -> Option<String
             | OP_EQ | OP_LT | OP_LE | OP_EQK | OP_EQI | OP_LTI | OP_LEI | OP_GTI | OP_GEI
             | OP_TEST | OP_RETURN | OP_RETURN0 | OP_RETURN1 | OP_FORLOOP | OP_FORPREP
             | OP_TFORPREP | OP_TFORLOOP | OP_CLOSE | OP_TBC | OP_MMBIN | OP_MMBINI | OP_MMBINK
-            | OP_EXTRAARG | OP_VARARGPREP | OP_ERRNNIL => false,
+            | OP_EXTRAARG | OP_VARARGPREP | OP_ERRNNIL | OP_DEFER | OP_TRYTEST => false,
             _ => a == register,
         };
 
