@@ -505,7 +505,7 @@ fn background_refresh() -> Value {
         ),
         None => response(
             BAD_REQUEST,
-            json!({ "error": "this install has no system background task; use the sideloaded IPA" }),
+            json!({ "error": "this install has no background task that iOS would launch; use the sideloaded IPA with a signer that keeps the task under the app's bundle ID" }),
         ),
     }
 }

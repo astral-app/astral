@@ -83,6 +83,7 @@ pub struct Facts {
     pub bold_text: bool,
     pub locale: LocaleFacts,
     pub duplicate_copy: String,
+    pub background_refresh_unreachable: bool,
 }
 
 struct Signature {
@@ -217,6 +218,7 @@ fn apple_facts(facts: &Facts, jailbroken: bool) -> AppleFacts {
         troll_fools: bundle_contains_suffix(&facts.bundle_path, TROLL_FOOLS_SUFFIX),
         app_sync: has_app_sync(),
         duplicate_copy: facts.duplicate_copy.clone(),
+        background_refresh_unreachable: facts.background_refresh_unreachable,
     }
 }
 

@@ -72,6 +72,7 @@ pub struct AppleFacts {
     pub troll_fools: bool,
     pub app_sync: bool,
     pub duplicate_copy: String,
+    pub background_refresh_unreachable: bool,
 }
 
 #[derive(Default, Deserialize)]
@@ -217,6 +218,11 @@ pub fn apple_markers(facts: &AppleFacts) -> Vec<String> {
 
     flag(&mut markers, facts.troll_fools, "TrollFools injection");
     flag(&mut markers, facts.app_sync, "AppSync Unified");
+    flag(
+        &mut markers,
+        facts.background_refresh_unreachable,
+        "background refresh unavailable",
+    );
     markers.extend(display_markers(facts.refresh_rate, facts.bold_text));
     markers.extend(locale_markers(&facts.locale));
 
