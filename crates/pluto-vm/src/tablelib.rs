@@ -3,21 +3,21 @@ use crate::value::Kind;
 use crate::value::Value;
 use crate::vm::{Error, Vm};
 
-fn length_of(vm: &mut Vm, list: &Value) -> Result<i64, Error> {
+pub(crate) fn length_of(vm: &mut Vm, list: &Value) -> Result<i64, Error> {
     match vm.length(list)?.kind() {
         Kind::Int(length) => Ok(length),
         _ => Err(Error::message("object length is not an integer")),
     }
 }
 
-fn get(vm: &mut Vm, list: &Value, index: i64) -> Result<Value, Error> {
+pub(crate) fn get(vm: &mut Vm, list: &Value, index: i64) -> Result<Value, Error> {
     match list.kind() {
         Kind::Table(table) if table.borrow().meta.is_none() => Ok(table.borrow().get_int(index)),
         _ => vm.index(list, &Value::Int(index)),
     }
 }
 
-fn set(vm: &mut Vm, list: &Value, index: i64, value: Value) -> Result<(), Error> {
+pub(crate) fn set(vm: &mut Vm, list: &Value, index: i64, value: Value) -> Result<(), Error> {
     vm.set_index(list, Value::Int(index), value)
 }
 
@@ -160,7 +160,7 @@ fn merge_sort(vm: &mut Vm, items: &mut Vec<Value>, comparator: &Value) -> Result
     Ok(())
 }
 
-fn sort(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+pub(crate) fn sort(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let list = Value::Table(check_table(&arguments, 0, "sort")?);
     let comparator = argument(&arguments, 1);
 
@@ -184,7 +184,7 @@ fn sort(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
         set(vm, &list, offset as i64 + 1, value)?;
     }
 
-    Ok(Vec::new())
+    Ok(vec![list])
 }
 
 fn move_elements(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
@@ -253,6 +253,10 @@ pub fn install(vm: &mut Vm) {
         table.set_str("sort", Value::native("sort", sort));
         table.set_str("move", Value::native("move", move_elements));
         table.set_str("contains", Value::native("contains", contains));
+
+        for (name, function) in crate::tableextra::entries() {
+            table.set_str(name, function);
+        }
     }
     vm.set_global("table", Value::Table(library));
 }

@@ -1,6 +1,5 @@
 use crate::text::Str;
 use std::cell::RefCell;
-use std::fmt::Write;
 use std::marker::PhantomData;
 use std::mem::ManuallyDrop;
 use std::ops::Deref;
@@ -837,29 +836,53 @@ fn parse_hex_float(hex: &str, negative: bool) -> Option<Value> {
     Some(Value::Float(if negative { -value } else { value }))
 }
 
-pub fn quote(bytes: &[u8]) -> String {
-    let mut out = String::from("\"");
+fn escape_byte(byte: u8, next: Option<&u8>, out: &mut Vec<u8>) {
+    let text = if next.is_some_and(u8::is_ascii_digit) {
+        format!("\\{byte:03}")
+    } else {
+        format!("\\{byte}")
+    };
+    out.extend_from_slice(text.as_bytes());
+}
+
+fn quote_with(bytes: &[u8], keeps: impl Fn(usize) -> bool) -> Vec<u8> {
+    let new_line: &[u8] = if bytes.first() == Some(&b'\x1b') {
+        b"\\n"
+    } else {
+        b"\\\n"
+    };
+    let mut out = vec![b'"'];
 
     for (at, byte) in bytes.iter().enumerate() {
         match byte {
-            b'"' => out.push_str("\\\""),
-            b'\\' => out.push_str("\\\\"),
-            b'\n' => out.push_str("\\\n"),
-            b'\r' => out.push_str("\\r"),
-            0 => {
-                if bytes.get(at + 1).is_some_and(u8::is_ascii_digit) {
-                    out.push_str("\\000");
-                } else {
-                    out.push_str("\\0");
-                }
+            b'"' | b'\\' => out.extend([b'\\', *byte]),
+            b'\n' => out.extend_from_slice(new_line),
+            byte if byte.is_ascii_control() || !(byte.is_ascii() || keeps(at)) => {
+                escape_byte(*byte, bytes.get(at + 1), &mut out);
             }
-            byte if byte.is_ascii_control() => {
-                let _ = write!(out, "\\{byte}");
-            }
-            byte => out.push(*byte as char),
+            byte => out.push(*byte),
         }
     }
 
-    out.push('"');
+    out.push(b'"');
     out
+}
+
+/// Writes a string as a literal that reads back as the same bytes.
+pub fn quote(bytes: &[u8]) -> Vec<u8> {
+    quote_with(bytes, |_| true)
+}
+
+/// Like `quote`, with every byte that is not part of valid UTF-8 written as an escape.
+pub fn quote_utf8(bytes: &[u8]) -> Vec<u8> {
+    let mut valid = vec![false; bytes.len()];
+    let mut at = 0;
+
+    for chunk in bytes.utf8_chunks() {
+        let end = at + chunk.valid().len();
+        valid[at..end].fill(true);
+        at = end + chunk.invalid().len();
+    }
+
+    quote_with(bytes, |at| valid[at])
 }

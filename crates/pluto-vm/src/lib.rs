@@ -2,6 +2,8 @@
 #![allow(incomplete_features)]
 
 mod base;
+mod baseextra;
+mod debuglib;
 mod fast;
 mod fuse;
 mod gc;
@@ -13,8 +15,10 @@ mod packed;
 mod packlib;
 mod pattern;
 mod stack;
+mod stringextra;
 mod stringlib;
 mod table;
+mod tableextra;
 mod tablelib;
 mod text;
 mod utf8lib;
@@ -27,7 +31,7 @@ pub use load::{Proto, load};
 pub use table::Table;
 pub use text::Str;
 pub use value::{Closure, Held, Kind, TableRef, Userdata, Value, float_to_int, parse_number};
-pub use vm::{Error, FrameInfo, HookEvent, HookFn, HookMask, Vm, display};
+pub use vm::{Error, FrameInfo, HookEvent, HookFn, HookMask, Vm, chunk_id, display};
 
 impl Vm {
     pub fn new() -> Vm {

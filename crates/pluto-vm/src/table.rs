@@ -20,6 +20,7 @@ pub struct Table {
     entries: Vec<(Value, Value, u64)>,
     holes: usize,
     absent: Cell<u8>,
+    trimmed: usize,
     pub meta: Option<TableRef>,
 }
 
@@ -160,6 +161,7 @@ impl Table {
             entries: Vec::with_capacity(hash),
             holes: 0,
             absent: Cell::new(0),
+            trimmed: 0,
             meta: None,
         }
     }
@@ -491,6 +493,8 @@ impl Table {
     }
 
     fn trim(&mut self) {
+        self.trimmed = self.trimmed.max(self.array.len());
+
         while self.array.last_is_nil() {
             self.array.pop();
         }
@@ -563,11 +567,16 @@ impl Table {
                 start_array = int as usize;
             }
             _ => {
-                let slot = hash_key(&key)
-                    .and_then(|hash| self.slot(&key, hash))
-                    .ok_or("invalid key to 'next'")?;
+                let slot = hash_key(&key).and_then(|hash| self.slot(&key, hash));
+                let was_in_array = key
+                    .int()
+                    .is_some_and(|int| int >= 1 && int as u64 <= self.trimmed as u64);
                 start_array = self.array.len();
-                start_entries = slot + 1;
+                start_entries = match slot {
+                    Some(slot) => slot + 1,
+                    None if was_in_array => 0,
+                    None => return Err("invalid key to 'next'"),
+                };
             }
         }
 

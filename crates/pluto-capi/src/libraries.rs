@@ -1,6 +1,6 @@
 use core::ffi::c_int;
 
-use astral_pluto_vm::{Error, Value, Vm};
+use astral_pluto_vm::Value;
 
 use crate::state::{LuaState, state};
 
@@ -16,19 +16,6 @@ fn push_empty(pointer: *mut LuaState) -> c_int {
     let table = lua.vm().new_table();
     lua.push(Value::Table(table));
     1
-}
-
-fn traceback(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
-    let message = arguments.into_iter().next().unwrap_or_default();
-    Ok(vec![if message.is_nil() {
-        Value::str("stack traceback:")
-    } else {
-        message
-    }])
-}
-
-fn ignore(_: &mut Vm, _: Vec<Value>) -> Result<Vec<Value>, Error> {
-    Ok(Vec::new())
 }
 
 #[unsafe(no_mangle)]
@@ -67,12 +54,7 @@ pub unsafe extern "C" fn luaopen_coroutine(pointer: *mut LuaState) -> c_int {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn luaopen_debug(pointer: *mut LuaState) -> c_int {
     let lua = state(pointer);
-    let library = lua.vm().new_table();
-    {
-        let mut table = library.borrow_mut();
-        table.set_str("traceback", Value::native("traceback", traceback));
-        table.set_str("sethook", Value::native("sethook", ignore));
-    }
+    let library = lua.vm().debug_library();
     lua.push(Value::Table(library));
     1
 }

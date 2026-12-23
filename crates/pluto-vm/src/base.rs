@@ -37,6 +37,13 @@ pub fn check_table(
     }
 }
 
+pub fn check_function(arguments: &[Value], index: usize, function: &str) -> Result<Value, Error> {
+    match arguments.get(index).map(Value::kind) {
+        Some(Kind::Lua(_) | Kind::Native(_)) => Ok(argument(arguments, index)),
+        _ => Err(expected(arguments, index, function, "function")),
+    }
+}
+
 pub fn check_integer(arguments: &[Value], index: usize, function: &str) -> Result<i64, Error> {
     match arguments.get(index).map(Value::kind) {
         Some(Kind::Int(int)) => Ok(int),
@@ -799,5 +806,6 @@ pub fn install(vm: &mut Vm) {
     crate::mathlib::install(vm);
     crate::stringlib::install(vm);
     crate::utf8lib::install(vm);
+    crate::baseextra::install(vm);
     let _ = number_text;
 }

@@ -32,6 +32,7 @@ pub struct LocalInfo {
 pub struct Proto {
     pub source: Str,
     pub line_defined: i32,
+    pub last_line_defined: i32,
     pub params: usize,
     pub flag: u8,
     pub max_stack: usize,
@@ -270,7 +271,7 @@ impl Reader<'_> {
         }
 
         let line_defined = self.varint()? as i32;
-        self.varint()?;
+        let last_line_defined = self.varint()? as i32;
         let params = usize::from(self.byte()?);
         let flag = self.byte()?;
         let max_stack = usize::from(self.byte()?);
@@ -357,6 +358,7 @@ impl Reader<'_> {
         Ok(Proto {
             source,
             line_defined,
+            last_line_defined,
             params,
             flag,
             max_stack,

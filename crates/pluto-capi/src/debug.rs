@@ -3,7 +3,7 @@ use std::ffi::CStr;
 use std::rc::Rc;
 
 use astral_pluto_vm::Kind;
-use astral_pluto_vm::{Error, HookEvent, HookMask, Value};
+use astral_pluto_vm::{Error, HookEvent, HookMask, Value, chunk_id};
 
 use crate::Hook;
 use crate::state::{FrameKind, LuaState, state};
@@ -14,7 +14,6 @@ const MASKCOUNT: c_int = 1 << 3;
 const HOOKLINE: c_int = 2;
 const HOOKCOUNT: c_int = 3;
 const C_LEVEL: usize = usize::MAX;
-const ELLIPSIS: &[u8] = b"...";
 
 #[repr(C)]
 pub struct DebugRecord {
@@ -52,33 +51,14 @@ fn level_of(record: &DebugRecord) -> Option<usize> {
 
 fn short_source(source: &[u8]) -> [c_char; ID_SIZE] {
     let mut out = [0; ID_SIZE];
-    let room = ID_SIZE - 1;
-    let text: Vec<u8> = match source.first() {
-        Some(b'=') | Some(b'@') => {
-            let body = &source[1..];
-            if body.len() <= room || source[0] == b'=' {
-                body[..body.len().min(room)].to_vec()
-            } else {
-                let keep = room - ELLIPSIS.len();
-                [ELLIPSIS, &body[body.len() - keep..]].concat()
-            }
-        }
-        _ => {
-            let line = source
-                .split(|byte| *byte == b'\n')
-                .next()
-                .unwrap_or_default();
-            let budget = room - b"[string \"\"]".len() - ELLIPSIS.len();
-            let cut = line.len() > budget || line.len() < source.len();
-            let shown = &line[..line.len().min(budget)];
-            let tail: &[u8] = if cut { ELLIPSIS } else { b"" };
-            [b"[string \"", shown, tail, b"\"]"].concat()
-        }
-    };
 
-    for (slot, byte) in out.iter_mut().zip(text.iter().take(room)) {
-        *slot = *byte as c_char;
+    for (slot, byte) in out
+        .iter_mut()
+        .zip(chunk_id(source).bytes().take(ID_SIZE - 1))
+    {
+        *slot = byte as c_char;
     }
+
     out
 }
 
@@ -103,7 +83,7 @@ fn fill_lua_record(lua: &mut LuaState, record: &mut DebugRecord, level: usize) -
     record.what = if info.is_main { c"main" } else { c"Lua" }.as_ptr();
     record.currentline = info.current_line;
     record.linedefined = info.line_defined;
-    record.lastlinedefined = -1;
+    record.lastlinedefined = info.last_line_defined;
     record.nups = info.upvalues.min(u8::MAX as usize) as u8;
     record.nparams = info.params.min(u8::MAX as usize) as u8;
     record.isvararg = c_char::from(info.is_vararg);
@@ -125,7 +105,7 @@ fn fill_function_record(lua: &mut LuaState, record: &mut DebugRecord, function: 
             .as_ptr();
             record.currentline = -1;
             record.linedefined = proto.line_defined;
-            record.lastlinedefined = -1;
+            record.lastlinedefined = proto.last_line_defined;
             record.nups = closure.upvalues.len().min(u8::MAX as usize) as u8;
             record.nparams = proto.params.min(u8::MAX as usize) as u8;
         }
