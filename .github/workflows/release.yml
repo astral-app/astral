@@ -171,6 +171,7 @@ jobs:
       id-token: write
     outputs:
       tag: ${{ steps.release.outputs.tag }}
+      listed_tags: ${{ steps.site.outputs.listed-tags }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -236,7 +237,8 @@ jobs:
             echo "tag=$TAG"
             echo "sbom=sbom/${release}.cdx.json"
             echo "ipa=$ipa"
-            echo "ipa_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG/$(basename "$ipa")"
+            echo "slim_ipa=assets/${release}-slim.ipa"
+            echo "ipa_folder=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG"
           } >> "$GITHUB_OUTPUT"
 
       - name: Attest the release files
@@ -267,11 +269,13 @@ jobs:
               gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes
             done
 
-      - uses: ./.github/actions/site
+      - id: site
+        uses: ./.github/actions/site
         with:
           token: ${{ github.token }}
           ipa: ${{ steps.release.outputs.ipa }}
-          ipa-url: ${{ steps.release.outputs.ipa_url }}
+          slim-ipa: ${{ steps.release.outputs.slim_ipa }}
+          ipa-folder: ${{ steps.release.outputs.ipa_folder }}
           description: astral ${{ needs.label.outputs.version }}
 
   catalog:
@@ -427,6 +431,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       KEEP: ${{ vars.KEPT_BETAS || '10' }}
+      LISTED: ${{ needs.publish.outputs.listed_tags }}
     steps:
       - name: Delete betas past the newest ones
         run: |
@@ -434,6 +439,12 @@ jobs:
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
             --jq '.[] | select(.prerelease and (.draft | not)) | "\(.created_at) \(.tag_name)"' |
             sort -r | tail -n +"$((KEEP + 1))" | while read -r _ tag; do
+              case " $LISTED " in
+                *" $tag "*)
+                  echo "kept $tag, an AltStore source offers it"
+                  continue
+                  ;;
+              esac
               if gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes; then
                 echo "deleted $tag"
               else

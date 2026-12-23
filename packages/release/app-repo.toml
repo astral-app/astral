@@ -1,10 +1,39 @@
-name = "astral (beta)"
-identifier = "app.astral.ios.repo"
-subtitle = "Beta releases of astral for Discord on iOS."
 iconURL = "https://astral.llc/icon.png?v=2"
 website = "https://github.com/astral-app/astral"
 tintColor = "7c5cff"
 news = []
+
+[[feeds]]
+file = "app-repo.json"
+track = "every"
+slim = false
+name = "astral (beta)"
+identifier = "app.astral.ios.repo"
+subtitle = "Every beta of astral for Discord on iOS."
+
+[[feeds]]
+file = "app-repo-slim.json"
+track = "every"
+slim = true
+name = "astral slim (beta)"
+identifier = "app.astral.ios.repo.slim"
+subtitle = "Every beta of astral, without the classic app."
+
+[[feeds]]
+file = "app-repo-daily.json"
+track = "daily"
+slim = false
+name = "astral (daily)"
+identifier = "app.astral.ios.repo.daily"
+subtitle = "One beta of astral a day for Discord on iOS."
+
+[[feeds]]
+file = "app-repo-daily-slim.json"
+track = "daily"
+slim = true
+name = "astral slim (daily)"
+identifier = "app.astral.ios.repo.daily.slim"
+subtitle = "One beta of astral a day, without the classic app."
 
 [[apps]]
 name = "astral"
