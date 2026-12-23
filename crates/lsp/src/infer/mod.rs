@@ -1,0 +1,84 @@
+mod library;
+mod model;
+mod walk;
+
+use std::cell::OnceCell;
+use std::rc::Rc;
+
+use astral_lint::lint::{Problem, Severity};
+
+use crate::analysis::Span;
+use library::Library;
+pub use model::{Function, Part, Type};
+
+thread_local! {
+    static LIBRARY: OnceCell<Rc<Library>> = const { OnceCell::new() };
+}
+
+fn sdk() -> Rc<Library> {
+    LIBRARY.with(|library| {
+        library
+            .get_or_init(|| Rc::new(Library::read(crate::sdk_source())))
+            .clone()
+    })
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Seen {
+    pub span: Span,
+    pub name: String,
+    pub value: Type,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InferredHint {
+    pub offset: usize,
+    pub label: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Doubt {
+    pub offset: usize,
+    pub message: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Inference {
+    pub seen: Vec<Seen>,
+    pub hints: Vec<InferredHint>,
+    pub certain: Vec<Doubt>,
+    pub possible: Vec<Doubt>,
+}
+
+pub fn infer(source: &str) -> Inference {
+    walk::infer(source, &sdk())
+}
+
+impl Inference {
+    pub fn at(&self, offset: usize) -> Option<String> {
+        self.seen
+            .iter()
+            .find(|seen| seen.span.contains(offset))
+            .and_then(|seen| Some((&seen.name, seen.value.label()?)))
+            .filter(|(_, label)| label != "function")
+            .map(|(name, label)| format!("{name}: {label}"))
+    }
+}
+
+fn problems(source: &str, doubts: &[Doubt], severity: Severity) -> Vec<Problem> {
+    doubts
+        .iter()
+        .map(|doubt| {
+            let line = source[..doubt.offset].matches('\n').count() + 1;
+            Problem::new(line, severity, doubt.message.clone())
+        })
+        .collect()
+}
+
+pub fn certain_problems(source: &str) -> Vec<Problem> {
+    problems(source, &infer(source).certain, Severity::Warning)
+}
+
+pub fn possible_problems(source: &str) -> Vec<Problem> {
+    problems(source, &infer(source).possible, Severity::Info)
+}
