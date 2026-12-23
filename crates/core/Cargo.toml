@@ -112,6 +112,9 @@ harness = false
 divan = "0.1"
 shuttle = "0.9"
 
+[dev-dependencies.astral-pluto]
+path = "../pluto"
+
 [dev-dependencies.flate2]
 version = "1"
 default-features = false

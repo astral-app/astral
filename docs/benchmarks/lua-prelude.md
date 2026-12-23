@@ -14,7 +14,7 @@ What the prelude costs each plugin at launch, measured on 2026-12-10 to decide w
 
 The prelude is already compiled once per process (`lua/host/install.rs`, 28 KB of stripped bytecode) and only loaded and run per plugin. Plugin start on the vphone took 107 ms, so the prelude is about a third of it; parsing packages (51 ms) and the now cached signature checks (37 ms) are the rest of the startup reads.
 
-A snapshot in the usual sense is not available: Pluto cannot clone or fork a `lua_State`, and the plugins need separate states for isolation and budgets. What is left is to run less per state: build the large `astral.*` namespaces on first use instead of in every plugin, which would save most of the 0.21 ms run for plugins that use a few namespaces, and keep the load cost. Until that is measured to change the vphone launch, the prelude stays as it is.
+A snapshot in the usual sense was not available: C Pluto could not clone a `lua_State`, and the plugins need separate states for isolation and budgets. What is left is to run less per state: build the large `astral.*` namespaces on first use instead of in every plugin, which would save most of the 0.21 ms run for plugins that use a few namespaces, and keep the load cost. Until that is measured to change the vphone launch, the prelude stays as it is.
 
 ## Lazy enums (2026-12-10)
 
@@ -43,3 +43,14 @@ The enums were only the start. Seven more prelude sections are now built on firs
 | median catalog plugin | 4.47 ms | 2.75 ms |
 | empty plugin | 2.26 ms | 1.97 ms |
 | all 92 enabled, started together as at launch | 285.1 ms | 242.8 ms |
+
+## Setup on worker threads (2026-12-23)
+
+`host/prepare.rs` already loaded each signed plugin's bytecode on up to four threads while the lock was free. It now builds the API tables and runs the prelude there too, so the locked part of a launch is the settings schema and `main.lua`. `launch_costs` in `crates/core/tests` starts the whole catalog the way a phone does, with compiled and signed plugins: `cargo test --release -p astral-core --test core launch_costs -- --ignored --nocapture`. Two builds run in turn, median of four:
+
+| | before | after |
+| --- | ---: | ---: |
+| first launch of the process | 127 ms | 83 ms |
+| later launches, files already cached | 90 ms | 42 ms |
+
+Cloning every plugin from one prepared state was the other idea. The setup it would replace is about 48 ms of work spread over four threads, so it could save at most about 12 ms more, for a deep copy of the VM's heap that every new kind of value would have to support. It is not built.

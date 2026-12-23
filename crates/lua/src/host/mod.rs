@@ -1594,7 +1594,7 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
 
     let _span = trace::span_with("start", unsafe { (*plugin).identifier() });
     let prepared = prepare::take(unsafe { (*plugin).identifier() });
-    let main_loaded = prepared.is_some();
+    let ready = prepared.is_some();
     let sandbox = prepared
         .unwrap_or_else(|| astral_lua_sandbox_new(MEMORY_LIMIT, BUDGET_SLICES, SLICE_INSTRUCTIONS));
     let plugin_ref = unsafe { &mut *plugin };
@@ -1611,17 +1611,19 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
         return false;
     }
 
-    {
+    if !ready {
         let _span = trace::span("install api");
-        crate::host::install::install_api(plugin);
-        crate::host::install::install_require(plugin);
+        let identity = install::Identity::of(unsafe { &*plugin });
+        let mut lua = unsafe { Lua::from_raw((*plugin).state()) };
+        install::install_api(&mut lua, plugin, &identity);
+        install::install_require(&mut lua, plugin);
+
+        if provenance::is_on() {
+            crate::origins::install(&mut lua);
+        }
     }
 
-    if provenance::is_on() {
-        crate::origins::install(&mut unsafe { Lua::from_raw((*plugin).state()) });
-    }
-
-    if !run_prelude(plugin) || !apply_settings_schema(plugin) {
+    if !(ready || run_prelude(plugin)) || !apply_settings_schema(plugin) {
         fail_and_stop(plugin);
         return false;
     }
@@ -1645,7 +1647,7 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
     let load_span = trace::span("load main");
 
     let loaded = unsafe {
-        if main_loaded {
+        if ready {
             let mut lua = Lua::from_raw((*plugin).state());
             lua.push_value(1);
             lua.remove(1);
