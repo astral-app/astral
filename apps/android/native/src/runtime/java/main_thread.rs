@@ -1,8 +1,9 @@
 use std::sync::{Arc, Mutex, OnceLock};
 
-use jni::JNIEnv;
+use crate::runtime::java::GlobalRef;
+use jni::Env;
 use jni::errors::Result;
-use jni::objects::{GlobalRef, JObject, JValue};
+use jni::objects::{JObject, JValue};
 use jni::sys::jlong;
 
 use super::classes::framework_class;
@@ -11,9 +12,9 @@ use super::proxies::proxy;
 
 static MAIN_HANDLER: OnceLock<GlobalRef> = OnceLock::new();
 
-pub fn runnable<'local, F>(env: &mut JNIEnv<'local>, work: F) -> Result<JObject<'local>>
+pub fn runnable<'local, F>(env: &mut Env<'local>, work: F) -> Result<JObject<'local>>
 where
-    F: for<'any> FnOnce(&mut JNIEnv<'any>) -> Result<()> + Send + 'static,
+    F: for<'any> FnOnce(&mut Env<'any>) -> Result<()> + Send + 'static,
 {
     let pending = Mutex::new(Some(work));
     let interface = framework_class(env, "java/lang/Runnable")?;
@@ -36,39 +37,39 @@ where
     )
 }
 
-fn main_handler<'local>(env: &mut JNIEnv<'local>) -> Result<JObject<'local>> {
+fn main_handler<'local>(env: &mut Env<'local>) -> Result<JObject<'local>> {
     if let Some(handler) = MAIN_HANDLER.get() {
         return env.new_local_ref(handler.as_obj());
     }
 
     let looper = env
         .call_static_method(
-            "android/os/Looper",
-            "getMainLooper",
-            "()Landroid/os/Looper;",
+            jni::jni_str!("android/os/Looper"),
+            jni::jni_str!("getMainLooper"),
+            jni::jni_sig!("()Landroid/os/Looper;"),
             &[],
         )?
         .l()?;
     let handler = env.new_object(
-        "android/os/Handler",
-        "(Landroid/os/Looper;)V",
+        jni::jni_str!("android/os/Handler"),
+        jni::jni_sig!("(Landroid/os/Looper;)V"),
         &[JValue::Object(&looper)],
     )?;
-    let global = env.new_global_ref(&handler)?;
+    let global = super::keep(env, &handler)?;
     let _ = MAIN_HANDLER.set(global);
 
     Ok(handler)
 }
 
 pub fn post_delayed<F>(
-    env: &mut JNIEnv,
+    env: &mut Env,
     handler: &JObject,
     delay_ms: jlong,
     operation: &'static str,
     work: F,
 ) -> Result<()>
 where
-    F: for<'any> FnOnce(&mut JNIEnv<'any>) -> Result<()> + Send + 'static,
+    F: for<'any> FnOnce(&mut Env<'any>) -> Result<()> + Send + 'static,
 {
     let task = runnable(env, move |env| {
         let outcome = work(env);
@@ -77,44 +78,44 @@ where
     })?;
     env.call_method(
         handler,
-        "postDelayed",
-        "(Ljava/lang/Runnable;J)Z",
+        jni::jni_str!("postDelayed"),
+        jni::jni_sig!("(Ljava/lang/Runnable;J)Z"),
         &[JValue::Object(&task), JValue::Long(delay_ms)],
     )?;
 
     Ok(())
 }
 
-pub fn on_main_after<F>(env: &mut JNIEnv, delay_ms: jlong, work: F) -> Result<()>
+pub fn on_main_after<F>(env: &mut Env, delay_ms: jlong, work: F) -> Result<()>
 where
-    F: for<'any> FnOnce(&mut JNIEnv<'any>) -> Result<()> + Send + 'static,
+    F: for<'any> FnOnce(&mut Env<'any>) -> Result<()> + Send + 'static,
 {
     let handler = main_handler(env)?;
 
     post_delayed(env, &handler, delay_ms, "run work on the main thread", work)
 }
 
-pub fn on_main<F>(env: &mut JNIEnv, work: F) -> Result<()>
+pub fn on_main<F>(env: &mut Env, work: F) -> Result<()>
 where
-    F: for<'any> FnOnce(&mut JNIEnv<'any>) -> Result<()> + Send + 'static,
+    F: for<'any> FnOnce(&mut Env<'any>) -> Result<()> + Send + 'static,
 {
     on_main_after(env, 0, work)
 }
 
-pub fn is_main_thread(env: &mut JNIEnv) -> Result<bool> {
+pub fn is_main_thread(env: &mut Env) -> Result<bool> {
     let current = env
         .call_static_method(
-            "android/os/Looper",
-            "myLooper",
-            "()Landroid/os/Looper;",
+            jni::jni_str!("android/os/Looper"),
+            jni::jni_str!("myLooper"),
+            jni::jni_sig!("()Landroid/os/Looper;"),
             &[],
         )?
         .l()?;
     let main = env
         .call_static_method(
-            "android/os/Looper",
-            "getMainLooper",
-            "()Landroid/os/Looper;",
+            jni::jni_str!("android/os/Looper"),
+            jni::jni_str!("getMainLooper"),
+            jni::jni_sig!("()Landroid/os/Looper;"),
             &[],
         )?
         .l()?;
@@ -122,14 +123,10 @@ pub fn is_main_thread(env: &mut JNIEnv) -> Result<bool> {
     env.is_same_object(&current, &main)
 }
 
-pub fn on_main_sync<T, F>(
-    env: &mut JNIEnv,
-    timeout: std::time::Duration,
-    work: F,
-) -> Result<Option<T>>
+pub fn on_main_sync<T, F>(env: &mut Env, timeout: std::time::Duration, work: F) -> Result<Option<T>>
 where
     T: Send + 'static,
-    F: for<'any> FnOnce(&mut JNIEnv<'any>) -> Result<T> + Send + 'static,
+    F: for<'any> FnOnce(&mut Env<'any>) -> Result<T> + Send + 'static,
 {
     if is_main_thread(env)? {
         return work(env).map(Some);

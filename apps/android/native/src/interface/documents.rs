@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 
 use astral_core::app::{self, FILE_UNREADABLE};
-use jni::JNIEnv;
+use jni::Env;
 use jni::errors::Result;
 use jni::objects::{JClass, JObject, JValue};
 
@@ -44,8 +44,8 @@ fn pending_file_pick() -> std::sync::MutexGuard<'static, Option<u64>> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-fn show_status(env: &mut JNIEnv, activity: &JObject, message: &str) {
-    let shown = env.new_global_ref(activity).and_then(|activity| {
+fn show_status(env: &mut Env, activity: &JObject, message: &str) {
+    let shown = java::keep(env, activity).and_then(|activity| {
         let message = message.to_owned();
         java::on_main(env, move |env| {
             system_actions::toast(env, activity.as_obj(), &message, true)
@@ -54,11 +54,11 @@ fn show_status(env: &mut JNIEnv, activity: &JObject, message: &str) {
     java::log_failure(env, "show a backup status", shown);
 }
 
-fn usable_activity<'local>(env: &mut JNIEnv<'local>) -> Result<Option<JObject<'local>>> {
+fn usable_activity<'local>(env: &mut Env<'local>) -> Result<Option<JObject<'local>>> {
     activities::usable_main(env)
 }
 
-fn start_picker(env: &mut JNIEnv, activity: &JObject, intent: &JObject, request: i32) -> bool {
+fn start_picker(env: &mut Env, activity: &JObject, intent: &JObject, request: i32) -> bool {
     match intents::start_for_result(env, activity, intent, request) {
         Ok(()) => true,
         Err(error) => {
@@ -70,9 +70,9 @@ fn start_picker(env: &mut JNIEnv, activity: &JObject, intent: &JObject, request:
 }
 
 fn open_document_picker(
-    env: &mut JNIEnv,
+    env: &mut Env,
     request: i32,
-    build: for<'local> fn(&mut JNIEnv<'local>) -> Result<JObject<'local>>,
+    build: for<'local> fn(&mut Env<'local>) -> Result<JObject<'local>>,
 ) -> Result<()> {
     java::on_main(env, move |env| {
         let Some(activity) = usable_activity(env)? else {
@@ -90,7 +90,7 @@ fn open_document_picker(
     })
 }
 
-fn import_intent<'local>(env: &mut JNIEnv<'local>) -> Result<JObject<'local>> {
+fn import_intent<'local>(env: &mut Env<'local>) -> Result<JObject<'local>> {
     let intent = intents::openable_document(env, intents::ACTION_OPEN_DOCUMENT, "*/*")?;
     intents::put_texts(
         env,
@@ -102,11 +102,11 @@ fn import_intent<'local>(env: &mut JNIEnv<'local>) -> Result<JObject<'local>> {
     Ok(intent)
 }
 
-pub fn import_backup(env: &mut JNIEnv) -> Result<()> {
+pub fn import_backup(env: &mut Env) -> Result<()> {
     open_document_picker(env, IMPORT_BACKUP_REQUEST, import_intent)
 }
 
-pub fn export_backup(env: &mut JNIEnv) -> Result<()> {
+pub fn export_backup(env: &mut Env) -> Result<()> {
     java::on_main(env, |env| {
         let Some(activity) = usable_activity(env)? else {
             return Ok(());
@@ -132,7 +132,7 @@ pub fn export_backup(env: &mut JNIEnv) -> Result<()> {
     })
 }
 
-fn picker_types(env: &mut JNIEnv, extensions: &str) -> Result<Vec<String>> {
+fn picker_types(env: &mut Env, extensions: &str) -> Result<Vec<String>> {
     let mut types: Vec<String> = Vec::new();
 
     for extension in extensions
@@ -153,7 +153,7 @@ fn fail_pick(request: u64, reason: &str) {
     app::complete_file_pick(request, None, None, Some(reason));
 }
 
-pub fn pick_file(env: &mut JNIEnv, request: u64, extensions: String) -> Result<()> {
+pub fn pick_file(env: &mut Env, request: u64, extensions: String) -> Result<()> {
     java::on_main(env, move |env| {
         if pending_file_pick().is_some() {
             fail_pick(request, "picker_busy");
@@ -190,7 +190,7 @@ pub fn pick_file(env: &mut JNIEnv, request: u64, extensions: String) -> Result<(
     })
 }
 
-pub fn cancel_file_pick(env: &mut JNIEnv, request: u64) -> Result<()> {
+pub fn cancel_file_pick(env: &mut Env, request: u64) -> Result<()> {
     java::on_main(env, move |env| {
         {
             let mut pending = pending_file_pick();
@@ -205,8 +205,8 @@ pub fn cancel_file_pick(env: &mut JNIEnv, request: u64) -> Result<()> {
         if let Some(activity) = activities::main(env)? {
             env.call_method(
                 &activity,
-                "finishActivity",
-                "(I)V",
+                jni::jni_str!("finishActivity"),
+                jni::jni_sig!("(I)V"),
                 &[JValue::Int(PICK_FILE_REQUEST)],
             )?;
         }
@@ -215,7 +215,7 @@ pub fn cancel_file_pick(env: &mut JNIEnv, request: u64) -> Result<()> {
     })
 }
 
-fn display_name(env: &mut JNIEnv, resolver: &JObject, uri: &JObject) -> Result<Option<String>> {
+fn display_name(env: &mut Env, resolver: &JObject, uri: &JObject) -> Result<Option<String>> {
     let query = Query {
         columns: &[DISPLAY_NAME],
         selection: None,
@@ -230,7 +230,12 @@ fn display_name(env: &mut JNIEnv, resolver: &JObject, uri: &JObject) -> Result<O
     }
 
     let found = env
-        .call_method(&cursor, "moveToFirst", "()Z", &[])?
+        .call_method(
+            &cursor,
+            jni::jni_str!("moveToFirst"),
+            jni::jni_sig!("()Z"),
+            &[],
+        )?
         .z()?
         .then(|| content::cursor_text(env, &cursor, 0))
         .transpose();
@@ -239,9 +244,14 @@ fn display_name(env: &mut JNIEnv, resolver: &JObject, uri: &JObject) -> Result<O
     found
 }
 
-fn last_segment(env: &mut JNIEnv, uri: &JObject) -> Result<Option<String>> {
+fn last_segment(env: &mut Env, uri: &JObject) -> Result<Option<String>> {
     let segment = env
-        .call_method(uri, "getLastPathSegment", "()Ljava/lang/String;", &[])?
+        .call_method(
+            uri,
+            jni::jni_str!("getLastPathSegment"),
+            jni::jni_sig!("()Ljava/lang/String;"),
+            &[],
+        )?
         .l()?;
 
     if segment.is_null() {
@@ -255,7 +265,7 @@ fn last_segment(env: &mut JNIEnv, uri: &JObject) -> Result<Option<String>> {
     ))
 }
 
-pub(crate) fn picked_name(env: &mut JNIEnv, resolver: &JObject, uri: &JObject) -> String {
+pub(crate) fn picked_name(env: &mut Env, resolver: &JObject, uri: &JObject) -> String {
     if let Some(name) = java::attempt(env, |env| display_name(env, resolver, uri)).flatten() {
         return name;
     }
@@ -265,13 +275,13 @@ pub(crate) fn picked_name(env: &mut JNIEnv, resolver: &JObject, uri: &JObject) -
         .unwrap_or_else(|| "file".to_owned())
 }
 
-fn picked_descriptor(env: &mut JNIEnv, resolver: &JObject, uri: &JObject) -> Result<i32> {
+fn picked_descriptor(env: &mut Env, resolver: &JObject, uri: &JObject) -> Result<i32> {
     let mode = env.new_string("r")?;
     let descriptor = env
         .call_method(
             resolver,
-            "openFileDescriptor",
-            "(Landroid/net/Uri;Ljava/lang/String;)Landroid/os/ParcelFileDescriptor;",
+            jni::jni_str!("openFileDescriptor"),
+            jni::jni_sig!("(Landroid/net/Uri;Ljava/lang/String;)Landroid/os/ParcelFileDescriptor;"),
             &[JValue::Object(uri), JValue::Object(&mode)],
         )?
         .l()?;
@@ -280,10 +290,16 @@ fn picked_descriptor(env: &mut JNIEnv, resolver: &JObject, uri: &JObject) -> Res
         return Ok(-1);
     }
 
-    env.call_method(&descriptor, "detachFd", "()I", &[])?.i()
+    env.call_method(
+        &descriptor,
+        jni::jni_str!("detachFd"),
+        jni::jni_sig!("()I"),
+        &[],
+    )?
+    .i()
 }
 
-fn complete_pick(env: &mut JNIEnv, activity: &JObject, request: u64, uri: &JObject) -> Result<()> {
+fn complete_pick(env: &mut Env, activity: &JObject, request: u64, uri: &JObject) -> Result<()> {
     let resolver = content::resolver(env, activity)?;
     let name = picked_name(env, &resolver, uri);
 
@@ -309,18 +325,13 @@ fn complete_pick(env: &mut JNIEnv, activity: &JObject, request: u64, uri: &JObje
     Ok(())
 }
 
-fn write_backup(
-    env: &mut JNIEnv,
-    activity: &JObject,
-    uri: &JObject,
-    contents: &str,
-) -> Result<bool> {
+fn write_backup(env: &mut Env, activity: &JObject, uri: &JObject, contents: &str) -> Result<bool> {
     let resolver = content::resolver(env, activity)?;
     let stream = env
         .call_method(
             &resolver,
-            "openOutputStream",
-            "(Landroid/net/Uri;)Ljava/io/OutputStream;",
+            jni::jni_str!("openOutputStream"),
+            jni::jni_sig!("(Landroid/net/Uri;)Ljava/io/OutputStream;"),
             &[JValue::Object(uri)],
         )?
         .l()?;
@@ -335,7 +346,7 @@ fn write_backup(
     written.map(|()| true)
 }
 
-fn save_backup(env: &mut JNIEnv, activity: &JObject, uri: &JObject) {
+fn save_backup(env: &mut Env, activity: &JObject, uri: &JObject) {
     let contents = pending_export().take().unwrap_or_else(app::export_backup);
 
     if contents.is_empty() {
@@ -355,13 +366,13 @@ fn save_backup(env: &mut JNIEnv, activity: &JObject, uri: &JObject) {
     show_status(env, activity, message);
 }
 
-fn read_backup(env: &mut JNIEnv, activity: &JObject, uri: &JObject) -> Result<Option<Vec<u8>>> {
+fn read_backup(env: &mut Env, activity: &JObject, uri: &JObject) -> Result<Option<Vec<u8>>> {
     let resolver = content::resolver(env, activity)?;
     let stream = env
         .call_method(
             &resolver,
-            "openInputStream",
-            "(Landroid/net/Uri;)Ljava/io/InputStream;",
+            jni::jni_str!("openInputStream"),
+            jni::jni_sig!("(Landroid/net/Uri;)Ljava/io/InputStream;"),
             &[JValue::Object(uri)],
         )?
         .l()?;
@@ -376,7 +387,7 @@ fn read_backup(env: &mut JNIEnv, activity: &JObject, uri: &JObject) -> Result<Op
     read.map(Some)
 }
 
-fn load_backup(env: &mut JNIEnv, activity: &JObject, uri: &JObject) {
+fn load_backup(env: &mut Env, activity: &JObject, uri: &JObject) {
     let message = match java::attempt(env, |env| read_backup(env, activity, uri)).flatten() {
         None => "Could not import the backup".to_owned(),
         Some(bytes) => match app::apply_backup(&String::from_utf8_lossy(&bytes)) {
@@ -389,7 +400,7 @@ fn load_backup(env: &mut JNIEnv, activity: &JObject, uri: &JObject) {
 }
 
 fn follow_result(
-    env: &mut JNIEnv,
+    env: &mut Env,
     activity: &JObject,
     request: i32,
     result: i32,
@@ -433,18 +444,21 @@ fn follow_result(
     Ok(())
 }
 
-fn int_argument(env: &mut JNIEnv, chain: &JObject, index: i32) -> Result<Option<i32>> {
+fn int_argument(env: &mut Env, chain: &JObject, index: i32) -> Result<Option<i32>> {
     let boxed = java::argument(env, chain, index)?;
 
     if boxed.is_null() {
         return Ok(None);
     }
 
-    Ok(Some(env.call_method(&boxed, "intValue", "()I", &[])?.i()?))
+    Ok(Some(
+        env.call_method(&boxed, jni::jni_str!("intValue"), jni::jni_sig!("()I"), &[])?
+            .i()?,
+    ))
 }
 
 fn activity_result<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     chain: &JObject<'local>,
 ) -> Result<JObject<'local>> {
     let Some(request) =
@@ -464,17 +478,19 @@ fn activity_result<'local>(
 }
 
 fn result_method<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     activity: &JClass,
 ) -> Result<Option<JObject<'local>>> {
     let int = reflection::primitive(env, "java/lang/Integer")?;
-    let intent = env.find_class("android/content/Intent")?;
-    let mut current = Some(JClass::from(env.new_local_ref(activity)?));
+    let intent = env.find_class(jni::jni_str!("android/content/Intent"))?;
+    let mut current = Some(crate::runtime::java::typed::<JClass>(
+        env.new_local_ref(activity)?,
+    ));
 
     while let Some(class) = current {
         match java::declared_method(env, &class, "onActivityResult", &[&int, &int, &intent]) {
             Ok(method) => return Ok(Some(method)),
-            Err(jni::errors::Error::JavaException) => env.exception_clear()?,
+            Err(jni::errors::Error::JavaException) => env.exception_clear(),
             Err(other) => return Err(other),
         }
 
@@ -484,7 +500,7 @@ fn result_method<'local>(
     Ok(None)
 }
 
-pub fn install(env: &mut JNIEnv) -> Result<()> {
+pub fn install(env: &mut Env) -> Result<()> {
     let activity = java::first_discord_class(env, activities::main_activity_names(), false)?;
 
     let Some(method) = result_method(env, &activity)? else {

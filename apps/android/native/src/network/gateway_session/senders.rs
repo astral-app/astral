@@ -1,7 +1,8 @@
+use crate::runtime::java::GlobalRef;
 use astral_core::app;
-use jni::JNIEnv;
+use jni::Env;
 use jni::errors::Result;
-use jni::objects::{GlobalRef, JClass, JObject};
+use jni::objects::{JClass, JObject};
 
 use crate::runtime::bridge::log;
 use crate::runtime::{java, reflection};
@@ -11,12 +12,12 @@ use super::delivery::is_gateway;
 use super::voice::is_voice;
 
 fn outgoing_frame<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     chain: &JObject<'local>,
 ) -> Result<JObject<'local>> {
     let message = java::argument(env, chain, 0)?;
 
-    if message.is_null() || !env.is_instance_of(&message, "java/lang/String")? {
+    if message.is_null() || !env.is_instance_of(&message, jni::jni_str!("java/lang/String"))? {
         return java::proceed(env, chain);
     }
 
@@ -49,13 +50,15 @@ fn outgoing_frame<'local>(
 }
 
 fn text_sender<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     socket_class: &JClass,
 ) -> Result<Option<JObject<'local>>> {
-    let string = env.find_class("java/lang/String")?;
+    let string = env.find_class(jni::jni_str!("java/lang/String"))?;
     let boolean = reflection::primitive(env, "java/lang/Boolean")?;
     let mut found = Vec::new();
-    let mut current = Some(JClass::from(env.new_local_ref(socket_class)?));
+    let mut current = Some(crate::runtime::java::typed::<JClass>(
+        env.new_local_ref(socket_class)?,
+    ));
 
     while let Some(class) = current {
         for method in reflection::declared_methods(env, &class)? {
@@ -80,7 +83,7 @@ fn text_sender<'local>(
     Ok((found.len() == 1).then(|| found.remove(0)))
 }
 
-pub(super) fn hook_sender(env: &mut JNIEnv, socket_class: &JClass) -> Result<Option<GlobalRef>> {
+pub(super) fn hook_sender(env: &mut Env, socket_class: &JClass) -> Result<Option<GlobalRef>> {
     let Some(sender) = text_sender(env, socket_class)? else {
         let name = reflection::class_name(env, socket_class)?;
         log(&format!(
@@ -96,5 +99,5 @@ pub(super) fn hook_sender(env: &mut JNIEnv, socket_class: &JClass) -> Result<Opt
         log(&format!("Hooked outgoing gateway frames through {key}"));
     }
 
-    Ok(Some(env.new_global_ref(sender)?))
+    Ok(Some(java::keep(env, sender)?))
 }

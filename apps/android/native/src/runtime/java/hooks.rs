@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use jni::JNIEnv;
+use jni::Env;
 use jni::errors::Result;
 use jni::objects::{JObject, JValue};
 
@@ -11,29 +11,39 @@ use super::proxies::{module_class, register, shim};
 use super::{Callback, INVOKE, XPOSED, Xposed, module, runs_in_loader};
 
 fn exception_mode<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     mode: &JObject,
     name: &str,
 ) -> Result<JObject<'local>> {
     let name = env.new_string(name)?;
 
     env.call_static_method(
-        "java/lang/Enum",
-        "valueOf",
-        "(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/Enum;",
+        jni::jni_str!("java/lang/Enum"),
+        jni::jni_str!("valueOf"),
+        jni::jni_sig!("(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/Enum;"),
         &[JValue::Object(mode), JValue::Object(&name)],
     )?
     .l()
 }
 
-fn reflect_xposed(env: &mut JNIEnv) -> Result<Xposed> {
+fn reflect_xposed(env: &mut Env) -> Result<Xposed> {
     let module = module(env)?;
     let module_class = env
-        .call_method(&module, "getClass", "()Ljava/lang/Class;", &[])?
+        .call_method(
+            &module,
+            jni::jni_str!("getClass"),
+            jni::jni_sig!("()Ljava/lang/Class;"),
+            &[],
+        )?
         .l()?;
     let hook = public_method(env, &module_class, "hook")?;
     let builder = env
-        .call_method(&hook, "getReturnType", "()Ljava/lang/Class;", &[])?
+        .call_method(
+            &hook,
+            jni::jni_str!("getReturnType"),
+            jni::jni_sig!("()Ljava/lang/Class;"),
+            &[],
+        )?
         .l()?;
     let set_exception_mode = public_method(env, &builder, "setExceptionMode")?;
     let mode = first_parameter(env, &set_exception_mode)?;
@@ -42,15 +52,15 @@ fn reflect_xposed(env: &mut JNIEnv) -> Result<Xposed> {
     let intercept = public_method(env, &builder, "intercept")?;
 
     Ok(Xposed {
-        hook: env.new_global_ref(hook)?,
-        set_exception_mode: env.new_global_ref(set_exception_mode)?,
-        protective: env.new_global_ref(protective)?,
-        passthrough: env.new_global_ref(passthrough)?,
-        intercept: env.new_global_ref(intercept)?,
+        hook: super::keep(env, hook)?,
+        set_exception_mode: super::keep(env, set_exception_mode)?,
+        protective: super::keep(env, protective)?,
+        passthrough: super::keep(env, passthrough)?,
+        intercept: super::keep(env, intercept)?,
     })
 }
 
-fn xposed(env: &mut JNIEnv) -> Result<&'static Xposed> {
+fn xposed(env: &mut Env) -> Result<&'static Xposed> {
     if let Some(xposed) = XPOSED.get() {
         return Ok(xposed);
     }
@@ -61,7 +71,7 @@ fn xposed(env: &mut JNIEnv) -> Result<&'static Xposed> {
 }
 
 fn reflective_call<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     method: &JObject,
     target: &JObject,
     arguments: &[&JObject],
@@ -70,16 +80,16 @@ fn reflective_call<'local>(
 
     env.call_method(
         method,
-        "invoke",
-        INVOKE,
+        jni::jni_str!("invoke"),
+        super::signature(INVOKE)?.method_signature(),
         &[JValue::Object(target), JValue::Object(&array)],
     )?
     .l()
 }
 
-pub fn hook<F>(env: &mut JNIEnv, executable: &JObject, interceptor: F) -> Result<()>
+pub fn hook<F>(env: &mut Env, executable: &JObject, interceptor: F) -> Result<()>
 where
-    F: for<'local> Fn(&mut JNIEnv<'local>, &JObject<'local>) -> Result<JObject<'local>>
+    F: for<'local> Fn(&mut Env<'local>, &JObject<'local>) -> Result<JObject<'local>>
         + Send
         + Sync
         + 'static,
@@ -87,9 +97,9 @@ where
     hook_in_mode(env, executable, false, interceptor)
 }
 
-pub fn hook_passthrough<F>(env: &mut JNIEnv, executable: &JObject, interceptor: F) -> Result<()>
+pub fn hook_passthrough<F>(env: &mut Env, executable: &JObject, interceptor: F) -> Result<()>
 where
-    F: for<'local> Fn(&mut JNIEnv<'local>, &JObject<'local>) -> Result<JObject<'local>>
+    F: for<'local> Fn(&mut Env<'local>, &JObject<'local>) -> Result<JObject<'local>>
         + Send
         + Sync
         + 'static,
@@ -100,13 +110,13 @@ where
 const HOOKER_CLASS: &str = "app.astral.android.NativeHooker";
 
 fn hook_in_mode<F>(
-    env: &mut JNIEnv,
+    env: &mut Env,
     executable: &JObject,
     passthrough: bool,
     interceptor: F,
 ) -> Result<()>
 where
-    F: for<'local> Fn(&mut JNIEnv<'local>, &JObject<'local>) -> Result<JObject<'local>>
+    F: for<'local> Fn(&mut Env<'local>, &JObject<'local>) -> Result<JObject<'local>>
         + Send
         + Sync
         + 'static,
@@ -139,13 +149,13 @@ where
 const LOADER_HOOK_CLASS: &str = "app.astral.android.NativeHook";
 
 fn hook_with_loader<F>(
-    env: &mut JNIEnv,
+    env: &mut Env,
     executable: &JObject,
     passthrough: bool,
     interceptor: F,
 ) -> Result<()>
 where
-    F: for<'local> Fn(&mut JNIEnv<'local>, &JObject<'local>) -> Result<JObject<'local>>
+    F: for<'local> Fn(&mut Env<'local>, &JObject<'local>) -> Result<JObject<'local>>
         + Send
         + Sync
         + 'static,
@@ -158,26 +168,26 @@ where
     let handle = register(callback);
     let hook = env.new_object(
         &class,
-        "(JLjava/lang/reflect/Executable;Z)V",
+        jni::jni_sig!("(JLjava/lang/reflect/Executable;Z)V"),
         &[
             JValue::Long(handle),
             JValue::Object(executable),
-            JValue::Bool(u8::from(passthrough)),
+            JValue::Bool(passthrough),
         ],
     )?;
     let callback_method = env
         .call_static_method(
             &class,
-            "callbackMethod",
-            "()Ljava/lang/reflect/Method;",
+            jni::jni_str!("callbackMethod"),
+            jni::jni_sig!("()Ljava/lang/reflect/Method;"),
             &[],
         )?
         .l()?;
     let backup = crate::runtime::art_hook::hook(env, executable, &hook, &callback_method)?;
     env.set_field(
         &hook,
-        "backup",
-        "Ljava/lang/reflect/Method;",
+        jni::jni_str!("backup"),
+        jni::jni_sig!("Ljava/lang/reflect/Method;"),
         JValue::Object(&backup),
     )?;
     Ok(())

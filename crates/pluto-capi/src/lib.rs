@@ -7,8 +7,8 @@ mod varargs;
 
 pub use astral_pluto_vm::{HeldTables, SharedCode, Str, Trace, TracedFrame, chunk_id, marks};
 pub use stack::{
-    can_preempt, get_field, load_shared, mark_task, memory, new_sharing_state, running_place,
-    set_field, set_memory_limit, take_trace,
+    PAUSED, call_pausable, can_preempt, get_field, load_shared, mark_task, memory,
+    new_sharing_state, resume_paused, running_place, set_field, set_memory_limit, take_trace,
 };
 pub use state::LuaState;
 

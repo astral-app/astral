@@ -1,4 +1,4 @@
-use jni::JNIEnv;
+use jni::Env;
 use jni::errors::Result;
 use jni::objects::JObject;
 
@@ -22,7 +22,7 @@ pub fn main_activity_names() -> &'static [&'static str] {
     &MAIN_ACTIVITIES
 }
 
-pub fn is_main_activity(env: &mut JNIEnv, activity: &JObject) -> Result<bool> {
+pub fn is_main_activity(env: &mut Env, activity: &JObject) -> Result<bool> {
     if activity.is_null() {
         return Ok(false);
     }
@@ -32,26 +32,40 @@ pub fn is_main_activity(env: &mut JNIEnv, activity: &JObject) -> Result<bool> {
     Ok(MAIN_ACTIVITIES.contains(&name.as_str()))
 }
 
-pub fn resumed<'local>(env: &mut JNIEnv<'local>) -> Result<Option<JObject<'local>>> {
+pub fn resumed<'local>(env: &mut Env<'local>) -> Result<Option<JObject<'local>>> {
     RESUMED.get(env)
 }
 
-pub fn main<'local>(env: &mut JNIEnv<'local>) -> Result<Option<JObject<'local>>> {
+pub fn main<'local>(env: &mut Env<'local>) -> Result<Option<JObject<'local>>> {
     MAIN.get(env)
 }
 
-pub fn usable_main<'local>(env: &mut JNIEnv<'local>) -> Result<Option<JObject<'local>>> {
+pub fn usable_main<'local>(env: &mut Env<'local>) -> Result<Option<JObject<'local>>> {
     let Some(activity) = main(env)? else {
         return Ok(None);
     };
 
-    let finishing = env.call_method(&activity, "isFinishing", "()Z", &[])?.z()?;
-    let destroyed = env.call_method(&activity, "isDestroyed", "()Z", &[])?.z()?;
+    let finishing = env
+        .call_method(
+            &activity,
+            jni::jni_str!("isFinishing"),
+            jni::jni_sig!("()Z"),
+            &[],
+        )?
+        .z()?;
+    let destroyed = env
+        .call_method(
+            &activity,
+            jni::jni_str!("isDestroyed"),
+            jni::jni_sig!("()Z"),
+            &[],
+        )?
+        .z()?;
 
     Ok((!finishing && !destroyed).then_some(activity))
 }
 
-fn on_resume(env: &mut JNIEnv, activity: &JObject) -> Result<()> {
+fn on_resume(env: &mut Env, activity: &JObject) -> Result<()> {
     RESUMED.set(env, Some(activity))?;
     let is_main = is_main_activity(env, activity)?;
 
@@ -75,7 +89,7 @@ fn on_resume(env: &mut JNIEnv, activity: &JObject) -> Result<()> {
     Ok(())
 }
 
-fn on_pause(env: &mut JNIEnv, activity: &JObject) -> Result<()> {
+fn on_pause(env: &mut Env, activity: &JObject) -> Result<()> {
     let was_resumed = RESUMED.holds(env, activity)?;
 
     if was_resumed {
@@ -95,8 +109,8 @@ fn on_pause(env: &mut JNIEnv, activity: &JObject) -> Result<()> {
     Ok(())
 }
 
-pub fn install(env: &mut JNIEnv) -> Result<()> {
-    let activity = env.find_class("android/app/Activity")?;
+pub fn install(env: &mut Env) -> Result<()> {
+    let activity = env.find_class(jni::jni_str!("android/app/Activity"))?;
     let resume = java::declared_method(env, &activity, "onResume", &[])?;
     java::hook(env, &resume, |env, chain| {
         let result = java::proceed(env, chain)?;

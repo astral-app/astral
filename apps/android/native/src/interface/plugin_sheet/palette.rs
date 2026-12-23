@@ -1,4 +1,4 @@
-use jni::JNIEnv;
+use jni::Env;
 use jni::errors::Result;
 use jni::objects::JObject;
 use serde_json::Value;
@@ -130,13 +130,18 @@ fn parse_color(value: &str) -> Option<i32> {
     }
 }
 
-fn status_bars_light(env: &mut JNIEnv, activity: &JObject) -> Result<Option<bool>> {
+fn status_bars_light(env: &mut Env, activity: &JObject) -> Result<Option<bool>> {
     if java::sdk_level(env)? < SDK_R {
         return Ok(None);
     }
 
     let window = env
-        .call_method(activity, "getWindow", "()Landroid/view/Window;", &[])?
+        .call_method(
+            activity,
+            jni::jni_str!("getWindow"),
+            jni::jni_sig!("()Landroid/view/Window;"),
+            &[],
+        )?
         .l()?;
 
     if window.is_null() {
@@ -146,8 +151,8 @@ fn status_bars_light(env: &mut JNIEnv, activity: &JObject) -> Result<Option<bool
     let controller = env
         .call_method(
             &window,
-            "getInsetsController",
-            "()Landroid/view/WindowInsetsController;",
+            jni::jni_str!("getInsetsController"),
+            jni::jni_sig!("()Landroid/view/WindowInsetsController;"),
             &[],
         )?
         .l()?;
@@ -157,13 +162,18 @@ fn status_bars_light(env: &mut JNIEnv, activity: &JObject) -> Result<Option<bool
     }
 
     let appearance = env
-        .call_method(&controller, "getSystemBarsAppearance", "()I", &[])?
+        .call_method(
+            &controller,
+            jni::jni_str!("getSystemBarsAppearance"),
+            jni::jni_sig!("()I"),
+            &[],
+        )?
         .i()?;
 
     Ok(Some(appearance & APPEARANCE_LIGHT_STATUS_BARS != 0))
 }
 
-pub fn is_dark(env: &mut JNIEnv, activity: &JObject) -> Result<bool> {
+pub fn is_dark(env: &mut Env, activity: &JObject) -> Result<bool> {
     if let Some(light) = status_bars_light(env, activity)? {
         return Ok(!light);
     }
@@ -171,20 +181,22 @@ pub fn is_dark(env: &mut JNIEnv, activity: &JObject) -> Result<bool> {
     let resources = env
         .call_method(
             activity,
-            "getResources",
-            "()Landroid/content/res/Resources;",
+            jni::jni_str!("getResources"),
+            jni::jni_sig!("()Landroid/content/res/Resources;"),
             &[],
         )?
         .l()?;
     let configuration = env
         .call_method(
             &resources,
-            "getConfiguration",
-            "()Landroid/content/res/Configuration;",
+            jni::jni_str!("getConfiguration"),
+            jni::jni_sig!("()Landroid/content/res/Configuration;"),
             &[],
         )?
         .l()?;
-    let mode = env.get_field(&configuration, "uiMode", "I")?.i()?;
+    let mode = env
+        .get_field(&configuration, jni::jni_str!("uiMode"), jni::jni_sig!("I"))?
+        .i()?;
 
     Ok(mode & UI_MODE_NIGHT_MASK != UI_MODE_NIGHT_NO)
 }
