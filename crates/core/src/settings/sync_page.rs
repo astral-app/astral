@@ -12,6 +12,7 @@ use crate::support::translations::{tr, tr_with};
 
 pub const ROUTE: &str = "sync";
 const LISTED_IDS: usize = 3;
+const STORAGE_ROW: &str = "cloud-storage.";
 
 const KIND_ROWS: [(&str, &str, &str); 6] = [
     ("plugins", "ASTRAL_PLUGINS", "PuzzlePieceIcon"),
@@ -283,6 +284,43 @@ fn cloud_rows() -> Vec<Row> {
 }
 
 #[optimize(size)]
+fn storage_rows() -> Vec<Row> {
+    let turned_off = cloud::storage_turned_off();
+    let skipped = cloud::storage_skipped();
+    let mut rows: Vec<Row> = crate::lua::host::synced_storage()
+        .into_iter()
+        .map(|plugin| {
+            let on = !turned_off.contains(&plugin.identifier);
+            let subtitle = if on && skipped.contains(&plugin.identifier) {
+                tr("ASTRAL_CLOUD_SYNC_STORAGE_TOO_LARGE").to_owned()
+            } else {
+                plugin.keys.join(", ").replace('_', " ")
+            };
+
+            row(
+                &format!("{STORAGE_ROW}{}", plugin.identifier),
+                &plugin.name,
+                &mana_asset("PuzzlePieceIcon"),
+                ROW_SWITCH,
+            )
+            .subtitle(subtitle)
+            .on(on)
+        })
+        .collect();
+
+    if !rows.is_empty() {
+        rows.push(row(
+            "cloud-storage-note",
+            tr("ASTRAL_CLOUD_SYNC_STORAGE_NOTE"),
+            &mana_asset("CircleInformationIcon"),
+            ROW_INFO,
+        ));
+    }
+
+    rows
+}
+
+#[optimize(size)]
 fn mode_rows() -> Vec<Row> {
     let current = cloud::mode();
     MODES
@@ -433,6 +471,7 @@ pub fn model() -> Page {
             section("", hero_rows(&status)),
             section("", vec![automatic]),
             section(tr("ASTRAL_CLOUD_SYNC_IN_CLOUD"), cloud_rows()),
+            section(tr("ASTRAL_CLOUD_SYNC_STORAGE"), storage_rows()),
             section(tr("ASTRAL_CLOUD_SYNC_MODE"), mode_rows()),
             section(tr("ASTRAL_CLOUD_SYNC_MANUAL"), manual),
             section(tr("ASTRAL_CLOUD_ACCOUNT"), account_rows()),
@@ -514,6 +553,11 @@ pub fn action(key: &str) -> Option<String> {
         _ => {
             if let Some(mode) = key.strip_prefix("cloud-mode.").and_then(Mode::parse) {
                 cloud::set_mode(mode);
+            } else if let Some(plugin) = key
+                .strip_prefix("switch.")
+                .and_then(|key| key.strip_prefix(STORAGE_ROW))
+            {
+                cloud::toggle_storage(plugin);
             }
         }
     }

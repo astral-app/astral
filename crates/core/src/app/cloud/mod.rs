@@ -3,8 +3,9 @@ pub mod api;
 pub mod device;
 pub mod local;
 pub mod merge;
+pub mod storage_merge;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
@@ -14,10 +15,14 @@ use serde_json::{Value, json};
 
 use api::ApiError;
 use device::KindSummary;
-use merge::{Document, Strategy, plan, reconcile_base};
+use merge::{Action, Document, Strategy, plan, reconcile_base};
+use storage_merge::{LocalStores, MergedStores, Stores, agreed_stores, merge_stores, pull_base};
 
 pub const BUCKET: &str = "astral::sync";
 pub const CONFIRM: u64 = crate::app::recovery::PROMPT - 4;
+const STORAGE_OFF: &str = "storageOff";
+const STORAGE_REMOVED: &str = "storageRemoved";
+const STORAGE_SKIPPED: &str = "storageSkipped";
 const SYNC_DELAY: Duration = Duration::from_secs(5);
 const FOREGROUND_INTERVAL_MS: u64 = 60_000;
 
@@ -103,6 +108,81 @@ pub fn summary() -> BTreeMap<String, KindSummary> {
     serde_json::from_str(&local::text(BUCKET, "summary")).unwrap_or_default()
 }
 
+fn put_list<T: serde::Serialize>(key: &str, items: &[T]) {
+    local::put(BUCKET, key, (!items.is_empty()).then(|| json!(items)));
+}
+
+fn listed<T: serde::de::DeserializeOwned>(key: &str) -> Vec<T> {
+    local::get(BUCKET, key)
+        .and_then(|value| serde_json::from_value(value).ok())
+        .unwrap_or_default()
+}
+
+pub fn storage_turned_off() -> Vec<String> {
+    listed(STORAGE_OFF)
+}
+
+pub fn storage_skipped() -> Vec<String> {
+    listed(STORAGE_SKIPPED)
+}
+
+pub fn toggle_storage(plugin: &str) {
+    let mut off = storage_turned_off();
+
+    if off.iter().any(|entry| entry == plugin) {
+        off.retain(|entry| entry != plugin);
+    } else {
+        off.push(plugin.to_owned());
+    }
+
+    put_list(STORAGE_OFF, &off);
+    crate::support::executor::spawn(local_changed);
+}
+
+fn removed_storage() -> BTreeSet<(String, String)> {
+    listed(STORAGE_REMOVED).into_iter().collect()
+}
+
+fn put_removed(removed: BTreeSet<(String, String)>) {
+    put_list(STORAGE_REMOVED, &removed.into_iter().collect::<Vec<_>>());
+}
+
+fn forget_removed(handled: &BTreeSet<(String, String)>) {
+    if !handled.is_empty() {
+        put_removed(removed_storage().difference(handled).cloned().collect());
+    }
+}
+
+/// Lets the next sync delete a key from the cloud instead of bringing it back.
+fn remember_removed(plugin: &str, key: &str) {
+    if is_enabled() {
+        let mut removed = removed_storage();
+        removed.insert((plugin.to_owned(), key.to_owned()));
+        put_removed(removed);
+    }
+}
+
+pub fn storage_changed(plugin: &str, key: &str, removed: bool) {
+    let (plugin, key) = (plugin.to_owned(), key.to_owned());
+    crate::support::executor::spawn(move || {
+        if removed {
+            remember_removed(&plugin, &key);
+        }
+
+        local_changed();
+    });
+}
+
+pub fn storage_cleared(plugin: &str) {
+    for synced in crate::lua::host::synced_storage() {
+        if synced.identifier == plugin {
+            for key in &synced.keys {
+                storage_changed(plugin, key, true);
+            }
+        }
+    }
+}
+
 pub fn record_error(message: &str) {
     local::put(BUCKET, "lastError", Some(json!(message)));
 }
@@ -112,7 +192,14 @@ fn clear_error() {
 }
 
 fn reset_base() {
-    for key in ["base", "revision", "summary", "cloudUpdatedAt"] {
+    for key in [
+        "base",
+        "revision",
+        "summary",
+        "cloudUpdatedAt",
+        STORAGE_REMOVED,
+        STORAGE_SKIPPED,
+    ] {
         local::put(BUCKET, key, None);
     }
 }
@@ -143,10 +230,57 @@ fn save(remote: &Remote, document: &Document) -> Result<Remote, ApiError> {
         .map_err(|_| ApiError::local("the astral cloud sent an unreadable document"))
 }
 
+fn plan_storage(
+    strategy: Strategy,
+    base: &Stores,
+    local: &LocalStores,
+    cloud: &Stores,
+    planned: &Document,
+) -> MergedStores {
+    let mut merged = match strategy {
+        Strategy::Merge => merge_stores(base, local, cloud),
+        Strategy::Pull => MergedStores {
+            stores: cloud.clone(),
+            ..merge_stores(
+                &pull_base(base, &local.stores, cloud),
+                &local.without_removals(),
+                cloud,
+            )
+        },
+        Strategy::Push => MergedStores {
+            actions: Vec::new(),
+            ..merge_stores(cloud, local, cloud)
+        },
+    };
+    let plugins = planned.kind("plugins").installs;
+    merged
+        .stores
+        .retain(|plugin, _| plugins.iter().any(|install| &install.id == plugin));
+
+    merged
+}
+
 fn attempt(strategy: Strategy) -> Result<(), ApiError> {
     let remote = fetch()?;
     let base = read_base(remote.revision);
-    let planned = plan(strategy, &base, &device::collect(), &remote.document);
+    let mut planned = plan(strategy, &base, &device::collect(), &remote.document);
+    let previous = base.storage.clone().unwrap_or_default();
+    let local = device::collect_storage(&planned.document.kind("plugins").installs);
+    let stores = remote
+        .document
+        .storage
+        .as_ref()
+        .map(|cloud| plan_storage(strategy, &previous, &local, cloud, &planned.document));
+
+    if let Some(stores) = &stores {
+        planned.document.storage = Some(stores.stores.clone());
+        planned.actions.extend(stores.actions.iter().cloned());
+    }
+
+    let installed_synced = planned.actions.iter().any(|action| {
+        matches!(action, Action::Install { install, .. }
+            if stores.as_ref().is_some_and(|stores| stores.stores.contains_key(&install.id)))
+    });
     APPLYING.store(true, Ordering::Release);
     let failed = device::apply(&planned.actions);
     APPLYING.store(false, Ordering::Release);
@@ -157,7 +291,26 @@ fn attempt(strategy: Strategy) -> Result<(), ApiError> {
         save(&remote, &planned.document)?
     };
 
-    let agreed = reconcile_base(&saved.document, &base, &failed);
+    let mut agreed = reconcile_base(&saved.document, &base, &failed);
+
+    if let (Some(stores), Some(cloud)) = (&stores, &saved.document.storage) {
+        agreed.storage = Some(agreed_stores(
+            cloud,
+            &previous,
+            &local,
+            &stores.skipped,
+            &failed,
+        ));
+        put_list(STORAGE_SKIPPED, &stores.skipped);
+        forget_removed(&local.removed);
+    } else {
+        agreed.storage = base.storage;
+    }
+
+    if installed_synced && failed.is_empty() {
+        RERUN.store(true, Ordering::Release);
+    }
+
     local::put(
         BUCKET,
         "base",

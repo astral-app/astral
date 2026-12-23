@@ -10,6 +10,8 @@ use crate::support::pseudo_locale::{PSEUDO_LOCALE, pseudo_localize};
 
 const TABLE_LIMIT: usize = 1 << 20;
 const MODULE_DEPTH: usize = 4;
+const MAX_SYNCED_KEYS: usize = 16;
+const SYNCED_KEY_LENGTH: usize = 64;
 
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
 pub struct ApiVersion {
@@ -142,6 +144,7 @@ pub struct Package {
     pub permissions: Vec<String>,
     pub network_hosts: Vec<String>,
     pub storage_limit: Option<usize>,
+    pub synced_storage: Vec<String>,
     pub modules: BTreeMap<String, Module>,
     pub shared_modules: Vec<String>,
     pub depends: Vec<super::dependency::Dependency>,
@@ -584,6 +587,7 @@ fn parse(directory: &str, preferred: &[String], limits: Limits) -> Option<Packag
     package.permissions = permissions;
     package.network_hosts = network_hosts_of(&manifest);
     package.storage_limit = storage_limit_of(&manifest);
+    package.synced_storage = synced_storage_of(&manifest);
     package.shared_modules = manifest
         .get("shared_modules")
         .and_then(toml::Value::as_array)
@@ -638,6 +642,26 @@ fn valid_network_host(host: &str) -> bool {
             && name
                 .bytes()
                 .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'.')
+}
+
+/// The `astral.storage` keys a manifest lets cloud sync carry to the user's other devices.
+pub fn synced_storage_of(manifest: &toml::Table) -> Vec<String> {
+    let mut keys: Vec<String> = manifest
+        .get("synced_storage")
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(toml::Value::as_str)
+        .filter(|key| {
+            (1..=SYNCED_KEY_LENGTH).contains(&key.len()) && !key.contains(char::is_control)
+        })
+        .map(str::to_owned)
+        .take(MAX_SYNCED_KEYS)
+        .collect();
+    keys.sort();
+    keys.dedup();
+
+    keys
 }
 
 fn network_hosts_of(manifest: &toml::Table) -> Vec<String> {

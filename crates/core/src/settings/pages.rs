@@ -3033,6 +3033,7 @@ pub fn clear_data_answered(accepted: bool) {
 
     host("resetSettings", &json!([identifier]));
     host("removeStorage", &json!([identifier]));
+    crate::app::cloud::storage_cleared(&identifier);
 
     if was_enabled {
         set_enabled(&identifier, true);

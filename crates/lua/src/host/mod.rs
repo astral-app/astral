@@ -2432,6 +2432,35 @@ pub fn plugins_json() -> Value {
     Value::Array(list)
 }
 
+pub struct SyncedStorage {
+    pub identifier: String,
+    pub name: String,
+    pub keys: Vec<String>,
+}
+
+/// The plugins whose manifest marks saved data as synced, with the keys it marks.
+pub fn synced_storage() -> Vec<SyncedStorage> {
+    let _held = lock();
+
+    plugins()
+        .iter()
+        .map(|plugin| unsafe { &**plugin })
+        .filter(|plugin| !plugin.package.synced_storage.is_empty())
+        .filter(|plugin| {
+            plugin
+                .package
+                .permissions
+                .iter()
+                .any(|permission| permission == "storage")
+        })
+        .map(|plugin| SyncedStorage {
+            identifier: plugin.identifier().to_owned(),
+            name: plugin.package.name.clone(),
+            keys: plugin.package.synced_storage.clone(),
+        })
+        .collect()
+}
+
 pub fn plugin_list() -> Value {
     let _held = lock();
     let all = plugins();

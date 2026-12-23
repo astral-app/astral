@@ -25,6 +25,7 @@ struct Manifest {
     start: Option<String>,
     permissions: Option<Vec<String>>,
     network_hosts: Option<Vec<String>>,
+    synced_storage: Option<Vec<String>>,
 }
 
 pub const PLATFORMS: [&str; 2] = ["ios", "android"];
@@ -62,6 +63,20 @@ pub fn network_host_problems(permissions: &[String], hosts: &[String]) -> Vec<St
             format!("network host \"{host}\" should be a host name without a scheme, port or path")
         })
         .collect()
+}
+
+pub fn synced_storage_problems(permissions: &[String], keys: &[String]) -> Vec<String> {
+    let mut problems = Vec::new();
+
+    if !permissions.iter().any(|permission| permission == "storage") {
+        problems.push("synced_storage needs the storage permission".to_owned());
+    }
+
+    if keys.is_empty() {
+        problems.push("synced_storage is empty; leave it out to sync nothing".to_owned());
+    }
+
+    problems
 }
 
 fn valid_activation(entry: &str) -> bool {
@@ -244,6 +259,13 @@ pub fn manifest_problems(kind: AddonKind, folder: &str, text: &str) -> Vec<Strin
         manifest.permissions.as_deref().unwrap_or_default(),
         manifest.network_hosts.as_deref().unwrap_or_default(),
     ));
+
+    if let Some(synced_storage) = &manifest.synced_storage {
+        problems.extend(synced_storage_problems(
+            manifest.permissions.as_deref().unwrap_or_default(),
+            synced_storage,
+        ));
+    }
 
     if let Ok(table) = toml::from_str::<toml::Table>(text) {
         problems.extend(apis::api_problems(&table));
