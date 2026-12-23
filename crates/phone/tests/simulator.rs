@@ -14,7 +14,7 @@ name = "Probe"
 version = "1.0.0"
 description = "Exercises the simulated phone."
 main = "main.lua"
-permissions = ["discord.messages.send", "discord.api", "events.messages", "events.gateway", "discord.messages", "discord.messages.content", "ui.clipboard", "gateway", "events.lifecycle", "storage", "ui.toasts", "ui.dialogs", "commands", "ui.patch", "ui.insert", "ui.decorate", "ai", "gateway.send", "discord.voice"]
+permissions = ["discord.messages.send", "discord.api", "events.messages", "events.gateway", "discord.messages", "discord.messages.content", "ui.clipboard", "gateway", "events.lifecycle", "storage", "ui.toasts", "ui.dialogs", "commands", "ui.patch", "ui.insert", "ui.decorate", "ai", "gateway.send", "discord.voice", "ui.navigate"]
 
 [[authors]]
 name = "adrian"
@@ -989,6 +989,33 @@ fn hold(run: &mut Run, content: &str) -> String {
     run.tick();
 
     message
+}
+
+#[test]
+fn plugins_take_a_tap_or_double_tap_on_a_message() {
+    let source = r#"
+astral.events.on(astral.Event.MessagePress, fn(m)
+	astral.ui.toast("pressed " .. m.message_id)
+end)
+astral.events.on(astral.Event.MessageDoublePress, fn(m)
+	astral.ui.toast("doubled " .. m.message_id)
+	return true
+end)
+"#;
+    let mut run = start(Some(source), "usual");
+    say(&mut run, "hey there");
+    run.tick();
+    let (row, message) = run.row("hey there");
+    assert!(!run.simulator.happen(Input::Row {
+        nodes: vec![row],
+        twice: false
+    }));
+    run.tick();
+    assert!(run.shows(&format!("pressed {message}")));
+    assert!(run.simulator.happen(Input::Row {
+        nodes: vec![row],
+        twice: true
+    }));
 }
 
 fn say(run: &mut Run, content: &str) {

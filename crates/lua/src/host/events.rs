@@ -93,52 +93,41 @@ fn pick_emoji(emoji: &str) -> bool {
         .is_some_and(|text| pick_expression_value(Event::EmojiPick, "emoji", &text))
 }
 
-pub fn receive_share(share: &serde_json::Value) -> bool {
-    if !host::listening(Event::ShareReceive) {
-        return false;
-    }
-
-    let _held = host::lock();
-
-    for plugin in host::listening_plugins(Event::ShareReceive) {
-        for subscription in subscriptions(plugin, |callback| callback.event == Event::ShareReceive)
-        {
-            let Some(reference) = reference_of(plugin, subscription) else {
-                continue;
-            };
-
-            let Some(mut lua) = plugin_lua(plugin) else {
-                continue;
-            };
-
-            lua.push_reference(reference);
-            lua.push_json(share, 0);
-
-            if !host::call_or_stop(plugin, 1, 1, Event::ShareReceive.value()) {
-                continue;
-            }
-
-            let handled = lua.is_true(-1);
-            lua.pop(1);
-
-            if handled {
-                return true;
-            }
-        }
-    }
-
-    false
+pub fn receive_share(share: &Value) -> bool {
+    ask(Event::ShareReceive, share, |_| true)
 }
 
 pub fn open_link(url: &str) -> bool {
-    if !host::listening(Event::LinkOpen) {
+    ask(Event::LinkOpen, &json!({ "url": url }), |_| true)
+}
+
+pub fn press_message(event: Event, channel: u64, message: u64) -> bool {
+    let channel = channel.to_string();
+    let payload = json!({
+        "channel_id": channel,
+        "message_id": message.to_string(),
+        "guild_id": super::hooks::guild_of(&channel),
+    });
+
+    ask(event, &payload, |plugin| {
+        super::scopes::allows_payload(plugin.identifier(), &payload)
+    })
+}
+
+/// Asks each listening plugin in turn; the first one that returns true has handled the event.
+fn ask(event: Event, payload: &Value, wants: impl Fn(&Plugin) -> bool) -> bool {
+    if !host::listening(event) {
         return false;
     }
 
     let _held = host::lock();
 
-    for plugin in host::listening_plugins(Event::LinkOpen) {
-        for subscription in subscriptions(plugin, |callback| callback.event == Event::LinkOpen) {
+    for plugin in host::listening_plugins(event) {
+        if !wants(unsafe { &*plugin }) {
+            continue;
+        }
+
+        for subscription in subscriptions(plugin, |callback| callback.event == event) {
             let Some(reference) = reference_of(plugin, subscription) else {
                 continue;
             };
@@ -148,10 +137,9 @@ pub fn open_link(url: &str) -> bool {
             };
 
             lua.push_reference(reference);
-            lua.create_table(0, 1);
-            lua.set_text("url", url);
+            lua.push_json(payload, 0);
 
-            if !host::call_or_stop(plugin, 1, 1, Event::LinkOpen.value()) {
+            if !host::call_or_stop(plugin, 1, 1, event.value()) {
                 continue;
             }
 

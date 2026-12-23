@@ -25,6 +25,7 @@ export type PhoneFrame = Omit<RawFrame, 'tree'> & { tree: ScreenNode };
 export type Happened =
 	| { kind: 'tap'; nodes: number[] }
 	| { kind: 'hold'; nodes: number[] }
+	| { kind: 'row'; nodes: number[]; twice: boolean }
 	| { kind: 'link'; node: number; link: string; text: string }
 	| { kind: 'type'; node: number; text: string }
 	| { kind: 'submit'; node: number }
@@ -51,6 +52,7 @@ const SAVE_WITHIN_MS = 1000;
 const TOUCHES = new Set<Happened['kind']>([
 	'tap',
 	'hold',
+	'row',
 	'link',
 	'type',
 	'submit',

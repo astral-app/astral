@@ -181,7 +181,7 @@ unsafe extern "C-unwind" fn hit_test(
         })
 }
 
-fn message_in(view: &AnyObject, depth: u32) -> u64 {
+pub(super) fn message_in(view: &AnyObject, depth: u32) -> u64 {
     let found = identifier_of(view).map_or(0, |identifier| {
         astral_core::wire::message_menu::message_of_identifier(identifier.as_bytes())
     });

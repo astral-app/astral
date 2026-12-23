@@ -762,6 +762,30 @@ pub fn touch_message(node: i32, row: i64) {
     }
 }
 
+pub fn press_message(event: crate::lua::enums::Event, message: u64) -> bool {
+    if message == 0 || !crate::lua::host::events::subscribed(event) {
+        return false;
+    }
+
+    let channel =
+        channel_of_message(message).unwrap_or_else(crate::wire::ids::astral_wire_current_channel);
+
+    crate::lua::host::events::press_message(event, channel, message)
+}
+
+pub fn press_row(event: crate::lua::enums::Event, list: i32, row: i64) -> bool {
+    if row < 0 || !crate::lua::host::events::subscribed(event) {
+        return false;
+    }
+
+    let message = {
+        let _held = wire();
+        crate::wire::message_menu::astral_wire_message_for_row(list, row)
+    };
+
+    press_message(event, message)
+}
+
 fn channel_of_message(message: u64) -> Option<u64> {
     crate::discord::cache::message_channel(&message.to_string())?
         .parse()
