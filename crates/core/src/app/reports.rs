@@ -494,11 +494,15 @@ fn android_facts(device: &Value) -> AndroidFacts {
     }
 }
 
-fn device_report(platform: Platform) -> Value {
-    let facts: Value = host::request(Request::EnvironmentFacts)
+fn environment_facts() -> Value {
+    host::request(Request::EnvironmentFacts)
         .into_text()
         .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or(Value::Null);
+        .unwrap_or(Value::Null)
+}
+
+fn device_report(platform: Platform) -> Value {
+    let facts = environment_facts();
     let mut environment = json!({});
 
     if !facts.is_object() {
@@ -537,7 +541,12 @@ pub fn install() -> Value {
         "android": current.platform == Platform::Android,
         "jailbreak": text(&device, "jailbreak"),
         "install": text(&device, "install"),
+        "liveContainer": text(&device, "source").starts_with("LiveContainer"),
     })
+}
+
+pub fn bundle_path() -> String {
+    text(&environment_facts(), "bundlePath")
 }
 
 fn note_runtime_engine(environment: &mut Value) {

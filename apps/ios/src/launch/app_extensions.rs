@@ -8,12 +8,16 @@ use objc2::runtime::{AnyObject, Bool};
 use objc2::{class, msg_send};
 use objc2_foundation::{NSArray, NSBundle, NSString};
 
+use astral_core::support::translations::tr;
+
+use crate::launch::environment_report::in_live_container;
 use crate::runtime::shared::Sendable;
 
 const MANIFEST: &str = "AstralExtensions.toml";
 const SCHEME: &str = "astral";
 const DEFAULT_EXTENSIONS: [&str; 2] = ["OpenInAstral.appex", "Share.appex"];
 const TITLE: &str = "Your installer removed some features";
+const LIVE_CONTAINER_KEY: &str = "app.astral.live-container-notice";
 
 unsafe extern "C" {
     static NSFileSystemFileNumber: &'static NSString;
@@ -110,6 +114,10 @@ fn expected_extensions() -> Vec<String> {
 }
 
 pub fn missing_extensions() -> Vec<String> {
+    if in_live_container() {
+        return Vec::new();
+    }
+
     let expected = expected_extensions();
 
     if expected.is_empty() {
@@ -190,7 +198,16 @@ fn missing_message(missing: &[String]) -> String {
     )
 }
 
-fn present(key: Retained<NSString>, install: Retained<AnyObject>, missing: &[String]) {
+fn shown_once() -> Retained<AnyObject> {
+    let shown: Retained<AnyObject> = unsafe { msg_send![class!(NSMutableDictionary), dictionary] };
+    let value: Retained<AnyObject> = unsafe { msg_send![class!(NSNumber), numberWithBool: true] };
+    let _: () =
+        unsafe { msg_send![&*shown, setObject: &*value, forKey: &*NSString::from_str("shown")] };
+
+    shown
+}
+
+fn present(key: Retained<NSString>, install: Retained<AnyObject>, title: &str, message: &str) {
     let defaults: Retained<AnyObject> =
         unsafe { msg_send![class!(NSUserDefaults), standardUserDefaults] };
 
@@ -212,10 +229,26 @@ fn present(key: Retained<NSString>, install: Retained<AnyObject>, missing: &[Str
 
         PRESENTING.set(false);
     });
-    crate::interface::file_picker::show_alert(TITLE, &missing_message(missing), Some(done));
+    crate::interface::file_picker::show_alert(title, message, Some(done));
+}
+
+fn explain_live_container() {
+    DispatchQueue::main().exec_async(|| {
+        present(
+            NSString::from_str(LIVE_CONTAINER_KEY),
+            shown_once(),
+            tr("ASTRAL_LIVECONTAINER_TITLE"),
+            tr("ASTRAL_LIVECONTAINER_LIMITS"),
+        );
+    });
 }
 
 pub fn astral_report_missing_app_extensions() {
+    if in_live_container() {
+        explain_live_container();
+        return;
+    }
+
     let missing = missing_extensions();
 
     if missing.is_empty() {
@@ -230,6 +263,6 @@ pub fn astral_report_missing_app_extensions() {
     let pending = Sendable((key, install_identity(&bundle), missing));
     DispatchQueue::main().exec_async(move || {
         let (key, install, missing) = pending.into_inner();
-        present(key, install, &missing);
+        present(key, install, TITLE, &missing_message(&missing));
     });
 }
