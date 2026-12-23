@@ -152,7 +152,7 @@ assert(ban and ban.path == "^/api/v%d+/guilds/%d+/bans/(%d+)$")
 assert(bulk and bulk.path == "^/api/v%d+/guilds/%d+/bulk%-ban$")
 assert(declared.isTextInputDefault == false and declared.askWhenEmpty == true)
 assert(type(declared.reasons) == "function" and type(declared.diagnostics) == "function")
-assert(#patches == 2 and patches[1].selector.text_suffix == "Reason for Ban")
+assert(#patches == 2 and patches[1].selector.text_suffix == "Reason for Ban" and patches[1].selector.string == "FORM_LABEL_REASON_BAN")
 assert(#inserts == 0, "no insert until the ban screen has been found")
 
 local fn request(id, body, reason)

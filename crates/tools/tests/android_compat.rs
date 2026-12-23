@@ -1,9 +1,9 @@
 use crate::support;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
-use astral_tools::android_compat;
+use astral_tools::{android_compat, selector_strings};
 use support::{temporary, write_zip};
 
 const GUEST_HOST: &str = "Lcom/discord/nativeapp/bridge/GuestHost;";
@@ -471,4 +471,43 @@ fn round_trips_the_recorded_kinds_file() {
         parsed,
         kinds(&[("bold", &["boolean", "number"]), ("uri", &["string"])])
     );
+}
+
+#[test]
+fn reports_selector_strings_discord_no_longer_has() {
+    let directory = temporary("selector-strings");
+    let path = directory.0.join("Discord.apk");
+    let shared = astral_core::discord::strings::shared_id("QUESTS");
+    write_zip(
+        &path,
+        &[
+            ("classes.dex", test_dex()),
+            ("assets/data/zstd-dict-1.zdict", b"astral".to_vec()),
+            (
+                "assets/data/rn-strings.json",
+                br#"{"locales":{"en-GB":["a/en.jsona"]}}"#.to_vec(),
+            ),
+            (
+                "res/raw/a_en.jsona",
+                format!(r#"{{"{shared}":["Quests"]}}"#).into_bytes(),
+            ),
+        ],
+    );
+    let source = "patch({ label = \"Quests\", string = \"QUESTS\" })\npatch({ string = \"GONE\" })\nlocal string = \"lower\"";
+    let wanted = selector_strings::used_in(source);
+    assert_eq!(
+        wanted,
+        BTreeSet::from(["GONE".to_owned(), "QUESTS".to_owned()])
+    );
+
+    let file = std::fs::File::open(&path).expect("apk");
+    let result = android_compat::scan_sources(
+        vec![("Discord.apk".to_owned(), Box::new(file))],
+        &properties(&["text"]),
+        &wanted,
+    )
+    .expect("scan");
+    assert_eq!(result.missing_strings, ["GONE"]);
+    assert!(result.supported);
+    assert!(android_compat::report(&result).contains("`GONE`"));
 }

@@ -660,8 +660,8 @@ permissions = ["network", "discord.api"]
 [[plugins]]
 id = "astral.declutter"
 name = "Declutter"
-version = "0.0.20"
-min_api_version = "0.12.0"
+version = "0.0.21"
+min_api_version = "0.16.0"
 description = "Hides buttons, upsells and profile decorations you never use: gift and call buttons, Quests, Nitro, avatar decorations, server tags and more."
 icon = "EyeSlashIcon"
 permissions = ["ui.patch", "events.gateway", "net.discord", "discord.api", "messages.local"]
@@ -2079,8 +2079,8 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.better-you-bar"
 name = "Better You Bar"
-version = "0.0.4"
-min_api_version = "0.7.0"
+version = "0.0.5"
+min_api_version = "0.16.0"
 description = "Adds Favorites and Settings shortcuts to the You bar."
 icon = "StarIcon"
 permissions = ["ui.insert", "ui.press"]
@@ -2745,8 +2745,8 @@ id = "957164619061932045"
 [[plugins]]
 id = "astral.better-ban-reasons"
 name = "Better Ban Reasons"
-version = "0.0.2"
-min_api_version = "0.1.49"
+version = "0.0.3"
+min_api_version = "0.16.0"
 description = "Custom ban reasons, each with its own message auto-delete duration, to pick right in Discord's ban screen."
 icon = "HammerIcon"
 permissions = ["net.discord", "storage", "ui.dialogs", "discord.users", "ui.patch", "ui.insert", "ui.clipboard"]

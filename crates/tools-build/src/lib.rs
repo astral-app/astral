@@ -44,6 +44,7 @@ pub mod releases;
 pub mod repo;
 pub mod sbom;
 pub mod sdk_files;
+pub mod selector_strings;
 pub mod signing;
 pub mod sigstore_sign;
 pub mod third_party;

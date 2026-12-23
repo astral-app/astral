@@ -1519,6 +1519,42 @@ fn node_patch(work: &Path) {
     stop_host();
 }
 
+fn string_selectors(work: &Path) {
+    let root = work.join("string-selector-host");
+    plugin(
+        &root,
+        "selector",
+        &manifest("astral.string-selector-test", &["ui.patch"]),
+        r#"
+astral.ui.hide({ label = "Quests", string = "QUESTS" })
+astral.ui.hide({ label = "Shop", string = "GONE" })
+astral.ui.hide({ string = "QUESTS", within = "menu" })
+astral.ui.hide({ text_suffix = " Orbs", string = "BALANCE" })
+astral.ui.hide({ text_suffix = " Things", string = "COUNT" })
+"#,
+    );
+    let archive = work.join("strings.apk");
+    std::fs::write(&archive, crate::discord_strings::german_archive()).unwrap();
+    astral_core::discord::strings::set_source(astral_core::discord::strings::Source::Archive(
+        archive,
+    ));
+
+    start_host_with_languages(&root, developer_settings(&root), &["de", "en-US"]);
+    assert!(patched(c"label:Aufgaben\x1f", c"view", 0).is_some());
+    assert!(patched(c"label:Quests\x1f", c"view", 0).is_none());
+    assert!(patched(c"label:Shop\x1f", c"view", 0).is_some());
+    assert!(patched(c"within:menu\x1dlabel:Aufgaben\x1f", c"view", 0).is_some());
+    assert!(patched(c"text<:nleguK 5", c"text", 0).is_some());
+    assert!(patched(c"text<:sgnihT 5", c"text", 0).is_some());
+    stop_host();
+
+    start_host_with_languages(&root, developer_settings(&root), &["en-US", "de"]);
+    assert!(patched(c"label:Quests\x1f", c"view", 0).is_some());
+    assert!(patched(c"label:Aufgaben\x1f", c"view", 0).is_none());
+    assert!(patched(c"text<:sbrO 5", c"text", 0).is_some());
+    stop_host();
+}
+
 fn table_patch(work: &Path) {
     let root = work.join("table-patch-host");
     plugin(
@@ -6219,6 +6255,7 @@ fn lua_host_scenarios() {
     message_backgrounds_are_reused_until_refresh(&work);
     node_patch(&work);
     table_patch(&work);
+    string_selectors(&work);
     node_insert(&work);
     node_insert_group(&work);
     node_insert_untyped(&work);

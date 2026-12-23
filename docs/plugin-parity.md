@@ -73,7 +73,7 @@ astral ports Unbound's plugins as signed Lua packages. They behave and look like
 
 - **Message Link Embeds:** the preview lacks the author's avatar, the timestamp and attachments.
 - **Chat Bubbles:** a right corner beside a narrower neighbour stays squared; Unbound rounds it, which needs laid-out bubble widths core does not see.
-- **Better You Bar:** The star presses the guild bar's Favorites entry only when Discord's label for it matches the plugin's English "Favorites", so in other languages, or with no Favorites entry, it does nothing rather than opening a server. "Favorites past the limit" is not ported: it patches Discord's favorites store and limit constants, which no generic primitive reaches. Unbound's bell icon swap is not ported either: it resized the React Native bell, and Phoenix draws its own.
+- **Better You Bar:** The star presses the guild bar's Favorites entry only when its label is Discord's own word for Favorites in the language Discord shows, so with no Favorites entry it does nothing rather than opening a server. "Favorites past the limit" is not ported: it patches Discord's favorites store and limit constants, which no generic primitive reaches. Unbound's bell icon swap is not ported either: it resized the React Native bell, and Phoenix draws its own.
 
 ## Discord API calls
 
