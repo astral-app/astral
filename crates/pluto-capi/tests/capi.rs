@@ -290,3 +290,34 @@ fn call_with_multiple_results() {
     }
     unsafe { lua_close(state) };
 }
+
+unsafe extern "C" fn fail_then_call(state: *mut LuaState) -> c_int {
+    unsafe {
+        lua_pushstring(state, c"first".as_ptr());
+        lua_error(state);
+        lua_getglobal(state, c"count".as_ptr());
+        lua_pushinteger(state, 1);
+        lua_pcallk(state, 1, 0, 0, 0, core::ptr::null())
+    }
+}
+
+#[test]
+fn a_nested_call_leaves_an_earlier_error_alone() {
+    let state = unsafe { luaL_newstate() };
+    unsafe {
+        lua_pushinteger(state, 0);
+        lua_pushcclosure(state, counter, 1);
+        lua_setglobal(state, c"count".as_ptr());
+        lua_pushcclosure(state, fail_then_call, 0);
+        lua_setglobal(state, c"fail".as_ptr());
+    }
+    assert_eq!(
+        run(
+            state,
+            "local ok, why = pcall(fail) return tostring(ok) .. why"
+        ),
+        Ok("falsefirst".to_owned())
+    );
+    assert_eq!(run(state, "return tostring(count(1))"), Ok("2".to_owned()));
+    unsafe { lua_close(state) };
+}

@@ -5,7 +5,7 @@ mod stack;
 mod state;
 mod varargs;
 
-pub use stack::{can_preempt, mark_task, memory, set_memory_limit};
+pub use stack::{can_preempt, get_field, mark_task, memory, set_field, set_memory_limit};
 pub use state::LuaState;
 
 pub type Integer = i64;

@@ -153,10 +153,13 @@ fn main() {
     let cxx = tool_variable("CXX").unwrap_or_else(|| {
         tool_variable("CC").map_or_else(|| "c++".to_owned(), |compiler| format!("{compiler}++"))
     });
-    let archive = output.join("libastral_vendor.a");
-    cached_pluto(&cxx, &output, &archive);
-    println!("cargo:rustc-link-search=native={}", output.display());
-    println!("cargo:rustc-link-lib=static=astral_vendor");
+    let links_pluto = env::var_os("CARGO_FEATURE_RUST_VM").is_none();
+
+    if links_pluto {
+        cached_pluto(&cxx, &output, &output.join("libastral_vendor.a"));
+        println!("cargo:rustc-link-search=native={}", output.display());
+        println!("cargo:rustc-link-lib=static=astral_vendor");
+    }
 
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("android") {
         let builtins = Command::new(&compiler)
@@ -170,8 +173,12 @@ fn main() {
         let builtins = String::from_utf8(builtins.stdout).expect("compiler runtime path");
         println!("cargo:rustc-link-arg={}", builtins.trim());
         println!("cargo:rustc-link-lib=log");
-        println!("cargo:rustc-link-lib=static=c++_static");
-        println!("cargo:rustc-link-lib=static=c++abi");
+
+        if links_pluto {
+            println!("cargo:rustc-link-lib=static=c++_static");
+            println!("cargo:rustc-link-lib=static=c++abi");
+        }
+
         println!("cargo:rustc-link-arg=-Wl,-z,max-page-size=16384");
         link_compactly();
     }

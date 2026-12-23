@@ -231,11 +231,23 @@ pub unsafe fn push_str(state: *mut LuaState, text: &str) {
     unsafe { push_bytes(state, text.as_bytes()) };
 }
 
+#[cfg(feature = "rust-vm")]
+pub unsafe fn set_field(state: *mut LuaState, index: c_int, key: &str) {
+    unsafe { astral_pluto_capi::set_field(state.cast(), index, key) };
+}
+
+#[cfg(feature = "rust-vm")]
+pub unsafe fn get_field(state: *mut LuaState, index: c_int, key: &str) -> c_int {
+    unsafe { astral_pluto_capi::get_field(state.cast(), index, key) }
+}
+
+#[cfg(not(feature = "rust-vm"))]
 pub unsafe fn set_field(state: *mut LuaState, index: c_int, key: &str) {
     let key = std::ffi::CString::new(key).unwrap_or_default();
     unsafe { lua_setfield(state, index, key.as_ptr()) };
 }
 
+#[cfg(not(feature = "rust-vm"))]
 pub unsafe fn get_field(state: *mut LuaState, index: c_int, key: &str) -> c_int {
     let key = std::ffi::CString::new(key).unwrap_or_default();
     unsafe { lua_getfield(state, index, key.as_ptr()) }

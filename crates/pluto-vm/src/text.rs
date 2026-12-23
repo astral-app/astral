@@ -7,7 +7,10 @@ use std::ptr::NonNull;
 struct Header {
     strong: Cell<usize>,
     length: usize,
+    hash: Cell<u64>,
 }
+
+const NOT_HASHED: u64 = 0;
 
 #[repr(transparent)]
 pub struct Str {
@@ -36,6 +39,7 @@ impl Str {
             header.as_ptr().write(Header {
                 strong: Cell::new(1),
                 length,
+                hash: Cell::new(NOT_HASHED),
             });
             let bytes = std::slice::from_raw_parts_mut(raw.add(1) as *mut MaybeUninit<u8>, length);
             fill(bytes);
@@ -58,6 +62,20 @@ impl Str {
     /// Points at the bytes, which a zero byte outside the length follows.
     pub fn as_ptr(this: &Str) -> *const u8 {
         unsafe { this.header.as_ptr().add(1) as *const u8 }
+    }
+
+    /// The hash tables use, worked out once for each string.
+    #[inline(always)]
+    pub fn table_hash(this: &Str) -> u64 {
+        let known = this.header().hash.get();
+
+        if known != NOT_HASHED {
+            return known;
+        }
+
+        let hash = crate::table::hash_bytes(this);
+        this.header().hash.set(hash);
+        hash
     }
 
     pub fn strong_count(this: &Str) -> usize {

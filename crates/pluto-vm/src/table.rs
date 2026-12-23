@@ -1,3 +1,4 @@
+use crate::text::Str;
 use crate::value::Kind;
 use std::cell::Cell;
 
@@ -99,6 +100,10 @@ impl Table {
             + self.slots.capacity() * size_of::<usize>()
     }
 
+    #[cfg(all(
+        target_arch = "aarch64",
+        any(target_os = "macos", target_os = "linux", target_os = "android")
+    ))]
     pub(crate) const OFFSETS: TableOffsets = TableOffsets {
         array_values: std::mem::offset_of!(Table, array) + PackedArray::VALUES_OFFSET,
         entries: std::mem::offset_of!(Table, entries),
@@ -154,7 +159,7 @@ pub fn hash_key(key: &Value) -> Option<u64> {
             Some(int) => finish(int as u64),
             None => finish(float.to_bits() ^ FLOAT_SEED),
         },
-        Kind::Str(text) => hash_bytes(&text),
+        Kind::Str(text) => Str::table_hash(&text),
         _ => finish(key.identity() as u64 ^ OBJECT_SEED),
     })
 }
@@ -436,7 +441,21 @@ impl Table {
     }
 
     pub fn get_str(&self, key: &str) -> Value {
-        self.get(&Value::str(key))
+        let hash = hash_bytes(key.as_bytes());
+        let matches = |entry: &Entry| {
+            entry.2 == hash
+                && matches!(entry.0.kind(), Kind::Str(text) if text[..] == *key.as_bytes())
+        };
+        let slot = if self.entries.len() <= SMALL_TABLE {
+            self.entries.iter().position(matches)
+        } else {
+            self.slots
+                .find(hash, |&slot| matches(&self.entries[slot]))
+                .copied()
+        };
+
+        slot.map(|slot| self.entries[slot].1.clone())
+            .unwrap_or_default()
     }
 
     pub fn set(&mut self, key: Value, value: Value) -> Result<(), &'static str> {

@@ -128,9 +128,7 @@ impl Vm {
     /// Counts what a native function left behind, which may be nothing but small blocks.
     #[inline(always)]
     pub(crate) fn settle_memory(&mut self) -> Result<(), Error> {
-        if self.heap.due {
-            self.collect_under_pressure();
-        }
+        self.collect_when_due();
 
         self.check_memory()
     }
