@@ -1507,6 +1507,91 @@ fn node_patch(work: &Path) {
     stop_host();
 }
 
+fn table_patch(work: &Path) {
+    let root = work.join("table-patch-host");
+    plugin(
+        &root,
+        "ruler",
+        &manifest("astral.table-patch-test", &["ui.patch"]),
+        r##"
+astral.ui.patch({ id = "demo.card:", type = "view" }, {
+    when = {
+        { setting = "tint", is = true, default = true },
+        { fact = astral.Fact.Key, contains = "/avatars/" },
+    },
+    background = "#5865F2",
+    radius = { setting = "corner", default = 8 },
+})
+astral.ui.patch({ id = "demo.text:" }, { text_scale = { setting = "scale", default = 100, times = 0.01 } })
+astral.ui.patch({ id = "demo.gone:" }, { when = { { setting = "mode", is_not = "show" } }, hidden = true })
+"##,
+    );
+    start_host(&root, developer_settings(&root), None);
+
+    let set = |code: &str| eval("astral.table-patch-test", code);
+    let card = || patched(c"demo.card:1/avatars/a", c"view", 0);
+    let first = card().expect("both conditions hold");
+    assert_eq!(first.fields, PATCH_BACKGROUND | PATCH_RADIUS);
+    assert_eq!((first.background, first.radius), (0xFF58_65F2, 8.0));
+    assert!(patched(c"demo.card:1/banners/a", c"view", 0).is_none());
+
+    set("astral.settings.set('corner', '12')");
+    assert_eq!(card().expect("text counts as a number").radius, 12.0);
+    set("astral.settings.set('corner', 900)");
+    assert_eq!(
+        card().expect("the background stays").fields,
+        PATCH_BACKGROUND
+    );
+    set("astral.settings.set('tint', false)");
+    assert!(card().is_none());
+
+    assert!(patched(c"demo.text:1", c"text", 0).is_none());
+    set("astral.settings.set('scale', 150)");
+    assert_eq!(
+        patched(c"demo.text:1", c"text", 0)
+            .expect("scaled")
+            .text_scale,
+        1.5
+    );
+
+    assert_eq!(
+        patched(c"demo.gone:1", c"view", 0).expect("hidden").fields,
+        PATCH_HIDDEN
+    );
+    set("astral.settings.set('mode', 'show')");
+    assert!(patched(c"demo.gone:1", c"view", 0).is_none());
+
+    for (code, reason) in [
+        ("astral.ui.patch('demo.x:', {})", "changes nothing"),
+        (
+            "astral.ui.patch('demo.x:', { hidden = true, when = { { is = true } } })",
+            "either a setting or a fact",
+        ),
+        (
+            "astral.ui.patch('demo.x:', { hidden = true, when = { { fact = 'mood', is = true } } })",
+            "no fact 'mood'",
+        ),
+        (
+            "astral.ui.patch('demo.x:', { hidden = true, when = { { setting = 'a' } } })",
+            "one of is, is_not or contains",
+        ),
+        (
+            "astral.ui.style_text({ still = true, when = { { fact = 'reply_to_me', is = true } } })",
+            "discord.messages",
+        ),
+    ] {
+        let answer = set(&format!(
+            "local ok, why = pcall(function() {code} end) return tostring(ok) .. ' ' .. tostring(why)"
+        ));
+        assert!(
+            answer.starts_with("false") && answer.contains(reason),
+            "{code}: {answer}"
+        );
+    }
+
+    stop_host();
+}
+
 fn node_insert_group(work: &Path) {
     let root = work.join("node-insert-group-host");
     plugin(
@@ -5555,6 +5640,7 @@ fn lua_host_scenarios() {
     message_background(&work);
     message_backgrounds_are_reused_until_refresh(&work);
     node_patch(&work);
+    table_patch(&work);
     node_insert(&work);
     node_insert_group(&work);
     node_insert_untyped(&work);

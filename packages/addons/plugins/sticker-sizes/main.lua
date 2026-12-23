@@ -9,23 +9,8 @@ for _, percent in ipairs(SCALES) do
 end
 astral.settings.section(t("SCALE")):choice("scale", t("SCALE"), choices, "75", t("SCALE_SUBTITLE"))
 
-local fn scale()
-	local percent = tonumber(astral.settings.values.scale)
-	if not percent or percent < 25 or percent > 300 or percent == 100 then
-		return nil
-	end
-	return percent / 100
-end
-
-local fn patch_sticker()
-	local factor = scale()
-	return factor and { size_scale = factor } or nil
-end
-
 for _, host in ipairs(STICKER_HOSTS) do
-	astral.ui.patch({ source = $"{host}/stickers/" }, patch_sticker)
+	astral.ui.patch({ source = $"{host}/stickers/" }, {
+		size_scale = { setting = "scale", default = 75, times = 0.01 },
+	})
 end
-
-astral.settings.on_change("scale", fn()
-	astral.ui.refresh()
-end)

@@ -72,12 +72,10 @@ local fn enabled(key, fallback)
 end
 
 local fn hide_when_enabled(button)
-	return fn()
-		if enabled(button.key, button.default) then
-			return { hidden = true }
-		end
-		return nil
-	end
+	return {
+		when = { { setting = button.key, is = true, default = button.default } },
+		hidden = true,
+	}
 end
 
 for _, button in ipairs(BUTTONS) do

@@ -33,6 +33,7 @@ pub mod plugin_apis;
 pub(crate) mod prepare;
 pub mod regex;
 pub mod regions;
+pub mod rules;
 pub mod scopes;
 pub mod shapes;
 pub mod shared_data;
@@ -390,6 +391,13 @@ pub struct NodePatch {
     pub prefix: String,
     pub kind: String,
     pub reference: c_int,
+    pub rule: Option<std::sync::Arc<rules::PatchRule>>,
+}
+
+impl NodePatch {
+    pub fn hides(&self, prefix: &str, kind: &str) -> bool {
+        self.reference == NOREF && self.rule.is_none() && self.prefix == prefix && self.kind == kind
+    }
 }
 
 pub struct NodeInsert {
@@ -489,6 +497,7 @@ pub struct Plugin {
     pub relabelers: Vec<(crate::enums::Target, c_int)>,
     pub motion_off: Vec<crate::wire::motion::Motion>,
     pub text_stylers: Vec<c_int>,
+    pub text_rules: Vec<rules::TextRule>,
     pub sheet_stylers: Vec<c_int>,
     pub outgoing_message_transforms: Vec<c_int>,
     pub media_save_handlers: Vec<c_int>,
@@ -526,7 +535,11 @@ pub struct Plugin {
 
 impl Plugin {
     pub fn rewrites_message_text(&self) -> bool {
-        !self.text_transforms.is_empty() || !self.text_stylers.is_empty()
+        !self.text_transforms.is_empty() || self.styles_text()
+    }
+
+    pub fn styles_text(&self) -> bool {
+        !self.text_stylers.is_empty() || !self.text_rules.is_empty()
     }
 
     pub fn identifier(&self) -> &str {
@@ -1351,6 +1364,7 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
     plugin_ref.motion_off.clear();
     sync_motion();
     plugin_ref.text_stylers.clear();
+    plugin_ref.text_rules.clear();
     plugin_ref.sheet_stylers.clear();
     plugin_ref.composer_decorators.clear();
     plugin_ref.message_background_decorators.clear();

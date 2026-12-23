@@ -1620,7 +1620,23 @@ fn astral.discord.authorize(client_id, scopes, callback, options)
 	end)
 end
 
+local fn text_style(style)
+	return {
+		kind = style.kind,
+		when = style.when,
+		color = style.color != nil and astral.Color.from(style.color).value or nil,
+		image = style.image,
+		round = style.round,
+		hide_at = style.hide_at,
+		after = style.after,
+		still = style.still,
+	}
+end
+
 fn astral.ui.style_text(styler)
+	if type(styler) == "table" then
+		return native.style_text(text_style(styler))
+	end
 	return native.style_text(fn(node)
 		local style = styler(wrap_node(node))
 		if style == nil then
@@ -1629,14 +1645,7 @@ fn astral.ui.style_text(styler)
 		if type(style) != "table" or astral.Color.is(style) then
 			style = { color = style }
 		end
-		return {
-			color = style.color != nil and astral.Color.from(style.color).value or nil,
-			image = style.image,
-			round = style.round,
-			hide_at = style.hide_at,
-			after = style.after,
-			still = style.still,
-		}
+		return text_style(style)
 	end)
 end
 
@@ -1668,28 +1677,32 @@ fn astral.ui.show(selector)
 	return native.show(id, kind)
 end
 
+local fn node_patch(result)
+	local patch = {}
+	for field, value in result do
+		if field:find("color$") or field == "background" then
+			patch[field] = astral.Color.from(value).value
+		elseif field == "gradient" and type(value) == "table" then
+			local gradient_colors = {}
+			for index, color in ipairs(value.colors or {}) do
+				gradient_colors[index] = astral.Color.from(color).value
+			end
+			patch.gradient = { angle = value.angle, colors = gradient_colors }
+		else
+			patch[field] = value
+		end
+	end
+	return patch
+end
+
 fn astral.ui.patch(selector, patcher)
 	local id, kind = node_selector(selector)
+	if type(patcher) == "table" then
+		return native.patch(id, kind, node_patch(patcher))
+	end
 	return native.patch(id, kind, fn(node)
 		local result = patcher(node)
-		if type(result) != "table" then
-			return result
-		end
-		local patch = {}
-		for field, value in result do
-			if field:find("color$") or field == "background" then
-				patch[field] = astral.Color.from(value).value
-			elseif field == "gradient" and type(value) == "table" then
-				local gradient_colors = {}
-				for index, color in ipairs(value.colors or {}) do
-					gradient_colors[index] = astral.Color.from(color).value
-				end
-				patch.gradient = { angle = value.angle, colors = gradient_colors }
-			else
-				patch[field] = value
-			end
-		end
-		return patch
+		return type(result) == "table" and node_patch(result) or result
 	end)
 end
 

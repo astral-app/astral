@@ -8,10 +8,6 @@ settings:number("scale", t("SCALE"), {
 	subtitle = t("SCALE_SUBTITLE"),
 })
 
-astral.ui.patch({ id = "message.content:" }, fn()
-	local scale = (astral.settings.get("scale", 115) or 115) / 100
-	if scale == 1 then
-		return nil
-	end
-	return { text_scale = scale }
-end)
+astral.ui.patch({ id = "message.content:" }, {
+	text_scale = { setting = "scale", default = 115, times = 0.01 },
+})

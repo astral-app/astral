@@ -1,8 +1,8 @@
 id = "astral.avatar-radius"
 name = "Avatar Radius"
 description = "Rounds avatars to a corner radius you choose instead of circles."
-version = "0.0.1"
-min_api_version = "0.1.19"
+version = "0.0.2"
+min_api_version = "0.12.0"
 icon = "UserSquareIcon"
 main = "main.lua"
 permissions = ["ui.patch"]

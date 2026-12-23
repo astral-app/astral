@@ -1,4 +1,5 @@
 use crate::enums::TextKind;
+use crate::host::rules::TextRule;
 use crate::host::text_style::{self, Field};
 use core::ffi::{CStr, c_char, c_int};
 
@@ -422,7 +423,7 @@ pub unsafe extern "C" fn astral_lua_message_text_color(
 
     let styling: Vec<*mut Plugin> = running_plugins()
         .into_iter()
-        .filter(|plugin| unsafe { !(**plugin).text_stylers.is_empty() })
+        .filter(|plugin| unsafe { (**plugin).styles_text() })
         .collect();
 
     if styling.is_empty() {
@@ -433,6 +434,11 @@ pub unsafe extern "C" fn astral_lua_message_text_color(
         (**plugin)
             .permissions
             .contains(&Capability::DiscordMessages)
+            && (!(**plugin).text_stylers.is_empty()
+                || (**plugin)
+                    .text_rules
+                    .iter()
+                    .any(TextRule::asks_about_replies))
     });
     let message = snowflake(message_id);
     let channel = resolve_channel(channel_id, &message);

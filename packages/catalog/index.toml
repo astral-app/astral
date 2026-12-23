@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.38.0"
 published = "0.38.0"
-sequence = 36
+sequence = 37
 
 [compatibility]
 passive = []
@@ -363,8 +363,8 @@ permissions = ["events.gateway", "messages.local", "net.discord", "network"]
 [[plugins]]
 id = "astral.left-handed-mode"
 name = "Left Handed Mode"
-version = "0.0.1"
-min_api_version = "0.1.40"
+version = "0.0.2"
+min_api_version = "0.12.0"
 description = "Mirrors the chat input, so the send and emoji buttons sit on the left within reach of your thumb."
 icon = "ArrowsLeftRightIcon"
 permissions = ["ui.patch"]
@@ -373,6 +373,14 @@ base = "plugins/astral.left-handed-mode/"
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.1"
+min_api_version = "0.1.40"
+commit = "29956f363ae6ce32b699c913038aedfd5a894dce"
+folder = "packages/addons/plugins/left-handed-mode"
+base = "plugins/astral.left-handed-mode@0.0.1/"
+permissions = ["ui.patch"]
 
 [[plugins]]
 id = "astral.one-ping-per-dm"
@@ -652,8 +660,8 @@ permissions = ["network", "discord.api"]
 [[plugins]]
 id = "astral.declutter"
 name = "Declutter"
-version = "0.0.19"
-min_api_version = "0.2.0"
+version = "0.0.20"
+min_api_version = "0.12.0"
 description = "Hides buttons, upsells and profile decorations you never use: gift and call buttons, Quests, Nitro, avatar decorations, server tags and more."
 icon = "EyeSlashIcon"
 permissions = ["ui.patch", "events.gateway", "net.discord", "discord.api", "messages.local"]
@@ -662,6 +670,14 @@ base = "plugins/astral.declutter/"
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.19"
+min_api_version = "0.2.0"
+commit = "29956f363ae6ce32b699c913038aedfd5a894dce"
+folder = "packages/addons/plugins/declutter"
+base = "plugins/astral.declutter@0.0.19/"
+permissions = ["ui.patch", "events.gateway", "net.discord", "discord.api", "messages.local"]
 
 [[plugins.previous]]
 version = "0.0.17"
@@ -678,14 +694,6 @@ commit = "49a87156f267eebd8121f0f5068a647ba23bef60"
 folder = "packages/addons/plugins/declutter"
 base = "plugins/astral.declutter@0.0.16/"
 permissions = ["ui.patch", "events.gateway", "net.discord", "discord.api", "messages.local"]
-
-[[plugins.previous]]
-version = "0.0.7"
-min_api_version = "0.1.0"
-commit = "80143da245d4753b4c0ef054d2acdbb1c9f93e30"
-folder = "packages/addons/plugins/declutter"
-base = "plugins/astral.declutter@0.0.7/"
-permissions = ["ui.patch", "events.gateway", "net.discord"]
 
 [[plugins]]
 id = "astral.message-logger"
@@ -1013,7 +1021,8 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.message-text-size"
 name = "Message Text Size"
-version = "0.0.3"
+version = "0.0.4"
+min_api_version = "0.12.0"
 description = "Makes the text of chat messages bigger or smaller, leaving the rest of Discord as it is."
 icon = "TextIcon"
 permissions = ["ui.patch"]
@@ -1022,6 +1031,14 @@ base = "plugins/astral.message-text-size/"
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.3"
+min_api_version = "0.0.0"
+commit = "0cda3b69f47780a6e96009168dcad3d9a990f4f3"
+folder = "packages/addons/plugins/message-text-size"
+base = "plugins/astral.message-text-size@0.0.3/"
+permissions = ["ui.patch"]
 
 [[plugins]]
 id = "astral.chat-bubbles"
@@ -1183,7 +1200,8 @@ permissions = [
 [[plugins]]
 id = "astral.highlight-replies"
 name = "Highlight Replies"
-version = "0.0.3"
+version = "0.0.4"
+min_api_version = "0.12.0"
 description = "Highlights replies to your messages like mentions, even when the reply didn't ping you."
 icon = "ArrowAngleLeftUpIcon"
 permissions = ["discord.messages"]
@@ -1192,6 +1210,14 @@ base = "plugins/astral.highlight-replies/"
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.3"
+min_api_version = "0.0.0"
+commit = "0cda3b69f47780a6e96009168dcad3d9a990f4f3"
+folder = "packages/addons/plugins/highlight-replies"
+base = "plugins/astral.highlight-replies@0.0.3/"
+permissions = ["discord.messages"]
 
 [[plugins]]
 id = "astral.translate"
@@ -1519,7 +1545,8 @@ permissions = ["events.gateway", "net.discord"]
 [[plugins]]
 id = "astral.selectable-bios"
 name = "Selectable Bios"
-version = "0.0.2"
+version = "0.0.3"
+min_api_version = "0.12.0"
 description = "Lets you select and copy any part of someone's profile bio."
 icon = "TextIcon"
 permissions = ["ui.patch"]
@@ -1528,6 +1555,14 @@ base = "plugins/astral.selectable-bios/"
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.2"
+min_api_version = "0.0.0"
+commit = "0cda3b69f47780a6e96009168dcad3d9a990f4f3"
+folder = "packages/addons/plugins/selectable-bios"
+base = "plugins/astral.selectable-bios@0.0.2/"
+permissions = ["ui.patch"]
 
 [[plugins]]
 id = "astral.dearrow"
@@ -2008,8 +2043,8 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.avatar-radius"
 name = "Avatar Radius"
-version = "0.0.1"
-min_api_version = "0.1.19"
+version = "0.0.2"
+min_api_version = "0.12.0"
 description = "Rounds avatars to a corner radius you choose instead of circles."
 icon = "UserSquareIcon"
 permissions = ["ui.patch"]
@@ -2018,6 +2053,14 @@ base = "plugins/astral.avatar-radius/"
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.1"
+min_api_version = "0.1.19"
+commit = "29956f363ae6ce32b699c913038aedfd5a894dce"
+folder = "packages/addons/plugins/avatar-radius"
+base = "plugins/astral.avatar-radius@0.0.1/"
+permissions = ["ui.patch"]
 
 [[plugins]]
 id = "astral.better-status-indicators"
@@ -2071,8 +2114,8 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.sticker-sizes"
 name = "Sticker Sizes"
-version = "0.0.2"
-min_api_version = "0.1.19"
+version = "0.0.3"
+min_api_version = "0.12.0"
 description = "Shows stickers in chat at the size you pick."
 icon = "StickerIcon"
 permissions = ["ui.patch"]
@@ -2081,6 +2124,14 @@ base = "plugins/astral.sticker-sizes/"
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.2"
+min_api_version = "0.1.19"
+commit = "0cda3b69f47780a6e96009168dcad3d9a990f4f3"
+folder = "packages/addons/plugins/sticker-sizes"
+base = "plugins/astral.sticker-sizes@0.0.2/"
+permissions = ["ui.patch"]
 
 [[plugins]]
 id = "astral.hide-unusable-expressions"
@@ -2164,8 +2215,8 @@ permissions = ["events.gateway", "net.discord"]
 [[plugins]]
 id = "astral.no-typing-animation"
 name = "No Typing Animation"
-version = "0.1.0"
-min_api_version = "0.1.34"
+version = "0.1.1"
+min_api_version = "0.12.0"
 description = "Stops the typing dots from animating, so they sit still while someone is typing."
 icon = "ChatDotsIcon"
 base = "plugins/astral.no-typing-animation/"
@@ -2173,6 +2224,14 @@ base = "plugins/astral.no-typing-animation/"
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.1.0"
+min_api_version = "0.1.34"
+commit = "0cda3b69f47780a6e96009168dcad3d9a990f4f3"
+folder = "packages/addons/plugins/no-typing-animation"
+base = "plugins/astral.no-typing-animation@0.1.0/"
+permissions = []
 
 [[plugins]]
 id = "astral.slowmode-queue"

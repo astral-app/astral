@@ -3,6 +3,7 @@ use crate::handle::Lua;
 use crate::plugins::capability::Capability;
 use core::ffi::{CStr, c_int};
 use std::collections::BTreeSet;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::{Value, json};
@@ -10,6 +11,7 @@ use serde_json::{Value, json};
 use crate::api::{self as lua, LuaState, NOREF};
 
 use crate::host::api::Outcome;
+use crate::host::rules::{PatchRule, TextRule};
 
 use crate::host::{
     self as host, NoticeTone, Platform, Plugin, SettingsButton, SettingsNotice, Switch, TextSetting,
@@ -21,6 +23,7 @@ pub fn snowflake_text(value: &str) -> bool {
 
 const DISCORD_BODY_LIMIT: usize = 1 << 20;
 const MESSAGE_ACTION_LABEL_LIMIT: usize = 63;
+const MOST_TEXT_RULES: usize = 32;
 
 /// The running plugin, detached from the handle's borrow so host bodies can keep using `lua`.
 /// Every host function runs on a plugin state, so the pointer is live for the whole call.
@@ -2826,8 +2829,26 @@ pub fn app_background(lua: &mut Lua) -> Outcome {
 }
 
 pub fn style_text(lua: &mut Lua) -> Outcome {
-    let registered =
-        register_function(lua, None, usize::MAX, "", |plugin| &mut plugin.text_stylers)?;
+    let registered = if lua.is_table(1) {
+        let plugin = me(lua);
+
+        if plugin.text_rules.len() >= MOST_TEXT_RULES {
+            return Err(format!(
+                "astral.ui.style_text: at most {MOST_TEXT_RULES} tables per plugin"
+            ));
+        }
+
+        lua.push_value(1);
+        let rule = TextRule::read(lua, plugin);
+        lua.pop(1);
+        plugin
+            .text_rules
+            .push(rule.map_err(|error| format!("astral.ui.style_text: {error}"))?);
+
+        0
+    } else {
+        register_function(lua, None, usize::MAX, "", |plugin| &mut plugin.text_stylers)?
+    };
     crate::wire::message_text::astral_wire_invalidate_transforms();
     host::refresh_decorations();
 
@@ -2955,11 +2976,15 @@ fn prefixed_registration(
     lua: &mut Lua,
     permission: Capability,
     function: &str,
+    accepts_table: bool,
 ) -> Result<(String, String), String> {
     lua.require_permission(permission)?;
     let prefix = lua.check_text(1)?;
     let kind = lua.opt_text(2, "")?;
-    lua.check_type(3, lua::TFUNCTION)?;
+
+    if !(accepts_table && lua.is_table(3)) {
+        lua.check_type(3, lua::TFUNCTION)?;
+    }
 
     if prefix.len() < 3 || prefix.len() >= 96 {
         return Err(format!("{function}: id prefix must be 3 to 95 characters"));
@@ -2969,7 +2994,8 @@ fn prefixed_registration(
 }
 
 pub fn register_node_insert(lua: &mut Lua) -> Outcome {
-    let (prefix, kind) = prefixed_registration(lua, Capability::UiInsert, "astral.ui.insert")?;
+    let (prefix, kind) =
+        prefixed_registration(lua, Capability::UiInsert, "astral.ui.insert", false)?;
     let plugin = me(lua);
 
     if plugin.node_inserts.len() >= 16 {
@@ -3078,18 +3104,32 @@ pub fn register_profile_tab(lua: &mut Lua) -> Outcome {
 }
 
 pub fn register_node_patch(lua: &mut Lua) -> Outcome {
-    let (prefix, kind) = prefixed_registration(lua, Capability::UiPatch, "astral.ui.patch")?;
+    let (prefix, kind) = prefixed_registration(lua, Capability::UiPatch, "astral.ui.patch", true)?;
     let plugin = me(lua);
 
     if plugin.node_patches.len() >= 32 {
         return Err("astral.ui.patch: at most 32 patches per plugin".into());
     }
 
-    let reference = lua.reference_at(3);
+    let (reference, rule) = if lua.is_table(3) {
+        lua.push_value(3);
+        let rule = PatchRule::read(lua, plugin);
+        lua.pop(1);
+
+        (
+            NOREF,
+            Some(Arc::new(
+                rule.map_err(|error| format!("astral.ui.patch: {error}"))?,
+            )),
+        )
+    } else {
+        (lua.reference_at(3), None)
+    };
     plugin.node_patches.push(crate::host::NodePatch {
         prefix,
         kind,
         reference,
+        rule,
     });
     host::sync_patch_prefixes();
 
@@ -3114,7 +3154,7 @@ pub fn hide_nodes(lua: &mut Lua) -> Outcome {
     let exists = plugin
         .node_patches
         .iter()
-        .any(|entry| entry.reference == NOREF && entry.prefix == prefix && entry.kind == kind);
+        .any(|entry| entry.hides(&prefix, &kind));
 
     if !exists {
         if plugin.node_patches.len() >= 32 {
@@ -3127,6 +3167,7 @@ pub fn hide_nodes(lua: &mut Lua) -> Outcome {
             prefix,
             kind,
             reference: NOREF,
+            rule: None,
         });
         host::sync_patch_prefixes();
     }
@@ -3138,9 +3179,9 @@ pub fn show_nodes(lua: &mut Lua) -> Outcome {
     let (prefix, kind) = hide_selector(lua, "astral.ui.show")?;
     let plugin = me(lua);
     let before = plugin.node_patches.len();
-    plugin.node_patches.retain(|entry| {
-        !(entry.reference == NOREF && entry.prefix == prefix && entry.kind == kind)
-    });
+    plugin
+        .node_patches
+        .retain(|entry| !entry.hides(&prefix, &kind));
     let removed = plugin.node_patches.len() != before;
 
     if removed {

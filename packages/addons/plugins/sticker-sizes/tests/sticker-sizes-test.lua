@@ -1,4 +1,4 @@
-local values, patcher, changes, refreshes, sources = {}, nil, {}, 0, {}
+local values, patcher, sources = {}, nil, {}
 local section = {}
 fn section.choice(_, key, _, choices, default)
 	assert(#choices == 4 and choices[1].value == "50")
@@ -13,17 +13,11 @@ astral = {
 		values = values,
 		section = || -> section,
 		option = |value, title| -> { value = value, title = title },
-		on_change = fn(key, func)
-			changes[key] = func
-		end,
 	},
 	ui = {
 		patch = fn(selector, func)
 			sources[#sources + 1] = selector.source
 			patcher = func
-		end,
-		refresh = fn()
-			refreshes += 1
 		end,
 	},
 }
@@ -31,13 +25,6 @@ dofile(arg[1])
 
 assert(#sources == 3 and sources[1] == "https://media.discordapp.net/stickers/")
 
-assert(patcher({}).size_scale == 0.75)
-values.scale = "150"
-assert(patcher({}).size_scale == 1.5)
-values.scale = "100"
-assert(patcher({}) == nil)
-values.scale = "nonsense"
-assert(patcher({}) == nil)
-changes.scale()
-assert(refreshes == 1)
+local scale = patcher.size_scale
+assert(scale.setting == "scale" and scale.default == 75 and scale.times == 0.01)
 print("sticker-sizes ok")

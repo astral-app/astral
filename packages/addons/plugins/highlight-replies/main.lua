@@ -1,6 +1,5 @@
-astral.ui.style_text(fn(message)
-	if message.kind == astral.TextKind.Message and rawget(message, "reply_to_me") == true then
-		return astral.Color.Blurple:with_alpha(96)
-	end
-	return nil
-end)
+astral.ui.style_text({
+	kind = astral.TextKind.Message,
+	when = { { fact = astral.Fact.ReplyToMe, is = true } },
+	color = astral.Color.Blurple:with_alpha(96),
+})
