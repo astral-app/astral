@@ -18,7 +18,7 @@ use astral_tools_build::signing;
 const PAIRING_CODE_LENGTH: usize = 8;
 const DEVICE_PORT: u16 = 9324;
 pub const STUDIO: &str = "studio";
-pub const STUDIO_PORT: u16 = 9326;
+const STUDIO_PORT: u16 = 9326;
 
 const USAGE: &str = "usage: astral dev <command>
   pair <code>            save the pairing code shown under Developer mode (the vphone needs none)
@@ -189,6 +189,12 @@ fn android_pairing(serial: &str) -> String {
     .unwrap_or_default()
 }
 
+pub fn studio_port() -> String {
+    Some(environment("ASTRAL_STUDIO_PORT"))
+        .filter(|port| !port.is_empty())
+        .unwrap_or_else(|| STUDIO_PORT.to_string())
+}
+
 impl Default for Dev {
     fn default() -> Dev {
         Dev::new()
@@ -201,7 +207,7 @@ impl Dev {
             .filter(|port| !port.is_empty())
             .unwrap_or_else(|| {
                 if environment("DEVICE") == STUDIO {
-                    STUDIO_PORT.to_string()
+                    studio_port()
                 } else {
                     DEVICE_PORT.to_string()
                 }
@@ -217,9 +223,11 @@ impl Dev {
     }
 
     pub fn studio() -> Dev {
+        let port = studio_port();
+
         Dev {
-            base: format!("http://127.0.0.1:{STUDIO_PORT}"),
-            port: STUDIO_PORT.to_string(),
+            base: format!("http://127.0.0.1:{port}"),
+            port,
             pairing: String::new(),
             keep: None,
             usb: None,
