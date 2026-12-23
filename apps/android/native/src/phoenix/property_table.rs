@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use jni::JNIEnv;
+use jni::Env;
 use jni::errors::Result;
 
 use crate::runtime::bridge::log;
@@ -10,7 +10,7 @@ const CACHE: &str = "files/astral/property-table";
 const ANCHOR: &str = "accessibilityActions";
 const MINIMUM_NAMES: usize = 100;
 
-fn table(env: &mut JNIEnv, name: &str) -> Result<Option<Vec<String>>> {
+fn table(env: &mut Env, name: &str) -> Result<Option<Vec<String>>> {
     env.with_local_frame(32, |env| {
         let Some(class) = java::discord_class(env, name, false)? else {
             return Ok(None);
@@ -50,7 +50,7 @@ fn table(env: &mut JNIEnv, name: &str) -> Result<Option<Vec<String>>> {
     })
 }
 
-fn search(env: &mut JNIEnv, apk: &Path) -> Result<Option<(String, Vec<String>)>> {
+fn search(env: &mut Env, apk: &Path) -> Result<Option<(String, Vec<String>)>> {
     let classes = dex_classes::obfuscated_classes(apk).unwrap_or_else(|error| {
         log(&format!(
             "Failed to read Discord's classes from {}: {error}",
@@ -69,7 +69,7 @@ fn search(env: &mut JNIEnv, apk: &Path) -> Result<Option<(String, Vec<String>)>>
 }
 
 pub fn names(
-    env: &mut JNIEnv,
+    env: &mut Env,
     data_directory: &str,
     source_directory: &str,
 ) -> Result<Option<Vec<String>>> {

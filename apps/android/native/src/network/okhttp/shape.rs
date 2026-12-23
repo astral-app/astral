@@ -1,35 +1,36 @@
-use jni::JNIEnv;
+use crate::runtime::java::GlobalRef;
+use jni::Env;
 use jni::errors::Result;
-use jni::objects::{GlobalRef, JClass, JObject, JObjectArray, JValue};
+use jni::objects::{JClass, JObject, JObjectArray, JValue};
 
 use crate::phoenix::classes::{self, local};
 use crate::runtime::{java, reflection};
 
 use super::Shape;
 
-pub(super) fn global(env: &mut JNIEnv, object: &JObject) -> Result<GlobalRef> {
-    env.new_global_ref(object)
+pub(super) fn global(env: &mut Env, object: &JObject) -> Result<GlobalRef> {
+    java::keep(env, object)
 }
 
-fn typed_global(env: &mut JNIEnv, class: &JObject, kind: &JObject) -> Result<GlobalRef> {
+fn typed_global(env: &mut Env, class: &JObject, kind: &JObject) -> Result<GlobalRef> {
     let field = reflection::typed_field(env, class, kind)?;
 
-    env.new_global_ref(field)
+    java::keep(env, field)
 }
 
-pub(super) fn string_class<'local>(env: &mut JNIEnv<'local>) -> Result<JClass<'local>> {
-    env.find_class("java/lang/String")
+pub(super) fn string_class<'local>(env: &mut Env<'local>) -> Result<JClass<'local>> {
+    env.find_class(jni::jni_str!("java/lang/String"))
 }
 
-pub(super) fn int_class<'local>(env: &mut JNIEnv<'local>) -> Result<JClass<'local>> {
+pub(super) fn int_class<'local>(env: &mut Env<'local>) -> Result<JClass<'local>> {
     reflection::primitive(env, "java/lang/Integer")
 }
 
 fn string_array_constructor<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     class: &JObject,
 ) -> Result<Option<JObject<'local>>> {
-    let strings = env.find_class("[Ljava/lang/String;")?;
+    let strings = env.find_class(jni::jni_str!("[Ljava/lang/String;"))?;
 
     for constructor in reflection::declared_constructors(env, class)? {
         let parameters = reflection::parameter_types(env, &constructor)?;
@@ -43,7 +44,7 @@ fn string_array_constructor<'local>(
 }
 
 fn headers_field<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     class: &JObject,
 ) -> Result<Option<JObject<'local>>> {
     for field in reflection::instance_fields(env, class)? {
@@ -57,7 +58,7 @@ fn headers_field<'local>(
     Ok(None)
 }
 
-fn body_field<'local>(env: &mut JNIEnv<'local>, request: &JObject) -> Result<JObject<'local>> {
+fn body_field<'local>(env: &mut Env<'local>, request: &JObject) -> Result<JObject<'local>> {
     for field in reflection::instance_fields(env, request)? {
         let kind = reflection::field_type(env, &field)?;
 
@@ -69,22 +70,32 @@ fn body_field<'local>(env: &mut JNIEnv<'local>, request: &JObject) -> Result<JOb
     Err(reflection::missing("Phoenix's request body field"))
 }
 
-fn http11<'local>(env: &mut JNIEnv<'local>, protocol: &JClass) -> Result<JObject<'local>> {
+fn http11<'local>(env: &mut Env<'local>, protocol: &JClass) -> Result<JObject<'local>> {
     let constants = env
-        .call_method(protocol, "getEnumConstants", "()[Ljava/lang/Object;", &[])?
+        .call_method(
+            protocol,
+            jni::jni_str!("getEnumConstants"),
+            jni::jni_sig!("()[Ljava/lang/Object;"),
+            &[],
+        )?
         .l()?;
 
     if constants.is_null() {
         return Err(reflection::missing("Phoenix HTTP/1.1 protocol"));
     }
 
-    let constants = JObjectArray::from(constants);
+    let constants = crate::runtime::java::typed::<JObjectArray>(constants);
 
-    for index in 0..env.get_array_length(&constants)? {
-        let value = env.get_object_array_element(&constants, index)?;
+    for index in 0..constants.len(env)? {
+        let value = constants.get_element(env, index)?;
         let text = reflection::to_text(env, &value)?;
         let name = env
-            .call_method(&value, "name", "()Ljava/lang/String;", &[])?
+            .call_method(
+                &value,
+                jni::jni_str!("name"),
+                jni::jni_sig!("()Ljava/lang/String;"),
+                &[],
+            )?
             .l()?;
         let name = java::text(env, &name)?;
 
@@ -97,7 +108,7 @@ fn http11<'local>(env: &mut JNIEnv<'local>, protocol: &JClass) -> Result<JObject
 }
 
 fn buffered_source_factory<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     okio: &JClass,
     source: &JObject,
 ) -> Result<JObject<'local>> {
@@ -120,7 +131,7 @@ fn buffered_source_factory<'local>(
 }
 
 fn stream_source_factory<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     okio: &JClass,
     input_stream: &JClass,
 ) -> Result<JObject<'local>> {
@@ -140,7 +151,7 @@ fn stream_source_factory<'local>(
 }
 
 fn body_constructor<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     body: &JClass,
     source: &JClass,
 ) -> Result<JObject<'local>> {
@@ -163,20 +174,17 @@ fn body_constructor<'local>(
     Err(reflection::missing("Phoenix's response body constructor"))
 }
 
-pub(super) fn empty_stream<'local>(
-    env: &mut JNIEnv<'local>,
-    bytes: &[u8],
-) -> Result<JObject<'local>> {
+pub(super) fn empty_stream<'local>(env: &mut Env<'local>, bytes: &[u8]) -> Result<JObject<'local>> {
     let array = env.byte_array_from_slice(bytes)?;
 
     env.new_object(
-        "java/io/ByteArrayInputStream",
-        "([B)V",
+        jni::jni_str!("java/io/ByteArrayInputStream"),
+        jni::jni_sig!("([B)V"),
         &[JValue::Object(&array)],
     )
 }
 
-pub(super) fn verify_shape(env: &mut JNIEnv) -> Result<Shape> {
+pub(super) fn verify_shape(env: &mut Env) -> Result<Shape> {
     let classes = classes::classes()?;
     let chain = local(env, &classes.chain)?;
     let request = local(env, &classes.request)?;
@@ -205,7 +213,7 @@ pub(super) fn verify_shape(env: &mut JNIEnv) -> Result<Shape> {
     let headers_constructor = string_array_constructor(env, &headers)?
         .ok_or_else(|| reflection::missing("Phoenix's headers constructor"))?;
     let chain_proceed = proceed_method(env, &chain, &request, &response)?;
-    let input_stream = env.find_class("java/io/InputStream")?;
+    let input_stream = env.find_class(jni::jni_str!("java/io/InputStream"))?;
     let source_of_stream = stream_source_factory(env, &okio, &input_stream)?;
     let stream = empty_stream(env, &[])?;
     let source = reflection::invoke(env, &source_of_stream, &JObject::null(), &[&stream])?;
@@ -238,13 +246,13 @@ pub(super) fn verify_shape(env: &mut JNIEnv) -> Result<Shape> {
     })
 }
 
-fn returns_from(env: &mut JNIEnv, method: &JObject, owner: &JClass) -> Result<bool> {
+fn returns_from(env: &mut Env, method: &JObject, owner: &JClass) -> Result<bool> {
     let returned = reflection::return_type(env, method)?;
 
     reflection::same_package(env, &returned, owner)
 }
 
-fn build_method<'local>(env: &mut JNIEnv<'local>, builder: &JClass) -> Result<JObject<'local>> {
+fn build_method<'local>(env: &mut Env<'local>, builder: &JClass) -> Result<JObject<'local>> {
     for method in reflection::declared_methods(env, builder)? {
         if reflection::is_static(env, &method)?
             || !reflection::parameter_types(env, &method)?.is_empty()
@@ -269,7 +277,7 @@ fn build_method<'local>(env: &mut JNIEnv<'local>, builder: &JClass) -> Result<JO
 }
 
 fn proceed_method<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     chain: &JClass,
     request: &JClass,
     response: &JClass,

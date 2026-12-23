@@ -5,7 +5,7 @@ use std::sync::{Mutex, OnceLock};
 
 use astral_core::app;
 use astral_core::render::image_assets;
-use jni::JNIEnv;
+use jni::Env;
 use jni::errors::Result;
 use jni::objects::{JObject, JObjectArray, JValue};
 
@@ -102,40 +102,51 @@ fn identifier_for(name: &str, original: i32) -> i32 {
     identifier
 }
 
-fn unboxed(env: &mut JNIEnv, value: &JObject) -> Result<i32> {
+fn unboxed(env: &mut Env, value: &JObject) -> Result<i32> {
     if value.is_null() {
         return Ok(0);
     }
 
-    env.call_method(value, "intValue", "()I", &[])?.i()
+    env.call_method(value, jni::jni_str!("intValue"), jni::jni_sig!("()I"), &[])?
+        .i()
 }
 
-fn arguments<'local>(env: &mut JNIEnv<'local>, chain: &JObject) -> Result<JObjectArray<'local>> {
+fn arguments<'local>(env: &mut Env<'local>, chain: &JObject) -> Result<JObjectArray<'local>> {
     let list = env
-        .call_method(chain, "getArgs", "()Ljava/util/List;", &[])?
+        .call_method(
+            chain,
+            jni::jni_str!("getArgs"),
+            jni::jni_sig!("()Ljava/util/List;"),
+            &[],
+        )?
         .l()?;
 
-    Ok(JObjectArray::from(
-        env.call_method(&list, "toArray", "()[Ljava/lang/Object;", &[])?
-            .l()?,
+    Ok(crate::runtime::java::typed::<JObjectArray>(
+        env.call_method(
+            &list,
+            jni::jni_str!("toArray"),
+            jni::jni_sig!("()[Ljava/lang/Object;"),
+            &[],
+        )?
+        .l()?,
     ))
 }
 
 fn proceed_with<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     chain: &JObject,
     arguments: &JObjectArray,
 ) -> Result<JObject<'local>> {
     env.call_method(
         chain,
-        "proceed",
-        "([Ljava/lang/Object;)Ljava/lang/Object;",
+        jni::jni_str!("proceed"),
+        jni::jni_sig!("([Ljava/lang/Object;)Ljava/lang/Object;"),
         &[JValue::Object(arguments)],
     )?
     .l()
 }
 
-fn look_up<'local>(env: &mut JNIEnv<'local>, chain: &JObject) -> Result<JObject<'local>> {
+fn look_up<'local>(env: &mut Env<'local>, chain: &JObject) -> Result<JObject<'local>> {
     let raw = java::argument(env, chain, 0)?;
     let kind = java::argument(env, chain, 1)?;
     let package = java::argument(env, chain, 2)?;
@@ -163,7 +174,7 @@ fn look_up<'local>(env: &mut JNIEnv<'local>, chain: &JObject) -> Result<JObject<
 
     let changed = arguments(env, chain)?;
     let plain = env.new_string(&name)?;
-    env.set_object_array_element(&changed, 0, &plain)?;
+    changed.set_element(env, 0, &plain)?;
     let found = proceed_with(env, chain, &changed)?;
     let mut original = unboxed(env, &found)?;
 
@@ -175,8 +186,8 @@ fn look_up<'local>(env: &mut JNIEnv<'local>, chain: &JObject) -> Result<JObject<
         original = env
             .call_method(
                 &resources,
-                "getIdentifier",
-                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I",
+                jni::jni_str!("getIdentifier"),
+                jni::jni_sig!("(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I"),
                 &[
                     JValue::Object(&alias),
                     JValue::Object(&kind),
@@ -197,35 +208,41 @@ fn look_up<'local>(env: &mut JNIEnv<'local>, chain: &JObject) -> Result<JObject<
     java::boxed_int(env, identifier_for(&name, original))
 }
 
-fn display_metrics<'local>(
-    env: &mut JNIEnv<'local>,
-    resources: &JObject,
-) -> Result<JObject<'local>> {
+fn display_metrics<'local>(env: &mut Env<'local>, resources: &JObject) -> Result<JObject<'local>> {
     env.call_method(
         resources,
-        "getDisplayMetrics",
-        "()Landroid/util/DisplayMetrics;",
+        jni::jni_str!("getDisplayMetrics"),
+        jni::jni_sig!("()Landroid/util/DisplayMetrics;"),
         &[],
     )?
     .l()
 }
 
-fn icon_size(env: &mut JNIEnv, resources: &JObject) -> Result<(i32, i32)> {
+fn icon_size(env: &mut Env, resources: &JObject) -> Result<(i32, i32)> {
     let metrics = display_metrics(env, resources)?;
-    let density = env.get_field(&metrics, "density", "F")?.f()?;
-    let dpi = env.get_field(&metrics, "densityDpi", "I")?.i()?;
+    let density = env
+        .get_field(&metrics, jni::jni_str!("density"), jni::jni_sig!("F"))?
+        .f()?;
+    let dpi = env
+        .get_field(&metrics, jni::jni_str!("densityDpi"), jni::jni_sig!("I"))?
+        .i()?;
 
     Ok((((ICON_POINTS * density) as i32).max(1), dpi))
 }
 
-fn set_density(env: &mut JNIEnv, bitmap: &JObject, density: i32) -> Result<()> {
-    env.call_method(bitmap, "setDensity", "(I)V", &[JValue::Int(density)])?;
+fn set_density(env: &mut Env, bitmap: &JObject, density: i32) -> Result<()> {
+    env.call_method(
+        bitmap,
+        jni::jni_str!("setDensity"),
+        jni::jni_sig!("(I)V"),
+        &[JValue::Int(density)],
+    )?;
 
     Ok(())
 }
 
 fn asset_drawable<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     resources: &JObject,
     name: &str,
 ) -> Result<Option<JObject<'local>>> {
@@ -233,12 +250,15 @@ fn asset_drawable<'local>(
     let configuration = env
         .call_method(
             resources,
-            "getConfiguration",
-            "()Landroid/content/res/Configuration;",
+            jni::jni_str!("getConfiguration"),
+            jni::jni_sig!("()Landroid/content/res/Configuration;"),
             &[],
         )?
         .l()?;
-    let night = env.get_field(&configuration, "uiMode", "I")?.i()? & UI_MODE_NIGHT_MASK;
+    let night = env
+        .get_field(&configuration, jni::jni_str!("uiMode"), jni::jni_sig!("I"))?
+        .i()?
+        & UI_MODE_NIGHT_MASK;
 
     let Some(assets) = image_assets::assets_directory() else {
         return Ok(None);
@@ -254,20 +274,27 @@ fn asset_drawable<'local>(
         return Ok(None);
     };
 
-    let width = env.call_method(&bitmap, "getWidth", "()I", &[])?.i()?;
+    let width = env
+        .call_method(
+            &bitmap,
+            jni::jni_str!("getWidth"),
+            jni::jni_sig!("()I"),
+            &[],
+        )?
+        .i()?;
 
     let scaled = if width == size {
         bitmap
     } else {
         env.call_static_method(
-            "android/graphics/Bitmap",
-            "createScaledBitmap",
-            "(Landroid/graphics/Bitmap;IIZ)Landroid/graphics/Bitmap;",
+            jni::jni_str!("android/graphics/Bitmap"),
+            jni::jni_str!("createScaledBitmap"),
+            jni::jni_sig!("(Landroid/graphics/Bitmap;IIZ)Landroid/graphics/Bitmap;"),
             &[
                 JValue::Object(&bitmap),
                 JValue::Int(size),
                 JValue::Int(size),
-                JValue::Bool(1),
+                JValue::Bool(true),
             ],
         )?
         .l()?
@@ -279,7 +306,7 @@ fn asset_drawable<'local>(
 }
 
 fn svg_drawable<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     resources: &JObject,
     path: &str,
 ) -> Result<Option<JObject<'local>>> {
@@ -305,7 +332,7 @@ fn svg_drawable<'local>(
 }
 
 fn file_drawable<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     resources: &JObject,
     path: &str,
 ) -> Result<Option<JObject<'local>>> {
@@ -327,7 +354,7 @@ fn file_drawable<'local>(
 }
 
 fn drawable<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     resources: &JObject,
     name: &str,
 ) -> Option<JObject<'local>> {
@@ -345,7 +372,7 @@ fn drawable<'local>(
     .flatten()
 }
 
-fn load<'local>(env: &mut JNIEnv<'local>, chain: &JObject) -> Result<JObject<'local>> {
+fn load<'local>(env: &mut Env<'local>, chain: &JObject) -> Result<JObject<'local>> {
     let identifier = java::argument(env, chain, 0)?;
     let identifier = unboxed(env, &identifier)?;
 
@@ -361,33 +388,42 @@ fn load<'local>(env: &mut JNIEnv<'local>, chain: &JObject) -> Result<JObject<'lo
 
     if image.original == 0 {
         return env.new_object(
-            "android/graphics/drawable/ColorDrawable",
-            "(I)V",
+            jni::jni_str!("android/graphics/drawable/ColorDrawable"),
+            jni::jni_sig!("(I)V"),
             &[JValue::Int(0)],
         );
     }
 
     let changed = arguments(env, chain)?;
     let original = java::boxed_int(env, image.original)?;
-    env.set_object_array_element(&changed, 0, &original)?;
+    changed.set_element(env, 0, &original)?;
 
     proceed_with(env, chain, &changed)
 }
 
-pub fn install(env: &mut JNIEnv, source_directory: &str, package: &str) -> Result<()> {
+pub fn install(env: &mut Env, source_directory: &str, package: &str) -> Result<()> {
     let _ = ALIAS_TABLE.set(read_aliases(source_directory));
     let _ = PACKAGE.set(package.to_owned());
-    let resources = env.find_class("android/content/res/Resources")?;
-    let string = env.find_class("java/lang/String")?;
+    let resources = env.find_class(jni::jni_str!("android/content/res/Resources"))?;
+    let string = env.find_class(jni::jni_str!("java/lang/String"))?;
     let integer = java::framework_class(env, "java/lang/Integer")?;
     let int_type = env
-        .get_static_field(&integer, "TYPE", "Ljava/lang/Class;")?
+        .get_static_field(
+            &integer,
+            jni::jni_str!("TYPE"),
+            jni::jni_sig!("Ljava/lang/Class;"),
+        )?
         .l()?;
 
     for (_, method) in java::declared_methods_named(env, &resources, DRAWABLE_LOADERS)? {
-        let parameters = JObjectArray::from(
-            env.call_method(&method, "getParameterTypes", "()[Ljava/lang/Class;", &[])?
-                .l()?,
+        let parameters = crate::runtime::java::typed::<JObjectArray>(
+            env.call_method(
+                &method,
+                jni::jni_str!("getParameterTypes"),
+                jni::jni_sig!("()[Ljava/lang/Class;"),
+                &[],
+            )?
+            .l()?,
         );
         let first = java::element(env, &parameters, 0)?;
 

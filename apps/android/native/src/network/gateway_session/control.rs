@@ -1,5 +1,5 @@
 use astral_core::app;
-use jni::JNIEnv;
+use jni::Env;
 use jni::errors::Result;
 use jni::objects::JObject;
 
@@ -9,7 +9,7 @@ use crate::runtime::{java, reflection};
 use super::delivery::{deliver_invalid_session, dispatch_binary};
 use super::{GOING_AWAY, INVALID_SESSION, has_stream, snapshot};
 
-pub fn dispatch_local(env: &mut JNIEnv, message: &str) -> bool {
+pub fn dispatch_local(env: &mut Env, message: &str) -> bool {
     let Some(current) = snapshot() else {
         return false;
     };
@@ -46,7 +46,7 @@ pub fn dispatch_local(env: &mut JNIEnv, message: &str) -> bool {
     }
 }
 
-pub fn send(env: &mut JNIEnv, message: &str) -> bool {
+pub fn send(env: &mut Env, message: &str) -> bool {
     let Some(current) = snapshot() else {
         return false;
     };
@@ -64,7 +64,13 @@ pub fn send(env: &mut JNIEnv, message: &str) -> bool {
                 return Ok(false);
             }
 
-            env.call_method(&result, "booleanValue", "()Z", &[])?.z()
+            env.call_method(
+                &result,
+                jni::jni_str!("booleanValue"),
+                jni::jni_sig!("()Z"),
+                &[],
+            )?
+            .z()
         });
 
     match sent {
@@ -77,11 +83,11 @@ pub fn send(env: &mut JNIEnv, message: &str) -> bool {
     }
 }
 
-fn close_method<'local>(env: &mut JNIEnv<'local>, socket: &JObject) -> Result<JObject<'local>> {
+fn close_method<'local>(env: &mut Env<'local>, socket: &JObject) -> Result<JObject<'local>> {
     let class = reflection::class_of(env, socket)?;
     let int = reflection::primitive(env, "java/lang/Integer")?;
     let boolean = reflection::primitive(env, "java/lang/Boolean")?;
-    let string = env.find_class("java/lang/String")?;
+    let string = env.find_class(jni::jni_str!("java/lang/String"))?;
     let mut found = Vec::new();
 
     for method in reflection::public_methods(env, &class)? {
@@ -104,7 +110,7 @@ fn close_method<'local>(env: &mut JNIEnv<'local>, socket: &JObject) -> Result<JO
     Ok(found.remove(0))
 }
 
-pub(super) fn close(env: &mut JNIEnv, socket: &JObject) -> Result<()> {
+pub(super) fn close(env: &mut Env, socket: &JObject) -> Result<()> {
     let method = close_method(env, socket)?;
     let code = java::boxed_int(env, GOING_AWAY)?;
     reflection::invoke(env, &method, socket, &[&code, &JObject::null()])?;
@@ -112,7 +118,7 @@ pub(super) fn close(env: &mut JNIEnv, socket: &JObject) -> Result<()> {
     Ok(())
 }
 
-pub fn restart(env: &mut JNIEnv) {
+pub fn restart(env: &mut Env) {
     let staff_tools = app::staff_dev_tools_enabled();
 
     let Some(current) = snapshot() else {

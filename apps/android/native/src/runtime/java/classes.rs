@@ -1,9 +1,10 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use jni::JNIEnv;
+use crate::runtime::java::GlobalRef;
+use jni::Env;
 use jni::errors::{Error, Result};
-use jni::objects::{GlobalRef, JClass, JObject, JObjectArray, JValue};
+use jni::objects::{JClass, JObject, JObjectArray, JValue};
 use jni::sys::jint;
 
 use crate::runtime::reflection;
@@ -14,7 +15,7 @@ use super::{class_in, context};
 static FRAMEWORK_CLASSES: Mutex<Option<HashMap<&'static str, GlobalRef>>> = Mutex::new(None);
 
 pub fn framework_class<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     name: &'static str,
 ) -> Result<JClass<'local>> {
     let cached = FRAMEWORK_CLASSES
@@ -26,8 +27,8 @@ pub fn framework_class<'local>(
     let global = match cached {
         Some(global) => global,
         None => {
-            let found = env.find_class(name)?;
-            let global = env.new_global_ref(found)?;
+            let found = env.find_class(super::name(name))?;
+            let global = super::keep(env, found)?;
             FRAMEWORK_CLASSES
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -37,7 +38,7 @@ pub fn framework_class<'local>(
         }
     };
 
-    Ok(JClass::from(env.new_local_ref(global.as_obj())?))
+    Ok(super::typed::<JClass>(env.new_local_ref(global.as_obj())?))
 }
 
 pub struct StaticField<'local> {
@@ -47,7 +48,7 @@ pub struct StaticField<'local> {
 }
 
 pub fn discord_class<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     name: &str,
     initialize: bool,
 ) -> Result<Option<JClass<'local>>> {
@@ -56,7 +57,7 @@ pub fn discord_class<'local>(
     match class_in(env, &loader, name, initialize) {
         Ok(found) => Ok(Some(found)),
         Err(Error::JavaException) => {
-            env.exception_clear()?;
+            env.exception_clear();
             Ok(None)
         }
         Err(other) => Err(other),
@@ -64,18 +65,18 @@ pub fn discord_class<'local>(
 }
 
 pub fn static_fields<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     class: &JClass,
 ) -> Result<Vec<StaticField<'local>>> {
     let fields = match env.call_method(
         class,
-        "getDeclaredFields",
-        "()[Ljava/lang/reflect/Field;",
+        jni::jni_str!("getDeclaredFields"),
+        jni::jni_sig!("()[Ljava/lang/reflect/Field;"),
         &[],
     ) {
-        Ok(fields) => JObjectArray::from(fields.l()?),
+        Ok(fields) => super::typed::<JObjectArray>(fields.l()?),
         Err(Error::JavaException) => {
-            env.exception_clear()?;
+            env.exception_clear();
             return Ok(Vec::new());
         }
         Err(other) => return Err(other),
@@ -83,8 +84,8 @@ pub fn static_fields<'local>(
 
     let mut found = Vec::new();
 
-    for index in 0..env.get_array_length(&fields)? {
-        let field = env.get_object_array_element(&fields, index)?;
+    for index in 0..fields.len(env)? {
+        let field = fields.get_element(env, index)?;
 
         if !reflection::is_static(env, &field)? {
             continue;
@@ -98,46 +99,55 @@ pub fn static_fields<'local>(
     Ok(found)
 }
 
-pub fn static_texts(env: &mut JNIEnv, field: &JObject) -> Result<Option<Vec<String>>> {
-    env.call_method(field, "setAccessible", "(Z)V", &[JValue::Bool(1)])?;
+pub fn static_texts(env: &mut Env, field: &JObject) -> Result<Option<Vec<String>>> {
+    env.call_method(
+        field,
+        jni::jni_str!("setAccessible"),
+        jni::jni_sig!("(Z)V"),
+        &[JValue::Bool(true)],
+    )?;
 
     let value = match env.call_method(
         field,
-        "get",
-        "(Ljava/lang/Object;)Ljava/lang/Object;",
+        jni::jni_str!("get"),
+        jni::jni_sig!("(Ljava/lang/Object;)Ljava/lang/Object;"),
         &[JValue::Object(&JObject::null())],
     ) {
         Ok(value) => value.l()?,
         Err(Error::JavaException) => {
-            env.exception_clear()?;
+            env.exception_clear();
             return Ok(None);
         }
         Err(other) => return Err(other),
     };
 
-    if value.is_null() || !env.is_instance_of(&value, "[Ljava/lang/String;")? {
+    if value.is_null() || !env.is_instance_of(&value, jni::jni_str!("[Ljava/lang/String;"))? {
         return Ok(None);
     }
 
-    let array = JObjectArray::from(value);
-    let length = env.get_array_length(&array)?;
-    let mut texts = Vec::with_capacity(usize::try_from(length).unwrap_or(0));
+    let array = super::typed::<JObjectArray>(value);
+    let length = array.len(env)?;
+    let mut texts = Vec::with_capacity(length);
 
     for index in 0..length {
-        let element = env.get_object_array_element(&array, index)?;
+        let element = array.get_element(env, index)?;
         texts.push(text(env, &element)?);
-        env.delete_local_ref(element)?;
+        env.delete_local_ref(element);
     }
 
     Ok(Some(texts))
 }
 
-pub fn sdk_level(env: &mut JNIEnv) -> Result<jint> {
-    env.get_static_field("android/os/Build$VERSION", "SDK_INT", "I")?
-        .i()
+pub fn sdk_level(env: &mut Env) -> Result<jint> {
+    env.get_static_field(
+        jni::jni_str!("android/os/Build$VERSION"),
+        jni::jni_str!("SDK_INT"),
+        jni::jni_sig!("I"),
+    )?
+    .i()
 }
 
-pub fn class_name(env: &mut JNIEnv, object: &JObject) -> Result<String> {
+pub fn class_name(env: &mut Env, object: &JObject) -> Result<String> {
     let class = env.get_object_class(object)?;
 
     reflection::class_name(env, &class)

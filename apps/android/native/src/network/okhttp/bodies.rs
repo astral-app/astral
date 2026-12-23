@@ -1,6 +1,7 @@
-use jni::JNIEnv;
+use crate::runtime::java::GlobalRef;
+use jni::Env;
 use jni::errors::Result;
-use jni::objects::{GlobalRef, JClass, JObject};
+use jni::objects::{JClass, JObject};
 
 use crate::host::content;
 use crate::phoenix::classes::{self, local};
@@ -9,7 +10,7 @@ use crate::runtime::{java, reflection};
 use super::shape::{global, int_class};
 use super::{BUFFER_CLASS, MAX_BODY_WRAPPERS, shape};
 
-fn int_values(env: &mut JNIEnv, body: &JObject, fields: &[JObject]) -> Result<Vec<i32>> {
+fn int_values(env: &mut Env, body: &JObject, fields: &[JObject]) -> Result<Vec<i32>> {
     let int = int_class(env)?;
     let mut numbers = Vec::new();
 
@@ -42,10 +43,10 @@ fn window(numbers: &[i32], length: usize) -> (usize, usize) {
     }
 }
 
-fn held_bytes(env: &mut JNIEnv, body: &JObject, depth: usize) -> Result<Option<Vec<u8>>> {
+fn held_bytes(env: &mut Env, body: &JObject, depth: usize) -> Result<Option<Vec<u8>>> {
     let class = reflection::class_of(env, body)?;
     let fields = reflection::instance_fields(env, &class)?;
-    let bytes_class = env.find_class("[B")?;
+    let bytes_class = env.find_class(jni::jni_str!("[B"))?;
     let mut held = None;
 
     for field in &fields {
@@ -82,16 +83,18 @@ fn held_bytes(env: &mut JNIEnv, body: &JObject, depth: usize) -> Result<Option<V
         return Ok(None);
     };
 
-    let bytes = env.convert_byte_array(jni::objects::JByteArray::from(array))?;
+    let bytes = env.convert_byte_array(crate::runtime::java::typed::<jni::objects::JByteArray>(
+        array,
+    ))?;
     let (offset, count) = window(&int_values(env, body, &fields)?, bytes.len());
     let end = (offset + count).min(bytes.len());
 
     Ok(Some(bytes.get(offset..end).unwrap_or_default().to_vec()))
 }
 
-fn find_buffer_class(env: &mut JNIEnv) -> Result<GlobalRef> {
+fn find_buffer_class(env: &mut Env) -> Result<GlobalRef> {
     let package = &classes::classes()?.okio_package;
-    let channel = env.find_class("java/nio/channels/ByteChannel")?;
+    let channel = env.find_class(jni::jni_str!("java/nio/channels/ByteChannel"))?;
 
     for name in classes::obfuscated_names() {
         let Some(class) = java::discord_class(env, &format!("{package}.{name}"), false)? else {
@@ -115,7 +118,7 @@ fn find_buffer_class(env: &mut JNIEnv) -> Result<GlobalRef> {
     )))
 }
 
-fn buffer_class<'local>(env: &mut JNIEnv<'local>) -> Result<JClass<'local>> {
+fn buffer_class<'local>(env: &mut Env<'local>) -> Result<JClass<'local>> {
     if let Some(found) = BUFFER_CLASS.get() {
         return local(env, found);
     }
@@ -125,10 +128,10 @@ fn buffer_class<'local>(env: &mut JNIEnv<'local>) -> Result<JClass<'local>> {
     local(env, BUFFER_CLASS.get_or_init(|| found))
 }
 
-fn written_body(env: &mut JNIEnv, body: &JObject) -> Result<Vec<u8>> {
+fn written_body(env: &mut Env, body: &JObject) -> Result<Vec<u8>> {
     let shape = shape()?;
     let buffer_type = buffer_class(env)?;
-    let buffer = env.new_object(&buffer_type, "()V", &[])?;
+    let buffer = env.new_object(&buffer_type, jni::jni_sig!("()V"), &[])?;
     let body_type = reflection::field_type(env, shape.request_body.as_obj())?;
     let void = reflection::primitive(env, "java/lang/Void")?;
     let mut writer = None;
@@ -152,7 +155,7 @@ fn written_body(env: &mut JNIEnv, body: &JObject) -> Result<Vec<u8>> {
 
     let writer = writer.ok_or_else(|| reflection::missing("Phoenix's request body writer"))?;
     reflection::invoke(env, &writer, body, &[&buffer])?;
-    let input = env.find_class("java/io/InputStream")?;
+    let input = env.find_class(jni::jni_str!("java/io/InputStream"))?;
 
     for method in reflection::public_methods(env, &buffer_type)? {
         let returned = reflection::return_type(env, &method)?;
@@ -168,7 +171,7 @@ fn written_body(env: &mut JNIEnv, body: &JObject) -> Result<Vec<u8>> {
     Err(reflection::missing("Phoenix's buffer input stream"))
 }
 
-pub(super) fn body_bytes(env: &mut JNIEnv, body: &JObject) -> Result<Vec<u8>> {
+pub(super) fn body_bytes(env: &mut Env, body: &JObject) -> Result<Vec<u8>> {
     if let Some(held) = held_bytes(env, body, 0)? {
         return Ok(held);
     }
@@ -176,7 +179,7 @@ pub(super) fn body_bytes(env: &mut JNIEnv, body: &JObject) -> Result<Vec<u8>> {
     written_body(env, body)
 }
 
-pub(super) fn body_text(env: &mut JNIEnv, body: &JObject) -> Result<String> {
+pub(super) fn body_text(env: &mut Env, body: &JObject) -> Result<String> {
     if body.is_null() {
         return Ok(String::new());
     }
@@ -188,8 +191,8 @@ pub(super) fn body_text(env: &mut JNIEnv, body: &JObject) -> Result<String> {
     java::text(env, &text)
 }
 
-fn text_reader<'local>(env: &mut JNIEnv<'local>, class: JClass<'local>) -> Result<JObject<'local>> {
-    let string = env.find_class("java/lang/String")?;
+fn text_reader<'local>(env: &mut Env<'local>, class: JClass<'local>) -> Result<JObject<'local>> {
+    let string = env.find_class(jni::jni_str!("java/lang/String"))?;
     let mut current = Some(class);
 
     while let Some(searched) = current {

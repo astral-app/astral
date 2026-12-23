@@ -2,7 +2,7 @@ use core::ffi::c_int;
 use core::ptr::NonNull;
 use std::rc::Rc;
 
-use astral_pluto_vm::{Error, Trace, Value as Held, Vm};
+use astral_pluto_vm::{Error, Pausable, Trace, Value as Held, Vm};
 
 use super::{Lua, count_of};
 use crate::api::{ALL_RESULTS, HostFunction, REGISTRYINDEX, State};
@@ -10,6 +10,13 @@ use crate::state::{Frame, FrameKind};
 
 const HOST_FUNCTION: &str = "?";
 const LOADED: &str = "_LOADED";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Called {
+    Finished,
+    Paused,
+    Failed,
+}
 
 pub(super) fn in_frame<A, R>(
     state: NonNull<State>,
@@ -120,20 +127,46 @@ impl Lua {
         let arguments = self.take(arguments);
         let function = self.state_mut().pop();
 
-        match self.vm().call(function, arguments) {
-            Ok(mut values) => {
+        let outcome = self.vm().call(function, arguments);
+
+        self.push_outcome(outcome.map(Pausable::Finished), results) == Called::Finished
+    }
+
+    pub(crate) fn call_pausable(&mut self, arguments: c_int, results: c_int) -> Called {
+        let arguments = self.take(arguments);
+        let function = self.state_mut().pop();
+        let outcome = self.vm().call_pausable(function, arguments);
+
+        self.push_outcome(outcome, results)
+    }
+
+    pub(crate) fn resume_paused(&mut self, results: c_int) -> Called {
+        let rest = self.state_mut().pop();
+        let outcome = self.vm().resume_paused(&rest);
+
+        self.push_outcome(outcome, results)
+    }
+
+    fn push_outcome(&mut self, outcome: Result<Pausable, Error>, results: c_int) -> Called {
+        match outcome {
+            Ok(Pausable::Finished(mut values)) => {
                 if results != ALL_RESULTS {
                     values.resize(count_of(results), Held::Nil);
                 }
 
                 self.state_mut().stack.append(&mut values);
 
-                true
+                Called::Finished
+            }
+            Ok(Pausable::Paused(rest)) => {
+                self.push(rest);
+
+                Called::Paused
             }
             Err(error) => {
                 self.push(error.value());
 
-                false
+                Called::Failed
             }
         }
     }

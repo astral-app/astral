@@ -3,8 +3,9 @@ use core::ffi::c_int;
 use crate::api as lua;
 use crate::enums::TextKind;
 use crate::handle::Lua;
+use crate::host::drawing::Part;
 use crate::host::hooks::{opaque, running_plugins};
-use crate::host::{self as host, Plugin};
+use crate::host::{self as host, Plugin, drawing};
 use crate::plugins::capability::Capability;
 
 pub enum Field<'a> {
@@ -137,7 +138,7 @@ pub fn style(kind: TextKind, fields: &[(&str, Field)]) -> Option<TextStyle> {
             lua.push_reference(reference);
             push_fields(&mut lua, plugin, kind, fields);
 
-            if host::call(plugin, 1, 1, "style_text") {
+            if drawing::call(plugin, reference, 1, Part::StyleText) != host::Stage::Failed {
                 styled |= merge(&mut lua, &mut style);
                 lua.pop(1);
             }

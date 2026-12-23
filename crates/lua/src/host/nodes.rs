@@ -22,8 +22,9 @@ use crate::host::hooks::{
 };
 
 use crate::host::arrange;
+use crate::host::drawing::Part;
 use crate::host::rules::{PatchRule, Row};
-use crate::host::{self as host, NodeInsert, Plugin};
+use crate::host::{self as host, NodeInsert, Plugin, drawing};
 use crate::support::bridge::AstralRustString;
 
 use crate::wire::abi::{
@@ -368,7 +369,7 @@ pub unsafe fn astral_lua_patch_node(
             lua.push_reference(reference);
             push_patch_target(&mut lua, target, prefix_length, true);
 
-            if !host::boundary::call(plugin, reference, 1, 1, "node patch") {
+            if !host::boundary::draw(plugin, reference, 1, Part::NodePatch) {
                 lua.set_top(top);
                 host::draw_failed(plugin);
                 break;
@@ -969,7 +970,7 @@ pub unsafe fn astral_lua_insert_nodes(
             lua.push_reference(build);
             push_patch_target(&mut lua, target, prefix_length, true);
 
-            if !host::boundary::call(plugin, build, 1, 1, "node insert") {
+            if !host::boundary::draw(plugin, build, 1, Part::NodeInsert) {
                 lua.set_top(top);
                 host::draw_failed(plugin);
                 continue;
@@ -1223,7 +1224,7 @@ fn computed_background(
             set_optional(&mut lua, "author_id", &user);
             set_optional(&mut lua, "channel_id", &channel);
 
-            if !host::call(plugin, 1, 1, "message background") {
+            if drawing::call(plugin, reference, 1, Part::MessageBackground) == host::Stage::Failed {
                 lua.set_top(top);
                 host::draw_failed(plugin);
                 break;

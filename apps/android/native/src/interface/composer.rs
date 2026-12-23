@@ -1,11 +1,12 @@
 use std::collections::VecDeque;
 use std::sync::Mutex;
 
+use crate::runtime::java::GlobalRef;
 use astral_core::app;
 use astral_core::network::http::fetch_https;
 use jni::errors::Result;
-use jni::objects::{GlobalRef, JObject, JValue, WeakRef};
-use jni::{JNIEnv, JavaVM};
+use jni::objects::{JObject, JValue};
+use jni::{Env, JavaVM};
 use serde_json::Value;
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -30,7 +31,7 @@ const ALIGN_CENTER: i32 = 2;
 const SDK_Q: i32 = 29;
 
 struct Composer {
-    view: WeakRef,
+    view: java::WeakRef,
     spans: Vec<GlobalRef>,
 }
 
@@ -82,7 +83,7 @@ fn cached(url: &str) -> Option<GlobalRef> {
     locked(&IMAGES).get(url)
 }
 
-fn remember(env: &mut JNIEnv, view: &JObject) -> Result<()> {
+fn remember(env: &mut Env, view: &JObject) -> Result<()> {
     let mut composers = locked(&COMPOSERS);
     let mut known = false;
     let mut alive = Vec::with_capacity(composers.len());
@@ -96,9 +97,9 @@ fn remember(env: &mut JNIEnv, view: &JObject) -> Result<()> {
         alive.push(composer);
     }
 
-    if !known && let Some(weak) = env.new_weak_ref(view)? {
+    if !known {
         alive.push(Composer {
-            view: weak,
+            view: java::watch(env, view)?,
             spans: Vec::new(),
         });
     }
@@ -108,7 +109,7 @@ fn remember(env: &mut JNIEnv, view: &JObject) -> Result<()> {
     Ok(())
 }
 
-fn take_spans(env: &mut JNIEnv, view: &JObject) -> Result<Vec<GlobalRef>> {
+fn take_spans(env: &mut Env, view: &JObject) -> Result<Vec<GlobalRef>> {
     let mut composers = locked(&COMPOSERS);
 
     for composer in composers.iter_mut() {
@@ -120,7 +121,7 @@ fn take_spans(env: &mut JNIEnv, view: &JObject) -> Result<Vec<GlobalRef>> {
     Ok(Vec::new())
 }
 
-fn keep_spans(env: &mut JNIEnv, view: &JObject, spans: Vec<GlobalRef>) -> Result<()> {
+fn keep_spans(env: &mut Env, view: &JObject, spans: Vec<GlobalRef>) -> Result<()> {
     let mut composers = locked(&COMPOSERS);
 
     for composer in composers.iter_mut() {
@@ -133,8 +134,8 @@ fn keep_spans(env: &mut JNIEnv, view: &JObject, spans: Vec<GlobalRef>) -> Result
     Ok(())
 }
 
-fn live_views(env: &mut JNIEnv) -> Result<Vec<GlobalRef>> {
-    let weak: Vec<WeakRef> = locked(&COMPOSERS)
+fn live_views(env: &mut Env) -> Result<Vec<GlobalRef>> {
+    let weak: Vec<java::WeakRef> = locked(&COMPOSERS)
         .iter()
         .map(|composer| composer.view.clone())
         .collect();
@@ -189,11 +190,11 @@ fn emoji_in(text: &str) -> Vec<Emoji> {
     found
 }
 
-fn set_span(env: &mut JNIEnv, content: &JObject, span: &JObject, range: (i32, i32)) -> Result<()> {
+fn set_span(env: &mut Env, content: &JObject, span: &JObject, range: (i32, i32)) -> Result<()> {
     env.call_method(
         content,
-        "setSpan",
-        "(Ljava/lang/Object;III)V",
+        jni::jni_str!("setSpan"),
+        jni::jni_sig!("(Ljava/lang/Object;III)V"),
         &[
             JValue::Object(span),
             JValue::Int(range.0),
@@ -206,7 +207,7 @@ fn set_span(env: &mut JNIEnv, content: &JObject, span: &JObject, range: (i32, i3
 }
 
 fn image_span<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     view: &JObject,
     bitmap: Option<&JObject>,
     side: i32,
@@ -217,24 +218,24 @@ fn image_span<'local>(
             let resources = env
                 .call_method(
                     view,
-                    "getResources",
-                    "()Landroid/content/res/Resources;",
+                    jni::jni_str!("getResources"),
+                    jni::jni_sig!("()Landroid/content/res/Resources;"),
                     &[],
                 )?
                 .l()?;
             crate::runtime::bitmaps::drawable(env, &resources, bitmap)?
         }
         None => env.new_object(
-            "android/graphics/drawable/ColorDrawable",
-            "(I)V",
+            jni::jni_str!("android/graphics/drawable/ColorDrawable"),
+            jni::jni_sig!("(I)V"),
             &[JValue::Int(0)],
         )?,
     };
 
     env.call_method(
         &drawable,
-        "setBounds",
-        "(IIII)V",
+        jni::jni_str!("setBounds"),
+        jni::jni_sig!("(IIII)V"),
         &[
             JValue::Int(0),
             JValue::Int(0),
@@ -244,36 +245,51 @@ fn image_span<'local>(
     )?;
 
     env.new_object(
-        "android/text/style/ImageSpan",
-        "(Landroid/graphics/drawable/Drawable;I)V",
+        jni::jni_str!("android/text/style/ImageSpan"),
+        jni::jni_sig!("(Landroid/graphics/drawable/Drawable;I)V"),
         &[JValue::Object(&drawable), JValue::Int(alignment)],
     )
 }
 
-fn line_height(env: &mut JNIEnv, view: &JObject) -> Result<i32> {
+fn line_height(env: &mut Env, view: &JObject) -> Result<i32> {
     let paint = env
-        .call_method(view, "getPaint", "()Landroid/text/TextPaint;", &[])?
+        .call_method(
+            view,
+            jni::jni_str!("getPaint"),
+            jni::jni_sig!("()Landroid/text/TextPaint;"),
+            &[],
+        )?
         .l()?;
     let metrics = env
         .call_method(
             &paint,
-            "getFontMetricsInt",
-            "()Landroid/graphics/Paint$FontMetricsInt;",
+            jni::jni_str!("getFontMetricsInt"),
+            jni::jni_sig!("()Landroid/graphics/Paint$FontMetricsInt;"),
             &[],
         )?
         .l()?;
-    let ascent = env.get_field(&metrics, "ascent", "I")?.i()?;
-    let descent = env.get_field(&metrics, "descent", "I")?.i()?;
+    let ascent = env
+        .get_field(&metrics, jni::jni_str!("ascent"), jni::jni_sig!("I"))?
+        .i()?;
+    let descent = env
+        .get_field(&metrics, jni::jni_str!("descent"), jni::jni_sig!("I"))?
+        .i()?;
 
     Ok((descent - ascent).max(1))
 }
 
-fn text_size(env: &mut JNIEnv, view: &JObject) -> Result<f32> {
-    env.call_method(view, "getTextSize", "()F", &[])?.f()
+fn text_size(env: &mut Env, view: &JObject) -> Result<f32> {
+    env.call_method(
+        view,
+        jni::jni_str!("getTextSize"),
+        jni::jni_sig!("()F"),
+        &[],
+    )?
+    .f()
 }
 
 fn emoji_spans(
-    env: &mut JNIEnv,
+    env: &mut Env,
     view: &JObject,
     content: &JObject,
     text: &str,
@@ -295,21 +311,25 @@ fn emoji_spans(
 
         let span = image_span(env, view, Some(bitmap.as_obj()), side, ALIGN_BOTTOM)?;
         set_span(env, content, &span, (emoji.start, emoji.end))?;
-        created.push(env.new_global_ref(&span)?);
-        env.delete_local_ref(span)?;
+        created.push(java::keep(env, &span)?);
+        env.delete_local_ref(span);
     }
 
     Ok(())
 }
 
-fn int_span<'local>(env: &mut JNIEnv<'local>, class: &str, value: i32) -> Result<JObject<'local>> {
-    env.new_object(class, "(I)V", &[JValue::Int(value)])
+fn int_span<'local>(env: &mut Env<'local>, class: &str, value: i32) -> Result<JObject<'local>> {
+    env.new_object(
+        crate::runtime::java::name(class),
+        jni::jni_sig!("(I)V"),
+        &[JValue::Int(value)],
+    )
 }
 
-fn relative<'local>(env: &mut JNIEnv<'local>, scale: f32) -> Result<JObject<'local>> {
+fn relative<'local>(env: &mut Env<'local>, scale: f32) -> Result<JObject<'local>> {
     env.new_object(
-        "android/text/style/RelativeSizeSpan",
-        "(F)V",
+        jni::jni_str!("android/text/style/RelativeSizeSpan"),
+        jni::jni_sig!("(F)V"),
         &[JValue::Float(scale)],
     )
 }
@@ -321,7 +341,7 @@ fn faded(color: i32, strength: f32) -> i32 {
 }
 
 fn style_spans<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     style: &str,
     color: i32,
 ) -> Result<Vec<JObject<'local>>> {
@@ -331,14 +351,22 @@ fn style_spans<'local>(
     Ok(match style {
         "bold" => vec![int_span(env, "android/text/style/StyleSpan", BOLD)?],
         "italic" => vec![int_span(env, "android/text/style/StyleSpan", ITALIC)?],
-        "underline" => vec![env.new_object("android/text/style/UnderlineSpan", "()V", &[])?],
-        "strike" => vec![env.new_object("android/text/style/StrikethroughSpan", "()V", &[])?],
+        "underline" => vec![env.new_object(
+            jni::jni_str!("android/text/style/UnderlineSpan"),
+            jni::jni_sig!("()V"),
+            &[],
+        )?],
+        "strike" => vec![env.new_object(
+            jni::jni_str!("android/text/style/StrikethroughSpan"),
+            jni::jni_sig!("()V"),
+            &[],
+        )?],
         "code" => {
             let family = env.new_string("monospace")?;
             vec![
                 env.new_object(
-                    "android/text/style/TypefaceSpan",
-                    "(Ljava/lang/String;)V",
+                    jni::jni_str!("android/text/style/TypefaceSpan"),
+                    jni::jni_sig!("(Ljava/lang/String;)V"),
                     &[JValue::Object(&family)],
                 )?,
                 int_span(env, background, 0x3380_8080)?,
@@ -358,7 +386,7 @@ fn style_spans<'local>(
     })
 }
 
-fn image_alignment(env: &mut JNIEnv) -> Result<i32> {
+fn image_alignment(env: &mut Env) -> Result<i32> {
     Ok(if java::sdk_level(env)? >= SDK_Q {
         ALIGN_CENTER
     } else {
@@ -378,7 +406,7 @@ fn run_text<'a>(run: &'a Value, key: &str) -> &'a str {
 }
 
 fn markdown_spans(
-    env: &mut JNIEnv,
+    env: &mut Env,
     view: &JObject,
     content: &JObject,
     text: &str,
@@ -390,9 +418,16 @@ fn markdown_spans(
         return Ok(());
     }
 
-    let length = env.call_method(content, "length", "()I", &[])?.i()?;
+    let length = env
+        .call_method(content, jni::jni_str!("length"), jni::jni_sig!("()I"), &[])?
+        .i()?;
     let color = env
-        .call_method(view, "getCurrentTextColor", "()I", &[])?
+        .call_method(
+            view,
+            jni::jni_str!("getCurrentTextColor"),
+            jni::jni_sig!("()I"),
+            &[],
+        )?
         .i()?;
     let image_side = (text_size(env, view)? * IMAGE_RUN_SCALE).round() as i32;
     let alignment = image_alignment(env)?;
@@ -423,28 +458,35 @@ fn markdown_spans(
 
         for span in spans {
             set_span(env, content, &span, (start, end))?;
-            created.push(env.new_global_ref(&span)?);
-            env.delete_local_ref(span)?;
+            created.push(java::keep(env, &span)?);
+            env.delete_local_ref(span);
         }
     }
 
     Ok(())
 }
 
-fn apply(env: &mut JNIEnv, view: &JObject) -> Result<()> {
+fn apply(env: &mut Env, view: &JObject) -> Result<()> {
     let content = env
-        .call_method(view, "getText", "()Landroid/text/Editable;", &[])?
+        .call_method(
+            view,
+            jni::jni_str!("getText"),
+            jni::jni_sig!("()Landroid/text/Editable;"),
+            &[],
+        )?
         .l()?;
 
-    if content.is_null() || !env.is_instance_of(&content, "android/text/Spannable")? {
+    if content.is_null()
+        || !env.is_instance_of(&content, jni::jni_str!("android/text/Spannable"))?
+    {
         return Ok(());
     }
 
     for span in take_spans(env, view)? {
         env.call_method(
             &content,
-            "removeSpan",
-            "(Ljava/lang/Object;)V",
+            jni::jni_str!("removeSpan"),
+            jni::jni_sig!("(Ljava/lang/Object;)V"),
             &[JValue::Object(span.as_obj())],
         )?;
     }
@@ -460,7 +502,7 @@ fn apply(env: &mut JNIEnv, view: &JObject) -> Result<()> {
     keep_spans(env, view, created)
 }
 
-fn apply_all(env: &mut JNIEnv) -> Result<()> {
+fn apply_all(env: &mut Env) -> Result<()> {
     for view in live_views(env)? {
         let applied = apply(env, view.as_obj());
         java::log_failure(env, "style the message composer", applied);
@@ -469,7 +511,7 @@ fn apply_all(env: &mut JNIEnv) -> Result<()> {
     Ok(())
 }
 
-pub fn refresh(env: &mut JNIEnv) -> Result<()> {
+pub fn refresh(env: &mut Env) -> Result<()> {
     java::on_main(env, apply_all)
 }
 
@@ -491,7 +533,7 @@ fn downloadable(url: &str) -> bool {
     !authority.is_empty() && !authority.contains('@')
 }
 
-fn fetch(env: &mut JNIEnv, url: &str) -> Result<()> {
+fn fetch(env: &mut Env, url: &str) -> Result<()> {
     let Some(data) = fetch_https(url, MAXIMUM_DOWNLOAD) else {
         return Ok(());
     };
@@ -501,60 +543,64 @@ fn fetch(env: &mut JNIEnv, url: &str) -> Result<()> {
         return Ok(());
     };
 
-    let size = env.call_method(&bitmap, "getByteCount", "()I", &[])?.i()?;
-    let global = env.new_global_ref(&bitmap)?;
+    let size = env
+        .call_method(
+            &bitmap,
+            jni::jni_str!("getByteCount"),
+            jni::jni_sig!("()I"),
+            &[],
+        )?
+        .i()?;
+    let global = java::keep(env, &bitmap)?;
     locked(&IMAGES).put(url.to_owned(), global, usize::try_from(size).unwrap_or(0));
 
     refresh(env)
 }
 
-fn download(env: &mut JNIEnv, url: String) -> Result<()> {
+fn download(env: &mut Env, url: String) -> Result<()> {
     if !downloadable(&url) || !start_download(&url) {
         return Ok(());
     }
 
     let vm: JavaVM = env.get_java_vm()?;
     std::thread::spawn(move || {
-        let Ok(mut env) = vm.attach_current_thread() else {
+        let ran = java::attached(&vm, |env| {
+            let outcome = fetch(env, &url);
+            finish_download(&url);
+            java::log_failure(env, &format!("download the composer image {url}"), outcome);
+        });
+
+        if ran.is_err() {
             log("Failed to attach a thread to download a composer image");
             finish_download(&url);
-            return;
-        };
-
-        let outcome = fetch(&mut env, &url);
-        finish_download(&url);
-        java::log_failure(
-            &mut env,
-            &format!("download the composer image {url}"),
-            outcome,
-        );
+        }
     });
 
     Ok(())
 }
 
-fn is_phoenix_input(env: &mut JNIEnv, view: &JObject) -> Result<bool> {
-    if view.is_null() || !env.is_instance_of(view, "android/widget/EditText")? {
+fn is_phoenix_input(env: &mut Env, view: &JObject) -> Result<bool> {
+    if view.is_null() || !env.is_instance_of(view, jni::jni_str!("android/widget/EditText"))? {
         return Ok(false);
     }
 
     Ok(java::class_name(env, view)?.starts_with(PHOENIX_PACKAGE))
 }
 
-fn text_changed(env: &mut JNIEnv, view: &JObject) -> Result<()> {
+fn text_changed(env: &mut Env, view: &JObject) -> Result<()> {
     if !is_phoenix_input(env, view)? {
         return Ok(());
     }
 
     remember(env, view)?;
-    let view = env.new_global_ref(view)?;
+    let view = java::keep(env, view)?;
 
     java::on_main(env, move |env| apply(env, view.as_obj()))
 }
 
-pub fn install(env: &mut JNIEnv) -> Result<()> {
-    let text_view = env.find_class("android/widget/TextView")?;
-    let char_sequence = env.find_class("java/lang/CharSequence")?;
+pub fn install(env: &mut Env) -> Result<()> {
+    let text_view = env.find_class(jni::jni_str!("android/widget/TextView"))?;
+    let char_sequence = env.find_class(jni::jni_str!("java/lang/CharSequence"))?;
     let int = crate::runtime::reflection::primitive(env, "java/lang/Integer")?;
     let changed = java::declared_method(
         env,

@@ -2,7 +2,7 @@ use astral_core::app;
 use astral_core::app::exchange::{self, Decision};
 use astral_core::lua::host::http::HttpRequest;
 use astral_core::network::host_requests::{host_of, path_of};
-use jni::JNIEnv;
+use jni::Env;
 use jni::errors::{Error, Result};
 use jni::objects::{JClass, JObject, JThrowable, JValue};
 
@@ -22,7 +22,7 @@ use super::{
     shape,
 };
 
-fn read_exchange(env: &mut JNIEnv, request: &JObject, method: &str) -> Result<Decision> {
+fn read_exchange(env: &mut Env, request: &JObject, method: &str) -> Result<Decision> {
     let shape = shape()?;
     let url = reflection::get(env, shape.request_url.as_obj(), request)?;
 
@@ -51,7 +51,7 @@ fn read_exchange(env: &mut JNIEnv, request: &JObject, method: &str) -> Result<De
     Ok(exchange::begin_request(outgoing, STAGES))
 }
 
-pub(super) fn logged<T>(env: &mut JNIEnv, operation: &str, outcome: Result<T>) -> Option<T> {
+pub(super) fn logged<T>(env: &mut Env, operation: &str, outcome: Result<T>) -> Option<T> {
     match outcome {
         Ok(value) => Some(value),
         Err(error) => {
@@ -63,7 +63,7 @@ pub(super) fn logged<T>(env: &mut JNIEnv, operation: &str, outcome: Result<T>) -
 }
 
 fn forward<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     chain: &JObject,
     request: &JObject,
     changed: Option<&HttpRequest>,
@@ -109,7 +109,7 @@ fn forward<'local>(
 }
 
 fn exchange_request<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     chain: &JObject,
     request: &JObject,
     method: &str,
@@ -144,7 +144,7 @@ fn exchange_request<'local>(
 }
 
 fn find_call<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     chain: &JObject,
     client: &JClass,
 ) -> Result<Option<JObject<'local>>> {
@@ -168,7 +168,7 @@ fn find_call<'local>(
 }
 
 fn remember_template(
-    env: &mut JNIEnv,
+    env: &mut Env,
     chain: &JObject,
     request: &JObject,
     host: &str,
@@ -220,7 +220,7 @@ fn remember_template(
 }
 
 fn intercept<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     chain: &JObject,
     request: &JObject,
 ) -> Result<JObject<'local>> {
@@ -260,29 +260,29 @@ fn intercept<'local>(
     exchange_request(env, chain, request, &method)
 }
 
-fn carry_checked(env: &mut JNIEnv) -> Result<()> {
+fn carry_checked(env: &mut Env) -> Result<()> {
     let Some(thrown) = reflection::take_exception(env)? else {
         return Ok(());
     };
 
-    if env.is_instance_of(&thrown, "java/lang/RuntimeException")?
-        || env.is_instance_of(&thrown, "java/lang/Error")?
+    if env.is_instance_of(&thrown, jni::jni_str!("java/lang/RuntimeException"))?
+        || env.is_instance_of(&thrown, jni::jni_str!("java/lang/Error"))?
     {
         return env.throw(thrown);
     }
 
     let message = env.new_string(CARRIED)?;
     let carried = env.new_object(
-        "java/lang/RuntimeException",
-        "(Ljava/lang/String;Ljava/lang/Throwable;)V",
+        jni::jni_str!("java/lang/RuntimeException"),
+        jni::jni_sig!("(Ljava/lang/String;Ljava/lang/Throwable;)V"),
         &[JValue::Object(&message), JValue::Object(&thrown)],
     )?;
 
-    env.throw(JThrowable::from(carried))
+    env.throw(crate::runtime::java::typed::<JThrowable>(carried))
 }
 
 pub(super) fn intercept_carrying<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     chain: &JObject,
 ) -> Result<JObject<'local>> {
     let shape = shape()?;
@@ -312,17 +312,22 @@ pub(super) fn intercept_carrying<'local>(
     }
 }
 
-fn unwrap_carried(env: &mut JNIEnv) -> Result<()> {
+fn unwrap_carried(env: &mut Env) -> Result<()> {
     let Some(thrown) = reflection::take_exception(env)? else {
         return Ok(());
     };
 
-    if !env.is_instance_of(&thrown, "java/lang/RuntimeException")? {
+    if !env.is_instance_of(&thrown, jni::jni_str!("java/lang/RuntimeException"))? {
         return env.throw(thrown);
     }
 
     let message = env
-        .call_method(&thrown, "getMessage", "()Ljava/lang/String;", &[])?
+        .call_method(
+            &thrown,
+            jni::jni_str!("getMessage"),
+            jni::jni_sig!("()Ljava/lang/String;"),
+            &[],
+        )?
         .l()?;
 
     if java::text(env, &message)? != CARRIED {
@@ -330,17 +335,22 @@ fn unwrap_carried(env: &mut JNIEnv) -> Result<()> {
     }
 
     let cause = env
-        .call_method(&thrown, "getCause", "()Ljava/lang/Throwable;", &[])?
+        .call_method(
+            &thrown,
+            jni::jni_str!("getCause"),
+            jni::jni_sig!("()Ljava/lang/Throwable;"),
+            &[],
+        )?
         .l()?;
 
     if cause.is_null() {
         return env.throw(thrown);
     }
 
-    env.throw(JThrowable::from(cause))
+    env.throw(crate::runtime::java::typed::<JThrowable>(cause))
 }
 
-pub(super) fn install_unwrapping(env: &mut JNIEnv) -> Result<()> {
+pub(super) fn install_unwrapping(env: &mut Env) -> Result<()> {
     let shape = shape()?;
 
     java::hook_passthrough(
@@ -358,7 +368,7 @@ pub(super) fn install_unwrapping(env: &mut JNIEnv) -> Result<()> {
 }
 
 pub(super) fn add_interceptor(
-    env: &mut JNIEnv,
+    env: &mut Env,
     builder: &JObject,
     field: &JObject,
     interceptor: &JObject,
@@ -376,8 +386,8 @@ pub(super) fn add_interceptor(
     let present = env
         .call_method(
             &configured,
-            "contains",
-            "(Ljava/lang/Object;)Z",
+            jni::jni_str!("contains"),
+            jni::jni_sig!("(Ljava/lang/Object;)Z"),
             &[JValue::Object(interceptor)],
         )?
         .z()?;
@@ -387,14 +397,14 @@ pub(super) fn add_interceptor(
     }
 
     let replacement = env.new_object(
-        "java/util/ArrayList",
-        "(Ljava/util/Collection;)V",
+        jni::jni_str!("java/util/ArrayList"),
+        jni::jni_sig!("(Ljava/util/Collection;)V"),
         &[JValue::Object(&configured)],
     )?;
     env.call_method(
         &replacement,
-        "add",
-        "(Ljava/lang/Object;)Z",
+        jni::jni_str!("add"),
+        jni::jni_sig!("(Ljava/lang/Object;)Z"),
         &[JValue::Object(interceptor)],
     )?;
 

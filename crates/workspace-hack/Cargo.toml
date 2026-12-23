@@ -80,6 +80,7 @@ serde_json = { version = "1", features = ["preserve_order", "raw_value", "unboun
 sha2 = { version = "0.11", features = ["zeroize"] }
 signature = { version = "3", default-features = false, features = ["alloc", "digest", "rand_core"] }
 simd-adler32 = { version = "0.3" }
+simdutf8 = { version = "0.1", features = ["aarch64_neon"] }
 skrifa = { version = "0.50" }
 smallvec = { version = "1", default-features = false, features = ["const_new", "serde", "union", "write"] }
 spki = { version = "0.8", default-features = false, features = ["pem", "std"] }
@@ -138,6 +139,7 @@ serde = { version = "1", features = ["alloc", "derive", "rc"] }
 serde_core = { version = "1", default-features = false, features = ["alloc", "rc", "result", "std"] }
 serde_json = { version = "1", features = ["preserve_order", "raw_value", "unbounded_depth"] }
 simd-adler32 = { version = "0.3" }
+simdutf8 = { version = "0.1", features = ["aarch64_neon"] }
 smallvec = { version = "1", default-features = false, features = ["const_new", "serde", "union", "write"] }
 stable_deref_trait = { version = "1", default-features = false, features = ["std"] }
 syn-7b89eefb6aaa9bf3 = { package = "syn", version = "3", features = ["extra-traits", "fold", "full", "visit", "visit-mut"] }
@@ -157,7 +159,7 @@ libc = { version = "0.2", features = ["extra_traits"] }
 mio = { version = "1", features = ["net", "os-ext"] }
 num-traits = { version = "0.2", default-features = false, features = ["libm"] }
 rustix = { version = "1", features = ["fs", "stdio", "termios"] }
-simdutf8 = { version = "0.1", features = ["aarch64_neon", "public_imp"] }
+simdutf8 = { version = "0.1", default-features = false, features = ["public_imp"] }
 zerocopy = { version = "0.8", default-features = false, features = ["derive", "simd"] }
 
 [target.x86_64-unknown-linux-gnu.build-dependencies]
@@ -165,6 +167,7 @@ bitflags = { version = "2", default-features = false, features = ["serde", "std"
 getrandom-9fbad63c4bcf4a8f = { package = "getrandom", version = "0.4", default-features = false, features = ["std", "sys_rng", "wasm_js"] }
 libc = { version = "0.2", features = ["extra_traits"] }
 rustix = { version = "1", features = ["fs", "stdio", "termios"] }
+simdutf8 = { version = "0.1", default-features = false, features = ["public_imp"] }
 
 [target.aarch64-apple-darwin.dependencies]
 errno = { version = "0.3" }
@@ -175,7 +178,7 @@ num-traits = { version = "0.2", default-features = false, features = ["libm"] }
 objc2 = { version = "0.6" }
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["CFArray", "CFAttributedString", "CFBase", "CFCGTypes", "CFCalendar", "CFCharacterSet", "CFData", "CFDate", "CFDictionary", "CFError", "CFFileSecurity", "CFLocale", "CFMachPort", "CFMessagePort", "CFPlugInCOM", "CFRunLoop", "CFSet", "CFStream", "CFString", "CFURL", "CFUUID", "objc2", "std"] }
 rustix = { version = "1", features = ["fs", "stdio", "termios"] }
-simdutf8 = { version = "0.1", features = ["aarch64_neon", "public_imp"] }
+simdutf8 = { version = "0.1", default-features = false, features = ["public_imp"] }
 zerocopy = { version = "0.8", default-features = false, features = ["derive", "simd"] }
 
 [target.aarch64-apple-darwin.build-dependencies]
@@ -184,5 +187,6 @@ errno = { version = "0.3" }
 getrandom-9fbad63c4bcf4a8f = { package = "getrandom", version = "0.4", default-features = false, features = ["std", "sys_rng", "wasm_js"] }
 libc = { version = "0.2", features = ["extra_traits"] }
 rustix = { version = "1", features = ["fs", "stdio", "termios"] }
+simdutf8 = { version = "0.1", default-features = false, features = ["public_imp"] }
 
 ### END HAKARI SECTION

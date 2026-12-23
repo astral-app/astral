@@ -17,7 +17,7 @@ pub const ALL_RESULTS: c_int = -1;
 pub const GLOBALS: Integer = 2;
 pub const REGISTRYINDEX: c_int = -(c_int::MAX / 2 + 1000);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 pub enum Type {
     None,
     Nil,

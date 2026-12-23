@@ -5,52 +5,82 @@ use std::time::{Duration, Instant};
 
 use crate::api::{self as lua, Flow, HookEvent, HookMask, HostFunction, Mode, Outcome, State};
 use crate::error_trace::{HotLines, describe};
-use crate::handle::{Hook, Lua, OwnedLua};
+use crate::handle::{Called, Hook, Lua, OwnedLua};
+use crate::host::freeze::{held, thread_cpu_time};
 use crate::host::install::prelude;
 use crate::libraries;
 
 const BUDGET_MESSAGE: &str = "astral: plugin exceeded its instruction budget";
 const TASK_SLICE: Duration = Duration::from_millis(8);
+/// How long a callback may hold up a frame that Discord is drawing.
+const DRAW_SLICE: Duration = Duration::from_millis(2);
+/// Callbacks that draw look at the clock this many times as often, since a few calls into
+/// native code already fill their time.
+const DRAW_CHECKS: c_int = 10;
 const TASK_RESERVE_DIVISOR: c_int = 4;
 
 pub struct Sandbox {
     lua: OwnedLua,
     hook: Hook,
     budget: Rc<Budget>,
-    slice_instructions: c_int,
     trace: Option<String>,
 }
 
 struct Budget {
-    slices: c_int,
+    instructions: c_int,
+    slice_instructions: c_int,
     remaining: Cell<c_int>,
     call_started: Cell<Instant>,
+    cpu_started: Cell<Option<Duration>>,
+    is_drawing: Cell<bool>,
     hot_lines: RefCell<HotLines>,
 }
 
 impl Budget {
-    fn new(slices: c_int) -> Self {
+    fn new(slices: c_int, slice_instructions: c_int) -> Self {
         Self {
-            slices,
+            instructions: slices.saturating_mul(slice_instructions),
+            slice_instructions,
             remaining: Cell::new(0),
             call_started: Cell::new(Instant::now()),
+            cpu_started: Cell::new(None),
+            is_drawing: Cell::new(false),
             hot_lines: RefCell::default(),
         }
     }
 
-    fn restart(&self) {
-        self.remaining.set(self.slices);
+    fn start(&self) {
         self.call_started.set(Instant::now());
         self.hot_lines.borrow_mut().clear();
     }
 
+    fn instructions_between_checks(&self) -> c_int {
+        if self.is_drawing.get() {
+            (self.slice_instructions / DRAW_CHECKS).max(1)
+        } else {
+            self.slice_instructions
+        }
+    }
+
+    /// Leaves out the time the system gave to other threads.
+    fn has_run_for(&self, limit: Duration) -> bool {
+        let elapsed = self.call_started.get().elapsed();
+
+        elapsed >= limit && held(elapsed, self.cpu_started.get(), thread_cpu_time()) >= limit
+    }
+
     fn slice_spent(&self) -> bool {
-        self.remaining.get() <= self.slices / TASK_RESERVE_DIVISOR
+        if self.is_drawing.get() {
+            return self.remaining.get() > 0 && self.has_run_for(DRAW_SLICE);
+        }
+
+        self.remaining.get() <= self.instructions / TASK_RESERVE_DIVISOR
             || self.call_started.get().elapsed() >= TASK_SLICE
     }
 
     fn spend(&self, lua: &mut Lua) -> Result<Flow, String> {
-        self.remaining.set(self.remaining.get() - 1);
+        self.remaining
+            .set(self.remaining.get() - self.instructions_between_checks());
 
         if let Some(place) = lua.running_place() {
             self.hot_lines.borrow_mut().count(place);
@@ -182,19 +212,36 @@ fn watches_lines() -> bool {
     crate::debugger::active() || crate::instrument::measuring() || crate::live_values::watching()
 }
 
+/// How a call that may be paused went.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Ran {
+    Finished,
+    /// The rest of the call is on top of the stack.
+    Paused,
+    Failed(Vec<u8>),
+}
+
+impl Ran {
+    fn error(self) -> Option<Vec<u8>> {
+        match self {
+            Ran::Failed(message) => Some(message),
+            Ran::Finished | Ran::Paused => None,
+        }
+    }
+}
+
 impl Sandbox {
     pub fn new(memory: usize, budget_slices: c_int, slice_instructions: c_int) -> Sandbox {
         let mut lua = prelude().map_or_else(OwnedLua::new, OwnedLua::sharing);
         lua.limit_memory(memory);
         open_safe_libraries(&mut lua);
         lua.collect_garbage();
-        let budget = Rc::new(Budget::new(budget_slices));
+        let budget = Rc::new(Budget::new(budget_slices, slice_instructions));
 
         Sandbox {
             hook: budget_hook(&lua, budget.clone()),
             lua,
             budget,
-            slice_instructions,
             trace: None,
         }
     }
@@ -213,8 +260,7 @@ impl Sandbox {
 
     /// About how many instructions the last call ran, counted in slices.
     pub fn spent(&self) -> i64 {
-        i64::from(self.budget.slices - self.budget.remaining.get())
-            * i64::from(self.slice_instructions)
+        i64::from(self.budget.instructions - self.budget.remaining.get())
     }
 
     fn failure(&mut self, succeeded: bool) -> Option<Vec<u8>> {
@@ -244,19 +290,60 @@ impl Sandbox {
     }
 
     pub fn call(&mut self, arguments: c_int, results: c_int) -> Option<Vec<u8>> {
-        self.budget.restart();
+        self.budget.remaining.set(self.budget.instructions);
+        self.run(|lua| {
+            if lua.pcall(arguments, results) {
+                Called::Finished
+            } else {
+                Called::Failed
+            }
+        })
+        .error()
+    }
+
+    /// Calls a function while Discord draws, which pauses once it has held up the frame too long.
+    pub fn draw(&mut self, arguments: c_int, results: c_int) -> Ran {
+        self.budget.remaining.set(self.budget.instructions);
+        self.run_drawing(|lua| lua.call_pausable(arguments, results))
+    }
+
+    /// Goes on with a paused call, for as long as `draw` lets one run. `remaining` is what the
+    /// call had left of its budget.
+    pub fn resume(&mut self, results: c_int, remaining: c_int) -> Ran {
+        self.budget.remaining.set(remaining);
+        self.run_drawing(|lua| lua.resume_paused(results))
+    }
+
+    /// What the last call left of its budget.
+    pub fn remaining(&self) -> c_int {
+        self.budget.remaining.get()
+    }
+
+    fn run_drawing(&mut self, work: impl FnOnce(&mut Lua) -> Called) -> Ran {
+        self.budget.is_drawing.set(true);
+        self.budget.cpu_started.set(thread_cpu_time());
+        let ran = self.run(work);
+        self.budget.is_drawing.set(false);
+
+        ran
+    }
+
+    fn run(&mut self, work: impl FnOnce(&mut Lua) -> Called) -> Ran {
+        self.budget.start();
         self.trace = None;
 
         let mask = HookMask {
-            count: self.slice_instructions.unsigned_abs(),
+            count: self.budget.instructions_between_checks().unsigned_abs(),
             lines: watches_lines(),
         };
         self.lua.set_hook(&self.hook, mask);
-        let succeeded = self.lua.pcall(arguments, results);
+        let called = work(&mut self.lua);
         self.lua.clear_hook();
 
-        if succeeded {
-            return None;
+        match called {
+            Called::Finished => return Ran::Finished,
+            Called::Paused => return Ran::Paused,
+            Called::Failed => {}
         }
 
         let trace = self.lua.take_trace();
@@ -265,7 +352,7 @@ impl Sandbox {
         let ran_out = message.ends_with(BUDGET_MESSAGE.as_bytes());
         self.trace = trace.map(|trace| describe(&trace, ran_out.then_some(&*hot_lines)));
 
-        Some(message)
+        Ran::Failed(message)
     }
 
     /// Where the last call failed and with what variables, without their values.

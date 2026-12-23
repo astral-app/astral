@@ -22,6 +22,7 @@ mod objects;
 mod owned;
 mod ui;
 
+pub(crate) use calls::Called;
 pub use frames::{CallFrame, Hook};
 pub use owned::OwnedLua;
 

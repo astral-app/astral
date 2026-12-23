@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use jni::JNIEnv;
+use jni::Env;
 use jni::errors::{Error, Result};
 use jni::objects::{JClass, JObject, JValue};
 use jni::sys::{jint, jlong};
@@ -41,34 +41,38 @@ pub fn release(handle: jlong) {
 }
 
 pub fn proxy<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     interface: &JClass,
     callback: Arc<Callback>,
 ) -> Result<JObject<'local>> {
-    let handler_class = JClass::from(env.new_local_ref(context()?.handler.as_obj())?);
+    let handler_class = super::typed::<JClass>(env.new_local_ref(context()?.handler.as_obj())?);
     let handle = register(callback);
-    let handler = env.new_object(&handler_class, "(J)V", &[JValue::Long(handle)])?;
+    let handler = env.new_object(
+        &handler_class,
+        jni::jni_sig!("(J)V"),
+        &[JValue::Long(handle)],
+    )?;
     let loader = env
         .call_method(
             interface,
-            "getClassLoader",
-            "()Ljava/lang/ClassLoader;",
+            jni::jni_str!("getClassLoader"),
+            jni::jni_sig!("()Ljava/lang/ClassLoader;"),
             &[],
         )?
         .l()?;
     let interfaces = class_array(env, &[interface])?;
 
     env.call_static_method(
-        "java/lang/reflect/Proxy",
-        "newProxyInstance",
-        "(Ljava/lang/ClassLoader;[Ljava/lang/Class;Ljava/lang/reflect/InvocationHandler;)Ljava/lang/Object;",
+        jni::jni_str!("java/lang/reflect/Proxy"),
+        jni::jni_str!("newProxyInstance"),
+        jni::jni_sig!("(Ljava/lang/ClassLoader;[Ljava/lang/Class;Ljava/lang/reflect/InvocationHandler;)Ljava/lang/Object;"),
         &[JValue::Object(&loader), JValue::Object(&interfaces), JValue::Object(&handler)],
     )?
     .l()
 }
 
 fn object_method<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     handle: jlong,
     invocation: &Invocation<'local>,
 ) -> Result<Option<JObject<'local>>> {
@@ -87,14 +91,17 @@ fn object_method<'local>(
     }))
 }
 
-fn throw_failure(env: &mut JNIEnv, error: &Error) {
-    if !matches!(error, Error::JavaException) || !env.exception_check().unwrap_or(false) {
-        let _ = env.throw_new("java/lang/RuntimeException", format!("astral: {error}"));
+fn throw_failure(env: &mut Env, error: &Error) {
+    if !matches!(error, Error::JavaException) || !env.exception_check() {
+        let _ = env.throw_new(
+            jni::jni_str!("java/lang/RuntimeException"),
+            super::name(format!("astral: {error}")),
+        );
     }
 }
 
 pub fn invoke<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     handle: jlong,
     invocation: &Invocation<'local>,
 ) -> JObject<'local> {
@@ -113,46 +120,61 @@ pub fn invoke<'local>(
     })
 }
 
-pub fn this_object<'local>(env: &mut JNIEnv<'local>, chain: &JObject) -> Result<JObject<'local>> {
-    env.call_method(chain, "getThisObject", "()Ljava/lang/Object;", &[])?
-        .l()
+pub fn this_object<'local>(env: &mut Env<'local>, chain: &JObject) -> Result<JObject<'local>> {
+    env.call_method(
+        chain,
+        jni::jni_str!("getThisObject"),
+        jni::jni_sig!("()Ljava/lang/Object;"),
+        &[],
+    )?
+    .l()
 }
 
 pub fn argument<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     chain: &JObject,
     index: jint,
 ) -> Result<JObject<'local>> {
     env.call_method(
         chain,
-        "getArg",
-        "(I)Ljava/lang/Object;",
+        jni::jni_str!("getArg"),
+        jni::jni_sig!("(I)Ljava/lang/Object;"),
         &[JValue::Int(index)],
     )?
     .l()
 }
 
-pub fn proceed<'local>(env: &mut JNIEnv<'local>, chain: &JObject) -> Result<JObject<'local>> {
-    env.call_method(chain, "proceed", "()Ljava/lang/Object;", &[])?
-        .l()
+pub fn proceed<'local>(env: &mut Env<'local>, chain: &JObject) -> Result<JObject<'local>> {
+    env.call_method(
+        chain,
+        jni::jni_str!("proceed"),
+        jni::jni_sig!("()Ljava/lang/Object;"),
+        &[],
+    )?
+    .l()
 }
 
-pub fn module_class<'local>(env: &mut JNIEnv<'local>, name: &str) -> Result<JClass<'local>> {
+pub fn module_class<'local>(env: &mut Env<'local>, name: &str) -> Result<JClass<'local>> {
     let handler = env.new_local_ref(context()?.handler.as_obj())?;
     let loader = env
-        .call_method(&handler, "getClassLoader", "()Ljava/lang/ClassLoader;", &[])?
+        .call_method(
+            &handler,
+            jni::jni_str!("getClassLoader"),
+            jni::jni_sig!("()Ljava/lang/ClassLoader;"),
+            &[],
+        )?
         .l()?;
 
     class_in(env, &loader, name, true)
 }
 
 pub fn shim<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     class_name: &str,
     callback: Arc<Callback>,
 ) -> Result<JObject<'local>> {
     let class = module_class(env, class_name)?;
     let handle = register(callback);
 
-    env.new_object(&class, "(J)V", &[JValue::Long(handle)])
+    env.new_object(&class, jni::jni_sig!("(J)V"), &[JValue::Long(handle)])
 }

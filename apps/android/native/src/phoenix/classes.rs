@@ -1,9 +1,10 @@
 use std::path::Path;
 use std::sync::OnceLock;
 
-use jni::JNIEnv;
+use crate::runtime::java::GlobalRef;
+use jni::Env;
 use jni::errors::{Error, Result};
-use jni::objects::{GlobalRef, JClass, JObject};
+use jni::objects::{JClass, JObject};
 use serde_json::{Value, json};
 
 use crate::runtime::bridge::log;
@@ -92,8 +93,10 @@ pub fn obfuscated_names() -> impl Iterator<Item = String> {
     letters().map(String::from).chain(numbered).chain(paired)
 }
 
-pub fn local<'local>(env: &mut JNIEnv<'local>, class: &GlobalRef) -> Result<JClass<'local>> {
-    Ok(JClass::from(env.new_local_ref(class.as_obj())?))
+pub fn local<'local>(env: &mut Env<'local>, class: &GlobalRef) -> Result<JClass<'local>> {
+    Ok(crate::runtime::java::typed::<JClass>(
+        env.new_local_ref(class.as_obj())?,
+    ))
 }
 
 fn apk_key(apk: &Path) -> Option<String> {
@@ -135,10 +138,10 @@ fn anchored(source_dir: &str, data_dir: &str) -> Value {
 }
 
 fn first_anchored<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     found: &Value,
     anchor: &str,
-    accept: fn(&mut JNIEnv, &JClass) -> Result<bool>,
+    accept: fn(&mut Env, &JClass) -> Result<bool>,
 ) -> Result<Option<JClass<'local>>> {
     let Some(names) = found.get(anchor).and_then(Value::as_array) else {
         return Ok(None);
@@ -157,15 +160,15 @@ fn first_anchored<'local>(
     Ok(None)
 }
 
-fn any_class(_: &mut JNIEnv, _: &JClass) -> Result<bool> {
+fn any_class(_: &mut Env, _: &JClass) -> Result<bool> {
     Ok(true)
 }
 
-fn enum_class(env: &mut JNIEnv, class: &JClass) -> Result<bool> {
+fn enum_class(env: &mut Env, class: &JClass) -> Result<bool> {
     reflection::is_enum(env, class)
 }
 
-fn builder_of<'local>(env: &mut JNIEnv<'local>, client: &JClass) -> Result<Option<JClass<'local>>> {
+fn builder_of<'local>(env: &mut Env<'local>, client: &JClass) -> Result<Option<JClass<'local>>> {
     for constructor in reflection::declared_constructors(env, client)? {
         let mut parameters = reflection::parameter_types(env, &constructor)?;
 
@@ -186,7 +189,7 @@ fn builder_of<'local>(env: &mut JNIEnv<'local>, client: &JClass) -> Result<Optio
 }
 
 fn interceptor_of<'local>(
-    env: &mut JNIEnv<'local>,
+    env: &mut Env<'local>,
     builder: &JClass,
 ) -> Result<Option<JClass<'local>>> {
     for method in reflection::declared_methods(env, builder)? {
@@ -211,8 +214,8 @@ fn interceptor_of<'local>(
     Ok(None)
 }
 
-fn plain_type(env: &mut JNIEnv, kind: &JClass, owner: &JClass) -> Result<bool> {
-    let iterable = env.find_class("java/lang/Iterable")?;
+fn plain_type(env: &mut Env, kind: &JClass, owner: &JClass) -> Result<bool> {
+    let iterable = env.find_class(jni::jni_str!("java/lang/Iterable"))?;
     Ok(reflection::same_package(env, kind, owner)?
         && !reflection::is_interface(env, kind)?
         && !reflection::is_abstract(env, kind)?
@@ -220,7 +223,7 @@ fn plain_type(env: &mut JNIEnv, kind: &JClass, owner: &JClass) -> Result<bool> {
         && !reflection::is_enum(env, kind)?)
 }
 
-fn url_of<'local>(env: &mut JNIEnv<'local>, request: &JClass) -> Result<Option<JClass<'local>>> {
+fn url_of<'local>(env: &mut Env<'local>, request: &JClass) -> Result<Option<JClass<'local>>> {
     for field in reflection::declared_fields(env, request)? {
         if reflection::is_static(env, &field)? {
             continue;
@@ -236,7 +239,7 @@ fn url_of<'local>(env: &mut JNIEnv<'local>, request: &JClass) -> Result<Option<J
     Ok(None)
 }
 
-fn named(env: &mut JNIEnv, class: &JClass) -> Result<String> {
+fn named(env: &mut Env, class: &JClass) -> Result<String> {
     reflection::class_name(env, class)
 }
 
@@ -246,7 +249,7 @@ struct OkioNames {
     okio: String,
 }
 
-fn body_source_of(env: &mut JNIEnv, class: &JClass) -> Result<Option<String>> {
+fn body_source_of(env: &mut Env, class: &JClass) -> Result<Option<String>> {
     if reflection::is_interface(env, class)? {
         return Ok(None);
     }
@@ -271,8 +274,8 @@ fn body_source_of(env: &mut JNIEnv, class: &JClass) -> Result<Option<String>> {
     Ok(None)
 }
 
-fn opens_streams(env: &mut JNIEnv, class: &JClass) -> Result<bool> {
-    let stream = env.find_class("java/io/InputStream")?;
+fn opens_streams(env: &mut Env, class: &JClass) -> Result<bool> {
+    let stream = env.find_class(jni::jni_str!("java/io/InputStream"))?;
 
     for method in reflection::public_methods(env, class)? {
         let parameters = reflection::parameter_types(env, &method)?;
@@ -290,9 +293,9 @@ fn opens_streams(env: &mut JNIEnv, class: &JClass) -> Result<bool> {
 }
 
 fn first_in_package(
-    env: &mut JNIEnv,
+    env: &mut Env,
     package: &str,
-    matches: fn(&mut JNIEnv, &JClass) -> Result<Option<String>>,
+    matches: fn(&mut Env, &JClass) -> Result<Option<String>>,
 ) -> Result<Option<(String, String)>> {
     for name in obfuscated_names() {
         let class_name = format!("{package}.{name}");
@@ -311,7 +314,7 @@ fn first_in_package(
     Ok(None)
 }
 
-fn okio_names(env: &mut JNIEnv, client: &str) -> Result<Option<OkioNames>> {
+fn okio_names(env: &mut Env, client: &str) -> Result<Option<OkioNames>> {
     let Some((response_body, okio_source)) =
         first_in_package(env, reflection::package_of(client), body_source_of)?
     else {
@@ -341,7 +344,7 @@ fn cached_okio(cache: &Path, key: &str) -> Option<OkioNames> {
     })
 }
 
-fn resolve_okio(env: &mut JNIEnv, names: &mut Names, source_dir: &str, data_dir: &str) {
+fn resolve_okio(env: &mut Env, names: &mut Names, source_dir: &str, data_dir: &str) {
     let cache = Path::new(data_dir).join(OKIO_CACHE);
     let key = apk_key(Path::new(source_dir)).unwrap_or_default();
     let found = match cached_okio(&cache, &key) {
@@ -381,7 +384,7 @@ fn resolve_okio(env: &mut JNIEnv, names: &mut Names, source_dir: &str, data_dir:
     }
 }
 
-fn refine(env: &mut JNIEnv, names: &mut Names, found: &Value) -> Result<()> {
+fn refine(env: &mut Env, names: &mut Names, found: &Value) -> Result<()> {
     if let Some(client) = first_anchored(env, found, CLIENT_ANCHOR, any_class)? {
         names.client = named(env, &client)?;
 
@@ -417,12 +420,12 @@ fn refine(env: &mut JNIEnv, names: &mut Names, found: &Value) -> Result<()> {
     Ok(())
 }
 
-fn load(env: &mut JNIEnv, name: &str) -> Result<GlobalRef> {
+fn load(env: &mut Env, name: &str) -> Result<GlobalRef> {
     let class = java::discord_class(env, name, false)?.ok_or_else(|| reflection::missing(name))?;
-    env.new_global_ref(JObject::from(class))
+    java::keep(env, JObject::from(class))
 }
 
-fn loaded(env: &mut JNIEnv, names: &Names) -> Result<Classes> {
+fn loaded(env: &mut Env, names: &Names) -> Result<Classes> {
     Ok(Classes {
         client: load(env, &names.client)?,
         builder: load(env, &names.builder)?,
@@ -439,7 +442,7 @@ fn loaded(env: &mut JNIEnv, names: &Names) -> Result<Classes> {
     })
 }
 
-pub fn resolve(env: &mut JNIEnv, source_dir: &str, data_dir: &str) -> Result<()> {
+pub fn resolve(env: &mut Env, source_dir: &str, data_dir: &str) -> Result<()> {
     let mut names = Names::default();
     let found = anchored(source_dir, data_dir);
     let refined = refine(env, &mut names, &found);
@@ -464,13 +467,13 @@ pub fn resolve(env: &mut JNIEnv, source_dir: &str, data_dir: &str) -> Result<()>
     Ok(())
 }
 
-fn returns_from(env: &mut JNIEnv, method: &JObject, owner: &JClass) -> Result<bool> {
+fn returns_from(env: &mut Env, method: &JObject, owner: &JClass) -> Result<bool> {
     let returned = reflection::return_type(env, method)?;
 
     reflection::same_package(env, &returned, owner)
 }
 
-fn returns_nothing(env: &mut JNIEnv, returned: &JClass) -> Result<bool> {
+fn returns_nothing(env: &mut Env, returned: &JClass) -> Result<bool> {
     let void = reflection::primitive(env, "java/lang/Void")?;
 
     reflection::same(env, returned, &void)
