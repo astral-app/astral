@@ -6,7 +6,7 @@ use serde::Deserialize;
 use super::sdk::Sdk;
 
 const CATALOG: &str = include_str!("../../../../packages/sdk/flow.toml");
-const LIBRARY: &str = include_str!("../../../../packages/sdk/library/astral.lua");
+pub(crate) const LIBRARY: &str = include_str!("../../../../packages/sdk/library/astral.lua");
 
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct StepWords {

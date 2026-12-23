@@ -40,6 +40,8 @@ Inside the repository the same commands are `cargo astral ...`.
 - reports Pluto syntax errors from Pluto's own parser
 - flags `astral.*` calls the API lacks, and `function` where Pluto wants `fn`
 - completes the API with signatures and docs, and shows them on hover
+- shows what a function can do when you hover its name: network, storage, message text, sending, redraws and other permissions, now or later, with the call that does it, and which calls it can't follow
+- flags slow calls (storage, files, JSON, requests) below functions that run on every redraw, also through helpers and modules; ones that a check may skip are only information
 - formats documents the way `astral format` does
 - goes to definitions and finds references across the plugin's modules (`require("lib.x")` fields), the SDK stubs, `settings.toml` keys and `i18n` text keys
 - renames locals, module fields, setting keys and text keys in every file that uses them
