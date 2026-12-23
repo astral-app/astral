@@ -9,7 +9,7 @@ const MAXIMUM_AHEAD: u32 = 50;
 const RATE_WEIGHT: f32 = 0.5;
 const MAXIMUM_PENDING: usize = 256;
 
-pub type MessagesAhead = unsafe extern "C" fn(channel: u64, anchor: u64, older: bool, count: u32);
+pub type MessagesAhead = unsafe fn(channel: u64, anchor: u64, older: bool, count: u32);
 
 static MESSAGES_AHEAD: Callback = Callback::new();
 static FLOW: Mutex<Flow> = Mutex::new(Flow::new());
@@ -143,8 +143,7 @@ impl Default for Flow {
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_set_messages_ahead(callback: Option<MessagesAhead>) {
+pub fn astral_wire_set_messages_ahead(callback: Option<MessagesAhead>) {
     MESSAGES_AHEAD.set(callback);
 }
 

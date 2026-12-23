@@ -1,4 +1,4 @@
-use core::ffi::{c_char, c_int, c_void};
+use core::ffi::{c_char, c_void};
 use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io::Read;
@@ -6,7 +6,7 @@ use std::path::Path;
 
 use ed25519_dalek::{Signature, VerifyingKey};
 
-use crate::support::bridge::{AstralRustString, bytes, path};
+use crate::support::bridge::{AstralRustString, path};
 use crate::support::files::resolve_inside;
 
 const SHA256_HEX_LENGTH: usize = 64;
@@ -18,7 +18,7 @@ const MAX_FILES: usize = 16_384;
 const MAX_ENTRIES: usize = 2048;
 const MESSAGE_HEADER: &str = "astral-plugin-v2\n";
 
-pub type Digest = unsafe extern "C" fn(*mut c_void, *const c_char, usize, *mut AstralRustString);
+pub type Digest = unsafe fn(*mut c_void, *const c_char, usize, *mut AstralRustString);
 
 fn read_regular(file: &Path, maximum: usize) -> Option<Vec<u8>> {
     let mut handle = crate::support::os::without_following(OpenOptions::new().read(true))
@@ -178,27 +178,6 @@ pub fn signed_files(public_key: &[u8], document: &[u8]) -> Option<BTreeMap<Strin
     verify(public_key, message.as_bytes(), signature.as_bytes()).then_some(files)
 }
 
-fn digest_of(digest: Digest, context: *mut c_void, contents: &[u8]) -> Vec<u8> {
-    let mut result = AstralRustString {
-        bytes: core::ptr::null_mut(),
-        length: 0,
-    };
-
-    unsafe {
-        digest(
-            context,
-            contents.as_ptr().cast(),
-            contents.len(),
-            &mut result,
-        )
-    };
-
-    let value = bytes(result.bytes.cast(), result.length).to_vec();
-    unsafe { crate::support::bridge::astral_rust_string_free(result) };
-
-    value
-}
-
 fn unsigned_code(root: &Path, files: &BTreeMap<String, String>) -> Option<bool> {
     let mut pending = vec![root.to_path_buf()];
     let mut entries = 0;
@@ -290,69 +269,4 @@ pub fn verify_directory(
     }
 
     unsigned_code(path(directory.as_ptr().cast(), directory.len()), &files) == Some(false)
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_signatures_verify(
-    key: *const c_char,
-    key_length: usize,
-    message: *const c_char,
-    message_length: usize,
-    signature: *const c_char,
-    signature_length: usize,
-) -> c_int {
-    c_int::from(verify(
-        bytes(key, key_length),
-        bytes(message, message_length),
-        bytes(signature, signature_length),
-    ))
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_signatures_files(
-    key: *const c_char,
-    key_length: usize,
-    document: *const c_char,
-    document_length: usize,
-    into: *mut AstralRustString,
-) -> c_int {
-    let Some(files) = signed_files(bytes(key, key_length), bytes(document, document_length)) else {
-        return 0;
-    };
-
-    let flat: Vec<Vec<u8>> = files
-        .into_iter()
-        .flat_map(|(relative, digest)| [relative.into_bytes(), digest.into_bytes()])
-        .collect();
-
-    if let Some(into) = unsafe { into.as_mut() } {
-        *into = AstralRustString::list(&flat);
-    }
-
-    1
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_signatures_directory(
-    key: *const c_char,
-    key_length: usize,
-    directory: *const c_char,
-    directory_length: usize,
-    main: *const c_char,
-    main_length: usize,
-    digest: Option<Digest>,
-    context: *mut c_void,
-) -> c_int {
-    let Some(digest) = digest else { return 0 };
-
-    let Ok(main) = std::str::from_utf8(bytes(main, main_length)) else {
-        return 0;
-    };
-
-    c_int::from(verify_directory(
-        bytes(key, key_length),
-        bytes(directory, directory_length),
-        main,
-        |contents| digest_of(digest, context, contents),
-    ))
 }

@@ -48,8 +48,7 @@ fn observe(images: &mut HashMap<i32, Vec<u8>>, bytes: &[u8], span: &Span) {
     images.insert(span.id, name.to_vec());
 }
 
-#[unsafe(export_name = "wireTrackImages")]
-pub unsafe extern "C" fn wire_track_images(bytes: *const u8, pointer: *const Span, count: usize) {
+pub unsafe fn wire_track_images(bytes: *const u8, pointer: *const Span, count: usize) {
     let Ok(mut images) = IMAGES.lock() else {
         return;
     };
@@ -83,11 +82,7 @@ pub unsafe extern "C" fn wire_track_images(bytes: *const u8, pointer: *const Spa
     }
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_refresh_images(
-    buffer: *mut AstralWireBuffer,
-    generation: u32,
-) -> c_int {
+pub unsafe fn astral_wire_refresh_images(buffer: *mut AstralWireBuffer, generation: u32) -> c_int {
     let Some(buffer) = (unsafe { buffer.as_mut() }) else {
         return 0;
     };

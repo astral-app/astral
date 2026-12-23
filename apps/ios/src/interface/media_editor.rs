@@ -172,8 +172,7 @@ fn present(file: Option<PathBuf>, completion: Completion) {
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralEditMedia(url: &NSURL, completion: &DynBlock<dyn Fn(Bool)>) {
+pub fn astral_edit_media(url: &NSURL, completion: &DynBlock<dyn Fn(Bool)>) {
     let completion = Sendable(completion.copy());
     let handler = RcBlock::new(
         move |downloaded: *mut NSURL, response: *mut AnyObject, error: *mut AnyObject| {

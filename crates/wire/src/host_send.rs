@@ -8,8 +8,8 @@ use super::tag::Tag;
 
 const CALL_KIND: u8 = 1;
 
-pub type Invoker = unsafe extern "C" fn(*const u8, usize) -> c_int;
-pub type AnsweringInvoker = unsafe extern "C" fn(*const u8, usize, u64) -> c_int;
+pub type Invoker = unsafe fn(*const u8, usize) -> c_int;
+pub type AnsweringInvoker = unsafe fn(*const u8, usize, u64) -> c_int;
 pub type Answered = Box<dyn FnOnce(serde_json::Value) + Send>;
 
 const MAX_PENDING_ANSWERS: usize = 256;
@@ -31,8 +31,7 @@ pub enum HostValue {
     Fields(Vec<(u16, HostValue)>),
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_host_calls_set_invoker(invoker: Option<Invoker>) {
+pub fn astral_host_calls_set_invoker(invoker: Option<Invoker>) {
     INVOKER.set(invoker);
 
     if invoker.is_some() {
@@ -44,8 +43,7 @@ fn invoker() -> Option<Invoker> {
     INVOKER.get::<Invoker>()
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_host_calls_set_answering_invoker(invoker: Option<AnsweringInvoker>) {
+pub fn astral_host_calls_set_answering_invoker(invoker: Option<AnsweringInvoker>) {
     ANSWERING_INVOKER.set(invoker);
 }
 
@@ -67,8 +65,7 @@ fn pending_answers() -> std::sync::MutexGuard<'static, BTreeMap<u64, Answered>> 
         .unwrap_or_else(PoisonError::into_inner)
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_host_call_answered(token: u64, bytes: *const u8, length: usize) {
+pub unsafe fn astral_host_call_answered(token: u64, bytes: *const u8, length: usize) {
     let Some(answered) = pending_answers().remove(&token) else {
         return;
     };

@@ -35,10 +35,9 @@ unsafe extern "C" {
     fn free(pointer: *mut c_void);
 }
 
-type Stage = unsafe extern "C" fn(*const u8, *const Span, usize, *mut Out, *mut c_int, usize);
+type Stage = unsafe fn(*const u8, *const Span, usize, *mut Out, *mut c_int, usize);
 
-type Expansion =
-    unsafe extern "C" fn(*const u8, usize, *mut Span, *mut usize, *mut usize) -> *mut u8;
+type Expansion = unsafe fn(*const u8, usize, *mut Span, *mut usize, *mut usize) -> *mut u8;
 
 const STAGES: [Stage; 16] = [
     wire_decorate,
@@ -65,18 +64,15 @@ static REWRITE_FAILURES: AtomicU32 = AtomicU32::new(0);
 static REWRITE_SPANS: Mutex<Vec<Span>> = Mutex::new(Vec::new());
 static THEME_SPANS: Mutex<Vec<Span>> = Mutex::new(Vec::new());
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_rewrite_failures() -> c_uint {
+pub fn astral_wire_rewrite_failures() -> c_uint {
     REWRITE_FAILURES.load(Ordering::Relaxed)
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_unsupported_version() -> c_int {
+pub fn astral_wire_unsupported_version() -> c_int {
     UNSUPPORTED_VERSION.load(Ordering::Relaxed)
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_unsupported_op() -> c_int {
+pub fn astral_wire_unsupported_op() -> c_int {
     UNSUPPORTED_OP.load(Ordering::Relaxed)
 }
 
@@ -277,8 +273,7 @@ fn notify_next_batch() {
     }
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_settings_rewrite(
+pub unsafe fn astral_settings_rewrite(
     bytes: *const u8,
     length: usize,
     buffer: *mut AstralWireBuffer,
@@ -320,8 +315,7 @@ pub fn rewritten(original: &[u8]) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_buffer_free(buffer: *mut AstralWireBuffer) {
+pub unsafe fn astral_wire_buffer_free(buffer: *mut AstralWireBuffer) {
     let Some(buffer) = (unsafe { buffer.as_mut() }) else {
         return;
     };
@@ -377,8 +371,7 @@ fn theme_page(buffer: &mut AstralWireBuffer, spans: &mut [Span]) -> c_int {
     1
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_theme_page(buffer: *mut AstralWireBuffer) -> c_int {
+pub unsafe fn astral_wire_theme_page(buffer: *mut AstralWireBuffer) -> c_int {
     let Some(buffer) = (unsafe { buffer.as_mut() }) else {
         return 0;
     };

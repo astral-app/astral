@@ -1,11 +1,10 @@
-use core::ffi::{c_char, c_int};
+use core::ffi::c_int;
 
 use astral_pluto_capi::marks::{self, Marks};
 use serde_json::{Map, Number, Value};
 
 use crate::api::{self as lua, LuaState};
 use crate::handle::Lua;
-use crate::support::bridge::{AstralRustString, bytes};
 
 pub const MAXIMUM_TABLE_DEPTH: i32 = 32;
 const SLOTS_PER_LEVEL: c_int = 6;
@@ -254,35 +253,4 @@ pub unsafe fn push_json_protected(state: *mut LuaState, value: &Value, depth: i3
     lua.pop(1);
 
     false
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_lua_to_json(
-    state: *mut LuaState,
-    index: c_int,
-    depth: c_int,
-) -> AstralRustString {
-    match unsafe { to_json(state, index, depth) } {
-        Some(value) => AstralRustString::new(value.to_string().into_bytes()),
-        None => AstralRustString {
-            bytes: core::ptr::null_mut(),
-            length: 0,
-        },
-    }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_lua_push_json(
-    state: *mut LuaState,
-    json: *const c_char,
-    length: usize,
-    depth: c_int,
-) {
-    let value: Value = serde_json::from_slice(bytes(json, length)).unwrap_or(Value::Null);
-    unsafe { push_json(state, &value, depth) };
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_lua_push_array_metatable(state: *mut LuaState) {
-    unsafe { push_array_metatable(state) };
 }

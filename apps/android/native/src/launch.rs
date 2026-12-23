@@ -233,7 +233,7 @@ fn attach_bridge(env: &JNIEnv) {
     app::set_bridge(bridge);
 }
 
-unsafe extern "C" fn invoke_host(frame: *const u8, length: usize) -> core::ffi::c_int {
+unsafe fn invoke_host(frame: *const u8, length: usize) -> core::ffi::c_int {
     let Some(bridge) = HOST_BRIDGE.get() else {
         return 0;
     };
@@ -246,11 +246,7 @@ unsafe extern "C" fn invoke_host(frame: *const u8, length: usize) -> core::ffi::
     core::ffi::c_int::from(bridge.invoke_host(frame))
 }
 
-unsafe extern "C" fn invoke_host_answered(
-    frame: *const u8,
-    length: usize,
-    token: u64,
-) -> core::ffi::c_int {
+unsafe fn invoke_host_answered(frame: *const u8, length: usize, token: u64) -> core::ffi::c_int {
     let Some(bridge) = HOST_BRIDGE.get() else {
         return 0;
     };

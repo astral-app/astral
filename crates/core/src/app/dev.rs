@@ -386,7 +386,7 @@ fn dispatch(current: &App, method: Method, arguments: &Value, callback: AstralCa
     }
 }
 
-unsafe extern "C" fn dev_host_call(
+unsafe fn dev_host_call(
     method: *const c_char,
     method_length: usize,
     arguments: *const c_char,

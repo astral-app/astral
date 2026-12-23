@@ -1,4 +1,3 @@
-use core::ffi::c_char;
 use std::collections::{BTreeMap, VecDeque};
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
@@ -11,7 +10,6 @@ use serde_json::{Value, json};
 
 use crate::settings::pages::HostCall;
 use crate::settings::store::{AstralSettingsHandle, store};
-use crate::support::bridge::{AstralRustString, text};
 use crate::support::host_callback::AstralCallback;
 
 const PAIRING_CODE_LENGTH: usize = 8;
@@ -736,33 +734,6 @@ pub fn start(
             let _ = std::thread::Builder::new().spawn(listen_loop);
         }
     });
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_dev_start(
-    host: Option<HostCall>,
-    settings: *const AstralSettingsHandle,
-    version: *const c_char,
-    version_length: usize,
-    state_directory: *const c_char,
-    state_directory_length: usize,
-) {
-    start(
-        host,
-        settings,
-        text(version, version_length),
-        text(state_directory, state_directory_length),
-    );
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_dev_append_log(line: *const c_char, length: usize) {
-    append_log(&text(line, length));
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_dev_pairing_code() -> AstralRustString {
-    AstralRustString::new(pairing_code().into_bytes())
 }
 
 pub fn log_lines() -> Vec<String> {

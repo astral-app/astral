@@ -3,15 +3,9 @@ use std::sync::RwLock;
 
 use serde_json::Value;
 
-use astral_base::bridge::{AstralRustString, bytes};
-
 const MAX_FRAMES: usize = 60;
 
-pub const CRASH: c_int = 0;
-pub const HANG: c_int = 1;
-pub const DISK_WRITE: c_int = 2;
-
-pub type ImageCheck = unsafe extern "C" fn(*const c_char, usize) -> c_int;
+pub type ImageCheck = unsafe fn(*const c_char, usize) -> c_int;
 
 static IMAGE_CHECK: RwLock<Option<ImageCheck>> = RwLock::new(None);
 static APP_IMAGES: RwLock<Option<AppImages>> = RwLock::new(None);
@@ -200,36 +194,4 @@ pub fn disk_write_stack(disk_write: &Value) -> Option<String> {
         "Disk writes {}\n{frames}",
         text_member(&metadata(disk_write), "writesCaused")
     ))
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_metrickit_set_image_check(check: Option<ImageCheck>) {
-    *IMAGE_CHECK
-        .write()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = check;
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_metrickit_stack(
-    kind: c_int,
-    json: *const c_char,
-    length: usize,
-) -> AstralRustString {
-    let none = AstralRustString {
-        bytes: core::ptr::null_mut(),
-        length: 0,
-    };
-
-    let Ok(diagnostic) = serde_json::from_slice::<Value>(bytes(json, length)) else {
-        return none;
-    };
-
-    let stack = match kind {
-        CRASH => crash_stack(&diagnostic),
-        HANG => hang_stack(&diagnostic),
-        DISK_WRITE => disk_write_stack(&diagnostic),
-        _ => None,
-    };
-
-    stack.map_or(none, |text| AstralRustString::new(text.into_bytes()))
 }

@@ -13,8 +13,7 @@ use super::gateway_frames::{current_task, queue_injected, web_socket_message};
 use super::request_fields::{retained, string_of};
 use super::{GOING_AWAY, INVALID_SESSION, NEW_SESSION_LOG, gateway};
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralDispatchLocalGatewayEvent(message: &NSString) -> Bool {
+pub fn astral_dispatch_local_gateway_event(message: &NSString) -> Bool {
     let message = message.to_string();
     let readable =
         gateway(|gateway| gateway.task.as_ref().and_then(Weak::load).is_some() && gateway.readable);
@@ -28,8 +27,7 @@ pub extern "C" fn AstralDispatchLocalGatewayEvent(message: &NSString) -> Bool {
     Bool::YES
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralSendGatewayFrame(message: &NSString) -> Bool {
+pub fn astral_send_gateway_frame(message: &NSString) -> Bool {
     let Some(task) = current_task().filter(|_| message.length() > 0) else {
         return Bool::NO;
     };
@@ -53,8 +51,7 @@ pub extern "C" fn AstralSendGatewayFrame(message: &NSString) -> Bool {
     Bool::YES
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralInjectGatewayMessage(message: &NSString) -> Bool {
+pub fn astral_inject_gateway_message(message: &NSString) -> Bool {
     if !app::staff_dev_tools_enabled() || message.length() == 0 {
         return Bool::NO;
     }
@@ -64,8 +61,7 @@ pub extern "C" fn AstralInjectGatewayMessage(message: &NSString) -> Bool {
     Bool::YES
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralRestartGatewaySession() {
+pub fn astral_restart_gateway_session() {
     let Some(task) = current_task() else {
         return;
     };

@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use super::cursor::Cursor;
-use super::format::{Span, batch_of, property_cursor, spans_of, type_is};
+use super::format::{Span, batch_of, property_cursor, spans_of};
 use super::out::{AstralWireBuffer, Out};
 use super::patch::read_identifier;
 use super::properties;
@@ -339,8 +339,7 @@ fn observe_app_gradient(backdrop: &mut Backdrop, bytes: *const u8, spans: &[Span
     }
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_app_gradient(
+pub unsafe fn astral_wire_app_gradient(
     colors: *mut u32,
     capacity: usize,
     angle: *mut f64,
@@ -373,8 +372,7 @@ pub unsafe extern "C" fn astral_wire_app_gradient(
     count
 }
 
-#[unsafe(export_name = "wireObserveAppGradient")]
-pub unsafe extern "C" fn wire_observe_app_gradient(
+pub unsafe fn wire_observe_app_gradient(
     bytes: *const u8,
     pointer: *const Span,
     count: usize,
@@ -425,8 +423,7 @@ pub fn set_background(source: &[u8], opacity: f64, animated: bool) {
     }
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_refresh_backdrop(buffer: *mut AstralWireBuffer) -> c_int {
+pub unsafe fn astral_wire_refresh_backdrop(buffer: *mut AstralWireBuffer) -> c_int {
     let Some(buffer) = (unsafe { buffer.as_mut() }) else {
         return 0;
     };

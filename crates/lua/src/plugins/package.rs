@@ -1,12 +1,10 @@
-use core::ffi::{c_char, c_int};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use serde_json::{Value, json};
+use serde_json::Value;
 
-use crate::support::bridge::{AstralRustString, bytes};
 pub use crate::support::locale::{best_locale, fill_placeholders};
 use crate::support::pseudo_locale::{PSEUDO_LOCALE, pseudo_localize};
 
@@ -21,10 +19,6 @@ pub struct ApiVersion {
 }
 
 impl ApiVersion {
-    pub const fn next_patch(self) -> Self {
-        Self::new(self.major, self.minor, self.patch.saturating_add(1))
-    }
-
     pub const fn next_feature(self) -> Self {
         Self::new(self.major, self.minor.saturating_add(1), 0)
     }
@@ -629,142 +623,6 @@ pub fn storage_limit_of(manifest: &toml::Table) -> Option<usize> {
         .ok()
         .filter(|kilobytes| *kilobytes > 0)
         .map(|kilobytes| kilobytes << 10)
-}
-
-fn header(package: &Package) -> Value {
-    json!({
-        "identifier": package.identifier,
-        "name": package.name,
-        "version": package.version,
-        "minApiVersion": package.min_api_version.to_string(),
-        "description": package.description,
-        "icon": package.icon,
-        "iconSvg": package.icon_svg,
-        "main": package.main,
-        "directory": package.directory,
-        "authors": package.authors,
-        "permissions": package.permissions,
-        "networkHosts": package.network_hosts,
-        "storageKb": package.storage_limit.map(|limit| limit >> 10),
-        "locale": package.locale,
-        "strings": package.strings,
-        "fallbackStrings": package.fallback_strings,
-    })
-}
-
-fn list_of(data: *const c_char, length: usize) -> Vec<String> {
-    bytes(data, length)
-        .split(|byte| *byte == 0)
-        .filter(|entry| !entry.is_empty())
-        .map(|entry| String::from_utf8_lossy(entry).into_owned())
-        .collect()
-}
-
-fn none() -> AstralRustString {
-    AstralRustString {
-        bytes: core::ptr::null_mut(),
-        length: 0,
-    }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_plugin_package_load(
-    directory: *const c_char,
-    directory_length: usize,
-    preferred: *const c_char,
-    preferred_length: usize,
-    source_limit: usize,
-    modules_limit: usize,
-) -> AstralRustString {
-    let directory = String::from_utf8_lossy(bytes(directory, directory_length)).into_owned();
-
-    let limits = Limits {
-        source: source_limit,
-        modules: modules_limit,
-        ..Limits::default()
-    };
-
-    let Some(package) = load(&directory, &list_of(preferred, preferred_length), limits) else {
-        return none();
-    };
-
-    let mut frames = vec![
-        header(&package).to_string().into_bytes(),
-        package.source.clone(),
-        package.main_bytecode.clone(),
-    ];
-
-    for (name, module) in &package.modules {
-        let (source, bytecode) = module.code().unwrap_or_default();
-        frames.push(name.clone().into_bytes());
-        frames.push(source.to_vec());
-        frames.push(bytecode.to_vec());
-    }
-
-    AstralRustString::frames(&frames)
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_lua_best_locale(
-    available: *const c_char,
-    available_length: usize,
-    preferred: *const c_char,
-    preferred_length: usize,
-) -> AstralRustString {
-    best_locale(
-        &list_of(available, available_length),
-        &list_of(preferred, preferred_length),
-    )
-    .map_or_else(none, |locale| AstralRustString::new(locale.into_bytes()))
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_lua_fill_placeholders(
-    text: *const c_char,
-    text_length: usize,
-    values: *const c_char,
-    values_length: usize,
-) -> AstralRustString {
-    let pairs: Vec<String> = list_of_frames(bytes(values, values_length));
-    let values: Vec<(String, String)> = pairs
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|[name, value]| (name.clone(), value.clone()))
-        .collect();
-    let text = String::from_utf8_lossy(bytes(text, text_length));
-
-    AstralRustString::new(fill_placeholders(&text, &values).into_bytes())
-}
-
-fn list_of_frames(data: &[u8]) -> Vec<String> {
-    let mut entries = Vec::new();
-    let mut at = 0;
-
-    while at + 4 <= data.len() {
-        let length =
-            u32::from_le_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]]) as usize;
-        at += 4;
-
-        if length > data.len() - at {
-            break;
-        }
-
-        entries.push(String::from_utf8_lossy(&data[at..at + length]).into_owned());
-        at += length;
-    }
-
-    entries
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_lua_valid_plugin_identifier(
-    identifier: *const c_char,
-    length: usize,
-) -> c_int {
-    c_int::from(valid_plugin_identifier(&String::from_utf8_lossy(bytes(
-        identifier, length,
-    ))))
 }
 
 const MAX_NETWORK_HOSTS: usize = 32;

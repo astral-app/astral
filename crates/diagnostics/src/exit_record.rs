@@ -77,33 +77,10 @@ pub fn take(state: &Path) -> PreviousExit {
     }
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_exit_record_mark_ended(
-    directory: *const c_char,
-    length: usize,
-) -> c_int {
+pub unsafe fn astral_exit_record_mark_ended(directory: *const c_char, length: usize) -> c_int {
     c_int::from(write_atomically(&record(directory, length), b"ended"))
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_exit_record_clear(
-    directory: *const c_char,
-    length: usize,
-) -> c_int {
+pub unsafe fn astral_exit_record_clear(directory: *const c_char, length: usize) -> c_int {
     c_int::from(clear(&record(directory, length)))
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_exit_record_take(
-    directory: *const c_char,
-    length: usize,
-    native_crash: c_int,
-) -> c_int {
-    let previous = take(path(directory, length));
-
-    if native_crash != 0 {
-        EXIT_CRASHED
-    } else {
-        previous.kind
-    }
 }

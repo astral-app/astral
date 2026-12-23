@@ -12,11 +12,7 @@ unsafe extern "C" {
     fn free(pointer: *mut core::ffi::c_void);
 }
 
-unsafe extern "C" fn twemoji(
-    codepoints: *const c_char,
-    url: *mut c_char,
-    capacity: usize,
-) -> c_int {
+unsafe fn twemoji(codepoints: *const c_char, url: *mut c_char, capacity: usize) -> c_int {
     let points = unsafe { core::ffi::CStr::from_ptr(codepoints) }.to_bytes();
     let resolved = format!(
         "https://emoji.example/{}.png\0",

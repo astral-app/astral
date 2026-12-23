@@ -1,7 +1,7 @@
 use core::ffi::{CStr, c_char, c_int};
 use std::ffi::CString;
 
-pub type ImageRewriter = unsafe extern "C" fn(*const c_char, *mut c_char, usize) -> c_int;
+pub type ImageRewriter = unsafe fn(*const c_char, *mut c_char, usize) -> c_int;
 
 const MAX_URI: usize = 1024;
 

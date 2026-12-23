@@ -1,5 +1,5 @@
 use crate::plugins::capability::Capability;
-use core::ffi::{c_char, c_int};
+use core::ffi::c_char;
 use core::sync::atomic::{AtomicBool, Ordering};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
@@ -12,8 +12,8 @@ use crate::render::swatch::{color_text, parse_color, swatch_uri};
 use crate::settings::layout;
 use crate::settings::model::{Card, Chip, Empty, Page, Row, Search, Section, ToolButton, Toolbar};
 use crate::settings::store::{AstralSettingsHandle, store};
-use crate::support::bridge::{AstralRustString, optional, text};
-use crate::support::host_callback::{AstralCallback, Changed, Reply, adopt_changed};
+use crate::support::bridge::AstralRustString;
+use crate::support::host_callback::{AstralCallback, Changed, Reply};
 use crate::support::translations::{tr, tr_with};
 
 const PLUGIN_ROUTE: &str = "plugin:";
@@ -53,7 +53,7 @@ const MAX_SEGMENTS: usize = 4;
 /// An action row drawn red, like Discord's `TableRow` danger variant, for something that cannot be undone.
 pub(super) const ROW_DANGER: i64 = 8;
 
-pub type HostCall = unsafe extern "C" fn(
+pub type HostCall = unsafe fn(
     method: *const c_char,
     method_length: usize,
     arguments: *const c_char,
@@ -3833,84 +3833,4 @@ pub fn configure(host: Option<HostCall>, settings: *const AstralSettingsHandle, 
         settings: settings as usize,
         version,
     };
-}
-
-#[optimize(size)]
-fn json_string(value: &impl serde::Serialize) -> AstralRustString {
-    AstralRustString::new(serde_json::to_vec(value).unwrap_or_default())
-}
-
-#[unsafe(no_mangle)]
-#[optimize(size)]
-pub unsafe extern "C" fn astral_settings_pages_configure(
-    host: Option<HostCall>,
-    settings: *const AstralSettingsHandle,
-    version: *const c_char,
-    version_length: usize,
-) {
-    configure(host, settings, text(version, version_length));
-}
-
-#[unsafe(no_mangle)]
-#[optimize(size)]
-pub extern "C" fn astral_settings_pages_category() -> AstralRustString {
-    json_string(&category())
-}
-
-#[unsafe(no_mangle)]
-#[optimize(size)]
-pub unsafe extern "C" fn astral_settings_pages_model(
-    route: *const c_char,
-    length: usize,
-) -> AstralRustString {
-    json_string(&model(&text(route, length)))
-}
-
-#[unsafe(no_mangle)]
-#[optimize(size)]
-pub unsafe extern "C" fn astral_settings_pages_action(
-    route: *const c_char,
-    route_length: usize,
-    key: *const c_char,
-    key_length: usize,
-    changed: AstralCallback,
-) -> AstralRustString {
-    optional(
-        action(
-            &text(route, route_length),
-            &text(key, key_length),
-            adopt_changed(changed),
-        )
-        .map(String::into_bytes),
-    )
-}
-
-#[unsafe(no_mangle)]
-#[optimize(size)]
-pub unsafe extern "C" fn astral_settings_pages_version_is_newer(
-    candidate: *const c_char,
-    candidate_length: usize,
-    installed: *const c_char,
-    installed_length: usize,
-) -> c_int {
-    c_int::from(version_is_newer(
-        &text(candidate, candidate_length),
-        &text(installed, installed_length),
-    ))
-}
-
-#[unsafe(no_mangle)]
-#[optimize(size)]
-pub extern "C" fn astral_settings_pages_catalog_refresh_due(now: i64, last: i64) -> c_int {
-    c_int::from(catalog_refresh_due(now, last))
-}
-
-#[unsafe(no_mangle)]
-#[optimize(size)]
-pub unsafe extern "C" fn astral_settings_pages_refresh_catalog_if_due(
-    now: i64,
-    force: c_int,
-    changed: AstralCallback,
-) {
-    let _ = refresh_catalog_if_due(now, force != 0, adopt_changed(changed));
 }

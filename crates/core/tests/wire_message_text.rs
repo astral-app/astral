@@ -28,7 +28,7 @@ unsafe extern "C" {
     fn malloc(size: usize) -> *mut core::ffi::c_void;
 }
 
-unsafe extern "C" fn mark_spans(
+unsafe fn mark_spans(
     message: u64,
     spans: *const u8,
     length: usize,
@@ -53,7 +53,7 @@ unsafe extern "C" fn mark_spans(
     1
 }
 
-unsafe extern "C" fn provide(
+unsafe fn provide(
     message: u64,
     text: *mut c_char,
     capacity: usize,

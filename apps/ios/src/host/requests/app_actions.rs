@@ -21,7 +21,7 @@ use super::{
 pub(super) fn insert_composer_text(text: &str, replace: bool) -> Reply {
     let text = ns(text);
     main_async(move || {
-        crate::interface::lua_composer::AstralInsertComposerText(&text, Bool::new(replace));
+        crate::interface::lua_composer::astral_insert_composer_text(&text, Bool::new(replace));
     });
 
     Reply::Flag(true)
@@ -31,7 +31,7 @@ pub(super) fn type_text(text: &str) -> Reply {
     let text = ns(text);
     main_async(move || {
         if !crate::interface::lua_composer::type_into_focused(&text) {
-            crate::interface::lua_composer::AstralInsertComposerText(&text, Bool::NO);
+            crate::interface::lua_composer::astral_insert_composer_text(&text, Bool::NO);
         }
     });
 
@@ -58,8 +58,8 @@ pub(super) fn dismiss_keyboard() -> Reply {
 }
 
 pub(super) fn refresh_emoji() -> Reply {
-    main_async(crate::interface::emoji_composer::AstralRepaintEmojiComposers);
-    crate::phoenix::settings::AstralPhoenixRefreshDecorations();
+    main_async(crate::interface::emoji_composer::astral_repaint_emoji_composers);
+    crate::phoenix::settings::astral_phoenix_refresh_decorations();
 
     Reply::Done
 }
@@ -115,7 +115,7 @@ pub(super) fn import_backup() -> Reply {
 
             crate::interface::file_picker::show_alert(title, message, None);
         });
-        crate::interface::file_picker::AstralPickFile(&strings(&["toml"]), &completion);
+        crate::interface::file_picker::astral_pick_file(&strings(&["toml"]), &completion);
     });
 
     Reply::Done
@@ -147,7 +147,7 @@ pub(super) fn file_saved_media(album: &str, since_ms: i64) -> Reply {
         msg_send![class!(NSDate), dateWithTimeIntervalSince1970: since_ms as f64 / PERMILLE]
     };
 
-    crate::interface::saved_media_album::AstralFileSavedMedia(&ns(album), &since);
+    crate::interface::saved_media_album::astral_file_saved_media(&ns(album), &since);
 
     Reply::Flag(true)
 }
@@ -182,8 +182,8 @@ pub(super) fn measure_text(text: &str, size_permille: i64, weight: i64) -> Reply
 }
 
 pub(super) fn refresh_decorations() -> Reply {
-    crate::phoenix::settings::AstralPhoenixRefreshDecorations();
-    main_async(crate::interface::lua_composer::AstralRepaintLuaComposers);
+    crate::phoenix::settings::astral_phoenix_refresh_decorations();
+    main_async(crate::interface::lua_composer::astral_repaint_lua_composers);
 
     Reply::Done
 }

@@ -12,11 +12,11 @@ use objc2_foundation::NSString;
 use crate::runtime::shared::Shared;
 use crate::runtime::swizzle;
 
-pub use discord_requests::AstralSendDiscordRequest;
+pub use discord_requests::astral_send_discord_request;
 
 pub use gateway_control::{
-    AstralDispatchLocalGatewayEvent, AstralInjectGatewayMessage, AstralRestartGatewaySession,
-    AstralSendGatewayFrame,
+    astral_dispatch_local_gateway_event, astral_inject_gateway_message,
+    astral_restart_gateway_session, astral_send_gateway_frame,
 };
 
 use gateway_sockets::{

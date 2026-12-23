@@ -197,8 +197,3 @@ pub fn record_run(plugin: &str, stage: &str, start: Instant, end: Instant) {
         });
     }
 }
-
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_frame_tick() {
-    tick();
-}

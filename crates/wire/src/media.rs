@@ -44,8 +44,7 @@ fn bounded<K: Eq + core::hash::Hash + Clone, V>(map: &mut HashMap<K, V>, key: K,
     map.insert(key, value);
 }
 
-#[unsafe(export_name = "wireTrackMedia")]
-pub unsafe extern "C" fn wire_track_media(bytes: *const u8, pointer: *const Span, count: usize) {
+pub unsafe fn wire_track_media(bytes: *const u8, pointer: *const Span, count: usize) {
     let Ok(mut tracked) = TRACKED.lock() else {
         return;
     };

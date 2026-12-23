@@ -15,3 +15,13 @@ fn allows_constants_decoders_and_small_numbers() {
     let source = "const OK: u16 = 200;\nfn parse(byte: u8) -> u8 {\n    match byte {\n        6 => 1,\n        _ => 0,\n    }\n}\nfn check(count: usize) -> bool {\n    count == 2 || count == OK as usize\n}\n";
     assert!(rust_magic::findings(source).is_empty());
 }
+
+#[test]
+fn finds_exports_between_crates_and_leaves_none_in_the_repository() {
+    use astral_tools::rust_exports;
+
+    let source =
+        "#[unsafe(no_mangle)]\npub extern \"C\" fn a() {}\n    #[unsafe(export_name = \"b\")]\n";
+    assert_eq!(rust_exports::findings(source), [1, 3]);
+    assert_eq!(rust_exports::check_all(), Ok(()));
+}

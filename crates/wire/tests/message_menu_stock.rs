@@ -19,7 +19,7 @@ const REPLY_LABEL: i32 = 22;
 const PIN_LABEL: i32 = 24;
 const DELETE_LABEL: i32 = 25;
 
-unsafe extern "C" fn no_entries(_: *mut AstralMenuEntry, _: usize) -> usize {
+unsafe fn no_entries(_: *mut AstralMenuEntry, _: usize) -> usize {
     0
 }
 

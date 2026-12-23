@@ -143,8 +143,7 @@ fn plugin_icon_uri(plugin: &Plugin, icon: &str) -> Option<String> {
     full.is_file().then(|| format!("file://{}", full.display()))
 }
 
-#[unsafe(export_name = "AstralLuaImageRewrite")]
-pub unsafe extern "C" fn astral_lua_image_rewrite(
+pub unsafe fn astral_lua_image_rewrite(
     uri: *const c_char,
     rewritten: *mut c_char,
     capacity: usize,
@@ -268,8 +267,7 @@ fn push_patch_target(
     }
 }
 
-#[unsafe(export_name = "AstralLuaPatchNode")]
-pub unsafe extern "C" fn astral_lua_patch_node(
+pub unsafe fn astral_lua_patch_node(
     target: *const AstralPatchTarget,
     patch: *mut AstralNodePatch,
 ) -> c_int {
@@ -888,8 +886,7 @@ struct MenuRow {
     id: String,
 }
 
-#[unsafe(export_name = "AstralLuaInsertNodes")]
-pub unsafe extern "C" fn astral_lua_insert_nodes(
+pub unsafe fn astral_lua_insert_nodes(
     target: *const AstralPatchTarget,
     nodes: *mut AstralInsertNode,
     capacity: usize,
@@ -1090,8 +1087,7 @@ fn push_code_target(
     set_text(lua, "code", code);
 }
 
-#[unsafe(export_name = "AstralLuaCodeBlock")]
-pub unsafe extern "C" fn astral_lua_code_block(
+pub unsafe fn astral_lua_code_block(
     context: *const AstralCodeBlockContext,
     card: *mut AstralRustString,
 ) -> c_int {
@@ -1168,8 +1164,7 @@ pub unsafe extern "C" fn astral_lua_code_block(
     0
 }
 
-#[unsafe(export_name = "AstralLuaMessageBackground")]
-pub unsafe extern "C" fn astral_lua_message_background(
+pub unsafe fn astral_lua_message_background(
     context: *const AstralMessageBackgroundContext,
     style: *mut AstralMessageBackgroundStyle,
 ) -> c_int {
@@ -1356,8 +1351,7 @@ fn still_typing_dots_later(channel: String, text: String) {
     });
 }
 
-#[unsafe(export_name = "AstralLuaTyping")]
-pub unsafe extern "C" fn astral_lua_typing(
+pub unsafe fn astral_lua_typing(
     context: *const AstralNameContext,
     decoration: *mut AstralMentionDecoration,
 ) -> c_int {
@@ -1391,11 +1385,7 @@ pub unsafe extern "C" fn astral_lua_typing(
     c_int::from(style.still || !decoration.image().is_empty())
 }
 
-#[unsafe(export_name = "AstralLuaNameColor")]
-pub unsafe extern "C" fn astral_lua_name_color(
-    context: *const AstralNameContext,
-    color: *mut u32,
-) -> c_int {
+pub unsafe fn astral_lua_name_color(context: *const AstralNameContext, color: *mut u32) -> c_int {
     let Some(context) = (unsafe { context.as_ref() }) else {
         return 0;
     };
@@ -1805,8 +1795,7 @@ fn decorate_with_lua(context: &AstralDecorationContext, tags: &mut [AstralTag]) 
     count
 }
 
-#[unsafe(export_name = "AstralLuaDecorate")]
-pub unsafe extern "C" fn astral_lua_decorate(
+pub unsafe fn astral_lua_decorate(
     context: *const AstralDecorationContext,
     tags: *mut AstralTag,
     capacity: usize,
@@ -2269,8 +2258,7 @@ fn popover_action_shows(plugin: *mut Plugin, when: c_int) -> bool {
     shows
 }
 
-#[unsafe(export_name = "AstralLuaPopoverMenu")]
-pub unsafe extern "C" fn astral_lua_popover_menu(
+pub unsafe fn astral_lua_popover_menu(
     title: *const c_char,
     entries: *mut AstralMenuEntry,
     capacity: usize,
@@ -2487,11 +2475,7 @@ fn action_shows(plugin: *mut Plugin, when: c_int) -> Option<Option<String>> {
     shows.then_some(label)
 }
 
-#[unsafe(export_name = "AstralLuaMessageMenu")]
-pub unsafe extern "C" fn astral_lua_message_menu(
-    entries: *mut AstralMenuEntry,
-    capacity: usize,
-) -> usize {
+pub unsafe fn astral_lua_message_menu(entries: *mut AstralMenuEntry, capacity: usize) -> usize {
     if entries.is_null() {
         return 0;
     }
@@ -2567,8 +2551,7 @@ pub unsafe extern "C" fn astral_lua_message_menu(
     count
 }
 
-#[unsafe(export_name = "AstralLuaMessageText")]
-pub unsafe extern "C" fn astral_lua_message_text(
+pub unsafe fn astral_lua_message_text(
     message_id: u64,
     text: *mut c_char,
     text_capacity: usize,
@@ -2593,8 +2576,7 @@ pub unsafe extern "C" fn astral_lua_message_text(
     1
 }
 
-#[unsafe(export_name = "AstralLuaSendTransform")]
-pub unsafe extern "C" fn astral_lua_send_transform(
+pub unsafe fn astral_lua_send_transform(
     channel_id: u64,
     text: *const c_char,
     rewritten: *mut c_char,

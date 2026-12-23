@@ -1,9 +1,7 @@
-use core::ffi::{c_char, c_int};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
-use astral_base::bridge::{AstralRustString, bytes, optional, path};
 use astral_base::crypto::{hex, sha256};
 
 const BLOB_HEADER: usize = 8;
@@ -617,48 +615,4 @@ pub fn anatomy_line(anatomy: &Anatomy, bundle: &[u8]) -> String {
     }
 
     parts.join(" · ")
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_entitlement_blobs(
-    executable: *const c_char,
-    length: usize,
-) -> AstralRustString {
-    AstralRustString::frames(&entitlement_blobs(path(executable, length)))
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_entitlements_from_blob(
-    blob: *const c_char,
-    length: usize,
-) -> AstralRustString {
-    optional(entitlements_from_blob(bytes(blob, length)))
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_binary_lines(
-    executable: *const c_char,
-    executable_length: usize,
-    bundle: *const c_char,
-    bundle_length: usize,
-    binary: *mut AstralRustString,
-    signer_text: *mut AstralRustString,
-) -> c_int {
-    let Some(anatomy) = read_anatomy(path(executable, executable_length)) else {
-        return 0;
-    };
-
-    if let Some(binary) = unsafe { binary.as_mut() } {
-        *binary = AstralRustString::new(
-            anatomy_line(&anatomy, bytes(bundle, bundle_length)).into_bytes(),
-        );
-    }
-
-    if let Some(signer_text) = unsafe { signer_text.as_mut() } {
-        *signer_text = optional(
-            signer(&anatomy.signature).map(|certificate| signer_line(&certificate).into_bytes()),
-        );
-    }
-
-    1
 }

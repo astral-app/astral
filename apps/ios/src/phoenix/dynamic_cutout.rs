@@ -431,8 +431,7 @@ fn after(delay: Duration, action: impl FnOnce() + Send + 'static) {
     let _ = DispatchQueue::main().after(later, action);
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralInitializeDynamicCutout() {
+pub fn astral_initialize_dynamic_cutout() {
     if INITIALIZED.replace(true) {
         return;
     }
@@ -460,8 +459,7 @@ pub extern "C" fn AstralInitializeDynamicCutout() {
     });
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralSetDynamicCutoutEnabled(enabled: Bool) {
+pub fn astral_set_dynamic_cutout_enabled(enabled: Bool) {
     let enabled = enabled.as_bool();
     DispatchQueue::main().exec_async(move || {
         ENABLED.set(enabled);
@@ -471,7 +469,7 @@ pub extern "C" fn AstralSetDynamicCutoutEnabled(enabled: Bool) {
             return;
         }
 
-        AstralInitializeDynamicCutout();
+        astral_initialize_dynamic_cutout();
 
         if is_active() {
             show_overlay();

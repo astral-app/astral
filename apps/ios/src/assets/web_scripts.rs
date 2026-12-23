@@ -56,8 +56,7 @@ unsafe extern "C-unwind" fn init_with_scripts(
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralInstallWebScripts() {
+pub fn astral_install_web_scripts() {
     let Some(web_view) = AnyClass::get(c"WKWebView") else {
         return;
     };

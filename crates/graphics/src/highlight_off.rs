@@ -8,8 +8,7 @@ pub fn highlight(_code: &str, _language: &str, _theme: &[u8]) -> Value {
     Value::Null
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_code_highlight(
+pub unsafe fn astral_code_highlight(
     _code: *const c_char,
     _code_length: usize,
     _language: *const c_char,

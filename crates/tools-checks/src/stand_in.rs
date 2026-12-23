@@ -74,7 +74,7 @@ fn platform_answer(name: &str, arguments: &Value) -> Value {
     }
 }
 
-unsafe extern "C" fn platform_call(
+unsafe fn platform_call(
     method: *const c_char,
     method_length: usize,
     arguments: *const c_char,

@@ -251,8 +251,7 @@ pub fn identifier(id: i32) -> Option<Vec<u8>> {
     NAMED.lock().ok()?.as_ref()?.get(&id).cloned()
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_note_identifiers(bytes: *const u8, length: usize) {
+pub unsafe fn astral_wire_note_identifiers(bytes: *const u8, length: usize) {
     if bytes.is_null() || length == 0 {
         return;
     }
@@ -260,12 +259,7 @@ pub unsafe extern "C" fn astral_wire_note_identifiers(bytes: *const u8, length: 
     note(unsafe { core::slice::from_raw_parts(bytes, length) });
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_identifier(
-    id: i32,
-    out: *mut c_char,
-    capacity: usize,
-) -> c_int {
+pub unsafe fn astral_wire_identifier(id: i32, out: *mut c_char, capacity: usize) -> c_int {
     let Some(text) = identifier(id) else { return 0 };
 
     if out.is_null() || capacity == 0 || text.is_empty() {

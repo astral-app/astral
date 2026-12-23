@@ -185,8 +185,7 @@ fn show(on: bool, request: u64, attempts: u32) {
     });
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralShowFpsOverlay(on: Bool) {
+pub fn astral_show_fps_overlay(on: Bool) {
     let on = on.as_bool();
     let request = REQUEST.fetch_add(1, Ordering::AcqRel) + 1;
     DispatchQueue::main().exec_async(move || show(on, request, WINDOW_ATTEMPTS));

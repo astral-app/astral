@@ -1,7 +1,3 @@
-use core::ffi::c_char;
-
-use crate::bridge::{AstralRustString, bytes};
-
 const BLOCK_BYTES: usize = 64;
 const LENGTH_OFFSET: usize = BLOCK_BYTES - 8;
 
@@ -176,14 +172,4 @@ pub fn hex(data: &[u8]) -> String {
     }
 
     text
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_sha256(data: *const c_char, length: usize) -> AstralRustString {
-    AstralRustString::new(sha256(bytes(data, length)).to_vec())
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_hex(data: *const c_char, length: usize) -> AstralRustString {
-    AstralRustString::new(hex(bytes(data, length)).into_bytes())
 }

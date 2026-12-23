@@ -172,8 +172,7 @@ fn hook_key_commands(class: &AnyClass) -> bool {
     true
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralInstallKeyCommands() {
+pub fn astral_install_key_commands() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         let Some(class) = AnyClass::get(APP_DELEGATE) else {

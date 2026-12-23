@@ -1,8 +1,5 @@
-use core::ffi::{c_char, c_int};
 use std::collections::HashMap;
 use std::sync::Mutex;
-
-use astral_base::bridge::{AstralRustString, bytes};
 
 const OPAQUE_ALPHA: u32 = 0xFF;
 
@@ -211,31 +208,4 @@ pub fn swatch_uri(argb: u32) -> Vec<u8> {
     cache.insert(argb, uri.clone());
 
     uri
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_parse_color(
-    text: *const c_char,
-    length: usize,
-    color: *mut u32,
-) -> c_int {
-    let Some(parsed) = parse_color(bytes(text, length)) else {
-        return 0;
-    };
-
-    if let Some(color) = unsafe { color.as_mut() } {
-        *color = parsed;
-    }
-
-    1
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_color_text(argb: u32) -> AstralRustString {
-    AstralRustString::new(color_text(argb).into_bytes())
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_swatch_uri(argb: u32) -> AstralRustString {
-    AstralRustString::new(swatch_uri(argb))
 }

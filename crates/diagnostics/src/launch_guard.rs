@@ -4,10 +4,9 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value, json};
 
 use crate::exit_record::EXIT_ENDED;
-use astral_base::bridge::{AstralRustString, path};
+use astral_base::bridge::path;
 use astral_base::files::{read_text, remove, write_atomically};
 use astral_base::log::{ERROR, INFO, WARNING, log};
-use astral_base::translations::tr_with;
 
 const FILE: &str = "launch-guard.toml";
 const ROLL_BACK_AFTER: c_int = 2;
@@ -158,67 +157,21 @@ fn update(directory: &Path, change: impl FnOnce(&mut Marker) -> bool) -> bool {
     write_atomically(&file, &marker_json(&marker))
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_launch_guard_begin(
-    directory: *const c_char,
-    length: usize,
-    previous: c_int,
-) -> AstralLaunchVerdict {
-    begin(path(directory, length), previous)
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_launch_guard_succeed(
-    directory: *const c_char,
-    length: usize,
-) -> c_int {
+pub unsafe fn astral_launch_guard_succeed(directory: *const c_char, length: usize) -> c_int {
     c_int::from(remove(&guard_path(path(directory, length))))
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_launch_guard_mark_frozen(
-    directory: *const c_char,
-    length: usize,
-) -> c_int {
-    c_int::from(update(path(directory, length), |marker| {
-        marker.frozen = true;
-        true
-    }))
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_launch_guard_mark_hidden(
-    directory: *const c_char,
-    length: usize,
-) -> c_int {
+pub unsafe fn astral_launch_guard_mark_hidden(directory: *const c_char, length: usize) -> c_int {
     c_int::from(update(path(directory, length), |marker| {
         marker.shown = false;
         true
     }))
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_launch_guard_mark_shown(
-    directory: *const c_char,
-    length: usize,
-) -> c_int {
+pub unsafe fn astral_launch_guard_mark_shown(directory: *const c_char, length: usize) -> c_int {
     c_int::from(update(path(directory, length), |marker| {
         let hidden = !marker.shown;
         marker.shown = true;
         hidden
     }))
-}
-
-fn notice(key: &'static str, failures: c_int) -> AstralRustString {
-    AstralRustString::new(tr_with(key, &[("count", failures.to_string())]).into_bytes())
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_launch_roll_back_notice(failures: c_int) -> AstralRustString {
-    notice("ASTRAL_LAUNCH_ROLLED_BACK", failures)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_launch_recovery_notice(failures: c_int) -> AstralRustString {
-    notice("ASTRAL_LAUNCH_RECOVERY", failures)
 }

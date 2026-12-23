@@ -1,7 +1,3 @@
-use core::ffi::c_char;
-
-use crate::bridge::{AstralRustString, bytes};
-
 fn json(value: toml::Value) -> serde_json::Value {
     match value {
         toml::Value::String(text) => serde_json::Value::String(text),
@@ -42,13 +38,4 @@ pub fn parse(text: &str) -> Option<serde_json::Value> {
     text.parse::<toml::Table>()
         .ok()
         .map(|table| json(toml::Value::Table(table)))
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_parse_toml(text: *const c_char, length: usize) -> AstralRustString {
-    let parsed = std::str::from_utf8(bytes(text, length))
-        .ok()
-        .and_then(parse);
-
-    AstralRustString::new(parsed.map_or_else(Vec::new, |value| value.to_string().into_bytes()))
 }

@@ -275,8 +275,7 @@ fn start() -> bool {
     true
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralStartPictureInPicture(_width: CGFloat, _height: CGFloat) -> Bool {
+pub fn astral_start_picture_in_picture(_width: CGFloat, _height: CGFloat) -> Bool {
     let supported: bool = unsafe {
         msg_send![
             class!(AVPictureInPictureController),

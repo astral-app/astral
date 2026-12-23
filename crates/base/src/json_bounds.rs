@@ -1,7 +1,3 @@
-use core::ffi::{c_char, c_int};
-
-use crate::bridge::{AstralRustString, bytes};
-
 fn decode_sequence_length(text: &[u8], index: usize) -> usize {
     let lead = text[index];
 
@@ -90,21 +86,4 @@ pub fn nests_too_deeply(text: &[u8], maximum_depth: usize) -> bool {
     }
 
     false
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_json_valid_utf8(
-    text: *const c_char,
-    length: usize,
-) -> AstralRustString {
-    AstralRustString::new(with_valid_utf8(bytes(text, length)))
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_json_nests_too_deeply(
-    text: *const c_char,
-    length: usize,
-    maximum_depth: usize,
-) -> c_int {
-    c_int::from(nests_too_deeply(bytes(text, length), maximum_depth))
 }

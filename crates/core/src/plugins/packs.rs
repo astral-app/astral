@@ -527,8 +527,7 @@ fn string_of<'a>(data: *const c_char, length: usize) -> &'a str {
     std::str::from_utf8(bytes(data, length)).unwrap_or("")
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_packs_open(
+pub unsafe fn astral_packs_open(
     settings: *const AstralSettingsHandle,
     state: *const c_char,
     state_length: usize,
@@ -541,13 +540,6 @@ pub unsafe extern "C" fn astral_packs_open(
         resources: bytes(resources, resources_length).to_vec(),
         cache: Mutex::new(Cache::default()),
     }))
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_packs_close(packs: *mut AstralPacksHandle) {
-    if !packs.is_null() {
-        drop(unsafe { Box::from_raw(packs) });
-    }
 }
 
 const PACK_KIND_EMOJI: c_int = 1;
@@ -563,10 +555,7 @@ fn pack_kind(code: c_int) -> (&'static str, &'static str) {
     }
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_packs_font_faces(
-    packs: *const AstralPacksHandle,
-) -> AstralRustString {
+pub unsafe fn astral_packs_font_faces(packs: *const AstralPacksHandle) -> AstralRustString {
     let faces = handle(packs)
         .map(AstralPacksHandle::font_faces)
         .unwrap_or_else(|| json!({}));
@@ -574,11 +563,7 @@ pub unsafe extern "C" fn astral_packs_font_faces(
     AstralRustString::new(faces.to_string().into_bytes())
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_packs_list(
-    packs: *const AstralPacksHandle,
-    kind: c_int,
-) -> AstralRustString {
+pub unsafe fn astral_packs_list(packs: *const AstralPacksHandle, kind: c_int) -> AstralRustString {
     let list = handle(packs)
         .map(|packs| packs.list(pack_kind(kind).0))
         .unwrap_or_default();
@@ -586,8 +571,7 @@ pub unsafe extern "C" fn astral_packs_list(
     AstralRustString::new(Value::Array(list).to_string().into_bytes())
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_packs_select(
+pub unsafe fn astral_packs_select(
     packs: *const AstralPacksHandle,
     kind: c_int,
     identifier: *const c_char,
@@ -604,15 +588,13 @@ pub fn sound_file(packs: *const AstralPacksHandle, name: &str) -> Option<(String
     handle(packs)?.sound_file(name)
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_packs_invalidate(packs: *const AstralPacksHandle) {
+pub unsafe fn astral_packs_invalidate(packs: *const AstralPacksHandle) {
     if let Some(packs) = handle(packs) {
         packs.invalidate();
     }
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_packs_icon_path(
+pub unsafe fn astral_packs_icon_path(
     packs: *const AstralPacksHandle,
     name: *const c_char,
     length: usize,
@@ -625,8 +607,7 @@ pub unsafe extern "C" fn astral_packs_icon_path(
     )
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_packs_emoji_url(
+pub unsafe fn astral_packs_emoji_url(
     packs: *const AstralPacksHandle,
     codepoints: *const c_char,
     length: usize,
