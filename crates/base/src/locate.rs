@@ -1884,12 +1884,6 @@ const POST_INDEX_MASK: u32 = 0xffe0_0c00;
 const LOAD_X_POST_INDEX: u32 = 0xf840_0400;
 const ARGUMENT_REGISTERS: u32 = 8;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct VecWalker {
-    pub function: u64,
-    pub stride: u64,
-}
-
 fn loads_from_argument(word: u32) -> Vec<(u32, i64)> {
     let base = (word >> 5) & 31;
 

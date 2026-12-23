@@ -11,7 +11,6 @@ pub const DEFAULT_CATEGORY: &str = "default";
 
 pub type LogCallback = unsafe fn(*mut c_void, c_int, *const c_char, usize, *const c_char, usize);
 
-pub type SystemLogCallback = unsafe fn(*mut c_void, c_int, *const c_char, usize);
 pub type Release = unsafe fn(*mut c_void);
 
 struct Sink<F> {
