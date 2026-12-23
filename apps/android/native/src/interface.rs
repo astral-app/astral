@@ -5,6 +5,7 @@ pub mod dialogs;
 pub mod documents;
 pub mod fps_overlay;
 pub mod media_editor;
+#[cfg_attr(not(target_os = "android"), path = "interface/motion_unavailable.rs")]
 pub mod motion;
 pub mod navigation_back;
 pub mod picture_in_picture;

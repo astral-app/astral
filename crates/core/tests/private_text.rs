@@ -91,7 +91,10 @@ fn message_text_only_goes_to_hosts_the_manifest_names() {
     }
 
     assert_eq!(
-        eval("astral.quiet", "return sends('https://cdn.discordapp.com/a.png')"),
+        eval(
+            "astral.quiet",
+            "return sends('https://cdn.discordapp.com/a.png')"
+        ),
         "sent"
     );
 
