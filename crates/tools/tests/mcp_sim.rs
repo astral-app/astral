@@ -68,7 +68,7 @@ fn is_loud(seen: &Value) -> bool {
         .as_array()
         .expect("lines")
         .iter()
-        .any(|line| line["id"] == "astral.row.setting.loud" && line["checked"] == true)
+        .any(|line| line["id"] == "astral.row.setting.loud" && line["on"] == true)
 }
 
 #[test]
@@ -97,7 +97,7 @@ fn an_agent_uses_rewinds_and_compares_the_simulated_phone() {
         &json!({ "before": quiet["moment"], "after": loud["moment"] }),
     );
     let named = compared["differences"].to_string();
-    assert!(named.contains("checked"), "{compared}");
+    assert!(named.contains("loud"), "{compared}");
 
     let then = agent.does("sim_read", &json!({ "moment": quiet["moment"] }));
     assert!(!is_loud(&then), "{then}");
@@ -113,5 +113,16 @@ fn an_agent_uses_rewinds_and_compares_the_simulated_phone() {
     assert!(!is_loud(&rewound), "{rewound}");
 
     assert_eq!(agent.does("sim_stop", &json!({}))["stopped"], true);
+
+    let unknown = agent.call("sim_start", &json!({ "scene": "elsewhere" }));
+    assert!(unknown.expect_err("no such scene").contains("moderator"));
+
     agent.does("sim_start", &json!({}));
+    let sent = agent.does(
+        "sim_type",
+        &json!({ "locator": "id:composer", "text": "hi from an agent", "submit": true }),
+    );
+    assert_eq!(sent["touched"], "composer");
+    let read = agent.does("sim_read", &json!({ "containing": "hi from an agent" }));
+    assert_eq!(read["screen"][0]["text"], "hi from an agent", "{read}");
 }

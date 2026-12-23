@@ -9,6 +9,16 @@ use crate::studio_phone::{Look, RunningPhone};
 
 const NOT_STARTED: &str = "the simulated phone is off; call sim_start first";
 const SHOWN_DIFFERENCES: usize = 60;
+const PLATFORMS: [&str; 2] = ["ios", "android"];
+const SCENES: [&str; 7] = [
+    "usual",
+    "empty",
+    "huge",
+    "moderator",
+    "muted",
+    "blocked",
+    "locked",
+];
 
 #[derive(Clone)]
 struct Done {
@@ -84,6 +94,16 @@ fn moment_in(arguments: &Value, name: &str) -> Result<u64, String> {
         .ok_or_else(|| format!("missing `{name}`, a moment's number"))
 }
 
+fn one_of(arguments: &Value, name: &str, known: &[&str]) -> Result<String, String> {
+    let chosen = word(arguments, name);
+
+    if chosen.is_empty() || known.contains(&chosen.as_str()) {
+        Ok(chosen)
+    } else {
+        Err(format!("{name} is one of {}", known.join(", ")))
+    }
+}
+
 fn start(arguments: &Value) -> Result<Value, String> {
     let plugins = arguments["plugins"]
         .as_array()
@@ -93,8 +113,8 @@ fn start(arguments: &Value) -> Result<Value, String> {
         .map(str::to_owned)
         .collect();
     let look = Look {
-        scene: word(arguments, "scene"),
-        android: arguments["platform"] == "android",
+        scene: one_of(arguments, "scene", &SCENES)?,
+        android: one_of(arguments, "platform", &PLATFORMS)? == "android",
         theme: word(arguments, "theme"),
     };
     let mut current = session();
@@ -123,6 +143,7 @@ fn reach(arguments: &Value) -> Result<String, String> {
         "locator": needed(arguments, "locator")?,
         "after": arguments["after"].as_u64().unwrap_or_default(),
         "hold": arguments["hold"] == true,
+        "submit": arguments["submit"] == true,
         "text": word(arguments, "text"),
     })
     .to_string())
@@ -285,9 +306,9 @@ pub fn tools() -> Vec<Value> {
             "Start a simulated phone running astral's real core, without a device or a browser. Answers with what is on the screen. Starting again replaces the phone.",
             &json!({
                 "plugins": { "type": "array", "items": { "type": "string" }, "description": "plugin folders to install" },
-                "platform": { "type": "string", "enum": ["ios", "android"] },
+                "platform": { "type": "string", "enum": PLATFORMS },
                 "theme": text_property("a Discord theme such as dark, light or midnight"),
-                "scene": { "type": "string", "enum": ["usual", "empty", "huge", "moderator", "muted", "blocked", "locked"], "description": "the state the simulated server starts in" },
+                "scene": { "type": "string", "enum": SCENES, "description": "the state the simulated server starts in" },
             }),
             &[],
         ),
@@ -306,7 +327,7 @@ pub fn tools() -> Vec<Value> {
         tool(
             "sim_type",
             "Replace the text of a field on the simulated phone.",
-            &json!({ "locator": locator, "text": text_property("the field's new text") }),
+            &json!({ "locator": locator, "text": text_property("the field's new text"), "submit": { "type": "boolean", "description": "press return afterwards, which sends a message" } }),
             &["locator", "text"],
         ),
         tool(

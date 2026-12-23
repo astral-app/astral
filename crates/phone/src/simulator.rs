@@ -88,6 +88,7 @@ const GATE: &str = "astral.support-gate";
 const GATE_ACCEPTED: &str = "accepted";
 const STORAGE_BYTES: usize = 1 << 20;
 const PLUGIN_ROUTE: &str = "/plugin";
+const LINK_ROUTE: &str = "/open";
 const PAGES_PER_STOP: u64 = 64;
 const SHEETS_PER_PAGE: u64 = 8;
 const MAXIMUM_ROUNDS: usize = 8;
@@ -534,6 +535,12 @@ struct Subject {
     role: String,
     query: String,
     changes: Map<String, Value>,
+}
+
+fn link_in(job: &Value) -> Option<String> {
+    let body: Value = serde_json::from_str(job["body"].as_str()?).ok()?;
+
+    body["link"].as_str().map(str::to_owned)
 }
 
 impl Simulator {
@@ -1054,6 +1061,9 @@ impl Simulator {
     }
 
     pub fn go_to(&mut self, target: &str) -> Result<(), String> {
+        self.note(Some(Cause::Open {
+            route: target.to_owned(),
+        }));
         let words: Vec<&str> = target.split_whitespace().collect();
 
         match words.as_slice() {
@@ -3716,6 +3726,12 @@ impl Simulator {
             self.note(Some(Cause::Addon {
                 route: PLUGIN_ROUTE.to_owned(),
             }));
+        }
+
+        if job["route"] == LINK_ROUTE
+            && let Some(link) = link_in(job)
+        {
+            self.note(Some(Cause::Open { route: link }));
         }
 
         self.pictures.forget();
