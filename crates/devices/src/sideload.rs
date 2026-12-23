@@ -81,11 +81,8 @@ impl Profile {
         )
     }
 
-    fn first_application_group(&self) -> String {
-        self.application_groups()
-            .into_iter()
-            .next()
-            .unwrap_or_default()
+    pub fn application_group(&self, bundle_id: &str) -> Option<String> {
+        astral_app_group::choose(&self.application_groups(), bundle_id).map(str::to_owned)
     }
 
     pub fn covers(&self, bundle_id: &str, device: &str) -> bool {
@@ -253,6 +250,7 @@ fn base_name(path: &Path) -> String {
 fn check_extension_profile(
     profile: &Profile,
     extension: &Profile,
+    bundle_id: &str,
     target: &str,
     own: bool,
 ) -> Result<(), String> {
@@ -269,9 +267,10 @@ fn check_extension_profile(
         return Ok(());
     }
 
-    let app_group = profile.first_application_group();
+    let app_group = profile.application_group(bundle_id);
 
-    if extension.first_application_group() != app_group {
+    if extension.application_group(bundle_id) != app_group {
+        let app_group = app_group.unwrap_or_default();
         return Err(format!(
             "provisioning profile for extension {target} must use the app's application group {app_group:?}"
         ));
@@ -304,7 +303,12 @@ fn sign_extensions(signing: &Signing) -> Result<(), String> {
         .iter()
         .any(|bundle| !groups::is_own_extension(&base_name(bundle)));
 
-    if needs_group && signing.profile.first_application_group().is_empty() {
+    if needs_group
+        && signing
+            .profile
+            .application_group(signing.bundle_id)
+            .is_none()
+    {
         return Err("the app provisioning profile has no application group entitlement for Discord's extensions".into());
     }
 
@@ -325,6 +329,7 @@ fn sign_extensions(signing: &Signing) -> Result<(), String> {
         check_extension_profile(
             signing.profile,
             &profile,
+            signing.bundle_id,
             &target,
             groups::is_own_extension(&name),
         )?;

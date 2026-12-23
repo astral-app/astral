@@ -555,6 +555,10 @@ pub fn bundle_path() -> String {
     text(&environment_facts(), "bundlePath")
 }
 
+pub fn discord_build() -> String {
+    text(&environment_facts(), "discordBuild")
+}
+
 fn note_runtime_engine(environment: &mut Value) {
     if environment["engine"] != "react-native" {
         return;

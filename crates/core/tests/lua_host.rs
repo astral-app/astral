@@ -1156,7 +1156,11 @@ fn plugin_api_compatibility(work: &Path) {
         ("Browser".to_owned(), 13),
         ("Browser.open".to_owned(), 96),
         ("Linking".to_owned(), 37),
+        ("@thermalState".to_owned(), 300),
+        ("@token".to_owned(), 301),
+        ("level".to_owned(), 302),
     ]);
+    the_phones_events_reach_taps();
     assert_eq!(
         eval(
             "astral.api-supported",
@@ -1516,6 +1520,42 @@ fn node_patch(work: &Path) {
     );
     assert!(patched(c"demo.card:42", c"text", 0).is_none());
     assert!(patched(c"other:42", c"view", 0).is_none());
+    stop_host();
+}
+
+fn string_selectors(work: &Path) {
+    let root = work.join("string-selector-host");
+    plugin(
+        &root,
+        "selector",
+        &manifest("astral.string-selector-test", &["ui.patch"]),
+        r#"
+astral.ui.hide({ label = "Quests", string = "QUESTS" })
+astral.ui.hide({ label = "Shop", string = "GONE" })
+astral.ui.hide({ string = "QUESTS", within = "menu" })
+astral.ui.hide({ text_suffix = " Orbs", string = "BALANCE" })
+astral.ui.hide({ text_suffix = " Things", string = "COUNT" })
+"#,
+    );
+    let archive = work.join("strings.apk");
+    std::fs::write(&archive, crate::discord_strings::german_archive()).unwrap();
+    astral_core::discord::strings::set_source(astral_core::discord::strings::Source::Archive(
+        archive,
+    ));
+
+    start_host_with_languages(&root, developer_settings(&root), &["de", "en-US"]);
+    assert!(patched(c"label:Aufgaben\x1f", c"view", 0).is_some());
+    assert!(patched(c"label:Quests\x1f", c"view", 0).is_none());
+    assert!(patched(c"label:Shop\x1f", c"view", 0).is_some());
+    assert!(patched(c"within:menu\x1dlabel:Aufgaben\x1f", c"view", 0).is_some());
+    assert!(patched(c"text<:nleguK 5", c"text", 0).is_some());
+    assert!(patched(c"text<:sgnihT 5", c"text", 0).is_some());
+    stop_host();
+
+    start_host_with_languages(&root, developer_settings(&root), &["en-US", "de"]);
+    assert!(patched(c"label:Quests\x1f", c"view", 0).is_some());
+    assert!(patched(c"label:Aufgaben\x1f", c"view", 0).is_none());
+    assert!(patched(c"text<:sbrO 5", c"text", 0).is_some());
     stop_host();
 }
 
@@ -2708,6 +2748,7 @@ fn plugin_scopes_limit_where_events_arrive(work: &Path) {
 }
 
 const REFUSED_CALLS: usize = 8;
+const DRAW_LIMIT: std::time::Duration = std::time::Duration::from_secs(20);
 
 fn a_turned_off_permission_is_no_plugin_error(work: &Path) {
     let root = work.join("refused-host");
@@ -2731,6 +2772,65 @@ fn a_turned_off_permission_is_no_plugin_error(work: &Path) {
         REFUSED_CALLS.to_string()
     );
     assert!(running("astral.refused"));
+    stop_host();
+}
+
+fn draw_overview() {
+    let overview = support::batch::Batch::overview();
+    let mut buffer = astral_core::wire::out::AstralWireBuffer {
+        bytes: core::ptr::null_mut(),
+        length: 0,
+    };
+
+    unsafe {
+        astral_core::wire::rewrite::astral_settings_rewrite(
+            overview.0.as_ptr(),
+            overview.0.len(),
+            &raw mut buffer,
+        );
+        astral_core::wire::rewrite::astral_wire_buffer_free(&raw mut buffer);
+    }
+}
+
+fn a_failing_insert_never_blocks_the_draw(work: &Path) {
+    let root = work.join("failing-insert-host");
+    let insert = |body: &str| {
+        format!(
+            "astral.state.calls = 0\nastral.ui.insert('settings.row.', fn() astral.state.calls += 1 {body} end)\n"
+        )
+    };
+    plugin(
+        &root,
+        "broken",
+        &manifest("astral.broken-insert", &["ui.insert"]),
+        &insert("error('broken')"),
+    );
+    plugin(
+        &root,
+        "refused",
+        &manifest("astral.refused-insert", &["ui.insert", "storage"]),
+        &insert("astral.storage.set('a', 1)"),
+    );
+    astral_core::lua::host::set_permission_revoked("astral.refused-insert", "storage", true);
+    start_host(&root, developer_settings(&root), None);
+    astral_core::wire::insert::astral_wire_set_node_inserter(Some(nodes::astral_lua_insert_nodes));
+    let (done, drawn) = std::sync::mpsc::channel();
+
+    std::thread::spawn(move || {
+        draw_overview();
+        let _ = done.send(());
+    });
+
+    drawn
+        .recv_timeout(DRAW_LIMIT)
+        .expect("the draw finishes when a plugin fails in it");
+    astral_core::wire::insert::astral_wire_set_node_inserter(None);
+    assert!(!running("astral.broken-insert"));
+    assert!(running("astral.refused-insert"));
+    assert_ne!(
+        eval("astral.refused-insert", "return astral.state.calls"),
+        "0"
+    );
     stop_host();
 }
 
@@ -4713,6 +4813,39 @@ fn gateway_message_events_and_haptics(work: &Path) {
     stop_host();
 }
 
+fn the_phones_events_reach_taps() {
+    assert_eq!(
+        eval(
+            "astral.api-supported",
+            "heat = 'none' heat_tap = astral.events.tap('@thermalState', fn(event) heat = event.module .. ' ' .. tostring(event.arguments.level) end) return tostring(pcall(astral.events.tap, '@token', fn() end))",
+        ),
+        "false"
+    );
+    let mut event = vec![3, 0, 0, 0];
+    event.extend_from_slice(&300u16.to_le_bytes());
+    event.extend_from_slice(&[0; 6]);
+    event.extend_from_slice(&12u32.to_le_bytes());
+    event.extend_from_slice(&[8, 1, 0, 0, 0]);
+    event.extend_from_slice(&302u16.to_le_bytes());
+    event.push(3);
+    event.extend_from_slice(&2i32.to_le_bytes());
+    astral_core::app::guest_event::observe(&event);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+
+    while eval("astral.api-supported", "return heat") == "none" {
+        assert!(std::time::Instant::now() < deadline, "no event came");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+
+    assert_eq!(
+        eval(
+            "astral.api-supported",
+            "return heat .. tostring(astral.events.untap(heat_tap))"
+        ),
+        "@thermalState 2true"
+    );
+}
+
 fn request(
     method: &str,
     url: &str,
@@ -6219,6 +6352,7 @@ fn lua_host_scenarios() {
     message_backgrounds_are_reused_until_refresh(&work);
     node_patch(&work);
     table_patch(&work);
+    string_selectors(&work);
     node_insert(&work);
     node_insert_group(&work);
     node_insert_untyped(&work);
@@ -6240,6 +6374,7 @@ fn lua_host_scenarios() {
     platform_names_the_running_platform(&work);
     revoked_permissions_take_effect_on_restart(&work);
     a_turned_off_permission_is_no_plugin_error(&work);
+    a_failing_insert_never_blocks_the_draw(&work);
     sensitive_permissions_ask_on_first_use(&work);
     one_answer_can_allow_every_plugin(&work);
     voice_tracks_states_and_speaking(&work);

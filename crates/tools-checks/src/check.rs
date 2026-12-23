@@ -184,6 +184,11 @@ pub fn rules() -> Vec<Rule> {
             |path| matches!(repo::extension(path), "m" | "mm") && under(path, &["apps/"]),
             |files, _| crate::objc_boxing::check(files),
         ),
+        Rule::text(
+            "objective-c calls",
+            |path| repo::extension(path) == "rs" && under(path, &["apps/ios/src/"]),
+            |files, _| crate::objc_calls::check(files),
+        ),
         Rule::whole("rust", rust, |_, _| {
             lint::lint_rust()?;
             lint::test_rust()

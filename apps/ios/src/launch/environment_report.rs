@@ -19,7 +19,7 @@ const OWNER_VARIABLE: &CStr = c"ASTRAL_IMAGE";
 const DUPLICATE_VARIABLE: &CStr = c"ASTRAL_DUPLICATE_IMAGE";
 const IPAD_FAMILY: i64 = 2;
 const PAD_IDIOM: isize = 1;
-const RIGHT_TO_LEFT: isize = 2;
+const RIGHT_TO_LEFT: usize = 2;
 const DECIMAL_STYLE: usize = 1;
 const DEFAULT_HANDLING: isize = 1;
 const DOCUMENT_DIRECTORY: usize = 9;
@@ -258,7 +258,7 @@ fn locale_facts() -> Value {
         unsafe { msg_send![class!(NSLocale), preferredLanguages] };
 
     let right_to_left = languages.firstObject().is_some_and(|language| {
-        let direction: isize =
+        let direction: usize =
             unsafe { msg_send![class!(NSLocale), characterDirectionForLanguage: &*language] };
 
         direction == RIGHT_TO_LEFT
@@ -296,6 +296,16 @@ pub fn in_live_container() -> bool {
     AnyClass::get(c"LCSharedUtils").is_some() || AnyClass::get(c"LCAppInfo").is_some()
 }
 
+fn discord_build(bundle: &NSBundle) -> Value {
+    ["AstralDiscordBuild", "CFBundleVersion"]
+        .into_iter()
+        .find_map(|key| info(bundle, key))
+        .filter(|build| is_kind(build, class!(NSString)))
+        .map_or(Value::Null, |build| {
+            Value::String(unsafe { Retained::cast_unchecked::<NSString>(build) }.to_string())
+        })
+}
+
 pub fn environment_facts() -> Map<String, Value> {
     let bundle = NSBundle::mainBundle();
     let receipt: Option<Retained<NSURL>> = unsafe { msg_send![&*bundle, appStoreReceiptURL] };
@@ -312,6 +322,7 @@ pub fn environment_facts() -> Map<String, Value> {
 
     let facts = json!({
         "bundlePath": bundle.bundlePath().to_string(),
+        "discordBuild": discord_build(&bundle),
         "executablePath": text(bundle.executablePath()),
         "documentsPath": documents_path(),
         "deviceName": device_name(),

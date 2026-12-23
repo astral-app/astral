@@ -18,6 +18,9 @@ sha1 = "0.11"
 sha2 = "0.11"
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
+[dependencies.astral-app-group]
+path = "../app-group"
+
 [dependencies.astral-base]
 path = "../base"
 

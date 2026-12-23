@@ -4,6 +4,5 @@ pub mod image;
 pub mod key_commands;
 pub mod message_menu;
 pub mod pages;
-pub mod row_presses;
 pub mod settings;
 pub mod tooltips;

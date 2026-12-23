@@ -67,8 +67,8 @@ unsafe extern "C" fn refuse_allocation(
 }
 
 impl LuaState {
-    pub fn create(allocate: Option<Alloc>, user: *mut c_void) -> *mut LuaState {
-        let vm = Box::into_raw(Box::new(Vm::new()));
+    pub fn create(vm: Vm, allocate: Option<Alloc>, user: *mut c_void) -> *mut LuaState {
+        let vm = Box::into_raw(Box::new(vm));
         let mut state = LuaState {
             vm,
             stack: Vec::with_capacity(64),

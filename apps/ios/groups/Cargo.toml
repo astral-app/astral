@@ -10,14 +10,8 @@ crate-type = ["cdylib"]
 
 [dependencies]
 
-[target.'cfg(target_os = "ios")'.dependencies]
-libc = "0.2"
-objc2 = "0.6"
-
-[target.'cfg(target_os = "ios")'.dependencies.objc2-foundation]
-version = "0.3"
-default-features = false
-features = ["std", "NSString"]
+[target.'cfg(target_os = "ios")'.dependencies.astral-app-group]
+path = "../../../crates/app-group"
 
 [lints.rust]
 nonstandard_style = "deny"

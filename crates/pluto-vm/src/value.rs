@@ -5,8 +5,9 @@ use std::marker::PhantomData;
 use std::mem::ManuallyDrop;
 use std::ops::Deref;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
-use crate::load::Proto;
+use crate::shared::ProtoRef;
 use crate::table::Table;
 use crate::vm::{Coroutine, Error, Vm};
 
@@ -19,7 +20,7 @@ pub enum Upvalue {
 }
 
 pub struct Closure {
-    pub proto: Rc<Proto>,
+    pub proto: ProtoRef,
     pub upvalues: Vec<Rc<RefCell<Upvalue>>>,
 }
 
@@ -497,6 +498,21 @@ impl Value {
         drop(self)
     }
 
+    /// The count that every counted object starts with.
+    #[inline(always)]
+    unsafe fn strong(&self) -> &AtomicUsize {
+        unsafe { &*(self.address() as *const AtomicUsize) }
+    }
+
+    /// Lets every thread use a constant from now on. It is never freed.
+    pub(crate) fn share(&self) {
+        if let Some(text) = self.str_ref() {
+            Str::share(&text);
+        } else if self.tag() == WIDE_TAG {
+            unsafe { self.strong() }.store(crate::shared::SHARED_COUNT, Relaxed);
+        }
+    }
+
     #[inline(always)]
     pub(crate) fn duplicate(&self) -> Value {
         self.clone()
@@ -586,10 +602,7 @@ impl Clone for Value {
     #[inline(always)]
     fn clone(&self) -> Value {
         if !self.is_scalar() {
-            unsafe {
-                let strong = self.address() as *mut usize;
-                *strong = (*strong).wrapping_add(1);
-            }
+            crate::shared::retain(unsafe { self.strong() });
         }
 
         Value(self.0)
@@ -599,20 +612,9 @@ impl Clone for Value {
 impl Drop for Value {
     #[inline(always)]
     fn drop(&mut self) {
-        if self.is_scalar() {
-            return;
+        if !self.is_scalar() && crate::shared::release(unsafe { self.strong() }) {
+            self.release_last();
         }
-
-        unsafe {
-            let strong = self.address() as *mut usize;
-
-            if *strong > 1 {
-                *strong -= 1;
-                return;
-            }
-        }
-
-        self.release_last();
     }
 }
 

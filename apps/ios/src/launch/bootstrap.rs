@@ -285,11 +285,12 @@ fn is_recovering() -> bool {
 }
 
 fn use_discord_strings() {
-    let data =
-        std::path::PathBuf::from(bundle_path()).join("Frameworks/PhoenixFatClient.framework/Data");
+    let assets = std::path::PathBuf::from(bundle_path());
+    let data = assets.join("Frameworks/PhoenixFatClient.framework/Data");
     astral_core::discord::strings::set_source(astral_core::discord::strings::Source::Pack {
         pack: data.join("strings.pack"),
         data,
+        assets,
     });
 }
 
@@ -304,7 +305,6 @@ fn start_plugins() {
     crate::interface::reduced_motion::astral_install_reduced_motion();
     app::start();
     crate::phoenix::message_menu::astral_install_message_menu();
-    crate::phoenix::row_presses::install();
     crate::interface::audio_rate::astral_install_audio_rate();
     crate::phoenix::tooltips::astral_install_tooltips();
     crate::interface::emoji_composer::astral_install_emoji_composer();
@@ -472,6 +472,10 @@ fn create_state_directory() -> Option<String> {
 extern "C" fn bootstrap() {
     if !crate::phoenix::image::astral_is_discord_app().as_bool() {
         return;
+    }
+
+    if !crate::launch::environment_report::in_live_container() {
+        astral_app_group::install(astral_app_group::Fallback::Documents);
     }
 
     crate::launch::build_number::astral_restore_discord_build();

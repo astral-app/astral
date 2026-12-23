@@ -68,6 +68,7 @@ import { Toolbar } from './toolbar';
 import { TouchTabs, createNarrowWindow, type TouchPane } from './touch-layout';
 import { Flow } from './flow/flow';
 import { appThemeNamed, Device } from './device';
+import { offerToAgent } from './ai/agent-tools';
 import { KEYS } from './keys';
 import { crowdFromSearch, seedFromSearch, withCrowd, withSeed } from './world-seed';
 import { keepStudioOffline } from './offline/keep-offline';
@@ -152,6 +153,7 @@ export function StudioApp() {
 		void studio.load(fetchText);
 	});
 
+	createEffect(isPlugin, (plugin) => (plugin ? offerToAgent(session) : undefined));
 	createEffect(
 		() => workspace.projects.changes,
 		() => workspace.cloud.schedule(),

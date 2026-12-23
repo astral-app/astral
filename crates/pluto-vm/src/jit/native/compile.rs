@@ -13,6 +13,7 @@ use super::stencils::{
 use crate::jit::{Frame, Intrinsic};
 use crate::load::Proto;
 use crate::op::*;
+use crate::shared::Hint;
 use crate::value::{Kind, Upvalue, Value};
 
 const MAX_BODY: usize = 256;
@@ -65,7 +66,7 @@ struct LookupPath {
 struct PathKey {
     name: Value,
     hash: u64,
-    hint: std::cell::Cell<u32>,
+    hint: Hint,
 }
 
 impl LookupPath {
@@ -876,7 +877,7 @@ impl Inlining<'_> {
         name.is_str().then(|| PathKey {
             name: name.duplicate(),
             hash: self.proto.constant_hashes[index],
-            hint: std::cell::Cell::new(0),
+            hint: Hint::unknown(),
         })
     }
 

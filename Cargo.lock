@@ -261,7 +261,7 @@ dependencies = [
 
 [[package]]
 name = "astral-android"
-version = "0.48.0"
+version = "0.49.0"
 dependencies = [
  "astral-art",
  "astral-core",
@@ -273,6 +273,15 @@ dependencies = [
  "toml",
  "unicode-segmentation",
  "zip",
+]
+
+[[package]]
+name = "astral-app-group"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "objc2",
+ "objc2-foundation",
 ]
 
 [[package]]
@@ -308,7 +317,7 @@ dependencies = [
 
 [[package]]
 name = "astral-core"
-version = "0.48.0"
+version = "0.49.0"
 dependencies = [
  "arc-swap",
  "astral-base",
@@ -348,6 +357,7 @@ version = "0.1.0"
 dependencies = [
  "adb_client",
  "addr2line",
+ "astral-app-group",
  "astral-base",
  "astral-core",
  "astral-tools-build",
@@ -439,9 +449,7 @@ dependencies = [
 name = "astral-groups"
 version = "0.4.0"
 dependencies = [
- "libc",
- "objc2",
- "objc2-foundation",
+ "astral-app-group",
 ]
 
 [[package]]
@@ -462,8 +470,9 @@ dependencies = [
 
 [[package]]
 name = "astral-ios"
-version = "0.48.0"
+version = "0.49.0"
 dependencies = [
+ "astral-app-group",
  "astral-core",
  "block2",
  "dispatch2",
@@ -672,7 +681,7 @@ dependencies = [
 
 [[package]]
 name = "astral-tools"
-version = "0.48.0"
+version = "0.49.0"
 dependencies = [
  "astral-core",
  "astral-devices",
@@ -720,6 +729,7 @@ dependencies = [
  "ed25519-dalek",
  "flate2",
  "glob",
+ "libdeflater",
  "lzma-rs",
  "memchr",
  "plist",
@@ -751,6 +761,7 @@ dependencies = [
  "astral-pluto-vm",
  "astral-tools-build",
  "base64 0.23.1",
+ "flate2",
  "gix",
  "memchr",
  "oxfmt",
@@ -763,6 +774,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "syn 3.0.10",
+ "tar",
  "toml",
  "toml_edit",
  "ureq",
@@ -4243,6 +4255,24 @@ name = "libc"
 version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
+
+[[package]]
+name = "libdeflate-sys"
+version = "1.27.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1be553e65dd566bc924b53a099b6ada959e724965b3599d4414f8e472ef393a0"
+dependencies = [
+ "cc",
+]
+
+[[package]]
+name = "libdeflater"
+version = "1.27.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5820a4ffd7233da18345b0e2e3566baaf126e05ca6a373036dd21299427ef6c9"
+dependencies = [
+ "libdeflate-sys",
+]
 
 [[package]]
 name = "libloading"

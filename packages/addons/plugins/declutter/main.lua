@@ -13,18 +13,27 @@ local BUTTONS = {
 		default = false,
 		ids = { "guild.action:premium_progress_bar", "guild-premium-progress-bar" },
 	},
-	{ key = "quests", label = "QUESTS", default = false, labels = { "Quests" } },
-	{ key = "shop", label = "SHOP", default = false, labels = { "Shop" } },
-	{ key = "nitroButton", label = "NITRO_BUTTON", default = false, labels = { "Nitro" } },
+	{ key = "quests", label = "QUESTS", default = false, labels = { { english = "Quests", string = "QUESTS" } } },
+	{ key = "shop", label = "SHOP", default = false, labels = { { english = "Shop", string = "COLLECTIBLES_SHOP" } } },
+	{ key = "nitroButton", label = "NITRO_BUTTON", default = false, labels = { { english = "Nitro", string = "PREMIUM" } } },
 	{
 		key = "orbsBalance",
 		label = "ORBS_BALANCE",
 		default = false,
 		ids = { "orbs-balance" },
-		texts = { { suffix = " Orbs", path = "^^^^" } },
+		texts = { { suffix = " Orbs", string = "USER_PROFILE_ACCOUNT_POPOUT_ORBS_MENU_ITEM_LABEL", path = "^^^^" } },
 	},
 	{ key = "questDock", label = "QUEST_DOCK", default = false, ids = { "quest-dock", "quest_dock" } },
-	{ key = "profileTabs", label = "PROFILE_TABS", default = false, labels = { "Activity", "Wishlist", "Board" } },
+	{
+		key = "profileTabs",
+		label = "PROFILE_TABS",
+		default = false,
+		labels = {
+			{ english = "Activity", string = "USER_PROFILE_ACTIVITY" },
+			{ english = "Wishlist", string = "USER_PROFILE_WISHLIST" },
+			{ english = "Board", string = "USER_PROFILE_WIDGETS" },
+		},
+	},
 	{ key = "paymentQuests", label = "PAYMENT_QUESTS", default = false, ids = { "Quests" } },
 	{ key = "paymentShop", label = "PAYMENT_SHOP", default = false, ids = { "Shop" } },
 	{
@@ -32,7 +41,7 @@ local BUTTONS = {
 		label = "PAYMENT_NITRO",
 		default = false,
 		ids = { "Nitro Home", "Get Nitro" },
-		labels = { "Get Nitro" },
+		labels = { { english = "Get Nitro", string = "PREMIUM_SETTINGS_GET" } },
 	},
 	{
 		key = "paymentSubscriptions",
@@ -83,10 +92,10 @@ for _, button in ipairs(BUTTONS) do
 		astral.ui.patch({ id = id }, hide_when_enabled(button))
 	end
 	for _position, label in ipairs(button.labels or {}) do
-		astral.ui.patch({ label = label }, hide_when_enabled(button))
+		astral.ui.patch({ label = label.english, string = label.string }, hide_when_enabled(button))
 	end
 	for _position, text in ipairs(button.texts or {}) do
-		astral.ui.patch({ text_suffix = text.suffix, path = text.path }, hide_when_enabled(button))
+		astral.ui.patch({ text_suffix = text.suffix, string = text.string, path = text.path }, hide_when_enabled(button))
 	end
 end
 

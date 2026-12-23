@@ -24,6 +24,7 @@ pub mod lua_modern;
 pub mod lua_permissions;
 pub mod lua_strings;
 pub mod objc_boxing;
+pub mod objc_calls;
 pub mod phoenix_data;
 pub mod phoenix_defaults;
 pub mod phoenix_props;

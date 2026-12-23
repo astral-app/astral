@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 
-use super::install::{Identity, install_api, install_require, prelude};
+use super::install::{Identity, install_api, install_require};
 use super::{BUDGET_SLICES, MEMORY_LIMIT, Plugin, SLICE_INSTRUCTIONS};
 use crate::handle::Lua;
 use crate::sandbox::{Sandbox, astral_lua_sandbox_free, astral_lua_sandbox_new};
@@ -71,7 +71,7 @@ fn prepared(job: &Job) -> Option<Prepared> {
         let sandbox = &mut *sandbox.0;
 
         sandbox
-            .load_trusted(prelude(), c"=astral")
+            .load_prelude()
             .or_else(|| sandbox.call(0, 0))
             .or_else(|| sandbox.load(&job.bytecode, job.identity.identifier.as_bytes(), b"b\0"))
     };

@@ -956,6 +956,10 @@ pub const HOST_CALL_WRAPPER: InstructionPattern = InstructionPattern {
     ],
 };
 
+const GUEST_DISPATCH_PANIC: &[u8] = b"guest panicked handling an event";
+const GUEST_DISPATCH_SLOT: usize = 4;
+const LARGEST_GUEST: u64 = 0x200;
+
 pub const PATTERNS: &[InstructionPattern] =
     &[HOST_CALLBACKS_BOX, OPS_ARRIVED_PROLOGUE, HOST_CALL_WRAPPER];
 
@@ -1182,6 +1186,56 @@ fn located_host_vtable_of(image: &Image) -> Located {
 
 fn host_vtable_of(image: &Image) -> Option<u64> {
     Some(located_host_vtable_of(image).offset).filter(|offset| *offset != 0)
+}
+
+fn guest_dispatch_of(image: &Image) -> u64 {
+    let mut texts = Vec::new();
+
+    for section in &image.strings {
+        needle_addresses(image, *section, GUEST_DISPATCH_PANIC, &mut texts);
+    }
+
+    if texts.is_empty() {
+        return 0;
+    }
+
+    single_function(image, &references_to(image, &texts))
+}
+
+fn is_guest_vtable(image: &Image, words: &[[u8; 8]], dispatch: u64) -> bool {
+    let word = |index: usize| words.get(index).map(|word| u64::from_le_bytes(*word));
+
+    word(GUEST_DISPATCH_SLOT).is_some_and(|pointer| code_offset(image, pointer) == dispatch)
+        && word(1).is_some_and(|size| (POINTER_ALIGN..=LARGEST_GUEST).contains(&size))
+        && word(2) == Some(POINTER_ALIGN)
+}
+
+fn guest_vtable_of(image: &Image) -> Option<u64> {
+    let dispatch = Some(guest_dispatch_of(image)).filter(|function| *function != 0)?;
+    let mut found = Vec::new();
+
+    for section in &image.data {
+        let Some(bytes) = image.bytes(section.addr, section.size) else {
+            continue;
+        };
+
+        let words = bytes.as_chunks::<8>().0;
+
+        for index in 0..words.len() {
+            if is_guest_vtable(image, &words[index..], dispatch) {
+                found.push(section.addr + index as u64 * 8 - image.text_base);
+            }
+        }
+    }
+
+    match found[..] {
+        [vtable] => Some(vtable),
+        _ => None,
+    }
+}
+
+pub fn guest_vtable(view: &AstralImageView) -> Option<u64> {
+    guest_vtable_of(&parse(view)?)
 }
 
 pub fn located_host_vtable(view: &AstralImageView) -> Located {

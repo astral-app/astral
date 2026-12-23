@@ -58,6 +58,19 @@ Both AltStore sources keep the last five versions, so you can go back when a bet
 
 The [install page](/install) adds each source to its app in one tap.
 
+## Updating Without a Jailbreak
+
+Open Settings, then astral, then Updates, and tap **Update to** the new version. What is downloaded depends on Discord:
+
+| The new version has | What astral downloads |
+| --- | --- |
+| The Discord version you have installed | Only astral's own files, about 11 MB. astral builds the IPA on your device from the installed app and opens the share sheet, where you choose your signer |
+| A newer Discord version | The full IPA, through your signer |
+
+Your signer still has to sign and install the update. Building it needs about 150 MB of free space for a moment. A source added to AltStore, SideStore or Feather always downloads the full IPA.
+
+If you switch from the slim version to the full one, the Discord files that the slim version left out are downloaded too.
+
 ## Checking a Download
 
 Every file on a release page carries a GitHub build attestation from astral's release workflow. `gh attestation verify <file> --repo astral-app/astral` checks one, as does `astral verify <file>`, and `astral sideload` checks a release IPA before installing it.

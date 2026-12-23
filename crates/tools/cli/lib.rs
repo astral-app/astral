@@ -49,16 +49,17 @@ pub use astral_devices::{
 pub use astral_tools_build::{
     adhoc_sign, android_stub, apk_patcher, apk_signing, apk_slim, apt_repo, apt_site, archives,
     axml, axml_writer, bump, bundle_sign, catalog, compat, deb_reader, deb_writer, dex, dex_code,
-    dictionary, feed, files, flags, hex, ipa_archive, ipa_inject, ipa_slim, java_keystore, macho,
-    macho_strip, phoenix, platform_folding, problems, readme, release, release_notes, repo, sbom,
-    sdk_files, signing, sigstore_sign, third_party, version_bump, wire_probe, zip_align,
+    dictionary, feed, files, flags, hex, ipa_archive, ipa_inject, ipa_recipe, ipa_recompress,
+    ipa_slim, java_keystore, macho, macho_strip, phoenix, platform_folding, problems, readme,
+    release, release_notes, repo, sbom, sdk_files, selector_strings, signing, sigstore_sign,
+    third_party, version_bump, wire_probe, zip_align,
 };
 
 pub use astral_tools_checks::{
     addon_manifests, api_breaks, api_diff, api_floor, changes, check, ci_run, dap, framing,
     jni_bindings, json_files, lint, lsp, lua_casing, lua_enums, lua_format, lua_icons,
-    lua_keywords, lua_permissions, lua_strings, objc_boxing, phoenix_data, plugin_tests,
-    previous_versions, rust_exports, rust_magic, rust_padding, screen_text, setting_keys,
-    settings_schema, stand_in, studio, studio_screens, test, web_lint, workflow_lint, workflows,
-    yaml_format,
+    lua_keywords, lua_permissions, lua_strings, objc_boxing, objc_calls, phoenix_data,
+    plugin_tests, previous_versions, rust_exports, rust_magic, rust_padding, screen_text,
+    setting_keys, settings_schema, stand_in, studio, studio_screens, test, web_lint, workflow_lint,
+    workflows, yaml_format,
 };

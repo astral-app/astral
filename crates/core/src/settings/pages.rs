@@ -31,6 +31,7 @@ pub mod everywhere;
 pub mod following;
 mod options;
 mod permissions;
+pub mod rebuild;
 mod setup_share;
 mod sideload;
 pub mod startup_timings;
@@ -3359,6 +3360,8 @@ pub fn catalog_refresh_due(now: i64, last: i64) -> bool {
 
 #[optimize(size)]
 pub fn refresh_catalog_if_due(now: i64, force: bool, changed: Changed) -> bool {
+    rebuild::remove_leftovers();
+
     if !capable("refreshCatalog") || (!force && !catalog_refresh_due(now, last_catalog_refresh())) {
         return false;
     }

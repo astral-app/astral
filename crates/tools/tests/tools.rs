@@ -214,6 +214,33 @@ fn profile_finds_the_signed_application_group() {
 }
 
 #[test]
+fn profile_prefers_the_group_that_belongs_to_discord() {
+    let day = Duration::from_secs(86_400);
+    let chosen = |groups: &[&str]| {
+        profile(SystemTime::now() + day, groups).application_group("dev.example.discord")
+    };
+
+    assert_eq!(
+        chosen(&[
+            "group.com.SideStore.SideStore",
+            "group.dev.example.discord",
+            "group.com.hammerandchisel.discord.TEAM"
+        ])
+        .as_deref(),
+        Some("group.com.hammerandchisel.discord.TEAM")
+    );
+    assert_eq!(
+        chosen(&["group.com.SideStore.SideStore", "group.dev.example.discord"]).as_deref(),
+        Some("group.dev.example.discord")
+    );
+    assert_eq!(
+        chosen(&["group.shared.one", "group.shared.two"]).as_deref(),
+        Some("group.shared.one")
+    );
+    assert_eq!(chosen(&[]), None);
+}
+
+#[test]
 fn parses_semantic_colors() {
     let source = "r1 = {'SemanticColors': null};
         r5 = {'TEXT_DEFAULT': null, 'BACKGROUND_BASE_LOW': null};

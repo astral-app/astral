@@ -3,10 +3,11 @@ use std::process::ExitCode;
 use astral_tools::{
     android, android_compat, api_diff, apt_repo, attestation, avd, bump, check, ci_run, compat,
     create, dependabot, dev, device, dictionary, discord_assets, discord_build, discord_strings,
-    doctor, e2e, extension_web, feed, fuzz, i18n, icon_match, ios_package, ios_sdk, ipa, issues,
-    lint, lsp, mcp, og, palette, parity, phoenix_layout, previous_versions, proto_fixture, readme,
-    release, release_notes, render, sbom, sideload, site_wasm, stage, stand_in, studio_phone, test,
-    third_party, toml_get, toolchain, vphone, watch, wire_diff, wire_words, worker,
+    doctor, e2e, extension_web, feed, fuzz, i18n, icon_match, ios_package, ios_sdk, ipa,
+    ipa_recipe, issues, lint, lsp, mcp, og, palette, parity, phoenix_layout, previous_versions,
+    proto_fixture, readme, release, release_notes, render, sbom, sideload, site_wasm, stage,
+    stand_in, studio_phone, test, third_party, toml_get, toolchain, vphone, watch, wire_diff,
+    wire_words, worker,
 };
 
 type Run = fn(&[String]) -> Result<(), String>;
@@ -43,6 +44,11 @@ const COMMANDS: &[(&str, &str, Run)] = &[
         "build-ipa",
         "build-ipa --ipa <decrypted Discord.ipa> [--deb <astral.deb>] [--output <astral.ipa>]",
         ipa::run,
+    ),
+    (
+        "ipa-recipe",
+        "ipa-recipe <astral.ipa>... (writes <astral.ipa>-recipe, which phones use to build the IPA from the installed app)",
+        ipa_recipe::run,
     ),
     (
         "check",
@@ -154,6 +160,11 @@ const COMMANDS: &[(&str, &str, Run)] = &[
         lsp::run(arguments, env!("CARGO_PKG_VERSION"))
     }),
     ("mcp", "mcp", mcp::run),
+    (
+        "objc-index",
+        "objc-index (lists the Objective-C selectors apps/ios sends, with their types from Apple's API)",
+        astral_tools_checks::objc_calls::run,
+    ),
     (
         "proto-fixture",
         "proto-fixture <captured.pb> <sanitized.pb>",

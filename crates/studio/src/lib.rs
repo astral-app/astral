@@ -435,7 +435,7 @@ static EMOJI_IMAGES: std::sync::Mutex<std::collections::BTreeMap<String, String>
     std::sync::Mutex::new(std::collections::BTreeMap::new());
 
 #[cfg(feature = "preview")]
-unsafe extern "C" fn resolve_emoji(
+unsafe fn resolve_emoji(
     codepoints: *const core::ffi::c_char,
     url: *mut core::ffi::c_char,
     capacity: usize,

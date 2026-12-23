@@ -1,6 +1,6 @@
 [package]
 name = "astral-core"
-version = "0.48.0"
+version = "0.49.0"
 edition = "2024"
 publish = false
 autotests = false
@@ -71,6 +71,11 @@ features = ["derive"]
 version = "1"
 features = ["raw_value"]
 
+[dependencies.flate2]
+version = "1"
+default-features = false
+features = ["zlib-rs"]
+
 [dependencies.zip]
 version = "9.0.5"
 default-features = false
@@ -114,11 +119,6 @@ shuttle = "0.9"
 
 [dev-dependencies.astral-pluto]
 path = "../pluto"
-
-[dev-dependencies.flate2]
-version = "1"
-default-features = false
-features = ["zlib-rs"]
 
 [dev-dependencies.tungstenite]
 version = "0.30"
