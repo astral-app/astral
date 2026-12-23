@@ -60,7 +60,7 @@ fn toml_becomes_json() {
     let value = parse("name = \"x\"\n[table]\ncount = 3\nratio = 1.5\nlist = [true]\n").unwrap();
     assert_eq!(
         value.to_string(),
-        r#"{"name":"x","table":{"count":3,"list":[true],"ratio":1.5}}"#
+        r#"{"name":"x","table":{"count":3,"ratio":1.5,"list":[true]}}"#
     );
     assert!(parse("= broken").is_none());
 }
