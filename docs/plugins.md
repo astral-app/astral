@@ -548,6 +548,8 @@ From API 0.8.0 tasks are sliced: when a task has run for 8 ms, or used three qua
 
 An error in a timer, a request's callback or a paused task ends with the lines that started the work, newest first and three at most: `timer: astral.example:9: … (started at astral.example:4, from astral.example:2)`. For a task those are the `astral.await` it was waiting in and its `astral.async`.
 
+When errors stop a plugin, its crash report and the developer log also list the functions that were running, innermost first, with the line and the name and type of each local variable. Values are never included. A plugin that ran out of memory also gets its largest tables, where a key that isn't written in the plugin's code shows as `[*]`, and one that went over its instruction budget gets the line that ran most often.
+
 ```lua
 astral.async(fn()
 	local response = astral.await(astral.discord.request, { path = "/users/@me" })
