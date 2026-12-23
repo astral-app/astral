@@ -1,5 +1,6 @@
 use crate::value::Kind;
 use std::cell::Cell;
+use std::hash::{BuildHasher, Hasher, RandomState};
 use std::rc::Rc;
 
 use crate::base::{argument, bad_argument, check_integer, check_number, expected};
@@ -149,25 +150,17 @@ impl Xoshiro {
     }
 }
 
-fn project(random: u64, low: i64, high: i64) -> i64 {
+fn random_seed() -> u64 {
+    RandomState::new().build_hasher().finish()
+}
+
+fn project(random: u64, low: i64, high: i64, generator: &Xoshiro) -> i64 {
     let span = (high as u64).wrapping_sub(low as u64);
-
-    if span & span.wrapping_add(1) == 0 {
-        return low.wrapping_add((random & span) as i64);
-    }
-
-    let mut limit = span;
-    let mut shift = 1;
-    while shift < 64 {
-        limit |= limit >> shift;
-        shift *= 2;
-    }
-
+    let limit = u64::MAX.checked_shr(span.leading_zeros()).unwrap_or(0);
     let mut value = random & limit;
-    let mut state = random;
+
     while value > span {
-        state = state.rotate_left(13) ^ 0x9e37_79b9_7f4a_7c15;
-        value = state & limit;
+        value = generator.next() & limit;
     }
 
     low.wrapping_add(value as i64)
@@ -175,7 +168,7 @@ fn project(random: u64, low: i64, high: i64) -> i64 {
 
 pub fn install(vm: &mut Vm) {
     let library = vm.new_table();
-    let generator = Rc::new(Xoshiro::seeded(0x2545_f491_4f6c_dd1d, 0));
+    let generator = Rc::new(Xoshiro::seeded(random_seed(), 0));
     let reseeder = generator.clone();
 
     let entries: Vec<(&'static str, Value)> = vec![
@@ -396,23 +389,22 @@ pub fn install(vm: &mut Vm) {
                     _ => return Err(Error::message("wrong number of arguments")),
                 };
                 if low > high {
-                    let index = if arguments.len() == 1 { 0 } else { 1 };
-                    return Err(bad_argument(index, "random", "interval is empty"));
+                    return Err(bad_argument(0, "random", "interval is empty"));
                 }
-                Ok(vec![Value::Int(project(random, low, high))])
+                Ok(vec![Value::Int(project(random, low, high, &generator))])
             }),
         ),
         (
             "randomseed",
             Value::native("randomseed", move |_, arguments| {
-                let seed = match arguments.first().as_ref().map(|value| value.kind()) {
-                    None => 0x5eed,
-                    Some(Kind::Float(float)) => float.to_bits() as i64,
-                    Some(_) => check_integer(&arguments, 0, "randomseed")?,
-                };
-                let extra = match arguments.get(1).filter(|value| !value.is_nil()) {
-                    None => 0,
-                    _ => check_integer(&arguments, 1, "randomseed")?,
+                let (seed, extra) = match arguments.len() {
+                    0 => (random_seed() as i64, reseeder.next() as i64),
+                    1 => (check_integer(&arguments, 0, "randomseed")?, 0),
+                    _ if arguments[1].is_nil() => (check_integer(&arguments, 0, "randomseed")?, 0),
+                    _ => (
+                        check_integer(&arguments, 0, "randomseed")?,
+                        check_integer(&arguments, 1, "randomseed")?,
+                    ),
                 };
                 reseeder.reseed(seed as u64, extra as u64);
                 Ok(vec![Value::Int(seed), Value::Int(extra)])
