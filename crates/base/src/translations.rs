@@ -1,56 +1,28 @@
-use std::collections::HashMap;
+use std::io::Read;
 use std::sync::atomic::{AtomicPtr, Ordering};
 use std::sync::{LazyLock, Mutex};
+
+use flate2::read::ZlibDecoder;
 
 use crate::locale::{best_locale, fill_placeholders};
 use crate::pseudo_locale::{PSEUDO_LOCALE, pseudo_localize};
 
-type Table = HashMap<&'static str, &'static str>;
+type Table = Vec<&'static str>;
 
 const ENGLISH: &str = "en-US";
+const SEPARATOR: char = '\0';
 
-const LOCALES: [(&str, &str); 32] = [
-    ("bg", include_str!("../i18n/bg.toml")),
-    ("cs", include_str!("../i18n/cs.toml")),
-    ("da", include_str!("../i18n/da.toml")),
-    ("de", include_str!("../i18n/de.toml")),
-    ("el", include_str!("../i18n/el.toml")),
-    ("en-GB", include_str!("../i18n/en-GB.toml")),
-    ("en-US", include_str!("../i18n/en-US.toml")),
-    ("es-419", include_str!("../i18n/es-419.toml")),
-    ("es-ES", include_str!("../i18n/es-ES.toml")),
-    ("fi", include_str!("../i18n/fi.toml")),
-    ("fr", include_str!("../i18n/fr.toml")),
-    ("hi", include_str!("../i18n/hi.toml")),
-    ("hr", include_str!("../i18n/hr.toml")),
-    ("hu", include_str!("../i18n/hu.toml")),
-    ("id", include_str!("../i18n/id.toml")),
-    ("it", include_str!("../i18n/it.toml")),
-    ("ja", include_str!("../i18n/ja.toml")),
-    ("ko", include_str!("../i18n/ko.toml")),
-    ("lt", include_str!("../i18n/lt.toml")),
-    ("nl", include_str!("../i18n/nl.toml")),
-    ("no", include_str!("../i18n/no.toml")),
-    ("pl", include_str!("../i18n/pl.toml")),
-    ("pt-BR", include_str!("../i18n/pt-BR.toml")),
-    ("ro", include_str!("../i18n/ro.toml")),
-    ("ru", include_str!("../i18n/ru.toml")),
-    ("sv-SE", include_str!("../i18n/sv-SE.toml")),
-    ("th", include_str!("../i18n/th.toml")),
-    ("tr", include_str!("../i18n/tr.toml")),
-    ("uk", include_str!("../i18n/uk.toml")),
-    ("vi", include_str!("../i18n/vi.toml")),
-    ("zh-CN", include_str!("../i18n/zh-CN.toml")),
-    ("zh-TW", include_str!("../i18n/zh-TW.toml")),
-];
+include!(concat!(env!("OUT_DIR"), "/locales.rs"));
+
+static KEY_TABLE: LazyLock<&'static Table> = LazyLock::new(|| unpack(KEYS));
 
 static ENGLISH_TABLE: LazyLock<&'static Table> =
-    LazyLock::new(|| parse(source_of(ENGLISH).unwrap_or_default()));
+    LazyLock::new(|| unpack(source_of(ENGLISH).unwrap_or_default()));
 
 static PSEUDO_TABLE: LazyLock<&'static Table> = LazyLock::new(|| {
     let table: Table = ENGLISH_TABLE
         .iter()
-        .map(|(key, text)| (*key, &*pseudo_localize(text).leak()))
+        .map(|text| &*pseudo_localize(text).leak())
         .collect();
 
     Box::leak(Box::new(table))
@@ -59,24 +31,28 @@ static PSEUDO_TABLE: LazyLock<&'static Table> = LazyLock::new(|| {
 static PARSED: Mutex<Vec<(&'static str, &'static Table)>> = Mutex::new(Vec::new());
 static CHOSEN: AtomicPtr<Table> = AtomicPtr::new(core::ptr::null_mut());
 
-fn source_of(locale: &str) -> Option<&'static str> {
+fn source_of(locale: &str) -> Option<&'static [u8]> {
     LOCALES
         .iter()
         .find(|(name, _)| *name == locale)
         .map(|(_, source)| *source)
 }
 
-fn parse(source: &'static str) -> &'static Table {
-    let entries = source.parse::<toml::Table>().unwrap_or_default();
-    let table: Table = entries
-        .into_iter()
-        .filter_map(|(key, value)| match value {
-            toml::Value::String(text) if !text.is_empty() => Some((&*key.leak(), &*text.leak())),
-            _ => None,
-        })
-        .collect();
+fn unpack(source: &[u8]) -> &'static Table {
+    let mut text = String::new();
 
-    Box::leak(Box::new(table))
+    if let Err(error) = ZlibDecoder::new(source).read_to_string(&mut text) {
+        eprintln!("Failed to unpack a language: {error}");
+    }
+
+    let text: &'static str = text.leak();
+    Box::leak(Box::new(text.split(SEPARATOR).collect()))
+}
+
+fn text_in(table: &Table, key: &str) -> Option<&'static str> {
+    let index = KEY_TABLE.binary_search(&key).ok()?;
+
+    table.get(index).copied().filter(|text| !text.is_empty())
 }
 
 fn table_for(locale: &'static str) -> Option<&'static Table> {
@@ -88,7 +64,7 @@ fn table_for(locale: &'static str) -> Option<&'static Table> {
         return Some(table);
     }
 
-    let table = parse(source_of(locale)?);
+    let table = unpack(source_of(locale)?);
     parsed.push((locale, table));
 
     Some(table)
@@ -128,9 +104,8 @@ pub fn tr(key: &'static str) -> &'static str {
     let chosen = unsafe { CHOSEN.load(Ordering::Acquire).as_ref() };
 
     chosen
-        .and_then(|table| table.get(key))
-        .or_else(|| ENGLISH_TABLE.get(key))
-        .copied()
+        .and_then(|table| text_in(table, key))
+        .or_else(|| text_in(&ENGLISH_TABLE, key))
         .unwrap_or(key)
 }
 

@@ -10,6 +10,7 @@ use super::tag::Op;
 const MAGIC: u32 = 0x9524_55ed;
 const HEADER_WORDS: usize = 2;
 const ENTRY_WORDS: usize = 6;
+const SLOTS_PER_ENTRY: usize = 4;
 const SLOT_END: i32 = 1 << 16;
 const SLOT_START: i32 = SLOT_END - 4096;
 const SET: u32 = 8;
@@ -28,6 +29,32 @@ pub enum Channel {
     Scale = 3,
     Rotation = 6,
     Opacity = 7,
+    Background = 8,
+    BorderColor = 10,
+    BorderWidth = 16,
+    Height = 18,
+    Width = 19,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Level {
+    Number(f32),
+    Color(u32),
+}
+
+impl From<f32> for Level {
+    fn from(value: f32) -> Level {
+        Level::Number(value)
+    }
+}
+
+impl Level {
+    fn parts(self) -> Vec<f32> {
+        match self {
+            Level::Number(value) => vec![value],
+            Level::Color(argb) => argb.to_be_bytes().map(f32::from).to_vec(),
+        }
+    }
 }
 
 impl Channel {
@@ -38,14 +65,27 @@ impl Channel {
             "scale" => Some(Channel::Scale),
             "rotation" => Some(Channel::Rotation),
             "opacity" => Some(Channel::Opacity),
+            "background" => Some(Channel::Background),
+            "border_color" => Some(Channel::BorderColor),
+            "border_width" => Some(Channel::BorderWidth),
+            "height" => Some(Channel::Height),
+            "width" => Some(Channel::Width),
             _ => None,
         }
     }
 
-    fn rest(self) -> f32 {
+    pub fn is_color(self) -> bool {
+        matches!(self, Channel::Background | Channel::BorderColor)
+    }
+
+    fn rest(self) -> Option<Level> {
         match self {
-            Channel::Scale | Channel::Opacity => 1.0,
-            Channel::TranslateX | Channel::TranslateY | Channel::Rotation => 0.0,
+            Channel::Scale | Channel::Opacity => Some(Level::Number(1.0)),
+            Channel::TranslateX
+            | Channel::TranslateY
+            | Channel::Rotation
+            | Channel::BorderWidth => Some(Level::Number(0.0)),
+            Channel::Background | Channel::BorderColor | Channel::Height | Channel::Width => None,
         }
     }
 }
@@ -71,6 +111,7 @@ pub enum Refusal {
     NativeWorklet,
     NoSlots,
     TooMany,
+    NoStart,
 }
 
 impl Refusal {
@@ -80,12 +121,42 @@ impl Refusal {
             Refusal::NativeWorklet => "the node already runs one of Phoenix's own animations",
             Refusal::NoSlots => "every motion slot is in use",
             Refusal::TooMany => "too many nodes are animated at once",
+            Refusal::NoStart => "a colour or size needs a `from` value the first time",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Binding {
+    pub channel: Channel,
+    pub slots: Vec<i32>,
+    level: Level,
+}
+
+impl Binding {
+    pub fn new(channel: Channel, slots: Vec<i32>, level: Level) -> Binding {
+        Binding {
+            channel,
+            slots,
+            level,
+        }
+    }
+
+    fn set(&self, commands: &mut Vec<u32>) {
+        for (slot, value) in self.slots.iter().zip(self.level.parts()) {
+            commands.extend(set_words(*slot, value));
+        }
+    }
+
+    fn spring(&self, spring: Spring, commands: &mut Vec<u32>) {
+        for (slot, target) in self.slots.iter().zip(self.level.parts()) {
+            commands.extend(spring_words(*slot, target, spring));
         }
     }
 }
 
 struct Bound {
-    channels: Vec<(Channel, i32, f32)>,
+    channels: Vec<Binding>,
 }
 
 #[derive(Default)]
@@ -116,12 +187,22 @@ pub fn trailer_of(words: &[u32]) -> Option<&[u32]> {
     (magic == MAGIC).then(|| words.get(HEADER_WORDS + table..))?
 }
 
-pub fn program(channels: &[(Channel, i32, f32)], trailer: &[u32]) -> Vec<u32> {
+pub fn program(channels: &[Binding], trailer: &[u32]) -> Vec<u32> {
     let mut words = vec![MAGIC, channels.len() as u32];
 
-    for (channel, slot, _) in channels {
-        let slot = *slot as u32;
-        words.extend([*channel as u32, 0, slot, slot, slot, slot]);
+    for binding in channels {
+        words.extend([
+            binding.channel as u32,
+            u32::from(binding.channel.is_color()),
+        ]);
+        words.extend(
+            binding
+                .slots
+                .iter()
+                .cycle()
+                .take(SLOTS_PER_ENTRY)
+                .map(|slot| *slot as u32),
+        );
     }
 
     words.extend_from_slice(trailer);
@@ -177,7 +258,7 @@ impl State {
             return;
         };
 
-        for (_, slot, _) in bound.channels {
+        for slot in bound.channels.into_iter().flat_map(|binding| binding.slots) {
             self.commands.extend([RELEASE, slot as u32]);
             self.free.push(slot);
         }
@@ -186,8 +267,8 @@ impl State {
     fn animate(
         &mut self,
         node: i32,
-        from: &[(Channel, f32)],
-        targets: &[(Channel, f32)],
+        from: &[(Channel, Level)],
+        targets: &[(Channel, Level)],
         spring: Spring,
     ) -> Result<(), Refusal> {
         let trailer = self.trailer.clone().ok_or(Refusal::NoTrailer)?;
@@ -208,35 +289,42 @@ impl State {
         let start = |channel: Channel| {
             from.iter()
                 .find(|(known, _)| *known == channel)
-                .map_or(channel.rest(), |(_, value)| *value)
+                .map(|(_, level)| *level)
+                .or_else(|| channel.rest())
+                .ok_or(Refusal::NoStart)
         };
-        let missing: Vec<Channel> = targets
+        let missing: Vec<(Channel, Level)> = targets
             .iter()
             .map(|(channel, _)| *channel)
-            .filter(|channel| !channels.iter().any(|(known, ..)| known == channel))
-            .collect();
+            .filter(|channel| !channels.iter().any(|binding| binding.channel == *channel))
+            .map(|channel| Ok((channel, start(channel)?)))
+            .collect::<Result<_, Refusal>>()?;
+        let needed: usize = missing.iter().map(|(_, level)| level.parts().len()).sum();
 
-        if missing.len() > self.available() {
+        if needed > self.available() {
             return Err(Refusal::NoSlots);
         }
 
         let rebind = !missing.is_empty();
 
-        for channel in missing {
-            let Some(slot) = self.take_slot() else {
-                return Err(Refusal::NoSlots);
-            };
+        for (channel, level) in missing {
+            let slots = level
+                .parts()
+                .iter()
+                .map(|_| self.take_slot().ok_or(Refusal::NoSlots))
+                .collect::<Result<_, _>>()?;
+            let binding = Binding::new(channel, slots, level);
 
-            channels.push((channel, slot, start(channel)));
-            self.commands.extend(set_words(slot, start(channel)));
+            binding.set(&mut self.commands);
+            channels.push(binding);
         }
 
-        for (channel, value) in from {
-            if let Some(entry) = channels.iter_mut().find(|(known, ..)| known == channel)
-                && entry.2 != *value
+        for (channel, level) in from {
+            if let Some(binding) = channels.iter_mut().find(|known| known.channel == *channel)
+                && binding.level != *level
             {
-                entry.2 = *value;
-                self.commands.extend(set_words(entry.1, *value));
+                binding.level = *level;
+                binding.set(&mut self.commands);
             }
         }
 
@@ -245,9 +333,9 @@ impl State {
         }
 
         for (channel, target) in targets {
-            if let Some(entry) = channels.iter_mut().find(|(known, ..)| known == channel) {
-                entry.2 = *target;
-                self.commands.extend(spring_words(entry.1, *target, spring));
+            if let Some(binding) = channels.iter_mut().find(|known| known.channel == *channel) {
+                binding.level = *target;
+                binding.spring(spring, &mut self.commands);
             }
         }
 
@@ -260,17 +348,28 @@ impl State {
     }
 }
 
-pub fn animate(node: i32, targets: &[(Channel, f32)], spring: Spring) -> Result<(), Refusal> {
-    animate_from(node, &[], targets, spring)
+fn levels(values: &[(Channel, impl Into<Level> + Copy)]) -> Vec<(Channel, Level)> {
+    values
+        .iter()
+        .map(|(channel, level)| (*channel, (*level).into()))
+        .collect()
+}
+
+pub fn animate(
+    node: i32,
+    targets: &[(Channel, impl Into<Level> + Copy)],
+    spring: Spring,
+) -> Result<(), Refusal> {
+    with_state(|state| state.animate(node, &[], &levels(targets), spring))
 }
 
 pub fn animate_from(
     node: i32,
-    from: &[(Channel, f32)],
-    targets: &[(Channel, f32)],
+    from: &[(Channel, impl Into<Level> + Copy)],
+    targets: &[(Channel, impl Into<Level> + Copy)],
     spring: Spring,
 ) -> Result<(), Refusal> {
-    with_state(|state| state.animate(node, from, targets, spring))
+    with_state(|state| state.animate(node, &levels(from), &levels(targets), spring))
 }
 
 pub fn pending() -> bool {

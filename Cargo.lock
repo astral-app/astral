@@ -290,6 +290,7 @@ name = "astral-base"
 version = "0.11.0"
 dependencies = [
  "arc-swap",
+ "flate2",
  "icu_calendar",
  "icu_datetime",
  "icu_decimal",

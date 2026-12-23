@@ -10,6 +10,11 @@ libc = "0.2"
 memchr = "2"
 toml = "1.2"
 
+[dependencies.flate2]
+version = "1.1"
+default-features = false
+features = ["zlib-rs"]
+
 [dependencies.icu_calendar]
 version = "2.4"
 default-features = false
@@ -59,6 +64,14 @@ libsqlite3-sys = "0.41"
 [target.'cfg(not(target_os = "ios"))'.dependencies.libsqlite3-sys]
 version = "0.41"
 features = ["bundled"]
+
+[build-dependencies.flate2]
+version = "1.1"
+default-features = false
+features = ["zlib-rs"]
+
+[build-dependencies.toml]
+version = "1.2"
 
 [lints.rust]
 nonstandard_style = "deny"

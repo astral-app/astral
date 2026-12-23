@@ -3324,7 +3324,7 @@ fn node_argument(lua: &mut Lua, index: c_int) -> Result<i32, String> {
 fn animate_targets(
     lua: &mut Lua,
     index: c_int,
-) -> Result<Vec<(crate::wire::springs::Channel, f32)>, String> {
+) -> Result<Vec<(crate::wire::springs::Channel, crate::wire::springs::Level)>, String> {
     let mut targets = Vec::new();
     lua.push_nil();
 
@@ -3335,23 +3335,61 @@ fn animate_targets(
             String::new()
         };
 
-        let value = lua.is_number(-1).then(|| lua.to_number(-1));
-        lua.pop(1);
-
         let Some(channel) = crate::wire::springs::Channel::parse(&name) else {
-            lua.pop(1);
+            lua.pop(2);
             return Err(format!("astral.ui.animate: unsupported property '{name}'"));
         };
 
-        let Some(value) = value else {
+        let level = if channel.is_color() {
+            animate_color(lua).map(crate::wire::springs::Level::Color)
+        } else {
+            lua.is_number(-1)
+                .then(|| crate::wire::springs::Level::Number(lua.to_number(-1) as f32))
+        };
+        lua.pop(1);
+
+        let Some(level) = level else {
             lua.pop(1);
-            return Err(format!("astral.ui.animate: '{name}' needs a number"));
+            let wanted = if channel.is_color() {
+                "color"
+            } else {
+                "number"
+            };
+            return Err(format!("astral.ui.animate: '{name}' needs a {wanted}"));
         };
 
-        targets.push((channel, value as f32));
+        targets.push((channel, level));
     }
 
     Ok(targets)
+}
+
+fn animate_color(lua: &mut Lua) -> Option<u32> {
+    if lua.is_table(-1) {
+        return crate::host::hooks::read_color(lua, "value");
+    }
+
+    if lua.is_integer(-1) {
+        return u32::try_from(lua.to_integer(-1)).ok();
+    }
+
+    lua.text(-1).and_then(|text| plugin_hex(&text))
+}
+
+pub fn plugin_hex(text: &str) -> Option<u32> {
+    let digits = text.strip_prefix('#').unwrap_or(text);
+    let value = u32::from_str_radix(digits, 16).ok()?;
+
+    match digits.len() {
+        3 => Some(
+            [value >> 8, (value >> 4) & 0xF, value & 0xF]
+                .iter()
+                .fold(0xFF, |argb, digit| (argb << 8) | (digit * 0x11)),
+        ),
+        6 => Some(0xFF00_0000 | value),
+        8 => Some(value),
+        _ => None,
+    }
 }
 
 fn animate_spring(lua: &mut Lua, index: c_int) -> crate::wire::springs::Spring {
