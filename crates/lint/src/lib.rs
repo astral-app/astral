@@ -10,6 +10,7 @@ pub mod lint;
 pub mod mask;
 pub mod modern;
 pub mod native_insert;
+pub mod place;
 pub mod repo_sync;
 pub mod safe_navigation;
 pub mod signatures;
