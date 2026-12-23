@@ -130,7 +130,7 @@ impl Interner {
         self.strings.insert(string.clone());
     }
 
-    fn intern(&mut self, bytes: &[u8]) -> Str {
+    pub(crate) fn intern(&mut self, bytes: &[u8]) -> Str {
         if bytes.len() > INTERNED_LENGTH {
             return Str::from(bytes);
         }

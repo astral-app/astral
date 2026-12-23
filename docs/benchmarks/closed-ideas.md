@@ -35,3 +35,13 @@ Phoenix has two functions holding the 14 and 7 day limits. One writes the status
 ## Author pills from decoration rules
 
 Rules cover patches and text styles, where a callback runs while Discord draws. Author pills stay callbacks: they are built on a worker thread and remembered for 30 seconds, and on the vphone (2026-12-23) reading the server and building the owner crown took about 35 µs per row. Rules for them would need facts, keyed values, time bindings and press handlers for a saving nobody sees.
+
+## Discord's native event entry points on Android
+
+`ld_event`, `ldh_dispatch` and `__libdiscord_app_event` looked like better places to catch taps than `GuestHost`'s Java event method, which is found by its shape. Checked on the emulator with Discord 359.14 (2026-12-23) by hooking `ld_event` beside the Java hook.
+
+- `ld_event` in `libapp.so` can be hooked and sees every frame the Java method enqueues, plus replies and timers.
+- Those frames arrive packed into batches, on the guest's own thread. Swallowing one tap there means rewriting the batch, while the Java method gets each event alone, before it is queued.
+- `ldh_dispatch` is the entry for hosts without a JVM, and nothing in Discord's Android libraries calls `__libdiscord_app_event`.
+
+If Discord ever removes the Java method, `ld_event` is the replacement.

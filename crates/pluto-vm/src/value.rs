@@ -560,6 +560,21 @@ impl Value {
         }))
     }
 
+    /// A native function that also answers straight from its arguments, or declines with `None`.
+    pub fn native_answering(
+        name: &'static str,
+        call: impl Fn(&mut Vm, Vec<Value>) -> Result<Vec<Value>, Error> + 'static,
+        answer: impl Fn(&[Value]) -> Option<Value> + 'static,
+    ) -> Value {
+        Value::native_with_quick(name, call, move |vm, base, count| {
+            let Some(value) = vm.stack.get(base..base + count).and_then(&answer) else {
+                return Ok(FALLBACK);
+            };
+            vm.quick_put(base, value)?;
+            Ok(1)
+        })
+    }
+
     #[inline(always)]
     pub fn truthy(&self) -> bool {
         self.0 != Value::Nil.0 && self.0 != Value::Bool(false).0

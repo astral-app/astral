@@ -10,3 +10,25 @@ Median of 5 runs per workload, in milliseconds, from `astral bench-lua` on the b
 | patterns | 48.8 | 49.4 | 0.99x |
 | json | 253.8 | 135.1 | 1.88x |
 | plugin | 190.6 | 145.8 | 1.31x |
+
+## The Rust VM under the sandbox's budget
+
+`cargo run --release -p astral-lua --example vm-versus-c` on an M-series Mac, 2026-12-23. The sandbox stops runaway plugins with a hook every 5,000 instructions. In C Pluto that hook makes every instruction check for it, so it nearly doubles the time. The Rust VM charges loops and calls instead. The ratio is against C with the budget, which is what phones run today.
+
+| workload | C | C, budget | Rust, budget, no JIT | ratio |
+| --- | ---: | ---: | ---: | ---: |
+| fill | 51.1 | 91.5 | 60.0 | 0.66x |
+| read | 197.6 | 420.6 | 220.1 | 0.52x |
+| callsonly | 164.3 | 406.9 | 158.0 | 0.39x |
+| calls | 47.6 | 125.9 | 51.8 | 0.41x |
+| arithmetic | 162.8 | 415.2 | 194.5 | 0.47x |
+| fields | 177.0 | 270.1 | 156.8 | 0.58x |
+| methods | 195.5 | 357.5 | 169.3 | 0.47x |
+| arrays | 82.0 | 168.0 | 94.3 | 0.56x |
+| strings | 189.1 | 211.1 | 159.0 | 0.75x |
+| natives | 274.5 | 447.6 | 485.0 | 1.08x |
+| closures | 154.0 | 302.0 | 255.6 | 0.85x |
+| allocation | 508.3 | 554.8 | 453.1 | 0.82x |
+| geometric mean | | | | 0.60x |
+
+Before loops and calls were charged this way, the same column was 1.43x.
