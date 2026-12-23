@@ -755,9 +755,12 @@ fn read_insert_node(
         return;
     }
 
+    let place = provenance::is_on()
+        .then(|| crate::origins::offset_of(lua, -1))
+        .flatten();
     let node = &mut nodes[*count];
     *node = AstralInsertNode::empty();
-    node.owner = provenance::owner_number(context.plugin.identifier());
+    node.owner = provenance::owner_number(context.plugin.identifier(), place);
 
     node.kind = match field_text(lua, "type")
         .as_deref()
@@ -1664,7 +1667,7 @@ fn collect_tags(
                 let tag = &mut tags[*count];
                 *count += 1;
                 *tag = AstralTag::zeroed();
-                tag.owner = provenance::owner_number(plugin.identifier());
+                tag.owner = provenance::owner_number(plugin.identifier(), None);
                 tag.shape = TAG_ICON;
                 write_text(&mut tag.icon, &icon);
 
@@ -1689,7 +1692,7 @@ fn collect_tags(
                 let tag = &mut tags[*count];
                 *count += 1;
                 *tag = AstralTag::zeroed();
-                tag.owner = provenance::owner_number(plugin.identifier());
+                tag.owner = provenance::owner_number(plugin.identifier(), None);
                 write_text(&mut tag.text, &text);
                 tag.background = field_integer(lua, "color").unwrap_or(0xFF58_65F2);
                 tag.foreground = field_integer(lua, "text_color").unwrap_or(0xFFFF_FFFF);

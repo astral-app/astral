@@ -18,6 +18,7 @@ local native = {
 	region_mount = astral.ui.region_mount,
 	region_update = astral.ui.region_update,
 	region_remove = astral.ui.region_remove,
+	keep_origin = astral.ui.keep_origin,
 	register_composer_button = astral.ui.register_composer_button,
 	composer_in_pill = astral.ui.composer_in_pill,
 	toast = astral.ui.toast,
@@ -46,6 +47,7 @@ astral.lazy_field = nil
 astral.lazy_all = nil
 astral.register_lazy = nil
 astral.closest = nil
+astral.ui.keep_origin = nil
 
 local lazy_states = setmetatable({}, { __mode = "k" })
 local lazy_meta = {}
@@ -1756,6 +1758,9 @@ local fn insert_spec(spec)
 		else
 			converted[field] = value
 		end
+	end
+	if native.keep_origin then
+		native.keep_origin(converted, spec)
 	end
 	return converted
 end

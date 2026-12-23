@@ -28,7 +28,17 @@ pub struct Change {
 #[derive(Debug, Default, PartialEq, Serialize)]
 pub struct Why {
     pub target: Option<String>,
+    pub placed: Option<Placed>,
     pub steps: Vec<Step>,
+}
+
+/// The table in an addon's code that made a node, and every node on screen that came from it.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Placed {
+    pub addon: String,
+    pub offset: usize,
+    pub node: i64,
+    pub nodes: Vec<i64>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -77,6 +87,41 @@ fn claims_on(node: &Value) -> Vec<By> {
     let id = node["id"].as_i64().and_then(|id| i32::try_from(id).ok());
 
     named(id.map(provenance::claims_on).unwrap_or_default())
+}
+
+fn place_of(node: &Value) -> Option<(String, usize)> {
+    let id = i32::try_from(node["id"].as_i64()?).ok()?;
+
+    provenance::claims_on(id)
+        .into_iter()
+        .rev()
+        .find_map(|claim| Some((claim.owner, claim.place?)))
+}
+
+fn placed(tree: &Value, path: &[&Value]) -> Option<Placed> {
+    let (node, place) = path
+        .iter()
+        .rev()
+        .find_map(|node| Some((node["id"].as_i64()?, place_of(node)?)))?;
+    let mut nodes = Vec::new();
+    let mut waiting = vec![tree];
+
+    while let Some(next) = waiting.pop() {
+        if place_of(next).as_ref() == Some(&place) {
+            nodes.extend(next["id"].as_i64());
+        }
+
+        waiting.extend(children(next));
+    }
+
+    nodes.sort_unstable();
+
+    Some(Placed {
+        addon: place.0,
+        offset: place.1,
+        node,
+        nodes,
+    })
 }
 
 fn who_answered(shown: &Value) -> Vec<By> {
@@ -208,6 +253,7 @@ pub fn why(tree: &Value, guest: &Guest, names: &Names, wanted: i64) -> Why {
 
     Why {
         target: path.iter().rev().find_map(|node| identifier(node)),
+        placed: placed(tree, &path),
         steps,
     }
 }

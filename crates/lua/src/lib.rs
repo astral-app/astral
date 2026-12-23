@@ -20,6 +20,7 @@ pub mod host;
 pub mod instrument;
 pub mod json;
 pub mod match_sugar;
+pub mod origins;
 pub mod platform_constants;
 pub mod plugins;
 pub mod protobuf;
