@@ -11,3 +11,4 @@ false	bad argument #1 to 'sort' (array too big)
 2	2
 nil	attempt to load a text chunk (mode is 'b')
 2
+long chains are freed

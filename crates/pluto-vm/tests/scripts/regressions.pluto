@@ -43,3 +43,15 @@ print(utf8.offset("a\u{20AC}b", 2))
 print(string.find("a\0b", "%z"))
 print(load("return 1", "text", "b"))
 print(select("#", load("goto done global * ::done:: print(1)")))
+
+for _, link in {
+    function(chain) return { next = chain } end,
+    function(chain) return { chain } end,
+    function(chain) return setmetatable({}, chain) end,
+    function(chain) return function() return chain end end,
+} do
+    local chain = {}
+    for _ = 1, 100000 do chain = link(chain) end
+    chain = nil
+end
+print("long chains are freed")

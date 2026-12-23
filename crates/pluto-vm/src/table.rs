@@ -29,6 +29,10 @@ impl Drop for Table {
     fn drop(&mut self) {
         crate::memory::shrank(self.entry_bytes());
         release_entries(&mut self.entries);
+
+        if let Some(meta) = self.meta.take() {
+            Value::Table(meta).release();
+        }
     }
 }
 
