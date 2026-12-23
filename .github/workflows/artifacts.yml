@@ -290,7 +290,15 @@ jobs:
           key: discord-apks-${{ steps.discord-android.outputs.code }}
 
       - name: Download the Discord APKs
-        run: astral android download --channel "$CHANNEL" --output discord
+        run: |
+          for attempt in 1 2 3 4; do
+            if timeout 180 astral android download --channel "$CHANNEL" --output discord; then
+              exit 0
+            fi
+            echo "::warning::Download attempt $attempt failed"
+            sleep 15
+          done
+          exit 1
 
       - name: Stamp the release version
         if: inputs.version != ''

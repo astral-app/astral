@@ -113,6 +113,8 @@ pub fn build_natives(
         .collect();
     environment.push(("ASTRAL_VERSION".into(), version));
     environment.push(("ASTRAL_COMMIT".into(), commit()));
+    let (name, value) = repo::PHONE_FEATURES;
+    environment.push((name.into(), value.into()));
     let profile = repo::rust_profile();
     let mut arguments = strings(&[
         "build",

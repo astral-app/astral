@@ -77,6 +77,9 @@ pub fn has_command(name: &str) -> bool {
         .is_ok_and(|status| status.success())
 }
 
+/// Compiles a phone library with only the features its own crates ask for, not the ones the
+/// workspace's developer tools and website add to shared dependencies.
+pub const PHONE_FEATURES: (&str, &str) = ("CARGO_RESOLVER_FEATURE_UNIFICATION", "selected");
 pub const RELEASE_PROFILE: &str = "release";
 pub const RELEASE_STD: &str = "-Zbuild-std=std,panic_abort";
 pub const RELEASE_FLAGS: &str = "-Zunstable-options -Cpanic=immediate-abort -Zlocation-detail=none";

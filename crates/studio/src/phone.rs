@@ -1,9 +1,10 @@
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use astral_core::lua::host::sockets::{self, Outgoing};
 use astral_core::network::event_stream::Parser;
 use astral_core::network::http;
-use astral_core::support::base64::decode_base64;
+use astral_core::support::base64::{decode_base64, encode_base64};
 use astral_core::support::bridge::epoch_ms;
 use astral_phone::hunt::{Deed, Hunt};
 use astral_phone::{
@@ -79,6 +80,25 @@ fn connect_network() {
         },
         finish: finish_held,
         perform: |options| ask_page(&json!({ "kind": "http", "options": options })),
+    });
+    sockets::set_host(sockets::Host {
+        open: |request, url| {
+            locked(&HTTP).push(json!({ "kind": "socket", "request": request, "url": url }));
+        },
+        send: |request, message| {
+            locked(&HTTP).push(match message {
+                Outgoing::Text(data) => {
+                    json!({ "kind": "socketSend", "request": request, "data": data })
+                }
+                Outgoing::Binary(data) => json!({
+                    "kind": "socketSend",
+                    "request": request,
+                    "data": encode_base64(&data),
+                    "binary": true,
+                }),
+                Outgoing::Close => json!({ "kind": "socketClose", "request": request }),
+            });
+        },
     });
 }
 
@@ -274,6 +294,9 @@ pub fn complete(input: &str) -> Result<Value, String> {
             finish_http(request, &answer["response"]);
         }
         Some("chunk") => stream_chunk(request, answer["data"].as_str().unwrap_or_default()),
+        Some("socket") => {
+            sockets::host_event(request, &answer["happened"], answer["finished"] == true);
+        }
         _ => with_phone(|simulator| simulator.complete(&answer))?,
     }
 

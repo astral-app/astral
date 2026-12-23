@@ -6,7 +6,14 @@ use serde_json::Value;
 use crate::{Frame, Tick};
 
 const PICTURE_SCHEME: &str = "phone:";
-const PERFORMED: [&str; 3] = ["http", "cancelHttp", "load"];
+const PERFORMED: [&str; 6] = [
+    "http",
+    "cancelHttp",
+    "load",
+    "socket",
+    "socketSend",
+    "socketClose",
+];
 
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Delivery {

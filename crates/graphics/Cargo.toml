@@ -34,10 +34,16 @@ optional = true
 [dependencies.image]
 version = "0.25"
 default-features = false
+features = ["png"]
+optional = true
+
+[target.'cfg(not(target_os = "ios"))'.dependencies.image]
+version = "0.25"
+default-features = false
 features = ["bmp", "gif", "ico", "jpeg", "png", "tiff", "webp"]
 optional = true
 
-[dependencies.jxl-oxide]
+[target.'cfg(not(target_os = "ios"))'.dependencies.jxl-oxide]
 version = "0.12"
 default-features = false
 features = ["image"]
