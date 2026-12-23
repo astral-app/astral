@@ -248,15 +248,21 @@ const TYPE_NAMES: [&str; 8] = [
 ];
 
 fn type_function(vm: &mut Vm) -> Value {
-    let names = TYPE_NAMES.map(|name| (name, vm.interned(name)));
+    let names = TYPE_NAMES.map(|name| vm.interned(name));
 
     Value::native_answering("type", kind, move |arguments| {
-        let wanted = arguments.first()?.type_name();
+        let place = match arguments.first()?.kind() {
+            Kind::Nil => 0,
+            Kind::Bool(_) => 1,
+            Kind::Int(_) | Kind::Float(_) => 2,
+            Kind::Str(_) => 3,
+            Kind::Table(_) => 4,
+            Kind::Lua(_) | Kind::Native(_) => 5,
+            Kind::Thread(_) => 7,
+            Kind::Userdata(_) | Kind::LightUserdata(_) => 6,
+        };
 
-        names
-            .iter()
-            .find(|(name, _)| *name == wanted)
-            .map(|(_, value)| value.clone())
+        Some(names[place].clone())
     })
 }
 

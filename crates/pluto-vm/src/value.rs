@@ -105,6 +105,9 @@ pub struct Native {
     pub name: &'static str,
     pub call: Box<NativeFn>,
     pub quick: Option<Box<QuickFn>>,
+    /// Takes its arguments from the stack at a base and leaves its results there, for host code
+    /// that keeps a stack of its own. Unlike `quick` it may fail, call back or yield.
+    pub host: Option<Box<QuickFn>>,
     /// The marks of the call that made it, such as the text a `gmatch` iterator walks.
     pub marks: Marks,
 }
@@ -630,6 +633,7 @@ impl Value {
             name,
             call: Box::new(call),
             quick: None,
+            host: None,
             marks: marks::current(),
         }))
     }
@@ -643,6 +647,21 @@ impl Value {
             name,
             call: Box::new(call),
             quick: Some(Box::new(quick)),
+            host: None,
+            marks: marks::current(),
+        }))
+    }
+
+    pub fn native_from_host(
+        name: &'static str,
+        call: impl Fn(&mut Vm, Vec<Value>) -> Result<Vec<Value>, Error> + 'static,
+        host: impl Fn(&mut Vm, usize, usize) -> Result<usize, Error> + 'static,
+    ) -> Value {
+        Value::Native(Rc::new(Native {
+            name,
+            call: Box::new(call),
+            quick: None,
+            host: Some(Box::new(host)),
             marks: marks::current(),
         }))
     }
@@ -696,6 +715,12 @@ impl Value {
             Kind::LightUserdata(address) => address,
             _ => 0,
         }
+    }
+
+    /// Whether both are the very same object or the same small value.
+    #[inline(always)]
+    pub(crate) fn is_same(&self, other: &Value) -> bool {
+        self.0 == other.0
     }
 
     pub fn raw_equals(&self, other: &Value) -> bool {

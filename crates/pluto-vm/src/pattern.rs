@@ -15,6 +15,15 @@ pub struct Matcher<'a> {
     level: usize,
     starts: [usize; MAX_CAPTURES],
     lengths: [isize; MAX_CAPTURES],
+    first: First,
+}
+
+/// What the first byte of every match has to be.
+#[derive(Clone, Copy)]
+enum First {
+    Anything,
+    Byte(u8),
+    Item { at: usize, end: usize },
 }
 
 const UNFINISHED: isize = -1;
@@ -22,13 +31,63 @@ const POSITION: isize = -2;
 
 impl<'a> Matcher<'a> {
     pub fn new(source: &'a [u8], pattern: &'a [u8]) -> Matcher<'a> {
-        Matcher {
+        let mut matcher = Matcher {
             source,
             pattern,
             depth: 0,
             level: 0,
             starts: [0; MAX_CAPTURES],
             lengths: [0; MAX_CAPTURES],
+            first: First::Anything,
+        };
+        matcher.first = matcher.find_first();
+        matcher
+    }
+
+    fn find_first(&self) -> First {
+        let mut at = 0;
+        while self.pattern.get(at) == Some(&b'(') {
+            at += 1;
+            if self.pattern.get(at) == Some(&b')') {
+                at += 1;
+            }
+        }
+
+        let Some(&byte) = self.pattern.get(at) else {
+            return First::Anything;
+        };
+        let next = self.pattern.get(at + 1).copied();
+
+        if byte == b')' || (byte == b'$' && next.is_none()) {
+            return First::Anything;
+        }
+        if byte == ESCAPE && next.is_some_and(|next| matches!(next, b'b' | b'f' | b'0'..=b'9')) {
+            return First::Anything;
+        }
+
+        let Ok(end) = self.class_end(at) else {
+            return First::Anything;
+        };
+        if matches!(self.pattern.get(end), Some(b'*' | b'?' | b'-')) {
+            return First::Anything;
+        }
+
+        match byte {
+            b'.' | b'[' | ESCAPE => First::Item { at, end },
+            literal => First::Byte(literal),
+        }
+    }
+
+    /// The next place from `at` on where a match can start. Every place before it fails.
+    pub fn candidate(&self, at: usize) -> Option<usize> {
+        let rest = self.source.get(at..)?;
+
+        match self.first {
+            First::Anything => Some(at),
+            First::Byte(byte) => memchr::memchr(byte, rest).map(|offset| at + offset),
+            First::Item { at: item, end } => {
+                (at..self.source.len()).find(|place| self.single_match(*place, item, end))
+            }
         }
     }
 
@@ -374,8 +433,10 @@ impl<'a> Matcher<'a> {
     }
 }
 
-fn class_matches(byte: u8, class: u8) -> bool {
-    let matched = match class.to_ascii_lowercase() {
+const CLASSES: &[u8; 11] = b"acdglpsuwxz";
+
+const fn is_in_class(byte: u8, class: u8) -> bool {
+    match class {
         b'a' => byte.is_ascii_alphabetic(),
         b'c' => byte.is_ascii_control(),
         b'd' => byte.is_ascii_digit(),
@@ -386,15 +447,47 @@ fn class_matches(byte: u8, class: u8) -> bool {
         b'u' => byte.is_ascii_uppercase(),
         b'w' => byte.is_ascii_alphanumeric(),
         b'x' => byte.is_ascii_hexdigit(),
-        b'z' => byte == 0,
-        _ => return class == byte,
-    };
-
-    if class.is_ascii_uppercase() {
-        !matched
-    } else {
-        matched
+        _ => byte == 0,
     }
+}
+
+/// Which classes each byte belongs to, one bit per entry of `CLASSES`.
+static MEMBERSHIP: [u16; 256] = {
+    let mut table = [0; 256];
+    let mut byte = 0;
+    while byte < table.len() {
+        let mut class = 0;
+        while class < CLASSES.len() {
+            if is_in_class(byte as u8, CLASSES[class]) {
+                table[byte] |= 1 << class;
+            }
+            class += 1;
+        }
+        byte += 1;
+    }
+    table
+};
+
+/// The bit of each class letter, in either case; zero for every other byte.
+static CLASS_BIT: [u16; 256] = {
+    let mut table = [0; 256];
+    let mut class = 0;
+    while class < CLASSES.len() {
+        table[CLASSES[class] as usize] = 1 << class;
+        table[CLASSES[class].to_ascii_uppercase() as usize] = 1 << class;
+        class += 1;
+    }
+    table
+};
+
+#[inline(always)]
+fn class_matches(byte: u8, class: u8) -> bool {
+    let bit = CLASS_BIT[usize::from(class)];
+    if bit == 0 {
+        return class == byte;
+    }
+
+    (MEMBERSHIP[usize::from(byte)] & bit != 0) != class.is_ascii_uppercase()
 }
 
 pub fn has_specials(pattern: &[u8]) -> bool {

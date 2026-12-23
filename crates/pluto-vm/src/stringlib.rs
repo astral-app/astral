@@ -1,3 +1,4 @@
+use crate::marks;
 use crate::text::Str;
 use crate::value::Kind;
 
@@ -188,10 +189,7 @@ pub(crate) fn find_plain(haystack: &[u8], needle: &[u8], from: usize) -> Option<
     if needle.is_empty() {
         return Some(from);
     }
-    haystack[from..]
-        .windows(needle.len())
-        .position(|window| window == needle)
-        .map(|at| at + from)
+    memchr::memmem::find(haystack.get(from..)?, needle).map(|at| at + from)
 }
 
 fn capture_value(source: &[u8], capture: Capture) -> Value {
@@ -233,6 +231,12 @@ pub(crate) fn find_or_match(arguments: &[Value], find: bool) -> Result<Vec<Value
     let mut at = init - 1;
 
     loop {
+        if !anchored {
+            let Some(next) = matcher.candidate(at) else {
+                return Ok(vec![Value::Nil]);
+            };
+            at = next;
+        }
         matcher.reset();
         if let Some(end) = matcher.do_match(at, 0).map_err(Error::message)? {
             let captures = matcher.captures(at, end, !find).map_err(Error::message)?;
@@ -314,6 +318,12 @@ impl GmatchState {
         let mut at = self.position.get();
 
         while at <= source.len() {
+            if !anchored {
+                let Some(next) = matcher.candidate(at) else {
+                    break;
+                };
+                at = next;
+            }
             matcher.reset();
             if let Some(end) = matcher.do_match(at, 0).map_err(Error::message)?
                 && end != self.last_end.get()
@@ -455,24 +465,36 @@ fn gsub(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     } else {
         &pattern[..]
     };
-    let mut out = Vec::with_capacity(source.len());
+    let mut matcher = Matcher::new(&source, body);
+    let mut out = Vec::new();
     let mut at = 0;
+    let mut copied = 0;
     let mut last_end = None;
     let mut count = 0;
 
     while count < limit {
-        let mut matcher = Matcher::new(&source, body);
+        if !anchored {
+            let Some(next) = matcher.candidate(at) else {
+                break;
+            };
+            at = next;
+        }
+        matcher.reset();
         let result = matcher.do_match(at, 0).map_err(Error::message)?;
 
         if let Some(end) = result.filter(|end| last_end != Some(*end)) {
             count += 1;
+            if count == 1 {
+                out.reserve(source.len());
+            }
+            out.extend_from_slice(&source[copied..at]);
             let captures = matcher.captures(at, end, false).map_err(Error::message)?;
             add_replacement(vm, &mut out, &source, at, end, &captures, &replacement)?;
             vm.reserve(out.len())?;
             at = end;
+            copied = end;
             last_end = Some(end);
         } else if at < source.len() {
-            out.push(source[at]);
             at += 1;
         } else {
             break;
@@ -483,9 +505,11 @@ fn gsub(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
         }
     }
 
-    if at < source.len() {
-        out.extend_from_slice(&source[at..]);
+    if count == 0 && marks::current().is_empty() {
+        return Ok(vec![Value::Str(source.clone()), Value::Int(count)]);
     }
+
+    out.extend_from_slice(&source[copied..]);
 
     Ok(vec![Value::bytes(&out), Value::Int(count)])
 }

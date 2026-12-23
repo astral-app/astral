@@ -85,6 +85,7 @@ macro_rules! next {
 
 const CALL_COST: i64 = 8;
 const QUICK_CALL_COST: i64 = 1;
+const ITERATION_COST: i64 = 1;
 
 macro_rules! jump {
     ($vm:expr, $ctx:expr, $regs:expr, $code:expr, $consts:expr, $pc:expr, $target:expr) => {{
@@ -660,7 +661,10 @@ extern "rust-preserve-none" fn op_self_slow(
         return pc;
     };
     let object = register(regs, arg_b(instruction)).clone();
-    let Some(value) = vm.field_fast(&object, key, hash(ctx, c), hint(ctx, pc), true) else {
+    let found = vm
+        .field_fast(&object, key, hash(ctx, c), hint(ctx, pc), true)
+        .or_else(|| vm.library_method(&object, key, hash(ctx, c), hint(ctx, pc)));
+    let Some(value) = found else {
         return pc;
     };
     let a = arg_a(instruction);
@@ -1621,7 +1625,11 @@ extern "rust-preserve-none" fn op_call_quick(
     let a = arg_a(instruction);
     let first = ctx.base.get() + a + 1;
     let wanted = arg_c(instruction) as i32 - 1;
-    if !vm.call_quickly(register(regs, a), first, arg_b(instruction) - 1, wanted) {
+    let count = arg_b(instruction) - 1;
+    let function = register(regs, a);
+    if !vm.call_quickly(function, first, count, wanted)
+        && !vm.call_native_quickly(&function.duplicate(), first, count, wanted, pc)
+    {
         return pc;
     }
     let Pins {
@@ -1741,6 +1749,107 @@ extern "rust-preserve-none" fn op_return_quick<const HAS_VALUE: bool>(
         return start;
     }
     next!(vm, ctx, regs, code, consts, start)
+}
+
+extern "rust-preserve-none" fn op_concat(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    consts: *const Value,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let at = ctx.base.get() + arg_a(instruction);
+    if !vm.concat_quickly(at, arg_b(instruction)) {
+        return pc;
+    }
+    next!(vm, ctx, regs, code, consts, pc + 1)
+}
+
+extern "rust-preserve-none" fn op_tforcall(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    consts: *const Value,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let a = arg_a(instruction);
+    let slot = register(regs, a);
+    let wanted = arg_c(instruction) as i32;
+    if slot.is_lua() {
+        become op_tforcall_lua(vm, ctx, regs, code, consts, instruction, pc)
+    }
+    if !vm.iterate_quickly(ctx.base.get() + a, wanted) {
+        return pc;
+    }
+    let Pins {
+        regs, code, consts, ..
+    } = ctx.enter(vm, ctx.closure.get(), ctx.base.get());
+    if spent(vm, QUICK_CALL_COST) {
+        return pc + 1;
+    }
+    next!(vm, ctx, regs, code, consts, pc + 1)
+}
+
+extern "rust-preserve-none" fn op_tforcall_lua(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    _code: *const u32,
+    _consts: *const Value,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let a = arg_a(instruction);
+    let Some(callee) = register(regs, a).lua() else {
+        return pc;
+    };
+    let callee = (*callee).clone();
+    let target = std::rc::Rc::as_ptr(&callee);
+    let state = register(regs, a + 1).duplicate();
+    let control = std::mem::take(register(regs, a + 3));
+    register(regs, a + 4).store(state);
+    register(regs, a + 5).store(control);
+    let base = ctx.base.get() + a + 4;
+    if vm
+        .enter_lua(callee, base - 1, 2, arg_c(instruction) as i32, pc + 1)
+        .is_err()
+    {
+        let control = register(regs, a + 5).duplicate();
+        register(regs, a + 3).store(control);
+        return pc;
+    }
+    ctx.switched.set(true);
+    let Pins {
+        regs, code, consts, ..
+    } = ctx.enter(vm, target, base);
+    if spent(vm, QUICK_CALL_COST) {
+        return 0;
+    }
+    next!(vm, ctx, regs, code, consts, 0)
+}
+
+extern "rust-preserve-none" fn op_tforloop(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    code: *const u32,
+    consts: *const Value,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let target = if register(regs, arg_a(instruction) + 3).is_nil() {
+        pc + 1
+    } else {
+        pc + 1 - arg_bx(instruction)
+    };
+    if spent(vm, ITERATION_COST) {
+        return target;
+    }
+    next!(vm, ctx, regs, code, consts, target)
 }
 
 extern "rust-preserve-none" fn op_len(
@@ -1897,6 +2006,9 @@ static HANDLERS: [Handler; 128] = {
     table[OP_SETI as usize] = op_seti;
     table[OP_SETFIELD as usize] = op_setfield;
     table[OP_SELF as usize] = op_self;
+    table[OP_CONCAT as usize] = op_concat;
+    table[OP_TFORCALL as usize] = op_tforcall;
+    table[OP_TFORLOOP as usize] = op_tforloop;
     table[OP_ADDI as usize] = op_addi;
     table[OP_ADDK as usize] = op_arith_k::<{ arith::ADD }>;
     table[OP_SUBK as usize] = op_arith_k::<{ arith::SUB }>;

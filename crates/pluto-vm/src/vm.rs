@@ -123,6 +123,11 @@ impl Coroutine {
     }
 }
 
+enum Returned {
+    Values(Vec<Value>),
+    OnStack(usize),
+}
+
 impl Vm {
     pub fn create_coroutine(&mut self, body: Value) -> Value {
         let id = self.threads.len();
@@ -553,6 +558,7 @@ pub struct Vm {
     pub(crate) index_key: (Value, u64),
     newindex_key: (Value, u64),
     len_key: (Value, u64),
+    method_key: (Value, u64),
     interner: crate::load::Interner,
     recycled: Vec<Vec<Value>>,
     pub string_meta: Option<TableRef>,
@@ -568,6 +574,7 @@ pub struct Vm {
     pub(crate) xpcall: Option<Value>,
     pub(crate) pending: Option<(usize, i32)>,
     pub(crate) called_from_native: bool,
+    failure: Option<Error>,
     pub(crate) current: usize,
     pub(crate) threads: Vec<std::rc::Weak<RefCell<Coroutine>>>,
     pub(crate) resumers: Vec<Rc<RefCell<Coroutine>>>,
@@ -651,9 +658,10 @@ impl Vm {
         let index_key = hashed_key(Event::Index.name());
         let newindex_key = hashed_key(Event::NewIndex.name());
         let len_key = hashed_key(Event::Len.name());
+        let method_key = hashed_key("__mindex");
         let mut interner = crate::load::Interner::default();
 
-        for (key, _) in [&index_key, &newindex_key, &len_key] {
+        for (key, _) in [&index_key, &newindex_key, &len_key, &method_key] {
             if let Kind::Str(name) = key.kind() {
                 interner.adopt(&name);
             }
@@ -664,6 +672,7 @@ impl Vm {
             index_key,
             newindex_key,
             len_key,
+            method_key,
             interner,
             recycled: Vec::new(),
             string_meta: None,
@@ -682,6 +691,7 @@ impl Vm {
             xpcall: None,
             pending: None,
             called_from_native: false,
+            failure: None,
             current: 0,
             threads: vec![Rc::downgrade(&main)],
             resumers: Vec::new(),
@@ -711,12 +721,42 @@ impl Vm {
         Value::Str(self.interner.intern(text.as_bytes()))
     }
 
+    /// The one string this VM keeps for a name, so that looking it up compares pointers.
+    pub fn name(&mut self, bytes: &[u8]) -> Str {
+        self.interner.intern(bytes)
+    }
+
+    /// A string with these bytes, shared with plugin code that names the same bytes.
+    pub fn shared_text(&self, bytes: &[u8]) -> Str {
+        self.interner
+            .known(bytes)
+            .cloned()
+            .unwrap_or_else(|| Str::from(bytes))
+    }
+
     pub fn set_global(&mut self, name: &str, value: Value) {
         self.globals.borrow_mut().set_str(name, value);
     }
 
     pub fn global(&self, name: &str) -> Value {
         self.globals.borrow().get_str(name)
+    }
+
+    /// Makes plugin code name library functions with the strings the libraries are keyed by, so
+    /// that finding one compares pointers.
+    pub(crate) fn share_library_names(&mut self) {
+        let globals = self.globals.clone();
+        let interner = &mut self.interner;
+        globals.borrow().each_name(&mut |name, value| {
+            interner.adopt(name);
+            if let Kind::Table(library) = value.kind()
+                && !Rc::ptr_eq(&library, &globals)
+            {
+                library
+                    .borrow()
+                    .each_name(&mut |name, _| interner.adopt(name));
+            }
+        });
     }
 
     pub fn new_table(&mut self) -> TableRef {
@@ -981,14 +1021,23 @@ impl Vm {
         Err(self.runtime_error("'__call' chain too long; possible loop"))
     }
 
+    #[inline(always)]
     fn ensure_stack(&mut self, size: usize) -> Result<(), Error> {
+        if self.stack.len() >= size {
+            return Ok(());
+        }
+
+        self.grow_stack(size)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn grow_stack(&mut self, size: usize) -> Result<(), Error> {
         if size > MAX_STACK {
             return Err(self.runtime_error("stack overflow"));
         }
 
-        if self.stack.len() < size {
-            self.stack.resize(size, Value::Nil);
-        }
+        self.stack.resize(size, Value::Nil);
 
         Ok(())
     }
@@ -1044,6 +1093,137 @@ impl Vm {
         outcome
     }
 
+    /// Calls a native function from the fast loop. A failure waits in `failure` for the full
+    /// interpreter, which runs the same instruction again and knows how to raise it.
+    pub(crate) fn call_native_quickly(
+        &mut self,
+        function: &Value,
+        base: usize,
+        count: usize,
+        wanted: i32,
+        pc: usize,
+    ) -> bool {
+        if self.native_depth >= MAX_NATIVE_DEPTH || self.protects(function) {
+            return false;
+        }
+        let Kind::Native(native) = function.kind() else {
+            return false;
+        };
+        let native = (*native).clone();
+        self.sync_pc(pc + 1);
+        self.native_depth += 1;
+        let saved = std::mem::replace(&mut self.called_from_native, false);
+        let outcome = self.call_from_stack(&native, base, count);
+        self.called_from_native = saved;
+        self.native_depth -= 1;
+
+        let placed = outcome.and_then(|returned| match returned {
+            Returned::OnStack(produced) => self.settle_results(base, produced, base - 1, wanted),
+            Returned::Values(results) => self.place_results(results, base - 1, wanted),
+        });
+        if let Err(error) = placed {
+            self.failure = Some(error);
+            return false;
+        }
+        if self.heap.account.is_over() {
+            self.fuel = 0;
+        }
+        true
+    }
+
+    /// Whether this is `pcall` or `xpcall`, whose frames only the full interpreter makes.
+    fn protects(&self, function: &Value) -> bool {
+        [&self.pcall, &self.xpcall]
+            .into_iter()
+            .flatten()
+            .any(|protector| protector.is_same(function))
+    }
+
+    fn call_from_stack(
+        &mut self,
+        native: &Native,
+        base: usize,
+        count: usize,
+    ) -> Result<Returned, Error> {
+        if let Some(host) = &native.host {
+            return self
+                .call_host(native, host, base, count)
+                .map(Returned::OnStack);
+        }
+
+        let arguments = self.arguments_from(base, count);
+        self.call_native(native, arguments).map(Returned::Values)
+    }
+
+    /// One step of a generic `for` over a built-in iterator, whose state sits at `at`. The values
+    /// are as they were when it declines.
+    pub(crate) fn iterate_quickly(&mut self, at: usize, wanted: i32) -> bool {
+        let native = match self.stack[at].kind() {
+            Kind::Native(native) if native.quick.is_some() => (*native).clone(),
+            _ => return false,
+        };
+        let Some(quick) = &native.quick else {
+            return false;
+        };
+        self.stack[at + 4] = self.stack[at + 1].clone();
+        self.stack[at + 5] = std::mem::take(&mut self.stack[at + 3]);
+
+        let stepped = self.call_quick(&native, quick, at + 4, 2, at + 3, wanted);
+        if !stepped {
+            self.stack[at + 3] = self.stack[at + 5].clone();
+        }
+        stepped
+    }
+
+    /// A method from the library of an object's type, for a string or a table without a class.
+    pub(crate) fn library_method(
+        &self,
+        object: &Value,
+        key: &Value,
+        hash: u64,
+        hint: &Cell<u32>,
+    ) -> Option<Value> {
+        let (index_name, index_hash) = &self.index_key;
+        let (method_name, method_hash) = &self.method_key;
+
+        let library = match object.kind() {
+            Kind::Table(table) => {
+                let table = table.borrow();
+                let meta = table.meta.as_ref()?.borrow();
+                if table.find_hashed(key, hash).is_some()
+                    || meta.find_hashed(index_name, *index_hash).is_some()
+                {
+                    return None;
+                }
+                meta.find_hashed(method_name, *method_hash)?.duplicate()
+            }
+            Kind::Str(_) => {
+                let meta = self.string_meta.as_ref()?.borrow();
+                meta.find_hashed(index_name, *index_hash)?.duplicate()
+            }
+            _ => return None,
+        };
+        let Kind::Table(library) = library.kind() else {
+            return None;
+        };
+        let library = library.borrow();
+
+        library.find_hinted(key, hash, hint).map(Value::duplicate)
+    }
+
+    /// Joins strings and whole numbers, or declines.
+    pub(crate) fn concat_quickly(&mut self, at: usize, count: usize) -> bool {
+        let Some(length) = plain_length(&self.stack[at..at + count]) else {
+            return false;
+        };
+        if self.reserve(length).is_err() {
+            return false;
+        }
+        let joined = concat_plain(&self.stack[at..at + count], length);
+        self.stack[at].store(joined);
+        true
+    }
+
     fn call_quick(
         &mut self,
         native: &Native,
@@ -1063,17 +1243,39 @@ impl Vm {
         if produced == FALLBACK {
             return false;
         }
+        if self
+            .settle_results(base, produced, destination, wanted)
+            .is_err()
+        {
+            return false;
+        }
+        if self.heap.account.is_over() {
+            self.fuel = 0;
+        }
+        true
+    }
+
+    /// Moves `produced` results from `base` to `destination`, cut or filled to what was wanted.
+    #[inline(always)]
+    fn settle_results(
+        &mut self,
+        base: usize,
+        produced: usize,
+        destination: usize,
+        wanted: i32,
+    ) -> Result<(), Error> {
+        if produced == 1 && wanted == 1 && destination < base {
+            let value = std::mem::take(&mut self.stack[base]);
+            self.stack[destination].store(value);
+            return Ok(());
+        }
+
         let kept = if wanted < 0 {
             produced
         } else {
             wanted as usize
         };
-        if self
-            .ensure_stack(destination.max(base) + kept.max(produced) + 1)
-            .is_err()
-        {
-            return false;
-        }
+        self.ensure_stack(destination.max(base) + kept.max(produced) + 1)?;
         for offset in 0..kept {
             let value = if offset < produced {
                 std::mem::take(&mut self.stack[base + offset])
@@ -1088,10 +1290,46 @@ impl Vm {
         if wanted < 0 {
             self.top = destination + kept;
         }
-        if self.heap.account.is_over() {
-            self.fuel = 0;
+        Ok(())
+    }
+
+    /// Hands a host function's arguments to its own stack, leaving nil behind.
+    pub fn take_arguments(&mut self, base: usize, count: usize, into: &mut Vec<Value>) {
+        into.extend(
+            self.stack[base..base + count]
+                .iter_mut()
+                .map(std::mem::take),
+        );
+    }
+
+    /// Lays a host function's results where its arguments were.
+    pub fn leave_results(
+        &mut self,
+        base: usize,
+        results: impl ExactSizeIterator<Item = Value>,
+    ) -> Result<usize, Error> {
+        let count = results.len();
+        self.ensure_stack(base + count)?;
+        for (slot, value) in self.stack[base..].iter_mut().zip(results) {
+            slot.store(value);
         }
-        true
+        Ok(count)
+    }
+
+    fn call_host(
+        &mut self,
+        native: &Native,
+        host: &QuickFn,
+        base: usize,
+        count: usize,
+    ) -> Result<usize, Error> {
+        let arguments = &self.stack[base..base + count];
+        let _marks = marks::enter(native, arguments);
+        let receiver = marks::receiver(arguments);
+        let outcome = host(self, base, count);
+        marks::keep(receiver.as_deref());
+
+        outcome
     }
 
     fn arguments_from(&mut self, start: usize, count: usize) -> Vec<Value> {
@@ -2951,11 +3189,9 @@ impl Vm {
 
                         if let Kind::Native(native) = function.kind() {
                             let is_pcall =
-                                self.pcall.as_ref().is_some_and(|p| p.raw_equals(&function));
-                            let is_xpcall = self
-                                .xpcall
-                                .as_ref()
-                                .is_some_and(|p| p.raw_equals(&function));
+                                self.pcall.as_ref().is_some_and(|p| p.is_same(&function));
+                            let is_xpcall =
+                                self.xpcall.as_ref().is_some_and(|p| p.is_same(&function));
 
                             if (is_pcall && count >= 1) || (is_xpcall && count >= 2) {
                                 let target = self.stack[ra + 1].clone();
@@ -2994,14 +3230,15 @@ impl Vm {
                                 continue;
                             }
 
-                            let arguments = self.arguments_from(ra + 1, count);
                             self.native_depth += 1;
                             let saved = std::mem::replace(&mut self.called_from_native, false);
 
-                            let outcome = if self.native_depth > MAX_NATIVE_DEPTH {
+                            let outcome = if let Some(error) = self.failure.take() {
+                                Err(error)
+                            } else if self.native_depth > MAX_NATIVE_DEPTH {
                                 Err(self.runtime_error("stack overflow"))
                             } else {
-                                self.call_native(&native, arguments)
+                                self.call_from_stack(&native, ra + 1, count)
                             };
 
                             self.called_from_native = saved;
@@ -3021,7 +3258,12 @@ impl Vm {
                             };
 
                             let results = match outcome {
-                                Ok(results) => results,
+                                Ok(Returned::OnStack(produced)) => {
+                                    self.settle_results(ra + 1, produced, ra, wanted)?;
+                                    self.check_memory()?;
+                                    continue;
+                                }
+                                Ok(Returned::Values(results)) => results,
                                 Err(Error::Yield(values)) => {
                                     if yieldable {
                                         self.pending = Some((ra, wanted));
