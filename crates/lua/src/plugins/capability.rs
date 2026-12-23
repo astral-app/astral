@@ -30,6 +30,17 @@ macro_rules! capabilities {
                 }
             }
 
+            pub const fn sensitive(self) -> bool {
+                matches!(
+                    self,
+                    Self::Network
+                        | Self::DiscordApi
+                        | Self::GatewaySend
+                        | Self::DiscordMessagesSend
+                        | Self::WebInject
+                )
+            }
+
             pub fn parse(value: &str) -> Option<Capability> {
                 match value {
                     $($value => Some(Capability::$variant),)+

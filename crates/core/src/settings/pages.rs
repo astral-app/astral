@@ -1267,6 +1267,7 @@ fn plugin_page(identifier: &str) -> Page {
         .collect();
     let storage_kb = plugin.get("storageKb").and_then(Value::as_u64);
     let revoked_permissions = array(&plugin, "revokedPermissions");
+    let undecided = permissions::undecided(&plugin);
     let mut permissions: Vec<Row> = array(&plugin, "permissions")
         .iter()
         .filter_map(Value::as_str)
@@ -1283,6 +1284,8 @@ fn plugin_page(identifier: &str) -> Page {
                 .any(|revoked| revoked == permission)
             {
                 permission_row.detail(tr("ASTRAL_PERMISSION_REVOKED"))
+            } else if undecided.iter().any(|known| known == permission) {
+                permission_row.detail(tr("ASTRAL_PERMISSION_UNDECIDED"))
             } else {
                 permission_row
             };
@@ -3713,6 +3716,13 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
                 .filter(|plugin| flag(plugin, "enabled") && !flag(plugin, "signed"))
             {
                 set_enabled(&string(plugin, "id"), true);
+            }
+
+            return None;
+        }
+        "switch.ask-permissions" => {
+            if has_settings() {
+                store_setting("ask-permissions", json!(!permissions::asks_first()));
             }
 
             return None;

@@ -226,7 +226,7 @@ fn run(request: u64, url: &str, target: &Target, outgoing: &Receiver<Outgoing>) 
 }
 
 pub fn open(lua: &mut Lua) -> Outcome {
-    lua.require_permission(Capability::Network)?;
+    let decision = lua.require_declared(Capability::Network)?;
     let url = lua.check_text(1)?;
     lua.check_type(2, lua::TFUNCTION)?;
     let target = target(&url).map_err(|error| format!("astral.net.socket: {error}"))?;
@@ -245,6 +245,40 @@ pub fn open(lua: &mut Lua) -> Outcome {
     }
 
     let request = super::start_callback(lua, 2);
+
+    if decision == super::permission_prompt::Decision::Ask {
+        let Some(owner) = lua.plugin() else {
+            return Err("astral.net.socket: no plugin is running".into());
+        };
+        let held = super::permission_prompt::hold(owner, request, move |allowed| {
+            let error = if allowed {
+                launch(request, plugin, url, target).err()
+            } else {
+                Some("permission denied".to_owned())
+            };
+
+            if let Some(error) = error {
+                deliver(request, &json!({ "event": "error", "data": error }), true);
+            }
+        });
+
+        if !held {
+            deliver(
+                request,
+                &json!({ "event": "error", "data": "too many requests wait for a permission" }),
+                true,
+            );
+        }
+    } else {
+        launch(request, plugin, url, target)?;
+    }
+
+    lua.push_integer(request as i64);
+
+    Ok(1)
+}
+
+fn launch(request: u64, plugin: String, url: String, target: Target) -> Result<(), String> {
     let (sender, receiver) = channel();
     with_open(|open| {
         open.insert(
@@ -266,11 +300,8 @@ pub fn open(lua: &mut Lua) -> Outcome {
                 deliver(request, &last, true);
             }
         })
-        .map_err(|error| format!("astral.net.socket: {error}"))?;
-
-    lua.push_integer(request as i64);
-
-    Ok(1)
+        .map(|_| ())
+        .map_err(|error| format!("astral.net.socket: {error}"))
 }
 
 fn queue(request: u64, message: Outgoing) -> bool {
@@ -300,7 +331,7 @@ pub fn send(lua: &mut Lua) -> Outcome {
 }
 
 pub fn close(request: u64) -> bool {
-    queue(request, Outgoing::Close)
+    super::permission_prompt::drop_held(request) || queue(request, Outgoing::Close)
 }
 
 pub fn close_socket(lua: &mut Lua) -> Outcome {

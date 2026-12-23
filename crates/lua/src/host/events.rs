@@ -1406,7 +1406,13 @@ pub fn transform_outgoing_message(channel: &str, operation: &str, content: &str)
         let references = {
             let plugin = unsafe { &*plugin };
 
-            if !plugin.running() || plugin.outgoing_message_transforms.is_empty() {
+            if !plugin.running()
+                || plugin.outgoing_message_transforms.is_empty()
+                || !host::permission_prompt::allowed_or_ask(
+                    plugin,
+                    crate::plugins::capability::Capability::DiscordMessagesSend,
+                )
+            {
                 continue;
             }
 

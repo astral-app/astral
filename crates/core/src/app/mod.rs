@@ -506,6 +506,7 @@ pub fn start() -> usize {
                 discord_directory: current.discord_directory.clone(),
                 resource_directory: current.resources.clone(),
                 internal_plugins: true,
+                ask_permissions: !cfg!(target_family = "wasm"),
             },
         );
 

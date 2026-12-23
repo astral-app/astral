@@ -26,6 +26,7 @@ pub mod keys;
 pub mod nodes;
 pub mod older;
 pub mod outgoing;
+pub mod permission_prompt;
 pub mod phoenix;
 pub mod picked_files;
 pub mod platform_call;
@@ -657,6 +658,7 @@ pub struct Config {
     pub discord_directory: String,
     pub resource_directory: String,
     pub internal_plugins: bool,
+    pub ask_permissions: bool,
 }
 
 #[derive(Default)]
@@ -895,9 +897,36 @@ pub fn set_permission_revoked(plugin: &str, permission: &str, revoked: bool) {
 
     permissions.sort();
     store(&revoked_permissions_key(plugin), json!(permissions));
+    set_permission_always(plugin, permission, !revoked);
 }
 
-fn granted_permissions(package: &Package) -> BTreeSet<Capability> {
+fn always_permissions_key(plugin: &str) -> String {
+    format!("{plugin}.granted-permissions")
+}
+
+pub fn always_permissions(plugin: &str) -> Vec<String> {
+    stored(&always_permissions_key(plugin))
+        .and_then(|value| value.as_array().cloned())
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|permission| permission.as_str().map(str::to_owned))
+        .collect()
+}
+
+pub fn set_permission_always(plugin: &str, permission: &str, always: bool) {
+    let _held = lock();
+    let mut permissions = always_permissions(plugin);
+    permissions.retain(|known| known != permission);
+
+    if always {
+        permissions.push(permission.to_owned());
+    }
+
+    permissions.sort();
+    store(&always_permissions_key(plugin), json!(permissions));
+}
+
+fn allowed_permissions(package: &Package) -> BTreeSet<Capability> {
     let revoked = revoked_permissions(&package.identifier);
 
     package
@@ -1193,6 +1222,7 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
     boundary::forget(plugin);
     picked_files::forget(unsafe { (*plugin).identifier() });
     background_holds::forget(unsafe { (*plugin).identifier() });
+    permission_prompt::forget(unsafe { (*plugin).identifier() });
     let mut lua = unsafe { (*plugin).lua() };
 
     if let Some(lua) = &mut lua {
@@ -1545,7 +1575,7 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
     let sandbox = prepared
         .unwrap_or_else(|| astral_lua_sandbox_new(MEMORY_LIMIT, BUDGET_SLICES, SLICE_INSTRUCTIONS));
     let plugin_ref = unsafe { &mut *plugin };
-    plugin_ref.permissions = granted_permissions(&plugin_ref.package);
+    plugin_ref.permissions = allowed_permissions(&plugin_ref.package);
     plugin_ref.missed_settings.clear();
     plugin_ref.reset_health();
     suggestions::unknown_permissions(plugin_ref);
@@ -1739,7 +1769,7 @@ fn read(directory: &str, languages: &[String]) -> Option<ReadPackage> {
 }
 
 fn plugin_from(read: ReadPackage) -> Box<Plugin> {
-    let permissions = granted_permissions(&read.package);
+    let permissions = allowed_permissions(&read.package);
 
     Box::new(Plugin {
         package: read.package,
@@ -2091,6 +2121,7 @@ pub fn stop() {
     }
 
     let host = host();
+    permission_prompt::reset();
     host.started = false;
     host.store = 0;
     host.directories.clear();
@@ -2206,6 +2237,7 @@ pub fn plugins_json() -> Value {
         list.push(json!({
             "permissions": plugin.package.permissions.iter().filter_map(|permission| Capability::parse(permission)).map(|capability| capability.value()).collect::<Vec<_>>(),
             "revokedPermissions": revoked_permissions(plugin.identifier()),
+            "undecidedPermissions": permission_prompt::undecided_names(plugin),
             "id": plugin.identifier(),
             "name": plugin.package.name,
             "version": plugin.package.version,
@@ -2707,6 +2739,10 @@ fn deliver_network_response(request: u64, result: &Value) {
 }
 
 pub fn sheet_event(sheet: u64, action: &str, value: &str, closed: bool) {
+    if permission_prompt::sheet_event(sheet, action, closed) {
+        return;
+    }
+
     let _held = lock();
 
     let Some((plugin, reference)) = take_callback(|plugin| {

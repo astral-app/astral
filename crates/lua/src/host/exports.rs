@@ -136,6 +136,10 @@ pub unsafe extern "C" fn astral_lua_host_start(
             .get("internalPlugins")
             .and_then(Value::as_bool)
             .unwrap_or(false),
+        ask_permissions: configuration
+            .get("askPermissions")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
     };
 
     if !host::host().started {
