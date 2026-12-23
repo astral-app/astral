@@ -251,6 +251,7 @@ pub struct Simulator {
     stale: bool,
     pages: usize,
     frames: Vec<Frame>,
+    unseen: bool,
     pub(crate) effects: Vec<Value>,
     waiting: Vec<Waiting>,
     journal: Journal,
@@ -650,6 +651,7 @@ impl Simulator {
             stale: false,
             pages: 0,
             frames: Vec::new(),
+            unseen: false,
             effects: Vec::new(),
             waiting: Vec::new(),
             journal: Journal::default(),
@@ -1032,7 +1034,16 @@ impl Simulator {
         })
     }
 
+    /// Stops building pictures of the screen, for a phone that only tries things.
+    pub fn set_unseen(&mut self, unseen: bool) {
+        self.unseen = unseen;
+    }
+
     fn keep_frame(&mut self) {
+        if self.unseen {
+            return;
+        }
+
         let Some(frame) = self.built_frame() else {
             return;
         };

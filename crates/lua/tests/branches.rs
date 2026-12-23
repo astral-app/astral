@@ -68,8 +68,7 @@ fn marked_code_answers_and_fails_as_before() {
 
 #[test]
 fn both_sides_and_the_compared_values_are_reported() {
-    let source =
-        "local out = {}\nfor _, word in ipairs({ 'cat', 'dog' }) do\n\tif word == 'dog' then out[1] = word end\nend\nreturn out[1]";
+    let source = "local out = {}\nfor _, word in ipairs({ 'cat', 'dog' }) do\n\tif word == 'dog' then out[1] = word end\nend\nreturn out[1]";
     let (answered, reached) = hunted(source);
     assert_eq!(answered, Ok(Some("dog".to_owned())));
     let sides: Vec<bool> = reached.sides.iter().map(|(_, side)| *side).collect();

@@ -4158,9 +4158,7 @@ pub fn require(lua: &mut Lua) -> Outcome {
         let marked = core::str::from_utf8(source)
             .ok()
             .filter(|_| crate::branches::hunting())
-            .map(|text| {
-                crate::branches::mark(&format!("{}/{module}", owner.identifier()), text)
-            });
+            .map(|text| crate::branches::mark(&format!("{}/{module}", owner.identifier()), text));
         defined = crate::platform_constants::source_for(
             marked.as_ref().map_or(source, |text| text.as_bytes()),
             crate::platform_constants::current(),

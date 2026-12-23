@@ -1012,7 +1012,7 @@ export class PhoneControl {
 	}
 
 	/**
-	 * Turns on a second phone like this one, unseen and offline, to try things on.
+	 * Turns on a second phone like this one, unseen, offline and in a small server, to try things on.
 	 * @returns The phone and the id of the addon on it. Stop the phone when done.
 	 */
 	async spare(): Promise<{ phone: SimulatedPhone; plugin: string }> {
@@ -1026,7 +1026,7 @@ export class PhoneControl {
 
 		await phone.start({
 			files: phoneFiles(addon),
-			setup: this.setup((await this.#server) ?? null),
+			setup: { ...this.setup(null), scene: null },
 			style: this.#look,
 			session: null,
 		});

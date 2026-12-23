@@ -119,9 +119,14 @@ fn text_swaps(leaf: &str, from: &Operand, to: &Operand, kind: BranchKind) -> Vec
             let length = *from;
 
             if leaf.len() as f64 == length || leaf.chars().count() as f64 == length {
-                lengths(*to).map(|length| json!(resized(leaf, length))).collect()
+                lengths(*to)
+                    .map(|length| json!(resized(leaf, length)))
+                    .collect()
             } else if leaf.parse() == Ok(*from) {
-                around(*to).into_iter().map(|number| json!(number.to_string())).collect()
+                around(*to)
+                    .into_iter()
+                    .map(|number| json!(number.to_string()))
+                    .collect()
             } else {
                 Vec::new()
             }
@@ -277,7 +282,10 @@ fn thinned(dice: &mut Dice, event: &mut Value) {
         return;
     };
     let (parent, field) = path.rsplit_once('/').unwrap_or_default();
-    let Some(object) = event["d"].pointer_mut(parent).and_then(Value::as_object_mut) else {
+    let Some(object) = event["d"]
+        .pointer_mut(parent)
+        .and_then(Value::as_object_mut)
+    else {
         return;
     };
 
@@ -342,15 +350,22 @@ pub fn simpler(deed: &Deed) -> Vec<Deed> {
         let characters: Vec<char> = text.chars().collect();
         let middle = characters.len() / 2;
 
-        [&characters[..0], &characters[..middle], &characters[middle..]]
-            .into_iter()
-            .map(|part| part.iter().collect::<String>())
-            .filter(|part| part.len() < text.len())
-            .collect()
+        [
+            &characters[..0],
+            &characters[..middle],
+            &characters[middle..],
+        ]
+        .into_iter()
+        .map(|part| part.iter().collect::<String>())
+        .filter(|part| part.len() < text.len())
+        .collect()
     };
 
     match deed {
-        Deed::Say { text } => halves(text).into_iter().map(|text| Deed::Say { text }).collect(),
+        Deed::Say { text } => halves(text)
+            .into_iter()
+            .map(|text| Deed::Say { text })
+            .collect(),
         Deed::Gateway { event } => event["d"]["content"]
             .as_str()
             .map(halves)

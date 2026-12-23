@@ -108,8 +108,7 @@ impl Failure {
                     .collect();
                 let ends = first[at + 1 + digits.len()..].starts_with(':');
 
-                (ends && !digits.is_empty())
-                    .then(|| (first[..at].to_owned(), digits.parse().ok()))
+                (ends && !digits.is_empty()).then(|| (first[..at].to_owned(), digits.parse().ok()))
             })
         });
         let (chunk, line) = place.unwrap_or_default();
@@ -162,6 +161,7 @@ pub struct Hunt {
     settings: Vec<Setting>,
     entries: Vec<Vec<Deed>>,
     waiting: VecDeque<Vec<Deed>>,
+    leads: VecDeque<Vec<Deed>>,
     reached: BTreeSet<(usize, bool)>,
     pairs: BTreeMap<usize, Vec<(Operand, Operand)>>,
     sites: Vec<Site>,
@@ -204,7 +204,13 @@ fn settings_of(plugin: &str) -> Vec<Setting> {
     });
     let written = plugin.text_settings.iter().map(|text| Setting {
         key: text.key.clone(),
-        values: vec![json!(text.fallback), json!(""), json!("a"), json!("%"), json!("1, 2")],
+        values: vec![
+            json!(text.fallback),
+            json!(""),
+            json!("a"),
+            json!("%"),
+            json!("1, 2"),
+        ],
         free: true,
     });
 
@@ -246,7 +252,9 @@ impl Hunt {
             let found = host::find(plugin).ok_or_else(|| format!("{plugin} is not installed"))?;
 
             if unsafe { (*found).signed } {
-                return Err(format!("{plugin} is a released copy; open its source first"));
+                return Err(format!(
+                    "{plugin} is a released copy; open its source first"
+                ));
             }
         }
 
@@ -295,6 +303,7 @@ impl Hunt {
             settings,
             entries: Vec::new(),
             waiting,
+            leads: VecDeque::new(),
             reached: BTreeSet::new(),
             pairs: BTreeMap::new(),
             sites: Vec::new(),
@@ -392,10 +401,9 @@ impl Hunt {
 
             is_new = true;
 
-            if left != right && self.waiting.len() < MOST_WAITING {
+            if left != right && self.leads.len() < MOST_WAITING {
                 let kind = self.sites[site].kind;
-                self.waiting
-                    .extend(substitutions(deeds, &left, &right, kind));
+                self.leads.extend(substitutions(deeds, &left, &right, kind));
             }
 
             self.pairs.entry(site).or_default().push((left, right));
@@ -407,7 +415,14 @@ impl Hunt {
     }
 
     fn next(&mut self) -> Vec<Deed> {
-        self.waiting.pop_front().unwrap_or_else(|| {
+        let lead_first = self.trials.is_multiple_of(2);
+        let planned = if lead_first {
+            self.leads.pop_front().or_else(|| self.waiting.pop_front())
+        } else {
+            self.waiting.pop_front().or_else(|| self.leads.pop_front())
+        };
+
+        planned.unwrap_or_else(|| {
             mutated(
                 &mut self.dice,
                 &Material {
@@ -502,9 +517,13 @@ impl Hunt {
     }
 
     pub fn step(&mut self, simulator: &mut Simulator, trials: usize) {
+        simulator.set_unseen(true);
+
         for _ in 0..trials {
             self.try_next(simulator);
         }
+
+        simulator.set_unseen(false);
     }
 
     pub fn crashes(&self) -> impl Iterator<Item = &Crash> {

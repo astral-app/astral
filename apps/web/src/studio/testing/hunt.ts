@@ -40,7 +40,8 @@ export type HuntReport = {
 
 type Tools = Pick<SimulatedPhone, 'tool'>;
 
-const TRIALS_AT_ONCE = 25;
+const BATCH_MS = 250;
+const MOST_AT_ONCE = 200;
 const VOICE_STATE = 4;
 
 /**
@@ -60,10 +61,15 @@ export async function hunt(
 		await phone.tool<HuntReport>('phone_hunt', { command: 'begin', plugin, seed }),
 	);
 
+	let trials = 1;
+
 	while (goOn) {
-		goOn = report(
-			await phone.tool<HuntReport>('phone_hunt', { command: 'step', trials: TRIALS_AT_ONCE }),
-		);
+		const begun = performance.now();
+		const found = await phone.tool<HuntReport>('phone_hunt', { command: 'step', trials });
+		const each = (performance.now() - begun) / trials;
+
+		trials = Math.max(1, Math.min(MOST_AT_ONCE, trials * 2, Math.floor(BATCH_MS / each)));
+		goOn = report(found);
 	}
 }
 

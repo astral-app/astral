@@ -31,7 +31,8 @@ describe('hunt', () => {
 
 		expect(seen).toEqual([1, 2, 3]);
 		expect(asked[0]).toEqual({ command: 'begin', plugin: 'studio.addon', seed: 7 });
-		expect(asked[1]).toEqual({ command: 'step', trials: 25 });
+		expect(asked[1]).toEqual({ command: 'step', trials: 1 });
+		expect(asked[2]).toEqual({ command: 'step', trials: 2 });
 	});
 
 	test('says what each step does', () => {

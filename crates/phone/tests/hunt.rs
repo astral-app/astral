@@ -13,6 +13,7 @@ const TRIALS_AT_ONCE: usize = 50;
 const TIME: Duration = Duration::from_secs(60);
 const CLEAN_TRIALS: usize = 1500;
 const MOST_STEPS: usize = 3;
+const SOON: usize = 100;
 
 const MANIFEST: &str = r#"schema = 1
 id = "studio.hunted"
@@ -26,23 +27,6 @@ permissions = ["events.gateway", "gateway", "gateway.send", "ui.patch", "events.
 name = "adrian"
 id = "224617799434108928"
 "#;
-
-const BUGS: [(&str, usize); 14] = [
-    ("video_call", 2),
-    ("unseen_dialog", 3),
-    ("partial_update", 3),
-    ("direct_message", 3),
-    ("magic_word", 5),
-    ("exact_length", 6),
-    ("setting_and_content", 6),
-    ("two_in_order", 7),
-    ("timer_after_delete", 8),
-    ("pattern_from_user", 4),
-    ("zero_slowmode", 3),
-    ("unicode_emoji", 3),
-    ("unseen_message", 6),
-    ("endless_loop", 5),
-];
 
 fn hunted(name: &str) -> (Simulator, PathBuf) {
     phone_with(name, |folder| {
@@ -116,17 +100,8 @@ fn released() {
         .trim_matches('"')
         .to_owned();
     let (mut simulator, root) = phone_with(&name, |folder| copy_all(&source, folder));
+    add_screens(&mut simulator);
     let begun = Instant::now();
-
-    for name in astral_phone::hunt::captures() {
-        let bytes = std::fs::read(
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../apps/web/public/screens")
-                .join(format!("{name}.bin")),
-        )
-        .expect("a captured screen");
-        simulator.add_screen(name, &bytes).expect("a screen");
-    }
 
     match Hunt::begin(&simulator, &id, SEEDS[0]) {
         Err(problem) => println!("{name}: {problem}"),
@@ -140,6 +115,32 @@ fn released() {
         }
     }
 
+    let _ = std::fs::remove_dir_all(root);
+}
+
+fn add_screens(simulator: &mut Simulator) {
+    for name in astral_phone::hunt::captures() {
+        let bytes = std::fs::read(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../apps/web/public/screens")
+                .join(format!("{name}.bin")),
+        )
+        .expect("a captured screen");
+        simulator.add_screen(name, &bytes).expect("a screen");
+    }
+}
+
+#[test]
+fn many_screens_do_not_hold_up_a_good_guess() {
+    let (mut simulator, root) = hunted("magic_word");
+    add_screens(&mut simulator);
+    let mut hunt = Hunt::begin(&simulator, PLUGIN, SEEDS[0]).expect("a hunt");
+    let begun = Instant::now();
+    hunt.step(&mut simulator, SOON);
+    let report = hunt.report();
+    println!("{SOON} trials with screens in {:?}", begun.elapsed());
+    assert!(hunt.crashes().next().is_some(), "{report:#}");
+    hunt.end(&mut simulator);
     let _ = std::fs::remove_dir_all(root);
 }
 
@@ -161,10 +162,7 @@ fn finds(name: &str, line: usize) {
             .next()
             .unwrap_or_else(|| panic!("{name} with seed {seed}: {report:#}"));
         let is_loop = crash.failure.message.contains("instruction budget");
-        assert!(
-            crash.failure.line == Some(line) || is_loop,
-            "{report:#}"
-        );
+        assert!(crash.failure.line == Some(line) || is_loop, "{report:#}");
         assert!(crash.deeds.len() <= MOST_STEPS, "{report:#}");
         assert_eq!(report["unrepeated"], 0, "{report:#}");
         trials.insert(seed, (crash.trial, begun.elapsed()));
@@ -176,31 +174,31 @@ fn finds(name: &str, line: usize) {
 }
 
 macro_rules! hunts {
-    ($($name:ident $place:literal),* $(,)?) => {
+    ($($name:ident $line:literal),* $(,)?) => {
         $(
             #[test]
             fn $name() {
-                let (name, line) = BUGS[$place];
-                assert_eq!(name, stringify!($name));
-                finds(name, line);
+                finds(stringify!($name), $line);
             }
         )*
     };
 }
 
 hunts! {
-    partial_update 0,
-    direct_message 1,
-    magic_word 2,
-    exact_length 3,
-    setting_and_content 4,
-    two_in_order 5,
-    timer_after_delete 6,
-    pattern_from_user 7,
-    zero_slowmode 8,
-    unicode_emoji 9,
-    unseen_message 10,
-    endless_loop 11,
+    video_call 4,
+    unseen_dialog 4,
+    partial_update 3,
+    direct_message 3,
+    magic_word 5,
+    exact_length 6,
+    setting_and_content 6,
+    two_in_order 7,
+    timer_after_delete 8,
+    pattern_from_user 4,
+    zero_slowmode 3,
+    unicode_emoji 3,
+    unseen_message 6,
+    endless_loop 5,
 }
 
 #[test]
