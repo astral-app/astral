@@ -1,7 +1,7 @@
 use crate::plugins::capability::Capability;
 use core::ffi::c_char;
 use core::sync::atomic::{AtomicBool, Ordering};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use serde_json::{Value, json};
@@ -28,6 +28,7 @@ pub mod commands;
 pub mod console;
 mod empty;
 pub mod everywhere;
+pub mod following;
 mod options;
 mod permissions;
 mod setup_share;
@@ -2370,7 +2371,7 @@ fn catalog() -> Value {
 }
 
 #[optimize(size)]
-fn package_card(newest: &Value, kind: &str) -> Card {
+fn package_card(newest: &Value, kind: &str, is_new: bool) -> Card {
     let shown = compatible(newest.clone());
     let package = shown.as_ref().unwrap_or(newest);
     let identifier = string(package, "id");
@@ -2404,6 +2405,11 @@ fn package_card(newest: &Value, kind: &str) -> Card {
         icon,
         action,
         action_primary: status.is_none() && (installed.is_none() || newer),
+        badge: if is_new {
+            tr("ASTRAL_MARKET_NEW").to_owned()
+        } else {
+            String::new()
+        },
         ..Card::default()
     }
 }
@@ -2432,11 +2438,12 @@ fn package_meta(package: &Value, identifier: &str) -> String {
 }
 
 #[optimize(size)]
-fn market_packages(packages: &Value, kind: &str) -> Vec<Value> {
+fn market_packages(packages: &Value, kind: &str, new: &BTreeSet<String>) -> Vec<Value> {
     let search = query("marketplace");
     let shown = selected_option("market.filter", "all");
     let platform = platform_name();
     let discord = discord_version();
+    let followed = following::followed();
     let mut list: Vec<Value> = array(packages, &format!("{kind}s"))
         .into_iter()
         .filter(|package| crate::plugins::compatible::runs_on(package, platform))
@@ -2444,6 +2451,8 @@ fn market_packages(packages: &Value, kind: &str) -> Vec<Value> {
         .filter(|package| match shown.as_str() {
             "installed" => installed_version(&string(package, "id"), kind).is_some(),
             "available" => installed_version(&string(package, "id"), kind).is_none(),
+            "new" => new.contains(&format!("{kind}.{}", string(package, "id"))),
+            "following" => following::by_followed(package, &followed),
             _ => true,
         })
         .collect();
@@ -2532,9 +2541,13 @@ fn marketplace_page() -> Page {
         .iter()
         .map(|(kind, title)| chip(format!("market.{kind}"), tr(title), current == *kind))
         .collect();
-    let cards: Vec<Card> = market_packages(&packages, &current)
+    let new = following::new_listings(&packages);
+    let cards: Vec<Card> = market_packages(&packages, &current, &new)
         .iter()
-        .map(|package| package_card(package, &current))
+        .map(|package| {
+            let is_new = new.contains(&format!("{current}.{}", string(package, "id")));
+            package_card(package, &current, is_new)
+        })
         .collect();
     let mut result = page(
         tr("ASTRAL_MARKETPLACE"),
@@ -2550,6 +2563,7 @@ fn marketplace_page() -> Page {
                     )
                     .subtitle(host_text("catalogURL")),
                     check_row("refresh", tr("ASTRAL_REFRESH")),
+                    following::link_row(),
                     row(
                         "share-setup",
                         tr("ASTRAL_SETUP_SHARE"),
@@ -3045,6 +3059,7 @@ fn catalog_refreshed(changed: &Changed) {
     }
 
     notice_astral_update();
+    following::announce_releases(crate::support::bridge::epoch_ms() / 1000);
     changed();
 }
 
@@ -3546,6 +3561,7 @@ pub fn model(route: &str) -> Page {
         super::theme_editor_page::ROUTE => super::theme_editor_page::model(),
         "crashes" => crashes_page(),
         permissions::ROUTE => permissions::model(),
+        following::ROUTE => following::model(),
         NOTIFICATION_LOG_ROUTE => notification_log_page(),
         startup_timings::ROUTE => startup_timings::startup_timings_page(),
         _ => page("astral", Vec::new()),
@@ -3634,6 +3650,20 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
 
     if key == NOTIFICATION_LOG_ROUTE {
         return Some(NOTIFICATION_LOG_ROUTE.into());
+    }
+
+    if key == following::ROUTE {
+        return Some(following::ROUTE.into());
+    }
+
+    if key == following::NOTICE_SWITCH {
+        following::toggle_notices();
+        return None;
+    }
+
+    if let Some(author) = key.strip_prefix(following::FOLLOW) {
+        following::toggle(author);
+        return None;
     }
 
     if key == startup_timings::ROUTE {

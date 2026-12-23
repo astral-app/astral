@@ -48,6 +48,7 @@ mod environment;
 mod event_stream;
 mod executor;
 mod file_pick;
+mod following;
 mod fonts;
 mod format;
 mod frame_blame;
