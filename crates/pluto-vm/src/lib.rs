@@ -25,6 +25,7 @@ mod table;
 mod tableextra;
 mod tablelib;
 mod text;
+mod trace;
 mod utf8lib;
 mod value;
 mod vm;
@@ -36,6 +37,7 @@ pub use load::{Interner, Proto, load};
 pub use marks::Marks;
 pub use table::{Table, hash_bytes};
 pub use text::Str;
+pub use trace::{HeldTables, Trace, TracedFrame, TracedLocal};
 pub use value::{Closure, Held, Kind, TableRef, Userdata, Value, float_to_int, parse_number};
 pub use vm::{Error, FrameInfo, HookEvent, HookFn, HookMask, Vm, chunk_id, display};
 

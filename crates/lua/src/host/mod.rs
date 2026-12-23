@@ -515,6 +515,7 @@ pub struct Plugin {
     pub refusals: BTreeSet<String>,
     pub failed: bool,
     pub last_error: String,
+    pub last_trace: String,
     pub started: Option<started::Started>,
     pub signed: bool,
     pub enabled: bool,
@@ -614,6 +615,7 @@ impl Plugin {
         self.refusals.clear();
         self.failed = false;
         self.last_error.clear();
+        self.last_trace.clear();
     }
 
     pub fn mark_failed(&mut self) -> bool {
@@ -1044,6 +1046,7 @@ pub fn record_failure(plugin: &Plugin) {
         identifier: plugin.identifier(),
         name: &plugin.package.name,
         error: &plugin.last_error,
+        trace: &plugin.last_trace,
     });
 }
 
@@ -1069,7 +1072,7 @@ fn note_refusal(plugin: &mut Plugin, stage: &str, message: &str) {
 }
 
 pub(crate) fn report(plugin: *mut Plugin, stage: &str, message: &str) {
-    report_started(plugin, stage, message, None);
+    report_started(plugin, stage, message, None, None);
 }
 
 fn report_started(
@@ -1077,6 +1080,7 @@ fn report_started(
     stage: &str,
     message: &str,
     started: Option<&started::Started>,
+    trace: Option<String>,
 ) {
     let plugin = unsafe { &mut *plugin };
 
@@ -1092,6 +1096,7 @@ fn report_started(
     }
 
     let failed_now = plugin.record_error(stage, &message);
+    plugin.last_trace = trace.unwrap_or_default();
     crate::support::log::log(
         crate::support::log::ERROR,
         "plugin",
@@ -1100,7 +1105,9 @@ fn report_started(
     developer_log(&format!(
         "{} error: {}",
         plugin.identifier(),
-        plugin.last_error
+        [plugin.last_error.as_str(), plugin.last_trace.as_str()]
+            .join("\n")
+            .trim_end()
     ));
 
     if failed_now {
@@ -1118,6 +1125,7 @@ fn guard_against_freezes(plugin: *mut Plugin, stage: &str, held: std::time::Dura
         freeze::Verdict::Pause => {
             plugin.slow_calls = 0;
             plugin.last_error = freeze::message(stage, held);
+            plugin.last_trace.clear();
             crate::support::log::log(
                 crate::support::log::ERROR,
                 "plugin",
@@ -1258,7 +1266,14 @@ pub(crate) fn call_started(
             true
         }
         Some(error) => {
-            report_started(plugin, stage, &String::from_utf8_lossy(&error), started);
+            let trace = unsafe { (*sandbox.as_ptr()).take_trace() };
+            report_started(
+                plugin,
+                stage,
+                &String::from_utf8_lossy(&error),
+                started,
+                trace,
+            );
             false
         }
     }

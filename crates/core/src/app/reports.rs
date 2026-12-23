@@ -193,13 +193,19 @@ pub fn plugin_reports() -> Value {
     list()
 }
 
-pub fn record_plugin_failure(identifier: &str, name: &str, error: &str) {
+pub fn record_plugin_failure(identifier: &str, name: &str, error: &str, trace: &str) {
     host::log(&format!(
         "plugin {} failed: {}",
         sanitize(identifier.as_bytes()),
         sanitize(error.as_bytes())
     ));
-    crate::diagnostics::reports::plugin_failure(identifier, name, error, &report_environment());
+    crate::diagnostics::reports::plugin_failure(
+        identifier,
+        name,
+        error,
+        trace,
+        &report_environment(),
+    );
     send_pending();
 }
 
