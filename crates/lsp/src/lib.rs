@@ -488,9 +488,11 @@ impl Server {
 
     fn code_actions(&self, params: &Value) -> Value {
         let uri = params["textDocument"]["uri"].as_str().unwrap_or_default();
+
         let Some(text) = self.documents.get(uri) else {
             return json!([]);
         };
+
         let offset = |position: &Value| {
             let number = |field: &str| {
                 position[field]
@@ -498,8 +500,10 @@ impl Server {
                     .and_then(|value| usize::try_from(value).ok())
                     .unwrap_or_default()
             };
+
             position_offset(text, number("line"), number("character"))
         };
+
         let start = offset(&params["range"]["start"]);
         let end = offset(&params["range"]["end"]);
 
@@ -654,6 +658,7 @@ impl Server {
         let Some((context, analysis, target)) = self.located(params) else {
             return json!([]);
         };
+
         let include = params["context"]["includeDeclaration"]
             .as_bool()
             .unwrap_or(true);
@@ -670,6 +675,7 @@ impl Server {
         let Some((context, analysis, target)) = self.located(params) else {
             return Value::Null;
         };
+
         let Some((_, offset)) = self.offset(params) else {
             return Value::Null;
         };
@@ -690,6 +696,7 @@ impl Server {
         let Some((context, analysis, target)) = self.located(params) else {
             return Ok(Value::Null);
         };
+
         let name = params["newName"].as_str().unwrap_or_default();
         let edits = navigation::rename(&context, &analysis, &target, name)?;
         let mut changes = serde_json::Map::new();
@@ -702,6 +709,7 @@ impl Server {
                     .read(&path)
                     .ok_or_else(|| format!("Failed to read {}", path.display()))?
             };
+
             let items: Vec<Value> = spans
                 .into_iter()
                 .map(|span| json!({ "range": range_of(&text, span), "newText": name }))
@@ -719,6 +727,7 @@ impl Server {
         else {
             return json!([]);
         };
+
         let offset = |key: &str| {
             let position = &params["range"][key];
             let line = position["line"]
@@ -730,6 +739,7 @@ impl Server {
             line.zip(character)
                 .map(|(line, character)| position_offset(text, line, character))
         };
+
         let range = Span {
             start: offset("start").unwrap_or(0),
             end: offset("end").unwrap_or(text.len()),
@@ -742,6 +752,7 @@ impl Server {
                     HintKind::Type => (INLAY_TYPE, false, false),
                     HintKind::Parameter => (INLAY_PARAMETER, false, true),
                 };
+
                 json!({ "position": position_of(text, hint.offset), "label": hint.label, "kind": kind, "paddingLeft": left, "paddingRight": right })
             })
             .collect();
@@ -950,6 +961,7 @@ const SEMANTIC_TYPES: [&str; 12] = [
     "namespace",
     "operator",
 ];
+
 const SEMANTIC_MODIFIERS: [&str; 2] = ["defaultLibrary", "readonly"];
 const DEFAULT_LIBRARY: u32 = 1;
 const READONLY: u32 = 2;
@@ -987,6 +999,7 @@ pub fn semantic_tokens(text: &str) -> Vec<u32> {
         let Some((kind, modifiers)) = semantic_type(span.name) else {
             continue;
         };
+
         let kind = SEMANTIC_TYPES
             .iter()
             .position(|known| *known == kind)
@@ -1004,11 +1017,13 @@ pub fn semantic_tokens(text: &str) -> Vec<u32> {
 
             if length > 0 {
                 let delta_line = line - previous.line;
+
                 let delta_column = if delta_line == 0 {
                     column - previous.column
                 } else {
                     column
                 };
+
                 data.extend(
                     [delta_line, delta_column, length, kind]
                         .map(|value| u32::try_from(value).unwrap_or(u32::MAX)),

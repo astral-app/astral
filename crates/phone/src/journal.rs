@@ -201,6 +201,7 @@ impl Shot {
             route: frame.route,
             ..Shot::default()
         };
+
         let mut waiting = vec![&frame.tree];
 
         while let Some(node) = waiting.pop() {
@@ -239,6 +240,7 @@ impl Shot {
         let Some(body) = self.bodies.get(&id) else {
             return String::new();
         };
+
         let props = &body.content["props"];
         let own = [IDENTIFIER, "accessibilityLabel", "text"]
             .into_iter()
@@ -407,7 +409,9 @@ impl Journal {
         let Some(last) = self.moments.back() else {
             return true;
         };
+
         let since = now_ms - last.at_ms.unwrap_or(now_ms);
+
         let window = if last.cause == Cause::Phone {
             ON_ITS_OWN_MS
         } else {
@@ -462,6 +466,7 @@ impl Journal {
                 (_, Some(shot)) => shot.bodies.len(),
                 (_, None) => 0,
             };
+
             listed.push(Listed {
                 id: moment.id,
                 at: moment.at_ms,
@@ -484,10 +489,12 @@ impl Journal {
     pub fn look(&self, id: u64) -> Option<Look> {
         let shot = self.shot_at(id)?;
         let before = self.shot_at(id.saturating_sub(1));
+
         let mut changed = match before {
             Some(before) if before.page == shot.page => changes(before, shot),
             _ => Vec::new(),
         };
+
         let count = changed.len();
         changed.truncate(NAMED_CHANGES);
 

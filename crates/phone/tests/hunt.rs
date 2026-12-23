@@ -247,6 +247,7 @@ fn a_careful_plugin_has_no_crashes() {
 #[test]
 fn a_seed_always_hunts_the_same_way() {
     let (mut simulator, root) = hunted("clean");
+
     let mut hunt_again = || {
         let mut hunt = Hunt::begin(&simulator, PLUGIN, SEEDS[1]).expect("a hunt");
         hunt.step(&mut simulator, TRIALS_AT_ONCE * 4);
@@ -254,6 +255,7 @@ fn a_seed_always_hunts_the_same_way() {
         hunt.end(&mut simulator);
         report
     };
+
     assert_eq!(hunt_again(), hunt_again());
     let _ = std::fs::remove_dir_all(root);
 }

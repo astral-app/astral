@@ -4,13 +4,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use astral_addon_rules::{AddonKind, manifest_problems};
 use astral_lint::enums::{self, EnumLiteral};
-use astral_lint::format;
-use astral_lint::lint::{ApiEntries, LintInput, Problem};
+
 #[cfg(feature = "preview")]
 use astral_lint::lint::Severity;
+
+use astral_lint::lint::{ApiEntries, LintInput, Problem};
 use astral_lint::place::{Placed, Want, place};
 use astral_lint::syntax;
-use astral_lint::toml_json;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -76,12 +76,15 @@ unsafe fn luaL_loadbufferx(
     mode: *const c_char,
 ) -> c_int {
     let source = unsafe { core::slice::from_raw_parts(buffer.cast::<u8>(), size) };
+
     if let Err(message) = astral_lua::bytecode_check::check(source) {
         unsafe { lua_pushlstring(state, message.as_ptr().cast(), message.len()) };
         return astral_lua::bytecode_check::ERRSYNTAX;
     }
+
     let name_text = unsafe { CStr::from_ptr(name) };
     let mode_text = unsafe { CStr::from_ptr(mode) };
+
     if let Some(bytecode) = astral_lua::compiler::compile_text(source, name_text, mode_text) {
         return unsafe {
             pluto_loadbufferx(
@@ -93,6 +96,7 @@ unsafe fn luaL_loadbufferx(
             )
         };
     }
+
     let desugared = astral_lua::fn_keyword::desugar(source);
 
     let status = unsafe {
@@ -115,12 +119,15 @@ unsafe fn luaL_loadbufferx(
 unsafe fn restore_error(state: State, source: &[u8]) {
     let mut length = 0;
     let text = unsafe { lua_tolstring(state, -1, &mut length) };
+
     if text.is_null() {
         return;
     }
+
     let message = unsafe { core::slice::from_raw_parts(text.cast::<u8>(), length) };
     let restored =
         astral_lua::fn_keyword::restore_message(&String::from_utf8_lossy(message), source);
+
     unsafe {
         lua_settop(state, -2);
         lua_pushlstring(state, restored.as_ptr().cast(), restored.len());
@@ -166,6 +173,7 @@ unsafe extern "C-unwind" fn stop_runaway(state: State, _: *mut c_void) {
 
 static EXECUTED: AtomicU64 = AtomicU64::new(0);
 static BUDGET: AtomicU64 = AtomicU64::new(0);
+
 unsafe extern "C-unwind" fn count_instructions(state: State, record: *mut c_void) {
     let grain = COST_GRAIN as u64;
     let executed = EXECUTED.fetch_add(grain, Ordering::Relaxed) + grain;
@@ -694,8 +702,8 @@ fn lottie_load(request: &LottieLoad) -> Result<LoadedLottie, String> {
 
     Ok(LoadedLottie {
         id: lotties.len() - 1,
-        width,
-        height,
+        width: width as f64,
+        height: height as f64,
         start: frames.start,
         end: frames.end,
         rate,
@@ -889,24 +897,31 @@ unsafe extern "C" fn studio_tool(name: *const c_char, input: *const c_char) -> *
         )
     };
 
-    let reply = tools::run(&name, &input)
-        .unwrap_or_else(|error| json!({ "error": error }).to_string());
+    let reply =
+        tools::run(&name, &input).unwrap_or_else(|error| json!({ "error": error }).to_string());
 
     store_reply(&reply)
 }
 
 mod addon_signing;
 mod ask;
+
 #[cfg(feature = "bench")]
 mod bench;
+
 mod clip;
+
 #[cfg_attr(not(feature = "preview"), allow(dead_code))]
 mod held_request;
+
 mod language_server;
+
 #[cfg(feature = "preview")]
 mod phone;
+
 #[cfg_attr(not(feature = "preview"), allow(dead_code))]
 mod phone_effects;
+
 mod qr;
 mod selector;
 mod tap_macro;

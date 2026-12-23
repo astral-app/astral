@@ -196,9 +196,11 @@ pub struct Hunt {
 
 fn settings_of(plugin: &str) -> Vec<Setting> {
     let _held = host::lock();
+
     let Some(plugin) = host::find(plugin) else {
         return Vec::new();
     };
+
     let plugin = unsafe { &*plugin };
     let chosen = plugin.switches.iter().map(|switch| {
         let values = if switch.number {
@@ -436,6 +438,7 @@ impl Hunt {
 
     fn next(&mut self) -> Vec<Deed> {
         let lead_first = self.trials.is_multiple_of(2);
+
         let planned = if lead_first {
             self.leads.pop_front().or_else(|| self.waiting.pop_front())
         } else {
@@ -457,6 +460,7 @@ impl Hunt {
     fn shrunk(&mut self, simulator: &mut Simulator, deeds: Vec<Deed>, key: &str) -> Vec<Deed> {
         let mut smallest = deeds;
         let mut left = MOST_SHRINKS;
+
         let mut still_fails = |hunt: &mut Self, simulator: &mut Simulator, deeds: &[Deed]| {
             left = left.saturating_sub(1);
             left > 0
@@ -505,10 +509,12 @@ impl Hunt {
         let failure = self.run(simulator, &deeds);
         self.trials += 1;
         self.learn(&deeds);
+
         let Some(failure) = failure else {
             self.look_around(simulator, &deeds);
             return;
         };
+
         let key = failure.key();
 
         if self.crashes.contains_key(&key) {

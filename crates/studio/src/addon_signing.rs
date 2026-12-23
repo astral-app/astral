@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 const MESSAGE_HEADER: &str = "astral-plugin-v2\n";
+
 const ENTRY_FIELDS: [&str; 7] = [
     "id",
     "name",
@@ -103,11 +104,13 @@ fn entry(manifest: &Value, base: &str) -> Result<Value, String> {
 pub fn catalog_with_addon(change: &CatalogChange) -> Result<String, String> {
     let manifest = toml_json::parse(&change.manifest)?;
     let added = entry(&manifest, &change.base)?;
+
     let mut index = if change.index.trim().is_empty() {
         Value::Object(Map::new())
     } else {
         toml_json::parse(&change.index)?
     };
+
     let tables = index
         .as_object_mut()
         .ok_or_else(|| "index.toml is not a table".to_owned())?;
@@ -159,9 +162,7 @@ mod tests {
             )
         );
         assert_eq!(reply.files.len(), 3);
-        assert!(
-            signature_message(asked(json!({ "files": { "main.lua": DIGEST } }))).is_err()
-        );
+        assert!(signature_message(asked(json!({ "files": { "main.lua": DIGEST } }))).is_err());
     }
 
     #[test]
@@ -177,6 +178,7 @@ mod tests {
     #[test]
     fn an_addon_is_added_to_the_index_and_replaced_on_republish() {
         let manifest = "id = \"me.wave\"\nname = \"Wave\"\nversion = \"0.0.1\"\nmain = \"main.lua\"\npermissions = []\n\n[[authors]]\nname = \"me\"\n";
+
         let change = |index: &str, version: &str| {
             asked::<CatalogChange>(json!({
                 "index": index,
@@ -185,6 +187,7 @@ mod tests {
                 "base": "plugins/me.wave/",
             }))
         };
+
         let first = catalog_with_addon(&change("", "0.0.1")).unwrap();
         let second = catalog_with_addon(&change(&first, "0.0.2")).unwrap();
         let parsed = toml_json::parse(&second).unwrap();

@@ -92,7 +92,7 @@ pub fn finish() -> Result<Clip, String> {
         .encoder
         .into_inner()
         .map_err(|error| format!("Failed to finish the GIF: {error}"))?;
-    
+
     Ok(Clip {
         gif: STANDARD.encode(bytes),
     })
@@ -123,9 +123,7 @@ mod tests {
             delay_ms: 100,
         })
         .unwrap();
-        let gif = STANDARD
-            .decode(finish().unwrap().gif)
-            .unwrap();
+        let gif = STANDARD.decode(finish().unwrap().gif).unwrap();
 
         let mut decoder = gif::DecodeOptions::new();
         decoder.set_color_output(gif::ColorOutput::RGBA);

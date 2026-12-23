@@ -74,6 +74,7 @@ impl ApiEntries {
             .keys()
             .filter_map(|path| path.rsplit_once('.').map(|(parent, _)| parent.to_owned()))
             .collect();
+
         Self {
             kinds,
             parents,
@@ -386,6 +387,7 @@ fn argument_problems(source: &str, mask: &str, entries: &ApiEntries) -> Vec<Prob
         let Some(signature) = entries.signatures.get(&path) else {
             continue;
         };
+
         let Some(arguments) = call_arguments(source, mask, start, &path) else {
             continue;
         };

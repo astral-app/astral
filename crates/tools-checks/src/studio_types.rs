@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use astral_tools_build::repo;
 use syn::parse::{Parse, ParseStream};
 use syn::punctuated::Punctuated;
+
 use syn::{
     Attribute, Expr, Fields, GenericArgument, Item, ItemEnum, ItemStruct, Lit, LitStr, Meta,
     PathArguments, Token, Type, UseTree,
@@ -245,9 +246,7 @@ fn module_file(crate_name: &str, path: &[String]) -> Option<PathBuf> {
         return Some(source.join("lib.rs"));
     }
 
-    let base = path
-        .iter()
-        .fold(source, |folder, part| folder.join(part));
+    let base = path.iter().fold(source, |folder, part| folder.join(part));
 
     [base.with_extension("rs"), base.join("mod.rs")]
         .into_iter()
@@ -311,6 +310,7 @@ impl Types {
         let Some(file) = module_file(crate_name, path) else {
             return Ok(None);
         };
+
         let source = std::fs::read_to_string(&file)
             .map_err(|error| format!("Failed to read {}: {error}", file.display()))?;
         let parsed = syn::parse_file(&source)
@@ -420,6 +420,7 @@ impl Types {
         let last = path.segments.last().ok_or("an empty path")?;
         let name = last.ident.to_string();
         let given = arguments(last);
+
         let text = |index: usize, imports: &mut Imports| {
             let kind = given
                 .get(index)
@@ -470,12 +471,14 @@ impl Types {
                 self.module(from).file_name()
             )
         })?;
+
         let written = if place.0 == from {
             place.1.clone()
         } else {
             imports.modules.insert(place.0);
             format!("{}.{}", self.module(place.0).alias(), place.1)
         };
+
         self.want(place, direction);
 
         Ok(written)
@@ -507,12 +510,15 @@ impl Types {
             }
             Type::Array(array) => {
                 let element = self.text(from, &array.elem, direction, imports)?;
+
                 let Expr::Lit(length) = &array.len else {
                     return Ok(format!("Array<{element}>"));
                 };
+
                 let Lit::Int(length) = &length.lit else {
                     return Ok(format!("Array<{element}>"));
                 };
+
                 let length: usize = length.base10_parse().map_err(|error| error.to_string())?;
 
                 Ok(format!("[{}]", vec![element; length].join(", ")))
@@ -555,14 +561,17 @@ impl Types {
             }
 
             let ident = field.ident.as_ref().ok_or("a field without a name")?;
+
             let name = match serde.value("rename") {
                 Some(name) => name.to_owned(),
                 None => renamed(ident.to_string().trim_start_matches("r#"), rule, false)?,
             };
+
             let may_miss = match direction {
                 Direction::Input => all_default || serde.has("default") || is_optional(&field.ty),
                 Direction::Reply => serde.has("skip_serializing_if"),
             };
+
             let mark = if may_miss { "?" } else { "" };
             own.push(format!("{}{mark}: {text}", key(&name)));
         }
@@ -628,15 +637,12 @@ impl Types {
 
             let name = quoted(&match own.value("rename") {
                 Some(name) => name.to_owned(),
-                None => renamed(
-                    &variant.ident.to_string(),
-                    serde.value("rename_all"),
-                    true,
-                )?,
+                None => renamed(&variant.ident.to_string(), serde.value("rename_all"), true)?,
             });
             let rule = own
                 .value("rename_all")
                 .or_else(|| serde.value("rename_all_fields"));
+
             let body = |imports: &mut Imports, first: Option<String>| match &variant.fields {
                 Fields::Unnamed(fields) if fields.unnamed.len() == 1 => {
                     let inner = self.text(from, &fields.unnamed[0].ty, direction, imports)?;
@@ -782,18 +788,17 @@ pub fn generated() -> Result<BTreeMap<String, String>, String> {
 
     loop {
         let next = types.queue.borrow_mut().pop_front();
+
         let Some(place) = next else {
             break;
         };
+
         let direction = types.wanted.borrow()[&place];
         types.declared(&place, direction, &mut Imports::default())?;
     }
 
     let wanted = types.wanted.borrow().clone();
-    let mut files = BTreeMap::from([(
-        TABLE_FILE.to_owned(),
-        types.header(&imports) + &listed,
-    )]);
+    let mut files = BTreeMap::from([(TABLE_FILE.to_owned(), types.header(&imports) + &listed)]);
     let modules: BTreeSet<usize> = wanted.keys().map(|(module, _)| *module).collect();
 
     for module in modules {
@@ -854,7 +859,10 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     std::fs::create_dir_all(&folder)
         .map_err(|error| format!("Failed to create {}: {error}", folder.display()))?;
 
-    for outdated in written(&folder)?.keys().filter(|name| !files.contains_key(*name)) {
+    for outdated in written(&folder)?
+        .keys()
+        .filter(|name| !files.contains_key(*name))
+    {
         std::fs::remove_file(folder.join(outdated))
             .map_err(|error| format!("Failed to remove {outdated}: {error}"))?;
     }

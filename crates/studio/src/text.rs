@@ -1,11 +1,15 @@
 use std::cell::RefCell;
 
 use astral_text::{Label, Line, MeasuredText, Shaper};
+
 #[cfg(feature = "preview")]
 use astral_text::{Measure, Run};
+
 use serde::Deserialize;
+
 #[cfg(feature = "preview")]
 use serde_json::Value;
+
 use serde_json::json;
 
 use crate::ask::ask_page;
@@ -64,6 +68,7 @@ pub fn wrap(request: &WrapRequest) -> Vec<Line> {
 pub fn phone_width(question: &Value) -> Value {
     let text = question["text"].as_str().unwrap_or_default();
     let weight = question["weight"].as_f64().filter(|weight| *weight > 0.0);
+
     let label = Label {
         runs: Vec::new(),
         size: question["size"].as_f64().unwrap_or(16.0),

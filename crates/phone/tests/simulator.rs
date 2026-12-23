@@ -2757,17 +2757,21 @@ fn a_plugin_listens_to_any_view_event() {
         ),
         "usual",
     );
+
     let listens = |node: &Value| {
         node["props"]["accessibilityId"] == "message-row"
             && node["props"]["on"].to_string().contains("drag")
             && node["props"]["on"].to_string().contains("longPress")
     };
+
     run.wait("a listened row", |run| run.node(listens).is_some());
     let row = run.node(listens).expect("a row");
+
     let asked = |event: &str, run: &mut Run| {
         run.simulator
             .event(row, event, &astral_guest::Payload::Empty)
     };
+
     assert!(asked("longPress", &mut run));
     assert!(asked("drag", &mut run));
     assert!(!asked("press", &mut run));

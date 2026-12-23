@@ -141,6 +141,7 @@ fn line_of(node: &Value) -> Option<Value> {
             "" => "button",
             role => role,
         };
+
         line["control"] = json!(role);
 
         if role == "switch" {
@@ -230,11 +231,13 @@ fn chain_of<'a>(tree: &'a Value, locator: &str, after: usize) -> Option<Vec<&'a 
         .strip_prefix("text:")
         .map(|text| chains(tree, &|node| shows_exactly(node, text)))
         .unwrap_or_default();
+
     let found = if exact.is_empty() {
         chains(tree, &|node| e2e::matches(node, locator))
     } else {
         exact
     };
+
     let chain = found.into_iter().next_back()?;
 
     if after == 0 {
@@ -366,6 +369,7 @@ fn touch(simulator: &mut Simulator, reach: &Reach) -> Result<String, String> {
         .unwrap_or(&chain[0]);
     let name = named(touched);
     let nodes = chain.iter().filter_map(|node| id_of(node)).collect();
+
     let input = if reach.hold {
         Input::Hold { nodes }
     } else {
@@ -423,6 +427,7 @@ fn open(simulator: &mut Simulator, target: &str) -> Result<(), String> {
 
 pub fn answer(simulator: &mut Simulator, action: &str, body: &str) -> Result<Value, String> {
     let log = last_log(simulator);
+
     let quiet = if action == "open" && is_link(body) {
         QUIET_AFTER_LINK
     } else {

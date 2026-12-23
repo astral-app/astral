@@ -1,20 +1,22 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use astral_core::app::ui_audit::ContrastFailure;
 use astral_core::lua::callbacks::{self, Handler};
 use astral_core::lua::host::sockets::{self, Outgoing};
 use astral_core::network::event_stream::Parser;
 use astral_core::network::http;
 use astral_core::support::base64::{decode_base64, encode_base64};
 use astral_core::support::bridge::epoch_ms;
-use astral_core::app::ui_audit::ContrastFailure;
 use astral_phone::delivery::Delivery;
 use astral_phone::hunt::{Deed, Hunt, Report};
 use astral_phone::silence;
+
 use astral_phone::{
     Chaos, Har, Input, Listed, Look, ObservedCall, Pace, Setup, Simulator, Why, Written,
     write_hunted_test, write_plugin_test, write_scenario,
 };
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -260,6 +262,7 @@ fn stream_chunk(request: u64, data: &str) {
     let Some(bytes) = decode_base64(data) else {
         return;
     };
+
     let events = locked(&STREAMS)
         .get_or_insert_with(HashMap::new)
         .entry(request)
@@ -472,6 +475,7 @@ pub fn net_answer(answer: NetAnswer) -> Result<Value, String> {
 
     let body = decode_base64(&answer.body_base64)
         .ok_or_else(|| format!("Failed to decode the answer body of {}", answer.url))?;
+
     let headers = if answer.headers.is_object() {
         answer.headers
     } else {
@@ -560,15 +564,13 @@ pub fn journal(recall: Recall) -> Result<JournalReply, String> {
                 from,
                 to,
             } => JournalReply::Written(write_scenario(journal, &name, &folder, from, to)),
-            Recall::PluginTest { plugin, from, to } => {
-                JournalReply::Written(write_plugin_test(
-                    journal,
-                    &plugin,
-                    &observed_calls(),
-                    from,
-                    to
-                ))
-            }
+            Recall::PluginTest { plugin, from, to } => JournalReply::Written(write_plugin_test(
+                journal,
+                &plugin,
+                &observed_calls(),
+                from,
+                to,
+            )),
         }
     })
 }
