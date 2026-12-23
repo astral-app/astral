@@ -28,7 +28,7 @@ impl SharedText {
     }
 
     pub unsafe fn push(&self, state: *mut LuaState) {
-        unsafe { push_external(state, Arc::clone(&self.0)) }
+        unsafe { push_external(state, &self.0) }
     }
 }
 
@@ -39,12 +39,12 @@ struct External {
 }
 
 #[cfg(feature = "rust-vm")]
-unsafe fn push_external(state: *mut LuaState, terminated: Arc<Vec<u8>>) {
+unsafe fn push_external(state: *mut LuaState, terminated: &Arc<Vec<u8>>) {
     unsafe { lua::push_bytes(state, &terminated[..terminated.len() - 1]) };
 }
 
 #[cfg(not(feature = "rust-vm"))]
-unsafe fn push_external(state: *mut LuaState, terminated: Arc<Vec<u8>>) {
+unsafe fn push_external(state: *mut LuaState, terminated: &Arc<Vec<u8>>) {
     let length = terminated.len() - 1;
 
     let charged = (length > SHORT_STRING_LIMIT)
@@ -58,7 +58,7 @@ unsafe fn push_external(state: *mut LuaState, terminated: Arc<Vec<u8>>) {
 
     let contents = terminated.as_ptr();
     let owner = Box::into_raw(Box::new(External {
-        bytes: terminated,
+        bytes: Arc::clone(terminated),
         sandbox,
     }));
 
@@ -84,7 +84,7 @@ pub unsafe fn push_owned(state: *mut LuaState, mut bytes: Vec<u8>) {
     }
 
     bytes.push(0);
-    unsafe { push_external(state, Arc::new(bytes)) }
+    unsafe { push_external(state, &Arc::new(bytes)) }
 }
 
 #[cfg(not(feature = "rust-vm"))]

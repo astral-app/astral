@@ -9,6 +9,7 @@ name = "astral_ios"
 crate-type = ["cdylib"]
 
 [features]
+default = ["rust-vm"]
 rust-vm = ["astral-core/rust-vm"]
 
 [target.'cfg(target_os = "ios")'.dependencies]

@@ -103,3 +103,24 @@ fn quick_answers_match_the_full_functions() {
     "##;
     assert_eq!(run_counting(source, 100).0, Ok(()));
 }
+
+#[test]
+fn a_loop_that_starts_the_script_is_stopped_on_its_own_line() {
+    let mut vm = Vm::new();
+    let line = Rc::new(Cell::new(0));
+    let seen = line.clone();
+    let mask = HookMask {
+        count: SLICE,
+        lines: false,
+    };
+    vm.set_hook(
+        Some(Rc::new(move |vm, _| {
+            seen.set(vm.frame_info(0).map_or(-1, |frame| frame.current_line));
+            Err(Error::message("budget spent"))
+        })),
+        mask,
+    );
+
+    assert!(vm.run(b"while true do end", "=budget").is_err());
+    assert_eq!(line.get(), 1);
+}
