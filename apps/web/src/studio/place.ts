@@ -15,7 +15,5 @@ export type PlaceReply = { source: string; offset: number; shared: boolean } | {
  * @returns The edited source, or why it was refused.
  */
 export function placeEdit(source: string, offset: number, wants: Want[]): PlaceReply {
-	return JSON.parse(
-		engine.tool('place_edit', JSON.stringify({ source, offset, wants })),
-	) as PlaceReply;
+	return engine.tool('place_edit', JSON.stringify({ source, offset, wants })) as PlaceReply;
 }

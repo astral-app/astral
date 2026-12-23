@@ -26,7 +26,7 @@ type Drag = { handle: Handle; start: Point; scale: number; size: DOMRect; pointe
 
 const FRAME_WAIT_MS = 1500;
 const FOUND_AGAIN_MS = 80;
-const LOOKS = 12;
+const LOOKS = 40;
 const KEYS_REST_MS = 500;
 const FAR_STEP = 8;
 const NOTE_GAP = 10;
