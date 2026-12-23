@@ -1,7 +1,8 @@
 id = "astral.selectable-bios"
 name = "Selectable Bios"
 description = "Lets you select and copy any part of someone's profile bio."
-version = "0.0.2"
+version = "0.0.3"
+min_api_version = "0.12.0"
 icon = "TextIcon"
 main = "main.lua"
 permissions = ["ui.patch"]

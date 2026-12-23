@@ -292,6 +292,12 @@ local BubbleGrouping = {
 	Joined = "joined",
 }
 
+---@enum astral.Fact
+local Fact = {
+	Key = "key",
+	ReplyToMe = "reply_to_me",
+}
+
 ---@enum astral.TextKind
 local TextKind = {
 	Avatar = "avatar",
@@ -667,6 +673,7 @@ astral.ReplyPlacement = ReplyPlacement
 astral.NamePlacement = NamePlacement
 astral.TimePlacement = TimePlacement
 astral.BubbleGrouping = BubbleGrouping
+astral.Fact = Fact
 astral.TextKind = TextKind
 astral.ImageItemType = ImageItemType
 astral.FontWeight = FontWeight
@@ -1510,8 +1517,22 @@ function astral.ui.arrange(kind, items) end
 ---@field hide_at? boolean drop the @ of a mention
 ---@field after? boolean put a mention's image after its text
 ---@field still? boolean stop the typing dots beside typing names from animating (API 0.1.34)
----Styles runs of Discord's text: message author names, member-list headers, poll voters, typing names, mentions and whole message text. `node.kind` says which; return a style, a colour, or nil.
----@param styler fun(node: astral.Node): astral.TextRunStyle|astral.Color|integer|string|nil
+---@class astral.Condition
+---@field setting? string one of the plugin's settings, by key
+---@field default? boolean|number|string the setting's value while the user has not chosen one
+---@field fact? astral.Fact something about the row instead of a setting
+---@field is? boolean|number|string holds when the value is this
+---@field is_not? boolean|number|string holds when the value is anything else
+---@field contains? string holds when the text contains this
+---@class astral.SettingValue
+---@field setting string the key of a number setting, or of a choice whose values are numbers
+---@field default? number the value while the user has not chosen one
+---@field times? number multiplies the value, such as 0.01 for a percentage
+---@class astral.TextRule: astral.TextRunStyle
+---@field kind? astral.TextKind only this kind of text; every kind by default
+---@field when? astral.Condition[] apply only while all of these hold, at most 16
+---Styles runs of Discord's text: message author names, member-list headers, poll voters, typing names, mentions and whole message text. `node.kind` says which; return a style, a colour, or nil. A table instead of a function styles without running Lua (API 0.12.0).
+---@param styler astral.TextRule|fun(node: astral.Node): astral.TextRunStyle|astral.Color|integer|string|nil
 function astral.ui.style_text(styler) end
 ---@class astral.SheetStyle
 ---@field background? integer the sheet's background colour
@@ -1559,8 +1580,15 @@ function astral.ui.style_sheets(styler) end
 ---@field see_through? boolean children painted with this node's own background turn transparent, so a new background shows through
 ---@field label? { text?: string, color?: astral.Color|integer|string, tint?: astral.Color|integer|string } sets the text and colour of the texts inside the node and tints its images; the patcher runs again when Discord flips `checked`
 
+---@class astral.PatchRule: astral.NodePatch
+---@field when? astral.Condition[] apply only while all of these hold, at most 16
+---@field radius? number|astral.SettingValue
+---@field opacity? number|astral.SettingValue
+---@field text_scale? number|astral.SettingValue
+---@field size_scale? number|astral.SettingValue
+---Changes how matching nodes are drawn. A table instead of a function applies without running Lua, and follows the settings it names (API 0.12.0).
 ---@param selector string|astral.PatchSelector
----@param patcher fun(node: astral.PatchTarget): astral.NodePatch?
+---@param patcher astral.PatchRule|fun(node: astral.PatchTarget): astral.NodePatch?
 function astral.ui.patch(selector, patcher) end
 ---Keeps every node the selector matches hidden across Phoenix redraws, without running Lua per node. Shares `astral.ui.patch`'s limit of 32 per plugin and ends when the plugin stops. Needs `ui.patch`; API 0.2.0.
 ---@param selector string|astral.PatchSelector

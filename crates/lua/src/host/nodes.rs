@@ -8,8 +8,8 @@ use crate::enums::{
 use crate::host::text_style::{self, Field};
 use core::ffi::{c_char, c_int};
 use std::collections::{BTreeMap, VecDeque};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 
@@ -22,6 +22,7 @@ use crate::host::hooks::{
 };
 
 use crate::host::arrange;
+use crate::host::rules::{PatchRule, Row};
 use crate::host::{self as host, NodeInsert, Plugin};
 use crate::support::bridge::AstralRustString;
 
@@ -309,7 +310,7 @@ pub unsafe extern "C" fn astral_lua_patch_node(
             continue;
         }
 
-        let patches: Vec<(usize, c_int)> = unsafe { &*plugin }
+        let patches: Vec<(usize, c_int, Option<Arc<PatchRule>>)> = unsafe { &*plugin }
             .node_patches
             .iter()
             .filter(|entry| {
@@ -321,17 +322,32 @@ pub unsafe extern "C" fn astral_lua_patch_node(
                             && (entry.kind.is_empty() || entry.kind == kind)
                     }
             })
-            .map(|entry| (entry.prefix.len(), entry.reference))
+            .map(|entry| (entry.prefix.len(), entry.reference, entry.rule.clone()))
             .collect();
 
-        for (prefix_length, reference) in patches {
+        for (prefix_length, reference, rule) in patches {
             if !unsafe { (*plugin).running() } {
                 break;
             }
 
             if reference == crate::api::NOREF {
                 let before = crate::host::conflicts::PatchOwners::snapshot(patch);
-                patch.fields |= crate::wire::abi::PATCH_HIDDEN;
+                let row = Row {
+                    key: identifier.get(prefix_length..).unwrap_or_default(),
+                    replies_to_me: false,
+                };
+                let changed = match &rule {
+                    Some(rule) => rule.apply(&row, patch),
+                    None => {
+                        patch.fields |= crate::wire::abi::PATCH_HIDDEN;
+                        true
+                    }
+                };
+
+                if !changed {
+                    continue;
+                }
+
                 owners.note(
                     &before,
                     patch,

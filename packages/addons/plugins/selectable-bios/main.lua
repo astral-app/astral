@@ -1,1 +1,1 @@
-astral.ui.patch({ id = "profile-scroll" }, || -> { selectable = true })
+astral.ui.patch({ id = "profile-scroll" }, { selectable = true })

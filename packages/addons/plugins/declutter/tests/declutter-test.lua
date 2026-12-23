@@ -38,18 +38,17 @@ astral = {
 	},
 }
 dofile(arg[1])
-assert(patches["composer.gift"]().hidden)
-assert(patches["guild.action:server_boosts"]() == nil)
-values.serverBoosts = true
-assert(patches["guild.action:server_boosts"]().hidden)
-assert(patches["guild.action:premium_progress_bar"]() == nil)
-values.boostGoal = true
-assert(patches["guild.action:premium_progress_bar"]().hidden)
-assert(patches["guild-premium-progress-bar"]().hidden)
+local fn follows(id, key, default)
+	local rule = patches[id]
+	local condition = rule.when[1]
+	return rule.hidden and #rule.when == 1 and condition.setting == key and condition.is == true and condition.default == default
+end
+assert(patches["composer.gift"].when[1].default == true)
+assert(follows("guild.action:server_boosts", "serverBoosts", false))
+assert(follows("guild.action:premium_progress_bar", "boostGoal", false))
+assert(follows("guild-premium-progress-bar", "boostGoal", false))
 assert(patches["happening-now"] == nil)
-assert(patches["label:Quests"]() == nil)
-values.quests = true
-assert(patches["label:Quests"]().hidden)
+assert(follows("label:Quests", "quests", false))
 assert(gateway({ type = astral.DispatchType.MessageCreate, data = { author = { id = "1", avatar_decoration_data = {} } } }) == nil)
 values.avatarDecorations = true
 values.serverTags = true

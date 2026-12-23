@@ -1,9 +1,7 @@
 local patcher
-local values = { scale = 115 }
 astral = {
 	log = fn() end,
 	settings = {
-		get = |key, fallback| -> values[key] or fallback,
 		section = fn()
 			return { number = fn() end }
 		end,
@@ -20,7 +18,6 @@ astral = {
 	},
 }
 dofile(arg[1])
-assert(math.abs(patcher({ id = "message.content:1" }).text_scale - 1.15) < 1e-9)
-values.scale = 100
-assert(patcher({ id = "message.content:1" }) == nil)
+local scale = patcher.text_scale
+assert(scale.setting == "scale" and scale.default == 115 and scale.times == 0.01)
 print("message-text-size ok")

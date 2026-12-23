@@ -8,5 +8,5 @@ astral = {
 	},
 }
 dofile(arg[1])
-assert(patches["profile-scroll"]({ id = "profile-scroll", key = "" }).selectable == true)
+assert(patches["profile-scroll"].selectable == true)
 print("selectable-bios ok")

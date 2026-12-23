@@ -1,6 +1,1 @@
-astral.ui.style_text(fn(node)
-	if node.kind != astral.TextKind.Typing then
-		return nil
-	end
-	return { still = true }
-end)
+astral.ui.style_text({ kind = astral.TextKind.Typing, still = true })

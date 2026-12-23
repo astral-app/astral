@@ -1,14 +1,13 @@
-local styler
+local rule
 astral = {
 	TextKind = { Typing = "typing", Mention = "mention" },
 	ui = {
-		style_text = fn(func)
-			styler = func
+		style_text = fn(value)
+			rule = value
 		end,
 	},
 }
 dofile(arg[1])
 
-assert(styler({ kind = "typing", user_id = "1" }).still == true, "typing dots stay still")
-assert(styler({ kind = "mention", text = "@a" }) == nil, "other text is left alone")
+assert(rule.kind == "typing" and rule.still == true, "only typing dots stay still")
 print("no-typing-animation ok")

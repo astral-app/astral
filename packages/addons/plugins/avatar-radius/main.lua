@@ -17,20 +17,13 @@ astral.settings.number("radius", t("CORNER_RADIUS"), {
 	section = t("AVATARS"),
 })
 
-local fn rounded()
-	return { radius = tonumber(astral.settings.values.radius) or DEFAULT_RADIUS }
-end
+local ROUNDED = { setting = "radius", default = DEFAULT_RADIUS }
 
 for _, source in ipairs(AVATAR_SOURCES) do
-	astral.ui.patch({ source = source }, rounded)
+	astral.ui.patch({ source = source }, { radius = ROUNDED })
 end
 
-astral.ui.patch({ source = GUILD_MEMBER_AVATARS }, fn(node)
-	if tostring(node.key or ""):find("/avatars/", 1, true) then
-		return rounded()
-	end
-end)
-
-astral.settings.on_change("radius", fn()
-	astral.ui.refresh()
-end)
+astral.ui.patch({ source = GUILD_MEMBER_AVATARS }, {
+	when = { { fact = astral.Fact.Key, contains = "/avatars/" } },
+	radius = ROUNDED,
+})

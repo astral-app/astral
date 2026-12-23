@@ -14,7 +14,7 @@ pub enum Field<'a> {
     Flag(bool),
 }
 
-#[derive(Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct TextStyle {
     pub color: Option<u32>,
     pub image: Option<String>,
@@ -27,7 +27,7 @@ pub struct TextStyle {
 pub fn wanted() -> bool {
     running_plugins()
         .into_iter()
-        .any(|plugin| unsafe { !(*plugin).text_stylers.is_empty() })
+        .any(|plugin| unsafe { (*plugin).styles_text() })
 }
 
 fn push_fields(lua: &mut Lua, plugin: *mut Plugin, kind: TextKind, fields: &[(&str, Field)]) {
@@ -99,11 +99,37 @@ fn merge(lua: &mut Lua, style: &mut TextStyle) -> bool {
     true
 }
 
+impl TextStyle {
+    pub fn read(&mut self, lua: &mut Lua) -> bool {
+        merge(lua, self)
+    }
+
+    fn absorb(&mut self, other: &TextStyle) {
+        self.color = self.color.or(other.color);
+
+        if self.image.is_none() {
+            self.image.clone_from(&other.image);
+            self.round = other.round;
+        }
+
+        self.hide_at |= other.hide_at;
+        self.after |= other.after;
+        self.still |= other.still;
+    }
+}
+
 pub fn style(kind: TextKind, fields: &[(&str, Field)]) -> Option<TextStyle> {
     let mut style = TextStyle::default();
     let mut styled = false;
 
     for plugin in running_plugins() {
+        for rule in &unsafe { &*plugin }.text_rules {
+            if let Some(found) = rule.style(kind, fields) {
+                style.absorb(found);
+                styled = true;
+            }
+        }
+
         let stylers = unsafe { &*plugin }.text_stylers.clone();
 
         for reference in stylers {

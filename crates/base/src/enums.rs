@@ -253,6 +253,10 @@ lua_enums! {
         Separate = "separate",
         Joined = "joined",
     }
+    Fact {
+        Key = "key",
+        ReplyToMe = "reply_to_me",
+    }
     TextKind {
         Avatar = "avatar",
         Header = "header",
