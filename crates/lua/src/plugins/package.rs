@@ -301,6 +301,8 @@ fn load_strings(path: &Path) -> BTreeMap<String, String> {
 }
 
 pub const STRING_ID_LOCALE: &str = "en-US";
+/// From this version on, private text only goes to hosts the manifest names.
+pub const PRIVATE_TEXT_API: ApiVersion = ApiVersion::new(0, 15, 0);
 pub const STRING_ID_API: ApiVersion = ApiVersion::new(0, 2, 0);
 
 pub fn string_ids(folder: &Path) -> Vec<String> {
@@ -805,6 +807,11 @@ pub fn reaches_any_host<Host: AsRef<str>>(hosts: &[Host]) -> bool {
 }
 
 impl Package {
+    /// Whether the manifest names this host, so users can see that private text may go there.
+    pub fn lists_network_host(&self, host: &str) -> bool {
+        !self.network_hosts.is_empty() && self.allows_network_host(host)
+    }
+
     pub fn allows_network_host(&self, host: &str) -> bool {
         let host = host.to_ascii_lowercase();
 

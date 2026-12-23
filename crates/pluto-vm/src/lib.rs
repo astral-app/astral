@@ -10,6 +10,7 @@ mod fuse;
 mod gc;
 mod jit;
 mod load;
+pub mod marks;
 mod mathlib;
 mod memory;
 mod op;
@@ -31,6 +32,7 @@ mod wasm;
 
 pub use dump::dump;
 pub use load::{Interner, Proto, load};
+pub use marks::Marks;
 pub use table::{Table, hash_bytes};
 pub use text::Str;
 pub use value::{Closure, Held, Kind, TableRef, Userdata, Value, float_to_int, parse_number};

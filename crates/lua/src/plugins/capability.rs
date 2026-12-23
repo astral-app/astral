@@ -1,3 +1,5 @@
+use astral_pluto_capi::marks::Marks;
+
 macro_rules! capabilities {
     ($($variant:ident = $value:literal, $description_key:literal, $icon:literal;)+) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -51,6 +53,32 @@ macro_rules! capabilities {
             }
         }
     };
+}
+
+impl Capability {
+    /// What text a plugin gets through this permission is made from.
+    pub fn marks(self) -> Marks {
+        match self {
+            Self::DiscordMessages
+            | Self::DiscordMessagesContent
+            | Self::EventsMessages
+            | Self::EventsMessagesFilter
+            | Self::MessagesDisplay
+            | Self::UiComposer
+            | Self::UiMessageActions
+            | Self::UiNotifications => Marks::MESSAGE,
+            Self::EventsGateway | Self::GatewaySend | Self::DiscordApi => {
+                Marks::MESSAGE | Marks::ACCOUNT
+            }
+            Self::DiscordGuilds
+            | Self::DiscordMembers
+            | Self::DiscordUsers
+            | Self::DiscordRelationships
+            | Self::DiscordSettings
+            | Self::DiscordVoice => Marks::ACCOUNT,
+            _ => Marks::NONE,
+        }
+    }
 }
 
 pub fn is_known(permission: &str) -> bool {

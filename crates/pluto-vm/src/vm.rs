@@ -1,3 +1,4 @@
+use crate::marks;
 use crate::text::Str;
 use crate::value::Kind;
 use std::cell::{Cell, RefCell};
@@ -9,7 +10,8 @@ use crate::op::*;
 use crate::stack::Stack;
 use crate::table::Table;
 use crate::value::{
-    Closure, FALLBACK, QuickFn, TableRef, Upvalue, Value, float_to_int, format_float, number_text,
+    Closure, FALLBACK, Native, QuickFn, TableRef, Upvalue, Value, float_to_int, format_float,
+    number_text,
 };
 
 pub(crate) const REGISTER_REACH: usize = 260;
@@ -865,7 +867,7 @@ impl Vm {
         for _ in 0..100 {
             if let Kind::Native(native) = function.kind() {
                 let saved = std::mem::replace(&mut self.called_from_native, true);
-                let result = (native.call)(self, arguments);
+                let result = self.call_native(&native, arguments);
                 self.called_from_native = saved;
                 self.settle_memory()?;
                 return result;
@@ -956,18 +958,33 @@ impl Vm {
         native
             .quick
             .as_ref()
-            .is_some_and(|quick| self.call_quick(quick, base, count, base - 1, wanted))
+            .is_some_and(|quick| self.call_quick(&native, quick, base, count, base - 1, wanted))
+    }
+
+    #[inline(always)]
+    fn call_native(&mut self, native: &Native, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+        let _marks = marks::enter(native, &arguments);
+        let receiver = marks::receiver(&arguments);
+        let outcome = (native.call)(self, arguments);
+        marks::keep(receiver.as_deref());
+
+        outcome
     }
 
     fn call_quick(
         &mut self,
+        native: &Native,
         quick: &QuickFn,
         base: usize,
         count: usize,
         destination: usize,
         wanted: i32,
     ) -> bool {
-        let Ok(produced) = quick(self, base, count) else {
+        let produced = {
+            let _marks = marks::enter(native, &self.stack[base..base + count]);
+            quick(self, base, count)
+        };
+        let Ok(produced) = produced else {
             return false;
         };
         if produced == FALLBACK {
@@ -1670,7 +1687,8 @@ impl Vm {
             let mut joined = Vec::with_capacity(a.len() + b.len());
             joined.extend_from_slice(&a);
             joined.extend_from_slice(&b);
-            return Ok(Value::Str(Str::from(joined)));
+            let marks = Str::marks(&a) | Str::marks(&b);
+            return Ok(Value::Str(Str::copied(&joined, marks)));
         }
 
         let mut handler = self.metamethod(left, Event::Concat);
@@ -2898,7 +2916,7 @@ impl Vm {
                             }
 
                             if let Some(quick) = &native.quick
-                                && self.call_quick(quick, ra + 1, count, ra, wanted)
+                                && self.call_quick(&native, quick, ra + 1, count, ra, wanted)
                             {
                                 self.check_memory()?;
                                 continue;
@@ -2911,7 +2929,7 @@ impl Vm {
                             let outcome = if self.native_depth > MAX_NATIVE_DEPTH {
                                 Err(self.runtime_error("stack overflow"))
                             } else {
-                                (native.call)(self, arguments)
+                                self.call_native(&native, arguments)
                             };
 
                             self.called_from_native = saved;
@@ -3096,7 +3114,7 @@ impl Vm {
                             Err(other) => {
                                 if let Kind::Native(native) = other.kind()
                                     && let Some(quick) = &native.quick
-                                    && self.call_quick(quick, ra + 4, 2, ra + 3, wanted)
+                                    && self.call_quick(&native, quick, ra + 4, 2, ra + 3, wanted)
                                 {
                                     continue;
                                 }
@@ -3107,7 +3125,7 @@ impl Vm {
                                 let results = match other.kind() {
                                     Kind::Native(native) => {
                                         self.native_depth += 1;
-                                        let outcome = (native.call)(self, arguments);
+                                        let outcome = self.call_native(&native, arguments);
                                         self.native_depth -= 1;
 
                                         match outcome {
@@ -3467,7 +3485,7 @@ fn plain_length(values: &[Value]) -> Option<usize> {
 
 fn concat_plain(values: &[Value], length: usize) -> Value {
     let mut digits = [0u8; 20];
-    let joined = Str::filled_with(length, |buffer| {
+    let joined = Str::filled_with_marks(length, marks::of_values(values), |buffer| {
         let mut at = 0;
 
         for value in values {

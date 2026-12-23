@@ -103,6 +103,7 @@ mod plugin_scopes;
 mod plugin_storage;
 mod plugins;
 mod pressable;
+mod private_text;
 mod properties;
 mod read_state;
 mod reducer_table;

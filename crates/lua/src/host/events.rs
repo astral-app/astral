@@ -1,3 +1,5 @@
+use astral_pluto_capi::marks::{self, Marks};
+
 use crate::discord::identity;
 use crate::enums::Event;
 use crate::plugins::capability::Capability;
@@ -120,6 +122,8 @@ fn ask(event: Event, payload: &Value, wants: impl Fn(&Plugin) -> bool) -> bool {
         return false;
     }
 
+    let _marks = event_marks(event);
+
     for plugin in listeners(event) {
         let Some(_held) = plugin_turn(plugin) else {
             continue;
@@ -169,6 +173,8 @@ fn pick_expression_value(event: Event, field: &str, value: &str) -> bool {
     if !host::listening(event) {
         return false;
     }
+
+    let _marks = event_marks(event);
 
     for plugin in listeners(event) {
         let Some(_held) = plugin_turn(plugin) else {
@@ -230,6 +236,11 @@ pub(super) fn having(wants: impl Fn(&Plugin) -> bool) -> Vec<*mut Plugin> {
 
 /// Takes the host lock for one plugin's turn, so a slow plugin no longer holds it for every plugin after it.
 #[track_caller]
+/// Marks what plugins are told about an event, so it is known where that text goes.
+fn event_marks(event: Event) -> marks::Scope {
+    marks::Scope::with(super::ui::event_permission(event).marks())
+}
+
 pub(super) fn plugin_turn(plugin: *mut Plugin) -> Option<host::Held> {
     let held = host::lock();
     let present = host::plugins().contains(&plugin) && unsafe { (*plugin).running() };
@@ -259,6 +270,8 @@ fn filter_message(facts: &MessageFacts, edited: bool) -> bool {
     }
 
     let content = crate::shared_text::SharedText::new(&facts.content);
+
+    let _marks = event_marks(Event::MessageFilter);
 
     for plugin in listeners(Event::MessageFilter) {
         let Some(_held) = plugin_turn(plugin) else {
@@ -362,6 +375,8 @@ pub fn emit_messages_ahead(channel_id: &str, older: bool, messages: &[Value]) {
         "messages": messages,
     });
 
+    let _marks = event_marks(Event::MessagesAhead);
+
     for plugin in listeners(Event::MessagesAhead) {
         let Some(_turn) = plugin_turn(plugin) else {
             continue;
@@ -388,6 +403,8 @@ pub fn emit_messages_ahead(channel_id: &str, older: bool, messages: &[Value]) {
 }
 
 pub fn emit_payload(event: Event, payload: &Value) {
+    let _marks = event_marks(event);
+
     for plugin in listeners(event) {
         if !super::scopes::allows_payload(unsafe { (*plugin).identifier() }, payload) {
             continue;
@@ -423,6 +440,8 @@ pub fn emit_composer_change(channel_id: &str, text: &str) {
         payload["guild_id"] = guild.into();
     }
 
+    let _marks = event_marks(Event::ComposerChange);
+
     for plugin in listeners(Event::ComposerChange) {
         if !super::scopes::allows_payload(unsafe { (*plugin).identifier() }, &payload) {
             continue;
@@ -454,6 +473,8 @@ pub fn emit_composer_change(channel_id: &str, text: &str) {
 }
 
 fn emit_message_create(facts: &MessageFacts, mentions: &Mentions) {
+    let _marks = event_marks(Event::MessageCreate);
+
     for plugin in listeners(Event::MessageCreate) {
         if !super::scopes::allows(
             unsafe { (*plugin).identifier() },
@@ -551,6 +572,8 @@ fn run_gateway_subscribers(envelope: &mut Value, message: &[u8]) -> Verdict {
         "channel_id": envelope["d"]["channel_id"],
         "guild_id": envelope["d"]["guild_id"],
     });
+
+    let _marks = event_marks(Event::Gateway);
 
     for plugin in listeners(Event::Gateway) {
         if !super::scopes::allows_payload(unsafe { (*plugin).identifier() }, &data) {
@@ -1436,6 +1459,7 @@ pub fn transform_outgoing_message(channel: &str, operation: &str, content: &str)
             };
 
             let top = lua.top();
+            let _marks = marks::Scope::with(Marks::MESSAGE);
             lua.push_reference(reference);
             lua.push_bytes(&transformed);
             lua.create_table(0, 2);
@@ -1535,6 +1559,7 @@ pub fn composer_styles(text: &[u8]) -> Value {
             };
 
             let top = lua.top();
+            let _marks = marks::Scope::with(Marks::MESSAGE);
             lua.push_reference(reference);
             lua.push_bytes(text);
             lua.create_table(0, 2);
@@ -1619,6 +1644,8 @@ pub fn silence_sound(sound: &str) -> bool {
         return false;
     }
 
+    let _marks = event_marks(Event::SoundPlay);
+
     for plugin in listeners(Event::SoundPlay) {
         let Some(_held) = plugin_turn(plugin) else {
             continue;
@@ -1660,6 +1687,8 @@ pub fn emit_audio_playback(
     if !host::listening(Event::AudioPlayback) {
         return;
     }
+
+    let _marks = event_marks(Event::AudioPlayback);
 
     for plugin in listeners(Event::AudioPlayback) {
         let Some(_held) = plugin_turn(plugin) else {
@@ -1711,6 +1740,8 @@ pub fn rewrite_push(push: &Push) -> PushRewrite {
     let mut title = push.title.clone();
     let mut body = push.body.clone();
     let mut changed = false;
+
+    let _marks = event_marks(Event::NotificationPush);
 
     for plugin in listeners(Event::NotificationPush) {
         let Some(_held) = plugin_turn(plugin) else {
@@ -1781,6 +1812,8 @@ pub fn emit_notification_reply(plugin_id: &str, channel: &str, message: &str, te
     if !host::listening(Event::NotificationReply) {
         return;
     }
+
+    let _marks = event_marks(Event::NotificationReply);
 
     for plugin in listeners(Event::NotificationReply) {
         let Some(_held) = plugin_turn(plugin) else {

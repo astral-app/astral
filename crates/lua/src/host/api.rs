@@ -1,5 +1,6 @@
 use crate::enums::{Relationship, ScrollAlign};
 use crate::plugins::capability::Capability;
+use astral_pluto_capi::marks;
 use core::ffi::c_int;
 use std::sync::{OnceLock, RwLock};
 
@@ -47,6 +48,8 @@ pub unsafe fn has_permission(state: *mut LuaState, capability: Capability) -> bo
     if allowed {
         plugin.used_permissions.insert(capability);
     }
+
+    marks::add(capability.marks());
 
     allowed
 }

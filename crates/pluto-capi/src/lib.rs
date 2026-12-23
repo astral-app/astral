@@ -5,6 +5,7 @@ mod stack;
 mod state;
 mod varargs;
 
+pub use astral_pluto_vm::marks;
 pub use stack::{can_preempt, get_field, mark_task, memory, set_field, set_memory_limit};
 pub use state::LuaState;
 

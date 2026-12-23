@@ -1,4 +1,5 @@
 use crate::base::{argument, bad_argument, check_integer, check_table, expected, optional_integer};
+use crate::text::Str;
 use crate::value::Kind;
 use crate::value::Value;
 use crate::vm::{Error, Vm};
@@ -91,7 +92,10 @@ fn concat(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     while index <= end {
         let value = get(vm, &list, index)?;
         match value.as_bytes() {
-            Some(bytes) => joined.extend_from_slice(&bytes),
+            Some(bytes) => {
+                crate::marks::add(Str::marks(&bytes));
+                joined.extend_from_slice(&bytes);
+            }
             None => {
                 return Err(Error::message(format!(
                     "invalid value ({}) at index {index} in table for 'concat'",
