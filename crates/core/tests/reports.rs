@@ -41,12 +41,14 @@ fn reports_dedupe_cap_and_render() {
         "astral.a",
         "A",
         "boom",
+        "calls, innermost first:\n  astral.a:2 in send (message string, token string)",
         &environment.clone()
     ));
     assert!(!plugin_failure(
         "astral.a",
         "A",
         "boom",
+        "calls, innermost first:\n  astral.a:9 in the main chunk",
         &environment.clone()
     ));
     assert!(unexpected_exit(
@@ -100,6 +102,10 @@ fn reports_dedupe_cap_and_render() {
     assert_eq!(reports[1]["environment"]["plugins"], json!(["astral.b"]));
     assert_eq!(reports[1]["hook"], "events.on");
     assert_eq!(reports[2]["title"], "A stopped after errors");
+    assert_eq!(
+        reports[2]["detail"],
+        "boom\n\ncalls, innermost first:\n  astral.a:2 in send (message string, token string)"
+    );
     assert_eq!(reports[2]["environment"]["commit"], "2e2f2c756");
     assert_eq!(
         reports[2]["environment"]["package_version"],

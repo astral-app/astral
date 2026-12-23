@@ -236,6 +236,7 @@ pub enum Call<'a> {
         identifier: &'a str,
         name: &'a str,
         error: &'a str,
+        trace: &'a str,
     },
     ScrollToMessage {
         message: u64,
@@ -546,7 +547,8 @@ impl Call<'_> {
                 identifier,
                 name,
                 error,
-            } => json!([identifier, name, error]),
+                trace,
+            } => json!([identifier, name, error, trace]),
             Self::ScrollToMessage {
                 message,
                 animated,

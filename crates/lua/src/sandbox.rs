@@ -3,6 +3,7 @@ use std::ffi::CString;
 
 use crate::api::{self as lua, LuaDebug, LuaState};
 use crate::debugger::DebugRecord;
+use crate::error_trace::{HotLines, describe};
 use crate::handle::Lua;
 use crate::support::bridge::{AstralRustString, bytes};
 
@@ -28,6 +29,8 @@ pub struct Sandbox {
     slice_instructions: c_int,
     remaining: c_int,
     call_started: std::time::Instant,
+    hot_lines: HotLines,
+    trace: Option<String>,
 }
 
 unsafe extern "C" fn allocate(
@@ -129,6 +132,10 @@ fn spend_budget(lua: &mut Lua) {
     };
 
     sandbox.remaining -= 1;
+
+    if let Some(place) = unsafe { astral_pluto_capi::running_place(lua.as_ptr().cast()) } {
+        sandbox.hot_lines.count(place);
+    }
 
     if slice_spent(sandbox) && is_task(lua.as_ptr()) {
         unsafe { lua::lua_yieldk(lua.as_ptr(), 0, 0, core::ptr::null()) };
@@ -303,6 +310,8 @@ impl Sandbox {
         let mut lua = unsafe { Lua::from_raw(self.state) };
         self.remaining = self.budget_slices;
         self.call_started = std::time::Instant::now();
+        self.hot_lines.clear();
+        self.trace = None;
 
         let mask = lua::MASKCOUNT
             | if crate::debugger::active()
@@ -317,7 +326,21 @@ impl Sandbox {
         let status = lua.pcall(arguments, results);
         lua.set_hook(None, 0, 0);
 
-        (status != lua::OK).then(|| pop_error(&mut lua))
+        if status == lua::OK {
+            return None;
+        }
+
+        let trace = unsafe { astral_pluto_capi::take_trace(lua.as_ptr().cast()) };
+        let message = pop_error(&mut lua);
+        let ran_out = message.ends_with(BUDGET_MESSAGE.to_bytes());
+        self.trace = trace.map(|trace| describe(&trace, ran_out.then_some(&self.hot_lines)));
+
+        Some(message)
+    }
+
+    /// Where the last call failed and with what variables, without their values.
+    pub fn take_trace(&mut self) -> Option<String> {
+        self.trace.take()
     }
 }
 
@@ -344,6 +367,8 @@ pub fn astral_lua_sandbox_new(
         slice_instructions,
         remaining: 0,
         call_started: std::time::Instant::now(),
+        hot_lines: HotLines::default(),
+        trace: None,
     }));
 
     unsafe {

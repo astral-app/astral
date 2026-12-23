@@ -550,7 +550,12 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
             done()
         }
         Method::RecordFailure => {
-            reports::record_plugin_failure(arguments.text(0), arguments.text(1), arguments.text(2));
+            reports::record_plugin_failure(
+                arguments.text(0),
+                arguments.text(1),
+                arguments.text(2),
+                arguments.text(3),
+            );
             done()
         }
         Method::VerifySignature => value(json!(verify_signature(

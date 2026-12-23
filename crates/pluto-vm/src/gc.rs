@@ -100,6 +100,10 @@ impl Heap {
         }
     }
 
+    pub(crate) fn live_closures(&self) -> Vec<Rc<Closure>> {
+        self.closures.iter().filter_map(Weak::upgrade).collect()
+    }
+
     pub(crate) fn new_objects(&self) -> usize {
         self.allocated
     }
@@ -129,11 +133,7 @@ impl Object {
                 let Ok(table) = table.try_borrow() else {
                     return 0;
                 };
-                let mut bytes = table.bytes();
-                table.visit_slots(|key, value| {
-                    bytes += value_bytes(key) + value_bytes(value) - 2 * size_of::<Value>();
-                });
-                bytes
+                table_bytes(&table)
             }
             Object::Closure(closure) => {
                 size_of::<Closure>() + closure.upvalues.len() * size_of::<usize>()
@@ -164,6 +164,15 @@ impl Object {
             Object::Thread(thread) => Rc::strong_count(thread),
         }
     }
+}
+
+pub(crate) fn table_bytes(table: &Table) -> usize {
+    let mut bytes = table.bytes();
+    table.visit_slots(|key, value| {
+        bytes += value_bytes(key) + value_bytes(value) - 2 * size_of::<Value>();
+    });
+
+    bytes
 }
 
 /// Splits the size of a shared string or userdata between everything that points to it.
