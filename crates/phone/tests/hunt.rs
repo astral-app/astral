@@ -1,0 +1,237 @@
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use astral_phone::hunt::Hunt;
+use astral_phone::{Setup, Simulator};
+use serde_json::{Value, json};
+
+const PLUGIN: &str = "studio.hunted";
+const NOW_MS: f64 = 1_790_000_000_000.0;
+const SEEDS: [u64; 5] = [1, 7, 42, 99, 12345];
+const TRIALS_AT_ONCE: usize = 50;
+const TIME: Duration = Duration::from_secs(60);
+const CLEAN_TRIALS: usize = 1500;
+const MOST_STEPS: usize = 3;
+
+const MANIFEST: &str = r#"schema = 1
+id = "studio.hunted"
+name = "Hunted"
+version = "1.0.0"
+description = "Has a bug."
+main = "main.lua"
+permissions = ["events.gateway", "gateway", "gateway.send", "ui.patch", "events.messages", "discord.messages", "discord.messages.content", "storage"]
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"
+"#;
+
+const BUGS: [(&str, usize); 14] = [
+    ("video_call", 2),
+    ("unseen_dialog", 3),
+    ("partial_update", 3),
+    ("direct_message", 3),
+    ("magic_word", 5),
+    ("exact_length", 6),
+    ("setting_and_content", 6),
+    ("two_in_order", 7),
+    ("timer_after_delete", 8),
+    ("pattern_from_user", 4),
+    ("zero_slowmode", 3),
+    ("unicode_emoji", 3),
+    ("unseen_message", 6),
+    ("endless_loop", 5),
+];
+
+fn hunted(name: &str) -> (Simulator, PathBuf) {
+    phone_with(name, |folder| {
+        std::fs::create_dir_all(folder).expect("a folder");
+        std::fs::write(folder.join("manifest.toml"), MANIFEST).expect("a manifest");
+        std::fs::copy(
+            format!("{}/tests/hunted/{name}.lua", env!("CARGO_MANIFEST_DIR")),
+            folder.join("main.lua"),
+        )
+        .expect("a plugin");
+    })
+}
+
+fn phone_with(name: &str, install: impl FnOnce(&Path)) -> (Simulator, PathBuf) {
+    let root = std::env::temp_dir().join(format!("astral-hunt-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let plugins = root.join("plugins");
+    std::fs::create_dir_all(&plugins).expect("a folder");
+    std::fs::write(
+        root.join("settings.toml"),
+        "[astral]\ndeveloper-mode = true\n",
+    )
+    .expect("settings");
+    install(&plugins.join(name));
+    let setup: Setup = serde_json::from_value(json!({
+        "root": root.to_string_lossy(), "version": "9.0.0", "now_ms": NOW_MS, "scene": "lounge",
+    }))
+    .expect("a setup");
+    let mut simulator = Simulator::start(setup, |_| Value::Null).expect("a phone");
+    simulator.boot();
+    simulator.tick(NOW_MS);
+
+    (simulator, root)
+}
+
+fn copy_all(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).expect("a folder");
+
+    for entry in std::fs::read_dir(from).expect("a folder").flatten() {
+        let name = entry.file_name();
+
+        if name == "signature" || name == "main.luac" {
+            continue;
+        }
+
+        if entry.path().is_dir() {
+            copy_all(&entry.path(), &to.join(name));
+        } else {
+            std::fs::copy(entry.path(), to.join(name)).expect("a copy");
+        }
+    }
+}
+
+/// `HUNT=folder TRIALS=2000 cargo test -p astral-phone --test hunt released -- --ignored --nocapture`
+#[test]
+#[ignore = "hunts a released addon for as long as it is told to"]
+fn released() {
+    let name = std::env::var("HUNT").expect("HUNT names a plugin folder");
+    let trials = std::env::var("TRIALS")
+        .ok()
+        .and_then(|trials| trials.parse().ok())
+        .unwrap_or(CLEAN_TRIALS);
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../packages/addons/plugins")
+        .join(&name);
+    let manifest = std::fs::read_to_string(source.join("manifest.toml")).expect("a manifest");
+    let id = manifest
+        .lines()
+        .find_map(|line| line.strip_prefix("id = "))
+        .expect("an id")
+        .trim_matches('"')
+        .to_owned();
+    let (mut simulator, root) = phone_with(&name, |folder| copy_all(&source, folder));
+    let begun = Instant::now();
+
+    for name in astral_phone::hunt::captures() {
+        let bytes = std::fs::read(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../apps/web/public/screens")
+                .join(format!("{name}.bin")),
+        )
+        .expect("a captured screen");
+        simulator.add_screen(name, &bytes).expect("a screen");
+    }
+
+    match Hunt::begin(&simulator, &id, SEEDS[0]) {
+        Err(problem) => println!("{name}: {problem}"),
+        Ok(mut hunt) => {
+            hunt.step(&mut simulator, trials);
+            let mut report = hunt.report();
+            report["missed"] = json!(report["missed"].as_array().map_or(0, Vec::len));
+            report["name"] = json!(name);
+            report["seconds"] = json!(begun.elapsed().as_secs());
+            println!("REPORT {report}");
+        }
+    }
+
+    let _ = std::fs::remove_dir_all(root);
+}
+
+fn finds(name: &str, line: usize) {
+    let (mut simulator, root) = hunted(name);
+    let mut trials = BTreeMap::new();
+
+    for seed in SEEDS {
+        let mut hunt = Hunt::begin(&simulator, PLUGIN, seed).expect("a hunt");
+        let begun = Instant::now();
+
+        while hunt.crashes().next().is_none() && begun.elapsed() < TIME {
+            hunt.step(&mut simulator, TRIALS_AT_ONCE);
+        }
+
+        let report = hunt.report();
+        let crash = hunt
+            .crashes()
+            .next()
+            .unwrap_or_else(|| panic!("{name} with seed {seed}: {report:#}"));
+        let is_loop = crash.failure.message.contains("instruction budget");
+        assert!(
+            crash.failure.line == Some(line) || is_loop,
+            "{report:#}"
+        );
+        assert!(crash.deeds.len() <= MOST_STEPS, "{report:#}");
+        assert_eq!(report["unrepeated"], 0, "{report:#}");
+        trials.insert(seed, (crash.trial, begun.elapsed()));
+        hunt.end(&mut simulator);
+    }
+
+    println!("{name}: {trials:?}");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+macro_rules! hunts {
+    ($($name:ident $place:literal),* $(,)?) => {
+        $(
+            #[test]
+            fn $name() {
+                let (name, line) = BUGS[$place];
+                assert_eq!(name, stringify!($name));
+                finds(name, line);
+            }
+        )*
+    };
+}
+
+hunts! {
+    partial_update 0,
+    direct_message 1,
+    magic_word 2,
+    exact_length 3,
+    setting_and_content 4,
+    two_in_order 5,
+    timer_after_delete 6,
+    pattern_from_user 7,
+    zero_slowmode 8,
+    unicode_emoji 9,
+    unseen_message 10,
+    endless_loop 11,
+}
+
+#[test]
+fn a_careful_plugin_has_no_crashes() {
+    let (mut simulator, root) = hunted("clean");
+    let mut hunt = Hunt::begin(&simulator, PLUGIN, SEEDS[0]).expect("a hunt");
+    let begun = Instant::now();
+    hunt.step(&mut simulator, CLEAN_TRIALS);
+    let report = hunt.report();
+    println!(
+        "{CLEAN_TRIALS} trials in {:?}, {} of {} ways",
+        begun.elapsed(),
+        report["taken"],
+        report["ways"]
+    );
+    assert_eq!(report["crashes"], json!([]), "{report:#}");
+    assert_eq!(report["unrepeated"], 0);
+    hunt.end(&mut simulator);
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_seed_always_hunts_the_same_way() {
+    let (mut simulator, root) = hunted("clean");
+    let mut hunt_again = || {
+        let mut hunt = Hunt::begin(&simulator, PLUGIN, SEEDS[1]).expect("a hunt");
+        hunt.step(&mut simulator, TRIALS_AT_ONCE * 4);
+        let report = hunt.report();
+        hunt.end(&mut simulator);
+        report
+    };
+    assert_eq!(hunt_again(), hunt_again());
+    let _ = std::fs::remove_dir_all(root);
+}

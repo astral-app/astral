@@ -142,6 +142,10 @@ function unusedBy(plugins: JsonValue | undefined, id: string): string[] {
 	return Array.isArray(unused) ? unused.filter((name) => typeof name === 'string') : [];
 }
 
+function phoneFiles(addon: PhoneAddon | undefined): PhoneFile[] {
+	return (addon?.files ?? []).map((file) => ({ ...file, name: `plugins/${file.name}` }));
+}
+
 function screenOf({ width, height, top, bottom }: Display) {
 	return { width, height, top, bottom };
 }
@@ -1007,6 +1011,47 @@ export class PhoneControl {
 		}
 	}
 
+	/**
+	 * Turns on a second phone like this one, unseen and offline, to try things on.
+	 * @returns The phone and the id of the addon on it. Stop the phone when done.
+	 */
+	async spare(): Promise<{ phone: SimulatedPhone; plugin: string }> {
+		const addon = this.#addon?.();
+
+		if (!addon) {
+			throw new Error('There is no addon to try.');
+		}
+
+		const phone = new SimulatedPhone();
+
+		await phone.start({
+			files: phoneFiles(addon),
+			setup: this.setup((await this.#server) ?? null),
+			style: this.#look,
+			session: null,
+		});
+		await phone.happen({ kind: 'network', mode: 'offline' });
+
+		return { phone, plugin: addon.id };
+	}
+
+	private setup(server: JsonObject | null): JsonObject {
+		return {
+			server,
+			me: this.#packageMe ?? (this.#profile as JsonObject | null),
+			scene: this.#scene.get() || null,
+			api: this.#api,
+			offset_minutes: offsetMinutes(this.#zone),
+			device: {
+				locale: this.#locale,
+				android: this.#platform === 'android',
+				theme: this.#theme,
+				appearance: this.#theme === 'light' ? 'light' : 'dark',
+				...screenOf(displaySize(this.#platform, this.#shape)),
+			},
+		};
+	}
+
 	private async boot() {
 		const addon = this.#addon?.();
 
@@ -1027,24 +1072,9 @@ export class PhoneControl {
 			this.#server = undefined;
 		}
 
-		const setup: JsonObject = {
-			server,
-			me: this.#packageMe ?? (this.#profile as JsonObject | null),
-			scene: this.#scene.get() || null,
-			api: this.#api,
-			offset_minutes: offsetMinutes(this.#zone),
-			device: {
-				locale: this.#locale,
-				android: this.#platform === 'android',
-				theme: this.#theme,
-				appearance: this.#theme === 'light' ? 'light' : 'dark',
-				...screenOf(displaySize(this.#platform, this.#shape)),
-			},
-		};
-
 		await this.phone.start({
-			files: (addon?.files ?? []).map((file) => ({ ...file, name: `plugins/${file.name}` })),
-			setup,
+			files: phoneFiles(addon),
+			setup: this.setup(server),
 			style: this.#look,
 			opened: this.#capture,
 			disk: addon?.disk,

@@ -1,4 +1,5 @@
 mod api_signatures;
+mod branches;
 mod bytecode_cache;
 mod command_choices;
 mod crypto;

@@ -1478,7 +1478,7 @@ fn sync_prefixes_with(
     unsafe { apply(pointers.as_ptr(), pointers.len()) };
 }
 
-pub(crate) fn is_node_path(kind: &str) -> bool {
+pub fn is_node_path(kind: &str) -> bool {
     !kind.is_empty() && kind.bytes().all(|step| matches!(step, b'^' | b'>' | b'+'))
 }
 
@@ -1629,6 +1629,10 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
         if provenance::is_on() {
             crate::origins::install(&mut lua);
         }
+
+        if crate::branches::hunting() {
+            crate::branches::install(&mut lua);
+        }
     }
 
     if !(ready || run_prelude(plugin)) || !apply_settings_schema(plugin) {
@@ -1697,6 +1701,21 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
 }
 
 /// Loads a plugin's source, marked with where its tables were written while astral keeps track of who made what.
+/// `source` with whatever a studio tool asked to follow in it, or nothing when none did.
+pub(crate) fn marked_source(chunk: &str, source: &str) -> Option<String> {
+    let mut insertions = Vec::new();
+
+    if crate::branches::hunting() {
+        insertions.append(&mut crate::branches::insertions(chunk, source));
+    }
+
+    if provenance::is_on() {
+        insertions.append(&mut crate::origins::insertions(source));
+    }
+
+    (!insertions.is_empty()).then(|| crate::origins::splice(source, insertions))
+}
+
 unsafe fn load_marked(
     sandbox: core::ptr::NonNull<Sandbox>,
     source: &[u8],
@@ -1707,10 +1726,10 @@ unsafe fn load_marked(
             crate::platform_constants::source_for(source, crate::platform_constants::current());
         unsafe { (*sandbox.as_ptr()).load_source(&source, identifier) }
     };
-    let marked = provenance::is_on()
-        .then(|| core::str::from_utf8(source).ok())
-        .flatten()
-        .map(crate::origins::mark);
+    let marked = core::str::from_utf8(source).ok().and_then(|source| {
+        let chunk = String::from_utf8_lossy(identifier);
+        marked_source(&chunk, source)
+    });
 
     match marked {
         Some(marked) if load(marked.as_bytes()).is_none() => None,

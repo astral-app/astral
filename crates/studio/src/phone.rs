@@ -5,8 +5,10 @@ use astral_core::network::event_stream::Parser;
 use astral_core::network::http;
 use astral_core::support::base64::decode_base64;
 use astral_core::support::bridge::epoch_ms;
+use astral_phone::hunt::{Deed, Hunt};
 use astral_phone::{
-    Chaos, Har, Input, ObservedCall, Pace, Setup, Simulator, write_plugin_test, write_scenario,
+    Chaos, Har, Input, ObservedCall, Pace, Setup, Simulator, write_hunted_test, write_plugin_test,
+    write_scenario,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -21,6 +23,7 @@ static HTTP: Mutex<Vec<Value>> = Mutex::new(Vec::new());
 static STREAMS: Mutex<Option<HashMap<u64, Parser>>> = Mutex::new(None);
 static RECORDED: Mutex<Option<Har>> = Mutex::new(None);
 static REPLAYED: Mutex<Vec<(u64, Value)>> = Mutex::new(Vec::new());
+static HUNT: Mutex<Option<Hunt>> = Mutex::new(None);
 static CHAOS: Mutex<Option<Chaos>> = Mutex::new(None);
 
 fn mischief(options: &Value) -> Option<Value> {
@@ -354,6 +357,41 @@ pub fn crawl(input: &str) -> Result<Value, String> {
     let Crawl { now } = parsed(input)?;
 
     with_phone(|simulator| simulator.crawl(now))
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "command", rename_all = "snake_case")]
+enum HuntCommand {
+    Screens,
+    Begin { plugin: String, seed: u64 },
+    Step { trials: usize },
+    Replay { plugin: String, deeds: Vec<Deed> },
+    Test { deeds: Vec<Deed>, problem: String },
+}
+
+pub fn hunt(input: &str) -> Result<Value, String> {
+    match parsed(input)? {
+        HuntCommand::Screens => Ok(json!(astral_phone::hunt::captures())),
+        HuntCommand::Begin { plugin, seed } => {
+            let begun = with_phone(|simulator| Hunt::begin(simulator, &plugin, seed))??;
+            let report = begun.report();
+            *locked(&HUNT) = Some(begun);
+
+            Ok(report)
+        }
+        HuntCommand::Step { trials } => with_phone(|simulator| {
+            let mut hunt = locked(&HUNT);
+            let hunt = hunt.as_mut().ok_or("Nothing is being hunted")?;
+            hunt.step(simulator, trials);
+
+            Ok(hunt.report())
+        })?,
+        HuntCommand::Replay { plugin, deeds } => with_phone(|simulator| {
+            astral_phone::hunt::replay(simulator, &plugin, &deeds);
+            Value::Null
+        }),
+        HuntCommand::Test { deeds, problem } => Ok(json!(write_hunted_test(&deeds, &problem))),
+    }
 }
 
 pub fn contrast() -> Result<Value, String> {

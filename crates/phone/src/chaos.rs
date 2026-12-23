@@ -12,7 +12,7 @@ const OFFLINE: &str = "The Internet connection appears to be offline.";
 const FIRST_EVENT_MS: f64 = 5_000.0;
 const SHORTEST_GAP_MS: u64 = 8_000;
 const GAP_RANGE_MS: u64 = 12_000;
-const SYSTEM_EVENTS: [&str; 7] = [
+pub(crate) const SYSTEM_EVENTS: [&str; 7] = [
     "app.memory_warning",
     "app.background",
     "app.foreground",

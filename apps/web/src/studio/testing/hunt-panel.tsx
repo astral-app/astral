@@ -1,0 +1,148 @@
+import { For, Show, createSignal, onCleanup } from 'solid-js';
+
+import type { SimulatedPhone } from '~/studio/engine/phone';
+import type { WrittenScenario } from '~/studio/journal';
+import type { Session } from '~/studio/session';
+import { Button } from '~/ui';
+
+import { type Crash, type HuntReport, describeDeed, hunt } from './hunt';
+import { testStore } from './test-store';
+
+type HuntPanelProps = { session: Session; plugin: string };
+
+const LARGEST_SEED = 1_000_000;
+
+/**
+ * Tries events, messages and settings on a second phone until the addon fails, and lists the shortest way to each
+ * failure.
+ * @param props The session and the id of its addon.
+ * @returns The panel.
+ */
+export function HuntPanel(props: HuntPanelProps) {
+	const [report, setReport] = createSignal<HuntReport>();
+	const [hunting, setHunting] = createSignal(false);
+	const [problem, setProblem] = createSignal<string>();
+	let spare: SimulatedPhone | undefined;
+
+	function stop() {
+		setHunting(false);
+		spare?.stop();
+		spare = undefined;
+	}
+
+	onCleanup(stop);
+
+	async function start() {
+		setHunting(true);
+		setProblem(undefined);
+		setReport(undefined);
+
+		try {
+			const { phone, plugin } = await props.session.control.spare();
+
+			spare = phone;
+
+			await hunt(phone, plugin, Math.floor(Math.random() * LARGEST_SEED), (found) => {
+				if (phone === spare) {
+					setReport(found);
+				}
+
+				return phone === spare;
+			});
+		} catch (error) {
+			if (hunting()) {
+				setProblem((error as Error).message);
+			}
+		} finally {
+			stop();
+		}
+	}
+
+	async function play(crash: Crash) {
+		await props.session.control.phone.tool('phone_hunt', {
+			command: 'replay',
+			plugin: props.plugin,
+			deeds: crash.deeds,
+		});
+	}
+
+	async function keepTest(crash: Crash) {
+		const { text } = await props.session.control.phone.tool<WrittenScenario>('phone_hunt', {
+			command: 'test',
+			deeds: crash.deeds,
+			problem: crash.failure.message,
+		});
+
+		testStore.save(props.plugin, text);
+	}
+
+	return (
+		<div class='tests-crawl'>
+			<div class='tests-head'>
+				<span>Bug finder</span>
+				<Button
+					variant='secondary'
+					size='sm'
+					disabled={!props.session.control.phone.on}
+					onClick={() => (hunting() ? stop() : void start())}
+				>
+					{hunting() ? 'Stop' : 'Find bugs'}
+				</Button>
+			</div>
+			<Show when={problem()}>
+				{(text) => <pre class='console-pre tests-error'>{text()}</pre>}
+			</Show>
+			<Show when={report()}>
+				{(found) => (
+					<p class='console-muted'>
+						{found().trials} tries, {found().taken} of {found().ways} ways through the
+						code taken, {found().crashes.length}{' '}
+						{found().crashes.length === 1 ? 'bug' : 'bugs'} found
+					</p>
+				)}
+			</Show>
+			<For each={report()?.crashes ?? []}>
+				{(crash) => (
+					<div class='tests-result failed'>
+						<div class='console-row'>
+							<strong>
+								{crash.failure.line === null
+									? crash.failure.stage
+									: `Line ${crash.failure.line}`}
+							</strong>
+							<Button variant='secondary' size='sm' onClick={() => void play(crash)}>
+								Play on the phone
+							</Button>
+							<Button
+								variant='secondary'
+								size='sm'
+								title='Replaces the test file above'
+								onClick={() => void keepTest(crash)}
+							>
+								Save as test
+							</Button>
+						</div>
+						<pre class='console-pre tests-error'>{crash.failure.message}</pre>
+						<ol class='console-muted'>
+							<For each={crash.deeds}>{(deed) => <li>{describeDeed(deed)}</li>}</For>
+						</ol>
+					</div>
+				)}
+			</For>
+			<Show when={!hunting() && (report()?.missed.length ?? 0) > 0 && report()}>
+				{(found) => (
+					<details>
+						<summary class='console-muted'>Ways never taken</summary>
+						<pre class='console-pre'>
+							{found()
+								.missed.map(
+									(way) => `${way.line}: ${way.text} was never ${way.side}`,
+								)
+								.join('\n')}
+						</pre>
+					</details>
+				)}
+			</Show>
+		</div>
+	);
+}

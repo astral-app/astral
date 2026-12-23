@@ -90,7 +90,7 @@ pub(crate) fn jobs(plugins: &[*mut Plugin]) -> Vec<Job> {
 pub(crate) fn prepare_all(jobs: &[Job]) {
     let workers = worker_count(jobs.len());
 
-    if workers < 2 || super::provenance::is_on() {
+    if workers < 2 || super::provenance::is_on() || crate::branches::hunting() {
         return;
     }
 

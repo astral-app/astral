@@ -11,12 +11,12 @@ const FOLLOW: &str = "keep_origin";
 const PLACES: &str = "astral.origins";
 const WEAK_KEYS: &str = "k";
 
-struct Insertion {
-    at: usize,
-    text: String,
+pub(crate) struct Insertion {
+    pub at: usize,
+    pub text: String,
 }
 
-fn splice(source: &str, mut insertions: Vec<Insertion>) -> String {
+pub(crate) fn splice(source: &str, mut insertions: Vec<Insertion>) -> String {
     insertions.sort_by_key(|insertion| insertion.at);
     let mut spliced = String::with_capacity(source.len() + insertions.len() * MARK.len());
     let mut from = 0;
@@ -58,19 +58,21 @@ fn collect(node: Node, insertions: &mut Vec<Insertion>) {
     }
 }
 
-/// `source` with every table constructor telling [`offset_of`] where it was written. Lines stay the same.
-pub fn mark(source: &str) -> String {
+pub(crate) fn insertions(source: &str) -> Vec<Insertion> {
     let tree = parse(source);
     let root = tree.root_node();
+    let mut insertions = Vec::new();
 
-    if root.has_error() {
-        return source.to_owned();
+    if !root.has_error() {
+        collect(root, &mut insertions);
     }
 
-    let mut insertions = Vec::new();
-    collect(root, &mut insertions);
+    insertions
+}
 
-    splice(source, insertions)
+/// `source` with every table constructor telling [`offset_of`] where it was written. Lines stay the same.
+pub fn mark(source: &str) -> String {
+    splice(source, insertions(source))
 }
 
 unsafe extern "C" fn remember(state: *mut LuaState) -> c_int {
