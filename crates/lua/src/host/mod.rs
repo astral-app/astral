@@ -46,6 +46,7 @@ pub mod sheet_style;
 pub mod sheet_text;
 pub mod sockets;
 pub mod spans;
+pub mod started;
 pub mod suggestions;
 pub mod taps;
 pub mod test_globals;
@@ -59,6 +60,8 @@ pub mod voice;
 pub mod voice_gateway;
 pub mod web_scripts;
 pub mod worker;
+
+pub use started::Callback;
 
 use crate::enums::Event;
 use crate::plugins::capability::Capability;
@@ -485,9 +488,9 @@ pub struct Command {
     pub completers: Vec<(String, c_int)>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct Timer {
-    pub reference: c_int,
+    pub callback: Callback,
     pub interval: i64,
     pub delay: i64,
     pub idle_deadline: Option<std::time::Instant>,
@@ -512,6 +515,7 @@ pub struct Plugin {
     pub refusals: BTreeSet<String>,
     pub failed: bool,
     pub last_error: String,
+    pub started: Option<started::Started>,
     pub signed: bool,
     pub enabled: bool,
     pub internal: bool,
@@ -539,21 +543,21 @@ pub struct Plugin {
     pub regions: Vec<crate::wire::regions::Registered>,
     pub message_actions: Vec<MessageAction>,
     pub menu_actions: Vec<MessageAction>,
-    pub network_requests: BTreeMap<u64, c_int>,
+    pub network_requests: BTreeMap<u64, Callback>,
     pub discord_requests: BTreeSet<u64>,
     pub timers: BTreeMap<u64, Timer>,
-    pub web_auth_requests: BTreeMap<u64, c_int>,
-    pub confirm_requests: BTreeMap<u64, c_int>,
-    pub date_requests: BTreeMap<u64, c_int>,
-    pub phoenix_calls: BTreeMap<u64, c_int>,
+    pub web_auth_requests: BTreeMap<u64, Callback>,
+    pub confirm_requests: BTreeMap<u64, Callback>,
+    pub date_requests: BTreeMap<u64, Callback>,
+    pub phoenix_calls: BTreeMap<u64, Callback>,
     pub key_commands: BTreeMap<u64, keys::KeyBinding>,
-    pub edit_requests: BTreeMap<u64, c_int>,
-    pub sheets: BTreeMap<u64, c_int>,
-    pub toasts: BTreeMap<u64, c_int>,
-    pub file_picks: BTreeMap<u64, c_int>,
-    pub captures: BTreeMap<u64, c_int>,
-    pub file_shares: BTreeMap<u64, c_int>,
-    pub image_conversions: BTreeMap<u64, c_int>,
+    pub edit_requests: BTreeMap<u64, Callback>,
+    pub sheets: BTreeMap<u64, Callback>,
+    pub toasts: BTreeMap<u64, Callback>,
+    pub file_picks: BTreeMap<u64, Callback>,
+    pub captures: BTreeMap<u64, Callback>,
+    pub file_shares: BTreeMap<u64, Callback>,
+    pub image_conversions: BTreeMap<u64, Callback>,
     pub event_callbacks: BTreeMap<u64, EventCallback>,
     pub event_mask: u64,
     pub bus_subscriptions: BTreeMap<u64, bus::Subscription>,
@@ -1065,6 +1069,15 @@ fn note_refusal(plugin: &mut Plugin, stage: &str, message: &str) {
 }
 
 pub(crate) fn report(plugin: *mut Plugin, stage: &str, message: &str) {
+    report_started(plugin, stage, message, None);
+}
+
+fn report_started(
+    plugin: *mut Plugin,
+    stage: &str,
+    message: &str,
+    started: Option<&started::Started>,
+) {
     let plugin = unsafe { &mut *plugin };
 
     if api::is_refusal(message) {
@@ -1072,7 +1085,13 @@ pub(crate) fn report(plugin: *mut Plugin, stage: &str, message: &str) {
         return;
     }
 
-    let failed_now = plugin.record_error(stage, &suggestions::with_api_hint(message));
+    let mut message = suggestions::with_api_hint(message).to_string();
+
+    if let Some(started) = started {
+        message.push_str(&format!(" (started at {started})"));
+    }
+
+    let failed_now = plugin.record_error(stage, &message);
     crate::support::log::log(
         crate::support::log::ERROR,
         "plugin",
@@ -1182,6 +1201,17 @@ fn note_answer(lua: &mut Lua, owner: &str, stage: &str, depth: usize) {
 const SETUP_STAGES: [&str; 3] = ["prelude", "settings schema", "type checks"];
 
 pub(crate) fn call(plugin: *mut Plugin, arguments: c_int, results: c_int, stage: &str) -> bool {
+    call_started(plugin, None, arguments, results, stage)
+}
+
+/// Calls like `call`; an error then says where the work was started.
+pub(crate) fn call_started(
+    plugin: *mut Plugin,
+    started: Option<&started::Started>,
+    arguments: c_int,
+    results: c_int,
+    stage: &str,
+) -> bool {
     let (identifier, sandbox) = unsafe { ((*plugin).identifier().to_owned(), (*plugin).sandbox) };
     let Some(sandbox) = sandbox else { return false };
     trace_enter_stage(&identifier, stage);
@@ -1192,17 +1222,19 @@ pub(crate) fn call(plugin: *mut Plugin, arguments: c_int, results: c_int, stage:
     }
 
     let _interval = crate::support::system_trace::interval(|| format!("{identifier} {stage}"));
-    let started = std::time::Instant::now();
+    let began = std::time::Instant::now();
 
     if stage != timers::IDLE_STAGE {
-        timers::note_activity(started);
+        timers::note_activity(began);
     }
 
     let cpu_before = freeze::thread_cpu_time();
+    let outer = unsafe { core::mem::replace(&mut (*plugin).started, started.cloned()) };
     let error = unsafe { (*sandbox.as_ptr()).call(arguments, results) };
+    unsafe { (*plugin).started = outer };
     let cpu_after = freeze::thread_cpu_time();
     let finished = std::time::Instant::now();
-    crate::diagnostics::frame_blame::record_run(&identifier, stage, started, finished);
+    crate::diagnostics::frame_blame::record_run(&identifier, stage, began, finished);
     trace_leave();
 
     if observed {
@@ -1213,7 +1245,7 @@ pub(crate) fn call(plugin: *mut Plugin, arguments: c_int, results: c_int, stage:
     guard_against_freezes(
         plugin,
         stage,
-        freeze::held(finished - started, cpu_before, cpu_after),
+        freeze::held(finished - began, cpu_before, cpu_after),
     );
 
     match error {
@@ -1226,7 +1258,7 @@ pub(crate) fn call(plugin: *mut Plugin, arguments: c_int, results: c_int, stage:
             true
         }
         Some(error) => {
-            report(plugin, stage, &String::from_utf8_lossy(&error));
+            report_started(plugin, stage, &String::from_utf8_lossy(&error), started);
             false
         }
     }
@@ -1273,6 +1305,10 @@ fn release_all(lua: Option<&mut Lua>, references: impl IntoIterator<Item = c_int
     }
 }
 
+fn references(callbacks: BTreeMap<u64, Callback>) -> impl Iterator<Item = c_int> {
+    callbacks.into_values().map(|callback| callback.reference)
+}
+
 pub(crate) fn stop_plugin(plugin: *mut Plugin) {
     PLUGIN_GENERATION.fetch_add(1, Ordering::Relaxed);
     boundary::forget(plugin);
@@ -1308,41 +1344,44 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
 
     let plugin_ref = unsafe { &mut *plugin };
     let timers = core::mem::take(&mut plugin_ref.timers);
-    release_all(lua.as_mut(), timers.values().map(|timer| timer.reference));
+    release_all(
+        lua.as_mut(),
+        timers.values().map(|timer| timer.callback.reference),
+    );
 
-    for (request, reference) in core::mem::take(&mut plugin_ref.network_requests) {
+    for (request, callback) in core::mem::take(&mut plugin_ref.network_requests) {
         if !sockets::close(request) && shared_gets::leave(request) {
             platform(crate::host::platform_call::Call::CancelNetworkRequest { request });
         }
 
-        release_all(lua.as_mut(), [reference]);
+        release_all(lua.as_mut(), [callback.reference]);
     }
 
-    for (sheet, reference) in core::mem::take(&mut plugin_ref.sheets) {
+    for (sheet, callback) in core::mem::take(&mut plugin_ref.sheets) {
         platform(crate::host::platform_call::Call::CloseSheet { sheet });
-        release_all(lua.as_mut(), [reference]);
+        release_all(lua.as_mut(), [callback.reference]);
     }
 
     if crate::discord::settings_override::clear_plugin(plugin_ref.identifier()) {
         crate::discord::settings_override::redispatch();
     }
 
-    for (toast, reference) in core::mem::take(&mut plugin_ref.toasts) {
+    for (toast, callback) in core::mem::take(&mut plugin_ref.toasts) {
         platform(crate::host::platform_call::Call::CloseToast { toast });
-        release_all(lua.as_mut(), [reference]);
+        release_all(lua.as_mut(), [callback.reference]);
     }
 
     release_all(
         lua.as_mut(),
-        core::mem::take(&mut plugin_ref.confirm_requests).into_values(),
+        references(core::mem::take(&mut plugin_ref.confirm_requests)),
     );
     release_all(
         lua.as_mut(),
-        core::mem::take(&mut plugin_ref.date_requests).into_values(),
+        references(core::mem::take(&mut plugin_ref.date_requests)),
     );
     release_all(
         lua.as_mut(),
-        core::mem::take(&mut plugin_ref.phoenix_calls).into_values(),
+        references(core::mem::take(&mut plugin_ref.phoenix_calls)),
     );
 
     let key_commands = core::mem::take(&mut plugin_ref.key_commands);
@@ -1357,25 +1396,25 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
 
     release_all(
         lua.as_mut(),
-        core::mem::take(&mut plugin_ref.edit_requests).into_values(),
+        references(core::mem::take(&mut plugin_ref.edit_requests)),
     );
     release_all(
         lua.as_mut(),
-        core::mem::take(&mut plugin_ref.file_shares).into_values(),
+        references(core::mem::take(&mut plugin_ref.file_shares)),
     );
     release_all(
         lua.as_mut(),
-        core::mem::take(&mut plugin_ref.image_conversions).into_values(),
+        references(core::mem::take(&mut plugin_ref.image_conversions)),
     );
 
-    for (request, reference) in core::mem::take(&mut plugin_ref.web_auth_requests) {
+    for (request, callback) in core::mem::take(&mut plugin_ref.web_auth_requests) {
         platform(crate::host::platform_call::Call::CancelWebAuth { request });
-        release_all(lua.as_mut(), [reference]);
+        release_all(lua.as_mut(), [callback.reference]);
     }
 
-    for (request, reference) in core::mem::take(&mut plugin_ref.file_picks) {
+    for (request, callback) in core::mem::take(&mut plugin_ref.file_picks) {
         platform(crate::host::platform_call::Call::CancelFilePick { request });
-        release_all(lua.as_mut(), [reference]);
+        release_all(lua.as_mut(), [callback.reference]);
     }
 
     release_all(
@@ -2587,11 +2626,11 @@ pub fn reset_settings(identifier: &str) {
 }
 
 pub fn take_callback(
-    select: impl Fn(&mut Plugin) -> Option<c_int>,
-) -> Option<(*mut Plugin, c_int)> {
+    select: impl Fn(&mut Plugin) -> Option<Callback>,
+) -> Option<(*mut Plugin, Callback)> {
     for plugin in plugins() {
-        if let Some(reference) = select(unsafe { &mut *plugin }) {
-            return Some((plugin, reference));
+        if let Some(callback) = select(unsafe { &mut *plugin }) {
+            return Some((plugin, callback));
         }
     }
 
@@ -2687,13 +2726,9 @@ pub fn identifier_of(lua: &Lua) -> String {
 
 pub fn start_callback(lua: &mut Lua, index: c_int) -> u64 {
     let request = next_request();
-    let reference = lua.reference_at(index);
-
-    unsafe {
-        (*plugin_of(lua.as_ptr()))
-            .network_requests
-            .insert(request, reference)
-    };
+    let plugin = unsafe { &mut *plugin_of(lua.as_ptr()) };
+    let callback = Callback::at(lua, plugin, index);
+    plugin.network_requests.insert(request, callback);
 
     request
 }
@@ -2701,8 +2736,8 @@ pub fn start_callback(lua: &mut Lua, index: c_int) -> u64 {
 pub fn release_callback(lua: &mut Lua, request: u64) {
     let plugin = unsafe { &mut *plugin_of(lua.as_ptr()) };
 
-    if let Some(reference) = plugin.network_requests.remove(&request) {
-        lua.release(reference);
+    if let Some(callback) = plugin.network_requests.remove(&request) {
+        lua.release(callback.reference);
     }
 }
 
@@ -2712,14 +2747,14 @@ pub fn socket_event(request: u64, event: &Value, finished: bool) -> bool {
     let found = if finished {
         take_callback(|plugin| plugin.network_requests.remove(&request))
     } else {
-        take_callback(|plugin| plugin.network_requests.get(&request).copied())
+        take_callback(|plugin| plugin.network_requests.get(&request).cloned())
     };
 
-    let Some((plugin, reference)) = found else {
+    let Some((plugin, callback)) = found else {
         return false;
     };
 
-    let Some(mut lua) = running_callback(plugin, reference, finished) else {
+    let Some(mut lua) = running_callback(plugin, callback.reference, finished) else {
         return false;
     };
 
@@ -2728,14 +2763,14 @@ pub fn socket_event(request: u64, event: &Value, finished: bool) -> bool {
         return false;
     }
 
-    call_or_stop(plugin, 1, 0, "socket callback")
+    callback.call_or_stop(plugin, 1, 0, "socket callback")
 }
 
 pub fn network_stream_event(request: u64, event: &Value) {
     let _held = lock();
 
-    let Some((plugin, reference)) =
-        take_callback(|plugin| plugin.network_requests.get(&request).copied())
+    let Some((plugin, callback)) =
+        take_callback(|plugin| plugin.network_requests.get(&request).cloned())
     else {
         return;
     };
@@ -2750,7 +2785,7 @@ pub fn network_stream_event(request: u64, event: &Value) {
 
     let delivered = json!({ "event": text("event"), "data": text("data"), "id": text("id") });
 
-    let Some(mut lua) = running_callback(plugin, reference, false) else {
+    let Some(mut lua) = running_callback(plugin, callback.reference, false) else {
         return;
     };
 
@@ -2759,7 +2794,7 @@ pub fn network_stream_event(request: u64, event: &Value) {
         return;
     }
 
-    call_or_stop(plugin, 1, 0, "network stream callback");
+    callback.call_or_stop(plugin, 1, 0, "network stream callback");
 }
 
 pub fn complete_network_request(request: u64, result: &Value) {
@@ -2774,8 +2809,7 @@ pub fn complete_network_request(request: u64, result: &Value) {
 fn deliver_network_response(request: u64, result: &Value) {
     let _held = lock();
 
-    let Some((plugin, reference)) =
-        take_callback(|plugin| plugin.network_requests.remove(&request))
+    let Some((plugin, callback)) = take_callback(|plugin| plugin.network_requests.remove(&request))
     else {
         return;
     };
@@ -2847,7 +2881,7 @@ fn deliver_network_response(request: u64, result: &Value) {
         response["error"] = json!("response body exceeds 1 MiB");
     }
 
-    let Some(mut lua) = running_callback(plugin, reference, true) else {
+    let Some(mut lua) = running_callback(plugin, callback.reference, true) else {
         return;
     };
 
@@ -2866,7 +2900,7 @@ fn deliver_network_response(request: u64, result: &Value) {
         lua.push_json(&refused, 0);
     }
 
-    call_or_stop(plugin, 1, 0, "network callback");
+    callback.call_or_stop(plugin, 1, 0, "network callback");
 }
 
 pub fn sheet_event(sheet: u64, action: &str, value: &str, closed: bool) {
@@ -2876,7 +2910,7 @@ pub fn sheet_event(sheet: u64, action: &str, value: &str, closed: bool) {
 
     let _held = lock();
 
-    let Some((plugin, reference)) = take_callback(|plugin| {
+    let Some((plugin, callback)) = take_callback(|plugin| {
         let table = if plugin.sheets.contains_key(&sheet) {
             &mut plugin.sheets
         } else {
@@ -2886,48 +2920,47 @@ pub fn sheet_event(sheet: u64, action: &str, value: &str, closed: bool) {
         if closed {
             table.remove(&sheet)
         } else {
-            table.get(&sheet).copied()
+            table.get(&sheet).cloned()
         }
     }) else {
         return;
     };
 
-    let Some(mut lua) = running_callback(plugin, reference, closed) else {
+    let Some(mut lua) = running_callback(plugin, callback.reference, closed) else {
         return;
     };
 
     lua.push_str(if closed { "closed" } else { action });
     lua.push_str(value);
 
-    call_or_stop(plugin, 2, 0, "sheet");
+    callback.call_or_stop(plugin, 2, 0, "sheet");
 }
 
 pub fn complete_confirm(request: u64, accepted: bool) {
     let _held = lock();
 
-    let Some((plugin, reference)) =
-        take_callback(|plugin| plugin.confirm_requests.remove(&request))
+    let Some((plugin, callback)) = take_callback(|plugin| plugin.confirm_requests.remove(&request))
     else {
         return;
     };
 
-    let Some(mut lua) = running_callback(plugin, reference, true) else {
+    let Some(mut lua) = running_callback(plugin, callback.reference, true) else {
         return;
     };
 
     lua.push_bool(accepted);
-    call_or_stop(plugin, 1, 0, "confirm");
+    callback.call_or_stop(plugin, 1, 0, "confirm");
 }
 
 pub fn complete_phoenix_call(request: u64, answer: Result<Value, String>) {
     let _held = lock();
 
-    let Some((plugin, reference)) = take_callback(|plugin| plugin.phoenix_calls.remove(&request))
+    let Some((plugin, callback)) = take_callback(|plugin| plugin.phoenix_calls.remove(&request))
     else {
         return;
     };
 
-    let Some(mut lua) = running_callback(plugin, reference, true) else {
+    let Some(mut lua) = running_callback(plugin, callback.reference, true) else {
         return;
     };
 
@@ -2945,18 +2978,18 @@ pub fn complete_phoenix_call(request: u64, answer: Result<Value, String>) {
         }
     }
 
-    call_or_stop(plugin, 2, 0, "Phoenix call");
+    callback.call_or_stop(plugin, 2, 0, "Phoenix call");
 }
 
 pub fn complete_date(request: u64, picked: Option<i64>) {
     let _held = lock();
 
-    let Some((plugin, reference)) = take_callback(|plugin| plugin.date_requests.remove(&request))
+    let Some((plugin, callback)) = take_callback(|plugin| plugin.date_requests.remove(&request))
     else {
         return;
     };
 
-    let Some(mut lua) = running_callback(plugin, reference, true) else {
+    let Some(mut lua) = running_callback(plugin, callback.reference, true) else {
         return;
     };
 
@@ -2965,23 +2998,23 @@ pub fn complete_date(request: u64, picked: Option<i64>) {
         None => lua.push_nil(),
     }
 
-    call_or_stop(plugin, 1, 0, "date picker");
+    callback.call_or_stop(plugin, 1, 0, "date picker");
 }
 
 pub fn complete_media_edit(request: u64, saved: bool) {
     let _held = lock();
 
-    let Some((plugin, reference)) = take_callback(|plugin| plugin.edit_requests.remove(&request))
+    let Some((plugin, callback)) = take_callback(|plugin| plugin.edit_requests.remove(&request))
     else {
         return;
     };
 
-    let Some(mut lua) = running_callback(plugin, reference, true) else {
+    let Some(mut lua) = running_callback(plugin, callback.reference, true) else {
         return;
     };
 
     lua.push_bool(saved);
-    call_or_stop(plugin, 1, 0, "media edit");
+    callback.call_or_stop(plugin, 1, 0, "media edit");
 }
 
 pub fn complete_web_auth(
@@ -3006,13 +3039,13 @@ pub fn complete_web_auth(
 
     let error = error.map(|error| truncated(&error, 512));
 
-    let Some((plugin, reference)) =
+    let Some((plugin, callback)) =
         take_callback(|plugin| plugin.web_auth_requests.remove(&request))
     else {
         return;
     };
 
-    let Some(mut lua) = running_callback(plugin, reference, true) else {
+    let Some(mut lua) = running_callback(plugin, callback.reference, true) else {
         return;
     };
 
@@ -3020,23 +3053,23 @@ pub fn complete_web_auth(
     lua.push_optional(cookies.as_deref());
     lua.push_optional(error.as_deref());
 
-    call_or_stop(plugin, 3, 0, "web authorization callback");
+    callback.call_or_stop(plugin, 3, 0, "web authorization callback");
 }
 
 pub fn complete_file_share(request: u64, shared: bool) {
     let _held = lock();
 
-    let Some((plugin, reference)) = take_callback(|plugin| plugin.file_shares.remove(&request))
+    let Some((plugin, callback)) = take_callback(|plugin| plugin.file_shares.remove(&request))
     else {
         return;
     };
 
-    let Some(mut lua) = running_callback(plugin, reference, true) else {
+    let Some(mut lua) = running_callback(plugin, callback.reference, true) else {
         return;
     };
 
     lua.push_bool(shared);
-    call_or_stop(plugin, 1, 0, "file share");
+    callback.call_or_stop(plugin, 1, 0, "file share");
 }
 
 pub fn complete_image_conversion(
@@ -3045,13 +3078,13 @@ pub fn complete_image_conversion(
 ) {
     let _held = lock();
 
-    let Some((plugin, reference)) =
+    let Some((plugin, callback)) =
         take_callback(|plugin| plugin.image_conversions.remove(&request))
     else {
         return;
     };
 
-    let Some(mut lua) = running_callback(plugin, reference, true) else {
+    let Some(mut lua) = running_callback(plugin, callback.reference, true) else {
         return;
     };
 
@@ -3068,20 +3101,20 @@ pub fn complete_image_conversion(
         None => lua.push_nil(),
     }
 
-    call_or_stop(plugin, 1, 0, "image conversion");
+    callback.call_or_stop(plugin, 1, 0, "image conversion");
 }
 
 pub fn complete_kept_file_pick(request: u64, name: &[u8], kept: &picked_files::Kept) {
     let _held = lock();
     picked_files::unwant(request);
 
-    let Some((plugin, reference)) = take_callback(|plugin| plugin.file_picks.remove(&request))
+    let Some((plugin, callback)) = take_callback(|plugin| plugin.file_picks.remove(&request))
     else {
         picked_files::discard(&kept.handle);
         return;
     };
 
-    let Some(mut lua) = running_callback(plugin, reference, true) else {
+    let Some(mut lua) = running_callback(plugin, callback.reference, true) else {
         picked_files::discard(&kept.handle);
         return;
     };
@@ -3094,7 +3127,7 @@ pub fn complete_kept_file_pick(request: u64, name: &[u8], kept: &picked_files::K
     lua.set_field(-2, "size");
     lua.set_text("handle", &kept.handle);
 
-    call_or_stop(plugin, 1, 0, "file picker callback");
+    callback.call_or_stop(plugin, 1, 0, "file picker callback");
 }
 
 pub fn complete_file_pick(
@@ -3106,12 +3139,12 @@ pub fn complete_file_pick(
     let _held = lock();
     picked_files::unwant(request);
 
-    let Some((plugin, reference)) = take_callback(|plugin| plugin.file_picks.remove(&request))
+    let Some((plugin, callback)) = take_callback(|plugin| plugin.file_picks.remove(&request))
     else {
         return;
     };
 
-    let Some(mut lua) = running_callback(plugin, reference, true) else {
+    let Some(mut lua) = running_callback(plugin, callback.reference, true) else {
         return;
     };
 

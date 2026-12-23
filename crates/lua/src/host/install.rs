@@ -9,6 +9,7 @@ use crate::host::graphemes;
 use crate::host::http;
 use crate::host::images;
 use crate::host::regex;
+use crate::host::started;
 use crate::host::ui;
 use crate::host::{self as host, Plugin};
 use crate::host::{keys, phoenix};
@@ -115,6 +116,8 @@ entries! {
     log => ui::log,
     platform_supports => ui::platform_supports,
     mark_task => ui::mark_task,
+    enter_task => started::enter_task,
+    leave_task => started::leave_task,
     lazy_field => ui::lazy_field,
     closest => super::suggestions::closest,
     lazy_all => ui::lazy_all,
@@ -321,6 +324,8 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
     function(lua, plugin, "log", log);
     function(lua, plugin, "platform_supports", platform_supports);
     function(lua, plugin, "mark_task", mark_task);
+    function(lua, plugin, "enter_task", enter_task);
+    function(lua, plugin, "leave_task", leave_task);
     function(lua, plugin, "lazy_field", lazy_field);
     function(lua, plugin, "closest", closest);
     function(lua, plugin, "lazy_all", lazy_all);

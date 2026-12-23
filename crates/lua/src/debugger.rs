@@ -84,6 +84,10 @@ impl DebugRecord {
         self.linedefined
     }
 
+    pub(crate) fn short_source(&self) -> String {
+        text_of(self.short_src.as_ptr())
+    }
+
     pub(crate) fn current_line(&self) -> c_int {
         self.currentline
     }

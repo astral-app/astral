@@ -5625,6 +5625,63 @@ fn long_tasks_run_in_slices(work: &Path) {
     stop_host();
 }
 
+fn late_errors_name_the_line_that_started_them(work: &Path) {
+    let root = work.join("late-errors-host");
+    let plugins = [
+        (
+            "late-timer",
+            "local fn later()\n\terror('boom')\nend\nastral.time.after(1, later)\n",
+            "timer: astral.late-timer:2: boom (started at astral.late-timer:4)",
+        ),
+        (
+            "late-chain",
+            "astral.time.after(1, fn()\n\tastral.time.after(1, fn()\n\t\terror('boom')\n\tend)\nend)\n",
+            "timer: astral.late-chain:3: boom (started at astral.late-chain:2, from astral.late-chain:1)",
+        ),
+        (
+            "late-task",
+            "astral.async(fn()\n\tastral.task.yield()\n\terror('boom')\nend)\n",
+            "timer: astral.late-task:3: boom (started at astral.late-task:1)",
+        ),
+        (
+            "late-await",
+            "astral.async(fn()\n\tastral.await(fn(done) astral.time.after(1, done) end)\n\terror('boom')\nend)\nastral.time.after(60000, fn() end)\n",
+            "timer: astral.late-await:3: boom (started at astral.late-await:2, from astral.late-await:1)",
+        ),
+        (
+            "late-worker",
+            "astral.worker.run(fn() return 1 end, nil, fn()\n\terror('boom')\nend)\n",
+            "worker callback: astral.late-worker:2: boom (started at astral.late-worker:1)",
+        ),
+        ("at-once", "astral.async(fn()\n\terror('boom')\nend)\n", ""),
+    ];
+
+    for (folder, main, _) in &plugins {
+        plugin(
+            &root,
+            folder,
+            &manifest(&format!("astral.{folder}"), &[]),
+            main,
+        );
+    }
+
+    start_host(&root, developer_settings(&root), None);
+
+    for (folder, _, error) in &plugins {
+        let identifier = format!("astral.{folder}");
+        eventually("the plugin fails", || !plugin_error(&identifier).is_empty());
+        let found = plugin_error(&identifier);
+
+        if error.is_empty() {
+            assert!(!found.contains("started at"), "{found}");
+        } else {
+            assert_eq!(found, *error);
+        }
+    }
+
+    stop_host();
+}
+
 fn worker_jobs(work: &Path) {
     let root = work.join("worker-host");
     plugin(
@@ -6040,6 +6097,7 @@ fn lua_host_scenarios() {
     declutter_server_themes_instruction_budget(&work);
     plugin_api_compatibility(&work);
     long_tasks_run_in_slices(&work);
+    late_errors_name_the_line_that_started_them(&work);
     message_background(&work);
     message_backgrounds_are_reused_until_refresh(&work);
     node_patch(&work);

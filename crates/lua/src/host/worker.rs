@@ -274,12 +274,12 @@ fn install_shared_data(sandbox: &mut Sandbox, owner: &str) {
 fn finish(request: u64, owner: &str, result: Result<Value, String>) {
     release(owner);
     let _held = lock();
-    let Some((plugin, reference)) =
+    let Some((plugin, callback)) =
         super::take_callback(|plugin| plugin.network_requests.remove(&request))
     else {
         return;
     };
-    let Some(mut lua) = super::running_callback(plugin, reference, true) else {
+    let Some(mut lua) = super::running_callback(plugin, callback.reference, true) else {
         return;
     };
     let delivered = match result {
@@ -296,7 +296,7 @@ fn finish(request: u64, owner: &str, result: Result<Value, String>) {
         }
     }
 
-    super::call_or_stop(plugin, 2, 0, "worker callback");
+    callback.call_or_stop(plugin, 2, 0, "worker callback");
 }
 
 pub fn run(lua: &mut Lua) -> Outcome {
