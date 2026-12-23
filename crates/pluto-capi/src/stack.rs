@@ -5,7 +5,9 @@ use std::cell::RefCell;
 use std::ffi::CStr;
 use std::rc::Rc;
 
-use astral_pluto_vm::{Error, Trace, Userdata, Value, Vm, float_to_int, marks, parse_number};
+use astral_pluto_vm::{
+    Error, SharedCode, Trace, Userdata, Value, Vm, float_to_int, marks, parse_number,
+};
 
 use crate::state::{Frame, FrameKind, LuaState, Upvalues, state};
 use crate::{Alloc, CFunction, ERRRUN, ERRSYNTAX, Integer, MULTRET, Number, OK, Writer};
@@ -223,12 +225,21 @@ pub unsafe extern "C" fn lua_newstate(
     user: *mut c_void,
     _seed: c_uint,
 ) -> *mut LuaState {
-    LuaState::create(allocate, user)
+    LuaState::create(Vm::new(), allocate, user)
+}
+
+/// Makes a state that finds the strings of `code` before it makes its own.
+pub fn new_sharing_state(
+    code: &'static SharedCode,
+    allocate: Alloc,
+    user: *mut c_void,
+) -> *mut LuaState {
+    LuaState::create(Vm::sharing(code), Some(allocate), user)
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn luaL_newstate() -> *mut LuaState {
-    LuaState::create(None, core::ptr::null_mut())
+    LuaState::create(Vm::new(), None, core::ptr::null_mut())
 }
 
 #[unsafe(no_mangle)]
@@ -917,6 +928,17 @@ pub unsafe extern "C" fn luaL_loadbufferx(
             ERRSYNTAX
         }
     }
+}
+
+/// Pushes the main function of code that every state runs from one copy.
+///
+/// # Safety
+///
+/// `pointer` must be a live state.
+pub unsafe fn load_shared(pointer: *mut LuaState, code: &'static SharedCode) {
+    let lua = state(pointer);
+    let function = lua.vm().load_shared(code);
+    lua.push(function);
 }
 
 #[unsafe(no_mangle)]

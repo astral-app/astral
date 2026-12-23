@@ -1,12 +1,13 @@
 use crate::marks;
 use crate::text::Str;
 use crate::value::Kind;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::ffi::CStr;
 use std::rc::Rc;
 
 use crate::load::{PF_VATAB, Proto};
 use crate::op::*;
+use crate::shared::{Hint, ProtoRef};
 use crate::stack::Stack;
 use crate::table::Table;
 use crate::value::{
@@ -601,7 +602,7 @@ pub struct Vm {
 
 #[derive(Clone)]
 pub(crate) struct CallSite {
-    proto: Option<Rc<Proto>>,
+    proto: Option<ProtoRef>,
     pc: usize,
 }
 
@@ -609,7 +610,7 @@ impl PartialEq for CallSite {
     fn eq(&self, other: &CallSite) -> bool {
         self.pc == other.pc
             && match (&self.proto, &other.proto) {
-                (Some(left), Some(right)) => Rc::ptr_eq(left, right),
+                (Some(left), Some(right)) => ProtoRef::ptr_eq(left, right),
                 (left, right) => left.is_none() && right.is_none(),
             }
     }
@@ -644,6 +645,10 @@ pub use astral_pluto::chunk_id;
 
 impl Vm {
     pub fn bare() -> Vm {
+        Vm::with_interner(crate::load::Interner::default())
+    }
+
+    pub(crate) fn with_interner(mut interner: crate::load::Interner) -> Vm {
         let main = Rc::new(RefCell::new(Coroutine {
             id: 0,
             status: Status::Running,
@@ -655,17 +660,10 @@ impl Vm {
             preempted: false,
         }));
 
-        let index_key = hashed_key(Event::Index.name());
-        let newindex_key = hashed_key(Event::NewIndex.name());
-        let len_key = hashed_key(Event::Len.name());
-        let method_key = hashed_key("__mindex");
-        let mut interner = crate::load::Interner::default();
-
-        for (key, _) in [&index_key, &newindex_key, &len_key, &method_key] {
-            if let Kind::Str(name) = key.kind() {
-                interner.adopt(&name);
-            }
-        }
+        let index_key = hashed_key(&mut interner, Event::Index.name());
+        let newindex_key = hashed_key(&mut interner, Event::NewIndex.name());
+        let len_key = hashed_key(&mut interner, Event::Len.name());
+        let method_key = hashed_key(&mut interner, "__mindex");
 
         Vm {
             globals: Rc::new(RefCell::new(Table::default())),
@@ -747,13 +745,13 @@ impl Vm {
     pub(crate) fn share_library_names(&mut self) {
         let globals = self.globals.clone();
         let interner = &mut self.interner;
-        globals.borrow().each_name(&mut |name, value| {
+        globals.borrow_mut().each_name(&mut |name, value| {
             interner.adopt(name);
             if let Kind::Table(library) = value.kind()
                 && !Rc::ptr_eq(&library, &globals)
             {
                 library
-                    .borrow()
+                    .borrow_mut()
                     .each_name(&mut |name, _| interner.adopt(name));
             }
         });
@@ -793,6 +791,11 @@ impl Vm {
 
     pub fn load_bytecode(&mut self, bytecode: &[u8]) -> Result<Value, Error> {
         let proto = crate::load::load(bytecode, &mut self.interner).map_err(Error::message)?;
+
+        Ok(self.main_closure(proto))
+    }
+
+    pub(crate) fn main_closure(&mut self, proto: ProtoRef) -> Value {
         let environment = Rc::new(RefCell::new(Upvalue::Closed(Value::Table(
             self.globals.clone(),
         ))));
@@ -809,7 +812,7 @@ impl Vm {
         let closure = Rc::new(Closure { proto, upvalues });
         self.heap.track_closure(&closure);
 
-        Ok(Value::Lua(closure))
+        Value::Lua(closure)
     }
 
     pub fn metatable(&self, value: &Value) -> Option<TableRef> {
@@ -873,7 +876,7 @@ impl Vm {
         object: &Value,
         key: &Value,
         hash: u64,
-        hint: &Cell<u32>,
+        hint: &Hint,
         method: bool,
     ) -> Option<Value> {
         let table = object.table()?;
@@ -915,7 +918,7 @@ impl Vm {
         object: &Value,
         key: &Value,
         hash: u64,
-        hint: &Cell<u32>,
+        hint: &Hint,
         value: Value,
     ) -> Option<Value> {
         let Some(table) = object.table() else {
@@ -1181,7 +1184,7 @@ impl Vm {
         object: &Value,
         key: &Value,
         hash: u64,
-        hint: &Cell<u32>,
+        hint: &Hint,
     ) -> Option<Value> {
         let (index_name, index_hash) = &self.index_key;
         let (method_name, method_hash) = &self.method_key;
@@ -4231,8 +4234,8 @@ fn for_prepare(slots: &mut [Value]) -> Result<bool, String> {
     Ok(false)
 }
 
-fn hashed_key(name: &str) -> (Value, u64) {
-    let key = Value::str(name);
+fn hashed_key(interner: &mut crate::load::Interner, name: &str) -> (Value, u64) {
+    let key = Value::Str(interner.intern(name.as_bytes()));
     let hash = crate::table::hash_key(&key).unwrap_or_default();
     (key, hash)
 }

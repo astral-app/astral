@@ -5,6 +5,7 @@ use crate::api::{self as lua, LuaDebug, LuaState};
 use crate::debugger::DebugRecord;
 use crate::error_trace::{HotLines, describe};
 use crate::handle::Lua;
+use crate::host::install::prelude;
 use crate::support::bridge::{AstralRustString, bytes};
 
 fn hash_seed(address: usize) -> core::ffi::c_uint {
@@ -262,18 +263,17 @@ impl Sandbox {
 
     /// # Safety
     ///
-    /// The sandbox's state must not be in use elsewhere for the duration of the call, and
-    /// `bytecode` must come from astral's own compiler, never from a plugin.
-    pub unsafe fn load_trusted(&mut self, bytecode: &[u8], chunk: &CStr) -> Option<Vec<u8>> {
+    /// The sandbox's state must not be in use elsewhere for the duration of the call.
+    pub unsafe fn load_prelude(&mut self) -> Option<Vec<u8>> {
         if self.state.is_null() {
             return Some(b"out of memory".to_vec());
         }
 
-        let mut lua = unsafe { Lua::from_raw(self.state) };
+        let Some(prelude) = prelude() else {
+            return Some(b"the prelude does not compile".to_vec());
+        };
 
-        if lua.load_trusted_bytecode(bytecode, chunk) != lua::OK {
-            return Some(pop_error(&mut lua));
-        }
+        unsafe { astral_pluto_capi::load_shared(self.state.cast(), prelude) };
 
         None
     }
@@ -354,6 +354,15 @@ fn outcome(error: Option<Vec<u8>>) -> AstralRustString {
     )
 }
 
+unsafe fn new_state(sandbox: *mut Sandbox) -> *mut LuaState {
+    match prelude() {
+        Some(prelude) => {
+            astral_pluto_capi::new_sharing_state(prelude, allocate, sandbox.cast()).cast()
+        }
+        None => unsafe { lua::lua_newstate(allocate, sandbox.cast(), hash_seed(sandbox as usize)) },
+    }
+}
+
 pub fn astral_lua_sandbox_new(
     memory: usize,
     budget_slices: c_int,
@@ -372,7 +381,7 @@ pub fn astral_lua_sandbox_new(
     }));
 
     unsafe {
-        let state = lua::lua_newstate(allocate, sandbox.cast(), hash_seed(sandbox as usize));
+        let state = new_state(sandbox);
         (*sandbox).state = state;
 
         if !state.is_null() {

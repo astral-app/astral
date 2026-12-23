@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::rc::Rc;
 
 use crate::load::Proto;
+use crate::shared::ProtoRef;
 use crate::text::Str;
 use crate::value::{Kind, TableRef, Value};
 use crate::vm::{Frame, Vm, called_name};
@@ -129,11 +129,11 @@ struct Search {
 }
 
 impl Search {
-    fn read_constants(&mut self, proto: &Rc<Proto>, read: &mut HashSet<*const Proto>) {
+    fn read_constants(&mut self, proto: &ProtoRef, read: &mut HashSet<*const Proto>) {
         let mut unread = vec![proto.clone()];
 
         while let Some(proto) = unread.pop() {
-            if !read.insert(Rc::as_ptr(&proto)) {
+            if !read.insert(ProtoRef::as_ptr(&proto)) {
                 continue;
             }
 
