@@ -10,7 +10,7 @@ use super::tag::Tag;
 
 const KEPT: usize = 200;
 const HEADER: usize = 16;
-const MAX_TEXT: usize = 512;
+pub(super) const MAX_TEXT: usize = 512;
 const MAX_ANSWER_TEXT: usize = 256 << 10;
 
 static RECORDING: AtomicBool = AtomicBool::new(false);
@@ -40,7 +40,7 @@ pub fn since(after: u64) -> Vec<Value> {
 }
 
 #[derive(Clone, Copy)]
-enum Labels {
+pub(super) enum Labels {
     Numbered,
     Plain,
 }
@@ -85,7 +85,7 @@ fn key_of(number: u16, names: &[(String, u16)], labels: Labels) -> String {
     }
 }
 
-fn decode(
+pub(super) fn decode(
     cursor: &mut Cursor,
     names: &[(String, u16)],
     depth: u32,
@@ -214,6 +214,23 @@ pub fn tapped_call(frame: &[u8]) -> Option<(u16, u16, Value)> {
     };
 
     Some((module, method, arguments))
+}
+
+pub fn event_arguments(frame: &[u8]) -> Option<Value> {
+    let length = u32::from_le_bytes(frame.get(12..HEADER)?.try_into().ok()?) as usize;
+    let end = HEADER.checked_add(length)?.min(frame.len());
+
+    if length == 0 {
+        return Some(Value::Null);
+    }
+
+    Some(decode(
+        &mut Cursor::new(&frame[..end], HEADER),
+        &host_names::matching(""),
+        0,
+        Labels::Plain,
+        MAX_TEXT,
+    ))
 }
 
 pub fn record(frame: &[u8], origin: &str) {

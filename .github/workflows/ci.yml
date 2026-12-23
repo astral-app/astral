@@ -157,8 +157,11 @@ jobs:
         env:
           ASTRAL_BASE: ${{ github.event.pull_request.base.sha }}
           ASTRAL_FULL: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+          GH_TOKEN: ${{ github.token }}
 
       - run: astral api diff
+        env:
+          GH_TOKEN: ${{ github.token }}
 
       - name: Report translation coverage
         run: astral i18n coverage >> "$GITHUB_STEP_SUMMARY"

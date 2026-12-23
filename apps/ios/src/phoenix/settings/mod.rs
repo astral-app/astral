@@ -85,6 +85,8 @@ const COMMIT: &str = env!("ASTRAL_COMMIT");
 
 type HostCall = unsafe extern "C" fn(*mut c_void, *const u8, usize, *mut c_void) -> bool;
 type HostVtableCall = unsafe extern "C" fn(*mut c_void, *const u8, usize) -> HostAnswer;
+type GuestDispatch =
+    unsafe extern "C" fn(*mut c_void, *const u8, usize, *mut c_void) -> *mut c_void;
 type SetIdentifier = unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut NSString);
 type DidMoveToWindow = unsafe extern "C-unwind" fn(*mut AnyObject, Sel);
 
@@ -144,6 +146,7 @@ static LOCK: WireLock = WireLock(UnsafeCell::new(libc::PTHREAD_MUTEX_INITIALIZER
 static HOST_ORIGINAL: AtomicUsize = AtomicUsize::new(0);
 static HOST_CONTEXT: AtomicPtr<c_void> = AtomicPtr::new(core::ptr::null_mut());
 static HOST_VTABLE_ORIGINAL: AtomicUsize = AtomicUsize::new(0);
+static GUEST_DISPATCH_ORIGINAL: AtomicUsize = AtomicUsize::new(0);
 static HOST_CALLBACKS: AtomicPtr<c_void> = AtomicPtr::new(core::ptr::null_mut());
 static QUEUE: OnceLock<DispatchRetained<DispatchQueue>> = OnceLock::new();
 static NAVIGATOR_QUEUE: OnceLock<DispatchRetained<DispatchQueue>> = OnceLock::new();

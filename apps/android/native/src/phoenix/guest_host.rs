@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use astral_core::app::{self, guest_event};
-use astral_core::wire::host_calls;
+use astral_core::wire::{host_calls, host_taps};
 use jni::JNIEnv;
 use jni::errors::Result;
 use jni::objects::{GlobalRef, JByteArray, JClass, JObject, JValue};
@@ -557,6 +557,34 @@ fn hook_events(env: &mut JNIEnv, class: &JClass) -> Result<()> {
     Ok(())
 }
 
+fn watched_dispatch<'local>(
+    env: &mut JNIEnv<'local>,
+    chain: &JObject<'local>,
+) -> Result<JObject<'local>> {
+    if host_taps::watches_events()
+        && let Some(dispatch) = byte_argument(env, chain, 1)?
+    {
+        guest_event::observe(&dispatch);
+    }
+
+    java::proceed(env, chain)
+}
+
+fn hook_dispatch(env: &mut JNIEnv) -> Result<()> {
+    let names: Vec<String> = BRIDGE_PACKAGES
+        .iter()
+        .map(|package| format!("{package}.WasmRuntime"))
+        .collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let runtime = java::first_discord_class(env, &names, false)?;
+    let long = reflection::primitive(env, "java/lang/Long")?;
+    let bytes = env.find_class("[B")?;
+    let dispatch = java::declared_method(env, &runtime, "nativeDispatch", &[&long, &bytes])?;
+    java::hook(env, &dispatch, watched_dispatch)?;
+    log("Hooked WasmRuntime.nativeDispatch for the phone's events");
+    Ok(())
+}
+
 fn guest_host_class<'local>(env: &mut JNIEnv<'local>) -> Result<JClass<'local>> {
     let names: Vec<String> = BRIDGE_PACKAGES
         .iter()
@@ -578,6 +606,8 @@ pub fn install(env: &mut JNIEnv) -> Result<()> {
     java::log_failure(env, "hook GuestHost host calls", calls);
     let events = hook_events(env, &class);
     java::log_failure(env, "hook GuestHost events", events);
+    let dispatch = hook_dispatch(env);
+    java::log_failure(env, "hook the phone's events", dispatch);
     post_after(env, RETRY_INTERVAL_MS, retry)?;
     log("Hooked GuestHost.applyOps");
     Ok(())
