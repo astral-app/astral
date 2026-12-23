@@ -19,6 +19,7 @@ struct Intent {
     subtitle: String,
     icon: String,
     url: String,
+    suggested: bool,
 }
 
 static DONATED: Mutex<Vec<(String, Sendable<Retained<AnyObject>>)>> = Mutex::new(Vec::new());
@@ -61,8 +62,10 @@ fn is_ours(item: &AnyObject) -> bool {
 fn set_shortcut_items(intents: &[Intent]) {
     let application: Retained<AnyObject> =
         unsafe { msg_send![class!(UIApplication), sharedApplication] };
+
     let existing: Option<Retained<NSArray<AnyObject>>> =
         unsafe { msg_send![&application, shortcutItems] };
+
     let mut items: Vec<Retained<AnyObject>> = existing
         .map(|items| items.iter().filter(|item| !is_ours(item)).collect())
         .unwrap_or_default();
@@ -75,7 +78,9 @@ fn donation(intent: &Intent) -> Retained<AnyObject> {
     let activity: Retained<AnyObject> = unsafe {
         msg_send![msg_send![class!(NSUserActivity), alloc], initWithActivityType: &*ns(ACTIVITY_TYPE)]
     };
+
     let info = user_info(&intent.url);
+
     unsafe {
         let _: () = msg_send![&activity, setTitle: &*ns(&intent.title)];
         let _: () = msg_send![&activity, setUserInfo: &*info];
@@ -88,13 +93,18 @@ fn donation(intent: &Intent) -> Retained<AnyObject> {
     activity
 }
 
+fn suggested(intents: &[Intent]) -> impl Iterator<Item = &Intent> {
+    intents.iter().filter(|intent| intent.suggested)
+}
+
 fn donate(intents: &[Intent]) {
     let Ok(mut donated) = DONATED.lock() else {
         return;
     };
+
     let removed: Vec<Retained<NSString>> = donated
         .iter()
-        .filter(|(key, _)| !intents.iter().any(|intent| &intent.key == key))
+        .filter(|(key, _)| !suggested(intents).any(|intent| &intent.key == key))
         .map(|(key, _)| ns(key))
         .collect();
 
@@ -105,16 +115,14 @@ fn donate(intents: &[Intent]) {
     if !removed.is_empty() {
         let removed = NSArray::from_retained_slice(&removed);
         let done = block2::RcBlock::new(|| {});
+
         let _: () = unsafe {
             msg_send![class!(NSUserActivity), deleteSavedUserActivitiesWithPersistentIdentifiers: &*removed, completionHandler: &*done]
         };
     }
 
-    donated.extend(
-        intents
-            .iter()
-            .map(|intent| (intent.key.clone(), Sendable(donation(intent)))),
-    );
+    donated
+        .extend(suggested(intents).map(|intent| (intent.key.clone(), Sendable(donation(intent)))));
 }
 
 fn intent_of(value: &Value) -> Intent {
@@ -126,6 +134,7 @@ fn intent_of(value: &Value) -> Intent {
         subtitle: text("subtitle"),
         icon: text("icon"),
         url: text("url"),
+        suggested: value["suggested"].as_bool().unwrap_or(false),
     }
 }
 
@@ -133,6 +142,7 @@ pub fn publish(intents: &str) -> Reply {
     let Ok(Value::Array(listed)) = serde_json::from_str::<Value>(intents) else {
         return Reply::Flag(false);
     };
+
     let intents: Vec<Intent> = listed.iter().map(intent_of).collect();
     let work = Sendable(move || {
         set_shortcut_items(&intents);

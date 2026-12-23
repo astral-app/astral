@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use serde_json::json;
@@ -10,20 +10,32 @@ use crate::support::translations::{tr, tr_with};
 pub const PROMPT: u64 = i64::MAX as u64;
 const SETTLE: Duration = Duration::from_millis(1500);
 
-static SAFE_START: AtomicBool = AtomicBool::new(false);
+static SAFE_START: Mutex<Option<Reason>> = Mutex::new(None);
 
-pub fn safe_starting() -> bool {
-    SAFE_START.load(Ordering::Acquire)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reason {
+    VolumeDown,
+    Shortcut,
 }
 
-pub fn request_safe_start() {
-    if SAFE_START.swap(true, Ordering::AcqRel) || !super::started() {
+fn safe_start() -> MutexGuard<'static, Option<Reason>> {
+    SAFE_START.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub fn safe_starting() -> bool {
+    safe_start().is_some()
+}
+
+pub fn request_safe_start(reason: Reason) {
+    if safe_start().replace(reason).is_some() || !super::started() {
         return;
     }
 
-    lua_host::pause();
-    super::refresh_settings();
-    prompt_safe_start();
+    crate::support::executor::spawn(|| {
+        lua_host::pause();
+        super::refresh_settings();
+        prompt_safe_start();
+    });
 }
 
 pub fn prompt_recovery() {
@@ -37,7 +49,12 @@ pub fn prompt_recovery() {
 }
 
 pub fn prompt_safe_start() {
-    prompt(tr("ASTRAL_SAFE_START").to_owned());
+    let message = match *safe_start() {
+        Some(Reason::Shortcut) => tr("ASTRAL_SAFE_START_SHORTCUT"),
+        _ => tr("ASTRAL_SAFE_START"),
+    };
+
+    prompt(message.to_owned());
 }
 
 fn prompt(message: String) {
@@ -60,9 +77,9 @@ pub fn answered(resume: bool) {
         return;
     }
 
-    let safe_start = SAFE_START.swap(false, Ordering::AcqRel);
+    let safe_started = safe_start().take().is_some();
 
-    if app().is_some_and(|current| current.end_recovery()) || safe_start {
+    if app().is_some_and(|current| current.end_recovery()) || safe_started {
         lua_host::resume();
         super::refresh_settings();
     }

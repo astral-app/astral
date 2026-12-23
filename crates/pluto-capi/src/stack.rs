@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::ffi::CStr;
 use std::rc::Rc;
 
-use astral_pluto_vm::{Error, Userdata, Value, Vm, float_to_int, marks, parse_number};
+use astral_pluto_vm::{Error, Trace, Userdata, Value, Vm, float_to_int, marks, parse_number};
 
 use crate::state::{Frame, FrameKind, LuaState, Upvalues, state};
 use crate::{Alloc, CFunction, ERRRUN, ERRSYNTAX, Integer, MULTRET, Number, OK, Writer};
@@ -825,6 +825,27 @@ pub unsafe fn memory(pointer: *mut LuaState) -> usize {
 /// `pointer` must be a live state.
 pub unsafe fn can_preempt(pointer: *mut LuaState) -> bool {
     state(pointer).vm().can_preempt()
+}
+
+/// Where the error on top of the stack was raised, once.
+///
+/// # Safety
+///
+/// `pointer` must be a live state.
+pub unsafe fn take_trace(pointer: *mut LuaState) -> Option<Trace> {
+    let lua = state(pointer);
+    let error = lua.get(-1);
+
+    lua.vm().take_trace(&error)
+}
+
+/// The chunk and line that is running.
+///
+/// # Safety
+///
+/// `pointer` must be a live state.
+pub unsafe fn running_place(pointer: *mut LuaState) -> Option<(Str, i32)> {
+    state(pointer).vm().running_place()
 }
 
 #[unsafe(no_mangle)]

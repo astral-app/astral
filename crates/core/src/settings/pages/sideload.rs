@@ -1,4 +1,5 @@
-use std::sync::{Arc, Mutex, PoisonError};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use serde_json::{Value, json};
 
@@ -11,6 +12,7 @@ const RELEASES: &str = "https://github.com/astral-app/astral/releases";
 const SIDELOADER_SHEET: u64 = crate::app::star_prompt::SHEET - 2;
 const UPDATES: &str = "updates";
 const KEEP_VARIANT: &str = "keepInstalledVariant";
+const LIVE_CONTAINER_NAME: &str = "LiveContainer";
 const REACT_NATIVE_BUNDLE: &str = "main.jsbundle";
 
 struct Sideloader {
@@ -40,6 +42,13 @@ const SIDELOADERS: [Sideloader; 3] = [
         link: |ipa| format!("feather://install/{ipa}"),
     },
 ];
+
+const LIVE_CONTAINER: Sideloader = Sideloader {
+    name: LIVE_CONTAINER_NAME,
+    detect: "livecontainer",
+    scheme: "livecontainer://",
+    link: |ipa| format!("livecontainer://install?url={}", url_encode(ipa)),
+};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Variant {
@@ -71,21 +80,30 @@ pub fn release_ipa(version: &str, variant: Variant) -> String {
     format!("{RELEASES}/download/v{version}/astral-{version}{suffix}.ipa")
 }
 
+#[derive(Clone, Default)]
+pub struct Installed {
+    pub signing: String,
+    pub live_container: bool,
+}
+
 #[optimize(size)]
 pub fn sideloader_links(
     ipa: &str,
-    install: &str,
+    install: &Installed,
     installed: impl Fn(&str) -> bool,
 ) -> Vec<(&'static str, String)> {
-    let install = install.to_lowercase();
+    let signing = install.signing.to_lowercase();
     let (detected, rest): (Vec<&Sideloader>, Vec<&Sideloader>) = SIDELOADERS
         .iter()
-        .partition(|app| install.contains(app.detect));
+        .partition(|app| signing.contains(app.detect));
     let (present, missing): (Vec<&Sideloader>, Vec<&Sideloader>) =
         rest.into_iter().partition(|app| installed(app.scheme));
 
-    detected
+    install
+        .live_container
+        .then_some(&LIVE_CONTAINER)
         .into_iter()
+        .chain(detected)
         .chain(present)
         .chain(missing)
         .map(|app| (app.name, (app.link)(ipa)))
@@ -99,18 +117,28 @@ fn can_open(url: &str) -> bool {
     )
 }
 
+fn bundle_directory() -> Option<PathBuf> {
+    let reported = crate::app::reports::bundle_path();
+
+    if !reported.is_empty() {
+        return Some(PathBuf::from(reported));
+    }
+
+    std::env::current_exe()
+        .ok()
+        .and_then(|executable| executable.parent().map(Path::to_path_buf))
+}
+
 #[optimize(size)]
 pub fn installed_variant() -> Variant {
-    let slim = std::env::current_exe()
-        .ok()
-        .and_then(|executable| {
-            executable
-                .parent()
-                .map(|bundle| bundle.join(REACT_NATIVE_BUNDLE))
-        })
-        .is_some_and(|bundle| !bundle.exists());
+    static INSTALLED: OnceLock<Variant> = OnceLock::new();
 
-    if slim { Variant::Slim } else { Variant::Full }
+    *INSTALLED.get_or_init(|| {
+        let slim =
+            bundle_directory().is_some_and(|bundle| !bundle.join(REACT_NATIVE_BUNDLE).exists());
+
+        if slim { Variant::Slim } else { Variant::Full }
+    })
 }
 
 fn keeps_installed_variant() -> bool {
@@ -162,14 +190,19 @@ pub(super) fn update_astral() {
     }
 
     let install = crate::app::reports::install();
+    let live_container = flag(&install, "liveContainer");
+    let jailbroken = !string(&install, "jailbreak").is_empty();
 
-    if flag(&install, "android") || !string(&install, "jailbreak").is_empty() {
+    if flag(&install, "android") || (jailbroken && !live_container) {
         open_url(&format!("{RELEASES}/tag/v{latest}"));
         return;
     }
 
     *CHOSEN.lock().unwrap_or_else(PoisonError::into_inner) = None;
-    let install = string(&install, "install");
+    let install = Installed {
+        signing: string(&install, "install"),
+        live_container,
+    };
     let spec = sideloader_spec(&latest, &install);
     let events: crate::app::phoenix_sheets::EventHandler =
         Arc::new(move |action: &str, _: &str, ended: bool| {
@@ -221,9 +254,17 @@ fn variant_rows() -> Vec<Value> {
     rows
 }
 
-fn sideloader_spec(latest: &str, install: &str) -> Value {
+fn sideloader_spec(latest: &str, install: &Installed) -> Value {
     let ipa = release_ipa(latest, chosen_variant());
-    let mut items = variant_rows();
+    let mut items = Vec::new();
+
+    if install.live_container {
+        items.push(
+            json!({"type": "text", "text": tr("ASTRAL_LIVECONTAINER_INSTALL"), "color": "muted"}),
+        );
+    }
+
+    items.extend(variant_rows());
     items.extend(
         sideloader_links(&ipa, install, can_open)
             .iter()
@@ -246,7 +287,7 @@ fn sideloader_spec(latest: &str, install: &str) -> Value {
     json!({"title": tr_with("ASTRAL_DOWNLOAD_VERSION", &[("version", latest.to_owned())]), "compact": true, "items": items})
 }
 
-fn sideloader_action(latest: &str, install: &str, action: &str) {
+fn sideloader_action(latest: &str, install: &Installed, action: &str) {
     match action {
         "variant.full" => choose(Variant::Full),
         "variant.slim" => choose(Variant::Slim),
@@ -265,20 +306,23 @@ fn sideloader_action(latest: &str, install: &str, action: &str) {
     crate::app::phoenix_sheets::update(SIDELOADER_SHEET, &sideloader_spec(latest, install));
 }
 
-fn open_choice(latest: &str, install: &str, choice: &str) {
+fn open_choice(latest: &str, install: &Installed, choice: &str) {
     let ipa = release_ipa(latest, chosen_variant());
-    let url = if choice == "ipa" {
-        Some(ipa)
+    let link = if choice == "ipa" {
+        Some(("", ipa.clone()))
     } else {
         choice.parse::<usize>().ok().and_then(|index| {
             sideloader_links(&ipa, install, can_open)
                 .into_iter()
                 .nth(index)
-                .map(|(_, url)| url)
         })
     };
 
-    if let Some(url) = url {
+    if let Some((name, url)) = link {
+        if name == LIVE_CONTAINER_NAME {
+            crate::app::host::request(crate::app::host::Request::WriteClipboard { value: &ipa });
+        }
+
         crate::app::phoenix_sheets::close(SIDELOADER_SHEET);
         open_url(&url);
     }

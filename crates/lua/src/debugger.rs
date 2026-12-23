@@ -20,6 +20,7 @@ const MAX_FRAMES: c_int = 64;
 const TFUNCTION: c_int = 6;
 const NAMED_CHUNK: u8 = b'=';
 const TEMPORARY: u8 = b'(';
+pub(crate) const HIDDEN: &str = "hidden";
 
 /// A `lua_Debug` record. Only [`Lua::frame`] and a debug hook hand one out, so `i_ci` always
 /// points at a live call frame when [`Lua::frame_info`] or [`Lua::get_local`] reads it.
@@ -84,8 +85,16 @@ impl DebugRecord {
         self.linedefined
     }
 
+    pub(crate) fn short_source(&self) -> String {
+        text_of(self.short_src.as_ptr())
+    }
+
     pub(crate) fn current_line(&self) -> c_int {
         self.currentline
+    }
+
+    pub(crate) fn last_line_defined(&self) -> c_int {
+        self.lastlinedefined
     }
 }
 
@@ -216,7 +225,7 @@ pub(crate) fn text_of(pointer: *const c_char) -> String {
         .into_owned()
 }
 
-fn chunk_of(record: &DebugRecord) -> Option<String> {
+pub(crate) fn chunk_of(record: &DebugRecord) -> Option<String> {
     if record.source.is_null() {
         return None;
     }
@@ -227,7 +236,7 @@ fn chunk_of(record: &DebugRecord) -> Option<String> {
     (*first == NAMED_CHUNK).then(|| String::from_utf8_lossy(rest).into_owned())
 }
 
-fn stack_depth(lua: &Lua) -> usize {
+pub(crate) fn stack_depth(lua: &Lua) -> usize {
     let mut depth = 0;
 
     while lua.frame(depth).is_some() {
@@ -319,7 +328,27 @@ fn recorder() -> MutexGuard<'static, Option<Recorder>> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+/// A value on one line, at most `longest` characters, with what `hides` says of a key left out.
+pub(crate) fn value_preview(
+    lua: &mut Lua,
+    index: c_int,
+    longest: usize,
+    hides: &dyn Fn(&str) -> bool,
+) -> String {
+    let text = if lua.is_table(index) {
+        fields_preview(lua, index, hides)
+    } else {
+        describe(lua, index).0
+    };
+
+    cut(&text, longest)
+}
+
 fn table_preview(lua: &mut Lua, index: c_int) -> String {
+    cut(&fields_preview(lua, index, &|_| false), MAX_TEXT)
+}
+
+fn fields_preview(lua: &mut Lua, index: c_int, hides: &dyn Fn(&str) -> bool) -> String {
     let table = lua.absolute(index);
     let mut parts = Vec::new();
     lua.push_nil();
@@ -334,13 +363,17 @@ fn table_preview(lua: &mut Lua, index: c_int) -> String {
         let value = describe(lua, -1).0;
         parts.push(match lua.kind(-2) {
             lua::TNUMBER => value,
-            lua::TSTRING => format!("{} = {value}", lua.text(-2).unwrap_or_default()),
+            lua::TSTRING => {
+                let key = lua.text(-2).unwrap_or_default();
+                let value = if hides(&key) { HIDDEN } else { &value };
+                format!("{key} = {value}")
+            }
             _ => format!("[{}] = {value}", describe(lua, -2).0),
         });
         lua.pop(1);
     }
 
-    shortened(&format!("{{ {} }}", parts.join(", ")))
+    format!("{{ {} }}", parts.join(", "))
 }
 
 fn recorded_locals(lua: &mut Lua, texts: &mut Interned<String>) -> Vec<[u32; 2]> {
@@ -667,11 +700,14 @@ fn push_holder(lua: &mut Lua, holders: &[Holder], index: usize) -> bool {
 }
 
 fn shortened(text: &str) -> String {
-    if text.chars().count() <= MAX_TEXT {
-        return text.to_owned();
-    }
+    cut(text, MAX_TEXT)
+}
 
-    format!("{}…", text.chars().take(MAX_TEXT).collect::<String>())
+fn cut(text: &str, longest: usize) -> String {
+    match text.char_indices().nth(longest) {
+        Some((end, _)) => format!("{}…", &text[..end]),
+        None => text.to_owned(),
+    }
 }
 
 fn describe(lua: &mut Lua, index: c_int) -> (String, &'static str) {

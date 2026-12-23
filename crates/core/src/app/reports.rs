@@ -193,13 +193,19 @@ pub fn plugin_reports() -> Value {
     list()
 }
 
-pub fn record_plugin_failure(identifier: &str, name: &str, error: &str) {
+pub fn record_plugin_failure(identifier: &str, name: &str, error: &str, trace: &str) {
     host::log(&format!(
         "plugin {} failed: {}",
         sanitize(identifier.as_bytes()),
         sanitize(error.as_bytes())
     ));
-    crate::diagnostics::reports::plugin_failure(identifier, name, error, &report_environment());
+    crate::diagnostics::reports::plugin_failure(
+        identifier,
+        name,
+        error,
+        trace,
+        &report_environment(),
+    );
     send_pending();
 }
 
@@ -494,11 +500,15 @@ fn android_facts(device: &Value) -> AndroidFacts {
     }
 }
 
-fn device_report(platform: Platform) -> Value {
-    let facts: Value = host::request(Request::EnvironmentFacts)
+fn environment_facts() -> Value {
+    host::request(Request::EnvironmentFacts)
         .into_text()
         .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or(Value::Null);
+        .unwrap_or(Value::Null)
+}
+
+fn device_report(platform: Platform) -> Value {
+    let facts = environment_facts();
     let mut environment = json!({});
 
     if !facts.is_object() {
@@ -537,7 +547,12 @@ pub fn install() -> Value {
         "android": current.platform == Platform::Android,
         "jailbreak": text(&device, "jailbreak"),
         "install": text(&device, "install"),
+        "liveContainer": text(&device, "source").starts_with("LiveContainer"),
     })
+}
+
+pub fn bundle_path() -> String {
+    text(&environment_facts(), "bundlePath")
 }
 
 fn note_runtime_engine(environment: &mut Value) {

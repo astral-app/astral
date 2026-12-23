@@ -111,6 +111,10 @@ impl Coroutine {
         }
     }
 
+    pub(crate) fn with_frames(&self, visit: &mut impl FnMut(&[Frame], &[Value])) {
+        visit(&self.state.frames, &self.state.stack);
+    }
+
     pub(crate) fn release(&mut self) {
         self.body = None;
         self.failure = None;
@@ -344,6 +348,29 @@ impl Vm {
     }
 }
 
+pub(crate) fn called_name(frames: &[Frame], called: usize) -> Option<(Str, &'static CStr)> {
+    if frames.get(called)?.reports_success() {
+        return None;
+    }
+
+    let caller = frames.get(called.checked_sub(1)?)?;
+    let proto = &caller.closure.proto;
+    let pc = caller.pc.checked_sub(1)?;
+    let instruction = *proto.code.get(pc)?;
+
+    if !matches!(opcode(instruction), OP_CALL | OP_TRYCALL) {
+        return None;
+    }
+
+    let described = describe_register(proto, pc, arg_a(instruction))?;
+    let (kind, name) = described.split_once(' ')?;
+    let kind = NAME_KINDS
+        .iter()
+        .find(|known| known.to_bytes() == kind.as_bytes())?;
+
+    Some((Str::from(name.trim_matches('\'').as_bytes()), *kind))
+}
+
 /// What a call after `try` leaves when it raised `error`.
 fn tried(error: Value) -> Vec<Value> {
     let error = if error.is_nil() {
@@ -371,10 +398,10 @@ struct FrameExtra {
     closing: Vec<usize>,
 }
 
-struct Frame {
-    closure: Rc<Closure>,
-    base: usize,
-    pc: usize,
+pub(crate) struct Frame {
+    pub(crate) closure: Rc<Closure>,
+    pub(crate) base: usize,
+    pub(crate) pc: usize,
     ret: usize,
     wanted: i32,
     extra: Option<Box<FrameExtra>>,
@@ -389,10 +416,20 @@ impl Frame {
         self.extra.as_ref().map_or(&[], |extra| &extra.closing)
     }
 
-    fn catches(&self) -> bool {
+    pub(crate) fn catches(&self) -> bool {
         self.extra
             .as_ref()
             .is_some_and(|extra| !matches!(extra.catch, Catch::None))
+    }
+
+    /// Whether `caller`'s own code called this function, and not a native function it called.
+    pub(crate) fn answers(&self, caller: &Frame) -> bool {
+        let called = caller
+            .pc
+            .checked_sub(1)
+            .and_then(|pc| caller.closure.proto.code.get(pc));
+
+        called.is_some_and(|instruction| caller.base + arg_a(*instruction) == self.ret)
     }
 
     fn reports_success(&self) -> bool {
@@ -528,7 +565,7 @@ pub struct Vm {
     table_meta: Option<TableRef>,
     pub output: Output,
     pub(crate) stack: Stack,
-    frames: Vec<Frame>,
+    pub(crate) frames: Vec<Frame>,
     pub(crate) open: Vec<Rc<RefCell<Upvalue>>>,
     open_top: usize,
     pub(crate) top: usize,
@@ -559,6 +596,7 @@ pub struct Vm {
     pub(crate) warnings: Option<Vec<u8>>,
     pub(crate) called_once: Vec<(CallSite, Value)>,
     pub(crate) shapes: crate::shape::Known,
+    pub(crate) raised: Option<crate::trace::Raised>,
 }
 
 #[derive(Clone)]
@@ -675,6 +713,7 @@ impl Vm {
             warnings: None,
             called_once: Vec::new(),
             shapes: crate::shape::Known::default(),
+            raised: None,
         }
     }
 
@@ -2131,7 +2170,14 @@ impl Vm {
             && let Some(frame) = self.frames.last()
             && let Some(line) = frame.closure.proto.line(pc).filter(|line| *line > 0)
         {
-            let place = (self.frames.len(), line);
+            let depth = self.frames.len();
+            let place = (depth, line);
+
+            if pc == 0 {
+                self.hook_line = None;
+            } else if self.hook_line.is_some_and(|(last, _)| last > depth) {
+                self.hook_line = frame.closure.proto.line(pc - 1).map(|line| (depth, line));
+            }
 
             if self.hook_line != Some(place) {
                 self.hook_line = Some(place);
@@ -2166,6 +2212,7 @@ impl Vm {
         self.string_meta = None;
         self.intrinsics.clear();
         self.called_once.clear();
+        self.raised = None;
         drop(std::mem::take(&mut *self.globals.borrow_mut()));
         self.collect_garbage();
     }
@@ -2192,27 +2239,7 @@ impl Vm {
 
     /// What the caller of the function at `level` calls it, and what kind of name that is.
     pub fn frame_name(&self, level: usize) -> Option<(Str, &'static CStr)> {
-        let called = self.frames.len().checked_sub(level + 1)?;
-
-        if self.frames.get(called)?.reports_success() {
-            return None;
-        }
-
-        let caller = self.frames.get(called.checked_sub(1)?)?;
-        let proto = &caller.closure.proto;
-        let pc = caller.pc.checked_sub(1)?;
-        let instruction = *proto.code.get(pc)?;
-
-        if !matches!(opcode(instruction), OP_CALL | OP_TRYCALL) {
-            return None;
-        }
-
-        let described = describe_register(proto, pc, arg_a(instruction))?;
-        let (kind, name) = described.split_once(' ')?;
-        let kind = NAME_KINDS
-            .iter()
-            .find(|known| known.to_bytes() == kind.as_bytes())?;
-        Some((Str::from(name.trim_matches('\'').as_bytes()), *kind))
+        called_name(&self.frames, self.frames.len().checked_sub(level + 1)?)
     }
 
     pub fn frame_function(&self, level: usize) -> Option<Value> {
@@ -2337,6 +2364,8 @@ impl Vm {
         let mut error = error;
 
         let Some(catcher) = catcher else {
+            self.keep_trace(&error);
+
             while self.frames.len() > stop {
                 let base = self.frames.last().map_or(0, |frame| frame.base);
 

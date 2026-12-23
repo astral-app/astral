@@ -49,9 +49,12 @@ Apps signed with a free Apple Account expire after 7 days, so AltStore renews th
 | Source | Use it for |
 | --- | --- |
 | [GitHub Releases](https://github.com/astral-app/astral/releases) | Every package, newest first |
-| `https://astral.llc/app-repo.json` | A source for Feather, SideStore or AltStore, so updates arrive there |
+| `https://astral.llc/app-repo-daily.json` | A source for Feather, SideStore or AltStore with at most one update a day |
+| `https://astral.llc/app-repo.json` | The same with every beta, often several a day |
 | `https://astral.llc/repo/` | An APT repo for Sileo, Zebra and other jailbroken package managers |
 | Obtainium | Tracks GitHub Releases for the Android app or module. Add it from the [install page](/install) |
+
+Both AltStore sources keep the last five versions, so you can go back when a beta misbehaves. `app-repo-daily-slim.json` and `app-repo-slim.json` offer the same versions as a smaller download without the classic app.
 
 The [install page](/install) adds each source to its app in one tap.
 

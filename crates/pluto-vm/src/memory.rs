@@ -1,11 +1,17 @@
 use std::cell::Cell;
 
+use crate::value::{Kind, Value};
 use crate::vm::{Error, Vm};
 
 /// Smaller blocks are left out of the running count, which a collection corrects.
 pub(crate) const COUNTED_BYTES: usize = 64;
 
 const APPROXIMATE_OBJECT_BYTES: usize = 64;
+const MEMORY_MESSAGE: &str = "not enough memory";
+
+pub(crate) fn is_memory_error(error: &Value) -> bool {
+    matches!(error.kind(), Kind::Str(text) if text.as_ref() == MEMORY_MESSAGE.as_bytes())
+}
 
 thread_local! {
     /// The bytes held by the VM that is running on this thread.
@@ -150,7 +156,7 @@ impl Vm {
         self.collect_under_pressure();
 
         if self.heap.account.cannot_hold(bytes) {
-            return Err(Error::message("not enough memory").unlocated());
+            return Err(Error::message(MEMORY_MESSAGE).unlocated());
         }
 
         Ok(())

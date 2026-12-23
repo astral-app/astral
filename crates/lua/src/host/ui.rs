@@ -257,7 +257,7 @@ fn add_timer(lua: &mut Lua, repeating: bool) -> Outcome {
         return Err("astral.time: at most 64 timers per plugin".into());
     }
 
-    let reference = lua.reference_at(2);
+    let callback = host::Callback::at(lua, plugin, 2);
     let identifier = host::NEXT_REQUEST.fetch_add(1, Ordering::Relaxed);
 
     let interval = if repeating {
@@ -269,7 +269,7 @@ fn add_timer(lua: &mut Lua, repeating: bool) -> Outcome {
     plugin.timers.insert(
         identifier,
         crate::host::Timer {
-            reference,
+            callback,
             interval,
             delay,
             idle_deadline: None,
@@ -309,14 +309,14 @@ pub fn idle(lua: &mut Lua) -> Outcome {
         return Err("astral.idle: at most 64 timers per plugin".into());
     }
 
-    let reference = lua.reference_at(1);
+    let callback = host::Callback::at(lua, plugin, 1);
     let identifier = host::NEXT_REQUEST.fetch_add(1, Ordering::Relaxed);
     let quiet = crate::host::timers::IDLE_QUIET_MS;
 
     plugin.timers.insert(
         identifier,
         crate::host::Timer {
-            reference,
+            callback,
             interval: 0,
             delay: quiet,
             idle_deadline: Some(
@@ -334,7 +334,7 @@ pub fn time_cancel(lua: &mut Lua) -> Outcome {
     let identifier = lua.check_integer(1)? as u64;
 
     if let Some(timer) = me(lua).timers.remove(&identifier) {
-        lua.release(timer.reference);
+        lua.release(timer.callback.reference);
     }
 
     Ok(0)
@@ -1016,26 +1016,26 @@ fn confirm_text(
 }
 
 fn start_request(
-    table: impl FnOnce(&mut Plugin) -> &mut std::collections::BTreeMap<u64, c_int>,
+    table: impl FnOnce(&mut Plugin) -> &mut std::collections::BTreeMap<u64, host::Callback>,
     plugin: &mut Plugin,
     lua: &mut Lua,
     index: c_int,
 ) -> u64 {
     let request = host::next_request();
-    let reference = lua.reference_at(index);
-    table(plugin).insert(request, reference);
+    let callback = host::Callback::at(lua, plugin, index);
+    table(plugin).insert(request, callback);
 
     request
 }
 
 fn abandon_request(
-    table: impl FnOnce(&mut Plugin) -> &mut std::collections::BTreeMap<u64, c_int>,
+    table: impl FnOnce(&mut Plugin) -> &mut std::collections::BTreeMap<u64, host::Callback>,
     plugin: &mut Plugin,
     lua: &mut Lua,
     request: u64,
 ) {
-    if let Some(reference) = table(plugin).remove(&request) {
-        lua.release(reference);
+    if let Some(callback) = table(plugin).remove(&request) {
+        lua.release(callback.reference);
     }
 }
 
@@ -2210,7 +2210,7 @@ pub fn pick_file(lua: &mut Lua) -> Outcome {
 fn cancel_request(
     lua: &mut Lua,
     permission: Capability,
-    table: impl FnOnce(&mut Plugin) -> &mut std::collections::BTreeMap<u64, c_int>,
+    table: impl FnOnce(&mut Plugin) -> &mut std::collections::BTreeMap<u64, host::Callback>,
     cancel: fn(u64) -> host::platform_call::Call<'static>,
 ) -> Outcome {
     lua.require_declared(permission)?;
@@ -2222,11 +2222,11 @@ fn cancel_request(
 
     let request = value as u64;
 
-    let Some(reference) = table(me(lua)).remove(&request) else {
+    let Some(callback) = table(me(lua)).remove(&request) else {
         return push_flag(lua, false);
     };
 
-    lua.release(reference);
+    lua.release(callback.reference);
 
     if host::permission_prompt::drop_held(request) {
         return push_flag(lua, true);
@@ -3376,18 +3376,22 @@ fn animate_color(lua: &mut Lua) -> Option<u32> {
     lua.text(-1).and_then(|text| plugin_hex(&text))
 }
 
+const SHORT_HEX: usize = 3;
+const RGB_HEX: usize = 6;
+const ARGB_HEX: usize = 8;
+
 pub fn plugin_hex(text: &str) -> Option<u32> {
     let digits = text.strip_prefix('#').unwrap_or(text);
     let value = u32::from_str_radix(digits, 16).ok()?;
 
     match digits.len() {
-        3 => Some(
+        SHORT_HEX => Some(
             [value >> 8, (value >> 4) & 0xF, value & 0xF]
                 .iter()
                 .fold(0xFF, |argb, digit| (argb << 8) | (digit * 0x11)),
         ),
-        6 => Some(0xFF00_0000 | value),
-        8 => Some(value),
+        RGB_HEX => Some(0xFF00_0000 | value),
+        ARGB_HEX => Some(value),
         _ => None,
     }
 }
@@ -4199,6 +4203,7 @@ pub fn require(lua: &mut Lua) -> Outcome {
     let chunk =
         std::ffi::CString::new(format!("={}/{module}", owner.identifier())).unwrap_or_default();
     let binary = owner.signed && !bytecode.is_empty();
+    crate::live_values::loads(&format!("{}/{module}", owner.identifier()), source);
     let defined;
 
     let code = if binary {

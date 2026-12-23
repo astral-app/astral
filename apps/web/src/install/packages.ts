@@ -36,8 +36,11 @@ export const installPlatforms: Platform[] = [
 				title: 'Sideloaded',
 				tag: 'No jailbreak',
 				file: 'Sideload IPA',
-				detail: 'Installs next to stock Discord.',
-				downloads: [{ kind: 'ipa', label: 'IPA' }],
+				detail: 'Installs next to stock Discord. Slim leaves out the classic app and is smaller.',
+				downloads: [
+					{ kind: 'ipa', label: 'IPA' },
+					{ kind: 'ipa-slim', label: 'Slim IPA' },
+				],
 				managers: { label: 'App Manager', apps: appManagers },
 			},
 			{
@@ -54,9 +57,24 @@ export const installPlatforms: Platform[] = [
 		],
 		sources: [
 			{
-				label: 'AltStore source',
-				value: links.altstore,
-				detail: 'Add it to AltStore, and updates arrive there.',
+				label: 'AltStore source, daily',
+				value: links.altstore.daily,
+				detail: 'At most one update a day, and the last five to go back to.',
+			},
+			{
+				label: 'AltStore source, daily and slim',
+				value: links.altstore.dailySlim,
+				detail: 'The same without the classic app.',
+			},
+			{
+				label: 'AltStore source, every beta',
+				value: links.altstore.every,
+				detail: 'Every release as it comes out, often several a day.',
+			},
+			{
+				label: 'AltStore source, every beta and slim',
+				value: links.altstore.everySlim,
+				detail: 'The same without the classic app.',
 			},
 			{
 				label: 'APT repo',

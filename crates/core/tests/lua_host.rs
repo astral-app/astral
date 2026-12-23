@@ -25,6 +25,7 @@ use astral_core::wire::insert::{
 
 use astral_core::wire::message_menu::AstralMenuEntry;
 use serde_json::{Value, json};
+
 use support::{
     developer_settings, eval, on, recorded, recorder, start_host, start_host_with_languages,
     stop_host, write,
@@ -640,17 +641,20 @@ fn received_shares(work: &Path) {
         "astral.storage.set('allowed', pcall(astral.events.on, 'share.receive', function() return true end))\n",
     );
     start_host(&root, developer_settings(&root), None);
+
     let file = |bytes: Option<Vec<u8>>| astral_core::app::shares::SharedFile {
         name: "note.txt".into(),
         kind: "text/plain".into(),
         size: bytes.as_ref().map_or(0, |bytes| bytes.len() as u64),
         bytes,
     };
+
     let share = |text: &str, files| astral_core::app::shares::Share {
         text: Some(text.into()),
         subject: None,
         files,
     };
+
     assert!(astral_core::app::shares::receive(&share(
         "claim",
         vec![file(Some(b"hi".to_vec()))]
@@ -669,11 +673,13 @@ fn received_shares(work: &Path) {
         eval("astral.share-test", "return astral.state.text"),
         "pass"
     );
+
     let empty = astral_core::app::shares::Share {
         text: None,
         subject: None,
         files: vec![],
     };
+
     assert!(!astral_core::app::shares::receive(&empty));
     assert_eq!(
         eval(
@@ -1395,6 +1401,7 @@ fn message_backgrounds_are_reused_until_refresh(work: &Path) {
         user_id: 100_000_000_000_000_001,
         channel_id: 200_000_000_000_000_007,
     };
+
     let calls = || eval("astral.background-reuse", "return astral.state.calls");
     let mut style = AstralMessageBackgroundStyle::default();
 
@@ -1676,6 +1683,7 @@ fn notebook_shapes(work: &Path) {
         "return true",
     );
     start_host(&root, developer_settings(&root), None);
+
     let shapes = |code: &str| -> serde_json::Value {
         let answer = lua_host::eval_shapes("astral.notebook-shapes-test", code);
         serde_json::from_str(&answer).unwrap_or_else(|_| panic!("{answer}"))
@@ -1756,6 +1764,7 @@ fn relabeled_timestamp(work: &Path) {
         "astral.ui.relabel(astral.Target.MessageTimestamp, fn(node)\n  return node.kind .. ' ' .. node.message_id .. ' ' .. node.text\nend)\n",
     );
     start_host(&root, developer_settings(&root), None);
+
     let label = |kind| {
         let context = AstralLabelContext {
             kind,
@@ -1763,6 +1772,7 @@ fn relabeled_timestamp(work: &Path) {
             channel_id: 0,
             target_id: 0,
         };
+
         let mut out = [0 as c_char; 128];
 
         let written = unsafe {
@@ -1902,6 +1912,7 @@ fn node_insert_long_press(work: &Path) {
     let held = c_text(&inserted[1].tap);
     assert!(both.contains(":open|menu:200000000000000014"), "{both}");
     assert!(held.contains(":|copy:200000000000000014"), "{held}");
+
     let pressed = || {
         eval(
             "astral.node-insert-long-press-test",
@@ -1938,9 +1949,11 @@ fn node_insert_input(work: &Path) {
         200_000_000_000_000_015,
         0,
     );
+
     let build = || {
         let mut inserted = vec![AstralInsertNode::empty(); INSERT_CAPACITY];
         let mut at_start = 0;
+
         let count = unsafe {
             nodes::astral_lua_insert_nodes(
                 &raw const target,
@@ -1949,9 +1962,11 @@ fn node_insert_input(work: &Path) {
                 &raw mut at_start,
             )
         };
+
         inserted.truncate(count as usize);
         inserted
     };
+
     let pressed = || {
         eval(
             "astral.node-insert-input-test",
@@ -2440,6 +2455,7 @@ fn misspelled_names_are_explained(work: &Path) {
         Value::Null
     });
     start_host(&root, developer_settings(&root), None);
+
     let failure = |code: &str| {
         eval(
             "astral.speller",
@@ -2623,6 +2639,7 @@ fn a_crash_turns_off_only_the_blamed_plugin(work: &Path) {
     assert!(!astral_core::lua::host::turn_off_after_crash(
         "astral.blamed"
     ));
+
     let enabled = |id: &str| {
         astral_core::lua::host::plugins_json()
             .as_array()
@@ -2632,6 +2649,7 @@ fn a_crash_turns_off_only_the_blamed_plugin(work: &Path) {
             .map(|plugin| plugin["enabled"].as_bool() == Some(true))
             .unwrap()
     };
+
     assert!(!enabled("astral.blamed"));
     assert!(enabled("astral.bystander"));
     stop_host();
@@ -2797,12 +2815,14 @@ fn sensitive_permissions_ask_on_first_use(work: &Path) {
         &manifest(id, &["network", "discord.messages.send", "ui.dialogs"]),
         "astral.state.answers = {}\nfn astral.state.go(path) return astral.net.request({ url = 'https://example.com/' .. path }, fn(r) table.insert(astral.state.answers, tostring(r.ok) .. ':' .. tostring(r.error)) end) end\nastral.messages.transform(fn(text) return text .. '!' end)\n",
     );
+
     let go = |path: &str| {
         eval(
             id,
             &format!("return tostring(astral.state.go('{path}') > 0)"),
         )
     };
+
     let answers = || eval(id, "return table.concat(astral.state.answers, ',')");
     let transform = || events::transform_outgoing_message("1", "create", "hi");
 
@@ -3166,6 +3186,7 @@ fn push_notifications_are_rewritten(work: &Path) {
         astral_core::app::rewrite_push("anyone", "a spoiler here", ""),
         PushRewrite::Drop
     ));
+
     match astral_core::app::rewrite_push("loud", "hello", "200000000000000007") {
         PushRewrite::Change { title, body } => {
             assert_eq!(title, "quiet");
@@ -3173,6 +3194,7 @@ fn push_notifications_are_rewritten(work: &Path) {
         }
         _ => panic!("the push was not rewritten"),
     }
+
     stop_host();
 }
 
@@ -3227,6 +3249,7 @@ fn account_switch(work: &Path) {
         "astral.state.switches = {}\nastral.events.on(astral.Event.AccountSwitch, function(event) astral.state.switches[#astral.state.switches + 1] = event.previous_user_id .. '>' .. event.user_id end)\n",
     );
     start_host(&root, developer_settings(&root), None);
+
     let ready = |user: &str| {
         format!(
             r#"{{"op":0,"t":"READY","s":1,"d":{{"user":{{"id":"{user}","username":"u{user}"}}}}}}"#
@@ -3454,10 +3477,12 @@ fn activate_on_gateway_event(work: &Path) {
     assert!(!running("astral.command-waker"));
     let listed = astral_core::lua::host::http::command_list();
     assert!(listed.as_array().into_iter().flatten().any(|command| command["name"] == "wake" && command["plugin"] == "astral.command-waker"));
+
     let context = astral_core::lua::host::http::CommandContext {
         channel_id: "100000000000000003".to_owned(),
         guild_id: None,
     };
+
     let reply = astral_core::lua::host::http::run_command("wake", &json!({}), &context);
     assert!(running("astral.command-waker"));
     assert!(
@@ -3527,6 +3552,7 @@ fn captures_reach_the_plugin_that_asked() {
         height,
         duration_ms,
     };
+
     let oversized = vec![0; MAX_BYTES + 1];
     astral_core::app::complete_capture(photo, Ok(captured(b"jpeg", "jpg", 640, 480, 0)));
     astral_core::app::complete_capture(photo, Err("late"));
@@ -3602,7 +3628,13 @@ fn shortcuts_open_the_search() {
     let listed: Value =
         serde_json::from_str(support::recorded(&published).last().expect("shortcuts"))
             .expect("json");
-    assert_eq!(listed[0]["url"], "discord://-/astral/intent/astral/search");
+    assert_eq!(
+        listed[0]["url"],
+        "discord://-/astral/intent/astral/safe-start"
+    );
+    assert_eq!(listed[0]["suggested"], false);
+    assert_eq!(listed[1]["url"], "discord://-/astral/intent/astral/search");
+    assert_eq!(listed[1]["suggested"], true);
     assert!(open_shortcut("astral/search"));
     assert!(!open_shortcut("astral.example/search"));
 
@@ -4667,9 +4699,11 @@ fn gateway_message_events_and_haptics(work: &Path) {
     reordered.swap(0, 1);
     astral_core::lua::host::arrange::set(astral_core::lua::host::arrange::MESSAGE_MENU, &reordered)
         .expect("reorder");
+
     let ids = |items: &[serde_json::Value]| -> Vec<serde_json::Value> {
         items.iter().map(|item| item["id"].clone()).collect()
     };
+
     assert_eq!(
         ids(&astral_core::lua::host::arrange::items(
             astral_core::lua::host::arrange::MESSAGE_MENU
@@ -5386,6 +5420,7 @@ fn note_view_batch(out: astral_core::wire::out::Out) {
         0
     );
     let mut length = 0;
+
     let rewritten = unsafe {
         astral_core::wire::children::wire_expand_child_edits(
             bytes.as_ptr(),
@@ -5625,6 +5660,142 @@ fn long_tasks_run_in_slices(work: &Path) {
     stop_host();
 }
 
+fn late_errors_name_the_line_that_started_them(work: &Path) {
+    let root = work.join("late-errors-host");
+    let plugins = [
+        (
+            "late-timer",
+            "local fn later()\n\terror('boom')\nend\nastral.time.after(1, later)\n",
+            "timer: astral.late-timer:2: boom (started at astral.late-timer:4)",
+        ),
+        (
+            "late-chain",
+            "astral.time.after(1, fn()\n\tastral.time.after(1, fn()\n\t\terror('boom')\n\tend)\nend)\n",
+            "timer: astral.late-chain:3: boom (started at astral.late-chain:2, from astral.late-chain:1)",
+        ),
+        (
+            "late-task",
+            "astral.async(fn()\n\tastral.task.yield()\n\terror('boom')\nend)\n",
+            "timer: astral.late-task:3: boom (started at astral.late-task:1)",
+        ),
+        (
+            "late-await",
+            "astral.async(fn()\n\tastral.await(fn(done) astral.time.after(1, done) end)\n\terror('boom')\nend)\nastral.time.after(60000, fn() end)\n",
+            "timer: astral.late-await:3: boom (started at astral.late-await:2, from astral.late-await:1)",
+        ),
+        (
+            "late-worker",
+            "astral.worker.run(fn() return 1 end, nil, fn()\n\terror('boom')\nend)\n",
+            "worker callback: astral.late-worker:2: boom (started at astral.late-worker:1)",
+        ),
+        ("at-once", "astral.async(fn()\n\terror('boom')\nend)\n", ""),
+    ];
+
+    for (folder, main, _) in &plugins {
+        plugin(
+            &root,
+            folder,
+            &manifest(&format!("astral.{folder}"), &[]),
+            main,
+        );
+    }
+
+    start_host(&root, developer_settings(&root), None);
+
+    for (folder, _, error) in &plugins {
+        let identifier = format!("astral.{folder}");
+        eventually("the plugin fails", || !plugin_error(&identifier).is_empty());
+        let found = plugin_error(&identifier);
+
+        if error.is_empty() {
+            assert!(!found.contains("started at"), "{found}");
+        } else {
+            assert_eq!(found, *error);
+        }
+    }
+
+    stop_host();
+}
+
+fn failure_reports_show_the_calls_but_no_values(work: &Path) {
+    let root = work.join("failure-report-host");
+    let plugins = [
+        (
+            "deep-report",
+            "local fn show(user)\n\treturn user.name.first\nend\nastral.time.after(1, fn()\n\tlocal word = 'hunter2'\n\tlocal shown = show({ id = 1 })\n\treturn shown, word\nend)\n",
+            "timer: astral.deep-report:2: attempt to index a nil value (field 'name') (started at astral.deep-report:4)",
+            vec![
+                "  astral.deep-report:2 in show (user table)",
+                "  astral.deep-report:6 in the function at line 4 (word string)",
+            ],
+        ),
+        (
+            "full-report",
+            "local seen = {}\nastral.time.after(1, fn()\n\tfor i = 1, 1e9 do\n\t\tseen['person' .. i] = { string.rep('x', 9000) .. i }\n\tend\nend)\n",
+            "timer: not enough memory (started at astral.full-report:2)",
+            vec![
+                "  astral.full-report:4 in the function at line 2 (i number)",
+                "largest tables:",
+                "  seen[*] holds ",
+            ],
+        ),
+        (
+            "busy-report",
+            "astral.time.after(1, fn()\n\tlocal total = 0\n\twhile true do\n\t\ttotal += 1\n\tend\nend)\n",
+            "",
+            vec![
+                " in the function at line 1 (total number)",
+                "hottest line: astral.busy-report:",
+            ],
+        ),
+    ];
+
+    for (folder, main, _, _) in &plugins {
+        plugin(
+            &root,
+            folder,
+            &manifest(&format!("astral.{folder}"), &[]),
+            main,
+        );
+    }
+
+    let reports = recorder::<Value>();
+    let record = reports.clone();
+    on("recordFailure", move |arguments| {
+        push(&record, arguments.clone());
+        Value::Null
+    });
+    start_host(&root, developer_settings(&root), None);
+
+    for (folder, _, error, shown) in &plugins {
+        let identifier = format!("astral.{folder}");
+        let find = || {
+            recorded(&reports)
+                .into_iter()
+                .find(|report| report[0] == identifier.as_str())
+        };
+        eventually("the failure is reported", || find().is_some());
+        let report = find().expect("report");
+        let trace = report[3].as_str().unwrap_or_default();
+        assert!(
+            error.is_empty() || report[2] == *error,
+            "{}",
+            report[2].as_str().unwrap_or_default()
+        );
+
+        for part in shown {
+            assert!(trace.contains(part), "no {part:?} in:\n{trace}");
+        }
+
+        assert!(
+            !trace.contains("hunter2") && !trace.contains("person"),
+            "{trace}"
+        );
+    }
+
+    stop_host();
+}
+
 fn worker_jobs(work: &Path) {
     let root = work.join("worker-host");
     plugin(
@@ -5644,6 +5815,7 @@ fn worker_jobs(work: &Path) {
         )
         .contains("outer local 'captured'")
     );
+
     let runaway = {
         let mut found = String::new();
 
@@ -5657,6 +5829,7 @@ fn worker_jobs(work: &Path) {
 
         found
     };
+
     assert!(runaway.contains("instruction budget"), "{runaway}");
     stop_host();
 }
@@ -6040,6 +6213,8 @@ fn lua_host_scenarios() {
     declutter_server_themes_instruction_budget(&work);
     plugin_api_compatibility(&work);
     long_tasks_run_in_slices(&work);
+    late_errors_name_the_line_that_started_them(&work);
+    failure_reports_show_the_calls_but_no_values(&work);
     message_background(&work);
     message_backgrounds_are_reused_until_refresh(&work);
     node_patch(&work);

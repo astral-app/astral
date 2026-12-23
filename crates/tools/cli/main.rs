@@ -130,7 +130,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ),
     (
         "feed",
-        "feed app-source --source <app-repo.json> [--template <app-repo.toml>] --ipa <astral.ipa> --url <download URL> [--date <ISO date>] [--description <text>]",
+        "feed app-sources --template <app-repo.toml> --site <directory> [--ipa <astral.ipa> --slim <astral-slim.ipa> --url <release download folder> [--date <ISO date>] [--description <text>]]",
         feed::run,
     ),
     ("format", "format", lint::format),

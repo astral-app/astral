@@ -8,19 +8,23 @@ use super::{
     plugin_enabled, plugin_icon, plugins, query, row, search_toolbar, section, setting_entries,
     string,
 };
-use crate::lua::host::intents;
+
+use crate::app::recovery::Reason;
+use crate::lua::host::intents::{self, BuiltIn};
 use crate::lua::host::keys::{self, KeyCommand};
 use crate::settings::model::{Page, Row};
 use crate::support::translations::tr;
 
 pub const ROUTE: &str = "search";
 pub const SHORTCUT: &str = "astral/search";
+pub const SAFE_START: &str = "astral/safe-start";
 const LINK: &str = "astral://settings/search";
 const KEY_COMMAND: u64 = u64::MAX;
 const SEARCH: &str = "everywhere";
 const OPEN: &str = "open:";
 const SHOWN_PER_SECTION: usize = 8;
 const DECLARED_ROUTES: [&str; 2] = ["general", "updates"];
+
 const PACKS: [(&str, &str, &str); 5] = [
     ("themes", "ASTRAL_THEMES", "PaintPaletteIcon"),
     ("icon_packs", "ASTRAL_ICON_PACKS", "ImageIcon"),
@@ -242,6 +246,7 @@ fn ranked(query: &str, all: &[Candidate]) -> Vec<usize> {
 #[optimize(size)]
 pub fn model() -> Page {
     let query = query(SEARCH);
+
     let all = if query.trim().is_empty() {
         page_candidates()
             .into_iter()
@@ -250,6 +255,7 @@ pub fn model() -> Page {
     } else {
         candidates()
     };
+
     let order = ranked(&query, &all);
     let sections = Group::ALL
         .iter()
@@ -286,18 +292,34 @@ fn open() {
 
 #[optimize(size)]
 pub fn open_shortcut(key: &str) -> bool {
-    if key != SHORTCUT {
-        return false;
+    match key {
+        SHORTCUT => open(),
+        SAFE_START => crate::app::recovery::request_safe_start(Reason::Shortcut),
+        _ => return false,
     }
 
-    open();
     true
 }
 
 #[optimize(size)]
 pub fn publish_shortcuts() {
     let title = tr("ASTRAL_SEARCH_EVERYWHERE");
-    intents::publish_built_in(SHORTCUT, "astral", title, "magnifyingglass");
+    intents::publish_built_in(&[
+        BuiltIn {
+            key: SAFE_START,
+            title: tr("ASTRAL_START_WITHOUT_PLUGINS"),
+            subtitle: "astral",
+            icon: "pause.circle",
+            suggested: false,
+        },
+        BuiltIn {
+            key: SHORTCUT,
+            title,
+            subtitle: "astral",
+            icon: "magnifyingglass",
+            suggested: true,
+        },
+    ]);
     keys::set_built_in(
         KeyCommand {
             id: KEY_COMMAND,

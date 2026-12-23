@@ -1,7 +1,7 @@
 // The newest astral release on GitHub and its files, keyed by what each file installs.
 // The build reads it once for the static page; the page reads it again in the browser to catch a newer one.
 
-export type FileKind = 'ipa' | 'deb' | 'deb-roothide' | 'apks' | 'module';
+export type FileKind = 'ipa' | 'ipa-slim' | 'deb' | 'deb-roothide' | 'apks' | 'module';
 export type ReleaseFile = { url: string; size: number };
 export type Release = {
 	version: string;
@@ -17,7 +17,8 @@ const endpoint = 'https://api.github.com/repos/astral-app/astral/releases?per_pa
 
 // File names carry the version (`astral-0.12.0.ipa`), so match on the shape instead.
 const patterns: [FileKind, RegExp][] = [
-	['ipa', /\.ipa$/],
+	['ipa', /^astral-[\d.]+\.ipa$/],
+	['ipa-slim', /^astral-[\d.]+-slim\.ipa$/],
 	['deb-roothide', /-roothide\.deb$/],
 	['deb', /^astral-[\d.]+\.deb$/],
 	['apks', /^astral\.apks$/],

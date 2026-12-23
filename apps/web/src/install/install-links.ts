@@ -15,12 +15,16 @@ type ObtainiumApp = { id: string; name: string; file: RegExp };
 
 // The URL schemes match AltDirect's, the same ones Unbound's install page uses.
 export const appManagers: SourceApp[] = [
-	{ name: 'Feather', icon: featherIcon, href: `feather://source/${links.altstore}` },
-	{ name: 'SideStore', icon: sidestoreIcon, href: `sidestore://source?url=${links.altstore}` },
+	{ name: 'Feather', icon: featherIcon, href: `feather://source/${links.altstore.daily}` },
+	{
+		name: 'SideStore',
+		icon: sidestoreIcon,
+		href: `sidestore://source?url=${links.altstore.daily}`,
+	},
 	{
 		name: 'AltStore',
 		icon: altstoreIcon,
-		href: `altstore-classic://source?url=${links.altstore}`,
+		href: `altstore-classic://source?url=${links.altstore.daily}`,
 	},
 ];
 

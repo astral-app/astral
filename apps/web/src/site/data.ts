@@ -13,7 +13,12 @@ export const links = {
 	releases: 'https://github.com/astral-app/astral/releases',
 	discord: 'https://discord.astral.llc',
 	studio: '/studio',
-	altstore: 'https://astral.llc/app-repo.json',
+	altstore: {
+		daily: 'https://astral.llc/app-repo-daily.json',
+		dailySlim: 'https://astral.llc/app-repo-daily-slim.json',
+		every: 'https://astral.llc/app-repo.json',
+		everySlim: 'https://astral.llc/app-repo-slim.json',
+	},
 	apt: 'https://astral.llc/repo/',
 	license: 'https://github.com/astral-app/astral/blob/main/LICENSE',
 };

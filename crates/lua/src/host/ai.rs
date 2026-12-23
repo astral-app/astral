@@ -232,12 +232,12 @@ pub fn call_tool(request: u64, name: &str, arguments: &Value) -> String {
     let Some(callback) = tool_callback(request, name) else {
         return format!("error: no tool named {name}");
     };
-    let Some((plugin, reference)) =
-        super::take_callback(|plugin| plugin.network_requests.get(&callback).copied())
+    let Some((plugin, callback)) =
+        super::take_callback(|plugin| plugin.network_requests.get(&callback).cloned())
     else {
         return "error: the plugin that owns this tool stopped".into();
     };
-    let Some(mut lua) = super::running_callback(plugin, reference, false) else {
+    let Some(mut lua) = super::running_callback(plugin, callback.reference, false) else {
         return "error: the plugin that owns this tool stopped".into();
     };
 
@@ -246,7 +246,7 @@ pub fn call_tool(request: u64, name: &str, arguments: &Value) -> String {
         return "error: the arguments could not be read".into();
     }
 
-    if !super::call_or_stop(plugin, 1, 1, "ai tool") {
+    if !callback.call_or_stop(plugin, 1, 1, "ai tool") {
         return format!("error: the {name} tool failed");
     }
 
@@ -272,11 +272,11 @@ pub fn forget_tools(request: u64) {
     let _held = super::lock();
 
     for (_, callback) in tools {
-        if let Some((plugin, reference)) =
+        if let Some((plugin, callback)) =
             super::take_callback(|plugin| plugin.network_requests.remove(&callback))
             && let Some(mut lua) = unsafe { &*plugin }.lua()
         {
-            lua.release(reference);
+            lua.release(callback.reference);
         }
     }
 }
