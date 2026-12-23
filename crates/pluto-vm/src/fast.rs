@@ -85,6 +85,7 @@ macro_rules! next {
 
 const CALL_COST: i64 = 8;
 const QUICK_CALL_COST: i64 = 1;
+const ITERATION_COST: i64 = 1;
 
 macro_rules! jump {
     ($vm:expr, $ctx:expr, $regs:expr, $code:expr, $consts:expr, $pc:expr, $target:expr) => {{
@@ -1825,7 +1826,7 @@ extern "rust-preserve-none" fn op_tforcall_lua(
     let Pins {
         regs, code, consts, ..
     } = ctx.enter(vm, target, base);
-    if spent(vm, CALL_COST) {
+    if spent(vm, QUICK_CALL_COST) {
         return 0;
     }
     next!(vm, ctx, regs, code, consts, 0)
@@ -1845,7 +1846,10 @@ extern "rust-preserve-none" fn op_tforloop(
     } else {
         pc + 1 - arg_bx(instruction)
     };
-    jump!(vm, ctx, regs, code, consts, pc, target)
+    if spent(vm, ITERATION_COST) {
+        return target;
+    }
+    next!(vm, ctx, regs, code, consts, target)
 }
 
 extern "rust-preserve-none" fn op_len(
