@@ -67,12 +67,8 @@ fn load(weight: u16, italic: bool) -> Option<Rc<Face>> {
     let (_, _, file) = FACES
         .iter()
         .find(|(face_weight, face_italic, _)| *face_weight == weight && *face_italic == italic)?;
-    let bytes = wuff::decompress_woff2(file).ok()?;
-    let data = bytes.clone();
-    let font = Font::new(bytes, 0)?;
-    let units = f64::from(font.units_per_em());
 
-    Some(Rc::new(Face { font, units, data }))
+    Face::new(wuff::decompress_woff2(file).ok()?).map(Rc::new)
 }
 
 pub(crate) fn face(weight: f64, italic: bool) -> Option<Rc<Face>> {
@@ -88,6 +84,13 @@ pub(crate) fn face(weight: f64, italic: bool) -> Option<Rc<Face>> {
 }
 
 impl Face {
+    pub(crate) fn new(data: Vec<u8>) -> Option<Self> {
+        let font = Font::new(data.clone(), 0)?;
+        let units = f64::from(font.units_per_em());
+
+        Some(Self { font, units, data })
+    }
+
     pub(crate) fn covers(&self, character: char) -> bool {
         self.font
             .charmap()

@@ -9,7 +9,7 @@ pub mod renderer;
 pub mod scene;
 
 #[cfg(feature = "readback")]
-pub use canvas::Canvas;
+pub use canvas::{Canvas, Sheet, Sheets};
 
 pub const COMMON: &str = include_str!("../shaders/common.wgsl");
 pub const SHAPES: &str = include_str!("../shaders/shapes.wgsl");

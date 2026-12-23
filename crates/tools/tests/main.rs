@@ -88,6 +88,7 @@ mod sigstore_sign;
 mod studio;
 mod studio_frames;
 mod studio_lessons;
+mod studio_screenshot;
 mod support;
 mod symbols;
 mod toolchain;

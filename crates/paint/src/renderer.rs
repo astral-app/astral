@@ -403,14 +403,14 @@ impl Renderer {
             .write_buffer(&prepared.layers, 0, bytemuck::cast_slice(&floats));
     }
 
-    pub fn draw<'a>(
+    pub fn draw<'a, 'group>(
         &self,
         encoder: &mut wgpu::CommandEncoder,
         target: Target<'_>,
         prepared: &'a Prepared,
         layers: &[Layer],
         screen: Screen,
-        group_of: &dyn Fn(&Ink) -> Option<&'a wgpu::BindGroup>,
+        group_of: &dyn Fn(&Ink) -> Option<&'group wgpu::BindGroup>,
     ) -> Vec<&'a str> {
         self.write_layers(prepared, layers, screen);
 

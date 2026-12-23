@@ -405,12 +405,13 @@ fn evaluate(
 }
 
 fn screenshot(device: Device, output: &Path, name: &str) -> Result<(), String> {
-    if device == Device::Studio {
-        return Ok(());
-    }
-
     std::fs::create_dir_all(output).map_err(|error| format!("{}: {error}", output.display()))?;
-    let file = output.join(format!("{name}.jpg"));
+    let extension = if device == Device::Studio {
+        "png"
+    } else {
+        "jpg"
+    };
+    let file = output.join(format!("{name}.{extension}"));
     astral(
         device,
         &[device.command(), "screenshot", &file.to_string_lossy()],
@@ -454,11 +455,7 @@ pub fn run_step(device: Device, step: &Step, output: &Path) -> Result<String, St
 
     if let Some(name) = &step.screenshot {
         screenshot(device, output, name)?;
-        return Ok(if device == Device::Studio {
-            format!("no screenshot {name}: the studio cannot take one yet")
-        } else {
-            format!("screenshot {name}")
-        });
+        return Ok(format!("screenshot {name}"));
     }
 
     if let Some(pause) = step.pause {

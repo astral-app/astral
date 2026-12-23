@@ -731,6 +731,20 @@ fn paint(argb: u32, opacity: f32) -> Paint<'static> {
     paint
 }
 
+pub fn rounded_path(
+    [left, top, width, height]: astral_layout::Frame,
+    radius: f32,
+) -> Option<resvg::tiny_skia::Path> {
+    let frame = Frame {
+        left,
+        top,
+        width,
+        height,
+    };
+
+    rounded(&frame, radius)
+}
+
 fn rounded(frame: &Frame, radius: f32) -> Option<resvg::tiny_skia::Path> {
     let radius = radius
         .min(frame.width / 2.0)
