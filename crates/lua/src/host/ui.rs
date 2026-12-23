@@ -3370,6 +3370,102 @@ pub fn animate(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
+const DEFAULT_MOMENTUM: f32 = 0.2;
+const MAX_SNAP_POINTS: usize = 32;
+
+fn point(lua: &mut Lua, index: c_int) -> Option<[f32; 2]> {
+    let mut field =
+        |name: &CStr| crate::host::api::table_number(lua, index, name).map(|value| value as f32);
+    let point = [field(c"x")?, field(c"y")?];
+
+    point.iter().all(|value| value.is_finite()).then_some(point)
+}
+
+fn snap_points(lua: &mut Lua, options: c_int) -> Result<Vec<[f32; 2]>, String> {
+    lua.get_field(options, "points");
+    let count = if lua.is_table(-1) {
+        usize::try_from(lua.raw_len(-1)).unwrap_or(usize::MAX)
+    } else {
+        0
+    };
+    let mut points = Vec::new();
+
+    if (1..=MAX_SNAP_POINTS).contains(&count) {
+        for index in 1..=count {
+            lua.raw_get_index(-1, index as i64);
+            let top = lua.top();
+            points.extend(point(lua, top));
+            lua.pop(1);
+        }
+    }
+
+    lua.pop(1);
+
+    if points.is_empty() || points.len() != count {
+        return Err(format!(
+            "astral.ui.drag: points needs 1 to {MAX_SNAP_POINTS} tables of x and y"
+        ));
+    }
+
+    Ok(points)
+}
+
+fn drag_bounds(points: &[[f32; 2]]) -> [f32; 4] {
+    let edge = |axis: usize, pick: fn(f32, f32) -> f32| {
+        points
+            .iter()
+            .map(|point| point[axis])
+            .fold(points[0][axis], pick)
+    };
+
+    [
+        edge(0, f32::min),
+        edge(1, f32::min),
+        edge(0, f32::max),
+        edge(1, f32::max),
+    ]
+}
+
+pub fn drag(lua: &mut Lua) -> Outcome {
+    lua.require_permission(Capability::UiPatch)?;
+    let node = node_argument(lua, 1)?;
+
+    if lua.is_none_or_nil(2) {
+        crate::wire::springs::stop_drag(node);
+        host::platform(crate::host::platform_call::Call::WakeTweens);
+        lua.push_bool(true);
+        return Ok(1);
+    }
+
+    lua.check_type(2, lua::TTABLE)?;
+    let points = snap_points(lua, 2)?;
+    let momentum = crate::host::api::table_number(lua, 2, c"momentum")
+        .filter(|value| value.is_finite())
+        .map_or(DEFAULT_MOMENTUM, |value| value.clamp(0.0, 1.0) as f32);
+    lua.get_field(2, "spring");
+    let spring_index = lua.top();
+    let spring = animate_spring(lua, spring_index);
+    lua.pop(1);
+
+    let drag = crate::wire::springs::Drag {
+        bounds: drag_bounds(&points),
+        points,
+        momentum,
+        spring,
+    };
+
+    if let Err(refusal) = crate::wire::springs::drag(node, &drag) {
+        lua.push_bool(false);
+        lua.push_str(refusal.message());
+        return Ok(2);
+    }
+
+    host::platform(crate::host::platform_call::Call::WakeTweens);
+    lua.push_bool(true);
+
+    Ok(1)
+}
+
 fn node_argument(lua: &mut Lua, index: c_int) -> Result<i32, String> {
     let id = if lua.is_table(index) {
         lua.get_field(index, "id");

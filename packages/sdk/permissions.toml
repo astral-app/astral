@@ -141,6 +141,7 @@
 "astral.toasts.warning" = "ui.toasts"
 "astral.ui.alert" = "ui.dialogs"
 "astral.ui.animate" = "ui.patch"
+"astral.ui.drag" = "ui.patch"
 "astral.ui.arrange" = "internal"
 "astral.ui.arrangement" = "internal"
 "astral.ui.can_send_staged" = "ui.composer"

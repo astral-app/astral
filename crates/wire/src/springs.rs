@@ -21,6 +21,9 @@ const SPRING_MODE: u32 = 2;
 const REST_THRESHOLD: f32 = 0.01;
 const SPRING_TRAILER: f32 = 2.0;
 const MAX_ANIMATED: usize = 256;
+const DRAG_SNAP: &str = "libdiscord_worklets::builtin::drag_snap";
+const DRAG_CALLBACKS: [u32; 3] = [0; 3];
+const DRAG_AXES: &[u8] = b"xy";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Channel {
@@ -155,6 +158,49 @@ impl Binding {
     }
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Drag {
+    pub points: Vec<[f32; 2]>,
+    pub bounds: [f32; 4],
+    pub momentum: f32,
+    pub spring: Spring,
+}
+
+pub fn worklet_hash(name: &str) -> u32 {
+    const BASIS: u32 = 0x811c_9dc5;
+    const PRIME: u32 = 0x0100_0193;
+
+    name.bytes().fold(BASIS, |hash, byte| {
+        (hash ^ u32::from(byte)).wrapping_mul(PRIME)
+    })
+}
+
+impl Drag {
+    pub fn program(&self, slots: [i32; 2]) -> Vec<u32> {
+        let mut words = vec![worklet_hash(DRAG_SNAP)];
+        words.extend(slots.map(|slot| slot as u32));
+        words.push(self.points.len() as u32);
+        words.extend(
+            self.points
+                .as_flattened()
+                .iter()
+                .map(|value| value.to_bits()),
+        );
+        words.extend(self.bounds.map(f32::to_bits));
+        words.extend([
+            self.spring.mass.to_bits(),
+            self.spring.stiffness.to_bits(),
+            self.spring.damping.to_bits(),
+            0,
+            REST_THRESHOLD.to_bits(),
+            SPRING_TRAILER.to_bits(),
+            self.momentum.to_bits(),
+        ]);
+        words.extend(DRAG_CALLBACKS);
+        words
+    }
+}
+
 struct Bound {
     channels: Vec<Binding>,
 }
@@ -167,6 +213,7 @@ struct State {
     free: Vec<i32>,
     next: Option<i32>,
     programs: Vec<(i32, Vec<u32>)>,
+    drags: Vec<(i32, Option<Vec<u32>>)>,
     commands: Vec<u32>,
 }
 
@@ -343,8 +390,28 @@ impl State {
         Ok(())
     }
 
+    fn drag(&mut self, node: i32, drag: &Drag) -> Result<(), Refusal> {
+        let start = drag.points.first().copied().unwrap_or_default();
+        let targets = [
+            (Channel::TranslateX, Level::Number(start[0])),
+            (Channel::TranslateY, Level::Number(start[1])),
+        ];
+        self.animate(node, &targets, &targets, drag.spring)?;
+
+        let slot = |channel: Channel| {
+            self.bound
+                .get(&node)
+                .and_then(|bound| bound.channels.iter().find(|known| known.channel == channel))
+                .and_then(|binding| binding.slots.first().copied())
+                .ok_or(Refusal::NoSlots)
+        };
+        let program = drag.program([slot(Channel::TranslateX)?, slot(Channel::TranslateY)?]);
+        self.drags.push((node, Some(program)));
+        Ok(())
+    }
+
     fn pending(&self) -> bool {
-        !self.programs.is_empty() || !self.commands.is_empty()
+        !self.programs.is_empty() || !self.drags.is_empty() || !self.commands.is_empty()
     }
 }
 
@@ -370,6 +437,14 @@ pub fn animate_from(
     spring: Spring,
 ) -> Result<(), Refusal> {
     with_state(|state| state.animate(node, &levels(from), &levels(targets), spring))
+}
+
+pub fn drag(node: i32, drag: &Drag) -> Result<(), Refusal> {
+    with_state(|state| state.drag(node, drag))
+}
+
+pub fn stop_drag(node: i32) {
+    with_state(|state| state.drags.push((node, None)));
 }
 
 pub fn pending() -> bool {
@@ -445,14 +520,15 @@ pub unsafe fn wire_observe_springs(
 }
 
 pub fn take_batch(worklet: u16) -> Option<Out> {
-    let (programs, commands) = with_state(|state| {
+    let (programs, drags, commands) = with_state(|state| {
         (
             std::mem::take(&mut state.programs),
+            std::mem::take(&mut state.drags),
             std::mem::take(&mut state.commands),
         )
     });
 
-    if programs.is_empty() && commands.is_empty() {
+    if programs.is_empty() && drags.is_empty() && commands.is_empty() {
         return None;
     }
 
@@ -461,6 +537,22 @@ pub fn take_batch(worklet: u16) -> Option<Out> {
     for (node, words) in programs {
         out.update(node, 1);
         out.prop_words(worklet, &words);
+    }
+
+    if let Some(gesture) = properties::property_named("panWorklet")
+        && let Some(axes) = properties::property_named("panWorkletAxis")
+    {
+        for (node, program) in drags {
+            out.update(node, 2);
+
+            if let Some(words) = program {
+                out.prop_words(gesture, &words);
+                out.prop_string(axes, DRAG_AXES);
+            } else {
+                out.prop_unset(gesture);
+                out.prop_unset(axes);
+            }
+        }
     }
 
     if !commands.is_empty() {

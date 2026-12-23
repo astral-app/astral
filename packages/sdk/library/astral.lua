@@ -1499,6 +1499,22 @@ function astral.ui.motion(kind, enabled) end
 ---@return boolean animated
 ---@return string? reason
 function astral.ui.animate(node, properties, spring, from) end
+
+---@class astral.SnapPoint
+---@field x number
+---@field y number
+
+---@class astral.DragOptions
+---@field points astral.SnapPoint[] 1 to 32 offsets from where Discord draws the node; it starts at the first
+---@field momentum? number how far a flick carries, 0 to 1; default 0.2
+---@field spring? {mass?: number, stiffness?: number, damping?: number}
+
+---Lets a finger drag a node and springs it to the nearest of `points` on release, on Phoenix's own animation thread. The drag stays inside the box around the points. Pass nil to stop. Returns false and the reason when Phoenix runs its own animation on that node or has sent no animated view yet. Needs `ui.patch`; experimental, API 0.16.0.
+---@param node astral.Node|integer
+---@param options? astral.DragOptions
+---@return boolean dragging
+---@return string? reason
+function astral.ui.drag(node, options) end
 ---Animates each node matching `selector` in as Discord draws it: from `from` (default `{ opacity = 0, scale = 0.92 }`) to rest on Phoenix's animation thread, once per node, such as a fade or scale-fade for arriving messages. Needs `ui.patch`; API 0.7.0.
 ---@param selector string|astral.PatchSelector
 ---@param options? { from?: {opacity?: number, scale?: number, rotation?: number, translate_x?: number, translate_y?: number}, spring?: {mass?: number, stiffness?: number, damping?: number} }
