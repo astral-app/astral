@@ -138,7 +138,6 @@ fn unpadded(value: &str) -> String {
 
 const CHANNEL_KEYS: &str =
     "SELECT '00000000000000000000:' || ?1 UNION ALL SELECT k || ':' || ?1 FROM guilds";
-const MESSAGE_KEYS: &str = "SELECT substr(k, 22) || ':' || ?1 FROM channels";
 
 fn channel_by_key(columns: &str) -> String {
     format!("SELECT {columns} FROM channels WHERE k IN ({CHANNEL_KEYS}) LIMIT 1")
@@ -759,13 +758,7 @@ impl State {
         })
     }
 
-    fn owner_of(
-        &mut self,
-        cache_key: String,
-        keyed: &str,
-        scanned: &str,
-        id: &str,
-    ) -> Option<String> {
+    fn owner_of(&mut self, cache_key: String, queries: &[&str], id: &str) -> Option<String> {
         if !snowflake(id) {
             return None;
         }
@@ -774,8 +767,9 @@ impl State {
             return hit;
         }
 
-        let owner = self
-            .keyed_then_scanned(keyed, scanned, &key(id))
+        let owner = queries
+            .iter()
+            .find_map(|sql| self.column(sql, &[key(id).as_bytes()]))
             .map(|row| unpadded(first_part(&String::from_utf8_lossy(&row))))
             .filter(|owner| snowflake(owner));
 
@@ -785,8 +779,7 @@ impl State {
     fn channel_guild(&mut self, channel_id: &str) -> Option<String> {
         self.owner_of(
             format!("channel:{channel_id}"),
-            &channel_by_key("k"),
-            &channel_by_scan("k"),
+            &[&channel_by_key("k"), &channel_by_scan("k")],
             channel_id,
         )
     }
@@ -812,8 +805,7 @@ impl State {
     fn message_channel(&mut self, message_id: &str) -> Option<String> {
         self.owner_of(
             format!("message:{message_id}"),
-            &format!("SELECT k FROM messages WHERE k IN ({MESSAGE_KEYS}) LIMIT 1"),
-            "SELECT k FROM messages WHERE k LIKE '%:' || ?1 LIMIT 1",
+            &["SELECT k FROM messages WHERE k LIKE '%:' || ?1 LIMIT 1"],
             message_id,
         )
     }
