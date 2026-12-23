@@ -23,6 +23,7 @@ features = ["default-hasher"]
 libc = "0.2"
 
 [dev-dependencies]
+mimalloc = { version = "0.1", default-features = false }
 toml = "1.2"
 
 [lints.clippy]

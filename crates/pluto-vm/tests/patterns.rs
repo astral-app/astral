@@ -1,4 +1,4 @@
-use astral_pluto_vm::Vm;
+use astral_pluto_vm::{Vm, display};
 
 const SEARCH: &str = r#"
 local pieces = { "a", "b", "%a", "%A", "%s", "%d", "%w", "%W", "%p", ".", "[ab]", "[^ab]", "[a-c%d]", "%%", "%.", "()", "$", "%f[%w]", "%b()", "-" }
@@ -64,7 +64,7 @@ return true
 fn skipping_ahead_finds_the_same_matches() {
     let results = Vm::new()
         .run(SEARCH.as_bytes(), "search")
-        .unwrap_or_else(|error| panic!("{}", String::from_utf8_lossy(&error.value().as_bytes().unwrap_or_default())));
+        .unwrap_or_else(|error| panic!("{}", display(&error.value())));
     assert!(results[0].int().is_some_and(|checked| checked > 10_000));
 }
 
@@ -72,5 +72,5 @@ fn skipping_ahead_finds_the_same_matches() {
 fn replacing_keeps_the_text_between_matches() {
     Vm::new()
         .run(REPLACE.as_bytes(), "replace")
-        .unwrap_or_else(|error| panic!("{}", String::from_utf8_lossy(&error.value().as_bytes().unwrap_or_default())));
+        .unwrap_or_else(|error| panic!("{}", display(&error.value())));
 }

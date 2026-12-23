@@ -521,6 +521,7 @@ pub struct Vm {
     pub(crate) index_key: (Value, u64),
     newindex_key: (Value, u64),
     len_key: (Value, u64),
+    method_key: (Value, u64),
     interner: crate::load::Interner,
     recycled: Vec<Vec<Value>>,
     pub string_meta: Option<TableRef>,
@@ -619,9 +620,10 @@ impl Vm {
         let index_key = hashed_key(Event::Index.name());
         let newindex_key = hashed_key(Event::NewIndex.name());
         let len_key = hashed_key(Event::Len.name());
+        let method_key = hashed_key("__mindex");
         let mut interner = crate::load::Interner::default();
 
-        for (key, _) in [&index_key, &newindex_key, &len_key] {
+        for (key, _) in [&index_key, &newindex_key, &len_key, &method_key] {
             if let Kind::Str(name) = key.kind() {
                 interner.adopt(&name);
             }
@@ -632,6 +634,7 @@ impl Vm {
             index_key,
             newindex_key,
             len_key,
+            method_key,
             interner,
             recycled: Vec::new(),
             string_meta: None,
@@ -698,6 +701,23 @@ impl Vm {
 
     pub fn global(&self, name: &str) -> Value {
         self.globals.borrow().get_str(name)
+    }
+
+    /// Makes plugin code name library functions with the strings the libraries are keyed by, so
+    /// that finding one compares pointers.
+    pub(crate) fn share_library_names(&mut self) {
+        let globals = self.globals.clone();
+        let interner = &mut self.interner;
+        globals.borrow().each_name(&mut |name, value| {
+            interner.adopt(name);
+            if let Kind::Table(library) = value.kind()
+                && !Rc::ptr_eq(&library, &globals)
+            {
+                library
+                    .borrow()
+                    .each_name(&mut |name, _| interner.adopt(name));
+            }
+        });
     }
 
     pub fn new_table(&mut self) -> TableRef {
@@ -962,14 +982,23 @@ impl Vm {
         Err(self.runtime_error("'__call' chain too long; possible loop"))
     }
 
+    #[inline(always)]
     fn ensure_stack(&mut self, size: usize) -> Result<(), Error> {
+        if self.stack.len() >= size {
+            return Ok(());
+        }
+
+        self.grow_stack(size)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn grow_stack(&mut self, size: usize) -> Result<(), Error> {
         if size > MAX_STACK {
             return Err(self.runtime_error("stack overflow"));
         }
 
-        if self.stack.len() < size {
-            self.stack.resize(size, Value::Nil);
-        }
+        self.stack.resize(size, Value::Nil);
 
         Ok(())
     }
@@ -1068,7 +1097,7 @@ impl Vm {
         [&self.pcall, &self.xpcall]
             .into_iter()
             .flatten()
-            .any(|protector| protector.raw_equals(function))
+            .any(|protector| protector.is_same(function))
     }
 
     fn call_from_stack(
@@ -1085,6 +1114,75 @@ impl Vm {
 
         let arguments = self.arguments_from(base, count);
         self.call_native(native, arguments).map(Returned::Values)
+    }
+
+    /// One step of a generic `for` over a built-in iterator, whose state sits at `at`. The values
+    /// are as they were when it declines.
+    pub(crate) fn iterate_quickly(&mut self, at: usize, wanted: i32) -> bool {
+        let native = match self.stack[at].kind() {
+            Kind::Native(native) if native.quick.is_some() => (*native).clone(),
+            _ => return false,
+        };
+        let Some(quick) = &native.quick else {
+            return false;
+        };
+        self.stack[at + 4] = self.stack[at + 1].clone();
+        self.stack[at + 5] = std::mem::take(&mut self.stack[at + 3]);
+
+        let stepped = self.call_quick(&native, quick, at + 4, 2, at + 3, wanted);
+        if !stepped {
+            self.stack[at + 3] = self.stack[at + 5].clone();
+        }
+        stepped
+    }
+
+    /// A method from the library of an object's type, for a string or a table without a class.
+    pub(crate) fn library_method(
+        &self,
+        object: &Value,
+        key: &Value,
+        hash: u64,
+        hint: &Cell<u32>,
+    ) -> Option<Value> {
+        let (index_name, index_hash) = &self.index_key;
+        let (method_name, method_hash) = &self.method_key;
+
+        let library = match object.kind() {
+            Kind::Table(table) => {
+                let table = table.borrow();
+                let meta = table.meta.as_ref()?.borrow();
+                if table.find_hashed(key, hash).is_some()
+                    || meta.find_hashed(index_name, *index_hash).is_some()
+                {
+                    return None;
+                }
+                meta.find_hashed(method_name, *method_hash)?.duplicate()
+            }
+            Kind::Str(_) => {
+                let meta = self.string_meta.as_ref()?.borrow();
+                meta.find_hashed(index_name, *index_hash)?.duplicate()
+            }
+            _ => return None,
+        };
+        let Kind::Table(library) = library.kind() else {
+            return None;
+        };
+        let library = library.borrow();
+
+        library.find_hinted(key, hash, hint).map(Value::duplicate)
+    }
+
+    /// Joins strings and whole numbers, or declines.
+    pub(crate) fn concat_quickly(&mut self, at: usize, count: usize) -> bool {
+        let Some(length) = plain_length(&self.stack[at..at + count]) else {
+            return false;
+        };
+        if self.reserve(length).is_err() {
+            return false;
+        }
+        let joined = concat_plain(&self.stack[at..at + count], length);
+        self.stack[at].store(joined);
+        true
     }
 
     fn call_quick(
@@ -1119,6 +1217,7 @@ impl Vm {
     }
 
     /// Moves `produced` results from `base` to `destination`, cut or filled to what was wanted.
+    #[inline(always)]
     fn settle_results(
         &mut self,
         base: usize,
@@ -1126,6 +1225,12 @@ impl Vm {
         destination: usize,
         wanted: i32,
     ) -> Result<(), Error> {
+        if produced == 1 && wanted == 1 && destination < base {
+            let value = std::mem::take(&mut self.stack[base]);
+            self.stack[destination].store(value);
+            return Ok(());
+        }
+
         let kept = if wanted < 0 {
             produced
         } else {
@@ -3055,11 +3160,9 @@ impl Vm {
 
                         if let Kind::Native(native) = function.kind() {
                             let is_pcall =
-                                self.pcall.as_ref().is_some_and(|p| p.raw_equals(&function));
-                            let is_xpcall = self
-                                .xpcall
-                                .as_ref()
-                                .is_some_and(|p| p.raw_equals(&function));
+                                self.pcall.as_ref().is_some_and(|p| p.is_same(&function));
+                            let is_xpcall =
+                                self.xpcall.as_ref().is_some_and(|p| p.is_same(&function));
 
                             if (is_pcall && count >= 1) || (is_xpcall && count >= 2) {
                                 let target = self.stack[ra + 1].clone();

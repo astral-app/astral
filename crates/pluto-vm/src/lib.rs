@@ -43,6 +43,7 @@ impl Vm {
     pub fn new() -> Vm {
         let mut vm = Vm::bare();
         base::install(&mut vm);
+        vm.share_library_names();
         vm
     }
 

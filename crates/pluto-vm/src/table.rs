@@ -534,6 +534,14 @@ impl Table {
         let _ = self.set(Value::str(key), value);
     }
 
+    pub(crate) fn each_name(&self, each: &mut impl FnMut(&Str, &Value)) {
+        for (key, value, _) in &self.entries {
+            if let Kind::Str(name) = key.kind() {
+                each(&name, value);
+            }
+        }
+    }
+
     fn remove_entry(&mut self, key: &Value) {
         self.absent.set(0);
         let Some(hash) = hash_key(key) else {

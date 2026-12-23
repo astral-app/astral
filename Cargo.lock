@@ -628,6 +628,7 @@ dependencies = [
  "hashbrown 0.17.2",
  "libc",
  "memchr",
+ "mimalloc",
  "toml",
 ]
 

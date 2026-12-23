@@ -717,6 +717,12 @@ impl Value {
         }
     }
 
+    /// Whether both are the very same object or the same small value.
+    #[inline(always)]
+    pub(crate) fn is_same(&self, other: &Value) -> bool {
+        self.0 == other.0
+    }
+
     pub fn raw_equals(&self, other: &Value) -> bool {
         if self.0 == other.0 {
             return !self.is_float() || !f64::from_bits(self.0).is_nan();
