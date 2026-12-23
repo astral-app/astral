@@ -20,6 +20,7 @@ pub mod guest_event;
 pub mod guest_source;
 pub mod hook_cache;
 pub mod host;
+pub mod ipa_recipe;
 pub mod launch;
 pub mod links;
 pub mod network;

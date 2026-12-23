@@ -39,6 +39,7 @@ mod i18n_coverage;
 mod icon_match;
 mod ipa;
 mod ipa_inject;
+mod ipa_recipe;
 mod ipa_recompress;
 mod ipa_slim;
 mod issues;

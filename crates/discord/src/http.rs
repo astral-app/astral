@@ -9,6 +9,8 @@ use crate::http_answer::{DEFAULT_TIMEOUT_MS, MAX_RESPONSE_BYTES, failure};
 
 const MAX_FETCH_BYTES: u64 = 32 << 20;
 const FETCH_TIMEOUT_MS: u64 = 20_000;
+const DOWNLOAD_TIMEOUT_MS: u64 = 60_000;
+const MAX_REDIRECTS: usize = 3;
 const MAX_HEADERS: usize = 64;
 const MAX_HEADER_VALUE: usize = 8_192;
 const MAX_STREAM_BYTES: usize = 16 << 20;
@@ -290,11 +292,13 @@ fn over_http3(
         .find(|(name, _)| name.eq_ignore_ascii_case("content-encoding"))
         .map(|(_, value)| value.as_str())
         .unwrap_or_default();
+
     let read = if response.too_large {
         (Vec::new(), true)
     } else {
         crate::content_encoding::decode(encoding, &response.body, MAX_RESPONSE_BYTES).ok()?
     };
+
     let headers = headers_value(
         response
             .headers
@@ -511,6 +515,64 @@ pub fn fetch_https(url: &str, limit: u64) -> Option<Vec<u8>> {
 
     match read_body(&mut response, limit) {
         Ok((body, false)) if response.status().is_success() => Some(body),
+        _ => None,
+    }
+}
+
+fn followed(url: &str, range: Option<&str>) -> Option<ureq::http::Response<ureq::Body>> {
+    let mut target = url.to_owned();
+
+    for _ in 0..=MAX_REDIRECTS {
+        if !target.starts_with("https://") {
+            return None;
+        }
+
+        let mut request = agent(Duration::from_millis(DOWNLOAD_TIMEOUT_MS))
+            .get(&target)
+            .header("accept-encoding", "identity");
+
+        if let Some(range) = range {
+            request = request.header("range", range);
+        }
+
+        let response = request.call().ok()?;
+
+        if !response.status().is_redirection() {
+            return Some(response);
+        }
+
+        target = response
+            .headers()
+            .get("location")?
+            .to_str()
+            .ok()?
+            .to_owned();
+    }
+
+    None
+}
+
+pub fn fetch_redirected(url: &str, limit: u64) -> Option<Vec<u8>> {
+    let mut response = followed(url, None)?;
+
+    match read_body(&mut response, limit) {
+        Ok((body, false)) if response.status().is_success() => Some(body),
+        _ => None,
+    }
+}
+
+pub fn fetch_range(url: &str, range: &std::ops::Range<u64>) -> Option<Vec<u8>> {
+    let last = range.end.checked_sub(1)?;
+    let mut response = followed(url, Some(&format!("bytes={}-{last}", range.start)))?;
+
+    if response.status() != ureq::http::StatusCode::PARTIAL_CONTENT {
+        return None;
+    }
+
+    let length = range.end - range.start;
+
+    match read_body(&mut response, length) {
+        Ok((body, false)) if body.len() as u64 == length => Some(body),
         _ => None,
     }
 }
