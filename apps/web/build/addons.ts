@@ -27,7 +27,7 @@ const [command = 'cargo', ...first] = process.env.ASTRAL_CLI
  * @returns The JSON it printed.
  */
 export function site(
-	what: 'addons' | 'remixes' | 'plugin-count' | 'release' | 'studio-manifest',
+	what: 'addons' | 'remixes' | 'plugin-count' | 'release' | 'sideload-tools' | 'studio-manifest',
 ): string {
 	return execFileSync(command, [...first, 'site', what], {
 		cwd: repo,

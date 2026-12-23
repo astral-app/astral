@@ -569,10 +569,12 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         Some("remixes") => remixes(),
         Some("plugin-count") => json!(plugin_count()),
         Some("release") => crate::site_release::latest(),
+        Some("sideload-tools") => crate::site_release::sideload_tools(),
         Some("studio-manifest") => crate::site_studio::manifest(),
         _ => {
             return Err(
-                "usage: site addons | remixes | plugin-count | release | studio-manifest".into(),
+                "usage: site addons | remixes | plugin-count | release | sideload-tools | studio-manifest"
+                    .into(),
             );
         }
     };

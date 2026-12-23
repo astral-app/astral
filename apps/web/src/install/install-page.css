@@ -71,6 +71,119 @@
 	max-width: none;
 }
 
+.guide {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-5);
+	width: 100%;
+	scroll-margin-top: var(--s-7);
+}
+.guide-questions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--s-4) var(--s-6);
+}
+.guide-question {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--s-2);
+	min-width: 0;
+}
+.guide-question > p {
+	color: var(--fg-2);
+	font-size: var(--fs-small);
+	font-weight: 600;
+}
+.route {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-5);
+	padding: var(--s-5);
+	border-radius: var(--r-lg);
+	background: var(--surface);
+	box-shadow: var(--sh-rest);
+	color: var(--fg-2);
+}
+.route-head {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+.route-head h3 {
+	font-size: 1.3rem;
+}
+.route-steps {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-4);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	counter-reset: step;
+}
+.route-steps li {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding-left: 44px;
+	counter-increment: step;
+}
+.route-steps li::before {
+	content: counter(step);
+	position: absolute;
+	top: 0;
+	left: 0;
+	display: grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	border-radius: 50%;
+	background: oklch(from var(--accent) l c h / 0.18);
+	color: var(--accent);
+	font-size: var(--fs-small);
+	font-weight: 800;
+}
+.route-links {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--s-2) var(--s-4);
+	padding-top: var(--s-1);
+}
+.route-link {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	color: var(--accent);
+	font-size: var(--fs-small);
+	font-weight: 700;
+}
+.route-link svg {
+	width: 14px;
+	height: 14px;
+}
+.route-errors {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-3);
+	padding-top: var(--s-5);
+	border-top: 1px solid oklch(from var(--fg) l c h / 0.1);
+}
+.route-errors dl {
+	display: grid;
+	gap: var(--s-4);
+	margin: 0;
+}
+.route-errors dt {
+	color: var(--fg);
+	font-weight: 600;
+}
+.route-errors dd {
+	margin: 2px 0 0;
+}
+
 .install-split {
 	display: flex;
 	align-items: center;
