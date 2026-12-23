@@ -45,3 +45,14 @@ Rules cover patches and text styles, where a callback runs while Discord draws. 
 - `ldh_dispatch` is the entry for hosts without a JVM, and nothing in Discord's Android libraries calls `__libdiscord_app_event`.
 
 If Discord ever removes the Java method, `ld_event` is the replacement.
+
+## A lock per group of plugins
+
+Every plugin runs under one host lock. Splitting it, so unrelated plugins could run at the same time, only pays when threads wait for it. Hooks on the main thread don't wait: they skip the plugin and count a `busyFallback`.
+
+| Normal session | Longest wait | Skipped hooks |
+| --- | ---: | ---: |
+| Android emulator | 2.3 ms | 0 |
+| vphone, with the Mac in Low Power Mode | 98 ms | 5,134 since launch |
+
+The long holds were plugin startup and single gateway callbacks. Startup is now prepared on worker threads outside the lock. What a split would still help, one event holding the lock for every listening plugin in a row, is solved by taking the lock once per plugin (`plugin_turn` in `crates/lua/src/host/events.rs`). Shared stores, events between plugins and `astral.plugins` would each need an order between the locks, for the time of one callback.

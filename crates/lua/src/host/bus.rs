@@ -1,3 +1,4 @@
+use super::events::{having, plugin_turn};
 use crate::handle::Lua;
 use core::ffi::c_int;
 
@@ -103,9 +104,18 @@ fn listeners(plugin: *mut Plugin, topic: &str) -> Vec<c_int> {
 }
 
 pub fn deliver(topic: &str, payload: &Value, sender: &str) {
-    let _held = host::lock();
+    let subscribed = |plugin: &Plugin| {
+        plugin
+            .bus_subscriptions
+            .values()
+            .any(|subscription| subscription.topic == topic)
+    };
 
-    for plugin in host::plugins() {
+    for plugin in having(subscribed) {
+        let Some(_held) = plugin_turn(plugin) else {
+            continue;
+        };
+
         for reference in listeners(plugin, topic) {
             if !unsafe { (*plugin).running() } {
                 break;

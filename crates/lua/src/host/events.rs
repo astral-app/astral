@@ -120,9 +120,11 @@ fn ask(event: Event, payload: &Value, wants: impl Fn(&Plugin) -> bool) -> bool {
         return false;
     }
 
-    let _held = host::lock();
+    for plugin in listeners(event) {
+        let Some(_held) = plugin_turn(plugin) else {
+            continue;
+        };
 
-    for plugin in host::listening_plugins(event) {
         if !wants(unsafe { &*plugin }) {
             continue;
         }
@@ -168,9 +170,11 @@ fn pick_expression_value(event: Event, field: &str, value: &str) -> bool {
         return false;
     }
 
-    let _held = host::lock();
+    for plugin in listeners(event) {
+        let Some(_held) = plugin_turn(plugin) else {
+            continue;
+        };
 
-    for plugin in host::listening_plugins(event) {
         for subscription in subscriptions(plugin, |callback| callback.event == event) {
             let Some(reference) = reference_of(plugin, subscription) else {
                 continue;
@@ -211,9 +215,22 @@ fn listeners(event: Event) -> Vec<*mut Plugin> {
     host::listening_plugins(event)
 }
 
+/// The running plugins that `wants` picks, read in one short hold of the host lock.
+pub(super) fn having(wants: impl Fn(&Plugin) -> bool) -> Vec<*mut Plugin> {
+    let _held = host::lock();
+
+    host::plugins()
+        .into_iter()
+        .filter(|plugin| {
+            let plugin = unsafe { &**plugin };
+            plugin.running() && wants(plugin)
+        })
+        .collect()
+}
+
 /// Takes the host lock for one plugin's turn, so a slow plugin no longer holds it for every plugin after it.
 #[track_caller]
-fn plugin_turn(plugin: *mut Plugin) -> Option<host::Held> {
+pub(super) fn plugin_turn(plugin: *mut Plugin) -> Option<host::Held> {
     let held = host::lock();
     let present = host::plugins().contains(&plugin) && unsafe { (*plugin).running() };
 
@@ -241,17 +258,18 @@ fn filter_message(facts: &MessageFacts, edited: bool) -> bool {
         return false;
     }
 
-    let _held = host::lock();
     let content = crate::shared_text::SharedText::new(&facts.content);
 
-    for plugin in host::listening_plugins(Event::MessageFilter) {
-        if !unsafe { (*plugin).running() }
-            || !super::scopes::allows(
-                unsafe { (*plugin).identifier() },
-                Some(facts.guild_id.as_str()).filter(|guild| !guild.is_empty()),
-                Some(facts.channel_id.as_str()),
-            )
-        {
+    for plugin in listeners(Event::MessageFilter) {
+        let Some(_held) = plugin_turn(plugin) else {
+            continue;
+        };
+
+        if !super::scopes::allows(
+            unsafe { (*plugin).identifier() },
+            Some(facts.guild_id.as_str()).filter(|guild| !guild.is_empty()),
+            Some(facts.channel_id.as_str()),
+        ) {
             continue;
         }
 
@@ -1386,22 +1404,22 @@ pub fn transform_outgoing_message(channel: &str, operation: &str, content: &str)
         return None;
     }
 
-    let _held = host::lock();
     let mut transformed = content.as_bytes().to_vec();
     let mut changed = false;
     let mut changed_by: Option<String> = None;
 
-    for plugin in host::plugins() {
+    for plugin in having(|plugin| !plugin.outgoing_message_transforms.is_empty()) {
+        let Some(_held) = plugin_turn(plugin) else {
+            continue;
+        };
+
         let references = {
             let plugin = unsafe { &*plugin };
 
-            if !plugin.running()
-                || plugin.outgoing_message_transforms.is_empty()
-                || !host::permission_prompt::allowed_or_ask(
-                    plugin,
-                    crate::plugins::capability::Capability::DiscordMessagesSend,
-                )
-            {
+            if !host::permission_prompt::allowed_or_ask(
+                plugin,
+                crate::plugins::capability::Capability::DiscordMessagesSend,
+            ) {
                 continue;
             }
 
@@ -1493,8 +1511,6 @@ pub fn composer_styles(text: &[u8]) -> Value {
         return Value::Array(result);
     }
 
-    let _held = host::lock();
-
     let channel = match crate::wire::ids::current_channel() {
         0 => String::new(),
         id => id.to_string(),
@@ -1502,13 +1518,13 @@ pub fn composer_styles(text: &[u8]) -> Value {
 
     let guild = crate::host::hooks::guild_of(&channel);
 
-    for plugin in host::plugins() {
+    for plugin in having(|plugin| !plugin.composer_decorators.is_empty()) {
+        let Some(_held) = plugin_turn(plugin) else {
+            continue;
+        };
+
         let references = {
             let plugin = unsafe { &*plugin };
-
-            if !plugin.running() || plugin.composer_decorators.is_empty() {
-                continue;
-            }
 
             plugin.composer_decorators.clone()
         };
@@ -1603,9 +1619,11 @@ pub fn silence_sound(sound: &str) -> bool {
         return false;
     }
 
-    let _held = host::lock();
+    for plugin in listeners(Event::SoundPlay) {
+        let Some(_held) = plugin_turn(plugin) else {
+            continue;
+        };
 
-    for plugin in host::listening_plugins(Event::SoundPlay) {
         for subscription in subscriptions(plugin, |callback| callback.event == Event::SoundPlay) {
             let Some(reference) = reference_of(plugin, subscription) else {
                 continue;
@@ -1643,12 +1661,10 @@ pub fn emit_audio_playback(
         return;
     }
 
-    let _held = host::lock();
-
-    for plugin in host::listening_plugins(Event::AudioPlayback) {
-        if !unsafe { (*plugin).running() } {
+    for plugin in listeners(Event::AudioPlayback) {
+        let Some(_held) = plugin_turn(plugin) else {
             continue;
-        }
+        };
 
         for subscription in subscriptions(plugin, |callback| callback.event == Event::AudioPlayback)
         {
@@ -1691,16 +1707,17 @@ pub fn rewrite_push(push: &Push) -> PushRewrite {
         return PushRewrite::Keep;
     }
 
-    let _held = host::lock();
     let channel = Some(push.channel_id.as_str()).filter(|channel| !channel.is_empty());
     let mut title = push.title.clone();
     let mut body = push.body.clone();
     let mut changed = false;
 
-    for plugin in host::listening_plugins(Event::NotificationPush) {
-        if !unsafe { (*plugin).running() }
-            || !super::scopes::allows(unsafe { (*plugin).identifier() }, None, channel)
-        {
+    for plugin in listeners(Event::NotificationPush) {
+        let Some(_held) = plugin_turn(plugin) else {
+            continue;
+        };
+
+        if !super::scopes::allows(unsafe { (*plugin).identifier() }, None, channel) {
             continue;
         }
 
@@ -1765,10 +1782,12 @@ pub fn emit_notification_reply(plugin_id: &str, channel: &str, message: &str, te
         return;
     }
 
-    let _held = host::lock();
+    for plugin in listeners(Event::NotificationReply) {
+        let Some(_held) = plugin_turn(plugin) else {
+            continue;
+        };
 
-    for plugin in host::listening_plugins(Event::NotificationReply) {
-        if !unsafe { (*plugin).running() } || unsafe { (*plugin).identifier() } != plugin_id {
+        if unsafe { (*plugin).identifier() } != plugin_id {
             continue;
         }
 
