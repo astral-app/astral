@@ -195,6 +195,10 @@ crate = "syn@2.0.119"
 reason = "older copy pulled by asn1-rs-derive, asn1-rs-impl, curve25519-dalek-derive"
 
 [[bans.skip]]
+crate = "windows-link@0.2.1"
+reason = "older copy pulled by jni"
+
+[[bans.skip]]
 crate = "windows-sys@0.52.0"
 reason = "older copy pulled by ring"
 
