@@ -3376,18 +3376,22 @@ fn animate_color(lua: &mut Lua) -> Option<u32> {
     lua.text(-1).and_then(|text| plugin_hex(&text))
 }
 
+const SHORT_HEX: usize = 3;
+const RGB_HEX: usize = 6;
+const ARGB_HEX: usize = 8;
+
 pub fn plugin_hex(text: &str) -> Option<u32> {
     let digits = text.strip_prefix('#').unwrap_or(text);
     let value = u32::from_str_radix(digits, 16).ok()?;
 
     match digits.len() {
-        3 => Some(
+        SHORT_HEX => Some(
             [value >> 8, (value >> 4) & 0xF, value & 0xF]
                 .iter()
                 .fold(0xFF, |argb, digit| (argb << 8) | (digit * 0x11)),
         ),
-        6 => Some(0xFF00_0000 | value),
-        8 => Some(value),
+        RGB_HEX => Some(0xFF00_0000 | value),
+        ARGB_HEX => Some(value),
         _ => None,
     }
 }

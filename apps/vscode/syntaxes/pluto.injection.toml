@@ -78,6 +78,10 @@ name = "keyword.control.pluto"
 match = "(?<![.:])\\btry\\b(?=\\s+[A-Za-z_])"
 
 [[repository.keywords.patterns]]
+name = "keyword.operator.pluto"
+match = "(?<![.:])\\bis\\b(?=\\s+[A-Za-z_])"
+
+[[repository.keywords.patterns]]
 name = "storage.type.pluto"
 match = "\\b(class|extends|enum|export|new)\\b"
 
