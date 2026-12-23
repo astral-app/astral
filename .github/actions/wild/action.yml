@@ -27,8 +27,8 @@ runs:
         tar -xzf "$directory/wild.tar.gz" -C "$directory" --strip-components=1 "${name}/wild"
         printf '#!/bin/sh\nexec clang --ld-path=%s "$@"\n' "$directory/wild" > "$directory/clang-wild"
         chmod +x "$directory/clang-wild"
-        cargo_home="${CARGO_HOME:-$HOME/.cargo}"
-        mkdir -p "$cargo_home"
-        if ! grep -Fxq "linker = \"$directory/clang-wild\"" "$cargo_home/config.toml" 2>/dev/null; then
-          printf '[target.x86_64-unknown-linux-gnu]\nlinker = "%s"\n' "$directory/clang-wild" >> "$cargo_home/config.toml"
+        echo "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=$directory/clang-wild" >> "$GITHUB_ENV"
+        config="${CARGO_HOME:-$HOME/.cargo}/config.toml"
+        if [ -f "$config" ]; then
+          sed -i '/clang-wild/d' "$config"
         fi

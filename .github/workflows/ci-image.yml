@@ -46,6 +46,8 @@ jobs:
           version: "1.31.0"
           backend: ${{ runner.environment == 'self-hosted' && 'local' || 'github' }}
 
+      - uses: ./.github/actions/wild
+
       - name: Build the astral CLI
         run: |
           mbx build --quiet -p astral-tools

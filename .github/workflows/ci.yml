@@ -313,6 +313,17 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Reuse the last build
+        if: runner.environment == 'self-hosted'
+        run: |
+          kept=/astral-cache/target/rust-tests
+          if [ -d "$kept" ] && [ "$(du -s --block-size=1G "$kept" | cut -f1)" -gt 60 ]; then
+            rm -rf "$kept"
+          fi
+          mkdir -p "$kept"
+          rm -rf target
+          ln -s "$kept" target
+
       - uses: ./.github/actions/deps
         id: deps
 
