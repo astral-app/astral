@@ -1101,7 +1101,7 @@ impl Vm {
 
         let frame = &self.frames[self.frames.len() - level];
         let proto = &frame.closure.proto;
-        let line = proto.line(frame.pc.saturating_sub(1))?;
+        let line = proto.running_line(frame.pc)?;
 
         Some(format!("{}:{line}:", chunk_id(&proto.source)))
     }
@@ -1779,7 +1779,7 @@ impl Vm {
 
         if self.hook_mask.lines
             && let Some(frame) = self.frames.last()
-            && let Some(line) = frame.closure.proto.line(pc)
+            && let Some(line) = frame.closure.proto.line(pc).filter(|line| *line > 0)
         {
             let place = (self.frames.len(), line);
 
@@ -1830,7 +1830,7 @@ impl Vm {
 
         Some(FrameInfo {
             source: proto.source.clone(),
-            current_line: proto.line(frame.pc.saturating_sub(1)).unwrap_or(-1),
+            current_line: proto.running_line(frame.pc).unwrap_or(-1),
             line_defined: proto.line_defined,
             last_line_defined: proto.last_line_defined,
             is_main: proto.line_defined == 0,

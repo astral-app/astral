@@ -69,6 +69,13 @@ impl Proto {
             .map(|local| local.name.clone())
     }
 
+    /// The line of the instruction before `next`; a vararg function's own first one has no line.
+    pub fn running_line(&self, next: usize) -> Option<i32> {
+        self.line(next.saturating_sub(1))
+            .filter(|line| *line > 0)
+            .or_else(|| self.line(next))
+    }
+
     pub fn line(&self, pc: usize) -> Option<i32> {
         if self.line_info.is_empty() {
             return None;
