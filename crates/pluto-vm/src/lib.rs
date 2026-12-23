@@ -4,6 +4,7 @@
 mod base;
 mod baseextra;
 mod debuglib;
+mod dump;
 mod fast;
 mod fuse;
 mod gc;
@@ -27,7 +28,8 @@ mod vm;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 
-pub use load::{Proto, load};
+pub use dump::dump;
+pub use load::{Interner, Proto, load};
 pub use table::Table;
 pub use text::Str;
 pub use value::{Closure, Held, Kind, TableRef, Userdata, Value, float_to_int, parse_number};

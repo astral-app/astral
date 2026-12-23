@@ -65,6 +65,8 @@ pub struct Coroutine {
     body: Option<Value>,
     state: ThreadState,
     pending: Option<(usize, i32)>,
+    is_task: bool,
+    preempted: bool,
 }
 
 impl Coroutine {
@@ -100,6 +102,8 @@ impl Vm {
             body: Some(body),
             state: ThreadState::default(),
             pending: None,
+            is_task: false,
+            preempted: false,
         }));
         self.threads.push(Rc::downgrade(&coroutine));
         Value::Thread(coroutine)
@@ -114,6 +118,30 @@ impl Vm {
 
     pub fn is_yieldable(&self) -> bool {
         self.current != 0
+    }
+
+    /// Lets the host pause this coroutine between two instructions.
+    pub fn mark_task(&mut self, coroutine: &Value) {
+        if let Kind::Thread(thread) = coroutine.kind() {
+            thread.borrow_mut().is_task = true;
+        }
+    }
+
+    /// Whether the running code is a task with nothing but its own functions on the stack.
+    pub fn can_preempt(&self) -> bool {
+        self.unwindable
+            && self
+                .thread(self.current)
+                .is_some_and(|thread| thread.borrow().is_task)
+    }
+
+    /// Pauses the running task. A hook returns this, and resuming goes on where it stopped.
+    pub fn preempt(&mut self) -> Error {
+        if let Some(thread) = self.thread(self.current) {
+            thread.borrow_mut().preempted = true;
+        }
+
+        Error::Yield(Vec::new())
     }
 
     fn park(&mut self, thread: &Rc<RefCell<Coroutine>>, status: Status) {
@@ -166,8 +194,10 @@ impl Vm {
         self.enter(coroutine);
         self.resumers.push(resumer.clone());
         let body = coroutine.borrow_mut().body.take();
+        let was_preempted = std::mem::take(&mut coroutine.borrow_mut().preempted);
 
         let outcome = match body.map(Value::into_lua) {
+            None if was_preempted => self.execute(0, true),
             Some(Ok(closure)) => {
                 let count = arguments.len();
                 let pushed = self.ensure_stack(count + 1).and_then(|()| {
@@ -415,6 +445,7 @@ pub struct Vm {
     pub(crate) resumers: Vec<Rc<RefCell<Coroutine>>>,
     pub(crate) main: Rc<RefCell<Coroutine>>,
     pub(crate) fuel: i64,
+    unwindable: bool,
     watched: bool,
     jit_allowed: bool,
     pub(crate) jit: bool,
@@ -510,6 +541,8 @@ impl Vm {
             body: None,
             state: ThreadState::default(),
             pending: None,
+            is_task: false,
+            preempted: false,
         }));
 
         let index_key = hashed_key(Event::Index.name());
@@ -551,6 +584,7 @@ impl Vm {
             resumers: Vec::new(),
             main,
             fuel: i64::MAX,
+            unwindable: false,
             watched: false,
             jit_allowed: true,
             jit: true,
@@ -618,9 +652,15 @@ impl Vm {
             self.globals.clone(),
         ))));
         self.heap.track_cell(&environment);
-        let upvalues = (0..proto.upvalues.len())
-            .map(|_| environment.clone())
-            .collect();
+        let mut upvalues = vec![environment];
+
+        for _ in 1..proto.upvalues.len() {
+            let empty = Rc::new(RefCell::new(Upvalue::Closed(Value::Nil)));
+            self.heap.track_cell(&empty);
+            upvalues.push(empty);
+        }
+
+        upvalues.truncate(proto.upvalues.len());
         let closure = Rc::new(Closure { proto, upvalues });
         self.heap.track_closure(&closure);
 
@@ -1958,6 +1998,13 @@ impl Vm {
     }
 
     pub(crate) fn execute(&mut self, stop: usize, yieldable: bool) -> Result<Vec<Value>, Error> {
+        let outer = std::mem::replace(&mut self.unwindable, yieldable);
+        let outcome = self.execute_frames(stop, yieldable);
+        self.unwindable = outer;
+        outcome
+    }
+
+    fn execute_frames(&mut self, stop: usize, yieldable: bool) -> Result<Vec<Value>, Error> {
         loop {
             match self.run_frames(stop, yieldable) {
                 Ok(values) => return Ok(values),
