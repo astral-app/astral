@@ -1973,16 +1973,16 @@ function astral.background.push_registered() end
 function astral.background.hold() end
 ---Gives back a hold from `astral.background.hold`, or ends a job from `astral.background.continue`; returns false for a token this plugin does not hold. Needs `background`.
 ---@param token integer
----@param success? boolean false when a job failed; true by default (API 0.16.0)
+---@param success? boolean false when a job failed; true by default (API 0.17.0)
 ---@return boolean
 function astral.background.release(token, success) end
----Keeps work the user just started running after they leave Discord, until `astral.background.release(token)`. Call it from a press. `job` gets how long it can run: `"continued"` has a system progress bar and runs as long as `astral.background.progress` moves (iOS 26 or newer, on installs whose signer kept astral's task names), `"short"` has about 30 seconds after leaving Discord, and `"none"` has no guarantee. `stopped` runs when the system or the user ends the job early. Needs `background` (API 0.16.0).
+---Keeps work the user just started running after they leave Discord, until `astral.background.release(token)`. Call it from a press. `job` gets how long it can run: `"continued"` has a system progress bar and runs as long as `astral.background.progress` moves (iOS 26 or newer, on installs whose signer kept astral's task names), `"short"` has about 30 seconds after leaving Discord, and `"none"` has no guarantee. `stopped` runs when the system or the user ends the job early. Needs `background` (API 0.17.0).
 ---@param title string 1 to 128 bytes, shown beside the progress bar
 ---@param job fun(kind: astral.BackgroundWork, token: integer)
 ---@param stopped? fun(token: integer)
 ---@return integer token
 function astral.background.continue(title, job, stopped) end
----Moves the progress bar of a job from `astral.background.continue`; iOS ends a continued job that stops reporting. Returns false once the job has ended. Needs `background` (API 0.16.0).
+---Moves the progress bar of a job from `astral.background.continue`; iOS ends a continued job that stops reporting. Returns false once the job has ended. Needs `background` (API 0.17.0).
 ---@param token integer
 ---@param fraction number 0 to 1
 ---@param subtitle? string up to 256 bytes
