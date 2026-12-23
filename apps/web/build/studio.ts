@@ -31,6 +31,7 @@ export function astralStudio(): Plugin {
 		config() {
 			studioOutput('pluto.wasm', 'studio', 'build');
 			studioOutput('preview.wasm', 'studio', 'build', '--preview');
+			studioOutput('painter_bg.wasm', 'studio', 'build', '--painter');
 			studioOutput('discord-icons.pack', 'studio', 'icons');
 		},
 		configureServer(server) {

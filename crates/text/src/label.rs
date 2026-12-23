@@ -48,6 +48,8 @@ pub struct Label {
     pub max_lines: Option<f64>,
     #[serde(default)]
     pub indent: f64,
+    #[serde(default)]
+    pub align: String,
 }
 
 fn unscaled() -> f64 {
@@ -91,4 +93,19 @@ pub fn css_font_in(label: &Label, run: &Run, pack: Option<&str>) -> String {
 
 pub fn line_height(label: &Label) -> f64 {
     label.line_height.unwrap_or(label.size * LINE_SPACING)
+}
+
+pub(crate) fn line_left(label: &Label, free: f64, right_to_left: bool) -> f64 {
+    let ends_right = match label.align.as_str() {
+        "right" => true,
+        "left" => false,
+        "end" => !right_to_left,
+        _ => right_to_left,
+    };
+
+    match label.align.as_str() {
+        "center" => free.max(0.0) / 2.0,
+        _ if ends_right => free.max(0.0),
+        _ => 0.0,
+    }
 }

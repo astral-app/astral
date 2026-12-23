@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use serde::{Serialize, Serializer};
 
-use crate::label::{Label, Run, line_height};
+use crate::label::{Label, Run, line_height, line_left};
 use crate::segment::{Part, tokens_of};
 
 const ELLIPSIS: &str = "…";
@@ -60,6 +60,7 @@ pub struct Line {
     pub start: f64,
     pub width: f64,
     pub height: f64,
+    pub left: f64,
 }
 
 pub fn measured(label: &Label, measure: &mut dyn Measure) -> MeasuredText {
@@ -158,6 +159,7 @@ impl Wrapper<'_> {
             start: 0.0,
             width: 0.0,
             height: line_height(self.label),
+            left: 0.0,
         });
         self.lines.len() - 1
     }
@@ -204,6 +206,7 @@ impl Wrapper<'_> {
             start,
             width: 0.0,
             height,
+            left: 0.0,
         };
 
         for piece in pieces {
@@ -329,9 +332,25 @@ pub fn wrap(label: &Label, width: f64, measure: &mut dyn Measure) -> Vec<Line> {
             start: label.indent,
             width: 0.0,
             height: line_height(label),
+            left: 0.0,
         }],
         mid_word: HashSet::new(),
     };
 
     wrapper.run()
+}
+
+pub fn wrap_aligned(
+    label: &Label,
+    width: f64,
+    right_to_left: bool,
+    measure: &mut dyn Measure,
+) -> Vec<Line> {
+    let mut lines = wrap(label, width, measure);
+
+    for line in &mut lines {
+        line.left = line_left(label, room(line, width), right_to_left);
+    }
+
+    lines
 }

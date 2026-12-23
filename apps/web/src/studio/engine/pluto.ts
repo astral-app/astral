@@ -48,6 +48,7 @@ function unwrap<T>(text: string): T {
 export type Pluto = {
 	test(harness: string, source: string): string;
 	tool<T>(name: string, input: string): T;
+	reply(name: string, input: string): string;
 	loadScreen<T>(name: string, bytes: Uint8Array): T;
 	capture(): { memory: Uint8Array; fds: (Fd | undefined)[] };
 };
@@ -281,6 +282,7 @@ export async function createPluto(
 			fds: shim ? [...shim.fds] : [],
 		}),
 		test: (harness, source) => call('studio_test', harness, source),
+		reply: (name, input) => call('studio_tool', name, input),
 		tool<T>(name: string, input: string): T {
 			return unwrap<T>(call('studio_tool', name, input));
 		},

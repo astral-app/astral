@@ -1,4 +1,4 @@
-import type { Offset } from './gpu-layers';
+import type { Offset } from './gpu-painter';
 
 type Glide = { target: Offset; placed: Offset };
 

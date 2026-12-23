@@ -15,7 +15,8 @@ use resvg::tiny_skia::{
 
 use ttf_parser::{Face, OutlineBuilder, Tag};
 
-use astral_paint::{Canvas, Gradient, Shape, Stop, color_of};
+use astral_layout::draw::{Gradient, Shape, Stop};
+use astral_paint::{Canvas, color_of};
 use astral_tools_build::flags::Flags;
 
 const USAGE: &str = "usage: astral render <sheet|toast|insert|decoration> <spec.toml|spec.json|-> [--output <png>] [--width 390] [--scale 2] [--font <ttf>] [--mono <ttf>] [--offline] [--gpu]\n       astral render lottie <animation.json> [--output <png>] [--frame 0] [--size <width>x<height>]";
@@ -834,15 +835,11 @@ fn gpu_shape(frame: &Frame, style: &Style, opacity: f32) -> Option<Shape> {
     }
 
     Some(Shape {
-        rect: astral_paint::Rect {
-            left: frame.left,
-            top: frame.top,
-            width: frame.width,
-            height: frame.height,
-        },
+        frame: [frame.left, frame.top, frame.width, frame.height],
         fill: fill.unwrap_or_default(),
         border: border.map_or(0.0, |_| style.border_width),
         border_color: border.map_or([0.0; 4], |argb| color_of(argb, opacity)),
+        border_sides: [true; 4],
         radii: [style.radius; 4],
         gradient,
         ..Shape::default()
