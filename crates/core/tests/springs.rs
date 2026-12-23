@@ -2,8 +2,8 @@ use astral_core::wire::format::{MAX_SPANS, Span, find_words, wire_scan};
 use astral_core::wire::out::Out;
 
 use astral_core::wire::springs::{
-    Channel, Refusal, Spring, animate, animate_from, observe, program, reset, set_words,
-    spring_words, take_batch, trailer_of,
+    Binding, Channel, Level, Refusal, Spring, animate, animate_from, observe, program, reset,
+    set_words, spring_words, take_batch, trailer_of,
 };
 
 use astral_core::wire::tag::Op;
@@ -64,8 +64,8 @@ fn shared_values(bytes: &[u8], spans: &[Span]) -> Vec<u32> {
 fn a_worklet_program_binds_each_channel_to_its_slot_and_keeps_phoenixs_trailer() {
     let words = program(
         &[
-            (Channel::Opacity, 65_535, 1.0),
-            (Channel::Scale, 65_534, 1.0),
+            Binding::new(Channel::Opacity, vec![65_535], Level::Number(1.0)),
+            Binding::new(Channel::Scale, vec![65_534], Level::Number(1.0)),
         ],
         &TRAILER,
     );
@@ -187,5 +187,48 @@ fn animate_binds_a_plain_view_and_springs_it_after_phoenix_sends_a_program() {
     entrance_commands.extend(spring_words(fade, 1.0, Spring::PHOENIX));
     entrance_commands.extend(spring_words(grow, 1.0, Spring::PHOENIX));
     assert_eq!(shared_values(&entered, &entered_spans), entrance_commands);
+
+    let red = Level::Color(0xffff_0000);
+    let blue = Level::Color(0xff00_00ff);
+    assert_eq!(
+        animate(PLAIN + 1, &[(Channel::Background, blue)], Spring::PHOENIX),
+        Err(Refusal::NoStart)
+    );
+    assert_eq!(
+        animate_from(
+            PLAIN + 1,
+            &[(Channel::Background, red)],
+            &[(Channel::Background, blue)],
+            Spring::PHOENIX
+        ),
+        Ok(())
+    );
+    let painted = bytes_of(take_batch(WORKLET).expect("a colour batch"));
+    let painted_spans = scan(&painted);
+    let update = painted_spans
+        .iter()
+        .find(|span| span.op == Op::Update)
+        .expect("the colour update");
+    let words = find_words(&painted, update, WORKLET).expect("colour words");
+    let slots: Vec<i32> = words[16..20].iter().map(|slot| *slot as i32).collect();
+    assert_eq!(&words[14..16], &[8, 1]);
+    let mut colour_commands = Vec::new();
+    for (slot, value) in slots.iter().zip([255.0, 255.0, 0.0, 0.0]) {
+        colour_commands.extend(set_words(*slot, value));
+    }
+    for (slot, value) in slots.iter().zip([255.0, 0.0, 0.0, 255.0]) {
+        colour_commands.extend(spring_words(*slot, value, Spring::PHOENIX));
+    }
+    assert_eq!(shared_values(&painted, &painted_spans), colour_commands);
     reset();
+}
+
+#[test]
+fn animated_colours_read_hex_the_way_plugins_write_it() {
+    use astral_core::lua::host::ui::plugin_hex;
+
+    assert_eq!(plugin_hex("#F0A"), Some(0xFFFF_00AA));
+    assert_eq!(plugin_hex("#5865F2"), Some(0xFF58_65F2));
+    assert_eq!(plugin_hex("#805865F2"), Some(0x8058_65F2));
+    assert_eq!(plugin_hex("blurple"), None);
 }

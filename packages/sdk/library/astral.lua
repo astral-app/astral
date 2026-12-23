@@ -1480,11 +1480,22 @@ function astral.ui.relabel(target, relabeler) end
 ---@param kind "fade"|"layout"|"springs"|"transitions"
 ---@param enabled boolean
 function astral.ui.motion(kind, enabled) end
----Springs a node's `opacity`, `scale`, `rotation` (degrees), `translate_x` or `translate_y` to the given values on Phoenix's own animation thread, from where the last call left them (opacity and scale start at 1, the rest at 0). `spring` defaults to Discord's switch spring: mass 1, stiffness 300, damping 27. Returns false and the reason when Phoenix runs its own animation on that node or has sent no animated view yet. Needs `ui.patch`; API 0.6.0.
+---@class astral.AnimatedValues
+---@field opacity? number
+---@field scale? number
+---@field rotation? number degrees
+---@field translate_x? number
+---@field translate_y? number
+---@field background? astral.ColorLike API 0.16.0
+---@field border_color? astral.ColorLike API 0.16.0
+---@field border_width? number API 0.16.0
+---@field width? number API 0.16.0
+---@field height? number API 0.16.0
+---Springs a node's `opacity`, `scale`, `rotation` (degrees), `translate_x` or `translate_y` to the given values on Phoenix's own animation thread, from where the last call left them (opacity and scale start at 1, the rest at 0). Since API 0.16.0 it also takes `background`, `border_color`, `border_width`, `width` and `height`; colours and sizes need a `from` value the first time, and sizes lay the view out again on every frame. `spring` defaults to Discord's switch spring: mass 1, stiffness 300, damping 27. Returns false and the reason when Phoenix runs its own animation on that node or has sent no animated view yet. Needs `ui.patch`; API 0.6.0.
 ---@param node astral.Node|integer
----@param properties {opacity?: number, scale?: number, rotation?: number, translate_x?: number, translate_y?: number}
+---@param properties astral.AnimatedValues
 ---@param spring? {mass?: number, stiffness?: number, damping?: number}
----@param from? {opacity?: number, scale?: number, rotation?: number, translate_x?: number, translate_y?: number} values to jump to before springing, such as `{ opacity = 0 }` for a fade-in; API 0.7.0
+---@param from? astral.AnimatedValues values to jump to before springing, such as `{ opacity = 0 }` for a fade-in; API 0.7.0
 ---@return boolean animated
 ---@return string? reason
 function astral.ui.animate(node, properties, spring, from) end
