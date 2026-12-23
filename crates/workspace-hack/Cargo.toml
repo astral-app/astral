@@ -72,6 +72,8 @@ regex-lite = { version = "0.1" }
 regex-syntax = { version = "0.8" }
 resvg = { version = "0.51", default-features = false, features = ["fontdb", "raster-images"] }
 rustls = { version = "0.23", default-features = false, features = ["logging", "ring", "std", "tls12"] }
+rustls-pki-types = { version = "1", features = ["std"] }
+rustls-webpki = { version = "0.103", default-features = false, features = ["ring", "std"] }
 serde = { version = "1", features = ["alloc", "derive", "rc"] }
 serde_core = { version = "1", default-features = false, features = ["alloc", "rc", "result", "std"] }
 serde_json = { version = "1", features = ["preserve_order", "raw_value", "unbounded_depth"] }
@@ -88,6 +90,7 @@ thiserror = { version = "2" }
 time = { version = "0.3", features = ["formatting", "macros", "parsing"] }
 tokio = { version = "1", features = ["fs", "io-std", "io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 tokio-util = { version = "0.7", features = ["codec"] }
+toml = { version = "1", features = ["preserve_order"] }
 toml_datetime = { version = "1", features = ["serde"] }
 toml_parser = { version = "1" }
 toml_writer = { version = "1" }
@@ -99,7 +102,6 @@ usvg = { version = "0.51", default-features = false, features = ["fontdb"] }
 winnow = { version = "1" }
 writeable = { version = "0.6", default-features = false, features = ["alloc", "either"] }
 yoke = { version = "0.8", features = ["derive"] }
-zerocopy = { version = "0.8", default-features = false, features = ["derive", "simd"] }
 zeroize = { version = "1", features = ["derive"] }
 zlib-rs = { version = "0.6" }
 zstd = { version = "0.14", default-features = false, features = ["zdict_builder"] }
@@ -109,10 +111,12 @@ zstd-sys = { version = "2", default-features = false, features = ["std", "zdict_
 [build-dependencies]
 aho-corasick = { version = "1" }
 allocator-api2 = { version = "0.2" }
+crc32fast = { version = "1" }
 crossbeam-utils = { version = "0.8" }
 displaydoc = { version = "0.2" }
 either = { version = "1", default-features = false, features = ["use_std"] }
 fastrand = { version = "2" }
+flate2 = { version = "1", features = ["zlib-rs"] }
 hashbrown-9067fe90e8c1f593 = { package = "hashbrown", version = "0.17" }
 indexmap = { version = "2", features = ["rayon", "serde"] }
 memchr = { version = "2" }
@@ -132,12 +136,19 @@ regex-syntax = { version = "0.8" }
 serde = { version = "1", features = ["alloc", "derive", "rc"] }
 serde_core = { version = "1", default-features = false, features = ["alloc", "rc", "result", "std"] }
 serde_json = { version = "1", features = ["preserve_order", "raw_value", "unbounded_depth"] }
+simd-adler32 = { version = "0.3" }
 smallvec = { version = "1", default-features = false, features = ["const_new", "serde", "union", "write"] }
 stable_deref_trait = { version = "1", default-features = false, features = ["std"] }
 syn-7b89eefb6aaa9bf3 = { package = "syn", version = "3", features = ["extra-traits", "fold", "full", "visit", "visit-mut"] }
 syn-f595c2ba2a3f28df = { package = "syn", version = "2", features = ["extra-traits", "full", "visit", "visit-mut"] }
+toml = { version = "1", features = ["preserve_order"] }
+toml_datetime = { version = "1", features = ["serde"] }
+toml_parser = { version = "1" }
+toml_writer = { version = "1" }
+winnow = { version = "1" }
 writeable = { version = "0.6", default-features = false, features = ["alloc", "either"] }
 yoke = { version = "0.8", features = ["derive"] }
+zlib-rs = { version = "0.6" }
 
 [target.x86_64-unknown-linux-gnu.dependencies]
 half = { version = "2", features = ["num-traits"] }
@@ -146,6 +157,7 @@ mio = { version = "1", features = ["net", "os-ext"] }
 num-traits = { version = "0.2", default-features = false, features = ["libm"] }
 rustix = { version = "1", features = ["fs", "stdio", "termios"] }
 simdutf8 = { version = "0.1", features = ["aarch64_neon", "public_imp"] }
+zerocopy = { version = "0.8", default-features = false, features = ["derive", "simd"] }
 
 [target.x86_64-unknown-linux-gnu.build-dependencies]
 bitflags = { version = "2", default-features = false, features = ["serde", "std"] }
@@ -164,6 +176,7 @@ objc2 = { version = "0.6" }
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["CFArray", "CFAttributedString", "CFBase", "CFCGTypes", "CFCalendar", "CFCharacterSet", "CFData", "CFDate", "CFDictionary", "CFError", "CFFileSecurity", "CFLocale", "CFMachPort", "CFMessagePort", "CFPlugInCOM", "CFRunLoop", "CFSet", "CFStream", "CFString", "CFURL", "CFUUID", "objc2", "std"] }
 rustix = { version = "1", features = ["fs", "stdio", "termios"] }
 simdutf8 = { version = "0.1", features = ["aarch64_neon", "public_imp"] }
+zerocopy = { version = "0.8", default-features = false, features = ["derive", "simd"] }
 
 [target.aarch64-apple-darwin.build-dependencies]
 bitflags = { version = "2", default-features = false, features = ["serde", "std"] }
