@@ -83,7 +83,7 @@ Requirements: Rust (rustup installs the nightly pinned in `rust-toolchain.toml`)
 ```bash
 curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/0xtlt/forge/main/install.sh | sh
 forge doctor
-cargo install mbx --locked --version 1.31.0
+cargo install mbx --locked --version 2.5.1
 mbx setup --yes
 cargo astral doctor
 forge astral test

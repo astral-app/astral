@@ -32,7 +32,7 @@ jobs:
 
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         with:
-          version: "1.31.0"
+          version: "2.5.1"
           backend: ${{ runner.environment == 'self-hosted' && 'local' || 'github' }}
 
       - uses: ./.github/actions/astral-cli
