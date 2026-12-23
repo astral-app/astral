@@ -27,6 +27,17 @@ pub(super) fn insert_composer_text(text: &str, replace: bool) -> Reply {
     Reply::Flag(true)
 }
 
+pub(super) fn type_text(text: &str) -> Reply {
+    let text = ns(text);
+    main_async(move || {
+        if !crate::interface::lua_composer::type_into_focused(&text) {
+            crate::interface::lua_composer::AstralInsertComposerText(&text, Bool::NO);
+        }
+    });
+
+    Reply::Flag(true)
+}
+
 pub(super) fn refresh_emoji() -> Reply {
     main_async(crate::interface::emoji_composer::AstralRepaintEmojiComposers);
     crate::phoenix::settings::AstralPhoenixRefreshDecorations();

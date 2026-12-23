@@ -42,7 +42,7 @@ const USAGE: &str = "usage: astral dev <command>
   at <x> <y>             the view drawn at a point given as fractions of the screen: its id, label, ids around it and frame
   tap <x> <y>            tap the phone at that point, as the studio's mirror does in Control
   hold <x> <y>           long-press the phone at that point: an addon's long action, or the nearest long-press gesture
-  type <text>            add text to the focused composer
+  type <text>            add text to the focused field, or the composer
   replay <file>          play a recorded session (gateway dispatches and presses) on the phone, as the studio plays it on the simulator
   screen [--json]        what the device shows after astral's changes, with every property; needs screen keep
   screen <keep|forget>   start or stop keeping the shown screen, from the next launch of Discord

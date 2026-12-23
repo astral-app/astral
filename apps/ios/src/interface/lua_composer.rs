@@ -6,7 +6,7 @@ use block2::RcBlock;
 use dispatch2::DispatchQueue;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool};
-use objc2::{Message, class, msg_send};
+use objc2::{Message, class, msg_send, sel};
 use objc2_core_foundation::{CGFloat, CGPoint, CGRect, CGSize};
 use objc2_foundation::{NSArray, NSCache, NSDictionary, NSHashTable, NSRange, NSString, NSURL};
 use objc2_ui_kit::UIEdgeInsets;
@@ -668,6 +668,28 @@ fn find_composer(view: &AnyObject) -> Option<Retained<AnyObject>> {
     children.iter().find_map(|child| find_composer(&child))
 }
 
+fn focused_field(view: &AnyObject) -> Option<Retained<AnyObject>> {
+    let focused: bool = unsafe { msg_send![view, isFirstResponder] };
+    let editable: bool = unsafe { msg_send![view, respondsToSelector: sel!(insertText:)] };
+
+    if focused && editable {
+        return Some(view.retain());
+    }
+
+    let children: Retained<NSArray<AnyObject>> = unsafe { msg_send![view, subviews] };
+
+    children.iter().find_map(|child| focused_field(&child))
+}
+
+pub fn type_into_focused(text: &NSString) -> bool {
+    let Some(field) = find_in_windows(focused_field) else {
+        return false;
+    };
+    let _: () = unsafe { msg_send![&*field, insertText: text] };
+
+    true
+}
+
 fn visible_composer() -> Option<Retained<AnyObject>> {
     let tracked = composers().into_iter().rev().find(|text_view| {
         let window: Option<Retained<AnyObject>> = unsafe { msg_send![&**text_view, window] };
@@ -678,6 +700,12 @@ fn visible_composer() -> Option<Retained<AnyObject>> {
         return tracked;
     }
 
+    find_in_windows(find_composer)
+}
+
+fn find_in_windows(
+    find: impl Fn(&AnyObject) -> Option<Retained<AnyObject>>,
+) -> Option<Retained<AnyObject>> {
     let application: Retained<AnyObject> =
         unsafe { msg_send![class!(UIApplication), sharedApplication] };
 
@@ -689,7 +717,7 @@ fn visible_composer() -> Option<Retained<AnyObject>> {
         .filter(|scene| unsafe { msg_send![&**scene, isKindOfClass: class!(UIWindowScene)] })
         .find_map(|scene| {
             let windows: Retained<NSArray<AnyObject>> = unsafe { msg_send![&*scene, windows] };
-            windows.iter().find_map(|window| find_composer(&window))
+            windows.iter().find_map(|window| find(&window))
         })
 }
 

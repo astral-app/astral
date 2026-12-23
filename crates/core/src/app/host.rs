@@ -98,6 +98,9 @@ pub enum Request<'a> {
         text: &'a str,
         replace: bool,
     },
+    TypeText {
+        text: &'a str,
+    },
     DispatchGateway {
         message: &'a str,
     },

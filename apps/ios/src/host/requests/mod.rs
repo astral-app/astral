@@ -298,6 +298,7 @@ fn answer(request: &Request) -> Reply {
             Reply::Flag(true)
         }
         Request::InsertComposerText { text, replace } => insert_composer_text(text, replace),
+        Request::TypeText { text } => type_text(text),
         Request::DispatchGateway { message } => {
             Reply::Flag(network::AstralDispatchLocalGatewayEvent(&ns(message)).as_bool())
         }
