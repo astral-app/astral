@@ -1893,7 +1893,14 @@ impl Vm {
             && let Some(frame) = self.frames.last()
             && let Some(line) = frame.closure.proto.line(pc).filter(|line| *line > 0)
         {
-            let place = (self.frames.len(), line);
+            let depth = self.frames.len();
+            let place = (depth, line);
+
+            if pc == 0 {
+                self.hook_line = None;
+            } else if self.hook_line.is_some_and(|(last, _)| last > depth) {
+                self.hook_line = frame.closure.proto.line(pc - 1).map(|line| (depth, line));
+            }
 
             if self.hook_line != Some(place) {
                 self.hook_line = Some(place);

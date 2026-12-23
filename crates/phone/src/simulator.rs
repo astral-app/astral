@@ -133,6 +133,9 @@ pub struct Setup {
     pub offset_minutes: i64,
     #[serde(default)]
     pub now_ms: f64,
+    /// The plugin whose values are kept from its first line on.
+    #[serde(default)]
+    pub watch: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -579,6 +582,11 @@ impl Simulator {
         store.write(&client.rows());
         accept_support_gate(&start.root, &server.me);
         let android = start.device.android;
+
+        if let Some(plugin) = &setup.watch {
+            astral_core::lua::live_values::start(plugin);
+        }
+
         let phone = Phone::start(start, &property_names(), ask);
         let channel = opening_channel(&client.snapshot())
             .unwrap_or_default()

@@ -127,6 +127,7 @@ export function StudioApp() {
 		}
 	}
 
+	session.control.values.shown = layout.values;
 	session.control.stir(seedFromSearch(location.search));
 	session.control.gather(crowdFromSearch(location.search));
 
@@ -327,6 +328,12 @@ export function StudioApp() {
 		layout.save();
 	}
 
+	function toggleValues() {
+		layout.values = !layout.values;
+		layout.save();
+		void session.control.showValues(layout.values).catch(() => undefined);
+	}
+
 	function toggleOutline() {
 		layout.outline = !layout.outline;
 		layout.save();
@@ -456,6 +463,13 @@ export function StudioApp() {
 				group: 'Code',
 				icon: CodeIcon,
 				run: toggleVim,
+			},
+			plugin && {
+				id: 'values',
+				label: layout.values ? 'Hide live values' : 'Show live values',
+				group: 'Code',
+				icon: CodeIcon,
+				run: toggleValues,
 			},
 			plugin && {
 				id: 'outline',
@@ -653,6 +667,15 @@ export function StudioApp() {
 										}
 										onToggleBreakpoint={(line) => debug.toggle(line)}
 										heat={instruments.coverageOf(session.control.addonId)}
+										values={session.control.values.linesOf(
+											session.control.addonId,
+										)}
+										onEarlierValues={(line) =>
+											session.control.values.earlier(
+												session.control.addonId,
+												line,
+											)
+										}
 										onInput={(value) => session.edited(value)}
 										vim={layout.vim}
 									/>

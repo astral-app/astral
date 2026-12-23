@@ -13,6 +13,7 @@ type Stored = {
 	panelHidden?: boolean;
 	vim?: boolean;
 	outline?: boolean;
+	values?: boolean;
 };
 
 function readStored(): Stored {
@@ -35,6 +36,7 @@ export class Layout {
 	#resizing = cell(false);
 	#vim = cell(false);
 	#outline = cell(false);
+	#values = cell(false);
 
 	constructor() {
 		const stored = readStored();
@@ -45,6 +47,7 @@ export class Layout {
 		this.panelHidden = stored.panelHidden ?? true;
 		this.vim = stored.vim ?? false;
 		this.outline = stored.outline ?? false;
+		this.values = stored.values ?? false;
 	}
 
 	get editorWidth() {
@@ -84,6 +87,13 @@ export class Layout {
 		this.#outline.set(value);
 	}
 
+	get values() {
+		return this.#values.get();
+	}
+	set values(value: boolean) {
+		this.#values.set(value);
+	}
+
 	save() {
 		try {
 			localStorage.setItem(
@@ -94,6 +104,7 @@ export class Layout {
 					panelHidden: this.panelHidden,
 					vim: this.vim,
 					outline: this.outline,
+					values: this.values,
 				}),
 			);
 		} catch {

@@ -4199,6 +4199,7 @@ pub fn require(lua: &mut Lua) -> Outcome {
     let chunk =
         std::ffi::CString::new(format!("={}/{module}", owner.identifier())).unwrap_or_default();
     let binary = owner.signed && !bytecode.is_empty();
+    crate::live_values::loads(&format!("{}/{module}", owner.identifier()), source);
     let defined;
 
     let code = if binary {

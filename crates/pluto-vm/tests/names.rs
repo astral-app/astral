@@ -63,3 +63,27 @@ fn a_line_hook_sees_the_line_that_runs_next() {
         "{lines:?}"
     );
 }
+
+#[test]
+fn a_line_hook_runs_once_for_a_line_that_calls_functions() {
+    let mut vm = Vm::new();
+    let lines = Rc::new(RefCell::new(Vec::new()));
+    let seen = lines.clone();
+    vm.set_hook(
+        Some(Rc::new(move |_: &mut Vm, event| {
+            if let HookEvent::Line(line) = event {
+                seen.borrow_mut().push(line);
+            }
+            Ok(())
+        })),
+        HookMask {
+            count: 0,
+            lines: true,
+        },
+    );
+    let source = b"local function id(value)\n\treturn value\nend\nlocal a = 1\nlocal b = id(id(a) + id(a)) + 1\nreturn b";
+    assert!(vm.run(source, "=lines").is_ok());
+    let lines = lines.borrow();
+    let runs = |line: i32| lines.iter().filter(|seen| **seen == line).count();
+    assert_eq!((runs(2), runs(5), runs(6)), (3, 1, 1), "{lines:?}");
+}

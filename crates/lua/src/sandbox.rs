@@ -66,6 +66,10 @@ unsafe extern "C" fn sandbox_hook(state: *mut LuaState, debug: *mut LuaDebug) {
     {
         crate::instrument::on_line(&mut lua, record);
 
+        if crate::live_values::watching() {
+            crate::live_values::on_line(&mut lua, record);
+        }
+
         if crate::debugger::active() {
             crate::debugger::on_line(&mut lua, record);
         }
@@ -301,7 +305,10 @@ impl Sandbox {
         self.call_started = std::time::Instant::now();
 
         let mask = lua::MASKCOUNT
-            | if crate::debugger::active() || crate::instrument::measuring() {
+            | if crate::debugger::active()
+                || crate::instrument::measuring()
+                || crate::live_values::watching()
+            {
                 lua::MASKLINE
             } else {
                 0

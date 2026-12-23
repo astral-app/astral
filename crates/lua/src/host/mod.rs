@@ -1799,6 +1799,8 @@ unsafe fn load_marked(
     source: &[u8],
     identifier: &[u8],
 ) -> Option<Vec<u8>> {
+    crate::live_values::loads(&String::from_utf8_lossy(identifier), source);
+
     let load = |source: &[u8]| {
         let source =
             crate::platform_constants::source_for(source, crate::platform_constants::current());
