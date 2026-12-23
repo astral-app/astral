@@ -135,8 +135,10 @@ unsafe fn run_hook(pointer: *mut LuaState, hook: Hook, event: HookEvent) -> Resu
     let lua = state(pointer);
     lua.frames.pop();
     lua.stack.truncate(base);
+    let preempting = core::mem::take(&mut lua.preempting);
     match lua.pending.take() {
         Some(error) => Err(Error::Runtime(error)),
+        None if preempting => Err(lua.vm().preempt()),
         None => Ok(()),
     }
 }

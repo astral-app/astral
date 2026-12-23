@@ -723,8 +723,24 @@ pub unsafe extern "C" fn lua_tothread(_: *mut LuaState, _: c_int) -> *mut LuaSta
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn lua_isyieldable(_: *mut LuaState) -> c_int {
-    0
+pub unsafe extern "C" fn lua_isyieldable(pointer: *mut LuaState) -> c_int {
+    c_int::from(state(pointer).vm().is_yieldable())
+}
+
+/// # Safety
+///
+/// `pointer` must be a live state.
+pub unsafe fn mark_task(pointer: *mut LuaState, index: c_int) {
+    let lua = state(pointer);
+    let coroutine = lua.get(index);
+    lua.vm().mark_task(&coroutine);
+}
+
+/// # Safety
+///
+/// `pointer` must be a live state.
+pub unsafe fn can_preempt(pointer: *mut LuaState) -> bool {
+    state(pointer).vm().can_preempt()
 }
 
 #[unsafe(no_mangle)]
@@ -734,7 +750,14 @@ pub unsafe extern "C" fn lua_yieldk(
     _: isize,
     _: *const c_void,
 ) -> c_int {
-    state(pointer).pending = Some(Value::str("attempt to yield from outside a coroutine"));
+    let lua = state(pointer);
+
+    if lua.frame_kind() == FrameKind::Hook && lua.vm().can_preempt() {
+        lua.preempting = true;
+    } else {
+        lua.pending = Some(Value::str("attempt to yield from outside a coroutine"));
+    }
+
     0
 }
 
@@ -796,15 +819,13 @@ pub unsafe extern "C" fn lua_dump(
     pointer: *mut LuaState,
     writer: Writer,
     data: *mut c_void,
-    _strip: c_int,
+    strip: c_int,
 ) -> c_int {
     let lua = state(pointer);
     let function = lua.get(-1);
     let Kind::Lua(closure) = function.kind() else {
         return 1;
     };
-    let Some(chunk) = closure.proto.chunk.clone() else {
-        return 1;
-    };
+    let chunk = astral_pluto_vm::dump(&closure.proto, strip != 0);
     unsafe { writer(pointer, chunk.as_ptr().cast(), chunk.len(), data) }
 }

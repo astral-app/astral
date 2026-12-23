@@ -6,20 +6,22 @@ use crate::value::Value;
 pub const PF_VAHID: u8 = 1;
 pub const PF_VATAB: u8 = 2;
 
-const HEADER: &[u8] = b"\x1bLua\x55";
-const LUAC_DATA: &[u8] = b"\x19\x93\r\n\x1a\n";
-const NIL: u8 = 0;
-const FALSE: u8 = 1;
-const TRUE: u8 = 17;
-const INTEGER: u8 = 3;
-const FLOAT: u8 = 19;
-const SHORT_STRING: u8 = 4;
-const LONG_STRING: u8 = 20;
+pub(crate) const HEADER: &[u8] = b"\x1bLua\x55";
+pub(crate) const LUAC_DATA: &[u8] = b"\x19\x93\r\n\x1a\n";
+pub(crate) const NUMBER_CHECKS: &[u8] = b"\x04\x88\xa9\xff\xff\x04\x78\x56\x34\x12\x08\x88\xa9\xff\xff\xff\xff\xff\xff\x08\0\0\0\0\0\x28\x77\xc0";
+pub(crate) const NIL: u8 = 0;
+pub(crate) const FALSE: u8 = 1;
+pub(crate) const TRUE: u8 = 17;
+pub(crate) const INTEGER: u8 = 3;
+pub(crate) const FLOAT: u8 = 19;
+pub(crate) const SHORT_STRING: u8 = 4;
+pub(crate) const LONG_STRING: u8 = 20;
 const ABSOLUTE_LINE: i8 = -0x80;
 
 pub struct UpvalueInfo {
     pub instack: bool,
     pub index: usize,
+    pub kind: u8,
     pub name: Option<Str>,
 }
 
@@ -47,7 +49,7 @@ pub struct Proto {
     pub line_info: Vec<i8>,
     pub absolute_lines: Vec<(usize, i32)>,
     pub locals: Vec<LocalInfo>,
-    pub chunk: Option<Str>,
+    pub format: u8,
     #[cfg_attr(
         not(all(
             target_arch = "aarch64",
@@ -115,10 +117,11 @@ struct Reader<'a> {
     bytes: &'a [u8],
     at: usize,
     strings: Vec<Str>,
+    format: u8,
     interner: &'a mut Interner,
 }
 
-const INTERNED_LENGTH: usize = 40;
+pub(crate) const INTERNED_LENGTH: usize = 40;
 
 #[derive(Default)]
 pub struct Interner {
@@ -290,10 +293,11 @@ impl Reader<'_> {
         for _ in 0..upvalue_count {
             let instack = self.byte()? != 0;
             let index = usize::from(self.byte()?);
-            self.byte()?;
+            let kind = self.byte()?;
             upvalues.push(UpvalueInfo {
                 instack,
                 index,
+                kind,
                 name: None,
             });
         }
@@ -381,7 +385,7 @@ impl Reader<'_> {
             line_info,
             absolute_lines,
             locals,
-            chunk: None,
+            format: self.format,
             jit: Default::default(),
         })
     }
@@ -401,6 +405,7 @@ pub fn load(bytes: &[u8], interner: &mut Interner) -> Result<Rc<Proto>, String> 
         bytes,
         at: 0,
         strings: Vec::new(),
+        format: 0,
         interner,
     };
 
@@ -408,18 +413,15 @@ pub fn load(bytes: &[u8], interner: &mut Interner) -> Result<Rc<Proto>, String> 
         return fail("not a Pluto 5.5 chunk");
     }
 
-    reader.byte()?;
+    reader.format = reader.byte()?;
 
     if reader.take(LUAC_DATA.len())? != LUAC_DATA {
         return fail("corrupted");
     }
 
-    reader.take(4 * 2 + 8 * 2 + 4)?;
+    reader.take(NUMBER_CHECKS.len())?;
     reader.byte()?;
     let empty: Str = Str::from(&b""[..]);
 
-    let mut main = reader.function(&empty, 0)?;
-    main.chunk = Some(Str::from(bytes));
-
-    Ok(Rc::new(main))
+    reader.function(&empty, 0).map(Rc::new)
 }

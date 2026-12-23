@@ -4017,12 +4017,7 @@ pub fn register_lazy(lua: &mut Lua) -> Outcome {
 }
 
 pub fn mark_task(lua: &mut Lua) -> Outcome {
-    let thread = unsafe { crate::api::lua_tothread(lua.as_ptr(), 1) };
-
-    if !thread.is_null() {
-        unsafe { crate::sandbox::mark_task(thread) };
-    }
-
+    crate::sandbox::mark_task(lua, 1);
     Ok(0)
 }
 

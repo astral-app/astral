@@ -16,6 +16,7 @@ fn hash_seed(address: usize) -> core::ffi::c_uint {
 }
 
 const BUDGET_MESSAGE: &CStr = c"astral: plugin exceeded its instruction budget";
+#[cfg(not(feature = "rust-vm"))]
 const TASK_MARK: usize = 1;
 const TASK_SLICE: std::time::Duration = std::time::Duration::from_millis(8);
 const TASK_RESERVE_DIVISOR: c_int = 4;
@@ -124,15 +125,28 @@ fn instrument_clock_ms() -> f64 {
         * 1000.0
 }
 
-/// # Safety
-///
-/// `thread` must be a live Lua thread of a sandbox.
-pub(crate) unsafe fn mark_task(thread: *mut LuaState) {
-    unsafe { *lua::extra_space(thread) = TASK_MARK };
+#[cfg(not(feature = "rust-vm"))]
+pub(crate) fn mark_task(lua: &mut Lua, index: c_int) {
+    let thread = unsafe { lua::lua_tothread(lua.as_ptr(), index) };
+
+    if !thread.is_null() {
+        unsafe { *lua::extra_space(thread) = TASK_MARK };
+    }
 }
 
+#[cfg(not(feature = "rust-vm"))]
 fn is_task(state: *mut LuaState) -> bool {
     unsafe { lua::lua_isyieldable(state) != 0 && *lua::extra_space(state) == TASK_MARK }
+}
+
+#[cfg(feature = "rust-vm")]
+pub(crate) fn mark_task(lua: &mut Lua, index: c_int) {
+    unsafe { astral_pluto_capi::mark_task(lua.as_ptr().cast(), index) };
+}
+
+#[cfg(feature = "rust-vm")]
+fn is_task(state: *mut LuaState) -> bool {
+    unsafe { astral_pluto_capi::can_preempt(state.cast()) }
 }
 
 fn slice_spent(sandbox: &Sandbox) -> bool {
