@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicIsize, Ordering};
+use std::cell::Cell;
 
 use crate::vm::{Error, Vm};
 
@@ -7,19 +7,27 @@ pub(crate) const COUNTED_BYTES: usize = 64;
 
 const APPROXIMATE_OBJECT_BYTES: usize = 64;
 
-static HELD: AtomicIsize = AtomicIsize::new(0);
+thread_local! {
+    /// The bytes held by the VM that is running on this thread.
+    static HELD: Cell<isize> = const { Cell::new(0) };
+}
+
+#[inline(always)]
+fn change(bytes: isize) {
+    HELD.with(|held| held.set(held.get() + bytes));
+}
 
 #[inline(always)]
 pub(crate) fn grew(bytes: usize) {
     if bytes >= COUNTED_BYTES {
-        HELD.fetch_add(bytes as isize, Ordering::Relaxed);
+        change(bytes as isize);
     }
 }
 
 #[inline(always)]
 pub(crate) fn shrank(bytes: usize) {
     if bytes >= COUNTED_BYTES {
-        HELD.fetch_sub(bytes as isize, Ordering::Relaxed);
+        change(-(bytes as isize));
     }
 }
 
@@ -28,17 +36,12 @@ pub(crate) fn resized(before: usize, after: usize) {
     grew(after);
 }
 
-#[inline(always)]
-fn held() -> isize {
-    HELD.load(Ordering::Relaxed)
-}
-
-/// What one VM holds: the bytes known when `mark` was taken, plus what changed since.
+/// What one VM holds. While it runs, the count lives in the thread's `HELD`, and the count of the
+/// VM that called into it waits in `interrupted`.
 pub(crate) struct Account {
     used: isize,
-    mark: isize,
+    interrupted: isize,
     limit: isize,
-    ceiling: isize,
     counting: bool,
 }
 
@@ -46,44 +49,38 @@ impl Default for Account {
     fn default() -> Account {
         Account {
             used: 0,
-            mark: 0,
+            interrupted: 0,
             limit: isize::MAX,
-            ceiling: isize::MAX,
             counting: false,
         }
     }
 }
 
 impl Account {
-    fn restart(&mut self, used: isize) {
-        self.used = used.max(0);
-        self.mark = held();
-        self.ceiling = self
-            .mark
-            .saturating_add(self.limit)
-            .saturating_sub(self.used);
+    #[inline(always)]
+    fn total(&self) -> isize {
+        if self.counting { HELD.get() } else { self.used }
     }
 
     #[inline(always)]
     pub(crate) fn is_over(&self) -> bool {
-        held() > self.ceiling
+        self.total() > self.limit
     }
 
+    #[inline(always)]
     fn cannot_hold(&self, bytes: usize) -> bool {
         let bytes = isize::try_from(bytes).unwrap_or(isize::MAX);
-        held().saturating_add(bytes) > self.ceiling
-    }
-
-    fn total(&self) -> isize {
-        if self.counting {
-            self.used + held() - self.mark
-        } else {
-            self.used
-        }
+        self.total().saturating_add(bytes) > self.limit
     }
 
     pub(crate) fn measured(&mut self, bytes: usize) {
-        self.restart(isize::try_from(bytes).unwrap_or(isize::MAX));
+        let bytes = isize::try_from(bytes).unwrap_or(isize::MAX);
+
+        if self.counting {
+            HELD.set(bytes);
+        } else {
+            self.used = bytes;
+        }
     }
 
     fn adopt(&mut self, bytes: usize) {
@@ -94,11 +91,11 @@ impl Account {
 
     pub(crate) fn start(&mut self) {
         self.counting = true;
-        self.restart(self.used);
+        self.interrupted = HELD.replace(self.used);
     }
 
     pub(crate) fn stop(&mut self) {
-        self.used = self.total().max(0);
+        self.used = HELD.replace(self.interrupted).max(0);
         self.counting = false;
     }
 }
@@ -107,7 +104,6 @@ impl Vm {
     /// Limits the bytes that strings, tables, functions and coroutines may hold together.
     pub fn set_memory_limit(&mut self, bytes: usize) {
         self.heap.account.limit = isize::try_from(bytes).unwrap_or(isize::MAX);
-        self.heap.account.restart(self.heap.account.used);
     }
 
     /// The bytes held now. Small blocks are only included after a collection.
