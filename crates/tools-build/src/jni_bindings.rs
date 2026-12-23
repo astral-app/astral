@@ -35,11 +35,11 @@ pub fn parameter_type(rust: &str) -> Result<&'static str, String> {
 
 pub fn return_type(name: &str, rust: &str) -> Result<&'static str, String> {
     Ok(match base_type(rust) {
-        "jstring" => "Ljava/lang/String;",
-        "jbyteArray" => "[B",
-        "jdoubleArray" => "[D",
-        "jobjectArray" => "[Ljava/lang/String;",
-        "jobject" => "Ljava/lang/Object;",
+        "jstring" | "JString" => "Ljava/lang/String;",
+        "jbyteArray" | "JByteArray" => "[B",
+        "jdoubleArray" | "JDoubleArray" => "[D",
+        "jobjectArray" | "JObjectArray" => "[Ljava/lang/String;",
+        "jobject" | "JObject" => "Ljava/lang/Object;",
         "jint" => "I",
         "jlong" => "J",
         "jboolean" => "Z",
