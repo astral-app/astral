@@ -76,7 +76,10 @@ fn ranks_climb_from_iron_to_transcendent() {
     assert!(rank_of(99).is_none());
     assert_eq!(rank_of(100).map(|rank| rank.name), Some("Iron Rank"));
     assert_eq!(rank_of(2_999).map(|rank| rank.name), Some("Gold Rank"));
-    assert_eq!(rank_of(6_000).map(|rank| rank.name), Some("Transcendent Rank"));
+    assert_eq!(
+        rank_of(6_000).map(|rank| rank.name),
+        Some("Transcendent Rank")
+    );
     assert_eq!(next_rank(750).map(|rank| rank.name), Some("Gold Rank"));
     assert!(next_rank(10_000).is_none());
 }

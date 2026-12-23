@@ -30,6 +30,10 @@ binding = "INSTALLS"
 database_name = "astral-installs"
 database_id = "fcc8e596-1941-47e7-81c3-46b5d913a646"
 
+[[r2_buckets]]
+binding = "BUILDS"
+bucket_name = "astral-ci-cache"
+
 [[ratelimits]]
 name = "RELAY_LIMIT"
 namespace_id = "1002"

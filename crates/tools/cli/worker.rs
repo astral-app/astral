@@ -48,6 +48,12 @@ pub struct D1Database {
 }
 
 #[derive(Deserialize)]
+pub struct R2Bucket {
+    pub binding: String,
+    pub bucket_name: String,
+}
+
+#[derive(Deserialize)]
 pub struct Simple {
     pub limit: u64,
     pub period: u64,
@@ -74,6 +80,8 @@ pub struct WorkerConfig {
     #[serde(default)]
     pub d1_databases: Vec<D1Database>,
     #[serde(default)]
+    pub r2_buckets: Vec<R2Bucket>,
+    #[serde(default)]
     pub ratelimits: Vec<RateLimit>,
 }
 
@@ -88,6 +96,9 @@ pub fn bindings(config: &WorkerConfig) -> Vec<Value> {
     let d1 = config.d1_databases.iter().map(
         |database| json!({ "type": "d1", "name": database.binding, "id": database.database_id }),
     );
+    let r2 = config.r2_buckets.iter().map(|bucket| {
+        json!({ "type": "r2_bucket", "name": bucket.binding, "bucket_name": bucket.bucket_name })
+    });
     let limits = config.ratelimits.iter().map(|limit| {
         json!({
             "type": "ratelimit",
@@ -97,7 +108,7 @@ pub fn bindings(config: &WorkerConfig) -> Vec<Value> {
         })
     });
 
-    kv.chain(d1).chain(limits).collect()
+    kv.chain(d1).chain(r2).chain(limits).collect()
 }
 
 pub fn metadata(config: &WorkerConfig) -> Value {

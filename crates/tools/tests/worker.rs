@@ -19,6 +19,10 @@ binding = "INSTALLS"
 database_name = "astral-installs"
 database_id = "d1-id"
 
+[[r2_buckets]]
+binding = "BUILDS"
+bucket_name = "builds"
+
 [[ratelimits]]
 name = "REPORT_LIMIT"
 namespace_id = "1001"
@@ -36,7 +40,9 @@ fn reads_the_worker_config_into_api_bindings() {
     assert_eq!(bindings[0]["namespace_id"], "kv-id");
     assert_eq!(bindings[1]["type"], "d1");
     assert_eq!(bindings[1]["id"], "d1-id");
-    assert_eq!(bindings[2]["simple"]["period"], 60);
+    assert_eq!(bindings[2]["type"], "r2_bucket");
+    assert_eq!(bindings[2]["bucket_name"], "builds");
+    assert_eq!(bindings[3]["simple"]["period"], 60);
     let metadata = metadata(&config);
     assert_eq!(metadata["main_module"], "index.js");
     assert_eq!(metadata["keep_bindings"][0], "secret_text");
