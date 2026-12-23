@@ -89,9 +89,12 @@ pub(crate) fn call(
     results: c_int,
     stage: &str,
 ) -> bool {
+    unsafe { (*plugin).refused = false };
     let succeeded = super::call(plugin, arguments, results, stage);
-    let identifier = unsafe { (*plugin).identifier() };
-    let tripped_now = with_boundary(|boundary| boundary.record(identifier, reference, succeeded));
+    let plugin_state = unsafe { &*plugin };
+    let counted = succeeded || plugin_state.refused;
+    let tripped_now =
+        with_boundary(|boundary| boundary.record(plugin_state.identifier(), reference, counted));
 
     if tripped_now {
         announce(unsafe { &*plugin }, stage);

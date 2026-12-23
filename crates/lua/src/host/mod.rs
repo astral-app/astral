@@ -508,6 +508,8 @@ pub struct Plugin {
     pub missed_settings: BTreeSet<String>,
     pub errors: i32,
     pub slow_calls: u32,
+    pub refused: bool,
+    pub refusals: BTreeSet<String>,
     pub failed: bool,
     pub last_error: String,
     pub signed: bool,
@@ -604,6 +606,8 @@ impl Plugin {
     pub fn reset_health(&mut self) {
         self.errors = 0;
         self.slow_calls = 0;
+        self.refused = false;
+        self.refusals.clear();
         self.failed = false;
         self.last_error.clear();
     }
@@ -1028,6 +1032,10 @@ pub fn record_failure(plugin: &Plugin) {
         return;
     }
 
+    if api::is_refusal(&plugin.last_error) {
+        return;
+    }
+
     platform(crate::host::platform_call::Call::RecordFailure {
         identifier: plugin.identifier(),
         name: &plugin.package.name,
@@ -1043,8 +1051,27 @@ pub(crate) fn mark_failed(plugin: *mut Plugin) {
     }
 }
 
+/// Notes a call the user's own permission choice refused, once per message: it is no bug, so it
+/// neither counts towards stopping the plugin nor becomes a crash report.
+fn note_refusal(plugin: &mut Plugin, stage: &str, message: &str) {
+    plugin.last_error = format!("{stage}: {message}");
+    plugin.refused = true;
+
+    if plugin.refusals.insert(message.to_owned()) {
+        let line = format!("{} {}", plugin.identifier(), plugin.last_error);
+        crate::support::log::log(crate::support::log::INFO, "plugin", &line);
+        developer_log(&line);
+    }
+}
+
 pub(crate) fn report(plugin: *mut Plugin, stage: &str, message: &str) {
     let plugin = unsafe { &mut *plugin };
+
+    if api::is_refusal(message) {
+        note_refusal(plugin, stage, message);
+        return;
+    }
+
     let failed_now = plugin.record_error(stage, &suggestions::with_api_hint(message));
     crate::support::log::log(
         crate::support::log::ERROR,
