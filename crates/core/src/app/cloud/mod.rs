@@ -252,6 +252,7 @@ fn plan_storage(
             ..merge_stores(cloud, local, cloud)
         },
     };
+
     let plugins = planned.kind("plugins").installs;
     merged
         .stores

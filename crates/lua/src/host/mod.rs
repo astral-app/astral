@@ -1806,6 +1806,7 @@ unsafe fn load_marked(
             crate::platform_constants::source_for(source, crate::platform_constants::current());
         unsafe { (*sandbox.as_ptr()).load_source(&source, identifier) }
     };
+
     let marked = core::str::from_utf8(source).ok().and_then(|source| {
         let chunk = String::from_utf8_lossy(identifier);
         marked_source(&chunk, source)

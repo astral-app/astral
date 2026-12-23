@@ -74,6 +74,7 @@ fn merge_changed(base: Option<&Value>, local: &Value, remote: &Value) -> Value {
     let (Some(mine), Some(theirs)) = (entries(local), entries(remote)) else {
         return remote.clone();
     };
+
     let previous = base.and_then(entries).unwrap_or_default();
     let keys: BTreeSet<&String> = mine.keys().chain(theirs.keys()).collect();
 

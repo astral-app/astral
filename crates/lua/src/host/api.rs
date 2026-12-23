@@ -49,6 +49,7 @@ pub unsafe fn has_permission(state: *mut LuaState, capability: Capability) -> bo
     let Some(plugin) = (unsafe { crate::host::plugin_of(state).as_mut() }) else {
         return false;
     };
+
     let allowed = permission_prompt::decide(plugin, capability) == Decision::Granted;
 
     if allowed {
@@ -761,6 +762,7 @@ fn parameters(lua: &mut Lua, function: &str) -> Result<Vec<Parameter>, String> {
 
     for position in 1..=count as i64 {
         let kind = lua.raw_get_index(2, position);
+
         let parameter = match kind {
             lua::TNIL => Parameter::Null,
             lua::TBOOLEAN => Parameter::Integer(i64::from(lua.to_bool(-1))),
@@ -774,6 +776,7 @@ fn parameters(lua: &mut Lua, function: &str) -> Result<Vec<Parameter>, String> {
                 ));
             }
         };
+
         lua.pop(1);
         found.push(parameter);
     }

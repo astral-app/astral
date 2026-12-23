@@ -86,6 +86,7 @@ fn valid_activation(entry: &str) -> bool {
                 .bytes()
                 .all(|byte| byte.is_ascii_uppercase() || byte == b'_')
     };
+
     let is_command = |name: &str| {
         !name.is_empty()
             && name.bytes().all(|byte| {
@@ -128,9 +129,11 @@ pub fn activation_problems(activate_on: &[String], start: Option<&str>) -> Vec<S
 
 pub fn min_discord_problems(min_discord: &str) -> Vec<String> {
     let mut parts = min_discord.split('.');
+
     let numeric = |part: Option<&str>| {
         part.is_some_and(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
     };
+
     let major = numeric(parts.next());
     let minor = parts.next().is_none_or(|minor| numeric(Some(minor)));
 

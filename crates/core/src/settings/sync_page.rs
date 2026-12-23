@@ -291,6 +291,7 @@ fn storage_rows() -> Vec<Row> {
         .into_iter()
         .map(|plugin| {
             let on = !turned_off.contains(&plugin.identifier);
+
             let subtitle = if on && skipped.contains(&plugin.identifier) {
                 tr("ASTRAL_CLOUD_SYNC_STORAGE_TOO_LARGE").to_owned()
             } else {
@@ -383,6 +384,7 @@ fn rank_row() -> Option<Row> {
     let title = line
         .rank
         .unwrap_or_else(|| tr("ASTRAL_RANK_NONE").to_owned());
+
     let subtitle = match line.next {
         Some((next, needed)) => tr_with(
             "ASTRAL_RANK_PROGRESS",

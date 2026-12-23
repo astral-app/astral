@@ -215,9 +215,11 @@ pub fn annotated_settings(source: &str) -> Result<Vec<toml::Value>, String> {
         let Some(rest) = line.trim_start().strip_prefix("--") else {
             continue;
         };
+
         let Some(entry) = rest.trim_start().strip_prefix(SETTING_ANNOTATION) else {
             continue;
         };
+
         let table: toml::Table =
             format!("setting = {}", entry.trim())
                 .parse()
@@ -298,8 +300,10 @@ fn load_strings(path: &Path) -> BTreeMap<String, String> {
 }
 
 pub const STRING_ID_LOCALE: &str = "en-US";
+
 /// From this version on, private text only goes to hosts the manifest names.
 pub const PRIVATE_TEXT_API: ApiVersion = ApiVersion::new(0, 15, 0);
+
 pub const STRING_ID_API: ApiVersion = ApiVersion::new(0, 2, 0);
 
 pub fn string_ids(folder: &Path) -> Vec<String> {
@@ -329,6 +333,7 @@ fn load_translations(package: &mut Package, preferred: &[String]) {
         load_pseudo_translations(package, &folder);
         return;
     }
+
     let available: Vec<String> = fs::read_dir(&folder)
         .into_iter()
         .flatten()
@@ -475,11 +480,13 @@ fn activation_trigger(entry: &str) -> Option<String> {
     let (prefix, value) = [EVENT_ACTIVATION, COMMAND_ACTIVATION, SCREEN_ACTIVATION]
         .into_iter()
         .find_map(|prefix| entry.strip_prefix(prefix).map(|value| (prefix, value)))?;
+
     let value = if prefix == COMMAND_ACTIVATION {
         value.trim_start_matches('/')
     } else {
         value
     };
+
     (!value.is_empty()).then(|| format!("{prefix}{value}"))
 }
 
@@ -529,6 +536,7 @@ pub fn load(directory: &str, preferred: &[String], limits: Limits) -> Option<Pac
             package
         }
     };
+
     let main = Path::new(directory).join(&package.main);
 
     package.source = read_limited(&main, limits.source)?;

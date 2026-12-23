@@ -1,9 +1,11 @@
 use std::collections::BTreeSet;
 
 use astral_core::app::cloud::merge::{Action, Document};
+
 use astral_core::app::cloud::storage_merge::{
     LocalStores, MAX_STORE_BYTES, Stores, agreed_stores, merge_stores, pull_base,
 };
+
 use astral_core::lua::plugins::package::synced_storage_of;
 
 use serde_json::{Value, json};
@@ -137,6 +139,7 @@ fn data_that_does_not_fit_leaves_the_cloud_copy_alone() {
 #[test]
 fn a_download_replaces_known_data_and_keeps_what_the_cloud_never_had() {
     let mine = local(&json!(["mine"]));
+
     let pull = |base: &Stores, cloud: &Stores| {
         merge_stores(&pull_base(base, &mine.stores, cloud), &mine, cloud).actions
     };

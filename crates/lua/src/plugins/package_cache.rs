@@ -160,6 +160,7 @@ fn restore(parsed: Parsed, directory: &str, limits: Limits) -> Option<Package> {
         .into_iter()
         .map(|(id, range)| Dependency::ranged(&id, range.as_deref()))
         .collect::<Option<Vec<_>>>()?;
+
     let settings_schema = match parsed.settings_schema {
         Some(text) => Some(serde_json::from_str(&text).ok()?),
         None => None,
@@ -219,13 +220,16 @@ pub fn cached(directory: &str, preferred: &[String], limits: Limits) -> Option<P
 
 pub fn remember(directory: &str, preferred: &[String], limits: Limits, package: &Package) {
     let root = Path::new(directory);
+
     let (Ok(signature), Some(manifest)) = (fs::read(root.join("signature")), manifest_stamp(root))
     else {
         return;
     };
+
     let Some(parsed) = snapshot(package, root) else {
         return;
     };
+
     let mut guard = entries();
     let known = guard.get_or_insert_with(BTreeMap::new);
 
@@ -252,13 +256,16 @@ pub fn save() {
     let Some(file) = FILE.get() else {
         return;
     };
+
     let guard = entries();
+
     let Some(bytes) = guard
         .as_ref()
         .and_then(|known| postcard::to_stdvec(known).ok())
     else {
         return;
     };
+
     drop(guard);
     let staging = file.with_extension("tmp");
 

@@ -247,6 +247,7 @@ pub fn strip_document(input: &Document) -> std::result::Result<Document, TooLarg
             strip_store(name, store).map(|stripped| (name.clone(), stripped))
         })
         .collect();
+
     let mut document = Document {
         addons,
         settings,
