@@ -240,6 +240,9 @@ impl Bridge for JniBridge {
             Request::InsertComposerText { text, replace } => self.flag_from(|env| {
                 crate::host::system_actions::insert_composer_text(env, text.to_owned(), replace)
             }),
+            Request::TypeText { text } => self.flag_from(|env| {
+                crate::host::system_actions::insert_composer_text(env, text.to_owned(), false)
+            }),
             Request::DispatchGateway { message } | Request::InjectGateway { message } => {
                 let message = message.to_owned();
                 self.run(|env| {

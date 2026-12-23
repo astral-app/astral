@@ -348,6 +348,9 @@ impl PhoneBridge {
             Request::InsertComposerText { text, replace } => {
                 self.performed(json!({ "kind": "composer", "text": text, "replace": replace }))
             }
+            Request::TypeText { text } => {
+                self.performed(json!({ "kind": "composer", "text": text, "replace": false }))
+            }
             Request::DispatchGateway { message } => self.inbound(message),
             Request::DispatchGatewayMany { messages } => {
                 let mut delivered = true;

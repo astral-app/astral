@@ -18,7 +18,7 @@ use crate::runtime::shared::Shared;
 
 use app_actions::{
     environment_facts, export_backup, file_saved_media, import_backup, insert_composer_text,
-    measure_text, open_report, refresh_decorations, refresh_emoji,
+    measure_text, open_report, refresh_decorations, refresh_emoji, type_text,
 };
 
 use app_icons::{app_icon_state, set_app_icon};
@@ -298,6 +298,7 @@ fn answer(request: &Request) -> Reply {
             Reply::Flag(true)
         }
         Request::InsertComposerText { text, replace } => insert_composer_text(text, replace),
+        Request::TypeText { text } => type_text(text),
         Request::DispatchGateway { message } => {
             Reply::Flag(network::AstralDispatchLocalGatewayEvent(&ns(message)).as_bool())
         }

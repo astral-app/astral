@@ -611,11 +611,7 @@ fn type_text(parsed: &Value) -> Value {
         return response(BAD_REQUEST, json!({ "error": "text is 1 to 4096 bytes" }));
     }
 
-    let typed = super::host::request(super::host::Request::InsertComposerText {
-        text,
-        replace: false,
-    })
-    .flag();
+    let typed = super::host::request(super::host::Request::TypeText { text }).flag();
 
     response(OK, json!({ "typed": typed }))
 }

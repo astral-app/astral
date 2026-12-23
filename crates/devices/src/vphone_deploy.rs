@@ -19,8 +19,9 @@ const VPHONE: &str = "vphone";
 
 pub fn jailbreak_root(client: &Client) -> Result<String, String> {
     client
-        .names(CONTAINERS)
-        .into_iter()
+        .list(CONTAINERS)?
+        .iter()
+        .filter_map(|entry| entry.get("name")?.as_str())
         .find(|name| name.starts_with(".jbroot-"))
         .map(|name| format!("{CONTAINERS}/{name}"))
         .ok_or_else(|| {
