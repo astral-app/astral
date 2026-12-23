@@ -654,9 +654,9 @@ pub fn rewrite(ops: &[u8]) -> Option<Vec<u8>> {
     let _held = wire();
     let mut buffer = ffi::WireBuffer::new();
     let started = std::time::Instant::now();
-    let changed = unsafe {
+    let changed = lua_host::while_drawing(|| unsafe {
         crate::wire::rewrite::astral_settings_rewrite(ops.as_ptr(), ops.len(), buffer.pointer())
-    } != 0;
+    }) != 0;
     crate::diagnostics::frame_blame::record_run(
         "astral wire",
         "view batch",

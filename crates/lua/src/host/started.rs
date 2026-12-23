@@ -40,7 +40,7 @@ impl Callback {
             return true;
         }
 
-        super::fail_and_stop(plugin);
+        super::callback_failed(plugin);
 
         false
     }

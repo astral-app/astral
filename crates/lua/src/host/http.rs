@@ -999,7 +999,7 @@ fn call_plugin_command(
 
     if !host::call(plugin, 2, 1, "command") {
         lua.set_top(top);
-        host::fail_and_stop(plugin);
+        host::callback_failed(plugin);
         return Called::Failed;
     }
 
@@ -1440,7 +1440,7 @@ pub fn intercept_request(request: &mut HttpRequest) -> HttpDecision {
             push_request(&mut lua, exchange, request);
 
             if !host::call(plugin, 1, 1, "net.intercept request") {
-                host::fail_and_stop(plugin);
+                host::callback_failed(plugin);
                 break;
             }
 
@@ -1571,7 +1571,7 @@ pub fn intercept_response(request: &HttpRequest, response: &mut HttpResponse) ->
             lua.set_field(-2, "body");
 
             if !host::call(plugin, 2, 1, "net.intercept response") {
-                host::fail_and_stop(plugin);
+                host::callback_failed(plugin);
                 break;
             }
 

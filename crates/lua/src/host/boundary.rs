@@ -89,7 +89,6 @@ pub(crate) fn call(
     results: c_int,
     stage: &str,
 ) -> bool {
-    unsafe { (*plugin).refused = false };
     let succeeded = super::call(plugin, arguments, results, stage);
     let plugin_state = unsafe { &*plugin };
     let counted = succeeded || plugin_state.refused;

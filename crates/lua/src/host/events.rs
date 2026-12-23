@@ -1420,7 +1420,7 @@ fn advance_media_save(id: u64) {
 
         if !host::call(plugin, 2, 0, "media save") {
             lua.set_top(top);
-            host::fail_and_stop(plugin);
+            host::callback_failed(plugin);
 
             if media_saves()
                 .0
@@ -1543,7 +1543,7 @@ pub fn transform_outgoing_message(channel: &str, operation: &str, content: &str)
 
             if !host::call(plugin, 2, 1, "outgoing message transform") {
                 lua.set_top(top);
-                host::fail_and_stop(plugin);
+                host::callback_failed(plugin);
                 break;
             }
 
@@ -1646,7 +1646,7 @@ pub fn composer_styles(text: &[u8]) -> Value {
 
             if !host::call(plugin, 2, 1, "composer formatting") {
                 lua.set_top(top);
-                host::fail_and_stop(plugin);
+                host::draw_failed(plugin);
                 break;
             }
 
