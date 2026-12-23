@@ -28,6 +28,7 @@ mod captured_screen;
 mod changelog;
 mod client_requests;
 mod cloud;
+mod cloud_storage;
 mod cold_decorations;
 mod compatible;
 mod composer_events;

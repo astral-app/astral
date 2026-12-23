@@ -1,6 +1,6 @@
 use astral_service::sync::{
-    Bucket, Document, Install, KINDS, KindDocument, MAX_INSTALLS, TooLarge, empty_document,
-    iso_time, normalize_install_url, strip_document,
+    Bucket, Document, Install, KINDS, KindDocument, MAX_INSTALLS, MAX_STORAGE_STORE_BYTES, Stores,
+    TooLarge, empty_document, iso_time, keep_storage, normalize_install_url, strip_document,
 };
 
 use serde_json::json;
@@ -152,4 +152,51 @@ fn times_read_as_iso_dates() {
     assert_eq!(iso_time(0), "1970-01-01T00:00:00.000Z");
     assert_eq!(iso_time(1_796_765_018_578), "2026-12-08T21:23:38.578Z");
     assert_eq!(iso_time(951_782_400_000), "2000-02-29T00:00:00.000Z");
+}
+
+fn with_saved(storage: serde_json::Value) -> Document {
+    let mut document = with_plugins(vec![install("astral.a", "https://astral.llc/a")]);
+    document.storage = Some(serde_json::from_value(storage).unwrap());
+
+    document
+}
+
+#[test]
+fn saved_data_is_kept_only_for_synced_plugins() {
+    let document = with_saved(json!({
+        "astral.a": { "list": [1], "gone": null },
+        "astral.unknown": { "list": [1] },
+    }));
+    let stripped = strip_document(&document).unwrap();
+    assert_eq!(
+        serde_json::to_value(stripped.storage).unwrap(),
+        json!({ "astral.a": { "list": [1] } })
+    );
+}
+
+#[test]
+fn an_older_client_does_not_erase_saved_data() {
+    let stored = with_saved(json!({ "astral.a": { "list": [1] } })).storage;
+    let older = with_plugins(vec![install("astral.a", "https://astral.llc/a")]);
+    let mut older = strip_document(&Document {
+        storage: None,
+        ..older
+    })
+    .unwrap();
+    assert_eq!(older.storage, None);
+    keep_storage(&mut older, stored.as_ref()).unwrap();
+    assert_eq!(older.storage, stored);
+
+    let mut without_plugin = strip_document(&Document::default()).unwrap();
+    keep_storage(&mut without_plugin, stored.as_ref()).unwrap();
+    assert_eq!(without_plugin.storage, Some(Stores::new()));
+}
+
+#[test]
+fn saved_data_over_the_limit_is_refused() {
+    let text = "x".repeat(MAX_STORAGE_STORE_BYTES);
+    assert!(matches!(
+        strip_document(&with_saved(json!({ "astral.a": { "list": text } }))),
+        Err(TooLarge(_))
+    ));
 }

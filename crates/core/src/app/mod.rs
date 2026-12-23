@@ -527,6 +527,7 @@ pub fn start() -> usize {
 
         dev::start(current);
         crate::settings::store::on_change(cloud::settings_changed);
+        crate::lua::host::api::on_synced_change(cloud::storage_changed);
         cloud::foreground();
 
         if current.recovering() && !safe_mode {

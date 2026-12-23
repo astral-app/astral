@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::merge::{Action, Bucket, Document, Install, KINDS, KindDocument};
+use super::storage_merge::LocalStores;
 use crate::settings::pages as settings;
 
 pub const CORE_BUCKET: &str = "astral";
@@ -210,6 +211,38 @@ pub fn collect() -> Document {
     Document {
         addons,
         settings: buckets,
+        storage: None,
+    }
+}
+
+pub fn collect_storage(installs: &[Install]) -> LocalStores {
+    let turned_off = super::storage_turned_off();
+    let storage = crate::lua::host::api::storage();
+    let stores = crate::lua::host::synced_storage()
+        .into_iter()
+        .filter(|plugin| !turned_off.contains(&plugin.identifier))
+        .filter(|plugin| {
+            installs
+                .iter()
+                .any(|install| install.id == plugin.identifier)
+        })
+        .map(|plugin| {
+            let saved = plugin
+                .keys
+                .into_iter()
+                .map(|key| {
+                    let value = storage.get(&plugin.identifier, &key).unwrap_or(Value::Null);
+                    (key, value)
+                })
+                .collect();
+
+            (plugin.identifier, saved)
+        })
+        .collect();
+
+    LocalStores {
+        stores,
+        removed: super::removed_storage(),
     }
 }
 
@@ -347,6 +380,21 @@ fn set_setting(store: &str, key: &str, value: Option<&Value>) -> bool {
     true
 }
 
+fn set_storage(plugin: &str, key: &str, value: Option<&Value>) -> bool {
+    let storage = crate::lua::host::api::storage();
+    let outcome = storage.set(plugin, key, value.unwrap_or(&Value::Null));
+    let saved = matches!(
+        outcome,
+        crate::plugins::storage::SAVED | crate::plugins::storage::REMOVED
+    );
+
+    if !saved {
+        crate::app::host::log(&format!("Failed to save the synced data of {plugin}"));
+    }
+
+    saved
+}
+
 fn apply_one(action: &Action) -> bool {
     match action {
         Action::Install {
@@ -363,6 +411,7 @@ fn apply_one(action: &Action) -> bool {
         }
         Action::Apply { kind, id } => kind == "plugins" || apply_pack(kind, id.as_deref()),
         Action::SetSetting { store, key, value } => set_setting(store, key, value.as_ref()),
+        Action::SetStorage { plugin, key, value } => set_storage(plugin, key, value.as_ref()),
     }
 }
 
@@ -371,6 +420,7 @@ fn touched_plugins(actions: &[Action]) -> Vec<String> {
         .iter()
         .filter_map(|action| match action {
             Action::SetSetting { store, .. } if store != CORE_BUCKET => Some(store.clone()),
+            Action::SetStorage { plugin, .. } => Some(plugin.clone()),
             _ => None,
         })
         .collect();

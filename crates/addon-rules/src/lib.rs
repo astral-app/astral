@@ -25,6 +25,7 @@ struct Manifest {
     start: Option<String>,
     permissions: Option<Vec<String>>,
     network_hosts: Option<Vec<String>>,
+    synced_storage: Option<Vec<String>>,
 }
 
 pub const PLATFORMS: [&str; 2] = ["ios", "android"];
@@ -64,6 +65,20 @@ pub fn network_host_problems(permissions: &[String], hosts: &[String]) -> Vec<St
         .collect()
 }
 
+pub fn synced_storage_problems(permissions: &[String], keys: &[String]) -> Vec<String> {
+    let mut problems = Vec::new();
+
+    if !permissions.iter().any(|permission| permission == "storage") {
+        problems.push("synced_storage needs the storage permission".to_owned());
+    }
+
+    if keys.is_empty() {
+        problems.push("synced_storage is empty; leave it out to sync nothing".to_owned());
+    }
+
+    problems
+}
+
 fn valid_activation(entry: &str) -> bool {
     let is_event = |name: &str| {
         !name.is_empty()
@@ -71,6 +86,7 @@ fn valid_activation(entry: &str) -> bool {
                 .bytes()
                 .all(|byte| byte.is_ascii_uppercase() || byte == b'_')
     };
+
     let is_command = |name: &str| {
         !name.is_empty()
             && name.bytes().all(|byte| {
@@ -113,9 +129,11 @@ pub fn activation_problems(activate_on: &[String], start: Option<&str>) -> Vec<S
 
 pub fn min_discord_problems(min_discord: &str) -> Vec<String> {
     let mut parts = min_discord.split('.');
+
     let numeric = |part: Option<&str>| {
         part.is_some_and(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
     };
+
     let major = numeric(parts.next());
     let minor = parts.next().is_none_or(|minor| numeric(Some(minor)));
 
@@ -244,6 +262,13 @@ pub fn manifest_problems(kind: AddonKind, folder: &str, text: &str) -> Vec<Strin
         manifest.permissions.as_deref().unwrap_or_default(),
         manifest.network_hosts.as_deref().unwrap_or_default(),
     ));
+
+    if let Some(synced_storage) = &manifest.synced_storage {
+        problems.extend(synced_storage_problems(
+            manifest.permissions.as_deref().unwrap_or_default(),
+            synced_storage,
+        ));
+    }
 
     if let Ok(table) = toml::from_str::<toml::Table>(text) {
         problems.extend(apis::api_problems(&table));

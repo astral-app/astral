@@ -6,6 +6,7 @@ min_api_version = "0.1.28"
 icon = "TextIcon"
 main = "main.lua"
 permissions = ["discord.messages.send", "storage", "ui.clipboard", "ui.dialogs", "ui.toasts"]
+synced_storage = ["ruleset"]
 
 [[authors]]
 name = "adrian"

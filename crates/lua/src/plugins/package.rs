@@ -10,6 +10,8 @@ use crate::support::pseudo_locale::{PSEUDO_LOCALE, pseudo_localize};
 
 const TABLE_LIMIT: usize = 1 << 20;
 const MODULE_DEPTH: usize = 4;
+const MAX_SYNCED_KEYS: usize = 16;
+const SYNCED_KEY_LENGTH: usize = 64;
 
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
 pub struct ApiVersion {
@@ -142,6 +144,7 @@ pub struct Package {
     pub permissions: Vec<String>,
     pub network_hosts: Vec<String>,
     pub storage_limit: Option<usize>,
+    pub synced_storage: Vec<String>,
     pub modules: BTreeMap<String, Module>,
     pub shared_modules: Vec<String>,
     pub depends: Vec<super::dependency::Dependency>,
@@ -212,9 +215,11 @@ pub fn annotated_settings(source: &str) -> Result<Vec<toml::Value>, String> {
         let Some(rest) = line.trim_start().strip_prefix("--") else {
             continue;
         };
+
         let Some(entry) = rest.trim_start().strip_prefix(SETTING_ANNOTATION) else {
             continue;
         };
+
         let table: toml::Table =
             format!("setting = {}", entry.trim())
                 .parse()
@@ -295,8 +300,10 @@ fn load_strings(path: &Path) -> BTreeMap<String, String> {
 }
 
 pub const STRING_ID_LOCALE: &str = "en-US";
+
 /// From this version on, private text only goes to hosts the manifest names.
 pub const PRIVATE_TEXT_API: ApiVersion = ApiVersion::new(0, 15, 0);
+
 pub const STRING_ID_API: ApiVersion = ApiVersion::new(0, 2, 0);
 
 pub fn string_ids(folder: &Path) -> Vec<String> {
@@ -326,6 +333,7 @@ fn load_translations(package: &mut Package, preferred: &[String]) {
         load_pseudo_translations(package, &folder);
         return;
     }
+
     let available: Vec<String> = fs::read_dir(&folder)
         .into_iter()
         .flatten()
@@ -472,11 +480,13 @@ fn activation_trigger(entry: &str) -> Option<String> {
     let (prefix, value) = [EVENT_ACTIVATION, COMMAND_ACTIVATION, SCREEN_ACTIVATION]
         .into_iter()
         .find_map(|prefix| entry.strip_prefix(prefix).map(|value| (prefix, value)))?;
+
     let value = if prefix == COMMAND_ACTIVATION {
         value.trim_start_matches('/')
     } else {
         value
     };
+
     (!value.is_empty()).then(|| format!("{prefix}{value}"))
 }
 
@@ -526,6 +536,7 @@ pub fn load(directory: &str, preferred: &[String], limits: Limits) -> Option<Pac
             package
         }
     };
+
     let main = Path::new(directory).join(&package.main);
 
     package.source = read_limited(&main, limits.source)?;
@@ -584,6 +595,7 @@ fn parse(directory: &str, preferred: &[String], limits: Limits) -> Option<Packag
     package.permissions = permissions;
     package.network_hosts = network_hosts_of(&manifest);
     package.storage_limit = storage_limit_of(&manifest);
+    package.synced_storage = synced_storage_of(&manifest);
     package.shared_modules = manifest
         .get("shared_modules")
         .and_then(toml::Value::as_array)
@@ -638,6 +650,26 @@ fn valid_network_host(host: &str) -> bool {
             && name
                 .bytes()
                 .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'.')
+}
+
+/// The `astral.storage` keys a manifest lets cloud sync carry to the user's other devices.
+pub fn synced_storage_of(manifest: &toml::Table) -> Vec<String> {
+    let mut keys: Vec<String> = manifest
+        .get("synced_storage")
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(toml::Value::as_str)
+        .filter(|key| {
+            (1..=SYNCED_KEY_LENGTH).contains(&key.len()) && !key.contains(char::is_control)
+        })
+        .map(str::to_owned)
+        .take(MAX_SYNCED_KEYS)
+        .collect();
+    keys.sort();
+    keys.dedup();
+
+    keys
 }
 
 fn network_hosts_of(manifest: &toml::Table) -> Vec<String> {
