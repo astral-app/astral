@@ -15,7 +15,7 @@ use crate::runtime::shared::Sendable;
 use crate::runtime::swizzle::{self, Kind};
 use crate::runtime::ui::{activate, anchor, color, equal, without_autoresizing};
 
-const MAXIMUM_FILE: usize = 1 << 20;
+const READ_LIMIT: usize = astral_core::plugins::backup::MAX_BACKUP + 1;
 const PAGE_SHEET: isize = 1;
 const ALERT_STYLE: isize = 1;
 const DEFAULT_ACTION: isize = 0;
@@ -114,7 +114,7 @@ define_class!(
     }
 );
 
-fn read_limited(url: &NSURL) -> Result<Retained<AnyObject>, &'static str> {
+fn read_limited(url: &NSURL) -> Option<Retained<AnyObject>> {
     let failure: *mut *mut AnyObject = core::ptr::null_mut();
 
     let handle: Option<Retained<AnyObject>> = unsafe {
@@ -123,20 +123,13 @@ fn read_limited(url: &NSURL) -> Result<Retained<AnyObject>, &'static str> {
 
     let data: Option<Retained<AnyObject>> = handle
         .as_ref()
-        .and_then(|handle| unsafe { msg_send![&**handle, readDataOfLength: MAXIMUM_FILE + 1] });
+        .and_then(|handle| unsafe { msg_send![&**handle, readDataOfLength: READ_LIMIT] });
 
     if let Some(handle) = &handle {
         let _: () = unsafe { msg_send![&**handle, closeFile] };
     }
 
-    let data = data.ok_or("file_unreadable")?;
-    let length: usize = unsafe { msg_send![&*data, length] };
-
-    if length > MAXIMUM_FILE {
-        return Err("file_too_large");
-    }
-
-    Ok(data)
+    data
 }
 
 impl FilePicker {
@@ -147,7 +140,7 @@ impl FilePicker {
     fn finish_file_pick(&self, url: Option<&NSURL>) {
         let data = url.map(|url| {
             let scoped: bool = unsafe { msg_send![url, startAccessingSecurityScopedResource] };
-            let data = read_limited(url).ok();
+            let data = read_limited(url);
 
             if scoped {
                 let _: () = unsafe { msg_send![url, stopAccessingSecurityScopedResource] };

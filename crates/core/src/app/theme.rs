@@ -1,8 +1,8 @@
 use core::ffi::{c_char, c_int, c_void};
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
-use super::ffi::{collect, raw, take, take_json, take_optional};
+use super::ffi::{collect, raw, take_json, take_optional};
 use super::host;
 use super::state::{App, app, signing_key, wire};
 use crate::lua::host as lua_host;
@@ -287,25 +287,56 @@ pub fn configure_marketplace(current: &App) {
     }
 }
 
-pub fn export_backup(current: &App) -> String {
-    let (version, version_length) = raw(&current.version);
-    let plugins = host::json_text(&lua_host::plugins_json());
-    let themes = host::json_text(&list(current));
-    let (plugins_pointer, plugins_length) = raw(&plugins);
-    let (themes_pointer, themes_length) = raw(&themes);
-    let body = take(unsafe {
-        crate::plugins::backup::astral_backup_export(
-            current.settings_handle(),
-            version,
-            version_length,
-            plugins_pointer,
-            plugins_length,
-            themes_pointer,
-            themes_length,
-        )
-    });
+fn installed_addons(current: &App) -> Value {
+    json!({
+        "plugins": lua_host::plugins_json(),
+        "themes": list(current),
+        "icon-packs": crate::settings::pages::host_list("iconPacks"),
+        "emoji-packs": crate::settings::pages::host_list("emojiPacks"),
+        "font-packs": crate::settings::pages::host_list("fontPacks"),
+        "sound-packs": crate::settings::pages::host_list("soundPacks"),
+    })
+}
 
-    signed_backup(current, body)
+fn plugin_names(installed: &Value, identifiers: &[String]) -> String {
+    let named = |identifier: &String| {
+        installed["plugins"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|plugin| plugin["id"].as_str() == Some(identifier))
+            .and_then(|plugin| plugin["name"].as_str())
+            .unwrap_or(identifier)
+            .to_owned()
+    };
+
+    identifiers.iter().map(named).collect::<Vec<_>>().join(", ")
+}
+
+pub fn export_backup(current: &App) -> String {
+    let installed = installed_addons(current);
+
+    let Some(mut store) = (unsafe { crate::settings::store::store(current.settings_handle()) })
+    else {
+        return String::new();
+    };
+
+    let export = crate::plugins::backup::export(
+        &mut store,
+        crate::lua::host::api::storage(),
+        &current.version,
+        &installed,
+    );
+    drop(store);
+
+    if !export.left_out.is_empty() {
+        host::toast(
+            crate::support::translations::tr("ASTRAL_BACKUP_LEFT_OUT"),
+            &plugin_names(&installed, &export.left_out),
+        );
+    }
+
+    signed_backup(current, export.text)
 }
 
 fn signed_backup(current: &App, body: String) -> String {
@@ -339,34 +370,25 @@ pub fn apply_backup(current: &App, contents: &str) -> Option<String> {
         return Some(problem);
     }
 
-    let plugins = lua_host::plugins_json();
-    let plugin_text = host::json_text(&plugins);
-    let themes = host::json_text(&list(current));
-    let (contents_pointer, contents_length) = raw(contents);
-    let (plugins_pointer, plugins_length) = raw(&plugin_text);
-    let (themes_pointer, themes_length) = raw(&themes);
-    let mut result = AstralRustString::new(Vec::new());
+    let installed = installed_addons(current);
 
-    let imported = unsafe {
-        crate::plugins::backup::astral_backup_import(
-            current.settings_handle(),
-            contents_pointer,
-            contents_length,
-            plugins_pointer,
-            plugins_length,
-            themes_pointer,
-            themes_length,
-            &raw mut result,
-        )
+    let Some(mut store) = (unsafe { crate::settings::store::store(current.settings_handle()) })
+    else {
+        return Some("astral is not ready".to_owned());
     };
 
-    let message = take(result);
+    let outcome = crate::plugins::backup::import(
+        &mut store,
+        crate::lua::host::api::storage(),
+        contents.as_bytes(),
+        &installed,
+    );
+    drop(store);
 
-    if imported == 0 {
-        return Some(message);
-    }
-
-    let installs: Value = serde_json::from_str(&message).unwrap_or(Value::Null);
+    let installs = match outcome {
+        Ok(installs) => installs,
+        Err(failure) => return Some(failure.to_owned()),
+    };
 
     for install in installs.as_array().into_iter().flatten() {
         let kind = PackageKind::parse(
@@ -382,7 +404,7 @@ pub fn apply_backup(current: &App, contents: &str) -> Option<String> {
         );
     }
 
-    for plugin in plugins.as_array().into_iter().flatten() {
+    for plugin in installed["plugins"].as_array().into_iter().flatten() {
         let Some(identifier) = plugin
             .get("id")
             .and_then(Value::as_str)
