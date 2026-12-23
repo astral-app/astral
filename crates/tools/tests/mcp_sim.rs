@@ -25,7 +25,9 @@ impl Drop for Agent {
 
 impl Agent {
     fn start() -> Agent {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_astral"))
+        let program = std::env::var_os("NEXTEST_BIN_EXE_astral")
+            .unwrap_or_else(|| env!("CARGO_BIN_EXE_astral").into());
+        let mut child = Command::new(program)
             .arg("mcp")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
