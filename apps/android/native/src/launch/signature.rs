@@ -41,11 +41,11 @@ fn holds_patched(env: &mut Env, signatures: &JObject, patched: &[u8]) -> Result<
         return Ok(false);
     }
 
-    let array = JObjectArray::from(env.new_local_ref(signatures)?);
+    let array = crate::runtime::java::typed::<JObjectArray>(env.new_local_ref(signatures)?);
 
-    for index in 0..env.get_array_length(&array)? {
-        let signature = env.get_object_array_element(&array, index)?;
-        let bytes = JByteArray::from(
+    for index in 0..array.len(env)? {
+        let signature = array.get_element(env, index)?;
+        let bytes = crate::runtime::java::typed::<JByteArray>(
             env.call_method(&signature, jni::jni_str!("toByteArray"), jni::jni_sig!("()[B"), &[])?
                 .l()?,
         );
@@ -78,7 +78,7 @@ fn hook_package_info(env: &mut Env, spoof: std::sync::Arc<Spoof>) -> Result<()> 
             jni::jni_sig!("Landroid/os/Parcelable$Creator;"),
         )?
         .l()?;
-    let class = JClass::from(
+    let class = crate::runtime::java::typed::<JClass>(
         env.call_method(&creator, jni::jni_str!("getClass"), jni::jni_sig!("()Ljava/lang/Class;"), &[])?
             .l()?,
     );

@@ -41,7 +41,7 @@ fn trace_bytes(env: &mut Env, exit: &JObject, limit: usize) -> Result<Vec<u8>> {
     let _ = env.call_method(&stream, jni::jni_str!("close"), jni::jni_sig!("()V"), &[]);
 
     let bytes = match read {
-        Ok(bytes) => JByteArray::from(bytes.l()?),
+        Ok(bytes) => crate::runtime::java::typed::<JByteArray>(bytes.l()?),
         Err(Error::JavaException) => {
             env.exception_clear();
             return Ok(Vec::new());

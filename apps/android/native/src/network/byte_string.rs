@@ -83,7 +83,7 @@ pub fn bytes_of(env: &mut Env, value: &JObject) -> Result<Vec<u8>> {
         .ok_or_else(|| reflection::missing("the okio ByteString shape"))?;
     let data = env.call_method(value, &shape.to_bytes, jni::jni_sig!("()[B"), &[])?.l()?;
 
-    env.convert_byte_array(JByteArray::from(data))
+    env.convert_byte_array(crate::runtime::java::typed::<JByteArray>(data))
 }
 
 pub fn from_bytes<'local>(env: &mut Env<'local>, bytes: &[u8]) -> Result<JObject<'local>> {

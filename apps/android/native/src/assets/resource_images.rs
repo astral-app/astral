@@ -115,7 +115,7 @@ fn arguments<'local>(env: &mut Env<'local>, chain: &JObject) -> Result<JObjectAr
         .call_method(chain, jni::jni_str!("getArgs"), jni::jni_sig!("()Ljava/util/List;"), &[])?
         .l()?;
 
-    Ok(JObjectArray::from(
+    Ok(crate::runtime::java::typed::<JObjectArray>(
         env.call_method(&list, jni::jni_str!("toArray"), jni::jni_sig!("()[Ljava/lang/Object;"), &[])?
             .l()?,
     ))
@@ -385,7 +385,7 @@ pub fn install(env: &mut Env, source_directory: &str, package: &str) -> Result<(
         .l()?;
 
     for (_, method) in java::declared_methods_named(env, &resources, DRAWABLE_LOADERS)? {
-        let parameters = JObjectArray::from(
+        let parameters = crate::runtime::java::typed::<JObjectArray>(
             env.call_method(&method, jni::jni_str!("getParameterTypes"), jni::jni_sig!("()[Ljava/lang/Class;"), &[])?
                 .l()?,
         );

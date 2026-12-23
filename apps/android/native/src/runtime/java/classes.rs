@@ -38,7 +38,7 @@ pub fn framework_class<'local>(
         }
     };
 
-    Ok(JClass::from(env.new_local_ref(global.as_obj())?))
+    Ok(super::typed::<JClass>(env.new_local_ref(global.as_obj())?))
 }
 
 pub struct StaticField<'local> {
@@ -74,7 +74,7 @@ pub fn static_fields<'local>(
         jni::jni_sig!("()[Ljava/lang/reflect/Field;"),
         &[],
     ) {
-        Ok(fields) => JObjectArray::from(fields.l()?),
+        Ok(fields) => super::typed::<JObjectArray>(fields.l()?),
         Err(Error::JavaException) => {
             env.exception_clear();
             return Ok(Vec::new());
@@ -84,8 +84,8 @@ pub fn static_fields<'local>(
 
     let mut found = Vec::new();
 
-    for index in 0..env.get_array_length(&fields)? {
-        let field = env.get_object_array_element(&fields, index)?;
+    for index in 0..fields.len(env)? {
+        let field = fields.get_element(env, index)?;
 
         if !reflection::is_static(env, &field)? {
             continue;
@@ -120,12 +120,12 @@ pub fn static_texts(env: &mut Env, field: &JObject) -> Result<Option<Vec<String>
         return Ok(None);
     }
 
-    let array = JObjectArray::from(value);
-    let length = env.get_array_length(&array)?;
+    let array = super::typed::<JObjectArray>(value);
+    let length = array.len(env)?;
     let mut texts = Vec::with_capacity(usize::try_from(length).unwrap_or(0));
 
     for index in 0..length {
-        let element = env.get_object_array_element(&array, index)?;
+        let element = array.get_element(env, index)?;
         texts.push(text(env, &element)?);
         env.delete_local_ref(element)?;
     }

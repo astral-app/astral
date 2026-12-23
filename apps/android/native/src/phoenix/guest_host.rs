@@ -118,7 +118,7 @@ fn byte_argument(env: &mut Env, chain: &JObject, index: i32) -> Result<Option<Ve
         return Ok(None);
     }
 
-    Ok(Some(env.convert_byte_array(JByteArray::from(value))?))
+    Ok(Some(env.convert_byte_array(crate::runtime::java::typed::<JByteArray>(value))?))
 }
 
 fn capture(batch: &[u8]) {
@@ -352,7 +352,7 @@ fn answer_bytes(env: &mut Env, answer: JObject) -> Vec<u8> {
         return Vec::new();
     }
 
-    env.convert_byte_array(jni::objects::JByteArray::from(answer))
+    env.convert_byte_array(crate::runtime::java::typed::<jni::objects::JByteArray>(answer))
         .unwrap_or_default()
 }
 
@@ -403,7 +403,7 @@ struct EventMethod {
 }
 
 fn completion<'local>(env: &mut Env<'local>, method: &EventMethod) -> Result<JObject<'local>> {
-    let function0 = JClass::from(env.new_local_ref(method.function0.as_obj())?);
+    let function0 = crate::runtime::java::typed::<JClass>(env.new_local_ref(method.function0.as_obj())?);
     let unit = method.unit.clone();
     java::proxy(
         env,

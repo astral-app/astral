@@ -67,7 +67,7 @@ fn hook_back_presses(env: &mut Env) -> Result<()> {
     let mut current = JObject::from(main);
 
     while !current.is_null() {
-        let class = jni::objects::JClass::from(current);
+        let class = crate::runtime::java::typed::<jni::objects::JClass>(current);
 
         for (_, method) in java::declared_methods_named(env, &class, &["onBackPressed"])? {
             let parameters = env

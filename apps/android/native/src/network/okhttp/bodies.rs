@@ -83,7 +83,7 @@ fn held_bytes(env: &mut Env, body: &JObject, depth: usize) -> Result<Option<Vec<
         return Ok(None);
     };
 
-    let bytes = env.convert_byte_array(jni::objects::JByteArray::from(array))?;
+    let bytes = env.convert_byte_array(crate::runtime::java::typed::<jni::objects::JByteArray>(array))?;
     let (offset, count) = window(&int_values(env, body, &fields)?, bytes.len());
     let end = (offset + count).min(bytes.len());
 

@@ -73,10 +73,10 @@ fn supports_document_start(env: &mut Env, factory: &JObject, boundary: &JClass) 
         return Ok(false);
     }
 
-    let list = JObjectArray::from(list);
+    let list = crate::runtime::java::typed::<JObjectArray>(list);
 
-    for index in 0..env.get_array_length(&list)? {
-        let feature = env.get_object_array_element(&list, index)?;
+    for index in 0..list.len(env)? {
+        let feature = list.get_element(env, index)?;
 
         if java::text(env, &feature)? == DOCUMENT_START_FEATURE {
             return Ok(true);

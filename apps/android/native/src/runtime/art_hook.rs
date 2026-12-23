@@ -106,8 +106,8 @@ mod android {
             )?
             .l()?
             .into();
-        let first = env.get_object_array_element(&constructors, 0)?;
-        let second = env.get_object_array_element(&constructors, 1)?;
+        let first = constructors.get_element(env, 0)?;
+        let second = constructors.get_element(env, 1)?;
         let first = art_method(env, &first)?.address();
         Ok(art_method(env, &second)?.address().wrapping_sub(first))
     }
@@ -166,8 +166,8 @@ mod android {
             .into();
         let mut shorty = String::from(returns);
 
-        for index in 0..env.get_array_length(&parameters)? {
-            let class = env.get_object_array_element(&parameters, index)?;
+        for index in 0..parameters.len(env)? {
+            let class = parameters.get_element(env, index)?;
             shorty.push(shorty_of(env, &class)?);
             env.delete_local_ref(class)?;
         }
@@ -248,8 +248,8 @@ mod android {
             backup: JObject::null(),
         };
 
-        for index in 0..env.get_array_length(&declared)? {
-            let method = env.get_object_array_element(&declared, index)?;
+        for index in 0..declared.len(env)? {
+            let method = declared.get_element(env, index)?;
 
             match text(env, &method, "getName")?.as_str() {
                 hooker_class::HOOK_METHOD => generated.hook = method,

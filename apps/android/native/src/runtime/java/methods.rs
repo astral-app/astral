@@ -28,7 +28,7 @@ pub fn declared_methods_named<'local>(
     class: &JClass,
     names: &[&str],
 ) -> Result<Vec<(String, JObject<'local>)>> {
-    let methods = JObjectArray::from(
+    let methods = super::typed::<JObjectArray>(
         env.call_method(
             class,
             jni::jni_str!("getDeclaredMethods"),
@@ -39,8 +39,8 @@ pub fn declared_methods_named<'local>(
     );
     let mut matching = Vec::new();
 
-    for index in 0..env.get_array_length(&methods)? {
-        let method = env.get_object_array_element(&methods, index)?;
+    for index in 0..methods.len(env)? {
+        let method = methods.get_element(env, index)?;
         let name = env
             .call_method(&method, jni::jni_str!("getName"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
             .l()?;
@@ -59,7 +59,7 @@ pub fn element<'local>(
     array: &JObjectArray,
     index: jint,
 ) -> Result<JObject<'local>> {
-    if array.is_null() || index >= env.get_array_length(array)? {
+    if array.is_null() || index >= array.len(env)? {
         return Ok(JObject::null());
     }
 
@@ -71,13 +71,13 @@ pub fn public_method<'local>(
     class: &JObject,
     name: &str,
 ) -> Result<JObject<'local>> {
-    let methods = JObjectArray::from(
+    let methods = super::typed::<JObjectArray>(
         env.call_method(class, jni::jni_str!("getMethods"), jni::jni_sig!("()[Ljava/lang/reflect/Method;"), &[])?
             .l()?,
     );
 
-    for index in 0..env.get_array_length(&methods)? {
-        let method = env.get_object_array_element(&methods, index)?;
+    for index in 0..methods.len(env)? {
+        let method = methods.get_element(env, index)?;
         let found = env
             .call_method(&method, jni::jni_str!("getName"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
             .l()?;
@@ -97,7 +97,7 @@ pub(super) fn first_parameter<'local>(
     env: &mut Env<'local>,
     method: &JObject,
 ) -> Result<JObject<'local>> {
-    let types = JObjectArray::from(
+    let types = super::typed::<JObjectArray>(
         env.call_method(method, jni::jni_str!("getParameterTypes"), jni::jni_sig!("()[Ljava/lang/Class;"), &[])?
             .l()?,
     );

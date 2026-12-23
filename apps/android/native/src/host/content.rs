@@ -104,7 +104,7 @@ pub fn strings<'local>(env: &mut Env<'local>, values: &[&str]) -> Result<JObject
 
     for (index, value) in values.iter().enumerate() {
         let value = env.new_string(value)?;
-        env.set_object_array_element(&array, i32::try_from(index).unwrap_or(i32::MAX), &value)?;
+        array.set_element(env, index, &value)?;
     }
 
     Ok(array)

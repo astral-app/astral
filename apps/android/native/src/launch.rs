@@ -47,7 +47,7 @@ fn string_field(env: &mut Env, object: &JObject, name: &str) -> Result<String> {
 
 fn strings_field(env: &mut Env, object: &JObject, name: &str) -> Result<Vec<String>> {
     let value = env.get_field(object, name, jni::jni_sig!("[Ljava/lang/String;"))?.l()?;
-    strings(env, &JObjectArray::from(value))
+    strings(env, &crate::runtime::java::typed::<JObjectArray>(value))
 }
 
 fn strings(env: &mut Env, array: &JObjectArray) -> Result<Vec<String>> {
@@ -55,11 +55,11 @@ fn strings(env: &mut Env, array: &JObjectArray) -> Result<Vec<String>> {
         return Ok(Vec::new());
     }
 
-    let length = env.get_array_length(array)?;
+    let length = array.len(env)?;
     let mut values = Vec::with_capacity(usize::try_from(length).unwrap_or(0));
 
     for index in 0..length {
-        let element = env.get_object_array_element(array, index)?;
+        let element = array.get_element(env, index)?;
         values.push(java::text(env, &element)?);
         env.delete_local_ref(element)?;
     }
@@ -100,7 +100,7 @@ fn first_abi(env: &mut Env) -> String {
         let value = env
             .get_static_field(jni::jni_str!("android/os/Build"), jni::jni_str!("SUPPORTED_ABIS"), jni::jni_sig!("[Ljava/lang/String;"))?
             .l()?;
-        strings(env, &JObjectArray::from(value))
+        strings(env, &crate::runtime::java::typed::<JObjectArray>(value))
     })
     .and_then(|abis| abis.into_iter().next())
     .unwrap_or_default()

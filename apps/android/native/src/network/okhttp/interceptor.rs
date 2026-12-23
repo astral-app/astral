@@ -278,7 +278,7 @@ fn carry_checked(env: &mut Env) -> Result<()> {
         &[JValue::Object(&message), JValue::Object(&thrown)],
     )?;
 
-    env.throw(JThrowable::from(carried))
+    env.throw(crate::runtime::java::typed::<JThrowable>(carried))
 }
 
 pub(super) fn intercept_carrying<'local>(
@@ -337,7 +337,7 @@ fn unwrap_carried(env: &mut Env) -> Result<()> {
         return env.throw(thrown);
     }
 
-    env.throw(JThrowable::from(cause))
+    env.throw(crate::runtime::java::typed::<JThrowable>(cause))
 }
 
 pub(super) fn install_unwrapping(env: &mut Env) -> Result<()> {

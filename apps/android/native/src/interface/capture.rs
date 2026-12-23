@@ -471,7 +471,7 @@ fn read_photo(
         return Ok(None);
     }
 
-    let data = JByteArray::from(env.call_method(&output, jni::jni_str!("toByteArray"), jni::jni_sig!("()[B"), &[])?.l()?);
+    let data = crate::runtime::java::typed::<JByteArray>(env.call_method(&output, jni::jni_str!("toByteArray"), jni::jni_sig!("()[B"), &[])?.l()?);
 
     Ok(Some(Photo {
         data: env.convert_byte_array(&data)?,

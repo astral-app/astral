@@ -140,14 +140,14 @@ fn rewrite_last_message(env: &mut Env, extras: &JObject, body: &str) -> Result<(
         return Ok(());
     }
 
-    let messages = jni::objects::JObjectArray::from(messages);
-    let count = env.get_array_length(&messages)?;
+    let messages = crate::runtime::java::typed::<jni::objects::JObjectArray>(messages);
+    let count = messages.len(env)?;
 
     if count == 0 {
         return Ok(());
     }
 
-    let last = env.get_object_array_element(&messages, count - 1)?;
+    let last = messages.get_element(env, count - 1)?;
 
     if last.is_null() || !env.is_instance_of(&last, jni::jni_str!("android/os/Bundle"))? {
         return Ok(());

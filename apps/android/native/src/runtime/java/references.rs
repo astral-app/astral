@@ -1,8 +1,9 @@
+use std::mem::ManuallyDrop;
 use std::ops::Deref;
 use std::sync::Arc;
 
 use jni::errors::Result;
-use jni::objects::JObject;
+use jni::objects::{JByteArray, JClass, JObject, JObjectArray, JString, JThrowable};
 use jni::refs::Global;
 use jni::{AttachConfig, Env, JavaVM, ScopeToken};
 
@@ -41,4 +42,31 @@ pub fn attached<T>(vm: &JavaVM, work: impl FnOnce(&mut Env) -> T) -> Result<T> {
         unsafe { vm.attach_current_thread_guard(|| AttachConfig::default().scoped(true), &mut scope)? };
 
     Ok(work(guard.borrow_env_mut()))
+}
+
+/// Java object types that wrap a plain reference, so one can be viewed as another.
+///
+/// # Safety
+///
+/// Implementors are transparent wrappers around `JObject`.
+pub unsafe trait Wrapper: Sized {}
+
+unsafe impl Wrapper for JByteArray<'_> {}
+unsafe impl Wrapper for JClass<'_> {}
+unsafe impl Wrapper for JObjectArray<'_> {}
+unsafe impl Wrapper for JString<'_> {}
+unsafe impl Wrapper for JThrowable<'_> {}
+
+/// Treats an object as the type its Java API promises, without asking Java again.
+pub fn typed<'local, T: Wrapper + 'local>(object: impl Into<JObject<'local>>) -> T {
+    const { assert!(size_of::<T>() == size_of::<JObject>()) };
+    let object = ManuallyDrop::new(object.into());
+
+    unsafe { core::mem::transmute_copy(&*object) }
+}
+
+pub fn typed_ref<'object, T: Wrapper>(object: &'object JObject) -> &'object T {
+    const { assert!(size_of::<T>() == size_of::<JObject>()) };
+
+    unsafe { &*core::ptr::from_ref(object).cast::<T>() }
 }

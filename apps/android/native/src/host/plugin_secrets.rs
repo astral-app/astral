@@ -115,7 +115,7 @@ fn base64_decode(env: &mut Env, text: &str) -> Result<Vec<u8>> {
         )?
         .l()?;
 
-    env.convert_byte_array(JByteArray::from(bytes))
+    env.convert_byte_array(crate::runtime::java::typed::<JByteArray>(bytes))
 }
 
 fn base64_encode(env: &mut Env, bytes: &[u8]) -> Result<String> {
@@ -170,7 +170,7 @@ fn open(env: &mut Env, sealed: &str) -> Result<String> {
             ],
         )?
         .l()?;
-    let plain = env.convert_byte_array(JByteArray::from(plain))?;
+    let plain = env.convert_byte_array(crate::runtime::java::typed::<JByteArray>(plain))?;
 
     Ok(String::from_utf8_lossy(&plain).into_owned())
 }
@@ -185,12 +185,12 @@ fn seal(env: &mut Env, value: &str) -> Result<String> {
         &[JValue::Int(ENCRYPT_MODE), JValue::Object(&key)],
     )?;
     let iv = env.call_method(&cipher, jni::jni_str!("getIV"), jni::jni_sig!("()[B"), &[])?.l()?;
-    let mut sealed = env.convert_byte_array(JByteArray::from(iv))?;
+    let mut sealed = env.convert_byte_array(crate::runtime::java::typed::<JByteArray>(iv))?;
     let plain = env.byte_array_from_slice(value.as_bytes())?;
     let encrypted = env
         .call_method(&cipher, jni::jni_str!("doFinal"), jni::jni_sig!("([B)[B"), &[JValue::Object(&plain)])?
         .l()?;
-    sealed.extend(env.convert_byte_array(JByteArray::from(encrypted))?);
+    sealed.extend(env.convert_byte_array(crate::runtime::java::typed::<JByteArray>(encrypted))?);
 
     base64_encode(env, &sealed)
 }

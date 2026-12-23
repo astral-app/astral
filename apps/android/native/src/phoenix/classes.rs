@@ -94,7 +94,7 @@ pub fn obfuscated_names() -> impl Iterator<Item = String> {
 }
 
 pub fn local<'local>(env: &mut Env<'local>, class: &GlobalRef) -> Result<JClass<'local>> {
-    Ok(JClass::from(env.new_local_ref(class.as_obj())?))
+    Ok(crate::runtime::java::typed::<JClass>(env.new_local_ref(class.as_obj())?))
 }
 
 fn apk_key(apk: &Path) -> Option<String> {

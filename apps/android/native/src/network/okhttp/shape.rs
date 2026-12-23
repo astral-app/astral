@@ -79,10 +79,10 @@ fn http11<'local>(env: &mut Env<'local>, protocol: &JClass) -> Result<JObject<'l
         return Err(reflection::missing("Phoenix HTTP/1.1 protocol"));
     }
 
-    let constants = JObjectArray::from(constants);
+    let constants = crate::runtime::java::typed::<JObjectArray>(constants);
 
-    for index in 0..env.get_array_length(&constants)? {
-        let value = env.get_object_array_element(&constants, index)?;
+    for index in 0..constants.len(env)? {
+        let value = constants.get_element(env, index)?;
         let text = reflection::to_text(env, &value)?;
         let name = env
             .call_method(&value, jni::jni_str!("name"), jni::jni_sig!("()Ljava/lang/String;"), &[])?

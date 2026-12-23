@@ -76,7 +76,7 @@ fn skip_host(env: &mut Env) -> Result<()> {
             .call_method(&thread, jni::jni_str!("getName"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
             .l()?;
 
-        if String::from(env.get_string(&JString::from(name))?) == HOST_THREAD {
+        if String::from(env.get_string(&crate::runtime::java::typed::<JString>(name))?) == HOST_THREAD {
             log("Skipped React Native's host and its idle libraries");
             return Ok(JObject::null());
         }

@@ -15,7 +15,7 @@ pub(super) fn header_texts(env: &mut Env, headers: &JObject) -> Result<Vec<Strin
     let class = reflection::class_of(env, headers)?;
     let strings = env.find_class(jni::jni_str!("[Ljava/lang/String;"))?;
     let field = reflection::typed_field(env, &class, &strings)?;
-    let values = JObjectArray::from(reflection::get(env, &field, headers)?);
+    let values = crate::runtime::java::typed::<JObjectArray>(reflection::get(env, &field, headers)?);
 
     if values.is_null() {
         return Ok(Vec::new());
@@ -23,8 +23,8 @@ pub(super) fn header_texts(env: &mut Env, headers: &JObject) -> Result<Vec<Strin
 
     let mut texts = Vec::new();
 
-    for index in 0..env.get_array_length(&values)? {
-        let value = env.get_object_array_element(&values, index)?;
+    for index in 0..values.len(env)? {
+        let value = values.get_element(env, index)?;
         texts.push(java::text(env, &value)?);
     }
 

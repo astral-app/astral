@@ -45,7 +45,7 @@ pub fn proxy<'local>(
     interface: &JClass,
     callback: Arc<Callback>,
 ) -> Result<JObject<'local>> {
-    let handler_class = JClass::from(env.new_local_ref(context()?.handler.as_obj())?);
+    let handler_class = super::typed::<JClass>(env.new_local_ref(context()?.handler.as_obj())?);
     let handle = register(callback);
     let handler = env.new_object(&handler_class, jni::jni_sig!("(J)V"), &[JValue::Long(handle)])?;
     let loader = env

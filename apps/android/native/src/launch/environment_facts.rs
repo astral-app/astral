@@ -108,11 +108,11 @@ fn split_names(env: &mut Env, info: &JObject) -> Result<Vec<String>> {
         return Ok(Vec::new());
     }
 
-    let names = jni::objects::JObjectArray::from(names);
+    let names = crate::runtime::java::typed::<jni::objects::JObjectArray>(names);
     let mut texts = Vec::new();
 
-    for index in 0..env.get_array_length(&names)? {
-        let name = env.get_object_array_element(&names, index)?;
+    for index in 0..names.len(env)? {
+        let name = names.get_element(env, index)?;
         texts.push(java::text(env, &name)?);
     }
 

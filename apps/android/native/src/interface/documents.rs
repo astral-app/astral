@@ -469,7 +469,7 @@ fn result_method<'local>(
 ) -> Result<Option<JObject<'local>>> {
     let int = reflection::primitive(env, "java/lang/Integer")?;
     let intent = env.find_class(jni::jni_str!("android/content/Intent"))?;
-    let mut current = Some(JClass::from(env.new_local_ref(activity)?));
+    let mut current = Some(crate::runtime::java::typed::<JClass>(env.new_local_ref(activity)?));
 
     while let Some(class) = current {
         match java::declared_method(env, &class, "onActivityResult", &[&int, &int, &intent]) {

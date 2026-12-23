@@ -56,7 +56,7 @@ fn text_sender<'local>(
     let string = env.find_class(jni::jni_str!("java/lang/String"))?;
     let boolean = reflection::primitive(env, "java/lang/Boolean")?;
     let mut found = Vec::new();
-    let mut current = Some(JClass::from(env.new_local_ref(socket_class)?));
+    let mut current = Some(crate::runtime::java::typed::<JClass>(env.new_local_ref(socket_class)?));
 
     while let Some(class) = current {
         for method in reflection::declared_methods(env, &class)? {

@@ -445,7 +445,7 @@ fn encode_png(env: &mut Env, bitmap: &JObject) -> Result<String> {
     )?;
     env.call_method(bitmap, jni::jni_str!("recycle"), jni::jni_sig!("()V"), &[])?;
     let bytes = env.call_method(&output, jni::jni_str!("toByteArray"), jni::jni_sig!("()[B"), &[])?.l()?;
-    let bytes = env.convert_byte_array(jni::objects::JByteArray::from(bytes))?;
+    let bytes = env.convert_byte_array(crate::runtime::java::typed::<jni::objects::JByteArray>(bytes))?;
 
     Ok(astral_core::support::base64::encode_base64(&bytes))
 }

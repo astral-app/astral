@@ -20,12 +20,12 @@ fn objects<'local>(
     env: &mut Env<'local>,
     array: JObject<'local>,
 ) -> Result<Vec<JObject<'local>>> {
-    let array = JObjectArray::from(array);
-    let length = env.get_array_length(&array)?;
+    let array = crate::runtime::java::typed::<JObjectArray>(array);
+    let length = array.len(env)?;
     let mut found = Vec::with_capacity(usize::try_from(length).unwrap_or(0));
 
     for index in 0..length {
-        found.push(env.get_object_array_element(&array, index)?);
+        found.push(array.get_element(env, index)?);
     }
 
     Ok(found)
@@ -39,7 +39,7 @@ pub fn object_array<'local>(
     let array = env.new_object_array(length, OBJECT_ARRAY, JObject::null())?;
 
     for (index, value) in values.iter().enumerate() {
-        env.set_object_array_element(&array, jint::try_from(index).unwrap_or(jint::MAX), value)?;
+        array.set_element(env, index, value)?;
     }
 
     Ok(array)
@@ -76,7 +76,7 @@ pub fn superclass<'local>(
         .call_method(class, jni::jni_str!("getSuperclass"), jni::jni_sig!("()Ljava/lang/Class;"), &[])?
         .l()?;
 
-    Ok((!parent.is_null()).then(|| JClass::from(parent)))
+    Ok((!parent.is_null()).then(|| crate::runtime::java::typed::<JClass>(parent)))
 }
 
 pub fn modifiers(env: &mut Env, member: &JObject) -> Result<jint> {
@@ -132,7 +132,7 @@ pub fn primitive<'local>(env: &mut Env<'local>, boxed: &str) -> Result<JClass<'l
         .get_static_field(boxed, jni::jni_str!("TYPE"), jni::jni_sig!("Ljava/lang/Class;"))?
         .l()?;
 
-    Ok(JClass::from(class))
+    Ok(crate::runtime::java::typed::<JClass>(class))
 }
 
 pub fn same(env: &mut Env, first: &JObject, second: &JObject) -> Result<bool> {
@@ -166,7 +166,7 @@ pub fn instance_fields<'local>(
     class: &JObject,
 ) -> Result<Vec<JObject<'local>>> {
     let mut found = Vec::new();
-    let mut current = Some(JClass::from(env.new_local_ref(class)?));
+    let mut current = Some(crate::runtime::java::typed::<JClass>(env.new_local_ref(class)?));
 
     while let Some(class) = current {
         if class_name(env, &class)? == "java.lang.Object" {
@@ -187,7 +187,7 @@ pub fn instance_fields<'local>(
 }
 
 pub fn field_type<'local>(env: &mut Env<'local>, field: &JObject) -> Result<JClass<'local>> {
-    Ok(JClass::from(
+    Ok(crate::runtime::java::typed::<JClass>(
         env.call_method(field, jni::jni_str!("getType"), jni::jni_sig!("()Ljava/lang/Class;"), &[])?
             .l()?,
     ))
@@ -243,7 +243,7 @@ pub fn named_field<'local>(
     class: &JObject,
     name: &str,
 ) -> Result<JObject<'local>> {
-    let mut current = Some(JClass::from(env.new_local_ref(class)?));
+    let mut current = Some(crate::runtime::java::typed::<JClass>(env.new_local_ref(class)?));
 
     while let Some(class) = current {
         for field in declared_fields(env, &class)? {
@@ -370,7 +370,7 @@ pub fn parameter_types<'local>(
 }
 
 pub fn return_type<'local>(env: &mut Env<'local>, method: &JObject) -> Result<JClass<'local>> {
-    Ok(JClass::from(
+    Ok(crate::runtime::java::typed::<JClass>(
         env.call_method(method, jni::jni_str!("getReturnType"), jni::jni_sig!("()Ljava/lang/Class;"), &[])?
             .l()?,
     ))
@@ -423,7 +423,7 @@ fn unwrap_invocation_failure(env: &mut Env) -> Result<()> {
         )?
         .l()?;
 
-    env.throw(JThrowable::from(target))
+    env.throw(crate::runtime::java::typed::<JThrowable>(target))
 }
 
 pub fn invoke<'local>(
@@ -503,7 +503,7 @@ pub fn chain_arguments<'local>(
         .call_method(chain, jni::jni_str!("getArgs"), jni::jni_sig!("()Ljava/util/List;"), &[])?
         .l()?;
 
-    Ok(JObjectArray::from(
+    Ok(crate::runtime::java::typed::<JObjectArray>(
         env.call_method(&list, jni::jni_str!("toArray"), jni::jni_sig!("()[Ljava/lang/Object;"), &[])?
             .l()?,
     ))

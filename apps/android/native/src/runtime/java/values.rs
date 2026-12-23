@@ -8,9 +8,9 @@ pub fn text(env: &mut Env, value: &JObject) -> Result<String> {
         return Ok(String::new());
     }
 
-    let value: &JString = value.into();
+    let value: &JString = super::typed_ref(value);
 
-    Ok(env.get_string(value)?.into())
+    Ok(value.try_to_string(env)?)
 }
 
 pub fn string<'local>(env: &mut Env<'local>, value: &str) -> Result<JObject<'local>> {
@@ -45,7 +45,7 @@ pub fn class_array<'local>(
     let array = env.new_object_array(length, jni::jni_str!("java/lang/Class"), JObject::null())?;
 
     for (index, class) in classes.iter().enumerate() {
-        env.set_object_array_element(&array, jint::try_from(index).unwrap_or(jint::MAX), class)?;
+        array.set_element(env, index, class)?;
     }
 
     Ok(array)

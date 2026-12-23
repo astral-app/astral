@@ -175,7 +175,7 @@ fn hook_binary_listener(env: &mut Env, listener: &JClass, socket_type: &JClass) 
             && reflection::assignable(env, &parameters[0], socket_type)?
             && reflection::package_of(&reflection::class_name(env, &parameters[1])?) == okio
         {
-            binaries.push((method, JClass::from(env.new_local_ref(&parameters[1])?)));
+            binaries.push((method, crate::runtime::java::typed::<JClass>(env.new_local_ref(&parameters[1])?)));
         }
     }
 
