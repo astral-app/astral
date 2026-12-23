@@ -1,3 +1,4 @@
+use crate::Result;
 use crate::expdesc::{ExpDesc, ExpKind};
 use crate::func::{FuncState, KKey};
 use crate::number::{ArithOp, Number, float_to_exact_int, raw_arith, valid_op};
@@ -6,7 +7,6 @@ use crate::parser::Parser;
 use crate::proto::{Constant, PF_VAHID, PF_VATAB, put};
 use crate::strings::StrId;
 use crate::types::ValType;
-use crate::{Error, Result};
 
 const LIMLINEDIFF: i32 = 0x80;
 const MAXIWTHABS: u8 = 128;
@@ -241,7 +241,7 @@ impl Parser<'_> {
     pub fn fix_jump(&mut self, pc: i32, dest: i32) -> Result<()> {
         let offset = dest - (pc + 1);
         if !(-OFFSET_SJ..=MAXARG_SJ - OFFSET_SJ).contains(&offset) {
-            return Err(Error::Syntax("control structure too long".into()));
+            return Err(self.syntax_error("control structure too long"));
         }
         set_sj(&mut self.fs().f.code[pc as usize], offset);
         Ok(())

@@ -504,35 +504,7 @@ pub struct FrameInfo {
     pub is_vararg: bool,
 }
 
-const CHUNK_NAME_LENGTH: usize = 59;
-const CHUNK_TEXT_LENGTH: usize = 45;
-const ELLIPSIS: &str = "...";
-
-/// The short name of a chunk that errors and debug records show.
-pub fn chunk_id(source: &[u8]) -> String {
-    match source {
-        [b'=', name @ ..] => {
-            String::from_utf8_lossy(&name[..name.len().min(CHUNK_NAME_LENGTH)]).into_owned()
-        }
-        [b'@', path @ ..] if path.len() <= CHUNK_NAME_LENGTH => {
-            String::from_utf8_lossy(path).into_owned()
-        }
-        [b'@', path @ ..] => {
-            let end = &path[path.len() + ELLIPSIS.len() - CHUNK_NAME_LENGTH..];
-            format!("{ELLIPSIS}{}", String::from_utf8_lossy(end))
-        }
-        _ => {
-            let line = source
-                .split(|byte| *byte == b'\n')
-                .next()
-                .unwrap_or_default();
-            let whole = line.len() == source.len() && line.len() < CHUNK_TEXT_LENGTH;
-            let shown = String::from_utf8_lossy(&line[..line.len().min(CHUNK_TEXT_LENGTH)]);
-            let tail = if whole { "" } else { ELLIPSIS };
-            format!("[string \"{shown}{tail}\"]")
-        }
-    }
-}
+pub use astral_pluto::chunk_id;
 
 impl Vm {
     pub fn bare() -> Vm {

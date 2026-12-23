@@ -15,6 +15,7 @@ mod optimize;
 mod parser;
 mod preprocessor;
 mod proto;
+mod report;
 mod stat;
 mod strings;
 mod types;
@@ -39,6 +40,8 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+pub use report::chunk_id;
+
 pub type Result<T> = std::result::Result<T, Error>;
 
 fn parse(
@@ -48,12 +51,16 @@ fn parse(
 ) -> Result<(strings::Strings, proto::Proto)> {
     let mut strings = strings::Strings::default();
     let source_name = strings.intern(chunkname.as_bytes());
-    let lexed = lexer::tokenize(source, &mut strings)?;
+    let reporter = report::Reporter {
+        source,
+        chunk: chunkname,
+    };
+    let lexed = lexer::tokenize(reporter, &mut strings)?;
     let prelude = lexed
         .builtin_operators
         .any()
         .then(|| builtin::prelude(&mut strings, lexed.builtin_operators));
-    let mut parser = parser::Parser::new(&mut strings, lexed.tokens, source_name);
+    let mut parser = parser::Parser::new(&mut strings, lexed.tokens, source_name, reporter);
     parser.prelude = prelude;
     if optimize {
         parser.optimizer = Some(optimize::Optimizer::new(&parser.tokens));

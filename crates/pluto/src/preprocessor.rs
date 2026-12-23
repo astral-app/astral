@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use crate::builtin::LINE_INJECTED;
 use crate::lexer::{TK_EOS, TK_NAME, TK_STRING, Token};
+use crate::report::{Place, Reporter, quoted, quoted_kind};
 use crate::strings::{StrId, Strings};
 use crate::{Error, Result};
 
@@ -20,9 +21,26 @@ const fn ch(byte: u8) -> i32 {
     byte as i32
 }
 
-fn syntax_error(tokens: &[Token], at: usize, message: &str) -> Error {
-    let line = tokens.get(at).map_or(0, |token| token.line);
-    Error::Syntax(format!("{line}: {message}"))
+/// An error at a token. The strings are only read to name that token.
+struct Problems<'a> {
+    reporter: Reporter<'a>,
+}
+
+impl Problems<'_> {
+    fn at(&self, tokens: &[Token], at: usize, message: &str) -> Error {
+        let Some(token) = tokens.get(at).or(tokens.last()) else {
+            return self.reporter.error(message, "", Place::Line(0));
+        };
+
+        self.reporter.error(message, "", Place::Token(*token))
+    }
+
+    fn near(&self, tokens: &[Token], at: usize, message: &str, strings: &Strings) -> Error {
+        let near = tokens
+            .get(at)
+            .map_or_else(|| quoted_kind(TK_EOS), |token| quoted(token, strings));
+        self.at(tokens, at, &format!("{message} near {near}"))
+    }
 }
 
 fn directive(tokens: &[Token], at: usize, strings: &Strings) -> Option<&'static str> {
@@ -40,26 +58,36 @@ pub fn preprocess(
     tokens: &mut Vec<Token>,
     strings: &mut Strings,
     include: IncludeFile<'_>,
+    reporter: Reporter<'_>,
 ) -> Result<Macros> {
+    let problems = Problems { reporter };
     let mut macros = Macros::new();
     let mut i = 0;
     while i < tokens.len() {
         match directive(tokens, i, strings) {
-            Some("alias") => i = read_alias(tokens, i, &mut macros)?,
-            Some("include") => i = splice_include(tokens, i, strings, &mut macros, include)?,
+            Some("alias") => i = read_alias(tokens, i, &mut macros, strings, &problems)?,
+            Some("include") => {
+                i = splice_include(tokens, i, strings, &mut macros, include, &problems)?
+            }
             _ => i += 1,
         }
     }
     if !macros.is_empty() {
-        expand(tokens, &mut macros)?;
+        expand(tokens, &mut macros, &problems)?;
     }
     Ok(macros)
 }
 
-fn read_alias(tokens: &mut Vec<Token>, begin: usize, macros: &mut Macros) -> Result<usize> {
+fn read_alias(
+    tokens: &mut Vec<Token>,
+    begin: usize,
+    macros: &mut Macros,
+    strings: &Strings,
+    problems: &Problems<'_>,
+) -> Result<usize> {
     let mut i = begin + 2;
     if tokens[i].token != TK_NAME {
-        return Err(syntax_error(tokens, i, "expected alias name"));
+        return Err(problems.near(tokens, i, "expected alias name", strings));
     }
     let name = tokens[i].str().expect("alias name");
     let entry = macros.entry(name).or_default();
@@ -69,7 +97,7 @@ fn read_alias(tokens: &mut Vec<Token>, begin: usize, macros: &mut Macros) -> Res
         loop {
             i += 1;
             if tokens[i].token != TK_NAME {
-                return Err(syntax_error(
+                return Err(problems.at(
                     tokens,
                     i,
                     "expected parameter name for function-like alias",
@@ -82,7 +110,7 @@ fn read_alias(tokens: &mut Vec<Token>, begin: usize, macros: &mut Macros) -> Res
             }
         }
         if tokens[i].token != ch(b')') {
-            return Err(syntax_error(
+            return Err(problems.at(
                 tokens,
                 i,
                 "expected ')' after parameter list for function-like alias",
@@ -91,7 +119,7 @@ fn read_alias(tokens: &mut Vec<Token>, begin: usize, macros: &mut Macros) -> Res
         i += 1;
     }
     if tokens[i].token != ch(b'=') {
-        return Err(syntax_error(tokens, i, "expected '=' after $alias <name>"));
+        return Err(problems.at(tokens, i, "expected '=' after $alias <name>"));
     }
     i += 1;
     while tokens[i].line == tokens[i - 1].line || tokens[i - 1].token == ch(b'\\') {
@@ -115,16 +143,17 @@ fn splice_include(
     strings: &mut Strings,
     macros: &mut Macros,
     include: IncludeFile<'_>,
+    problems: &Problems<'_>,
 ) -> Result<usize> {
     let at = begin + 2;
     if tokens[at].token != TK_STRING {
-        return Err(syntax_error(tokens, at, "expected string after $include"));
+        return Err(problems.at(tokens, at, "expected string after $include"));
     }
     let path = strings
         .get(tokens[at].str().expect("include path"))
         .to_vec();
     let Some((mut included, included_macros)) = include(&path, strings)? else {
-        return Err(syntax_error(tokens, at, "cannot open file for $include"));
+        return Err(problems.at(tokens, at, "cannot open file for $include"));
     };
     if included.last().is_some_and(|token| token.token == TK_EOS) {
         included.pop();
@@ -140,7 +169,7 @@ fn splice_include(
     Ok(begin + count)
 }
 
-fn expand(tokens: &mut Vec<Token>, macros: &mut Macros) -> Result<()> {
+fn expand(tokens: &mut Vec<Token>, macros: &mut Macros, problems: &Problems<'_>) -> Result<()> {
     let mut i = 0;
     while i < tokens.len() {
         let Some(name) = tokens[i].str().filter(|_| tokens[i].token == TK_NAME) else {
@@ -158,7 +187,7 @@ fn expand(tokens: &mut Vec<Token>, macros: &mut Macros) -> Result<()> {
         }
         let definition = definition.clone();
         if definition.functionlike {
-            i = expand_call(tokens, i, &definition)?;
+            i = expand_call(tokens, i, &definition, problems)?;
             continue;
         }
         let self_referencing = definition
@@ -174,13 +203,14 @@ fn expand(tokens: &mut Vec<Token>, macros: &mut Macros) -> Result<()> {
     Ok(())
 }
 
-fn expand_call(tokens: &mut Vec<Token>, i: usize, definition: &Macro) -> Result<usize> {
+fn expand_call(
+    tokens: &mut Vec<Token>,
+    i: usize,
+    definition: &Macro,
+    problems: &Problems<'_>,
+) -> Result<usize> {
     if tokens.get(i).map(|token| token.token) != Some(ch(b'(')) {
-        return Err(syntax_error(
-            tokens,
-            i,
-            "expected '(' to invoke function-like alias",
-        ));
+        return Err(problems.at(tokens, i, "expected '(' to invoke function-like alias"));
     }
     let mut arguments: HashMap<StrId, Vec<Token>> = HashMap::new();
     for param in &definition.params {
@@ -207,7 +237,7 @@ fn expand_call(tokens: &mut Vec<Token>, i: usize, definition: &Macro) -> Result<
         arguments.entry(*param).or_insert(collected);
     }
     if tokens.get(i).map(|token| token.token) != Some(ch(b')')) {
-        return Err(syntax_error(
+        return Err(problems.at(
             tokens,
             i,
             "expected ')' after argument list for function-like alias",

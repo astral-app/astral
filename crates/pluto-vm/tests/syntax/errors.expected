@@ -1,0 +1,393 @@
+1	main.lua:1: unexpected symbol near 'end'
+    1 | local value = a + end
+      |                   ^^^ here: unexpected symbol.
+2	main.lua:1: unexpected symbol near '<eof>'
+    1 | return a +
+      | ^^^^^^^^^^ here: unexpected symbol.
+3	main.lua:1: unexpected symbol near '5'
+    1 | local x = 5 5
+      |             ^ here: unexpected symbol.
+4	main.lua:1: expected 'end' to terminate block near '<eof>'
+    1 | if a then
+      | ^^^^^^^^^ here: expected 'end' symbol after or on this line.
+5	main.lua:2: missing 'end' to terminate 'if' on line 1 near '<eof>'
+    2 | b()
+      | ^^^ here: this was the last statement.
+6	main.lua:2: missing 'end' to terminate 'while' on line 1 near '<eof>'
+    2 | b()
+      | ^^^ here: this was the last statement.
+7	main.lua:2: missing 'end' to terminate 'function' on line 1 near '<eof>'
+    2 | return 1
+      | ^^^^^^^^ here: this was the last statement.
+8	main.lua:1: <name> or '...' expected near '1'
+    1 | function f(a, 1) end
+      | ^^^^^^^^^^^^^^^^^^^^ here
+9	main.lua:1: ',' expected near 'do'
+    1 | for i = 1 do end
+      |           ^^ here: this is invalid syntax.
+10	main.lua:1: expected 'in' to delimit loop iterator
+    1 | for a, b of c do end
+      |          ^^ here: expected 'in' symbol.
+11	main.lua:2: expected 'do' to establish block
+    2 | print(i)
+      | ^^^^^ here: you need to replace this with the 'do' symbol.
+12	main.lua:1: expected an identifier
+    1 | local function 5() end
+      |                ^ here: this needs a name.
+13	main.lua:1: expected an identifier
+    1 | local 5 = 1
+      |       ^ here: this needs a name.
+14	main.lua:1: syntax error near '<eof>'
+    1 | x
+      | ^ here
+15	main.lua:1: syntax error near '<eof>'
+    1 | x.y
+      | ^^^ here
+16	main.lua:1: unexpected symbol near '<eof>'
+    1 | x =
+      | ^^^ here: unexpected symbol.
+17	main.lua:1: ')' expected near '<eof>'
+    1 | f(1, 2
+      | ^^^^^^ here: this is invalid syntax.
+18	main.lua:3: can't use named arguments here because the function was not found at parse-time near 'y'
+    3 | y = 1
+      | ^^^^^ here
+19	main.lua:1: '}' expected near '<eof>'
+    1 | local t = { 1, 2
+      | ^^^^^^^^^^^^^^^^ here: this is invalid syntax.
+20	main.lua:4: '}' expected (to close '{' on line 1)
+    4 | local b = 1
+      | ^^^^^^^^^^^ here: this was the last statement.
+21	main.lua:1: unexpected symbol near '}'
+    1 | local t = {a = }
+      |                ^ here: unexpected symbol.
+22	main.lua:1: no visible label 'nowhere' for <goto> at line 1 near '<eof>'
+    1 | goto nowhere
+      | ^^^^^^^^^^^^ here
+23	main.lua:4: <goto inner> at line 1 jumps into the scope of 'a'
+    4 | print(a)
+      | ^^^^^^^^ here
+24	main.lua:1: label 'one' already defined
+    1 | ::one:: ::one::
+      | ^^^^^^^^^^^^^^^ here
+25	main.lua:2: attempt to assign to const variable 'x'
+    2 | x = 2
+      | ^^^^^ here
+26	main.lua:1: attempt to assign to const variable 'x'
+    1 | local x <const> = 1; x += 2
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^ here
+27	main.lua:1: unknown attribute 'strange'
+    1 | local x <strange> = 1
+      | ^^^^^^^^^^^^^^^^^^^^^ here
+28	main.lua:1: multiple to-be-closed variables in local list
+    1 | local x <close>, y <close> = 1, 2
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ here
+29	main.lua:1: break can't skip that many blocks near '<eof>'
+    1 | break
+      | ^^^^^ here: try a smaller number
+30	main.lua:1: break can't skip that many blocks
+    1 | while true do break 3 end
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^ here: try a smaller number
+31	main.lua:1: expected number of blocks to skip, found '0'
+    1 | while true do break 0 end
+      |                     ^ here: unexpected '0'
+32	main.lua:1: expected number of blocks to skip, found '0'
+    1 | while true do continue 0 end
+      |                        ^ here: unexpected '0'
+33	main.lua:1: 'continue' argument exceeds the amount of enclosing loops
+    1 | while true do continue 2 end
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ here: there is only 1 enclosing loop.
+34	main.lua:1: 'continue' argument exceeds the amount of enclosing loops
+    1 | while a do while b do continue 3 end end
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ here: there are only 2 enclosing loops.
+35	main.lua:1: 'continue' outside of a loop near '<eof>'
+    1 | continue 1
+      | ^^^^^^^^^^ here: 'continue' can only be used inside the context of a loop.
+36	main.lua:1: cannot use '...' outside a vararg function near '...'
+    1 | return ...  , function() return ... end
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ here
+37	main.lua:1: '<eof>' expected near 'end'
+    1 | function f() end end
+      |                  ^^^ here: this is invalid syntax.
+38	main.lua:1: '<eof>' expected near 'end'
+    1 | end
+      | ^^^ here: this is invalid syntax.
+39	main.lua:1: '<eof>' expected near 'print'
+    1 | return 1 print(2)
+      |          ^^^^^ here: this is invalid syntax.
+40	main.lua:1: function arguments expected near '='
+    1 | a.b:c = 1
+      | ^^^^^^^^^ here
+41	main.lua:1: function arguments expected near '<eof>'
+    1 | a:b
+      | ^^^ here
+42	main.lua:1: unexpected symbol near '<eof>'
+    1 | f{
+      | ^^ here: unexpected symbol.
+43	main.lua:1: unfinished string near '<eof>'
+    1 | a = 'unfinished
+      | ^^^^^^^^^^^^^^^ here
+44	main.lua:1: unfinished string near '<string>'
+    1 | a = 'unfinished
+      | ^^^^^^^^^^^^^^^ here
+45	main.lua:1: unfinished string near '<eof>'
+    1 | a = "two" .. "unfinished
+      | ^^^^^^^^^^^^^^^^^^^^^^^^ here
+46	main.lua:1: unfinished long string (starting at line 1) near '<eof>'
+    1 | a = [[unfinished
+      | ^^^^^^^^^^^^^^^^ here
+47	main.lua:1: unfinished long string (starting at line 1) near '<eof>'
+    1 | --[[ unfinished comment
+      | ^^^^^^^^^^^^^^^^^^^^^^^ here
+48	main.lua:1: invalid long string delimiter near '<string>'
+    1 | a = [==unfinished
+      | ^^^^^^^^^^^^^^^^^ here
+49	main.lua:1: malformed number near '3x'
+    1 | a = 3x
+      | ^^^^^^ here
+50	main.lua:1: malformed number near '0x'
+    1 | a = 0x
+      | ^^^^^^ here
+51	main.lua:1: malformed number near '1.2.3'
+    1 | a = 1.2.3
+      | ^^^^^^^^^ here
+52	main.lua:1: unexpected symbol near '<eof>'
+    1 | a = 5 ~
+      | ^^^^^^^ here: unexpected symbol.
+53	main.lua:1: invalid escape sequence near '<string>'
+    1 | a = '\q'
+      | ^^^^^^^^ here
+54	main.lua:1: decimal escape too large near '<string>'
+    1 | a = '\300'
+      | ^^^^^^^^^^ here
+55	main.lua:1: hexadecimal digit expected near '<string>'
+    1 | a = '\xZZ'
+      | ^^^^^^^^^^ here
+56	main.lua:1: missing '{' near '<string>'
+    1 | a = '\u123'
+      | ^^^^^^^^^^^ here
+57	main.lua:1: UTF-8 value too large near '<string>'
+    1 | a = '\u{110000000}'
+      | ^^^^^^^^^^^^^^^^^^^ here
+58	main.lua:1: missing '}' near '<string>'
+    1 | a = '\u{12'
+      | ^^^^^^^^^^^ here
+59	main.lua:1: unfinished string near '<eof>'
+    1 | a = $'open {b'
+      | ^^^^^^^^^^^^^^ here
+60	main.lua:1: unexpected symbol near '@'
+    1 | a = @
+      |     ^ here: unexpected symbol.
+61	main.lua:1: ':' expected near '<eof>'
+    1 | a = b ? c
+      | ^^^^^^^^^ here: this is invalid syntax.
+62	main.lua:1: unexpected symbol near '='
+    1 | a = 1 = 2
+      |       ^ here: unexpected symbol.
+63	main.lua:1: syntax error near '='
+    1 | a, f() = 1, 2
+      | ^^^^^^^^^^^^^ here
+64	main.lua:1: unsupported tuple assignment near '='
+    1 | a, b += 1
+      | ^^^^^^^^^ here
+65	main.lua:1: syntax error near '='
+    1 | f() = 1
+      | ^^^^^^^ here
+66	main.lua:1: ':' expected near 'b'
+    1 | switch a do case 1 b() end
+      |                    ^ here: this is invalid syntax.
+67	main.lua:3: switch statement already has a default case
+    3 | default:
+      | ^^^^^^^^ here: second default case
+68	main.lua:3: unexpected symbol near '<eof>'
+    3 | b()
+      | ^^^ here: unexpected symbol.
+69	main.lua:1: expected an identifier
+    1 | class 5 end
+      |       ^ here: this needs a name.
+70	main.lua:2: expected an identifier
+    2 | private 5
+      |         ^ here: this needs a name.
+71	main.lua:1: syntax error near 'begin'
+    1 | local enum E begin A = 'x' end
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ here
+72	main.lua:1: expected 'end' to terminate block near '<eof>'
+    1 | enum E begin A, B
+      | ^^^^^^^^^^^^^^^^^ here: expected 'end' symbol after or on this line.
+73	main.lua:1: '->' expected near 'do'
+    1 | local f = |a| do
+      |               ^^ here: this is invalid syntax.
+74	main.lua:2: missing 'end' to terminate lambda starting on line 1 near '<eof>'
+    2 | return 1
+      | ^^^^^^^^ here: this was the last statement.
+75	main.lua:1: '->' expected near '>'
+    1 | local f = |a| > 1
+      |               ^ here: this is invalid syntax.
+76	main.lua:1: expected 'end' to terminate block near '<eof>'
+    1 | local f = function(a) return a
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ here: expected 'end' symbol after or on this line.
+77	main.lua:1: unexpected symbol near '<eof>'
+    1 | f(
+      | ^^ here: unexpected symbol.
+78	main.lua:1: ')' expected near '<eof>'
+    1 | (a
+      | ^^ here: this is invalid syntax.
+79	main.lua:1: ')' expected near '<eof>'
+    1 | a = (1 + 2
+      | ^^^^^^^^^^ here: this is invalid syntax.
+80	main.lua:1: unexpected symbol near '}'
+    1 | a = }
+      |     ^ here: unexpected symbol.
+81	main.lua:1: '(' expected near '.'
+    1 | function a.b:c.d() end
+      |               ^ here: this is invalid syntax.
+82	main.lua:1: syntax error near '<eof>'
+    1 | local a = b c
+      | ^^^^^^^^^^^^^ here
+83	main.lua:1: unexpected symbol near '{'
+    1 | { 1 }
+      | ^^^^^ here: if you meant to begin this statement with a table, wrap it in parentheses.
+84	main.lua:4: unexpected symbol near ')'
+    4 | )
+      | ^ here: unexpected symbol.
+85	main.lua:1: ']' expected near '='
+    1 | a[1 = 2
+      |     ^ here: this is invalid syntax.
+86	main.lua:1: unexpected symbol near '<eof>'
+    1 | a = not
+      | ^^^^^^^ here: unexpected symbol.
+87	main.lua:1: unexpected symbol near '<eof>'
+    1 | a = #
+      | ^^^^^ here: unexpected symbol.
+88	main.lua:2: 'until' expected near '<eof>'
+    2 | b()
+      | ^^^ here: this is invalid syntax.
+89	main.lua:1: unexpected symbol near '<eof>'
+    1 | repeat b() until
+      | ^^^^^^^^^^^^^^^^ here: unexpected symbol.
+90	main.lua:1: ')' expected near ','
+    1 | local function f(a, ..., b) end
+      |                        ^ here: this is invalid syntax.
+91	main.lua:1: ')' expected near ','
+    1 | function f(...args, b) end
+      |                   ^ here: this is invalid syntax.
+92	main.lua:1: expected an identifier
+    1 | goto 5
+      |      ^ here: this needs a name.
+93	main.lua:1: unexpected symbol near '<eof>'
+    1 | local a = 1 and
+      | ^^^^^^^^^^^^^^^ here: unexpected symbol.
+94	main.lua:1: unexpected symbol near '<eof>'
+    1 | a = b if c
+      | ^^^^^^^^^^ here: expected 'then' or 'do' to open the block
+95	main.lua:1: unexpected symbol near 'b'
+    1 | if a b() end
+      |      ^ here: expected 'then' or 'do' to open the block
+96	main.lua:1: expected 'end' to terminate block near '<eof>'
+    1 | if a then b() else if c then d() end
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ here: expected 'end' symbol after or on this line.
+97	main.lua:1: '<eof>' expected near 'elseif'
+    1 | elseif
+      | ^^^^^^ here: this is invalid syntax.
+98	main.lua:1: '}' expected near 's'
+    1 | local s = 'ok' local t = {s s}
+      |                             ^ here: this is invalid syntax.
+99	main.lua:1: syntax error near 'y'
+    1 | print('a long line that goes on and on past eighty characters in total') x y
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ here
+100	main.lua:1: unexpected symbol near 'end'
+    1 | local value = a + end
+      |                   ^^^ here: unexpected symbol.
+101	main.lua:1: unexpected symbol near 'end'
+    1 | return 'é' + end
+      |              ^^^ here: unexpected symbol.
+102	main.lua:1: syntax error near '<eof>'
+    1 | a = 1;; ;; b
+      | ^^^^^^^^^^^^ here
+103	compiles
+104	main.lua:1: can't use named arguments here because the function was not found at parse-time near 'a'
+    1 | f(a = 1)
+      | ^^^^^^^^ here
+105	main.lua:1: function does not have a 'b' parameter
+    1 | function f(a) end f(b = 1)
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^ here: unknown parameter
+106	main.lua:1: function does not have a 'b' parameter
+    1 | local function f(a) end f(b = 1)
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ here: unknown parameter
+107	main.lua:1: 'a' parameter was already assigned to positionally
+    1 | local function f(a) end f(1, a = 1)
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ here: double-assignment of parameter
+108	main.lua:1: global variables cannot be to-be-closed
+    1 | global x <close> = 1
+      | ^^^^^^^^^^^^^^^^^^^^ here
+109	main.lua:1: this condition cannot be evaluated at compile-time
+    1 | $if a then
+      | ^^^^^^^^^^ here
+110	main.lua:1: expected alias name near '<eof>'
+    1 | $alias
+      | ^^^^^^ here
+111	main.lua:1: expected alias name near '5'
+    1 | $alias 5 = 1
+      |        ^ here
+112	main.lua:1: expected '=' after $alias <name>
+    1 | $alias a
+      | ^^^^^^^^ here
+113	main.lua:1: expected keyword near 'nothing'
+    1 | pluto_use nothing
+      | ^^^^^^^^^^^^^^^^^ here
+114	main.lua:1: 'pluto_use <version>' is not valid for disabling tokens near '<eof>'
+    1 | pluto_use "9" = false
+      | ^^^^^^^^^^^^^^^^^^^^^ here: did you mean 'pluto_use * = false'?
+115	main.lua:1: syntax error near '<eof>'
+    1 | local const = 1 const.x
+      | ^^^^^^^^^^^^^^^^^^^^^^^ here
+116	main.lua:1: syntax error near '<eof>'
+    1 | new = 5 new
+      | ^^^^^^^^^^^ here
+117	main.lua:1: unexpected symbol near '<eof>'
+    1 | return new
+      | ^^^^^^^^^^ here: unexpected symbol.
+118	main.lua:1: syntax error near '??'
+    1 | a ??
+      | ^^^^ here
+119	main.lua:1: unexpected symbol near '<eof>'
+    1 | a = b ??
+      | ^^^^^^^^ here: unexpected symbol.
+120	main.lua:1: unexpected symbol near '<eof>'
+    1 | a = b |>
+      | ^^^^^^^^ here: unexpected symbol.
+121	main.lua:1: unexpected symbol near '|>'
+    1 | a = 1 |> 2
+      |       ^^ here: unexpected symbol.
+122	main.lua:1: ':=' is only allowed in 'if' and 'while' statements
+    1 | while a := b() or c := d() do end
+      |                     ^^ here: unexpected ':='
+123	main.lua:1: ':=' is only allowed in 'if' and 'while' statements
+    1 | local x = (a := 1)
+      |              ^^ here: unexpected ':='
+124	compiles
+125	main.lua:1: syntax error near '<eof>'
+    1 | try
+      | ^^^ here
+126	main.lua:1: expected an identifier near '<eof>'
+    1 | a?.
+      | ^^^ here: this needs a name.
+127	main.lua:1: syntax error near '::'
+    1 | a::b
+      | ^^^^ here
+128	compiles
+129	main.lua:1: expected an identifier
+    1 | local a: = 1
+      |          ^ here: this needs a name.
+folder/file.lua:1: unexpected symbol near 'end'
+    1 | a = end
+      |     ^^^ here: unexpected symbol.
+[string "return a +"]:1: unexpected symbol near 'end'
+    1 | a = end
+      |     ^^^ here: unexpected symbol.
+nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn:1: unexpected symbol near 'end'
+    1 | a = end
+      |     ^^^ here: unexpected symbol.
+...nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn:1: unexpected symbol near 'end'
+    1 | a = end
+      |     ^^^ here: unexpected symbol.

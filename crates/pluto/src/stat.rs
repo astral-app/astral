@@ -1,4 +1,3 @@
-use crate::Result;
 use crate::code::BinOpr;
 use crate::expdesc::{ExpDesc, ExpKind};
 use crate::expr::{E_WALRUS, Prop, binopr, ch};
@@ -12,6 +11,7 @@ use crate::parser::{KeywordState, N_OVERRIDABLE, N_RESERVED, Parser};
 use crate::proto::{Constant, Upvaldesc};
 use crate::strings::StrId;
 use crate::types::{MAX_TYPED_RETURNS, TDN_NOINFO, TypeHint, ValType};
+use crate::{Error, Result};
 
 impl Parser<'_> {
     pub fn statlist(&mut self, mut prop: Option<&mut Prop>) -> Result<()> {
@@ -241,7 +241,8 @@ impl Parser<'_> {
             .iter()
             .any(|label| label.name == LabelName::Name(name))
         {
-            return Err(self.syntax_error("label already defined"));
+            let text = self.text(name);
+            return Err(self.semantic_error(&format!("label '{text}' already defined")));
         }
         let last = self.block_follow(false);
         self.create_label(LabelName::Name(name), last);
@@ -507,7 +508,7 @@ impl Parser<'_> {
         self.go_if_true(&mut v)?;
         let condtrue = v.f;
         if !self.testnext(TK_THEN) && !self.testnext(TK_DO) {
-            return Err(self.syntax_error("expected 'then' or 'do' to open the block"));
+            return Err(self.unexpected_symbol("expected 'then' or 'do' to open the block"));
         }
         self.enter_block(BlockType::Default);
         if let Some((hint, vidx)) = narrowing {
@@ -578,7 +579,11 @@ impl Parser<'_> {
         if self.is_always_false(&c, false) {
             return Ok(Some(false));
         }
-        Err(self.syntax_error("this condition cannot be evaluated at compile-time"))
+        Err(self.error_on_line(
+            "this condition cannot be evaluated at compile-time",
+            "",
+            self.lastline,
+        ))
     }
 
     fn constexpr_ifstat(&mut self, line: i32) -> Result<()> {
@@ -629,9 +634,11 @@ impl Parser<'_> {
                 self.fs().nactvar += 1;
                 Ok(())
             }
-            None => {
-                Err(self.syntax_error("variable was not assigned a compile-time constant value"))
-            }
+            None => Err(self.error_on_line(
+                "variable was not assigned a compile-time constant value",
+                "expression not constant",
+                self.lastline,
+            )),
         }
     }
 
@@ -721,7 +728,10 @@ impl Parser<'_> {
             return match self.str_bytes(name) {
                 b"const" => Ok(RDKCONST),
                 b"close" => Ok(RDKTOCLOSE),
-                _ => Err(self.syntax_error("unknown attribute")),
+                _ => {
+                    let name = self.text(name);
+                    Err(self.semantic_error(&format!("unknown attribute '{name}'")))
+                }
             };
         }
         Ok(default)
@@ -729,7 +739,7 @@ impl Parser<'_> {
 
     fn get_global_attribute(&mut self, default: u8) -> Result<u8> {
         match self.get_var_attribute(default)? {
-            RDKTOCLOSE => Err(self.syntax_error("global variables cannot be to-be-closed")),
+            RDKTOCLOSE => Err(self.semantic_error("global variables cannot be to-be-closed")),
             RDKCONST => Ok(GDKCONST),
             kind => Ok(kind),
         }
@@ -900,7 +910,11 @@ impl Parser<'_> {
                     v.set_ival(constant);
                 }
                 if v.k != ExpKind::KInt {
-                    return Err(self.syntax_error("expected integer constant"));
+                    return Err(self.error_on_line(
+                        "expected integer constant",
+                        "unexpected expression type",
+                        self.lastline,
+                    ));
                 }
                 value = v.ival();
             }
@@ -953,9 +967,11 @@ impl Parser<'_> {
                 }
             }
             if is_version && !enable {
-                return Err(
-                    self.syntax_error("'pluto_use <version>' is not valid for disabling tokens")
-                );
+                return Err(self.error_on_line(
+                    "'pluto_use <version>' is not valid for disabling tokens",
+                    "did you mean 'pluto_use * = false'?",
+                    self.lastline,
+                ));
             }
             if is_version {
                 for token in FIRST_NON_COMPAT..END_NON_COMPAT {
@@ -1121,7 +1137,9 @@ impl Parser<'_> {
             self.local_vardesc_mut(vidx).kind = kind;
             if kind == RDKTOCLOSE {
                 if toclose != -1 {
-                    return Err(self.syntax_error("multiple to-be-closed variables in local list"));
+                    return Err(
+                        self.semantic_error("multiple to-be-closed variables in local list")
+                    );
                 }
                 toclose = i32::from(self.fs_ref().nactvar) + nvars;
             }
@@ -1282,7 +1300,10 @@ impl Parser<'_> {
         if self.t.token == TK_INT {
             backwards = self.t.int();
             if backwards == 0 {
-                return Err(self.syntax_error("expected number of blocks to skip, found '0'"));
+                return Err(self.error_here(
+                    "expected number of blocks to skip, found '0'",
+                    "unexpected '0'",
+                ));
             }
             self.next();
         }
@@ -1295,7 +1316,10 @@ impl Parser<'_> {
         if self.t.token == TK_INT {
             backwards = self.t.int();
             if backwards == 0 {
-                return Err(self.syntax_error("expected number of blocks to skip, found '0'"));
+                return Err(self.error_here(
+                    "expected number of blocks to skip, found '0'",
+                    "unexpected '0'",
+                ));
             }
             self.next();
         }
@@ -1304,7 +1328,28 @@ impl Parser<'_> {
                 self.new_goto_entry(LabelName::Block(id))?;
                 Ok(())
             }
-            None => Err(self.syntax_error("'continue' outside of a loop")),
+            None => Err(self.lost_continue()),
+        }
+    }
+
+    fn lost_continue(&self) -> Error {
+        let loops = (1..)
+            .take_while(|depth| self.search_loop(BlockType::Continue, *depth).is_some())
+            .count();
+        let exceeds = "'continue' argument exceeds the amount of enclosing loops";
+
+        match loops {
+            0 => self.error_on_line(
+                "'continue' outside of a loop",
+                "'continue' can only be used inside the context of a loop.",
+                self.lastline,
+            ),
+            1 => self.error_on_line(exceeds, "there is only 1 enclosing loop.", self.lastline),
+            _ => self.error_on_line(
+                exceeds,
+                &format!("there are only {loops} enclosing loops."),
+                self.lastline,
+            ),
         }
     }
 

@@ -266,9 +266,10 @@ impl Parser<'_> {
             }
         }
         if finish != self.getpos() {
-            return Err(
-                self.syntax_error("internal error: 'preprocessclass' failed to handle a block")
-            );
+            return Err(self.error_here(
+                "internal error: 'preprocessclass' failed to handle a block",
+                "",
+            ));
         }
         self.check_match(TK_END, TK_CLASS, line)?;
         self.last_list_field(&mut cc)?;

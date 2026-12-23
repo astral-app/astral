@@ -404,6 +404,8 @@ fn token(strings: &mut Strings, injected: Injected) -> Token {
         token,
         sem,
         line: LINE_INJECTED,
+        start: 0,
+        end: 0,
     }
 }
 
@@ -425,6 +427,8 @@ pub fn prelude(strings: &mut Strings, used: BuiltinOperators) -> Vec<Token> {
         token: TK_EOS,
         sem: Sem::Int(0),
         line: LINE_INJECTED,
+        start: 0,
+        end: 0,
     });
     tokens
 }

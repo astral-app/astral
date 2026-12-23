@@ -5,6 +5,7 @@ use crate::func::*;
 use crate::lexer::*;
 use crate::opcodes::*;
 use crate::proto::{Constant, LocVar, Proto, Upvaldesc, put};
+use crate::report::{Place, Reporter, quoted, quoted_kind};
 use crate::strings::{StrId, Strings};
 use crate::types::{HintId, TypeHint, Types, ValType};
 use crate::{Error, Result};
@@ -60,10 +61,16 @@ pub struct Parser<'s> {
     pub class_protected_fields: HashMap<Vec<u8>, std::collections::HashSet<Vec<u8>>>,
     pub glbn: StrId,
     pub optimizer: Option<crate::optimize::Optimizer>,
+    pub reporter: Reporter<'s>,
 }
 
 impl<'s> Parser<'s> {
-    pub fn new(strings: &'s mut Strings, tokens: Vec<Token>, source: StrId) -> Self {
+    pub fn new(
+        strings: &'s mut Strings,
+        tokens: Vec<Token>,
+        source: StrId,
+        reporter: Reporter<'s>,
+    ) -> Self {
         let envn = strings.intern(b"_ENV");
         let glbn = strings.intern(b"global");
         let first = tokens[0];
@@ -95,6 +102,7 @@ impl<'s> Parser<'s> {
             class_protected_fields: HashMap::new(),
             glbn,
             optimizer: None,
+            reporter,
         }
     }
 
@@ -234,13 +242,104 @@ impl<'s> Parser<'s> {
         false
     }
 
+    fn near(&self) -> String {
+        quoted(&self.t, self.strings)
+    }
+
+    fn report(&self, message: &str, label: &str, place: Place) -> Error {
+        if self.t.token == TK_EOS && !message.contains("near '<eof>'") {
+            return self
+                .reporter
+                .error(&format!("{message} near '<eof>'"), label, place);
+        }
+
+        self.reporter.error(message, label, place)
+    }
+
+    /// An error about the line being read, naming the current token.
     pub fn syntax_error(&self, message: &str) -> Error {
-        Error::Syntax(format!("{}: {message}", self.line_number()))
+        let message = format!("{message} near {}", self.near());
+        self.reporter
+            .error(&message, "", Place::Line(self.line_number()))
+    }
+
+    /// An error that points at the current token and says what is wrong with it.
+    pub fn error_here(&self, message: &str, label: &str) -> Error {
+        self.report(message, label, Place::Token(self.tokens[self.tidx]))
+    }
+
+    pub fn error_on_line(&self, message: &str, label: &str, line: i32) -> Error {
+        self.report(message, label, Place::Line(line))
+    }
+
+    pub fn unexpected_symbol(&self, label: &str) -> Error {
+        self.error_here(&format!("unexpected symbol near {}", self.near()), label)
+    }
+
+    /// An error about what the last tokens mean rather than how they are written.
+    pub fn semantic_error(&self, message: &str) -> Error {
+        let line = self.tokens[self.tidx.saturating_sub(1)].line;
+        self.reporter.error(message, "", Place::Line(line))
+    }
+
+    pub fn text(&self, name: StrId) -> String {
+        String::from_utf8_lossy(self.str_bytes(name)).into_owned()
+    }
+
+    fn expected(&self, token: i32) -> Error {
+        let (message, label) = match token {
+            TK_IN => (
+                "expected 'in' to delimit loop iterator",
+                "expected 'in' symbol.",
+            ),
+            TK_DO => (
+                "expected 'do' to establish block",
+                "you need to replace this with the 'do' symbol.",
+            ),
+            TK_END => (
+                "expected 'end' to terminate block",
+                "expected 'end' symbol after or on this line.",
+            ),
+            TK_NAME => ("expected an identifier", "this needs a name."),
+            _ => {
+                let message = format!("{} expected near {}", quoted_kind(token), self.near());
+                return self.error_here(&message, "this is invalid syntax.");
+            }
+        };
+        self.error_here(message, label)
+    }
+
+    fn unmatched(&self, what: i32, who: i32, line: i32) -> Error {
+        if line == self.line_number() {
+            return self.expected(what);
+        }
+
+        let opener = quoted_kind(who);
+        let message = match (what, who) {
+            (TK_END, TK_ARROW) => {
+                format!("missing 'end' to terminate lambda starting on line {line}")
+            }
+            (TK_END, _) => format!("missing 'end' to terminate {opener} on line {line}"),
+            _ => format!(
+                "{} expected (to close {opener} on line {line})",
+                quoted_kind(what)
+            ),
+        };
+        let last = self.reporter.last_written_line(self.line_number());
+        self.error_on_line(&message, "this was the last statement.", last)
     }
 
     pub fn check_limit(&self, value: i32, limit: i32, what: &str) -> Result<()> {
         if value > limit {
-            return Err(Error::Syntax(format!("too many {what} (limit is {limit})")));
+            let start = self.fs_ref().f.linedefined;
+            let place = if start == 0 {
+                "main function".to_owned()
+            } else {
+                format!("function at line {start}")
+            };
+            return Err(
+                self.syntax_error(&format!("too many {what} (limit is {limit}) in {place}"))
+            );
         }
         Ok(())
     }
@@ -256,7 +355,7 @@ impl<'s> Parser<'s> {
 
     pub fn check(&self, c: i32) -> Result<()> {
         if self.t.token != c {
-            return Err(self.syntax_error(&format!("token {c} expected")));
+            return Err(self.expected(c));
         }
         Ok(())
     }
@@ -267,9 +366,9 @@ impl<'s> Parser<'s> {
         Ok(())
     }
 
-    pub fn check_match(&mut self, what: i32, _who: i32, _where_line: i32) -> Result<()> {
+    pub fn check_match(&mut self, what: i32, who: i32, line: i32) -> Result<()> {
         if !self.testnext(what) {
-            return Err(self.syntax_error(&format!("token {what} expected to close block")));
+            return Err(self.unmatched(what, who, line));
         }
         Ok(())
     }
@@ -287,12 +386,16 @@ impl<'s> Parser<'s> {
             if self.t.is_non_compatible() && self.try_disable_keyword() {
                 return self.str_checkname(flags);
             }
-            return Err(self.syntax_error("expected a name"));
+            if self.t.is_non_compatible() {
+                let found = self.near();
+                return Err(self.error_here(
+                    &format!("expected a name, found {found}"),
+                    &format!("{found} has a different meaning in Pluto, but you can disable this: https://pluto.do/compat"),
+                ));
+            }
+            return Err(self.expected(TK_NAME));
         }
-        let name = self
-            .t
-            .str()
-            .ok_or_else(|| self.syntax_error("expected a name"))?;
+        let name = self.t.str().ok_or_else(|| self.expected(TK_NAME))?;
         self.next();
         Ok(name)
     }
@@ -474,6 +577,20 @@ impl<'s> Parser<'s> {
         vd.used = true;
     }
 
+    fn read_only_error(&self, e: &ExpDesc) -> Error {
+        let name = match e.k {
+            ExpKind::Local | ExpKind::VargVar => Some(self.local_vardesc(e.var_vidx()).name),
+            ExpKind::Upval => self.fs_ref().f.upvalues[e.info() as usize].name,
+            _ => self.tokens[..self.tidx]
+                .iter()
+                .rev()
+                .find(|token| token.token == TK_NAME)
+                .and_then(Token::str),
+        };
+        let name = name.map_or_else(String::new, |name| format!(" '{}'", self.text(name)));
+        self.semantic_error(&format!("attempt to assign to const variable{name}"))
+    }
+
     pub fn check_readonly(&mut self, e: &mut ExpDesc) -> Result<()> {
         let readonly = match e.k {
             ExpKind::Const => true,
@@ -488,7 +605,7 @@ impl<'s> Parser<'s> {
             _ => false,
         };
         if readonly {
-            return Err(Error::Syntax("attempt to assign to const variable".into()));
+            return Err(self.read_only_error(e));
         }
         Ok(())
     }
@@ -675,7 +792,10 @@ impl<'s> Parser<'s> {
         let envn = self.envn;
         self.singlevaraux(fsi, envn, var, true)?;
         if var.k == ExpKind::Global {
-            return Err(Error::Syntax("_ENV is global".into()));
+            let name = self.text(varname);
+            return Err(
+                self.semantic_error(&format!("_ENV is global when accessing variable '{name}'"))
+            );
         }
         self.exp2anyregup(var)?;
         let mut key = ExpDesc::string(varname);
@@ -689,7 +809,8 @@ impl<'s> Parser<'s> {
         if var.k == ExpKind::Global && !local_only {
             let info = var.info();
             if info == -2 {
-                return Err(Error::Syntax("variable not declared".into()));
+                let name = self.text(varname);
+                return Err(self.semantic_error(&format!("variable '{name}' not declared")));
             }
             self.build_global(varname, var)?;
             if info != -1 && self.actvar[info as usize].kind == GDKCONST {
@@ -707,7 +828,15 @@ impl<'s> Parser<'s> {
     fn close_goto(&mut self, g: usize, label: Labeldesc, bup: bool) -> Result<()> {
         let gt = self.gt[g];
         if gt.nactvar < label.nactvar {
-            return Err(Error::Syntax("jumps into the scope of local".into()));
+            let variable = self.text(self.local_vardesc(i32::from(gt.nactvar)).name);
+            let line = gt.line;
+            let jump = match gt.name {
+                LabelName::Name(name) => format!("<goto {}>", self.text(name)),
+                LabelName::Block(_) => "break or continue".to_owned(),
+            };
+            return Err(self.semantic_error(&format!(
+                "{jump} at line {line} jumps into the scope of '{variable}'"
+            )));
         }
         let mut pc = gt.pc;
         if gt.close || (label.nactvar < gt.nactvar && bup) {
@@ -733,6 +862,7 @@ impl<'s> Parser<'s> {
         let entry = Labeldesc {
             name,
             pc,
+            line: self.lastline,
             nactvar: self.fs_ref().nactvar,
             close: false,
         };
@@ -815,7 +945,17 @@ impl<'s> Parser<'s> {
         }
         self.solve_gotos(&bl)?;
         if !has_previous && (bl.firstgoto as usize) < self.gt.len() {
-            return Err(Error::Syntax("no visible label for goto".into()));
+            let jump = self.gt[bl.firstgoto as usize];
+            let name = match jump.name {
+                LabelName::Name(name) => self.text(name),
+                LabelName::Block(_) => "break".to_owned(),
+            };
+            let line = jump.line;
+            return Err(self.error_on_line(
+                &format!("no visible label '{name}' for <goto> at line {line}"),
+                "",
+                line,
+            ));
         }
         self.fs().bl.pop();
         self.laststat = TK_EOS;
