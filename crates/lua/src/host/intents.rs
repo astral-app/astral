@@ -23,6 +23,7 @@ struct Intent {
 
 static INTENTS: Mutex<Vec<Intent>> = Mutex::new(Vec::new());
 static PENDING: Mutex<Vec<String>> = Mutex::new(Vec::new());
+static BUILT_IN: Mutex<Vec<Value>> = Mutex::new(Vec::new());
 
 pub fn link(key: &str) -> String {
     format!("{LINK_PREFIX}{key}")
@@ -34,21 +35,34 @@ pub fn key_of(url: &str) -> Option<&str> {
         .filter(|key| key.contains('/'))
 }
 
+fn entry(key: &str, title: &str, subtitle: &str, icon: &str) -> Value {
+    json!({
+        "key": key,
+        "title": title,
+        "subtitle": subtitle,
+        "icon": icon,
+        "url": link(key),
+    })
+}
+
 fn listed(intents: &[Intent]) -> Value {
-    Value::Array(
+    let mut entries = BUILT_IN
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    entries.extend(
         intents
             .iter()
-            .map(|intent| {
-                json!({
-                    "key": intent.key,
-                    "title": intent.title,
-                    "subtitle": intent.subtitle,
-                    "icon": intent.icon,
-                    "url": link(&intent.key),
-                })
-            })
-            .collect(),
-    )
+            .map(|intent| entry(&intent.key, &intent.title, &intent.subtitle, &intent.icon)),
+    );
+
+    Value::Array(entries)
+}
+
+pub fn publish_built_in(key: &str, title: &str, subtitle: &str, icon: &str) {
+    *BUILT_IN.lock().unwrap_or_else(PoisonError::into_inner) =
+        vec![entry(key, title, subtitle, icon)];
+    publish(&INTENTS.lock().unwrap_or_else(PoisonError::into_inner));
 }
 
 fn publish(intents: &[Intent]) {

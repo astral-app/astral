@@ -37,6 +37,10 @@ fn reads_settings_links() {
         routes(&["plugins"])
     );
     assert_eq!(
+        settings_routes("astral://settings/search"),
+        routes(&["search"])
+    );
+    assert_eq!(
         settings_routes("astral://settings/plugins/plugin:astral.support-gate?from=cli"),
         routes(&["plugins", "plugin:astral.support-gate"])
     );

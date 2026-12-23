@@ -29,6 +29,8 @@ pub struct KeyCommand {
     pub title: String,
 }
 
+type BuiltIn = (KeyCommand, fn());
+
 pub struct KeyBinding {
     pub reference: c_int,
     pub command: KeyCommand,
@@ -37,16 +39,35 @@ pub struct KeyBinding {
 static SUPPORTED: AtomicBool = AtomicBool::new(false);
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 static PUBLISHED: Mutex<Vec<KeyCommand>> = Mutex::new(Vec::new());
+static BUILT_IN: Mutex<Option<BuiltIn>> = Mutex::new(None);
 
 pub fn set_supported(supported: bool) {
     SUPPORTED.store(supported, Ordering::Release);
 }
 
-pub fn commands() -> Vec<KeyCommand> {
-    PUBLISHED
+fn built_in() -> Option<BuiltIn> {
+    BUILT_IN
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .clone()
+}
+
+pub fn set_built_in(command: KeyCommand, run: fn()) {
+    *BUILT_IN.lock().unwrap_or_else(PoisonError::into_inner) = Some((command, run));
+    GENERATION.fetch_add(1, Ordering::AcqRel);
+}
+
+pub fn commands() -> Vec<KeyCommand> {
+    built_in()
+        .map(|(command, _)| command)
+        .into_iter()
+        .chain(
+            PUBLISHED
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone(),
+        )
+        .collect()
 }
 
 pub fn generation() -> u64 {
@@ -180,6 +201,11 @@ pub fn unregister(lua: &mut Lua) -> Outcome {
 }
 
 pub fn press(id: u64) -> bool {
+    if let Some((_, run)) = built_in().filter(|(command, _)| command.id == id) {
+        run();
+        return true;
+    }
+
     let _held = host::lock();
     let found = host::plugins().into_iter().find_map(|plugin| {
         let binding = unsafe { &*plugin }.key_commands.get(&id)?;

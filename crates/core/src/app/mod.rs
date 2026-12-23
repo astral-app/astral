@@ -526,6 +526,7 @@ pub fn start() -> usize {
         }
 
         links::open_early();
+        crate::settings::pages::everywhere::publish_shortcuts();
         crate::wire::client_switch::keep_phoenix();
     }
 
@@ -975,6 +976,8 @@ pub fn complete_confirm(request: u64, accepted: bool) {
         cloud::answered(accepted);
     } else if request == crate::settings::pages::UPDATE_CONSENT_PROMPT {
         crate::settings::pages::update_consent_answered(accepted);
+    } else if request == crate::settings::pages::COMMAND_PROMPT {
+        crate::settings::pages::commands::answered(accepted);
     } else if request == crate::settings::pages::CLEAR_DATA_PROMPT {
         crate::settings::pages::clear_data_answered(accepted);
     } else if request != 0 {

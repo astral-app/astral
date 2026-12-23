@@ -165,8 +165,8 @@ fn general_page_groups_rows_under_appearance_backup_and_developer() {
         .iter()
         .map(|tile| tile["key"].as_str().unwrap())
         .collect();
-    assert_eq!(tiles, ["soft-restart", "updates", "whats-new"]);
-    assert_eq!(page["tiles"][1]["icon"], "res://ic_mana_download");
+    assert_eq!(tiles, ["search", "soft-restart", "updates", "whats-new"]);
+    assert_eq!(page["tiles"][2]["icon"], "res://ic_mana_download");
 }
 
 #[test]

@@ -17,6 +17,8 @@ const FEEDBACK_ALPHA: u32 = 0x2900_0000;
 
 const TILE_ICON_SIZE: f64 = 24.0;
 const TILE_RADIUS: f64 = 16.0;
+const TILE_PADDING: [f32; 4] = [4.0, 14.0, 4.0, 14.0];
+const TILE_TEXT_SIZE: f64 = 13.0;
 const MAX_TILES: usize = 4;
 
 #[derive(Hash)]
@@ -205,13 +207,13 @@ impl Builder<'_> {
             ],
         );
         let glyph = self.icon(&tile.icon, TILE_ICON_SIZE);
-        let label = self.text(&tile.title, style(14.0, 600, 1.0, 1, false));
+        let label = self.text(&tile.title, style(TILE_TEXT_SIZE, 600, 1.0, 1, false));
         let content = self.node(b"view", 6);
         self.out.prop_string(properties.direction, b"column");
         self.out.prop_string(properties.align, b"center");
         self.out.prop_string(properties.justify, b"center");
         self.out.prop_number(properties.gap, 10.0);
-        self.out.prop_quad(properties.padding, [14.0; 4]);
+        self.out.prop_quad(properties.padding, TILE_PADDING);
         self.out.prop_number(properties.flex, 1.0);
         self.children(content, &[glyph, label]);
         self.children(node, &[content]);

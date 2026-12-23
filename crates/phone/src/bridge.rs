@@ -348,6 +348,7 @@ impl PhoneBridge {
             Request::InsertComposerText { text, replace } => {
                 self.performed(json!({ "kind": "composer", "text": text, "replace": replace }))
             }
+            Request::DismissKeyboard => Reply::Flag(true),
             Request::TypeText { text } => {
                 self.performed(json!({ "kind": "composer", "text": text, "replace": false }))
             }
