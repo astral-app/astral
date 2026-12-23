@@ -124,6 +124,13 @@ impl Coroutine {
     }
 }
 
+/// How a call that the host may pause went.
+pub enum Pausable {
+    Finished(Vec<Value>),
+    /// The rest of the call, for `resume_paused`.
+    Paused(Value),
+}
+
 enum Returned {
     Values(Vec<Value>),
     OnStack(usize),
@@ -172,9 +179,12 @@ impl Vm {
     /// Whether the running code is a task with nothing but its own functions on the stack.
     pub fn can_preempt(&self) -> bool {
         self.unwindable
-            && self
-                .thread(self.current)
-                .is_some_and(|thread| thread.borrow().is_task)
+            && if self.current == 0 {
+                self.pausable
+            } else {
+                self.thread(self.current)
+                    .is_some_and(|thread| thread.borrow().is_task)
+            }
     }
 
     /// Pauses the running task. A hook returns this, and resuming goes on where it stopped.
@@ -184,6 +194,85 @@ impl Vm {
         }
 
         Error::Yield(Vec::new())
+    }
+
+    /// Calls `function` so that a hook may pause it with `preempt`. A call from inside another one
+    /// can't pause and runs to its end.
+    pub fn call_pausable(
+        &mut self,
+        function: Value,
+        arguments: Vec<Value>,
+    ) -> Result<Pausable, Error> {
+        if self.native_depth > 0 || !self.frames.is_empty() || self.current != 0 {
+            return self.call(function, arguments).map(Pausable::Finished);
+        }
+
+        self.pausable = true;
+        let outcome = self.call(function, arguments);
+        self.pausable = false;
+
+        match outcome {
+            Ok(values) => Ok(Pausable::Finished(values)),
+            Err(Error::Yield(_)) => Ok(Pausable::Paused(self.set_aside())),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Goes on with a call that was paused, which the host may pause again.
+    pub fn resume_paused(&mut self, rest: &Value) -> Result<Pausable, Error> {
+        let Kind::Thread(coroutine) = rest.kind() else {
+            return Err(Error::message("nothing to resume"));
+        };
+
+        let is_outermost = self.native_depth == 0 && self.frames.is_empty();
+        if is_outermost {
+            self.heap.account.start();
+        }
+
+        let outcome = self.resume(&coroutine, Vec::new());
+
+        if is_outermost {
+            self.finalize_userdata();
+            self.heap.account.stop();
+        }
+
+        let values = outcome.map_err(Error::unlocated)?;
+
+        if coroutine.borrow().preempted {
+            return Ok(Pausable::Paused(rest.clone()));
+        }
+
+        if matches!(coroutine.borrow().status, Status::Suspended) {
+            self.close_coroutine(&coroutine)?;
+            return Err(Error::Yield(Vec::new()));
+        }
+
+        Ok(Pausable::Finished(values))
+    }
+
+    /// Moves everything the main program is doing into a coroutine of its own.
+    fn set_aside(&mut self) -> Value {
+        let rest = self.create_coroutine(Value::Nil);
+
+        if let Kind::Thread(coroutine) = rest.kind() {
+            let id = coroutine.borrow().id;
+
+            for cell in &self.open {
+                if let Upvalue::Open(thread, _) = &mut *cell.borrow_mut() {
+                    *thread = id;
+                }
+            }
+
+            self.park(&coroutine, Status::Suspended);
+            let mut coroutine = coroutine.borrow_mut();
+            coroutine.body = None;
+            coroutine.is_task = true;
+            coroutine.preempted = true;
+        }
+
+        self.stack = Stack(Vec::with_capacity(1024));
+        self.top = 0;
+        rest
     }
 
     fn park(&mut self, thread: &Rc<RefCell<Coroutine>>, status: Status) {
@@ -582,6 +671,7 @@ pub struct Vm {
     pub(crate) main: Rc<RefCell<Coroutine>>,
     pub(crate) fuel: i64,
     unwindable: bool,
+    pausable: bool,
     watched: bool,
     jit_allowed: bool,
     pub(crate) jit: bool,
@@ -696,6 +786,7 @@ impl Vm {
             main,
             fuel: i64::MAX,
             unwindable: false,
+            pausable: false,
             watched: false,
             jit_allowed: true,
             jit: true,
@@ -1006,8 +1097,13 @@ impl Vm {
 
                 self.push_frame(closure, at, count, at, -1, Catch::None)?;
                 let saved_top = self.top;
-                let result = self.execute(stop, false);
-                self.top = saved_top;
+                let is_pausable = self.pausable && stop == 0 && self.native_depth == 1;
+                let result = self.execute(stop, is_pausable);
+
+                if !matches!(result, Err(Error::Yield(_))) {
+                    self.top = saved_top;
+                }
+
                 return result;
             }
 

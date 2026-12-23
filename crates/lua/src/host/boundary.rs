@@ -4,7 +4,7 @@ use std::sync::Mutex;
 
 use serde_json::json;
 
-use super::Plugin;
+use super::{Plugin, Stage, drawing};
 use crate::support::translations::tr_with;
 
 pub const CONSECUTIVE_FAILURES: u32 = 3;
@@ -90,16 +90,37 @@ pub(crate) fn call(
     stage: &str,
 ) -> bool {
     let succeeded = super::call(plugin, arguments, results, stage);
-    let plugin_state = unsafe { &*plugin };
-    let counted = succeeded || plugin_state.refused;
-    let tripped_now =
-        with_boundary(|boundary| boundary.record(plugin_state.identifier(), reference, counted));
-
-    if tripped_now {
-        announce(unsafe { &*plugin }, stage);
-    }
+    record(plugin, reference, stage, succeeded);
 
     succeeded
+}
+
+/// Calls like `call`, for a part that runs while Discord draws. A call that goes on after the
+/// frame is recorded when it is over.
+pub(crate) fn draw(
+    plugin: *mut Plugin,
+    reference: c_int,
+    arguments: c_int,
+    part: drawing::Part,
+) -> bool {
+    let ran = drawing::call(plugin, reference, arguments, part);
+
+    if ran != Stage::Paused {
+        record(plugin, reference, part.stage(), ran == Stage::Finished);
+    }
+
+    ran != Stage::Failed
+}
+
+pub(crate) fn record(plugin: *mut Plugin, reference: c_int, stage: &str, succeeded: bool) {
+    let plugin = unsafe { &*plugin };
+    let counted = succeeded || plugin.refused;
+    let tripped_now =
+        with_boundary(|boundary| boundary.record(plugin.identifier(), reference, counted));
+
+    if tripped_now {
+        announce(plugin, stage);
+    }
 }
 
 pub(crate) fn forget(plugin: *mut Plugin) {
