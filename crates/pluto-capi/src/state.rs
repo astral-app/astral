@@ -42,6 +42,13 @@ pub struct LuaState {
     next_reference: c_int,
 }
 
+/// Pluto keeps one pointer of host data in front of every state.
+#[repr(C)]
+struct Allocation {
+    extra_space: usize,
+    state: LuaState,
+}
+
 pub enum Slot {
     Stack(usize),
     Registry,
@@ -61,7 +68,7 @@ unsafe extern "C" fn refuse_allocation(
 impl LuaState {
     pub fn create(allocate: Option<Alloc>, user: *mut c_void) -> *mut LuaState {
         let vm = Box::into_raw(Box::new(Vm::new()));
-        let mut state = Box::new(LuaState {
+        let mut state = LuaState {
             vm,
             stack: Vec::with_capacity(64),
             frames: vec![Frame {
@@ -77,7 +84,7 @@ impl LuaState {
             sweep_at: MIN_STRING_SWEEP,
             free_references: Vec::new(),
             next_reference: FIRST_REFERENCE,
-        });
+        };
         let registry = state.vm().new_table();
         let globals = Value::Table(state.vm().globals.clone());
         let (main, _) = state.vm().running();
@@ -87,12 +94,23 @@ impl LuaState {
             let _ = table.set(Value::Int(RIDX_GLOBALS), globals);
         }
         state.registry = Value::Table(registry);
-        Box::into_raw(state)
+        let allocation = Box::into_raw(Box::new(Allocation {
+            extra_space: 0,
+            state,
+        }));
+
+        unsafe { &raw mut (*allocation).state }
     }
 
     pub unsafe fn destroy(state: *mut LuaState) {
-        let state = unsafe { Box::from_raw(state) };
-        drop(unsafe { Box::from_raw(state.vm) });
+        let allocation = unsafe {
+            state
+                .cast::<u8>()
+                .sub(core::mem::offset_of!(Allocation, state))
+                .cast::<Allocation>()
+        };
+        let allocation = unsafe { Box::from_raw(allocation) };
+        drop(unsafe { Box::from_raw(allocation.state.vm) });
     }
 
     #[allow(clippy::mut_from_ref)]

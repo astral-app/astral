@@ -1,8 +1,14 @@
 pub mod base32;
 pub mod base58;
 pub mod base64;
+pub mod bigint;
+pub mod buffer;
+pub mod canvas;
 pub mod compression;
 pub mod crypto;
+pub mod resource;
+pub mod url;
+pub mod xml;
 
 use core::ffi::{CStr, c_int};
 

@@ -258,7 +258,7 @@ pub fn type_name(kind: c_int) -> &'static str {
         lua::TTABLE => "table",
         -1 => "no value",
         lua::TFUNCTION => "function",
-        2 => "userdata",
+        2 | 7 => "userdata",
         _ => "value",
     }
 }

@@ -23,6 +23,7 @@ extend-exclude = [
 extend-ignore-re = ["\"[A-Za-z0-9+/]{16,}={0,2}\""]
 
 [default.extend-words]
+paeth = "paeth"
 udid = "udid"
 Januar = "Januar"
 caf = "caf"

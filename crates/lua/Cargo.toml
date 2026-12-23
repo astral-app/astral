@@ -5,6 +5,9 @@ edition = "2024"
 publish = false
 autotests = false
 
+[features]
+rust-vm = ["dep:astral-pluto-capi"]
+
 [dependencies]
 libc = "0.2"
 parking_lot = "0.13"
@@ -49,8 +52,21 @@ features = ["derive"]
 version = "1"
 features = ["raw_value"]
 
+[dependencies.num-bigint]
+version = "0.5"
+default-features = false
+features = ["std"]
+
+[dependencies.qrcode]
+version = "0.15"
+default-features = false
+
 [dependencies.astral-pluto]
 path = "../pluto"
+
+[dependencies.astral-pluto-capi]
+path = "../pluto-capi"
+optional = true
 
 [dependencies.astral-addon-rules]
 path = "../addon-rules"

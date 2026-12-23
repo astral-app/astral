@@ -50,6 +50,7 @@ hybrid-array = { version = "0.4", default-features = false, features = ["alloc",
 indexmap = { version = "2", features = ["rayon", "serde"] }
 log = { version = "0.4", default-features = false, features = ["std"] }
 memchr = { version = "2" }
+num-bigint = { version = "0.5" }
 num-traits = { version = "0.2", features = ["i128"] }
 once_cell = { version = "1" }
 oxc-schemars = { version = "0.9", features = ["indexmap2", "regex"] }
@@ -148,6 +149,7 @@ hybrid-array = { version = "0.4", default-features = false, features = ["alloc",
 indexmap = { version = "2", features = ["rayon", "serde"] }
 log = { version = "0.4", default-features = false, features = ["std"] }
 memchr = { version = "2" }
+num-bigint = { version = "0.5" }
 num-traits = { version = "0.2", features = ["i128"] }
 once_cell = { version = "1" }
 oxc-schemars = { version = "0.9", features = ["indexmap2", "regex"] }
