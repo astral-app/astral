@@ -32,3 +32,19 @@ Measured on an M-series Mac, 2026-12-23, the last comparison before C Pluto was 
 | geometric mean | | | | 0.60x |
 
 Before loops and calls were charged this way, the same column was 1.43x.
+
+## Handlers that save no registers
+
+Measured on an M-series Mac, 2026-12-23, as cycles against main, best of 5, with the budget and no JIT. The interpreter's handlers use `extern "rust-preserve-none"`, so a handler that has a slow path no longer saves registers on its fast one.
+
+| workload | cycles |
+| --- | ---: |
+| calls | 0.955x |
+| branches | 0.936x |
+| upvalues | 0.955x |
+| methods | 0.965x |
+| allocation | 0.973x |
+| arithmetic, fields, arrays, strings, closures, pairs, sort | 0.99x to 1.00x |
+| natives | 1.014x |
+
+Passing the inline-cache pointer in one of the freed registers as well saved 2.3% on fields, lost 5% on upvalues and nothing changed on average, so it stays in memory.

@@ -57,7 +57,15 @@ struct Pins {
     length: usize,
 }
 
-type Handler = fn(&mut Vm, &Ctx, *mut Value, *const u32, *const Value, u32, usize) -> usize;
+type Handler = extern "rust-preserve-none" fn(
+    &mut Vm,
+    &Ctx,
+    *mut Value,
+    *const u32,
+    *const Value,
+    u32,
+    usize,
+) -> usize;
 
 macro_rules! next {
     ($vm:expr, $ctx:expr, $regs:expr, $code:expr, $consts:expr, $pc:expr) => {{
@@ -149,7 +157,7 @@ macro_rules! put_from {
 
 #[inline(never)]
 #[cold]
-fn put_slow(
+extern "rust-preserve-none" fn put_slow(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -221,7 +229,7 @@ fn closure<'a>(ctx: &Ctx) -> &'a Closure {
     unsafe { &*ctx.closure.get() }
 }
 
-fn slow(
+extern "rust-preserve-none" fn slow(
     _vm: &mut Vm,
     _ctx: &Ctx,
     _regs: *mut Value,
@@ -233,7 +241,7 @@ fn slow(
     pc
 }
 
-fn op_move(
+extern "rust-preserve-none" fn op_move(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -261,7 +269,7 @@ fn op_move(
     )
 }
 
-fn op_loadi(
+extern "rust-preserve-none" fn op_loadi(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -284,7 +292,7 @@ fn op_loadi(
     )
 }
 
-fn op_loadf(
+extern "rust-preserve-none" fn op_loadf(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -307,7 +315,7 @@ fn op_loadf(
     )
 }
 
-fn op_loadk(
+extern "rust-preserve-none" fn op_loadk(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -333,7 +341,7 @@ fn op_loadk(
     )
 }
 
-fn op_loadfalse(
+extern "rust-preserve-none" fn op_loadfalse(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -356,7 +364,7 @@ fn op_loadfalse(
     )
 }
 
-fn op_lfalseskip(
+extern "rust-preserve-none" fn op_lfalseskip(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -377,7 +385,7 @@ fn op_lfalseskip(
     )
 }
 
-fn op_loadtrue(
+extern "rust-preserve-none" fn op_loadtrue(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -400,7 +408,7 @@ fn op_loadtrue(
     )
 }
 
-fn op_loadnil(
+extern "rust-preserve-none" fn op_loadnil(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -416,7 +424,7 @@ fn op_loadnil(
     next!(vm, ctx, regs, code, consts, pc + 1)
 }
 
-fn op_getupval(
+extern "rust-preserve-none" fn op_getupval(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -449,7 +457,7 @@ fn op_getupval(
 
 #[inline(never)]
 #[cold]
-fn op_getupval_slow(
+extern "rust-preserve-none" fn op_getupval_slow(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -474,7 +482,7 @@ fn op_getupval_slow(
     )
 }
 
-fn op_gettabup(
+extern "rust-preserve-none" fn op_gettabup(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -513,7 +521,7 @@ fn same_string(stored: &Value, key: &Value) -> bool {
     stored.same_str(key)
 }
 
-fn op_getfield(
+extern "rust-preserve-none" fn op_getfield(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -554,7 +562,7 @@ fn op_getfield(
 }
 
 #[inline(never)]
-fn op_getfield_slow(
+extern "rust-preserve-none" fn op_getfield_slow(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -609,7 +617,7 @@ fn method_of(
         .map(|value| value as *const Value)
 }
 
-fn op_self(
+extern "rust-preserve-none" fn op_self(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -638,7 +646,7 @@ fn op_self(
 
 #[inline(never)]
 #[cold]
-fn op_self_slow(
+extern "rust-preserve-none" fn op_self_slow(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -700,7 +708,7 @@ fn int_get_slowly(vm: &Vm, regs: *mut Value, instruction: u32, index: i64) -> bo
     true
 }
 
-fn op_geti(
+extern "rust-preserve-none" fn op_geti(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -730,7 +738,7 @@ fn op_geti(
     become op_index_slow(vm, ctx, regs, code, consts, instruction, pc)
 }
 
-fn op_gettable(
+extern "rust-preserve-none" fn op_gettable(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -763,7 +771,7 @@ fn op_gettable(
 }
 
 #[inline(never)]
-fn op_index_slow(
+extern "rust-preserve-none" fn op_index_slow(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -795,7 +803,7 @@ fn operand(consts: *const Value, regs: *mut Value, instruction: u32) -> Option<V
     }
 }
 
-fn op_setfield(
+extern "rust-preserve-none" fn op_setfield(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -840,7 +848,7 @@ fn op_setfield(
 }
 
 #[inline(never)]
-fn op_setfield_slow(
+extern "rust-preserve-none" fn op_setfield_slow(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -903,7 +911,7 @@ fn int_set(vm: &Vm, consts: *const Value, regs: *mut Value, instruction: u32, in
     true
 }
 
-fn op_seti(
+extern "rust-preserve-none" fn op_seti(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -919,7 +927,7 @@ fn op_seti(
     become op_store_slow(vm, ctx, regs, code, consts, instruction, pc)
 }
 
-fn op_settable(
+extern "rust-preserve-none" fn op_settable(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -971,7 +979,7 @@ pub(crate) fn array_store(
 }
 
 #[inline(never)]
-fn op_store_slow(
+extern "rust-preserve-none" fn op_store_slow(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -994,7 +1002,7 @@ fn op_store_slow(
     next!(vm, ctx, regs, code, consts, pc + 1)
 }
 
-fn op_addi(
+extern "rust-preserve-none" fn op_addi(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -1026,7 +1034,7 @@ fn op_addi(
     )
 }
 
-fn op_arith_k<const OPERATOR: u32>(
+extern "rust-preserve-none" fn op_arith_k<const OPERATOR: u32>(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -1087,7 +1095,7 @@ macro_rules! then_loop {
     }};
 }
 
-fn op_arith_loop<const OPERATOR: u32>(
+extern "rust-preserve-none" fn op_arith_loop<const OPERATOR: u32>(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -1104,7 +1112,7 @@ fn op_arith_loop<const OPERATOR: u32>(
     then_loop!(vm, ctx, regs, code, consts, instruction, pc, result)
 }
 
-fn op_arith_k_loop<const OPERATOR: u32>(
+extern "rust-preserve-none" fn op_arith_k_loop<const OPERATOR: u32>(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -1123,7 +1131,7 @@ fn op_arith_k_loop<const OPERATOR: u32>(
     then_loop!(vm, ctx, regs, code, consts, instruction, pc, result)
 }
 
-fn op_addi_loop(
+extern "rust-preserve-none" fn op_addi_loop(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -1144,7 +1152,7 @@ fn op_addi_loop(
     then_loop!(vm, ctx, regs, code, consts, instruction, pc, result)
 }
 
-fn op_gettable_add_loop(
+extern "rust-preserve-none" fn op_gettable_add_loop(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -1162,7 +1170,7 @@ fn op_gettable_add_loop(
     become op_arith_loop::<{ arith::ADD }>(vm, ctx, regs, code, consts, fetch(code, pc + 1), pc + 1)
 }
 
-fn op_arith<const OPERATOR: u32>(
+extern "rust-preserve-none" fn op_arith<const OPERATOR: u32>(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -1190,7 +1198,7 @@ fn op_arith<const OPERATOR: u32>(
     )
 }
 
-fn op_jmp(
+extern "rust-preserve-none" fn op_jmp(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -1260,7 +1268,7 @@ fn quick_equal(left: &Value, right: &Value) -> Option<bool> {
     }
 }
 
-fn op_eq(
+extern "rust-preserve-none" fn op_eq(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -1286,7 +1294,7 @@ fn op_eq(
 }
 
 #[inline(never)]
-fn op_eq_slow(
+extern "rust-preserve-none" fn op_eq_slow(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -1312,7 +1320,7 @@ fn op_eq_slow(
     )
 }
 
-fn op_compare<const OPCODE: u32>(
+extern "rust-preserve-none" fn op_compare<const OPCODE: u32>(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -1342,7 +1350,7 @@ fn op_compare<const OPCODE: u32>(
     )
 }
 
-fn op_eqk(
+extern "rust-preserve-none" fn op_eqk(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -1370,7 +1378,7 @@ fn op_eqk(
 }
 
 #[inline(never)]
-fn op_eqk_slow(
+extern "rust-preserve-none" fn op_eqk_slow(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -1394,7 +1402,7 @@ fn op_eqk_slow(
     )
 }
 
-fn op_compare_immediate<const OPCODE: u32>(
+extern "rust-preserve-none" fn op_compare_immediate<const OPCODE: u32>(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -1425,7 +1433,7 @@ fn op_compare_immediate<const OPCODE: u32>(
     )
 }
 
-fn op_test(
+extern "rust-preserve-none" fn op_test(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -1446,7 +1454,7 @@ fn op_test(
     )
 }
 
-fn op_testset(
+extern "rust-preserve-none" fn op_testset(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -1472,7 +1480,7 @@ fn op_testset(
     next!(vm, ctx, regs, code, consts, pc + 2)
 }
 
-fn op_not(
+extern "rust-preserve-none" fn op_not(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -1496,7 +1504,7 @@ fn op_not(
     )
 }
 
-fn op_forloop(
+extern "rust-preserve-none" fn op_forloop(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -1530,7 +1538,7 @@ fn op_forloop(
     pc
 }
 
-fn op_forloop_jit(
+extern "rust-preserve-none" fn op_forloop_jit(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -1565,7 +1573,7 @@ fn op_forloop_jit(
     jump!(vm, ctx, regs, code, consts, pc, resumed.unwrap_or(target))
 }
 
-fn op_call(
+extern "rust-preserve-none" fn op_call(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -1601,7 +1609,7 @@ fn op_call(
     next!(vm, ctx, regs, code, consts, 0)
 }
 
-fn op_call_quick(
+extern "rust-preserve-none" fn op_call_quick(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -1625,7 +1633,7 @@ fn op_call_quick(
     next!(vm, ctx, regs, code, consts, pc + 1)
 }
 
-fn op_jit_enter(
+extern "rust-preserve-none" fn op_jit_enter(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -1651,7 +1659,7 @@ fn op_jit_enter(
     )
 }
 
-fn op_move_call(
+extern "rust-preserve-none" fn op_move_call(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -1706,7 +1714,7 @@ fn op_move_call(
     next!(vm, ctx, regs, code, consts, 0)
 }
 
-fn op_return_quick<const HAS_VALUE: bool>(
+extern "rust-preserve-none" fn op_return_quick<const HAS_VALUE: bool>(
     vm: &mut Vm,
     ctx: &Ctx,
     _regs: *mut Value,
@@ -1735,7 +1743,7 @@ fn op_return_quick<const HAS_VALUE: bool>(
     next!(vm, ctx, regs, code, consts, start)
 }
 
-fn op_len(
+extern "rust-preserve-none" fn op_len(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -1761,7 +1769,7 @@ fn op_len(
     )
 }
 
-fn op_forprep(
+extern "rust-preserve-none" fn op_forprep(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -1812,7 +1820,7 @@ fn op_forprep(
     next!(vm, ctx, regs, code, consts, pc + 1)
 }
 
-fn op_newtable(
+extern "rust-preserve-none" fn op_newtable(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
@@ -1841,7 +1849,7 @@ fn op_newtable(
     )
 }
 
-fn op_setlist(
+extern "rust-preserve-none" fn op_setlist(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
