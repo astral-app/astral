@@ -23,6 +23,11 @@ for i = 1, 20000 do long = reply("a", long) end
 print(long is Reply)
 long.quoted.quoted.quoted.id = nil
 print(long is Reply)
+while long do
+    local rest = long.quoted
+    long.quoted = nil
+    long = rest
+end
 
 local read = {}
 local lazy = setmetatable({}, { __index = function(_, key) read:insert(key) return key == "quoted" ? nil : key end })
