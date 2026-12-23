@@ -1,8 +1,8 @@
 phoenix = true
 channel = "beta"
-version = "360.0"
-build = "128454"
-phoenixUUID = "7a65ac06-e3ee-3c6e-aa39-49a89e04cad2"
+version = "361.0"
+build = "128461"
+phoenixUUID = "c971f0f1-89b8-30c1-8fc5-572e52f8dbd1"
 accessGate = 1
 expiring = []
 serdeTables = 2733
