@@ -1,10 +1,13 @@
 import type { AddonKind } from '~/addons/types';
 
 import type { Positions } from './flow/scene';
+import { pluginFiles, type PluginFiles } from './workspace/plugin-files';
 
 export type Shared = {
 	title: string;
 	source: string;
+	/** A plugin's files beside its main.lua. */
+	modules?: PluginFiles;
 	kind?: AddonKind;
 	positions?: Positions;
 };
@@ -93,7 +96,7 @@ export async function readShared(hash = location.hash): Promise<Shared | undefin
 		);
 		const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
 
-		return isShared(parsed) ? parsed : undefined;
+		return isShared(parsed) ? { ...parsed, modules: pluginFiles(parsed.modules) } : undefined;
 	} catch {
 		return undefined;
 	}

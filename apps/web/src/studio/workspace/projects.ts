@@ -4,6 +4,7 @@ import type { AddonKind, Author } from '~/addons/types';
 import type { Positions } from '~/studio/flow/scene';
 
 import { readStored as readStoredText, writeStored } from './opfs-store';
+import type { PluginFiles } from './plugin-files';
 
 const STORAGE_KEY = 'astral.playground.collections';
 const FIRST_PROJECT = 'My addons';
@@ -17,6 +18,7 @@ export type SavedAddon = {
 	name: string;
 	source: string;
 	files?: number;
+	modules?: PluginFiles;
 	positions?: Positions;
 	authors?: Author[];
 	github?: GithubLink;
@@ -24,7 +26,7 @@ export type SavedAddon = {
 	updated: number;
 };
 export type NewAddon = Pick<SavedAddon, 'kind' | 'name' | 'source'> &
-	Partial<Pick<SavedAddon, 'files' | 'positions' | 'authors' | 'lesson'>>;
+	Partial<Pick<SavedAddon, 'files' | 'modules' | 'positions' | 'authors' | 'lesson'>>;
 export type Project = {
 	id: string;
 	name: string;
@@ -59,6 +61,10 @@ type State = {
  */
 export function kindOf(addon: Pick<SavedAddon, 'kind'>): AddonKind {
 	return addon.kind ?? 'plugin';
+}
+
+function hasFiles(files: PluginFiles | undefined): boolean {
+	return Object.keys(files ?? {}).length > 0;
 }
 
 function newId(): string {
@@ -425,6 +431,7 @@ export class Projects {
 			name: this.freeName(projectId, content.name),
 			source: content.source,
 			...(content.files ? { files: content.files } : {}),
+			...(hasFiles(content.modules) ? { modules: { ...content.modules } } : {}),
 			positions: structuredClone(snapshot(content.positions ?? {})),
 			...(content.authors?.length
 				? { authors: structuredClone(snapshot(content.authors)) }
@@ -457,7 +464,7 @@ export class Projects {
 	/**
 	 * Writes what the editor holds into a saved addon.
 	 * @param open Where the addon lives.
-	 * @param content Its name, source, Flow positions and file count.
+	 * @param content Its name, source, other files, Flow positions and file count.
 	 */
 	save(open: OpenAddon, content: Omit<NewAddon, 'kind' | 'authors' | 'lesson'>) {
 		const positions = structuredClone(snapshot(content.positions ?? {}));
@@ -471,6 +478,12 @@ export class Projects {
 				addon.files = content.files;
 			} else {
 				delete addon.files;
+			}
+
+			if (hasFiles(content.modules)) {
+				addon.modules = { ...content.modules };
+			} else {
+				delete addon.modules;
 			}
 		});
 	}

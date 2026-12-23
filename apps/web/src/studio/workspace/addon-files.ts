@@ -2,6 +2,8 @@ import type { AddonKind, Author } from '~/addons/types';
 import { manifest, slug, STUDIO_AUTHOR, type ZipFile } from '~/studio/export';
 import { neededApi, parseToml, stringifyToml, type TomlTable } from '~/studio/engine/tools';
 
+import { pathProblem, pluginCode, pluginFiles, type PluginFiles } from './plugin-files';
+
 export type AddonFile = { name: string; bytes: Uint8Array<ArrayBuffer> };
 
 export type AddonContent = {
@@ -9,6 +11,8 @@ export type AddonContent = {
 	name: string;
 	source: string;
 	files: AddonFile[];
+	/** A plugin's files beside its main.lua. */
+	modules?: PluginFiles;
 	authors?: Author[];
 };
 export type BuildOptions = {
@@ -73,12 +77,14 @@ export function buildAddon(content: AddonContent, options: BuildOptions): BuiltA
 	const { kind, name, source } = content;
 
 	if (kind === 'plugin') {
+		const modules = content.modules ?? {};
+		const code = pluginCode(source, modules);
 		const built = manifest({
 			name,
 			id: options.id,
 			description: options.description,
-			api: neededApi(source),
-			permissions: options.permissions(source),
+			api: neededApi(code),
+			permissions: options.permissions(code),
 			authors: content.authors,
 		});
 
@@ -88,6 +94,7 @@ export function buildAddon(content: AddonContent, options: BuildOptions): BuiltA
 			files: [
 				{ name: 'manifest.toml', text: built.text },
 				{ name: 'main.lua', text: source },
+				...Object.entries(modules).map(([path, text]) => ({ name: path, text })),
 			],
 		};
 	}
@@ -182,8 +189,27 @@ export function addonsIn(files: AddonFile[], fallback: string): AddonContent[] {
 		return file && decoder.decode(file.bytes);
 	};
 	const folderName = (folder: string) => folder.split('/').at(-2) || fallback;
+	const plugins = files
+		.filter((file) => file.name === 'main.lua' || file.name.endsWith('/main.lua'))
+		.map((file) => folderOf(file.name));
+	const inPlugin = (path: string) =>
+		plugins.some((plugin) => path.startsWith(plugin) && folderOf(path) !== plugin);
+	const modulesIn = (folder: string) =>
+		pluginFiles(
+			Object.fromEntries(
+				files
+					.filter((file) => file.name.startsWith(folder))
+					.map((file) => [file.name.slice(folder.length), file])
+					.filter(([path]) => pathProblem(path as string) === undefined)
+					.map(([path, file]) => [path, decoder.decode((file as AddonFile).bytes)]),
+			),
+		);
 
 	return sorted.flatMap((file): AddonContent[] => {
+		if (inPlugin(file.name)) {
+			return [];
+		}
+
 		const folder = folderOf(file.name);
 		const base = file.name.slice(folder.length);
 		const manifestText = text(`${folder}manifest.toml`);
@@ -197,6 +223,7 @@ export function addonsIn(files: AddonFile[], fallback: string): AddonContent[] {
 					name: nameIn(table, folderName(folder)),
 					source: decoder.decode(file.bytes),
 					files: [],
+					modules: modulesIn(folder),
 					authors: authorsIn(table),
 				},
 			];

@@ -1,3 +1,4 @@
+import { MAIN_FILE, pluginCode, shippedFiles, type PluginFiles } from './workspace/plugin-files';
 import type { JsonValue } from '~/json';
 import type { Positions } from './flow/scene';
 import { fits, type ScreenShape } from './phone-size';
@@ -127,6 +128,8 @@ export class Session {
 	#entries = cell(new Map<string, ApiEntry>());
 	#sdkText = cell('');
 	#flowPositions = cell<Positions>({});
+	#files = cell<PluginFiles>({});
+	#openPath = cell(MAIN_FILE);
 	#authors = cell<Author[]>([]);
 	#plugin = 'draft';
 	#deviceNotice = cell<string | null>(null);
@@ -168,9 +171,63 @@ export class Session {
 	}
 	set source(value: string) {
 		this.#source.set(value);
-		this.#coEditing.get()?.changed(value);
+		this.changedHere();
+	}
+
+	/** The plugin's files beside its main.lua. */
+	get files(): PluginFiles {
+		return this.#files.get();
+	}
+	set files(value: PluginFiles) {
+		this.#files.set(value);
+
+		if (this.openPath !== MAIN_FILE && !(this.openPath in value)) {
+			this.#openPath.set(MAIN_FILE);
+		}
+
+		this.changedHere();
+	}
+
+	/** The path of the file in the editor. */
+	get openPath(): string {
+		return this.#openPath.get();
+	}
+	set openPath(value: string) {
+		this.#openPath.set(value);
+		this.relint();
+	}
+
+	/** @returns What the file in the editor holds. */
+	get text(): string {
+		return this.openPath === MAIN_FILE ? this.source : (this.files[this.openPath] ?? '');
+	}
+
+	private changedHere() {
+		this.#coEditing.get()?.changed(this.folder());
 		this.scheduleHotReload();
 	}
+
+	private folder(): PluginFiles {
+		return { ...this.#files.get(), [MAIN_FILE]: this.#source.get() };
+	}
+
+	private takeFolder({ [MAIN_FILE]: source = '', ...files }: PluginFiles) {
+		const known = Object.keys(this.#files.get());
+
+		this.#source.set(source);
+		this.#files.set(files);
+
+		if (this.openPath !== MAIN_FILE && !(this.openPath in files)) {
+			this.#openPath.set(MAIN_FILE);
+		}
+
+		this.scheduleHotReload();
+
+		if (known.some((path) => !(path in files))) {
+			this.restartPhone();
+		}
+	}
+
 	/** True while another studio edits this addon's source live with this one. */
 	get coEditing() {
 		return this.#coEditing.get() !== undefined;
@@ -202,11 +259,8 @@ export class Session {
 
 		const session = await startCoEdit(channel, {
 			host,
-			source: () => this.#source.get(),
-			apply: (text) => {
-				this.#source.set(text);
-				this.scheduleHotReload();
-			},
+			files: () => this.folder(),
+			apply: (files) => this.takeFolder(files),
 			ended: () => {
 				if (this.#coEditing.get() === session) {
 					this.#coEditing.set(undefined);
@@ -504,6 +558,12 @@ export class Session {
 	}
 
 	relint() {
+		if (this.openPath !== MAIN_FILE) {
+			this.problems = this.fileProblems();
+
+			return;
+		}
+
 		const { cost, warnings, error } = compile(this.source);
 
 		this.warnings = warnings;
@@ -518,6 +578,16 @@ export class Session {
 			...this.#accessibility,
 			...this.#costs,
 		];
+	}
+
+	private fileProblems(): Problem[] {
+		if (!this.openPath.endsWith('.lua') || !(this.openPath in shippedFiles(this.files))) {
+			return [];
+		}
+
+		const { warnings, error } = compile(this.text);
+
+		return lint(this.text, { entries: this.entries, literals: this.literals, warnings, error });
 	}
 
 	private measureCosts() {
@@ -538,9 +608,54 @@ export class Session {
 
 	edited(source: string) {
 		this.source = source;
+		this.lintSoon();
+		this.syncPhone();
+	}
+
+	/**
+	 * Takes what was typed into the file in the editor.
+	 * @param text The file's text.
+	 */
+	editedText(text: string) {
+		if (this.openPath === MAIN_FILE) {
+			this.edited(text);
+
+			return;
+		}
+
+		this.files = { ...this.files, [this.openPath]: text };
+		this.lintSoon();
+
+		if (this.openPath in shippedFiles(this.files)) {
+			this.syncPhone();
+		}
+	}
+
+	/**
+	 * Adds a file to the plugin, or replaces one.
+	 * @param path Its path.
+	 * @param text Its text.
+	 */
+	keepFile(path: string, text: string) {
+		this.files = { ...this.files, [path]: text };
+		this.syncPhone();
+	}
+
+	/**
+	 * Moves a file of the plugin, or deletes it.
+	 * @param path Its path.
+	 * @param next Its new path, or nothing to delete it.
+	 */
+	moveFile(path: string, next?: string) {
+		const { [path]: text = '', ...others } = this.files;
+
+		this.files = next === undefined ? others : { ...others, [next]: text };
+		this.restartPhone();
+	}
+
+	private lintSoon() {
 		clearTimeout(this.pendingLint);
 		this.pendingLint = setTimeout(() => this.relint(), LIVE_DELAY_MS);
-		this.syncPhone();
 	}
 
 	replaceSource(source: string) {
@@ -569,11 +684,19 @@ export class Session {
 	}
 
 	formatted(): string {
-		return format(this.source);
+		return this.openPath.endsWith('.lua') ? format(this.text) : this.text;
 	}
 
-	open(source: string, positions: Positions = {}, authors: Author[] = [], plugin = 'draft') {
+	open(
+		source: string,
+		positions: Positions = {},
+		authors: Author[] = [],
+		plugin = 'draft',
+		files: PluginFiles = {},
+	) {
 		this.#plugin = plugin;
+		this.#openPath.set(MAIN_FILE);
+		this.#files.set({ ...files });
 		this.source = source;
 		this.flowPositions = positions;
 		this.#authors.set(authors);
@@ -599,6 +722,11 @@ export class Session {
 
 	permissionsOf(source: string): string[] {
 		return permissionsFor(source, this.permissions);
+	}
+
+	/** @returns All the code the plugin runs, to find out what it needs. */
+	get code(): string {
+		return pluginCode(this.source, this.files);
 	}
 
 	reset() {
@@ -674,15 +802,19 @@ export class Session {
 	async pushToDevice(name: string): Promise<boolean> {
 		const built = manifest({
 			name,
-			api: neededApi(this.source),
-			permissions: this.permissionsOf(this.source),
+			api: neededApi(this.code),
+			permissions: this.permissionsOf(this.code),
 			authors: this.authors,
 		});
 
 		try {
 			const since = await this.latestPhoneLogId().catch(() => 0);
 			const sent = await this.sendPush(
-				JSON.stringify({ manifest: built.text, main: this.source }),
+				JSON.stringify({
+					manifest: built.text,
+					main: this.source,
+					modules: shippedFiles(this.files),
+				}),
 			);
 
 			this.deviceNotice = sent.ok
@@ -1052,7 +1184,8 @@ export class Session {
 
 	/** The plugin as the phone loads it, without the permissions the studio denies. */
 	private addon() {
-		const permissions = this.permissionsOf(this.source).filter(
+		const modules = shippedFiles(this.files);
+		const permissions = this.permissionsOf(this.code).filter(
 			(permission) => !this.denied.includes(permission),
 		);
 		const built = manifest({
@@ -1066,10 +1199,15 @@ export class Session {
 			id: built.id,
 			manifest: built.text,
 			main: this.source,
+			modules,
 			disk: this.#plugin,
 			files: [
 				{ name: `${built.id}/manifest.toml`, text: built.text },
 				{ name: `${built.id}/main.lua`, text: this.source },
+				...Object.entries(modules).map(([path, text]) => ({
+					name: `${built.id}/${path}`,
+					text,
+				})),
 			],
 		};
 	}

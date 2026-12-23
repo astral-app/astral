@@ -77,7 +77,7 @@ export function Conditions(props: { session: Session; plugin: boolean }) {
 				.catch(() => setRoles([]));
 		}
 	}
-	const permissions = createMemo(() => props.session.permissionsOf(props.session.source));
+	const permissions = createMemo(() => props.session.permissionsOf(props.session.code));
 	const changed = createMemo(
 		() =>
 			Number(phoneClock().offset + phoneClock().skipped !== 0) +

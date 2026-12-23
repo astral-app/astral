@@ -60,12 +60,23 @@ Opening a theme or pack shows its builder, and the phone redraws as you edit. **
 
 Projects are saved in the browser. Signed in, they also sync to your astral account, except the images and fonts in packs, which stay in the browser you added them in.
 
+## Several files
+
+**New file…** in the **⋯** menu adds a file beside `main.lua`, and a tab for each file then shows above the editor. Double-click a tab to rename its file. A plugin can hold:
+
+- `.lua` files such as `lib/helper.lua`, which `require("lib.helper")` runs, on the phone too
+- `i18n/<language>.toml`, its strings in each language
+- `settings.toml`, its settings
+- `tests/*.lua`, which **Run tests** runs and which are never sent to the phone
+
+Saved versions, share links, export and import, remixing, publishing and editing together all carry every file. **Sync with GitHub** still covers `main.lua` and the manifest only. The Flow view, the debugger's recording and breakpoints are about `main.lua`. Images can't be added, so a plugin that ships any can't be remixed.
+
 ## Export
 
-**Export** downloads the open addon as `<id>.zip`, ready to install. A plugin holds `main.lua` and a `manifest.toml` whose permissions and `min_api_version` come from the APIs your code calls. Push it with `astral-dev push`, or unzip it into `packages/addons/plugins/`. **Export project** downloads all of a project's addons in one `.zip`, which **Import** reads back. **Copy share link** puts an addon's source in the URL to share it.
+**Export** downloads the open addon as `<id>.zip`, ready to install. A plugin holds its files and a `manifest.toml` whose permissions and `min_api_version` come from the APIs your code calls. Push it with `astral-dev push`, or unzip it into `packages/addons/plugins/`. **Export project** downloads all of a project's addons in one `.zip`, which **Import** reads back. **Copy share link** puts an addon's files in the URL to share it.
 
 <Note>
-	A studio plugin is one `main.lua`. To use `require`, or what the phone can't simulate, push it to a device.
+	To use what the phone can't simulate, push the plugin to a device.
 </Note>
 
 ## Which screens are covered

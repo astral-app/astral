@@ -73,32 +73,64 @@ fn folder_of(kind: &str, entry: &Value) -> PathBuf {
         .join(id.strip_prefix("astral.").unwrap_or(id))
 }
 
-fn lua_files(path: &Path, prefix: &str, found: &mut Vec<String>) {
-    let Ok(entries) = std::fs::read_dir(path) else {
-        return;
-    };
+const REMIX_FOLDERS: [&str; 3] = ["lib", "i18n", "tests"];
+const REMIX_SETTINGS: &str = "settings.toml";
 
-    for entry in entries.filter_map(Result::ok) {
-        let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
+fn text_files(path: &Path, prefix: &str, found: &mut Map<String, Value>) {
+    for entry in std::fs::read_dir(path)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+    {
+        let name = format!("{prefix}/{}", entry.file_name().to_string_lossy());
         let child = entry.path();
 
         if child.is_dir() {
-            lua_files(&child, &format!("{name}/"), found);
-        } else if name.ends_with(".lua") && !name.starts_with("tests") {
-            found.push(name);
+            text_files(&child, &name, found);
+        } else if (name.ends_with(".lua") || name.ends_with(".toml"))
+            && let Ok(text) = std::fs::read_to_string(&child)
+        {
+            found.insert(name, Value::String(text));
         }
     }
 }
 
-fn remix_source(kind: &str, path: &Path) -> Option<String> {
-    if kind != "plugin" {
-        return None;
+fn is_whole(path: &Path) -> bool {
+    std::fs::read_dir(path)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .all(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+
+            if entry.path().is_dir() {
+                return REMIX_FOLDERS.contains(&name.as_str());
+            }
+
+            name.ends_with(".luac")
+                || matches!(
+                    name.as_str(),
+                    "main.lua" | "manifest.toml" | "signature" | REMIX_SETTINGS
+                )
+        })
+}
+
+fn remix_modules(path: &Path) -> Map<String, Value> {
+    let mut modules = Map::new();
+
+    for folder in REMIX_FOLDERS {
+        text_files(&path.join(folder), folder, &mut modules);
     }
 
-    let mut files = Vec::new();
-    lua_files(path, "", &mut files);
+    if let Ok(settings) = std::fs::read_to_string(path.join(REMIX_SETTINGS)) {
+        modules.insert(REMIX_SETTINGS.to_owned(), Value::String(settings));
+    }
 
-    (files == ["main.lua"])
+    modules
+}
+
+fn remix_source(kind: &str, path: &Path) -> Option<String> {
+    (kind == "plugin" && is_whole(path))
         .then(|| std::fs::read_to_string(path.join("main.lua")).ok())
         .flatten()
 }
@@ -135,7 +167,7 @@ pub fn remixes() -> Value {
         let manifest = read_toml(&path.join("manifest.toml"));
         remixes.insert(
             text(entry, "id").unwrap_or_default().to_owned(),
-            json!({ "name": entry["name"], "authors": authors(entry, &manifest), "source": source }),
+            json!({ "name": entry["name"], "authors": authors(entry, &manifest), "source": source, "modules": remix_modules(&path) }),
         );
     }
 
@@ -621,5 +653,42 @@ mod tests {
     fn spread_samples_evenly() {
         let items: Vec<u32> = (0..10).collect();
         assert_eq!(spread(&items, 4), [0, 2, 4, 6]);
+    }
+
+    #[test]
+    fn a_plugin_is_remixed_with_its_files_unless_some_cannot_come_along() {
+        let folder = std::env::temp_dir().join(format!("astral-remix-{}", std::process::id()));
+        let write = |name: &str, text: &str| {
+            let path = folder.join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+
+        write("main.lua", "return 1");
+        write("manifest.toml", "");
+        write("signature", "");
+        write("main.ios.luac", "");
+        write("settings.toml", "[a]");
+        write("lib/helper.lua", "return 2");
+        write("i18n/en-US.toml", "A = 1");
+        write("tests/snapshots/sheet.snap", "");
+        write("tests/main-test.lua", "return 3");
+
+        assert_eq!(remix_source("plugin", &folder).as_deref(), Some("return 1"));
+        assert_eq!(remix_source("theme", &folder), None);
+        assert_eq!(
+            Value::Object(remix_modules(&folder)),
+            json!({
+                "settings.toml": "[a]",
+                "lib/helper.lua": "return 2",
+                "i18n/en-US.toml": "A = 1",
+                "tests/main-test.lua": "return 3",
+            })
+        );
+
+        write("sprout.png", "");
+        assert_eq!(remix_source("plugin", &folder), None);
+
+        std::fs::remove_dir_all(folder).unwrap();
     }
 }

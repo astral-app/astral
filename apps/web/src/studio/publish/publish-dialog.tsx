@@ -154,7 +154,9 @@ export function PublishDialog(props: PublishDialogProps) {
 		}));
 		const addon = props.workspace.projects.open?.addon ?? 'draft';
 
-		return kind() === 'plugin' && testStore.has(addon)
+		return kind() === 'plugin' &&
+			testStore.has(addon) &&
+			!own.some((file) => file.path === `${folder()}/${TEST_FILE}`)
 			? [...own, { path: `${folder()}/${TEST_FILE}`, text: testStore.source(addon) }]
 			: own;
 	}

@@ -6,7 +6,7 @@ import type { Session } from '~/studio/session';
 import { Button } from '~/ui';
 
 import { type Crash, type HuntReport, describeDeed, hunt } from './hunt';
-import { testStore } from './test-store';
+import { TEST_FILE } from './test-store';
 
 type HuntPanelProps = { session: Session; plugin: string };
 
@@ -73,7 +73,7 @@ export function HuntPanel(props: HuntPanelProps) {
 			problem: crash.failure.message,
 		});
 
-		testStore.save(props.plugin, text);
+		props.session.keepFile(TEST_FILE, text);
 	}
 
 	return (

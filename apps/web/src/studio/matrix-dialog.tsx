@@ -48,6 +48,7 @@ function cellsFor(main: Session, locales: string[]): MatrixCell[] {
 						{},
 						main.authors,
 						`matrix-${platform}-${entry.locale}`,
+						main.files,
 					),
 				);
 

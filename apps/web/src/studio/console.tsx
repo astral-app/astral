@@ -62,7 +62,8 @@ export type ConsoleProps = {
 	instruments: Instruments;
 	hidden: boolean;
 	toggle: () => void;
-	reveal: (line: number) => void;
+	/** Shows a line of a file, main.lua by default. */
+	reveal: (line: number, path?: string) => void;
 };
 
 function isTab(value: string): value is ConsoleTab {
@@ -280,10 +281,14 @@ export function Console(props: ConsoleProps) {
 									<button
 										class={['problem-row', `problem-${problem.severity}`]}
 										type='button'
-										onClick={() => props.reveal(problem.line)}
+										onClick={() =>
+											props.reveal(problem.line, props.session.openPath)
+										}
 									>
 										<span class='problem-icon' />
-										<span class='problem-line'>main.lua:{problem.line}</span>
+										<span class='problem-line'>
+											{props.session.openPath}:{problem.line}
+										</span>
 										<span class='problem-message'>{problem.message}</span>
 									</button>
 									<Show when={sdkLinkIn(problem.message)}>
