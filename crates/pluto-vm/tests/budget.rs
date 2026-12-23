@@ -36,6 +36,17 @@ fn run_counting(source: &str, slices: u32) -> (Result<(), String>, u32) {
 }
 
 #[test]
+fn a_loop_over_an_iterator_costs_what_its_calls_cost() {
+    let branches = "if k == 0 then t = t + 1 t = t + 1 t = t + 1 t = t + 1 end ".repeat(20);
+    let source = format!(
+        "local l, t = {{}}, 0 for i = 1, 2000 do l[i] = i end for r = 1, 10 do for k in ipairs(l) do {branches} end end"
+    );
+    let (outcome, slices) = run_counting(&source, 1000);
+    outcome.expect("the loop ends");
+    assert!(slices < 100, "{slices}");
+}
+
+#[test]
 fn stops_every_kind_of_endless_loop() {
     for source in [
         "while true do end",
@@ -51,6 +62,9 @@ fn stops_every_kind_of_endless_loop() {
         "while true do pcall(function() end) end",
         "local t = setmetatable({}, { __index = function() return 1 end }) while true do local x = t.a end",
         "while true do for k, v in pairs({ 1, 2, 3 }) do end end",
+        "for _ in function() return 1 end do end",
+        "for _ in tostring, 1, 1 do end",
+        "while true do local x = ('a'):upper() .. 1 end",
         "local co = coroutine.wrap(function() while true do end end) co()",
     ] {
         let (outcome, _) = run_counting(source, 20);
