@@ -249,6 +249,15 @@ impl LuaState {
 
     /// A string with these bytes, shared with the last one made from them when it is short.
     pub fn text(&mut self, bytes: &[u8]) -> Str {
+        self.recent_or(bytes, |vm| vm.shared_text(bytes))
+    }
+
+    /// The string the VM keeps for a field or global name.
+    pub fn name(&mut self, bytes: &[u8]) -> Str {
+        self.recent_or(bytes, |vm| vm.name(bytes))
+    }
+
+    fn recent_or(&mut self, bytes: &[u8], make: impl FnOnce(&mut Vm) -> Str) -> Str {
         if bytes.len() > LONGEST_RECENT || !astral_pluto_vm::marks::current().is_empty() {
             return Str::from(bytes);
         }
@@ -261,13 +270,13 @@ impl LuaState {
             return known.clone();
         }
 
-        let text = Str::from(bytes);
+        let text = make(self.vm());
         self.recent[place] = Some(text.clone());
         text
     }
 
     pub fn key(&mut self, name: &CStr) -> Value {
-        Value::Str(self.text(name.to_bytes()))
+        Value::Str(self.name(name.to_bytes()))
     }
 
     pub fn reference(&mut self) -> c_int {

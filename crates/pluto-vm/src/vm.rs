@@ -119,6 +119,11 @@ impl Coroutine {
     }
 }
 
+enum Returned {
+    Values(Vec<Value>),
+    OnStack(usize),
+}
+
 impl Vm {
     pub fn create_coroutine(&mut self, body: Value) -> Value {
         let id = self.threads.len();
@@ -531,6 +536,7 @@ pub struct Vm {
     pub(crate) xpcall: Option<Value>,
     pub(crate) pending: Option<(usize, i32)>,
     pub(crate) called_from_native: bool,
+    failure: Option<Error>,
     pub(crate) current: usize,
     pub(crate) threads: Vec<std::rc::Weak<RefCell<Coroutine>>>,
     pub(crate) resumers: Vec<Rc<RefCell<Coroutine>>>,
@@ -644,6 +650,7 @@ impl Vm {
             xpcall: None,
             pending: None,
             called_from_native: false,
+            failure: None,
             current: 0,
             threads: vec![Rc::downgrade(&main)],
             resumers: Vec::new(),
@@ -670,6 +677,19 @@ impl Vm {
 
     pub(crate) fn interned(&mut self, text: &str) -> Value {
         Value::Str(self.interner.intern(text.as_bytes()))
+    }
+
+    /// The one string this VM keeps for a name, so that looking it up compares pointers.
+    pub fn name(&mut self, bytes: &[u8]) -> Str {
+        self.interner.intern(bytes)
+    }
+
+    /// A string with these bytes, shared with plugin code that names the same bytes.
+    pub fn shared_text(&self, bytes: &[u8]) -> Str {
+        self.interner
+            .known(bytes)
+            .cloned()
+            .unwrap_or_else(|| Str::from(bytes))
     }
 
     pub fn set_global(&mut self, name: &str, value: Value) {
@@ -1005,6 +1025,68 @@ impl Vm {
         outcome
     }
 
+    /// Calls a native function from the fast loop. A failure waits in `failure` for the full
+    /// interpreter, which runs the same instruction again and knows how to raise it.
+    pub(crate) fn call_native_quickly(
+        &mut self,
+        function: &Value,
+        base: usize,
+        count: usize,
+        wanted: i32,
+        pc: usize,
+    ) -> bool {
+        if self.native_depth >= MAX_NATIVE_DEPTH || self.protects(function) {
+            return false;
+        }
+        let Kind::Native(native) = function.kind() else {
+            return false;
+        };
+        let native = (*native).clone();
+        self.sync_pc(pc + 1);
+        self.native_depth += 1;
+        let saved = std::mem::replace(&mut self.called_from_native, false);
+        let outcome = self.call_from_stack(&native, base, count);
+        self.called_from_native = saved;
+        self.native_depth -= 1;
+
+        let placed = outcome.and_then(|returned| match returned {
+            Returned::OnStack(produced) => self.settle_results(base, produced, base - 1, wanted),
+            Returned::Values(results) => self.place_results(results, base - 1, wanted),
+        });
+        if let Err(error) = placed {
+            self.failure = Some(error);
+            return false;
+        }
+        if self.heap.account.is_over() {
+            self.fuel = 0;
+        }
+        true
+    }
+
+    /// Whether this is `pcall` or `xpcall`, whose frames only the full interpreter makes.
+    fn protects(&self, function: &Value) -> bool {
+        [&self.pcall, &self.xpcall]
+            .into_iter()
+            .flatten()
+            .any(|protector| protector.raw_equals(function))
+    }
+
+    fn call_from_stack(
+        &mut self,
+        native: &Native,
+        base: usize,
+        count: usize,
+    ) -> Result<Returned, Error> {
+        if let Some(host) = &native.host {
+            return self
+                .call_host(native, host, base, count)
+                .map(Returned::OnStack);
+        }
+
+        let arguments = self.arguments_from(base, count);
+        self.call_native(native, arguments).map(Returned::Values)
+    }
+
     fn call_quick(
         &mut self,
         native: &Native,
@@ -1024,17 +1106,32 @@ impl Vm {
         if produced == FALLBACK {
             return false;
         }
+        if self
+            .settle_results(base, produced, destination, wanted)
+            .is_err()
+        {
+            return false;
+        }
+        if self.heap.account.is_over() {
+            self.fuel = 0;
+        }
+        true
+    }
+
+    /// Moves `produced` results from `base` to `destination`, cut or filled to what was wanted.
+    fn settle_results(
+        &mut self,
+        base: usize,
+        produced: usize,
+        destination: usize,
+        wanted: i32,
+    ) -> Result<(), Error> {
         let kept = if wanted < 0 {
             produced
         } else {
             wanted as usize
         };
-        if self
-            .ensure_stack(destination.max(base) + kept.max(produced) + 1)
-            .is_err()
-        {
-            return false;
-        }
+        self.ensure_stack(destination.max(base) + kept.max(produced) + 1)?;
         for offset in 0..kept {
             let value = if offset < produced {
                 std::mem::take(&mut self.stack[base + offset])
@@ -1049,10 +1146,46 @@ impl Vm {
         if wanted < 0 {
             self.top = destination + kept;
         }
-        if self.heap.account.is_over() {
-            self.fuel = 0;
+        Ok(())
+    }
+
+    /// Hands a host function's arguments to its own stack, leaving nil behind.
+    pub fn take_arguments(&mut self, base: usize, count: usize, into: &mut Vec<Value>) {
+        into.extend(
+            self.stack[base..base + count]
+                .iter_mut()
+                .map(std::mem::take),
+        );
+    }
+
+    /// Lays a host function's results where its arguments were.
+    pub fn leave_results(
+        &mut self,
+        base: usize,
+        results: impl ExactSizeIterator<Item = Value>,
+    ) -> Result<usize, Error> {
+        let count = results.len();
+        self.ensure_stack(base + count)?;
+        for (slot, value) in self.stack[base..].iter_mut().zip(results) {
+            slot.store(value);
         }
-        true
+        Ok(count)
+    }
+
+    fn call_host(
+        &mut self,
+        native: &Native,
+        host: &QuickFn,
+        base: usize,
+        count: usize,
+    ) -> Result<usize, Error> {
+        let arguments = &self.stack[base..base + count];
+        let _marks = marks::enter(native, arguments);
+        let receiver = marks::receiver(arguments);
+        let outcome = host(self, base, count);
+        marks::keep(receiver.as_deref());
+
+        outcome
     }
 
     fn arguments_from(&mut self, start: usize, count: usize) -> Vec<Value> {
@@ -2965,14 +3098,15 @@ impl Vm {
                                 continue;
                             }
 
-                            let arguments = self.arguments_from(ra + 1, count);
                             self.native_depth += 1;
                             let saved = std::mem::replace(&mut self.called_from_native, false);
 
-                            let outcome = if self.native_depth > MAX_NATIVE_DEPTH {
+                            let outcome = if let Some(error) = self.failure.take() {
+                                Err(error)
+                            } else if self.native_depth > MAX_NATIVE_DEPTH {
                                 Err(self.runtime_error("stack overflow"))
                             } else {
-                                self.call_native(&native, arguments)
+                                self.call_from_stack(&native, ra + 1, count)
                             };
 
                             self.called_from_native = saved;
@@ -2992,7 +3126,12 @@ impl Vm {
                             };
 
                             let results = match outcome {
-                                Ok(results) => results,
+                                Ok(Returned::OnStack(produced)) => {
+                                    self.settle_results(ra + 1, produced, ra, wanted)?;
+                                    self.check_memory()?;
+                                    continue;
+                                }
+                                Ok(Returned::Values(results)) => results,
                                 Err(Error::Yield(values)) => {
                                     if yieldable {
                                         self.pending = Some((ra, wanted));

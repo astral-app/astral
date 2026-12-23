@@ -1621,7 +1621,11 @@ extern "rust-preserve-none" fn op_call_quick(
     let a = arg_a(instruction);
     let first = ctx.base.get() + a + 1;
     let wanted = arg_c(instruction) as i32 - 1;
-    if !vm.call_quickly(register(regs, a), first, arg_b(instruction) - 1, wanted) {
+    let count = arg_b(instruction) - 1;
+    let function = register(regs, a);
+    if !vm.call_quickly(function, first, count, wanted)
+        && !vm.call_native_quickly(&function.duplicate(), first, count, wanted, pc)
+    {
         return pc;
     }
     let Pins {

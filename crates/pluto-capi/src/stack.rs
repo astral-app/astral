@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::ffi::CStr;
 use std::rc::Rc;
 
-use astral_pluto_vm::{Error, Userdata, Value, float_to_int, marks, parse_number};
+use astral_pluto_vm::{Error, Userdata, Value, Vm, float_to_int, marks, parse_number};
 
 use crate::state::{Frame, FrameKind, LuaState, Upvalues, state};
 use crate::{Alloc, CFunction, ERRRUN, ERRSYNTAX, Integer, MULTRET, Number, OK, Writer};
@@ -45,13 +45,16 @@ fn bytes_from<'a>(text: *const c_char, length: usize) -> &'a [u8] {
     }
 }
 
-pub unsafe fn call_c(
+/// Runs a host function on arguments `enter` puts on the host stack, then hands its results to
+/// `leave`.
+unsafe fn run_c<R>(
     pointer: *mut LuaState,
     function: CFunction,
     upvalues: Option<Upvalues>,
     kind: FrameKind,
-    arguments: Vec<Value>,
-) -> Result<Vec<Value>, Error> {
+    enter: impl FnOnce(&mut Vec<Value>),
+    leave: impl FnOnce(std::vec::Drain<'_, Value>) -> Result<R, Error>,
+) -> Result<R, Error> {
     let lua = state(pointer);
     let raised_before = lua.pending.take();
     let base = lua.stack.len();
@@ -60,7 +63,7 @@ pub unsafe fn call_c(
         upvalues,
         kind,
     });
-    lua.stack.extend(arguments);
+    enter(&mut lua.stack);
     let returned = unsafe { function(pointer) };
     let lua = state(pointer);
     lua.frames.pop();
@@ -69,7 +72,7 @@ pub unsafe fn call_c(
         None => {
             let wanted = usize::try_from(returned).unwrap_or(0);
             let start = lua.stack.len().saturating_sub(wanted).max(base);
-            Ok(lua.stack.split_off(start))
+            leave(lua.stack.drain(start..))
         }
     };
     lua.stack.truncate(base);
@@ -77,17 +80,53 @@ pub unsafe fn call_c(
     outcome
 }
 
-pub fn c_closure(pointer: *mut LuaState, function: CFunction, upvalues: Vec<Value>) -> Value {
-    let upvalues: Upvalues = Rc::new(RefCell::new(upvalues));
-    Value::native(C_FUNCTION_NAME, move |_, arguments| unsafe {
-        call_c(
+pub unsafe fn call_c(
+    pointer: *mut LuaState,
+    function: CFunction,
+    upvalues: Option<Upvalues>,
+    kind: FrameKind,
+    arguments: Vec<Value>,
+) -> Result<Vec<Value>, Error> {
+    unsafe {
+        run_c(
             pointer,
             function,
-            Some(upvalues.clone()),
-            FrameKind::Function,
-            arguments,
+            upvalues,
+            kind,
+            |stack| stack.extend(arguments),
+            |results| Ok(results.collect()),
         )
-    })
+    }
+}
+
+pub fn c_closure(pointer: *mut LuaState, function: CFunction, upvalues: Vec<Value>) -> Value {
+    let upvalues: Upvalues = Rc::new(RefCell::new(upvalues));
+    let shared = upvalues.clone();
+    Value::native_from_host(
+        C_FUNCTION_NAME,
+        move |_, arguments| unsafe {
+            call_c(
+                pointer,
+                function,
+                Some(upvalues.clone()),
+                FrameKind::Function,
+                arguments,
+            )
+        },
+        move |vm, base, count| {
+            let vm: *mut Vm = vm;
+            unsafe {
+                run_c(
+                    pointer,
+                    function,
+                    Some(shared.clone()),
+                    FrameKind::Function,
+                    |stack| (*vm).take_arguments(base, count, stack),
+                    |results| (*vm).leave_results(base, results),
+                )
+            }
+        },
+    )
 }
 
 fn push_results(lua: &mut LuaState, results: Vec<Value>, wanted: c_int) {
@@ -504,7 +543,7 @@ fn assign(lua: &mut LuaState, object: &Value, key: Value, value: Value) {
 pub unsafe fn get_field(pointer: *mut LuaState, index: c_int, name: &str) -> c_int {
     let lua = state(pointer);
     let object = lua.get(index);
-    let key = Value::Str(lua.text(name.as_bytes()));
+    let key = Value::Str(lua.name(name.as_bytes()));
     index_value(lua, &object, &key)
 }
 
@@ -515,7 +554,7 @@ pub unsafe fn set_field(pointer: *mut LuaState, index: c_int, name: &str) {
     let lua = state(pointer);
     let object = lua.get(index);
     let value = lua.pop();
-    let key = Value::Str(lua.text(name.as_bytes()));
+    let key = Value::Str(lua.name(name.as_bytes()));
     assign(lua, &object, key, value);
 }
 

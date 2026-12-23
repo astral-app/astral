@@ -132,13 +132,18 @@ pub(crate) const INTERNED_LENGTH: usize = 40;
 
 #[derive(Default)]
 pub struct Interner {
-    strings: std::collections::HashSet<Str>,
+    strings: hashbrown::HashSet<Str>,
     prune_at: usize,
 }
 
 impl Interner {
     pub fn adopt(&mut self, string: &Str) {
         self.strings.insert(string.clone());
+    }
+
+    /// The string plugin code already uses for these bytes.
+    pub(crate) fn known(&self, bytes: &[u8]) -> Option<&Str> {
+        self.strings.get(bytes)
     }
 
     pub(crate) fn intern(&mut self, bytes: &[u8]) -> Str {
