@@ -22,7 +22,7 @@ const VOID: &str = "v";
 const FLAG: &str = "B";
 const ERROR_OUT: &str = "error:_";
 
-const FRAMEWORKS: [&str; 27] = [
+const FRAMEWORKS: [&str; 28] = [
     "accessibility",
     "authentication-services",
     "av-foundation",
@@ -32,6 +32,7 @@ const FRAMEWORKS: [&str; 27] = [
     "background-tasks",
     "core-foundation",
     "core-graphics",
+    "core-haptics",
     "core-image",
     "core-location",
     "core-media",

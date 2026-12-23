@@ -19,7 +19,7 @@ const OWNER_VARIABLE: &CStr = c"ASTRAL_IMAGE";
 const DUPLICATE_VARIABLE: &CStr = c"ASTRAL_DUPLICATE_IMAGE";
 const IPAD_FAMILY: i64 = 2;
 const PAD_IDIOM: isize = 1;
-const RIGHT_TO_LEFT: isize = 2;
+const RIGHT_TO_LEFT: usize = 2;
 const DECIMAL_STYLE: usize = 1;
 const DEFAULT_HANDLING: isize = 1;
 const DOCUMENT_DIRECTORY: usize = 9;
@@ -258,7 +258,7 @@ fn locale_facts() -> Value {
         unsafe { msg_send![class!(NSLocale), preferredLanguages] };
 
     let right_to_left = languages.firstObject().is_some_and(|language| {
-        let direction: isize =
+        let direction: usize =
             unsafe { msg_send![class!(NSLocale), characterDirectionForLanguage: &*language] };
 
         direction == RIGHT_TO_LEFT

@@ -3,14 +3,11 @@ private = [
     "_initWithItemProvider:itemIdentifier:",
     "_simulateLaunchForTaskWithIdentifier:",
     "alloc",
-    "capabilitiesForHardware",
     "conformsToProtocol:",
-    "createPlayerWithPattern:error:",
     "getControlPointAtIndex:values:",
     "getStateOfExtensionWithIdentifier:completionHandler:",
     "hinge",
     "initAndReturnError:",
-    "initWithDictionary:error:",
     "initWithUpdateHandler:",
     "instancesRespondToSelector:",
     "isKindOfClass:",
@@ -25,8 +22,6 @@ private = [
     "setReduceMotion:",
     "shared",
     "startAndReturnError:",
-    "startAtTime:error:",
-    "supportsHaptics",
 ]
 
 [public]
@@ -137,6 +132,7 @@ cachePolicy = ["Q"]
 calendarIdentifier = ["@"]
 "canOpenURL:" = ["B @"]
 "cancelWithCloseCode:reason:" = ["v q @"]
+capabilitiesForHardware = ["@"]
 category = [
     "@",
     "q",
@@ -188,6 +184,7 @@ count = [
     "Q",
     "q",
 ]
+"createPlayerWithPattern:error:" = ["@ @ ^"]
 creationDate = ["@"]
 "creationRequestForAssetCollectionWithTitle:" = ["@ @"]
 "creationRequestForAssetFromImageAtFileURL:" = ["@ @"]
@@ -313,6 +310,7 @@ init = ["@"]
 "initWithData:" = ["@ @"]
 "initWithData:error:" = ["@ @ ^"]
 "initWithData:options:" = ["@ @ @"]
+"initWithDictionary:error:" = ["@ @ ^"]
 "initWithEffect:" = ["@ @"]
 "initWithFrame:" = ["@ CGRect"]
 "initWithFrame:configuration:" = ["@ CGRect @"]
@@ -764,6 +762,7 @@ size = [
 "speechUtteranceWithString:" = ["@ @"]
 standardUserDefaults = ["@"]
 startAccessingSecurityScopedResource = ["B"]
+"startAtTime:error:" = ["B d ^"]
 "startDeviceMotionUpdatesToQueue:withHandler:" = [
     "v @ ?",
     "v @ @",
@@ -796,6 +795,7 @@ sublayers = ["@"]
 subviews = ["@"]
 superview = ["@"]
 supportsAlternateIcons = ["B"]
+supportsHaptics = ["B"]
 supportsOnDeviceRecognition = ["B"]
 symbolicTraits = ["I"]
 systemBackgroundColor = ["@"]
