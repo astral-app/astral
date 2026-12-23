@@ -49,6 +49,7 @@ RUN --mount=type=cache,id=astral-web-target,target=/repo/target \
     && mkdir /out \
     && cp -a dist package.json bun.lock /out/ \
     && bun build scripts/serve.ts --target bun --outdir /out/scripts \
+    && touch /out/scripts/migrate.js \
     && cd /out && bun install --production --frozen-lockfile
 
 FROM scratch AS runtime
