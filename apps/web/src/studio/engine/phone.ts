@@ -4,7 +4,7 @@ import type { JsonValue } from '~/json';
 import { cell } from '~/studio/cell';
 import { keepPhoneFile } from '~/studio/sim/phone-files';
 
-import engineUrl from '../../../../../target/studio/preview.wasm?url';
+import { compiledEngine } from './compiled-engine';
 import type {
 	PhoneBoot,
 	PhoneEffect,
@@ -99,7 +99,8 @@ export class SimulatedPhone {
 	 * @returns What core loaded.
 	 */
 	async start(start: PhoneStart): Promise<JsonValue> {
-		await this.save();
+		const [engine] = await Promise.all([compiledEngine(), this.save()]);
+
 		this.stop();
 
 		const worker = new Worker(new URL('./phone-worker.ts', import.meta.url), {
@@ -118,7 +119,7 @@ export class SimulatedPhone {
 		const mailbox = openMailbox();
 		const boot: PhoneBoot = {
 			...start,
-			engine: new URL(engineUrl, location.origin).href,
+			engine,
 			mailbox,
 		};
 

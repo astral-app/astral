@@ -40,7 +40,7 @@ icon: 'sparkle'
 
 ## How it loads
 
-The editor engine (`pluto.wasm`: parser, lint, formatter, text shaping) loads first. The phone engine (`preview.wasm`: core, Yoga and the simulated Discord) is fetched when the phone first shows, which on a phone or tablet is when you open the Phone tab. Both build with the `wasm` profile at `opt-level = "z"`, except pluto-vm's interpreter loop, which stays at `"s"`; the result is smaller than the earlier `"s"` build after Binaryen's `wasm-opt`, so no post-link pass runs.
+One engine (`preview.wasm`: parser, lint, formatter, text shaping, core, Yoga and the simulated Discord) serves the whole page. The page compiles it once and runs the editor on it; the phone, the previews and the test runs get the compiled module in workers of their own, so nothing is downloaded or compiled twice. The phone starts when it first shows, which on a phone or tablet is when you open the Phone tab. The engine builds with the `wasm` profile at `opt-level = "z"`, except pluto-vm's interpreter loop, which stays at `"s"`; the result is smaller than the earlier `"s"` build after Binaryen's `wasm-opt`, so no post-link pass runs.
 
 The phone is painted in Rust: `crates/paint` turns a drawing into boxes, pictures, text and glass and draws them with wgpu, for both the studio and `astral render --gpu`. `crates/paint-web` runs it in the browser through WebGPU; `astral studio build --painter` builds it to `target/studio/painter.js`, and the web build does that when the file is missing.
 

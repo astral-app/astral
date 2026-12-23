@@ -33,8 +33,8 @@ async function brotli(source: Uint8Array): Promise<string> {
 }
 
 /**
- * Writes a Brotli copy at the highest level beside the engines, icon pack, recorded screens and language files,
- * which the server sends as they are. Copies are kept between builds, because the engines take minutes to compress.
+ * Writes a Brotli copy at the highest level beside the engine, icon pack, recorded screens and language files,
+ * which the server sends as they are. Copies are kept between builds, because the engine takes minutes to compress.
  * @returns The plugin.
  */
 export function astralPrecompress(): Plugin {

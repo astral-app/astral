@@ -1,7 +1,7 @@
 import type { JsonObject, JsonValue } from '~/json';
 import type { Problem } from './tools';
 
-import engineUrl from '../../../../../target/studio/preview.wasm?url';
+import { compiledEngine } from './compiled-engine';
 import type { PreviewMessage, PreviewRequest } from './preview-worker';
 import { screenUrl } from './screens';
 
@@ -123,16 +123,19 @@ function poolSize(): number {
 	return Math.max(1, Math.min(POOL_LIMIT, (navigator.hardwareConcurrency || 2) - 1));
 }
 
+async function startEngine(target: Worker): Promise<JsonValue> {
+	const { module } = await compiledEngine();
+
+	return sendTo<JsonValue>(target, { kind: 'start', module });
+}
+
 function idleSlot(): PoolSlot {
 	if (pool.length < poolSize() && pool.every((slot) => slot.busy > 0)) {
 		const created = createWorker();
 
 		pool.push({
 			worker: created,
-			started: sendTo<JsonValue>(created, {
-				kind: 'start',
-				url: new URL(engineUrl, location.origin).href,
-			}),
+			started: startEngine(created),
 			screens: new Map(),
 			busy: 0,
 		});
@@ -177,7 +180,7 @@ async function pooledScreenTool<T>(screen: string, name: string, input: string):
 }
 
 function started(): Promise<JsonValue> {
-	starting ??= send<JsonValue>({ kind: 'start', url: new URL(engineUrl, location.origin).href });
+	starting ??= startEngine(previewWorker());
 	starting.catch(() => {
 		starting = undefined;
 	});

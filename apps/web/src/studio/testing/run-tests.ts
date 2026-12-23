@@ -1,6 +1,6 @@
+import { compiledEngine } from '~/studio/engine/compiled-engine';
 import { fetchText, longString } from '~/studio/session';
 
-import wasmUrl from '../../../../../target/studio/pluto.wasm?url';
 import { runOnLanes, workerCount } from './test-pool';
 import type { TestJob, TestReply } from './test-worker';
 
@@ -76,7 +76,12 @@ function testWorker(): Worker {
 	return new Worker(new URL('./test-worker.ts', import.meta.url), { type: 'module' });
 }
 
-function runOn(worker: Worker, id: number, job: Job): Promise<TestReply> {
+function runOn(
+	worker: Worker,
+	module: WebAssembly.Module,
+	id: number,
+	job: Job,
+): Promise<TestReply> {
 	return new Promise((resolve) => {
 		const answered = (event: MessageEvent<TestReply>) => {
 			if (event.data.id !== id) {
@@ -90,7 +95,7 @@ function runOn(worker: Worker, id: number, job: Job): Promise<TestReply> {
 		worker.addEventListener('message', answered);
 		worker.postMessage({
 			id,
-			url: wasmUrl,
+			module,
 			program: job.program,
 			file: job.file,
 		} satisfies TestJob);
@@ -117,7 +122,7 @@ export async function runTests(
 	finished: (index: number, result: TestResult) => void = () => undefined,
 ): Promise<TestResult[]> {
 	sdk ??= fetchText('astral.lua');
-	const source = await sdk;
+	const [source, { module }] = await Promise.all([sdk, compiledEngine()]);
 	const jobs: Job[] = testCells(files).map(({ file, platform }) => ({
 		file,
 		platform,
@@ -135,7 +140,7 @@ export async function runTests(
 			workers.length,
 			async (job, lane) => {
 				sent += 1;
-				const reply = await runOn(workers[lane] as Worker, sent, job);
+				const reply = await runOn(workers[lane] as Worker, module, sent, job);
 
 				return {
 					file: job.file,

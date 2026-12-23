@@ -1,10 +1,10 @@
 import type { JsonObject, JsonValue } from '~/json';
 
-import wasmUrl from '../../../../../target/studio/pluto.wasm?url';
+import { compiledEngine } from './compiled-engine';
 import { measureInFont } from './phone-ruler';
 import { createPluto } from './pluto';
 
-const plutoModule = await WebAssembly.compileStreaming(fetch(wasmUrl));
+const { module: engineModule } = await compiledEngine();
 
 let printed: string[] = [];
 
@@ -17,7 +17,7 @@ function answer(question: JsonValue): JsonValue {
 }
 
 export const engine = await createPluto(
-	plutoModule,
+	engineModule,
 	(line) => printed.push(line),
 	undefined,
 	answer,
