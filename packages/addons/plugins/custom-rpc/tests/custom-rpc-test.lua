@@ -89,6 +89,14 @@ astral.settings.values.timestamps = "now"
 presence = handler({ op = 3, data = { activities = {} } })
 assert(presence.activities[1].url == nil and presence.activities[1].timestamps.start == 1700000000000)
 
+local asked = #requests
+astral.settings.values.appId = "../my app"
+astral.settings.values.smallImage = "other"
+changes.appId()
+assert(#requests == asked, "a key needs a numeric application ID")
+presence = handler({ op = 3, data = { activities = {} } })
+assert(presence.activities[1].application_id == "0")
+
 astral.settings.values.appName = "  "
 presence = handler({ op = 3, data = { activities = { spotify } } })
 assert(#presence.activities == 1)

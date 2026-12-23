@@ -45,8 +45,7 @@ local fn value(key)
 end
 
 local fn app_id()
-	local id = value("appId")
-	return id != "" and id or "0"
+	return value("appId"):match("^%d+$") or "0"
 end
 
 local fn start_of_day(now)
