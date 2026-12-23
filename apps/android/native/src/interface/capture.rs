@@ -308,7 +308,8 @@ pub fn camera_result(env: &mut JNIEnv, activity: &JObject, result: i32) -> Resul
     else {
         return Ok(());
     };
-    let resolver = env.new_global_ref(content::resolver(env, activity)?)?;
+    let resolver = content::resolver(env, activity)?;
+    let resolver = env.new_global_ref(resolver)?;
     let vm = env.get_java_vm()?;
 
     std::thread::spawn(move || {

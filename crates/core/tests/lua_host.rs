@@ -1067,7 +1067,9 @@ fn plugin_api_compatibility(work: &Path) {
                 "events.gateway",
                 "ai",
                 "intents",
-                "sensors.motion"
+                "sensors.motion",
+                "camera",
+                "microphone"
             ]
         )
     );
