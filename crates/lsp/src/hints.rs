@@ -3,11 +3,11 @@ use std::collections::BTreeMap;
 use regex::Regex;
 
 use crate::analysis::{Analysis, OutlineItem, OutlineKind, Span, SymbolKind, Value};
+use crate::infer::Inference;
 
 #[derive(Clone, Debug, Default)]
 pub struct SdkSignature {
     pub parameters: Vec<String>,
-    pub returns: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,11 +26,9 @@ pub struct Hint {
 pub fn sdk_signatures(sdk: &str) -> BTreeMap<String, SdkSignature> {
     let function =
         Regex::new(r"^function (astral(?:\.\w+)*)[.:](\w+)\(([^)]*)\)").expect("function pattern");
-    let returns = Regex::new(r"^---@return\s+(\S+)").expect("return pattern");
-    let lines: Vec<&str> = sdk.split('\n').collect();
     let mut signatures = BTreeMap::new();
 
-    for (index, line) in lines.iter().enumerate() {
+    for line in sdk.lines() {
         let Some(found) = function.captures(line) else {
             continue;
         };
@@ -40,18 +38,9 @@ pub fn sdk_signatures(sdk: &str) -> BTreeMap<String, SdkSignature> {
             .filter(|name| !name.is_empty())
             .map(str::to_owned)
             .collect();
-        let returned = lines[..index]
-            .iter()
-            .rev()
-            .take_while(|line| line.starts_with("---"))
-            .find_map(|line| returns.captures(line).map(|found| found[1].to_owned()));
-
         signatures.insert(
             format!("{}.{}", &found[1], &found[2]),
-            SdkSignature {
-                parameters,
-                returns: returned,
-            },
+            SdkSignature { parameters },
         );
     }
 
@@ -69,16 +58,8 @@ fn resolved_value(analysis: &Analysis, mut value: Value) -> Value {
     Value::Unknown
 }
 
-fn type_label(
-    analysis: &Analysis,
-    value: &Value,
-    sdk: &BTreeMap<String, SdkSignature>,
-) -> Option<String> {
+fn module_label(analysis: &Analysis, value: &Value) -> Option<String> {
     match resolved_value(analysis, value.clone()) {
-        Value::Call(path) => {
-            let function = path.strip_suffix("()")?;
-            sdk.get(function)?.returns.clone()
-        }
         Value::Module(module) => Some(format!("module {module}")),
         _ => None,
     }
@@ -106,6 +87,7 @@ fn parameters_of(
 
 pub fn inlay_hints(
     analysis: &Analysis,
+    inferred: &Inference,
     sdk: &BTreeMap<String, SdkSignature>,
     range: Span,
 ) -> Vec<Hint> {
@@ -115,7 +97,7 @@ pub fn inlay_hints(
         if symbol.kind != SymbolKind::Local || !range.contains(symbol.definition.end) {
             continue;
         }
-        if let Some(label) = type_label(analysis, &symbol.value, sdk) {
+        if let Some(label) = module_label(analysis, &symbol.value) {
             hints.push(Hint {
                 offset: symbol.definition.end,
                 label: format!(": {label}"),
@@ -123,6 +105,18 @@ pub fn inlay_hints(
             });
         }
     }
+
+    hints.extend(
+        inferred
+            .hints
+            .iter()
+            .filter(|hint| range.contains(hint.offset))
+            .map(|hint| Hint {
+                offset: hint.offset,
+                label: hint.label.clone(),
+                kind: HintKind::Type,
+            }),
+    );
 
     for call in &analysis.calls {
         let parameters = parameters_of(analysis, call, sdk);

@@ -1,5 +1,6 @@
 pub mod framing;
 pub mod hints;
+pub mod infer;
 pub mod introduced;
 pub mod navigation;
 pub mod reach;
@@ -22,6 +23,7 @@ use serde_json::{Value, json};
 use crate::analysis::{Analysis, OutlineItem, Span, analyse};
 use crate::framing::{frame, read_message};
 use crate::hints::{HintKind, SdkSignature, inlay_hints, sdk_signatures, symbol_kind};
+use crate::infer::{infer, possible_problems};
 use crate::navigation::{Context, Location, Target, definition, references, renamable, target_at};
 use crate::reach::reach_text;
 use crate::settings_keys::Keys;
@@ -473,6 +475,7 @@ impl Server {
         );
 
         problems.extend(keys.problems(text));
+        problems.extend(possible_problems(text));
 
         if let Some(context) = self.context(uri, text) {
             problems.extend(hot_path::further_problems(text, &|module| {
@@ -564,7 +567,7 @@ impl Server {
         };
 
         let Some(entry) = self.entries.get(&path_at(text, offset)) else {
-            return self.hover_function(params, text, offset);
+            return self.hover_name(params, text, offset);
         };
 
         let signature = format!("```pluto\n{}{}\n```", entry.path, entry.detail);
@@ -578,15 +581,26 @@ impl Server {
         json!({ "contents": { "kind": "markdown", "value": value } })
     }
 
-    fn hover_function(&self, params: &Value, text: &str, offset: usize) -> Value {
+    fn hover_name(&self, params: &Value, text: &str, offset: usize) -> Value {
         let uri = params["textDocument"]["uri"].as_str().unwrap_or_default();
         let context = self.context(uri, text);
         let modules = |module: &str| context.as_ref()?.module_source(module);
 
-        reach_at(text, offset, &modules).map_or(
-            Value::Null,
-            |reach| json!({ "contents": { "kind": "markdown", "value": reach_text(&reach) } }),
-        )
+        let value: Vec<String> = [
+            infer(text)
+                .at(offset)
+                .map(|name| format!("```pluto\n{name}\n```")),
+            reach_at(text, offset, &modules).map(|reach| reach_text(&reach)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+
+        if value.is_empty() {
+            return Value::Null;
+        }
+
+        json!({ "contents": { "kind": "markdown", "value": value.join("\n\n") } })
     }
 
     fn context<'a>(&'a self, uri: &str, text: &'a str) -> Option<Context<'a>> {
@@ -721,7 +735,7 @@ impl Server {
             end: offset("end").unwrap_or(text.len()),
         };
 
-        let items: Vec<Value> = inlay_hints(&analyse(text), &self.signatures, range)
+        let items: Vec<Value> = inlay_hints(&analyse(text), &infer(text), &self.signatures, range)
             .into_iter()
             .map(|hint| {
                 let (kind, left, right) = match hint.kind {

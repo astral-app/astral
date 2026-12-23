@@ -45,7 +45,8 @@ Inside the repository the same commands are `cargo astral ...`.
 - formats documents the way `astral format` does
 - goes to definitions and finds references across the plugin's modules (`require("lib.x")` fields), the SDK stubs, `settings.toml` keys and `i18n` text keys
 - renames locals, module fields, setting keys and text keys in every file that uses them
-- shows parameter names on calls and the types `astral.*` calls return as inlay hints
+- shows parameter names on calls, and the types it works out for unhinted locals, callback parameters and function returns, as inlay hints; hovering a name or field shows its type after the checks around it, such as `if user then`
+- notes where a value the SDK may leave out is read before anything checked it
 - outlines functions, module fields and locals, which the studio editor shows with Show outline
 - highlights Pluto syntax (`fn`, classes, `switch`, `$"…{}"` strings, lambdas) as semantic tokens from astral's Pluto parser
 
