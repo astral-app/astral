@@ -32,7 +32,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718
+      - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         with:
           version: "1.31.0"
           backend: ${{ runner.environment == 'self-hosted' && 'local' || 'github' }}
