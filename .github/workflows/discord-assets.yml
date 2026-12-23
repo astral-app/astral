@@ -38,6 +38,13 @@ jobs:
           mbx build --quiet -p astral-tools
           echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
 
+      - name: Install taplo
+        run: |
+          mkdir -p "$HOME/.local/tools/bin"
+          echo "$HOME/.local/tools/bin" >> "$GITHUB_PATH"
+          curl -fsSL https://github.com/tamasfe/taplo/releases/download/0.10.0/taplo-linux-x86_64.gz | gunzip > "$HOME/.local/tools/bin/taplo"
+          chmod +x "$HOME/.local/tools/bin/taplo"
+
       - name: Download Discord for iOS
         timeout-minutes: 42
         uses: ./.github/actions/discord-ipa
