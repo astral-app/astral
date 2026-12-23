@@ -161,6 +161,11 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     }),
     ("mcp", "mcp", mcp::run),
     (
+        "objc-index",
+        "objc-index (lists the Objective-C selectors apps/ios sends, with their types from Apple's API)",
+        astral_tools_checks::objc_calls::run,
+    ),
+    (
         "proto-fixture",
         "proto-fixture <captured.pb> <sanitized.pb>",
         proto_fixture::run,
