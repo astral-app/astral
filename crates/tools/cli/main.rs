@@ -1,13 +1,12 @@
 use std::process::ExitCode;
 
 use astral_tools::{
-    android, android_compat, api_diff, apt_repo, attestation, avd, bench_lua, bump, check, ci_run,
-    compat, create, dependabot, dev, device, dictionary, discord_assets, discord_build,
-    discord_strings, doctor, e2e, extension_web, feed, fuzz, i18n, icon_match, ios_package,
-    ios_sdk, ipa, issues, lint, lsp, mcp, og, palette, parity, phoenix_layout, pluto,
-    previous_versions, proto_fixture, readme, release, release_notes, render, sbom, sideload,
-    site_wasm, stage, stand_in, studio_phone, test, third_party, toml_get, toolchain, vphone,
-    watch, wire_diff, wire_words, worker,
+    android, android_compat, api_diff, apt_repo, attestation, avd, bump, check, ci_run, compat,
+    create, dependabot, dev, device, dictionary, discord_assets, discord_build, discord_strings,
+    doctor, e2e, extension_web, feed, fuzz, i18n, icon_match, ios_package, ios_sdk, ipa, issues,
+    lint, lsp, mcp, og, palette, parity, phoenix_layout, previous_versions, proto_fixture, readme,
+    release, release_notes, render, sbom, sideload, site_wasm, stage, stand_in, studio_phone, test,
+    third_party, toml_get, toolchain, vphone, watch, wire_diff, wire_words, worker,
 };
 
 type Run = fn(&[String]) -> Result<(), String>;
@@ -40,11 +39,6 @@ const COMMANDS: &[(&str, &str, Run)] = &[
         apt_repo::run,
     ),
     ("bench", "bench [divan filter ...]", fuzz::bench),
-    (
-        "bench-lua",
-        "bench-lua [--runs N] [--write]",
-        bench_lua::run,
-    ),
     (
         "build-ipa",
         "build-ipa --ipa <decrypted Discord.ipa> [--deb <astral.deb>] [--output <astral.ipa>]",
@@ -180,7 +174,6 @@ const COMMANDS: &[(&str, &str, Run)] = &[
         "site addons | remixes | plugin-count | release | studio-manifest (the data the website builds from)",
         astral_tools_checks::site_addons::run,
     ),
-    ("pluto", "pluto update [--tag <tag>] [--check]", pluto::run),
     ("build-deb", "build-deb [--suffix <text>]", ios_package::run),
     (
         "open-settings",

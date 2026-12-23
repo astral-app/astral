@@ -28,25 +28,6 @@ pub struct Prop {
 
 const WALRUS_AFTER_OR: &str = "due to the 'or', it is no longer guaranteed that the local will be initialized by the time it's in scope.";
 
-impl Default for Prop {
-    fn default() -> Self {
-        Prop {
-            n: TDN_NOINFO,
-            h: Default::default(),
-        }
-    }
-}
-
-pub struct ConsControl {
-    pub v: ExpDesc,
-    pub t: ExpDesc,
-    td: Option<TypeDesc>,
-    pub nh: i32,
-    pub na: i32,
-    pub tostore: i32,
-    pub maxtostore: i32,
-}
-
 fn value_type_name(ty: ValType) -> &'static str {
     match ty {
         ValType::None => "none",
@@ -62,6 +43,26 @@ fn value_type_name(ty: ValType) -> &'static str {
         ValType::Func => "function",
         ValType::Userdata => "userdata",
     }
+}
+
+impl Default for Prop {
+    fn default() -> Self {
+        Prop {
+            n: TDN_NOINFO,
+            h: Default::default(),
+        }
+    }
+}
+
+pub struct ConsControl {
+    pub v: ExpDesc,
+    pub t: ExpDesc,
+    td: Option<TypeDesc>,
+    fields: std::collections::HashSet<StrId>,
+    pub nh: i32,
+    pub na: i32,
+    pub tostore: i32,
+    pub maxtostore: i32,
 }
 
 fn priority(op: BinOpr) -> (i32, i32) {
@@ -366,6 +367,9 @@ impl Parser<'_> {
         }
         cc.nh += 1;
         let mut tab = cc.t;
+        if key.k == ExpKind::KStr && !cc.fields.insert(key.strval()) {
+            self.warn_repeated_field(key.strval());
+        }
         self.indexed(&mut tab, &mut key)?;
         let mut val = ExpDesc::default();
         if for_class {
@@ -402,6 +406,9 @@ impl Parser<'_> {
         self.next();
         self.checknext(ch(b'='))?;
         let mut tab = cc.t;
+        if key.k == ExpKind::KStr && !cc.fields.insert(key.strval()) {
+            self.warn_repeated_field(key.strval());
+        }
         self.indexed(&mut tab, &mut key)?;
         let mut val = ExpDesc::default();
         self.expr(&mut val, None, 0)?;
@@ -546,6 +553,7 @@ impl Parser<'_> {
                 desc.set_nfields(0);
                 desc
             }),
+            fields: std::collections::HashSet::new(),
             nh: 0,
             na: 0,
             tostore: 0,
@@ -805,13 +813,14 @@ impl Parser<'_> {
             self.store_var(&tab, &mut value)?;
         }
         let mut rethint: [TypeHint; MAX_TYPED_RETURNS] = Default::default();
-        self.get_func_ret_hint(&mut rethint)?;
+        let hinted = self.get_func_ret_hint(&mut rethint)?;
         let nodiscard = self.get_function_attribute()?;
         let mut retprop = Prop {
             n: 0,
             ..Prop::default()
         };
         self.statlist(Some(&mut retprop))?;
+        self.warn_return(hinted, &rethint, retprop.n, &retprop.h, line);
         if let Some(funcdesc) = funcdesc {
             self.prop_func_desc(retprop.n, &retprop.h, funcdesc);
             funcdesc.nodiscard = nodiscard;
@@ -833,7 +842,7 @@ impl Parser<'_> {
         self.parlist(None, &mut fallbacks, true)?;
         self.checknext(ch(b'|'))?;
         let mut rethint: [TypeHint; MAX_TYPED_RETURNS] = Default::default();
-        self.get_func_ret_hint(&mut rethint)?;
+        let hinted = self.get_func_ret_hint(&mut rethint)?;
         let nodiscard = self.get_function_attribute()?;
         self.checknext(TK_ARROW)?;
         self.default_arguments(0, &fallbacks, E_NO_BOR)?;
@@ -849,6 +858,7 @@ impl Parser<'_> {
             let reg = self.exp2anyreg(e)?;
             self.ret(reg, 1)?;
         }
+        self.warn_return(hinted, &rethint, retprop.n, &retprop.h, line);
         if let Some(funcdesc) = funcdesc {
             self.prop_func_desc(retprop.n, &retprop.h, funcdesc);
             funcdesc.nodiscard = nodiscard;
@@ -938,6 +948,7 @@ impl Parser<'_> {
         args: &mut ExpDesc,
         funcdesc: Option<&TypeDesc>,
         positional: usize,
+        arguments: &mut Vec<TypeHint>,
     ) -> Result<()> {
         let Some(funcdesc) = funcdesc else {
             return Err(self.syntax_error(
@@ -988,8 +999,14 @@ impl Parser<'_> {
                     self.setpos(position);
                     let mut th = TypeHint::default();
                     self.expr_propagate(args, &mut th)?;
+                    arguments.push(th);
                 }
-                None => *args = ExpDesc::new(ExpKind::Nil, 0),
+                None => {
+                    let mut missing = TypeHint::default();
+                    self.types.emplace_type(&mut missing, ValType::Null);
+                    arguments.push(missing);
+                    *args = ExpDesc::new(ExpKind::Nil, 0);
+                }
             }
         }
         self.setpos(resume);
@@ -999,6 +1016,7 @@ impl Parser<'_> {
     fn funcargs_with(&mut self, f: &mut ExpDesc, funcdesc: Option<TypeDesc>) -> Result<()> {
         let mut args = ExpDesc::default();
         let line = self.line_number();
+        let mut arguments = Vec::new();
         match self.t.token {
             t if t == ch(b'(') => {
                 self.next();
@@ -1010,6 +1028,7 @@ impl Parser<'_> {
                         positional += 1;
                         let mut th = TypeHint::default();
                         self.expr_propagate(&mut args, &mut th)?;
+                        arguments.push(th);
                         while self.testnext(ch(b',')) {
                             if self.t.token == ch(b')') {
                                 break;
@@ -1020,6 +1039,7 @@ impl Parser<'_> {
                             }
                             let mut th = TypeHint::default();
                             self.expr_propagate(&mut args, &mut th)?;
+                            arguments.push(th);
                             positional += 1;
                         }
                     }
@@ -1027,7 +1047,12 @@ impl Parser<'_> {
                         if !self.is_named_arg() {
                             self.check_match(ch(b')'), ch(b'('), line)?;
                         }
-                        self.named_arguments(&mut args, funcdesc.as_ref(), positional)?;
+                        self.named_arguments(
+                            &mut args,
+                            funcdesc.as_ref(),
+                            positional,
+                            &mut arguments,
+                        )?;
                     }
                     if args.k.has_multret() && args.k != ExpKind::SafeCall {
                         self.set_multret(&mut args)?;
@@ -1038,13 +1063,23 @@ impl Parser<'_> {
             t if t == ch(b'{') => {
                 let mut td = TypeDesc::new(ValType::Table);
                 self.constructor(&mut args, Some(&mut td))?;
+                let mut hint = TypeHint::default();
+                self.types.emplace(&mut hint, td);
+                arguments.push(hint);
             }
             TK_STRING => {
                 let id = self.t.str().unwrap_or(StrId(0));
                 args = ExpDesc::string(id);
+                let mut hint = TypeHint::default();
+                self.types.emplace_type(&mut hint, ValType::Str);
+                arguments.push(hint);
                 self.next();
             }
             _ => return Err(self.syntax_error("function arguments expected")),
+        }
+        self.nodiscard = funcdesc.as_ref().is_some_and(|desc| desc.nodiscard);
+        if let Some(funcdesc) = &funcdesc {
+            self.warn_arguments(funcdesc, &arguments, line);
         }
         let base = f.reg();
         let nparams = if args.k.has_multret() && args.k != ExpKind::SafeCall {
@@ -1459,12 +1494,26 @@ impl Parser<'_> {
                         && self.lookahead() == ch(b':')
                     {
                         let mut arg1 = *v;
+                        let held = arg1.has_jumps() || !Self::needs_no_register(&arg1);
+
+                        if held {
+                            self.exp2nextreg(&mut arg1)?;
+                        }
+
                         self.primaryexp(v, 0)?;
                         self.checknext(ch(b':'))?;
                         let mut key = self.codename(0)?;
                         self.k_self(v, &mut key)?;
-                        let base = v.reg();
-                        self.exp2reg(&mut arg1, base + 2)?;
+                        self.reserve_regs(1)?;
+
+                        if held {
+                            let base = arg1.reg();
+                            self.move_behind_method(base)?;
+                            v.set_info(base);
+                        } else {
+                            self.exp2reg(&mut arg1, v.reg() + 2)?;
+                        }
+
                         nparams += 1;
                     } else {
                         self.exp2nextreg(v)?;
@@ -1499,6 +1548,24 @@ impl Parser<'_> {
                 _ => return Ok(()),
             }
         }
+    }
+
+    fn needs_no_register(value: &ExpDesc) -> bool {
+        value.k.is_const()
+            || matches!(
+                value.k,
+                ExpKind::K | ExpKind::KStr | ExpKind::Local | ExpKind::Upval | ExpKind::Const
+            )
+    }
+
+    /// Turns `value, method, object` at `base` into `method, object, value`.
+    fn move_behind_method(&mut self, base: i32) -> Result<()> {
+        for (to, from) in [(3, 0), (0, 1), (1, 2), (2, 3)] {
+            self.code_abc_k(OP_MOVE, base + to, base + from, 0, 0)?;
+        }
+
+        self.fs().freereg = (base + 3) as u8;
+        Ok(())
     }
 
     fn ifexpr(&mut self, v: &mut ExpDesc) -> Result<()> {
@@ -2290,7 +2357,7 @@ impl Parser<'_> {
         Ok(())
     }
 
-    fn hint_to_string(&self, hint: &TypeHint) -> String {
+    pub fn hint_to_string(&self, hint: &TypeHint) -> String {
         if hint.empty() {
             return "never".into();
         }
@@ -2449,6 +2516,7 @@ impl Parser<'_> {
             v: ExpDesc::new(ExpKind::Void, 0),
             t: *v,
             td: None,
+            fields: std::collections::HashSet::new(),
             nh: 0,
             na: 0,
             tostore: 0,

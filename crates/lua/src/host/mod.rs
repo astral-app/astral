@@ -2784,7 +2784,7 @@ fn deliver_network_response(request: u64, result: &Value) {
     };
 
     if lua.push_json_protected(&response, 0) {
-        lua.push_owned_bytes(body.into_bytes());
+        lua.push_str(&body);
         lua.set_field(-2, "body");
     } else {
         let refused = json!({ "ok": false, "status": 0, "error": "response does not fit in the plugin's memory" });

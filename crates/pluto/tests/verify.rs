@@ -77,3 +77,14 @@ fn empty_chunk_compiles() {
 fn unterminated_alias_call_is_an_error() {
     assert!(astral_pluto::compile(b"$alias add(a, b) = a + b\nreturn add(1", "=alias").is_err());
 }
+
+#[test]
+fn accepts_a_script_that_ends_with_a_list_or_a_piped_method() {
+    for source in [
+        "local t = { 1, 2, 3, 4, 5, 6, 7, 8, 9 }",
+        "local box = { set = |self, value| -> value } ;(42) |> box:set",
+    ] {
+        let bytecode = astral_pluto::compile(source.as_bytes(), "=x").unwrap();
+        assert_eq!(astral_pluto::verify(&bytecode), Ok(()), "{source}");
+    }
+}

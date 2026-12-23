@@ -123,7 +123,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          submodules: recursive
           fetch-depth: 0
           persist-credentials: false
 
@@ -240,7 +239,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: main
-          submodules: recursive
           persist-credentials: false
 
       - uses: ./.github/actions/download
@@ -313,10 +311,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          submodules: recursive
           persist-credentials: false
-
-      - uses: ./.github/actions/native-cache
 
       - uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718
         with:

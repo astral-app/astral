@@ -1,0 +1,15 @@
+local fn unhex(text) return (text:gsub("..", |pair| -> string.char(tonumber(pair, 16)))) end
+local expected = ("astral keeps every star in its place. "):rep(12) .. "\0\1\2\xff"
+local gzip = "1f8b08000000000000034b2c2e294acc51c84e4d2d2856482d4b2daa54282e492c52c8cc53c82c295628c8494c4ed553185535d855313032fd07000033966ecc010000"
+local zlib = "78014b2c2e294acc51c84e4d2d2856482d4b2daa54282e492c52c8cc53c82c295628c8494c4ed553185535d855313032fd07005b58a5eb"
+local deflate = "4b2c2e294acc51c84e4d2d2856482d4b2daa54282e492c52c8cc53c82c295628c8494c4ed553185535d855313032fd0700"
+local png = "89504e470d0a1a0a0000000d49484452000000030000000208020000001216f14d0000001449444154780163105030802010cb61c17f2009001cb003c0e53ed3900000000049454e44ae426082"
+local opened, matched = crypto.decompress(unhex(gzip), "gzip")
+assert(opened == expected and matched, "gzip")
+assert((crypto.decompress(unhex(zlib))) == expected, "zlib")
+assert((crypto.decompress(unhex(deflate))) == expected, "deflate")
+local image = canvas.png(unhex(png))
+local width, height = image:size()
+assert(width == 3 and height == 2, "png size")
+assert(image:get(0, 0) == 0x102030 and image:get(1, 1) == 0x40a0ff, "png pixels")
+return "ok"

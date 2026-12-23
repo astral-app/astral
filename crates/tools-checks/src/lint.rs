@@ -12,8 +12,9 @@ pub const PLUTO_PATHS: [&str; 4] = [
 
 pub const KEYWORD_PATHS: [&str; 2] = ["crates/tools/templates", "crates/studio/lua"];
 
-const PLUTO_COMPILE_CHECK: &str = r#"local failures = 0
-local removed = { dofile = true, loadfile = true, load = true, collectgarbage = true }
+const PLUGIN_FOLDER: &str = "packages/addons/";
+const TESTS_FOLDER: &str = "/tests/";
+const PLUGIN_GLOBALS: &str = r#"local removed = { dofile = true, loadfile = true, load = true, collectgarbage = true }
 local names = { "_G", "_VERSION", "astral", "regex", "require", "table", "string", "math", "utf8", "coroutine",
     "base64", "base32", "base58", "crypto", "url", "xml", "bigint", "buffer", "canvas", "debug" }
 for name, value in pairs(_G) do
@@ -21,33 +22,7 @@ for name, value in pairs(_G) do
         names[#names + 1] = name
     end
 end
-local strict = "global " .. table.concat(names, ", ") .. " "
-local fn is_plugin(path)
-    return path:find("packages/addons/", 1, true) ~= nil and path:find("/tests/", 1, true) == nil
-end
-for index = 1, #arg do
-    local handle = assert(io.open(arg[index], "rb"))
-    local source = handle:read("a")
-    handle:close()
-    if is_plugin(arg[index]) then
-        source = strict .. source
-    end
-    local variants = { source }
-    if source:find("ASTRAL_IOS", 1, true) or source:find("ASTRAL_ANDROID", 1, true) then
-        variants = {}
-        for _, platform in ipairs({ "ios", "android" }) do
-            variants[#variants + 1] = ("$define ASTRAL_IOS = %s $define ASTRAL_ANDROID = %s "):format(platform == "ios", platform == "android") .. source
-        end
-    end
-    for _, variant in ipairs(variants) do
-        local chunk, problem = load(variant, "@" .. arg[index], "t")
-        if not chunk then
-            failures = failures + 1
-            io.stderr:write(problem, "\n")
-        end
-    end
-end
-os.exit(failures == 0)
+return "global " .. table.concat(names, ", ") .. " "
 "#;
 
 pub fn taplo(arguments: &[String]) -> Result<(), String> {
@@ -457,37 +432,78 @@ fn collect_lua(directory: &std::path::Path, files: &mut Vec<String>) -> Result<(
     Ok(())
 }
 
+fn plugin_globals() -> Result<Vec<u8>, String> {
+    let values = astral_pluto_vm::Vm::new()
+        .run(PLUGIN_GLOBALS.as_bytes(), "=globals")
+        .map_err(|error| crate::vm_runner::text_of(&error.value()))?;
+
+    values
+        .first()
+        .map(crate::vm_runner::bytes_of)
+        .ok_or_else(|| "no plugin globals".into())
+}
+
+fn platform_variants(source: Vec<u8>) -> Vec<Vec<u8>> {
+    if !astral_core::lua::platform_constants::uses_constants(&source) {
+        return vec![source];
+    }
+
+    [true, false]
+        .map(|ios| {
+            let mut variant = format!(
+                "$define ASTRAL_IOS = {ios} $define ASTRAL_ANDROID = {} ",
+                !ios
+            )
+            .into_bytes();
+            variant.extend_from_slice(&source);
+            variant
+        })
+        .to_vec()
+}
+
+fn compile_problems(source: &[u8], file: &str) -> Vec<String> {
+    match astral_pluto::warnings(source, &format!("@{file}")) {
+        Ok(warnings) => warnings
+            .iter()
+            .map(|warning| {
+                format!(
+                    "{file}:{}: {} [{}]",
+                    warning.line,
+                    warning.message,
+                    warning.kind.name()
+                )
+            })
+            .collect(),
+        Err(error) => vec![error.to_string()],
+    }
+}
+
 pub fn check_pluto(files: &[String]) -> Result<(), String> {
-    if files.is_empty() {
+    let globals = plugin_globals()?;
+    let mut problems = std::collections::BTreeSet::new();
+
+    for file in files {
+        let path = repo::path(&[file]);
+        let text = std::fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+        let mut source = Vec::new();
+
+        if file.contains(PLUGIN_FOLDER) && !file.contains(TESTS_FOLDER) {
+            source.extend_from_slice(&globals);
+        }
+
+        source.extend_from_slice(&astral_core::lua::fn_keyword::desugar(&text));
+
+        for variant in platform_variants(source) {
+            problems.extend(compile_problems(&variant, file));
+        }
+    }
+
+    if problems.is_empty() {
         return Ok(());
     }
 
-    let scratch = repo::scratch()?;
-    let runner = crate::test::build_lua()?;
-    let script = scratch.0.join("pluto-compile-check.lua");
-    std::fs::write(
-        &script,
-        astral_core::lua::fn_keyword::desugar(PLUTO_COMPILE_CHECK.as_bytes()),
-    )
-    .map_err(|error| format!("{}: {error}", script.display()))?;
-    let mirror = crate::desugared::Mirror::new(&scratch.0)?;
-    let desugared = files
-        .iter()
-        .map(|file| mirror.file(&repo::path(&[file])))
-        .collect::<Result<Vec<_>, _>>()?;
-    let output = std::process::Command::new(&runner)
-        .arg(&script)
-        .args(&desugared)
-        .current_dir(mirror.root())
-        .output()
-        .map_err(|error| format!("{runner}: {error}"))?;
-    let report = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-
-    if output.status.success() && report.is_empty() {
-        return Ok(());
-    }
-
-    Err(format!("pluto:\n{report}"))
+    let report: Vec<String> = problems.into_iter().collect();
+    Err(format!("pluto:\n{}", report.join("\n")))
 }
 
 fn lint_lua() -> Result<(), String> {

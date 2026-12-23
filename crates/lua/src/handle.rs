@@ -180,11 +180,6 @@ impl Lua {
         unsafe { lua::push_bytes(self.as_ptr(), bytes) }
     }
 
-    /// Pushes `bytes` without copying long ones; they count against the sandbox's memory limit.
-    pub fn push_owned_bytes(&mut self, bytes: Vec<u8>) {
-        unsafe { crate::shared_text::push_owned(self.as_ptr(), bytes) }
-    }
-
     pub fn push_str(&mut self, text: &str) {
         unsafe { lua::push_str(self.as_ptr(), text) }
     }

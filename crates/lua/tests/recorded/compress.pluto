@@ -1,0 +1,21 @@
+for round = 1, 60 do
+    local data = string.rep(bytes(math.random(0, 20)), math.random(0, 40)) .. bytes(math.random(0, 50))
+    for _, algorithm in { "deflate", "zlib", "gzip" } do
+        local packed = crypto.compress(data, algorithm)
+        local opened, info = crypto.decompress(packed, algorithm == "gzip" ? "gzip" : nil)
+        assert(opened == data, algorithm)
+        if algorithm == "gzip" then
+            assert(info, "gzip checksum")
+        else
+            assert(info.compressed_size == #packed, algorithm)
+        end
+    end
+end
+for i = 1, 200 do
+    local value = crypto.random(3, 9)
+    assert(value >= 3 and value <= 9, "random out of range")
+end
+assert(math.type(crypto.random()) == "integer")
+local ok, message = pcall(crypto.encrypt, "x")
+assert(not ok and message:find("astral.crypto", 1, true), message)
+return "ok"

@@ -27,11 +27,8 @@ pub mod protobuf;
 pub mod runtime;
 pub mod sandbox;
 pub mod shared_text;
-pub mod table_metatable;
-pub mod unavailable_libraries;
 
 pub const API_VERSION: crate::plugins::package::ApiVersion =
     crate::plugins::package::ApiVersion::new(0, 13, 0);
 
-#[cfg(feature = "rust-vm")]
 use astral_pluto_capi as _;

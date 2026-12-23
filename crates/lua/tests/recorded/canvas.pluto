@@ -1,0 +1,29 @@
+local fn draw(width, height)
+    local image = canvas.new(width, height)
+    image:fill(0x102030)
+    for i = 1, width * height do
+        image:set(math.random(0, width - 1), math.random(0, height - 1), math.random(0, 3) * 0x40a0ff)
+    end
+    return image
+end
+local fn pixels(image)
+    local width, height = image:size()
+    local out = { width, height }
+    for y = 0, height - 1 do for x = 0, width - 1 do out[#out + 1] = image:get(x, y) end end
+    return table.concat(out, ",")
+end
+for round = 1, 60 do
+    local image = draw(round % 9 + 1, round % 7 + 1)
+    note("pixels", pixels(image))
+    note("bmp", image:tobmp())
+    note("reads_bmp", pixels(canvas.bmp(image:tobmp())))
+    note("reads_png", pixels(canvas.png(image:topng())))
+    note("scaled", pixels(image:mulsize(3)))
+    note("black_and_white", image:tobwstring(0x40a0ff))
+    note("text", image:tostring())
+end
+note("bad_png", pixels(canvas.png("nope")))
+for _, text in ipairs({ "a", "https://astral.llc", ("x"):rep(300) }) do
+    note("qr_size", (canvas.qrcode(text, { border = 2 }):size()))
+end
+return finish()

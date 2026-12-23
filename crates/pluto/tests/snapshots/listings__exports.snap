@@ -2,7 +2,7 @@
 source: crates/pluto/tests/listings.rs
 expression: "listing(\"export version = \\\"1.0\\\"\\nexport function greet(name)\\n  return \\\"hi \\\" .. name\\nend\\nexport count, total = 1, 2\")"
 ---
-function main (lines 0-0, 0 params, 4 slots, 1 upvalues, vararg)
+function main (lines 0-0, 0 params, 5 slots, 1 upvalues, vararg)
      1 VARARGPREP 0 0 0
      2 CLOSURE    0 0
      3 LOADI      1 1

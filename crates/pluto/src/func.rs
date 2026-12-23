@@ -33,6 +33,7 @@ pub struct Vardesc {
     pub ridx: u8,
     pub pidx: i16,
     pub name: StrId,
+    pub line: i32,
     pub used: bool,
     pub k: Constant,
 }

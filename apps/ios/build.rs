@@ -1,7 +1,7 @@
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command};
+use std::process::Command;
 
 const MINIMUM_IOS: &str = "16.0";
 
@@ -111,44 +111,14 @@ fn toolchain_tool(developer: &Path, name: &str) -> PathBuf {
     developer.join(TOOLCHAIN_BIN).join(name)
 }
 
-fn archiver() -> String {
-    println!("cargo:rerun-if-env-changed=IOS_AR");
-
-    env::var("IOS_AR")
-        .ok()
-        .filter(|archiver| !archiver.is_empty())
-        .unwrap_or_else(|| "ar".into())
-}
-
-fn pluto_sources() -> Vec<PathBuf> {
-    let list = root().join("crates/lua/src/pluto/sources.txt");
-    println!("cargo:rerun-if-changed={}", list.display());
-
-    fs::read_to_string(&list)
-        .expect("pluto sources.txt")
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .map(|line| root().join(line))
-        .collect()
-}
-
-fn defines() -> Vec<String> {
+fn export_versions() {
     let version = fs::read_to_string(root().join("version.txt"))
         .expect("version.txt")
-        .trim()
-        .to_owned();
-    let key = fs::read_to_string(root().join("keys/plugin-signing.pub"))
-        .expect("plugin-signing.pub")
         .trim()
         .to_owned();
     println!(
         "cargo:rerun-if-changed={}",
         root().join("version.txt").display()
-    );
-    println!(
-        "cargo:rerun-if-changed={}",
-        root().join("keys/plugin-signing.pub").display()
     );
     println!("cargo:rerun-if-env-changed=ASTRAL_COMMIT");
     println!("cargo:rerun-if-env-changed=ASTRAL_PACKAGE_VERSION");
@@ -157,82 +127,6 @@ fn defines() -> Vec<String> {
     println!("cargo:rustc-env=ASTRAL_VERSION={version}");
     println!("cargo:rustc-env=ASTRAL_COMMIT={commit}");
     println!("cargo:rustc-env=ASTRAL_PACKAGE_VERSION={package}");
-
-    vec![
-        format!("-DASTRAL_VERSION=\"{version}\""),
-        format!("-DASTRAL_COMMIT=\"{commit}\""),
-        format!("-DASTRAL_SIGNING_KEY=\"{key}\""),
-        format!("-DASTRAL_PACKAGE_VERSION=\"{package}\""),
-        "-DLUA_USE_LONGJMP".into(),
-    ]
-}
-
-fn start_compile(
-    clang: &Clang,
-    source: &Path,
-    object: &Path,
-    shared: &[String],
-    pluto: bool,
-) -> Child {
-    println!("cargo:rerun-if-changed={}", source.display());
-    let mut command = Command::new(&clang.program);
-    command
-        .args(&clang.arguments)
-        .args(["-c", "-Os", "-g", "-fPIC"])
-        .args(shared);
-
-    if pluto {
-        command.args(["-std=c++20", "-w", "-flto=thin"]);
-    }
-
-    command
-        .arg(source)
-        .arg("-o")
-        .arg(object)
-        .spawn()
-        .unwrap_or_else(|error| panic!("{} for {}: {error}", clang.program, source.display()))
-}
-
-fn compile_native(output: &Path) -> PathBuf {
-    let clang = clang();
-    let mut shared = vec![format!("-I{}", text(&root().join("vendor/pluto/src")))];
-    shared.extend(defines());
-    let sources: Vec<(PathBuf, bool)> = pluto_sources()
-        .into_iter()
-        .map(|source| (source, true))
-        .collect();
-    let objects: Vec<PathBuf> = (0..sources.len())
-        .map(|index| output.join(format!("native-{index}.o")))
-        .collect();
-    let compiles: Vec<(&PathBuf, Child)> = sources
-        .iter()
-        .zip(&objects)
-        .map(|((source, pluto), object)| {
-            (
-                source,
-                start_compile(&clang, source, object, &shared, *pluto),
-            )
-        })
-        .collect();
-
-    for (source, mut compile) in compiles {
-        let status = compile
-            .wait()
-            .unwrap_or_else(|error| panic!("compiling {}: {error}", source.display()));
-        assert!(status.success(), "could not compile {}", source.display());
-    }
-
-    let archive = output.join("libastral_native.a");
-    let _ = fs::remove_file(&archive);
-    let status = Command::new(archiver())
-        .arg("rcS")
-        .arg(&archive)
-        .args(&objects)
-        .status()
-        .expect("ar for the native archive");
-    assert!(status.success(), "could not archive the native objects");
-
-    archive
 }
 
 fn compiler_runtime(clang: &Clang) -> Option<PathBuf> {
@@ -244,19 +138,6 @@ fn compiler_runtime(clang: &Clang) -> Option<PathBuf> {
     let path = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
 
     path.is_file().then_some(path)
-}
-
-fn link_pluto(archive: &Path) {
-    println!(
-        "cargo:rustc-cdylib-link-arg=-Wl,-force_load,{}",
-        text(archive)
-    );
-    let lto_object = archive.with_file_name("pluto-lto.o");
-    println!(
-        "cargo:rustc-cdylib-link-arg=-Wl,-object_path_lto,{}",
-        text(&lto_object)
-    );
-    println!("cargo:rustc-link-lib=c++");
 }
 
 fn link(runtime: Option<PathBuf>) {
@@ -394,12 +275,7 @@ fn main() {
     }
 
     let output = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
-    defines();
-
-    if env::var_os("CARGO_FEATURE_RUST_VM").is_none() {
-        link_pluto(&compile_native(&output));
-    }
-
+    export_versions();
     link(compiler_runtime(&clang()));
     compile_swift(&output);
 }

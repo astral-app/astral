@@ -1,0 +1,15 @@
+for round = 1, 400 do
+    local data = bytes(math.random(0, 300))
+    for _, name in { "sha1", "sha256", "sha384", "sha512", "md5" } do
+        note(name, crypto[name](data), crypto[name](data, true))
+    end
+    for _, name in { "fnv1", "fnv1a", "fnv1a32", "joaat", "crc32", "crc32c", "adler32", "djb2", "sdbm", "times33" } do
+        note(name, crypto[name](data))
+    end
+    local key = bytes(math.random(0, 200))
+    for _, name in { "sha1", "sha256", "sha384", "sha512" } do
+        note("hmac_" .. name, crypto.hmac(name, key, data), crypto.hmac(name, key, data, true))
+    end
+    note("crc32_seed", crypto.crc32(data, 77))
+end
+return finish()

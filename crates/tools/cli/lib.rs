@@ -53,9 +53,9 @@ pub use astral_tools_build::{
 };
 
 pub use astral_tools_checks::{
-    addon_manifests, api_breaks, api_diff, api_floor, bench_lua, changes, check, ci_run, dap,
-    framing, jni_bindings, json_files, lint, lsp, lua_casing, lua_enums, lua_format, lua_icons,
-    lua_keywords, lua_permissions, lua_strings, objc_boxing, phoenix_data, plugin_tests, pluto,
+    addon_manifests, api_breaks, api_diff, api_floor, changes, check, ci_run, dap, framing,
+    jni_bindings, json_files, lint, lsp, lua_casing, lua_enums, lua_format, lua_icons,
+    lua_keywords, lua_permissions, lua_strings, objc_boxing, phoenix_data, plugin_tests,
     previous_versions, rust_magic, rust_padding, screen_text, setting_keys, settings_schema,
     stand_in, studio, studio_screens, test, web_lint, workflow_lint, workflows, yaml_format,
 };

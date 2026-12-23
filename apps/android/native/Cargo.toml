@@ -9,10 +9,6 @@ name = "astral"
 path = "src/lib.rs"
 crate-type = ["cdylib"]
 
-[features]
-default = ["rust-vm"]
-rust-vm = ["astral-core/rust-vm"]
-
 [dependencies]
 serde_json = "1"
 toml = "1.2"
@@ -38,12 +34,6 @@ features = ["deflate-flate2-zlib-rs"]
 
 [target.'cfg(target_os = "android")'.dependencies.astral-art]
 path = "../../../crates/art"
-
-[build-dependencies.astral-native-cache]
-path = "../../../crates/native-cache"
-
-[build-dependencies.ar_archive_writer]
-version = "0.5"
 
 [lints.rust]
 nonstandard_style = "deny"

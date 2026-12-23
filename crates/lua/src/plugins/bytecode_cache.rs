@@ -15,7 +15,7 @@ const STAGING_EXTENSION: &str = "staging";
 const MAX_FILES: usize = 512;
 const KEPT_AFTER_PRUNE: usize = MAX_FILES / 2;
 const KEEP_DEBUG_INFO: c_int = 0;
-const PLUTO_VERSION: &str = env!("ASTRAL_PLUTO_VERSION");
+const PLUTO_VERSION: &str = astral_pluto::BYTECODE_VERSION;
 
 static ROOT: OnceLock<PathBuf> = OnceLock::new();
 type Pending = (PathBuf, Vec<u8>);

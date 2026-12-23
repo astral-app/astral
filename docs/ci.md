@@ -10,8 +10,6 @@ GitHub-hosted jobs take their label from `LINUX_RUNNER` (default `ubuntu-latest`
 
 The CI image is pushed with zstd layers, which the runners' Docker unpacks several times faster than gzip. Lazy pulling (eStargz, SOCI) needs a snapshotter that GitHub's runners do not have, and runners with a persistent disk need a provider that keeps one per runner, which neither GitHub nor Ubicloud offer for public labels.
 
-Vendored C++ (Pluto) is compiled once per source, flag and compiler hash: build scripts keep the archive in `~/.cache/astral/native` (`ASTRAL_NATIVE_CACHE`, off with `ASTRAL_NATIVE_CACHE_OFF`), and `.github/actions/native-cache` restores that folder.
-
 ## Warm caches
 
 CI also runs on main every night at 02:07 UTC. A scheduled run is a full run, like a push to main, and is trusted to write mbx's shared object cache, so the first pull requests of the day start from objects built against the current dependencies and toolchain, and main's cache entries never age out of the Actions cache's seven-day eviction. A warm `target` baked into the container image would go stale on every `Cargo.lock` change and add gigabytes to every pull of the image; the object cache keeps the same work without either cost.

@@ -1,3 +1,0 @@
-[submodule "vendor/pluto"]
-	path = vendor/pluto
-	url = https://github.com/PlutoLang/Pluto.git

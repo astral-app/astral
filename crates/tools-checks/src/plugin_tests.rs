@@ -179,7 +179,6 @@ unsafe fn open_libraries(state: *mut LuaState) {
     }
 
     unsafe {
-        astral_core::lua::table_metatable::pin(state);
         astral_core::lua::host::test_globals::install(state);
     }
 }

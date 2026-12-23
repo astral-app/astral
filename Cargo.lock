@@ -171,15 +171,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ar_archive_writer"
-version = "0.5.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "523e5e187fff36fcb8d1d19ccf0ca4ca43ec3d158316057f66dc6f72716bc5ec"
-dependencies = [
- "object 0.39.1",
-]
-
-[[package]]
 name = "arc-swap"
 version = "1.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -272,10 +263,8 @@ dependencies = [
 name = "astral-android"
 version = "0.43.0"
 dependencies = [
- "ar_archive_writer",
  "astral-art",
  "astral-core",
- "astral-native-cache",
  "jni",
  "libc",
  "mimalloc",
@@ -363,7 +352,7 @@ dependencies = [
  "base64 0.23.1",
  "core-foundation",
  "libc",
- "object 0.41.1",
+ "object",
  "plist",
  "qrcode",
  "ratatui",
@@ -522,14 +511,12 @@ dependencies = [
 name = "astral-lua"
 version = "0.11.0"
 dependencies = [
- "ar_archive_writer",
  "astral-addon-rules",
  "astral-base",
  "astral-diagnostics",
  "astral-discord",
  "astral-graphics",
  "astral-lint",
- "astral-native-cache",
  "astral-pluto",
  "astral-pluto-capi",
  "astral-pluto-vm",
@@ -570,13 +557,6 @@ dependencies = [
  "astral-wire",
  "serde",
  "serde_json",
-]
-
-[[package]]
-name = "astral-native-cache"
-version = "0.1.0"
-dependencies = [
- "sha2",
 ]
 
 [[package]]
@@ -645,7 +625,6 @@ dependencies = [
  "astral-lua",
  "astral-markdown",
  "astral-phone",
- "astral-pluto-capi",
  "astral-text",
  "base64 0.23.1",
  "gif",
@@ -683,7 +662,7 @@ dependencies = [
  "flate2",
  "gix",
  "lzma-rs",
- "object 0.41.1",
+ "object",
  "plist",
  "postcard",
  "ratatui",
@@ -741,6 +720,7 @@ dependencies = [
  "astral-devices",
  "astral-lint",
  "astral-lsp",
+ "astral-pluto",
  "astral-pluto-vm",
  "astral-tools-build",
  "base64 0.23.1",
@@ -4937,15 +4917,6 @@ dependencies = [
  "bitflags 2.13.2",
  "objc2",
  "objc2-foundation",
-]
-
-[[package]]
-name = "object"
-version = "0.39.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2e5a6c098c7a3b6547378093f5cc30bc54fd361ce711e05293a5cc589562739b"
-dependencies = [
- "memchr",
 ]
 
 [[package]]

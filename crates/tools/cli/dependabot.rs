@@ -44,10 +44,6 @@ pub fn update_types(message: &str) -> Vec<String> {
     types
 }
 
-fn only_submodules(files: &[String]) -> bool {
-    !files.is_empty() && files.iter().all(|file| file.starts_with("vendor/"))
-}
-
 fn failing(runs: &[CheckRun]) -> Vec<String> {
     runs.iter()
         .filter(|run| {
@@ -65,10 +61,10 @@ fn failing(runs: &[CheckRun]) -> Vec<String> {
         .collect()
 }
 
-pub fn verdict(message: &str, files: &[String], runs: &[CheckRun]) -> Verdict {
+pub fn verdict(message: &str, runs: &[CheckRun]) -> Verdict {
     let types = update_types(message);
 
-    if types.is_empty() && !only_submodules(files) {
+    if types.is_empty() {
         return Verdict::NoMetadata;
     }
 
@@ -230,15 +226,10 @@ fn merge_update(github: &GitHub, branch: &str, sha: &str) -> Result<(), String> 
         return Ok(());
     };
 
-    let files: Vec<String> = github
-        .pages(&format!("pulls/{number}/files"), None)?
-        .iter()
-        .map(|file| text(file, "/filename"))
-        .collect();
     let message = text(&github.get(&format!("commits/{sha}"))?, "/commit/message");
     let runs = check_runs(github, sha)?;
 
-    match verdict(&message, &files, &runs) {
+    match verdict(&message, &runs) {
         Verdict::Merge => {
             github
                 .request(

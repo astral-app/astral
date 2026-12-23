@@ -1,0 +1,257 @@
+use crate::func::{COLLECTIVE, RDKTOCLOSE, VDKREG};
+use crate::lexer::{TK_BREAK, TK_CONTINUE, TK_DBCOLON, TK_GOTO, token_name};
+use crate::parser::Parser;
+use crate::strings::StrId;
+use crate::types::{MAX_TYPED_RETURNS, TDN_NOINFO, TypeDesc, TypeHint, ValType};
+
+const COMMON_GLOBALS: [&[u8]; 3] = [b"table", b"string", b"arg"];
+const HIDE_NEXT: [&str; 2] = [
+    "@pluto_warnings: disable-next",
+    "@pluto_warnings disable-next",
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WarningKind {
+    VarShadow,
+    GlobalShadow,
+    TypeMismatch,
+    UnreachableCode,
+    ExcessiveArguments,
+    DiscardedReturn,
+    FieldShadow,
+    Unused,
+}
+
+impl WarningKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            WarningKind::VarShadow => "var-shadow",
+            WarningKind::GlobalShadow => "global-shadow",
+            WarningKind::TypeMismatch => "type-mismatch",
+            WarningKind::UnreachableCode => "unreachable-code",
+            WarningKind::ExcessiveArguments => "excessive-arguments",
+            WarningKind::DiscardedReturn => "discarded-return",
+            WarningKind::FieldShadow => "field-shadow",
+            WarningKind::Unused => "unused",
+        }
+    }
+
+    pub fn on_by_default(self) -> bool {
+        self != WarningKind::GlobalShadow
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Warning {
+    pub kind: WarningKind,
+    pub line: i32,
+    pub message: String,
+}
+
+fn joined(parts: impl Iterator<Item = String>) -> String {
+    parts.collect::<Vec<_>>().join(", ")
+}
+
+impl Parser<'_> {
+    pub fn warn(&mut self, kind: WarningKind, line: i32, message: String) {
+        let warning = Warning {
+            kind,
+            line,
+            message,
+        };
+
+        if self.quiet || self.warnings.contains(&warning) {
+            return;
+        }
+
+        let above = self
+            .reporter
+            .line_text(if line > 1 { line - 1 } else { line });
+
+        if !HIDE_NEXT.iter().any(|mark| above.contains(mark)) {
+            self.warnings.push(warning);
+        }
+    }
+
+    fn describe_returns(&self, returns: &[TypeHint]) -> String {
+        match returns {
+            [] => "void".into(),
+            [only] => self.hint_to_string(only),
+            several => format!(
+                "({})",
+                joined(several.iter().map(|hint| self.hint_to_string(hint)))
+            ),
+        }
+    }
+
+    pub fn warn_shadowing(&mut self, name: StrId, line: i32) {
+        if self.quiet || name == COLLECTIVE || self.str_bytes(name).starts_with(b"(") {
+            return;
+        }
+
+        for fsi in (0..self.fs.len()).rev() {
+            let shadowed = (0..i32::from(self.fs[fsi].nactvar))
+                .rev()
+                .find(|index| self.local_vardesc_in(fsi, *index).name == name);
+
+            if let Some(index) = shadowed
+                && self.local_debug_info(fsi, index).is_some()
+            {
+                let slot = self.fs[fsi].firstlocal + index;
+                self.actvar[slot as usize].used = true;
+                let first = self.local_vardesc_in(fsi, index).line;
+                let name = self.text(name);
+                self.warn(
+                    WarningKind::VarShadow,
+                    line,
+                    format!("duplicate local declaration: this shadows the initial declaration of '{name}' on line {first}"),
+                );
+                return;
+            }
+        }
+
+        if COMMON_GLOBALS.contains(&self.str_bytes(name)) {
+            let name = self.text(name);
+            self.warn(
+                WarningKind::GlobalShadow,
+                line,
+                format!("duplicate global declaration: this shadows the initial global definition of '{name}'"),
+            );
+        }
+    }
+
+    pub fn warn_unused(&mut self, vidx: i32) {
+        let variable = self.local_vardesc(vidx);
+        let (name, line) = (variable.name, variable.line);
+        let checked = !self.quiet && !variable.used && matches!(variable.kind, VDKREG | RDKTOCLOSE);
+
+        if !checked || self.str_bytes(name).starts_with(b"_") || self.str_bytes(name) == b"self" {
+            return;
+        }
+
+        let name = self.text(name);
+        self.warn(
+            WarningKind::Unused,
+            line,
+            format!("unused local variable: '{name}' is unused"),
+        );
+    }
+
+    pub fn warn_assignment(&mut self, name: StrId, hint: &TypeHint, value: &TypeHint, line: i32) {
+        if self.quiet {
+            return;
+        }
+
+        let message = format!(
+            "variable type mismatch: '{}' type-hinted as '{}', but provided with '{}' value",
+            self.text(name),
+            self.hint_to_string(hint),
+            self.hint_to_string(value)
+        );
+        self.warn(WarningKind::TypeMismatch, line, message);
+    }
+
+    pub fn warn_return(
+        &mut self,
+        hinted: i8,
+        hints: &[TypeHint; MAX_TYPED_RETURNS],
+        returned: i8,
+        types: &[TypeHint; MAX_TYPED_RETURNS],
+        line: i32,
+    ) {
+        if self.quiet || hinted == TDN_NOINFO {
+            return;
+        }
+
+        let hints = &hints[..hinted.max(0) as usize];
+        let types = &types[..returned.max(0) as usize];
+        let compatible = hints.len() == types.len()
+            && hints
+                .iter()
+                .zip(types)
+                .all(|(hint, value)| self.types.is_compatible_with_hint(hint, value));
+
+        if !compatible {
+            let message = format!(
+                "function was hinted to return {} but actually returns {}",
+                self.describe_returns(hints),
+                self.describe_returns(types)
+            );
+            self.warn(WarningKind::TypeMismatch, line, message);
+        }
+    }
+
+    pub fn warn_arguments(&mut self, function: &TypeDesc, arguments: &[TypeHint], line: i32) {
+        if self.quiet {
+            return;
+        }
+
+        for (index, parameter) in function.params.iter().enumerate() {
+            let hint = self.types.get(*parameter).clone();
+            let mut argument = arguments.get(index).cloned().unwrap_or_default();
+
+            if index >= arguments.len() {
+                self.types.emplace_type(&mut argument, ValType::Null);
+            }
+
+            if hint.empty()
+                || argument.empty()
+                || self.types.is_compatible_with_hint(&hint, &argument)
+            {
+                continue;
+            }
+
+            let named = match function.pnames.get(index) {
+                Some(Some(name)) => format!("Function's '{}' parameter", self.text(*name)),
+                _ => format!("Parameter {}", index + 1),
+            };
+            let message = format!(
+                "argument type mismatch: {named} was type-hinted as '{}' but provided with '{}'",
+                self.hint_to_string(&hint),
+                self.hint_to_string(&argument)
+            );
+            self.warn(WarningKind::TypeMismatch, line, message);
+        }
+
+        let expected = function.nparam;
+
+        if expected != TDN_NOINFO && !function.vararg && arguments.len() > expected.max(0) as usize
+        {
+            let plural = if expected == 1 { "" } else { "s" };
+            self.warn(
+                WarningKind::ExcessiveArguments,
+                line,
+                format!(
+                    "too many arguments: expected {expected} argument{plural}, got {}",
+                    arguments.len()
+                ),
+            );
+        }
+    }
+
+    pub fn warn_repeated_field(&mut self, name: StrId) {
+        let line = self.line_number();
+        let name = self.text(name);
+        self.warn(
+            WarningKind::FieldShadow,
+            line,
+            format!("duplicate table field: this overwrites the value assigned to field '{name}' earlier"),
+        );
+    }
+
+    pub fn warn_unreachable(&mut self, line: i32) {
+        let escaped = matches!(self.laststat, TK_BREAK | TK_CONTINUE)
+            || (self.laststat == TK_GOTO && self.t.token != TK_DBCOLON);
+
+        if escaped {
+            let statement = token_name(self.laststat);
+            self.warn(
+                WarningKind::UnreachableCode,
+                line,
+                format!(
+                    "unreachable code: this code comes after an escaping '{statement}' statement"
+                ),
+            );
+        }
+    }
+}

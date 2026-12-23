@@ -7,7 +7,7 @@ use crate::repo::{self, strings};
 const FUZZ_TOOLCHAIN: &str = "+nightly-2026-12-18";
 const SOURCE_SEEDS: [(&str, &[&str]); 1] = [(
     "pluto_compiler",
-    &["vendor/pluto/testes", "packages/addons/plugins"],
+    &["crates/pluto/tests/corpus", "packages/addons/plugins"],
 )];
 
 fn source_seeds(target: &str) -> Vec<PathBuf> {
