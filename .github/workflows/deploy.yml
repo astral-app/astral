@@ -68,6 +68,7 @@ jobs:
         if: steps.inputs.outputs.built != 'true'
         env:
           ASTRAL_CLI: astral
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           rustup target add wasm32-wasip1
           apps/web/deploy/bundle.sh "$RUNNER_TEMP/website"

@@ -2,19 +2,27 @@ import type { Plugin } from 'vite';
 
 import { site } from './addons.ts';
 
-const virtualId = 'virtual:astral-release';
-const resolvedId = `\0${virtualId}`;
+const RELEASE = 'virtual:astral-release';
+const SIDELOAD_TOOLS = 'virtual:astral-sideload-tools';
+const RESOLVED = '\0';
 
 /**
- * Snapshots the newest release into the build with `astral site release`, so the static page links real files before any script runs; `null` offline.
+ * Snapshots the newest release and the sideloading tools' current versions into the build with `astral site`, so the static page links real files and names real versions before any script runs; `null` offline.
  * @returns The plugin.
  */
 export function astralRelease(): Plugin {
 	return {
 		name: 'astral-release',
-		resolveId: (id) => (id === virtualId ? resolvedId : undefined),
+		resolveId: (id) =>
+			id === RELEASE || id === SIDELOAD_TOOLS ? `${RESOLVED}${id}` : undefined,
 		load(id) {
-			return id === resolvedId ? `export const release = ${site('release')};\n` : undefined;
+			if (id === `${RESOLVED}${RELEASE}`) {
+				return `export const release = ${site('release')};\n`;
+			}
+
+			return id === `${RESOLVED}${SIDELOAD_TOOLS}`
+				? `export const sideloadTools = ${site('sideload-tools')};\n`
+				: undefined;
 		},
 	};
 }

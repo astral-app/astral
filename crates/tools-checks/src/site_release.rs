@@ -1,6 +1,15 @@
 use serde_json::{Map, Value, json};
 
 const RELEASES: &str = "https://api.github.com/repos/astral-app/astral/releases?per_page=1";
+
+const FEATHER_RELEASES: &str =
+    "https://api.github.com/repos/claration/Feather/releases?per_page=10";
+
+const ILOADER_RELEASES: &str = "https://api.github.com/repos/nab138/iloader/releases?per_page=10";
+const ALTSTORE_SOURCE: &str = "https://cdn.altstore.io/file/altstore/apps.json";
+const ALTSTORE: &str = "com.rileytestut.AltStore";
+const WITHDRAWN: &str = "do not use";
+
 type FileKind = (&'static str, fn(&str) -> bool);
 
 const FILE_KINDS: [FileKind; 5] = [
@@ -49,22 +58,66 @@ pub fn snapshot(github: &Value) -> Value {
     })
 }
 
-pub fn latest() -> Value {
+fn github_releases(url: &str) -> Vec<Value> {
     let token = astral_tools_build::flags::environment("GITHUB_TOKEN");
-    let mut request = ureq::get(RELEASES).header("accept", "application/vnd.github+json");
+    let mut request = ureq::get(url).header("accept", "application/vnd.github+json");
 
     if !token.is_empty() {
         request = request.header("authorization", &format!("Bearer {token}"));
     }
 
-    let newest = request
+    request
         .call()
         .ok()
         .and_then(|response| response.into_body().read_to_string().ok())
-        .and_then(|body| serde_json::from_str::<Vec<Value>>(&body).ok())
-        .and_then(|releases| releases.into_iter().next());
+        .and_then(|body| serde_json::from_str(&body).ok())
+        .unwrap_or_default()
+}
 
-    newest.as_ref().map_or(Value::Null, snapshot)
+pub fn latest() -> Value {
+    github_releases(RELEASES)
+        .first()
+        .map_or(Value::Null, snapshot)
+}
+
+fn works(release: &Value) -> bool {
+    let name = release["name"].as_str().unwrap_or_default().to_lowercase();
+
+    release["prerelease"] != true && release["draft"] != true && !name.contains(WITHDRAWN)
+}
+
+fn working_version(releases: &[Value]) -> Option<String> {
+    let release = releases.iter().find(|release| works(release))?;
+
+    Some(
+        release["tag_name"]
+            .as_str()?
+            .trim_start_matches('v')
+            .to_owned(),
+    )
+}
+
+fn altstore_version(source: &Value) -> Option<String> {
+    let altstore = source["apps"]
+        .as_array()?
+        .iter()
+        .find(|app| app["bundleIdentifier"] == ALTSTORE)?;
+
+    Some(altstore["versions"][0]["version"].as_str()?.to_owned())
+}
+
+fn altstore_source() -> Option<Value> {
+    let response = ureq::get(ALTSTORE_SOURCE).call().ok()?;
+
+    serde_json::from_str(&response.into_body().read_to_string().ok()?).ok()
+}
+
+pub fn sideload_tools() -> Value {
+    json!({
+        "altstore": altstore_source().as_ref().and_then(altstore_version),
+        "feather": working_version(&github_releases(FEATHER_RELEASES)),
+        "iloader": working_version(&github_releases(ILOADER_RELEASES)),
+    })
 }
 
 #[cfg(test)]
@@ -100,6 +153,29 @@ mod tests {
                 },
             })
         );
+    }
+
+    #[test]
+    fn a_tools_version_skips_withdrawn_and_unfinished_releases() {
+        let releases = [
+            json!({ "tag_name": "nightly", "name": "Nightly", "prerelease": true }),
+            json!({ "tag_name": "v0.6.4", "name": "0.6.4 (DO NOT USE)", "prerelease": false }),
+            json!({ "tag_name": "v0.6.3", "name": "0.6.3", "prerelease": false, "draft": false }),
+        ];
+
+        assert_eq!(working_version(&releases), Some("0.6.3".to_owned()));
+        assert_eq!(working_version(&releases[..2]), None);
+    }
+
+    #[test]
+    fn altstores_version_comes_from_its_own_source_and_not_its_beta() {
+        let source = json!({ "apps": [
+            { "bundleIdentifier": "com.rileytestut.AltStore.Beta", "versions": [{ "version": "2.3.5b" }] },
+            { "bundleIdentifier": ALTSTORE, "versions": [{ "version": "2.3.4" }, { "version": "2.3.3" }] },
+        ] });
+
+        assert_eq!(altstore_version(&source), Some("2.3.4".to_owned()));
+        assert_eq!(altstore_version(&json!({})), None);
     }
 
     #[test]

@@ -14,6 +14,7 @@ import { links } from '~/site/data';
 import { type Package, type Platform, type Source, installPlatforms } from './packages';
 import { type Release, fetchLatestRelease, formatSize } from './release';
 import { ManagersButton } from './managers';
+import { SideloadGuide } from './sideload-guide';
 
 type SourceFieldProps = { source: Source };
 type PlatformBlockProps = { platform: Platform; release: Accessor<Release | null> };
@@ -166,6 +167,8 @@ export function InstallPage() {
 					body='Choose your phone. Most people want the first option.'
 				/>
 			</section>
+
+			<SideloadGuide />
 
 			{/* Splits the guided path from the full list, so a newcomer stops at the chooser. */}
 			<div role='separator' class='install-split'>
