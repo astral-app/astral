@@ -766,16 +766,18 @@ pub unsafe extern "C" fn astral_lua_valid_plugin_identifier(
 }
 
 const MAX_NETWORK_HOSTS: usize = 32;
+const ANY_NETWORK_HOST: &str = "*";
 
 fn valid_network_host(host: &str) -> bool {
     let name = host.strip_prefix("*.").unwrap_or(host);
 
-    !name.is_empty()
-        && name.len() <= 253
-        && name.contains('.')
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'.')
+    host == ANY_NETWORK_HOST
+        || !name.is_empty()
+            && name.len() <= 253
+            && name.contains('.')
+            && name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'.')
 }
 
 fn network_hosts_of(manifest: &toml::Table) -> Vec<String> {
@@ -797,11 +799,16 @@ fn network_hosts_of(manifest: &toml::Table) -> Vec<String> {
     hosts
 }
 
+/// Whether a manifest's hosts leave the `network` permission unlimited: none listed, or `*`.
+pub fn reaches_any_host<Host: AsRef<str>>(hosts: &[Host]) -> bool {
+    hosts.is_empty() || hosts.iter().any(|host| host.as_ref() == ANY_NETWORK_HOST)
+}
+
 impl Package {
     pub fn allows_network_host(&self, host: &str) -> bool {
         let host = host.to_ascii_lowercase();
 
-        self.network_hosts.is_empty()
+        reaches_any_host(&self.network_hosts)
             || self
                 .network_hosts
                 .iter()

@@ -1,4 +1,5 @@
 ASTRAL_ABOUT = "Informazioni"
+ASTRAL_PERMISSION_ANY_HOST = "Qualsiasi sito web"
 ASTRAL_RESTART = "Riavvia"
 ASTRAL_ADDONS = "Componenti aggiuntivi"
 ASTRAL_ANIMATED_EMOJI = "Emoji animate"

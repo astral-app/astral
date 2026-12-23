@@ -202,3 +202,12 @@ fn locale_helpers() {
     assert!(!valid_plugin_identifier("Astral"));
     assert!(!valid_plugin_identifier("a..b"));
 }
+
+#[test]
+fn a_star_or_no_list_reaches_any_host() {
+    use astral_core::lua::plugins::package::reaches_any_host;
+
+    assert!(reaches_any_host::<&str>(&[]));
+    assert!(reaches_any_host(&["*"]));
+    assert!(!reaches_any_host(&["*.example.org"]));
+}

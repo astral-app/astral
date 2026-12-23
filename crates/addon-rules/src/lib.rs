@@ -23,6 +23,8 @@ struct Manifest {
     min_discord: Option<String>,
     activate_on: Option<Vec<String>>,
     start: Option<String>,
+    permissions: Option<Vec<String>>,
+    network_hosts: Option<Vec<String>>,
 }
 
 pub const PLATFORMS: [&str; 2] = ["ios", "android"];
@@ -36,6 +38,29 @@ pub fn platform_problems(platforms: &[String]) -> Vec<String> {
         .iter()
         .filter(|platform| !PLATFORMS.contains(&platform.as_str()))
         .map(|platform| format!("platform \"{platform}\" should be one of {PLATFORMS:?}"))
+        .collect()
+}
+
+pub fn network_host_problems(permissions: &[String], hosts: &[String]) -> Vec<String> {
+    let networked = permissions.iter().any(|permission| permission == "network");
+
+    if networked && hosts.is_empty() {
+        return vec![
+            "network_hosts is missing; list the hosts the plugin's requests reach, or [\"*\"] when users choose them"
+                .to_owned(),
+        ];
+    }
+
+    if hosts.len() > 1 && hosts.iter().any(|host| host == "*") {
+        return vec!["network_hosts has \"*\" beside other hosts; keep only \"*\"".to_owned()];
+    }
+
+    hosts
+        .iter()
+        .filter(|host| host.contains('/') || host.contains(':'))
+        .map(|host| {
+            format!("network host \"{host}\" should be a host name without a scheme, port or path")
+        })
         .collect()
 }
 
@@ -214,6 +239,11 @@ pub fn manifest_problems(kind: AddonKind, folder: &str, text: &str) -> Vec<Strin
     if let Some(activate_on) = &manifest.activate_on {
         problems.extend(activation_problems(activate_on, manifest.start.as_deref()));
     }
+
+    problems.extend(network_host_problems(
+        manifest.permissions.as_deref().unwrap_or_default(),
+        manifest.network_hosts.as_deref().unwrap_or_default(),
+    ));
 
     if let Ok(table) = toml::from_str::<toml::Table>(text) {
         problems.extend(apis::api_problems(&table));

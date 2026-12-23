@@ -1,7 +1,7 @@
 id = "astral.quote-card"
 name = "Quote Card"
 description = "Turns a message into a shareable quote image from its long-press menu, with a preview and a choice of styles before you send it."
-version = "0.2.7"
+version = "0.2.8"
 min_api_version = "0.2.0"
 icon = "ImageIcon"
 main = "main.lua"
@@ -15,6 +15,7 @@ permissions = [
 	"ui.toasts",
 	"ui.dialogs",
 ]
+network_hosts = ["*.storage.googleapis.com", "api.voids.top", "cdn.voids.top"]
 
 [[authors]]
 name = "spin"

@@ -5,6 +5,7 @@ version = "1.0.3"
 icon = "res://ic_mana_badge"
 main = "main.lua"
 permissions = ["network", "net.discord", "ui.images"]
+network_hosts = ["api.astral.llc"]
 
 [[authors]]
 name = "astral"

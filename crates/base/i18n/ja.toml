@@ -1,4 +1,5 @@
 ASTRAL_ABOUT = "概要"
+ASTRAL_PERMISSION_ANY_HOST = "すべてのウェブサイト"
 ASTRAL_RESTART = "再起動"
 ASTRAL_ADDONS = "アドオン"
 ASTRAL_ANIMATED_EMOJI = "アニメーション絵文字"
