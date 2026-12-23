@@ -298,6 +298,8 @@ fn tool_list() -> Value {
         "inputSchema": {"type": "object", "properties": {"kind": {"type": "string", "enum": ["sheet", "toast"]}, "spec": {"type": "object"}}, "required": ["kind", "spec"]},
     }));
 
+    tools.extend(crate::mcp_sim::tools());
+
     json!({ "tools": tools })
 }
 
@@ -414,6 +416,15 @@ fn call(params: &Value) -> Value {
         .cloned()
         .unwrap_or_else(|| json!({}));
 
+    if let Some(outcome) = crate::mcp_sim::call(name, &arguments) {
+        return match outcome {
+            Ok(seen) => {
+                json!({"content": [{"type": "text", "text": trimmed(&seen.to_string())}]})
+            }
+            Err(error) => failure(&error),
+        };
+    }
+
     match name {
         "screenshot" => return screenshot(&arguments),
         "test_plugin" => return test_plugin(&arguments),
@@ -494,6 +505,8 @@ pub fn run(_arguments: &[String]) -> Result<(), String> {
                 .map_err(|error| format!("Failed to flush the MCP reply: {error}"))?;
         }
     }
+
+    crate::mcp_sim::close();
 
     Ok(())
 }
