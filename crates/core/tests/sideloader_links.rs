@@ -1,4 +1,4 @@
-use astral_core::settings::pages::{Variant, release_ipa, sideloader_links};
+use astral_core::settings::pages::{Installed, Variant, release_ipa, sideloader_links};
 
 const IPA: &str =
     "https://github.com/astral-app/astral/releases/download/v0.13.0/astral-0.13.0.ipa";
@@ -10,7 +10,7 @@ fn every_sideloader_gets_an_install_link() {
         release_ipa("0.13.0", Variant::Slim),
         "https://github.com/astral-app/astral/releases/download/v0.13.0/astral-0.13.0-slim.ipa"
     );
-    let links = sideloader_links(IPA, "", |_| false);
+    let links = sideloader_links(IPA, &Installed::default(), |_| false);
     let names: Vec<&str> = links.iter().map(|(name, _)| *name).collect();
     assert_eq!(names, ["AltStore", "SideStore", "Feather"]);
     assert_eq!(links[2].1, format!("feather://install/{IPA}"));
@@ -28,8 +28,12 @@ fn every_sideloader_gets_an_install_link() {
 
 #[test]
 fn the_installing_sideloader_comes_first() {
-    let names = |install: &str| {
-        sideloader_links(IPA, install, |scheme| scheme == "feather://")
+    let names = |signing: &str| {
+        let install = Installed {
+            signing: signing.to_owned(),
+            live_container: false,
+        };
+        sideloader_links(IPA, &install, |scheme| scheme == "feather://")
             .into_iter()
             .map(|(name, _)| name)
             .collect::<Vec<_>>()
@@ -44,4 +48,22 @@ fn the_installing_sideloader_comes_first() {
         ["AltStore", "SideStore", "Feather"]
     );
     assert_eq!(names(""), ["Feather", "AltStore", "SideStore"]);
+}
+
+#[test]
+fn live_container_comes_first_without_asking_ios() {
+    let install = Installed {
+        signing: "Development · SideStore".to_owned(),
+        live_container: true,
+    };
+    let links = sideloader_links(IPA, &install, |scheme| {
+        assert_ne!(scheme, "livecontainer://");
+        false
+    });
+    let names: Vec<&str> = links.iter().map(|(name, _)| *name).collect();
+    assert_eq!(names, ["LiveContainer", "SideStore", "AltStore", "Feather"]);
+    assert_eq!(
+        links[0].1,
+        "livecontainer://install?url=https%3A%2F%2Fgithub.com%2Fastral-app%2Fastral%2Freleases%2Fdownload%2Fv0.13.0%2Fastral-0.13.0.ipa"
+    );
 }
