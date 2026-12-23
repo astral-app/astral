@@ -492,6 +492,7 @@ local fn snowflake_integer(id)
 end
 
 local awaiting = setmetatable({}, { __mode = "k" })
+local tasks = setmetatable({}, { __mode = "k" })
 
 local fn resume_task(task, ...)
 	local ok, failure = coroutine.resume(task, ...)
@@ -508,8 +509,24 @@ end
 fn astral.async(func, ...)
 	local task = coroutine.create(func)
 	native.mark_task(task)
+	tasks[task] = true
 	resume_task(task, ...)
 	return task
+end
+
+fn astral._close_tasks()
+	local problem
+	for task in pairs(tasks) do
+		if coroutine.status(task) == "suspended" then
+			local closed, failure = coroutine.close(task)
+			if not closed then
+				problem = problem or failure
+			end
+		end
+	end
+	if problem != nil then
+		error(problem, 0)
+	end
 end
 
 astral.task = {}

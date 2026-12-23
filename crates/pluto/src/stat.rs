@@ -1016,6 +1016,24 @@ impl Parser<'_> {
         }
     }
 
+    fn deferstat(&mut self, line: i32) -> Result<()> {
+        self.next();
+        let reg = i32::from(self.fs_ref().freereg);
+        let index = self.open_child(line);
+        self.fs().in_defer = true;
+        self.statlist(None)?;
+        let last = self.line_number();
+        self.fs().f.lastlinedefined = last;
+        self.check_match(TK_END, TK_NAME, line)?;
+        let mut body = ExpDesc::default();
+        self.close_child(index, &mut body)?;
+        self.new_localvar_literal(b"(defer)");
+        self.adjust_local_vars(1);
+        self.mark_to_be_closed();
+        self.code_abc_k(OP_DEFER, reg, 0, 0, 0)?;
+        Ok(())
+    }
+
     fn check_to_close(&mut self, level: i32) -> Result<()> {
         if level != -1 {
             self.mark_to_be_closed();
@@ -1270,6 +1288,13 @@ impl Parser<'_> {
     }
 
     fn retstat(&mut self, prop: Option<&mut Prop>) -> Result<()> {
+        if self.fs_ref().in_defer {
+            return Err(self.error_on_line(
+                "defer cannot return",
+                "the function around it is already returning.",
+                self.lastline,
+            ));
+        }
         let mut first = self.nvarstack();
         let mut nret;
         let token = self.t.token;
@@ -1455,6 +1480,11 @@ impl Parser<'_> {
                     && matches!(self.lookahead(), t if t == ch(b'<') || t == TK_NAME || t == ch(b'*') || t == TK_FUNCTION) =>
             {
                 self.globalstatfunc(line)?;
+            }
+            TK_NAME if self.is_defer() => self.deferstat(line)?,
+            TK_NAME if self.is_try() => {
+                let mut nothing = ExpDesc::default();
+                self.tryexp(&mut nothing)?;
             }
             _ => self.exprstat()?,
         }

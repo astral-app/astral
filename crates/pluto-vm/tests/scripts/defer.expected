@@ -1,0 +1,41 @@
+order	body b a r
+raises	false	boom
+raises	cleanup
+loop	1 end1 end2
+block	in inner after
+got	1
+nil	no
+nil	why
+got	nil
+got	false
+got	5
+nil	defer.pluto:39: native
+nil	defer.pluto:39: attempt to call a nil value (local 'f')
+3
+nil	no
+nil	no
+both	closed
+42
+3
+5
+true
+coclose	co
+y
+nil	late
+false	in defer
+nil	[string "function f() defer return 1 end end"]:1: defer cannot return
+    1 | function f() defer return 1 end end
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ here: the function around it is already returning.
+nil	[string "local x = try 5"]:1: unexpected symbol near '5'
+    1 | local x = try 5
+      |               ^ here: unexpected symbol.
+nil	[string "function f() defer try g() end end"]:1: defer cannot return
+    1 | function f() defer try g() end end
+      |                    ^^^ here: 'try' would return from the 'defer' block.
+true
+waiting
+resumed	7
+true
+tail	early late
+nested	outer inner innermost
+4

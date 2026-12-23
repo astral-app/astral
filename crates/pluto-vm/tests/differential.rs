@@ -16,7 +16,7 @@ fn scripts() -> Vec<std::path::PathBuf> {
 }
 
 #[test]
-fn every_script_prints_what_c_pluto_printed() {
+fn every_script_prints_what_is_expected() {
     let mut failures = Vec::new();
 
     for script in scripts() {

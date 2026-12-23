@@ -187,6 +187,17 @@ fn unfinished_code_still_gives_a_tree() {
 }
 
 #[test]
+fn defer_and_try_are_words_only_where_they_open_something() {
+    let source = "local fn save()\n\tdefer print(1) end\n\tlocal v = try load(2)\n\treturn try box:open(v)\nend\nlocal defer, try = 1, 2\nprint(defer, try)\n";
+    let tree = parse(source);
+    let shape = tree.root_node().to_sexp();
+
+    assert!(!tree.root_node().has_error(), "{shape}");
+    assert_eq!(shape.matches("defer_statement").count(), 1, "{shape}");
+    assert_eq!(shape.matches("try_expression").count(), 2, "{shape}");
+}
+
+#[test]
 fn fields_name_the_parts_of_a_declaration() {
     let source = "local fn add(a: number, b = 1): number\n\treturn a + b\nend\n";
     let tree = parse(source);

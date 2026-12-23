@@ -1259,6 +1259,14 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
                 lua.push_nil();
                 lua.set_field(-3, "on_stop");
                 call(plugin, 0, 0, "on_stop");
+            } else {
+                lua.pop(1);
+            }
+
+            lua.get_field(-1, "_close_tasks");
+
+            if lua.is_function(-1) {
+                call(plugin, 0, 0, "on_stop");
             }
         }
 

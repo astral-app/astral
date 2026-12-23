@@ -88,3 +88,33 @@ fn accepts_a_script_that_ends_with_a_list_or_a_piped_method() {
         assert_eq!(astral_pluto::verify(&bytecode), Ok(()), "{source}");
     }
 }
+
+#[test]
+fn a_broken_try_is_rejected() {
+    const TRYCALL: u32 = 87;
+    const TRYTEST: u32 = 88;
+    const JMP: u32 = 56;
+
+    let bytecode =
+        astral_pluto::compile(b"local f = print local v = try f(1) return v", "=x").unwrap();
+    let place = |wanted: u32| {
+        bytecode
+            .windows(4)
+            .position(|window| {
+                u32::from_le_bytes([window[0], window[1], window[2], window[3]]) & 0x7f == wanted
+                    && window[3] == if wanted == TRYCALL { 3 } else { 0 }
+            })
+            .unwrap()
+    };
+
+    let mut one_result = bytecode.clone();
+    one_result[place(TRYCALL) + 3] = 2;
+    assert!(astral_pluto::verify(&one_result).is_err());
+
+    let mut no_return = bytecode.clone();
+    let after = place(TRYTEST) + 4;
+    no_return[after..after + 4].copy_from_slice(&JMP.to_le_bytes());
+    assert!(astral_pluto::verify(&no_return).is_err());
+
+    assert_eq!(astral_pluto::verify(&bytecode), Ok(()));
+}

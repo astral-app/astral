@@ -40,6 +40,8 @@ const WORDS: &[&str] = &[
     "private",
     "protected",
     "global",
+    "defer",
+    "try",
     "default",
     "$if",
     "$elseif",
@@ -470,10 +472,44 @@ impl Parser<'_> {
             "enum" => self.attempt(|parser| parser.enum_declaration(None)),
             "export" => self.attempt(Self::export_statement),
             "global" => self.attempt(Self::global_statement),
+            "defer" if self.opens_a_block(1) => Some(self.defer_statement()),
+            "try" if self.is_name_on_line(1) => Some(self.try_expression()),
             _ => None,
         };
 
         soft.unwrap_or_else(|| self.expression_statement())
+    }
+
+    fn opens_a_block(&self, offset: usize) -> bool {
+        let token = self.token_at(offset);
+
+        token.kind == TokenKind::Name
+            || token.kind == TokenKind::Keyword
+                && !matches!(self.text_of(token), "and" | "or" | "in" | "then" | "else")
+    }
+
+    fn defer_statement(&mut self) -> usize {
+        let mut kids = Kids::default();
+        let keyword = self.anonymous();
+        kids.add(keyword);
+        self.body(&mut kids, &[]);
+        let end = self.expect("end");
+        kids.add(end);
+        self.finish("defer_statement", &kids)
+    }
+
+    fn try_expression(&mut self) -> usize {
+        let keyword = self.anonymous();
+        let call = self.prefix_expression();
+        let mut kids = Kids::default();
+        kids.add(keyword).field("call", call);
+        self.finish("try_expression", &kids)
+    }
+
+    fn is_name_on_line(&self, offset: usize) -> bool {
+        let (here, next) = (self.token(), self.token_at(offset));
+
+        next.kind == TokenKind::Name && !self.source[here.end..next.start].contains('\n')
     }
 
     fn is_name_at(&self, offset: usize) -> bool {
@@ -1280,6 +1316,7 @@ impl Parser<'_> {
             (TokenKind::Name, "new") if self.is_name_at(1) => self
                 .attempt(Self::new_expression)
                 .unwrap_or_else(|| self.prefix_expression()),
+            (TokenKind::Name, "try") if self.is_name_on_line(1) => self.try_expression(),
             _ if self.starts_prefix() => self.prefix_expression(),
             _ => self.missing("identifier", true),
         }

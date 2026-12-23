@@ -42,6 +42,7 @@ pub fn needed(source: &str) -> &'static str {
 
     name.find_iter(&code)
         .filter_map(|found| introduced(found.as_str()))
+        .chain(astral_lint::language::newest_syntax(source).map(|(version, _)| version))
         .max_by_key(|version| parsed(version))
         .unwrap_or(oldest)
 }
@@ -57,6 +58,7 @@ mod tests {
             needed("astral.haptics.pattern({}) astral.crypto.uuid()"),
             "0.3.0"
         );
+        assert_eq!(needed("local v = try f()"), "0.14.0");
     }
 
     #[test]

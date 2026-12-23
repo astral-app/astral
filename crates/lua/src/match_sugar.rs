@@ -57,6 +57,17 @@ fn opens(source: &str, all: &[Token], index: usize) -> bool {
                     .checked_sub(1)
                     .is_some_and(|previous| text(source, &all[previous]) == "local")
         }
+        TokenKind::Name if word == "defer" => {
+            let starts_statement = starts_line(source, token)
+                || index.checked_sub(1).is_some_and(|previous| {
+                    matches!(text(source, &all[previous]), "then" | "do" | "else" | ";")
+                });
+
+            starts_statement
+                && all
+                    .get(index + 1)
+                    .is_some_and(|next| matches!(next.kind, TokenKind::Name | TokenKind::Keyword))
+        }
         TokenKind::Name if word == "begin" => all[..index]
             .iter()
             .rev()

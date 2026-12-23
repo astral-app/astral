@@ -760,7 +760,7 @@ impl Parser<'_> {
         }
     }
 
-    fn open_child(&mut self, line: i32) -> usize {
+    pub fn open_child(&mut self, line: i32) -> usize {
         let index = self.add_prototype();
         let f = Proto {
             linedefined: line,
@@ -770,7 +770,7 @@ impl Parser<'_> {
         index
     }
 
-    fn close_child(&mut self, index: usize, e: &mut ExpDesc) -> Result<()> {
+    pub fn close_child(&mut self, index: usize, e: &mut ExpDesc) -> Result<()> {
         self.code_closure(e)?;
         let proto = self.close_func()?;
         self.fs().f.p[index] = proto;
@@ -1806,6 +1806,34 @@ impl Parser<'_> {
         self.switch_impl(TK_ARROW, Some(v.reg()))
     }
 
+    /// `try f(x)`: the first result, or a return of nil and the error from the enclosing function.
+    pub fn tryexp(&mut self, v: &mut ExpDesc) -> Result<()> {
+        if self.fs_ref().in_defer {
+            return Err(self.error_here(
+                "defer cannot return",
+                "'try' would return from the 'defer' block.",
+            ));
+        }
+        self.next();
+        self.suffixedexp(v, 0, None)?;
+        if v.k != ExpKind::Call {
+            return Err(
+                self.error_here("try needs a call", "'try' takes a call, as in 'try f(x)'.")
+            );
+        }
+        let pc = v.pc() as usize;
+        let code = &mut self.fs().f.code[pc];
+        set_opcode(code, OP_TRYCALL);
+        set_c(code, 3);
+        let base = arg_a(*code);
+        self.check_stack(1)?;
+        self.code_abc_k(OP_TRYTEST, base, 0, 0, 0)?;
+        self.ret(base, 2)?;
+        self.get_label();
+        *v = ExpDesc::new(ExpKind::NonReloc, base);
+        Ok(())
+    }
+
     pub fn simpleexp(
         &mut self,
         v: &mut ExpDesc,
@@ -1813,6 +1841,9 @@ impl Parser<'_> {
         mut prop: Option<&mut Prop>,
     ) -> Result<()> {
         self.check_for_non_portable_code();
+        if self.is_try() {
+            return self.tryexp(v);
+        }
         let set_prop = |parser: &Parser, prop: &mut Option<&mut Prop>, ty: ValType| {
             if let Some(prop) = prop.as_deref_mut() {
                 prop.n = 1;

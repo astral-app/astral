@@ -93,6 +93,22 @@ fn is_match_arm(token: &Token) -> bool {
             .any(|word| word == "then")
 }
 
+fn is_defer(token: &Token) -> bool {
+    let before = token.before.trim_end();
+    let starts_statement = before.is_empty()
+        || before.ends_with(';')
+        || ["then", "do", "else", "repeat"]
+            .iter()
+            .any(|word| ends_with_word(before, word));
+    let after = token.after.trim();
+    let opens = after.is_empty()
+        || token.after.starts_with([' ', '\t'])
+            && after
+                .starts_with(|character: char| character.is_ascii_alphabetic() || character == '_');
+
+    token.text == "defer" && starts_statement && opens
+}
+
 fn bracket(text: &str) -> i8 {
     match text {
         "(" | "[" | "{" => 1,
@@ -114,7 +130,7 @@ fn kinds(line: &str) -> Vec<Kind> {
                 Kind::Else
             } else if token.text == "elseif" || is_match_arm(token) {
                 Kind::ElseIf
-            } else if OPENERS.contains(&token.text) || direction > 0 {
+            } else if OPENERS.contains(&token.text) || direction > 0 || is_defer(token) {
                 Kind::Open
             } else {
                 Kind::Other

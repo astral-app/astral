@@ -451,7 +451,7 @@ impl Parser<'_> {
     fn fit_call_arguments(&mut self, pc: usize) -> Result<()> {
         let instruction = self.fs().f.code[pc];
 
-        if !matches!(opcode(instruction), OP_CALL | OP_TAILCALL) {
+        if !matches!(opcode(instruction), OP_CALL | OP_TAILCALL | OP_TRYCALL) {
             return Ok(());
         }
 

@@ -1,0 +1,45 @@
+---
+source: crates/pluto/tests/listings.rs
+expression: "listing(\"local function save(f)\\n  for i = 1, 2 do\\n    defer f(i) end\\n    if i == 2 then break end\\n  end\\n  local v = try f(1, 2)\\n  return v, try f.open()\\nend\\nreturn save\")"
+---
+function main (lines 0-0, 0 params, 2 slots, 1 upvalues, vararg)
+     1 VARARGPREP 0 0 0
+     2 CLOSURE    0 0
+     3 RETURN     0 2 1
+     4 RETURN     1 1 1
+  u0 = _ENV (stack 0 kind 0)
+function main.0 (lines 1-8, 1 params, 5 slots, 0 upvalues)
+     1 LOADI      1 1
+     2 LOADI      2 2
+     3 LOADI      3 1
+     4 FORPREP    1 8
+     5 CLOSURE    4 0
+     6 DEFER      4 0 0
+     7 EQI        3 129 0
+     8 JMP        2
+     9 CLOSE      1 0 0
+    10 JMP        3
+    11 CLOSE      4 0 0
+    12 CLOSE      3 0 0
+    13 FORLOOP    1 9
+    14 MOVE       1 0 0
+    15 LOADI      2 1
+    16 LOADI      3 2
+    17 TRYCALL    1 3 3
+    18 TRYTEST    1 0 0
+    19 RETURN     1 3 0k
+    20 MOVE       2 1 0
+    21 GETFIELD   3 0 0
+    22 TRYCALL    3 1 3
+    23 TRYTEST    3 0 0
+    24 RETURN     3 3 0k
+    25 RETURN     2 3 0k
+    26 RETURN     2 1 0k
+  k0 = "open"
+function main.0.0 (lines 3-3, 0 params, 2 slots, 2 upvalues)
+     1 GETUPVAL   0 0 0
+     2 GETUPVAL   1 1 0
+     3 CALL       0 2 1
+     4 RETURN0    0 1 0
+  u0 = f (stack 0 kind 0)
+  u1 = i (stack 3 kind 1)

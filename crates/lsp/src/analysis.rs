@@ -834,6 +834,7 @@ fn outline_of(source: &str, node: Node, analysis: &Analysis) -> Vec<OutlineItem>
             | "expression_list"
             | "arguments"
             | "do_statement"
+            | "defer_statement"
             | "if_statement"
             | "block" => {
                 let nested = outline_of(source, child, analysis);

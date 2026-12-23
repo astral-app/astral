@@ -5582,6 +5582,34 @@ fn segmented_choice_settings(work: &Path) {
     support::reset_pages();
 }
 
+fn a_waiting_task_runs_what_it_deferred_when_its_plugin_stops(work: &Path) {
+    let root = work.join("deferred-tasks-host");
+    let main = "astral.async(fn()\n\tdefer astral.gateway.dispatch('ASTRAL_DEFERRED', {}) end\n\tastral.await(fn(done) finish = done end)\nend)\nastral.async(fn()\n\tdefer astral.gateway.dispatch('ASTRAL_DONE_BEFORE', {}) end\nend)\n";
+    plugin(
+        &root,
+        "deferred",
+        &manifest("astral.deferred-tasks", &["messages.local"]),
+        main,
+    );
+    let sent = recorder::<String>();
+    let record = sent.clone();
+    on("dispatchGateway", move |arguments| {
+        push(
+            &record,
+            arguments[0].as_str().unwrap_or_default().to_owned(),
+        );
+        json!(true)
+    });
+    start_host(&root, developer_settings(&root), None);
+    let finished = recorded(&sent);
+    assert_eq!(finished.len(), 1);
+    assert!(finished[0].contains("ASTRAL_DONE_BEFORE"));
+    stop_host();
+    let stopped = recorded(&sent);
+    assert_eq!(stopped.len(), 2);
+    assert!(stopped[1].contains("ASTRAL_DEFERRED"));
+}
+
 const PLUGIN_DEFINED: [&str; 2] = ["astral.on_reload", "astral.on_stop"];
 
 const SURFACE_WALKER: &str = "local found, seen = {}, {}\nlocal function walk(path, value, depth)\n  if depth > 3 or seen[value] then return end\n  seen[value] = true\n  for key, child in pairs(value) do\n    if type(key) == 'string' and key:match('^[a-z][a-z0-9_]*$') then\n      local name = path .. '.' .. key\n      if type(child) == 'function' then found[#found + 1] = name elseif type(child) == 'table' then walk(name, child, depth + 1) end\n    end\n  end\nend\nwalk('astral', astral, 0)\ntable.sort(found)\nreturn table.concat(found, '\\n')";
@@ -5925,6 +5953,7 @@ fn lua_host_scenarios() {
     account_switch(&work);
     press_labels(&work);
     push_notifications_are_rewritten(&work);
+    a_waiting_task_runs_what_it_deferred_when_its_plugin_stops(&work);
     shared_data(&work);
     lazy_view_nodes(&work);
     workers_rest_in_the_background(&work);

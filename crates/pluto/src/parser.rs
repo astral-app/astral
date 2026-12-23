@@ -60,6 +60,8 @@ pub struct Parser<'s> {
     pub classes: Vec<crate::class::ClassData>,
     pub class_protected_fields: HashMap<Vec<u8>, std::collections::HashSet<Vec<u8>>>,
     pub glbn: StrId,
+    pub defern: StrId,
+    pub tryn: StrId,
     pub optimizer: Option<crate::optimize::Optimizer>,
     pub reporter: Reporter<'s>,
     pub warnings: Vec<crate::warnings::Warning>,
@@ -76,6 +78,8 @@ impl<'s> Parser<'s> {
     ) -> Self {
         let envn = strings.intern(b"_ENV");
         let glbn = strings.intern(b"global");
+        let defern = strings.intern(b"defer");
+        let tryn = strings.intern(b"try");
         let first = tokens[0];
         Parser {
             strings,
@@ -104,6 +108,8 @@ impl<'s> Parser<'s> {
             classes: Vec::new(),
             class_protected_fields: HashMap::new(),
             glbn,
+            defern,
+            tryn,
             optimizer: None,
             reporter,
             warnings: Vec::new(),
@@ -158,6 +164,38 @@ impl<'s> Parser<'s> {
         self.tokens
             .get(self.tidx + 1)
             .map_or(TK_EOS, |token| token.token)
+    }
+
+    /// Whether `try` stands before a call here, instead of naming a variable.
+    pub fn is_try(&self) -> bool {
+        self.t.str() == Some(self.tryn)
+            && self
+                .tokens
+                .get(self.tidx + 1)
+                .is_some_and(|next| next.token == TK_NAME && next.line == self.t.line)
+    }
+
+    /// Whether `defer` opens a block here, instead of naming a variable.
+    pub fn is_defer(&self) -> bool {
+        self.t.str() == Some(self.defern)
+            && matches!(
+                self.lookahead(),
+                TK_NAME
+                    | TK_LOCAL
+                    | TK_GLOBAL
+                    | TK_FUNCTION
+                    | TK_IF
+                    | TK_FOR
+                    | TK_WHILE
+                    | TK_REPEAT
+                    | TK_DO
+                    | TK_SWITCH
+                    | TK_PSWITCH
+                    | TK_RETURN
+                    | TK_BREAK
+                    | TK_GOTO
+                    | TK_END
+            )
     }
 
     pub fn keyword_state(&self, token: i32) -> KeywordState {

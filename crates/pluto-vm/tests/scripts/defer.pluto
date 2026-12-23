@@ -1,0 +1,114 @@
+local log = {}
+local function note(x) table.insert(log, tostring(x)) end
+local function flush(name) print(name, table.concat(log, " ")) log = {} end
+
+local function order()
+	defer note("a") end
+	defer note("b") end
+	note("body")
+	return "r"
+end
+note(order()) flush("order")
+
+local function raises()
+	defer note("cleanup") end
+	error("boom", 0)
+end
+print("raises", pcall(raises)) flush("raises")
+
+for i = 1, 3 do
+	defer note("end" .. i) end
+	if i == 2 then break end
+	note(i)
+end
+flush("loop")
+
+local function cond(on)
+	if on then
+		defer note("inner") end
+		note("in")
+	end
+	note("after")
+end
+cond(true) flush("block")
+
+local function ok(a, b) return a, b end
+local function bad() error("no", 0) end
+local function soft() return nil, "why" end
+local function first(f, ...)
+	local v = try f(...)
+	return "got", v
+end
+print(first(ok, 1, 2))
+print(first(bad))
+print(first(soft))
+print(first(ok))
+print(first(ok, false, "x"))
+print(first(tostring, 5))
+print(first(error, "native"))
+print(first(nil))
+
+local function add() return (try ok(1)) + (try ok(2)) end
+print(add())
+local function stat() try bad() return "unreached" end
+print(stat())
+local function both()
+	defer note("closed") end
+	try bad()
+end
+print(both()) flush("both")
+local obj = { m = function(self, x) return x * 2 end }
+local function method() return (try obj:m(21)) end
+print(method())
+do
+	local try, defer = 1, 2
+	print(try + defer)
+	defer = 5
+	print(defer)
+end
+
+local co = coroutine.create(function()
+	defer note("co") end
+	coroutine.yield(1)
+end)
+coroutine.resume(co)
+print(coroutine.close(co)) flush("coclose")
+local co2 = coroutine.wrap(function()
+	local late = function() coroutine.yield("y") error("late", 0) end
+	local v = try late()
+	return v
+end)
+print(co2()) print(co2())
+local function deep() defer error("in defer", 0) end return 1 end
+print(pcall(deep))
+print(load("function f() defer return 1 end end"))
+print(load("local x = try 5"))
+print(load("function f() defer try g() end end"))
+print(load("function f() defer local g = function() return 1 end g() end end") != nil)
+
+local waiting = coroutine.wrap(function()
+	local v = try coroutine.yield("waiting")
+	return "resumed", v
+end)
+print(waiting()) print(waiting(7))
+local function tail() return pcall(function() defer note("late") end return note("early") end) end
+print(tail()) flush("tail")
+local function nested()
+	defer
+		defer note("innermost") end
+		note("inner")
+	end
+	note("outer")
+end
+nested() flush("nested")
+goto skip
+::skip::
+do
+	local i = 0
+	::again::
+	do
+		defer i = i + 1 end
+		if i < 3 then goto again end
+	end
+	print(i)
+end
