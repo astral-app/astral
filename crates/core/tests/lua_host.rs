@@ -1559,6 +1559,94 @@ astral.ui.hide({ text_suffix = " Things", string = "COUNT" })
     stop_host();
 }
 
+fn slow_draws_finish_after_the_frame(work: &Path) {
+    let root = work.join("slow-draw-host");
+    let identifier = "astral.slow-draw-test";
+    plugin(
+        &root,
+        "slow",
+        &manifest(identifier, &["ui.patch", "ui.text"]),
+        r##"
+runs = 0
+rounds = 10000
+local text = ("slow"):rep(8000)
+local fn work()
+    for _ = 1, rounds do text:reverse() end
+    runs += 1
+end
+astral.ui.patch({ id = "slow.card:", type = "view" }, fn(node)
+    work()
+    return { background = 0xFF000000 + tonumber(node.key), radius = radius or 6 }
+end)
+astral.ui.patch({ id = "quick.card:", type = "view" }, fn() return { radius = 3 } end)
+astral.ui.patch({ id = "broken.card:", type = "view" }, fn()
+    work()
+    error("too late")
+end)
+"##,
+    );
+    let redraws = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counted = redraws.clone();
+    on("refreshDecorations", move |_| {
+        counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Value::Null
+    });
+    let redrawn = || redraws.load(std::sync::atomic::Ordering::SeqCst);
+    start_host(&root, developer_settings(&root), None);
+
+    let before = redrawn();
+    let began = std::time::Instant::now();
+    assert!(patched(c"slow.card:1", c"view", 0).is_none());
+    assert!(began.elapsed() < std::time::Duration::from_millis(200));
+    assert_eq!(
+        patched(c"quick.card:1", c"view", 0).map(|patch| patch.radius),
+        Some(3.0)
+    );
+    wait_for("the first call to finish", || redrawn() > before);
+
+    let before = redrawn();
+    let cards = [c"slow.card:1", c"slow.card:2", c"slow.card:3"];
+
+    for card in cards {
+        assert!(patched(card, c"view", 0).is_none());
+    }
+
+    wait_for("the other rows", || redrawn() > before);
+    let runs = eval(identifier, "return tostring(runs)");
+
+    for (row, card) in cards.into_iter().enumerate() {
+        let patch = patched(card, c"view", 0).expect("the late answer");
+        assert_eq!(patch.background, 0xFF00_0001 + row as u32);
+        assert_eq!(patch.radius, 6.0);
+    }
+
+    assert_eq!((redrawn(), runs.as_str()), (before + 1, "4"));
+    assert_eq!(eval(identifier, "return tostring(runs)"), "4");
+
+    eval(identifier, "radius = 9 astral.ui.refresh()");
+    let before = redrawn();
+    assert_eq!(
+        patched(cards[0], c"view", 0).map(|patch| patch.radius),
+        Some(6.0),
+        "a row keeps its last answer until the new one is there"
+    );
+    wait_for("the new answer", || redrawn() > before);
+    assert_eq!(
+        patched(cards[0], c"view", 0).map(|patch| patch.radius),
+        Some(9.0)
+    );
+
+    eval(identifier, "rounds = 1 astral.ui.refresh()");
+    assert!(patched(cards[1], c"view", 0).is_some());
+
+    eval(identifier, "rounds = 10000");
+    assert!(patched(c"broken.card:1", c"view", 0).is_none());
+    wait_for("the late error to stop the plugin", || {
+        patched(c"quick.card:1", c"view", 0).is_none()
+    });
+    stop_host();
+}
+
 fn table_patch(work: &Path) {
     let root = work.join("table-patch-host");
     plugin(
@@ -6353,6 +6441,7 @@ fn lua_host_scenarios() {
     message_background(&work);
     message_backgrounds_are_reused_until_refresh(&work);
     node_patch(&work);
+    slow_draws_finish_after_the_frame(&work);
     table_patch(&work);
     string_selectors(&work);
     node_insert(&work);

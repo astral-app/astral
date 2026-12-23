@@ -41,7 +41,7 @@ pub use table::{Table, hash_bytes};
 pub use text::Str;
 pub use trace::{HeldTables, Trace, TracedFrame, TracedLocal};
 pub use value::{Closure, Held, Kind, TableRef, Userdata, Value, float_to_int, parse_number};
-pub use vm::{Error, FrameInfo, HookEvent, HookFn, HookMask, Vm, chunk_id, display};
+pub use vm::{Error, FrameInfo, HookEvent, HookFn, HookMask, Pausable, Vm, chunk_id, display};
 
 impl Vm {
     pub fn new() -> Vm {

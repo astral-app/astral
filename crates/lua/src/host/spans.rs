@@ -6,6 +6,7 @@ use core::ffi::{c_char, c_int};
 use crate::api as lua;
 use crate::handle::Lua;
 use crate::host;
+use crate::host::drawing::{self, Part};
 use crate::host::hooks::{busy, running_plugins};
 use crate::support::bridge::bytes;
 
@@ -411,7 +412,7 @@ pub unsafe fn astral_lua_span_transform(
                 lua.set_field(-2, "author_id");
             }
 
-            if !host::call(plugin, 2, 1, "text transform") {
+            if drawing::call(plugin, reference, 2, Part::TextTransform) == host::Stage::Failed {
                 lua.set_top(top);
                 host::draw_failed(plugin);
                 break;

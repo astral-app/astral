@@ -6,7 +6,7 @@ use std::ffi::CStr;
 use std::rc::Rc;
 
 use astral_pluto_vm::{
-    Error, SharedCode, Trace, Userdata, Value, Vm, float_to_int, marks, parse_number,
+    Error, Pausable, SharedCode, Trace, Userdata, Value, Vm, float_to_int, marks, parse_number,
 };
 
 use crate::state::{Frame, FrameKind, LuaState, Upvalues, state};
@@ -836,6 +836,53 @@ pub unsafe fn memory(pointer: *mut LuaState) -> usize {
 /// `pointer` must be a live state.
 pub unsafe fn can_preempt(pointer: *mut LuaState) -> bool {
     state(pointer).vm().can_preempt()
+}
+
+/// What a pausable call returns, beside `OK` and `ERRRUN`, when a hook paused it.
+pub const PAUSED: c_int = 1;
+
+fn push_outcome(lua: &mut LuaState, outcome: Result<Pausable, Error>, results: c_int) -> c_int {
+    match outcome {
+        Ok(Pausable::Finished(values)) => {
+            push_results(lua, values, results);
+            OK
+        }
+        Ok(Pausable::Paused(rest)) => {
+            lua.push(rest);
+            PAUSED
+        }
+        Err(error) => {
+            lua.push(error.value());
+            ERRRUN
+        }
+    }
+}
+
+/// Calls like `lua_pcall`, but a hook may pause it with `lua_yield`. The rest of the call is then on
+/// top of the stack.
+///
+/// # Safety
+///
+/// `pointer` must be a live state with a function and its `arguments` on the stack.
+pub unsafe fn call_pausable(pointer: *mut LuaState, arguments: c_int, results: c_int) -> c_int {
+    let lua = state(pointer);
+    let (function, arguments) = take_call(lua, arguments);
+    let outcome = lua.vm().call_pausable(function, arguments);
+
+    push_outcome(state(pointer), outcome, results)
+}
+
+/// Takes the rest of a paused call off the stack and goes on with it.
+///
+/// # Safety
+///
+/// `pointer` must be a live state with the rest of a paused call on top of the stack.
+pub unsafe fn resume_paused(pointer: *mut LuaState, results: c_int) -> c_int {
+    let lua = state(pointer);
+    let rest = lua.pop();
+    let outcome = lua.vm().resume_paused(&rest);
+
+    push_outcome(state(pointer), outcome, results)
 }
 
 /// Where the error on top of the stack was raised, once.

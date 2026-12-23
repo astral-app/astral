@@ -9,7 +9,8 @@ use serde_json::Value;
 
 use crate::api::LuaState;
 use crate::handle::Lua;
-use crate::host::{self as host, Plugin};
+use crate::host::drawing::Part;
+use crate::host::{self as host, Plugin, drawing};
 
 const EDGE_COUNT: i64 = 4;
 
@@ -291,7 +292,7 @@ pub unsafe fn astral_lua_relabel(
                 lua.set_text("guild_id", guild);
             }
 
-            if host::call(plugin, 1, 1, "relabel") {
+            if drawing::call(plugin, reference, 1, Part::Relabel) != host::Stage::Failed {
                 if lua.kind(-1) == crate::api::TSTRING
                     && let Some(result) = lua
                         .bytes(-1)
