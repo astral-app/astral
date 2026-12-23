@@ -14,7 +14,10 @@ const IMMUTABLE = {
 };
 // Pages name the hashed assets of the build they came from, so a browser rechecks them instead of reusing a stale one.
 const REVALIDATE = { 'cache-control': 'no-cache' };
-const routes: Record<string, Bun.BunFile | Response | (() => Response)> = {};
+const DEPLOY_HEALTH_ROUTE = '/api/auth/ok';
+const routes: Record<string, Bun.BunFile | Response | (() => Response)> = {
+	[DEPLOY_HEALTH_ROUTE]: () => Response.json({ ok: true }),
+};
 
 for await (const path of new Bun.Glob('**/*').scan(join(dist, 'client'))) {
 	const file = Bun.file(join(dist, 'client', path));
