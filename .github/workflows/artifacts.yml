@@ -75,7 +75,7 @@ jobs:
       actions: read
     with:
       job-name: Build the Android module and patched APKs
-      wait-seconds: 840
+      wait-seconds: 0
     secrets:
       RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
 
