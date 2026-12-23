@@ -26,6 +26,7 @@ import {
 import { Segmented } from '~/ui';
 
 import { CodeEditor, type EditorApi } from './editor/code-editor';
+import { FileTabs } from './editor/file-tabs';
 import { recordingClip, startClip, stopClip } from './clip-recorder';
 import { EmojiPackBuilder } from './builders/emoji-pack-builder';
 import { AssetsDialog } from './discord-assets/assets-dialog';
@@ -47,6 +48,7 @@ import { MatrixDialog } from './matrix-dialog';
 import { PairDialog } from './publish/pair-dialog';
 import { CoEditDialog } from './co-edit/co-edit-dialog';
 import { PhoneLinkDialog } from './phone-link-dialog';
+import { chunkOf, MAIN_FILE } from './workspace/plugin-files';
 import { Workspace } from './workspace/workspace';
 import { addonActions, projectActions, startActions, type ProjectHost } from './projects/actions';
 import { DetailsDialog } from './projects/details-dialog';
@@ -241,6 +243,19 @@ export function StudioApp() {
 		if (view) {
 			studio.setView(view);
 		}
+	}
+
+	function reveal(line: number, path = MAIN_FILE) {
+		studio.setView('code');
+
+		if (session.openPath === path) {
+			editor?.reveal(line);
+
+			return;
+		}
+
+		session.openPath = path;
+		setTimeout(() => editor?.reveal(line));
 	}
 
 	function format() {
@@ -450,6 +465,16 @@ export function StudioApp() {
 				run: () => void session.control.erase().catch(() => undefined),
 			},
 			plugin && {
+				id: 'new-file',
+				label: 'New file…',
+				group: 'Code',
+				icon: CodeIcon,
+				run: () => {
+					studio.setView('code');
+					void workspace.addFile();
+				},
+			},
+			plugin && {
 				id: 'format',
 				label: 'Format',
 				group: 'Code',
@@ -651,37 +676,59 @@ export function StudioApp() {
 								<PluginFacts session={session} />
 							</Show>
 						</div>
+						<Show
+							when={
+								studio.currentView === 'code' &&
+								Object.keys(session.files).length > 0
+							}
+						>
+							<FileTabs session={session} workspace={workspace} />
+						</Show>
 						<Switch>
 							<Match when={studio.currentView === 'code'}>
 								<div class={['pane', { 'with-outline': layout.outline }]}>
-									<CodeEditor
-										value={session.source}
-										entries={session.entries}
-										problems={session.problems}
-										controls={(api) => (editor = api)}
-										breakpoints={debug.breakpoints}
-										pausedLine={
-											session.consoleTab === 'debug'
-												? debug.current?.line
-												: undefined
-										}
-										onToggleBreakpoint={(line) => debug.toggle(line)}
-										heat={instruments.coverageOf(session.control.addonId)}
-										values={session.control.values.linesOf(
-											session.control.addonId,
+									<Show when={session.openPath} keyed>
+										{(path) => (
+											<CodeEditor
+												value={session.text}
+												lua={path.endsWith('.lua')}
+												entries={session.entries}
+												problems={session.problems}
+												controls={(api) => (editor = api)}
+												breakpoints={
+													path === MAIN_FILE ? debug.breakpoints : []
+												}
+												pausedLine={
+													path === MAIN_FILE &&
+													session.consoleTab === 'debug'
+														? debug.current?.line
+														: undefined
+												}
+												onToggleBreakpoint={
+													path === MAIN_FILE
+														? (line) => debug.toggle(line)
+														: undefined
+												}
+												heat={instruments.coverageOf(
+													chunkOf(session.control.addonId, path),
+												)}
+												values={session.control.values.linesOf(
+													chunkOf(session.control.addonId, path),
+												)}
+												onEarlierValues={(line) =>
+													session.control.values.earlier(
+														chunkOf(session.control.addonId, path),
+														line,
+													)
+												}
+												onInput={(value) => session.editedText(value)}
+												vim={layout.vim}
+											/>
 										)}
-										onEarlierValues={(line) =>
-											session.control.values.earlier(
-												session.control.addonId,
-												line,
-											)
-										}
-										onInput={(value) => session.edited(value)}
-										vim={layout.vim}
-									/>
+									</Show>
 									<Show when={layout.outline}>
 										<Outline
-											source={session.source}
+											source={session.text}
 											reveal={(line) => editor?.reveal(line)}
 										/>
 									</Show>
@@ -759,7 +806,7 @@ export function StudioApp() {
 						instruments={instruments}
 						hidden={layout.panelHidden}
 						toggle={toggleConsole}
-						reveal={(line) => editor?.reveal(line)}
+						reveal={reveal}
 					/>
 				</div>
 				<Show
@@ -783,8 +830,8 @@ export function StudioApp() {
 								versions={workspace.history.versions(
 									workspace.projects.open?.addon ?? '',
 								)}
-								restoreVersion={(source) => workspace.restoreVersion(source)}
-								reveal={(line) => editor?.reveal(line)}
+								restoreVersion={(source) => workspace.restoreVersion({ source })}
+								reveal={reveal}
 							/>
 						</>
 					}
@@ -820,7 +867,7 @@ export function StudioApp() {
 				onOpenChange={setHistoryOpen}
 				versions={workspace.history.versions(workspace.projects.open?.addon ?? '')}
 				current={workspace.source}
-				restore={(source) => workspace.restoreVersion(source)}
+				restore={(version) => workspace.restoreVersion(version)}
 			/>
 			<PublishDialog
 				open={publishOpen()}

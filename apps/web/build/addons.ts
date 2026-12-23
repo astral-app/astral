@@ -15,6 +15,7 @@ const remixId = 'virtual:astral-addons/remix';
 const listingId = 'virtual:astral-addons/listing-wasm';
 const resolvedListingId = `\0${listingId}`;
 const resolvedRemixId = `\0${remixId}`;
+const resolvedRemixFile = `${resolvedRemixId}/`;
 const ASSET = /"asset:([^"]+)"/g;
 
 const [command = 'cargo', ...first] = process.env.ASTRAL_CLI
@@ -47,23 +48,43 @@ function withAssetImports(data: string): string {
 	return `${imports}\nexport const addons = ${body};\n`;
 }
 
+type Remixes = Record<string, unknown>;
+
+function remixLoaders(remixes: Remixes): string {
+	const loaders = Object.keys(remixes).map(
+		(id) => `${JSON.stringify(id)}: () => import(${JSON.stringify(`${remixId}/${id}`)})`,
+	);
+
+	return `export const remixes = {\n${loaders.join(',\n')}\n};\n`;
+}
+
 /**
  * Serves the addon catalog as `virtual:astral-addons`, built by `astral site` from the signed catalog, each addon's files and its git history.
  * @returns The Vite plugin.
  */
 export function astralAddons(): Plugin {
+	let remixes: Remixes | undefined;
+
+	function readRemixes(): Remixes {
+		remixes ??= JSON.parse(site('remixes')) as Remixes;
+
+		return remixes;
+	}
+
 	return {
 		name: 'astral-addons',
 		resolveId: (id) =>
 			id === virtualId
 				? resolvedId
-				: id === countId
-					? resolvedCountId
-					: id === remixId
-						? resolvedRemixId
-						: id === listingId
-							? resolvedListingId
-							: undefined,
+				: id.startsWith(`${remixId}/`)
+					? `\0${id}`
+					: id === countId
+						? resolvedCountId
+						: id === remixId
+							? resolvedRemixId
+							: id === listingId
+								? resolvedListingId
+								: undefined,
 		load(id) {
 			if (id === resolvedCountId) {
 				return `export const pluginCount = ${site('plugin-count')};\n`;
@@ -79,7 +100,13 @@ export function astralAddons(): Plugin {
 			if (id === resolvedRemixId) {
 				this.addWatchFile(catalogPath);
 
-				return `export const remixes = ${site('remixes')};\n`;
+				return remixLoaders(readRemixes());
+			}
+
+			if (id.startsWith(resolvedRemixFile)) {
+				const plugin = id.slice(resolvedRemixFile.length);
+
+				return `export const remix = ${JSON.stringify(readRemixes()[plugin])};\n`;
 			}
 
 			if (id !== resolvedId) return;

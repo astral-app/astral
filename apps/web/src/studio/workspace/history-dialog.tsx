@@ -11,13 +11,14 @@ import { diffLines } from '~/studio/engine/tools';
 import { Button } from '~/ui';
 
 import type { Version } from './history';
+import { listing } from './plugin-files';
 
 type HistoryDialogProps = {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	versions: Version[];
 	current: string;
-	restore: (source: string) => void;
+	restore: (version: Version) => void;
 };
 
 const TIME = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -33,7 +34,7 @@ export function HistoryDialog(props: HistoryDialogProps) {
 	const diff = createMemo(() => {
 		const chosen = version();
 
-		return chosen ? diffLines(chosen.source, props.current) : [];
+		return chosen ? diffLines(listing(chosen.source, chosen.modules), props.current) : [];
 	});
 	const counts = createMemo(() => ({
 		added: diff().filter((line) => line.change === 'added').length,
@@ -103,7 +104,7 @@ export function HistoryDialog(props: HistoryDialogProps) {
 								variant='primary'
 								size='sm'
 								onClick={() => {
-									props.restore(chosen().source);
+									props.restore(chosen());
 									props.onOpenChange(false);
 								}}
 							>

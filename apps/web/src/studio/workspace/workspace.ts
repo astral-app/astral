@@ -23,6 +23,7 @@ import { Cloud } from './cloud';
 import { Dialogs } from './dialog-state';
 import { History } from './history';
 import { erasePackFiles, readPackFiles, writePackFiles } from './pack-store';
+import { listing, MAIN_FILE, pathProblem, pluginFiles, type PluginFiles } from './plugin-files';
 import { kindOf, Projects, type NewAddon, type OpenAddon, type SavedAddon } from './projects';
 import { readRemix, type Remix } from './remix';
 
@@ -128,7 +129,7 @@ export class Workspace {
 
 		return isVisual(kind)
 			? `${kind}:${this.studio.signature(kind)}`
-			: `${kind}:${this.session.source}${JSON.stringify(this.session.flowPositions)}`;
+			: `${kind}:${this.session.source}${JSON.stringify([this.session.files, this.session.flowPositions])}`;
 	}
 
 	/** @returns True when the editor has edits not saved yet. */
@@ -145,9 +146,11 @@ export class Workspace {
 			: (this.projects.current?.name ?? this.draft ?? 'Untitled');
 	}
 
-	/** @returns The open addon's source: code, TOML or a pack's manifest. */
+	/** @returns The open addon's source: every file of a plugin, TOML or a pack's manifest. */
 	get source(): string {
-		return this.content().source;
+		const { source, modules } = this.content();
+
+		return listing(source, modules);
 	}
 
 	/** @returns The authors the open addon credits besides its user. */
@@ -175,6 +178,7 @@ export class Workspace {
 				name: shared.title || 'Shared addon',
 				source: shared.source,
 				files: [],
+				modules: shared.modules,
 				positions: shared.positions,
 			});
 		} else if (kind && isVisual(kind)) {
@@ -270,7 +274,13 @@ export class Workspace {
 
 			this.studio.wear(content.kind, content);
 		} else {
-			this.session.open(content.source, content.positions, content.authors, disk);
+			this.session.open(
+				content.source,
+				content.positions,
+				content.authors,
+				disk,
+				content.modules,
+			);
 		}
 
 		this.ranPlugin = true;
@@ -328,6 +338,7 @@ export class Workspace {
 					name: this.title,
 					source: this.session.source,
 					files: [],
+					modules: this.session.files,
 					positions: this.session.flowPositions,
 					authors: this.session.authors,
 				};
@@ -413,7 +424,7 @@ export class Workspace {
 			writePackFiles(open.addon, content.files);
 		}
 
-		this.history.record(open.addon, content.source);
+		this.history.record(open.addon, content);
 		this.markSaved();
 	}
 
@@ -476,9 +487,9 @@ export class Workspace {
 
 	/**
 	 * Puts an earlier version back into the open addon, keeping the current one as a version first.
-	 * @param source The version's source.
+	 * @param version The version's source, and its other files unless they stay as they are.
 	 */
-	restoreVersion(source: string) {
+	restoreVersion(version: { source: string; modules?: PluginFiles }) {
 		const open = this.projects.open;
 
 		if (!open) {
@@ -486,16 +497,16 @@ export class Workspace {
 		}
 
 		const content = this.content();
+		const restored = { ...content, ...version };
 
-		this.history.record(open.addon, content.source, true);
-		this.put({ ...content, source }, open.addon);
+		this.history.record(open.addon, content, true);
+		this.put(restored, open.addon);
 		this.projects.save(open, {
-			...content,
+			...restored,
 			name: this.title,
-			source,
 			files: content.files.length,
 		});
-		this.history.record(open.addon, source, true);
+		this.history.record(open.addon, restored, true);
 		this.markSaved();
 	}
 
@@ -701,6 +712,59 @@ export class Workspace {
 		}
 	}
 
+	private async askPath(title: string, confirm: string, value: string) {
+		const answer = (await this.dialogs.askName({ title, confirm, value }))?.trim();
+		const problem =
+			answer && answer in this.session.files
+				? `${answer} already exists.`
+				: answer && pathProblem(answer);
+
+		if (problem) {
+			await this.dialogs.notify("Couldn't use that name", problem);
+
+			return undefined;
+		}
+
+		return answer || undefined;
+	}
+
+	/** Asks for a path and adds an empty file there to the open plugin. */
+	async addFile() {
+		const path = await this.askPath('New file', 'Create', 'lib/helper.lua');
+
+		if (path) {
+			this.session.keepFile(path, '');
+			this.session.openPath = path;
+		}
+	}
+
+	/**
+	 * Asks for a file's new path.
+	 * @param path Its path now.
+	 */
+	async renameFile(path: string) {
+		if (path === MAIN_FILE) {
+			return;
+		}
+
+		const next = await this.askPath('Rename file', 'Rename', path);
+
+		if (next) {
+			this.session.moveFile(path, next);
+			this.session.openPath = next;
+		}
+	}
+
+	/**
+	 * Deletes a file of the open plugin after asking.
+	 * @param path Its path.
+	 */
+	async removeFile(path: string) {
+		if (await this.dialogs.confirm(`Delete ${path}?`, "This can't be undone.", 'Delete')) {
+			this.session.moveFile(path);
+		}
+	}
+
 	/**
 	 * Copies an addon into its project as `<name> copy`.
 	 * @param open Where the addon lives.
@@ -842,6 +906,7 @@ export class Workspace {
 				title: content.name,
 				kind: content.kind,
 				source: content.source,
+				modules: pluginFiles(content.modules),
 				positions: content.positions,
 			}
 		);
