@@ -46,6 +46,9 @@ title = "Style the composer"
 [steps."astral.ui.insert"]
 trigger = "When Discord draws {selector}"
 title = "Insert into the screen"
+[steps."astral.ui.on"]
+trigger = "When {selector} gets {event}"
+title = "Listen to part of the screen"
 [steps."astral.ui.patch"]
 trigger = "When Discord draws {selector}"
 title = "Change part of the screen"

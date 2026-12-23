@@ -2748,3 +2748,27 @@ fn simulated_members_reach_an_addon_like_real_ones() {
         "{after}"
     );
 }
+
+#[test]
+fn a_plugin_listens_to_any_view_event() {
+    let mut run = start(
+        Some(
+            "astral.ui.on('message-row', 'longPress', fn(node, payload)\n\treturn node.type == 'view' and node.node > 0 and payload == nil\nend)\nlocal ended = astral.ui.on('message-row', 'press', fn() return true end)\nassert(astral.ui.off(ended) and not astral.ui.off(ended))\nastral.ui.on('message-row', 'drag', fn() end)\nassert(not pcall(astral.ui.on, 'composer', 'changeText', fn() end))\n",
+        ),
+        "usual",
+    );
+    let listens = |node: &Value| {
+        node["props"]["accessibilityId"] == "message-row"
+            && node["props"]["on"].to_string().contains("drag")
+            && node["props"]["on"].to_string().contains("longPress")
+    };
+    run.wait("a listened row", |run| run.node(listens).is_some());
+    let row = run.node(listens).expect("a row");
+    let asked = |event: &str, run: &mut Run| {
+        run.simulator
+            .event(row, event, &astral_guest::Payload::Empty)
+    };
+    assert!(asked("longPress", &mut run));
+    assert!(asked("drag", &mut run));
+    assert!(!asked("press", &mut run));
+}

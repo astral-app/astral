@@ -6,11 +6,11 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::abi::{
-    AstralNodePatch, AstralPatchTarget, Callback, PATCH_BACKGROUND, PATCH_BORDER, PATCH_GRADIENT,
-    PATCH_HIDDEN, PATCH_LABEL_COLOR, PATCH_LABEL_TEXT, PATCH_LABEL_TINT, PATCH_MARGIN,
-    PATCH_NO_HOLES, PATCH_OPACITY, PATCH_PADDING, PATCH_RADIUS, PATCH_REVERSE, PATCH_SEE_THROUGH,
-    PATCH_SELECTABLE, PATCH_SIZE_SCALE, PATCH_TEXT_COLOR, PATCH_TEXT_SCALE, current_channel,
-    wire_message_author, wire_row_message,
+    AstralNodePatch, AstralPatchTarget, Callback, PATCH_BACKGROUND, PATCH_BORDER, PATCH_EVENTS,
+    PATCH_GRADIENT, PATCH_HIDDEN, PATCH_LABEL_COLOR, PATCH_LABEL_TEXT, PATCH_LABEL_TINT,
+    PATCH_MARGIN, PATCH_NO_HOLES, PATCH_OPACITY, PATCH_PADDING, PATCH_RADIUS, PATCH_REVERSE,
+    PATCH_SEE_THROUGH, PATCH_SELECTABLE, PATCH_SIZE_SCALE, PATCH_TEXT_COLOR, PATCH_TEXT_SCALE,
+    current_channel, wire_message_author, wire_row_message,
 };
 
 use super::cursor::Cursor;
@@ -27,6 +27,7 @@ const PATCHED_CAPACITY: usize = 4096;
 const ORDER_SLACK: usize = 4;
 const SEEN_CAPACITY: usize = 4096;
 const RAW_CAPACITY: usize = 40;
+const EVENTS_CAPACITY: usize = 512;
 const PATCH_PROPS: usize = Slot::ALL.len();
 const VOICE_MESSAGE: &[u8] = b"Record Voice Message";
 const COMPOSER_SEND: &[u8] = b"send";
@@ -49,10 +50,11 @@ enum Slot {
     MinWidth,
     Hidden,
     Holes,
+    Events,
 }
 
 impl Slot {
-    const ALL: [Slot; 16] = [
+    const ALL: [Slot; 17] = [
         Slot::Background,
         Slot::Radius,
         Slot::Opacity,
@@ -69,10 +71,18 @@ impl Slot {
         Slot::MinWidth,
         Slot::Hidden,
         Slot::Holes,
+        Slot::Events,
     ];
 
     const fn index(self) -> usize {
         self as usize
+    }
+
+    const fn capacity(self) -> usize {
+        match self {
+            Slot::Events => EVENTS_CAPACITY,
+            _ => RAW_CAPACITY,
+        }
     }
 
     const fn bit(self) -> u32 {
@@ -96,6 +106,7 @@ impl Slot {
             Slot::MinWidth => properties.min_width,
             Slot::Hidden => properties.hidden,
             Slot::Holes => properties.holes,
+            Slot::Events => properties.on,
             Slot::Gradient => properties.background_gradient,
         }
     }
@@ -1054,7 +1065,7 @@ fn capture_originals(
         };
 
         for slot in Slot::ALL {
-            if slot.property(properties) == property && value.len() <= RAW_CAPACITY {
+            if slot.property(properties) == property && value.len() <= slot.capacity() {
                 patched.originals[slot.index()] = Some(RawProp {
                     tag,
                     value: value.to_vec(),
@@ -1096,6 +1107,7 @@ fn slot_mask(fields: u32) -> u32 {
         (PATCH_GRADIENT, Slot::Gradient.bit()),
         (PATCH_SIZE_SCALE, Slot::Width.bit() | Slot::Height.bit()),
         (PATCH_NO_HOLES, Slot::Holes.bit()),
+        (PATCH_EVENTS, Slot::Events.bit()),
     ]
     .iter()
     .filter(|(field, _)| fields & field != 0)
@@ -1133,6 +1145,62 @@ fn put_scaled_size(
     }
 }
 
+fn asked_events(original: Option<&RawProp>) -> Vec<String> {
+    original
+        .filter(|raw| Tag::parse(raw.tag) == Some(Tag::Array))
+        .map(|raw| super::view_events::listed(&raw.value))
+        .unwrap_or_default()
+}
+
+fn put_events(out: &mut Out, property: u16, wanted: u32, original: Option<&RawProp>) {
+    let mut events = asked_events(original);
+
+    for event in super::view_events::names_in(wanted) {
+        if !events.contains(&event) {
+            events.push(event);
+        }
+    }
+
+    out.put16(property);
+    out.put_tag(Tag::Array);
+    out.put32(events.len() as u32);
+
+    for event in events {
+        out.put_tag(Tag::String);
+        out.put_string(event.as_bytes());
+    }
+}
+
+pub struct Listened {
+    pub identifier: Vec<u8>,
+    pub kind: Vec<u8>,
+    pub is_discords: bool,
+}
+
+pub fn listened(node: i32, event: &str) -> Option<Listened> {
+    with_state(|state| {
+        let patched = state.patched.get(&node)?;
+        let written = patched.written.as_ref()?;
+
+        if written.fields & PATCH_EVENTS == 0
+            || !super::view_events::names_in(written.events)
+                .iter()
+                .any(|name| name == event)
+        {
+            return None;
+        }
+
+        Some(Listened {
+            identifier: patched.identifier.clone(),
+            kind: patched.kind.clone(),
+            is_discords: asked_events(patched.originals[Slot::Events.index()].as_ref())
+                .iter()
+                .any(|name| name == event),
+        })
+    })
+    .flatten()
+}
+
 fn put_patched(
     out: &mut Out,
     slot: Slot,
@@ -1164,6 +1232,7 @@ fn put_patched(
             out.put16(property);
             out.put_tag(Tag::Null);
         }
+        Slot::Events => put_events(out, property, patch.events, original),
         Slot::Gradient => unsafe {
             super::out::wire_prop_gradient(
                 out,
@@ -2136,6 +2205,12 @@ pub unsafe fn wire_patch_nodes(
             if span.op == Op::Update {
                 if let Some(known) = state.seen.get_mut(&span.id) {
                     capture_originals(data, span, known, &properties);
+                }
+
+                if let Some(patched) = state.patched.get_mut(&span.id)
+                    && let Some((_, events)) = raw_props(data, span, &[properties.on]).pop()
+                {
+                    patched.originals[Slot::Events.index()] = Some(events);
                 }
 
                 retarget(state, bytes, spans, span, data);

@@ -198,6 +198,8 @@ fn reads_host_names_from_a_phoenix_binary() {
     assert_eq!(find("Media.save"), Some(154));
     let vtable = astral_core::diagnostics::locate::host_vtable(&view).expect("host vtable");
     println!("host vtable {vtable:#x}");
+    let guest = astral_core::diagnostics::locate::guest_vtable(&view).expect("guest vtable");
+    println!("guest vtable {guest:#x}");
 }
 
 unsafe fn answer_with_a_count(_frame: *const u8, _length: usize, token: u64) -> core::ffi::c_int {

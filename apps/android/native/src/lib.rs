@@ -11,7 +11,6 @@ mod runtime;
 
 use self::runtime::{bridge, java};
 
-use jni::JavaVM;
 use jni::errors::{Error, LogErrorAndDefault};
 use jni::objects::{JClass, JObject, JObjectArray, JString};
 use jni::sys::{JNI_VERSION_1_6, jint, jlong};
