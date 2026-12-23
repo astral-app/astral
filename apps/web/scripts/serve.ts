@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 
 import { ISOLATED_PAGE_HEADERS, ISOLATED_SCRIPT_HEADERS, isIsolatedPage } from '../build/isolation';
+import { encodedFile } from './encoded-file';
 
 const HOST = process.env.HOST || '127.0.0.1';
 const PORT = Number(process.env.PORT || 3200);
@@ -15,15 +16,27 @@ const IMMUTABLE = {
 // Pages name the hashed assets of the build they came from, so a browser rechecks them instead of reusing a stale one.
 const REVALIDATE = { 'cache-control': 'no-cache' };
 const DEPLOY_HEALTH_ROUTE = '/api/auth/ok';
-const routes: Record<string, Bun.BunFile | Response | (() => Response)> = {
+const COMPRESSED = '.br';
+const routes: Record<string, Bun.BunFile | Response | ((request: Request) => Response)> = {
 	[DEPLOY_HEALTH_ROUTE]: () => Response.json({ ok: true }),
 };
 
-for await (const path of new Bun.Glob('**/*').scan(join(dist, 'client'))) {
+const paths = new Set(await Array.fromAsync(new Bun.Glob('**/*').scan(join(dist, 'client'))));
+
+for (const path of paths) {
+	if (path.endsWith(COMPRESSED)) {
+		continue;
+	}
+
 	const file = Bun.file(join(dist, 'client', path));
 	const route = `/${path}`;
 
-	if (path.startsWith('assets/')) {
+	if (paths.has(`${path}${COMPRESSED}`)) {
+		const compressed = Bun.file(join(dist, 'client', `${path}${COMPRESSED}`));
+		const headers = path.startsWith('assets/') ? IMMUTABLE : {};
+
+		routes[route] = (request) => encodedFile(request, file, compressed, headers);
+	} else if (path.startsWith('assets/')) {
 		routes[route] = new Response(file, { headers: IMMUTABLE });
 	} else if (path.endsWith('.html')) {
 		const headers = isIsolatedPage(route)

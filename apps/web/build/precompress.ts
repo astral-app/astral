@@ -1,0 +1,82 @@
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import { brotliCompress, constants } from 'node:zlib';
+import type { Plugin } from 'vite';
+
+import { repoRoot } from './addons.ts';
+
+const CACHE = join(repoRoot, 'target', 'studio-brotli');
+const PUBLIC_DIR = join(import.meta.dirname, '..', 'public');
+const TEXTS = 'discord-strings';
+const COMPRESSED = /\.(?:bin|pack|wasm)$/;
+const compress = promisify(brotliCompress);
+
+async function brotli(source: Uint8Array): Promise<string> {
+	const name = `${createHash('sha256').update(source).digest('hex')}.br`;
+	const path = join(CACHE, name);
+
+	if (!existsSync(path)) {
+		const compressed = await compress(source, {
+			params: {
+				[constants.BROTLI_PARAM_QUALITY]: constants.BROTLI_MAX_QUALITY,
+				[constants.BROTLI_PARAM_LGWIN]: constants.BROTLI_MAX_WINDOW_BITS,
+				[constants.BROTLI_PARAM_SIZE_HINT]: source.length,
+			},
+		});
+
+		writeFileSync(path, compressed);
+	}
+
+	return name;
+}
+
+/**
+ * Writes a Brotli copy at the highest level beside the engines, icon pack, recorded screens and language files,
+ * which the server sends as they are. Copies are kept between builds, because the engines take minutes to compress.
+ * @returns The plugin.
+ */
+export function astralPrecompress(): Plugin {
+	return {
+		name: 'astral-precompress',
+		apply: 'build',
+		async generateBundle(_options, bundle) {
+			if (this.environment.name !== 'client') {
+				return;
+			}
+
+			mkdirSync(CACHE, { recursive: true });
+
+			const texts = readdirSync(join(PUBLIC_DIR, TEXTS)).map((name) => `${TEXTS}/${name}`);
+			const sources = new Map<string, Uint8Array>([
+				...Object.values(bundle).flatMap((file): [string, Uint8Array][] =>
+					file.type === 'asset' ? [[file.fileName, Buffer.from(file.source)]] : [],
+				),
+				...texts.map((name): [string, Uint8Array] => [
+					name,
+					readFileSync(join(PUBLIC_DIR, name)),
+				]),
+			]);
+			const used = await Promise.all(
+				[...sources]
+					.filter(([name]) => COMPRESSED.test(name))
+					.map(async ([name, source]) => {
+						const copy = await brotli(source);
+
+						this.emitFile({
+							type: 'asset',
+							fileName: `${name}.br`,
+							source: readFileSync(join(CACHE, copy)),
+						});
+
+						return copy;
+					}),
+			);
+
+			for (const outdated of readdirSync(CACHE).filter((name) => !used.includes(name))) {
+				rmSync(join(CACHE, outdated));
+			}
+		},
+	};
+}
