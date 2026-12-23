@@ -1,6 +1,8 @@
 use core::ffi::{c_int, c_void};
 use std::sync::OnceLock;
 
+use astral_pluto_capi::SharedCode;
+
 use crate::api::{self as lua, CFunction, LuaState};
 use crate::handle::Lua;
 use crate::host::api::{self as api, guarded};
@@ -18,7 +20,7 @@ use crate::support::bridge::bytes;
 
 const PRELUDE_SOURCE: &str = include_str!("../prelude.lua");
 
-static PRELUDE: OnceLock<Vec<u8>> = OnceLock::new();
+static PRELUDE: OnceLock<Option<SharedCode>> = OnceLock::new();
 
 unsafe extern "C" fn collect_chunk(
     _: *mut LuaState,
@@ -70,8 +72,10 @@ fn compile_prelude() -> Vec<u8> {
     bytecode
 }
 
-pub fn prelude() -> &'static [u8] {
-    PRELUDE.get_or_init(compile_prelude)
+pub(crate) fn prelude() -> Option<&'static SharedCode> {
+    PRELUDE
+        .get_or_init(|| SharedCode::load(&compile_prelude()).ok())
+        .as_ref()
 }
 
 macro_rules! entries {

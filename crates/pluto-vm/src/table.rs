@@ -7,6 +7,7 @@ use hashbrown::HashTable;
 use std::mem::ManuallyDrop;
 
 use crate::packed::PackedArray;
+use crate::shared::Hint;
 use crate::value::{TableRef, Value, float_to_int};
 
 const MULTIPLIER: u64 = 0x9E37_79B9_7F4A_7C15;
@@ -289,7 +290,7 @@ impl Table {
     }
 
     #[inline(always)]
-    pub(crate) fn find_hinted(&self, key: &Value, hash: u64, hint: &Cell<u32>) -> Option<&Value> {
+    pub(crate) fn find_hinted(&self, key: &Value, hash: u64, hint: &Hint) -> Option<&Value> {
         let value = &self.entries[self.hinted_slot(key, hash, hint)?].1;
         (!value.is_nil()).then_some(value)
     }
@@ -301,7 +302,7 @@ impl Table {
     }
 
     #[inline(always)]
-    fn hinted_slot(&self, key: &Value, hash: u64, hint: &Cell<u32>) -> Option<usize> {
+    fn hinted_slot(&self, key: &Value, hash: u64, hint: &Hint) -> Option<usize> {
         let guess = hint.get() as usize;
 
         if let Some((stored, _, _)) = self.entries.get(guess)
@@ -315,7 +316,7 @@ impl Table {
 
     #[cold]
     #[inline(never)]
-    fn probe_and_hint(&self, key: &Value, hash: u64, hint: &Cell<u32>) -> Option<usize> {
+    fn probe_and_hint(&self, key: &Value, hash: u64, hint: &Hint) -> Option<usize> {
         let slot = self.slot(key, hash)?;
         hint.set(slot as u32);
         Some(slot)
@@ -333,7 +334,7 @@ impl Table {
     }
 
     #[inline(always)]
-    pub fn get_hinted(&self, key: &Value, hash: u64, hint: &Cell<u32>) -> Value {
+    pub fn get_hinted(&self, key: &Value, hash: u64, hint: &Hint) -> Value {
         self.hinted_slot(key, hash, hint)
             .map(|slot| self.entries[slot].1.clone())
             .unwrap_or_default()
@@ -344,7 +345,7 @@ impl Table {
         &mut self,
         key: &Value,
         hash: u64,
-        hint: &Cell<u32>,
+        hint: &Hint,
         value: Value,
     ) -> Result<(), Value> {
         self.absent.set(0);
@@ -534,10 +535,11 @@ impl Table {
         let _ = self.set(Value::str(key), value);
     }
 
-    pub(crate) fn each_name(&self, each: &mut impl FnMut(&Str, &Value)) {
-        for (key, value, _) in &self.entries {
-            if let Kind::Str(name) = key.kind() {
-                each(&name, value);
+    /// Passes on every name with its value. A name may be swapped for another copy of itself.
+    pub(crate) fn each_name(&mut self, each: &mut impl FnMut(&mut Value, &Value)) {
+        for (key, value, _) in &mut self.entries {
+            if key.is_str() {
+                each(key, value);
             }
         }
     }

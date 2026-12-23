@@ -101,7 +101,7 @@ fn unpatch_entries(proto: &Proto, function: &Function) {
 
 pub(crate) fn note_back_edge(proto: &Proto, frame: &Frame) {
     let taken = proto.jit.back_edges.get();
-    if taken > HOT_BACK_EDGES {
+    if taken > HOT_BACK_EDGES || proto.is_shared {
         return;
     }
     proto.jit.back_edges.set(taken + 1);
@@ -147,6 +147,9 @@ pub(crate) fn resume_word(proto: &Proto, pc: usize) -> u32 {
 pub(crate) const AVAILABLE: bool = true;
 
 pub(crate) fn run_loop(proto: &Proto, frame: &Frame, prep: usize) -> Option<usize> {
+    if proto.is_shared {
+        return None;
+    }
     let compiled = proto
         .jit
         .compiled(proto, frame, prep)
