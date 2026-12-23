@@ -1,6 +1,6 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::time::{Duration, SystemTime};
 
 use base64::Engine;
@@ -66,6 +66,7 @@ const VPHONE_APP: &str = "VPhone.bundle/Contents/MacOS/";
 const FEATURES_MENU: &str = "Features";
 const SYNC_WITH_HOST: &str = "Sync with Host";
 const ANDROID_EMULATOR: &str = "qemu-system";
+const BOOT_RESTARTS: usize = 2;
 
 fn turn_off_sync_with_host() -> bool {
     let Some(item) = crate::host::find_processes(VPHONE_APP)
@@ -102,6 +103,25 @@ fn wait_for_free_port(address: &str) {
     }
 }
 
+fn start_machine(config: &Path, token: &str, log: &Path) -> Result<Child, String> {
+    let log_file = std::fs::File::create(log).map_err(|error| error.to_string())?;
+
+    Command::new("vphone-cli")
+        .args([
+            "boot",
+            "--config",
+            &repo::text(config),
+            "--api-listen",
+            "127.0.0.1:8765",
+        ])
+        .current_dir(config.parent().unwrap_or(Path::new("/")))
+        .env("VPHONE_API_TOKEN", token)
+        .stdout(log_file.try_clone().map_err(|error| error.to_string())?)
+        .stderr(log_file)
+        .spawn()
+        .map_err(|error| error.to_string())
+}
+
 pub fn boot(name: &str) -> Result<(), String> {
     let mut token = std::fs::read_to_string(token_path())
         .map(|text| text.trim().to_owned())
@@ -134,21 +154,8 @@ pub fn boot(name: &str) -> Result<(), String> {
         .join(name)
         .join("config.plist");
     let log = std::env::temp_dir().join(format!("astral-vphone-{name}.log"));
-    let log_file = std::fs::File::create(&log).map_err(|error| error.to_string())?;
-    Command::new("vphone-cli")
-        .args([
-            "boot",
-            "--config",
-            &repo::text(&config),
-            "--api-listen",
-            "127.0.0.1:8765",
-        ])
-        .current_dir(config.parent().unwrap_or(Path::new("/")))
-        .env("VPHONE_API_TOKEN", &token)
-        .stdout(log_file.try_clone().map_err(|error| error.to_string())?)
-        .stderr(log_file)
-        .spawn()
-        .map_err(|error| error.to_string())?;
+    let mut machine = start_machine(&config, &token, &log)?;
+    let mut restarts = 0;
 
     let client = Client {
         address: "127.0.0.1:8765".into(),
@@ -164,6 +171,18 @@ pub fn boot(name: &str) -> Result<(), String> {
                 log.display()
             );
             return Ok(());
+        }
+
+        if let Ok(Some(status)) = machine.try_wait() {
+            if restarts == BOOT_RESTARTS {
+                return Err(format!(
+                    "{name} stopped with {status}; see {}",
+                    log.display()
+                ));
+            }
+
+            restarts += 1;
+            machine = start_machine(&config, &token, &log)?;
         }
 
         std::thread::sleep(Duration::from_secs(2));
