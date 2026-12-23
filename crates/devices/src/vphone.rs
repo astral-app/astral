@@ -159,7 +159,7 @@ pub fn boot(name: &str) -> Result<(), String> {
 
     let client = Client {
         address: "127.0.0.1:8765".into(),
-        token,
+        token: token.clone(),
     };
 
     for _ in 0..90 {
