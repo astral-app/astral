@@ -5,7 +5,7 @@ import type { JsonValue } from '~/json';
 import { createPluto, type Pluto } from './pluto';
 
 export type PreviewRequest =
-	| { id: number; kind: 'start'; url: string }
+	| { id: number; kind: 'start'; module: WebAssembly.Module }
 	| { id: number; kind: 'tool'; name: string; input: string }
 	| { id: number; kind: 'screen'; name: string; url: string };
 
@@ -26,10 +26,8 @@ function ready(): Promise<Pluto> {
 	return engine;
 }
 
-function start(url: string): Promise<Pluto> {
-	engine ??= WebAssembly.compileStreaming(fetch(url)).then((module) =>
-		createPluto(module, () => undefined, files),
-	);
+function start(module: WebAssembly.Module): Promise<Pluto> {
+	engine ??= createPluto(module, () => undefined, files);
 
 	return engine;
 }
@@ -48,7 +46,7 @@ async function loadScreen(name: string, url: string): Promise<JsonValue> {
 async function answer(request: PreviewRequest): Promise<JsonValue> {
 	switch (request.kind) {
 		case 'start': {
-			await start(request.url);
+			await start(request.module);
 
 			return null;
 		}

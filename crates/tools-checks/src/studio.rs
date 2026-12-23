@@ -35,8 +35,7 @@ const PACKAGE: &str = "astral-studio";
 const PROFILE: &str = "wasm";
 const SELECTED_FEATURES: &str = "resolver.feature-unification=\"selected\"";
 const ORDERED_LINT: &str = "astral-lint/ordered";
-const OUTPUT: [&str; 3] = ["target", "studio", "pluto.wasm"];
-const PREVIEW_OUTPUT: [&str; 3] = ["target", "studio", "preview.wasm"];
+const ENGINE_OUTPUT: [&str; 3] = ["target", "studio", "preview.wasm"];
 const PAINTER_PACKAGE: &str = "astral-paint-web";
 const PAINTER_TARGET: &str = "wasm32-unknown-unknown";
 const PAINTER_ARTIFACT: &str = "astral_paint_web.wasm";
@@ -44,7 +43,8 @@ const PAINTER_OUTPUT: [&str; 2] = ["target", "studio"];
 const PAINTER_NAME: &str = "painter";
 const ARTIFACT: &str = "astral_studio.wasm";
 const WASM_RUSTFLAGS: &str = "-C target-feature=+simd128,+tail-call";
-const LANGUAGE_SERVER: &str = "astral-lsp.wasm";
+const LANGUAGE_SERVER: &str = "astral-lsp";
+const LANGUAGE_SERVER_ARTIFACT: &str = "astral-lsp.wasm";
 const LANGUAGE_SERVER_OUTPUT: [&str; 4] = ["apps", "vscode", "server", "astral-lsp.wasm"];
 
 pub fn host() -> String {
@@ -182,7 +182,13 @@ fn c_toolchain(command: &mut std::process::Command) -> Result<(), String> {
     Ok(())
 }
 
-pub fn build(preview: bool) -> Result<(), String> {
+#[derive(Clone, Copy)]
+enum Output {
+    Engine,
+    LanguageServer,
+}
+
+fn build(output: Output) -> Result<(), String> {
     let root = repo::root()?;
     let mut arguments = vec![
         "build",
@@ -198,9 +204,10 @@ pub fn build(preview: bool) -> Result<(), String> {
         TARGET,
     ];
 
-    if preview {
-        arguments.extend(["--features", "preview", "--lib"]);
-    }
+    arguments.extend(match output {
+        Output::Engine => ["--features", "preview", "--lib"].as_slice(),
+        Output::LanguageServer => ["--bin", LANGUAGE_SERVER].as_slice(),
+    });
 
     let mut command = std::process::Command::new("cargo");
     command
@@ -218,19 +225,14 @@ pub fn build(preview: bool) -> Result<(), String> {
     }
 
     let release = root.join("target").join(TARGET).join(PROFILE);
-    copy_built(
-        &release.join(ARTIFACT),
-        &repo::path(if preview { &PREVIEW_OUTPUT } else { &OUTPUT }),
-    )?;
 
-    if preview {
-        return Ok(());
+    match output {
+        Output::Engine => copy_built(&release.join(ARTIFACT), &repo::path(&ENGINE_OUTPUT)),
+        Output::LanguageServer => copy_built(
+            &release.join(LANGUAGE_SERVER_ARTIFACT),
+            &repo::path(&LANGUAGE_SERVER_OUTPUT),
+        ),
     }
-
-    copy_built(
-        &release.join(LANGUAGE_SERVER),
-        &repo::path(&LANGUAGE_SERVER_OUTPUT),
-    )
 }
 
 fn build_painter() -> Result<(), String> {
@@ -274,10 +276,11 @@ fn build_painter() -> Result<(), String> {
 
 pub fn run(arguments: &[String]) -> Result<(), String> {
     match arguments.first().map(String::as_str) {
-        Some("build") if arguments.get(1).is_some_and(|flag| flag == "--painter") => {
-            build_painter()
-        }
-        Some("build") => build(arguments.get(1).is_some_and(|flag| flag == "--preview")),
+        Some("build") => match arguments.get(1).map(String::as_str) {
+            Some("--painter") => build_painter(),
+            Some("--preview") => build(Output::Engine),
+            _ => build(Output::LanguageServer),
+        },
         Some("icons") => crate::icon_pack::run(),
         Some("screen") => crate::studio_screens::run(&arguments[1..]),
         Some("defaults") => crate::phoenix_defaults::run(&arguments[1..]),
