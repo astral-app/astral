@@ -573,8 +573,9 @@ impl Call<'_> {
                 max_side,
             } => json!([request, front, max_side]),
             Self::RecordAudio { request, seconds } => json!([request, seconds]),
-            Self::StopRecording { request } | Self::CancelCapture { request } => json!([request]),
-            Self::CancelNetworkRequest { request }
+            Self::StopRecording { request }
+            | Self::CancelCapture { request }
+            | Self::CancelNetworkRequest { request }
             | Self::CancelWebAuth { request }
             | Self::CancelFilePick { request } => json!([request]),
             Self::ShowAlert { title, message } => json!([title, message]),
