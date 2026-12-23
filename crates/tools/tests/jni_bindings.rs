@@ -3,7 +3,7 @@ use astral_tools::jni_bindings::exports;
 const SOURCE: &str = r#"
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_astral_android_Native_initialize<'local>(
-    mut env: JNIEnv<'local>,
+    env: EnvUnowned<'local>,
     _: JClass<'local>,
     property_names: JObjectArray<'local>,
     data_directory: JString<'local>,
@@ -13,11 +13,11 @@ pub extern "system" fn Java_app_astral_android_Native_initialize<'local>(
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_app_astral_android_Native_attachBridge<'local>(_: JNIEnv<'local>, _: JClass<'local>, bridge: JClass<'local>) {}
+pub extern "system" fn Java_app_astral_android_Native_attachBridge<'local>(_: EnvUnowned<'local>, _: JClass<'local>, bridge: JClass<'local>) {}
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_astral_android_Native_invokeNamed<'local>(
-    mut env: JNIEnv<'local>,
+    env: EnvUnowned<'local>,
     _: JClass<'local>,
     body: JByteArray<'local>,
 ) -> jobject {

@@ -99,10 +99,10 @@ fn export_at(source: &str) -> Result<Export, String> {
         .peekable();
 
     if parameters
-        .next_if(|(_, rust)| base_type(rust) == "JNIEnv")
+        .next_if(|(_, rust)| base_type(rust) == "EnvUnowned")
         .is_none()
     {
-        return Err(format!("{name} does not take JNIEnv first"));
+        return Err(format!("{name} does not take EnvUnowned first"));
     }
 
     parameters.next_if(|(_, rust)| base_type(rust) == "JClass");
