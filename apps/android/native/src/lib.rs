@@ -12,7 +12,7 @@ mod runtime;
 use self::runtime::{bridge, java};
 
 use jni::errors::{Error, LogErrorAndDefault};
-use jni::objects::{JClass, JObject, JObjectArray, JString};
+use jni::objects::{JClass, JObject, JString};
 use jni::sys::{JNI_VERSION_1_6, jint, jlong};
 use jni::{Env, EnvUnowned};
 
@@ -69,7 +69,7 @@ pub extern "system" fn Java_app_astral_android_Native_invokeHandler<'local>(
     handle: jlong,
     proxy: JObject<'local>,
     method: JObject<'local>,
-    arguments: JObjectArray<'local>,
+    arguments: JObject<'local>,
 ) -> JObject<'local> {
     entered(env, |env| {
         let name = env
@@ -86,7 +86,7 @@ pub extern "system" fn Java_app_astral_android_Native_invokeHandler<'local>(
         let invocation = java::Invocation {
             proxy,
             method: name,
-            arguments,
+            arguments: java::typed(arguments),
         };
 
         java::invoke(env, handle, &invocation)
@@ -100,7 +100,7 @@ pub extern "system" fn Java_app_astral_android_Native_invokeNamed<'local>(
     handle: jlong,
     receiver: JObject<'local>,
     method: JString<'local>,
-    arguments: JObjectArray<'local>,
+    arguments: JObject<'local>,
 ) -> JObject<'local> {
     entered(env, |env| {
         let method = java::text(env, &method).unwrap_or_default();
@@ -108,7 +108,7 @@ pub extern "system" fn Java_app_astral_android_Native_invokeNamed<'local>(
         let invocation = java::Invocation {
             proxy: receiver,
             method,
-            arguments,
+            arguments: java::typed(arguments),
         };
 
         java::invoke(env, handle, &invocation)

@@ -12,7 +12,7 @@ pub fn text(env: &mut Env, value: &JObject) -> Result<String> {
 
     let value: &JString = super::typed_ref(value);
 
-    Ok(value.try_to_string(env)?)
+    value.try_to_string(env)
 }
 
 pub fn string<'local>(env: &mut Env<'local>, value: &str) -> Result<JObject<'local>> {

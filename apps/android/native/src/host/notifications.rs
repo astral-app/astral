@@ -152,7 +152,7 @@ fn builder_call(
     env.call_method(
         builder,
         crate::runtime::java::name(name),
-        &crate::runtime::java::signature(signature)?.method_signature(),
+        crate::runtime::java::signature(signature)?.method_signature(),
         &[value],
     )?;
 

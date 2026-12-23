@@ -204,7 +204,7 @@ fn on_builder(
     env.call_method(
         builder,
         crate::runtime::java::name(setter),
-        &crate::runtime::java::signature(signature)?.method_signature(),
+        crate::runtime::java::signature(signature)?.method_signature(),
         &[JValue::Object(&listener)],
     )?;
 
@@ -223,7 +223,7 @@ pub fn on_dialog(
     env.call_method(
         dialog,
         crate::runtime::java::name(setter),
-        &crate::runtime::java::signature(signature)?.method_signature(),
+        crate::runtime::java::signature(signature)?.method_signature(),
         &[JValue::Object(&listener)],
     )?;
 

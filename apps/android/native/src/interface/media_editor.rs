@@ -83,7 +83,7 @@ fn save_and_edit(vm: &JavaVM, address: &str) -> bool {
 
     let kind = image_type(&bytes);
 
-    java::attached(&vm, |env| {
+    java::attached(vm, |env| {
         let opened = java::attempt(env, |env| {
             let Some(uri) = store(env, &bytes, kind)? else {
                 return Ok(false);
