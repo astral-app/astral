@@ -1,5 +1,5 @@
+use crate::shared::{Hint, ProtoRef, SharedCode};
 use crate::text::Str;
-use std::rc::Rc;
 
 use crate::value::Value;
 
@@ -41,15 +41,16 @@ pub struct Proto {
     pub quick_size: usize,
     pub code: Vec<u32>,
     pub fast_code: Box<[std::cell::Cell<u32>]>,
-    pub slot_hints: Box<[std::cell::Cell<u32>]>,
+    pub slot_hints: Box<[Hint]>,
     pub constants: Vec<Value>,
     pub constant_hashes: Vec<u64>,
     pub upvalues: Vec<UpvalueInfo>,
-    pub protos: Vec<Rc<Proto>>,
+    pub protos: Vec<ProtoRef>,
     pub line_info: Vec<i8>,
     pub absolute_lines: Vec<(usize, i32)>,
     pub locals: Vec<LocalInfo>,
     pub format: u8,
+    pub(crate) is_shared: bool,
     #[cfg_attr(
         not(all(
             target_arch = "aarch64",
@@ -137,16 +138,40 @@ pub(crate) const INTERNED_LENGTH: usize = 40;
 pub struct Interner {
     strings: hashbrown::HashSet<Str>,
     prune_at: usize,
+    shared: Option<&'static SharedCode>,
 }
 
 impl Interner {
-    pub fn adopt(&mut self, string: &Str) {
-        self.strings.insert(string.clone());
+    pub(crate) fn sharing(code: &'static SharedCode) -> Interner {
+        Interner {
+            shared: Some(code),
+            ..Interner::default()
+        }
+    }
+
+    pub(crate) fn into_strings(self) -> hashbrown::HashSet<Str> {
+        self.strings
+    }
+
+    /// Swaps a name for the copy known here, or makes this one the known copy.
+    pub(crate) fn adopt(&mut self, name: &mut Value) {
+        let Some(text) = name.str_ref() else {
+            return;
+        };
+
+        match self.known(&text).cloned() {
+            Some(known) => *name = Value::Str(known),
+            None => {
+                self.strings.insert(Str::clone(&text));
+            }
+        }
     }
 
     /// The string plugin code already uses for these bytes.
     pub(crate) fn known(&self, bytes: &[u8]) -> Option<&Str> {
-        self.strings.get(bytes)
+        self.shared
+            .and_then(|code| code.string(bytes))
+            .or_else(|| self.strings.get(bytes))
     }
 
     pub(crate) fn intern(&mut self, bytes: &[u8]) -> Str {
@@ -154,7 +179,7 @@ impl Interner {
             return Str::from(bytes);
         }
 
-        if let Some(existing) = self.strings.get(bytes) {
+        if let Some(existing) = self.known(bytes) {
             return existing.clone();
         }
 
@@ -332,7 +357,7 @@ impl Reader<'_> {
                 child.source = source.clone();
             }
 
-            children.push(Rc::new(child));
+            children.push(ProtoRef::new(child));
         }
 
         let line_count = self.size()?;
@@ -382,9 +407,7 @@ impl Reader<'_> {
             flag,
             max_stack,
             quick_size: quick_frame_size(flag, max_stack),
-            slot_hints: (0..code.len())
-                .map(|_| std::cell::Cell::new(u32::MAX))
-                .collect(),
+            slot_hints: code.iter().map(|_| Hint::unknown()).collect(),
             fast_code: crate::fuse::fast_code(&code)
                 .iter()
                 .map(|word| std::cell::Cell::new(*word))
@@ -401,6 +424,7 @@ impl Reader<'_> {
             absolute_lines,
             locals,
             format: self.format,
+            is_shared: false,
             jit: Default::default(),
         })
     }
@@ -413,7 +437,11 @@ fn quick_frame_size(flag: u8, max_stack: usize) -> usize {
     max_stack.max(crate::vm::REGISTER_REACH) + 1
 }
 
-pub fn load(bytes: &[u8], interner: &mut Interner) -> Result<Rc<Proto>, String> {
+pub fn load(bytes: &[u8], interner: &mut Interner) -> Result<ProtoRef, String> {
+    read(bytes, interner).map(ProtoRef::new)
+}
+
+pub(crate) fn read(bytes: &[u8], interner: &mut Interner) -> Result<Proto, String> {
     astral_pluto::verify(bytes).map_err(|error| format!("bad bytecode: {error}"))?;
 
     let mut reader = Reader {
@@ -438,5 +466,5 @@ pub fn load(bytes: &[u8], interner: &mut Interner) -> Result<Rc<Proto>, String> 
     reader.byte()?;
     let empty: Str = Str::from(&b""[..]);
 
-    reader.function(&empty, 0).map(Rc::new)
+    reader.function(&empty, 0)
 }

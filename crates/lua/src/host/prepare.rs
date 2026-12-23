@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 
-use super::install::{Identity, install_api, install_require, prelude};
+use super::install::{Identity, install_api, install_require};
 use super::{BUDGET_SLICES, MEMORY_LIMIT, Plugin, SLICE_INSTRUCTIONS};
 use crate::api::Mode;
 use crate::sandbox::Sandbox;
@@ -43,7 +43,7 @@ fn prepared(job: &Job) -> Option<Prepared> {
     install_require(lua, job.owner.0);
 
     let failed = sandbox
-        .load_trusted(prelude(), "=astral")
+        .load_prelude()
         .or_else(|| sandbox.call(0, 0))
         .or_else(|| {
             let chunk = job.identity.identifier.as_bytes();

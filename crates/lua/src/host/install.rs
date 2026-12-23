@@ -1,5 +1,7 @@
 use std::sync::OnceLock;
 
+use astral_pluto_vm::SharedCode;
+
 use crate::api::{self as lua, HostFunction, Mode};
 use crate::handle::{Lua, OwnedLua};
 use crate::host::api;
@@ -16,7 +18,7 @@ pub use crate::support::base64::{decode_base64, encode_base64};
 
 const PRELUDE_SOURCE: &str = include_str!("../prelude.lua");
 
-static PRELUDE: OnceLock<Vec<u8>> = OnceLock::new();
+static PRELUDE: OnceLock<Option<SharedCode>> = OnceLock::new();
 
 fn compile_prelude() -> Vec<u8> {
     let mut lua = OwnedLua::new();
@@ -28,8 +30,10 @@ fn compile_prelude() -> Vec<u8> {
     lua.dump(true).unwrap_or_default()
 }
 
-pub fn prelude() -> &'static [u8] {
-    PRELUDE.get_or_init(compile_prelude)
+pub(crate) fn prelude() -> Option<&'static SharedCode> {
+    PRELUDE
+        .get_or_init(|| SharedCode::load(&compile_prelude()).ok())
+        .as_ref()
 }
 
 fn function(lua: &mut Lua, plugin: *mut Plugin, name: &str, body: HostFunction) {

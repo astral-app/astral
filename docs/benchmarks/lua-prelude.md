@@ -54,3 +54,16 @@ The enums were only the start. Seven more prelude sections are now built on firs
 | later launches, files already cached | 90 ms | 42 ms |
 
 Cloning every plugin from one prepared state was the other idea. The setup it would replace is about 48 ms of work spread over four threads, so it could save at most about 12 ms more, for a deep copy of the VM's heap that every new kind of value would have to support. It is not built.
+
+## One shared copy of the code (2026-12-23)
+
+Every plugin loaded its own copy of the prelude's bytecode: the instructions, their fused copy, the cache slots, the constants and their hashes. The prelude is now loaded once per process as `SharedCode`, and every VM runs it from that copy. Its strings are shared too, so plugin code and the API tables that name the same words use them instead of making their own. Measured on the Mac in a release build with a new sandbox per round:
+
+| | before | after |
+| --- | ---: | ---: |
+| memory for the prelude's code, per plugin | 261,216 bytes | 176 bytes |
+| loading it (median of 200) | 396 µs | 0.2 µs |
+
+For 84 plugins that is about 22 MB less. Cache slots are only guesses that are checked on every use, so the VMs share those as well. Shared code is never compiled to machine code, which only matters where the JIT runs (Android and the Mac). The benchmarks in `crates/lua/benches/vm.rs` don't change beyond the noise of 2 to 3%.
+
+Threads don't slow each other down over the shared code, because its reference counts are never written: four threads running the same shared functions took 39 ms, against 39 ms with a copy each. With counts that were written it was 68 ms against 42 ms.

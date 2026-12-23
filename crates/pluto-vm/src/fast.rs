@@ -4,6 +4,7 @@ use std::cell::Cell;
 use crate::fuse::*;
 use crate::load::Proto;
 use crate::op::*;
+use crate::shared::Hint;
 use crate::table::Table;
 use crate::text::Str;
 use crate::value::{Closure, Upvalue, Value};
@@ -211,7 +212,7 @@ fn constant<'a>(consts: *const Value, index: usize) -> Option<&'a Value> {
 }
 
 #[inline(always)]
-fn hint<'a>(ctx: &Ctx, pc: usize) -> &'a Cell<u32> {
+fn hint<'a>(ctx: &Ctx, pc: usize) -> &'a Hint {
     unsafe { proto(ctx).slot_hints.get_unchecked(pc) }
 }
 
@@ -593,13 +594,7 @@ extern "rust-preserve-none" fn op_getfield_slow(
 }
 
 #[inline(always)]
-fn method_of(
-    vm: &Vm,
-    table: &Table,
-    key: &Value,
-    hash: u64,
-    hint: &std::cell::Cell<u32>,
-) -> Option<*const Value> {
+fn method_of(vm: &Vm, table: &Table, key: &Value, hash: u64, hint: &Hint) -> Option<*const Value> {
     if let Some((stored, value, _)) = table.entry(hint.get() as usize)
         && same_string(stored, key)
         && !value.is_nil()

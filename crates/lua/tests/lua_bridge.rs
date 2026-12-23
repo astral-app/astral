@@ -63,3 +63,13 @@ fn oversized_json_is_refused_instead_of_aborting() {
     assert!(lua.push_json_protected(&json!({ "small": true }), 0));
     assert_eq!(lua.to_json(-1, 0), Some(json!({ "small": true })));
 }
+
+#[test]
+fn sandboxes_run_the_prelude_from_one_copy() {
+    let mut sandbox = Sandbox::new(8 << 20, 40, 5000);
+    let before = sandbox.memory();
+    assert_eq!(sandbox.load_prelude(), None);
+    assert!(sandbox.lua().is_function(-1));
+    let grown = sandbox.memory().saturating_sub(before);
+    assert!(grown < 1 << 10, "{grown}");
+}

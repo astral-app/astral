@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use astral_pluto_vm::{Kind, Value as Held};
+use astral_pluto_vm::{Kind, SharedCode, Value as Held};
 
 use super::Lua;
 use crate::api::Mode;
@@ -24,9 +24,13 @@ impl Lua {
         self.load_checked(source, name, mode)
     }
 
-    /// Loads bytecode astral compiled itself, such as the prelude, without running the verifier on it.
-    pub fn load_trusted_bytecode(&mut self, bytecode: &[u8], name: &str) -> bool {
+    fn load_trusted_bytecode(&mut self, bytecode: &[u8], name: &str) -> bool {
         self.load_checked(bytecode, name, Mode::Bytecode)
+    }
+
+    pub fn load_shared(&mut self, code: &'static SharedCode) {
+        let function = self.vm().load_shared(code);
+        self.push(function);
     }
 
     fn load_checked(&mut self, source: &[u8], name: &str, mode: Mode) -> bool {

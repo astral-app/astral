@@ -1934,8 +1934,7 @@ fn run_prelude(plugin: *mut Plugin) -> bool {
         return false;
     };
 
-    let error =
-        unsafe { (*sandbox.as_ptr()).load_trusted(crate::host::install::prelude(), "=astral") };
+    let error = unsafe { (*sandbox.as_ptr()).load_prelude() };
 
     if let Some(error) = error {
         report(plugin, "prelude", &String::from_utf8_lossy(&error));

@@ -1,5 +1,7 @@
 use core::ops::{Deref, DerefMut};
 
+use astral_pluto_vm::{SharedCode, Vm};
+
 use super::Lua;
 use crate::api::State;
 
@@ -7,8 +9,16 @@ pub struct OwnedLua(Lua);
 
 impl OwnedLua {
     pub fn new() -> Self {
+        Self::holding(Vm::new())
+    }
+
+    pub fn sharing(code: &'static SharedCode) -> Self {
+        Self::holding(Vm::sharing(code))
+    }
+
+    fn holding(vm: Vm) -> Self {
         Self(Lua {
-            state: State::create(),
+            state: State::create(vm),
         })
     }
 }

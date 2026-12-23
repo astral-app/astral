@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use crate::api::{self as lua, Flow, HookEvent, HookMask, HostFunction, Mode, Outcome, State};
 use crate::error_trace::{HotLines, describe};
 use crate::handle::{Hook, Lua, OwnedLua};
+use crate::host::install::prelude;
 use crate::libraries;
 
 const BUDGET_MESSAGE: &str = "astral: plugin exceeded its instruction budget";
@@ -183,7 +184,7 @@ fn watches_lines() -> bool {
 
 impl Sandbox {
     pub fn new(memory: usize, budget_slices: c_int, slice_instructions: c_int) -> Sandbox {
-        let mut lua = OwnedLua::new();
+        let mut lua = prelude().map_or_else(OwnedLua::new, OwnedLua::sharing);
         lua.limit_memory(memory);
         open_safe_libraries(&mut lua);
         lua.collect_garbage();
@@ -226,10 +227,13 @@ impl Sandbox {
         self.failure(loaded)
     }
 
-    pub fn load_trusted(&mut self, bytecode: &[u8], name: &str) -> Option<Vec<u8>> {
-        let loaded = self.lua.load_trusted_bytecode(bytecode, name);
+    pub fn load_prelude(&mut self) -> Option<Vec<u8>> {
+        let Some(prelude) = prelude() else {
+            return Some(b"the prelude does not compile".to_vec());
+        };
+        self.lua.load_shared(prelude);
 
-        self.failure(loaded)
+        None
     }
 
     pub fn load_source(&mut self, source: &[u8], chunk: &[u8]) -> Option<Vec<u8>> {

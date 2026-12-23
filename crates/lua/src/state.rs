@@ -37,8 +37,8 @@ pub struct State {
 }
 
 impl State {
-    pub(crate) fn create() -> NonNull<State> {
-        let mut vm = Box::new(Vm::new());
+    pub(crate) fn create(vm: Vm) -> NonNull<State> {
+        let mut vm = Box::new(vm);
         let registry = vm.new_table();
         let globals = Value::Table(vm.globals.clone());
         let (main, _) = vm.running();
