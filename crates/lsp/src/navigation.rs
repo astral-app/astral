@@ -51,6 +51,10 @@ impl Context<'_> {
         }
     }
 
+    pub fn module_source(&self, name: &str) -> Option<String> {
+        self.files.read(&self.module(name)?)
+    }
+
     fn analysed(&self, path: &Path) -> Option<(String, Analysis)> {
         let text = if path == self.path {
             self.text.to_owned()

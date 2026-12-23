@@ -1,4 +1,4 @@
-use astral_lint::syntax::concrete::Node;
+use crate::syntax::concrete::Node;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Span {
@@ -7,7 +7,7 @@ pub struct Span {
 }
 
 impl Span {
-    fn of(node: Node) -> Self {
+    pub(crate) fn of(node: Node) -> Self {
         Self {
             start: node.start_byte(),
             end: node.end_byte(),
@@ -177,7 +177,7 @@ struct Walker<'s> {
 }
 
 pub fn analyse(source: &str) -> Analysis {
-    let tree = astral_lint::syntax::concrete::parse(source);
+    let tree = crate::syntax::concrete::parse(source);
     let mut walker = Walker {
         source,
         scopes: Vec::new(),
@@ -260,7 +260,7 @@ impl<'s> Walker<'s> {
             "block" => self.scoped(|walker| walker.children(node)),
             "variable_declaration" => self.local_declaration(node),
             "function_declaration" => self.function_declaration(node),
-            "function_definition" => self.function_body(node),
+            "function_definition" | "method_declaration" => self.function_body(node),
             "lambda_expression" => self.lambda(node),
             "for_statement" => self.for_statement(node),
             "dot_index_expression" | "safe_index_expression" => self.index(node, "field"),
@@ -339,12 +339,9 @@ impl<'s> Walker<'s> {
 
     fn parameters(&self, node: Node) -> Vec<String> {
         if node.kind() == "lambda_expression" {
-            return node
-                .child_by_field_name("name")
-                .map(|parameters| lambda_names(self.text(parameters)))
-                .unwrap_or_default()
+            return lambda_parameters(node)
                 .into_iter()
-                .map(|(name, _)| name)
+                .map(|name| self.text(name).to_owned())
                 .collect();
         }
 
@@ -532,25 +529,8 @@ impl<'s> Walker<'s> {
 
     fn lambda(&mut self, node: Node) {
         self.scoped(|walker| {
-            if let Some(parameters) = node.child_by_field_name("name") {
-                let base = parameters.start_byte();
-                for (name, offset) in lambda_names(walker.text(parameters)) {
-                    let id = walker.analysis.symbols.len();
-                    walker.analysis.symbols.push(Symbol {
-                        name: name.clone(),
-                        kind: SymbolKind::Parameter,
-                        definition: Span {
-                            start: base + offset,
-                            end: base + offset + name.len(),
-                        },
-                        value: Value::Unknown,
-                        hint: None,
-                        parameter_hints: Vec::new(),
-                    });
-                    if let Some(scope) = walker.scopes.last_mut() {
-                        scope.push((name, id));
-                    }
-                }
+            for name in lambda_parameters(node) {
+                walker.declare(name, SymbolKind::Parameter, Value::Unknown);
             }
 
             if let Some(body) = node.child_by_field_name("body") {
@@ -724,26 +704,10 @@ impl<'s> Walker<'s> {
     }
 }
 
-fn lambda_names(text: &str) -> Vec<(String, usize)> {
-    let mut names = Vec::new();
-    let mut start = None;
-
-    for (index, symbol) in text
-        .char_indices()
-        .chain(std::iter::once((text.len(), ' ')))
-    {
-        let word = symbol.is_ascii_alphanumeric() || symbol == '_';
-        match (word, start) {
-            (true, None) => start = Some(index),
-            (false, Some(begin)) => {
-                names.push((text[begin..index].to_owned(), begin));
-                start = None;
-            }
-            _ => {}
-        }
-    }
-
-    names
+fn lambda_parameters(node: Node) -> Vec<Node> {
+    node.child_by_field_name("parameters")
+        .map(|parameters| parameters.children_by_field_name("name"))
+        .unwrap_or_default()
 }
 
 pub fn dotted(source: &str, node: Node) -> Option<String> {
