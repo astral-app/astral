@@ -1,0 +1,37 @@
+export type Channel = { id?: string; name?: string; kind?: string; parent?: string | null; topic?: string | null; writable?: boolean; tags?: Array<Tag>; private?: boolean; unread?: boolean; muted?: boolean };
+
+export type Direct = { people?: Array<string>; unread?: boolean } & Channel;
+
+export type Embed = { kind?: string; url?: string | null; provider?: string | null; author?: string | null; title?: string | null; description?: string | null; color?: string | null; image?: Picture | null; thumbnail?: Picture | null; video?: Picture | null };
+
+export type File = { name: string; bytes: number };
+
+export type Friend = { id?: string; since_ms?: number };
+
+export type Group = { name?: string; position?: number };
+
+export type Message = { id?: string; author?: string; edited?: boolean; joined?: boolean; pinned?: boolean; forwarded?: boolean; notice?: Notice | null; content?: string; reply?: Reply | null; images?: Array<Picture>; files?: Array<File>; embeds?: Array<Embed>; stickers?: Array<Sticker>; reactions?: Array<Reaction> };
+
+export type Notice = { 'pin': string } | { 'thread': [string, string] };
+
+export type Person = { name?: string; avatar?: string | null; color?: string | null; bot?: boolean; tag?: ServerTag | null; decoration?: string | null; styled?: boolean; verified?: boolean; nameplate?: string | null; username?: string; banner?: string | null; accent?: string | null; group?: Group | null; shade?: number; roles?: Array<string> };
+
+export type Picture = { url?: string; width?: number; height?: number; described?: boolean };
+
+export type Reaction = { mine?: boolean; emoji?: string; image?: string | null; count?: number };
+
+export type Reply = { of?: string; author?: string; content?: string; media?: boolean; pictured?: boolean; pinged?: boolean };
+
+export type Role = { name?: string; color?: string | null; position?: number; holders?: number };
+
+export type Server = { name?: string; icon?: string | null; members?: number; online?: number; community?: boolean; boost_tier?: number | null; about?: string | null; allowed?: number; rank?: number };
+
+export type ServerTag = { name?: string; badge?: string | null };
+
+export type Snapshot = { server?: Server; channels?: Array<Channel>; people?: Record<string, Person>; roles?: Record<string, Role>; messages?: Record<string, Array<Message>>; complete?: Array<string>; threads?: Array<Thread>; me?: string; directs?: Array<Direct>; contacts?: Record<string, Person>; friends?: Array<Friend>; statuses?: Record<string, string> };
+
+export type Sticker = { id?: string; name?: string; format_type?: number };
+
+export type Tag = { id?: string; name?: string; emoji?: string | null; image?: string | null };
+
+export type Thread = { owner?: string; count?: number; pinned?: boolean; locked?: boolean; archived?: boolean; followed?: boolean; applied?: Array<string> } & Channel;

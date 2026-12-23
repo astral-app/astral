@@ -1420,9 +1420,9 @@ fn journal_of(run: &mut Run) -> Vec<Value> {
     run.simulator
         .journal()
         .list(0)
-        .as_array()
-        .cloned()
-        .unwrap_or_default()
+        .iter()
+        .map(|moment| json!(moment))
+        .collect()
 }
 
 fn settle(run: &mut Run) {
@@ -1454,7 +1454,7 @@ fn the_journal_goes_back_to_what_was_on_the_screen() {
     assert_eq!(moments[2]["cause"]["control"]["identifier"], "send");
 
     let typed = moments[1]["id"].as_u64().expect("an id");
-    let past = run.simulator.journal().look(typed).expect("a screen");
+    let past = json!(run.simulator.journal().look(typed).expect("a screen"));
     assert!(
         past["frame"]["tree"]
             .to_string()

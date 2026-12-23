@@ -1,3 +1,5 @@
+import type { Network } from './rust/phone-simulator.gen';
+
 export type NetworkProfile = {
 	label: string;
 	latencyMs: number;
@@ -17,6 +19,15 @@ export const NETWORK_PROFILES = {
 } satisfies Record<string, NetworkProfile>;
 
 export type NetworkName = keyof typeof NETWORK_PROFILES;
+
+/**
+ * Names a profile the way the phone engine knows it: the page itself shapes the connections between slow and offline.
+ * @param name The profile.
+ * @returns The engine's state for it.
+ */
+export function engineNetwork(name: NetworkName): Network {
+	return name === 'slow' || name === 'offline' ? name : 'online';
+}
 
 /**
  * Whether a name is one of the network profiles.

@@ -7,5 +7,5 @@ pub mod words;
 
 pub use edit::{Edit, apply};
 pub use model::Flow;
-pub use palette::palette;
+pub use palette::{Group, palette};
 pub use read::read;

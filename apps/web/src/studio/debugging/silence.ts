@@ -1,43 +1,17 @@
-import type { JsonObject } from '~/json';
+import type { Handler } from '~/studio/engine/rust/lua-callbacks.gen';
+import type * as rust from '~/studio/engine/rust/phone-silence.gen';
 
 /** A function the plugin gives to astral, by where its source stands. */
-export type Callback = { at: number; line: number; call: string; subject: string };
+export type Callback = Handler;
 
 /** What a second phone does to get to a moment, and what it can't. */
-export type Replay = { deeds: JsonObject[]; ends_there: boolean; missed: string[] };
-
-export type Compared = { text: string; left: string; right: string };
+export type Replay = rust.Replay;
 
 /** Where runs of a callback ended. */
-export type Stop = {
-	times: number;
-	line: number | null;
-	text: string;
-	side: boolean;
-	compared: Compared[];
-	returned: number | null;
-};
+export type Stop = rust.Stop;
 
 /** How far a callback got when something happened. */
-export type Silence =
-	| { kind: 'failed'; message: string }
-	| { kind: 'unregistered'; function: number | null; stop: Stop | null }
-	| { kind: 'unheard'; event: string; types: string[]; heard: string[]; before: number }
-	| {
-			kind: 'unmatched';
-			prefix: string;
-			wanted: string;
-			found: string[];
-			nearest: string | null;
-	  }
-	| { kind: 'idle'; before: number }
-	| {
-			kind: 'ran';
-			times: number;
-			stops: Stop[];
-			calls: Record<string, number>;
-			error: string | null;
-	  };
+export type Silence = rust.Silence;
 
 export type Explained = { silence: Silence; missed: string[] };
 

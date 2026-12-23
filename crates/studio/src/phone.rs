@@ -1,18 +1,21 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use astral_core::lua::callbacks::{self, Handler};
 use astral_core::lua::host::sockets::{self, Outgoing};
 use astral_core::network::event_stream::Parser;
 use astral_core::network::http;
 use astral_core::support::base64::{decode_base64, encode_base64};
 use astral_core::support::bridge::epoch_ms;
-use astral_phone::hunt::{Deed, Hunt};
+use astral_core::app::ui_audit::ContrastFailure;
+use astral_phone::delivery::Delivery;
+use astral_phone::hunt::{Deed, Hunt, Report};
 use astral_phone::silence;
 use astral_phone::{
-    Chaos, Har, Input, ObservedCall, Pace, Setup, Simulator, write_hunted_test, write_plugin_test,
-    write_scenario,
+    Chaos, Har, Input, Listed, Look, ObservedCall, Pace, Setup, Simulator, Why, Written,
+    write_hunted_test, write_plugin_test, write_scenario,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::ask::ask_page;
@@ -38,10 +41,6 @@ fn with_har<T>(work: impl FnOnce(&mut Har) -> T) -> T {
 
 fn locked<T>(mutex: &'static Mutex<T>) -> MutexGuard<'static, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-fn parsed<T: serde::de::DeserializeOwned>(input: &str) -> Result<T, String> {
-    serde_json::from_str(input).map_err(|error| error.to_string())
 }
 
 fn with_phone<T>(work: impl FnOnce(&mut Simulator) -> T) -> Result<T, String> {
@@ -117,9 +116,7 @@ fn finish_held(request: u64, options: &Value) -> Option<Value> {
     Some(response)
 }
 
-pub fn start(input: &str) -> Result<Value, String> {
-    let mut setup: Setup = parsed(input)?;
-
+pub fn start(mut setup: Setup) -> Result<Value, String> {
     if setup.start.version.is_empty() {
         VERSION.trim().clone_into(&mut setup.start.version);
     }
@@ -137,8 +134,8 @@ pub fn start(input: &str) -> Result<Value, String> {
     Ok(astral_core::lua::host::plugin_list())
 }
 
-pub fn boot() -> Result<Value, String> {
-    with_phone(Simulator::boot).map(|()| Value::Null)
+pub fn boot() -> Result<(), String> {
+    with_phone(Simulator::boot)
 }
 
 pub fn add_screen(name: &str, bytes: &[u8]) -> Result<(), String> {
@@ -148,14 +145,11 @@ pub fn add_screen(name: &str, bytes: &[u8]) -> Result<(), String> {
     }
 }
 
-pub fn event(input: &str) -> Result<Value, String> {
-    let input: Input = parsed(input)?;
-
-    with_phone(|simulator| simulator.happen(input)).map(Value::Bool)
+pub fn event(input: Input) -> Result<bool, String> {
+    with_phone(|simulator| simulator.happen(input))
 }
 
-pub fn tick(input: &str) -> Result<Value, String> {
-    let now_ms: f64 = parsed(input)?;
+pub fn tick(now_ms: f64) -> Result<Delivery, String> {
     answer_replayed();
     stir_system(now_ms)?;
     let mut tick = with_phone(|simulator| simulator.tick(now_ms))?;
@@ -165,7 +159,7 @@ pub fn tick(input: &str) -> Result<Value, String> {
         .map(crate::phone_effects::present)
         .collect();
 
-    serde_json::to_value(astral_phone::delivery::delivered(tick)).map_err(|error| error.to_string())
+    Ok(astral_phone::delivery::delivered(tick))
 }
 
 fn finish_http(request: u64, response: &Value) {
@@ -190,22 +184,19 @@ fn stir_system(now_ms: f64) -> Result<(), String> {
 }
 
 #[derive(Deserialize)]
-struct ChaosJob {
+pub struct ChaosJob {
     seed: Option<u64>,
 }
 
-pub fn chaos(input: &str) -> Result<Value, String> {
-    let job: ChaosJob = parsed(input)?;
+pub fn chaos(job: &ChaosJob) -> Option<u64> {
     let mut chaos = locked(&CHAOS);
     *chaos = job.seed.map(Chaos::new);
 
-    Ok(chaos
-        .as_ref()
-        .map_or(Value::Null, |chaos| Value::from(chaos.seed())))
+    chaos.as_ref().map(Chaos::seed)
 }
 
 #[derive(Deserialize)]
-struct CrowdJob {
+pub struct CrowdJob {
     seed: Option<u64>,
     #[serde(default)]
     pace: Pace,
@@ -213,23 +204,20 @@ struct CrowdJob {
     model: bool,
 }
 
-pub fn crowd(input: &str) -> Result<Value, String> {
-    let CrowdJob { seed, pace, model } = parsed(input)?;
+pub fn crowd(job: CrowdJob) -> Result<(), String> {
+    let CrowdJob { seed, pace, model } = job;
 
     with_phone(|simulator| simulator.gather(seed.map(|seed| (seed, pace, model))))
-        .map(|()| Value::Null)
 }
 
 #[derive(Deserialize)]
-struct LineJob {
+pub struct LineJob {
     request: u64,
     text: Option<String>,
 }
 
-pub fn line(input: &str) -> Result<Value, String> {
-    let LineJob { request, text } = parsed(input)?;
-
-    with_phone(|simulator| simulator.say_line(request, text.as_deref())).map(|()| Value::Null)
+pub fn line(job: &LineJob) -> Result<(), String> {
+    with_phone(|simulator| simulator.say_line(job.request, job.text.as_deref()))
 }
 
 fn answer_replayed() {
@@ -242,28 +230,30 @@ fn answer_replayed() {
 
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-enum HarJob {
+pub enum HarJob {
     Export,
     Clear,
     Load { har: Value },
     StopReplay,
 }
 
-pub fn har(input: &str) -> Result<Value, String> {
-    let job: HarJob = parsed(input)?;
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum HarReply {
+    Exported(Value),
+    Loaded { answers: usize },
+    Done(()),
+}
 
-    Ok(with_har(|har| match job {
-        HarJob::Export => har.export(VERSION.trim()),
-        HarJob::Clear => {
-            har.clear();
-            Value::Null
-        }
-        HarJob::Load { har: file } => json!({ "answers": har.load(&file) }),
-        HarJob::StopReplay => {
-            har.stop_replay();
-            Value::Null
-        }
-    }))
+pub fn har(job: HarJob) -> HarReply {
+    with_har(|har| match job {
+        HarJob::Export => HarReply::Exported(har.export(VERSION.trim())),
+        HarJob::Clear => HarReply::Done(har.clear()),
+        HarJob::Load { har: file } => HarReply::Loaded {
+            answers: har.load(&file),
+        },
+        HarJob::StopReplay => HarReply::Done(har.stop_replay()),
+    })
 }
 
 fn stream_chunk(request: u64, data: &str) {
@@ -282,8 +272,7 @@ fn stream_chunk(request: u64, data: &str) {
     }
 }
 
-pub fn complete(input: &str) -> Result<Value, String> {
-    let answer: Value = parsed(input)?;
+pub fn complete(answer: &Value) -> Result<(), String> {
     let request = answer["request"].as_u64().unwrap_or_default();
 
     match answer["kind"].as_str() {
@@ -298,94 +287,82 @@ pub fn complete(input: &str) -> Result<Value, String> {
         Some("socket") => {
             sockets::host_event(request, &answer["happened"], answer["finished"] == true);
         }
-        _ => with_phone(|simulator| simulator.complete(&answer))?,
+        _ => with_phone(|simulator| simulator.complete(answer))?,
     }
 
-    Ok(Value::Null)
+    Ok(())
 }
 
 #[derive(Deserialize)]
-struct Style {
+pub struct Style {
     theme: String,
     emoji: String,
 }
 
-pub fn style(input: &str) -> Result<Value, String> {
-    let style: Style = parsed(input)?;
+pub fn style(style: &Style) -> Result<(), String> {
     super::apply_screen_theme(&style.theme);
     super::apply_screen_emoji(&style.emoji);
 
-    with_phone(|simulator| simulator.phone().restyle()).map(|()| Value::Null)
+    with_phone(|simulator| simulator.phone().restyle())
 }
 
 #[derive(Deserialize)]
-struct BuildPalette {
+pub struct BuildPalette {
     palette: Option<String>,
 }
 
-pub fn build_palette(input: &str) -> Result<Value, String> {
-    let chosen: BuildPalette = parsed(input)?;
+#[derive(Serialize)]
+pub struct PaletteTokens {
+    tokens: usize,
+}
 
-    with_phone(|simulator| {
-        let tokens = simulator
+pub fn build_palette(chosen: &BuildPalette) -> Result<PaletteTokens, String> {
+    with_phone(|simulator| PaletteTokens {
+        tokens: simulator
             .phone()
-            .use_build_palette(chosen.palette.as_deref());
-        json!({ "tokens": tokens })
+            .use_build_palette(chosen.palette.as_deref()),
     })
 }
 
 #[derive(Deserialize)]
-struct DataPackage {
+pub struct DataPackage {
     files: astral_phone::data_package::Files,
     server: Option<String>,
 }
 
-pub fn data_package(input: &str) -> Result<Value, String> {
-    let DataPackage { files, server } = parsed(input)?;
-
-    Ok(astral_phone::data_package::snapshot(
-        &files,
-        server.as_deref(),
-    ))
+pub fn data_package(package: &DataPackage) -> Value {
+    astral_phone::data_package::snapshot(&package.files, package.server.as_deref())
 }
 
-pub fn dev(input: &str) -> Result<Value, String> {
-    let job: Value = parsed(input)?;
-
-    with_phone(|simulator| simulator.dev(&job))
+pub fn dev(job: &Value) -> Result<Value, String> {
+    with_phone(|simulator| simulator.dev(job))
 }
 
-pub fn act(input: &str) -> Result<Value, String> {
-    let command: Value = parsed(input)?;
-
-    with_phone(|simulator| simulator.act_as(&command))?
+pub fn act(command: &Value) -> Result<Value, String> {
+    with_phone(|simulator| simulator.act_as(command))?
 }
 
 #[derive(Deserialize)]
-struct ViewAs {
+pub struct ViewAs {
     roles: Option<Vec<String>>,
 }
 
-pub fn view_as(input: &str) -> Result<Value, String> {
-    let ViewAs { roles } = parsed(input)?;
-
-    with_phone(|simulator| simulator.view_as(roles)).map(|()| Value::Null)
+pub fn view_as(view: ViewAs) -> Result<(), String> {
+    with_phone(|simulator| simulator.view_as(view.roles))
 }
 
 #[derive(Deserialize)]
-struct Crawl {
+pub struct Crawl {
     now: f64,
 }
 
-pub fn crawl(input: &str) -> Result<Value, String> {
-    let Crawl { now } = parsed(input)?;
-
-    with_phone(|simulator| simulator.crawl(now))
+pub fn crawl(crawl: &Crawl) -> Result<Value, String> {
+    with_phone(|simulator| simulator.crawl(crawl.now))
 }
 
 #[derive(Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case")]
-enum HuntCommand {
+pub enum HuntCommand {
     Screens,
     Begin { plugin: String, seed: u64 },
     Step { trials: usize },
@@ -393,68 +370,86 @@ enum HuntCommand {
     Test { deeds: Vec<Deed>, problem: String },
 }
 
-pub fn hunt(input: &str) -> Result<Value, String> {
-    match parsed(input)? {
-        HuntCommand::Screens => Ok(json!(astral_phone::hunt::captures())),
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum HuntReply {
+    Screens(BTreeSet<&'static str>),
+    Report(Report),
+    Test(Written),
+    Done(()),
+}
+
+pub fn hunt(command: HuntCommand) -> Result<HuntReply, String> {
+    match command {
+        HuntCommand::Screens => Ok(HuntReply::Screens(astral_phone::hunt::captures())),
         HuntCommand::Begin { plugin, seed } => {
             let begun = with_phone(|simulator| Hunt::begin(simulator, &plugin, seed))??;
             let report = begun.report();
             *locked(&HUNT) = Some(begun);
 
-            Ok(report)
+            Ok(HuntReply::Report(report))
         }
         HuntCommand::Step { trials } => with_phone(|simulator| {
             let mut hunt = locked(&HUNT);
             let hunt = hunt.as_mut().ok_or("Nothing is being hunted")?;
             hunt.step(simulator, trials);
 
-            Ok(hunt.report())
+            Ok(HuntReply::Report(hunt.report()))
         })?,
         HuntCommand::Replay { plugin, deeds } => with_phone(|simulator| {
             astral_phone::hunt::replay(simulator, &plugin, &deeds);
-            Value::Null
+            HuntReply::Done(())
         }),
-        HuntCommand::Test { deeds, problem } => Ok(json!(write_hunted_test(&deeds, &problem))),
+        HuntCommand::Test { deeds, problem } => {
+            Ok(HuntReply::Test(write_hunted_test(&deeds, &problem)))
+        }
     }
 }
 
 #[derive(Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case")]
-enum SilenceCommand {
+pub enum SilenceCommand {
     Callbacks { source: String },
     Leading { moment: u64 },
     Explain { question: silence::Question },
 }
 
-pub fn silence(input: &str) -> Result<Value, String> {
-    match parsed(input)? {
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum SilenceReply {
+    Callbacks(Vec<Handler>),
+    Leading(silence::Replay),
+    Explained(silence::Silence),
+}
+
+pub fn silence(command: SilenceCommand) -> Result<SilenceReply, String> {
+    match command {
         SilenceCommand::Callbacks { source } => {
-            Ok(json!(astral_core::lua::callbacks::handlers(&source)))
+            Ok(SilenceReply::Callbacks(callbacks::handlers(&source)))
         }
         SilenceCommand::Leading { moment } => {
             with_phone(|simulator| silence::leading_to(simulator.journal(), moment))?
-                .map(|replay| json!(replay))
+                .map(SilenceReply::Leading)
         }
         SilenceCommand::Explain { question } => {
             with_phone(|simulator| silence::explain(simulator, &question))?
-                .map(|explained| json!(explained))
+                .map(SilenceReply::Explained)
         }
     }
 }
 
-pub fn contrast() -> Result<Value, String> {
+pub fn contrast() -> Result<Vec<ContrastFailure>, String> {
     with_phone(|simulator| {
-        let failures = simulator
+        simulator
             .phone()
             .tree()
             .map(|tree| astral_core::app::ui_audit::screen_contrast(&tree))
-            .unwrap_or_default();
-        json!(failures)
+            .unwrap_or_default()
     })
 }
 
 #[derive(Deserialize)]
-struct NetAnswer {
+pub struct NetAnswer {
     url: String,
     #[serde(default)]
     status: u16,
@@ -467,9 +462,7 @@ struct NetAnswer {
     error: Option<String>,
 }
 
-pub fn net_answer(input: &str) -> Result<Value, String> {
-    let answer: NetAnswer = parsed(input)?;
-
+pub fn net_answer(answer: NetAnswer) -> Result<Value, String> {
     if let Some(error) = answer.error {
         return Ok(astral_core::discord::http_answer::failure(
             &answer.url,
@@ -500,7 +493,7 @@ pub fn facts() -> Result<Value, String> {
 
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-enum Recall {
+pub enum Recall {
     List {
         after: u64,
     },
@@ -532,38 +525,43 @@ fn observed_calls() -> Vec<ObservedCall> {
         .collect()
 }
 
-pub fn keyboard(input: &str) -> Result<Value, String> {
-    let height: f64 = parsed(input)?;
-
-    with_phone(|simulator| simulator.set_keyboard(height)).map(|()| Value::Null)
+pub fn keyboard(height: f64) -> Result<(), String> {
+    with_phone(|simulator| simulator.set_keyboard(height))
 }
 
-pub fn bridge(input: &str) -> Result<Value, String> {
-    let after = serde_json::from_str::<Value>(input)
-        .ok()
-        .and_then(|request| request["after"].as_u64())
-        .unwrap_or(0);
-
-    with_phone(|simulator| Value::Array(simulator.phone().bridge().calls_after(after)))
+#[derive(Deserialize)]
+pub struct BridgeRequest {
+    #[serde(default)]
+    after: u64,
 }
 
-pub fn journal(input: &str) -> Result<Value, String> {
-    let recall: Recall = parsed(input)?;
+pub fn bridge(request: &BridgeRequest) -> Result<Vec<Value>, String> {
+    with_phone(|simulator| simulator.phone().bridge().calls_after(request.after))
+}
 
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum JournalReply {
+    Moments(Vec<Listed>),
+    Look(Option<Look>),
+    Written(Written),
+}
+
+pub fn journal(recall: Recall) -> Result<JournalReply, String> {
     with_phone(|simulator| {
         let journal = simulator.journal();
 
         match recall {
-            Recall::List { after } => journal.list(after),
-            Recall::Look { moment } => journal.look(moment).unwrap_or_default(),
+            Recall::List { after } => JournalReply::Moments(journal.list(after)),
+            Recall::Look { moment } => JournalReply::Look(journal.look(moment)),
             Recall::Scenario {
                 name,
                 folder,
                 from,
                 to,
-            } => json!(write_scenario(journal, &name, &folder, from, to)),
+            } => JournalReply::Written(write_scenario(journal, &name, &folder, from, to)),
             Recall::PluginTest { plugin, from, to } => {
-                json!(write_plugin_test(
+                JournalReply::Written(write_plugin_test(
                     journal,
                     &plugin,
                     &observed_calls(),
@@ -575,8 +573,6 @@ pub fn journal(input: &str) -> Result<Value, String> {
     })
 }
 
-pub fn why(input: &str) -> Result<Value, String> {
-    let node: i64 = parsed(input)?;
-
-    with_phone(|simulator| json!(simulator.why(node)))
+pub fn why(node: i64) -> Result<Why, String> {
+    with_phone(|simulator| simulator.why(node))
 }

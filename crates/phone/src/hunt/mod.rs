@@ -154,6 +154,26 @@ pub struct Crash {
     pub trial: usize,
 }
 
+/// A way of a condition nothing took yet, with the values it compared.
+#[derive(Debug, Serialize)]
+pub struct MissedWay {
+    pub chunk: String,
+    pub line: usize,
+    pub text: String,
+    pub side: bool,
+    pub compared: Vec<(Operand, Operand)>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Report {
+    pub trials: usize,
+    pub ways: usize,
+    pub taken: usize,
+    pub missed: Vec<MissedWay>,
+    pub crashes: Vec<Crash>,
+    pub unrepeated: usize,
+}
+
 pub struct Hunt {
     plugin: String,
     dice: Dice,
@@ -530,7 +550,7 @@ impl Hunt {
         self.crashes.values()
     }
 
-    pub fn report(&self) -> Value {
+    pub fn report(&self) -> Report {
         let mine: Vec<(usize, &Site)> = self
             .sites
             .iter()
@@ -538,12 +558,12 @@ impl Hunt {
             .filter(|(id, site)| self.is_mine(*id) && site.is_branch())
             .collect();
         let sides = [false, true];
-        let missed: Vec<Value> = mine
+        let missed: Vec<MissedWay> = mine
             .iter()
             .flat_map(|(id, site)| sides.map(|side| (*id, *site, side)))
             .filter(|(id, _, side)| !self.reached.contains(&(*id, *side)))
             .map(|(_, site, side)| {
-                let compared: Vec<_> = self
+                let compared = self
                     .sites
                     .iter()
                     .enumerate()
@@ -555,22 +575,27 @@ impl Hunt {
                     .filter_map(|(id, _)| self.pairs.get(&id))
                     .flatten()
                     .take(SHOWN_PAIRS)
+                    .cloned()
                     .collect();
 
-                json!({
-                    "chunk": site.chunk, "line": site.line, "text": site.text, "side": side, "compared": compared,
-                })
+                MissedWay {
+                    chunk: site.chunk.clone(),
+                    line: site.line,
+                    text: site.text.clone(),
+                    side,
+                    compared,
+                }
             })
             .collect();
 
-        json!({
-            "trials": self.trials,
-            "ways": mine.len() * sides.len(),
-            "taken": mine.len() * sides.len() - missed.len(),
-            "missed": missed,
-            "crashes": self.crashes.values().collect::<Vec<_>>(),
-            "unrepeated": self.unrepeated,
-        })
+        Report {
+            trials: self.trials,
+            ways: mine.len() * sides.len(),
+            taken: mine.len() * sides.len() - missed.len(),
+            missed,
+            crashes: self.crashes.values().cloned().collect(),
+            unrepeated: self.unrepeated,
+        }
     }
 
     /// Puts the plugin's settings back and runs it unmarked again.

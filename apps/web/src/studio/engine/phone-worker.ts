@@ -10,15 +10,19 @@ import {
 	relayAs,
 	shapeAnswersWith,
 	type HttpOptions,
-	type PhoneNetwork,
 } from './phone-http';
 import { isKept, readDisk, sameDisk, writeDisk, type PhoneDisk } from './phone-disk';
 import { performSocket } from './phone-sockets';
-import { createPluto, type Pluto, type Resume } from './pluto';
+import { createPluto, type Pluto, type Resume, type ToolName } from './pluto';
+import type * as delivery from './rust/phone-delivery.gen';
+import type { Frame } from './rust/phone-simulator.gen';
+import type { NetAnswer, Style } from './rust/studio-phone.gen';
+import type { Tools } from './rust/tools.gen';
 import { setPhoneClock, wallMs } from './phone-clock';
 import { measureInFont } from './phone-ruler';
 import { hasFonts, usePackFaces } from './pack-fonts';
 import type { CompiledEngine } from './compiled-engine';
+import { engineNetwork, type NetworkName } from './network-profiles';
 import { type FrameMailbox, postFrames, wasTaken } from './frame-mailbox';
 import {
 	packSnapshot,
@@ -35,7 +39,7 @@ export type PhoneBoot = {
 	engine: CompiledEngine;
 	files: PhoneFile[];
 	setup: JsonObject;
-	style: JsonObject;
+	style: Style;
 	opened?: Uint8Array;
 	disk?: string;
 	/** Whether the phone only reads the disk and never reaches a real server, as it stands in for another. */
@@ -48,7 +52,8 @@ export type PhoneBoot = {
 
 export type PhoneRequest =
 	| { id: number; kind: 'boot'; boot: PhoneBoot }
-	| { id: number; kind: 'tool'; name: string; input: JsonValue }
+	| { id: number; kind: 'network'; profile: NetworkName }
+	| { id: number; kind: 'tool'; name: ToolName; input: Tools[ToolName]['input'] }
 	| { id: number; kind: 'screen'; name: string; bytes: Uint8Array }
 	| { id: number; kind: 'save'; disk?: string }
 	| { kind: 'session'; session: string | null }
@@ -57,16 +62,7 @@ export type PhoneRequest =
 
 export type PackFontRequest = { family: string | null; faces: PackFace[] };
 
-export type PhoneFrame = {
-	tree: JsonValue;
-	page: number;
-	depth: number;
-	route: string;
-	motion: 'push' | 'sheet' | 'step' | null;
-	taps: number[];
-	holds: number[];
-	activity: number;
-};
+export type PhoneFrame = Frame;
 
 export type PhonePicture = { path: string; data: Blob };
 
@@ -81,12 +77,9 @@ export type PhoneMessage =
 	| { event: 'line'; line: string }
 	| { event: 'stopped'; reason: string };
 
-type Delivery = {
-	frames: PhoneFrame[];
+type Delivery = Omit<delivery.Delivery, 'requests' | 'effects'> & {
 	requests: PhoneEffect[];
 	effects: PhoneEffect[];
-	pictures: string[];
-	next: number | null;
 };
 
 const SETTINGS = '[astral]\ndeveloper-mode = true\n';
@@ -151,8 +144,8 @@ function now(): number {
 	return wallMs();
 }
 
-function run<T>(name: string, input: JsonValue): T {
-	return phone().tool<T>(name, JSON.stringify(input));
+function run<Name extends ToolName>(name: Name, input: Tools[Name]['input']): Tools[Name]['reply'] {
+	return phone().tool(name, input);
 }
 
 function answer(question: JsonValue): JsonValue {
@@ -383,7 +376,7 @@ function tick() {
 	saving ??= setTimeout(() => void save(), SAVE_AFTER_MS);
 
 	try {
-		const { frames, requests, effects, pictures, next } = run<Delivery>('phone_tick', now());
+		const { frames, requests, effects, pictures, next } = run('phone_tick', now()) as Delivery;
 
 		requests.forEach(performRequest);
 		pictures.forEach((path) => wanted.add(path));
@@ -505,7 +498,7 @@ async function boot(asked: PhoneBoot) {
 	const { module, identity } = compiled;
 	const lookup = await bootKey(identity, asked);
 
-	shapeAnswersWith((raw) => phone().tool<JsonValue>('net_answer', JSON.stringify(raw)));
+	shapeAnswersWith((raw) => phone().tool('net_answer', raw as NetAnswer));
 
 	const resumed = await resumeFrom(lookup, module);
 
@@ -540,7 +533,7 @@ async function boot(asked: PhoneBoot) {
 		run('phone_chaos', { seed: chaos });
 	}
 
-	const plugins = run<JsonValue>('phone_start', { root: `/${ROOT}`, now_ms: now(), ...setup });
+	const plugins = run('phone_start', { root: `/${ROOT}`, now_ms: now(), ...setup });
 
 	engine.loadScreen<JsonValue>(FIRST_SCREEN, await flow);
 	fetched.set(FIRST_SCREEN, Promise.resolve());
@@ -565,12 +558,12 @@ async function perform(asked: Extract<PhoneRequest, { id: number }>): Promise<Js
 	switch (asked.kind) {
 		case 'boot':
 			return boot(asked.boot);
+		case 'network':
+			connectAs(asked.profile);
+
+			return run('phone_event', { kind: 'network', mode: engineNetwork(asked.profile) });
 		case 'tool': {
 			const happened = asked.input as JsonObject | null;
-
-			if (asked.name === 'phone_event' && happened?.kind === 'network') {
-				connectAs(happened.mode as PhoneNetwork);
-			}
 
 			if (asked.name === 'text_pack_font') {
 				const { family, faces } = asked.input as PackFontRequest;
@@ -584,15 +577,12 @@ async function perform(asked: Extract<PhoneRequest, { id: number }>): Promise<Js
 				(asked.name === 'phone_hunt' && happened?.command === 'begin') ||
 				(asked.name === 'phone_silence' && happened?.command === 'explain')
 			) {
-				const names = run<string[]>('phone_hunt', { command: 'screens' });
+				const names = run('phone_hunt', { command: 'screens' }) as string[];
 
 				await Promise.all(names.map(fetchScreen));
 			}
 
-			return run<JsonValue>(
-				asked.name,
-				asked.name === 'phone_crawl' ? { now: now() } : asked.input,
-			);
+			return run(asked.name, asked.name === 'phone_crawl' ? { now: now() } : asked.input);
 		}
 		case 'save':
 			if (asked.disk && asked.disk !== diskKey) {

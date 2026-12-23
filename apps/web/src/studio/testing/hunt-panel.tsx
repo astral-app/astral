@@ -67,11 +67,11 @@ export function HuntPanel(props: HuntPanelProps) {
 	}
 
 	async function keepTest(crash: Crash) {
-		const { text } = await props.session.control.phone.tool<WrittenScenario>('phone_hunt', {
+		const { text } = (await props.session.control.phone.tool('phone_hunt', {
 			command: 'test',
 			deeds: crash.deeds,
 			problem: crash.failure.message,
-		});
+		})) as WrittenScenario;
 
 		props.session.keepFile(TEST_FILE, text);
 	}

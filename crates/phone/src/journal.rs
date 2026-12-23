@@ -1,10 +1,11 @@
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
 use astral_core::lua::host::activity;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
+use crate::routes::Motion;
 use crate::simulator::Frame;
 
 const IDENTIFIER: &str = "accessibilityId";
@@ -78,6 +79,54 @@ impl Cause {
 pub struct Control {
     pub identifier: String,
     pub after: usize,
+}
+
+/// A moment as the studio lists it, with how much of the screen it changed.
+#[derive(Debug, Serialize)]
+pub struct Listed {
+    pub id: u64,
+    pub at: Option<f64>,
+    pub cause: Cause,
+    pub told: Vec<Value>,
+    pub activity: u64,
+    pub route: Option<&'static str>,
+    pub changed: usize,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PastFrame {
+    pub tree: Value,
+    pub page: u64,
+    pub depth: usize,
+    pub route: &'static str,
+    pub motion: Option<Motion>,
+    pub taps: Vec<i32>,
+    pub holds: Vec<i32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Difference {
+    Added,
+    Changed,
+    Removed,
+}
+
+#[derive(Debug, Serialize)]
+pub struct NodeChange {
+    pub kind: Difference,
+    pub node: i64,
+    pub label: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub props: Option<BTreeMap<String, (Value, Value)>>,
+}
+
+/// A screen of the past and how it differs from the one before.
+#[derive(Debug, Serialize)]
+pub struct Look {
+    pub frame: PastFrame,
+    pub changes: Vec<NodeChange>,
+    pub count: usize,
 }
 
 #[derive(Clone, Debug)]
@@ -203,7 +252,7 @@ impl Shot {
     }
 }
 
-fn changed_props(before: &Value, after: &Value) -> Map<String, Value> {
+fn changed_props(before: &Value, after: &Value) -> BTreeMap<String, (Value, Value)> {
     let empty = Map::new();
     let (before, after) = (
         before["props"].as_object().unwrap_or(&empty),
@@ -217,7 +266,10 @@ fn changed_props(before: &Value, after: &Value) -> Map<String, Value> {
         .map(|name| {
             (
                 name.clone(),
-                json!([before.get(name.as_str()), after.get(name.as_str())]),
+                (
+                    before.get(name).cloned().unwrap_or_default(),
+                    after.get(name).cloned().unwrap_or_default(),
+                ),
             )
         })
         .collect()
@@ -243,24 +295,25 @@ fn differences(before: &Shot, after: &Shot) -> usize {
     shown + gone
 }
 
-fn changes(before: &Shot, after: &Shot) -> Vec<Value> {
+fn changes(before: &Shot, after: &Shot) -> Vec<NodeChange> {
     let mut changes = Vec::new();
 
     for (id, body) in &after.bodies {
         match before.bodies.get(id) {
-            None => changes.push((
-                0,
-                *id,
-                json!({ "kind": "added", "node": id, "label": after.label(*id) }),
-            )),
-            Some(known) if !Arc::ptr_eq(&known.content, &body.content) => changes.push((
-                1,
-                *id,
-                json!({
-                    "kind": "changed", "node": id, "label": after.label(*id),
-                    "props": changed_props(&known.content, &body.content),
-                }),
-            )),
+            None => changes.push(NodeChange {
+                kind: Difference::Added,
+                node: *id,
+                label: after.label(*id),
+                props: None,
+            }),
+            Some(known) if !Arc::ptr_eq(&known.content, &body.content) => {
+                changes.push(NodeChange {
+                    kind: Difference::Changed,
+                    node: *id,
+                    label: after.label(*id),
+                    props: Some(changed_props(&known.content, &body.content)),
+                });
+            }
             Some(_) => {}
         }
     }
@@ -270,16 +323,16 @@ fn changes(before: &Shot, after: &Shot) -> Vec<Value> {
             .bodies
             .keys()
             .filter(|id| !after.bodies.contains_key(id))
-            .map(|id| {
-                (
-                    2,
-                    *id,
-                    json!({ "kind": "removed", "node": id, "label": before.label(*id) }),
-                )
+            .map(|id| NodeChange {
+                kind: Difference::Removed,
+                node: *id,
+                label: before.label(*id),
+                props: None,
             }),
     );
-    changes.sort_by_key(|(order, id, _)| (*order, *id));
-    changes.into_iter().map(|(_, _, change)| change).collect()
+    changes.sort_by_key(|change| (change.kind, change.node));
+
+    changes
 }
 
 impl Journal {
@@ -399,7 +452,7 @@ impl Journal {
             .find_map(|moment| moment.shot.as_ref())
     }
 
-    pub fn list(&self, after: u64) -> Value {
+    pub fn list(&self, after: u64) -> Vec<Listed> {
         let mut before = self.shot_at(after).cloned();
         let mut listed = Vec::new();
 
@@ -409,43 +462,48 @@ impl Journal {
                 (_, Some(shot)) => shot.bodies.len(),
                 (_, None) => 0,
             };
-            listed.push(json!({
-                "id": moment.id,
-                "at": moment.at_ms,
-                "cause": moment.cause,
-                "told": moment.told,
-                "activity": moment.activity,
-                "route": moment.shot.as_ref().or(before.as_ref()).map(|shot| shot.route),
-                "changed": changed,
-            }));
+            listed.push(Listed {
+                id: moment.id,
+                at: moment.at_ms,
+                cause: moment.cause.clone(),
+                told: moment.told.clone(),
+                activity: moment.activity,
+                route: moment
+                    .shot
+                    .as_ref()
+                    .or(before.as_ref())
+                    .map(|shot| shot.route),
+                changed,
+            });
             before = moment.shot.clone().or(before);
         }
 
-        Value::Array(listed)
+        listed
     }
 
-    pub fn look(&self, id: u64) -> Option<Value> {
+    pub fn look(&self, id: u64) -> Option<Look> {
         let shot = self.shot_at(id)?;
         let before = self.shot_at(id.saturating_sub(1));
-        let changed = match before {
+        let mut changed = match before {
             Some(before) if before.page == shot.page => changes(before, shot),
             _ => Vec::new(),
         };
         let count = changed.len();
+        changed.truncate(NAMED_CHANGES);
 
-        Some(json!({
-            "frame": {
-                "tree": shot.node(shot.root),
-                "page": shot.page,
-                "depth": shot.depth,
-                "route": shot.route,
-                "motion": null,
-                "taps": [],
-                "holds": [],
+        Some(Look {
+            frame: PastFrame {
+                tree: shot.node(shot.root),
+                page: shot.page,
+                depth: shot.depth,
+                route: shot.route,
+                motion: None,
+                taps: Vec::new(),
+                holds: Vec::new(),
             },
-            "changes": changed.into_iter().take(NAMED_CHANGES).collect::<Vec<_>>(),
-            "count": count,
-        }))
+            changes: changed,
+            count,
+        })
     }
 
     pub fn new_identifier(&self, id: u64) -> Option<String> {

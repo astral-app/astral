@@ -2,32 +2,24 @@ import type { JsonObject, JsonValue } from '~/json';
 
 import type { ActivityEntry } from './activity';
 import type { PhoneFrame } from './engine/phone';
+import type * as rust from './engine/rust/phone-journal.gen';
+import type { Written } from './engine/rust/phone-scenario.gen';
 import { callText, runLabel } from './activity';
 
 export type MomentCause = { kind: string } & { [name: string]: JsonValue };
 
 /** Something that happened on the phone and the screen it led to. */
-export type Moment = {
-	id: number;
-	at: number | null;
+export type Moment = Omit<rust.Listed, 'cause' | 'told'> & {
 	cause: MomentCause;
 	told: JsonObject[];
-	activity: number;
-	route: string | null;
-	changed: number;
 };
 
-export type NodeChange = {
-	kind: 'added' | 'changed' | 'removed';
-	node: number;
-	label: string;
-	props?: Record<string, [JsonValue, JsonValue]>;
-};
+export type NodeChange = rust.NodeChange;
 
 /** A screen of the past and how it differs from the one before. */
-export type PastScreen = { frame: PhoneFrame; changes: NodeChange[]; count: number };
+export type PastScreen = Omit<rust.Look, 'frame'> & { frame: PhoneFrame };
 
-export type WrittenScenario = { text: string; missed: string[] };
+export type WrittenScenario = Written;
 
 const CLOCK = new Intl.DateTimeFormat('en-GB', { timeStyle: 'medium' });
 const VALUE_LENGTH = 60;

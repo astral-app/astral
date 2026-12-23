@@ -34,7 +34,7 @@ function panelOn(page: HTMLElement): DrawSheet | undefined {
 
 	const { left, top, width, height } = boxIn(page, page.querySelector(COMPOSER) ?? panel);
 
-	return { frame: [left, top, width, height], radii: [], dim: null };
+	return { frame: [left, top, width, height], radii: [0, 0, 0, 0], dim: null };
 }
 
 /**

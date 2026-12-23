@@ -6,6 +6,8 @@ import { NO_ACTIVITY, type Activity, type ActivityEntry } from './activity';
 import { sampleGateway, type GatewayDispatch, type GatewayPlace } from './sim/gateway';
 import { eraseDisk } from './engine/phone-disk';
 import { SimulatedPhone, type PhoneEffect, type PhoneFile } from './engine/phone';
+import type { NetworkName } from './engine/network-profiles';
+import type { ContrastFailure } from './engine/rust/core-app-ui-audit.gen';
 import { belongsTo, sourceLine, type PhoneLine } from './device-log';
 import { cell } from './cell';
 import { type LineRequest, MemberLines } from './ai/member-lines';
@@ -37,14 +39,7 @@ export type PhoneAddon = {
 };
 
 /** Something the phone asks the person at it, which the studio shows over the screen. */
-export type ContrastFailure = {
-	node: number;
-	text: string;
-	foreground: string;
-	background: string;
-	ratio: number;
-	needed: number;
-};
+export type { ContrastFailure };
 
 export type CrawledScreen = {
 	route: string;
@@ -170,7 +165,7 @@ export class PhoneControl {
 	#look: PhoneLook = { theme: '', emoji: '' };
 	#font: PackFontRequest = { family: null, faces: [] };
 	#buildPalette: string | null = null;
-	#network = 'online';
+	#network: NetworkName = 'online';
 	#replay = cell<JsonValue | null>(null);
 	#buzz = cell<Buzz | null>(null);
 	#chaos = cell<number | null>(null);
@@ -277,7 +272,7 @@ export class PhoneControl {
 	 */
 	async playGateway(recorded?: GatewayDispatch[]) {
 		const dispatches =
-			recorded ?? sampleGateway(await this.phone.tool<GatewayPlace>('phone_facts', null));
+			recorded ?? sampleGateway((await this.phone.tool('phone_facts', null)) as GatewayPlace);
 
 		await this.drive({ dispatches });
 	}
@@ -292,7 +287,7 @@ export class PhoneControl {
 
 	private async drive(recording: RealSession | { dispatches: GatewayDispatch[] }) {
 		const playing = ++this.#playing;
-		const steps = await this.phone.tool<DriveStep[]>('drive_steps', recording);
+		const steps = (await this.phone.tool('drive_steps', recording)) as DriveStep[];
 
 		for (const step of steps) {
 			setTimeout(() => {
@@ -311,8 +306,8 @@ export class PhoneControl {
 	 * Reads who and what is on the simulated Discord.
 	 * @returns Its people, channels and the open channel's newest messages.
 	 */
-	world(): Promise<WorldFacts> {
-		return this.phone.tool<WorldFacts>('phone_facts', null);
+	async world(): Promise<WorldFacts> {
+		return (await this.phone.tool('phone_facts', null)) as WorldFacts;
 	}
 
 	/**
@@ -320,8 +315,8 @@ export class PhoneControl {
 	 * @param after The moment to read on from, or 0 for everything.
 	 * @returns The moments after it, oldest first.
 	 */
-	journal(after: number): Promise<Moment[]> {
-		return this.phone.tool<Moment[]>('phone_journal', { kind: 'list', after });
+	async journal(after: number): Promise<Moment[]> {
+		return (await this.phone.tool('phone_journal', { kind: 'list', after })) as Moment[];
 	}
 
 	/**
@@ -329,8 +324,8 @@ export class PhoneControl {
 	 * @param node The node on the screen.
 	 * @returns What changed, from the node outwards.
 	 */
-	why(node: number): Promise<Why> {
-		return this.phone.tool<Why>('phone_why', node);
+	async why(node: number): Promise<Why> {
+		return (await this.phone.tool('phone_why', node)) as Why;
 	}
 
 	/**
@@ -339,7 +334,7 @@ export class PhoneControl {
 	 * @returns The calls, oldest first.
 	 */
 	async bridgeCalls(after: number): Promise<BridgeCall[]> {
-		return this.phone.tool<BridgeCall[]>('phone_bridge', { after });
+		return (await this.phone.tool('phone_bridge', { after })) as BridgeCall[];
 	}
 
 	/**
@@ -348,10 +343,10 @@ export class PhoneControl {
 	 * @returns The screen and how it changed, or null when it is forgotten.
 	 */
 	async look(moment: number): Promise<PastScreen | null> {
-		const past = await this.phone.tool<PastScreen | null>('phone_journal', {
+		const past = (await this.phone.tool('phone_journal', {
 			kind: 'look',
 			moment,
-		});
+		})) as PastScreen | null;
 
 		this.phone.recall(past?.frame ?? null);
 
@@ -365,14 +360,14 @@ export class PhoneControl {
 	 * @param from The moment to start after.
 	 * @returns Its text and the moments it cannot repeat.
 	 */
-	scenario(name: string, folder: string, from: number): Promise<WrittenScenario> {
-		return this.phone.tool<WrittenScenario>('phone_journal', {
+	async scenario(name: string, folder: string, from: number): Promise<WrittenScenario> {
+		return (await this.phone.tool('phone_journal', {
 			kind: 'scenario',
 			name,
 			folder,
 			from,
 			to: Number.MAX_SAFE_INTEGER,
-		});
+		})) as WrittenScenario;
 	}
 
 	/**
@@ -380,13 +375,13 @@ export class PhoneControl {
 	 * @param from The moment to start after.
 	 * @returns Its text and the moments it cannot repeat.
 	 */
-	pluginTest(from: number): Promise<WrittenScenario> {
-		return this.phone.tool<WrittenScenario>('phone_journal', {
+	async pluginTest(from: number): Promise<WrittenScenario> {
+		return (await this.phone.tool('phone_journal', {
 			kind: 'plugin_test',
 			plugin: this.addonId,
 			from,
 			to: Number.MAX_SAFE_INTEGER,
-		});
+		})) as WrittenScenario;
 	}
 
 	/**
@@ -568,7 +563,7 @@ export class PhoneControl {
 	 * Sets how good the phone's connection is.
 	 * @param network `online`, `slow` or `offline`.
 	 */
-	connect(network: string) {
+	connect(network: NetworkName) {
 		this.#network = network;
 
 		if (this.phone.on) {
@@ -581,7 +576,7 @@ export class PhoneControl {
 	 * @returns The file's contents.
 	 */
 	async exportHar(): Promise<Blob> {
-		const har = await this.phone.tool<JsonValue>('phone_har', { kind: 'export' });
+		const har = await this.phone.tool('phone_har', { kind: 'export' });
 
 		return new Blob([JSON.stringify(har, null, 2)], { type: 'application/json' });
 	}
@@ -604,8 +599,8 @@ export class PhoneControl {
 	 * Opens every screen the phone can show with the addon running, then returns to where it was.
 	 * @returns Each screen's route, whether it opened, the errors the addon logged there and what was not simulated.
 	 */
-	crawl(): Promise<CrawlReport> {
-		return this.phone.tool<CrawlReport>('phone_crawl', null);
+	async crawl(): Promise<CrawlReport> {
+		return (await this.phone.tool('phone_crawl', { now: Date.now() })) as CrawlReport;
 	}
 
 	/**
@@ -613,7 +608,7 @@ export class PhoneControl {
 	 * @returns The text that is too faint to read.
 	 */
 	contrast(): Promise<ContrastFailure[]> {
-		return this.phone.tool<ContrastFailure[]>('phone_contrast', null);
+		return this.phone.tool('phone_contrast', null);
 	}
 
 	/**
@@ -899,7 +894,10 @@ export class PhoneControl {
 			return;
 		}
 
-		const read = await this.phone.tool<PackageRead>('phone_data_package', { files, server });
+		const read = (await this.phone.tool('phone_data_package', {
+			files,
+			server,
+		})) as PackageRead;
 		this.#server = Promise.resolve(read.snapshot);
 		this.#packageMe = read.snapshot.people.me ?? null;
 		this.#dataPackage.set({
@@ -1097,8 +1095,11 @@ export class PhoneControl {
 	 * @param source The source.
 	 * @returns The callbacks, in the order they are written.
 	 */
-	callbacks(source: string): Promise<Callback[]> {
-		return this.phone.tool<Callback[]>('phone_silence', { command: 'callbacks', source });
+	async callbacks(source: string): Promise<Callback[]> {
+		return (await this.phone.tool('phone_silence', {
+			command: 'callbacks',
+			source,
+		})) as Callback[];
 	}
 
 	/**
@@ -1114,11 +1115,11 @@ export class PhoneControl {
 			throw new Error('There is no addon to ask about.');
 		}
 
-		const replay = await this.phone
-			.tool<Replay>('phone_silence', { command: 'leading', moment })
+		const replay = (await this.phone
+			.tool('phone_silence', { command: 'leading', moment })
 			.catch((error: Error) => {
 				throw new Error(`The studio can't ${error.message} again on a second phone.`);
-			});
+			})) as Replay;
 		const phone = new SimulatedPhone();
 
 		await this.phone.save();
@@ -1134,10 +1135,10 @@ export class PhoneControl {
 				session: null,
 			});
 
-			const silence = await phone.tool<Silence>('phone_silence', {
+			const silence = (await phone.tool('phone_silence', {
 				command: 'explain',
 				question: { plugin: addon.id, at: callback.at, call: callback.call, ...replay },
-			});
+			})) as Silence;
 
 			return { silence, missed: replay.missed };
 		} finally {

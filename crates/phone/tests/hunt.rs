@@ -107,7 +107,7 @@ fn released() {
         Err(problem) => println!("{name}: {problem}"),
         Ok(mut hunt) => {
             hunt.step(&mut simulator, trials);
-            let mut report = hunt.report();
+            let mut report = json!(hunt.report());
             report["missed"] = json!(report["missed"].as_array().map_or(0, Vec::len));
             report["name"] = json!(name);
             report["seconds"] = json!(begun.elapsed().as_secs());
@@ -145,7 +145,7 @@ fn many_screens_do_not_hold_up_a_good_guess() {
         hunt.step(&mut simulator, FEW_TRIALS);
     }
 
-    let report = hunt.report();
+    let report = json!(hunt.report());
     println!("found with screens in {:?}", begun.elapsed());
     assert!(hunt.crashes().next().is_some(), "{report:#}");
     hunt.end(&mut simulator);
@@ -161,7 +161,7 @@ fn finds(name: &str, line: usize, seed: u64) {
         hunt.step(&mut simulator, TRIALS_AT_ONCE);
     }
 
-    let report = hunt.report();
+    let report = json!(hunt.report());
     let crash = hunt
         .crashes()
         .next()
@@ -231,7 +231,7 @@ fn a_careful_plugin_has_no_crashes() {
     let mut hunt = Hunt::begin(&simulator, PLUGIN, SEEDS[0]).expect("a hunt");
     let begun = Instant::now();
     hunt.step(&mut simulator, CLEAN_TRIALS);
-    let report = hunt.report();
+    let report = json!(hunt.report());
     println!(
         "{CLEAN_TRIALS} trials in {:?}, {} of {} ways",
         begun.elapsed(),
@@ -250,7 +250,7 @@ fn a_seed_always_hunts_the_same_way() {
     let mut hunt_again = || {
         let mut hunt = Hunt::begin(&simulator, PLUGIN, SEEDS[1]).expect("a hunt");
         hunt.step(&mut simulator, TRIALS_AT_ONCE * 4);
-        let report = hunt.report();
+        let report = json!(hunt.report());
         hunt.end(&mut simulator);
         report
     };

@@ -224,7 +224,7 @@ fn what_happened_on_one_phone_can_happen_on_another() {
         .act_as(&json!({ "user": person, "kind": "message", "content": "closed" }))
         .expect("a message");
     simulator.tick(NOW_MS + 50.0);
-    let moments = simulator.journal().list(0);
+    let moments = json!(simulator.journal().list(0));
     let moment = moments
         .as_array()
         .into_iter()

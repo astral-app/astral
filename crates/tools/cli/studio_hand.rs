@@ -266,7 +266,7 @@ fn screen(simulator: &mut Simulator) -> Value {
     simulator
         .journal()
         .look(u64::MAX)
-        .map(|mut look| look["frame"].take())
+        .map(|look| json!(look.frame))
         .unwrap_or_default()
 }
 
@@ -465,7 +465,8 @@ pub fn recall(simulator: &mut Simulator, moment: Option<u64>, after: u64) -> Res
     match moment {
         Some(moment) => journal
             .look(moment)
+            .map(|look| json!(look))
             .ok_or_else(|| format!("moment {moment} is not in the history")),
-        None => Ok(journal.list(after)),
+        None => Ok(json!(journal.list(after))),
     }
 }

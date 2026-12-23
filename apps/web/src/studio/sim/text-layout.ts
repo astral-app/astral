@@ -1,12 +1,9 @@
 import type { DrawLabel, DrawRun, MeasuredText } from '~/studio/engine/preview';
 import { engine } from '~/studio/engine/engine';
+import type { Piece } from '~/studio/engine/rust/text-wrap.gen';
 
 import { screenDirection } from './direction';
 import type { PlacedLine } from './label-runs';
-
-type WrappedPiece = { text: string; x: number; width: number; run: number; ending: boolean };
-
-type WrappedLine = { pieces: WrappedPiece[]; left: number; height: number };
 
 /**
  * Measures a label for Yoga with the phone's fonts, shaped and broken into words in Rust.
@@ -14,7 +11,7 @@ type WrappedLine = { pieces: WrappedPiece[]; left: number; height: number };
  * @returns The width of every word and gap, and the label's line height and first indent.
  */
 export function measuredText(label: DrawLabel): MeasuredText {
-	return engine.tool<MeasuredText>('text_measure', JSON.stringify(label));
+	return engine.tool('text_measure', label);
 }
 
 /**
@@ -25,10 +22,10 @@ export function measuredText(label: DrawLabel): MeasuredText {
  */
 export function wrapRuns(label: DrawLabel, width: number): PlacedLine[] {
 	const request = { label, width, right_to_left: screenDirection() === 'rtl' };
-	const lines = engine.tool<WrappedLine[]>('text_wrap', JSON.stringify(request));
+	const lines = engine.tool('text_wrap', request);
 	const endings = new Map<number, DrawRun>();
 
-	function runOf({ run, ending }: WrappedPiece): DrawRun {
+	function runOf({ run, ending }: Piece): DrawRun {
 		const source = label.runs[run]!;
 
 		if (!ending) {

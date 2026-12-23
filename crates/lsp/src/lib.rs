@@ -52,7 +52,7 @@ pub const DEVICE_COMMANDS: [&str; 4] = [
 
 const SDK: &str = include_str!("../../../packages/sdk/library/astral.lua");
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize)]
 pub struct ApiEntry {
     pub path: String,
     pub kind: &'static str,

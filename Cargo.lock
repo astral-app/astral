@@ -506,6 +506,7 @@ version = "0.10.0"
 dependencies = [
  "astral-lint",
  "regex",
+ "serde",
  "serde_json",
 ]
 

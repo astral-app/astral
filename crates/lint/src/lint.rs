@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde_json::{Value, json};
+use serde::Serialize;
 
 use crate::consts::constants;
 use crate::enums::{EnumLiteral, literal_findings};
@@ -20,27 +20,20 @@ const ALLOWED_FIELDS: [&str; 4] = [
 
 const SCRIPT_NAME: &str = "main.lua:";
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Severity {
     Error,
     Warning,
     Info,
 }
 
-impl Severity {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Error => "error",
-            Self::Warning => "warning",
-            Self::Info => "info",
-        }
-    }
-}
-
+#[derive(Serialize)]
 pub struct Problem {
     pub line: usize,
     pub severity: Severity,
     pub message: String,
+    #[serde(skip)]
     pub fix: Option<Fix>,
 }
 
@@ -65,10 +58,6 @@ impl Problem {
     pub fn with_fix(mut self, fix: Fix) -> Self {
         self.fix = Some(fix);
         self
-    }
-
-    pub fn to_json(&self) -> Value {
-        json!({ "line": self.line, "severity": self.severity.name(), "message": self.message })
     }
 }
 

@@ -1,0 +1,47 @@
+import type { JsonValue } from '~/json';
+
+import type * as LuaCallbacks from './lua-callbacks.gen';
+import type * as PhoneDataPackage from './phone-data-package.gen';
+import type * as PhoneHunt from './phone-hunt.gen';
+import type * as PhoneJournal from './phone-journal.gen';
+import type * as PhoneScenario from './phone-scenario.gen';
+import type * as PhoneSilence from './phone-silence.gen';
+import type * as WorldCrowd from './world-crowd.gen';
+
+export type BridgeRequest = { after?: number };
+
+export type BuildPalette = { palette?: string | null };
+
+export type ChaosJob = { seed?: number | null };
+
+export type Crawl = { now: number };
+
+export type CrowdJob = { seed?: number | null; pace?: WorldCrowd.Pace; model?: boolean };
+
+export type DataPackage = { files: PhoneDataPackage.Files; server?: string | null };
+
+export type HarJob = { kind: 'export' } | { kind: 'clear' } | { kind: 'load'; har: JsonValue } | { kind: 'stop_replay' };
+
+export type HarReply = JsonValue | { answers: number } | null;
+
+export type HuntCommand = { command: 'screens' } | { command: 'begin'; plugin: string; seed: number } | { command: 'step'; trials: number } | { command: 'replay'; plugin: string; deeds: Array<PhoneHunt.Deed> } | { command: 'test'; deeds: Array<PhoneHunt.Deed>; problem: string };
+
+export type HuntReply = Array<string> | PhoneHunt.Report | PhoneScenario.Written | null;
+
+export type JournalReply = Array<PhoneJournal.Listed> | PhoneJournal.Look | null | PhoneScenario.Written;
+
+export type LineJob = { request: number; text?: string | null };
+
+export type NetAnswer = { url: string; status?: number; headers?: JsonValue; body_base64?: string; protocol?: string; error?: string | null };
+
+export type PaletteTokens = { tokens: number };
+
+export type Recall = { kind: 'list'; after: number } | { kind: 'look'; moment: number } | { kind: 'scenario'; name: string; folder: string; from: number; to: number } | { kind: 'plugin_test'; plugin: string; from: number; to: number };
+
+export type SilenceCommand = { command: 'callbacks'; source: string } | { command: 'leading'; moment: number } | { command: 'explain'; question: PhoneSilence.Question };
+
+export type SilenceReply = Array<LuaCallbacks.Handler> | PhoneSilence.Replay | PhoneSilence.Silence;
+
+export type Style = { theme: string; emoji: string };
+
+export type ViewAs = { roles?: Array<string> | null };
