@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -14,6 +13,7 @@ const TIME: Duration = Duration::from_secs(60);
 const CLEAN_TRIALS: usize = 1500;
 const MOST_STEPS: usize = 3;
 const SOON: usize = 100;
+const FEW_TRIALS: usize = 10;
 
 const MANIFEST: &str = r#"schema = 1
 id = "studio.hunted"
@@ -136,49 +136,73 @@ fn many_screens_do_not_hold_up_a_good_guess() {
     add_screens(&mut simulator);
     let mut hunt = Hunt::begin(&simulator, PLUGIN, SEEDS[0]).expect("a hunt");
     let begun = Instant::now();
-    hunt.step(&mut simulator, SOON);
+
+    for _ in 0..SOON / FEW_TRIALS {
+        if hunt.crashes().next().is_some() {
+            break;
+        }
+
+        hunt.step(&mut simulator, FEW_TRIALS);
+    }
+
     let report = hunt.report();
-    println!("{SOON} trials with screens in {:?}", begun.elapsed());
+    println!("found with screens in {:?}", begun.elapsed());
     assert!(hunt.crashes().next().is_some(), "{report:#}");
     hunt.end(&mut simulator);
     let _ = std::fs::remove_dir_all(root);
 }
 
-fn finds(name: &str, line: usize) {
+fn finds(name: &str, line: usize, seed: u64) {
     let (mut simulator, root) = hunted(name);
-    let mut trials = BTreeMap::new();
+    let mut hunt = Hunt::begin(&simulator, PLUGIN, seed).expect("a hunt");
+    let begun = Instant::now();
 
-    for seed in SEEDS {
-        let mut hunt = Hunt::begin(&simulator, PLUGIN, seed).expect("a hunt");
-        let begun = Instant::now();
-
-        while hunt.crashes().next().is_none() && begun.elapsed() < TIME {
-            hunt.step(&mut simulator, TRIALS_AT_ONCE);
-        }
-
-        let report = hunt.report();
-        let crash = hunt
-            .crashes()
-            .next()
-            .unwrap_or_else(|| panic!("{name} with seed {seed}: {report:#}"));
-        let is_loop = crash.failure.message.contains("instruction budget");
-        assert!(crash.failure.line == Some(line) || is_loop, "{report:#}");
-        assert!(crash.deeds.len() <= MOST_STEPS, "{report:#}");
-        assert_eq!(report["unrepeated"], 0, "{report:#}");
-        trials.insert(seed, (crash.trial, begun.elapsed()));
-        hunt.end(&mut simulator);
+    while hunt.crashes().next().is_none() && begun.elapsed() < TIME {
+        hunt.step(&mut simulator, TRIALS_AT_ONCE);
     }
 
-    println!("{name}: {trials:?}");
+    let report = hunt.report();
+    let crash = hunt
+        .crashes()
+        .next()
+        .unwrap_or_else(|| panic!("{name} with seed {seed}: {report:#}"));
+    let is_loop = crash.failure.message.contains("instruction budget");
+    assert!(crash.failure.line == Some(line) || is_loop, "{report:#}");
+    assert!(crash.deeds.len() <= MOST_STEPS, "{report:#}");
+    assert_eq!(report["unrepeated"], 0, "{report:#}");
+    println!("{name}: trial {} in {:?}", crash.trial, begun.elapsed());
+    hunt.end(&mut simulator);
     let _ = std::fs::remove_dir_all(root);
 }
 
 macro_rules! hunts {
     ($($name:ident $line:literal),* $(,)?) => {
         $(
-            #[test]
-            fn $name() {
-                finds(stringify!($name), $line);
+            mod $name {
+                #[test]
+                fn seed_1() {
+                    super::finds(stringify!($name), $line, super::SEEDS[0]);
+                }
+
+                #[test]
+                fn seed_7() {
+                    super::finds(stringify!($name), $line, super::SEEDS[1]);
+                }
+
+                #[test]
+                fn seed_42() {
+                    super::finds(stringify!($name), $line, super::SEEDS[2]);
+                }
+
+                #[test]
+                fn seed_99() {
+                    super::finds(stringify!($name), $line, super::SEEDS[3]);
+                }
+
+                #[test]
+                fn seed_12345() {
+                    super::finds(stringify!($name), $line, super::SEEDS[4]);
+                }
             }
         )*
     };

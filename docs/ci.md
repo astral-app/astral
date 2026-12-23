@@ -4,6 +4,12 @@
 
 `ci.yml` also runs on `merge_group`. With the repository variable `MERGE_QUEUE` set to `true`, pull requests run the fast checks (lint, the Rust tests the change affects, the CLI) and skip the native builds; the queue builds the Android library and module and the iOS tweak once per batch before it merges. Turn the queue on in the `main` ruleset with the same required checks, then set the variable. Without it, pull requests keep building everything.
 
+## Betas
+
+A push to `main` starts its beta right away, next to CI, unless the last beta is under an hour old. `release.yml` tags that exact commit and opens a draft release, the iOS, Android and tools jobs add their own files to the draft, and `tested` waits for the commit's CI. Only then does `publish` attest the files and make the draft public. When CI or a build fails, `discard` deletes the draft and its tag. The hourly schedule releases the newest commit on `main` whose CI passed.
+
+`publish` runs on GitHub: it only moves files, and the homelab's upload took 383 to 565 s where GitHub took 194 s. The homelab does the compiling.
+
 ## Runners
 
 GitHub-hosted jobs take their label from `LINUX_RUNNER` (default `ubuntu-latest`) and `ARM_RUNNER` (default `ubuntu-24.04-arm`). To move them to Ubicloud, install the Ubicloud GitHub App on the organization and set `LINUX_RUNNER` to `ubicloud-standard-4` and `ARM_RUNNER` to `ubicloud-standard-4-arm`; unset them to go back. Releases stay on Avrea.
@@ -22,7 +28,7 @@ Every mbx step in `ci.yml` keys its GitHub objects cache with `.github/actions/d
 
 ## Homelab runner
 
-The homelab runs one job at a time, so only `cli` and `rust-build` ask for it, one after the other; everything else in CI, and every small workflow, runs on GitHub. There `rust-build` compiles, runs all Rust tests and the phone comparison in one job and uploads nothing. On a GitHub runner it archives the tests instead and the `rust` shards run them.
+The homelab runs one job at a time, so only the compiles ask for it: `cli` and `rust-build` in CI, and the iOS, Android and `astral-dev` builds of a beta. Each reserves it for that one job, never for a whole run. The Android build takes it only when it is free and otherwise starts on GitHub at once, because waiting for the iOS build took longer than building there. Everything else in CI, and every small workflow, runs on GitHub. There `rust-build` compiles, runs all Rust tests and the phone comparison in one job and uploads nothing. On a GitHub runner it archives the tests instead and the `rust` shards run them.
 
 The picker (`runners.yml`) waits for a busy homelab, up to 8 minutes for `cli` and 12 for `rust-build`, because a warm homelab build takes about 2 minutes and a cold one on GitHub took 17. The runner disappears for a moment between jobs, so the picker looks four times before it gives up, and it logs what it saw.
 

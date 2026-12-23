@@ -295,9 +295,12 @@ impl Drop for Scratch {
     }
 }
 
+static SCRATCHES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 pub fn scratch() -> Result<Scratch, String> {
+    let index = SCRATCHES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let directory = std::env::temp_dir().join(format!(
-        "astral-{}-{}",
+        "astral-{}-{index}-{}",
         std::process::id(),
         std::time::UNIX_EPOCH
             .elapsed()

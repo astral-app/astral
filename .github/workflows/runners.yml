@@ -93,7 +93,7 @@ jobs:
                     owner_run=$(api "repos/$GITHUB_REPOSITORY/actions/runs/$owner") || continue
                     if [ -n "$job" ]; then
                       jobs=$(api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$owner/attempts/$attempt/jobs?per_page=100") || continue
-                      job_status=$(jq -rs --arg job "$job" '[.[].jobs[] | select(.name == $job)] | last | .status // ""' <<< "$jobs") || continue
+                      job_status=$(jq -rs --arg job "$job" '[.[].jobs[] | select(.name == $job or (.name | endswith(" / " + $job)))] | last | .status // ""' <<< "$jobs") || continue
                       if [ "$job_status" != completed ]; then
                         jq -e '.status == "completed" and .conclusion == "cancelled"' <<< "$owner_run" >/dev/null || continue
                       fi

@@ -6,6 +6,7 @@ pub fn published() -> Option<BTreeSet<String>> {
         .args([
             "release",
             "list",
+            "--exclude-drafts",
             "--limit",
             "500",
             "--json",

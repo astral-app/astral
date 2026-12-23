@@ -5,6 +5,9 @@ inputs:
   token:
     description: A token that can read this repository's Actions artifacts
     required: true
+  commit:
+    description: The commit CI built the CLI for
+    default: ${{ github.sha }}
   wait-minutes:
     description: How long to wait for CI's build job
     default: "15"
@@ -63,13 +66,14 @@ runs:
       env:
         TOKEN: ${{ inputs.token }}
         WAIT_MINUTES: ${{ inputs.wait-minutes }}
+        COMMIT: ${{ inputs.commit }}
       run: |
         api="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY"
         fetch() { curl --fail --silent --show-error --location --header "Authorization: Bearer $TOKEN" "$@"; }
         folder="$RUNNER_TEMP/astral-cli"
         deadline=$(( $(date +%s) + WAIT_MINUTES * 60 ))
         while :; do
-          runs=$(fetch "$api/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&per_page=5" | jq -r '.workflow_runs[] | "\(.id) \(.status)"') || runs=""
+          runs=$(fetch "$api/actions/workflows/ci.yml/runs?head_sha=$COMMIT&event=push&per_page=5" | jq -r '.workflow_runs[] | "\(.id) \(.status)"') || runs=""
           pending=false
           while read -r run state; do
             [ -n "$run" ] || continue
@@ -94,7 +98,7 @@ runs:
           sleep 20
         done
         echo "found=false" >> "$GITHUB_OUTPUT"
-        echo "CI has no astral CLI for $GITHUB_SHA; building it"
+        echo "CI has no astral CLI for $COMMIT; building it"
 
     - name: Build the astral CLI
       id: build
