@@ -1,11 +1,14 @@
-use std::ffi::CString;
+use std::ffi::{CString, c_int};
+use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use astral_lua::api as lua;
+use astral_pluto_vm::HookMask;
 
 const ROUNDS: usize = 3;
 
-const WORKLOADS: [(&str, &str); 10] = [
+const WORKLOADS: [(&str, &str); 12] = [
     (
         "fill",
         "local items = {}\nfor i = 1, 6000000 do items[i] = i * 2 end\nreturn #items",
@@ -43,12 +46,33 @@ const WORKLOADS: [(&str, &str); 10] = [
         "local parts = {}\nfor i = 1, 300000 do parts[#parts + 1] = tostring(i) .. ':' .. string.rep('x', i % 5) end\nlocal joined = table.concat(parts, ',')\nlocal count = 0\nfor word in joined:gmatch('[^,]+') do count = count + #word end\nreturn count",
     ),
     (
+        "natives",
+        "local count = 0\nfor i = 1, 5000000 do if type(i) == 'number' and rawlen('ab') == 2 then count = count + 1 end end\nreturn count",
+    ),
+    (
+        "closures",
+        "local function each(items, visit) for i = 1, #items do visit(items[i], i) end end\nlocal items = { 'a', 'b', 'c', 'd' }\nlocal seen = 0\nfor round = 1, 800000 do each(items, function(item, index) if item ~= 'c' then seen = seen + index end end) end\nreturn seen",
+    ),
+    (
         "allocation",
         "local kept\nfor i = 1, 2000000 do kept = { id = i, name = 'n', tags = { i } } end\nreturn kept.id",
     ),
 ];
 
-fn run_c(source: &str) -> Duration {
+const SLICE_INSTRUCTIONS: c_int = 5000;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Budget {
+    Off,
+    On,
+}
+
+unsafe extern "C" fn spend(_state: *mut lua::LuaState, _debug: *mut lua::LuaDebug) {
+    static SPENT: AtomicU64 = AtomicU64::new(0);
+    SPENT.fetch_add(1, Ordering::Relaxed);
+}
+
+fn run_c(source: &str, budget: Budget) -> Duration {
     let source = CString::new(source).expect("source without NUL");
 
     unsafe {
@@ -61,6 +85,10 @@ fn run_c(source: &str) -> Duration {
         ] {
             lua::luaL_requiref(state, name.as_ptr(), open, 1);
             lua::pop(state, 1);
+        }
+
+        if budget == Budget::On {
+            lua::lua_sethook(state, Some(spend), lua::MASKCOUNT, SLICE_INSTRUCTIONS);
         }
 
         let started = Instant::now();
@@ -79,8 +107,18 @@ fn run_c(source: &str) -> Duration {
     }
 }
 
-fn run_rust(source: &str) -> Duration {
+fn run_rust(source: &str, budget: Budget, jit: bool) -> Duration {
     let mut vm = astral_pluto_vm::Vm::new();
+    vm.set_jit(jit);
+
+    if budget == Budget::On {
+        let mask = HookMask {
+            count: SLICE_INSTRUCTIONS as u32,
+            lines: false,
+        };
+        vm.set_hook(Some(Rc::new(|_, _| Ok(()))), mask);
+    }
+
     let started = Instant::now();
     let results = vm.run(source.as_bytes(), "=bench");
     assert!(results.is_ok(), "pluto-vm failed to run");
@@ -92,25 +130,44 @@ fn best(mut run: impl FnMut() -> Duration) -> Duration {
 }
 
 fn main() {
-    let mut product = 1.0f64;
+    let mut products = [1.0f64; 4];
 
     println!(
-        "{:<12} {:>10} {:>10} {:>7}",
-        "workload", "c", "rust", "ratio"
+        "{:<12} {:>10} {:>10} {:>14} {:>16} {:>14}",
+        "workload", "c", "c budget", "rust, no jit", "rust, budget", "rust, jit"
     );
 
     for (name, source) in WORKLOADS {
-        let native = best(|| run_c(source));
-        let rust = best(|| run_rust(source));
-        let ratio = rust.as_secs_f64() / native.as_secs_f64();
-        product *= ratio;
+        let native = best(|| run_c(source, Budget::Off)).as_secs_f64();
+        let budgeted = best(|| run_c(source, Budget::On)).as_secs_f64();
+        let columns = [
+            native,
+            best(|| run_rust(source, Budget::Off, false)).as_secs_f64(),
+            best(|| run_rust(source, Budget::On, false)).as_secs_f64(),
+            best(|| run_rust(source, Budget::Off, true)).as_secs_f64(),
+        ];
+
+        for (product, seconds) in products.iter_mut().zip(columns) {
+            *product *= seconds / budgeted;
+        }
+
+        let [native, plain, limited, jit] = columns;
         println!(
-            "{name:<12} {:>8.1}ms {:>8.1}ms {ratio:>6.2}x",
-            native.as_secs_f64() * 1000.0,
-            rust.as_secs_f64() * 1000.0
+            "{name:<12} {:>8.1}ms {:>8.1}ms {:>7.1}ms {:>4.2}x {:>8.1}ms {:>5.2}x {:>7.1}ms {:>4.2}x",
+            native * 1000.0,
+            budgeted * 1000.0,
+            plain * 1000.0,
+            plain / budgeted,
+            limited * 1000.0,
+            limited / budgeted,
+            jit * 1000.0,
+            jit / budgeted,
         );
     }
 
-    let geometric = product.powf(1.0 / WORKLOADS.len() as f64);
-    println!("geometric mean ratio {geometric:.2}x");
+    let [native, plain, limited, jit] =
+        products.map(|product| product.powf(1.0 / WORKLOADS.len() as f64));
+    println!(
+        "against C with the sandbox's budget: C {native:.2}x, Rust without JIT {plain:.2}x, Rust with a limit {limited:.2}x, Rust with JIT {jit:.2}x"
+    );
 }

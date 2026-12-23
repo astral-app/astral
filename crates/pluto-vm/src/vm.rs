@@ -414,9 +414,9 @@ pub struct Vm {
     pub(crate) threads: Vec<std::rc::Weak<RefCell<Coroutine>>>,
     pub(crate) resumers: Vec<Rc<RefCell<Coroutine>>>,
     pub(crate) main: Rc<RefCell<Coroutine>>,
-    pub instructions: u64,
-    instruction_limit: Option<u64>,
+    pub(crate) fuel: i64,
     watched: bool,
+    jit_allowed: bool,
     pub(crate) jit: bool,
     pub(crate) intrinsics: Vec<(Value, crate::jit::Intrinsic)>,
     pub(crate) spare: std::mem::MaybeUninit<Value>,
@@ -519,9 +519,9 @@ impl Vm {
             threads: vec![Rc::downgrade(&main)],
             resumers: Vec::new(),
             main,
-            instructions: 0,
-            instruction_limit: None,
+            fuel: i64::MAX,
             watched: false,
+            jit_allowed: true,
             jit: true,
             intrinsics: Vec::new(),
             spare: std::mem::MaybeUninit::uninit(),
@@ -533,6 +533,10 @@ impl Vm {
             hook_line: None,
             in_hook: false,
         }
+    }
+
+    pub(crate) fn interned(&mut self, text: &str) -> Value {
+        Value::Str(self.interner.intern(text.as_bytes()))
     }
 
     pub fn set_global(&mut self, name: &str, value: Value) {
@@ -821,6 +825,25 @@ impl Vm {
         Ok(())
     }
 
+    /// Calls a native function's quick form on arguments that already sit on the stack.
+    pub(crate) fn call_quickly(
+        &mut self,
+        function: &Value,
+        base: usize,
+        count: usize,
+        wanted: i32,
+    ) -> bool {
+        let Kind::Native(native) = function.kind() else {
+            return false;
+        };
+        let native = (*native).clone();
+
+        native
+            .quick
+            .as_ref()
+            .is_some_and(|quick| self.call_quick(quick, base, count, base - 1, wanted))
+    }
+
     fn call_quick(
         &mut self,
         quick: &QuickFn,
@@ -991,11 +1014,6 @@ impl Vm {
         ));
 
         Ok(())
-    }
-
-    pub fn set_instruction_limit(&mut self, limit: Option<u64>) {
-        self.instruction_limit = limit;
-        self.watched = self.hook.is_some() || self.instruction_limit.is_some();
     }
 
     pub fn runtime_error(&self, message: &str) -> Error {
@@ -1623,7 +1641,8 @@ impl Vm {
     }
 
     pub fn set_jit(&mut self, on: bool) {
-        self.jit = on;
+        self.jit_allowed = on;
+        self.jit = on && !self.counts_only();
     }
 
     pub fn set_hook(&mut self, hook: Option<Rc<HookFn>>, mask: HookMask) {
@@ -1634,9 +1653,40 @@ impl Vm {
         };
 
         self.hook = hook;
-        self.watched = self.hook.is_some() || self.instruction_limit.is_some();
+        self.watched = self.hook.is_some() && self.hook_mask.lines;
+        self.jit = self.jit_allowed && !self.counts_only();
+        self.fuel = if self.counts_only() {
+            i64::from(self.hook_mask.count)
+        } else {
+            i64::MAX
+        };
         self.hook_countdown = self.hook_mask.count;
         self.hook_line = None;
+    }
+
+    /// A hook that only counts is charged at loops and calls, so the fast interpreter keeps running.
+    fn counts_only(&self) -> bool {
+        self.hook.is_some() && self.hook_mask.count > 0 && !self.hook_mask.lines
+    }
+
+    #[cold]
+    fn refuel(&mut self) -> Result<(), Error> {
+        if !self.counts_only() {
+            self.fuel = i64::MAX;
+            return Ok(());
+        }
+
+        self.fuel = i64::from(self.hook_mask.count);
+
+        let Some(hook) = self.hook.clone().filter(|_| !self.in_hook) else {
+            return Ok(());
+        };
+
+        self.in_hook = true;
+        let outcome = hook(self, HookEvent::Count);
+        self.in_hook = false;
+
+        outcome
     }
 
     fn hooked(&self) -> bool {
@@ -1911,22 +1961,17 @@ impl Vm {
             }
 
             loop {
+                self.fuel -= 1;
+
+                if self.fuel <= 0 {
+                    attempt!(self.refuel());
+                }
+
                 if self.watched {
                     if self.hooked() {
                         attempt!(self.run_hooks(pc));
                     }
-
-                    if let Some(limit) = self.instruction_limit {
-                        self.instructions += 1;
-
-                        if self.instructions > limit {
-                            pc += 1;
-                            fail!("instruction limit reached");
-                        }
-                    }
-                }
-
-                if !self.watched {
+                } else {
                     self.sync_pc(pc);
                     let ctx = crate::fast::Ctx::new(stop);
                     pc = crate::fast::run(self, &ctx);

@@ -236,6 +236,56 @@ fn kind(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     }
 }
 
+const TYPE_NAMES: [&str; 8] = [
+    "nil", "boolean", "number", "string", "table", "function", "userdata", "thread",
+];
+
+fn type_function(vm: &mut Vm) -> Value {
+    let names = TYPE_NAMES.map(|name| (name, vm.interned(name)));
+
+    Value::native_answering("type", kind, move |arguments| {
+        let wanted = arguments.first()?.type_name();
+
+        names
+            .iter()
+            .find(|(name, _)| *name == wanted)
+            .map(|(_, value)| value.clone())
+    })
+}
+
+fn tonumber_answer(arguments: &[Value]) -> Option<Value> {
+    let [value] = arguments else { return None };
+
+    matches!(value.kind(), Kind::Int(_) | Kind::Float(_)).then(|| value.clone())
+}
+
+fn rawget_answer(arguments: &[Value]) -> Option<Value> {
+    let [table, key] = arguments else { return None };
+    let Kind::Table(table) = table.kind() else {
+        return None;
+    };
+
+    Some(table.borrow().get(key))
+}
+
+fn rawlen_answer(arguments: &[Value]) -> Option<Value> {
+    match arguments.first()?.kind() {
+        Kind::Table(table) => Some(Value::Int(table.borrow().length())),
+        Kind::Str(text) => Some(Value::Int(text.len() as i64)),
+        _ => None,
+    }
+}
+
+fn select_quick(vm: &mut Vm, base: usize, count: usize) -> Result<usize, Error> {
+    let answer = match vm.quick_argument(base, count, 0).map(Value::kind) {
+        Some(Kind::Str(text)) if &**text == b"#" => Value::Int(count as i64 - 1),
+        _ => return Ok(FALLBACK),
+    };
+
+    vm.quick_put(base, answer)?;
+    Ok(1)
+}
+
 fn next(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let table = check_table(&arguments, 0, "next")?;
     let entry = table
@@ -463,6 +513,10 @@ fn rawset(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
 }
 
 fn rawequal(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+    if arguments.len() < 2 {
+        return Err(bad_argument(arguments.len(), "rawequal", "value expected"));
+    }
+
     Ok(vec![Value::Bool(
         argument(&arguments, 0).raw_equals(&argument(&arguments, 1)),
     )])
@@ -673,15 +727,21 @@ fn install_coroutine(vm: &mut Vm) {
 pub fn install(vm: &mut Vm) {
     let functions: Vec<(&'static str, Value)> = vec![
         ("print", Value::native("print", print)),
-        ("tonumber", Value::native("tonumber", tonumber)),
+        (
+            "tonumber",
+            Value::native_answering("tonumber", tonumber, tonumber_answer),
+        ),
         (
             "tostring",
             Value::native_with_quick("tostring", tostring, tostring_quick),
         ),
-        ("type", Value::native("type", kind)),
+        ("type", type_function(vm)),
         ("next", Value::native_with_quick("next", next, next_quick)),
         ("pairs", Value::native("pairs", pairs)),
-        ("select", Value::native("select", select)),
+        (
+            "select",
+            Value::native_with_quick("select", select, select_quick),
+        ),
         ("error", Value::native("error", error)),
         ("assert", Value::native("assert", assert)),
         ("setmetatable", Value::native("setmetatable", setmetatable)),
@@ -690,10 +750,22 @@ pub fn install(vm: &mut Vm) {
             Value::native("collectgarbage", collectgarbage),
         ),
         ("getmetatable", Value::native("getmetatable", getmetatable)),
-        ("rawget", Value::native("rawget", rawget)),
+        (
+            "rawget",
+            Value::native_answering("rawget", rawget, rawget_answer),
+        ),
         ("rawset", Value::native("rawset", rawset)),
-        ("rawequal", Value::native("rawequal", rawequal)),
-        ("rawlen", Value::native("rawlen", rawlen)),
+        (
+            "rawequal",
+            Value::native_answering("rawequal", rawequal, |arguments| match arguments {
+                [left, right] => Some(Value::Bool(left.raw_equals(right))),
+                _ => None,
+            }),
+        ),
+        (
+            "rawlen",
+            Value::native_answering("rawlen", rawlen, rawlen_answer),
+        ),
         ("load", Value::native("load", load)),
     ];
 

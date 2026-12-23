@@ -75,6 +75,18 @@ macro_rules! next {
     }};
 }
 
+const CALL_COST: i64 = 8;
+
+macro_rules! jump {
+    ($vm:expr, $ctx:expr, $regs:expr, $code:expr, $consts:expr, $pc:expr, $target:expr) => {{
+        let target = $target;
+        if target <= $pc && spent($vm, ($pc - target) as i64 + 1) {
+            return target;
+        }
+        next!($vm, $ctx, $regs, $code, $consts, target)
+    }};
+}
+
 macro_rules! next_with {
     ($vm:expr, $ctx:expr, $regs:expr, $code:expr, $consts:expr, $following:expr, $pc:expr) => {{
         let instruction: u32 = $following;
@@ -148,6 +160,12 @@ fn put_slow(
     let value = unsafe { vm.spare.assume_init_read() };
     std::mem::replace(register(regs, vm.spare_slot), value).release();
     next!(vm, ctx, regs, code, consts, pc)
+}
+
+#[inline(always)]
+fn spent(vm: &mut Vm, cost: i64) -> bool {
+    vm.fuel -= cost;
+    vm.fuel <= 0
 }
 
 pub(crate) fn run(vm: &mut Vm, ctx: &Ctx) -> usize {
@@ -1184,7 +1202,15 @@ fn op_jmp(
     if jump < 0 && vm.jit {
         crate::jit::note_back_edge(proto(ctx), &jit_frame(vm, ctx, regs, consts));
     }
-    next!(vm, ctx, regs, code, consts, (pc as i64 + 1 + jump) as usize)
+    jump!(
+        vm,
+        ctx,
+        regs,
+        code,
+        consts,
+        pc,
+        (pc as i64 + 1 + jump) as usize
+    )
 }
 
 #[inline(always)]
@@ -1245,12 +1271,13 @@ fn op_eq(
     let left = register(regs, arg_a(instruction));
     let right = register(regs, arg_b(instruction));
     if let Some(equal) = quick_equal(left, right) {
-        next!(
+        jump!(
             vm,
             ctx,
             regs,
             code,
             consts,
+            pc,
             branch(vm, ctx, regs, code, equal != arg_k(instruction), pc)
         )
     }
@@ -1273,12 +1300,13 @@ fn op_eq_slow(
         (Kind::Table(_) | Kind::Userdata(_), _) if !left.raw_equals(right) => return pc,
         _ => left.raw_equals(right),
     };
-    next!(
+    jump!(
         vm,
         ctx,
         regs,
         code,
         consts,
+        pc,
         branch(vm, ctx, regs, code, equal != arg_k(instruction), pc)
     )
 }
@@ -1302,12 +1330,13 @@ fn op_compare<const OPCODE: u32>(
     } else {
         ordering.is_le()
     };
-    next!(
+    jump!(
         vm,
         ctx,
         regs,
         code,
         consts,
+        pc,
         branch(vm, ctx, regs, code, result != arg_k(instruction), pc)
     )
 }
@@ -1326,12 +1355,13 @@ fn op_eqk(
     };
     let left = register(regs, arg_a(instruction));
     if let Some(equal) = quick_equal(left, right) {
-        next!(
+        jump!(
             vm,
             ctx,
             regs,
             code,
             consts,
+            pc,
             branch(vm, ctx, regs, code, equal != arg_k(instruction), pc)
         )
     }
@@ -1352,12 +1382,13 @@ fn op_eqk_slow(
         return pc;
     };
     let equal = register(regs, arg_a(instruction)).raw_equals(right);
-    next!(
+    jump!(
         vm,
         ctx,
         regs,
         code,
         consts,
+        pc,
         branch(vm, ctx, regs, code, equal != arg_k(instruction), pc)
     )
 }
@@ -1382,12 +1413,13 @@ fn op_compare_immediate<const OPCODE: u32>(
         OP_GTI => left > right,
         _ => left >= right,
     };
-    next!(
+    jump!(
         vm,
         ctx,
         regs,
         code,
         consts,
+        pc,
         branch(vm, ctx, regs, code, result != arg_k(instruction), pc)
     )
 }
@@ -1402,12 +1434,13 @@ fn op_test(
     pc: usize,
 ) -> usize {
     let truthy = register(regs, arg_a(instruction)).truthy();
-    next!(
+    jump!(
         vm,
         ctx,
         regs,
         code,
         consts,
+        pc,
         branch(vm, ctx, regs, code, truthy != arg_k(instruction), pc)
     )
 }
@@ -1487,6 +1520,9 @@ fn op_forloop(
                 counter.set_small_int(count - 1);
                 register(regs, a + 2).set_small_int(advanced);
             }
+            if spent(vm, (pc - target) as i64 + 1) {
+                return target;
+            }
             next_with!(vm, ctx, regs, code, consts, following, target)
         }
     }
@@ -1525,15 +1561,15 @@ fn op_forloop_jit(
         .jit
         .then(|| crate::jit::resume_loop(proto(ctx), &jit_frame(vm, ctx, regs, consts), target - 1))
         .flatten();
-    next!(vm, ctx, regs, code, consts, resumed.unwrap_or(target))
+    jump!(vm, ctx, regs, code, consts, pc, resumed.unwrap_or(target))
 }
 
 fn op_call(
     vm: &mut Vm,
     ctx: &Ctx,
     regs: *mut Value,
-    _code: *const u32,
-    _consts: *const Value,
+    code: *const u32,
+    consts: *const Value,
     instruction: u32,
     pc: usize,
 ) -> usize {
@@ -1544,7 +1580,7 @@ fn op_call(
     }
     let slot = register(regs, a);
     if !slot.is_lua() {
-        return pc;
+        become op_call_quick(vm, ctx, regs, code, consts, instruction, pc)
     }
     let callee = unsafe { std::ptr::replace(slot, Value::Nil).into_lua_unchecked() };
     let wanted = arg_c(instruction) as i32 - 1;
@@ -1558,7 +1594,34 @@ fn op_call(
     let Pins {
         regs, code, consts, ..
     } = ctx.enter(vm, target, base);
+    if spent(vm, CALL_COST) {
+        return 0;
+    }
     next!(vm, ctx, regs, code, consts, 0)
+}
+
+fn op_call_quick(
+    vm: &mut Vm,
+    ctx: &Ctx,
+    regs: *mut Value,
+    _code: *const u32,
+    _consts: *const Value,
+    instruction: u32,
+    pc: usize,
+) -> usize {
+    let a = arg_a(instruction);
+    let first = ctx.base.get() + a + 1;
+    let wanted = arg_c(instruction) as i32 - 1;
+    if !vm.call_quickly(register(regs, a), first, arg_b(instruction) - 1, wanted) {
+        return pc;
+    }
+    let Pins {
+        regs, code, consts, ..
+    } = ctx.enter(vm, ctx.closure.get(), ctx.base.get());
+    if spent(vm, CALL_COST) {
+        return pc + 1;
+    }
+    next!(vm, ctx, regs, code, consts, pc + 1)
 }
 
 fn op_jit_enter(
@@ -1636,6 +1699,9 @@ fn op_move_call(
     let Pins {
         regs, code, consts, ..
     } = ctx.enter(vm, target, base);
+    if spent(vm, CALL_COST) {
+        return 0;
+    }
     next!(vm, ctx, regs, code, consts, 0)
 }
 
