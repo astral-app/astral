@@ -474,6 +474,10 @@ extern "C" fn bootstrap() {
         return;
     }
 
+    if !crate::launch::environment_report::in_live_container() {
+        astral_app_group::install(astral_app_group::Fallback::Documents);
+    }
+
     crate::launch::build_number::astral_restore_discord_build();
     crate::host::browser_login::astral_install_browser_login();
     crate::host::incoming_links::astral_route_incoming_links();
