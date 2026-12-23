@@ -1156,7 +1156,11 @@ fn plugin_api_compatibility(work: &Path) {
         ("Browser".to_owned(), 13),
         ("Browser.open".to_owned(), 96),
         ("Linking".to_owned(), 37),
+        ("@thermalState".to_owned(), 300),
+        ("@token".to_owned(), 301),
+        ("level".to_owned(), 302),
     ]);
+    the_phones_events_reach_taps();
     assert_eq!(
         eval(
             "astral.api-supported",
@@ -4711,6 +4715,39 @@ fn gateway_message_events_and_haptics(work: &Path) {
         ids(&reordered)
     );
     stop_host();
+}
+
+fn the_phones_events_reach_taps() {
+    assert_eq!(
+        eval(
+            "astral.api-supported",
+            "heat = 'none' heat_tap = astral.events.tap('@thermalState', fn(event) heat = event.module .. ' ' .. tostring(event.arguments.level) end) return tostring(pcall(astral.events.tap, '@token', fn() end))",
+        ),
+        "false"
+    );
+    let mut event = vec![3, 0, 0, 0];
+    event.extend_from_slice(&300u16.to_le_bytes());
+    event.extend_from_slice(&[0; 6]);
+    event.extend_from_slice(&12u32.to_le_bytes());
+    event.extend_from_slice(&[8, 1, 0, 0, 0]);
+    event.extend_from_slice(&302u16.to_le_bytes());
+    event.push(3);
+    event.extend_from_slice(&2i32.to_le_bytes());
+    astral_core::app::guest_event::observe(&event);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+
+    while eval("astral.api-supported", "return heat") == "none" {
+        assert!(std::time::Instant::now() < deadline, "no event came");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+
+    assert_eq!(
+        eval(
+            "astral.api-supported",
+            "return heat .. tostring(astral.events.untap(heat_tap))"
+        ),
+        "@thermalState 2true"
+    );
 }
 
 fn request(

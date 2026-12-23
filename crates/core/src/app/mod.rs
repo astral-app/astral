@@ -722,6 +722,15 @@ pub fn press(node: i32) -> Option<pressable::Pressable> {
     pressable::press(&identifier).then(|| pressable::pressable(&identifier))
 }
 
+pub fn pressable_node(node: i32) -> bool {
+    identifier_of(node).is_some_and(|identifier| {
+        !matches!(
+            pressable::pressable(&identifier),
+            pressable::Pressable::Ignored
+        )
+    })
+}
+
 pub fn long_press(node: i32) -> bool {
     identifier_of(node).is_some_and(|identifier| pressable::long_press(&identifier))
 }

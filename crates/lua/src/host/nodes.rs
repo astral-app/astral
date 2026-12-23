@@ -311,15 +311,14 @@ pub unsafe fn astral_lua_patch_node(
         let patches: Vec<(usize, c_int, Option<Arc<PatchRule>>)> = unsafe { &*plugin }
             .node_patches
             .iter()
-            .filter(|entry| {
-                identifier.starts_with(&entry.prefix)
-                    && if host::is_node_path(&kind) {
-                        entry.kind == kind
-                    } else {
-                        !host::is_node_path(&entry.kind)
-                            && (entry.kind.is_empty() || entry.kind == kind)
-                    }
+            .filter(|entry| entry.covers(&identifier, &kind))
+            .inspect(|entry| {
+                if let Some(event) = &entry.event {
+                    patch.fields |= crate::wire::abi::PATCH_EVENTS;
+                    patch.events |= event.bit;
+                }
             })
+            .filter(|entry| entry.event.is_none())
             .map(|entry| (entry.prefix.len(), entry.reference, entry.rule.clone()))
             .collect();
 

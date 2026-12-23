@@ -3151,10 +3151,74 @@ pub fn register_node_patch(lua: &mut Lua) -> Outcome {
         kind,
         reference,
         rule,
+        event: None,
     });
     host::sync_patch_prefixes();
 
     Ok(0)
+}
+
+const TYPED_EVENTS: [&str; 2] = ["changeText", "submit"];
+const MOST_EVENT_NAME: usize = 48;
+
+pub fn listen_to_nodes(lua: &mut Lua) -> Outcome {
+    let (prefix, kind) = prefixed_registration(lua, Capability::UiPatch, "astral.ui.on", false)?;
+    let name = lua.check_text(4)?;
+
+    if name.is_empty()
+        || name.len() > MOST_EVENT_NAME
+        || !name.bytes().all(|byte| byte.is_ascii_alphanumeric())
+    {
+        return Err("astral.ui.on: the event must be one of Phoenix's names, such as press".into());
+    }
+
+    if TYPED_EVENTS.contains(&name.as_str()) {
+        return Err(format!(
+            "astral.ui.on: '{name}' carries typed text; use astral.ui.composer or an inserted input"
+        ));
+    }
+
+    let plugin = me(lua);
+
+    if plugin.node_patches.len() >= 32 {
+        return Err("astral.ui.on: at most 32 patches and listeners per plugin".into());
+    }
+
+    let bit = crate::wire::view_events::want(&name)
+        .ok_or("astral.ui.on: plugins already listen to 32 different events")?;
+    let reference = lua.reference_at(3);
+    plugin.node_patches.push(crate::host::NodePatch {
+        prefix,
+        kind,
+        reference,
+        rule: None,
+        event: Some(crate::host::ViewEvent { name, bit }),
+    });
+    host::sync_patch_prefixes();
+    crate::wire::patch::refresh_all_node_patches();
+    lua.push_integer(i64::from(reference));
+
+    Ok(1)
+}
+
+pub fn stop_listening_to_nodes(lua: &mut Lua) -> Outcome {
+    let listener = lua.check_integer(1)?;
+    let plugin = me(lua);
+    let index = plugin
+        .node_patches
+        .iter()
+        .position(|entry| entry.event.is_some() && i64::from(entry.reference) == listener);
+
+    if let Some(index) = index {
+        let removed = plugin.node_patches.remove(index);
+        lua.release(removed.reference);
+        host::sync_patch_prefixes();
+        crate::wire::patch::refresh_all_node_patches();
+    }
+
+    lua.push_bool(index.is_some());
+
+    Ok(1)
 }
 
 fn hide_selector(lua: &mut Lua, function: &str) -> Result<(String, String), String> {
@@ -3189,6 +3253,7 @@ pub fn hide_nodes(lua: &mut Lua) -> Outcome {
             kind,
             reference: NOREF,
             rule: None,
+            event: None,
         });
         host::sync_patch_prefixes();
     }

@@ -423,6 +423,24 @@ pub struct NodePatch {
     pub kind: String,
     pub reference: c_int,
     pub rule: Option<std::sync::Arc<rules::PatchRule>>,
+    pub event: Option<ViewEvent>,
+}
+
+#[derive(Clone)]
+pub struct ViewEvent {
+    pub name: String,
+    pub bit: u32,
+}
+
+impl NodePatch {
+    pub fn covers(&self, identifier: &str, kind: &str) -> bool {
+        identifier.starts_with(&self.prefix)
+            && if is_node_path(kind) {
+                self.kind == kind
+            } else {
+                !is_node_path(&self.kind) && (self.kind.is_empty() || self.kind == kind)
+            }
+    }
 }
 
 impl NodePatch {

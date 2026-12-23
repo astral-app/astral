@@ -3,9 +3,11 @@ use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 use astral_core::app;
+use astral_core::app::guest_event::{self, Remaining};
 
 use astral_core::diagnostics::locate::{
-    AstralImageView, astral_locate_host_vtable, astral_read_property_names, hook_points,
+    AstralImageView, astral_locate_host_vtable, astral_read_property_names, guest_vtable,
+    hook_points,
 };
 
 use astral_core::wire::{host_calls, host_names, host_send, properties};
@@ -20,14 +22,16 @@ use super::route::set_route;
 use super::timings::{record_moment_now, record_timing, rounded};
 
 use super::{
-    FAST_ATTEMPTS, FAST_RETRY, HOST_CALL_ATTEMPTS, HOST_CALL_SLOT, HOST_CALLBACKS, HOST_CONTEXT,
-    HOST_ORIGINAL, HOST_VTABLE_ORIGINAL, HOST_VTABLE_WORDS, HostAnswer, HostCall, HostVtableCall,
-    LOAD_COMMAND_SEGMENT_64, LOCK, MACH_HEADER_64_SIZE, NO_ANSWER, PROPERTY_CAPACITY,
-    PROPERTY_STORAGE, REWRITE_DISABLED, ROUTE, SLOW_RETRY, VTABLE_ATTEMPTS, VTABLE_RETRY,
-    hooks_path, log, phoenix_uuid,
+    FAST_ATTEMPTS, FAST_RETRY, GUEST_DISPATCH_ORIGINAL, GuestDispatch, HOST_CALL_ATTEMPTS,
+    HOST_CALL_SLOT, HOST_CALLBACKS, HOST_CONTEXT, HOST_ORIGINAL, HOST_VTABLE_ORIGINAL,
+    HOST_VTABLE_WORDS, HostAnswer, HostCall, HostVtableCall, LOAD_COMMAND_SEGMENT_64, LOCK,
+    MACH_HEADER_64_SIZE, NO_ANSWER, PROPERTY_CAPACITY, PROPERTY_STORAGE, REWRITE_DISABLED, ROUTE,
+    SLOW_RETRY, VTABLE_ATTEMPTS, VTABLE_RETRY, hooks_path, log, phoenix_uuid,
 };
 
 const HOST_VTABLE_CACHE: &str = "host_vtable";
+const GUEST_VTABLE_CACHE: &str = "guest_vtable";
+const GUEST_DISPATCH_SLOT: usize = 4;
 
 fn image_view(image: *const c_void) -> AstralImageView {
     AstralImageView {
@@ -61,6 +65,12 @@ pub(super) fn host_original() -> Option<HostCall> {
     let address = HOST_ORIGINAL.load(Ordering::Acquire);
 
     (address != 0).then(|| unsafe { core::mem::transmute::<usize, HostCall>(address) })
+}
+
+fn guest_dispatch_original() -> Option<GuestDispatch> {
+    let address = GUEST_DISPATCH_ORIGINAL.load(Ordering::Acquire);
+
+    (address != 0).then(|| unsafe { core::mem::transmute::<usize, GuestDispatch>(address) })
 }
 
 pub(super) fn host_vtable_original() -> Option<HostVtableCall> {
@@ -188,27 +198,94 @@ unsafe extern "C" fn intercept_host_vtable_call(
     unsafe { original(callbacks, frame, length) }
 }
 
-fn locate_host_vtable(image: *const c_void) -> u64 {
+fn cached_offset(image: *const c_void, name: &str, locate: fn(&AstralImageView) -> u64) -> u64 {
     let uuid = phoenix_uuid();
     let path = hooks_path();
 
     if !uuid.is_empty()
-        && let Some(found) = app::hook_cache::offsets(&path, &uuid, HOST_VTABLE_CACHE)
+        && let Some(found) = app::hook_cache::offsets(&path, &uuid, name)
     {
         return found[0];
     }
 
-    let offset = unsafe { astral_locate_host_vtable(&image_view(image)) };
+    let offset = locate(&image_view(image));
 
     if !uuid.is_empty() {
-        app::hook_cache::remember_offsets(&path, &uuid, HOST_VTABLE_CACHE, &[offset]);
+        app::hook_cache::remember_offsets(&path, &uuid, name, &[offset]);
     }
 
     offset
 }
 
+unsafe extern "C" fn intercept_guest_dispatch(
+    guest: *mut c_void,
+    bytes: *const u8,
+    length: usize,
+    context: *mut c_void,
+) -> *mut c_void {
+    let Some(original) = guest_dispatch_original() else {
+        return core::ptr::null_mut();
+    };
+
+    let remaining = if bytes.is_null() || REWRITE_DISABLED.load(Ordering::Relaxed) {
+        Remaining::Everything
+    } else {
+        guest_event::filter(frame_of(bytes, length), guest_event::handle_beside_native)
+    };
+
+    match remaining {
+        Remaining::Everything => unsafe { original(guest, bytes, length, context) },
+        Remaining::Nothing => core::ptr::null_mut(),
+        Remaining::Only(kept) => unsafe { original(guest, kept.as_ptr(), kept.len(), context) },
+    }
+}
+
+fn copied_vtable(vtable: usize) -> &'static mut [usize; HOST_VTABLE_WORDS] {
+    let copy = Box::leak(Box::new([0; HOST_VTABLE_WORDS]));
+
+    unsafe {
+        core::ptr::copy_nonoverlapping(vtable as *const usize, copy.as_mut_ptr(), HOST_VTABLE_WORDS)
+    };
+
+    copy
+}
+
+fn install_guest_vtable(image: *const c_void) {
+    let offset = cached_offset(image, GUEST_VTABLE_CACHE, |view| {
+        guest_vtable(view).unwrap_or(0)
+    });
+
+    if offset == 0 {
+        log("phoenix: guest vtable not found; view events stay unseen");
+        return;
+    }
+
+    let vtable = image as usize + usize::try_from(offset).unwrap_or(0);
+    let copy = copied_vtable(vtable);
+    GUEST_DISPATCH_ORIGINAL.store(copy[GUEST_DISPATCH_SLOT], Ordering::Release);
+    copy[GUEST_DISPATCH_SLOT] = intercept_guest_dispatch as *const () as usize;
+
+    for attempt in 0..VTABLE_ATTEMPTS {
+        let swap = host_call::swap_host_vtable(vtable, copy.as_ptr() as usize, attempt % 5 == 4);
+
+        if let Some((swapped, _)) = swap {
+            log(&format!(
+                "phoenix: guest events rerouted ({swapped} reference(s), attempt {})",
+                attempt + 1
+            ));
+            return;
+        }
+
+        std::thread::sleep(VTABLE_RETRY);
+    }
+
+    log("phoenix: guest reference not found; view events stay unseen");
+}
+
 fn install_host_vtable(image: *const c_void) {
-    let offset = locate_host_vtable(image);
+    let offset = cached_offset(image, HOST_VTABLE_CACHE, |view| unsafe {
+        astral_locate_host_vtable(view)
+    });
 
     if offset == 0 {
         log("phoenix: host callbacks vtable not found; astral cannot send host calls");
@@ -216,12 +293,7 @@ fn install_host_vtable(image: *const c_void) {
     }
 
     let vtable = image as usize + usize::try_from(offset).unwrap_or(0);
-    let copy: &'static mut [usize; HOST_VTABLE_WORDS] = Box::leak(Box::new([0; HOST_VTABLE_WORDS]));
-
-    unsafe {
-        core::ptr::copy_nonoverlapping(vtable as *const usize, copy.as_mut_ptr(), HOST_VTABLE_WORDS)
-    };
-
+    let copy = copied_vtable(vtable);
     HOST_VTABLE_ORIGINAL.store(copy[HOST_CALL_SLOT], Ordering::Release);
     copy[HOST_CALL_SLOT] = intercept_host_vtable_call as *const () as usize;
 
@@ -306,6 +378,7 @@ fn resolve_host_names(image: *const c_void) {
     let count = unsafe { host_names::astral_host_names_resolve_image(&view) };
     record_timing("hostNames", json!(count));
     install_host_vtable(image);
+    install_guest_vtable(image);
 
     if count != 0 {
         host_send::astral_host_calls_set_invoker(Some(invoke_host_call));

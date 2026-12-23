@@ -13,6 +13,7 @@ local native = {
 	message_background = astral.ui.message_background,
 	patch = astral.ui.patch,
 	hide = astral.ui.hide,
+	on = astral.ui.on,
 	show = astral.ui.show,
 	insert = astral.ui.insert,
 	region_mount = astral.ui.region_mount,
@@ -1698,6 +1699,13 @@ end
 fn astral.ui.hide(selector)
 	local id, kind = node_selector(selector)
 	return native.hide(id, kind)
+end
+
+fn astral.ui.on(selector, event, listener)
+	local id, kind = node_selector(selector)
+	return native.on(id, kind, fn(node, payload)
+		return listener(wrap_node(node), payload)
+	end, event)
 end
 
 fn astral.ui.show(selector)

@@ -10,6 +10,13 @@ const OBJECT_HEADER: usize = 5;
 const INT_FIELD: usize = 7;
 const NO_ROW: i64 = -1;
 
+const VIEW_PREFIX: [u8; 6] = [0, 0, 0, 0, EVENT_FRAME, EVENT_FRAME];
+const VIEW_EVENT_OFFSET: usize = 4;
+const BATCH_FRAME: u8 = 4;
+const BATCH_HEADER: usize = 16;
+const BATCH_EXTRA_OFFSET: usize = 12;
+const LENGTH_PREFIX: usize = 4;
+
 pub const PASS: i32 = 0;
 pub const HANDLED: i32 = 1;
 pub const HANDLED_CLOSE_MENU: i32 = 2;
@@ -29,6 +36,7 @@ pub struct EventIds {
 }
 
 static IDS: OnceLock<EventIds> = OnceLock::new();
+static NAMES: OnceLock<Vec<(String, u16)>> = OnceLock::new();
 
 fn position(names: &[String], wanted: &str) -> Option<u16> {
     names
@@ -54,6 +62,13 @@ pub fn ids_from(names: &[String]) -> EventIds {
 
 pub fn remember(names: &[String]) {
     let _ = IDS.set(ids_from(names));
+    let _ = NAMES.set(
+        names
+            .iter()
+            .enumerate()
+            .filter_map(|(index, name)| Some((name.clone(), u16::try_from(index).ok()?)))
+            .collect(),
+    );
 }
 
 fn u16_at(event: &[u8], offset: usize) -> Option<u16> {
@@ -155,7 +170,41 @@ fn press(node: i32) -> i32 {
     }
 }
 
+fn plugins_event(event: &[u8]) -> Option<i32> {
+    if crate::wire::view_events::nothing_wanted()
+        || event.first_chunk() != Some(&[EVENT_FRAME, EVENT_FRAME])
+    {
+        return None;
+    }
+
+    let names = NAMES.get()?;
+    let (name, _) = names.get(usize::from(u16_at(event, EVENT_OFFSET)?))?;
+
+    if !crate::wire::view_events::is_wanted(name) {
+        return None;
+    }
+
+    let node = i32_at(event, NODE_OFFSET)?;
+    let listened = {
+        let _held = super::wire();
+        crate::wire::patch::listened(node, name)
+    }?;
+    let payload = crate::wire::view_events::payload(event.get(PAYLOAD_OFFSET..)?, names);
+    let target = crate::lua::host::events::ViewTarget {
+        node,
+        identifier: &String::from_utf8_lossy(&listened.identifier),
+        kind: &String::from_utf8_lossy(&listened.kind),
+    };
+    let is_claimed = crate::lua::host::events::view_event(&target, name, &payload);
+
+    (is_claimed || !listened.is_discords).then_some(HANDLED)
+}
+
 pub fn handle(event: &[u8]) -> i32 {
+    plugins_event(event).unwrap_or_else(|| handle_builtin(event))
+}
+
+fn handle_builtin(event: &[u8]) -> i32 {
     let Some(ids) = IDS.get() else { return PASS };
 
     match decode(event, ids) {
@@ -207,6 +256,120 @@ pub fn handle(event: &[u8]) -> i32 {
             }
         }
     }
+}
+
+pub fn handle_beside_native(event: &[u8]) -> i32 {
+    if let Some(outcome) = plugins_event(event) {
+        return outcome;
+    }
+
+    let Some(ids) = IDS.get() else { return PASS };
+
+    match decode(event, ids) {
+        Event::Press(node) => {
+            if super::pressable_node(node) {
+                return PASS;
+            }
+
+            if crate::wire::profile_tabs::native_pressed(node) {
+                crate::lua::host::platform(
+                    crate::lua::host::platform_call::Call::RefreshDecorations,
+                );
+            }
+
+            super::touch_message(node, NO_ROW);
+            PASS
+        }
+        Event::RowPressDown(..)
+        | Event::RowPress(..)
+        | Event::RowDoubleTap(..)
+        | Event::Dismiss(_)
+        | Event::Submit(_) => handle_builtin(event),
+        Event::ChangeText(node, payload) if typed_in_insert(node, Some(payload)) => HANDLED,
+        _ => PASS,
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Remaining {
+    Everything,
+    Nothing,
+    Only(Vec<u8>),
+}
+
+fn is_view_frame(frame: &[u8]) -> bool {
+    frame.starts_with(&VIEW_PREFIX)
+}
+
+fn length_at(bytes: &[u8], offset: usize) -> Option<usize> {
+    usize::try_from(u32::from_le_bytes(
+        bytes
+            .get(offset..offset.checked_add(LENGTH_PREFIX)?)?
+            .try_into()
+            .ok()?,
+    ))
+    .ok()
+}
+
+fn batched_frames(batch: &[u8]) -> Option<(usize, Vec<&[u8]>)> {
+    let first = BATCH_HEADER.checked_add(length_at(batch, BATCH_EXTRA_OFFSET)?)?;
+    let mut frames = Vec::new();
+    let mut offset = first;
+
+    while offset < batch.len() {
+        let start = offset + LENGTH_PREFIX;
+        let end = start.checked_add(length_at(batch, offset)?)?;
+        frames.push(batch.get(start..end)?);
+        offset = end;
+    }
+
+    Some((first, frames))
+}
+
+pub fn filter(dispatch: &[u8], mut handle: impl FnMut(&[u8]) -> i32) -> Remaining {
+    let mut taken = |frame: &[u8]| {
+        crate::wire::host_taps::observe_event(frame);
+        is_view_frame(frame) && handle(&frame[VIEW_EVENT_OFFSET..]) != PASS
+    };
+
+    if dispatch.first() != Some(&BATCH_FRAME) {
+        return if taken(dispatch) {
+            Remaining::Nothing
+        } else {
+            Remaining::Everything
+        };
+    }
+
+    let Some((header, frames)) = batched_frames(dispatch) else {
+        return Remaining::Everything;
+    };
+
+    let kept: Vec<&[u8]> = frames
+        .iter()
+        .copied()
+        .filter(|frame| !taken(frame))
+        .collect();
+
+    if kept.len() == frames.len() {
+        return Remaining::Everything;
+    }
+
+    if kept.is_empty() {
+        return Remaining::Nothing;
+    }
+
+    let mut batch = dispatch[..header].to_vec();
+
+    for frame in kept {
+        batch.extend_from_slice(&(frame.len() as u32).to_le_bytes());
+        batch.extend_from_slice(frame);
+    }
+
+    Remaining::Only(batch)
+}
+
+pub fn observe(dispatch: &[u8]) {
+    let _ = filter(dispatch, |_| PASS);
 }
 
 fn row_pressed(event: crate::lua::enums::Event, list: i32, row: i64) -> i32 {
@@ -319,5 +482,63 @@ mod tests {
     fn missing_names_never_match() {
         let none = ids_from(&[]);
         assert_eq!(decode(&frame(0, 1, &[]), &none), Event::Other(1));
+    }
+
+    fn dispatched(kind: u16, node: i32) -> Vec<u8> {
+        [vec![0; VIEW_EVENT_OFFSET], frame(kind, node, &[])].concat()
+    }
+
+    fn batch(frames: &[Vec<u8>]) -> Vec<u8> {
+        let mut bytes = vec![0; BATCH_HEADER];
+        bytes[0] = BATCH_FRAME;
+        bytes[BATCH_EXTRA_OFFSET] = 2;
+        bytes.extend_from_slice(&[9, 9]);
+
+        for frame in frames {
+            bytes.extend_from_slice(&(frame.len() as u32).to_le_bytes());
+            bytes.extend_from_slice(frame);
+        }
+
+        bytes
+    }
+
+    fn take_node_seven(event: &[u8]) -> i32 {
+        i32::from(decode(event, &ids()) == Event::Press(7))
+    }
+
+    #[test]
+    fn a_dispatch_loses_only_the_events_astral_takes() {
+        let host = vec![3, 0, 5, 0];
+        let (mine, other) = (dispatched(1, 7), dispatched(1, 8));
+        assert_eq!(filter(&mine, take_node_seven), Remaining::Nothing);
+        assert_eq!(filter(&other, take_node_seven), Remaining::Everything);
+        assert_eq!(filter(&host, |_| HANDLED), Remaining::Everything);
+        assert_eq!(
+            filter(
+                &batch(&[other.clone(), mine.clone(), host.clone()]),
+                take_node_seven
+            ),
+            Remaining::Only(batch(&[other.clone(), host.clone()]))
+        );
+        assert_eq!(
+            filter(&batch(&[other, host]), take_node_seven),
+            Remaining::Everything
+        );
+        assert_eq!(
+            filter(&batch(&[mine.clone(), mine.clone()]), take_node_seven),
+            Remaining::Nothing
+        );
+    }
+
+    #[test]
+    fn a_damaged_batch_passes_untouched() {
+        let mut damaged = batch(&[dispatched(1, 7)]);
+        damaged.pop();
+        assert_eq!(filter(&damaged, take_node_seven), Remaining::Everything);
+        assert_eq!(
+            filter(&[BATCH_FRAME, 0], take_node_seven),
+            Remaining::Everything
+        );
+        assert_eq!(filter(&[], take_node_seven), Remaining::Everything);
     }
 }

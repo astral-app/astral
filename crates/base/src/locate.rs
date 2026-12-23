@@ -956,8 +956,34 @@ pub const HOST_CALL_WRAPPER: InstructionPattern = InstructionPattern {
     ],
 };
 
-pub const PATTERNS: &[InstructionPattern] =
-    &[HOST_CALLBACKS_BOX, OPS_ARRIVED_PROLOGUE, HOST_CALL_WRAPPER];
+pub const GUEST_CALLBACKS_BOX: InstructionPattern = InstructionPattern {
+    name: "guest callbacks box",
+    words: &[
+        (0xffff_ffff, 0x5280_0300),
+        (0xfc00_0000, 0x9400_0000),
+        (0xff00_001f, 0xb400_0000),
+        (0xffff_ffff, 0x3cc0_83e0),
+        (0xffff_ffff, 0x3d80_0000),
+        (0xffff_ffff, 0xf940_0fe8),
+        (0xffff_ffff, 0xf900_0808),
+        (0x9f00_001f, 0x9000_0008),
+        (0xffc0_03ff, 0x9100_0108),
+        (0xffff_ffff, 0xa900_a3e0),
+        (0xffff_ffff, 0x9100_23e0),
+        (0xffff_ffff, 0xaa13_03e1),
+    ],
+};
+
+const GUEST_VTABLE_REFERENCE: usize = 7;
+const GUEST_CALLBACKS_SIZE: u64 = 0x18;
+const GUEST_DISPATCH_SLOT: usize = 4;
+
+pub const PATTERNS: &[InstructionPattern] = &[
+    HOST_CALLBACKS_BOX,
+    GUEST_CALLBACKS_BOX,
+    OPS_ARRIVED_PROLOGUE,
+    HOST_CALL_WRAPPER,
+];
 
 fn matches_pattern(words: &[[u8; 4]], index: usize, pattern: &InstructionPattern) -> bool {
     pattern
@@ -1182,6 +1208,52 @@ fn located_host_vtable_of(image: &Image) -> Located {
 
 fn host_vtable_of(image: &Image) -> Option<u64> {
     Some(located_host_vtable_of(image).offset).filter(|offset| *offset != 0)
+}
+
+fn is_guest_vtable(image: &Image, vtable: u64) -> bool {
+    let Some(bytes) = image.bytes(vtable, (GUEST_DISPATCH_SLOT as u64 + 1) * 8) else {
+        return false;
+    };
+
+    let words = bytes.as_chunks::<8>().0;
+    let dispatch = image.text_base.wrapping_add(code_offset(
+        image,
+        u64::from_le_bytes(words[GUEST_DISPATCH_SLOT]),
+    ));
+
+    u64::from_le_bytes(words[1]) == GUEST_CALLBACKS_SIZE
+        && u64::from_le_bytes(words[2]) == POINTER_ALIGN
+        && (image.text.addr..image.text.addr + image.text.size).contains(&dispatch)
+}
+
+fn guest_vtable_of(image: &Image) -> Option<u64> {
+    let words = image.text_words()?;
+
+    let mut vtables: Vec<u64> = pattern_sites(image, &GUEST_CALLBACKS_BOX)
+        .into_iter()
+        .filter_map(|site| {
+            let index =
+                usize::try_from((site - image.text.addr) / 4).ok()? + GUEST_VTABLE_REFERENCE;
+
+            decode_address_reference(
+                words,
+                index,
+                u32::from_le_bytes(words[index]),
+                image.text.addr,
+            )
+        })
+        .collect();
+    vtables.sort_unstable();
+    vtables.dedup();
+
+    match vtables[..] {
+        [vtable] if is_guest_vtable(image, vtable) => Some(vtable - image.text_base),
+        _ => None,
+    }
+}
+
+pub fn guest_vtable(view: &AstralImageView) -> Option<u64> {
+    guest_vtable_of(&parse(view)?)
 }
 
 pub fn located_host_vtable(view: &AstralImageView) -> Located {
