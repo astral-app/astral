@@ -57,6 +57,7 @@ pub enum LabelName {
 pub struct Labeldesc {
     pub name: LabelName,
     pub pc: i32,
+    pub line: i32,
     pub nactvar: i16,
     pub close: bool,
 }

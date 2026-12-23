@@ -1,5 +1,6 @@
 use crate::number::{Number, str_to_number};
 use crate::preprocessor::{Included, Macros};
+use crate::report::{Place, Reporter};
 use crate::strings::{StrId, Strings};
 use crate::{Error, Result};
 
@@ -127,6 +128,53 @@ const RESERVED_WORDS: [&str; 44] = [
     "while",
 ];
 
+const SYMBOLS: [&str; 25] = [
+    "//",
+    "..",
+    "...",
+    "==",
+    ">=",
+    "<=",
+    "~=",
+    "!=",
+    "<=>",
+    "<<",
+    ">>",
+    "::",
+    "<eof>",
+    "<number>",
+    "<integer>",
+    "<name>",
+    "<string>",
+    "**",
+    "??",
+    ":=",
+    "->",
+    "|>",
+    "<fallthrough annotation>",
+    "<pluto_use annotation>",
+    "++",
+];
+
+pub fn token_name(token: i32) -> String {
+    let named = usize::try_from(token - FIRST_RESERVED).ok();
+
+    if let Some(index) = named {
+        return RESERVED_WORDS
+            .iter()
+            .chain(&SYMBOLS)
+            .nth(index)
+            .copied()
+            .unwrap_or("?")
+            .to_owned();
+    }
+
+    match u8::try_from(token) {
+        Ok(byte) if byte.is_ascii_graphic() || byte == b' ' => char::from(byte).to_string(),
+        _ => format!("<\\{token}>"),
+    }
+}
+
 pub fn reserved_name(token: i32) -> &'static str {
     RESERVED_WORDS[(token - FIRST_RESERVED) as usize]
 }
@@ -143,6 +191,8 @@ pub struct Token {
     pub token: i32,
     pub sem: Sem,
     pub line: i32,
+    pub start: u32,
+    pub end: u32,
 }
 
 impl Token {
@@ -194,6 +244,9 @@ pub struct Lexed {
 
 struct Lexer<'a> {
     source: &'a [u8],
+    reporter: Reporter<'a>,
+    token_start: usize,
+    token_line: i32,
     position: usize,
     current: i32,
     line_start: usize,
@@ -226,10 +279,6 @@ fn is_space(c: i32) -> bool {
 
 fn is_high_bit(c: i32) -> bool {
     c != EOZ && (c & 0x80) != 0
-}
-
-fn syntax(message: &str) -> Error {
-    Error::Syntax(message.to_owned())
 }
 
 impl<'a> Lexer<'a> {
@@ -333,7 +382,7 @@ impl<'a> Lexer<'a> {
         match str_to_number(&self.buffer) {
             Some(Number::Int(value)) => Ok((TK_INT, Sem::Int(value))),
             Some(Number::Float(value)) => Ok((TK_FLT, Sem::Float(value))),
-            None => Err(syntax("malformed number")),
+            None => Err(self.error("malformed number", &String::from_utf8_lossy(&self.buffer))),
         }
     }
 
@@ -361,7 +410,13 @@ impl<'a> Lexer<'a> {
         }
         loop {
             match self.current {
-                EOZ => return Err(syntax("unfinished long string")),
+                EOZ => {
+                    let message = format!(
+                        "unfinished long string (starting at line {})",
+                        self.token_line
+                    );
+                    return Err(self.error(&message, "<eof>"));
+                }
                 c if c == b']' as i32 => {
                     if self.skip_separator() == separator {
                         self.save_and_next();
@@ -383,7 +438,7 @@ impl<'a> Lexer<'a> {
     fn hex_digit_value(&mut self) -> Result<u32> {
         self.next();
         if !is_hex_digit(self.current) {
-            return Err(syntax("hexadecimal digit expected"));
+            return Err(self.string_error("hexadecimal digit expected"));
         }
         Ok(char::from(self.current as u8).to_digit(16).unwrap_or(0))
     }
@@ -391,7 +446,7 @@ impl<'a> Lexer<'a> {
     fn read_utf8_escape(&mut self) -> Result<()> {
         self.next();
         if self.current != b'{' as i32 {
-            return Err(syntax("missing '{'"));
+            return Err(self.string_error("missing '{'"));
         }
         let mut value = self.hex_digit_value()?;
         loop {
@@ -400,12 +455,12 @@ impl<'a> Lexer<'a> {
                 break;
             }
             if value > (0x7FFF_FFFF >> 4) {
-                return Err(syntax("UTF-8 value too large"));
+                return Err(self.string_error("UTF-8 value too large"));
             }
             value = (value << 4) + char::from(self.current as u8).to_digit(16).unwrap_or(0);
         }
         if self.current != b'}' as i32 {
-            return Err(syntax("missing '}'"));
+            return Err(self.string_error("missing '}'"));
         }
         self.next();
         let mut encoded = [0u8; 8];
@@ -423,7 +478,7 @@ impl<'a> Lexer<'a> {
             digits += 1;
         }
         if value > 255 {
-            return Err(syntax("decimal escape too large"));
+            return Err(self.string_error("decimal escape too large"));
         }
         Ok(value)
     }
@@ -469,7 +524,7 @@ impl<'a> Lexer<'a> {
                 self.save(value);
                 return Ok(());
             }
-            _ => return Err(syntax("invalid escape sequence")),
+            _ => return Err(self.string_error("invalid escape sequence")),
         };
         self.next();
         self.save(decoded);
@@ -480,9 +535,9 @@ impl<'a> Lexer<'a> {
         self.next();
         while self.current != delimiter {
             match self.current {
-                EOZ => return Err(syntax("unfinished string")),
+                EOZ => return Err(self.error("unfinished string", "<eof>")),
                 c if c == b'\n' as i32 || c == b'\r' as i32 => {
-                    return Err(syntax("unfinished string"));
+                    return Err(self.string_error("unfinished string"));
                 }
                 c if c == b'\\' as i32 => self.process_escape()?,
                 _ => self.save_and_next(),
@@ -493,9 +548,30 @@ impl<'a> Lexer<'a> {
         Ok(self.intern(&content))
     }
 
+    fn token(&self, token: i32, sem: Sem) -> Token {
+        Token {
+            token,
+            sem,
+            line: self.lines,
+            start: u32::try_from(self.token_start).unwrap_or(0),
+            end: u32::try_from(self.current_index()).unwrap_or(0),
+        }
+    }
+
     fn push(&mut self, token: i32, sem: Sem) {
-        let line = self.lines;
-        self.tokens.push(Token { token, sem, line });
+        self.tokens.push(self.token(token, sem));
+    }
+
+    fn error(&self, message: &str, near: &str) -> Error {
+        self.reporter.error(
+            &format!("{message} near '{near}'"),
+            "",
+            Place::Line(self.token_line),
+        )
+    }
+
+    fn string_error(&self, message: &str) -> Error {
+        self.error(message, "<string>")
     }
 
     fn read_interpolated(&mut self, delimiter: i32) -> Result<()> {
@@ -527,9 +603,9 @@ impl<'a> Lexer<'a> {
                     self.push(b')' as i32, Sem::Int(0));
                     need_concat = true;
                 }
-                EOZ => return Err(syntax("unfinished string")),
+                EOZ => return Err(self.error("unfinished string", "<eof>")),
                 c if c == b'\n' as i32 || c == b'\r' as i32 => {
-                    return Err(syntax("unfinished string"));
+                    return Err(self.string_error("unfinished string"));
                 }
                 c if c == b'\\' as i32 => self.process_escape()?,
                 _ => self.save_and_next(),
@@ -604,6 +680,8 @@ impl<'a> Lexer<'a> {
     fn lex(&mut self) -> Result<(i32, Sem)> {
         self.buffer.clear();
         loop {
+            self.token_start = self.current_index();
+            self.token_line = self.lines;
             let c = self.current;
             match c {
                 EOZ => return Ok((TK_EOS, Sem::Int(0))),
@@ -633,7 +711,7 @@ impl<'a> Lexer<'a> {
                         return Ok((TK_STRING, Sem::Str(text)));
                     }
                     if separator == 0 {
-                        return Err(syntax("invalid long string delimiter"));
+                        return Err(self.string_error("invalid long string delimiter"));
                     }
                     return Ok((b'[' as i32, Sem::Int(0)));
                 }
@@ -803,21 +881,34 @@ fn utf8_escape(buffer: &mut [u8; 8], mut value: u32) -> usize {
     count
 }
 
-pub fn tokenize(source: &[u8], strings: &mut Strings) -> Result<Lexed> {
-    tokenize_with_macros(source, strings).map(|(lexed, _)| lexed)
+pub fn tokenize(reporter: Reporter<'_>, strings: &mut Strings) -> Result<Lexed> {
+    tokenize_with_macros(reporter, strings).map(|(lexed, _)| lexed)
 }
 
 fn include_file(path: &[u8], strings: &mut Strings) -> Result<Included> {
     let Ok(source) = std::fs::read(String::from_utf8_lossy(path).as_ref()) else {
         return Ok(None);
     };
-    let (lexed, macros) = tokenize_with_macros(&source, strings)?;
+    let chunk = format!("@{}", String::from_utf8_lossy(path));
+    let reporter = Reporter {
+        source: &source,
+        chunk: &chunk,
+    };
+    let (mut lexed, macros) = tokenize_with_macros(reporter, strings)?;
+
+    for token in &mut lexed.tokens {
+        (token.start, token.end) = (0, 0);
+    }
+
     Ok(Some((lexed.tokens, macros)))
 }
 
-fn tokenize_with_macros(source: &[u8], strings: &mut Strings) -> Result<(Lexed, Macros)> {
+fn tokenize_with_macros(reporter: Reporter<'_>, strings: &mut Strings) -> Result<(Lexed, Macros)> {
     let mut lexer = Lexer {
-        source,
+        source: reporter.source,
+        reporter,
+        token_start: 0,
+        token_line: 1,
         position: 0,
         current: EOZ,
         line_start: 0,
@@ -839,7 +930,8 @@ fn tokenize_with_macros(source: &[u8], strings: &mut Strings) -> Result<(Lexed, 
 
     let builtin_operators = lexer.builtin_operators;
     let mut tokens = lexer.tokens;
-    let macros = crate::preprocessor::preprocess(&mut tokens, lexer.strings, &mut include_file)?;
+    let macros =
+        crate::preprocessor::preprocess(&mut tokens, lexer.strings, &mut include_file, reporter)?;
     Ok((
         Lexed {
             tokens,

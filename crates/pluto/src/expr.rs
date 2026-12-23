@@ -1,3 +1,4 @@
+use crate::Result;
 use crate::code::{BinOpr, UnOpr};
 use crate::expdesc::{ExpDesc, ExpKind};
 use crate::func::{BlockType, LabelName, RDKVAVAR};
@@ -7,7 +8,6 @@ use crate::parser::{N_OVERRIDABLE, N_RESERVED, N_RESERVED_NON_VALUE, Parser};
 use crate::proto::{Constant, Proto};
 use crate::strings::StrId;
 use crate::types::{HintId, MAX_TYPED_RETURNS, TDN_LIMIT, TDN_NOINFO, TypeDesc, TypeHint, ValType};
-use crate::{Error, Result};
 
 pub const E_NO_METHOD_CALL: i32 = 1 << 0;
 pub const E_NO_CALL: i32 = 1 << 1;
@@ -25,6 +25,8 @@ pub struct Prop {
     pub n: i8,
     pub h: [TypeHint; MAX_TYPED_RETURNS],
 }
+
+const WALRUS_AFTER_OR: &str = "due to the 'or', it is no longer guaranteed that the local will be initialized by the time it's in scope.";
 
 impl Default for Prop {
     fn default() -> Self {
@@ -522,7 +524,7 @@ impl Parser<'_> {
             }
             _ => {
                 if for_class {
-                    return Err(self.syntax_error("unexpected token: expected a class member"));
+                    return Err(self.unexpected_symbol("expected a class member"));
                 }
                 self.listfield(cc)
             }
@@ -719,7 +721,8 @@ impl Parser<'_> {
             if self.str_bytes(name) == b"nodiscard" {
                 return Ok(true);
             }
-            return Err(self.syntax_error("unknown attribute"));
+            let name = self.text(name);
+            return Err(self.semantic_error(&format!("unknown attribute '{name}'")));
         }
         Ok(false)
     }
@@ -784,9 +787,10 @@ impl Parser<'_> {
         let promoting = (ismethod == 2).then_some(&mut promotions);
         self.parlist(promoting, &mut fallbacks, false)?;
         if self.t.token != ch(b')') && ismethod != 2 && self.lookbehind_is_access_word() {
-            return Err(
-                self.syntax_error("attempt to use constructor promotion outside of '__construct'")
-            );
+            return Err(self.error_here(
+                "attempt to use constructor promotion outside of '__construct'",
+                "this is invalid syntax.",
+            ));
         }
         self.checknext(ch(b')'))?;
         self.default_arguments(ismethod, &fallbacks, 0)?;
@@ -954,14 +958,18 @@ impl Parser<'_> {
                     "function does not have a '{}' parameter",
                     String::from_utf8_lossy(self.str_bytes(name))
                 );
-                return Err(self.syntax_error(&message));
+                return Err(self.error_on_line(&message, "unknown parameter", self.line_number()));
             };
             if positional > index {
                 let message = format!(
                     "'{}' parameter was already assigned to positionally",
                     String::from_utf8_lossy(self.str_bytes(name))
                 );
-                return Err(self.syntax_error(&message));
+                return Err(self.error_on_line(
+                    &message,
+                    "double-assignment of parameter",
+                    self.line_number(),
+                ));
             }
             self.checknext(ch(b'='))?;
             positions[index - positional] = Some(self.getpos());
@@ -1148,12 +1156,17 @@ impl Parser<'_> {
             let varname = self.str_checkname(N_OVERRIDABLE)?;
             if self.is_walrus_assign() {
                 if flags & E_OR_KILLED_WALRUS != 0 {
-                    return Err(self.syntax_error("':=' is not allowed in this context"));
+                    return Err(self.error_on_line(
+                        "':=' is not allowed in this context",
+                        WALRUS_AFTER_OR,
+                        self.line_number(),
+                    ));
                 }
                 if flags & E_WALRUS == 0 || i32::from(self.fs_ref().freereg) != self.nvarstack() {
-                    return Err(
-                        self.syntax_error("':=' is only allowed in 'if' and 'while' statements")
-                    );
+                    return Err(self.error_here(
+                        "':=' is only allowed in 'if' and 'while' statements",
+                        "unexpected ':='",
+                    ));
                 }
                 self.new_localvar(varname, None);
                 let mut nvars = 1;
@@ -1211,7 +1224,12 @@ impl Parser<'_> {
                 let line = self.line_number();
                 self.expsuffix(v, line, flags, None)
             }
-            _ => Err(self.syntax_error("unexpected symbol")),
+            t if t == ch(b'{') => Err(self.error_on_line(
+                "unexpected symbol near '{'",
+                "if you meant to begin this statement with a table, wrap it in parentheses.",
+                self.line_number(),
+            )),
+            _ => Err(self.unexpected_symbol("unexpected symbol.")),
         }
     }
 
@@ -1549,7 +1567,11 @@ impl Parser<'_> {
                 self.new_goto_entry(LabelName::Block(id))?;
                 Ok(())
             }
-            None => Err(self.syntax_error("break can't skip that many blocks")),
+            None => Err(self.error_on_line(
+                "break can't skip that many blocks",
+                "try a smaller number",
+                self.lastline,
+            )),
         }
     }
 
@@ -1632,15 +1654,23 @@ impl Parser<'_> {
         while self.t.token != TK_END {
             let case_line = self.line_number();
             if self.fs_ref().nactvar != nactvar {
-                return Err(Error::Syntax(format!(
-                    "{case_line}: case jumps into the scope of a local"
-                )));
+                let local = i32::from(self.fs_ref().nactvar) - 1;
+                let name = self.text(self.local_vardesc(local).name);
+                return Err(self.error_on_line(
+                    &format!("this case jumps into the scope of local '{name}'"),
+                    "",
+                    case_line,
+                ));
             }
             if self.t.token == TK_DEFAULT {
                 self.next();
                 self.checknext(tk)?;
                 if default_pc != -1 {
-                    return Err(self.syntax_error("switch statement already has a default case"));
+                    return Err(self.error_on_line(
+                        "switch statement already has a default case",
+                        "second default case",
+                        case_line,
+                    ));
                 }
                 default_pc = self.get_label();
             } else {
@@ -1971,9 +2001,11 @@ impl Parser<'_> {
             self.infix(op, v)?;
             if op == BinOpr::Or && flags & E_WALRUS != 0 {
                 if self.used_walrus {
-                    return Err(
-                        self.syntax_error("'or' invalidates previous usages of walrus operator")
-                    );
+                    return Err(self.error_on_line(
+                        "'or' invalidates previous usages of walrus operator",
+                        WALRUS_AFTER_OR,
+                        self.line_number(),
+                    ));
                 }
                 flags &= !E_WALRUS;
                 flags |= E_OR_KILLED_WALRUS;
@@ -2087,7 +2119,7 @@ impl Parser<'_> {
 
     pub fn const_expr(&mut self, v: &mut ExpDesc) -> Result<()> {
         if self.t.token != TK_NAME {
-            return Err(self.syntax_error("unexpected symbol"));
+            return Err(self.unexpected_symbol("unexpected symbol."));
         }
         let name = self.current_name();
         match name.as_slice() {
@@ -2130,7 +2162,7 @@ impl Parser<'_> {
                         "{} is not available in constant expression",
                         String::from_utf8_lossy(&name)
                     );
-                    return Err(self.syntax_error(&message));
+                    return Err(self.error_here(&message, "unrecognized name."));
                 };
                 self.next();
                 self.checknext(ch(b'.'))?;
@@ -2145,7 +2177,7 @@ impl Parser<'_> {
                         String::from_utf8_lossy(&function),
                         String::from_utf8_lossy(&name)
                     );
-                    return Err(self.syntax_error(&message));
+                    return Err(self.error_here(&message, "unknown function."));
                 }
                 self.next();
                 self.constexpr_call(v, Some(&name), &function)
@@ -2223,7 +2255,11 @@ impl Parser<'_> {
                     Some(Constant::Float(number)) => Value::Float(number),
                     Some(Constant::Str(id)) => Value::Str(self.str_bytes(id).to_vec()),
                     _ => {
-                        return Err(self.syntax_error("unexpected argument type in constexpr_call"));
+                        return Err(self.error_on_line(
+                            "unexpected argument type in constexpr_call",
+                            "unexpected argument type",
+                            self.line_number(),
+                        ));
                     }
                 };
                 args.push(value);
@@ -2234,7 +2270,7 @@ impl Parser<'_> {
         }
         self.check_match(ch(b')'), ch(b'('), line)?;
         let result = crate::constexpr::call(library, name, &args)
-            .map_err(|message| Error::Syntax(format!("{line}: {message}")))?;
+            .map_err(|message| self.error_on_line(&message, "error in constexpr_call", line))?;
         *v = match result {
             Value::Nil => ExpDesc::new(ExpKind::Nil, 0),
             Value::Bool(true) => ExpDesc::new(ExpKind::True, 0),
@@ -2337,7 +2373,7 @@ impl Parser<'_> {
                     String::from_utf8_lossy(member.map_or(&[][..], |id| self.str_bytes(id))),
                     String::from_utf8_lossy(self.str_bytes(varname))
                 );
-                return Err(self.syntax_error(&message));
+                return Err(self.error_here(&message, "unknown member."));
             };
             *v = ExpDesc::new(ExpKind::KInt, 0);
             v.set_ival(value);
@@ -2345,7 +2381,7 @@ impl Parser<'_> {
             return Ok(());
         }
         if self.t.token != ch(b':') {
-            return Err(self.syntax_error("unexpected symbol"));
+            return Err(self.unexpected_symbol("unexpected symbol."));
         }
         self.next();
         self.check(TK_NAME)?;
@@ -2393,10 +2429,13 @@ impl Parser<'_> {
                     .collect();
                 self.new_map_table(v, pairs)
             }
-            _ => Err(self.syntax_error(&format!(
-                "{} is not a member of enums",
-                String::from_utf8_lossy(&method)
-            ))),
+            _ => Err(self.error_here(
+                &format!(
+                    "{} is not a member of enums",
+                    String::from_utf8_lossy(&method)
+                ),
+                "unknown member.",
+            )),
         }
     }
 
