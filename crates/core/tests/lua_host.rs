@@ -2711,6 +2711,7 @@ fn revoked_permissions_take_effect_on_restart(work: &Path) {
 }
 
 type Shared<T> = Arc<Mutex<T>>;
+type Sheets = Shared<Vec<(u64, Value)>>;
 
 fn eventually(what: &str, ready: impl Fn() -> bool) {
     for _ in 0..300 {
@@ -2724,12 +2725,12 @@ fn eventually(what: &str, ready: impl Fn() -> bool) {
     panic!("{what}");
 }
 
-fn shown(sheets: &Shared<Vec<(u64, Value)>>) -> u64 {
+fn shown(sheets: &Sheets) -> u64 {
     sheets.lock().unwrap().last().map_or(0, |(sheet, _)| *sheet)
 }
 
-fn asking_host(root: &Path) -> (Shared<Vec<(u64, Value)>>, Shared<Vec<u64>>) {
-    let sheets: Shared<Vec<(u64, Value)>> = Shared::default();
+fn asking_host(root: &Path) -> (Sheets, Shared<Vec<u64>>) {
+    let sheets: Sheets = Shared::default();
     let sent: Shared<Vec<u64>> = Shared::default();
     let opened = sheets.clone();
     on("openSheet", move |arguments| {
