@@ -44,9 +44,9 @@ const CONDITIONAL: [&str; 11] = [
 
 const REPEAT: [&str; 7] = ["for", "while", "repeat", "until", "do", "in", "as"];
 
-const KEYWORDS: [&str; 12] = [
+const KEYWORDS: [&str; 13] = [
     "local", "global", "goto", "end", "class", "extends", "enum", "begin", "export", "new",
-    "defer", "try",
+    "defer", "try", "record",
 ];
 
 const CAPTURE_NAMES: [&str; 33] = [
@@ -199,7 +199,10 @@ fn identifier_patterns(node: Node, text: &str, found: &mut Vec<(usize, &'static 
     if is_field_of(node, "name", "class_declaration") {
         found.push((15, "type"));
     }
-    if is_field_of(node, "name", "enum_declaration") {
+    if ["enum_declaration", "record_declaration"]
+        .iter()
+        .any(|declaration| is_field_of(node, "name", declaration))
+    {
         found.push((16, "type"));
     }
     if is_field_of(node, "name", "enum_member") {
@@ -211,7 +214,10 @@ fn identifier_patterns(node: Node, text: &str, found: &mut Vec<(usize, &'static 
     if parent_kind(node) == "type" {
         found.push((19, "type"));
     }
-    if is_field_of(node, "name", "field_declaration") {
+    if ["field_declaration", "record_field"]
+        .iter()
+        .any(|declaration| is_field_of(node, "name", declaration))
+    {
         found.push((20, "property"));
     }
     if in_declared_attribute(node) {

@@ -23,6 +23,16 @@ end
 local text, problem = title("1")
 ```
 
+`record Name { field: type }` names the shape of a table, and `Name { field = value }` builds one. The compiler refuses a field the record doesn't have, a missing one, one given twice and a value of the wrong type; a field whose type starts with `?` can be left out. The same checks apply wherever astral knows the type: a local that starts as a record, a parameter or local hinted with its name, and a field of another record. Anything it can't know, such as the result of a call, is left alone. What it builds is an ordinary table, so it runs as fast as one and works with every library. `record` can still name a variable. It needs API 0.15.0.
+
+```lua
+record Reply { id: string, author: string, quoted: ?Reply }
+
+local reply = Reply { id = "1", author = "ada" }
+print(reply.author, reply.quoted?.author)
+print(reply.name) -- refused: record 'Reply' has no field 'name'
+```
+
 `astral lint` compiles every plugin with Pluto under a Lua 5.5 `global` declaration of the sandbox's globals (the base functions, the standard and Pluto libraries, `regex`, `require` and `astral`), so a mistyped or undeclared global is a compile error rather than a silent `nil`, and fails on its warnings (unused locals, shadowed names, and type-hint mismatches such as `local count: number = "three"` or a `string` passed to a `value: number` parameter), fails when Pluto code in this repository writes `function` instead of `fn` (`astral format` rewrites it), and fails when a plugin calls an API whose permission its manifest doesn't declare (the map is `packages/sdk/permissions.toml`, which core's tests regenerate with `ASTRAL_UPDATE_PERMISSIONS=1`), and when a `res://` image is missing from `packages/sdk/res-images.txt`, the first column of Phoenix's `PhoenixFatClient.framework/rn_shared_images.txt`. It also fails on code that hand-rolls what a newer API does: an `if astral.x then` or `type(astral.x) == "function"` guard on an SDK function, which `min_api_version` and the manifest's permissions already guarantee; `utf8.len` or `utf8.offset` used to count or cut text, which `astral.text.length`, `astral.text.truncate` and `astral.ui.text_width` do without splitting emoji; and a top-level `local …cache = {}` or `local resolved = {}` table that grows with every key, which `astral.cache.lru(capacity)` keeps bounded. It also fails on a string declared outside a loop that the loop only ever appends to with `..`, which Pluto's `buffer.new()`, `buffer.append` and `buffer.tostring` build without copying the whole string each pass. The studio and `astral lsp` show the same findings as warnings; there is no formatter for Pluto, so match the surrounding style.
 
 Pluto checks hints against literals; `astral check --types [file ...]` (every plugin file when none are given) and `astral lsp` also check them against the SDK's `astral.*` signatures. A hinted local must get a value of its type (`local stamp: number = astral.time.iso()` is flagged, because `iso` returns a string). A hinted local or parameter passed to an `astral.*` function must match that parameter's type. Arguments to a local function must match its parameter hints. Unhinted locals are never judged by their first value, since they can be reassigned. Pluto's `int`, `float`, `bool` and `?type` are understood.

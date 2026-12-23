@@ -198,6 +198,17 @@ fn defer_and_try_are_words_only_where_they_open_something() {
 }
 
 #[test]
+fn record_is_a_word_only_where_it_declares_a_type() {
+    let source = "record Point { x: number, label: ?string, }\nlocal p = Point { x = 1 }\nlocal record = p\nrecord.x = 2\nprint(record)\n";
+    let tree = parse(source);
+    let shape = tree.root_node().to_sexp();
+
+    assert!(!tree.root_node().has_error(), "{shape}");
+    assert_eq!(shape.matches("record_declaration").count(), 1, "{shape}");
+    assert_eq!(shape.matches("record_field").count(), 2, "{shape}");
+}
+
+#[test]
 fn fields_name_the_parts_of_a_declaration() {
     let source = "local fn add(a: number, b = 1): number\n\treturn a + b\nend\n";
     let tree = parse(source);

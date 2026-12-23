@@ -1,7 +1,7 @@
 use crate::Result;
 use crate::code::{BinOpr, UnOpr};
 use crate::expdesc::{ExpDesc, ExpKind};
-use crate::func::{BlockType, LabelName, RDKVAVAR};
+use crate::func::{BlockType, LabelName, RDKVAVAR, Vardesc};
 use crate::lexer::*;
 use crate::opcodes::*;
 use crate::parser::{N_OVERRIDABLE, N_RESERVED, N_RESERVED_NON_VALUE, Parser};
@@ -315,10 +315,19 @@ impl Parser<'_> {
         if wants {
             self.exp_propagate(v, &mut th);
         }
+        let record = self.declared_record(v);
         self.exp2anyregup(v)?;
         self.next();
         let mut key = self.codename(N_RESERVED)?;
+        let mut declared = None;
+        if let Some(record) = record.filter(|_| key.k == ExpKind::KStr) {
+            declared = Some(self.record_field(record, key.strval())?);
+        }
         if let Some(prop) = prop {
+            prop.clear();
+            if let Some(declared) = declared {
+                *prop = self.types.get(declared).clone();
+            }
             let desc = &th.descs[0];
             if desc.ty == ValType::Table && desc.nfields() != TDN_NOINFO && key.k == ExpKind::KStr {
                 for i in 0..desc.nfields() as usize {
@@ -328,7 +337,9 @@ impl Parser<'_> {
                 }
             }
         }
-        self.indexed(v, &mut key)
+        self.indexed(v, &mut key)?;
+        v.hint = declared;
+        Ok(())
     }
 
     fn yindex(&mut self) -> Result<ExpDesc> {
@@ -1221,6 +1232,8 @@ impl Parser<'_> {
                     v.set_reg(arg_a(instruction));
                 }
                 self.used_walrus = true;
+            } else if self.names_record(varname)? {
+                return self.record_constructor(v, varname);
             } else {
                 self.build_var(varname, v, is_overridable)?;
             }
@@ -1242,6 +1255,7 @@ impl Parser<'_> {
                 self.next();
                 self.expr(v, None, flags & (E_WALRUS | E_OR_KILLED_WALRUS))?;
                 self.check_match(ch(b')'), ch(b'('), line)?;
+                v.hint = None;
                 self.discharge_vars(v)
             }
             t if t == ch(b'$') => {
@@ -1382,7 +1396,33 @@ impl Parser<'_> {
             let global = self.types.get(global).clone();
             self.types.merge(&mut prop.h[0], &global);
         }
+        if let Some(prop) = prop.as_deref_mut()
+            && let Some(hint) = v.hint
+        {
+            prop.h[0] = self.types.get(hint).clone();
+        }
         self.expsuffix(v, line, flags, prop)
+    }
+
+    /// The variable outside this function that its upvalue `index` captures.
+    pub fn captured_variable(&self, index: usize) -> Option<&Vardesc> {
+        let mut fsi = self.fs.len() - 1;
+        let mut uv = self.fs[fsi].f.upvalues[index];
+
+        while fsi > 0 {
+            let idx = i32::from(uv.idx);
+            fsi -= 1;
+
+            if uv.instack {
+                return (0..i32::from(self.fs[fsi].nactvar))
+                    .map(|index| self.local_vardesc_in(fsi, index))
+                    .find(|variable| variable.in_reg() && i32::from(variable.ridx) == idx);
+            }
+
+            uv = self.fs[fsi].f.upvalues[idx as usize];
+        }
+
+        None
     }
 
     fn funcdesc_for(&self, v: &ExpDesc) -> Option<TypeDesc> {
@@ -1392,28 +1432,10 @@ impl Parser<'_> {
         };
         match v.k {
             ExpKind::Local => from_hint(self.types.get(self.local_vardesc(v.var_vidx()).prop)),
-            ExpKind::Upval => {
-                let mut fsi = self.fs.len() - 1;
-                let mut uv = self.fs[fsi].f.upvalues[v.info() as usize];
-                let mut idx = i32::from(uv.idx);
-                while fsi > 0 {
-                    let efs = fsi - 1;
-                    if uv.instack {
-                        let nactvar = i32::from(self.fs[efs].nactvar);
-                        for i in 0..nactvar {
-                            let vd = self.local_vardesc_in(efs, i);
-                            if vd.in_reg() && i32::from(vd.ridx) == idx {
-                                return from_hint(self.types.get(vd.prop));
-                            }
-                        }
-                        return None;
-                    }
-                    uv = self.fs[efs].f.upvalues[idx as usize];
-                    fsi = efs;
-                    idx = i32::from(uv.idx);
-                }
-                None
-            }
+            ExpKind::Upval => from_hint(
+                self.types
+                    .get(self.captured_variable(v.info() as usize)?.prop),
+            ),
             ExpKind::IndexUp => {
                 let Some(Constant::Str(key)) = self.fs_ref().f.k.get(v.ind_idx() as usize).copied()
                 else {
@@ -1423,6 +1445,14 @@ impl Parser<'_> {
                 from_hint(self.types.get(*id))
             }
             _ => None,
+        }
+    }
+
+    fn forget_type(v: &mut ExpDesc, prop: Option<&mut Prop>) {
+        v.hint = None;
+
+        if let Some(prop) = prop {
+            prop.h[0].clear();
         }
     }
 
@@ -1442,6 +1472,7 @@ impl Parser<'_> {
                     }
                     self.next();
                     self.safe_navigation(v)?;
+                    Self::forget_type(v, prop.as_deref_mut());
                 }
                 t if t == ch(b'.') => {
                     let hint = prop.as_deref_mut().map(|prop| &mut prop.h[0]);
@@ -1451,6 +1482,7 @@ impl Parser<'_> {
                     self.exp2anyregup(v)?;
                     let mut key = self.yindex()?;
                     self.indexed(v, &mut key)?;
+                    Self::forget_type(v, prop.as_deref_mut());
                 }
                 t if t == ch(b':') => {
                     if flags & (E_NO_METHOD_CALL | E_NO_CONSUME_COLON) != 0 {
@@ -1460,6 +1492,7 @@ impl Parser<'_> {
                     let mut key = self.codename(N_RESERVED)?;
                     self.k_self(v, &mut key)?;
                     self.method_call_funcargs(v)?;
+                    Self::forget_type(v, prop.as_deref_mut());
                 }
                 t if t == ch(b'(') || t == TK_STRING || t == ch(b'{') => {
                     if flags & E_NO_CALL != 0 {
@@ -1469,6 +1502,7 @@ impl Parser<'_> {
                         return Ok(());
                     }
                     let funcdesc = self.funcdesc_for(v);
+                    Self::forget_type(v, prop.as_deref_mut());
                     if let Some(funcdesc) = &funcdesc
                         && let Some(prop) = prop.as_deref_mut()
                         && funcdesc.nret != TDN_NOINFO
@@ -2411,6 +2445,9 @@ impl Parser<'_> {
 
     fn desc_to_string(&self, desc: &TypeDesc) -> String {
         let hint_text = |id: HintId| self.hint_to_string(self.types.get(id));
+        if let Some(record) = desc.record {
+            return self.text(record);
+        }
         if desc.ty == ValType::Table && desc.nfields() != TDN_NOINFO {
             let fields: Vec<String> = (0..desc.nfields() as usize)
                 .map(|index| {

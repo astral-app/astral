@@ -219,6 +219,12 @@ impl Parser<'_> {
                     let id = self.global_prop(key);
                     self.types.merge_into(id, &prop.h[0]);
                 }
+                if last.k.is_indexed()
+                    && let Some(declared) = last.hint
+                {
+                    let field = self.written_field(&last);
+                    self.check_field_value(field, declared, &prop.h[0])?;
+                }
                 if last.k == ExpKind::Local {
                     let mut hint = prop.h[0].clone();
                     self.exp_propagate(&e, &mut hint);
@@ -1217,6 +1223,7 @@ impl Parser<'_> {
             } else {
                 let first = vidx - nvars + 1;
                 for (offset, t) in ts.iter().enumerate() {
+                    self.adopt_record(first + offset as i32, t);
                     self.process_assign(first + offset as i32, t, line);
                 }
                 self.adjust_assign(nvars, nexps, &mut e)?;
@@ -1481,6 +1488,7 @@ impl Parser<'_> {
             {
                 self.globalstatfunc(line)?;
             }
+            TK_NAME if self.is_record() => self.recordstat()?,
             TK_NAME if self.is_defer() => self.deferstat(line)?,
             TK_NAME if self.is_try() => {
                 let mut nothing = ExpDesc::default();

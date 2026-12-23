@@ -15,6 +15,7 @@ mod optimize;
 mod parser;
 mod preprocessor;
 mod proto;
+mod record;
 mod report;
 mod stat;
 mod strings;
