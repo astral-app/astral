@@ -10,8 +10,11 @@ libc = "0.2"
 parking_lot = "0.13"
 semver = "1"
 sonic-rs = "0.5"
-toml = "1.2"
 unicode-segmentation = "1"
+
+[dependencies.toml]
+version = "1.2"
+features = ["preserve_order"]
 
 [dependencies.postcard]
 version = "1"
@@ -21,19 +24,19 @@ features = ["use-std"]
 [dependencies.regex]
 version = "1"
 default-features = false
-features = ["std", "perf", "unicode-case", "unicode-perl"]
+features = ["std", "perf", "unicode"]
 
-[dependencies.tungstenite]
+[target.'cfg(not(target_family = "wasm"))'.dependencies.tungstenite]
 version = "0.30"
 default-features = false
 features = ["handshake"]
 
-[dependencies.rustls]
+[target.'cfg(not(target_family = "wasm"))'.dependencies.rustls]
 version = "0.23"
 default-features = false
 features = ["ring", "std", "tls12"]
 
-[dependencies.webpki-roots]
+[target.'cfg(not(target_family = "wasm"))'.dependencies.webpki-roots]
 version = "1"
 
 [dependencies.flate2]
@@ -47,7 +50,7 @@ features = ["derive"]
 
 [dependencies.serde_json]
 version = "1"
-features = ["raw_value"]
+features = ["preserve_order", "raw_value"]
 
 [dependencies.num-bigint]
 version = "0.5"

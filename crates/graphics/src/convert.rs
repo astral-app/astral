@@ -7,7 +7,9 @@ use resvg::usvg::fontdb::{Database, Source};
 const MAX_SIDE: u32 = 4096;
 const SVG_SCALE: f32 = 2.0;
 const SVG_SNIFF_BYTES: usize = 4096;
+#[cfg(not(target_os = "ios"))]
 const MAX_DECODE_ALLOCATION: u64 = 256 << 20;
+#[cfg(not(target_os = "ios"))]
 const MAX_JPEG_XL_ALLOCATION: u64 = 512 << 20;
 
 pub struct Converted {
@@ -109,13 +111,17 @@ fn svg_png(bytes: &[u8]) -> Option<Converted> {
     })
 }
 
+#[cfg(not(target_os = "ios"))]
 const JXL_CODESTREAM: &[u8] = &[0xff, 0x0a];
+#[cfg(not(target_os = "ios"))]
 const JXL_CONTAINER: &[u8] = b"\0\0\0\x0cJXL \r\n\x87\n";
 
+#[cfg(not(target_os = "ios"))]
 fn is_jpeg_xl(bytes: &[u8]) -> bool {
     bytes.starts_with(JXL_CODESTREAM) || bytes.starts_with(JXL_CONTAINER)
 }
 
+#[cfg(not(target_os = "ios"))]
 fn decoded_jpeg_xl(bytes: &[u8]) -> Option<image::DynamicImage> {
     let mut decoder = jxl_oxide::integration::JxlDecoder::new(Cursor::new(bytes)).ok()?;
     let mut limits = image::Limits::default();
@@ -125,7 +131,12 @@ fn decoded_jpeg_xl(bytes: &[u8]) -> Option<image::DynamicImage> {
     image::DynamicImage::from_decoder(decoder).ok()
 }
 
-#[cfg(any(target_os = "ios", target_os = "macos"))]
+#[cfg(target_os = "ios")]
+fn decoded_raster(bytes: &[u8], side: u32) -> Option<image::DynamicImage> {
+    crate::system_decoder::thumbnail(bytes, side)
+}
+
+#[cfg(target_os = "macos")]
 fn decoded_raster(bytes: &[u8], side: u32) -> Option<image::DynamicImage> {
     crate::system_decoder::thumbnail(bytes, side).or_else(|| decoded_by_crate(bytes))
 }
@@ -135,6 +146,7 @@ fn decoded_raster(bytes: &[u8], _side: u32) -> Option<image::DynamicImage> {
     decoded_by_crate(bytes)
 }
 
+#[cfg(not(target_os = "ios"))]
 fn decoded_by_crate(bytes: &[u8]) -> Option<image::DynamicImage> {
     if is_jpeg_xl(bytes) {
         return decoded_jpeg_xl(bytes);

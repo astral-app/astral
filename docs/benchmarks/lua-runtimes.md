@@ -48,3 +48,24 @@ Measured on an M-series Mac, 2026-12-23, as cycles against main, best of 5, with
 | natives | 1.014x |
 
 Passing the inline-cache pointer in one of the freed registers as well saved 2.3% on fields, lost 5% on upvalues and nothing changed on average, so it stays in memory.
+
+## JIT, AOT, Daslang and WebAssembly
+
+Checked on 2026-12-23 to decide whether plugins should move off Pluto, or whether sideloaded iPhones should get the JIT through StikDebug. Neither happens.
+
+`plugin` does what most plugins do: 60,000 messages go through `gsub` rules, a name check, a counter and a node list. Best of 5 on an M-series Mac under other load, without a budget, so only large differences count.
+
+| workload | JIT on | JIT off |
+| --- | ---: | ---: |
+| plugin | 0.45 s | 0.46 s |
+| strings | 0.19 s | 0.19 s |
+| calls | 0.05 s | 0.05 s |
+| methods | 0.18 s | 0.18 s |
+| allocation | 0.50 s | 0.47 s |
+| fields | 0.16 s | 0.18 s |
+| arrays | 0.06 s | 0.09 s |
+| arithmetic | 0.14 s | 0.20 s |
+
+- **JIT through StikDebug:** plugin code spends its time in strings, patterns and tables, which are compiled Rust already, so the JIT has nothing to speed up there. Compiling plugins ahead of time with the same code generator would gain as little.
+- **WebAssembly:** the `plugin` workload written in Rust takes 0.84 to 0.95 s in wasmi 1.1, about twice as long as Pluto, because the string code is then interpreted too. iOS allows no faster wasm runtime inside a sideloaded app.
+- **Daslang:** its own results (Apple M1 Max, version 0.6.4) put its interpreter at 4.7 times the speed of PUC Lua 5.5 on average, mostly on number loops and typed structs. It was not run on the `plugin` workload. It needs a C++ host, its AOT mode generates C++ that has to be signed into the app, plugins would need static types, and its launch takes 18.7 ms against Lua's 3.9 ms. Its AOT falls back to the interpreter for functions whose hash changed, which is the design to copy if AOT ever pays off here.

@@ -123,6 +123,8 @@ fn cross_build_with_profile(
     profile: &str,
     mut variables: Vec<(String, String)>,
 ) -> Result<PathBuf, String> {
+    let (name, value) = repo::PHONE_FEATURES;
+    variables.push((name.into(), value.into()));
     variables.push(("IPHONEOS_DEPLOYMENT_TARGET".into(), minimum_ios.to_owned()));
 
     if !cfg!(target_os = "macos") {

@@ -13,6 +13,7 @@ import {
 	type PhoneNetwork,
 } from './phone-http';
 import { isKept, readDisk, sameDisk, writeDisk, type PhoneDisk } from './phone-disk';
+import { performSocket } from './phone-sockets';
 import { createPluto, type Pluto, type Resume } from './pluto';
 import { setPhoneClock, wallMs } from './phone-clock';
 import { measureInFont } from './phone-ruler';
@@ -358,6 +359,14 @@ function performRequest(effect: PhoneEffect) {
 			running.delete(id);
 			break;
 		}
+		case 'socket':
+		case 'socketSend':
+		case 'socketClose':
+			performSocket(effect, (id, happened, finished) => {
+				run('phone_complete', { kind: 'socket', request: id, happened, finished });
+				tick();
+			});
+			break;
 		case 'load':
 			fetchScreen(String(effect.name))
 				.then(tick)
