@@ -4,6 +4,7 @@ use crate::api::TFUNCTION;
 use crate::handle::Lua;
 use crate::host::Plugin;
 use crate::host::api::Outcome;
+use crate::host::permission_prompt::{self, Decision};
 use crate::host::platform_call::Call;
 use crate::plugins::capability::Capability;
 
@@ -34,17 +35,35 @@ fn whole_option(lua: &mut Lua, name: &str, fallback: i64) -> i64 {
     value
 }
 
-fn begin(lua: &mut Lua, name: &str, call: impl FnOnce(u64) -> Call<'static>) -> Outcome {
+fn begin(
+    lua: &mut Lua,
+    name: &str,
+    decision: Decision,
+    call: impl FnOnce(u64) -> Call<'static> + Send + 'static,
+) -> Outcome {
     let request = super::next_request();
     let reference = lua.reference_at(2);
     me(lua).captures.insert(request, reference);
+    let problem = if decision == Decision::Ask {
+        let held = permission_prompt::hold(me(lua), request, move |allowed| {
+            if !allowed {
+                complete(request, Err("denied"));
+            } else if !super::platform_flag(call(request)) {
+                complete(request, Err("unavailable"));
+            }
+        });
 
-    if !super::platform_flag(call(request)) {
+        (!held).then_some("too many requests wait for a permission")
+    } else {
+        (!super::platform_flag(call(request))).then_some("unavailable on this device")
+    };
+
+    if let Some(problem) = problem {
         if let Some(reference) = me(lua).captures.remove(&request) {
             lua.release(reference);
         }
 
-        return Err(format!("{name}: unavailable on this device"));
+        return Err(format!("{name}: {problem}"));
     }
 
     lua.push_integer(request as i64);
@@ -53,7 +72,7 @@ fn begin(lua: &mut Lua, name: &str, call: impl FnOnce(u64) -> Call<'static>) -> 
 }
 
 pub fn photo(lua: &mut Lua) -> Outcome {
-    lua.require_permission(Capability::Camera)?;
+    let decision = lua.require_declared(Capability::Camera)?;
     lua.check_type(1, crate::api::TTABLE)?;
     lua.check_type(2, TFUNCTION)?;
     lua.get_field(1, "facing");
@@ -70,15 +89,17 @@ pub fn photo(lua: &mut Lua) -> Outcome {
         return Err("astral.camera.capture: max_size is 64 to 4096 pixels".into());
     }
 
-    begin(lua, "astral.camera.capture", |request| Call::CapturePhoto {
-        request,
-        front,
-        max_side,
+    begin(lua, "astral.camera.capture", decision, move |request| {
+        Call::CapturePhoto {
+            request,
+            front,
+            max_side,
+        }
     })
 }
 
 pub fn record(lua: &mut Lua) -> Outcome {
-    lua.require_permission(Capability::Microphone)?;
+    let decision = lua.require_declared(Capability::Microphone)?;
     lua.check_type(1, crate::api::TTABLE)?;
     lua.check_type(2, TFUNCTION)?;
     let seconds = whole_option(lua, "seconds", DEFAULT_SECONDS);
@@ -87,7 +108,7 @@ pub fn record(lua: &mut Lua) -> Outcome {
         return Err("astral.microphone.record: seconds is 1 to 120".into());
     }
 
-    begin(lua, "astral.microphone.record", |request| {
+    begin(lua, "astral.microphone.record", decision, move |request| {
         Call::RecordAudio { request, seconds }
     })
 }
