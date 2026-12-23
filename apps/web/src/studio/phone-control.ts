@@ -8,6 +8,8 @@ import { eraseDisk } from './engine/phone-disk';
 import { SimulatedPhone, type PhoneEffect, type PhoneFile } from './engine/phone';
 import { belongsTo, sourceLine, type PhoneLine } from './device-log';
 import { cell } from './cell';
+import { type LineRequest, MemberLines } from './ai/member-lines';
+import type { CrowdChoice } from './world-seed';
 import { type Cover, NotificationCenter, type PostedNotification } from './notification-center';
 import { displaySize, type Display, type ScreenShape } from './phone-size';
 import { addGeneratedImage } from './sim/icons';
@@ -161,6 +163,8 @@ export class PhoneControl {
 	#replay = cell<JsonValue | null>(null);
 	#buzz = cell<Buzz | null>(null);
 	#chaos = cell<number | null>(null);
+	#crowd = cell<CrowdChoice | null>(null);
+	#lines?: MemberLines;
 	#viewingAs = cell<string[] | null>(null);
 	readonly notifications = new NotificationCenter();
 	#api: string | null = null;
@@ -693,6 +697,49 @@ export class PhoneControl {
 	}
 
 	/**
+	 * The simulated members who chat on their own, or null when nobody does.
+	 * @returns Their seed, pace and who writes their words.
+	 */
+	get crowd(): CrowdChoice | null {
+		return this.#crowd.get();
+	}
+
+	/**
+	 * Lets simulated members join, chat, reply and react, or stops them.
+	 * @param crowd How they behave, or null to stop them. A model must have been started with `startLines`.
+	 */
+	gather(crowd: CrowdChoice | null) {
+		if (!crowd?.model) {
+			this.#lines?.stop();
+			this.#lines = undefined;
+		}
+
+		this.#crowd.set(crowd);
+
+		if (this.phone.on) {
+			void this.sendCrowd();
+		}
+	}
+
+	/**
+	 * Starts the on-device model that writes the simulated members' messages.
+	 * @param progress Hears how much of the model has downloaded, from 0 to 1.
+	 */
+	async startLines(progress: (loaded: number) => void) {
+		this.#lines ??= await MemberLines.start(
+			(request, text) => void this.phone.tool('phone_line', { request, text }),
+			(problem) => this.note(`The on-device model could not write a message: ${problem}`),
+			progress,
+		);
+	}
+
+	private async sendCrowd() {
+		const crowd = this.#crowd.get();
+
+		await this.phone.tool('phone_crowd', crowd ?? { seed: null });
+	}
+
+	/**
 	 * The phone's latest vibration, which the studio shows as a shake.
 	 * @returns When it started, how strong it is from 0 to 1, and how long it lasts.
 	 */
@@ -1010,6 +1057,10 @@ export class PhoneControl {
 			await this.phone.happen({ kind: 'network', mode: this.#network });
 		}
 
+		if (this.#crowd.get()) {
+			await this.sendCrowd();
+		}
+
 		if (this.#font.family) {
 			await this.applyFont();
 		}
@@ -1178,6 +1229,9 @@ export class PhoneControl {
 				break;
 			case 'speak':
 				speechSynthesis.speak(new SpeechSynthesisUtterance(text('text')));
+				break;
+			case 'line':
+				this.#lines?.ask(effect as unknown as LineRequest);
 				break;
 			case 'log':
 				this.logged(text('line'));

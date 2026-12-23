@@ -10,7 +10,7 @@ use astral_mirror::{
     Message, NamedEmoji, Order, Person, Pickings, Profile, SERVER_ID, Search, Snapshot, View,
     clear_name, opening_channel, shelf_key, suggested_thread_name,
 };
-use astral_world::{Act as Doing, Response, Scene, World, ids, permissions};
+use astral_world::{Act as Doing, Crowd, Pace, Response, Scene, World, ids, permissions};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -253,6 +253,7 @@ pub struct Simulator {
     pub(crate) effects: Vec<Value>,
     waiting: Vec<Waiting>,
     journal: Journal,
+    crowd: Option<Crowd>,
 }
 
 fn accept_support_gate(root: &str, me: &str) {
@@ -626,6 +627,7 @@ impl Simulator {
             effects: Vec::new(),
             waiting: Vec::new(),
             journal: Journal::default(),
+            crowd: None,
         };
         simulator.server.connect();
         simulator.sync();
@@ -3480,6 +3482,10 @@ impl Simulator {
             }
 
             for event in events {
+                if let Some(crowd) = &mut self.crowd {
+                    crowd.heard(&self.server, &event);
+                }
+
                 self.arrive(event);
             }
         }
@@ -3536,6 +3542,61 @@ impl Simulator {
         self.voice_frames(command, user);
 
         Ok(done)
+    }
+
+    pub fn gather(&mut self, crowd: Option<(u64, Pace, bool)>) {
+        let previous = self.crowd.take();
+
+        self.crowd = match (crowd, previous) {
+            (Some((seed, pace, model)), Some(previous)) => {
+                Some(Crowd::new(seed, pace, model).following(previous))
+            }
+            (Some((seed, pace, model)), None) => Some(Crowd::new(seed, pace, model)),
+            (None, Some(mut previous)) => {
+                previous.rest();
+                Some(previous)
+            }
+            (None, None) => None,
+        };
+        self.stale = true;
+    }
+
+    pub fn say_line(&mut self, request: u64, line: Option<&str>) {
+        let now = self.server.now_ms;
+
+        if let Some(crowd) = &mut self.crowd {
+            crowd.line(now, request, line);
+        }
+    }
+
+    fn let_crowd_act(&mut self) {
+        for _ in 0..MAXIMUM_ROUNDS {
+            let Some(deed) = self
+                .crowd
+                .as_mut()
+                .and_then(|crowd| crowd.due(&self.server, &self.channel))
+            else {
+                break;
+            };
+
+            self.note(Some(Cause::Person {
+                name: deed.name.clone(),
+                deed: deed.kind.to_owned(),
+            }));
+            let outcome = self
+                .server
+                .act(&deed.user, &deed.guild, &deed.channel, deed.act.clone());
+
+            if let Some(crowd) = &mut self.crowd {
+                crowd.did(self.server.now_ms, &deed, &outcome);
+            }
+
+            self.sync();
+        }
+
+        if let Some(crowd) = &mut self.crowd {
+            self.effects.append(&mut crowd.asked());
+        }
     }
 
     pub fn gateway(&mut self, event: Value) {
@@ -3667,6 +3728,7 @@ impl Simulator {
         }
 
         self.sync();
+        self.let_crowd_act();
         let drawn = self.stale;
 
         if drawn {
@@ -3697,6 +3759,7 @@ impl Simulator {
             .map(|waiting| (waiting.due_ms - now_ms).max(0.0))
             .chain(self.journal.shot_due_in(now_ms))
             .chain(pumped.next_ms)
+            .chain(self.crowd_due_in())
             .chain(self.stale.then_some(0.0))
             .reduce(f64::min);
 
@@ -3705,6 +3768,15 @@ impl Simulator {
             effects: std::mem::take(&mut self.effects),
             next,
         }
+    }
+
+    fn crowd_due_in(&self) -> Option<f64> {
+        let now = self.server.now_ms;
+
+        self.crowd
+            .as_ref()
+            .and_then(|crowd| crowd.next_ms(now))
+            .map(|due| (due - now).max(0) as f64)
     }
 
     pub fn complete(&mut self, answer: &Value) {

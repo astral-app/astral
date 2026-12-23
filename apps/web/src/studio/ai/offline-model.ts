@@ -10,6 +10,10 @@ type DownloadMonitor = {
 
 export type OfflineSession = {
 	promptStreaming(input: string, options?: { signal?: AbortSignal }): ReadableStream<string>;
+	prompt(
+		input: string,
+		options?: { signal?: AbortSignal; responseConstraint?: object },
+	): Promise<string>;
 	destroy(): void;
 };
 
@@ -25,7 +29,8 @@ type LanguageModelApi = {
 const MAX_SOURCE_CHARACTERS = 6000;
 const MAX_PROBLEMS = 12;
 
-const SYSTEM_PROMPT = `You help people write astral addons in the astral addon studio. astral plugins are written in Pluto, a Lua 5.5 dialect, against the astral API. Answer briefly and concretely. Only use API functions from the reference you are given; if the reference does not cover something, say so instead of guessing. Show code in Lua fenced blocks.`;
+/** What makes the on-device model an assistant for astral addons. */
+export const ADDON_HELP = `You help people write astral addons in the astral addon studio. astral plugins are written in Pluto, a Lua 5.5 dialect, against the astral API. Answer briefly and concretely. Only use API functions from the reference you are given; if the reference does not cover something, say so instead of guessing. Show code in Lua fenced blocks.`;
 
 function api(): LanguageModelApi | undefined {
 	const found = (globalThis as { LanguageModel?: LanguageModelApi }).LanguageModel;
@@ -52,15 +57,19 @@ export async function offlineAvailability(): Promise<ModelAvailability> {
 }
 
 /**
- * Starts an on-device model session primed to help with astral addons, downloading the model when needed.
- * @param progress Hears how much of the model has downloaded, from 0 to 1.
- * @param signal Cancels the download or start.
+ * Starts an on-device model session, downloading the model when needed.
+ * @param options What the model is told first, who hears how much has downloaded from 0 to 1, and what cancels it.
  * @returns The session.
  */
-export async function startOfflineSession(
-	progress: (loaded: number) => void,
-	signal?: AbortSignal,
-): Promise<OfflineSession> {
+export async function startOfflineSession({
+	system,
+	progress,
+	signal,
+}: {
+	system: string;
+	progress: (loaded: number) => void;
+	signal?: AbortSignal;
+}): Promise<OfflineSession> {
 	const model = api();
 
 	if (!model) {
@@ -68,7 +77,7 @@ export async function startOfflineSession(
 	}
 
 	return model.create({
-		initialPrompts: [{ role: 'system', content: SYSTEM_PROMPT }],
+		initialPrompts: [{ role: 'system', content: system }],
 		signal,
 		monitor: (monitor) =>
 			monitor.addEventListener('downloadprogress', (event) => progress(event.loaded)),

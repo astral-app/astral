@@ -973,6 +973,10 @@ fn tool(name: &str, input: &str) -> Result<Value, String> {
         #[cfg(feature = "preview")]
         "phone_chaos" => phone::chaos(input),
         #[cfg(feature = "preview")]
+        "phone_crowd" => phone::crowd(input),
+        #[cfg(feature = "preview")]
+        "phone_line" => phone::line(input),
+        #[cfg(feature = "preview")]
         "drive_steps" => read::<Value>(input).map(|recording| Value::from(astral_core::app::drive::steps(&recording))),
         "api_entries" => Ok(Value::Array(
             astral_lsp::api_entries(input)

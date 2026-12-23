@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use astral_phone::{Frame, Input, Network, Setup, Simulator, Touch, write_scenario};
+use astral_phone::{Frame, Input, Network, Pace, Setup, Simulator, Touch, write_scenario};
 use serde_json::{Value, json};
 
 const WAIT: Duration = Duration::from_secs(5);
@@ -2653,5 +2653,49 @@ fn the_keyboard_lifts_the_composer_by_its_height() {
     assert_eq!(
         find_props(&run, "keyboard-slot", "height").as_f64(),
         Some(0.0)
+    );
+}
+
+#[test]
+fn simulated_members_reach_an_addon_like_real_ones() {
+    const SECOND_MS: f64 = 1000.0;
+    let source = r#"
+        astral.events.on("gateway", function(event)
+            print("saw " .. event.type)
+        end, { "GUILD_MEMBER_ADD", "TYPING_START", "MESSAGE_CREATE" })
+    "#;
+    let mut run = start(Some(source), "usual");
+    run.simulator.gather(Some((7, Pace::Busy, false)));
+    let begun = now_ms();
+    let mut waits = Vec::new();
+
+    for second in 1..=60 {
+        let tick = run.simulator.tick(begun + f64::from(second) * SECOND_MS);
+        waits.extend(tick.next);
+    }
+
+    let logs = ask(&mut run, "GET", "/logs", &json!({})).to_string();
+    let seen = |event: &str| logs.find(&format!("saw {event}"));
+
+    assert!(seen("GUILD_MEMBER_ADD").is_some(), "{logs}");
+    assert!(seen("TYPING_START") < seen("MESSAGE_CREATE"), "{logs}");
+    assert!(seen("TYPING_START").is_some(), "{logs}");
+    assert!(
+        waits.iter().all(|wait| *wait <= 10.0 * SECOND_MS),
+        "{waits:?}"
+    );
+
+    run.simulator.gather(None);
+    let quiet = ask(&mut run, "GET", "/logs", &json!({})).to_string();
+
+    for second in 61..=120 {
+        run.simulator.tick(begun + f64::from(second) * SECOND_MS);
+    }
+
+    let after = ask(&mut run, "GET", "/logs", &json!({})).to_string();
+    assert_eq!(
+        after.matches("saw ").count(),
+        quiet.matches("saw ").count(),
+        "{after}"
     );
 }

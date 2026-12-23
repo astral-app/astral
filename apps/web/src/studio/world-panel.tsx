@@ -1,5 +1,6 @@
 import { For, Show, createMemo, createSignal, onSettled } from 'solid-js';
 
+import { CrowdControls } from './crowd-controls';
 import type { PhoneControl } from './phone-control';
 
 import { Button } from '~/ui';
@@ -217,6 +218,7 @@ export function WorldPanel(props: { control: PhoneControl }) {
 					)}
 				</Show>
 			</div>
+			<CrowdControls control={props.control} />
 			<Show
 				when={person()}
 				fallback={<div class='console-empty'>There is nobody else on this Discord.</div>}
