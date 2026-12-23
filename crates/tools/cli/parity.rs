@@ -868,11 +868,81 @@ fn rounded(percent: f64) -> f64 {
     (percent * 100.0).floor() / 100.0
 }
 
-fn areas(
-    files: &[PathBuf],
-    accepted: &Accepted,
-    walks: &[(Platform, Problems)],
-) -> Result<Vec<(String, String, Score)>, String> {
+/// Walks the plugins on one phone in a process of its own, since a process runs one core at a time.
+struct Walking {
+    platform: Platform,
+    child: std::process::Child,
+    found: PathBuf,
+    _scratch: repo::Scratch,
+}
+
+impl Walking {
+    fn start(platform: Platform) -> Result<Walking, String> {
+        let scratch = repo::scratch()?;
+        let found = scratch.0.join("problems.json");
+        let child = std::env::current_exe()
+            .and_then(|astral| {
+                std::process::Command::new(astral)
+                    .args(["parity", "walk", platform.name()])
+                    .arg(&found)
+                    .spawn()
+            })
+            .map_err(|error| format!("starting the {} walk: {error}", platform.name()))?;
+
+        Ok(Walking {
+            platform,
+            child,
+            found,
+            _scratch: scratch,
+        })
+    }
+
+    fn finish(mut self) -> Result<(Platform, Problems), String> {
+        let name = self.platform.name();
+        let status = self
+            .child
+            .wait()
+            .map_err(|error| format!("the {name} walk: {error}"))?;
+
+        if !status.success() {
+            return Err(format!("the {name} walk failed: {status}"));
+        }
+
+        let found =
+            std::fs::read(&self.found).map_err(|error| format!("the {name} walk: {error}"))?;
+        let problems =
+            serde_json::from_slice(&found).map_err(|error| format!("the {name} walk: {error}"))?;
+
+        Ok((self.platform, problems))
+    }
+}
+
+fn walk_into(platform: &str, found: &str) -> Result<(), String> {
+    let platform = [Platform::Iphone, Platform::Android]
+        .into_iter()
+        .find(|known| known.name() == platform)
+        .ok_or_else(|| format!("{platform} is not iphone or android"))?;
+    let problems =
+        serde_json::to_vec(&walk_every_plugin(platform)?).map_err(|error| error.to_string())?;
+
+    std::fs::write(found, problems).map_err(|error| format!("{found}: {error}"))
+}
+
+fn walked_areas(walks: &[(Platform, Problems)]) -> Vec<(String, String, Score)> {
+    walks
+        .iter()
+        .map(|(platform, problems)| {
+            (
+                "plugins".into(),
+                platform.area("walked"),
+                walk_score(problems),
+            )
+        })
+        .filter(|(_, _, score): &(_, _, Score)| score.total > 0)
+        .collect()
+}
+
+fn areas(files: &[PathBuf], accepted: &Accepted) -> Result<Vec<(String, String, Score)>, String> {
     let controls: Controls = read_toml(CONTROLS)?;
     let mut areas = vec![
         (
@@ -886,14 +956,6 @@ fn areas(
             answered_controls(&controls)?,
         ),
     ];
-
-    for (platform, problems) in walks {
-        areas.push((
-            "plugins".into(),
-            platform.area("walked"),
-            walk_score(problems),
-        ));
-    }
 
     for file in files {
         for platform in recorded_on(file)? {
@@ -930,9 +992,15 @@ fn compare(files: &[PathBuf], update: bool, all: bool) -> Result<(), String> {
     let mut stored: Scores = read_toml(SCORES)?;
     let walks = [Platform::Iphone, Platform::Android]
         .into_iter()
-        .map(|platform| Ok((platform, walk_every_plugin(platform)?)))
+        .map(Walking::start)
         .collect::<Result<Vec<_>, String>>()?;
-    let areas = areas(files, &accepted, &walks)?;
+    let compared = areas(files, &accepted);
+    let walks = walks
+        .into_iter()
+        .map(Walking::finish)
+        .collect::<Result<Vec<_>, String>>()?;
+    let mut areas = compared?;
+    areas.extend(walked_areas(&walks));
     let mut dropped = Vec::new();
     let pending = pending(&areas);
 
@@ -987,6 +1055,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         Some((command, files)) if command == "record" => {
             record(Device::parse(&flags.get("device"))?, &scenarios(files)?)
         }
+        Some((command, [platform, found])) if command == "walk" => walk_into(platform, found),
         Some((command, [phoenix])) if command == "controls" => std::fs::read(phoenix)
             .map_err(|error| format!("{phoenix}: {error}"))
             .and_then(|data| write_controls(&data)),

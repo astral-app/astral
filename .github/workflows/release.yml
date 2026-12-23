@@ -6,6 +6,9 @@ on:
       version:
         type: string
         required: true
+      commit:
+        type: string
+        default: ""
     secrets:
       RUNNER_STATUS_TOKEN:
         required: false
@@ -23,6 +26,10 @@ on:
         description: Version to release, normally from astral release --next
         type: string
         required: true
+      commit:
+        description: The commit on main to release once its CI passes; main's newest when empty
+        type: string
+        default: ""
 
 permissions:
   actions: read
@@ -34,26 +41,20 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  runners:
-    uses: ./.github/workflows/runners.yml
-    secrets:
-      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
-    permissions:
-      actions: read
-
   label:
-    needs: runners
     name: Name the release
-    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
+    runs-on: ubuntu-latest
     permissions:
       contents: write
     outputs:
       version: ${{ steps.label.outputs.version }}
       order: ${{ steps.label.outputs.order }}
       previous: ${{ steps.label.outputs.previous }}
+      release: ${{ steps.draft.outputs.release }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: ${{ inputs.commit || github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -82,21 +83,71 @@ jobs:
             echo "previous=$previous"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Tag the commit while it is still main's newest
+      - name: Tag the commit and open its draft release
+        id: draft
         env:
+          COMMIT: ${{ inputs.commit || github.sha }}
           GH_TOKEN: ${{ github.token }}
-          TAG: v${{ steps.label.outputs.version }}
+          VERSION: ${{ steps.label.outputs.version }}
         run: |
           set -euo pipefail
-          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" --silent 2>/dev/null; then
-            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/${TAG}" --silent
+          tag="v${VERSION}"
+          repository="repos/${GITHUB_REPOSITORY}"
+          gh api --paginate "$repository/releases?per_page=100" --jq ".[] | select(.draft and .tag_name == \"$tag\") | .id" |
+            while read -r stale; do gh api -X DELETE "$repository/releases/$stale" --silent; done
+          if gh api "$repository/git/ref/tags/${tag}" --silent 2>/dev/null; then
+            gh api -X DELETE "$repository/git/refs/tags/${tag}" --silent
           fi
-          gh api "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/tags/${TAG}" -f sha="$GITHUB_SHA" --silent
+          gh api "$repository/git/refs" -f ref="refs/tags/${tag}" -f sha="$COMMIT" --silent
+          release="$(gh api "$repository/releases" -f tag_name="$tag" -f name="astral ${VERSION}" -F draft=true -F prerelease=true --jq .id)"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+
+  tested:
+    name: Wait for the commit's CI
+    needs: label
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      actions: read
+    steps:
+      - name: Publish only what CI passed
+        env:
+          COMMIT: ${{ inputs.commit || github.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          missing=0
+          while :; do
+            runs="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${COMMIT}&branch=main&per_page=20" --jq '[.workflow_runs[] | {status, conclusion}]' || echo unreachable)"
+            if [ "$runs" != unreachable ]; then
+              if jq -e 'any(.conclusion == "success")' <<< "$runs" > /dev/null; then
+                echo "CI passed on $COMMIT"
+                exit 0
+              fi
+              if jq -e 'length == 0' <<< "$runs" > /dev/null; then
+                missing=$((missing + 1))
+                if [ "$missing" -ge 10 ]; then
+                  echo "::error::CI never ran on $COMMIT"
+                  exit 1
+                fi
+              elif jq -e 'all(.status == "completed")' <<< "$runs" > /dev/null; then
+                echo "::error::CI did not pass on $COMMIT, so this beta is dropped"
+                exit 1
+              fi
+            fi
+            sleep 20
+          done
 
   build:
     needs: label
     uses: ./.github/workflows/artifacts.yml
+    permissions:
+      actions: read
+      contents: write
+      packages: read
     with:
+      commit: ${{ inputs.commit || github.sha }}
+      release: ${{ needs.label.outputs.release }}
       android_channel: alpha
       build_suffix: ${{ needs.label.outputs.order }}
       version: ${{ needs.label.outputs.version }}
@@ -108,8 +159,8 @@ jobs:
 
   publish:
     name: Publish the beta and feeds
-    needs: [label, build, author-tools-linux, runners]
-    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
+    needs: [label, tested, build, author-tools-linux]
+    runs-on: ubuntu-latest
     concurrency:
       group: pages
       cancel-in-progress: false
@@ -123,14 +174,23 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: ${{ inputs.commit || github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: ./.github/actions/download
-        with:
-          path: artifacts
+      - parallel:
+          - uses: ./.github/actions/download
+            with:
+              name: astral-cli-linux
+              path: artifacts/astral-cli-linux
 
-      - name: Use the Android job's astral CLI
+          - name: Fetch the files the build jobs uploaded
+            env:
+              GH_TOKEN: ${{ github.token }}
+              TAG: v${{ needs.label.outputs.version }}
+            run: gh release download "$TAG" --dir assets
+
+      - name: Use the iOS job's astral CLI
         run: |
           chmod +x artifacts/astral-cli-linux/astral
           echo "$GITHUB_WORKSPACE/artifacts/astral-cli-linux" >> "$GITHUB_PATH"
@@ -143,11 +203,11 @@ jobs:
           run="$(gh run list --workflow mac-tools.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
           if [ -z "$run" ] || ! gh run download "$run" --name author-tools-macos --dir artifacts/author-tools-macos; then
             echo "::warning::No finished macOS build; the previous release's tools ship again"
-            latest="$(gh release list --limit 1 --json tagName --jq '.[0].tagName')"
+            latest="$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName')"
             gh release download "$latest" --pattern 'astral-dev-aarch64-apple-darwin.tgz' --dir artifacts/author-tools-macos
           fi
 
-      - name: Create the release
+      - name: Describe the release
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -156,16 +216,9 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v${VERSION}"
-          mkdir -p assets sbom
+          mkdir -p sbom
           release="astral-${VERSION}"
-          cp "$(find artifacts/astral-deb -name '*_iphoneos-arm64.deb' | head -1)" "assets/${release}.deb"
-          cp "$(find artifacts/astral-deb -name '*_iphoneos-arm64e.deb' | head -1)" "assets/${release}-roothide.deb"
-          cp artifacts/astral-ipa/astral.ipa "assets/${release}.ipa"
-          cp artifacts/astral-ipa/astral-slim.ipa "assets/${release}-slim.ipa"
-          cp artifacts/astral-android/astral-module.apk assets/
-          cp artifacts/author-tools-linux/*.tgz artifacts/author-tools-macos/*.tgz assets/
-          (cd artifacts/astral-android/sideload && zip -q -X "$GITHUB_WORKSPACE/assets/astral.apks" ./*.apk)
-          (cd artifacts/astral-android/sideload-slim && zip -q -X "$GITHUB_WORKSPACE/assets/astral-slim.apks" ./*.apk)
+          cp artifacts/author-tools-macos/*.tgz assets/
           if [ -n "$PREVIOUS" ]; then
             changes="$(astral release-notes --since "$PREVIOUS")"
           else
@@ -174,13 +227,10 @@ jobs:
           notes="astral ${VERSION} beta. astral is below 1.0, so every release is a beta.
 
           ${changes}"
-          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || true)" = "true" ]; then
-            gh release delete "$TAG" --yes
-          fi
           astral sbom --version "$VERSION" --output "sbom/${release}.cdx.json"
           cp "sbom/${release}.cdx.json" assets/
-          gh release create "$TAG" --draft --prerelease --verify-tag --title "astral ${VERSION}" --notes "$notes"
-          gh release upload "$TAG" assets/*
+          gh release edit "$TAG" --draft --prerelease --verify-tag --title "astral ${VERSION}" --notes "$notes"
+          gh release upload "$TAG" --clobber assets/*.cdx.json artifacts/author-tools-macos/*.tgz
           ipa="assets/${release}.ipa"
           {
             echo "tag=$TAG"
@@ -226,8 +276,8 @@ jobs:
 
   catalog:
     name: Offer the release in the catalog
-    needs: [runners, label, publish]
-    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
+    needs: [label, publish]
+    runs-on: ubuntu-latest
     environment: release
     concurrency:
       group: catalog
@@ -280,17 +330,29 @@ jobs:
           done
           rm -f "$key"
 
+  runner-tools:
+    name: Choose runner for Build astral-dev for Linux
+    needs: label
+    uses: ./.github/workflows/runners.yml
+    permissions:
+      actions: read
+    with:
+      job-name: Build astral-dev for Linux
+      wait-seconds: 840
+    secrets:
+      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+
   author-tools-linux:
     name: Build astral-dev for Linux
-    needs: [label, runners]
-    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
+    needs: [label, runner-tools]
+    runs-on: ${{ fromJSON(needs.runner-tools.outputs.small) }}
     timeout-minutes: 60
     container:
       env:
         MBX_CACHE_DIR: /astral-cache/mbx
         MBX_SHIMS_DIR: /astral-cache/shims/release-author-tools-linux
-        MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(needs.runners.outputs.small), 'self-hosted') && '200GiB' || 'none' }}
-        MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(needs.runners.outputs.small), 'self-hosted') && '50GiB' || '5GiB' }}
+        MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(needs.runner-tools.outputs.small), 'self-hosted') && '200GiB' || 'none' }}
+        MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(needs.runner-tools.outputs.small), 'self-hosted') && '50GiB' || '5GiB' }}
         ASTRAL_NATIVE_CACHE: /astral-cache/native
         BUN_INSTALL_CACHE_DIR: /astral-cache/bun
         GRADLE_USER_HOME: /astral-cache/gradle
@@ -303,7 +365,7 @@ jobs:
         username: ${{ github.actor }}
         password: ${{ github.token }}
     permissions:
-      contents: read
+      contents: write
       packages: read
     defaults:
       run:
@@ -311,6 +373,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: ${{ inputs.commit || github.sha }}
           persist-credentials: false
 
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
@@ -332,15 +395,15 @@ jobs:
           mkdir -p dist
           tar -czf "dist/astral-dev-${TARGET}.tgz" -C "target/${TARGET}/author-tools" astral astral-dev
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/release-asset
         with:
-          name: author-tools-linux
-          path: dist/*.tgz
-          retention-days: 1
+          directory: dist
+          release: ${{ needs.label.outputs.release }}
+          token: ${{ github.token }}
 
   pages:
     name: Deploy the feeds
-    needs: [publish, runners]
+    needs: publish
     runs-on: ubuntu-latest
     concurrency:
       group: pages-deploy
@@ -357,8 +420,8 @@ jobs:
 
   prune:
     name: Keep only the newest betas
-    needs: [publish, runners]
-    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
+    needs: publish
+    runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
@@ -390,3 +453,24 @@ jobs:
                 echo "::warning::Could not delete tag $tag"
               fi
             done
+
+  discard:
+    name: Remove the draft of a dropped beta
+    needs: [label, tested, build, author-tools-linux, publish]
+    if: ${{ always() && needs.label.outputs.release != '' && needs.publish.result != 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Delete the draft and its tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ needs.label.outputs.release }}
+          TAG: v${{ needs.label.outputs.version }}
+        run: |
+          set -euo pipefail
+          repository="repos/${GITHUB_REPOSITORY}"
+          if [ "$(gh api "$repository/releases/$RELEASE" --jq .draft)" = "true" ]; then
+            gh api -X DELETE "$repository/releases/$RELEASE" --silent
+            gh api -X DELETE "$repository/git/refs/tags/$TAG" --silent
+          fi

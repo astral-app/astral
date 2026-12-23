@@ -11,7 +11,7 @@ use astral_tools_build::macho;
 use astral_tools_build::repo;
 
 pub const URL_SCHEME: &str = "astral";
-const USAGE: &str = "usage: astral build-ipa --ipa <decrypted Discord.ipa> [--deb <astral.deb>] [--output <astral.ipa>] [--build-suffix <n>] [--slim]";
+const USAGE: &str = "usage: astral build-ipa --ipa <decrypted Discord.ipa> [--deb <astral.deb>] [--output <astral.ipa>] [--build-suffix <n>] [--slim] [--slim-output <astral-slim.ipa>]";
 
 pub fn loads_astral(ipa_path: &Path) -> Result<bool, String> {
     let mut ipa = Ipa::open(ipa_path)?;
@@ -490,17 +490,20 @@ fn open_phoenix_access(ipa_path: &Path) -> Result<(), String> {
     )
 }
 
-pub fn build(
-    ipa: &Path,
-    deb: &Path,
-    destination: &Path,
-    build_suffix: &str,
-    slim: bool,
-) -> Result<(), String> {
-    if loads_astral(ipa)? {
-        return Err("the IPA already loads astral.dylib; use a clean Discord IPA".into());
-    }
+struct Source<'a> {
+    ipa: &'a Path,
+    deb: &'a Path,
+    extension: &'a Path,
+    build_suffix: &'a str,
+}
 
+fn assemble(source: &Source, destination: &Path, slim: bool) -> Result<(), String> {
+    let Source {
+        ipa,
+        deb,
+        extension,
+        build_suffix,
+    } = *source;
     let work = repo::scratch()?;
     let source_entries = archive::entries(ipa)?;
     let bundle = work.0.join("astral.bundle");
@@ -533,8 +536,7 @@ pub fn build(
         astral_tools_build::deb_reader::control_field(&package, "Version")?.unwrap_or_default();
     stamp_build(&built, build_suffix, &astral_version)
         .map_err(|error| format!("stamping the version failed: {error}"))?;
-    let extension = build_open_in_astral(&work.0, &host_app(ipa)?)?;
-    groups::add_open_in_astral(&built, &extension)?;
+    groups::add_open_in_astral(&built, extension)?;
     groups::add_extension_manifest(&built, &source_entries, &REQUIRED_EXTENSIONS)
         .map_err(|error| format!("recording required app extensions failed: {error}"))?;
     let remap = groups::build_group_remap(&work.0)?;
@@ -551,6 +553,40 @@ pub fn build(
     Ok(())
 }
 
+/// Builds one IPA for each destination, all at once, around a single build of the Safari extension.
+pub fn build(
+    ipa: &Path,
+    deb: &Path,
+    destinations: &[(PathBuf, bool)],
+    build_suffix: &str,
+) -> Result<(), String> {
+    if loads_astral(ipa)? {
+        return Err("the IPA already loads astral.dylib; use a clean Discord IPA".into());
+    }
+
+    let work = repo::scratch()?;
+    let extension = build_open_in_astral(&work.0, &host_app(ipa)?)?;
+    let source = Source {
+        ipa,
+        deb,
+        extension: &extension,
+        build_suffix,
+    };
+
+    std::thread::scope(|scope| {
+        let builds: Vec<_> = destinations
+            .iter()
+            .map(|(destination, slim)| scope.spawn(|| assemble(&source, destination, *slim)))
+            .collect();
+
+        builds.into_iter().try_for_each(|build| {
+            build
+                .join()
+                .unwrap_or_else(|_| Err("building the IPA panicked".into()))
+        })
+    })
+}
+
 pub fn run(arguments: &[String]) -> Result<(), String> {
     let flags = Flags::new("build-ipa")
         .string("ipa", "")
@@ -558,6 +594,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         .string("output", &repo::text(&repo::path(&["astral.ipa"])))
         .string("build-suffix", "")
         .boolean("slim")
+        .string("slim-output", "")
         .parse(arguments)?;
     let ipa = flags.get("ipa");
 
@@ -574,11 +611,17 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         deb => absolute(&deb)?,
     };
 
+    let mut destinations = vec![(absolute(&flags.get("output"))?, flags.flag("slim"))];
+    let slim_output = flags.get("slim-output");
+
+    if !slim_output.is_empty() {
+        destinations.push((absolute(&slim_output)?, true));
+    }
+
     build(
         &absolute(&ipa)?,
         &deb,
-        &absolute(&flags.get("output"))?,
+        &destinations,
         &flags.get("build-suffix"),
-        flags.flag("slim"),
     )
 }

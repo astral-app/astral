@@ -57,6 +57,8 @@ jobs:
           cache-key: mbx-vscode-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             mbx-vscode-
+          github-cache-mode: objects
+          incremental: "false"
 
       - uses: ./.github/actions/astral-cli
         with:

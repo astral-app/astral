@@ -15,7 +15,7 @@ permissions:
   packages: read
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event.pull_request.number || (github.event_name == 'push' && github.sha) || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -53,7 +53,7 @@ jobs:
           extension=true
           if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             changed=$(git diff --name-only "$BASE" HEAD)
-            if ! grep -qvE '^(packages/(addons|catalog|sdk)/|docs/|[^/]*\.md$)' <<<"$changed"; then
+            if ! grep -qvE '^(apps/(web|vscode|service)/|packages/(addons|catalog|sdk)/|docs/|[^/]*\.md$)' <<<"$changed"; then
               native=false
             fi
             if ! grep -qE '^(crates/|apps/(ios|android)/|vendor/|Cargo\.(toml|lock)$)' <<<"$changed"; then

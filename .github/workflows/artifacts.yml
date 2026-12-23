@@ -22,6 +22,12 @@ on:
       version:
         type: string
         default: ""
+      commit:
+        type: string
+        default: ""
+      release:
+        type: string
+        default: ""
     secrets:
       RUNNER_STATUS_TOKEN:
         required: false
@@ -51,25 +57,45 @@ env:
   RETENTION_DAYS: 14
 
 jobs:
-  runners:
+  runner-ios:
+    name: Choose runner for Build the iOS tweak and sideload IPA
     uses: ./.github/workflows/runners.yml
-    secrets:
-      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
     permissions:
       actions: read
+    with:
+      job-name: Build the iOS tweak and sideload IPA
+      wait-seconds: 780
+    secrets:
+      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+
+  runner-android:
+    name: Choose runner for Build the Android module and patched APKs
+    uses: ./.github/workflows/runners.yml
+    permissions:
+      actions: read
+    with:
+      job-name: Build the Android module and patched APKs
+      wait-seconds: 840
+    secrets:
+      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
 
   deb:
-    needs: runners
-    name: Build the iOS tweak
-    runs-on: ${{ fromJSON(needs.runners.outputs.large) }}
+    needs: runner-ios
+    name: Build the iOS tweak and sideload IPA
+    permissions:
+      actions: read
+      contents: write
+      packages: read
+    timeout-minutes: 75
+    runs-on: ${{ fromJSON(needs.runner-ios.outputs.large) }}
     env:
       RUSTFLAGS: -Zthreads=8
     container:
       env:
         MBX_CACHE_DIR: /astral-cache/mbx
         MBX_SHIMS_DIR: /astral-cache/shims/artifacts-deb
-        MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(needs.runners.outputs.small), 'self-hosted') && '200GiB' || 'none' }}
-        MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(needs.runners.outputs.small), 'self-hosted') && '50GiB' || '5GiB' }}
+        MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(needs.runner-ios.outputs.small), 'self-hosted') && '200GiB' || 'none' }}
+        MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(needs.runner-ios.outputs.small), 'self-hosted') && '50GiB' || '5GiB' }}
         ASTRAL_NATIVE_CACHE: /astral-cache/native
         BUN_INSTALL_CACHE_DIR: /astral-cache/bun
         GRADLE_USER_HOME: /astral-cache/gradle
@@ -87,6 +113,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: ${{ inputs.commit || github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -103,6 +130,7 @@ jobs:
 
       - uses: ./.github/actions/astral-cli
         with:
+          commit: ${{ inputs.commit || github.sha }}
           token: ${{ github.token }}
 
       - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112
@@ -115,17 +143,67 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: astral release --stamp "$VERSION"
 
-      - name: Build
-        env:
-          PACKAGE_SUFFIX: ${{ inputs.package_suffix }}
-        run: |
-          astral build-deb --suffix "${PACKAGE_SUFFIX}"
+      - name: Read the pinned Discord build
+        id: pin
+        run: echo "artifact=$(sed -n 's/^artifact = "\(.*\)"$/\1/p' packages/release/discord-ios.toml)" >> "$GITHUB_OUTPUT"
+
+      - parallel:
+          - name: Build
+            env:
+              PACKAGE_SUFFIX: ${{ inputs.package_suffix }}
+            run: astral build-deb --suffix "${PACKAGE_SUFFIX}"
+
+          - name: Download Discord for iOS
+            timeout-minutes: 42
+            uses: castdrian/dkrypt@90e77358afff7fc913376dd732d30b222f922e0d
+            with:
+              api-url: ${{ vars.DKRYPT_BASE_URL || 'https://ipa.dylib.dev' }}
+              api-key: ${{ secrets.DKRYPT_API_KEY }}
+              artifact-id: ${{ steps.pin.outputs.artifact }}
+              output: discord.ipa
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: astral-deb
           path: apps/ios/packages/*.deb
           retention-days: ${{ env.RETENTION_DAYS }}
+
+      - name: Inject astral
+        env:
+          BUILD_SUFFIX: ${{ inputs.build_suffix }}
+        run: |
+          set -euo pipefail
+          deb=$(find apps/ios/packages -name '*_iphoneos-arm64.deb' | head -1)
+          astral build-ipa --ipa discord.ipa --deb "$deb" --output astral.ipa --slim-output astral-slim.ipa --build-suffix "$BUILD_SUFFIX"
+
+      - if: inputs.release == ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: astral-ipa
+          path: |
+            astral.ipa
+            astral-slim.ipa
+          retention-days: ${{ env.RETENTION_DAYS }}
+
+      - name: Name the release files
+        if: inputs.release != ''
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir assets
+          release="astral-${VERSION}"
+          cp "$(find apps/ios/packages -name '*_iphoneos-arm64.deb' | head -1)" "assets/${release}.deb"
+          cp "$(find apps/ios/packages -name '*_iphoneos-arm64e.deb' | head -1)" "assets/${release}-roothide.deb"
+          mv astral.ipa "assets/${release}.ipa"
+          mv astral-slim.ipa "assets/${release}-slim.ipa"
+
+      - if: inputs.release != ''
+        uses: ./.github/actions/release-asset
+        with:
+          directory: assets
+          release: ${{ inputs.release }}
+          token: ${{ github.token }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -141,107 +219,20 @@ jobs:
           path: ${{ runner.temp }}/astral-cli/astral
           retention-days: 1
 
-  ipa:
-    name: Build the iOS sideload IPA
-    needs: [deb, runners]
-    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
-    container:
-      env:
-        MBX_CACHE_DIR: /astral-cache/mbx
-        MBX_SHIMS_DIR: /astral-cache/shims/artifacts-ipa
-        MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(needs.runners.outputs.small), 'self-hosted') && '200GiB' || 'none' }}
-        MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(needs.runners.outputs.small), 'self-hosted') && '50GiB' || '5GiB' }}
-        ASTRAL_NATIVE_CACHE: /astral-cache/native
-        BUN_INSTALL_CACHE_DIR: /astral-cache/bun
-        GRADLE_USER_HOME: /astral-cache/gradle
-      volumes:
-        - /home/adrian/.local/share/astral-runner/cache:/astral-cache
-        - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
-        - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
-      image: ghcr.io/astral-app/astral-ci@sha256:cd5afb79ec4f703e86ec023bb9a249dea5f5d13057014be28a83499e617d1473
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ github.token }}
-    defaults:
-      run:
-        shell: bash
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
-        with:
-          version: "1.31.0"
-          backend: ${{ runner.environment == 'self-hosted' && 'local' || 'github' }}
-
-      - uses: ./.github/actions/download
-        with:
-          name: astral-cli-linux
-          path: astral-cli
-
-      - name: Use the package job's astral CLI
-        run: |
-          chmod +x astral-cli/astral
-          echo "$GITHUB_WORKSPACE/astral-cli" >> "$GITHUB_PATH"
-
-      - uses: ./.github/actions/download
-        with:
-          name: astral-deb
-          path: deb
-
-      - name: Read the pinned Discord build
-        id: pin
-        run: echo "artifact=$(sed -n 's/^artifact = "\(.*\)"$/\1/p' packages/release/discord-ios.toml)" >> "$GITHUB_OUTPUT"
-
-      - name: Download Discord for iOS
-        timeout-minutes: 42
-        uses: castdrian/dkrypt@90e77358afff7fc913376dd732d30b222f922e0d
-        with:
-          api-url: ${{ vars.DKRYPT_BASE_URL || 'https://ipa.dylib.dev' }}
-          api-key: ${{ secrets.DKRYPT_API_KEY }}
-          artifact-id: ${{ steps.pin.outputs.artifact }}
-          output: discord.ipa
-
-      - name: Stamp the release version
-        if: inputs.version != ''
-        env:
-          VERSION: ${{ inputs.version }}
-        run: astral release --stamp "$VERSION"
-
-      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112
-        with:
-          tool: cargo-auditable
-
-      - name: Inject astral
-        env:
-          BUILD_SUFFIX: ${{ inputs.build_suffix }}
-        run: |
-          set -euo pipefail
-          deb=$(find deb -name '*_iphoneos-arm64.deb' | head -1)
-          astral build-ipa --ipa discord.ipa --deb "$deb" --output astral.ipa --build-suffix "$BUILD_SUFFIX"
-          astral build-ipa --ipa discord.ipa --deb "$deb" --output astral-slim.ipa --build-suffix "$BUILD_SUFFIX" --slim
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: astral-ipa
-          path: |
-            astral.ipa
-            astral-slim.ipa
-          retention-days: ${{ env.RETENTION_DAYS }}
-
   android:
-    needs: runners
+    needs: runner-android
     name: Build the Android module and patched APKs
-    runs-on: ${{ fromJSON(needs.runners.outputs.large) }}
+    permissions:
+      actions: read
+      contents: write
+      packages: read
+    runs-on: ${{ fromJSON(needs.runner-android.outputs.large) }}
     container:
       env:
         MBX_CACHE_DIR: /astral-cache/mbx
         MBX_SHIMS_DIR: /astral-cache/shims/artifacts-android
-        MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(needs.runners.outputs.small), 'self-hosted') && '200GiB' || 'none' }}
-        MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(needs.runners.outputs.small), 'self-hosted') && '50GiB' || '5GiB' }}
+        MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(needs.runner-android.outputs.small), 'self-hosted') && '200GiB' || 'none' }}
+        MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(needs.runner-android.outputs.small), 'self-hosted') && '50GiB' || '5GiB' }}
         ASTRAL_NATIVE_CACHE: /astral-cache/native
         BUN_INSTALL_CACHE_DIR: /astral-cache/bun
         GRADLE_USER_HOME: /astral-cache/gradle
@@ -265,6 +256,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: ${{ inputs.commit || github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -281,6 +273,7 @@ jobs:
 
       - uses: ./.github/actions/astral-cli
         with:
+          commit: ${{ inputs.commit || github.sha }}
           token: ${{ github.token }}
 
       - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112
@@ -316,25 +309,38 @@ jobs:
           astral android build --abi arm64-v8a --slim --output astral-android-slim "${splits[@]}"
           mv astral-android-slim/sideload astral-android/sideload-slim
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - if: inputs.release == ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: astral-android
           path: astral-android
           retention-days: ${{ env.RETENTION_DAYS }}
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - name: Name the release files
+        if: inputs.release != ''
+        run: |
+          set -euo pipefail
+          mkdir assets
+          mv astral-android/astral-module.apk assets/
+          (cd astral-android/sideload && zip -q -X "$GITHUB_WORKSPACE/assets/astral.apks" ./*.apk)
+          (cd astral-android/sideload-slim && zip -q -X "$GITHUB_WORKSPACE/assets/astral-slim.apks" ./*.apk)
+
+      - if: inputs.release != ''
+        uses: ./.github/actions/release-asset
         with:
-          name: astral-cli-linux
-          path: ${{ runner.temp }}/astral-cli/astral
-          retention-days: 1
+          directory: assets
+          release: ${{ inputs.release }}
+          token: ${{ github.token }}
 
   checksums:
     name: Record checksums and provenance
-    needs: [deb, ipa, android, runners]
-    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
+    needs: [deb, android]
+    if: inputs.release == ''
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: ${{ inputs.commit || github.sha }}
           persist-credentials: false
           sparse-checkout: .github/actions
 

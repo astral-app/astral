@@ -1,0 +1,51 @@
+name: Add files to the draft release
+description: Uploads files to a draft release with curl, replacing any a failed attempt left behind, so build jobs need neither gh nor a second trip through the workflow's artifacts.
+
+inputs:
+  release:
+    description: The numeric id of the draft release
+    required: true
+  directory:
+    description: Every file directly inside is uploaded under its own name
+    required: true
+  token:
+    description: A token that can write releases
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        DIRECTORY: ${{ inputs.directory }}
+        RELEASE: ${{ inputs.release }}
+        TOKEN: ${{ inputs.token }}
+      run: |
+        set -euo pipefail
+        releases="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases"
+        uploads="${releases/api.github.com/uploads.github.com}"
+        call() { curl --fail --silent --show-error --location --header "Authorization: Bearer $TOKEN" "$@"; }
+
+        upload() {
+          local name stale
+          name="$(basename "$1")"
+          stale="$(call "$releases/$RELEASE/assets?per_page=100" | jq -r --arg name "$name" '.[] | select(.name == $name) | .id')" || return 1
+          if [ -n "$stale" ]; then
+            call --request DELETE "$releases/assets/$stale" || return 1
+          fi
+          call --max-time 600 --request POST --header "Content-Type: application/octet-stream" --data-binary "@$1" --output /dev/null "$uploads/$RELEASE/assets?name=$name"
+        }
+
+        for file in "$DIRECTORY"/*; do
+          for attempt in 1 2 3; do
+            if upload "$file"; then
+              echo "Uploaded $(basename "$file")"
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Could not upload $(basename "$file")"
+              exit 1
+            fi
+            sleep 5
+          done
+        done
