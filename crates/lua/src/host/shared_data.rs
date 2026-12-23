@@ -45,7 +45,7 @@ fn tables_held(shared: &Shared, plugin: &str, replacing: &str) -> usize {
 
 pub fn share(lua: &mut Lua) -> Outcome {
     let name = check_name(lua, "astral.data.share")?;
-    lua.check_type(2, lua::TTABLE)?;
+    lua.check_type(2, lua::Type::Table)?;
     let plugin = owner(lua)?;
     let value = lua
         .to_json(2, 0)

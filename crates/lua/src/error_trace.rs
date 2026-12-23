@@ -1,4 +1,4 @@
-use astral_pluto_capi::{HeldTables, Str, Trace, TracedFrame, chunk_id};
+use astral_pluto_vm::{HeldTables, Str, Trace, TracedFrame, chunk_id};
 
 const MOST_LINES: usize = 64;
 const BYTES_PER_KIB: usize = 1024;

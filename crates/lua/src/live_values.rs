@@ -8,8 +8,9 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use astral_lint::syntax::concrete::{TokenKind, tokens};
 use serde_json::{Value, json};
 
-use crate::debugger::{DebugRecord, HIDDEN, chunk_of, stack_depth, value_preview};
-use crate::handle::Lua;
+use crate::api::FrameInfo;
+use crate::debugger::{HIDDEN, chunk_of, stack_depth, value_preview};
+use crate::handle::{CallFrame, Lua};
 
 const MOST_LOCALS: c_int = 200;
 const MOST_EARLIER: usize = 20;
@@ -144,11 +145,11 @@ pub(crate) fn loads(chunk: &str, source: &[u8]) {
     }
 }
 
-fn locals(lua: &mut Lua, record: &mut DebugRecord, names: &BTreeSet<String>) -> Shown {
+fn locals(lua: &mut Lua, frame: CallFrame, names: &BTreeSet<String>) -> Shown {
     let mut found: Shown = Vec::new();
 
     for slot in 1..=MOST_LOCALS {
-        let Some(name) = lua.get_local(record, slot) else {
+        let Some(name) = lua.get_local(frame, slot) else {
             break;
         };
 
@@ -161,7 +162,7 @@ fn locals(lua: &mut Lua, record: &mut DebugRecord, names: &BTreeSet<String>) -> 
         lua.pop(1);
     }
 
-    outer_locals(lua, record, names, &mut found);
+    outer_locals(lua, frame, names, &mut found);
 
     found
 }
@@ -175,13 +176,8 @@ fn preview(lua: &mut Lua, name: &str) -> String {
 }
 
 /// Adds the locals of the functions around this one, but not tables, which are mostly modules.
-fn outer_locals(
-    lua: &mut Lua,
-    record: &mut DebugRecord,
-    names: &BTreeSet<String>,
-    found: &mut Shown,
-) {
-    if !lua.frame_info(record, c"f") {
+fn outer_locals(lua: &mut Lua, frame: CallFrame, names: &BTreeSet<String>, found: &mut Shown) {
+    if !lua.push_frame_function(frame) {
         return;
     }
 
@@ -208,12 +204,8 @@ fn outer_locals(
 }
 
 /// Remembers the locals a watched plugin's line names, before it runs and after.
-pub fn on_line(lua: &mut Lua, record: &mut DebugRecord) {
-    if !lua.frame_info(record, c"S") {
-        return;
-    }
-
-    let Some(chunk) = chunk_of(record) else {
+pub fn on_line(lua: &mut Lua, frame: CallFrame, info: &FrameInfo) {
+    let Some(chunk) = chunk_of(&info.source) else {
         return;
     };
     let mut guard = watch();
@@ -221,8 +213,8 @@ pub fn on_line(lua: &mut Lua, record: &mut DebugRecord) {
         return;
     };
 
-    let line = usize::try_from(record.current_line()).unwrap_or_default();
-    let function = record.line_defined();
+    let line = usize::try_from(info.current_line).unwrap_or_default();
+    let function = info.line_defined;
     let depth = stack_depth(lua);
     let is_same =
         |frame: &Frame| frame.depth == depth && frame.function == function && frame.chunk == chunk;
@@ -251,8 +243,8 @@ pub fn on_line(lua: &mut Lua, record: &mut DebugRecord) {
 
     let after = before
         .and_then(|before| Some((before, named(before)?)))
-        .map(|(before, names)| (before, locals(lua, record, names)));
-    let now = named(line).map_or_else(Vec::new, |names| locals(lua, record, names));
+        .map(|(before, names)| (before, locals(lua, frame, names)));
+    let now = named(line).map_or_else(Vec::new, |names| locals(lua, frame, names));
     lua.set_top(top);
 
     if let Some((before, values)) = after {
@@ -277,8 +269,7 @@ pub fn on_line(lua: &mut Lua, record: &mut DebugRecord) {
 
     entry.runs += 1;
     code.note(line, now, revision);
-    let ends =
-        code.returns.contains(&line) || c_int::try_from(line) == Ok(record.last_line_defined());
+    let ends = code.returns.contains(&line) || c_int::try_from(line) == Ok(info.last_line_defined);
 
     if ends {
         watch.frames.retain(|frame| frame.depth < depth);

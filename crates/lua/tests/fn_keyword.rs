@@ -1,4 +1,6 @@
+use astral_lua::api::Mode;
 use astral_lua::fn_keyword::desugar;
+use astral_lua::handle::OwnedLua;
 
 fn desugared(source: &str) -> String {
     String::from_utf8(desugar(source.as_bytes()).into_owned()).unwrap()
@@ -33,22 +35,10 @@ fn bytecode_passes_through_untouched() {
 }
 
 fn load_error(source: &str) -> String {
-    use astral_lua::api as lua;
-    let state = unsafe { lua::luaL_newstate() };
-    let message = unsafe {
-        lua::luaL_loadbufferx(
-            state,
-            source.as_ptr().cast(),
-            source.len(),
-            c"=main.lua".as_ptr(),
-            c"t".as_ptr(),
-        );
-        std::ffi::CStr::from_ptr(lua::lua_tolstring(state, -1, std::ptr::null_mut()))
-            .to_string_lossy()
-            .into_owned()
-    };
-    unsafe { lua::lua_close(state) };
-    message
+    let mut lua = OwnedLua::new();
+    assert!(!lua.load(source.as_bytes(), "=main.lua", Mode::Text));
+
+    lua.text(-1).unwrap()
 }
 
 #[test]

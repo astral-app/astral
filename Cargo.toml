@@ -22,7 +22,6 @@ members = [
 	"crates/paint-web",
 	"crates/phone",
 	"crates/pluto",
-	"crates/pluto-capi",
 	"crates/pluto-vm",
 	"crates/search-rank",
 	"crates/text",

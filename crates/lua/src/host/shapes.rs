@@ -2,20 +2,20 @@ use core::ffi::c_int;
 
 use serde_json::{Value, json};
 
-use crate::api::{TBOOLEAN, TFUNCTION, TNIL, TNUMBER, TSTRING, TTABLE};
+use crate::api::Type;
 use crate::handle::Lua;
 
 const MOST_ENTRIES: usize = 40;
 const DEEPEST: u32 = 3;
 
-fn kind_name(kind: c_int) -> &'static str {
+fn kind_name(kind: Type) -> &'static str {
     match kind {
-        TNIL => "nil",
-        TBOOLEAN => "boolean",
-        TNUMBER => "number",
-        TSTRING => "string",
-        TTABLE => "table",
-        TFUNCTION => "function",
+        Type::Nil => "nil",
+        Type::Boolean => "boolean",
+        Type::Number => "number",
+        Type::String => "string",
+        Type::Table => "table",
+        Type::Function => "function",
         _ => "userdata",
     }
 }
@@ -23,10 +23,6 @@ fn kind_name(kind: c_int) -> &'static str {
 fn table_entries(lua: &mut Lua, index: c_int, depth: u32) -> (Vec<Value>, usize) {
     let mut entries = Vec::new();
     let mut more = 0;
-
-    if !lua.check_stack(4) {
-        return (entries, more);
-    }
 
     lua.push_nil();
 
@@ -50,7 +46,7 @@ pub fn shape(lua: &mut Lua, index: c_int, depth: u32) -> Value {
     let kind = lua.kind(index);
     let text = lua.display(index);
 
-    if kind != TTABLE || depth >= DEEPEST {
+    if kind != Type::Table || depth >= DEEPEST {
         return json!({ "type": kind_name(kind), "text": text });
     }
 

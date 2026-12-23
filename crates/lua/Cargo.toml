@@ -64,8 +64,8 @@ default-features = false
 [dependencies.astral-pluto]
 path = "../pluto"
 
-[dependencies.astral-pluto-capi]
-path = "../pluto-capi"
+[dependencies.astral-pluto-vm]
+path = "../pluto-vm"
 
 [dependencies.astral-addon-rules]
 path = "../addon-rules"
@@ -91,9 +91,6 @@ path = "../wire"
 
 [dev-dependencies]
 shuttle = "0.9"
-
-[dev-dependencies.astral-pluto-vm]
-path = "../pluto-vm"
 
 [[test]]
 name = "lua"

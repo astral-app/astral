@@ -1,12 +1,12 @@
-use core::ffi::{CStr, c_int};
+use core::ffi::c_int;
 
 use astral_lint::syntax::concrete::{Node, parse};
 
-use crate::api::{self as lua, LuaState};
+use crate::api::{self as lua, Outcome};
 use crate::handle::Lua;
 
 const MARK: &str = "__astral_origin";
-const MARK_GLOBAL: &CStr = c"__astral_origin";
+const MARK_GLOBAL: &str = "__astral_origin";
 const FOLLOW: &str = "keep_origin";
 const PLACES: &str = "astral.origins";
 const WEAK_KEYS: &str = "k";
@@ -75,8 +75,7 @@ pub fn mark(source: &str) -> String {
     splice(source, insertions(source))
 }
 
-unsafe extern "C" fn remember(state: *mut LuaState) -> c_int {
-    let mut lua = unsafe { Lua::from_raw(state) };
+fn remember(lua: &mut Lua) -> Outcome {
     lua.set_top(2);
     lua.get_field(lua::REGISTRYINDEX, PLACES);
     lua.push_value(2);
@@ -84,11 +83,10 @@ unsafe extern "C" fn remember(state: *mut LuaState) -> c_int {
     lua.raw_set(3);
     lua.set_top(2);
 
-    1
+    Ok(1)
 }
 
-unsafe extern "C" fn follow(state: *mut LuaState) -> c_int {
-    let mut lua = unsafe { Lua::from_raw(state) };
+fn follow(lua: &mut Lua) -> Outcome {
     lua.set_top(2);
 
     if lua.is_table(1) && lua.is_table(2) {
@@ -99,7 +97,7 @@ unsafe extern "C" fn follow(state: *mut LuaState) -> c_int {
         lua.raw_set(3);
     }
 
-    0
+    Ok(0)
 }
 
 /// Lets marked source run in this state, and the prelude carry a table's origin over to its copy.
@@ -112,7 +110,7 @@ pub fn install(lua: &mut Lua) {
     lua.set_field(lua::REGISTRYINDEX, PLACES);
     lua.push_function(remember);
     lua.set_global(MARK_GLOBAL);
-    lua.get_global(c"astral");
+    lua.get_global("astral");
 
     if lua.is_table(-1) {
         lua.get_field(-1, "ui");
@@ -136,7 +134,7 @@ pub fn offset_of(lua: &mut Lua, index: c_int) -> Option<usize> {
 
     lua.push_value(index);
 
-    if lua.get_field(lua::REGISTRYINDEX, PLACES) != lua::TTABLE {
+    if lua.get_field(lua::REGISTRYINDEX, PLACES) != lua::Type::Table {
         lua.pop(2);
         return None;
     }

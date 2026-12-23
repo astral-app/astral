@@ -64,7 +64,7 @@ fn compareversions(_: &mut Vm, arguments: Vec<Value>) -> Results {
 }
 
 fn newuserdata(vm: &mut Vm, _: Vec<Value>) -> Results {
-    let userdata = Userdata::new(0, 0);
+    let userdata = Userdata::holding(());
     *userdata.meta.borrow_mut() = Some(vm.new_table());
     Ok(vec![Value::Userdata(Rc::new(userdata))])
 }

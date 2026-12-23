@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 
-use crate::api::{NOREF, TNIL, TSTRING};
+use crate::api::{NOREF, Type};
 use crate::handle::Lua;
 
 use crate::host::hooks::{
@@ -90,7 +90,7 @@ fn has_entries(lua: &mut Lua) -> bool {
 
 fn is_single_node(lua: &mut Lua) -> bool {
     lua.get_field(-1, "type");
-    let typed = lua.kind(-1) != TNIL;
+    let typed = lua.kind(-1) != Type::Nil;
     lua.pop(1);
 
     typed || (lua.len(-1) == 0 && has_entries(lua))
@@ -2464,7 +2464,7 @@ fn action_shows(plugin: *mut Plugin, when: c_int) -> Option<Option<String>> {
         return None;
     }
 
-    let label = (lua.kind(-1) == TSTRING)
+    let label = (lua.kind(-1) == Type::String)
         .then(|| lua.text(-1))
         .flatten()
         .filter(|label| !label.is_empty());

@@ -136,7 +136,7 @@ fn field(lua: &mut Lua, name: &str, fallback: f64) -> f64 {
 }
 
 fn read_events(lua: &mut Lua) -> Result<Vec<HapticEvent>, String> {
-    lua.check_type(1, crate::api::TTABLE)?;
+    lua.check_type(1, crate::api::Type::Table)?;
     let count = usize::try_from(lua.len(1)).unwrap_or_default();
 
     if count == 0 || count > MAX_EVENTS {

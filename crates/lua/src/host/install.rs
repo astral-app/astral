@@ -1,9 +1,8 @@
-use core::ffi::{c_int, c_void};
 use std::sync::OnceLock;
 
-use crate::api::{self as lua, CFunction, LuaState};
-use crate::handle::Lua;
-use crate::host::api::{self as api, guarded};
+use crate::api::{self as lua, HostFunction, Mode};
+use crate::handle::{Lua, OwnedLua};
+use crate::host::api;
 use crate::host::client;
 use crate::host::graphemes;
 use crate::host::http;
@@ -14,261 +13,31 @@ use crate::host::ui;
 use crate::host::{self as host, Plugin};
 use crate::host::{keys, phoenix};
 pub use crate::support::base64::{decode_base64, encode_base64};
-use crate::support::bridge::bytes;
 
 const PRELUDE_SOURCE: &str = include_str!("../prelude.lua");
 
 static PRELUDE: OnceLock<Vec<u8>> = OnceLock::new();
 
-unsafe extern "C" fn collect_chunk(
-    _: *mut LuaState,
-    data: *const c_void,
-    size: usize,
-    into: *mut c_void,
-) -> c_int {
-    let into = unsafe { &mut *into.cast::<Vec<u8>>() };
-
-    if !data.is_null() && size > 0 {
-        into.extend_from_slice(bytes(data.cast(), size));
-    }
-
-    0
-}
-
 fn compile_prelude() -> Vec<u8> {
-    let state = unsafe { lua::luaL_newstate() };
+    let mut lua = OwnedLua::new();
 
-    if state.is_null() {
+    if !lua.load(PRELUDE_SOURCE.as_bytes(), "=astral", Mode::Text) {
         return Vec::new();
     }
 
-    let mut bytecode = Vec::new();
-
-    let loaded = unsafe {
-        lua::luaL_loadbufferx(
-            state,
-            PRELUDE_SOURCE.as_ptr().cast(),
-            PRELUDE_SOURCE.len(),
-            c"=astral".as_ptr(),
-            c"t".as_ptr(),
-        )
-    };
-
-    if loaded == lua::OK {
-        unsafe {
-            lua::lua_dump(
-                state,
-                collect_chunk,
-                (&mut bytecode as *mut Vec<u8>).cast(),
-                1,
-            )
-        };
-    }
-
-    unsafe { lua::lua_close(state) };
-
-    bytecode
+    lua.dump(true).unwrap_or_default()
 }
 
 pub fn prelude() -> &'static [u8] {
     PRELUDE.get_or_init(compile_prelude)
 }
 
-macro_rules! entries {
-    ($($name:ident => $body:path),* $(,)?) => {
-        $(
-            unsafe extern "C" fn $name(state: *mut LuaState) -> c_int {
-                unsafe { guarded(state, $body) }
-            }
-        )*
-    };
-}
-
-entries! {
-    base64_encode => api::base64_encode,
-    base64_decode => api::base64_decode,
-    crypto_sha256 => super::crypto::sha256_hash,
-    crypto_hmac_sha256 => super::crypto::hmac_sha256,
-    crypto_random_bytes => super::crypto::random_bytes,
-    crypto_uuid => super::crypto::uuid,
-    crypto_equal => super::crypto::equal,
-    text_graphemes => graphemes::graphemes,
-    text_length => graphemes::length,
-    text_truncate => graphemes::truncate,
-    client_app_icons => client::app_icons,
-    client_set_app_icon => client::set_app_icon,
-    client_set_cutout => client::set_cutout,
-    client_network_recording => client::network_recording,
-    client_set_network_recording => client::set_network_recording,
-    client_network_requests => client::network_requests,
-    client_clear_network => client::clear_network,
-    client_storage => client::storage,
-    phoenix_call => phoenix::call,
-    phoenix_methods => phoenix::methods,
-    protobuf_set_bool_path => api::protobuf_set_bool_path,
-    images_prefetch => images::prefetch,
-    images_pin => images::pin,
-    images_unpin => images::unpin,
-    images_cached => images::cached,
-    images_from_png => images::from_png,
-    keys_register => keys::register,
-    keys_unregister => keys::unregister,
-    log => ui::log,
-    platform_supports => ui::platform_supports,
-    mark_task => ui::mark_task,
-    enter_task => started::enter_task,
-    leave_task => started::leave_task,
-    lazy_field => ui::lazy_field,
-    closest => super::suggestions::closest,
-    lazy_all => ui::lazy_all,
-    register_lazy => ui::register_lazy,
-    translate => ui::translate,
-    translate_discord => ui::translate_discord,
-    shown_string => ui::shown_string,
-    shown_ending => ui::shown_ending,
-    i18n_number => ui::format_number,
-    i18n_date => ui::format_date,
-    ui_theme => super::theme::theme,
-    net_socket => super::sockets::open,
-    events_tap => super::taps::tap,
-    ai_available => super::ai::available,
-    intents_register => super::intents::register,
-    intents_unregister => super::intents::unregister,
-    motion_start => super::motion::start,
-    motion_stop => super::motion::stop,
-    camera_capture => super::capture::photo,
-    microphone_record => super::capture::record,
-    microphone_stop => super::capture::stop_recording,
-    ai_generate => super::ai::generate,
-    vision_text => super::ai::vision_text,
-    speech_available => super::ai::speech_available,
-    speech_transcribe => super::ai::speech_transcribe,
-    events_untap => super::taps::untap,
-    haptics_pattern => super::haptics::pattern,
-    voice_state => super::voice::state,
-    voice_members => super::voice::members,
-    voice_speaking => super::voice::speaking,
-    voice_media => super::voice::media_state,
-    worker_run => super::worker::run,
-    net_send => super::sockets::send,
-    net_close => super::sockets::close_socket,
-    settings_switch => ui::settings_switch,
-    settings_button => ui::settings_button,
-    ui_composer_button => ui::ui_composer_button,
-    ui_composer_in_pill => ui::ui_composer_in_pill,
-    ui_composer_dock_size => ui::ui_composer_dock_size,
-    ui_arrangement => ui::ui_arrangement,
-    ui_arrange => ui::ui_arrange,
-    settings_notice => ui::settings_notice,
-    settings_choice => ui::settings_choice,
-    settings_number => ui::settings_number,
-    settings_text => ui::settings_text,
-    settings_get => ui::settings_get,
-    settings_set => ui::settings_set,
-    time_after => ui::time_after,
-    time_every => ui::time_every,
-    time_cancel => ui::time_cancel,
-    time_idle => ui::idle,
-    decorate => ui::decorate,
-    relabel => ui::relabel,
-    motion => ui::motion,
-    animate => ui::animate,
-    drag => ui::drag,
-    show_alert => ui::show_alert,
-    confirm => ui::confirm,
-    open_sheet => ui::open_sheet,
-    update_sheet => ui::update_sheet,
-    close_sheet => ui::close_sheet,
-    show_toast => ui::show_toast,
-    update_toast => ui::update_toast,
-    close_toast => ui::close_toast,
-    press_node => ui::press_node,
-    web_inject => ui::web_inject,
-    last_press => ui::last_press,
-    view_node => ui::view_node,
-    last_message => ui::last_message,
-    media_under => ui::media_under,
-    image_rewrite => ui::register_image_rewrite,
-    text_transform => ui::register_text_transform,
-    composer => ui::register_composer_decorator,
-    message_background => ui::register_message_background,
-    node_patch => ui::register_node_patch,
-    listen_to_nodes => ui::listen_to_nodes,
-    stop_listening_to_nodes => ui::stop_listening_to_nodes,
-    hide_nodes => ui::hide_nodes,
-    show_nodes => ui::show_nodes,
-    node_insert => ui::register_node_insert,
-    region_add => super::regions::add,
-    region_update => super::regions::update,
-    region_remove => super::regions::remove,
-    profile_tab => ui::register_profile_tab,
-    web_auth => ui::web_auth,
-    cancel_web_auth => ui::cancel_web_auth,
-    app_background => ui::app_background,
-    style_text => ui::style_text,
-    style_sheets => ui::style_sheets,
-    message_action => ui::message_action,
-    menu_action => ui::menu_action,
-    pick_file => ui::pick_file,
-    cancel_file_pick => ui::cancel_file_pick,
-    release_picked_file => ui::release_picked_file,
-    subscribe => ui::subscribe_event,
-    bus_on => super::bus::subscribe,
-    bus_off => super::bus::unsubscribe,
-    bus_emit => super::bus::emit,
-    plugins_expose => super::plugin_apis::expose,
-    data_share => super::shared_data::share,
-    data_get => super::shared_data::get,
-    data_copy => super::shared_data::copy,
-    plugins_use => super::plugin_apis::use_api,
-    unsubscribe => ui::unsubscribe_event,
-    gateway_dispatch => ui::dispatch_gateway_event,
-    gateway_dispatch_many => ui::dispatch_gateway_events,
-    gateway_resend => ui::resend_gateway_presence,
-    gateway_send => ui::send_gateway_frame,
-    register_command => ui::register_command,
-    unregister_command => ui::unregister_command,
-    execute_command => ui::execute_command,
-    list_commands => ui::list_commands,
-    pick_date => ui::pick_date,
-    edit_media => ui::edit_media,
-    share_file => ui::share_file,
-    render_image => ui::render_image,
-    convert_image => ui::convert_image,
-    image_pixels => ui::image_pixels,
-    outgoing_transform => ui::register_outgoing_transform,
-    set_message_text => ui::set_message_text,
-    get_message_text => ui::get_message_text,
-    send_local => ui::send_local_message,
-    edit_local => ui::edit_local_message,
-    delete_local => ui::delete_local_message,
-    media_save => ui::register_media_save_handler,
-    picked_media => ui::picked_media,
-    picked_video_url => ui::picked_video_url,
-    offer_pick => ui::offer_pick,
-    network_request => ui::network_request,
-    network_cancel => ui::cancel_network_request,
-    network_stream => ui::network_stream,
-    intercept => http::register_intercept,
-    release_held => http::release_held,
-    respond_held => http::respond_held,
-    discord_request => ui::discord_request,
-    override_setting => ui::override_setting,
-    clear_setting => ui::clear_setting,
-    require => ui::require,
-    regex_new => regex::new,
-    regex_match => regex::match_text,
-    regex_search => regex::search,
-    regex_replace => regex::replace,
-    regex_substitute => regex::substitute_text,
-}
-
-fn function(lua: &mut Lua, plugin: *mut Plugin, name: &str, body: CFunction) {
+fn function(lua: &mut Lua, plugin: *mut Plugin, name: &str, body: HostFunction) {
     lua.push_host_function(plugin, body);
     lua.set_field(-2, name);
 }
 
-fn group(lua: &mut Lua, plugin: *mut Plugin, name: &str, entries: &[(&str, CFunction)]) {
+fn group(lua: &mut Lua, plugin: *mut Plugin, name: &str, entries: &[(&str, HostFunction)]) {
     lua.new_table();
 
     for (field, body) in entries {
@@ -326,54 +95,59 @@ fn push_languages(lua: &mut Lua, languages: &[String]) {
 /// never read.
 pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identity) {
     lua.new_table();
-    function(lua, plugin, "log", log);
-    function(lua, plugin, "platform_supports", platform_supports);
-    function(lua, plugin, "mark_task", mark_task);
-    function(lua, plugin, "enter_task", enter_task);
-    function(lua, plugin, "leave_task", leave_task);
-    function(lua, plugin, "lazy_field", lazy_field);
-    function(lua, plugin, "closest", closest);
-    function(lua, plugin, "shown_string", shown_string);
-    function(lua, plugin, "shown_ending", shown_ending);
-    function(lua, plugin, "lazy_all", lazy_all);
-    function(lua, plugin, "register_lazy", register_lazy);
+    function(lua, plugin, "log", ui::log);
+    function(lua, plugin, "platform_supports", ui::platform_supports);
+    function(lua, plugin, "mark_task", ui::mark_task);
+    function(lua, plugin, "enter_task", started::enter_task);
+    function(lua, plugin, "leave_task", started::leave_task);
+    function(lua, plugin, "lazy_field", ui::lazy_field);
+    function(lua, plugin, "closest", super::suggestions::closest);
+    function(lua, plugin, "shown_string", ui::shown_string);
+    function(lua, plugin, "shown_ending", ui::shown_ending);
+    function(lua, plugin, "lazy_all", ui::lazy_all);
+    function(lua, plugin, "register_lazy", ui::register_lazy);
     lua.push_str(&identity.identifier);
     lua.set_field(-2, "id");
     lua.push_str(&crate::host::older::api_version().to_string());
     lua.set_field(-2, "api");
-    group(lua, plugin, "haptics", &[("pattern", haptics_pattern)]);
+    group(
+        lua,
+        plugin,
+        "haptics",
+        &[("pattern", super::haptics::pattern)],
+    );
     group(
         lua,
         plugin,
         "voice",
         &[
-            ("state", voice_state),
-            ("members", voice_members),
-            ("speaking", voice_speaking),
-            ("media", voice_media),
+            ("state", super::voice::state),
+            ("members", super::voice::members),
+            ("speaking", super::voice::speaking),
+            ("media", super::voice::media_state),
         ],
     );
-    group(lua, plugin, "worker", &[("run", worker_run)]);
+    group(lua, plugin, "worker", &[("run", super::worker::run)]);
     group(
         lua,
         plugin,
         "settings",
         &[
-            ("switch", settings_switch),
-            ("button", settings_button),
-            ("notice", settings_notice),
-            ("choice", settings_choice),
-            ("number", settings_number),
-            ("text", settings_text),
-            ("get", settings_get),
-            ("set", settings_set),
+            ("switch", ui::settings_switch),
+            ("button", ui::settings_button),
+            ("notice", ui::settings_notice),
+            ("choice", ui::settings_choice),
+            ("number", ui::settings_number),
+            ("text", ui::settings_text),
+            ("get", ui::settings_get),
+            ("set", ui::settings_set),
         ],
     );
     lua.new_table();
-    function(lua, plugin, "t", translate);
-    function(lua, plugin, "discord", translate_discord);
-    function(lua, plugin, "number", i18n_number);
-    function(lua, plugin, "date", i18n_date);
+    function(lua, plugin, "t", ui::translate);
+    function(lua, plugin, "discord", ui::translate_discord);
+    function(lua, plugin, "number", ui::format_number);
+    function(lua, plugin, "date", ui::format_date);
     lua.push_str(&identity.locale);
     lua.set_field(-2, "locale");
     push_languages(lua, &identity.languages);
@@ -384,10 +158,10 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
         plugin,
         "audio",
         &[
-            ("speak", api::astral_lua_audio_speak),
-            ("play", api::astral_lua_audio_play),
-            ("stop", api::astral_lua_audio_stop),
-            ("stream", api::astral_lua_audio_stream),
+            ("speak", api::audio_speak),
+            ("play", api::audio_play),
+            ("stop", api::audio_stop),
+            ("stream", api::audio_stream),
         ],
     );
     group(
@@ -395,46 +169,49 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
         plugin,
         "time",
         &[
-            ("now_ms", api::astral_lua_time_now_ms),
-            ("after", time_after),
-            ("every", time_every),
-            ("cancel", time_cancel),
-            ("idle", time_idle),
-            ("iso", api::astral_lua_time_iso),
+            ("now_ms", api::time_now),
+            ("after", ui::time_after),
+            ("every", ui::time_every),
+            ("cancel", ui::time_cancel),
+            ("idle", ui::idle),
+            ("iso", api::time_iso),
         ],
     );
     group(
         lua,
         plugin,
         "base64",
-        &[("encode", base64_encode), ("decode", base64_decode)],
+        &[
+            ("encode", api::base64_encode),
+            ("decode", api::base64_decode),
+        ],
     );
     group(
         lua,
         plugin,
         "crypto",
         &[
-            ("sha256", crypto_sha256),
-            ("hmac_sha256", crypto_hmac_sha256),
-            ("random_bytes", crypto_random_bytes),
-            ("uuid", crypto_uuid),
-            ("equal", crypto_equal),
+            ("sha256", super::crypto::sha256_hash),
+            ("hmac_sha256", super::crypto::hmac_sha256),
+            ("random_bytes", super::crypto::random_bytes),
+            ("uuid", super::crypto::uuid),
+            ("equal", super::crypto::equal),
         ],
     );
     group(
         lua,
         plugin,
         "device",
-        &[("silent_mode", api::astral_lua_device_silent_mode)],
+        &[("silent_mode", api::device_silent_mode)],
     );
     group(
         lua,
         plugin,
         "text",
         &[
-            ("graphemes", text_graphemes),
-            ("length", text_length),
-            ("truncate", text_truncate),
+            ("graphemes", graphemes::graphemes),
+            ("length", graphemes::length),
+            ("truncate", graphemes::truncate),
         ],
     );
     group(
@@ -442,9 +219,9 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
         plugin,
         "secrets",
         &[
-            ("get", api::astral_lua_secrets_get),
-            ("set", api::astral_lua_secrets_set),
-            ("delete", api::astral_lua_secrets_delete),
+            ("get", api::secrets_get),
+            ("set", api::secrets_set),
+            ("delete", api::secrets_delete),
         ],
     );
     group(
@@ -452,95 +229,95 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
         plugin,
         "images",
         &[
-            ("prefetch", images_prefetch),
-            ("pin", images_pin),
-            ("unpin", images_unpin),
-            ("cached", images_cached),
-            ("from_png", images_from_png),
+            ("prefetch", images::prefetch),
+            ("pin", images::pin),
+            ("unpin", images::unpin),
+            ("cached", images::cached),
+            ("from_png", images::from_png),
         ],
     );
     group(
         lua,
         plugin,
         "protobuf",
-        &[("set_bool_path", protobuf_set_bool_path)],
+        &[("set_bool_path", api::protobuf_set_bool_path)],
     );
     group(
         lua,
         plugin,
         "ui",
         &[
-            ("decorate", decorate),
-            ("relabel", relabel),
-            ("motion", motion),
-            ("animate", animate),
-            ("drag", drag),
-            ("alert", show_alert),
-            ("confirm", confirm),
-            ("pick_date", pick_date),
-            ("sheet", open_sheet),
-            ("sheet_update", update_sheet),
-            ("sheet_close", close_sheet),
-            ("toast_show", show_toast),
-            ("toast_update", update_toast),
-            ("toast_close", close_toast),
-            ("tooltip", api::astral_lua_ui_tooltip),
-            ("copy", api::astral_lua_ui_copy),
-            ("copy_image", api::astral_lua_ui_copy_image),
-            ("paste", api::astral_lua_ui_paste),
-            ("open", api::astral_lua_ui_open),
-            ("open_channel", api::astral_lua_ui_open_channel),
-            ("open_settings", api::astral_lua_ui_open_settings),
-            ("scroll_to", api::astral_lua_ui_scroll_to),
-            ("focus_composer", api::astral_lua_ui_focus_composer),
-            ("dismiss", api::astral_lua_ui_dismiss),
-            ("picture_in_picture", api::astral_lua_ui_picture_in_picture),
-            ("press", press_node),
-            ("last_press", last_press),
-            ("node", view_node),
-            ("last_message", last_message),
-            ("media_under", media_under),
-            ("insert_text", api::astral_lua_ui_insert_text),
-            ("refresh", api::astral_lua_ui_refresh),
-            ("composer_text", api::astral_lua_ui_composer_text),
-            ("register_composer_button", ui_composer_button),
-            ("composer_in_pill", ui_composer_in_pill),
-            ("composer_dock_size", ui_composer_dock_size),
-            ("arrangement", ui_arrangement),
-            ("arrange", ui_arrange),
-            ("can_send_staged", api::astral_lua_ui_can_send_staged),
-            ("composer_replying", api::astral_lua_ui_composer_replying),
-            ("image_rewrite", image_rewrite),
-            ("text_transform", text_transform),
-            ("notify", api::astral_lua_ui_notify),
-            ("composer", composer),
-            ("message_background", message_background),
-            ("patch", node_patch),
-            ("on", listen_to_nodes),
-            ("off", stop_listening_to_nodes),
-            ("hide", hide_nodes),
-            ("show", show_nodes),
-            ("insert", node_insert),
-            ("region_mount", region_add),
-            ("region_update", region_update),
-            ("region_remove", region_remove),
-            ("profile_tab", profile_tab),
-            ("haptic", api::astral_lua_ui_haptic),
-            ("announce", api::astral_lua_ui_announce),
-            ("keep_awake", api::astral_lua_ui_keep_awake),
-            ("privacy_screen", api::astral_lua_ui_privacy_screen),
-            ("share", api::astral_lua_ui_share),
-            ("share_file", share_file),
-            ("text_width", api::astral_lua_ui_text_width),
-            ("screen", api::astral_lua_ui_screen),
-            ("web_auth", web_auth),
-            ("cancel_web_auth", cancel_web_auth),
-            ("app_background", app_background),
-            ("style_text", style_text),
-            ("style_sheets", style_sheets),
-            ("message_action", message_action),
-            ("menu_action", menu_action),
-            ("theme", ui_theme),
+            ("decorate", ui::decorate),
+            ("relabel", ui::relabel),
+            ("motion", ui::motion),
+            ("animate", ui::animate),
+            ("drag", ui::drag),
+            ("alert", ui::show_alert),
+            ("confirm", ui::confirm),
+            ("pick_date", ui::pick_date),
+            ("sheet", ui::open_sheet),
+            ("sheet_update", ui::update_sheet),
+            ("sheet_close", ui::close_sheet),
+            ("toast_show", ui::show_toast),
+            ("toast_update", ui::update_toast),
+            ("toast_close", ui::close_toast),
+            ("tooltip", api::ui_tooltip),
+            ("copy", api::ui_copy),
+            ("copy_image", api::ui_copy_image),
+            ("paste", api::ui_paste),
+            ("open", api::ui_open),
+            ("open_channel", api::ui_open_channel),
+            ("open_settings", api::ui_open_settings),
+            ("scroll_to", api::ui_scroll_to),
+            ("focus_composer", api::ui_focus_composer),
+            ("dismiss", api::ui_dismiss),
+            ("picture_in_picture", api::ui_picture_in_picture),
+            ("press", ui::press_node),
+            ("last_press", ui::last_press),
+            ("node", ui::view_node),
+            ("last_message", ui::last_message),
+            ("media_under", ui::media_under),
+            ("insert_text", api::ui_insert_text),
+            ("refresh", api::ui_refresh),
+            ("composer_text", api::ui_composer_text),
+            ("register_composer_button", ui::ui_composer_button),
+            ("composer_in_pill", ui::ui_composer_in_pill),
+            ("composer_dock_size", ui::ui_composer_dock_size),
+            ("arrangement", ui::ui_arrangement),
+            ("arrange", ui::ui_arrange),
+            ("can_send_staged", api::ui_can_send_staged),
+            ("composer_replying", api::ui_composer_replying),
+            ("image_rewrite", ui::register_image_rewrite),
+            ("text_transform", ui::register_text_transform),
+            ("notify", api::ui_notify),
+            ("composer", ui::register_composer_decorator),
+            ("message_background", ui::register_message_background),
+            ("patch", ui::register_node_patch),
+            ("on", ui::listen_to_nodes),
+            ("off", ui::stop_listening_to_nodes),
+            ("hide", ui::hide_nodes),
+            ("show", ui::show_nodes),
+            ("insert", ui::register_node_insert),
+            ("region_mount", super::regions::add),
+            ("region_update", super::regions::update),
+            ("region_remove", super::regions::remove),
+            ("profile_tab", ui::register_profile_tab),
+            ("haptic", api::ui_haptic),
+            ("announce", api::ui_announce),
+            ("keep_awake", api::ui_keep_awake),
+            ("privacy_screen", api::ui_privacy_screen),
+            ("share", api::ui_share),
+            ("share_file", ui::share_file),
+            ("text_width", api::ui_text_width),
+            ("screen", api::ui_screen),
+            ("web_auth", ui::web_auth),
+            ("cancel_web_auth", ui::cancel_web_auth),
+            ("app_background", ui::app_background),
+            ("style_text", ui::style_text),
+            ("style_sheets", ui::style_sheets),
+            ("message_action", ui::message_action),
+            ("menu_action", ui::menu_action),
+            ("theme", super::theme::theme),
         ],
     );
     group(
@@ -548,64 +325,70 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
         plugin,
         "files",
         &[
-            ("pick", pick_file),
-            ("cancel", cancel_file_pick),
-            ("release", release_picked_file),
-            ("write", api::astral_lua_files_write),
-            ("read", api::astral_lua_files_read),
-            ("remove", api::astral_lua_files_remove),
-            ("list", api::astral_lua_files_list),
-            ("info", api::astral_lua_files_info),
-            ("usage", api::astral_lua_files_usage),
+            ("pick", ui::pick_file),
+            ("cancel", ui::cancel_file_pick),
+            ("release", ui::release_picked_file),
+            ("write", api::files_write),
+            ("read", api::files_read),
+            ("remove", api::files_remove),
+            ("list", api::files_list),
+            ("info", api::files_info),
+            ("usage", api::files_usage),
         ],
     );
     group(
         lua,
         plugin,
         "db",
-        &[
-            ("query", api::astral_lua_db_query),
-            ("exec", api::astral_lua_db_exec),
-        ],
+        &[("query", api::db_query), ("exec", api::db_exec)],
     );
     group(
         lua,
         plugin,
         "events",
         &[
-            ("on", subscribe),
-            ("off", unsubscribe),
-            ("tap", events_tap),
-            ("untap", events_untap),
+            ("on", ui::subscribe_event),
+            ("off", ui::unsubscribe_event),
+            ("tap", super::taps::tap),
+            ("untap", super::taps::untap),
         ],
     );
     group(
         lua,
         plugin,
         "ai",
-        &[("available", ai_available), ("generate", ai_generate)],
+        &[
+            ("available", super::ai::available),
+            ("generate", super::ai::generate),
+        ],
     );
-    group(lua, plugin, "vision", &[("text", vision_text)]);
+    group(lua, plugin, "vision", &[("text", super::ai::vision_text)]);
     group(
         lua,
         plugin,
         "motion",
-        &[("start", motion_start), ("stop", motion_stop)],
+        &[
+            ("start", super::motion::start),
+            ("stop", super::motion::stop),
+        ],
     );
-    group(lua, plugin, "camera", &[("capture", camera_capture)]);
+    group(lua, plugin, "camera", &[("capture", super::capture::photo)]);
     group(
         lua,
         plugin,
         "microphone",
-        &[("record", microphone_record), ("stop", microphone_stop)],
+        &[
+            ("record", super::capture::record),
+            ("stop", super::capture::stop_recording),
+        ],
     );
     group(
         lua,
         plugin,
         "intents",
         &[
-            ("register", intents_register),
-            ("unregister", intents_unregister),
+            ("register", super::intents::register),
+            ("unregister", super::intents::unregister),
         ],
     );
     group(
@@ -613,30 +396,37 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
         plugin,
         "speech",
         &[
-            ("available", speech_available),
-            ("transcribe", speech_transcribe),
+            ("available", super::ai::speech_available),
+            ("transcribe", super::ai::speech_transcribe),
         ],
     );
     group(
         lua,
         plugin,
         "bus",
-        &[("on", bus_on), ("off", bus_off), ("emit", bus_emit)],
+        &[
+            ("on", super::bus::subscribe),
+            ("off", super::bus::unsubscribe),
+            ("emit", super::bus::emit),
+        ],
     );
     group(
         lua,
         plugin,
         "plugins",
-        &[("expose", plugins_expose), ("use", plugins_use)],
+        &[
+            ("expose", super::plugin_apis::expose),
+            ("use", super::plugin_apis::use_api),
+        ],
     );
     group(
         lua,
         plugin,
         "data",
         &[
-            ("share", data_share),
-            ("get", data_get),
-            ("copy", data_copy),
+            ("share", super::shared_data::share),
+            ("get", super::shared_data::get),
+            ("copy", super::shared_data::copy),
         ],
     );
     group(
@@ -644,10 +434,10 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
         plugin,
         "gateway",
         &[
-            ("dispatch", gateway_dispatch),
-            ("dispatch_many", gateway_dispatch_many),
-            ("resend_presence", gateway_resend),
-            ("send", gateway_send),
+            ("dispatch", ui::dispatch_gateway_event),
+            ("dispatch_many", ui::dispatch_gateway_events),
+            ("resend_presence", ui::resend_gateway_presence),
+            ("send", ui::send_gateway_frame),
         ],
     );
     group(
@@ -655,10 +445,10 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
         plugin,
         "commands",
         &[
-            ("register", register_command),
-            ("unregister", unregister_command),
-            ("execute", execute_command),
-            ("list", list_commands),
+            ("register", ui::register_command),
+            ("unregister", ui::unregister_command),
+            ("execute", ui::execute_command),
+            ("list", ui::list_commands),
         ],
     );
     group(
@@ -666,25 +456,22 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
         plugin,
         "image",
         &[
-            ("render", render_image),
-            ("measure", api::astral_lua_image_measure),
-            ("convert", convert_image),
-            ("pixels", image_pixels),
+            ("render", ui::render_image),
+            ("measure", api::image_measure),
+            ("convert", ui::convert_image),
+            ("pixels", ui::image_pixels),
         ],
     );
-    group(lua, plugin, "web", &[("inject", web_inject)]);
+    group(lua, plugin, "web", &[("inject", ui::web_inject)]);
     group(
         lua,
         plugin,
         "background",
         &[
-            ("keep_alive", api::astral_lua_background_keep_alive),
-            ("hold", api::astral_lua_background_hold),
-            ("release", api::astral_lua_background_release),
-            (
-                "push_registered",
-                api::astral_lua_background_push_registered,
-            ),
+            ("keep_alive", api::background_keep_alive),
+            ("hold", api::background_hold),
+            ("release", api::background_release),
+            ("push_registered", api::background_push_registered),
         ],
     );
     group(
@@ -692,9 +479,9 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
         plugin,
         "diagnostics",
         &[
-            ("environment", api::astral_lua_diagnostics_environment),
-            ("archive", api::astral_lua_diagnostics_archive),
-            ("pack", api::astral_lua_diagnostics_pack),
+            ("environment", api::diagnostics_environment),
+            ("archive", api::diagnostics_archive),
+            ("pack", api::diagnostics_pack),
         ],
     );
     group(
@@ -702,65 +489,60 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
         plugin,
         "client",
         &[
-            ("app_icons", client_app_icons),
-            ("set_app_icon", client_set_app_icon),
-            ("set_cutout", client_set_cutout),
-            ("network_recording", client_network_recording),
-            ("set_network_recording", client_set_network_recording),
-            ("network_requests", client_network_requests),
-            ("clear_network", client_clear_network),
-            ("storage", client_storage),
+            ("app_icons", client::app_icons),
+            ("set_app_icon", client::set_app_icon),
+            ("set_cutout", client::set_cutout),
+            ("network_recording", client::network_recording),
+            ("set_network_recording", client::set_network_recording),
+            ("network_requests", client::network_requests),
+            ("clear_network", client::clear_network),
+            ("storage", client::storage),
         ],
     );
     group(
         lua,
         plugin,
         "phoenix",
-        &[("call", phoenix_call), ("methods", phoenix_methods)],
+        &[("call", phoenix::call), ("methods", phoenix::methods)],
     );
     group(
         lua,
         plugin,
         "keys",
-        &[("register", keys_register), ("unregister", keys_unregister)],
+        &[
+            ("register", keys::register),
+            ("unregister", keys::unregister),
+        ],
     );
-    group(
-        lua,
-        plugin,
-        "code",
-        &[("highlight", api::astral_lua_code_highlight)],
-    );
+    group(lua, plugin, "code", &[("highlight", api::code_highlight)]);
     group(
         lua,
         plugin,
         "json",
         &[
-            ("decode", api::astral_lua_json_decode),
-            ("encode", api::astral_lua_json_encode),
-            ("array", api::astral_lua_json_array),
+            ("decode", api::decode_json),
+            ("encode", api::encode_json),
+            ("array", api::mark_json_array),
         ],
     );
     group(
         lua,
         plugin,
         "toml",
-        &[
-            ("decode", api::astral_lua_toml_decode),
-            ("encode", api::astral_lua_toml_encode),
-        ],
+        &[("decode", api::decode_toml), ("encode", api::encode_toml)],
     );
     group(
         lua,
         plugin,
         "messages",
         &[
-            ("transform", outgoing_transform),
-            ("search", api::astral_lua_messages_search),
-            ("set_text", set_message_text),
-            ("get_text", get_message_text),
-            ("send_local", send_local),
-            ("edit_local", edit_local),
-            ("delete_local", delete_local),
+            ("transform", ui::register_outgoing_transform),
+            ("search", api::messages_search),
+            ("set_text", ui::set_message_text),
+            ("get_text", ui::get_message_text),
+            ("send_local", ui::send_local_message),
+            ("edit_local", ui::edit_local_message),
+            ("delete_local", ui::delete_local_message),
         ],
     );
     group(
@@ -768,69 +550,69 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
         plugin,
         "media",
         &[
-            ("on_save", media_save),
-            ("picked", picked_media),
-            ("picked_url", picked_video_url),
-            ("offer_pick", offer_pick),
-            ("set_audio_rate", api::astral_lua_media_set_audio_rate),
-            ("edit", edit_media),
+            ("on_save", ui::register_media_save_handler),
+            ("picked", ui::picked_media),
+            ("picked_url", ui::picked_video_url),
+            ("offer_pick", ui::offer_pick),
+            ("set_audio_rate", api::media_set_audio_rate),
+            ("edit", ui::edit_media),
         ],
     );
     lua.new_table();
-    function(lua, plugin, "request", network_request);
-    function(lua, plugin, "stream", network_stream);
-    function(lua, plugin, "intercept", intercept);
-    function(lua, plugin, "release", release_held);
-    function(lua, plugin, "respond", respond_held);
+    function(lua, plugin, "request", ui::network_request);
+    function(lua, plugin, "stream", ui::network_stream);
+    function(lua, plugin, "intercept", http::register_intercept);
+    function(lua, plugin, "release", http::release_held);
+    function(lua, plugin, "respond", http::respond_held);
     lua.push_str(http::HOLD_REQUEST);
     lua.set_field(-2, "HOLD");
-    function(lua, plugin, "cancel", network_cancel);
-    function(lua, plugin, "socket", net_socket);
-    function(lua, plugin, "send", net_send);
-    function(lua, plugin, "close", net_close);
+    function(lua, plugin, "cancel", ui::cancel_network_request);
+    function(lua, plugin, "socket", super::sockets::open);
+    function(lua, plugin, "send", super::sockets::send);
+    function(lua, plugin, "close", super::sockets::close_socket);
     lua.set_field(-2, "net");
     lua.new_table();
-    function(lua, plugin, "get", api::astral_lua_storage_get);
-    function(lua, plugin, "set", api::astral_lua_storage_set);
-    function(lua, plugin, "remove", api::astral_lua_storage_remove);
-    function(lua, plugin, "keys", api::astral_lua_storage_keys);
+    function(lua, plugin, "get", api::storage_get);
+    function(lua, plugin, "set", api::storage_set);
+    function(lua, plugin, "remove", api::storage_remove);
+    function(lua, plugin, "keys", api::storage_keys);
     group(
         lua,
         plugin,
         "account",
         &[
-            ("get", api::astral_lua_account_storage_get),
-            ("set", api::astral_lua_account_storage_set),
-            ("remove", api::astral_lua_account_storage_remove),
-            ("keys", api::astral_lua_account_storage_keys),
+            ("get", api::account_storage_get),
+            ("set", api::account_storage_set),
+            ("remove", api::account_storage_remove),
+            ("keys", api::account_storage_keys),
         ],
     );
     lua.set_field(-2, "storage");
     lua.new_table();
 
     for (name, body) in [
-        ("guild", api::astral_lua_discord_guild as CFunction),
-        ("guilds", api::astral_lua_discord_guilds),
-        ("emoji", api::astral_lua_discord_emoji),
-        ("sticker", api::astral_lua_discord_sticker),
-        ("emoji_named", api::astral_lua_discord_emoji_named),
-        ("me", api::astral_lua_discord_me),
-        ("member", api::astral_lua_discord_member),
-        ("channel_guild", api::astral_lua_discord_channel_guild),
-        ("permissions", api::astral_lua_discord_permissions),
-        ("message", api::astral_lua_discord_message),
-        ("raw_message", api::astral_lua_discord_raw_message),
-        ("request", discord_request),
-        ("override_setting", override_setting),
-        ("clear_setting", clear_setting),
-        ("user", api::astral_lua_discord_user),
-        ("nickname", api::astral_lua_discord_nickname),
-        ("relationship", api::astral_lua_discord_relationship),
-        ("ignored", api::astral_lua_discord_ignored),
-        ("muted", api::astral_lua_discord_muted),
-        ("read_state", api::astral_lua_discord_read_state),
-        ("stored", api::astral_lua_discord_stored),
-        ("stored_scan", api::astral_lua_discord_stored_scan),
+        ("guild", api::discord_guild as HostFunction),
+        ("guilds", api::discord_guilds),
+        ("emoji", api::discord_emoji),
+        ("sticker", api::discord_sticker),
+        ("emoji_named", api::discord_emoji_named),
+        ("me", api::discord_me),
+        ("member", api::discord_member),
+        ("channel_guild", api::discord_channel_guild),
+        ("permissions", api::discord_permissions),
+        ("message", api::discord_message),
+        ("raw_message", api::discord_raw_message),
+        ("request", ui::discord_request),
+        ("override_setting", ui::override_setting),
+        ("clear_setting", ui::clear_setting),
+        ("user", api::discord_user),
+        ("nickname", api::discord_nickname),
+        ("relationship", api::discord_relationship),
+        ("ignored", api::discord_ignored),
+        ("muted", api::discord_muted),
+        ("read_state", api::discord_read_state),
+        ("stored", api::discord_stored),
+        ("stored_scan", api::discord_stored_scan),
     ] {
         function(lua, plugin, name, body);
     }
@@ -849,8 +631,8 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
     lua.push_str(crate::platform_constants::current());
     lua.set_field(-2, "platform");
     lua.get_field(-1, "log");
-    lua.set_global(c"print");
-    lua.set_global(c"astral");
+    lua.set_global("print");
+    lua.set_global("astral");
     install_regex(lua, plugin);
 }
 
@@ -858,11 +640,11 @@ fn install_regex(lua: &mut Lua, plugin: *mut Plugin) {
     lua.new_table();
 
     for (name, body) in [
-        ("new", regex_new as CFunction),
-        ("match", regex_match),
-        ("search", regex_search),
-        ("replace", regex_replace),
-        ("substitute", regex_substitute),
+        ("new", regex::new as HostFunction),
+        ("match", regex::match_text),
+        ("search", regex::search),
+        ("replace", regex::replace),
+        ("substitute", regex::substitute_text),
     ] {
         function(lua, plugin, name, body);
     }
@@ -871,14 +653,14 @@ fn install_regex(lua: &mut Lua, plugin: *mut Plugin) {
     lua.set_field(-2, "__index");
     lua.push_value(-1);
     lua.set_field(lua::REGISTRYINDEX, regex::REGISTRY_KEY);
-    lua.set_global(c"regex");
+    lua.set_global("regex");
 }
 
 pub(crate) fn install_require(lua: &mut Lua, plugin: *mut Plugin) {
     lua.new_table();
     lua.set_field(lua::REGISTRYINDEX, "astral.loaded");
-    lua.push_host_function(plugin, require);
-    lua.set_global(c"require");
+    lua.push_host_function(plugin, ui::require);
+    lua.set_global("require");
 
     let _ = host::no_reference();
 }

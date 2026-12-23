@@ -1,135 +1,241 @@
-//! A safe handle around a `*mut LuaState`.
-//!
-//! Every `unsafe` call into the Lua C API that host code needs lives here, so call sites read as
-//! plain Rust. The invariants the handle relies on:
-//!
-//! - A `Lua` is only built by [`Lua::from_raw`] from a state the caller owns for the handle's
-//!   lifetime: a host function's state while it runs, or a state the host created and has not
-//!   closed. The handle never outlives that call and is neither `Send` nor `Sync`.
-//! - Stack indices are not range checked by Lua. Callers pass indices that are valid or
-//!   acceptable (argument slots, `-1` after a push, pseudo indices); reading an absent argument
-//!   yields `TNONE`, which every accessor handles.
-//! - Methods that change the stack take `&mut self`, so a string slice borrowed from the stack
-//!   with [`Lua::bytes`] cannot outlive the pop that would free it.
-//! - Lua errors raised inside the C API (out of memory, metamethod errors) longjmp exactly as
-//!   they did when call sites made the raw calls; the handle adds no new unwinding paths.
-
-use core::ffi::{CStr, c_int};
-use core::marker::PhantomData;
+use core::ffi::c_int;
 use core::ptr::NonNull;
 
+use astral_pluto_vm::{Error, Kind, Str, Value as Held, Vm, float_to_int, marks, parse_number};
 use serde_json::Value;
 
-use crate::api::{self as lua, Integer, LuaState, Number};
+use crate::api::{Integer, NOREF, Number, REFNIL, REGISTRYINDEX, State, Type};
 use crate::host::Plugin;
 use crate::host::api as host_api;
 use crate::plugins::capability::Capability;
 
 // Each area adds the methods it needs in its own file, so parallel work does not collide.
 mod api;
+mod calls;
+mod frames;
 mod host_flow;
 mod host_mod;
 mod host_small;
+mod load;
 mod nodes;
-mod stack;
+mod objects;
+mod owned;
 mod ui;
 
+pub use frames::{CallFrame, Hook};
+pub use owned::OwnedLua;
+
 pub struct Lua {
-    state: NonNull<LuaState>,
-    _not_send: PhantomData<*mut LuaState>,
+    state: NonNull<State>,
+}
+
+fn count_of(length: c_int) -> usize {
+    usize::try_from(length).unwrap_or(0)
+}
+
+fn type_of(value: &Held) -> Type {
+    match value.kind() {
+        Kind::Nil => Type::Nil,
+        Kind::Bool(_) => Type::Boolean,
+        Kind::LightUserdata(_) => Type::LightUserdata,
+        Kind::Int(_) | Kind::Float(_) => Type::Number,
+        Kind::Str(_) => Type::String,
+        Kind::Table(_) => Type::Table,
+        Kind::Lua(_) | Kind::Native(_) => Type::Function,
+        Kind::Userdata(_) => Type::Userdata,
+        Kind::Thread(_) => Type::Thread,
+    }
+}
+
+fn integer_of(value: &Held) -> Option<Integer> {
+    match value.kind() {
+        Kind::Int(integer) => Some(integer),
+        Kind::Float(number) => float_to_int(number),
+        Kind::Str(text) => match parse_number(&text)?.kind() {
+            Kind::Int(integer) => Some(integer),
+            Kind::Float(number) => float_to_int(number),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn number_of(value: &Held) -> Option<Number> {
+    match value.kind() {
+        Kind::Int(integer) => Some(integer as Number),
+        Kind::Float(number) => Some(number),
+        Kind::Str(text) => match parse_number(&text)?.kind() {
+            Kind::Int(integer) => Some(integer as Number),
+            Kind::Float(number) => Some(number),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 impl Lua {
     /// # Safety
     ///
-    /// `state` must be a live Lua state that stays open, and is not used through another
+    /// `state` must be a live state that stays open, and is not used through another
     /// handle at the same time, for as long as the returned handle exists.
-    pub unsafe fn from_raw(state: *mut LuaState) -> Self {
+    pub unsafe fn from_raw(state: *mut State) -> Self {
         Self {
             state: NonNull::new(state).expect("Lua::from_raw: null state"),
-            _not_send: PhantomData,
         }
     }
 
-    /// The raw state, for calls the handle does not wrap yet.
-    pub fn as_ptr(&self) -> *mut LuaState {
+    pub(crate) fn as_ptr(&self) -> *mut State {
         self.state.as_ptr()
     }
 
+    pub(crate) fn address(&self) -> usize {
+        self.state.as_ptr() as usize
+    }
+
+    fn state(&self) -> &State {
+        unsafe { self.state.as_ref() }
+    }
+
+    fn state_mut(&mut self) -> &mut State {
+        unsafe { self.state.as_mut() }
+    }
+
+    fn vm(&mut self) -> &mut Vm {
+        self.parts().1
+    }
+
+    fn parts(&mut self) -> (&mut State, &mut Vm) {
+        unsafe {
+            let state = self.state.as_mut();
+            let vm = &mut *state.vm.as_ptr();
+
+            (state, vm)
+        }
+    }
+
+    fn at(&self, index: c_int) -> Option<&Held> {
+        self.state().at(index)
+    }
+
+    fn held(&self, index: c_int) -> Held {
+        self.at(index).cloned().unwrap_or_default()
+    }
+
+    fn push(&mut self, value: Held) {
+        self.state_mut().stack.push(value);
+    }
+
+    fn push_typed(&mut self, value: Held) -> Type {
+        let kind = type_of(&value);
+        self.push(value);
+
+        kind
+    }
+
+    fn settled(&mut self, outcome: Result<Held, Error>) -> Held {
+        outcome.unwrap_or_else(|error| {
+            self.state_mut().raise(&error);
+
+            Held::Nil
+        })
+    }
+
     pub fn top(&self) -> c_int {
-        unsafe { lua::lua_gettop(self.as_ptr()) }
+        self.state().top()
     }
 
     pub fn set_top(&mut self, index: c_int) {
-        unsafe { lua::lua_settop(self.as_ptr(), index) }
+        let state = self.state_mut();
+        let base = state.frame.base;
+        let length = if index >= 0 {
+            base + count_of(index)
+        } else {
+            (state.stack.len() + 1)
+                .saturating_sub(index.unsigned_abs() as usize)
+                .max(base)
+        };
+        state.stack.resize(length, Held::Nil);
     }
 
     pub fn pop(&mut self, count: c_int) {
-        unsafe { lua::pop(self.as_ptr(), count) }
+        self.set_top(-count - 1);
     }
 
     pub fn absolute(&self, index: c_int) -> c_int {
-        unsafe { lua::lua_absindex(self.as_ptr(), index) }
+        if index > 0 || index <= REGISTRYINDEX {
+            index
+        } else {
+            self.top() + index + 1
+        }
     }
 
-    pub fn check_stack(&mut self, slots: c_int) -> bool {
-        unsafe { lua::lua_checkstack(self.as_ptr(), slots) != 0 }
-    }
-
-    pub fn kind(&self, index: c_int) -> c_int {
-        unsafe { lua::lua_type(self.as_ptr(), index) }
+    pub fn kind(&self, index: c_int) -> Type {
+        self.at(index).map_or(Type::None, type_of)
     }
 
     pub fn is_table(&self, index: c_int) -> bool {
-        self.kind(index) == lua::TTABLE
+        self.kind(index) == Type::Table
     }
 
     pub fn is_function(&self, index: c_int) -> bool {
-        self.kind(index) == lua::TFUNCTION
+        self.kind(index) == Type::Function
     }
 
     pub fn is_none_or_nil(&self, index: c_int) -> bool {
-        self.kind(index) <= lua::TNIL
+        self.at(index).is_none_or(Held::is_nil)
     }
 
     /// True for strings and numbers, which Lua converts to strings.
     pub fn is_string(&self, index: c_int) -> bool {
-        unsafe { lua::lua_isstring(self.as_ptr(), index) != 0 }
+        matches!(self.kind(index), Type::String | Type::Number)
     }
 
     /// True for numbers and strings convertible to numbers.
     pub fn is_number(&self, index: c_int) -> bool {
-        unsafe { lua::lua_isnumber(self.as_ptr(), index) != 0 }
+        self.at(index).and_then(number_of).is_some()
     }
 
     pub fn is_integer(&self, index: c_int) -> bool {
-        unsafe { lua::lua_isinteger(self.as_ptr(), index) != 0 }
+        self.at(index)
+            .is_some_and(|value| matches!(value.kind(), Kind::Int(_)))
     }
 
     pub fn to_bool(&self, index: c_int) -> bool {
-        unsafe { lua::lua_toboolean(self.as_ptr(), index) != 0 }
+        self.at(index).is_some_and(Held::truthy)
     }
 
     pub fn to_integer(&self, index: c_int) -> Integer {
-        unsafe { lua::to_integer(self.as_ptr(), index) }
+        self.integer(index).unwrap_or(0)
     }
 
     /// The integer at `index`, or `None` when it is not convertible.
     pub fn integer(&self, index: c_int) -> Option<Integer> {
-        let mut converted = 0;
-        let value = unsafe { lua::lua_tointegerx(self.as_ptr(), index, &mut converted) };
-
-        (converted != 0).then_some(value)
+        self.at(index).and_then(integer_of)
     }
 
     pub fn to_number(&self, index: c_int) -> Number {
-        unsafe { lua::to_number(self.as_ptr(), index) }
+        self.at(index).and_then(number_of).unwrap_or(0.0)
     }
 
-    /// The string at `index`, borrowed from the stack. Numbers are converted in place, as
-    /// `lua_tolstring` does; do not call it on a key during `next` traversal.
     pub fn bytes(&self, index: c_int) -> Option<&[u8]> {
-        unsafe { lua::to_bytes(self.as_ptr(), index) }
+        let value = self.at(index)?;
+
+        if let Kind::Str(text) = value.kind() {
+            marks::add(Str::marks(&text));
+
+            return Some(unsafe { core::slice::from_raw_parts(Str::as_ptr(&text), text.len()) });
+        }
+
+        if type_of(value) != Type::Number {
+            return None;
+        }
+
+        let text = value.as_bytes()?;
+        let bytes = unsafe { core::slice::from_raw_parts(Str::as_ptr(&text), text.len()) };
+        let at = self.state().slot(index)?;
+        unsafe { (&mut (*self.state.as_ptr()).stack)[at] = Held::Str(text) };
+
+        Some(bytes)
     }
 
     /// The string at `index`, decoded lossily, or `None` when it is not a string or number.
@@ -140,128 +246,264 @@ impl Lua {
 
     /// Any value rendered the way Lua's `tostring` does, `__tostring` included.
     pub fn display(&mut self, index: c_int) -> String {
-        let mut length = 0;
-        let text = unsafe { lua::luaL_tolstring(self.as_ptr(), index, &mut length) };
-        let display = crate::support::bridge::text(text, length);
-        self.pop(1);
+        let value = self.held(index);
+        let text = match self.vm().tostring(&value) {
+            Ok(text) => text,
+            Err(error) => {
+                self.state_mut().raise(&error);
 
-        display
+                return String::new();
+            }
+        };
+
+        match text.kind() {
+            Kind::Str(text) => {
+                marks::add(Str::marks(&text));
+                String::from_utf8_lossy(&text).into_owned()
+            }
+            _ => "'__tostring' must return a string".to_owned(),
+        }
     }
 
     pub fn raw_len(&self, index: c_int) -> u64 {
-        unsafe { lua::lua_rawlen(self.as_ptr(), index) }
+        self.at(index).map_or(0, |value| match value.kind() {
+            Kind::Str(text) => text.len() as u64,
+            Kind::Table(table) => table.borrow().length().max(0) as u64,
+            Kind::Userdata(userdata) => userdata.size() as u64,
+            _ => 0,
+        })
     }
 
     pub fn len(&mut self, index: c_int) -> Integer {
-        unsafe { lua::luaL_len(self.as_ptr(), index) }
+        let value = self.held(index);
+        let outcome = self.vm().length(&value);
+        let length = self.settled(outcome);
+
+        match length.kind() {
+            Kind::Int(length) => length,
+            Kind::Float(length) => length as Integer,
+            Kind::Nil if self.state().frame.raised.is_some() => 0,
+            _ => {
+                self.state_mut()
+                    .raise_text("object length is not an integer");
+
+                0
+            }
+        }
     }
 
     pub fn raw_equal(&self, left: c_int, right: c_int) -> bool {
-        unsafe { lua::lua_rawequal(self.as_ptr(), left, right) != 0 }
+        match (self.at(left), self.at(right)) {
+            (Some(left), Some(right)) => left.raw_equals(right),
+            _ => false,
+        }
+    }
+
+    pub fn identity(&self, index: c_int) -> usize {
+        self.at(index).map_or(0, Held::identity)
     }
 
     pub fn push_nil(&mut self) {
-        unsafe { lua::lua_pushnil(self.as_ptr()) }
+        self.push(Held::Nil);
     }
 
     pub fn push_bool(&mut self, value: bool) {
-        unsafe { lua::lua_pushboolean(self.as_ptr(), c_int::from(value)) }
+        self.push(Held::Bool(value));
     }
 
     pub fn push_integer(&mut self, value: Integer) {
-        unsafe { lua::lua_pushinteger(self.as_ptr(), value) }
+        self.push(Held::Int(value));
     }
 
     pub fn push_number(&mut self, value: Number) {
-        unsafe { lua::lua_pushnumber(self.as_ptr(), value) }
+        self.push(Held::Float(value));
     }
 
     pub fn push_bytes(&mut self, bytes: &[u8]) {
-        unsafe { lua::push_bytes(self.as_ptr(), bytes) }
+        let (state, vm) = self.parts();
+        let text = state.text(vm, bytes);
+        state.stack.push(Held::Str(text));
     }
 
     pub fn push_str(&mut self, text: &str) {
-        unsafe { lua::push_str(self.as_ptr(), text) }
+        self.push_bytes(text.as_bytes());
     }
 
     pub fn push_value(&mut self, index: c_int) {
-        unsafe { lua::lua_pushvalue(self.as_ptr(), index) }
+        let value = self.held(index);
+        self.push(value);
     }
 
     pub fn new_table(&mut self) {
-        unsafe { lua::new_table(self.as_ptr()) }
+        self.create_table(0, 0);
     }
 
     pub fn create_table(&mut self, array: c_int, record: c_int) {
-        unsafe { lua::lua_createtable(self.as_ptr(), array, record) }
+        let table = self.vm().fresh_table(count_of(array), count_of(record));
+        self.push(Held::Table(table));
     }
 
     pub fn push_json(&mut self, value: &Value, depth: i32) {
-        unsafe { crate::json::push_json(self.as_ptr(), value, depth) }
+        crate::json::push_json(self, value, depth);
     }
 
     pub fn to_json(&mut self, index: c_int, depth: i32) -> Option<Value> {
-        unsafe { crate::json::to_json(self.as_ptr(), index, depth) }
+        crate::json::to_json(self, index, depth)
+    }
+
+    fn push_member(&mut self, object: &Held, key: &Held) -> Type {
+        let outcome = self.vm().index(object, key);
+        let value = self.settled(outcome);
+
+        self.push_typed(value)
+    }
+
+    fn store_member(&mut self, object: &Held, key: Held, value: Held) {
+        if let Err(error) = self.vm().set_index(object, key, value) {
+            self.state_mut().raise(&error);
+        }
+    }
+
+    fn name(&mut self, name: &str) -> Held {
+        let (state, vm) = self.parts();
+
+        state.name(vm, name)
+    }
+
+    fn globals(&mut self) -> Held {
+        Held::Table(self.vm().globals.clone())
     }
 
     /// Pushes `table[key]` and returns its type.
-    pub fn get_field(&mut self, index: c_int, key: &str) -> c_int {
-        unsafe { lua::get_field(self.as_ptr(), index, key) }
-    }
+    pub fn get_field(&mut self, index: c_int, key: &str) -> Type {
+        let object = self.held(index);
+        let key = self.name(key);
 
-    /// Pushes `table[key]` for a static key, without allocating, and returns its type.
-    pub fn get_field_c(&mut self, index: c_int, key: &CStr) -> c_int {
-        unsafe { lua::lua_getfield(self.as_ptr(), index, key.as_ptr()) }
+        self.push_member(&object, &key)
     }
 
     /// Pops a value and stores it as `table[key]`.
     pub fn set_field(&mut self, index: c_int, key: &str) {
-        unsafe { lua::set_field(self.as_ptr(), index, key) }
+        let object = self.held(index);
+        let value = self.state_mut().pop();
+        let key = self.name(key);
+        self.store_member(&object, key, value);
     }
 
-    pub fn get_global(&mut self, name: &CStr) -> c_int {
-        unsafe { lua::lua_getglobal(self.as_ptr(), name.as_ptr()) }
+    pub fn get_global(&mut self, name: &str) -> Type {
+        let globals = self.globals();
+        let name = self.name(name);
+
+        self.push_member(&globals, &name)
     }
 
-    pub fn set_global(&mut self, name: &CStr) {
-        unsafe { lua::lua_setglobal(self.as_ptr(), name.as_ptr()) }
+    pub fn set_global(&mut self, name: &str) {
+        let globals = self.globals();
+        let value = self.state_mut().pop();
+        let name = self.name(name);
+        self.store_member(&globals, name, value);
+    }
+
+    fn raw_member(&self, index: c_int, key: &Held) -> Held {
+        match self.at(index).map(Held::kind) {
+            Some(Kind::Table(table)) => table.borrow().get(key),
+            _ => Held::Nil,
+        }
+    }
+
+    fn raw_store(&mut self, index: c_int, key: impl FnOnce(&mut State) -> Held) {
+        let state = self.state_mut();
+        let table = state.table(index);
+        let value = state.pop();
+        let key = key(state);
+
+        if let Some(table) = table
+            && let Err(message) = table.borrow_mut().set(key, value)
+        {
+            state.raise_text(message);
+        }
     }
 
     /// Pushes `table[position]` without metamethods and returns its type.
-    pub fn raw_get_index(&mut self, index: c_int, position: Integer) -> c_int {
-        unsafe { lua::lua_rawgeti(self.as_ptr(), index, position) }
+    pub fn raw_get_index(&mut self, index: c_int, position: Integer) -> Type {
+        let value = self.raw_member(index, &Held::Int(position));
+
+        self.push_typed(value)
     }
 
     /// Pops a value and stores it as `table[position]` without metamethods.
     pub fn raw_set_index(&mut self, index: c_int, position: Integer) {
-        unsafe { lua::lua_rawseti(self.as_ptr(), index, position) }
+        self.raw_store(index, |_| Held::Int(position));
     }
 
-    pub fn raw_get(&mut self, index: c_int) -> c_int {
-        unsafe { lua::lua_rawget(self.as_ptr(), index) }
+    pub fn raw_get(&mut self, index: c_int) -> Type {
+        let value = self.raw_member(index, &self.held(-1));
+        self.pop(1);
+
+        self.push_typed(value)
     }
 
     pub fn raw_set(&mut self, index: c_int) {
-        unsafe { lua::lua_rawset(self.as_ptr(), index) }
+        self.raw_store(index, State::pop);
     }
 
-    /// One `lua_next` step over the table at `index`: pops a key, pushes the next key and value.
-    /// Start with [`Lua::push_nil`].
     pub fn next(&mut self, index: c_int) -> bool {
-        unsafe { lua::lua_next(self.as_ptr(), index) != 0 }
+        let state = self.state_mut();
+        let table = state.table(index);
+        let key = state.pop();
+        let Some(table) = table else {
+            return false;
+        };
+
+        match table.borrow().next(&key) {
+            Ok(Some((key, value))) => {
+                state.stack.extend([key, value]);
+
+                true
+            }
+            Ok(None) => false,
+            Err(message) => {
+                state.raise_text(message);
+
+                false
+            }
+        }
     }
 
     pub fn insert(&mut self, index: c_int) {
-        unsafe { lua::insert(self.as_ptr(), index) }
+        let state = self.state_mut();
+
+        if let Some(at) = state.slot(index) {
+            state.stack[at..].rotate_right(1);
+        }
     }
 
     pub fn remove(&mut self, index: c_int) {
-        unsafe { lua::remove(self.as_ptr(), index) }
+        let state = self.state_mut();
+
+        if let Some(at) = state.slot(index) {
+            state.stack.remove(at);
+        }
     }
 
     /// Pops the top value into the registry and returns its reference.
     pub fn reference(&mut self) -> c_int {
-        unsafe { lua::reference(self.as_ptr()) }
+        let state = self.state_mut();
+        let value = state.pop();
+
+        if value.is_nil() {
+            return REFNIL;
+        }
+
+        let Some(registry) = state.table(REGISTRYINDEX) else {
+            return NOREF;
+        };
+        let reference = state.take_reference();
+        let _ = registry
+            .borrow_mut()
+            .set(Held::Int(reference.into()), value);
+
+        reference
     }
 
     /// Stores a copy of the value at `index` in the registry.
@@ -272,67 +514,109 @@ impl Lua {
     }
 
     pub fn push_reference(&mut self, reference: c_int) {
-        unsafe { lua::push_reference(self.as_ptr(), reference) }
+        self.raw_get_index(REGISTRYINDEX, reference.into());
     }
 
     pub fn release(&mut self, reference: c_int) {
-        unsafe { lua::release(self.as_ptr(), reference) }
-    }
+        if reference < 0 {
+            return;
+        }
 
-    /// Calls the function below `arguments` values, catching errors; returns the Lua status.
-    pub fn pcall(&mut self, arguments: c_int, results: c_int) -> c_int {
-        unsafe { lua::pcall(self.as_ptr(), arguments, results) }
+        let state = self.state_mut();
+
+        if let Some(registry) = state.table(REGISTRYINDEX) {
+            let _ = registry
+                .borrow_mut()
+                .set(Held::Int(reference.into()), Held::Nil);
+        }
+
+        state.release_reference(reference);
     }
 
     /// The plugin that owns the running host function, if any.
     pub fn plugin(&self) -> Option<&Plugin> {
-        unsafe { crate::host::plugin_of(self.as_ptr()).as_ref() }
+        unsafe { crate::host::plugin_of(self).as_ref() }
     }
 
     pub fn plugin_mut(&mut self) -> Option<&mut Plugin> {
-        unsafe { crate::host::plugin_of(self.as_ptr()).as_mut() }
+        unsafe { crate::host::plugin_of(self).as_mut() }
     }
 
     pub fn has_permission(&self, capability: Capability) -> bool {
-        unsafe { host_api::has_permission(self.as_ptr(), capability) }
+        host_api::has_permission(self, capability)
     }
 
     pub fn require_permission(&self, capability: Capability) -> Result<(), String> {
-        unsafe { host_api::require_permission(self.as_ptr(), capability) }
+        host_api::require_permission(self, capability)
     }
 
     pub fn require_declared(
         &self,
         capability: Capability,
     ) -> Result<crate::host::permission_prompt::Decision, String> {
-        unsafe { host_api::require_declared(self.as_ptr(), capability) }
+        host_api::require_declared(self, capability)
     }
 
     pub fn require_internal(&self, call: &str) -> Result<(), String> {
-        unsafe { host_api::require_internal(self.as_ptr(), call) }
+        host_api::require_internal(self, call)
     }
 
-    pub fn check_type(&self, index: c_int, kind: c_int) -> Result<(), String> {
-        unsafe { host_api::check_type(self.as_ptr(), index, kind) }
+    pub fn check_type(&self, index: c_int, wanted: Type) -> Result<(), String> {
+        let actual = self.kind(index);
+
+        if actual == wanted {
+            Ok(())
+        } else {
+            Err(format!(
+                "bad argument #{index} ({} expected, got {})",
+                wanted.name(),
+                actual.name()
+            ))
+        }
     }
 
-    pub fn check_integer(&self, index: c_int) -> Result<i64, String> {
-        unsafe { host_api::check_integer(self.as_ptr(), index) }
+    pub fn check_integer(&self, index: c_int) -> Result<Integer, String> {
+        self.integer(index).ok_or_else(|| match self.kind(index) {
+            Type::Number => {
+                format!("bad argument #{index} (number has no integer representation)")
+            }
+            kind => format!(
+                "bad argument #{index} (number expected, got {})",
+                kind.name()
+            ),
+        })
     }
 
     pub fn check_bytes(&self, index: c_int) -> Result<&[u8], String> {
-        unsafe { host_api::check_bytes(self.as_ptr(), index) }
+        self.bytes(index).ok_or_else(|| {
+            format!(
+                "bad argument #{index} (string expected, got {})",
+                self.kind(index).name()
+            )
+        })
     }
 
     pub fn check_text(&self, index: c_int) -> Result<String, String> {
-        unsafe { host_api::check_text(self.as_ptr(), index) }
+        Ok(String::from_utf8_lossy(self.check_bytes(index)?).into_owned())
     }
 
     pub fn opt_text(&self, index: c_int, fallback: &str) -> Result<String, String> {
-        unsafe { host_api::opt_text(self.as_ptr(), index, fallback) }
+        if self.is_none_or_nil(index) {
+            Ok(fallback.to_owned())
+        } else {
+            self.check_text(index)
+        }
     }
 
-    pub fn table_flag(&mut self, index: c_int, field: &CStr) -> bool {
-        unsafe { host_api::table_flag(self.as_ptr(), index, field) }
+    pub fn table_flag(&mut self, index: c_int, field: &str) -> bool {
+        if !self.is_table(index) {
+            return false;
+        }
+
+        self.get_field(index, field);
+        let flag = self.to_bool(-1);
+        self.pop(1);
+
+        flag
     }
 }

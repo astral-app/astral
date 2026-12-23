@@ -35,7 +35,6 @@ workspace-members = [
 	"astral-guest",
 	"astral-phone",
 	"astral-pluto",
-	"astral-pluto-capi",
 	"astral-pluto-vm",
 	"astral-world",
 	"astral-yoga",

@@ -41,7 +41,7 @@ fn may_call(plugin: &Plugin, module: &str) -> bool {
 }
 
 fn caller(lua: &Lua) -> Result<&'static mut Plugin, String> {
-    let plugin = host::plugin_of(lua.as_ptr());
+    let plugin = host::plugin_of(lua);
 
     if plugin.is_null() {
         return Err("astral.phoenix is only available to plugins".into());

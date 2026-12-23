@@ -2,17 +2,16 @@ use core::ffi::c_int;
 
 use num_bigint::{BigInt, BigUint, Sign};
 
-use super::resource::{Resource, argument_bytes, argument_integer, host_functions, push_bytes};
-use crate::api::{self as lua, LuaState};
+use super::resource::Resource;
+use crate::api::{self as lua, Outcome};
 use crate::handle::Lua;
-use crate::host::api::Outcome;
 
 const MAX_BITS: u64 = 1 << 20;
 const TOO_LARGE: &str = "bigint is too large";
 const WITNESSES: [u32; 25] = [
     2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97,
 ];
-const BIGINT: Resource<BigInt> = Resource::new(c"astral:bigint", "bigint");
+const BIGINT: Resource<BigInt> = Resource::new("astral:bigint", "bigint");
 
 /// Reads decimal text, or `0x` and `0b` digits, with an optional leading minus.
 pub fn parse(text: &[u8]) -> Result<BigInt, String> {
@@ -126,11 +125,11 @@ pub fn is_probable_prime(number: &BigInt, rounds: usize) -> bool {
 }
 
 fn operand(lua: &Lua, index: c_int) -> Result<BigInt, String> {
-    if lua.kind(index) == lua::TNUMBER {
-        return Ok(BigInt::from(argument_integer(lua, index)?));
+    if lua.kind(index) == lua::Type::Number {
+        return Ok(BigInt::from(lua.check_integer(index)?));
     }
 
-    BIGINT.view(lua, index).cloned()
+    Ok(BIGINT.at(lua, index)?.borrow().clone())
 }
 
 fn pair(lua: &Lua) -> Result<(BigInt, BigInt), String> {
@@ -147,10 +146,10 @@ fn give(lua: &mut Lua, value: BigInt) -> Outcome {
 }
 
 fn new(lua: &mut Lua) -> Outcome {
-    let value = if lua.kind(1) == lua::TNUMBER {
+    let value = if lua.kind(1) == lua::Type::Number {
         operand(lua, 1)?
     } else {
-        parse(argument_bytes(lua, 1)?)?
+        parse(lua.check_bytes(1)?)?
     };
     give(lua, value)
 }
@@ -229,17 +228,17 @@ fn at_most(lua: &mut Lua) -> Outcome {
 
 fn text(lua: &mut Lua) -> Outcome {
     let text = operand(lua, 1)?.to_string();
-    push_bytes(lua, text.as_bytes())
+    super::give(lua, text.as_bytes())
 }
 
 fn hexadecimal(lua: &mut Lua) -> Outcome {
     let text = format!("{:X}", operand(lua, 1)?);
-    push_bytes(lua, text.as_bytes())
+    super::give(lua, text.as_bytes())
 }
 
 fn binary(lua: &mut Lua) -> Outcome {
     let text = format!("{:b}", operand(lua, 1)?);
-    push_bytes(lua, text.as_bytes())
+    super::give(lua, text.as_bytes())
 }
 
 fn bit_length(lua: &mut Lua) -> Outcome {
@@ -249,7 +248,7 @@ fn bit_length(lua: &mut Lua) -> Outcome {
 }
 
 fn probable_prime(lua: &mut Lua) -> Outcome {
-    let rounds = usize::try_from(argument_integer(lua, 2)?).unwrap_or(0);
+    let rounds = usize::try_from(lua.check_integer(2)?).unwrap_or(0);
     let prime = is_probable_prime(&operand(lua, 1)?, rounds);
     lua.push_bool(prime);
     Ok(1)
@@ -264,7 +263,7 @@ fn export(lua: &mut Lua) -> Outcome {
     let wanted = if lua.is_none_or_nil(2) {
         0
     } else {
-        usize::try_from(argument_integer(lua, 2)?).unwrap_or(0)
+        usize::try_from(lua.check_integer(2)?).unwrap_or(0)
     };
 
     if wanted as u64 > MAX_BITS {
@@ -273,75 +272,51 @@ fn export(lua: &mut Lua) -> Outcome {
 
     let mut padded = vec![0; wanted.saturating_sub(bytes.len())];
     padded.extend(bytes);
-    push_bytes(lua, &padded)
+    super::give(lua, &padded)
 }
 
 fn import(lua: &mut Lua) -> Outcome {
-    let value = BigInt::from_bytes_be(Sign::Plus, argument_bytes(lua, 1)?);
+    let value = BigInt::from_bytes_be(Sign::Plus, lua.check_bytes(1)?);
     give(lua, value)
 }
 
-host_functions! {
-    bigint_new => new;
-    bigint_add => add;
-    bigint_sub => subtract;
-    bigint_mul => multiply;
-    bigint_div => quotient_and_remainder;
-    bigint_quotient => quotient;
-    bigint_mod => remainder;
-    bigint_pow => raise_to;
-    bigint_unm => negate;
-    bigint_abs => absolute;
-    bigint_gcd => common_divisor;
-    bigint_eq => equal;
-    bigint_lt => less;
-    bigint_le => at_most;
-    bigint_tostring => text;
-    bigint_hex => hexadecimal;
-    bigint_binary => binary;
-    bigint_bitlength => bit_length;
-    bigint_isprobableprime => probable_prime;
-    bigint_export => export;
-    bigint_import => import;
-}
-
 /// Opens Pluto's `bigint` library for whole numbers of any size.
-pub unsafe extern "C" fn open_bigint(state: *mut LuaState) -> c_int {
+pub fn open_bigint(lua: &mut Lua) -> Outcome {
     BIGINT.open(
-        &mut unsafe { Lua::from_raw(state) },
+        lua,
         &[
-            (c"new", bigint_new),
-            (c"add", bigint_add),
-            (c"sub", bigint_sub),
-            (c"mul", bigint_mul),
-            (c"div", bigint_div),
-            (c"mod", bigint_mod),
-            (c"pow", bigint_pow),
-            (c"tostring", bigint_tostring),
-            (c"eq", bigint_eq),
-            (c"lt", bigint_lt),
-            (c"le", bigint_le),
-            (c"hex", bigint_hex),
-            (c"binary", bigint_binary),
-            (c"bitlength", bigint_bitlength),
-            (c"abs", bigint_abs),
-            (c"gcd", bigint_gcd),
-            (c"isprobableprime", bigint_isprobableprime),
-            (c"export", bigint_export),
-            (c"import", bigint_import),
+            ("new", new),
+            ("add", add),
+            ("sub", subtract),
+            ("mul", multiply),
+            ("div", quotient_and_remainder),
+            ("mod", remainder),
+            ("pow", raise_to),
+            ("tostring", text),
+            ("eq", equal),
+            ("lt", less),
+            ("le", at_most),
+            ("hex", hexadecimal),
+            ("binary", binary),
+            ("bitlength", bit_length),
+            ("abs", absolute),
+            ("gcd", common_divisor),
+            ("isprobableprime", probable_prime),
+            ("export", export),
+            ("import", import),
         ],
         &[
-            (c"__add", bigint_add),
-            (c"__sub", bigint_sub),
-            (c"__mul", bigint_mul),
-            (c"__div", bigint_quotient),
-            (c"__mod", bigint_mod),
-            (c"__pow", bigint_pow),
-            (c"__tostring", bigint_tostring),
-            (c"__eq", bigint_eq),
-            (c"__lt", bigint_lt),
-            (c"__le", bigint_le),
-            (c"__unm", bigint_unm),
+            ("__add", add),
+            ("__sub", subtract),
+            ("__mul", multiply),
+            ("__div", quotient),
+            ("__mod", remainder),
+            ("__pow", raise_to),
+            ("__tostring", text),
+            ("__eq", equal),
+            ("__lt", less),
+            ("__le", at_most),
+            ("__unm", negate),
         ],
     )
 }

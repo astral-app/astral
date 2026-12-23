@@ -91,7 +91,7 @@ fn deliver(request: u64, event: &Value, finished: bool) -> bool {
 pub fn open(lua: &mut Lua) -> Outcome {
     let decision = lua.require_declared(Capability::Network)?;
     let url = lua.check_text(1)?;
-    lua.check_type(2, lua::TFUNCTION)?;
+    lua.check_type(2, lua::Type::Function)?;
     let target = target(&url).map_err(|error| format!("astral.net.socket: {error}"))?;
     super::require_network_host(lua, &url, "astral.net.socket")?;
     super::private_text::check(lua, &url, "astral.net.socket")?;

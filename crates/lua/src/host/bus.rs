@@ -36,7 +36,7 @@ fn check_topic(lua: &Lua, name: &str) -> Result<String, String> {
 
 pub fn subscribe(lua: &mut Lua) -> Outcome {
     let topic = check_topic(lua, "on")?;
-    lua.check_type(2, lua::TFUNCTION)?;
+    lua.check_type(2, lua::Type::Function)?;
 
     if me(lua)?.bus_subscriptions.len() >= MAX_SUBSCRIPTIONS {
         return Err(format!(
@@ -121,7 +121,9 @@ pub fn deliver(topic: &str, payload: &Value, sender: &str) {
                 break;
             }
 
-            let mut lua = unsafe { Lua::from_raw(host::push_callback(plugin, reference, false)) };
+            let Some(mut lua) = (unsafe { host::push_callback(plugin, reference, false) }) else {
+                break;
+            };
 
             if !lua.push_json_protected(payload, 0) {
                 lua.pop(1);
