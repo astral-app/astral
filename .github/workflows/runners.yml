@@ -69,7 +69,12 @@ jobs:
           if [ "$FORCE_HOSTED" != "true" ] && [ "$TRUSTED" = "true" ] && [ -n "$GH_TOKEN" ]; then
             deadline=$((SECONDS + WAIT_SECONDS))
             absences=0
-            while :; do
+            reserved=$(api --paginate "repos/$GITHUB_REPOSITORY/actions/runners?per_page=100" --jq '.runners[] | select(.status == "online") | .labels[].name' | grep -cxF "$desired_lease") || reserved=0
+            if [ "$reserved" -gt 0 ]; then
+              runner=$(jq -cn --arg lease "$desired_lease" '["self-hosted","Linux","X64","astral-ci",$lease]')
+              echo "This run already holds the homelab"
+            fi
+            while [ "$reserved" -eq 0 ]; do
               online=$(api --paginate "repos/$GITHUB_REPOSITORY/actions/runners?per_page=100" --jq '.runners[] | select(.status == "online") | select(([.labels[].name] | index("astral-ci")) != null) | select(([.labels[].name] | index("X64")) != null) | select(([.labels[].name] | index("Linux")) != null) | "\(.id) \(.busy)"') || online=''
               ids=$(awk '$2 == "false" { print $1 }' <<< "$online")
               for id in $ids; do
