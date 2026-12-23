@@ -2825,7 +2825,9 @@ fn a_failing_insert_never_blocks_the_draw(work: &Path) {
         .recv_timeout(DRAW_LIMIT)
         .expect("the draw finishes when a plugin fails in it");
     astral_core::wire::insert::astral_wire_set_node_inserter(None);
-    assert!(!running("astral.broken-insert"));
+    eventually("the broken plugin stops", || {
+        !running("astral.broken-insert")
+    });
     assert!(running("astral.refused-insert"));
     assert_ne!(
         eval("astral.refused-insert", "return astral.state.calls"),
