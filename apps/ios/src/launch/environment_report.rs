@@ -296,6 +296,16 @@ pub fn in_live_container() -> bool {
     AnyClass::get(c"LCSharedUtils").is_some() || AnyClass::get(c"LCAppInfo").is_some()
 }
 
+fn discord_build(bundle: &NSBundle) -> Value {
+    ["AstralDiscordBuild", "CFBundleVersion"]
+        .into_iter()
+        .find_map(|key| info(bundle, key))
+        .filter(|build| is_kind(build, class!(NSString)))
+        .map_or(Value::Null, |build| {
+            Value::String(unsafe { Retained::cast_unchecked::<NSString>(build) }.to_string())
+        })
+}
+
 pub fn environment_facts() -> Map<String, Value> {
     let bundle = NSBundle::mainBundle();
     let receipt: Option<Retained<NSURL>> = unsafe { msg_send![&*bundle, appStoreReceiptURL] };
@@ -312,6 +322,7 @@ pub fn environment_facts() -> Map<String, Value> {
 
     let facts = json!({
         "bundlePath": bundle.bundlePath().to_string(),
+        "discordBuild": discord_build(&bundle),
         "executablePath": text(bundle.executablePath()),
         "documentsPath": documents_path(),
         "deviceName": device_name(),

@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use serde_json::{Value, json};
 
 use super::options::option_row;
+use super::rebuild;
 use super::{ROW_LINK, flag, latest_astral_version, row, string, version, version_is_newer};
 use crate::settings::model::Row;
 use crate::support::translations::{tr, tr_with};
@@ -181,6 +182,39 @@ fn open_url(url: &str) {
     crate::lua::host::platform_flag(crate::lua::host::platform_call::Call::OpenUrl { url });
 }
 
+fn rebuild_source(latest: &str) -> Option<rebuild::Source> {
+    let ipa = release_ipa(latest, chosen_variant());
+
+    Some(rebuild::Source {
+        file_name: ipa.rsplit('/').next()?.to_owned(),
+        ipa,
+        bundle: bundle_directory()?,
+        discord_build: crate::app::reports::discord_build(),
+    })
+}
+
+fn redraw(latest: &str, install: &Installed) -> Arc<dyn Fn() + Send + Sync> {
+    let latest = latest.to_owned();
+    let install = install.clone();
+
+    Arc::new(move || {
+        crate::app::phoenix_sheets::update(SIDELOADER_SHEET, &sideloader_spec(&latest, &install));
+    })
+}
+
+fn check_rebuild(latest: &str, install: &Installed) {
+    if let Some(source) = rebuild_source(latest) {
+        rebuild::check(source, redraw(latest, install));
+    }
+}
+
+fn hand_over(ipa: &Path) {
+    crate::app::phoenix_sheets::close(SIDELOADER_SHEET);
+    crate::app::host::request(crate::app::host::Request::ShareText {
+        text: &format!("file://{}", ipa.display()),
+    });
+}
+
 #[optimize(size)]
 pub(super) fn update_astral() {
     let latest = latest_astral_version();
@@ -199,18 +233,27 @@ pub(super) fn update_astral() {
     }
 
     *CHOSEN.lock().unwrap_or_else(PoisonError::into_inner) = None;
+
     let install = Installed {
         signing: string(&install, "install"),
         live_container,
     };
+
+    rebuild::stop();
     let spec = sideloader_spec(&latest, &install);
+    let opened = (latest.clone(), install.clone());
     let events: crate::app::phoenix_sheets::EventHandler =
         Arc::new(move |action: &str, _: &str, ended: bool| {
-            if !ended {
+            if ended {
+                rebuild::stop();
+            } else {
                 sideloader_action(&latest, &install, action);
             }
         });
-    crate::app::phoenix_sheets::open(SIDELOADER_SHEET, &spec, events);
+
+    if crate::app::phoenix_sheets::open(SIDELOADER_SHEET, &spec, events) {
+        check_rebuild(&opened.0, &opened.1);
+    }
 }
 
 fn variant_rows() -> Vec<Value> {
@@ -220,6 +263,7 @@ fn variant_rows() -> Vec<Value> {
     if !keep {
         let chosen = chosen_variant();
         let installed = installed_variant();
+
         let label = |variant: Variant, key: &'static str| {
             if variant == installed {
                 tr_with(
@@ -254,8 +298,7 @@ fn variant_rows() -> Vec<Value> {
     rows
 }
 
-fn sideloader_spec(latest: &str, install: &Installed) -> Value {
-    let ipa = release_ipa(latest, chosen_variant());
+fn full_download_items(ipa: &str, install: &Installed) -> Vec<Value> {
     let mut items = Vec::new();
 
     if install.live_container {
@@ -264,9 +307,8 @@ fn sideloader_spec(latest: &str, install: &Installed) -> Value {
         );
     }
 
-    items.extend(variant_rows());
     items.extend(
-        sideloader_links(&ipa, install, can_open)
+        sideloader_links(ipa, install, can_open)
             .iter()
             .enumerate()
             .map(|(index, (name, _))| {
@@ -284,6 +326,25 @@ fn sideloader_spec(latest: &str, install: &Installed) -> Value {
         None,
         false,
     ));
+    items
+}
+
+fn sideloader_spec(latest: &str, install: &Installed) -> Value {
+    let mut items = Vec::new();
+
+    if !rebuild::is_working() {
+        items.extend(variant_rows());
+    }
+
+    items.extend(rebuild::items());
+
+    if rebuild::needs_full_download() {
+        items.extend(full_download_items(
+            &release_ipa(latest, chosen_variant()),
+            install,
+        ));
+    }
+
     json!({"title": tr_with("ASTRAL_DOWNLOAD_VERSION", &[("version", latest.to_owned())]), "compact": true, "items": items})
 }
 
@@ -295,19 +356,30 @@ fn sideloader_action(latest: &str, install: &Installed, action: &str) {
             let keep = !keeps_installed_variant();
             crate::app::cloud::local::put(UPDATES, KEEP_VARIANT, keep.then_some(json!(true)));
         }
+        rebuild::RETRY => {}
+        rebuild::START => {
+            if let Some(source) = rebuild_source(latest) {
+                rebuild::start(source, redraw(latest, install), hand_over);
+            }
+
+            return;
+        }
         _ => {
             if let Some(choice) = action.strip_prefix("sideloader.") {
                 open_choice(latest, install, choice);
             }
+
             return;
         }
     }
 
-    crate::app::phoenix_sheets::update(SIDELOADER_SHEET, &sideloader_spec(latest, install));
+    check_rebuild(latest, install);
+    redraw(latest, install)();
 }
 
 fn open_choice(latest: &str, install: &Installed, choice: &str) {
     let ipa = release_ipa(latest, chosen_variant());
+
     let link = if choice == "ipa" {
         Some(("", ipa.clone()))
     } else {

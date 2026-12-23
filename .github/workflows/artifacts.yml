@@ -197,6 +197,7 @@ jobs:
           cp "$(find apps/ios/packages -name '*_iphoneos-arm64e.deb' | head -1)" "assets/${release}-roothide.deb"
           mv astral.ipa "assets/${release}.ipa"
           mv astral-slim.ipa "assets/${release}-slim.ipa"
+          astral ipa-recipe "assets/${release}.ipa" "assets/${release}-slim.ipa"
 
       - if: inputs.release != ''
         uses: ./.github/actions/release-asset
