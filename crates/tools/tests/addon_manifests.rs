@@ -138,12 +138,19 @@ fn networked_plugins_must_say_which_hosts_they_reach() {
 
 #[test]
 fn synced_storage_needs_the_storage_permission_and_a_key() {
-    use astral_addon_rules::synced_storage_problems;
+    let problems = |permissions: &str, keys: &str| {
+        manifest_problems(
+            AddonKind::Plugin,
+            "sample",
+            &format!(
+                "id = \"astral.sample\"\nname = \"Sample\"\ndescription = \"Does it.\"\npermissions = [{permissions}]\nsynced_storage = [{keys}]\n"
+            ),
+        )
+    };
 
-    let storage = ["storage".to_owned()];
-    assert!(synced_storage_problems(&storage, &["rules".to_owned()]).is_empty());
-    assert_eq!(synced_storage_problems(&storage, &[]).len(), 1);
-    assert_eq!(synced_storage_problems(&[], &["rules".to_owned()]).len(), 1);
+    assert!(problems("\"storage\"", "\"rules\"").is_empty());
+    assert!(problems("\"storage\"", "")[0].contains("is empty"));
+    assert!(problems("", "\"rules\"")[0].contains("storage permission"));
 }
 
 #[test]
