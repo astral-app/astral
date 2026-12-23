@@ -251,6 +251,7 @@ pub struct Simulator {
     stale: bool,
     pages: usize,
     frames: Vec<Frame>,
+    unseen: bool,
     pub(crate) effects: Vec<Value>,
     waiting: Vec<Waiting>,
     journal: Journal,
@@ -417,7 +418,7 @@ pub(crate) fn name_of(pressed: &Pressed<'_>) -> String {
     format!("unnamed in {holder}")
 }
 
-fn is_from_discord(node: &Value) -> bool {
+pub(crate) fn is_from_discord(node: &Value) -> bool {
     node["id"]
         .as_i64()
         .is_some_and(|id| !ASTRAL_NODES.contains(&id))
@@ -650,6 +651,7 @@ impl Simulator {
             stale: false,
             pages: 0,
             frames: Vec::new(),
+            unseen: false,
             effects: Vec::new(),
             waiting: Vec::new(),
             journal: Journal::default(),
@@ -700,6 +702,19 @@ impl Simulator {
 
     pub fn server(&self) -> &World {
         &self.server
+    }
+
+    /// Whether the screen `route` names can be drawn now.
+    pub fn has_screen(&self, route: &str) -> bool {
+        routes::find(route, self.android).is_some_and(|screen| self.library.has(screen.capture))
+    }
+
+    pub fn channel(&self) -> &str {
+        &self.channel
+    }
+
+    pub fn now_ms(&self) -> f64 {
+        self.now_ms
     }
 
     pub fn add_screen(&mut self, name: &str, bytes: &[u8]) -> Result<usize, String> {
@@ -1019,7 +1034,16 @@ impl Simulator {
         })
     }
 
+    /// Stops building pictures of the screen, for a phone that only tries things.
+    pub fn set_unseen(&mut self, unseen: bool) {
+        self.unseen = unseen;
+    }
+
     fn keep_frame(&mut self) {
+        if self.unseen {
+            return;
+        }
+
         let Some(frame) = self.built_frame() else {
             return;
         };
@@ -3338,6 +3362,13 @@ impl Simulator {
             ),
             &Value::Null,
         );
+    }
+
+    /// Writes `text` in the open channel and sends it, as the send button does.
+    pub fn say(&mut self, text: &str) {
+        text.clone_into(&mut self.draft);
+        self.send();
+        self.draft.clear();
     }
 
     fn send(&mut self) {

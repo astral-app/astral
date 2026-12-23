@@ -3,6 +3,7 @@ use std::fmt::Write as _;
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::hunt::Deed;
 use crate::journal::{Cause, Journal};
 use crate::scenario::Written;
 
@@ -242,6 +243,47 @@ pub fn write_plugin_test(
     }
 }
 
+/// A test that repeats `deeds` and fails as long as the plugin does.
+pub fn write_hunted_test(deeds: &[Deed], problem: &str) -> Written {
+    let mut missed = Vec::new();
+    let mut chosen = String::new();
+    let mut steps = String::new();
+
+    for deed in deeds {
+        match deed {
+            Deed::Setting { key, value, .. } => {
+                let _ = writeln!(chosen, "values[{}] = {}", lua_string(key), lua_value(value));
+            }
+            Deed::Gateway { event } => {
+                let _ = writeln!(
+                    steps,
+                    "fire(\"gateway\", {{ type = {}, data = {} }})",
+                    lua_string(event["t"].as_str().unwrap_or_default()),
+                    lua_value(&event["d"])
+                );
+            }
+            Deed::System { event } => {
+                let _ = writeln!(steps, "fire({}, {{}})", lua_string(event));
+            }
+            Deed::Say { .. } => missed.push("sending a message".to_owned()),
+            Deed::Timer { .. } => missed.push("a timer".to_owned()),
+            Deed::Link { url } => missed.push(format!("opening {url}")),
+            Deed::Sent { op, .. } => missed.push(format!("Discord sending op {op}")),
+            Deed::Shown { id, .. } => missed.push(format!("showing {id}")),
+            Deed::Open { route } => missed.push(format!("opening {route}")),
+            Deed::Press { label, .. } => missed.push(format!("pressing {label}")),
+            Deed::Restart => missed.push("a restart".to_owned()),
+        }
+    }
+
+    let failed = problem.lines().next().unwrap_or_default();
+
+    Written {
+        text: format!("{RECORDER}{HELPERS}\n-- {failed}\n{chosen}dofile(arg[1])\n{steps}"),
+        missed,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -260,6 +302,31 @@ mod tests {
             lua_value(&value),
             "{ id = \"1\", count = 2, nested = { ok = true }, list = { 1, \"two\" }, [\"odd-key\"] = \"a\\\"b\" }"
         );
+    }
+
+    #[test]
+    fn a_hunted_failure_becomes_a_test() {
+        let deeds = [
+            Deed::Setting {
+                key: "strict".into(),
+                value: true.into(),
+                free: false,
+            },
+            Deed::Gateway {
+                event: serde_json::json!({ "t": "TYPING_START", "d": { "user_id": "1" } }),
+            },
+            Deed::Restart,
+        ];
+        let written = write_hunted_test(&deeds, "main:3: it broke\nstack traceback:");
+
+        assert!(
+            written.text.ends_with(
+                "-- main:3: it broke\nvalues[\"strict\"] = true\ndofile(arg[1])\nfire(\"gateway\", { type = \"TYPING_START\", data = { user_id = \"1\" } })\n"
+            ),
+            "{}",
+            written.text
+        );
+        assert_eq!(written.missed, ["a restart"]);
     }
 
     #[test]

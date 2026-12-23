@@ -8,6 +8,7 @@ use astral_graphics as render;
 use astral_wire as wire;
 
 pub mod api;
+pub mod branches;
 pub mod bytecode_check;
 pub mod codecs;
 pub mod compiler;

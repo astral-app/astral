@@ -571,6 +571,12 @@ async function perform(asked: Extract<PhoneRequest, { id: number }>): Promise<Js
 				}
 			}
 
+			if (asked.name === 'phone_hunt' && happened?.command === 'begin') {
+				const names = run<string[]>('phone_hunt', { command: 'screens' });
+
+				await Promise.all(names.map(fetchScreen));
+			}
+
 			return run<JsonValue>(
 				asked.name,
 				asked.name === 'phone_crawl' ? { now: now() } : asked.input,

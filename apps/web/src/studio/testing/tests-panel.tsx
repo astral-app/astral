@@ -4,8 +4,9 @@ import type { Session } from '~/studio/session';
 import { Button } from '~/ui';
 
 import { CrawlPanel } from './crawl-panel';
-import { ScenarioPanel } from './scenario-panel';
+import { HuntPanel } from './hunt-panel';
 import { runTests, testCells, type Platform, type TestResult } from './run-tests';
+import { ScenarioPanel } from './scenario-panel';
 import { TEST_FILE, testStore } from './test-store';
 
 type TestsPanelProps = { session: Session; plugin: string };
@@ -97,6 +98,7 @@ export function TestsPanel(props: TestsPanelProps) {
 					)}
 				</For>
 			</div>
+			<HuntPanel session={props.session} plugin={props.plugin} />
 			<CrawlPanel session={props.session} />
 			<ScenarioPanel session={props.session} />
 		</div>
