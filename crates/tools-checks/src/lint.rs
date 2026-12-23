@@ -55,7 +55,9 @@ pub fn lint_rust() -> Result<(), String> {
 
     let dependencies_changed = changes::dependencies_changed(changed.as_deref());
 
-    if dependencies_changed && repo::has_command("cargo-hakari") {
+    let generated_files_follow = dependabot_update();
+
+    if dependencies_changed && !generated_files_follow && repo::has_command("cargo-hakari") {
         repo::run(&root, "cargo", &strings(&["hakari", "generate", "--diff"]))?;
         repo::run(
             &root,
@@ -68,7 +70,7 @@ pub fn lint_rust() -> Result<(), String> {
         supply_chain(&root)?;
     }
 
-    if dependencies_changed && repo::has_command("cargo-vet") {
+    if dependencies_changed && !generated_files_follow && repo::has_command("cargo-vet") {
         audited_dependencies(&root)?;
     }
 
@@ -78,6 +80,12 @@ pub fn lint_rust() -> Result<(), String> {
     };
 
     clippy(&root, scope.as_deref())
+}
+
+/// Dependabot can't refresh the workspace crate or the trust list; `dependabot-merge.yml` does it
+/// on main after merging.
+fn dependabot_update() -> bool {
+    std::env::var("GITHUB_ACTOR").is_ok_and(|actor| actor == "dependabot[bot]")
 }
 
 fn unused_dependencies(root: &std::path::Path) -> Result<(), String> {
