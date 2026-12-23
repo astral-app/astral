@@ -21,6 +21,14 @@ struct Intent {
     request: u64,
 }
 
+pub struct BuiltIn {
+    pub key: &'static str,
+    pub title: &'static str,
+    pub subtitle: &'static str,
+    pub icon: &'static str,
+    pub suggested: bool,
+}
+
 static INTENTS: Mutex<Vec<Intent>> = Mutex::new(Vec::new());
 static PENDING: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static BUILT_IN: Mutex<Vec<Value>> = Mutex::new(Vec::new());
@@ -35,13 +43,14 @@ pub fn key_of(url: &str) -> Option<&str> {
         .filter(|key| key.contains('/'))
 }
 
-fn entry(key: &str, title: &str, subtitle: &str, icon: &str) -> Value {
+fn entry(key: &str, title: &str, subtitle: &str, icon: &str, suggested: bool) -> Value {
     json!({
         "key": key,
         "title": title,
         "subtitle": subtitle,
         "icon": icon,
         "url": link(key),
+        "suggested": suggested,
     })
 }
 
@@ -50,18 +59,32 @@ fn listed(intents: &[Intent]) -> Value {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .clone();
-    entries.extend(
-        intents
-            .iter()
-            .map(|intent| entry(&intent.key, &intent.title, &intent.subtitle, &intent.icon)),
-    );
+    entries.extend(intents.iter().map(|intent| {
+        entry(
+            &intent.key,
+            &intent.title,
+            &intent.subtitle,
+            &intent.icon,
+            true,
+        )
+    }));
 
     Value::Array(entries)
 }
 
-pub fn publish_built_in(key: &str, title: &str, subtitle: &str, icon: &str) {
-    *BUILT_IN.lock().unwrap_or_else(PoisonError::into_inner) =
-        vec![entry(key, title, subtitle, icon)];
+pub fn publish_built_in(shortcuts: &[BuiltIn]) {
+    *BUILT_IN.lock().unwrap_or_else(PoisonError::into_inner) = shortcuts
+        .iter()
+        .map(|shortcut| {
+            entry(
+                shortcut.key,
+                shortcut.title,
+                shortcut.subtitle,
+                shortcut.icon,
+                shortcut.suggested,
+            )
+        })
+        .collect();
     publish(&INTENTS.lock().unwrap_or_else(PoisonError::into_inner));
 }
 
@@ -176,6 +199,7 @@ pub fn register(lua: &mut Lua) -> Outcome {
             return Err("astral.intents.register: title is required".into());
         }
     };
+
     let plugin = super::identifier_of(lua);
     let key = format!("{plugin}/{id}");
     let mut intents = INTENTS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -227,10 +251,12 @@ pub fn unregister(lua: &mut Lua) -> Outcome {
     let id = lua.check_text(1)?;
     let key = format!("{}/{id}", super::identifier_of(lua));
     let mut intents = INTENTS.lock().unwrap_or_else(PoisonError::into_inner);
+
     let Some(index) = intents.iter().position(|intent| intent.key == key) else {
         lua.push_bool(false);
         return Ok(1);
     };
+
     let removed = intents.remove(index);
     publish(&intents);
     drop(intents);
