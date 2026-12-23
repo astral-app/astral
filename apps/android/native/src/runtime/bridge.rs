@@ -240,6 +240,7 @@ impl Bridge for JniBridge {
             Request::InsertComposerText { text, replace } => self.flag_from(|env| {
                 crate::host::system_actions::insert_composer_text(env, text.to_owned(), replace)
             }),
+            Request::DismissKeyboard => self.run(crate::host::system_actions::dismiss_keyboard),
             Request::TypeText { text } => self.flag_from(|env| {
                 crate::host::system_actions::insert_composer_text(env, text.to_owned(), false)
             }),

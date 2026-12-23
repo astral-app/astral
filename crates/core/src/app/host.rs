@@ -101,6 +101,7 @@ pub enum Request<'a> {
     TypeText {
         text: &'a str,
     },
+    DismissKeyboard,
     DispatchGateway {
         message: &'a str,
     },

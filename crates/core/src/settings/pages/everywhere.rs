@@ -311,5 +311,8 @@ pub fn publish_shortcuts() {
 
 #[optimize(size)]
 pub fn destination(key: &str) -> Option<String> {
-    key.strip_prefix(OPEN).map(str::to_owned)
+    let route = key.strip_prefix(OPEN)?;
+    crate::app::host::request(crate::app::host::Request::DismissKeyboard);
+
+    Some(route.to_owned())
 }
