@@ -2724,12 +2724,19 @@ fn eventually(what: &str, ready: impl Fn() -> bool) {
     panic!("{what}");
 }
 
-fn asking_host(root: &Path) -> (Shared<Vec<Value>>, Shared<Vec<u64>>) {
-    let sheets: Shared<Vec<Value>> = Shared::default();
+fn shown(sheets: &Shared<Vec<(u64, Value)>>) -> u64 {
+    sheets.lock().unwrap().last().map_or(0, |(sheet, _)| *sheet)
+}
+
+fn asking_host(root: &Path) -> (Shared<Vec<(u64, Value)>>, Shared<Vec<u64>>) {
+    let sheets: Shared<Vec<(u64, Value)>> = Shared::default();
     let sent: Shared<Vec<u64>> = Shared::default();
     let opened = sheets.clone();
     on("openSheet", move |arguments| {
-        opened.lock().unwrap().push(arguments[1].clone());
+        opened.lock().unwrap().push((
+            arguments[0].as_u64().unwrap_or_default(),
+            arguments[1].clone(),
+        ));
         json!(true)
     });
     on("closeSheet", |_| Value::Null);
@@ -2747,7 +2754,7 @@ fn asking_host(root: &Path) -> (Shared<Vec<Value>>, Shared<Vec<u64>>) {
 }
 
 fn sensitive_permissions_ask_on_first_use(work: &Path) {
-    use astral_core::lua::host::{always_permissions, permission_prompt::SHEET, sheet_event};
+    use astral_core::lua::host::{always_permissions, sheet_event};
 
     let root = work.join("ask-host");
     let id = "astral.ask";
@@ -2777,7 +2784,7 @@ fn sensitive_permissions_ask_on_first_use(work: &Path) {
     assert_eq!(asked, ["discord.messages.send", "network"]);
     eval(id, "astral.net.cancel(astral.state.go('c')) return ''");
 
-    sheet_event(SHEET, "", "", true);
+    sheet_event(shown(&sheets), "", "", true);
     eventually("dismissing refuses", || {
         answers() == "false:permission denied,false:permission denied"
     });
@@ -2793,7 +2800,7 @@ fn sensitive_permissions_ask_on_first_use(work: &Path) {
     eventually("asks again after a restart", || {
         sheets.lock().unwrap().len() == 1
     });
-    sheet_event(SHEET, "permission.once", "", false);
+    sheet_event(shown(&sheets), "permission.once", "", false);
     eventually("once sends it", || sent.lock().unwrap().len() == 1);
     go("b");
     assert_eq!(sent.lock().unwrap().len(), 2);
@@ -2806,7 +2813,8 @@ fn sensitive_permissions_ask_on_first_use(work: &Path) {
     eventually("once does not persist", || {
         sheets.lock().unwrap().len() == 1
     });
-    sheet_event(SHEET, "permission.always", "", false);
+    sheet_event(shown(&sheets), "permission.always", "", false);
+    sheet_event(shown(&sheets), "", "", true);
     eventually("always sends it", || sent.lock().unwrap().len() == 1);
     stop_host();
 
@@ -2819,7 +2827,7 @@ fn sensitive_permissions_ask_on_first_use(work: &Path) {
     eventually("asks for what is left", || {
         sheets.lock().unwrap().len() == 1
     });
-    sheet_event(SHEET, "permission.deny", "", false);
+    sheet_event(shown(&sheets), "permission.deny", "", false);
     eventually("deny persists", || {
         astral_core::lua::host::revoked_permissions(id) == ["network"]
     });
@@ -2827,6 +2835,27 @@ fn sensitive_permissions_ask_on_first_use(work: &Path) {
         eval(id, "return tostring(pcall(astral.state.go, 'c'))"),
         "false"
     );
+    stop_host();
+}
+
+fn one_answer_can_allow_every_plugin(work: &Path) {
+    let root = work.join("ask-all-host");
+
+    for name in ["first", "second", "third"] {
+        plugin(
+            &root,
+            name,
+            &manifest(&format!("astral.{name}"), &["network"]),
+            &format!("astral.net.request({{ url = 'https://example.com/{name}' }}, fn() end)\n"),
+        );
+    }
+
+    let (sheets, sent) = asking_host(&root);
+    eventually("one sheet opens", || sheets.lock().unwrap().len() == 1);
+    assert!(sent.lock().unwrap().is_empty());
+    lua_host::sheet_event(shown(&sheets), "permission.always_all", "", false);
+    eventually("every request is sent", || sent.lock().unwrap().len() == 3);
+    assert_eq!(sheets.lock().unwrap().len(), 1);
     stop_host();
 }
 
@@ -5881,6 +5910,7 @@ fn lua_host_scenarios() {
     platform_names_the_running_platform(&work);
     revoked_permissions_take_effect_on_restart(&work);
     sensitive_permissions_ask_on_first_use(&work);
+    one_answer_can_allow_every_plugin(&work);
     voice_tracks_states_and_speaking(&work);
     a_crash_turns_off_only_the_blamed_plugin(&work);
     plugin_scopes_limit_where_events_arrive(&work);

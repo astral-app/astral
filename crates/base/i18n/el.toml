@@ -397,6 +397,7 @@ ASTRAL_PERMISSION_ASK_TITLE = "Να επιτραπεί αυτό στο {plugin};
 ASTRAL_PERMISSION_ASK_NOTE = "Μπορείς να το αλλάξεις αργότερα στα δικαιώματα προσθέτων."
 ASTRAL_PERMISSION_ALWAYS = "Να επιτρέπεται πάντα"
 ASTRAL_PERMISSION_ONCE = "Να επιτρέπεται μέχρι να κλείσει το Discord"
+ASTRAL_PERMISSION_ALWAYS_ALL = "Να επιτρέπονται πάντα όλα τα πρόσθετά μου"
 ASTRAL_PERMISSION_DENY = "Να μην επιτρέπεται"
 ASTRAL_PERMISSION_UNDECIDED = "Ερώτηση στην πρώτη χρήση"
 ASTRAL_PERMISSION_ASK_FIRST_SUBTITLE = "Τα πρόσθετα ρωτούν πριν συνδεθούν στο διαδίκτυο ή ενεργήσουν ως εσύ"

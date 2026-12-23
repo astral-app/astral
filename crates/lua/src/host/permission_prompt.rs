@@ -8,11 +8,13 @@ use super::Plugin;
 use crate::plugins::capability::Capability;
 use crate::support::translations::tr;
 
-pub const SHEET: u64 = i64::MAX as u64 - 9;
+const FIRST_SHEET: u64 = 1 << 60;
+const LAST_SHEET: u64 = FIRST_SHEET + u32::MAX as u64;
 const MAX_HELD: usize = 32;
 const RETRY: Duration = Duration::from_secs(2);
 const ONCE: &str = "permission.once";
 const ALWAYS: &str = "permission.always";
+const ALWAYS_ALL: &str = "permission.always_all";
 const DENY: &str = "permission.deny";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,7 +44,8 @@ struct Prompts {
     restart: BTreeSet<String>,
     held: BTreeMap<String, Vec<Held>>,
     waiting: VecDeque<String>,
-    open: Option<String>,
+    open: Option<(u64, String)>,
+    opened: u64,
 }
 
 static PROMPTS: Mutex<Option<Prompts>> = Mutex::new(None);
@@ -53,6 +56,10 @@ fn guard() -> MutexGuard<'static, Option<Prompts>> {
 
 fn with<T>(work: impl FnOnce(&mut Prompts) -> T) -> T {
     work(guard().get_or_insert_default())
+}
+
+pub fn is_prompt(sheet: u64) -> bool {
+    (FIRST_SHEET..=LAST_SHEET).contains(&sheet)
 }
 
 pub fn reset() {
@@ -155,7 +162,10 @@ pub fn forget(identifier: &str) {
 
 fn ask(identifier: &str) {
     let queued = with(|prompts| {
-        let known = prompts.open.as_deref() == Some(identifier)
+        let known = prompts
+            .open
+            .as_ref()
+            .is_some_and(|(_, open)| open == identifier)
             || prompts.waiting.iter().any(|waiting| waiting == identifier);
 
         if !known {
@@ -186,7 +196,21 @@ pub fn undecided_names(plugin: &Plugin) -> Vec<&'static str> {
         .collect()
 }
 
+fn others_undecided(identifier: &str) -> Vec<String> {
+    let _held = super::lock();
+
+    super::plugins()
+        .into_iter()
+        .map(|plugin| unsafe { &*plugin })
+        .filter(|plugin| {
+            plugin.running() && plugin.identifier() != identifier && !undecided(plugin).is_empty()
+        })
+        .map(|plugin| plugin.identifier().to_owned())
+        .collect()
+}
+
 fn spec(plugin: &Plugin, capabilities: &[Capability]) -> Value {
+    let others_ask = !others_undecided(plugin.identifier()).is_empty();
     let hosts = plugin.package.network_hosts.join(", ");
     let mut items: Vec<Value> = capabilities
         .iter()
@@ -207,49 +231,53 @@ fn spec(plugin: &Plugin, capabilities: &[Capability]) -> Value {
         "align": "center",
     }));
 
+    let mut buttons = vec![
+        json!({ "label": tr("ASTRAL_PERMISSION_ALWAYS"), "action": ALWAYS, "style": "primary" }),
+        json!({ "label": tr("ASTRAL_PERMISSION_ONCE"), "action": ONCE }),
+        json!({ "label": tr("ASTRAL_PERMISSION_DENY"), "action": DENY }),
+    ];
+
+    if others_ask {
+        buttons.push(json!({ "label": tr("ASTRAL_PERMISSION_ALWAYS_ALL"), "action": ALWAYS_ALL }));
+    }
+
     json!({
         "compact": true,
         "title": tr("ASTRAL_PERMISSION_ASK_TITLE").replace("{plugin}", &plugin.package.name),
         "items": items,
-        "footer": [{ "type": "buttons", "direction": "column", "buttons": [
-            { "label": tr("ASTRAL_PERMISSION_ALWAYS"), "action": ALWAYS, "style": "primary" },
-            { "label": tr("ASTRAL_PERMISSION_ONCE"), "action": ONCE },
-            { "label": tr("ASTRAL_PERMISSION_DENY"), "action": DENY },
-        ] }],
+        "footer": [{ "type": "buttons", "direction": "column", "buttons": buttons }],
     })
 }
 
 fn open_next() {
     let _held = super::lock();
-    let Some(identifier) = with(|prompts| {
+    let Some((sheet, identifier)) = with(|prompts| {
         if prompts.open.is_some() {
             return None;
         }
 
-        let next = prompts.waiting.pop_front();
-        prompts.open.clone_from(&next);
-        next
+        let next = prompts.waiting.pop_front()?;
+        prompts.opened += 1;
+        prompts.open = Some((FIRST_SHEET + prompts.opened, next));
+        prompts.open.clone()
     }) else {
         return;
     };
 
-    let sheet = super::find(&identifier).and_then(|plugin| {
+    let spec = super::find(&identifier).and_then(|plugin| {
         let plugin = unsafe { &*plugin };
         let capabilities = undecided(plugin);
 
         (plugin.running() && !capabilities.is_empty()).then(|| spec(plugin, &capabilities))
     });
 
-    let Some(sheet) = sheet else {
+    let Some(spec) = spec else {
         with(|prompts| prompts.open = None);
         crate::support::executor::spawn(open_next);
         return;
     };
 
-    if !super::platform_flag(super::platform_call::Call::OpenSheet {
-        sheet: SHEET,
-        spec: &sheet,
-    }) {
+    if !super::platform_flag(super::platform_call::Call::OpenSheet { sheet, spec: &spec }) {
         with(|prompts| {
             prompts.open = None;
             prompts.waiting.push_front(identifier);
@@ -259,28 +287,46 @@ fn open_next() {
 }
 
 pub fn sheet_event(sheet: u64, action: &str, closed: bool) -> bool {
-    if sheet != SHEET {
+    if !is_prompt(sheet) {
         return false;
     }
 
     let answer = match action {
-        ALWAYS => Answer::Always,
+        ALWAYS | ALWAYS_ALL => Answer::Always,
         ONCE => Answer::Once,
         DENY => Answer::Deny,
         _ if closed => Answer::Dismissed,
         _ => return true,
     };
 
-    let Some(identifier) = with(|prompts| prompts.open.take()) else {
+    let answered = with(|prompts| {
+        prompts
+            .open
+            .take_if(|(open, _)| *open == sheet)
+            .map(|(_, identifier)| identifier)
+    });
+
+    let Some(identifier) = answered else {
         return true;
     };
 
     if !closed {
-        super::platform(super::platform_call::Call::CloseSheet { sheet: SHEET });
+        super::platform(super::platform_call::Call::CloseSheet { sheet });
     }
+
+    let others: Vec<String> = if action == ALWAYS_ALL {
+        others_undecided(&identifier)
+    } else {
+        Vec::new()
+    };
 
     crate::support::executor::spawn(move || {
         settle(&identifier, answer);
+
+        for other in &others {
+            settle(other, answer);
+        }
+
         open_next();
     });
 

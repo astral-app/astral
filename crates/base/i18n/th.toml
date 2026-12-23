@@ -397,6 +397,7 @@ ASTRAL_PERMISSION_ASK_TITLE = "อนุญาตให้ {plugin} ทำสิ
 ASTRAL_PERMISSION_ASK_NOTE = "คุณเปลี่ยนได้ภายหลังในสิทธิ์ของปลั๊กอิน"
 ASTRAL_PERMISSION_ALWAYS = "อนุญาตเสมอ"
 ASTRAL_PERMISSION_ONCE = "อนุญาตจนกว่าจะปิด Discord"
+ASTRAL_PERMISSION_ALWAYS_ALL = "อนุญาตปลั๊กอินทั้งหมดของฉันเสมอ"
 ASTRAL_PERMISSION_DENY = "ไม่อนุญาต"
 ASTRAL_PERMISSION_UNDECIDED = "ถามเมื่อใช้ครั้งแรก"
 ASTRAL_PERMISSION_ASK_FIRST_SUBTITLE = "ปลั๊กอินจะถามก่อนเชื่อมต่ออินเทอร์เน็ตหรือทำสิ่งต่าง ๆ ในนามของคุณ"

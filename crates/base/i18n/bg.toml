@@ -397,6 +397,7 @@ ASTRAL_PERMISSION_ASK_TITLE = "Да се разреши ли това на {plug
 ASTRAL_PERMISSION_ASK_NOTE = "Можете да промените това по-късно в разрешенията на плъгините."
 ASTRAL_PERMISSION_ALWAYS = "Винаги разрешавай"
 ASTRAL_PERMISSION_ONCE = "Разреши до затваряне на Discord"
+ASTRAL_PERMISSION_ALWAYS_ALL = "Винаги разрешавай всичките ми плъгини"
 ASTRAL_PERMISSION_DENY = "Не разрешавай"
 ASTRAL_PERMISSION_UNDECIDED = "Питай при първа употреба"
 ASTRAL_PERMISSION_ASK_FIRST_SUBTITLE = "Плъгините питат, преди да се свържат с интернет или да действат от ваше име"
