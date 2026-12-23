@@ -19,6 +19,7 @@ struct Intent {
     subtitle: String,
     icon: String,
     url: String,
+    suggested: bool,
 }
 
 static DONATED: Mutex<Vec<(String, Sendable<Retained<AnyObject>>)>> = Mutex::new(Vec::new());
@@ -88,13 +89,17 @@ fn donation(intent: &Intent) -> Retained<AnyObject> {
     activity
 }
 
+fn suggested(intents: &[Intent]) -> impl Iterator<Item = &Intent> {
+    intents.iter().filter(|intent| intent.suggested)
+}
+
 fn donate(intents: &[Intent]) {
     let Ok(mut donated) = DONATED.lock() else {
         return;
     };
     let removed: Vec<Retained<NSString>> = donated
         .iter()
-        .filter(|(key, _)| !intents.iter().any(|intent| &intent.key == key))
+        .filter(|(key, _)| !suggested(intents).any(|intent| &intent.key == key))
         .map(|(key, _)| ns(key))
         .collect();
 
@@ -110,11 +115,8 @@ fn donate(intents: &[Intent]) {
         };
     }
 
-    donated.extend(
-        intents
-            .iter()
-            .map(|intent| (intent.key.clone(), Sendable(donation(intent)))),
-    );
+    donated
+        .extend(suggested(intents).map(|intent| (intent.key.clone(), Sendable(donation(intent)))));
 }
 
 fn intent_of(value: &Value) -> Intent {
@@ -126,6 +128,7 @@ fn intent_of(value: &Value) -> Intent {
         subtitle: text("subtitle"),
         icon: text("icon"),
         url: text("url"),
+        suggested: value["suggested"].as_bool().unwrap_or(false),
     }
 }
 

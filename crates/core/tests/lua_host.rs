@@ -3602,7 +3602,13 @@ fn shortcuts_open_the_search() {
     let listed: Value =
         serde_json::from_str(support::recorded(&published).last().expect("shortcuts"))
             .expect("json");
-    assert_eq!(listed[0]["url"], "discord://-/astral/intent/astral/search");
+    assert_eq!(
+        listed[0]["url"],
+        "discord://-/astral/intent/astral/safe-start"
+    );
+    assert_eq!(listed[0]["suggested"], false);
+    assert_eq!(listed[1]["url"], "discord://-/astral/intent/astral/search");
+    assert_eq!(listed[1]["suggested"], true);
     assert!(open_shortcut("astral/search"));
     assert!(!open_shortcut("astral.example/search"));
 

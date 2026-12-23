@@ -300,7 +300,7 @@ pub fn watch_safe_start(env: &mut JNIEnv) -> Result<()> {
 
         requested.store(true, Ordering::Relaxed);
         log("Volume down pressed during launch; pausing plugins");
-        app::recovery::request_safe_start();
+        app::recovery::request_safe_start(app::recovery::Reason::VolumeDown);
         java::boxed_bool(env, true)
     })
 }
