@@ -36,6 +36,8 @@ local native = {
 	picked_url = astral.media?.picked_url,
 	platform_supports = astral.platform_supports,
 	mark_task = astral.mark_task,
+	enter_task = astral.enter_task,
+	leave_task = astral.leave_task,
 	lazy_field = astral.lazy_field,
 	lazy_all = astral.lazy_all,
 	register_lazy = astral.register_lazy,
@@ -43,6 +45,8 @@ local native = {
 }
 astral.platform_supports = nil
 astral.mark_task = nil
+astral.enter_task = nil
+astral.leave_task = nil
 astral.lazy_field = nil
 astral.lazy_all = nil
 astral.register_lazy = nil
@@ -510,7 +514,12 @@ fn astral.async(func, ...)
 	local task = coroutine.create(func)
 	native.mark_task(task)
 	tasks[task] = true
-	resume_task(task, ...)
+	local outer = native.enter_task()
+	local ok, failure = pcall(resume_task, task, ...)
+	native.leave_task(outer)
+	if not ok then
+		error(failure, 0)
+	end
 	return task
 end
 

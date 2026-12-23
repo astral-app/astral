@@ -162,7 +162,7 @@ pub(crate) fn fire(identifier: u64) {
     let _held = host::lock();
 
     for plugin in host::plugins() {
-        let Some(timer) = (unsafe { &*plugin }).timers.get(&identifier).copied() else {
+        let Some(timer) = (unsafe { &*plugin }).timers.get(&identifier).cloned() else {
             continue;
         };
 
@@ -181,10 +181,10 @@ pub(crate) fn fire(identifier: u64) {
 
         let mut lua = unsafe { Lua::from_raw((*plugin).state()) };
         let top = lua.top();
-        lua.push_reference(timer.reference);
+        lua.push_reference(timer.callback.reference);
 
         if timer.interval == 0 {
-            lua.release(timer.reference);
+            lua.release(timer.callback.reference);
         }
 
         let stage = if timer.idle_deadline.is_some() {
@@ -193,7 +193,7 @@ pub(crate) fn fire(identifier: u64) {
             "timer"
         };
 
-        if !host::call(plugin, 0, 0, stage) {
+        if !host::call_started(plugin, timer.callback.started.as_ref(), 0, 0, stage) {
             lua.set_top(top);
             host::fail_and_stop(plugin);
             return;
@@ -214,11 +214,14 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::{IDLE_QUIET_MS, coalesced_due, epoch, note_activity, postponed};
-    use crate::host::Timer;
+    use crate::host::{Callback, Timer};
 
     fn idle_timer(deadline: Instant) -> Timer {
         Timer {
-            reference: 0,
+            callback: Callback {
+                reference: 0,
+                started: None,
+            },
             interval: 0,
             delay: IDLE_QUIET_MS,
             idle_deadline: Some(deadline),

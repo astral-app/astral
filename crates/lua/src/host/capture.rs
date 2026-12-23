@@ -42,8 +42,9 @@ fn begin(
     call: impl FnOnce(u64) -> Call<'static> + Send + 'static,
 ) -> Outcome {
     let request = super::next_request();
-    let reference = lua.reference_at(2);
-    me(lua).captures.insert(request, reference);
+    let plugin = me(lua);
+    let callback = super::Callback::at(lua, plugin, 2);
+    plugin.captures.insert(request, callback);
     let problem = if decision == Decision::Ask {
         let held = permission_prompt::hold(me(lua), request, move |allowed| {
             if !allowed {
@@ -59,8 +60,8 @@ fn begin(
     };
 
     if let Some(problem) = problem {
-        if let Some(reference) = me(lua).captures.remove(&request) {
-            lua.release(reference);
+        if let Some(callback) = me(lua).captures.remove(&request) {
+            lua.release(callback.reference);
         }
 
         return Err(format!("{name}: {problem}"));
@@ -127,12 +128,12 @@ pub fn stop_recording(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
-pub fn cancel_all(captures: std::collections::BTreeMap<u64, c_int>) -> Vec<c_int> {
+pub fn cancel_all(captures: std::collections::BTreeMap<u64, super::Callback>) -> Vec<c_int> {
     captures
         .into_iter()
-        .map(|(request, reference)| {
+        .map(|(request, callback)| {
             super::platform(Call::CancelCapture { request });
-            reference
+            callback.reference
         })
         .collect()
 }
@@ -158,12 +159,12 @@ fn push(lua: &mut Lua, captured: &Captured) {
 pub fn complete(request: u64, outcome: Result<Captured, &str>) {
     let _held = super::lock();
 
-    let Some((plugin, reference)) = super::take_callback(|plugin| plugin.captures.remove(&request))
+    let Some((plugin, callback)) = super::take_callback(|plugin| plugin.captures.remove(&request))
     else {
         return;
     };
 
-    let Some(mut lua) = super::running_callback(plugin, reference, true) else {
+    let Some(mut lua) = super::running_callback(plugin, callback.reference, true) else {
         return;
     };
 
@@ -187,5 +188,5 @@ pub fn complete(request: u64, outcome: Result<Captured, &str>) {
         }
     };
 
-    super::call_or_stop(plugin, arguments, 0, "capture callback");
+    callback.call_or_stop(plugin, arguments, 0, "capture callback");
 }

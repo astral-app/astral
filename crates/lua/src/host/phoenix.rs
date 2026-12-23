@@ -118,13 +118,13 @@ fn call_answered(
     }
 
     let request = host::next_request();
-    let reference = lua.reference_at(index);
-    plugin.phoenix_calls.insert(request, reference);
+    let callback = host::Callback::at(lua, plugin, index);
+    plugin.phoenix_calls.insert(request, callback);
     let answered = Box::new(move |answer: Value| host::complete_phoenix_call(request, Ok(answer)));
 
     if let Err(error) = host_send::call_json_answered(name, arguments, body.as_bytes(), answered) {
-        if let Some(reference) = plugin.phoenix_calls.remove(&request) {
-            lua.release(reference);
+        if let Some(callback) = plugin.phoenix_calls.remove(&request) {
+            lua.release(callback.reference);
         }
 
         return push_failure(lua, &error);
