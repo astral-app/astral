@@ -15,6 +15,8 @@ const STOPS: usize = 8;
 const DEFAULT_ANGLE: f64 = 180.0;
 
 struct Backdrop {
+    root: i32,
+    root_children: Vec<i32>,
     gradient_node: i32,
     angle: f64,
     stops: Vec<u32>,
@@ -33,6 +35,8 @@ struct Body {
 }
 
 static BACKDROP: Mutex<Backdrop> = Mutex::new(Backdrop {
+    root: 0,
+    root_children: Vec::new(),
     gradient_node: 0,
     angle: DEFAULT_ANGLE,
     stops: Vec::new(),
@@ -259,39 +263,78 @@ fn has_property(bytes: &[u8], span: &Span, wanted: u16) -> bool {
     false
 }
 
+impl Backdrop {
+    fn adopt_root_children(&mut self, children: Vec<i32>) {
+        self.root_children = children;
+
+        if !self.root_children.contains(&self.gradient_node) {
+            self.forget_gradient();
+        }
+    }
+
+    fn forget_gradient(&mut self) {
+        self.gradient_node = 0;
+        self.stops.clear();
+    }
+
+    fn read_root_child(&mut self, data: &[u8], span: &Span, gradient: u16) {
+        match read_gradient(data, span) {
+            Some((angle, stops)) => {
+                self.gradient_node = span.id;
+                self.angle = angle;
+                self.stops = stops;
+            }
+            None if span.id == self.gradient_node && has_property(data, span, gradient) => {
+                self.stops.clear();
+            }
+            None => {}
+        }
+    }
+}
+
+/// Discord paints the app theme on a stack directly under the root. Profiles, bubbles and
+/// buttons have gradients of their own deeper in the tree, so only the root's children count.
 fn observe_app_gradient(backdrop: &mut Backdrop, bytes: *const u8, spans: &[Span]) {
     let gradient = properties::current().background_gradient;
 
+    if let Some(root) = spans.iter().rev().find(|span| span.op == Op::SetRoot)
+        && root.id != backdrop.root
+    {
+        backdrop.root = root.id;
+        backdrop.adopt_root_children(Vec::new());
+    }
+
     for span in spans {
-        if span.op != Op::Create && span.op != Op::Update {
-            continue;
-        }
-
-        if span.op == Op::Create && backdrop.gradient_node != 0 && span.id != backdrop.gradient_node
-        {
-            continue;
-        }
-
-        if span.op == Op::Update && span.id != backdrop.gradient_node {
-            continue;
-        }
-
         let data = batch_of(bytes, span);
 
-        if span.op == Op::Create && !type_is(data, span, b"stack") {
-            continue;
+        match Op::parse(span.op) {
+            Some(Op::SetChildren) if span.id == backdrop.root => {
+                let children = (0..span.child_count)
+                    .map(|index| super::format::child(data, span, index))
+                    .collect();
+                backdrop.adopt_root_children(children);
+            }
+            Some(Op::EditChildren) if span.id == backdrop.root => {
+                backdrop
+                    .root_children
+                    .extend(super::format::edited_children(data, span));
+            }
+            Some(Op::Remove)
+                if (0..span.child_count).any(|index| {
+                    super::format::child(data, span, index) == backdrop.gradient_node
+                }) =>
+            {
+                backdrop.forget_gradient();
+            }
+            _ => {}
         }
+    }
 
-        match read_gradient(data, span) {
-            Some((angle, stops)) => {
-                backdrop.gradient_node = span.id;
-                backdrop.angle = angle;
-                backdrop.stops = stops;
-            }
-            None if span.op == Op::Update && has_property(data, span, gradient) => {
-                backdrop.stops.clear()
-            }
-            None => {}
+    for span in spans {
+        if (span.op == Op::Create || span.op == Op::Update)
+            && backdrop.root_children.contains(&span.id)
+        {
+            backdrop.read_root_child(batch_of(bytes, span), span, gradient);
         }
     }
 }

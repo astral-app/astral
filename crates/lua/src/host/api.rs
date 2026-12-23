@@ -74,13 +74,19 @@ pub unsafe fn require_declared(
     Ok(decision)
 }
 
+const REFUSED: &str = "is turned off";
+
+pub fn is_refusal(message: &str) -> bool {
+    message.contains("permission '") && message.contains(REFUSED)
+}
+
 fn refusal(plugin: Option<&crate::host::Plugin>, capability: Capability) -> String {
     let declared = plugin
         .map(|plugin| plugin.package.permissions.as_slice())
         .unwrap_or_default();
 
     if declared.iter().any(|known| known == capability.value()) {
-        return format!("permission '{}' is turned off", capability.value());
+        return format!("permission '{}' {REFUSED}", capability.value());
     }
 
     format!(
