@@ -3,6 +3,7 @@ import { For, Show, createMemo, createSignal, onSettled } from 'solid-js';
 import type { Session } from './session';
 
 import { callText } from './activity';
+import { SilencePanel } from './debugging/silence-panel';
 import { type RecentFrame, callsOfFrame, frameAge } from './sim/frame-scrub';
 
 import { Button } from '~/ui';
@@ -18,12 +19,14 @@ import {
 
 const REFRESH_MS = 500;
 
+type HistoryPanelProps = { session: Session; title: string; reveal: (line: number) => void };
+
 /**
  * Everything that happened on the phone, each with the screen it led to.
- * @param props The session, and the addon's name for saved scenarios.
+ * @param props The session, the addon's name for saved scenarios, and how to jump to a line.
  * @returns The panel.
  */
-export function HistoryPanel(props: { session: Session; title: string }) {
+export function HistoryPanel(props: HistoryPanelProps) {
 	const [moments, setMoments] = createSignal<Moment[]>([]);
 	const [chosen, setChosen] = createSignal<number | null>(null);
 	const [past, setPast] = createSignal<PastScreen | null>(null);
@@ -220,6 +223,12 @@ export function HistoryPanel(props: { session: Session; title: string }) {
 						<Show when={moment().id === chosen() && shown()}>
 							{(screen) => (
 								<>
+									<SilencePanel
+										control={control}
+										source={props.session.source}
+										moment={moment().id}
+										reveal={props.reveal}
+									/>
 									<For each={lines()}>
 										{(line) => (
 											<div class='timeline-entry'>

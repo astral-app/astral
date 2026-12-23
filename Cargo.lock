@@ -595,6 +595,7 @@ version = "0.1.0"
 dependencies = [
  "astral-core",
  "astral-guest",
+ "astral-lint",
  "astral-mirror",
  "astral-world",
  "serde",

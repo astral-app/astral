@@ -632,6 +632,39 @@ button.console-row {
 	color: var(--fg-3);
 }
 
+.silence {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 8px 12px;
+}
+
+.silence .console-row {
+	flex-wrap: wrap;
+	padding-inline: 0;
+}
+
+.silence select {
+	flex: 1;
+	min-width: 0;
+	max-width: 100%;
+}
+
+.silence p {
+	margin: 4px 0;
+	overflow-wrap: anywhere;
+}
+
+.silence-line {
+	margin-left: 6px;
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	color: var(--accent);
+	text-decoration: underline;
+}
+
 .console-fire.history-save[data-variant] {
 	margin-left: 0;
 }

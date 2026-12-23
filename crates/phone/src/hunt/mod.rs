@@ -622,6 +622,7 @@ fn act(simulator: &mut Simulator, plugin: &str, deed: &Deed) {
 }
 
 pub use screens::captures;
+pub(crate) use screens::press;
 
 /// Does again what a hunt found, on a phone someone is looking at.
 pub fn replay(simulator: &mut Simulator, plugin: &str, deeds: &[Deed]) {
@@ -632,7 +633,7 @@ pub fn replay(simulator: &mut Simulator, plugin: &str, deeds: &[Deed]) {
     }
 }
 
-fn restart(plugin: &str) {
+pub(crate) fn restart(plugin: &str) {
     host::set_enabled(plugin, false);
     host::set_enabled(plugin, true);
 }

@@ -256,6 +256,7 @@ pub struct Simulator {
     waiting: Vec<Waiting>,
     journal: Journal,
     crowd: Option<Crowd>,
+    heard: Option<BTreeSet<String>>,
 }
 
 fn accept_support_gate(root: &str, me: &str) {
@@ -656,6 +657,7 @@ impl Simulator {
             waiting: Vec::new(),
             journal: Journal::default(),
             crowd: None,
+            heard: None,
         };
         simulator.server.connect();
         simulator.sync();
@@ -3365,6 +3367,11 @@ impl Simulator {
     }
 
     /// Writes `text` in the open channel and sends it, as the send button does.
+    /// The names of the gateway events Discord sent since the last call, or nothing at the first.
+    pub(crate) fn heard(&mut self) -> BTreeSet<String> {
+        self.heard.replace(BTreeSet::new()).unwrap_or_default()
+    }
+
     pub fn say(&mut self, text: &str) {
         text.clone_into(&mut self.draft);
         self.send();
@@ -3554,6 +3561,10 @@ impl Simulator {
     }
 
     fn arrive(&mut self, event: Value) {
+        if let Some(heard) = &mut self.heard {
+            heard.extend(event["t"].as_str().map(str::to_owned));
+        }
+
         match app::process_gateway_message(&event.to_string()) {
             None => self.receive(&event),
             Some(changed) => {
@@ -3577,6 +3588,7 @@ impl Simulator {
         Cause::Person {
             name: self.client.person(user).name,
             deed: command["kind"].as_str().unwrap_or_default().to_owned(),
+            command: command.clone(),
         }
     }
 
@@ -3644,6 +3656,7 @@ impl Simulator {
             self.note(Some(Cause::Person {
                 name: deed.name.clone(),
                 deed: deed.kind.to_owned(),
+                command: Value::Null,
             }));
             let outcome = self
                 .server

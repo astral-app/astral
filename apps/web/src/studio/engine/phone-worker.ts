@@ -37,6 +37,8 @@ export type PhoneBoot = {
 	style: JsonObject;
 	opened?: Uint8Array;
 	disk?: string;
+	/** Whether the phone only reads the disk and never reaches a real server, as it stands in for another. */
+	standsIn?: boolean;
 	session: string | null;
 	har?: JsonValue;
 	chaos?: number;
@@ -500,6 +502,11 @@ async function boot(asked: PhoneBoot) {
 		disk = await readDisk(key);
 	}
 
+	if (asked.standsIn) {
+		diskKey = undefined;
+		connectAs('offline');
+	}
+
 	const response = await fetch(url);
 	const identity = engineIdentity(url, response);
 	const module = await WebAssembly.compileStreaming(response);
@@ -580,7 +587,10 @@ async function perform(asked: Extract<PhoneRequest, { id: number }>): Promise<Js
 				}
 			}
 
-			if (asked.name === 'phone_hunt' && happened?.command === 'begin') {
+			if (
+				(asked.name === 'phone_hunt' && happened?.command === 'begin') ||
+				(asked.name === 'phone_silence' && happened?.command === 'explain')
+			) {
 				const names = run<string[]>('phone_hunt', { command: 'screens' });
 
 				await Promise.all(names.map(fetchScreen));
