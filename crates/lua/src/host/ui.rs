@@ -809,7 +809,10 @@ pub fn settings_get(lua: &mut Lua) -> Outcome {
         }
         Some(Value::Number(number)) => lua.push_number(number.as_f64().unwrap_or(0.0)),
         Some(Value::String(text)) => lua.push_str(&text),
-        _ => lua.push_value(2),
+        _ => {
+            host::suggestions::missing_setting(me(lua), &key);
+            lua.push_value(2);
+        }
     }
 
     Ok(1)

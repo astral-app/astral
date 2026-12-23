@@ -41,6 +41,7 @@ pub mod sheet_style;
 pub mod sheet_text;
 pub mod sockets;
 pub mod spans;
+pub mod suggestions;
 pub mod taps;
 pub mod test_globals;
 pub mod text_style;
@@ -468,6 +469,7 @@ pub struct Plugin {
     pub package: Package,
     pub permissions: BTreeSet<Capability>,
     pub used_permissions: BTreeSet<Capability>,
+    pub missed_settings: BTreeSet<String>,
     pub errors: i32,
     pub slow_calls: u32,
     pub failed: bool,
@@ -972,7 +974,7 @@ pub(crate) fn mark_failed(plugin: *mut Plugin) {
 
 pub(crate) fn report(plugin: *mut Plugin, stage: &str, message: &str) {
     let plugin = unsafe { &mut *plugin };
-    let failed_now = plugin.record_error(stage, message);
+    let failed_now = plugin.record_error(stage, &suggestions::with_api_hint(message));
     crate::support::log::log(
         crate::support::log::ERROR,
         "plugin",
@@ -1530,7 +1532,9 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
         .unwrap_or_else(|| astral_lua_sandbox_new(MEMORY_LIMIT, BUDGET_SLICES, SLICE_INSTRUCTIONS));
     let plugin_ref = unsafe { &mut *plugin };
     plugin_ref.permissions = granted_permissions(&plugin_ref.package);
+    plugin_ref.missed_settings.clear();
     plugin_ref.reset_health();
+    suggestions::unknown_permissions(plugin_ref);
     plugin_ref.sandbox = core::ptr::NonNull::new(sandbox);
     plugin_ref.state =
         core::ptr::NonNull::new(unsafe { crate::sandbox::astral_lua_sandbox_state(sandbox) });

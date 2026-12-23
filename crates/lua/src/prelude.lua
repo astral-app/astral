@@ -38,12 +38,14 @@ local native = {
 	lazy_field = astral.lazy_field,
 	lazy_all = astral.lazy_all,
 	register_lazy = astral.register_lazy,
+	closest = astral.closest,
 }
 astral.platform_supports = nil
 astral.mark_task = nil
 astral.lazy_field = nil
 astral.lazy_all = nil
 astral.register_lazy = nil
+astral.closest = nil
 
 local lazy_states = setmetatable({}, { __mode = "k" })
 local lazy_meta = {}
@@ -117,7 +119,12 @@ fn astral.enum(name, members)
 		__index = fn(_, key)
 			local value = frozen[key]
 			if value == nil then
-				error($"{name} has no member '{tostring(key)}'", 2)
+				local names = {}
+				for member in frozen do
+					names[#names + 1] = tostring(member)
+				end
+				local meant = native.closest(tostring(key), table.concat(names, "\n"))
+				error($"{name} has no member '{tostring(key)}'{meant}", 2)
 			end
 			return value
 		end,

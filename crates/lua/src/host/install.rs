@@ -116,6 +116,7 @@ entries! {
     platform_supports => ui::platform_supports,
     mark_task => ui::mark_task,
     lazy_field => ui::lazy_field,
+    closest => super::suggestions::closest,
     lazy_all => ui::lazy_all,
     register_lazy => ui::register_lazy,
     translate => ui::translate,
@@ -302,6 +303,7 @@ pub(crate) fn install_api(plugin: *mut Plugin) {
     function(lua, plugin, "platform_supports", platform_supports);
     function(lua, plugin, "mark_task", mark_task);
     function(lua, plugin, "lazy_field", lazy_field);
+    function(lua, plugin, "closest", closest);
     function(lua, plugin, "lazy_all", lazy_all);
     function(lua, plugin, "register_lazy", register_lazy);
     lua.push_str(&identifier);
