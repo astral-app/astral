@@ -4,6 +4,7 @@ import { join, relative } from 'node:path';
 import { type Plugin, transformWithOxc } from 'vite';
 
 import { repoRoot, site } from './addons.ts';
+import { studioFiles } from './studio-files.ts';
 
 const WORKER_URL = '/studio-service-worker.js';
 const WORKER_SOURCE = join(
@@ -19,7 +20,6 @@ const ICON_URL = '/studio-icon.svg';
 const ICON_SOURCE = join(repoRoot, 'packages', 'assets', 'logo.svg');
 const PUBLIC_DIR = join(import.meta.dirname, '..', 'public');
 const FILE_LIST_URL = '/studio-offline.json';
-const SKIPPED_EXTENSIONS = ['.map', '.html'];
 const HASHED_COPIES = /^\/screens\/.*\.bin$/;
 const DEVELOPMENT_BUILD = 'development';
 const BUILD_ID_LENGTH = 16;
@@ -81,13 +81,9 @@ export function astralStudioOffline(): Plugin {
 				return;
 			}
 
-			const kept = Object.keys(bundle)
-				.filter((name) => !SKIPPED_EXTENSIONS.some((extension) => name.endsWith(extension)))
-				.map((name) => `/${name}`);
-
-			const fileList = JSON.stringify([
-				...new Set([MANIFEST_URL, ICON_URL, ...kept, ...publicFiles()]),
-			]);
+			const fileList = JSON.stringify(
+				studioFiles(bundle, [MANIFEST_URL, ICON_URL], publicFiles()),
+			);
 
 			for (const [url, file] of served(buildId(fileList))) {
 				this.emitFile({ type: 'asset', fileName: url.slice(1), source: await file.body() });

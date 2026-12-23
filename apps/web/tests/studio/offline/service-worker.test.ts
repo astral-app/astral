@@ -1,10 +1,16 @@
 import { beforeAll, beforeEach, expect, test } from 'bun:test';
 
-type Listener = (event: { waitUntil(promise: Promise<unknown>): void }) => void;
+type Fired = {
+	waitUntil(promise: Promise<unknown>): void;
+	data?: { kind: string };
+	ports?: { postMessage(value: unknown): void }[];
+};
+type Listener = (event: Fired) => void;
 
 const ORIGIN = 'https://astral.test';
 const PAGES = ['/studio', '/studio/phone'];
-const NEW_BUILD = ['/assets/preview-new.wasm', '/assets/flow-new.bin', '/discord-fonts/sans.woff2'];
+const CORE = ['/assets/preview-new.wasm', '/assets/flow-new.bin'];
+const EXTRA = ['/assets/sheets-new.bin', '/discord-strings/fr.bin'];
 const OLD_BUILD = [
 	'/assets/preview-old.wasm',
 	'/screens/flow.bin',
@@ -38,14 +44,27 @@ async function answer(url: string): Promise<Response> {
 		throw new TypeError('offline');
 	}
 
-	return url.startsWith('/studio-offline.json') ? Response.json(NEW_BUILD) : new Response(url);
+	return url.startsWith('/studio-offline.json')
+		? Response.json({ core: CORE, extra: EXTRA })
+		: new Response(url);
 }
 
-async function fire(type: string) {
+async function fire(type: string, message: Omit<Fired, 'waitUntil'> = {}) {
 	const work: Promise<unknown>[] = [];
 
-	listeners.get(type)?.({ waitUntil: (promise) => work.push(promise) });
+	listeners.get(type)?.({ ...message, waitUntil: (promise) => work.push(promise) });
 	await Promise.all(work);
+}
+
+async function askForEverything(): Promise<unknown> {
+	const answers: unknown[] = [];
+
+	await fire('message', {
+		data: { kind: 'keep-everything' },
+		ports: [{ postMessage: (value) => answers.push(value) }],
+	});
+
+	return answers[0];
 }
 
 function storedPaths(): string[] {
@@ -72,16 +91,18 @@ beforeEach(() => {
 test('installing keeps the old build for the pages still open on it', async () => {
 	await fire('install');
 
-	expect(storedPaths()).toEqual(expect.arrayContaining([...PAGES, ...OLD_BUILD, ...NEW_BUILD]));
+	expect(storedPaths()).toEqual(expect.arrayContaining([...PAGES, ...OLD_BUILD, ...CORE]));
+	expect(storedPaths().filter((path) => EXTRA.includes(path))).toEqual([]);
 });
 
 test('activating deletes only what the new build replaced', async () => {
+	stored.set(absolute('/assets/sheets-new.bin'), new Response('opened before'));
 	await fire('install');
 	await fire('activate');
 
 	const paths = storedPaths();
 
-	expect(paths).toEqual(expect.arrayContaining([...PAGES, ...NEW_BUILD]));
+	expect(paths).toEqual(expect.arrayContaining([...PAGES, ...CORE, '/assets/sheets-new.bin']));
 	expect(paths.filter((path) => OLD_BUILD.includes(path))).toEqual([]);
 });
 
@@ -91,4 +112,23 @@ test('activating without the new list deletes nothing', async () => {
 	await fire('activate');
 
 	expect(storedPaths()).toEqual([...PAGES, ...OLD_BUILD]);
+});
+
+test('asking for everything keeps the rare files, in this build and the next', async () => {
+	expect(await askForEverything()).toBe(true);
+	expect(storedPaths()).toEqual(expect.arrayContaining([...CORE, ...EXTRA]));
+
+	for (const path of [...CORE, ...EXTRA]) {
+		stored.delete(absolute(path));
+	}
+
+	await fire('install');
+
+	expect(storedPaths()).toEqual(expect.arrayContaining([...CORE, ...EXTRA]));
+});
+
+test('asking for everything without a network reports that it is not kept', async () => {
+	online = false;
+
+	expect(await askForEverything()).toBe(false);
 });

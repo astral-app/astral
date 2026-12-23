@@ -69,6 +69,7 @@ import { appThemeNamed, Device } from './device';
 import { KEYS } from './keys';
 import { crowdFromSearch, seedFromSearch, withCrowd, withSeed } from './world-seed';
 import { keepStudioOffline } from './offline/keep-offline';
+import { offlineAction } from './offline/offline-action';
 
 function dialogOpen(): boolean {
 	return document.querySelector('[role=dialog][aria-modal=true]') !== null;
@@ -519,6 +520,7 @@ export function StudioApp() {
 				icon: ExternalIcon,
 				run: () => void openOnPhone(),
 			},
+			offlineAction(),
 			...accountActions(workspace),
 			{
 				id: 'docs',

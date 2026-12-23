@@ -3,7 +3,11 @@ type WorkerFetch = WorkerEvent & {
 	request: Request;
 	respondWith(response: Promise<Response>): void;
 };
-type WorkerMessage = WorkerEvent & { data: { kind?: string; urls?: string[] } | null };
+type WorkerMessage = WorkerEvent & {
+	data: { kind?: string; urls?: string[] } | null;
+	ports: readonly MessagePort[];
+};
+type StudioFiles = { core: string[]; extra: string[] };
 type OfflineScope = {
 	addEventListener(type: 'install' | 'activate', listener: (event: WorkerEvent) => void): void;
 	addEventListener(type: 'fetch', listener: (event: WorkerFetch) => void): void;
@@ -17,6 +21,7 @@ const CACHE = 'astral-studio';
 const PAGE = '/studio';
 const FILE_LIST = '/studio-offline.json';
 const BUILD_LIST = `${FILE_LIST}?build=${import.meta.env.STUDIO_BUILD}`;
+const EVERYTHING = '/studio-offline/everything';
 const HASHED = '/assets/';
 const REPLACED_EACH_BUILD = [
 	HASHED,
@@ -29,9 +34,9 @@ const REVALIDATED = ['/screens/', '/discord-', '/studio-icon.svg', '/studio.webm
 const PASSED = ['/api/', FILE_LIST, '/studio-service-worker.js'];
 const PARALLEL_FETCHES = 16;
 
-async function remember(cache: Cache, url: string) {
+async function remember(cache: Cache, url: string): Promise<boolean> {
 	if (await cache.match(url)) {
-		return;
+		return true;
 	}
 
 	try {
@@ -40,47 +45,67 @@ async function remember(cache: Cache, url: string) {
 		if (response.ok) {
 			await cache.put(url, response);
 		}
+
+		return response.ok;
 	} catch {
-		return;
+		return false;
 	}
 }
 
-async function rememberAll(urls: string[]) {
+async function rememberAll(urls: string[]): Promise<boolean> {
 	const cache = await caches.open(CACHE);
 	const queue = [...urls];
+	let complete = true;
 	const fetcher = async () => {
 		for (let url = queue.shift(); url !== undefined; url = queue.shift()) {
-			await remember(cache, url);
+			complete = (await remember(cache, url)) && complete;
 		}
 	};
 
 	await Promise.all(Array.from({ length: PARALLEL_FETCHES }, fetcher));
+
+	return complete;
 }
 
-async function listedFiles(cache: Cache): Promise<string[]> {
+async function listedFiles(cache: Cache): Promise<StudioFiles> {
 	await remember(cache, BUILD_LIST);
 
 	const list = await cache.match(BUILD_LIST);
 
-	return list ? ((await list.json()) as string[]) : [];
+	return list ? ((await list.json()) as StudioFiles) : { core: [], extra: [] };
 }
 
 async function install() {
 	const cache = await caches.open(CACHE);
 
 	await cache.add(PAGE).catch(() => undefined);
-	await rememberAll(await listedFiles(cache));
+
+	const { core, extra } = await listedFiles(cache);
+
+	await rememberAll((await cache.match(EVERYTHING)) ? [...core, ...extra] : core);
+}
+
+async function keepEverything(asker: MessagePort | undefined) {
+	const cache = await caches.open(CACHE);
+	const { core, extra } = await listedFiles(cache);
+	const kept = core.length > 0 && (await rememberAll([...core, ...extra]));
+
+	if (kept) {
+		await cache.put(EVERYTHING, new Response());
+	}
+
+	asker?.postMessage(kept);
 }
 
 async function dropOldBuilds() {
 	const cache = await caches.open(CACHE);
-	const listed = await listedFiles(cache);
+	const { core, extra } = await listedFiles(cache);
 
-	if (listed.length === 0) {
+	if (core.length === 0) {
 		return;
 	}
 
-	const current = new Set([BUILD_LIST, ...listed]);
+	const current = new Set([BUILD_LIST, ...core, ...extra]);
 	const outdated = (await cache.keys()).filter(({ url }) => {
 		const { pathname, search } = new URL(url);
 
@@ -185,5 +210,9 @@ worker.addEventListener('fetch', (event) => {
 worker.addEventListener('message', (event) => {
 	if (event.data?.kind === 'keep' && Array.isArray(event.data.urls)) {
 		event.waitUntil(rememberAll(event.data.urls));
+	}
+
+	if (event.data?.kind === 'keep-everything') {
+		event.waitUntil(keepEverything(event.ports[0]));
 	}
 });
