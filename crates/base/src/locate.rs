@@ -956,34 +956,12 @@ pub const HOST_CALL_WRAPPER: InstructionPattern = InstructionPattern {
     ],
 };
 
-pub const GUEST_CALLBACKS_BOX: InstructionPattern = InstructionPattern {
-    name: "guest callbacks box",
-    words: &[
-        (0xffff_ffff, 0x5280_0300),
-        (0xfc00_0000, 0x9400_0000),
-        (0xff00_001f, 0xb400_0000),
-        (0xffff_ffff, 0x3cc0_83e0),
-        (0xffff_ffff, 0x3d80_0000),
-        (0xffff_ffff, 0xf940_0fe8),
-        (0xffff_ffff, 0xf900_0808),
-        (0x9f00_001f, 0x9000_0008),
-        (0xffc0_03ff, 0x9100_0108),
-        (0xffff_ffff, 0xa900_a3e0),
-        (0xffff_ffff, 0x9100_23e0),
-        (0xffff_ffff, 0xaa13_03e1),
-    ],
-};
-
-const GUEST_VTABLE_REFERENCE: usize = 7;
-const GUEST_CALLBACKS_SIZE: u64 = 0x18;
+const GUEST_DISPATCH_PANIC: &[u8] = b"guest panicked handling an event";
 const GUEST_DISPATCH_SLOT: usize = 4;
+const LARGEST_GUEST: u64 = 0x200;
 
-pub const PATTERNS: &[InstructionPattern] = &[
-    HOST_CALLBACKS_BOX,
-    GUEST_CALLBACKS_BOX,
-    OPS_ARRIVED_PROLOGUE,
-    HOST_CALL_WRAPPER,
-];
+pub const PATTERNS: &[InstructionPattern] =
+    &[HOST_CALLBACKS_BOX, OPS_ARRIVED_PROLOGUE, HOST_CALL_WRAPPER];
 
 fn matches_pattern(words: &[[u8; 4]], index: usize, pattern: &InstructionPattern) -> bool {
     pattern
@@ -1210,44 +1188,48 @@ fn host_vtable_of(image: &Image) -> Option<u64> {
     Some(located_host_vtable_of(image).offset).filter(|offset| *offset != 0)
 }
 
-fn is_guest_vtable(image: &Image, vtable: u64) -> bool {
-    let Some(bytes) = image.bytes(vtable, (GUEST_DISPATCH_SLOT as u64 + 1) * 8) else {
-        return false;
-    };
+fn guest_dispatch_of(image: &Image) -> u64 {
+    let mut texts = Vec::new();
 
-    let words = bytes.as_chunks::<8>().0;
-    let dispatch = image.text_base.wrapping_add(code_offset(
-        image,
-        u64::from_le_bytes(words[GUEST_DISPATCH_SLOT]),
-    ));
+    for section in &image.strings {
+        needle_addresses(image, *section, GUEST_DISPATCH_PANIC, &mut texts);
+    }
 
-    u64::from_le_bytes(words[1]) == GUEST_CALLBACKS_SIZE
-        && u64::from_le_bytes(words[2]) == POINTER_ALIGN
-        && (image.text.addr..image.text.addr + image.text.size).contains(&dispatch)
+    if texts.is_empty() {
+        return 0;
+    }
+
+    single_function(image, &references_to(image, &texts))
+}
+
+fn is_guest_vtable(image: &Image, words: &[[u8; 8]], dispatch: u64) -> bool {
+    let word = |index: usize| words.get(index).map(|word| u64::from_le_bytes(*word));
+
+    word(GUEST_DISPATCH_SLOT).is_some_and(|pointer| code_offset(image, pointer) == dispatch)
+        && word(1).is_some_and(|size| (POINTER_ALIGN..=LARGEST_GUEST).contains(&size))
+        && word(2) == Some(POINTER_ALIGN)
 }
 
 fn guest_vtable_of(image: &Image) -> Option<u64> {
-    let words = image.text_words()?;
+    let dispatch = Some(guest_dispatch_of(image)).filter(|function| *function != 0)?;
+    let mut found = Vec::new();
 
-    let mut vtables: Vec<u64> = pattern_sites(image, &GUEST_CALLBACKS_BOX)
-        .into_iter()
-        .filter_map(|site| {
-            let index =
-                usize::try_from((site - image.text.addr) / 4).ok()? + GUEST_VTABLE_REFERENCE;
+    for section in &image.data {
+        let Some(bytes) = image.bytes(section.addr, section.size) else {
+            continue;
+        };
 
-            decode_address_reference(
-                words,
-                index,
-                u32::from_le_bytes(words[index]),
-                image.text.addr,
-            )
-        })
-        .collect();
-    vtables.sort_unstable();
-    vtables.dedup();
+        let words = bytes.as_chunks::<8>().0;
 
-    match vtables[..] {
-        [vtable] if is_guest_vtable(image, vtable) => Some(vtable - image.text_base),
+        for index in 0..words.len() {
+            if is_guest_vtable(image, &words[index..], dispatch) {
+                found.push(section.addr + index as u64 * 8 - image.text_base);
+            }
+        }
+    }
+
+    match found[..] {
+        [vtable] => Some(vtable),
         _ => None,
     }
 }
