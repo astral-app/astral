@@ -53,6 +53,7 @@ pub fn prompt_safe_start() {
         Some(Reason::Shortcut) => tr("ASTRAL_SAFE_START_SHORTCUT"),
         _ => tr("ASTRAL_SAFE_START"),
     };
+
     prompt(message.to_owned());
 }
 

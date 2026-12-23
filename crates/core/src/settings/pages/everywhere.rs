@@ -8,6 +8,7 @@ use super::{
     plugin_enabled, plugin_icon, plugins, query, row, search_toolbar, section, setting_entries,
     string,
 };
+
 use crate::app::recovery::Reason;
 use crate::lua::host::intents::{self, BuiltIn};
 use crate::lua::host::keys::{self, KeyCommand};
@@ -23,6 +24,7 @@ const SEARCH: &str = "everywhere";
 const OPEN: &str = "open:";
 const SHOWN_PER_SECTION: usize = 8;
 const DECLARED_ROUTES: [&str; 2] = ["general", "updates"];
+
 const PACKS: [(&str, &str, &str); 5] = [
     ("themes", "ASTRAL_THEMES", "PaintPaletteIcon"),
     ("icon_packs", "ASTRAL_ICON_PACKS", "ImageIcon"),
@@ -244,6 +246,7 @@ fn ranked(query: &str, all: &[Candidate]) -> Vec<usize> {
 #[optimize(size)]
 pub fn model() -> Page {
     let query = query(SEARCH);
+
     let all = if query.trim().is_empty() {
         page_candidates()
             .into_iter()
@@ -252,6 +255,7 @@ pub fn model() -> Page {
     } else {
         candidates()
     };
+
     let order = ranked(&query, &all);
     let sections = Group::ALL
         .iter()

@@ -199,6 +199,7 @@ pub fn register(lua: &mut Lua) -> Outcome {
             return Err("astral.intents.register: title is required".into());
         }
     };
+
     let plugin = super::identifier_of(lua);
     let key = format!("{plugin}/{id}");
     let mut intents = INTENTS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -250,10 +251,12 @@ pub fn unregister(lua: &mut Lua) -> Outcome {
     let id = lua.check_text(1)?;
     let key = format!("{}/{id}", super::identifier_of(lua));
     let mut intents = INTENTS.lock().unwrap_or_else(PoisonError::into_inner);
+
     let Some(index) = intents.iter().position(|intent| intent.key == key) else {
         lua.push_bool(false);
         return Ok(1);
     };
+
     let removed = intents.remove(index);
     publish(&intents);
     drop(intents);
