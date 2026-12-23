@@ -132,7 +132,7 @@ fn check(phone: &Dev, step: &mut LessonStep) -> Result<(), String> {
 }
 
 fn work_through(lesson: &mut Lesson, manifest: &str) -> Result<(), String> {
-    let _phone = RunningPhone::start(&Look::default())?;
+    let _phone = RunningPhone::start(&Look::default(), &[])?;
     let phone = Dev::studio();
     let mut written = lesson.start.clone();
 
