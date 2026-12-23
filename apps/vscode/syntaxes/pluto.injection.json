@@ -53,8 +53,12 @@
 					"name": "keyword.control.pluto"
 				},
 				{
-					"match": "^\\s*(defer)\\b(?=\\s*$|\\s+[A-Za-z_])",
-					"captures": { "1": { "name": "keyword.control.pluto" } }
+					"captures": {
+						"1": {
+							"name": "keyword.control.pluto"
+						}
+					},
+					"match": "^\\s*(defer)\\b(?=\\s*$|\\s+[A-Za-z_])"
 				},
 				{
 					"match": "(?<![.:])\\btry\\b(?=\\s+[A-Za-z_])",
