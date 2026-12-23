@@ -31,3 +31,7 @@ The four are at file scope and allocated once. Most of the 85 are `x or {}` fall
 ## Patching the second `build_expiry` function
 
 Phoenix has two functions holding the 14 and 7 day limits. One writes the status that the clock and the banners read, and astral already patches it on both platforms. The other returns the next moment the status will change; it never reports "expired", and the check it schedules calls the patched function again. A second patch would save a rare timer and add one more thing to find after each Discord update.
+
+## Author pills from decoration rules
+
+Rules cover patches and text styles, where a callback runs while Discord draws. Author pills stay callbacks: they are built on a worker thread and remembered for 30 seconds, and on the vphone (2026-12-23) reading the server and building the owner crown took about 35 µs per row. Rules for them would need facts, keyed values, time bindings and press handlers for a saving nobody sees.
