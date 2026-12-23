@@ -62,6 +62,11 @@ type Press = {
 };
 type Slider = { node: number; from: number; steps: number; length: number; value: number };
 type PressKind = 'tap' | 'hold';
+
+type Tapped = Point & { at: number };
+
+const DOUBLE_TAP_MS = 300;
+const DOUBLE_TAP_REACH = 24;
 type Page = { key: number; frame: PhoneFrame; entered: Motion | null };
 type Waiting = { key: number; layers: number; done: () => void };
 
@@ -429,6 +434,20 @@ export function PhoneScreen(props: PhoneScreenProps) {
 		return false;
 	}
 
+	let lastTap: Tapped | undefined;
+
+	function isSecondTap(point: Point): boolean {
+		const now = performance.now();
+		const twice =
+			lastTap !== undefined &&
+			now - lastTap.at < DOUBLE_TAP_MS &&
+			Math.hypot(point.x - lastTap.x, point.y - lastTap.y) < DOUBLE_TAP_REACH;
+
+		lastTap = twice ? undefined : { ...point, at: now };
+
+		return twice;
+	}
+
 	function follow(kind: PressKind, point: Point) {
 		const reachable = reachableAt(point);
 		const target = reachable.find((hit) => takes(hit, kind));
@@ -449,6 +468,14 @@ export function PhoneScreen(props: PhoneScreenProps) {
 		}
 
 		const cover = hitsAt(point)[reachable.length];
+
+		if (kind === 'tap' && !cover) {
+			const nodes = reachable.map(idOf).filter((id) => id !== undefined);
+
+			void phone.happen({ kind: 'row', nodes, twice: isSecondTap(point) });
+
+			return;
+		}
 
 		if (
 			kind === 'tap' &&

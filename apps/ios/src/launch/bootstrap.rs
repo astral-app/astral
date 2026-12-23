@@ -317,6 +317,7 @@ fn start_plugins() {
     crate::interface::reduced_motion::AstralInstallReducedMotion();
     app::start();
     crate::phoenix::message_menu::AstralInstallMessageMenu();
+    crate::phoenix::row_presses::install();
     crate::interface::audio_rate::AstralInstallAudioRate();
     crate::phoenix::tooltips::AstralInstallTooltips();
     crate::interface::emoji_composer::AstralInstallEmojiComposer();

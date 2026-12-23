@@ -25,6 +25,10 @@ pub enum Input {
     Hold {
         nodes: Vec<i32>,
     },
+    Row {
+        nodes: Vec<i32>,
+        twice: bool,
+    },
     Type {
         node: i32,
         text: String,
@@ -138,6 +142,7 @@ impl Simulator {
         Some(match input {
             Input::Tap { nodes } => return self.touched(nodes, Touch::Tap),
             Input::Hold { nodes } => return self.touched(nodes, Touch::Hold),
+            Input::Row { .. } => return None,
             Input::Link { text, .. } => Cause::Tap {
                 label: text.trim().to_owned(),
                 control: None,
@@ -187,6 +192,7 @@ impl Simulator {
         match input {
             Input::Tap { nodes } => return self.touch(&nodes, Touch::Tap),
             Input::Hold { nodes } => return self.touch(&nodes, Touch::Hold),
+            Input::Row { nodes, twice } => return self.press_row(&nodes, twice),
             Input::Link { node, link, text } => return self.tap_link(node, &link, &text),
             Input::Slide { node, value } => return self.slide(node, value),
             Input::Back => return self.back(),

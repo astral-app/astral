@@ -2424,6 +2424,8 @@ pub const fn event_permission(event: Event) -> Capability {
             Capability::UiComposer
         }
         Event::LinkOpen
+        | Event::MessagePress
+        | Event::MessageDoublePress
         | Event::PictureInPictureStart
         | Event::PictureInPictureStop
         | Event::SheetChange => Capability::UiNavigate,

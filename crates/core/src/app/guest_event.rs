@@ -20,6 +20,8 @@ pub struct EventIds {
     pub long_press: Option<u16>,
     pub change: Option<u16>,
     pub row_press_down: Option<u16>,
+    pub row_press: Option<u16>,
+    pub row_double_tap: Option<u16>,
     pub index: Option<u16>,
     pub dismiss: Option<u16>,
     pub change_text: Option<u16>,
@@ -41,6 +43,8 @@ pub fn ids_from(names: &[String]) -> EventIds {
         long_press: position(names, "longPress"),
         change: position(names, "change"),
         row_press_down: position(names, "rowPressDown"),
+        row_press: position(names, "rowPress"),
+        row_double_tap: position(names, "rowDoubleTap"),
         index: position(names, "index"),
         dismiss: position(names, "dismiss"),
         change_text: position(names, "changeText"),
@@ -101,6 +105,8 @@ pub enum Event<'a> {
     LongPress(i32),
     Change(i32, &'a [u8]),
     RowPressDown(i32, i64),
+    RowPress(i32, i64),
+    RowDoubleTap(i32, i64),
     Dismiss(i32),
     ChangeText(i32, &'a [u8]),
     Submit(i32),
@@ -122,6 +128,10 @@ pub fn decode<'a>(event: &'a [u8], ids: &EventIds) -> Event<'a> {
         kind if kind == ids.change => Event::Change(node, &event[PAYLOAD_OFFSET..]),
         kind if kind == ids.row_press_down => {
             Event::RowPressDown(node, row_index(event, ids.index))
+        }
+        kind if kind == ids.row_press => Event::RowPress(node, row_index(event, ids.index)),
+        kind if kind == ids.row_double_tap => {
+            Event::RowDoubleTap(node, row_index(event, ids.index))
         }
         kind if kind == ids.dismiss => Event::Dismiss(node),
         kind if kind == ids.change_text => Event::ChangeText(node, &event[PAYLOAD_OFFSET..]),
@@ -168,6 +178,15 @@ pub fn handle(event: &[u8]) -> i32 {
             super::touch_message(node, row);
             PASS
         }
+        Event::RowPress(node, _) | Event::RowDoubleTap(node, _) if super::overlays::owns(node) => {
+            HANDLED
+        }
+        Event::RowPress(node, row) => {
+            row_pressed(crate::lua::enums::Event::MessagePress, node, row)
+        }
+        Event::RowDoubleTap(node, row) => {
+            row_pressed(crate::lua::enums::Event::MessageDoublePress, node, row)
+        }
         Event::Dismiss(node) if super::overlays::dismissed(node) => HANDLED,
         Event::ChangeText(node, payload)
             if super::phoenix_sheets::input_event(node, Some(payload)) =>
@@ -187,6 +206,14 @@ pub fn handle(event: &[u8]) -> i32 {
                 PASS
             }
         }
+    }
+}
+
+fn row_pressed(event: crate::lua::enums::Event, list: i32, row: i64) -> i32 {
+    if super::press_row(event, list, row) {
+        HANDLED
+    } else {
+        PASS
     }
 }
 
@@ -237,6 +264,8 @@ mod tests {
             "rowPressDown".into(),
             "index".into(),
             "longPress".into(),
+            "rowPress".into(),
+            "rowDoubleTap".into(),
         ])
     }
 
@@ -274,6 +303,14 @@ mod tests {
         assert_eq!(
             decode(&frame(3, 2, &payload), &ids()),
             Event::RowPressDown(2, 31)
+        );
+        assert_eq!(
+            decode(&frame(6, 2, &payload), &ids()),
+            Event::RowPress(2, 31)
+        );
+        assert_eq!(
+            decode(&frame(7, 2, &payload), &ids()),
+            Event::RowDoubleTap(2, 31)
         );
         assert_eq!(row_index(&frame(3, 2, &[1]), Some(4)), NO_ROW);
     }

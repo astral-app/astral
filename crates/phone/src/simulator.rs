@@ -544,6 +544,25 @@ fn link_in(job: &Value) -> Option<String> {
     body["link"].as_str().map(str::to_owned)
 }
 
+fn place_in_list(node: &Value, above: &[&Value]) -> Option<(i32, i32)> {
+    let mut row = node;
+
+    for parent in above {
+        if parent["kind"] == "list" {
+            let place = parent["children"]
+                .as_array()?
+                .iter()
+                .position(|child| child["id"] == row["id"])?;
+
+            return Some((node_id(parent)?, i32::try_from(place).ok()?));
+        }
+
+        row = parent;
+    }
+
+    None
+}
+
 impl Simulator {
     pub fn start(setup: Setup, ask: Ask) -> Result<Simulator, String> {
         let server = world_of(&setup);
@@ -1396,26 +1415,28 @@ impl Simulator {
     }
 
     fn touch_row(&mut self, pressed: &Pressed<'_>) {
-        let mut row = pressed.node;
-
-        for parent in pressed.above {
-            if parent["kind"] == "list" {
-                let place = parent["children"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .position(|child| child["id"] == row["id"])
-                    .and_then(|place| i32::try_from(place).ok());
-
-                if let (Some(list), Some(place)) = (node_id(parent), place) {
-                    self.phone.event(list, "rowPressDown", &Payload::Row(place));
-                }
-
-                return;
-            }
-
-            row = parent;
+        if let Some((list, place)) = place_in_list(pressed.node, pressed.above) {
+            self.phone.event(list, "rowPressDown", &Payload::Row(place));
         }
+    }
+
+    pub fn press_row(&mut self, nodes: &[i32], twice: bool) -> bool {
+        let Some(tree) = self.phone.tree() else {
+            return false;
+        };
+        let row = nodes.iter().find_map(|id| {
+            let mut above = Vec::new();
+            let node = locate(&tree, i64::from(*id), &mut above)?;
+            above.reverse();
+            place_in_list(node, &above)
+        });
+        let event = if twice { "rowDoubleTap" } else { "rowPress" };
+
+        row.is_some_and(|(list, place)| {
+            self.phone
+                .event(list, event, &Payload::Row(place))
+                .is_some_and(|outcome| outcome.handled)
+        })
     }
 
     fn deliver_press(&mut self, node: i32, event: &str) -> bool {
