@@ -276,6 +276,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "astral-app-group"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "objc2",
+ "objc2-foundation",
+]
+
+[[package]]
 name = "astral-art"
 version = "0.1.0"
 dependencies = [
@@ -348,6 +357,7 @@ version = "0.1.0"
 dependencies = [
  "adb_client",
  "addr2line",
+ "astral-app-group",
  "astral-base",
  "astral-core",
  "astral-tools-build",
@@ -439,9 +449,7 @@ dependencies = [
 name = "astral-groups"
 version = "0.4.0"
 dependencies = [
- "libc",
- "objc2",
- "objc2-foundation",
+ "astral-app-group",
 ]
 
 [[package]]
@@ -464,6 +472,7 @@ dependencies = [
 name = "astral-ios"
 version = "0.48.0"
 dependencies = [
+ "astral-app-group",
  "astral-core",
  "block2",
  "dispatch2",

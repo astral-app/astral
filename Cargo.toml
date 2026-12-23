@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
 	"crates/addon-rules",
+	"crates/app-group",
 	"crates/art",
 	"crates/base",
 	"crates/core",
