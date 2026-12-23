@@ -544,6 +544,13 @@ fn assemble(source: &Source, destination: &Path, slim: bool) -> Result<(), Strin
         &archive::entries(&built)?,
         &REQUIRED_EXTENSIONS,
     )?;
+    let sizes = astral_tools_build::ipa_recompress::recompress(&built)
+        .map_err(|error| format!("recompressing the IPA failed: {error}"))?;
+    println!(
+        "recompressed the IPA from {:.1} MB to {:.1} MB",
+        sizes.before as f64 / 1_000_000.0,
+        sizes.after as f64 / 1_000_000.0
+    );
     files::copy(&built, destination)?;
     println!("created {}", destination.display());
 

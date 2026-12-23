@@ -1235,6 +1235,14 @@ criteria = "safe-to-deploy"
 version = "0.2.192"
 criteria = "safe-to-deploy"
 
+[[exemptions.libdeflate-sys]]
+version = "1.27.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.libdeflater]]
+version = "1.27.1"
+criteria = "safe-to-deploy"
+
 [[exemptions.libloading]]
 version = "0.8.9"
 criteria = "safe-to-deploy"
