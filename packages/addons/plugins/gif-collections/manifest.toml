@@ -6,6 +6,7 @@ min_api_version = "0.1.18"
 icon = "GifIcon"
 main = "main.lua"
 permissions = ["discord.api", "storage", "ui.dialogs", "ui.insert", "ui.navigate", "ui.toasts"]
+synced_storage = ["collections"]
 
 [[authors]]
 name = "adrian"

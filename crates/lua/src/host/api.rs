@@ -19,6 +19,12 @@ const MAXIMUM_JSON_TEXT: usize = 4 << 20;
 
 static STORAGE_PATH: RwLock<String> = RwLock::new(String::new());
 static STORAGE: OnceLock<Storage> = OnceLock::new();
+static SYNCED_LISTENER: OnceLock<fn(&str, &str, bool)> = OnceLock::new();
+
+/// Calls back with the plugin, the key and whether it was removed when a synced key changes.
+pub fn on_synced_change(listener: fn(&str, &str, bool)) {
+    let _ = SYNCED_LISTENER.set(listener);
+}
 
 pub type Outcome = Result<c_int, String>;
 
@@ -43,6 +49,7 @@ pub unsafe fn has_permission(state: *mut LuaState, capability: Capability) -> bo
     let Some(plugin) = (unsafe { crate::host::plugin_of(state).as_mut() }) else {
         return false;
     };
+
     let allowed = permission_prompt::decide(plugin, capability) == Decision::Granted;
 
     if allowed {
@@ -536,6 +543,20 @@ fn declared_storage_limit(lua: &Lua) -> Option<usize> {
         .storage_limit
 }
 
+fn announce_synced(lua: &Lua, key: &str, removed: bool) {
+    let Some(plugin) = lua.plugin() else { return };
+
+    if let Some(listener) = SYNCED_LISTENER.get()
+        && plugin
+            .package
+            .synced_storage
+            .iter()
+            .any(|synced| synced == key)
+    {
+        listener(plugin.identifier(), key, removed);
+    }
+}
+
 fn write_stored(lua: &mut Lua, stored: &str, key: &str, function: &str) -> Outcome {
     let storage = available_storage(lua)?;
 
@@ -549,7 +570,10 @@ fn write_stored(lua: &mut Lua, stored: &str, key: &str, function: &str) -> Outco
     let limit = declared_storage_limit(lua).unwrap_or(STORAGE_LIMIT);
 
     match storage.set_within(&plugin, stored, &value, limit) {
-        plugin_storage::SAVED | plugin_storage::REMOVED => Ok(0),
+        outcome @ (plugin_storage::SAVED | plugin_storage::REMOVED) => {
+            announce_synced(lua, stored, outcome == plugin_storage::REMOVED);
+            Ok(0)
+        }
         plugin_storage::OVER_LIMIT => Err(format!(
             "astral.storage: {plugin} would exceed {} KB",
             limit.min(STORAGE_LIMIT) >> 10
@@ -561,6 +585,7 @@ fn write_stored(lua: &mut Lua, stored: &str, key: &str, function: &str) -> Outco
 fn remove_stored(lua: &mut Lua, stored: &str) -> Outcome {
     let storage = available_storage(lua)?;
     storage.remove(&identifier(lua), stored);
+    announce_synced(lua, stored, true);
 
     Ok(0)
 }
@@ -737,6 +762,7 @@ fn parameters(lua: &mut Lua, function: &str) -> Result<Vec<Parameter>, String> {
 
     for position in 1..=count as i64 {
         let kind = lua.raw_get_index(2, position);
+
         let parameter = match kind {
             lua::TNIL => Parameter::Null,
             lua::TBOOLEAN => Parameter::Integer(i64::from(lua.to_bool(-1))),
@@ -750,6 +776,7 @@ fn parameters(lua: &mut Lua, function: &str) -> Result<Vec<Parameter>, String> {
                 ));
             }
         };
+
         lua.pop(1);
         found.push(parameter);
     }

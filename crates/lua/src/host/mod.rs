@@ -1821,6 +1821,7 @@ unsafe fn load_marked(
             crate::platform_constants::source_for(source, crate::platform_constants::current());
         unsafe { (*sandbox.as_ptr()).load_source(&source, identifier) }
     };
+
     let marked = core::str::from_utf8(source).ok().and_then(|source| {
         let chunk = String::from_utf8_lossy(identifier);
         marked_source(&chunk, source)
@@ -2445,6 +2446,35 @@ pub fn plugins_json() -> Value {
     }
 
     Value::Array(list)
+}
+
+pub struct SyncedStorage {
+    pub identifier: String,
+    pub name: String,
+    pub keys: Vec<String>,
+}
+
+/// The plugins whose manifest marks saved data as synced, with the keys it marks.
+pub fn synced_storage() -> Vec<SyncedStorage> {
+    let _held = lock();
+
+    plugins()
+        .iter()
+        .map(|plugin| unsafe { &**plugin })
+        .filter(|plugin| !plugin.package.synced_storage.is_empty())
+        .filter(|plugin| {
+            plugin
+                .package
+                .permissions
+                .iter()
+                .any(|permission| permission == "storage")
+        })
+        .map(|plugin| SyncedStorage {
+            identifier: plugin.identifier().to_owned(),
+            name: plugin.package.name.clone(),
+            keys: plugin.package.synced_storage.clone(),
+        })
+        .collect()
 }
 
 pub fn plugin_list() -> Value {

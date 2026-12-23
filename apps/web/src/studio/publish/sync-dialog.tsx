@@ -5,6 +5,7 @@ import {
 	DialogDescription,
 	DialogTitle,
 } from '@ui-sdk/solid/dialog';
+import { MAIN_FILE } from '~/studio/workspace/plugin-files';
 import { Show, createEffect, createSignal } from 'solid-js';
 
 import type { AddonKind } from '~/addons/types';
@@ -18,6 +19,7 @@ import { forgetGithubToken, githubToken, signInToGithub } from './github-sign-in
 import { GithubError } from './pull-request';
 import { syncWithGithub, type SyncChoice } from './repo-sync';
 
+const SYNCED_FILES = 2;
 const UNAUTHORIZED = 401;
 
 type SyncDialogProps = {
@@ -69,6 +71,12 @@ export function SyncDialog(props: SyncDialogProps) {
 		},
 	);
 
+	const extraFiles = () => {
+		const { main, files } = props.workspace.built();
+
+		return main === MAIN_FILE && files.length > SYNCED_FILES;
+	};
+
 	function link(): GithubLink {
 		const linked = current()?.github;
 		const same =
@@ -109,7 +117,7 @@ export function SyncDialog(props: SyncDialogProps) {
 			});
 
 			if (result.step === 'pull') {
-				props.workspace.restoreVersion(result.source);
+				props.workspace.restoreVersion({ source: result.source });
 			}
 
 			props.workspace.projects.linkGithub(open, { ...link(), base: result.base });
@@ -164,6 +172,12 @@ export function SyncDialog(props: SyncDialogProps) {
 						spellcheck={false}
 						onValueChange={(value) => setFolder(value.trim())}
 					/>
+					<Show when={extraFiles()}>
+						<p class='ws-note'>
+							Only main.lua and the manifest are synced. This plugin's other files
+							stay in the studio.
+						</p>
+					</Show>
 					<Show when={summary()}>{(text) => <p class='ws-note'>{text()}</p>}</Show>
 					<div class='ws-dialog-actions'>
 						<Show when={current()?.github}>

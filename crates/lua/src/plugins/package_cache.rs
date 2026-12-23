@@ -38,6 +38,8 @@ struct Parsed {
     network_hosts: Vec<String>,
     #[serde(default)]
     storage_limit: Option<usize>,
+    #[serde(default)]
+    synced_storage: Vec<String>,
     modules: Vec<(String, String, u64)>,
     shared_modules: Vec<String>,
     depends: Vec<(String, Option<String>)>,
@@ -125,6 +127,7 @@ fn snapshot(package: &Package, root: &Path) -> Option<Parsed> {
         permissions: package.permissions.clone(),
         network_hosts: package.network_hosts.clone(),
         storage_limit: package.storage_limit,
+        synced_storage: package.synced_storage.clone(),
         modules,
         shared_modules: package.shared_modules.clone(),
         depends: package
@@ -157,6 +160,7 @@ fn restore(parsed: Parsed, directory: &str, limits: Limits) -> Option<Package> {
         .into_iter()
         .map(|(id, range)| Dependency::ranged(&id, range.as_deref()))
         .collect::<Option<Vec<_>>>()?;
+
     let settings_schema = match parsed.settings_schema {
         Some(text) => Some(serde_json::from_str(&text).ok()?),
         None => None,
@@ -176,6 +180,7 @@ fn restore(parsed: Parsed, directory: &str, limits: Limits) -> Option<Package> {
         permissions: parsed.permissions,
         network_hosts: parsed.network_hosts,
         storage_limit: parsed.storage_limit,
+        synced_storage: parsed.synced_storage,
         modules: parsed
             .modules
             .into_iter()
@@ -215,13 +220,16 @@ pub fn cached(directory: &str, preferred: &[String], limits: Limits) -> Option<P
 
 pub fn remember(directory: &str, preferred: &[String], limits: Limits, package: &Package) {
     let root = Path::new(directory);
+
     let (Ok(signature), Some(manifest)) = (fs::read(root.join("signature")), manifest_stamp(root))
     else {
         return;
     };
+
     let Some(parsed) = snapshot(package, root) else {
         return;
     };
+
     let mut guard = entries();
     let known = guard.get_or_insert_with(BTreeMap::new);
 
@@ -248,13 +256,16 @@ pub fn save() {
     let Some(file) = FILE.get() else {
         return;
     };
+
     let guard = entries();
+
     let Some(bytes) = guard
         .as_ref()
         .and_then(|known| postcard::to_stdvec(known).ok())
     else {
         return;
     };
+
     drop(guard);
     let staging = file.with_extension("tmp");
 

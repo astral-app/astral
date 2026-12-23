@@ -1,5 +1,3 @@
-import { createSignal, flush } from 'solid-js';
-
 const STORAGE_KEY = 'astral.playground.tests';
 
 export const TEST_FILE = 'tests/plugin-test.lua';
@@ -54,9 +52,9 @@ function readStored(): Stored {
 	}
 }
 
-/** Each studio plugin's test file, kept in the browser beside its source. */
+/** Test files this browser kept before a plugin had files of its own. */
 export class TestStore {
-	private readonly storedSignal = createSignal<Stored>(readStored());
+	private readonly stored = readStored();
 
 	/**
 	 * A plugin's test source, the starter test when it has none yet.
@@ -64,34 +62,16 @@ export class TestStore {
 	 * @returns The test source.
 	 */
 	source(plugin: string): string {
-		return this.storedSignal[0]()[plugin] ?? STARTER_TEST;
+		return this.stored[plugin] ?? STARTER_TEST;
 	}
 
 	/**
 	 * Whether the plugin has a test of its own, not just the starter.
 	 * @param plugin The plugin's id, or `draft`.
-	 * @returns True once its test was edited.
+	 * @returns True when its test was edited.
 	 */
 	has(plugin: string): boolean {
-		return plugin in this.storedSignal[0]();
-	}
-
-	/**
-	 * Saves a plugin's test source.
-	 * @param plugin The plugin's id, or `draft`.
-	 * @param source The test source.
-	 */
-	save(plugin: string, source: string) {
-		const next = { ...this.storedSignal[0](), [plugin]: source };
-
-		this.storedSignal[1](() => next);
-		flush();
-
-		try {
-			localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-		} catch {
-			return;
-		}
+		return plugin in this.stored;
 	}
 }
 

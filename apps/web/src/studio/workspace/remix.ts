@@ -1,6 +1,8 @@
 import type { Author } from '~/addons/types';
 
-export type Remix = { name: string; authors: Author[]; source: string };
+import { pluginFiles, type PluginFiles } from './plugin-files';
+
+export type Remix = { name: string; authors: Author[]; source: string; modules?: PluginFiles };
 
 /**
  * Reads the marketplace plugin named by `?remix=<id>`, then drops the parameter so a reload doesn't copy it again.
@@ -19,5 +21,7 @@ export async function readRemix(): Promise<Remix | undefined> {
 
 	const { remixes } = await import('virtual:astral-addons/remix');
 
-	return remixes[id];
+	const loaded = await remixes[id]?.();
+
+	return loaded && { ...loaded.remix, modules: pluginFiles(loaded.remix.modules) };
 }

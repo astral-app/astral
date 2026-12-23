@@ -1,25 +1,41 @@
-const TEXT = 'source';
+import { MAIN_FILE, pluginFiles, type PluginFiles } from '~/studio/workspace/plugin-files';
+
+const MAIN_TEXT = 'source';
+const PATHS = 'files';
 
 function sendable(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
 	return new Uint8Array(bytes);
 }
 
+function textName(path: string): string {
+	return path === MAIN_FILE ? MAIN_TEXT : `file:${encodeURIComponent(path)}`;
+}
+
 export type CoEditing = {
-	changed(text: string): void;
+	changed(files: PluginFiles): void;
 	stop(): void;
 };
 
 export type CoEditOptions = {
 	host: boolean;
-	source: () => string;
-	apply: (text: string) => void;
+	files: () => PluginFiles;
+	apply: (files: PluginFiles) => void;
 	ended: () => void;
 };
 
+function isSame(first: PluginFiles, second: PluginFiles): boolean {
+	const paths = Object.keys(first);
+
+	return (
+		paths.length === Object.keys(second).length &&
+		paths.every((path) => first[path] === second[path])
+	);
+}
+
 /**
- * Keeps the addon's source in step with another studio over a data channel, merging both sides' edits with Loro.
+ * Keeps the addon's files in step with another studio over a data channel, merging both sides' edits with Loro.
  * @param channel The open channel to the other studio.
- * @param options Whether this studio started the session, how to read and replace the source, and what to do when it ends.
+ * @param options Whether this studio started the session, how to read and replace the files, main.lua among them, and what to do when it ends.
  * @returns The session: tell it about local edits, or stop it.
  */
 export async function startCoEdit(
@@ -28,13 +44,41 @@ export async function startCoEdit(
 ): Promise<CoEditing> {
 	const { LoroDoc } = await import('loro-crdt/base64');
 	const doc = new LoroDoc();
-	const text = doc.getText(TEXT);
+	const paths = doc.getMap(PATHS);
+	const textOf = (path: string) => doc.getText(textName(path));
 	let ready = options.host;
 	let stopped = false;
 
-	if (options.host) {
-		text.insert(0, options.source());
+	function write(files: PluginFiles) {
+		for (const [path, text] of Object.entries(files)) {
+			if (path !== MAIN_FILE && !paths.get(path)) {
+				paths.set(path, true);
+			}
+
+			textOf(path).update(text);
+		}
+
+		for (const path of paths.keys()) {
+			if (!(path in files)) {
+				paths.delete(path);
+				textOf(path).update('');
+			}
+		}
+
 		doc.commit();
+	}
+
+	function read(): PluginFiles {
+		const others = paths.keys().map((path) => [path, textOf(path).toString()]);
+
+		return {
+			...pluginFiles(Object.fromEntries(others)),
+			[MAIN_FILE]: textOf(MAIN_FILE).toString(),
+		};
+	}
+
+	if (options.host) {
+		write(options.files());
 	}
 
 	const unsubscribe = doc.subscribeLocalUpdates((bytes) => {
@@ -47,9 +91,9 @@ export async function startCoEdit(
 		doc.import(new Uint8Array(event.data));
 		ready = true;
 
-		const merged = text.toString();
+		const merged = read();
 
-		if (merged !== options.source()) {
+		if (!isSame(merged, options.files())) {
 			options.apply(merged);
 		}
 	}
@@ -75,12 +119,11 @@ export async function startCoEdit(
 
 	return {
 		changed(next) {
-			if (!ready || stopped || next === text.toString()) {
+			if (!ready || stopped || isSame(next, read())) {
 				return;
 			}
 
-			text.update(next);
-			doc.commit();
+			write(next);
 		},
 		stop,
 	};

@@ -137,6 +137,23 @@ fn networked_plugins_must_say_which_hosts_they_reach() {
 }
 
 #[test]
+fn synced_storage_needs_the_storage_permission_and_a_key() {
+    let problems = |permissions: &str, keys: &str| {
+        manifest_problems(
+            AddonKind::Plugin,
+            "sample",
+            &format!(
+                "id = \"astral.sample\"\nname = \"Sample\"\ndescription = \"Does it.\"\npermissions = [{permissions}]\nsynced_storage = [{keys}]\n"
+            ),
+        )
+    };
+
+    assert!(problems("\"storage\"", "\"rules\"").is_empty());
+    assert!(problems("\"storage\"", "")[0].contains("is empty"));
+    assert!(problems("", "\"rules\"")[0].contains("storage permission"));
+}
+
+#[test]
 fn every_used_api_needs_a_provider_among_the_addons() {
     let parse = |text: &str| toml::from_str::<toml::Table>(text).expect("manifest");
     let manifests = vec![

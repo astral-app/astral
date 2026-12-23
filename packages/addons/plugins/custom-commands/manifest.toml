@@ -7,6 +7,7 @@ icon = "KeyboardIcon"
 main = "main.lua"
 start = "idle"
 permissions = ["commands", "storage", "ui.dialogs", "ui.toasts", "files.read"]
+synced_storage = ["commands"]
 
 [[authors]]
 name = "adrian"

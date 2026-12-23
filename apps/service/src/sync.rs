@@ -46,6 +46,9 @@ pub const MAX_INSTALLS: usize = 500;
 pub const SETTINGS_MAX_DEPTH: usize = 8;
 pub const MAX_STORE_BYTES: usize = 64 * 1024;
 pub const MAX_DOCUMENT_BYTES: usize = 512 * 1024;
+pub const MAX_STORAGE_STORE_BYTES: usize = 128 * 1024;
+pub const MAX_STORAGE_BYTES: usize = 256 * 1024;
+const STORAGE_KEY_MAX_LENGTH: usize = 64;
 const MAX_STORES: usize = 1000;
 const MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
 const DATABASE: &str = "INSTALLS";
@@ -60,6 +63,7 @@ const UPDATE_DOCUMENT: &str = "UPDATE sync_documents SET revision = ?2, document
 const DELETE_DOCUMENT: &str = "DELETE FROM sync_documents WHERE account_id = ?1";
 
 pub type Bucket = Map<String, Value>;
+pub type Stores = BTreeMap<String, Bucket>;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Install {
@@ -82,6 +86,8 @@ pub struct Document {
     pub addons: BTreeMap<String, KindDocument>,
     #[serde(default)]
     pub settings: BTreeMap<String, Bucket>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub storage: Option<Stores>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -115,6 +121,7 @@ pub fn empty_document() -> Document {
             .map(|kind| ((*kind).to_owned(), KindDocument::default()))
             .collect(),
         settings: BTreeMap::new(),
+        storage: Some(Stores::new()),
     }
 }
 
@@ -240,13 +247,74 @@ pub fn strip_document(input: &Document) -> std::result::Result<Document, TooLarg
             strip_store(name, store).map(|stripped| (name.clone(), stripped))
         })
         .collect();
-    let document = Document { addons, settings };
+
+    let mut document = Document {
+        addons,
+        settings,
+        storage: None,
+    };
 
     if byte_length(&document) > MAX_DOCUMENT_BYTES {
         return Err(TooLarge("The Sync document is too large.".into()));
     }
 
+    document.storage = input
+        .storage
+        .as_ref()
+        .map(|storage| strip_storage(storage, &document))
+        .transpose()?;
+
     Ok(document)
+}
+
+fn strip_storage(storage: &Stores, document: &Document) -> std::result::Result<Stores, TooLarge> {
+    let mut stripped = Stores::new();
+
+    for (plugin, store) in storage {
+        let installed = document
+            .addons
+            .get("plugins")
+            .is_some_and(|kind| kind.installs.iter().any(|install| &install.id == plugin));
+
+        if !installed {
+            continue;
+        }
+
+        let store: Bucket = store
+            .iter()
+            .filter(|(key, value)| key.len() <= STORAGE_KEY_MAX_LENGTH && !value.is_null())
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+
+        if byte_length(&store) > MAX_STORAGE_STORE_BYTES {
+            return Err(TooLarge(format!("The data {plugin} saved is too large.")));
+        }
+
+        if !store.is_empty() {
+            stripped.insert(plugin.clone(), store);
+        }
+    }
+
+    if byte_length(&stripped) > MAX_STORAGE_BYTES {
+        return Err(TooLarge("The data plugins saved is too large.".into()));
+    }
+
+    Ok(stripped)
+}
+
+/// Keeps what plugins saved when a client too old to know about it uploads a document.
+pub fn keep_storage(
+    document: &mut Document,
+    stored: Option<&Stores>,
+) -> std::result::Result<(), TooLarge> {
+    if document.storage.is_none() {
+        document.storage = Some(match stored {
+            Some(stored) => strip_storage(stored, document)?,
+            None => Stores::new(),
+        });
+    }
+
+    Ok(())
 }
 
 pub fn iso_time(ms: i64) -> String {
@@ -286,6 +354,11 @@ fn empty_state() -> State {
     }
 }
 
+fn with_storage(mut document: Document) -> Document {
+    document.storage.get_or_insert_default();
+    document
+}
+
 async fn read_state(database: &D1Database, account: &str) -> Result<State> {
     let row = database
         .prepare(READ_DOCUMENT)
@@ -296,7 +369,9 @@ async fn read_state(database: &D1Database, account: &str) -> Result<State> {
     Ok(row.map_or_else(empty_state, |row| State {
         revision: row.revision as u64,
         updated_at: Some(iso_time(row.updated_at as i64)),
-        document: serde_json::from_str(&row.document).unwrap_or_else(|_| empty_document()),
+        document: with_storage(
+            serde_json::from_str(&row.document).unwrap_or_else(|_| empty_document()),
+        ),
     }))
 }
 
@@ -365,10 +440,18 @@ async fn handle(mut request: Request, context: RouteContext<()>) -> Result<Respo
                 return error("invalid_request", "Not a Sync document.", 400);
             };
 
-            let document = match strip_document(&put.document) {
+            let mut document = match strip_document(&put.document) {
                 Ok(document) => document,
                 Err(TooLarge(message)) => return error("sync_document_too_large", &message, 413),
             };
+
+            if document.storage.is_none() {
+                let stored = read_state(&database, &account.id).await?.document.storage;
+
+                if let Err(TooLarge(message)) = keep_storage(&mut document, stored.as_ref()) {
+                    return error("sync_document_too_large", &message, 413);
+                }
+            }
 
             match save_state(&database, &account.id, put.revision, document).await? {
                 Some(state) => api::ok(&state),

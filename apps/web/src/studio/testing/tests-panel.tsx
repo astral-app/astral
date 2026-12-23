@@ -1,11 +1,12 @@
 import { For, Show, createSignal } from 'solid-js';
 
 import type { Session } from '~/studio/session';
+import { MAIN_FILE } from '~/studio/workspace/plugin-files';
 import { Button } from '~/ui';
 
 import { CrawlPanel } from './crawl-panel';
 import { HuntPanel } from './hunt-panel';
-import { runTests, testCells, type Platform, type TestResult } from './run-tests';
+import { runTests, testCells, testFiles, type Platform, type TestResult } from './run-tests';
 import { ScenarioPanel } from './scenario-panel';
 import { TEST_FILE, testStore } from './test-store';
 
@@ -34,10 +35,15 @@ export function TestsPanel(props: TestsPanelProps) {
 	const [results, setResults] = createSignal<Cell[]>([]);
 	const [running, setRunning] = createSignal(false);
 
+	const test = () => props.session.files[TEST_FILE] ?? testStore.source(props.plugin);
+	const others = () =>
+		testFiles(props.session.files).filter((path: string) => path !== TEST_FILE);
+
 	async function run() {
 		const files = {
-			'main.lua': props.session.source,
-			[TEST_FILE]: testStore.source(props.plugin),
+			...(others().length === 0 ? { [TEST_FILE]: test() } : {}),
+			...props.session.files,
+			[MAIN_FILE]: props.session.source,
 		};
 
 		setRunning(true);
@@ -55,17 +61,23 @@ export function TestsPanel(props: TestsPanelProps) {
 	return (
 		<div class='tests-panel'>
 			<div class='tests-head'>
-				<code>{TEST_FILE}</code>
+				<code>
+					{others().length === 0 ? TEST_FILE : testFiles(props.session.files).join(', ')}
+				</code>
 				<Button variant='primary' size='sm' disabled={running()} onClick={() => void run()}>
 					{running() ? 'Running…' : 'Run tests'}
 				</Button>
 			</div>
-			<textarea
-				class='tests-source'
-				spellcheck={false}
-				value={testStore.source(props.plugin)}
-				onInput={(event) => testStore.save(props.plugin, event.currentTarget.value)}
-			/>
+			<Show when={others().length === 0}>
+				<textarea
+					class='tests-source'
+					spellcheck={false}
+					value={test()}
+					onInput={(event) =>
+						props.session.keepFile(TEST_FILE, event.currentTarget.value)
+					}
+				/>
+			</Show>
 			<div class='tests-grid'>
 				<For each={results()}>
 					{(cell) => (
@@ -78,6 +90,9 @@ export function TestsPanel(props: TestsPanelProps) {
 							<div class='console-row'>
 								<strong>{cellState(cell)}</strong>
 								<span>{cell.platform}</span>
+								<Show when={others().length > 0}>
+									<code>{cell.file}</code>
+								</Show>
 								<Show when={finished(cell) && cell}>
 									{(done) => (
 										<span class='console-muted'>

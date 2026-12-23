@@ -222,6 +222,12 @@ fn market_options() -> Value {
                     tr("ASTRAL_MARKET_FILTER_AVAILABLE").into(),
                     None,
                 ),
+                ("new", tr("ASTRAL_MARKET_FILTER_NEW").into(), None),
+                (
+                    "following",
+                    tr("ASTRAL_MARKET_FILTER_FOLLOWING").into(),
+                    None,
+                ),
             ],
         },
     ])

@@ -32,6 +32,7 @@ export type PhoneAddon = {
 	files: PhoneFile[];
 	manifest: string;
 	main: string;
+	modules: Record<string, string>;
 	disk: string;
 };
 
@@ -991,6 +992,7 @@ export class PhoneControl {
 			const { status, body } = await this.phone.dev('PUT', '/plugin', {
 				manifest: addon.manifest,
 				main: addon.main,
+				modules: addon.modules,
 			});
 			const reply = body as PushReply;
 

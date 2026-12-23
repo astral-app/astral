@@ -3,6 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use super::storage_merge::Stores;
+
 pub const KINDS: [&str; 6] = [
     "plugins",
     "themes",
@@ -35,6 +37,8 @@ pub struct Document {
     pub addons: BTreeMap<String, KindDocument>,
     #[serde(default)]
     pub settings: BTreeMap<String, Bucket>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub storage: Option<Stores>,
 }
 
 impl Document {
@@ -45,6 +49,7 @@ impl Document {
                 .map(|kind| ((*kind).to_owned(), KindDocument::default()))
                 .collect(),
             settings: BTreeMap::new(),
+            storage: None,
         }
     }
 
@@ -81,6 +86,11 @@ pub enum Action {
         key: String,
         value: Option<Value>,
     },
+    SetStorage {
+        plugin: String,
+        key: String,
+        value: Option<Value>,
+    },
 }
 
 impl Action {
@@ -91,6 +101,7 @@ impl Action {
             Action::SetEnabled { .. } => 2,
             Action::Apply { .. } => 3,
             Action::SetSetting { .. } => 4,
+            Action::SetStorage { .. } => 5,
         }
     }
 }
@@ -314,7 +325,11 @@ pub fn merge(base: &Document, local: &Document, remote: &Document) -> Merged {
     }
 
     Merged {
-        document: Document { addons, settings },
+        document: Document {
+            addons,
+            settings,
+            storage: None,
+        },
         actions,
     }
 }

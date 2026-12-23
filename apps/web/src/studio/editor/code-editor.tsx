@@ -71,6 +71,8 @@ export type EditorApi = {
 
 export type CodeEditorProps = {
 	value: string;
+	/** Whether it holds Lua, true by default. */
+	lua?: boolean;
 	entries: Map<string, ApiEntry>;
 	problems: Problem[];
 	onInput?: (value: string) => void;
@@ -401,9 +403,19 @@ export function CodeEditor(props: CodeEditorProps) {
 		return true;
 	}
 
-	function extensions() {
+	function luaExtensions() {
 		const smarts = intellisense(() => props.entries);
 
+		return [
+			plutoIndent,
+			autocompletion({ override: [smarts.completions], activateOnTyping: true }),
+			pluto,
+			...smarts.extensions,
+			...languageServerFeatures(),
+		];
+	}
+
+	function extensions() {
 		return [
 			lineNumbers(),
 			...(props.onToggleBreakpoint
@@ -421,22 +433,18 @@ export function CodeEditor(props: CodeEditorProps) {
 			indentOnInput(),
 			indentUnit.of('\t'),
 			EditorState.tabSize.of(4),
-			plutoIndent,
 			bracketMatching(),
 			closeBrackets(),
-			autocompletion({ override: [smarts.completions], activateOnTyping: true }),
+			...((props.lua ?? true) ? luaExtensions() : []),
 			rectangularSelection(),
 			crosshairCursor(),
 			highlightActiveLine(),
 			highlightSelectionMatches(),
-			pluto,
 			astralTheme,
 			marksField,
 			liveValues((line) => props.onEarlierValues?.(line) ?? Promise.resolve([])),
 			wrapping.of([]),
 			vimKeys.of([]),
-			...smarts.extensions,
-			...languageServerFeatures(),
 			keymap.of([
 				{ key: 'Alt-z', run: toggleWrap },
 				{ key: 'Mod-/', run: toggleComment },

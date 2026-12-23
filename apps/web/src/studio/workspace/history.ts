@@ -1,12 +1,13 @@
 import { createSignal, flush } from 'solid-js';
 
 import { readStored as readStoredText, writeStored } from './opfs-store';
+import { listing, type PluginFiles } from './plugin-files';
 
 const STORAGE_KEY = 'astral.playground.history';
 const MAX_VERSIONS = 40;
 const AUTOMATIC_GAP_MS = 5 * 60 * 1000;
 
-export type Version = { at: number; source: string };
+export type Version = { at: number; source: string; modules?: PluginFiles };
 
 type Stored = Record<string, Version[]>;
 
@@ -53,14 +54,14 @@ export class History {
 	/**
 	 * Keeps the source as a version when it changed and the last one is old enough, or always when forced.
 	 * @param plugin The plugin's id.
-	 * @param source Its source now.
+	 * @param content Its source and other files now.
 	 * @param force Record even when the last version is recent.
 	 */
-	record(plugin: string, source: string, force = false) {
+	record(plugin: string, { source, modules }: Omit<Version, 'at'>, force = false) {
 		const versions = this.versions(plugin);
 		const latest = versions[0];
 
-		if (latest?.source === source) {
+		if (latest && listing(latest.source, latest.modules) === listing(source, modules)) {
 			return;
 		}
 
@@ -70,7 +71,7 @@ export class History {
 
 		this.write({
 			...this.stored,
-			[plugin]: [{ at: Date.now(), source }, ...versions].slice(0, MAX_VERSIONS),
+			[plugin]: [{ at: Date.now(), source, modules }, ...versions].slice(0, MAX_VERSIONS),
 		});
 	}
 
