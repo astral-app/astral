@@ -504,9 +504,47 @@ impl Value {
         *self = value;
     }
 
+    /// Frees the value. A long chain, such as a linked list, is freed piece by piece, since
+    /// every link would otherwise take more of the native stack.
     #[cold]
     #[inline(never)]
     fn release_last(&mut self) {
+        if matches!(self.tag(), WIDE_TAG | STR_TAG) {
+            return self.release_whole();
+        }
+
+        RELEASING.with(|releasing| {
+            let depth = releasing.depth.get();
+
+            if depth >= MAX_RELEASE_DEPTH && self.release_later(releasing) {
+                return;
+            }
+
+            releasing.depth.set(depth + 1);
+            self.release_whole();
+
+            if depth == 0 && releasing.is_behind.replace(false) {
+                while let Some(value) = UNRELEASED.with(|values| values.borrow_mut().pop()) {
+                    drop(value);
+                }
+            }
+
+            releasing.depth.set(depth);
+        });
+    }
+
+    fn release_later(&self, releasing: &Releasing) -> bool {
+        let is_kept = UNRELEASED
+            .try_with(|values| values.borrow_mut().push(Value(self.0)))
+            .is_ok();
+        releasing
+            .is_behind
+            .set(is_kept || releasing.is_behind.get());
+        is_kept
+    }
+
+    #[inline(always)]
+    fn release_whole(&mut self) {
         let address = self.address();
         unsafe {
             match self.tag() {
@@ -522,6 +560,23 @@ impl Value {
             }
         }
     }
+}
+
+const MAX_RELEASE_DEPTH: usize = 100;
+
+struct Releasing {
+    depth: Cell<usize>,
+    is_behind: Cell<bool>,
+}
+
+thread_local! {
+    static RELEASING: Releasing = const {
+        Releasing {
+            depth: Cell::new(0),
+            is_behind: Cell::new(false),
+        }
+    };
+    static UNRELEASED: RefCell<Vec<Value>> = const { RefCell::new(Vec::new()) };
 }
 
 impl Clone for Value {
