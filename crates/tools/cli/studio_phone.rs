@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use astral_phone::{ANDROID_CAPTURE, SCREENS, Setup, Simulator};
 use serde_json::{Map, Value, json};
 
-use crate::dev::STUDIO_PORT;
+use crate::dev::studio_port;
 use crate::dev_bridge::{self, Request};
 use crate::flags::Flags;
 use crate::{files, repo, studio, studio_hand};
@@ -246,7 +246,7 @@ fn stop_with_parent() {
 
 fn phone(arguments: &[String]) -> Result<(), String> {
     let flags = Flags::new("studio phone")
-        .string("port", &STUDIO_PORT.to_string())
+        .string("port", &studio_port())
         .string("scene", "")
         .string("state", "")
         .string("platform", "ios")

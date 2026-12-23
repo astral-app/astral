@@ -23,12 +23,20 @@ impl Drop for Agent {
     }
 }
 
+fn free_port() -> u16 {
+    std::net::TcpListener::bind("127.0.0.1:0")
+        .and_then(|listener| listener.local_addr())
+        .expect("a free port")
+        .port()
+}
+
 impl Agent {
     fn start() -> Agent {
         let program = std::env::var_os("NEXTEST_BIN_EXE_astral")
             .unwrap_or_else(|| env!("CARGO_BIN_EXE_astral").into());
         let mut child = Command::new(program)
             .arg("mcp")
+            .env("ASTRAL_STUDIO_PORT", free_port().to_string())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
