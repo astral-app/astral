@@ -196,6 +196,10 @@ reason = "older copy pulled by asn1-rs-derive, asn1-rs-impl, curve25519-dalek-de
 
 [[bans.skip]]
 crate = "windows-link@0.2.1"
+reason = "older copy pulled by jiff"
+
+[[bans.skip]]
+crate = "windows-link@0.100.0"
 reason = "older copy pulled by jni"
 
 [[bans.skip]]
