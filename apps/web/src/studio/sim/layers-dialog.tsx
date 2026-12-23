@@ -11,12 +11,14 @@ import {
 	phoenixDraw,
 	phoenixLayers,
 	type Drawing,
+	type PhoenixNode,
 	type ScreenLayers,
 	type Waste,
 	type WastedShape,
 } from '~/studio/engine/preview';
 import { Button } from '~/ui';
 import { createGpuPainter, type GpuPainter, type Offset } from './gpu-painter';
+import { nodeName } from './node-names';
 import { shownLayout } from './phone-layout';
 import './layers-dialog.css';
 
@@ -30,22 +32,27 @@ const HOTTEST = 6;
 const HEAT_HUE = 220;
 const HEAT_ALPHA = 0.55;
 
-type Sheet = { drawing: Drawing; layers: ScreenLayers; size: [width: number, height: number] };
+type Sheet = {
+	tree: PhoenixNode;
+	drawing: Drawing;
+	layers: ScreenLayers;
+	size: [width: number, height: number];
+};
 
 type Plane = { sheet: Sheet; shapes: number[] };
 
 type Shown = WastedShape & { sheet: Sheet; plane: number };
 
-function reasonOf(why: Waste, paths: string[]): string {
+function reasonOf(why: Waste, { tree, layers }: Sheet): string {
 	switch (why.kind) {
 		case 'covered':
-			return `Covered by one opaque shape, ${paths[why.by] || 'the screen'}`;
+			return `covered by ${nodeName(tree, layers.paths[why.by] ?? '')}`;
 		case 'clipped':
-			return 'Cut away by what holds it';
+			return 'cut away by what holds it';
 		case 'off_screen':
-			return 'Outside the screen';
+			return 'outside the screen';
 		case 'clear':
-			return 'Has nothing to paint';
+			return 'has nothing to paint';
 	}
 }
 
@@ -57,6 +64,7 @@ async function takeApart(): Promise<Sheet[]> {
 			const [, , width, height] = frames[''];
 
 			return {
+				tree,
 				drawing,
 				layers: await phoenixLayers(tree, frames, offsets),
 				size: [width, height] as [number, number],
@@ -335,8 +343,10 @@ export function LayersDialog(props: { open: boolean; onOpenChange: (open: boolea
 									onPointerEnter={() => setPointed(shape)}
 									onPointerLeave={() => setPointed(undefined)}
 								>
-									<code>{shape.path || 'screen'}</code>{' '}
-									{reasonOf(shape.why, shape.sheet.layers.paths)}
+									<b title={shape.path}>
+										{nodeName(shape.sheet.tree, shape.path)}
+									</b>
+									: {reasonOf(shape.why, shape.sheet)}
 								</li>
 							)}
 						</For>
