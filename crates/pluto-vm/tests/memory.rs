@@ -1,9 +1,11 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use astral_pluto_vm::{HookMask, Kind, Userdata, Value, Vm};
 
 const LIMIT: usize = 4 << 20;
+const HOLD: &str = "held = {} for i = 1, 16 do held[i] = string.rep('x', 1000000) .. i end";
+const IS_SMALL: &str = "return collectgarbage('count') < 1000";
 
 fn limited() -> Vm {
     let mut vm = Vm::new();
@@ -114,4 +116,44 @@ fn userdata_is_finalized_once_when_nothing_points_to_it() {
     assert_eq!(finalized.get(), 1);
     vm.close();
     assert_eq!(finalized.get(), 101);
+}
+
+#[test]
+fn a_vm_growing_on_another_thread_does_not_count() {
+    let mut vm = Vm::new();
+    vm.set_global(
+        "grow_elsewhere",
+        Value::native("grow_elsewhere", |_, _| {
+            let worker = std::thread::spawn(|| {
+                let mut worker = Vm::new();
+                let grown = outcome(&mut worker, HOLD);
+                std::mem::forget(worker);
+                grown
+            });
+            assert_eq!(worker.join().expect("worker finished"), "");
+            Ok(Vec::new())
+        }),
+    );
+
+    let source = format!("grow_elsewhere() {IS_SMALL}");
+    assert_eq!(outcome(&mut vm, &source), "true");
+}
+
+#[test]
+fn a_vm_called_by_another_one_keeps_its_own_count() {
+    let mut vm = Vm::new();
+    let inner = Rc::new(RefCell::new(Vm::new()));
+    let called = inner.clone();
+    vm.set_global(
+        "call_inner",
+        Value::native("call_inner", move |_, _| {
+            assert_eq!(outcome(&mut called.borrow_mut(), HOLD), "");
+            Ok(Vec::new())
+        }),
+    );
+
+    let source = format!("call_inner() {IS_SMALL}");
+    assert_eq!(outcome(&mut vm, &source), "true");
+    assert!(inner.borrow().memory() > 3 * LIMIT);
+    assert!(vm.memory() < LIMIT / 4);
 }
