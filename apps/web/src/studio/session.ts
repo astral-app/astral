@@ -73,7 +73,8 @@ export type ConsoleTab =
 	| 'ask'
 	| 'tests'
 	| 'debug'
-	| 'profile';
+	| 'profile'
+	| 'lesson';
 export type NetworkMode = NetworkName;
 export type PhonePlatform = 'ios' | 'android';
 

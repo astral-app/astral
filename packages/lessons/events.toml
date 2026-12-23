@@ -1,0 +1,45 @@
+id = "events"
+title = "Listen and count"
+summary = "React to what happens in Discord, and to time passing."
+start = """
+local seen = 0
+"""
+
+[[steps]]
+title = "Run something later"
+text = """
+`astral.time.after(milliseconds, fn)` runs your function once, after a wait.
+
+Show a toast titled `One second later` after 1000 milliseconds.
+"""
+hint = "`astral.time.after(1000, fn() astral.toasts.info(\"One second later\") end)`"
+solution = """
+local seen = 0
+
+astral.time.after(1000, fn()
+	astral.toasts.info("One second later")
+end)
+"""
+calls = ["astral.time.after", "astral.toasts.info"]
+
+[[steps.checks]]
+wait = "text:One second later"
+seconds = 4
+
+[[steps]]
+title = "Hear new messages"
+text = """
+`astral.events.on` calls your function each time something happens. `astral.Event.MessageCreate` is a new message, and `payload.message` holds it.
+
+Add one to `seen` for each message and log the count with `print`. Send something in the composer to try it.
+"""
+hint = "`astral.events.on(astral.Event.MessageCreate, fn(payload) seen += 1 print(\"seen\", seen) end)`"
+solution = """
+local seen = 0
+
+astral.events.on(astral.Event.MessageCreate, fn(payload)
+	seen += 1
+	print("seen", seen)
+end)
+"""
+calls = ["astral.events.on"]

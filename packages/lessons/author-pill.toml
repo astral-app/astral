@@ -1,0 +1,50 @@
+id = "author-pill"
+title = "A pill beside a name"
+summary = "Decorate message authors, and only the ones you choose."
+start = """
+-- Open a channel on the phone to see its messages.
+"""
+
+[[steps]]
+title = "Tag every author"
+text = """
+`astral.ui.decorate` runs your function for each thing Discord draws of one kind. `astral.Target.MessageAuthor` is the name above a message.
+
+Return `astral.Pill("Hi")` to put a pill beside every name.
+"""
+hint = "The function takes the node it is drawing: `astral.ui.decorate(astral.Target.MessageAuthor, fn(node) return astral.Pill(\"Hi\") end)`."
+solution = """
+astral.ui.decorate(astral.Target.MessageAuthor, fn(node)
+	return astral.Pill("Hi")
+end)
+"""
+calls = ["astral.ui.decorate"]
+
+[[steps.checks]]
+wait = "text:Hi"
+seconds = 3
+
+[[steps]]
+title = "Only tag bots"
+text = """
+The node says who wrote the message: `node:is_bot()` is true for a bot, and `node.author_id` is the author's id. Returning nothing leaves a name alone.
+
+Show `Robot` beside bots and nothing beside everyone else.
+"""
+hint = "Put the return inside `if node:is_bot() then … end`."
+solution = """
+astral.ui.decorate(astral.Target.MessageAuthor, fn(node)
+	if node:is_bot() then
+		return astral.Pill("Robot")
+	end
+end)
+"""
+calls = ["astral.ui.decorate"]
+
+[[steps.checks]]
+wait = "text:Robot"
+seconds = 3
+
+[[steps.checks]]
+gone = "text:Hi"
+seconds = 3

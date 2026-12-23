@@ -726,6 +726,7 @@ export function StudioApp() {
 					/>
 					<Console
 						session={session}
+						workspace={workspace}
 						plugin={workspace.projects.open?.addon ?? 'draft'}
 						title={workspace.title}
 						debug={debug}

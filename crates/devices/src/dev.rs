@@ -317,7 +317,7 @@ impl Dev {
         self.client().request(method, path, body)
     }
 
-    fn json(&self, method: &str, path: &str, body: &Value) -> Result<String, String> {
+    pub fn json(&self, method: &str, path: &str, body: &Value) -> Result<String, String> {
         self.client().json(method, path, body)
     }
 
