@@ -71,6 +71,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          git fetch --quiet origin main
           if ! git diff --quiet "$COMMIT" origin/main -- .github/workflows; then
             echo "main's workflows changed after $COMMIT, and GitHub refuses to tag such a commit; a newer one ships instead." >> "$GITHUB_STEP_SUMMARY"
             exit 0

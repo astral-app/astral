@@ -290,7 +290,7 @@ jobs:
         - /home/adrian/.local/share/astral-runner/cache:/astral-cache
         - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
         - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
-      image: ghcr.io/astral-app/astral-ci@sha256:501ac4e95e00b133bd74b1ae9fbf9fc406eb8972447b3145426b7bd35e4c2680
+      image: ghcr.io/astral-app/astral-ci@sha256:9ef680ccd8337da9bd66b7bb042b033dcc19f7cccc4bd0711ca06dc743656fe5
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -430,7 +430,7 @@ jobs:
         - /home/adrian/.local/share/astral-runner/cache:/astral-cache
         - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
         - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
-      image: ghcr.io/astral-app/astral-ci@sha256:501ac4e95e00b133bd74b1ae9fbf9fc406eb8972447b3145426b7bd35e4c2680
+      image: ghcr.io/astral-app/astral-ci@sha256:9ef680ccd8337da9bd66b7bb042b033dcc19f7cccc4bd0711ca06dc743656fe5
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -515,7 +515,7 @@ jobs:
         - /home/adrian/.local/share/astral-runner/cache:/astral-cache
         - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
         - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
-      image: ghcr.io/astral-app/astral-ci@sha256:501ac4e95e00b133bd74b1ae9fbf9fc406eb8972447b3145426b7bd35e4c2680
+      image: ghcr.io/astral-app/astral-ci@sha256:9ef680ccd8337da9bd66b7bb042b033dcc19f7cccc4bd0711ca06dc743656fe5
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -580,7 +580,7 @@ jobs:
         - /home/adrian/.local/share/astral-runner/cache:/astral-cache
         - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
         - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
-      image: ghcr.io/astral-app/astral-ci@sha256:85e4aa0e7990e929d3702b32d39f2ba8df05487dc72b74df94849789051708cc
+      image: ghcr.io/astral-app/astral-ci@sha256:416034e33eff31669692b3f63ae82145aec296164a13bc67357d3b807b115080
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -645,7 +645,7 @@ jobs:
         - /home/adrian/.local/share/astral-runner/cache:/astral-cache
         - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
         - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
-      image: ghcr.io/astral-app/astral-ci@sha256:85e4aa0e7990e929d3702b32d39f2ba8df05487dc72b74df94849789051708cc
+      image: ghcr.io/astral-app/astral-ci@sha256:416034e33eff31669692b3f63ae82145aec296164a13bc67357d3b807b115080
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -699,7 +699,7 @@ jobs:
         - /home/adrian/.local/share/astral-runner/cache:/astral-cache
         - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
         - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
-      image: ghcr.io/astral-app/astral-ci@sha256:cd5afb79ec4f703e86ec023bb9a249dea5f5d13057014be28a83499e617d1473
+      image: ghcr.io/astral-app/astral-ci@sha256:e6279c43e9c755e3dc2cb8961dbf015d9fc2430009da999de4c2a6f2f3deaf11
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -767,7 +767,7 @@ jobs:
         - /home/adrian/.local/share/astral-runner/cache:/astral-cache
         - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
         - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
-      image: ghcr.io/astral-app/astral-ci@sha256:cd5afb79ec4f703e86ec023bb9a249dea5f5d13057014be28a83499e617d1473
+      image: ghcr.io/astral-app/astral-ci@sha256:e6279c43e9c755e3dc2cb8961dbf015d9fc2430009da999de4c2a6f2f3deaf11
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
