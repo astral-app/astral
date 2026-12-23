@@ -208,7 +208,10 @@ fn check_expressions(
 }
 
 fn pinned(action: &str) -> bool {
-    if action.starts_with("./") || action.starts_with("docker://") {
+    if ["./", "$/", "docker://"]
+        .iter()
+        .any(|local| action.starts_with(local))
+    {
         return true;
     }
 
