@@ -63,19 +63,6 @@ impl Lua {
     }
 
     /// Compiles `source` and pushes the chunk, or pushes the error message; returns the status.
-    /// Loads bytecode astral compiled itself, such as the prelude, without running the verifier on it.
-    pub fn load_trusted_bytecode(&mut self, bytecode: &[u8], name: &CStr) -> c_int {
-        unsafe {
-            lua::luaL_loadbufferx(
-                self.as_ptr(),
-                bytecode.as_ptr().cast(),
-                bytecode.len(),
-                name.as_ptr(),
-                c"b".as_ptr(),
-            )
-        }
-    }
-
     pub fn load(&mut self, source: &[u8], name: &CStr, mode: &CStr) -> c_int {
         if let Some(bytecode) = crate::compiler::compile_text(source, name, mode) {
             return unsafe {

@@ -5,10 +5,10 @@ mod stack;
 mod state;
 mod varargs;
 
-pub use astral_pluto_vm::{HeldTables, Str, Trace, TracedFrame, chunk_id, marks};
+pub use astral_pluto_vm::{HeldTables, SharedCode, Str, Trace, TracedFrame, chunk_id, marks};
 pub use stack::{
-    can_preempt, get_field, mark_task, memory, running_place, set_field, set_memory_limit,
-    take_trace,
+    can_preempt, get_field, load_shared, mark_task, memory, new_sharing_state, running_place,
+    set_field, set_memory_limit, take_trace,
 };
 pub use state::LuaState;
 
