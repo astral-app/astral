@@ -71,6 +71,9 @@ Each registers a function astral calls whenever its moment comes, until the plug
 | `astral.ui.image_rewrite(prefix, fn)` |
 | `astral.ui.composer(fn)` |
 | `astral.events.tap(module, fn)` |
+| `astral.motion.start(fn, { rate }?)` |
+| `astral.camera.capture({ facing, max_size }, fn)` |
+| `astral.microphone.record({ seconds }, fn)` |
 | `astral.net.intercept{path, method?, request?, response?}` |
 | `astral.commands.register{name, description, options?, execute}` |
 | `astral.keys.register({ input, modifiers?, title }, fn)` |
