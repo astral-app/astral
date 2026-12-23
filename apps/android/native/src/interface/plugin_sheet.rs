@@ -8,10 +8,10 @@ mod widgets;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use crate::runtime::java::GlobalRef;
 use astral_core::app;
 use jni::Env;
 use jni::errors::Result;
-use crate::runtime::java::GlobalRef;
 use jni::objects::{JObject, JValue};
 use serde_json::Value;
 
@@ -175,7 +175,12 @@ fn size_window(
     compact: bool,
 ) -> Result<()> {
     let window = env
-        .call_method(dialog, jni::jni_str!("getWindow"), jni::jni_sig!("()Landroid/view/Window;"), &[])?
+        .call_method(
+            dialog,
+            jni::jni_str!("getWindow"),
+            jni::jni_sig!("()Landroid/view/Window;"),
+            &[],
+        )?
         .l()?;
 
     if window.is_null() {
@@ -319,7 +324,12 @@ fn show(env: &mut Env, sheet: u64, activity: &JObject, spec: &Item) -> Result<()
     )?;
     keep(sheet, held.clone());
     render(env, sheet, &held, spec)?;
-    env.call_method(held.dialog.as_obj(), jni::jni_str!("show"), jni::jni_sig!("()V"), &[])?;
+    env.call_method(
+        held.dialog.as_obj(),
+        jni::jni_str!("show"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
 
     Ok(())
 }
@@ -385,12 +395,22 @@ fn kept_inputs(env: &mut Env, held: &Sheet) -> Result<(HashMap<String, String>, 
     for (key, field) in inputs {
         texts.insert(key.clone(), widgets::edit_text_value(env, field.as_obj())?);
         let focused = env
-            .call_method(field.as_obj(), jni::jni_str!("hasFocus"), jni::jni_sig!("()Z"), &[])?
+            .call_method(
+                field.as_obj(),
+                jni::jni_str!("hasFocus"),
+                jni::jni_sig!("()Z"),
+                &[],
+            )?
             .z()?;
 
         if focused && focus.is_none() {
             let selection = env
-                .call_method(field.as_obj(), jni::jni_str!("getSelectionStart"), jni::jni_sig!("()I"), &[])?
+                .call_method(
+                    field.as_obj(),
+                    jni::jni_str!("getSelectionStart"),
+                    jni::jni_sig!("()I"),
+                    &[],
+                )?
                 .i()?;
             focus = Some(Focus { key, selection });
         }
@@ -407,7 +427,12 @@ fn fill_stack(
     key: &str,
     allow_fill: bool,
 ) -> Result<()> {
-    env.call_method(stack, jni::jni_str!("removeAllViews"), jni::jni_sig!("()V"), &[])?;
+    env.call_method(
+        stack,
+        jni::jni_str!("removeAllViews"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
     let gap = build.dp(12);
 
     for item in views::spec_items(spec, key) {
@@ -425,8 +450,8 @@ fn fill_stack(
 
         widgets::set_top_margin(env, &params, gap)?;
         widgets::add_with(env, stack, &view, &params)?;
-        env.delete_local_ref(params)?;
-        env.delete_local_ref(view)?;
+        env.delete_local_ref(params);
+        env.delete_local_ref(view);
     }
 
     Ok(())
@@ -445,7 +470,12 @@ fn set_heading(env: &mut Env, label: &JObject, text: &str) -> Result<()> {
 }
 
 fn refocus(env: &mut Env, field: &JObject, selection: i32) -> Result<()> {
-    env.call_method(field, jni::jni_str!("requestFocus"), jni::jni_sig!("()Z"), &[])?;
+    env.call_method(
+        field,
+        jni::jni_str!("requestFocus"),
+        jni::jni_sig!("()Z"),
+        &[],
+    )?;
     let length = widgets::edit_text_value(env, field)?.encode_utf16().count();
     let selection = selection.clamp(0, i32::try_from(length).unwrap_or(i32::MAX));
 
@@ -511,7 +541,12 @@ fn open_on_main(env: &mut Env, sheet: u64, spec: Option<Item>) -> Result<()> {
         ));
 
         if let Some(held) = take(sheet) {
-            let dismissed = env.call_method(held.dialog.as_obj(), jni::jni_str!("dismiss"), jni::jni_sig!("()V"), &[]);
+            let dismissed = env.call_method(
+                held.dialog.as_obj(),
+                jni::jni_str!("dismiss"),
+                jni::jni_sig!("()V"),
+                &[],
+            );
             java::log_failure(env, "dismiss a failed plugin sheet", dismissed.map(drop));
         }
 
@@ -548,7 +583,12 @@ pub fn close(env: &mut Env, sheet: u64) -> Result<()> {
             return Ok(());
         };
 
-        env.call_method(held.dialog.as_obj(), jni::jni_str!("dismiss"), jni::jni_sig!("()V"), &[])?;
+        env.call_method(
+            held.dialog.as_obj(),
+            jni::jni_str!("dismiss"),
+            jni::jni_sig!("()V"),
+            &[],
+        )?;
         Ok(())
     })
 }

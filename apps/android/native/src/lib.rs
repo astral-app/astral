@@ -11,14 +11,14 @@ mod runtime;
 
 use self::runtime::{bridge, java};
 
-use jni::errors::{Error, LogErrorAndDefault};
-use jni::{Env, EnvUnowned};
 use jni::JavaVM;
+use jni::errors::{Error, LogErrorAndDefault};
 use jni::objects::{JClass, JObject, JObjectArray, JString};
 use jni::sys::{JNI_VERSION_1_6, jint, jlong};
+use jni::{Env, EnvUnowned};
 
 #[unsafe(no_mangle)]
-pub extern "system" fn JNI_OnLoad(_: JavaVM, _: *mut core::ffi::c_void) -> jint {
+pub extern "system" fn JNI_OnLoad(_: *mut jni::sys::JavaVM, _: *mut core::ffi::c_void) -> jint {
     JNI_VERSION_1_6
 }
 

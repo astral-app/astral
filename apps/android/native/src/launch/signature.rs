@@ -1,8 +1,8 @@
 use std::fs::File;
 
+use crate::runtime::java::GlobalRef;
 use jni::Env;
 use jni::errors::{Error, Result};
-use crate::runtime::java::GlobalRef;
 use jni::objects::{JByteArray, JClass, JObject, JObjectArray, JValue};
 
 use crate::runtime::{apk_signer, java};
@@ -32,8 +32,12 @@ fn signature_array<'local>(
     certificate: &[u8],
 ) -> Result<JObjectArray<'local>> {
     let bytes = env.byte_array_from_slice(certificate)?;
-    let signature = env.new_object(SIGNATURE, jni::jni_sig!("([B)V"), &[JValue::Object(&bytes)])?;
-    env.new_object_array(1, SIGNATURE, &signature)
+    let signature = env.new_object(
+        crate::runtime::java::name(SIGNATURE),
+        jni::jni_sig!("([B)V"),
+        &[JValue::Object(&bytes)],
+    )?;
+    env.new_object_array(1, crate::runtime::java::name(SIGNATURE), &signature)
 }
 
 fn holds_patched(env: &mut Env, signatures: &JObject, patched: &[u8]) -> Result<bool> {
@@ -46,8 +50,13 @@ fn holds_patched(env: &mut Env, signatures: &JObject, patched: &[u8]) -> Result<
     for index in 0..array.len(env)? {
         let signature = array.get_element(env, index)?;
         let bytes = crate::runtime::java::typed::<JByteArray>(
-            env.call_method(&signature, jni::jni_str!("toByteArray"), jni::jni_sig!("()[B"), &[])?
-                .l()?,
+            env.call_method(
+                &signature,
+                jni::jni_str!("toByteArray"),
+                jni::jni_sig!("()[B"),
+                &[],
+            )?
+            .l()?,
         );
 
         if env.convert_byte_array(&bytes)? == patched {
@@ -79,8 +88,13 @@ fn hook_package_info(env: &mut Env, spoof: std::sync::Arc<Spoof>) -> Result<()> 
         )?
         .l()?;
     let class = crate::runtime::java::typed::<JClass>(
-        env.call_method(&creator, jni::jni_str!("getClass"), jni::jni_sig!("()Ljava/lang/Class;"), &[])?
-            .l()?,
+        env.call_method(
+            &creator,
+            jni::jni_str!("getClass"),
+            jni::jni_sig!("()Ljava/lang/Class;"),
+            &[],
+        )?
+        .l()?,
     );
     let parcel = env.find_class(jni::jni_str!("android/os/Parcel"))?;
     let method = java::declared_method(env, &class, "createFromParcel", &[&parcel])?;
@@ -91,9 +105,20 @@ fn hook_package_info(env: &mut Env, spoof: std::sync::Arc<Spoof>) -> Result<()> 
             return Ok(info);
         }
 
-        let signatures = env.get_field(&info, jni::jni_str!("signatures"), SIGNATURES)?.l()?;
+        let signatures = env
+            .get_field(
+                &info,
+                jni::jni_str!("signatures"),
+                crate::runtime::java::field_signature(SIGNATURES)?.field_signature(),
+            )?
+            .l()?;
         let signatures = replaced(env, &spoof, signatures)?;
-        env.set_field(&info, jni::jni_str!("signatures"), SIGNATURES, JValue::Object(&signatures))?;
+        env.set_field(
+            &info,
+            jni::jni_str!("signatures"),
+            crate::runtime::java::field_signature(SIGNATURES)?.field_signature(),
+            JValue::Object(&signatures),
+        )?;
         Ok(info)
     })
 }

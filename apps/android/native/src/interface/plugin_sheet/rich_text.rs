@@ -1,6 +1,6 @@
+use crate::runtime::java::GlobalRef;
 use jni::Env;
 use jni::errors::Result;
-use crate::runtime::java::GlobalRef;
 use jni::objects::{JObject, JValue};
 
 use super::palette::{CODE_SPAN, QUOTE, SPOILER, TRANSPARENT};
@@ -30,7 +30,11 @@ fn span(env: &mut Env, text: &JObject, what: &JObject, start: i32, end: i32) -> 
 }
 
 fn int_span<'local>(env: &mut Env<'local>, class: &str, value: i32) -> Result<JObject<'local>> {
-    env.new_object(class, jni::jni_sig!("(I)V"), &[JValue::Int(value)])
+    env.new_object(
+        crate::runtime::java::name(class),
+        jni::jni_sig!("(I)V"),
+        &[JValue::Int(value)],
+    )
 }
 
 fn style_span<'local>(env: &mut Env<'local>, style: i32) -> Result<JObject<'local>> {
@@ -125,11 +129,17 @@ fn style_run(
     match style.as_str() {
         "bold" => spans.push(style_span(env, BOLD)?),
         "italic" => spans.push(style_span(env, ITALIC)?),
-        "underline" => {
-            spans.push(env.new_object(jni::jni_str!("android/text/style/UnderlineSpan"), jni::jni_sig!("()V"), &[])?)
-        }
+        "underline" => spans.push(env.new_object(
+            jni::jni_str!("android/text/style/UnderlineSpan"),
+            jni::jni_sig!("()V"),
+            &[],
+        )?),
         "strike" => {
-            spans.push(env.new_object(jni::jni_str!("android/text/style/StrikethroughSpan"), jni::jni_sig!("()V"), &[])?);
+            spans.push(env.new_object(
+                jni::jni_str!("android/text/style/StrikethroughSpan"),
+                jni::jni_sig!("()V"),
+                &[],
+            )?);
         }
         "code" => {
             let family = env.new_string("monospace")?;
@@ -175,7 +185,9 @@ pub fn rich_text<'local>(
         jni::jni_sig!("(Ljava/lang/CharSequence;)V"),
         &[JValue::Object(&plain)],
     )?;
-    let length = env.call_method(&text, jni::jni_str!("length"), jni::jni_sig!("()I"), &[])?.i()?;
+    let length = env
+        .call_method(&text, jni::jni_str!("length"), jni::jni_sig!("()I"), &[])?
+        .i()?;
 
     for run in spec::items(item.get("runs")) {
         let start = spec::int(run, "from", -1);

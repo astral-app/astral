@@ -47,7 +47,11 @@ pub fn proxy<'local>(
 ) -> Result<JObject<'local>> {
     let handler_class = super::typed::<JClass>(env.new_local_ref(context()?.handler.as_obj())?);
     let handle = register(callback);
-    let handler = env.new_object(&handler_class, jni::jni_sig!("(J)V"), &[JValue::Long(handle)])?;
+    let handler = env.new_object(
+        &handler_class,
+        jni::jni_sig!("(J)V"),
+        &[JValue::Long(handle)],
+    )?;
     let loader = env
         .call_method(
             interface,
@@ -89,7 +93,10 @@ fn object_method<'local>(
 
 fn throw_failure(env: &mut Env, error: &Error) {
     if !matches!(error, Error::JavaException) || !env.exception_check() {
-        let _ = env.throw_new(jni::jni_str!("java/lang/RuntimeException"), format!("astral: {error}"));
+        let _ = env.throw_new(
+            jni::jni_str!("java/lang/RuntimeException"),
+            super::name(format!("astral: {error}")),
+        );
     }
 }
 
@@ -114,8 +121,13 @@ pub fn invoke<'local>(
 }
 
 pub fn this_object<'local>(env: &mut Env<'local>, chain: &JObject) -> Result<JObject<'local>> {
-    env.call_method(chain, jni::jni_str!("getThisObject"), jni::jni_sig!("()Ljava/lang/Object;"), &[])?
-        .l()
+    env.call_method(
+        chain,
+        jni::jni_str!("getThisObject"),
+        jni::jni_sig!("()Ljava/lang/Object;"),
+        &[],
+    )?
+    .l()
 }
 
 pub fn argument<'local>(
@@ -133,14 +145,24 @@ pub fn argument<'local>(
 }
 
 pub fn proceed<'local>(env: &mut Env<'local>, chain: &JObject) -> Result<JObject<'local>> {
-    env.call_method(chain, jni::jni_str!("proceed"), jni::jni_sig!("()Ljava/lang/Object;"), &[])?
-        .l()
+    env.call_method(
+        chain,
+        jni::jni_str!("proceed"),
+        jni::jni_sig!("()Ljava/lang/Object;"),
+        &[],
+    )?
+    .l()
 }
 
 pub fn module_class<'local>(env: &mut Env<'local>, name: &str) -> Result<JClass<'local>> {
     let handler = env.new_local_ref(context()?.handler.as_obj())?;
     let loader = env
-        .call_method(&handler, jni::jni_str!("getClassLoader"), jni::jni_sig!("()Ljava/lang/ClassLoader;"), &[])?
+        .call_method(
+            &handler,
+            jni::jni_str!("getClassLoader"),
+            jni::jni_sig!("()Ljava/lang/ClassLoader;"),
+            &[],
+        )?
         .l()?;
 
     class_in(env, &loader, name, true)

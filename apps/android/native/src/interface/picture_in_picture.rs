@@ -2,10 +2,10 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+use crate::runtime::java::GlobalRef;
 use astral_core::app;
 use jni::Env;
 use jni::errors::Result;
-use crate::runtime::java::GlobalRef;
 use jni::objects::{JObject, JValue};
 
 use crate::runtime::bridge::log;
@@ -29,7 +29,13 @@ struct Found {
 }
 
 fn int_call(env: &mut Env, view: &JObject, name: &str) -> Result<i32> {
-    env.call_method(view, name, jni::jni_sig!("()I"), &[])?.i()
+    env.call_method(
+        view,
+        crate::runtime::java::name(name),
+        jni::jni_sig!("()I"),
+        &[],
+    )?
+    .i()
 }
 
 fn largest(env: &mut Env, root: &JObject, kinds: &[&'static str]) -> Result<Option<Found>> {
@@ -86,7 +92,7 @@ fn largest(env: &mut Env, root: &JObject, kinds: &[&'static str]) -> Result<Opti
             }
         }
 
-        env.delete_local_ref(view)?;
+        env.delete_local_ref(view);
     }
 
     Ok(best)
@@ -123,7 +129,12 @@ fn content<'local>(env: &mut Env<'local>, activity: &JObject) -> Result<JObject<
 }
 
 fn set_float(env: &mut Env, view: &JObject, name: &str, value: f32) -> Result<()> {
-    env.call_method(view, name, jni::jni_sig!("(F)V"), &[JValue::Float(value)])?;
+    env.call_method(
+        view,
+        crate::runtime::java::name(name),
+        jni::jni_sig!("(F)V"),
+        &[JValue::Float(value)],
+    )?;
 
     Ok(())
 }
@@ -152,11 +163,30 @@ fn fit(env: &mut Env, root: &JObject) -> Result<()> {
 
     while !env.is_same_object(&view, root)? {
         left += (int_call(env, &view, "getLeft")? - int_call(env, &view, "getScrollX")?) as f32
-            + env.call_method(&view, jni::jni_str!("getTranslationX"), jni::jni_sig!("()F"), &[])?.f()?;
+            + env
+                .call_method(
+                    &view,
+                    jni::jni_str!("getTranslationX"),
+                    jni::jni_sig!("()F"),
+                    &[],
+                )?
+                .f()?;
         top += (int_call(env, &view, "getTop")? - int_call(env, &view, "getScrollY")?) as f32
-            + env.call_method(&view, jni::jni_str!("getTranslationY"), jni::jni_sig!("()F"), &[])?.f()?;
+            + env
+                .call_method(
+                    &view,
+                    jni::jni_str!("getTranslationY"),
+                    jni::jni_sig!("()F"),
+                    &[],
+                )?
+                .f()?;
         let parent = env
-            .call_method(&view, jni::jni_str!("getParent"), jni::jni_sig!("()Landroid/view/ViewParent;"), &[])?
+            .call_method(
+                &view,
+                jni::jni_str!("getParent"),
+                jni::jni_sig!("()Landroid/view/ViewParent;"),
+                &[],
+            )?
             .l()?;
 
         if parent.is_null() || !env.is_instance_of(&parent, &view_class)? {
@@ -233,7 +263,9 @@ fn zoom_to_video(env: &mut Env, activity: &JObject) -> Result<()> {
     }
 
     let watched = crate::runtime::java::keep(env, &root)?;
-    let interface = env.find_class(jni::jni_str!("android/view/ViewTreeObserver$OnGlobalLayoutListener"))?;
+    let interface = env.find_class(jni::jni_str!(
+        "android/view/ViewTreeObserver$OnGlobalLayoutListener"
+    ))?;
     let listener = java::proxy(
         env,
         &interface,
@@ -259,7 +291,8 @@ fn zoom_to_video(env: &mut Env, activity: &JObject) -> Result<()> {
     ZOOMED.set(env, Some(activity))?;
     *ZOOM_LISTENER
         .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(crate::runtime::java::keep(env, &listener)?);
+        .unwrap_or_else(std::sync::PoisonError::into_inner) =
+        Some(crate::runtime::java::keep(env, &listener)?);
 
     fit(env, &root)
 }
@@ -273,7 +306,12 @@ fn mode_changed<'local>(env: &mut Env<'local>, chain: &JObject) -> Result<JObjec
     let entering = java::argument(env, chain, 0)?;
     let entering = !entering.is_null()
         && env
-            .call_method(&entering, jni::jni_str!("booleanValue"), jni::jni_sig!("()Z"), &[])?
+            .call_method(
+                &entering,
+                jni::jni_str!("booleanValue"),
+                jni::jni_sig!("()Z"),
+                &[],
+            )?
             .z()?;
 
     if entering {
@@ -323,7 +361,11 @@ fn enter_now(env: &mut Env, activity: &JObject, width: i64, height: i64) -> Resu
         (None, false) => DEFAULT_RATIO,
     };
 
-    let builder = env.new_object(jni::jni_str!("android/app/PictureInPictureParams$Builder"), jni::jni_sig!("()V"), &[])?;
+    let builder = env.new_object(
+        jni::jni_str!("android/app/PictureInPictureParams$Builder"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
     let rational = clamped(env, ratio.0, ratio.1)?;
     env.call_method(
         &builder,
@@ -333,7 +375,11 @@ fn enter_now(env: &mut Env, activity: &JObject, width: i64, height: i64) -> Resu
     )?;
 
     if let Some(found) = &video {
-        let bounds = env.new_object(jni::jni_str!("android/graphics/Rect"), jni::jni_sig!("()V"), &[])?;
+        let bounds = env.new_object(
+            jni::jni_str!("android/graphics/Rect"),
+            jni::jni_sig!("()V"),
+            &[],
+        )?;
 
         if env
             .call_method(
@@ -347,7 +393,9 @@ fn enter_now(env: &mut Env, activity: &JObject, width: i64, height: i64) -> Resu
             env.call_method(
                 &builder,
                 jni::jni_str!("setSourceRectHint"),
-                jni::jni_sig!("(Landroid/graphics/Rect;)Landroid/app/PictureInPictureParams$Builder;"),
+                jni::jni_sig!(
+                    "(Landroid/graphics/Rect;)Landroid/app/PictureInPictureParams$Builder;"
+                ),
                 &[JValue::Object(&bounds)],
             )?;
         }

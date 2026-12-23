@@ -1,9 +1,9 @@
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, OnceLock};
 
+use crate::runtime::java::GlobalRef;
 use jni::Env;
 use jni::errors::Result;
-use crate::runtime::java::GlobalRef;
 use jni::objects::{JObject, JValue};
 
 use crate::runtime::java::{self, WeakSlot};
@@ -79,7 +79,9 @@ fn frame_callback<'local>(env: &mut Env<'local>) -> Result<JObject<'local>> {
         &interface,
         Arc::new(|env, invocation| {
             let time = java::element(env, &invocation.arguments, 0)?;
-            let time = env.call_method(&time, jni::jni_str!("longValue"), jni::jni_sig!("()J"), &[])?.j()?;
+            let time = env
+                .call_method(&time, jni::jni_str!("longValue"), jni::jni_sig!("()J"), &[])?
+                .j()?;
             count_frame(env, time)?;
             Ok(JObject::null())
         }),
@@ -151,7 +153,12 @@ fn status_bar_height(env: &mut Env, activity: &JObject, decor: &JObject) -> Resu
     }
 
     let bars = env
-        .call_static_method(jni::jni_str!("android/view/WindowInsets$Type"), jni::jni_str!("statusBars"), jni::jni_sig!("()I"), &[])?
+        .call_static_method(
+            jni::jni_str!("android/view/WindowInsets$Type"),
+            jni::jni_str!("statusBars"),
+            jni::jni_sig!("()I"),
+            &[],
+        )?
         .i()?;
     let edges = env
         .call_method(
@@ -162,7 +169,8 @@ fn status_bar_height(env: &mut Env, activity: &JObject, decor: &JObject) -> Resu
         )?
         .l()?;
 
-    env.get_field(&edges, jni::jni_str!("top"), jni::jni_sig!("I"))?.i()
+    env.get_field(&edges, jni::jni_str!("top"), jni::jni_sig!("I"))?
+        .i()
 }
 
 fn label<'local>(env: &mut Env<'local>, activity: &JObject) -> Result<JObject<'local>> {
@@ -178,7 +186,12 @@ fn label<'local>(env: &mut Env<'local>, activity: &JObject) -> Result<JObject<'l
         jni::jni_sig!("(Ljava/lang/CharSequence;)V"),
         &[JValue::Object(&text)],
     )?;
-    env.call_method(&view, jni::jni_str!("setTextColor"), jni::jni_sig!("(I)V"), &[JValue::Int(WHITE)])?;
+    env.call_method(
+        &view,
+        jni::jni_str!("setTextColor"),
+        jni::jni_sig!("(I)V"),
+        &[JValue::Int(WHITE)],
+    )?;
     env.call_method(
         &view,
         jni::jni_str!("setTextSize"),
@@ -206,7 +219,12 @@ fn label<'local>(env: &mut Env<'local>, activity: &JObject) -> Result<JObject<'l
         jni::jni_sig!("(Landroid/graphics/Typeface;)V"),
         &[JValue::Object(&typeface)],
     )?;
-    env.call_method(&view, jni::jni_str!("setGravity"), jni::jni_sig!("(I)V"), &[JValue::Int(GRAVITY_CENTER)])?;
+    env.call_method(
+        &view,
+        jni::jni_str!("setGravity"),
+        jni::jni_sig!("(I)V"),
+        &[JValue::Int(GRAVITY_CENTER)],
+    )?;
     let (horizontal, vertical) = (dp(env, activity, 6.0)?, dp(env, activity, 2.0)?);
     env.call_method(
         &view,
@@ -219,8 +237,17 @@ fn label<'local>(env: &mut Env<'local>, activity: &JObject) -> Result<JObject<'l
             JValue::Int(vertical),
         ],
     )?;
-    let background = env.new_object(jni::jni_str!("android/graphics/drawable/GradientDrawable"), jni::jni_sig!("()V"), &[])?;
-    env.call_method(&background, jni::jni_str!("setColor"), jni::jni_sig!("(I)V"), &[JValue::Int(BACKGROUND)])?;
+    let background = env.new_object(
+        jni::jni_str!("android/graphics/drawable/GradientDrawable"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
+    env.call_method(
+        &background,
+        jni::jni_str!("setColor"),
+        jni::jni_sig!("(I)V"),
+        &[JValue::Int(BACKGROUND)],
+    )?;
     env.call_method(
         &background,
         jni::jni_str!("setCornerRadius"),
@@ -233,9 +260,24 @@ fn label<'local>(env: &mut Env<'local>, activity: &JObject) -> Result<JObject<'l
         jni::jni_sig!("(Landroid/graphics/drawable/Drawable;)V"),
         &[JValue::Object(&background)],
     )?;
-    env.call_method(&view, jni::jni_str!("setClickable"), jni::jni_sig!("(Z)V"), &[JValue::Bool(false)])?;
-    env.call_method(&view, jni::jni_str!("setFocusable"), jni::jni_sig!("(Z)V"), &[JValue::Bool(false)])?;
-    env.call_method(&view, jni::jni_str!("setElevation"), jni::jni_sig!("(F)V"), &[JValue::Float(f32::MAX)])?;
+    env.call_method(
+        &view,
+        jni::jni_str!("setClickable"),
+        jni::jni_sig!("(Z)V"),
+        &[JValue::Bool(false)],
+    )?;
+    env.call_method(
+        &view,
+        jni::jni_str!("setFocusable"),
+        jni::jni_sig!("(Z)V"),
+        &[JValue::Bool(false)],
+    )?;
+    env.call_method(
+        &view,
+        jni::jni_str!("setElevation"),
+        jni::jni_sig!("(F)V"),
+        &[JValue::Float(f32::MAX)],
+    )?;
 
     Ok(view)
 }
@@ -252,7 +294,12 @@ fn detach(env: &mut Env) -> Result<()> {
 
     if let Some(view) = LABEL.get(env)? {
         let parent = env
-            .call_method(&view, jni::jni_str!("getParent"), jni::jni_sig!("()Landroid/view/ViewParent;"), &[])?
+            .call_method(
+                &view,
+                jni::jni_str!("getParent"),
+                jni::jni_sig!("()Landroid/view/ViewParent;"),
+                &[],
+            )?
             .l()?;
 
         if !parent.is_null() {
@@ -277,7 +324,12 @@ fn attach(env: &mut Env, activity: &JObject) -> Result<()> {
 
     if let Some(existing) = LABEL.get(env)? {
         let parent = env
-            .call_method(&existing, jni::jni_str!("getParent"), jni::jni_sig!("()Landroid/view/ViewParent;"), &[])?
+            .call_method(
+                &existing,
+                jni::jni_str!("getParent"),
+                jni::jni_sig!("()Landroid/view/ViewParent;"),
+                &[],
+            )?
             .l()?;
 
         if env.is_same_object(&parent, &decor)? {
@@ -297,9 +349,19 @@ fn attach(env: &mut Env, activity: &JObject) -> Result<()> {
         ],
     )?;
     let top = status_bar_height(env, activity, &decor)? + dp(env, activity, 4.0)?;
-    env.set_field(&params, jni::jni_str!("topMargin"), jni::jni_sig!("I"), JValue::Int(top))?;
+    env.set_field(
+        &params,
+        jni::jni_str!("topMargin"),
+        jni::jni_sig!("I"),
+        JValue::Int(top),
+    )?;
     let right = dp(env, activity, 8.0)?;
-    env.set_field(&params, jni::jni_str!("rightMargin"), jni::jni_sig!("I"), JValue::Int(right))?;
+    env.set_field(
+        &params,
+        jni::jni_str!("rightMargin"),
+        jni::jni_sig!("I"),
+        JValue::Int(right),
+    )?;
     env.call_method(
         &decor,
         jni::jni_str!("addView"),

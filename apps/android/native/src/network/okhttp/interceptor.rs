@@ -322,7 +322,12 @@ fn unwrap_carried(env: &mut Env) -> Result<()> {
     }
 
     let message = env
-        .call_method(&thrown, jni::jni_str!("getMessage"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
+        .call_method(
+            &thrown,
+            jni::jni_str!("getMessage"),
+            jni::jni_sig!("()Ljava/lang/String;"),
+            &[],
+        )?
         .l()?;
 
     if java::text(env, &message)? != CARRIED {
@@ -330,7 +335,12 @@ fn unwrap_carried(env: &mut Env) -> Result<()> {
     }
 
     let cause = env
-        .call_method(&thrown, jni::jni_str!("getCause"), jni::jni_sig!("()Ljava/lang/Throwable;"), &[])?
+        .call_method(
+            &thrown,
+            jni::jni_str!("getCause"),
+            jni::jni_sig!("()Ljava/lang/Throwable;"),
+            &[],
+        )?
         .l()?;
 
     if cause.is_null() {

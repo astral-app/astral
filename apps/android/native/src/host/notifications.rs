@@ -60,7 +60,12 @@ fn reply_text(env: &mut Env, intent: &JObject) -> Result<String> {
     }
 
     let text = env
-        .call_method(&text, jni::jni_str!("toString"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
+        .call_method(
+            &text,
+            jni::jni_str!("toString"),
+            jni::jni_sig!("()Ljava/lang/String;"),
+            &[],
+        )?
         .l()?;
 
     java::text(env, &text)
@@ -72,7 +77,12 @@ fn received(env: &mut Env, context: &JObject, intent: &JObject) -> Result<()> {
     let manager = manager(env, context)?;
 
     if !manager.is_null() {
-        env.call_method(&manager, jni::jni_str!("cancel"), jni::jni_sig!("(I)V"), &[JValue::Int(id)])?;
+        env.call_method(
+            &manager,
+            jni::jni_str!("cancel"),
+            jni::jni_sig!("(I)V"),
+            &[JValue::Int(id)],
+        )?;
     }
 
     if text.trim().is_empty() {
@@ -139,7 +149,12 @@ fn builder_call(
     value: JValue,
 ) -> Result<()> {
     let signature = format!("({argument_type})Landroid/app/Notification$Builder;");
-    env.call_method(builder, name, &signature, &[value])?;
+    env.call_method(
+        builder,
+        crate::runtime::java::name(name),
+        &crate::runtime::java::signature(signature)?.method_signature(),
+        &[value],
+    )?;
 
     Ok(())
 }
@@ -154,7 +169,8 @@ fn app_icon(env: &mut Env, context: &JObject) -> Result<i32> {
         )?
         .l()?;
 
-    env.get_field(&info, jni::jni_str!("icon"), jni::jni_sig!("I"))?.i()
+    env.get_field(&info, jni::jni_str!("icon"), jni::jni_sig!("I"))?
+        .i()
 }
 
 fn attach_reply(
@@ -177,7 +193,9 @@ fn attach_reply(
         .call_static_method(
             jni::jni_str!("android/app/PendingIntent"),
             jni::jni_str!("getBroadcast"),
-            jni::jni_sig!("(Landroid/content/Context;ILandroid/content/Intent;I)Landroid/app/PendingIntent;"),
+            jni::jni_sig!(
+                "(Landroid/content/Context;ILandroid/content/Intent;I)Landroid/app/PendingIntent;"
+            ),
             &[
                 JValue::Object(context),
                 JValue::Int(id),
@@ -207,7 +225,12 @@ fn attach_reply(
         &[JValue::Object(&label)],
     )?;
     let input = env
-        .call_method(&input, jni::jni_str!("build"), jni::jni_sig!("()Landroid/app/RemoteInput;"), &[])?
+        .call_method(
+            &input,
+            jni::jni_str!("build"),
+            jni::jni_sig!("()Landroid/app/RemoteInput;"),
+            &[],
+        )?
         .l()?;
     let icon_id = app_icon(env, context)?;
     let icon = env
@@ -221,7 +244,9 @@ fn attach_reply(
     let title = char_sequence(env, &field("title"))?;
     let action = env.new_object(
         jni::jni_str!("android/app/Notification$Action$Builder"),
-        jni::jni_sig!("(Landroid/graphics/drawable/Icon;Ljava/lang/CharSequence;Landroid/app/PendingIntent;)V"),
+        jni::jni_sig!(
+            "(Landroid/graphics/drawable/Icon;Ljava/lang/CharSequence;Landroid/app/PendingIntent;)V"
+        ),
         &[
             JValue::Object(&icon),
             JValue::Object(&title),
@@ -241,7 +266,12 @@ fn attach_reply(
         &[JValue::Bool(true)],
     )?;
     let action = env
-        .call_method(&action, jni::jni_str!("build"), jni::jni_sig!("()Landroid/app/Notification$Action;"), &[])?
+        .call_method(
+            &action,
+            jni::jni_str!("build"),
+            jni::jni_sig!("()Landroid/app/Notification$Action;"),
+            &[],
+        )?
         .l()?;
 
     builder_call(
@@ -267,7 +297,9 @@ fn open_link(
         .call_static_method(
             jni::jni_str!("android/app/PendingIntent"),
             jni::jni_str!("getActivity"),
-            jni::jni_sig!("(Landroid/content/Context;ILandroid/content/Intent;I)Landroid/app/PendingIntent;"),
+            jni::jni_sig!(
+                "(Landroid/content/Context;ILandroid/content/Intent;I)Landroid/app/PendingIntent;"
+            ),
             &[
                 JValue::Object(context),
                 JValue::Int(id),
@@ -336,7 +368,11 @@ fn post(env: &mut Env, title: &str, options: &Value) -> Result<()> {
         "Ljava/lang/CharSequence;",
         JValue::Object(&body_text),
     )?;
-    let style = env.new_object(jni::jni_str!("android/app/Notification$BigTextStyle"), jni::jni_sig!("()V"), &[])?;
+    let style = env.new_object(
+        jni::jni_str!("android/app/Notification$BigTextStyle"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
     env.call_method(
         &style,
         jni::jni_str!("bigText"),
@@ -362,7 +398,12 @@ fn post(env: &mut Env, title: &str, options: &Value) -> Result<()> {
     }
 
     let notification = env
-        .call_method(&builder, jni::jni_str!("build"), jni::jni_sig!("()Landroid/app/Notification;"), &[])?
+        .call_method(
+            &builder,
+            jni::jni_str!("build"),
+            jni::jni_sig!("()Landroid/app/Notification;"),
+            &[],
+        )?
         .l()?;
     let posted = env.call_method(
         &manager,

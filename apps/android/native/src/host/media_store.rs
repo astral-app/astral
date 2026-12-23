@@ -44,18 +44,23 @@ fn collection<'local>(env: &mut Env<'local>, video: bool) -> Result<JObject<'loc
         "android/provider/MediaStore$Images$Media"
     };
 
-    env.get_static_field(class, jni::jni_str!("EXTERNAL_CONTENT_URI"), jni::jni_sig!("Landroid/net/Uri;"))?
-        .l()
+    env.get_static_field(
+        crate::runtime::java::name(class),
+        jni::jni_str!("EXTERNAL_CONTENT_URI"),
+        jni::jni_sig!("Landroid/net/Uri;"),
+    )?
+    .l()
 }
 
-fn newest_saved_item(
-    env: &mut Env,
-    context: &JObject,
-    since_ms: i64,
-) -> Result<Option<SavedItem>> {
+fn newest_saved_item(env: &mut Env, context: &JObject, since_ms: i64) -> Result<Option<SavedItem>> {
     let earliest = (since_ms / 1000 - RECENT_WINDOW_SECONDS).to_string();
     let package = env
-        .call_method(context, jni::jni_str!("getPackageName"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
+        .call_method(
+            context,
+            jni::jni_str!("getPackageName"),
+            jni::jni_sig!("()Ljava/lang/String;"),
+            &[],
+        )?
         .l()?;
     let package = java::text(env, &package)?;
     let selection = format!(
@@ -79,12 +84,25 @@ fn newest_saved_item(
         return Ok(None);
     }
 
-    let item = if env.call_method(&cursor, jni::jni_str!("moveToFirst"), jni::jni_sig!("()Z"), &[])?.z()? {
+    let item = if env
+        .call_method(
+            &cursor,
+            jni::jni_str!("moveToFirst"),
+            jni::jni_sig!("()Z"),
+            &[],
+        )?
+        .z()?
+    {
         Some(SavedItem {
             id: content::cursor_long(env, &cursor, 0)?.unwrap_or(0),
             relative_path: content::cursor_text(env, &cursor, 1)?,
             video: env
-                .call_method(&cursor, jni::jni_str!("getInt"), jni::jni_sig!("(I)I"), &[JValue::Int(2)])?
+                .call_method(
+                    &cursor,
+                    jni::jni_str!("getInt"),
+                    jni::jni_sig!("(I)I"),
+                    &[JValue::Int(2)],
+                )?
                 .i()?
                 == MEDIA_TYPE_VIDEO,
         })
@@ -105,7 +123,11 @@ fn move_item(env: &mut Env, context: &JObject, item: &SavedItem, album: &str) ->
         return Ok(true);
     }
 
-    let values = env.new_object(jni::jni_str!("android/content/ContentValues"), jni::jni_sig!("()V"), &[])?;
+    let values = env.new_object(
+        jni::jni_str!("android/content/ContentValues"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
     let key = env.new_string("relative_path")?;
     let target = env.new_string(&target)?;
     env.call_method(
@@ -168,15 +190,10 @@ pub fn file_saved(vm: JavaVM, album: String, since_ms: i64) -> bool {
         .name("astral-saved-media".to_owned())
         .spawn(move || {
             let _ = java::attached(&vm, |env| {
-            let filed = file_into_album(env, &album, since_ms);
-            java::log_failure(
-                env,
-                &format!("file saved media into album {album}"),
-                filed,
-            );
-        
-});
-})
+                let filed = file_into_album(env, &album, since_ms);
+                java::log_failure(env, &format!("file saved media into album {album}"), filed);
+            });
+        })
         .is_ok()
 }
 
@@ -203,17 +220,36 @@ fn picked(env: &mut Env, limit: usize) -> Result<Vec<Value>> {
 
     let mut entries = Vec::new();
 
-    while entries.len() < limit && env.call_method(&cursor, jni::jni_str!("moveToNext"), jni::jni_sig!("()Z"), &[])?.z()? {
+    while entries.len() < limit
+        && env
+            .call_method(
+                &cursor,
+                jni::jni_str!("moveToNext"),
+                jni::jni_sig!("()Z"),
+                &[],
+            )?
+            .z()?
+    {
         let entry = env.with_local_frame(16, |env| -> Result<Value> {
             let is_video = env
-                .call_method(&cursor, jni::jni_str!("getInt"), jni::jni_sig!("(I)I"), &[JValue::Int(1)])?
+                .call_method(
+                    &cursor,
+                    jni::jni_str!("getInt"),
+                    jni::jni_sig!("(I)I"),
+                    &[JValue::Int(1)],
+                )?
                 .i()?
                 == MEDIA_TYPE_VIDEO;
             let collection = collection(env, is_video)?;
             let id = content::cursor_long(env, &cursor, 3)?.unwrap_or(0);
             let item = content::with_id(env, &collection, id)?;
             let item = env
-                .call_method(&item, jni::jni_str!("toString"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
+                .call_method(
+                    &item,
+                    jni::jni_str!("toString"),
+                    jni::jni_sig!("()Ljava/lang/String;"),
+                    &[],
+                )?
                 .l()?;
             let item = java::text(env, &item)?;
 
@@ -245,19 +281,18 @@ pub fn fetch_picked(vm: JavaVM, limit: i64) {
         .name("astral-picked-media".to_owned())
         .spawn(move || {
             let _ = java::attached(&vm, |env| {
-            let entries = match picked(env, limit) {
-                Ok(entries) => entries,
-                Err(error) => {
-                    let described = java::describe_failure(env, &error);
-                    log(&format!("Failed to read picker media {limit}: {described}"));
-                    Vec::new()
-                }
-            };
+                let entries = match picked(env, limit) {
+                    Ok(entries) => entries,
+                    Err(error) => {
+                        let described = java::describe_failure(env, &error);
+                        log(&format!("Failed to read picker media {limit}: {described}"));
+                        Vec::new()
+                    }
+                };
 
-            app::picked_media_fetched(&Value::Array(entries).to_string());
-        
-});
-});
+                app::picked_media_fetched(&Value::Array(entries).to_string());
+            });
+        });
 
     if let Err(error) = spawned {
         log(&format!("Failed to start reading picker media: {error}"));

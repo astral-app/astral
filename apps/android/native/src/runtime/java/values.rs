@@ -1,6 +1,8 @@
 use jni::Env;
 use jni::errors::Result;
 use jni::objects::{JClass, JObject, JObjectArray, JString, JValue};
+use jni::signature::{RuntimeFieldSignature, RuntimeMethodSignature};
+use jni::strings::JNIString;
 use jni::sys::jint;
 
 pub fn text(env: &mut Env, value: &JObject) -> Result<String> {
@@ -49,4 +51,16 @@ pub fn class_array<'local>(
     }
 
     Ok(array)
+}
+
+pub fn name(text: impl AsRef<str>) -> JNIString {
+    JNIString::from(text.as_ref())
+}
+
+pub fn signature(text: impl AsRef<str>) -> Result<RuntimeMethodSignature> {
+    RuntimeMethodSignature::from_str(text)
+}
+
+pub fn field_signature(text: impl AsRef<str>) -> Result<RuntimeFieldSignature> {
+    RuntimeFieldSignature::from_str(text)
 }

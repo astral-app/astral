@@ -51,7 +51,13 @@ fn service<'local>(
 }
 
 fn string_field(env: &mut Env, object: &JObject, name: &str) -> Result<String> {
-    let value = env.get_field(object, name, jni::jni_sig!("Ljava/lang/String;"))?.l()?;
+    let value = env
+        .get_field(
+            object,
+            crate::runtime::java::name(name),
+            jni::jni_sig!("Ljava/lang/String;"),
+        )?
+        .l()?;
 
     java::text(env, &value)
 }
@@ -78,10 +84,7 @@ fn has_feature(env: &mut Env, packages: &JObject, feature: &str) -> Result<bool>
     .z()
 }
 
-fn application_info<'local>(
-    env: &mut Env<'local>,
-    context: &JObject,
-) -> Result<JObject<'local>> {
+fn application_info<'local>(env: &mut Env<'local>, context: &JObject) -> Result<JObject<'local>> {
     env.call_method(
         context,
         jni::jni_str!("getApplicationInfo"),
@@ -93,7 +96,12 @@ fn application_info<'local>(
 
 fn package_name(env: &mut Env, context: &JObject) -> Result<String> {
     let name = env
-        .call_method(context, jni::jni_str!("getPackageName"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
+        .call_method(
+            context,
+            jni::jni_str!("getPackageName"),
+            jni::jni_sig!("()Ljava/lang/String;"),
+            &[],
+        )?
         .l()?;
 
     java::text(env, &name)
@@ -101,7 +109,11 @@ fn package_name(env: &mut Env, context: &JObject) -> Result<String> {
 
 fn split_names(env: &mut Env, info: &JObject) -> Result<Vec<String>> {
     let names = env
-        .get_field(info, jni::jni_str!("splitNames"), jni::jni_sig!("[Ljava/lang/String;"))?
+        .get_field(
+            info,
+            jni::jni_str!("splitNames"),
+            jni::jni_sig!("[Ljava/lang/String;"),
+        )?
         .l()?;
 
     if names.is_null() {
@@ -147,7 +159,11 @@ fn fold_state(env: &mut Env, context: &JObject) -> Result<String> {
 
     let configuration = configuration(env, context)?;
     let width = env
-        .get_field(&configuration, jni::jni_str!("smallestScreenWidthDp"), jni::jni_sig!("I"))?
+        .get_field(
+            &configuration,
+            jni::jni_str!("smallestScreenWidthDp"),
+            jni::jni_sig!("I"),
+        )?
         .i()?;
 
     Ok(if width >= UNFOLDED_WIDTH_DP {
@@ -164,8 +180,13 @@ fn form_factor(env: &mut Env, context: &JObject) -> Result<String> {
     let kind = if modes.is_null() {
         0
     } else {
-        env.call_method(&modes, jni::jni_str!("getCurrentModeType"), jni::jni_sig!("()I"), &[])?
-            .i()?
+        env.call_method(
+            &modes,
+            jni::jni_str!("getCurrentModeType"),
+            jni::jni_sig!("()I"),
+            &[],
+        )?
+        .i()?
     };
 
     Ok(match kind {
@@ -177,9 +198,14 @@ fn form_factor(env: &mut Env, context: &JObject) -> Result<String> {
 }
 
 fn is_harmony(env: &mut Env) -> Result<bool> {
-    let class = env.find_class(HARMONY_BUILD_CLASS)?;
+    let class = env.find_class(crate::runtime::java::name(HARMONY_BUILD_CLASS))?;
     let brand = env
-        .call_static_method(&class, jni::jni_str!("getOsBrand"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
+        .call_static_method(
+            &class,
+            jni::jni_str!("getOsBrand"),
+            jni::jni_sig!("()Ljava/lang/String;"),
+            &[],
+        )?
         .l()?;
 
     Ok(java::text(env, &brand)? == HARMONY_BRAND)
@@ -197,14 +223,16 @@ fn refresh_rate(env: &mut Env, context: &JObject) -> Result<i32> {
         .l()?;
 
     Ok(env
-        .call_method(&display, jni::jni_str!("getRefreshRate"), jni::jni_sig!("()F"), &[])?
+        .call_method(
+            &display,
+            jni::jni_str!("getRefreshRate"),
+            jni::jni_sig!("()F"),
+            &[],
+        )?
         .f()? as i32)
 }
 
-fn content_resolver<'local>(
-    env: &mut Env<'local>,
-    context: &JObject,
-) -> Result<JObject<'local>> {
+fn content_resolver<'local>(env: &mut Env<'local>, context: &JObject) -> Result<JObject<'local>> {
     env.call_method(
         context,
         jni::jni_str!("getContentResolver"),
@@ -255,7 +283,12 @@ fn locale_facts(env: &mut Env) -> Result<Value> {
         )?
         .l()?;
     let calendar_type = env
-        .call_method(&calendar, jni::jni_str!("getType"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
+        .call_method(
+            &calendar,
+            jni::jni_str!("getType"),
+            jni::jni_sig!("()Ljava/lang/String;"),
+            &[],
+        )?
         .l()?;
     let symbols = env
         .call_static_method(
@@ -265,7 +298,14 @@ fn locale_facts(env: &mut Env) -> Result<Value> {
             &[JValue::Object(&locale)],
         )?
         .l()?;
-    let zero = env.call_method(&symbols, jni::jni_str!("getZeroDigit"), jni::jni_sig!("()C"), &[])?.c()?;
+    let zero = env
+        .call_method(
+            &symbols,
+            jni::jni_str!("getZeroDigit"),
+            jni::jni_sig!("()C"),
+            &[],
+        )?
+        .c()?;
     let direction = env
         .call_static_method(
             jni::jni_str!("android/text/TextUtils"),
@@ -314,7 +354,12 @@ fn label_of(env: &mut Env, packages: &JObject, name: &str) -> String {
             )?
             .l()?;
         let label = env
-            .call_method(&label, jni::jni_str!("toString"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
+            .call_method(
+                &label,
+                jni::jni_str!("toString"),
+                jni::jni_sig!("()Ljava/lang/String;"),
+                &[],
+            )?
             .l()?;
         java::text(env, &label)
     })
@@ -325,7 +370,12 @@ fn label_of(env: &mut Env, packages: &JObject, name: &str) -> String {
 fn virtual_host(env: &mut Env, context: &JObject) -> Result<String> {
     let packages = package_manager(env, context)?;
     let uid = env
-        .call_static_method(jni::jni_str!("android/os/Process"), jni::jni_str!("myUid"), jni::jni_sig!("()I"), &[])?
+        .call_static_method(
+            jni::jni_str!("android/os/Process"),
+            jni::jni_str!("myUid"),
+            jni::jni_sig!("()I"),
+            &[],
+        )?
         .i()?;
     let owner = env
         .call_method(
@@ -372,13 +422,23 @@ fn background(env: &mut Env, context: &JObject) -> Result<Value> {
     let restricted = modern
         && !manager.is_null()
         && env
-            .call_method(&manager, jni::jni_str!("isBackgroundRestricted"), jni::jni_sig!("()Z"), &[])?
+            .call_method(
+                &manager,
+                jni::jni_str!("isBackgroundRestricted"),
+                jni::jni_sig!("()Z"),
+                &[],
+            )?
             .z()?;
     let usage = service(env, context, "android/app/usage/UsageStatsManager")?;
 
     let bucket = if modern && !usage.is_null() {
-        env.call_method(&usage, jni::jni_str!("getAppStandbyBucket"), jni::jni_sig!("()I"), &[])?
-            .i()?
+        env.call_method(
+            &usage,
+            jni::jni_str!("getAppStandbyBucket"),
+            jni::jni_sig!("()I"),
+            &[],
+        )?
+        .i()?
     } else {
         0
     };
@@ -394,7 +454,13 @@ fn profile(env: &mut Env, context: &JObject) -> Result<String> {
     }
 
     let private = java::attempt(env, |env| {
-        env.call_method(&users, jni::jni_str!("isPrivateProfile"), jni::jni_sig!("()Z"), &[])?.z()
+        env.call_method(
+            &users,
+            jni::jni_str!("isPrivateProfile"),
+            jni::jni_sig!("()Z"),
+            &[],
+        )?
+        .z()
     })
     .unwrap_or(false);
 
@@ -404,7 +470,13 @@ fn profile(env: &mut Env, context: &JObject) -> Result<String> {
 
     let managed = java::sdk_level(env)? >= 30
         && java::attempt(env, |env| {
-            env.call_method(&users, jni::jni_str!("isManagedProfile"), jni::jni_sig!("()Z"), &[])?.z()
+            env.call_method(
+                &users,
+                jni::jni_str!("isManagedProfile"),
+                jni::jni_sig!("()Z"),
+                &[],
+            )?
+            .z()
         })
         .unwrap_or(false);
 
@@ -446,7 +518,12 @@ fn low_ram(env: &mut Env, context: &JObject) -> Result<bool> {
 
     Ok(!manager.is_null()
         && env
-            .call_method(&manager, jni::jni_str!("isLowRamDevice"), jni::jni_sig!("()Z"), &[])?
+            .call_method(
+                &manager,
+                jni::jni_str!("isLowRamDevice"),
+                jni::jni_sig!("()Z"),
+                &[],
+            )?
             .z()?)
 }
 
@@ -459,13 +536,19 @@ fn framework(env: &mut Env) -> Result<String> {
 
     let module = java::module(env)?;
     let class = env
-        .call_method(&module, jni::jni_str!("getClass"), jni::jni_sig!("()Ljava/lang/Class;"), &[])?
+        .call_method(
+            &module,
+            jni::jni_str!("getClass"),
+            jni::jni_sig!("()Ljava/lang/Class;"),
+            &[],
+        )?
         .l()?;
     let mut parts = Vec::new();
 
     for name in ["getFrameworkName", "getFrameworkVersion"] {
         let method = java::public_method(env, &class, name)?;
-        let arguments = env.new_object_array(0, jni::jni_str!("java/lang/Object"), JObject::null())?;
+        let arguments =
+            env.new_object_array(0, jni::jni_str!("java/lang/Object"), JObject::null())?;
         let value = env
             .call_method(
                 &method,
@@ -482,7 +565,11 @@ fn framework(env: &mut Env) -> Result<String> {
 
 fn build_text(env: &mut Env, name: &str) -> Result<String> {
     let value = env
-        .get_static_field(jni::jni_str!("android/os/Build"), name, jni::jni_sig!("Ljava/lang/String;"))?
+        .get_static_field(
+            jni::jni_str!("android/os/Build"),
+            crate::runtime::java::name(name),
+            jni::jni_sig!("Ljava/lang/String;"),
+        )?
         .l()?;
 
     java::text(env, &value)

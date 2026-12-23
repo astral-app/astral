@@ -1,11 +1,11 @@
 use std::cell::Cell;
 use std::sync::Mutex;
 
+use crate::runtime::java::GlobalRef;
 use astral_core::network::gateway_zstd::GatewayTranscoder;
 use jni::Env;
 use jni::errors::Result;
-use crate::runtime::java::GlobalRef;
-use jni::objects::{JObject};
+use jni::objects::JObject;
 
 use crate::phoenix::classes::{self, local};
 use crate::runtime::bridge::log;

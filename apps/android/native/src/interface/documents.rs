@@ -230,7 +230,12 @@ fn display_name(env: &mut Env, resolver: &JObject, uri: &JObject) -> Result<Opti
     }
 
     let found = env
-        .call_method(&cursor, jni::jni_str!("moveToFirst"), jni::jni_sig!("()Z"), &[])?
+        .call_method(
+            &cursor,
+            jni::jni_str!("moveToFirst"),
+            jni::jni_sig!("()Z"),
+            &[],
+        )?
         .z()?
         .then(|| content::cursor_text(env, &cursor, 0))
         .transpose();
@@ -241,7 +246,12 @@ fn display_name(env: &mut Env, resolver: &JObject, uri: &JObject) -> Result<Opti
 
 fn last_segment(env: &mut Env, uri: &JObject) -> Result<Option<String>> {
     let segment = env
-        .call_method(uri, jni::jni_str!("getLastPathSegment"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
+        .call_method(
+            uri,
+            jni::jni_str!("getLastPathSegment"),
+            jni::jni_sig!("()Ljava/lang/String;"),
+            &[],
+        )?
         .l()?;
 
     if segment.is_null() {
@@ -280,7 +290,13 @@ fn picked_descriptor(env: &mut Env, resolver: &JObject, uri: &JObject) -> Result
         return Ok(-1);
     }
 
-    env.call_method(&descriptor, jni::jni_str!("detachFd"), jni::jni_sig!("()I"), &[])?.i()
+    env.call_method(
+        &descriptor,
+        jni::jni_str!("detachFd"),
+        jni::jni_sig!("()I"),
+        &[],
+    )?
+    .i()
 }
 
 fn complete_pick(env: &mut Env, activity: &JObject, request: u64, uri: &JObject) -> Result<()> {
@@ -309,12 +325,7 @@ fn complete_pick(env: &mut Env, activity: &JObject, request: u64, uri: &JObject)
     Ok(())
 }
 
-fn write_backup(
-    env: &mut Env,
-    activity: &JObject,
-    uri: &JObject,
-    contents: &str,
-) -> Result<bool> {
+fn write_backup(env: &mut Env, activity: &JObject, uri: &JObject, contents: &str) -> Result<bool> {
     let resolver = content::resolver(env, activity)?;
     let stream = env
         .call_method(
@@ -440,7 +451,10 @@ fn int_argument(env: &mut Env, chain: &JObject, index: i32) -> Result<Option<i32
         return Ok(None);
     }
 
-    Ok(Some(env.call_method(&boxed, jni::jni_str!("intValue"), jni::jni_sig!("()I"), &[])?.i()?))
+    Ok(Some(
+        env.call_method(&boxed, jni::jni_str!("intValue"), jni::jni_sig!("()I"), &[])?
+            .i()?,
+    ))
 }
 
 fn activity_result<'local>(
@@ -469,7 +483,9 @@ fn result_method<'local>(
 ) -> Result<Option<JObject<'local>>> {
     let int = reflection::primitive(env, "java/lang/Integer")?;
     let intent = env.find_class(jni::jni_str!("android/content/Intent"))?;
-    let mut current = Some(crate::runtime::java::typed::<JClass>(env.new_local_ref(activity)?));
+    let mut current = Some(crate::runtime::java::typed::<JClass>(
+        env.new_local_ref(activity)?,
+    ));
 
     while let Some(class) = current {
         match java::declared_method(env, &class, "onActivityResult", &[&int, &int, &intent]) {

@@ -1,6 +1,6 @@
+use crate::runtime::java::GlobalRef;
 use jni::Env;
 use jni::errors::Result;
-use crate::runtime::java::GlobalRef;
 use jni::objects::{JClass, JObject};
 
 use crate::host::content;
@@ -83,7 +83,9 @@ fn held_bytes(env: &mut Env, body: &JObject, depth: usize) -> Result<Option<Vec<
         return Ok(None);
     };
 
-    let bytes = env.convert_byte_array(crate::runtime::java::typed::<jni::objects::JByteArray>(array))?;
+    let bytes = env.convert_byte_array(crate::runtime::java::typed::<jni::objects::JByteArray>(
+        array,
+    ))?;
     let (offset, count) = window(&int_values(env, body, &fields)?, bytes.len());
     let end = (offset + count).min(bytes.len());
 

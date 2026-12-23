@@ -10,7 +10,12 @@ use super::shape::{int_class, string_class};
 
 fn is_compression_pair(env: &mut Env, list: &JObject, index: i32) -> Result<bool> {
     let name = env
-        .call_method(list, jni::jni_str!("get"), jni::jni_sig!("(I)Ljava/lang/Object;"), &[JValue::Int(index)])?
+        .call_method(
+            list,
+            jni::jni_str!("get"),
+            jni::jni_sig!("(I)Ljava/lang/Object;"),
+            &[JValue::Int(index)],
+        )?
         .l()?;
 
     if name.is_null() || !env.is_instance_of(&name, jni::jni_str!("java/lang/String"))? {
@@ -23,7 +28,8 @@ fn is_compression_pair(env: &mut Env, list: &JObject, index: i32) -> Result<bool
 }
 
 fn list_size(env: &mut Env, list: &JObject) -> Result<i32> {
-    env.call_method(list, jni::jni_str!("size"), jni::jni_sig!("()I"), &[])?.i()
+    env.call_method(list, jni::jni_str!("size"), jni::jni_sig!("()I"), &[])?
+        .i()
 }
 
 fn has_compression(env: &mut Env, list: &JObject) -> Result<bool> {
@@ -42,7 +48,11 @@ fn without_compression_pairs<'local>(
     env: &mut Env<'local>,
     list: &JObject,
 ) -> Result<JObject<'local>> {
-    let kept = env.new_object(jni::jni_str!("java/util/ArrayList"), jni::jni_sig!("()V"), &[])?;
+    let kept = env.new_object(
+        jni::jni_str!("java/util/ArrayList"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
     let size = list_size(env, list)?;
 
     for index in (0..size).step_by(2) {
@@ -52,7 +62,12 @@ fn without_compression_pairs<'local>(
 
         for offset in index..(index + 2).min(size) {
             let value = env
-                .call_method(list, jni::jni_str!("get"), jni::jni_sig!("(I)Ljava/lang/Object;"), &[JValue::Int(offset)])?
+                .call_method(
+                    list,
+                    jni::jni_str!("get"),
+                    jni::jni_sig!("(I)Ljava/lang/Object;"),
+                    &[JValue::Int(offset)],
+                )?
                 .l()?;
             env.call_method(
                 &kept,
@@ -169,7 +184,11 @@ fn string_list<'local>(
     env: &mut Env<'local>,
     values: &[Option<String>],
 ) -> Result<JObject<'local>> {
-    let list = env.new_object(jni::jni_str!("java/util/ArrayList"), jni::jni_sig!("()V"), &[])?;
+    let list = env.new_object(
+        jni::jni_str!("java/util/ArrayList"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
 
     for value in values {
         let element = match value {

@@ -1,9 +1,9 @@
 use std::cell::Cell;
 
+use crate::runtime::java::GlobalRef;
 use astral_core::app;
 use jni::Env;
 use jni::errors::Result;
-use crate::runtime::java::GlobalRef;
 use jni::objects::{JClass, JObject};
 
 use crate::network::byte_string;
@@ -175,7 +175,10 @@ fn hook_binary_listener(env: &mut Env, listener: &JClass, socket_type: &JClass) 
             && reflection::assignable(env, &parameters[0], socket_type)?
             && reflection::package_of(&reflection::class_name(env, &parameters[1])?) == okio
         {
-            binaries.push((method, crate::runtime::java::typed::<JClass>(env.new_local_ref(&parameters[1])?)));
+            binaries.push((
+                method,
+                crate::runtime::java::typed::<JClass>(env.new_local_ref(&parameters[1])?),
+            ));
         }
     }
 
@@ -201,11 +204,7 @@ fn hook_binary_listener(env: &mut Env, listener: &JClass, socket_type: &JClass) 
     Ok(())
 }
 
-pub(super) fn hook_listener(
-    env: &mut Env,
-    listener: &JClass,
-    socket_type: &JClass,
-) -> Result<()> {
+pub(super) fn hook_listener(env: &mut Env, listener: &JClass, socket_type: &JClass) -> Result<()> {
     let name = reflection::class_name(env, listener)?;
 
     if !HOOKED_LISTENERS.first(name.clone()) {

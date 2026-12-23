@@ -55,7 +55,7 @@ fn call_boundary<'local>(
     env.call_method(
         handler,
         jni::jni_str!("invoke"),
-        INVOKE,
+        crate::runtime::java::signature(INVOKE)?.method_signature(),
         &[
             JValue::Object(&JObject::null()),
             JValue::Object(method),

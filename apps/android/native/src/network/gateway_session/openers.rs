@@ -1,6 +1,6 @@
+use crate::runtime::java::GlobalRef;
 use jni::Env;
 use jni::errors::Result;
-use crate::runtime::java::GlobalRef;
 use jni::objects::{JClass, JObject};
 
 use crate::phoenix::classes::local;

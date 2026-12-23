@@ -1,10 +1,10 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use crate::runtime::java::GlobalRef;
 use astral_core::app;
 use jni::Env;
 use jni::errors::Result;
-use crate::runtime::java::GlobalRef;
 use jni::objects::{JObject, JObjectArray, JValue};
 
 use crate::{interface::screen_geometry, launch::activities, runtime::bitmaps, runtime::java};
@@ -114,10 +114,7 @@ fn once<T: Send + 'static>(
 pub fn listener<'local>(
     env: &mut Env<'local>,
     interface: &'static str,
-    action: impl for<'any> Fn(&mut Env<'any>, &JObjectArray<'any>) -> Result<()>
-    + Send
-    + Sync
-    + 'static,
+    action: impl for<'any> Fn(&mut Env<'any>, &JObjectArray<'any>) -> Result<()> + Send + Sync + 'static,
 ) -> Result<JObject<'local>> {
     let class = java::framework_class(env, interface)?;
 
@@ -145,7 +142,8 @@ pub fn simple_listener<'local>(
 fn int_argument(env: &mut Env, arguments: &JObjectArray, index: i32) -> Result<i32> {
     let boxed = java::element(env, arguments, index)?;
 
-    env.call_method(&boxed, jni::jni_str!("intValue"), jni::jni_sig!("()I"), &[])?.i()
+    env.call_method(&boxed, jni::jni_str!("intValue"), jni::jni_sig!("()I"), &[])?
+        .i()
 }
 
 fn char_sequence<'local>(env: &mut Env<'local>, text: &str) -> Result<JObject<'local>> {
@@ -164,7 +162,7 @@ pub fn set_text(env: &mut Env, builder: &JObject, setter: &str, text: &str) -> R
     let text = char_sequence(env, text)?;
     env.call_method(
         builder,
-        setter,
+        crate::runtime::java::name(setter),
         jni::jni_sig!("(Ljava/lang/CharSequence;)Landroid/app/AlertDialog$Builder;"),
         &[JValue::Object(&text)],
     )?;
@@ -186,7 +184,7 @@ pub fn button(
     })?;
     env.call_method(
         builder,
-        setter,
+        crate::runtime::java::name(setter),
         jni::jni_sig!("(Ljava/lang/CharSequence;Landroid/content/DialogInterface$OnClickListener;)Landroid/app/AlertDialog$Builder;"),
         &[JValue::Object(&label), JValue::Object(&listener)],
     )?;
@@ -203,7 +201,12 @@ fn on_builder(
 ) -> Result<()> {
     let listener = simple_listener(env, interface, action)?;
     let signature = format!("(L{interface};)Landroid/app/AlertDialog$Builder;");
-    env.call_method(builder, setter, &signature, &[JValue::Object(&listener)])?;
+    env.call_method(
+        builder,
+        crate::runtime::java::name(setter),
+        &crate::runtime::java::signature(signature)?.method_signature(),
+        &[JValue::Object(&listener)],
+    )?;
 
     Ok(())
 }
@@ -217,7 +220,12 @@ pub fn on_dialog(
 ) -> Result<()> {
     let listener = simple_listener(env, interface, action)?;
     let signature = format!("(L{interface};)V");
-    env.call_method(dialog, setter, &signature, &[JValue::Object(&listener)])?;
+    env.call_method(
+        dialog,
+        crate::runtime::java::name(setter),
+        &crate::runtime::java::signature(signature)?.method_signature(),
+        &[JValue::Object(&listener)],
+    )?;
 
     Ok(())
 }
@@ -234,7 +242,12 @@ pub fn set_view(env: &mut Env, builder: &JObject, view: &JObject) -> Result<()> 
 }
 
 pub fn show(env: &mut Env, builder: &JObject) -> Result<()> {
-    env.call_method(builder, jni::jni_str!("show"), jni::jni_sig!("()Landroid/app/AlertDialog;"), &[])?;
+    env.call_method(
+        builder,
+        jni::jni_str!("show"),
+        jni::jni_sig!("()Landroid/app/AlertDialog;"),
+        &[],
+    )?;
 
     Ok(())
 }
@@ -266,23 +279,22 @@ fn load_image(vm: jni::JavaVM, view: GlobalRef, address: String) {
         };
 
         let _ = java::attached(&vm, |env| {
-        let shown = java::on_main(env, move |env| {
-            let Some(bitmap) = bitmaps::decode_for_screen(env, &bytes)? else {
-                return Ok(());
-            };
+            let shown = java::on_main(env, move |env| {
+                let Some(bitmap) = bitmaps::decode_for_screen(env, &bytes)? else {
+                    return Ok(());
+                };
 
-            env.call_method(
-                view.as_obj(),
-                jni::jni_str!("setImageBitmap"),
-                jni::jni_sig!("(Landroid/graphics/Bitmap;)V"),
-                &[JValue::Object(&bitmap)],
-            )?;
-            Ok(())
+                env.call_method(
+                    view.as_obj(),
+                    jni::jni_str!("setImageBitmap"),
+                    jni::jni_sig!("(Landroid/graphics/Bitmap;)V"),
+                    &[JValue::Object(&bitmap)],
+                )?;
+                Ok(())
+            });
+            java::log_failure(env, "show the confirm image", shown);
         });
-        java::log_failure(env, "show the confirm image", shown);
-    
-});
-});
+    });
 }
 
 fn confirm_image<'local>(
@@ -403,8 +415,13 @@ pub fn confirm(env: &mut Env, request: u64, text: ConfirmText) -> Result<()> {
 }
 
 fn calendar_field(env: &mut Env, calendar: &JObject, field: i32) -> Result<i32> {
-    env.call_method(calendar, jni::jni_str!("get"), jni::jni_sig!("(I)I"), &[JValue::Int(field)])?
-        .i()
+    env.call_method(
+        calendar,
+        jni::jni_str!("get"),
+        jni::jni_sig!("(I)I"),
+        &[JValue::Int(field)],
+    )?
+    .i()
 }
 
 fn calendar_set(env: &mut Env, calendar: &JObject, field: i32, value: i32) -> Result<()> {
@@ -419,8 +436,13 @@ fn calendar_set(env: &mut Env, calendar: &JObject, field: i32, value: i32) -> Re
 }
 
 fn calendar_millis(env: &mut Env, calendar: &JObject) -> Result<i64> {
-    env.call_method(calendar, jni::jni_str!("getTimeInMillis"), jni::jni_sig!("()J"), &[])?
-        .j()
+    env.call_method(
+        calendar,
+        jni::jni_str!("getTimeInMillis"),
+        jni::jni_sig!("()J"),
+        &[],
+    )?
+    .j()
 }
 
 type DateAnswer = Arc<dyn Fn(Option<i64>) + Send + Sync>;
@@ -457,7 +479,9 @@ fn pick_time(
     )?;
     let dialog = env.new_object(
         jni::jni_str!("android/app/TimePickerDialog"),
-        jni::jni_sig!("(Landroid/content/Context;Landroid/app/TimePickerDialog$OnTimeSetListener;IIZ)V"),
+        jni::jni_sig!(
+            "(Landroid/content/Context;Landroid/app/TimePickerDialog$OnTimeSetListener;IIZ)V"
+        ),
         &[
             JValue::Object(activity),
             JValue::Object(&set),
@@ -540,7 +564,9 @@ fn show_date_picker(
     )?;
     let dialog = env.new_object(
         jni::jni_str!("android/app/DatePickerDialog"),
-        jni::jni_sig!("(Landroid/content/Context;Landroid/app/DatePickerDialog$OnDateSetListener;III)V"),
+        jni::jni_sig!(
+            "(Landroid/content/Context;Landroid/app/DatePickerDialog$OnDateSetListener;III)V"
+        ),
         &[
             JValue::Object(activity),
             JValue::Object(&set),
@@ -559,11 +585,21 @@ fn show_date_picker(
         .l()?;
 
     if spec.minimum != NO_DATE {
-        env.call_method(&picker, jni::jni_str!("setMinDate"), jni::jni_sig!("(J)V"), &[JValue::Long(spec.minimum)])?;
+        env.call_method(
+            &picker,
+            jni::jni_str!("setMinDate"),
+            jni::jni_sig!("(J)V"),
+            &[JValue::Long(spec.minimum)],
+        )?;
     }
 
     if spec.maximum != NO_DATE {
-        env.call_method(&picker, jni::jni_str!("setMaxDate"), jni::jni_sig!("(J)V"), &[JValue::Long(spec.maximum)])?;
+        env.call_method(
+            &picker,
+            jni::jni_str!("setMaxDate"),
+            jni::jni_sig!("(J)V"),
+            &[JValue::Long(spec.maximum)],
+        )?;
     }
 
     if !spec.title.is_empty() {
@@ -604,7 +640,12 @@ fn utf16(env: &mut Env, sequence: &JObject) -> Result<Vec<u16>> {
     }
 
     let text = env
-        .call_method(sequence, jni::jni_str!("toString"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
+        .call_method(
+            sequence,
+            jni::jni_str!("toString"),
+            jni::jni_sig!("()Ljava/lang/String;"),
+            &[],
+        )?
         .l()?;
 
     Ok(java::text(env, &text)?.encode_utf16().collect())
@@ -695,8 +736,15 @@ fn editor<'local>(
         jni::jni_sig!("(Ljava/lang/CharSequence;)V"),
         &[JValue::Object(&value)],
     )?;
-    let length = env.call_method(&value, jni::jni_str!("length"), jni::jni_sig!("()I"), &[])?.i()?;
-    env.call_method(&editor, jni::jni_str!("setSelection"), jni::jni_sig!("(I)V"), &[JValue::Int(length)])?;
+    let length = env
+        .call_method(&value, jni::jni_str!("length"), jni::jni_sig!("()I"), &[])?
+        .i()?;
+    env.call_method(
+        &editor,
+        jni::jni_str!("setSelection"),
+        jni::jni_sig!("(I)V"),
+        &[JValue::Int(length)],
+    )?;
     env.call_method(
         &editor,
         jni::jni_str!("setInputType"),
@@ -735,10 +783,20 @@ fn editor<'local>(
 
 fn editor_text(env: &mut Env, editor: &JObject) -> Result<String> {
     let editable = env
-        .call_method(editor, jni::jni_str!("getText"), jni::jni_sig!("()Landroid/text/Editable;"), &[])?
+        .call_method(
+            editor,
+            jni::jni_str!("getText"),
+            jni::jni_sig!("()Landroid/text/Editable;"),
+            &[],
+        )?
         .l()?;
     let text = env
-        .call_method(&editable, jni::jni_str!("toString"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
+        .call_method(
+            &editable,
+            jni::jni_str!("toString"),
+            jni::jni_sig!("()Ljava/lang/String;"),
+            &[],
+        )?
         .l()?;
 
     java::text(env, &text)

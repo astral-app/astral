@@ -1,9 +1,9 @@
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 
+use crate::runtime::java::GlobalRef;
 use jni::Env;
 use jni::errors::Result;
-use crate::runtime::java::GlobalRef;
 use jni::objects::{JObject, JValue};
 
 use crate::runtime::bridge::log;
@@ -60,7 +60,12 @@ fn say(env: &mut Env, engine: &JObject, utterance: &Utterance) -> Result<()> {
     }
 
     let rate = SLOWEST_RATE + utterance.rate_permille as f32 / PERMILLE * RATE_SPAN;
-    env.call_method(engine, jni::jni_str!("setSpeechRate"), jni::jni_sig!("(F)I"), &[JValue::Float(rate)])?;
+    env.call_method(
+        engine,
+        jni::jni_str!("setSpeechRate"),
+        jni::jni_sig!("(F)I"),
+        &[JValue::Float(rate)],
+    )?;
     let text = env.new_string(&utterance.text)?;
     let identifier = env.new_string(format!(
         "astral.{}",
@@ -108,14 +113,18 @@ fn start_engine(env: &mut Env) -> Result<()> {
         &interface,
         Arc::new(|env, invocation| {
             let boxed = java::element(env, &invocation.arguments, 0)?;
-            let status = env.call_method(&boxed, jni::jni_str!("intValue"), jni::jni_sig!("()I"), &[])?.i()?;
+            let status = env
+                .call_method(&boxed, jni::jni_str!("intValue"), jni::jni_sig!("()I"), &[])?
+                .i()?;
             java::on_main(env, move |env| speech_started(env, status))?;
             Ok(JObject::null())
         }),
     )?;
     let engine = env.new_object(
         jni::jni_str!("android/speech/tts/TextToSpeech"),
-        jni::jni_sig!("(Landroid/content/Context;Landroid/speech/tts/TextToSpeech$OnInitListener;)V"),
+        jni::jni_sig!(
+            "(Landroid/content/Context;Landroid/speech/tts/TextToSpeech$OnInitListener;)V"
+        ),
         &[JValue::Object(&context), JValue::Object(&listener)],
     )?;
     let engine = java::keep(env, &engine)?;
@@ -160,13 +169,22 @@ fn release_player(env: &mut Env) {
 
     if let Some(previous) = previous {
         let _ = java::attempt(env, |env| {
-            env.call_method(previous.as_obj(), jni::jni_str!("release"), jni::jni_sig!("()V"), &[])
+            env.call_method(
+                previous.as_obj(),
+                jni::jni_str!("release"),
+                jni::jni_sig!("()V"),
+                &[],
+            )
         });
     }
 }
 
 fn start_player(env: &mut Env, volume: f32, path: &str) -> Result<GlobalRef> {
-    let player = env.new_object(jni::jni_str!("android/media/MediaPlayer"), jni::jni_sig!("()V"), &[])?;
+    let player = env.new_object(
+        jni::jni_str!("android/media/MediaPlayer"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
     let path = env.new_string(path)?;
     env.call_method(
         &player,
@@ -186,7 +204,12 @@ fn start_player(env: &mut Env, volume: f32, path: &str) -> Result<GlobalRef> {
         &interface,
         Arc::new(|env, invocation| {
             let finished = java::element(env, &invocation.arguments, 0)?;
-            env.call_method(&finished, jni::jni_str!("release"), jni::jni_sig!("()V"), &[])?;
+            env.call_method(
+                &finished,
+                jni::jni_str!("release"),
+                jni::jni_sig!("()V"),
+                &[],
+            )?;
             let mut current = PLAYER
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -241,7 +264,12 @@ pub fn stop(env: &mut Env) -> Result<()> {
         let engine = with_speech(|speech| speech.engine.clone());
 
         if let Some(engine) = engine {
-            env.call_method(engine.as_obj(), jni::jni_str!("stop"), jni::jni_sig!("()I"), &[])?;
+            env.call_method(
+                engine.as_obj(),
+                jni::jni_str!("stop"),
+                jni::jni_sig!("()I"),
+                &[],
+            )?;
         }
 
         release_player(env);

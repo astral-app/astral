@@ -245,7 +245,8 @@ fn guest_source(env: &mut Env, creator: &str, chain: &JObject) -> Result<String>
     }
 
     let source = java::argument(env, chain, 1)?;
-    let is_text = !source.is_null() && env.is_instance_of(&source, jni::jni_str!("java/lang/String"))?;
+    let is_text =
+        !source.is_null() && env.is_instance_of(&source, jni::jni_str!("java/lang/String"))?;
 
     let source = if is_text {
         java::text(env, &source)?
@@ -277,8 +278,17 @@ pub fn watch_guest_source(env: &mut Env) -> Result<()> {
 }
 
 fn is_volume_down(env: &mut Env, event: &JObject) -> Result<bool> {
-    let code = env.call_method(event, jni::jni_str!("getKeyCode"), jni::jni_sig!("()I"), &[])?.i()?;
-    let action = env.call_method(event, jni::jni_str!("getAction"), jni::jni_sig!("()I"), &[])?.i()?;
+    let code = env
+        .call_method(
+            event,
+            jni::jni_str!("getKeyCode"),
+            jni::jni_sig!("()I"),
+            &[],
+        )?
+        .i()?;
+    let action = env
+        .call_method(event, jni::jni_str!("getAction"), jni::jni_sig!("()I"), &[])?
+        .i()?;
     Ok(code == KEYCODE_VOLUME_DOWN && action == ACTION_DOWN)
 }
 
@@ -311,7 +321,12 @@ fn claim_link(env: &mut Env, intent: &JObject) -> Result<()> {
     }
 
     let url = env
-        .call_method(intent, jni::jni_str!("getDataString"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
+        .call_method(
+            intent,
+            jni::jni_str!("getDataString"),
+            jni::jni_sig!("()Ljava/lang/String;"),
+            &[],
+        )?
         .l()?;
 
     if url.is_null() || !app::links::open(&java::text(env, &url)?) {
@@ -335,7 +350,12 @@ pub fn route_incoming_links(env: &mut Env) -> Result<()> {
     java::hook(env, &create, |env, chain| {
         let activity = java::this_object(env, chain)?;
         let intent = env
-            .call_method(&activity, jni::jni_str!("getIntent"), jni::jni_sig!("()Landroid/content/Intent;"), &[])?
+            .call_method(
+                &activity,
+                jni::jni_str!("getIntent"),
+                jni::jni_sig!("()Landroid/content/Intent;"),
+                &[],
+            )?
             .l()?;
         claim_link(env, &intent)?;
         crate::host::shares::claim_share(env, &activity, &intent)?;
@@ -365,7 +385,12 @@ fn record_crash(env: &mut Env, thread: &JObject, error: &JObject) -> Result<()> 
     };
 
     let name = env
-        .call_method(thread, jni::jni_str!("getName"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
+        .call_method(
+            thread,
+            jni::jni_str!("getName"),
+            jni::jni_sig!("()Ljava/lang/String;"),
+            &[],
+        )?
         .l()?;
     let name = java::text(env, &name)?;
     let trace = env

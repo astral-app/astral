@@ -1,10 +1,10 @@
 use std::cell::Cell;
 use std::sync::{Arc, Mutex, OnceLock};
 
+use crate::runtime::java::GlobalRef;
 use astral_core::app::exchange;
 use jni::Env;
 use jni::errors::{Error, Result};
-use crate::runtime::java::GlobalRef;
 use jni::objects::{JObject, JValue};
 
 use crate::phoenix::classes::{self, local};

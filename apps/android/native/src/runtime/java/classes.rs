@@ -1,9 +1,9 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
+use crate::runtime::java::GlobalRef;
 use jni::Env;
 use jni::errors::{Error, Result};
-use crate::runtime::java::GlobalRef;
 use jni::objects::{JClass, JObject, JObjectArray, JValue};
 use jni::sys::jint;
 
@@ -27,7 +27,7 @@ pub fn framework_class<'local>(
     let global = match cached {
         Some(global) => global,
         None => {
-            let found = env.find_class(name)?;
+            let found = env.find_class(super::name(name))?;
             let global = super::keep(env, found)?;
             FRAMEWORK_CLASSES
                 .lock()
@@ -100,7 +100,12 @@ pub fn static_fields<'local>(
 }
 
 pub fn static_texts(env: &mut Env, field: &JObject) -> Result<Option<Vec<String>>> {
-    env.call_method(field, jni::jni_str!("setAccessible"), jni::jni_sig!("(Z)V"), &[JValue::Bool(true)])?;
+    env.call_method(
+        field,
+        jni::jni_str!("setAccessible"),
+        jni::jni_sig!("(Z)V"),
+        &[JValue::Bool(true)],
+    )?;
 
     let value = match env.call_method(
         field,
@@ -122,20 +127,24 @@ pub fn static_texts(env: &mut Env, field: &JObject) -> Result<Option<Vec<String>
 
     let array = super::typed::<JObjectArray>(value);
     let length = array.len(env)?;
-    let mut texts = Vec::with_capacity(usize::try_from(length).unwrap_or(0));
+    let mut texts = Vec::with_capacity(length);
 
     for index in 0..length {
         let element = array.get_element(env, index)?;
         texts.push(text(env, &element)?);
-        env.delete_local_ref(element)?;
+        env.delete_local_ref(element);
     }
 
     Ok(Some(texts))
 }
 
 pub fn sdk_level(env: &mut Env) -> Result<jint> {
-    env.get_static_field(jni::jni_str!("android/os/Build$VERSION"), jni::jni_str!("SDK_INT"), jni::jni_sig!("I"))?
-        .i()
+    env.get_static_field(
+        jni::jni_str!("android/os/Build$VERSION"),
+        jni::jni_str!("SDK_INT"),
+        jni::jni_sig!("I"),
+    )?
+    .i()
 }
 
 pub fn class_name(env: &mut Env, object: &JObject) -> Result<String> {

@@ -148,11 +148,7 @@ fn without_encoding(headers: &[(String, String)]) -> Vec<(String, String)> {
         .collect()
 }
 
-pub(super) fn finish_response(
-    env: &mut Env,
-    response: &JObject,
-    exchange_id: u64,
-) -> Result<()> {
+pub(super) fn finish_response(env: &mut Env, response: &JObject, exchange_id: u64) -> Result<()> {
     let read = read_response(env, response)?;
 
     if read.body.is_null() {

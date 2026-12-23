@@ -2,7 +2,7 @@ use jni::Env;
 use jni::errors::Result;
 use jni::objects::{JByteArray, JObject, JObjectArray, JValue};
 
-const READ_CHUNK: i32 = 64 * 1024;
+const READ_CHUNK: usize = 64 * 1024;
 const MODE_PRIVATE: i32 = 0;
 
 pub fn application<'local>(env: &mut Env<'local>) -> Result<JObject<'local>> {
@@ -95,7 +95,8 @@ pub fn edit_preference(
         }
     }
 
-    env.call_method(&editor, jni::jni_str!("commit"), jni::jni_sig!("()Z"), &[])?.z()
+    env.call_method(&editor, jni::jni_str!("commit"), jni::jni_sig!("()Z"), &[])?
+        .z()
 }
 
 pub fn strings<'local>(env: &mut Env<'local>, values: &[&str]) -> Result<JObjectArray<'local>> {
@@ -165,20 +166,34 @@ pub fn cursor_text(env: &mut Env, cursor: &JObject, column: i32) -> Result<Strin
 
 pub fn cursor_long(env: &mut Env, cursor: &JObject, column: i32) -> Result<Option<i64>> {
     if env
-        .call_method(cursor, jni::jni_str!("isNull"), jni::jni_sig!("(I)Z"), &[JValue::Int(column)])?
+        .call_method(
+            cursor,
+            jni::jni_str!("isNull"),
+            jni::jni_sig!("(I)Z"),
+            &[JValue::Int(column)],
+        )?
         .z()?
     {
         return Ok(None);
     }
 
     Ok(Some(
-        env.call_method(cursor, jni::jni_str!("getLong"), jni::jni_sig!("(I)J"), &[JValue::Int(column)])?
-            .j()?,
+        env.call_method(
+            cursor,
+            jni::jni_str!("getLong"),
+            jni::jni_sig!("(I)J"),
+            &[JValue::Int(column)],
+        )?
+        .j()?,
     ))
 }
 
 pub fn close(env: &mut Env, closeable: &JObject) {
-    if !closeable.is_null() && env.call_method(closeable, jni::jni_str!("close"), jni::jni_sig!("()V"), &[]).is_err() {
+    if !closeable.is_null()
+        && env
+            .call_method(closeable, jni::jni_str!("close"), jni::jni_sig!("()V"), &[])
+            .is_err()
+    {
         env.exception_clear();
     }
 }
@@ -215,7 +230,12 @@ pub fn read_stream(env: &mut Env, stream: &JObject) -> Result<Vec<u8>> {
 
     loop {
         let count = env
-            .call_method(stream, jni::jni_str!("read"), jni::jni_sig!("([B)I"), &[JValue::Object(&buffer)])?
+            .call_method(
+                stream,
+                jni::jni_str!("read"),
+                jni::jni_sig!("([B)I"),
+                &[JValue::Object(&buffer)],
+            )?
             .i()?;
 
         if count < 0 {
@@ -223,7 +243,7 @@ pub fn read_stream(env: &mut Env, stream: &JObject) -> Result<Vec<u8>> {
         }
 
         let mut chunk = vec![0i8; usize::try_from(count).unwrap_or(0)];
-        env.get_byte_array_region(&buffer, 0, &mut chunk)?;
+        buffer.get_region(env, 0, &mut chunk)?;
         bytes.extend(chunk.into_iter().map(|byte| byte as u8));
     }
 
@@ -232,7 +252,12 @@ pub fn read_stream(env: &mut Env, stream: &JObject) -> Result<Vec<u8>> {
 
 pub fn write_stream(env: &mut Env, stream: &JObject, bytes: &[u8]) -> Result<()> {
     let array: JByteArray = env.byte_array_from_slice(bytes)?;
-    env.call_method(stream, jni::jni_str!("write"), jni::jni_sig!("([B)V"), &[JValue::Object(&array)])?;
+    env.call_method(
+        stream,
+        jni::jni_str!("write"),
+        jni::jni_sig!("([B)V"),
+        &[JValue::Object(&array)],
+    )?;
 
     Ok(())
 }

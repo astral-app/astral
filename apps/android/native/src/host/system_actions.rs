@@ -26,7 +26,9 @@ pub fn toast(env: &mut Env, context: &JObject, message: &str, long: bool) -> Res
         .call_static_method(
             jni::jni_str!("android/widget/Toast"),
             jni::jni_str!("makeText"),
-            jni::jni_sig!("(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;"),
+            jni::jni_sig!(
+                "(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;"
+            ),
             &[
                 JValue::Object(context),
                 JValue::Object(&message),
@@ -73,7 +75,12 @@ pub fn dismiss_keyboard(env: &mut Env) -> Result<()> {
     on_usable_main(env, |env, activity| {
         let decor = screen_geometry::decor_view(env, activity)?;
         let token = env
-            .call_method(&decor, jni::jni_str!("getWindowToken"), jni::jni_sig!("()Landroid/os/IBinder;"), &[])?
+            .call_method(
+                &decor,
+                jni::jni_str!("getWindowToken"),
+                jni::jni_sig!("()Landroid/os/IBinder;"),
+                &[],
+            )?
             .l()?;
         let name = env.new_string("input_method")?;
         let keyboard = env
@@ -116,10 +123,10 @@ pub fn haptic_pattern(env: &mut Env, events: &[HapticEvent]) -> Result<()> {
             return Ok(());
         }
 
-        let timing_array = env.new_long_array(timings.len() as i32)?;
-        env.set_long_array_region(&timing_array, 0, &timings)?;
-        let amplitude_array = env.new_int_array(amplitudes.len() as i32)?;
-        env.set_int_array_region(&amplitude_array, 0, &amplitudes)?;
+        let timing_array = env.new_long_array(timings.len())?;
+        timing_array.set_region(env, 0, &timings)?;
+        let amplitude_array = env.new_int_array(amplitudes.len())?;
+        amplitude_array.set_region(env, 0, &amplitudes)?;
         let effect = env
             .call_static_method(
                 jni::jni_str!("android/os/VibrationEffect"),
@@ -185,7 +192,9 @@ fn copy(
             .call_static_method(
                 jni::jni_str!("android/content/ClipData"),
                 jni::jni_str!("newPlainText"),
-                jni::jni_sig!("(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Landroid/content/ClipData;"),
+                jni::jni_sig!(
+                    "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Landroid/content/ClipData;"
+                ),
                 &[JValue::Object(&label), JValue::Object(&value)],
             )?
             .l()?;
@@ -215,10 +224,20 @@ fn image_extension(mime: &str) -> Option<&'static str> {
 
 fn files_directory(env: &mut Env, context: &JObject) -> Result<String> {
     let directory = env
-        .call_method(context, jni::jni_str!("getFilesDir"), jni::jni_sig!("()Ljava/io/File;"), &[])?
+        .call_method(
+            context,
+            jni::jni_str!("getFilesDir"),
+            jni::jni_sig!("()Ljava/io/File;"),
+            &[],
+        )?
         .l()?;
     let path = env
-        .call_method(&directory, jni::jni_str!("getAbsolutePath"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
+        .call_method(
+            &directory,
+            jni::jni_str!("getAbsolutePath"),
+            jni::jni_sig!("()Ljava/lang/String;"),
+            &[],
+        )?
         .l()?;
 
     java::text(env, &path)
@@ -335,7 +354,17 @@ pub fn paste_text(env: &mut Env) -> Result<Option<String>> {
         )?
         .l()?;
 
-    if clip.is_null() || env.call_method(&clip, jni::jni_str!("getItemCount"), jni::jni_sig!("()I"), &[])?.i()? == 0 {
+    if clip.is_null()
+        || env
+            .call_method(
+                &clip,
+                jni::jni_str!("getItemCount"),
+                jni::jni_sig!("()I"),
+                &[],
+            )?
+            .i()?
+            == 0
+    {
         return Ok(None);
     }
 
@@ -361,7 +390,12 @@ pub fn paste_text(env: &mut Env) -> Result<Option<String>> {
     }
 
     let text = env
-        .call_method(&text, jni::jni_str!("toString"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
+        .call_method(
+            &text,
+            jni::jni_str!("toString"),
+            jni::jni_sig!("()Ljava/lang/String;"),
+            &[],
+        )?
         .l()?;
 
     java::text(env, &text).map(Some)
@@ -468,7 +502,14 @@ fn children<'local>(env: &mut Env<'local>, view: &JObject) -> Result<Vec<JObject
         return Ok(Vec::new());
     }
 
-    let count = env.call_method(view, jni::jni_str!("getChildCount"), jni::jni_sig!("()I"), &[])?.i()?;
+    let count = env
+        .call_method(
+            view,
+            jni::jni_str!("getChildCount"),
+            jni::jni_sig!("()I"),
+            &[],
+        )?
+        .i()?;
     let mut found = Vec::with_capacity(usize::try_from(count).unwrap_or(0));
 
     for index in 0..count {
@@ -487,14 +528,16 @@ fn children<'local>(env: &mut Env<'local>, view: &JObject) -> Result<Vec<JObject
 }
 
 fn is_shown(env: &mut Env, view: &JObject) -> Result<bool> {
-    env.call_method(view, jni::jni_str!("isShown"), jni::jni_sig!("()Z"), &[])?.z()
+    env.call_method(view, jni::jni_str!("isShown"), jni::jni_sig!("()Z"), &[])?
+        .z()
 }
 
 fn find_composer<'local>(
     env: &mut Env<'local>,
     view: JObject<'local>,
 ) -> Result<Option<JObject<'local>>> {
-    if env.is_instance_of(&view, jni::jni_str!("android/widget/EditText"))? && is_shown(env, &view)? {
+    if env.is_instance_of(&view, jni::jni_str!("android/widget/EditText"))? && is_shown(env, &view)?
+    {
         return Ok(Some(view));
     }
 
@@ -507,17 +550,19 @@ fn find_composer<'local>(
     Ok(None)
 }
 
-fn type_into_composer(
-    env: &mut Env,
-    activity: &JObject,
-    text: &str,
-    replace: bool,
-) -> Result<()> {
+fn type_into_composer(env: &mut Env, activity: &JObject, text: &str, replace: bool) -> Result<()> {
     let focused = env
-        .call_method(activity, jni::jni_str!("getCurrentFocus"), jni::jni_sig!("()Landroid/view/View;"), &[])?
+        .call_method(
+            activity,
+            jni::jni_str!("getCurrentFocus"),
+            jni::jni_sig!("()Landroid/view/View;"),
+            &[],
+        )?
         .l()?;
 
-    let field = if !focused.is_null() && env.is_instance_of(&focused, jni::jni_str!("android/widget/EditText"))? {
+    let field = if !focused.is_null()
+        && env.is_instance_of(&focused, jni::jni_str!("android/widget/EditText"))?
+    {
         Some(focused)
     } else {
         let decor = screen_geometry::decor_view(env, activity)?;
@@ -528,14 +573,31 @@ fn type_into_composer(
         return Ok(());
     };
 
-    env.call_method(&field, jni::jni_str!("requestFocus"), jni::jni_sig!("()Z"), &[])?;
+    env.call_method(
+        &field,
+        jni::jni_str!("requestFocus"),
+        jni::jni_sig!("()Z"),
+        &[],
+    )?;
     let editable = env
-        .call_method(&field, jni::jni_str!("getText"), jni::jni_sig!("()Landroid/text/Editable;"), &[])?
+        .call_method(
+            &field,
+            jni::jni_str!("getText"),
+            jni::jni_sig!("()Landroid/text/Editable;"),
+            &[],
+        )?
         .l()?;
     let text = env.new_string(text)?;
 
     if replace {
-        let length = env.call_method(&editable, jni::jni_str!("length"), jni::jni_sig!("()I"), &[])?.i()?;
+        let length = env
+            .call_method(
+                &editable,
+                jni::jni_str!("length"),
+                jni::jni_sig!("()I"),
+                &[],
+            )?
+            .i()?;
         env.call_method(
             &editable,
             jni::jni_str!("replace"),
@@ -544,7 +606,12 @@ fn type_into_composer(
         )?;
     } else {
         let start = env
-            .call_method(&field, jni::jni_str!("getSelectionStart"), jni::jni_sig!("()I"), &[])?
+            .call_method(
+                &field,
+                jni::jni_str!("getSelectionStart"),
+                jni::jni_sig!("()I"),
+                &[],
+            )?
             .i()?
             .max(0);
         env.call_method(
@@ -588,7 +655,12 @@ fn view_label(env: &mut Env, view: &JObject) -> Option<String> {
         }
 
         let text = env
-            .call_method(&description, jni::jni_str!("toString"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
+            .call_method(
+                &description,
+                jni::jni_str!("toString"),
+                jni::jni_sig!("()Ljava/lang/String;"),
+                &[],
+            )?
             .l()?;
 
         java::text(env, &text).map(Some)
@@ -611,7 +683,12 @@ fn view_identifier(env: &mut Env, view: &JObject) -> Option<String> {
             )?
             .l()?;
         let name = env
-            .call_method(&info, jni::jni_str!("getViewIdResourceName"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
+            .call_method(
+                &info,
+                jni::jni_str!("getViewIdResourceName"),
+                jni::jni_sig!("()Ljava/lang/String;"),
+                &[],
+            )?
             .l()?;
 
         if name.is_null() {
@@ -666,7 +743,14 @@ fn collect_clickable<'local>(
 
     let nested = children(env, &view)?;
 
-    if env.call_method(&view, jni::jni_str!("isClickable"), jni::jni_sig!("()Z"), &[])?.z()?
+    if env
+        .call_method(
+            &view,
+            jni::jni_str!("isClickable"),
+            jni::jni_sig!("()Z"),
+            &[],
+        )?
+        .z()?
         || env.is_same_object(&view, anchor)?
     {
         found.push(view);
@@ -704,7 +788,11 @@ type Located = (bool, Option<(f64, f64)>);
 const NOTHING: Located = (false, None);
 
 fn screen_point(env: &mut Env, view: &JObject) -> Result<Located> {
-    let bounds = env.new_object(jni::jni_str!("android/graphics/Rect"), jni::jni_sig!("()V"), &[])?;
+    let bounds = env.new_object(
+        jni::jni_str!("android/graphics/Rect"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
     let visible = env
         .call_method(
             view,
@@ -718,8 +806,12 @@ fn screen_point(env: &mut Env, view: &JObject) -> Result<Located> {
         return Ok(NOTHING);
     }
 
-    let x = env.call_method(&bounds, jni::jni_str!("centerX"), jni::jni_sig!("()I"), &[])?.i()?;
-    let y = env.call_method(&bounds, jni::jni_str!("centerY"), jni::jni_sig!("()I"), &[])?.i()?;
+    let x = env
+        .call_method(&bounds, jni::jni_str!("centerX"), jni::jni_sig!("()I"), &[])?
+        .i()?;
+    let y = env
+        .call_method(&bounds, jni::jni_str!("centerY"), jni::jni_sig!("()I"), &[])?
+        .i()?;
 
     Ok((true, Some((f64::from(x), f64::from(y)))))
 }
@@ -774,7 +866,14 @@ fn press(
         return Ok((true, None));
     }
 
-    let clicked = env.call_method(&target, jni::jni_str!("performClick"), jni::jni_sig!("()Z"), &[])?.z()?;
+    let clicked = env
+        .call_method(
+            &target,
+            jni::jni_str!("performClick"),
+            jni::jni_sig!("()Z"),
+            &[],
+        )?
+        .z()?;
 
     Ok((clicked, None))
 }
@@ -812,7 +911,11 @@ struct Hit<'local> {
 }
 
 fn visible_rect(env: &mut Env, view: &JObject) -> Result<Option<[i32; 4]>> {
-    let bounds = env.new_object(jni::jni_str!("android/graphics/Rect"), jni::jni_sig!("()V"), &[])?;
+    let bounds = env.new_object(
+        jni::jni_str!("android/graphics/Rect"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
     let visible = env
         .call_method(
             view,
@@ -826,10 +929,18 @@ fn visible_rect(env: &mut Env, view: &JObject) -> Result<Option<[i32; 4]>> {
         return Ok(None);
     }
 
-    let left = env.get_field(&bounds, jni::jni_str!("left"), jni::jni_sig!("I"))?.i()?;
-    let top = env.get_field(&bounds, jni::jni_str!("top"), jni::jni_sig!("I"))?.i()?;
-    let right = env.get_field(&bounds, jni::jni_str!("right"), jni::jni_sig!("I"))?.i()?;
-    let bottom = env.get_field(&bounds, jni::jni_str!("bottom"), jni::jni_sig!("I"))?.i()?;
+    let left = env
+        .get_field(&bounds, jni::jni_str!("left"), jni::jni_sig!("I"))?
+        .i()?;
+    let top = env
+        .get_field(&bounds, jni::jni_str!("top"), jni::jni_sig!("I"))?
+        .i()?;
+    let right = env
+        .get_field(&bounds, jni::jni_str!("right"), jni::jni_sig!("I"))?
+        .i()?;
+    let bottom = env
+        .get_field(&bounds, jni::jni_str!("bottom"), jni::jni_sig!("I"))?
+        .i()?;
 
     Ok(Some([left, top, right, bottom]))
 }
@@ -890,7 +1001,12 @@ fn class_name(env: &mut Env, view: &JObject) -> Option<String> {
     java::attempt(env, |env| {
         let class = env.get_object_class(view)?;
         let name = env
-            .call_method(&class, jni::jni_str!("getName"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
+            .call_method(
+                &class,
+                jni::jni_str!("getName"),
+                jni::jni_sig!("()Ljava/lang/String;"),
+                &[],
+            )?
             .l()?;
 
         java::text(env, &name).map(Some)
@@ -953,8 +1069,13 @@ const MOTION_UP: i32 = 1;
 const NO_META_STATE: i32 = 0;
 
 fn uptime(env: &mut Env) -> Result<i64> {
-    env.call_static_method(jni::jni_str!("android/os/SystemClock"), jni::jni_str!("uptimeMillis"), jni::jni_sig!("()J"), &[])?
-        .j()
+    env.call_static_method(
+        jni::jni_str!("android/os/SystemClock"),
+        jni::jni_str!("uptimeMillis"),
+        jni::jni_sig!("()J"),
+        &[],
+    )?
+    .j()
 }
 
 fn send_touch(

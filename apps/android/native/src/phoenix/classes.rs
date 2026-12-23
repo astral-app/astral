@@ -1,9 +1,9 @@
 use std::path::Path;
 use std::sync::OnceLock;
 
+use crate::runtime::java::GlobalRef;
 use jni::Env;
 use jni::errors::{Error, Result};
-use crate::runtime::java::GlobalRef;
 use jni::objects::{JClass, JObject};
 use serde_json::{Value, json};
 
@@ -94,7 +94,9 @@ pub fn obfuscated_names() -> impl Iterator<Item = String> {
 }
 
 pub fn local<'local>(env: &mut Env<'local>, class: &GlobalRef) -> Result<JClass<'local>> {
-    Ok(crate::runtime::java::typed::<JClass>(env.new_local_ref(class.as_obj())?))
+    Ok(crate::runtime::java::typed::<JClass>(
+        env.new_local_ref(class.as_obj())?,
+    ))
 }
 
 fn apk_key(apk: &Path) -> Option<String> {

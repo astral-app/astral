@@ -41,13 +41,32 @@ fn window_of<'local>(env: &mut Env<'local>) -> Result<Option<(JObject<'local>, i
     };
 
     let window = env
-        .call_method(&activity, jni::jni_str!("getWindow"), jni::jni_sig!("()Landroid/view/Window;"), &[])?
+        .call_method(
+            &activity,
+            jni::jni_str!("getWindow"),
+            jni::jni_sig!("()Landroid/view/Window;"),
+            &[],
+        )?
         .l()?;
     let decor = env
-        .call_method(&window, jni::jni_str!("getDecorView"), jni::jni_sig!("()Landroid/view/View;"), &[])?
+        .call_method(
+            &window,
+            jni::jni_str!("getDecorView"),
+            jni::jni_sig!("()Landroid/view/View;"),
+            &[],
+        )?
         .l()?;
-    let width = env.call_method(&decor, jni::jni_str!("getWidth"), jni::jni_sig!("()I"), &[])?.i()?;
-    let height = env.call_method(&decor, jni::jni_str!("getHeight"), jni::jni_sig!("()I"), &[])?.i()?;
+    let width = env
+        .call_method(&decor, jni::jni_str!("getWidth"), jni::jni_sig!("()I"), &[])?
+        .i()?;
+    let height = env
+        .call_method(
+            &decor,
+            jni::jni_str!("getHeight"),
+            jni::jni_sig!("()I"),
+            &[],
+        )?
+        .i()?;
 
     Ok((width > 0 && height > 0).then_some((window, width, height)))
 }
@@ -99,7 +118,9 @@ fn create_codec<'local>(
     env.call_method(
         &codec,
         jni::jni_str!("configure"),
-        jni::jni_sig!("(Landroid/media/MediaFormat;Landroid/view/Surface;Landroid/media/MediaCrypto;I)V"),
+        jni::jni_sig!(
+            "(Landroid/media/MediaFormat;Landroid/view/Surface;Landroid/media/MediaCrypto;I)V"
+        ),
         &[
             JValue::Object(&format),
             JValue::Object(&JObject::null()),
@@ -209,7 +230,9 @@ fn frame(env: &mut Env, generation: u64) -> Result<()> {
         &interface,
         std::sync::Arc::new(move |env, invocation| {
             let boxed = java::element(env, &invocation.arguments, 0)?;
-            let result = env.call_method(&boxed, jni::jni_str!("intValue"), jni::jni_sig!("()I"), &[])?.i()?;
+            let result = env
+                .call_method(&boxed, jni::jni_str!("intValue"), jni::jni_sig!("()I"), &[])?
+                .i()?;
 
             if result == PIXEL_COPY_SUCCESS && GENERATION.load(Ordering::SeqCst) == generation {
                 let posted = post_bitmap(env);
@@ -270,10 +293,23 @@ fn drain_once(env: &mut Env, codec: &JObject, info: &JObject, size: (u16, u16)) 
             &[JValue::Int(index)],
         )?
         .l()?;
-    let offset = env.get_field(info, jni::jni_str!("offset"), jni::jni_sig!("I"))?.i()?.max(0) as usize;
-    let length = env.get_field(info, jni::jni_str!("size"), jni::jni_sig!("I"))?.i()?.max(0) as usize;
-    let timestamp = env.get_field(info, jni::jni_str!("presentationTimeUs"), jni::jni_sig!("J"))?.j()?.max(0) as u64;
-    let buffer = JByteBuffer::from(buffer);
+    let offset = env
+        .get_field(info, jni::jni_str!("offset"), jni::jni_sig!("I"))?
+        .i()?
+        .max(0) as usize;
+    let length = env
+        .get_field(info, jni::jni_str!("size"), jni::jni_sig!("I"))?
+        .i()?
+        .max(0) as usize;
+    let timestamp = env
+        .get_field(
+            info,
+            jni::jni_str!("presentationTimeUs"),
+            jni::jni_sig!("J"),
+        )?
+        .j()?
+        .max(0) as u64;
+    let buffer = java::typed::<JByteBuffer>(buffer);
     let address = env.get_direct_buffer_address(&buffer)?;
     let capacity = env.get_direct_buffer_capacity(&buffer)?;
 
@@ -294,24 +330,29 @@ fn drain_once(env: &mut Env, codec: &JObject, info: &JObject, size: (u16, u16)) 
 
 fn drain(vm: &JavaVM, codec: &GlobalRef, size: (u16, u16), generation: u64) {
     let _ = java::attached(vm, |env| {
-    let info = env.new_object(jni::jni_str!("android/media/MediaCodec$BufferInfo"), jni::jni_sig!("()V"), &[]);
+        let info = env.new_object(
+            jni::jni_str!("android/media/MediaCodec$BufferInfo"),
+            jni::jni_sig!("()V"),
+            &[],
+        );
 
-    let Ok(info) = info else {
-        return;
-    };
+        let Ok(info) = info else {
+            return;
+        };
 
-    while GENERATION.load(Ordering::SeqCst) == generation {
-        let drained = env.with_local_frame(8, |env| drain_once(env, codec.as_obj(), &info, size));
+        while GENERATION.load(Ordering::SeqCst) == generation {
+            let drained =
+                env.with_local_frame(8, |env| drain_once(env, codec.as_obj(), &info, size));
 
-        if drained.is_err() {
-            env.exception_clear();
-            break;
+            if drained.is_err() {
+                env.exception_clear();
+                break;
+            }
         }
-    }
 
-    let released = release(env, generation);
-    java::log_failure(env, "release the mirror encoder", released);
-});
+        let released = release(env, generation);
+        java::log_failure(env, "release the mirror encoder", released);
+    });
 }
 
 fn release(env: &mut Env, generation: u64) -> Result<()> {
@@ -329,11 +370,31 @@ fn release(env: &mut Env, generation: u64) -> Result<()> {
         return Ok(());
     };
 
-    let _ = env.call_method(encoder.codec.as_obj(), jni::jni_str!("stop"), jni::jni_sig!("()V"), &[]);
+    let _ = env.call_method(
+        encoder.codec.as_obj(),
+        jni::jni_str!("stop"),
+        jni::jni_sig!("()V"),
+        &[],
+    );
     env.exception_clear();
-    env.call_method(encoder.codec.as_obj(), jni::jni_str!("release"), jni::jni_sig!("()V"), &[])?;
-    env.call_method(encoder.surface.as_obj(), jni::jni_str!("release"), jni::jni_sig!("()V"), &[])?;
-    env.call_method(encoder.bitmap.as_obj(), jni::jni_str!("recycle"), jni::jni_sig!("()V"), &[])?;
+    env.call_method(
+        encoder.codec.as_obj(),
+        jni::jni_str!("release"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
+    env.call_method(
+        encoder.surface.as_obj(),
+        jni::jni_str!("release"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
+    env.call_method(
+        encoder.bitmap.as_obj(),
+        jni::jni_str!("recycle"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
 
     Ok(())
 }

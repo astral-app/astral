@@ -1,11 +1,11 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
+use crate::runtime::java::GlobalRef;
 use astral_core::app::{self, web_auth};
 use jni::Env;
 use jni::errors::Result;
-use crate::runtime::java::GlobalRef;
-use jni::objects::{JObject, JValue, WeakRef};
+use jni::objects::{JObject, JValue};
 
 use crate::runtime::bridge::log;
 use crate::{interface::dialogs, launch::activities, runtime::java, runtime::reflection};
@@ -19,7 +19,7 @@ const CANCELLED: &str = "cancelled";
 const UNAVAILABLE: &str = "unavailable";
 
 struct Session {
-    activity: WeakRef,
+    activity: java::WeakRef,
     dialog: GlobalRef,
     webview: GlobalRef,
 }
@@ -43,9 +43,24 @@ fn keep_session(request: u64, session: Session) {
 }
 
 fn close_session(env: &mut Env, session: &Session) -> Result<()> {
-    env.call_method(session.webview.as_obj(), jni::jni_str!("stopLoading"), jni::jni_sig!("()V"), &[])?;
-    env.call_method(session.dialog.as_obj(), jni::jni_str!("dismiss"), jni::jni_sig!("()V"), &[])?;
-    env.call_method(session.webview.as_obj(), jni::jni_str!("destroy"), jni::jni_sig!("()V"), &[])?;
+    env.call_method(
+        session.webview.as_obj(),
+        jni::jni_str!("stopLoading"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
+    env.call_method(
+        session.dialog.as_obj(),
+        jni::jni_str!("dismiss"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
+    env.call_method(
+        session.webview.as_obj(),
+        jni::jni_str!("destroy"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
 
     Ok(())
 }
@@ -97,7 +112,12 @@ fn accept_cookies(env: &mut Env) -> Result<()> {
             &[],
         )?
         .l()?;
-    env.call_method(&manager, jni::jni_str!("setAcceptCookie"), jni::jni_sig!("(Z)V"), &[JValue::Bool(true)])?;
+    env.call_method(
+        &manager,
+        jni::jni_str!("setAcceptCookie"),
+        jni::jni_sig!("(Z)V"),
+        &[JValue::Bool(true)],
+    )?;
 
     Ok(())
 }
@@ -124,7 +144,9 @@ fn web_view<'local>(env: &mut Env<'local>, activity: &JObject) -> Result<JObject
             &[],
         )?
         .l()?;
-    let height = env.get_field(&metrics, jni::jni_str!("heightPixels"), jni::jni_sig!("I"))?.i()?;
+    let height = env
+        .get_field(&metrics, jni::jni_str!("heightPixels"), jni::jni_sig!("I"))?
+        .i()?;
     let height = (height as f32 * HEIGHT_FRACTION) as i32;
     let parameters = env.new_object(
         jni::jni_str!("android/view/ViewGroup$LayoutParams"),
@@ -138,7 +160,12 @@ fn web_view<'local>(env: &mut Env<'local>, activity: &JObject) -> Result<JObject
         &[JValue::Object(&parameters)],
     )?;
     let settings = env
-        .call_method(&view, jni::jni_str!("getSettings"), jni::jni_sig!("()Landroid/webkit/WebSettings;"), &[])?
+        .call_method(
+            &view,
+            jni::jni_str!("getSettings"),
+            jni::jni_sig!("()Landroid/webkit/WebSettings;"),
+            &[],
+        )?
         .l()?;
     env.call_method(
         &settings,
@@ -158,7 +185,12 @@ fn web_view<'local>(env: &mut Env<'local>, activity: &JObject) -> Result<JObject
 
 fn navigation_url(env: &mut Env, navigation: &JObject) -> Result<String> {
     let uri = env
-        .call_method(navigation, jni::jni_str!("getUrl"), jni::jni_sig!("()Landroid/net/Uri;"), &[])?
+        .call_method(
+            navigation,
+            jni::jni_str!("getUrl"),
+            jni::jni_sig!("()Landroid/net/Uri;"),
+            &[],
+        )?
         .l()?;
 
     reflection::to_text(env, &uri)
@@ -166,7 +198,12 @@ fn navigation_url(env: &mut Env, navigation: &JObject) -> Result<String> {
 
 fn intercepted(env: &mut Env, request: u64, navigation: &JObject) -> Result<bool> {
     let main_frame = env
-        .call_method(navigation, jni::jni_str!("isForMainFrame"), jni::jni_sig!("()Z"), &[])?
+        .call_method(
+            navigation,
+            jni::jni_str!("isForMainFrame"),
+            jni::jni_sig!("()Z"),
+            &[],
+        )?
         .z()?;
     let address = navigation_url(env, navigation)?;
 
@@ -227,7 +264,12 @@ fn show(
         finish(env, request, None, None, Some(CANCELLED));
     })?;
     let dialog = env
-        .call_method(&builder, jni::jni_str!("create"), jni::jni_sig!("()Landroid/app/AlertDialog;"), &[])?
+        .call_method(
+            &builder,
+            jni::jni_str!("create"),
+            jni::jni_sig!("()Landroid/app/AlertDialog;"),
+            &[],
+        )?
         .l()?;
     let client = client(env, request)?;
     env.call_method(
@@ -250,9 +292,7 @@ fn show(
         DISMISS_LISTENER,
         request,
     )?;
-    let activity_ref = env
-        .new_weak_ref(activity)?
-        .ok_or(jni::errors::Error::NullPtr("the sign-in activity is gone"))?;
+    let activity_ref = java::watch(env, activity)?;
     keep_session(
         request,
         Session {
@@ -301,7 +341,7 @@ pub fn cancel(env: &mut Env, request: u64) -> Result<()> {
 }
 
 fn sessions_of(env: &mut Env, activity: &JObject) -> Result<Vec<u64>> {
-    let held: Vec<(u64, WeakRef)> = SESSIONS
+    let held: Vec<(u64, java::WeakRef)> = SESSIONS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .as_ref()

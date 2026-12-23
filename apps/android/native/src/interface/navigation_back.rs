@@ -17,7 +17,9 @@ fn disable_predictive_back(env: &mut Env) -> Result<()> {
         return Ok(());
     }
 
-    let dispatcher = env.find_class(jni::jni_str!("android/window/WindowOnBackInvokedDispatcher"))?;
+    let dispatcher = env.find_class(jni::jni_str!(
+        "android/window/WindowOnBackInvokedDispatcher"
+    ))?;
     let checks =
         java::declared_methods_named(env, &dispatcher, &["isOnBackInvokedCallbackEnabled"])?;
 
@@ -71,7 +73,12 @@ fn hook_back_presses(env: &mut Env) -> Result<()> {
 
         for (_, method) in java::declared_methods_named(env, &class, &["onBackPressed"])? {
             let parameters = env
-                .call_method(&method, jni::jni_str!("getParameterCount"), jni::jni_sig!("()I"), &[])?
+                .call_method(
+                    &method,
+                    jni::jni_str!("getParameterCount"),
+                    jni::jni_sig!("()I"),
+                    &[],
+                )?
                 .i()?;
 
             if parameters == 0 {
@@ -86,7 +93,12 @@ fn hook_back_presses(env: &mut Env) -> Result<()> {
         }
 
         current = env
-            .call_method(&class, jni::jni_str!("getSuperclass"), jni::jni_sig!("()Ljava/lang/Class;"), &[])?
+            .call_method(
+                &class,
+                jni::jni_str!("getSuperclass"),
+                jni::jni_sig!("()Ljava/lang/Class;"),
+                &[],
+            )?
             .l()?;
     }
 

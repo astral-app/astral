@@ -2,11 +2,11 @@ use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
+use crate::runtime::java::GlobalRef;
 use astral_core::app::{self, guest_event};
 use astral_core::wire::host_calls;
 use jni::Env;
 use jni::errors::Result;
-use crate::runtime::java::GlobalRef;
 use jni::objects::{JByteArray, JClass, JObject, JValue};
 use jni::sys::jlong;
 
@@ -81,7 +81,12 @@ fn worker<'local>(env: &mut Env<'local>) -> Result<JObject<'local>> {
     )?;
     env.call_method(&thread, jni::jni_str!("start"), jni::jni_sig!("()V"), &[])?;
     let looper = env
-        .call_method(&thread, jni::jni_str!("getLooper"), jni::jni_sig!("()Landroid/os/Looper;"), &[])?
+        .call_method(
+            &thread,
+            jni::jni_str!("getLooper"),
+            jni::jni_sig!("()Landroid/os/Looper;"),
+            &[],
+        )?
         .l()?;
     let handler = env.new_object(
         jni::jni_str!("android/os/Handler"),
@@ -108,7 +113,8 @@ where
 }
 
 fn int_value(env: &mut Env, boxed: &JObject) -> Result<i32> {
-    env.call_method(boxed, jni::jni_str!("intValue"), jni::jni_sig!("()I"), &[])?.i()
+    env.call_method(boxed, jni::jni_str!("intValue"), jni::jni_sig!("()I"), &[])?
+        .i()
 }
 
 fn byte_argument(env: &mut Env, chain: &JObject, index: i32) -> Result<Option<Vec<u8>>> {
@@ -118,7 +124,9 @@ fn byte_argument(env: &mut Env, chain: &JObject, index: i32) -> Result<Option<Ve
         return Ok(None);
     }
 
-    Ok(Some(env.convert_byte_array(crate::runtime::java::typed::<JByteArray>(value))?))
+    Ok(Some(env.convert_byte_array(
+        crate::runtime::java::typed::<JByteArray>(value),
+    )?))
 }
 
 fn capture(batch: &[u8]) {
@@ -127,10 +135,7 @@ fn capture(batch: &[u8]) {
     }
 }
 
-fn applied_ops<'local>(
-    env: &mut Env<'local>,
-    chain: &JObject<'local>,
-) -> Result<JObject<'local>> {
+fn applied_ops<'local>(env: &mut Env<'local>, chain: &JObject<'local>) -> Result<JObject<'local>> {
     let host = java::this_object(env, chain)?;
     remember_host(env, &host)?;
     let ops = byte_argument(env, chain, 0)?.unwrap_or_default();
@@ -208,7 +213,12 @@ pub fn post_pending_updates(env: &mut Env) -> Result<()> {
 
 fn uptime_ms(env: &mut Env) -> Result<f64> {
     let uptime = env
-        .call_static_method(jni::jni_str!("android/os/SystemClock"), jni::jni_str!("uptimeMillis"), jni::jni_sig!("()J"), &[])?
+        .call_static_method(
+            jni::jni_str!("android/os/SystemClock"),
+            jni::jni_str!("uptimeMillis"),
+            jni::jni_sig!("()J"),
+            &[],
+        )?
         .j()?;
     Ok(uptime as f64)
 }
@@ -272,19 +282,19 @@ fn send_unhooked<'local>(
 
 fn resend_request(vm: &jni::JavaVM, host: &GlobalRef, frame: &[u8]) {
     let _ = java::attached(vm, |env| {
-    let outgoing = app::intercept_host_request(frame).unwrap_or_else(|| frame.to_vec());
+        let outgoing = app::intercept_host_request(frame).unwrap_or_else(|| frame.to_vec());
 
-    let Some(invoke) = HOST_INVOKE.get() else {
-        return;
-    };
+        let Some(invoke) = HOST_INVOKE.get() else {
+            return;
+        };
 
-    if let Err(error) = send_unhooked(env, invoke, host.as_obj(), &outgoing) {
-        let described = java::describe_failure(env, &error);
-        log(&format!(
-            "Failed to send a Discord request after plugins ran: {described}"
-        ));
-    }
-});
+        if let Err(error) = send_unhooked(env, invoke, host.as_obj(), &outgoing) {
+            let described = java::describe_failure(env, &error);
+            log(&format!(
+                "Failed to send a Discord request after plugins ran: {described}"
+            ));
+        }
+    });
 }
 
 fn host_call<'local>(env: &mut Env<'local>, chain: &JObject<'local>) -> Result<JObject<'local>> {
@@ -346,14 +356,18 @@ fn answer_bytes(env: &mut Env, answer: JObject) -> Vec<u8> {
         return Vec::new();
     }
 
-    let is_bytes = env.is_instance_of(&answer, jni::jni_str!("[B")).unwrap_or(false);
+    let is_bytes = env
+        .is_instance_of(&answer, jni::jni_str!("[B"))
+        .unwrap_or(false);
 
     if !is_bytes {
         return Vec::new();
     }
 
-    env.convert_byte_array(crate::runtime::java::typed::<jni::objects::JByteArray>(answer))
-        .unwrap_or_default()
+    env.convert_byte_array(crate::runtime::java::typed::<jni::objects::JByteArray>(
+        answer,
+    ))
+    .unwrap_or_default()
 }
 
 fn hook_host_calls(env: &mut Env, class: &JClass) -> Result<()> {
@@ -369,7 +383,12 @@ fn hook_host_calls(env: &mut Env, class: &JClass) -> Result<()> {
         Err(other) => return Err(other),
     };
 
-    env.call_method(&invoke, jni::jni_str!("setAccessible"), jni::jni_sig!("(Z)V"), &[JValue::Bool(true)])?;
+    env.call_method(
+        &invoke,
+        jni::jni_str!("setAccessible"),
+        jni::jni_sig!("(Z)V"),
+        &[JValue::Bool(true)],
+    )?;
     let _ = HOST_INVOKE.set(java::keep(env, &invoke)?);
     java::hook(env, &invoke, host_call)?;
     log("Hooked GuestHost.invoke for host calls");
@@ -381,7 +400,12 @@ fn dismiss_message_menu(env: &mut Env) -> Result<()> {
         return Ok(());
     };
 
-    env.call_method(&activity, jni::jni_str!("onBackPressed"), jni::jni_sig!("()V"), &[])?;
+    env.call_method(
+        &activity,
+        jni::jni_str!("onBackPressed"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
     Ok(())
 }
 
@@ -403,7 +427,8 @@ struct EventMethod {
 }
 
 fn completion<'local>(env: &mut Env<'local>, method: &EventMethod) -> Result<JObject<'local>> {
-    let function0 = crate::runtime::java::typed::<JClass>(env.new_local_ref(method.function0.as_obj())?);
+    let function0 =
+        crate::runtime::java::typed::<JClass>(env.new_local_ref(method.function0.as_obj())?);
     let unit = method.unit.clone();
     java::proxy(
         env,
@@ -412,12 +437,7 @@ fn completion<'local>(env: &mut Env<'local>, method: &EventMethod) -> Result<JOb
     )
 }
 
-fn deliver_event(
-    env: &mut Env,
-    method: &EventMethod,
-    host: &JObject,
-    event: &[u8],
-) -> Result<()> {
+fn deliver_event(env: &mut Env, method: &EventMethod, host: &JObject, event: &[u8]) -> Result<()> {
     let done = completion(env, method)?;
     let event = JObject::from(env.byte_array_from_slice(event)?);
 
@@ -570,7 +590,12 @@ pub fn install(env: &mut Env) -> Result<()> {
     let bytes = env.find_class(jni::jni_str!("[B"))?;
     let int = reflection::primitive(env, "java/lang/Integer")?;
     let apply_ops = java::declared_method(env, &class, "applyOps", &[&bytes, &int])?;
-    env.call_method(&apply_ops, jni::jni_str!("setAccessible"), jni::jni_sig!("(Z)V"), &[JValue::Bool(true)])?;
+    env.call_method(
+        &apply_ops,
+        jni::jni_str!("setAccessible"),
+        jni::jni_sig!("(Z)V"),
+        &[JValue::Bool(true)],
+    )?;
     let _ = APPLY_OPS.set(java::keep(env, &apply_ops)?);
     java::hook(env, &apply_ops, applied_ops)?;
     let calls = hook_host_calls(env, &class);

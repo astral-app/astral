@@ -1,9 +1,9 @@
 use std::sync::OnceLock;
 
+use crate::runtime::java::GlobalRef;
 use astral_core::app;
 use jni::Env;
 use jni::errors::Result;
-use crate::runtime::java::GlobalRef;
 use jni::objects::{JObject, JValue};
 
 use crate::runtime::bridge::log;
@@ -20,7 +20,11 @@ fn asset_paths(env: &mut Env) -> Result<&'static GlobalRef> {
         return Ok(paths);
     }
 
-    let weak = env.new_object(jni::jni_str!("java/util/WeakHashMap"), jni::jni_sig!("()V"), &[])?;
+    let weak = env.new_object(
+        jni::jni_str!("java/util/WeakHashMap"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
     let synchronized = env
         .call_static_method(
             jni::jni_str!("java/util/Collections"),
@@ -68,10 +72,7 @@ fn requested_path(env: &mut Env, chain: &JObject) -> Result<String> {
     java::text(env, &path)
 }
 
-fn replacement<'local>(
-    env: &mut Env<'local>,
-    requested: &str,
-) -> Result<Option<JObject<'local>>> {
+fn replacement<'local>(env: &mut Env<'local>, requested: &str) -> Result<Option<JObject<'local>>> {
     let Some(found) = app::fonts::replacement(requested) else {
         return Ok(None);
     };
@@ -115,8 +116,13 @@ fn replacement<'local>(
     )?;
 
     Ok(Some(
-        env.call_method(&builder, jni::jni_str!("build"), jni::jni_sig!("()Landroid/graphics/fonts/Font;"), &[])?
-            .l()?,
+        env.call_method(
+            &builder,
+            jni::jni_str!("build"),
+            jni::jni_sig!("()Landroid/graphics/fonts/Font;"),
+            &[],
+        )?
+        .l()?,
     ))
 }
 

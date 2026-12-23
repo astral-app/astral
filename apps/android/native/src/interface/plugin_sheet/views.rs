@@ -1,10 +1,10 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use crate::runtime::java::GlobalRef;
 use astral_core::app;
 use jni::Env;
-use jni::errors::Result;
-use crate::runtime::java::GlobalRef;
+use jni::errors::{Error, Result};
 use jni::objects::{JObject, JValue};
 use serde_json::{Value, json};
 
@@ -25,7 +25,7 @@ const CORNER_DP: i32 = 8;
 const DISABLED_ALPHA: f32 = 0.5;
 const FILL_MINIMUM_DP: i32 = 140;
 const MAXIMUM_INPUT: i32 = 4000;
-const LOCAL_FRAME: i32 = 64;
+const LOCAL_FRAME: usize = 64;
 const SCALE_TYPE: &str = "android/widget/ImageView$ScaleType";
 
 const ICON_GLYPHS: [(&str, &str); 10] = [
@@ -74,7 +74,7 @@ pub fn view_for<'local>(
     build: &mut Build,
     item: &Item,
 ) -> Result<Option<JObject<'local>>> {
-    let view = env.with_local_frame_returning_local(LOCAL_FRAME, |env| -> Result<JObject> {
+    let view = env.with_local_frame_returning_local::<_, JObject, Error>(LOCAL_FRAME, |env| {
         let kind = kind(item);
 
         let Some(view) = content(env, build, item, &kind)? else {
@@ -94,13 +94,7 @@ pub fn view_for<'local>(
     Ok((!view.is_null()).then_some(view))
 }
 
-fn decorate(
-    env: &mut Env,
-    build: &Build,
-    view: &JObject,
-    item: &Item,
-    kind: &str,
-) -> Result<()> {
+fn decorate(env: &mut Env, build: &Build, view: &JObject, item: &Item, kind: &str) -> Result<()> {
     let sheet = build.sheet;
     let action = text(item, "action");
 
@@ -477,7 +471,12 @@ fn video<'local>(env: &mut Env<'local>, build: &Build, item: &Item) -> Result<JO
                 jni::jni_sig!("(FF)V"),
                 &[JValue::Float(0.0), JValue::Float(0.0)],
             )?;
-            env.call_method(playing.as_obj(), jni::jni_str!("start"), jni::jni_sig!("()V"), &[])?;
+            env.call_method(
+                playing.as_obj(),
+                jni::jni_str!("start"),
+                jni::jni_sig!("()V"),
+                &[],
+            )?;
             Ok(())
         },
     )?;
@@ -497,7 +496,12 @@ fn web<'local>(env: &mut Env<'local>, build: &Build, item: &Item) -> Result<JObj
     widgets::set_linear_size(env, &view, MATCH_PARENT, height)?;
     call_int(env, &view, "setBackgroundColor", TRANSPARENT)?;
     let settings = env
-        .call_method(&view, jni::jni_str!("getSettings"), jni::jni_sig!("()Landroid/webkit/WebSettings;"), &[])?
+        .call_method(
+            &view,
+            jni::jni_str!("getSettings"),
+            jni::jni_sig!("()Landroid/webkit/WebSettings;"),
+            &[],
+        )?
         .l()?;
     call_bool(env, &settings, "setJavaScriptEnabled", true)?;
     call_bool(env, &settings, "setAllowFileAccess", false)?;
@@ -542,7 +546,12 @@ fn web<'local>(env: &mut Env<'local>, build: &Build, item: &Item) -> Result<JObj
 fn drawable_named(env: &mut Env, context: &JObject, name: &str) -> Result<i32> {
     let resources = widgets::resources(env, context)?;
     let package = env
-        .call_method(context, jni::jni_str!("getPackageName"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
+        .call_method(
+            context,
+            jni::jni_str!("getPackageName"),
+            jni::jni_sig!("()Ljava/lang/String;"),
+            &[],
+        )?
         .l()?;
     let name = env.new_string(format!("ic_mana_{name}"))?;
     let kind = env.new_string("drawable")?;
@@ -661,11 +670,7 @@ fn filled_button<'local>(
     Ok(button)
 }
 
-fn buttons<'local>(
-    env: &mut Env<'local>,
-    build: &Build,
-    item: &Item,
-) -> Result<JObject<'local>> {
+fn buttons<'local>(env: &mut Env<'local>, build: &Build, item: &Item) -> Result<JObject<'local>> {
     let column = text(item, "direction") == "column";
     let layout = widgets::linear(
         env,
@@ -862,7 +867,11 @@ fn labelled_input<'local>(
 fn send_button<'local>(env: &mut Env<'local>, build: &Build) -> Result<JObject<'local>> {
     let send = widgets::view(env, "android/widget/ImageButton", build.activity.as_obj())?;
     let icon = env
-        .get_static_field(jni::jni_str!("android/R$drawable"), jni::jni_str!("ic_menu_send"), jni::jni_sig!("I"))?
+        .get_static_field(
+            jni::jni_str!("android/R$drawable"),
+            jni::jni_str!("ic_menu_send"),
+            jni::jni_sig!("I"),
+        )?
         .i()?;
     call_int(env, &send, "setImageResource", icon)?;
     call_int(env, &send, "setColorFilter", WHITE)?;
@@ -871,11 +880,7 @@ fn send_button<'local>(env: &mut Env<'local>, build: &Build) -> Result<JObject<'
     Ok(send)
 }
 
-fn input<'local>(
-    env: &mut Env<'local>,
-    build: &mut Build,
-    item: &Item,
-) -> Result<JObject<'local>> {
+fn input<'local>(env: &mut Env<'local>, build: &mut Build, item: &Item) -> Result<JObject<'local>> {
     if !text(item, "submit_label").is_empty() {
         return labelled_input(env, build, item);
     }

@@ -23,10 +23,7 @@ pub fn decode_png<'local>(env: &mut Env<'local>, png: &[u8]) -> Result<Option<JO
     Ok((!bitmap.is_null()).then_some(bitmap))
 }
 
-pub fn decode_file<'local>(
-    env: &mut Env<'local>,
-    path: &str,
-) -> Result<Option<JObject<'local>>> {
+pub fn decode_file<'local>(env: &mut Env<'local>, path: &str) -> Result<Option<JObject<'local>>> {
     let path = env.new_string(path)?;
     let bitmap = env
         .call_static_method(
@@ -53,7 +50,11 @@ pub fn drawable<'local>(
 }
 
 fn decode_options<'local>(env: &mut Env<'local>) -> Result<JObject<'local>> {
-    env.new_object(jni::jni_str!("android/graphics/BitmapFactory$Options"), jni::jni_sig!("()V"), &[])
+    env.new_object(
+        jni::jni_str!("android/graphics/BitmapFactory$Options"),
+        jni::jni_sig!("()V"),
+        &[],
+    )
 }
 
 fn decode_with<'local>(
@@ -94,10 +95,19 @@ pub fn decode_scaled<'local>(
     let bytes = env.byte_array_from_slice(data)?;
     let length = i32::try_from(data.len()).unwrap_or(i32::MAX);
     let bounds = decode_options(env)?;
-    env.set_field(&bounds, jni::jni_str!("inJustDecodeBounds"), jni::jni_sig!("Z"), JValue::Bool(true))?;
+    env.set_field(
+        &bounds,
+        jni::jni_str!("inJustDecodeBounds"),
+        jni::jni_sig!("Z"),
+        JValue::Bool(true),
+    )?;
     decode_with(env, &bytes, length, &bounds)?;
-    let width = env.get_field(&bounds, jni::jni_str!("outWidth"), jni::jni_sig!("I"))?.i()?;
-    let height = env.get_field(&bounds, jni::jni_str!("outHeight"), jni::jni_sig!("I"))?.i()?;
+    let width = env
+        .get_field(&bounds, jni::jni_str!("outWidth"), jni::jni_sig!("I"))?
+        .i()?;
+    let height = env
+        .get_field(&bounds, jni::jni_str!("outHeight"), jni::jni_sig!("I"))?
+        .i()?;
 
     if width <= 0 || height <= 0 {
         return Ok(None);
@@ -132,8 +142,12 @@ fn measured_screen_side(env: &mut Env) -> Result<i32> {
             &[],
         )?
         .l()?;
-    let width = env.get_field(&metrics, jni::jni_str!("widthPixels"), jni::jni_sig!("I"))?.i()?;
-    let height = env.get_field(&metrics, jni::jni_str!("heightPixels"), jni::jni_sig!("I"))?.i()?;
+    let width = env
+        .get_field(&metrics, jni::jni_str!("widthPixels"), jni::jni_sig!("I"))?
+        .i()?;
+    let height = env
+        .get_field(&metrics, jni::jni_str!("heightPixels"), jni::jni_sig!("I"))?
+        .i()?;
 
     Ok(width.max(height))
 }

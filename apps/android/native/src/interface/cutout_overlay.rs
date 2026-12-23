@@ -2,9 +2,9 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
+use crate::runtime::java::GlobalRef;
 use jni::Env;
 use jni::errors::Result;
-use crate::runtime::java::GlobalRef;
 use jni::objects::{JObject, JValue};
 
 use crate::runtime::bridge::log;
@@ -75,21 +75,34 @@ fn cutout_path_rect(env: &mut Env, cutout: &JObject) -> Result<Option<Rect>> {
     }
 
     let path = env
-        .call_method(cutout, jni::jni_str!("getCutoutPath"), jni::jni_sig!("()Landroid/graphics/Path;"), &[])?
+        .call_method(
+            cutout,
+            jni::jni_str!("getCutoutPath"),
+            jni::jni_sig!("()Landroid/graphics/Path;"),
+            &[],
+        )?
         .l()?;
 
     if path.is_null() {
         return Ok(None);
     }
 
-    let bounds = env.new_object(jni::jni_str!("android/graphics/RectF"), jni::jni_sig!("()V"), &[])?;
+    let bounds = env.new_object(
+        jni::jni_str!("android/graphics/RectF"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
     env.call_method(
         &path,
         jni::jni_str!("computeBounds"),
         jni::jni_sig!("(Landroid/graphics/RectF;Z)V"),
         &[JValue::Object(&bounds), JValue::Bool(true)],
     )?;
-    let shape = env.new_object(jni::jni_str!("android/graphics/Rect"), jni::jni_sig!("()V"), &[])?;
+    let shape = env.new_object(
+        jni::jni_str!("android/graphics/Rect"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
     env.call_method(
         &bounds,
         jni::jni_str!("roundOut"),
@@ -154,7 +167,11 @@ fn watched_decors<'local>(env: &mut Env<'local>) -> Result<JObject<'local>> {
         return env.new_local_ref(decors.as_obj());
     }
 
-    let decors = env.new_object(jni::jni_str!("java/util/WeakHashMap"), jni::jni_sig!("()V"), &[])?;
+    let decors = env.new_object(
+        jni::jni_str!("java/util/WeakHashMap"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
     let global = crate::runtime::java::keep(env, &decors)?;
     let _ = WATCHED_DECORS.set(global);
 
@@ -177,18 +194,13 @@ fn watch_cutout(env: &mut Env, activity: &JObject, decor: &JObject) -> Result<()
         return Ok(());
     }
 
-    let activity = env.new_weak_ref(activity)?;
+    let activity = java::watch(env, activity)?;
     let interface = env.find_class(jni::jni_str!("android/view/View$OnLayoutChangeListener"))?;
     let listener = java::proxy(
         env,
         &interface,
         Arc::new(move |env, invocation| {
-            let Some(watched) = activity
-                .as_ref()
-                .map(|weak| weak.upgrade_local(env))
-                .transpose()?
-                .flatten()
-            else {
+            let Some(watched) = activity.upgrade_local(env)? else {
                 return Ok(JObject::null());
             };
 
@@ -242,9 +254,24 @@ fn panel_params<'local>(
             JValue::Int(TRANSLUCENT),
         ],
     )?;
-    env.set_field(&params, jni::jni_str!("gravity"), jni::jni_sig!("I"), JValue::Int(GRAVITY_TOP_START))?;
-    env.set_field(&params, jni::jni_str!("x"), jni::jni_sig!("I"), JValue::Int(rect.0))?;
-    env.set_field(&params, jni::jni_str!("y"), jni::jni_sig!("I"), JValue::Int(rect.1))?;
+    env.set_field(
+        &params,
+        jni::jni_str!("gravity"),
+        jni::jni_sig!("I"),
+        JValue::Int(GRAVITY_TOP_START),
+    )?;
+    env.set_field(
+        &params,
+        jni::jni_str!("x"),
+        jni::jni_sig!("I"),
+        JValue::Int(rect.0),
+    )?;
+    env.set_field(
+        &params,
+        jni::jni_str!("y"),
+        jni::jni_sig!("I"),
+        JValue::Int(rect.1),
+    )?;
     env.set_field(
         &params,
         jni::jni_str!("token"),
@@ -326,20 +353,39 @@ fn build_overlay<'local>(
         jni::jni_sig!("(Landroid/content/Context;)V"),
         &[JValue::Object(activity)],
     )?;
-    env.call_method(&root, jni::jni_str!("setClickable"), jni::jni_sig!("(Z)V"), &[JValue::Bool(false)])?;
-    env.call_method(&root, jni::jni_str!("setFocusable"), jni::jni_sig!("(Z)V"), &[JValue::Bool(false)])?;
+    env.call_method(
+        &root,
+        jni::jni_str!("setClickable"),
+        jni::jni_sig!("(Z)V"),
+        &[JValue::Bool(false)],
+    )?;
+    env.call_method(
+        &root,
+        jni::jni_str!("setFocusable"),
+        jni::jni_sig!("(Z)V"),
+        &[JValue::Bool(false)],
+    )?;
     env.call_method(
         &root,
         jni::jni_str!("setImportantForAccessibility"),
         jni::jni_sig!("(I)V"),
         &[JValue::Int(IMPORTANT_FOR_ACCESSIBILITY_NO)],
     )?;
-    let background = env.new_object(jni::jni_str!("android/graphics/drawable/GradientDrawable"), jni::jni_sig!("()V"), &[])?;
-    env.call_method(&background, jni::jni_str!("setColor"), jni::jni_sig!("(I)V"), &[JValue::Int(BLACK)])?;
+    let background = env.new_object(
+        jni::jni_str!("android/graphics/drawable/GradientDrawable"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
+    env.call_method(
+        &background,
+        jni::jni_str!("setColor"),
+        jni::jni_sig!("(I)V"),
+        &[JValue::Int(BLACK)],
+    )?;
     let top = if rect.1 <= 0 { 0.0 } else { corner };
     let radii = env.new_float_array(8)?;
-    env.set_float_array_region(
-        &radii,
+    radii.set_region(
+        env,
         0,
         &[top, top, top, top, corner, corner, corner, corner],
     )?;
@@ -373,8 +419,18 @@ fn build_overlay<'local>(
         jni::jni_sig!("(Landroid/widget/ImageView$ScaleType;)V"),
         &[JValue::Object(&fit)],
     )?;
-    env.call_method(&image, jni::jni_str!("setClickable"), jni::jni_sig!("(Z)V"), &[JValue::Bool(false)])?;
-    env.call_method(&image, jni::jni_str!("setFocusable"), jni::jni_sig!("(Z)V"), &[JValue::Bool(false)])?;
+    env.call_method(
+        &image,
+        jni::jni_str!("setClickable"),
+        jni::jni_sig!("(Z)V"),
+        &[JValue::Bool(false)],
+    )?;
+    env.call_method(
+        &image,
+        jni::jni_str!("setFocusable"),
+        jni::jni_sig!("(Z)V"),
+        &[JValue::Bool(false)],
+    )?;
     env.call_method(
         &image,
         jni::jni_str!("setImageBitmap"),
@@ -396,7 +452,12 @@ fn build_overlay<'local>(
         jni::jni_sig!("(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V"),
         &[JValue::Object(&image), JValue::Object(&frame)],
     )?;
-    env.call_method(&root, jni::jni_str!("setAlpha"), jni::jni_sig!("(F)V"), &[JValue::Float(0.0)])?;
+    env.call_method(
+        &root,
+        jni::jni_str!("setAlpha"),
+        jni::jni_sig!("(F)V"),
+        &[JValue::Float(0.0)],
+    )?;
 
     Ok(Some(root))
 }
@@ -488,7 +549,12 @@ fn reveal(env: &mut Env) -> Result<()> {
             &[],
         )?
         .l()?;
-    env.call_method(&animator, jni::jni_str!("cancel"), jni::jni_sig!("()V"), &[])?;
+    env.call_method(
+        &animator,
+        jni::jni_str!("cancel"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
     let animator = env
         .call_method(
             view.as_obj(),
@@ -537,9 +603,24 @@ fn hide(env: &mut Env, activity: &JObject) -> Result<()> {
             &[],
         )?
         .l()?;
-    env.call_method(&animator, jni::jni_str!("cancel"), jni::jni_sig!("()V"), &[])?;
-    env.call_method(view.as_obj(), jni::jni_str!("setAlpha"), jni::jni_sig!("(F)V"), &[JValue::Float(0.0)])?;
-    env.call_method(view.as_obj(), jni::jni_str!("setVisibility"), jni::jni_sig!("(I)V"), &[JValue::Int(GONE)])?;
+    env.call_method(
+        &animator,
+        jni::jni_str!("cancel"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
+    env.call_method(
+        view.as_obj(),
+        jni::jni_str!("setAlpha"),
+        jni::jni_sig!("(F)V"),
+        &[JValue::Float(0.0)],
+    )?;
+    env.call_method(
+        view.as_obj(),
+        jni::jni_str!("setVisibility"),
+        jni::jni_sig!("(I)V"),
+        &[JValue::Int(GONE)],
+    )?;
 
     Ok(())
 }
@@ -550,7 +631,14 @@ fn show(env: &mut Env, activity: &JObject) -> Result<()> {
 
     if !ENABLED.load(Ordering::Relaxed)
         || !is_resumed
-        || env.call_method(activity, jni::jni_str!("isFinishing"), jni::jni_sig!("()Z"), &[])?.z()?
+        || env
+            .call_method(
+                activity,
+                jni::jni_str!("isFinishing"),
+                jni::jni_sig!("()Z"),
+                &[],
+            )?
+            .z()?
         || java::sdk_level(env)? < ANDROID_P
     {
         return Ok(());
@@ -574,8 +662,19 @@ fn show(env: &mut Env, activity: &JObject) -> Result<()> {
         height: f64::from(rect.3),
     };
 
-    let screen_width = f64::from(env.call_method(&decor, jni::jni_str!("getWidth"), jni::jni_sig!("()I"), &[])?.i()?);
-    let screen_height = f64::from(env.call_method(&decor, jni::jni_str!("getHeight"), jni::jni_sig!("()I"), &[])?.i()?);
+    let screen_width = f64::from(
+        env.call_method(&decor, jni::jni_str!("getWidth"), jni::jni_sig!("()I"), &[])?
+            .i()?,
+    );
+    let screen_height = f64::from(
+        env.call_method(
+            &decor,
+            jni::jni_str!("getHeight"),
+            jni::jni_sig!("()I"),
+            &[],
+        )?
+        .i()?,
+    );
 
     if astral_core::render::cutout::boxes_a_hole(frame, screen_width, screen_height) {
         return hide(env, activity);
@@ -590,7 +689,12 @@ fn show(env: &mut Env, activity: &JObject) -> Result<()> {
     let logo = astral_core::render::cutout::logo_frame(kind, frame);
     let logo = ((logo.width as i32).max(1), (logo.height as i32).max(1));
     let token = env
-        .call_method(&decor, jni::jni_str!("getWindowToken"), jni::jni_sig!("()Landroid/os/IBinder;"), &[])?
+        .call_method(
+            &decor,
+            jni::jni_str!("getWindowToken"),
+            jni::jni_sig!("()Landroid/os/IBinder;"),
+            &[],
+        )?
         .l()?;
 
     if token.is_null() {

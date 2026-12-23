@@ -64,7 +64,13 @@ pub fn send(env: &mut Env, message: &str) -> bool {
                 return Ok(false);
             }
 
-            env.call_method(&result, jni::jni_str!("booleanValue"), jni::jni_sig!("()Z"), &[])?.z()
+            env.call_method(
+                &result,
+                jni::jni_str!("booleanValue"),
+                jni::jni_sig!("()Z"),
+                &[],
+            )?
+            .z()
         });
 
     match sent {

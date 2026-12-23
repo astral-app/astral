@@ -42,7 +42,12 @@ pub fn declared_methods_named<'local>(
     for index in 0..methods.len(env)? {
         let method = methods.get_element(env, index)?;
         let name = env
-            .call_method(&method, jni::jni_str!("getName"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
+            .call_method(
+                &method,
+                jni::jni_str!("getName"),
+                jni::jni_sig!("()Ljava/lang/String;"),
+                &[],
+            )?
             .l()?;
         let name = text(env, &name)?;
 
@@ -59,11 +64,13 @@ pub fn element<'local>(
     array: &JObjectArray,
     index: jint,
 ) -> Result<JObject<'local>> {
+    let index = usize::try_from(index).unwrap_or(usize::MAX);
+
     if array.is_null() || index >= array.len(env)? {
         return Ok(JObject::null());
     }
 
-    env.get_object_array_element(array, index)
+    array.get_element(env, index)
 }
 
 pub fn public_method<'local>(
@@ -72,14 +79,24 @@ pub fn public_method<'local>(
     name: &str,
 ) -> Result<JObject<'local>> {
     let methods = super::typed::<JObjectArray>(
-        env.call_method(class, jni::jni_str!("getMethods"), jni::jni_sig!("()[Ljava/lang/reflect/Method;"), &[])?
-            .l()?,
+        env.call_method(
+            class,
+            jni::jni_str!("getMethods"),
+            jni::jni_sig!("()[Ljava/lang/reflect/Method;"),
+            &[],
+        )?
+        .l()?,
     );
 
     for index in 0..methods.len(env)? {
         let method = methods.get_element(env, index)?;
         let found = env
-            .call_method(&method, jni::jni_str!("getName"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
+            .call_method(
+                &method,
+                jni::jni_str!("getName"),
+                jni::jni_sig!("()Ljava/lang/String;"),
+                &[],
+            )?
             .l()?;
 
         if text(env, &found)? == name {
@@ -98,9 +115,14 @@ pub(super) fn first_parameter<'local>(
     method: &JObject,
 ) -> Result<JObject<'local>> {
     let types = super::typed::<JObjectArray>(
-        env.call_method(method, jni::jni_str!("getParameterTypes"), jni::jni_sig!("()[Ljava/lang/Class;"), &[])?
-            .l()?,
+        env.call_method(
+            method,
+            jni::jni_str!("getParameterTypes"),
+            jni::jni_sig!("()[Ljava/lang/Class;"),
+            &[],
+        )?
+        .l()?,
     );
 
-    env.get_object_array_element(&types, 0)
+    types.get_element(env, 0)
 }

@@ -22,8 +22,12 @@ const ANDROID_R: i32 = 30;
 static RECORDED: AtomicBool = AtomicBool::new(false);
 
 fn trace_bytes(env: &mut Env, exit: &JObject, limit: usize) -> Result<Vec<u8>> {
-    let stream = match env.call_method(exit, jni::jni_str!("getTraceInputStream"), jni::jni_sig!("()Ljava/io/InputStream;"), &[])
-    {
+    let stream = match env.call_method(
+        exit,
+        jni::jni_str!("getTraceInputStream"),
+        jni::jni_sig!("()Ljava/io/InputStream;"),
+        &[],
+    ) {
         Ok(stream) => stream.l()?,
         Err(Error::JavaException) => {
             env.exception_clear();
@@ -37,7 +41,12 @@ fn trace_bytes(env: &mut Env, exit: &JObject, limit: usize) -> Result<Vec<u8>> {
     }
 
     let limit = i32::try_from(limit).unwrap_or(i32::MAX);
-    let read = env.call_method(&stream, jni::jni_str!("readNBytes"), jni::jni_sig!("(I)[B"), &[JValue::Int(limit)]);
+    let read = env.call_method(
+        &stream,
+        jni::jni_str!("readNBytes"),
+        jni::jni_sig!("(I)[B"),
+        &[JValue::Int(limit)],
+    );
     let _ = env.call_method(&stream, jni::jni_str!("close"), jni::jni_sig!("()V"), &[]);
 
     let bytes = match read {
@@ -95,7 +104,9 @@ fn trace(env: &mut Env, exit: &JObject, reason: i32, timestamp_ms: i64) -> Resul
 }
 
 fn record_exit(env: &mut Env, exit: &JObject) -> Result<()> {
-    let reason = env.call_method(exit, jni::jni_str!("getReason"), jni::jni_sig!("()I"), &[])?.i()?;
+    let reason = env
+        .call_method(exit, jni::jni_str!("getReason"), jni::jni_sig!("()I"), &[])?
+        .i()?;
 
     let kind = match reason {
         REASON_CRASH | REASON_CRASH_NATIVE => "crash",
@@ -103,9 +114,21 @@ fn record_exit(env: &mut Env, exit: &JObject) -> Result<()> {
         _ => return Ok(()),
     };
 
-    let timestamp = env.call_method(exit, jni::jni_str!("getTimestamp"), jni::jni_sig!("()J"), &[])?.j()?;
+    let timestamp = env
+        .call_method(
+            exit,
+            jni::jni_str!("getTimestamp"),
+            jni::jni_sig!("()J"),
+            &[],
+        )?
+        .j()?;
     let description = env
-        .call_method(exit, jni::jni_str!("getDescription"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
+        .call_method(
+            exit,
+            jni::jni_str!("getDescription"),
+            jni::jni_sig!("()Ljava/lang/String;"),
+            &[],
+        )?
         .l()?;
     let description = java::text(env, &description)?;
     let trace = trace(env, exit, reason, timestamp)?;
@@ -152,7 +175,9 @@ pub fn record(env: &mut Env, context: &JObject) -> Result<()> {
             ],
         )?
         .l()?;
-    let count = env.call_method(&exits, jni::jni_str!("size"), jni::jni_sig!("()I"), &[])?.i()?;
+    let count = env
+        .call_method(&exits, jni::jni_str!("size"), jni::jni_sig!("()I"), &[])?
+        .i()?;
 
     for index in 0..count {
         let exit = env
@@ -164,7 +189,7 @@ pub fn record(env: &mut Env, context: &JObject) -> Result<()> {
             )?
             .l()?;
         record_exit(env, &exit)?;
-        env.delete_local_ref(exit)?;
+        env.delete_local_ref(exit);
     }
 
     Ok(())

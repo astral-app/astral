@@ -2,9 +2,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
+use crate::runtime::java::GlobalRef;
 use jni::Env;
 use jni::errors::Result;
-use crate::runtime::java::GlobalRef;
 use jni::objects::{JObject, JValue};
 use serde_json::{Value, json};
 
@@ -24,7 +24,8 @@ pub struct Edges {
 }
 
 fn int_field(env: &mut Env, object: &JObject, name: &str) -> Result<i32> {
-    env.get_field(object, name, jni::jni_sig!("I"))?.i()
+    env.get_field(object, crate::runtime::java::name(name), jni::jni_sig!("I"))?
+        .i()
 }
 
 pub fn rect_edges(env: &mut Env, rect: &JObject) -> Result<Edges> {
@@ -39,7 +40,12 @@ pub fn rect_edges(env: &mut Env, rect: &JObject) -> Result<Edges> {
 fn insets(env: &mut Env, window_insets: &JObject) -> Result<Edges> {
     if java::sdk_level(env)? >= ANDROID_R {
         let bars = env
-            .call_static_method(jni::jni_str!("android/view/WindowInsets$Type"), jni::jni_str!("systemBars"), jni::jni_sig!("()I"), &[])?
+            .call_static_method(
+                jni::jni_str!("android/view/WindowInsets$Type"),
+                jni::jni_str!("systemBars"),
+                jni::jni_sig!("()I"),
+                &[],
+            )?
             .i()?;
         let cutout = env
             .call_static_method(
@@ -62,16 +68,36 @@ fn insets(env: &mut Env, window_insets: &JObject) -> Result<Edges> {
 
     Ok(Edges {
         left: env
-            .call_method(window_insets, jni::jni_str!("getSystemWindowInsetLeft"), jni::jni_sig!("()I"), &[])?
+            .call_method(
+                window_insets,
+                jni::jni_str!("getSystemWindowInsetLeft"),
+                jni::jni_sig!("()I"),
+                &[],
+            )?
             .i()?,
         top: env
-            .call_method(window_insets, jni::jni_str!("getSystemWindowInsetTop"), jni::jni_sig!("()I"), &[])?
+            .call_method(
+                window_insets,
+                jni::jni_str!("getSystemWindowInsetTop"),
+                jni::jni_sig!("()I"),
+                &[],
+            )?
             .i()?,
         right: env
-            .call_method(window_insets, jni::jni_str!("getSystemWindowInsetRight"), jni::jni_sig!("()I"), &[])?
+            .call_method(
+                window_insets,
+                jni::jni_str!("getSystemWindowInsetRight"),
+                jni::jni_sig!("()I"),
+                &[],
+            )?
             .i()?,
         bottom: env
-            .call_method(window_insets, jni::jni_str!("getSystemWindowInsetBottom"), jni::jni_sig!("()I"), &[])?
+            .call_method(
+                window_insets,
+                jni::jni_str!("getSystemWindowInsetBottom"),
+                jni::jni_sig!("()I"),
+                &[],
+            )?
             .i()?,
     })
 }
@@ -91,9 +117,16 @@ pub fn cutout_regions(env: &mut Env, window_insets: &JObject) -> Result<Vec<Edge
     }
 
     let rects = env
-        .call_method(&cutout, jni::jni_str!("getBoundingRects"), jni::jni_sig!("()Ljava/util/List;"), &[])?
+        .call_method(
+            &cutout,
+            jni::jni_str!("getBoundingRects"),
+            jni::jni_sig!("()Ljava/util/List;"),
+            &[],
+        )?
         .l()?;
-    let count = env.call_method(&rects, jni::jni_str!("size"), jni::jni_sig!("()I"), &[])?.i()?;
+    let count = env
+        .call_method(&rects, jni::jni_str!("size"), jni::jni_sig!("()I"), &[])?
+        .i()?;
     let mut regions = Vec::new();
 
     for index in 0..count {
@@ -129,16 +162,27 @@ pub fn density(env: &mut Env, context: &JObject) -> Result<f32> {
         )?
         .l()?;
 
-    env.get_field(&metrics, jni::jni_str!("density"), jni::jni_sig!("F"))?.f()
+    env.get_field(&metrics, jni::jni_str!("density"), jni::jni_sig!("F"))?
+        .f()
 }
 
 pub fn decor_view<'local>(env: &mut Env<'local>, activity: &JObject) -> Result<JObject<'local>> {
     let window = env
-        .call_method(activity, jni::jni_str!("getWindow"), jni::jni_sig!("()Landroid/view/Window;"), &[])?
+        .call_method(
+            activity,
+            jni::jni_str!("getWindow"),
+            jni::jni_sig!("()Landroid/view/Window;"),
+            &[],
+        )?
         .l()?;
 
-    env.call_method(&window, jni::jni_str!("getDecorView"), jni::jni_sig!("()Landroid/view/View;"), &[])?
-        .l()
+    env.call_method(
+        &window,
+        jni::jni_str!("getDecorView"),
+        jni::jni_sig!("()Landroid/view/View;"),
+        &[],
+    )?
+    .l()
 }
 
 fn orientation(env: &mut Env, activity: &JObject) -> Result<Value> {
@@ -160,7 +204,14 @@ fn orientation(env: &mut Env, activity: &JObject) -> Result<Value> {
         .l()?;
 
     Ok(
-        match env.get_field(&configuration, jni::jni_str!("orientation"), jni::jni_sig!("I"))?.i()? {
+        match env
+            .get_field(
+                &configuration,
+                jni::jni_str!("orientation"),
+                jni::jni_sig!("I"),
+            )?
+            .i()?
+        {
             ORIENTATION_PORTRAIT => json!("portrait"),
             ORIENTATION_LANDSCAPE => json!("landscape"),
             _ => Value::Null,
@@ -191,7 +242,12 @@ fn orientation_locked(env: &mut Env, activity: &JObject) -> Result<bool> {
         )?
         .i()?;
     let requested = env
-        .call_method(activity, jni::jni_str!("getRequestedOrientation"), jni::jni_sig!("()I"), &[])?
+        .call_method(
+            activity,
+            jni::jni_str!("getRequestedOrientation"),
+            jni::jni_sig!("()I"),
+            &[],
+        )?
         .i()?;
 
     Ok(rotation == 0 || !FREE_ORIENTATIONS.contains(&requested))
@@ -209,12 +265,17 @@ fn frame(edges: &Edges, density: f32) -> Value {
 const UI_MODE_NIGHT_MASK: i32 = 0x30;
 const UI_MODE_NIGHT_YES: i32 = 0x20;
 
-pub fn configuration_traits(
-    env: &mut Env,
-    configuration: &JObject,
-) -> Result<(&'static str, f32)> {
-    let ui_mode = env.get_field(configuration, jni::jni_str!("uiMode"), jni::jni_sig!("I"))?.i()?;
-    let font_scale = env.get_field(configuration, jni::jni_str!("fontScale"), jni::jni_sig!("F"))?.f()?;
+pub fn configuration_traits(env: &mut Env, configuration: &JObject) -> Result<(&'static str, f32)> {
+    let ui_mode = env
+        .get_field(configuration, jni::jni_str!("uiMode"), jni::jni_sig!("I"))?
+        .i()?;
+    let font_scale = env
+        .get_field(
+            configuration,
+            jni::jni_str!("fontScale"),
+            jni::jni_sig!("F"),
+        )?
+        .f()?;
 
     let appearance = if ui_mode & UI_MODE_NIGHT_MASK == UI_MODE_NIGHT_YES {
         "dark"
@@ -275,8 +336,17 @@ fn screen_of(env: &mut Env, activity: &JObject) -> Result<String> {
         )
     };
 
-    let width = env.call_method(&decor, jni::jni_str!("getWidth"), jni::jni_sig!("()I"), &[])?.i()?;
-    let height = env.call_method(&decor, jni::jni_str!("getHeight"), jni::jni_sig!("()I"), &[])?.i()?;
+    let width = env
+        .call_method(&decor, jni::jni_str!("getWidth"), jni::jni_sig!("()I"), &[])?
+        .i()?;
+    let height = env
+        .call_method(
+            &decor,
+            jni::jni_str!("getHeight"),
+            jni::jni_sig!("()I"),
+            &[],
+        )?
+        .i()?;
     let (appearance, font_scale) = activity_traits(env, activity)?;
     let screen = json!({
         "width": width as f32 / density,
@@ -353,13 +423,32 @@ fn request_copy(
     finished: std::sync::mpsc::Sender<bool>,
 ) -> Result<Option<crate::runtime::java::GlobalRef>> {
     let window = env
-        .call_method(activity, jni::jni_str!("getWindow"), jni::jni_sig!("()Landroid/view/Window;"), &[])?
+        .call_method(
+            activity,
+            jni::jni_str!("getWindow"),
+            jni::jni_sig!("()Landroid/view/Window;"),
+            &[],
+        )?
         .l()?;
     let decor = env
-        .call_method(&window, jni::jni_str!("getDecorView"), jni::jni_sig!("()Landroid/view/View;"), &[])?
+        .call_method(
+            &window,
+            jni::jni_str!("getDecorView"),
+            jni::jni_sig!("()Landroid/view/View;"),
+            &[],
+        )?
         .l()?;
-    let width = env.call_method(&decor, jni::jni_str!("getWidth"), jni::jni_sig!("()I"), &[])?.i()?;
-    let height = env.call_method(&decor, jni::jni_str!("getHeight"), jni::jni_sig!("()I"), &[])?.i()?;
+    let width = env
+        .call_method(&decor, jni::jni_str!("getWidth"), jni::jni_sig!("()I"), &[])?
+        .i()?;
+    let height = env
+        .call_method(
+            &decor,
+            jni::jni_str!("getHeight"),
+            jni::jni_sig!("()I"),
+            &[],
+        )?
+        .i()?;
 
     if width <= 0 || height <= 0 {
         return Ok(None);
@@ -391,7 +480,9 @@ fn request_copy(
         &interface,
         std::sync::Arc::new(move |env, invocation| {
             let boxed = java::element(env, &invocation.arguments, 0)?;
-            let result = env.call_method(&boxed, jni::jni_str!("intValue"), jni::jni_sig!("()I"), &[])?.i()?;
+            let result = env
+                .call_method(&boxed, jni::jni_str!("intValue"), jni::jni_sig!("()I"), &[])?
+                .i()?;
             let _ = finished.send(result == PIXEL_COPY_SUCCESS);
             Ok(JObject::null())
         }),
@@ -432,7 +523,11 @@ fn encode_png(env: &mut Env, bitmap: &JObject) -> Result<String> {
             jni::jni_sig!("Landroid/graphics/Bitmap$CompressFormat;"),
         )?
         .l()?;
-    let output = env.new_object(jni::jni_str!("java/io/ByteArrayOutputStream"), jni::jni_sig!("()V"), &[])?;
+    let output = env.new_object(
+        jni::jni_str!("java/io/ByteArrayOutputStream"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
     env.call_method(
         bitmap,
         jni::jni_str!("compress"),
@@ -444,8 +539,17 @@ fn encode_png(env: &mut Env, bitmap: &JObject) -> Result<String> {
         ],
     )?;
     env.call_method(bitmap, jni::jni_str!("recycle"), jni::jni_sig!("()V"), &[])?;
-    let bytes = env.call_method(&output, jni::jni_str!("toByteArray"), jni::jni_sig!("()[B"), &[])?.l()?;
-    let bytes = env.convert_byte_array(crate::runtime::java::typed::<jni::objects::JByteArray>(bytes))?;
+    let bytes = env
+        .call_method(
+            &output,
+            jni::jni_str!("toByteArray"),
+            jni::jni_sig!("()[B"),
+            &[],
+        )?
+        .l()?;
+    let bytes = env.convert_byte_array(crate::runtime::java::typed::<jni::objects::JByteArray>(
+        bytes,
+    ))?;
 
     Ok(astral_core::support::base64::encode_base64(&bytes))
 }

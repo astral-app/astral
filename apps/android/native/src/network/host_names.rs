@@ -132,11 +132,7 @@ fn cached(env: &mut Env, cache: &Path, key: &str) -> Result<Option<Vec<Vec<Strin
     Ok(Some(tables))
 }
 
-fn tables(
-    env: &mut Env,
-    data_directory: &str,
-    source_directory: &str,
-) -> Result<Vec<Vec<String>>> {
+fn tables(env: &mut Env, data_directory: &str, source_directory: &str) -> Result<Vec<Vec<String>>> {
     let cache = Path::new(data_directory).join(CACHE);
     let apk = Path::new(source_directory);
     let key = dex_classes::apk_key(apk);
@@ -185,11 +181,10 @@ pub fn resolve_in_background(vm: JavaVM, data_directory: String, source_director
         .name("astral-host-names".to_owned())
         .spawn(move || {
             let _ = java::attached(&vm, |env| {
-            let installed = install(env, &data_directory, &source_directory);
-            java::log_failure(env, "read Phoenix's host names", installed);
-        
-});
-});
+                let installed = install(env, &data_directory, &source_directory);
+                java::log_failure(env, "read Phoenix's host names", installed);
+            });
+        });
 
     if let Err(error) = spawned {
         log(&format!(

@@ -45,8 +45,22 @@ pub fn usable_main<'local>(env: &mut Env<'local>) -> Result<Option<JObject<'loca
         return Ok(None);
     };
 
-    let finishing = env.call_method(&activity, jni::jni_str!("isFinishing"), jni::jni_sig!("()Z"), &[])?.z()?;
-    let destroyed = env.call_method(&activity, jni::jni_str!("isDestroyed"), jni::jni_sig!("()Z"), &[])?.z()?;
+    let finishing = env
+        .call_method(
+            &activity,
+            jni::jni_str!("isFinishing"),
+            jni::jni_sig!("()Z"),
+            &[],
+        )?
+        .z()?;
+    let destroyed = env
+        .call_method(
+            &activity,
+            jni::jni_str!("isDestroyed"),
+            jni::jni_sig!("()Z"),
+            &[],
+        )?
+        .z()?;
 
     Ok((!finishing && !destroyed).then_some(activity))
 }

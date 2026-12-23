@@ -3,9 +3,9 @@ use std::sync::atomic::AtomicI64;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use jni::Env;
-use jni::refs::Weak;
 use jni::errors::{Error, Result};
 use jni::objects::{JClass, JObject, JObjectArray, JValue};
+use jni::refs::Weak;
 use jni::sys::jlong;
 
 pub use classes::{
@@ -16,8 +16,10 @@ pub use hooks::{hook, hook_passthrough};
 pub use main_thread::{is_main_thread, on_main, on_main_after, on_main_sync, post_delayed};
 pub use methods::{declared_method, declared_methods_named, element, public_method};
 pub use proxies::{argument, invoke, proceed, proxy, release, shim, this_object};
-pub use references::{GlobalRef, attached, keep, typed, typed_ref};
-pub use values::{boxed_bool, boxed_int, class_array, string, text};
+pub use references::{GlobalRef, WeakRef, attached, keep, typed, typed_ref, watch};
+pub use values::{
+    boxed_bool, boxed_int, class_array, field_signature, name, signature, string, text,
+};
 
 mod classes;
 mod hooks;
@@ -63,12 +65,7 @@ static XPOSED: OnceLock<Xposed> = OnceLock::new();
 static HANDLERS: Mutex<Option<HashMap<jlong, Arc<Callback>>>> = Mutex::new(None);
 static NEXT_HANDLER: AtomicI64 = AtomicI64::new(1);
 
-pub fn prepare(
-    env: &mut Env,
-    module: &JObject,
-    loader: &JObject,
-    handler: &JClass,
-) -> Result<()> {
+pub fn prepare(env: &mut Env, module: &JObject, loader: &JObject, handler: &JClass) -> Result<()> {
     let context = Context {
         backend: Backend::Xposed(keep(env, module)?),
         loader: keep(env, loader)?,
@@ -158,7 +155,12 @@ pub fn describe_failure(env: &mut Env, error: &Error) -> String {
 
         if let Some(thrown) = thrown {
             let described = env
-                .call_method(&thrown, jni::jni_str!("toString"), jni::jni_sig!("()Ljava/lang/String;"), &[])
+                .call_method(
+                    &thrown,
+                    jni::jni_str!("toString"),
+                    jni::jni_sig!("()Ljava/lang/String;"),
+                    &[],
+                )
                 .and_then(|value| value.l())
                 .and_then(|value| text(env, &value));
 

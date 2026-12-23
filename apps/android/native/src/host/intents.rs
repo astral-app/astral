@@ -162,7 +162,12 @@ pub fn data<'local>(env: &mut Env<'local>, intent: &JObject) -> Result<Option<JO
     }
 
     let uri = env
-        .call_method(intent, jni::jni_str!("getData"), jni::jni_sig!("()Landroid/net/Uri;"), &[])?
+        .call_method(
+            intent,
+            jni::jni_str!("getData"),
+            jni::jni_sig!("()Landroid/net/Uri;"),
+            &[],
+        )?
         .l()?;
 
     Ok((!uri.is_null()).then_some(uri))
@@ -205,12 +210,14 @@ pub fn start(env: &mut Env, activity: &JObject, intent: &JObject) -> Result<()> 
     Ok(())
 }
 
-pub fn package_name<'local>(
-    env: &mut Env<'local>,
-    context: &JObject,
-) -> Result<JObject<'local>> {
-    env.call_method(context, jni::jni_str!("getPackageName"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
-        .l()
+pub fn package_name<'local>(env: &mut Env<'local>, context: &JObject) -> Result<JObject<'local>> {
+    env.call_method(
+        context,
+        jni::jni_str!("getPackageName"),
+        jni::jni_sig!("()Ljava/lang/String;"),
+        &[],
+    )?
+    .l()
 }
 
 pub fn system_service<'local>(
@@ -233,7 +240,11 @@ pub fn content_values<'local>(
     env: &mut Env<'local>,
     entries: &[(&str, &str)],
 ) -> Result<JObject<'local>> {
-    let values = env.new_object(jni::jni_str!("android/content/ContentValues"), jni::jni_sig!("()V"), &[])?;
+    let values = env.new_object(
+        jni::jni_str!("android/content/ContentValues"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
 
     for (key, value) in entries {
         let key = env.new_string(key)?;

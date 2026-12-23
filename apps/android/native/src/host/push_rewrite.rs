@@ -63,7 +63,11 @@ fn rewrite(env: &mut Env, notification: &JObject) -> Result<bool> {
     }
 
     let extras = env
-        .get_field(notification, jni::jni_str!("extras"), jni::jni_sig!("Landroid/os/Bundle;"))?
+        .get_field(
+            notification,
+            jni::jni_str!("extras"),
+            jni::jni_sig!("Landroid/os/Bundle;"),
+        )?
         .l()?;
 
     if extras.is_null() {
@@ -87,7 +91,12 @@ fn rewrite(env: &mut Env, notification: &JObject) -> Result<bool> {
 
 fn channel_of(env: &mut Env, notification: &JObject) -> Result<String> {
     let channel = env
-        .call_method(notification, jni::jni_str!("getChannelId"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
+        .call_method(
+            notification,
+            jni::jni_str!("getChannelId"),
+            jni::jni_sig!("()Ljava/lang/String;"),
+            &[],
+        )?
         .l()?;
     java::text(env, &channel)
 }
@@ -108,7 +117,12 @@ fn bundle_text(env: &mut Env, bundle: &JObject, key: &str) -> Result<String> {
     }
 
     let text = env
-        .call_method(&value, jni::jni_str!("toString"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
+        .call_method(
+            &value,
+            jni::jni_str!("toString"),
+            jni::jni_sig!("()Ljava/lang/String;"),
+            &[],
+        )?
         .l()?;
     java::text(env, &text)
 }

@@ -29,11 +29,21 @@ fn exception_mode<'local>(
 fn reflect_xposed(env: &mut Env) -> Result<Xposed> {
     let module = module(env)?;
     let module_class = env
-        .call_method(&module, jni::jni_str!("getClass"), jni::jni_sig!("()Ljava/lang/Class;"), &[])?
+        .call_method(
+            &module,
+            jni::jni_str!("getClass"),
+            jni::jni_sig!("()Ljava/lang/Class;"),
+            &[],
+        )?
         .l()?;
     let hook = public_method(env, &module_class, "hook")?;
     let builder = env
-        .call_method(&hook, jni::jni_str!("getReturnType"), jni::jni_sig!("()Ljava/lang/Class;"), &[])?
+        .call_method(
+            &hook,
+            jni::jni_str!("getReturnType"),
+            jni::jni_sig!("()Ljava/lang/Class;"),
+            &[],
+        )?
         .l()?;
     let set_exception_mode = public_method(env, &builder, "setExceptionMode")?;
     let mode = first_parameter(env, &set_exception_mode)?;
@@ -71,7 +81,7 @@ fn reflective_call<'local>(
     env.call_method(
         method,
         jni::jni_str!("invoke"),
-        INVOKE,
+        super::signature(INVOKE)?.method_signature(),
         &[JValue::Object(target), JValue::Object(&array)],
     )?
     .l()

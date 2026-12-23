@@ -13,7 +13,7 @@ const ACTION_MAIN: &str = "android.intent.action.MAIN";
 const EXTRA_TEXT: &str = "android.intent.extra.TEXT";
 const EXTRA_SUBJECT: &str = "android.intent.extra.SUBJECT";
 const EXTRA_STREAM: &str = "android.intent.extra.STREAM";
-const READ_CHUNK: i32 = 64 * 1024;
+const READ_CHUNK: usize = 64 * 1024;
 
 fn text_of(env: &mut Env, value: &JObject) -> Result<Option<String>> {
     if value.is_null() {
@@ -39,7 +39,12 @@ fn string_extra(env: &mut Env, intent: &JObject, key: &str) -> Result<Option<Str
     }
 
     let value = env
-        .call_method(&value, jni::jni_str!("toString"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
+        .call_method(
+            &value,
+            jni::jni_str!("toString"),
+            jni::jni_sig!("()Ljava/lang/String;"),
+            &[],
+        )?
         .l()?;
 
     text_of(env, &value)
@@ -78,12 +83,19 @@ fn streams<'local>(
         return Ok(Vec::new());
     }
 
-    let count = env.call_method(&list, jni::jni_str!("size"), jni::jni_sig!("()I"), &[])?.i()?;
+    let count = env
+        .call_method(&list, jni::jni_str!("size"), jni::jni_sig!("()I"), &[])?
+        .i()?;
     let mut uris = Vec::new();
 
     for index in 0..count.min(MAX_FILES as i32) {
         let uri = env
-            .call_method(&list, jni::jni_str!("get"), jni::jni_sig!("(I)Ljava/lang/Object;"), &[JValue::Int(index)])?
+            .call_method(
+                &list,
+                jni::jni_str!("get"),
+                jni::jni_sig!("(I)Ljava/lang/Object;"),
+                &[JValue::Int(index)],
+            )?
             .l()?;
 
         if !uri.is_null() {
@@ -101,7 +113,12 @@ fn read_capped(env: &mut Env, stream: &JObject) -> Result<(Option<Vec<u8>>, u64)
 
     loop {
         let count = env
-            .call_method(stream, jni::jni_str!("read"), jni::jni_sig!("([B)I"), &[JValue::Object(&buffer)])?
+            .call_method(
+                stream,
+                jni::jni_str!("read"),
+                jni::jni_sig!("([B)I"),
+                &[JValue::Object(&buffer)],
+            )?
             .i()?;
 
         if count < 0 {
@@ -112,7 +129,7 @@ fn read_capped(env: &mut Env, stream: &JObject) -> Result<(Option<Vec<u8>>, u64)
 
         if bytes.len() <= MAX_FILE_BYTES {
             let mut chunk = vec![0i8; usize::try_from(count).unwrap_or(0)];
-            env.get_byte_array_region(&buffer, 0, &mut chunk)?;
+            buffer.get_region(env, 0, &mut chunk)?;
             bytes.extend(chunk.into_iter().map(|byte| byte as u8));
         }
     }
@@ -187,7 +204,12 @@ pub fn claim_share(env: &mut Env, activity: &JObject, intent: &JObject) -> Resul
     }
 
     let action = env
-        .call_method(intent, jni::jni_str!("getAction"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
+        .call_method(
+            intent,
+            jni::jni_str!("getAction"),
+            jni::jni_sig!("()Ljava/lang/String;"),
+            &[],
+        )?
         .l()?;
     let action = text_of(env, &action)?.unwrap_or_default();
     let multiple = action == ACTION_SEND_MULTIPLE;

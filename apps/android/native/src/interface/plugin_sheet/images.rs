@@ -1,10 +1,10 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
+use crate::runtime::java::GlobalRef;
 use astral_core::network::http::fetch_https;
 use astral_core::support::image_cache;
 use jni::errors::Result;
-use crate::runtime::java::GlobalRef;
 use jni::objects::{JObject, JValue};
 use jni::{Env, JavaVM};
 
@@ -94,15 +94,14 @@ fn in_background(
 ) {
     std::thread::spawn(move || {
         let ran = java::attached(&vm, |env| {
-        let outcome = work(env);
-        java::log_failure(env, operation, outcome);
-    
-});
+            let outcome = work(env);
+            java::log_failure(env, operation, outcome);
+        });
 
-if ran.is_err() {
-log(&format!("Failed to attach a thread to {operation}"));
-}
-});
+        if ran.is_err() {
+            log(&format!("Failed to attach a thread to {operation}"));
+        }
+    });
 }
 
 fn fetch_bitmap(env: &mut Env, address: String, loaded: Loaded) -> Result<()> {
@@ -167,7 +166,10 @@ fn show_drawable(env: &mut Env, view: &JObject, drawable: &JObject) -> Result<()
         &[JValue::Object(drawable)],
     )?;
 
-    if env.is_instance_of(drawable, jni::jni_str!("android/graphics/drawable/Animatable"))? {
+    if env.is_instance_of(
+        drawable,
+        jni::jni_str!("android/graphics/drawable/Animatable"),
+    )? {
         env.call_method(drawable, jni::jni_str!("start"), jni::jni_sig!("()V"), &[])?;
     }
 
@@ -188,10 +190,21 @@ fn header_listener<'local>(
             let decoder = java::element(env, &invocation.arguments, 0)?;
             let info = java::element(env, &invocation.arguments, 1)?;
             let size = env
-                .call_method(&info, jni::jni_str!("getSize"), jni::jni_sig!("()Landroid/util/Size;"), &[])?
+                .call_method(
+                    &info,
+                    jni::jni_str!("getSize"),
+                    jni::jni_sig!("()Landroid/util/Size;"),
+                    &[],
+                )?
                 .l()?;
-            let width = env.call_method(&size, jni::jni_str!("getWidth"), jni::jni_sig!("()I"), &[])?.i()?.max(1);
-            let height = env.call_method(&size, jni::jni_str!("getHeight"), jni::jni_sig!("()I"), &[])?.i()?.max(1);
+            let width = env
+                .call_method(&size, jni::jni_str!("getWidth"), jni::jni_sig!("()I"), &[])?
+                .i()?
+                .max(1);
+            let height = env
+                .call_method(&size, jni::jni_str!("getHeight"), jni::jni_sig!("()I"), &[])?
+                .i()?
+                .max(1);
             let scale = (maximum_width as f32 / width as f32)
                 .min(maximum_height as f32 / height as f32)
                 .min(1.0);

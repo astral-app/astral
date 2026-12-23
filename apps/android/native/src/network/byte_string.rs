@@ -1,8 +1,8 @@
 use std::sync::OnceLock;
 
+use crate::runtime::java::GlobalRef;
 use jni::Env;
 use jni::errors::Result;
-use crate::runtime::java::GlobalRef;
 use jni::objects::{JByteArray, JClass, JObject};
 
 use crate::runtime::reflection;
@@ -81,7 +81,14 @@ pub fn bytes_of(env: &mut Env, value: &JObject) -> Result<Vec<u8>> {
     let shape = SHAPE
         .get()
         .ok_or_else(|| reflection::missing("the okio ByteString shape"))?;
-    let data = env.call_method(value, &shape.to_bytes, jni::jni_sig!("()[B"), &[])?.l()?;
+    let data = env
+        .call_method(
+            value,
+            crate::runtime::java::name(&shape.to_bytes),
+            jni::jni_sig!("()[B"),
+            &[],
+        )?
+        .l()?;
 
     env.convert_byte_array(crate::runtime::java::typed::<JByteArray>(data))
 }

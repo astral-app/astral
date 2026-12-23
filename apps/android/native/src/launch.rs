@@ -41,12 +41,24 @@ struct Application {
 }
 
 fn string_field(env: &mut Env, object: &JObject, name: &str) -> Result<String> {
-    let value = env.get_field(object, name, jni::jni_sig!("Ljava/lang/String;"))?.l()?;
+    let value = env
+        .get_field(
+            object,
+            crate::runtime::java::name(name),
+            jni::jni_sig!("Ljava/lang/String;"),
+        )?
+        .l()?;
     java::text(env, &value)
 }
 
 fn strings_field(env: &mut Env, object: &JObject, name: &str) -> Result<Vec<String>> {
-    let value = env.get_field(object, name, jni::jni_sig!("[Ljava/lang/String;"))?.l()?;
+    let value = env
+        .get_field(
+            object,
+            crate::runtime::java::name(name),
+            jni::jni_sig!("[Ljava/lang/String;"),
+        )?
+        .l()?;
     strings(env, &crate::runtime::java::typed::<JObjectArray>(value))
 }
 
@@ -56,12 +68,12 @@ fn strings(env: &mut Env, array: &JObjectArray) -> Result<Vec<String>> {
     }
 
     let length = array.len(env)?;
-    let mut values = Vec::with_capacity(usize::try_from(length).unwrap_or(0));
+    let mut values = Vec::with_capacity(length);
 
     for index in 0..length {
         let element = array.get_element(env, index)?;
         values.push(java::text(env, &element)?);
-        env.delete_local_ref(element)?;
+        env.delete_local_ref(element);
     }
 
     Ok(values)
@@ -88,7 +100,11 @@ impl Application {
 fn build_text(env: &mut Env, class: &str, name: &str) -> String {
     java::attempt(env, |env| {
         let value = env
-            .get_static_field(class, name, jni::jni_sig!("Ljava/lang/String;"))?
+            .get_static_field(
+                crate::runtime::java::name(class),
+                java::name(name),
+                jni::jni_sig!("Ljava/lang/String;"),
+            )?
             .l()?;
         java::text(env, &value)
     })
@@ -98,7 +114,11 @@ fn build_text(env: &mut Env, class: &str, name: &str) -> String {
 fn first_abi(env: &mut Env) -> String {
     java::attempt(env, |env| {
         let value = env
-            .get_static_field(jni::jni_str!("android/os/Build"), jni::jni_str!("SUPPORTED_ABIS"), jni::jni_sig!("[Ljava/lang/String;"))?
+            .get_static_field(
+                jni::jni_str!("android/os/Build"),
+                jni::jni_str!("SUPPORTED_ABIS"),
+                jni::jni_sig!("[Ljava/lang/String;"),
+            )?
             .l()?;
         strings(env, &crate::runtime::java::typed::<JObjectArray>(value))
     })
@@ -108,7 +128,12 @@ fn first_abi(env: &mut Env) -> String {
 
 fn language_tag(env: &mut Env, locale: &JObject) -> Result<String> {
     let tag = env
-        .call_method(locale, jni::jni_str!("toLanguageTag"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
+        .call_method(
+            locale,
+            jni::jni_str!("toLanguageTag"),
+            jni::jni_sig!("()Ljava/lang/String;"),
+            &[],
+        )?
         .l()?;
     java::text(env, &tag)
 }
@@ -138,7 +163,9 @@ fn languages(env: &mut Env) -> Vec<String> {
                 &[],
             )?
             .l()?;
-        let size = env.call_method(&list, jni::jni_str!("size"), jni::jni_sig!("()I"), &[])?.i()?;
+        let size = env
+            .call_method(&list, jni::jni_str!("size"), jni::jni_sig!("()I"), &[])?
+            .i()?;
         let mut tags = Vec::with_capacity(usize::try_from(size).unwrap_or(0));
 
         for index in 0..size {
@@ -151,7 +178,7 @@ fn languages(env: &mut Env) -> Vec<String> {
                 )?
                 .l()?;
             tags.push(language_tag(env, &locale)?);
-            env.delete_local_ref(locale)?;
+            env.delete_local_ref(locale);
         }
 
         Ok(tags)
@@ -215,7 +242,12 @@ fn discord_version(env: &mut Env) -> String {
             .l()?;
         let name = string_field(env, &info, "versionName")?;
         let code = env
-            .call_method(&info, jni::jni_str!("getLongVersionCode"), jni::jni_sig!("()J"), &[])?
+            .call_method(
+                &info,
+                jni::jni_str!("getLongVersionCode"),
+                jni::jni_sig!("()J"),
+                &[],
+            )?
             .j()?;
         Ok(format!("{name} · {code}"))
     })
@@ -391,13 +423,28 @@ fn read_param<'local>(
     param: &JObject,
 ) -> Result<(Application, String, JObject<'local>)> {
     let info = env
-        .call_method(param, jni::jni_str!("getApplicationInfo"), APPLICATION_INFO, &[])?
+        .call_method(
+            param,
+            jni::jni_str!("getApplicationInfo"),
+            crate::runtime::java::signature(APPLICATION_INFO)?.method_signature(),
+            &[],
+        )?
         .l()?;
     let module_info = env
-        .call_method(module, jni::jni_str!("getModuleApplicationInfo"), APPLICATION_INFO, &[])?
+        .call_method(
+            module,
+            jni::jni_str!("getModuleApplicationInfo"),
+            crate::runtime::java::signature(APPLICATION_INFO)?.method_signature(),
+            &[],
+        )?
         .l()?;
     let loader = env
-        .call_method(param, jni::jni_str!("getClassLoader"), jni::jni_sig!("()Ljava/lang/ClassLoader;"), &[])?
+        .call_method(
+            param,
+            jni::jni_str!("getClassLoader"),
+            jni::jni_sig!("()Ljava/lang/ClassLoader;"),
+            &[],
+        )?
         .l()?;
     Ok((
         Application::read(env, &info)?,

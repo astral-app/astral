@@ -1,8 +1,8 @@
 use std::sync::{Arc, Mutex, OnceLock};
 
+use crate::runtime::java::GlobalRef;
 use jni::Env;
 use jni::errors::Result;
-use crate::runtime::java::GlobalRef;
 use jni::objects::{JObject, JValue};
 use jni::sys::jlong;
 
@@ -123,11 +123,7 @@ pub fn is_main_thread(env: &mut Env) -> Result<bool> {
     env.is_same_object(&current, &main)
 }
 
-pub fn on_main_sync<T, F>(
-    env: &mut Env,
-    timeout: std::time::Duration,
-    work: F,
-) -> Result<Option<T>>
+pub fn on_main_sync<T, F>(env: &mut Env, timeout: std::time::Duration, work: F) -> Result<Option<T>>
 where
     T: Send + 'static,
     F: for<'any> FnOnce(&mut Env<'any>) -> Result<T> + Send + 'static,

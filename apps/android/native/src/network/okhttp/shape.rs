@@ -1,6 +1,6 @@
+use crate::runtime::java::GlobalRef;
 use jni::Env;
 use jni::errors::Result;
-use crate::runtime::java::GlobalRef;
 use jni::objects::{JClass, JObject, JObjectArray, JValue};
 
 use crate::phoenix::classes::{self, local};
@@ -72,7 +72,12 @@ fn body_field<'local>(env: &mut Env<'local>, request: &JObject) -> Result<JObjec
 
 fn http11<'local>(env: &mut Env<'local>, protocol: &JClass) -> Result<JObject<'local>> {
     let constants = env
-        .call_method(protocol, jni::jni_str!("getEnumConstants"), jni::jni_sig!("()[Ljava/lang/Object;"), &[])?
+        .call_method(
+            protocol,
+            jni::jni_str!("getEnumConstants"),
+            jni::jni_sig!("()[Ljava/lang/Object;"),
+            &[],
+        )?
         .l()?;
 
     if constants.is_null() {
@@ -85,7 +90,12 @@ fn http11<'local>(env: &mut Env<'local>, protocol: &JClass) -> Result<JObject<'l
         let value = constants.get_element(env, index)?;
         let text = reflection::to_text(env, &value)?;
         let name = env
-            .call_method(&value, jni::jni_str!("name"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
+            .call_method(
+                &value,
+                jni::jni_str!("name"),
+                jni::jni_sig!("()Ljava/lang/String;"),
+                &[],
+            )?
             .l()?;
         let name = java::text(env, &name)?;
 
@@ -164,10 +174,7 @@ fn body_constructor<'local>(
     Err(reflection::missing("Phoenix's response body constructor"))
 }
 
-pub(super) fn empty_stream<'local>(
-    env: &mut Env<'local>,
-    bytes: &[u8],
-) -> Result<JObject<'local>> {
+pub(super) fn empty_stream<'local>(env: &mut Env<'local>, bytes: &[u8]) -> Result<JObject<'local>> {
     let array = env.byte_array_from_slice(bytes)?;
 
     env.new_object(

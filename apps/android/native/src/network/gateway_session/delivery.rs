@@ -1,12 +1,12 @@
 use std::cell::Cell;
 
+use crate::runtime::java::GlobalRef;
 use astral_core::app;
 use astral_core::network::gateway_url;
 use astral_core::network::gateway_zstd::GatewayTranscoder;
 use jni::Env;
 use jni::errors::Result;
-use crate::runtime::java::GlobalRef;
-use jni::objects::{JObject};
+use jni::objects::JObject;
 
 use crate::network::byte_string;
 use crate::runtime::bridge::log;
@@ -38,11 +38,7 @@ pub(super) fn opened(
     Ok(())
 }
 
-pub(super) fn prepare_stream(
-    env: &mut Env,
-    listener: &JObject,
-    described: &str,
-) -> Result<bool> {
+pub(super) fn prepare_stream(env: &mut Env, listener: &JObject, described: &str) -> Result<bool> {
     let wanted = app::staff_dev_tools_enabled() || app::needs_gateway_events();
     let zstd = gateway_url::is_zstd_stream(described);
     let stream = (wanted && zstd)
@@ -125,12 +121,7 @@ pub(super) fn after_message(env: &mut Env, from: &JObject, method: &GlobalRef) -
     Ok(())
 }
 
-fn deliver_binary(
-    env: &mut Env,
-    current: &Snapshot,
-    method: &GlobalRef,
-    text: &str,
-) -> Result<()> {
+fn deliver_binary(env: &mut Env, current: &Snapshot, method: &GlobalRef, text: &str) -> Result<()> {
     let encoded = with_stream(env, current.listener.as_obj(), |stream| {
         stream.encode(text.as_bytes())
     })?

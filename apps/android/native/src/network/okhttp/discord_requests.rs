@@ -81,10 +81,7 @@ fn new_call<'local>(
     Err(reflection::missing("Phoenix's call constructor"))
 }
 
-fn execute_method<'local>(
-    env: &mut Env<'local>,
-    call_class: &JObject,
-) -> Result<JObject<'local>> {
+fn execute_method<'local>(env: &mut Env<'local>, call_class: &JObject) -> Result<JObject<'local>> {
     let shape = shape()?;
     let response = local(env, &shape.response)?;
     let mut candidates = Vec::new();
@@ -176,9 +173,9 @@ fn execute_discord_request(
         })
     });
 
-    let pending = env.exception_occurred()?;
+    let pending = env.exception_occurred();
 
-    if !pending.is_null() {
+    if pending.is_some() {
         env.exception_clear();
     }
 
@@ -186,7 +183,7 @@ fn execute_discord_request(
         content::close(env, &response);
     }
 
-    if !pending.is_null() {
+    if let Some(pending) = pending {
         env.throw(pending)?;
     }
 
@@ -233,27 +230,25 @@ fn discord_request(
     body: &str,
 ) -> CompletedRequest {
     java::attached(vm, |env| {
-    let outcome = execute_discord_request(env, method, path, body);
+        let outcome = execute_discord_request(env, method, path, body);
 
-    let Some(Some(answer)) = logged(
-        env,
-        &format!("send Discord request {request}"),
-        outcome,
-    ) else {
-        return direct(request, method, path, body);
-    };
+        let Some(Some(answer)) = logged(env, &format!("send Discord request {request}"), outcome)
+        else {
+            return direct(request, method, path, body);
+        };
 
-    CompletedRequest {
-        request,
-        status: i64::from(answer.status),
-        ok: (200..300).contains(&answer.status),
-        url: answer.url,
-        headers: answer.headers,
-        body: answer.body,
-        body_base64: None,
-        error: None,
-    }
-}).unwrap_or_else(|_| not_ready(request))
+        CompletedRequest {
+            request,
+            status: i64::from(answer.status),
+            ok: (200..300).contains(&answer.status),
+            url: answer.url,
+            headers: answer.headers,
+            body: answer.body,
+            body_base64: None,
+            error: None,
+        }
+    })
+    .unwrap_or_else(|_| not_ready(request))
 }
 
 pub fn send_discord_request(vm: JavaVM, request: u64, method: String, path: String, body: String) {

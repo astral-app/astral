@@ -63,14 +63,18 @@ fn key<'local>(env: &mut Env<'local>) -> Result<JObject<'local>> {
     env.call_method(
         &builder,
         jni::jni_str!("setBlockModes"),
-        jni::jni_sig!("([Ljava/lang/String;)Landroid/security/keystore/KeyGenParameterSpec$Builder;"),
+        jni::jni_sig!(
+            "([Ljava/lang/String;)Landroid/security/keystore/KeyGenParameterSpec$Builder;"
+        ),
         &[JValue::Object(&modes)],
     )?;
     let paddings = content::strings(env, &["NoPadding"])?;
     env.call_method(
         &builder,
         jni::jni_str!("setEncryptionPaddings"),
-        jni::jni_sig!("([Ljava/lang/String;)Landroid/security/keystore/KeyGenParameterSpec$Builder;"),
+        jni::jni_sig!(
+            "([Ljava/lang/String;)Landroid/security/keystore/KeyGenParameterSpec$Builder;"
+        ),
         &[JValue::Object(&paddings)],
     )?;
     let spec = env
@@ -88,8 +92,13 @@ fn key<'local>(env: &mut Env<'local>) -> Result<JObject<'local>> {
         &[JValue::Object(&spec)],
     )?;
 
-    env.call_method(&generator, jni::jni_str!("generateKey"), jni::jni_sig!("()Ljavax/crypto/SecretKey;"), &[])?
-        .l()
+    env.call_method(
+        &generator,
+        jni::jni_str!("generateKey"),
+        jni::jni_sig!("()Ljavax/crypto/SecretKey;"),
+        &[],
+    )?
+    .l()
 }
 
 fn cipher<'local>(env: &mut Env<'local>) -> Result<JObject<'local>> {
@@ -184,11 +193,18 @@ fn seal(env: &mut Env, value: &str) -> Result<String> {
         jni::jni_sig!("(ILjava/security/Key;)V"),
         &[JValue::Int(ENCRYPT_MODE), JValue::Object(&key)],
     )?;
-    let iv = env.call_method(&cipher, jni::jni_str!("getIV"), jni::jni_sig!("()[B"), &[])?.l()?;
+    let iv = env
+        .call_method(&cipher, jni::jni_str!("getIV"), jni::jni_sig!("()[B"), &[])?
+        .l()?;
     let mut sealed = env.convert_byte_array(crate::runtime::java::typed::<JByteArray>(iv))?;
     let plain = env.byte_array_from_slice(value.as_bytes())?;
     let encrypted = env
-        .call_method(&cipher, jni::jni_str!("doFinal"), jni::jni_sig!("([B)[B"), &[JValue::Object(&plain)])?
+        .call_method(
+            &cipher,
+            jni::jni_str!("doFinal"),
+            jni::jni_sig!("([B)[B"),
+            &[JValue::Object(&plain)],
+        )?
         .l()?;
     sealed.extend(env.convert_byte_array(crate::runtime::java::typed::<JByteArray>(encrypted))?);
 

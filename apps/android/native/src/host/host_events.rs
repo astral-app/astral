@@ -1,10 +1,10 @@
 use std::sync::atomic::{AtomicBool, AtomicI8, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 
+use crate::runtime::java::GlobalRef;
 use astral_core::app;
 use jni::Env;
 use jni::errors::Result;
-use crate::runtime::java::GlobalRef;
 use jni::objects::{JObject, JValue};
 
 use crate::runtime::bridge::log;
@@ -28,7 +28,11 @@ fn watched<'local>(env: &mut Env<'local>) -> Result<JObject<'local>> {
         return env.new_local_ref(watched.as_obj());
     }
 
-    let map = env.new_object(jni::jni_str!("java/util/WeakHashMap"), jni::jni_sig!("()V"), &[])?;
+    let map = env.new_object(
+        jni::jni_str!("java/util/WeakHashMap"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
     let global = java::keep(env, &map)?;
     let _ = WATCHED.set(global);
 
@@ -86,7 +90,9 @@ fn watch_memory(env: &mut Env, context: &JObject) -> Result<()> {
                 }
                 "onTrimMemory" => {
                     let level = java::element(env, &invocation.arguments, 0)?;
-                    let level = env.call_method(&level, jni::jni_str!("intValue"), jni::jni_sig!("()I"), &[])?.i()?;
+                    let level = env
+                        .call_method(&level, jni::jni_str!("intValue"), jni::jni_sig!("()I"), &[])?
+                        .i()?;
 
                     if level == TRIM_MEMORY_RUNNING_LOW || level == TRIM_MEMORY_RUNNING_CRITICAL {
                         app::emit_event("app.memory_warning");
@@ -193,7 +199,9 @@ fn layout_size(
 
     for (offset, edge) in edges.iter_mut().enumerate() {
         let value = java::element(env, arguments, first + offset as i32)?;
-        *edge = env.call_method(&value, jni::jni_str!("intValue"), jni::jni_sig!("()I"), &[])?.i()?;
+        *edge = env
+            .call_method(&value, jni::jni_str!("intValue"), jni::jni_sig!("()I"), &[])?
+            .i()?;
     }
 
     Ok((edges[2] - edges[0], edges[3] - edges[1]))
@@ -264,7 +272,9 @@ fn watch_screenshots(env: &mut Env, activity: &JObject) -> Result<()> {
     let registered = env.call_method(
         activity,
         jni::jni_str!("registerScreenCaptureCallback"),
-        jni::jni_sig!("(Ljava/util/concurrent/Executor;Landroid/app/Activity$ScreenCaptureCallback;)V"),
+        jni::jni_sig!(
+            "(Ljava/util/concurrent/Executor;Landroid/app/Activity$ScreenCaptureCallback;)V"
+        ),
         &[JValue::Object(&executor), JValue::Object(&callback)],
     );
 

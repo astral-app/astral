@@ -136,7 +136,12 @@ fn status_bars_light(env: &mut Env, activity: &JObject) -> Result<Option<bool>> 
     }
 
     let window = env
-        .call_method(activity, jni::jni_str!("getWindow"), jni::jni_sig!("()Landroid/view/Window;"), &[])?
+        .call_method(
+            activity,
+            jni::jni_str!("getWindow"),
+            jni::jni_sig!("()Landroid/view/Window;"),
+            &[],
+        )?
         .l()?;
 
     if window.is_null() {
@@ -157,7 +162,12 @@ fn status_bars_light(env: &mut Env, activity: &JObject) -> Result<Option<bool>> 
     }
 
     let appearance = env
-        .call_method(&controller, jni::jni_str!("getSystemBarsAppearance"), jni::jni_sig!("()I"), &[])?
+        .call_method(
+            &controller,
+            jni::jni_str!("getSystemBarsAppearance"),
+            jni::jni_sig!("()I"),
+            &[],
+        )?
         .i()?;
 
     Ok(Some(appearance & APPEARANCE_LIGHT_STATUS_BARS != 0))
@@ -184,7 +194,9 @@ pub fn is_dark(env: &mut Env, activity: &JObject) -> Result<bool> {
             &[],
         )?
         .l()?;
-    let mode = env.get_field(&configuration, jni::jni_str!("uiMode"), jni::jni_sig!("I"))?.i()?;
+    let mode = env
+        .get_field(&configuration, jni::jni_str!("uiMode"), jni::jni_sig!("I"))?
+        .i()?;
 
     Ok(mode & UI_MODE_NIGHT_MASK != UI_MODE_NIGHT_NO)
 }

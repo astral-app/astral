@@ -1,7 +1,7 @@
 use std::ffi::c_void;
 
 use jni::errors::Result;
-use jni::objects::{JObject, JString};
+use jni::objects::JObject;
 use jni::sys::{jint, jobject};
 use jni::{Env, NativeMethod};
 
@@ -33,16 +33,15 @@ fn answer_merged_libraries(env: &mut Env) -> Result<()> {
         return Ok(());
     };
 
-    for name in MERGED_ENTRY_POINTS {
-        let method = NativeMethod {
-            name: name.into(),
-            sig: "()I".into(),
-            fn_ptr: already_loaded as *mut c_void,
+    for entry in MERGED_ENTRY_POINTS {
+        let name = java::name(entry);
+        let method = unsafe {
+            NativeMethod::from_raw_parts(&name, jni::jni_str!("()I"), already_loaded as *mut c_void)
         };
 
-        if env.register_native_methods(&mapping, &[method]).is_err() {
+        if unsafe { env.register_native_methods(&mapping, &[method]) }.is_err() {
             env.exception_clear();
-            log(&format!("Discord has no merged library entry {name}"));
+            log(&format!("Discord has no merged library entry {entry}"));
         }
     }
 
@@ -73,10 +72,15 @@ fn skip_host(env: &mut Env) -> Result<()> {
     java::hook(env, &start, |env, chain| {
         let thread = java::this_object(env, chain)?;
         let name = env
-            .call_method(&thread, jni::jni_str!("getName"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
+            .call_method(
+                &thread,
+                jni::jni_str!("getName"),
+                jni::jni_sig!("()Ljava/lang/String;"),
+                &[],
+            )?
             .l()?;
 
-        if String::from(env.get_string(&crate::runtime::java::typed::<JString>(name))?) == HOST_THREAD {
+        if java::text(env, &name)? == HOST_THREAD {
             log("Skipped React Native's host and its idle libraries");
             return Ok(JObject::null());
         }

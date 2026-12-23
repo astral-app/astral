@@ -3,8 +3,8 @@ use std::ops::Deref;
 use std::sync::Arc;
 
 use jni::errors::Result;
-use jni::objects::{JByteArray, JClass, JObject, JObjectArray, JString, JThrowable};
-use jni::refs::Global;
+use jni::objects::{JByteArray, JByteBuffer, JClass, JObject, JObjectArray, JString, JThrowable};
+use jni::refs::{Global, Weak};
 use jni::{AttachConfig, Env, JavaVM, ScopeToken};
 
 /// A Java object kept alive by every clone of this handle.
@@ -38,10 +38,40 @@ pub fn keep<'any>(env: &Env, object: impl AsRef<JObject<'any>>) -> Result<Global
 /// Runs `work` on this thread, attaching it to the Java VM first if needed.
 pub fn attached<T>(vm: &JavaVM, work: impl FnOnce(&mut Env) -> T) -> Result<T> {
     let mut scope = ScopeToken::default();
-    let mut guard =
-        unsafe { vm.attach_current_thread_guard(|| AttachConfig::default().scoped(true), &mut scope)? };
+    let mut guard = unsafe {
+        vm.attach_current_thread_guard(|| AttachConfig::default().scoped(true), &mut scope)?
+    };
 
     Ok(work(guard.borrow_env_mut()))
+}
+
+/// A Java object this handle does not keep alive.
+#[derive(Clone)]
+pub struct WeakRef(Arc<Weak<JObject<'static>>>);
+
+impl WeakRef {
+    pub fn upgrade_local<'local>(&self, env: &mut Env<'local>) -> Result<Option<JObject<'local>>> {
+        self.0.upgrade_local(env)
+    }
+
+    pub fn upgrade_global(&self, env: &Env) -> Result<Option<GlobalRef>> {
+        Ok(self
+            .0
+            .upgrade_global(env)?
+            .map(|held| GlobalRef(Arc::new(held))))
+    }
+
+    pub fn is_same_object(&self, env: &Env, object: &JObject) -> Result<bool> {
+        env.is_same_object(&*self.0, object)
+    }
+
+    pub fn is_garbage_collected(&self, env: &Env) -> Result<bool> {
+        self.0.is_garbage_collected(env)
+    }
+}
+
+pub fn watch(env: &Env, object: &JObject) -> Result<WeakRef> {
+    Ok(WeakRef(Arc::new(env.new_weak_ref(object)?)))
 }
 
 /// Java object types that wrap a plain reference, so one can be viewed as another.
@@ -52,6 +82,7 @@ pub fn attached<T>(vm: &JavaVM, work: impl FnOnce(&mut Env) -> T) -> Result<T> {
 pub unsafe trait Wrapper: Sized {}
 
 unsafe impl Wrapper for JByteArray<'_> {}
+unsafe impl Wrapper for JByteBuffer<'_> {}
 unsafe impl Wrapper for JClass<'_> {}
 unsafe impl Wrapper for JObjectArray<'_> {}
 unsafe impl Wrapper for JString<'_> {}

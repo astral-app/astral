@@ -1,9 +1,9 @@
 use std::sync::Mutex;
 
+use crate::runtime::java::GlobalRef;
 use jni::Env;
 use jni::errors::Result;
-use crate::runtime::java::GlobalRef;
-use jni::objects::{JObject};
+use jni::objects::JObject;
 
 const VOICE_HOST_SUFFIX: &str = ".discord.media";
 const MAX_VOICE_SOCKETS: usize = 4;

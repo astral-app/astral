@@ -2,11 +2,11 @@ use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
 
+use crate::runtime::java::GlobalRef;
 use astral_core::app;
 use astral_core::lua::host::capture::Captured;
 use jni::Env;
 use jni::errors::Result;
-use crate::runtime::java::GlobalRef;
 use jni::objects::{JByteArray, JObject, JValue};
 
 use crate::runtime::bridge::log;
@@ -93,7 +93,9 @@ fn fail(request: u64, reason: &'static str) {
 
 fn in_a_call(env: &mut Env, activity: &JObject) -> Result<bool> {
     let audio = intents::system_service(env, activity, "audio")?;
-    let mode = env.call_method(&audio, jni::jni_str!("getMode"), jni::jni_sig!("()I"), &[])?.i()?;
+    let mode = env
+        .call_method(&audio, jni::jni_str!("getMode"), jni::jni_sig!("()I"), &[])?
+        .i()?;
 
     Ok(matches!(mode, MODE_IN_CALL | MODE_IN_COMMUNICATION))
 }
@@ -153,7 +155,12 @@ fn after_answer(env: &mut Env, request: u64, wanted: Wanted, delay_ms: i64) -> R
         }
 
         let answered = env
-            .call_method(&activity, jni::jni_str!("hasWindowFocus"), jni::jni_sig!("()Z"), &[])?
+            .call_method(
+                &activity,
+                jni::jni_str!("hasWindowFocus"),
+                jni::jni_sig!("()Z"),
+                &[],
+            )?
             .z()?;
 
         if answered {
@@ -315,32 +322,31 @@ pub fn camera_result(env: &mut Env, activity: &JObject, result: i32) -> Result<(
 
     std::thread::spawn(move || {
         let _ = java::attached(&vm, |env| {
-        let photo = if result == RESULT_OK {
-            java::attempt(env, |env| {
-                read_photo(env, resolver.as_obj(), uri.as_obj(), max_side)
-            })
-            .flatten()
-            .ok_or("unavailable")
-        } else {
-            Err("cancelled")
-        };
-        delete(env, resolver.as_obj(), uri.as_obj());
-        app::complete_capture(
-            request,
-            photo
-                .as_ref()
-                .map_err(|reason| *reason)
-                .map(|photo| Captured {
-                    data: &photo.data,
-                    format: "jpg",
-                    width: i64::from(photo.width),
-                    height: i64::from(photo.height),
-                    duration_ms: 0,
-                }),
-        );
-    
-});
-});
+            let photo = if result == RESULT_OK {
+                java::attempt(env, |env| {
+                    read_photo(env, resolver.as_obj(), uri.as_obj(), max_side)
+                })
+                .flatten()
+                .ok_or("unavailable")
+            } else {
+                Err("cancelled")
+            };
+            delete(env, resolver.as_obj(), uri.as_obj());
+            app::complete_capture(
+                request,
+                photo
+                    .as_ref()
+                    .map_err(|reason| *reason)
+                    .map(|photo| Captured {
+                        data: &photo.data,
+                        format: "jpg",
+                        width: i64::from(photo.width),
+                        height: i64::from(photo.height),
+                        duration_ms: 0,
+                    }),
+            );
+        });
+    });
 
     Ok(())
 }
@@ -393,8 +399,15 @@ fn turned_degrees(env: &mut Env, resolver: &JObject, uri: &JObject) -> Result<f3
 
 fn sides(env: &mut Env, bitmap: &JObject) -> Result<(i32, i32)> {
     Ok((
-        env.call_method(bitmap, jni::jni_str!("getWidth"), jni::jni_sig!("()I"), &[])?.i()?,
-        env.call_method(bitmap, jni::jni_str!("getHeight"), jni::jni_sig!("()I"), &[])?.i()?,
+        env.call_method(bitmap, jni::jni_str!("getWidth"), jni::jni_sig!("()I"), &[])?
+            .i()?,
+        env.call_method(
+            bitmap,
+            jni::jni_str!("getHeight"),
+            jni::jni_sig!("()I"),
+            &[],
+        )?
+        .i()?,
     ))
 }
 
@@ -406,19 +419,30 @@ fn upright<'local>(
 ) -> Result<JObject<'local>> {
     let (width, height) = sides(env, bitmap)?;
     let scale = (max_side as f32 / width.max(height) as f32).min(1.0);
-    let matrix = env.new_object(jni::jni_str!("android/graphics/Matrix"), jni::jni_sig!("()V"), &[])?;
+    let matrix = env.new_object(
+        jni::jni_str!("android/graphics/Matrix"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
     env.call_method(
         &matrix,
         jni::jni_str!("postScale"),
         jni::jni_sig!("(FF)Z"),
         &[JValue::Float(scale), JValue::Float(scale)],
     )?;
-    env.call_method(&matrix, jni::jni_str!("postRotate"), jni::jni_sig!("(F)Z"), &[JValue::Float(degrees)])?;
+    env.call_method(
+        &matrix,
+        jni::jni_str!("postRotate"),
+        jni::jni_sig!("(F)Z"),
+        &[JValue::Float(degrees)],
+    )?;
 
     env.call_static_method(
         jni::jni_str!("android/graphics/Bitmap"),
         jni::jni_str!("createBitmap"),
-        jni::jni_sig!("(Landroid/graphics/Bitmap;IIIILandroid/graphics/Matrix;Z)Landroid/graphics/Bitmap;"),
+        jni::jni_sig!(
+            "(Landroid/graphics/Bitmap;IIIILandroid/graphics/Matrix;Z)Landroid/graphics/Bitmap;"
+        ),
         &[
             JValue::Object(bitmap),
             JValue::Int(0),
@@ -446,7 +470,11 @@ fn read_photo(
     };
     let bitmap = upright(env, &bitmap, degrees, max_side)?;
     let (width, height) = sides(env, &bitmap)?;
-    let output = env.new_object(jni::jni_str!("java/io/ByteArrayOutputStream"), jni::jni_sig!("()V"), &[])?;
+    let output = env.new_object(
+        jni::jni_str!("java/io/ByteArrayOutputStream"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
     let format = env
         .get_static_field(
             jni::jni_str!("android/graphics/Bitmap$CompressFormat"),
@@ -471,7 +499,15 @@ fn read_photo(
         return Ok(None);
     }
 
-    let data = crate::runtime::java::typed::<JByteArray>(env.call_method(&output, jni::jni_str!("toByteArray"), jni::jni_sig!("()[B"), &[])?.l()?);
+    let data = crate::runtime::java::typed::<JByteArray>(
+        env.call_method(
+            &output,
+            jni::jni_str!("toByteArray"),
+            jni::jni_sig!("()[B"),
+            &[],
+        )?
+        .l()?,
+    );
 
     Ok(Some(Photo {
         data: env.convert_byte_array(&data)?,
@@ -489,7 +525,11 @@ fn new_recorder<'local>(env: &mut Env<'local>, activity: &JObject) -> Result<JOb
         );
     }
 
-    env.new_object(jni::jni_str!("android/media/MediaRecorder"), jni::jni_sig!("()V"), &[])
+    env.new_object(
+        jni::jni_str!("android/media/MediaRecorder"),
+        jni::jni_sig!("()V"),
+        &[],
+    )
 }
 
 fn start_recorder<'local>(
@@ -506,7 +546,12 @@ fn start_recorder<'local>(
         ("setAudioSamplingRate", SAMPLE_RATE),
         ("setAudioEncodingBitRate", BIT_RATE),
     ] {
-        env.call_method(&recorder, setter, jni::jni_sig!("(I)V"), &[JValue::Int(value)])?;
+        env.call_method(
+            &recorder,
+            crate::runtime::java::name(setter),
+            jni::jni_sig!("(I)V"),
+            &[JValue::Int(value)],
+        )?;
     }
 
     let path = env.new_string(file.to_string_lossy())?;
@@ -516,7 +561,12 @@ fn start_recorder<'local>(
         jni::jni_sig!("(Ljava/lang/String;)V"),
         &[JValue::Object(&path)],
     )?;
-    env.call_method(&recorder, jni::jni_str!("prepare"), jni::jni_sig!("()V"), &[])?;
+    env.call_method(
+        &recorder,
+        jni::jni_str!("prepare"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
     env.call_method(&recorder, jni::jni_str!("start"), jni::jni_sig!("()V"), &[])?;
 
     Ok(recorder)
@@ -532,10 +582,20 @@ fn clock(seconds: u64) -> String {
 
 fn start_recording(env: &mut Env, activity: &JObject, request: u64, seconds: u64) -> Result<()> {
     let folder = env
-        .call_method(activity, jni::jni_str!("getCacheDir"), jni::jni_sig!("()Ljava/io/File;"), &[])?
+        .call_method(
+            activity,
+            jni::jni_str!("getCacheDir"),
+            jni::jni_sig!("()Ljava/io/File;"),
+            &[],
+        )?
         .l()?;
     let folder = env
-        .call_method(&folder, jni::jni_str!("getAbsolutePath"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
+        .call_method(
+            &folder,
+            jni::jni_str!("getAbsolutePath"),
+            jni::jni_sig!("()Ljava/lang/String;"),
+            &[],
+        )?
         .l()?;
     let file =
         PathBuf::from(java::text(env, &folder)?).join(format!("astral-recording-{request}.m4a"));
@@ -561,7 +621,12 @@ fn start_recording(env: &mut Env, activity: &JObject, request: u64, seconds: u64
         finish(env, request, false);
     })?;
     let dialog = env
-        .call_method(&builder, jni::jni_str!("show"), jni::jni_sig!("()Landroid/app/AlertDialog;"), &[])?
+        .call_method(
+            &builder,
+            jni::jni_str!("show"),
+            jni::jni_sig!("()Landroid/app/AlertDialog;"),
+            &[],
+        )?
         .l()?;
     let stage = Stage::Recording {
         recorder: java::keep(env, recorder)?,
@@ -627,14 +692,29 @@ fn finish(env: &mut Env, request: u64, keep: bool) {
     };
     let duration_ms = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
     let stopped = java::attempt(env, |env| {
-        env.call_method(recorder.as_obj(), jni::jni_str!("stop"), jni::jni_sig!("()V"), &[])
+        env.call_method(
+            recorder.as_obj(),
+            jni::jni_str!("stop"),
+            jni::jni_sig!("()V"),
+            &[],
+        )
     })
     .is_some();
     java::attempt(env, |env| {
-        env.call_method(recorder.as_obj(), jni::jni_str!("release"), jni::jni_sig!("()V"), &[])
+        env.call_method(
+            recorder.as_obj(),
+            jni::jni_str!("release"),
+            jni::jni_sig!("()V"),
+            &[],
+        )
     });
     java::attempt(env, |env| {
-        env.call_method(dialog.as_obj(), jni::jni_str!("dismiss"), jni::jni_sig!("()V"), &[])
+        env.call_method(
+            dialog.as_obj(),
+            jni::jni_str!("dismiss"),
+            jni::jni_sig!("()V"),
+            &[],
+        )
     });
 
     std::thread::spawn(move || {

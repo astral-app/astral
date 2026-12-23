@@ -15,7 +15,8 @@ pub(super) fn header_texts(env: &mut Env, headers: &JObject) -> Result<Vec<Strin
     let class = reflection::class_of(env, headers)?;
     let strings = env.find_class(jni::jni_str!("[Ljava/lang/String;"))?;
     let field = reflection::typed_field(env, &class, &strings)?;
-    let values = crate::runtime::java::typed::<JObjectArray>(reflection::get(env, &field, headers)?);
+    let values =
+        crate::runtime::java::typed::<JObjectArray>(reflection::get(env, &field, headers)?);
 
     if values.is_null() {
         return Ok(Vec::new());
@@ -63,10 +64,7 @@ pub(super) fn new_headers<'local>(
     reflection::construct(env, shape()?.headers_constructor.as_obj(), &[&texts])
 }
 
-pub(super) fn request_headers(
-    env: &mut Env,
-    request: &JObject,
-) -> Result<Vec<(String, String)>> {
+pub(super) fn request_headers(env: &mut Env, request: &JObject) -> Result<Vec<(String, String)>> {
     let shape = shape()?;
     let headers = reflection::get(env, shape.request_headers.as_obj(), request)?;
 

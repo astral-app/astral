@@ -61,7 +61,12 @@ fn body_factory<'local>(
             continue;
         }
 
-        env.call_method(&field, jni::jni_str!("setAccessible"), jni::jni_sig!("(Z)V"), &[JValue::Bool(true)])?;
+        env.call_method(
+            &field,
+            jni::jni_str!("setAccessible"),
+            jni::jni_sig!("(Z)V"),
+            &[JValue::Bool(true)],
+        )?;
         let companion = reflection::get(env, &field, &JObject::null())?;
 
         if companion.is_null() {
@@ -162,7 +167,11 @@ pub(super) fn new_request<'local>(
             } else if reflection::same(env, parameter, &body_type)? {
                 env.new_local_ref(&body)?
             } else if reflection::assignable(env, &map, parameter)? {
-                env.new_object(jni::jni_str!("java/util/LinkedHashMap"), jni::jni_sig!("()V"), &[])?
+                env.new_object(
+                    jni::jni_str!("java/util/LinkedHashMap"),
+                    jni::jni_sig!("()V"),
+                    &[],
+                )?
             } else {
                 JObject::null()
             };

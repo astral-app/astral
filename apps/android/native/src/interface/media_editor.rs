@@ -84,21 +84,22 @@ fn save_and_edit(vm: &JavaVM, address: &str) -> bool {
     let kind = image_type(&bytes);
 
     java::attached(&vm, |env| {
-    let opened = java::attempt(env, |env| {
-        let Some(uri) = store(env, &bytes, kind)? else {
-            return Ok(false);
-        };
+        let opened = java::attempt(env, |env| {
+            let Some(uri) = store(env, &bytes, kind)? else {
+                return Ok(false);
+            };
 
-        open_editor(env, &uri, kind)?;
-        Ok(true)
-    });
+            open_editor(env, &uri, kind)?;
+            Ok(true)
+        });
 
-    if opened.is_none() {
-        log(&format!("Failed to save the image to edit from {address}"));
-    }
+        if opened.is_none() {
+            log(&format!("Failed to save the image to edit from {address}"));
+        }
 
-    opened.unwrap_or(false)
-}).unwrap_or(false)
+        opened.unwrap_or(false)
+    })
+    .unwrap_or(false)
 }
 
 pub fn edit(vm: JavaVM, request: u64, address: String) {

@@ -48,13 +48,15 @@ pub fn dp(density: f32, value: i32) -> i32 {
 pub fn density(env: &mut Env, context: &JObject) -> Result<f32> {
     let metrics = display_metrics(env, context)?;
 
-    env.get_field(&metrics, jni::jni_str!("density"), jni::jni_sig!("F"))?.f()
+    env.get_field(&metrics, jni::jni_str!("density"), jni::jni_sig!("F"))?
+        .f()
 }
 
 pub fn screen_height(env: &mut Env, context: &JObject) -> Result<i32> {
     let metrics = display_metrics(env, context)?;
 
-    env.get_field(&metrics, jni::jni_str!("heightPixels"), jni::jni_sig!("I"))?.i()
+    env.get_field(&metrics, jni::jni_str!("heightPixels"), jni::jni_sig!("I"))?
+        .i()
 }
 
 fn display_metrics<'local>(env: &mut Env<'local>, context: &JObject) -> Result<JObject<'local>> {
@@ -85,13 +87,22 @@ pub fn rounded<'local>(
     radius: f32,
     top_only: bool,
 ) -> Result<JObject<'local>> {
-    let drawable = env.new_object(jni::jni_str!("android/graphics/drawable/GradientDrawable"), jni::jni_sig!("()V"), &[])?;
-    env.call_method(&drawable, jni::jni_str!("setColor"), jni::jni_sig!("(I)V"), &[JValue::Int(fill)])?;
+    let drawable = env.new_object(
+        jni::jni_str!("android/graphics/drawable/GradientDrawable"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
+    env.call_method(
+        &drawable,
+        jni::jni_str!("setColor"),
+        jni::jni_sig!("(I)V"),
+        &[JValue::Int(fill)],
+    )?;
 
     if top_only {
         let radii = env.new_float_array(8)?;
-        env.set_float_array_region(
-            &radii,
+        radii.set_region(
+            env,
             0,
             &[radius, radius, radius, radius, 0.0, 0.0, 0.0, 0.0],
         )?;
@@ -124,12 +135,7 @@ pub fn set_background(env: &mut Env, view: &JObject, drawable: &JObject) -> Resu
     Ok(())
 }
 
-pub fn set_rounded_background(
-    env: &mut Env,
-    view: &JObject,
-    fill: i32,
-    radius: f32,
-) -> Result<()> {
+pub fn set_rounded_background(env: &mut Env, view: &JObject, fill: i32, radius: f32) -> Result<()> {
     let drawable = rounded(env, fill, radius, false)?;
 
     set_background(env, view, &drawable)
@@ -141,7 +147,7 @@ pub fn view<'local>(
     context: &JObject,
 ) -> Result<JObject<'local>> {
     env.new_object(
-        class,
+        crate::runtime::java::name(class),
         jni::jni_sig!("(Landroid/content/Context;)V"),
         &[JValue::Object(context)],
     )
@@ -181,19 +187,34 @@ pub fn set_padding(env: &mut Env, view: &JObject, padding: [i32; 4]) -> Result<(
 }
 
 pub fn call_int(env: &mut Env, object: &JObject, method: &str, value: i32) -> Result<()> {
-    env.call_method(object, method, jni::jni_sig!("(I)V"), &[JValue::Int(value)])?;
+    env.call_method(
+        object,
+        crate::runtime::java::name(method),
+        jni::jni_sig!("(I)V"),
+        &[JValue::Int(value)],
+    )?;
 
     Ok(())
 }
 
 pub fn call_bool(env: &mut Env, object: &JObject, method: &str, value: bool) -> Result<()> {
-    env.call_method(object, method, jni::jni_sig!("(Z)V"), &[JValue::Bool(value)])?;
+    env.call_method(
+        object,
+        crate::runtime::java::name(method),
+        jni::jni_sig!("(Z)V"),
+        &[JValue::Bool(value)],
+    )?;
 
     Ok(())
 }
 
 pub fn call_float(env: &mut Env, object: &JObject, method: &str, value: f32) -> Result<()> {
-    env.call_method(object, method, jni::jni_sig!("(F)V"), &[JValue::Float(value)])?;
+    env.call_method(
+        object,
+        crate::runtime::java::name(method),
+        jni::jni_sig!("(F)V"),
+        &[JValue::Float(value)],
+    )?;
 
     Ok(())
 }
@@ -205,7 +226,7 @@ pub fn linear_params<'local>(
     weight: f32,
 ) -> Result<JObject<'local>> {
     env.new_object(
-        LINEAR_PARAMS,
+        crate::runtime::java::name(LINEAR_PARAMS),
         jni::jni_sig!("(IIF)V"),
         &[
             JValue::Int(width),
@@ -225,7 +246,7 @@ pub fn frame_params<'local>(
 
     match gravity {
         Some(gravity) => env.new_object(
-            class,
+            crate::runtime::java::name(class),
             jni::jni_sig!("(III)V"),
             &[
                 JValue::Int(width),
@@ -233,7 +254,11 @@ pub fn frame_params<'local>(
                 JValue::Int(gravity),
             ],
         ),
-        None => env.new_object(class, jni::jni_sig!("(II)V"), &[JValue::Int(width), JValue::Int(height)]),
+        None => env.new_object(
+            crate::runtime::java::name(class),
+            jni::jni_sig!("(II)V"),
+            &[JValue::Int(width), JValue::Int(height)],
+        ),
     }
 }
 
@@ -267,7 +292,9 @@ pub fn linear_params_of<'local>(
         )?
         .l()?;
 
-    if params.is_null() || !env.is_instance_of(&params, LINEAR_PARAMS)? {
+    if params.is_null()
+        || !env.is_instance_of(&params, crate::runtime::java::name(LINEAR_PARAMS))?
+    {
         return Ok(None);
     }
 
@@ -275,11 +302,21 @@ pub fn linear_params_of<'local>(
 }
 
 pub fn set_int_field(env: &mut Env, object: &JObject, name: &str, value: i32) -> Result<()> {
-    env.set_field(object, name, jni::jni_sig!("I"), JValue::Int(value))
+    env.set_field(
+        object,
+        crate::runtime::java::name(name),
+        jni::jni_sig!("I"),
+        JValue::Int(value),
+    )
 }
 
 pub fn set_weight(env: &mut Env, params: &JObject, weight: f32) -> Result<()> {
-    env.set_field(params, jni::jni_str!("weight"), jni::jni_sig!("F"), JValue::Float(weight))
+    env.set_field(
+        params,
+        jni::jni_str!("weight"),
+        jni::jni_sig!("F"),
+        JValue::Float(weight),
+    )
 }
 
 pub fn set_top_margin(env: &mut Env, params: &JObject, margin: i32) -> Result<()> {
@@ -301,12 +338,7 @@ pub fn add(env: &mut Env, parent: &JObject, child: &JObject) -> Result<()> {
     Ok(())
 }
 
-pub fn add_with(
-    env: &mut Env,
-    parent: &JObject,
-    child: &JObject,
-    params: &JObject,
-) -> Result<()> {
+pub fn add_with(env: &mut Env, parent: &JObject, child: &JObject, params: &JObject) -> Result<()> {
     env.call_method(
         parent,
         jni::jni_str!("addView"),
@@ -318,7 +350,13 @@ pub fn add_with(
 }
 
 pub fn child_count(env: &mut Env, group: &JObject) -> Result<i32> {
-    env.call_method(group, jni::jni_str!("getChildCount"), jni::jni_sig!("()I"), &[])?.i()
+    env.call_method(
+        group,
+        jni::jni_str!("getChildCount"),
+        jni::jni_sig!("()I"),
+        &[],
+    )?
+    .i()
 }
 
 pub fn set_shown(env: &mut Env, view: &JObject, shown: bool) -> Result<()> {
@@ -344,7 +382,7 @@ pub fn set_char_sequence(
 ) -> Result<()> {
     env.call_method(
         view,
-        setter,
+        crate::runtime::java::name(setter),
         jni::jni_sig!("(Ljava/lang/CharSequence;)V"),
         &[JValue::Object(text)],
     )?;
@@ -367,7 +405,7 @@ pub fn set_face(env: &mut Env, view: &JObject, face: Face) -> Result<()> {
     let typeface = env
         .get_static_field(
             jni::jni_str!("android/graphics/Typeface"),
-            face.field(),
+            crate::runtime::java::name(face.field()),
             jni::jni_sig!("Landroid/graphics/Typeface;"),
         )?
         .l()?;
@@ -401,7 +439,12 @@ pub fn enum_value<'local>(
     class: &str,
     name: &str,
 ) -> Result<JObject<'local>> {
-    env.get_static_field(class, name, format!("L{class};"))?.l()
+    env.get_static_field(
+        crate::runtime::java::name(class),
+        crate::runtime::java::name(name),
+        crate::runtime::java::field_signature(format!("L{class};"))?.field_signature(),
+    )?
+    .l()
 }
 
 pub fn on_click(
@@ -449,7 +492,12 @@ pub fn on_long_click(
 
 pub fn edit_text_value(env: &mut Env, field: &JObject) -> Result<String> {
     let editable = env
-        .call_method(field, jni::jni_str!("getText"), jni::jni_sig!("()Landroid/text/Editable;"), &[])?
+        .call_method(
+            field,
+            jni::jni_str!("getText"),
+            jni::jni_sig!("()Landroid/text/Editable;"),
+            &[],
+        )?
         .l()?;
 
     crate::runtime::reflection::to_text(env, &editable)

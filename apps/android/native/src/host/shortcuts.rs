@@ -8,7 +8,11 @@ use crate::host::{content, intents};
 const PREFIX: &str = "astral:";
 
 fn text_list<'local>(env: &mut Env<'local>, values: &[String]) -> Result<JObject<'local>> {
-    let list = env.new_object(jni::jni_str!("java/util/ArrayList"), jni::jni_sig!("()V"), &[])?;
+    let list = env.new_object(
+        jni::jni_str!("java/util/ArrayList"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
 
     for value in values {
         let value = env.new_string(value)?;
@@ -25,9 +29,16 @@ fn text_list<'local>(env: &mut Env<'local>, values: &[String]) -> Result<JObject
 
 fn ours<'local>(env: &mut Env<'local>, manager: &JObject) -> Result<Vec<String>> {
     let shortcuts = env
-        .call_method(manager, jni::jni_str!("getDynamicShortcuts"), jni::jni_sig!("()Ljava/util/List;"), &[])?
+        .call_method(
+            manager,
+            jni::jni_str!("getDynamicShortcuts"),
+            jni::jni_sig!("()Ljava/util/List;"),
+            &[],
+        )?
         .l()?;
-    let size = env.call_method(&shortcuts, jni::jni_str!("size"), jni::jni_sig!("()I"), &[])?.i()?;
+    let size = env
+        .call_method(&shortcuts, jni::jni_str!("size"), jni::jni_sig!("()I"), &[])?
+        .i()?;
     let mut identifiers = Vec::new();
 
     for index in 0..size {
@@ -40,9 +51,14 @@ fn ours<'local>(env: &mut Env<'local>, manager: &JObject) -> Result<Vec<String>>
             )?
             .l()?;
         let identifier = env
-            .call_method(&shortcut, jni::jni_str!("getId"), jni::jni_sig!("()Ljava/lang/String;"), &[])?
+            .call_method(
+                &shortcut,
+                jni::jni_str!("getId"),
+                jni::jni_sig!("()Ljava/lang/String;"),
+                &[],
+            )?
             .l()?;
-        let identifier: String = env.get_string(&identifier.into())?.into();
+        let identifier = crate::runtime::java::text(env, &identifier)?;
 
         if identifier.starts_with(PREFIX) {
             identifiers.push(identifier);
@@ -79,19 +95,22 @@ fn shortcut<'local>(
     env.call_method(
         &builder,
         jni::jni_str!("setShortLabel"),
-        format!("(Ljava/lang/CharSequence;){builder_type}"),
+        crate::runtime::java::signature(format!("(Ljava/lang/CharSequence;){builder_type}"))?
+            .method_signature(),
         &[JValue::Object(&short_label)],
     )?;
     env.call_method(
         &builder,
         jni::jni_str!("setLongLabel"),
-        format!("(Ljava/lang/CharSequence;){builder_type}"),
+        crate::runtime::java::signature(format!("(Ljava/lang/CharSequence;){builder_type}"))?
+            .method_signature(),
         &[JValue::Object(&long_label)],
     )?;
     env.call_method(
         &builder,
         jni::jni_str!("setIntent"),
-        format!("(Landroid/content/Intent;){builder_type}"),
+        crate::runtime::java::signature(format!("(Landroid/content/Intent;){builder_type}"))?
+            .method_signature(),
         &[JValue::Object(&view)],
     )?;
 
@@ -99,7 +118,10 @@ fn shortcut<'local>(
         env.call_method(
             &builder,
             jni::jni_str!("setIcon"),
-            format!("(Landroid/graphics/drawable/Icon;){builder_type}"),
+            crate::runtime::java::signature(format!(
+                "(Landroid/graphics/drawable/Icon;){builder_type}"
+            ))?
+            .method_signature(),
             &[JValue::Object(icon)],
         )?;
     }
@@ -122,7 +144,9 @@ fn app_icon<'local>(env: &mut Env<'local>, context: &JObject) -> Result<JObject<
             &[],
         )?
         .l()?;
-    let resource = env.get_field(&info, jni::jni_str!("icon"), jni::jni_sig!("I"))?.i()?;
+    let resource = env
+        .get_field(&info, jni::jni_str!("icon"), jni::jni_sig!("I"))?
+        .i()?;
 
     if resource == 0 {
         return Ok(JObject::null());
@@ -166,7 +190,11 @@ pub fn publish(env: &mut Env, listed: &str) -> Result<bool> {
 
     let package = intents::package_name(env, &context)?;
     let icon = app_icon(env, &context)?;
-    let shortcuts = env.new_object(jni::jni_str!("java/util/ArrayList"), jni::jni_sig!("()V"), &[])?;
+    let shortcuts = env.new_object(
+        jni::jni_str!("java/util/ArrayList"),
+        jni::jni_sig!("()V"),
+        &[],
+    )?;
 
     for intent in &listed {
         let built = shortcut(env, &context, &package, &icon, intent)?;

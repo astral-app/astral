@@ -26,7 +26,12 @@ fn set_window_flag(env: &mut Env, flag: i32, on: bool) -> Result<bool> {
             )?
             .l()?;
         let change = if on { "addFlags" } else { "clearFlags" };
-        env.call_method(&window, change, jni::jni_sig!("(I)V"), &[JValue::Int(flag)])?;
+        env.call_method(
+            &window,
+            crate::runtime::java::name(change),
+            jni::jni_sig!("(I)V"),
+            &[JValue::Int(flag)],
+        )?;
         Ok(())
     })?;
 
@@ -61,7 +66,12 @@ pub fn silent_mode(env: &mut Env) -> Result<bool> {
     }
 
     let mode = env
-        .call_method(&manager, jni::jni_str!("getRingerMode"), jni::jni_sig!("()I"), &[])?
+        .call_method(
+            &manager,
+            jni::jni_str!("getRingerMode"),
+            jni::jni_sig!("()I"),
+            &[],
+        )?
         .i()?;
 
     Ok(mode != RINGER_MODE_NORMAL)
@@ -89,15 +99,11 @@ fn scaled_density(env: &mut Env) -> Result<f32> {
         )?
         .l()?;
 
-    env.get_field(&metrics, jni::jni_str!("scaledDensity"), jni::jni_sig!("F"))?.f()
+    env.get_field(&metrics, jni::jni_str!("scaledDensity"), jni::jni_sig!("F"))?
+        .f()
 }
 
-pub fn measure_text(
-    env: &mut Env,
-    text: &str,
-    size_permille: i64,
-    weight: i64,
-) -> Result<String> {
+pub fn measure_text(env: &mut Env, text: &str, size_permille: i64, weight: i64) -> Result<String> {
     let density = scaled_density(env)?;
     let paint = env.new_object(
         jni::jni_str!("android/graphics/Paint"),

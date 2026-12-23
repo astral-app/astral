@@ -107,17 +107,28 @@ fn unboxed(env: &mut Env, value: &JObject) -> Result<i32> {
         return Ok(0);
     }
 
-    env.call_method(value, jni::jni_str!("intValue"), jni::jni_sig!("()I"), &[])?.i()
+    env.call_method(value, jni::jni_str!("intValue"), jni::jni_sig!("()I"), &[])?
+        .i()
 }
 
 fn arguments<'local>(env: &mut Env<'local>, chain: &JObject) -> Result<JObjectArray<'local>> {
     let list = env
-        .call_method(chain, jni::jni_str!("getArgs"), jni::jni_sig!("()Ljava/util/List;"), &[])?
+        .call_method(
+            chain,
+            jni::jni_str!("getArgs"),
+            jni::jni_sig!("()Ljava/util/List;"),
+            &[],
+        )?
         .l()?;
 
     Ok(crate::runtime::java::typed::<JObjectArray>(
-        env.call_method(&list, jni::jni_str!("toArray"), jni::jni_sig!("()[Ljava/lang/Object;"), &[])?
-            .l()?,
+        env.call_method(
+            &list,
+            jni::jni_str!("toArray"),
+            jni::jni_sig!("()[Ljava/lang/Object;"),
+            &[],
+        )?
+        .l()?,
     ))
 }
 
@@ -163,7 +174,7 @@ fn look_up<'local>(env: &mut Env<'local>, chain: &JObject) -> Result<JObject<'lo
 
     let changed = arguments(env, chain)?;
     let plain = env.new_string(&name)?;
-    env.set_object_array_element(&changed, 0, &plain)?;
+    changed.set_element(env, 0, &plain)?;
     let found = proceed_with(env, chain, &changed)?;
     let mut original = unboxed(env, &found)?;
 
@@ -197,10 +208,7 @@ fn look_up<'local>(env: &mut Env<'local>, chain: &JObject) -> Result<JObject<'lo
     java::boxed_int(env, identifier_for(&name, original))
 }
 
-fn display_metrics<'local>(
-    env: &mut Env<'local>,
-    resources: &JObject,
-) -> Result<JObject<'local>> {
+fn display_metrics<'local>(env: &mut Env<'local>, resources: &JObject) -> Result<JObject<'local>> {
     env.call_method(
         resources,
         jni::jni_str!("getDisplayMetrics"),
@@ -212,14 +220,23 @@ fn display_metrics<'local>(
 
 fn icon_size(env: &mut Env, resources: &JObject) -> Result<(i32, i32)> {
     let metrics = display_metrics(env, resources)?;
-    let density = env.get_field(&metrics, jni::jni_str!("density"), jni::jni_sig!("F"))?.f()?;
-    let dpi = env.get_field(&metrics, jni::jni_str!("densityDpi"), jni::jni_sig!("I"))?.i()?;
+    let density = env
+        .get_field(&metrics, jni::jni_str!("density"), jni::jni_sig!("F"))?
+        .f()?;
+    let dpi = env
+        .get_field(&metrics, jni::jni_str!("densityDpi"), jni::jni_sig!("I"))?
+        .i()?;
 
     Ok((((ICON_POINTS * density) as i32).max(1), dpi))
 }
 
 fn set_density(env: &mut Env, bitmap: &JObject, density: i32) -> Result<()> {
-    env.call_method(bitmap, jni::jni_str!("setDensity"), jni::jni_sig!("(I)V"), &[JValue::Int(density)])?;
+    env.call_method(
+        bitmap,
+        jni::jni_str!("setDensity"),
+        jni::jni_sig!("(I)V"),
+        &[JValue::Int(density)],
+    )?;
 
     Ok(())
 }
@@ -238,7 +255,10 @@ fn asset_drawable<'local>(
             &[],
         )?
         .l()?;
-    let night = env.get_field(&configuration, jni::jni_str!("uiMode"), jni::jni_sig!("I"))?.i()? & UI_MODE_NIGHT_MASK;
+    let night = env
+        .get_field(&configuration, jni::jni_str!("uiMode"), jni::jni_sig!("I"))?
+        .i()?
+        & UI_MODE_NIGHT_MASK;
 
     let Some(assets) = image_assets::assets_directory() else {
         return Ok(None);
@@ -254,7 +274,14 @@ fn asset_drawable<'local>(
         return Ok(None);
     };
 
-    let width = env.call_method(&bitmap, jni::jni_str!("getWidth"), jni::jni_sig!("()I"), &[])?.i()?;
+    let width = env
+        .call_method(
+            &bitmap,
+            jni::jni_str!("getWidth"),
+            jni::jni_sig!("()I"),
+            &[],
+        )?
+        .i()?;
 
     let scaled = if width == size {
         bitmap
@@ -369,7 +396,7 @@ fn load<'local>(env: &mut Env<'local>, chain: &JObject) -> Result<JObject<'local
 
     let changed = arguments(env, chain)?;
     let original = java::boxed_int(env, image.original)?;
-    env.set_object_array_element(&changed, 0, &original)?;
+    changed.set_element(env, 0, &original)?;
 
     proceed_with(env, chain, &changed)
 }
@@ -381,13 +408,22 @@ pub fn install(env: &mut Env, source_directory: &str, package: &str) -> Result<(
     let string = env.find_class(jni::jni_str!("java/lang/String"))?;
     let integer = java::framework_class(env, "java/lang/Integer")?;
     let int_type = env
-        .get_static_field(&integer, jni::jni_str!("TYPE"), jni::jni_sig!("Ljava/lang/Class;"))?
+        .get_static_field(
+            &integer,
+            jni::jni_str!("TYPE"),
+            jni::jni_sig!("Ljava/lang/Class;"),
+        )?
         .l()?;
 
     for (_, method) in java::declared_methods_named(env, &resources, DRAWABLE_LOADERS)? {
         let parameters = crate::runtime::java::typed::<JObjectArray>(
-            env.call_method(&method, jni::jni_str!("getParameterTypes"), jni::jni_sig!("()[Ljava/lang/Class;"), &[])?
-                .l()?,
+            env.call_method(
+                &method,
+                jni::jni_str!("getParameterTypes"),
+                jni::jni_sig!("()[Ljava/lang/Class;"),
+                &[],
+            )?
+            .l()?,
         );
         let first = java::element(env, &parameters, 0)?;
 
