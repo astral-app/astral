@@ -2,8 +2,8 @@ use crate::code::BinOpr;
 use crate::expdesc::{ExpDesc, ExpKind};
 use crate::expr::{E_WALRUS, Prop, binopr, ch};
 use crate::func::{
-    BlockType, COLLECTIVE, GDKCONST, GDKREG, LabelName, RDKCONST, RDKCTC, RDKENUM, RDKTOCLOSE,
-    VDKREG,
+    BlockType, COLLECTIVE, GDKCONST, GDKREG, LabelName, Narrowed, RDKCONST, RDKCTC, RDKENUM,
+    RDKTOCLOSE, VDKREG,
 };
 use crate::lexer::*;
 use crate::opcodes::*;
@@ -505,12 +505,18 @@ impl Parser<'_> {
         Ok(result)
     }
 
-    fn test_then_block(&mut self, escapelist: &mut i32, prop: Option<&mut Prop>) -> Result<()> {
+    /// Returns what holds when the condition is false, and whether its block runs into what follows.
+    fn test_then_block(
+        &mut self,
+        escapelist: &mut i32,
+        prop: Option<&mut Prop>,
+    ) -> Result<(Vec<Narrowed>, bool)> {
         self.next();
         let narrowing = self.type_narrowing()?;
         self.used_walrus = false;
         let mut v = ExpDesc::default();
         self.expr(&mut v, None, E_WALRUS)?;
+        let findings = self.findings_of(&v);
         v.normalize_false();
         self.go_if_true(&mut v)?;
         let condtrue = v.f;
@@ -531,32 +537,50 @@ impl Parser<'_> {
             block.var_override_th = Some(hint);
             block.var_override_vidx = vidx;
         }
+        self.narrow(&findings.when_true);
+        self.laststat = TK_EOS;
         self.statlist(prop)?;
+        let runs_on = !matches!(
+            self.laststat,
+            TK_RETURN | TK_BREAK | TK_GOTO | TK_CONTINUE | TK_PCONTINUE
+        );
         self.leave_block()?;
         if self.t.token == TK_ELSE || self.t.token == TK_ELSEIF {
             let jump = self.jump()?;
             self.concat_jumps(escapelist, jump)?;
         }
-        self.patch_to_here(condtrue)
+        self.patch_to_here(condtrue)?;
+        Ok((findings.when_false, runs_on))
     }
 
     fn ifstat(&mut self, line: i32, mut prop: Option<&mut Prop>) -> Result<()> {
         self.enter_block(BlockType::Default);
         let mut escapelist = NO_JUMP;
-        self.test_then_block(&mut escapelist, prop.as_deref_mut())?;
+        let (mut otherwise, mut runs_on) =
+            self.test_then_block(&mut escapelist, prop.as_deref_mut())?;
         while self.t.token == TK_ELSEIF {
             self.leave_block()?;
             self.enter_block(BlockType::Default);
-            self.test_then_block(&mut escapelist, prop.as_deref_mut())?;
+            self.narrow(&otherwise);
+            let (more, also_runs_on) =
+                self.test_then_block(&mut escapelist, prop.as_deref_mut())?;
+            otherwise.extend(more);
+            runs_on |= also_runs_on;
         }
         if self.testnext(TK_ELSE) {
             self.leave_block()?;
             self.enter_block(BlockType::Default);
+            self.narrow(&otherwise);
             self.block(prop)?;
+            runs_on = true;
         }
         self.check_match(TK_END, TK_IF, line)?;
         self.patch_to_here(escapelist)?;
-        self.leave_block()
+        self.leave_block()?;
+        if !runs_on {
+            self.narrow(&otherwise);
+        }
+        Ok(())
     }
 
     fn skip_constexpr_block(&mut self) {

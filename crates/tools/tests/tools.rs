@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::time::{Duration, SystemTime};
 
 use astral_tools::compat::{CompatResult, Probe};
-use astral_tools::sideload::Profile;
+use astral_tools::sideload::{Profile, rename_background_tasks};
 use astral_tools::{compat, create, doctor, macho, palette, repo};
 use plist::{Dictionary, Value};
 
@@ -171,6 +171,30 @@ fn profile_covers_bundle_and_device() {
     assert!(!current.covers("dev.example.app", "OTHER"));
     let expired = profile(SystemTime::now() - Duration::from_secs(3600), &[]);
     assert!(!expired.covers("dev.example.app", "00008030-ABC"));
+}
+
+#[test]
+fn a_new_bundle_id_takes_the_background_task_along() {
+    let mut info = Dictionary::new();
+    info.insert(
+        "BGTaskSchedulerPermittedIdentifiers".into(),
+        Value::Array(vec![
+            Value::String(astral_tools::ipa::BACKGROUND_TASK.into()),
+            Value::String("com.other.task".into()),
+        ]),
+    );
+    rename_background_tasks(
+        &mut info,
+        "com.hammerandchisel.discord",
+        "dev.example.discord",
+    );
+    assert_eq!(
+        info["BGTaskSchedulerPermittedIdentifiers"],
+        Value::Array(vec![
+            Value::String("dev.example.discord.astral-refresh".into()),
+            Value::String("com.other.task".into()),
+        ])
+    );
 }
 
 #[test]

@@ -33,6 +33,18 @@ print(reply.author, reply.quoted?.author)
 print(reply.name) -- refused: record 'Reply' has no field 'name'
 ```
 
+`value is Reply` tests a table from outside, such as a gateway event or a response, while the plugin runs. It is true when the table has every field `Reply` declares with the right type, including the records inside it, so one test replaces a row of `type(value.id) == "string"` checks. It reads only the declared fields, so a lazy gateway table stays lazy, and extra fields don't matter. `int` refuses `2.0` and `float` refuses `2`, so use `number` for either. After the test the compiler knows what a local variable is: inside `if value is Reply then`, or after `if not (value is Reply) then return end`, a field the record doesn't have is refused, until the variable is assigned again. `not value is Reply` means `not (value is Reply)`. `is` can still name a variable. It needs API 0.16.0.
+
+```lua
+record Author { id: string, username: string }
+record Message { id: string, content: string, author: Author }
+
+local fn author_of(data)
+	if not (data is Message) then return nil end
+	return data.author.username
+end
+```
+
 `astral lint` compiles every plugin with Pluto under a Lua 5.5 `global` declaration of the sandbox's globals (the base functions, the standard and Pluto libraries, `regex`, `require` and `astral`), so a mistyped or undeclared global is a compile error rather than a silent `nil`, and fails on its warnings (unused locals, shadowed names, and type-hint mismatches such as `local count: number = "three"` or a `string` passed to a `value: number` parameter), fails when Pluto code in this repository writes `function` instead of `fn` (`astral format` rewrites it), and fails when a plugin calls an API whose permission its manifest doesn't declare (the map is `packages/sdk/permissions.toml`, which core's tests regenerate with `ASTRAL_UPDATE_PERMISSIONS=1`), and when a `res://` image is missing from `packages/sdk/res-images.txt`, the first column of Phoenix's `PhoenixFatClient.framework/rn_shared_images.txt`. It also fails on code that hand-rolls what a newer API does: an `if astral.x then` or `type(astral.x) == "function"` guard on an SDK function, which `min_api_version` and the manifest's permissions already guarantee; `utf8.len` or `utf8.offset` used to count or cut text, which `astral.text.length`, `astral.text.truncate` and `astral.ui.text_width` do without splitting emoji; and a top-level `local …cache = {}` or `local resolved = {}` table that grows with every key, which `astral.cache.lru(capacity)` keeps bounded. It also fails on a string declared outside a loop that the loop only ever appends to with `..`, which Pluto's `buffer.new()`, `buffer.append` and `buffer.tostring` build without copying the whole string each pass. The studio and `astral lsp` show the same findings as warnings; there is no formatter for Pluto, so match the surrounding style.
 
 Pluto checks hints against literals; `astral check --types [file ...]` (every plugin file when none are given) and `astral lsp` also check them against the SDK's `astral.*` signatures. A hinted local must get a value of its type (`local stamp: number = astral.time.iso()` is flagged, because `iso` returns a string). A hinted local or parameter passed to an `astral.*` function must match that parameter's type. Arguments to a local function must match its parameter hints. Unhinted locals are never judged by their first value, since they can be reassigned. Pluto's `int`, `float`, `bool` and `?type` are understood.
@@ -434,7 +446,7 @@ A plugin's page has **Where It Runs**: everywhere, only in chosen servers and ch
 
 ## Backup
 
-Export settings writes `astral-backup.toml` (format 1) through the share sheet: astral's settings, each installed plugin's enabled state and settings, and the marketplace addons installed. Import settings reads one back from Files, applies it and reinstalls missing marketplace items from the catalog. The file ends in a `[signature]` table, an Ed25519 signature with a key kept on the device: import refuses a file that was edited after export and warns before importing one with no signature. `astral dev backup export|import` does the same over the development API.
+Export settings writes `astral-backup.toml` (format 1) through the share sheet: astral's settings, each installed plugin's enabled state and settings, and the marketplace addons installed: plugins, themes, and icon, emoji, font and sound packs. A backup holds up to 8 MiB; when it would be larger, export leaves out the stored data of the plugins that keep the most and names them. Import settings reads one back from Files, applies it and reinstalls missing marketplace items from the catalog. The file ends in a `[signature]` table, an Ed25519 signature with a key kept on the device: import refuses a file that was edited after export and warns before importing one with no signature. `astral dev backup export|import` does the same over the development API.
 
 ## Reports
 

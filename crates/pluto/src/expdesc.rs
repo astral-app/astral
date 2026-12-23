@@ -67,6 +67,8 @@ pub struct ExpDesc {
     pub code_primitive: ValType,
     /// The declared type of the record or record field this names.
     pub hint: Option<HintId>,
+    /// What this expression tells about local variables, as an index into the parser's list.
+    pub findings: Option<usize>,
 }
 
 impl Default for ExpDesc {
@@ -78,6 +80,7 @@ impl Default for ExpDesc {
             f: NO_JUMP,
             code_primitive: ValType::None,
             hint: None,
+            findings: None,
         }
     }
 }

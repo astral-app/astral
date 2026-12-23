@@ -292,6 +292,10 @@ fn text(value: Option<Retained<NSString>>) -> String {
     value.map(|value| value.to_string()).unwrap_or_default()
 }
 
+pub fn in_live_container() -> bool {
+    AnyClass::get(c"LCSharedUtils").is_some() || AnyClass::get(c"LCAppInfo").is_some()
+}
+
 pub fn environment_facts() -> Map<String, Value> {
     let bundle = NSBundle::mainBundle();
     let receipt: Option<Retained<NSURL>> = unsafe { msg_send![&*bundle, appStoreReceiptURL] };
@@ -306,8 +310,6 @@ pub fn environment_facts() -> Map<String, Value> {
     let lockdown: bool =
         unsafe { msg_send![&*defaults(), boolForKey: &*NSString::from_str("LDMGlobalEnabled")] };
 
-    let live_container =
-        AnyClass::get(c"LCSharedUtils").is_some() || AnyClass::get(c"LCAppInfo").is_some();
     let facts = json!({
         "bundlePath": bundle.bundlePath().to_string(),
         "executablePath": text(bundle.executablePath()),
@@ -316,7 +318,8 @@ pub fn environment_facts() -> Map<String, Value> {
         "artworkSubtype": artwork_subtype(),
         "receiptName": receipt.as_ref().and_then(|receipt| receipt.lastPathComponent()).map_or(Value::Null, |name| Value::String(name.to_string())),
         "receiptPath": text(receipt.as_ref().and_then(|receipt| receipt.path())),
-        "liveContainerClasses": live_container,
+        "liveContainerClasses": in_live_container(),
+        "backgroundRefreshUnreachable": crate::host::background_refresh::unreachable(),
         "urlSchemes": strings_at(info(&bundle, "CFBundleURLTypes"), "CFBundleURLSchemes"),
         "exportedTypes": strings_at(info(&bundle, "UTExportedTypeDeclarations"), "UTTypeIdentifier"),
         "altBundleIdentifier": info(&bundle, "ALTBundleIdentifier").is_some(),

@@ -6,6 +6,7 @@ use plist::{Dictionary, Value};
 use crate::attestation::{self, Attestation};
 use crate::ipa;
 use crate::ipa_groups::{self as groups, REQUIRED_EXTENSIONS};
+use astral_base::refresh_task;
 use astral_tools_build::bundle_sign;
 use astral_tools_build::files;
 use astral_tools_build::flags::{Flags, environment};
@@ -190,8 +191,24 @@ fn edit_info(bundle: &Path, edit: impl FnOnce(&mut Dictionary)) -> Result<(), St
     .map_err(|error| error.to_string())
 }
 
-fn set_app_bundle_id(app: &Path, bundle_id: &str) -> Result<(), String> {
+pub fn rename_background_tasks(values: &mut Dictionary, original_app_id: &str, bundle_id: &str) {
+    let Some(Value::Array(tasks)) = values.get_mut(ipa::PERMITTED_TASKS) else {
+        return;
+    };
+
+    for task in tasks {
+        if let Some(renamed) = task
+            .as_string()
+            .and_then(|task| refresh_task::renamed(task, original_app_id, bundle_id))
+        {
+            *task = Value::String(renamed);
+        }
+    }
+}
+
+fn set_app_bundle_id(app: &Path, original_app_id: &str, bundle_id: &str) -> Result<(), String> {
     edit_info(app, |values| {
+        rename_background_tasks(values, original_app_id, bundle_id);
         values.insert("CFBundleIdentifier".into(), Value::String(bundle_id.into()));
         archive::ensure_url_scheme(values, ipa::URL_SCHEME);
         values.remove("UISupportedDevices");
@@ -434,7 +451,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     }
 
     let original_app_id = bundle_identifier(app)?;
-    set_app_bundle_id(app, &bundle_id)?;
+    set_app_bundle_id(app, &original_app_id, &bundle_id)?;
     sign_extensions(&Signing {
         app,
         original_app_id: &original_app_id,

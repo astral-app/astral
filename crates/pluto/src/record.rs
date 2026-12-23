@@ -1,14 +1,23 @@
+use crate::code::BinOpr;
 use crate::expdesc::{ExpDesc, ExpKind};
 use crate::expr::ch;
+use crate::func::Narrowed;
 use crate::lexer::TK_NAME;
-use crate::opcodes::OP_NEWTABLE;
+use crate::opcodes::{MAXARG_BX, OP_ISRECORD, OP_NEWTABLE};
 use crate::parser::{N_RESERVED, Parser};
 use crate::proto::Constant;
 use crate::strings::StrId;
-use crate::types::{HintId, TypeDesc, TypeHint, ValType};
+use crate::types::{HintId, TDN_LIMIT, TypeDesc, TypeHint, ValType};
 use crate::{Error, Result};
 
 const MAX_FIELDS: usize = 255;
+
+/// What a condition tells about local variables when it is true, and when it is false.
+#[derive(Clone, Debug, Default)]
+pub struct Findings {
+    pub when_true: Vec<Narrowed>,
+    pub when_false: Vec<Narrowed>,
+}
 
 impl Parser<'_> {
     /// Whether `record` declares a type here, instead of naming a variable.
@@ -227,7 +236,10 @@ impl Parser<'_> {
     /// The declared type of what `v` names: a variable, one captured from outside, or a record's field.
     pub fn declared_hint(&self, v: &ExpDesc) -> Option<HintId> {
         match v.k {
-            ExpKind::Local => Some(self.local_vardesc(v.var_vidx()).hint),
+            ExpKind::Local => Some(
+                self.narrowed_hint(v.var_vidx())
+                    .unwrap_or_else(|| self.local_vardesc(v.var_vidx()).hint),
+            ),
             ExpKind::Upval => self
                 .captured_variable(v.info() as usize)
                 .map(|variable| variable.hint),
@@ -248,6 +260,223 @@ impl Parser<'_> {
             let mut adopted = value.clone();
             self.types.emplace_type(&mut adopted, ValType::Null);
             self.types.hints[hint] = adopted;
+        }
+    }
+
+    /// Whether `is` tests for a record here, instead of naming a variable.
+    pub fn is_record_test(&self) -> bool {
+        self.t.str() == Some(self.isn) && self.lookahead() == TK_NAME
+    }
+
+    /// `value is Reply`: whether the value has every field the record declares.
+    pub fn record_test(&mut self, v: &mut ExpDesc) -> Result<()> {
+        self.next();
+        let record = self.str_checkname(0)?;
+
+        if !self.names_record(record)? {
+            let text = self.text(record);
+            return Err(self.semantic_error(&format!(
+                "'is' needs a record, and '{text}' is none; declare it with record {text} {{ ... }}"
+            )));
+        }
+
+        let findings = (v.k == ExpKind::Local).then(|| Findings {
+            when_true: vec![Narrowed {
+                variable: v.var_vidx(),
+                record,
+            }],
+            when_false: Vec::new(),
+        });
+        self.exp2nextreg(v)?;
+        let shape = self.shape(record);
+        let shape = self.intern(shape.as_bytes());
+        let constant = self.string_k(shape);
+
+        if constant > MAXARG_BX {
+            return Err(self.semantic_error("this function has too many constants"));
+        }
+
+        self.code_abx(OP_ISRECORD, v.reg(), constant)?;
+        self.fs().f.on_pluto_op_used(0);
+        v.hint = None;
+        v.code_primitive = ValType::Bool;
+        v.findings = findings.map(|findings| self.keep_findings(findings));
+
+        Ok(())
+    }
+
+    fn keep_findings(&mut self, findings: Findings) -> usize {
+        self.findings.push(findings);
+        self.findings.len() - 1
+    }
+
+    pub fn findings_of(&self, v: &ExpDesc) -> Findings {
+        v.findings
+            .map_or_else(Findings::default, |index| self.findings[index].clone())
+    }
+
+    pub fn negated_findings(&mut self, findings: Option<usize>) -> Option<usize> {
+        let known = self.findings[findings?].clone();
+
+        Some(self.keep_findings(Findings {
+            when_true: known.when_false,
+            when_false: known.when_true,
+        }))
+    }
+
+    /// What `left and right` or `left or right` tells; other operators tell nothing.
+    pub fn joined_findings(
+        &mut self,
+        operator: BinOpr,
+        left: &ExpDesc,
+        right: &ExpDesc,
+    ) -> Option<usize> {
+        if left.findings.is_none() && right.findings.is_none() {
+            return None;
+        }
+
+        let (mut joined, other) = (self.findings_of(left), self.findings_of(right));
+
+        match operator {
+            BinOpr::And => {
+                joined.when_true.extend(other.when_true);
+                joined.when_false.clear();
+            }
+            BinOpr::Or => {
+                joined.when_true.clear();
+                joined.when_false.extend(other.when_false);
+            }
+            _ => return None,
+        }
+
+        Some(self.keep_findings(joined))
+    }
+
+    pub fn narrow(&mut self, narrowed: &[Narrowed]) {
+        self.fs().block_mut().narrowed.extend_from_slice(narrowed);
+    }
+
+    /// The record a local variable is known to be here.
+    pub fn narrowed_hint(&self, variable: i32) -> Option<HintId> {
+        self.fs_ref()
+            .bl
+            .iter()
+            .rev()
+            .find_map(|block| {
+                block
+                    .narrowed
+                    .iter()
+                    .rfind(|narrowed| narrowed.variable == variable)
+            })
+            .and_then(|narrowed| self.named_types.get(&narrowed.record).copied())
+    }
+
+    /// Assigning to a variable ends what a test told about it.
+    pub fn forget_narrowed(&mut self, assigned: &ExpDesc) {
+        match assigned.k {
+            ExpKind::Local => {
+                let variable = assigned.var_vidx();
+
+                for block in &mut self.fs().bl {
+                    block
+                        .narrowed
+                        .retain(|narrowed| narrowed.variable != variable);
+                }
+            }
+            ExpKind::Upval => {
+                for block in self.fs.iter_mut().flat_map(|function| &mut function.bl) {
+                    block.narrowed.clear();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The record's fields and types as text, which the VM reads: records are separated by `;`
+    /// and fields by `,`, and `t1` is a table that fits the second record.
+    fn shape(&self, record: StrId) -> String {
+        let mut known = vec![self.types.records[&record].clone()];
+        let mut names = vec![Some(record)];
+        let mut text = String::new();
+        let mut at = 0;
+
+        while let Some(fields) = known.get(at).cloned() {
+            if at > 0 {
+                text.push(';');
+            }
+
+            for (index, (name, hint)) in fields.iter().enumerate() {
+                if index > 0 {
+                    text.push(',');
+                }
+
+                text.push_str(&self.text(*name));
+                text.push(':');
+                self.kinds(&mut text, *hint, &mut known, &mut names);
+            }
+
+            at += 1;
+        }
+
+        text
+    }
+
+    fn kinds(
+        &self,
+        text: &mut String,
+        hint: HintId,
+        known: &mut Vec<Vec<(StrId, HintId)>>,
+        names: &mut Vec<Option<StrId>>,
+    ) {
+        let hint = self.types.get(hint);
+
+        if hint.empty() {
+            text.push('*');
+        }
+
+        for desc in &hint.descs {
+            text.push(match desc.ty {
+                ValType::None => continue,
+                ValType::Any => '*',
+                ValType::Null | ValType::Nil => '0',
+                ValType::Number => 'n',
+                ValType::Int => 'i',
+                ValType::Flt => 'f',
+                ValType::Bool => 'b',
+                ValType::Str => 's',
+                ValType::Func => 'c',
+                ValType::Userdata => 'u',
+                ValType::Table => 't',
+            });
+
+            if desc.ty != ValType::Table {
+                continue;
+            }
+
+            let index = match desc.record {
+                Some(record) => names
+                    .iter()
+                    .position(|name| *name == Some(record))
+                    .unwrap_or_else(|| {
+                        known.push(self.types.records[&record].clone());
+                        names.push(Some(record));
+                        names.len() - 1
+                    }),
+                None if desc.nfields() > 0 && desc.nfields() != TDN_LIMIT => {
+                    known.push(
+                        desc.names
+                            .iter()
+                            .copied()
+                            .zip(desc.hints.iter().copied())
+                            .collect(),
+                    );
+                    names.push(None);
+                    names.len() - 1
+                }
+                None => continue,
+            };
+
+            text.push_str(&index.to_string());
         }
     }
 }

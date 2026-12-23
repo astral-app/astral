@@ -17,6 +17,7 @@ mod op;
 mod packed;
 mod packlib;
 mod pattern;
+mod shape;
 mod stack;
 mod stringextra;
 mod stringlib;

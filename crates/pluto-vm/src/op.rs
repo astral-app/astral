@@ -87,6 +87,7 @@ pub const OP_IN: u32 = 85;
 pub const OP_DEFER: u32 = 86;
 pub const OP_TRYCALL: u32 = 87;
 pub const OP_TRYTEST: u32 = 88;
+pub const OP_ISRECORD: u32 = 89;
 
 pub const MAXARG_VC: usize = (1 << 10) - 1;
 const OFFSET_SBX: i64 = ((1 << 17) - 1) >> 1;
