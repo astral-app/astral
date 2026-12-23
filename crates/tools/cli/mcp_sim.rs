@@ -343,6 +343,12 @@ pub fn tools() -> Vec<Value> {
             &[],
         ),
         tool(
+            "sim_screenshot",
+            "Take a picture of the simulated phone's screen, now or at an earlier moment.",
+            &json!({ "moment": number_property("an earlier moment's number") }),
+            &[],
+        ),
+        tool(
             "sim_history",
             "List what happened on the simulated phone: each moment's number, its cause and how much of the screen it changed.",
             &json!({ "after": number_property("only moments after this one") }),

@@ -364,7 +364,7 @@ A pill with two or three colours draws Phoenix's native `backgroundGradient`; `S
 - `press = "chat.input"`: taps the control with that accessibility id; a trailing `*` matches a prefix and `after = n` taps the control `n` places later. A control that is off the screen or covered fails the step.
 - `wait = "text:My Account"` or `wait = "id:chat.input"`: waits up to `seconds` (10 by default) for a node on the screen; `gone` waits for it to leave. Prefer ids: text follows the device's language.
 - `eval = "return …"` with `plugin` and `expect`: runs Lua in a plugin until it returns `expect`.
-- `screenshot = "name"` (not on the studio yet) and `pause = 1.5`.
+- `screenshot = "name"` and `pause = 1.5`. The simulated phone draws its own pictures, without a browser; `astral studio screenshot [<png>]` takes one by hand.
 
 A scenario starts from a freshly opened Discord. On a device, run `astral dev screen keep` once and reopen Discord, so `wait` also sees what astral draws. `astral studio phone [<plugin folder>...]` starts the simulated phone by itself; `DEVICE=studio` points every `astral dev` command at it.
 

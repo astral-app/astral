@@ -28,6 +28,7 @@ fn lists_the_headless_tools() {
         "sim_type",
         "sim_back",
         "sim_read",
+        "sim_screenshot",
         "sim_history",
         "sim_rewind",
         "sim_compare",

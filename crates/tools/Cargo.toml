@@ -60,6 +60,9 @@ path = "../phone"
 [dependencies.astral-layout]
 path = "../layout"
 
+[dependencies.astral-text]
+path = "../text"
+
 [dependencies.astral-paint]
 path = "../paint"
 features = ["readback"]

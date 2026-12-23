@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use astral_layout::Frame;
 use astral_layout::draw::Shape;
 
@@ -7,6 +9,19 @@ use crate::{packed_overlay, packed_shape};
 
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const BYTES_PER_PIXEL: u32 = 4;
+
+pub struct Sheet {
+    pub width: u32,
+    pub height: u32,
+    pub premultiplied_rgba: Vec<u8>,
+}
+
+#[derive(Default)]
+pub struct Sheets {
+    pub glyphs: Option<Sheet>,
+    pub labels: Vec<Sheet>,
+    pub pictures: HashMap<String, Sheet>,
+}
 
 pub struct Canvas {
     renderer: Renderer,
@@ -100,7 +115,17 @@ impl Canvas {
         load: wgpu::LoadOp<wgpu::Color>,
         picture: Option<&wgpu::BindGroup>,
     ) {
-        let prepared = self.renderer.prepare(steps, 1);
+        self.paint_layers(steps, &[Layer::default()], load, &|_| picture);
+    }
+
+    fn paint_layers<'a>(
+        &self,
+        steps: Steps,
+        layers: &[Layer],
+        load: wgpu::LoadOp<wgpu::Color>,
+        group_of: &dyn Fn(&Ink) -> Option<&'a wgpu::BindGroup>,
+    ) {
+        let prepared = self.renderer.prepare(steps, layers.len());
         let view = self
             .target
             .create_view(&wgpu::TextureViewDescriptor::default());
@@ -113,11 +138,46 @@ impl Canvas {
             &mut encoder,
             Target { view: &view, load },
             &prepared,
-            &[Layer::default()],
+            layers,
             self.screen,
-            &|_| picture,
+            group_of,
         );
         self.renderer.queue.submit([encoder.finish()]);
+    }
+
+    fn uploaded(&self, sheet: &Sheet) -> wgpu::Texture {
+        let texture = self.renderer.picture_texture(sheet.width, sheet.height);
+
+        self.renderer.queue.write_texture(
+            texture.as_image_copy(),
+            &sheet.premultiplied_rgba,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(sheet.width * BYTES_PER_PIXEL),
+                rows_per_image: Some(sheet.height),
+            },
+            extent(sheet.width, sheet.height),
+        );
+
+        texture
+    }
+
+    pub fn scene(&self, steps: Steps, layers: &[Layer], sheets: &Sheets) {
+        let group = |sheet: &Sheet| self.renderer.picture_group(&self.uploaded(sheet));
+        let glyphs = sheets.glyphs.as_ref().map(group);
+        let labels: Vec<_> = sheets.labels.iter().map(group).collect();
+        let pictures: HashMap<&str, _> = sheets
+            .pictures
+            .iter()
+            .map(|(source, sheet)| (source.as_str(), group(sheet)))
+            .collect();
+
+        self.paint_layers(steps, layers, wgpu::LoadOp::Load, &|ink| match ink {
+            Ink::Glyphs => glyphs.as_ref(),
+            Ink::Label(index) => labels.get(*index),
+            Ink::Picture(source) => pictures.get(source.as_str()),
+            Ink::Box | Ink::Hole => None,
+        });
     }
 
     pub fn shapes(&self, shapes: &[Shape]) {
@@ -136,18 +196,11 @@ impl Canvas {
 
     pub fn overlay(&self, premultiplied_rgba: &[u8]) {
         let [width, height] = self.screen.pixels;
-        let texture = self.renderer.picture_texture(width, height);
-
-        self.renderer.queue.write_texture(
-            texture.as_image_copy(),
-            premultiplied_rgba,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(width * BYTES_PER_PIXEL),
-                rows_per_image: Some(height),
-            },
-            extent(width, height),
-        );
+        let texture = self.uploaded(&Sheet {
+            width,
+            height,
+            premultiplied_rgba: premultiplied_rgba.to_vec(),
+        });
 
         let steps = Steps {
             list: self.step(1, Ink::Label(0)),

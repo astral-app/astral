@@ -675,6 +675,7 @@ dependencies = [
  "astral-lint",
  "astral-paint",
  "astral-phone",
+ "astral-text",
  "astral-tools-build",
  "astral-tools-checks",
  "base64 0.23.1",

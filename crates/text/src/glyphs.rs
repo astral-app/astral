@@ -219,10 +219,9 @@ pub fn field_of(lines: &[[f32; 4]]) -> GlyphField {
     }
 }
 
-pub fn glyph_field(request: &FieldRequest) -> Option<GlyphField> {
-    let face = face(request.weight, request.italic)?;
-    let font = FontRef::new(&face.data).ok()?;
-    let outline = font.outline_glyphs().get(GlyphId::new(request.glyph))?;
+pub(crate) fn outline_of(data: &[u8], glyph: u32) -> Option<Vec<[f32; 4]>> {
+    let font = FontRef::from_index(data, 0).ok()?;
+    let outline = font.outline_glyphs().get(GlyphId::new(glyph))?;
     let mut segments = Segments::default();
 
     outline
@@ -233,5 +232,13 @@ pub fn glyph_field(request: &FieldRequest) -> Option<GlyphField> {
         .ok()?;
     segments.close();
 
-    Some(field_of(&segments.lines))
+    Some(segments.lines)
+}
+
+pub fn glyph_lines(request: &FieldRequest) -> Option<Vec<[f32; 4]>> {
+    outline_of(&face(request.weight, request.italic)?.data, request.glyph)
+}
+
+pub fn glyph_field(request: &FieldRequest) -> Option<GlyphField> {
+    glyph_lines(request).map(|lines| field_of(&lines))
 }

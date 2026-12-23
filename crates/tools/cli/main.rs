@@ -166,7 +166,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ),
     (
         "studio",
-        "studio phone [--port <port>] [--scene <scene>] [plugin folder]... | open <target> | build [--preview] | icons | screen <capture> <name> | data <dir> | defaults [--check] | frames [--browser chrome|firefox|<path>] [--url <page>] [--budget <ms>] | refresh [--only <capture>] [--write]",
+        "studio phone [--port <port>] [--scene <scene>] [plugin folder]... | open <target> | screenshot [<png>] [--moment <n>] [--offline] | build [--preview] | icons | screen <capture> <name> | data <dir> | defaults [--check] | frames [--browser chrome|firefox|<path>] [--url <page>] [--budget <ms>] | refresh [--only <capture>] [--write]",
         studio_phone::run,
     ),
     (

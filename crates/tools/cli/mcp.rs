@@ -371,6 +371,30 @@ fn screenshot(arguments: &Value) -> Value {
     }
 }
 
+fn sim_screenshot(arguments: &Value) -> Value {
+    let path = std::env::temp_dir().join(format!("astral-sim-{}.png", std::process::id()));
+    let mut command = vec![
+        "studio".to_owned(),
+        "screenshot".to_owned(),
+        path.to_string_lossy().into_owned(),
+    ];
+
+    if let Some(moment) = arguments["moment"].as_u64() {
+        command.extend(["--moment".to_owned(), moment.to_string()]);
+    }
+
+    let (ok, output) = run_astral(&command);
+    let bytes = std::fs::read(&path);
+    let _ = std::fs::remove_file(&path);
+
+    match bytes {
+        Ok(bytes) if ok => json!({
+            "content": [{"type": "image", "data": STANDARD.encode(bytes), "mimeType": "image/png"}],
+        }),
+        _ => failure(&output),
+    }
+}
+
 fn test_plugin(arguments: &Value) -> Value {
     let folder = match text(arguments, "folder") {
         Ok(folder) => folder,
@@ -427,6 +451,7 @@ fn call(params: &Value) -> Value {
 
     match name {
         "screenshot" => return screenshot(&arguments),
+        "sim_screenshot" => return sim_screenshot(&arguments),
         "test_plugin" => return test_plugin(&arguments),
         "render" => return render(&arguments),
         _ => {}
