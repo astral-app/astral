@@ -1,22 +1,39 @@
 use crate::syntax::concrete::{Node, parse};
 
-const DEFER_AND_TRY: &str = "0.14.0";
+type Syntax = (&'static str, &'static str);
 
-fn word_in(node: Node) -> Option<&'static str> {
+const DEFER: Syntax = ("0.14.0", "defer");
+const TRY: Syntax = ("0.14.0", "try");
+const RECORD: Syntax = ("0.15.0", "record");
+
+fn syntax_in(node: Node) -> Option<Syntax> {
     match node.kind() {
-        "defer_statement" => Some("defer"),
-        "try_expression" => Some("try"),
-        _ => node.children().find_map(word_in),
+        "record_declaration" => Some(RECORD),
+        kind => {
+            let own = match kind {
+                "defer_statement" => Some(DEFER),
+                "try_expression" => Some(TRY),
+                _ => None,
+            };
+            let inner = node.children().filter_map(syntax_in);
+
+            own.into_iter()
+                .chain(inner)
+                .reduce(|newest, other| if other.0 > newest.0 { other } else { newest })
+        }
     }
 }
 
 /// The API version that added the newest syntax in `source`, and the word it uses.
-pub fn newest_syntax(source: &str) -> Option<(&'static str, &'static str)> {
-    if !source.contains("defer") && !source.contains("try") {
+pub fn newest_syntax(source: &str) -> Option<Syntax> {
+    if ![DEFER, TRY, RECORD]
+        .iter()
+        .any(|(_, word)| source.contains(word))
+    {
         return None;
     }
 
-    word_in(parse(source).root_node()).map(|word| (DEFER_AND_TRY, word))
+    syntax_in(parse(source).root_node())
 }
 
 #[cfg(test)]
@@ -38,6 +55,20 @@ mod tests {
         }
 
         for source in [
+            "record Point { x: number }",
+            "local v = try f()\nrecord Point { x: number, next: ?Point }",
+        ] {
+            assert_eq!(
+                newest_syntax(source),
+                Some(("0.15.0", "record")),
+                "{source}"
+            );
+        }
+
+        for source in [
+            "local record = 1\nprint(record)",
+            "record.x = 1",
+            "record({ x = 1 })",
             "local defer = 1\nprint(defer)",
             "local try = 1\nprint(try)",
             "util.try (1)",

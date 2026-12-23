@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use crate::strings::StrId;
 
 pub const MAX_TYPED_RETURNS: usize = 3;
@@ -37,6 +39,7 @@ pub struct TypeDesc {
     pub pnames: Vec<Option<StrId>>,
     pub names: Vec<StrId>,
     pub hints: Vec<HintId>,
+    pub record: Option<StrId>,
 }
 
 impl TypeDesc {
@@ -82,6 +85,28 @@ impl TypeHint {
         self.contains_type(ValType::Null)
     }
 
+    pub fn accepts_nothing(&self) -> bool {
+        self.empty()
+            || self.is_nullable()
+            || self.contains_type(ValType::Nil)
+            || self.contains_type(ValType::Any)
+    }
+
+    /// The record this is, when it can be nothing else but nil.
+    pub fn record(&self) -> Option<StrId> {
+        let mut kinds = self
+            .descs
+            .iter()
+            .filter(|desc| !matches!(desc.ty, ValType::None | ValType::Null | ValType::Nil));
+        let only = kinds.next()?;
+
+        if kinds.next().is_some() {
+            return None;
+        }
+
+        only.record
+    }
+
     pub fn to_primitive(&self) -> ValType {
         if self.descs[1].ty == ValType::None {
             self.descs[0].ty
@@ -106,6 +131,7 @@ impl TypeHint {
 #[derive(Default)]
 pub struct Types {
     pub hints: Vec<TypeHint>,
+    pub records: HashMap<StrId, Vec<(StrId, HintId)>>,
 }
 
 impl Types {
@@ -123,7 +149,15 @@ impl Types {
             if desc.ty != td.ty {
                 continue;
             }
-            if desc.ty == ValType::Table {
+            if let Some(record) = desc.record {
+                let fits = match td.record {
+                    Some(other) => other == record,
+                    None => self.fits_record(record, td),
+                };
+                if !fits {
+                    continue;
+                }
+            } else if desc.ty == ValType::Table {
                 if desc.nfields() != TDN_NOINFO
                     && td.nfields() != TDN_NOINFO
                     && td.nfields() != TDN_LIMIT
@@ -176,6 +210,24 @@ impl Types {
         false
     }
 
+    fn fits_record(&self, record: StrId, td: &TypeDesc) -> bool {
+        if td.nfields() == TDN_NOINFO || td.nfields() == TDN_LIMIT {
+            return true;
+        }
+
+        self.records[&record].iter().all(|(name, hint)| {
+            let declared = self.get(*hint);
+
+            match td.names.iter().position(|given| given == name) {
+                Some(index) => {
+                    let given = self.get(td.hints[index]);
+                    given.empty() || self.is_compatible_with_hint(declared, given)
+                }
+                None => declared.accepts_nothing(),
+            }
+        })
+    }
+
     pub fn is_compatible_with_desc(&self, hint: &TypeHint, td: &TypeDesc) -> bool {
         self.contains(hint, td)
             || ((td.ty == ValType::Int || td.ty == ValType::Flt)
@@ -196,6 +248,15 @@ impl Types {
     }
 
     pub fn emplace(&self, hint: &mut TypeHint, td: TypeDesc) {
+        if td.ty == ValType::Table
+            && let Some(known) = hint
+                .descs
+                .iter_mut()
+                .find(|desc| desc.ty == ValType::Table && desc.record != td.record)
+        {
+            *known = TypeDesc::new(ValType::Table);
+            return;
+        }
         if self.contains(hint, &td) {
             return;
         }

@@ -42,6 +42,7 @@ const WORDS: &[&str] = &[
     "global",
     "defer",
     "try",
+    "record",
     "default",
     "$if",
     "$elseif",
@@ -472,6 +473,7 @@ impl Parser<'_> {
             "enum" => self.attempt(|parser| parser.enum_declaration(None)),
             "export" => self.attempt(Self::export_statement),
             "global" => self.attempt(Self::global_statement),
+            "record" if self.is_name_at(1) => Some(self.record_declaration()),
             "defer" if self.opens_a_block(1) => Some(self.defer_statement()),
             "try" if self.is_name_on_line(1) => Some(self.try_expression()),
             _ => None,
@@ -496,6 +498,40 @@ impl Parser<'_> {
         let end = self.expect("end");
         kids.add(end);
         self.finish("defer_statement", &kids)
+    }
+
+    fn record_declaration(&mut self) -> usize {
+        let mut kids = Kids::default();
+        let keyword = self.anonymous();
+        let name = self.identifier();
+        kids.add(keyword).field("name", name);
+        let open = self.expect("{");
+        kids.add(open);
+
+        while self.is_name() {
+            let field = self.record_field();
+            kids.field("field", field);
+
+            if !self.is(",") && !self.is(";") {
+                break;
+            }
+
+            let separator = self.anonymous();
+            kids.add(separator);
+        }
+
+        let close = self.expect("}");
+        kids.add(close);
+        self.finish("record_declaration", &kids)
+    }
+
+    fn record_field(&mut self) -> usize {
+        let mut kids = Kids::default();
+        let name = self.identifier();
+        let colon = self.expect(":");
+        let hint = self.type_hint();
+        kids.field("name", name).add(colon).field("type", hint);
+        self.finish("record_field", &kids)
     }
 
     fn try_expression(&mut self) -> usize {

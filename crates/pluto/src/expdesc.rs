@@ -1,6 +1,6 @@
 use crate::opcodes::NO_JUMP;
 use crate::strings::StrId;
-use crate::types::ValType;
+use crate::types::{HintId, ValType};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, PartialOrd, Ord)]
 pub enum ExpKind {
@@ -65,6 +65,8 @@ pub struct ExpDesc {
     pub t: i32,
     pub f: i32,
     pub code_primitive: ValType,
+    /// The declared type of the record or record field this names.
+    pub hint: Option<HintId>,
 }
 
 impl Default for ExpDesc {
@@ -75,6 +77,7 @@ impl Default for ExpDesc {
             t: NO_JUMP,
             f: NO_JUMP,
             code_primitive: ValType::None,
+            hint: None,
         }
     }
 }

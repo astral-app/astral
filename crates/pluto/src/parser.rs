@@ -62,6 +62,7 @@ pub struct Parser<'s> {
     pub glbn: StrId,
     pub defern: StrId,
     pub tryn: StrId,
+    pub recordn: StrId,
     pub optimizer: Option<crate::optimize::Optimizer>,
     pub reporter: Reporter<'s>,
     pub warnings: Vec<crate::warnings::Warning>,
@@ -80,6 +81,7 @@ impl<'s> Parser<'s> {
         let glbn = strings.intern(b"global");
         let defern = strings.intern(b"defer");
         let tryn = strings.intern(b"try");
+        let recordn = strings.intern(b"record");
         let first = tokens[0];
         Parser {
             strings,
@@ -110,6 +112,7 @@ impl<'s> Parser<'s> {
             glbn,
             defern,
             tryn,
+            recordn,
             optimizer: None,
             reporter,
             warnings: Vec::new(),

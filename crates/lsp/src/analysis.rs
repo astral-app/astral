@@ -272,7 +272,7 @@ impl<'s> Walker<'s> {
             "identifier" => {
                 self.reference(node);
             }
-            "class_declaration" | "enum_declaration" => {
+            "class_declaration" | "enum_declaration" | "record_declaration" => {
                 if let Some(name) = node.child_by_field_name("name") {
                     self.declare(name, SymbolKind::Local, Value::Literal("table"));
                 }
@@ -817,7 +817,7 @@ fn outline_of(source: &str, node: Node, analysis: &Analysis) -> Vec<OutlineItem>
                 });
             }
             "variable_declaration" => items.extend(local_outline(source, child, analysis)),
-            "class_declaration" | "enum_declaration" => {
+            "class_declaration" | "enum_declaration" | "record_declaration" => {
                 if let Some(name) = child.child_by_field_name("name") {
                     items.push(OutlineItem {
                         name: source[name.start_byte()..name.end_byte()].to_owned(),
