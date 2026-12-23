@@ -50,7 +50,7 @@ jobs:
 
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         with:
-          version: "1.31.0"
+          version: "2.5.1"
           backend: github
           cache-key: mbx-mac-tools-objects-${{ steps.deps.outputs.digest }}
           restore-keys: |
