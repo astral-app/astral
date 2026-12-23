@@ -4,6 +4,7 @@ import type { JsonValue } from '~/json';
 import { cell } from '~/studio/cell';
 import { keepPhoneFile } from '~/studio/sim/phone-files';
 
+import engineUrl from '../../../../../target/studio/preview.wasm?url';
 import type {
 	PhoneBoot,
 	PhoneEffect,
@@ -39,14 +40,12 @@ export type Happened =
 	| { kind: 'theme'; theme: string; choice: string }
 	| { kind: 'system'; event: string };
 
-export type PhoneStart = Omit<PhoneBoot, 'engine' | 'screens'>;
+export type PhoneStart = Omit<PhoneBoot, 'engine'>;
 
 export type DevAnswer = { status: number; body: JsonValue };
 
 type Waiting = { resolve: (value: JsonValue) => void; reject: (error: Error) => void };
 
-const ENGINE_URL = '/studio/preview.wasm';
-const SCREENS_URL = '/screens';
 const RESTART_AFTER_MS = 8000;
 const SAVE_WITHIN_MS = 1000;
 const TOUCHES = new Set<Happened['kind']>([
@@ -119,8 +118,7 @@ export class SimulatedPhone {
 		const mailbox = openMailbox();
 		const boot: PhoneBoot = {
 			...start,
-			engine: new URL(ENGINE_URL, location.origin).href,
-			screens: new URL(SCREENS_URL, location.origin).href,
+			engine: new URL(engineUrl, location.origin).href,
 			mailbox,
 		};
 

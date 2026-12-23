@@ -1,7 +1,9 @@
 import type { JsonObject, JsonValue } from '~/json';
 import type { Problem } from './tools';
 
+import engineUrl from '../../../../../target/studio/preview.wasm?url';
 import type { PreviewMessage, PreviewRequest } from './preview-worker';
+import { screenUrl } from './screens';
 
 export type PhoenixNode = { kind: string; props: JsonObject; children: PhoenixNode[] };
 
@@ -54,8 +56,6 @@ type RequestBody = PreviewRequest extends infer Each
 		? Omit<Each, 'id'>
 		: never
 	: never;
-
-const ENGINE_URL = '/studio/preview.wasm';
 
 const pending = new Map<number, Pending>();
 let nextId = 0;
@@ -131,7 +131,7 @@ function idleSlot(): PoolSlot {
 			worker: created,
 			started: sendTo<JsonValue>(created, {
 				kind: 'start',
-				url: new URL(ENGINE_URL, location.origin).href,
+				url: new URL(engineUrl, location.origin).href,
 			}),
 			screens: new Map(),
 			busy: 0,
@@ -152,7 +152,7 @@ function slotScreen(slot: PoolSlot, name: string): Promise<JsonValue> {
 		sendTo<JsonValue>(slot.worker, {
 			kind: 'screen',
 			name,
-			url: `/screens/${name}.bin`,
+			url: screenUrl(name),
 		}),
 	);
 
@@ -177,7 +177,7 @@ async function pooledScreenTool<T>(screen: string, name: string, input: string):
 }
 
 function started(): Promise<JsonValue> {
-	starting ??= send<JsonValue>({ kind: 'start', url: new URL(ENGINE_URL, location.origin).href });
+	starting ??= send<JsonValue>({ kind: 'start', url: new URL(engineUrl, location.origin).href });
 	starting.catch(() => {
 		starting = undefined;
 	});

@@ -8,7 +8,6 @@ type OfflineScope = {
 	addEventListener(type: 'install' | 'activate', listener: (event: WorkerEvent) => void): void;
 	addEventListener(type: 'fetch', listener: (event: WorkerFetch) => void): void;
 	addEventListener(type: 'message', listener: (event: WorkerMessage) => void): void;
-	skipWaiting(): Promise<void>;
 	clients: { claim(): Promise<void> };
 	location: Location;
 };
@@ -17,14 +16,16 @@ const worker = globalThis as unknown as OfflineScope;
 const CACHE = 'astral-studio';
 const PAGE = '/studio';
 const FILE_LIST = '/studio-offline.json';
+const BUILD_LIST = `${FILE_LIST}?build=${import.meta.env.STUDIO_BUILD}`;
 const HASHED = '/assets/';
-const REVALIDATED = [
-	'/studio/',
+const REPLACED_EACH_BUILD = [
+	HASHED,
 	'/screens/',
-	'/discord-',
-	'/studio-icon.svg',
-	'/studio.webmanifest',
+	'/studio/preview.wasm',
+	'/studio/discord-icons.pack',
+	FILE_LIST,
 ];
+const REVALIDATED = ['/screens/', '/discord-', '/studio-icon.svg', '/studio.webmanifest'];
 const PASSED = ['/api/', FILE_LIST, '/studio-service-worker.js'];
 const PARALLEL_FETCHES = 16;
 
@@ -56,22 +57,45 @@ async function rememberAll(urls: string[]) {
 	await Promise.all(Array.from({ length: PARALLEL_FETCHES }, fetcher));
 }
 
-async function listedFiles(): Promise<string[]> {
-	try {
-		const response = await fetch(FILE_LIST);
+async function listedFiles(cache: Cache): Promise<string[]> {
+	await remember(cache, BUILD_LIST);
 
-		return response.ok ? ((await response.json()) as string[]) : [];
-	} catch {
-		return [];
-	}
+	const list = await cache.match(BUILD_LIST);
+
+	return list ? ((await list.json()) as string[]) : [];
 }
 
 async function install() {
 	const cache = await caches.open(CACHE);
 
 	await cache.add(PAGE).catch(() => undefined);
-	await rememberAll(await listedFiles());
-	await worker.skipWaiting();
+	await rememberAll(await listedFiles(cache));
+}
+
+async function dropOldBuilds() {
+	const cache = await caches.open(CACHE);
+	const listed = await listedFiles(cache);
+
+	if (listed.length === 0) {
+		return;
+	}
+
+	const current = new Set([BUILD_LIST, ...listed]);
+	const outdated = (await cache.keys()).filter(({ url }) => {
+		const { pathname, search } = new URL(url);
+
+		return (
+			REPLACED_EACH_BUILD.some((prefix) => pathname.startsWith(prefix)) &&
+			!current.has(pathname + search)
+		);
+	});
+
+	await Promise.all(outdated.map((request) => cache.delete(request)));
+}
+
+async function activate() {
+	await dropOldBuilds();
+	await worker.clients.claim();
 }
 
 async function fromNetwork(request: Request, key: Request | string = request): Promise<Response> {
@@ -148,7 +172,7 @@ function answer(event: WorkerFetch): Promise<Response> | undefined {
 
 worker.addEventListener('install', (event) => event.waitUntil(install()));
 
-worker.addEventListener('activate', (event) => event.waitUntil(worker.clients.claim()));
+worker.addEventListener('activate', (event) => event.waitUntil(activate()));
 
 worker.addEventListener('fetch', (event) => {
 	const response = answer(event);

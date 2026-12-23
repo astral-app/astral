@@ -6,6 +6,7 @@ import simpleLogo from '../../../../../packages/assets/logo-simple.svg';
 import people from '../../../../../packages/assets/people.svg';
 import plug from '../../../../../packages/assets/plug.svg';
 
+import packUrl from '../../../../../target/studio/discord-icons.pack?url';
 import { DISCORD_ICONS } from './discord-icons';
 
 const [overrides, setOverrides] = createSignal(new Map<string, string>());
@@ -18,7 +19,6 @@ const ASTRAL_ART = new Map([
 	['astral_plug', plug],
 ]);
 const ICON_SIZES = [24, 20, 18, 16, 14, 12];
-const PACK_URL = '/studio/discord-icons.pack';
 const PACK_MAGIC = 'AIP1';
 const [packed, setPacked] = createSignal(new Map<string, Blob>());
 const packedUrls = new Map<string, string>();
@@ -51,7 +51,7 @@ function readPack(bytes: ArrayBuffer): Map<string, Blob> {
 	const icons = new Map<string, Blob>();
 
 	if (magic !== PACK_MAGIC) {
-		throw new Error(`${PACK_URL} is not an icon pack`);
+		throw new Error(`${packUrl} is not an icon pack`);
 	}
 
 	const count = view.getUint32(4, true);
@@ -76,7 +76,7 @@ function readPack(bytes: ArrayBuffer): Map<string, Blob> {
 
 async function loadPack() {
 	try {
-		const response = await fetch(PACK_URL);
+		const response = await fetch(packUrl);
 
 		if (!response.ok) {
 			throw new Error(`${response.status} ${response.statusText}`);
@@ -84,7 +84,7 @@ async function loadPack() {
 
 		setPacked(readPack(await response.arrayBuffer()));
 	} catch (error) {
-		console.warn(`Failed to load the Discord icon pack ${PACK_URL}:`, error);
+		console.warn(`Failed to load the Discord icon pack ${packUrl}:`, error);
 	}
 }
 
