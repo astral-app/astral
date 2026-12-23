@@ -488,6 +488,14 @@ pub fn started() -> bool {
     STARTED.load(Ordering::Acquire)
 }
 
+fn in_studio(current: &App) -> bool {
+    current
+        .environment
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)["install_mode"]
+        == "studio"
+}
+
 pub fn start() -> usize {
     let Some(current) = app() else { return 0 };
 
@@ -506,7 +514,7 @@ pub fn start() -> usize {
                 discord_directory: current.discord_directory.clone(),
                 resource_directory: current.resources.clone(),
                 internal_plugins: true,
-                ask_permissions: !cfg!(target_family = "wasm"),
+                ask_permissions: !in_studio(current),
             },
         );
 
