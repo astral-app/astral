@@ -4,7 +4,7 @@ use crate::files;
 use crate::flags::Flags;
 use crate::repo::{self, strings};
 
-const FUZZ_TOOLCHAIN: &str = "+nightly-2026-12-18";
+const FUZZ_TOOLCHAIN: &str = "+nightly-2026-12-23";
 const SOURCE_SEEDS: [(&str, &[&str]); 1] = [(
     "pluto_compiler",
     &["crates/pluto/tests/corpus", "packages/addons/plugins"],
