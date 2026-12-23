@@ -74,13 +74,19 @@ pub unsafe fn require_declared(
     Ok(decision)
 }
 
+const REFUSED: &str = "is turned off";
+
+pub fn is_refusal(message: &str) -> bool {
+    message.contains("permission '") && message.contains(REFUSED)
+}
+
 fn refusal(plugin: Option<&crate::host::Plugin>, capability: Capability) -> String {
     let declared = plugin
         .map(|plugin| plugin.package.permissions.as_slice())
         .unwrap_or_default();
 
     if declared.iter().any(|known| known == capability.value()) {
-        return format!("permission '{}' is turned off", capability.value());
+        return format!("permission '{}' {REFUSED}", capability.value());
     }
 
     format!(
@@ -1945,7 +1951,6 @@ fn code_highlight(lua: &mut Lua) -> Outcome {
 
 macro_rules! lua_function {
     ($name:ident, $body:ident) => {
-        #[unsafe(no_mangle)]
         pub unsafe extern "C" fn $name(state: *mut LuaState) -> c_int {
             unsafe { guarded(state, $body) }
         }

@@ -41,7 +41,7 @@ pub fn route() -> String {
 }
 
 fn start_route() -> Option<String> {
-    let image = crate::phoenix::image::AstralPhoenixImage();
+    let image = crate::phoenix::image::astral_phoenix_image();
 
     if image.is_null() {
         return Some("unsupported-image".into());

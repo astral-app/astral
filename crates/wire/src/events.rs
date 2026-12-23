@@ -86,8 +86,7 @@ pub fn event_text(bytes: &[u8]) -> Option<String> {
     None
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_event_value(
+pub unsafe fn astral_wire_event_value(
     bytes: *const u8,
     length: usize,
     value: *mut f64,

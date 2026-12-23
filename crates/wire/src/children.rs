@@ -304,8 +304,7 @@ fn put_children(out: &mut Out, parent: i32, children: &[i32]) {
     out.put_children(parent, children);
 }
 
-#[unsafe(export_name = "wireExpandChildEdits")]
-pub unsafe extern "C" fn wire_expand_child_edits(
+pub unsafe fn wire_expand_child_edits(
     bytes: *const u8,
     length: usize,
     spans: *mut Span,
@@ -413,8 +412,7 @@ pub fn discord_children(parent: i32) -> Vec<i32> {
         .unwrap_or_default()
 }
 
-#[unsafe(export_name = "wireDiscordChildren")]
-pub unsafe extern "C" fn wire_discord_children(parent: i32, children: *mut *const i32) -> u32 {
+pub unsafe fn wire_discord_children(parent: i32, children: *mut *const i32) -> u32 {
     with_lists(|lists| match lists.get(&parent) {
         Some(list) if !children.is_null() => {
             unsafe { *children = list.as_ptr() };
@@ -425,13 +423,11 @@ pub unsafe extern "C" fn wire_discord_children(parent: i32, children: *mut *cons
     .unwrap_or(0)
 }
 
-#[unsafe(export_name = "wireDiscordParent")]
-pub extern "C" fn wire_discord_parent(id: i32) -> i32 {
+pub fn wire_discord_parent(id: i32) -> i32 {
     with_lists(|lists| lists.parents.get(&id).copied().unwrap_or(0)).unwrap_or(0)
 }
 
-#[unsafe(export_name = "wireResetChildLists")]
-pub extern "C" fn wire_reset_child_lists() {
+pub fn wire_reset_child_lists() {
     with_lists(Lists::clear);
     super::sheets::reset();
 }

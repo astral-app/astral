@@ -155,8 +155,7 @@ fn note_removed(out: &mut Out, state: &mut State, data: &[u8], span: &Span) -> b
     any
 }
 
-#[unsafe(export_name = "wireRegions")]
-pub unsafe extern "C" fn wire_regions(
+pub unsafe fn wire_regions(
     bytes: *const u8,
     pointer: *const Span,
     count: usize,
@@ -236,8 +235,7 @@ pub unsafe extern "C" fn wire_regions(
     update.discard();
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_refresh_regions(buffer: *mut AstralWireBuffer) -> c_int {
+pub unsafe fn astral_wire_refresh_regions(buffer: *mut AstralWireBuffer) -> c_int {
     let Some(buffer) = (unsafe { buffer.as_mut() }) else {
         return 0;
     };

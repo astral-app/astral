@@ -20,14 +20,6 @@ pub struct Span {
     pub child_count: u32,
 }
 
-#[repr(C)]
-pub struct CCursor {
-    pub bytes: *const u8,
-    pub length: usize,
-    pub offset: usize,
-    pub failed: c_int,
-}
-
 fn batch<'a>(bytes: *const u8, length: usize) -> &'a [u8] {
     if bytes.is_null() || length == 0 {
         return &[];
@@ -54,25 +46,6 @@ fn c_bytes<'a>(text: *const c_char) -> &'a [u8] {
     }
 
     unsafe { CStr::from_ptr(text) }.to_bytes()
-}
-
-#[unsafe(export_name = "wireSkipValue")]
-pub unsafe extern "C" fn wire_skip_value(pointer: *mut CCursor, tag: u8, depth: c_int) {
-    let Some(state) = (unsafe { pointer.as_mut() }) else {
-        return;
-    };
-
-    if state.failed != 0 {
-        return;
-    }
-
-    let mut cursor = Cursor::new(batch(state.bytes, state.length), state.offset);
-    cursor.skip_value(tag, depth.max(0) as u32);
-    state.offset = cursor.offset();
-
-    if cursor.failed() {
-        state.failed = 1;
-    }
 }
 
 fn scan_span(cursor: &mut Cursor, span: &mut Span) -> bool {
@@ -180,8 +153,7 @@ pub fn unknown_op(bytes: &[u8]) -> Option<u8> {
     None
 }
 
-#[unsafe(export_name = "wireScan")]
-pub unsafe extern "C" fn wire_scan(
+pub unsafe fn wire_scan(
     bytes: *const u8,
     length: usize,
     pointer: *mut Span,
@@ -222,8 +194,7 @@ pub fn child(bytes: &[u8], span: &Span, index: u32) -> i32 {
     }
 }
 
-#[unsafe(export_name = "wireChild")]
-pub unsafe extern "C" fn wire_child(bytes: *const u8, span: *const Span, index: u32) -> i32 {
+pub unsafe fn wire_child(bytes: *const u8, span: *const Span, index: u32) -> i32 {
     let Some(span) = (unsafe { span.as_ref() }) else {
         return 0;
     };
@@ -231,13 +202,7 @@ pub unsafe extern "C" fn wire_child(bytes: *const u8, span: *const Span, index: 
     child(span_bytes(bytes, span), span, index)
 }
 
-#[unsafe(export_name = "wireChildAt")]
-pub unsafe extern "C" fn wire_child_at(bytes: *const u8, span: *const Span, index: u32) -> i32 {
-    unsafe { wire_child(bytes, span, index) }
-}
-
-#[unsafe(export_name = "wireChildList")]
-pub unsafe extern "C" fn wire_child_list(
+pub unsafe fn wire_child_list(
     _bytes: *const u8,
     pointer: *const Span,
     count: usize,
@@ -256,13 +221,7 @@ pub unsafe extern "C" fn wire_child_list(
         .map_or(core::ptr::null(), |span| span as *const Span)
 }
 
-#[unsafe(export_name = "wireParentOf")]
-pub unsafe extern "C" fn wire_parent_of(
-    bytes: *const u8,
-    pointer: *const Span,
-    count: usize,
-    id: i32,
-) -> i32 {
+pub unsafe fn wire_parent_of(bytes: *const u8, pointer: *const Span, count: usize, id: i32) -> i32 {
     if let Some(parent) = index::with_index(pointer, count, |index| index.parent(id)) {
         return parent;
     }
@@ -316,8 +275,7 @@ pub fn edited_children(bytes: &[u8], span: &Span) -> Vec<i32> {
     added
 }
 
-#[unsafe(export_name = "wireCreation")]
-pub unsafe extern "C" fn wire_creation(pointer: *const Span, count: usize, id: i32) -> *const Span {
+pub unsafe fn wire_creation(pointer: *const Span, count: usize, id: i32) -> *const Span {
     if let Some(found) = index::with_index(pointer, count, |index| index.creation(id)) {
         return found.map_or(core::ptr::null(), |position| unsafe {
             pointer.add(position)
@@ -483,8 +441,7 @@ fn matches_string(
     c_int::from(matched)
 }
 
-#[unsafe(export_name = "wireStringPropertyPrefix")]
-pub unsafe extern "C" fn wire_string_property_prefix(
+pub unsafe fn wire_string_property_prefix(
     bytes: *const u8,
     span: *const Span,
     wanted: u16,
@@ -493,8 +450,7 @@ pub unsafe extern "C" fn wire_string_property_prefix(
     matches_string(bytes, span, wanted, prefix, true)
 }
 
-#[unsafe(export_name = "wireStringProperty")]
-pub unsafe extern "C" fn wire_string_property(
+pub unsafe fn wire_string_property(
     bytes: *const u8,
     span: *const Span,
     wanted: u16,
@@ -510,12 +466,7 @@ pub fn type_is(bytes: &[u8], span: &Span, expected: &[u8]) -> bool {
     cursor.take(length).is_some_and(|name| name == expected)
 }
 
-#[unsafe(export_name = "wireTypeIs")]
-pub unsafe extern "C" fn wire_type_is(
-    bytes: *const u8,
-    span: *const Span,
-    expected: *const c_char,
-) -> c_int {
+pub unsafe fn wire_type_is(bytes: *const u8, span: *const Span, expected: *const c_char) -> c_int {
     let Some(span) = (unsafe { span.as_ref() }) else {
         return 0;
     };
@@ -523,8 +474,7 @@ pub unsafe extern "C" fn wire_type_is(
     c_int::from(type_is(span_bytes(bytes, span), span, c_bytes(expected)))
 }
 
-#[unsafe(export_name = "wireColorProperty")]
-pub unsafe extern "C" fn wire_color_property(
+pub unsafe fn wire_color_property(
     bytes: *const u8,
     span: *const Span,
     wanted: u16,
@@ -561,8 +511,7 @@ pub unsafe extern "C" fn wire_color_property(
     0
 }
 
-#[unsafe(export_name = "wireFirstOfType")]
-pub unsafe extern "C" fn wire_first_of_type(
+pub unsafe fn wire_first_of_type(
     bytes: *const u8,
     pointer: *const Span,
     count: usize,

@@ -214,7 +214,7 @@ fn answer(request: &Request) -> Reply {
     match *request {
         Request::ShowAlert { title, message } => show_alert(title, message),
         Request::ShowTooltip { text } => {
-            crate::phoenix::tooltips::AstralShowTooltip(&ns(text));
+            crate::phoenix::tooltips::astral_show_tooltip(&ns(text));
             Reply::Done
         }
         Request::TriggerHaptic { strength } => haptic(strength),
@@ -245,14 +245,14 @@ fn answer(request: &Request) -> Reply {
             callback_url,
         } => web_auth(request, url, callback_url),
         Request::CancelWebAuth { request } => {
-            crate::host::browser_auth::AstralCancelPluginWebAuth(request);
+            crate::host::browser_auth::astral_cancel_plugin_web_auth(request);
             Reply::Done
         }
         Request::Confirm { request, spec } => confirm(request, spec),
         Request::OpenSheet { sheet, spec } => open_sheet(sheet, spec),
         Request::UpdateSheet { sheet, spec } => update_sheet(sheet, spec),
         Request::CloseSheet { sheet } => {
-            crate::interface::plugin_sheet::AstralCloseSheet(sheet);
+            crate::interface::plugin_sheet::astral_close_sheet(sheet);
             Reply::Done
         }
         Request::PickFile {
@@ -260,11 +260,11 @@ fn answer(request: &Request) -> Reply {
             extensions,
         } => pick_file(request, extensions),
         Request::CancelFilePick { request } => {
-            crate::interface::file_picker::AstralCancelPluginFile(request);
+            crate::interface::file_picker::astral_cancel_plugin_file(request);
             Reply::Done
         }
         Request::FetchPickedMedia { limit } => {
-            crate::interface::picked_media::AstralFetchPickedMedia(
+            crate::interface::picked_media::astral_fetch_picked_media(
                 usize::try_from(limit).unwrap_or(usize::MAX),
             );
             Reply::Done
@@ -303,16 +303,16 @@ fn answer(request: &Request) -> Reply {
         Request::TypeText { text } => type_text(text),
         Request::DismissKeyboard => dismiss_keyboard(),
         Request::DispatchGateway { message } => {
-            Reply::Flag(network::AstralDispatchLocalGatewayEvent(&ns(message)).as_bool())
+            Reply::Flag(network::astral_dispatch_local_gateway_event(&ns(message)).as_bool())
         }
         Request::DispatchGatewayMany { messages } => Reply::Flag(
             messages
                 .lines()
-                .map(|message| network::AstralDispatchLocalGatewayEvent(&ns(message)).as_bool())
+                .map(|message| network::astral_dispatch_local_gateway_event(&ns(message)).as_bool())
                 .fold(true, |all, sent| all && sent),
         ),
         Request::SendGateway { message } => {
-            Reply::Flag(network::AstralSendGatewayFrame(&ns(message)).as_bool())
+            Reply::Flag(network::astral_send_gateway_frame(&ns(message)).as_bool())
         }
         Request::RefreshEmoji => refresh_emoji(),
         Request::AppIcons => app_icon_state(),
@@ -321,7 +321,7 @@ fn answer(request: &Request) -> Reply {
         Request::ExportBackup => export_backup(),
         Request::ImportBackup => import_backup(),
         Request::RestartGatewaySession => {
-            network::AstralRestartGatewaySession();
+            network::astral_restart_gateway_session();
             Reply::Done
         }
         Request::EditText {
@@ -338,7 +338,7 @@ fn answer(request: &Request) -> Reply {
             path,
             body,
         } => {
-            network::AstralSendDiscordRequest(request, &ns(method), &ns(path), &ns(body));
+            network::astral_send_discord_request(request, &ns(method), &ns(path), &ns(body));
             Reply::Done
         }
         Request::KeepAlive { on } => {
@@ -348,12 +348,12 @@ fn answer(request: &Request) -> Reply {
             Reply::Flag(true)
         }
         Request::OfferPick { name, data } => Reply::Flag(
-            crate::interface::pick_offer::AstralOfferPick(&NSData::with_bytes(data), &ns(name))
+            crate::interface::pick_offer::astral_offer_pick(&NSData::with_bytes(data), &ns(name))
                 .as_bool(),
         ),
         Request::DismissSheets => dismiss_sheets(),
         Request::SetAudioRate { rate_permille } => Reply::Flag(
-            crate::interface::audio_rate::AstralSetAudioRate(
+            crate::interface::audio_rate::astral_set_audio_rate(
                 (rate_permille as f64 / PERMILLE) as f32,
             )
             .as_bool(),
@@ -374,11 +374,11 @@ fn answer(request: &Request) -> Reply {
             Reply::Flag(true)
         }
         Request::FpsOverlay { on } => {
-            crate::interface::fps_overlay::AstralShowFpsOverlay(Bool::new(on));
+            crate::interface::fps_overlay::astral_show_fps_overlay(Bool::new(on));
             Reply::Flag(true)
         }
         Request::SetCutout { visible } => {
-            crate::phoenix::dynamic_cutout::AstralSetDynamicCutoutEnabled(Bool::new(visible));
+            crate::phoenix::dynamic_cutout::astral_set_dynamic_cutout_enabled(Bool::new(visible));
             Reply::Flag(true)
         }
         Request::PickDate { request, spec } => pick_date(request, spec),
@@ -390,7 +390,7 @@ fn answer(request: &Request) -> Reply {
             weight,
         } => measure_text(text, size_permille, weight),
         Request::PictureInPicture { width, height } => Reply::Flag(
-            crate::interface::picture_in_picture::AstralStartPictureInPicture(
+            crate::interface::picture_in_picture::astral_start_picture_in_picture(
                 width as CGFloat,
                 height as CGFloat,
             )
@@ -438,7 +438,7 @@ fn answer(request: &Request) -> Reply {
             spec,
         } => ai::generate(request, prompt, instructions, maximum_tokens, spec),
         Request::InjectGateway { message } => {
-            Reply::Flag(network::AstralInjectGatewayMessage(&ns(message)).as_bool())
+            Reply::Flag(network::astral_inject_gateway_message(&ns(message)).as_bool())
         }
         Request::FileSavedMedia { album, since_ms } => file_saved_media(album, since_ms),
         Request::TextEmbeddings { texts } => embeddings::text_embeddings(texts),
@@ -450,7 +450,7 @@ struct IosBridge;
 
 impl Bridge for IosBridge {
     fn deliver(&self, bytes: &[u8]) {
-        crate::phoenix::settings::AstralPhoenixDeliver(bytes.as_ptr(), bytes.len());
+        crate::phoenix::settings::astral_phoenix_deliver(bytes.as_ptr(), bytes.len());
     }
 
     fn request(&self, request: Request) -> Reply {
@@ -472,8 +472,8 @@ pub fn attach() {
     });
     app_icons::prime_icon_state();
     app::state::share_wire_lock(
-        crate::phoenix::settings::AstralPhoenixLockWire,
-        crate::phoenix::settings::AstralPhoenixUnlockWire,
+        crate::phoenix::settings::astral_phoenix_lock_wire,
+        crate::phoenix::settings::astral_phoenix_unlock_wire,
     );
     app::set_bridge(Arc::new(IosBridge));
 }

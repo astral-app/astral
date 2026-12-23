@@ -235,8 +235,7 @@ fn strings(values: &NSArray<NSString>) -> Vec<String> {
     values.iter().map(|value| value.to_string()).collect()
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralPickFile(
+pub fn astral_pick_file(
     extensions: &NSArray<NSString>,
     completion: &DynBlock<dyn Fn(*mut AnyObject, *mut NSString)>,
 ) {
@@ -279,8 +278,7 @@ fn plugin_failure(completion: &PluginCompletion, request: u64, error: &str) {
     ));
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralPickPluginFile(
+pub fn astral_pick_plugin_file(
     request: u64,
     extensions: &NSArray<NSString>,
     completion: &DynBlock<dyn Fn(u64, *mut NSString, *mut NSString, *mut NSString)>,
@@ -319,8 +317,7 @@ pub extern "C" fn AstralPickPluginFile(
     Bool::YES
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralCancelPluginFile(request: u64) {
+pub fn astral_cancel_plugin_file(request: u64) {
     DispatchQueue::main().exec_async(move || {
         let Some(picker) = PICKER
             .with_borrow(Clone::clone)
@@ -346,11 +343,6 @@ pub extern "C" fn AstralCancelPluginFile(request: u64) {
             };
         }
     });
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralShowAlert(title: &NSString, message: &NSString) {
-    AstralShowAlertWithPresentation(title, message, None);
 }
 
 pub fn show_alert(title: &str, message: &str, completion: Option<RcBlock<dyn Fn(Bool)>>) {
@@ -382,18 +374,6 @@ pub fn show_alert(title: &str, message: &str, completion: Option<RcBlock<dyn Fn(
     let _: () = unsafe {
         msg_send![&*top, presentViewController: &*alert, animated: true, completion: &*presented]
     };
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralShowAlertWithPresentation(
-    title: &NSString,
-    message: &NSString,
-    completion: Option<&DynBlock<dyn Fn(Bool)>>,
-) {
-    let title = title.to_string();
-    let message = message.to_string();
-    let completion = Sendable(completion.map(DynBlock::copy));
-    DispatchQueue::main().exec_async(move || show_alert(&title, &message, completion.into_inner()));
 }
 
 const VERBATIM_FONT_SIZE: f64 = 13.0;
@@ -581,8 +561,7 @@ fn verbatim_input(text_view: &AnyObject) {
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralEditText(
+pub fn astral_edit_text(
     title: &NSString,
     value: &NSString,
     maximum_length: usize,

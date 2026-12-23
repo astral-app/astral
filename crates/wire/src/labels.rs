@@ -15,13 +15,8 @@ use super::format::{Span, child, property_cursor, type_is};
 use super::out::{AstralWireBuffer, Out};
 use super::properties;
 
-pub type Relabeler = unsafe extern "C" fn(
-    *const AstralLabelContext,
-    *const c_char,
-    usize,
-    *mut c_char,
-    usize,
-) -> c_int;
+pub type Relabeler =
+    unsafe fn(*const AstralLabelContext, *const c_char, usize, *mut c_char, usize) -> c_int;
 
 const MAX_EDITS: usize = 512;
 const MAX_NODES: usize = 2048;
@@ -109,8 +104,7 @@ fn relabeled(
     )
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_refresh_labels(buffer: *mut AstralWireBuffer) -> c_int {
+pub unsafe fn astral_wire_refresh_labels(buffer: *mut AstralWireBuffer) -> c_int {
     let Some(buffer) = (unsafe { buffer.as_mut() }) else {
         return 0;
     };
@@ -167,8 +161,7 @@ pub unsafe extern "C" fn astral_wire_refresh_labels(buffer: *mut AstralWireBuffe
     c_int::from(out.finish(buffer))
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_set_relabeler(relabeler: Option<Relabeler>) {
+pub fn astral_wire_set_relabeler(relabeler: Option<Relabeler>) {
     RELABELER.set(relabeler);
 }
 
@@ -694,8 +687,7 @@ unsafe extern "C" {
     fn malloc(size: usize) -> *mut core::ffi::c_void;
 }
 
-#[unsafe(export_name = "wireRelabel")]
-pub unsafe extern "C" fn wire_relabel(
+pub unsafe fn wire_relabel(
     bytes: *const u8,
     length: usize,
     spans: *mut Span,
@@ -734,7 +726,7 @@ mod tests {
 
     static TEST_LOCK: Mutex<()> = Mutex::new(());
 
-    unsafe extern "C" fn prefix_author(
+    unsafe fn prefix_author(
         _: *const AstralLabelContext,
         original: *const c_char,
         length: usize,

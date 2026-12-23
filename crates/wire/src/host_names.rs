@@ -73,8 +73,7 @@ pub fn matching(filter: &str) -> Vec<(String, u16)> {
     found
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_host_names_resolve_image(view: *const AstralImageView) -> usize {
+pub unsafe fn astral_host_names_resolve_image(view: *const AstralImageView) -> usize {
     let Some(view) = (unsafe { view.as_ref() }) else {
         return 0;
     };

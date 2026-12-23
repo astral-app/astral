@@ -100,7 +100,7 @@ fn json_reply(value: &Value) -> AstralRustString {
     AstralRustString::new(value.to_string().into_bytes())
 }
 
-unsafe extern "C" fn platform_call(
+unsafe fn platform_call(
     method: *const c_char,
     method_length: usize,
     arguments: *const c_char,
@@ -222,7 +222,7 @@ pub fn on_page(
         .insert(method.to_owned(), Arc::new(Box::new(handler)));
 }
 
-unsafe extern "C" fn pages_call(
+unsafe fn pages_call(
     method: *const c_char,
     method_length: usize,
     arguments: *const c_char,

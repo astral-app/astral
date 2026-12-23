@@ -45,7 +45,7 @@ fn copy_tree(from: &Path, to: &Path) {
     }
 }
 
-unsafe extern "C" fn no_network(
+unsafe fn no_network(
     _: *mut c_void,
     _: *const c_char,
     _: usize,
@@ -54,12 +54,7 @@ unsafe extern "C" fn no_network(
     0
 }
 
-unsafe extern "C" fn installed(
-    context: *mut c_void,
-    kind: c_int,
-    identifier: *const c_char,
-    length: usize,
-) {
+unsafe fn installed(context: *mut c_void, kind: c_int, identifier: *const c_char, length: usize) {
     let sender = unsafe { &*(context as *const Sender<(c_int, String)>) };
     let identifier = String::from_utf8_lossy(unsafe {
         core::slice::from_raw_parts(identifier.cast::<u8>(), length)
@@ -68,9 +63,9 @@ unsafe extern "C" fn installed(
     let _ = sender.send((kind, identifier));
 }
 
-unsafe extern "C" fn changed(_: *mut c_void) {}
+unsafe fn changed(_: *mut c_void) {}
 
-unsafe extern "C" fn print_log(
+unsafe fn print_log(
     _: *mut c_void,
     _: c_int,
     _: *const c_char,

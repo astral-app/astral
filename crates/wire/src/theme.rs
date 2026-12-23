@@ -74,8 +74,7 @@ fn slice<'a, T>(pointer: *const T, count: usize) -> &'a [T] {
     }
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_set_palette(from: *const u32, to: *const u32, count: usize) {
+pub unsafe fn astral_wire_set_palette(from: *const u32, to: *const u32, count: usize) {
     let (from, to) = (slice(from, count), slice(to, count));
     let mut palette: Vec<(u32, u32)> = from
         .iter()
@@ -88,14 +87,12 @@ pub unsafe extern "C" fn astral_wire_set_palette(from: *const u32, to: *const u3
     theme(|theme| theme.palette = palette);
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_set_background_gradient(colors: *const u32, count: usize) {
+pub unsafe fn astral_wire_set_background_gradient(colors: *const u32, count: usize) {
     let stops = slice(colors, count.min(MAX_BACKGROUND_STOPS)).to_vec();
     theme(|theme| theme.background_stops = stops);
 }
 
-#[unsafe(export_name = "wireBackgroundStops")]
-pub unsafe extern "C" fn wire_background_stops(colors: *mut u32, capacity: usize) -> usize {
+pub unsafe fn wire_background_stops(colors: *mut u32, capacity: usize) -> usize {
     theme(|theme| {
         let count = theme.background_stops.len().min(capacity);
 
@@ -110,16 +107,14 @@ pub unsafe extern "C" fn wire_background_stops(colors: *mut u32, capacity: usize
     .unwrap_or(0)
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_set_scales(radius: f64, font: f64) {
+pub fn astral_wire_set_scales(radius: f64, font: f64) {
     theme(|theme| {
         theme.radius_scale = if radius > 0.0 { radius } else { 1.0 };
         theme.font_scale = if font > 0.0 { font } else { 1.0 };
     });
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_set_tint(color: u32, saturation: f64, neutral: f64) {
+pub fn astral_wire_set_tint(color: u32, saturation: f64, neutral: f64) {
     theme(|theme| {
         theme.tint = color;
 
@@ -139,8 +134,7 @@ pub extern "C" fn astral_wire_set_tint(color: u32, saturation: f64, neutral: f64
     });
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_set_surface_tint(surface: c_int, color: u32, saturation: f64) {
+pub fn astral_wire_set_surface_tint(surface: c_int, color: u32, saturation: f64) {
     if !(0..SURFACES as c_int).contains(&surface) {
         return;
     }
@@ -242,8 +236,7 @@ fn surface_of(theme: &Theme, color: u32) -> c_int {
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_surface_of(color: u32) -> c_int {
+pub fn astral_wire_surface_of(color: u32) -> c_int {
     theme(|theme| surface_of(theme, color)).unwrap_or(SURFACE_TEXT)
 }
 
@@ -578,12 +571,7 @@ pub fn patch_colors(bytes: &mut [u8], spans: &[Span]) -> bool {
     patched
 }
 
-#[unsafe(export_name = "wirePatchColors")]
-pub unsafe extern "C" fn wire_patch_colors(
-    bytes: *mut u8,
-    pointer: *const Span,
-    count: usize,
-) -> c_int {
+pub unsafe fn wire_patch_colors(bytes: *mut u8, pointer: *const Span, count: usize) -> c_int {
     let spans = spans_of(pointer, count);
 
     let Some(end) = spans.iter().map(|span| span.end).max() else {
@@ -660,8 +648,7 @@ fn removed_properties(properties: &AstralWireProperties) -> [u16; 16] {
     ]
 }
 
-#[unsafe(export_name = "wireTrackColors")]
-pub unsafe extern "C" fn wire_track_colors(bytes: *const u8, pointer: *const Span, count: usize) {
+pub unsafe fn wire_track_colors(bytes: *const u8, pointer: *const Span, count: usize) {
     let spans = spans_of(pointer, count);
     let properties = properties::current();
     with_tracked(|tracked| {
@@ -791,8 +778,7 @@ fn put_tracked(
     }
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_recolor(buffer: *mut AstralWireBuffer) -> c_int {
+pub unsafe fn astral_wire_recolor(buffer: *mut AstralWireBuffer) -> c_int {
     let Some(buffer) = (unsafe { buffer.as_mut() }) else {
         return 0;
     };
@@ -828,19 +814,16 @@ pub unsafe extern "C" fn astral_wire_recolor(buffer: *mut AstralWireBuffer) -> c
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_colors_dropped() -> u32 {
+pub fn astral_wire_colors_dropped() -> u32 {
     DROPPED.load(Ordering::Relaxed)
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_forget_colors() {
+pub fn astral_wire_forget_colors() {
     with_tracked(HashMap::clear);
     DROPPED.store(0, Ordering::Relaxed);
 }
 
-#[unsafe(export_name = "wireThemeActive")]
-pub extern "C" fn wire_theme_active() -> c_int {
+pub fn wire_theme_active() -> c_int {
     theme(|theme| {
         c_int::from(
             !theme.palette.is_empty()

@@ -50,17 +50,3 @@ pub fn mask(text: &str) -> Cow<'_, str> {
 
     Cow::Owned(masked)
 }
-
-pub fn mask_bytes(text: &[u8]) -> Cow<'_, [u8]> {
-    if SECRETS.load().is_empty() {
-        return Cow::Borrowed(text);
-    }
-
-    match core::str::from_utf8(text) {
-        Ok(text) => match mask(text) {
-            Cow::Borrowed(text) => Cow::Borrowed(text.as_bytes()),
-            Cow::Owned(masked) => Cow::Owned(masked.into_bytes()),
-        },
-        Err(_) => Cow::Borrowed(text),
-    }
-}

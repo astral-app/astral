@@ -848,8 +848,7 @@ fn rewrite(state: &mut State, batch: &Batch, writer: &mut Writer) {
     }
 }
 
-#[unsafe(export_name = "wireProfileTabs")]
-pub unsafe extern "C" fn wire_profile_tabs(
+pub unsafe fn wire_profile_tabs(
     bytes: *const u8,
     pointer: *const Span,
     count: usize,
@@ -935,8 +934,7 @@ pub fn dirty() -> bool {
     with_state(|state| state.dirty)
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_profile_tab_active() -> c_int {
+pub fn astral_wire_profile_tab_active() -> c_int {
     with_state(|state| {
         c_int::from(
             state
@@ -947,8 +945,7 @@ pub extern "C" fn astral_wire_profile_tab_active() -> c_int {
     })
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_note_pressed_label(text: *const u8, length: usize) -> c_int {
+pub unsafe fn astral_wire_note_pressed_label(text: *const u8, length: usize) -> c_int {
     if text.is_null() {
         return 0;
     }
@@ -958,8 +955,7 @@ pub unsafe extern "C" fn astral_wire_note_pressed_label(text: *const u8, length:
     }))
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_refresh_profile_tabs(buffer: *mut AstralWireBuffer) -> c_int {
+pub unsafe fn astral_wire_refresh_profile_tabs(buffer: *mut AstralWireBuffer) -> c_int {
     let Some(buffer) = (unsafe { buffer.as_mut() }) else {
         return 0;
     };

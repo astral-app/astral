@@ -1,7 +1,6 @@
 use std::alloc::{Layout, alloc, dealloc};
 
-#[unsafe(no_mangle)]
-pub extern "C" fn pluto_alloc(length: usize) -> *mut u8 {
+pub fn pluto_alloc(length: usize) -> *mut u8 {
     if length == 0 {
         return std::ptr::NonNull::dangling().as_ptr();
     }
@@ -13,8 +12,7 @@ pub extern "C" fn pluto_alloc(length: usize) -> *mut u8 {
 
 /// # Safety
 /// `pointer` must come from `pluto_alloc` with the same `length`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn pluto_free(pointer: *mut u8, length: usize) {
+pub unsafe fn pluto_free(pointer: *mut u8, length: usize) {
     if length == 0 || pointer.is_null() {
         return;
     }
@@ -25,8 +23,7 @@ pub unsafe extern "C" fn pluto_free(pointer: *mut u8, length: usize) {
 
 /// # Safety
 /// `source` must point to `length` readable bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn pluto_run(source: *const u8, length: usize) -> u64 {
+pub unsafe fn pluto_run(source: *const u8, length: usize) -> u64 {
     let source = unsafe { std::slice::from_raw_parts(source, length) };
     let output = crate::run_to_string(source, "=pluto").into_bytes();
     let size = output.len();

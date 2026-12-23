@@ -7,12 +7,11 @@ const CALL_HEADER: usize = 16;
 const CALL_KIND: u8 = 1;
 const SOUND_METHODS: [&str; 2] = ["Voice.playSound", "Voice.playBundledSound"];
 
-pub type SoundFilter = unsafe extern "C" fn(*const u8, usize) -> c_int;
+pub type SoundFilter = unsafe fn(*const u8, usize) -> c_int;
 
 static FILTER: crate::abi::Callback = crate::abi::Callback::new();
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_discord_sounds_set_filter(filter: Option<SoundFilter>) {
+pub fn astral_discord_sounds_set_filter(filter: Option<SoundFilter>) {
     FILTER.set(filter);
 }
 

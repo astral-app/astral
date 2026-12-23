@@ -16,8 +16,8 @@ use serde_json::{Map, Value};
 use crate::runtime::shared::Shared;
 
 pub use delivery::{
-    AstralPhoenixDeliver, AstralPhoenixLockWire, AstralPhoenixRefreshDecorations,
-    AstralPhoenixUnlockWire,
+    astral_phoenix_deliver, astral_phoenix_lock_wire, astral_phoenix_refresh_decorations,
+    astral_phoenix_unlock_wire,
 };
 
 use identifier_hooks::{hook_should_receive, hook_view, set_identifier};
@@ -208,7 +208,7 @@ fn hooks_path() -> std::path::PathBuf {
 }
 
 fn phoenix_uuid() -> String {
-    let header = crate::phoenix::image::AstralPhoenixImage();
+    let header = crate::phoenix::image::astral_phoenix_image();
 
     if header.is_null() {
         return String::new();

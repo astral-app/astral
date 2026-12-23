@@ -2,7 +2,7 @@ use core::ffi::{c_char, c_int, c_void};
 
 use serde_json::Value;
 
-use astral_base::bridge::{AstralRustString, bytes, optional};
+use astral_base::bridge::AstralRustString;
 
 const STAFF_FLAG: i64 = 1;
 const DISCORD_DOMAINS: [&str; 3] = ["discord.com", "discordapp.com", "discordapp.net"];
@@ -171,7 +171,7 @@ pub fn with_staff_ready(message: &[u8]) -> Option<Vec<u8>> {
     mark_staff(user).then(|| payload.to_string().into_bytes())
 }
 
-pub type Transform = unsafe extern "C" fn(
+pub type Transform = unsafe fn(
     *mut c_void,
     *const c_char,
     usize,
@@ -181,10 +181,6 @@ pub type Transform = unsafe extern "C" fn(
     usize,
     *mut AstralRustString,
 ) -> c_int;
-
-fn text<'a>(data: *const c_char, length: usize) -> &'a str {
-    std::str::from_utf8(bytes(data, length)).unwrap_or("")
-}
 
 pub fn transform_message_body(
     host: &str,
@@ -215,146 +211,4 @@ pub fn transform_message_body(
     request["content"] = Value::String(produced);
 
     Some(request.to_string().into_bytes())
-}
-
-fn transform_body(
-    host: &str,
-    path: &str,
-    method: &str,
-    body: &[u8],
-    transform: Transform,
-    context: *mut c_void,
-) -> Option<Vec<u8>> {
-    transform_message_body(host, path, method, body, |channel, operation, content| {
-        let mut replacement = AstralRustString {
-            bytes: core::ptr::null_mut(),
-            length: 0,
-        };
-
-        let changed = unsafe {
-            transform(
-                context,
-                channel.as_ptr().cast(),
-                channel.len(),
-                operation.as_ptr().cast(),
-                operation.len(),
-                content.as_ptr().cast(),
-                content.len(),
-                &mut replacement,
-            )
-        };
-
-        let produced = bytes(replacement.bytes.cast(), replacement.length).to_vec();
-        unsafe { astral_base::bridge::astral_rust_string_free(replacement) };
-
-        if changed == 0 {
-            return None;
-        }
-
-        String::from_utf8(produced).ok()
-    })
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_is_discord_host(host: *const c_char, length: usize) -> c_int {
-    c_int::from(is_discord_host(text(host, length)))
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_is_telemetry_request(
-    host: *const c_char,
-    host_length: usize,
-    path: *const c_char,
-    path_length: usize,
-) -> c_int {
-    c_int::from(is_telemetry_request(
-        text(host, host_length),
-        text(path, path_length),
-    ))
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_is_current_user_request(
-    host: *const c_char,
-    host_length: usize,
-    path: *const c_char,
-    path_length: usize,
-) -> c_int {
-    c_int::from(is_current_user_request(
-        text(host, host_length),
-        text(path, path_length),
-    ))
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_outgoing_message_target(
-    host: *const c_char,
-    host_length: usize,
-    path: *const c_char,
-    path_length: usize,
-    method: *const c_char,
-    method_length: usize,
-    channel: *mut AstralRustString,
-    operation: *mut AstralRustString,
-) -> c_int {
-    let Some((found, kind)) = outgoing_message_target(
-        text(host, host_length),
-        text(path, path_length),
-        text(method, method_length),
-    ) else {
-        return 0;
-    };
-
-    if let Some(channel) = unsafe { channel.as_mut() } {
-        *channel = AstralRustString::new(found.into_bytes());
-    }
-
-    if let Some(operation) = unsafe { operation.as_mut() } {
-        *operation = AstralRustString::new(kind.as_bytes().to_vec());
-    }
-
-    1
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_transform_outgoing_message_body(
-    host: *const c_char,
-    host_length: usize,
-    path: *const c_char,
-    path_length: usize,
-    method: *const c_char,
-    method_length: usize,
-    body: *const c_char,
-    body_length: usize,
-    transform: Option<Transform>,
-    context: *mut c_void,
-) -> AstralRustString {
-    let Some(transform) = transform else {
-        return optional(None);
-    };
-
-    optional(transform_body(
-        text(host, host_length),
-        text(path, path_length),
-        text(method, method_length),
-        bytes(body, body_length),
-        transform,
-        context,
-    ))
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_with_staff_user(
-    body: *const c_char,
-    length: usize,
-) -> AstralRustString {
-    optional(with_staff_user(bytes(body, length)))
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_with_staff_ready(
-    message: *const c_char,
-    length: usize,
-) -> AstralRustString {
-    optional(with_staff_ready(bytes(message, length)))
 }

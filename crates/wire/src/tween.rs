@@ -293,8 +293,7 @@ fn put_frame(out: &mut Out, tween: &Tween, amount: f64) {
     );
 }
 
-#[unsafe(export_name = "wireTweenIn")]
-pub extern "C" fn wire_tween_in(node: i32, width: f64, inset: f64) {
+pub fn wire_tween_in(node: i32, width: f64, inset: f64) {
     start(Tween {
         node,
         width,
@@ -310,8 +309,7 @@ pub extern "C" fn wire_tween_in(node: i32, width: f64, inset: f64) {
     });
 }
 
-#[unsafe(export_name = "wireTweenFade")]
-pub extern "C" fn wire_tween_fade(node: i32) -> bool {
+pub fn wire_tween_fade(node: i32) -> bool {
     forget(node);
     start(Tween {
         node,
@@ -444,18 +442,15 @@ pub fn forget_pulse(node: i32) {
     }
 }
 
-#[unsafe(export_name = "wireTweenForget")]
-pub extern "C" fn wire_tween_forget(node: i32) {
+pub fn wire_tween_forget(node: i32) {
     forget(node);
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_tweens_active() -> c_int {
+pub fn astral_wire_tweens_active() -> c_int {
     TWEENS.lock().map_or(0, |tweens| tweens.len() as c_int)
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_tween_frame(buffer: *mut AstralWireBuffer, now: f64) -> c_int {
+pub unsafe fn astral_wire_tween_frame(buffer: *mut AstralWireBuffer, now: f64) -> c_int {
     let Some(buffer) = (unsafe { buffer.as_mut() }) else {
         return 0;
     };

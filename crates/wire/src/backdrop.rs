@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use super::cursor::Cursor;
-use super::format::{Span, batch_of, property_cursor, spans_of, type_is};
+use super::format::{Span, batch_of, property_cursor, spans_of};
 use super::out::{AstralWireBuffer, Out};
 use super::patch::read_identifier;
 use super::properties;
@@ -15,6 +15,8 @@ const STOPS: usize = 8;
 const DEFAULT_ANGLE: f64 = 180.0;
 
 struct Backdrop {
+    root: i32,
+    root_children: Vec<i32>,
     gradient_node: i32,
     angle: f64,
     stops: Vec<u32>,
@@ -33,6 +35,8 @@ struct Body {
 }
 
 static BACKDROP: Mutex<Backdrop> = Mutex::new(Backdrop {
+    root: 0,
+    root_children: Vec::new(),
     gradient_node: 0,
     angle: DEFAULT_ANGLE,
     stops: Vec::new(),
@@ -259,45 +263,83 @@ fn has_property(bytes: &[u8], span: &Span, wanted: u16) -> bool {
     false
 }
 
-fn observe_app_gradient(backdrop: &mut Backdrop, bytes: *const u8, spans: &[Span]) {
-    let gradient = properties::current().background_gradient;
+impl Backdrop {
+    fn adopt_root_children(&mut self, children: Vec<i32>) {
+        self.root_children = children;
 
-    for span in spans {
-        if span.op != Op::Create && span.op != Op::Update {
-            continue;
+        if !self.root_children.contains(&self.gradient_node) {
+            self.forget_gradient();
         }
+    }
 
-        if span.op == Op::Create && backdrop.gradient_node != 0 && span.id != backdrop.gradient_node
-        {
-            continue;
-        }
+    fn forget_gradient(&mut self) {
+        self.gradient_node = 0;
+        self.stops.clear();
+    }
 
-        if span.op == Op::Update && span.id != backdrop.gradient_node {
-            continue;
-        }
-
-        let data = batch_of(bytes, span);
-
-        if span.op == Op::Create && !type_is(data, span, b"stack") {
-            continue;
-        }
-
+    fn read_root_child(&mut self, data: &[u8], span: &Span, gradient: u16) {
         match read_gradient(data, span) {
             Some((angle, stops)) => {
-                backdrop.gradient_node = span.id;
-                backdrop.angle = angle;
-                backdrop.stops = stops;
+                self.gradient_node = span.id;
+                self.angle = angle;
+                self.stops = stops;
             }
-            None if span.op == Op::Update && has_property(data, span, gradient) => {
-                backdrop.stops.clear()
+            None if span.id == self.gradient_node && has_property(data, span, gradient) => {
+                self.stops.clear();
             }
             None => {}
         }
     }
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_app_gradient(
+/// Discord paints the app theme on a stack directly under the root. Profiles, bubbles and
+/// buttons have gradients of their own deeper in the tree, so only the root's children count.
+fn observe_app_gradient(backdrop: &mut Backdrop, bytes: *const u8, spans: &[Span]) {
+    let gradient = properties::current().background_gradient;
+
+    if let Some(root) = spans.iter().rev().find(|span| span.op == Op::SetRoot)
+        && root.id != backdrop.root
+    {
+        backdrop.root = root.id;
+        backdrop.adopt_root_children(Vec::new());
+    }
+
+    for span in spans {
+        let data = batch_of(bytes, span);
+
+        match Op::parse(span.op) {
+            Some(Op::SetChildren) if span.id == backdrop.root => {
+                let children = (0..span.child_count)
+                    .map(|index| super::format::child(data, span, index))
+                    .collect();
+                backdrop.adopt_root_children(children);
+            }
+            Some(Op::EditChildren) if span.id == backdrop.root => {
+                backdrop
+                    .root_children
+                    .extend(super::format::edited_children(data, span));
+            }
+            Some(Op::Remove)
+                if (0..span.child_count).any(|index| {
+                    super::format::child(data, span, index) == backdrop.gradient_node
+                }) =>
+            {
+                backdrop.forget_gradient();
+            }
+            _ => {}
+        }
+    }
+
+    for span in spans {
+        if (span.op == Op::Create || span.op == Op::Update)
+            && backdrop.root_children.contains(&span.id)
+        {
+            backdrop.read_root_child(batch_of(bytes, span), span, gradient);
+        }
+    }
+}
+
+pub unsafe fn astral_wire_app_gradient(
     colors: *mut u32,
     capacity: usize,
     angle: *mut f64,
@@ -330,8 +372,7 @@ pub unsafe extern "C" fn astral_wire_app_gradient(
     count
 }
 
-#[unsafe(export_name = "wireObserveAppGradient")]
-pub unsafe extern "C" fn wire_observe_app_gradient(
+pub unsafe fn wire_observe_app_gradient(
     bytes: *const u8,
     pointer: *const Span,
     count: usize,
@@ -382,8 +423,7 @@ pub fn set_background(source: &[u8], opacity: f64, animated: bool) {
     }
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_refresh_backdrop(buffer: *mut AstralWireBuffer) -> c_int {
+pub unsafe fn astral_wire_refresh_backdrop(buffer: *mut AstralWireBuffer) -> c_int {
     let Some(buffer) = (unsafe { buffer.as_mut() }) else {
         return 0;
     };

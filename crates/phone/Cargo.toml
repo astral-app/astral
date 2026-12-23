@@ -19,6 +19,9 @@ default-features = false
 [dependencies.astral-guest]
 path = "../guest"
 
+[dependencies.astral-lint]
+path = "../lint"
+
 [dependencies.astral-mirror]
 path = "../mirror"
 

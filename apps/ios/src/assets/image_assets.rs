@@ -7,7 +7,7 @@ use objc2::{MainThreadMarker, Message, class, msg_send, sel};
 use objc2_core_foundation::CGFloat;
 use objc2_foundation::{NSArray, NSBundle, NSCache, NSData, NSString};
 
-use crate::assets::icon_packs::AstralIconPackImage;
+use crate::assets::icon_packs::astral_icon_pack_image;
 use crate::runtime::core_graphics::CGImage;
 use crate::runtime::shared::Shared;
 use crate::runtime::swizzle::{Kind, replace};
@@ -120,7 +120,7 @@ fn rendered_asset(name: &str) -> Option<Retained<AnyObject>> {
 }
 
 fn icon_pack_image(name: &NSString) -> Option<Retained<AnyObject>> {
-    unsafe { Retained::retain(AstralIconPackImage(name).cast::<AnyObject>()) }
+    unsafe { Retained::retain(astral_icon_pack_image(name).cast::<AnyObject>()) }
 }
 
 fn images() -> Option<&'static NSCache<NSString, AnyObject>> {
@@ -205,23 +205,6 @@ pub fn discord_icon(uri: &str) -> Option<Retained<AnyObject>> {
         .or_else(|| shared_image(name))
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralDiscordIcon(uri: &NSString) -> *mut AnyObject {
-    discord_icon(&uri.to_string()).map_or(core::ptr::null_mut(), Retained::autorelease_return)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralRegisterIconSVG(name: &NSString, svg: &NSString) -> *mut NSString {
-    let (uri, changed) =
-        astral_core::render::image_assets::register_svg(&name.to_string(), &svg.to_string());
-
-    if changed && let (Some(asset), Some(cache)) = (uri.strip_prefix(RESOURCE_SCHEME), images()) {
-        unsafe { cache.removeObjectForKey(&NSString::from_str(asset)) };
-    }
-
-    Retained::autorelease_return(NSString::from_str(&uri))
-}
-
 fn without_generation(name: *mut NSString) -> Option<Retained<NSString>> {
     let name = unsafe { name.as_ref() }?;
     let text = name.to_string();
@@ -297,8 +280,7 @@ fn hook(image: &AnyClass, selector: Sel, replacement: NamedImage, original: &Onc
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralInstallImageAssets() {
+pub fn astral_install_image_assets() {
     if IMAGES.set(Shared(unsafe { NSCache::new() })).is_err() {
         return;
     }

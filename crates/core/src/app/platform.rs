@@ -795,7 +795,7 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
     }
 }
 
-pub unsafe extern "C" fn platform_call(
+pub unsafe fn platform_call(
     method: *const c_char,
     method_length: usize,
     arguments: *const c_char,

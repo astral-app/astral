@@ -1,6 +1,7 @@
 use std::sync::{Mutex, PoisonError};
 
-use astral_lua::branches::{self, BranchKind, Operand, Reached};
+use astral_lua::branches::{self, BranchKind, Operand, Passed, Reached, Site};
+use astral_lua::callbacks::handlers;
 use astral_lua::handle::Lua;
 use astral_lua::platform_constants;
 use astral_lua::sandbox::{Sandbox, astral_lua_sandbox_free, astral_lua_sandbox_new};
@@ -110,6 +111,19 @@ fn a_reloaded_chunk_keeps_its_numbers_and_lines() {
 fn every_addon_still_compiles_when_marked() {
     let _one = ONE_HUNT.lock().unwrap_or_else(PoisonError::into_inner);
     branches::set_hunting(true);
+    every_addon_compiles();
+    branches::set_hunting(false);
+}
+
+#[test]
+fn every_addon_still_compiles_when_followed() {
+    let _one = ONE_HUNT.lock().unwrap_or_else(PoisonError::into_inner);
+    branches::set_following(true);
+    every_addon_compiles();
+    branches::set_following(false);
+}
+
+fn every_addon_compiles() {
     let addons = concat!(env!("CARGO_MANIFEST_DIR"), "/../../packages/addons/plugins");
     let mut marked_addons = 0;
 
@@ -133,6 +147,90 @@ fn every_addon_still_compiles_when_marked() {
         );
     }
 
-    branches::set_hunting(false);
     assert!(marked_addons > 80, "{marked_addons}");
+}
+
+fn followed(source: &str) -> (Result<Option<String>, String>, Vec<Passed>, Vec<Site>) {
+    let _one = ONE_HUNT.lock().unwrap_or_else(PoisonError::into_inner);
+    branches::set_following(true);
+    let marked = branches::mark("probe", source);
+    assert_eq!(marked.lines().count(), source.lines().count());
+    let answered = answer(&marked);
+    let trail = branches::trail();
+    let sites = branches::sites();
+    branches::set_following(false);
+
+    (answered, trail, sites)
+}
+
+#[test]
+fn following_tells_what_happened_in_order() {
+    let source = "local fn kind(channel)\n\tif channel.type == 1 then\n\t\treturn 'direct'\n\tend\n\treturn channel.name or 'none'\nend\nreturn kind({ type = 5 })";
+    let (answered, trail, sites) = followed(source);
+    assert_eq!(answered, Ok(Some("none".to_owned())));
+    let told: Vec<_> = trail
+        .iter()
+        .map(|passed| match passed {
+            Passed::Entered(id) => (sites[*id].line, "entered".to_owned()),
+            Passed::Returned(id) => (sites[*id].line, "returned".to_owned()),
+            Passed::Went(id, side) => (sites[*id].line, side.to_string()),
+            Passed::Compared(id, left, right) => (sites[*id].line, format!("{left} {right}")),
+        })
+        .collect();
+    let told: Vec<_> = told
+        .iter()
+        .map(|(line, what)| (*line, what.as_str()))
+        .collect();
+    assert_eq!(
+        told,
+        [
+            (1, "entered"),
+            (7, "returned"),
+            (1, "entered"),
+            (2, "5 1"),
+            (2, "false"),
+            (5, "returned"),
+            (5, "false"),
+        ]
+    );
+    let direct = sites
+        .iter()
+        .find(|site| site.line == 3)
+        .expect("the return in the condition");
+    let (condition, side) = direct.guard.expect("a condition around it");
+    assert_eq!((sites[condition].line, side), (2, true));
+}
+
+#[test]
+fn followed_code_answers_as_before() {
+    for source in [
+        "local double = |x| -> x * 2\nreturn double(4)",
+        "local both = |a, b| -> a and b\nreturn both(1, 'b')",
+        "local fn nothing() end\nreturn nothing() == nil",
+        "return (|| -> { 1, 2 })()[2]",
+        "local list = { 3, 1, 2 }\ntable.sort(list, fn(a, b) return a < b end)\nreturn list[1]",
+        "local n = 0\nfor i = 1, 5 do if i % 2 == 0 then continue end n += i end\nreturn n",
+        "local text = 'x'\nif text == 'y' then return 1 elseif text == 'x' then return 2 else return 3 end",
+    ] {
+        assert_eq!(followed(source).0, answer(source), "{source}");
+    }
+}
+
+#[test]
+fn callbacks_given_to_the_api_are_listed() {
+    let source = "local fn on_event(event) end\nlocal paint = |node| -> {}\nlocal key = 'x'\nastral.events.on(astral.Event.Gateway, on_event, { 'READY' })\nastral.ui.patch({ id = 'message.' }, paint)\nastral.storage.get(key)\nastral.time.after(5, fn()\n\tprint('late')\nend)";
+    let listed: Vec<_> = handlers(source)
+        .into_iter()
+        .map(|handler| (handler.line, handler.call, handler.subject))
+        .collect();
+    let named =
+        |line: usize, call: &str, subject: &str| (line, call.to_owned(), subject.to_owned());
+    assert_eq!(
+        listed,
+        [
+            named(4, "astral.events.on", "astral.Event.Gateway"),
+            named(5, "astral.ui.patch", "{ id = 'message.' }"),
+            named(7, "astral.time.after", "5"),
+        ]
+    );
 }

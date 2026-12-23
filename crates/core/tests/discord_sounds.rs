@@ -12,7 +12,7 @@ const PLAY_BUNDLED: u16 = 256;
 const PLAY: u16 = 259;
 const STOP: u16 = 2949;
 
-unsafe extern "C" fn silence_messages(name: *const u8, length: usize) -> core::ffi::c_int {
+unsafe fn silence_messages(name: *const u8, length: usize) -> core::ffi::c_int {
     let name =
         String::from_utf8_lossy(unsafe { core::slice::from_raw_parts(name, length) }).into_owned();
     let silenced = name == "message1";

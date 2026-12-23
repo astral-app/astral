@@ -24,6 +24,7 @@ mod routes;
 mod scenario;
 mod server_settings;
 mod session;
+pub mod silence;
 mod simulator;
 mod store;
 mod suggest;

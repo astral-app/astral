@@ -13,9 +13,9 @@ use super::properties::{self, AstralWireProperties};
 const OPAQUE_ALPHA: u32 = 0xFF;
 
 pub type MentionDecorator =
-    unsafe extern "C" fn(*const AstralMentionContext, *mut AstralMentionDecoration) -> c_int;
+    unsafe fn(*const AstralMentionContext, *mut AstralMentionDecoration) -> c_int;
 
-pub type TextColorizer = unsafe extern "C" fn(u64, u64, *mut u32) -> c_int;
+pub type TextColorizer = unsafe fn(u64, u64, *mut u32) -> c_int;
 
 const MAX_SPANS: u32 = 64;
 const MAX_TEXT: usize = 256;
@@ -41,13 +41,11 @@ struct Pending {
     tries: u32,
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_set_mention_decorator(decorator: Option<MentionDecorator>) {
+pub fn astral_wire_set_mention_decorator(decorator: Option<MentionDecorator>) {
     DECORATOR.set(decorator);
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_set_message_text_colorizer(colorizer: Option<TextColorizer>) {
+pub fn astral_wire_set_message_text_colorizer(colorizer: Option<TextColorizer>) {
     COLORIZER.set(colorizer);
 }
 
@@ -544,13 +542,11 @@ fn remember(bytes: &[u8], span: &Span, message: u64) {
     });
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_pending_mentions() -> c_int {
+pub fn astral_wire_pending_mentions() -> c_int {
     with_pending(|pending| pending.len() as c_int).unwrap_or(0)
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_retry_mentions(buffer: *mut AstralWireBuffer) -> c_int {
+pub unsafe fn astral_wire_retry_mentions(buffer: *mut AstralWireBuffer) -> c_int {
     let Some(buffer) = (unsafe { buffer.as_mut() }) else {
         return 0;
     };
@@ -607,8 +603,7 @@ pub unsafe extern "C" fn astral_wire_retry_mentions(buffer: *mut AstralWireBuffe
     c_int::from(out.finish(buffer))
 }
 
-#[unsafe(export_name = "wireDecorateMentions")]
-pub unsafe extern "C" fn wire_decorate_mentions(
+pub unsafe fn wire_decorate_mentions(
     bytes: *const u8,
     pointer: *const Span,
     count: usize,

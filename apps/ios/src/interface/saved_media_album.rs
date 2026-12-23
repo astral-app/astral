@@ -163,8 +163,7 @@ fn look(title: String, since: f64, remaining: u32) {
     look_later(LOOK_INTERVAL, title, since, remaining - 1);
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralFileSavedMedia(album: &NSString, since: &AnyObject) {
+pub fn astral_file_saved_media(album: &NSString, since: &AnyObject) {
     let title = album.to_string();
     let since = since_epoch(since);
     let handler = RcBlock::new(move |status: isize| {

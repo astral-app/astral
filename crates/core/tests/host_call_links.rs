@@ -5,7 +5,7 @@ use astral_core::wire::out::Out;
 
 static SEEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
-unsafe extern "C" fn claim_spotify(url: *const u8, length: usize) -> core::ffi::c_int {
+unsafe fn claim_spotify(url: *const u8, length: usize) -> core::ffi::c_int {
     let url =
         String::from_utf8_lossy(unsafe { core::slice::from_raw_parts(url, length) }).into_owned();
     let wanted = url.starts_with("https://open.spotify.com/");

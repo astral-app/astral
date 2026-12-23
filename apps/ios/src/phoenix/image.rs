@@ -1,11 +1,7 @@
-use core::ffi::{CStr, c_char, c_uint, c_void};
-
-use objc2::ffi::{
-    class_copyMethodList, method_getImplementation, method_getName, method_getTypeEncoding,
-};
+use core::ffi::{CStr, c_char, c_void};
 
 use objc2::rc::Retained;
-use objc2::runtime::{AnyClass, AnyObject, Bool, Method, Sel};
+use objc2::runtime::{AnyClass, AnyObject, Bool};
 use objc2::{class, msg_send};
 use objc2_foundation::{NSArray, NSBundle, NSString};
 
@@ -22,7 +18,6 @@ unsafe extern "C" {
     fn _dyld_image_count() -> u32;
     fn _dyld_get_image_name(index: u32) -> *const c_char;
     fn _dyld_get_image_header(index: u32) -> *const c_void;
-    fn free(pointer: *mut c_void);
 }
 
 fn is_phoenix_path(path: *const c_char) -> bool {
@@ -94,59 +89,6 @@ pub fn top_controller() -> Option<Retained<AnyObject>> {
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralPhoenixWindow() -> *mut AnyObject {
-    window().map_or(core::ptr::null_mut(), Retained::autorelease_return)
-}
-
-fn owned_by_phoenix(method: *const Method) -> bool {
-    let implementation = unsafe { method_getImplementation(method) };
-    let mut owner: libc::Dl_info = unsafe { core::mem::zeroed() };
-    let address = implementation.map_or(core::ptr::null(), |function| function as *const c_void);
-    let found = unsafe { libc::dladdr(address, &mut owner) } != 0;
-
-    found && is_phoenix_path(owner.dli_fname)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralPhoenixOwnedMethod(
-    class: *const AnyClass,
-    selector: Sel,
-    encoding: *const c_char,
-) -> *const Method {
-    let Some(class) = (unsafe { class.as_ref() }).filter(|class| is_phoenix_class(Some(class)))
-    else {
-        return core::ptr::null();
-    };
-
-    if encoding.is_null() {
-        return core::ptr::null();
-    }
-
-    let wanted = unsafe { CStr::from_ptr(encoding) };
-    let mut count: c_uint = 0;
-    let methods = unsafe { class_copyMethodList(class, &mut count) };
-
-    if methods.is_null() {
-        return core::ptr::null();
-    }
-
-    let list = unsafe { core::slice::from_raw_parts(methods, count as usize) };
-    let matched = list
-        .iter()
-        .copied()
-        .find(|method| {
-            let name = unsafe { method_getName(*method) };
-            let types = unsafe { method_getTypeEncoding(*method) };
-            name == Some(selector) && !types.is_null() && unsafe { CStr::from_ptr(types) } == wanted
-        })
-        .filter(|method| owned_by_phoenix(*method))
-        .unwrap_or(core::ptr::null());
-    unsafe { free(methods.cast()) };
-
-    matched
-}
-
 fn phoenix_header() -> *const c_void {
     (0..unsafe { _dyld_image_count() })
         .find(|index| is_phoenix_path(unsafe { _dyld_get_image_name(*index) }))
@@ -155,8 +97,7 @@ fn phoenix_header() -> *const c_void {
         })
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralPhoenixImage() -> *const c_void {
+pub fn astral_phoenix_image() -> *const c_void {
     phoenix_header()
 }
 
@@ -222,8 +163,7 @@ pub fn phoenix_uuid() -> String {
     image_uuid(phoenix_header())
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralPhoenixUUID() -> *mut NSString {
+pub fn astral_phoenix_uuid() -> *mut NSString {
     Retained::autorelease_return(NSString::from_str(&image_uuid(phoenix_header())))
 }
 
@@ -241,8 +181,7 @@ fn is_discord_app() -> bool {
     })
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralIsDiscordApp() -> Bool {
+pub fn astral_is_discord_app() -> Bool {
     Bool::new(is_discord_app())
 }
 
@@ -266,7 +205,6 @@ pub fn compatibility() -> &'static str {
     "ready"
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralPhoenixCompatibility() -> *mut NSString {
+pub fn astral_phoenix_compatibility() -> *mut NSString {
     Retained::autorelease_return(NSString::from_str(compatibility()))
 }

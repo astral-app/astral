@@ -77,16 +77,3 @@ pub fn place(
         below,
     }
 }
-
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_tooltip_place(
-    anchor: AstralTooltipRect,
-    text_width: f64,
-    text_height: f64,
-    bounds_width: f64,
-    safe_top: f64,
-) -> AstralTooltipPlacement {
-    let (width, height) = body_size(text_width, text_height);
-
-    place(anchor, width, height, bounds_width, safe_top)
-}

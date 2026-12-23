@@ -1,16 +1,15 @@
-use core::ffi::{c_char, c_int, c_void};
+use core::ffi::c_void;
 use std::cell::Cell;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::settings::pages as settings_pages;
-use crate::support::bridge::text;
 use crate::support::translations::tr;
 use crate::wire::identifiers::astral_wire_note_identifiers;
 use crate::wire::out::AstralWireBuffer;
 
 use crate::wire::pages::{
-    AstralPageSpec, astral_page_depth, astral_page_pop, astral_page_push, astral_page_refresh,
+    astral_page_depth, astral_page_pop, astral_page_push, astral_page_refresh,
 };
 
 pub use super::page_spec::with_spec;
@@ -31,9 +30,9 @@ const SWITCH_DEBOUNCE: Duration = Duration::from_millis(400);
 
 static LAST_SWITCH: Mutex<Option<(String, Instant)>> = Mutex::new(None);
 
-pub type Deliver = unsafe extern "C" fn(bytes: *const u8, length: usize);
-pub type Work = unsafe extern "C" fn(context: *mut c_void);
-pub type WithWire = unsafe extern "C" fn(work: Work, context: *mut c_void);
+pub type Deliver = unsafe fn(bytes: *const u8, length: usize);
+pub type Work = unsafe fn(context: *mut c_void);
+pub type WithWire = unsafe fn(work: Work, context: *mut c_void);
 
 #[derive(Clone, Copy, PartialEq)]
 enum Delivery {
@@ -82,7 +81,7 @@ fn enter<T>(fallback: T, work: impl FnOnce(&mut Navigator) -> T) -> T {
 }
 
 #[optimize(size)]
-unsafe extern "C" fn run_work(context: *mut c_void) {
+unsafe fn run_work(context: *mut c_void) {
     if let Some(work) = unsafe { context.cast::<&mut dyn FnMut()>().as_mut() } {
         work();
     }
@@ -451,87 +450,4 @@ pub fn open_routes(routes: &[String]) -> bool {
 
         !navigator.routes.is_empty()
     })
-}
-
-#[unsafe(no_mangle)]
-#[optimize(size)]
-pub extern "C" fn astral_navigator_configure(
-    deliver: Option<Deliver>,
-    with_wire: Option<WithWire>,
-) {
-    configure(deliver, with_wire);
-}
-
-#[unsafe(no_mangle)]
-#[optimize(size)]
-pub unsafe extern "C" fn astral_navigator_handles(
-    identifier: *const c_char,
-    length: usize,
-) -> c_int {
-    c_int::from(handles(&text(identifier, length)))
-}
-
-#[unsafe(no_mangle)]
-#[optimize(size)]
-pub unsafe extern "C" fn astral_navigator_tap(identifier: *const c_char, length: usize) {
-    tap(&text(identifier, length));
-}
-
-#[unsafe(no_mangle)]
-#[optimize(size)]
-pub unsafe extern "C" fn astral_navigator_slide(
-    identifier: *const c_char,
-    length: usize,
-    fraction: f64,
-) {
-    slide(&text(identifier, length), fraction);
-}
-
-#[unsafe(no_mangle)]
-#[optimize(size)]
-pub unsafe extern "C" fn astral_navigator_slide_position(
-    identifier: *const c_char,
-    length: usize,
-    position: f64,
-) {
-    slide_position(&text(identifier, length), position);
-}
-
-#[unsafe(no_mangle)]
-#[optimize(size)]
-pub extern "C" fn astral_navigator_back() -> c_int {
-    c_int::from(back())
-}
-
-#[unsafe(no_mangle)]
-#[optimize(size)]
-pub extern "C" fn astral_navigator_refresh() {
-    refresh();
-}
-
-#[unsafe(no_mangle)]
-#[optimize(size)]
-pub extern "C" fn astral_navigator_open() -> c_int {
-    c_int::from(open())
-}
-
-pub type SpecBody = unsafe extern "C" fn(context: *mut c_void, spec: *const AstralPageSpec);
-
-#[unsafe(no_mangle)]
-#[optimize(size)]
-pub unsafe extern "C" fn astral_settings_pages_with_spec(
-    model: *const c_char,
-    length: usize,
-    body: Option<SpecBody>,
-    context: *mut c_void,
-) {
-    let Some(body) = body else { return };
-
-    let Ok(model) = serde_json::from_slice::<crate::settings::model::Page>(
-        crate::support::bridge::bytes(model, length),
-    ) else {
-        return;
-    };
-
-    with_spec(&model, |spec| unsafe { body(context, spec) });
 }

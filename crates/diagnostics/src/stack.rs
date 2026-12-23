@@ -119,7 +119,6 @@ pub fn interface_addresses() -> Vec<InterfaceAddress> {
     addresses
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_current_network_stack_marker() -> AstralRustString {
+pub fn astral_current_network_stack_marker() -> AstralRustString {
     AstralRustString::new(marker(&interface_addresses()).as_bytes().to_vec())
 }

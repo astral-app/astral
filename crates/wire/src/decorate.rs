@@ -223,12 +223,10 @@ impl Default for BubbleSurface {
 }
 
 pub type AstralDecorator =
-    unsafe extern "C" fn(*const AstralDecorationContext, *mut AstralTag, usize) -> usize;
+    unsafe fn(*const AstralDecorationContext, *mut AstralTag, usize) -> usize;
 
-pub type AstralMessageBackgroundDecorator = unsafe extern "C" fn(
-    *const AstralMessageBackgroundContext,
-    *mut AstralMessageBackgroundStyle,
-) -> c_int;
+pub type AstralMessageBackgroundDecorator =
+    unsafe fn(*const AstralMessageBackgroundContext, *mut AstralMessageBackgroundStyle) -> c_int;
 
 static DECORATOR: Callback = Callback::new();
 static BACKGROUND_DECORATOR: Callback = Callback::new();
@@ -424,12 +422,11 @@ fn author_slot(message: u64) -> usize {
 
 const MAX_UNAUTHORED: usize = 256;
 
-pub type AuthorPrefetch = unsafe extern "C" fn(users: *const u64, count: usize);
+pub type AuthorPrefetch = unsafe fn(users: *const u64, count: usize);
 
 static AUTHOR_PREFETCH: Callback = Callback::new();
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_set_author_prefetch(prefetch: Option<AuthorPrefetch>) {
+pub fn astral_wire_set_author_prefetch(prefetch: Option<AuthorPrefetch>) {
     AUTHOR_PREFETCH.set(prefetch);
 }
 
@@ -518,18 +515,15 @@ pub fn author_of(message: u64) -> u64 {
         .map_or(0, |entry| entry.1)
 }
 
-#[unsafe(export_name = "wireMessageAuthor")]
-pub extern "C" fn wire_message_author(message: u64) -> u64 {
+pub fn wire_message_author(message: u64) -> u64 {
     author_of(message)
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_set_decorator(decorator: Option<AstralDecorator>) {
+pub fn astral_wire_set_decorator(decorator: Option<AstralDecorator>) {
     DECORATOR.set(decorator);
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_set_message_background_decorator(
+pub fn astral_wire_set_message_background_decorator(
     decorator: Option<AstralMessageBackgroundDecorator>,
 ) {
     BACKGROUND_DECORATOR.set(decorator);
@@ -539,8 +533,7 @@ pub fn set_tracking(enabled: bool) {
     TRACKING.store(enabled, Ordering::Release);
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_stats() -> AstralWireStats {
+pub fn astral_wire_stats() -> AstralWireStats {
     AstralWireStats {
         authors: STAT_AUTHORS.load(Ordering::Relaxed),
         with_user: STAT_WITH_USER.load(Ordering::Relaxed),
@@ -561,13 +554,11 @@ fn tag_id() -> i32 {
         .unwrap_or(FIRST_TAG_ID)
 }
 
-#[unsafe(export_name = "wireAllocateNode")]
-pub extern "C" fn wire_allocate_node() -> i32 {
+pub fn wire_allocate_node() -> i32 {
     tag_id()
 }
 
-#[unsafe(export_name = "wireRowMessage")]
-pub extern "C" fn wire_row_message(row: i32) -> u64 {
+pub fn wire_row_message(row: i32) -> u64 {
     with_backgrounds(|backgrounds| {
         backgrounds
             .rows
@@ -2787,8 +2778,7 @@ fn host_row(backgrounds: &Backgrounds, parent: i32) -> Option<i32> {
     })
 }
 
-#[unsafe(export_name = "wireWriteHostLayout")]
-pub unsafe extern "C" fn wire_write_host_layout(out: *mut Out, parent: i32) -> c_int {
+pub unsafe fn wire_write_host_layout(out: *mut Out, parent: i32) -> c_int {
     let Some(out) = (unsafe { out.as_mut() }) else {
         return 0;
     };
@@ -3616,10 +3606,7 @@ fn apply_background_style(
     remove_media_host(out, stale_host);
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_refresh_message_backgrounds(
-    buffer: *mut AstralWireBuffer,
-) -> c_int {
+pub unsafe fn astral_wire_refresh_message_backgrounds(buffer: *mut AstralWireBuffer) -> c_int {
     let Some(buffer) = (unsafe { buffer.as_mut() }) else {
         return 0;
     };
@@ -4790,12 +4777,7 @@ fn build_sheen(out: &mut Out, nodes: &mut Vec<i32>) -> i32 {
     band
 }
 
-#[unsafe(export_name = "wireBuildTag")]
-pub unsafe extern "C" fn wire_build_tag(
-    out: *mut Out,
-    tag: *const AstralTag,
-    slot: *mut Decorated,
-) -> i32 {
+pub unsafe fn wire_build_tag(out: *mut Out, tag: *const AstralTag, slot: *mut Decorated) -> i32 {
     let (Some(out), Some(tag), Some(slot)) =
         (unsafe { out.as_mut() }, unsafe { tag.as_ref() }, unsafe {
             slot.as_mut()
@@ -5261,8 +5243,7 @@ fn name_sticker_buttons(batch: &Batch, out: &mut Out, changed: &mut c_int) {
     }
 }
 
-#[unsafe(export_name = "wireDecorate")]
-pub unsafe extern "C" fn wire_decorate(
+pub unsafe fn wire_decorate(
     bytes: *const u8,
     pointer: *const Span,
     count: usize,
@@ -5297,8 +5278,7 @@ pub unsafe extern "C" fn wire_decorate(
     }
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_refresh_author_tags(buffer: *mut AstralWireBuffer) -> c_int {
+pub unsafe fn astral_wire_refresh_author_tags(buffer: *mut AstralWireBuffer) -> c_int {
     let Some(buffer) = (unsafe { buffer.as_mut() }) else {
         return 0;
     };
@@ -5366,8 +5346,7 @@ pub unsafe extern "C" fn astral_wire_refresh_author_tags(buffer: *mut AstralWire
     c_int::from(out.finish(buffer))
 }
 
-#[unsafe(export_name = "wireObserveRemovals")]
-pub unsafe extern "C" fn wire_observe_removals(
+pub unsafe fn wire_observe_removals(
     bytes: *const u8,
     pointer: *const Span,
     count: usize,
@@ -5407,8 +5386,7 @@ pub unsafe extern "C" fn wire_observe_removals(
     }
 }
 
-#[unsafe(export_name = "wireObserve")]
-pub unsafe extern "C" fn wire_observe(bytes: *const u8, pointer: *const Span, count: usize) {
+pub unsafe fn wire_observe(bytes: *const u8, pointer: *const Span, count: usize) {
     for span in spans_of(pointer, count) {
         if span.op == Op::Create || span.op == Op::Update {
             observe_properties(super::format::batch_of(bytes, span), span);

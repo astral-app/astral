@@ -3,7 +3,7 @@ use objc2_core_foundation::CGFloat;
 use objc2_foundation::{NSData, NSString};
 use objc2_ui_kit::{UIImage, UIImageRenderingMode};
 
-use crate::runtime::bridging::{returned, text};
+use crate::runtime::bridging::text;
 
 const RENDER_SCALE: CGFloat = 3.0;
 
@@ -23,14 +23,4 @@ pub fn render(
     let image = UIImage::imageWithData_scale(&NSData::with_bytes(&png), RENDER_SCALE)?;
 
     Some(image.imageWithRenderingMode(mode))
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralRenderSVG(svg: &NSString, points: CGFloat) -> *mut UIImage {
-    returned(render(svg, points, UIImageRenderingMode::AlwaysTemplate))
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralRenderSVGOriginal(svg: &NSString, points: CGFloat) -> *mut UIImage {
-    returned(render(svg, points, UIImageRenderingMode::AlwaysOriginal))
 }

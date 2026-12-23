@@ -61,7 +61,7 @@ pub(super) fn web_auth(request: u64, address: &str, callback: &str) -> Reply {
         },
     );
 
-    Reply::Flag(crate::host::browser_auth::AstralOpenPluginWebAuth(
+    Reply::Flag(crate::host::browser_auth::astral_open_plugin_web_auth(
         request,
         &ns(address),
         &ns(callback),
@@ -92,7 +92,9 @@ pub(super) fn confirm(request: u64, spec: &str) -> Reply {
         background(move || app::complete_confirm(request, accepted));
     });
 
-    Reply::Flag(crate::interface::confirm_sheet::AstralShowConfirm(&options, &completion).as_bool())
+    Reply::Flag(
+        crate::interface::confirm_sheet::astral_show_confirm(&options, &completion).as_bool(),
+    )
 }
 
 pub(super) fn open_sheet(sheet: u64, spec: &str) -> Reply {
@@ -100,12 +102,12 @@ pub(super) fn open_sheet(sheet: u64, spec: &str) -> Reply {
         return Reply::Flag(false);
     };
 
-    Reply::Flag(crate::interface::plugin_sheet::AstralOpenSheet(sheet, &spec).as_bool())
+    Reply::Flag(crate::interface::plugin_sheet::astral_open_sheet(sheet, &spec).as_bool())
 }
 
 pub(super) fn update_sheet(sheet: u64, spec: &str) -> Reply {
     if let Some(spec) = dictionary(spec) {
-        crate::interface::plugin_sheet::AstralUpdateSheet(sheet, &spec);
+        crate::interface::plugin_sheet::astral_update_sheet(sheet, &spec);
     }
 
     Reply::Done
@@ -138,7 +140,7 @@ pub(super) fn pick_file(request: u64, extensions: &str) -> Reply {
     );
 
     Reply::Flag(
-        crate::interface::file_picker::AstralPickPluginFile(
+        crate::interface::file_picker::astral_pick_plugin_file(
             request,
             &strings(&extensions),
             &completion,
@@ -158,7 +160,7 @@ pub(super) fn edit_text(
         app::complete_text_edit(request, optional_text(edited));
     });
     let maximum = usize::try_from(maximum).unwrap_or(0);
-    crate::interface::file_picker::AstralEditText(
+    crate::interface::file_picker::astral_edit_text(
         &ns(title),
         &ns(value),
         maximum,
@@ -209,7 +211,7 @@ pub(super) fn edit_media(request: u64, address: &str) -> Reply {
         let saved = saved.as_bool();
         background(move || app::complete_media_edit(request, saved));
     });
-    crate::interface::media_editor::AstralEditMedia(&link, &completion);
+    crate::interface::media_editor::astral_edit_media(&link, &completion);
 
     Reply::Flag(true)
 }

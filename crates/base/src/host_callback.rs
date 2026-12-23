@@ -4,9 +4,9 @@ use std::sync::Arc;
 use crate::bridge::bytes;
 
 pub type Invoke =
-    unsafe extern "C" fn(context: *mut c_void, value: *const c_char, length: usize, present: c_int);
+    unsafe fn(context: *mut c_void, value: *const c_char, length: usize, present: c_int);
 
-pub type Release = unsafe extern "C" fn(context: *mut c_void);
+pub type Release = unsafe fn(context: *mut c_void);
 
 #[repr(C)]
 pub struct AstralCallback {
@@ -40,12 +40,7 @@ impl AstralCallback {
     }
 }
 
-unsafe extern "C" fn invoke_reply(
-    context: *mut c_void,
-    value: *const c_char,
-    length: usize,
-    present: c_int,
-) {
+unsafe fn invoke_reply(context: *mut c_void, value: *const c_char, length: usize, present: c_int) {
     let Some(reply) = (unsafe { context.cast::<Reply>().as_ref() }) else {
         return;
     };
@@ -54,7 +49,7 @@ unsafe extern "C" fn invoke_reply(
     reply(value);
 }
 
-unsafe extern "C" fn release_reply(context: *mut c_void) {
+unsafe fn release_reply(context: *mut c_void) {
     if !context.is_null() {
         drop(unsafe { Box::from_raw(context.cast::<Reply>()) });
     }
@@ -92,11 +87,4 @@ pub fn adopt_reply(callback: AstralCallback) -> Option<Reply> {
     Some(Arc::new(move |value: Option<String>| {
         foreign.call(value.as_deref())
     }))
-}
-
-pub fn adopt_changed(callback: AstralCallback) -> Changed {
-    match adopt_reply(callback) {
-        Some(reply) => Arc::new(move || reply(None)),
-        None => Arc::new(|| {}),
-    }
 }

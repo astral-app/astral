@@ -1,9 +1,6 @@
-use core::ffi::c_char;
 use std::sync::OnceLock;
 
 use regex_lite::Regex;
-
-use astral_base::bridge::{AstralRustString, bytes};
 
 const LIMIT: usize = 6000;
 
@@ -73,12 +70,4 @@ pub fn sanitize(text: &[u8]) -> String {
         .into_owned();
 
     truncated(&sanitized, LIMIT).to_owned()
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_sanitize_diagnostic_text(
-    text: *const c_char,
-    length: usize,
-) -> AstralRustString {
-    AstralRustString::new(sanitize(bytes(text, length)).into_bytes())
 }

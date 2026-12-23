@@ -267,12 +267,8 @@ fn text_of(field: &[c_char]) -> &[u8] {
     unsafe { core::slice::from_raw_parts(field.as_ptr().cast::<u8>(), length) }
 }
 
-pub type NodeInserter = unsafe extern "C" fn(
-    *const AstralPatchTarget,
-    *mut AstralInsertNode,
-    usize,
-    *mut c_int,
-) -> c_int;
+pub type NodeInserter =
+    unsafe fn(*const AstralPatchTarget, *mut AstralInsertNode, usize, *mut c_int) -> c_int;
 
 #[derive(Clone, Default)]
 struct Target {
@@ -460,16 +456,11 @@ fn with_state<T>(work: impl FnOnce(&mut State) -> T) -> Option<T> {
     Some(work(state.get_or_insert_with(State::default)))
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_set_node_inserter(inserter: Option<NodeInserter>) {
+pub fn astral_wire_set_node_inserter(inserter: Option<NodeInserter>) {
     INSERTER.set(inserter);
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_set_insert_prefixes(
-    prefixes: *const *const c_char,
-    count: usize,
-) {
+pub unsafe fn astral_wire_set_insert_prefixes(prefixes: *const *const c_char, count: usize) {
     let prefixes = unsafe { c_strings(prefixes, count, MAX_PREFIXES, MAX_PREFIX_LENGTH) };
     with_state(|state| {
         state.prefixes = prefixes;
@@ -1154,8 +1145,7 @@ fn remove_inserted(out: &mut Out, target: &mut Target) {
     target.top_level = 0;
 }
 
-#[unsafe(export_name = "wireInsertedChildren")]
-pub unsafe extern "C" fn wire_inserted_children(
+pub unsafe fn wire_inserted_children(
     parent: i32,
     children: *mut i32,
     capacity: u32,
@@ -2178,8 +2168,7 @@ fn retarget(
     state.track(span.id, target);
 }
 
-#[unsafe(export_name = "wireInsertNodes")]
-pub unsafe extern "C" fn wire_insert_nodes(
+pub unsafe fn wire_insert_nodes(
     bytes: *const u8,
     pointer: *const Span,
     count: usize,
@@ -2309,8 +2298,7 @@ pub unsafe extern "C" fn wire_insert_nodes(
     });
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_refresh_node_inserts(buffer: *mut AstralWireBuffer) -> c_int {
+pub unsafe fn astral_wire_refresh_node_inserts(buffer: *mut AstralWireBuffer) -> c_int {
     let Some(buffer) = (unsafe { buffer.as_mut() }) else {
         return 0;
     };

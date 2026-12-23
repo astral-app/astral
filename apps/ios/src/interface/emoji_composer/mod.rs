@@ -104,8 +104,7 @@ fn hidden_key() -> *const c_void {
     core::ptr::from_ref(&HIDDEN_RANGES_KEY).cast()
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralRepaintEmojiComposers() {
+pub fn astral_repaint_emoji_composers() {
     for text_view in tracked() {
         paint(&text_view);
     }
@@ -178,8 +177,7 @@ fn observe(
     };
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn AstralInstallEmojiComposer() {
+pub fn astral_install_emoji_composer() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         hook_window_moves();

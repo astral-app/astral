@@ -426,8 +426,7 @@ pub fn observe(bytes: &[u8], spans: &[Span], worklet: u16) {
     });
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn wire_observe_springs(
+pub unsafe fn wire_observe_springs(
     bytes: *const u8,
     pointer: *const Span,
     count: usize,
@@ -476,8 +475,7 @@ pub fn take_batch(worklet: u16) -> Option<Out> {
     Some(out)
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_take_springs(buffer: *mut AstralWireBuffer) -> c_int {
+pub unsafe fn astral_wire_take_springs(buffer: *mut AstralWireBuffer) -> c_int {
     let Some(buffer) = (unsafe { buffer.as_mut() }) else {
         return 0;
     };

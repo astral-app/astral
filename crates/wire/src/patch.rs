@@ -19,8 +19,7 @@ use super::ids::parse_id;
 use super::out::{AstralWireBuffer, Out};
 use super::properties::{self, AstralWireProperties};
 
-pub type NodePatcher =
-    unsafe extern "C" fn(*const AstralPatchTarget, *mut AstralNodePatch) -> c_int;
+pub type NodePatcher = unsafe fn(*const AstralPatchTarget, *mut AstralNodePatch) -> c_int;
 
 const MAX_PREFIXES: usize = 128;
 const MAX_PREFIX_LENGTH: usize = 96;
@@ -242,18 +241,15 @@ fn with_state<T>(work: impl FnOnce(&mut State) -> T) -> Option<T> {
     Some(work(state.get_or_insert_with(State::default)))
 }
 
-#[unsafe(export_name = "wireMarkRefreshBusy")]
-pub extern "C" fn wire_mark_refresh_busy() {
+pub fn wire_mark_refresh_busy() {
     REFRESH_BUSY.store(true, Ordering::Relaxed);
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_take_refresh_busy() -> c_int {
+pub fn astral_wire_take_refresh_busy() -> c_int {
     c_int::from(REFRESH_BUSY.swap(false, Ordering::Relaxed))
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_set_node_patcher(patcher: Option<NodePatcher>) {
+pub fn astral_wire_set_node_patcher(patcher: Option<NodePatcher>) {
     PATCHER.set(patcher);
 }
 
@@ -280,11 +276,7 @@ pub unsafe fn c_strings(
         .collect()
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_set_patch_prefixes(
-    prefixes: *const *const c_char,
-    count: usize,
-) {
+pub unsafe fn astral_wire_set_patch_prefixes(prefixes: *const *const c_char, count: usize) {
     let prefixes = unsafe { c_strings(prefixes, count, MAX_PREFIXES, MAX_PREFIX_LENGTH) };
     TEXT_SUFFIXES.store(
         prefixes
@@ -369,8 +361,7 @@ fn promote_seen(state: &mut State) -> bool {
     promoted
 }
 
-#[unsafe(export_name = "wirePatchingActive")]
-pub extern "C" fn wire_patching_active() -> c_int {
+pub fn wire_patching_active() -> c_int {
     let prefixes = with_state(|state| !state.prefixes.is_empty()).unwrap_or(false);
 
     c_int::from(PATCHER.get::<NodePatcher>().is_some() && prefixes)
@@ -387,8 +378,7 @@ pub fn message_of_identifier(identifier: &[u8]) -> u64 {
         .map_or(0, |colon| parse_id(&identifier[colon + 1..]))
 }
 
-#[unsafe(export_name = "wireMessageOfIdentifier")]
-pub unsafe extern "C" fn wire_message_of_identifier(identifier: *const c_char) -> u64 {
+pub unsafe fn wire_message_of_identifier(identifier: *const c_char) -> u64 {
     if identifier.is_null() {
         return 0;
     }
@@ -396,8 +386,7 @@ pub unsafe extern "C" fn wire_message_of_identifier(identifier: *const c_char) -
     message_of_identifier(unsafe { core::ffi::CStr::from_ptr(identifier) }.to_bytes())
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_message_of(identifier: *const c_char) -> u64 {
+pub unsafe fn astral_wire_message_of(identifier: *const c_char) -> u64 {
     unsafe { wire_message_of_identifier(identifier) }
 }
 
@@ -623,40 +612,6 @@ fn patch_identifier<'a>(bytes: &'a [u8], span: &Span) -> Option<(Vec<u8>, &'a [u
     }
 
     reversed_text_identifier(text?).map(|identifier| (identifier, kind))
-}
-
-fn copy_c(text: &[u8], out: *mut c_char, capacity: usize) {
-    let length = text.len().min(capacity - 1);
-
-    unsafe {
-        core::ptr::copy_nonoverlapping(text.as_ptr(), out.cast::<u8>(), length);
-        *out.add(length) = 0;
-    }
-}
-
-#[unsafe(export_name = "wireReadIdentifier")]
-pub unsafe extern "C" fn wire_read_identifier(
-    bytes: *const u8,
-    span: *const Span,
-    identifier: *mut c_char,
-    kind: *mut c_char,
-) -> c_int {
-    let Some(span) = (unsafe { span.as_ref() }) else {
-        return 0;
-    };
-
-    if identifier.is_null() || kind.is_null() {
-        return 0;
-    }
-
-    let Some((text, name)) = read_identifier(batch_of(bytes, span), span) else {
-        return 0;
-    };
-
-    copy_c(text, identifier, IDENTIFIER_LENGTH);
-    copy_c(name, kind, TYPE_LENGTH);
-
-    1
 }
 
 const PATH_SEPARATOR: u8 = 0x1e;
@@ -2146,8 +2101,7 @@ fn remember_early_nodes(bytes: *const u8, spans: &[Span]) {
     });
 }
 
-#[unsafe(export_name = "wirePatchNodes")]
-pub unsafe extern "C" fn wire_patch_nodes(
+pub unsafe fn wire_patch_nodes(
     bytes: *const u8,
     pointer: *const Span,
     count: usize,
@@ -2351,13 +2305,11 @@ pub fn refresh_all_node_patches() {
     with_state(|state| state.refresh_all = true);
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_wire_request_node_patch_refresh() {
+pub fn astral_wire_request_node_patch_refresh() {
     refresh_all_node_patches();
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn astral_wire_refresh_node_patches(buffer: *mut AstralWireBuffer) -> c_int {
+pub unsafe fn astral_wire_refresh_node_patches(buffer: *mut AstralWireBuffer) -> c_int {
     let Some(buffer) = (unsafe { buffer.as_mut() }) else {
         return 0;
     };

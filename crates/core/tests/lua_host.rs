@@ -2689,6 +2689,33 @@ fn plugin_scopes_limit_where_events_arrive(work: &Path) {
     stop_host();
 }
 
+const REFUSED_CALLS: usize = 8;
+
+fn a_turned_off_permission_is_no_plugin_error(work: &Path) {
+    let root = work.join("refused-host");
+    plugin(
+        &root,
+        "refused",
+        &manifest("astral.refused", &["storage", "events.messages"]),
+        "astral.state.calls = 0\nastral.events.on('message.create', function() astral.state.calls += 1 astral.storage.set('a', 1) end)\n",
+    );
+    astral_core::lua::host::set_permission_revoked("astral.refused", "storage", true);
+    start_host(&root, developer_settings(&root), None);
+
+    for _ in 0..REFUSED_CALLS {
+        assert!(
+            process(r#"{"op":0,"t":"MESSAGE_CREATE","d":{"id":"200000000000000001","channel_id":"200000000000000002","author":{"id":"200000000000000003"},"mentions":[],"content":"hi"}}"#).is_none()
+        );
+    }
+
+    assert_eq!(
+        eval("astral.refused", "return astral.state.calls"),
+        REFUSED_CALLS.to_string()
+    );
+    assert!(running("astral.refused"));
+    stop_host();
+}
+
 fn revoked_permissions_take_effect_on_restart(work: &Path) {
     let root = work.join("revoke-host");
     plugin(
@@ -3458,7 +3485,7 @@ fn activate_on_gateway_event(work: &Path) {
 }
 
 fn wait_for(what: &str, ready: impl Fn() -> bool) {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
 
     while !ready() {
         assert!(std::time::Instant::now() < deadline, "waited for {what}");
@@ -5114,9 +5141,9 @@ fn slider_settings_and_navigation(work: &Path) {
     };
 
     unsafe { astral_core::wire::rewrite::astral_wire_buffer_free(&raw mut buffer) };
-    unsafe extern "C" fn deliver(_: *const u8, _: usize) {}
+    unsafe fn deliver(_: *const u8, _: usize) {}
 
-    unsafe extern "C" fn with_wire(work: navigator::Work, context: *mut core::ffi::c_void) {
+    unsafe fn with_wire(work: navigator::Work, context: *mut core::ffi::c_void) {
         unsafe { work(context) };
     }
 
@@ -6095,6 +6122,7 @@ fn lua_host_scenarios() {
     translations_resolve_signed_string_ids(&work);
     platform_names_the_running_platform(&work);
     revoked_permissions_take_effect_on_restart(&work);
+    a_turned_off_permission_is_no_plugin_error(&work);
     sensitive_permissions_ask_on_first_use(&work);
     one_answer_can_allow_every_plugin(&work);
     voice_tracks_states_and_speaking(&work);

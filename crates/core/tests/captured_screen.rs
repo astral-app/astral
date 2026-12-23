@@ -83,3 +83,105 @@ fn every_device_captured_batch_summarises_to_its_end() {
         }
     }
 }
+
+fn app_gradient() -> Vec<u32> {
+    let mut colors = [0_u32; 8];
+    let mut angle = 0.0;
+    let count = unsafe {
+        astral_core::wire::backdrop::astral_wire_app_gradient(
+            colors.as_mut_ptr(),
+            colors.len(),
+            &mut angle,
+        )
+    };
+
+    colors[..count].to_vec()
+}
+
+fn show_batch(batch: &[u8]) {
+    let mut buffer = astral_core::wire::out::AstralWireBuffer {
+        bytes: core::ptr::null_mut(),
+        length: 0,
+    };
+
+    unsafe {
+        astral_core::wire::rewrite::astral_settings_rewrite(
+            batch.as_ptr(),
+            batch.len(),
+            &mut buffer,
+        );
+    }
+}
+
+fn show(screen: &CapturedScreen) {
+    astral_core::wire::properties::resolve_names(&screen.properties);
+
+    for batch in &screen.batches {
+        show_batch(batch);
+    }
+}
+
+#[test]
+fn a_profile_gradient_never_becomes_the_app_theme() {
+    use astral_core::wire::out::Out;
+    use astral_core::wire::tag::Op;
+
+    const ROOT: i32 = 1;
+    const SCREEN: i32 = 2;
+    const PROFILE: i32 = 3;
+    const THEME: i32 = 4;
+    let gradient = astral_core::wire::properties::current().background_gradient;
+    let profile_colors = [0xFF7A_4CC8, 0xFFA6_4CB8];
+    let theme_colors = [0xFF0D_2B53, 0xFF27_0D53];
+
+    let mut onyx = Out::batch();
+    onyx.create(PROFILE, b"stack", 1);
+    onyx.prop_gradient(gradient, 90.0, &profile_colors);
+    onyx.create(SCREEN, b"stack", 0);
+    onyx.put_children(SCREEN, &[PROFILE]);
+    onyx.create(ROOT, b"view", 0);
+    onyx.put_children(ROOT, &[SCREEN]);
+    onyx.put_op(Op::SetRoot);
+    onyx.put(&ROOT.to_le_bytes());
+    show_batch(&onyx.to_vec());
+    assert_eq!(app_gradient(), Vec::<u32>::new());
+
+    let mut themed = Out::batch();
+    themed.create(THEME, b"stack", 1);
+    themed.prop_gradient(gradient, 0.0, &theme_colors);
+    themed.put_children(ROOT, &[THEME, SCREEN]);
+    show_batch(&themed.to_vec());
+    assert_eq!(app_gradient(), theme_colors);
+
+    let mut back_to_onyx = Out::batch();
+    back_to_onyx.put_children(ROOT, &[SCREEN]);
+    back_to_onyx.remove(&[THEME]);
+    show_batch(&back_to_onyx.to_vec());
+    assert_eq!(app_gradient(), Vec::<u32>::new());
+}
+
+#[test]
+fn only_the_gradient_under_the_root_is_the_app_theme() {
+    let captures = shipped_captures();
+    let named = |wanted: &str| {
+        &captures
+            .iter()
+            .find(|(name, _)| name == wanted)
+            .expect("capture")
+            .1
+    };
+
+    show(named("android.bin"));
+    assert_eq!(app_gradient(), Vec::<u32>::new());
+
+    for name in [
+        "extras.bin",
+        "extras4.bin",
+        "extras6.bin",
+        "session.bin",
+        "sheets.bin",
+    ] {
+        show(named(name));
+        assert_eq!(app_gradient(), [0xFF0D_2B53, 0xFF27_0D53], "{name}");
+    }
+}

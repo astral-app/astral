@@ -511,6 +511,8 @@ pub struct Plugin {
     pub missed_settings: BTreeSet<String>,
     pub errors: i32,
     pub slow_calls: u32,
+    pub refused: bool,
+    pub refusals: BTreeSet<String>,
     pub failed: bool,
     pub last_error: String,
     pub started: Option<started::Started>,
@@ -608,6 +610,8 @@ impl Plugin {
     pub fn reset_health(&mut self) {
         self.errors = 0;
         self.slow_calls = 0;
+        self.refused = false;
+        self.refusals.clear();
         self.failed = false;
         self.last_error.clear();
     }
@@ -677,7 +681,7 @@ fn plural_form<'a>(
     plural.or_else(|| strings.get(key)).map(String::as_str)
 }
 
-pub type PlatformCall = unsafe extern "C" fn(
+pub type PlatformCall = unsafe fn(
     method: *const c_char,
     method_length: usize,
     arguments: *const c_char,
@@ -1032,6 +1036,10 @@ pub fn record_failure(plugin: &Plugin) {
         return;
     }
 
+    if api::is_refusal(&plugin.last_error) {
+        return;
+    }
+
     platform(crate::host::platform_call::Call::RecordFailure {
         identifier: plugin.identifier(),
         name: &plugin.package.name,
@@ -1047,6 +1055,19 @@ pub(crate) fn mark_failed(plugin: *mut Plugin) {
     }
 }
 
+/// Notes a call the user's own permission choice refused, once per message: it is no bug, so it
+/// neither counts towards stopping the plugin nor becomes a crash report.
+fn note_refusal(plugin: &mut Plugin, stage: &str, message: &str) {
+    plugin.last_error = format!("{stage}: {message}");
+    plugin.refused = true;
+
+    if plugin.refusals.insert(message.to_owned()) {
+        let line = format!("{} {}", plugin.identifier(), plugin.last_error);
+        crate::support::log::log(crate::support::log::INFO, "plugin", &line);
+        developer_log(&line);
+    }
+}
+
 pub(crate) fn report(plugin: *mut Plugin, stage: &str, message: &str) {
     report_started(plugin, stage, message, None);
 }
@@ -1058,6 +1079,12 @@ fn report_started(
     started: Option<&started::Started>,
 ) {
     let plugin = unsafe { &mut *plugin };
+
+    if api::is_refusal(message) {
+        note_refusal(plugin, stage, message);
+        return;
+    }
+
     let mut message = suggestions::with_api_hint(message).to_string();
 
     if let Some(started) = started {
@@ -1497,7 +1524,7 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
 
 fn sync_prefixes(
     collect: impl Fn(&Plugin) -> Vec<String>,
-    apply: unsafe extern "C" fn(*const *const c_char, usize),
+    apply: unsafe fn(*const *const c_char, usize),
 ) {
     sync_prefixes_with(collect, Vec::new(), apply);
 }
@@ -1505,7 +1532,7 @@ fn sync_prefixes(
 fn sync_prefixes_with(
     collect: impl Fn(&Plugin) -> Vec<String>,
     mut prefixes: Vec<String>,
-    apply: unsafe extern "C" fn(*const *const c_char, usize),
+    apply: unsafe fn(*const *const c_char, usize),
 ) {
     for plugin in plugins() {
         let plugin = unsafe { &*plugin };

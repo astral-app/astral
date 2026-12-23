@@ -12,7 +12,7 @@ const ROLE_COLOR: u32 = 0xff3b_82f6;
 
 static SEEN: Mutex<Vec<(c_int, u64, String)>> = Mutex::new(Vec::new());
 
-unsafe extern "C" fn colorizer(context: *const AstralNameContext, color: *mut u32) -> c_int {
+unsafe fn colorizer(context: *const AstralNameContext, color: *mut u32) -> c_int {
     let context = unsafe { &*context };
 
     let within = if context.within.is_null() {

@@ -74,7 +74,7 @@ pub fn app() -> Option<&'static App> {
     APP.get()
 }
 
-pub type WireLock = unsafe extern "C" fn();
+pub type WireLock = unsafe fn();
 
 static EXTERNAL_WIRE_LOCK: OnceLock<(WireLock, WireLock)> = OnceLock::new();
 

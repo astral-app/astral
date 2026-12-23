@@ -231,8 +231,7 @@ const fn label_target(kind: NodeKind) -> Target {
     }
 }
 
-#[unsafe(export_name = "AstralLuaRelabel")]
-pub unsafe extern "C" fn astral_lua_relabel(
+pub unsafe fn astral_lua_relabel(
     context: *const AstralLabelContext,
     text: *const c_char,
     length: usize,
@@ -322,8 +321,7 @@ pub unsafe extern "C" fn astral_lua_relabel(
     unsafe { write_raw(out, capacity, &current) }
 }
 
-#[unsafe(export_name = "AstralLuaMention")]
-pub unsafe extern "C" fn astral_lua_mention(
+pub unsafe fn astral_lua_mention(
     context: *const AstralMentionContext,
     decoration: *mut AstralMentionDecoration,
 ) -> c_int {
@@ -411,8 +409,7 @@ fn replies_to_current_user(record: &Value, current_user: &str) -> bool {
         .unwrap_or(false)
 }
 
-#[unsafe(export_name = "AstralLuaMessageTextColor")]
-pub unsafe extern "C" fn astral_lua_message_text_color(
+pub unsafe fn astral_lua_message_text_color(
     message_id: u64,
     channel_id: u64,
     color: *mut u32,

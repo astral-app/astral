@@ -1,13 +1,7 @@
-use core::ffi::c_int;
-
 const NOTCH_CORNER_RATIO: f64 = 0.65;
 const HOLE_LOGO_RATIO: f64 = 0.6;
 const LOGO_HEIGHT_RATIO: f64 = 0.8;
 const LOGO_ASPECT: f64 = 1.0;
-
-pub const KIND_ISLAND: c_int = 0;
-pub const KIND_NOTCH: c_int = 1;
-pub const KIND_HOLE: c_int = 2;
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
@@ -23,24 +17,6 @@ pub enum Kind {
     Island,
     Notch,
     Hole,
-}
-
-impl Kind {
-    const fn code(self) -> c_int {
-        match self {
-            Kind::Island => KIND_ISLAND,
-            Kind::Notch => KIND_NOTCH,
-            Kind::Hole => KIND_HOLE,
-        }
-    }
-
-    const fn from_code(code: c_int) -> Kind {
-        match code {
-            KIND_NOTCH => Kind::Notch,
-            KIND_HOLE => Kind::Hole,
-            _ => Kind::Island,
-        }
-    }
 }
 
 pub fn kind(frame: AstralCutoutFrame) -> Option<Kind> {
@@ -73,24 +49,6 @@ pub fn corner_radius(kind: Kind, frame: AstralCutoutFrame) -> f64 {
         Kind::Hole => frame.width.min(frame.height) / 2.0,
         Kind::Island => frame.height / 2.0,
     }
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_cutout_kind(frame: AstralCutoutFrame) -> c_int {
-    kind(frame).map_or(-1, Kind::code)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_cutout_corner_radius(kind: c_int, frame: AstralCutoutFrame) -> f64 {
-    corner_radius(Kind::from_code(kind), frame)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn astral_cutout_logo_frame(
-    kind: c_int,
-    frame: AstralCutoutFrame,
-) -> AstralCutoutFrame {
-    logo_frame(Kind::from_code(kind), frame)
 }
 
 pub fn logo_frame(kind: Kind, frame: AstralCutoutFrame) -> AstralCutoutFrame {
