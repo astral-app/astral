@@ -1,4 +1,3 @@
-"0.16.0" = ["astral.AnimatedValues"]
 "0.15.0" = [
 	"astral.camera.capture",
 	"astral.microphone.record",
