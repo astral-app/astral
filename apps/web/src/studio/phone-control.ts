@@ -19,6 +19,7 @@ import type { Moment, PastScreen, WrittenScenario } from './journal';
 import type { PhonePlatform } from './session';
 import type { WorldFacts } from './world-panel';
 import type { Why } from './why';
+import { LiveValues } from './debugging/live-values';
 import type { Callback, Explained, Replay, Silence } from './debugging/silence';
 import type { DriveStep, RealSession } from './real-session';
 import type { PackFontRequest } from './engine/phone-worker';
@@ -193,6 +194,10 @@ export class PhoneControl {
 	#starting?: Promise<void>;
 	#again = false;
 	#audio?: HTMLAudioElement;
+	/** The last values beside the addon's lines. */
+	readonly values = new LiveValues((command, about) =>
+		this.askInstruments({ command, ...about }),
+	);
 	#activity = cell<Activity>(NO_ACTIVITY);
 	#watching?: ReturnType<typeof setTimeout>;
 	#playing = 0;
@@ -430,13 +435,34 @@ export class PhoneControl {
 	 * @param plugin The addon a `heap` snapshot walks.
 	 * @returns Its answer.
 	 */
-	async instrument<T>(command: 'start' | 'stop' | 'heap', plugin?: string): Promise<T> {
-		const { body } = await this.phone.dev('POST', '/instrument', {
-			command,
-			plugin: plugin ?? '',
-		});
+	instrument<T>(command: 'start' | 'stop' | 'heap', plugin?: string): Promise<T> {
+		return this.askInstruments<T>({ command, plugin: plugin ?? '' });
+	}
+
+	private async askInstruments<T>(request: JsonObject): Promise<T> {
+		const { body } = await this.phone.dev('POST', '/instrument', request);
 
 		return body as T;
+	}
+
+	/**
+	 * Keeps the last value of each local beside its line, or stops keeping them.
+	 * @param shown Whether to keep them.
+	 */
+	async showValues(shown: boolean) {
+		this.values.shown = shown;
+
+		if (!this.phone.on) {
+			return;
+		}
+
+		await this.askInstruments(
+			shown ? { command: 'watch', plugin: this.#id } : { command: 'unwatch' },
+		);
+
+		if (shown) {
+			await this.reload();
+		}
 	}
 
 	/**
@@ -1147,6 +1173,7 @@ export class PhoneControl {
 		this.#unsupported.set([]);
 		this.#unusedPermissions.set([]);
 		this.notifications.clear();
+		this.values.clear();
 
 		const server = await this.#server;
 
@@ -1156,7 +1183,10 @@ export class PhoneControl {
 
 		await this.phone.start({
 			files: phoneFiles(addon),
-			setup: this.setup(server),
+			setup: {
+				...this.setup(server),
+				watch: this.values.shown && addon ? addon.id : null,
+			},
 			style: this.#look,
 			opened: this.#capture,
 			disk: addon?.disk,
@@ -1221,6 +1251,10 @@ export class PhoneControl {
 	}
 
 	private async readActivity(request: JsonObject = {}) {
+		if (this.values.shown) {
+			await this.values.read();
+		}
+
 		const known = this.#activity.get();
 		const { body } = await this.phone.dev('POST', '/activity', {
 			...request,

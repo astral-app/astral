@@ -50,12 +50,14 @@ import {
 import { createEffect, createSignal, onSettled } from 'solid-js';
 import { matchesKeyboardEvent } from '@tanstack/solid-hotkeys';
 
+import type { EarlierRun, LiveLine } from '~/studio/debugging/live-values';
 import type { ApiEntry, Problem } from '~/studio/engine/tools';
 import { KEYS } from '~/studio/keys';
 
 import { EditorMenu } from './context-menu';
 import { intellisense } from './intellisense';
 import { languageServerFeatures } from './language-server';
+import { liveValues, setLiveValues } from './live-values';
 import { DECREASE_INDENT, INCREASE_INDENT, pluto } from './language';
 import { astralTheme } from './theme';
 
@@ -78,6 +80,8 @@ export type CodeEditorProps = {
 	breakpoints?: number[];
 	pausedLine?: number;
 	heat?: Map<number, number>;
+	values?: ReadonlyMap<number, LiveLine>;
+	onEarlierValues?: (line: number) => Promise<EarlierRun[]>;
 	onToggleBreakpoint?: (line: number) => void;
 	vim?: boolean;
 };
@@ -428,6 +432,7 @@ export function CodeEditor(props: CodeEditorProps) {
 			pluto,
 			astralTheme,
 			marksField,
+			liveValues((line) => props.onEarlierValues?.(line) ?? Promise.resolve([])),
 			wrapping.of([]),
 			vimKeys.of([]),
 			...smarts.extensions,
@@ -512,6 +517,13 @@ export function CodeEditor(props: CodeEditorProps) {
 					}),
 				});
 			}
+		},
+	);
+
+	createEffect(
+		() => [view(), props.values] as const,
+		([current, values]) => {
+			current?.dispatch({ effects: setLiveValues.of(values ?? new Map()) });
 		},
 	);
 

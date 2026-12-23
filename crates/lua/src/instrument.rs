@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 use crate::debugger::DebugRecord;
 use crate::handle::Lua;
+use crate::live_values;
 
 const DEEPEST_STACK: c_int = 64;
 const MOST_STACKS: usize = 20_000;
@@ -220,6 +221,24 @@ pub fn handle(request: &Value) -> Value {
                 |found| report(&found),
             )
         }
+        "watch" => {
+            live_values::start(request["plugin"].as_str().unwrap_or_default());
+
+            json!({})
+        }
+        "unwatch" => {
+            live_values::stop();
+
+            json!({})
+        }
+        "values" => live_values::changed(request["seen"].as_u64().unwrap_or_default()),
+        "earlier" => live_values::earlier(
+            request["chunk"].as_str().unwrap_or_default(),
+            request["line"]
+                .as_u64()
+                .and_then(|line| usize::try_from(line).ok())
+                .unwrap_or_default(),
+        ),
         "heap" => crate::host::heap::snapshot(request["plugin"].as_str().unwrap_or_default()),
         other => json!({ "error": format!("unknown instrument command '{other}'") }),
     }
