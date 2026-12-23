@@ -9,6 +9,7 @@ use super::{
     MARKET_KINDS, ROW_INFO, ROW_LINK, ROW_SWITCH, array, catalog, page, query, row, search_toolbar,
     section, store_setting, string, with_settings,
 };
+
 use crate::settings::model::{Page, Row};
 use crate::support::translations::{tr, tr_with};
 
@@ -223,6 +224,7 @@ pub fn advance(
     now: i64,
 ) -> (Snapshot, Vec<String>) {
     let current = snapshot(listed, followed, now);
+
     let Some(previous) = previous else {
         return (current, Vec::new());
     };
@@ -309,6 +311,7 @@ fn author_row(author: &Author, following: bool) -> Row {
     } else {
         tr("ASTRAL_FOLLOW")
     };
+
     row(
         &format!("author.{}", author.key),
         &author.name,

@@ -101,6 +101,7 @@ fn the_marketplace_marks_what_was_listed_since_the_last_visit() {
         action("marketplace", "authors", changed()).as_deref(),
         Some("authors")
     );
+
     let buttons = || {
         model("authors").sections[1]
             .rows
@@ -108,6 +109,7 @@ fn the_marketplace_marks_what_was_listed_since_the_last_visit() {
             .filter_map(|row| row.button.as_ref().map(|button| button.key.clone()))
             .collect::<Vec<_>>()
     };
+
     assert_eq!(buttons(), ["follow-author.1", "follow-author.2"]);
     action("authors", "follow-author.2", changed());
     assert_eq!(buttons(), ["follow-author.2"]);

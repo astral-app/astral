@@ -1258,17 +1258,20 @@ fn size_text(bytes: u64) -> String {
 #[optimize(size)]
 fn plugin_page(identifier: &str) -> Page {
     crate::lua::host::activate_for_screen(identifier, "settings");
+
     let Some(plugin) = plugin_with_id(identifier) else {
         return missing_plugin_page();
     };
 
     let listed_hosts = array(&plugin, "networkHosts");
     let network_hosts: Vec<&str> = listed_hosts.iter().filter_map(Value::as_str).collect();
+
     let network_hosts = if reaches_any_host(&network_hosts) {
         tr("ASTRAL_PERMISSION_ANY_HOST").to_owned()
     } else {
         network_hosts.join(", ")
     };
+
     let storage_kb = plugin.get("storageKb").and_then(Value::as_u64);
     let revoked_permissions = array(&plugin, "revokedPermissions");
     let undecided = permissions::undecided(&plugin);
@@ -1283,6 +1286,7 @@ fn plugin_page(identifier: &str) -> Page {
                 icon,
                 ROW_INFO,
             );
+
             let permission_row = if revoked_permissions
                 .iter()
                 .any(|revoked| revoked == permission)
@@ -1438,9 +1442,11 @@ fn edit_source(identifier: &str, plugin: &Value, changed: &Changed) {
     use crate::plugins::source_edit;
 
     let directory = std::path::PathBuf::from(string(plugin, "directory"));
+
     let Some(source) = source_edit::read_main(&directory) else {
         return;
     };
+
     let title = source_edit::main_path(&directory)
         .and_then(|path| Some(path.file_name()?.to_string_lossy().into_owned()))
         .unwrap_or_default();
@@ -2879,6 +2885,7 @@ fn repair_damaged_plugins(changed: &Changed) {
 
     for plugin in plugins().iter().filter(|plugin| damaged(plugin)) {
         let identifier = string(plugin, "id");
+
         let Some(package) = catalog_package("plugin", &identifier).and_then(compatible) else {
             continue;
         };
@@ -2928,6 +2935,7 @@ fn apply_plugin_renames(changed: &Changed) {
         let Some(old) = plugin_with_id(&replaced) else {
             continue;
         };
+
         let identifier = string(&package, "id");
 
         if plugin_with_id(&identifier).is_some() {
@@ -2958,6 +2966,7 @@ fn added_permissions(package: &Value, kind: &str) -> Vec<String> {
     let Some(installed) = plugin_with_id(&string(package, "id")) else {
         return Vec::new();
     };
+
     let granted = array(&installed, "permissions");
 
     array(package, "permissions")
@@ -3015,6 +3024,7 @@ pub fn clear_data_answered(accepted: bool) {
     let Some(identifier) = pending.filter(|_| accepted) else {
         return;
     };
+
     let was_enabled = plugin_with_id(&identifier).is_some_and(|plugin| plugin_enabled(&plugin));
 
     if was_enabled {
