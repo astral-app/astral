@@ -457,25 +457,20 @@ fn gsub(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     };
     let mut out = Vec::with_capacity(source.len());
     let mut at = 0;
+    let mut last_end = None;
     let mut count = 0;
 
     while count < limit {
         let mut matcher = Matcher::new(&source, body);
         let result = matcher.do_match(at, 0).map_err(Error::message)?;
 
-        if let Some(end) = result {
+        if let Some(end) = result.filter(|end| last_end != Some(*end)) {
             count += 1;
             let captures = matcher.captures(at, end, false).map_err(Error::message)?;
             add_replacement(vm, &mut out, &source, at, end, &captures, &replacement)?;
             vm.reserve(out.len())?;
-            if end > at {
-                at = end;
-            } else if at < source.len() {
-                out.push(source[at]);
-                at += 1;
-            } else {
-                break;
-            }
+            at = end;
+            last_end = Some(end);
         } else if at < source.len() {
             out.push(source[at]);
             at += 1;
@@ -599,7 +594,10 @@ fn format_float_spec(value: f64, conversion: u8, spec: &Spec) -> String {
     let magnitude = value.abs();
     let alternate = spec.flags.contains('#');
     let body = match conversion {
-        b'f' | b'F' => format!("{magnitude:.precision$}"),
+        b'f' | b'F' => {
+            let point = if alternate && precision == 0 { "." } else { "" };
+            format!("{magnitude:.precision$}{point}")
+        }
         b'e' | b'E' => format_exponent(magnitude, precision, conversion == b'E'),
         b'a' | b'A' => {
             let text = format_hex_float(magnitude);
@@ -718,18 +716,11 @@ fn format(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
             b'c' => {
                 let code = check_integer(&arguments, next, "format")?;
                 next += 1;
-                out.extend_from_slice(
-                    pad(
-                        String::new(),
-                        &Spec {
-                            width: spec.width.map(|width| width.saturating_sub(1)),
-                            ..spec
-                        },
-                        false,
-                    )
-                    .as_bytes(),
-                );
+                let padding = spec.width.unwrap_or(0).saturating_sub(1);
+                let before = if spec.flags.contains('-') { 0 } else { padding };
+                out.resize(out.len() + before, b' ');
                 out.push(code as u8);
+                out.resize(out.len() + padding - before, b' ');
                 continue;
             }
             b'x' | b'X' | b'o' => {
@@ -798,6 +789,16 @@ fn format(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
                 out.resize(out.len() + padding - before, b' ');
                 next += 1;
                 continue;
+            }
+            b'p' => {
+                let value = &arguments[next];
+                let address = match value.kind() {
+                    Kind::Nil | Kind::Bool(_) | Kind::Int(_) | Kind::Float(_) => {
+                        "(null)".to_owned()
+                    }
+                    _ => format!("0x{:x}", value.identity()),
+                };
+                pad(address, &spec, false)
             }
             other => {
                 return Err(Error::message(format!(

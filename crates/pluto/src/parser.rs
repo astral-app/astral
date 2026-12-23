@@ -890,7 +890,10 @@ impl<'s> Parser<'s> {
     fn close_goto(&mut self, g: usize, label: Labeldesc, bup: bool) -> Result<()> {
         let gt = self.gt[g];
         if gt.nactvar < label.nactvar {
-            let variable = self.text(self.local_vardesc(i32::from(gt.nactvar)).name);
+            let variable = match self.local_vardesc(i32::from(gt.nactvar)).name {
+                COLLECTIVE => "*".to_owned(),
+                name => self.text(name),
+            };
             let line = gt.line;
             let jump = match gt.name {
                 LabelName::Name(name) => format!("<goto {}>", self.text(name)),

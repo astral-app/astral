@@ -304,6 +304,29 @@ jobs:
       - name: Compare it with C Pluto's recorded output
         run: bun crates/pluto-vm/tests/wasm.ts
 
+  pluto-tests:
+    needs: runners
+    name: Run Pluto's newest tests on the Rust VM
+    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: PlutoLang/Pluto
+          path: target/pluto
+          sparse-checkout: testes
+          persist-credentials: false
+
+      - name: Run them
+        env:
+          PLUTO_TESTES: ${{ github.workspace }}/target/pluto/testes
+        run: cargo test -p astral-pluto-vm --test upstream
+
   frames:
     needs: runners
     name: Hold the studio's frame budget

@@ -66,13 +66,34 @@ pub struct Coroutine {
     pub id: usize,
     pub status: Status,
     body: Option<Value>,
+    failure: Option<Value>,
     state: ThreadState,
     pending: Option<(usize, i32)>,
     is_task: bool,
     preempted: bool,
 }
 
+impl Drop for Coroutine {
+    fn drop(&mut self) {
+        self.keep_captured();
+    }
+}
+
 impl Coroutine {
+    /// Hands the locals that closures still use over to them, before the stack goes away.
+    fn keep_captured(&mut self) {
+        for cell in std::mem::take(&mut self.state.open) {
+            let Ok(mut cell) = cell.try_borrow_mut() else {
+                continue;
+            };
+
+            if let Upvalue::Open(_, index) = *cell {
+                let value = self.state.stack.get(index).cloned().unwrap_or_default();
+                *cell = Upvalue::Closed(value);
+            }
+        }
+    }
+
     pub(crate) fn visit_references(
         &self,
         value: &mut dyn FnMut(&Value),
@@ -80,6 +101,7 @@ impl Coroutine {
         cell: &mut dyn FnMut(&Rc<RefCell<Upvalue>>),
     ) {
         self.body.iter().for_each(&mut *value);
+        self.failure.iter().for_each(&mut *value);
         self.state.stack.iter().for_each(&mut *value);
         self.state.open.iter().for_each(&mut *cell);
 
@@ -91,6 +113,7 @@ impl Coroutine {
 
     pub(crate) fn release(&mut self) {
         self.body = None;
+        self.failure = None;
         self.state = ThreadState::default();
         self.status = Status::Dead;
     }
@@ -103,6 +126,7 @@ impl Vm {
             id,
             status: Status::Suspended,
             body: Some(body),
+            failure: None,
             state: ThreadState::default(),
             pending: None,
             is_task: false,
@@ -121,6 +145,11 @@ impl Vm {
 
     pub fn is_yieldable(&self) -> bool {
         self.current != 0
+    }
+
+    /// Whether no native function on the stack keeps the running coroutine from pausing.
+    pub(crate) fn can_yield(&self) -> bool {
+        self.is_yieldable() && self.unwindable
     }
 
     /// Lets the host pause this coroutine between two instructions.
@@ -234,6 +263,10 @@ impl Vm {
         self.park(coroutine, status);
         self.enter(&resumer);
 
+        if let (Status::Dead, Err(error)) = (status, &outcome) {
+            coroutine.borrow_mut().failure = Some(error.value());
+        }
+
         match outcome {
             Err(Error::Yield(values)) => Ok(values),
             other => other,
@@ -274,36 +307,34 @@ impl Vm {
         outcome
     }
 
-    pub fn close_coroutine(&mut self, coroutine: &Rc<RefCell<Coroutine>>) -> Result<(), Error> {
+    /// Closes a coroutine and returns what it, or closing its variables, failed with.
+    pub fn close_coroutine(
+        &mut self,
+        coroutine: &Rc<RefCell<Coroutine>>,
+    ) -> Result<Option<Value>, Error> {
         let status = coroutine.borrow().status;
-        let closed = if matches!(status, Status::Suspended) {
+        let failure = if matches!(status, Status::Suspended) {
             self.close_suspended(coroutine)
+                .err()
+                .map(|error| error.value())
         } else {
-            Ok(())
+            None
         };
 
         match status {
             Status::Suspended | Status::Dead => {
                 let mut thread = coroutine.borrow_mut();
-
-                for cell in std::mem::take(&mut thread.state.open) {
-                    let index = match *cell.borrow() {
-                        Upvalue::Open(_, index) => Some(index),
-                        Upvalue::Closed(_) => None,
-                    };
-
-                    if let Some(index) = index {
-                        let value = thread.state.stack.get(index).cloned().unwrap_or_default();
-                        *cell.borrow_mut() = Upvalue::Closed(value);
-                    }
-                }
-
+                thread.keep_captured();
                 thread.status = Status::Dead;
                 thread.state = ThreadState::default();
                 thread.body = None;
-                closed
+                Ok(failure.or(thread.failure.take()))
             }
-            _ => Err(Error::message("cannot close a running coroutine")),
+            Status::Normal => Err(Error::message("cannot close a normal coroutine")),
+            Status::Running if coroutine.borrow().id == 0 => {
+                Err(Error::message("cannot close main coroutine"))
+            }
+            Status::Running => Err(Error::message("cannot close a running coroutine")),
         }
     }
 }
@@ -571,6 +602,7 @@ impl Vm {
             id: 0,
             status: Status::Running,
             body: None,
+            failure: None,
             state: ThreadState::default(),
             pending: None,
             is_task: false,
@@ -1317,8 +1349,8 @@ impl Vm {
                 self.call(value, Vec::new())
             } else {
                 let handler = self.metamethod(&value, Event::Close);
-                let argument = pending_error.clone().unwrap_or_default();
-                self.call(handler, vec![value, argument])
+                let arguments = [value].into_iter().chain(pending_error.clone());
+                self.call(handler, arguments.collect())
             };
 
             if let Err(error) = outcome {
@@ -1436,21 +1468,17 @@ impl Vm {
         for _ in 0..2000 {
             let handler = match current.kind() {
                 Kind::Table(table) => {
-                    let mut table = table.borrow_mut();
-
-                    if self.raw_settable(&table) {
-                        return table.set(key, value).map_err(Error::message);
+                    if self.raw_settable(&table.borrow()) {
+                        return table.borrow_mut().set(key, value).map_err(Error::message);
                     }
 
-                    let handler = match &table.meta {
-                        Some(meta) if table.get(&key).is_nil() => {
-                            meta.borrow().get_str("__newindex")
-                        }
-                        _ => Value::Nil,
-                    };
+                    let is_new = table.borrow().get(&key).is_nil();
+                    let meta = table.borrow().meta.clone().filter(|_| is_new);
+                    let handler =
+                        meta.map_or(Value::Nil, |meta| meta.borrow().get_str("__newindex"));
 
                     if handler.is_nil() {
-                        return table.set(key, value).map_err(Error::message);
+                        return table.borrow_mut().set(key, value).map_err(Error::message);
                     }
 
                     handler
@@ -1575,7 +1603,7 @@ impl Vm {
         let handler = self.metamethod(value, Event::Len);
 
         if !handler.is_nil() {
-            let mut results = self.call(handler, vec![value.clone()])?;
+            let mut results = self.call(handler, vec![value.clone(), value.clone()])?;
             return Ok(if results.is_empty() {
                 Value::Nil
             } else {
@@ -2066,17 +2094,21 @@ impl Vm {
             .rev()
             .find(|index| self.frames[*index].catches());
 
+        let mut error = error;
+
         let Some(catcher) = catcher else {
             while self.frames.len() > stop {
                 let base = self.frames.last().map_or(0, |frame| frame.base);
-                let _ = self.close_variables(base, Some(error.clone()));
+
+                if let Err(closing) = self.close_variables(base, Some(error.clone())) {
+                    error = closing.value();
+                }
+
                 self.frames.pop();
             }
 
             return Err(Error::Runtime(error));
         };
-
-        let mut error = error;
 
         while self.frames.len() > catcher + 1 {
             let base = self.frames.last().map_or(0, |frame| frame.base);
@@ -2335,7 +2367,7 @@ impl Vm {
                                 match self.index_with(
                                     &object,
                                     &key,
-                                    op == OP_SELF && arg_k(instruction),
+                                    matches!(op, OP_SELF | OP_GETTABLE) && arg_k(instruction),
                                 ) {
                                     Ok(value) => value,
                                     Err(Error::Native(message))
@@ -2797,7 +2829,11 @@ impl Vm {
                         }
 
                         let left = self.stack[ra].clone();
-                        let immediate = Value::Int(arg_sb(instruction));
+                        let immediate = if arg_c(instruction) == 0 {
+                            Value::Int(arg_sb(instruction))
+                        } else {
+                            Value::Float(arg_sb(instruction) as f64)
+                        };
 
                         let result = match opcode(instruction) {
                             OP_EQI => left.raw_equals(&immediate),
@@ -3836,8 +3872,7 @@ fn for_prepare(slots: &mut [Value]) -> Result<bool, String> {
         let limit = match slots[1].kind() {
             Kind::Int(limit) => limit,
             other => {
-                let Some(float) = other.to_float().filter(|_| !matches!(other, Kind::Str(_)))
-                else {
+                let Some(float) = other.to_float() else {
                     return Err(for_error(&slots[1], "limit"));
                 };
 
@@ -3890,6 +3925,9 @@ fn for_prepare(slots: &mut [Value]) -> Result<bool, String> {
     let number = |value: &Value, what: &str| match value.kind() {
         Kind::Int(int) => Ok(int as f64),
         Kind::Float(float) => Ok(float),
+        Kind::Str(text) => crate::value::parse_number(&text)
+            .and_then(|parsed| number_as_float(&parsed))
+            .ok_or_else(|| for_error(value, what)),
         _ => Err(for_error(value, what)),
     };
 

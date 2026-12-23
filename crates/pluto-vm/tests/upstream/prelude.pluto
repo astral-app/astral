@@ -1,0 +1,28 @@
+_soft, _port, _nomsg = true, true, true
+
+local clock = 0
+local loaders = {}
+local libraries = { coroutine = coroutine, debug = debug, math = math, string = string, table = table, utf8 = utf8, _G = _G }
+
+package = { loaded = libraries, preload = loaders }
+os = {
+    clock = function() clock += 1 return clock end,
+    exit = function() error("the test left early") end,
+    setlocale = function(name) return (name == nil or name == "C") and "C" or nil end,
+}
+io = { write = print, stdin = newuserdata() }
+libraries.package, libraries.os, libraries.io = package, os, io
+
+string.dump = dump_function
+
+local read_file <const> = read_file
+_G.read_file, _G.dump_function = nil
+
+function require(name)
+    if libraries[name] == nil then
+        local loader = loaders[name] or assert(load(assert(read_file(name .. ".lua"), $"no module '{name}'"), $"@{name}.lua"))
+        libraries[name] = loader(name) ?? true
+    end
+
+    return libraries[name]
+end

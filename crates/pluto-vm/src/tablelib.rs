@@ -24,7 +24,7 @@ pub(crate) fn set(vm: &mut Vm, list: &Value, index: i64, value: Value) -> Result
 
 fn insert(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let list = Value::Table(check_table(&arguments, 0, "insert")?);
-    let end = length_of(vm, &list)? + 1;
+    let end = length_of(vm, &list)?.wrapping_add(1);
 
     match arguments.len() {
         2 => set(vm, &list, end, argument(&arguments, 1))?,
@@ -50,10 +50,7 @@ fn remove(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let size = length_of(vm, &list)?;
     let mut position = optional_integer(&arguments, 1, "remove", size)?;
 
-    if arguments.len() > 1
-        && size + 1 != position
-        && (position as u64).wrapping_sub(1) > size as u64
-    {
+    if arguments.len() > 1 && size != position && (position as u64).wrapping_sub(1) > size as u64 {
         return Err(bad_argument(1, "remove", "position out of bounds"));
     }
 
@@ -165,6 +162,9 @@ fn merge_sort(vm: &mut Vm, items: &mut Vec<Value>, comparator: &Value) -> Result
     Ok(())
 }
 
+const MAX_SORTED: i64 = i32::MAX as i64;
+const MAX_PREPARED: i64 = 1 << 16;
+
 pub(crate) fn sort(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let list = Value::Table(check_table(&arguments, 0, "sort")?);
     let comparator = argument(&arguments, 1);
@@ -177,7 +177,12 @@ pub(crate) fn sort(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Err
     }
 
     let size = length_of(vm, &list)?;
-    let mut items = Vec::with_capacity(size.max(0) as usize);
+
+    if size >= MAX_SORTED {
+        return Err(bad_argument(0, "sort", "array too big"));
+    }
+
+    let mut items = Vec::with_capacity(size.clamp(0, MAX_PREPARED) as usize);
 
     for index in 1..=size {
         items.push(get(vm, &list, index)?);
@@ -204,7 +209,16 @@ fn move_elements(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error
     };
 
     if end >= from {
+        if from <= 0 && end >= i64::MAX + from {
+            return Err(bad_argument(2, "move", "too many elements to move"));
+        }
+
         let count = end - from;
+
+        if target_start > i64::MAX - count {
+            return Err(bad_argument(3, "move", "destination wrap around"));
+        }
+
         let overlapping =
             target_start > from && target_start <= end && source.raw_equals(&destination);
         if overlapping {

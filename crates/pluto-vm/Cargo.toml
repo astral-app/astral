@@ -17,5 +17,8 @@ default-features = false
 [target.'cfg(all(target_arch = "aarch64", any(target_os = "macos", target_os = "linux", target_os = "android")))'.dependencies]
 libc = "0.2"
 
+[dev-dependencies]
+toml = "1.2"
+
 [lints.clippy]
 float_cmp = "allow"

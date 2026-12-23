@@ -1,0 +1,45 @@
+local own = {}
+setmetatable(own, own)
+own.__newindex = own
+print((pcall(function() own[10] = true end)))
+
+local kept
+do
+    local paused = coroutine.create(function()
+        local count = 41
+        kept = function()
+            count += 1
+            return count
+        end
+        coroutine.yield()
+    end)
+    coroutine.resume(paused)
+    paused = nil
+end
+collectgarbage()
+print(kept(), kept())
+
+local broken = coroutine.create(function() error("stopped", 0) end)
+coroutine.resume(broken)
+print(coroutine.close(broken))
+
+print(pcall(function()
+    local outer <close> = setmetatable({}, { __close = function(_, problem) print("closing", problem) end })
+    local inner <close> = setmetatable({}, { __close = function() error("while closing", 0) end })
+    error("first", 0)
+end))
+
+local many = { "local list, x = {}" }
+for index = 1, 300 do
+    many:insert($"x = 'constant {index}'")
+end
+many:insert("list:insert(5) return #list")
+print(load(many:concat("\n"))())
+
+print(pcall(table.sort, setmetatable({}, { __len = function() return math.maxinteger end })))
+print(string.gsub("a b cd", " *", "-"))
+print(string.format("[%-4c][%4c][%+#08.0f]", 97, 98, 100))
+print(utf8.offset("a\u{20AC}b", 2))
+print(string.find("a\0b", "%z"))
+print(load("return 1", "text", "b"))
+print(select("#", load("goto done global * ::done:: print(1)")))
