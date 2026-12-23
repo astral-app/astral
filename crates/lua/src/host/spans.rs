@@ -413,7 +413,7 @@ pub unsafe fn astral_lua_span_transform(
 
             if !host::call(plugin, 2, 1, "text transform") {
                 lua.set_top(top);
-                host::fail_and_stop(plugin);
+                host::draw_failed(plugin);
                 break;
             }
 

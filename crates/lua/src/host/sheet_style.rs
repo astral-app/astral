@@ -89,7 +89,7 @@ pub fn style() -> Option<SheetStyle> {
         }
 
         if unsafe { (*plugin).failed } {
-            host::stop_plugin(plugin);
+            host::draw_failed(plugin);
         }
     }
 

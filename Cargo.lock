@@ -261,7 +261,7 @@ dependencies = [
 
 [[package]]
 name = "astral-android"
-version = "0.48.0"
+version = "0.49.0"
 dependencies = [
  "astral-art",
  "astral-core",
@@ -317,7 +317,7 @@ dependencies = [
 
 [[package]]
 name = "astral-core"
-version = "0.48.0"
+version = "0.49.0"
 dependencies = [
  "arc-swap",
  "astral-base",
@@ -470,7 +470,7 @@ dependencies = [
 
 [[package]]
 name = "astral-ios"
-version = "0.48.0"
+version = "0.49.0"
 dependencies = [
  "astral-app-group",
  "astral-core",
@@ -680,7 +680,7 @@ dependencies = [
 
 [[package]]
 name = "astral-tools"
-version = "0.48.0"
+version = "0.49.0"
 dependencies = [
  "astral-core",
  "astral-devices",
