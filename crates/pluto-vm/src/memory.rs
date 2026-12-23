@@ -37,6 +37,14 @@ pub(crate) fn shrank(bytes: usize) {
     }
 }
 
+/// Leaves what `work` makes and keeps out of the running VM's count.
+pub(crate) fn uncounted<T>(work: impl FnOnce() -> T) -> T {
+    let before = HELD.get();
+    let result = work();
+    HELD.set(before);
+    result
+}
+
 pub(crate) fn resized(before: usize, after: usize) {
     shrank(before);
     grew(after);

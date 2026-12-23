@@ -1,6 +1,8 @@
 use core::ffi::{c_int, c_void};
 use std::sync::OnceLock;
 
+use astral_pluto_capi::SharedCode;
+
 use crate::api::{self as lua, CFunction, LuaState};
 use crate::handle::Lua;
 use crate::host::api::{self as api, guarded};
@@ -18,7 +20,7 @@ use crate::support::bridge::bytes;
 
 const PRELUDE_SOURCE: &str = include_str!("../prelude.lua");
 
-static PRELUDE: OnceLock<Vec<u8>> = OnceLock::new();
+static PRELUDE: OnceLock<Option<SharedCode>> = OnceLock::new();
 
 unsafe extern "C" fn collect_chunk(
     _: *mut LuaState,
@@ -70,8 +72,10 @@ fn compile_prelude() -> Vec<u8> {
     bytecode
 }
 
-pub fn prelude() -> &'static [u8] {
-    PRELUDE.get_or_init(compile_prelude)
+pub(crate) fn prelude() -> Option<&'static SharedCode> {
+    PRELUDE
+        .get_or_init(|| SharedCode::load(&compile_prelude()).ok())
+        .as_ref()
 }
 
 macro_rules! entries {
@@ -175,6 +179,7 @@ entries! {
     relabel => ui::relabel,
     motion => ui::motion,
     animate => ui::animate,
+    drag => ui::drag,
     show_alert => ui::show_alert,
     confirm => ui::confirm,
     open_sheet => ui::open_sheet,
@@ -194,6 +199,8 @@ entries! {
     composer => ui::register_composer_decorator,
     message_background => ui::register_message_background,
     node_patch => ui::register_node_patch,
+    listen_to_nodes => ui::listen_to_nodes,
+    stop_listening_to_nodes => ui::stop_listening_to_nodes,
     hide_nodes => ui::hide_nodes,
     show_nodes => ui::show_nodes,
     node_insert => ui::register_node_insert,
@@ -473,6 +480,7 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
             ("relabel", relabel),
             ("motion", motion),
             ("animate", animate),
+            ("drag", drag),
             ("alert", show_alert),
             ("confirm", confirm),
             ("pick_date", pick_date),
@@ -514,6 +522,8 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
             ("composer", composer),
             ("message_background", message_background),
             ("patch", node_patch),
+            ("on", listen_to_nodes),
+            ("off", stop_listening_to_nodes),
             ("hide", hide_nodes),
             ("show", show_nodes),
             ("insert", node_insert),

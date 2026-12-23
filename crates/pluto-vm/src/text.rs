@@ -2,12 +2,13 @@ use std::alloc::{Layout, alloc, dealloc, handle_alloc_error};
 use std::cell::Cell;
 use std::mem::MaybeUninit;
 use std::ptr::NonNull;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 use crate::marks::{self, Marks};
 
 #[repr(C)]
 struct Header {
-    strong: Cell<usize>,
+    strong: AtomicUsize,
     length: u32,
     marks: Marks,
     hash: Cell<u64>,
@@ -52,7 +53,7 @@ impl Str {
 
         unsafe {
             header.as_ptr().write(Header {
-                strong: Cell::new(1),
+                strong: AtomicUsize::new(1),
                 length: stored_length,
                 marks,
                 hash: Cell::new(NOT_HASHED),
@@ -120,15 +121,22 @@ impl Str {
     }
 
     pub fn strong_count(this: &Str) -> usize {
-        this.header().strong.get()
+        this.header().strong.load(Relaxed)
+    }
+
+    /// Lets every thread use the string from now on. It is never freed.
+    pub(crate) fn share(this: &Str) {
+        Str::table_hash(this);
+        this.header()
+            .strong
+            .store(crate::shared::SHARED_COUNT, Relaxed);
     }
 }
 
 impl Clone for Str {
     #[inline(always)]
     fn clone(&self) -> Str {
-        let strong = &self.header().strong;
-        strong.set(strong.get() + 1);
+        crate::shared::retain(&self.header().strong);
         Str {
             header: self.header,
         }
@@ -138,11 +146,7 @@ impl Clone for Str {
 impl Drop for Str {
     #[inline(always)]
     fn drop(&mut self) {
-        let strong = &self.header().strong;
-        let remaining = strong.get() - 1;
-        strong.set(remaining);
-
-        if remaining == 0 {
+        if crate::shared::release(&self.header().strong) {
             release(self.header);
         }
     }

@@ -56,7 +56,7 @@ jobs:
           github-cache-mode: objects
           incremental: "false"
 
-      - uses: ./.github/actions/astral-cli
+      - uses: $/.github/actions/astral-cli
         if: steps.inputs.outputs.built != 'true'
         with:
           token: ${{ github.token }}

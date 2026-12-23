@@ -161,6 +161,81 @@ fn ask(event: Event, payload: &Value, wants: impl Fn(&Plugin) -> bool) -> bool {
     false
 }
 
+pub struct ViewTarget<'a> {
+    pub node: i32,
+    pub identifier: &'a str,
+    pub kind: &'a str,
+}
+
+pub fn view_event(target: &ViewTarget, event: &str, payload: &Value) -> bool {
+    let listens = |entry: &host::NodePatch| {
+        entry
+            .event
+            .as_ref()
+            .is_some_and(|wanted| wanted.name == event)
+            && entry.covers(target.identifier, target.kind)
+    };
+    let channel = crate::wire::ids::current_channel();
+    let message = crate::wire::patch::message_of_identifier(target.identifier.as_bytes());
+
+    for plugin in having(|plugin| plugin.node_patches.iter().any(listens)) {
+        let Some(_held) = plugin_turn(plugin) else {
+            continue;
+        };
+
+        if !super::scopes::allows_channel(unsafe { (*plugin).identifier() }, channel) {
+            continue;
+        }
+
+        let listeners: Vec<(usize, c_int)> = unsafe { &*plugin }
+            .node_patches
+            .iter()
+            .filter(|entry| listens(entry))
+            .map(|entry| (entry.prefix.len(), entry.reference))
+            .collect();
+
+        for (prefix, reference) in listeners {
+            let is_registered = unsafe { &*plugin }
+                .node_patches
+                .iter()
+                .any(|entry| entry.event.is_some() && entry.reference == reference);
+
+            if !is_registered || unsafe { !(*plugin).running() } {
+                continue;
+            }
+
+            let Some(mut lua) = plugin_lua(plugin) else {
+                continue;
+            };
+
+            let facts = json!({
+                "id": target.identifier,
+                "key": target.identifier.get(prefix..).unwrap_or_default(),
+                "type": target.kind,
+                "node": target.node,
+                "message_id": (message != 0).then(|| message.to_string()),
+                "channel_id": (channel != 0).then(|| channel.to_string()),
+            });
+            lua.push_reference(reference);
+            lua.push_json(&facts, 0);
+            lua.push_json(payload, 0);
+
+            if !host::call_or_stop(plugin, 2, 1, "view event") {
+                break;
+            }
+
+            let is_claimed = lua.is_true(-1);
+            lua.pop(1);
+
+            if is_claimed {
+                return true;
+            }
+        }
+    }
+
+    false
+}
+
 fn pick_expression_value(event: Event, field: &str, value: &str) -> bool {
     let channel = crate::wire::ids::current_channel();
 
@@ -1345,7 +1420,7 @@ fn advance_media_save(id: u64) {
 
         if !host::call(plugin, 2, 0, "media save") {
             lua.set_top(top);
-            host::fail_and_stop(plugin);
+            host::callback_failed(plugin);
 
             if media_saves()
                 .0
@@ -1468,7 +1543,7 @@ pub fn transform_outgoing_message(channel: &str, operation: &str, content: &str)
 
             if !host::call(plugin, 2, 1, "outgoing message transform") {
                 lua.set_top(top);
-                host::fail_and_stop(plugin);
+                host::callback_failed(plugin);
                 break;
             }
 
@@ -1571,7 +1646,7 @@ pub fn composer_styles(text: &[u8]) -> Value {
 
             if !host::call(plugin, 2, 1, "composer formatting") {
                 lua.set_top(top);
-                host::fail_and_stop(plugin);
+                host::draw_failed(plugin);
                 break;
             }
 

@@ -166,7 +166,7 @@ fn forge_test(root: &std::path::Path, packages: Option<&[String]>) -> Result<(),
     repo::run(root, "forge", &arguments)
 }
 
-pub const CRANELIFT_TOOLCHAIN: &str = "nightly-2026-12-18";
+pub const CRANELIFT_TOOLCHAIN: &str = "nightly-2026-12-23";
 const NIGHTLY_RUSTFLAGS: &str = "-Zthreads=8 -Zshare-generics=y";
 const DEPENDENCIES_ON_LLVM: &str = "profile.dev.package.\"*\".codegen-backend=\"llvm\"";
 const TAIL_CALLS_ON_LLVM: &str = "profile.dev.package.astral-pluto-vm.codegen-backend=\"llvm\"";
@@ -390,6 +390,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     }
 
     if parts.contains(&"rust") {
+        crate::objc_calls::check_all()?;
         lint_rust()?;
         crate::rust_magic::check_all()?;
         crate::rust_exports::check_all()?;

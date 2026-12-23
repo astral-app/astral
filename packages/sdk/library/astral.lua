@@ -1507,6 +1507,22 @@ function astral.ui.motion(kind, enabled) end
 ---@return boolean animated
 ---@return string? reason
 function astral.ui.animate(node, properties, spring, from) end
+
+---@class astral.SnapPoint
+---@field x number
+---@field y number
+
+---@class astral.DragOptions
+---@field points astral.SnapPoint[] 1 to 32 offsets from where Discord draws the node; it starts at the first
+---@field momentum? number how far a flick carries, 0 to 1; default 0.2
+---@field spring? {mass?: number, stiffness?: number, damping?: number}
+
+---Lets a finger drag a node and springs it to the nearest of `points` on release, on Phoenix's own animation thread. The drag stays inside the box around the points. Pass nil to stop and spring it back. Returns false and the reason when Phoenix runs its own animation on that node or has sent no animated view yet. Needs `ui.patch`; experimental, API 0.16.0.
+---@param node astral.Node|integer
+---@param options? astral.DragOptions
+---@return boolean dragging
+---@return string? reason
+function astral.ui.drag(node, options) end
 ---Animates each node matching `selector` in as Discord draws it: from `from` (default `{ opacity = 0, scale = 0.92 }`) to rest on Phoenix's animation thread, once per node, such as a fade or scale-fade for arriving messages. Needs `ui.patch`; API 0.7.0.
 ---@param selector string|astral.PatchSelector
 ---@param options? { from?: {opacity?: number, scale?: number, rotation?: number, translate_x?: number, translate_y?: number}, spring?: {mass?: number, stiffness?: number, damping?: number} }
@@ -1615,6 +1631,24 @@ function astral.ui.patch(selector, patcher) end
 ---Keeps every node the selector matches hidden across Phoenix redraws, without running Lua per node. Shares `astral.ui.patch`'s limit of 32 per plugin and ends when the plugin stops. Needs `ui.patch`; API 0.2.0.
 ---@param selector string|astral.PatchSelector
 function astral.ui.hide(selector) end
+---@class astral.ViewEventTarget
+---@field id string
+---@field key string the part of id after the prefix, such as a message ID
+---@field type string
+---@field node integer
+---@field message_id? string
+---@field channel_id? string the open channel
+
+---Runs `listener` when Phoenix sends `event` for a node the selector matches, such as `press`, `longPress`, `layout`, `dismiss` or `pageSelect`. Returning true claims the event, so neither Discord nor a later plugin sees it. astral asks the phone for events Discord does not listen to and keeps them from Discord. `payload` holds what the event carries, or nil. Typed text is not available here. Counts towards `astral.ui.patch`'s limit of 32. Needs `ui.patch`; API 0.16.0.
+---@param selector string|astral.PatchSelector
+---@param event string
+---@param listener fun(node: astral.ViewEventTarget, payload: any): boolean?
+---@return integer listener for `astral.ui.off`
+function astral.ui.on(selector, event, listener) end
+---Ends an `astral.ui.on` listener; false when it had already ended. Needs `ui.patch`; API 0.16.0.
+---@param listener integer
+---@return boolean
+function astral.ui.off(listener) end
 ---Stops hiding what `astral.ui.hide(selector)` hid; false when nothing matched.
 ---@param selector string|astral.PatchSelector
 ---@return boolean
@@ -2241,11 +2275,12 @@ function astral.toml.decode(text) end
 function astral.toml.encode(value) end
 function astral.events.off(subscription) end
 ---@class astral.TappedCall
----@field module string the native module, such as `"Browser"`
----@field method string the method, such as `"open"`
+---@field module string the native module, such as `"Browser"`, or the event, such as `"@thermalState"`
+---@field method? string the method, such as `"open"`; nil for an event
 ---@field arguments any the decoded arguments
 ---Calls `callback` with each call Phoenix's guest makes into a native module, such as storage, notifications, haptics or links, including local state changes that never reach the gateway. Calls arrive after the fact and cannot be changed. At most 8 taps per plugin. Needs `events.gateway`; API 0.2.0.
----@param module string a native module name as Phoenix registers it
+---A module that starts with `@` taps an event the phone sends to Phoenix instead, such as `@keyboardSettled`, `@thermalState`, `@upload` or `@playFinished`; API 0.16.0. Events that can carry sign-in, payment or private data are refused.
+---@param module string a native module name as Phoenix registers it, or an event name with its `@`
 ---@param callback fun(call: astral.TappedCall)
 ---@return integer tap
 function astral.events.tap(module, callback) end

@@ -8,6 +8,61 @@ use super::host_names;
 
 pub type TapHandler = fn(Value);
 
+const EVENT_FRAME: u8 = 3;
+const EVENT_MARK: char = '@';
+
+const OPEN_EVENTS: [&str; 48] = [
+    "accessibilityService",
+    "announcementFinished",
+    "app",
+    "appIcon",
+    "appInactive",
+    "appearance",
+    "backgroundSync",
+    "backgroundUploads",
+    "cacheSize",
+    "connected",
+    "datePickerDialog",
+    "exportProgress",
+    "foldSeam",
+    "fontScale",
+    "frameTimes",
+    "hardwareKeyboard",
+    "imageLoad",
+    "imageSize",
+    "keyboardSettled",
+    "languageInstall",
+    "libraryChanged",
+    "memory",
+    "modalNavBar",
+    "musicLoad",
+    "navBar",
+    "network",
+    "pinsMeasured",
+    "playFinished",
+    "prefersCrossFade",
+    "recordPermission",
+    "reduceMotion",
+    "resolution",
+    "rtcRegionLatency",
+    "saved",
+    "scene",
+    "screenReader",
+    "screenshot",
+    "shake",
+    "silentMode",
+    "stall",
+    "systemOverlay",
+    "thermalState",
+    "timeChanged",
+    "transcode",
+    "transcodeProgress",
+    "turnStats",
+    "updates",
+    "upload",
+];
+
+static TAPPED_EVENTS: RwLock<BTreeSet<u16>> = RwLock::new(BTreeSet::new());
 static TAPPED: RwLock<BTreeSet<u16>> = RwLock::new(BTreeSet::new());
 static HANDLER: RwLock<Option<TapHandler>> = RwLock::new(None);
 
@@ -17,6 +72,58 @@ pub fn set_handler(handler: TapHandler) {
 
 pub fn set_modules(modules: impl IntoIterator<Item = u16>) {
     *TAPPED.write().unwrap_or_else(PoisonError::into_inner) = modules.into_iter().collect();
+}
+
+pub fn set_events(events: impl IntoIterator<Item = u16>) {
+    *TAPPED_EVENTS
+        .write()
+        .unwrap_or_else(PoisonError::into_inner) = events.into_iter().collect();
+}
+
+pub fn watches_events() -> bool {
+    !TAPPED_EVENTS
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .is_empty()
+}
+
+pub fn is_event(name: &str) -> bool {
+    name.starts_with(EVENT_MARK)
+}
+
+pub fn is_withheld(event: &str) -> bool {
+    !OPEN_EVENTS.contains(&event.trim_start_matches(EVENT_MARK))
+}
+
+pub fn observe_event(frame: &[u8]) {
+    if frame.first() != Some(&EVENT_FRAME) || frame.len() < 6 {
+        return;
+    }
+
+    let number = u16::from_le_bytes([frame[4], frame[5]]);
+
+    if !TAPPED_EVENTS
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .contains(&number)
+    {
+        return;
+    }
+
+    let Some(handler) = *HANDLER.read().unwrap_or_else(PoisonError::into_inner) else {
+        return;
+    };
+    let Some((name, _)) = host_names::matching(&EVENT_MARK.to_string())
+        .into_iter()
+        .find(|(name, known)| *known == number && is_event(name))
+    else {
+        return;
+    };
+    let Some(arguments) = super::host_log::event_arguments(frame) else {
+        return;
+    };
+
+    handler(json!({ "module": name, "arguments": arguments }));
 }
 
 pub fn module_number(name: &str) -> Option<u16> {

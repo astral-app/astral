@@ -424,6 +424,24 @@ pub struct NodePatch {
     pub kind: String,
     pub reference: c_int,
     pub rule: Option<std::sync::Arc<rules::PatchRule>>,
+    pub event: Option<ViewEvent>,
+}
+
+#[derive(Clone)]
+pub struct ViewEvent {
+    pub name: String,
+    pub bit: u32,
+}
+
+impl NodePatch {
+    pub fn covers(&self, identifier: &str, kind: &str) -> bool {
+        identifier.starts_with(&self.prefix)
+            && if is_node_path(kind) {
+                self.kind == kind
+            } else {
+                !is_node_path(&self.kind) && (self.kind.is_empty() || self.kind == kind)
+            }
+    }
 }
 
 impl NodePatch {
@@ -1224,6 +1242,7 @@ pub(crate) fn call_started(
 ) -> bool {
     let (identifier, sandbox) = unsafe { ((*plugin).identifier().to_owned(), (*plugin).sandbox) };
     let Some(sandbox) = sandbox else { return false };
+    unsafe { (*plugin).refused = false };
     trace_enter_stage(&identifier, stage);
     let observed = unsafe { !(*plugin).signed } && !SETUP_STAGES.contains(&stage);
 
@@ -1286,6 +1305,65 @@ pub(crate) fn fail_and_stop(plugin: *mut Plugin) {
     stop_plugin(plugin);
 }
 
+thread_local! {
+    static DRAWING: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+}
+
+/// Marks this thread as drawing Discord's screen while `work` runs, so that a plugin that fails
+/// is only stopped once the draw has let go of its locks.
+pub fn while_drawing<T>(work: impl FnOnce() -> T) -> T {
+    struct Restore(bool);
+
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            DRAWING.set(self.0);
+        }
+    }
+
+    let _restore = Restore(DRAWING.replace(true));
+    work()
+}
+
+/// Stops a plugin whose callback failed, unless it only ran into a permission the user turned off.
+pub(crate) fn callback_failed(plugin: *mut Plugin) {
+    if DRAWING.get() {
+        draw_failed(plugin);
+        return;
+    }
+
+    if !refused(plugin) {
+        fail_and_stop(plugin);
+    }
+}
+
+/// Like `callback_failed` for a callback that draws. Stopping a plugin takes the locks a draw
+/// holds, so the plugin is marked as failed at once and stopped on a worker.
+pub(crate) fn draw_failed(plugin: *mut Plugin) {
+    if refused(plugin) {
+        return;
+    }
+
+    mark_failed(plugin);
+    let identifier = unsafe { (*plugin).identifier().to_owned() };
+
+    crate::support::executor::spawn(move || {
+        let _held = lock();
+        let failed = plugins().into_iter().find(|plugin| {
+            let plugin = unsafe { &**plugin };
+            plugin.identifier() == identifier && plugin.failed && plugin.state.is_some()
+        });
+
+        if let Some(plugin) = failed {
+            stop_plugin(plugin);
+        }
+    });
+}
+
+fn refused(plugin: *mut Plugin) -> bool {
+    let plugin = unsafe { &*plugin };
+    plugin.refused && !plugin.failed
+}
+
 pub(crate) fn call_or_stop(
     plugin: *mut Plugin,
     arguments: c_int,
@@ -1296,7 +1374,7 @@ pub(crate) fn call_or_stop(
         return true;
     }
 
-    fail_and_stop(plugin);
+    callback_failed(plugin);
 
     false
 }
@@ -1863,8 +1941,7 @@ fn run_prelude(plugin: *mut Plugin) -> bool {
         return false;
     };
 
-    let error =
-        unsafe { (*sandbox.as_ptr()).load_trusted(crate::host::install::prelude(), c"=astral") };
+    let error = unsafe { (*sandbox.as_ptr()).load_prelude() };
 
     if let Some(error) = error {
         report(plugin, "prelude", &String::from_utf8_lossy(&error));

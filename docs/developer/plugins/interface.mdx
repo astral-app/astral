@@ -20,6 +20,17 @@ end)
 
 Props include `background`, `radius`, `opacity`, `padding`, `margin`, `border_color`, `text_color`, `text_scale`, `size_scale`, `gradient`, `reverse` and `hidden`. Needs `ui.patch`.
 
+## Listening to Nodes
+
+`astral.ui.on(selector, event, fn)` runs `fn(node, payload)` when Phoenix sends an event, such as `press`, `longPress`, `drag` or `dismiss`, for a node the selector matches. Return `true` to keep it from Discord. `astral.ui.off(listener)` ends it.
+
+```lua main.lua
+astral.ui.on("message-row", "longPress", fn(node)
+	astral.ui.toast(node.id)
+	return true
+end)
+```
+
 ## Inserting Nodes
 
 `astral.ui.insert(selector, build, on_press)` adds up to 32 nodes to every node matching the selector. `build(node)` returns a node or a list of `view`, `text`, `image`, `player`, `lottie` or `slider` nodes.

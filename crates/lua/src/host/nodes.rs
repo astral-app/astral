@@ -175,7 +175,7 @@ pub unsafe fn astral_lua_image_rewrite(
             lua.push_str(&current);
 
             if !host::call(plugin, 1, 1, "image rewrite") {
-                host::fail_and_stop(plugin);
+                host::draw_failed(plugin);
                 break;
             }
 
@@ -311,15 +311,14 @@ pub unsafe fn astral_lua_patch_node(
         let patches: Vec<(usize, c_int, Option<Arc<PatchRule>>)> = unsafe { &*plugin }
             .node_patches
             .iter()
-            .filter(|entry| {
-                identifier.starts_with(&entry.prefix)
-                    && if host::is_node_path(&kind) {
-                        entry.kind == kind
-                    } else {
-                        !host::is_node_path(&entry.kind)
-                            && (entry.kind.is_empty() || entry.kind == kind)
-                    }
+            .filter(|entry| entry.covers(&identifier, &kind))
+            .inspect(|entry| {
+                if let Some(event) = &entry.event {
+                    patch.fields |= crate::wire::abi::PATCH_EVENTS;
+                    patch.events |= event.bit;
+                }
             })
+            .filter(|entry| entry.event.is_none())
             .map(|entry| (entry.prefix.len(), entry.reference, entry.rule.clone()))
             .collect();
 
@@ -371,7 +370,7 @@ pub unsafe fn astral_lua_patch_node(
 
             if !host::boundary::call(plugin, reference, 1, 1, "node patch") {
                 lua.set_top(top);
-                host::fail_and_stop(plugin);
+                host::draw_failed(plugin);
                 break;
             }
 
@@ -972,7 +971,7 @@ pub unsafe fn astral_lua_insert_nodes(
 
             if !host::boundary::call(plugin, build, 1, 1, "node insert") {
                 lua.set_top(top);
-                host::fail_and_stop(plugin);
+                host::draw_failed(plugin);
                 continue;
             }
 
@@ -1135,7 +1134,7 @@ pub unsafe fn astral_lua_code_block(
 
             if !host::call(plugin, 1, 1, "code block insert") {
                 lua.set_top(top);
-                host::fail_and_stop(plugin);
+                host::draw_failed(plugin);
                 return 0;
             }
 
@@ -1226,7 +1225,7 @@ fn computed_background(
 
             if !host::call(plugin, 1, 1, "message background") {
                 lua.set_top(top);
-                host::fail_and_stop(plugin);
+                host::draw_failed(plugin);
                 break;
             }
 
@@ -1287,7 +1286,7 @@ fn computed_background(
         }
 
         if unsafe { (*plugin).failed } {
-            host::stop_plugin(plugin);
+            host::draw_failed(plugin);
         }
     }
 
@@ -1620,7 +1619,7 @@ pub fn press_decoration(identifier: &str) -> bool {
 
         if !host::call(plugin, 2, 0, "decoration press") {
             lua.set_top(top);
-            host::fail_and_stop(plugin);
+            host::callback_failed(plugin);
             return true;
         }
 
@@ -1788,7 +1787,7 @@ fn decorate_with_lua(context: &AstralDecorationContext, tags: &mut [AstralTag]) 
         }
 
         if unsafe { (*plugin).failed } {
-            host::stop_plugin(plugin);
+            host::draw_failed(plugin);
         }
     }
 
@@ -2111,7 +2110,7 @@ fn press_inserted_node_with(identifier: &str, value: Option<PressValue<'_>>, lon
 
             if !host::call(plugin, 2, 0, "code block press") {
                 lua.set_top(top);
-                host::fail_and_stop(plugin);
+                host::callback_failed(plugin);
                 return true;
             }
 
@@ -2150,7 +2149,7 @@ fn press_inserted_node_with(identifier: &str, value: Option<PressValue<'_>>, lon
 
         if !host::call(plugin, 2 + c_int::from(value.is_some()), 0, "insert press") {
             lua.set_top(top);
-            host::fail_and_stop(plugin);
+            host::callback_failed(plugin);
             return true;
         }
 

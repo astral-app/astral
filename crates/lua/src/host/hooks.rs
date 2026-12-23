@@ -310,7 +310,7 @@ pub unsafe fn astral_lua_relabel(
         }
 
         if unsafe { (*plugin).failed } {
-            host::stop_plugin(plugin);
+            host::draw_failed(plugin);
         }
     }
 
