@@ -1,3 +1,4 @@
+mod bots;
 mod buckets;
 mod client;
 mod contacts;
@@ -17,6 +18,7 @@ mod server_routes;
 mod settings;
 mod shares;
 mod state;
+mod unsent;
 
 pub use client::{Row, reacted};
 pub use crowd::{Crowd, Deed, Intent, Pace};

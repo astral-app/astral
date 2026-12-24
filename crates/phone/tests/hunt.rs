@@ -1,8 +1,11 @@
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use astral_phone::hunt::Hunt;
+use astral_core::discord::cache;
+use astral_phone::hunt::{Deed, Hunt};
 use astral_phone::{Setup, Simulator};
+use astral_world::World;
 use serde_json::{Value, json};
 
 const PLUGIN: &str = "studio.hunted";
@@ -103,7 +106,7 @@ fn released() {
     add_screens(&mut simulator);
     let begun = Instant::now();
 
-    match Hunt::begin(&simulator, &id, SEEDS[0]) {
+    match Hunt::begin(&mut simulator, &id, SEEDS[0]) {
         Err(problem) => println!("{name}: {problem}"),
         Ok(mut hunt) => {
             hunt.step(&mut simulator, trials);
@@ -134,7 +137,7 @@ fn add_screens(simulator: &mut Simulator) {
 fn many_screens_do_not_hold_up_a_good_guess() {
     let (mut simulator, root) = hunted("magic_word");
     add_screens(&mut simulator);
-    let mut hunt = Hunt::begin(&simulator, PLUGIN, SEEDS[0]).expect("a hunt");
+    let mut hunt = Hunt::begin(&mut simulator, PLUGIN, SEEDS[0]).expect("a hunt");
     let begun = Instant::now();
 
     for _ in 0..SOON / FEW_TRIALS {
@@ -154,7 +157,7 @@ fn many_screens_do_not_hold_up_a_good_guess() {
 
 fn finds(name: &str, line: usize, seed: u64) {
     let (mut simulator, root) = hunted(name);
-    let mut hunt = Hunt::begin(&simulator, PLUGIN, seed).expect("a hunt");
+    let mut hunt = Hunt::begin(&mut simulator, PLUGIN, seed).expect("a hunt");
     let begun = Instant::now();
 
     for _ in 0..MOST_TRIALS / TRIALS_AT_ONCE {
@@ -229,10 +232,65 @@ hunts! {
     endless_loop 5,
 }
 
+fn event(kind: &str, data: &Value) -> Deed {
+    Deed::Gateway {
+        event: json!({ "op": 0, "s": 1, "t": kind, "d": data }),
+    }
+}
+
+#[test]
+fn every_try_starts_from_the_same_discord() {
+    let (mut simulator, root) = hunted("clean");
+    let channel = simulator.channel().to_owned();
+    let deleted = simulator.client().channels[&channel].clone();
+    let mut hunt = Hunt::begin(&mut simulator, PLUGIN, SEEDS[0]).expect("a hunt");
+    let before = kept(&simulator, &channel);
+    assert!(before.stored.is_some() && before.messages > 0);
+
+    for deeds in [
+        vec![event("CHANNEL_DELETE", &deleted)],
+        vec![
+            Deed::Say {
+                text: "hello".to_owned(),
+            },
+            Deed::Open {
+                route: "settings".to_owned(),
+            },
+        ],
+    ] {
+        hunt.try_out(&mut simulator, &deeds);
+        assert_ne!(kept(&simulator, &channel), before, "{deeds:?}");
+        hunt.try_out(&mut simulator, &[]);
+        assert_eq!(kept(&simulator, &channel), before, "{deeds:?}");
+    }
+
+    hunt.end(&mut simulator);
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[derive(Debug, PartialEq)]
+struct Kept {
+    stored: Option<Value>,
+    known: bool,
+    messages: usize,
+    sent: usize,
+}
+
+fn kept(simulator: &Simulator, channel: &str) -> Kept {
+    let count = |world: &World| world.messages.get(channel).map_or(0, BTreeMap::len);
+
+    Kept {
+        stored: cache::channel_name(channel).map(Value::from),
+        known: simulator.client().channels.contains_key(channel),
+        messages: count(simulator.client()),
+        sent: count(simulator.server()),
+    }
+}
+
 #[test]
 fn a_careful_plugin_has_no_crashes() {
     let (mut simulator, root) = hunted("clean");
-    let mut hunt = Hunt::begin(&simulator, PLUGIN, SEEDS[0]).expect("a hunt");
+    let mut hunt = Hunt::begin(&mut simulator, PLUGIN, SEEDS[0]).expect("a hunt");
     let begun = Instant::now();
     hunt.step(&mut simulator, CLEAN_TRIALS);
     let report = json!(hunt.report());
@@ -253,7 +311,7 @@ fn a_seed_always_hunts_the_same_way() {
     let (mut simulator, root) = hunted("clean");
 
     let mut hunt_again = || {
-        let mut hunt = Hunt::begin(&simulator, PLUGIN, SEEDS[1]).expect("a hunt");
+        let mut hunt = Hunt::begin(&mut simulator, PLUGIN, SEEDS[1]).expect("a hunt");
         hunt.step(&mut simulator, TRIALS_AT_ONCE * 4);
         let report = json!(hunt.report());
         hunt.end(&mut simulator);

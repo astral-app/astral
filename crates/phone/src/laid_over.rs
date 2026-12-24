@@ -1,10 +1,11 @@
 use serde_json::{Value, json};
 
 use crate::choices::{CHOICE, SHORT_CHOICE};
+use crate::dress::FIRST_ASTRAL_NODE;
 use crate::pages::{CLEAR, MENU};
 use crate::rest::visit;
 
-const OVER: i64 = 100_000_000;
+const OVER: i32 = 100_000_000;
 
 pub fn is_laid_over(route: &str) -> bool {
     matches!(route, CHOICE | SHORT_CHOICE | CLEAR | MENU)
@@ -52,13 +53,28 @@ fn labelled<'a>(node: &'a mut Value, label: &str) -> Option<&'a mut Value> {
         .find_map(|child| labelled(child, label))
 }
 
+fn is_raised(id: i32) -> bool {
+    (OVER..FIRST_ASTRAL_NODE).contains(&id) || id >= FIRST_ASTRAL_NODE + OVER
+}
+
 pub fn recorded_id(id: i32) -> i32 {
-    i32::try_from(i64::from(id) % OVER).unwrap_or(id)
+    if is_raised(id) { id - OVER } else { id }
+}
+
+/// The sheet's own nodes among those under a finger, or all of them where the finger missed it.
+pub fn on_sheet(nodes: &[i32]) -> Vec<i32> {
+    let raised: Vec<i32> = nodes.iter().copied().filter(|id| is_raised(*id)).collect();
+
+    if raised.is_empty() {
+        nodes.to_vec()
+    } else {
+        raised
+    }
 }
 
 fn raise(node: &mut Value) {
     if let Some(id) = node["id"].as_i64() {
-        node["id"] = json!(id + OVER);
+        node["id"] = json!(id + i64::from(OVER));
     }
 }
 

@@ -24,7 +24,7 @@ import { setPhoneClock, wallMs } from './phone-clock';
 import { measureInFont } from './phone-ruler';
 import { hasFonts, usePackFaces } from './pack-fonts';
 import type { CompiledEngine } from './compiled-engine';
-import { engineNetwork, type NetworkName } from './network-profiles';
+import type { NetworkName } from './network-profiles';
 import { type FrameMailbox, postFrames, wasTaken } from './frame-mailbox';
 import {
 	packSnapshot,
@@ -560,7 +560,7 @@ async function boot(asked: PhoneBoot) {
 		root: `/${ROOT}`,
 		now_ms: now(),
 		...setup,
-		network: engineNetwork(network),
+		network,
 	});
 
 	engine.loadScreen<JsonValue>(FIRST_SCREEN, await flow);
@@ -589,7 +589,7 @@ async function perform(asked: Extract<PhoneRequest, { id: number }>): Promise<Js
 		case 'network':
 			connect(asked.profile);
 
-			return run('phone_event', { kind: 'network', mode: engineNetwork(asked.profile) });
+			return run('phone_event', { kind: 'network', mode: asked.profile });
 		case 'tool': {
 			const happened = asked.input as JsonObject | null;
 

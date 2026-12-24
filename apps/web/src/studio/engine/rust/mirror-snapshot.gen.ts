@@ -1,4 +1,12 @@
+export type BotMenu = { id?: string; placeholder?: string; options?: Array<ChoiceOption> };
+
+export type Button = { id?: string; label?: string; style?: number; url?: string | null; disabled?: boolean };
+
 export type Channel = { id?: string; name?: string; kind?: string; parent?: string | null; topic?: string | null; writable?: boolean; tags?: Array<Tag>; private?: boolean; unread?: boolean; muted?: boolean };
+
+export type ChoiceOption = { id?: string; name?: string; icon?: string };
+
+export type ControlRow = { buttons?: Array<Button>; menu?: BotMenu | null };
 
 export type Direct = { people?: Array<string>; unread?: boolean } & Channel;
 
@@ -10,7 +18,7 @@ export type Friend = { id?: string; since_ms?: number };
 
 export type Group = { name?: string; position?: number };
 
-export type Message = { id?: string; author?: string; edited?: boolean; joined?: boolean; pinned?: boolean; forwarded?: boolean; notice?: Notice | null; content?: string; reply?: Reply | null; images?: Array<Picture>; videos?: Array<Picture>; files?: Array<File>; embeds?: Array<Embed>; stickers?: Array<Sticker>; reactions?: Array<Reaction> };
+export type Message = { id?: string; unsent?: Unsent | null; thinking?: boolean; whispered?: boolean; used?: Used | null; controls?: Array<ControlRow>; author?: string; edited?: boolean; joined?: boolean; pinned?: boolean; forwarded?: boolean; notice?: Notice | null; content?: string; reply?: Reply | null; images?: Array<Picture>; videos?: Array<Picture>; files?: Array<File>; embeds?: Array<Embed>; stickers?: Array<Sticker>; reactions?: Array<Reaction> };
 
 export type Notice = 'boost' | { 'pin': string } | { 'thread': [string, string] };
 
@@ -35,3 +43,7 @@ export type Sticker = { id?: string; name?: string; format_type?: number };
 export type Tag = { id?: string; name?: string; emoji?: string | null; image?: string | null };
 
 export type Thread = { owner?: string; count?: number; pinned?: boolean; locked?: boolean; archived?: boolean; followed?: boolean; applied?: Array<string> } & Channel;
+
+export type Unsent = 'sending' | 'failed';
+
+export type Used = { person?: string; command?: string };

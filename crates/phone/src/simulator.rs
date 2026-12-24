@@ -1,3 +1,7 @@
+mod bots;
+mod connection;
+mod moment;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use astral_core::app::{self, exchange};
@@ -5,23 +9,21 @@ use astral_core::lua::host::http::{HttpRequest, HttpResponse};
 use astral_core::lua::plugins::storage::Storage;
 use astral_core::wire::ids::wire_set_current_channel;
 use astral_guest::Payload;
-
 use astral_mirror::{
-    CLEAR_AFTER, COOLDOWNS, ChannelMenu, Clock, Form, Forwarding, Gathering, Link, ME, Managing,
-    Message, NamedEmoji, Order, Person, Pickings, Profile, SERVER_ID, Search, Snapshot, View,
-    clear_name, opening_channel, shelf_key, suggested_thread_name,
+    BotForm, CLEAR_AFTER, COOLDOWNS, ChannelMenu, Clock, Form, Forwarding, Gathering, Link, ME,
+    Managing, Message, NamedEmoji, Order, Person, Pickings, Profile, SERVER_ID, Search, Snapshot,
+    View, clear_name, opening_channel, shelf_key, suggested_thread_name,
 };
-
 use astral_world::{Act as Doing, Crowd, Pace, Response, Scene, World, ids, permissions};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::bridge::Ask;
-use crate::choices::{self, COMMUNITY, Outcome, Question};
+use crate::choices::{self, CHOICE, COMMUNITY, Outcome, Question, SHORT_CHOICE};
 use crate::controls::{self, Controls, first_text};
 use crate::dress;
 use crate::journal::{Cause, Journal};
-use crate::laid_over::{is_laid_over, lay_over, recorded_id};
+use crate::laid_over::{is_laid_over, lay_over, on_sheet, recorded_id};
 use crate::library::Library;
 use crate::pages::{self, CLEAR, Confirm, Errand, Field, MenuRow, STATUS, errand};
 use crate::picking::{Picking, ROWS_AT_ONCE, gif_embed, standard_stickers};
@@ -29,29 +31,29 @@ use crate::pictures::Pictures;
 use crate::property_names;
 use crate::rest;
 use crate::routes::{self, ANDROID_CAPTURE, Act, Motion, Pressed, Screen, Touch};
-
 use crate::server_settings::{
     CHANNEL, CHANNEL_CATEGORY, CHANNEL_PERMISSIONS, CHANNELS, Deed, MEMBERS, MODERATION, OVERVIEW,
     PERMISSIONS, ROLE, ROLE_MEMBERS, ROLES, SERVER, deed, drawn, field, merged,
 };
-
 use crate::session::{Phone, Start};
 use crate::store::Store;
 use crate::suggest::{self, Asked};
 use crate::theme_choice::{self, AUTOMATIC, DARK};
 use crate::why::Why;
+use bots::AskedMenu;
+pub use connection::Network;
+use connection::{Connection, failed_answer};
+pub use moment::Moment;
 
 const VOICE_CHANNEL: u64 = 2;
 const SIMULATED_VOICE_CHANNEL: &str = "1580000000000001004";
 const ASTRAL_NODES: std::ops::Range<i64> = 1_000_000_000..1_500_000_000;
-
 const CHANNEL_LINKS: [&str; 4] = [
     "https://discord.com/channels/",
     "https://ptb.discord.com/channels/",
     "https://canary.discord.com/channels/",
     "discord://-/channels/",
 ];
-
 const API: &str = "https://discord.com/api/v9";
 const SERVER_LINK: &str = "https://discord.com/channels";
 const DEFAULT_NAME: &str = "Nova";
@@ -98,30 +100,8 @@ const LINK_ROUTE: &str = "/open";
 const PAGES_PER_STOP: u64 = 64;
 const SHEETS_PER_PAGE: u64 = 8;
 const MAXIMUM_ROUNDS: usize = 8;
-const ONLINE_MS: f64 = 60.0;
-const SLOW_MS: f64 = 1500.0;
-const OFFLINE_ERROR: &str = "The Internet connection appears to be offline.";
 const PRESENCE_UPDATE: u64 = 3;
 const RECENT_MESSAGES: usize = 12;
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Network {
-    #[default]
-    Online,
-    Slow,
-    Offline,
-}
-
-impl Network {
-    pub fn name(self) -> &'static str {
-        match self {
-            Network::Online => "online",
-            Network::Slow => "slow",
-            Network::Offline => "offline",
-        }
-    }
-}
 
 #[derive(Deserialize)]
 pub struct Setup {
@@ -172,11 +152,13 @@ struct Stop {
     screen: Screen,
 }
 
+#[derive(Clone)]
 struct Waiting {
     due_ms: f64,
     answer: Value,
 }
 
+#[derive(Clone)]
 struct Slid {
     from: Value,
     to: f64,
@@ -233,6 +215,8 @@ pub struct Simulator {
     voice_mode: Option<String>,
     asking: Option<&'static Question>,
     reordering: Option<astral_mirror::Choice>,
+    bot_menu: Option<AskedMenu>,
+    bot_form: Option<BotForm>,
     under_sheet: Option<Value>,
     answers: BTreeMap<&'static str, String>,
     clear_after: usize,
@@ -258,7 +242,7 @@ pub struct Simulator {
     signed_in: bool,
     android: bool,
     offset_minutes: i64,
-    network: Network,
+    connection: Connection,
     now_ms: f64,
     stale: bool,
     pages: usize,
@@ -299,7 +283,6 @@ fn world_of(setup: &Setup) -> World {
         .clone()
         .unwrap_or_else(|| person_named(DEFAULT_NAME));
     let now = setup.now_ms as i64;
-
     let mut world = match &setup.server {
         Some(snapshot) => World::mirroring(snapshot, me, Some(&face), now),
         None => World::lounge(me, Some(&face), now),
@@ -374,7 +357,6 @@ fn note_presses<'a>(
 ) {
     if let Some(id) = node_id(node).filter(|_| routes::may_act(node)) {
         let around: Vec<&Value> = above.iter().rev().copied().collect();
-
         let pressed = Pressed {
             node,
             above: &around,
@@ -465,12 +447,10 @@ fn note_answers<'a>(
     }
 
     let around: Vec<&Value> = above.iter().rev().map(|(node, _)| *node).collect();
-
     let pressed = Pressed {
         node,
         above: &around,
     };
-
     let acts = routes::may_act(node)
         && (routes::act(&pressed, Touch::Tap).is_some_and(|act| act != Act::Nothing)
             || deed(route, &pressed, values).is_some()
@@ -562,7 +542,7 @@ impl Wanted {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Subject {
     channel: String,
     role: String,
@@ -605,7 +585,7 @@ impl Simulator {
             start.discord_directory = format!("{}/discord", start.root);
         }
 
-        let store = Store::open(&start.discord_directory, &server.me)?;
+        let mut store = Store::open(&start.discord_directory, &server.me)?;
         store.write(&client.rows());
         accept_support_gate(&start.root, &server.me);
         let android = start.device.android;
@@ -618,7 +598,6 @@ impl Simulator {
         let channel = opening_channel(&client.snapshot())
             .unwrap_or_default()
             .to_owned();
-
         let mut simulator = Simulator {
             phone,
             server,
@@ -658,6 +637,8 @@ impl Simulator {
             voice_mode: None,
             asking: None,
             reordering: None,
+            bot_menu: None,
+            bot_form: None,
             under_sheet: None,
             answers: BTreeMap::new(),
             clear_after: CLEAR_AFTER.len() - 1,
@@ -683,7 +664,7 @@ impl Simulator {
             signed_in: setup.me.is_some(),
             android,
             offset_minutes: setup.offset_minutes,
-            network: setup.network,
+            connection: Connection::new(setup.network),
             now_ms: setup.now_ms,
             stale: false,
             pages: 0,
@@ -695,7 +676,6 @@ impl Simulator {
             crowd: None,
             heard: None,
         };
-
         simulator.server.connect();
         simulator.sync();
 
@@ -802,19 +782,6 @@ impl Simulator {
         }
     }
 
-    pub fn set_network(&mut self, network: Network) {
-        let event = match network {
-            Network::Offline => "network.offline",
-            _ => "network.online",
-        };
-
-        if (self.network == Network::Offline) != (network == Network::Offline) {
-            self.announce(event);
-        }
-
-        self.network = network;
-    }
-
     pub fn announce(&mut self, event: &str) {
         match event {
             "gateway.invalid_session" => self.server.drop_session(false),
@@ -878,15 +845,19 @@ impl Simulator {
             name_draft: self.name_draft.clone(),
             server_muted: self.server_muted,
             voice_mode: self.voice_mode.clone(),
-            choice: self.reordering.clone().or_else(|| {
-                self.asking.map(|question| {
-                    question.choice(
-                        snapshot,
-                        &self.settings_shown(),
-                        question.kept(&self.answers),
-                    )
-                })
-            }),
+            bot_form: self.bot_form.clone(),
+            choice: self
+                .menu_choice()
+                .or_else(|| self.reordering.clone())
+                .or_else(|| {
+                    self.asking.map(|question| {
+                        question.choice(
+                            snapshot,
+                            &self.settings_shown(),
+                            question.kept(&self.answers),
+                        )
+                    })
+                }),
             answers: self.shown_answers(snapshot),
             clear_after: self.clear_after,
             server_profile: self.route_before(pages::CHOOSE_PROFILE)
@@ -970,11 +941,9 @@ impl Simulator {
 
     fn draw(&mut self) {
         self.stale = false;
-
         let Some(stop) = self.stack.last().copied() else {
             return;
         };
-
         let snapshot = self.snapshot();
         let view = self.view(&snapshot);
         let snapshot = (stop.screen.capture != OPENED).then_some(snapshot);
@@ -990,7 +959,6 @@ impl Simulator {
             } else {
                 dress::IPHONE
             };
-
             self.phone.show(&tree, names, captured);
         }
     }
@@ -1106,7 +1074,6 @@ impl Simulator {
         let Some(screen) = routes::find(route, self.android) else {
             return false;
         };
-
         self.open_screen(screen);
 
         true
@@ -1228,7 +1195,6 @@ impl Simulator {
 
         while app::page_open() && app::back() {}
         self.stops += 1;
-
         let stop = Stop {
             id: self.stops,
             screen,
@@ -1280,6 +1246,10 @@ impl Simulator {
             self.managing.changes.clear();
         }
 
+        if left.is_some_and(|stop| matches!(stop.screen.route, CHOICE | SHORT_CHOICE)) {
+            self.forget_bots();
+        }
+
         self.managing.query.clear();
         let in_place = matches!(self.route(), Some(CHAT | FORUM));
 
@@ -1313,22 +1283,34 @@ impl Simulator {
         }
     }
 
+    /// The node of the page's own tree behind one on the screen, where a sheet lies over another page.
+    fn recorded(&self, node: i32) -> i32 {
+        if self.route().is_some_and(is_laid_over) {
+            recorded_id(node)
+        } else {
+            node
+        }
+    }
+
     pub fn touch(&mut self, nodes: &[i32], touch: Touch) -> bool {
         let Some(tree) = self.phone.tree() else {
             return false;
         };
-
         let event = match touch {
             Touch::Tap => "press",
             Touch::Hold => "longPress",
         };
+        let nodes = if self.route().is_some_and(is_laid_over) {
+            on_sheet(nodes)
+        } else {
+            nodes.to_vec()
+        };
 
         let mut dead = None;
-        let is_over = self.route().is_some_and(is_laid_over);
 
         if let Some(menu) = find(&tree, &is_popover)
             && !nodes.iter().any(|id| {
-                let id = if is_over { recorded_id(*id) } else { *id };
+                let id = self.recorded(*id);
                 find(menu, &|node| node["id"] == i64::from(id)).is_some()
             })
         {
@@ -1336,13 +1318,11 @@ impl Simulator {
         }
 
         for id in nodes {
-            let id = if is_over { recorded_id(*id) } else { *id };
+            let id = self.recorded(id);
             let mut above = Vec::new();
-
             let Some(node) = locate(&tree, i64::from(id), &mut above) else {
                 continue;
             };
-
             above.reverse();
 
             let pressed = Pressed {
@@ -1416,13 +1396,10 @@ impl Simulator {
         let Some(tree) = self.phone.tree() else {
             return false;
         };
-
         let mut above = Vec::new();
-
         let Some(node) = locate(&tree, i64::from(id), &mut above) else {
             return false;
         };
-
         above.reverse();
         let message = routes::message_row(&Pressed {
             node,
@@ -1498,7 +1475,6 @@ impl Simulator {
         let Some(tree) = self.phone.tree() else {
             return false;
         };
-
         let row = nodes.iter().find_map(|id| {
             let mut above = Vec::new();
             let node = locate(&tree, i64::from(*id), &mut above)?;
@@ -1568,7 +1544,6 @@ impl Simulator {
         let Some((id, from)) = self.grip(node) else {
             return false;
         };
-
         let node = i32::try_from(id).unwrap_or(node);
 
         self.slid.insert(id, Slid { from, to: value });
@@ -1584,6 +1559,7 @@ impl Simulator {
     }
 
     pub fn type_into(&mut self, node: i32, text: &str) {
+        let node = self.recorded(node);
         let mut composer = false;
         let mut searching = false;
         let mut friends = false;
@@ -1647,7 +1623,6 @@ impl Simulator {
             } else {
                 &mut self.request.title
             };
-
             text.clone_into(written);
             self.stale = true;
         }
@@ -1699,7 +1674,10 @@ impl Simulator {
             "thread.name" => text.clone_into(&mut self.form.title),
             "share.search" => text.clone_into(&mut self.forwarding.query),
             "share-message" => text.clone_into(&mut self.forwarding.note),
-            _ => return,
+            _ => {
+                self.fill_bot_form(field, text);
+                return;
+            }
         }
 
         self.stale = true;
@@ -1712,7 +1690,6 @@ impl Simulator {
             &format!("/channels/{forum}/threads"),
             &json!({ "name": self.form.title, "auto_archive_duration": 4320, "message": { "content": self.form.message } }),
         );
-
         let Some(opened) = answer
             .filter(|answer| answer.status < 300)
             .and_then(|answer| serde_json::from_slice::<Value>(&answer.body).ok())
@@ -1743,7 +1720,6 @@ impl Simulator {
                 now_ms: self.now_ms as i64,
                 offset_minutes: self.offset_minutes,
             };
-
             answers.push((
                 pages::CLEAR_ROW.to_owned(),
                 clear_name(&clock, self.clear_after),
@@ -1763,6 +1739,10 @@ impl Simulator {
     }
 
     fn answer(&mut self, picked: &str) {
+        if self.answer_bot(picked) {
+            return;
+        }
+
         if self.reordering.take().is_some() {
             self.back();
             return;
@@ -1771,7 +1751,6 @@ impl Simulator {
         let Some(question) = self.asking.take() else {
             return;
         };
-
         self.back();
 
         match question.outcome(picked) {
@@ -1791,11 +1770,9 @@ impl Simulator {
     fn act_on_profile(&mut self, row: MenuRow) {
         let person = self.person.clone().or_else(|| self.pressed_author());
         self.back();
-
         let Some(person) = person else {
             return;
         };
-
         let path = format!("/users/@me/relationships/{person}");
 
         match row {
@@ -1835,13 +1812,11 @@ impl Simulator {
 
     fn show_status(&mut self, text: String) {
         let me = self.server.me.clone();
-
         let activities = if text.is_empty() {
             json!([])
         } else {
             json!([{ "type": CUSTOM_STATUS, "name": "Custom Status", "id": "custom", "state": text }])
         };
-
         let status = self.client.snapshot().status(astral_mirror::ME).to_owned();
         self.server.set_presence(&me, &status, &activities);
         self.sync();
@@ -1902,13 +1877,11 @@ impl Simulator {
             }
             Errand::FilterBy(filter) => {
                 self.back();
-
                 let filter = if filter.ends_with(':') {
                     filter.to_owned()
                 } else {
                     format!("has:{filter}")
                 };
-
                 let query = format!("{} {filter}", self.search.query);
                 self.search_for(query.trim());
             }
@@ -1939,7 +1912,7 @@ impl Simulator {
             Errand::Answer(picked) => self.answer(&picked),
             Errand::Reorder(choice) => {
                 self.reordering = Some(choice);
-                self.open(crate::choices::CHOICE);
+                self.open(CHOICE);
             }
             Errand::ClearAfter(place) => self.clear_after = place,
             Errand::ChooseProfile(server) => {
@@ -2076,7 +2049,6 @@ impl Simulator {
                 } else {
                     "PUT"
                 };
-
                 self.discord_request(method, &format!("{path}/thread-members/@me"), &Value::Null);
             }
             "Share Link" | "Copy Link" => {
@@ -2141,7 +2113,6 @@ impl Simulator {
 
     fn suggestion(&mut self, picked: &str, label: &str) {
         let snapshot = self.client.snapshot();
-
         let written = match picked.split_once(':') {
             Some(("emoji", _)) => Some(suggest::pick_emoji(&self.draft, label)),
             Some(("user", id)) => Some(suggest::pick_person(&self.draft, &snapshot, id)),
@@ -2306,6 +2277,8 @@ impl Simulator {
                 self.draw();
                 self.keep_frame();
             }
+            Act::Control(message, control) => self.press_control(&message, &control),
+            Act::Dismiss(message) => self.dismiss_whisper(&message),
             Act::Reveal(message) => {
                 self.effects
                     .push(json!({ "kind": "reveal", "message": message }));
@@ -2646,7 +2619,6 @@ impl Simulator {
         let Some(message) = self.pressed.clone() else {
             return;
         };
-
         let path = format!("/channels/{}/messages/{message}", self.channel);
         let pin = format!("/channels/{}/pins/{message}", self.channel);
         let content = self
@@ -2680,6 +2652,10 @@ impl Simulator {
                     .guild_of(&self.channel)
                     .unwrap_or_else(|| "@me".to_owned());
                 self.copy(&format!("{SERVER_LINK}/{guild}/{}/{message}", self.channel));
+            }
+            "retry" => self.retry(&message),
+            "delete" if self.client.unsent(&self.channel, &message).is_some() => {
+                self.client.drop_unsent(&self.channel, &message);
             }
             "delete" => {
                 self.discord_request("DELETE", &path, &Value::Null);
@@ -2762,7 +2738,6 @@ impl Simulator {
         let Some(emoji) = routes::emoji_text(codes) else {
             return;
         };
-
         self.react_with(&emoji);
     }
 
@@ -2770,7 +2745,6 @@ impl Simulator {
         let Some(message) = self.pressed.clone() else {
             return;
         };
-
         self.discord_request(
             "PUT",
             &format!(
@@ -2798,14 +2772,12 @@ impl Simulator {
         let channel = self.client.channels.get(id).cloned().unwrap_or_default();
         let peers = channel["recipients"].as_array().map_or(0, Vec::len);
         let allowed = self.client.permissions(&self.client.me, id);
-
         let kind = match channel["type"].as_u64() {
             Some(4) => "category",
             Some(1) => "direct",
             Some(3) => "group",
             _ => "text",
         };
-
         let name = if kind == "direct" {
             channel["recipients"][0]["global_name"]
                 .as_str()
@@ -2977,7 +2949,6 @@ impl Simulator {
             "level-2" => (2, 0),
             _ => (3, 0),
         };
-
         self.override_channel(
             id,
             &json!({ "message_notifications": level, "flags": flags }),
@@ -3139,7 +3110,6 @@ impl Simulator {
         } else {
             " "
         };
-
         self.draft = format!("{}{spaced}{emoji} ", self.draft);
         self.effects
             .push(json!({ "kind": "composer", "text": self.draft }));
@@ -3170,13 +3140,11 @@ impl Simulator {
             .map(|message| self.client.shown_message(message).content)
             .unwrap_or_default();
         let typed = self.form.title.trim().to_owned();
-
         let name = if typed.is_empty() {
             suggested_thread_name(&said)
         } else {
             typed
         };
-
         let first = self.form.message.trim().to_owned();
 
         if source.is_none() && first.is_empty() {
@@ -3195,7 +3163,6 @@ impl Simulator {
             )
             .filter(|answer| answer.status < 300)
             .and_then(|answer| serde_json::from_slice::<Value>(&answer.body).ok());
-
         let Some(thread) = opened.as_ref().and_then(|thread| thread["id"].as_str()) else {
             return;
         };
@@ -3239,7 +3206,6 @@ impl Simulator {
         let Some(message) = self.pressed.clone() else {
             return;
         };
-
         let source = self.channel.clone();
         let Forwarding { picked, note, .. } = std::mem::take(&mut self.forwarding);
 
@@ -3247,7 +3213,6 @@ impl Simulator {
             let Some(channel) = self.destination(&destination) else {
                 continue;
             };
-
             let path = format!("/channels/{channel}/messages");
             let nonce = self.server.fresh_id();
             self.discord_request(
@@ -3282,7 +3247,6 @@ impl Simulator {
             "Invisible" => "invisible",
             _ => "idle",
         };
-
         let me = self.server.me.clone();
         self.server.set_presence(&me, status, &json!([]));
         self.sync();
@@ -3382,13 +3346,11 @@ impl Simulator {
         let Some(message) = self.pressed.clone() else {
             return;
         };
-
         self.reaction_names = self.names_of_reactions(&message);
 
         let Some((emoji, _)) = self.reaction_at(&message, place) else {
             return;
         };
-
         let people = self
             .discord_request(
                 "GET",
@@ -3414,11 +3376,9 @@ impl Simulator {
         let Some(message) = self.pressed.clone() else {
             return;
         };
-
         let Some((emoji, true)) = self.reaction_at(&message, self.reaction) else {
             return;
         };
-
         self.discord_request(
             "DELETE",
             &format!(
@@ -3434,7 +3394,6 @@ impl Simulator {
         let Some((emoji, mine)) = self.reaction_at(message, place) else {
             return;
         };
-
         let method = if mine { "DELETE" } else { "PUT" };
         self.discord_request(
             method,
@@ -3490,13 +3449,19 @@ impl Simulator {
             }
         }
 
-        let sent = self.discord_request(
-            "POST",
-            &format!("/channels/{}/messages", self.channel),
-            &body,
-        );
+        let is_sent = if self.connection.network == Network::Online {
+            self.discord_request(
+                "POST",
+                &format!("/channels/{}/messages", self.channel),
+                &body,
+            )
+            .is_some_and(|response| response.status < 300)
+        } else {
+            self.send_later(&body);
+            true
+        };
 
-        if sent.is_some_and(|response| response.status < 300) {
+        if is_sent {
             self.draft.clear();
             self.replying = None;
             self.effects
@@ -3535,7 +3500,7 @@ impl Simulator {
         route: &str,
         body: &Value,
     ) -> Option<HttpResponse> {
-        if self.network == Network::Offline {
+        if self.connection.is_offline() {
             self.effects
                 .push(json!({ "kind": "offline", "method": method, "path": route }));
             return None;
@@ -3569,7 +3534,6 @@ impl Simulator {
         let body = serde_json::from_slice(&request.body).unwrap_or(Value::Null);
         let answer = self.server.request(&request.method, &path, &body);
         self.sync();
-
         let response = HttpResponse {
             status: i64::from(answer.status),
             headers: header_pairs(&answer),
@@ -3585,47 +3549,32 @@ impl Simulator {
         let request = effect["request"].clone();
         let path = effect["path"].as_str().unwrap_or_default();
         let method = effect["method"].as_str().unwrap_or("GET");
-
-        let (delay, answer) = if self.network == Network::Offline {
-            (
-                0.0,
-                json!({ "kind": "discord", "request": request, "status": 0, "ok": false, "error": OFFLINE_ERROR }),
-            )
+        let (delay, error) = self.connection.answer();
+        let answer = if let Some(error) = error {
+            failed_answer(&request, error)
         } else {
             let body = match &effect["body"] {
                 Value::String(text) => serde_json::from_str(text).unwrap_or(Value::Null),
                 other => other.clone(),
             };
-
             let answer = self.server.request(method, path, &body);
             self.sync();
-
             let text = if answer.body.is_null() {
                 String::new()
             } else {
                 answer.body.to_string()
             };
 
-            let delay = if self.network == Network::Slow {
-                SLOW_MS
-            } else {
-                ONLINE_MS
-            };
-
-            (
-                delay,
-                json!({
-                    "kind": "discord",
-                    "request": request,
-                    "status": answer.status,
-                    "ok": (200..300).contains(&answer.status),
-                    "url": format!("{API}{path}"),
-                    "headers": answer.headers,
-                    "body": text,
-                }),
-            )
+            json!({
+                "kind": "discord",
+                "request": request,
+                "status": answer.status,
+                "ok": (200..300).contains(&answer.status),
+                "url": format!("{API}{path}"),
+                "headers": answer.headers,
+                "body": text,
+            })
         };
-
         self.waiting.push(Waiting {
             due_ms: self.now_ms + delay,
             answer,
@@ -3645,7 +3594,7 @@ impl Simulator {
                     crowd.heard(&self.server, &event);
                 }
 
-                self.arrive(event);
+                self.hold_or_arrive(event);
             }
         }
     }
@@ -3666,6 +3615,15 @@ impl Simulator {
     }
 
     fn receive(&mut self, event: &Value) {
+        if let Some(nonce) = event["d"]["nonce"].as_str() {
+            let channel = event["d"]["channel_id"].as_str().unwrap_or_default();
+            self.client.drop_unsent(channel, nonce);
+        }
+
+        if event["t"] == "INTERACTION_MODAL_CREATE" {
+            self.open_bot_form(&event["d"]);
+        }
+
         let before = self.client.revision();
         let rows = self.client.receive(event);
         self.store.write(&rows);
@@ -3716,7 +3674,9 @@ impl Simulator {
         let user = command["user"].as_str().unwrap_or_default();
         let done = self.server.act(user, &guild, &channel, act)?;
         self.sync();
-        self.voice_frames(command, user);
+        if !self.connection.is_offline() {
+            self.voice_frames(command, user);
+        }
 
         Ok(done)
     }
@@ -3735,7 +3695,6 @@ impl Simulator {
             }
             (None, None) => None,
         };
-
         self.stale = true;
     }
 
@@ -3839,13 +3798,10 @@ impl Simulator {
         let Some(tree) = self.phone.tree() else {
             return;
         };
-
         let mut above = Vec::new();
-
         let Some(node) = locate(&tree, i64::from(id), &mut above) else {
             return;
         };
-
         above.reverse();
         let act = routes::act(
             &Pressed {
@@ -3866,6 +3822,10 @@ impl Simulator {
             .as_str()
             .and_then(|message| serde_json::from_str::<Value>(message).ok())
             .unwrap_or_default();
+
+        if self.connection.is_offline() {
+            return;
+        }
 
         if message["op"] == PRESENCE_UPDATE {
             let me = self.server.me.clone();
@@ -3894,6 +3854,9 @@ impl Simulator {
             self.phone.complete(&waiting.answer);
         }
 
+        self.send_waiting();
+        self.deliver();
+
         let pumped = self.phone.pump(now_ms);
         self.settle_effects(pumped.effects);
 
@@ -3909,6 +3872,7 @@ impl Simulator {
             }
         }
 
+        self.server.keep_promises();
         self.sync();
         self.let_crowd_act();
         let drawn = self.stale;
@@ -3938,7 +3902,10 @@ impl Simulator {
         let next = self
             .waiting
             .iter()
-            .map(|waiting| (waiting.due_ms - now_ms).max(0.0))
+            .map(|waiting| waiting.due_ms)
+            .chain(self.connection.next_ms())
+            .chain(self.server.next_promise_ms().map(|due| due as f64))
+            .map(|due_ms| (due_ms - now_ms).max(0.0))
             .chain(self.journal.shot_due_in(now_ms))
             .chain(pumped.next_ms)
             .chain(self.crowd_due_in())
@@ -4102,7 +4069,6 @@ impl Simulator {
 
     fn save_settings(&mut self) {
         let changes = Value::Object(std::mem::take(&mut self.managing.changes));
-
         let path = match self.route() {
             Some(CHANNEL | CHANNEL_PERMISSIONS) => format!("/channels/{}", self.managing.channel),
             Some(ROLE | PERMISSIONS) => {
@@ -4110,7 +4076,6 @@ impl Simulator {
             }
             _ => format!("/guilds/{SERVER_ID}"),
         };
-
         self.discord_request("PATCH", &path, &changes);
         self.stale = true;
     }

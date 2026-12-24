@@ -1385,6 +1385,14 @@ pub fn warm_guild_index() {
     }
 }
 
+/// Reads everything from Discord's store again, for a store that was put back to an earlier moment.
+pub fn forget_read() {
+    with(|state| {
+        state.cache.clear();
+        state.misses.clear();
+    });
+}
+
 pub fn store_path() -> Option<PathBuf> {
     with(|state| state.store_path())
 }
