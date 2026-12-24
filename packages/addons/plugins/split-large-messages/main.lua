@@ -1,6 +1,9 @@
 local STANDARD_LIMIT, NITRO_LIMIT = 2000, 4000
 local NITRO = 2
 local SLOWMODE_BUFFER_MS = 250
+local WIDE = "[\xF0-\xF4]"
+local FIRST_BYTE = "[^\x80-\xBF]"
+local UNPACKED = 4000
 local t = astral.i18n.t
 local settings = astral.settings.values
 local Permission = astral.Permission
@@ -29,37 +32,61 @@ local fn limit()
 	return premium == NITRO and NITRO_LIMIT or STANDARD_LIMIT
 end
 
-local fn codepoints(text)
-	local ok, list = pcall(fn()
-		local points = {}
-		for _, code in utf8.codes(text) do
-			points[#points + 1] = code
-		end
-		return points
-	end)
-	return ok and list or nil
+local fn count(text, set)
+	return select(2, text:gsub(set, ""))
 end
 
-local fn units(code)
-	return code > 0xFFFF and 2 or 1
+local fn length(text)
+	return count(text, FIRST_BYTE) + count(text, WIDE)
+end
+
+local fn codepoints(text)
+	local points, from = {}, 1
+	while from do
+		local following = text:find(FIRST_BYTE, from + UNPACKED)
+		local found = { utf8.codepoint(text, from, (following or #text + 1) - 1) }
+		table.move(found, 1, #found, #points + 1, points)
+		from = following
+	end
+	return points
+end
+
+local fn unit_totals(text, points)
+	if not text:find(WIDE) then
+		return nil
+	end
+	local totals, total = {}, 0
+	for index = 1, #points do
+		total += points[index] > 0xFFFF and 2 or 1
+		totals[index] = total
+	end
+	return totals
+end
+
+local fn units_up_to(totals, index)
+	return totals and (totals[index] or 0) or index
+end
+
+local fn last_fitting(totals, final, first, room)
+	local most = units_up_to(totals, first - 1) + room
+	local low, high = first, final
+	while low < high do
+		local middle = (low + high + 1) // 2
+		if units_up_to(totals, middle) <= most then
+			low = middle
+		else
+			high = middle - 1
+		end
+	end
+	return low
 end
 
 local SEPARATORS = {
-	newlines = { { 10, 10 }, { 10 }, { 46, 32 }, { 32 } },
-	spaces = { { 32 } },
+	newlines = { "\n\n", "\n", "%. ", " " },
+	spaces = { " " },
 }
 local FENCE_ROOM = 4
 local NEWLINE, SPACE, TAB, RETURN = 10, 32, 9, 13
-
-local fn ends_with(points, index, separator)
-	local start = index - #separator + 1
-	for offset, code in ipairs(separator) do
-		if points[start + offset - 1] != code then
-			return false
-		end
-	end
-	return true
-end
 
 local fn boundary_after(points, first, last, mode)
 	local separators = SEPARATORS[mode]
@@ -67,11 +94,12 @@ local fn boundary_after(points, first, last, mode)
 		return last
 	end
 	local floor = first + (last - first) // 2
+	local later_half = utf8.char(table.unpack(points, floor, last))
 	for _, separator in ipairs(separators) do
-		for index = last, floor + 1, -1 do
-			if ends_with(points, index, separator) then
-				return index
-			end
+		local past = later_half:match($"^.*{separator}()")
+		local index = past and floor + count(later_half:sub(1, past - 1), FIRST_BYTE) - 1 or floor
+		if index > floor then
+			return index
 		end
 	end
 	return last
@@ -104,33 +132,23 @@ local fn after_blank_line(points, first)
 	return line_end and line_end + 1 or first
 end
 
-local fn units_between(points, first, last)
-	local total = 0
-	for index = first, last do
-		total += units(points[index])
-	end
-	return total
-end
-
 local fn split(text, size, mode)
-	local points = codepoints(text)
-	if not points then
+	local valid, points = pcall(codepoints, text)
+	if not valid then
 		return nil
 	end
+	local totals = unit_totals(text, points)
+	local everything = units_up_to(totals, #points)
 	local exact = mode == "characters"
 	local chunks, first, reopen = {}, 1, ""
 	while first <= #points do
 		local reopen_units = #reopen
-		if reopen_units + units_between(points, first, #points) <= size then
+		if reopen_units + everything - units_up_to(totals, first - 1) <= size then
 			chunks[#chunks + 1] = reopen .. utf8.char(table.unpack(points, first, #points))
 			break
 		end
 		local room = size - reopen_units - (exact and 0 or FENCE_ROOM)
-		local used, last = 0, first - 1
-		while last < #points and used + units(points[last + 1]) <= room do
-			last += 1
-			used += units(points[last])
-		end
+		local last = last_fitting(totals, #points, first, room)
 		local cut = boundary_after(points, first, last, mode)
 		local part = reopen .. utf8.char(table.unpack(points, first, cut))
 		local language
@@ -146,18 +164,6 @@ local fn split(text, size, mode)
 		reopen = language and ("```" .. language .. "\n") or ""
 	end
 	return chunks
-end
-
-local fn length(text)
-	local points = codepoints(text)
-	if not points then
-		return #text
-	end
-	local total = 0
-	for _, code in ipairs(points) do
-		total += units(code)
-	end
-	return total
 end
 
 local fn send_delay(channel)
@@ -199,11 +205,15 @@ end
 local fn intercept(request)
 	local channel = request.path:match("/channels/(%d+)/messages$")
 	local body = astral.json.decode(request.body or "")
-	if not channel or type(body) != "table" or type(body.content) != "string" or length(body.content) <= limit() then
+	if not channel or type(body) != "table" or type(body.content) != "string" then
+		return nil
+	end
+	local size, most = length(body.content), tonumber(settings.maxParts) or 5
+	if size <= limit() or size > limit() * most then
 		return nil
 	end
 	local chunks = split(body.content, limit(), settings.mode or "newlines")
-	if not chunks or #chunks < 2 or #chunks > (tonumber(settings.maxParts) or 5) then
+	if not chunks or #chunks < 2 or #chunks > most then
 		return nil
 	end
 	body.content = chunks[1]

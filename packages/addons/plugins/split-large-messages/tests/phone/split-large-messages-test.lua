@@ -48,5 +48,17 @@ assert(#parts[1] == 2000 and #parts[2] == 500, "strict mode cuts at the limit")
 parts = send(string.rep("😀", 1100), 2)
 assert(utf8.len(parts[1]) == 1000, "emoji count as two units")
 
+phone.set("maxParts", 2)
+local refused = phone.send(string.rep("d", 4001)):wait()
+assert(refused.status == 400, "more parts than the cap are left to Discord")
+
 phone.gateway(astral.DispatchType.UserUpdate, { id = phone.me(), username = "nova", discriminator = "0", premium_type = 2 })
 assert(phone.eval("return astral.storage.get('premium_type')") == "2", "Nitro is remembered")
+
+phone.gateway(astral.DispatchType.UserUpdate, { id = phone.me(), username = "nova", discriminator = "0", premium_type = 0 })
+phone.set("maxParts", 5)
+phone.set("mode", "newlines")
+parts = send(string.rep("e", 9900), 5)
+assert(#table.concat(parts) == 9900, "the longest message without a break is split")
+parts = send(string.rep("😀 ", 3000), 5)
+assert(utf8.len(parts[1]) <= 1334, "a long message of emoji is split")
