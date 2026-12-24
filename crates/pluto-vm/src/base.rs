@@ -765,23 +765,23 @@ fn install_coroutine(vm: &mut Vm) {
 
             let created = vm.create_coroutine(body);
 
-            let Kind::Thread(coroutine) = created.kind() else {
-                unreachable!()
-            };
-
-            let coroutine = (*coroutine).clone();
-            Ok(vec![Value::native("wrap", move |vm, arguments| {
-                vm.resume(&coroutine, arguments)
-                    .map_err(|error| match error.value().kind() {
-                        Kind::Str(text) if !text.starts_with(b"cannot resume") => {
-                            Error::Runtime(Value::Str((*text).clone()))
-                        }
-                        Kind::Str(text) => Error::Runtime(Value::str(
-                            &vm.located(&String::from_utf8_lossy(&text), 1),
-                        )),
-                        _ => Error::Runtime(error.value().clone()),
-                    })
-            })])
+            Ok(vec![Value::native_holding(
+                "wrap",
+                vec![created],
+                |vm, held, arguments| {
+                    let coroutine = coroutine_of(held, "wrap")?;
+                    vm.resume(&coroutine, arguments)
+                        .map_err(|error| match error.value().kind() {
+                            Kind::Str(text) if !text.starts_with(b"cannot resume") => {
+                                Error::Runtime(Value::Str((*text).clone()))
+                            }
+                            Kind::Str(text) => Error::Runtime(Value::str(
+                                &vm.located(&String::from_utf8_lossy(&text), 1),
+                            )),
+                            _ => Error::Runtime(error.value().clone()),
+                        })
+                },
+            )])
         }),
     ));
 

@@ -1,5 +1,5 @@
 name: Key the astral CLI
-description: Names a build of the astral CLI after everything it is compiled from, so every workflow finds the same copy.
+description: Names a build of the astral CLI after everything it is compiled from except the release version, which it reads when it runs, so every workflow finds the same copy.
 
 outputs:
   key:
@@ -15,9 +15,22 @@ runs:
         ACTION_PATH: ${{ github.action_path }}
       run: |-
         set -euo pipefail
-        toolchain=$(rustup toolchain list | awk '/^stable/ { print $1; found = 1; exit } { last = $1 } END { if (!found) print last }')
-        rustc "+$toolchain" --edition 2024 -o "$RUNNER_TEMP/closure" - < "$ACTION_PATH/closure.rs"
+        toolchain=$(cd / && rustup toolchain list | awk '/^stable/ { print $1; found = 1; exit } { last = $1 } END { if (!found) print last }')
+        (cd / && rustc "+$toolchain" --edition 2024 -o "$RUNNER_TEMP/closure" -) < "$ACTION_PATH/closure.rs"
         mapfile -t crates < <("$RUNNER_TEMP/closure" crates/tools)
-        inputs=(Cargo.toml Cargo.lock .cargo/config.toml rust-toolchain.toml version.txt keys vendor packages/sdk packages/addons/internal docs/themes docs/plugins.md apps/web/src/studio/sim/phoenix-defaults.toml apps/web/public/discord-fonts)
-        digest=$(git -c safe.directory='*' ls-files -s -- "${inputs[@]}" "${crates[@]}" | sha256sum | cut -c1-40)
+        inputs=(Cargo.toml .cargo/config.toml rust-toolchain.toml keys vendor packages/sdk packages/addons/internal docs/themes docs/plugins.md apps/web/src/studio/sim/phoenix-defaults.toml apps/web/public/discord-fonts)
+        stamped=()
+        for crate in "${crates[@]}"; do
+          stamped+=(":(exclude)$crate/Cargo.toml")
+        done
+        digest=$(
+          {
+            git -c safe.directory='*' ls-files -s -- "${inputs[@]}" "${crates[@]}" "${stamped[@]}"
+            for crate in "${crates[@]}"; do
+              echo "$crate"
+              awk '/^\[/ { package = $0 == "[package]" } !(package && /^version = /)' "$crate/Cargo.toml"
+            done
+            awk 'BEGIN { RS = ""; ORS = "\n\n" } !/\nsource = / { sub(/\nversion = "[^"]*"/, "") } { print }' Cargo.lock
+          } | sha256sum | cut -c1-40
+        )
         echo "key=astral-cli-portable-$RUNNER_OS-$digest" >> "$GITHUB_OUTPUT"

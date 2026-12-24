@@ -6,7 +6,6 @@ use crate::files;
 use crate::flags::Flags;
 use crate::repo::{self, strings};
 
-const FUZZ_TOOLCHAIN: &str = "+nightly-2026-12-23";
 const SANITIZER_OPTIONS: &str = "detect_odr_violation=0";
 const SHOWN_LINES: usize = 60;
 const SHRINK_SECONDS: u32 = 120;
@@ -91,7 +90,8 @@ fn host_triple(crate_root: &Path) -> Result<String, String> {
 
 fn build_targets(crate_root: &Path, only: Option<&str>) -> Result<PathBuf, String> {
     let host = host_triple(crate_root)?;
-    let mut arguments = strings(&[FUZZ_TOOLCHAIN, "fuzz", "build", "--target", &host]);
+    let toolchain = format!("+{}", repo::toolchain()?);
+    let mut arguments = strings(&[&toolchain, "fuzz", "build", "--target", &host]);
     arguments.extend(only.map(str::to_owned));
     repo::run(crate_root, "cargo", &arguments)?;
 
@@ -111,8 +111,16 @@ fn shrink(binary: &Path, crash: &Path, kept: &Path) {
         .status();
 }
 
+/// The same input can crash several targets, whose files are named after it alone.
+fn kept_name(target: &str, crash: &Path) -> String {
+    let name = crash.file_name().unwrap_or_default().to_string_lossy();
+
+    format!("{target}-{name}")
+}
+
 /// Runs one built target, and keeps the inputs that crashed it.
 fn fuzz_target(
+    target: &str,
     binary: &Path,
     corpus: &Path,
     artifacts: &Path,
@@ -141,7 +149,7 @@ fn fuzz_target(
     let kept = repo::path(&["fuzz-crashes"]);
 
     for crash in &crashes {
-        let copy = kept.join(crash.file_name().unwrap_or_default());
+        let copy = kept.join(kept_name(target, crash));
         files::copy(crash, &copy)?;
         shrink(binary, crash, &copy);
     }
@@ -153,8 +161,7 @@ fn fuzz_target(
             "crashed on {count} input(s), saved in fuzz-crashes/: {}",
             crashes
                 .iter()
-                .filter_map(|crash| crash.file_name())
-                .map(|name| name.to_string_lossy())
+                .map(|crash| kept_name(target, crash))
                 .collect::<Vec<_>>()
                 .join(", ")
         )),
@@ -180,6 +187,7 @@ fn fuzz_all(crate_root: &Path, corpora: &Path, seconds: &str, jobs: usize) -> Re
                     let log = work.0.join(format!("{target}.log"));
                     let result = seed_corpus(crate_root, &target, &corpus).and_then(|()| {
                         fuzz_target(
+                            &target,
                             &binaries.join(&target),
                             &corpus,
                             &artifacts,
@@ -254,6 +262,7 @@ pub fn fuzz(arguments: &[String]) -> Result<(), String> {
     let binaries = build_targets(&crate_root, Some(&target))?;
 
     fuzz_target(
+        &target,
         &binaries.join(&target),
         &corpus,
         &work.0.join("artifacts"),

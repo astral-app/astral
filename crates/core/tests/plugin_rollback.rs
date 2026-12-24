@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use astral_core::plugins::rollback::{
-    forget, previous_path, replace_keeping_previous, roll_back, settle,
+    forget, previous_path, replace_keeping_previous, roll_back, settle, undone_version,
 };
 
 fn scratch(name: &str) -> PathBuf {
@@ -45,6 +45,38 @@ fn rolling_back_restores_the_version_from_before_the_last_healthy_launch() {
     assert_eq!(roll_back(&root), vec!["app.example".to_owned()]);
     assert_eq!(version(&root, "app.example"), "1");
     assert!(!previous_path(&root, "app.example").exists());
+    clean(&root);
+}
+
+#[test]
+fn an_undone_version_is_remembered_until_an_update_proves_healthy() {
+    let root = scratch("undone");
+
+    let install = |version: &str| {
+        replace_keeping_previous(&root, "app.example", &stage(&root, "app.example", version))
+            .unwrap();
+    };
+
+    let undone = || undone_version(&root, "app.example");
+
+    install("1");
+    settle(&root);
+    assert_eq!(undone(), None);
+    install("2");
+    roll_back(&root);
+    assert_eq!(undone().as_deref(), Some("2"));
+    settle(&root);
+    assert_eq!(undone().as_deref(), Some("2"));
+    install("3");
+    roll_back(&root);
+    assert_eq!(undone().as_deref(), Some("3"));
+    install("4");
+    settle(&root);
+    assert_eq!(undone(), None);
+    install("5");
+    roll_back(&root);
+    forget(&root, "app.example");
+    assert_eq!(undone(), None);
     clean(&root);
 }
 

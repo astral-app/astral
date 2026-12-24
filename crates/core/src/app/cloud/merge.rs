@@ -8,6 +8,8 @@ use astral_sync_format::{CORE_BUCKET, stays_on_device};
 
 pub type RemovedAddons = BTreeSet<(String, String)>;
 
+const THEMES: &str = "themes";
+const THEME_SCHEDULE: &str = "theme-schedule";
 const FEWEST_MASS_REMOVALS: usize = 3;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -108,6 +110,15 @@ fn ordered_ids<'a>(local: &'a [Install], remote: &'a [Install]) -> Vec<&'a str> 
         .collect()
 }
 
+fn has_install(kind: &KindDocument, id: &str) -> bool {
+    kind.installs.iter().any(|install| install.id == id)
+}
+
+/// Whether the cloud has an addon this device never got, so nothing missing here was removed by the user.
+fn never_arrived(id: &str, base: &KindDocument, remote: &KindDocument) -> bool {
+    has_install(remote, id) && !has_install(base, id)
+}
+
 fn merge_kind(
     kind: &str,
     base: &KindDocument,
@@ -179,7 +190,11 @@ fn merge_kind(
         }
     }
 
-    let applied = merge_value(&base.applied, &local.applied, &remote.applied);
+    let agreed = base
+        .applied
+        .clone()
+        .filter(|id| !never_arrived(id, base, remote));
+    let applied = merge_value(&agreed, &local.applied, &remote.applied);
 
     if applied.pull {
         actions.push(Action::Apply {
@@ -192,6 +207,43 @@ fn merge_kind(
         installs,
         applied: applied.value,
     }
+}
+
+fn scheduled(core: Option<&Bucket>) -> bool {
+    core.and_then(|core| core.get(THEME_SCHEDULE))
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+}
+
+/// Settles which theme is applied when a day and night schedule picks it. While the schedule is on, each device
+/// follows its own clock, so the theme it shows says nothing about what the user chose.
+fn settle_scheduled_theme(
+    merged: &mut Merged,
+    base: &Document,
+    local: &Document,
+    remote: &Document,
+) {
+    let core = |document: &Document| scheduled(document.settings.get(CORE_BUCKET));
+    let (stays_on, was_on) = (core(&merged.document), core(local) || core(base));
+
+    if !stays_on && !was_on {
+        return;
+    }
+
+    let (mine, theirs) = (local.kind(THEMES).applied, remote.kind(THEMES).applied);
+    let turned_off_here = !stays_on && !core(local);
+    merged
+        .actions
+        .retain(|action| !matches!(action, Action::Apply { kind, .. } if kind == THEMES));
+
+    if !stays_on && !turned_off_here && theirs != mine {
+        merged.actions.push(Action::Apply {
+            kind: THEMES.to_owned(),
+            id: theirs.clone(),
+        });
+    }
+
+    merged.document.kind_mut(THEMES).applied = if turned_off_here { mine } else { theirs };
 }
 
 fn device_settings(core: Option<&Bucket>) -> Bucket {
@@ -285,11 +337,14 @@ pub fn merge(base: &Document, local: &Document, remote: &Document) -> Merged {
         .chain(local.settings.keys())
         .chain(remote.settings.keys())
         .collect();
+    let (known_plugins, cloud_plugins) = (base.kind("plugins"), remote.kind("plugins"));
     let mut settings = BTreeMap::new();
 
     for name in names {
         let (base, local, remote) = (
-            base.settings.get(name),
+            base.settings
+                .get(name)
+                .filter(|_| !never_arrived(name, &known_plugins, &cloud_plugins)),
             local.settings.get(name),
             remote.settings.get(name),
         );
@@ -305,7 +360,7 @@ pub fn merge(base: &Document, local: &Document, remote: &Document) -> Merged {
         }
     }
 
-    Merged {
+    let mut merged = Merged {
         document: Document {
             addons,
             settings,
@@ -313,7 +368,11 @@ pub fn merge(base: &Document, local: &Document, remote: &Document) -> Merged {
             themes: None,
         },
         actions,
-    }
+    };
+
+    settle_scheduled_theme(&mut merged, base, local, remote);
+
+    merged
 }
 
 /// Adds back what vanished from this device without being uninstalled, so it is not read as deleted.
@@ -401,10 +460,19 @@ pub fn reconcile_base(document: &Document, previous: &Document, failed: &[Action
 
     for action in failed {
         match action {
-            Action::Install { kind, install } => result
-                .kind_mut(kind)
-                .installs
-                .retain(|kept| kept.id != install.id),
+            Action::Install { kind, install } => {
+                result
+                    .kind_mut(kind)
+                    .installs
+                    .retain(|kept| kept.id != install.id);
+
+                if kind == "plugins" {
+                    result.settings.remove(&install.id);
+                }
+            }
+            Action::Apply { kind, .. } => {
+                result.kind_mut(kind).applied = previous.kind(kind).applied;
+            }
             Action::Delete { kind, id } => {
                 if let Some(install) = previous
                     .kind(kind)

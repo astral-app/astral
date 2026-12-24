@@ -9,6 +9,8 @@ const INDENT: usize = 4;
 const NODE_STEPS: usize = 16;
 const TEXT_STEPS: usize = 2;
 const PARSE_STEPS: usize = 32;
+const COMMENT_START: &[u8] = b"<!--";
+const COMMENT_END: &[u8] = b"-->";
 const LONGEST_ENTITY: usize = 10;
 const TOO_DEEP: &str = "xml is nested too deeply";
 
@@ -63,6 +65,10 @@ impl Tag {
 
 fn is_space(byte: u8) -> bool {
     matches!(byte, b' ' | b'\t' | b'\n' | b'\r')
+}
+
+fn ends_name(byte: u8) -> bool {
+    is_space(byte) || matches!(byte, b'/' | b'>')
 }
 
 /// The character an entity such as `lt` or `#34` stands for.
@@ -153,6 +159,22 @@ impl Parser<'_> {
         }
     }
 
+    /// Goes past a comment, or to the end of the text when it has none.
+    fn skip_comment(&mut self) -> bool {
+        let Some(comment) = self.text[self.at..].strip_prefix(COMMENT_START) else {
+            return false;
+        };
+
+        let end = comment
+            .windows(COMMENT_END.len())
+            .position(|part| part == COMMENT_END);
+        self.at = end.map_or(self.text.len(), |end| {
+            self.at + COMMENT_START.len() + end + COMMENT_END.len()
+        });
+
+        true
+    }
+
     fn take_until(&mut self, stop: impl Fn(u8) -> bool) -> Option<Vec<u8>> {
         let length = self.text[self.at..].iter().position(|byte| stop(*byte))?;
         let taken = self.text[self.at..self.at + length].to_vec();
@@ -184,6 +206,7 @@ impl Parser<'_> {
 
             if byte == b'=' {
                 self.at += 1;
+                self.skip_spaces();
                 let value = self.attribute_value()?;
                 let name = core::mem::take(&mut name);
 
@@ -195,9 +218,19 @@ impl Parser<'_> {
                 continue;
             }
 
-            if !matches!(byte, b' ' | b'/' | b'>') {
+            if !ends_name(byte) {
                 name.push(byte);
                 self.at += 1;
+                continue;
+            }
+
+            if is_space(byte) {
+                self.skip_spaces();
+
+                if self.peek() != Some(b'=') {
+                    self.bare_attribute(tag, core::mem::take(&mut name));
+                }
+
                 continue;
             }
 
@@ -238,13 +271,17 @@ impl Parser<'_> {
 
         self.skip_spaces();
 
+        if self.skip_comment() {
+            return Ok(None);
+        }
+
         match self.peek() {
             None => return Ok(None),
             Some(b'<') => self.at += 1,
             Some(_) => return Ok(Some(self.text_node())),
         }
 
-        let Some(name) = self.take_until(|byte| matches!(byte, b' ' | b'/' | b'>')) else {
+        let Some(name) = self.take_until(ends_name) else {
             self.at = self.text.len();
             return Ok(None);
         };
@@ -292,15 +329,24 @@ impl Parser<'_> {
                 continue;
             }
 
+            if self.skip_comment() {
+                if text.is_empty() {
+                    self.skip_spaces();
+                }
+
+                continue;
+            }
+
             push_text(tag, &mut text);
 
             if let Some(name) = rest.strip_prefix(b"</") {
-                let ends = name
+                let after = name
                     .strip_prefix(&tag.name[..])
-                    .is_some_and(|after| after.first().is_none_or(|byte| *byte == b'>'));
+                    .map(<[u8]>::trim_ascii_start)
+                    .filter(|after| after.first().is_none_or(|byte| *byte == b'>'));
 
-                if ends {
-                    self.at = (self.at + 2 + tag.name.len() + 1).min(self.text.len());
+                if let Some(after) = after {
+                    self.at = (self.text.len() - after.len() + 1).min(self.text.len());
                 }
 
                 return Ok(());
