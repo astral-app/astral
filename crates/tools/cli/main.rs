@@ -157,7 +157,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ),
     ("lint", "lint [--only rust,lua,native,web]", lint::run),
     ("lsp", "lsp [--check <files>]", |arguments| {
-        lsp::run(arguments, repo::VERSION)
+        lsp::run(arguments, repo::version())
     }),
     ("mcp", "mcp", mcp::run),
     (

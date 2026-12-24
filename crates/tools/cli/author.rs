@@ -170,7 +170,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         "test" => test(rest),
         "lint" => lint(rest),
         "lsp" => {
-            crate::lsp::run_with_commands(rest, crate::repo::VERSION, Some(crate::editor::command))
+            crate::lsp::run_with_commands(rest, crate::repo::version(), Some(crate::editor::command))
         }
         "dap" => crate::dap::run(),
         "editor" => crate::editor::run(rest),

@@ -4,6 +4,7 @@ use std::io::Write;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+use crate::files;
 use crate::flags::Flags;
 use crate::repo;
 
@@ -153,7 +154,7 @@ pub fn embedded(root: &str, triple: &str) -> Result<(String, String), String> {
     let data = encoder.finish().map_err(|error| error.to_string())?;
     let file = repo::path(&["target", "dependencies", &format!("{root}.zlib")]);
     std::fs::create_dir_all(file.with_file_name("")).map_err(|error| error.to_string())?;
-    std::fs::write(&file, data).map_err(|error| format!("{}: {error}", file.display()))?;
+    files::write_if_changed(&file, &data)?;
 
     Ok((DEPENDENCIES_VARIABLE.to_owned(), repo::text(&file)))
 }
