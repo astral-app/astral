@@ -90,10 +90,11 @@ pub(super) fn stop() {
 }
 
 pub(super) fn needs_full_download() -> bool {
-    matches!(
-        job().step,
-        Step::NewDiscord(_) | Step::Failed(Failure::Unsigned, _)
-    )
+    matches!(job().step, Step::NewDiscord(_) | Step::Failed(..))
+}
+
+pub(super) fn is_ready() -> bool {
+    matches!(job().step, Step::Ready(_))
 }
 
 pub(super) fn is_working() -> bool {

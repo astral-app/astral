@@ -559,6 +559,10 @@ pub fn bundle_path() -> String {
     text(&environment_facts(), "bundlePath")
 }
 
+pub fn bundle_identifier() -> String {
+    text(&environment_facts(), "bundleIdentifier")
+}
+
 pub fn discord_build() -> String {
     text(&environment_facts(), "discordBuild")
 }
