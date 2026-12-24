@@ -1,11 +1,13 @@
 use std::io::Read;
 
 use flate2::read::GzDecoder;
+use lzma_rust2::XzReader;
 
 const AR_MAGIC: &[u8] = b"!<arch>\n";
 const AR_HEADER: usize = 60;
 const TAR_BLOCK: usize = 512;
 const GZIP_MAGIC: [u8; 2] = [0x1f, 0x8b];
+const XZ_MAGIC: [u8; 6] = [0xfd, b'7', b'z', b'X', b'Z', 0];
 const REGULAR: [u8; 2] = [b'0', 0];
 const LONG_NAME: u8 = b'L';
 
@@ -59,18 +61,19 @@ fn ar_members(deb: &[u8]) -> Result<Vec<(String, &[u8])>, String> {
 }
 
 fn decompress(name: &str, contents: &[u8]) -> Result<Vec<u8>, String> {
-    if !contents.starts_with(&GZIP_MAGIC) {
-        if name.ends_with(".tar") {
-            return Ok(contents.to_vec());
-        }
-
-        return Err(format!("{name} is neither gzip nor a plain tar"));
-    }
-
     let mut data = Vec::new();
-    GzDecoder::new(contents)
-        .read_to_end(&mut data)
-        .map_err(|error| format!("Failed to decompress {name}: {error}"))?;
+
+    let read = if contents.starts_with(&GZIP_MAGIC) {
+        GzDecoder::new(contents).read_to_end(&mut data)
+    } else if contents.starts_with(&XZ_MAGIC) {
+        XzReader::new(contents, true).read_to_end(&mut data)
+    } else if name.ends_with(".tar") {
+        return Ok(contents.to_vec());
+    } else {
+        return Err(format!("{name} is not gzip, xz or a plain tar"));
+    };
+
+    read.map_err(|error| format!("Failed to decompress {name}: {error}"))?;
 
     Ok(data)
 }
