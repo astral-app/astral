@@ -98,10 +98,12 @@ fn say(env: &mut Env, engine: &JObject, utterance: &Utterance) -> Result<()> {
 fn give_up_engine(env: &mut Env) -> Result<()> {
     let engine = with_speech(|speech| {
         let engine = speech.engine.take();
+
         *speech = Speech {
             failed: Some(Instant::now()),
             ..Speech::default()
         };
+
         engine
     });
 

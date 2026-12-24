@@ -72,6 +72,7 @@ fn mime_type(extension: &str) -> String {
     let kind: Option<Retained<AnyObject>> = unsafe {
         msg_send![class!(UTType), typeWithFilenameExtension: &*NSString::from_str(extension)]
     };
+
     let mime: Option<Retained<NSString>> =
         kind.and_then(|kind| unsafe { msg_send![&*kind, preferredMIMEType] });
 
@@ -111,6 +112,7 @@ fn shared_file(url: &NSURL) -> bool {
         .extension()
         .map(|extension| extension.to_string_lossy().into_owned())
         .unwrap_or_default();
+
     let share = astral_core::app::shares::Share {
         text: None,
         subject: None,
@@ -238,6 +240,7 @@ unsafe extern "C-unwind" fn perform_shortcut(
     else {
         return;
     };
+
     let original: ShortcutHandler = unsafe { core::mem::transmute(original) };
     unsafe { original(this, selector, scene, item, completion) };
 }
@@ -259,6 +262,7 @@ unsafe extern "C-unwind" fn continue_activity(
     else {
         return;
     };
+
     let original: OpenContextsHandler = unsafe { core::mem::transmute(original) };
     unsafe { original(this, selector, scene, activity) };
 }
@@ -277,6 +281,7 @@ unsafe extern "C-unwind" fn contexts_left_for_discord(
     else {
         return Retained::autorelease_return(set_of(&[]));
     };
+
     let original: ContextsGetter = unsafe { core::mem::transmute(original) };
     let contexts = unsafe { original(this, selector) };
 
@@ -402,9 +407,11 @@ fn entry(dictionary: &AnyObject, key: &str) -> Option<Retained<AnyObject>> {
 
 fn declared_scene_delegate() -> Option<&'static AnyClass> {
     let bundle: Retained<AnyObject> = unsafe { msg_send![class!(NSBundle), mainBundle] };
+
     let manifest: Option<Retained<AnyObject>> = unsafe {
         msg_send![&*bundle, objectForInfoDictionaryKey: &*NSString::from_str("UIApplicationSceneManifest")]
     };
+
     let configurations = entry(&*manifest?, "UISceneConfigurations")?;
     let roles = entry(&configurations, "UIWindowSceneSessionRoleApplication")?;
     let first: Option<Retained<AnyObject>> = unsafe { msg_send![&*roles, firstObject] };

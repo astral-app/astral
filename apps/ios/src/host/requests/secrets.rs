@@ -68,6 +68,7 @@ pub(super) fn write_secret(name: &str, value: &str) -> Reply {
 
     let changes: Retained<AnyObject> =
         unsafe { msg_send![class!(NSMutableDictionary), dictionary] };
+
     set_stored_value(&changes, value);
     let updated = unsafe { SecItemUpdate(&*query, &*changes) };
 

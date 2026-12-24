@@ -6,6 +6,7 @@ pub const RECEIPT_TEST_FLIGHT: c_int = 2;
 
 const SANDBOX_RECEIPT_NAME: &[u8] = b"sandboxReceipt";
 const DISCORD_TEAM_IDENTIFIER: &[u8] = b"53Q6R32WPB";
+
 pub fn receipt_kind(receipt_name: Option<&[u8]>, receipt_exists: bool) -> c_int {
     match receipt_name {
         Some(name) if receipt_exists => {
