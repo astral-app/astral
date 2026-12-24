@@ -153,6 +153,9 @@ value = "my servers"
 title = "Call the Discord API"
 [steps."astral.messages.send_local"]
 title = "Show a message only I see"
+[steps."astral.messages.hook"]
+trigger = "When a message is sent or shown"
+title = "Change messages"
 [steps."astral.messages.transform"]
 trigger = "Before a message is sent"
 title = "Change messages before sending"

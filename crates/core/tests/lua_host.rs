@@ -5331,6 +5331,172 @@ fn held_answer_after_another_plugin_stops(work: &Path, stop: &str) {
     assert_eq!(released, (None, expected.to_owned()));
 }
 
+const MESSAGE_HOOK: &str = "astral.messages.hook({
+  send = fn(message, context)
+    if message.content == 'drop' then return false end
+    if message.content == 'hold' then held = context return astral.net.HOLD end
+    if message.content == 'keep' then message.content = 'ignored' return nil end
+    message.content ..= '!'
+    return message
+  end,
+  receive = fn(message, context)
+    if message.content == 'hide' then return false end
+    if message.content != 'edit' then return nil end
+    message.content = $'{context.channel_id} {context.history} {context.edited}'
+    return message
+  end,
+})
+";
+
+fn one_hook_sees_every_message(work: &Path) {
+    let root = work.join("message-hook-host");
+    let permissions = ["net.discord", "events.gateway", "messages.local"];
+    plugin(
+        &root,
+        "a-hook",
+        &manifest("astral.message-hook", &permissions),
+        MESSAGE_HOOK,
+    );
+    plugin(
+        &root,
+        "b-hook",
+        &manifest("astral.message-hook-later", &permissions),
+        "astral.messages.hook({ send = fn(message) message.content ..= '?' return message end })",
+    );
+    let dispatched = recorder::<String>();
+    let record = dispatched.clone();
+    on("dispatchGateway", move |arguments| {
+        push(&record, text_at(arguments, 0));
+        json!(true)
+    });
+    start_host(&root, developer_settings(&root), None);
+
+    let send = |body: &Value| {
+        let mut message = request(
+            "POST",
+            "https://discord.com/api/v9/channels/100000000000000002/messages",
+            "/api/v9/channels/100000000000000002/messages",
+            &[],
+            &body.to_string(),
+        );
+        let answer = http::intercept_request(&mut message)
+            .response
+            .map(|answer| {
+                serde_json::from_slice::<Value>(&answer.body).expect("an unsent message")
+            });
+        let sent: Value = serde_json::from_slice(&message.body).expect("a message");
+        (answer, sent)
+    };
+
+    let unknown = |content: &str| {
+        json!({
+            "content": content,
+            "nonce": "100000000000000009",
+            "flags": null,
+            "sticker_ids": [],
+            "newer": { "empty": {}, "none": null, "list": [{ "id": "1", "none": null }] },
+        })
+    };
+
+    assert_eq!(send(&unknown("hi")), (None, unknown("hi!?")));
+    assert_eq!(send(&unknown("keep")), (None, unknown("keep?")));
+
+    let (dropped, _) = send(&unknown("drop"));
+    let dropped = dropped.expect("an answer");
+    assert_eq!(dropped["id"], "100000000000000009");
+    assert_eq!(dropped["content"], "drop");
+    assert_eq!(dropped["embeds"], json!([]));
+
+    let hold = |answer: &'static str| {
+        let answerer = std::thread::spawn(move || {
+            for _ in 0..HOLD_ATTEMPTS {
+                std::thread::sleep(HOLD_POLL);
+
+                if eval("astral.message-hook", "return tostring(held)") != "nil" {
+                    eval("astral.message-hook", answer);
+                    return;
+                }
+            }
+
+            panic!("held message did not start");
+        });
+        let answer = send(&unknown("hold"));
+        answerer.join().expect("answerer");
+        eval("astral.message-hook", "held = nil");
+        answer
+    };
+
+    assert_eq!(hold("held:release()"), (None, unknown("hold?")));
+    assert_eq!(
+        hold("held:release({ content = 'later', nonce = '1' }) held:cancel()").1["content"],
+        "later?"
+    );
+    assert!(hold("held:cancel()").0.is_some());
+
+    let receive = |kind: &str, content: &str| {
+        process(
+            &json!({ "op": 0, "s": 1, "t": kind, "d": {
+                "id": "1", "channel_id": "2", "content": content, "nonce": null, "poll": { "expiry": null },
+            } })
+            .to_string(),
+        )
+    };
+
+    assert!(receive("MESSAGE_CREATE", "hello").is_none());
+    let edited = receive("MESSAGE_UPDATE", "edit").expect("a changed message");
+    assert_eq!(
+        edited["d"],
+        json!({ "id": "1", "channel_id": "2", "content": "2 false true", "nonce": null, "poll": { "expiry": null } })
+    );
+    assert_ne!(
+        receive("MESSAGE_CREATE", "hide").expect("a hidden message")["t"],
+        "MESSAGE_CREATE"
+    );
+
+    let history = |messages: &Value| {
+        let asked = request(
+            "GET",
+            "https://discord.com/api/v9/channels/3/messages?limit=50",
+            "/api/v9/channels/3/messages",
+            &[],
+            "",
+        );
+
+        let mut answer = HttpResponse {
+            status: 200,
+            headers: Vec::new(),
+            body: messages.to_string().into_bytes(),
+        };
+
+        let changed = http::intercept_response(&asked, &mut answer);
+        let shown: Value = serde_json::from_slice(&answer.body).expect("messages");
+        (changed, shown)
+    };
+
+    let listed = |id: &str, content: &str| json!({ "id": id, "content": content, "poll": null });
+    assert!(!history(&json!([listed("1", "a")])).0);
+    assert_eq!(
+        history(&json!([
+            listed("1", "hide"),
+            listed("2", "edit"),
+            listed("3", "a")
+        ])),
+        (true, json!([listed("2", "3 true false"), listed("3", "a")]))
+    );
+    assert_eq!(history(&json!([listed("1", "hide")])), (true, json!([])));
+
+    for _ in 0..HOLD_ATTEMPTS {
+        if !recorded(&dispatched).is_empty() {
+            break;
+        }
+
+        std::thread::sleep(HOLD_POLL);
+    }
+
+    stop_host();
+    assert!(recorded(&dispatched)[0].contains("MESSAGE_DELETE"));
+}
+
 fn send_message(content: &str) -> (Option<i64>, String) {
     use astral_core::app::exchange::{Decision, EVERY_STAGE, begin_request};
 
@@ -6370,7 +6536,7 @@ const SURFACE_WALKER: &str = "local found, seen = {}, {}\nlocal function walk(pa
 
 const PERMISSION_MAP_HEADER: &str = "[permissions]\n";
 
-const PERMISSION_PROBE: &str = "local lines = {}\nlocal noop = function() end\nPROBE_ARGUMENTS = { {}, { '1' }, { {} }, { '1', noop }, { {}, noop }, { '1', '1' }, { '1', {} }, { '1', '1', noop }, { '1', {}, noop }, { 1, noop } }\nSHAPED_ARGUMENTS = { ['astral.ui.mount'] = { { function() return { items = {} } end, {}, {} } } }\nlocal function probe(path, value, depth)\n  if depth > 3 then return end\n  local keys = {}\n  for key in pairs(value) do if type(key) == 'string' and key:match('^[a-z][a-z0-9_]*$') then keys[#keys + 1] = key end end\n  table.sort(keys)\n  for _, key in ipairs(keys) do\n    local child, name = value[key], path .. '.' .. key\n    if type(child) == 'function' then\n      local needed\n      for _, arguments in ipairs(SHAPED_ARGUMENTS[name] or PROBE_ARGUMENTS) do\n        local _, problem = pcall(child, table.unpack(arguments, 1, 3))\n        needed = tostring(problem):match(\"permission '([%w._]+)' is not declared\")\n        if needed then break end\n      end\n      if needed then lines[#lines + 1] = string.format('\"%s\" = \"%s\"', name, needed) end\n    elseif type(child) == 'table' and name != 'astral.enums' then probe(name, child, depth + 1) end\n  end\nend\nprobe('astral', astral, 0)\nreturn table.concat(lines, '\\n')";
+const PERMISSION_PROBE: &str = "local lines = {}\nlocal noop = function() end\nPROBE_ARGUMENTS = { {}, { '1' }, { {} }, { '1', noop }, { {}, noop }, { '1', '1' }, { '1', {} }, { '1', '1', noop }, { '1', {}, noop }, { 1, noop } }\nSHAPED_ARGUMENTS = { ['astral.messages.hook'] = { { { send = noop } } }, ['astral.ui.mount'] = { { function() return { items = {} } end, {}, {} } } }\nlocal function probe(path, value, depth)\n  if depth > 3 then return end\n  local keys = {}\n  for key in pairs(value) do if type(key) == 'string' and key:match('^[a-z][a-z0-9_]*$') then keys[#keys + 1] = key end end\n  table.sort(keys)\n  for _, key in ipairs(keys) do\n    local child, name = value[key], path .. '.' .. key\n    if type(child) == 'function' then\n      local needed\n      for _, arguments in ipairs(SHAPED_ARGUMENTS[name] or PROBE_ARGUMENTS) do\n        local _, problem = pcall(child, table.unpack(arguments, 1, 3))\n        needed = tostring(problem):match(\"permission '([%w._]+)' is not declared\")\n        if needed then break end\n      end\n      if needed then lines[#lines + 1] = string.format('\"%s\" = \"%s\"', name, needed) end\n    elseif type(child) == 'table' and name != 'astral.enums' then probe(name, child, depth + 1) end\n  end\nend\nprobe('astral', astral, 0)\nreturn table.concat(lines, '\\n')";
 
 fn sdk_functions() -> std::collections::BTreeSet<String> {
     let sdk = std::fs::read_to_string(concat!(
@@ -6725,6 +6891,7 @@ fn lua_host_scenarios() {
     segmented_choice_settings(&work);
     worker_jobs(&work);
     gateway_and_http_intercepts(&work);
+    one_hook_sees_every_message(&work);
     held_answer_after_another_plugin_stops(&work, "astral.held-other");
     held_answer_after_another_plugin_stops(&work, "astral.held-later");
     required_hooks_keep_messages_when_they_fail(

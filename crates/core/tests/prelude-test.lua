@@ -444,4 +444,73 @@ table.sort(keys)
 assert(table.concat(keys, ",") == "extra,id,members", table.concat(keys, ","))
 local full = registered.lazy.materialize(lazy)
 assert(full.members == 3 and full.extra == true and full.name == nil, "materialises edits over the payload")
+
+astral.json = { decode = |text| -> text, encode = |value| -> value, array = || -> {} }
+astral.time.iso = || -> "now"
+astral.time.after = fn(delay, callback)
+	later[#later + 1] = { delay = delay, run = callback }
+end
+local hooked, listening, posted, removed = {}, nil, {}, 0
+astral.Event = { Gateway = "gateway" }
+astral.DispatchType = { MessageCreate = "MESSAGE_CREATE", MessageUpdate = "MESSAGE_UPDATE" }
+astral.net = {
+	HOLD = "hold",
+	intercept = fn(options)
+		hooked[options.method] = options
+	end,
+	release = fn(id, changes)
+		posted[#posted + 1] = { id = id, body = changes.body }
+	end,
+	respond = fn(id, response)
+		posted[#posted + 1] = { id = id, status = response.status, body = response.body }
+	end,
+}
+astral.events = {
+	on = fn(_, callback)
+		listening = callback
+	end,
+}
+astral.discord.me = || -> "5"
+astral.messages.delete_local = fn(channel, id)
+	assert(channel == "3" and id == "7")
+	removed += 1
+end
+local verdict, held
+astral.messages.hook({
+	required = true,
+	send = fn(message, context)
+		held = context
+		return verdict == "message" and message or verdict
+	end,
+	receive = |message| -> message.answer == "message" and message or message.answer,
+})
+local fn send(answer)
+	verdict = answer
+	later = {}
+	return hooked.POST.request({ id = "9", path = "/api/v9/channels/3/messages", body = { content = "hi", nonce = 7 } })
+end
+assert(hooked.POST.required and send(nil) == nil and send("message").body.content == "hi")
+assert(held.channel_id == "3" and held.nonce == "7" and held.content == "hi")
+local unsent = send(false)
+assert(unsent.status == 200 and unsent.body.id == "7" and unsent.body.author.id == "5" and #later == 3)
+run_later()
+assert(removed == 1)
+assert(send("hold") == "hold" and #posted == 0)
+held:release({ content = "changed" })
+held:cancel()
+assert(#posted == 1 and posted[1].id == "9" and posted[1].body.content == "changed" and #later == 0)
+assert(send("hold") == "hold")
+held:cancel()
+assert(#posted == 2 and posted[2].status == 200 and #later == 3)
+assert(hooked.POST.request({ path = "/api/v9/channels/3/messages", body = "not a message" }) == nil)
+assert(listening({ type = "MESSAGE_CREATE", data = { answer = false } }) == false)
+assert(listening({ type = "MESSAGE_CREATE", data = {} }) == nil)
+local fn load(messages, status)
+	return hooked.GET.response({ path = "/api/v9/channels/3/messages" }, { status = status or 200, body = messages })
+end
+assert(load({ {} }) == nil and load({ { answer = false } }, 500) == nil)
+local shown = load({ { answer = false }, { id = "a" }, { answer = false }, { id = "b", answer = "message" } }).body
+assert(#shown == 2 and shown[1].id == "a" and shown[2].id == "b")
+assert(not pcall(astral.messages.hook, {}))
+later = {}
 print("prelude ok")
