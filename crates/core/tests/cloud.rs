@@ -579,6 +579,23 @@ fn only_other_devices_can_be_signed_out_from_the_list() {
 }
 
 #[test]
+fn only_addons_of_a_known_kind_are_asked_about_when_sent_from_the_website() {
+    use astral_core::app::cloud::sent_installs::read;
+
+    let sent = read(&json!({ "installs": [
+        { "kind": "plugin", "id": "astral.a", "sent_at": 5 },
+        { "kind": "url", "id": "https://evil.example", "sent_at": 5 },
+        { "kind": "theme" },
+    ] }));
+    assert_eq!(sent.len(), 1);
+    assert_eq!(
+        (sent[0].kind.as_str(), sent[0].id.as_str()),
+        ("plugin", "astral.a")
+    );
+    assert!(read(&json!({})).is_empty());
+}
+
+#[test]
 fn the_stored_data_page_lists_everything_the_service_keeps() {
     use astral_core::app::cloud::stored_data::{StoredData, read};
     use astral_core::settings::stored_data_page::rows;
@@ -596,6 +613,7 @@ fn the_stored_data_page_lists_everything_the_service_keeps() {
         "usage": { "minutes": 125 },
         "github_login": null,
         "badges": { "sponsor": true, "contributor": false },
+        "phone_installs": [{ "kind": "plugin", "addon_id": "a" }],
         "support_threads": null,
     });
 
@@ -617,6 +635,7 @@ fn the_stored_data_page_lists_everything_the_service_keeps() {
         ("usage", "2"),
         ("github", "None"),
         ("badges", "1"),
+        ("waiting", "1"),
         ("support", "0"),
     ];
     assert_eq!(

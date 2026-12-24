@@ -1,3 +1,5 @@
+import { STORE_LOCK, spareName } from './opfs-names';
+
 type WriteRequest = { name: string; text?: string };
 type SyncAccessHandle = {
 	truncate(size: number): void;
@@ -16,15 +18,31 @@ function hasSyncAccess(file: FileSystemFileHandle): file is SyncFileHandle {
 const encoder = new TextEncoder();
 let queue = Promise.resolve();
 
+async function remove(directory: FileSystemDirectoryHandle, name: string): Promise<void> {
+	await directory.removeEntry(name).catch(() => undefined);
+}
+
 async function write({ name, text }: WriteRequest): Promise<void> {
 	const directory = await navigator.storage.getDirectory();
+	const spare = spareName(name);
 
 	if (text === undefined) {
-		await directory.removeEntry(name);
+		await remove(directory, name);
+		await remove(directory, spare);
 
 		return;
 	}
 
+	await fill(directory, spare, text);
+	await fill(directory, name, text);
+	await remove(directory, spare);
+}
+
+async function fill(
+	directory: FileSystemDirectoryHandle,
+	name: string,
+	text: string,
+): Promise<void> {
 	const file = await directory.getFileHandle(name, { create: true });
 
 	if (!hasSyncAccess(file)) {
@@ -45,5 +63,7 @@ async function write({ name, text }: WriteRequest): Promise<void> {
 }
 
 addEventListener('message', (event: MessageEvent<WriteRequest>) => {
-	queue = queue.then(() => write(event.data)).catch(() => undefined);
+	queue = queue
+		.then(() => navigator.locks.request(STORE_LOCK, () => write(event.data)))
+		.catch(() => undefined);
 });

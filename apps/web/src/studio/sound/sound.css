@@ -1,0 +1,28 @@
+.sound-panel {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	width: 280px;
+	padding: 14px;
+	border-radius: var(--r-md);
+	background: var(--pop-bg);
+	color: var(--fg);
+	box-shadow: var(--sh-pop);
+	font: var(--pg-meta);
+	outline: none;
+}
+
+.sound-track {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.sound-track input {
+	width: 100%;
+	accent-color: var(--accent);
+}
+
+.sound-track input:disabled {
+	opacity: 0.4;
+}

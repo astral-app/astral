@@ -7,7 +7,7 @@ use worker::{D1Database, Date, Env, Request, Response, Result, RouteContext, Rou
 
 const DATABASE: &str = "INSTALLS";
 const SEEN_SECONDS: f64 = 86_400.0;
-const COUNTS_CACHE_SECONDS: u64 = 300;
+const COUNTS_CACHE_SECONDS: u64 = 1800;
 const MAX_ID_LENGTH: usize = 64;
 const MAX_ADDONS: f64 = 4096.0;
 
@@ -93,6 +93,10 @@ async fn count_install(request: Request, context: RouteContext<()>) -> Result<Re
 }
 
 async fn install_counts(_request: Request, context: RouteContext<()>) -> Result<Response> {
+    crate::edge_cache::shared("installs", async || read_counts(&context).await).await
+}
+
+async fn read_counts(context: &RouteContext<()>) -> Result<Response> {
     let rows = context
         .d1(DATABASE)?
         .prepare(READ_COUNTS)

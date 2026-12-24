@@ -30,6 +30,9 @@ const READ_REPORTS: &str = "SELECT addon_id, account_id AS review_author_id, rea
 const READ_USAGE: &str =
     "SELECT minutes, day, day_minutes, checked_in_at FROM usage WHERE account_id = ?1";
 
+const READ_PHONE_INSTALLS: &str =
+    "SELECT kind, addon_id, sent_at FROM phone_installs WHERE account_id = ?1 ORDER BY sent_at";
+
 const DELETE_ACCOUNT: &str = "DELETE FROM accounts WHERE id = ?1";
 
 /// Everything the service holds about one account, as it is stored.
@@ -41,6 +44,7 @@ pub struct Stored {
     pub workspace: Value,
     pub reviews: Vec<Value>,
     pub reports: Vec<Value>,
+    pub phone_installs: Vec<Value>,
     pub usage: Value,
     pub link: Value,
     pub badges: Value,
@@ -69,6 +73,7 @@ pub fn export(stored: Stored, now: i64) -> Value {
         "workspace": with_parsed(stored.workspace, "state"),
         "reviews": stored.reviews,
         "review_reports": stored.reports,
+        "phone_installs": stored.phone_installs,
         "usage": stored.usage,
         "github_login": stored.link["github_login"],
         "badges": stored.badges,
@@ -126,6 +131,7 @@ async fn read_stored(env: &Env, id: &str, own_hash: &str) -> Result<Stored> {
         workspace: one(&database, READ_WORKSPACE, id).await?,
         reviews: many(&database, READ_REVIEWS, id).await?,
         reports: many(&database, READ_REPORTS, id).await?,
+        phone_installs: many(&database, READ_PHONE_INSTALLS, id).await?,
         usage: one(&database, READ_USAGE, id).await?,
         link: kept(&store, &link).await?,
         badges: kept(&store, &badges).await?,

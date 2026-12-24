@@ -668,6 +668,7 @@ pub struct Target {
     pub input: bool,
     pub media: bool,
     pub reading: bool,
+    pub unseen: bool,
     pub scrim: bool,
     pub sheet: Option<Sheet>,
 }
@@ -804,7 +805,7 @@ impl<'a> Walk<'a> {
         let reachable = held.touch
             && (id.is_some() || is_keyed || input || media || listens(tree) || is_control(tree));
         let seen = held.opacity > 0.0 && (painted || input || media);
-        let wanted = if self.inspected { seen } else { reachable };
+        let wanted = reachable || (self.inspected && seen);
         let read = held.opacity > 0.0 && !held.heard && speaks(tree);
 
         if (wanted || read) && frame[2] > 0.0 && frame[3] > 0.0 {
@@ -817,6 +818,7 @@ impl<'a> Walk<'a> {
                 input,
                 media,
                 reading: !wanted,
+                unseen: self.inspected && !seen,
                 scrim: false,
                 sheet: None,
             });
@@ -1063,6 +1065,7 @@ impl<'a> Walk<'a> {
             input: false,
             media: false,
             reading: false,
+            unseen: false,
             scrim: true,
             sheet: Some(Sheet {
                 frame,
