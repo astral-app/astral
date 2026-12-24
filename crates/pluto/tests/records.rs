@@ -203,7 +203,10 @@ fn a_match_knows_the_record_it_tested() {
         "record 'Point' has no field 'z'",
     );
     refused("match a do case { 1 } then end", "expected");
-    refused("match a do case _ if b do end end", "expected 'then' after the condition");
+    refused(
+        "match a do case _ if b do end end",
+        "expected 'then' after the condition",
+    );
     refused(
         "match a do print(1) case _ then end",
         "syntax error near 'a'",

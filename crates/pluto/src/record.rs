@@ -47,9 +47,7 @@ impl Parser<'_> {
 
         if self.types.records.contains_key(&name) {
             let text = self.text(name);
-            return Err(
-                self.name_error(name, &format!("record '{text}' is already declared"))
-            );
+            return Err(self.name_error(name, &format!("record '{text}' is already declared")));
         }
 
         let mut hint = TypeHint::default();
@@ -373,8 +371,7 @@ impl Parser<'_> {
 
     /// Whether `is` tests for a type here, instead of naming a variable.
     pub fn is_type_test(&self) -> bool {
-        self.t.str() == Some(self.isn)
-            && matches!(self.lookahead(), TK_NAME | TK_NIL | TK_FUNCTION)
+        self.t.str() == Some(self.isn) && matches!(self.lookahead(), TK_NAME | TK_NIL | TK_FUNCTION)
     }
 
     /// `value is Reply`: whether the value has every field the record declares, which it returns.

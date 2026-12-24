@@ -354,7 +354,10 @@ fn completion_knows_the_other_files_of_the_plugin() {
         complete("local hosts = require(\"lib.hosts\")\nhosts.", "\nhosts."),
         ["pick", "other"]
     );
-    assert_eq!(complete("print(astral.i18n.t(\"", "t(\""), ["TITLE", "FILES"]);
+    assert_eq!(
+        complete("print(astral.i18n.t(\"", "t(\""),
+        ["TITLE", "FILES"]
+    );
     assert_eq!(
         complete("local t = astral.i18n.t\nprint(t(\"\"))", "t(\""),
         ["TITLE", "FILES"]
@@ -363,7 +366,10 @@ fn completion_knows_the_other_files_of_the_plugin() {
         complete("if astral.settings.get(\"en\") then", "get(\"en"),
         ["enabled"]
     );
-    assert_eq!(complete("local x = require('')", "require('"), ["lib.hosts"]);
+    assert_eq!(
+        complete("local x = require('')", "require('"),
+        ["lib.hosts"]
+    );
 }
 
 #[test]

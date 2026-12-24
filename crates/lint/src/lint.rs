@@ -184,10 +184,16 @@ fn char_offset(text: &str, count: usize) -> usize {
 
 /// The offsets a compiler error underlines with `^^^`.
 fn underlined(source: &str, line: usize, error: &str) -> Option<(usize, usize)> {
-    let mut rows = error.lines().skip_while(|row| !row.starts_with("    ")).skip(1);
+    let mut rows = error
+        .lines()
+        .skip_while(|row| !row.starts_with("    "))
+        .skip(1);
     let (_, marks) = rows.next()?.split_once("| ")?;
     let before = marks.chars().take_while(|mark| *mark == ' ').count();
-    let length = marks[before..].chars().take_while(|mark| *mark == '^').count();
+    let length = marks[before..]
+        .chars()
+        .take_while(|mark| *mark == '^')
+        .count();
     let text = source.split('\n').nth(line.checked_sub(1)?)?;
     let row = text.as_ptr() as usize - source.as_ptr() as usize;
     let indent = text.len() - text.trim_ascii_start().len();

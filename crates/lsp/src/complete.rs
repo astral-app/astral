@@ -287,7 +287,12 @@ fn of_type(value: &Type, calls: bool, source: &str, around: &Around) -> Vec<Sugg
             _ => {}
         }
 
-        if calls && matches!(part, Part::List(_) | Part::Map(..) | Part::Shape(_) | Part::Table) {
+        if calls
+            && matches!(
+                part,
+                Part::List(_) | Part::Map(..) | Part::Shape(_) | Part::Table
+            )
+        {
             found.extend(library_methods("table"));
         }
     }
@@ -359,7 +364,10 @@ fn range_of(scope: Node) -> (usize, Option<usize>) {
         return (from, after.map(|after| after.start_byte()));
     }
 
-    let is_open = scope.children().last().is_some_and(|last| last.is_missing());
+    let is_open = scope
+        .children()
+        .last()
+        .is_some_and(|last| last.is_missing());
 
     (from, (!is_open).then_some(scope.end_byte()))
 }
@@ -411,8 +419,8 @@ fn locals(text: &str, start: usize, offset: usize) -> Vec<Suggestion> {
                 .is_some_and(|(from, to)| from <= start && to.is_none_or(|to| offset <= to))
         })
         .map(|symbol| {
-            let is_function = symbol.kind == SymbolKind::Function
-                || matches!(symbol.value, Value::Function(_));
+            let is_function =
+                symbol.kind == SymbolKind::Function || matches!(symbol.value, Value::Function(_));
 
             let kind = if is_function {
                 Kind::Function
@@ -472,9 +480,13 @@ fn words(source: &Source, start: usize, offset: usize, around: &Around) -> Vec<S
 }
 
 fn in_string(source: &Source, string: usize, around: &Around) -> Vec<Suggestion> {
-    let opened = string
-        .checked_sub(1)
-        .map(|before| if source.slice(before) == "(" { before.checked_sub(1) } else { Some(before) });
+    let opened = string.checked_sub(1).map(|before| {
+        if source.slice(before) == "(" {
+            before.checked_sub(1)
+        } else {
+            Some(before)
+        }
+    });
 
     let Some(path) = opened.flatten().and_then(|callee| source.path(callee)) else {
         return Vec::new();
@@ -494,7 +506,10 @@ fn in_string(source: &Source, string: usize, around: &Around) -> Vec<Suggestion>
             .collect();
     }
 
-    if path.strip_prefix(SETTINGS_PREFIX).is_some_and(crate::settings_keys::uses_key) {
+    if path
+        .strip_prefix(SETTINGS_PREFIX)
+        .is_some_and(crate::settings_keys::uses_key)
+    {
         return (around.settings)()
             .iter()
             .map(|key| suggestion(key, Kind::Text, "setting"))
@@ -620,12 +635,12 @@ fn parameters_of(function: &Function) -> Vec<String> {
         .names
         .iter()
         .enumerate()
-        .map(|(index, name)| {
-            match function.parameters.get(index).and_then(Type::label) {
+        .map(
+            |(index, name)| match function.parameters.get(index).and_then(Type::label) {
                 Some(label) => format!("{name}: {label}"),
                 None => name.clone(),
-            }
-        })
+            },
+        )
         .collect()
 }
 
@@ -658,7 +673,9 @@ pub fn help(text: &str, offset: usize, entries: &BTreeMap<String, ApiEntry>) -> 
     let (open, active) = source.open_call(source.before(offset))?;
     let callee = open.checked_sub(1)?;
     let end = source.tokens[callee].end;
-    let line = text[offset..].find('\n').map_or("", |at| &text[offset + at..]);
+    let line = text[offset..]
+        .find('\n')
+        .map_or("", |at| &text[offset + at..]);
     let finished = format!("{}(){line}", &text[..source.tokens[open].start]);
     let value = type_at(&finished, end)?;
     let written = source

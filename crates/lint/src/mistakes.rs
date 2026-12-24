@@ -155,7 +155,10 @@ mod tests {
     #[test]
     fn every_statement_with_a_mistake_is_listed_once() {
         let source = "local a = 1 +\nlocal b = 2\nlocal fn f(x)\n\tif x print(x) end\n\tx.y\nend\nlocal 5 = 1\nprint(a, b)\n";
-        let lines: Vec<usize> = found(source, 0).into_iter().map(|(line, ..)| line).collect();
+        let lines: Vec<usize> = found(source, 0)
+            .into_iter()
+            .map(|(line, ..)| line)
+            .collect();
 
         assert_eq!(lines, [1, 4, 5, 7]);
         assert_eq!(
@@ -174,7 +177,10 @@ mod tests {
 
     #[test]
     fn what_follows_from_a_mistake_is_left_out() {
-        assert_eq!(found("function f()\n\tg(function()\n\t\th()\n\t)\nend\n", 4), []);
+        assert_eq!(
+            found("function f()\n\tg(function()\n\t\th()\n\t)\nend\n", 4),
+            []
+        );
         assert_eq!(found("local x = 5 5\nprint(x)\n", 1), []);
         assert_eq!(found("local x = 1\nprint(x)\n", 1), []);
     }
