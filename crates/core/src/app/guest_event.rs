@@ -194,11 +194,13 @@ fn plugins_event(event: &[u8]) -> Option<i32> {
         crate::wire::patch::listened(node, name)
     }?;
     let payload = crate::wire::view_events::payload(event.get(PAYLOAD_OFFSET..)?, names);
+
     let target = crate::lua::host::events::ViewTarget {
         node,
         identifier: &String::from_utf8_lossy(&listened.identifier),
         kind: &String::from_utf8_lossy(&listened.kind),
     };
+
     let is_claimed =
         crate::lua::host::events::view_event(&target, name, &payload.arguments, payload.shortened);
 

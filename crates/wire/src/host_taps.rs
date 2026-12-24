@@ -173,6 +173,7 @@ pub fn observe_event(frame: &[u8]) {
     else {
         return;
     };
+
     let Some(heard) = super::host_log::event_arguments(frame) else {
         return;
     };
@@ -230,9 +231,11 @@ pub fn observe(frame: &[u8]) {
     let Some(module) = open_module(module) else {
         return;
     };
+
     let Some((_, method, heard)) = super::host_log::tapped_call(frame) else {
         return;
     };
+
     let method = method_name(module, method);
 
     if is_withheld_method(module, &method) {

@@ -125,6 +125,7 @@ pub struct Heard {
 
 pub(super) fn heard(bytes: &[u8], start: usize, names: &[(String, u16)]) -> Heard {
     let mut texts = Texts::up_to(MAX_HEARD_TEXT);
+
     let arguments = if start >= bytes.len() {
         Value::Null
     } else {
