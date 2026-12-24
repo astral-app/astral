@@ -24,6 +24,7 @@ rive = ["rive_camera", "rive_checkpoint_character", "rive_microphone"]
 svg = [
 	"claim_in_shop_graphic",
 	"conjure_home_aram_widget",
+	"conjure_home_featured_backdrop",
 	"conjure_home_flappy",
 	"conjure_home_movie_night",
 	"conjure_home_raid_calendar",
@@ -98,4 +99,20 @@ svg = [
 	"rn_activity_announcement",
 ]
 
-sounds = ["bit_message1", "call_ringing", "deafen", "disconnect", "message1", "mute", "ptt_start", "ptt_stop"]
+sounds = [
+	"bit_message1",
+	"call_ringing",
+	"deafen",
+	"disconnect",
+	"halloween_call_ringing",
+	"message1",
+	"mute",
+	"ptt_start",
+	"ptt_stop",
+	"stream_ended",
+	"stream_started",
+	"undeafen",
+	"unmute",
+	"user_join",
+	"user_leave",
+]
