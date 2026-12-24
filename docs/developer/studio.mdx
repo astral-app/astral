@@ -82,6 +82,8 @@ Saved versions, share links, export and import, remixing, publishing and editing
 
 ## Export
 
+An addon from a share link gets its own storage, named after everything in the link, and its phone stays offline until you choose **Let it go online**.
+
 **Export** downloads the open addon as `<id>.zip`, ready to install. A plugin holds its files and a `manifest.toml` whose permissions and `min_api_version` come from the APIs your code calls. Push it with `astral-dev push`, or unzip it into `packages/addons/plugins/`. **Export project** downloads all of a project's addons in one `.zip`, which **Import** reads back. **Copy share link** puts an addon's files in the URL to share it.
 
 <Note>
