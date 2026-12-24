@@ -190,9 +190,7 @@ export class Cloud {
 			nameplate: null,
 			tag: null,
 		};
-		const profile = await this.request<Profile>('GET', '/v1/studio/profile').catch(
-			() => plain,
-		);
+		const profile = await this.request<Profile>('GET', '/v1/studio/profile').catch(() => plain);
 
 		if (this.signedIn) {
 			this.profile = profile;
