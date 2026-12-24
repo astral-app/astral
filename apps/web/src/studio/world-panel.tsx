@@ -39,6 +39,21 @@ const STATES = [
 const STATUSES = ['online', 'idle', 'dnd', 'offline'];
 const TIES = ['none', 'friend', 'blocked', 'requested'];
 const TIE_LABELS = ['Not a friend', 'Friend', 'Blocked', 'Sent you a request'];
+const TEXT = 'text';
+const PARTS = [
+	{ value: TEXT, label: 'Text', words: true },
+	{ value: 'picture', label: 'Picture', words: true },
+	{ value: 'video', label: 'Video', words: true },
+	{ value: 'voice', label: 'Voice message', words: false },
+	{ value: 'sticker', label: 'Sticker', words: false },
+	{ value: 'poll', label: 'Poll', words: true },
+	{ value: 'file', label: 'File', words: true },
+	{ value: 'link', label: 'Link with a preview', words: true },
+	{ value: 'forward', label: 'Forwarded message', words: false },
+	{ value: 'joined', label: 'Notice: joined', words: false },
+	{ value: 'boosted', label: 'Notice: boosted the server', words: false },
+	{ value: 'pinned', label: 'Notice: pinned a message', words: false },
+];
 const REFRESH_MS = 1000;
 const TIMEOUT_MINUTES = 10;
 const REACTION = '👍';
@@ -52,6 +67,7 @@ export function WorldPanel(props: { control: PhoneControl }) {
 	const [facts, setFacts] = createSignal<WorldFacts | null>(null);
 	const [chosen, setChosen] = createSignal('');
 	const [text, setText] = createSignal('');
+	const [part, setPart] = createSignal(TEXT);
 	const [target, setTarget] = createSignal<{ message: string; editing: boolean } | null>(null);
 	const [problem, setProblem] = createSignal<string | null>(null);
 	const [loadingPackage, setLoadingPackage] = createSignal(false);
@@ -120,17 +136,31 @@ export function WorldPanel(props: { control: PhoneControl }) {
 		const content = text().trim();
 		const aimed = target();
 
-		if (!content) {
+		const isText = part() === TEXT || Boolean(aimed?.editing);
+
+		if (isText && !content) {
 			return;
 		}
 
 		setText('');
 		setTarget(null);
 
-		await (aimed?.editing
-			? act('edit', { message: aimed.message, content })
-			: act('message', { content, reply: aimed?.message ?? '' }));
+		if (aimed?.editing) {
+			await act('edit', { message: aimed.message, content });
+
+			return;
+		}
+
+		const reply = aimed?.message ?? '';
+
+		await (isText
+			? act('message', { content, reply })
+			: act('share', { part: part(), content, reply }));
 	}
+
+	const takesWords = () =>
+		Boolean(target()?.editing) ||
+		PARTS.some((candidate) => candidate.value === part() && candidate.words);
 
 	async function join() {
 		const id = await act('join', { name: text().trim() });
@@ -287,9 +317,23 @@ export function WorldPanel(props: { control: PhoneControl }) {
 								void send();
 							}}
 						>
+							<select
+								class='pg-input'
+								aria-label='What to send'
+								value={part()}
+								disabled={target()?.editing}
+								onChange={(event) => setPart(event.currentTarget.value)}
+							>
+								<For each={PARTS}>
+									{(choice) => (
+										<option value={choice.value}>{choice.label}</option>
+									)}
+								</For>
+							</select>
 							<input
 								class='pg-input world-text'
 								aria-label='Message'
+								disabled={!takesWords()}
 								placeholder={`Message #${place() ?? ''} as ${acting().name}`}
 								value={text()}
 								onInput={(event) => setText(event.currentTarget.value)}

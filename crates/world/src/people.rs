@@ -2,6 +2,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::ids;
+use crate::shares::Part;
 use crate::state::{BLOCKED, FRIEND, World, text};
 
 const REQUESTED: i64 = 3;
@@ -20,6 +21,13 @@ pub enum Tie {
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Act {
     Message {
+        content: String,
+        #[serde(default)]
+        reply: String,
+    },
+    Share {
+        part: Part,
+        #[serde(default)]
         content: String,
         #[serde(default)]
         reply: String,
@@ -92,6 +100,11 @@ impl World {
 
         Ok(match act {
             Act::Message { content, reply } => self.write_as(user, channel, &content, &reply),
+            Act::Share {
+                part,
+                content,
+                reply,
+            } => self.share(user, channel, part, &content, &reply)?,
             Act::Typing => {
                 self.start_typing(channel, user);
                 Value::Null
@@ -182,6 +195,18 @@ impl World {
     }
 
     fn write_as(&mut self, user: &str, channel: &str, content: &str, reply: &str) -> Value {
+        let message = self.compose_as(user, channel, content, reply);
+
+        self.post(message)
+    }
+
+    pub(crate) fn compose_as(
+        &mut self,
+        user: &str,
+        channel: &str,
+        content: &str,
+        reply: &str,
+    ) -> Value {
         let mut message = self.compose(channel, user, content);
 
         if let Some(answered) = self.message(channel, reply).cloned() {
@@ -198,7 +223,7 @@ impl World {
             }
         }
 
-        self.post(message)
+        message
     }
 
     fn arrive(&mut self, guild: &str, user: &str, name: &str) -> Result<Value, String> {

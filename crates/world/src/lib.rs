@@ -15,6 +15,7 @@ mod rest;
 mod scenes;
 mod server_routes;
 mod settings;
+mod shares;
 mod state;
 
 pub use client::{Row, reacted};
@@ -24,4 +25,5 @@ pub use mirrored::person_of;
 pub use people::{Act, Tie};
 pub use rest::Response;
 pub use scenes::Scene;
+pub use shares::Part;
 pub use state::{Guild, World, is_private, is_thread};

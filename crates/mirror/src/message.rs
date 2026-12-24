@@ -888,11 +888,29 @@ fn welcome(message: &Message, person: &Person, writing: &Writing) -> Node {
         )
 }
 
+fn video(shown: &Picture) -> Node {
+    let poster = Picture {
+        url: poster_of(&shown.url),
+        ..shown.clone()
+    };
+
+    node("stack")
+        .with(media(&poster, MEDIA_WIDTH, IMAGE_HEIGHT, IMAGE_RADIUS))
+        .with(play_button())
+}
+
+fn poster_of(url: &str) -> String {
+    let joint = if url.contains('?') { "&" } else { "?" };
+
+    format!("{url}{joint}format=webp")
+}
+
 fn extras(message: &Message, writing: &Writing) -> Option<Node> {
     let shown: Vec<Node> = message
         .images
         .iter()
         .map(|image| media(image, MEDIA_WIDTH, IMAGE_HEIGHT, IMAGE_RADIUS))
+        .chain(message.videos.iter().map(video))
         .chain(message.files.iter().map(|shared| file(&shared.name)))
         .chain(message.embeds.iter().map(|shown| embed(shown, writing)))
         .chain(message.stickers.iter().map(sticker))

@@ -3,7 +3,7 @@ use serde_json::{Map, Value, json};
 use crate::contents;
 use crate::ids;
 use crate::limits;
-use crate::mirrored::{THREAD_NOTICE, THREAD_STARTER};
+use crate::mirrored::{PIN_NOTICE, THREAD_NOTICE, THREAD_STARTER};
 use crate::people::Act;
 
 use crate::permissions::{
@@ -571,7 +571,12 @@ impl World {
         Ok(Value::Null)
     }
 
-    fn stored_attachment(&self, channel: &str, index: usize, attachment: &Value) -> Value {
+    pub(crate) fn stored_attachment(
+        &self,
+        channel: &str,
+        index: usize,
+        attachment: &Value,
+    ) -> Value {
         let name = attachment["filename"].as_str().unwrap_or("file");
         let id = ids::snowflake(self.now_ms, index as u64);
         let uploaded = attachment["uploaded_filename"].as_str().unwrap_or(name);
@@ -579,7 +584,7 @@ impl World {
         let mut stored = json!({
             "id": id,
             "filename": name,
-            "size": attachment["file_size"].as_u64().unwrap_or(0),
+            "size": attachment["file_size"].as_u64().or_else(|| attachment["size"].as_u64()).unwrap_or(0),
             "url": attachment["url"].as_str().map_or_else(|| format!("https://cdn.discordapp.com/attachments/{channel}/{id}/{name}"), str::to_owned),
             "proxy_url": format!("https://media.discordapp.net/attachments/{channel}/{id}/{name}"),
             "uploaded_filename": uploaded,
@@ -754,12 +759,21 @@ impl World {
             ));
         }
 
-        if self
-            .edit_message(channel, id, &json!({ "pinned": on }))
-            .is_none()
-        {
-            return Err(unknown(10008, "Message"));
-        }
+        let me = self.me.clone();
+
+        self.pin_as(&me, channel, id, on)
+            .map(|_| Value::Null)
+            .ok_or_else(|| unknown(10008, "Message"))
+    }
+
+    pub(crate) fn pin_as(
+        &mut self,
+        user: &str,
+        channel: &str,
+        id: &str,
+        on: bool,
+    ) -> Option<Value> {
+        self.edit_message(channel, id, &json!({ "pinned": on }))?;
 
         let mut event =
             json!({ "channel_id": channel, "last_pin_timestamp": ids::timestamp(self.now_ms) });
@@ -770,15 +784,16 @@ impl World {
 
         self.emit("CHANNEL_PINS_UPDATE", event);
 
-        if on {
-            let me = self.me.clone();
-            let mut notice = self.compose(channel, &me, "");
-            notice["type"] = json!(6);
-            notice["message_reference"] = json!({ "channel_id": channel, "message_id": id, "guild_id": self.guild_of(channel) });
-            self.post(notice);
+        if !on {
+            return Some(Value::Null);
         }
 
-        Ok(Value::Null)
+        let mut notice = self.compose(channel, user, "");
+        notice["type"] = json!(PIN_NOTICE);
+        notice["message_reference"] =
+            json!({ "channel_id": channel, "message_id": id, "guild_id": self.guild_of(channel) });
+
+        Some(self.post(notice))
     }
 
     fn reactors(&self, channel: &str, id: &str, emoji: &str, call: &Call<'_>) -> Answer {
