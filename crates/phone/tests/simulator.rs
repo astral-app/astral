@@ -539,12 +539,15 @@ fn a_phone_started_offline_meets_discord_once_it_is_online() {
     assert!(!before.contains("saw READY"), "{before}");
 
     run.simulator.set_network(Network::Lte);
-    run.wait("the session", |run| {
-        ask(run, "GET", "/logs", &Value::Null)
-            .to_string()
-            .contains("saw READY")
-    });
-    let after = ask(&mut run, "GET", "/logs", &Value::Null).to_string();
+    let deadline = Instant::now() + WAIT;
+    let mut after = String::new();
+
+    while !after.contains("saw READY") {
+        assert!(Instant::now() < deadline, "no session came: {after}");
+        run.tick();
+        after = ask(&mut run, "GET", "/logs", &Value::Null).to_string();
+    }
+
     assert!(!after.contains("saw RESUMED"), "{after}");
 }
 
