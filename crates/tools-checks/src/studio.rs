@@ -209,7 +209,7 @@ fn build(output: Output) -> Result<(), String> {
         Output::LanguageServer => ["--bin", LANGUAGE_SERVER].as_slice(),
     });
 
-    let mut command = std::process::Command::new("cargo");
+    let mut command = repo::cached_command("cargo");
     command
         .args(&arguments)
         .current_dir(&root)
@@ -237,7 +237,7 @@ fn build(output: Output) -> Result<(), String> {
 
 fn build_painter() -> Result<(), String> {
     let root = repo::root()?;
-    let status = std::process::Command::new("cargo")
+    let status = repo::cached_command("cargo")
         .args([
             "build",
             "--config",

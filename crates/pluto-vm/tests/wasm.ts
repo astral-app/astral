@@ -45,7 +45,10 @@ for (const name of scripts) {
 	}
 
 	failures += 1;
-	console.error(`${name}: differs from C Pluto`);
+	const wanted = expected.replaceAll(`${name}:`, 'pluto:').split('\n');
+	const given = output.split('\n');
+	const line = given.findIndex((text, index) => text !== wanted[index]);
+	console.error(`${name}: differs from C Pluto at line ${line + 1}: "${given[line]}", not "${wanted[line]}"`);
 }
 
 process.exit(failures > 0 ? 1 : 0);

@@ -8,10 +8,13 @@ use crate::adb;
 use astral_tools_build::files;
 use astral_tools_build::flags::{Flags, environment};
 use astral_tools_build::repo::{self, strings};
+use astral_tools_build::sbom;
 
 const API_LEVEL: &str = "28";
 
 const COMPACT_LINK: &str = "-Clink-arg=-Wl,--pack-dyn-relocs=android+relr -Clink-arg=-Wl,--use-android-relr-tags -Clink-arg=-Wl,--icf=safe";
+const SWAP_PROFILE: &str = "swap";
+const PACKAGE: &str = "astral-android";
 const NATIVE_LIBRARY: &str = "libastral.so";
 
 const ABIS: [(&str, &str); 2] = [
@@ -105,6 +108,7 @@ pub fn build_natives(
     toolchain: &Path,
     targets: &[(&str, &str)],
     output: &Path,
+    profile: &str,
 ) -> Result<Vec<(String, PathBuf)>, String> {
     let version = repo::read(&repo::path(&["version.txt"]))?.trim().to_owned();
     let mut environment: Vec<(String, String)> = targets
@@ -115,15 +119,7 @@ pub fn build_natives(
     environment.push(("ASTRAL_COMMIT".into(), commit()));
     let (name, value) = repo::PHONE_FEATURES;
     environment.push((name.into(), value.into()));
-    let profile = repo::rust_profile();
-    let mut arguments = strings(&[
-        "build",
-        "--profile",
-        &profile,
-        "--quiet",
-        "-p",
-        "astral-android",
-    ]);
+    let mut arguments = strings(&["build", "--profile", profile, "--quiet", "-p", PACKAGE]);
 
     for (_, triple) in targets {
         arguments.extend(strings(&["--target", triple]));
@@ -131,30 +127,30 @@ pub fn build_natives(
 
     repo::add_rustflags(&mut environment, COMPACT_LINK);
 
-    if let Some((std, panic)) = repo::release_std(&profile) {
+    if let Some((std, panic)) = repo::release_std(profile) {
         arguments.push(std.to_owned());
         repo::add_rustflags(&mut environment, panic);
     }
 
     let triples: Vec<&str> = targets.iter().map(|(_, triple)| *triple).collect();
-    if let Some(tpde) = repo::tpde_flags(&profile, &triples, repo::tpde_plugin().as_deref()) {
+
+    if let Some(tpde) = repo::tpde_flags(profile, &triples, repo::tpde_plugin().as_deref()) {
         repo::add_rustflags(&mut environment, tpde);
+    }
+
+    if let Some(triple) = triples.first().filter(|_| repo::auditable()) {
+        environment.push(sbom::embedded(PACKAGE, triple)?);
     }
 
     let borrowed: Vec<(&str, &str)> = environment
         .iter()
         .map(|(name, value)| (name.as_str(), value.as_str()))
         .collect();
-    repo::run_with_env(
-        &repo::path(&[]),
-        &borrowed,
-        "cargo",
-        &repo::cargo_build(arguments, repo::auditable()),
-    )?;
+    repo::run_with_env(&repo::path(&[]), &borrowed, "cargo", &arguments)?;
     targets
         .iter()
         .map(|(abi, triple)| {
-            let built = repo::path(&["target", triple, &profile, NATIVE_LIBRARY]);
+            let built = repo::path(&["target", triple, profile, NATIVE_LIBRARY]);
             let directory = output.join(abi);
             std::fs::create_dir_all(&directory).map_err(|error| format!("{abi}: {error}"))?;
             let library = directory.join(NATIVE_LIBRARY);
@@ -183,7 +179,12 @@ pub fn core(arguments: &[String]) -> Result<(), String> {
     let toolchain = ndk_toolchain(&flags.get("ndk"))?;
     let targets = wanted_abis(&flags.get("abi"));
 
-    for (_, library) in build_natives(&toolchain, &targets, Path::new(&flags.get("output")))? {
+    for (_, library) in build_natives(
+        &toolchain,
+        &targets,
+        Path::new(&flags.get("output")),
+        &repo::rust_profile(),
+    )? {
         println!("{}", library.display());
     }
 
@@ -229,11 +230,13 @@ fn native_libraries(prebuilt: &str, only: &str) -> Result<Vec<(String, PathBuf)>
 
     let toolchain = ndk_toolchain("")?;
     let directory = repo::path(&["apps", "android", "build", "native"]);
-    build_natives(&toolchain, &wanted, &directory)
+    build_natives(&toolchain, &wanted, &directory, &repo::rust_profile())
 }
 
-pub fn native_library(abi: &str) -> Result<PathBuf, String> {
-    native_libraries("", abi)?
+pub fn swap_library(abi: &str) -> Result<PathBuf, String> {
+    let toolchain = ndk_toolchain("")?;
+    let directory = repo::path(&["apps", "android", "build", SWAP_PROFILE]);
+    build_natives(&toolchain, &wanted_abis(abi), &directory, SWAP_PROFILE)?
         .into_iter()
         .next()
         .map(|(_, library)| library)

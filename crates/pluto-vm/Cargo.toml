@@ -29,5 +29,9 @@ toml = "1.2"
 version = "0.1"
 default-features = false
 
+[lints.rust.unexpected_cfgs]
+level = "warn"
+check-cfg = ["cfg(astral_hwasan)"]
+
 [lints.clippy]
 float_cmp = "allow"

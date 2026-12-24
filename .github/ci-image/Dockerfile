@@ -22,7 +22,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 
 RUN apt-get update -qq \
     && apt-get install -y --no-install-recommends \
-        ca-certificates curl gnupg git jq zip unzip xz-utils make build-essential pkg-config \
+        ca-certificates curl gnupg git jq zip unzip xz-utils zstd make build-essential pkg-config \
         mold clang libclang-rt-dev libsqlite3-dev libssl-dev fonts-dejavu-core mesa-vulkan-drivers \
     && rm -rf /var/lib/apt/lists/* \
     && git config --system --add safe.directory '*'

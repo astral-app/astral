@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - ".github/ci-image/**"
+      - "!.github/ci-image/images.toml"
       - ".github/workflows/ci-image.yml"
       - "crates/devices/src/ios_sdk.rs"
   schedule:
@@ -32,7 +33,7 @@ jobs:
     name: Build and push the CI image
     runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
     permissions:
-      contents: read
+      contents: write
       packages: write
     env:
       IMAGE: ghcr.io/${{ github.repository_owner }}/astral-ci
@@ -80,16 +81,33 @@ jobs:
               .github/ci-image
           done
 
-      - name: Report the digests to pin
+      - name: Pin the new images on main
         env:
-          SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
         run: |-
           set -euo pipefail
-          {
-            echo "### CI images"
-            echo
-            for target in base ios android; do
-              digest=$(jq -r '."containerimage.digest"' "$RUNNER_TEMP/$target.json")
-              echo "- $target: \`$IMAGE@${digest}\`"
-            done
-          } >> "$GITHUB_STEP_SUMMARY"
+          pins="$RUNNER_TEMP/images.toml"
+          sed -nE 's/^channel = "nightly-(.*)"$/nightly = "\1"/p' rust-toolchain.toml > "$pins"
+          for target in base ios android; do
+            digest=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/$target.json")
+            echo "$target = \"$IMAGE@$digest\"" >> "$pins"
+          done
+          cat "$pins" >> "$GITHUB_STEP_SUMMARY"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          for attempt in 1 2 3 4 5; do
+            git fetch -q "$remote" main
+            git reset -q --hard FETCH_HEAD
+            cp "$pins" .github/ci-image/images.toml
+            if git diff --quiet; then
+              exit 0
+            fi
+            git commit -qam "ci(image): pin the newest CI images"
+            if git push -q "$remote" HEAD:main; then
+              exit 0
+            fi
+            sleep "$attempt"
+          done
+          echo "::error::main kept moving; the new images were not pinned"
+          exit 1

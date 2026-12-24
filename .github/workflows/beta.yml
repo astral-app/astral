@@ -118,13 +118,15 @@ jobs:
       id-token: write
 
   catalog:
-    name: Sign the catalog after the release
+    name: Publish the catalog and website after the release
     needs: release
     runs-on: ubuntu-latest
     permissions:
       actions: write
     steps:
-      - name: Start the catalog workflow
+      - name: Start the catalog and website workflows
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run catalog.yml --repo "$GITHUB_REPOSITORY" --ref main
+        run: |-
+          gh workflow run catalog.yml --repo "$GITHUB_REPOSITORY" --ref main
+          gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref main

@@ -14,6 +14,10 @@ A push to `main` starts its beta right away, next to CI, unless the last beta is
 
 GitHub-hosted jobs take their label from `LINUX_RUNNER` (default `ubuntu-latest`) and `ARM_RUNNER` (default `ubuntu-24.04-arm`). To move them to Ubicloud, install the Ubicloud GitHub App on the organization and set `LINUX_RUNNER` to `ubicloud-standard-4` and `ARM_RUNNER` to `ubicloud-standard-4-arm`; unset them to go back. Releases stay on Avrea.
 
+## CI images
+
+Jobs in a container run in the images `ci-image.yml` builds. `.github/ci-image/images.toml` pins them by digest and names the Rust nightly they hold; `changes` and `runners.yml` read it. A change to the Dockerfile, which every toolchain bump makes, builds new images and commits their digests to `main` about twenty minutes later. Until then CI warns that the image and `rust-toolchain.toml` disagree, and each job downloads the compiler.
+
 The CI image is pushed with zstd layers, which the runners' Docker unpacks several times faster than gzip. Lazy pulling (eStargz, SOCI) needs a snapshotter that GitHub's runners do not have, and runners with a persistent disk need a provider that keeps one per runner, which neither GitHub nor Ubicloud offer for public labels.
 
 ## Warm caches
@@ -28,9 +32,17 @@ Every mbx step in `ci.yml` keys its GitHub objects cache with `.github/actions/d
 
 ## Homelab runner
 
-The homelab runs one job at a time, so only the compiles ask for it: `cli` and `rust-build` in CI, and the iOS, Android and `astral-dev` builds of a beta. Each reserves it for that one job, never for a whole run. The Android build takes it only when it is free and otherwise starts on GitHub at once, because waiting for the iOS build took longer than building there. Everything else in CI, and every small workflow, runs on GitHub. There `rust-build` compiles, runs all Rust tests and the phone comparison in one job and uploads nothing. On a GitHub runner it archives the tests instead and the `rust` shards run them.
+The homelab runs one job at a time, so only the compiles ask for it: `cli` and `rust-build` in CI, and the iOS and Android builds of a beta. Each reserves it for that one job, never for a whole run. The Android build takes it only when it is free and otherwise starts on GitHub at once, because waiting for the iOS build took longer than building there. Everything else in CI, and every small workflow, runs on GitHub. There `rust-build` compiles, runs all Rust tests and the phone comparison in one job and uploads nothing. On a GitHub runner it archives the tests instead and the `rust` shards run them.
 
 The picker (`runners.yml`) waits for a busy homelab, up to 8 minutes for `cli` and 12 for `rust-build`, because a warm homelab build takes about 2 minutes and a cold one on GitHub took 17. The runner disappears for a moment between jobs, so the picker looks four times before it gives up, and it logs what it saw.
+
+## The astral CLI
+
+`.github/actions/cli-key` names a build of the CLI after everything it is compiled from. CI, releases, deploys and nightly use the same name, so a build any of them stored is found by the others. On the homelab the CLI also stays on disk with its checksum, and the next job there copies it instead of downloading it.
+
+## Author tools
+
+`author-tools.yml` builds `astral` and `astral-dev` for Linux and macOS after each push, which keeps its caches warm. A beta calls the same workflow for its exact commit with its version stamped into `version.txt`, so the files it attests are the ones that commit builds. When one of the two fails, the beta ships without it.
 
 ## Android native library
 
@@ -42,6 +54,12 @@ With `ASTRAL_RUST_PROFILE=release` the iOS dylib and the Android library rebuild
 
 Release compiles (`artifacts.yml`'s `deb` and `android` jobs) keep mbx's object cache and the Pluto archives in the Actions cache, which Avrea serves from a proxy on its runners, so a release only recompiles what changed since the last one. Avrea's persistent disks would keep the whole `target` directory instead; they are a paid repository setting and stay off.
 
+Published libraries carry their dependency list in the `.dep-v0` section, in cargo-auditable's format, so `cargo audit bin` can read it. `astral` writes that list itself and the library's build script embeds it. `cargo auditable` would wrap the compiler, and mbx caches nothing behind a wrapper.
+
+## Nightly
+
+`nightly.yml` fuzzes, mutates, proves and sanitises what a pull request has no time for. All fuzz targets build once in one job, run three at a time for ten minutes each and share one cached corpus. The last job opens one issue when anything failed, updates it every night and closes it once every job passes. `Compare the CI image with the toolchain` fails when the containers hold another nightly than `rust-toolchain.toml`.
+
 ## Website
 
-`deploy.yml` builds the website on GitHub (`apps/web/deploy/bundle.sh`) and stores it in the `astral-ci-cache` bucket under a hash of everything the site is built from (`inputs.sh`). The API worker serves only that folder, at `https://api.astral.llc/v1/website/<hash>.tar.zst`. The production server still runs `apps/web/Dockerfile`, which unpacks the bundle for its commit and compiles the site itself when there is none after four minutes.
+`deploy.yml` builds the website on GitHub (`apps/web/deploy/bundle.sh`) and stores it in the `astral-ci-cache` bucket under a hash of everything the site is built from (`inputs.sh`). The API worker serves only that folder, at `https://api.astral.llc/v1/website/<hash>.tar.zst`. The production server still runs `apps/web/Dockerfile`, which unpacks the bundle for its commit and compiles the site itself when there is none after fifteen minutes. Commits a workflow pushes start no other workflow, so the release and the catalog signer start `deploy.yml` themselves.

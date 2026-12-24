@@ -1,4 +1,4 @@
-name: Mac tools
+name: Author tools
 
 on:
   push:
@@ -8,31 +8,96 @@ on:
       - "apps/ios/**"
       - "apps/android/native/**"
       - "Cargo.lock"
-      - ".github/workflows/mac-tools.yml"
+      - ".github/workflows/author-tools.yml"
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      commit:
+        description: The commit to build, the pushed one when empty
+        type: string
+        default: ""
+      version:
+        description: The release the tools report, version.txt's when empty
+        type: string
+        default: ""
 
 permissions: {}
 
 concurrency:
-  group: mac-tools-${{ github.ref }}
-  cancel-in-progress: true
+  group: author-tools-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.workflow == 'Author tools' }}
 
 env:
-  TARGET: aarch64-apple-darwin
   MACOS_SDK: MacOSX26.1.sdk
   MACOS_SDK_URL: https://github.com/joseluisq/macosx-sdks/releases/download/26.1/MacOSX26.1.sdk.tar.xz
   MACOS_SDK_SHA256: beee7212d265a6d2867d0236cc069314b38d5fb3486a6515734e76fa210c784c
 
 jobs:
-  build:
+  linux:
+    name: Build astral-dev for Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    continue-on-error: ${{ inputs.version != '' }}
+    permissions:
+      contents: read
+    env:
+      TARGET: x86_64-unknown-linux-gnu
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+          persist-credentials: false
+
+      - uses: ./.github/actions/deps
+        id: deps
+
+      - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
+        with:
+          version: "2.5.1"
+          backend: github
+          cache-key: mbx-linux-tools-objects-${{ steps.deps.outputs.digest }}
+          restore-keys: |
+            mbx-linux-tools-objects-${{ steps.deps.outputs.toolchain }}-
+          github-cache-mode: objects
+          isolate-objects-cache: "true"
+
+      - uses: ./.github/actions/apt
+        with:
+          packages: clang libsqlite3-dev libssl-dev
+
+      - name: Report the release's version
+        if: inputs.version != ''
+        env:
+          VERSION: ${{ inputs.version }}
+        run: echo "$VERSION" > version.txt
+
+      - name: Build astral and astral-dev
+        run: |
+          rustup target add "$TARGET"
+          mbx build --profile author-tools --locked -p astral-tools --bins --target "$TARGET"
+          mkdir -p dist
+          tar -czf "dist/astral-dev-${TARGET}.tgz" -C "target/${TARGET}/author-tools" astral astral-dev
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: author-tools-linux
+          path: dist/*.tgz
+          retention-days: 7
+          compression-level: 0
+
+  macos:
     name: Build astral-dev for macOS on Linux
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    continue-on-error: ${{ inputs.version != '' }}
+    env:
+      TARGET: aarch64-apple-darwin
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: ${{ inputs.commit || github.sha }}
           persist-credentials: false
 
       - uses: ./.github/actions/deps
@@ -77,7 +142,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends lld
-          curl -fsSL "$MACOS_SDK_URL" -o "$RUNNER_TEMP/sdk.tar.xz"
+          curl -fsSL --retry 5 --retry-all-errors "$MACOS_SDK_URL" -o "$RUNNER_TEMP/sdk.tar.xz"
           echo "$MACOS_SDK_SHA256  $RUNNER_TEMP/sdk.tar.xz" | sha256sum -c -
           tar -xJf "$RUNNER_TEMP/sdk.tar.xz" -C "$RUNNER_TEMP"
           rustup target add "$TARGET"
@@ -102,6 +167,12 @@ jobs:
             echo "CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER=$bin/darwin-link"
           } >> "$GITHUB_ENV"
 
+      - name: Report the release's version
+        if: inputs.version != ''
+        env:
+          VERSION: ${{ inputs.version }}
+        run: echo "$VERSION" > version.txt
+
       - name: Build astral and astral-dev
         run: |
           mbx build --profile author-tools --locked --offline -p astral-tools --bins --target "$TARGET"
@@ -112,4 +183,5 @@ jobs:
         with:
           name: author-tools-macos
           path: dist/*.tgz
-          retention-days: 90
+          retention-days: 7
+          compression-level: 0

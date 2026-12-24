@@ -1,0 +1,35 @@
+name: Take the homelab's astral CLI
+description: Copies the astral CLI the homelab kept for a key, when it has one and its checksum still matches.
+
+inputs:
+  key:
+    description: The key from cli-key
+    required: true
+  path:
+    description: Where the CLI goes
+    required: true
+
+outputs:
+  found:
+    description: Whether the homelab had it
+    value: ${{ steps.copy.outputs.found }}
+
+runs:
+  using: composite
+  steps:
+    - id: copy
+      shell: bash
+      env:
+        KEY: ${{ inputs.key }}
+        TARGET: ${{ inputs.path }}
+      run: |-
+        root="$HOME/.cache/astral-ci"
+        [ ! -d /astral-cache ] || root=/astral-cache
+        kept="$root/cli/$KEY"
+        if [ -n "$KEY" ] && (cd "$kept" 2>/dev/null && sha256sum --check --status astral.sha256); then
+          mkdir -p "$(dirname "$TARGET")"
+          install -m 0755 "$kept/astral" "$TARGET"
+          touch "$kept"
+          echo "found=true" >> "$GITHUB_OUTPUT"
+          echo "Using the homelab's astral CLI for $KEY"
+        fi
