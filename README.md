@@ -53,7 +53,7 @@ Jailed and jailbroken installs run the same path. The one piece of code it patch
 
 ### Installation
 
-astral is in beta: every release is versioned `0.MINOR.PATCH` until 1.0. Get the newest one from [Releases](https://github.com/astral-app/astral/releases), the AltStore source `https://astral.llc/app-repo-daily.json` (or `app-repo.json` for every beta) or the APT repo `https://astral.llc/repo/`.
+astral is in beta: every release is versioned `0.MINOR.PATCH` until 1.0. Get the newest one from [Releases](https://github.com/astral-app/astral/releases), the AltStore source `https://astral.llc/repo/app-repo-daily.json` (or `app-repo.json` for every beta) or the APT repo `https://astral.llc/repo/`.
 
 | Platform              | Package                                                    |
 | --------------------- | ---------------------------------------------------------- |

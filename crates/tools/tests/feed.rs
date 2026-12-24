@@ -186,17 +186,17 @@ fn writes_every_feed_the_template_names() {
     for (file, identifier, download) in [
         ("app-repo.json", "app.astral.ios.repo", "astral-0.48.0.ipa"),
         (
-            "app-repo-slim.json",
+            "repo/app-repo-slim.json",
             "app.astral.ios.repo.slim",
             "astral-0.48.0-slim.ipa",
         ),
         (
-            "app-repo-daily.json",
+            "repo/app-repo-daily.json",
             "app.astral.ios.repo.daily",
             "astral-0.48.0.ipa",
         ),
         (
-            "app-repo-daily-slim.json",
+            "repo/app-repo-daily-slim.json",
             "app.astral.ios.repo.daily.slim",
             "astral-0.48.0-slim.ipa",
         ),

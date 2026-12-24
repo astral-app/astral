@@ -18,9 +18,19 @@ const REVALIDATE = { 'cache-control': 'no-cache' };
 const SERVICE_WORKER = 'studio-service-worker.js';
 const DEPLOY_HEALTH_ROUTE = '/api/auth/ok';
 const COMPRESSED = '.br';
+const MOVED = [
+	'release.json',
+	'app-repo-slim.json',
+	'app-repo-daily.json',
+	'app-repo-daily-slim.json',
+];
 const routes: Record<string, Bun.BunFile | Response | ((request: Request) => Response)> = {
 	[DEPLOY_HEALTH_ROUTE]: () => Response.json({ ok: true }),
 };
+
+for (const name of MOVED) {
+	routes[`/${name}`] = () => Response.redirect(`/repo/${name}`, 302);
+}
 
 const paths = new Set(await Array.fromAsync(new Bun.Glob('**/*').scan(join(dist, 'client'))));
 

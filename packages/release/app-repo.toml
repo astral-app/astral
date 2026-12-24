@@ -12,7 +12,7 @@ identifier = "app.astral.ios.repo"
 subtitle = "Every beta of astral for Discord on iOS."
 
 [[feeds]]
-file = "app-repo-slim.json"
+file = "repo/app-repo-slim.json"
 track = "every"
 slim = true
 name = "astral slim (beta)"
@@ -20,7 +20,7 @@ identifier = "app.astral.ios.repo.slim"
 subtitle = "Every beta of astral, without the classic app."
 
 [[feeds]]
-file = "app-repo-daily.json"
+file = "repo/app-repo-daily.json"
 track = "daily"
 slim = false
 name = "astral (daily)"
@@ -28,7 +28,7 @@ identifier = "app.astral.ios.repo.daily"
 subtitle = "One beta of astral a day for Discord on iOS."
 
 [[feeds]]
-file = "app-repo-daily-slim.json"
+file = "repo/app-repo-daily-slim.json"
 track = "daily"
 slim = true
 name = "astral slim (daily)"
