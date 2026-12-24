@@ -1719,7 +1719,13 @@ fn sync_prefixes_with(
 }
 
 pub fn is_node_path(kind: &str) -> bool {
-    !kind.is_empty() && kind.bytes().all(|step| matches!(step, b'^' | b'>' | b'+'))
+    let steps = kind.as_bytes();
+
+    crate::wire::relative::is_relative(steps)
+        || (!steps.is_empty()
+            && steps
+                .iter()
+                .all(|step| crate::wire::relative::is_step(*step)))
 }
 
 fn wire_patch_prefix(patch: &NodePatch) -> String {
@@ -1739,17 +1745,35 @@ pub fn sync_patch_prefixes() {
 }
 
 fn wire_insert_prefix(insert: &NodeInsert) -> String {
-    let is_path = !insert.kind.is_empty()
-        && insert
-            .kind
-            .bytes()
-            .all(|step| matches!(step, b'>' | b'^' | b'+'));
-
-    if is_path {
+    if is_node_path(&insert.kind) {
         format!("{}{INSERT_PATH_SEPARATOR}{}", insert.prefix, insert.kind)
     } else {
         insert.prefix.clone()
     }
+}
+
+/// What each running addon patches and inserts at: its id, the start of an element's id and the
+/// type or path after it.
+pub fn node_selectors() -> Vec<(String, String, String)> {
+    plugins()
+        .into_iter()
+        .map(|plugin| unsafe { &*plugin })
+        .filter(|plugin| plugin.running())
+        .flat_map(|plugin| {
+            let patches = plugin
+                .node_patches
+                .iter()
+                .map(|patch| (&patch.prefix, &patch.kind));
+            let inserts = plugin
+                .node_inserts
+                .iter()
+                .map(|insert| (&insert.prefix, &insert.kind));
+
+            patches.chain(inserts).map(|(prefix, kind)| {
+                (plugin.identifier().to_owned(), prefix.clone(), kind.clone())
+            })
+        })
+        .collect()
 }
 
 pub fn sync_insert_prefixes() {

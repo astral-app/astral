@@ -50,6 +50,7 @@ pub mod properties;
 pub mod property_index;
 pub mod provenance;
 pub mod regions;
+pub mod relative;
 pub mod replay;
 pub mod rewrite;
 pub mod rewriter;

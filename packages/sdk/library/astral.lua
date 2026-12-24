@@ -1586,6 +1586,14 @@ function astral.ui.style_text(styler) end
 ---Styles every sheet astral presents (What's New, Sort & Filter, plugin sheets); called as each sheet opens. One styler per plugin (API 0.1.49).
 ---@param styler fun(): astral.SheetStyle|nil
 function astral.ui.style_sheets(styler) end
+---What an element near the match has to be; every field given has to fit.
+---@class astral.NearSelector
+---@field type? astral.PatchNodeType
+---@field id? string accessibilityId prefix
+---@field label? string the exact accessibility label
+---@field text? string the exact text
+---@field string? string the key of the Discord string that the text is, in the language Discord shows
+---@field source? string image, player and Lottie nodes whose source URL starts with this text
 ---@class astral.PatchSelector
 ---@field id? string accessibilityId prefix, such as "message.content:"
 ---@field label? string patches only: matches nodes without an accessibilityId whose accessibility label is exactly this text
@@ -1595,6 +1603,9 @@ function astral.ui.style_sheets(styler) end
 ---@field within? string patches only: matches only nodes under a node with this accessibilityId, such as "xp.grid"; API 0.1.20
 ---@field type? astral.PatchNodeType
 ---@field path? string steps from each matching node: "^" (parent), ">" (first child) and "+" (next sibling), so "^^" patches the grandparent; patches take ">" and "+" from API 0.2.0
+---@field nearest? astral.NearSelector the closest element that fits: below the match first, then below each element above it; `path` then starts there; API 0.19.0
+---@field around? astral.NearSelector|astral.NearSelector[] the smallest element that holds the closest element for each entry, and the match itself unless they are all inside it; `path` then starts there; API 0.19.0
+---@field after? astral.NearSelector the first element that fits among those after the match under the same parent; `path` then starts there; API 0.19.0
 
 ---@class astral.PatchTarget
 ---@field id string

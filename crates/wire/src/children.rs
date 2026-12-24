@@ -22,6 +22,7 @@ pub struct NodeRecord {
     pub identifier: String,
     pub label: String,
     pub text: String,
+    pub source: String,
 }
 
 fn clipped(bytes: &[u8]) -> String {
@@ -60,6 +61,7 @@ fn note_strings(record: &mut NodeRecord, bytes: &[u8], span: &Span) {
             id if id == wanted.accessibility_id => &mut record.identifier,
             id if id == wanted.accessibility_label => &mut record.label,
             id if id == wanted.text => &mut record.text,
+            id if id == wanted.uri => &mut record.source,
             _ => {
                 cursor.skip_value(tag, 0);
                 continue;
@@ -84,6 +86,17 @@ fn note_strings(record: &mut NodeRecord, bytes: &[u8], span: &Span) {
 
         *field = clipped(value);
     }
+}
+
+pub fn created_record(bytes: &[u8], span: &Span) -> NodeRecord {
+    let mut record = NodeRecord {
+        kind: created_kind(bytes, span),
+        ..NodeRecord::default()
+    };
+
+    note_strings(&mut record, bytes, span);
+
+    record
 }
 
 #[derive(Default)]
@@ -167,13 +180,7 @@ impl Lists {
                 return;
             }
 
-            let mut record = NodeRecord {
-                kind: created_kind(bytes, span),
-                ..NodeRecord::default()
-            };
-
-            note_strings(&mut record, bytes, span);
-            self.records.insert(span.id, record);
+            self.records.insert(span.id, created_record(bytes, span));
         } else if let Some(record) = self.records.get_mut(&span.id) {
             note_strings(record, bytes, span);
         }
