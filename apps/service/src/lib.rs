@@ -2,6 +2,7 @@ pub mod account;
 pub mod account_data;
 pub mod api;
 pub mod badges;
+mod edge_cache;
 mod favicon;
 pub mod installs;
 mod invite;

@@ -60,7 +60,7 @@ Signing in exchanges a Discord OAuth code (scope `identify`) for a session token
 
 ## Ratings and reviews
 
-- `GET /v1/addons/ratings`: every rated addon's `{count, average}`, cached for five minutes; marketplace cards show it next to the version.
+- `GET /v1/addons/ratings`: every rated addon's `{count, average}`, kept in Cloudflare's cache for five minutes; marketplace cards show it next to the version.
 - `GET /v1/addons/:id/reviews`: the addon's rating and its 50 newest reviews with author name, avatar, stars, text, time, the reviewed `version` and the addon author's `reply`. Hidden reviews are left out here and in the ratings.
 - `PUT /v1/addons/:id/reviews` with `{rating, body, version}` (signed in): 1 to 5 stars and up to 1000 characters; one review per account and addon, replaced on edit.
 - `DELETE /v1/addons/:id/reviews` (signed in): removes your review.

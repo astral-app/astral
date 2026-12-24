@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use crate::api::{self as lua, Mode, NOREF};
 
 use crate::host::api::Outcome;
+use crate::host::authorize::{self, Access};
 use crate::host::gateway_events;
 use crate::host::permission_prompt::Decision;
 use crate::host::required_hooks::RequiredHook;
@@ -1154,6 +1155,8 @@ pub fn confirm(lua: &mut Lua) -> Outcome {
         return Err("astral.ui.confirm: image must be an https URL".into());
     }
 
+    host::private_text::check_media_fields(lua, 1, "astral.ui.confirm")?;
+
     if plugin.confirm_requests.len() >= 4 {
         return Err("astral.ui.confirm: at most 4 open dialogs per plugin".into());
     }
@@ -1241,6 +1244,8 @@ pub fn edit_media(lua: &mut Lua) -> Outcome {
         return Err("astral.media.edit: give an https image URL".into());
     }
 
+    host::private_text::check_media(lua, lua.marks_at(1), &url, "astral.media.edit")?;
+
     if !plugin.edit_requests.is_empty() {
         return Err("astral.media.edit: an editor is already open".into());
     }
@@ -1314,6 +1319,8 @@ pub fn share_file(lua: &mut Lua) -> Outcome {
         return Err("astral.ui.share_file: give an https URL".into());
     }
 
+    host::private_text::check_media(lua, lua.marks_at(1), &url, "astral.ui.share_file")?;
+
     let discord_media = DISCORD_MEDIA_HOSTS.contains(&host_of(&url).as_str());
     let reachable = (discord_media && lua.has_permission(Capability::NetDiscord))
         || lua.require_permission(Capability::Network).is_ok();
@@ -1352,6 +1359,8 @@ pub fn convert_image(lua: &mut Lua) -> Outcome {
     if url.len() > MAX_EDIT_URL || !is_https(&url) {
         return Err("astral.image.convert: give an https URL".into());
     }
+
+    host::private_text::check_media(lua, lua.marks_at(1), &url, "astral.image.convert")?;
 
     let discord_media = DISCORD_MEDIA_HOSTS.contains(&host_of(&url).as_str());
     let reachable = (discord_media && lua.has_permission(Capability::NetDiscord))
@@ -1405,6 +1414,8 @@ fn sheet_spec(lua: &mut Lua, index: c_int, function: &str) -> Result<Value, Stri
     let Some(mut spec) = (lua.to_json(index, 0)).filter(Value::is_object) else {
         return Err(format!("{function}: give a sheet table"));
     };
+
+    host::private_text::check_media_fields(lua, index, function)?;
 
     super::sheet_text::resolve_rich_text(&mut spec);
 
@@ -1526,6 +1537,8 @@ fn toast_spec(lua: &mut Lua, index: c_int, function: &str) -> Result<Value, Stri
     let Some(spec) = (lua.to_json(index, 0)).filter(Value::is_object) else {
         return Err(format!("{function}: give a toast table"));
     };
+
+    host::private_text::check_media_fields(lua, index, function)?;
 
     if spec.to_string().len() > 8 * 1024 {
         return Err(format!("{function}: the toast exceeds 8 KiB"));
@@ -2246,7 +2259,7 @@ fn cancel_request(
 
     lua.release(callback.reference);
 
-    if host::permission_prompt::drop_held(request) {
+    if host::permission_prompt::drop_held(request) || authorize::forget(request) {
         return push_flag(lua, true);
     }
 
@@ -4013,11 +4026,44 @@ fn send_network(method: host::platform_call::Method, request: u64, options: Valu
     !failed
 }
 
-fn send_discord(request: u64, options: &Value) -> bool {
+pub(super) fn send_discord(request: u64, options: &Value) -> bool {
     !matches!(
         host::platform(host::platform_call::Call::DiscordRequest { request, options }),
         Platform::Threw | Platform::Missing
     )
+}
+
+fn consent(plugin: &Plugin, options: &Value) -> Result<Option<Access>, String> {
+    let Some(access) = signs_in(options) else {
+        return Ok(None);
+    };
+
+    let access = access
+        .ok_or("astral.discord.request: signing in to an app needs one client_id and its scopes")?;
+
+    if !authorize::must_ask(plugin, &access) {
+        return Ok(None);
+    }
+
+    if !host::platform_has(crate::host::platform_call::Method::OpenSheet) {
+        return Err("astral.discord.request: cannot ask to sign in on this build".into());
+    }
+
+    if authorize::already_asks(plugin) {
+        return Err("astral.discord.request: a sign-in already waits for an answer".into());
+    }
+
+    Ok(Some(access))
+}
+
+fn send_or_ask(plugin: &str, request: u64, access: Option<Access>, options: Value) -> bool {
+    match access {
+        None => send_discord(request, &options),
+        Some(access) => {
+            authorize::ask(plugin.to_owned(), request, access, options);
+            true
+        }
+    }
 }
 
 fn hold_request(
@@ -4123,7 +4169,17 @@ fn discord_path(path: &str) -> bool {
         && !crate::host::http::contains_control(path)
 }
 
-const AUTHORIZE_ROUTE: &str = "/oauth2/authorize";
+fn discord_route(options: &Value) -> &str {
+    let path = options["path"].as_str().unwrap_or_default();
+
+    crate::host::http::api_path(path.split('?').next().unwrap_or(path))
+}
+
+/// Which app a request would sign in to, or `None` when it signs in to none.
+fn signs_in(options: &Value) -> Option<Option<Access>> {
+    (discord_route(options) == authorize::ROUTE && options["method"] != "GET")
+        .then(|| Access::read(options))
+}
 
 fn shielded_discord_request(method: &str, options: &Value) -> bool {
     let path = options
@@ -4137,9 +4193,9 @@ fn shielded_discord_request(method: &str, options: &Value) -> bool {
         Some(body) => body.to_string(),
     };
 
-    let route = crate::host::http::api_path(path.split('?').next().unwrap_or(path));
+    let route = discord_route(options);
 
-    route != AUTHORIZE_ROUTE
+    route != authorize::ROUTE
         && !public_application_assets(method, route)
         && crate::host::http::shielded(method, path, body.as_bytes())
 }
@@ -4306,16 +4362,19 @@ pub fn discord_request(lua: &mut Lua) -> Outcome {
         return Err("astral.discord.request: sign-in, MFA, OAuth and account security routes are off limits".into());
     }
 
+    let access = consent(me(lua), &options)?;
+
     let request = start_request(|plugin| &mut plugin.network_requests, me(lua), lua, 2);
     me(lua).discord_requests.insert(request);
+    let plugin = me(lua).identifier().to_owned();
 
     if decision == Decision::Ask {
         return hold_request(lua, request, "astral.discord.request", move || {
-            send_discord(request, &options)
+            send_or_ask(&plugin, request, access, options)
         });
     }
 
-    if !send_discord(request, &options) {
+    if !send_or_ask(&plugin, request, access, options) {
         abandon_request(|plugin| &mut plugin.network_requests, me(lua), lua, request);
         return Err("astral.discord.request: could not start the request".into());
     }
