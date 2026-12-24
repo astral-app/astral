@@ -4,10 +4,24 @@ use std::time::{Duration, SystemTime};
 
 use crate::flags::environment;
 use crate::repo::{self, strings};
+use crate::signing;
 
 const PLUGINS: &str = "packages/addons/plugins/";
 
-const RESOURCES: [&str; 2] = ["packages/addons/themes/", "docs/themes/palettes/"];
+const BUILT_IN: &str = "packages/addons/internal/";
+const PACKS: [&str; 5] = [
+    "packages/addons/bundles/",
+    "packages/addons/emoji-packs/",
+    "packages/addons/font-packs/",
+    "packages/addons/icon-packs/",
+    "packages/addons/sound-packs/",
+];
+const RESOURCES: [&str; 3] = [
+    "packages/addons/themes/",
+    "packages/assets/",
+    "docs/themes/palettes/",
+];
+const EMBEDDED: [&str; 2] = ["packages/sdk/library/astral.lua", "keys/"];
 const VENDORED: &str = "vendor/";
 const IOS_CRATE: &str = "apps/ios";
 const ANDROID_CRATE: &str = "apps/android/native";
@@ -24,6 +38,8 @@ pub enum Device {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Action {
     PushPlugin(String),
+    PushPackFiles(Vec<String>),
+    CompileBuiltIn(String),
     Swap(Device),
     Deploy(Device),
 }
@@ -36,12 +52,19 @@ pub fn device_from(value: &str) -> Device {
     }
 }
 
-fn plugin_folder(file: &str) -> Option<String> {
-    let name = file.strip_prefix(PLUGINS)?.split('/').next()?;
-    let inside = file.len() > PLUGINS.len() + name.len() + 1;
+fn addon_folder(root: &str, file: &str) -> Option<String> {
+    let name = file.strip_prefix(root)?.split('/').next()?;
+    let inside = file.len() > root.len() + name.len() + 1;
     let tests = file.contains("/tests/");
+    let compiled = file.ends_with(".luac");
 
-    (inside && !name.is_empty() && !tests).then(|| format!("{PLUGINS}{name}"))
+    (inside && !name.is_empty() && !tests && !compiled).then(|| format!("{root}{name}"))
+}
+
+fn is_pack_file(file: &str) -> bool {
+    PACKS.iter().any(|root| {
+        addon_folder(root, file).is_some_and(|folder| file != format!("{folder}/signature"))
+    })
 }
 
 fn is_native_source(file: &str) -> bool {
@@ -111,10 +134,24 @@ pub fn native_folders(root: &Path, device: Device) -> Vec<String> {
 
 pub fn actions(files: &[String], device: Device, native: &[String]) -> Vec<Action> {
     let mut planned = BTreeSet::new();
+    let pack_files: Vec<String> = files
+        .iter()
+        .filter(|file| is_pack_file(file))
+        .cloned()
+        .collect();
+
+    if !pack_files.is_empty() {
+        planned.insert(Action::PushPackFiles(pack_files));
+    }
 
     for file in files {
-        if let Some(folder) = plugin_folder(file) {
+        if let Some(folder) = addon_folder(PLUGINS, file) {
             planned.insert(Action::PushPlugin(folder));
+        } else if let Some(folder) = addon_folder(BUILT_IN, file) {
+            planned.insert(Action::CompileBuiltIn(folder));
+            planned.insert(Action::Swap(device));
+        } else if EMBEDDED.iter().any(|folder| file.starts_with(folder)) {
+            planned.insert(Action::Swap(device));
         } else if RESOURCES.iter().any(|folder| file.starts_with(folder)) {
             planned.insert(Action::Deploy(device));
         } else if is_native_source(file) && native.iter().any(|folder| file.starts_with(folder)) {
@@ -172,9 +209,15 @@ pub fn touched_files(
     edited.chain(restored).collect()
 }
 
-fn arguments(action: &Action) -> Vec<String> {
+fn command(action: &Action) -> Vec<String> {
     match action {
         Action::PushPlugin(folder) => strings(&["dev", "push", folder]),
+        Action::PushPackFiles(files) => {
+            let mut command = strings(&["dev", "push-files"]);
+            command.extend(files.iter().cloned());
+            command
+        }
+        Action::CompileBuiltIn(_) => Vec::new(),
         Action::Swap(Device::Ios) => strings(&["vphone", "swap"]),
         Action::Swap(Device::Android) => strings(&["avd", "swap"]),
         Action::Deploy(Device::Ios) => strings(&["vphone", "deploy"]),
@@ -182,23 +225,66 @@ fn arguments(action: &Action) -> Vec<String> {
     }
 }
 
-fn perform(action: &Action) {
-    let command = arguments(action);
-    eprintln!("watch: astral {}", command.join(" "));
-    let status = std::env::current_exe()
-        .map_err(|error| error.to_string())
-        .and_then(|astral| {
-            std::process::Command::new(astral)
-                .args(&command)
-                .status()
-                .map_err(|error| error.to_string())
-        });
+fn run_astral(command: &[String]) -> Result<(), String> {
+    let command_line = command.join(" ");
+    eprintln!("watch: astral {command_line}");
 
-    match status {
-        Ok(status) if status.success() => {}
-        Ok(status) => eprintln!("watch: astral {} exited with {status}", command.join(" ")),
-        Err(error) => eprintln!("Failed to run astral {}: {error}", command.join(" ")),
+    let status = std::env::current_exe()
+        .and_then(|astral| std::process::Command::new(astral).args(command).status())
+        .map_err(|error| format!("Failed to run astral {command_line}: {error}"))?;
+
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("astral {command_line} exited with {status}"))
     }
+}
+
+fn perform(action: &Action) -> Result<(), String> {
+    match action {
+        Action::CompileBuiltIn(folder) => {
+            eprintln!("watch: compile {folder}");
+            signing::compile_plugin(&repo::path(&[folder]))
+                .map_err(|error| format!("{folder} does not compile: {error}"))
+        }
+        _ => run_astral(&command(action)),
+    }
+}
+
+/// Runs the planned actions. A library with a built-in addon that does not compile is not built.
+fn perform_all(planned: &[Action]) {
+    for action in planned {
+        if let Err(error) = perform(action) {
+            eprintln!("watch: {error}");
+
+            if matches!(action, Action::CompileBuiltIn(_)) {
+                return;
+            }
+        }
+    }
+}
+
+fn snapshot(root: &Path) -> BTreeMap<String, SystemTime> {
+    modified(root, &changed_files(root))
+}
+
+/// Acts on what changed since `seen`. The snapshot it returns is from before the actions, so a file saved while they run counts as changed in the next pass.
+pub fn pass(
+    root: &Path,
+    seen: &BTreeMap<String, SystemTime>,
+    act: &mut dyn FnMut(&[String]),
+) -> BTreeMap<String, SystemTime> {
+    let current = snapshot(root);
+
+    if touched_files(seen, &current).is_empty() {
+        return current;
+    }
+
+    std::thread::sleep(SETTLE);
+    let settled = snapshot(root);
+    act(&touched_files(seen, &settled));
+
+    settled
 }
 
 pub fn run(arguments: &[String]) -> Result<(), String> {
@@ -210,26 +296,14 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     let device = device_from(&environment("DEVICE"));
     let native = native_folders(&root, device);
     eprintln!(
-        "watch: {device:?}; plugin edits push, code edits swap in an unoptimised library, theme edits deploy; deploy again before judging speed"
+        "watch: {device:?}; addon edits push, code and built-in addon edits swap in an unoptimised library, theme edits deploy; deploy again before judging speed"
     );
-    let mut seen = modified(&root, &changed_files(&root));
+    let mut seen = snapshot(&root);
 
     loop {
         std::thread::sleep(POLL);
-        let current = modified(&root, &changed_files(&root));
-        let touched = touched_files(&seen, &current);
-
-        if touched.is_empty() {
-            seen = current;
-            continue;
-        }
-
-        std::thread::sleep(SETTLE);
-
-        for action in actions(&touched, device, &native) {
-            perform(&action);
-        }
-
-        seen = modified(&root, &changed_files(&root));
+        seen = pass(&root, &seen, &mut |touched| {
+            perform_all(&actions(touched, device, &native));
+        });
     }
 }

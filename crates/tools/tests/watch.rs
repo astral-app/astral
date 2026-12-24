@@ -1,5 +1,5 @@
 use astral_tools::repo;
-use astral_tools::watch::{Action, Device, device_from, native_folders, touched_files};
+use astral_tools::watch::{Action, Device, device_from, native_folders, pass, touched_files};
 
 fn actions(files: &[String], device: Device) -> Vec<Action> {
     let native = native_folders(&repo::path(&[]), device);
@@ -98,4 +98,79 @@ fn restored_files_count_as_touched() {
     let mut touched = touched_files(&seen, &current);
     touched.sort();
     assert_eq!(touched, ["a.lua", "b.lua", "c.lua"]);
+}
+
+#[test]
+fn a_built_in_addon_is_compiled_before_the_library_is_swapped() {
+    let edited = files(&[
+        "packages/addons/internal/badges/main.lua",
+        "packages/addons/internal/badges/main.luac",
+        "packages/addons/internal/arrange/tests/arrange-test.lua",
+    ]);
+
+    assert_eq!(
+        actions(&edited, Device::Ios),
+        [
+            Action::CompileBuiltIn("packages/addons/internal/badges".into()),
+            Action::Swap(Device::Ios)
+        ]
+    );
+}
+
+#[test]
+fn a_compiled_built_in_addon_starts_nothing_by_itself() {
+    let compiled = files(&["packages/addons/internal/badges/main.luac"]);
+
+    assert!(actions(&compiled, Device::Ios).is_empty());
+}
+
+#[test]
+fn the_shared_lua_library_swaps_the_library_it_is_embedded_in() {
+    let edited = files(&["packages/sdk/library/astral.lua"]);
+
+    assert_eq!(
+        actions(&edited, Device::Android),
+        [Action::Swap(Device::Android)]
+    );
+}
+
+#[test]
+fn edited_files_of_packs_and_bundles_are_pushed_together() {
+    let bundle = "packages/addons/bundles/campfire/theme.toml";
+    let icon = "packages/addons/icon-packs/liquid-glass/icons/ic_pin.png";
+    let signature = "packages/addons/bundles/campfire/signature";
+
+    assert_eq!(
+        actions(&files(&[bundle, icon, signature]), Device::Ios),
+        [Action::PushPackFiles(files(&[bundle, icon]))]
+    );
+}
+
+fn git(root: &std::path::Path, arguments: &[&str]) {
+    let status = std::process::Command::new("git")
+        .current_dir(root)
+        .args(arguments)
+        .status()
+        .expect("git runs");
+    assert!(status.success());
+}
+
+#[test]
+fn a_file_saved_during_an_action_is_acted_on_in_the_next_pass() {
+    let folder = repo::scratch().expect("a folder");
+    let root = &folder.0;
+    let source = root.join("state.rs");
+    git(root, &["init", "--quiet"]);
+
+    std::fs::write(&source, "first").expect("saved");
+    let mut handled = Vec::new();
+    let seen = pass(root, &Default::default(), &mut |touched| {
+        handled.push(touched.to_vec());
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::fs::write(&source, "second").expect("saved");
+    });
+    let seen = pass(root, &seen, &mut |touched| handled.push(touched.to_vec()));
+    pass(root, &seen, &mut |touched| handled.push(touched.to_vec()));
+
+    assert_eq!(handled, [files(&["state.rs"]), files(&["state.rs"])]);
 }
