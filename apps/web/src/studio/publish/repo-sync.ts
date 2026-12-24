@@ -1,4 +1,4 @@
-import type { ManifestChange, SyncStep } from '~/studio/engine/tools';
+import type * as Tools from '~/studio/engine/tools';
 import type { GithubLink } from '~/studio/workspace/projects';
 
 import { client, GithubError } from './pull-request';
@@ -13,12 +13,9 @@ type RemoteFile = { sha: string; text: string };
 
 export type SyncChoice = 'auto' | 'keep-mine' | 'take-theirs';
 
-export type SyncTools = Pick<
-	typeof import('~/studio/engine/tools'),
-	'syncPlan' | 'updatedManifest' | 'updatedTheme'
->;
+export type SyncTools = Pick<typeof Tools, 'syncPlan' | 'updatedManifest' | 'updatedTheme'>;
 
-export type PluginManifest = { text: string } & Omit<ManifestChange, 'manifest'>;
+export type PluginManifest = { text: string } & Omit<Tools.ManifestChange, 'manifest'>;
 
 export type SyncOptions = {
 	token: string;
@@ -31,7 +28,7 @@ export type SyncOptions = {
 	tools?: SyncTools;
 };
 
-export type SyncResult = { step: SyncStep; source: string; base?: string };
+export type SyncResult = { step: Tools.SyncStep; source: string; base?: string };
 
 const MANIFEST_FILE = 'manifest.toml';
 const NOT_FOUND = 404;
@@ -105,7 +102,7 @@ async function writeFile(
 	return written.content.sha;
 }
 
-function chosenStep(planned: SyncStep, choice: SyncChoice): SyncStep {
+function chosenStep(planned: Tools.SyncStep, choice: SyncChoice): Tools.SyncStep {
 	if (planned !== 'conflict' || choice === 'auto') {
 		return planned;
 	}

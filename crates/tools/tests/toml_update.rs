@@ -101,6 +101,7 @@ fn a_changed_theme_keeps_the_rest_of_its_file() {
             .replace("FF202024 = \"FF050505\"\n", "")
             .replace("radius = 18", "radius = 20")
     };
+
     let ours = format!("{}\n[font]\nscale = 1.2\n", edited(&studio_copy(THEME)));
     let updated = theme(THEME, &ours).unwrap();
 

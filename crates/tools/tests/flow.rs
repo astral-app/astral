@@ -255,11 +255,13 @@ fn moving_a_step_into_a_later_block_finds_that_block() {
 #[test]
 fn a_step_added_or_moved_after_the_result_goes_before_it() {
     let source = "print(1)\nreturn 2\n";
+
     let insert = |lua: &str| Edit::Insert {
         block: String::new(),
         index: 2,
         lua: lua.into(),
     };
+
     let added = apply(source, &[insert("print(3)")]).unwrap();
     assert_eq!(added, "print(1)\nprint(3)\nreturn 2\n");
     parse(&added).unwrap();

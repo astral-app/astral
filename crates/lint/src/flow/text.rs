@@ -71,6 +71,7 @@ fn digits(rest: &str, most: usize, radix: u32) -> Option<(u32, usize)> {
 
 fn escape(rest: &str) -> Option<(Vec<u8>, usize)> {
     let symbol = rest.chars().next()?;
+
     let known = match symbol {
         'a' => 0x07,
         'b' => 0x08,

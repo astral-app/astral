@@ -129,6 +129,7 @@ fn add_permissions(document: &mut DocumentMut, needed: &[String]) {
     let listed = document
         .entry("permissions")
         .or_insert_with(|| value(Array::new()));
+
     let Some(listed) = listed.as_array_mut() else {
         return;
     };

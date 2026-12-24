@@ -1,4 +1,4 @@
-import type { JsonObject, JsonValue } from '~/json';
+import type { JsonObject } from '~/json';
 
 import type { LspMessage } from './checking';
 import { engine } from './engine';
