@@ -1,4 +1,4 @@
-use astral_tools::deb_reader::control;
+use astral_tools::deb_reader::{control, data_files};
 use astral_tools::deb_writer::{Entry, deb, with_prefix};
 
 fn file(path: &str, contents: &[u8]) -> Entry {
@@ -16,6 +16,10 @@ fn a_written_deb_reads_back_its_control() {
     let bytes = deb(&[file("control", control_text.as_bytes())], &data, 1).expect("deb");
     assert!(bytes.starts_with(b"!<arch>\ndebian-binary   "));
     assert_eq!(control(&bytes).expect("control"), control_text.trim_end());
+    let files = data_files(&bytes).expect("files");
+    assert_eq!(files.len(), 1);
+    assert_eq!(files[0].path, "var/jb/usr/lib/astral/a.txt");
+    assert_eq!(files[0].data, b"hello");
 }
 
 #[test]

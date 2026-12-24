@@ -74,8 +74,10 @@ version = "3"
 default-features = false
 features = ["rustls-no-provider", "rustls-webpki-roots", "json"]
 
-[dependencies.lzma-rs]
-version = "0.3"
+[dependencies.lzma-rust2]
+version = "0.27"
+default-features = false
+features = ["std", "encoder", "optimization", "xz"]
 
 [dependencies.tar]
 version = "0.4"
