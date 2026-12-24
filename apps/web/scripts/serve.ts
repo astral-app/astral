@@ -15,6 +15,7 @@ const IMMUTABLE = {
 };
 // Pages name the hashed assets of the build they came from, so a browser rechecks them instead of reusing a stale one.
 const REVALIDATE = { 'cache-control': 'no-cache' };
+const SERVICE_WORKER = 'studio-service-worker.js';
 const DEPLOY_HEALTH_ROUTE = '/api/auth/ok';
 const COMPRESSED = '.br';
 const routes: Record<string, Bun.BunFile | Response | ((request: Request) => Response)> = {
@@ -38,6 +39,8 @@ for (const path of paths) {
 		routes[route] = (request) => encodedFile(request, file, compressed, headers);
 	} else if (path.startsWith('assets/')) {
 		routes[route] = new Response(file, { headers: IMMUTABLE });
+	} else if (path === SERVICE_WORKER) {
+		routes[route] = new Response(file, { headers: REVALIDATE });
 	} else if (path.endsWith('.html')) {
 		const headers = isIsolatedPage(route)
 			? { ...REVALIDATE, ...ISOLATED_PAGE_HEADERS }
