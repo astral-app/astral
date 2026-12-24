@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 
 use super::host;
+use crate::plugins::marketplace;
 use crate::plugins::repositories::key_label;
 use crate::plugins::signers::takeover_warning;
 use crate::settings::pages::{install_linked, link_package, linked_installed, parse_setup};
@@ -32,6 +33,7 @@ const DEV_PAIR_ROUTE: &str = "dev/pair";
 const SETUP_ROUTE: &str = "setup";
 const THEME_ROUTE: &str = "theme";
 const SETUP_LISTED: usize = 6;
+const CATALOG_WAIT: Duration = Duration::from_secs(8);
 
 const KINDS: [&str; 6] = [
     "plugin",
@@ -460,45 +462,88 @@ fn prompt_url(url: &str) {
         return;
     };
 
-    crate::support::executor::spawn(move || {
-        match crate::plugins::marketplace::probe_url_package(&base) {
-            Ok(mut found) => {
-                let name = found
-                    .package
-                    .get("name")
-                    .and_then(serde_json::Value::as_str)
-                    .unwrap_or_default()
-                    .to_owned();
-                let description = found
-                    .package
-                    .get("description")
-                    .and_then(serde_json::Value::as_str)
-                    .unwrap_or_default()
-                    .to_owned();
-                let mut details = vec![
-                    json!({"icon": "res://ic_mana_shield", "text": tr_with("ASTRAL_LINK_SIGNED_BY", &[("name", found.signer.clone())])}),
-                    json!({"icon": "res://ic_mana_key", "text": key_label(&found.key)}),
-                ];
-                let identifier = found.package["id"].as_str().unwrap_or_default();
+    crate::support::executor::spawn(move || match marketplace::probe_url_package(&base) {
+        Ok(mut found) => {
+            let name = found
+                .package
+                .get("name")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default()
+                .to_owned();
+            let description = found
+                .package
+                .get("description")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default()
+                .to_owned();
+            let mut details = vec![
+                json!({"icon": "res://ic_mana_shield", "text": tr_with("ASTRAL_LINK_SIGNED_BY", &[("name", found.signer.clone())])}),
+                json!({"icon": "res://ic_mana_key", "text": key_label(&found.key)}),
+            ];
+            let identifier = found.package["id"].as_str().unwrap_or_default();
 
-                if let Some(warning) = takeover_warning(&name, identifier, &found.key) {
-                    details.push(json!({"icon": "res://ic_mana_warning", "text": warning}));
-                    found.package["takes_over"] = json!(true);
-                }
-
-                set_pending(Pending::Url(found.package));
-                confirm(
-                    &tr_with("ASTRAL_LINK_INSTALL_TITLE", &[("name", name)]),
-                    &description,
-                    "res://ic_mana_puzzle_piece",
-                    "",
-                    &details,
-                    tr("ASTRAL_LINK_INSTALL"),
-                );
+            if let Some(warning) = takeover_warning(&name, identifier, &found.key) {
+                details.push(json!({"icon": "res://ic_mana_warning", "text": warning}));
+                found.package["takes_over"] = json!(true);
             }
-            Err(failure) => host::toast(tr("ASTRAL_LINK_URL_FAILED"), &failure),
+
+            set_pending(Pending::Url(found.package));
+            confirm(
+                &tr_with("ASTRAL_LINK_INSTALL_TITLE", &[("name", name)]),
+                &description,
+                "res://ic_mana_puzzle_piece",
+                "",
+                &details,
+                tr("ASTRAL_LINK_INSTALL"),
+            );
         }
+        Err(failure) => host::toast(tr("ASTRAL_LINK_URL_FAILED"), &failure),
     });
+}
+
+/// Looks at once, then again after each step that may bring what is missing.
+pub fn find_after<T>(find: impl Fn() -> Option<T>, steps: &[&dyn Fn()]) -> Option<T> {
+    find().or_else(|| {
+        steps.iter().find_map(|step| {
+            step();
+            find()
+        })
+    })
+}
+
+fn find_in_catalog<T>(find: impl Fn() -> Option<T>) -> Option<T> {
+    find_after(
+        find,
+        &[
+            &|| {
+                host::toast(tr("ASTRAL_LOADING_THE_CATALOG"), "");
+                marketplace::wait_for_any_catalog(CATALOG_WAIT);
+            },
+            &|| marketplace::refresh_catalog_and_wait(CATALOG_WAIT),
+        ],
+    )
+}
+
+fn say_not_found(identifier: &str) {
+    let error = marketplace::error();
+
+    if error.is_empty() {
+        host::toast(tr("ASTRAL_LINK_UNKNOWN_ADDON"), identifier);
+    } else {
+        host::toast(tr("ASTRAL_COULD_NOT_LOAD_THE_CATALOG"), &error);
+    }
+}
+
+type NamedAddon = (String, String, String);
+
+fn listed_addons(addons: &[(String, String)]) -> Vec<NamedAddon> {
+    addons
+        .iter()
+        .filter_map(|(kind, identifier)| {
+            let package = link_package(kind, identifier)?;
+            Some((kind.clone(), identifier.clone(), package.name))
+        })
+        .collect()
 }
 
 fn prompt_setup(url: &str) {
@@ -508,16 +553,23 @@ fn prompt_setup(url: &str) {
     };
 
     crate::support::executor::spawn(move || {
-        let missing: Vec<(String, String, String)> = addons
+        let wanted: Vec<(String, String)> = addons
             .into_iter()
             .filter(|(kind, identifier)| !linked_installed(kind, identifier))
-            .filter_map(|(kind, identifier)| {
-                link_package(&kind, &identifier).map(|package| (kind, identifier, package.name))
-            })
             .collect();
 
-        if missing.is_empty() {
+        if wanted.is_empty() {
             host::toast(tr("ASTRAL_SETUP_NOTHING_NEW"), "");
+            return;
+        }
+
+        let missing = find_in_catalog(|| {
+            Some(listed_addons(&wanted)).filter(|all| all.len() == wanted.len())
+        })
+        .unwrap_or_else(|| listed_addons(&wanted));
+
+        if missing.is_empty() {
+            say_not_found(&wanted[0].1);
             return;
         }
 
@@ -584,8 +636,12 @@ fn prompt(url: &str) {
         return;
     };
 
-    let Some(package) = link_package(&kind, &identifier) else {
-        host::toast(tr("ASTRAL_LINK_UNKNOWN_ADDON"), &identifier);
+    crate::support::executor::spawn(move || prompt_package(kind, identifier));
+}
+
+fn prompt_package(kind: String, identifier: String) {
+    let Some(package) = find_in_catalog(|| link_package(&kind, &identifier)) else {
+        say_not_found(&identifier);
         return;
     };
 
@@ -625,7 +681,7 @@ fn add_repository(url: &str, key: &str, name: &str) {
         crate::plugins::repositories::SETTING,
         crate::plugins::repositories::encode(&updated),
     );
-    crate::plugins::marketplace::refresh_catalog();
+    marketplace::refresh_catalog();
     host::toast(
         &tr_with("ASTRAL_LINK_REPOSITORY_ADDED", &[("name", shown)]),
         "",

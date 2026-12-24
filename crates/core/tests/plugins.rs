@@ -365,6 +365,7 @@ fn theme_parity(work: &Path) {
             .is_none()
     );
     let tokens = themes.select(&themes.active())["tokens"].clone();
+
     for expected in [
         json!(["BACKGROUND_BASE_LOW", "dark", "#112233ff"]),
         json!(["BACKGROUND_BASE_LOW", "onyx", "#112233ff"]),
@@ -373,6 +374,7 @@ fn theme_parity(work: &Path) {
     ] {
         assert!(tokens.as_array().unwrap().contains(&expected), "{tokens}");
     }
+
     let css = astral_core::plugins::css_theme::as_unbound_theme(
         "/* @name Css Night */\n:root { --tone: #13579b; --background-primary: var(--tone); }",
     );
@@ -397,6 +399,57 @@ fn theme_parity(work: &Path) {
         converted = true;
     });
     assert!(converted);
+    reset_pages();
+}
+
+fn failed_catalog_checks(work: &Path) {
+    use astral_core::settings::pages::{catalog_retry_delay, refresh_catalog_if_due};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    assert_eq!(catalog_retry_delay(1), 60);
+    assert_eq!(catalog_retry_delay(3), 240);
+    assert_eq!(catalog_retry_delay(u32::MAX), SIX_HOURS);
+
+    let root = work.join("failed-catalog-checks");
+    std::fs::create_dir_all(&root).expect("root");
+    let handle = settings(&root);
+    let offline = std::sync::Arc::new(AtomicBool::new(true));
+    let refreshes = support::recorder::<()>();
+    let checked = offline.clone();
+    on_page("catalogError", move |_, _| {
+        json!(if checked.load(Ordering::Acquire) {
+            "offline"
+        } else {
+            ""
+        })
+    });
+    let refreshed = refreshes.clone();
+    on_page("refreshCatalog", move |_, reply| {
+        refreshed.lock().expect("refreshes").push(());
+
+        if let Some(reply) = reply {
+            reply(None);
+        }
+
+        Value::Null
+    });
+    configure_pages(handle, "0.0.1");
+    let check = |now: i64, force: bool| refresh_catalog_if_due(now, force, support::changed());
+
+    let last_check = || {
+        astral_core::settings::pages::stored_value("catalog-refreshed-at")
+            .and_then(|value| value.as_i64())
+    };
+
+    assert!(check(10_000, true));
+    assert_eq!(last_check(), None);
+    assert!(!check(10_059, false));
+    assert!(check(10_060, false));
+    assert!(!check(10_179, false));
+    offline.store(false, Ordering::Release);
+    assert!(check(10_180, false));
+    assert_eq!(last_check(), Some(10_180));
+    assert!(!check(10_300, false));
+    assert_eq!(support::recorded(&refreshes).len(), 3);
     reset_pages();
 }
 
@@ -509,6 +562,7 @@ fn packs_themes_and_pages() {
     sound_packs(&work);
     theme_parity(&work);
     catalog_updates(&work);
+    failed_catalog_checks(&work);
     revoked_plugins(&work);
 }
 

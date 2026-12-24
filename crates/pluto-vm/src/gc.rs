@@ -8,7 +8,7 @@ use crate::links::{Links, Tracked};
 use crate::memory::Account;
 use crate::table::Table;
 use crate::text::Str;
-use crate::value::{CellRef, Closure, Graveyard, TableRef, Upvalue, Userdata, Value};
+use crate::value::{CellRef, Closure, Graveyard, Native, TableRef, Upvalue, Userdata, Value};
 use crate::vm::{Coroutine, Vm};
 
 const FIRST_THRESHOLD: usize = 4096;
@@ -61,7 +61,7 @@ pub(crate) struct Heap {
 }
 
 impl Heap {
-    fn allocated(&mut self) {
+    pub(crate) fn allocated(&mut self) {
         self.allocated += 1;
 
         if self.allocated >= FIRST_THRESHOLD.max(self.live / RECOUNT_SHARE)
@@ -79,8 +79,8 @@ impl Heap {
 
     /// Counts the living objects. Returns whether there are so many that looking for unreachable
     /// cycles is worth it.
-    fn recount(&mut self) -> bool {
-        self.counted(self.tables.count() + self.closures.count() + self.cells.count());
+    fn recount(&mut self, threads: usize) -> bool {
+        self.counted(self.tables.count() + self.closures.count() + self.cells.count() + threads);
 
         self.live >= self.threshold.max(FIRST_THRESHOLD) || self.account.is_over()
     }
@@ -121,6 +121,7 @@ enum Object {
     Closure(Rc<Closure>),
     Cell(CellRef),
     Thread(Rc<RefCell<Coroutine>>),
+    Native(Rc<Native>),
 }
 
 impl Object {
@@ -130,6 +131,7 @@ impl Object {
             Object::Closure(closure) => Rc::as_ptr(closure) as *const u8 as usize,
             Object::Cell(cell) => Rc::as_ptr(cell) as *const u8 as usize,
             Object::Thread(thread) => Rc::as_ptr(thread) as *const u8 as usize,
+            Object::Native(native) => Rc::as_ptr(native) as *const u8 as usize,
         }
     }
 
@@ -162,6 +164,9 @@ impl Object {
 
                 bytes
             }
+            Object::Native(native) => {
+                size_of::<Native>() + native.held().iter().map(value_bytes).sum::<usize>()
+            }
         }
     }
 
@@ -171,6 +176,7 @@ impl Object {
             Object::Closure(closure) => Rc::strong_count(closure),
             Object::Cell(cell) => Rc::strong_count(cell),
             Object::Thread(thread) => Rc::strong_count(thread),
+            Object::Native(native) => Rc::strong_count(native),
         }
     }
 }
@@ -199,6 +205,9 @@ fn value_address(value: &Value) -> Option<usize> {
         Kind::Table(table) => Some(Rc::as_ptr(&table) as *const u8 as usize),
         Kind::Lua(closure) => Some(Rc::as_ptr(&closure) as *const u8 as usize),
         Kind::Thread(thread) => Some(Rc::as_ptr(&thread) as *const u8 as usize),
+        Kind::Native(native) if !native.held().is_empty() => {
+            Some(Rc::as_ptr(&native) as *const u8 as usize)
+        }
         _ => None,
     }
 }
@@ -266,14 +275,28 @@ impl Graph {
         self.strong.extend(self.target(address));
     }
 
-    fn add_value(&mut self, value: &Value) {
-        if let Some(address) = value_address(value) {
-            self.add_strong(address);
+    /// The position of what a value points to. A native function that holds values has no list of
+    /// its own to be found in, so it joins the objects here.
+    fn position(&mut self, value: &Value) -> Option<usize> {
+        let address = value_address(value)?;
+
+        if let Kind::Native(native) = value.kind()
+            && !self.index.contains_key(&address)
+        {
+            self.index.insert(address, self.objects.len());
+            self.objects.push(Object::Native((*native).clone()));
         }
+
+        self.target(address)
+    }
+
+    fn add_value(&mut self, value: &Value) {
+        let target = self.position(value);
+        self.strong.extend(target);
     }
 
     fn add_weak_value(&mut self, owner: usize, value: &Value) {
-        let target = value_address(value).and_then(|address| self.target(address));
+        let target = self.position(value);
         self.weak_values
             .extend(target.map(|target| (owner, target)));
     }
@@ -298,9 +321,9 @@ impl Graph {
                 self.add_weak_value(owner, key);
                 self.add_weak_value(owner, value);
             }
-            (true, false) => match value_address(key).and_then(|address| self.target(address)) {
+            (true, false) => match self.position(key) {
                 Some(key) => {
-                    let value = value_address(value).and_then(|address| self.target(address));
+                    let value = self.position(value);
                     self.weak_keys.push(WeakKey { owner, key, value });
                 }
                 None => self.add_value(value),
@@ -324,8 +347,12 @@ impl Graph {
             Object::Thread(thread) => {
                 let thread = thread.try_borrow().ok()?;
                 let found = RefCell::new(Vec::new());
+                let mut natives = Vec::new();
                 thread.visit_references(
-                    &mut |value| found.borrow_mut().extend(value_address(value)),
+                    &mut |value| match value.kind() {
+                        Kind::Native(_) => natives.push(value.clone()),
+                        _ => found.borrow_mut().extend(value_address(value)),
+                    },
                     &mut |closure| {
                         found
                             .borrow_mut()
@@ -340,6 +367,15 @@ impl Graph {
 
                 for address in found.into_inner() {
                     self.add_strong(address);
+                }
+
+                for native in &natives {
+                    self.add_value(native);
+                }
+            }
+            Object::Native(native) => {
+                for value in native.held() {
+                    self.add_value(value);
                 }
             }
         }
@@ -403,18 +439,15 @@ impl Vm {
         objects.extend(self.heap.tables.objects().map(Object::Table));
         objects.extend(self.heap.closures.objects().map(Object::Closure));
         objects.extend(self.heap.cells.objects().map(Object::Cell));
-        let live = objects.len();
-        self.heap.counted(live);
         let mut threads = HashMap::new();
+        self.threads.prune();
 
-        for (id, weak) in self.threads.iter().enumerate() {
-            if let Some(thread) = weak.upgrade()
-                && id != 0
-            {
-                threads.insert(id, objects.len());
-                objects.push(Object::Thread(thread));
-            }
+        for (id, thread) in self.threads.coroutines() {
+            threads.insert(id, objects.len());
+            objects.push(Object::Thread(thread));
         }
+
+        self.heap.counted(objects.len());
 
         let index = objects
             .iter()
@@ -433,8 +466,11 @@ impl Vm {
             open_cells: Vec::new(),
         };
 
-        for position in 0..count {
+        let mut position = 0;
+
+        while position < graph.objects.len() {
             graph.add_object(position)?;
+            position += 1;
         }
 
         graph.open_cells = graph
@@ -452,8 +488,13 @@ impl Vm {
         self.collect()
     }
 
+    fn recount(&mut self) -> bool {
+        self.threads.prune();
+        self.heap.recount(self.threads.count())
+    }
+
     pub(crate) fn collect_at_allocation(&mut self) -> usize {
-        if !self.heap.recount() {
+        if !self.recount() {
             return 0;
         }
 
@@ -473,7 +514,7 @@ impl Vm {
     }
 
     pub(crate) fn collect_when_due(&mut self) {
-        if self.heap.due && self.heap.recount() {
+        if self.heap.due && self.recount() {
             self.collect();
         }
     }
@@ -698,7 +739,7 @@ fn clear_garbage(graph: &Graph, marked: &[bool]) -> usize {
                 ));
             }
             Object::Thread(thread) => thread.borrow_mut().release(),
-            Object::Closure(_) => {}
+            Object::Closure(_) | Object::Native(_) => {}
         }
     }
 

@@ -4,6 +4,7 @@ use std::sync::RwLock;
 use serde_json::Value;
 
 const MAX_FRAMES: usize = 60;
+const SIGNATURE_FRAMES: usize = 8;
 
 pub type ImageCheck = unsafe fn(*const c_char, usize) -> c_int;
 
@@ -110,29 +111,80 @@ fn frame_line(index: usize, frame: &Value) -> String {
     line
 }
 
-fn attributed_frames(diagnostic: &Value) -> Option<String> {
+fn attributed_frames(diagnostic: &Value) -> Option<Vec<&Value>> {
     let thread = diagnostic
         .is_object()
         .then(|| crashing_thread(diagnostic))
         .flatten()?;
     let mut frame = thread.get("callStackRootFrames")?.as_array()?.first();
-    let mut text = String::new();
-    let mut index = 0;
+    let mut frames = Vec::new();
 
-    while let Some(current) = frame.filter(|current| current.is_object() && index < MAX_FRAMES) {
+    while let Some(current) =
+        frame.filter(|current| current.is_object() && frames.len() < MAX_FRAMES)
+    {
         if !from_this_app(current) {
             return None;
         }
 
-        text.push_str(&frame_line(index, current));
+        frames.push(current);
         frame = current
             .get("subFrames")
             .and_then(Value::as_array)
             .and_then(|children| children.first());
-        index += 1;
     }
 
-    Some(text)
+    Some(frames)
+}
+
+fn stack_text(diagnostic: &Value) -> Option<String> {
+    let frames = attributed_frames(diagnostic)?;
+
+    Some(
+        frames
+            .iter()
+            .enumerate()
+            .map(|(index, frame)| frame_line(index, frame))
+            .collect(),
+    )
+}
+
+fn in_system_library(binary: &str) -> bool {
+    binary.starts_with("lib") && binary.ends_with(".dylib")
+}
+
+fn stable_frame(frame: &Value) -> Option<String> {
+    let binary = text_member(frame, "binaryName");
+
+    (!binary.is_empty()).then(|| {
+        format!(
+            "{binary} + {:#x} UUID {}",
+            unsigned_member(frame, "offsetIntoBinaryTextSegment"),
+            text_member(frame, "binaryUUID")
+        )
+    })
+}
+
+/// What stays the same each time one crash happens: its signal and where the topmost frames sit in their binaries,
+/// never the load addresses, the device or the iOS version. `crash-issues.yml` finds older issues the same way.
+pub fn signature(diagnostic: &Value) -> Option<String> {
+    let frames = attributed_frames(diagnostic)?;
+    let own = |frame: &Value| !in_system_library(&text_member(frame, "binaryName"));
+
+    let any_own = frames.iter().any(|frame| own(frame));
+    let shown: Vec<String> = frames
+        .iter()
+        .filter(|frame| !any_own || own(frame))
+        .filter_map(|frame| stable_frame(frame))
+        .take(SIGNATURE_FRAMES)
+        .collect();
+
+    (!shown.is_empty()).then(|| {
+        format!(
+            "Signal {}\n{}",
+            text_member(&metadata(diagnostic), "signal"),
+            shown.join("\n")
+        )
+    })
 }
 
 fn metadata(diagnostic: &Value) -> Value {
@@ -143,7 +195,7 @@ fn metadata(diagnostic: &Value) -> Value {
 }
 
 pub fn crash_stack(crash: &Value) -> Option<String> {
-    let frames = attributed_frames(crash)?;
+    let frames = stack_text(crash)?;
     let metadata = metadata(crash);
     let mut text = format!("Signal {}\n", text_member(&metadata, "signal"));
     let exception = text_member(&metadata, "exceptionType");
@@ -179,7 +231,7 @@ pub fn crash_stack(crash: &Value) -> Option<String> {
 }
 
 pub fn hang_stack(hang: &Value) -> Option<String> {
-    let frames = attributed_frames(hang)?;
+    let frames = stack_text(hang)?;
 
     Some(format!(
         "Hang {}\n{frames}",
@@ -188,7 +240,7 @@ pub fn hang_stack(hang: &Value) -> Option<String> {
 }
 
 pub fn disk_write_stack(disk_write: &Value) -> Option<String> {
-    let frames = attributed_frames(disk_write)?;
+    let frames = stack_text(disk_write)?;
 
     Some(format!(
         "Disk writes {}\n{frames}",

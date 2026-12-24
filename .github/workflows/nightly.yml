@@ -153,12 +153,12 @@ jobs:
 
       - name: Install build dependencies
         run: |
-          rustup toolchain install nightly-2026-12-23 --profile minimal --component miri,rust-src
+          rustup toolchain install "$(sed -nE 's/^channel = "(.*)"$/\1/p' rust-toolchain.toml)" --profile minimal --component miri,rust-src
 
       - name: Run the wire harness
         env:
           MIRIFLAGS: -Zmiri-disable-isolation
-        run: cargo +nightly-2026-12-23 miri test -p astral-wire --test harness -- --exact wire_harness_scenarios
+        run: cargo miri test -p astral-wire --test harness -- --exact wire_harness_scenarios
 
   mutants:
     name: Mutate shard ${{ matrix.half }} of tonight's pair

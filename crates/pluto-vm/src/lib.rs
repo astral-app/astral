@@ -30,6 +30,7 @@ mod table;
 mod tableextra;
 mod tablelib;
 mod text;
+mod threads;
 mod trace;
 mod trampoline;
 mod utf8lib;

@@ -6,6 +6,7 @@ use astral_core::support::files::{
 };
 
 use astral_core::support::toml_json::parse;
+use serde_json::json;
 
 #[test]
 fn hashes_match_known_digests() {
@@ -81,4 +82,25 @@ fn formats_numbers_like_printf_general() {
     ] {
         assert_eq!(general(value), expected);
     }
+}
+
+#[test]
+fn a_shared_report_hides_discord_ids_and_keeps_other_numbers() {
+    use astral_core::diagnostics::reports::shareable;
+    let id = "9".repeat(18);
+    let report = json!({
+        "title": format!("snapshot:{id}"),
+        "detail": format!("user_{id}, <@{id}> 0x12345678901234567 0.30000000000000004 1766590000000"),
+        "time": 1_766_590_000_i64,
+        "environment": { "plugins": [format!("a@{id}")] }
+    });
+    assert_eq!(
+        shareable(&report),
+        json!({
+            "title": "snapshot:[id]",
+            "detail": "user_[id], <@[id]> 0x12345678901234567 0.30000000000000004 1766590000000",
+            "time": 1_766_590_000_i64,
+            "environment": { "plugins": ["a@[id]"] }
+        })
+    );
 }

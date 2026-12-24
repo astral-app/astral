@@ -136,7 +136,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ),
     (
         "feed",
-        "feed app-sources --template <app-repo.toml> --site <directory> [--ipa <astral.ipa> --slim <astral-slim.ipa> --url <release download folder> [--date <ISO date>] [--description <text>]]",
+        "feed app-sources --template <app-repo.toml> --site <directory> --date <ISO date> [--ipa <astral.ipa> --slim <astral-slim.ipa> --url <release download folder> [--description <text>]]",
         feed::run,
     ),
     ("format", "format", lint::format),
@@ -157,7 +157,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ),
     ("lint", "lint [--only rust,lua,native,web]", lint::run),
     ("lsp", "lsp [--check <files>]", |arguments| {
-        lsp::run(arguments, repo::VERSION)
+        lsp::run(arguments, repo::version())
     }),
     ("mcp", "mcp", mcp::run),
     (

@@ -16,7 +16,6 @@ pub const MAX_LINK: usize = 16 * 1024;
 pub const MAX_NAME: usize = 64;
 const FIRST_ID: &str = "custom";
 const NEW_VERSION: &str = "0.0.1";
-const DEFAULT_THEME: &str = "discord";
 const LISTING_ONLY: [&str; 2] = ["path", "bundled"];
 const LEFT_BEHIND: [&str; 2] = ["description", "authors"];
 
@@ -150,19 +149,14 @@ pub fn save_and_apply(current: &App, theme: &Value) -> bool {
     true
 }
 
-fn reapply(current: &App, changed: &str, now: &str) {
-    if theme::active(current) == changed {
-        apply(current, now);
-    }
-}
-
 pub fn receive(current: &App, identifier: &str, theme: Option<&Value>) -> bool {
     match theme {
         Some(theme) => {
             let saved = is_portable_theme(identifier, theme) && save(current, theme);
 
-            if saved {
-                reapply(current, identifier, identifier);
+            if saved && theme::active(current) == identifier {
+                theme::apply(current, identifier);
+                super::refresh_settings();
             }
 
             saved
@@ -180,7 +174,12 @@ fn remove(current: &App, identifier: &str) -> bool {
     let gone = !file.exists() || files::remove(&file);
 
     if gone {
-        reapply(current, identifier, DEFAULT_THEME);
+        theme_schedule::forget(current, identifier);
+
+        if theme::active(current) == identifier {
+            theme::apply(current, theme::DEFAULT_THEME);
+            super::refresh_settings();
+        }
     }
 
     gone
