@@ -1,6 +1,7 @@
 mod buckets;
 mod client;
 mod contacts;
+mod contents;
 mod crowd;
 mod dice;
 mod hierarchy;

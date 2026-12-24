@@ -291,11 +291,7 @@ impl World {
 
     pub fn compose(&mut self, channel: &str, author: &str, content: &str) -> Value {
         let id = self.fresh_id();
-        let mentions: Vec<Value> = mentioned(content)
-            .iter()
-            .filter_map(|id| self.users.get(id))
-            .cloned()
-            .collect();
+        let mentions = self.mentions_in(content);
 
         json!({
             "id": id,
@@ -305,7 +301,7 @@ impl World {
             "timestamp": ids::timestamp(self.now_ms),
             "edited_timestamp": null,
             "tts": false,
-            "mention_everyone": content.contains("@everyone") || content.contains("@here"),
+            "mention_everyone": pings_everyone(content),
             "mentions": mentions,
             "mention_roles": [],
             "attachments": [],
@@ -567,14 +563,24 @@ impl World {
 
     pub fn edit_message(&mut self, channel: &str, id: &str, changes: &Value) -> Option<Value> {
         let edited = ids::timestamp(self.now_ms);
+        let rewritten = changes["content"].as_str().and_then(|content| {
+            let message = self.message(channel, id)?;
+
+            Some((
+                self.mentions_after_edit(message, content),
+                pings_everyone(content),
+            ))
+        });
         let message = self.message_mut(channel, id)?;
 
         for (name, value) in changes.as_object()? {
             message[name] = value.clone();
         }
 
-        if changes.get("content").is_some() {
+        if let Some((mentions, everyone)) = rewritten {
             message["edited_timestamp"] = json!(edited);
+            message["mentions"] = json!(mentions);
+            message["mention_everyone"] = json!(everyone);
         }
 
         let message = message.clone();
@@ -700,6 +706,10 @@ impl World {
     }
 }
 
+fn pings_everyone(content: &str) -> bool {
+    content.contains("@everyone") || content.contains("@here")
+}
+
 pub fn same_emoji(left: &Value, right: &Value) -> bool {
     match (left["id"].as_str(), right["id"].as_str()) {
         (Some(left), Some(right)) => left == right,
@@ -708,7 +718,7 @@ pub fn same_emoji(left: &Value, right: &Value) -> bool {
     }
 }
 
-fn mentioned(content: &str) -> Vec<String> {
+pub(crate) fn mentioned(content: &str) -> Vec<String> {
     content
         .split("<@")
         .skip(1)
