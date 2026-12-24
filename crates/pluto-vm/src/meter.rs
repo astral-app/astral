@@ -12,6 +12,37 @@ const UNSETTLED_STEPS: usize = 1 << 12;
 /// More than any budget has, so work of any size is weighed in a moment.
 const MAX_SLICES_AT_ONCE: usize = 1 << 14;
 
+/// Pays for the steps of a search, by a plugin's budget or by a limit of its own.
+pub trait Meter {
+    fn charge(&mut self, steps: usize) -> Result<(), Error>;
+
+    #[inline(always)]
+    fn charge_bytes(&mut self, bytes: usize) -> Result<(), Error> {
+        self.charge(bytes / BYTES_PER_STEP)
+    }
+}
+
+impl Meter for Vm {
+    #[inline(always)]
+    fn charge(&mut self, steps: usize) -> Result<(), Error> {
+        Vm::charge(self, steps)
+    }
+}
+
+/// The steps left to a search that runs outside a plugin.
+pub struct StepLimit(pub usize);
+
+impl Meter for StepLimit {
+    fn charge(&mut self, steps: usize) -> Result<(), Error> {
+        self.0 = self
+            .0
+            .checked_sub(steps)
+            .ok_or_else(|| Error::message("pattern takes too long"))?;
+
+        Ok(())
+    }
+}
+
 impl Vm {
     /// Takes the work of a built-in function from the budget that also pays for instructions.
     /// Call it before the work, or while it goes on, and stop at the error.
