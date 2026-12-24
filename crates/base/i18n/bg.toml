@@ -405,3 +405,5 @@ ASTRAL_PERMISSION_ALWAYS_ALL = "Винаги разрешавай всичкит
 ASTRAL_PERMISSION_DENY = "Не разрешавай"
 ASTRAL_PERMISSION_UNDECIDED = "Питай при първа употреба"
 ASTRAL_PERMISSION_ASK_FIRST_SUBTITLE = "Плъгините питат, преди да се свържат с интернет или да действат от ваше име"
+ASTRAL_OPEN_LINKS_HERE = "Отваряне на връзки към Discord тук"
+ASTRAL_OPEN_LINKS_HERE_SUBTITLE = "Android ги отваря в браузъра. Разреши ги за това приложение в настройките на Android."
