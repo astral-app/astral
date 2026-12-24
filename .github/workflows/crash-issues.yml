@@ -21,6 +21,7 @@ jobs:
     permissions:
       issues: write
       contents: read
+      pull-requests: read
     env:
       GH_TOKEN: ${{ github.token }}
       INTAKE: ${{ vars.CRASH_INTAKE_URL }}
@@ -76,6 +77,11 @@ jobs:
               fi
             else
               gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body-file body.md >/dev/null
+              if [ "$(jq -r .returned <<<"$entry")" = true ] \
+                && [ "$(gh issue view "$number" --repo "$GITHUB_REPOSITORY" --json state --jq .state)" = CLOSED ]; then
+                gh issue reopen "$number" --repo "$GITHUB_REPOSITORY" \
+                  --comment "A version that has the recorded fix still reports this." >/dev/null
+              fi
               url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/issues/$number"
             fi
             jq -n --arg fingerprint "$fingerprint" --argjson number "$number" --arg url "$url" \
@@ -83,3 +89,105 @@ jobs:
               curl --fail --silent --show-error -H "Authorization: Bearer $SYNC_TOKEN" -H "content-type: application/json" \
                 --data @- "$INTAKE/v1/synced" >/dev/null
           done
+
+      - name: Record which version fixes a crash
+        env:
+          QUERY: |-
+            query($search: String!) {
+              search(query: $search, type: ISSUE, first: 100) {
+                nodes {
+                  ... on Issue {
+                    number
+                    body
+                    state
+                    stateReason
+                    closedByPullRequestsReferences(first: 5) { nodes { number merged } }
+                    timelineItems(itemTypes: CLOSED_EVENT, last: 1) {
+                      nodes { ... on ClosedEvent { closer { ... on PullRequest { number merged } } } }
+                    }
+                    comments(last: 30) { nodes { body authorAssociation author { __typename } } }
+                  }
+                }
+              }
+            }
+          ISSUES: |-
+            .data.search.nodes[]
+            | (.body // "" | split("```")[0]) as $head
+            | ($head | capture("astral-crash:(?<id>[0-9a-f]{16}) ").id) as $fingerprint
+            | {
+                fingerprint: $fingerprint,
+                plugin: ([$head | capture("\n- Plugin: `(?<id>astral\\.[a-z0-9-]+)`").id] | first),
+                pull: ([
+                  (.comments.nodes | reverse[]
+                    | select((.authorAssociation | IN("OWNER", "MEMBER", "COLLABORATOR")) and .author.__typename == "User")
+                    | .body | capture("^Fixed in (#|https://github\\.com/[^/ ]+/[^/ ]+/pull/)(?<number>[0-9]+)"; "i").number | tonumber),
+                  (.timelineItems.nodes[].closer | select(.merged) | .number),
+                  (.closedByPullRequestsReferences.nodes[] | select(.merged) | .number)
+                ] | first)
+              }
+        run: |-
+          set -euo pipefail
+          repository="repos/$GITHUB_REPOSITORY"
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 200 --exclude-drafts --json tagName,publishedAt \
+            --jq '[.[] | select(.tagName | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))] | sort_by(.publishedAt)[] | [.publishedAt, .tagName] | @tsv' > releases.tsv
+
+          crash_issues() {
+            gh api graphql -f query="$QUERY" -f search="repo:$GITHUB_REPOSITORY is:issue label:crash $1" | jq -c "$ISSUES"
+          }
+
+          recorded_fix() {
+            curl --fail --silent --show-error "$INTAKE/v1/reports/$1" | jq -c '.fixed // empty'
+          }
+
+          record_fix() {
+            jq -n --arg fingerprint "$1" --argjson fix "$2" '{fingerprint: $fingerprint, fix: $fix}' |
+              curl --fail --silent --show-error -H "Authorization: Bearer $SYNC_TOKEN" -H "content-type: application/json" \
+                --data @- "$INTAKE/v1/fixed" >/dev/null || echo "::warning::Failed to record the fix of crash $1"
+          }
+
+          addon_version() {
+            gh api --paginate "$repository/pulls/$1/files" |
+              jq -r --arg file "packages/addons/plugins/${2#astral.}/manifest.toml" \
+                '.[] | select(.filename == $file) | .patch // "" | capture("\n\\+version = \"(?<version>[0-9.]+)\"").version'
+          }
+
+          first_release() {
+            while IFS=$'\t' read -r published tag; do
+              if [[ "$published" > "$2" ]]; then
+                status=$(gh api "$repository/compare/$1...$tag" --jq .status)
+                if [ "$status" = ahead ] || [ "$status" = identical ]; then
+                  echo "${tag#v}"
+                  return
+                fi
+              fi
+            done < releases.tsv
+          }
+
+          fix_from() {
+            merged=$(gh api "$repository/pulls/$1" --jq 'select(.merged_at) | "\(.merge_commit_sha) \(.merged_at)"')
+            if [ -z "$merged" ]; then return; fi
+            if [ -n "$2" ]; then
+              version=$(addon_version "$1" "$2")
+              if [ -n "$version" ]; then
+                jq -nc --arg addon "$2" --arg version "$version" '{addon: $addon, version: $version}'
+                return
+              fi
+            fi
+            version=$(first_release ${merged})
+            if [ -n "$version" ]; then jq -nc --arg version "$version" '{version: $version}'; fi
+          }
+
+          crash_issues "is:closed reason:completed closed:>=$(date -u -d "30 days ago" +%F)" > closed.jsonl
+          while read -r issue <&3; do
+            fingerprint=$(jq -r .fingerprint <<<"$issue")
+            pull=$(jq -r '.pull // empty' <<<"$issue")
+            if [ -z "$pull" ] || [ -n "$(recorded_fix "$fingerprint")" ]; then continue; fi
+            fix=$(fix_from "$pull" "$(jq -r '.plugin // empty' <<<"$issue")")
+            if [ -n "$fix" ]; then record_fix "$fingerprint" "$fix"; fi
+          done 3< closed.jsonl
+
+          crash_issues "is:open" > open.jsonl
+          while read -r issue <&3; do
+            fingerprint=$(jq -r .fingerprint <<<"$issue")
+            if [ -n "$(recorded_fix "$fingerprint")" ]; then record_fix "$fingerprint" null; fi
+          done 3< open.jsonl

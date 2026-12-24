@@ -33,6 +33,13 @@ describe('bridge requests as phone jobs', () => {
 			route: '/plugin',
 			body: JSON.stringify({ manifest: 'm', main: 'x', modules: {}, assets: {} }),
 		});
+		expect(
+			jobFor(
+				'/push',
+				'POST',
+				JSON.stringify({ manifest: 'm', main: 'x', modules: { 'a.lua': 'return 1' } }),
+			)?.body,
+		).toContain('"modules":{"a.lua":"return 1"}');
 		expect(jobFor('/at', 'POST', JSON.stringify({ x: 0.5, y: 0.25 }))).toEqual({
 			method: 'POST',
 			route: '/at',

@@ -357,6 +357,7 @@ fn account_rows() -> Vec<Row> {
     let mut rows = vec![
         row("cloud-account", &signed_in.name, &icon, ROW_INFO)
             .subtitle(tr("ASTRAL_CLOUD_DISCORD_ACCOUNT")),
+        super::sync_devices_page::open_row(),
         row(
             "cloud-sign-out",
             tr("ASTRAL_CLOUD_SIGN_OUT"),
@@ -517,6 +518,10 @@ fn confirm(pending: Pending, title: &str, message: &str, action: &str, destructi
 #[optimize(size)]
 pub fn action(key: &str) -> Option<String> {
     match key {
+        super::sync_devices_page::ROUTE => {
+            cloud::sessions::forget();
+            return Some(super::sync_devices_page::ROUTE.to_owned());
+        }
         "cloud-sign-in" => account::sign_in(),
         "cloud-sign-out" => account::sign_out(),
         "cloud-now" => cloud::now_in_background(None),

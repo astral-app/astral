@@ -3447,6 +3447,49 @@ fn push_notifications_are_rewritten(work: &Path) {
     stop_host();
 }
 
+fn settings_links_move_on_when_the_next_screen_is_there(work: &Path) {
+    use astral_core::app::{links, press_outcome};
+    use std::time::{Duration, Instant};
+
+    const SCREENS: [&str; 3] = [
+        "you_bar_profile_button",
+        "you_tab_settings_button",
+        "settings.row.account",
+    ];
+
+    const ARRIVES_AFTER: Duration = Duration::from_millis(120);
+    const LIMIT: Duration = Duration::from_millis(1500);
+
+    let root = work.join("settings-links-host");
+    let screen = Arc::new(Mutex::new((0, Instant::now())));
+    let shown = screen.clone();
+    on("pressNode", move |arguments| {
+        let locate = press_outcome::locating();
+        let mut shown = shown.lock().unwrap();
+        let there = shown.1.elapsed() >= ARRIVES_AFTER && arguments[0] == json!(SCREENS[shown.0]);
+
+        if there && !locate {
+            *shown = ((shown.0 + 1).min(SCREENS.len() - 1), Instant::now());
+        }
+
+        press_outcome::performed(there);
+        json!(true)
+    });
+    start_host(&root, developer_settings(&root), None);
+    std::thread::sleep(ARRIVES_AFTER);
+    let started = Instant::now();
+    links::open_discord_settings("account");
+
+    while screen.lock().unwrap().0 < SCREENS.len() - 1 && started.elapsed() < LIMIT {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+
+    let took = started.elapsed();
+    assert!(took < Duration::from_millis(900), "the walk took {took:?}");
+    std::thread::sleep(ARRIVES_AFTER * 3);
+    stop_host();
+}
+
 fn press_labels(work: &Path) {
     let root = work.join("press-labels-host");
     plugin(
@@ -6879,6 +6922,7 @@ fn lua_host_scenarios() {
     plugin_apis(&work);
     account_switch(&work);
     press_labels(&work);
+    settings_links_move_on_when_the_next_screen_is_there(&work);
     push_notifications_are_rewritten(&work);
     a_waiting_task_runs_what_it_deferred_when_its_plugin_stops(&work);
     shared_data(&work);

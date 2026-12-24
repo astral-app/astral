@@ -1,0 +1,74 @@
+.usb-dialog {
+	width: min(880px, calc(100vw - 32px));
+	max-height: calc(100dvh - 48px);
+	overflow-y: auto;
+}
+
+.usb-parts {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: var(--s-5, 24px);
+	margin-top: var(--s-4);
+}
+
+.usb-steps {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-4);
+	min-width: 0;
+}
+
+.usb-step {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--s-2);
+	min-width: 0;
+}
+
+.usb-step h3 {
+	margin: 0;
+	font-size: 1rem;
+}
+
+.usb-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--s-2);
+}
+
+.usb-step progress {
+	width: 100%;
+}
+
+.usb-step pre {
+	width: 100%;
+	max-height: 240px;
+	margin: 0;
+	overflow: auto;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	font: 11px/1.45 var(--font-mono, monospace);
+}
+
+.usb-screen {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--s-2);
+	width: 240px;
+}
+
+.usb-screen canvas {
+	width: 100%;
+	border-radius: 16px;
+	background: #000;
+	cursor: pointer;
+}
+
+@media (max-width: 720px) {
+	.usb-parts {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}

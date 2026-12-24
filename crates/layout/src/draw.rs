@@ -621,6 +621,15 @@ fn is_control(tree: &Tree) -> bool {
     text(&tree.props, "role").is_some_and(|role| CONTROLS.contains(&role))
 }
 
+fn speaks(tree: &Tree) -> bool {
+    let says = |name| text(&tree.props, name).is_some_and(|value| !value.trim().is_empty());
+
+    says("accessibilityLabel")
+        || (says("role") && !tree.children.is_empty())
+        || (tree.kind == "text"
+            && (says("text") || tree.props.get("spans").is_some_and(Value::is_array)))
+}
+
 fn child_path(parent: &str, index: usize) -> String {
     if parent.is_empty() {
         index.to_string()
@@ -653,6 +662,7 @@ pub struct Target {
     pub frame: Frame,
     pub input: bool,
     pub media: bool,
+    pub reading: bool,
     pub scrim: bool,
     pub sheet: Option<Sheet>,
 }
@@ -724,6 +734,7 @@ struct Held {
     scroller: Option<usize>,
     clip: Option<Clip>,
     touch: bool,
+    heard: bool,
 }
 
 struct Raised<'a> {
@@ -788,8 +799,9 @@ impl<'a> Walk<'a> {
             && (id.is_some() || is_keyed || input || media || listens(tree) || is_control(tree));
         let seen = held.opacity > 0.0 && (painted || input || media);
         let wanted = if self.inspected { seen } else { reachable };
+        let read = held.opacity > 0.0 && !held.heard && speaks(tree);
 
-        if wanted && frame[2] > 0.0 && frame[3] > 0.0 {
+        if (wanted || read) && frame[2] > 0.0 && frame[3] > 0.0 {
             self.drawing.targets.push(Target {
                 path: path.to_owned(),
                 id,
@@ -798,6 +810,7 @@ impl<'a> Walk<'a> {
                 frame: if input || media { space.frame() } else { frame },
                 input,
                 media,
+                reading: !wanted,
                 scrim: false,
                 sheet: None,
             });
@@ -985,6 +998,7 @@ impl<'a> Walk<'a> {
         let mut within = Held {
             clip,
             touch: held.touch && !matches!(events, "none" | "box-only"),
+            heard: held.heard || is_control(tree) || listens(tree),
             ..held.clone()
         };
 
@@ -1036,6 +1050,7 @@ impl<'a> Walk<'a> {
             frame: screen,
             input: false,
             media: false,
+            reading: false,
             scrim: true,
             sheet: Some(Sheet {
                 frame,
@@ -1056,6 +1071,7 @@ impl<'a> Walk<'a> {
                     hole: None,
                 }),
                 touch: true,
+                heard: false,
             },
         );
 
@@ -1098,6 +1114,7 @@ fn drawn(tree: &Tree, frames: &BTreeMap<String, Frame>, inspected: bool) -> Draw
         scroller: None,
         clip: None,
         touch: true,
+        heard: false,
     };
     walk.node(tree, "", &Space::default(), &held);
 

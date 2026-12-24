@@ -38,6 +38,7 @@ import { appendPluginLines, type DeviceLogEntry, type PhoneLine } from './device
 import { DevStream } from './dev-stream';
 import { openLogStream } from './log-stream';
 import { PhoneChannel } from './phone-channel';
+import type { UsbPhone } from './usb/usb-phone';
 import { hostCoEdit, joinCoEdit } from './co-edit/peer';
 import { startCoEdit, type CoEditing } from './co-edit/sync';
 import { MIRROR_LABEL, PhoneMirror } from './phone-mirror';
@@ -139,6 +140,7 @@ export class Session {
 	#hotReload = cell<string | undefined>(undefined);
 	#phoneLog = cell<PhoneLine[]>([]);
 	#phoneChannel = cell<PhoneChannel | undefined>(undefined);
+	#usbPhone = cell<UsbPhone | undefined>(undefined);
 	#gatewayFixture = cell<{ name: string; dispatches: GatewayDispatch[] } | null>(null);
 	readonly control = new PhoneControl();
 
@@ -413,6 +415,26 @@ export class Session {
 		return this.#phoneChannel.get() !== undefined;
 	}
 
+	/** The Android phone connected to this page by cable, when there is one. */
+	get usbPhone() {
+		return this.#usbPhone.get();
+	}
+
+	/**
+	 * Sends what the studio asks of a phone to the one connected by cable, until it is unplugged.
+	 * @param phone The phone.
+	 */
+	useUsbPhone(phone: UsbPhone) {
+		this.#usbPhone.get()?.close();
+		this.#usbPhone.set(phone);
+		void phone.gone.then(() => {
+			if (this.#usbPhone.get() === phone) {
+				this.#usbPhone.set(undefined);
+				this.deviceNotice = 'The phone was unplugged.';
+			}
+		});
+	}
+
 	/**
 	 * Pairs a phone straight to this page over WebRTC, through a code the phone opens as a link.
 	 * @param shown Called with the code while the page waits for the phone.
@@ -445,9 +467,9 @@ export class Session {
 	}
 
 	private bridge(path: string, init?: RequestInit): Promise<Response> {
-		const channel = this.#phoneChannel.get();
+		const link = [this.#phoneChannel.get(), this.#usbPhone.get()].find((phone) => phone?.open);
 
-		return channel?.open ? channel.fetch(path, init) : fetch(`${DEVICE_BRIDGE}${path}`, init);
+		return link ? link.fetch(path, init) : fetch(`${DEVICE_BRIDGE}${path}`, init);
 	}
 
 	/**

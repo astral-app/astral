@@ -1,6 +1,8 @@
 use astral_core::app::cloud::account::{authorize_path, code_from};
 use astral_core::app::cloud::api::read_response;
 use astral_core::app::cloud::device::{core_settings, describe_installed, is_local_key};
+use astral_core::app::cloud::sessions::{Sessions, read};
+use astral_core::settings::sync_devices_page::session_rows;
 
 use astral_core::app::cloud::merge::{
     Action, Bucket, Document, Install, RemovedAddons, Strategy, keep_unexplained, mass_removal,
@@ -500,4 +502,23 @@ fn the_applied_sound_pack_is_no_setting_and_stays_as_older_versions_left_it() {
         merged.document.settings["astral"],
         bucket(&json!({"sound-pack": "new", "a": 2}))
     );
+}
+
+#[test]
+fn only_other_devices_can_be_signed_out_from_the_list() {
+    let answer = json!({ "sessions": [
+        { "id": "aa", "device": "iPhone SE", "created_at": 1, "used_at": 2, "current": true },
+        { "id": "bb", "device": null, "created_at": 1, "used_at": 2, "current": false },
+    ] });
+
+    let Sessions::Listed(listed) = read(Ok(answer)) else {
+        panic!("the list reads");
+    };
+
+    let rows = session_rows(&listed);
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[0].title, "iPhone SE");
+    assert!(rows[0].button.is_none() && rows[1].button.is_some());
+    assert_eq!(session_rows(&listed[..1]).len(), 1);
+    assert!(matches!(read(Ok(json!({}))), Sessions::Failed(_)));
 }

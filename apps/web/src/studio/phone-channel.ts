@@ -19,6 +19,12 @@ export type Job = {
 	body?: string;
 };
 
+/** A phone that answers the studio's requests without `cargo astral dev bridge`. */
+export type PhoneLink = {
+	readonly open: boolean;
+	fetch: (path: string, init?: RequestInit) => Promise<Response>;
+};
+
 type Reply = { status: number; body: unknown };
 
 type Waiting = { resolve: (reply: Reply) => void; reject: (error: Error) => void };
@@ -106,12 +112,12 @@ export function jobFor(path: string, method: string, body: string): Job | undefi
 
 	switch (`${method} ${url.pathname}`) {
 		case 'POST /push': {
-			const { manifest, main } = parsed();
+			const { manifest, main, modules = {} } = parsed();
 
 			return {
 				method: 'PUT',
 				route: '/plugin',
-				body: JSON.stringify({ manifest, main, modules: {}, assets: {} }),
+				body: JSON.stringify({ manifest, main, modules, assets: {} }),
 			};
 		}
 		case 'POST /eval': {
@@ -163,6 +169,30 @@ export function jobFor(path: string, method: string, body: string): Job | undefi
 }
 
 /**
+ * Answers a request the studio makes of the device bridge by running a job on a phone.
+ * @param path The bridge path.
+ * @param init The request.
+ * @param send Runs the job and answers its status and JSON body.
+ * @returns A response shaped like the bridge's.
+ */
+export async function answerFrom(
+	path: string,
+	init: RequestInit,
+	send: (job: Job) => Promise<{ status: number; body: string }>,
+): Promise<Response> {
+	const body = typeof init.body === 'string' ? init.body : '';
+	const job = jobFor(path, init.method ?? 'GET', body);
+
+	if (!job) {
+		return new Response(JSON.stringify({ error: `the phone has no ${path}` }), { status: 404 });
+	}
+
+	const reply = await send(job);
+
+	return new Response(reply.body, { status: reply.status });
+}
+
+/**
  * Waits until a connection has gathered its ICE candidates, or four seconds pass.
  * @param connection The connection.
  */
@@ -200,7 +230,7 @@ export async function signalled<T>(response: Response): Promise<T> {
 }
 
 /** A WebRTC data channel to a phone, paired through a code the phone's owner types in. */
-export class PhoneChannel {
+export class PhoneChannel implements PhoneLink {
 	private readonly assembler = new Assembler();
 	private readonly waiting = new Map<number, Waiting>();
 	private nextId = 1;
@@ -325,19 +355,12 @@ export class PhoneChannel {
 	 * @param init The request.
 	 * @returns A response shaped like the bridge's.
 	 */
-	async fetch(path: string, init: RequestInit = {}): Promise<Response> {
-		const method = init.method ?? 'GET';
-		const job = jobFor(path, method, typeof init.body === 'string' ? init.body : '');
+	fetch(path: string, init: RequestInit = {}): Promise<Response> {
+		return answerFrom(path, init, async (job) => {
+			const reply = await this.request(job);
 
-		if (!job) {
-			return new Response(JSON.stringify({ error: `the phone has no ${path}` }), {
-				status: 404,
-			});
-		}
-
-		const reply = await this.request(job);
-
-		return new Response(JSON.stringify(reply.body), { status: reply.status });
+			return { status: reply.status, body: JSON.stringify(reply.body) };
+		});
 	}
 
 	/**

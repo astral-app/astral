@@ -316,7 +316,7 @@ fn send(report: &Value) -> Option<Option<Value>> {
         .get("issue")
         .filter(|issue| issue.is_object())
         .cloned();
-    crate::diagnostics::reports::mark_sent(&fingerprint, issue.as_ref());
+    crate::diagnostics::reports::mark_sent(&fingerprint, issue.as_ref(), answer.get("fixed"));
 
     Some(issue)
 }
@@ -363,7 +363,7 @@ pub fn refresh_issue_links() {
 
         for report in list().as_array().into_iter().flatten() {
             if report.get("sent").and_then(Value::as_bool) != Some(true)
-                || report.get("issue").is_some()
+                || report.get("fixed").is_some()
             {
                 continue;
             }
@@ -375,8 +375,12 @@ pub fn refresh_issue_links() {
                 continue;
             };
 
-            if let Some(issue) = answer.get("issue").filter(|issue| issue.is_object()) {
-                found |= crate::diagnostics::reports::mark_sent(&fingerprint, Some(issue));
+            let (issue, fixed) = (answer.get("issue"), answer.get("fixed"));
+            let news = fixed.is_some_and(Value::is_object)
+                || (report.get("issue").is_none() && issue.is_some_and(Value::is_object));
+
+            if news {
+                found |= crate::diagnostics::reports::mark_sent(&fingerprint, issue, fixed);
             }
         }
 
@@ -557,6 +561,16 @@ pub fn bundle_path() -> String {
 
 pub fn discord_build() -> String {
     text(&environment_facts(), "discordBuild")
+}
+
+pub fn device_name() -> String {
+    let facts = environment_facts();
+
+    ["deviceName", "device_name"]
+        .iter()
+        .map(|key| text(&facts, key))
+        .find(|name| !name.is_empty())
+        .unwrap_or_default()
 }
 
 fn note_runtime_engine(environment: &mut Value) {

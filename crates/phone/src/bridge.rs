@@ -24,6 +24,7 @@ pub struct QueuedPress {
     pub prefix: bool,
     pub after: usize,
     pub label: String,
+    pub locate: bool,
 }
 
 enum Early {
@@ -342,6 +343,7 @@ impl PhoneBridge {
                     prefix,
                     after: usize::try_from(after).unwrap_or_default(),
                     label: label.to_owned(),
+                    locate: app::press_outcome::locating(),
                 });
                 Reply::Flag(true)
             }
