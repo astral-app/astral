@@ -8,6 +8,8 @@ pub struct Param {
     pub kind: String,
     pub optional: bool,
     pub note: String,
+    #[serde(skip)]
+    pub is_typed: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -170,6 +172,7 @@ impl Reader {
                         kind: "any".into(),
                         optional: false,
                         note: String::new(),
+                        is_typed: false,
                     })
             })
             .collect();
@@ -295,6 +298,7 @@ fn param(text: &str) -> Option<Param> {
         kind: kind.trim_end_matches('?').to_owned(),
         optional,
         note: note.trim().to_owned(),
+        is_typed: true,
     })
 }
 
@@ -355,6 +359,7 @@ pub fn signature_params(signature: &str) -> Vec<Param> {
                 kind: kind.trim().to_owned(),
                 optional: name.ends_with('?'),
                 note: String::new(),
+                is_typed: true,
             })
         })
         .collect()

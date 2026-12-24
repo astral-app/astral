@@ -77,6 +77,19 @@ fn a_second_result_is_not_a_break() {
 }
 
 #[test]
+fn typing_a_parameter_for_the_first_time_is_not_a_break() {
+    let untyped = LIBRARY.replace("---@param key string\n", "");
+    let found = breaks(
+        &Sdk::parse(&untyped),
+        &Sdk::parse(LIBRARY),
+        PERMISSIONS,
+        PERMISSIONS,
+    );
+
+    assert_eq!(found, []);
+}
+
+#[test]
 fn an_options_table_may_gain_optional_fields_or_a_name() {
     let inline = "{ icon: string | number, size: number }";
     let class = "---@class astral.ToastOptions\n---@field icon string | number\n---@field size number\n---@field tint? string\nlocal ToastOptions = {}\n\n---@param title string\n---@param options";
