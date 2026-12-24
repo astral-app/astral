@@ -1,3 +1,5 @@
+use crate::locale_format::plural_category;
+
 fn language_of(locale: &str) -> &str {
     locale.split('-').next().unwrap_or(locale)
 }
@@ -69,12 +71,13 @@ fn plural_choices(body: &str) -> Vec<(String, String)> {
     choices
 }
 
-fn plural_choice(choices: &[(String, String)], count: &str) -> Option<String> {
-    let number = count.parse::<f64>().ok();
+fn plural_choice(locale: &str, choices: &[(String, String)], count: &str) -> Option<String> {
     let exact = choices
         .iter()
         .find(|(selector, _)| selector.strip_prefix('=') == Some(count));
-    let category = if number == Some(1.0) { "one" } else { "other" };
+    let category = count
+        .parse::<f64>()
+        .map_or("other", |number| plural_category(locale, number));
     let chosen = exact
         .or_else(|| choices.iter().find(|(selector, _)| selector == category))
         .or_else(|| choices.iter().find(|(selector, _)| selector == "other"))?;
@@ -82,7 +85,7 @@ fn plural_choice(choices: &[(String, String)], count: &str) -> Option<String> {
     Some(chosen.1.replace('#', count))
 }
 
-fn expand_plurals(text: &str, values: &[(String, String)]) -> String {
+fn expand_plurals(locale: &str, text: &str, values: &[(String, String)]) -> String {
     let mut output = String::with_capacity(text.len());
     let mut rest = text;
 
@@ -99,14 +102,14 @@ fn expand_plurals(text: &str, values: &[(String, String)]) -> String {
             (Some(name), Some(kind), Some(body)) if kind.trim() == "plural" => values
                 .iter()
                 .find(|(key, _)| key == name.trim())
-                .and_then(|(_, count)| plural_choice(&plural_choices(body), count)),
+                .and_then(|(_, count)| plural_choice(locale, &plural_choices(body), count)),
             _ => None,
         };
 
         output.push_str(&rest[..open]);
 
         match expanded {
-            Some(chosen) => output.push_str(&expand_plurals(&chosen, values)),
+            Some(chosen) => output.push_str(&expand_plurals(locale, &chosen, values)),
             None => output.push_str(&rest[open..=close]),
         }
 
@@ -118,8 +121,8 @@ fn expand_plurals(text: &str, values: &[(String, String)]) -> String {
     output
 }
 
-pub fn fill_placeholders(text: &str, values: &[(String, String)]) -> String {
-    let mut text = expand_plurals(text, values);
+pub fn fill_placeholders(locale: &str, text: &str, values: &[(String, String)]) -> String {
+    let mut text = expand_plurals(locale, text, values);
 
     for (name, value) in values {
         let token = format!("{{{name}}}");
