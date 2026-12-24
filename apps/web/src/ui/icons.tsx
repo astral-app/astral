@@ -195,6 +195,12 @@ export const DiscordIcon = (props: IconProps) => (
 );
 
 export const MoonIcon = icon(() => <path d='M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z' />);
+export const SnowflakeIcon = icon(() => (
+	<>
+		<path d='M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9' />
+		<path d='m9.5 4.5 2.5 2 2.5-2M9.5 19.5l2.5-2 2.5 2' />
+	</>
+));
 export const SortIcon = icon(() => (
 	<>
 		<path d='m7 15 5 5 5-5' />

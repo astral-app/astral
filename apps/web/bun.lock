@@ -30,6 +30,7 @@
         "@yume-chan/adb-credential-web": "2.1.0",
         "@yume-chan/adb-daemon-webusb": "2.3.2",
         "loro-crdt": "^1.21.2",
+        "snowfall-canvas": "4.1.2",
         "solid-js": "^2",
       },
       "devDependencies": {
@@ -464,6 +465,8 @@
     "seroval": ["seroval@1.9.0", "", {}, "sha512-i/AC8EzI3LzDwAsFSZagNXviWzaOu3WXm9s740209cC1QMURLgfu0FCDhzgY2M6IExuMgjBJJDvd9IxLL5BSiA=="],
 
     "seroval-plugins": ["seroval-plugins@1.9.0", "", { "peerDependencies": { "seroval": "^1.8.0" } }, "sha512-ddtf+2TXibqr8vjqbRCgszdiXrP8Zj1J6Xp+oyJHSIAv2ug66FCjBlJfjYYZEs3UUn9J4QuKxlGMpaFS9+YsEg=="],
+
+    "snowfall-canvas": ["snowfall-canvas@4.1.2", "", {}, "sha512-fLz+gCZfcgRPxiVrKOmC6FWwj8XfACv+r5YZrTpq4ZlHane8DTWbvshiu2bCbkOuGcz0niz9cH3nHFB9nqdmkw=="],
 
     "solid-js": ["solid-js@2.0.6", "", { "dependencies": { "@solidjs/signals": "^2.0.6", "seroval": "^1.8.0", "seroval-plugins": "^1.8.0" } }, "sha512-DhF2/EuNONgW5WLzfqnNC6mdCD5ubSjBZjnj1SW5/8U+B+pPRL6jg6pv82uJHRjtyOT05otgF1vzai9SHk6Lxg=="],
 
