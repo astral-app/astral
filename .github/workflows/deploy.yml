@@ -45,14 +45,18 @@ jobs:
             echo "built=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - uses: $/.github/actions/deps
+        id: deps
+        if: steps.inputs.outputs.built != 'true'
+
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         if: steps.inputs.outputs.built != 'true'
         with:
           version: "2.5.1"
           backend: github
-          cache-key: mbx-website-${{ hashFiles('Cargo.lock') }}
+          cache-key: mbx-website-${{ steps.deps.outputs.digest }}
           restore-keys: |
-            mbx-website-
+            mbx-website-${{ steps.deps.outputs.toolchain }}-
           github-cache-mode: objects
           incremental: "false"
 

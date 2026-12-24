@@ -117,14 +117,16 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - uses: ./.github/actions/deps
+        id: deps
+
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         with:
           version: "2.5.1"
           backend: ${{ runner.environment == 'self-hosted' && 'local' || 'github' }}
-          cache-key: mbx-release-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
+          cache-key: mbx-release-${{ github.job }}-${{ steps.deps.outputs.digest }}
           restore-keys: |
-            mbx-release-${{ github.job }}-
-            mbx-release-
+            mbx-release-${{ github.job }}-${{ steps.deps.outputs.toolchain }}-
           github-cache-mode: objects
           isolate-objects-cache: ${{ runner.environment != 'self-hosted' }}
 
@@ -257,14 +259,16 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - uses: ./.github/actions/deps
+        id: deps
+
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         with:
           version: "2.5.1"
           backend: ${{ runner.environment == 'self-hosted' && 'local' || 'github' }}
-          cache-key: mbx-release-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
+          cache-key: mbx-release-${{ github.job }}-${{ steps.deps.outputs.digest }}
           restore-keys: |
-            mbx-release-${{ github.job }}-
-            mbx-release-
+            mbx-release-${{ github.job }}-${{ steps.deps.outputs.toolchain }}-
           github-cache-mode: objects
           isolate-objects-cache: ${{ runner.environment != 'self-hosted' }}
 
