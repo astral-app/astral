@@ -111,6 +111,11 @@ function phone.view_as(roles)
 	bench.tick()
 end
 
+function phone.change_channel(fields)
+	bench.change_channel(phone.channel(), fields)
+	bench.tick()
+end
+
 function phone.act(command)
 	local done = bench.act(command)
 	bench.tick()

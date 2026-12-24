@@ -3688,6 +3688,19 @@ impl Simulator {
         self.stale = true;
     }
 
+    pub fn lift_rate_limits(&mut self) {
+        self.server.unhurried = true;
+    }
+
+    pub fn change_channel(&mut self, channel: &str, fields: &Value) {
+        let Some(found) = self.server.channels.get(channel).cloned() else {
+            return;
+        };
+
+        self.server.change_channel(channel, &found, fields);
+        self.sync();
+    }
+
     pub fn act_as(&mut self, command: &Value) -> Result<Value, String> {
         self.note(Some(self.deed_of(command)));
         let act: Doing =

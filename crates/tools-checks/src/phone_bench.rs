@@ -137,6 +137,7 @@ impl Bench {
         let mut simulator = Simulator::start(setup, |_| Value::Null)?;
         add_screen(&mut simulator, FIRST_SCREEN)?;
         simulator.boot();
+        simulator.lift_rate_limits();
 
         let mut bench = Bench {
             simulator,
@@ -277,7 +278,7 @@ impl Bench {
     }
 }
 
-const ACTS: [(&str, Act); 12] = [
+const ACTS: [(&str, Act); 13] = [
     ("tick", |bench, _| bench.tick().map(|()| Value::Null)),
     ("request", |bench, arguments| Ok(bench.request(arguments))),
     ("answer", |bench, arguments| Ok(bench.answer(arguments))),
@@ -293,6 +294,12 @@ const ACTS: [(&str, Act); 12] = [
             "t": text(arguments, 0),
             "d": arguments.get(1),
         }));
+        Ok(Value::Null)
+    }),
+    ("change_channel", |bench, arguments| {
+        bench
+            .simulator
+            .change_channel(text(arguments, 0), arguments.get(1).unwrap_or(&Value::Null));
         Ok(Value::Null)
     }),
     ("facts", |bench, _| Ok(bench.simulator.facts())),
