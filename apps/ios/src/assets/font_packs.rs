@@ -1,6 +1,8 @@
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
+use std::time::SystemTime;
 
+use astral_core::support::log::{WARNING, log};
 use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
 use objc2::sel;
 use objc2_core_foundation::CGFloat;
@@ -16,7 +18,13 @@ type FontWithNameSize =
     unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut NSString, CGFloat) -> *mut AnyObject;
 
 static ORIGINAL: OnceLock<FontWithNameSize> = OnceLock::new();
-static REGISTERED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+static REGISTERED: Mutex<Option<HashMap<String, FontFile>>> = Mutex::new(None);
+
+#[derive(Clone, PartialEq)]
+struct FontFile {
+    path: String,
+    modified: Option<SystemTime>,
+}
 
 #[link(name = "CoreText", kind = "framework")]
 unsafe extern "C" {
@@ -25,25 +33,53 @@ unsafe extern "C" {
         scope: u32,
         error: *mut *mut AnyObject,
     ) -> bool;
+    fn CTFontManagerUnregisterFontsForURL(
+        url: *const NSURL,
+        scope: u32,
+        error: *mut *mut AnyObject,
+    ) -> bool;
 }
 
-fn register_once(file: &str) {
-    let fresh = REGISTERED
-        .lock()
-        .map(|mut registered| {
-            registered
-                .get_or_insert_with(HashSet::new)
-                .insert(file.to_owned())
-        })
-        .unwrap_or(false);
+type ChangeFont = unsafe extern "C" fn(*const NSURL, u32, *mut *mut AnyObject) -> bool;
 
-    if fresh {
-        let url = NSURL::fileURLWithPath(&NSString::from_str(file));
+fn change_font(change: ChangeFont, file: &FontFile) -> bool {
+    let url = NSURL::fileURLWithPath(&NSString::from_str(&file.path));
 
-        unsafe {
-            CTFontManagerRegisterFontsForURL(&raw const *url, PROCESS_SCOPE, core::ptr::null_mut())
-        };
+    unsafe { change(&raw const *url, PROCESS_SCOPE, core::ptr::null_mut()) }
+}
+
+fn register_once(name: &str, path: &str) {
+    let file = FontFile {
+        path: path.to_owned(),
+        modified: std::fs::metadata(path)
+            .and_then(|metadata| metadata.modified())
+            .ok(),
+    };
+
+    let Ok(mut registered) = REGISTERED.lock() else {
+        return;
+    };
+
+    let registered = registered.get_or_insert_with(HashMap::new);
+
+    if registered.get(name) == Some(&file) {
+        return;
     }
+
+    if let Some(previous) = registered.insert(name.to_owned(), file.clone())
+        && !change_font(CTFontManagerUnregisterFontsForURL, &previous)
+    {
+        log(
+            WARNING,
+            "fonts",
+            &format!(
+                "Failed to unload the previous {name} from {}",
+                previous.path
+            ),
+        );
+    }
+
+    change_font(CTFontManagerRegisterFontsForURL, &file);
 }
 
 fn replacement_name(name: &str) -> Option<String> {
@@ -58,7 +94,7 @@ fn replacement_name(name: &str) -> Option<String> {
     }
 
     if !found.face.file.is_empty() {
-        register_once(&found.face.file);
+        register_once(&found.face.name, &found.face.file);
     }
 
     Some(found.face.name)
