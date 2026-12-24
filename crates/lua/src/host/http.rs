@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use crate::api::{self as lua, NOREF};
 use crate::handle::Lua;
+use crate::host::required_hooks::{self, RequiredHook};
 use crate::host::{self as host, Plugin};
 
 pub const HOLD_REQUEST: &str = "hold";
@@ -145,36 +146,9 @@ pub(crate) fn release_hooks(plugin: *mut Plugin) {
     }
 }
 
-fn pattern_matches(lua: &mut Lua, text: &str, pattern: &str) -> bool {
-    let top = lua.top();
-    lua.get_global("string");
-
-    if !lua.is_table(-1) {
-        lua.set_top(top);
-        return false;
-    }
-
-    lua.get_field(-1, "find");
-    lua.push_str(text);
-    lua.push_str(pattern);
-    let matched = lua.pcall(2, 1) && lua.kind(-1) != lua::Type::Nil;
-    lua.set_top(top);
-
-    matched
-}
-
-fn hook_matches(
-    plugin: *mut Plugin,
-    hook: &crate::host::HttpHook,
-    method: &str,
-    path: &str,
-) -> bool {
-    if !hook.method.is_empty() && hook.method != method {
-        return false;
-    }
-
-    Lua::of_plugin(unsafe { &*plugin })
-        .is_some_and(|mut lua| pattern_matches(&mut lua, path, &hook.pattern))
+fn hook_matches(hook: &crate::host::HttpHook, method: &str, path: &str) -> bool {
+    (hook.method.is_empty() || hook.method == method)
+        && astral_pluto_vm::pattern::is_match(path.as_bytes(), hook.pattern.as_bytes())
 }
 
 fn push_headers(lua: &mut Lua, headers: &[(String, String)]) {
@@ -396,18 +370,29 @@ pub fn register_intercept(lua: &mut Lua) -> crate::host::api::Outcome {
 
     let request = reference_of("request");
     let response = reference_of("response");
+    lua.get_field(1, "required");
+    let required = request != NOREF && lua.is_true(-1);
+    lua.pop(1);
 
     if request == NOREF && response == NOREF {
         return Err("astral.net.intercept: give a request or response function".into());
     }
 
     if let Some(plugin) = lua.plugin_mut() {
+        if required {
+            plugin.required_hooks.push(RequiredHook::Request {
+                method: method.clone(),
+                pattern: pattern.clone(),
+            });
+        }
+
         plugin.http_hooks.push(crate::host::HttpHook {
             id: host::next_request(),
             method,
             pattern,
             request,
             response,
+            required,
         });
     }
 
@@ -1351,12 +1336,16 @@ pub fn wants_http(method: &str, host_name: &str, path: &str) -> bool {
         return true;
     }
 
+    if required_hooks::wants(method, path) {
+        return true;
+    }
+
     host::plugins().into_iter().any(|plugin| unsafe {
         (*plugin).running()
             && (*plugin)
                 .http_hooks
                 .iter()
-                .any(|hook| hook_matches(plugin, hook, method, path))
+                .any(|hook| hook_matches(hook, method, path))
     })
 }
 
@@ -1367,7 +1356,7 @@ fn note_skipped_hooks(answerer: &str, request: &HttpRequest) {
         }
 
         let skipped = unsafe { &(*plugin).http_hooks }.iter().find(|hook| {
-            hook.request != NOREF && hook_matches(plugin, hook, &request.method, &request.path)
+            hook.request != NOREF && hook_matches(hook, &request.method, &request.path)
         });
 
         if let Some(hook) = skipped {
@@ -1416,16 +1405,20 @@ fn request_hook_lives(plugin: *mut Plugin, hook: u64) -> bool {
             .any(|registered| registered.id == hook)
 }
 
-fn matching_request_hook(plugin: *mut Plugin, id: u64, request: &HttpRequest) -> Option<c_int> {
+fn matching_request_hook(
+    plugin: *mut Plugin,
+    id: u64,
+    request: &HttpRequest,
+) -> Option<(c_int, bool)> {
     unsafe { &(*plugin).http_hooks }
         .iter()
         .find(|hook| hook.id == id)
-        .filter(|hook| hook_matches(plugin, hook, &request.method, &request.path))
-        .map(|hook| hook.request)
+        .filter(|hook| hook_matches(hook, &request.method, &request.path))
+        .map(|hook| (hook.request, hook.required))
 }
 
 fn ask_request_hook(plugin: *mut Plugin, hook: u64, request: &mut HttpRequest) -> Asked {
-    let Some(reference) = matching_request_hook(plugin, hook, request) else {
+    let Some((reference, required)) = matching_request_hook(plugin, hook, request) else {
         return Asked::Nothing;
     };
 
@@ -1439,11 +1432,11 @@ fn ask_request_hook(plugin: *mut Plugin, hook: u64, request: &mut HttpRequest) -
     push_request(&mut lua, exchange, request);
 
     if !host::call(plugin, 1, 1, "net.intercept request") {
-        host::callback_failed(plugin);
+        host::hook_failed(plugin, required);
         return Asked::Failed;
     }
 
-    let hold = lua.kind(-1) == lua::Type::String && lua.bytes(-1) == Some(HOLD_REQUEST.as_bytes());
+    let held = lua.kind(-1) == lua::Type::String && lua.bytes(-1) == Some(HOLD_REQUEST.as_bytes());
 
     let returned = if lua.is_table(-1) {
         lua.to_json(-1, 0).filter(Value::is_object)
@@ -1453,8 +1446,9 @@ fn ask_request_hook(plugin: *mut Plugin, hook: u64, request: &mut HttpRequest) -
 
     lua.pop(1);
 
-    let (changes, response) = if hold {
-        wait_for_answer(plugin, exchange)
+    let (changes, response) = if held {
+        let pending = start_hold(exchange, plugin as usize);
+        wait_for_answer(exchange, &pending, None)
     } else {
         (returned, None)
     };
@@ -1478,17 +1472,25 @@ fn ask_request_hook(plugin: *mut Plugin, hook: u64, request: &mut HttpRequest) -
     Asked::Changed
 }
 
-fn wait_for_answer(plugin: *mut Plugin, exchange: u64) -> (Option<Value>, Option<HttpResponse>) {
+fn start_hold(exchange: u64, owner: usize) -> Arc<Hold> {
     let pending = Arc::new(Hold {
-        owner: plugin as usize,
+        owner,
         state: Mutex::new(HoldState::default()),
         ready: Condvar::new(),
     });
     holds().insert(exchange, pending.clone());
 
+    pending
+}
+
+fn wait_for_answer(
+    exchange: u64,
+    pending: &Hold,
+    unanswered: Option<HttpResponse>,
+) -> (Option<Value>, Option<HttpResponse>) {
     host::while_unlocked(|| {
         if !pending.wait() {
-            finish_hold(exchange, None, None);
+            finish_hold(exchange, unanswered, None);
         }
 
         let mut state = pending
@@ -1498,6 +1500,23 @@ fn wait_for_answer(plugin: *mut Plugin, exchange: u64) -> (Option<Value>, Option
 
         (state.changes.take(), state.response.take())
     })
+}
+
+/// Holds a request that a broken plugin had to see until the user decides whether it may go out.
+fn keep_unprotected(request: &HttpRequest, waived: &mut BTreeSet<String>) -> Option<HttpResponse> {
+    while let Some(plugin) = required_hooks::broken(&request.method, &request.path, waived) {
+        waived.insert(plugin.identifier().to_owned());
+        let exchange = host::next_request();
+        let pending = start_hold(exchange, 0);
+        required_hooks::ask(plugin, exchange);
+        let (_, response) = wait_for_answer(exchange, &pending, Some(required_hooks::unsent()));
+
+        if response.is_some() {
+            return response;
+        }
+    }
+
+    None
 }
 
 pub fn intercept_request(request: &mut HttpRequest) -> HttpDecision {
@@ -1520,6 +1539,13 @@ pub fn intercept_request(request: &mut HttpRequest) -> HttpDecision {
         return decision;
     }
 
+    let mut waived = BTreeSet::new();
+    decision.response = keep_unprotected(request, &mut waived);
+
+    if decision.response.is_some() {
+        return decision;
+    }
+
     let mut asked = BTreeSet::new();
 
     while let Some(plugin) = next_request_plugin(&asked) {
@@ -1533,7 +1559,15 @@ pub fn intercept_request(request: &mut HttpRequest) -> HttpDecision {
             match ask_request_hook(plugin, hook, request) {
                 Asked::Nothing => {}
                 Asked::Changed => decision.changed = true,
-                Asked::Failed => break,
+                Asked::Failed => {
+                    decision.response = keep_unprotected(request, &mut waived);
+
+                    if decision.response.is_some() {
+                        return decision;
+                    }
+
+                    break;
+                }
                 Asked::Answered(response) => {
                     decision.response = Some(response);
                     return decision;
@@ -1579,9 +1613,7 @@ pub fn intercept_response(request: &HttpRequest, response: &mut HttpResponse) ->
             let response_reference = hook.response;
             index += 1;
 
-            if response_reference == NOREF
-                || !hook_matches(plugin, hook, &request.method, &request.path)
-            {
+            if response_reference == NOREF || !hook_matches(hook, &request.method, &request.path) {
                 continue;
             }
 

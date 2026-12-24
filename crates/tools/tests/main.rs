@@ -96,6 +96,7 @@ mod support;
 mod symbols;
 mod toolchain;
 mod tools;
+mod typeface;
 mod usbmux;
 mod version_bump;
 mod watch;

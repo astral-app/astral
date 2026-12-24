@@ -29,23 +29,24 @@ impl Transport for rustls::StreamOwned<rustls::ClientConnection, TcpStream> {
 }
 
 #[allow(deprecated)]
-fn tls_config() -> Arc<rustls::ClientConfig> {
-    static CONFIG: OnceLock<Arc<rustls::ClientConfig>> = OnceLock::new();
+fn tls_config() -> Result<Arc<rustls::ClientConfig>, String> {
+    static CONFIG: OnceLock<Result<Arc<rustls::ClientConfig>, String>> = OnceLock::new();
 
     CONFIG
         .get_or_init(|| {
             let roots = rustls::RootCertStore {
                 roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
             };
+
             let config = rustls::ClientConfig::builder_with_provider(Arc::new(
                 rustls::crypto::ring::default_provider(),
             ))
             .with_safe_default_protocol_versions()
-            .expect("ring supports the default TLS versions")
+            .map_err(|error| error.to_string())?
             .with_root_certificates(roots)
             .with_no_client_auth();
 
-            Arc::new(config)
+            Ok(Arc::new(config))
         })
         .clone()
 }
@@ -61,15 +62,17 @@ fn connect(url: &str, target: &Target) -> Result<WebSocket<Box<dyn Transport>>, 
     let _ = tcp.set_nodelay(true);
     let _ = tcp.set_read_timeout(Some(CONNECT_TIMEOUT));
     let _ = tcp.set_write_timeout(Some(CONNECT_TIMEOUT));
+
     let transport: Box<dyn Transport> = if target.secure {
         let name = rustls::pki_types::ServerName::try_from(target.host.clone())
             .map_err(|error| error.to_string())?;
-        let connection =
-            rustls::ClientConnection::new(tls_config(), name).map_err(|error| error.to_string())?;
+        let connection = rustls::ClientConnection::new(tls_config()?, name)
+            .map_err(|error| error.to_string())?;
         Box::new(rustls::StreamOwned::new(connection, tcp))
     } else {
         Box::new(tcp)
     };
+
     let (socket, _) = tungstenite::client(url, transport).map_err(|error| error.to_string())?;
     socket.get_ref().set_timeout(POLL);
 

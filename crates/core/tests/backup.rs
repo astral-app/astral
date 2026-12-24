@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use astral_core::plugins::backup::{KINDS, MAX_BACKUP, TOO_LARGE, export, import};
+use astral_core::plugins::backup::{KINDS, MAX_BACKUP, TOO_LARGE, export, import, resolve};
 use astral_core::plugins::storage::Storage;
 use astral_core::settings::store::Store;
 use serde_json::json;
@@ -35,12 +35,14 @@ fn backups_round_trip_settings_and_plugin_values() {
     let mut target = Store::new(root.join("target.toml"), Duration::ZERO);
     target.load();
     let target_storage = Storage::open(&root.join("target.sqlite").to_string_lossy(), 1 << 20);
-    let installs = import(&mut target, &target_storage, text.as_bytes(), &json!({})).unwrap();
+    let restored = import(&mut target, &target_storage, text.as_bytes(), &json!({})).unwrap();
     assert_eq!(
         target_storage.get("astral.bubbles", "pinned"),
         Some(json!({"ids": ["1", "2"], "count": 2}))
     );
-    assert_eq!(installs, json!([]));
+    assert!(restored.installs.is_empty());
+    assert_eq!(restored.unlisted.len(), 2);
+    assert!(restored.sources.is_empty());
     assert_eq!(
         target.get_string("astral", "theme").as_deref(),
         Some("mana")
@@ -58,8 +60,8 @@ fn backups_round_trip_settings_and_plugin_values() {
     assert!(target.get_boolean("plugins", "astral.bubbles.enabled", false));
     assert!(!target.get_boolean("plugins", "astral.local.enabled", true));
     assert_eq!(
-        import(&mut target, &target_storage, b"format = 2", &json!({})),
-        Err("not an astral backup")
+        import(&mut target, &target_storage, b"format = 2", &json!({})).err(),
+        Some("not an astral backup")
     );
     std::fs::remove_dir_all(root).unwrap();
 }
@@ -103,7 +105,7 @@ fn backups_from_before_packs_still_import() {
     let (root, mut store, storage) = backup_stores("old");
     let old = b"format = 1\n\n[settings]\niconPack = \"lucide\"\n\n[marketplace]\nplugins = []\nthemes = []\n";
 
-    assert_eq!(import(&mut store, &storage, old, &json!({})), Ok(json!([])));
+    assert!(import(&mut store, &storage, old, &json!({})).is_ok());
     assert_eq!(
         store.get_string("astral", "iconPack").as_deref(),
         Some("lucide")
@@ -144,9 +146,72 @@ fn a_backup_that_is_too_large_leaves_out_the_largest_storage_and_imports() {
             &target_storage,
             &vec![b' '; MAX_BACKUP + 1],
             &json!({})
-        ),
-        Err(TOO_LARGE)
+        )
+        .err(),
+        Some(TOO_LARGE)
     );
     std::fs::remove_dir_all(root).unwrap();
     std::fs::remove_dir_all(target_root).unwrap();
+}
+
+const UNSAFE_SETTINGS: [&str; 3] = ["developer-mode", "dev-pairing-code", "crash-reports"];
+const KEY: &str = "sigstore:github:example/addons";
+
+#[test]
+fn a_backup_leaves_out_what_belongs_to_the_device() {
+    let (root, mut store, storage) = backup_stores("device-only");
+
+    for key in UNSAFE_SETTINGS {
+        store.set("astral", key, json!("private"));
+    }
+
+    store.set("astral", "ask-permissions", json!(false));
+    store.set("astral", "theme", json!("mana"));
+    let text = export(&mut store, &storage, "0.0.1", &json!({})).text;
+
+    for key in UNSAFE_SETTINGS {
+        assert!(!text.contains(key), "{key}");
+    }
+
+    assert!(!text.contains("ask-permissions"));
+    assert!(text.contains("theme = \"mana\""));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn importing_never_weakens_the_device_and_hands_back_new_sources() {
+    let (root, mut store, storage) = backup_stores("hostile");
+    let contents = format!(
+        "format = 1\n\n[settings]\ndeveloper-mode = true\nask-permissions = false\ndev-pairing-code = \"known\"\n\n[[settings.repositories]]\nurl = \"https://example.com/catalog.toml\"\nkey = \"{KEY}\"\nname = \"astral\"\n\n[marketplace]\nplugins = [\"example.plugin\"]\n"
+    );
+    let restored = import(&mut store, &storage, contents.as_bytes(), &json!({})).unwrap();
+
+    for key in [
+        "developer-mode",
+        "ask-permissions",
+        "dev-pairing-code",
+        "repositories",
+    ] {
+        assert_eq!(store.get("astral", key), None, "{key}");
+    }
+
+    assert_eq!(restored.sources.len(), 1);
+    assert_eq!(restored.sources[0].key, KEY);
+
+    let catalog = json!({"plugins": [{"id": "example.plugin"}]});
+    let (installs, unknown) = resolve(restored.unlisted, &catalog);
+    assert_eq!(
+        installs,
+        [json!({"kind": "plugin", "package": {"id": "example.plugin"}})]
+    );
+    assert!(unknown.is_empty());
+
+    store.set(
+        "astral",
+        "repositories",
+        json!([{"url": "https://example.com/catalog.toml", "key": KEY, "name": "mine"}]),
+    );
+    let again = import(&mut store, &storage, contents.as_bytes(), &json!({})).unwrap();
+    assert!(again.sources.is_empty());
+    std::fs::remove_dir_all(root).unwrap();
 }

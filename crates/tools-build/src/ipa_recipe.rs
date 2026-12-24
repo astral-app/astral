@@ -4,15 +4,21 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use astral_core::app::ipa_recipe::{
-    Code, DIGEST_SIZE, EXTENSION, Entry, PAGE_SIZE, Recipe, digest,
+    Code, DIGEST_SIZE, EXTENSION, Entry, PAGE_SIZE, Recipe, SIGNATURE_EXTENSION, digest,
+    signed_message,
 };
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use ed25519_dalek::{Signer, SigningKey};
 use zip::{CompressionMethod, ZipArchive};
 
 use crate::ipa_archive::{self as archive, Ipa};
 use crate::macho;
+use crate::signing;
 
-const USAGE: &str = "usage: astral ipa-recipe <astral.ipa>...";
+const USAGE: &str = "usage: astral ipa-recipe <astral.ipa>... | --sign <astral.ipa-recipe>...";
+const SIGN: &str = "--sign";
 const HEADER_64: usize = 32;
 const HASH_SHA256: u8 = 2;
 const SLOT_CODE_DIRECTORY: u32 = 0;
@@ -161,15 +167,49 @@ pub fn write(path: &Path) -> Result<PathBuf, String> {
     Ok(output)
 }
 
-pub fn run(arguments: &[String]) -> Result<(), String> {
-    if arguments.is_empty() {
+pub fn sign(path: &Path, key: &SigningKey) -> Result<PathBuf, String> {
+    let name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.strip_suffix(EXTENSION))
+        .ok_or_else(|| format!("a recipe's name ends in {EXTENSION}"))?;
+    let recipe = std::fs::read(path).map_err(failure)?;
+
+    if Recipe::decode(&recipe).is_none() {
+        return Err("this is not a recipe".into());
+    }
+
+    let signature = key.sign(&signed_message(name, &recipe)).to_bytes();
+    let mut output = path.as_os_str().to_owned();
+    output.push(SIGNATURE_EXTENSION);
+    let output = PathBuf::from(output);
+    std::fs::write(&output, STANDARD.encode(signature)).map_err(failure)?;
+
+    Ok(output)
+}
+
+fn run_each(
+    paths: &[String],
+    make: impl Fn(&Path) -> Result<PathBuf, String>,
+) -> Result<(), String> {
+    if paths.is_empty() {
         return Err(USAGE.into());
     }
 
-    for path in arguments {
-        let output = write(Path::new(path)).map_err(|error| format!("{path}: {error}"))?;
+    for path in paths {
+        let output = make(Path::new(path)).map_err(|error| format!("{path}: {error}"))?;
         println!("created {}", output.display());
     }
 
     Ok(())
+}
+
+pub fn run(arguments: &[String]) -> Result<(), String> {
+    match arguments {
+        [option, recipes @ ..] if option == SIGN => {
+            let key = signing::private_key(&signing::default_signing_key())?;
+            run_each(recipes, |path| sign(path, &key))
+        }
+        ipas => run_each(ipas, write),
+    }
 }

@@ -632,3 +632,27 @@ fn class_matches(byte: u8, class: u8) -> bool {
 pub fn has_specials(pattern: &[u8]) -> bool {
     pattern.iter().any(|byte| b"^$*+?.([%-".contains(byte))
 }
+
+/// Whether a Lua pattern occurs in `source`; a malformed pattern matches nothing.
+pub fn is_match(source: &[u8], pattern: &[u8]) -> bool {
+    let body = pattern.strip_prefix(b"^");
+    let mut matcher = Matcher::new(source, body.unwrap_or(pattern));
+
+    if body.is_some() {
+        return matches!(matcher.do_match(0, 0), Ok(Some(_)));
+    }
+
+    let mut from = 0;
+
+    while let Some(at) = matcher.candidate(from) {
+        matcher.reset();
+
+        match matcher.do_match(at, 0) {
+            Ok(Some(_)) => return true,
+            Ok(None) => from = at + 1,
+            Err(_) => return false,
+        }
+    }
+
+    false
+}

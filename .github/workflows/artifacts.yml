@@ -64,7 +64,7 @@ jobs:
       actions: read
     with:
       job-name: Build the iOS tweak and sideload IPA
-      wait-seconds: 780
+      force-hosted: true
     secrets:
       RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
 
@@ -75,7 +75,7 @@ jobs:
       actions: read
     with:
       job-name: Build the Android module and patched APKs
-      wait-seconds: 0
+      force-hosted: true
     secrets:
       RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
 
@@ -117,14 +117,16 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - uses: ./.github/actions/deps
+        id: deps
+
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         with:
           version: "2.5.1"
           backend: ${{ runner.environment == 'self-hosted' && 'local' || 'github' }}
-          cache-key: mbx-release-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
+          cache-key: mbx-release-${{ github.job }}-${{ steps.deps.outputs.digest }}
           restore-keys: |
-            mbx-release-${{ github.job }}-
-            mbx-release-
+            mbx-release-${{ github.job }}-${{ steps.deps.outputs.toolchain }}-
           github-cache-mode: objects
           isolate-objects-cache: ${{ runner.environment != 'self-hosted' }}
 
@@ -257,14 +259,16 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - uses: ./.github/actions/deps
+        id: deps
+
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         with:
           version: "2.5.1"
           backend: ${{ runner.environment == 'self-hosted' && 'local' || 'github' }}
-          cache-key: mbx-release-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
+          cache-key: mbx-release-${{ github.job }}-${{ steps.deps.outputs.digest }}
           restore-keys: |
-            mbx-release-${{ github.job }}-
-            mbx-release-
+            mbx-release-${{ github.job }}-${{ steps.deps.outputs.toolchain }}-
           github-cache-mode: objects
           isolate-objects-cache: ${{ runner.environment != 'self-hosted' }}
 
@@ -336,6 +340,13 @@ jobs:
           directory: assets
           release: ${{ inputs.release }}
           token: ${{ github.token }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: astral-android-symbols
+          path: target/aarch64-linux-android/release/libastral.so
+          if-no-files-found: error
+          retention-days: 90
 
   checksums:
     name: Record checksums and provenance

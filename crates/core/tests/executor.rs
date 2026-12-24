@@ -57,7 +57,7 @@ fn delayed_jobs_run_in_due_order_after_their_delay() {
     let order = Arc::new(Mutex::new(Vec::new()));
     let (done, finished) = channel();
 
-    for (label, milliseconds) in [("late", 120), ("early", 40), ("middle", 80)] {
+    for (label, milliseconds) in [("late", 1200), ("early", 40), ("middle", 600)] {
         let (order, done) = (order.clone(), done.clone());
         after(Duration::from_millis(milliseconds), move || {
             order.lock().unwrap().push((label, started.elapsed()));

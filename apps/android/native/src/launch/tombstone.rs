@@ -29,6 +29,8 @@ const FRAME_REL_PC: u32 = 1;
 const FRAME_FUNCTION: u32 = 4;
 const FRAME_OFFSET: u32 = 5;
 const FRAME_FILE: u32 = 6;
+const FRAME_BUILD_ID: u32 = 8;
+const ASTRAL_LIBRARY: &str = "libastral.so";
 const MAPPING_BEGIN: u32 = 1;
 const MAPPING_END: u32 = 2;
 const MAPPING_OFFSET: u32 = 3;
@@ -178,6 +180,17 @@ fn threads(tombstone: &[(u32, Value)]) -> BTreeMap<u64, Thread> {
         .collect()
 }
 
+fn astral_build(tombstone: &[(u32, Value)]) -> Option<String> {
+    messages(tombstone, TOMBSTONE_THREADS)
+        .into_iter()
+        .flat_map(|entry| messages(&fields(entry), MAP_VALUE))
+        .flat_map(|thread| messages(&fields(thread), THREAD_FRAMES))
+        .map(fields)
+        .filter(|frame| text(frame, FRAME_FILE).ends_with(ASTRAL_LIBRARY))
+        .map(|frame| text(&frame, FRAME_BUILD_ID))
+        .find(|build| !build.is_empty())
+}
+
 fn mapping_at(tombstone: &[(u32, Value)], address: u64) -> Option<String> {
     messages(tombstone, TOMBSTONE_MAPPINGS)
         .into_iter()
@@ -247,6 +260,10 @@ pub fn describe(bytes: &[u8]) -> Option<String> {
         let _ = writeln!(report, "fault mapping: {mapping}");
     }
 
+    if let Some(build) = astral_build(&tombstone) {
+        let _ = writeln!(report, "astral build id: {build}");
+    }
+
     let threads = threads(&tombstone);
 
     if let Some(thread) = threads.get(&u64::from(u32::try_from(tid).unwrap_or(0))) {
@@ -297,7 +314,12 @@ mod tests {
     }
 
     fn thread(id: u64, name: &str, file: &str) -> Vec<u8> {
-        let frame = [number(1, 0x1234), message(6, file.as_bytes())].concat();
+        let frame = [
+            number(1, 0x1234),
+            message(6, file.as_bytes()),
+            message(8, format!("build-of-{file}").as_bytes()),
+        ]
+        .concat();
         let body = [
             number(1, id),
             message(2, name.as_bytes()),
@@ -339,9 +361,10 @@ mod tests {
             lines[1],
             "fault mapping: 6000-8000 r-- offset 0 /data/app/libastral.so"
         );
-        assert_eq!(lines[2], "thread 42 \"astral-wire\"");
-        assert_eq!(lines[3], "  pc 00001234  libastral.so");
-        assert_eq!(lines[4], "thread 7 \"idle\"");
+        assert_eq!(lines[2], "astral build id: build-of-libastral.so");
+        assert_eq!(lines[3], "thread 42 \"astral-wire\"");
+        assert_eq!(lines[4], "  pc 00001234  libastral.so");
+        assert_eq!(lines[5], "thread 7 \"idle\"");
     }
 
     #[test]

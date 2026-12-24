@@ -291,7 +291,7 @@ pub fn public_key() -> Result<VerifyingKey, String> {
         .map_err(|_| "keys/plugin-signing.pub is not a base64 Ed25519 public key".into())
 }
 
-fn private_key(path: &str) -> Result<SigningKey, String> {
+pub fn private_key(path: &str) -> Result<SigningKey, String> {
     let text =
         std::fs::read_to_string(path).map_err(|error| format!("signing key not found: {error}"))?;
 
@@ -443,9 +443,11 @@ fn check_requires(folder: &Path) -> Result<(), String> {
     let modules = plugin_modules(folder)?;
     let shipped = modules.iter().cloned().collect();
     let missing = crate::plugin_requires::missing_modules(folder, &modules, &shipped);
+
     if missing.is_empty() {
         return Ok(());
     }
+
     Err(format!("{}: {}", name_of(folder), missing.join("; ")))
 }
 
@@ -457,8 +459,10 @@ pub fn verify_bytecode(folder: &Path) -> Result<(), String> {
         let chunk = module_chunk(&manifest.id, &manifest.main, &module);
         let optimized = module_variants(folder, &chunk, &module, compile_lua)?;
         let plain = module_variants(folder, &chunk, &module, compile_lua_plain)?;
+
         for ((path, rebuilt), (_, rebuilt_plain)) in optimized.into_iter().zip(plain) {
             let committed = std::fs::read(folder.join(&path)).unwrap_or_default();
+
             if committed != rebuilt && committed != rebuilt_plain {
                 return Err(format!(
                     "{}/{path}: bytecode differs from its source; run cargo astral sign",
@@ -579,7 +583,7 @@ pub fn verify_catalog(key: &VerifyingKey) -> Result<(), String> {
     crate::transparency::verify_current()
 }
 
-fn default_signing_key() -> String {
+pub fn default_signing_key() -> String {
     let configured = environment("ASTRAL_SIGNING_KEY_FILE");
 
     if !configured.is_empty() {

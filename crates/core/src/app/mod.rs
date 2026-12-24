@@ -1,4 +1,5 @@
 pub mod background;
+mod backup_restore;
 pub mod bridge_discovery;
 pub mod changelog;
 pub mod classic_client;
@@ -1014,6 +1015,8 @@ pub fn complete_confirm(request: u64, accepted: bool) {
         recovery::answered(accepted);
     } else if request == classic_client::PROMPT {
         classic_client::answered(accepted);
+    } else if request == backup_restore::PROMPT {
+        backup_restore::answered(accepted);
     } else if request == links::PROMPT {
         links::answered(accepted);
     } else if request == cloud::account::PROMPT {
