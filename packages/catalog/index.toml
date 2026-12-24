@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.59.0"
 published = "0.59.0"
-sequence = 89
+sequence = 90
 
 [compatibility]
 passive = []
@@ -3090,7 +3090,7 @@ id = "224617799434108928"
 [[bundles]]
 id = "fair-dinkum"
 name = "Fair Dinkum"
-version = "0.0.1"
+version = "0.0.3"
 description = "The whole flamin' lot, mate: green and gold, a kookaburra on the blower, snags for arrows, drop bears in ya emoji and a larrikin font. Too easy."
 base = "bundles/fair-dinkum/"
 
