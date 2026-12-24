@@ -12,6 +12,6 @@ export type Listed = { id: number; at: number | null; cause: Cause; told: Array<
 
 export type Look = { frame: PastFrame; changes: Array<NodeChange>; count: number };
 
-export type NodeChange = { kind: Difference; node: number; label: string; props?: Record<string, [JsonValue, JsonValue]> | null };
+export type NodeChange = { kind: Difference; node: number; label: string; props?: Record<string, [JsonValue, JsonValue]> };
 
 export type PastFrame = { tree: JsonValue; page: number; depth: number; route: string; motion: PhoneRoutes.Motion | null; taps: Array<number>; holds: Array<number> };
