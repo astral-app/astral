@@ -17,7 +17,8 @@ const QUESTIONS: AnyQuestion[] = [
 		key: 'ios',
 		label: 'Which iOS version?',
 		options: [
-			{ value: 'supported', label: 'iOS 18 or newer' },
+			{ value: 'newest', label: 'iOS 27+' },
+			{ value: 'supported', label: 'iOS 18–26' },
 			{ value: 'older', label: 'Older' },
 		],
 	},
@@ -40,7 +41,7 @@ const QUESTIONS: AnyQuestion[] = [
 	},
 ];
 
-const MOST_COMMON: Answers = { ios: 'supported', computer: 'desktop', certificate: 'no' };
+const MOST_COMMON: Answers = { ios: 'newest', computer: 'desktop', certificate: 'no' };
 
 /**
  * Asks about the iPhone, a computer and a certificate, then shows the one way to install that fits.

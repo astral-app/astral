@@ -40,17 +40,10 @@ function cellsFor(main: Session, locales: string[]): MatrixCell[] {
 			session.platform = platform;
 			session.locale = entry.locale;
 			session.denied = main.denied;
+			session.fromLink = main.fromLink;
 			void session
 				.load()
-				.then(() =>
-					session.open(
-						main.source,
-						{},
-						main.authors,
-						`matrix-${platform}-${entry.locale}`,
-						main.files,
-					),
-				);
+				.then(() => session.open(main.source, {}, main.authors, '', main.files));
 
 			return { platform, locale: entry.locale, label: `${label} · ${entry.label}`, session };
 		}),
