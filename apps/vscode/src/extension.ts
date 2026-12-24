@@ -17,6 +17,7 @@ import {
 	languageServerCommand,
 	usesBundledServer,
 } from './command-line';
+import { MAIN_FILE, PLUGIN_FILES, pluginIn, possibleFolders, type Plugin } from './plugin-folder';
 import { SOURCE_MESSAGE, simulatorHtml, studioLink } from './simulator-page';
 
 const PUSH_DELAY_MS = 300;
@@ -137,61 +138,120 @@ function studioUrl() {
 	return settings().get<string>('studioUrl', '') || 'https://astral.llc';
 }
 
-function titleOf(document: vscode.TextDocument) {
-	return vscode.Uri.joinPath(document.uri, '..').path.split('/').pop() ?? 'Plugin';
+async function exists(uri: vscode.Uri) {
+	return vscode.workspace.fs.stat(uri).then(
+		() => true,
+		() => false,
+	);
 }
 
-function isMainLua(document: vscode.TextDocument) {
-	return document.uri.path.endsWith('/main.lua');
+async function pluginFolder(file: vscode.Uri): Promise<vscode.Uri | undefined> {
+	for (const path of possibleFolders(file.path)) {
+		const folder = file.with({ path });
+
+		if (await exists(vscode.Uri.joinPath(folder, MAIN_FILE))) {
+			return folder;
+		}
+	}
+
+	return undefined;
+}
+
+async function textOf(uri: vscode.Uri) {
+	const open = vscode.workspace.textDocuments.find(
+		(document) => document.uri.toString() === uri.toString(),
+	);
+
+	return open?.getText() ?? new TextDecoder().decode(await vscode.workspace.fs.readFile(uri));
+}
+
+async function readPlugin(folder: vscode.Uri): Promise<Plugin> {
+	const uris = await vscode.workspace.findFiles(
+		new vscode.RelativePattern(folder, PLUGIN_FILES),
+	);
+	const files = await Promise.all(
+		uris.map(
+			async (uri) =>
+				[uri.path.slice(folder.path.length + 1), await textOf(uri)] as const,
+		),
+	);
+
+	return pluginIn(folder.path, new Map(files));
+}
+
+async function openPlugin(): Promise<Plugin | undefined> {
+	const document = vscode.window.activeTextEditor?.document;
+	const folder = document && (await pluginFolder(document.uri));
+
+	if (!folder) {
+		vscode.window.showWarningMessage('Open a file of a plugin first.');
+
+		return undefined;
+	}
+
+	return readPlugin(folder);
 }
 
 async function openInStudio() {
-	const document = vscode.window.activeTextEditor?.document;
+	const plugin = await openPlugin();
 
-	if (!document) {
-		vscode.window.showWarningMessage("Open a plugin's main.lua first.");
+	if (plugin) {
+		const link = await studioLink('/studio', plugin, studioUrl());
 
+		await vscode.env.openExternal(vscode.Uri.parse(link));
+	}
+}
+
+function sendToSimulator({ title, source, modules }: Plugin) {
+	void simulator?.webview.postMessage({ kind: SOURCE_MESSAGE, title, source, modules });
+}
+
+async function refreshSimulator(changed: vscode.Uri) {
+	const folder = await pluginFolder(changed);
+
+	if (folder) {
+		sendToSimulator(await readPlugin(folder));
+	}
+}
+
+function refreshSimulatorSoon(changed: vscode.Uri) {
+	if (!simulator || !/\.(?:lua|toml)$/.test(changed.path)) {
 		return;
 	}
 
-	const link = await studioLink('/studio', titleOf(document), document.getText(), studioUrl());
-
-	await vscode.env.openExternal(vscode.Uri.parse(link));
-}
-
-function sendToSimulator(document: vscode.TextDocument) {
 	clearTimeout(simulatorTimer);
 	simulatorTimer = setTimeout(() => {
-		void simulator?.webview.postMessage({
-			kind: SOURCE_MESSAGE,
-			source: document.getText(),
-			title: titleOf(document),
-		});
+		refreshSimulator(changed).catch((error: Error) =>
+			output.appendLine(`Failed to refresh the simulator after ${changed.path}: ${error.message}`),
+		);
 	}, SIMULATOR_DELAY_MS);
 }
 
+function watchPluginFiles(): vscode.FileSystemWatcher {
+	const watcher = vscode.workspace.createFileSystemWatcher(PLUGIN_FILES);
+
+	watcher.onDidCreate(refreshSimulatorSoon);
+	watcher.onDidChange(refreshSimulatorSoon);
+	watcher.onDidDelete(refreshSimulatorSoon);
+
+	return watcher;
+}
+
 async function showSimulator() {
-	const document = vscode.window.activeTextEditor?.document;
+	const plugin = await openPlugin();
 
-	if (!document || !isMainLua(document)) {
-		vscode.window.showWarningMessage("Open a plugin's main.lua first.");
-
+	if (!plugin) {
 		return;
 	}
 
 	if (simulator) {
 		simulator.reveal(vscode.ViewColumn.Beside, true);
-		sendToSimulator(document);
+		sendToSimulator(plugin);
 
 		return;
 	}
 
-	const link = await studioLink(
-		'/studio/phone',
-		titleOf(document),
-		document.getText(),
-		studioUrl(),
-	);
+	const link = await studioLink('/studio/phone', plugin, studioUrl());
 
 	simulator = vscode.window.createWebviewPanel(
 		'astral.simulator',
@@ -381,11 +441,10 @@ export function activate(context: vscode.ExtensionContext) {
 		vscode.commands.registerCommand('astral.lint', fileCommand('lint', 'lint clean')),
 		vscode.commands.registerCommand('astral.openInStudio', openInStudio),
 		vscode.commands.registerCommand('astral.showSimulator', showSimulator),
-		vscode.workspace.onDidChangeTextDocument(({ document }) => {
-			if (simulator && isMainLua(document)) {
-				sendToSimulator(document);
-			}
-		}),
+		watchPluginFiles(),
+		vscode.workspace.onDidChangeTextDocument(({ document }) =>
+			refreshSimulatorSoon(document.uri),
+		),
 		vscode.commands.registerCommand('astral.restartLanguageServer', () =>
 			restartLanguageServer(context),
 		),
