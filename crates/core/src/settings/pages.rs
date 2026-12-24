@@ -3641,6 +3641,7 @@ pub fn model(route: &str) -> Page {
         "marketplace" => marketplace_page(),
         "updates" => declared_page("updates", context),
         super::sync_page::ROUTE => super::sync_page::model(),
+        super::sync_devices_page::ROUTE => super::sync_devices_page::model(),
         super::reported_reviews_page::ROUTE => super::reported_reviews_page::model(),
         super::theme_editor_page::ROUTE => super::theme_editor_page::model(),
         "crashes" => crashes_page(),
@@ -3709,6 +3710,10 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
 
     if route == super::sync_page::ROUTE {
         return super::sync_page::action(key);
+    }
+
+    if route == super::sync_devices_page::ROUTE {
+        return super::sync_devices_page::action(key);
     }
 
     if route == super::theme_editor_page::ROUTE {

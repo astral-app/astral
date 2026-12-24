@@ -563,6 +563,16 @@ pub fn discord_build() -> String {
     text(&environment_facts(), "discordBuild")
 }
 
+pub fn device_name() -> String {
+    let facts = environment_facts();
+
+    ["deviceName", "device_name"]
+        .iter()
+        .map(|key| text(&facts, key))
+        .find(|name| !name.is_empty())
+        .unwrap_or_default()
+}
+
 fn note_runtime_engine(environment: &mut Value) {
     if environment["engine"] != "react-native" {
         return;

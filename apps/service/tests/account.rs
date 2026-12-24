@@ -1,4 +1,7 @@
-use astral_service::account::{DiscordProfile, account_of, avatar_url, return_allowed};
+use astral_service::account::{
+    DiscordProfile, StoredSession, account_of, avatar_url, device_name, is_session_id,
+    return_allowed, session_entry,
+};
 
 fn profile(
     avatar: Option<&str>,
@@ -43,4 +46,33 @@ fn web_sign_in_only_returns_to_astral_pages() {
     ));
     assert!(!return_allowed("https://evil.example/steal"));
     assert!(!return_allowed("javascript:alert(1)"));
+}
+
+#[test]
+fn a_listed_session_names_its_device_and_hides_the_token_hash() {
+    let hash = "0123456789abcdef".repeat(4);
+
+    let stored = StoredSession {
+        token_hash: hash.clone(),
+        device: Some("iPhone SE".into()),
+        created_at: 1.0,
+        used_at: 2.0,
+    };
+
+    let entry = session_entry(&stored, &hash);
+    assert_eq!(entry.id, "0123456789abcdef");
+    assert!(entry.current && is_session_id(&entry.id));
+    assert!(!session_entry(&stored, "other").current);
+    assert!(!is_session_id("0123456789abcde%"));
+}
+
+#[test]
+fn device_names_are_short_and_plain() {
+    assert_eq!(device_name(Some(" Pixel\n9 ")).as_deref(), Some("Pixel9"));
+    assert_eq!(
+        device_name(Some(&"x".repeat(500))).map(|name| name.len()),
+        Some(64)
+    );
+    assert_eq!(device_name(Some("  ")), None);
+    assert_eq!(device_name(None), None);
 }
