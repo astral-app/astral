@@ -143,6 +143,12 @@ fn catalog_loaded() -> bool {
     })
 }
 
+/// Why the last catalog could not be downloaded, empty when it was.
+#[optimize(size)]
+pub fn error() -> String {
+    with_catalog(|catalog| catalog.error.clone())
+}
+
 #[optimize(size)]
 fn catalog_failed() -> bool {
     with_catalog(|catalog| !catalog.loading && catalog.state == "failed")
@@ -1329,6 +1335,25 @@ fn wait_while_loading(limit: Duration) {
     }
 }
 
+/// Waits for the first catalog, and reads the one saved on this device when no newer one arrives in time.
+#[optimize(size)]
+pub fn wait_for_any_catalog(limit: Duration) {
+    if wait_for_catalog(limit) {
+        return;
+    }
+
+    let saved =
+        config().and_then(|config| config.cached_catalog().or_else(|| config.bundled_catalog()));
+
+    if let Some(saved) = saved {
+        with_catalog(|catalog| {
+            if catalog.entries.as_object().is_none_or(Map::is_empty) {
+                catalog.entries = saved;
+            }
+        });
+    }
+}
+
 /// Loads the catalog again and returns once it is in place, with the repositories trusted by now.
 #[optimize(size)]
 pub fn refresh_catalog_and_wait(limit: Duration) {
@@ -1649,7 +1674,7 @@ pub fn astral_marketplace_state() -> AstralRustString {
 
 #[optimize(size)]
 pub fn astral_marketplace_error() -> AstralRustString {
-    AstralRustString::new(with_catalog(|catalog| catalog.error.clone()).into_bytes())
+    AstralRustString::new(error().into_bytes())
 }
 
 #[optimize(size)]

@@ -24,6 +24,7 @@ const PLUGIN_CHOICE_ROUTE: &str = "plugin-choice:";
 const CATALOG_REFRESH_SECONDS: i64 = 6 * 60 * 60;
 
 pub mod addon_install;
+mod catalog_checks;
 pub mod commands;
 pub mod console;
 pub mod crash_fixes;
@@ -39,6 +40,7 @@ mod sideload;
 pub mod startup_timings;
 mod updates;
 
+pub use catalog_checks::{catalog_refresh_due, catalog_retry_delay, refresh_catalog_if_due};
 pub use setup_share::{link as setup_link, parse as parse_setup, share_theme};
 pub use sideload::{Installed, Variant, release_ipa, sideloader_links};
 
@@ -2736,6 +2738,17 @@ fn pending_updates() -> Vec<(Value, &'static str)> {
     pending
 }
 
+/// Whether an update is the version astral took back after launch crashes, so only the user installs it again.
+#[optimize(size)]
+fn was_undone(package: &Value, kind: &str) -> bool {
+    kind == "plugin"
+        && crate::plugins::marketplace::plugins_root()
+            .and_then(|root| {
+                crate::plugins::rollback::undone_version(&root, &string(package, "id"))
+            })
+            .is_some_and(|undone| undone == string(package, "version"))
+}
+
 #[optimize(size)]
 fn auto_updates() -> bool {
     with_settings(true, |settings| {
@@ -2881,7 +2894,7 @@ fn install_pending_updates(changed: &Changed) {
     }
 
     for (package, kind) in pending_updates() {
-        if added_permissions(&package, kind).is_empty() {
+        if added_permissions(&package, kind).is_empty() && !was_undone(&package, kind) {
             host_with("installPackage", &json!([package, kind]), changed.clone());
         }
     }
@@ -2926,6 +2939,7 @@ fn repair_damaged_plugins(changed: &Changed) {
         };
 
         if takes_over(&package, "plugin")
+            || was_undone(&package, "plugin")
             || !permissions_within(&package, plugin)
             || !first_repair(&identifier)
         {
@@ -3423,29 +3437,6 @@ fn leading_integer(text: &str) -> i64 {
         .take_while(char::is_ascii_digit)
         .collect();
     digits.parse::<i64>().map_or(0, |value| value * sign)
-}
-
-#[optimize(size)]
-pub fn catalog_refresh_due(now: i64, last: i64) -> bool {
-    last <= 0 || now < last || now - last >= CATALOG_REFRESH_SECONDS
-}
-
-#[optimize(size)]
-pub fn refresh_catalog_if_due(now: i64, force: bool, changed: Changed) -> bool {
-    rebuild::remove_leftovers();
-
-    if !capable("refreshCatalog") || (!force && !catalog_refresh_due(now, last_catalog_refresh())) {
-        return false;
-    }
-
-    store_setting("catalog-refreshed-at", json!(now));
-    host_with(
-        "refreshCatalog",
-        &json!([]),
-        Arc::new(move || catalog_refreshed(&changed)),
-    );
-
-    true
 }
 
 #[optimize(size)]
