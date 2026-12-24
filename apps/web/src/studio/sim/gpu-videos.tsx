@@ -4,6 +4,7 @@ import type { DrawTarget, Drawing, PhoenixFrame, PhoenixNode } from '~/studio/en
 
 import type { Layer } from './gpu-painter';
 import { nodeAt, pictureSource } from './phoenix-style';
+import { reachable } from './phone-media';
 
 type GpuVideosProps = {
 	tree: PhoenixNode;
@@ -48,7 +49,7 @@ function GpuVideo(props: GpuVideoProps) {
 			ref={(mounted) => {
 				element = mounted;
 			}}
-			src={pictureSource(props.node)}
+			src={reachable(pictureSource(props.node))}
 			style={place()}
 			preload='none'
 			loop={props.node.props.loop !== false}

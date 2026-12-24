@@ -10,6 +10,7 @@ import { canMove, openMovingPicture, readableFrom, type MovingPicture } from './
 import { packFamily } from './label-runs';
 import { regionsOver, watchGlass } from './liquid-glass';
 import { pictureSource } from './phoenix-style';
+import { mayLoad, onMediaBack } from './phone-media';
 
 const ICON_SIZE = 96;
 const LAYER_NUMBERS = 6;
@@ -45,6 +46,8 @@ const reloads = new Set<() => void>();
 const repaints = new Set<() => void>();
 let shared: Promise<Gpu | undefined> | undefined;
 
+onMediaBack(() => reloads.forEach((reload) => reload()));
+
 function sourceOf(uri: string): string {
 	return pictureSource({ kind: 'image', props: { uri }, children: [] });
 }
@@ -63,6 +66,10 @@ async function decode(source: string): Promise<ImageBitmap> {
 
 function bitmapOf(source: string): Promise<ImageBitmap | null> {
 	let pending = bitmaps.get(source);
+
+	if (!pending && !mayLoad(source)) {
+		return Promise.resolve(null);
+	}
 
 	if (!pending) {
 		pending = decode(source).catch(() => null);
@@ -139,7 +146,7 @@ async function loadPicture(gpu: Gpu, source: string) {
 
 	gpu.picture(source, bitmap);
 
-	if (canMove(source)) {
+	if (canMove(source) && mayLoad(source)) {
 		void animate(gpu, source);
 	}
 }

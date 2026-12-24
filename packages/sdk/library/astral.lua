@@ -2377,9 +2377,9 @@ function astral.messages.search(query, options) end
 ---@field channel_id astral.Snowflake
 ---@field nonce? string the id of the row Discord shows while the message sends
 ---@field content string the text before any change
----@field operation "create"|"edit"|"thread" what is sent: a new message, an edit, or the first message of a forum post (API 0.21.0)
----@field message_id? astral.Snowflake the message an edit changes (API 0.21.0)
----@field preview boolean true while `astral.messages.preview` asks and nothing is sent, so skip anything but the change itself (API 0.21.0)
+---@field operation "create"|"edit"|"thread" what is sent: a new message, an edit, or the first message of a forum post (API 0.22.0)
+---@field message_id? astral.Snowflake the message an edit changes (API 0.22.0)
+---@field preview boolean true while `astral.messages.preview` asks and nothing is sent, so skip anything but the change itself (API 0.22.0)
 ---Sends a held message, optionally changed.
 ---@field release fun(self: astral.OutgoingMessage, message?: table)
 ---Keeps a held message unsent and removes its row.
@@ -2388,12 +2388,12 @@ function astral.messages.search(query, options) end
 ---@field channel_id astral.Snowflake
 ---@field edited boolean true for an update, which may hold only the changed fields
 ---@field history boolean true when Discord loads messages rather than receives them
----@field place "chat"|"pins"|"search" where Discord shows the message; hiding a search result leaves its page and count as they are (API 0.21.0)
+---@field place "chat"|"pins"|"search" where Discord shows the message; hiding a search result leaves its page and count as they are (API 0.22.0)
 ---@class astral.MessageHooks
 ---@field send? fun(message: table, context: astral.OutgoingMessage): table|string|false|nil nil sends it as it is, the message sends it changed, false keeps it unsent, astral.net.HOLD waits for `context:release()` or `context:cancel()`
 ---@field receive? fun(message: table, context: astral.ReceivedMessage): table|false|nil nil shows it as it is, the message shows it changed, false hides it
 ---@field required? boolean keeps a message unsent when `send` fails, until the user sends it anyway or turns the plugin off
----Sees every message as a table: `send` before it goes out, with its text, `attachments`, `message_reference` and `sticker_ids`, and `receive` as it arrives, changes or loads from history. Plugins run in the order they are listed, each with the changes of the ones before. Fields you do not touch stay as they were. Plugins with `min_api_version` 0.21.0 or later also get edits and the first message of forum posts and threads in `send`; `false` leaves an edited message as it was. From API 0.21.0 on, `receive` sees pinned messages and search results too. `send` needs `net.discord`, and `messages.local` to remove an unsent row; `receive` needs `net.discord` and `events.gateway`. API 0.18.0.
+---Sees every message as a table: `send` before it goes out, with its text, `attachments`, `message_reference` and `sticker_ids`, and `receive` as it arrives, changes or loads from history. Plugins run in the order they are listed, each with the changes of the ones before. Fields you do not touch stay as they were. Plugins with `min_api_version` 0.22.0 or later also get edits and the first message of forum posts and threads in `send`; `false` leaves an edited message as it was. From API 0.22.0 on, `receive` sees pinned messages and search results too. `send` needs `net.discord`, and `messages.local` to remove an unsent row; `receive` needs `net.discord` and `events.gateway`. API 0.18.0.
 ---@param hooks astral.MessageHooks
 function astral.messages.hook(hooks) end
 ---@class astral.MessageLayer
@@ -2401,18 +2401,18 @@ function astral.messages.hook(hooks) end
 ---@field redraw fun(self: astral.MessageLayer, messages?: astral.Snowflake|astral.Snowflake[])
 ---Takes the layer off every message.
 ---@field remove fun(self: astral.MessageLayer)
----Shows messages differently without losing what they were: astral keeps each message as Discord has it and lays your version on top. `draw(message, context)` gets a copy to change, and returns it or nil to leave it alone; `context.channel_id` is its channel. It runs for new, changed and loaded messages and for every `redraw`, always from the original, so an edit in Discord changes what is beneath and your layer is drawn over it again. Layers come after every `astral.messages.hook`, in the order plugins are listed, each over the ones before. Turning the plugin off takes its layer away. From API 0.21.0 on it also runs for pinned messages and search results, and a new layer starts with the messages in the open chat. astral keeps the messages that layers changed, up to about 6 MB of them, before any others. Needs `net.discord`, `events.gateway` and `messages.local`. API 0.20.0.
+---Shows messages differently without losing what they were: astral keeps each message as Discord has it and lays your version on top. `draw(message, context)` gets a copy to change, and returns it or nil to leave it alone; `context.channel_id` is its channel. It runs for new, changed and loaded messages and for every `redraw`, always from the original, so an edit in Discord changes what is beneath and your layer is drawn over it again. Layers come after every `astral.messages.hook`, in the order plugins are listed, each over the ones before. Turning the plugin off takes its layer away. From API 0.22.0 on it also runs for pinned messages and search results, and a new layer starts with the messages in the open chat. astral keeps the messages that layers changed, up to about 6 MB of them, before any others. Needs `net.discord`, `events.gateway` and `messages.local`. API 0.20.0.
 ---@param draw fun(message: table, context: { channel_id: astral.Snowflake }): table?
 ---@return astral.MessageLayer
 function astral.messages.layer(draw) end
----The text other plugins would turn `content` into before it is sent in a channel, the open one by default, or nil when one of them would keep it unsent. Runs every `astral.messages.transform` with the operation `preview`, then every send function of plugins with `min_api_version` 0.21.0 or later with `context.preview`. A function that is asked for a preview cannot ask for one itself. API 0.21.0.
+---The text other plugins would turn `content` into before it is sent in a channel, the open one by default, or nil when one of them would keep it unsent. Runs every `astral.messages.transform` with the operation `preview`, then every send function of plugins with `min_api_version` 0.22.0 or later with `context.preview`. A function that is asked for a preview cannot ask for one itself. API 0.22.0.
 ---@param content string
 ---@param channel_id? astral.Snowflake
 ---@return string?
 function astral.messages.preview(content, channel_id) end
 ---@class astral.TransformOptions
 ---@field required? boolean keeps a message unsent when the callback fails, until the user sends it anyway or turns the plugin off (API 0.18.0)
----Changes the text of messages before they are sent or edited: `callback(content, { channel_id, operation })` returns the new text or nil. `operation` is `create`, `edit`, `thread` for the first message of a forum post, `send` for the send button on Android, or `preview` when nothing is sent (`thread` and `preview` from API 0.21.0). Needs `discord.messages.send`.
+---Changes the text of messages before they are sent or edited: `callback(content, { channel_id, operation })` returns the new text or nil. `operation` is `create`, `edit`, `thread` for the first message of a forum post, `send` for the send button on Android, or `preview` when nothing is sent (`thread` and `preview` from API 0.22.0). Needs `discord.messages.send`.
 ---@param options? astral.TransformOptions
 function astral.messages.transform(callback, options) end
 ---@param channel astral.Snowflake

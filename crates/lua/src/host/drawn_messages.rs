@@ -25,9 +25,10 @@ fn drawn() -> MutexGuard<'static, Option<Drawn>> {
 
 fn records_in(bytes: &[u8]) -> Vec<u64> {
     bytes
-        .chunks_exact(RECORD)
-        .filter_map(|record| record.try_into().ok())
-        .map(u64::from_le_bytes)
+        .as_chunks::<RECORD>()
+        .0
+        .iter()
+        .map(|record| u64::from_le_bytes(*record))
         .collect()
 }
 
