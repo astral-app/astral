@@ -12,6 +12,46 @@ const UNSETTLED_STEPS: usize = 1 << 12;
 /// More than any budget has, so work of any size is weighed in a moment.
 const MAX_SLICES_AT_ONCE: usize = 1 << 14;
 
+/// Something that built-in work is charged to.
+pub trait Meter {
+    fn charge(&mut self, steps: usize) -> Result<(), Error>;
+
+    /// Charges for bytes that are only copied or compared.
+    #[inline(always)]
+    fn charge_bytes(&mut self, bytes: usize) -> Result<(), Error> {
+        self.charge(bytes / BYTES_PER_STEP)
+    }
+}
+
+impl Meter for Vm {
+    #[inline(always)]
+    fn charge(&mut self, steps: usize) -> Result<(), Error> {
+        Vm::charge(self, steps)
+    }
+}
+
+/// A fixed number of steps for work that no program pays for.
+pub struct Allowance {
+    left: usize,
+}
+
+impl Allowance {
+    pub fn new(steps: usize) -> Allowance {
+        Allowance { left: steps }
+    }
+}
+
+impl Meter for Allowance {
+    fn charge(&mut self, steps: usize) -> Result<(), Error> {
+        self.left = self
+            .left
+            .checked_sub(steps)
+            .ok_or_else(|| Error::message("the work takes too long"))?;
+
+        Ok(())
+    }
+}
+
 impl Vm {
     /// Takes the work of a built-in function from the budget that also pays for instructions.
     /// Call it before the work, or while it goes on, and stop at the error.

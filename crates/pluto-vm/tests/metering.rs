@@ -139,3 +139,16 @@ fn a_repeated_item_at_the_end_matches_like_before() {
     ";
     assert_eq!(run(source, false).0, Ok("true".to_owned()));
 }
+
+#[test]
+fn a_match_outside_a_program_ends_too() {
+    use astral_pluto_vm::pattern::is_match;
+
+    assert!(is_match(
+        b"/channels/1/messages",
+        b"^/channels/%d+/messages$"
+    ));
+    assert!(is_match(b"/channels/1/messages", b"/mes"));
+    assert!(!is_match(b"/channels/1/messages", b"[a"));
+    assert!(!is_match(&b"a".repeat(4096), b"^.-.-.-.-b"));
+}

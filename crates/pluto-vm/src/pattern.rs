@@ -1,4 +1,5 @@
-use crate::vm::{Error, Vm};
+use crate::meter::{Allowance, Meter};
+use crate::vm::Error;
 
 const MAX_CAPTURES: usize = 32;
 const MAX_DEPTH: usize = 200;
@@ -41,6 +42,9 @@ enum First {
         end: usize,
     },
 }
+
+/// What a match outside of any program may cost, a few milliseconds.
+const LONGEST_MATCH_STEPS: usize = 1 << 20;
 
 const UNFINISHED: isize = -1;
 const POSITION: isize = -2;
@@ -109,7 +113,7 @@ impl<'a> Matcher<'a> {
     }
 
     /// The next place from `at` on where a match can start. Every place before it fails.
-    pub fn candidate(&mut self, vm: &mut Vm, at: usize) -> Result<Option<usize>, Error> {
+    pub fn candidate(&mut self, vm: &mut impl Meter, at: usize) -> Result<Option<usize>, Error> {
         let Some(rest) = self.source.get(at..) else {
             return Ok(None);
         };
@@ -132,7 +136,7 @@ impl<'a> Matcher<'a> {
 
     fn next_single(
         &self,
-        vm: &mut Vm,
+        vm: &mut impl Meter,
         from: usize,
         item: usize,
         end: usize,
@@ -152,7 +156,12 @@ impl<'a> Matcher<'a> {
 
     /// Where the run of one item that reaches the end of the text starts. It is read from the back
     /// once, so text that ends with something else costs nothing.
-    fn tail_start(&mut self, vm: &mut Vm, pattern_at: usize, end: usize) -> Result<usize, Error> {
+    fn tail_start(
+        &mut self,
+        vm: &mut impl Meter,
+        pattern_at: usize,
+        end: usize,
+    ) -> Result<usize, Error> {
         if let Some(start) = self.tail {
             return Ok(start);
         }
@@ -291,7 +300,7 @@ impl<'a> Matcher<'a> {
 
     pub fn do_match(
         &mut self,
-        vm: &mut Vm,
+        vm: &mut impl Meter,
         mut at: usize,
         mut pattern_at: usize,
     ) -> Result<Option<usize>, Error> {
@@ -412,7 +421,7 @@ impl<'a> Matcher<'a> {
 
     fn max_expand(
         &mut self,
-        vm: &mut Vm,
+        vm: &mut impl Meter,
         at: usize,
         pattern_at: usize,
         end: usize,
@@ -445,7 +454,7 @@ impl<'a> Matcher<'a> {
 
     fn min_expand(
         &mut self,
-        vm: &mut Vm,
+        vm: &mut impl Meter,
         mut at: usize,
         pattern_at: usize,
         end: usize,
@@ -465,7 +474,7 @@ impl<'a> Matcher<'a> {
 
     fn start_capture(
         &mut self,
-        vm: &mut Vm,
+        vm: &mut impl Meter,
         at: usize,
         pattern_at: usize,
         kind: isize,
@@ -488,7 +497,7 @@ impl<'a> Matcher<'a> {
 
     fn end_capture(
         &mut self,
-        vm: &mut Vm,
+        vm: &mut impl Meter,
         at: usize,
         pattern_at: usize,
     ) -> Result<Option<usize>, Error> {
@@ -506,7 +515,12 @@ impl<'a> Matcher<'a> {
         Ok(result)
     }
 
-    fn balance(&self, vm: &mut Vm, at: usize, pattern_at: usize) -> Result<Option<usize>, Error> {
+    fn balance(
+        &self,
+        vm: &mut impl Meter,
+        at: usize,
+        pattern_at: usize,
+    ) -> Result<Option<usize>, Error> {
         if pattern_at + 1 >= self.pattern.len() {
             return Err(Error::message(
                 "malformed pattern (missing arguments to '%b')",
@@ -542,7 +556,12 @@ impl<'a> Matcher<'a> {
         Ok(None)
     }
 
-    fn match_capture(&self, vm: &mut Vm, at: usize, digit: u8) -> Result<Option<usize>, Error> {
+    fn match_capture(
+        &self,
+        vm: &mut impl Meter,
+        at: usize,
+        digit: u8,
+    ) -> Result<Option<usize>, Error> {
         let index = usize::from(digit.wrapping_sub(b'1'));
 
         if index >= self.level || self.lengths[index] == UNFINISHED {
@@ -633,21 +652,23 @@ pub fn has_specials(pattern: &[u8]) -> bool {
     pattern.iter().any(|byte| b"^$*+?.([%-".contains(byte))
 }
 
-/// Whether a Lua pattern occurs in `source`; a malformed pattern matches nothing.
+/// Whether a Lua pattern occurs in `source`; a malformed pattern matches nothing, and neither does
+/// one that takes too long.
 pub fn is_match(source: &[u8], pattern: &[u8]) -> bool {
     let body = pattern.strip_prefix(b"^");
     let mut matcher = Matcher::new(source, body.unwrap_or(pattern));
+    let mut allowance = Allowance::new(LONGEST_MATCH_STEPS);
 
     if body.is_some() {
-        return matches!(matcher.do_match(0, 0), Ok(Some(_)));
+        return matches!(matcher.do_match(&mut allowance, 0, 0), Ok(Some(_)));
     }
 
     let mut from = 0;
 
-    while let Some(at) = matcher.candidate(from) {
+    while let Ok(Some(at)) = matcher.candidate(&mut allowance, from) {
         matcher.reset();
 
-        match matcher.do_match(at, 0) {
+        match matcher.do_match(&mut allowance, at, 0) {
             Ok(Some(_)) => return true,
             Ok(None) => from = at + 1,
             Err(_) => return false,
