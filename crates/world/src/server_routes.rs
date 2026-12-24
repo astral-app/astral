@@ -1,9 +1,12 @@
 use serde_json::{Value, json};
 
 use crate::ids;
+use crate::limits;
+
 use crate::permissions::{
     BAN_MEMBERS, CREATE_INVITES, MANAGE_CHANNELS, MANAGE_GUILD, MANAGE_ROLES,
 };
+
 use crate::rest::{Answer, Call, invalid, no_commands, unknown};
 use crate::state::{World, text};
 
@@ -37,6 +40,8 @@ impl World {
 
     fn edit_guild(&mut self, guild: &str, body: &Value) -> Answer {
         self.allowed_in(guild, MANAGE_GUILD)?;
+        limits::server(body)?;
+
         let Some(found) = self.guilds.get_mut(guild) else {
             return Err(unknown(10004, "Guild"));
         };
@@ -54,6 +59,7 @@ impl World {
     fn create_channel(&mut self, guild: &str, body: &Value) -> Answer {
         self.allowed_in(guild, MANAGE_CHANNELS)?;
         let name = named(body)?;
+        limits::channel(body, &body["type"])?;
         let id = self.fresh_id();
         let position = self.channels.len();
         let channel = json!({
@@ -79,6 +85,8 @@ impl World {
 
     fn create_role(&mut self, guild: &str, body: &Value) -> Answer {
         self.allowed_in(guild, MANAGE_ROLES)?;
+        limits::role(body)?;
+        self.may_grant(guild, &Value::Null, &body["permissions"])?;
         let id = self.fresh_id();
         let mut role = json!({
             "id": id, "name": "new role", "color": 0, "hoist": false, "position": LOWEST_POSITION, "permissions": "0",
@@ -90,9 +98,14 @@ impl World {
 
     fn edit_role(&mut self, guild: &str, role: &str, body: &Value) -> Answer {
         self.allowed_in(guild, MANAGE_ROLES)?;
+
         let Some(mut changed) = self.guilds[guild].roles.get(role).cloned() else {
             return Err(unknown(10011, "Role"));
         };
+
+        self.above_role(guild, role)?;
+        limits::role(body)?;
+        self.may_grant(guild, &changed["permissions"], &body["permissions"])?;
         overlay(&mut changed, body);
         self.keep_role(guild, "GUILD_ROLE_UPDATE", changed)
     }
@@ -111,6 +124,8 @@ impl World {
 
     fn delete_role(&mut self, guild: &str, role: &str) -> Answer {
         self.allowed_in(guild, MANAGE_ROLES)?;
+        self.may_hand_out(guild, role)?;
+
         let Some(holders) = self
             .guilds
             .get_mut(guild)
@@ -118,6 +133,7 @@ impl World {
         else {
             return Err(unknown(10011, "Role"));
         };
+
         self.emit(
             "GUILD_ROLE_DELETE",
             json!({ "guild_id": guild, "role_id": role }),
