@@ -187,7 +187,7 @@ fn signature_changes(before: &Function, base: &Sdk, after: &Function, head: &Sdk
             found.push(Change::ParamRequired(now.name.clone()));
         }
 
-        if !accepts(now, head, param, base) {
+        if param.is_typed && !accepts(now, head, param, base) {
             found.push(Change::ParamKind {
                 param: now.name.clone(),
                 before: param.kind.clone(),
