@@ -6,7 +6,11 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use super::size_text;
-use crate::app::ipa_recipe::{EXTENSION, Failure, Part, Plan, Recipe, SIZE_LIMIT};
+
+use crate::app::ipa_recipe::{
+    EXTENSION, Failure, Part, Plan, Recipe, SIGNATURE_EXTENSION, SIGNATURE_LIMIT, SIZE_LIMIT,
+};
+
 use crate::network::http;
 use crate::support::translations::{tr, tr_with};
 
@@ -86,7 +90,10 @@ pub(super) fn stop() {
 }
 
 pub(super) fn needs_full_download() -> bool {
-    matches!(job().step, Step::NewDiscord(_))
+    matches!(
+        job().step,
+        Step::NewDiscord(_) | Step::Failed(Failure::Unsigned, _)
+    )
 }
 
 pub(super) fn is_working() -> bool {
@@ -118,6 +125,7 @@ fn ready_items(ready: &Ready) -> Vec<Value> {
 fn failure_text(failure: Failure, needed: u64) -> String {
     match failure {
         Failure::Download | Failure::Stopped => tr("ASTRAL_REBUILD_FAILED_DOWNLOAD").to_owned(),
+        Failure::Unsigned => tr("ASTRAL_REBUILD_FAILED_UNSIGNED").to_owned(),
         Failure::Changed => tr("ASTRAL_REBUILD_FAILED_CHANGED").to_owned(),
         Failure::Space => tr_with(
             "ASTRAL_REBUILD_FAILED_SPACE",
@@ -148,13 +156,28 @@ pub(super) fn items() -> Vec<Value> {
     }
 }
 
-fn examine(source: &Source) -> Step {
-    let recipe = http::fetch_redirected(&format!("{}{EXTENSION}", source.ipa), SIZE_LIMIT as u64)
-        .as_deref()
-        .and_then(Recipe::decode);
+fn signed_recipe(source: &Source) -> Result<Recipe, Failure> {
+    let address = format!("{}{EXTENSION}", source.ipa);
+    let recipe = http::fetch_redirected(&address, SIZE_LIMIT as u64).ok_or(Failure::Download)?;
+    let signature = http::fetch_redirected(
+        &format!("{address}{SIGNATURE_EXTENSION}"),
+        SIGNATURE_LIMIT as u64,
+    )
+    .ok_or(Failure::Unsigned)?;
 
-    let Some(recipe) = recipe else {
-        return Step::Failed(Failure::Download, 0);
+    Recipe::decode_signed(
+        crate::app::state::signing_key(),
+        &source.file_name,
+        &recipe,
+        &signature,
+    )
+    .ok_or(Failure::Unsigned)
+}
+
+fn examine(source: &Source) -> Step {
+    let recipe = match signed_recipe(source) {
+        Ok(recipe) => recipe,
+        Err(failure) => return Step::Failed(failure, 0),
     };
 
     if recipe.discord_build != source.discord_build {

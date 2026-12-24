@@ -13,14 +13,6 @@ reason = "bincode comes in through syntect and two-face, which have no release w
 id = "RUSTSEC-2026-0543"
 reason = "chrono comes in through adb_client, a developer-only device tool"
 
-[[advisories.ignore]]
-id = "RUSTSEC-2026-0206"
-reason = "rustybuzz has no maintained successor that resvg and the studio renderer accept yet"
-
-[[advisories.ignore]]
-id = "RUSTSEC-2026-0192"
-reason = "ttf-parser has no maintained successor that resvg and the font resolver accept yet"
-
 [licenses]
 version = 2
 confidence-threshold = 0.9

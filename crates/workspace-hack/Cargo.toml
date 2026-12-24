@@ -70,7 +70,6 @@ regex = { version = "1" }
 regex-automata = { version = "0.4", default-features = false, features = ["dfa", "hybrid", "meta", "nfa", "perf", "std", "unicode"] }
 regex-lite = { version = "0.1" }
 regex-syntax = { version = "0.8" }
-resvg = { version = "0.51", default-features = false, features = ["fontdb", "raster-images"] }
 rustls = { version = "0.23", default-features = false, features = ["logging", "ring", "std", "tls12"] }
 rustls-pki-types = { version = "1", features = ["std"] }
 rustls-webpki = { version = "0.103", default-features = false, features = ["ring", "std"] }
@@ -81,7 +80,6 @@ sha2 = { version = "0.11", features = ["zeroize"] }
 signature = { version = "3", default-features = false, features = ["alloc", "digest", "rand_core"] }
 simd-adler32 = { version = "0.3" }
 simdutf8 = { version = "0.1", features = ["aarch64_neon"] }
-skrifa = { version = "0.50" }
 smallvec = { version = "1", default-features = false, features = ["const_new", "serde", "union", "write"] }
 spki = { version = "0.8", default-features = false, features = ["pem", "std"] }
 stable_deref_trait = { version = "1", default-features = false, features = ["std"] }
@@ -97,9 +95,7 @@ toml_parser = { version = "1" }
 toml_writer = { version = "1" }
 tracing = { version = "0.1" }
 tracing-core = { version = "0.1" }
-ttf-parser = { version = "0.25", features = ["gvar-alloc"] }
 ureq = { version = "3", default-features = false, features = ["json", "rustls-no-provider", "rustls-webpki-roots"] }
-usvg = { version = "0.51", default-features = false, features = ["fontdb"] }
 winnow = { version = "1" }
 writeable = { version = "0.6", default-features = false, features = ["alloc", "either"] }
 yoke = { version = "0.8", features = ["derive"] }
