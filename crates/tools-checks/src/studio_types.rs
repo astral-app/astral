@@ -284,6 +284,13 @@ fn arguments(segment: &syn::PathSegment) -> Vec<&Type> {
         .collect()
 }
 
+struct Object<'a> {
+    fields: &'a Fields,
+    rule: Option<&'a str>,
+    first: Option<String>,
+    all_default: bool,
+}
+
 impl Types {
     fn new() -> Self {
         Self {
@@ -530,17 +537,14 @@ impl Types {
     fn fields(
         &self,
         from: usize,
-        fields: &Fields,
-        rule: Option<&str>,
+        object: Object,
         direction: Direction,
         imports: &mut Imports,
-        first: Option<String>,
-        all_default: bool,
     ) -> Result<String, String> {
-        let mut own: Vec<String> = first.into_iter().collect();
+        let mut own: Vec<String> = object.first.into_iter().collect();
         let mut merged = Vec::new();
 
-        for field in fields {
+        for field in object.fields {
             let serde = Serde::of(&field.attrs)?;
 
             if serde.is_skipped(direction) {
@@ -564,11 +568,17 @@ impl Types {
 
             let name = match serde.value("rename") {
                 Some(name) => name.to_owned(),
-                None => renamed(ident.to_string().trim_start_matches("r#"), rule, false)?,
+                None => renamed(
+                    ident.to_string().trim_start_matches("r#"),
+                    object.rule,
+                    false,
+                )?,
             };
 
             let may_miss = match direction {
-                Direction::Input => all_default || serde.has("default") || is_optional(&field.ty),
+                Direction::Input => {
+                    object.all_default || serde.has("default") || is_optional(&field.ty)
+                }
                 Direction::Reply => serde.has("skip_serializing_if"),
             };
 
@@ -595,12 +605,14 @@ impl Types {
         match &item.fields {
             Fields::Named(_) => self.fields(
                 from,
-                &item.fields,
-                serde.value("rename_all"),
+                Object {
+                    fields: &item.fields,
+                    rule: serde.value("rename_all"),
+                    first: None,
+                    all_default: serde.has("default"),
+                },
                 direction,
                 imports,
-                None,
-                serde.has("default"),
             ),
             Fields::Unnamed(fields) => {
                 let elements = fields
@@ -664,7 +676,17 @@ impl Types {
 
                     Ok(format!("[{}]", elements.join(", ")))
                 }
-                fields => self.fields(from, fields, rule, direction, imports, first, false),
+                fields => self.fields(
+                    from,
+                    Object {
+                        fields,
+                        rule,
+                        first,
+                        all_default: false,
+                    },
+                    direction,
+                    imports,
+                ),
             };
 
             choices.push(if serde.has("untagged") {
