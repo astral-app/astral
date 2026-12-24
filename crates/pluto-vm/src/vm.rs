@@ -10,9 +10,9 @@ use crate::load::{PF_VATAB, Proto};
 use crate::op::*;
 use crate::shared::{Hint, ProtoRef};
 use crate::stack::Stack;
-use crate::stack_room;
 use crate::table::Table;
 use crate::trampoline::{CALL, PAIRS, Trampolines};
+use astral_pluto::stack_room;
 
 use crate::value::{
     CellRef, Closure, FALLBACK, Native, QuickFn, TableRef, Upvalue, Value, float_to_int,
@@ -1159,7 +1159,7 @@ impl Vm {
     ///
     /// The thread can change while a native function waits, so this asks the one that runs now.
     fn is_too_deep(&self, depth: usize) -> bool {
-        depth >= MAX_NATIVE_DEPTH || stack_room::here() < stack_room::floor()
+        depth >= MAX_NATIVE_DEPTH || stack_room::is_short()
     }
 
     fn call_inner(

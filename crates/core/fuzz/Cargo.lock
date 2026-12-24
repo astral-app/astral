@@ -151,7 +151,7 @@ dependencies = [
 
 [[package]]
 name = "astral-core"
-version = "0.51.0"
+version = "0.55.1"
 dependencies = [
  "arc-swap",
  "astral-base",
@@ -289,6 +289,7 @@ dependencies = [
 name = "astral-pluto"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "md-5",
  "sha1",
  "sha2",

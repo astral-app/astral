@@ -17,6 +17,7 @@ mod lua_bridge;
 mod lua_debugger;
 mod lua_regex;
 mod metering;
+mod nesting;
 mod origins;
 mod package_cache;
 mod recorded;

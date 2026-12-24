@@ -1,4 +1,4 @@
-use super::{Kind, Parser, UNARY_OPERATORS, UNARY_PRIORITY, binary_priority, parse_expression};
+use super::{Kind, Parser, UNARY_OPERATORS, UNARY_PRIORITY, binary_priority, expression_inside};
 use crate::syntax::tree::{Expression, Field, FieldKind, Part};
 
 impl Parser {
@@ -7,6 +7,10 @@ impl Parser {
     }
 
     pub(super) fn binary(&mut self, limit: u8) -> Result<Expression, String> {
+        self.nested(|parser| parser.operands(limit))
+    }
+
+    fn operands(&mut self, limit: u8) -> Result<Expression, String> {
         let token = self.peek().clone();
 
         let mut left = if matches!(token.kind, Kind::Symbol | Kind::Keyword)
@@ -40,6 +44,7 @@ impl Parser {
 
             self.advance();
             let right = self.binary(right_priority)?;
+            self.grow()?;
 
             left = Expression::Binary {
                 operator: token.text,
@@ -65,7 +70,7 @@ impl Parser {
             }
             Kind::Interpolated => {
                 self.advance();
-                interpolated(&token.text)
+                self.interpolated(&token.text)
             }
             Kind::Keyword => match token.text.as_str() {
                 "nil" => {
@@ -217,6 +222,8 @@ impl Parser {
                 }
                 _ => break,
             }
+
+            self.grow()?;
         }
 
         Ok(expression)
@@ -336,43 +343,44 @@ impl Parser {
             value: self.expression()?,
         })
     }
-}
 
-fn interpolated(raw: &str) -> Result<Expression, String> {
-    let quote = raw[1..2].to_owned();
-    let inner = &raw[2..raw.len() - 1];
-    let bytes = inner.as_bytes();
-    let mut parts = Vec::new();
-    let mut text_start = 0;
-    let mut index = 0;
+    fn interpolated(&mut self, raw: &str) -> Result<Expression, String> {
+        let quote = raw[1..2].to_owned();
+        let inner = &raw[2..raw.len() - 1];
+        let bytes = inner.as_bytes();
+        let mut parts = Vec::new();
+        let mut text_start = 0;
+        let mut index = 0;
 
-    while index < bytes.len() {
-        match bytes[index] {
-            b'\\' => index += 2,
-            b'{' => {
-                if index > text_start {
-                    parts.push(Part::Text {
-                        text: inner[text_start..index].to_owned(),
-                    });
+        while index < bytes.len() {
+            match bytes[index] {
+                b'\\' => index += 2,
+                b'{' => {
+                    if index > text_start {
+                        parts.push(Part::Text {
+                            text: inner[text_start..index].to_owned(),
+                        });
+                    }
+
+                    let end = matching_brace(bytes, index + 1);
+                    let (value, height) = expression_inside(&inner[index + 1..end], self.depth)?;
+                    self.height = self.height.max(height);
+                    parts.push(Part::Value { value });
+                    index = end + 1;
+                    text_start = index;
                 }
-
-                let end = matching_brace(bytes, index + 1);
-                let value = parse_expression(&inner[index + 1..end])?;
-                parts.push(Part::Value { value });
-                index = end + 1;
-                text_start = index;
+                _ => index += 1,
             }
-            _ => index += 1,
         }
-    }
 
-    if text_start < inner.len() {
-        parts.push(Part::Text {
-            text: inner[text_start..].to_owned(),
-        });
-    }
+        if text_start < inner.len() {
+            parts.push(Part::Text {
+                text: inner[text_start..].to_owned(),
+            });
+        }
 
-    Ok(Expression::Interpolated { quote, parts })
+        Ok(Expression::Interpolated { quote, parts })
+    }
 }
 
 fn matching_brace(bytes: &[u8], from: usize) -> usize {

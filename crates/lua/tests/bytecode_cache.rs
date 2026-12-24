@@ -60,3 +60,31 @@ fn the_key_follows_the_chunk_name_and_source() {
     assert_ne!(first, file_for(b"return 1", NAME));
     assert_ne!(first, file_for(SOURCE, "=astral.other"));
 }
+
+#[test]
+fn an_included_file_is_read_again_after_it_changed() {
+    let addon = std::env::temp_dir().join(format!("astral-included-{}", std::process::id()));
+    fs::create_dir_all(&addon).unwrap();
+    configure(&state_folder());
+    let mut lua = OwnedLua::new();
+
+    let mut answer = |included: &str| {
+        fs::write(addon.join("part.lua"), included).unwrap();
+
+        astral_lua::compiler::from_folder(&addon, || {
+            assert!(load_source(
+                &mut lua,
+                b"$include \"part.lua\" return answer()",
+                NAME
+            ));
+        });
+        assert!(lua.pcall(0, 1));
+        let result = lua.integer(-1);
+        lua.pop(1);
+        result
+    };
+
+    assert_eq!(answer("local fn answer() return 1 end"), Some(1));
+    assert_eq!(answer("local fn answer() return 2 end"), Some(2));
+    fs::remove_dir_all(&addon).unwrap();
+}
