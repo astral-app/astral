@@ -40,7 +40,7 @@ The picker (`runners.yml`) waits for a busy homelab, up to 1 minute for `cli` an
 
 `cli.yml` builds the CLI for every push to `main` right away, outside the CI queue, so website deploys and betas find it while CI still waits for the push before. CI calls the same workflow and takes a finished build from the cache on any runner.
 
-`.github/actions/cli-key` names a build of the CLI after everything it is compiled from. CI, releases, deploys and nightly use the same name, so a build any of them stored is found by the others. On the homelab the CLI also stays on disk with its checksum, and the next job there copies it instead of downloading it. A build made outside the CI images can need a newer glibc than they have. It is then stored under that glibc's version, and only jobs on such a runner take it. A commit a workflow pushed starts no build of its own, so its jobs wait for the build of the commit before it.
+`.github/actions/cli-key` names a build of the CLI after everything it is compiled from. CI, releases, deploys and nightly use the same name, so a build any of them stored is found by the others. On the homelab the CLI also stays on disk with its checksum, and the next job there copies it instead of downloading it. A build made outside the CI images can need a newer glibc than they have. It is then stored under that glibc's version, and only jobs on such a runner take it. A commit a workflow pushed starts no build of its own, so its jobs wait for the build of the commit before it. On a pull request the editor extension's checks wait for the CLI that pull request's own CI run builds; jobs that sign or publish never run for a pull request, and only look at builds of `main`.
 
 ## Author tools
 
