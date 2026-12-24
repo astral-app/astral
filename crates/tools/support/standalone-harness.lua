@@ -26,7 +26,9 @@ local with_utilities = load(utilities_source, "=utilities")()({
 	graphemes = native.graphemes,
 	length = native.length,
 	truncate = native.truncate,
-})
+}, function(environment)
+	return load(prelude_source, "=prelude", "t", environment)()
+end)
 
 local function run_file(path, ...)
 	local chunk, problem = loadfile(path)
