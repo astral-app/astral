@@ -185,3 +185,43 @@ fn an_arrangement_saved_by_label_is_kept() {
     assert_eq!(arrange::order(arrange::MESSAGE_MENU), ["astral.rows/COPY"]);
     stop_host();
 }
+
+#[test]
+fn endless_and_huge_queries_become_errors() {
+    let _serial = serial();
+    let root = support::work("query-limits");
+    plugin(&root, "astral.database", "'storage'", "");
+    start_host(&root, developer_settings(&root), None);
+
+    let failure = |call: &str| {
+        eval(
+            "astral.database",
+            &format!("return tostring(select(2, pcall(astral.db.{call})))"),
+        )
+    };
+
+    let endless =
+        "WITH RECURSIVE t(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM t) SELECT count(*) FROM t";
+
+    for call in ["exec", "query"] {
+        assert!(
+            failure(&format!("{call}, '{endless}'")).contains("took longer than 2 seconds"),
+            "{call}"
+        );
+    }
+
+    assert!(failure("query, 'SELECT randomblob(1000000000)'").contains("too big"));
+    assert!(
+        failure("query, 'WITH RECURSIVE t(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM t LIMIT 9) SELECT randomblob(1000000) FROM t'")
+            .contains("at most 8 MiB")
+    );
+    assert!(failure("query, 'SELECT ?', { 1, 2 }").contains("takes 1 parameters, not 2"));
+    assert_eq!(
+        eval(
+            "astral.database",
+            "return astral.db.query('SELECT ? + 1 AS sum', { 2 })[1].sum"
+        ),
+        "3"
+    );
+    stop_host();
+}
