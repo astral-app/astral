@@ -163,18 +163,19 @@ enum Returned {
 
 impl Vm {
     pub fn create_coroutine(&mut self, body: Value) -> Value {
-        let id = self.threads.len();
-        let coroutine = Rc::new(RefCell::new(Coroutine {
-            id,
-            status: Status::Suspended,
-            body: Some(body),
-            failure: None,
-            state: ThreadState::default(),
-            pending: None,
-            is_task: false,
-            preempted: false,
-        }));
-        self.threads.push(Rc::downgrade(&coroutine));
+        let coroutine = self.threads.add(|id| {
+            Rc::new(RefCell::new(Coroutine {
+                id,
+                status: Status::Suspended,
+                body: Some(body),
+                failure: None,
+                state: ThreadState::default(),
+                pending: None,
+                is_task: false,
+                preempted: false,
+            }))
+        });
+        self.heap.allocated();
         Value::Thread(coroutine)
     }
 
@@ -401,8 +402,9 @@ impl Vm {
         self.park(coroutine, status);
         self.enter(&resumer);
 
-        if let (Status::Dead, Err(error)) = (status, &outcome) {
-            coroutine.borrow_mut().failure = Some(error.value());
+        if matches!(status, Status::Dead) {
+            let failure = outcome.as_ref().err().map(Error::value);
+            bury(coroutine, failure);
         }
 
         match outcome {
@@ -476,6 +478,16 @@ impl Vm {
             Status::Running => Err(Error::message("cannot close a running coroutine")),
         }
     }
+}
+
+/// Lets go of what a finished coroutine worked with. Its values are dropped once it is no longer
+/// borrowed, as the last use of one may lead back to it.
+fn bury(coroutine: &Rc<RefCell<Coroutine>>, failure: Option<Value>) {
+    let mut thread = coroutine.borrow_mut();
+    let worked_with = (std::mem::take(&mut thread.state), thread.pending.take());
+    let failed_before = std::mem::replace(&mut thread.failure, failure);
+    drop(thread);
+    drop((worked_with, failed_before));
 }
 
 pub(crate) fn called_name(frames: &[Frame], called: usize) -> Option<(Str, &'static CStr)> {
@@ -715,7 +727,7 @@ pub struct Vm {
     pub(crate) called_from_native: bool,
     failure: Option<Error>,
     pub(crate) current: usize,
-    pub(crate) threads: Vec<std::rc::Weak<RefCell<Coroutine>>>,
+    pub(crate) threads: crate::threads::Threads,
     pub(crate) resumers: Vec<Rc<RefCell<Coroutine>>>,
     pub(crate) main: Rc<RefCell<Coroutine>>,
     pub(crate) fuel: i64,
@@ -738,6 +750,15 @@ pub struct Vm {
     pub(crate) called_once: Vec<(CallSite, Value)>,
     pub(crate) shapes: crate::shape::Known,
     pub(crate) raised: Option<crate::trace::Raised>,
+    closed: bool,
+}
+
+impl Drop for Vm {
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            self.close();
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -836,7 +857,7 @@ impl Vm {
             called_from_native: false,
             failure: None,
             current: 0,
-            threads: vec![Rc::downgrade(&main)],
+            threads: crate::threads::Threads::new(&main),
             resumers: Vec::new(),
             main,
             fuel: i64::MAX,
@@ -859,6 +880,7 @@ impl Vm {
             called_once: Vec::new(),
             shapes: crate::shape::Known::default(),
             raised: None,
+            closed: false,
         }
     }
 
@@ -1863,7 +1885,7 @@ impl Vm {
     }
 
     pub(crate) fn thread(&self, id: usize) -> Option<Rc<RefCell<Coroutine>>> {
-        self.threads.get(id).and_then(std::rc::Weak::upgrade)
+        self.threads.get(id)
     }
 
     fn upvalue_set(&mut self, cell: &CellRef, value: Value) {
@@ -2617,6 +2639,10 @@ impl Vm {
 
     /// Lets go of everything the program made and runs the finalizers that are left.
     pub fn close(&mut self) {
+        if std::mem::replace(&mut self.closed, true) {
+            return;
+        }
+
         self.hook = None;
         self.frames.clear();
         self.open.clear();
@@ -2625,7 +2651,10 @@ impl Vm {
         self.intrinsics.clear();
         self.called_once.clear();
         self.raised = None;
-        drop(std::mem::take(&mut *self.globals.borrow_mut()));
+        let globals = std::mem::take(&mut *self.globals.borrow_mut());
+        drop(globals);
+        self.collect_garbage();
+        self.table_meta = None;
         self.collect_garbage();
     }
 
