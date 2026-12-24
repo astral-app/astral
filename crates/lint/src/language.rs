@@ -17,9 +17,9 @@ const MATCH: Syntax = ("0.19.0", "match");
 const TRAILING_BLOCK: Syntax = ("0.19.0", "a block after a call");
 const RECORD_COPY: Syntax = ("0.19.0", "'..' in a record");
 
-const MATCH_VALUE: Syntax = ("0.22.0", "a match that gives a value");
-const TEMPLATE_FORMAT: Syntax = ("0.22.0", "a format in a text template");
-const TEMPLATE_TABLE: Syntax = ("0.22.0", "'{' inside the braces of a text template");
+const MATCH_VALUE: Syntax = ("0.23.0", "a match that gives a value");
+const TEMPLATE_FORMAT: Syntax = ("0.23.0", "a format in a text template");
+const TEMPLATE_TABLE: Syntax = ("0.23.0", "'{' inside the braces of a text template");
 
 fn tests_type_name(test: Node, source: &str) -> bool {
     test.child_by_field_name("record")
@@ -130,7 +130,7 @@ mod tests {
                 "'{' inside the braces of a text template",
             ),
         ] {
-            assert_eq!(newest_syntax(source), Some(("0.22.0", name)), "{source}");
+            assert_eq!(newest_syntax(source), Some(("0.23.0", name)), "{source}");
         }
 
         for (source, name) in [

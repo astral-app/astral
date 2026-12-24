@@ -26,6 +26,19 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Take main's newest signed addons and catalog
+      shell: bash
+      run: |
+        set -euo pipefail
+        git fetch --quiet origin main
+        signed="$(git log -1 --format=%H FETCH_HEAD -- packages/catalog ':(glob)packages/addons/**/signature')"
+        if [ -z "$signed" ]; then
+          echo "::error::main's history holds no signed catalog; check it out with fetch-depth 0"
+          exit 1
+        fi
+        rm -rf packages/addons packages/catalog
+        GIT_LFS_SKIP_SMUDGE=1 git checkout --quiet "$signed" -- packages/addons packages/catalog
+        echo "The catalog comes from $signed." >> "$GITHUB_STEP_SUMMARY"
     - name: List the LFS images
       shell: bash
       run: git lfs ls-files --long | cut -d ' ' -f1 | sort > .lfs-objects
