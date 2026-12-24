@@ -1,4 +1,5 @@
 pub mod background_refresh;
+pub mod background_wake;
 pub mod bridge_browser;
 pub mod browser_auth;
 pub mod browser_login;

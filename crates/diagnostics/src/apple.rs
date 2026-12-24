@@ -84,6 +84,7 @@ pub struct Facts {
     pub locale: LocaleFacts,
     pub duplicate_copy: String,
     pub background_refresh_unreachable: bool,
+    pub background_refresh_by_download: bool,
 }
 
 struct Signature {
@@ -219,6 +220,7 @@ fn apple_facts(facts: &Facts, jailbroken: bool) -> AppleFacts {
         app_sync: has_app_sync(),
         duplicate_copy: facts.duplicate_copy.clone(),
         background_refresh_unreachable: facts.background_refresh_unreachable,
+        background_refresh_by_download: facts.background_refresh_by_download,
     }
 }
 
@@ -229,8 +231,8 @@ fn entitlements_plist(plist: &[u8]) -> Option<plist::Dictionary> {
         .filter(|entitlements| !entitlements.is_empty())
 }
 
-fn signature(facts: &Facts) -> Option<Signature> {
-    let kernel = astral_base::base64::decode_base64(&facts.kernel_entitlements).unwrap_or_default();
+fn signature_of(kernel_entitlements: &str, executable: &Path) -> Option<Signature> {
+    let kernel = astral_base::base64::decode_base64(kernel_entitlements).unwrap_or_default();
 
     if let Some(entitlements) =
         super::macho::entitlements_from_blob(&kernel).and_then(|plist| entitlements_plist(&plist))
@@ -238,10 +240,27 @@ fn signature(facts: &Facts) -> Option<Signature> {
         return Some(Signature { entitlements });
     }
 
-    super::macho::entitlement_blobs(Path::new(&facts.executable_path))
+    super::macho::entitlement_blobs(executable)
         .iter()
         .find_map(|blob| entitlements_plist(blob))
         .map(|entitlements| Signature { entitlements })
+}
+
+fn signature(facts: &Facts) -> Option<Signature> {
+    signature_of(
+        &facts.kernel_entitlements,
+        Path::new(&facts.executable_path),
+    )
+}
+
+pub fn signed_by_discord(kernel_entitlements: &str, executable: &Path) -> bool {
+    let signature = signature_of(kernel_entitlements, executable);
+
+    environment::is_discord_production_team(
+        team_identifier(signature.as_ref())
+            .as_deref()
+            .map(str::as_bytes),
+    )
 }
 
 fn team_identifier(signature: Option<&Signature>) -> Option<String> {
