@@ -151,13 +151,12 @@ local fn rewrite(field)
 	end
 end
 
-astral.net.intercept({ method = "POST", path = "^/api/v%d+/channels/%d+/attachments$", required = true, request = rewrite("files") })
+astral.net.intercept({ method = "POST", path = "^/api/v%d+/channels/%d+/attachments$", request = rewrite("files") })
 local rename_attachments = rewrite("attachments")
 
 astral.net.intercept({
 	method = "POST",
 	path = "^/api/v%d+/channels/%d+/messages$",
-	required = true,
 	request = fn(request)
 		local result = rename_attachments(request)
 		choices = {}
