@@ -7,6 +7,9 @@ use astral_core::app::ipa_recipe::{Failure, Plan, Recipe};
 use astral_core::settings::pages::rebuild::download;
 use astral_tools::adhoc_sign::{SignOptions, sign};
 use astral_tools::{ipa_recipe, macho};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use ed25519_dalek::SigningKey;
 use plist::{Dictionary, Value};
 use support::{plist, read_zip, temporary, write_zip};
 
@@ -253,4 +256,35 @@ fn a_stopped_or_failed_download_reports_why() {
         download(&plan, |_| None, |_| true).err(),
         Some(Failure::Download)
     );
+}
+
+#[test]
+fn a_recipe_is_read_only_when_it_was_signed_for_this_very_release() {
+    let directory = temporary("ipa-recipe-signed");
+    let ipa = directory.0.join("astral-0.2.0.ipa");
+    let recipe = publish(&ipa, &release(&library(1), 11));
+    let written = directory.0.join("astral-0.2.0.ipa-recipe");
+    let key = SigningKey::from_bytes(&[7; 32]);
+    let public = STANDARD.encode(key.verifying_key().to_bytes());
+    let other = STANDARD.encode(SigningKey::from_bytes(&[8; 32]).verifying_key().to_bytes());
+    let bytes = std::fs::read(&written).expect("recipe");
+    let signature = std::fs::read(ipa_recipe::sign(&written, &key).expect("signed")).expect("sig");
+
+    let read = |key: &str, name: &str, bytes: &[u8], signature: &[u8]| {
+        Recipe::decode_signed(key, name, bytes, signature)
+    };
+
+    let changed = [bytes.as_slice(), &[0]].concat();
+
+    assert_eq!(
+        read(&public, "astral-0.2.0.ipa", &bytes, &signature),
+        Some(recipe)
+    );
+    assert_eq!(read(&public, "astral-0.3.0.ipa", &bytes, &signature), None);
+    assert_eq!(
+        read(&public, "astral-0.2.0.ipa", &changed, &signature),
+        None
+    );
+    assert_eq!(read(&other, "astral-0.2.0.ipa", &bytes, &signature), None);
+    assert_eq!(read(&public, "astral-0.2.0.ipa", &bytes, b""), None);
 }
