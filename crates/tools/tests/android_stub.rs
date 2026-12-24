@@ -1,4 +1,4 @@
-use astral_tools::android_module::manifest;
+use astral_tools::android_module::{manifest, version_code};
 use astral_tools::android_stub::{LoaderConfig, dex};
 use astral_tools::axml;
 
@@ -32,7 +32,23 @@ fn writes_a_manifest_the_patcher_can_read() {
         ["1.2.3"]
     );
     assert_eq!(
+        axml::integer_attribute(&written, "manifest", "versionCode").expect("code"),
+        Some(1_002_003)
+    );
+    assert_eq!(
         axml::attribute_values(&written, "package", "name").expect("query"),
         ["com.discord"]
     );
+}
+
+#[test]
+fn version_codes_rise_with_every_release() {
+    let codes: Vec<u32> = ["0.9.12", "0.50.0", "0.50.1", "0.51.0", "1.0.0"]
+        .iter()
+        .map(|version| version_code(version).expect(version))
+        .collect();
+    assert!(codes.is_sorted_by(|earlier, later| earlier < later));
+    assert!(codes[0] > 1);
+    assert!(version_code("0.50").is_err());
+    assert!(version_code("0.1000.0").is_err());
 }

@@ -5263,6 +5263,74 @@ fn gateway_and_http_intercepts(work: &Path) {
     assert!(!astral_core::app::network::wants_uncompressed_gateway());
 }
 
+fn held_answer_after_another_plugin_stops(work: &Path, stop: &str) {
+    let root = work.join(format!("held-answer-{stop}"));
+    plugin(
+        &root,
+        "a-other",
+        &manifest("astral.held-other", &["net.discord"]),
+        "astral.net.intercept({ path = '/messages$', request = fn(request) return { body = request.body .. 'a' } end })\n",
+    );
+    plugin(
+        &root,
+        "b-undo",
+        &manifest("astral.held-undo", &["net.discord"]),
+        "astral.net.intercept({ path = '/messages$', request = fn(request) held = request.id return astral.net.HOLD end })\n",
+    );
+    plugin(
+        &root,
+        "c-later",
+        &manifest("astral.held-later", &["net.discord"]),
+        "astral.net.intercept({ path = '/messages$', request = fn(request) return { body = request.body .. 'c' } end })\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+
+    let hold = |answer: &'static str| {
+        let stopped = stop.to_owned();
+        let answerer = std::thread::spawn(move || {
+            for _ in 0..HOLD_ATTEMPTS {
+                std::thread::sleep(HOLD_POLL);
+
+                if eval("astral.held-undo", "return tostring(held)") != "nil" {
+                    lua_host::set_enabled(&stopped, false);
+                    eval("astral.held-undo", answer);
+                    return;
+                }
+            }
+
+            panic!("held request did not start");
+        });
+        let mut message = request(
+            "POST",
+            "https://discord.com/api/v9/channels/1/messages",
+            "/api/v9/channels/1/messages",
+            &[],
+            "0",
+        );
+        let decision = http::intercept_request(&mut message);
+        answerer.join().expect("answerer");
+        eval("astral.held-undo", "held = nil");
+        lua_host::set_enabled(stop, true);
+        (
+            decision.response.map(|response| response.status),
+            String::from_utf8(message.body).expect("a text body"),
+        )
+    };
+
+    let undone = hold("astral.net.respond(held, { status = 200, body = '{}' })");
+    let released = hold("astral.net.release(held, { body = 'released' })");
+    stop_host();
+    assert_eq!(undone.0, Some(200));
+
+    let expected = if stop == "astral.held-later" {
+        "released"
+    } else {
+        "releasedc"
+    };
+
+    assert_eq!(released, (None, expected.to_owned()));
+}
+
 fn commands(work: &Path) {
     let root = work.join("commands-host");
     plugin(
@@ -6554,5 +6622,7 @@ fn lua_host_scenarios() {
     segmented_choice_settings(&work);
     worker_jobs(&work);
     gateway_and_http_intercepts(&work);
+    held_answer_after_another_plugin_stops(&work, "astral.held-other");
+    held_answer_after_another_plugin_stops(&work, "astral.held-later");
     commands(&work);
 }

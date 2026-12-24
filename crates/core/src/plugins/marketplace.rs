@@ -30,7 +30,7 @@ const FILE_LIMIT: usize = 1 << 20;
 const PLUGIN_LIMIT: usize = 2 << 20;
 const PACK_LIMIT: usize = 16 << 20;
 const DOWNLOAD_WORKERS: usize = 8;
-const REFRESH_POLL: Duration = Duration::from_millis(250);
+const CATALOG_POLL: Duration = Duration::from_millis(250);
 const INSTALLING: &str = "Installing…";
 const FAILED: &str = "Failed";
 pub const KIND_PLUGIN: c_int = 0;
@@ -132,6 +132,33 @@ pub fn package_url(package: &Value) -> Option<String> {
 #[optimize(size)]
 pub fn current_catalog() -> Value {
     with_catalog(|catalog| catalog.entries.clone())
+}
+
+#[optimize(size)]
+fn catalog_loaded() -> bool {
+    with_catalog(|catalog| {
+        catalog
+            .entries
+            .as_object()
+            .is_some_and(|entries| !entries.is_empty())
+    })
+}
+
+#[optimize(size)]
+fn catalog_failed() -> bool {
+    with_catalog(|catalog| !catalog.loading && catalog.state == "failed")
+}
+
+/// Waits for the first catalog load to end, and says whether there is a catalog.
+#[optimize(size)]
+pub fn wait_for_catalog(limit: Duration) -> bool {
+    let started = Instant::now();
+
+    while !catalog_loaded() && !catalog_failed() && started.elapsed() < limit {
+        std::thread::sleep(CATALOG_POLL);
+    }
+
+    catalog_loaded()
 }
 
 #[optimize(size)]
@@ -1276,7 +1303,7 @@ fn wait_while_loading(limit: Duration) {
     let started = Instant::now();
 
     while with_catalog(|catalog| catalog.loading) && started.elapsed() < limit {
-        std::thread::sleep(REFRESH_POLL);
+        std::thread::sleep(CATALOG_POLL);
     }
 }
 

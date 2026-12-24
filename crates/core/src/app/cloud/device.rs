@@ -127,7 +127,7 @@ fn applied(kind: &str) -> Option<String> {
         .filter(|id| !id.is_empty() && id != DEFAULT_APPLIED)
 }
 
-fn listed(catalog: &Value, kind: &str) -> BTreeMap<String, String> {
+fn catalog_urls(catalog: &Value, kind: &str) -> BTreeMap<String, String> {
     catalog
         .get(kind)
         .and_then(Value::as_array)
@@ -143,10 +143,25 @@ fn listed(catalog: &Value, kind: &str) -> BTreeMap<String, String> {
         .collect()
 }
 
-fn collect_kind(kind: &str, catalog: &Value) -> KindDocument {
-    let sources = listed(catalog, kind);
-    let current = applied(kind);
-    let installs: Vec<Install> = installed_entries(kind)
+fn synced_urls(kind: &str, synced: &[&Document]) -> BTreeMap<String, String> {
+    synced
+        .iter()
+        .flat_map(|document| document.kind(kind).installs)
+        .map(|install| (install.id, install.url))
+        .collect()
+}
+
+/// Describes the installed addons of a kind. One the catalog lacks keeps the link it synced with.
+pub fn describe_installed(
+    kind: &str,
+    installed: &[Value],
+    current: Option<String>,
+    catalog: &Value,
+    synced: &[&Document],
+) -> KindDocument {
+    let mut sources = synced_urls(kind, synced);
+    sources.extend(catalog_urls(catalog, kind));
+    let installs: Vec<Install> = installed
         .iter()
         .filter_map(|entry| {
             let id = text(entry, "id");
@@ -186,11 +201,15 @@ pub fn core_settings(snapshot: &Value) -> Bucket {
     core
 }
 
-pub fn collect() -> Document {
+pub fn collect(synced: &[&Document]) -> Document {
     let catalog = crate::plugins::marketplace::current_catalog();
     let addons: BTreeMap<String, KindDocument> = KINDS
         .iter()
-        .map(|kind| ((*kind).to_owned(), collect_kind(kind, &catalog)))
+        .map(|kind| {
+            let installed = installed_entries(kind);
+            let described = describe_installed(kind, &installed, applied(kind), &catalog, synced);
+            ((*kind).to_owned(), described)
+        })
         .collect();
     let mut buckets = BTreeMap::new();
     let core = core_settings(&super::local::snapshot());

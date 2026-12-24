@@ -11,6 +11,7 @@ use crate::macho;
 
 const FIRST_PHOENIX_MAJOR: u64 = 357;
 const PRIVACY_SUFFIX: &str = "UsageDescription";
+const EXTENSION_FOLDER: &str = ".appex/";
 const KEPT_VERSIONS: usize = 5;
 const DAY_LENGTH: usize = "2026-12-23".len();
 const USAGE: &str = "usage: astral feed app-sources --template <app-repo.toml> --site <directory> [--ipa <astral.ipa> --slim <astral-slim.ipa> --url <release download folder> [--date <ISO date>] [--description <text>]]";
@@ -69,6 +70,16 @@ fn file_sha256(path: &Path) -> Result<String, String> {
     Ok(crate::hex::lower(&Sha256::digest(bytes)))
 }
 
+fn bundles(ipa: &mut Ipa, app: &str) -> Result<Vec<String>, String> {
+    let extensions = ipa.ordered_names()?.into_iter().filter_map(|name| {
+        name.strip_suffix("Info.plist")
+            .filter(|bundle| bundle.starts_with(app) && bundle.ends_with(EXTENSION_FOLDER))
+            .map(str::to_owned)
+    });
+
+    Ok(std::iter::once(app.to_owned()).chain(extensions).collect())
+}
+
 pub fn ipa_facts(path: &Path) -> Result<IpaFacts, String> {
     let size = std::fs::metadata(path)
         .map_err(|error| format!("{}: {error}", path.display()))?
@@ -76,16 +87,29 @@ pub fn ipa_facts(path: &Path) -> Result<IpaFacts, String> {
     let mut ipa = Ipa::open(path)?;
     let app = ipa.app()?;
     let info = ipa.info(&app)?;
-    let executable = text(&info, "CFBundleExecutable");
-    let binary = ipa.read(&format!("{app}{executable}"))?;
-    let entitlements = macho::entitlement_dictionary(&binary)
-        .map(|values| values.keys().cloned().collect())
-        .unwrap_or_default();
-    let privacy = info
-        .iter()
-        .filter(|(key, _)| key.ends_with(PRIVACY_SUFFIX))
-        .filter_map(|(key, value)| value.as_string().map(|text| (key.clone(), text.to_owned())))
-        .collect();
+    let mut entitlements = BTreeSet::new();
+    let mut privacy = BTreeMap::new();
+
+    for bundle in bundles(&mut ipa, &app)? {
+        let info = ipa.info(&bundle)?;
+        let executable = text(&info, "CFBundleExecutable");
+        let binary = ipa.read(&format!("{bundle}{executable}"))?;
+        entitlements.extend(
+            macho::entitlement_dictionary(&binary)
+                .into_iter()
+                .flat_map(|values| values.keys().cloned().collect::<Vec<_>>()),
+        );
+
+        for (key, value) in info
+            .iter()
+            .filter(|(key, _)| key.ends_with(PRIVACY_SUFFIX))
+            .filter_map(|(key, value)| Some((key, value.as_string()?)))
+        {
+            privacy
+                .entry(key.clone())
+                .or_insert_with(|| value.to_owned());
+        }
+    }
 
     Ok(IpaFacts {
         version: text(&info, "CFBundleShortVersionString"),

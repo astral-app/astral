@@ -21,6 +21,16 @@ icon: 'alert'
 	</Accordion>
 </Accordions>
 
+## Android Refuses to Install astral
+
+| Android says | What it means |
+| --- | --- |
+| **App not installed as package conflicts with an existing package** (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`) | A Discord signed with another key is still installed, maybe in a work profile, Secure Folder or second user. Uninstall it there, which signs you out. For the module, uninstall the old module once |
+| **App not installed as app isn't compatible with your phone** (`INSTALL_FAILED_NO_MATCHING_ABIS`) | astral needs Android 9 or newer and a 64-bit ARM phone |
+| **There was a problem parsing the package** | The app that opened the file doesn't know `.apks` bundles, or the download stopped halfway. Download it again and open it with Obtainium or App Manager |
+| **App blocked to protect your device** | Google Play Protect doesn't know apps from outside Google Play. If the file came from astral's releases, open **More details** and choose **Install anyway** |
+| **Blocked by Auto Blocker** | A Samsung setting under **Security and privacy**. Turn it off while you install |
+
 ## Starting Without Plugins
 
 When a plugin breaks Discord before you can reach Settings, close Discord, hold its icon on the home screen and choose **Start Without Plugins**. On Android, holding volume down while Discord opens does the same. astral then asks whether to turn plugins back on.
