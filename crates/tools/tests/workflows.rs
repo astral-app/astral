@@ -230,3 +230,51 @@ fn ci_tests_every_crate_the_workspace_leaves_out() {
 
     assert_eq!(tested, excluded);
 }
+
+fn ahead_of(place: &str, since: u64, main: bool, labels: &str) -> String {
+    let workflow = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../.github/workflows/runners.yml"),
+    )
+    .expect("runners.yml");
+    let filter = workflow
+        .split_once("--argjson now \"$(date +%s)\" '")
+        .and_then(|(_, rest)| rest.split_once("' <<<"))
+        .map(|(filter, _)| filter)
+        .expect("runners.yml orders the queue");
+    let turn = format!(r#"{{"run":"1","main":{main},"since":{since},"until":900}}"#);
+    let output = std::process::Command::new("jq")
+        .args(["-rn", "--arg", "place", place, "--argjson", "turn", &turn])
+        .args(["--argjson", "now", "500", "--argjson", "labels", labels])
+        .arg(format!("[$labels] | {filter}"))
+        .output()
+        .expect("jq runs");
+    assert!(output.status.success(), "{output:?}");
+    String::from_utf8(output.stdout).unwrap().trim().to_owned()
+}
+
+fn waiting(run: u64, main: bool, since: u64, until: u64) -> String {
+    let turn =
+        format!(r#"{{\"run\":\"{run}\",\"main\":{main},\"since\":{since},\"until\":{until}}}"#);
+    format!(r#"{{"name":"runner-wait-{run}","node_id":"L{run}","description":"{turn}"}}"#)
+}
+
+#[test]
+fn main_and_then_the_longest_wait_get_the_homelab_first() {
+    let labels = format!(
+        r#"[{},{},{},{{"name":"bug","node_id":"B","description":null}}]"#,
+        waiting(2, false, 100, 900),
+        waiting(3, true, 200, 900),
+        waiting(4, false, 50, 400),
+    );
+
+    assert_eq!(
+        ahead_of("runner-wait-9", 150, false, &labels),
+        "L3 3 false\nL4 4 true\nL2 2 false"
+    );
+    assert_eq!(ahead_of("runner-wait-9", 150, true, &labels), "L4 4 true");
+    assert_eq!(
+        ahead_of("runner-wait-2", 100, false, &labels),
+        "L3 3 false\nL4 4 true"
+    );
+}

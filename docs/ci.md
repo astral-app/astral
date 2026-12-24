@@ -36,6 +36,8 @@ The homelab runs one job at a time, so only `cli` and `rust-build` in CI ask for
 
 The picker (`runners.yml`) waits for a busy homelab, up to 1 minute for `cli` and 12 for `rust-build`. The runner disappears for a moment between jobs, so the picker looks four times before it gives up, and it logs what it saw.
 
+A run that finds the homelab busy leaves a `runner-wait-` label on the repository with its start time. When the homelab is idle again, runs on `main` go first and the rest follow in the order they asked; a run claims the machine only when nobody is ahead of it. A label is ignored and deleted once its run has finished or its waiting time is over.
+
 ## The astral CLI
 
 `cli.yml` builds the CLI for every push to `main` right away, outside the CI queue, so website deploys and betas find it while CI still waits for the push before. CI calls the same workflow and takes a finished build from the cache on any runner.

@@ -105,6 +105,32 @@ jobs:
           desired_lease="astral-reserved-$GITHUB_RUN_ID-${GITHUB_RUN_ATTEMPT:-1}"
           [ -z "$JOB_NAME" ] || desired_lease="$desired_lease:$JOB_NAME"
           claim=$(jq -cn --arg run "$GITHUB_RUN_ID" --arg attempt "${GITHUB_RUN_ATTEMPT:-1}" --arg job "$JOB_NAME" '{run:$run,attempt:$attempt,job:$job}')
+          now=$(date +%s)
+          place="runner-wait-$GITHUB_RUN_ID-${GITHUB_RUN_ATTEMPT:-1}-$(cksum <<< "$JOB_NAME" | cut -d' ' -f1)"
+          turn=$(jq -cn --arg run "$GITHUB_RUN_ID" --argjson main "$([ "$GITHUB_REF" = refs/heads/main ] && echo true || echo false)" --argjson since "$now" --argjson until "$((now + WAIT_SECONDS + 60))" '{run:$run,main:$main,since:$since,until:$until}')
+          leave_queue() {
+            [ -z "${queued:-}" ] || api --silent --method DELETE "repos/$GITHUB_REPOSITORY/labels/$place" || true
+            queued=''
+          }
+          join_queue() {
+            [ -z "${queued:-}" ] || return 0
+            jq -cn --arg name "$place" --arg description "$turn" '{name:$name,description:$description,color:"ededed"}' | api --silent --method POST "repos/$GITHUB_REPOSITORY/labels" --input - || return 0
+            queued=yes
+          }
+          waiting_ahead() {
+            local ahead=0 id run gone labels
+            labels=$(api --paginate "repos/$GITHUB_REPOSITORY/labels?per_page=100") || labels='[]'
+            while read -r id run gone; do
+              [ -n "$id" ] || continue
+              if [ "$gone" != true ] && [ "$(api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.status')" != completed ]; then
+                ahead=$((ahead + 1))
+              else
+                delete_lock "$id" || true
+              fi
+            done < <(jq -rs --arg place "$place" --argjson turn "$turn" --argjson now "$(date +%s)" 'def rank: [(.main | not), .since, .name]; ($turn + {name: $place}) as $mine | [.[][] | select((.name | startswith("runner-wait-")) and .name != $place) | . as $label | (.description | fromjson?) + {name: $label.name, id: $label.node_id}] | sort_by(rank) | .[] | select(.until < $now or rank < ($mine | rank)) | "\(.id) \(.run) \(.until < $now)"' <<< "$labels")
+            echo "$ahead"
+          }
+          trap leave_queue EXIT
           echo "Trusted: $TRUSTED"
           if [ "$FORCE_HOSTED" != "true" ] && [ "$TRUSTED" = "true" ] && [ -n "$GH_TOKEN" ]; then
             deadline=$((SECONDS + WAIT_SECONDS))
@@ -117,6 +143,13 @@ jobs:
             while [ "$reserved" -eq 0 ]; do
               online=$(api --paginate "repos/$GITHUB_REPOSITORY/actions/runners?per_page=100" --jq '.runners[] | select(.status == "online") | select(([.labels[].name] | index("astral-ci")) != null) | select(([.labels[].name] | index("X64")) != null) | select(([.labels[].name] | index("Linux")) != null) | "\(.id) \(.busy)"') || online=''
               ids=$(awk '$2 == "false" { print $1 }' <<< "$online")
+              if [ -n "$ids" ]; then
+                ahead=$(waiting_ahead)
+                if [ "$ahead" -ge "$(wc -w <<< "$ids")" ]; then
+                  echo "$ahead runs are first in line"
+                  ids=''
+                fi
+              fi
               for id in $ids; do
                 info=$(api "repos/$GITHUB_REPOSITORY/actions/runners/$id") || continue
                 jq -e '.status == "online" and .busy == false' <<< "$info" >/dev/null || continue
@@ -161,6 +194,7 @@ jobs:
               if [ "$runner" != '["ubuntu-latest"]' ] || [ "$absences" -ge 4 ] || [ "$SECONDS" -ge "$deadline" ]; then
                 break
               fi
+              join_queue
               sleep 20
             done
           fi
