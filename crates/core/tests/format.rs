@@ -1,8 +1,8 @@
 use core::ffi::CStr;
 
 use astral_core::wire::format::{
-    unknown_op,    MAX_SPANS, Span, find_string, scan, type_is, wire_child, wire_color_property, wire_parent_of,
-    wire_scan, wire_string_property, wire_string_property_prefix,
+    MAX_SPANS, Span, find_string, scan, type_is, unknown_op, wire_child, wire_color_property,
+    wire_parent_of, wire_scan, wire_string_property, wire_string_property_prefix,
 };
 
 use astral_core::wire::out::{Out, wire_prop_int, wire_prop_string, wire_put_children, wire_put8};
