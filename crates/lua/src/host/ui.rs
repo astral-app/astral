@@ -12,10 +12,12 @@ use crate::api::{self as lua, Mode, NOREF};
 
 use crate::host::api::Outcome;
 use crate::host::permission_prompt::Decision;
+use crate::host::required_hooks::RequiredHook;
 use crate::host::rules::{PatchRule, TextRule};
 
 use crate::host::{
-    self as host, NoticeTone, Platform, Plugin, SettingsButton, SettingsNotice, Switch, TextSetting,
+    self as host, NoticeTone, OutgoingTransform, Platform, Plugin, SettingsButton, SettingsNotice,
+    Switch, TextSetting,
 };
 
 pub fn snowflake_text(value: &str) -> bool {
@@ -2782,6 +2784,8 @@ pub fn delete_local_message(lua: &mut Lua) -> Outcome {
     )
 }
 
+const MAX_OUTGOING_TRANSFORMS: usize = 16;
+
 fn register_function(
     lua: &mut Lua,
     permission: Option<Capability>,
@@ -2807,13 +2811,31 @@ fn register_function(
 }
 
 pub fn register_outgoing_transform(lua: &mut Lua) -> Outcome {
-    register_function(
-        lua,
-        Some(Capability::DiscordMessagesSend),
-        16,
-        "astral.messages.transform: at most 16 transforms per plugin",
-        |plugin| &mut plugin.outgoing_message_transforms,
-    )
+    lua.require_declared(Capability::DiscordMessagesSend)?;
+    lua.check_type(1, lua::Type::Function)?;
+
+    if me(lua).outgoing_message_transforms.len() >= MAX_OUTGOING_TRANSFORMS {
+        return Err("astral.messages.transform: at most 16 transforms per plugin".into());
+    }
+
+    let required = lua.is_table(2) && {
+        lua.get_field(2, "required");
+        let required = lua.is_true(-1);
+        lua.pop(1);
+        required
+    };
+    let reference = lua.reference_at(1);
+    let plugin = me(lua);
+    plugin.outgoing_message_transforms.push(OutgoingTransform {
+        reference,
+        required,
+    });
+
+    if required {
+        plugin.required_hooks.push(RequiredHook::MessageText);
+    }
+
+    Ok(0)
 }
 
 pub fn register_media_save_handler(lua: &mut Lua) -> Outcome {

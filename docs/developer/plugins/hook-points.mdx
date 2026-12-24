@@ -74,7 +74,7 @@ Each registers a function astral calls whenever its moment comes, until the plug
 | `astral.motion.start(fn, { rate }?)` |
 | `astral.camera.capture({ facing, max_size }, fn)` |
 | `astral.microphone.record({ seconds }, fn)` |
-| `astral.net.intercept{path, method?, request?, response?}` |
+| `astral.net.intercept{path, method?, request?, response?, required?}` |
 | `astral.commands.register{name, description, options?, execute}` |
 | `astral.keys.register({ input, modifiers?, title }, fn)` |
-| `astral.messages.transform(fn)` |
+| `astral.messages.transform(fn, { required }?)` |

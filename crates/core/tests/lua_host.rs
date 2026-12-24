@@ -5331,6 +5331,109 @@ fn held_answer_after_another_plugin_stops(work: &Path, stop: &str) {
     assert_eq!(released, (None, expected.to_owned()));
 }
 
+fn send_message(content: &str) -> (Option<i64>, String) {
+    use astral_core::app::exchange::{Decision, EVERY_STAGE, begin_request};
+
+    let outgoing = request(
+        "POST",
+        "https://discord.com/api/v9/channels/1/messages",
+        "/api/v9/channels/1/messages",
+        &[("content-type", "application/json")],
+        &json!({ "content": content }).to_string(),
+    );
+    let sent = String::from_utf8(outgoing.body.clone()).expect("a text body");
+
+    match begin_request(outgoing, EVERY_STAGE) {
+        Decision::Block => panic!("the message was blocked"),
+        Decision::Respond(response) => (Some(response.status), String::new()),
+        Decision::Forward { request, .. } => (
+            None,
+            request.map_or(sent, |request| {
+                String::from_utf8(request.body).expect("a text body")
+            }),
+        ),
+    }
+}
+
+fn required_hooks_keep_messages_when_they_fail(work: &Path, broken: &str) {
+    let id = "astral.required";
+    let root = work.join(format!("required-hooks-{}", broken.len()));
+    plugin(
+        &root,
+        "required",
+        &manifest(id, &["net.discord", "discord.messages.send"]),
+        broken,
+    );
+    let sheets = recorder::<(u64, Value)>();
+    let record = sheets.clone();
+    on("openSheet", move |arguments| {
+        push(
+            &record,
+            (arguments[0].as_u64().unwrap_or(0), arguments[1].clone()),
+        );
+        json!(true)
+    });
+    start_host(&root, developer_settings(&root), None);
+
+    let answer = |asked: usize, action: &'static str| {
+        let sheets = sheets.clone();
+        std::thread::spawn(move || {
+            eventually("the question opens", || recorded(&sheets).len() == asked);
+            let (sheet, spec) = last(&sheets).expect("a sheet");
+            assert!(spec.to_string().contains("secret"), "{spec}");
+            lua_host::sheet_event(sheet, action, "", action.is_empty());
+        })
+    };
+
+    let first = answer(1, "required.keep");
+    assert_eq!(send_message("secret").0, Some(400));
+    first.join().expect("the first answer");
+    let second = answer(2, "");
+    assert_eq!(send_message("secret").0, Some(400));
+    second.join().expect("the second answer");
+    let third = answer(3, "required.send");
+    assert!(send_message("secret").1.contains("secret"));
+    third.join().expect("the third answer");
+    let fourth = answer(4, "required.turn_off");
+    assert!(send_message("secret").1.contains("secret"));
+    fourth.join().expect("the fourth answer");
+    assert!(send_message("secret").1.contains("secret"));
+    assert_eq!(recorded(&sheets).len(), 4);
+    lua_host::set_enabled(id, true);
+    assert_eq!(send_message("fine").0, None);
+    assert_eq!(recorded(&sheets).len(), 4);
+    stop_host();
+}
+
+fn broken_text_keeps_the_other_changes(work: &Path) {
+    let root = work.join("broken-text-host");
+    let sends = ["discord.messages.send"];
+    plugin(
+        &root,
+        "a-first",
+        &manifest("astral.text-first", &sends),
+        "astral.messages.transform(fn(content) return content .. '1' end)\n",
+    );
+    plugin(
+        &root,
+        "b-cut",
+        &manifest("astral.text-cut", &sends),
+        "astral.messages.transform(fn(content) return content .. string.char(0xF0) end)\n",
+    );
+    plugin(
+        &root,
+        "c-last",
+        &manifest("astral.text-last", &sends),
+        "astral.messages.transform(fn(content) return content .. '2' end)\n",
+    );
+    start_host(&root, developer_settings(&root), None);
+    assert_eq!(
+        events::transform_outgoing_message("1", "create", "hi").as_deref(),
+        Some("hi12")
+    );
+    stop_host();
+}
+
 fn commands(work: &Path) {
     let root = work.join("commands-host");
     plugin(
@@ -6624,5 +6727,14 @@ fn lua_host_scenarios() {
     gateway_and_http_intercepts(&work);
     held_answer_after_another_plugin_stops(&work, "astral.held-other");
     held_answer_after_another_plugin_stops(&work, "astral.held-later");
+    required_hooks_keep_messages_when_they_fail(
+        &work,
+        "astral.net.intercept({ method = 'POST', path = '/messages$', required = true, request = fn(request) if request.body:find('secret') then error('no secret') end end })\n",
+    );
+    required_hooks_keep_messages_when_they_fail(
+        &work,
+        "astral.messages.transform(fn(text) if text == 'secret' then error('no secret') end end, { required = true })\n",
+    );
+    broken_text_keeps_the_other_changes(&work);
     commands(&work);
 }

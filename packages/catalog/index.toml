@@ -1073,7 +1073,7 @@ permissions = ["discord.messages", "ui.message_background", "ui.dialogs"]
 [[plugins]]
 id = "astral.clear-urls"
 name = "Clear URLs"
-version = "0.0.3"
+version = "0.0.4"
 description = "Removes tracking garbage from URLs before you send them."
 icon = "LinkIcon"
 permissions = ["discord.messages.send"]
@@ -1502,7 +1502,7 @@ permissions = ["discord.api", "discord.messages", "events.gateway", "ui.insert"]
 [[plugins]]
 id = "astral.anonymise-filenames"
 name = "Anonymise Filenames"
-version = "0.0.5"
+version = "0.0.6"
 description = "Replaces the names of files you upload with random characters, a fixed name or a timestamp, keeping the extension."
 icon = "FileIcon"
 permissions = ["net.discord", "ui.patch", "ui.insert"]

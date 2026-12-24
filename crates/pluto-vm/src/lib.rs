@@ -17,7 +17,7 @@ mod memory;
 mod op;
 mod packed;
 mod packlib;
-mod pattern;
+pub mod pattern;
 mod shape;
 mod shared;
 mod stack;
@@ -31,6 +31,7 @@ mod trace;
 mod utf8lib;
 mod value;
 mod vm;
+
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 
@@ -75,6 +76,7 @@ pub fn run_to_string(source: &[u8], chunkname: &str) -> String {
             Kind::Str(text) => String::from_utf8_lossy(&text).into_owned(),
             other => format!("(error object is a {} value)", other.type_name()),
         };
+
         printed
             .borrow_mut()
             .extend_from_slice(format!("error: {message}\n").as_bytes());
