@@ -18,6 +18,7 @@ import {
 	RestartIcon,
 	SearchIcon,
 	SidebarIcon,
+	SnowflakeIcon,
 	TocIcon,
 	TerminalIcon,
 	UsersIcon,
@@ -39,6 +40,8 @@ import { IconPackBuilder } from './builders/icon-pack-builder';
 import { HistoryDialog } from './workspace/history-dialog';
 import { PublishDialog } from './publish/publish-dialog';
 import { SyncDialog } from './publish/sync-dialog';
+import { setSnowing, snowing } from './snow/snow-mode';
+import { Snow } from './snow/snow';
 import { gpuAvailable, gpuSwitch, setGpuDrawing } from './sim/gpu-mode';
 import { ManifestProblems } from './manifest-problems';
 import { CommandMenu, type Action } from './commands';
@@ -104,6 +107,7 @@ export function StudioApp() {
 	const [commandsOpen, setCommandsOpen] = createSignal(false);
 	const [filesOpen, setFilesOpen] = createSignal(false);
 	const popout = createPopout(() => session.platform);
+	const measuring = new URLSearchParams(location.search).has('frames');
 	let editor: EditorApi | undefined;
 	let top: HTMLElement | undefined;
 	let editorColumn: HTMLElement | undefined;
@@ -558,6 +562,13 @@ export function StudioApp() {
 				keys: KEYS.popout,
 				run: togglePhone,
 			},
+			{
+				id: 'snow',
+				label: snowing() ? 'Stop the snow' : 'Let it snow',
+				group: 'View',
+				icon: SnowflakeIcon,
+				run: () => setSnowing(!snowing()),
+			},
 			recordingClip()
 				? {
 						id: 'clip-stop',
@@ -922,6 +933,9 @@ export function StudioApp() {
 				studio={studio}
 			/>
 			<Dialogs dialogs={workspace.dialogs} />
+			<Show when={snowing() && !measuring}>
+				<Snow />
+			</Show>
 		</div>
 	);
 }
