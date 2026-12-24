@@ -45,3 +45,26 @@ fn definition_works_in_a_document_with_no_folder_on_disk() {
     assert_eq!(location["uri"], uri, "{reply}");
     assert_eq!(location["range"]["start"]["line"], 0, "{reply}");
 }
+
+#[test]
+fn an_editor_can_check_documents_itself() {
+    let opened = |options: Value| {
+        let mut server = Server::new(compile, "test");
+
+        send(
+            &mut server,
+            json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "capabilities": {}, "initializationOptions": options } }),
+        );
+
+        send(
+            &mut server,
+            json!({ "jsonrpc": "2.0", "method": "textDocument/didOpen", "params": { "textDocument": { "uri": "file:///main.lua", "languageId": "lua", "version": 1, "text": "local a = 1\n" } } }),
+        )
+    };
+
+    assert_eq!(
+        opened(Value::Null)["method"],
+        "textDocument/publishDiagnostics"
+    );
+    assert_eq!(opened(json!({ "publishDiagnostics": false })), Value::Null);
+}
