@@ -2456,7 +2456,7 @@ function astral.discord.permissions(guild, user, channel) end
 ---@param callback fun(response: { ok: boolean, status: integer, body: string, error?: string })
 ---@return integer request
 function astral.discord.request(options, callback) end
----Authorizes an OAuth2 app as the signed-in account without a browser, as Discord's own authorize screen does, and passes the code the app's server exchanges for a token. Needs `discord.api`; API 0.1.42.
+---Authorizes an OAuth2 app as the signed-in account without a browser, as Discord's own authorize screen does, and passes the code the app's server exchanges for a token. astral first asks the user, naming the app and its access; a no gives the error `declined` (API 0.21.0). Needs `discord.api`; API 0.1.42.
 ---@param client_id string the app's id
 ---@param scopes string[] such as { "identify" }
 ---@param callback fun(code: string?, location: string?, error: string?)
