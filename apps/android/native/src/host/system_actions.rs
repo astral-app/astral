@@ -418,6 +418,27 @@ pub fn open_url(env: &mut Env, url: String) -> Result<()> {
     })
 }
 
+pub fn open_first_url(env: &mut Env, urls: Vec<String>) -> Result<()> {
+    java::on_main(env, move |env| {
+        let Some(activity) = activities::main(env)? else {
+            return Ok(());
+        };
+
+        for url in &urls {
+            let opened = java::attempt(env, |env| {
+                let intent = intents::view(env, url)?;
+                intents::start(env, &activity, &intent)
+            });
+
+            if opened.is_some() {
+                break;
+            }
+        }
+
+        Ok(())
+    })
+}
+
 fn save_to_downloads(env: &mut Env, context: &JObject, path: &str) -> Result<bool> {
     let file = std::path::Path::new(path);
 
