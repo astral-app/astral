@@ -97,7 +97,6 @@ toml_parser = { version = "1" }
 toml_writer = { version = "1" }
 tracing = { version = "0.1" }
 tracing-core = { version = "0.1" }
-ttf-parser = { version = "0.25", features = ["gvar-alloc"] }
 ureq = { version = "3", default-features = false, features = ["json", "rustls-no-provider", "rustls-webpki-roots"] }
 usvg = { version = "0.51", default-features = false, features = ["fontdb"] }
 winnow = { version = "1" }
