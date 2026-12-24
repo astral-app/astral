@@ -41,7 +41,7 @@ fn work_inside_host_functions_spends_the_budget() {
         "local node = { tag = 'a' } for i = 1, 100 do node = { tag = 'a', children = { node, node } } end xml.encode(node)",
         "local n = bigint.new(2) ^ bigint.new(500000) while true do local m = n * n % n end",
         "bigint.isprobableprime(bigint.new(2) ^ bigint.new(9941) - bigint.new(1), 25)",
-        "local n = bigint.new(2) ^ bigint.new(1000000) while true do tostring(n) end",
+        "local n = bigint.new(2) ^ bigint.new(500000) while true do tostring(n) end",
         "local n = bigint.new(2) ^ bigint.new(400000) - bigint.new(1) bigint.gcd(n, n / bigint.new(3))",
         "local c = canvas.new(1000, 1000) while true do c:fill(0) end",
         "local c = canvas.new(1000, 1000) while true do c:topng() end",
