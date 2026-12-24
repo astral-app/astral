@@ -75,15 +75,15 @@ fn install_debug(vm: &mut Vm) {
         .set_str("sethook", Value::native("sethook", sethook));
 }
 
-fn message_of(error: &Error) -> String {
+pub fn message_of(error: &Error) -> String {
     text_of(&error.value())
 }
 
-pub fn run(files: &[String], environment: &[(&str, &str)]) -> Result<(), String> {
-    let Some((main, rest)) = files.split_first() else {
-        return Err("lua: no file to run".into());
-    };
+pub fn load(vm: &mut Vm, source: &[u8], name: &str) -> Result<Value, String> {
+    vm.load(source, name).map_err(|error| message_of(&error))
+}
 
+pub fn prepared(environment: &[(&str, &str)]) -> Result<Vm, String> {
     let environment: HashMap<String, String> = environment
         .iter()
         .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
@@ -93,7 +93,19 @@ pub fn run(files: &[String], environment: &[(&str, &str)]) -> Result<(), String>
     crate::vm_os::install(&mut vm, environment);
     install_debug(&mut vm);
     crate::vm_modules::install(&mut vm);
+    let bootstrap = load(&mut vm, BOOTSTRAP.as_bytes(), "=vm-bootstrap")?;
+    vm.call(bootstrap, Vec::new())
+        .map_err(|error| message_of(&error))?;
 
+    Ok(vm)
+}
+
+pub fn run(files: &[String], environment: &[(&str, &str)]) -> Result<(), String> {
+    let Some((main, rest)) = files.split_first() else {
+        return Err("lua: no file to run".into());
+    };
+
+    let mut vm = prepared(environment)?;
     let arg = vm.new_table();
 
     for (index, file) in files.iter().enumerate() {
@@ -104,16 +116,9 @@ pub fn run(files: &[String], environment: &[(&str, &str)]) -> Result<(), String>
 
     vm.set_global("arg", Value::Table(arg));
 
-    let bootstrap = vm
-        .load(BOOTSTRAP.as_bytes(), "=vm-bootstrap")
-        .map_err(|error| message_of(&error))?;
-    vm.call(bootstrap, Vec::new())
-        .map_err(|error| message_of(&error))?;
-
     let source = std::fs::read(main).map_err(|error| format!("{main}: {error}"))?;
-    let chunk = vm
-        .load(&source, &format!("@{main}"))
-        .map_err(|error| format!("{main}: {}", message_of(&error)))?;
+    let chunk =
+        load(&mut vm, &source, &format!("@{main}")).map_err(|error| format!("{main}: {error}"))?;
     let arguments = rest.iter().map(|file| Value::str(file)).collect();
     vm.call(chunk, arguments)
         .map_err(|error| message_of(&error))?;

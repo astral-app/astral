@@ -6,7 +6,7 @@ use std::sync::Mutex;
 
 use super::{Builder, Change, Chip, MUTED_TEXT, Role, TRANSLUCENT_FILL, Toolbar, style};
 
-const MAX_SEGMENTS: usize = 6;
+const MAX_SEGMENTS: usize = 5;
 const SEGMENT_HEIGHT: f64 = 40.0;
 const SEGMENT_INSET: f32 = 4.0;
 pub(super) const SEGMENT_SELECTED: u32 = 0x29FF_FFFF;
@@ -30,6 +30,13 @@ fn glides_from(chips: &[Chip], selected: usize) -> Option<usize> {
         .map(|(_, index)| index)
 }
 
+/// The switcher's lines: one while its names fit, or two of about the same length.
+fn lines(chips: &[Chip]) -> impl Iterator<Item = &[Chip]> {
+    let count = chips.len().div_ceil(MAX_SEGMENTS).max(1);
+
+    chips.chunks(chips.len().div_ceil(count).max(1))
+}
+
 /// Pulls the controls up into the list's top padding, so they sit 12 under the header as on Unbound.
 const PULL_UP: f32 = 8.0;
 
@@ -44,8 +51,8 @@ impl Builder<'_> {
             rows.push(self.control_row(toolbar));
         }
 
-        if !toolbar.chips.is_empty() {
-            rows.push(self.chip_row(&toolbar.chips));
+        for line in lines(&toolbar.chips) {
+            rows.push(self.chip_row(line));
         }
 
         let inner = self.node(b"view", 4);
@@ -74,12 +81,11 @@ impl Builder<'_> {
         header
     }
 
-    /// The kind switcher on one line, like Discord's `SegmentedControl` that Unbound uses for the same switch:
+    /// One line of the kind switcher, like Discord's `SegmentedControl` that Unbound uses for the same switch:
     /// a pill track whose segments share its width, never wrapping. The raised pill sits behind the segments and
     /// glides to the newly selected one.
     pub(super) fn chip_row(&mut self, chips: &[Chip]) -> i32 {
         let properties = self.properties;
-        let chips = &chips[..chips.len().min(MAX_SEGMENTS)];
         let mut children = Vec::with_capacity(chips.len() + 1);
 
         if let Some(selected) = chips.iter().position(|chip| chip.selected) {
@@ -181,6 +187,20 @@ mod tests {
                 selected: false,
             })
             .collect()
+    }
+
+    #[test]
+    fn a_switcher_with_many_kinds_shows_all_of_them_on_two_lines() {
+        let lengths = |count| {
+            lines(&chips(&vec!["kind"; count]))
+                .map(<[Chip]>::len)
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(lengths(0), Vec::<usize>::new());
+        assert_eq!(lengths(5), [5]);
+        assert_eq!(lengths(6), [3, 3]);
+        assert_eq!(lengths(7), [4, 3]);
     }
 
     #[test]

@@ -28,6 +28,7 @@ pub mod objc_calls;
 pub mod phoenix_data;
 pub mod phoenix_defaults;
 pub mod phoenix_props;
+pub mod phone_bench;
 pub mod plugin_tests;
 pub mod previous_versions;
 pub mod sdk_wit;

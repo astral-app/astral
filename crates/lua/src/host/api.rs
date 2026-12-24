@@ -12,6 +12,7 @@ use crate::discord::cache as discord;
 use crate::handle::Lua;
 use crate::plugins::database::{self as plugin_database, Cell};
 use crate::plugins::files::{self as plugin_files, Written};
+use crate::plugins::package::EVERY_SEND_API;
 use crate::plugins::storage::{self as plugin_storage, Storage};
 use crate::support::bridge::epoch_ms;
 use crate::wire::refresh_scope::Scope;
@@ -967,6 +968,22 @@ pub fn discord_raw_message(lua: &mut Lua) -> Outcome {
 }
 
 const DEFAULT_SEARCH_RESULTS: usize = 25;
+
+/// Whether the plugin expects its send function to see edits, forum posts and new threads too.
+pub fn hooks_every_send(lua: &mut Lua) -> Outcome {
+    let is_new = lua
+        .plugin()
+        .is_some_and(|plugin| plugin.package.min_api_version >= EVERY_SEND_API);
+    lua.push_bool(is_new);
+
+    Ok(1)
+}
+
+pub fn refusal_text(lua: &mut Lua) -> Outcome {
+    lua.push_str(crate::support::translations::tr("ASTRAL_ADDON_UNSENT"));
+
+    Ok(1)
+}
 
 pub fn messages_search(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::DiscordMessagesContent)?;

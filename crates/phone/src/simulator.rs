@@ -497,6 +497,20 @@ fn header_pairs(response: &Response) -> Vec<(String, String)> {
         .collect()
 }
 
+pub(crate) fn request_of(method: &str, route: &str, body: &Value) -> HttpRequest {
+    HttpRequest {
+        method: method.to_owned(),
+        url: format!("{API}{route}"),
+        headers: vec![("Content-Type".to_owned(), "application/json".to_owned())],
+        body: if body.is_null() {
+            Vec::new()
+        } else {
+            body.to_string().into_bytes()
+        },
+        ..HttpRequest::default()
+    }
+}
+
 fn escaped(text: &str) -> String {
     text.bytes().map(|byte| format!("%{byte:02X}")).collect()
 }
@@ -3492,28 +3506,31 @@ impl Simulator {
             return None;
         }
 
-        let request = HttpRequest {
-            method: method.to_owned(),
-            url: format!("{API}{route}"),
-            path: String::new(),
-            headers: vec![("Content-Type".to_owned(), "application/json".to_owned())],
-            body: if body.is_null() {
-                Vec::new()
-            } else {
-                body.to_string().into_bytes()
-            },
-            ..HttpRequest::default()
+        let request = request_of(method, route, body);
+        let decision = exchange::begin_request(request.clone(), exchange::EVERY_STAGE);
+
+        self.carry_out(request, decision)
+    }
+
+    pub(crate) fn carry_out(
+        &mut self,
+        request: HttpRequest,
+        decision: exchange::Decision,
+    ) -> Option<HttpResponse> {
+        let (request, exchange) = match decision {
+            exchange::Decision::Block => return None,
+            exchange::Decision::Respond(response) => return Some(response),
+            exchange::Decision::Forward {
+                request: changed,
+                exchange,
+            } => (changed.unwrap_or(request), exchange),
         };
-        let (request, exchange) =
-            match exchange::begin_request(request.clone(), exchange::EVERY_STAGE) {
-                exchange::Decision::Block => return None,
-                exchange::Decision::Respond(response) => return Some(response),
-                exchange::Decision::Forward {
-                    request: changed,
-                    exchange,
-                } => (changed.unwrap_or(request), exchange),
-            };
-        let path = request.url.strip_prefix(API).unwrap_or(route).to_owned();
+
+        let path = request
+            .url
+            .strip_prefix(API)
+            .unwrap_or(&request.url)
+            .to_owned();
         let body = serde_json::from_slice(&request.body).unwrap_or(Value::Null);
         let answer = self.server.request(&request.method, &path, &body);
         self.sync();
@@ -3627,6 +3644,19 @@ impl Simulator {
         self.server.viewing_as.clone_from(&roles);
         self.client.viewing_as = roles;
         self.stale = true;
+    }
+
+    pub fn lift_rate_limits(&mut self) {
+        self.server.unhurried = true;
+    }
+
+    pub fn change_channel(&mut self, channel: &str, fields: &Value) {
+        let Some(found) = self.server.channels.get(channel).cloned() else {
+            return;
+        };
+
+        self.server.change_channel(channel, &found, fields);
+        self.sync();
     }
 
     pub fn act_as(&mut self, command: &Value) -> Result<Value, String> {

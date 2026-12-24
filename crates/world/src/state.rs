@@ -80,6 +80,7 @@ pub struct World {
     pub(crate) buckets: BTreeMap<String, Bucket>,
     pub viewing_as: Option<Vec<String>>,
     pub(crate) promises: Vec<Promise>,
+    pub unhurried: bool,
     events: Vec<Value>,
     sequence: u64,
     created: u64,
