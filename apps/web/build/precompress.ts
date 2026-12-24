@@ -10,7 +10,7 @@ import { repoRoot } from './addons.ts';
 const CACHE = join(repoRoot, 'target', 'studio-brotli');
 const PUBLIC_DIR = join(import.meta.dirname, '..', 'public');
 const TEXTS = 'discord-strings';
-const COMPRESSED = /\.(?:bin|pack|wasm)$/;
+const COMPRESSED = /\.(?:bin|lua|pack|toml|wasm)$/;
 const compress = promisify(brotliCompress);
 
 async function brotli(source: Uint8Array): Promise<string> {
@@ -33,7 +33,16 @@ async function brotli(source: Uint8Array): Promise<string> {
 }
 
 /**
- * Writes a Brotli copy at the highest level beside the engine, icon pack, recorded screens and language files,
+ * Whether a built file is sent as a Brotli copy: large binaries, and text types Cloudflare does not compress.
+ * @param name The file's name.
+ * @returns True for the engine, packs, recorded screens and the Lua and TOML files.
+ */
+export function isPrecompressed(name: string): boolean {
+	return COMPRESSED.test(name);
+}
+
+/**
+ * Writes a Brotli copy at the highest level beside the engine, icon pack, recorded screens, Lua, TOML and language files,
  * which the server sends as they are. Copies are kept between builds, because the engine takes minutes to compress.
  * @returns The plugin.
  */
@@ -60,7 +69,7 @@ export function astralPrecompress(): Plugin {
 			]);
 			const used = await Promise.all(
 				[...sources]
-					.filter(([name]) => COMPRESSED.test(name))
+					.filter(([name]) => isPrecompressed(name))
 					.map(async ([name, source]) => {
 						const copy = await brotli(source);
 
