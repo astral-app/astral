@@ -1,4 +1,4 @@
-import type { SyncStep, syncPlan } from '~/studio/engine/tools';
+import type { ManifestChange, SyncStep } from '~/studio/engine/tools';
 import type { GithubLink } from '~/studio/workspace/projects';
 
 import { client, GithubError } from './pull-request';
@@ -13,15 +13,22 @@ type RemoteFile = { sha: string; text: string };
 
 export type SyncChoice = 'auto' | 'keep-mine' | 'take-theirs';
 
+export type SyncTools = Pick<
+	typeof import('~/studio/engine/tools'),
+	'syncPlan' | 'updatedManifest' | 'updatedTheme'
+>;
+
+export type PluginManifest = { text: string } & Omit<ManifestChange, 'manifest'>;
+
 export type SyncOptions = {
 	token: string;
 	link: GithubLink;
 	source: string;
 	main: string;
-	manifest?: string;
+	manifest?: PluginManifest;
 	choice?: SyncChoice;
 	request?: typeof fetch;
-	plan?: typeof syncPlan;
+	tools?: SyncTools;
 };
 
 export type SyncResult = { step: SyncStep; source: string; base?: string };
@@ -106,17 +113,37 @@ function chosenStep(planned: SyncStep, choice: SyncChoice): SyncStep {
 	return choice === 'keep-mine' ? 'push' : 'pull';
 }
 
+async function writeManifest(
+	github: Github,
+	link: GithubLink,
+	{ text, ...change }: PluginManifest,
+	tools: SyncTools,
+) {
+	const theirs = await remoteFile(github, link, MANIFEST_FILE);
+	const updated = theirs ? tools.updatedManifest({ ...change, manifest: theirs.text }) : text;
+
+	if (theirs?.text !== updated) {
+		await writeFile(github, link, MANIFEST_FILE, updated, theirs);
+	}
+}
+
 /**
  * Syncs a plugin's code or a theme's TOML with a folder in a GitHub repository, pulling or pushing whichever side moved since the last sync.
- * @param options The token, the linked folder, the local source under its file name, a plugin's manifest, and how to settle a conflict.
- * @returns What happened, the source to keep, and the blob id both sides now share.
+ * A push changes only what the studio changed in a manifest or theme that is already there.
+ * @param options The token, the linked folder, the local source under its file name, what a plugin's manifest needs, and how to settle a conflict.
+ * @returns What happened, the source to keep, and the repository's blob id.
  */
 export async function syncWithGithub(options: SyncOptions): Promise<SyncResult> {
 	const github = client(options.token, options.request);
-	const { link, source } = options;
+	const { link, source, manifest } = options;
 	const remote = await remoteFile(github, link, options.main);
-	const plan = options.plan ?? (await import('~/studio/engine/tools')).syncPlan;
-	const planned = plan({ base: link.base, local: source, remote: remote?.sha });
+	const tools = options.tools ?? (await import('~/studio/engine/tools'));
+	const planned = tools.syncPlan({
+		base: link.base,
+		synced: link.synced,
+		local: source,
+		remote: remote?.sha,
+	});
 	const step = chosenStep(planned, options.choice ?? 'auto');
 
 	if (step === 'conflict') {
@@ -131,17 +158,12 @@ export async function syncWithGithub(options: SyncOptions): Promise<SyncResult> 
 		return { step, source, base: remote?.sha };
 	}
 
-	const base = await writeFile(github, link, options.main, source, remote);
-
-	if (options.manifest === undefined) {
-		return { step: 'push', source, base };
+	if (manifest) {
+		await writeManifest(github, link, manifest, tools);
 	}
 
-	const manifest = await remoteFile(github, link, MANIFEST_FILE);
-
-	if (manifest?.text !== options.manifest) {
-		await writeFile(github, link, MANIFEST_FILE, options.manifest, manifest);
-	}
+	const text = manifest || !remote ? source : tools.updatedTheme(remote.text, source);
+	const base = await writeFile(github, link, options.main, text, remote);
 
 	return { step: 'push', source, base };
 }

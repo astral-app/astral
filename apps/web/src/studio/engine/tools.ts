@@ -3,12 +3,13 @@ import type { JsonObject, JsonValue } from '~/json';
 import { engine, takePrinted } from './engine';
 import type { StageCost } from './rust/lint-costs.gen';
 import type { Line as DiffLine } from './rust/lint-diff.gen';
-import type { SyncStep } from './rust/lint-repo-sync.gen';
+import type { SyncState, SyncStep } from './rust/lint-repo-sync.gen';
+import type { ManifestChange } from './rust/lint-toml-update.gen';
 import type { SignatureMessage } from './rust/studio-addon-signing.gen';
 import type { SelectorCalls } from './rust/studio-selector.gen';
 import type { RecordedTap } from './rust/studio-tap-macro.gen';
 
-export type { DiffLine, RecordedTap, SelectorCalls, SignatureMessage, StageCost, SyncStep };
+export type { DiffLine, ManifestChange, RecordedTap, SelectorCalls, SignatureMessage, StageCost, SyncStep };
 
 export type Severity = 'error' | 'warning' | 'info';
 
@@ -216,11 +217,30 @@ export function gitBlobId(text: string): string {
 
 /**
  * Which way a file syncs, from the blob id both sides last agreed on.
- * @param state The last synced blob id, the local text and the remote blob id.
+ * @param state The remote's blob id after the last sync and the local text's when it differs, the local text now and the remote's blob id now.
  * @returns Whether the sides already match, which side moved, or that both did.
  */
-export function syncPlan(state: { base?: string; local: string; remote?: string }): SyncStep {
+export function syncPlan(state: SyncState): SyncStep {
 	return engine.tool('sync_plan', state);
+}
+
+/**
+ * A plugin's manifest with only what its code outgrew changed.
+ * @param change The manifest, a new name, and the API version and permissions the code needs.
+ * @returns The manifest text. Throws when it doesn't parse.
+ */
+export function updatedManifest(change: ManifestChange): string {
+	return engine.tool('manifest_update', change);
+}
+
+/**
+ * A theme's file with only the values that differ from the studio's copy changed.
+ * @param theirs The file.
+ * @param ours The studio's copy.
+ * @returns The file's new text. Throws when it doesn't parse.
+ */
+export function updatedTheme(theirs: string, ours: string): string {
+	return engine.tool('theme_update', [theirs, ours]);
 }
 
 /**

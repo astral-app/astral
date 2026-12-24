@@ -10,6 +10,7 @@ import type * as LintFlowModel from './lint-flow-model.gen';
 import type * as LintFlowPalette from './lint-flow-palette.gen';
 import type * as LintLint from './lint-lint.gen';
 import type * as LintRepoSync from './lint-repo-sync.gen';
+import type * as LintTomlUpdate from './lint-toml-update.gen';
 import type * as Lsp from './lsp.gen';
 import type * as PhoneDelivery from './phone-delivery.gen';
 import type * as PhoneInput from './phone-input.gen';
@@ -39,6 +40,8 @@ export type Tools = {
 	qr: { input: string; reply: string };
 	git_blob_id: { input: string; reply: string };
 	sync_plan: { input: LintRepoSync.SyncState; reply: LintRepoSync.SyncStep };
+	manifest_update: { input: LintTomlUpdate.ManifestChange; reply: string };
+	theme_update: { input: [string, string]; reply: string };
 	native_insert: { input: [string, JsonObject]; reply: string };
 	tap_macro: { input: Array<StudioTapMacro.RecordedTap>; reply: string };
 	diff: { input: [string, string]; reply: Array<LintDiff.Line> };

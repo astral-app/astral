@@ -9,6 +9,7 @@ import { MAIN_FILE } from '~/studio/workspace/plugin-files';
 import { Show, createEffect, createSignal } from 'solid-js';
 
 import type { AddonKind } from '~/addons/types';
+import { gitBlobId } from '~/studio/engine/tools';
 import { slug } from '~/studio/export';
 import { CATALOG_FOLDERS } from '~/studio/workspace/addon-files';
 import { kindOf, type GithubLink } from '~/studio/workspace/projects';
@@ -17,7 +18,7 @@ import { Button, TextField } from '~/ui';
 
 import { forgetGithubToken, githubToken, signInToGithub } from './github-sign-in';
 import { GithubError } from './pull-request';
-import { syncWithGithub, type SyncChoice } from './repo-sync';
+import { syncWithGithub, type PluginManifest, type SyncChoice } from './repo-sync';
 
 const SYNCED_FILES = 2;
 const UNAUTHORIZED = 401;
@@ -85,10 +86,24 @@ export function SyncDialog(props: SyncDialogProps) {
 			linked.folder === folder();
 
 		return {
+			...(same ? linked : {}),
 			repository: repository(),
 			branch: branch(),
 			folder: folder(),
-			base: same ? linked.base : undefined,
+		};
+	}
+
+	function builtText(name = props.workspace.built().main): string {
+		return props.workspace.built().files.find((file) => file.name === name)?.text ?? '';
+	}
+
+	function pluginManifest(renamedFrom?: string): PluginManifest {
+		const { title } = props.workspace;
+
+		return {
+			...props.workspace.pluginNeeds(),
+			text: builtText('manifest.toml'),
+			name: renamedFrom && renamedFrom !== title ? title : null,
 		};
 	}
 
@@ -103,24 +118,30 @@ export function SyncDialog(props: SyncDialogProps) {
 		setSummary('');
 
 		try {
-			const built = props.workspace.built();
-			const plugin = built.main === 'main.lua';
-			const textOf = (name: string) =>
-				built.files.find((file) => file.name === name)?.text ?? '';
+			const { main } = props.workspace.built();
+			const linked = link();
 			const result = await syncWithGithub({
 				token,
-				link: link(),
-				source: textOf(built.main),
-				main: built.main,
-				manifest: plugin ? textOf('manifest.toml') : undefined,
+				link: linked,
+				source: builtText(main),
+				main,
+				manifest: main === MAIN_FILE ? pluginManifest(linked.name) : undefined,
 				choice,
 			});
 
 			if (result.step === 'pull') {
-				props.workspace.restoreVersion({ source: result.source });
+				await props.workspace.restoreVersion({ source: result.source });
 			}
 
-			props.workspace.projects.linkGithub(open, { ...link(), base: result.base });
+			if (result.step !== 'conflict') {
+				props.workspace.projects.linkGithub(open, {
+					...linked,
+					base: result.base,
+					synced: gitBlobId(builtText()),
+					name: props.workspace.title,
+				});
+			}
+
 			setConflict(result.step === 'conflict');
 			setSummary(SUMMARIES[result.step]);
 		} catch (failure) {

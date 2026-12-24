@@ -24,3 +24,4 @@ pub mod suggest;
 pub mod syntax;
 pub mod taken_blocks;
 pub mod toml_json;
+pub mod toml_update;
