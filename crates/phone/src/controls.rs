@@ -13,7 +13,7 @@ const DOT_HIDDEN_SCALE: f64 = 0.5;
 const BOX_OFF: &str = "res://rn_ic_radio_square_24px";
 const BOX_ON: &str = "res://rn_ic_radio_square_checked_24px";
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Controls {
     flipped: BTreeMap<String, bool>,
     picked: BTreeMap<String, String>,

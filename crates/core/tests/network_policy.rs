@@ -33,6 +33,29 @@ fn blocks_telemetry_hosts_and_routes() {
 }
 
 #[test]
+fn rewrites_the_first_message_of_a_post() {
+    let path = "/api/v9/channels/123/threads";
+
+    let rewrite = |body: &[u8]| {
+        transform_message_body(
+            "discord.com",
+            path,
+            "POST",
+            body,
+            |channel, operation, content| Some(format!("{channel} {operation} {content}")),
+        )
+    };
+
+    let changed = rewrite(br#"{"name":"post","message":{"content":"hi"}}"#).expect("a change");
+    let changed: serde_json::Value = serde_json::from_slice(&changed).expect("json");
+    assert_eq!(
+        changed,
+        serde_json::json!({ "name": "post", "message": { "content": "123 thread hi" } })
+    );
+    assert!(rewrite(br#"{"name":"thread"}"#).is_none());
+}
+
+#[test]
 fn finds_outgoing_message_targets() {
     assert_eq!(
         outgoing_message_target("discord.com", "/api/v10/channels/123/messages", "POST"),

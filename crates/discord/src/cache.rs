@@ -44,9 +44,12 @@ pub fn on_retry(retry: fn()) {
 }
 
 const PREFETCH_LIMIT: usize = 64;
+
 const GUILD_LIST_QUERY: &str = "SELECT k, json_extract(v, '$.properties.name') FROM guilds \
      WHERE json_type(v, '$.properties') = 'object' ORDER BY k LIMIT 512";
+
 const GUILD_FIELDS: [&str; 4] = ["properties", "roles", "emojis", "stickers"];
+
 const MEMBER_FIELDS: [&str; 6] = [
     "roles",
     "nick",
@@ -55,6 +58,7 @@ const MEMBER_FIELDS: [&str; 6] = [
     "communication_disabled_until",
     "flags",
 ];
+
 const USER_FIELDS: [&str; 6] = [
     "avatar",
     "username",
@@ -312,6 +316,28 @@ pub(crate) fn open_read_only(path: &Path) -> Option<Database> {
     )?;
     database.busy_timeout(50);
     Some(database)
+}
+
+fn without_stored_extras(mut record: Value) -> Value {
+    if let Some(author) = record.get_mut("author").and_then(Value::as_object_mut) {
+        for field in [
+            "email",
+            "phone",
+            "mfa_enabled",
+            "verified",
+            "personal_connection_id",
+        ] {
+            author.remove(field);
+        }
+    }
+
+    if let Some(object) = record.as_object_mut() {
+        for field in ["edit_history", "deleted", "first_edit_timestamp"] {
+            object.remove(field);
+        }
+    }
+
+    record
 }
 
 impl State {
@@ -910,30 +936,12 @@ impl State {
     }
 
     fn raw_message(&mut self, channel_id: &str, message_id: &str) -> Option<Value> {
-        let Some(mut record) = self.message_record(channel_id, message_id) else {
+        let Some(record) = self.message_record(channel_id, message_id) else {
             self.note_lookup(&format!("raw-message:{channel_id}:{message_id}"), false);
             return None;
         };
 
-        if let Some(author) = record.get_mut("author").and_then(Value::as_object_mut) {
-            for field in [
-                "email",
-                "phone",
-                "mfa_enabled",
-                "verified",
-                "personal_connection_id",
-            ] {
-                author.remove(field);
-            }
-        }
-
-        if let Some(object) = record.as_object_mut() {
-            for field in ["edit_history", "deleted", "first_edit_timestamp"] {
-                object.remove(field);
-            }
-        }
-
-        Some(record)
+        Some(without_stored_extras(record))
     }
 
     fn emoji(&mut self, emoji_id: &str) -> Option<Value> {
@@ -1377,6 +1385,14 @@ pub fn warm_guild_index() {
     }
 }
 
+/// Reads everything from Discord's store again, for a store that was put back to an earlier moment.
+pub fn forget_read() {
+    with(|state| {
+        state.cache.clear();
+        state.misses.clear();
+    });
+}
+
 pub fn store_path() -> Option<PathBuf> {
     with(|state| state.store_path())
 }
@@ -1503,6 +1519,7 @@ const AHEAD_FIELDS: [&str; 6] = [
     "attachments",
     "message_reference",
 ];
+
 const MAXIMUM_AHEAD: usize = 50;
 
 pub fn messages_beside(
@@ -1511,7 +1528,24 @@ pub fn messages_beside(
     older: bool,
     limit: usize,
 ) -> Vec<Value> {
-    rows_beside(channel_id, message_id, older, limit, &AHEAD_FIELDS)
+    rows_beside(channel_id, message_id, older, limit, |filter| {
+        fields_query("messages", filter, &AHEAD_FIELDS)
+    })
+}
+
+/// Whole messages as `raw_message` gives them, nearest first.
+pub fn raw_messages_beside(
+    channel_id: &str,
+    message_id: &str,
+    older: bool,
+    limit: usize,
+) -> Vec<Value> {
+    rows_beside(channel_id, message_id, older, limit, |filter| {
+        format!("SELECT v FROM messages WHERE {filter}")
+    })
+    .into_iter()
+    .map(without_stored_extras)
+    .collect()
 }
 
 const AUTHOR_FIELDS: [&str; 2] = ["id", "author"];
@@ -1522,16 +1556,17 @@ pub fn authors_beside(
     older: bool,
     limit: usize,
 ) -> Vec<(String, String)> {
-    rows_beside(channel_id, message_id, older, limit, &AUTHOR_FIELDS)
-        .iter()
-        .filter_map(|row| {
-            let message = row.get("id")?.as_str()?;
-            let author = row.pointer("/author/id")?.as_str()?;
+    rows_beside(channel_id, message_id, older, limit, |filter| {
+        fields_query("messages", filter, &AUTHOR_FIELDS)
+    })
+    .iter()
+    .filter_map(|row| {
+        let message = row.get("id")?.as_str()?;
+        let author = row.pointer("/author/id")?.as_str()?;
 
-            (snowflake(message) && snowflake(author))
-                .then(|| (message.to_owned(), author.to_owned()))
-        })
-        .collect()
+        (snowflake(message) && snowflake(author)).then(|| (message.to_owned(), author.to_owned()))
+    })
+    .collect()
 }
 
 fn rows_beside(
@@ -1539,7 +1574,7 @@ fn rows_beside(
     message_id: &str,
     older: bool,
     limit: usize,
-    fields: &[&str],
+    query: impl Fn(&str) -> String,
 ) -> Vec<Value> {
     if !snowflake(channel_id) || !snowflake(message_id) {
         return Vec::new();
@@ -1548,12 +1583,14 @@ fn rows_beside(
     let limit = limit.clamp(1, MAXIMUM_AHEAD);
     let channel = key(channel_id);
     let anchor = format!("{channel}:{}", key(message_id));
+
     let (filter, bound) = if older {
         ("k >= ?1 AND k < ?2 ORDER BY k DESC", format!("{channel}:"))
     } else {
         ("k > ?2 AND k < ?1 ORDER BY k", format!("{channel};"))
     };
-    let sql = format!("{} LIMIT {limit}", fields_query("messages", filter, fields));
+
+    let sql = format!("{} LIMIT {limit}", query(filter));
 
     with(|state| {
         let Some(database) = state.database() else {
