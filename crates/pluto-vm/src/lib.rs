@@ -18,7 +18,7 @@ mod memory;
 mod op;
 mod packed;
 mod packlib;
-mod pattern;
+pub mod pattern;
 mod shape;
 mod shared;
 mod stack;

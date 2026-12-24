@@ -2330,7 +2330,11 @@ astral.messages = {}
 ---@param options? { channel_id: string?, limit: integer? }
 ---@return { channel_id: string, message_id: string, author_id: string, content: string }[]
 function astral.messages.search(query, options) end
-function astral.messages.transform(callback) end
+---@class astral.TransformOptions
+---@field required? boolean keeps a message unsent when the callback fails, until the user sends it anyway or turns the plugin off (API 0.18.0)
+---Changes the text of messages before they are sent or edited: `callback(content, { channel_id, operation })` returns the new text or nil. Needs `discord.messages.send`.
+---@param options? astral.TransformOptions
+function astral.messages.transform(callback, options) end
 ---@param channel astral.Snowflake
 ---@param message astral.Snowflake
 ---@param text string?
@@ -2515,6 +2519,7 @@ function astral.net.stream(options, callback) end
 ---@field method? string
 ---@field request? fun(request: astral.DiscordRequest): table|string|nil nil sends it on; a table changes method, url, headers or body; a table with status answers locally; astral.net.HOLD waits
 ---@field response? fun(request: astral.DiscordRequest, response: astral.DiscordResponse): table|nil a table changes status, headers or body; body_base64 gives a binary body (API 0.1.39)
+---@field required? boolean keeps a request unsent when `request` fails, until the user sends it anyway or turns the plugin off (API 0.18.0)
 ---Watches and changes Discord's own requests to its API.
 ---@param intercept astral.Intercept
 function astral.net.intercept(intercept) end

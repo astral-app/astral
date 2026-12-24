@@ -39,6 +39,7 @@ pub(crate) mod prepare;
 pub mod private_text;
 pub mod regex;
 pub mod regions;
+pub mod required_hooks;
 pub mod rules;
 pub mod scopes;
 pub mod shapes;
@@ -493,6 +494,13 @@ pub struct HttpHook {
     pub pattern: String,
     pub request: c_int,
     pub response: c_int,
+    pub required: bool,
+}
+
+#[derive(Clone, Copy)]
+pub struct OutgoingTransform {
+    pub reference: c_int,
+    pub required: bool,
 }
 
 pub struct Command {
@@ -549,7 +557,7 @@ pub struct Plugin {
     pub text_stylers: Vec<c_int>,
     pub text_rules: Vec<rules::TextRule>,
     pub sheet_stylers: Vec<c_int>,
-    pub outgoing_message_transforms: Vec<c_int>,
+    pub outgoing_message_transforms: Vec<OutgoingTransform>,
     pub media_save_handlers: Vec<c_int>,
     pub composer_decorators: Vec<c_int>,
     pub message_background_decorators: Vec<c_int>,
@@ -580,6 +588,7 @@ pub struct Plugin {
     pub bus_subscriptions: BTreeMap<u64, bus::Subscription>,
     pub exposed_apis: BTreeMap<String, c_int>,
     pub http_hooks: Vec<HttpHook>,
+    pub required_hooks: Vec<required_hooks::RequiredHook>,
     pub image_rewriters: Vec<(String, c_int)>,
     pub text_transforms: Vec<c_int>,
     pub drawing: drawing::Drawing,
@@ -1371,6 +1380,15 @@ pub(crate) fn callback_failed(plugin: *mut Plugin) {
     }
 }
 
+/// Stops a plugin whose hook failed; a required one also when it only ran into a refused permission.
+pub(crate) fn hook_failed(plugin: *mut Plugin, required: bool) {
+    if required {
+        unsafe { (*plugin).refused = false };
+    }
+
+    callback_failed(plugin);
+}
+
 /// Like `callback_failed` for a callback that draws. Stopping a plugin takes the locks a draw
 /// holds, so the plugin is marked as failed at once and stopped on a worker.
 pub(crate) fn draw_failed(plugin: *mut Plugin) {
@@ -1619,7 +1637,9 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
     );
     release_all(
         lua.as_mut(),
-        core::mem::take(&mut plugin_ref.outgoing_message_transforms),
+        core::mem::take(&mut plugin_ref.outgoing_message_transforms)
+            .into_iter()
+            .map(|transform| transform.reference),
     );
     release_all(
         lua.as_mut(),
@@ -1836,6 +1856,7 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
     plugin_ref.permissions = allowed_permissions(&plugin_ref.package);
     plugin_ref.missed_settings.clear();
     plugin_ref.reset_health();
+    plugin_ref.required_hooks.clear();
     suggestions::unknown_permissions(plugin_ref);
     plugin_ref.state = core::ptr::NonNull::new(sandbox.state());
     plugin_ref.sandbox = core::ptr::NonNull::new(Box::into_raw(sandbox));
@@ -2434,6 +2455,7 @@ pub fn stop() {
 
     let host = host();
     permission_prompt::reset();
+    required_hooks::reset();
     host.started = false;
     host.store = 0;
     host.directories.clear();
@@ -3079,7 +3101,9 @@ fn deliver_network_response(request: u64, result: &Value) {
 }
 
 pub fn sheet_event(sheet: u64, action: &str, value: &str, closed: bool) {
-    if permission_prompt::sheet_event(sheet, action, closed) {
+    if permission_prompt::sheet_event(sheet, action, closed)
+        || required_hooks::sheet_event(sheet, action, closed)
+    {
         return;
     }
 
