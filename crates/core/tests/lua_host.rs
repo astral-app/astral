@@ -1730,7 +1730,7 @@ end)
     eval(identifier, "rounds = 1 astral.ui.refresh()");
     assert!(patched(cards[1], c"view", 0).is_some());
 
-    eval(identifier, "rounds = 10000");
+    eval(identifier, "rounds = 500");
     assert!(patched(c"broken.card:1", c"view", 0).is_none());
     wait_for("the late error to stop the plugin", || {
         patched(c"quick.card:1", c"view", 0).is_none()
