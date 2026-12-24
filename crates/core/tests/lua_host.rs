@@ -3366,11 +3366,16 @@ fn a_start_that_needs_a_permission_waits_for_the_answer(work: &Path) {
         "astral.storage.set('starts', (astral.storage.get('starts') or 0) + 1)\nastral.gateway.resend_presence()\nastral.state.ready = true\nif astral.storage.get('breaks') then error('broken') end\n",
     );
     let failures: Shared<Vec<Value>> = Shared::default();
-    let recorded = failures.clone();
-    on("recordFailure", move |arguments| {
-        recorded.lock().unwrap().push(arguments[2].clone());
-        Value::Null
-    });
+
+    let started_host = || {
+        let recorded = failures.clone();
+        on("recordFailure", move |arguments| {
+            recorded.lock().unwrap().push(arguments[2].clone());
+            Value::Null
+        });
+
+        asking_host(&root).0
+    };
 
     let starts = || {
         lua_host::api::stored(id)
@@ -3382,10 +3387,10 @@ fn a_start_that_needs_a_permission_waits_for_the_answer(work: &Path) {
     let before = starts();
 
     let runs = |sheets: &Sheets, action: &str| {
-        sheet_event(shown(sheets), action, "", action.is_empty());
+        astral_core::lua::host::sheet_event(shown(sheets), action, "", action.is_empty());
     };
 
-    let (sheets, _) = asking_host(&root);
+    let sheets = started_host();
     eventually("a start asks its question", || {
         sheets.lock().unwrap().len() == 1
     });
@@ -3396,7 +3401,7 @@ fn a_start_that_needs_a_permission_waits_for_the_answer(work: &Path) {
     assert!(failures.lock().unwrap().is_empty());
     stop_host();
 
-    let (sheets, _) = asking_host(&root);
+    let sheets = started_host();
     eventually("it asks again", || sheets.lock().unwrap().len() == 1);
     runs(&sheets, "");
     eventually("a refusal is final", || starts() == before + 4);
@@ -3407,7 +3412,7 @@ fn a_start_that_needs_a_permission_waits_for_the_answer(work: &Path) {
     stop_host();
 
     lua_host::api::storage().set(id, "breaks", &json!(true));
-    let (sheets, _) = asking_host(&root);
+    let sheets = started_host();
     eventually("it asks a third time", || sheets.lock().unwrap().len() == 1);
     runs(&sheets, "permission.once");
     eventually("another error is reported", || {

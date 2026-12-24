@@ -7,7 +7,7 @@ import { download, slug, zip } from '~/studio/export';
 import { examples } from '~/studio/examples';
 import { lessonNamed } from '~/studio/lessons/lessons';
 import { fetchText, type Session } from '~/studio/session';
-import { phoneLink, readShared, sharedLink, type Shared } from '~/studio/share';
+import { phoneLink, readShared, sharedDisk, sharedLink, type Shared } from '~/studio/share';
 import { edit } from '~/studio/builders/editable';
 import { VISUAL_KINDS, type Studio, type VisualKind } from '~/studio/studio';
 
@@ -74,6 +74,15 @@ function isVisual(kind: AddonKind): kind is VisualKind {
 	return kind !== 'plugin';
 }
 
+/**
+ * Names the storage of an addon that an editor shows in its own panel.
+ * @param title The addon's folder.
+ * @returns The key.
+ */
+export function editorDisk(title: string): string {
+	return `editor:${title}`;
+}
+
 export class Workspace {
 	readonly projects = new Projects();
 	readonly dialogs = new Dialogs();
@@ -91,6 +100,7 @@ export class Workspace {
 	constructor(
 		private session: Session,
 		private studio: Studio,
+		private framed = false,
 	) {}
 
 	/** @returns True while the sidebar shows the projects. */
@@ -173,14 +183,7 @@ export class Workspace {
 		if (remix) {
 			await this.remix(remix);
 		} else if (shared) {
-			await this.showDraft({
-				kind: shared.kind ?? 'plugin',
-				name: shared.title || 'Shared addon',
-				source: shared.source,
-				files: [],
-				modules: shared.modules,
-				positions: shared.positions,
-			});
+			await this.showShared(shared);
 		} else if (kind && isVisual(kind)) {
 			const blank = this.studio.blank(kind);
 
@@ -230,11 +233,33 @@ export class Workspace {
 		return name || this.studio.addon(kind).name;
 	}
 
-	private async showDraft(content: ImportedAddon) {
+	private async showShared(shared: Shared) {
+		const name = shared.title || 'Shared addon';
+		const content = {
+			kind: shared.kind ?? 'plugin',
+			name,
+			source: shared.source,
+			files: [],
+			modules: shared.modules,
+			positions: shared.positions,
+		};
+
+		if (this.framed) {
+			await this.showDraft(content, editorDisk(name));
+		} else {
+			await this.showDraft(content, await sharedDisk(shared), true);
+		}
+	}
+
+	private async showDraft(
+		content: ImportedAddon,
+		disk = `example:${content.name}`,
+		fromLink = false,
+	) {
 		const turn = (this.opening += 1);
 
 		this.projects.select(null);
-		this.put(content, `example:${content.name}`);
+		this.put(content, disk, fromLink);
 		this.draft = content.name;
 		this.markSaved();
 		await this.dress(turn);
@@ -266,7 +291,9 @@ export class Workspace {
 		await this.dress(turn);
 	}
 
-	private put(content: ImportedAddon, disk: string) {
+	private put(content: ImportedAddon, disk: string, fromLink = false) {
+		this.session.fromLink = fromLink && !isVisual(content.kind);
+
 		if (isVisual(content.kind)) {
 			if (!this.ranPlugin) {
 				this.session.open('');
