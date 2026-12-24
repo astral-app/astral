@@ -2386,6 +2386,21 @@ pub fn astral_wire_request_node_patch_refresh() {
     refresh_all_node_patches();
 }
 
+/// Tells a refresh whose part of the screen an element is.
+pub fn part_of(id: i32, identifier: &[u8]) -> super::refresh_scope::Part<'_> {
+    let message = if identifier == b"message-row" {
+        super::decorate::wire_row_message(id)
+    } else {
+        message_of_identifier(identifier)
+    };
+
+    super::refresh_scope::Part {
+        identifier,
+        message,
+        user: 0,
+    }
+}
+
 pub unsafe fn astral_wire_refresh_node_patches(buffer: *mut AstralWireBuffer) -> c_int {
     let Some(buffer) = (unsafe { buffer.as_mut() }) else {
         return 0;
@@ -2401,13 +2416,14 @@ pub unsafe fn astral_wire_refresh_node_patches(buffer: *mut AstralWireBuffer) ->
     }
 
     let mut out = Out::batch();
+    let scope = super::refresh_scope::current();
     let any = with_state(|state| {
         let mut any = false;
         let prefixes = state.prefixes.clone();
         let full = core::mem::take(&mut state.refresh_all);
         let retrying = core::mem::take(&mut state.busy_nodes);
 
-        if !full && retrying.is_empty() {
+        if !full && retrying.is_empty() && scope.is_none() {
             return false;
         }
 
@@ -2415,7 +2431,13 @@ pub unsafe fn astral_wire_refresh_node_patches(buffer: *mut AstralWireBuffer) ->
         let wrappers = &mut state.wrappers;
 
         for (id, patched) in state.patched.iter_mut() {
-            if !full && !retrying.contains(id) {
+            let wanted = full
+                || retrying.contains(id)
+                || scope
+                    .as_deref()
+                    .is_some_and(|scope| scope.touches(part_of(*id, &patched.identifier)));
+
+            if !wanted {
                 continue;
             }
 

@@ -2,6 +2,7 @@ use crate::enums::{Relationship, ScrollAlign};
 use crate::plugins::capability::Capability;
 use astral_pluto_vm::marks;
 use core::ffi::c_int;
+use std::collections::BTreeSet;
 use std::sync::{OnceLock, RwLock};
 
 use serde_json::Value;
@@ -13,6 +14,7 @@ use crate::plugins::database::{self as plugin_database, Cell};
 use crate::plugins::files::{self as plugin_files, Written};
 use crate::plugins::storage::{self as plugin_storage, Storage};
 use crate::support::bridge::epoch_ms;
+use crate::wire::refresh_scope::Scope;
 
 const STORAGE_LIMIT: usize = 512 << 10;
 const MAXIMUM_JSON_TEXT: usize = 4 << 20;
@@ -1763,7 +1765,42 @@ pub fn ui_can_send_staged(lua: &mut Lua) -> Outcome {
     flag(lua, crate::wire::composer::can_send_staged())
 }
 
+fn refresh_id(lua: &mut Lua, target: c_int, field: &str) -> Result<BTreeSet<u64>, String> {
+    field_text(lua, target, field)
+        .map(|id| {
+            Some(&id)
+                .filter(|id| snowflake_text(id))
+                .and_then(|id| id.parse().ok())
+                .ok_or_else(|| format!("astral.ui.refresh: {field} must be an ID"))
+        })
+        .transpose()
+        .map(BTreeSet::from_iter)
+}
+
+fn refresh_scope(lua: &mut Lua, target: c_int) -> Result<Scope, String> {
+    Ok(Scope {
+        messages: refresh_id(lua, target, "message")?,
+        users: refresh_id(lua, target, "user")?,
+        channels: refresh_id(lua, target, "channel")?,
+    })
+}
+
+fn refresh_parts(scope: Scope) {
+    crate::host::drawing::outdate_answers();
+    crate::host::nodes::forget_decorations_in(&scope);
+    crate::wire::refresh_scope::narrow(scope);
+    platform(crate::host::platform_call::Call::RefreshParts);
+}
+
 pub fn ui_refresh(lua: &mut Lua) -> Outcome {
+    let scope = refresh_scope(lua, 1)?;
+
+    if scope != Scope::default() {
+        refresh_parts(scope);
+
+        return Ok(0);
+    }
+
     if unsafe { crate::host::plugin_of(lua).as_ref() }
         .is_some_and(crate::host::Plugin::rewrites_message_text)
     {

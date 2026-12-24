@@ -33,6 +33,7 @@ enum Method {
     FocusComposer,
     InsertComposerText,
     RefreshDecorations,
+    RefreshParts,
     WakeTweens,
     Environment,
     DeveloperLog,
@@ -126,6 +127,7 @@ impl Method {
             "focusComposer" => Method::FocusComposer,
             "insertComposerText" => Method::InsertComposerText,
             "refreshDecorations" => Method::RefreshDecorations,
+            "refreshParts" => Method::RefreshParts,
             "wakeTweens" => Method::WakeTweens,
             "environment" => Method::Environment,
             "developerLog" => Method::DeveloperLog,
@@ -315,9 +317,14 @@ pub fn request_decoration_refresh() {
 }
 
 fn refresh_decorations() {
-    use std::sync::atomic::Ordering;
     crate::lua::host::nodes::forget_decorations();
     crate::wire::patch::refresh_all_node_patches();
+    crate::wire::refresh_scope::widen();
+    ask_for_refresh();
+}
+
+pub(super) fn ask_for_refresh() {
+    use std::sync::atomic::Ordering;
     let already_pending = REFRESH_DECORATIONS.swap(true, Ordering::AcqRel);
     let now_ms = u64::try_from(crate::support::bridge::epoch_ms()).unwrap_or_default();
 
@@ -550,6 +557,10 @@ fn dispatch(method: Method, arguments: &Arguments) -> Value {
         })),
         Method::RefreshDecorations => {
             refresh_decorations();
+            done()
+        }
+        Method::RefreshParts => {
+            ask_for_refresh();
             done()
         }
         Method::WakeTweens => {

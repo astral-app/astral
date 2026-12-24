@@ -1,6 +1,6 @@
 [package]
 name = "astral-core"
-version = "0.53.0"
+version = "0.54.0"
 edition = "2024"
 publish = false
 autotests = false
@@ -108,6 +108,11 @@ path = "tests/main.rs"
 [[bench]]
 name = "gateway"
 path = "benches/gateway.rs"
+harness = false
+
+[[bench]]
+name = "refresh"
+path = "benches/refresh.rs"
 harness = false
 
 [dev-dependencies]
