@@ -31,6 +31,7 @@ export type Theme = {
 	surfaces: Record<SurfaceName, Surface>;
 	radius: number;
 	font: number;
+	extra: TomlTable;
 };
 
 type ThemeToml = {
@@ -43,6 +44,27 @@ type ThemeToml = {
 	radius?: { scale?: number };
 	font?: { scale?: number };
 };
+
+type Known = { [key: string]: true | Known };
+
+const SURFACE_KEYS: Known = { color: true, saturation: true };
+const KNOWN: Known = {
+	id: true,
+	name: true,
+	version: true,
+	description: true,
+	colors: true,
+	background: { gradient: true, image: true, opacity: true },
+	tint: {
+		color: true,
+		saturation: true,
+		neutral: true,
+		...Object.fromEntries(SURFACES.map((name) => [name, SURFACE_KEYS])),
+	},
+	radius: { scale: true },
+	font: { scale: true },
+};
+const EXTRA_CONTENT = ['tokens', 'elements', 'background'];
 
 /**
  * A theme that changes nothing.
@@ -65,13 +87,50 @@ export function emptyTheme(): Theme {
 		},
 		radius: 1,
 		font: 1,
+		extra: {},
 	};
+}
+
+function isTable(value: unknown): value is TomlTable {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function withoutKnown(table: TomlTable, known: Known): TomlTable {
+	const extra: TomlTable = {};
+
+	for (const [key, value] of Object.entries(table)) {
+		const inside = known[key];
+
+		if (!inside) {
+			extra[key] = value;
+		} else if (inside !== true && isTable(value)) {
+			const rest = withoutKnown(value, inside);
+
+			if (Object.keys(rest).length > 0) {
+				extra[key] = rest;
+			}
+		}
+	}
+
+	return extra;
+}
+
+function withExtra<T extends TomlTable>(table: T, extra: TomlTable): T {
+	const merged: TomlTable = { ...table };
+
+	for (const [key, value] of Object.entries(extra)) {
+		const written = merged[key];
+
+		merged[key] = isTable(written) && isTable(value) ? withExtra(written, value) : value;
+	}
+
+	return merged as T;
 }
 
 /**
  * Whether the theme changes anything the phone draws.
  * @param theme The theme.
- * @returns True when it maps, tints, scales or sets a background.
+ * @returns True when it maps, tints, scales, restyles or sets a background.
  */
 export function hasThemeContent(theme: Theme): boolean {
 	return (
@@ -79,6 +138,8 @@ export function hasThemeContent(theme: Theme): boolean {
 		theme.gradient.length > 0 ||
 		Boolean(theme.image) ||
 		Boolean(theme.tint.color) ||
+		SURFACES.some((name) => Boolean(theme.surfaces[name].color)) ||
+		EXTRA_CONTENT.some((key) => key in theme.extra) ||
 		theme.radius !== 1 ||
 		theme.font !== 1
 	);
@@ -99,7 +160,7 @@ function surfaceTables(theme: Theme): TomlTable {
 }
 
 /**
- * The theme as the TOML table astral reads, leaving out defaults.
+ * The theme as the TOML table astral reads, leaving out defaults and keeping what the builder has no controls for.
  * @param theme The theme.
  * @returns The table, with the id derived from the name.
  */
@@ -128,6 +189,9 @@ export function themeTable(theme: Theme): TomlTable & { id: string } {
 
 	if (theme.image) {
 		background.image = theme.image;
+	}
+
+	if (theme.image || theme.opacity !== 1) {
 		background.opacity = theme.opacity;
 	}
 
@@ -135,8 +199,10 @@ export function themeTable(theme: Theme): TomlTable & { id: string } {
 		table.background = background;
 	}
 
-	if (theme.tint.color) {
-		table.tint = { ...theme.tint, ...surfaceTables(theme) };
+	const tint = { ...(theme.tint.color ? theme.tint : {}), ...surfaceTables(theme) };
+
+	if (Object.keys(tint).length > 0) {
+		table.tint = tint;
 	}
 
 	if (theme.radius !== 1) {
@@ -147,7 +213,7 @@ export function themeTable(theme: Theme): TomlTable & { id: string } {
 		table.font = { scale: theme.font };
 	}
 
-	return table;
+	return withExtra(table, theme.extra);
 }
 
 /**
@@ -196,6 +262,7 @@ export function themeFromToml(text: string): Theme {
 
 	theme.radius = table.radius?.scale ?? 1;
 	theme.font = table.font?.scale ?? 1;
+	theme.extra = withoutKnown(table, KNOWN);
 
 	return theme;
 }
