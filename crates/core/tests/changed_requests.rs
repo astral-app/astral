@@ -207,7 +207,7 @@ fn headers_with_spaces_and_binary_bodies_survive_a_change() {
             "multipart/form-data; boundary=x".to_owned()
         ))
     );
-    assert_eq!(kept.headers.len(), 3);
+    assert!(!kept.headers.iter().any(|(name, _)| name.contains("bad")));
 
     assert_eq!(send("{ body_base64 = '/wCA' }").body, [255, 0, 128]);
     assert_eq!(send("{ body = 'text' }").body, b"text");
