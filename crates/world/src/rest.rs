@@ -1,5 +1,6 @@
 use serde_json::{Map, Value, json};
 
+use crate::contents;
 use crate::ids;
 use crate::limits;
 use crate::mirrored::{THREAD_NOTICE, THREAD_STARTER};
@@ -24,6 +25,7 @@ const DEFAULT_PAGE: usize = 50;
 const GLOBAL: &str = "global";
 const FORWARD: u64 = 1;
 const MAXIMUM_PINS: usize = 250;
+const BOT_PARTS: [&str; 2] = ["embeds", "components"];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Response {
@@ -410,9 +412,12 @@ impl World {
 
         let content = text(body, "content").trim().to_owned();
         let attachments = body["attachments"].as_array().cloned().unwrap_or_default();
+        let me = self.me.clone();
+        let own_parts: &[&str] = if self.is_bot(&me) { &BOT_PARTS } else { &[] };
         let has_extras = !attachments.is_empty()
-            || ["sticker_ids", "embeds", "components"]
+            || own_parts
                 .iter()
+                .chain(&["sticker_ids"])
                 .any(|name| body[*name].as_array().is_some_and(|list| !list.is_empty()))
             || body["poll"].is_object()
             || body["message_reference"]["type"] == FORWARD;
@@ -422,13 +427,13 @@ impl World {
         }
 
         self.fits_message(body)?;
+        self.fits_parts(channel, body)?;
 
         if !attachments.is_empty() {
             self.require(channel, ATTACH_FILES)?;
         }
 
         self.hold_back(channel, found)?;
-        let me = self.me.clone();
         let mut message = self.compose(channel, &me, &content);
 
         if self.starts_post(channel, found) {
@@ -441,6 +446,16 @@ impl World {
 
         if let Some(flags) = body["flags"].as_u64() {
             message["flags"] = json!(flags);
+        }
+
+        for part in own_parts {
+            if body[*part].is_array() {
+                message[*part] = body[*part].clone();
+            }
+        }
+
+        if body["poll"].is_object() {
+            message["poll"] = contents::poll(&body["poll"], self.now_ms);
         }
 
         if let Some(answered) = body["message_reference"]["message_id"].as_str() {
@@ -559,20 +574,26 @@ impl World {
     fn stored_attachment(&self, channel: &str, index: usize, attachment: &Value) -> Value {
         let name = attachment["filename"].as_str().unwrap_or("file");
         let id = ids::snowflake(self.now_ms, index as u64);
-        let stored = attachment["uploaded_filename"].as_str().unwrap_or(name);
+        let uploaded = attachment["uploaded_filename"].as_str().unwrap_or(name);
 
-        json!({
+        let mut stored = json!({
             "id": id,
             "filename": name,
             "size": attachment["file_size"].as_u64().unwrap_or(0),
             "url": attachment["url"].as_str().map_or_else(|| format!("https://cdn.discordapp.com/attachments/{channel}/{id}/{name}"), str::to_owned),
             "proxy_url": format!("https://media.discordapp.net/attachments/{channel}/{id}/{name}"),
-            "uploaded_filename": stored,
+            "uploaded_filename": uploaded,
             "description": attachment["description"],
             "content_type": attachment["content_type"],
             "width": attachment["width"],
             "height": attachment["height"],
-        })
+        });
+
+        if let Some(fields) = stored.as_object_mut() {
+            fields.append(&mut contents::attachment_extras(attachment));
+        }
+
+        stored
     }
 
     fn hold_back(&mut self, channel: &str, found: &Value) -> Result<(), Refusal> {
@@ -620,6 +641,10 @@ impl World {
 
         if !mine {
             self.require(channel, MANAGE_MESSAGES)?;
+        }
+
+        if contents::is_voice(message) && body.get("content").is_some() {
+            return Err(refuse(400, 50162, "Voice messages cannot be edited."));
         }
 
         self.fits_message(body)?;
