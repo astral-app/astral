@@ -12,6 +12,7 @@ pub mod mirror;
 mod mirror_scan;
 pub mod moderation;
 mod oauth_state;
+pub mod phone_installs;
 pub mod pictures;
 pub mod publish_sign_in;
 pub mod relay;
@@ -43,6 +44,7 @@ async fn scheduled(event: ScheduledEvent, env: Env, _context: ScheduleContext) {
     linked_roles::refresh(&env).await;
     account::forget_idle_sessions(&env).await;
     oauth_state::forget_expired(&env).await;
+    phone_installs::forget_old(&env).await;
 }
 
 #[event(fetch)]
@@ -54,6 +56,7 @@ async fn fetch(request: Request, env: Env, _context: Context) -> Result<Response
     let router = usage::routes(account_data::routes(account::routes(sync::routes(
         studio::routes(router),
     ))));
+    let router = phone_installs::routes(router);
     let router = pictures::routes(signal::routes(relay::routes(mirror_scan::routes(router))));
 
     favicon::routes(website::routes(router))

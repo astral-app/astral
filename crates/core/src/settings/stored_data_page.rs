@@ -150,6 +150,13 @@ pub fn rows(data: &Value) -> Vec<Row> {
             badge_count(data).to_string(),
         ),
         entry(
+            "waiting",
+            "ASTRAL_CLOUD_DATA_WAITING",
+            "LaptopPhoneIcon",
+            String::new(),
+            count("phone_installs"),
+        ),
+        entry(
             "support",
             "ASTRAL_CLOUD_DATA_SUPPORT",
             "ChatDotsIcon",
