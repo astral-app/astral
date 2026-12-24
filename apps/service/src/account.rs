@@ -15,12 +15,12 @@ pub const REDIRECT_URI: &str = "https://api.astral.llc/discord/callback";
 pub const SCOPES: [&str; 1] = ["identify"];
 const DATABASE: &str = "INSTALLS";
 const STATE_PREFIX: &str = "account";
-const SESSION_IDLE_MS: i64 = 180 * 86_400_000;
+pub const SESSION_IDLE_MS: i64 = 180 * 86_400_000;
 const TOUCH_AFTER_MS: i64 = 3_600_000;
 const MAX_CODE_LENGTH: usize = 512;
 const MAX_DEVICE_CHARACTERS: usize = 64;
 const SESSION_ID_LENGTH: usize = 16;
-const WEB_DEVICE: &str = "astral.llc";
+pub const WEB_DEVICE: &str = "astral.llc";
 
 const UPSERT_ACCOUNT: &str = "INSERT INTO accounts (id, name, image, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4) \
      ON CONFLICT (id) DO UPDATE SET name = excluded.name, image = excluded.image, updated_at = excluded.updated_at";
