@@ -3,7 +3,7 @@ use astral_core::app::host::Reply;
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool};
-use objc2::{class, msg_send};
+use objc2::{class, msg_send, sel};
 use objc2_foundation::{NSArray, NSString, NSURL};
 use serde_json::{Value, json};
 
@@ -171,6 +171,44 @@ pub(super) fn edit_text(
     Reply::Flag(true)
 }
 
+type Presentation = (Retained<AnyObject>, Retained<AnyObject>);
+
+fn shown_over(root: &AnyObject) -> Vec<Presentation> {
+    let presented = |controller: &AnyObject| -> Option<Retained<AnyObject>> {
+        unsafe { msg_send![controller, presentedViewController] }
+    };
+
+    core::iter::successors(presented(root), |controller| presented(controller))
+        .filter_map(|controller| {
+            let presentation: Option<Retained<AnyObject>> =
+                unsafe { msg_send![&*controller, presentationController] };
+
+            let presentation = presentation?;
+
+            let delegate: Option<Retained<AnyObject>> =
+                unsafe { msg_send![&*presentation, delegate] };
+
+            Some((presentation, delegate?))
+        })
+        .collect()
+}
+
+/// UIKit tells the delegate only about a sheet the user swiped away. Discord keeps a sheet marked
+/// as open until it hears of it, and then never opens it again.
+fn tell_dismissed(presentations: &[Presentation]) {
+    let dismissed = sel!(presentationControllerDidDismiss:);
+
+    for (presentation, delegate) in presentations.iter().rev() {
+        let listens: bool = unsafe { msg_send![&**delegate, respondsToSelector: dismissed] };
+
+        if listens {
+            let _: () = unsafe {
+                msg_send![&**delegate, presentationControllerDidDismiss: &**presentation]
+            };
+        }
+    }
+}
+
 pub(super) fn dismiss_sheets() -> Reply {
     main_async(|| {
         for window in scene_windows() {
@@ -183,14 +221,16 @@ pub(super) fn dismiss_sheets() -> Reply {
                 continue;
             };
 
+            let presentations = shown_over(&root);
+
             let presented: Option<Retained<AnyObject>> =
                 unsafe { msg_send![&*root, presentedViewController] };
 
             if presented.is_some() {
-                let nothing: *const AnyObject = core::ptr::null();
+                let completion = RcBlock::new(move || tell_dismissed(&presentations));
 
                 let _: () = unsafe {
-                    msg_send![&*root, dismissViewControllerAnimated: true, completion: nothing]
+                    msg_send![&*root, dismissViewControllerAnimated: true, completion: &*completion]
                 };
             }
         }
