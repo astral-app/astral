@@ -1,5 +1,7 @@
 import type { Extension, Text } from '@codemirror/state';
-import { StateEffect, StateField } from '@codemirror/state';
+import { foldService } from '@codemirror/language';
+import type { Action } from '@codemirror/lint';
+import { Prec, StateEffect, StateField } from '@codemirror/state';
 import {
 	Decoration,
 	type DecorationSet,
@@ -20,6 +22,7 @@ type Position = { line: number; character: number };
 type Range = { start: Position; end: Position };
 type Location = { uri: string; range: Range };
 type Hint = { position: Position; label: string; paddingLeft?: boolean; paddingRight?: boolean };
+type Fold = { startLine: number; endLine: number };
 type TextEdit = { range: Range; newText: string };
 
 export type Suggestion = { label: string; type: string; detail: string; documentation: string };
@@ -29,6 +32,11 @@ export type Signature = {
 	parameters: string[];
 	active: number;
 };
+
+export type Found = { name: string; detail: string; range: Range };
+export type FunctionCalls = { name: string; incoming: Found[]; outgoing: Found[] };
+
+const HIGHLIGHT_DELAY = 120;
 
 const COMPLETION_TYPES: Record<number, string> = {
 	2: 'method',
@@ -48,6 +56,7 @@ let nextId = 1;
 let nextEditor = 1;
 let initialized = false;
 const documents = new WeakMap<EditorView, Document>();
+const foldsOf = new WeakMap<Text, Fold[]>();
 
 function isObject(value: JsonValue | undefined): value is JsonObject {
 	return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -71,6 +80,12 @@ function isHint(value: JsonValue | undefined): value is Hint {
 
 function isTextEdit(value: JsonValue | undefined): value is TextEdit {
 	return isObject(value) && isRange(value.range) && typeof value.newText === 'string';
+}
+
+function isFold(value: JsonValue | undefined): value is Fold {
+	return (
+		isObject(value) && typeof value.startLine === 'number' && typeof value.endLine === 'number'
+	);
 }
 
 function send(method: string, params: JsonObject): void {
@@ -213,6 +228,130 @@ function goToDefinition(view: EditorView, offset?: number): boolean {
 	return true;
 }
 
+/**
+ * Whether the editor holds Lua, which the language server reads.
+ * @param view The editor.
+ * @returns Whether it does.
+ */
+export function isLua(view: EditorView): boolean {
+	return documents.has(view);
+}
+
+function applyEdits(view: EditorView, edits: TextEdit[]): void {
+	const { doc } = view.state;
+
+	view.dispatch({
+		changes: edits.map((edit) => ({
+			from: offsetOf(doc, edit.range.start),
+			to: offsetOf(doc, edit.range.end),
+			insert: edit.newText,
+		})),
+	});
+}
+
+function editsIn(view: EditorView, result: JsonValue | undefined): TextEdit[] {
+	const changes =
+		isObject(result) && isObject(result.changes) ? result.changes[uriOf(view)] : undefined;
+
+	return Array.isArray(changes) ? changes.filter(isTextEdit) : [];
+}
+
+/**
+ * What the language server can do about a problem.
+ * @param view The editor.
+ * @param problem The marked text and its message.
+ * @returns The fixes, ready to show beside the message.
+ */
+export function fixesFor(
+	view: EditorView,
+	problem: { from: number; to: number; message: string },
+): Action[] {
+	const { doc } = view.state;
+	const result = request('textDocument/codeAction', {
+		textDocument: { uri: uriOf(view) },
+		range: { start: positionAt(doc, problem.from), end: positionAt(doc, problem.to) },
+		context: { diagnostics: [] },
+	});
+	const fixes = (Array.isArray(result) ? result : []).filter(isObject).filter((fix) => {
+		const about = Array.isArray(fix.diagnostics) ? fix.diagnostics : [];
+
+		return about.some((found) => isObject(found) && found.message === problem.message);
+	});
+
+	return fixes.map((fix) => ({
+		name: textOf(fix.title),
+		apply: (current) => applyEdits(current, editsIn(current, fix.edit)),
+	}));
+}
+
+/**
+ * Moves the cursor to a place in the file.
+ * @param view The editor.
+ * @param range The place.
+ */
+export function revealRange(view: EditorView, range: Range): void {
+	const anchor = offsetOf(view.state.doc, range.start);
+
+	view.dispatch({
+		selection: { anchor },
+		effects: EditorView.scrollIntoView(anchor, { y: 'center' }),
+	});
+	view.focus();
+}
+
+/**
+ * The functions, classes and locals of the open file whose name has the given letters in order.
+ * @param view The editor.
+ * @param query The letters.
+ * @returns What was found, in the order of the file.
+ */
+export function symbolsNamed(view: EditorView, query: string): Found[] {
+	const result = request('workspace/symbol', { query });
+
+	return (Array.isArray(result) ? result : []).filter(isObject).flatMap((symbol) =>
+		isLocation(symbol.location) && symbol.location.uri === uriOf(view)
+			? [
+					{
+						name: textOf(symbol.name),
+						detail: symbol.containerName ? `${textOf(symbol.containerName)}, ` : '',
+						range: symbol.location.range,
+					},
+				]
+			: [],
+	);
+}
+
+function calls(direction: 'incoming' | 'outgoing', item: JsonObject): Found[] {
+	const result = request(`callHierarchy/${direction}Calls`, { item });
+
+	return (Array.isArray(result) ? result : []).filter(isObject).flatMap((call) => {
+		const other = direction === 'incoming' ? call.from : call.to;
+		const [first] = Array.isArray(call.fromRanges) ? call.fromRanges : [];
+
+		return isObject(other) && isRange(first)
+			? [{ name: textOf(other.name), detail: '', range: first }]
+			: [];
+	});
+}
+
+/**
+ * Who calls the function at the cursor, and what it calls.
+ * @param view The editor.
+ * @returns The calls, each at the first place that makes it.
+ */
+export function callsAt(view: EditorView): FunctionCalls | undefined {
+	const result = request('textDocument/prepareCallHierarchy', at(view));
+	const [item] = Array.isArray(result) ? result : [];
+
+	return isObject(item)
+		? {
+				name: textOf(item.name),
+				incoming: calls('incoming', item),
+				outgoing: calls('outgoing', item),
+			}
+		: undefined;
+}
+
 const showReferences = StateEffect.define<Range[]>();
 const referenceMark = Decoration.mark({ class: 'cm-lsp-reference' });
 
@@ -270,17 +409,8 @@ function rename(view: EditorView): boolean {
 	}
 
 	const result = request('textDocument/rename', { ...at(view), newName: name });
-	const changes =
-		isObject(result) && isObject(result.changes) ? result.changes[uriOf(view)] : undefined;
-	const edits = Array.isArray(changes) ? changes.filter(isTextEdit) : [];
 
-	view.dispatch({
-		changes: edits.map((edit) => ({
-			from: offsetOf(doc, edit.range.start),
-			to: offsetOf(doc, edit.range.end),
-			insert: edit.newText,
-		})),
-	});
+	applyEdits(view, editsIn(view, result));
 
 	return true;
 }
@@ -322,18 +452,73 @@ function hintsOf(view: EditorView): DecorationSet {
 	);
 }
 
+function readFolds(view: EditorView): void {
+	const result = request('textDocument/foldingRange', {
+		textDocument: { uri: uriOf(view) },
+	});
+
+	foldsOf.set(view.state.doc, Array.isArray(result) ? result.filter(isFold) : []);
+}
+
+const folding = foldService.of((state, lineStart) => {
+	const line = state.doc.lineAt(lineStart);
+	const fold = foldsOf.get(state.doc)?.find((found) => found.startLine === line.number - 1);
+
+	return fold && fold.endLine < state.doc.lines
+		? { from: line.to, to: state.doc.line(fold.endLine + 1).to }
+		: null;
+});
+
+const highlightUses = ViewPlugin.fromClass(
+	class {
+		private pending: number | undefined;
+
+		constructor(private readonly view: EditorView) {}
+
+		update(update: ViewUpdate) {
+			if (!update.docChanged && !update.selectionSet) {
+				return;
+			}
+
+			window.clearTimeout(this.pending);
+			this.pending = window.setTimeout(() => this.refresh(), HIGHLIGHT_DELAY);
+		}
+
+		destroy() {
+			window.clearTimeout(this.pending);
+		}
+
+		private refresh() {
+			const { view } = this;
+			const result = view.state.selection.main.empty
+				? request('textDocument/documentHighlight', at(view))
+				: [];
+			const ranges = (Array.isArray(result) ? result : [])
+				.filter(isObject)
+				.map((highlight) => highlight.range)
+				.filter(isRange);
+
+			if (ranges.length > 0) {
+				view.dispatch({ effects: showReferences.of(ranges) });
+			}
+		}
+	},
+);
+
 const sync = ViewPlugin.fromClass(
 	class {
 		hints: DecorationSet;
 
 		constructor(private readonly view: EditorView) {
 			opened(view);
+			readFolds(view);
 			this.hints = hintsOf(view);
 		}
 
 		update(update: ViewUpdate) {
 			if (update.docChanged) {
 				changed(update.view);
+				readFolds(update.view);
 				this.hints = hintsOf(update.view);
 			}
 		}
@@ -358,12 +543,14 @@ const definitionClick = EditorView.domEventHandlers({
 });
 
 /**
- * Go to definition (F12 or Mod-click), find references (Shift-F12), rename (F2) and inline hints, answered by astral's language server in the studio's wasm.
+ * Go to definition (F12 or Mod-click), find references (Shift-F12), rename (F2), inline hints, folding and the other uses of the name at the cursor, answered by astral's language server in the studio's wasm.
  * @returns The editor extensions.
  */
 export function languageServerFeatures(): Extension[] {
 	return [
-		sync,
+		Prec.highest(sync),
+		folding,
+		highlightUses,
 		referencesField,
 		definitionClick,
 		keymap.of([
