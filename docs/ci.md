@@ -16,7 +16,7 @@ GitHub-hosted jobs take their label from `LINUX_RUNNER` (default `ubuntu-latest`
 
 ## CI images
 
-Jobs in a container run in the images `ci-image.yml` builds. `.github/ci-image/images.toml` pins them by digest and names the Rust nightly they hold; `changes` and `runners.yml` read it. A change to the Dockerfile, which every toolchain bump makes, builds new images and commits their digests to `main` about twenty minutes later. Until then CI warns that the image and `rust-toolchain.toml` disagree, and each job downloads the compiler.
+Jobs in a container run in the images `ci-image.yml` builds. `.github/ci-image/images.toml` pins them by digest and names the Rust nightly they hold; `changes` and `runners.yml` read it. The picker downloads the file and checks it out when that fails, and a picker that breaks altogether hands out a GitHub runner, so choosing one never fails a run. A change to the Dockerfile, which every toolchain bump makes, builds new images and commits their digests to `main` about twenty minutes later. Until then CI warns that the image and `rust-toolchain.toml` disagree, and each job downloads the compiler.
 
 The CI image is pushed with zstd layers, which the runners' Docker unpacks several times faster than gzip. Lazy pulling (eStargz, SOCI) needs a snapshotter that GitHub's runners do not have, and runners with a persistent disk need a provider that keeps one per runner, which neither GitHub nor Ubicloud offer for public labels.
 

@@ -302,6 +302,7 @@ jobs:
     with:
       job-name: Build the Rust tests
       wait-seconds: 720
+      read-images: false
     secrets:
       RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
 
@@ -535,6 +536,7 @@ jobs:
       packages: read
     with:
       cached: ${{ needs.changes.outputs.cli == 'true' }}
+      image: ${{ needs.changes.outputs.image-base }}
     secrets:
       RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
       MBX_R2_ACCESS_KEY_ID: ${{ secrets.MBX_R2_ACCESS_KEY_ID }}

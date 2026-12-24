@@ -9,6 +9,10 @@ on:
         description: Whether the caller saw a finished CLI in the cache, so any runner will do
         type: boolean
         default: false
+      image:
+        description: The CI image to build in; read from the pins when empty
+        type: string
+        default: ""
     secrets:
       RUNNER_STATUS_TOKEN:
         required: false
@@ -45,6 +49,7 @@ jobs:
       job-name: Build the astral CLI
       force-hosted: ${{ inputs.cached == true }}
       wait-seconds: ${{ github.workflow == 'CI' && github.event_name == 'push' && 150 || 60 }}
+      read-images: ${{ !inputs.image }}
     secrets:
       RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
 
@@ -67,7 +72,7 @@ jobs:
         - /home/adrian/.local/share/astral-runner/cache:/astral-cache
         - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
         - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
-      image: ${{ needs.runner.outputs.image-base }}
+      image: ${{ inputs.image || needs.runner.outputs.image-base }}
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
