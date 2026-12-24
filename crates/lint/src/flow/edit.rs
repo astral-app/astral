@@ -1,6 +1,8 @@
 use serde::Deserialize;
 use serde_json::Value;
 
+use super::rename;
+use super::text::{self, TextPart};
 use crate::syntax::tree::{Block, Expression};
 use crate::syntax::{parse, parse_expression, print};
 
@@ -14,6 +16,11 @@ pub enum Edit {
     Text {
         pointer: String,
         text: String,
+    },
+    /// Text with values put into it.
+    Phrase {
+        pointer: String,
+        parts: Vec<TextPart>,
     },
     Name {
         pointer: String,
@@ -55,16 +62,43 @@ pub enum Edit {
     },
 }
 
-pub fn apply(source: &str, edits: &[Edit]) -> Result<String, String> {
-    let block = parse(source)?;
-    let mut tree = serde_json::to_value(&block).map_err(|error| error.to_string())?;
+fn tree_of(source: &str) -> Result<Value, String> {
+    serde_json::to_value(parse(source)?).map_err(|error| error.to_string())
+}
 
-    for edit in edits {
-        apply_one(&mut tree, edit)?;
-    }
-
+fn printed(tree: Value, source: &str) -> Result<String, String> {
     let block: Block = serde_json::from_value(tree).map_err(|error| error.to_string())?;
     Ok(print(&block, Some(source)))
+}
+
+pub fn apply(source: &str, edits: &[Edit]) -> Result<String, String> {
+    let mut source = source.to_owned();
+    let mut tree = tree_of(&source)?;
+    let mut changed = false;
+
+    for edit in edits {
+        if let Edit::Name { pointer, name } = edit
+            && let Some((statement, index)) = rename::binding(pointer)
+        {
+            if changed {
+                source = printed(tree, &source)?;
+                tree = tree_of(&source)?;
+            }
+
+            source = rename::local(&source, slot(&mut tree, statement)?, index, name)?;
+            tree = tree_of(&source)?;
+            changed = false;
+        } else {
+            apply_one(&mut tree, edit)?;
+            changed = true;
+        }
+    }
+
+    if changed {
+        printed(tree, &source)
+    } else {
+        Ok(source)
+    }
 }
 
 fn expression(lua: &str) -> Result<Value, String> {
@@ -114,20 +148,6 @@ fn strip_spans(value: &mut Value) {
         }
         Value::Array(items) => items.iter_mut().for_each(strip_spans),
         _ => {}
-    }
-}
-
-pub fn text_lua(text: &str) -> String {
-    let escaped = text
-        .replace('\\', "\\\\")
-        .replace('"', "\\\"")
-        .replace('\n', "\\n");
-    let interpolated = text.contains('{') && text.contains('}');
-
-    if interpolated {
-        format!("$\"{escaped}\"")
-    } else {
-        format!("\"{escaped}\"")
     }
 }
 
@@ -195,7 +215,11 @@ fn apply_one(tree: &mut Value, edit: &Edit) -> Result<(), String> {
             forget_spans(tree, pointer);
         }
         Edit::Text { pointer, text } => {
-            *slot(tree, pointer)? = expression(&text_lua(text))?;
+            *slot(tree, pointer)? = expression(&text::string(text))?;
+            forget_spans(tree, pointer);
+        }
+        Edit::Phrase { pointer, parts } => {
+            *slot(tree, pointer)? = expression(&text::phrase(parts))?;
             forget_spans(tree, pointer);
         }
         Edit::Name { pointer, name } => {

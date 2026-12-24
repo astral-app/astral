@@ -3,6 +3,7 @@ use crate::syntax::{parse, print, print_expression};
 
 use super::model::{Branch, Choice, FieldView, Flow, Input, Lane, Missing, ScopeValue, Step};
 use super::sdk::{self, Param};
+use super::text::{self, TextPart};
 use super::words::{Vocabulary, humanize, last_segment, sentence, vocabulary};
 
 const COMPARISONS: [(&str, &str); 7] = [
@@ -110,17 +111,6 @@ fn dotted(expression: &Expression) -> Option<String> {
 
 fn quoted(text: &str) -> String {
     format!("“{text}”")
-}
-
-fn literal_text(text: &str) -> String {
-    let inner = text
-        .get(1..text.len().saturating_sub(1))
-        .unwrap_or_default();
-    inner
-        .replace("\\\"", "\"")
-        .replace("\\'", "'")
-        .replace("\\n", "\n")
-        .replace("\\\\", "\\")
 }
 
 impl Reader<'_> {
@@ -945,7 +935,7 @@ impl Reader<'_> {
 
         match expression {
             Expression::String { text } => {
-                let value = literal_text(text);
+                let value = text::literal(text);
                 let colour = kind.contains("Color") || label.to_lowercase().contains("colo");
 
                 view.control = if colour && value.starts_with('#') {
@@ -954,24 +944,15 @@ impl Reader<'_> {
                     "text"
                 };
 
+                view.parts = vec![TextPart::Text {
+                    text: value.clone(),
+                }];
                 view.text = value;
             }
             Expression::Interpolated { parts, .. } => {
                 view.control = "text";
-                view.text = parts
-                    .iter()
-                    .map(|part| match part {
-                        Part::Text { text } => text.clone(),
-                        Part::Value { value, format } => {
-                            let format = format.as_ref().map(|format| format!(":{format}"));
-                            format!(
-                                "{{{}{}}}",
-                                print_expression(value),
-                                format.unwrap_or_default()
-                            )
-                        }
-                    })
-                    .collect();
+                view.parts = text::parts(parts);
+                view.text = text::shown(&view.parts);
             }
             Expression::Number { text } => {
                 view.control = "number";
@@ -1324,12 +1305,12 @@ impl Reader<'_> {
             Expression::True => "yes".into(),
             Expression::False => "no".into(),
             Expression::Number { text } => text.clone(),
-            Expression::String { text } => quoted(&literal_text(text)),
+            Expression::String { text } => quoted(&text::literal(text)),
             Expression::Interpolated { parts, .. } => quoted(
                 &parts
                     .iter()
                     .map(|part| match part {
-                        Part::Text { text } => text.clone(),
+                        Part::Text { text } => text::unescaped(text),
                         Part::Value { value, .. } => format!("[{}]", self.friendly(value)),
                     })
                     .collect::<String>(),

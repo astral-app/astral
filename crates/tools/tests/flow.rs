@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use astral_lint::flow::model::FieldView;
-use astral_lint::flow::{Edit, apply, palette, read};
+use astral_lint::flow::{Edit, TextPart, apply, palette, read};
 use astral_lint::syntax::{parse, print};
 
 fn uses_platform_constants(path: &Path) -> bool {
@@ -39,7 +39,11 @@ fn canonical(source: &str) -> String {
 
 fn identity_edits(field: &FieldView, edits: &mut Vec<Edit>) {
     match field.control {
-        "text" | "number" | "toggle" | "value" | "choice" | "color" => edits.push(Edit::Set {
+        "text" => edits.push(Edit::Phrase {
+            pointer: field.pointer.clone(),
+            parts: field.parts.clone(),
+        }),
+        "number" | "toggle" | "value" | "choice" | "color" => edits.push(Edit::Set {
             pointer: field.pointer.clone(),
             lua: field.code.clone(),
         }),
@@ -276,4 +280,108 @@ fn a_step_added_or_moved_after_the_result_goes_before_it() {
             .unwrap_err()
             .contains("already finish")
     );
+}
+
+fn rename(source: &str, statement: usize, name: &str) -> Result<String, String> {
+    apply(
+        source,
+        &[Edit::Name {
+            pointer: format!("/statements/{statement}/bindings/0/name"),
+            name: name.into(),
+        }],
+    )
+}
+
+#[test]
+fn renaming_a_value_renames_its_uses() {
+    let source = "local name = \"Ada\"\nlocal other = { name = name }\nastral.ui.toast($\"Hi {name}\")\nlocal greet = fn(name) return name end\n";
+
+    assert_eq!(
+        rename(source, 0, "who").unwrap(),
+        "local who = \"Ada\"\nlocal other = { name = who }\nastral.ui.toast($\"Hi {who}\")\nlocal greet = fn(name) return name end\n"
+    );
+}
+
+#[test]
+fn a_name_that_would_break_the_code_is_refused() {
+    let source = "local name = 1\nlocal other = 2\nprint(name, other)\n";
+
+    assert!(
+        rename(source, 0, "end")
+            .unwrap_err()
+            .contains("Lua uses itself")
+    );
+
+    for name in ["2nd", "", "a b", "a-b"] {
+        assert!(
+            rename(source, 0, name)
+                .unwrap_err()
+                .contains("can't be a name")
+        );
+    }
+
+    for name in ["other", "print"] {
+        assert!(
+            rename(source, 0, name)
+                .unwrap_err()
+                .contains("already used")
+        );
+    }
+}
+
+fn first_text(source: &str) -> FieldView {
+    let flow = read(source).expect("flow");
+    let step = &flow.lanes[0].branches[0].steps[0];
+    let field = step.fields.iter().find(|field| field.control == "text");
+    field.cloned().expect("a text field")
+}
+
+fn words(text: &str) -> TextPart {
+    TextPart::Text { text: text.into() }
+}
+
+fn rewritten(source: &str, parts: Vec<TextPart>) -> String {
+    let pointer = first_text(source).pointer;
+    apply(source, &[Edit::Phrase { pointer, parts }]).unwrap()
+}
+
+#[test]
+fn brackets_in_a_text_stay_brackets() {
+    for text in ["{\"a\":1}", "{}", "smile :} {", "tab\tand\\n"] {
+        let edited = rewritten("local text = \"x\"\n", vec![words(text)]);
+
+        assert!(!edited.contains('$'), "{edited}");
+        assert_eq!(first_text(&edited).parts, [words(text)], "{edited}");
+    }
+
+    assert_eq!(
+        rewritten(
+            "local text = \"Welcome {name}\"\n",
+            vec![words("Hello {name}")]
+        ),
+        "local text = \"Hello {name}\"\n"
+    );
+}
+
+#[test]
+fn a_value_in_a_text_is_told_from_brackets() {
+    let parts = vec![
+        words("{\"id\": \""),
+        TextPart::Value {
+            code: "user.id".into(),
+        },
+        words("\"}"),
+    ];
+    let edited = rewritten("local text = \"x\"\n", parts.clone());
+
+    assert_eq!(
+        edited,
+        "local text = $\"\\{\\\"id\\\": \\\"{user.id}\\\"}\"\n"
+    );
+    assert_eq!(first_text(&edited).parts, parts);
+}
+
+#[test]
+fn a_long_text_reads_without_its_brackets() {
+    assert_eq!(first_text("local text = [==[\na]]b]==]\n").text, "a]]b");
 }

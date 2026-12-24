@@ -505,6 +505,7 @@
 .flow-field input[type='text'],
 .flow-field input[type='number'],
 .flow-field select,
+.flow-phrase,
 .flow-search,
 .flow-code-area {
 	box-sizing: border-box;
@@ -521,6 +522,23 @@
 .flow-inline {
 	display: flex;
 	gap: 6px;
+}
+
+.flow-phrase {
+	flex: 1;
+	min-width: 0;
+	min-height: 1.4em;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.flow-chip {
+	padding: 1px 6px;
+	border-radius: 6px;
+	background: oklch(from var(--accent) l c h / 0.24);
+	font-size: 12px;
+	font-weight: 600;
+	user-select: all;
 }
 
 .flow-inline .flow-insert {
