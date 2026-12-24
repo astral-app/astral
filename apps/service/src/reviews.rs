@@ -114,6 +114,10 @@ fn rating_of(row: &RatingRow) -> Rating {
 }
 
 async fn ratings(_request: Request, context: RouteContext<()>) -> Result<Response> {
+    crate::edge_cache::shared("ratings", async || read_ratings(&context).await).await
+}
+
+async fn read_ratings(context: &RouteContext<()>) -> Result<Response> {
     let rows = context
         .d1(DATABASE)?
         .prepare(READ_RATINGS)
