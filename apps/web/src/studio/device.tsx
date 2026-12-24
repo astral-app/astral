@@ -92,7 +92,7 @@ function showThemeChoice(studio: Studio, value: string): Promise<void> {
 	return preset ? studio.showGradient(preset) : studio.showAppTheme(appThemeNamed(value));
 }
 
-const MIN_SCALE = 0.55;
+const MIN_SCALE = 0.25;
 // Past this the phone looks blown up rather than full size.
 const MAX_SCALE = 1.25;
 

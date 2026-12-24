@@ -96,6 +96,7 @@ export class Workspace {
 	private opening = 0;
 	private ranPlugin = false;
 	private pendingSave?: ReturnType<typeof setTimeout>;
+	private ready = false;
 
 	constructor(
 		private session: Session,
@@ -175,6 +176,14 @@ export class Workspace {
 		this.adoptOldTheme();
 		void this.cloud.start();
 
+		try {
+			await this.showFirst();
+		} finally {
+			this.ready = true;
+		}
+	}
+
+	private async showFirst() {
 		const shared = await readShared();
 		const remix = await readRemix();
 		const kind = this.takeRequestedKind();
@@ -431,7 +440,7 @@ export class Workspace {
 	saveNow() {
 		clearTimeout(this.pendingSave);
 
-		if (!this.dirty) {
+		if (!this.ready || !this.dirty) {
 			return;
 		}
 

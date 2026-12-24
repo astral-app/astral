@@ -99,7 +99,9 @@ function propsText(node: PhoenixNode): string {
  * @returns The topmost element that draws a node there.
  */
 export function seenAt(x: number, y: number): Element | undefined {
-	return document.elementsFromPoint(x, y).find((hit) => drawn.has(hit));
+	return document
+		.elementsFromPoint(x, y)
+		.find((hit) => drawn.has(hit) && !hit.hasAttribute('data-unseen'));
 }
 
 function describe(element: Element, x: number, y: number): Inspected | null {

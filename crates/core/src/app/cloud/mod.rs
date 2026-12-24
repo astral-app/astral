@@ -3,6 +3,7 @@ pub mod api;
 pub mod device;
 pub mod local;
 pub mod merge;
+pub mod sent_installs;
 pub mod sessions;
 pub mod storage_merge;
 pub mod stored_data;
@@ -668,6 +669,7 @@ pub fn settings_changed(changes: &[Value]) {
 }
 
 pub fn foreground() {
+    sent_installs::foreground();
     let since = (crate::support::bridge::epoch_ms() as u64).saturating_sub(last_synced_ms());
 
     if is_enabled() && since >= FOREGROUND_INTERVAL_MS {

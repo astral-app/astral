@@ -75,9 +75,11 @@ fn merge(plugin: &Plugin, lua: &mut Lua, style: &mut TextStyle) -> bool {
 
     lua.pop(1);
     lua.get_field(-1, "image");
-    let image = super::private_text::may_draw(plugin, lua, -1, "astral.ui.style_text")
-        .then(|| lua.text(-1).unwrap_or_default())
-        .unwrap_or_default();
+    let image = if super::private_text::may_draw(plugin, lua, -1, "astral.ui.style_text") {
+        lua.text(-1).unwrap_or_default()
+    } else {
+        String::new()
+    };
     lua.pop(1);
 
     if style.image.is_none()
