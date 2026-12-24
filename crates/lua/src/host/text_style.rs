@@ -62,7 +62,7 @@ fn set_text(lua: &mut Lua, key: &str, value: &str) {
     lua.set_field(-2, key);
 }
 
-fn merge(lua: &mut Lua, style: &mut TextStyle) -> bool {
+fn merge(plugin: &Plugin, lua: &mut Lua, style: &mut TextStyle) -> bool {
     if !lua.is_table(-1) {
         return false;
     }
@@ -75,7 +75,11 @@ fn merge(lua: &mut Lua, style: &mut TextStyle) -> bool {
 
     lua.pop(1);
     lua.get_field(-1, "image");
-    let image = lua.text(-1).unwrap_or_default();
+    let image = if super::private_text::may_draw(plugin, lua, -1, "astral.ui.style_text") {
+        lua.text(-1).unwrap_or_default()
+    } else {
+        String::new()
+    };
     lua.pop(1);
 
     if style.image.is_none()
@@ -101,8 +105,8 @@ fn merge(lua: &mut Lua, style: &mut TextStyle) -> bool {
 }
 
 impl TextStyle {
-    pub fn read(&mut self, lua: &mut Lua) -> bool {
-        merge(lua, self)
+    pub fn read(&mut self, lua: &mut Lua, plugin: &Plugin) -> bool {
+        merge(plugin, lua, self)
     }
 
     fn absorb(&mut self, other: &TextStyle) {
@@ -139,7 +143,7 @@ pub fn style(kind: TextKind, fields: &[(&str, Field)]) -> Option<TextStyle> {
             push_fields(&mut lua, plugin, kind, fields);
 
             if drawing::call(plugin, reference, 1, Part::StyleText) != host::Stage::Failed {
-                styled |= merge(&mut lua, &mut style);
+                styled |= merge(unsafe { &*plugin }, &mut lua, &mut style);
                 lua.pop(1);
             }
 

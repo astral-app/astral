@@ -2,7 +2,9 @@ use core::ffi::c_int;
 use core::ptr::NonNull;
 
 use astral_pluto_vm::{
-    Error, Kind, Str, Value as Held, Vm, display, float_to_int, marks, parse_number,
+    Error, Kind, Str, Value as Held, Vm, display, float_to_int,
+    marks::{self, Marks},
+    parse_number,
 };
 
 use serde_json::Value;
@@ -261,6 +263,14 @@ impl Lua {
         match self.at(index).map(Held::kind) {
             Some(Kind::Str(text)) => text.len(),
             _ => 0,
+        }
+    }
+
+    /// What the string at `index` was made from.
+    pub fn marks_at(&self, index: c_int) -> Marks {
+        match self.at(index).map(Held::kind) {
+            Some(Kind::Str(text)) => Str::marks(&text),
+            _ => Marks::NONE,
         }
     }
 

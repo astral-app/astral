@@ -273,7 +273,7 @@ impl TextRule {
             })
             .transpose()?;
         let mut style = TextStyle::default();
-        style.read(lua);
+        style.read(lua, plugin);
 
         if style == TextStyle::default() {
             return Err("the table changes nothing".into());
