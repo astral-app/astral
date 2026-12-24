@@ -6,7 +6,7 @@ use hashbrown::HashTable;
 
 use std::mem::ManuallyDrop;
 
-use crate::packed::PackedArray;
+use crate::packed::{KEPT_CAPACITY, PackedArray};
 use crate::shared::Hint;
 use crate::value::{TableRef, Value, float_to_int};
 
@@ -23,6 +23,10 @@ pub struct Table {
     holes: usize,
     absent: Cell<u8>,
     trimmed: usize,
+    /// Whether every key was removed, so a loop that removed them may still ask for the next one.
+    emptied: bool,
+    /// A place where the list ended, for a list that lives with the other keys.
+    border: Cell<i64>,
     pub meta: Option<TableRef>,
 }
 
@@ -56,6 +60,9 @@ fn release_entries(entries: &mut Vec<Entry>) {
 }
 
 const SMALL_TABLE: usize = 8;
+
+/// A full list is left as it is when at least one in this many places is used.
+const SPARSE: usize = 4;
 
 #[cfg_attr(
     not(all(
@@ -219,6 +226,8 @@ impl Table {
             holes: 0,
             absent: Cell::new(0),
             trimmed: 0,
+            emptied: false,
+            border: Cell::new(0),
             meta: None,
         }
     }
@@ -260,6 +269,7 @@ impl Table {
         }
 
         self.absent.set(0);
+        self.emptied = false;
         self.make_room();
         self.entries.push((key.clone(), value, hash));
         Ok(slot)
@@ -450,7 +460,7 @@ impl Table {
         }
 
         if position == self.array.len() && self.entries.is_empty() {
-            self.array.push(value);
+            self.push(value);
             return Ok(());
         }
 
@@ -505,7 +515,7 @@ impl Table {
 
             if int == length + 1 && !value.is_nil() {
                 self.remove_entry(&key);
-                self.array.push(value);
+                self.push(value);
                 self.absorb();
                 return Ok(());
             }
@@ -517,6 +527,38 @@ impl Table {
 
         self.set_hashed(key, hash, value);
         Ok(())
+    }
+
+    /// Adds to the end of the list. A list that was used up from the front, as a queue is, first
+    /// moves in with the other keys, which take no room for the places in front.
+    #[inline(always)]
+    fn push(&mut self, value: Value) {
+        if self.array.is_full() && self.array.len() >= KEPT_CAPACITY && self.is_sparse() {
+            self.leave_array();
+            let index = self.border.get() + 1;
+            self.border.set(index);
+            self.set_hashed(Value::Int(index), finish(index as u64), value);
+            return;
+        }
+
+        self.array.push(value);
+    }
+
+    #[cold]
+    fn is_sparse(&self) -> bool {
+        let used = self.array.iter().filter(|value| !value.is_nil()).count();
+
+        used * SPARSE <= self.array.len()
+    }
+
+    #[cold]
+    fn leave_array(&mut self) {
+        self.trimmed = self.trimmed.max(self.array.len());
+        self.border.set(self.array.len() as i64);
+
+        for (index, value) in (1..).zip(self.array.take()) {
+            self.set_hashed(Value::Int(index), finish(index as u64), value);
+        }
     }
 
     pub fn set_hashed(&mut self, key: Value, hash: u64, value: Value) {
@@ -531,12 +573,16 @@ impl Table {
                 }
 
                 self.entries[slot].1 = value;
+                self.release_dead();
             }
             None if value.is_nil() => {}
             None => {
                 if self.holes > 16 && self.holes * 2 > self.entries.len() {
                     self.compact();
+                    self.shrink_entries();
                 }
+
+                self.emptied = false;
 
                 let slot = self.entries.len();
                 self.make_room();
@@ -614,6 +660,8 @@ impl Table {
             copy.set_hashed(key.clone(), *hash, value.clone());
         }
 
+        copy.border.set(self.border.get());
+
         copy
     }
 
@@ -632,6 +680,43 @@ impl Table {
         while self.array.last_is_nil() {
             self.array.pop();
         }
+
+        self.array.shrink();
+    }
+
+    /// Forgets the removed keys once no other is left. Until then a loop over the table may still
+    /// stand at one of them.
+    #[inline(always)]
+    fn release_dead(&mut self) {
+        if self.holes == self.entries.len() && self.holes > 0 {
+            self.release_all();
+        }
+    }
+
+    #[cold]
+    fn release_all(&mut self) {
+        self.emptied = true;
+        self.holes = 0;
+        self.border.set(0);
+        release_entries(&mut self.entries);
+        self.slots.clear();
+        self.shrink_entries();
+    }
+
+    fn shrink_entries(&mut self) {
+        let capacity = self.entries.capacity();
+
+        if capacity <= KEPT_CAPACITY || self.entries.len() > capacity / 4 {
+            return;
+        }
+
+        let before = self.entry_bytes();
+        self.entries.shrink_to(self.entries.len() * 2);
+        crate::memory::resized(before, self.entry_bytes());
+
+        let entries = &self.entries;
+        self.slots
+            .shrink_to(entries.len() * 2, |&slot| entries[slot].2);
     }
 
     fn absorb(&mut self) {
@@ -640,17 +725,18 @@ impl Table {
         loop {
             let next = self.array.len() as i64 + 1;
 
-            let Some(slot) = self.slot(&Value::Int(next), finish(next as u64)) else {
-                return;
+            let Some(slot) = self
+                .slot(&Value::Int(next), finish(next as u64))
+                .filter(|slot| !self.entries[*slot].1.is_nil())
+            else {
+                break;
             };
-
-            if self.entries[slot].1.is_nil() {
-                return;
-            }
 
             let value = self.move_out(slot);
             self.array.push(value);
         }
+
+        self.release_dead();
     }
 
     fn compact(&mut self) {
@@ -676,12 +762,17 @@ impl Table {
             return self.array.len() as i64;
         }
 
-        let mut border = 0;
+        let mut border = self.border.get();
+
+        while border > 0 && self.get_int(border).is_nil() {
+            border -= 1;
+        }
 
         while !self.get_int(border + 1).is_nil() {
             border += 1;
         }
 
+        self.border.set(border);
         border
     }
 
@@ -708,7 +799,7 @@ impl Table {
 
                 start_entries = match slot {
                     Some(slot) => slot + 1,
-                    None if was_in_array => 0,
+                    None if was_in_array || self.emptied => 0,
                     None => return Err("invalid key to 'next'"),
                 };
             }
