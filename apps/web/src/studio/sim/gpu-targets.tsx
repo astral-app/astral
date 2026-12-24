@@ -167,6 +167,7 @@ function GpuTarget(props: GpuTargetProps) {
 					class='phoenix-gpu-target'
 					style={`${placed(props.target.frame)}${slopStyle(node())}`}
 					data-reading={props.target.reading ? '' : undefined}
+					data-unseen={props.target.unseen ? '' : undefined}
 					data-slop={slopStyle(node()) ? '' : undefined}
 					data-phoenix-id={id()}
 					data-scrim={props.target.scrim ? '' : undefined}

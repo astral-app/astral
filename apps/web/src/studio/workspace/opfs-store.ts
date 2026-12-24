@@ -1,3 +1,5 @@
+import { STORE_LOCK, isWhole, spareName } from './opfs-names';
+
 let writer: Worker | undefined;
 
 function opfsAvailable(): boolean {
@@ -16,15 +18,24 @@ function fileName(key: string): string {
 	return `${key}.json`;
 }
 
-async function readOpfs(key: string): Promise<string | undefined> {
+async function readFile(name: string): Promise<string | undefined> {
 	try {
 		const directory = await navigator.storage.getDirectory();
-		const file = await directory.getFileHandle(fileName(key));
+		const file = await directory.getFileHandle(name);
 
 		return await (await file.getFile()).text();
 	} catch {
 		return undefined;
 	}
+}
+
+async function readOpfs(key: string): Promise<string | undefined> {
+	return navigator.locks.request(STORE_LOCK, async () => {
+		const name = fileName(key);
+		const saved = await readFile(name);
+
+		return isWhole(saved) ? saved : ((await readFile(spareName(name))) ?? saved);
+	});
 }
 
 function readLocal(key: string): string | undefined {
