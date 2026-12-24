@@ -3,7 +3,7 @@ use astral_core::app::host::Reply;
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool};
-use objc2::{class, msg_send};
+use objc2::{class, msg_send, sel};
 use objc2_foundation::{NSArray, NSString, NSURL};
 use serde_json::{Value, json};
 
@@ -171,6 +171,67 @@ pub(super) fn edit_text(
     Reply::Flag(true)
 }
 
+type Presentation = (Retained<AnyObject>, Retained<AnyObject>);
+
+fn shown_over(root: &AnyObject) -> Vec<Retained<AnyObject>> {
+    let presented = |controller: &AnyObject| -> Option<Retained<AnyObject>> {
+        unsafe { msg_send![controller, presentedViewController] }
+    };
+
+    core::iter::successors(presented(root), |controller| presented(controller)).collect()
+}
+
+fn presentation_of(controller: &AnyObject) -> Option<Presentation> {
+    let presentation: Option<Retained<AnyObject>> =
+        unsafe { msg_send![controller, presentationController] };
+
+    let presentation = presentation?;
+    let delegate: Option<Retained<AnyObject>> = unsafe { msg_send![&*presentation, delegate] };
+
+    Some((presentation, delegate?))
+}
+
+/// UIKit tells the delegate only about a sheet the user swiped away.
+fn tell_dismissed(presentations: &[Presentation]) {
+    let dismissed = sel!(presentationControllerDidDismiss:);
+
+    for (presentation, delegate) in presentations {
+        let listens: bool = unsafe { msg_send![&**delegate, respondsToSelector: dismissed] };
+
+        if listens {
+            let _: () = unsafe {
+                msg_send![&**delegate, presentationControllerDidDismiss: &**presentation]
+            };
+        }
+    }
+}
+
+/// Discord closes its own sheets the way VoiceOver's escape gesture does. A sheet that is taken
+/// away without it stays marked as open, and Discord never opens it again.
+fn close_over(root: &AnyObject) {
+    let mut shown = shown_over(root);
+    shown.reverse();
+
+    let escaped = shown
+        .iter()
+        .take_while(|controller| unsafe { msg_send![&***controller, accessibilityPerformEscape] })
+        .count();
+    let left = shown.split_off(escaped);
+
+    if left.is_empty() {
+        return;
+    }
+
+    let presentations: Vec<Presentation> = left
+        .iter()
+        .filter_map(|controller| presentation_of(controller))
+        .collect();
+    let completion = RcBlock::new(move || tell_dismissed(&presentations));
+
+    let _: () =
+        unsafe { msg_send![root, dismissViewControllerAnimated: true, completion: &*completion] };
+}
+
 pub(super) fn dismiss_sheets() -> Reply {
     main_async(|| {
         for window in scene_windows() {
@@ -179,19 +240,8 @@ pub(super) fn dismiss_sheets() -> Reply {
             let root: Option<Retained<AnyObject>> =
                 unsafe { msg_send![&*window, rootViewController] };
 
-            let Some(root) = root.filter(|_| key) else {
-                continue;
-            };
-
-            let presented: Option<Retained<AnyObject>> =
-                unsafe { msg_send![&*root, presentedViewController] };
-
-            if presented.is_some() {
-                let nothing: *const AnyObject = core::ptr::null();
-
-                let _: () = unsafe {
-                    msg_send![&*root, dismissViewControllerAnimated: true, completion: nothing]
-                };
+            if let Some(root) = root.filter(|_| key) {
+                close_over(&root);
             }
         }
     });
