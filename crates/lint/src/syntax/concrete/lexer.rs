@@ -1,3 +1,5 @@
+use astral_pluto::templates::{self, Braces};
+
 use crate::mask::long_bracket_level;
 
 const RESERVED: [&str; 22] = [
@@ -29,6 +31,7 @@ pub enum TokenKind {
     StringContent,
     Escape,
     InterpolationOpen,
+    InterpolationFormat,
     InterpolationClose,
     InterpolationEnd,
     Symbol,
@@ -48,7 +51,7 @@ pub struct Token {
 
 struct Interpolating {
     quote: u8,
-    braces: usize,
+    braces: Option<Braces>,
 }
 
 struct Lexer<'a> {
@@ -96,7 +99,11 @@ impl Lexer<'_> {
         }
 
         while !self.at_end() {
-            if self.strings.last().is_some_and(|string| string.braces == 0) {
+            if self
+                .strings
+                .last()
+                .is_some_and(|string| string.braces.is_none())
+            {
                 self.string_text();
                 continue;
             }
@@ -132,7 +139,7 @@ impl Lexer<'_> {
                 self.index += 1;
 
                 if let Some(string) = self.strings.last_mut() {
-                    string.braces = 1;
+                    string.braces = Some(Braces::default());
                 }
 
                 self.push(TokenKind::InterpolationOpen, start, true);
@@ -177,7 +184,7 @@ impl Lexer<'_> {
         } else if byte == b'$' && matches!(self.peek(1), b'"' | b'\'') {
             self.strings.push(Interpolating {
                 quote: self.peek(1),
-                braces: 0,
+                braces: None,
             });
             self.index += 2;
             self.push(TokenKind::InterpolationStart, start, true);
@@ -297,6 +304,19 @@ impl Lexer<'_> {
         self.push(kind, start, true);
     }
 
+    fn in_template(&mut self, symbol: &str) -> templates::Symbol {
+        let after = &self.bytes[self.index..];
+        let braces = self
+            .strings
+            .last_mut()
+            .and_then(|string| string.braces.as_mut());
+
+        match (braces, symbol.as_bytes()) {
+            (Some(braces), [symbol]) => braces.read(*symbol, after),
+            _ => templates::Symbol::Code,
+        }
+    }
+
     fn symbol(&mut self, start: usize) {
         let rest = &self.source[self.index..];
 
@@ -308,20 +328,20 @@ impl Lexer<'_> {
 
         self.index += symbol.len();
 
-        if let Some(string) = self.strings.last_mut() {
-            match *symbol {
-                "{" => string.braces += 1,
-                "}" if string.braces == 1 => {
-                    string.braces = 0;
-                    self.push(TokenKind::InterpolationClose, start, true);
-                    return;
+        match self.in_template(symbol) {
+            templates::Symbol::Code => self.push(TokenKind::Symbol, start, true),
+            templates::Symbol::End => {
+                if let Some(string) = self.strings.last_mut() {
+                    string.braces = None;
                 }
-                "}" => string.braces = string.braces.saturating_sub(1),
-                _ => {}
+
+                self.push(TokenKind::InterpolationClose, start, true);
+            }
+            templates::Symbol::Format { length, is_known } => {
+                self.index += length;
+                self.push(TokenKind::InterpolationFormat, start, is_known);
             }
         }
-
-        self.push(TokenKind::Symbol, start, true);
     }
 }
 

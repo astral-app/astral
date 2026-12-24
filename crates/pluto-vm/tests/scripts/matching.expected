@@ -46,3 +46,21 @@ match:2: 'is' needs a type or a record, and 'Reply' is neither; declare it with 
     2 | case { a is Reply } then print(a)
       |             ^^^^^ here
 lines:4: boom
+bot	ada is 36	bo	text or one	text or one	nobody
+nil	five	7
+2	a	n	nil
+1	2	30
+lucky 7	after
+3	one
+1	true
+switch
+statement
+main:1: unexpected symbol near 'then'
+    1 | return match a do case 1 then 2 end
+      |                          ^^^^ here: a 'match' that gives a value takes '->' here.
+main:1: unexpected symbol near '->'
+    1 | match a do case 1 -> 2 end
+      |                   ^^ here: a 'match' takes 'then' here, unless it gives a value.
+main:1: unexpected symbol near 'end'
+    1 | return match a do case 1, 2 end
+      |                             ^^^ here: expected 'if' or '->' after the pattern.

@@ -554,6 +554,7 @@ fn lint_lua() -> Result<(), String> {
     crate::lua_strings::check_plugins()?;
     crate::lua_modern::check_plugins()?;
     crate::lua_hot_paths::check_plugins()?;
+    crate::examples::check_docs()?;
     crate::addon_manifests::check()?;
     crate::lua_enums::sync_sdk(true)?;
     crate::phoenix_props::run(true)?;

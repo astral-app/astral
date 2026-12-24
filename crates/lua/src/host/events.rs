@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 use crate::api::{self as lua, Outcome};
 use crate::handle::Lua;
-use crate::host::{self as host, Plugin};
+use crate::host::{self as host, Plugin, large_ready};
 use crate::runtime::runtime;
 
 const UTF8_CONTINUATION_MASK: u8 = 0xc0;
@@ -603,11 +603,22 @@ enum Verdict {
 
 const LAZY_PAYLOAD_BYTES: usize = 64 * 1024;
 
-fn raw_data(message: &[u8]) -> Option<String> {
-    sonic_rs::get(message, ["d"])
-        .ok()
-        .map(|data| data.as_raw_str().to_owned())
-        .filter(|data| data.len() > LAZY_PAYLOAD_BYTES && data.starts_with('{'))
+fn handed_over(kind: &str, data: &str) -> Option<String> {
+    if data.len() <= LAZY_PAYLOAD_BYTES || !data.starts_with('{') {
+        return None;
+    }
+
+    Some(if large_ready::is_too_long(kind, data) {
+        large_ready::shorten(data)
+    } else {
+        data.to_owned()
+    })
+}
+
+fn raw_data(kind: &str, message: &[u8]) -> Option<String> {
+    let data = sonic_rs::get(message, ["d"]).ok()?;
+
+    handed_over(kind, data.as_raw_str())
 }
 
 fn push_lazy(lua: &mut Lua, raw: &str) -> bool {
@@ -642,7 +653,7 @@ fn run_gateway_subscribers(envelope: &mut Value, message: &[u8]) -> Verdict {
     };
 
     let mut verdict = Verdict::Keep;
-    let mut raw = raw_data(message);
+    let mut raw = raw_data(&kind, message);
 
     let data = json!({
         "channel_id": envelope["d"]["channel_id"],
@@ -711,10 +722,9 @@ fn run_gateway_subscribers(envelope: &mut Value, message: &[u8]) -> Verdict {
             if lua.is_table(-1)
                 && let Some(mut replaced) = lua.to_json(-1, 0)
             {
+                large_ready::keep_left_out(&envelope["d"], &mut replaced);
                 crate::json::restore_shape(&envelope["d"], &mut replaced);
-                raw = (replaced.is_object())
-                    .then(|| replaced.to_string())
-                    .filter(|text| text.len() > LAZY_PAYLOAD_BYTES);
+                raw = handed_over(&kind, &replaced.to_string());
                 envelope["d"] = replaced;
                 verdict = Verdict::Changed;
             }
@@ -923,6 +933,33 @@ fn note_ready_user(user: &Value) {
     }
 }
 
+fn show_oversized_ready(message: &[u8]) {
+    let kind = EventKind::Named(large_ready::READY.to_owned());
+    super::voice::observe_gateway(message, &kind);
+    activate_dormant_plugins(&kind);
+
+    if !has_gateway_subscriber(large_ready::READY) {
+        return;
+    }
+
+    let Ok(data) = sonic_rs::get(message, ["d"]) else {
+        return;
+    };
+
+    let sequence = sonic_rs::get(message, ["s"])
+        .ok()
+        .and_then(|sequence| sequence.as_raw_str().parse::<i64>().ok());
+    let shown = format!(
+        r#"{{"op":0,"s":{},"t":"READY","d":{}}}"#,
+        json!(sequence),
+        large_ready::shorten(data.as_raw_str())
+    );
+
+    if let Ok(mut envelope) = serde_json::from_str(&shown) {
+        run_gateway_subscribers(&mut envelope, shown.as_bytes());
+    }
+}
+
 fn note_oversized_ready(message: &[u8]) {
     let head = &message[..message.len().min(EVENT_NAME_WINDOW)];
 
@@ -944,6 +981,8 @@ fn note_oversized_ready(message: &[u8]) {
     {
         runtime.accounts_connected(&accounts);
     }
+
+    show_oversized_ready(message);
 }
 
 pub fn process_gateway_message(message: &[u8]) -> Option<String> {

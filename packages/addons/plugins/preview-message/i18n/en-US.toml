@@ -1,3 +1,4 @@
 MESSAGE_PREVIEW = "Message Preview"
+NOT_SENT = "An addon stops this message from being sent."
 PREVIEW_FAILED = "Preview failed: {reason}"
 PREVIEW_MESSAGE = "Preview message"

@@ -22,9 +22,9 @@ false	raised
 vararg:1: cannot use '...' outside a vararg function near '...'
     1 | f() do return ... end
       |               ^^^ here
-break:1: break can't skip that many blocks
+break:1: 'break' outside of a loop
     1 | for i = 1, 2 do f() do break end end
-      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ here: try a smaller number
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ here: 'break' can only be used inside a loop or a 'switch'.
 open:1: expected 'end' to terminate block near '<eof>'
     1 | f() do
       | ^^^^^^ here: expected 'end' symbol after or on this line.
@@ -39,10 +39,10 @@ copy:2: field 'content' is 'string', but gets a 'int' value
       |                       ^^^^^^^ here
 copy:2: '..' copies a 'Reply' here, but gets a 'Other' value
     2 | return Reply { ..other }
-      | ^^^^^^^^^^^^^^^^^^^^^^^^ here
+      |                ^^^^^^^ here
 copy:2: '..' copies a 'Reply' here, but gets a 'int' value
     2 | return Reply { ..5 }
-      | ^^^^^^^^^^^^^^^^^^^^ here
+      |                ^^^ here
 copy:2: expected an identifier
     2 | return Reply { id = '', ..old }
       |                         ^^ here: this needs a name.

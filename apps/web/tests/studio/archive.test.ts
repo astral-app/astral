@@ -41,7 +41,7 @@ const CONTENTS = [
 		kind: 'sound-pack',
 		name: 'Bells',
 		source: 'id = "bells"\nname = "Bells"',
-		files: [{ name: 'sounds/mute.m4a', bytes: new Uint8Array([7]) }],
+		files: [{ name: 'sounds/message1.mp3', bytes: new Uint8Array([7, 7]) }],
 	},
 ] as const;
 

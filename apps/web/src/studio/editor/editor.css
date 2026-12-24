@@ -180,6 +180,64 @@
 	border-radius: 2px;
 }
 
+.code-editor .pg-navigation {
+	max-height: 14rem;
+	overflow-y: auto;
+	padding: 6px;
+	font-size: 12px;
+}
+
+.code-editor .pg-navigation input {
+	width: 100%;
+	margin-bottom: 4px;
+	padding: 5px 8px;
+	border: 1px solid var(--line);
+	border-radius: 4px;
+	outline: none;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+}
+
+.code-editor .pg-navigation input:focus {
+	border-color: var(--accent);
+}
+
+.code-editor .pg-navigation h4 {
+	margin: 4px 8px;
+	color: var(--fg-3);
+	font: inherit;
+}
+
+.code-editor .pg-navigation ul {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.code-editor .pg-navigation button {
+	display: flex;
+	justify-content: space-between;
+	width: 100%;
+	padding: 4px 8px;
+	border: 0;
+	border-radius: 4px;
+	outline: none;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+
+.code-editor .pg-navigation button:hover,
+.code-editor .pg-navigation button:focus-visible {
+	background: oklch(from var(--accent) l c h / 0.18);
+}
+
+.code-editor .pg-navigation button span {
+	color: var(--fg-3);
+}
+
 .code-editor .cm-lsp-hint {
 	color: var(--fg-3);
 	font-size: 0.85em;

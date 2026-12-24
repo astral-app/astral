@@ -351,6 +351,7 @@ fn named_patterns(node: Node, found: &mut Vec<(usize, &'static str)>) {
         "number" => (43, "number"),
         "string" => (44, "string"),
         "interpolated_string" => (45, "string"),
+        "interpolation_format" => (39, "punctuation.special"),
         "escape_sequence" => (46, "string.escape"),
         "hash_bang_line" => (48, "keyword.directive"),
         _ => return,

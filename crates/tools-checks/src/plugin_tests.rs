@@ -135,7 +135,7 @@ fn date(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
-fn open_libraries(lua: &mut Lua) {
+pub fn open_libraries(lua: &mut Lua) {
     lua.open_libraries(&libraries::STANDARD);
     lua.open_libraries(&PLUTO_LIBRARIES);
     test_globals::install(lua);
@@ -161,16 +161,26 @@ fn push_native(lua: &mut Lua) {
 }
 
 pub fn run_test(folder: &Path, test: &Path, main: &Path, platform: &str) -> Result<(), String> {
-    run_harness(folder, test, main, platform, None).map(|_| ())
+    run_harness(folder, test, main, platform, None)
+        .map(|_| ())
+        .map_err(|(error, _)| error)
 }
 
-fn run_harness(
+/// Runs a test, and gives the text a global has when it ends, also after an error.
+pub fn run_harness(
     folder: &Path,
     test: &Path,
     main: &Path,
     platform: &str,
     result_global: Option<&str>,
-) -> Result<Option<String>, String> {
+) -> Result<Option<String>, (String, Option<String>)> {
+    let result = |lua: &mut Lua| {
+        let name = result_global?;
+        lua.get_global(name);
+
+        lua.text(-1)
+    };
+
     let mut lua = OwnedLua::new();
     open_libraries(&mut lua);
     let arguments = [
@@ -192,15 +202,13 @@ fn run_harness(
         }
 
         if astral_core::lua::compiler::from_folder(folder, || lua.pcall(9, 0)) {
-            return Ok(result_global.and_then(|name| {
-                lua.get_global(name);
-
-                lua.text(-1)
-            }));
+            return Ok(result(&mut lua));
         }
     }
 
-    Err(lua.text(-1).unwrap_or_else(|| "unknown error".to_owned()))
+    let error = lua.text(-1).unwrap_or_else(|| "unknown error".to_owned());
+
+    Err((error, result(&mut lua)))
 }
 
 pub fn tests_of(folder: &Path) -> Vec<PathBuf> {
@@ -318,7 +326,9 @@ fn replay_events(
     let traced = run_harness(folder, &driver, main, platform, Some("ASTRAL_REPLAY_TRACE"));
     let _ = std::fs::remove_file(&driver);
 
-    traced?.ok_or_else(|| "the replay left no trace".into())
+    traced
+        .map_err(|(error, _)| error)?
+        .ok_or_else(|| "the replay left no trace".into())
 }
 
 fn check_replay(folder: &Path, case: &Path, main: &Path, platform: &str) -> Result<(), String> {
@@ -375,6 +385,8 @@ pub fn run_folder(folder: &Path) -> Result<usize, String> {
         phone_tests = crate::phone_bench::run_folder(folder, platform)?;
     }
 
+    let examples = crate::examples::run_folder(folder, &main)
+        .map_err(|error| format!("{}: {error}", manifest.id))?;
     let cases = replay_cases(folder);
 
     for case in &cases {
@@ -387,5 +399,5 @@ pub fn run_folder(folder: &Path) -> Result<usize, String> {
         .map_err(|error| format!("{}: {error}", manifest.id))?;
     }
 
-    Ok(tests.len() + phone_tests + cases.len())
+    Ok(tests.len() + phone_tests + cases.len() + examples)
 }

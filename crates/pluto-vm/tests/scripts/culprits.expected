@@ -20,3 +20,13 @@ attempt to call a nil value (field '[id]')
 attempt to call a nil value (field 'run')
 attempt to perform arithmetic on a nil value (local 'value')
 attempt to perform arithmetic on a table value
+attempt to loop over a nil value (field 'missing')
+attempt to loop over a nil value (upvalue 'captured')
+attempt to loop over a nil value (local 'list')
+attempt to loop over a nil value (field '[id]')
+
+attempt to loop over a nil value (result of global 'print')
+attempt to loop over a nil value
+attempt to loop over a number value (field 'list')
+attempt to loop over a number value
+attempt to loop over a number value (upvalue 'id')

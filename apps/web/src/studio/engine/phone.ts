@@ -155,6 +155,7 @@ export class SimulatedPhone {
 		this.#past.set(null);
 		this.#recent = [];
 		clearTimeout(this.watch);
+		this.watch = undefined;
 
 		for (const { reject } of this.pending.values()) {
 			reject(new Error('The phone was turned off.'));
@@ -366,7 +367,10 @@ export class SimulatedPhone {
 
 				break;
 			case 'stopped':
-				this.#failure.set(message.reason);
+				this.stop();
+				this.#failure.set(
+					`The phone crashed (${message.reason}). It starts again with your next change, or restart it now.`,
+				);
 		}
 	}
 

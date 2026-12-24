@@ -16,8 +16,24 @@
 	color: var(--fg-2);
 }
 
+.na-from {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-3);
+	min-height: 0;
+}
+
+.na-from > .pg-input {
+	flex: none;
+	width: 100%;
+	height: 38px;
+}
+
 .na-starts {
-	max-height: 212px;
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-3);
+	max-height: 280px;
 	overflow: auto;
 }
 

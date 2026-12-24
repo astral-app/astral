@@ -128,6 +128,20 @@ local cases = {
 	"a::b",
 	"import 'a'",
 	"local a: = 1",
+	"if x = 1 then end",
+	"while x = 1 do end",
+	"repeat until (x = 1)",
+	"if a && b then end",
+	"return a && b",
+	"if a || b then end",
+	"if a || not b then end",
+	"f(a || b.c)",
+	"if a === b then end",
+	"if a !== b then end",
+	"f(|| -> end)",
+	"while true do f(function() break end) end",
+	"while a do while b do break 3 end end",
+	"record P { x: number }\nlocal p = P { ..5 + 1, x = 2 }",
 }
 for index, case in cases do
 	local chunk, problem = load(case, "=main.lua")

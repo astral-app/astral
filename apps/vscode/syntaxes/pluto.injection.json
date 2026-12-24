@@ -40,6 +40,13 @@
 					"name": "meta.embedded.expression.pluto",
 					"patterns": [
 						{
+							"match": ":(?:[-+#0]*\\d{0,2}(?:\\.\\d{0,2})?[cdiuxXoaAeEfFgGs]|q)(?=\\})",
+							"name": "constant.other.placeholder.pluto"
+						},
+						{
+							"include": "#nested-braces"
+						},
+						{
 							"include": "source.lua"
 						}
 					]
@@ -61,12 +68,8 @@
 					"match": "^\\s*(defer)\\b(?=\\s*$|\\s+[A-Za-z_])"
 				},
 				{
-					"captures": {
-						"1": {
-							"name": "keyword.control.pluto"
-						}
-					},
-					"match": "^\\s*(match)\\b(?=.*\\bdo\\b)"
+					"match": "(?<![.:])\\bmatch\\b(?=[\\s(].*\\bdo\\b)",
+					"name": "keyword.control.pluto"
 				},
 				{
 					"match": "(?<![.:])\\btry\\b(?=\\s+[A-Za-z_])",
@@ -106,6 +109,18 @@
 				}
 			},
 			"match": "(\\|)([A-Za-z_][\\w\\s,]*|\\s*)(\\|)\\s*(->)"
+		},
+		"nested-braces": {
+			"begin": "\\{",
+			"end": "\\}",
+			"patterns": [
+				{
+					"include": "#nested-braces"
+				},
+				{
+					"include": "source.lua"
+				}
+			]
 		},
 		"operators": {
 			"match": "\\?\\?=?|\\?\\.|!=|\\.\\.=|//=|\\+=|-=|\\*=|/=|%=|\\^=|:=",

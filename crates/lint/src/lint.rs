@@ -46,6 +46,8 @@ pub struct Fix {
     pub start: usize,
     pub end: usize,
     pub replacement: String,
+    /// What the editor offers; what the text becomes when there is none.
+    pub title: Option<String>,
 }
 
 impl Problem {
@@ -343,6 +345,7 @@ fn unknown_api(source: &str, start: usize, unknown: &str, entries: &ApiEntries) 
             start,
             end: start + unknown.len(),
             replacement: meant,
+            title: None,
         }),
         None => problem(String::new()),
     }
@@ -570,6 +573,8 @@ pub fn lint(input: &LintInput) -> Vec<Problem> {
 
     problems.extend(literal_problems(input.source, input.literals));
     problems.extend(hot_path_problems(input.source));
+    problems.extend(crate::shared_tables::problems(input.source));
+    problems.extend(crate::taken_blocks::problems(input.source));
     problems.extend(format_problems(input.source));
     let mut seen = BTreeSet::new();
     problems.retain(|problem| seen.insert((problem.line, problem.message.clone())));

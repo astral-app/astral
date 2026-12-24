@@ -17,6 +17,10 @@ const MATCH: Syntax = ("0.19.0", "match");
 const TRAILING_BLOCK: Syntax = ("0.19.0", "a block after a call");
 const RECORD_COPY: Syntax = ("0.19.0", "'..' in a record");
 
+const MATCH_VALUE: Syntax = ("0.22.0", "a match that gives a value");
+const TEMPLATE_FORMAT: Syntax = ("0.22.0", "a format in a text template");
+const TEMPLATE_TABLE: Syntax = ("0.22.0", "'{' inside the braces of a text template");
+
 fn tests_type_name(test: Node, source: &str) -> bool {
     test.child_by_field_name("record")
         .is_some_and(|name| TYPE_NAMES.contains(&&source[name.start_byte()..name.end_byte()]))
@@ -24,6 +28,10 @@ fn tests_type_name(test: Node, source: &str) -> bool {
 
 fn is_trailing_block(function: Node) -> bool {
     function.child(0).is_some_and(|first| first.kind() == "do")
+}
+
+fn is_in_template(node: Node) -> bool {
+    std::iter::successors(node.parent(), Node::parent).any(|outer| outer.kind() == "interpolation")
 }
 
 fn syntax_in(node: Node, source: &str) -> Option<Syntax> {
@@ -36,7 +44,12 @@ fn syntax_in(node: Node, source: &str) -> Option<Syntax> {
                 "record_test" if tests_type_name(node, source) => Some(TYPE_TEST),
                 "record_test" => Some(IS),
                 "match_statement" => Some(MATCH),
+                "match_expression" => Some(MATCH_VALUE),
                 "record_copy" => Some(RECORD_COPY),
+                "interpolation" if node.child_by_field_name("format").is_some() => {
+                    Some(TEMPLATE_FORMAT)
+                }
+                "table_constructor" if is_in_template(node) => Some(TEMPLATE_TABLE),
                 "function_definition" if is_trailing_block(node) => Some(TRAILING_BLOCK),
                 _ => None,
             };
@@ -107,6 +120,20 @@ mod tests {
         }
 
         for (source, name) in [
+            (
+                "a = match x do case 1 -> f(_) end",
+                "a match that gives a value",
+            ),
+            ("a = $\"{x:.2f}\"", "a format in a text template"),
+            (
+                "a = $\"{#{ 1, 2 }}\"",
+                "'{' inside the braces of a text template",
+            ),
+        ] {
+            assert_eq!(newest_syntax(source), Some(("0.22.0", name)), "{source}");
+        }
+
+        for (source, name) in [
             ("after(5) do f() end", "a block after a call"),
             ("while (f() do end) do end", "a block after a call"),
             ("p = Point { ..p, x = 1 }", "'..' in a record"),
@@ -118,9 +145,12 @@ mod tests {
             "f()\ndo end",
             "while f(x) do end for v in f() do end for i = 1, f() do end for f() as v do end",
             "t = { a .. b }",
+            "t = { $\"{x:lower()}\", $\"{on ? a:d}\" }",
             "match(x)",
             "local match = string.match\nmatch(x, y)\ndo f() end",
             "match.x = 1",
+            "local a = match\nswitch a do case 1: f() end",
+            "local a = switch b do case 1 -> 2 default -> 3 end",
             "local is = 1\nprint(is)",
             "is(1)",
             "local record = 1\nprint(record)",

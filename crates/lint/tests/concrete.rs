@@ -316,3 +316,29 @@ fn an_escape_without_its_digits_keeps_to_whole_characters() {
         highlight(source);
     }
 }
+
+#[test]
+fn a_match_that_gives_a_value_is_an_expression() {
+    let source = "local label = match event do\ncase { bot = true } -> \"Bot\"\ncase { name } if #name > 0 -> name\ncase _ -> match a do case 1 -> 2 case _ -> 3 end\nend\nprint(match a do case _ -> 1 end)\n";
+    let tree = parse(source);
+    let shape = tree.root_node().to_sexp();
+
+    assert!(!tree.root_node().has_error(), "{shape}");
+    assert_eq!(shape.matches("(match_expression").count(), 3, "{shape}");
+    assert!(!shape.contains("match_statement"), "{shape}");
+}
+
+#[test]
+fn a_template_part_can_have_a_format_and_a_table() {
+    let source = "local text = $\"{price:.2f} {#{ 1, 2 }} {a?.b or t[1]} {f('x:y'):02d} \\{no}\"\n";
+    let tree = parse(source);
+    let shape = tree.root_node().to_sexp();
+
+    assert!(!tree.root_node().has_error(), "{shape}");
+    assert_eq!(shape.matches("(interpolation_format").count(), 2, "{shape}");
+    assert!(shape.contains("table_constructor"), "{shape}");
+    assert_eq!(
+        spanned(&highlight(source), source, ":.2f}"),
+        ["punctuation.special"]
+    );
+}

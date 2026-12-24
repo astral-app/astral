@@ -17,6 +17,18 @@ fn the_arms_of_a_match_line_up_with_it() {
 }
 
 #[test]
+fn arms_on_one_line_leave_the_lines_after_them_alone() {
+    let source = "local fn pick(a)\n\tmatch a do case { x = y } then return y case _ then return 1 end\nend\n\nmatch a do case 1 then\n\tf()\ncase 2, 3 then g()\ncase b:kind() if on ? c : d then h() end\n\nswitch a do case 1: f() case 2: if on then g() end end\nmatch a do\ncase 1 then\n\tf()\nend\n";
+
+    assert_eq!(format(source), source);
+    assert_eq!(format(&source.replace('\t', "")), source);
+
+    let kept = "switch a do\n\tcase 1: if on then f() end\n\tcase 2: g()\nend\n\nmatch a do\ncase 1,\n2 then\n\tf()\nend\n";
+
+    assert_eq!(format(kept), kept);
+}
+
+#[test]
 fn a_block_after_a_call_is_indented_like_any_other() {
     let source = "after(500) do\n\tlist(\n\t\t1\n\t) do\n\t\tprint(1)\n\tend\n\tlocal p = Point {\n\t\t..old,\n\t\tx = 1,\n\t}\nend\n";
 

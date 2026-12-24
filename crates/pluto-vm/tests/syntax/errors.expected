@@ -82,12 +82,12 @@
 28	main.lua:1: multiple to-be-closed variables in local list
     1 | local x <close>, y <close> = 1, 2
       | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ here
-29	main.lua:1: break can't skip that many blocks near '<eof>'
+29	main.lua:1: 'break' outside of a loop near '<eof>'
     1 | break
-      | ^^^^^ here: try a smaller number
-30	main.lua:1: break can't skip that many blocks
+      | ^^^^^ here: 'break' can only be used inside a loop or a 'switch'.
+30	main.lua:1: 'break' argument exceeds the amount of enclosing loops
     1 | while true do break 3 end
-      | ^^^^^^^^^^^^^^^^^^^^^^^^^ here: try a smaller number
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^ here: there is only 1 enclosing loop.
 31	main.lua:1: expected number of blocks to skip, found '0'
     1 | while true do break 0 end
       |                     ^ here: unexpected '0'
@@ -379,6 +379,46 @@
 129	main.lua:1: expected an identifier
     1 | local a: = 1
       |          ^ here: this needs a name.
+130	main.lua:1: unexpected symbol near '='
+    1 | if x = 1 then end
+      |      ^ here: write '==' to compare.
+131	main.lua:1: unexpected symbol near '='
+    1 | while x = 1 do end
+      |         ^ here: write '==' to compare.
+132	main.lua:1: unexpected symbol near '='
+    1 | repeat until (x = 1)
+      |                 ^ here: write '==' to compare.
+133	main.lua:1: '&&' is not an operator
+    1 | if a && b then end
+      |      ^^ here: write 'and' instead.
+134	main.lua:1: '&&' is not an operator
+    1 | return a && b
+      |          ^^ here: write 'and' instead.
+135	main.lua:1: '||' is not an operator
+    1 | if a || b then end
+      |      ^^ here: write 'or' instead.
+136	main.lua:1: '||' is not an operator
+    1 | if a || not b then end
+      |      ^^ here: write 'or' instead.
+137	main.lua:1: '||' is not an operator
+    1 | f(a || b.c)
+      |     ^^ here: write 'or' instead.
+138	main.lua:1: '===' is not an operator
+    1 | if a === b then end
+      |      ^^^ here: write '==' instead.
+139	main.lua:1: '!==' is not an operator
+    1 | if a !== b then end
+      |      ^^^ here: write '!=' instead.
+140	main.lua:1: unexpected symbol near 'end'
+    1 | f(|| -> end)
+      |         ^^^ here: unexpected symbol.
+141	main.lua:1: 'break' outside of a loop
+    1 | while true do f(function() break end) end
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ here: 'break' can only be used inside a loop or a 'switch'.
+142	main.lua:1: 'break' argument exceeds the amount of enclosing loops
+    1 | while a do while b do break 3 end end
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ here: there are only 2 enclosing loops.
+143	compiles
 folder/file.lua:1: unexpected symbol near 'end'
     1 | a = end
       |     ^^^ here: unexpected symbol.

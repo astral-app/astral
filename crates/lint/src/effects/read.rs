@@ -237,7 +237,7 @@ impl<'s> Reader<'s> {
             "if_statement" | "elseif_statement" | "ternary_expression" => {
                 self.choice(node, "condition", owner);
             }
-            "match_statement" => self.choice(node, "value", owner),
+            "match_statement" | "match_expression" => self.choice(node, "value", owner),
             "binary_expression" if is_choice(node) => self.choice(node, "left", owner),
             "function_call" => self.call(node, owner),
             "type" | "string" | "comment" | "record_declaration" => {}

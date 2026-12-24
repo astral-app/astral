@@ -149,6 +149,7 @@ impl Keys {
                         start: span.start,
                         end: span.end,
                         replacement: meant.to_owned(),
+                        title: None,
                     }),
                 )
             })

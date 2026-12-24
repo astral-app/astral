@@ -112,28 +112,16 @@ local fn hides_fetched(message)
 	return astral.settings.values.replies and type(referenced) == "table" and hidden_user(referenced.id) or false
 end
 
-astral.net.intercept({
-	method = "GET",
-	path = "^/api/v%d+/channels/%d+/messages$",
-	response = fn(_request, response)
-		if response.status != 200 then
-			return nil
-		end
-		local messages = astral.json.decode(response.body)
-		if type(messages) != "table" then
+astral.messages.hook({
+	receive = fn(message, context)
+		if not context.history then
 			return nil
 		end
 		refresh_rules()
-		local visible = astral.json.array()
-		for _, message in ipairs(messages) do
-			if not hides_fetched(message) then
-				visible[#visible + 1] = message
-			end
+		if hides_fetched(message) then
+			return false
 		end
-		if #visible == #messages then
-			return nil
-		end
-		return { body = astral.json.encode(visible) }
+		return nil
 	end,
 })
 

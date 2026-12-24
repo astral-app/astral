@@ -18,7 +18,7 @@ export type FunctionName = { path: Array<string>; method?: string | null };
 
 export type Parameter = { name: string; hint?: string | null; default?: Expression | null };
 
-export type Part = { part: 'text'; text: string } | { part: 'value'; value: Expression };
+export type Part = { part: 'text'; text: string } | { part: 'value'; value: Expression; format?: string | null };
 
 export type Statement = { comments?: Array<Comment>; inner_comments?: Array<Comment>; trailing?: Comment | null; blank_before?: boolean; blank_after_comments?: boolean; span?: [number, number] | null } & StatementKind;
 

@@ -42,17 +42,24 @@ fn register(index: i32) -> ExpDesc {
 }
 
 impl Parser<'_> {
-    /// Whether `match` starts a statement here, instead of naming a variable.
+    /// Whether `match` starts a choice between patterns here, instead of naming a variable.
     pub fn is_match(&self) -> bool {
         if self.t.name() != Some(self.matchn) {
             return false;
         }
 
         let mut depth = 0;
+        let mut previous = TK_NAME;
 
         for (index, token) in self.tokens[self.tidx + 1..].iter().enumerate() {
+            let is_member = b".:".iter().any(|sign| ch(*sign) == previous);
+            let starts_another =
+                token.name() == Some(self.matchn) && token.line > self.t.line && !is_member;
+            previous = token.token;
+
             match token.token {
                 TK_EOS => return false,
+                TK_NAME if depth == 0 && starts_another => return false,
                 TK_FUNCTION | TK_IF | TK_REPEAT => depth += 1,
                 TK_DO if depth == 0 => {
                     return self
@@ -64,7 +71,7 @@ impl Parser<'_> {
                 TK_END | TK_UNTIL if depth == 0 => return false,
                 TK_END | TK_UNTIL => depth -= 1,
                 TK_LOCAL | TK_WHILE | TK_FOR | TK_RETURN | TK_BREAK | TK_GOTO | TK_THEN
-                | TK_ELSE | TK_ELSEIF | TK_DBCOLON
+                | TK_ELSE | TK_ELSEIF | TK_DBCOLON | TK_SWITCH | TK_PSWITCH
                     if depth == 0 =>
                 {
                     return false;
@@ -95,7 +102,42 @@ impl Parser<'_> {
     }
 
     /// `match value do case pattern if condition then ... end`: runs the first arm that fits.
-    pub fn matchstat(&mut self, line: i32, mut prop: Option<&mut Prop>) -> Result<()> {
+    pub fn matchstat(&mut self, line: i32, prop: Option<&mut Prop>) -> Result<()> {
+        self.match_arms(line, None, prop)
+    }
+
+    /// `match value do case pattern if condition -> value ... end`: the value of the first arm
+    /// that fits, or nil.
+    pub fn match_expr(&mut self, v: &mut ExpDesc) -> Result<()> {
+        let line = self.line_number();
+        let target = i32::from(self.fs_ref().freereg);
+        let level = self.nvarstack();
+        self.k_nil(target, 1)?;
+        self.reserve_regs(1)?;
+
+        self.fs().freereg = level as u8;
+        self.enter_block(BlockType::Default);
+        self.fs().freereg = (target + 1) as u8;
+
+        for _ in level..=target {
+            self.new_localvar_literal(b"(temporary)");
+        }
+
+        self.adjust_local_vars(target + 1 - level);
+        self.match_arms(line, Some(target), None)?;
+        self.leave_block()?;
+
+        self.fs().freereg = (target + 1) as u8;
+        *v = register(target);
+        Ok(())
+    }
+
+    fn match_arms(
+        &mut self,
+        line: i32,
+        target: Option<i32>,
+        mut prop: Option<&mut Prop>,
+    ) -> Result<()> {
         self.next();
         let whole = self.enter_block(BlockType::Match);
         let mut subject = ExpDesc::default();
@@ -107,7 +149,7 @@ impl Parser<'_> {
         self.checknext(TK_DO)?;
 
         while self.t.token == TK_CASE {
-            self.match_arm(whole, subject, prop.as_deref_mut())?;
+            self.match_arm(whole, subject, target, prop.as_deref_mut())?;
         }
 
         if !self.testnext(TK_END) {
@@ -120,7 +162,13 @@ impl Parser<'_> {
         self.leave_block()
     }
 
-    fn match_arm(&mut self, whole: u32, subject: i32, prop: Option<&mut Prop>) -> Result<()> {
+    fn match_arm(
+        &mut self,
+        whole: u32,
+        subject: i32,
+        target: Option<i32>,
+        prop: Option<&mut Prop>,
+    ) -> Result<()> {
         self.next();
         self.enter_block(BlockType::Arm);
         let mut arm = self.declare_arm()?;
@@ -161,16 +209,7 @@ impl Parser<'_> {
             self.narrow(&findings.when_true);
         }
 
-        if !self.testnext(TK_THEN) {
-            return Err(self.unexpected_symbol(if has_condition {
-                "expected 'then' after the condition."
-            } else {
-                "expected 'if' or 'then' after the pattern."
-            }));
-        }
-
-        self.laststat = TK_EOS;
-        self.statlist(prop)?;
+        self.match_result(target, has_condition, prop)?;
 
         if self.t.token == TK_CASE {
             self.new_goto_entry(LabelName::Block(whole))?;
@@ -180,12 +219,48 @@ impl Parser<'_> {
         self.leave_block()
     }
 
+    /// The part of an arm after its pattern: `then` and statements, or `->` and the value of a
+    /// `match` that gives one.
+    fn match_result(
+        &mut self,
+        target: Option<i32>,
+        has_condition: bool,
+        prop: Option<&mut Prop>,
+    ) -> Result<()> {
+        let (opening, other) = match target {
+            Some(_) => (TK_ARROW, TK_THEN),
+            None => (TK_THEN, TK_ARROW),
+        };
+
+        if !self.testnext(opening) {
+            let expected = match (target.is_some(), self.t.token == other, has_condition) {
+                (true, true, _) => "a 'match' that gives a value takes '->' here.",
+                (false, true, _) => "a 'match' takes 'then' here, unless it gives a value.",
+                (true, _, true) => "expected '->' after the condition.",
+                (true, _, false) => "expected 'if' or '->' after the pattern.",
+                (false, _, true) => "expected 'then' after the condition.",
+                (false, _, false) => "expected 'if' or 'then' after the pattern.",
+            };
+
+            return Err(self.unexpected_symbol(expected));
+        }
+
+        let Some(target) = target else {
+            self.laststat = TK_EOS;
+            return self.statlist(prop);
+        };
+
+        let mut value = ExpDesc::default();
+        self.enclosed(|parser| parser.expr(&mut value, None, 0))?;
+        self.exp2reg(&mut value, target)
+    }
+
     fn declare_arm(&mut self) -> Result<Arm> {
         let start = self.getpos();
         let mut names = Vec::new();
         let mut tables = 0;
 
-        while !matches!(self.t.token, TK_THEN | TK_IF | TK_EOS) {
+        while !matches!(self.t.token, TK_THEN | TK_ARROW | TK_IF | TK_EOS) {
             if self.t.token == ch(b'{') {
                 self.pattern_names(&mut names, &mut tables, 0)?;
             } else {
@@ -275,7 +350,7 @@ impl Parser<'_> {
             let ends = closes
                 || token == ch(b',')
                 || token == ch(b';')
-                || matches!(token, TK_THEN | TK_IF);
+                || matches!(token, TK_THEN | TK_ARROW | TK_IF);
 
             if depth == 0 && ends {
                 return;
@@ -293,7 +368,8 @@ impl Parser<'_> {
 
     fn pattern(&mut self, arm: &mut Arm, subject: i32, failed: &mut i32) -> Result<()> {
         let is_anything = self.t.name().map(|name| self.str_bytes(name)) == Some(ANYTHING)
-            && (matches!(self.lookahead(), TK_THEN | TK_IF) || self.lookahead() == ch(b','));
+            && (matches!(self.lookahead(), TK_THEN | TK_ARROW | TK_IF)
+                || self.lookahead() == ch(b','));
 
         if is_anything {
             self.next();
@@ -309,7 +385,7 @@ impl Parser<'_> {
             return Ok(());
         }
 
-        if self.t.token == TK_THEN {
+        if matches!(self.t.token, TK_THEN | TK_ARROW) {
             return Err(self.unexpected_symbol("a case needs a pattern."));
         }
 

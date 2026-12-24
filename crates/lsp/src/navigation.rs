@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use regex::Regex;
 
 use crate::ApiEntry;
-use crate::analysis::{Analysis, Span, SymbolKind, analyse};
+use crate::analysis::{Analysis, FieldUse, Span, SymbolKind, analyse};
 
 use crate::workspace::{
     Files, SETTINGS, locale_files, lua_files, module_file, toml_key, toml_string_value,
@@ -36,12 +36,14 @@ pub struct Context<'a> {
     pub files: Files<'a>,
     pub entries: &'a BTreeMap<String, ApiEntry>,
     pub sdk: Option<(PathBuf, &'a str)>,
+    /// Whether to look only in the open file, not in the whole addon.
+    pub is_one_file: bool,
 }
 
 impl Context<'_> {
     fn scope_files(&self) -> Vec<PathBuf> {
         match &self.root {
-            Some(root) => {
+            Some(root) if !self.is_one_file => {
                 let mut files = lua_files(root);
 
                 if !files.contains(&self.path) {
@@ -50,7 +52,7 @@ impl Context<'_> {
 
                 files
             }
-            None => vec![self.path.clone()],
+            _ => vec![self.path.clone()],
         }
     }
 
@@ -294,6 +296,35 @@ pub fn references(
         .sort_by(|left, right| (&left.path, left.span.start).cmp(&(&right.path, right.span.start)));
     locations.dedup();
     locations
+}
+
+/// Every place in the open file that means the same as the one at `offset`.
+pub fn highlights(context: &Context, offset: usize) -> Vec<Span> {
+    let analysis = analyse(context.text);
+
+    if let Some(target) = target_at(context, &analysis, offset) {
+        return references(context, &analysis, &target, true)
+            .into_iter()
+            .filter(|location| location.path == context.path)
+            .map(|location| location.span)
+            .collect();
+    }
+
+    let Some(FieldUse {
+        table: Some(table),
+        field,
+        ..
+    }) = analysis.field_at(offset)
+    else {
+        return Vec::new();
+    };
+
+    analysis
+        .fields
+        .iter()
+        .filter(|use_| use_.table == Some(*table) && use_.field == *field)
+        .map(|use_| use_.span)
+        .collect()
 }
 
 fn field_references(

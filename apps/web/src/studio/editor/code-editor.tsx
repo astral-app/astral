@@ -52,16 +52,18 @@ import { matchesKeyboardEvent } from '@tanstack/solid-hotkeys';
 
 import type { EarlierRun, LiveLine } from '~/studio/debugging/live-values';
 import type { ApiEntry, Problem } from '~/studio/engine/tools';
-import { KEYS } from '~/studio/keys';
+import { KEYS, type Hotkey } from '~/studio/keys';
 
 import { EditorMenu } from './context-menu';
 import { intellisense } from './intellisense';
-import { languageServerFeatures } from './language-server';
+import { fixesFor, isLua, languageServerFeatures } from './language-server';
+import { navigationPanel } from './navigation-panel';
 import { liveValues, setLiveValues } from './live-values';
 import { DECREASE_INDENT, INCREASE_INDENT, pluto } from './language';
 import { astralTheme } from './theme';
 
-const APP_KEYS = Object.values(KEYS);
+const EDITOR_KEYS: Hotkey[] = [KEYS.undo, KEYS.redo];
+const APP_KEYS = Object.values(KEYS).filter((keys) => !EDITOR_KEYS.includes(keys));
 
 export type EditorApi = {
 	replace(text: string): void;
@@ -76,6 +78,9 @@ export type CodeEditorProps = {
 	entries: Map<string, ApiEntry>;
 	problems: Problem[];
 	onInput?: (value: string) => void;
+	/** Takes a change back in the studio's own history, shared with the other editors. */
+	onUndo?: () => void;
+	onRedo?: () => void;
 	onRun?: () => void;
 	onFormat?: () => void;
 	controls?: (api: EditorApi) => void;
@@ -258,7 +263,10 @@ const heatGutter = gutter({
 		),
 });
 
-function diagnostics(state: EditorState, problems: readonly Problem[]): Diagnostic[] {
+function diagnostics(view: EditorView, problems: readonly Problem[]): Diagnostic[] {
+	const { state } = view;
+	const isFixable = isLua(view);
+
 	return problems.map((problem) => {
 		const line = clampLine(state, problem.line);
 		const column = problem.column ? Math.min(problem.column - 1, line.length) : undefined;
@@ -272,13 +280,17 @@ function diagnostics(state: EditorState, problems: readonly Problem[]): Diagnost
 				? line.to
 				: start + (problem.length ?? Math.max(1, word?.length ?? 1));
 
-		return {
+		const diagnostic = {
 			from: Math.min(start, line.to),
 			to: Math.min(end, line.to),
 			severity: problem.severity,
 			message: problem.message,
 			source: 'astral',
 		};
+
+		return isFixable && problem.severity !== 'info'
+			? { ...diagnostic, actions: fixesFor(view, diagnostic) }
+			: diagnostic;
 	});
 }
 
@@ -406,6 +418,26 @@ export function CodeEditor(props: CodeEditorProps) {
 		return true;
 	}
 
+	function sharedHistory() {
+		const { onUndo, onRedo } = props;
+
+		if (!onUndo || !onRedo) {
+			return [];
+		}
+
+		const step = (go: () => void) => () => {
+			go();
+
+			return true;
+		};
+
+		return [
+			{ key: 'Mod-z', run: step(onUndo), preventDefault: true },
+			{ key: 'Mod-Shift-z', run: step(onRedo), preventDefault: true },
+			{ key: 'Mod-y', run: step(onRedo), preventDefault: true },
+		];
+	}
+
 	function luaExtensions() {
 		const smarts = intellisense(() => props.entries);
 
@@ -415,6 +447,7 @@ export function CodeEditor(props: CodeEditorProps) {
 			pluto,
 			...smarts.extensions,
 			...languageServerFeatures(),
+			...navigationPanel(),
 		];
 	}
 
@@ -449,6 +482,7 @@ export function CodeEditor(props: CodeEditorProps) {
 			wrapping.of([]),
 			vimKeys.of([]),
 			keymap.of([
+				...sharedHistory(),
 				{ key: 'Alt-z', run: toggleWrap },
 				{ key: 'Mod-/', run: toggleComment },
 				...closeBracketsKeymap,
@@ -517,7 +551,7 @@ export function CodeEditor(props: CodeEditorProps) {
 				return;
 			}
 
-			current.dispatch(setDiagnostics(current.state, diagnostics(current.state, problems)), {
+			current.dispatch(setDiagnostics(current.state, diagnostics(current, problems)), {
 				effects: setMarks.of({ problems, breakpoints, paused, heat }),
 			});
 

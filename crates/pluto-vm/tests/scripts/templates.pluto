@@ -1,0 +1,28 @@
+local on, name, price, minutes = true, nil, 3.14159, 7
+print($"{on} is on", $"x{on}{name}", $"{name}{on}")
+print(type($"{5}"), $"{5}" == "5", ({ ["5"] = "hit" })[$"{5}"], $"{1}{2}")
+print($"{#{ 1, 2, 3 }}", $"{({ a = 1 }).a}", $"{({ b = { c = 2 } })?.b?.c}", #$"", type($""))
+do
+	local tostring, string = 1, 2
+	print($"a{on}", $"{name}", $"{price:.2f}")
+end
+print($"{price:.2f}|{minutes:02d}|{255:#x}|{'ab':5s}|{"ab":-5s}|{on:6s}|{minutes * 60:+d}")
+print($"{on ? 1 : 2:03d}|{on ? 1:2}|{on ? name ?? 3:2:d}|{({ 1, 2 })[2]:02d}")
+print($"{'x':rep(3)} {"nested " .. $"{price:.1f}{name}"} {(function() end)()} {("a"):gsub("a", "b")}")
+print($'{1 + 1:02d}', $"\{raw} } {1}", #$"{setmetatable({}, { __tostring = function() return "made" end })}")
+print(pcall(function() return $"{name:.2f}" end))
+print(pcall(function() return $"{2.5:d}" end))
+for _, source in {
+	'return $"{x:.2z}"',
+	'return $"a{}"',
+	'return $"{x: .2f}"',
+	'return $"{x:5}b"',
+	'return $"{x:}"',
+	'return $"{x:y}"',
+	'return $"{x:upper}"',
+	'return $"{a, b}"',
+	'return $"{a',
+	'return $"{(}"',
+} do
+	print(select(2, load(source, "=main")))
+end

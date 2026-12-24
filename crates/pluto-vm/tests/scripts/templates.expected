@@ -1,0 +1,40 @@
+true is on	xtruenil	niltrue
+string	true	hit	12
+3	1	2	0	string
+atrue	nil	3.14
+3.14|07|0xff|   ab|ab   |  true|+420
+001|1|3|02
+xxx nested 3.1nil nil b
+02	{raw} } 1	4
+false	templates.pluto:13: bad argument #1 to 'format' (number expected, got nil)
+false	templates.pluto:14: bad argument #1 to 'format' (number has no integer representation)
+main:1: unknown format '.2z' in a text template
+    1 | return $"{x:.2z}"
+      |             ^^^^ here: write one such as ':.2f', ':02d', ':x' or ':8s'.
+main:1: a text template has nothing in its braces
+    1 | return $"a{}"
+      |           ^ here: write a value between '{' and '}', or '\{' for the character.
+main:1: unknown format ' .2f' in a text template
+    1 | return $"{x: .2f}"
+      |             ^^^^^ here: write one such as ':.2f', ':02d', ':x' or ':8s'.
+main:1: unknown format '5' in a text template
+    1 | return $"{x:5}b"
+      |             ^^ here: write one such as ':.2f', ':02d', ':x' or ':8s'.
+main:1: unknown format '' in a text template
+    1 | return $"{x:}"
+      |             ^ here: write one such as ':.2f', ':02d', ':x' or ':8s'.
+main:1: unknown format 'y' in a text template
+    1 | return $"{x:y}"
+      |             ^^ here: write one such as ':.2f', ':02d', ':x' or ':8s'.
+main:1: function arguments expected near ')'
+    1 | return $"{x:upper}"
+      |                  ^ here
+main:1: ')' expected near ','
+    1 | return $"{a, b}"
+      |            ^ here: this is invalid syntax.
+main:1: unfinished string near '<eof>'
+    1 | return $"{a
+      | ^^^^^^^^^^^ here
+main:1: unexpected symbol near ')'
+    1 | return $"{(}"
+      |            ^ here: unexpected symbol.

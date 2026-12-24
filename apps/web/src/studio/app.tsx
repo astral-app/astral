@@ -65,6 +65,7 @@ import { Layout, dragHandle } from './layout';
 import { Dialogs } from './workspace/dialogs';
 import { Debugger } from './debugging/trace';
 import { Instruments } from './debugging/instruments';
+import { UndoControls } from './undo-controls';
 import { PluginFacts } from './plugin-facts';
 import { accountActions } from './account';
 import { Outline } from './editor/outline';
@@ -709,6 +710,7 @@ export function StudioApp() {
 								/>
 							</Show>
 							<Show when={studio.mode === 'plugin'}>
+								<UndoControls session={session} />
 								<PluginFacts session={session} />
 							</Show>
 						</div>
@@ -759,6 +761,8 @@ export function StudioApp() {
 													)
 												}
 												onInput={(value) => session.editedText(value)}
+												onUndo={() => session.undo()}
+												onRedo={() => session.redo()}
 												vim={layout.vim}
 											/>
 										)}

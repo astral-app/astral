@@ -73,6 +73,8 @@ pub struct Argument {
 #[derive(Clone, Debug)]
 pub struct Call {
     pub path: String,
+    /// The last name of the path.
+    pub name: Option<Span>,
     pub symbol: Option<usize>,
     pub table: Option<usize>,
     pub arguments: Vec<Argument>,
@@ -738,8 +740,16 @@ impl<'s> Walker<'s> {
             })
             .unwrap_or_default();
 
+        let last_name = name.and_then(|name| match name.kind() {
+            "identifier" => Some(name),
+            _ => name
+                .child_by_field_name("field")
+                .or_else(|| name.child_by_field_name("method")),
+        });
+
         self.analysis.calls.push(Call {
             path,
+            name: last_name.map(Span::of),
             symbol,
             table,
             arguments,
@@ -855,7 +865,7 @@ fn outline_of(source: &str, node: Node, analysis: &Analysis) -> Vec<OutlineItem>
                         kind: OutlineKind::Variable,
                         span: Span::of(child),
                         selection: Span::of(name),
-                        children: Vec::new(),
+                        children: methods_of(source, child, analysis),
                     });
                 }
             }
@@ -868,6 +878,7 @@ fn outline_of(source: &str, node: Node, analysis: &Analysis) -> Vec<OutlineItem>
             | "defer_statement"
             | "if_statement"
             | "match_statement"
+            | "match_expression"
             | "match_arm"
             | "block" => {
                 let nested = outline_of(source, child, analysis);
@@ -891,6 +902,27 @@ fn outline_of(source: &str, node: Node, analysis: &Analysis) -> Vec<OutlineItem>
     }
 
     items
+}
+
+fn methods_of(source: &str, class: Node, analysis: &Analysis) -> Vec<OutlineItem> {
+    field_children(class, "member")
+        .into_iter()
+        .filter(|member| member.kind() == "method_declaration")
+        .filter_map(|method| {
+            let name = method.child_by_field_name("name")?;
+
+            Some(OutlineItem {
+                name: source[name.start_byte()..name.end_byte()].to_owned(),
+                kind: OutlineKind::Method,
+                span: Span::of(method),
+                selection: Span::of(name),
+                children: method
+                    .child_by_field_name("body")
+                    .map(|body| outline_of(source, body, analysis))
+                    .unwrap_or_default(),
+            })
+        })
+        .collect()
 }
 
 fn local_outline(source: &str, node: Node, analysis: &Analysis) -> Vec<OutlineItem> {

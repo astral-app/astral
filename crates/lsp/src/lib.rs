@@ -1,4 +1,6 @@
+pub mod calls;
 pub mod complete;
+pub mod folding;
 pub mod framing;
 pub mod hints;
 pub mod infer;
@@ -11,7 +13,7 @@ pub mod settings_keys;
 pub mod types;
 pub mod workspace;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -23,7 +25,8 @@ use astral_lint::lint::{ApiEntries, Fix, LintInput, Problem, Severity};
 use regex::Regex;
 use serde_json::{Value, json};
 
-use crate::analysis::{Analysis, OutlineItem, Span, analyse};
+use crate::analysis::{Analysis, OutlineItem, OutlineKind, Span, analyse};
+use crate::calls::{Caller, Calls};
 use crate::complete::{Around, Kind, Suggestion};
 use crate::framing::{frame, read_message};
 use crate::hints::{HintKind, SdkSignature, inlay_hints, sdk_signatures, symbol_kind};
@@ -48,6 +51,8 @@ const COMPLETION_ENUM: u8 = 13;
 const COMPLETION_VALUE: u8 = 12;
 const ERROR_METHOD_NOT_FOUND: i64 = -32601;
 const ERROR_REQUEST_FAILED: i64 = -32803;
+const SYMBOL_FILE: u8 = 1;
+const MOST_WORKSPACE_SYMBOLS: usize = 256;
 const INLAY_TYPE: u8 = 1;
 const INLAY_PARAMETER: u8 = 2;
 
@@ -319,10 +324,10 @@ fn severity_number(severity: Severity) -> u8 {
 }
 
 fn diagnostic_json(problem: &Problem, source: &str) -> Value {
-    let range = problem.fix.as_ref().map_or_else(
-        || line_range(problem, source),
-        |fix| range_of(source, fix_span(fix)),
-    );
+    let range = match &problem.fix {
+        Some(fix) if problem.column.is_none() => range_of(source, fix_span(fix)),
+        _ => line_range(problem, source),
+    };
 
     json!({
         "range": range,
@@ -332,11 +337,34 @@ fn diagnostic_json(problem: &Problem, source: &str) -> Value {
     })
 }
 
+fn title_of(fix: &Fix) -> String {
+    fix.title
+        .clone()
+        .unwrap_or_else(|| format!("Change to {}", fix.replacement))
+}
+
 fn fix_span(fix: &Fix) -> Span {
     Span {
         start: fix.start,
         end: fix.end,
     }
+}
+
+/// Where the editor marks a problem that has a fix.
+fn marked_span(problem: &Problem, fix: &Fix, source: &str) -> Span {
+    let Some(column) = problem.column else {
+        return fix_span(fix);
+    };
+
+    let start = position_offset(source, problem.line.saturating_sub(1), column - 1);
+    let line = source[start..].lines().next().unwrap_or_default();
+
+    let end = match problem.length {
+        Some(length) => start + position_offset(line, 0, length),
+        None => start + line.len(),
+    };
+
+    Span { start, end }
 }
 
 fn line_range(problem: &Problem, source: &str) -> Value {
@@ -595,10 +623,13 @@ impl Server {
         self.problems(uri, text)
             .iter()
             .filter_map(|problem| Some((problem, problem.fix.as_ref()?)))
-            .filter(|(_, fix)| fix.start <= end && start <= fix.end)
+            .filter(|(problem, fix)| {
+                let marked = marked_span(problem, fix, text);
+                marked.start <= end && start <= marked.end
+            })
             .map(|(problem, fix)| {
                 json!({
-                    "title": format!("Change to {}", fix.replacement),
+                    "title": title_of(fix),
                     "kind": "quickfix",
                     "isPreferred": true,
                     "diagnostics": [diagnostic_json(problem, text)],
@@ -758,6 +789,7 @@ impl Server {
             files: Files::new(&self.documents),
             entries: &self.entries,
             sdk: sdk_file(self.version).map(|file| (file, SDK)),
+            is_one_file: false,
         })
     }
 
@@ -809,6 +841,160 @@ impl Server {
             .collect();
 
         json!(locations)
+    }
+
+    fn document_highlight(&self, params: &Value) -> Value {
+        let uri = params["textDocument"]["uri"].as_str().unwrap_or_default();
+        let found = self.offset(params).and_then(|(text, offset)| {
+            let context = Context {
+                is_one_file: true,
+                ..self.context(uri, text)?
+            };
+
+            Some(
+                navigation::highlights(&context, offset)
+                    .into_iter()
+                    .map(|span| json!({ "range": range_of(text, span) }))
+                    .collect::<Vec<Value>>(),
+            )
+        });
+
+        json!(found.unwrap_or_default())
+    }
+
+    fn folding_ranges(&self, params: &Value) -> Value {
+        let folds = params["textDocument"]["uri"]
+            .as_str()
+            .and_then(|uri| self.documents.get(uri))
+            .map(|text| folding::folds_json(text))
+            .unwrap_or_default();
+
+        json!(folds)
+    }
+
+    /// The open files and the files of the addons they belong to.
+    fn addon_files(&self) -> BTreeSet<PathBuf> {
+        self.documents
+            .keys()
+            .filter_map(|uri| path_of(uri))
+            .flat_map(|path| {
+                let mut files = plugin_root(&path).map_or_else(Vec::new, |root| lua_files(&root));
+
+                if path.extension().is_some_and(|extension| extension == "lua") {
+                    files.push(path);
+                }
+
+                files
+            })
+            .collect()
+    }
+
+    fn workspace_symbols(&self, params: &Value) -> Value {
+        let query = params["query"].as_str().unwrap_or_default().to_lowercase();
+        let files = Files::new(&self.documents);
+        let mut found = Vec::new();
+
+        for path in self.addon_files() {
+            if let Some(text) = files.read(&path) {
+                let file = SymbolFile {
+                    uri: &uri_of(&path),
+                    text: &text,
+                    query: &query,
+                };
+
+                file.collect(&analyse(&text).outline, None, &mut found);
+            }
+        }
+
+        found.truncate(MOST_WORKSPACE_SYMBOLS);
+        json!(found)
+    }
+
+    fn caller_json(&self, context: &Context, caller: &Caller) -> Option<Value> {
+        let text = if caller.path == context.path {
+            context.text.to_owned()
+        } else {
+            context.files.read(&caller.path)?
+        };
+
+        let file = caller.path.file_name()?.to_string_lossy();
+
+        let kind = match &caller.name {
+            Some(_) => symbol_kind(OutlineKind::Function),
+            None => SYMBOL_FILE,
+        };
+
+        Some(json!({
+            "name": caller.name.as_deref().unwrap_or(&file),
+            "kind": kind,
+            "detail": file,
+            "uri": uri_of(&caller.path),
+            "range": range_of(&text, caller.span),
+            "selectionRange": range_of(&text, caller.selection),
+        }))
+    }
+
+    fn prepare_call_hierarchy(&self, params: &Value) -> Value {
+        let uri = params["textDocument"]["uri"].as_str().unwrap_or_default();
+
+        self.offset(params)
+            .and_then(|(text, offset)| {
+                let context = self.context(uri, text)?;
+                let function = calls::function_at(&context, offset)?;
+
+                Some(json!([self.caller_json(&context, &function)?]))
+            })
+            .unwrap_or(Value::Null)
+    }
+
+    fn call_hierarchy(&self, params: &Value, direction: Direction) -> Value {
+        let item = &params["item"];
+        let found = item["uri"].as_str().and_then(|uri| {
+            let text = Files::new(&self.documents).read(&path_of(uri)?)?;
+            let context = self.context(uri, &text)?;
+            let name_end = json!({ "position": item["selectionRange"]["end"] });
+            let offset = (item["kind"] != json!(SYMBOL_FILE)).then(|| offset_in(&text, &name_end));
+
+            let (found, field) = match direction {
+                Direction::Incoming => (
+                    offset.map_or_else(Vec::new, |offset| calls::incoming(&context, offset)),
+                    "from",
+                ),
+                Direction::Outgoing => (calls::outgoing(&context, offset), "to"),
+            };
+
+            Some(
+                found
+                    .iter()
+                    .filter_map(|calls| self.calls_json(&context, calls, direction, field))
+                    .collect::<Vec<Value>>(),
+            )
+        });
+
+        json!(found.unwrap_or_default())
+    }
+
+    fn calls_json(
+        &self,
+        context: &Context,
+        calls: &Calls,
+        direction: Direction,
+        field: &str,
+    ) -> Option<Value> {
+        let text = match direction {
+            Direction::Incoming if calls.function.path != context.path => {
+                context.files.read(&calls.function.path)?
+            }
+            _ => context.text.to_owned(),
+        };
+
+        let ranges: Vec<Value> = calls
+            .from
+            .iter()
+            .map(|span| range_of(&text, *span))
+            .collect();
+
+        Some(json!({ field: self.caller_json(context, &calls.function)?, "fromRanges": ranges }))
     }
 
     fn prepare_rename(&self, params: &Value) -> Value {
@@ -975,6 +1161,10 @@ impl Server {
                 "hoverProvider": true,
                 "definitionProvider": true,
                 "referencesProvider": true,
+                "documentHighlightProvider": true,
+                "foldingRangeProvider": true,
+                "workspaceSymbolProvider": true,
+                "callHierarchyProvider": true,
                 "renameProvider": { "prepareProvider": true },
                 "inlayHintProvider": true,
                 "documentSymbolProvider": true,
@@ -1041,6 +1231,16 @@ impl Server {
             "textDocument/semanticTokens/full" => Some(Ok(self.semantic_tokens(params))),
             "textDocument/definition" => Some(Ok(self.definition(params))),
             "textDocument/references" => Some(Ok(self.references(params))),
+            "textDocument/documentHighlight" => Some(Ok(self.document_highlight(params))),
+            "textDocument/foldingRange" => Some(Ok(self.folding_ranges(params))),
+            "textDocument/prepareCallHierarchy" => Some(Ok(self.prepare_call_hierarchy(params))),
+            "callHierarchy/incomingCalls" => {
+                Some(Ok(self.call_hierarchy(params, Direction::Incoming)))
+            }
+            "callHierarchy/outgoingCalls" => {
+                Some(Ok(self.call_hierarchy(params, Direction::Outgoing)))
+            }
+            "workspace/symbol" => Some(Ok(self.workspace_symbols(params))),
             "textDocument/prepareRename" => Some(Ok(self.prepare_rename(params))),
             "textDocument/rename" => Some(self.rename(params)),
             "textDocument/inlayHint" => Some(Ok(self.inlay_hint(params))),
@@ -1068,6 +1268,49 @@ impl Server {
         send(output, &reply);
 
         true
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Direction {
+    Incoming,
+    Outgoing,
+}
+
+/// Whether the letters of `query` appear in `name` in that order.
+fn is_match_for(query: &str, name: &str) -> bool {
+    let mut letters = name.chars().flat_map(char::to_lowercase);
+
+    query
+        .chars()
+        .all(|wanted| letters.any(|letter| letter == wanted))
+}
+
+struct SymbolFile<'a> {
+    uri: &'a str,
+    text: &'a str,
+    query: &'a str,
+}
+
+impl SymbolFile<'_> {
+    fn collect(&self, items: &[OutlineItem], container: Option<&str>, found: &mut Vec<Value>) {
+        for item in items {
+            if is_match_for(self.query, &item.name) {
+                let mut symbol = json!({
+                    "name": item.name,
+                    "kind": symbol_kind(item.kind),
+                    "location": { "uri": self.uri, "range": range_of(self.text, item.selection) },
+                });
+
+                if let Some(container) = container {
+                    symbol["containerName"] = json!(container);
+                }
+
+                found.push(symbol);
+            }
+
+            self.collect(&item.children, Some(&item.name), found);
+        }
     }
 }
 

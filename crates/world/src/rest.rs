@@ -1,5 +1,6 @@
 use serde_json::{Map, Value, json};
 
+use crate::bots::{EPHEMERAL, command_index};
 use crate::contents;
 use crate::ids;
 use crate::limits;
@@ -177,10 +178,6 @@ pub fn public(message: &Value) -> Value {
     message
 }
 
-pub(crate) fn no_commands() -> Value {
-    json!({ "applications": [], "application_commands": [], "version": "1" })
-}
-
 impl World {
     pub fn request(&mut self, method: &str, path: &str, body: &Value) -> Response {
         let (route, query) = path.split_once('?').unwrap_or((path, ""));
@@ -249,8 +246,8 @@ impl World {
             }
             ["stickers", sticker] if call.method == "GET" => Some(self.sticker(sticker)),
             ["emojis", emoji, "source"] if call.method == "GET" => Some(self.emoji_source(emoji)),
-            ["interactions"]
-            | ["invites", _]
+            ["interactions"] if call.method == "POST" => Some(self.interact(call.body)),
+            ["invites", _]
             | ["applications", _, "external-assets"]
             | ["oauth2", "applications", _, "assets"]
             | ["gateway"] => Self::fixed_route(call),
@@ -260,7 +257,6 @@ impl World {
 
     fn fixed_route(call: &Call<'_>) -> Option<Answer> {
         match (call.method, call.path.as_slice()) {
-            ("POST", ["interactions"]) => Some(Ok(Value::Null)),
             ("GET", ["gateway"]) => Some(Ok(json!({ "url": "wss://gateway.discord.gg" }))),
             ("GET", ["oauth2", "applications", _, "assets"]) => Some(Ok(json!([]))),
             ("GET", ["invites", _]) => Some(Err(unknown(10006, "Invite"))),
@@ -279,7 +275,7 @@ impl World {
         }
     }
 
-    fn readable(&self, channel: &str) -> Result<Value, Refusal> {
+    pub(crate) fn readable(&self, channel: &str) -> Result<Value, Refusal> {
         let Some(found) = self.channels.get(channel) else {
             return Err(unknown(10003, "Channel"));
         };
@@ -310,7 +306,7 @@ impl World {
             ("PATCH", []) => Some(self.edit_channel(channel, &found, call.body)),
             ("DELETE", []) => Some(self.delete_channel(channel, &found)),
             ("GET", ["messages"]) => Some(self.history(channel, call)),
-            ("GET", ["application-command-index"]) => Some(Ok(no_commands())),
+            ("GET", ["application-command-index"]) => Some(Ok(command_index())),
             ("POST", ["messages"]) => Some(self.send(channel, &found, call.body)),
             ("GET", ["messages", "pins"]) => Some(self.pins(channel)),
             ("GET", ["pins"]) => Some(self.pinned(channel)),
@@ -360,8 +356,10 @@ impl World {
         let messages: Vec<&Value> = self
             .messages
             .get(channel)
-            .map(|messages| messages.values().collect())
-            .unwrap_or_default();
+            .into_iter()
+            .flat_map(|messages| messages.values())
+            .filter(|message| message["flags"].as_u64().unwrap_or_default() & EPHEMERAL == 0)
+            .collect();
         let key = |message: &Value| ids::number(text(message, "id"));
 
         let chosen: Vec<&Value> = if let Some(around) = call.query("around") {

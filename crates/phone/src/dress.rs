@@ -77,7 +77,7 @@ fn android_inset(size: f64) -> f64 {
         .map_or(size, |(_, android)| *android)
 }
 
-const FIRST_ASTRAL_NODE: i32 = 0x7a00_0000;
+pub const FIRST_ASTRAL_NODE: i32 = 0x7a00_0000;
 const THEME_SAMPLE: &str = "settings.appearance.theme:";
 const LAUNCH_PAD: [&str; 2] = ["launch-pad", "launch-pad-frame"];
 const GROUND: &str = "BACKGROUND_BASE_LOWEST";
