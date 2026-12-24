@@ -23,7 +23,7 @@ jobs:
       group: sign-addons
       cancel-in-progress: false
     permissions:
-      actions: read
+      actions: write
       contents: write
     outputs:
       signed: ${{ steps.sign.outputs.signed }}
@@ -80,6 +80,7 @@ jobs:
           done
           echo "signed=true" >> "$GITHUB_OUTPUT"
           gh workflow run catalog.yml --ref main
+          gh workflow run deploy.yml --ref main
           echo "Signed the changed addons and pushed them to main." >> "$GITHUB_STEP_SUMMARY"
 
   publish:

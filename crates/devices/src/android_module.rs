@@ -14,7 +14,7 @@ const PACKAGE: &str = "app.astral.android";
 const DISCORD_PACKAGE: &str = "com.discord";
 const MIN_SDK: u32 = 28;
 const TARGET_SDK: u32 = 36;
-const VERSION_CODE: u32 = 1;
+const VERSION_NUMBER_LIMIT: u32 = 1_000;
 const NATIVE_LIBRARY: &str = "libastral.so";
 const MODULE_DESCRIPTION: &str = "astral for Discord";
 
@@ -40,11 +40,30 @@ fn module_directory() -> PathBuf {
     repo::path(&["apps", "android", "module"])
 }
 
+pub fn version_code(version: &str) -> Result<u32, String> {
+    let refusal = || format!("{version} has no Android version code");
+    let numbers: Vec<u32> = version
+        .split('.')
+        .map(str::parse)
+        .collect::<Result<_, _>>()
+        .map_err(|_| refusal())?;
+
+    let [major, minor, patch] = numbers[..] else {
+        return Err(refusal());
+    };
+
+    if minor.max(patch) >= VERSION_NUMBER_LIMIT {
+        return Err(refusal());
+    }
+
+    Ok((major * VERSION_NUMBER_LIMIT + minor) * VERSION_NUMBER_LIMIT + patch)
+}
+
 pub fn manifest(version: &str) -> Result<Vec<u8>, String> {
     astral_tools_build::axml_writer::write(&element(
         "manifest",
         vec![
-            android("versionCode", Value::Integer(VERSION_CODE)),
+            android("versionCode", Value::Integer(version_code(version)?)),
             android("versionName", Value::Text(version.to_owned())),
             plain("package", Value::Text(PACKAGE.to_owned())),
         ],
@@ -167,7 +186,7 @@ fn sign(unsigned: &Path, signed: &Path) -> Result<(), String> {
     let bytes = astral_tools_build::zip_align::align(
         &std::fs::read(unsigned).map_err(|error| format!("{}: {error}", unsigned.display()))?,
     )?;
-    let key = astral_tools_build::apk_signing::debug_key()?;
+    let key = astral_tools_build::apk_patcher::signing_key()?;
     std::fs::write(
         signed,
         astral_tools_build::apk_signing::sign_v2(&bytes, &key)?,

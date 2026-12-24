@@ -47,6 +47,7 @@ fn the_sbom_serial_number_is_a_uuid_that_follows_the_content() {
             .expect("serial number")
             .to_owned()
     };
+
     let pattern = regex::Regex::new(
         "^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
     )
@@ -58,15 +59,12 @@ fn the_sbom_serial_number_is_a_uuid_that_follows_the_content() {
 }
 
 #[test]
-fn auditable_builds_go_through_cargo_auditable() {
-    let arguments = astral_tools::repo::strings(&["build", "-p", "astral"]);
-
+fn the_embedded_list_follows_the_cargo_auditable_format() {
     assert_eq!(
-        astral_tools::repo::cargo_build(arguments.clone(), true),
-        astral_tools::repo::strings(&["auditable", "build", "-p", "astral"])
-    );
-    assert_eq!(
-        astral_tools::repo::cargo_build(arguments.clone(), false),
-        arguments
+        astral_tools::sbom::audit_data(&metadata(), "astral-tools"),
+        json!({ "packages": [
+            { "name": "astral-tools", "version": "0.1.0", "source": "local", "dependencies": [1], "root": true },
+            { "name": "serde", "version": "1.0.0", "source": "crates.io" },
+        ] })
     );
 }

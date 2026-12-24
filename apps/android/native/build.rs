@@ -17,7 +17,19 @@ fn tool(name: &str, fallback: &str) -> String {
     tool_variable(name).unwrap_or_else(|| fallback.to_owned())
 }
 
+fn embed_dependencies() {
+    println!("cargo:rerun-if-env-changed=ASTRAL_DEPENDENCIES");
+    println!("cargo::rustc-check-cfg=cfg(astral_dependencies)");
+
+    if let Ok(list) = env::var("ASTRAL_DEPENDENCIES") {
+        println!("cargo:rerun-if-changed={list}");
+        println!("cargo:rustc-env=ASTRAL_DEPENDENCIES={list}");
+        println!("cargo:rustc-cfg=astral_dependencies");
+    }
+}
+
 fn main() {
+    embed_dependencies();
     println!("cargo:rerun-if-env-changed=CC");
 
     if let Ok(target) = env::var("TARGET") {

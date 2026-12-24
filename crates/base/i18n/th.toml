@@ -405,3 +405,5 @@ ASTRAL_PERMISSION_ALWAYS_ALL = "อนุญาตปลั๊กอินทั
 ASTRAL_PERMISSION_DENY = "ไม่อนุญาต"
 ASTRAL_PERMISSION_UNDECIDED = "ถามเมื่อใช้ครั้งแรก"
 ASTRAL_PERMISSION_ASK_FIRST_SUBTITLE = "ปลั๊กอินจะถามก่อนเชื่อมต่ออินเทอร์เน็ตหรือทำสิ่งต่าง ๆ ในนามของคุณ"
+ASTRAL_OPEN_LINKS_HERE = "เปิดลิงก์ Discord ที่นี่"
+ASTRAL_OPEN_LINKS_HERE_SUBTITLE = "Android เปิดลิงก์ในเบราว์เซอร์ อนุญาตลิงก์ให้แอปนี้ในการตั้งค่าของ Android"

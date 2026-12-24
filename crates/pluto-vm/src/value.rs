@@ -203,11 +203,48 @@ impl Kind<'_> {
     }
 }
 
+#[cfg(not(astral_hwasan))]
+mod pointer_tag {
+    #[inline(always)]
+    pub fn without(address: usize) -> usize {
+        address
+    }
+
+    #[inline(always)]
+    pub fn restored(address: usize) -> usize {
+        address
+    }
+}
+
+/// HWASan keeps a tag in a pointer's top byte, where a value keeps its type.
+#[cfg(astral_hwasan)]
+mod pointer_tag {
+    const TOP_BYTE: u32 = 56;
+    const GRANULE_SHIFT: u32 = 4;
+
+    unsafe extern "C" {
+        static __hwasan_shadow_memory_dynamic_address: usize;
+    }
+
+    pub fn without(address: usize) -> usize {
+        address & !(0xFF << TOP_BYTE)
+    }
+
+    #[sanitize(hwaddress = "off")]
+    pub fn restored(address: usize) -> usize {
+        let shadow = unsafe { __hwasan_shadow_memory_dynamic_address } + (address >> GRANULE_SHIFT);
+        let tag = unsafe { *(shadow as *const u8) };
+
+        address | (usize::from(tag) << TOP_BYTE)
+    }
+}
+
 #[inline(always)]
 fn boxed<T>(tag: u64, pointer: T) -> Value {
     const { assert!(size_of::<T>() == size_of::<usize>()) };
-    let address =
-        unsafe { std::mem::transmute_copy::<T, usize>(&ManuallyDrop::new(pointer)) } as u64;
+    let address = pointer_tag::without(unsafe {
+        std::mem::transmute_copy::<T, usize>(&ManuallyDrop::new(pointer))
+    }) as u64;
     assert!(
         address <= PAYLOAD_MASK,
         "pluto-vm needs 48-bit heap addresses"
@@ -327,7 +364,7 @@ impl Value {
     fn held<T>(&self) -> Held<'_, T> {
         Held {
             value: ManuallyDrop::new(unsafe {
-                std::mem::transmute_copy::<usize, T>(&self.address())
+                std::mem::transmute_copy::<usize, T>(&pointer_tag::restored(self.address()))
             }),
             borrowed: PhantomData,
         }
@@ -507,7 +544,7 @@ impl Value {
     /// The count that every counted object starts with.
     #[inline(always)]
     unsafe fn strong(&self) -> &AtomicUsize {
-        unsafe { &*(self.address() as *const AtomicUsize) }
+        unsafe { &*(pointer_tag::restored(self.address()) as *const AtomicUsize) }
     }
 
     /// Lets every thread use a constant from now on. It is never freed.
@@ -570,7 +607,7 @@ impl Value {
 
     #[inline(always)]
     fn release_whole(&mut self) {
-        let address = self.address();
+        let address = pointer_tag::restored(self.address());
 
         unsafe {
             match self.tag() {

@@ -650,6 +650,23 @@ fn context() -> Context {
     }
 }
 
+const LINK_OPENING_ROW: &str = "link-opening";
+
+#[optimize(size)]
+fn link_opening_row() -> Option<Row> {
+    crate::app::host::request(crate::app::host::Request::LinksOpenElsewhere)
+        .flag()
+        .then(|| {
+            row(
+                LINK_OPENING_ROW,
+                tr("ASTRAL_OPEN_LINKS_HERE"),
+                "res://ic_mana_link",
+                ROW_LINK,
+            )
+            .subtitle(tr("ASTRAL_OPEN_LINKS_HERE_SUBTITLE"))
+        })
+}
+
 const DEV_BRIDGES_ROW: &str = "dev-bridges";
 const DEV_BRIDGE_PREFIX: &str = "dev-bridge.";
 const PAIRING_CODE_LIMIT: usize = 24;
@@ -737,8 +754,9 @@ pub const LAYOUT_VALUES: [&str; 12] = [
     updates::TONE,
 ];
 
-pub const LAYOUT_ROWS: [&str; 12] = [
+pub const LAYOUT_ROWS: [&str; 13] = [
     "sync",
+    LINK_OPENING_ROW,
     permissions::ROUTE,
     DEV_BRIDGES_ROW,
     "crashes",
@@ -783,6 +801,7 @@ impl layout::Source for PageSource {
         match name {
             "sync" => vec![super::sync_page::general_row()],
             "crashes" => vec![crashes_row()],
+            LINK_OPENING_ROW => link_opening_row().into_iter().collect(),
             permissions::ROUTE => vec![permissions::link_row()],
             NOTIFICATION_LOG_ROUTE => vec![notification_log_row()],
             startup_timings::ROUTE => vec![startup_timings::link_row()],
@@ -3208,6 +3227,7 @@ pub fn linked_installed(kind: &str, identifier: &str) -> bool {
 #[optimize(size)]
 pub(crate) fn uninstall_plugin(identifier: &str, plugin: &Value) {
     crate::plugins::crash_holds::release(identifier);
+    crate::app::cloud::addon_uninstalled("plugins", identifier);
     let directory = std::path::PathBuf::from(string(plugin, "directory"));
     let _ = std::fs::remove_dir_all(&directory);
 
@@ -3748,6 +3768,10 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
             return None;
         }
         "export-backup" => return simple("exportBackup", &json!([])),
+        LINK_OPENING_ROW => {
+            crate::app::host::request(crate::app::host::Request::OpenLinkSettings);
+            return None;
+        }
         "whats-new" => return simple("openChangelog", &json!([])),
         "sync" => return Some(super::sync_page::ROUTE.into()),
         "updates" => return Some("updates".into()),

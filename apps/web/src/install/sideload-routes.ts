@@ -9,7 +9,9 @@ export type Answers = {
 	certificate: 'yes' | 'no';
 };
 export type RouteLink = { label: string; href: string };
-export type RouteStep = { title: string; body: string; links?: RouteLink[]; source?: Tool };
+/** The apps a step can add astral to with one button. */
+export type StepSource = 'altstore' | 'feather' | 'obtainium' | 'obtainium-module';
+export type RouteStep = { title: string; body: string; links?: RouteLink[]; source?: StepSource };
 export type RouteError = { shown: string; meaning: string; link?: RouteLink };
 export type SideloadRoute = {
 	tool?: Tool;

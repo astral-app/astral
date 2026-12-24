@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use arc_swap::ArcSwapOption;
 
@@ -29,6 +30,7 @@ const FILE_LIMIT: usize = 1 << 20;
 const PLUGIN_LIMIT: usize = 2 << 20;
 const PACK_LIMIT: usize = 16 << 20;
 const DOWNLOAD_WORKERS: usize = 8;
+const CATALOG_POLL: Duration = Duration::from_millis(250);
 const INSTALLING: &str = "Installing…";
 const FAILED: &str = "Failed";
 pub const KIND_PLUGIN: c_int = 0;
@@ -130,6 +132,33 @@ pub fn package_url(package: &Value) -> Option<String> {
 #[optimize(size)]
 pub fn current_catalog() -> Value {
     with_catalog(|catalog| catalog.entries.clone())
+}
+
+#[optimize(size)]
+fn catalog_loaded() -> bool {
+    with_catalog(|catalog| {
+        catalog
+            .entries
+            .as_object()
+            .is_some_and(|entries| !entries.is_empty())
+    })
+}
+
+#[optimize(size)]
+fn catalog_failed() -> bool {
+    with_catalog(|catalog| !catalog.loading && catalog.state == "failed")
+}
+
+/// Waits for the first catalog load to end, and says whether there is a catalog.
+#[optimize(size)]
+pub fn wait_for_catalog(limit: Duration) -> bool {
+    let started = Instant::now();
+
+    while !catalog_loaded() && !catalog_failed() && started.elapsed() < limit {
+        std::thread::sleep(CATALOG_POLL);
+    }
+
+    catalog_loaded()
 }
 
 #[optimize(size)]
@@ -1606,6 +1635,7 @@ pub unsafe fn astral_marketplace_install_status(
                 Some(percent) if *status == INSTALLING => format!("{status} {percent}%"),
                 _ => (*status).to_owned(),
             };
+
             shown.into_bytes()
         })
     }))
