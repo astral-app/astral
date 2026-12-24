@@ -14,13 +14,14 @@ pub const ROUTE: &str = "sync";
 const LISTED_IDS: usize = 3;
 const STORAGE_ROW: &str = "cloud-storage.";
 
-const KIND_ROWS: [(&str, &str, &str); 6] = [
+const KIND_ROWS: [(&str, &str, &str); 7] = [
     ("plugins", "ASTRAL_PLUGINS", "PuzzlePieceIcon"),
     ("themes", "ASTRAL_THEMES", "PaintPaletteIcon"),
     ("icon-packs", "ASTRAL_ICON_PACKS", "ImageIcon"),
     ("emoji-packs", "ASTRAL_EMOJI_PACKS", "ReactionIcon"),
     ("font-packs", "ASTRAL_FONTS", "LettersIcon"),
     ("sound-packs", "ASTRAL_SOUNDS", "MusicIcon"),
+    ("bundles", "ASTRAL_BUNDLES", "MagicWandIcon"),
 ];
 
 const MODES: [(Mode, &str, &str, &str); 3] = [

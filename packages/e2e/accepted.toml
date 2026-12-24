@@ -123,3 +123,12 @@ reason = "Customize theme got a last section that opens Your themes; the phone w
 [[difference]]
 control = "page/0:settings-phone/0:/0:/2:/0:/3:/0:/0:astral.row.your-themes*"
 reason = "Customize theme got a last section that opens Your themes; the phone was recorded before it."
+
+[[difference]]
+control = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/1:/0:/2:"
+property = "flex"
+reason = "The Design page got a Bundles tab; the phone was recorded before it."
+
+[[difference]]
+control = "page/0:settings-phone/0:/0:/2:/0:/0:/0:/1:/6:astral.row.design.bundles*"
+reason = "The Design page got a Bundles tab; the phone was recorded before it."

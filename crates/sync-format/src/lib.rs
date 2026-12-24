@@ -5,14 +5,18 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-pub const KINDS: [&str; 6] = [
+pub const KINDS: [&str; 7] = [
     "plugins",
     "themes",
     "icon-packs",
     "emoji-packs",
     "font-packs",
     "sound-packs",
+    BUNDLES,
 ];
+
+/// Bundles, whose applied value names the parts in use instead of one addon, since each can be chosen alone.
+pub const BUNDLES: &str = "bundles";
 
 pub const CORE_BUCKET: &str = "astral";
 pub const LOCAL_BUCKET_PREFIX: &str = "astral::";
@@ -129,6 +133,25 @@ impl Document {
     pub fn kind_mut(&mut self, kind: &str) -> &mut KindDocument {
         self.addons.entry(kind.to_owned()).or_default()
     }
+}
+
+/// The bundle each part in use comes from, read from a value such as `font-pack:campfire,theme:campfire`.
+pub fn used_parts(applied: Option<&str>) -> BTreeMap<String, String> {
+    applied
+        .unwrap_or_default()
+        .split(',')
+        .filter_map(|used| used.split_once(':'))
+        .map(|(part, bundle)| (part.to_owned(), bundle.to_owned()))
+        .collect()
+}
+
+pub fn applied_parts(parts: &BTreeMap<String, String>) -> Option<String> {
+    let listed: Vec<String> = parts
+        .iter()
+        .map(|(part, bundle)| format!("{part}:{bundle}"))
+        .collect();
+
+    (!listed.is_empty()).then(|| listed.join(","))
 }
 
 /// Whether a phone keeps one of astral's own settings out of what it syncs.

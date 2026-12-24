@@ -1,13 +1,15 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use astral_addon_rules::apis;
 pub use astral_addon_rules::{
     AddonKind, description_problems, expected_id, manifest_problems, name_problems,
 };
-use astral_tools_build::{problems, repo};
+
+use astral_addon_rules::{apis, bundle};
+use astral_tools_build::{problems, repo, signing::pack_paths};
 
 const ADDONS: [&str; 2] = ["packages", "addons"];
+
 const CATALOG_FIELDS: [&str; 8] = [
     "name",
     "description",
@@ -48,6 +50,7 @@ fn addons() -> Vec<(AddonKind, String, PathBuf)> {
         ("font-packs", AddonKind::Pack),
         ("emoji-packs", AddonKind::Pack),
         ("sound-packs", AddonKind::Pack),
+        ("bundles", AddonKind::Bundle),
     ] {
         for folder in folders(directory) {
             let manifest = folder.join("manifest.toml");
@@ -126,16 +129,58 @@ pub fn unprovided_apis(manifests: &[(String, toml::Table)]) -> Vec<String> {
         .collect()
 }
 
+pub fn bundle_problems(folder: &Path) -> Vec<String> {
+    let paths = match pack_paths(folder) {
+        Ok(paths) => paths,
+        Err(error) => return vec![error],
+    };
+
+    let files: Vec<&str> = paths.iter().map(String::as_str).collect();
+
+    bundle::problems(&stem(folder), &files, &|relative| {
+        std::fs::read_to_string(folder.join(relative)).ok()
+    })
+}
+
+/// Bundles that share an id with an addon published on its own, which would win over the bundle's part.
+pub fn shared_bundle_ids(ids: &[(AddonKind, String)]) -> Vec<String> {
+    ids.iter()
+        .filter(|(kind, _)| *kind == AddonKind::Bundle)
+        .filter(|(_, id)| {
+            ids.iter()
+                .any(|(kind, other)| *kind != AddonKind::Bundle && other == id)
+        })
+        .map(|(_, id)| format!("bundle \"{id}\" has the id of another addon"))
+        .collect()
+}
+
 pub fn check() -> Result<(), String> {
     let catalog = catalog_entries(&repo::read(&repo::path(&[repo::CATALOG]))?)?;
     let mut problems = Vec::new();
     let mut parsed = Vec::new();
 
-    for (kind, folder, manifest) in addons() {
+    let addons = addons();
+    let ids: Vec<(AddonKind, String)> = addons
+        .iter()
+        .map(|(kind, folder, _)| (*kind, folder.clone()))
+        .collect();
+    problems.extend(shared_bundle_ids(&ids));
+
+    for (kind, folder, manifest) in addons {
+        if kind == AddonKind::Bundle {
+            let folder = manifest.with_file_name("");
+
+            for problem in bundle_problems(&folder) {
+                problems.push(format!("{}: {problem}", repo::relative(&folder)));
+            }
+        }
+
         let text = repo::read(&manifest)?;
+
         if let Ok(table) = toml::from_str::<toml::Table>(&text) {
             parsed.push((repo::relative(&manifest), table));
         }
+
         let found = manifest_problems(kind, &folder, &text)
             .into_iter()
             .chain(astral_core::lua::plugins::capability::manifest_problems(

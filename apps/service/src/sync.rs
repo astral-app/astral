@@ -17,7 +17,9 @@ pub use astral_sync_format::{
     URL_MAX_LENGTH,
 };
 
-use astral_sync_format::{Put, is_own_theme, is_portable_theme, is_refused};
+use astral_sync_format::{
+    BUNDLES, Put, applied_parts, is_own_theme, is_portable_theme, is_refused, used_parts,
+};
 
 const STORAGE_KEY_MAX_LENGTH: usize = 64;
 const MAX_STORES: usize = 1000;
@@ -114,9 +116,24 @@ fn strip_applied(
     themes: Option<&Themes>,
 ) -> Option<String> {
     let applied = applied.filter(|_| kind != "plugins")?;
+
+    if kind == BUNDLES {
+        return strip_used_parts(applied, installs);
+    }
+
     let own = kind == THEMES && themes.is_some_and(|themes| themes.contains_key(applied));
 
     (own || installs.iter().any(|install| install.id == applied)).then(|| applied.to_owned())
+}
+
+fn strip_used_parts(applied: &str, installs: &[Install]) -> Option<String> {
+    let mut parts = used_parts(Some(applied));
+    parts.retain(|part, bundle| {
+        KINDS.contains(&format!("{part}s").as_str())
+            && installs.iter().any(|install| &install.id == bundle)
+    });
+
+    applied_parts(&parts)
 }
 
 fn depth(value: &Value) -> usize {
@@ -164,6 +181,10 @@ pub fn strip_document(input: &Document) -> std::result::Result<Document, TooLarg
             themes.as_ref(),
         );
         addons.insert(kind.to_owned(), KindDocument { installs, applied });
+    }
+
+    if addons.get(BUNDLES) == Some(&KindDocument::default()) {
+        addons.remove(BUNDLES);
     }
 
     let install_ids: HashSet<String> = addons
@@ -278,6 +299,19 @@ pub fn keep_themes(document: &mut Document, stored: &Document) {
     if kind.applied.is_none() {
         kind.applied = applied;
     }
+}
+
+/// Keeps the bundles when a client too old to know about them uploads a document. A type it applied an addon of
+/// no longer uses a bundle's part.
+pub fn keep_bundles(document: &mut Document, stored: &Document) {
+    let Some(mut kept) = stored.addons.get(BUNDLES).cloned() else {
+        return;
+    };
+
+    let mut parts = used_parts(kept.applied.as_deref());
+    parts.retain(|part, _| document.kind(&format!("{part}s")).applied.is_none());
+    kept.applied = applied_parts(&parts);
+    *document.kind_mut(BUNDLES) = kept;
 }
 
 pub fn iso_time(ms: i64) -> String {
@@ -409,9 +443,15 @@ async fn handle(mut request: Request, context: RouteContext<()>) -> Result<Respo
                 Err(TooLarge(message)) => return error("sync_document_too_large", &message, 413),
             };
 
-            if document.storage.is_none() || document.themes.is_none() {
+            let knows_bundles = put.document.addons.contains_key(BUNDLES);
+
+            if document.storage.is_none() || document.themes.is_none() || !knows_bundles {
                 let stored = read_state(&database, &account.id).await?.document;
                 keep_themes(&mut document, &stored);
+
+                if !knows_bundles {
+                    keep_bundles(&mut document, &stored);
+                }
 
                 if let Err(TooLarge(message)) = keep_storage(&mut document, stored.storage.as_ref())
                 {

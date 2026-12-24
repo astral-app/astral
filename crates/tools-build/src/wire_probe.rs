@@ -122,6 +122,7 @@ pub fn probe(image: &[u8]) -> Probe {
         properties,
         reducer_table: reducer_table.offset,
         reducers: reducers.into_iter().collect(),
+        screen_ops: crate::screen_ops::handled_ops(image, ops_arrived.offset),
     }
 }
 

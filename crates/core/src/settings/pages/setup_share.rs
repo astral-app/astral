@@ -3,6 +3,7 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 
 use super::{catalog_package, flag, host_list, plugins, string};
+use crate::plugins::bundles::is_part;
 use crate::support::translations::{tr, tr_with};
 
 pub const LINK_PREFIX: &str = "astral://setup?addons=";
@@ -11,6 +12,8 @@ pub const PLAIN_ADDONS: usize = 64;
 pub const MAXIMUM_ADDONS: usize = 512;
 const OFFICIAL_PREFIX: &str = "astral.";
 const GROUP_END: char = '~';
+const BUNDLE: &str = "bundle";
+const BUNDLES_FRAGMENT: &str = "bundles=";
 const SHARE_SHEET: u64 = crate::app::star_prompt::SHEET - 3;
 
 #[cfg(feature = "graphics")]
@@ -36,12 +39,13 @@ const COMPACT_KINDS: [(&str, &str); 6] = [
     ("s", "sound-pack"),
 ];
 
-const LISTED_KINDS: [(&str, &str); 5] = [
+const LISTED_KINDS: [(&str, &str); 6] = [
     ("theme", "themes"),
     ("icon-pack", "iconPacks"),
     ("emoji-pack", "emojiPacks"),
     ("font-pack", "fontPacks"),
     ("sound-pack", "soundPacks"),
+    (BUNDLE, "bundles"),
 ];
 
 pub fn valid_identifier(identifier: &str) -> bool {
@@ -113,8 +117,29 @@ fn plain_entries(listed: &str) -> Option<Vec<(&'static str, String)>> {
         .collect()
 }
 
-/// Links a setup. A long one takes the compact form, since older versions refuse more than 64 addons.
+/// Links a setup. Bundles go behind the #, which older versions leave out, since they refuse a kind they don't know.
 pub fn link(addons: &[(String, String)]) -> String {
+    let (bundles, others): (Vec<_>, Vec<_>) =
+        addons.iter().cloned().partition(|(kind, _)| kind == BUNDLE);
+    let listed: Vec<String> = bundles
+        .into_iter()
+        .map(|(_, identifier)| identifier)
+        .collect();
+
+    if listed.is_empty() {
+        return link_known(&others);
+    }
+
+    format!(
+        "{}#{BUNDLES_FRAGMENT}{}",
+        link_known(&others),
+        listed.join(",")
+    )
+}
+
+/// Links the kinds every version knows. A long setup takes the compact form, since older versions refuse more
+/// than 64 addons.
+fn link_known(addons: &[(String, String)]) -> String {
     if addons.len() > PLAIN_ADDONS {
         return compact_link(addons);
     }
@@ -128,16 +153,22 @@ pub fn link(addons: &[(String, String)]) -> String {
 }
 
 pub fn parse(url: &str) -> Option<Vec<(String, String)>> {
-    let url = url.split('#').next()?;
+    let (url, fragment) = url.split_once('#').unwrap_or((url, ""));
+    let bundles = fragment
+        .strip_prefix(BUNDLES_FRAGMENT)
+        .unwrap_or_default()
+        .split(',')
+        .filter(|identifier| !identifier.is_empty())
+        .map(|identifier| (BUNDLE, identifier.to_owned()));
 
-    let entries = match url.strip_prefix(COMPACT_PREFIX) {
+    let known = match url.strip_prefix(COMPACT_PREFIX) {
         Some(listed) => compact_entries(listed)?,
         None => plain_entries(url.strip_prefix(LINK_PREFIX)?)?,
     };
 
     let mut addons: Vec<(String, String)> = Vec::new();
 
-    for (kind, identifier) in entries {
+    for (kind, identifier) in known.into_iter().chain(bundles) {
         if !valid_identifier(&identifier) {
             return None;
         }
@@ -163,6 +194,7 @@ fn shared_addons() -> Vec<(String, String)> {
         addons.extend(
             host_list(listed)
                 .iter()
+                .filter(|entry| !is_part(entry))
                 .map(|entry| (kind.to_owned(), string(entry, "id"))),
         );
     }
@@ -311,6 +343,28 @@ mod tests {
             parse(&format!("{LINK_PREFIX}theme:midnight,theme:midnight")).map(|found| found.len()),
             Some(1)
         );
+    }
+
+    #[test]
+    fn older_versions_read_a_setup_without_its_bundles() {
+        let theme = addon("theme", "midnight");
+        let campfire = addon("bundle", "campfire");
+        let shared = link(&[campfire.clone(), theme.clone()]);
+
+        assert_eq!(
+            shared,
+            format!("{LINK_PREFIX}theme:midnight#bundles=campfire")
+        );
+        assert_eq!(parse(&shared), Some(vec![theme.clone(), campfire.clone()]));
+        assert_eq!(
+            parse(shared.split('#').next().expect("link")),
+            Some(vec![theme])
+        );
+        assert_eq!(
+            parse(&link(std::slice::from_ref(&campfire))),
+            Some(vec![campfire])
+        );
+        assert_eq!(parse(&format!("{LINK_PREFIX}#bundles=../x")), None);
     }
 
     #[test]
