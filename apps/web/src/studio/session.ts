@@ -769,6 +769,29 @@ export class Session {
 	}
 
 	/**
+	 * Takes a newer version of the open plugin from another tab or computer, as a change that can be undone.
+	 * @param source Its main.lua.
+	 * @param files Its other files.
+	 * @param positions Where the flow's steps go.
+	 */
+	takeNewer(source: string, files: PluginFiles = {}, positions: Positions = {}) {
+		const known = Object.keys(this.files);
+
+		this.edits.change({ label: 'Changed in another tab or browser' }, () => {
+			this.#source.set(source);
+			this.files = files;
+			this.flowPositions = positions;
+		});
+		this.relint();
+
+		if (known.some((path) => !(path in files))) {
+			this.restartPhone();
+		} else {
+			this.syncPhone();
+		}
+	}
+
+	/**
 	 * Moves steps around the flow without changing the code.
 	 * @param positions Where every moved step is.
 	 * @param label What the history calls the change.

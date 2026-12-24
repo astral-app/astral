@@ -47,7 +47,7 @@ test('joining opens the shared plugin as a copy and leaves the open one alone', 
 
 	expect(guest.workspace.title).toBe('Greeter');
 	expect(guest.session.source).toBe('one host\ntwo\n');
-	expect(projects.find(guest.open)?.source).toBe('my own work');
+	expect(projects.find(guest.open)?.source).toBe('my own unsaved work');
 	expect(projects.currentProject?.addons.map(({ name }) => name)).toEqual(['Mine', 'Greeter']);
 });
 
