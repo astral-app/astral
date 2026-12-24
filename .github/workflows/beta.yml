@@ -110,7 +110,7 @@ jobs:
       ASTRAL_ANDROID_SIGNING_CERTIFICATE: ${{ secrets.ASTRAL_ANDROID_SIGNING_CERTIFICATE }}
       ASTRAL_SIGNING_KEY: ${{ secrets.ASTRAL_SIGNING_KEY }}
     permissions:
-      actions: read
+      actions: write
       attestations: write
       contents: write
       packages: read
