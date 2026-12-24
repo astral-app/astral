@@ -4,10 +4,9 @@ use serde_json::{Map, Value};
 
 use super::merge::{Action, Bucket};
 
-pub type Stores = BTreeMap<String, Bucket>;
+pub use astral_sync_format::Stores;
 
-pub const MAX_STORE_BYTES: usize = 128 * 1024;
-pub const MAX_TOTAL_BYTES: usize = 256 * 1024;
+use astral_sync_format::{MAX_STORAGE_BYTES, MAX_STORAGE_STORE_BYTES};
 
 const IDENTITY_KEYS: [&str; 2] = ["id", "name"];
 
@@ -215,7 +214,7 @@ pub fn merge_stores(base: &Stores, local: &LocalStores, remote: &Stores) -> Merg
         let size = bytes(&store);
         let others = total.saturating_sub(bytes(theirs));
 
-        let fits = size <= MAX_STORE_BYTES && others + size <= MAX_TOTAL_BYTES;
+        let fits = size <= MAX_STORAGE_STORE_BYTES && others + size <= MAX_STORAGE_BYTES;
 
         if !fits && store != *theirs {
             merged.skipped.push(plugin.clone());

@@ -50,9 +50,8 @@ local fn replied_author(message, channel)
 	return replied?.author and replied.author.id or nil
 end
 
-local fn with_reply_choice(body, channel)
-	local message = astral.json.decode(body)
-	if type(message) != "table" or type(message.message_reference) != "table" then
+local fn with_reply_choice(message, channel)
+	if type(message.message_reference) != "table" then
 		return nil
 	end
 	local mention = toggled() or should_mention(replied_author(message, channel))
@@ -60,17 +59,9 @@ local fn with_reply_choice(body, channel)
 		or { parse = { "users", "roles", "everyone" } }
 	message.allowed_mentions.replied_user = mention
 	toggle.node, toggle.initial, toggle.current = nil, nil, nil
-	return astral.json.encode(message)
+	return message
 end
 
-astral.net.intercept({
-	method = "POST",
-	path = "^/api/v%d+/channels/%d+/messages$",
-	request = fn(request)
-		if not tostring(request.headers["content-type"] or ""):find("application/json", 1, true) then
-			return nil
-		end
-		local body = with_reply_choice(request.body, request.path:match("/channels/(%d+)/"))
-		return body and { body = body } or nil
-	end,
+astral.messages.hook({
+	send = |message, context| -> with_reply_choice(message, context.channel_id),
 })

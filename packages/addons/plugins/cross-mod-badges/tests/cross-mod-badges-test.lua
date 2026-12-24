@@ -1,6 +1,7 @@
 local intercept, rewrite, released
 local intercepts = {}
 local network
+local timers = {}
 astral = {
 	log = fn() end,
 	i18n = {
@@ -32,6 +33,11 @@ astral = {
 			released = id
 		end,
 	},
+	time = {
+		after = fn(delay, func)
+			timers[#timers + 1] = { delay = delay, run = func }
+		end,
+	},
 	ui = {
 		image_rewrite = fn(_, func)
 			rewrite = func
@@ -41,7 +47,18 @@ astral = {
 dofile(arg[1])
 local request = { id = "7", path = "/api/v9/users/42/profile" }
 assert(intercept.request(request) == "hold")
+assert(timers[1].delay == 1500 and released == nil)
+timers[1].run()
+assert(released == "7")
+network({ ok = false, status = 503 })
+assert(intercept.request(request) == nil)
+assert(intercept.response(request, { status = 200, body = "{}" }) == nil)
+timers[2].run()
+released = nil
+assert(intercept.request(request) == "hold")
 network({
+	ok = true,
+	status = 200,
 	json = { Vencord = { "Contributor" }, Equicord = { { name = "Donor", badge = "https://example.com/d.png" } } },
 })
 assert(released == "7")

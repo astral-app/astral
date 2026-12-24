@@ -1,8 +1,8 @@
+use astral_sync_format::DEVICE_KEYS;
 use serde_json::{Map, Value, json};
 
 use crate::plugins::storage::Storage;
 
-use crate::app::cloud::device::DEVICE_KEYS;
 use crate::plugins::marketplace::current_catalog;
 use crate::plugins::repositories::{self, Repository};
 use crate::settings::store::Store;

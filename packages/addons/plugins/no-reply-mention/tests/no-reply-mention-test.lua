@@ -1,4 +1,4 @@
-local intercept
+local send
 local patcher
 local values = {}
 astral = {
@@ -14,14 +14,10 @@ astral = {
 			return { switch = fn() end, text = fn() end, entities = fn() end }
 		end,
 	},
-	net = {
-		intercept = fn(definition)
-			intercept = definition
+	messages = {
+		hook = fn(hooks)
+			send = hooks.send
 		end,
-	},
-	json = {
-		decode = |text| -> load($"return {text}")(),
-		encode = |value| -> value,
 	},
 	discord = {
 		permission = {},
@@ -37,25 +33,23 @@ astral = {
 	},
 }
 dofile(arg[1])
-local reply = '{content = "hi", message_reference = {message_id = "5"}}'
-local path = "/api/v9/channels/1/messages"
-local changed = intercept.request({ path = path, headers = { ["content-type"] = "application/json" }, body = reply })
-assert(changed.body.allowed_mentions.replied_user == false)
-assert(
-	intercept.request({ path = path, headers = { ["content-type"] = "application/json" }, body = '{content = "hi"}' })
-		== nil
-)
+local fn reply()
+	return send({ content = "hi", message_reference = { message_id = "5" } }, { channel_id = "1" })
+end
+local changed = reply()
+assert(changed.allowed_mentions.replied_user == false)
+assert(send({ content = "hi" }, { channel_id = "1" }) == nil)
 values.shouldPingListed = true
 values.userList = "42"
-local listed = intercept.request({ path = path, headers = { ["content-type"] = "application/json" }, body = reply })
-assert(listed.body.allowed_mentions.replied_user == true)
+local listed = reply()
+assert(listed.allowed_mentions.replied_user == true)
 values.shouldPingListed = false
 
 local shown = patcher({ node = 7, checked = true })
 assert(shown.label.text == "OFF")
 assert(patcher({ node = 7, checked = false }).label.text == "ON")
-local flipped = intercept.request({ path = path, headers = { ["content-type"] = "application/json" }, body = reply })
-assert(flipped.body.allowed_mentions.replied_user == true)
+local flipped = reply()
+assert(flipped.allowed_mentions.replied_user == true)
 assert(patcher({ node = 8, checked = false }) == nil)
 assert(patcher({ node = 8 }) == nil)
 print("no-reply-mention ok")

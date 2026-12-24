@@ -1,53 +1,21 @@
 use std::collections::{BTreeMap, HashSet};
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use worker::{D1Database, Method, Request, Response, Result, RouteContext, Router, Url};
 
 use crate::account::{caller, signed_out};
 use crate::api::{self, error, now_ms};
 
-pub const KINDS: [&str; 6] = [
-    "plugins",
-    "themes",
-    "icon-packs",
-    "font-packs",
-    "emoji-packs",
-    "sound-packs",
-];
+pub use astral_sync_format::{Bucket, Document, Install, KINDS, KindDocument, State, Stores};
 
-pub const CORE_BUCKET: &str = "astral";
-pub const LOCAL_BUCKET_PREFIX: &str = "astral::";
+pub use astral_sync_format::{
+    CORE_BUCKET, LOCAL_BUCKET_PREFIX, MAX_DOCUMENT_BYTES, MAX_INSTALLS, MAX_STORAGE_BYTES,
+    MAX_STORAGE_STORE_BYTES, MAX_STORE_BYTES, SETTINGS_MAX_DEPTH, URL_MAX_LENGTH,
+};
 
-pub const LOCAL_KEYS: [&str; 19] = [
-    "safe-mode",
-    "developer-mode",
-    "staff-devtools",
-    "fps-overlay",
-    "dev-pairing-code",
-    "catalog",
-    "catalog-refreshed-at",
-    "update-notice",
-    "restored",
-    "reset",
-    "enabledPlugin",
-    "changelog-seen",
-    "star-prompt-shown",
-    "icon",
-    "theme",
-    "icon-pack",
-    "emoji-pack",
-    "font-pack",
-    "crash-reports",
-];
+use astral_sync_format::{Put, is_refused};
 
-pub const URL_MAX_LENGTH: usize = 2048;
-pub const MAX_INSTALLS: usize = 500;
-pub const SETTINGS_MAX_DEPTH: usize = 8;
-pub const MAX_STORE_BYTES: usize = 64 * 1024;
-pub const MAX_DOCUMENT_BYTES: usize = 512 * 1024;
-pub const MAX_STORAGE_STORE_BYTES: usize = 128 * 1024;
-pub const MAX_STORAGE_BYTES: usize = 256 * 1024;
 const STORAGE_KEY_MAX_LENGTH: usize = 64;
 const MAX_STORES: usize = 1000;
 const MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
@@ -62,48 +30,6 @@ const INSERT_DOCUMENT: &str = "INSERT INTO sync_documents (account_id, revision,
 const UPDATE_DOCUMENT: &str = "UPDATE sync_documents SET revision = ?2, document = ?3, updated_at = ?4 WHERE account_id = ?1 AND revision = ?5";
 const DELETE_DOCUMENT: &str = "DELETE FROM sync_documents WHERE account_id = ?1";
 
-pub type Bucket = Map<String, Value>;
-pub type Stores = BTreeMap<String, Bucket>;
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Install {
-    pub id: String,
-    pub url: String,
-    pub enabled: bool,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct KindDocument {
-    #[serde(default)]
-    pub installs: Vec<Install>,
-    #[serde(default)]
-    pub applied: Option<String>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Document {
-    #[serde(default)]
-    pub addons: BTreeMap<String, KindDocument>,
-    #[serde(default)]
-    pub settings: BTreeMap<String, Bucket>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub storage: Option<Stores>,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct State {
-    pub revision: u64,
-    pub updated_at: Option<String>,
-    pub document: Document,
-}
-
-#[derive(Deserialize)]
-struct PutRequest {
-    revision: u64,
-    document: Document,
-}
-
 #[derive(Deserialize)]
 struct Row {
     revision: f64,
@@ -116,12 +42,8 @@ pub struct TooLarge(pub String);
 
 pub fn empty_document() -> Document {
     Document {
-        addons: KINDS
-            .iter()
-            .map(|kind| ((*kind).to_owned(), KindDocument::default()))
-            .collect(),
-        settings: BTreeMap::new(),
         storage: Some(Stores::new()),
+        ..Document::empty()
     }
 }
 
@@ -204,7 +126,7 @@ fn byte_length<T: Serialize>(value: &T) -> usize {
 fn strip_store(name: &str, store: &Bucket) -> Option<Bucket> {
     let stripped: Bucket = store
         .iter()
-        .filter(|(key, _)| !(name == CORE_BUCKET && LOCAL_KEYS.contains(&key.as_str())))
+        .filter(|(key, _)| !(name == CORE_BUCKET && is_refused(key)))
         .filter(|(_, value)| depth(value) <= SETTINGS_MAX_DEPTH)
         .map(|(key, value)| (key.clone(), value.clone()))
         .collect();
@@ -436,7 +358,7 @@ async fn handle(mut request: Request, context: RouteContext<()>) -> Result<Respo
                 );
             }
 
-            let Ok(put) = serde_json::from_slice::<PutRequest>(&body) else {
+            let Ok(put) = serde_json::from_slice::<Put>(&body) else {
                 return error("invalid_request", "Not a Sync document.", 400);
             };
 

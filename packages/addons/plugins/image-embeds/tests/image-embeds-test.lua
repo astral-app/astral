@@ -1,4 +1,4 @@
-local gateway = nil
+local receive
 local intercepts = {}
 local conversions = {}
 local dispatched = {}
@@ -20,10 +20,9 @@ astral = {
 			}
 		end,
 	},
-	Event = { Gateway = "gateway" },
-	events = {
-		on = fn(_, func)
-			gateway = func
+	messages = {
+		hook = fn(hooks)
+			receive = hooks.receive
 		end,
 	},
 	net = {
@@ -52,6 +51,9 @@ astral = {
 	json = {},
 }
 dofile(arg[1])
+local fn show(message)
+	return receive(message, { channel_id = "20" })
+end
 
 local fn svg_message()
 	return {
@@ -74,7 +76,7 @@ local fn intercept_for(path)
 end
 
 local first = svg_message()
-assert(gateway({ type = astral.DispatchType.MessageCreate, data = first }) == nil, "nothing to rewrite before the picture is drawn")
+assert(show(first) == nil, "nothing to rewrite before the picture is drawn")
 assert(#conversions == 1 and conversions[1].url == first.attachments[1].url, "converts from the CDN url")
 conversions[1].fn({ data = "PNG", width = 400, height = 200 })
 assert(#dispatched == 1 and dispatched[1].kind == astral.DispatchType.MessageUpdate, "redraws the message once drawn")
@@ -83,7 +85,7 @@ assert(redrawn.content_type == "image/png" and redrawn.width == 400 and redrawn.
 assert(dispatched[1].data.attachments[2].content_type == "image/png" and dispatched[1].data.attachments[2].filename == "photo.png")
 
 local again = svg_message()
-assert(gateway({ type = astral.DispatchType.MessageUpdate, data = again }) == again, "rewrites a drawn attachment at once")
+assert(show(again) == again, "rewrites a drawn attachment at once")
 assert(again.attachments[1].height == 200)
 
 local served = intercept_for("/attachments/20/30/logo.svg").request({ id = "r1", url = "https://media.discordapp.net/attachments/20/30/logo.svg?ex=1&is=2&hm=3&format=webp&width=400", path = "/attachments/20/30/logo.svg" })
@@ -102,7 +104,7 @@ conversions[3].fn({ data = "HEIC", width = 64, height = 48 })
 assert(responded.r4.body_base64 == "b64:HEIC")
 
 local big = { id = "11", channel_id = "20", attachments = { { id = "60", filename = "huge.svg", size = 3 * 1024 * 1024, url = "https://cdn.discordapp.com/attachments/20/60/huge.svg" } } }
-gateway({ type = astral.DispatchType.MessageCreate, data = big })
+show(big)
 assert(#conversions == 3, "skips SVGs over 2 MB")
 
 print("image-embeds ok")

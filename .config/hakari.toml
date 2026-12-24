@@ -29,6 +29,7 @@ workspace-members = [
 	"astral-paint",
 	"astral-paint-web",
 	"astral-search-rank",
+	"astral-sync-format",
 	"astral-studio",
 	"astral-text",
 	"astral-wire",
