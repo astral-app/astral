@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use regex::{NoExpand, Regex, RegexBuilder};
+use regex::{Captures, Match, Regex, RegexBuilder};
 
 use crate::api as lua;
 use crate::host::api::Outcome;
@@ -15,6 +15,10 @@ const MAX_TEXT: usize = 1 << 20;
 const MAX_CACHED: usize = 128;
 const NEST_LIMIT: u32 = 64;
 const MAX_PROGRAM_BYTES: usize = 1 << 20;
+const MAX_RESULT: usize = MAX_TEXT * 4;
+const BYTES_PER_STEP: usize = 8;
+const PATTERN_BYTES_PER_WEIGHT: usize = 32;
+const MATCH_STEPS: usize = 32;
 
 pub struct Compiled {
     regex: Regex,
@@ -111,13 +115,7 @@ pub fn rewritten(
     replacement: &str,
     expand: bool,
 ) -> Result<String, String> {
-    let rewritten = substitute(compiled, text, replacement, expand);
-
-    if rewritten.len() > MAX_TEXT * 4 {
-        return Err("regex: result exceeds 4 MiB".into());
-    }
-
-    Ok(rewritten)
+    rewrite_matches(compiled, text, replacement, expand, |_| Ok(()))
 }
 
 pub fn cached(source: &str) -> Result<Rc<Compiled>, String> {
@@ -139,24 +137,40 @@ pub fn cached(source: &str) -> Result<Rc<Compiled>, String> {
     Ok(compiled)
 }
 
-pub fn expansion(replacement: &str) -> String {
-    let mut out = String::with_capacity(replacement.len());
+enum Piece {
+    Text(String),
+    Numbered(usize),
+    Named(String),
+}
+
+impl Piece {
+    fn text<'a>(&'a self, captures: &Captures<'a>) -> &'a str {
+        let found = match self {
+            Piece::Text(text) => return text,
+            Piece::Numbered(index) => captures.get(*index),
+            Piece::Named(name) => captures.name(name),
+        };
+
+        found.map_or("", |found| found.as_str())
+    }
+}
+
+/// Splits a replacement at `$&`, `$1`, `$<name>` and `$$`.
+fn pieces(replacement: &str) -> Vec<Piece> {
+    let mut pieces = Vec::new();
+    let mut plain = String::new();
     let mut chars = replacement.chars().peekable();
 
     while let Some(character) = chars.next() {
         if character != '$' {
-            out.push(character);
+            plain.push(character);
             continue;
         }
 
-        match chars.peek().copied() {
-            Some('$') => {
-                chars.next();
-                out.push_str("$$");
-            }
+        let piece = match chars.peek().copied() {
             Some('&') => {
                 chars.next();
-                out.push_str("${0}");
+                Piece::Numbered(0)
             }
             Some(digit) if digit.is_ascii_digit() => {
                 let mut group = String::new();
@@ -168,34 +182,101 @@ pub fn expansion(replacement: &str) -> String {
                     chars.next();
                 }
 
-                out.push_str(&format!("${{{group}}}"));
+                Piece::Numbered(group.parse().unwrap_or(usize::MAX))
             }
             Some('<') => {
                 chars.next();
                 let name: String = chars.by_ref().take_while(|next| *next != '>').collect();
-                out.push_str(&format!("${{{name}}}"));
+                name.parse()
+                    .map_or_else(|_| Piece::Named(name), Piece::Numbered)
             }
-            _ => out.push_str("$$"),
+            next => {
+                if next == Some('$') {
+                    chars.next();
+                }
+
+                plain.push('$');
+                continue;
+            }
+        };
+
+        pieces.push(Piece::Text(core::mem::take(&mut plain)));
+        pieces.push(piece);
+    }
+
+    pieces.push(Piece::Text(plain));
+    pieces
+}
+
+/// Builds the rewritten text, checking its length before anything is added.
+struct Rewriter<'a, Charge> {
+    text: &'a str,
+    copied: usize,
+    out: String,
+    charge: Charge,
+}
+
+impl<Charge: FnMut(usize) -> Result<(), String>> Rewriter<'_, Charge> {
+    fn add<'b>(
+        &mut self,
+        whole: Match,
+        parts: impl Iterator<Item = &'b str> + Clone,
+    ) -> Result<(), String> {
+        let between = &self.text[self.copied..whole.start()];
+        let length = between.len() + parts.clone().map(str::len).sum::<usize>();
+        self.check(length)?;
+        (self.charge)(MATCH_STEPS + parts.clone().count() + length / BYTES_PER_STEP)?;
+        self.out.push_str(between);
+        self.out.extend(parts);
+        self.copied = whole.end();
+        Ok(())
+    }
+
+    fn check(&self, added: usize) -> Result<(), String> {
+        if self.out.len() + added > MAX_RESULT {
+            return Err("regex: result exceeds 4 MiB".into());
+        }
+
+        Ok(())
+    }
+
+    fn finish(mut self) -> Result<String, String> {
+        let rest = &self.text[self.copied..];
+        self.check(rest.len())?;
+        self.out.push_str(rest);
+        Ok(self.out)
+    }
+}
+
+fn rewrite_matches(
+    compiled: &Compiled,
+    text: &str,
+    replacement: &str,
+    expand: bool,
+    charge: impl FnMut(usize) -> Result<(), String>,
+) -> Result<String, String> {
+    let limit = if compiled.global { usize::MAX } else { 1 };
+    let mut rewriter = Rewriter {
+        text,
+        copied: 0,
+        out: String::new(),
+        charge,
+    };
+
+    if expand {
+        let pieces = pieces(replacement);
+
+        for captures in compiled.regex.captures_iter(text).take(limit) {
+            let parts = pieces.iter().map(|piece| piece.text(&captures));
+            rewriter.add(captures.get_match(), parts)?;
+        }
+    } else {
+        for found in compiled.regex.find_iter(text).take(limit) {
+            rewriter.add(found, core::iter::once(replacement))?;
         }
     }
 
-    out
-}
-
-pub fn substitute(compiled: &Compiled, text: &str, replacement: &str, expand: bool) -> String {
-    let limit = if compiled.global { 0 } else { 1 };
-
-    if expand {
-        compiled
-            .regex
-            .replacen(text, limit, expansion(replacement).as_str())
-            .into_owned()
-    } else {
-        compiled
-            .regex
-            .replacen(text, limit, NoExpand(replacement))
-            .into_owned()
-    }
+    rewriter.finish()
 }
 
 fn source_at(lua: &mut Lua, index: c_int) -> Result<String, String> {
@@ -213,6 +294,15 @@ fn text_at(lua: &Lua, index: c_int) -> Result<String, String> {
     check_text(lua.check_bytes(index)?)
 }
 
+/// The text to search, paid for by its length and how long the pattern is.
+fn searched_text(lua: &mut Lua, compiled: &Compiled) -> Result<String, String> {
+    let length = lua.check_bytes(2)?.len();
+    let weight = 1 + compiled.regex.as_str().len() / PATTERN_BYTES_PER_WEIGHT;
+    lua.charge(length.saturating_mul(weight) / BYTES_PER_STEP)?;
+
+    text_at(lua, 2)
+}
+
 pub fn new(lua: &mut Lua) -> Outcome {
     let source = lua.check_text(1)?;
     cached(&source)?;
@@ -227,7 +317,7 @@ pub fn new(lua: &mut Lua) -> Outcome {
 
 pub fn match_text(lua: &mut Lua) -> Outcome {
     let compiled = cached(&source_at(lua, 1)?)?;
-    let text = text_at(lua, 2)?;
+    let text = searched_text(lua, &compiled)?;
 
     let Some(captures) = compiled.captures(&text) else {
         lua.push_nil();
@@ -250,7 +340,7 @@ pub fn match_text(lua: &mut Lua) -> Outcome {
 
 pub fn search(lua: &mut Lua) -> Outcome {
     let compiled = cached(&source_at(lua, 1)?)?;
-    let text = text_at(lua, 2)?;
+    let text = searched_text(lua, &compiled)?;
 
     let offset = if lua.is_none_or_nil(3) {
         1
@@ -271,9 +361,11 @@ pub fn search(lua: &mut Lua) -> Outcome {
 
 fn rewrite(lua: &mut Lua, expand: bool) -> Outcome {
     let compiled = cached(&source_at(lua, 1)?)?;
-    let text = text_at(lua, 2)?;
+    let text = searched_text(lua, &compiled)?;
     let replacement = text_at(lua, 3)?;
-    let rewritten = rewritten(&compiled, &text, &replacement, expand)?;
+    let rewritten = rewrite_matches(&compiled, &text, &replacement, expand, |steps| {
+        lua.charge(steps)
+    })?;
 
     lua.push_str(&rewritten);
 

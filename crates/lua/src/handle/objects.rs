@@ -9,7 +9,20 @@ use crate::api::REGISTRYINDEX;
 
 impl Lua {
     pub fn push_object<T: Any>(&mut self, value: T) {
-        self.push(Held::Userdata(Rc::new(Userdata::holding(value))));
+        self.push_sized_object(value, 0);
+    }
+
+    /// Pushes a value that keeps `bytes` more outside of Lua.
+    pub fn push_sized_object<T: Any>(&mut self, value: T, bytes: usize) {
+        let userdata = Userdata::holding_sized(value, bytes);
+        self.push(Held::Userdata(Rc::new(userdata)));
+    }
+
+    /// Counts the bytes a value keeps outside of Lua again, after it changed.
+    pub fn resize_object<T: Any>(&mut self, index: c_int, bytes: usize) {
+        if let Some(Kind::Userdata(userdata)) = self.at(index).map(Held::kind) {
+            userdata.resize(size_of::<T>() + bytes);
+        }
     }
 
     pub fn object<T: Any>(&self, index: c_int) -> Option<Rc<T>> {

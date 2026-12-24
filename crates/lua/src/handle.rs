@@ -1,13 +1,16 @@
 use core::ffi::c_int;
 use core::ptr::NonNull;
 
-use astral_pluto_vm::{Error, Kind, Str, Value as Held, Vm, float_to_int, marks, parse_number};
+use astral_pluto_vm::{
+    Error, Kind, Str, Value as Held, Vm, display, float_to_int, marks, parse_number,
+};
 use serde_json::Value;
 
 use crate::api::{Integer, NOREF, Number, REFNIL, REGISTRYINDEX, State, Type};
 use crate::host::Plugin;
 use crate::host::api as host_api;
 use crate::plugins::capability::Capability;
+use crate::state::FrameKind;
 
 // Each area adds the methods it needs in its own file, so parallel work does not collide.
 mod api;
@@ -103,6 +106,38 @@ impl Lua {
 
     fn vm(&mut self) -> &mut Vm {
         self.parts().1
+    }
+
+    /// Takes the work of a host function from the plugin's budget. See `Vm::charge`.
+    pub fn charge(&mut self, steps: usize) -> Result<(), String> {
+        let outcome = self.vm().charge(steps);
+        outcome.map_err(|error| self.told(error))
+    }
+
+    /// Makes sure `bytes` more fit in the plugin's memory.
+    pub fn reserve(&mut self, bytes: usize) -> Result<(), String> {
+        let outcome = self.vm().reserve(bytes);
+        outcome.map_err(|error| self.told(error))
+    }
+
+    /// Charges for work a plugin asked for, and stops the running host function when it is too
+    /// much. Work the host does for itself is free.
+    pub(crate) fn can_afford(&mut self, steps: usize) -> bool {
+        if self.state().frame.kind != FrameKind::Function {
+            return true;
+        }
+
+        let outcome = self.vm().charge(steps);
+
+        if let Err(error) = &outcome {
+            self.state_mut().raise(error);
+        }
+
+        outcome.is_ok()
+    }
+
+    fn told(&self, error: Error) -> String {
+        display(&error.value())
     }
 
     fn parts(&mut self) -> (&mut State, &mut Vm) {

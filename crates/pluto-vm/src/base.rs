@@ -111,7 +111,9 @@ fn print(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     Ok(Vec::new())
 }
 
-fn tonumber(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
+const COMPILE_STEPS_PER_BYTE: usize = 4;
+
+fn tonumber(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let value = argument(&arguments, 0);
 
     if arguments.get(1).is_none_or(Value::is_nil) {
@@ -121,7 +123,10 @@ fn tonumber(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
 
         return Ok(vec![match value.kind() {
             Kind::Int(_) | Kind::Float(_) => value.clone(),
-            Kind::Str(text) => parse_number(&text).unwrap_or_default(),
+            Kind::Str(text) => {
+                vm.charge_bytes(text.len())?;
+                parse_number(&text).unwrap_or_default()
+            }
             _ => Value::Nil,
         }]);
     }
@@ -136,6 +141,7 @@ fn tonumber(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
         return Err(expected(&arguments, 0, "tonumber", "string"));
     };
 
+    vm.charge_bytes(text.len())?;
     let text = String::from_utf8_lossy(&text);
     let text = text.trim();
 
@@ -589,6 +595,8 @@ fn load(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
         _ => return Err(expected(&arguments, 0, "load", "string")),
     };
 
+    vm.charge(chunk.len().saturating_mul(COMPILE_STEPS_PER_BYTE))?;
+
     let name = match (argument(&arguments, 1)).kind() {
         Kind::Str(name) => String::from_utf8_lossy(&name).into_owned(),
         _ => String::from_utf8_lossy(&chunk).into_owned(),
@@ -645,7 +653,10 @@ fn unpack(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
         return Err(Error::message("too many results to unpack"));
     }
 
-    let mut results = Vec::with_capacity((end - start + 1) as usize);
+    let count = clamped_size(end - start + 1);
+    vm.charge(count)?;
+    vm.reserve(count * size_of::<Value>())?;
+    let mut results = Vec::with_capacity(count);
 
     for index in start..=end {
         results.push(match list.kind() {

@@ -1,5 +1,9 @@
-use astral_lua::host::regex::{compile, expansion, substitute};
+use astral_lua::host::regex::{Compiled, compile, rewritten};
 use std::time::{Duration, Instant};
+
+fn substitute(compiled: &Compiled, text: &str, replacement: &str, expand: bool) -> String {
+    rewritten(compiled, text, replacement, expand).unwrap()
+}
 
 #[test]
 fn patterns_take_javascript_form() {
@@ -29,11 +33,27 @@ fn literal_replacements_keep_dollars() {
 }
 
 #[test]
-fn expansions_brace_every_group() {
+fn every_kind_of_group_is_put_in() {
+    let mail = compile("/(?<name>\\w)@(\\w)/").unwrap();
     assert_eq!(
-        expansion("$1$2a $& $$ $<name> $"),
-        "${1}${2}a ${0} $$ ${name} $$"
+        substitute(&mail, "a@b!", "$1$2a $& $$ $<name> $<none>$9 $", true),
+        "aba a@b $ a  $!"
     );
+}
+
+#[test]
+fn a_result_that_would_be_too_long_is_never_built() {
+    let text = "a".repeat(1 << 20);
+
+    for (pattern, replacement) in [
+        ("/a/g", "b".repeat(1 << 20)),
+        ("/a+/g", "$&".repeat(1 << 19)),
+        ("/a/g", "$&".repeat(1 << 19)),
+    ] {
+        let compiled = compile(pattern).unwrap();
+        let outcome = rewritten(&compiled, &text, &replacement, true);
+        assert_eq!(outcome, Err("regex: result exceeds 4 MiB".to_owned()));
+    }
 }
 
 #[test]

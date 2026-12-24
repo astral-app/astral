@@ -139,17 +139,17 @@ pub fn parse(uri: &[u8]) -> Parts<'_> {
 }
 
 fn encode_argument(lua: &mut Lua) -> Outcome {
-    let encoded = encode(lua.check_bytes(1)?);
+    let encoded = encode(super::paid_bytes(lua, 1, 2)?);
     super::give(lua, &encoded)
 }
 
 fn decode_argument(lua: &mut Lua) -> Outcome {
-    let decoded = decode(lua.check_bytes(1)?);
+    let decoded = decode(super::paid_bytes(lua, 1, 2)?);
     super::give(lua, &decoded)
 }
 
 fn parse_argument(lua: &mut Lua) -> Outcome {
-    let uri = lua.check_bytes(1)?.to_vec();
+    let uri = super::paid_bytes(lua, 1, 1)?.to_vec();
     let parts = parse(&uri);
     lua.create_table(0, 8);
 

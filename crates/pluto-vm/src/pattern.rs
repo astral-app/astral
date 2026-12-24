@@ -1,11 +1,19 @@
+use crate::vm::{Error, Vm};
+
 const MAX_CAPTURES: usize = 32;
 const MAX_DEPTH: usize = 200;
+const CLASS_BYTES_PER_STEP: usize = 16;
 const ESCAPE: u8 = b'%';
 
 #[derive(Clone, Copy)]
 pub enum Capture {
     Span(usize, usize),
     Position(usize),
+}
+
+/// What it takes to try one item of a pattern, which grows with a long list of characters.
+fn item_steps(at: usize, end: usize) -> usize {
+    1 + (end - at) / CLASS_BYTES_PER_STEP
 }
 
 pub struct Matcher<'a> {
@@ -16,6 +24,7 @@ pub struct Matcher<'a> {
     starts: [usize; MAX_CAPTURES],
     lengths: [isize; MAX_CAPTURES],
     first: First,
+    tail: Option<usize>,
 }
 
 /// What the first byte of every match has to be.
@@ -23,7 +32,14 @@ pub struct Matcher<'a> {
 enum First {
     Anything,
     Byte(u8),
-    Item { at: usize, end: usize },
+    Item {
+        at: usize,
+        end: usize,
+    },
+    /// The whole pattern is one repeated item up to the end of the text.
+    Tail {
+        end: usize,
+    },
 }
 
 const UNFINISHED: isize = -1;
@@ -39,12 +55,20 @@ impl<'a> Matcher<'a> {
             starts: [0; MAX_CAPTURES],
             lengths: [0; MAX_CAPTURES],
             first: First::Anything,
+            tail: None,
         };
         matcher.first = matcher.find_first();
         matcher
     }
 
     fn find_first(&self) -> First {
+        if !self.pattern.is_empty()
+            && let Ok(end) = self.class_end(0)
+            && matches!(self.pattern.get(end..), Some(b"+$" | b"*$"))
+        {
+            return First::Tail { end };
+        }
+
         let mut at = 0;
         while self.pattern.get(at) == Some(&b'(') {
             at += 1;
@@ -79,16 +103,64 @@ impl<'a> Matcher<'a> {
     }
 
     /// The next place from `at` on where a match can start. Every place before it fails.
-    pub fn candidate(&self, at: usize) -> Option<usize> {
-        let rest = self.source.get(at..)?;
+    pub fn candidate(&mut self, vm: &mut Vm, at: usize) -> Result<Option<usize>, Error> {
+        let Some(rest) = self.source.get(at..) else {
+            return Ok(None);
+        };
 
         match self.first {
-            First::Anything => Some(at),
-            First::Byte(byte) => memchr::memchr(byte, rest).map(|offset| at + offset),
-            First::Item { at: item, end } => {
-                (at..self.source.len()).find(|place| self.single_match(*place, item, end))
+            First::Anything => Ok(Some(at)),
+            First::Byte(byte) => {
+                let found = memchr::memchr(byte, rest).map(|offset| at + offset);
+                vm.charge_bytes(found.unwrap_or(self.source.len()) - at)?;
+                Ok(found)
+            }
+            First::Item { at: item, end } => self.next_single(vm, at, item, end),
+            First::Tail { end } => {
+                let start = at.max(self.tail_start(vm, 0, end)?);
+                let is_optional = self.pattern[end] == b'*';
+                Ok((is_optional || start < self.source.len()).then_some(start))
             }
         }
+    }
+
+    fn next_single(
+        &self,
+        vm: &mut Vm,
+        from: usize,
+        item: usize,
+        end: usize,
+    ) -> Result<Option<usize>, Error> {
+        let steps = item_steps(item, end);
+
+        for at in from..self.source.len() {
+            vm.charge(steps)?;
+
+            if self.single_match(at, item, end) {
+                return Ok(Some(at));
+            }
+        }
+
+        Ok(None)
+    }
+
+    /// Where the run of one item that reaches the end of the text starts. It is read from the back
+    /// once, so text that ends with something else costs nothing.
+    fn tail_start(&mut self, vm: &mut Vm, pattern_at: usize, end: usize) -> Result<usize, Error> {
+        if let Some(start) = self.tail {
+            return Ok(start);
+        }
+
+        let steps = item_steps(pattern_at, end);
+        let mut start = self.source.len();
+
+        while start > 0 && self.single_match(start - 1, pattern_at, end) {
+            vm.charge(steps)?;
+            start -= 1;
+        }
+
+        self.tail = Some(start);
+        Ok(start)
     }
 
     pub fn reset(&mut self) {
@@ -101,14 +173,14 @@ impl<'a> Matcher<'a> {
         start: usize,
         end: usize,
         whole_if_none: bool,
-    ) -> Result<Vec<Capture>, String> {
+    ) -> Result<Vec<Capture>, Error> {
         if self.level == 0 && whole_if_none {
             return Ok(vec![Capture::Span(start, end)]);
         }
 
         (0..self.level)
             .map(|index| match self.lengths[index] {
-                UNFINISHED => Err("unfinished capture".to_owned()),
+                UNFINISHED => Err(Error::message("unfinished capture")),
                 POSITION => Ok(Capture::Position(self.starts[index] + 1)),
                 length => Ok(Capture::Span(
                     self.starts[index],
@@ -118,13 +190,13 @@ impl<'a> Matcher<'a> {
             .collect()
     }
 
-    fn class_end(&self, mut at: usize) -> Result<usize, String> {
+    fn class_end(&self, mut at: usize) -> Result<usize, Error> {
         let byte = self.pattern[at];
         at += 1;
 
         if byte == ESCAPE {
             if at >= self.pattern.len() {
-                return Err("malformed pattern (ends with '%')".to_owned());
+                return Err(Error::message("malformed pattern (ends with '%')"));
             }
             return Ok(at + 1);
         }
@@ -135,7 +207,7 @@ impl<'a> Matcher<'a> {
             }
             loop {
                 if at >= self.pattern.len() {
-                    return Err("malformed pattern (missing ']')".to_owned());
+                    return Err(Error::message("malformed pattern (missing ']')"));
                 }
                 let current = self.pattern[at];
                 at += 1;
@@ -146,7 +218,7 @@ impl<'a> Matcher<'a> {
                     return Ok(at + 1);
                 }
                 if at >= self.pattern.len() {
-                    return Err("malformed pattern (missing ']')".to_owned());
+                    return Err(Error::message("malformed pattern (missing ']')"));
                 }
             }
         }
@@ -202,15 +274,18 @@ impl<'a> Matcher<'a> {
 
     pub fn do_match(
         &mut self,
+        vm: &mut Vm,
         mut at: usize,
         mut pattern_at: usize,
-    ) -> Result<Option<usize>, String> {
+    ) -> Result<Option<usize>, Error> {
         self.depth += 1;
         if self.depth > MAX_DEPTH {
-            return Err("pattern too complex".to_owned());
+            return Err(Error::message("pattern too complex"));
         }
 
         let result = loop {
+            vm.charge(1)?;
+
             if pattern_at >= self.pattern.len() {
                 break Some(at);
             }
@@ -218,12 +293,12 @@ impl<'a> Matcher<'a> {
             match self.pattern[pattern_at] {
                 b'(' => {
                     break if self.pattern.get(pattern_at + 1) == Some(&b')') {
-                        self.start_capture(at, pattern_at + 2, POSITION)?
+                        self.start_capture(vm, at, pattern_at + 2, POSITION)?
                     } else {
-                        self.start_capture(at, pattern_at + 1, UNFINISHED)?
+                        self.start_capture(vm, at, pattern_at + 1, UNFINISHED)?
                     };
                 }
-                b')' => break self.end_capture(at, pattern_at + 1)?,
+                b')' => break self.end_capture(vm, at, pattern_at + 1)?,
                 b'$' if pattern_at + 1 == self.pattern.len() => {
                     break if at == self.source.len() {
                         Some(at)
@@ -232,7 +307,7 @@ impl<'a> Matcher<'a> {
                     };
                 }
                 ESCAPE if self.pattern.get(pattern_at + 1) == Some(&b'b') => {
-                    match self.balance(at, pattern_at + 2)? {
+                    match self.balance(vm, at, pattern_at + 2)? {
                         Some(next) => {
                             at = next;
                             pattern_at += 4;
@@ -244,7 +319,7 @@ impl<'a> Matcher<'a> {
                 ESCAPE if self.pattern.get(pattern_at + 1) == Some(&b'f') => {
                     pattern_at += 2;
                     if self.pattern.get(pattern_at) != Some(&b'[') {
-                        return Err("missing '[' after '%f' in pattern".to_owned());
+                        return Err(Error::message("missing '[' after '%f' in pattern"));
                     }
                     let end = self.class_end(pattern_at)?;
                     let previous = if at == 0 { 0 } else { self.source[at - 1] };
@@ -263,7 +338,7 @@ impl<'a> Matcher<'a> {
                         .get(pattern_at + 1)
                         .is_some_and(u8::is_ascii_digit) =>
                 {
-                    match self.match_capture(at, self.pattern[pattern_at + 1])? {
+                    match self.match_capture(vm, at, self.pattern[pattern_at + 1])? {
                         Some(next) => {
                             at = next;
                             pattern_at += 2;
@@ -274,10 +349,11 @@ impl<'a> Matcher<'a> {
                 }
                 _ => {
                     let end = self.class_end(pattern_at)?;
+                    vm.charge(item_steps(pattern_at, end))?;
                     let matched = self.single_match(at, pattern_at, end);
                     match self.pattern.get(end) {
                         Some(b'?') => {
-                            if matched && let Some(result) = self.do_match(at + 1, end + 1)? {
+                            if matched && let Some(result) = self.do_match(vm, at + 1, end + 1)? {
                                 break Some(result);
                             }
                             pattern_at = end + 1;
@@ -285,13 +361,13 @@ impl<'a> Matcher<'a> {
                         }
                         Some(b'+') => {
                             break if matched {
-                                self.max_expand(at + 1, pattern_at, end)?
+                                self.max_expand(vm, at + 1, pattern_at, end)?
                             } else {
                                 None
                             };
                         }
-                        Some(b'*') => break self.max_expand(at, pattern_at, end)?,
-                        Some(b'-') => break self.min_expand(at, pattern_at, end)?,
+                        Some(b'*') => break self.max_expand(vm, at, pattern_at, end)?,
+                        Some(b'-') => break self.min_expand(vm, at, pattern_at, end)?,
                         _ => {
                             if !matched {
                                 break None;
@@ -311,17 +387,25 @@ impl<'a> Matcher<'a> {
 
     fn max_expand(
         &mut self,
+        vm: &mut Vm,
         at: usize,
         pattern_at: usize,
         end: usize,
-    ) -> Result<Option<usize>, String> {
+    ) -> Result<Option<usize>, Error> {
+        if self.pattern.get(end + 1..) == Some(b"$") {
+            let reaches_end = at >= self.tail_start(vm, pattern_at, end)?;
+            return Ok(reaches_end.then_some(self.source.len()));
+        }
+
+        let steps = item_steps(pattern_at, end);
         let mut count = 0;
         while self.single_match(at + count, pattern_at, end) {
+            vm.charge(steps)?;
             count += 1;
         }
 
         loop {
-            if let Some(result) = self.do_match(at + count, end + 1)? {
+            if let Some(result) = self.do_match(vm, at + count, end + 1)? {
                 return Ok(Some(result));
             }
             if count == 0 {
@@ -333,12 +417,13 @@ impl<'a> Matcher<'a> {
 
     fn min_expand(
         &mut self,
+        vm: &mut Vm,
         mut at: usize,
         pattern_at: usize,
         end: usize,
-    ) -> Result<Option<usize>, String> {
+    ) -> Result<Option<usize>, Error> {
         loop {
-            if let Some(result) = self.do_match(at, end + 1)? {
+            if let Some(result) = self.do_match(vm, at, end + 1)? {
                 return Ok(Some(result));
             }
             if self.single_match(at, pattern_at, end) {
@@ -351,18 +436,19 @@ impl<'a> Matcher<'a> {
 
     fn start_capture(
         &mut self,
+        vm: &mut Vm,
         at: usize,
         pattern_at: usize,
         kind: isize,
-    ) -> Result<Option<usize>, String> {
+    ) -> Result<Option<usize>, Error> {
         if self.level >= MAX_CAPTURES {
-            return Err("too many captures".to_owned());
+            return Err(Error::message("too many captures"));
         }
 
         self.starts[self.level] = at;
         self.lengths[self.level] = kind;
         self.level += 1;
-        let result = self.do_match(at, pattern_at)?;
+        let result = self.do_match(vm, at, pattern_at)?;
 
         if result.is_none() {
             self.level -= 1;
@@ -371,13 +457,18 @@ impl<'a> Matcher<'a> {
         Ok(result)
     }
 
-    fn end_capture(&mut self, at: usize, pattern_at: usize) -> Result<Option<usize>, String> {
+    fn end_capture(
+        &mut self,
+        vm: &mut Vm,
+        at: usize,
+        pattern_at: usize,
+    ) -> Result<Option<usize>, Error> {
         let open = (0..self.level)
             .rev()
             .find(|index| self.lengths[*index] == UNFINISHED)
-            .ok_or_else(|| "invalid pattern capture".to_owned())?;
+            .ok_or_else(|| Error::message("invalid pattern capture"))?;
         self.lengths[open] = (at - self.starts[open]) as isize;
-        let result = self.do_match(at, pattern_at)?;
+        let result = self.do_match(vm, at, pattern_at)?;
 
         if result.is_none() {
             self.lengths[open] = UNFINISHED;
@@ -386,9 +477,11 @@ impl<'a> Matcher<'a> {
         Ok(result)
     }
 
-    fn balance(&self, at: usize, pattern_at: usize) -> Result<Option<usize>, String> {
+    fn balance(&self, vm: &mut Vm, at: usize, pattern_at: usize) -> Result<Option<usize>, Error> {
         if pattern_at + 1 >= self.pattern.len() {
-            return Err("malformed pattern (missing arguments to '%b')".to_owned());
+            return Err(Error::message(
+                "malformed pattern (missing arguments to '%b')",
+            ));
         }
 
         if self.source.get(at) != Some(&self.pattern[pattern_at]) {
@@ -404,6 +497,7 @@ impl<'a> Matcher<'a> {
             if byte == close {
                 depth -= 1;
                 if depth == 0 {
+                    vm.charge(cursor - at)?;
                     return Ok(Some(cursor + 1));
                 }
             } else if byte == open {
@@ -412,17 +506,22 @@ impl<'a> Matcher<'a> {
             cursor += 1;
         }
 
+        vm.charge(cursor - at)?;
         Ok(None)
     }
 
-    fn match_capture(&self, at: usize, digit: u8) -> Result<Option<usize>, String> {
+    fn match_capture(&self, vm: &mut Vm, at: usize, digit: u8) -> Result<Option<usize>, Error> {
         let index = usize::from(digit.wrapping_sub(b'1'));
 
         if index >= self.level || self.lengths[index] == UNFINISHED {
-            return Err(format!("invalid capture index %{}", digit as char));
+            return Err(Error::message(format!(
+                "invalid capture index %{}",
+                digit as char
+            )));
         }
 
         let length = self.lengths[index].max(0) as usize;
+        vm.charge_bytes(length)?;
         let captured = &self.source[self.starts[index]..self.starts[index] + length];
 
         if self.source.len() - at >= length && &self.source[at..at + length] == captured {

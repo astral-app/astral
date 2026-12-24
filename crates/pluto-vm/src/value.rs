@@ -44,7 +44,7 @@ unsafe impl Linked for Closure {
 
 pub struct Userdata {
     object: Rc<dyn Any>,
-    size: usize,
+    size: Cell<usize>,
     pub meta: RefCell<Option<TableRef>>,
     /// What it was made or changed with, which text read from it carries on.
     pub marks: Cell<Marks>,
@@ -56,12 +56,17 @@ pub(crate) type Graveyard = Rc<RefCell<Vec<Value>>>;
 
 impl Userdata {
     pub fn holding<T: Any>(value: T) -> Userdata {
-        let size = size_of::<T>();
+        Userdata::holding_sized(value, 0)
+    }
+
+    /// Holds a value that keeps `bytes` more somewhere else, which count against the memory limit.
+    pub fn holding_sized<T: Any>(value: T, bytes: usize) -> Userdata {
+        let size = size_of::<T>() + bytes;
         crate::memory::grew(size);
 
         Userdata {
             object: Rc::new(value),
-            size,
+            size: Cell::new(size),
             meta: RefCell::new(None),
             marks: Cell::new(marks::current()),
             graveyard: RefCell::new(None),
@@ -77,7 +82,12 @@ impl Userdata {
     }
 
     pub fn size(&self) -> usize {
-        self.size
+        self.size.get()
+    }
+
+    /// Counts the value again after it grew or shrank.
+    pub fn resize(&self, bytes: usize) {
+        crate::memory::resized(self.size.replace(bytes), bytes);
     }
 
     pub(crate) fn finalize_into(&self, graveyard: Option<Graveyard>) {
@@ -92,7 +102,7 @@ impl Drop for Userdata {
         {
             buried.push(Value::Userdata(Rc::new(Userdata {
                 object: self.object.clone(),
-                size: self.size,
+                size: Cell::new(self.size.get()),
                 meta: RefCell::new(self.meta.get_mut().take()),
                 marks: Cell::new(self.marks.get()),
                 graveyard: RefCell::new(None),
@@ -100,7 +110,7 @@ impl Drop for Userdata {
             return;
         }
 
-        crate::memory::shrank(self.size);
+        crate::memory::shrank(self.size.get());
     }
 }
 

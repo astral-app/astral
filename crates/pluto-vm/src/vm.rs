@@ -678,7 +678,8 @@ pub struct Vm {
     pub(crate) resumers: Vec<Rc<RefCell<Coroutine>>>,
     pub(crate) main: Rc<RefCell<Coroutine>>,
     pub(crate) fuel: i64,
-    unwindable: bool,
+    pub(crate) work: usize,
+    pub(crate) unwindable: bool,
     pausable: bool,
     watched: bool,
     jit_allowed: bool,
@@ -793,6 +794,7 @@ impl Vm {
             resumers: Vec::new(),
             main,
             fuel: i64::MAX,
+            work: 0,
             unwindable: false,
             pausable: false,
             watched: false,
@@ -1347,7 +1349,7 @@ impl Vm {
             return false;
         };
 
-        if self.reserve(length).is_err() {
+        if self.charge_result(length).is_err() {
             return false;
         }
 
@@ -2300,6 +2302,44 @@ impl Vm {
         self.check_memory().and(outcome)
     }
 
+    /// The instructions left before the hook counts again, if there is one that counts.
+    pub(crate) fn left_in_slice(&self) -> Option<i64> {
+        if self.hook.is_none() || self.hook_mask.count == 0 || self.in_hook {
+            return None;
+        }
+
+        Some(if self.counts_only() {
+            self.fuel.max(0)
+        } else {
+            i64::from(self.hook_countdown)
+        })
+    }
+
+    pub(crate) fn spend_in_slice(&mut self, instructions: i64) {
+        if self.counts_only() {
+            self.fuel -= instructions;
+        } else {
+            self.hook_countdown -= instructions as u32;
+        }
+    }
+
+    pub(crate) fn start_slice(&mut self) -> Result<(), Error> {
+        if self.counts_only() {
+            return self.refuel();
+        }
+
+        self.hook_countdown = self.hook_mask.count;
+
+        let Some(hook) = self.hook.clone() else {
+            return Ok(());
+        };
+
+        self.in_hook = true;
+        let outcome = hook(self, HookEvent::Count);
+        self.in_hook = false;
+        outcome
+    }
+
     fn hooked(&self) -> bool {
         self.hook.is_some() && !self.in_hook
     }
@@ -3145,7 +3185,8 @@ impl Vm {
                         let count = arg_b(instruction);
 
                         if let Some(length) = plain_length(&self.stack[ra..ra + count]) {
-                            attempt!(self.reserve(length));
+                            self.sync_pc(pc);
+                            attempt!(self.charge_result(length));
                             let joined = concat_plain(&self.stack[ra..ra + count], length);
                             self.stack[ra].store(joined);
                             continue;

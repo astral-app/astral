@@ -8,6 +8,7 @@ use crate::vm::{Error, Vm};
 type Results = Result<Vec<Value>, Error>;
 
 const VERSION: &str = "Pluto 0.14.1";
+const VALUE_STEPS: usize = 16;
 const DUMP_DEPTH: usize = 180;
 const TOO_DEEP: &str = "C stack overflow";
 
@@ -26,7 +27,7 @@ fn range(vm: &mut Vm, arguments: Vec<Value>) -> Results {
         return Err(bad_argument(2, "range", "step must be positive"));
     }
 
-    let list = vm.new_table();
+    let list = vm.fresh_table(0, 0);
     let mut next = Some(start);
     let mut index = 1;
 
@@ -34,6 +35,7 @@ fn range(vm: &mut Vm, arguments: Vec<Value>) -> Results {
         list.borrow_mut()
             .set(Value::Int(index), Value::Int(value))
             .map_err(Error::message)?;
+        vm.charge(1)?;
         vm.check_memory()?;
         next = value.checked_add(step);
         index += 1;
@@ -54,7 +56,9 @@ fn version_parts(text: &[u8]) -> Vec<i64> {
         .collect()
 }
 
-fn compareversions(_: &mut Vm, arguments: Vec<Value>) -> Results {
+fn compareversions(vm: &mut Vm, arguments: Vec<Value>) -> Results {
+    let texts = arguments.iter().take(2).filter_map(Value::str_bytes);
+    vm.charge(texts.map(<[u8]>::len).sum())?;
     let mut left = version_parts(&check_bytes(&arguments, 0, "compareversions")?);
     let mut right = version_parts(&check_bytes(&arguments, 1, "compareversions")?);
     let length = left.len().max(right.len());
@@ -133,6 +137,10 @@ impl Dump {
     }
 
     fn value(&mut self, vm: &mut Vm, value: &Value, is_key: bool) -> Result<(), Error> {
+        let bytes = value.str_bytes().map_or(0, <[u8]>::len);
+        vm.charge(VALUE_STEPS + self.parents.len() + bytes)?;
+        vm.reserve(self.text.len() + bytes)?;
+
         match value.kind() {
             Kind::Table(table) => return self.table(vm, &table),
             Kind::Int(_) | Kind::Float(_) => self.number(value),
