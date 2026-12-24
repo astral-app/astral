@@ -740,6 +740,8 @@ pub struct Vm {
     pub(crate) intrinsics: Vec<(Value, crate::jit::Intrinsic)>,
     pub(crate) spare: std::mem::MaybeUninit<Value>,
     pub(crate) spare_slot: usize,
+    /// How many of its arguments the running quick function leaves in front of its results.
+    pub(crate) skipped: usize,
     pub(crate) heap: crate::gc::Heap,
     hook: Option<Rc<HookFn>>,
     hook_mask: HookMask,
@@ -870,6 +872,7 @@ impl Vm {
             intrinsics: Vec::new(),
             spare: std::mem::MaybeUninit::uninit(),
             spare_slot: 0,
+            skipped: 0,
             heap: crate::gc::Heap::default(),
             hook: None,
             hook_mask: HookMask::default(),
@@ -1025,6 +1028,18 @@ impl Vm {
 
         let (newindex_name, newindex_hash) = &self.newindex_key;
         meta.lacks_slowly(crate::table::ABSENT_NEWINDEX, newindex_name, *newindex_hash)
+    }
+
+    /// Whether reading and writing a table's own places never calls a metamethod.
+    pub(crate) fn is_plain(&self, table: &Table) -> bool {
+        let (index_name, index_hash) = &self.index_key;
+
+        self.raw_settable(table)
+            && table.meta.as_ref().is_none_or(|meta| {
+                meta.try_borrow().is_ok_and(|meta| {
+                    meta.lacks(crate::table::ABSENT_INDEX, index_name, *index_hash)
+                })
+            })
     }
 
     pub(crate) fn int_index_fast(&self, object: &Value, index: i64) -> Option<Value> {
@@ -1582,8 +1597,10 @@ impl Vm {
             return false;
         }
 
+        let first = base + std::mem::take(&mut self.skipped);
+
         if self
-            .settle_results(base, produced, destination, wanted)
+            .settle_results(first, produced, destination, wanted)
             .is_err()
         {
             return false;

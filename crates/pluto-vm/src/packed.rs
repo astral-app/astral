@@ -90,6 +90,16 @@ impl PackedArray {
         std::mem::replace(&mut self.values[position], value)
     }
 
+    /// Moves the last of the values from `start` up to `end` in front of the others.
+    pub(crate) fn last_to_front(&mut self, start: usize, end: usize) {
+        self.values[start..end].rotate_right(1);
+    }
+
+    /// Moves the first of the values from `start` up to `end` behind the others.
+    pub(crate) fn first_to_back(&mut self, start: usize, end: usize) {
+        self.values[start..end].rotate_left(1);
+    }
+
     #[cold]
     fn grow(&mut self) {
         let before = self.values.capacity();
