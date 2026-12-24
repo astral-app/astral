@@ -755,33 +755,20 @@ local fn sign_in_in_browser(done)
 end
 
 fn sign_in(done)
-	astral.ui.confirm({
-		title = t("AUTHORIZE"),
-		icon = "StarIcon",
-		subtitle = "manti.vendicated.dev",
-		message = t("AUTHORIZE_CONFIRM"),
-		details = {
-			{ icon = "UserIcon", text = t("AUTHORIZE_DETAIL_IDENTITY") },
-			{ icon = "LinkIcon", text = t("AUTHORIZE_DETAIL_APP") },
-			{ icon = "LockIcon", text = t("AUTHORIZE_DETAIL_TOKEN") },
-		},
-		confirm = t("AUTHORIZE_CONFIRM_BUTTON"),
-	}, fn(accepted)
-		if not accepted then
+	astral.discord.request({
+		method = "POST",
+		path = $"/oauth2/authorize?{authorize_url()}",
+		body = { permissions = "0", authorize = true, integration_type = 0 },
+	}, fn(response)
+		if response?.error == "declined" then
 			return
 		end
-		astral.discord.request({
-			method = "POST",
-			path = $"/oauth2/authorize?{authorize_url()}",
-			body = { permissions = "0", authorize = true, integration_type = 0 },
-		}, fn(response)
-			local location = response?.ok and type(response.json) == "table" and response.json.location
-			if type(location) == "string" and location:sub(1, #AUTH_REDIRECT_URI) == AUTH_REDIRECT_URI then
-				finish_sign_in(location, done)
-				return
-			end
-			sign_in_in_browser(done)
-		end)
+		local location = response?.ok and type(response.json) == "table" and response.json.location
+		if type(location) == "string" and location:sub(1, #AUTH_REDIRECT_URI) == AUTH_REDIRECT_URI then
+			finish_sign_in(location, done)
+			return
+		end
+		sign_in_in_browser(done)
 	end)
 end
 
