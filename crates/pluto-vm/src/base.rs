@@ -22,6 +22,7 @@ pub fn expected(arguments: &[Value], index: usize, function: &str, wanted: &str)
         None => "no value",
         Some(value) => value.type_name(),
     };
+
     bad_argument(index, function, &format!("{wanted} expected, got {got}"))
 }
 
@@ -53,6 +54,11 @@ pub fn check_integer(arguments: &[Value], index: usize, function: &str) -> Resul
         },
         _ => Err(expected(arguments, index, function, "number")),
     }
+}
+
+/// A count or position from a program: nothing below zero, and as much as fits above.
+pub(crate) fn clamped_size(value: i64) -> usize {
+    usize::try_from(value.max(0)).unwrap_or(usize::MAX)
 }
 
 pub fn optional_integer(
@@ -93,6 +99,7 @@ fn print(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
         if index > 0 {
             line.push(b'\t');
         }
+
         match vm.tostring(value)?.kind() {
             Kind::Str(text) => line.extend_from_slice(&text),
             other => line.extend_from_slice(display(&other.to_value()).as_bytes()),
@@ -111,6 +118,7 @@ fn tonumber(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
         if arguments.is_empty() {
             return Err(bad_argument(0, "tonumber", "value expected"));
         }
+
         return Ok(vec![match value.kind() {
             Kind::Int(_) | Kind::Float(_) => value.clone(),
             Kind::Str(text) => parse_number(&text).unwrap_or_default(),
@@ -119,6 +127,7 @@ fn tonumber(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     }
 
     let base = check_integer(&arguments, 1, "tonumber")?;
+
     if !(2..=36).contains(&base) {
         return Err(bad_argument(1, "tonumber", "base out of range"));
     }
@@ -126,8 +135,10 @@ fn tonumber(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let Kind::Str(text) = value.kind() else {
         return Err(expected(&arguments, 0, "tonumber", "string"));
     };
+
     let text = String::from_utf8_lossy(&text);
     let text = text.trim();
+
     let (negative, digits) = match text.strip_prefix('-') {
         Some(rest) => (true, rest),
         None => (false, text.strip_prefix('+').unwrap_or(text)),
@@ -138,6 +149,7 @@ fn tonumber(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     }
 
     let mut result: i64 = 0;
+
     for character in digits.chars() {
         let Some(digit) = character
             .to_digit(36)
@@ -145,6 +157,7 @@ fn tonumber(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
         else {
             return Ok(vec![Value::Nil]);
         };
+
         result = result.wrapping_mul(base).wrapping_add(i64::from(digit));
     }
 
@@ -159,6 +172,7 @@ fn tostring(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     if arguments.is_empty() {
         return Err(bad_argument(0, "tostring", "value expected"));
     }
+
     Ok(vec![vm.tostring(&arguments[0])?])
 }
 
@@ -173,6 +187,7 @@ fn tostring_quick(vm: &mut Vm, base: usize, count: usize) -> Result<usize, Error
         }
         _ => return Ok(FALLBACK),
     };
+
     vm.quick_put(base, text)?;
     Ok(1)
 }
@@ -184,13 +199,16 @@ fn next_quick(vm: &mut Vm, base: usize, count: usize) -> Result<usize, Error> {
     else {
         return Ok(FALLBACK);
     };
+
     let key = vm
         .quick_argument(base, count, 1)
         .cloned()
         .unwrap_or_default();
+
     let Ok(entry) = table.borrow().next(&key) else {
         return Ok(FALLBACK);
     };
+
     match entry {
         Some((key, value)) => {
             vm.quick_put(base, key)?;
@@ -215,17 +233,22 @@ fn ipairs_step_quick(vm: &mut Vm, base: usize, count: usize) -> Result<usize, Er
     ) else {
         return Ok(FALLBACK);
     };
+
     let index = index.wrapping_add(1);
     let table = table.borrow();
+
     if table.meta.is_some() {
         return Ok(FALLBACK);
     }
+
     let value = table.get_int(index);
     drop(table);
+
     if value.is_nil() {
         vm.quick_put(base, Value::Nil)?;
         return Ok(1);
     }
+
     vm.quick_put(base, Value::Int(index))?;
     vm.quick_put(base + 1, value)?;
     Ok(2)
@@ -269,6 +292,7 @@ fn tonumber_answer(arguments: &[Value]) -> Option<Value> {
 
 fn rawget_answer(arguments: &[Value]) -> Option<Value> {
     let [table, key] = arguments else { return None };
+
     let Kind::Table(table) = table.kind() else {
         return None;
     };
@@ -311,6 +335,7 @@ fn pairs(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
 
     if let Some(meta) = vm.metatable(&value) {
         let custom = meta.borrow().get_str("__pairs");
+
         if !custom.is_nil() {
             let mut results = vm.call(custom, vec![value])?;
             results.resize(4, Value::Nil);
@@ -330,6 +355,7 @@ fn ipairs_step(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> 
         Kind::Int(index) => index.wrapping_add(1),
         _ => 1,
     };
+
     let value = vm.index(&argument(&arguments, 0), &Value::Int(index))?;
     Ok(if value.is_nil() {
         vec![Value::Nil]
@@ -348,10 +374,12 @@ fn select(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     }
 
     let index = check_integer(&arguments, 0, "select")?;
+
     let start = if index < 0 {
         if -index > count {
             return Err(bad_argument(0, "select", "index out of range"));
         }
+
         count + index + 1
     } else if index == 0 {
         return Err(bad_argument(0, "select", "index out of range"));
@@ -359,10 +387,7 @@ fn select(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
         index
     };
 
-    Ok(arguments
-        .into_iter()
-        .skip(start.min(count + 1) as usize)
-        .collect())
+    Ok(arguments.into_iter().skip(clamped_size(start)).collect())
 }
 
 fn error(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
@@ -371,6 +396,7 @@ fn error(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     if value.is_nil() {
         return Err(Error::Runtime(Value::str("<no error object>")));
     }
+
     let level = match arguments.get(1) {
         None => 1,
         Some(value) if value.is_nil() => 1,
@@ -380,7 +406,7 @@ fn error(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     if let Kind::Str(text) = value.kind()
         && level > 0
         && !(vm.called_from_native && level == 1)
-        && let Some(position) = vm.where_at(level as usize)
+        && let Some(position) = vm.where_at(clamped_size(level))
     {
         let mut located = position.into_bytes();
         located.push(b' ');
@@ -409,6 +435,7 @@ fn pcall(vm: &mut Vm, mut arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     if arguments.is_empty() {
         return Err(bad_argument(0, "pcall", "value expected"));
     }
+
     let function = arguments.remove(0);
     Ok(match vm.call(function, arguments) {
         Ok(mut results) => {
@@ -427,6 +454,7 @@ fn xpcall(vm: &mut Vm, mut arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     if arguments.len() < 2 {
         return Err(bad_argument(1, "xpcall", "value expected"));
     }
+
     let function = arguments.remove(0);
     let handler = arguments.remove(0);
     Ok(match vm.call(function, arguments) {
@@ -446,6 +474,7 @@ fn xpcall(vm: &mut Vm, mut arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
 
 fn setmetatable(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let table = check_table(&arguments, 0, "setmetatable")?;
+
     let meta = match (argument(&arguments, 1)).kind() {
         Kind::Nil => None,
         Kind::Table(meta) => Some((*meta).clone()),
@@ -494,6 +523,7 @@ fn getmetatable(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error>
     let Some(meta) = vm.metatable(&argument(&arguments, 0)) else {
         return Ok(vec![Value::Nil]);
     };
+
     let protected = meta.borrow().get_str("__metatable");
     Ok(vec![if protected.is_nil() {
         Value::Table(meta)
@@ -541,20 +571,24 @@ fn load(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
         Kind::Lua(_) | Kind::Native(_) => {
             let reader = argument(&arguments, 0);
             let mut source = Vec::new();
+
             loop {
                 let piece = match vm.call(reader.clone(), Vec::new()) {
                     Ok(pieces) => first(pieces),
                     Err(error) => return Ok(vec![Value::Nil, error.value()]),
                 };
+
                 match piece.kind() {
                     Kind::Str(text) if !text.is_empty() => source.extend_from_slice(&text),
                     _ => break,
                 }
             }
+
             Str::from(source)
         }
         _ => return Err(expected(&arguments, 0, "load", "string")),
     };
+
     let name = match (argument(&arguments, 1)).kind() {
         Kind::Str(name) => String::from_utf8_lossy(&name).into_owned(),
         _ => String::from_utf8_lossy(&chunk).into_owned(),
@@ -584,6 +618,7 @@ fn load(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
             {
                 *first.borrow_mut() = crate::value::Upvalue::Closed(environment.clone());
             }
+
             Ok(vec![function])
         }
         Err(error) => Ok(vec![Value::Nil, error.value()]),
@@ -593,6 +628,7 @@ fn load(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
 fn unpack(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let list = argument(&arguments, 0);
     let start = optional_integer(&arguments, 1, "unpack", 1)?;
+
     let end = match arguments.get(2) {
         _ if arguments.get(2).is_none_or(Value::is_nil) => match vm.length(&list)?.kind() {
             Kind::Int(length) => length,
@@ -610,6 +646,7 @@ fn unpack(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     }
 
     let mut results = Vec::with_capacity((end - start + 1) as usize);
+
     for index in start..=end {
         results.push(match list.kind() {
             Kind::Table(table) if table.borrow().meta.is_none() => table.borrow().get_int(index),
@@ -665,6 +702,7 @@ fn install_coroutine(vm: &mut Vm) {
             if !vm.is_yieldable() {
                 return Err(Error::message("attempt to yield from outside a coroutine"));
             }
+
             Err(Error::Yield(arguments))
         }),
     ));
@@ -697,6 +735,7 @@ fn install_coroutine(vm: &mut Vm) {
                 Some(Kind::Thread(coroutine)) => coroutine.borrow().id != 0,
                 _ => vm.can_yield(),
             };
+
             Ok(vec![Value::Bool(yieldable)])
         }),
     ));
@@ -717,10 +756,13 @@ fn install_coroutine(vm: &mut Vm) {
                 Some(body @ (Kind::Lua(_) | Kind::Native(_))) => body.to_value(),
                 _ => return Err(expected(&arguments, 0, "wrap", "function")),
             };
+
             let created = vm.create_coroutine(body);
+
             let Kind::Thread(coroutine) = created.kind() else {
                 unreachable!()
             };
+
             let coroutine = (*coroutine).clone();
             Ok(vec![Value::native("wrap", move |vm, arguments| {
                 vm.resume(&coroutine, arguments)
@@ -739,6 +781,7 @@ fn install_coroutine(vm: &mut Vm) {
 
     {
         let mut table = library.borrow_mut();
+
         for (name, value) in entries {
             table.set_str(name, value);
         }
@@ -803,6 +846,7 @@ pub fn install(vm: &mut Vm) {
             if arguments.is_empty() {
                 return Err(bad_argument(0, "ipairs", "table expected, got no value"));
             }
+
             Ok(vec![step.clone(), argument(&arguments, 0), Value::Int(0)])
         }),
     );

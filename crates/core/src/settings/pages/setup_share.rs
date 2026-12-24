@@ -6,11 +6,18 @@ use super::{catalog_package, flag, host_list, plugins, string};
 use crate::support::translations::{tr, tr_with};
 
 pub const LINK_PREFIX: &str = "astral://setup?addons=";
-pub const MAXIMUM_ADDONS: usize = 64;
+pub const COMPACT_PREFIX: &str = "astral://setup?set=";
+pub const PLAIN_ADDONS: usize = 64;
+pub const MAXIMUM_ADDONS: usize = 512;
+const OFFICIAL_PREFIX: &str = "astral.";
+const GROUP_END: char = '~';
 const SHARE_SHEET: u64 = crate::app::star_prompt::SHEET - 3;
+
 #[cfg(feature = "graphics")]
 const QR_MODULE_PIXELS: u32 = 8;
+
 const QR_SIZE: f64 = 240.0;
+
 const KINDS: [&str; 6] = [
     "plugin",
     "theme",
@@ -19,6 +26,16 @@ const KINDS: [&str; 6] = [
     "font-pack",
     "sound-pack",
 ];
+
+const COMPACT_KINDS: [(&str, &str); 6] = [
+    ("p", "plugin"),
+    ("t", "theme"),
+    ("i", "icon-pack"),
+    ("e", "emoji-pack"),
+    ("f", "font-pack"),
+    ("s", "sound-pack"),
+];
+
 const LISTED_KINDS: [(&str, &str); 5] = [
     ("theme", "themes"),
     ("icon-pack", "iconPacks"),
@@ -35,10 +52,75 @@ pub fn valid_identifier(identifier: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_'))
 }
 
+fn shortened(identifier: &str) -> String {
+    match identifier.strip_prefix(OFFICIAL_PREFIX) {
+        Some(rest) => format!(".{rest}"),
+        None => identifier.to_owned(),
+    }
+}
+
+fn lengthened(identifier: &str) -> String {
+    match identifier.strip_prefix('.') {
+        Some(rest) => format!("{OFFICIAL_PREFIX}{rest}"),
+        None => identifier.to_owned(),
+    }
+}
+
+fn compact_link(addons: &[(String, String)]) -> String {
+    let groups: Vec<String> = COMPACT_KINDS
+        .iter()
+        .filter_map(|(letter, kind)| {
+            let listed: Vec<String> = addons
+                .iter()
+                .filter(|(owned, _)| owned == kind)
+                .map(|(_, identifier)| shortened(identifier))
+                .collect();
+
+            (!listed.is_empty()).then(|| format!("{letter}:{}", listed.join(",")))
+        })
+        .collect();
+
+    format!("{COMPACT_PREFIX}{}", groups.join(&GROUP_END.to_string()))
+}
+
+fn compact_entries(listed: &str) -> Option<Vec<(&'static str, String)>> {
+    let mut entries = Vec::new();
+
+    for group in listed.split(GROUP_END).filter(|group| !group.is_empty()) {
+        let (letter, identifiers) = group.split_once(':')?;
+        let (_, kind) = COMPACT_KINDS.iter().find(|(known, _)| *known == letter)?;
+        entries.extend(
+            identifiers
+                .split(',')
+                .filter(|identifier| !identifier.is_empty())
+                .map(|identifier| (*kind, lengthened(identifier))),
+        );
+    }
+
+    Some(entries)
+}
+
+fn plain_entries(listed: &str) -> Option<Vec<(&'static str, String)>> {
+    listed
+        .split(',')
+        .filter(|entry| !entry.is_empty())
+        .map(|entry| {
+            let (kind, identifier) = entry.split_once(':')?;
+            let kind = KINDS.iter().find(|known| **known == kind)?;
+
+            Some((*kind, identifier.to_owned()))
+        })
+        .collect()
+}
+
+/// Links a setup. A long one takes the compact form, since older versions refuse more than 64 addons.
 pub fn link(addons: &[(String, String)]) -> String {
+    if addons.len() > PLAIN_ADDONS {
+        return compact_link(addons);
+    }
+
     let listed: Vec<String> = addons
         .iter()
-        .take(MAXIMUM_ADDONS)
         .map(|(kind, identifier)| format!("{kind}:{identifier}"))
         .collect();
 
@@ -46,17 +128,21 @@ pub fn link(addons: &[(String, String)]) -> String {
 }
 
 pub fn parse(url: &str) -> Option<Vec<(String, String)>> {
-    let listed = url.strip_prefix(LINK_PREFIX)?.split('#').next()?;
+    let url = url.split('#').next()?;
+
+    let entries = match url.strip_prefix(COMPACT_PREFIX) {
+        Some(listed) => compact_entries(listed)?,
+        None => plain_entries(url.strip_prefix(LINK_PREFIX)?)?,
+    };
+
     let mut addons: Vec<(String, String)> = Vec::new();
 
-    for entry in listed.split(',').filter(|entry| !entry.is_empty()) {
-        let (kind, identifier) = entry.split_once(':')?;
-
-        if !KINDS.contains(&kind) || !valid_identifier(identifier) {
+    for (kind, identifier) in entries {
+        if !valid_identifier(&identifier) {
             return None;
         }
 
-        let addon = (kind.to_owned(), identifier.to_owned());
+        let addon = (kind.to_owned(), identifier);
 
         if !addons.contains(&addon) {
             addons.push(addon);
@@ -84,7 +170,6 @@ fn shared_addons() -> Vec<(String, String)> {
     addons.retain(|(kind, identifier)| {
         valid_identifier(identifier) && catalog_package(kind, identifier).is_some()
     });
-    addons.truncate(MAXIMUM_ADDONS);
     addons
 }
 
@@ -125,7 +210,7 @@ fn qr_image(text: &str) -> Option<String> {
     Some(format!("res://{name}"))
 }
 
-fn share_spec(link: &str, count: usize) -> Value {
+fn share_spec(link: &str, count: usize, left_out: usize) -> Value {
     let mut items = Vec::new();
 
     if let Some(image) = qr_image(link) {
@@ -135,6 +220,11 @@ fn share_spec(link: &str, count: usize) -> Value {
     }
 
     items.push(json!({"type": "text", "text": tr_with("ASTRAL_SETUP_SHARE_COUNT", &[("count", count.to_string())])}));
+
+    if left_out > 0 {
+        items.push(json!({"type": "text", "color": "danger", "text": tr_with("ASTRAL_SETUP_SHARE_LEFT_OUT", &[("count", left_out.to_string())])}));
+    }
+
     items.push(json!({"type": "buttons", "buttons": [
         {"label": tr("ASTRAL_SETUP_SHARE_LINK"), "action": "share", "style": "primary"},
     ]}));
@@ -143,15 +233,17 @@ fn share_spec(link: &str, count: usize) -> Value {
 }
 
 pub fn share() {
-    let addons = shared_addons();
+    let mut addons = shared_addons();
 
     if addons.is_empty() {
         crate::app::host::toast(tr("ASTRAL_SETUP_SHARE_EMPTY"), "");
         return;
     }
 
+    let left_out = addons.len().saturating_sub(MAXIMUM_ADDONS);
+    addons.truncate(MAXIMUM_ADDONS);
     let link = link(&addons);
-    let spec = share_spec(&link, addons.len());
+    let spec = share_spec(&link, addons.len(), left_out);
     let events: crate::app::phoenix_sheets::EventHandler =
         Arc::new(move |action: &str, _: &str, ended: bool| {
             if !ended && action == "share" {
@@ -165,7 +257,9 @@ pub fn share() {
 
 #[cfg(test)]
 mod tests {
-    use super::{LINK_PREFIX, MAXIMUM_ADDONS, link, parse};
+    use super::{
+        COMPACT_PREFIX, LINK_PREFIX, MAXIMUM_ADDONS, PLAIN_ADDONS, link, parse, share_spec,
+    };
 
     fn addon(kind: &str, identifier: &str) -> (String, String) {
         (kind.to_owned(), identifier.to_owned())
@@ -201,6 +295,37 @@ mod tests {
             .map(|index| format!("plugin:p{index}"))
             .collect();
         assert_eq!(parse(&format!("{LINK_PREFIX}{}", many.join(","))), None);
+    }
+
+    #[test]
+    fn a_long_setup_keeps_every_addon_in_a_shorter_link() {
+        let mut addons: Vec<_> = (0..=PLAIN_ADDONS)
+            .map(|index| addon("plugin", &format!("astral.plugin-{index}")))
+            .collect();
+        addons.push(addon("theme", "midnight"));
+        addons.push(addon("sound-pack", "example.sounds"));
+        let shared = link(&addons);
+
+        assert!(shared.starts_with(&format!("{COMPACT_PREFIX}p:.plugin-0,.plugin-1,")));
+        assert!(shared.ends_with("~t:midnight~s:example.sounds"));
+        assert_eq!(parse(&shared), Some(addons));
+        assert_eq!(parse(&format!("{COMPACT_PREFIX}x:one")), None);
+        assert_eq!(parse(&format!("{COMPACT_PREFIX}p:../x")), None);
+        assert!(link(&[addon("theme", "midnight")]).starts_with(LINK_PREFIX));
+    }
+
+    #[test]
+    fn the_share_sheet_says_how_many_addons_were_left_out() {
+        let texts = |left_out| {
+            share_spec("astral://setup", 1, left_out)["items"]
+                .as_array()
+                .expect("items")
+                .iter()
+                .filter(|item| item["type"] == "text")
+                .count()
+        };
+
+        assert_eq!(texts(3), texts(0) + 1);
     }
 
     #[cfg(feature = "graphics")]

@@ -129,6 +129,10 @@ pub fn settle(root: &Path) {
     store::sweep(&store::root_beside(root));
 }
 
+pub fn settle_one(root: &Path, identifier: &str) {
+    let _ = std::fs::remove_file(previous_path(root, identifier));
+}
+
 pub fn forget(root: &Path, identifier: &str) {
     let store = store::root_beside(root);
     let _ = std::fs::remove_file(previous_path(root, identifier));

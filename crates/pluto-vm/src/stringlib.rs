@@ -2,15 +2,19 @@ use crate::marks;
 use crate::text::Str;
 use crate::value::Kind;
 
-use crate::base::{argument, bad_argument, check_bytes, check_integer, expected, optional_integer};
+use crate::base::{
+    argument, bad_argument, check_bytes, check_integer, clamped_size, expected, optional_integer,
+};
+
 use crate::pattern::{Capture, Matcher, has_specials};
 use crate::value::{FALLBACK, Value, format_float, format_g, number_text, quote};
 use crate::vm::{Error, Vm};
 
 pub(crate) fn start_index(position: i64, length: usize) -> usize {
     let length = length as i64;
+
     if position > 0 {
-        position as usize
+        clamped_size(position)
     } else if position == 0 || position < -length {
         1
     } else {
@@ -20,6 +24,7 @@ pub(crate) fn start_index(position: i64, length: usize) -> usize {
 
 fn end_index(position: i64, length: usize) -> usize {
     let length_signed = length as i64;
+
     if position > length_signed {
         length
     } else if position >= 0 {
@@ -71,8 +76,10 @@ fn sub_quick(vm: &mut Vm, base: usize, count: usize) -> Result<usize, Error> {
     ) else {
         return Ok(FALLBACK);
     };
+
     let start = start_index(first, text.len());
     let end = end_index(last, text.len());
+
     let piece = if start > end {
         Value::str("")
     } else if start == 1 && end == text.len() {
@@ -80,6 +87,7 @@ fn sub_quick(vm: &mut Vm, base: usize, count: usize) -> Result<usize, Error> {
     } else {
         Value::bytes(&text[start - 1..end])
     };
+
     vm.quick_put(base, piece)?;
     Ok(1)
 }
@@ -91,6 +99,7 @@ fn len_quick(vm: &mut Vm, base: usize, count: usize) -> Result<usize, Error> {
     else {
         return Ok(FALLBACK);
     };
+
     let length = text.len() as i64;
     vm.quick_put(base, Value::Int(length))?;
     Ok(1)
@@ -107,13 +116,17 @@ fn rep_quick(vm: &mut Vm, base: usize, count: usize) -> Result<usize, Error> {
     ) else {
         return Ok(FALLBACK);
     };
+
     if count > 2 || times < 0 || text.len() as u128 * times as u128 > 1 << 20 {
         return Ok(FALLBACK);
     }
+
     let piece = text.len();
+
     if vm.reserve(piece * times as usize).is_err() {
         return Ok(FALLBACK);
     }
+
     let joined = Str::filled_with(piece * times as usize, |buffer| {
         for (slot, byte) in buffer.iter_mut().zip(text.iter().cycle()) {
             slot.write(*byte);
@@ -128,9 +141,11 @@ fn byte(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let first = optional_integer(&arguments, 1, "byte", 1)?;
     let start = start_index(first, text.len());
     let end = end_index(optional_integer(&arguments, 2, "byte", first)?, text.len());
+
     if start > end {
         return Ok(Vec::new());
     }
+
     Ok(text[start - 1..end]
         .iter()
         .map(|byte| Value::Int(i64::from(*byte)))
@@ -139,23 +154,29 @@ fn byte(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
 
 fn char(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let mut bytes = Vec::with_capacity(arguments.len());
+
     for index in 0..arguments.len() {
         let code = check_integer(&arguments, index, "char")?;
+
         if !(0..=255).contains(&code) {
             return Err(bad_argument(index, "char", "value out of range"));
         }
+
         bytes.push(code as u8);
     }
+
     Ok(vec![Value::bytes(&bytes)])
 }
 
 fn rep(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let text = check_bytes(&arguments, 0, "rep")?;
     let count = check_integer(&arguments, 1, "rep")?;
+
     let separator = match arguments.get(2).filter(|value| !value.is_nil()) {
         None => None,
         _ => Some(check_bytes(&arguments, 2, "rep")?),
     };
+
     let separator = separator.as_deref().unwrap_or_default();
 
     if count <= 0 {
@@ -163,18 +184,22 @@ fn rep(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     }
 
     let total = (text.len() + separator.len()) as u128 * count as u128;
-    if total > 1 << 31 {
+
+    if total >= 1 << 31 {
         return Err(Error::message("resulting string too large"));
     }
 
     vm.reserve(total as usize)?;
     let mut out = Vec::with_capacity(total as usize);
+
     for index in 0..count {
         if index > 0 {
             out.extend_from_slice(separator);
         }
+
         out.extend_from_slice(&text);
     }
+
     Ok(vec![Value::bytes(&out)])
 }
 
@@ -189,6 +214,7 @@ pub(crate) fn find_plain(haystack: &[u8], needle: &[u8], from: usize) -> Option<
     if needle.is_empty() {
         return Some(from);
     }
+
     memchr::memmem::find(haystack.get(from..)?, needle).map(|at| at + from)
 }
 
@@ -222,11 +248,13 @@ pub(crate) fn find_or_match(arguments: &[Value], find: bool) -> Result<Vec<Value
     }
 
     let anchored = pattern.first() == Some(&b'^');
+
     let body = if anchored {
         &pattern[1..]
     } else {
         &pattern[..]
     };
+
     let mut matcher = Matcher::new(&source, body);
     let mut at = init - 1;
 
@@ -235,16 +263,21 @@ pub(crate) fn find_or_match(arguments: &[Value], find: bool) -> Result<Vec<Value
             let Some(next) = matcher.candidate(at) else {
                 return Ok(vec![Value::Nil]);
             };
+
             at = next;
         }
+
         matcher.reset();
+
         if let Some(end) = matcher.do_match(at, 0).map_err(Error::message)? {
             let captures = matcher.captures(at, end, !find).map_err(Error::message)?;
             let mut results = Vec::new();
+
             if find {
                 results.push(Value::Int(at as i64 + 1));
                 results.push(Value::Int(end as i64));
             }
+
             results.extend(
                 captures
                     .into_iter()
@@ -254,6 +287,7 @@ pub(crate) fn find_or_match(arguments: &[Value], find: bool) -> Result<Vec<Value
         }
 
         at += 1;
+
         if anchored || at > source.len() {
             return Ok(vec![Value::Nil]);
         }
@@ -308,11 +342,13 @@ struct GmatchState {
 impl GmatchState {
     fn step(&self, mut emit: impl FnMut(Value)) -> Result<(), Error> {
         let anchored = self.pattern.first() == Some(&b'^');
+
         let body = if anchored {
             &self.pattern[1..]
         } else {
             &self.pattern[..]
         };
+
         let source = &self.source[..];
         let mut matcher = Matcher::new(source, body);
         let mut at = self.position.get();
@@ -322,23 +358,30 @@ impl GmatchState {
                 let Some(next) = matcher.candidate(at) else {
                     break;
                 };
+
                 at = next;
             }
+
             matcher.reset();
+
             if let Some(end) = matcher.do_match(at, 0).map_err(Error::message)?
                 && end != self.last_end.get()
             {
                 self.position.set(end);
                 self.last_end.set(end);
                 let captures = matcher.captures(at, end, true).map_err(Error::message)?;
+
                 for capture in captures {
                     emit(capture_value(source, capture));
                 }
+
                 return Ok(());
             }
+
             if anchored {
                 break;
             }
+
             at += 1;
         }
 
@@ -365,14 +408,18 @@ fn add_replacement(
     let value = match replacement.kind() {
         Kind::Str(template) => {
             let mut index = 0;
+
             while index < template.len() {
                 let byte = template[index];
+
                 if byte == b'%' {
                     index += 1;
+
                     match template.get(index) {
                         Some(b'0') => out.extend_from_slice(whole),
                         Some(digit @ b'1'..=b'9') => {
                             let capture = usize::from(digit - b'1');
+
                             if capture == 0 && captures.is_empty() {
                                 out.extend_from_slice(whole);
                             } else {
@@ -382,6 +429,7 @@ fn add_replacement(
                                         capture + 1
                                     )));
                                 };
+
                                 if let Some(bytes) = capture_value(source, *capture).as_bytes() {
                                     out.extend_from_slice(&bytes);
                                 }
@@ -395,8 +443,10 @@ fn add_replacement(
                 } else {
                     out.push(byte);
                 }
+
                 index += 1;
             }
+
             return Ok(());
         }
         Kind::Int(_) | Kind::Float(_) => {
@@ -413,6 +463,7 @@ fn add_replacement(
                     .map(|capture| capture_value(source, *capture))
                     .collect()
             };
+
             vm.call(replacement.clone(), arguments)?
                 .into_iter()
                 .next()
@@ -460,11 +511,13 @@ fn gsub(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
 
     let limit = optional_integer(&arguments, 3, "gsub", i64::MAX)?;
     let anchored = pattern.first() == Some(&b'^');
+
     let body: &[u8] = if anchored {
         &pattern[1..]
     } else {
         &pattern[..]
     };
+
     let mut matcher = Matcher::new(&source, body);
     let mut out = Vec::new();
     let mut at = 0;
@@ -477,16 +530,20 @@ fn gsub(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
             let Some(next) = matcher.candidate(at) else {
                 break;
             };
+
             at = next;
         }
+
         matcher.reset();
         let result = matcher.do_match(at, 0).map_err(Error::message)?;
 
         if let Some(end) = result.filter(|end| last_end != Some(*end)) {
             count += 1;
+
             if count == 1 {
                 out.reserve(source.len());
             }
+
             out.extend_from_slice(&source[copied..at]);
             let captures = matcher.captures(at, end, false).map_err(Error::message)?;
             add_replacement(vm, &mut out, &source, at, end, &captures, &replacement)?;
@@ -526,11 +583,13 @@ fn pad(text: String, spec: &Spec, numeric: bool) -> String {
     };
 
     let length = text.chars().count();
+
     if length >= width {
         return text;
     }
 
     let fill = width - length;
+
     if spec.flags.contains('-') {
         format!("{text}{}", " ".repeat(fill))
     } else if spec.flags.contains('0') && numeric {
@@ -538,6 +597,7 @@ fn pad(text: String, spec: &Spec, numeric: bool) -> String {
             Some(rest) => (&text[..1], rest),
             None => ("", text.as_str()),
         };
+
         let (prefix, digits) = match digits
             .strip_prefix("0x")
             .or_else(|| digits.strip_prefix("0X"))
@@ -545,6 +605,7 @@ fn pad(text: String, spec: &Spec, numeric: bool) -> String {
             Some(rest) => (&digits[..2], rest),
             None => ("", digits),
         };
+
         format!("{sign}{prefix}{}{digits}", "0".repeat(fill))
     } else {
         format!("{}{text}", " ".repeat(fill))
@@ -576,18 +637,23 @@ fn format_hex_float(value: f64) -> String {
     if value == 0.0 {
         return "0x0p+0".to_owned();
     }
+
     let bits = value.to_bits();
     let exponent = ((bits >> 52) & 0x7ff) as i64;
     let mantissa = bits & ((1 << 52) - 1);
+
     let (lead, exponent) = if exponent == 0 {
         (0, -1022)
     } else {
         (1, exponent - 1023)
     };
+
     let mut digits = format!("{mantissa:013x}");
+
     while digits.ends_with('0') {
         digits.pop();
     }
+
     if digits.is_empty() {
         format!("0x{lead}p{exponent:+}")
     } else {
@@ -602,11 +668,13 @@ fn format_float_spec(value: f64, conversion: u8, spec: &Spec) -> String {
         } else {
             "inf".to_owned()
         };
+
         let text = if conversion.is_ascii_uppercase() {
             text.to_uppercase()
         } else {
             text
         };
+
         return signed(
             text,
             value.is_sign_negative() && !value.is_nan(),
@@ -617,6 +685,7 @@ fn format_float_spec(value: f64, conversion: u8, spec: &Spec) -> String {
     let precision = spec.precision.unwrap_or(6);
     let magnitude = value.abs();
     let alternate = spec.flags.contains('#');
+
     let body = match conversion {
         b'f' | b'F' => {
             let point = if alternate && precision == 0 { "." } else { "" };
@@ -625,6 +694,7 @@ fn format_float_spec(value: f64, conversion: u8, spec: &Spec) -> String {
         b'e' | b'E' => format_exponent(magnitude, precision, conversion == b'E'),
         b'a' | b'A' => {
             let text = format_hex_float(magnitude);
+
             if conversion == b'A' {
                 text.to_uppercase()
             } else {
@@ -637,6 +707,7 @@ fn format_float_spec(value: f64, conversion: u8, spec: &Spec) -> String {
                 if precision == 0 { 1 } else { precision },
                 alternate,
             );
+
             if conversion == b'G' {
                 text.to_uppercase()
             } else {
@@ -674,21 +745,25 @@ fn format(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
         }
 
         let mut flags = String::new();
+
         while let Some(&flag) = template.get(index).filter(|flag| b"-+ #0".contains(flag)) {
             flags.push(flag as char);
             index += 1;
         }
 
         let mut width = None;
+
         while let Some(&digit) = template.get(index).filter(|digit| digit.is_ascii_digit()) {
             width = Some(width.unwrap_or(0) * 10 + usize::from(digit - b'0'));
             index += 1;
         }
 
         let mut precision = None;
+
         if template.get(index) == Some(&b'.') {
             index += 1;
             precision = Some(0);
+
             while let Some(&digit) = template.get(index).filter(|digit| digit.is_ascii_digit()) {
                 precision = Some(precision.unwrap_or(0) * 10 + usize::from(digit - b'0'));
                 index += 1;
@@ -706,7 +781,9 @@ fn format(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
         let Some(&conversion) = template.get(index) else {
             return Err(Error::message("invalid conversion '%' to 'format'"));
         };
+
         index += 1;
+
         let spec = Spec {
             flags,
             width,
@@ -721,11 +798,13 @@ fn format(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
             b'd' | b'i' => {
                 let value = check_integer(&arguments, next, "format")?;
                 let mut digits = value.unsigned_abs().to_string();
+
                 if let Some(precision) = spec.precision {
                     while digits.len() < precision {
                         digits.insert(0, '0');
                     }
                 }
+
                 pad(
                     signed(digits, value < 0, &spec.flags),
                     &spec,
@@ -749,16 +828,19 @@ fn format(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
             }
             b'x' | b'X' | b'o' => {
                 let value = check_integer(&arguments, next, "format")? as u64;
+
                 let mut digits = match conversion {
                     b'x' => format!("{value:x}"),
                     b'X' => format!("{value:X}"),
                     _ => format!("{value:o}"),
                 };
+
                 if let Some(precision) = spec.precision {
                     while digits.len() < precision {
                         digits.insert(0, '0');
                     }
                 }
+
                 if spec.flags.contains('#') && value != 0 {
                     digits = match conversion {
                         b'x' => format!("0x{digits}"),
@@ -766,6 +848,7 @@ fn format(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
                         _ => format!("0{digits}"),
                     };
                 }
+
                 pad(digits, &spec, spec.precision.is_none())
             }
             b'a' | b'A' | b'e' | b'E' | b'f' | b'F' | b'g' | b'G' => {
@@ -773,10 +856,12 @@ fn format(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
                     Some(value) => value,
                     None => return Err(expected(&arguments, next, "format", "number")),
                 };
+
                 pad(format_float_spec(value, conversion, &spec), &spec, true)
             }
             b'q' => {
                 let value = &arguments[next];
+
                 match value.kind() {
                     Kind::Str(text) => {
                         out.extend(quote(&text));
@@ -816,12 +901,14 @@ fn format(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
             }
             b'p' => {
                 let value = &arguments[next];
+
                 let address = match value.kind() {
                     Kind::Nil | Kind::Bool(_) | Kind::Int(_) | Kind::Float(_) => {
                         "(null)".to_owned()
                     }
                     _ => format!("0x{:x}", value.identity()),
                 };
+
                 pad(address, &spec, false)
             }
             other => {
@@ -908,6 +995,7 @@ pub fn install(vm: &mut Vm) {
 
     {
         let mut table = library.borrow_mut();
+
         for (name, value) in entries
             .into_iter()
             .chain(crate::packlib::entries())

@@ -3,6 +3,8 @@ use std::sync::Mutex;
 use serde_json::json;
 
 use super::host;
+use crate::plugins::repositories::key_label;
+use crate::plugins::signers::takeover_warning;
 use crate::settings::pages::{install_linked, link_package, linked_installed, parse_setup};
 pub use crate::support::bytes::percent_decoded;
 use crate::support::translations::{tr, tr_with};
@@ -24,6 +26,7 @@ const URL_ROUTE: &str = "install/url";
 const DEV_PAIR_ROUTE: &str = "dev/pair";
 const SETUP_ROUTE: &str = "setup";
 const SETUP_LISTED: usize = 6;
+
 const KINDS: [&str; 6] = [
     "plugin",
     "theme",
@@ -382,7 +385,7 @@ fn prompt_url(url: &str) {
 
     crate::support::executor::spawn(move || {
         match crate::plugins::marketplace::probe_url_package(&base) {
-            Ok(found) => {
+            Ok(mut found) => {
                 let name = found
                     .package
                     .get("name")
@@ -395,10 +398,17 @@ fn prompt_url(url: &str) {
                     .and_then(serde_json::Value::as_str)
                     .unwrap_or_default()
                     .to_owned();
-                let details = [
+                let mut details = vec![
                     json!({"icon": "res://ic_mana_shield", "text": tr_with("ASTRAL_LINK_SIGNED_BY", &[("name", found.signer.clone())])}),
-                    json!({"icon": "res://ic_mana_key", "text": found.key_label.clone()}),
+                    json!({"icon": "res://ic_mana_key", "text": key_label(&found.key)}),
                 ];
+                let identifier = found.package["id"].as_str().unwrap_or_default();
+
+                if let Some(warning) = takeover_warning(&name, identifier, &found.key) {
+                    details.push(json!({"icon": "res://ic_mana_warning", "text": warning}));
+                    found.package["takes_over"] = json!(true);
+                }
+
                 set_pending(Pending::Url(found.package));
                 confirm(
                     &tr_with("ASTRAL_LINK_INSTALL_TITLE", &[("name", name)]),
@@ -504,7 +514,7 @@ fn prompt(url: &str) {
     set_pending(Pending::Package(kind, identifier));
     let details = [
         json!({"icon": "res://ic_mana_shop", "text": tr("ASTRAL_LINK_FROM_MARKETPLACE")}),
-        json!({"icon": "res://ic_mana_shield", "text": tr("ASTRAL_LINK_SIGNED")}),
+        json!({"icon": "res://ic_mana_shield", "text": tr_with("ASTRAL_LINK_SIGNED_BY", &[("name", package.signer)])}),
     ];
     let spec = json!({
         "title": tr_with("ASTRAL_LINK_INSTALL_TITLE", &[("name", package.name)]),

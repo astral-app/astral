@@ -27,6 +27,12 @@ on:
         value: ${{ jobs.pick.outputs.runner }}
       large:
         value: ${{ jobs.pick.outputs.runner }}
+      image-base:
+        value: ${{ jobs.pick.outputs.image-base }}
+      image-ios:
+        value: ${{ jobs.pick.outputs.image-ios }}
+      image-android:
+        value: ${{ jobs.pick.outputs.image-android }}
 
 permissions:
   actions: read
@@ -38,7 +44,19 @@ jobs:
     timeout-minutes: 15
     outputs:
       runner: ${{ steps.select.outputs.runner }}
+      image-base: ${{ steps.images.outputs.base }}
+      image-ios: ${{ steps.images.outputs.ios }}
+      image-android: ${{ steps.images.outputs.android }}
     steps:
+      - name: Read the pinned CI images
+        id: images
+        env:
+          PINS: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/.github/ci-image/images.toml
+        run: |
+          set -euo pipefail
+          pins=$(curl --fail --silent --show-error --retry 5 --retry-all-errors "$PINS")
+          sed -nE 's/^(base|ios|android) = "(.*)"$/\1=\2/p' <<< "$pins" >> "$GITHUB_OUTPUT"
+
       - name: Prefer an idle homelab runner
         id: select
         env:

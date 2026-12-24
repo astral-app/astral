@@ -30,13 +30,16 @@ fn insert(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
         2 => set(vm, &list, end, argument(&arguments, 1))?,
         3 => {
             let position = check_integer(&arguments, 1, "insert")?;
+
             if (position as u64).wrapping_sub(1) >= end as u64 {
                 return Err(bad_argument(1, "insert", "position out of bounds"));
             }
+
             for index in (position + 1..=end).rev() {
                 let moved = get(vm, &list, index - 1)?;
                 set(vm, &list, index, moved)?;
             }
+
             set(vm, &list, position, argument(&arguments, 2))?;
         }
         _ => return Err(Error::message("wrong number of arguments to 'insert'")),
@@ -71,6 +74,7 @@ fn remove(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
 
 fn concat(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let list = Value::Table(check_table(&arguments, 0, "concat")?);
+
     let separator = match arguments.get(1).filter(|value| !value.is_nil()) {
         None => Vec::new(),
         Some(value) => match value.as_bytes() {
@@ -78,16 +82,20 @@ fn concat(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
             None => return Err(expected(&arguments, 1, "concat", "string")),
         },
     };
+
     let start = optional_integer(&arguments, 2, "concat", 1)?;
+
     let end = match arguments.get(3).filter(|value| !value.is_nil()) {
         None => length_of(vm, &list)?,
         _ => check_integer(&arguments, 3, "concat")?,
     };
+
     let mut joined = Vec::new();
     let mut index = start;
 
     while index <= end {
         let value = get(vm, &list, index)?;
+
         match value.as_bytes() {
             Some(bytes) => {
                 crate::marks::add(Str::marks(&bytes));
@@ -100,13 +108,17 @@ fn concat(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
                 )));
             }
         }
+
         if index < end {
             joined.extend_from_slice(&separator);
         }
+
         vm.reserve(joined.len())?;
+
         if index == i64::MAX {
             break;
         }
+
         index += 1;
     }
 
@@ -114,15 +126,15 @@ fn concat(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
 }
 
 fn pack(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
-    let table = vm.new_table();
+    let count = arguments.len();
+    let table = vm.fresh_table(count, 1);
+
     {
         let mut table = table.borrow_mut();
-        let count = arguments.len();
-        for (index, value) in arguments.into_iter().enumerate() {
-            let _ = table.set(Value::Int(index as i64 + 1), value);
-        }
+        table.set_list(0, arguments.into_iter());
         table.set_str("n", Value::Int(count as i64));
     }
+
     Ok(vec![Value::Table(table)])
 }
 
@@ -130,6 +142,7 @@ fn sort_less(vm: &mut Vm, comparator: &Value, left: &Value, right: &Value) -> Re
     if comparator.is_nil() {
         return vm.less_than(left, right);
     }
+
     let results = vm.call(comparator.clone(), vec![left.clone(), right.clone()])?;
     Ok(results.first().is_some_and(Value::truthy))
 }
@@ -202,6 +215,7 @@ fn move_elements(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error
     let from = check_integer(&arguments, 1, "move")?;
     let end = check_integer(&arguments, 2, "move")?;
     let target_start = check_integer(&arguments, 3, "move")?;
+
     let destination = match arguments.get(4).map(Value::kind) {
         None | Some(Kind::Nil) => source.clone(),
         Some(Kind::Table(table)) => Value::Table(table.clone()),
@@ -221,6 +235,7 @@ fn move_elements(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error
 
         let overlapping =
             target_start > from && target_start <= end && source.raw_equals(&destination);
+
         if overlapping {
             for offset in (0..=count).rev() {
                 let value = get(vm, &source, from + offset)?;
@@ -240,14 +255,17 @@ fn move_elements(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error
 fn contains(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let table = check_table(&arguments, 0, "contains")?;
     let needle = argument(&arguments, 1);
+
     let entries: Vec<(Value, Value)> = {
         let table = table.borrow();
         let mut entries = Vec::new();
         let mut key = Value::Nil;
+
         while let Ok(Some((next_key, value))) = table.next(&key) {
             entries.push((next_key.clone(), value));
             key = next_key;
         }
+
         entries
     };
 
@@ -262,6 +280,7 @@ fn contains(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
 
 pub fn install(vm: &mut Vm) {
     let library = vm.new_table();
+
     {
         let mut table = library.borrow_mut();
         table.set_str("insert", Value::native("insert", insert));
@@ -277,5 +296,6 @@ pub fn install(vm: &mut Vm) {
             table.set_str(name, function);
         }
     }
+
     vm.set_global("table", Value::Table(library));
 }

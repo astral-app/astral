@@ -25,9 +25,13 @@ libc = "0.2"
 [dev-dependencies]
 toml = "1.2"
 
-[dev-dependencies.mimalloc]
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies.mimalloc]
 version = "0.1"
 default-features = false
+
+[lints.rust.unexpected_cfgs]
+level = "warn"
+check-cfg = ["cfg(astral_hwasan)"]
 
 [lints.clippy]
 float_cmp = "allow"

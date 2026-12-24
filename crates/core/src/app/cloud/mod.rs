@@ -140,6 +140,16 @@ pub fn storage_skipped() -> Vec<String> {
     listed(STORAGE_SKIPPED)
 }
 
+/// Stops one plugin from syncing what it saves until the user turns it back on.
+pub fn keep_storage_here(plugin: &str) {
+    let mut off = storage_turned_off();
+
+    if !off.iter().any(|entry| entry == plugin) {
+        off.push(plugin.to_owned());
+        put_list(STORAGE_OFF, &off);
+    }
+}
+
 pub fn toggle_storage(plugin: &str) {
     let mut off = storage_turned_off();
 
