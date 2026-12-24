@@ -59,6 +59,8 @@ fn run_plugin_folder(
             )
             .map_err(|error| format!("{}: {error}", signing::name_of(folder)))?;
         }
+
+        crate::phone_bench::run_folder(folder, platform)?;
     }
 
     crate::ui_snapshots::check(folder, &snapshots)

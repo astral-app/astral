@@ -33,6 +33,9 @@ features = ["sha1"]
 version = "0.4"
 default-features = false
 
+[dependencies.astral-phone]
+path = "../phone"
+
 [dependencies.astral-pluto]
 path = "../pluto"
 

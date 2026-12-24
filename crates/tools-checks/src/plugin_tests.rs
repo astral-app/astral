@@ -360,6 +360,7 @@ pub fn run_folder(folder: &Path) -> Result<usize, String> {
     let manifest = signing::read_manifest(folder)?;
     let main = folder.join(&manifest.main);
     let tests = tests_of(folder);
+    let mut phone_tests = 0;
 
     for platform in test_platforms(&main) {
         for test in &tests {
@@ -370,6 +371,8 @@ pub fn run_folder(folder: &Path) -> Result<usize, String> {
             run_test(folder, test, &main, platform)
                 .map_err(|error| format!("{}/{name} ({platform}): {error}", manifest.id))?;
         }
+
+        phone_tests = crate::phone_bench::run_folder(folder, platform)?;
     }
 
     let cases = replay_cases(folder);
@@ -384,5 +387,5 @@ pub fn run_folder(folder: &Path) -> Result<usize, String> {
         .map_err(|error| format!("{}: {error}", manifest.id))?;
     }
 
-    Ok(tests.len() + cases.len())
+    Ok(tests.len() + phone_tests + cases.len())
 }

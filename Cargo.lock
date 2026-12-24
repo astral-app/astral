@@ -758,6 +758,7 @@ dependencies = [
  "astral-devices",
  "astral-lint",
  "astral-lsp",
+ "astral-phone",
  "astral-pluto",
  "astral-pluto-vm",
  "astral-tools-build",
