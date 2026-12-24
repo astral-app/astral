@@ -108,7 +108,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
-      actions: read
+      actions: write
     steps:
       - name: Publish only what CI passed
         env:
@@ -137,6 +137,12 @@ jobs:
             fi
             sleep 20
           done
+
+      - name: Stop the builds of a dropped beta
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
 
   build:
     needs: label
