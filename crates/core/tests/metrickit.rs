@@ -74,18 +74,18 @@ fn launch(slide: u64, system: &str, offset: u64) -> serde_json::Value {
 
 #[test]
 fn one_crash_keeps_its_signature_across_launches_devices_and_systems() {
-    let first = signature(&launch(0x1_0000_0000, "iPhone OS 27.0", 0xf5708c));
+    let first = signature(&launch(0x1_0000_0000, "iPhone OS 27.0", 0x00f5_708c));
     assert_eq!(
         first.as_deref(),
         Some("Signal 6\nastral.dylib + 0xf5708c UUID 4C4C4405")
     );
     assert_eq!(
         first,
-        signature(&launch(0x2_0000_0000, "iPhone OS 27.1", 0xf5708c))
+        signature(&launch(0x2_0000_0000, "iPhone OS 27.1", 0x00f5_708c))
     );
     assert_ne!(
         first,
-        signature(&launch(0x1_0000_0000, "iPhone OS 27.0", 0xf64f58))
+        signature(&launch(0x1_0000_0000, "iPhone OS 27.0", 0x00f6_4f58))
     );
 }
 
