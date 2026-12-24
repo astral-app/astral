@@ -1087,7 +1087,8 @@ export class PhoneControl {
 	}
 
 	/**
-	 * Turns on a second phone like this one, unseen, offline and in a small server, to try things on.
+	 * Turns on a second phone like this one, unseen and in a small server, to try things on. Its simulated Discord
+	 * answers, and nothing it does opens a real connection.
 	 * @returns The phone and the id of the addon on it. Stop the phone when done.
 	 */
 	async spare(): Promise<{ phone: SimulatedPhone; plugin: string }> {
@@ -1104,7 +1105,7 @@ export class PhoneControl {
 			setup: { ...this.setup(null), scene: null },
 			style: this.#look,
 			session: null,
-			network: 'offline',
+			isolated: true,
 		});
 
 		return { phone, plugin: addon.id };
