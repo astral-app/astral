@@ -888,11 +888,21 @@ fn welcome(message: &Message, person: &Person, writing: &Writing) -> Node {
         )
 }
 
+fn video(shown: &Picture) -> Node {
+    node("stack")
+        .with(
+            media(shown, MEDIA_WIDTH, IMAGE_HEIGHT, IMAGE_RADIUS)
+                .set("accessibilityLabel", "Video"),
+        )
+        .with(play_button())
+}
+
 fn extras(message: &Message, writing: &Writing) -> Option<Node> {
     let shown: Vec<Node> = message
         .images
         .iter()
         .map(|image| media(image, MEDIA_WIDTH, IMAGE_HEIGHT, IMAGE_RADIUS))
+        .chain(message.videos.iter().map(video))
         .chain(message.files.iter().map(|shared| file(&shared.name)))
         .chain(message.embeds.iter().map(|shown| embed(shown, writing)))
         .chain(message.stickers.iter().map(sticker))

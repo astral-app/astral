@@ -154,6 +154,7 @@ impl From<FileSource> for File {
 #[derive(Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum Notice {
+    Boost,
     Pin(String),
     Thread(String, String),
 }
@@ -171,6 +172,7 @@ pub struct Message {
     pub content: String,
     pub reply: Option<Reply>,
     pub images: Vec<Picture>,
+    pub videos: Vec<Picture>,
     pub files: Vec<File>,
     pub embeds: Vec<Embed>,
     pub stickers: Vec<Sticker>,
@@ -194,14 +196,21 @@ impl Message {
             author: self.author.clone(),
             content: self.content.clone(),
             media: self.content.is_empty() || self.is_only_media(),
-            pictured: !self.images.is_empty() || !self.files.is_empty() || !self.embeds.is_empty(),
+            pictured: self.has_media(),
             pinged: true,
         }
     }
 
+    fn has_media(&self) -> bool {
+        !self.images.is_empty()
+            || !self.videos.is_empty()
+            || !self.files.is_empty()
+            || !self.embeds.is_empty()
+    }
+
     pub fn is_only_media(&self) -> bool {
         if self.content.is_empty() {
-            return !self.images.is_empty() || !self.files.is_empty() || !self.embeds.is_empty();
+            return self.has_media();
         }
 
         let link = self.content.trim().trim_matches(['<', '>']);
@@ -215,9 +224,7 @@ impl Message {
         !self.joined
             && self.notice.is_none()
             && self.content.is_empty()
-            && self.images.is_empty()
-            && self.files.is_empty()
-            && self.embeds.is_empty()
+            && !self.has_media()
             && self.stickers.is_empty()
     }
 }

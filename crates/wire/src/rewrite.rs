@@ -138,12 +138,12 @@ fn rewrite(original: &[u8], spans: &mut [Span], buffer: &mut AstralWireBuffer) -
     }
 
     let Some(mut count) = scans(original.as_ptr(), original.len(), spans) else {
-        if let Some(op) = unknown_op(original) {
-            UNSUPPORTED_OP.store(i32::from(op), Ordering::Relaxed);
-        }
-
         return false;
     };
+
+    if let Some(op) = unknown_op(&spans[..count]) {
+        UNSUPPORTED_OP.store(i32::from(op), Ordering::Relaxed);
+    }
 
     let pointer = spans.as_mut_ptr();
     let mut owned = Owned(Vec::new());

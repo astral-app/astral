@@ -73,7 +73,7 @@ fn scan_span(cursor: &mut Cursor, span: &mut Span) -> bool {
             span.children = cursor.offset();
             cursor.skip((span.child_count as usize).saturating_mul(4));
         }
-        Some(Op::SetRoot) => span.id = cursor.read32() as i32,
+        Some(Op::SetRoot | Op::ViewSignal) => span.id = cursor.read32() as i32,
         Some(Op::SetFocus) => {
             if cursor.read8() != 0 {
                 cursor.skip(4);
@@ -84,6 +84,7 @@ fn scan_span(cursor: &mut Cursor, span: &mut Span) -> bool {
             cursor.skip_tagged(0);
         }
         Some(Op::Commit) => {}
+        Some(Op::BackPlan) => cursor.skip_back_plan(),
         Some(Op::EditChildren) => {
             span.id = cursor.read32() as i32;
             let edits = cursor.read32();
@@ -104,6 +105,8 @@ fn scan_span(cursor: &mut Cursor, span: &mut Span) -> bool {
     true
 }
 
+/// Lists the operations of a batch. From an operation this version doesn't know, the rest is one
+/// span that is passed on as it came.
 pub fn scan(bytes: &[u8], out: &mut [Span]) -> Option<usize> {
     let mut cursor = Cursor::new(bytes, 0);
 
@@ -124,7 +127,9 @@ pub fn scan(bytes: &[u8], out: &mut [Span]) -> Option<usize> {
         };
 
         if !scan_span(&mut cursor, &mut span) {
-            return None;
+            span.end = bytes.len();
+            out[used] = span;
+            return (!cursor.failed()).then_some(used + 1);
         }
 
         span.end = cursor.offset();
@@ -135,22 +140,12 @@ pub fn scan(bytes: &[u8], out: &mut [Span]) -> Option<usize> {
     if cursor.failed() { None } else { Some(used) }
 }
 
-pub fn unknown_op(bytes: &[u8]) -> Option<u8> {
-    let mut cursor = Cursor::new(bytes, 0);
-
-    if cursor.read8() != BATCH_VERSION {
-        return None;
-    }
-
-    while !cursor.at_end() {
-        let mut span = Span::default();
-
-        if !scan_span(&mut cursor, &mut span) {
-            return Some(span.op);
-        }
-    }
-
-    None
+/// The operation from which on a scanned batch couldn't be read.
+pub fn unknown_op(spans: &[Span]) -> Option<u8> {
+    spans
+        .last()
+        .map(|span| span.op)
+        .filter(|op| Op::parse(*op).is_none())
 }
 
 pub unsafe fn wire_scan(

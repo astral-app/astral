@@ -19,6 +19,8 @@ pub const MANAGE_THREADS: u64 = 1 << 34;
 pub const CREATE_PUBLIC_THREADS: u64 = 1 << 35;
 pub const SEND_IN_THREADS: u64 = 1 << 38;
 pub const MODERATE_MEMBERS: u64 = 1 << 40;
+pub const SEND_VOICE_MESSAGES: u64 = 1 << 46;
+pub const SEND_POLLS: u64 = 1 << 49;
 pub const PIN_MESSAGES: u64 = 1 << 51;
 pub const BYPASS_SLOWMODE: u64 = 1 << 52;
 pub const EVERYTHING: u64 = (1 << 53) - 1;
@@ -31,7 +33,9 @@ pub const MEMBER: u64 = CREATE_INVITES
     | ADD_REACTIONS
     | CHANGE_NICKNAME
     | CREATE_PUBLIC_THREADS
-    | SEND_IN_THREADS;
+    | SEND_IN_THREADS
+    | SEND_VOICE_MESSAGES
+    | SEND_POLLS;
 
 pub fn bits(value: &Value) -> u64 {
     value
