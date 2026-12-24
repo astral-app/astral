@@ -3,10 +3,11 @@ use crate::support;
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use astral_core::app::ipa_patches::Patches;
 use astral_core::app::ipa_recipe::{Failure, Plan, Recipe};
-use astral_core::settings::pages::rebuild::download;
+use astral_core::settings::pages::rebuild::{Origin, download};
 use astral_tools::adhoc_sign::{SignOptions, sign};
-use astral_tools::{ipa_recipe, macho};
+use astral_tools::{ipa_patches, ipa_recipe, macho};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use ed25519_dalek::SigningKey;
@@ -16,6 +17,7 @@ use support::{plist, read_zip, temporary, write_zip};
 const APP: &str = "Payload/Discord.app/";
 const PHOENIX: &str = "Frameworks/PhoenixFatClient.framework/PhoenixFatClient";
 const PAGES: usize = 40;
+const LARGE_PAGES: usize = 300;
 
 fn noise(length: usize, seed: u32) -> Vec<u8> {
     let mut state = seed;
@@ -66,7 +68,11 @@ fn segment(name: &[u8], offset: usize, size: usize, section: Option<usize>) -> V
 }
 
 fn library(seed: u32) -> Vec<u8> {
-    let text = PAGES * 4096;
+    library_of(seed, PAGES)
+}
+
+fn library_of(seed: u32, pages: usize) -> Vec<u8> {
+    let text = pages * 4096;
     let commands = [
         segment(b"__TEXT", 0, text, Some(4096)),
         segment(b"__LINKEDIT", text, 512, None),
@@ -147,7 +153,7 @@ fn rebuild(recipe: &Recipe, plan: &Plan, ipa: &Path, bundle: &Path) -> BTreeMap<
     let published = std::fs::read(ipa).expect("ipa");
     let parts = download(
         plan,
-        |range| Some(published[range.start as usize..range.end as usize].to_vec()),
+        |_, range| Some(published[range.start as usize..range.end as usize].to_vec()),
         |_| true,
     )
     .expect("downloaded");
@@ -243,7 +249,7 @@ fn a_stopped_or_failed_download_reports_why() {
 
     let stopped = download(
         &plan,
-        |range| {
+        |_, range| {
             asked.push(range.clone());
             Some(vec![0; (range.end - range.start) as usize])
         },
@@ -253,7 +259,7 @@ fn a_stopped_or_failed_download_reports_why() {
     assert_eq!(stopped.err(), Some(Failure::Stopped));
     assert_eq!(asked, [0..2 << 20, 2 << 20..4 << 20]);
     assert_eq!(
-        download(&plan, |_| None, |_| true).err(),
+        download(&plan, |_, _| None, |_| true).err(),
         Some(Failure::Download)
     );
 }
@@ -287,4 +293,166 @@ fn a_recipe_is_read_only_when_it_was_signed_for_this_very_release() {
     );
     assert_eq!(read(&other, "astral-0.2.0.ipa", &bytes, &signature), None);
     assert_eq!(read(&public, "astral-0.2.0.ipa", &bytes, b""), None);
+}
+
+fn discord(build: &str, phoenix: &[u8], bundle: &[u8], astral: u32) -> Vec<(String, Vec<u8>)> {
+    let mut entries = release(phoenix, astral);
+    entries[0].1 = info("com.hammerandchisel.discord", build);
+    entries.push((format!("{APP}main.jsbundle"), bundle.to_vec()));
+
+    entries
+}
+
+fn edited(data: &[u8], moved: usize) -> Vec<u8> {
+    let mut changed = data.to_vec();
+    let middle = data.len() / 2;
+    changed[8192..8192 + 64].fill(7);
+    changed[middle..].rotate_right(moved);
+
+    changed
+}
+
+struct Published {
+    _directory: support::Temporary,
+    old: Vec<(String, Vec<u8>)>,
+    ipa: std::path::PathBuf,
+    bundle: std::path::PathBuf,
+    recipe: Recipe,
+    patches: Patches,
+    data: Vec<u8>,
+}
+
+fn next_discord(name: &str) -> Published {
+    let directory = temporary(name);
+    let phoenix = library_of(1, LARGE_PAGES);
+    let script = noise(2 << 20, 21);
+    let old = discord("128461", &phoenix, &script, 10);
+    let new = discord("128628", &edited(&phoenix, 64), &edited(&script, 4096), 11);
+    let (old_ipa, ipa) = (directory.0.join("old.ipa"), directory.0.join("new.ipa"));
+    publish(&old_ipa, &old);
+    let recipe = publish(&ipa, &new);
+    let written = ipa_patches::write(&[old_ipa], std::slice::from_ref(&ipa)).expect("patches");
+    let patches = Patches::decode(&std::fs::read(&written[0]).expect("list")).expect("decoded");
+    let data = std::fs::read(directory.0.join(&patches.data_file)).expect("data");
+    let bundle = directory.0.join("Installed.app");
+
+    Published {
+        _directory: directory,
+        old,
+        ipa,
+        bundle,
+        recipe,
+        patches,
+        data,
+    }
+}
+
+fn rebuild_from_older(published: &Published, plan: &Plan, data: &[u8]) -> Result<(), Failure> {
+    let ipa = std::fs::read(&published.ipa).expect("ipa");
+    let parts = download(
+        plan,
+        |origin, range| {
+            let source = match origin {
+                Origin::Release => ipa.as_slice(),
+                Origin::Patches => data,
+            };
+
+            Some(source[range.start as usize..range.end as usize].to_vec())
+        },
+        |_| true,
+    )
+    .expect("downloaded");
+
+    published.recipe.assemble(
+        &published.bundle,
+        plan,
+        &parts,
+        &published.bundle.with_file_name("rebuilt.ipa"),
+        || false,
+    )
+}
+
+#[test]
+fn a_resigned_app_with_an_older_discord_becomes_the_new_release_from_patches() {
+    let published = next_discord("ipa-patches");
+    install(&published.bundle, &resigned(&published.old));
+    let plan = published
+        .recipe
+        .plan_from_other_build(&published.bundle, &published.patches)
+        .expect("plan");
+    let patched: Vec<&str> = plan
+        .patched
+        .values()
+        .map(|patch| patch.name.trim_start_matches(APP))
+        .collect();
+
+    assert_eq!(patched, [PHOENIX, "main.jsbundle"]);
+    assert!(plan.download() < published.recipe.ipa_size / 4);
+    assert_eq!(
+        rebuild_from_older(&published, &plan, &published.data),
+        Ok(())
+    );
+    assert_eq!(
+        read_zip(&published.bundle.with_file_name("rebuilt.ipa")),
+        read_zip(&published.ipa)
+    );
+}
+
+#[test]
+fn an_app_no_patch_was_made_for_needs_the_full_download() {
+    let published = next_discord("ipa-patches-unknown");
+    let mut other = resigned(&published.old);
+
+    for (_, data) in &mut other {
+        let middle = data.len() / 2;
+        data[middle] ^= 1;
+    }
+
+    install(&published.bundle, &other);
+
+    assert_eq!(
+        published
+            .recipe
+            .plan_from_other_build(&published.bundle, &published.patches),
+        Err(Failure::Changed)
+    );
+}
+
+#[test]
+fn a_damaged_patch_leaves_no_ipa_behind() {
+    let published = next_discord("ipa-patches-damaged");
+    install(&published.bundle, &resigned(&published.old));
+    let plan = published
+        .recipe
+        .plan_from_other_build(&published.bundle, &published.patches)
+        .expect("plan");
+    let mut damaged = published.data.clone();
+    let last = damaged.len() - 1;
+    damaged[last] ^= 1;
+
+    assert_eq!(
+        rebuild_from_older(&published, &plan, &damaged),
+        Err(Failure::Changed)
+    );
+    assert!(!published.bundle.with_file_name("rebuilt.ipa").exists());
+    assert!(!published.bundle.with_file_name("rebuilt.partial").exists());
+}
+
+#[test]
+fn a_patch_list_is_read_only_when_it_was_signed_for_this_very_release() {
+    let published = next_discord("ipa-patches-signed");
+    let list = published.ipa.with_file_name("new.ipa-patches");
+    let key = SigningKey::from_bytes(&[7; 32]);
+    let public = STANDARD.encode(key.verifying_key().to_bytes());
+    let bytes = std::fs::read(&list).expect("list");
+    let signature = std::fs::read(ipa_recipe::sign(&list, &key).expect("signed")).expect("sig");
+    let read = |name: &str, bytes: &[u8]| Patches::decode_signed(&public, name, bytes, &signature);
+
+    assert_eq!(read("new.ipa", &bytes), Some(published.patches));
+    assert_eq!(read("other.ipa", &bytes), None);
+    assert_eq!(read("new.ipa", &[bytes.as_slice(), &[0]].concat()), None);
+    assert_eq!(
+        Recipe::decode_signed(&public, "new.ipa", &bytes, &signature),
+        None
+    );
 }

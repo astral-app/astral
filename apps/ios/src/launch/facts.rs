@@ -178,7 +178,7 @@ fn entitlements_blob(length: usize) -> Option<Vec<u8>> {
     (status == 0).then_some(blob)
 }
 
-fn kernel_entitlements() -> String {
+pub fn kernel_entitlements() -> String {
     let mut header = [0u8; BLOB_HEADER_LENGTH];
 
     let status = unsafe {
