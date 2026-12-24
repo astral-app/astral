@@ -54,7 +54,9 @@ pub enum Op {
     Commit = 8,
     SharedValues = 9,
     EditChildren = 10,
+    ViewSignal = 11,
     ChildSubset = 12,
+    BackPlan = 13,
 }
 
 impl Op {
@@ -70,7 +72,9 @@ impl Op {
             8 => Op::Commit,
             9 => Op::SharedValues,
             10 => Op::EditChildren,
+            11 => Op::ViewSignal,
             12 => Op::ChildSubset,
+            13 => Op::BackPlan,
             _ => return None,
         })
     }

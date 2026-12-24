@@ -1,6 +1,7 @@
 import type { JsonObject, JsonValue } from '~/json';
 import type { Failure } from './rust/service-api.gen';
 import type { Answered, Asked } from './rust/service-relay.gen';
+import { sampleFile } from '~/studio/sim/sample-files';
 import { NETWORK_PROFILES, type NetworkName, dropped, transferMs } from './network-profiles';
 
 export type HttpOptions = {
@@ -111,7 +112,7 @@ function originOf(url: string): string {
 function relaysFirst(options: HttpOptions): boolean {
 	const origin = originOf(options.url);
 
-	if (!session || !origin.startsWith('https:')) {
+	if (!session || !origin.startsWith('https:') || sampleFile(options.url)) {
 		return false;
 	}
 
@@ -285,7 +286,7 @@ export async function exchange(
 	let response: Response;
 
 	try {
-		response = await fetch(options.url, {
+		response = await fetch(sampleFile(options.url) ?? options.url, {
 			method: options.method ?? 'GET',
 			headers: allowedHeaders(options),
 			body: bodyOf(options),
@@ -414,7 +415,7 @@ export function exchangeNow(options: HttpOptions): JsonValue {
 
 	try {
 		request = sendNow(
-			options.url,
+			sampleFile(options.url) ?? options.url,
 			options.method ?? 'GET',
 			allowedHeaders(options),
 			bodyOf(options),

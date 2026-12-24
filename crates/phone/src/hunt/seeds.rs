@@ -1,4 +1,4 @@
-use astral_world::{Act, World};
+use astral_world::{Act, Part, World};
 use serde_json::{Value, json};
 
 use super::Deed;
@@ -88,6 +88,14 @@ fn without(data: &mut Value, fields: &[&str]) {
     }
 }
 
+fn shared(part: Part) -> Act {
+    Act::Share {
+        part,
+        content: String::new(),
+        reply: String::new(),
+    }
+}
+
 fn messages(created: &Value, me: &Value) -> Vec<Value> {
     let data = &created["d"];
     let partial = json!({
@@ -170,6 +178,14 @@ pub fn events(world: &World, channel: &str) -> Vec<Value> {
             content: GREETING.to_owned(),
             reply: message.clone(),
         },
+        shared(Part::Video),
+        shared(Part::Voice),
+        shared(Part::Sticker),
+        shared(Part::Poll),
+        shared(Part::File),
+        shared(Part::Link),
+        shared(Part::Forward),
+        shared(Part::Boosted),
         Act::Edit {
             message: message.clone(),
             content: format!("{GREETING}!"),

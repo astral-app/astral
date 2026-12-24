@@ -5,6 +5,7 @@ import { discordAsset } from '../discord-assets/assets';
 
 import { discordIcon, iconSource, isDiscordArt } from './icons';
 import { phoneFile } from './phone-files';
+import { sampleFile } from './sample-files';
 
 export type Span = {
 	text?: string;
@@ -82,7 +83,7 @@ export function pictureSource(node: PhoenixNode): string {
 		return glyphSource(source.slice(EMOJI.length));
 	}
 
-	return /^(https?:|data:|blob:|\/)/.test(source) ? source : '';
+	return /^(https?:|data:|blob:|\/)/.test(source) ? (sampleFile(source) ?? source) : '';
 }
 
 /**

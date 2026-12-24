@@ -21,6 +21,7 @@ fn piece(text: impl Into<String>, color: u32, weight: i32) -> Prop {
 
 fn said(notice: &Notice) -> Vec<Prop> {
     match notice {
+        Notice::Boost => vec![piece(" just boosted the server!", ink::NORMAL, 400)],
         Notice::Pin(_) => vec![
             piece(" pinned ", ink::NORMAL, 400),
             piece("a message", ink::PRIMARY, 500),
@@ -36,8 +37,9 @@ fn said(notice: &Notice) -> Vec<Prop> {
     }
 }
 
-fn target(notice: &Notice) -> String {
+fn target(message: &Message, notice: &Notice) -> String {
     match notice {
+        Notice::Boost => message.id.clone(),
         Notice::Pin(message) => format!("{PIN_NOTICE}{message}"),
         Notice::Thread(thread, _) => format!("{THREAD_CARD}{thread}"),
     }
@@ -46,6 +48,7 @@ fn target(notice: &Notice) -> String {
 pub fn row(message: &Message, notice: &Notice, writing: &Writing) -> Node {
     let person = writing.person(&message.author);
     let icon = match notice {
+        Notice::Boost => "res://ic_mana_boost_gem",
         Notice::Pin(_) => "res://ic_mana_pin",
         Notice::Thread(..) => "res://ic_mana_thread",
     };
@@ -88,7 +91,7 @@ pub fn row(message: &Message, notice: &Notice, writing: &Writing) -> Node {
         .set("align", "stretch")
         .set("pressFeedback", "none")
         .set("accessibilityLabel", person.name.clone())
-        .set("key", target(notice))
+        .set("key", target(message, notice))
         .on(&["press"])
         .with(badge)
         .with(

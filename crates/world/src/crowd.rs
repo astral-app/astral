@@ -6,7 +6,8 @@ use serde_json::{Value, json};
 use crate::dice::Dice;
 use crate::ids;
 use crate::people::Act;
-use crate::permissions::{SEND_MESSAGES, VIEW_CHANNEL};
+use crate::permissions::{ATTACH_FILES, SEND_MESSAGES, VIEW_CHANNEL};
+use crate::shares::Part;
 use crate::state::{World, text};
 
 const CAST: &str = include_str!("crowd.toml");
@@ -43,6 +44,7 @@ const THANKFUL: u64 = 300;
 const WELCOMING: u64 = 600;
 const WELCOMING_EARLY: u64 = 120;
 const DRIFTING_OFF: u64 = 120;
+const SHARING: u64 = 180;
 const PLAIN_MESSAGE: i64 = 0;
 const REPLY_MESSAGE: i64 = 19;
 const GREETINGS: [&str; 7] = ["hi", "hey", "hello", "hii", "yo", "morning", "gm"];
@@ -722,9 +724,19 @@ impl Crowd {
                     None
                 };
                 let fixed = slip.is_some().then(|| text.clone());
-                let act = Act::Message {
-                    content: slip.unwrap_or(text),
-                    reply: speech.answering.unwrap_or_default(),
+                let content = slip.unwrap_or(text);
+                let reply = speech.answering.unwrap_or_default();
+                let act = match self.shared(world, &plan, speech.intent) {
+                    Some(part) if fixed.is_none() => Act::Share {
+                        part,
+                        content: if part.takes_words() {
+                            content
+                        } else {
+                            String::new()
+                        },
+                        reply,
+                    },
+                    _ => Act::Message { content, reply },
                 };
                 let mut deed = self.deed(world, &plan, "message", act);
                 deed.after = After::Said {
@@ -747,6 +759,25 @@ impl Crowd {
                     .then(|| self.deed(world, &plan, "edit", Act::Edit { message, content }))
             }
         }
+    }
+
+    fn shared(&mut self, world: &World, plan: &Plan, intent: Intent) -> Option<Part> {
+        let may_share = matches!(intent, Intent::Opener | Intent::Reply);
+
+        if !may_share || !self.dice.chance(SHARING) {
+            return None;
+        }
+
+        let user = self.members[plan.member].user.as_deref()?;
+        let may_attach = world.permissions(user, &plan.channel) & ATTACH_FILES != 0;
+        let has_stickers = !world.standard_stickers.is_empty();
+        let parts: Vec<Part> = Part::MEDIA
+            .into_iter()
+            .filter(|part| may_attach || !part.attaches())
+            .filter(|part| has_stickers || *part != Part::Sticker)
+            .collect();
+
+        self.dice.pick(&parts).copied()
     }
 
     fn think(&mut self, world: &World, plan: &Plan, speech: Speech) {

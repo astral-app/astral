@@ -114,7 +114,7 @@ fn scans_creations_children_and_properties() {
 }
 
 #[test]
-fn rejects_truncated_and_unknown_batches() {
+fn rejects_truncated_batches_and_passes_unknown_ones_on() {
     let bytes = batch(|out| {
         create(out, 7, "text", |out| {
             string(out, 9, c"hello");
@@ -128,7 +128,7 @@ fn rejects_truncated_and_unknown_batches() {
     }
 
     assert!(scan(&[2], &mut spans).is_none());
-    assert!(scan(&[1, 200], &mut spans).is_none());
+    assert_eq!(scan(&[1, 200], &mut spans), Some(1));
 }
 
 #[test]

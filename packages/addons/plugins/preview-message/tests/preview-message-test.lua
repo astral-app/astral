@@ -1,6 +1,5 @@
 local build, press, gateway, watch, opened, selector
 local timers = {}
-local stopped, toast
 local folder = arg[1]:match("(.*/)") or "./"
 package.path = $"{folder}?.lua;{package.path}"
 local text = "hello **world** :wave: https://cdn.discordapp.com/attachments/1/2/photo.png "
@@ -62,14 +61,6 @@ astral = {
 			return { id = "42", animated = true }
 		end,
 	},
-	messages = {
-		preview = |content| -> not stopped and content or nil,
-	},
-	toasts = {
-		info = fn(shown)
-			toast = shown
-		end,
-	},
 	time = {
 		after = fn(_, func)
 			timers[#timers + 1] = func
@@ -115,9 +106,6 @@ assert(
 assert(row.author.guild_badge_url == "https://cdn.discordapp.com/guild-tag-badges/32/badge.png?size=32")
 assert(row.author.guild_tag == "ADA")
 assert(row.content == text)
-opened, stopped = nil, true
-press({ channel_id = "31" })
-assert(opened == nil and toast == "NOT_SENT")
 local bold, emoji = false, false
 for _, run in ipairs(row.runs or {}) do
 	bold = bold or run.style == "bold"

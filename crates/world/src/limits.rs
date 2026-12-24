@@ -59,7 +59,7 @@ fn between(body: &Value, field: &str, least: usize, most: usize) -> Result<(), R
     ))
 }
 
-fn at_most_items(body: &Value, field: &str, most: usize) -> Result<(), Refusal> {
+pub(crate) fn at_most_items(body: &Value, field: &str, most: usize) -> Result<(), Refusal> {
     if body[field].as_array().map_or(0, Vec::len) <= most {
         return Ok(());
     }

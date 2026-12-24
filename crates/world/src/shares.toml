@@ -1,0 +1,60 @@
+[files.picture]
+filename = "studio-photo.jpg"
+content_type = "image/jpeg"
+size = 15098
+width = 960
+height = 640
+
+[files.video]
+filename = "studio-clip.mp4"
+content_type = "video/mp4"
+size = 11506
+width = 480
+height = 270
+duration_secs = 3.0
+
+[files.voice]
+filename = "studio-voice-message.ogg"
+content_type = "audio/ogg"
+size = 6340
+duration_secs = 3.0
+waveform = "ECBQeKCwoHhQKBAgUHigsKB4UCgQIFB4oLCgeFAoECBQeKCwoHhQKA=="
+
+[files.file]
+filename = "studio-notes.zip"
+content_type = "application/zip"
+size = 435
+
+[link]
+url = "https://astral.llc/"
+type = "article"
+title = "astral"
+description = "Plugins, themes and more for Discord on your phone."
+color = 8150271
+
+[link.provider]
+name = "astral.llc"
+
+[link.thumbnail]
+url = "https://astral.llc/samples/studio-photo.jpg"
+proxy_url = "https://astral.llc/samples/studio-photo.jpg"
+width = 960
+height = 640
+
+[poll]
+duration = 24
+
+[poll.question]
+text = "What should we play tonight?"
+
+[[poll.answers]]
+[poll.answers.poll_media]
+text = "Something quick"
+
+[[poll.answers]]
+[poll.answers.poll_media]
+text = "The long one"
+
+[[poll.answers]]
+[poll.answers.poll_media]
+text = "I only watch"

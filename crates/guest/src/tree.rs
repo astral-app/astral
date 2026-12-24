@@ -218,6 +218,8 @@ impl Tree {
                 ids(cursor);
             }
             Op::Commit => {}
+            Op::ViewSignal => cursor.skip(4),
+            Op::BackPlan => cursor.skip_back_plan(),
         }
     }
 
