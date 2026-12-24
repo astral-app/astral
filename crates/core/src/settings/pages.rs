@@ -32,6 +32,7 @@ pub mod following;
 mod options;
 mod permissions;
 pub mod rebuild;
+pub mod repository_removal;
 mod setup_share;
 mod sideload;
 pub mod startup_timings;
@@ -2355,6 +2356,15 @@ fn installed_version(identifier: &str, kind: &str) -> Option<String> {
     plugin_with_id(identifier).map(|plugin| string(&plugin, "version"))
 }
 
+/// Whether a catalog plugin comes from someone other than whoever signed the installed one.
+#[optimize(size)]
+fn takes_over(package: &Value, kind: &str) -> bool {
+    kind == "plugin"
+        && crate::plugins::marketplace::package_signer(package).is_some_and(|signer| {
+            crate::plugins::signers::takes_over(&string(package, "id"), &signer)
+        })
+}
+
 #[optimize(size)]
 fn install_status(identifier: &str) -> Option<String> {
     host("installStatus", &json!([identifier]))
@@ -2406,8 +2416,10 @@ fn package_card(newest: &Value, kind: &str, is_new: bool) -> Card {
         .as_ref()
         .is_some_and(|installed| offers_update(package, installed));
     let status = install_status(&identifier);
+    let replaces = installed.is_some() && takes_over(package, kind);
     let action = status.clone().unwrap_or_else(|| match &installed {
         None => tr("ASTRAL_GET").into(),
+        Some(_) if replaces => tr("ASTRAL_REPLACE").into(),
         Some(_) if newer => tr("ASTRAL_UPDATE").into(),
         Some(_) => tr("ASTRAL_INSTALLED").into(),
     });
@@ -2430,7 +2442,7 @@ fn package_card(newest: &Value, kind: &str, is_new: bool) -> Card {
         version: package_meta(package, &identifier),
         icon,
         action,
-        action_primary: status.is_none() && (installed.is_none() || newer),
+        action_primary: status.is_none() && (installed.is_none() || newer || replaces),
         badge: if is_new {
             tr("ASTRAL_MARKET_NEW").to_owned()
         } else {
@@ -2642,17 +2654,6 @@ fn repository_rows() -> Vec<Row> {
 }
 
 #[optimize(size)]
-fn remove_repository(url: &str) {
-    let remaining =
-        crate::plugins::repositories::removed(crate::plugins::repositories::trusted(), url);
-    store_setting(
-        crate::plugins::repositories::SETTING,
-        crate::plugins::repositories::encode(&remaining),
-    );
-    crate::plugins::marketplace::refresh_catalog();
-}
-
-#[optimize(size)]
 fn platform_name() -> &'static str {
     crate::app::state::app().map_or(
         if cfg!(target_os = "android") {
@@ -2712,6 +2713,7 @@ fn pending_updates() -> Vec<(Value, &'static str)> {
 
             if installed_version(&string(&package, "id"), kind)
                 .is_some_and(|installed| offers_update(&package, &installed))
+                && !takes_over(&package, kind)
             {
                 pending.push((package, kind));
             }
@@ -2910,7 +2912,10 @@ fn repair_damaged_plugins(changed: &Changed) {
             continue;
         };
 
-        if !permissions_within(&package, plugin) || !first_repair(&identifier) {
+        if takes_over(&package, "plugin")
+            || !permissions_within(&package, plugin)
+            || !first_repair(&identifier)
+        {
             continue;
         }
 
@@ -3011,11 +3016,32 @@ fn ask_update_consent(key: &str, package: &Value, added: &[String], changed: &Ch
         "cancel": tr("ASTRAL_LINK_CANCEL"),
         "destructive": false,
     });
+    ask_consent(key, changed, &spec);
+}
 
+#[optimize(size)]
+fn ask_consent(key: &str, changed: &Changed, spec: &Value) {
     *CONSENT_PENDING
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((key.to_owned(), changed.clone()));
     crate::app::confirm(UPDATE_CONSENT_PROMPT, &spec.to_string());
+}
+
+#[optimize(size)]
+fn ask_to_take_over(key: &str, package: &Value, changed: &Changed) {
+    let (name, identifier) = (string(package, "name"), string(package, "id"));
+    let signer = crate::plugins::marketplace::package_signer(package).unwrap_or_default();
+    let warning = crate::plugins::signers::takeover_warning(&name, &identifier, &signer);
+    let spec = json!({
+        "title": tr_with("ASTRAL_REPLACE_TITLE", &[("name", name)]),
+        "message": warning.unwrap_or_default(),
+        "details": [{"text": tr_with("ASTRAL_LINK_SIGNED_BY", &[("name", crate::plugins::signers::label(&signer))])}],
+        "image": "",
+        "confirm": tr("ASTRAL_REPLACE"),
+        "cancel": tr("ASTRAL_LINK_CANCEL"),
+        "destructive": true,
+    });
+    ask_consent(key, changed, &spec);
 }
 
 #[optimize(size)]
@@ -3131,9 +3157,15 @@ fn install_package_key(key: &str, changed: &Changed, consented: bool) {
 
     let installed = installed_version(identifier, kind);
     let fresh = installed.is_none();
+    let replaces = !fresh && takes_over(&package, kind);
 
-    if installed.is_none_or(|installed| offers_update(&package, &installed)) {
+    if replaces || installed.is_none_or(|installed| offers_update(&package, &installed)) {
         let added = added_permissions(&package, kind);
+
+        if replaces && !consented {
+            ask_to_take_over(key, &package, changed);
+            return;
+        }
 
         if !fresh && !consented && !added.is_empty() {
             ask_update_consent(key, &package, &added, changed);
@@ -3142,6 +3174,7 @@ fn install_package_key(key: &str, changed: &Changed, consented: bool) {
 
         let mut package = package;
         package["fresh"] = json!(fresh);
+        package["takes_over"] = json!(replaces);
         host_with("installPackage", &json!([package, kind]), changed.clone());
     }
 }
@@ -3151,6 +3184,7 @@ pub struct LinkedPackage {
     pub description: String,
     pub icon: String,
     pub byline: String,
+    pub signer: String,
 }
 
 #[optimize(size)]
@@ -3183,6 +3217,10 @@ pub fn link_package(kind: &str, identifier: &str) -> Option<LinkedPackage> {
             link_kind_icon(kind).to_owned()
         },
         byline,
+        signer: match string(&package, "repository_name") {
+            name if name.is_empty() => "astral".to_owned(),
+            name => name,
+        },
     })
 }
 
@@ -3235,6 +3273,7 @@ pub(crate) fn uninstall_plugin(identifier: &str, plugin: &Value) {
         crate::plugins::rollback::forget(root, identifier);
     }
 
+    crate::plugins::signers::uninstalled(identifier);
     crate::support::image_cache::forget_owner(identifier);
     host("removeStorage", &json!([identifier]));
     host("remove", &json!([identifier]));
@@ -3867,7 +3906,7 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
     if route == "marketplace"
         && let Some(url) = key.strip_prefix("repository.")
     {
-        remove_repository(url);
+        repository_removal::ask(url);
         return None;
     }
 
