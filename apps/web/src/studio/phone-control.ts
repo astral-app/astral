@@ -147,8 +147,8 @@ function phoneFiles(addon: PhoneAddon | undefined): PhoneFile[] {
 	return (addon?.files ?? []).map((file) => ({ ...file, name: `plugins/${file.name}` }));
 }
 
-function screenOf({ width, height, top, bottom }: Display) {
-	return { width, height, top, bottom };
+function screenOf({ radius: _radius, ...screen }: Display) {
+	return screen;
 }
 
 /** Runs the studio's addon on the simulated phone and answers what the phone asks of the computer. */
