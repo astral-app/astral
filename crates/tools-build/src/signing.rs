@@ -622,6 +622,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     for folder in repo::plugin_folders()? {
         if only_changed
             && plugin_files(&folder).is_ok_and(|files| signed_as_is(&folder, &files, &key))
+            && verify_bytecode(&folder).is_ok()
         {
             skipped += 1;
             continue;
