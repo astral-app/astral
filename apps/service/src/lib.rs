@@ -2,6 +2,7 @@ pub mod account;
 pub mod api;
 pub mod badges;
 mod favicon;
+pub mod gateway;
 pub mod installs;
 mod invite;
 pub mod invite_embed;
@@ -37,6 +38,7 @@ async fn scheduled(event: ScheduledEvent, env: Env, _context: ScheduleContext) {
         return;
     }
 
+    gateway::keep_online(&env).await;
     support_scan::scan(&env).await;
     installs::forget_old_sightings(&env).await;
     linked_roles::refresh(&env).await;

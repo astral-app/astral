@@ -1,4 +1,6 @@
-use astral_tools::worker::{bindings, content_type, metadata, multipart, read_config};
+use astral_tools::worker::{
+    bindings, content_type, metadata, multipart, pending_migrations, read_config, shim,
+};
 
 const CONFIG: &str = r#"
 name = "astral-api"
@@ -27,6 +29,18 @@ bucket_name = "builds"
 name = "REPORT_LIMIT"
 namespace_id = "1001"
 simple = { limit = 5, period = 60 }
+
+[[durable_objects.bindings]]
+name = "GATEWAY"
+class_name = "Gateway"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Gateway"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Other"]
 "#;
 
 #[test]
@@ -43,9 +57,31 @@ fn reads_the_worker_config_into_api_bindings() {
     assert_eq!(bindings[2]["type"], "r2_bucket");
     assert_eq!(bindings[2]["bucket_name"], "builds");
     assert_eq!(bindings[3]["simple"]["period"], 60);
+    assert_eq!(bindings[4]["type"], "durable_object_namespace");
+    assert_eq!(bindings[4]["class_name"], "Gateway");
     let metadata = metadata(&config);
     assert_eq!(metadata["main_module"], "index.js");
     assert_eq!(metadata["keep_bindings"][0], "secret_text");
+}
+
+#[test]
+fn uploads_only_the_migrations_that_are_missing() {
+    let config = read_config(CONFIG).expect("config");
+    let first = pending_migrations(&config, None).expect("migrations");
+    assert_eq!(first["new_tag"], "v2");
+    assert_eq!(first["steps"].as_array().map(Vec::len), Some(2));
+    assert!(first.get("old_tag").is_none());
+    let second = pending_migrations(&config, Some("v1")).expect("migrations");
+    assert_eq!(second["old_tag"], "v1");
+    assert_eq!(second["steps"][0]["new_sqlite_classes"][0], "Other");
+    assert!(pending_migrations(&config, Some("v2")).is_none());
+}
+
+#[test]
+fn the_shim_exports_durable_objects() {
+    let text = shim(&["fetch"], &["Gateway"]);
+    assert!(text.contains("export const Gateway = glue.Gateway;"));
+    assert!(text.contains("glue.fetch(event, env, context)"));
 }
 
 #[test]

@@ -1,0 +1,275 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::Duration;
+
+use futures_util::StreamExt;
+use serde_json::{Value, json};
+use worker::wasm_bindgen_futures::spawn_local;
+use worker::{
+    Date, DurableObject, Env, Request, Response, Result, State, Url, WebSocket, WebsocketEvent,
+    console_error, durable_object,
+};
+
+const ADDRESS: &str = "wss://gateway.discord.gg/?v=10&encoding=json";
+const BINDING: &str = "GATEWAY";
+const NAME: &str = "presence";
+const CONNECTED_AT: &str = "connected_at";
+const PHONE_CLIENT: &str = "Discord iOS";
+pub const STATUS: &str = "astral.llc/studio";
+
+const HEARTBEAT: u64 = 1;
+const IDENTIFY: u64 = 2;
+const RECONNECT: u64 = 7;
+const INVALID_SESSION: u64 = 9;
+const HELLO: u64 = 10;
+const HEARTBEAT_ACK: u64 = 11;
+const CUSTOM_STATUS: u64 = 4;
+
+const DEFAULT_BEAT_MS: u64 = 41_250;
+const SHORTEST_BEAT_MS: u64 = 10_000;
+pub const CONNECT_GAP_MS: u64 = 120_000;
+
+/// What the gateway connection needs next.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Step {
+    Connect,
+    Beat,
+    Wait(u64),
+}
+
+/// What is known about the open gateway connection.
+#[derive(Default)]
+pub struct Link {
+    open: bool,
+    answered: bool,
+    sequence: Option<u64>,
+    beat_ms: Option<u64>,
+}
+
+impl Link {
+    /// A connection that was just opened.
+    pub fn opened() -> Self {
+        Self {
+            open: true,
+            answered: true,
+            ..Self::default()
+        }
+    }
+
+    /// The time between two heartbeats in milliseconds.
+    pub fn beat_ms(&self) -> u64 {
+        self.beat_ms.unwrap_or(DEFAULT_BEAT_MS)
+    }
+
+    /// Decides what to do now, `since_connect` milliseconds after the last attempt to connect.
+    pub fn step(&self, since_connect: Option<u64>) -> Step {
+        if self.open && self.answered {
+            return Step::Beat;
+        }
+
+        match since_connect {
+            Some(passed) if passed < CONNECT_GAP_MS => Step::Wait(CONNECT_GAP_MS - passed),
+            _ => Step::Connect,
+        }
+    }
+
+    /// Notes a heartbeat that waits for its answer and gives the message to send.
+    pub fn beat(&mut self) -> Value {
+        self.answered = false;
+
+        json!({ "op": HEARTBEAT, "d": self.sequence })
+    }
+
+    /// Takes in a message from Discord and gives the answer it asks for.
+    pub fn receive(&mut self, message: &Value, token: &str) -> Option<Value> {
+        if let Some(sequence) = message["s"].as_u64() {
+            self.sequence = Some(sequence);
+        }
+
+        match message["op"].as_u64()? {
+            HELLO => {
+                self.beat_ms = message["d"]["heartbeat_interval"]
+                    .as_u64()
+                    .map(|interval| interval.max(SHORTEST_BEAT_MS));
+
+                Some(identify(token))
+            }
+            HEARTBEAT => Some(self.beat()),
+            HEARTBEAT_ACK => {
+                self.answered = true;
+
+                None
+            }
+            RECONNECT | INVALID_SESSION => {
+                self.open = false;
+
+                None
+            }
+            _ => None,
+        }
+    }
+
+    /// Notes that the connection is gone.
+    pub fn close(&mut self) {
+        self.open = false;
+    }
+}
+
+/// The sign-in message: no events, a phone as the client and the studio's address as the status.
+pub fn identify(token: &str) -> Value {
+    json!({
+        "op": IDENTIFY,
+        "d": {
+            "token": token,
+            "intents": 0,
+            "properties": { "os": "iOS", "browser": PHONE_CLIENT, "device": PHONE_CLIENT },
+            "presence": {
+                "since": null,
+                "activities": [{ "name": "Custom Status", "type": CUSTOM_STATUS, "state": STATUS }],
+                "status": "online",
+                "afk": false,
+            },
+        },
+    })
+}
+
+type Connection = Rc<RefCell<Link>>;
+
+/// Keeps the astral bot online: one object holds one connection to Discord's gateway.
+#[durable_object(alarm)]
+pub struct Gateway {
+    state: State,
+    env: Env,
+    current: RefCell<Option<(WebSocket, Connection)>>,
+}
+
+impl DurableObject for Gateway {
+    fn new(state: State, env: Env) -> Self {
+        Self {
+            state,
+            env,
+            current: RefCell::new(None),
+        }
+    }
+
+    async fn fetch(&self, _request: Request) -> Result<Response> {
+        if self.state.storage().get_alarm().await?.is_none() {
+            self.tend().await?;
+        }
+
+        Response::empty()
+    }
+
+    async fn alarm(&self) -> Result<Response> {
+        self.tend().await?;
+
+        Response::empty()
+    }
+}
+
+impl Gateway {
+    async fn tend(&self) -> Result<()> {
+        let next = self.advance().await.unwrap_or_else(|error| {
+            console_error!("Failed to keep the bot online: {error}");
+
+            CONNECT_GAP_MS
+        });
+
+        self.state
+            .storage()
+            .set_alarm(Duration::from_millis(next))
+            .await
+    }
+
+    async fn advance(&self) -> Result<u64> {
+        let connected_at: Option<f64> = self.state.storage().get(CONNECTED_AT).await?;
+        let now = Date::now().as_millis();
+        let since = connected_at.map(|at| now.saturating_sub(at as u64));
+        let current = self.current.borrow().clone();
+        let step = current
+            .as_ref()
+            .map_or(Link::default().step(since), |(_, link)| {
+                link.borrow().step(since)
+            });
+
+        match (step, current) {
+            (Step::Wait(rest), _) => Ok(rest),
+            (Step::Beat, Some((socket, link))) => {
+                let beat = link.borrow_mut().beat();
+                let wait = link.borrow().beat_ms();
+
+                if socket.send(&beat).is_err() {
+                    link.borrow_mut().close();
+                }
+
+                Ok(wait)
+            }
+            (_, old) => {
+                if let Some((socket, _)) = old {
+                    let _ = socket.close::<String>(None, None);
+                }
+
+                self.state.storage().put(CONNECTED_AT, now as f64).await?;
+                self.connect().await?;
+
+                Ok(DEFAULT_BEAT_MS)
+            }
+        }
+    }
+
+    async fn connect(&self) -> Result<()> {
+        let token = self.env.secret("DISCORD_BOT_TOKEN")?.to_string();
+        let socket = WebSocket::connect(Url::parse(ADDRESS)?).await?;
+        let link = Rc::new(RefCell::new(Link::opened()));
+        socket.accept()?;
+        *self.current.borrow_mut() = Some((socket.clone(), link.clone()));
+        spawn_local(listen(socket, link, token));
+
+        Ok(())
+    }
+}
+
+async fn listen(socket: WebSocket, link: Connection, token: String) {
+    let Ok(mut events) = socket.events() else {
+        link.borrow_mut().close();
+        return;
+    };
+
+    while let Some(Ok(event)) = events.next().await {
+        let WebsocketEvent::Message(message) = event else {
+            break;
+        };
+        let Some(message) = message
+            .text()
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        else {
+            continue;
+        };
+        let answer = link.borrow_mut().receive(&message, &token);
+
+        if let Some(answer) = answer
+            && socket.send(&answer).is_err()
+        {
+            break;
+        }
+    }
+
+    link.borrow_mut().close();
+}
+
+/// Starts the bot's connection when it isn't running yet.
+pub async fn keep_online(env: &Env) {
+    if let Err(error) = wake(env).await {
+        console_error!("Failed to wake the bot's gateway connection: {error}");
+    }
+}
+
+async fn wake(env: &Env) -> Result<()> {
+    env.durable_object(BINDING)?
+        .id_from_name(NAME)?
+        .get_stub()?
+        .fetch_with_str("https://gateway/")
+        .await?;
+
+    Ok(())
+}
