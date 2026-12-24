@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use astral_mirror::{Person, Reply};
 use serde_json::{Value, json};
 
+use crate::bots::Promise;
 use crate::buckets::Bucket;
 use crate::ids;
 use crate::permissions::{self, EVERYTHING, MEMBER};
@@ -77,6 +78,7 @@ pub struct World {
     pub(crate) asked_at: Vec<i64>,
     pub(crate) buckets: BTreeMap<String, Bucket>,
     pub viewing_as: Option<Vec<String>>,
+    pub(crate) promises: Vec<Promise>,
     events: Vec<Value>,
     sequence: u64,
     created: u64,

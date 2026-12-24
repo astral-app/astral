@@ -1,3 +1,4 @@
+mod bots;
 mod connection;
 mod moment;
 
@@ -9,16 +10,16 @@ use astral_core::lua::plugins::storage::Storage;
 use astral_core::wire::ids::wire_set_current_channel;
 use astral_guest::Payload;
 use astral_mirror::{
-    CLEAR_AFTER, COOLDOWNS, ChannelMenu, Clock, Form, Forwarding, Gathering, Link, ME, Managing,
-    Message, NamedEmoji, Order, Person, Pickings, Profile, SERVER_ID, Search, Snapshot, View,
-    clear_name, opening_channel, shelf_key, suggested_thread_name,
+    BotForm, CLEAR_AFTER, COOLDOWNS, ChannelMenu, Clock, Form, Forwarding, Gathering, Link, ME,
+    Managing, Message, NamedEmoji, Order, Person, Pickings, Profile, SERVER_ID, Search, Snapshot,
+    View, clear_name, opening_channel, shelf_key, suggested_thread_name,
 };
 use astral_world::{Act as Doing, Crowd, Pace, Response, Scene, World, ids, permissions};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::bridge::Ask;
-use crate::choices::{self, COMMUNITY, Outcome, Question};
+use crate::choices::{self, CHOICE, COMMUNITY, Outcome, Question, SHORT_CHOICE};
 use crate::controls::{self, Controls, first_text};
 use crate::dress;
 use crate::journal::{Cause, Journal};
@@ -39,6 +40,7 @@ use crate::store::Store;
 use crate::suggest::{self, Asked};
 use crate::theme_choice::{self, AUTOMATIC, DARK};
 use crate::why::Why;
+use bots::AskedMenu;
 pub use connection::Network;
 use connection::{Connection, failed_answer};
 pub use moment::Moment;
@@ -213,6 +215,8 @@ pub struct Simulator {
     voice_mode: Option<String>,
     asking: Option<&'static Question>,
     reordering: Option<astral_mirror::Choice>,
+    bot_menu: Option<AskedMenu>,
+    bot_form: Option<BotForm>,
     under_sheet: Option<Value>,
     answers: BTreeMap<&'static str, String>,
     clear_after: usize,
@@ -619,6 +623,8 @@ impl Simulator {
             voice_mode: None,
             asking: None,
             reordering: None,
+            bot_menu: None,
+            bot_form: None,
             under_sheet: None,
             answers: BTreeMap::new(),
             clear_after: CLEAR_AFTER.len() - 1,
@@ -825,15 +831,19 @@ impl Simulator {
             name_draft: self.name_draft.clone(),
             server_muted: self.server_muted,
             voice_mode: self.voice_mode.clone(),
-            choice: self.reordering.clone().or_else(|| {
-                self.asking.map(|question| {
-                    question.choice(
-                        snapshot,
-                        &self.settings_shown(),
-                        question.kept(&self.answers),
-                    )
-                })
-            }),
+            bot_form: self.bot_form.clone(),
+            choice: self
+                .menu_choice()
+                .or_else(|| self.reordering.clone())
+                .or_else(|| {
+                    self.asking.map(|question| {
+                        question.choice(
+                            snapshot,
+                            &self.settings_shown(),
+                            question.kept(&self.answers),
+                        )
+                    })
+                }),
             answers: self.shown_answers(snapshot),
             clear_after: self.clear_after,
             server_profile: self.route_before(pages::CHOOSE_PROFILE)
@@ -1220,6 +1230,10 @@ impl Simulator {
             .is_some_and(|stop| matches!(stop.screen.route, OVERVIEW | CHANNEL | ROLE | MODERATION))
         {
             self.managing.changes.clear();
+        }
+
+        if left.is_some_and(|stop| matches!(stop.screen.route, CHOICE | SHORT_CHOICE)) {
+            self.forget_bots();
         }
 
         self.managing.query.clear();
@@ -1632,7 +1646,10 @@ impl Simulator {
             "thread.name" => text.clone_into(&mut self.form.title),
             "share.search" => text.clone_into(&mut self.forwarding.query),
             "share-message" => text.clone_into(&mut self.forwarding.note),
-            _ => return,
+            _ => {
+                self.fill_bot_form(field, text);
+                return;
+            }
         }
 
         self.stale = true;
@@ -1694,6 +1711,10 @@ impl Simulator {
     }
 
     fn answer(&mut self, picked: &str) {
+        if self.answer_bot(picked) {
+            return;
+        }
+
         if self.reordering.take().is_some() {
             self.back();
             return;
@@ -1863,7 +1884,7 @@ impl Simulator {
             Errand::Answer(picked) => self.answer(&picked),
             Errand::Reorder(choice) => {
                 self.reordering = Some(choice);
-                self.open(crate::choices::CHOICE);
+                self.open(CHOICE);
             }
             Errand::ClearAfter(place) => self.clear_after = place,
             Errand::ChooseProfile(server) => {
@@ -2228,6 +2249,8 @@ impl Simulator {
                 self.draw();
                 self.keep_frame();
             }
+            Act::Control(message, control) => self.press_control(&message, &control),
+            Act::Dismiss(message) => self.dismiss_whisper(&message),
             Act::Reveal(message) => {
                 self.effects
                     .push(json!({ "kind": "reveal", "message": message }));
@@ -3566,6 +3589,10 @@ impl Simulator {
             self.client.drop_unsent(channel, nonce);
         }
 
+        if event["t"] == "INTERACTION_MODAL_CREATE" {
+            self.open_bot_form(&event["d"]);
+        }
+
         let before = self.client.revision();
         let rows = self.client.receive(event);
         self.store.write(&rows);
@@ -3801,6 +3828,7 @@ impl Simulator {
             }
         }
 
+        self.server.keep_promises();
         self.sync();
         self.let_crowd_act();
         let drawn = self.stale;
@@ -3832,6 +3860,7 @@ impl Simulator {
             .iter()
             .map(|waiting| waiting.due_ms)
             .chain(self.connection.next_ms())
+            .chain(self.server.next_promise_ms().map(|due| due as f64))
             .map(|due_ms| (due_ms - now_ms).max(0.0))
             .chain(self.journal.shot_due_in(now_ms))
             .chain(pumped.next_ms)

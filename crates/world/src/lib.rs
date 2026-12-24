@@ -1,3 +1,4 @@
+mod bots;
 mod buckets;
 mod client;
 mod contacts;

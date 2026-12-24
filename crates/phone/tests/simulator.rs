@@ -548,6 +548,55 @@ fn a_phone_started_offline_meets_discord_once_it_is_online() {
     assert!(!after.contains("saw RESUMED"), "{after}");
 }
 
+fn sent_by_helper(run: &Run) -> String {
+    run.simulator.client().messages[run.simulator.channel()]
+        .values()
+        .rfind(|message| message["author"]["username"] == "helper")
+        .and_then(|message| message["id"].as_str())
+        .expect("an answer")
+        .to_owned()
+}
+
+#[test]
+fn a_bots_buttons_menu_and_form_work_on_the_screen() {
+    let mut run = start(None, "usual");
+    run.write("/panel");
+    run.tap("send");
+    run.wait("the panel", |run| run.shows("Press something."));
+    let panel = sent_by_helper(&run);
+    assert!(run.shows("/panel"));
+
+    run.tap(&format!("message.component:{panel}:change"));
+    assert!(run.shows("You changed this message."));
+
+    run.tap(&format!("message.component:{panel}:color"));
+    run.tap("pink");
+    run.wait("the choice", |run| run.shows("You picked pink."));
+
+    run.tap(&format!("message.component:{panel}:open-form"));
+    run.wait("the form", |run| run.shows("bot.form:title"));
+    let title = run.named("bot.form:title");
+    run.simulator.type_into(title, "Icons");
+    run.tick();
+    run.tap("bot.form.submit");
+    run.wait("the thanks", |run| run.shows("Only you can see this"));
+    assert!(run.shows("Thank you for"));
+
+    let whisper = sent_by_helper(&run);
+    run.tap(&format!("message.dismiss:{whisper}"));
+    assert!(!run.shows("Thank you for"));
+}
+
+#[test]
+fn a_slow_bot_is_shown_thinking() {
+    let mut run = start(None, "usual");
+    run.write("/slow");
+    run.tap("send");
+    run.wait("the thinking", |run| run.shows("Helper is thinking"));
+    run.wait("the answer", |run| run.shows("That took a moment"));
+    assert!(!run.shows("Helper is thinking"));
+}
+
 #[test]
 fn a_moderator_may_delete_what_others_wrote() {
     let mut run = start(None, "moderator");
