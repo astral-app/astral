@@ -44,7 +44,7 @@ fn listings_parse_and_feed_card_ratings() {
     assert_eq!(stars(9), "★★★★★");
 }
 
-fn review(extra: serde_json::Value) -> Review {
+fn review(extra: &serde_json::Value) -> Review {
     let mut review = serde_json::json!({
         "author_id": "2", "author": "bot", "rating": 4, "body": "Nice", "updated_at": 2,
     });
@@ -57,18 +57,18 @@ fn review(extra: serde_json::Value) -> Review {
 
 #[test]
 fn a_review_shows_its_version_and_the_authors_reply() {
-    let text = review_text(&review(serde_json::json!({
+    let text = review_text(&review(&serde_json::json!({
         "version": "1.0.3", "reply": "Fixed", "reply_author": "adrian",
     })));
     assert!(text.starts_with("Nice\nv1.0.3 · "));
     assert!(text.ends_with("\nReply from adrian: Fixed"));
-    assert!(!review_text(&review(serde_json::json!({}))).contains('v'));
+    assert!(!review_text(&review(&serde_json::json!({}))).contains('v'));
 }
 
 #[test]
 fn what_a_review_offers_depends_on_who_looks() {
     let keys = |viewer: Viewer| {
-        let page = review_sections(&review(serde_json::json!({"reply": "Hi"})), viewer);
+        let page = review_sections(&review(&serde_json::json!({"reply": "Hi"})), viewer);
         page.rows().map(|row| row.key.clone()).collect::<Vec<_>>()
     };
 
