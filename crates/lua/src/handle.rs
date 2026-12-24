@@ -256,6 +256,14 @@ impl Lua {
         self.at(index).and_then(number_of).unwrap_or(0.0)
     }
 
+    /// How long the string at `index` is. Unlike `bytes`, it leaves a number a number.
+    pub fn text_length(&self, index: c_int) -> usize {
+        match self.at(index).map(Held::kind) {
+            Some(Kind::Str(text)) => text.len(),
+            _ => 0,
+        }
+    }
+
     pub fn bytes(&self, index: c_int) -> Option<&[u8]> {
         let value = self.at(index)?;
 

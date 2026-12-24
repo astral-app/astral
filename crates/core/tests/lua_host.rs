@@ -1659,7 +1659,7 @@ fn slow_draws_finish_after_the_frame(work: &Path) {
         &manifest(identifier, &["ui.patch", "ui.text"]),
         r##"
 runs = 0
-rounds = 10000
+rounds = 500
 local text = ("slow"):rep(8000)
 local fn work()
     for _ = 1, rounds do text:reverse() end

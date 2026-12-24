@@ -333,10 +333,7 @@ pub fn open_crypto(lua: &mut Lua) -> Outcome {
 
 /// Runs a function that costs `steps` for every eight bytes it is given.
 fn answer(lua: &mut Lua, steps: usize, compute: fn(&Lua) -> Result<Pushed, String>) -> Outcome {
-    let given: usize = (1..=lua.top())
-        .filter_map(|index| lua.bytes(index))
-        .map(<[u8]>::len)
-        .sum();
+    let given: usize = (1..=lua.top()).map(|index| lua.text_length(index)).sum();
     lua.charge((given / super::BYTES_PER_STEP).saturating_mul(steps))?;
     let pushed = compute(lua)?;
     lua.charge(pushed.length() / super::BYTES_PER_STEP)?;
