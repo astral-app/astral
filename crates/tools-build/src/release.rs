@@ -11,6 +11,8 @@ const CRATES: [&[&str]; 5] = [
     &["apps", "crash-intake", "Cargo.toml"],
 ];
 
+const LOCKED_ALONE: [&[&str]; 2] = [&[], &["apps", "crash-intake"]];
+
 pub fn last_release() -> Option<String> {
     let tags: Vec<String> = repo::git(&["tag", "--list", "v[0-9]*", "--sort=-v:refname"])
         .ok()?
@@ -94,12 +96,15 @@ fn write_version(version: &str) -> Result<(), String> {
         set_value(parts, "\n[package]", "version", version)?;
     }
 
-    repo::output(
-        &repo::path(&[]),
-        "cargo",
-        &["update", "--workspace"].map(str::to_owned),
-    )
-    .map(drop)
+    for folder in LOCKED_ALONE {
+        repo::output(
+            &repo::path(folder),
+            "cargo",
+            &["update", "--workspace"].map(str::to_owned),
+        )?;
+    }
+
+    Ok(())
 }
 
 fn announce(version: &str) -> Result<(), String> {
