@@ -86,13 +86,15 @@ Both AltStore sources keep the last five versions, so you can go back when a bet
 
 The [install page](/install) adds each source to its app in one tap.
 
+AltStore and SideStore offer whatever version their source lists, even when it is older than the one you have. So astral's own updates follow the same source: **One Update a Day** in Settings, then astral, then Updates is on when AltStore, SideStore or Feather installed astral. Turn it off if you added the source with every beta.
+
 ## Updating Without a Jailbreak
 
 Open Settings, then astral, then Updates, and tap **Update to** the new version. What is downloaded depends on Discord:
 
 | The new version has | What astral downloads |
 | --- | --- |
-| The Discord version you have installed | Only astral's own files, about 11 MB. astral builds the IPA on your device from the installed app and opens the share sheet, where you choose your signer |
+| The Discord version you have installed | Only astral's own files, about 11 MB. astral builds the IPA on your device from the installed app. SideStore then opens and installs it. With another signer, choose it in the share sheet |
 | A newer Discord version | Only what changed, when the release has patches for the Discord version you have. Otherwise the full IPA, through your signer |
 
 Releases carry patches for the last few Discord versions, so an app that is a few days old usually still updates with the smaller download.
@@ -102,6 +104,12 @@ astral builds an update on your device only when the release signed the instruct
 Your signer still has to sign and install the update. Building it needs about 150 MB of free space for a moment. A source added to AltStore, SideStore or Feather always downloads the full IPA.
 
 If you switch from the slim version to the full one, the Discord files that the slim version left out are downloaded too.
+
+If a signing tool has a known problem, such as Apple refusing sign-ins, the update sheet and the [install page](/install#sideload) say so and link to what is known.
+
+## Updating on Android or With a Jailbreak
+
+**Update to** opens Obtainium, Sileo or Zebra on astral. Without them it downloads the one file that matches your install: the app, the slim app, the module or the package for your jailbreak.
 
 ## Updating the Android Module
 
