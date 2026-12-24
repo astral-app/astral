@@ -108,6 +108,15 @@ fn ordered_ids<'a>(local: &'a [Install], remote: &'a [Install]) -> Vec<&'a str> 
         .collect()
 }
 
+fn has_install(kind: &KindDocument, id: &str) -> bool {
+    kind.installs.iter().any(|install| install.id == id)
+}
+
+/// Whether the cloud has an addon this device never got, so nothing missing here was removed by the user.
+fn never_arrived(id: &str, base: &KindDocument, remote: &KindDocument) -> bool {
+    has_install(remote, id) && !has_install(base, id)
+}
+
 fn merge_kind(
     kind: &str,
     base: &KindDocument,
@@ -179,7 +188,11 @@ fn merge_kind(
         }
     }
 
-    let applied = merge_value(&base.applied, &local.applied, &remote.applied);
+    let agreed = base
+        .applied
+        .clone()
+        .filter(|id| !never_arrived(id, base, remote));
+    let applied = merge_value(&agreed, &local.applied, &remote.applied);
 
     if applied.pull {
         actions.push(Action::Apply {
@@ -285,11 +298,14 @@ pub fn merge(base: &Document, local: &Document, remote: &Document) -> Merged {
         .chain(local.settings.keys())
         .chain(remote.settings.keys())
         .collect();
+    let (known_plugins, cloud_plugins) = (base.kind("plugins"), remote.kind("plugins"));
     let mut settings = BTreeMap::new();
 
     for name in names {
         let (base, local, remote) = (
-            base.settings.get(name),
+            base.settings
+                .get(name)
+                .filter(|_| !never_arrived(name, &known_plugins, &cloud_plugins)),
             local.settings.get(name),
             remote.settings.get(name),
         );
@@ -401,10 +417,19 @@ pub fn reconcile_base(document: &Document, previous: &Document, failed: &[Action
 
     for action in failed {
         match action {
-            Action::Install { kind, install } => result
-                .kind_mut(kind)
-                .installs
-                .retain(|kept| kept.id != install.id),
+            Action::Install { kind, install } => {
+                result
+                    .kind_mut(kind)
+                    .installs
+                    .retain(|kept| kept.id != install.id);
+
+                if kind == "plugins" {
+                    result.settings.remove(&install.id);
+                }
+            }
+            Action::Apply { kind, .. } => {
+                result.kind_mut(kind).applied = previous.kind(kind).applied;
+            }
             Action::Delete { kind, id } => {
                 if let Some(install) = previous
                     .kind(kind)

@@ -385,7 +385,17 @@ fn delete(kind: &str, id: &str) -> bool {
     !is_installed(kind, id)
 }
 
+fn is_available(kind: &str, id: &str) -> bool {
+    settings::host_list(listed_method(kind))
+        .iter()
+        .any(|entry| text(entry, "id") == id)
+}
+
 fn apply_pack(kind: &str, id: Option<&str>) -> bool {
+    if id.is_some_and(|id| !is_available(kind, id)) {
+        return false;
+    }
+
     settings::select_pack(pack_kind(kind), id.unwrap_or(DEFAULT_APPLIED))
 }
 
