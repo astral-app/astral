@@ -3,13 +3,14 @@ import '~/addons/addons.css';
 import '~/addons/addon-page.css';
 
 import { Link } from '@tanstack/solid-router';
-import { For, Show } from 'solid-js';
+import { For, onSettled, Show } from 'solid-js';
 
-import { ChevronLeftIcon, DownloadIcon, LinkIcon } from '~/ui/icons';
+import { ChevronLeftIcon, DownloadIcon, LinkIcon, PhoneIcon } from '~/ui/icons';
 import { Tooltip, toast } from '~/ui';
 
 import { type Addon, addons, formatDate, formatSize, installUrl, tabOf, tagsOf } from './catalog';
 import { AddonCard, AddonGlyph, Tag } from './card';
+import { resumeSend, send } from './send-to-phone';
 import { AddonSidebar } from './sidebar';
 import { AddonBody } from './previews';
 
@@ -60,6 +61,8 @@ export function AddonPage(props: AddonPageProps) {
 	const addon = () => props.addon;
 	const tab = () => tabOf(addon().kind);
 
+	onSettled(() => resumeSend(props.addon));
+
 	return (
 		<div class='addon-page wrap'>
 			<header class='addon-header'>
@@ -90,6 +93,16 @@ export function AddonPage(props: AddonPageProps) {
 							onClick={copyLink}
 						>
 							<LinkIcon />
+						</Tooltip>
+						<Tooltip
+							label='Send to my phone'
+							aria-label='Send to my phone'
+							data-variant='icon'
+							data-send
+							side='bottom'
+							onClick={() => void send(addon())}
+						>
+							<PhoneIcon />
 						</Tooltip>
 						<a href={installUrl(addon())} data-variant='primary'>
 							<DownloadIcon />
