@@ -14,6 +14,8 @@ import { nodeAt, pictureSource } from './phoenix-style';
 import { fieldPadding, isField, wraps, type Field } from './field';
 import { echoInto } from './typed-echo';
 import { RiveView } from './rive-view';
+import { saidBy, spokenAttributes, spokenField, type Spoken } from './spoken';
+import { SpokenText } from './spoken-text';
 
 /** Where a drawn text field reports that it shows its own text, or leaves it to the canvas again. */
 export type EditField = (path: string, editing: boolean) => void;
@@ -23,6 +25,7 @@ type GpuTargetsProps = {
 	tree: PhoenixNode;
 	drawing: Drawing;
 	scroller: number | null;
+	spoken?: Spoken;
 	mounted: (path: string, element: HTMLElement) => void;
 	scrolled: () => void;
 	edit: EditField;
@@ -32,6 +35,7 @@ type Item =
 	| { key: string; order: number; target: DrawTarget }
 	| { key: string; order: number; scroller: DrawScroller; index: number };
 
+const SCRIM = { role: 'button', 'aria-label': 'Close' } as const;
 const MEDIA_STYLE = 'position:absolute;inset:0;width:100%;height:100%';
 
 function textProp(node: PhoenixNode | undefined, key: string): string | undefined {
@@ -102,8 +106,17 @@ function GpuMedia(props: { node: PhoenixNode; style: string }) {
 	);
 }
 
-function GpuTarget(props: { tree: PhoenixNode; target: DrawTarget; edit: EditField }) {
+type GpuTargetProps = {
+	tree: PhoenixNode;
+	target: DrawTarget;
+	spoken?: Spoken;
+	edit: EditField;
+};
+
+function GpuTarget(props: GpuTargetProps) {
 	const node = createMemo(() => nodeAt(props.tree, props.target.path));
+	const said = createMemo(() => saidBy(props.spoken, node()));
+	const readable = () => (node()?.kind === 'text' && !said()?.hidden ? node() : undefined);
 	const id = () => props.target.id ?? undefined;
 	const value = createMemo(() => textProp(node(), 'value') ?? '');
 	let element: Element | undefined;
@@ -150,19 +163,25 @@ function GpuTarget(props: { tree: PhoenixNode; target: DrawTarget; edit: EditFie
 		<Switch
 			fallback={
 				<div
-					role='presentation'
+					{...(props.target.scrim ? SCRIM : spokenAttributes(said()))}
 					class='phoenix-gpu-target'
 					style={`${placed(props.target.frame)}${slopStyle(node())}`}
+					data-reading={props.target.reading ? '' : undefined}
 					data-slop={slopStyle(node()) ? '' : undefined}
 					data-phoenix-id={id()}
 					data-scrim={props.target.scrim ? '' : undefined}
 					data-sheet={props.target.sheet ? JSON.stringify(props.target.sheet) : undefined}
 					ref={remember}
-				/>
+				>
+					<Show when={said() && readable()}>
+						{(shown) => <SpokenText node={shown()} />}
+					</Show>
+				</div>
 			}
 		>
 			<Match when={props.target.input && wraps(node())}>
 				<textarea
+					{...spokenField(said())}
 					rows={1}
 					class='phoenix-input phoenix-gpu-target'
 					style={inputStyle(props.target, node())}
@@ -177,6 +196,7 @@ function GpuTarget(props: { tree: PhoenixNode; target: DrawTarget; edit: EditFie
 			</Match>
 			<Match when={props.target.input}>
 				<input
+					{...spokenField(said())}
 					class='phoenix-input phoenix-gpu-target'
 					style={inputStyle(props.target, node())}
 					data-phoenix-id={id()}
@@ -191,6 +211,7 @@ function GpuTarget(props: { tree: PhoenixNode; target: DrawTarget; edit: EditFie
 			<Match when={props.target.media && node()}>
 				{(media) => (
 					<div
+						{...spokenAttributes(said())}
 						class='phoenix-gpu-target phoenix-gpu-media'
 						style={placed(props.target.frame)}
 						data-phoenix-id={id()}
@@ -232,12 +253,18 @@ export function GpuTargets(props: GpuTargetsProps) {
 					<>
 						<Show when={target()}>
 							{(shown) => (
-								<GpuTarget tree={props.tree} target={shown()} edit={props.edit} />
+								<GpuTarget
+									tree={props.tree}
+									target={shown()}
+									spoken={props.spoken}
+									edit={props.edit}
+								/>
 							)}
 						</Show>
 						<Show when={held()}>
 							{(shown) => (
 								<div
+									tabindex={-1}
 									class='phoenix-gpu-scroller'
 									style={placed(shown().scroller.viewport)}
 									ref={(element) => props.mounted(shown().scroller.path, element)}

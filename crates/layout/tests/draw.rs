@@ -178,6 +178,30 @@ fn pressables_and_inputs_become_targets() {
 }
 
 #[test]
+fn words_outside_a_control_can_be_read_but_not_touched() {
+    let request: Request = serde_json::from_value(json!({
+        "width": 100.0,
+        "height": 100.0,
+        "tree": { "kind": "view", "props": {}, "children": [
+            { "kind": "view", "props": { "height": 30, "role": "header", "accessibilityLabel": "Channels" } },
+            { "kind": "view", "props": { "height": 30, "role": "button" }, "children": [
+                { "kind": "view", "props": { "height": 10, "accessibilityLabel": "general" } },
+            ] },
+            { "kind": "view", "props": { "height": 30 } },
+        ] },
+    }))
+    .expect("request");
+    let drawing = draw(&request.tree, &layout(&request));
+    let found: Vec<(&str, bool)> = drawing
+        .targets
+        .iter()
+        .map(|target| (target.path.as_str(), target.reading))
+        .collect();
+
+    assert_eq!(found, [("0", true), ("1", false)]);
+}
+
+#[test]
 fn animated_nodes_become_media_targets() {
     let request: Request = serde_json::from_value(json!({
         "width": 100.0,

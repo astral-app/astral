@@ -25,4 +25,4 @@ export type Sheet = { frame: Layout.Frame; radii: [number, number, number, numbe
 
 export type Stop = { at: number; color: [number, number, number, number] };
 
-export type Target = { path: string; id: string | null; scroller: number | null; order: number; frame: Layout.Frame; input: boolean; media: boolean; scrim: boolean; sheet: Sheet | null };
+export type Target = { path: string; id: string | null; scroller: number | null; order: number; frame: Layout.Frame; input: boolean; media: boolean; reading: boolean; scrim: boolean; sheet: Sheet | null };

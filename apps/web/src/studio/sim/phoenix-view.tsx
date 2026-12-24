@@ -1,7 +1,17 @@
 import './phoenix.css';
 import { textScale, withTextScale } from './text-scale';
 
-import { For, Match, Show, Switch, createEffect, createMemo, createSignal, flush } from 'solid-js';
+import {
+	For,
+	Match,
+	Show,
+	Switch,
+	createEffect,
+	createMemo,
+	createSignal,
+	flush,
+	untrack,
+} from 'solid-js';
 
 import {
 	type PhoenixFrame,
@@ -27,8 +37,18 @@ import { withKindDefaults } from './phoenix-kind-defaults';
 import { rememberNode } from './phoenix-inspector';
 import { LottieView } from './lottie-view';
 import { RiveView } from './rive-view';
+import { wraps, type Field } from './field';
+import { echoInto } from './typed-echo';
 import { GpuScreen } from './gpu-screen';
 import { gpuDrawing } from './gpu-mode';
+import {
+	pieceAttributes,
+	piecesOf,
+	saidBy,
+	spokenAttributes,
+	spokenField,
+	type Spoken,
+} from './spoken';
 import { directionOf, inDirection, screenDirection } from './direction';
 
 export type PhoenixViewProps = {
@@ -36,6 +56,7 @@ export type PhoenixViewProps = {
 	path?: string;
 	frames?: () => PhoenixFrames | undefined;
 	styles?: () => PhoenixStyles | undefined;
+	spoken?: () => Spoken | undefined;
 };
 
 export type PhoenixScreenProps = {
@@ -44,6 +65,7 @@ export type PhoenixScreenProps = {
 	scene?: string;
 	painted?: (scene: string | undefined) => void;
 	resting?: boolean;
+	spoken?: Spoken;
 	laidOut?: (tree: PhoenixNode, frames: PhoenixFrames) => void;
 };
 
@@ -51,18 +73,62 @@ type LaidOut = { scene: string | undefined; tree: PhoenixNode; frames: PhoenixFr
 
 type Styled = { tree: PhoenixNode; styles: PhoenixStyles };
 
+type Unplaced = { scene: string | undefined; tree: PhoenixNode } & Partial<
+	Pick<Placed, 'frames' | 'styles'>
+>;
+
+type Placed = LaidOut & Pick<Styled, 'styles'>;
+
 type Shown = { built: PhoenixNode; tree: PhoenixNode };
 
 function screenHeight(root: PhoenixFrame | undefined): string | undefined {
 	return root?.[3] ? `height:${root[1] + root[3]}px` : undefined;
 }
 
+const SCROLLERS = new Set(['list', 'scroll', 'hscroll']);
 const EDITABLE_PREFIX = 'astral.input.';
 
 function placedStyle(props: PhoenixViewProps): string {
 	const path = props.path ?? '';
 
 	return `${props.styles?.()?.[path] ?? ''}${frameStyle(props.frames?.()?.[path])}`;
+}
+
+function createDrawn(props: PhoenixViewProps) {
+	const [element, setElement] = createSignal<Element>();
+
+	createEffect(
+		() => [element(), props.node] as const,
+		([drawn, node]) => {
+			if (drawn) {
+				rememberNode(drawn, node);
+			}
+		},
+	);
+
+	return (drawn: Element) => {
+		rememberNode(
+			drawn,
+			untrack(() => props.node),
+		);
+		setElement(drawn);
+	};
+}
+
+function saidIn(props: PhoenixViewProps) {
+	return saidBy(props.spoken?.(), props.node);
+}
+
+function boxAttributes(props: PhoenixViewProps) {
+	const attributes = spokenAttributes(saidIn(props));
+
+	return SCROLLERS.has(props.node.kind) ? { ...attributes, tabindex: '-1' } : attributes;
+}
+
+function linkIn(props: PhoenixViewProps, index: number) {
+	return saidIn(props) && !saidIn(props)?.hidden
+		? pieceAttributes(piecesOf(props.node)[index])
+		: {};
 }
 
 function stickToEnd(element: HTMLElement): () => void {
@@ -83,18 +149,22 @@ function stickToEnd(element: HTMLElement): () => void {
 }
 
 function PhoenixText(props: PhoenixViewProps) {
+	const drawn = createDrawn(props);
+
 	return (
 		<span
+			{...spokenAttributes(saidIn(props))}
 			class='phoenix-text'
 			style={placedStyle(props)}
-			ref={(element) => rememberNode(element, props.node)}
+			ref={drawn}
 		>
 			<For each={spans(props.node)} keyed={false}>
-				{(span) => (
+				{(span, index) => (
 					<Show
 						when={span().image}
 						fallback={
 							<span
+								{...linkIn(props, index)}
 								style={{
 									color: span().color,
 									'font-weight': span().bold ? '700' : undefined,
@@ -114,37 +184,68 @@ function PhoenixText(props: PhoenixViewProps) {
 	);
 }
 
-function isEditable(node: PhoenixNode): boolean {
+function isEditable({ node, spoken }: PhoenixViewProps): boolean {
 	return (
 		node.kind === 'input' &&
-		typeof node.props.accessibilityId === 'string' &&
-		node.props.accessibilityId.startsWith(EDITABLE_PREFIX)
+		(spoken?.() !== undefined ||
+			(typeof node.props.accessibilityId === 'string' &&
+				node.props.accessibilityId.startsWith(EDITABLE_PREFIX)))
 	);
 }
 
 function PhoenixInput(props: PhoenixViewProps) {
 	const text = (key: string) =>
 		typeof props.node.props[key] === 'string' ? (props.node.props[key] as string) : '';
+	const value = createMemo(() => text('value'));
+	const style = () =>
+		`${placedStyle(props)};--placeholder:${text('placeholderColor') || 'currentColor'}`;
+	const drawn = createDrawn(props);
+	let element: Field | undefined;
+
+	function remember(mounted: Field) {
+		element = mounted;
+		echoInto(mounted, untrack(value));
+		drawn(mounted);
+	}
+
+	createEffect(value, (typed) => element && echoInto(element, typed));
 
 	return (
-		<input
-			class='phoenix-input'
-			style={`${placedStyle(props)};--placeholder:${text('placeholderColor') || 'currentColor'}`}
-			data-phoenix-id={text('accessibilityId')}
-			value={text('value')}
-			placeholder={text('placeholder')}
-			ref={(element) => rememberNode(element, props.node)}
-		/>
+		<Show
+			when={wraps(props.node)}
+			fallback={
+				<input
+					{...spokenField(saidIn(props))}
+					class='phoenix-input'
+					style={style()}
+					data-phoenix-id={text('accessibilityId')}
+					placeholder={text('placeholder')}
+					ref={remember}
+				/>
+			}
+		>
+			<textarea
+				{...spokenField(saidIn(props))}
+				rows={1}
+				class='phoenix-input'
+				style={style()}
+				data-phoenix-id={text('accessibilityId')}
+				placeholder={text('placeholder')}
+				ref={remember}
+			/>
+		</Show>
 	);
 }
 
 function PhoenixIcon(props: PhoenixViewProps) {
 	const source = () => pictureSource(props.node);
+	const drawn = createDrawn(props);
 
 	return (
 		<div
+			{...spokenAttributes(saidIn(props))}
 			class={['phoenix-icon', { 'phoenix-icon-missing': !source() }]}
-			ref={(element) => rememberNode(element, props.node)}
+			ref={drawn}
 			style={`${placedStyle(props)};--icon-tint:${iconTint(props.node) ?? '#abacb2'};--icon-source:${source() ? `url("${source()}")` : 'none'}`}
 		/>
 	);
@@ -152,6 +253,7 @@ function PhoenixIcon(props: PhoenixViewProps) {
 
 function PhoenixBox(props: PhoenixViewProps) {
 	const [element, setElement] = createSignal<HTMLDivElement>();
+	const drawn = createDrawn(props);
 	const scrim = () =>
 		typeof props.node.props.scrimColor === 'string'
 			? `;--scrim:${props.node.props.scrimColor}`
@@ -164,6 +266,7 @@ function PhoenixBox(props: PhoenixViewProps) {
 
 	return (
 		<div
+			{...boxAttributes(props)}
 			class={[
 				`phoenix-${props.node.kind}`,
 				{
@@ -180,7 +283,7 @@ function PhoenixBox(props: PhoenixViewProps) {
 					: undefined
 			}
 			ref={(target) => {
-				rememberNode(target, props.node);
+				drawn(target);
 				setElement(target);
 			}}
 		>
@@ -191,6 +294,7 @@ function PhoenixBox(props: PhoenixViewProps) {
 						path={childPath(props.path ?? '', index)}
 						frames={props.frames}
 						styles={props.styles}
+						spoken={props.spoken}
 					/>
 				)}
 			</For>
@@ -214,6 +318,7 @@ function PhoenixBox(props: PhoenixViewProps) {
 export function PhoenixView(props: PhoenixViewProps) {
 	const node = () => props.node;
 	const style = () => placedStyle(props);
+	const drawn = createDrawn(props);
 
 	return (
 		<Switch
@@ -223,16 +328,18 @@ export function PhoenixView(props: PhoenixViewProps) {
 					path={props.path}
 					frames={props.frames}
 					styles={props.styles}
+					spoken={props.spoken}
 				/>
 			}
 		>
 			<Match when={isHidden(node())}>{null}</Match>
-			<Match when={isEditable(node())}>
+			<Match when={isEditable(props)}>
 				<PhoenixInput
 					node={node()}
 					path={props.path}
 					frames={props.frames}
 					styles={props.styles}
+					spoken={props.spoken}
 				/>
 			</Match>
 			<Match when={isText(node())}>
@@ -241,6 +348,7 @@ export function PhoenixView(props: PhoenixViewProps) {
 					path={props.path}
 					frames={props.frames}
 					styles={props.styles}
+					spoken={props.spoken}
 				/>
 			</Match>
 			<Match when={node().kind === 'lottie'}>
@@ -273,16 +381,18 @@ export function PhoenixView(props: PhoenixViewProps) {
 					path={props.path}
 					frames={props.frames}
 					styles={props.styles}
+					spoken={props.spoken}
 				/>
 			</Match>
 			<Match when={isPicture(node()) && pictureSource(node())}>
 				{(source) => (
 					<img
+						{...spokenAttributes(saidIn(props))}
 						class='phoenix-picture'
 						style={style()}
 						src={source()}
 						alt=''
-						ref={(element) => rememberNode(element, node())}
+						ref={drawn}
 					/>
 				)}
 			</Match>
@@ -407,10 +517,32 @@ export function PhoenixScreen(props: PhoenixScreenProps) {
 		},
 	);
 
+	const placed = createMemo((before: Placed | undefined) => {
+		const [shown, laid, computed] = [tree(), frames(), styles()];
+
+		return shown && laid && computed
+			? { scene: laidOut()?.scene, tree: shown, frames: laid, styles: computed }
+			: before;
+	});
+	const drawings = (): Unplaced[] => {
+		const unplaced = failed() ? built() : tree();
+		const latest = failed() ? undefined : placed();
+
+		return latest ? [latest] : unplaced ? [{ scene: props.scene, tree: unplaced }] : [];
+	};
+
 	const drawnByPage = () => (
-		<Show when={tree() ?? (failed() ? built() : undefined)}>
-			{(shown) => <PhoenixView node={shown()} path='' frames={frames} styles={styles} />}
-		</Show>
+		<For each={drawings()} keyed={(drawing: Unplaced) => drawing.scene}>
+			{(drawing) => (
+				<PhoenixView
+					node={drawing().tree}
+					path=''
+					frames={() => drawing().frames}
+					styles={() => drawing().styles}
+					spoken={() => props.spoken}
+				/>
+			)}
+		</For>
 	);
 
 	return (
@@ -425,6 +557,7 @@ export function PhoenixScreen(props: PhoenixScreenProps) {
 							fallback={drawnByPage()}
 							painted={props.painted}
 							resting={props.resting}
+							spoken={props.spoken}
 						/>
 					)}
 				</Show>
