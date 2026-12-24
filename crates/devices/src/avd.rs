@@ -512,7 +512,7 @@ fn installed_libraries() -> Result<Vec<String>, String> {
 fn swap() -> Result<(), String> {
     let started = Instant::now();
     let device = adb::open("")?;
-    let library = android::native_library(&device.property("ro.product.cpu.abi"))?;
+    let library = android::swap_library(&device.property("ro.product.cpu.abi"))?;
     let targets = installed_libraries()?;
 
     if targets.is_empty() {

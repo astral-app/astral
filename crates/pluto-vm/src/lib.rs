@@ -1,4 +1,5 @@
 #![feature(explicit_tail_calls, rust_preserve_none_cc)]
+#![cfg_attr(astral_hwasan, feature(sanitize))]
 #![allow(incomplete_features)]
 
 mod base;

@@ -146,6 +146,7 @@ fn author_name() -> String {
             .string("user.name")
             .map(|name| name.to_string())
     });
+
     let from_globals = || {
         gix::config::File::from_globals()
             .ok()
@@ -168,11 +169,9 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         "create" => create(rest),
         "test" => test(rest),
         "lint" => lint(rest),
-        "lsp" => crate::lsp::run_with_commands(
-            rest,
-            env!("CARGO_PKG_VERSION"),
-            Some(crate::editor::command),
-        ),
+        "lsp" => {
+            crate::lsp::run_with_commands(rest, crate::repo::VERSION, Some(crate::editor::command))
+        }
         "dap" => crate::dap::run(),
         "editor" => crate::editor::run(rest),
         "keygen" | "sign" | "link" => {

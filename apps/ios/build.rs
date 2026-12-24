@@ -205,15 +205,18 @@ fn swift_bridge_sources(output: &Path) -> std::io::Result<(PathBuf, [PathBuf; 2]
 fn compile_swift(output: &Path) -> bool {
     let source = PathBuf::from("swift/ai.swift");
     println!("cargo:rerun-if-changed={}", source.display());
+
     let Some((program, arguments, sdk)) = swift_compiler() else {
         return false;
     };
+
     let Ok((header, bridge_sources)) = swift_bridge_sources(output) else {
         println!(
             "cargo:warning=swift-bridge bindings could not be written; astral.ai reports unsupported"
         );
         return false;
     };
+
     let archive = output.join("libastral_swift.a");
     let built = Command::new(program)
         .args(arguments)
@@ -261,7 +264,19 @@ fn compile_swift(output: &Path) -> bool {
     true
 }
 
+fn embed_dependencies() {
+    println!("cargo:rerun-if-env-changed=ASTRAL_DEPENDENCIES");
+    println!("cargo::rustc-check-cfg=cfg(astral_dependencies)");
+
+    if let Ok(list) = env::var("ASTRAL_DEPENDENCIES") {
+        println!("cargo:rerun-if-changed={list}");
+        println!("cargo:rustc-env=ASTRAL_DEPENDENCIES={list}");
+        println!("cargo:rustc-cfg=astral_dependencies");
+    }
+}
+
 fn main() {
+    embed_dependencies();
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo::rustc-check-cfg=cfg(linux_host)");
     println!("cargo::rustc-check-cfg=cfg(astral_swift)");

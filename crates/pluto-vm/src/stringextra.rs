@@ -77,7 +77,7 @@ fn split(vm: &mut Vm, arguments: Vec<Value>) -> Results {
     let text = check_bytes(&arguments, 0, "split")?;
     let separator = check_bytes(&arguments, 1, "split")?;
     let limit = optional_integer(&arguments, 2, "split", i64::MAX)?.saturating_sub(1);
-    let limit = usize::try_from(limit).unwrap_or(0);
+    let limit = usize::try_from(limit.max(0)).unwrap_or(usize::MAX);
     let mut parts: Vec<&[u8]> = Vec::new();
     let mut start = 0;
 

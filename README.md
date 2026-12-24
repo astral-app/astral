@@ -92,7 +92,7 @@ mbx astral build-deb
 
 Use `forge` wherever you would type `cargo` (`forge build`, `forge clippy`, `forge test --fast`): it compiles with the Forge backend instead of LLVM, which builds the workspace about 17% faster from cold and rebuilds after an edit about 16% faster. `cargo astral check` and `cargo astral test` use Forge on their own when it is installed; `ASTRAL_FORGE=0` turns it off. Crates Forge cannot compile yet fall back to LLVM with a `forge: warning:` line. iOS and Android packages and CI still build with LLVM through mbx.
 
-`cargo astral` builds the `astral` CLI; run it with no arguments to list every command. `cargo astral watch` keeps a booted device in step while you work: edited plugins are pushed, and core or native edits redeploy to the vphone (`DEVICE=android` for the emulator).
+`cargo astral` builds the `astral` CLI; run it with no arguments to list every command. `cargo astral watch` keeps a booted device in step while you work: edited plugins are pushed, core or native edits swap in an unoptimised library within seconds, and theme edits redeploy to the vphone (`DEVICE=android` for the emulator).
 
 `cargo astral mcp` serves the device tools (status, plugin push and eval, logs, network, open, tap, screenshot, wire capture, any CLI command) to coding agents over MCP stdio, plus headless tools that need no device: a plugin's mocked tests, a stand-in Phoenix run, sheet or toast renders, and a simulated phone they can start, read, tap, type on, rewind and compare (`sim_*`). The repository's `.mcp.json` registers it.
 
