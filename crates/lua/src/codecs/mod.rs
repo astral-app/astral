@@ -10,105 +10,108 @@ pub mod resource;
 pub mod url;
 pub mod xml;
 
-use core::ffi::{CStr, c_int};
+use core::ffi::c_int;
 
-use crate::api::{self as lua, CFunction, LuaState};
+use crate::api::{HostFunction, Outcome};
+use crate::handle::Lua;
 
-type Codec = fn(&[u8], bool) -> Vec<u8>;
+fn give(lua: &mut Lua, bytes: &[u8]) -> Outcome {
+    lua.push_bytes(bytes);
 
-unsafe fn checked_bytes<'a>(state: *mut LuaState, index: c_int) -> &'a [u8] {
-    let mut length = 0;
-    let text = unsafe { lua::luaL_checklstring(state, index, &mut length) };
-    unsafe { core::slice::from_raw_parts(text.cast::<u8>(), length) }
+    Ok(1)
 }
 
-unsafe fn flag(state: *mut LuaState, default: bool) -> bool {
-    if unsafe { lua::lua_gettop(state) } >= 2 {
-        unsafe { lua::lua_toboolean(state, 2) != 0 }
+fn flag(lua: &Lua, default: bool) -> bool {
+    if lua.top() >= 2 {
+        lua.to_bool(2)
     } else {
         default
     }
 }
 
-unsafe fn push(state: *mut LuaState, bytes: &[u8]) -> c_int {
-    unsafe { lua::lua_pushlstring(state, bytes.as_ptr().cast(), bytes.len()) };
-    1
+fn base64_encode(lua: &mut Lua) -> Outcome {
+    let encoded = base64::encode(lua.check_bytes(1)?, flag(lua, true));
+
+    give(lua, &encoded)
 }
 
-unsafe fn run(state: *mut LuaState, codec: Codec, default_flag: bool) -> c_int {
-    let input = unsafe { checked_bytes(state, 1) };
-    let enabled = unsafe { flag(state, default_flag) };
-    let output = codec(input, enabled);
-    unsafe { push(state, &output) }
+fn base64_decode(lua: &mut Lua) -> Outcome {
+    let decoded = base64::decode(lua.check_bytes(1)?);
+
+    give(lua, &decoded)
 }
 
-macro_rules! lua_function {
-    ($name:ident, $codec:expr, $default:expr) => {
-        unsafe extern "C" fn $name(state: *mut LuaState) -> c_int {
-            unsafe { run(state, $codec, $default) }
-        }
-    };
+fn base64_url_encode(lua: &mut Lua) -> Outcome {
+    let encoded = base64::url_encode(lua.check_bytes(1)?, flag(lua, false));
+
+    give(lua, &encoded)
 }
 
-lua_function!(base64_encode, base64::encode, true);
-lua_function!(base64_decode, |data, _| base64::decode(data), false);
-lua_function!(base64_url_encode, base64::url_encode, false);
-lua_function!(base64_url_decode, |data, _| base64::url_decode(data), false);
-lua_function!(base32_encode, base32::encode, true);
-lua_function!(base32_decode, |data, _| base32::decode(data), false);
-lua_function!(
-    base58_encode,
-    |data, pad| if pad {
+fn base64_url_decode(lua: &mut Lua) -> Outcome {
+    let decoded = base64::url_decode(lua.check_bytes(1)?);
+
+    give(lua, &decoded)
+}
+
+fn base32_encode(lua: &mut Lua) -> Outcome {
+    let encoded = base32::encode(lua.check_bytes(1)?, flag(lua, true));
+
+    give(lua, &encoded)
+}
+
+fn base32_decode(lua: &mut Lua) -> Outcome {
+    let decoded = base32::decode(lua.check_bytes(1)?);
+
+    give(lua, &decoded)
+}
+
+fn base58_encode(lua: &mut Lua) -> Outcome {
+    let data = lua.check_bytes(1)?;
+    let encoded = if flag(lua, false) {
         base58::encode_with_padding(data)
     } else {
         base58::encode(data)
-    },
-    false
-);
-lua_function!(base58_decode, |data, _| base58::decode(data), false);
+    };
 
-unsafe fn library(state: *mut LuaState, functions: &[(&CStr, CFunction)]) -> c_int {
-    unsafe { lua::lua_createtable(state, 0, functions.len() as c_int) };
+    give(lua, &encoded)
+}
+
+fn base58_decode(lua: &mut Lua) -> Outcome {
+    let decoded = base58::decode(lua.check_bytes(1)?);
+
+    give(lua, &decoded)
+}
+
+fn library(lua: &mut Lua, functions: &[(&str, HostFunction)]) -> Outcome {
+    lua.create_table(0, functions.len() as c_int);
+
     for (name, function) in functions {
-        unsafe {
-            lua::lua_pushcclosure(state, *function, 0);
-            lua::lua_setfield(state, -2, name.as_ptr());
-        }
+        lua.push_function(*function);
+        lua.set_field(-2, name);
     }
-    1
+
+    Ok(1)
 }
 
 /// Opens the Rust `base64` library with Pluto's `encode`, `decode`, `urlencode` and `urldecode`.
-pub unsafe extern "C" fn open_base64(state: *mut LuaState) -> c_int {
-    unsafe {
-        library(
-            state,
-            &[
-                (c"encode", base64_encode),
-                (c"decode", base64_decode),
-                (c"urlencode", base64_url_encode),
-                (c"urldecode", base64_url_decode),
-            ],
-        )
-    }
+pub fn open_base64(lua: &mut Lua) -> Outcome {
+    library(
+        lua,
+        &[
+            ("encode", base64_encode),
+            ("decode", base64_decode),
+            ("urlencode", base64_url_encode),
+            ("urldecode", base64_url_decode),
+        ],
+    )
 }
 
 /// Opens the Rust `base32` library with Pluto's `encode` and `decode`.
-pub unsafe extern "C" fn open_base32(state: *mut LuaState) -> c_int {
-    unsafe {
-        library(
-            state,
-            &[(c"encode", base32_encode), (c"decode", base32_decode)],
-        )
-    }
+pub fn open_base32(lua: &mut Lua) -> Outcome {
+    library(lua, &[("encode", base32_encode), ("decode", base32_decode)])
 }
 
 /// Opens the Rust `base58` library with Pluto's `encode` and `decode`.
-pub unsafe extern "C" fn open_base58(state: *mut LuaState) -> c_int {
-    unsafe {
-        library(
-            state,
-            &[(c"encode", base58_encode), (c"decode", base58_decode)],
-        )
-    }
+pub fn open_base58(lua: &mut Lua) -> Outcome {
+    library(lua, &[("encode", base58_encode), ("decode", base58_decode)])
 }

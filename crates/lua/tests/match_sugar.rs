@@ -1,47 +1,15 @@
-use std::ffi::CStr;
-
-use astral_lua::api::{self as lua, CFunction, LuaState};
-use astral_lua::{fn_keyword, match_sugar};
-
-const LIBRARIES: [(&CStr, CFunction); 3] = [
-    (c"_G", lua::luaopen_base),
-    (c"table", lua::luaopen_table),
-    (c"string", lua::luaopen_string),
-];
+use astral_lua::api::Mode;
+use astral_lua::handle::OwnedLua;
+use astral_lua::{libraries, match_sugar};
 
 fn run(script: &str) -> Result<String, String> {
-    let desugared = fn_keyword::desugar(script.as_bytes());
-    let state: *mut LuaState = unsafe { lua::luaL_newstate() };
-    for (name, open) in LIBRARIES {
-        unsafe {
-            lua::luaL_requiref(state, name.as_ptr(), open, 1);
-            lua::lua_settop(state, 0);
-        }
-    }
-    let status = unsafe {
-        let status = lua::luaL_loadbufferx(
-            state,
-            desugared.as_ptr().cast(),
-            desugared.len(),
-            c"=match".as_ptr(),
-            c"t".as_ptr(),
-        );
-        if status == lua::OK {
-            lua::lua_pcallk(state, 0, 1, 0, 0, std::ptr::null())
-        } else {
-            status
-        }
-    };
-    let mut length = 0;
-    let text = unsafe { lua::luaL_tolstring(state, -1, &mut length) };
-    let message =
-        String::from_utf8_lossy(unsafe { std::slice::from_raw_parts(text.cast::<u8>(), length) })
-            .into_owned();
-    unsafe { lua::lua_close(state) };
-    if status == lua::OK {
-        Ok(message)
+    let mut lua = OwnedLua::new();
+    lua.open_libraries(&libraries::STANDARD);
+
+    if lua.load(script.as_bytes(), "=match", Mode::Text) && lua.pcall(0, 1) {
+        Ok(lua.display(-1))
     } else {
-        Err(message)
+        Err(lua.display(-1))
     }
 }
 

@@ -1,23 +1,21 @@
 use astral_lua::handle::Lua;
-use astral_lua::sandbox::{Sandbox, astral_lua_sandbox_free, astral_lua_sandbox_new};
+use astral_lua::sandbox::Sandbox;
 use astral_lua::{origins, platform_constants};
 
 fn with_result(source: &str, check: impl FnOnce(&mut Lua)) {
-    let sandbox: *mut Sandbox = astral_lua_sandbox_new(8 << 20, 40, 5000);
-    let state = unsafe { astral_lua::sandbox::astral_lua_sandbox_state(sandbox) };
-    let mut lua = unsafe { Lua::from_raw(state) };
-    origins::install(&mut lua);
+    let mut sandbox = Sandbox::new(8 << 20, 40, 5000);
+    origins::install(sandbox.lua());
     let marked = origins::mark(source);
     assert_eq!(marked.lines().count(), source.lines().count());
-    let failed = unsafe { (*sandbox).load_source(marked.as_bytes(), b"probe") }
-        .or_else(|| unsafe { (*sandbox).call(0, 1) });
+    let failed = sandbox
+        .load_source(marked.as_bytes(), b"probe")
+        .or_else(|| sandbox.call(0, 1));
     assert_eq!(
         failed.map(|error| String::from_utf8_lossy(&error).into_owned()),
         None,
         "{marked}"
     );
-    check(&mut lua);
-    unsafe { astral_lua_sandbox_free(sandbox) };
+    check(sandbox.lua());
 }
 
 fn with_constants(source: &str) -> Vec<u8> {
@@ -82,9 +80,8 @@ fn every_addon_still_compiles_when_marked() {
         };
         let marked = origins::mark(&source);
         marked_addons += usize::from(marked != source);
-        let sandbox = astral_lua_sandbox_new(64 << 20, 40, 5000);
-        let failed = unsafe { (*sandbox).load_source(&with_constants(&marked), b"probe") };
-        unsafe { astral_lua_sandbox_free(sandbox) };
+        let mut sandbox = Sandbox::new(64 << 20, 40, 5000);
+        let failed = sandbox.load_source(&with_constants(&marked), b"probe");
         assert_eq!(
             failed.map(|error| String::from_utf8_lossy(&error).into_owned()),
             None,

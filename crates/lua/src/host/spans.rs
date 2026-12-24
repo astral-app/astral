@@ -1,4 +1,4 @@
-use astral_pluto_capi::marks::{self, Marks};
+use astral_pluto_vm::marks::{self, Marks};
 
 use crate::wire::tag::Tag;
 use core::ffi::{c_char, c_int};
@@ -283,10 +283,10 @@ fn encode_spans(lua: &mut Lua, index: c_int) -> Option<Vec<u8>> {
         for (name, key, kind) in fields {
             lua.get_field(-1, name);
 
-            if lua.kind(-1) != lua::TNIL {
+            if lua.kind(-1) != lua::Type::Nil {
                 match kind {
                     Kind::Text => {
-                        if lua.kind(-1) == lua::TSTRING
+                        if lua.kind(-1) == lua::Type::String
                             && let Some(text) = lua.bytes(-1).filter(|text| text.len() <= 8192)
                         {
                             entries.extend_from_slice(&key.to_ne_bytes());
@@ -340,7 +340,7 @@ fn encode_spans(lua: &mut Lua, index: c_int) -> Option<Vec<u8>> {
         lua.get_field(-1, "_raw");
         lua.get_field(-2, "_raw_count");
 
-        if lua.kind(-2) == lua::TSTRING && lua.is_integer(-1) {
+        if lua.kind(-2) == lua::Type::String && lua.is_integer(-1) {
             entries.extend_from_slice(lua.bytes(-2).unwrap_or_default());
             entry_count += lua.to_integer(-1) as u32;
         }

@@ -103,7 +103,7 @@ pub(crate) fn run_event_subscribers(event: Event, op: i64, data: Value) -> Outco
 
             let identifier = unsafe { (*plugin).identifier() };
 
-            if lua.kind(-1) == lua::TBOOLEAN && !lua.to_bool(-1) {
+            if lua.kind(-1) == lua::Type::Boolean && !lua.to_bool(-1) {
                 lua.set_top(top);
 
                 if let Some(earlier) = &replaced_by {

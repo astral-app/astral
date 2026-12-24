@@ -15,7 +15,7 @@ const PRESS_KEY: &str = "region";
 const ANCHOR_LENGTH: core::ops::RangeInclusive<usize> = 3..=95;
 
 fn me(lua: &Lua) -> &'static mut Plugin {
-    unsafe { &mut *host::plugin_of(lua.as_ptr()) }
+    unsafe { &mut *host::plugin_of(lua) }
 }
 
 pub fn press_prefix(identifier: u64) -> String {

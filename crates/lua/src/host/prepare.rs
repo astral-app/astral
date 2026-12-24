@@ -3,26 +3,12 @@ use std::sync::{Mutex, PoisonError};
 
 use super::install::{Identity, install_api, install_require};
 use super::{BUDGET_SLICES, MEMORY_LIMIT, Plugin, SLICE_INSTRUCTIONS};
-use crate::handle::Lua;
-use crate::sandbox::{Sandbox, astral_lua_sandbox_free, astral_lua_sandbox_new};
+use crate::api::Mode;
+use crate::sandbox::Sandbox;
 
-struct Prepared(*mut Sandbox);
+struct Prepared(Box<Sandbox>);
 
 unsafe impl Send for Prepared {}
-
-impl Prepared {
-    fn into_raw(self) -> *mut Sandbox {
-        let sandbox = self.0;
-        core::mem::forget(self);
-        sandbox
-    }
-}
-
-impl Drop for Prepared {
-    fn drop(&mut self) {
-        unsafe { astral_lua_sandbox_free(self.0) };
-    }
-}
 
 static PREPARED: Mutex<BTreeMap<String, Prepared>> = Mutex::new(BTreeMap::new());
 
@@ -51,32 +37,21 @@ fn job(owner: *mut Plugin) -> Option<Job> {
 }
 
 fn prepared(job: &Job) -> Option<Prepared> {
-    let sandbox = Prepared(astral_lua_sandbox_new(
-        MEMORY_LIMIT,
-        BUDGET_SLICES,
-        SLICE_INSTRUCTIONS,
-    ));
-
-    let state = unsafe { crate::sandbox::astral_lua_sandbox_state(sandbox.0) };
-
-    if state.is_null() {
-        return None;
-    }
-
-    let lua = &mut unsafe { Lua::from_raw(state) };
+    let mut sandbox = Sandbox::new(MEMORY_LIMIT, BUDGET_SLICES, SLICE_INSTRUCTIONS);
+    let lua = sandbox.lua();
     install_api(lua, job.owner.0, &job.identity);
     install_require(lua, job.owner.0);
 
-    let failed = unsafe {
-        let sandbox = &mut *sandbox.0;
+    let failed = sandbox
+        .load_prelude()
+        .or_else(|| sandbox.call(0, 0))
+        .or_else(|| {
+            let chunk = job.identity.identifier.as_bytes();
 
-        sandbox
-            .load_prelude()
-            .or_else(|| sandbox.call(0, 0))
-            .or_else(|| sandbox.load(&job.bytecode, job.identity.identifier.as_bytes(), b"b\0"))
-    };
+            sandbox.load(&job.bytecode, chunk, Mode::Bytecode)
+        });
 
-    failed.is_none().then_some(sandbox)
+    failed.is_none().then(|| Prepared(Box::new(sandbox)))
 }
 
 fn worker_count(jobs: usize) -> usize {
@@ -124,12 +99,12 @@ pub(crate) fn prepare_all(jobs: &[Job]) {
         .extend(ready);
 }
 
-pub(crate) fn take(identifier: &str) -> Option<*mut Sandbox> {
+pub(crate) fn take(identifier: &str) -> Option<Box<Sandbox>> {
     PREPARED
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .remove(identifier)
-        .map(Prepared::into_raw)
+        .map(|prepared| prepared.0)
 }
 
 pub(crate) fn discard_unused() {

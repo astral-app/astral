@@ -147,7 +147,7 @@ pub(crate) fn release_hooks(plugin: *mut Plugin) {
 
 fn pattern_matches(lua: &mut Lua, text: &str, pattern: &str) -> bool {
     let top = lua.top();
-    lua.get_global(c"string");
+    lua.get_global("string");
 
     if !lua.is_table(-1) {
         lua.set_top(top);
@@ -157,7 +157,7 @@ fn pattern_matches(lua: &mut Lua, text: &str, pattern: &str) -> bool {
     lua.get_field(-1, "find");
     lua.push_str(text);
     lua.push_str(pattern);
-    let matched = lua.pcall(2, 1) == lua::OK && lua.kind(-1) != lua::TNIL;
+    let matched = lua.pcall(2, 1) && lua.kind(-1) != lua::Type::Nil;
     lua.set_top(top);
 
     matched
@@ -358,7 +358,7 @@ fn exchange_argument(lua: &Lua, index: c_int) -> Result<u64, String> {
 
 pub fn register_intercept(lua: &mut Lua) -> crate::host::api::Outcome {
     lua.require_permission(Capability::NetDiscord)?;
-    lua.check_type(1, lua::TTABLE)?;
+    lua.check_type(1, lua::Type::Table)?;
 
     if lua.plugin().map_or(0, |plugin| plugin.http_hooks.len()) >= 16 {
         return Err("astral.net.intercept: at most 16 intercepts per plugin".into());
@@ -1003,7 +1003,7 @@ fn call_plugin_command(
         return Called::Failed;
     }
 
-    let reply = if lua.kind(-1) != lua::TNIL {
+    let reply = if lua.kind(-1) != lua::Type::Nil {
         lua.to_json(-1, 0)
     } else {
         None
@@ -1445,7 +1445,7 @@ pub fn intercept_request(request: &mut HttpRequest) -> HttpDecision {
             }
 
             let hold =
-                lua.kind(-1) == lua::TSTRING && lua.bytes(-1) == Some(HOLD_REQUEST.as_bytes());
+                lua.kind(-1) == lua::Type::String && lua.bytes(-1) == Some(HOLD_REQUEST.as_bytes());
 
             let mut changes = if lua.is_table(-1) {
                 lua.to_json(-1, 0).filter(Value::is_object)

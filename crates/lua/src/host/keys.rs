@@ -152,8 +152,8 @@ pub fn register(lua: &mut Lua) -> Outcome {
         return Err("astral.keys.register is unavailable on this client".into());
     }
 
-    lua.check_type(1, lua::TTABLE)?;
-    lua.check_type(2, lua::TFUNCTION)?;
+    lua.check_type(1, lua::Type::Table)?;
+    lua.check_type(2, lua::Type::Function)?;
 
     let registered = lua
         .plugin()

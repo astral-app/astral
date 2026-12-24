@@ -36,7 +36,7 @@ fn timeouts_share_but_headers_and_methods_split() {
 
 #[test]
 fn a_cancelled_leader_keeps_the_request_for_its_followers() {
-    let options = get("https://share.test/c");
+    let options = get("https://share.test/");
 
     assert!(start(2001, &options).is_some());
     assert!(start(2002, &options).is_none());

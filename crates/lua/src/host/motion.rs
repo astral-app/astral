@@ -166,7 +166,7 @@ pub fn sample(sample: Sample) {
 
 pub fn start(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::SensorsMotion)?;
-    lua.check_type(1, crate::api::TFUNCTION)?;
+    lua.check_type(1, crate::api::Type::Function)?;
     let rate = if lua.is_table(2) {
         lua.get_field(2, "rate");
         let rate = lua.integer(-1).unwrap_or(DEFAULT_RATE);

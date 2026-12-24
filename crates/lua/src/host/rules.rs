@@ -70,9 +70,9 @@ pub struct Row<'a> {
 fn scalar(lua: &mut Lua, field: &str) -> Option<Value> {
     lua.get_field(-1, field);
     let found = match lua.kind(-1) {
-        lua::TBOOLEAN => Some(json!(lua.to_bool(-1))),
-        lua::TNUMBER => Some(json!(lua.to_number(-1))),
-        lua::TSTRING => lua.text(-1).map(Value::String),
+        lua::Type::Boolean => Some(json!(lua.to_bool(-1))),
+        lua::Type::Number => Some(json!(lua.to_number(-1))),
+        lua::Type::String => lua.text(-1).map(Value::String),
         _ => None,
     };
     lua.pop(1);
@@ -131,7 +131,7 @@ fn read_conditions(lua: &mut Lua, plugin: &Plugin) -> Result<Vec<Condition>, Str
     let top = lua.top();
     lua.get_field(-1, "when");
 
-    if lua.kind(-1) == lua::TNIL {
+    if lua.kind(-1) == lua::Type::Nil {
         lua.set_top(top);
         return Ok(Vec::new());
     }

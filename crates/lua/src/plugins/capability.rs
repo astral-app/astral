@@ -1,4 +1,4 @@
-use astral_pluto_capi::marks::Marks;
+use astral_pluto_vm::marks::Marks;
 
 macro_rules! capabilities {
     ($($variant:ident = $value:literal, $description_key:literal, $icon:literal;)+) => {

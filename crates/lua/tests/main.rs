@@ -9,6 +9,7 @@ mod freeze;
 mod gateway_event_kind;
 mod gateway_recording;
 mod heap;
+mod host_functions;
 mod instrument;
 mod lua_bridge;
 mod lua_debugger;

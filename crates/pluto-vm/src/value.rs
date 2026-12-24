@@ -1,5 +1,6 @@
 use crate::marks::{self, Marks};
 use crate::text::Str;
+use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::marker::PhantomData;
 use std::mem::ManuallyDrop;
@@ -24,13 +25,10 @@ pub struct Closure {
     pub upvalues: Vec<Rc<RefCell<Upvalue>>>,
 }
 
-const USERDATA_ALIGNMENT: usize = 16;
-
 pub struct Userdata {
-    data: *mut u8,
+    object: Rc<dyn Any>,
     size: usize,
     pub meta: RefCell<Option<TableRef>>,
-    pub user_values: RefCell<Vec<Value>>,
     /// What it was made or changed with, which text read from it carries on.
     pub marks: Cell<Marks>,
     graveyard: RefCell<Option<Graveyard>>,
@@ -40,32 +38,25 @@ pub struct Userdata {
 pub(crate) type Graveyard = Rc<RefCell<Vec<Value>>>;
 
 impl Userdata {
-    pub fn new(size: usize, user_values: usize) -> Userdata {
-        let layout = Userdata::layout(size);
-        let data = unsafe { std::alloc::alloc_zeroed(layout) };
-
-        if data.is_null() {
-            std::alloc::handle_alloc_error(layout);
-        }
-
+    pub fn holding<T: Any>(value: T) -> Userdata {
+        let size = size_of::<T>();
         crate::memory::grew(size);
+
         Userdata {
-            data,
+            object: Rc::new(value),
             size,
             meta: RefCell::new(None),
-            user_values: RefCell::new(vec![Value::Nil; user_values]),
             marks: Cell::new(marks::current()),
             graveyard: RefCell::new(None),
         }
     }
 
-    fn layout(size: usize) -> std::alloc::Layout {
-        std::alloc::Layout::from_size_align(size.max(1), USERDATA_ALIGNMENT)
-            .expect("userdata layout")
+    pub fn object<T: Any>(&self) -> Option<Rc<T>> {
+        self.object.clone().downcast().ok()
     }
 
-    pub fn data(&self) -> *mut u8 {
-        self.data
+    fn address(&self) -> usize {
+        Rc::as_ptr(&self.object).cast::<()>() as usize
     }
 
     pub fn size(&self) -> usize {
@@ -83,10 +74,9 @@ impl Drop for Userdata {
             && let Ok(mut buried) = graveyard.try_borrow_mut()
         {
             buried.push(Value::Userdata(Rc::new(Userdata {
-                data: self.data,
+                object: self.object.clone(),
                 size: self.size,
                 meta: RefCell::new(self.meta.get_mut().take()),
-                user_values: RefCell::new(std::mem::take(self.user_values.get_mut())),
                 marks: Cell::new(self.marks.get()),
                 graveyard: RefCell::new(None),
             })));
@@ -94,7 +84,6 @@ impl Drop for Userdata {
         }
 
         crate::memory::shrank(self.size);
-        unsafe { std::alloc::dealloc(self.data, Userdata::layout(self.size)) };
     }
 }
 
@@ -713,7 +702,7 @@ impl Value {
             Kind::Native(native) => Rc::as_ptr(&native) as *const u8 as usize,
             Kind::Str(string) => Str::as_ptr(&string) as usize,
             Kind::Thread(thread) => Rc::as_ptr(&thread) as *const u8 as usize,
-            Kind::Userdata(userdata) => userdata.data() as usize,
+            Kind::Userdata(userdata) => userdata.address(),
             Kind::LightUserdata(address) => address,
             _ => 0,
         }

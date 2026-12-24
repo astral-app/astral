@@ -1,10 +1,9 @@
 use core::ffi::c_int;
 use std::io::{Read, Write};
 
-use super::resource::{Resource, argument_bytes, argument_integer, host_functions, push_bytes};
-use crate::api::{self as lua, LuaState};
+use super::resource::Resource;
+use crate::api::{self as lua, Outcome};
 use crate::handle::Lua;
-use crate::host::api::Outcome;
 
 const MAX_PIXELS: usize = 16 << 20;
 const TOO_LARGE: &str = "canvas is too large";
@@ -18,7 +17,7 @@ const FILTER_PAETH: u8 = 4;
 const BMP_HEADER: u32 = 54;
 const BMP_INFO: u32 = 40;
 const DEFAULT_COMPRESSION: i64 = 6;
-const CANVAS: Resource<Canvas> = Resource::new(c"astral:canvas", "canvas");
+const CANVAS: Resource<Canvas> = Resource::new("astral:canvas", "canvas");
 
 type Color = [u8; 3];
 
@@ -366,7 +365,7 @@ fn unfilter(lines: &mut [u8], line: usize, channels: usize) -> Option<()> {
 }
 
 fn dimension(lua: &Lua, index: c_int) -> Result<usize, String> {
-    usize::try_from(argument_integer(lua, index)?).map_err(|_| TOO_LARGE.to_owned())
+    usize::try_from(lua.check_integer(index)?).map_err(|_| TOO_LARGE.to_owned())
 }
 
 fn new(lua: &mut Lua) -> Outcome {
@@ -376,34 +375,34 @@ fn new(lua: &mut Lua) -> Outcome {
 }
 
 fn from_bmp(lua: &mut Lua) -> Outcome {
-    let canvas = Canvas::from_bmp(argument_bytes(lua, 1)?).unwrap_or_default();
+    let canvas = Canvas::from_bmp(lua.check_bytes(1)?).unwrap_or_default();
     CANVAS.push(lua, canvas);
     Ok(1)
 }
 
 fn from_png(lua: &mut Lua) -> Outcome {
-    let canvas = Canvas::from_png(argument_bytes(lua, 1)?).unwrap_or_default();
+    let canvas = Canvas::from_png(lua.check_bytes(1)?).unwrap_or_default();
     CANVAS.push(lua, canvas);
     Ok(1)
 }
 
-fn qr_option(lua: &mut Lua, field: &core::ffi::CStr) -> Result<Option<i64>, String> {
-    lua.get_field_c(2, field);
+fn qr_option(lua: &mut Lua, field: &str) -> Result<Option<i64>, String> {
+    lua.get_field(2, field);
     let value = if lua.is_none_or_nil(-1) {
         None
     } else {
-        Some(argument_integer(lua, -1)?)
+        Some(lua.check_integer(-1)?)
     };
     lua.pop(1);
     Ok(value)
 }
 
 fn qr_level(lua: &mut Lua) -> Result<qrcode::EcLevel, String> {
-    lua.get_field_c(2, c"ecl");
+    lua.get_field(2, "ecl");
     let level = if lua.is_none_or_nil(-1) {
         qrcode::EcLevel::L
     } else {
-        match argument_bytes(lua, -1)? {
+        match lua.check_bytes(-1)? {
             b"low" => qrcode::EcLevel::L,
             b"medium" => qrcode::EcLevel::M,
             b"quartile" => qrcode::EcLevel::Q,
@@ -421,18 +420,18 @@ fn qr_level(lua: &mut Lua) -> Result<qrcode::EcLevel, String> {
 }
 
 fn qr_code(lua: &mut Lua) -> Outcome {
-    let data = argument_bytes(lua, 1)?.to_vec();
+    let data = lua.check_bytes(1)?.to_vec();
     let (mut level, mut border) = (qrcode::EcLevel::L, 0);
     let (mut front, mut back) = ([0; 3], [255; 3]);
 
-    if unsafe { lua::lua_gettop(lua.as_ptr()) } >= 2 {
-        unsafe { crate::host::api::check_type(lua.as_ptr(), 2, lua::TTABLE) }?;
+    if lua.top() >= 2 {
+        lua.check_type(2, lua::Type::Table)?;
         level = qr_level(lua)?;
-        border = qr_option(lua, c"border")?
+        border = qr_option(lua, "border")?
             .map_or(Ok(0), usize::try_from)
             .map_err(|_| TOO_LARGE.to_owned())?;
-        front = qr_option(lua, c"fg")?.map_or(front, color);
-        back = qr_option(lua, c"bg")?.map_or(back, color);
+        front = qr_option(lua, "fg")?.map_or(front, color);
+        back = qr_option(lua, "bg")?.map_or(back, color);
     }
 
     let code = qrcode::QrCode::with_error_correction_level(&data, level)
@@ -454,35 +453,38 @@ fn qr_code(lua: &mut Lua) -> Outcome {
 }
 
 fn get(lua: &mut Lua) -> Outcome {
-    let canvas = CANVAS.view(lua, 1)?;
-    let at = canvas.index(argument_integer(lua, 2)?, argument_integer(lua, 3)?)?;
+    let canvas = CANVAS.at(lua, 1)?;
+    let canvas = canvas.borrow();
+    let at = canvas.index(lua.check_integer(2)?, lua.check_integer(3)?)?;
     let [red, green, blue] = canvas.pixels[at];
     lua.push_integer(i64::from(u32::from_be_bytes([0, red, green, blue])));
     Ok(1)
 }
 
 fn return_canvas(lua: &mut Lua) -> Outcome {
-    unsafe { lua::lua_settop(lua.as_ptr(), 1) };
+    lua.set_top(1);
     Ok(1)
 }
 
 fn set(lua: &mut Lua) -> Outcome {
-    let (x, y) = (argument_integer(lua, 2)?, argument_integer(lua, 3)?);
-    let value = color(argument_integer(lua, 4)?);
+    let (x, y) = (lua.check_integer(2)?, lua.check_integer(3)?);
+    let value = color(lua.check_integer(4)?);
     let canvas = CANVAS.at(lua, 1)?;
+    let mut canvas = canvas.borrow_mut();
     let at = canvas.index(x, y)?;
     canvas.pixels[at] = value;
     return_canvas(lua)
 }
 
 fn fill(lua: &mut Lua) -> Outcome {
-    let value = color(argument_integer(lua, 2)?);
-    CANVAS.at(lua, 1)?.pixels.fill(value);
+    let value = color(lua.check_integer(2)?);
+    CANVAS.at(lua, 1)?.borrow_mut().pixels.fill(value);
     return_canvas(lua)
 }
 
 fn size(lua: &mut Lua) -> Outcome {
-    let canvas = CANVAS.view(lua, 1)?;
+    let canvas = CANVAS.at(lua, 1)?;
+    let canvas = canvas.borrow();
     let (width, height) = (canvas.width as i64, canvas.height as i64);
     lua.push_integer(width);
     lua.push_integer(height);
@@ -497,73 +499,59 @@ fn multiply_size(lua: &mut Lua) -> Outcome {
     }
 
     let canvas = CANVAS.at(lua, 1)?;
+    let mut canvas = canvas.borrow_mut();
     *canvas = canvas.scaled(factor)?;
     return_canvas(lua)
 }
 
 fn to_bmp(lua: &mut Lua) -> Outcome {
-    let bytes = CANVAS.view(lua, 1)?.to_bmp();
-    push_bytes(lua, &bytes)
+    let bytes = CANVAS.at(lua, 1)?.borrow().to_bmp();
+    super::give(lua, &bytes)
 }
 
 fn to_png(lua: &mut Lua) -> Outcome {
     let level = if lua.is_none_or_nil(2) {
         DEFAULT_COMPRESSION
     } else {
-        argument_integer(lua, 2)?
+        lua.check_integer(2)?
     };
     let bytes = CANVAS
-        .view(lua, 1)?
+        .at(lua, 1)?
+        .borrow()
         .to_png((level & 0xff) as u32)
         .ok_or_else(|| "failed to encode png".to_owned())?;
-    push_bytes(lua, &bytes)
+    super::give(lua, &bytes)
 }
 
 fn text(lua: &mut Lua) -> Outcome {
-    let text = CANVAS.at(lua, 1)?.to_text(None);
-    push_bytes(lua, text.as_bytes())
+    let text = CANVAS.at(lua, 1)?.borrow_mut().to_text(None);
+    super::give(lua, text.as_bytes())
 }
 
 fn black_and_white_text(lua: &mut Lua) -> Outcome {
-    let ink = color(argument_integer(lua, 2)?);
-    let text = CANVAS.at(lua, 1)?.to_text(Some(ink));
-    push_bytes(lua, text.as_bytes())
-}
-
-host_functions! {
-    canvas_new => new;
-    canvas_bmp => from_bmp;
-    canvas_png => from_png;
-    canvas_qrcode => qr_code;
-    canvas_get => get;
-    canvas_set => set;
-    canvas_fill => fill;
-    canvas_size => size;
-    canvas_mulsize => multiply_size;
-    canvas_tobmp => to_bmp;
-    canvas_topng => to_png;
-    canvas_tostring => text;
-    canvas_tobwstring => black_and_white_text;
+    let ink = color(lua.check_integer(2)?);
+    let text = CANVAS.at(lua, 1)?.borrow_mut().to_text(Some(ink));
+    super::give(lua, text.as_bytes())
 }
 
 /// Opens Pluto's `canvas` library for drawing, reading and encoding small images.
-pub unsafe extern "C" fn open_canvas(state: *mut LuaState) -> c_int {
+pub fn open_canvas(lua: &mut Lua) -> Outcome {
     CANVAS.open(
-        &mut unsafe { Lua::from_raw(state) },
+        lua,
         &[
-            (c"new", canvas_new),
-            (c"bmp", canvas_bmp),
-            (c"png", canvas_png),
-            (c"qrcode", canvas_qrcode),
-            (c"get", canvas_get),
-            (c"set", canvas_set),
-            (c"fill", canvas_fill),
-            (c"size", canvas_size),
-            (c"mulsize", canvas_mulsize),
-            (c"tobmp", canvas_tobmp),
-            (c"topng", canvas_topng),
-            (c"tostring", canvas_tostring),
-            (c"tobwstring", canvas_tobwstring),
+            ("new", new),
+            ("bmp", from_bmp),
+            ("png", from_png),
+            ("qrcode", qr_code),
+            ("get", get),
+            ("set", set),
+            ("fill", fill),
+            ("size", size),
+            ("mulsize", multiply_size),
+            ("tobmp", to_bmp),
+            ("topng", to_png),
+            ("tostring", text),
+            ("tobwstring", black_and_white_text),
         ],
         &[],
     )

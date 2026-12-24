@@ -1,26 +1,23 @@
-use std::ffi::CStr;
 use std::path::PathBuf;
 
-use astral_lua::api::{self as lua, CFunction, LuaState};
+use astral_lua::api::{HostFunction, Mode};
 use astral_lua::codecs::{
     bigint::open_bigint, buffer::open_buffer, canvas::open_canvas, crypto::open_crypto,
     open_base32, open_base58, open_base64, url::open_url, xml::open_xml,
 };
+use astral_lua::handle::OwnedLua;
+use astral_lua::libraries;
 
-const LIBRARIES: [(&CStr, CFunction); 13] = [
-    (c"_G", lua::luaopen_base),
-    (c"table", lua::luaopen_table),
-    (c"string", lua::luaopen_string),
-    (c"math", lua::luaopen_math),
-    (c"base64", open_base64),
-    (c"base32", open_base32),
-    (c"base58", open_base58),
-    (c"crypto", open_crypto),
-    (c"url", open_url),
-    (c"xml", open_xml),
-    (c"bigint", open_bigint),
-    (c"buffer", open_buffer),
-    (c"canvas", open_canvas),
+const LIBRARIES: [(&str, HostFunction); 9] = [
+    ("base64", open_base64),
+    ("base32", open_base32),
+    ("base58", open_base58),
+    ("crypto", open_crypto),
+    ("url", open_url),
+    ("xml", open_xml),
+    ("bigint", open_bigint),
+    ("buffer", open_buffer),
+    ("canvas", open_canvas),
 ];
 
 fn folder() -> PathBuf {
@@ -34,33 +31,12 @@ fn read(name: &str) -> String {
 }
 
 fn run(script: &str) -> String {
-    let state: *mut LuaState = unsafe { lua::luaL_newstate() };
-
-    for (name, open) in LIBRARIES {
-        unsafe {
-            lua::luaL_requiref(state, name.as_ptr(), open, 1);
-            lua::lua_settop(state, 0);
-        }
-    }
-
-    let status = unsafe {
-        match lua::luaL_loadbufferx(
-            state,
-            script.as_ptr().cast(),
-            script.len(),
-            c"=recorded".as_ptr(),
-            c"t".as_ptr(),
-        ) {
-            lua::OK => lua::lua_pcallk(state, 0, 1, 0, 0, std::ptr::null()),
-            failed => failed,
-        }
-    };
-    let mut length = 0;
-    let text = unsafe { lua::luaL_tolstring(state, -1, &mut length) };
-    let bytes = unsafe { std::slice::from_raw_parts(text.cast::<u8>(), length) };
-    let message = String::from_utf8_lossy(bytes).into_owned();
-    unsafe { lua::lua_close(state) };
-    assert_eq!(status, lua::OK, "{message}");
+    let mut lua = OwnedLua::new();
+    lua.open_libraries(&libraries::STANDARD);
+    lua.open_libraries(&LIBRARIES);
+    let succeeded = lua.load(script.as_bytes(), "=recorded", Mode::Text) && lua.pcall(0, 1);
+    let message = lua.display(-1);
+    assert!(succeeded, "{message}");
 
     message
 }

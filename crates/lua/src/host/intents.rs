@@ -167,7 +167,7 @@ fn take_pending(key: &str) -> bool {
 
 pub fn register(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::Intents)?;
-    lua.check_type(1, crate::api::TTABLE)?;
+    lua.check_type(1, crate::api::Type::Table)?;
     let fields = table_texts(lua, &["id", "title", "subtitle", "icon"]);
     lua.get_field(1, "run");
     let has_run = lua.is_function(-1);

@@ -1,4 +1,4 @@
-use core::ffi::{CStr, c_int, c_void};
+use core::ffi::c_int;
 use std::collections::BTreeMap;
 #[cfg(not(target_os = "wasi"))]
 use std::sync::LazyLock;
@@ -10,11 +10,9 @@ use serde_json::{Value, json};
 
 use super::api::Outcome;
 use super::lock;
-use crate::api::{self as lua, LuaState};
+use crate::api::{self as lua, Mode};
 use crate::handle::Lua;
-use crate::sandbox::{
-    Sandbox, astral_lua_sandbox_free, astral_lua_sandbox_new, astral_lua_sandbox_state,
-};
+use crate::sandbox::Sandbox;
 
 #[cfg(not(target_os = "wasi"))]
 const THREADS: usize = 2;
@@ -24,8 +22,7 @@ const MEMORY: usize = 64 << 20;
 const BUDGET_SLICES: c_int = 1_000;
 const SLICE_INSTRUCTIONS: c_int = 1_000_000;
 const TOP_LEVEL: i32 = 0;
-const ENVIRONMENT: &CStr = c"_ENV";
-const BINARY_MODE: &[u8] = b"b\0";
+const ENVIRONMENT: &str = "_ENV";
 
 struct Job {
     request: u64,
@@ -153,39 +150,20 @@ fn release(owner: &str) {
     }
 }
 
-unsafe extern "C" fn collect(
-    _: *mut LuaState,
-    data: *const c_void,
-    size: usize,
-    into: *mut c_void,
-) -> c_int {
-    let into = unsafe { &mut *into.cast::<Vec<u8>>() };
+fn captured_local(lua: &mut Lua, index: c_int) -> Option<String> {
+    let mut slot = 1;
 
-    if into.len() + size > MAX_FUNCTION_BYTES {
-        return 1;
+    while let Some(name) = lua.get_upvalue(index, slot) {
+        lua.pop(1);
+
+        if name != ENVIRONMENT {
+            return Some(name);
+        }
+
+        slot += 1;
     }
 
-    if size > 0 {
-        into.extend_from_slice(unsafe { core::slice::from_raw_parts(data.cast::<u8>(), size) });
-    }
-
-    0
-}
-
-fn captured_local(lua: &Lua, index: c_int) -> Option<String> {
-    (1..)
-        .map_while(|number| {
-            let name = unsafe { lua::lua_getupvalue(lua.as_ptr(), index, number) };
-
-            if name.is_null() {
-                return None;
-            }
-
-            unsafe { lua::lua_settop(lua.as_ptr(), -2) };
-            Some(unsafe { CStr::from_ptr(name) }.to_owned())
-        })
-        .find(|name| name.as_c_str() != ENVIRONMENT)
-        .map(|name| name.to_string_lossy().into_owned())
+    None
 }
 
 fn dumped(lua: &mut Lua, index: c_int) -> Result<Vec<u8>, String> {
@@ -195,19 +173,18 @@ fn dumped(lua: &mut Lua, index: c_int) -> Result<Vec<u8>, String> {
         ));
     }
 
-    let mut bytes = Vec::new();
     lua.push_value(index);
-    let status = unsafe { lua::lua_dump(lua.as_ptr(), collect, (&raw mut bytes).cast(), 0) };
+    let bytes = lua.dump(false);
     lua.pop(1);
 
-    if status != 0 || bytes.is_empty() {
-        return Err(format!(
-            "astral.worker.run: the function is over {} KB or can't be copied",
-            MAX_FUNCTION_BYTES >> 10
-        ));
-    }
-
-    Ok(bytes)
+    bytes
+        .filter(|bytes| !bytes.is_empty() && bytes.len() <= MAX_FUNCTION_BYTES)
+        .ok_or_else(|| {
+            format!(
+                "astral.worker.run: the function is over {} KB or can't be copied",
+                MAX_FUNCTION_BYTES >> 10
+            )
+        })
 }
 
 fn error_text(error: &[u8]) -> String {
@@ -215,18 +192,18 @@ fn error_text(error: &[u8]) -> String {
 }
 
 fn run_in(sandbox: &mut Sandbox, function: &[u8], arguments: &Value) -> Result<Value, String> {
-    if let Some(error) = unsafe { sandbox.load(function, b"worker", BINARY_MODE) } {
+    if let Some(error) = sandbox.load(function, b"worker", Mode::Bytecode) {
         return Err(error_text(&error));
     }
 
-    let mut lua = unsafe { Lua::from_raw(astral_lua_sandbox_state(sandbox)) };
-    lua.push_json(arguments, TOP_LEVEL);
+    sandbox.lua().push_json(arguments, TOP_LEVEL);
 
-    if let Some(error) = unsafe { sandbox.call(1, 1) } {
+    if let Some(error) = sandbox.call(1, 1) {
         return Err(error_text(&error));
     }
 
-    let result = if lua.kind(-1) == lua::TNIL {
+    let lua = sandbox.lua();
+    let result = if lua.kind(-1) == lua::Type::Nil {
         Some(Value::Null)
     } else {
         lua.to_json(-1, TOP_LEVEL)
@@ -237,38 +214,23 @@ fn run_in(sandbox: &mut Sandbox, function: &[u8], arguments: &Value) -> Result<V
 }
 
 pub fn run_job(owner: &str, function: &[u8], arguments: &Value) -> Result<Value, String> {
-    let sandbox = astral_lua_sandbox_new(MEMORY, BUDGET_SLICES, SLICE_INSTRUCTIONS);
-    let result = match unsafe { sandbox.as_mut() } {
-        Some(sandbox) if !unsafe { astral_lua_sandbox_state(sandbox) }.is_null() => {
-            install_shared_data(sandbox, owner);
-            run_in(sandbox, function, arguments)
-        }
-        _ => Err("out of memory".to_owned()),
-    };
-    unsafe { astral_lua_sandbox_free(sandbox) };
+    let mut sandbox = Sandbox::new(MEMORY, BUDGET_SLICES, SLICE_INSTRUCTIONS);
+    install_shared_data(&mut sandbox, owner);
 
-    result
-}
-
-unsafe extern "C" fn worker_data_get(state: *mut LuaState) -> c_int {
-    unsafe { super::api::guarded(state, super::shared_data::worker_get) }
-}
-
-unsafe extern "C" fn worker_data_copy(state: *mut LuaState) -> c_int {
-    unsafe { super::api::guarded(state, super::shared_data::copy) }
+    run_in(&mut sandbox, function, arguments)
 }
 
 fn install_shared_data(sandbox: &mut Sandbox, owner: &str) {
-    let mut lua = unsafe { Lua::from_raw(astral_lua_sandbox_state(sandbox)) };
+    let lua = sandbox.lua();
     lua.create_table(0, 1);
     lua.create_table(0, 2);
     lua.push_str(owner);
-    lua.push_closure(worker_data_get, 1);
+    lua.push_closure(super::shared_data::worker_get, 1);
     lua.set_field(-2, "get");
-    lua.push_closure(worker_data_copy, 0);
+    lua.push_closure(super::shared_data::copy, 0);
     lua.set_field(-2, "copy");
     lua.set_field(-2, "data");
-    lua.set_global(c"astral");
+    lua.set_global("astral");
 }
 
 fn finish(request: u64, owner: &str, result: Result<Value, String>) {
@@ -300,9 +262,9 @@ fn finish(request: u64, owner: &str, result: Result<Value, String>) {
 }
 
 pub fn run(lua: &mut Lua) -> Outcome {
-    lua.check_type(1, lua::TFUNCTION)?;
-    lua.check_type(3, lua::TFUNCTION)?;
-    let arguments = if lua.kind(2) == lua::TNIL {
+    lua.check_type(1, lua::Type::Function)?;
+    lua.check_type(3, lua::Type::Function)?;
+    let arguments = if lua.kind(2) == lua::Type::Nil {
         Value::Null
     } else {
         lua.to_json(2, TOP_LEVEL).ok_or(

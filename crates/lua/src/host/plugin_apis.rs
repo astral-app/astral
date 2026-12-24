@@ -4,9 +4,8 @@ use std::cell::Cell;
 use serde_json::Value;
 
 use crate::api as lua;
-use crate::api::LuaState;
 use crate::handle::Lua;
-use crate::host::api::{Outcome, guarded};
+use crate::host::api::Outcome;
 use crate::host::{self as host, Plugin};
 use crate::plugins::package::{api_name, api_satisfies};
 
@@ -67,7 +66,7 @@ pub fn missing_api(plugin: &Plugin) -> Option<String> {
 
 pub fn expose(lua: &mut Lua) -> Outcome {
     let spec = check_spec(lua, "expose")?;
-    lua.check_type(2, lua::TTABLE)?;
+    lua.check_type(2, lua::Type::Table)?;
 
     let Some(provided) = declared(&me(lua)?.package.provides, &spec) else {
         return Err(format!(
@@ -114,7 +113,7 @@ fn method_names(provider: *mut Plugin, reference: c_int) -> Vec<String> {
     let mut names = Vec::new();
 
     while lua.next(-2) {
-        if lua.kind(-2) == lua::TSTRING && lua.is_function(-1) {
+        if lua.kind(-2) == lua::Type::String && lua.is_function(-1) {
             names.extend(lua.check_text(-2).ok());
         }
 
@@ -160,7 +159,7 @@ pub fn use_api(lua: &mut Lua) -> Outcome {
         lua.push_str(&identifier);
         lua.push_str(&provided);
         lua.push_str(name);
-        lua.push_closure(proxy, PROXY_UPVALUES);
+        lua.push_closure(call, PROXY_UPVALUES);
         lua.set_field(-2, name);
     }
 
@@ -220,10 +219,6 @@ fn call_provider(
     lua.set_top(top);
 
     Ok(reply)
-}
-
-unsafe extern "C" fn proxy(state: *mut LuaState) -> c_int {
-    unsafe { guarded(state, call) }
 }
 
 fn call(lua: &mut Lua) -> Outcome {

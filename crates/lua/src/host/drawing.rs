@@ -4,7 +4,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use astral_pluto_capi::marks::{self, Marks};
+use astral_pluto_vm::marks::{self, Marks};
 
 use super::{Plugin, Stage, boundary};
 use crate::api as lua;
@@ -187,13 +187,13 @@ fn fingerprint(lua: &mut Lua, index: c_int, depth: usize) -> u64 {
     kind.hash(&mut hasher);
 
     match kind {
-        lua::TBOOLEAN => lua.to_bool(index).hash(&mut hasher),
-        lua::TNUMBER => {
+        lua::Type::Boolean => lua.to_bool(index).hash(&mut hasher),
+        lua::Type::Number => {
             lua.integer(index).hash(&mut hasher);
             lua.to_number(index).to_bits().hash(&mut hasher);
         }
-        lua::TSTRING => lua.bytes(index).hash(&mut hasher),
-        lua::TTABLE if depth > 0 && lua.check_stack(4) => {
+        lua::Type::String => lua.bytes(index).hash(&mut hasher),
+        lua::Type::Table if depth > 0 => {
             let mut entries = 0u64;
             lua.push_nil();
 
@@ -251,9 +251,7 @@ pub(crate) fn call(plugin: *mut Plugin, callback: c_int, arguments: c_int, part:
     }
 
     let edition = edition();
-    let ran = run(plugin, part, |sandbox| unsafe {
-        sandbox.draw(arguments, 1)
-    });
+    let ran = run(plugin, part, |sandbox| sandbox.draw(arguments, 1));
     let drawing = unsafe { &mut (*plugin).drawing };
 
     match ran {
@@ -354,9 +352,7 @@ fn run_slice(plugin: *mut Plugin, lua: &mut Lua, callback: c_int) {
         lua.push_reference(call.rest);
         lua.release(call.rest);
         let _marks = marks::Scope::with(call.marks);
-        let ran = run(plugin, part, |sandbox| unsafe {
-            sandbox.resume(1, call.remaining)
-        });
+        let ran = run(plugin, part, |sandbox| sandbox.resume(1, call.remaining));
         (call.question, call.marks, call.edition, ran)
     } else if let Some(call) = backlog.waiting.pop_front() {
         let started = edition();
@@ -369,9 +365,7 @@ fn run_slice(plugin: *mut Plugin, lua: &mut Lua, callback: c_int) {
         }
 
         let _marks = marks::Scope::with(call.marks);
-        let ran = run(plugin, part, |sandbox| unsafe {
-            sandbox.draw(arguments, 1)
-        });
+        let ran = run(plugin, part, |sandbox| sandbox.draw(arguments, 1));
         (Some(call.question), call.marks, started, ran)
     } else {
         return;

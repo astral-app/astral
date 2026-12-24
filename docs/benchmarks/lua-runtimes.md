@@ -63,6 +63,19 @@ Measured on an M-series Mac, 2026-12-23, against main, with mimalloc as on the p
 - **Names** that the host or a library uses are the same string object as in plugin code, so finding a field compares pointers.
 - **Patterns** skip straight to the next byte that can start a match, and look character classes up in a table.
 
+## Host calls without the C API
+
+Measured on an M-series Mac, 2026-12-23, against main, with mimalloc as on the phones. Instructions retired, because the Mac was busy; three runs differ by less than 0.3%.
+
+| workload | main | without the C API | ratio |
+| --- | ---: | ---: | ---: |
+| host functions that add two integers, read a field and do nothing | 13.30 G | 11.78 G | 0.89x |
+| host functions that take text and build a table | 6.01 G | 5.64 G | 0.94x |
+| a host function that calls back into the plugin | 3.14 G | 3.05 G | 0.97x |
+| `plugin` | 2.42 G | 2.40 G | 0.99x |
+
+The host used to reach the VM through an emulation of the Lua C API: C strings, out-pointers and a list of frames. It now calls Rust methods on the same value stack, and an error is the `Result` of the host function.
+
 ## JIT, AOT, Daslang and WebAssembly
 
 Checked on 2026-12-23 to decide whether plugins should move off Pluto, or whether sideloaded iPhones should get the JIT through StikDebug. Neither happens.

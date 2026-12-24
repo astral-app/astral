@@ -94,7 +94,7 @@ fn tool_name_valid(name: &str) -> bool {
 }
 
 fn tool_specs(lua: &mut Lua, options: c_int) -> Result<(Vec<ToolSpec>, Option<c_int>), String> {
-    if lua.get_field(options, "tools") == crate::api::TNIL {
+    if lua.get_field(options, "tools") == crate::api::Type::Nil {
         lua.pop(1);
         return Ok((Vec::new(), None));
     }
@@ -300,7 +300,7 @@ pub fn generate(lua: &mut Lua) -> Outcome {
     } else {
         Value::Null
     };
-    lua.check_type(3, crate::api::TFUNCTION)?;
+    lua.check_type(3, crate::api::Type::Function)?;
 
     if prompt.is_empty() || prompt.len() > MAX_PROMPT {
         return Err(format!(
@@ -414,7 +414,7 @@ pub fn vision_text(lua: &mut Lua) -> Outcome {
         Value::Null
     };
     let level = options["level"].as_str().unwrap_or("accurate").to_owned();
-    lua.check_type(3, crate::api::TFUNCTION)?;
+    lua.check_type(3, crate::api::Type::Function)?;
 
     if level != "fast" && level != "accurate" {
         return Err("astral.vision.text: level is \"fast\" or \"accurate\"".into());
@@ -459,7 +459,7 @@ pub fn speech_transcribe(lua: &mut Lua) -> Outcome {
     };
     let format = options["format"].as_str().unwrap_or("m4a").to_owned();
     let language = options["language"].as_str().unwrap_or_default().to_owned();
-    lua.check_type(3, crate::api::TFUNCTION)?;
+    lua.check_type(3, crate::api::Type::Function)?;
 
     if !SPEECH_FORMATS.contains(&format.as_str()) {
         return Err(format!(

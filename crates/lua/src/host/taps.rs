@@ -54,7 +54,7 @@ fn deliver(call: Value) {
 pub fn tap(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::EventsGateway)?;
     let module = lua.check_text(1)?;
-    lua.check_type(2, crate::api::TFUNCTION)?;
+    lua.check_type(2, crate::api::Type::Function)?;
 
     if host_taps::is_event(&module) && host_taps::is_withheld(&module) {
         return Err(format!(

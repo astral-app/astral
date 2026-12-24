@@ -1,5 +1,6 @@
+use astral_lua::api::Mode;
 use astral_lua::instrument::handle;
-use astral_lua::sandbox::{astral_lua_sandbox_free, astral_lua_sandbox_new};
+use astral_lua::sandbox::Sandbox;
 
 use serde_json::{Value, json};
 
@@ -21,13 +22,9 @@ return value
 ";
 
 fn run(source: &[u8]) {
-    let sandbox = astral_lua_sandbox_new(8 << 20, 1000, 5000);
-
-    unsafe {
-        assert!((*sandbox).load(source, b"probe", b"t\0").is_none());
-        assert!((*sandbox).call(0, 1).is_none());
-        astral_lua_sandbox_free(sandbox);
-    }
+    let mut sandbox = Sandbox::new(8 << 20, 1000, 5000);
+    assert!(sandbox.load(source, b"probe", Mode::Text).is_none());
+    assert!(sandbox.call(0, 1).is_none());
 }
 
 fn function<'a>(report: &'a Value, name: &str) -> &'a Value {

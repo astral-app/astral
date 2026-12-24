@@ -1,12 +1,12 @@
 use crate::enums::{Relationship, ScrollAlign};
 use crate::plugins::capability::Capability;
-use astral_pluto_capi::marks;
+use astral_pluto_vm::marks;
 use core::ffi::c_int;
 use std::sync::{OnceLock, RwLock};
 
 use serde_json::Value;
 
-use crate::api::{self as lua, LuaState};
+use crate::api as lua;
 use crate::discord::cache as discord;
 use crate::handle::Lua;
 use crate::plugins::database::{self as plugin_database, Cell};
@@ -26,7 +26,7 @@ pub fn on_synced_change(listener: fn(&str, &str, bool)) {
     let _ = SYNCED_LISTENER.set(listener);
 }
 
-pub type Outcome = Result<c_int, String>;
+pub use crate::api::Outcome;
 
 fn identifier(lua: &Lua) -> String {
     lua.plugin()
@@ -45,8 +45,8 @@ use crate::host::permission_prompt::{self, Decision};
 
 use crate::host::{platform, platform_flag};
 
-pub unsafe fn has_permission(state: *mut LuaState, capability: Capability) -> bool {
-    let Some(plugin) = (unsafe { crate::host::plugin_of(state).as_mut() }) else {
+pub fn has_permission(lua: &Lua, capability: Capability) -> bool {
+    let Some(plugin) = (unsafe { crate::host::plugin_of(lua).as_mut() }) else {
         return false;
     };
 
@@ -61,11 +61,8 @@ pub unsafe fn has_permission(state: *mut LuaState, capability: Capability) -> bo
     allowed
 }
 
-pub unsafe fn require_declared(
-    state: *mut LuaState,
-    capability: Capability,
-) -> Result<Decision, String> {
-    let plugin = unsafe { crate::host::plugin_of(state).as_mut() };
+pub fn require_declared(lua: &Lua, capability: Capability) -> Result<Decision, String> {
+    let plugin = unsafe { crate::host::plugin_of(lua).as_mut() };
     let decision = plugin.as_deref().map_or(Decision::Denied, |plugin| {
         permission_prompt::decide(plugin, capability)
     });
@@ -103,15 +100,12 @@ fn refusal(plugin: Option<&crate::host::Plugin>, capability: Capability) -> Stri
     )
 }
 
-pub unsafe fn require_permission(
-    state: *mut LuaState,
-    capability: Capability,
-) -> Result<(), String> {
-    if unsafe { require_declared(state, capability) }? == Decision::Granted {
+pub fn require_permission(lua: &Lua, capability: Capability) -> Result<(), String> {
+    if require_declared(lua, capability)? == Decision::Granted {
         return Ok(());
     }
 
-    if let Some(plugin) = unsafe { crate::host::plugin_of(state).as_ref() } {
+    if let Some(plugin) = unsafe { crate::host::plugin_of(lua).as_ref() } {
         permission_prompt::refuse_until_answered(plugin);
     }
 
@@ -121,10 +115,10 @@ pub unsafe fn require_permission(
     ))
 }
 
-pub unsafe fn require_internal(state: *mut LuaState, call: &str) -> Result<(), String> {
-    unsafe { require_permission(state, Capability::Internal) }?;
+pub fn require_internal(lua: &Lua, call: &str) -> Result<(), String> {
+    require_permission(lua, Capability::Internal)?;
 
-    if unsafe { crate::host::plugin_of(state).as_ref() }.is_some_and(|plugin| plugin.internal) {
+    if unsafe { crate::host::plugin_of(lua).as_ref() }.is_some_and(|plugin| plugin.internal) {
         Ok(())
     } else {
         Err(format!(
@@ -195,126 +189,7 @@ pub fn storage_usage(identifier: &str) -> (u64, u64) {
     )
 }
 
-pub unsafe fn check_type(state: *mut LuaState, index: c_int, kind: c_int) -> Result<(), String> {
-    let actual = unsafe { Lua::from_raw(state) }.kind(index);
-
-    if actual == kind {
-        Ok(())
-    } else {
-        Err(format!(
-            "bad argument #{index} ({} expected, got {})",
-            type_name(kind),
-            type_name(actual)
-        ))
-    }
-}
-
-pub unsafe fn check_integer(state: *mut LuaState, index: c_int) -> Result<i64, String> {
-    let lua = unsafe { Lua::from_raw(state) };
-
-    if lua.is_integer(index) {
-        return Ok(lua.to_integer(index));
-    }
-
-    if let Some(value) = lua.integer(index) {
-        return Ok(value);
-    }
-
-    let kind = lua.kind(index);
-
-    if kind == lua::TNUMBER {
-        return Err(format!(
-            "bad argument #{index} (number has no integer representation)"
-        ));
-    }
-
-    Err(format!(
-        "bad argument #{index} (number expected, got {})",
-        type_name(kind)
-    ))
-}
-
-pub unsafe fn opt_text(
-    state: *mut LuaState,
-    index: c_int,
-    fallback: &str,
-) -> Result<String, String> {
-    if unsafe { Lua::from_raw(state) }.is_none_or_nil(index) {
-        Ok(fallback.to_owned())
-    } else {
-        unsafe { check_text(state, index) }
-    }
-}
-
-pub unsafe fn raise(state: *mut LuaState, message: String) -> c_int {
-    unsafe { lua::lua_pushlstring(state, message.as_ptr().cast(), message.len()) };
-    drop(message);
-
-    unsafe { lua::lua_error(state) }
-}
-
-/// # Safety
-///
-/// `state` must be the live state of the host function being called.
-pub unsafe fn guarded(state: *mut LuaState, body: fn(&mut Lua) -> Outcome) -> c_int {
-    let outcome = body(&mut unsafe { Lua::from_raw(state) });
-
-    match outcome {
-        Ok(results) => results,
-        Err(message) => unsafe { raise(state, message) },
-    }
-}
-
-pub fn type_name(kind: c_int) -> &'static str {
-    match kind {
-        lua::TNIL => "nil",
-        lua::TBOOLEAN => "boolean",
-        lua::TNUMBER => "number",
-        lua::TSTRING => "string",
-        lua::TTABLE => "table",
-        -1 => "no value",
-        lua::TFUNCTION => "function",
-        2 | 7 => "userdata",
-        _ => "value",
-    }
-}
-
-pub unsafe fn check_bytes<'a>(state: *mut LuaState, index: c_int) -> Result<&'a [u8], String> {
-    let kind = unsafe { lua::lua_type(state, index) };
-
-    if kind != lua::TSTRING && kind != lua::TNUMBER {
-        return Err(format!(
-            "bad argument #{index} (string expected, got {})",
-            type_name(kind)
-        ));
-    }
-
-    Ok(unsafe { lua::to_bytes(state, index) }.unwrap_or_default())
-}
-
-pub unsafe fn check_text(state: *mut LuaState, index: c_int) -> Result<String, String> {
-    Ok(String::from_utf8_lossy(unsafe { check_bytes(state, index) }?).into_owned())
-}
-
-pub unsafe fn push_text(state: *mut LuaState, value: &str) {
-    unsafe { lua::lua_pushlstring(state, value.as_ptr().cast(), value.len()) };
-}
-
-pub unsafe fn table_flag(state: *mut LuaState, index: c_int, field: &core::ffi::CStr) -> bool {
-    let mut lua = unsafe { Lua::from_raw(state) };
-
-    if !lua.is_table(index) {
-        return false;
-    }
-
-    lua.get_field_c(index, field);
-    let flag = lua.to_bool(-1);
-    lua.pop(1);
-
-    flag
-}
-
-fn decode_json(lua: &mut Lua) -> Outcome {
+pub fn decode_json(lua: &mut Lua) -> Outcome {
     let text = lua.check_bytes(1)?;
 
     if text.len() > MAXIMUM_JSON_TEXT {
@@ -330,15 +205,15 @@ fn decode_json(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
-fn mark_json_array(lua: &mut Lua) -> Outcome {
+pub fn mark_json_array(lua: &mut Lua) -> Outcome {
     let kind = lua.kind(1);
 
-    if kind == -1 {
+    if kind == lua::Type::None {
         lua.new_table();
-    } else if kind != lua::TTABLE {
+    } else if kind != lua::Type::Table {
         return Err(format!(
             "bad argument #1 (table expected, got {})",
-            type_name(kind)
+            kind.name()
         ));
     }
 
@@ -365,7 +240,7 @@ fn encode(value: &Value, indent: Option<usize>) -> String {
     String::from_utf8(output).unwrap_or_default()
 }
 
-fn encode_json(lua: &mut Lua) -> Outcome {
+pub fn encode_json(lua: &mut Lua) -> Outcome {
     let Some(value) = lua.to_json(1, 0) else {
         return Err("astral.json.encode: value is not JSON-compatible".into());
     };
@@ -373,7 +248,7 @@ fn encode_json(lua: &mut Lua) -> Outcome {
     let mut indent = None;
 
     if lua.is_table(2) {
-        lua.get_field_c(2, c"indent");
+        lua.get_field(2, "indent");
 
         if lua.is_integer(-1) {
             indent = Some(lua.to_integer(-1).clamp(0, 8) as usize);
@@ -388,7 +263,7 @@ fn encode_json(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
-fn decode_toml(lua: &mut Lua) -> Outcome {
+pub fn decode_toml(lua: &mut Lua) -> Outcome {
     let text = lua.check_bytes(1)?;
 
     if text.len() > MAXIMUM_JSON_TEXT {
@@ -407,7 +282,7 @@ fn decode_toml(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
-fn encode_toml(lua: &mut Lua) -> Outcome {
+pub fn encode_toml(lua: &mut Lua) -> Outcome {
     let Some(value @ Value::Object(_)) = lua.to_json(1, 0) else {
         return Err("astral.toml.encode: value is not a table of TOML values".into());
     };
@@ -419,7 +294,7 @@ fn encode_toml(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
-fn time_now(lua: &mut Lua) -> Outcome {
+pub fn time_now(lua: &mut Lua) -> Outcome {
     lua.push_integer(epoch_ms());
 
     Ok(1)
@@ -468,14 +343,14 @@ fn local_minutes(milliseconds: i64) -> Option<String> {
     (written > 0).then(|| String::from_utf8_lossy(&buffer[..written]).into_owned())
 }
 
-fn time_iso(lua: &mut Lua) -> Outcome {
+pub fn time_iso(lua: &mut Lua) -> Outcome {
     let milliseconds = if lua.is_integer(1) {
         lua.to_integer(1)
     } else {
         epoch_ms()
     };
 
-    if lua.table_flag(2, c"local_time") {
+    if lua.table_flag(2, "local_time") {
         let Some(text) = local_minutes(milliseconds) else {
             return Ok(0);
         };
@@ -538,7 +413,7 @@ fn read_stored(lua: &mut Lua, stored: &str) -> Outcome {
 }
 
 fn declared_storage_limit(lua: &Lua) -> Option<usize> {
-    unsafe { super::plugin_of(lua.as_ptr()).as_ref() }?
+    unsafe { super::plugin_of(lua).as_ref() }?
         .package
         .storage_limit
 }
@@ -601,25 +476,25 @@ fn push_keys(lua: &mut Lua, keys: &[String]) -> Outcome {
     Ok(1)
 }
 
-fn storage_get(lua: &mut Lua) -> Outcome {
+pub fn storage_get(lua: &mut Lua) -> Outcome {
     available_storage(lua)?;
     let key = lua.check_text(1)?;
     read_stored(lua, &key)
 }
 
-fn storage_set(lua: &mut Lua) -> Outcome {
+pub fn storage_set(lua: &mut Lua) -> Outcome {
     available_storage(lua)?;
     let key = lua.check_text(1)?;
     write_stored(lua, &key, &key, "astral.storage.set")
 }
 
-fn storage_remove(lua: &mut Lua) -> Outcome {
+pub fn storage_remove(lua: &mut Lua) -> Outcome {
     available_storage(lua)?;
     let key = lua.check_text(1)?;
     remove_stored(lua, &key)
 }
 
-fn storage_keys(lua: &mut Lua) -> Outcome {
+pub fn storage_keys(lua: &mut Lua) -> Outcome {
     let storage = available_storage(lua)?;
     let keys: Vec<String> = storage
         .keys(&identifier(lua))
@@ -630,28 +505,28 @@ fn storage_keys(lua: &mut Lua) -> Outcome {
     push_keys(lua, &keys)
 }
 
-fn account_storage_get(lua: &mut Lua) -> Outcome {
+pub fn account_storage_get(lua: &mut Lua) -> Outcome {
     available_storage(lua)?;
     let key = lua.check_text(1)?;
     let prefix = account_prefix("astral.storage.account.get")?;
     read_stored(lua, &(prefix + &key))
 }
 
-fn account_storage_set(lua: &mut Lua) -> Outcome {
+pub fn account_storage_set(lua: &mut Lua) -> Outcome {
     available_storage(lua)?;
     let key = lua.check_text(1)?;
     let prefix = account_prefix("astral.storage.account.set")?;
     write_stored(lua, &(prefix + &key), &key, "astral.storage.account.set")
 }
 
-fn account_storage_remove(lua: &mut Lua) -> Outcome {
+pub fn account_storage_remove(lua: &mut Lua) -> Outcome {
     available_storage(lua)?;
     let key = lua.check_text(1)?;
     let prefix = account_prefix("astral.storage.account.remove")?;
     remove_stored(lua, &(prefix + &key))
 }
 
-fn account_storage_keys(lua: &mut Lua) -> Outcome {
+pub fn account_storage_keys(lua: &mut Lua) -> Outcome {
     let storage = available_storage(lua)?;
     let prefix = account_prefix("astral.storage.account.keys")?;
     let keys: Vec<String> = storage
@@ -685,7 +560,7 @@ fn file_name(lua: &Lua, function: &str) -> Result<String, String> {
     }
 }
 
-fn files_write(lua: &mut Lua) -> Outcome {
+pub fn files_write(lua: &mut Lua) -> Outcome {
     let (root, plugin) = plugin_files_place(lua, "astral.files.write")?;
     let name = file_name(lua, "astral.files.write")?;
     let data = lua.check_bytes(2)?;
@@ -701,7 +576,7 @@ fn files_write(lua: &mut Lua) -> Outcome {
     }
 }
 
-fn files_read(lua: &mut Lua) -> Outcome {
+pub fn files_read(lua: &mut Lua) -> Outcome {
     let (root, plugin) = plugin_files_place(lua, "astral.files.read")?;
     let name = file_name(lua, "astral.files.read")?;
 
@@ -713,7 +588,7 @@ fn files_read(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
-fn files_info(lua: &mut Lua) -> Outcome {
+pub fn files_info(lua: &mut Lua) -> Outcome {
     let (root, plugin) = plugin_files_place(lua, "astral.files.info")?;
     let name = file_name(lua, "astral.files.info")?;
     let info = plugin_files::info(&root, &plugin, &name).map(
@@ -724,7 +599,7 @@ fn files_info(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
-fn files_remove(lua: &mut Lua) -> Outcome {
+pub fn files_remove(lua: &mut Lua) -> Outcome {
     let (root, plugin) = plugin_files_place(lua, "astral.files.remove")?;
     let name = file_name(lua, "astral.files.remove")?;
     let removed = plugin_files::remove(&root, &plugin, &name);
@@ -756,7 +631,7 @@ fn parameters(lua: &mut Lua, function: &str) -> Result<Vec<Parameter>, String> {
         return Ok(Vec::new());
     }
 
-    lua.check_type(2, lua::TTABLE)?;
+    lua.check_type(2, lua::Type::Table)?;
     let count = lua.raw_len(2);
     let mut found = Vec::with_capacity(count as usize);
 
@@ -764,11 +639,11 @@ fn parameters(lua: &mut Lua, function: &str) -> Result<Vec<Parameter>, String> {
         let kind = lua.raw_get_index(2, position);
 
         let parameter = match kind {
-            lua::TNIL => Parameter::Null,
-            lua::TBOOLEAN => Parameter::Integer(i64::from(lua.to_bool(-1))),
-            lua::TNUMBER if lua.is_integer(-1) => Parameter::Integer(lua.to_integer(-1)),
-            lua::TNUMBER => Parameter::Float(lua.to_number(-1)),
-            lua::TSTRING => Parameter::Text(lua.bytes(-1).unwrap_or_default().to_vec()),
+            lua::Type::Nil => Parameter::Null,
+            lua::Type::Boolean => Parameter::Integer(i64::from(lua.to_bool(-1))),
+            lua::Type::Number if lua.is_integer(-1) => Parameter::Integer(lua.to_integer(-1)),
+            lua::Type::Number => Parameter::Float(lua.to_number(-1)),
+            lua::Type::String => Parameter::Text(lua.bytes(-1).unwrap_or_default().to_vec()),
             _ => {
                 lua.pop(1);
                 return Err(format!(
@@ -798,7 +673,7 @@ fn bound(parameters: &[Parameter]) -> Vec<crate::support::sqlite_api::Bound<'_>>
         .collect()
 }
 
-fn db_query(lua: &mut Lua) -> Outcome {
+pub fn db_query(lua: &mut Lua) -> Outcome {
     let file = database_file(lua, "astral.db.query")?;
     let sql = lua.check_text(1)?;
     let values = parameters(lua, "astral.db.query")?;
@@ -826,7 +701,7 @@ fn db_query(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
-fn db_exec(lua: &mut Lua) -> Outcome {
+pub fn db_exec(lua: &mut Lua) -> Outcome {
     let file = database_file(lua, "astral.db.exec")?;
     let sql = lua.check_text(1)?;
     let values = parameters(lua, "astral.db.exec")?;
@@ -837,7 +712,7 @@ fn db_exec(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
-fn files_list(lua: &mut Lua) -> Outcome {
+pub fn files_list(lua: &mut Lua) -> Outcome {
     let (root, plugin) = plugin_files_place(lua, "astral.files.list")?;
     let listed: Vec<Value> = plugin_files::list(&root, &plugin)
         .into_iter()
@@ -848,7 +723,7 @@ fn files_list(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
-fn files_usage(lua: &mut Lua) -> Outcome {
+pub fn files_usage(lua: &mut Lua) -> Outcome {
     let (root, plugin) = plugin_files_place(lua, "astral.files.usage")?;
     let usage = serde_json::json!({"used": plugin_files::used(&root, &plugin), "quota": plugin_files::QUOTA});
     lua.push_json(&usage, 0);
@@ -873,10 +748,11 @@ fn push_optional_text(lua: &mut Lua, value: Option<String>) {
 pub fn optional_text(lua: &Lua, index: c_int) -> Option<String> {
     let kind = lua.kind(index);
 
-    (kind == lua::TSTRING || kind == lua::TNUMBER).then(|| lua.text(index).unwrap_or_default())
+    (kind == lua::Type::String || kind == lua::Type::Number)
+        .then(|| lua.text(index).unwrap_or_default())
 }
 
-fn discord_guild(lua: &mut Lua) -> Outcome {
+pub fn discord_guild(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::DiscordGuilds)?;
     let id = lua.check_text(1)?;
     push_optional_json(lua, discord::guild(&id));
@@ -884,20 +760,20 @@ fn discord_guild(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
-fn discord_guilds(lua: &mut Lua) -> Outcome {
+pub fn discord_guilds(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::DiscordGuilds)?;
     lua.push_json(&discord::guilds(), 0);
 
     Ok(1)
 }
 
-fn discord_me(lua: &mut Lua) -> Outcome {
+pub fn discord_me(lua: &mut Lua) -> Outcome {
     push_optional_text(lua, discord::current_user());
 
     Ok(1)
 }
 
-fn discord_emoji(lua: &mut Lua) -> Outcome {
+pub fn discord_emoji(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::DiscordMessages)?;
     let id = lua.check_text(1)?;
     push_optional_json(lua, discord::emoji(&id));
@@ -905,7 +781,7 @@ fn discord_emoji(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
-fn discord_sticker(lua: &mut Lua) -> Outcome {
+pub fn discord_sticker(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::DiscordGuilds)?;
     let id = lua.check_text(1)?;
     push_optional_json(lua, discord::sticker(&id));
@@ -913,7 +789,7 @@ fn discord_sticker(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
-fn discord_emoji_named(lua: &mut Lua) -> Outcome {
+pub fn discord_emoji_named(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::DiscordGuilds)?;
     let name = lua.check_text(1)?;
     let guild_id = optional_text(lua, 2);
@@ -922,7 +798,7 @@ fn discord_emoji_named(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
-fn discord_member(lua: &mut Lua) -> Outcome {
+pub fn discord_member(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::DiscordMembers)?;
     let (guild, user) = (lua.check_text(1)?, lua.check_text(2)?);
     push_optional_json(lua, discord::member(&guild, &user));
@@ -930,7 +806,7 @@ fn discord_member(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
-fn discord_channel_guild(lua: &mut Lua) -> Outcome {
+pub fn discord_channel_guild(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::DiscordGuilds)?;
     let channel = lua.check_text(1)?;
     push_optional_text(lua, discord::channel_guild(&channel));
@@ -938,7 +814,7 @@ fn discord_channel_guild(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
-fn discord_user(lua: &mut Lua) -> Outcome {
+pub fn discord_user(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::DiscordUsers)?;
     let user = lua.check_text(1)?;
     push_optional_json(lua, discord::user(&user));
@@ -946,7 +822,7 @@ fn discord_user(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
-fn discord_nickname(lua: &mut Lua) -> Outcome {
+pub fn discord_nickname(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::DiscordRelationships)?;
     let user = lua.check_text(1)?;
     push_optional_text(lua, discord::friend_nickname(&user));
@@ -954,7 +830,7 @@ fn discord_nickname(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
-fn discord_relationship(lua: &mut Lua) -> Outcome {
+pub fn discord_relationship(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::DiscordRelationships)?;
     let user = lua.check_text(1)?;
     let relationship = discord::relationship_type(&user).and_then(Relationship::from_discord);
@@ -967,7 +843,7 @@ fn discord_relationship(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
-fn discord_ignored(lua: &mut Lua) -> Outcome {
+pub fn discord_ignored(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::DiscordRelationships)?;
     let user = lua.check_text(1)?;
     lua.push_bool(discord::user_ignored(&user));
@@ -975,7 +851,7 @@ fn discord_ignored(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
-fn discord_muted(lua: &mut Lua) -> Outcome {
+pub fn discord_muted(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::DiscordGuilds)?;
     let channel = lua.check_text(1)?;
     let now = gateway_timestamp(crate::support::bridge::epoch_ms());
@@ -984,7 +860,7 @@ fn discord_muted(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
-fn discord_read_state(lua: &mut Lua) -> Outcome {
+pub fn discord_read_state(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::DiscordGuilds)?;
     let channel = lua.check_text(1)?;
     push_optional_json(lua, discord::read_state(&channel));
@@ -992,7 +868,7 @@ fn discord_read_state(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
-fn discord_message(lua: &mut Lua) -> Outcome {
+pub fn discord_message(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::DiscordMessages)?;
     let (channel, message) = (lua.check_text(1)?, lua.check_text(2)?);
     let mut found = discord::message(&channel, &message);
@@ -1039,7 +915,7 @@ fn stored_table(lua: &Lua, function: &str) -> Result<String, String> {
     Ok(table)
 }
 
-fn discord_stored(lua: &mut Lua) -> Outcome {
+pub fn discord_stored(lua: &mut Lua) -> Outcome {
     let table = stored_table(lua, "astral.discord.stored")?;
     let key = lua.check_text(2)?;
     push_optional_json(lua, discord::stored(&table, &key));
@@ -1049,7 +925,7 @@ fn discord_stored(lua: &mut Lua) -> Outcome {
 
 const DEFAULT_STORED_SCAN: usize = 50;
 
-fn discord_stored_scan(lua: &mut Lua) -> Outcome {
+pub fn discord_stored_scan(lua: &mut Lua) -> Outcome {
     let table = stored_table(lua, "astral.discord.stored_scan")?;
     let prefix = optional_text(lua, 2).unwrap_or_default();
     let limit = lua
@@ -1066,7 +942,7 @@ fn discord_stored_scan(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
-fn discord_raw_message(lua: &mut Lua) -> Outcome {
+pub fn discord_raw_message(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::DiscordMessages)?;
     lua.require_permission(Capability::DiscordMessagesContent)?;
     let (channel, message) = (lua.check_text(1)?, lua.check_text(2)?);
@@ -1077,7 +953,7 @@ fn discord_raw_message(lua: &mut Lua) -> Outcome {
 
 const DEFAULT_SEARCH_RESULTS: usize = 25;
 
-fn messages_search(lua: &mut Lua) -> Outcome {
+pub fn messages_search(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::DiscordMessagesContent)?;
     let query = lua.check_text(1)?;
     let options = lua.to_json(2, 0).unwrap_or(Value::Null);
@@ -1105,7 +981,7 @@ fn messages_search(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
-fn discord_permissions(lua: &mut Lua) -> Outcome {
+pub fn discord_permissions(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::DiscordPermissions)?;
     let (guild, user) = (lua.check_text(1)?, lua.check_text(2)?);
     let channel = optional_text(lua, 3);
@@ -1126,47 +1002,30 @@ fn openable_url(url: &str) -> bool {
     url.len() <= 2048 && (url.starts_with("https://") || url.starts_with("discord://"))
 }
 
-/// # Safety
-///
-/// `state` must be the live state of the running host function.
-pub unsafe fn table_text(
-    state: *mut LuaState,
-    index: c_int,
-    field: &core::ffi::CStr,
-) -> Option<String> {
-    field_text(&mut unsafe { Lua::from_raw(state) }, index, field)
-}
-
-fn field_text(lua: &mut Lua, index: c_int, field: &core::ffi::CStr) -> Option<String> {
+pub(crate) fn field_text(lua: &mut Lua, index: c_int, field: &str) -> Option<String> {
     if !lua.is_table(index) {
         return None;
     }
 
-    lua.get_field_c(index, field);
+    lua.get_field(index, field);
     let value = optional_text(lua, -1);
     lua.pop(1);
 
     value
 }
 
-pub fn table_number(lua: &mut Lua, index: c_int, field: &core::ffi::CStr) -> Option<f64> {
+pub fn table_number(lua: &mut Lua, index: c_int, field: &str) -> Option<f64> {
     if !lua.is_table(index) {
         return None;
     }
 
-    lua.get_field_c(index, field);
+    lua.get_field(index, field);
     let kind = lua.kind(-1);
     let converted = lua.is_number(-1);
     let number = lua.to_number(-1);
     lua.pop(1);
 
-    (kind == lua::TNUMBER || (kind == lua::TSTRING && converted)).then_some(number)
-}
-
-pub unsafe fn push_flag(state: *mut LuaState, flag: bool) -> Outcome {
-    unsafe { lua::lua_pushboolean(state, c_int::from(flag)) };
-
-    Ok(1)
+    (kind == lua::Type::Number || (kind == lua::Type::String && converted)).then_some(number)
 }
 
 fn flag(lua: &mut Lua, value: bool) -> Outcome {
@@ -1189,7 +1048,7 @@ pub fn channel_link(channel: &str, message: &str) -> String {
     link
 }
 
-fn ui_tooltip(lua: &mut Lua) -> Outcome {
+pub fn ui_tooltip(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::UiToasts)?;
     let text = lua.check_text(1)?;
 
@@ -1206,7 +1065,7 @@ fn ui_tooltip(lua: &mut Lua) -> Outcome {
     }
 }
 
-fn ui_copy(lua: &mut Lua) -> Outcome {
+pub fn ui_copy(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::UiClipboard)?;
     let text = lua.check_bytes(1)?;
 
@@ -1238,7 +1097,7 @@ fn image_mime(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
-fn ui_copy_image(lua: &mut Lua) -> Outcome {
+pub fn ui_copy_image(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::UiClipboard)?;
     let bytes = lua.check_bytes(1)?;
 
@@ -1263,7 +1122,7 @@ fn ui_copy_image(lua: &mut Lua) -> Outcome {
     }
 }
 
-fn ui_paste(lua: &mut Lua) -> Outcome {
+pub fn ui_paste(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::UiClipboard)?;
 
     match platform(crate::host::platform_call::Call::ReadClipboard) {
@@ -1277,7 +1136,7 @@ fn ui_paste(lua: &mut Lua) -> Outcome {
     }
 }
 
-fn ui_open(lua: &mut Lua) -> Outcome {
+pub fn ui_open(lua: &mut Lua) -> Outcome {
     let url = lua.check_text(1)?;
 
     if !openable_url(&url) {
@@ -1292,7 +1151,7 @@ fn ui_open(lua: &mut Lua) -> Outcome {
     }
 }
 
-fn ui_haptic(lua: &mut Lua) -> Outcome {
+pub fn ui_haptic(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::UiHaptics)?;
     let strength = lua.check_text(1)?;
 
@@ -1329,7 +1188,7 @@ fn secret_name(lua: &Lua, function: &str) -> Result<String, String> {
     Ok(format!("{}/{key}", identifier(lua)))
 }
 
-fn secrets_get(lua: &mut Lua) -> Outcome {
+pub fn secrets_get(lua: &mut Lua) -> Outcome {
     let name = secret_name(lua, "astral.secrets.get")?;
 
     match platform(crate::host::platform_call::Call::ReadSecret { name: &name }) {
@@ -1357,7 +1216,7 @@ fn write_secret(lua: &mut Lua, name: &str, value: &str, function: &str) -> Outco
     }
 }
 
-fn secrets_set(lua: &mut Lua) -> Outcome {
+pub fn secrets_set(lua: &mut Lua) -> Outcome {
     let name = secret_name(lua, "astral.secrets.set")?;
     let value = lua.check_text(2)?;
 
@@ -1370,7 +1229,7 @@ fn secrets_set(lua: &mut Lua) -> Outcome {
     write_secret(lua, &name, &value, "astral.secrets.set")
 }
 
-fn secrets_delete(lua: &mut Lua) -> Outcome {
+pub fn secrets_delete(lua: &mut Lua) -> Outcome {
     let name = secret_name(lua, "astral.secrets.delete")?;
 
     write_secret(lua, &name, "", "astral.secrets.delete")
@@ -1378,7 +1237,7 @@ fn secrets_delete(lua: &mut Lua) -> Outcome {
 
 const MAX_ANNOUNCEMENT: usize = 1000;
 
-fn ui_announce(lua: &mut Lua) -> Outcome {
+pub fn ui_announce(lua: &mut Lua) -> Outcome {
     let text = lua.check_text(1)?;
 
     if text.trim().is_empty() || text.len() > MAX_ANNOUNCEMENT {
@@ -1396,7 +1255,7 @@ fn ui_announce(lua: &mut Lua) -> Outcome {
 const MIN_AUDIO_RATE: f64 = 0.5;
 const MAX_AUDIO_RATE: f64 = 3.0;
 
-fn media_set_audio_rate(lua: &mut Lua) -> Outcome {
+pub fn media_set_audio_rate(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::Audio)?;
     let rate = lua.to_number(1);
 
@@ -1413,7 +1272,7 @@ const DEFAULT_TEXT_SIZE: f64 = 16.0;
 const DEFAULT_TEXT_WEIGHT: f64 = 400.0;
 const MAX_MEASURED_TEXT: usize = 4096;
 
-fn ui_keep_awake(lua: &mut Lua) -> Outcome {
+pub fn ui_keep_awake(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::Background)?;
     let on = lua.to_bool(1);
     let kept = platform_flag(crate::host::platform_call::Call::KeepAwake { on });
@@ -1421,21 +1280,21 @@ fn ui_keep_awake(lua: &mut Lua) -> Outcome {
     flag(lua, kept)
 }
 
-fn ui_privacy_screen(lua: &mut Lua) -> Outcome {
+pub fn ui_privacy_screen(lua: &mut Lua) -> Outcome {
     let on = lua.to_bool(1);
     let set = platform_flag(crate::host::platform_call::Call::PrivacyScreen { on });
 
     flag(lua, set)
 }
 
-fn device_silent_mode(lua: &mut Lua) -> Outcome {
+pub fn device_silent_mode(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::Audio)?;
     let silent = platform_flag(crate::host::platform_call::Call::SilentMode);
 
     flag(lua, silent)
 }
 
-fn ui_share(lua: &mut Lua) -> Outcome {
+pub fn ui_share(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::MediaOffer)?;
     let text = lua.check_text(1)?;
     let shared = platform_flag(crate::host::platform_call::Call::ShareText { text: &text });
@@ -1443,7 +1302,7 @@ fn ui_share(lua: &mut Lua) -> Outcome {
     flag(lua, shared)
 }
 
-fn ui_text_width(lua: &mut Lua) -> Outcome {
+pub fn ui_text_width(lua: &mut Lua) -> Outcome {
     let text = lua.check_text(1)?;
 
     if text.len() > MAX_MEASURED_TEXT {
@@ -1470,7 +1329,7 @@ fn ui_text_width(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
-fn ui_screen(lua: &mut Lua) -> Outcome {
+pub fn ui_screen(lua: &mut Lua) -> Outcome {
     match platform(crate::host::platform_call::Call::Screen) {
         Platform::Value(screen @ Value::Object(_)) => lua.push_json(&screen, 0),
         _ => lua.push_nil(),
@@ -1479,7 +1338,7 @@ fn ui_screen(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
-fn background_keep_alive(lua: &mut Lua) -> Outcome {
+pub fn background_keep_alive(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::Background)?;
     let on = lua.to_bool(1);
     let kept = platform_flag(crate::host::platform_call::Call::KeepAlive { on });
@@ -1487,7 +1346,7 @@ fn background_keep_alive(lua: &mut Lua) -> Outcome {
     flag(lua, kept)
 }
 
-fn background_hold(lua: &mut Lua) -> Outcome {
+pub fn background_hold(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::Background)?;
     let plugin = crate::host::identifier_of(lua);
 
@@ -1499,7 +1358,7 @@ fn background_hold(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
-fn background_release(lua: &mut Lua) -> Outcome {
+pub fn background_release(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::Background)?;
     let token = lua.check_integer(1)?;
     let plugin = crate::host::identifier_of(lua);
@@ -1509,14 +1368,14 @@ fn background_release(lua: &mut Lua) -> Outcome {
     flag(lua, released)
 }
 
-fn background_push_registered(lua: &mut Lua) -> Outcome {
+pub fn background_push_registered(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::Background)?;
     let registered = platform_flag(crate::host::platform_call::Call::PushRegistered);
 
     flag(lua, registered)
 }
 
-fn audio_speak(lua: &mut Lua) -> Outcome {
+pub fn audio_speak(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::Audio)?;
     let text = lua.check_text(1)?;
 
@@ -1524,8 +1383,8 @@ fn audio_speak(lua: &mut Lua) -> Outcome {
         return Err("astral.audio.speak: text is 1 to 4096 bytes".into());
     }
 
-    let language = field_text(lua, 2, c"language").unwrap_or_default();
-    let rate = table_number(lua, 2, c"rate").unwrap_or(0.5);
+    let language = field_text(lua, 2, "language").unwrap_or_default();
+    let rate = table_number(lua, 2, "rate").unwrap_or(0.5);
 
     if !rate.is_finite() || !(0.0..=1.0).contains(&rate) {
         return Err("astral.audio.speak: rate is 0 to 1".into());
@@ -1545,7 +1404,7 @@ fn audio_speak(lua: &mut Lua) -> Outcome {
     }
 }
 
-fn audio_stream(lua: &mut Lua) -> Outcome {
+pub fn audio_stream(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::Audio)?;
     let url = lua.check_text(1)?;
 
@@ -1553,8 +1412,8 @@ fn audio_stream(lua: &mut Lua) -> Outcome {
         return Err("astral.audio.stream: url is an https URL".into());
     }
 
-    let id = field_text(lua, 2, c"id").unwrap_or_default();
-    let title = field_text(lua, 2, c"title").unwrap_or_default();
+    let id = field_text(lua, 2, "id").unwrap_or_default();
+    let title = field_text(lua, 2, "title").unwrap_or_default();
     let playing = crate::wire::playback::play(&url, &id, &title).is_ok();
 
     flag(lua, playing)
@@ -1581,10 +1440,10 @@ fn plugin_sound_path(directory: &str, relative: &str) -> Option<String> {
     full.is_file().then(|| full.to_string_lossy().into_owned())
 }
 
-fn audio_play(lua: &mut Lua) -> Outcome {
+pub fn audio_play(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::Audio)?;
     let file = lua.check_text(1)?;
-    let volume = table_number(lua, 2, c"volume").unwrap_or(1.0);
+    let volume = table_number(lua, 2, "volume").unwrap_or(1.0);
 
     if !volume.is_finite() || !(0.0..=1.0).contains(&volume) {
         return Err("astral.audio.play: volume is 0 to 1".into());
@@ -1605,7 +1464,7 @@ fn audio_play(lua: &mut Lua) -> Outcome {
     }
 }
 
-fn audio_stop(lua: &mut Lua) -> Outcome {
+pub fn audio_stop(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::Audio)?;
     platform(crate::host::platform_call::Call::StopAudio);
 
@@ -1621,8 +1480,8 @@ fn notification_reply(lua: &mut Lua, channel: &str, message: &str) -> Result<Val
 
     lua.get_field(3, "reply");
     let asked = lua.is_table(-1);
-    let mut field = |key: &core::ffi::CStr| field_text(lua, -1, key).unwrap_or_default();
-    let labels = asked.then(|| (field(c"title"), field(c"placeholder"), field(c"send")));
+    let mut field = |key: &str| field_text(lua, -1, key).unwrap_or_default();
+    let labels = asked.then(|| (field("title"), field("placeholder"), field("send")));
     lua.set_top(-2);
 
     let Some((title, placeholder, send)) = labels else {
@@ -1647,7 +1506,7 @@ fn notification_reply(lua: &mut Lua, channel: &str, message: &str) -> Result<Val
     }))
 }
 
-fn ui_notify(lua: &mut Lua) -> Outcome {
+pub fn ui_notify(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::UiNotifications)?;
     let (title, body) = (lua.check_text(1)?, lua.check_text(2)?);
 
@@ -1655,9 +1514,9 @@ fn ui_notify(lua: &mut Lua) -> Outcome {
         return Err("astral.ui.notify: text exceeds its limit".into());
     }
 
-    let delay = table_number(lua, 3, c"delay").unwrap_or(0.0);
-    let channel = field_text(lua, 3, c"channel_id").unwrap_or_default();
-    let message = field_text(lua, 3, c"message_id").unwrap_or_default();
+    let delay = table_number(lua, 3, "delay").unwrap_or(0.0);
+    let channel = field_text(lua, 3, "channel_id").unwrap_or_default();
+    let message = field_text(lua, 3, "message_id").unwrap_or_default();
 
     if (!channel.is_empty() && !snowflake_text(&channel))
         || (!message.is_empty() && (channel.is_empty() || !snowflake_text(&message)))
@@ -1697,7 +1556,7 @@ fn ui_notify(lua: &mut Lua) -> Outcome {
     }
 }
 
-fn ui_open_channel(lua: &mut Lua) -> Outcome {
+pub fn ui_open_channel(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::UiNavigate)?;
     let channel = lua.check_text(1)?;
     let message = optional_text(lua, 2).unwrap_or_default();
@@ -1740,7 +1599,7 @@ pub fn settings_link(page: &str) -> String {
     }
 }
 
-fn ui_open_settings(lua: &mut Lua) -> Outcome {
+pub fn ui_open_settings(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::UiNavigate)?;
     let page = optional_text(lua, 1).unwrap_or_default();
 
@@ -1757,14 +1616,7 @@ fn ui_open_settings(lua: &mut Lua) -> Outcome {
     flag(lua, opened)
 }
 
-/// # Safety
-///
-/// `state` must be the live state of the running host function.
-pub unsafe fn message_argument(state: *mut LuaState, index: c_int) -> Result<u64, String> {
-    message_id(&unsafe { Lua::from_raw(state) }, index)
-}
-
-fn message_id(lua: &Lua, index: c_int) -> Result<u64, String> {
+pub(crate) fn message_id(lua: &Lua, index: c_int) -> Result<u64, String> {
     let text = lua.check_text(index)?;
     let digits = text.trim_start().trim_start_matches('+');
 
@@ -1774,22 +1626,22 @@ fn message_id(lua: &Lua, index: c_int) -> Result<u64, String> {
     }
 }
 
-fn ui_scroll_to(lua: &mut Lua) -> Outcome {
+pub fn ui_scroll_to(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::UiNavigate)?;
     let message = message_id(lua, 1)?;
     let mut animated = true;
 
     if lua.is_table(2) {
-        lua.get_field_c(2, c"animated");
+        lua.get_field(2, "animated");
 
-        if lua.kind(-1) != lua::TNIL {
+        if lua.kind(-1) != lua::Type::Nil {
             animated = lua.to_bool(-1);
         }
 
         lua.pop(1);
     }
 
-    let align = field_text(lua, 2, c"align")
+    let align = field_text(lua, 2, "align")
         .as_deref()
         .and_then(ScrollAlign::parse)
         .unwrap_or(ScrollAlign::Visible)
@@ -1804,23 +1656,23 @@ fn ui_scroll_to(lua: &mut Lua) -> Outcome {
     flag(lua, scrolled)
 }
 
-fn ui_focus_composer(lua: &mut Lua) -> Outcome {
+pub fn ui_focus_composer(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::UiNavigate)?;
     let kind = lua.kind(1);
-    let focus = kind == lua::TNIL || kind == -1 || lua.to_bool(1);
+    let focus = kind == lua::Type::Nil || kind == lua::Type::None || lua.to_bool(1);
     let focused = platform_flag(crate::host::platform_call::Call::FocusComposer { focus });
 
     flag(lua, focused)
 }
 
-fn ui_dismiss(lua: &mut Lua) -> Outcome {
+pub fn ui_dismiss(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::UiNavigate)?;
     let dismissed = platform_flag(crate::host::platform_call::Call::DismissSheets);
 
     flag(lua, dismissed)
 }
 
-fn ui_picture_in_picture(lua: &mut Lua) -> Outcome {
+pub fn ui_picture_in_picture(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::UiNavigate)?;
 
     let size = if lua.is_table(1) {
@@ -1850,10 +1702,10 @@ fn ui_picture_in_picture(lua: &mut Lua) -> Outcome {
     flag(lua, shown)
 }
 
-fn ui_insert_text(lua: &mut Lua) -> Outcome {
+pub fn ui_insert_text(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::UiComposer)?;
     let length = lua.check_bytes(1)?.len();
-    let replace = lua.table_flag(2, c"replace");
+    let replace = lua.table_flag(2, "replace");
 
     if (length == 0 && !replace) || length > 4000 {
         return Err("astral.ui.insert_text: text is 1 to 4000 bytes".into());
@@ -1868,7 +1720,7 @@ fn ui_insert_text(lua: &mut Lua) -> Outcome {
     flag(lua, inserted)
 }
 
-fn ui_composer_text(lua: &mut Lua) -> Outcome {
+pub fn ui_composer_text(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::UiComposer)?;
     let mut buffer = vec![0u8; 8192];
 
@@ -1881,20 +1733,20 @@ fn ui_composer_text(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
-fn ui_composer_replying(lua: &mut Lua) -> Outcome {
+pub fn ui_composer_replying(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::UiComposer)?;
 
     flag(lua, crate::wire::composer::replying())
 }
 
-fn ui_can_send_staged(lua: &mut Lua) -> Outcome {
+pub fn ui_can_send_staged(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::UiComposer)?;
 
     flag(lua, crate::wire::composer::can_send_staged())
 }
 
-fn ui_refresh(lua: &mut Lua) -> Outcome {
-    if unsafe { crate::host::plugin_of(lua.as_ptr()).as_ref() }
+pub fn ui_refresh(lua: &mut Lua) -> Outcome {
+    if unsafe { crate::host::plugin_of(lua).as_ref() }
         .is_some_and(crate::host::Plugin::rewrites_message_text)
     {
         crate::wire::message_text::astral_wire_invalidate_transforms();
@@ -1906,7 +1758,7 @@ fn ui_refresh(lua: &mut Lua) -> Outcome {
     Ok(0)
 }
 
-fn diagnostics_environment(lua: &mut Lua) -> Outcome {
+pub fn diagnostics_environment(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::Diagnostics)?;
 
     let mut environment = match platform(crate::host::platform_call::Call::Environment) {
@@ -1920,7 +1772,7 @@ fn diagnostics_environment(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
-fn diagnostics_archive(lua: &mut Lua) -> Outcome {
+pub fn diagnostics_archive(lua: &mut Lua) -> Outcome {
     lua.require_internal("astral.diagnostics.archive")?;
 
     match crate::runtime::runtime().and_then(|runtime| runtime.diagnostics_archive()) {
@@ -1931,7 +1783,7 @@ fn diagnostics_archive(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
-fn diagnostics_pack(lua: &mut Lua) -> Outcome {
+pub fn diagnostics_pack(lua: &mut Lua) -> Outcome {
     lua.require_internal("astral.diagnostics.pack")?;
     let text = lua.check_text(1)?;
     lua.push_str(&super::debug_alt::pack(&text));
@@ -1939,7 +1791,7 @@ fn diagnostics_pack(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
-fn image_measure(lua: &mut Lua) -> Outcome {
+pub fn image_measure(lua: &mut Lua) -> Outcome {
     let text = lua.check_text(1)?;
     let size = lua.to_number(2);
 
@@ -1957,7 +1809,7 @@ fn image_measure(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
-fn code_highlight(lua: &mut Lua) -> Outcome {
+pub fn code_highlight(lua: &mut Lua) -> Outcome {
     let code = lua.check_bytes(1)?.to_vec();
     let language = optional_text(lua, 2).unwrap_or_default();
     let theme = optional_text(lua, 3).unwrap_or_else(|| "{}".into());
@@ -1976,105 +1828,6 @@ fn code_highlight(lua: &mut Lua) -> Outcome {
 
     Ok(1)
 }
-
-macro_rules! lua_function {
-    ($name:ident, $body:ident) => {
-        pub unsafe extern "C" fn $name(state: *mut LuaState) -> c_int {
-            unsafe { guarded(state, $body) }
-        }
-    };
-}
-
-lua_function!(astral_lua_json_decode, decode_json);
-lua_function!(astral_lua_json_encode, encode_json);
-lua_function!(astral_lua_toml_decode, decode_toml);
-lua_function!(astral_lua_toml_encode, encode_toml);
-lua_function!(astral_lua_json_array, mark_json_array);
-lua_function!(astral_lua_time_now_ms, time_now);
-lua_function!(astral_lua_time_iso, time_iso);
-lua_function!(astral_lua_storage_get, storage_get);
-lua_function!(astral_lua_account_storage_get, account_storage_get);
-lua_function!(astral_lua_account_storage_set, account_storage_set);
-lua_function!(astral_lua_account_storage_remove, account_storage_remove);
-lua_function!(astral_lua_account_storage_keys, account_storage_keys);
-lua_function!(astral_lua_storage_set, storage_set);
-lua_function!(astral_lua_storage_remove, storage_remove);
-lua_function!(astral_lua_storage_keys, storage_keys);
-lua_function!(astral_lua_files_write, files_write);
-lua_function!(astral_lua_db_query, db_query);
-lua_function!(astral_lua_db_exec, db_exec);
-lua_function!(astral_lua_files_read, files_read);
-lua_function!(astral_lua_files_remove, files_remove);
-lua_function!(astral_lua_files_list, files_list);
-lua_function!(astral_lua_files_info, files_info);
-lua_function!(astral_lua_files_usage, files_usage);
-lua_function!(astral_lua_discord_guild, discord_guild);
-lua_function!(astral_lua_discord_stored, discord_stored);
-lua_function!(astral_lua_discord_stored_scan, discord_stored_scan);
-lua_function!(astral_lua_discord_guilds, discord_guilds);
-lua_function!(astral_lua_discord_me, discord_me);
-lua_function!(astral_lua_discord_emoji, discord_emoji);
-lua_function!(astral_lua_discord_sticker, discord_sticker);
-lua_function!(astral_lua_discord_emoji_named, discord_emoji_named);
-lua_function!(astral_lua_discord_member, discord_member);
-lua_function!(astral_lua_discord_channel_guild, discord_channel_guild);
-lua_function!(astral_lua_discord_user, discord_user);
-lua_function!(astral_lua_discord_nickname, discord_nickname);
-lua_function!(astral_lua_discord_relationship, discord_relationship);
-lua_function!(astral_lua_discord_ignored, discord_ignored);
-lua_function!(astral_lua_discord_muted, discord_muted);
-lua_function!(astral_lua_discord_read_state, discord_read_state);
-lua_function!(astral_lua_discord_message, discord_message);
-lua_function!(astral_lua_messages_search, messages_search);
-lua_function!(astral_lua_discord_raw_message, discord_raw_message);
-lua_function!(astral_lua_discord_permissions, discord_permissions);
-lua_function!(astral_lua_ui_tooltip, ui_tooltip);
-lua_function!(astral_lua_ui_copy, ui_copy);
-lua_function!(astral_lua_ui_copy_image, ui_copy_image);
-lua_function!(astral_lua_ui_paste, ui_paste);
-lua_function!(astral_lua_ui_open, ui_open);
-lua_function!(astral_lua_ui_haptic, ui_haptic);
-lua_function!(astral_lua_ui_announce, ui_announce);
-lua_function!(astral_lua_secrets_get, secrets_get);
-lua_function!(astral_lua_secrets_set, secrets_set);
-lua_function!(astral_lua_secrets_delete, secrets_delete);
-lua_function!(astral_lua_media_set_audio_rate, media_set_audio_rate);
-lua_function!(astral_lua_background_keep_alive, background_keep_alive);
-lua_function!(astral_lua_background_hold, background_hold);
-lua_function!(astral_lua_background_release, background_release);
-lua_function!(astral_lua_ui_keep_awake, ui_keep_awake);
-lua_function!(astral_lua_ui_privacy_screen, ui_privacy_screen);
-lua_function!(astral_lua_device_silent_mode, device_silent_mode);
-lua_function!(astral_lua_ui_share, ui_share);
-lua_function!(astral_lua_ui_text_width, ui_text_width);
-lua_function!(astral_lua_ui_screen, ui_screen);
-
-lua_function!(
-    astral_lua_background_push_registered,
-    background_push_registered
-);
-
-lua_function!(astral_lua_audio_speak, audio_speak);
-lua_function!(astral_lua_audio_play, audio_play);
-lua_function!(astral_lua_audio_stop, audio_stop);
-lua_function!(astral_lua_audio_stream, audio_stream);
-lua_function!(astral_lua_ui_notify, ui_notify);
-lua_function!(astral_lua_ui_open_channel, ui_open_channel);
-lua_function!(astral_lua_ui_open_settings, ui_open_settings);
-lua_function!(astral_lua_ui_scroll_to, ui_scroll_to);
-lua_function!(astral_lua_ui_focus_composer, ui_focus_composer);
-lua_function!(astral_lua_ui_dismiss, ui_dismiss);
-lua_function!(astral_lua_ui_picture_in_picture, ui_picture_in_picture);
-lua_function!(astral_lua_ui_insert_text, ui_insert_text);
-lua_function!(astral_lua_ui_composer_text, ui_composer_text);
-lua_function!(astral_lua_ui_can_send_staged, ui_can_send_staged);
-lua_function!(astral_lua_ui_composer_replying, ui_composer_replying);
-lua_function!(astral_lua_ui_refresh, ui_refresh);
-lua_function!(astral_lua_diagnostics_environment, diagnostics_environment);
-lua_function!(astral_lua_diagnostics_archive, diagnostics_archive);
-lua_function!(astral_lua_diagnostics_pack, diagnostics_pack);
-lua_function!(astral_lua_image_measure, image_measure);
-lua_function!(astral_lua_code_highlight, code_highlight);
 
 pub fn base64_encode(lua: &mut Lua) -> Outcome {
     let bytes = lua.check_bytes(1)?;
@@ -2113,7 +1866,7 @@ pub fn protobuf_set_bool_path(lua: &mut Lua) -> Outcome {
         return Err("astral.protobuf.set_bool_path: input exceeds 2 MB".into());
     }
 
-    lua.check_type(2, lua::TTABLE)?;
+    lua.check_type(2, lua::Type::Table)?;
     let count = lua.len(2);
 
     if !(1..=16).contains(&count) {
