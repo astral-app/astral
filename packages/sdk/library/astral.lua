@@ -2413,6 +2413,7 @@ function astral.messages.preview(content, channel_id) end
 ---@class astral.TransformOptions
 ---@field required? boolean keeps a message unsent when the callback fails, until the user sends it anyway or turns the plugin off (API 0.18.0)
 ---Changes the text of messages before they are sent or edited: `callback(content, { channel_id, operation })` returns the new text or nil. `operation` is `create`, `edit`, `thread` for the first message of a forum post, `send` for the send button on Android, or `preview` when nothing is sent (`thread` and `preview` from API 0.22.0). Needs `discord.messages.send`.
+---@param callback fun(content: string, context: { channel_id: astral.Snowflake, operation: string }): string?
 ---@param options? astral.TransformOptions
 function astral.messages.transform(callback, options) end
 ---@param channel astral.Snowflake
