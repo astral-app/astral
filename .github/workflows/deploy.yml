@@ -25,7 +25,12 @@ jobs:
     name: Build the website bundle
     if: vars.DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
+    concurrency:
+      group: build-website
+      cancel-in-progress: false
+    outputs:
+      deploy: ${{ steps.ready.outputs.deploy }}
     permissions:
       actions: read
       contents: read
@@ -64,6 +69,7 @@ jobs:
         if: steps.inputs.outputs.built != 'true'
         with:
           token: ${{ github.token }}
+          wait-minutes: "5"
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         if: steps.inputs.outputs.built != 'true'
@@ -90,10 +96,29 @@ jobs:
           tar --zstd -cf "$RUNNER_TEMP/website.tar.zst" -C "$RUNNER_TEMP/website" .
           aws s3 cp --only-show-errors --endpoint-url "$ENDPOINT" "$RUNNER_TEMP/website.tar.zst" "s3://astral-ci-cache/website/$DIGEST.tar.zst"
 
+      - name: Check that main's newest commit can be deployed
+        id: ready
+        if: always()
+        run: |
+          set -euo pipefail
+          git fetch --quiet --depth 1 origin main
+          newest="$(git rev-parse FETCH_HEAD)"
+          if [ "$newest" = "$GITHUB_SHA" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git checkout --quiet --force FETCH_HEAD
+          digest="$(apps/web/deploy/inputs.sh)"
+          if curl --fail --silent --head --output /dev/null "https://api.astral.llc/v1/website/$digest.tar.zst"; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::$newest has no bundle yet, so its own run deploys it"
+          fi
+
   deploy:
     name: Deploy astral.llc
     needs: bundle
-    if: ${{ !cancelled() && vars.DEPLOY_ENABLED == 'true' }}
+    if: ${{ !cancelled() && needs.bundle.outputs.deploy == 'true' && vars.DEPLOY_ENABLED == 'true' }}
     # Deploys queue rather than cancel, so a half-finished restart is never interrupted; pushes
     # made during a deploy coalesce into one more, and each deploys origin/main's head.
     concurrency:
