@@ -50,5 +50,5 @@ pub use snapshot::{
     Channel, ChannelMenu, Choice, ChoiceOption, Command, CommandGroup, Direct, Embed, File, Form,
     Forwarding, Friend, Gathering, Group, Managing, Message, NamedEmoji, Notice, Order, Person,
     Picker, Pickings, Picture, Profile, Reaction, Reply, Role, Search, Sent, Server, ServerTag,
-    Shelf, Snapshot, Sticker, Suggested, Tag, Thread, View,
+    Shelf, Snapshot, Sticker, Suggested, Tag, Thread, Unsent, View,
 };

@@ -1,7 +1,9 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use astral_mirror::Unsent;
 use astral_phone::{Frame, Input, Network, Pace, Setup, Simulator, Touch, write_scenario};
+use astral_world::World;
 use serde_json::{Value, json};
 
 const WAIT: Duration = Duration::from_secs(5);
@@ -192,6 +194,17 @@ impl Run {
             .next()
             .unwrap_or_default()
             .to_owned()
+    }
+
+    fn unsent(&self, content: &str) -> Option<Option<Unsent>> {
+        self.simulator
+            .client()
+            .snapshot()
+            .messages
+            .remove(self.simulator.channel())?
+            .into_iter()
+            .find(|message| message.content == content)
+            .map(|message| message.unsent)
     }
 
     fn shows(&self, text: &str) -> bool {
@@ -429,12 +442,110 @@ fn astrals_settings_open_inside_discords() {
 }
 
 #[test]
-fn offline_keeps_the_draft() {
+fn a_message_written_offline_fails_and_can_be_retried() {
     let mut run = start(None, "usual");
     run.simulator.set_network(Network::Offline);
     run.write("are we online");
     run.tap("send");
-    assert!(run.shows("\"value\":\"are we online\""));
+    assert!(!run.shows("\"value\":\"are we online\""));
+    assert_eq!(run.unsent("are we online"), Some(Some(Unsent::Sending)));
+    run.wait("the failure", |run| {
+        run.unsent("are we online") == Some(Some(Unsent::Failed))
+    });
+
+    run.simulator.set_network(Network::Online);
+    let (row, _) = run.row("are we online");
+    assert!(run.simulator.touch(&[row], Touch::Hold));
+    run.tick();
+    assert!(!run.shows("message.actions.edit"));
+    run.tap("message.actions.retry");
+    run.wait("the message", |run| {
+        run.unsent("are we online") == Some(None)
+    });
+    let sent = messages_in(
+        run.simulator.server(),
+        run.simulator.channel(),
+        "are we online",
+    );
+    let shown = messages_in(
+        run.simulator.client(),
+        run.simulator.channel(),
+        "are we online",
+    );
+    assert_eq!((sent, shown), (1, 1));
+}
+
+fn messages_in(world: &World, channel: &str, content: &str) -> usize {
+    world.messages[channel]
+        .values()
+        .filter(|message| message["content"] == content)
+        .count()
+}
+
+fn write_as_someone(run: &mut Run, content: &str) {
+    let command = json!({ "user": SOL, "kind": "message", "content": content });
+    run.simulator.act_as(&command).expect("it was sent");
+}
+
+#[test]
+fn events_wait_while_the_phone_is_offline_and_come_back_in_order() {
+    let source = "astral.events.on('gateway', function(event) print('saw ' .. event.type .. ' ' .. tostring(event.data and event.data.content)) end, {'MESSAGE_CREATE', 'RESUMED'})";
+    let mut run = start(Some(source), "usual");
+    run.simulator.set_network(Network::Offline);
+    write_as_someone(&mut run, "first while away");
+    write_as_someone(&mut run, "second while away");
+    run.tick();
+    assert!(!run.shows("while away"));
+
+    run.simulator.set_network(Network::Online);
+    run.tick();
+    assert!(run.shows("second while away"));
+    let logs = ask(&mut run, "GET", "/logs", &Value::Null).to_string();
+    let places: Vec<Option<usize>> = ["first while away", "second while away", "saw RESUMED"]
+        .iter()
+        .map(|line| logs.find(line))
+        .collect();
+    assert!(
+        places.iter().all(Option::is_some) && places.is_sorted(),
+        "{logs}"
+    );
+}
+
+#[test]
+fn a_slow_connection_brings_messages_late_and_a_fast_one_at_once() {
+    let mut run = start(None, "usual");
+    write_as_someone(&mut run, "at once");
+    let channel = run.simulator.channel().to_owned();
+    assert_eq!(messages_in(run.simulator.client(), &channel, "at once"), 1);
+
+    run.simulator.set_network(Network::Edge);
+    write_as_someone(&mut run, "a bit later");
+    assert_eq!(
+        messages_in(run.simulator.client(), &channel, "a bit later"),
+        0
+    );
+    run.wait("the late message", |run| {
+        messages_in(run.simulator.client(), &channel, "a bit later") == 1
+    });
+}
+
+#[test]
+fn a_phone_started_offline_meets_discord_once_it_is_online() {
+    let source = "astral.events.on('gateway', function(event) print('saw ' .. event.type) end, {'READY', 'RESUMED'})";
+    let choices = json!({ "scene": "usual", "network": "offline" });
+    let mut run = start_set(Some(source), &[], &choices);
+    run.tick();
+    let before = ask(&mut run, "GET", "/logs", &Value::Null).to_string();
+    assert!(!before.contains("saw READY"), "{before}");
+
+    run.simulator.set_network(Network::Lte);
+    run.wait("the session", |run| {
+        ask(run, "GET", "/logs", &Value::Null)
+            .to_string()
+            .contains("saw READY")
+    });
+    let after = ask(&mut run, "GET", "/logs", &Value::Null).to_string();
+    assert!(!after.contains("saw RESUMED"), "{after}");
 }
 
 #[test]

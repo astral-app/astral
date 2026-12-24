@@ -1,3 +1,4 @@
+mod connection;
 mod moment;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -38,6 +39,8 @@ use crate::store::Store;
 use crate::suggest::{self, Asked};
 use crate::theme_choice::{self, AUTOMATIC, DARK};
 use crate::why::Why;
+pub use connection::Network;
+use connection::{Connection, failed_answer};
 pub use moment::Moment;
 
 const VOICE_CHANNEL: u64 = 2;
@@ -95,30 +98,8 @@ const LINK_ROUTE: &str = "/open";
 const PAGES_PER_STOP: u64 = 64;
 const SHEETS_PER_PAGE: u64 = 8;
 const MAXIMUM_ROUNDS: usize = 8;
-const ONLINE_MS: f64 = 60.0;
-const SLOW_MS: f64 = 1500.0;
-const OFFLINE_ERROR: &str = "The Internet connection appears to be offline.";
 const PRESENCE_UPDATE: u64 = 3;
 const RECENT_MESSAGES: usize = 12;
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Network {
-    #[default]
-    Online,
-    Slow,
-    Offline,
-}
-
-impl Network {
-    pub fn name(self) -> &'static str {
-        match self {
-            Network::Online => "online",
-            Network::Slow => "slow",
-            Network::Offline => "offline",
-        }
-    }
-}
 
 #[derive(Deserialize)]
 pub struct Setup {
@@ -257,7 +238,7 @@ pub struct Simulator {
     signed_in: bool,
     android: bool,
     offset_minutes: i64,
-    network: Network,
+    connection: Connection,
     now_ms: f64,
     stale: bool,
     pages: usize,
@@ -663,7 +644,7 @@ impl Simulator {
             signed_in: setup.me.is_some(),
             android,
             offset_minutes: setup.offset_minutes,
-            network: setup.network,
+            connection: Connection::new(setup.network),
             now_ms: setup.now_ms,
             stale: false,
             pages: 0,
@@ -779,19 +760,6 @@ impl Simulator {
             self.keyboard_height = height;
             self.stale = true;
         }
-    }
-
-    pub fn set_network(&mut self, network: Network) {
-        let event = match network {
-            Network::Offline => "network.offline",
-            _ => "network.online",
-        };
-
-        if (self.network == Network::Offline) != (network == Network::Offline) {
-            self.announce(event);
-        }
-
-        self.network = network;
     }
 
     pub fn announce(&mut self, event: &str) {
@@ -2634,6 +2602,10 @@ impl Simulator {
                     .unwrap_or_else(|| "@me".to_owned());
                 self.copy(&format!("{SERVER_LINK}/{guild}/{}/{message}", self.channel));
             }
+            "retry" => self.retry(&message),
+            "delete" if self.client.unsent(&self.channel, &message).is_some() => {
+                self.client.drop_unsent(&self.channel, &message);
+            }
             "delete" => {
                 self.discord_request("DELETE", &path, &Value::Null);
             }
@@ -3426,13 +3398,19 @@ impl Simulator {
             }
         }
 
-        let sent = self.discord_request(
-            "POST",
-            &format!("/channels/{}/messages", self.channel),
-            &body,
-        );
+        let is_sent = if self.connection.network == Network::Online {
+            self.discord_request(
+                "POST",
+                &format!("/channels/{}/messages", self.channel),
+                &body,
+            )
+            .is_some_and(|response| response.status < 300)
+        } else {
+            self.send_later(&body);
+            true
+        };
 
-        if sent.is_some_and(|response| response.status < 300) {
+        if is_sent {
             self.draft.clear();
             self.replying = None;
             self.effects
@@ -3471,7 +3449,7 @@ impl Simulator {
         route: &str,
         body: &Value,
     ) -> Option<HttpResponse> {
-        if self.network == Network::Offline {
+        if self.connection.is_offline() {
             self.effects
                 .push(json!({ "kind": "offline", "method": method, "path": route }));
             return None;
@@ -3517,11 +3495,9 @@ impl Simulator {
         let request = effect["request"].clone();
         let path = effect["path"].as_str().unwrap_or_default();
         let method = effect["method"].as_str().unwrap_or("GET");
-        let (delay, answer) = if self.network == Network::Offline {
-            (
-                0.0,
-                json!({ "kind": "discord", "request": request, "status": 0, "ok": false, "error": OFFLINE_ERROR }),
-            )
+        let (delay, error) = self.connection.answer();
+        let answer = if let Some(error) = error {
+            failed_answer(&request, error)
         } else {
             let body = match &effect["body"] {
                 Value::String(text) => serde_json::from_str(text).unwrap_or(Value::Null),
@@ -3534,24 +3510,16 @@ impl Simulator {
             } else {
                 answer.body.to_string()
             };
-            let delay = if self.network == Network::Slow {
-                SLOW_MS
-            } else {
-                ONLINE_MS
-            };
 
-            (
-                delay,
-                json!({
-                    "kind": "discord",
-                    "request": request,
-                    "status": answer.status,
-                    "ok": (200..300).contains(&answer.status),
-                    "url": format!("{API}{path}"),
-                    "headers": answer.headers,
-                    "body": text,
-                }),
-            )
+            json!({
+                "kind": "discord",
+                "request": request,
+                "status": answer.status,
+                "ok": (200..300).contains(&answer.status),
+                "url": format!("{API}{path}"),
+                "headers": answer.headers,
+                "body": text,
+            })
         };
         self.waiting.push(Waiting {
             due_ms: self.now_ms + delay,
@@ -3572,7 +3540,7 @@ impl Simulator {
                     crowd.heard(&self.server, &event);
                 }
 
-                self.arrive(event);
+                self.hold_or_arrive(event);
             }
         }
     }
@@ -3593,6 +3561,11 @@ impl Simulator {
     }
 
     fn receive(&mut self, event: &Value) {
+        if let Some(nonce) = event["d"]["nonce"].as_str() {
+            let channel = event["d"]["channel_id"].as_str().unwrap_or_default();
+            self.client.drop_unsent(channel, nonce);
+        }
+
         let before = self.client.revision();
         let rows = self.client.receive(event);
         self.store.write(&rows);
@@ -3630,7 +3603,9 @@ impl Simulator {
         let user = command["user"].as_str().unwrap_or_default();
         let done = self.server.act(user, &guild, &channel, act)?;
         self.sync();
-        self.voice_frames(command, user);
+        if !self.connection.is_offline() {
+            self.voice_frames(command, user);
+        }
 
         Ok(done)
     }
@@ -3777,6 +3752,10 @@ impl Simulator {
             .and_then(|message| serde_json::from_str::<Value>(message).ok())
             .unwrap_or_default();
 
+        if self.connection.is_offline() {
+            return;
+        }
+
         if message["op"] == PRESENCE_UPDATE {
             let me = self.server.me.clone();
             let status = message["d"]["status"].as_str().unwrap_or("online");
@@ -3803,6 +3782,9 @@ impl Simulator {
         for waiting in due {
             self.phone.complete(&waiting.answer);
         }
+
+        self.send_waiting();
+        self.deliver();
 
         let pumped = self.phone.pump(now_ms);
         self.settle_effects(pumped.effects);
@@ -3848,7 +3830,9 @@ impl Simulator {
         let next = self
             .waiting
             .iter()
-            .map(|waiting| (waiting.due_ms - now_ms).max(0.0))
+            .map(|waiting| waiting.due_ms)
+            .chain(self.connection.next_ms())
+            .map(|due_ms| (due_ms - now_ms).max(0.0))
             .chain(self.journal.shot_due_in(now_ms))
             .chain(pumped.next_ms)
             .chain(self.crowd_due_in())
