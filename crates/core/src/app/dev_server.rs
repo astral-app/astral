@@ -18,6 +18,13 @@ const PORT: u16 = 9324;
 const RELISTEN_DELAY: Duration = Duration::from_millis(500);
 const MAX_ASSET_BYTES: usize = 384 << 10;
 const ASSET_EXTENSIONS: [&str; 7] = ["mp3", "m4a", "wav", "caf", "aac", "png", "webp"];
+const PACK_FOLDERS: [&str; 5] = [
+    "bundles",
+    "emoji-packs",
+    "font-packs",
+    "icon-packs",
+    "sound-packs",
+];
 const MAX_LOG: usize = 500;
 const MAX_REQUEST: usize = 512 << 10;
 const PAIRING_ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -360,6 +367,38 @@ fn put_plugin(request: &Request) -> Response {
     }
 }
 
+/// Replaces one file of an installed pack or bundle, or removes it when the request has no data.
+pub fn put_pack_file(state: &Path, body: &Value) -> Response {
+    let text = |key: &str| body.get(key).and_then(Value::as_str).unwrap_or_default();
+    let (folder, identifier, file) = (text("folder"), text("id"), text("path"));
+
+    if !PACK_FOLDERS.contains(&folder)
+        || !safe_relative(identifier)
+        || identifier.contains('/')
+        || !safe_relative(file)
+    {
+        return error(400, "folder, id and path must name a file of a pack");
+    }
+
+    let directory = state.join(folder).join(identifier);
+
+    if !directory.join("manifest.toml").is_file() {
+        return error(404, "install the addon on the phone first");
+    }
+
+    let Some(encoded) = body.get("data").and_then(Value::as_str) else {
+        let _ = std::fs::remove_file(directory.join(file));
+        return response(200, json!({ "removed": file }));
+    };
+
+    let Some(bytes) = decode_base64(encoded).filter(|bytes| bytes.len() <= MAX_ASSET_BYTES) else {
+        return error(400, "the file is not readable or too large");
+    };
+
+    write_file(&directory.join(file), &bytes);
+    response(200, json!({ "written": file }))
+}
+
 fn logs(request: &Request) -> Response {
     let since: u64 = request
         .query
@@ -517,6 +556,10 @@ pub fn handle(request: &mut Request, pairing: &str) -> Response {
         ("POST", "/trace/threads") => sample_threads(request),
         ("PUT", "/plugin") => put_plugin(request),
         ("PUT", "/plugin/settings") => put_plugin_settings(request),
+        ("PUT", "/pack/file") => put_pack_file(
+            Path::new(&hooks(|hooks| hooks.state_directory.clone())),
+            &request.json,
+        ),
         ("POST", "/eval") => eval(request),
         ("POST", "/plugin/enabled") => set_plugin_enabled(request),
         ("POST", "/debug") => response(200, crate::lua::debugger::handle(&request.json)),
