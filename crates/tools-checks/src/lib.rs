@@ -8,6 +8,7 @@ pub mod check;
 pub mod ci_run;
 pub mod dap;
 pub mod desugared;
+pub mod examples;
 pub mod framing;
 pub mod icon_pack;
 pub mod introduced;

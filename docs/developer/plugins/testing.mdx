@@ -66,6 +66,25 @@ end, { runs = 150 })
 
 Generators: `property.integer(low, high)`, `property.text({ alphabet?, min?, max? })`, `property.one_of(list)`, `property.list(element, { min?, max? })` and `property.map(generator, transform)`. The seed is fixed, so runs repeat.
 
+## Examples
+
+A code block in the `---` notes above a function is an example. `astral-dev test` runs it with the names of its file, so it can use that file's locals, and compares what each `print` at the start of a line writes with the comment after it. `-- refused: ` says that the line fails, with a part of the message.
+
+````lua lib/sizes.lua
+--- A size as people read it.
+--- ```lua
+--- print(readable(1536)) -- 1.5 KB
+--- print(readable("big")) -- refused: attempt to compare
+--- ```
+local fn readable(bytes)
+	return bytes < 1024 and $"{bytes} B" or $"{bytes / 1024:.1f} KB"
+end
+
+return { readable = readable }
+````
+
+This works in files that need nothing from Discord while they load, such as helpers in `lib/`. The examples in these docs are checked the same way when astral itself changes: all of them for syntax and API names, and those that say what they print by running them.
+
 ## UI snapshots
 
 `snapshot(name, kind, spec)` records the sheet or toast spec a test caught (`kind` is `"sheet"` or `"toast"`). In this repository, `cargo astral test` renders each one through core's own Phoenix tree, the nodes the phone draws, and compares the outline with `tests/snapshots/<name>.snap`. A change fails the run with the first line that differs; rerun with `ASTRAL_UPDATE_SNAPSHOTS=1` to accept it. A new snapshot is written on the first local run and fails in CI until it is committed. Every committed snapshot needs a fresh frame: a `.snap` no test drew in the run is stale and fails it, and `ASTRAL_UPDATE_SNAPSHOTS=1` deletes it. `astral-dev test` accepts the call and skips the comparison.
