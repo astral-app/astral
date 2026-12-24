@@ -1,5 +1,4 @@
 use serde::Serialize;
-use serde_json::json;
 use worker::{Date, Request, Response, Result};
 
 const ALLOWED_ORIGINS: [&str; 2] = ["https://astral.llc", "https://www.astral.llc"];
@@ -8,8 +7,15 @@ pub fn now_ms() -> i64 {
     Date::now().as_millis() as i64
 }
 
+/// The answer to a request the service refuses.
+#[derive(Serialize)]
+pub struct Failure<'a> {
+    pub code: &'a str,
+    pub message: &'a str,
+}
+
 pub fn error(code: &str, message: &str, status: u16) -> Result<Response> {
-    Ok(Response::from_json(&json!({ "code": code, "message": message }))?.with_status(status))
+    Ok(Response::from_json(&Failure { code, message })?.with_status(status))
 }
 
 pub fn ok<T: Serialize>(value: &T) -> Result<Response> {

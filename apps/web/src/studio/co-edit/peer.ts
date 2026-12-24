@@ -1,3 +1,4 @@
+import type { Answered, Offered, Paired } from '~/studio/engine/rust/service-signal.gen';
 import { SIGNAL, STUN, gathered, signalled } from '~/studio/phone-channel';
 
 const LABEL = 'astral-co-edit';
@@ -30,7 +31,7 @@ async function answerOf(code: string, secret: string): Promise<string> {
 		const response = await fetch(`${SIGNAL}/${code}/answer?secret=${secret}`);
 
 		if (response.status !== NO_CONTENT) {
-			return (await signalled<{ answer: string }>(response)).answer;
+			return (await signalled<Answered>(response)).answer;
 		}
 
 		await new Promise((resolve) => setTimeout(resolve, ANSWER_POLL_MS));
@@ -51,7 +52,7 @@ export async function hostCoEdit(shown: (code: string) => void): Promise<RTCData
 	await connection.setLocalDescription(await connection.createOffer());
 	await gathered(connection);
 
-	const { code, secret } = await signalled<{ code: string; secret: string }>(
+	const { code, secret } = await signalled<Paired>(
 		await fetch(SIGNAL, {
 			method: 'POST',
 			headers: HEADERS,
@@ -73,7 +74,7 @@ export async function hostCoEdit(shown: (code: string) => void): Promise<RTCData
  * @returns The open channel to that studio.
  */
 export async function joinCoEdit(code: string): Promise<RTCDataChannel> {
-	const { offer } = await signalled<{ offer: string }>(
+	const { offer } = await signalled<Offered>(
 		await fetch(`${SIGNAL}/${code.trim().toUpperCase()}`),
 	);
 	const connection = new RTCPeerConnection({ iceServers: [{ urls: STUN }] });
