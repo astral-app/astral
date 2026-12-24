@@ -3208,6 +3208,7 @@ pub fn linked_installed(kind: &str, identifier: &str) -> bool {
 #[optimize(size)]
 pub(crate) fn uninstall_plugin(identifier: &str, plugin: &Value) {
     crate::plugins::crash_holds::release(identifier);
+    crate::app::cloud::addon_uninstalled("plugins", identifier);
     let directory = std::path::PathBuf::from(string(plugin, "directory"));
     let _ = std::fs::remove_dir_all(&directory);
 
