@@ -399,6 +399,36 @@ fn a_resigned_app_with_an_older_discord_becomes_the_new_release_from_patches() {
 }
 
 #[test]
+fn a_file_no_patch_fits_is_downloaded_whole_while_a_quarter_is_still_saved() {
+    let published = next_discord("ipa-patches-partly");
+    let mut older = resigned(&published.old);
+
+    for (_, data) in older
+        .iter_mut()
+        .filter(|(name, _)| name.ends_with("main.jsbundle"))
+    {
+        data[0] ^= 1;
+    }
+
+    install(&published.bundle, &older);
+    let plan = published
+        .recipe
+        .plan_from_other_build(&published.bundle, &published.patches)
+        .expect("plan");
+
+    assert_eq!(plan.patched.len(), 1);
+    assert!(plan.download() > published.recipe.ipa_size / 2);
+    assert_eq!(
+        rebuild_from_older(&published, &plan, &published.data),
+        Ok(())
+    );
+    assert_eq!(
+        read_zip(&published.bundle.with_file_name("rebuilt.ipa")),
+        read_zip(&published.ipa)
+    );
+}
+
+#[test]
 fn an_app_no_patch_was_made_for_needs_the_full_download() {
     let published = next_discord("ipa-patches-unknown");
     let mut other = resigned(&published.old);
