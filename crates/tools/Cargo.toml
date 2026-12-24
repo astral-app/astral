@@ -137,7 +137,7 @@ unreadable_literal = "deny"
 wildcard_imports = "deny"
 
 [dev-dependencies]
-lzma-rs = "0.3"
+lzma-rust2 = "0.27"
 
 [dev-dependencies.tar]
 version = "0.4"

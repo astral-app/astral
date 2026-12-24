@@ -1,6 +1,8 @@
 use std::io::{BufReader, Read};
 use std::path::Path;
 
+use lzma_rust2::XzReader;
+
 fn open(archive: &Path) -> Result<BufReader<std::fs::File>, String> {
     std::fs::File::open(archive)
         .map(BufReader::new)
@@ -16,10 +18,7 @@ fn unpack(reader: impl Read, archive: &Path, destination: &Path) -> Result<(), S
 }
 
 pub fn unpack_tar_xz(archive: &Path, destination: &Path) -> Result<(), String> {
-    let mut tar_bytes = Vec::new();
-    lzma_rs::xz_decompress(&mut open(archive)?, &mut tar_bytes)
-        .map_err(|error| format!("Failed to decompress {}: {error}", archive.display()))?;
-    unpack(std::io::Cursor::new(tar_bytes), archive, destination)
+    unpack(XzReader::new(open(archive)?, true), archive, destination)
 }
 
 pub fn unpack_tar_gz(archive: &Path, destination: &Path) -> Result<(), String> {

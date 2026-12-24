@@ -49,6 +49,7 @@ httparse = { version = "1" }
 hybrid-array = { version = "0.4", default-features = false, features = ["alloc", "subtle", "zeroize"] }
 indexmap = { version = "2", features = ["rayon", "serde"] }
 log = { version = "0.4", default-features = false, features = ["std"] }
+lzma-rust2 = { version = "0.27" }
 memchr = { version = "2" }
 num-bigint = { version = "0.5" }
 num-traits = { version = "0.2", features = ["i128"] }
