@@ -84,6 +84,7 @@ mod rust_magic;
 mod rust_padding;
 mod safe_navigation;
 mod sbom;
+mod screen_ops;
 mod screen_text;
 mod settings_schema;
 mod signing;

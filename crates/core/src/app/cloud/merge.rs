@@ -4,7 +4,7 @@ use serde_json::Value;
 
 pub use astral_sync_format::{Bucket, Document, Install, KINDS, KindDocument};
 
-use astral_sync_format::{CORE_BUCKET, stays_on_device};
+use astral_sync_format::{BUNDLES, CORE_BUCKET, stays_on_device, used_parts};
 
 pub type RemovedAddons = BTreeSet<(String, String)>;
 
@@ -375,6 +375,22 @@ pub fn merge(base: &Document, local: &Document, remote: &Document) -> Merged {
     merged
 }
 
+fn is_applied(kind: &str, id: &str, applied: Option<&str>) -> bool {
+    if kind == BUNDLES {
+        return used_parts(applied).values().any(|bundle| bundle == id);
+    }
+
+    applied == Some(id)
+}
+
+/// Leaves out a kind this device has nothing of when the cloud never stored it, as a version of astral that does
+/// not know the kind would, so the two never look different.
+pub fn drop_unknown_kinds(document: &mut Document, remote: &Document) {
+    document
+        .addons
+        .retain(|kind, held| remote.addons.contains_key(kind) || *held != KindDocument::default());
+}
+
 /// Adds back what vanished from this device without being uninstalled, so it is not read as deleted.
 pub fn keep_unexplained(
     local: &mut Document,
@@ -397,7 +413,7 @@ pub fn keep_unexplained(
 
         let was_applied = vanished
             .iter()
-            .any(|install| Some(&install.id) == theirs.applied.as_ref());
+            .any(|install| is_applied(kind, &install.id, theirs.applied.as_deref()));
 
         if was_applied && mine.applied.is_none() {
             mine.applied.clone_from(&theirs.applied);

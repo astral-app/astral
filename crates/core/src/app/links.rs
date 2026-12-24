@@ -36,13 +36,14 @@ const THEME_ROUTE: &str = "theme";
 const SETUP_LISTED: usize = 6;
 const CATALOG_WAIT: Duration = Duration::from_secs(8);
 
-const KINDS: [&str; 6] = [
+const KINDS: [&str; 7] = [
     "plugin",
     "theme",
     "icon-pack",
     "emoji-pack",
     "font-pack",
     "sound-pack",
+    "bundle",
 ];
 
 enum Pending {

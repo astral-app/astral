@@ -1,8 +1,8 @@
 use core::ffi::CStr;
 
 use astral_core::wire::format::{
-    MAX_SPANS, Span, find_string, scan, type_is, wire_child, wire_color_property, wire_parent_of,
-    wire_scan, wire_string_property, wire_string_property_prefix,
+    MAX_SPANS, Span, find_string, scan, type_is, unknown_op, wire_child, wire_color_property,
+    wire_parent_of, wire_scan, wire_string_property, wire_string_property_prefix,
 };
 
 use astral_core::wire::out::{Out, wire_prop_int, wire_prop_string, wire_put_children, wire_put8};
@@ -114,7 +114,7 @@ fn scans_creations_children_and_properties() {
 }
 
 #[test]
-fn rejects_truncated_batches_and_passes_unknown_ones_on() {
+fn rejects_truncated_batches_and_passes_unknown_operations_on() {
     let bytes = batch(|out| {
         create(out, 7, "text", |out| {
             string(out, 9, c"hello");
@@ -129,6 +129,7 @@ fn rejects_truncated_batches_and_passes_unknown_ones_on() {
 
     assert!(scan(&[2], &mut spans).is_none());
     assert_eq!(scan(&[1, 200], &mut spans), Some(1));
+    assert_eq!(unknown_op(&spans[..1]), Some(200));
 }
 
 #[test]

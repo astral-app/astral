@@ -1,3 +1,5 @@
 *.luac binary
+packages/addons/bundles/*/emoji-pack/emoji/** filter=lfs diff=lfs merge=lfs -text
+packages/addons/bundles/*/emoji-pack/animated/** filter=lfs diff=lfs merge=lfs -text
 packages/addons/emoji-packs/*/emoji/** filter=lfs diff=lfs merge=lfs -text
 packages/addons/emoji-packs/*/animated/** filter=lfs diff=lfs merge=lfs -text

@@ -75,3 +75,19 @@ fn the_sdk_library_parses_every_documented_function() {
     assert_eq!(announce.params, [param("text", Some(&["string"]))]);
     assert_eq!(privacy.params, [param("on", Some(&["boolean"]))]);
 }
+
+#[test]
+fn an_undocumented_argument_keeps_its_place() {
+    let parsed = parse(
+        "---@param options? table\n\
+         function astral.thing.change(callback, options) end\n",
+    );
+
+    assert_eq!(
+        parsed[0].params,
+        [
+            param("callback", None),
+            param("options", Some(&["nil", "table"])),
+        ]
+    );
+}

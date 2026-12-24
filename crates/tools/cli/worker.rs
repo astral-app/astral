@@ -67,6 +67,25 @@ pub struct RateLimit {
 }
 
 #[derive(Deserialize)]
+pub struct DurableObject {
+    pub name: String,
+    pub class_name: String,
+}
+
+#[derive(Deserialize, Default)]
+pub struct DurableObjects {
+    #[serde(default)]
+    pub bindings: Vec<DurableObject>,
+}
+
+#[derive(Deserialize)]
+pub struct Migration {
+    pub tag: String,
+    #[serde(default)]
+    pub new_sqlite_classes: Vec<String>,
+}
+
+#[derive(Deserialize)]
 pub struct WorkerConfig {
     pub name: String,
     pub compatibility_date: String,
@@ -83,6 +102,10 @@ pub struct WorkerConfig {
     pub r2_buckets: Vec<R2Bucket>,
     #[serde(default)]
     pub ratelimits: Vec<RateLimit>,
+    #[serde(default)]
+    pub durable_objects: DurableObjects,
+    #[serde(default)]
+    pub migrations: Vec<Migration>,
 }
 
 pub fn read_config(text: &str) -> Result<WorkerConfig, String> {
@@ -108,7 +131,51 @@ pub fn bindings(config: &WorkerConfig) -> Vec<Value> {
         })
     });
 
-    kv.chain(d1).chain(r2).chain(limits).collect()
+    let objects = config.durable_objects.bindings.iter().map(|object| {
+        json!({
+            "type": "durable_object_namespace",
+            "name": object.name,
+            "class_name": object.class_name,
+        })
+    });
+
+    kv.chain(d1)
+        .chain(r2)
+        .chain(limits)
+        .chain(objects)
+        .collect()
+}
+
+pub fn pending_migrations(config: &WorkerConfig, applied: Option<&str>) -> Option<Value> {
+    let done = applied.map_or(0, |tag| {
+        config
+            .migrations
+            .iter()
+            .position(|migration| migration.tag == tag)
+            .map_or(config.migrations.len(), |index| index + 1)
+    });
+    let pending = &config.migrations[done..];
+    let last = pending.last()?;
+    let steps: Vec<Value> = pending
+        .iter()
+        .map(|migration| json!({ "new_sqlite_classes": migration.new_sqlite_classes }))
+        .collect();
+    let mut migrations = json!({ "new_tag": last.tag, "steps": steps });
+
+    if let Some(tag) = applied {
+        migrations["old_tag"] = tag.into();
+    }
+
+    Some(migrations)
+}
+
+fn applied_migration(scripts: &Value, name: &str) -> Option<String> {
+    scripts
+        .as_array()?
+        .iter()
+        .find(|script| script["id"] == name)?["migration_tag"]
+        .as_str()
+        .map(str::to_owned)
 }
 
 pub fn metadata(config: &WorkerConfig) -> Value {
@@ -277,7 +344,7 @@ pub fn exported_handlers(glue: &str) -> Vec<&'static str> {
         .collect()
 }
 
-pub fn shim(handlers: &[&str]) -> String {
+pub fn shim(handlers: &[&str], classes: &[&str]) -> String {
     let entries: String = handlers
         .iter()
         .map(|handler| {
@@ -285,12 +352,18 @@ pub fn shim(handlers: &[&str]) -> String {
         })
         .collect();
 
+    let exports: String = classes
+        .iter()
+        .map(|class| format!("export const {class} = glue.{class};\n"))
+        .collect();
+
     format!(
-        "import * as glue from \"./{GLUE_NAME}.js\";\nimport module from \"./{GLUE_NAME}_bg.wasm\";\n\nglue.initSync({{ module }});\n\nexport default {{\n{entries}}};\n"
+        "import * as glue from \"./{GLUE_NAME}.js\";\nimport module from \"./{GLUE_NAME}_bg.wasm\";\n\nglue.initSync({{ module }});\n\n{exports}export default {{\n{entries}}};\n"
     )
 }
 
 fn build_worker(directory: &Path) -> Result<(), String> {
+    let config = load(directory)?;
     let status = Command::new("cargo")
         .args(["build", "--release", "--target", WASM_TARGET])
         .current_dir(directory)
@@ -318,7 +391,15 @@ fn build_worker(directory: &Path) -> Result<(), String> {
         return Err(format!("{} exports no event handler", directory.display()));
     }
 
-    std::fs::write(build.join(MAIN_MODULE), shim(&handlers)).map_err(|error| error.to_string())
+    let classes: Vec<&str> = config
+        .durable_objects
+        .bindings
+        .iter()
+        .map(|object| object.class_name.as_str())
+        .collect();
+
+    std::fs::write(build.join(MAIN_MODULE), shim(&handlers, &classes))
+        .map_err(|error| error.to_string())
 }
 
 fn build(arguments: &[String]) -> Result<(), String> {
@@ -355,7 +436,7 @@ fn deploy(arguments: &[String]) -> Result<(), String> {
     }
 
     let modules = modules(&directory.join(BUILD_DIRECTORY))?;
-    let metadata = metadata(&config);
+    let mut metadata = metadata(&config);
 
     if flags.flag("dry-run") {
         let names: Vec<&str> = modules.iter().map(|(name, _)| name.as_str()).collect();
@@ -372,6 +453,22 @@ fn deploy(arguments: &[String]) -> Result<(), String> {
     let token = token()?;
     let authorization = format!("Bearer {token}");
     let account = format!("{API}/accounts/{}", config.account_id);
+
+    if !config.migrations.is_empty() {
+        let scripts = checked(
+            agent()
+                .get(&format!("{account}/workers/scripts"))
+                .header("Authorization", &authorization)
+                .call(),
+            "list the workers",
+        )?;
+        let applied = applied_migration(&scripts, &config.name);
+
+        if let Some(migrations) = pending_migrations(&config, applied.as_deref()) {
+            metadata["migrations"] = migrations;
+        }
+    }
+
     checked(
         agent()
             .put(&format!("{account}/workers/scripts/{}", config.name))

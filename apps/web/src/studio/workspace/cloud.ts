@@ -1,14 +1,12 @@
 import { createSignal, flush } from 'solid-js';
 
+import { API, readSession, signInUrl, takeFragmentSession, writeSession } from '~/account/session';
 import type { Caller, Me } from '~/studio/engine/rust/service-account.gen';
 import type { Failure } from '~/studio/engine/rust/service-api.gen';
 import type { Profile } from '~/studio/engine/rust/service-mirror.gen';
 import type { State } from '~/studio/engine/rust/service-studio.gen';
 import type { CloudState, Projects } from './projects';
 
-const API = 'https://api.astral.llc';
-const SESSION_KEY = 'astral.playground.session';
-const SESSION_FRAGMENT = '#astral-session=';
 const SYNC_DELAY_MS = 2000;
 
 export type CloudAccount = Omit<Caller, 'role'>;
@@ -23,41 +21,6 @@ export type CloudProfile = Pick<
 	Profile,
 	'name' | 'username' | 'avatar' | 'color' | 'decoration' | 'nameplate' | 'tag'
 >;
-
-/** The account session saved in this browser. */
-function readSession(): string | null {
-	try {
-		return localStorage.getItem(SESSION_KEY);
-	} catch {
-		return null;
-	}
-}
-
-/** Saves or forgets the account session in this browser. */
-function writeSession(token: string | null) {
-	try {
-		if (token) {
-			localStorage.setItem(SESSION_KEY, token);
-		} else {
-			localStorage.removeItem(SESSION_KEY);
-		}
-	} catch {
-		return;
-	}
-}
-
-/** Takes the session the sign-in redirect left in the URL fragment, and clears it from the address bar. */
-function takeFragmentSession(): string | null {
-	if (!location.hash.startsWith(SESSION_FRAGMENT)) {
-		return null;
-	}
-
-	const token = location.hash.slice(SESSION_FRAGMENT.length);
-
-	history.replaceState(null, '', `${location.pathname}${location.search}`);
-
-	return token || null;
-}
 
 /** True for a workspace the service sent back. */
 function isCloudState(value: unknown): value is CloudState {
@@ -202,9 +165,7 @@ export class Cloud {
 	 * @returns The URL to go to.
 	 */
 	signInUrl(): string {
-		const target = `${location.origin}${location.pathname}${location.search}`;
-
-		return `${API}/v1/account/web?return=${encodeURIComponent(target)}`;
+		return signInUrl();
 	}
 
 	/** Drops the session here without telling the service. */

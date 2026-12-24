@@ -8,7 +8,7 @@ use super::state::{App, app, signing_key, wire};
 use crate::lua::host as lua_host;
 
 use crate::plugins::marketplace::{
-    KIND_EMOJI_PACK, KIND_FONT_PACK, KIND_ICON_PACK, KIND_SOUND_PACK,
+    KIND_BUNDLE, KIND_EMOJI_PACK, KIND_FONT_PACK, KIND_ICON_PACK, KIND_SOUND_PACK,
 };
 
 use crate::support::bridge::AstralRustString;
@@ -255,6 +255,11 @@ unsafe fn marketplace_installed(
         return;
     }
 
+    if kind == KIND_BUNDLE {
+        super::bundles::updated(current, &identifier);
+        return;
+    }
+
     if kind == MARKETPLACE_THEME {
         if active(current) == identifier {
             apply(current, &identifier);
@@ -297,6 +302,7 @@ fn installed_addons(current: &App) -> Value {
         "emoji-packs": crate::settings::pages::host_list("emojiPacks"),
         "font-packs": crate::settings::pages::host_list("fontPacks"),
         "sound-packs": crate::settings::pages::host_list("soundPacks"),
+        "bundles": super::bundles::list(current),
     })
 }
 
@@ -454,6 +460,7 @@ pub enum PackageKind {
     EmojiPack,
     FontPack,
     SoundPack,
+    Bundle,
 }
 
 impl PackageKind {
@@ -464,6 +471,7 @@ impl PackageKind {
             "emoji-pack" => PackageKind::EmojiPack,
             "font-pack" => PackageKind::FontPack,
             "sound-pack" => PackageKind::SoundPack,
+            "bundle" => PackageKind::Bundle,
             _ => PackageKind::Plugin,
         }
     }
@@ -476,6 +484,7 @@ impl PackageKind {
             PackageKind::EmojiPack => KIND_EMOJI_PACK,
             PackageKind::FontPack => KIND_FONT_PACK,
             PackageKind::SoundPack => KIND_SOUND_PACK,
+            PackageKind::Bundle => KIND_BUNDLE,
         }
     }
 }

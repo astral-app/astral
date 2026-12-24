@@ -16,7 +16,7 @@ pub const MAX_LINK: usize = 16 * 1024;
 pub const MAX_NAME: usize = 64;
 const FIRST_ID: &str = "custom";
 const NEW_VERSION: &str = "0.0.1";
-const LISTING_ONLY: [&str; 2] = ["path", "bundled"];
+const LISTING_ONLY: [&str; 3] = ["path", "bundled", "bundle"];
 const LEFT_BEHIND: [&str; 2] = ["description", "authors"];
 
 const SHARED_FIELDS: [&str; 9] = [

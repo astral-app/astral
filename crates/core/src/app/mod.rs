@@ -1,6 +1,7 @@
 pub mod background;
 mod backup_restore;
 pub mod bridge_discovery;
+pub mod bundles;
 pub mod changelog;
 pub mod classic_client;
 pub mod cloud;
