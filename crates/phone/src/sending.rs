@@ -35,7 +35,7 @@ impl Simulator {
         }
     }
 
-    pub fn follow(&mut self, sending: &mut Sending) {
+    pub fn check_on(&mut self, sending: &mut Sending) {
         if sending.outcome.is_some() {
             return;
         }

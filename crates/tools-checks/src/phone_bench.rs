@@ -172,7 +172,7 @@ impl Bench {
         let mut sending = std::mem::take(&mut self.sending);
 
         for sent in &mut sending {
-            self.simulator.follow(sent);
+            self.simulator.check_on(sent);
         }
 
         self.sending = sending;
