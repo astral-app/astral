@@ -24,11 +24,13 @@ pub fn open_row() -> Row {
 fn session_row(session: &Session) -> Row {
     let name = session
         .device
-        .as_deref()
-        .unwrap_or_else(|| tr("ASTRAL_CLOUD_DEVICE_UNKNOWN"));
+        .clone()
+        .or_else(|| session.current.then(crate::app::reports::device_name))
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| tr("ASTRAL_CLOUD_DEVICE_UNKNOWN").to_owned());
     let shown = row(
         &format!("device.{}", session.id),
-        name,
+        &name,
         "res://ic_mana_mobile_phone",
         ROW_INFO,
     );

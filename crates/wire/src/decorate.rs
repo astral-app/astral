@@ -308,6 +308,7 @@ struct Row {
     time_parent: i32,
     time_parent_children: Vec<i32>,
     time_text: Vec<u8>,
+    known_time: (i32, Vec<u8>),
     column_children: Vec<i32>,
     name_shown: bool,
     avatar: i32,
@@ -2879,7 +2880,11 @@ fn remember_timestamp(batch: &Batch, links: &HashMap<i32, i32>, state: &mut Row)
                 .collect(),
         };
 
-        let text = read_time_text(batch.bytes, span);
+        let mut text = read_time_text(batch.bytes, span);
+
+        if text.is_empty() && span.op == Op::Update && state.known_time.0 == span.id {
+            text.clone_from(&state.known_time.1);
+        }
 
         if children.is_empty() || (span.op == Op::Update && text.is_empty()) {
             continue;
@@ -2887,6 +2892,7 @@ fn remember_timestamp(batch: &Batch, links: &HashMap<i32, i32>, state: &mut Row)
 
         state.timestamp = span.id;
         state.time_parent = parent;
+        state.known_time = (span.id, text.clone());
         state.time_text = text;
         state.time_parent_children = children;
         return;
@@ -4176,6 +4182,7 @@ pub fn retime(node: i32, text: &[u8]) {
             .values_mut()
             .find(|state| state.timestamp == node)
         {
+            state.known_time = (node, text.to_vec());
             state.time_text = text.to_vec();
             let listed = backgrounds.inside.contains(&state.id);
             publish_time(state, listed);
@@ -4205,6 +4212,7 @@ fn refresh_time_texts(batch: &Batch, backgrounds: &mut Backgrounds) -> Vec<u64> 
             continue;
         }
 
+        state.known_time = (span.id, text.clone());
         state.time_text = text;
 
         if state.time_shown == TimePlacement::Inline && state.message != 0 {
