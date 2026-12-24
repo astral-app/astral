@@ -3,7 +3,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 output="$1"
-attempts="${BUNDLE_ATTEMPTS:-24}"
+attempts="${BUNDLE_ATTEMPTS:-90}"
 archive="$(mktemp)"
 url="https://api.astral.llc/v1/website/$("$root/apps/web/deploy/inputs.sh").tar.zst"
 

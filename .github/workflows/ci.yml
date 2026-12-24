@@ -36,12 +36,18 @@ jobs:
       native: ${{ steps.diff.outputs.native }}
       core: ${{ steps.diff.outputs.core }}
       extension: ${{ steps.diff.outputs.extension }}
+      image-base: ${{ steps.images.outputs.base }}
+      image-ios: ${{ steps.images.outputs.ios }}
+      image-android: ${{ steps.images.outputs.android }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
+
+      - uses: ./.github/actions/ci-images
+        id: images
 
       - name: Compare with the base
         id: diff
@@ -293,7 +299,7 @@ jobs:
         - /home/adrian/.local/share/astral-runner/cache:/astral-cache
         - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
         - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
-      image: ghcr.io/astral-app/astral-ci@sha256:9ef680ccd8337da9bd66b7bb042b033dcc19f7cccc4bd0711ca06dc743656fe5
+      image: ${{ needs.changes.outputs.image-base }}
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -344,6 +350,14 @@ jobs:
             mbx-tests-${{ steps.deps.outputs.toolchain }}-
           incremental: "false"
 
+      - name: Use the homelab's own copy of the CLI
+        id: kept
+        if: runner.environment == 'self-hosted' && needs.cli.result == 'success'
+        uses: ./.github/actions/kept-cli
+        with:
+          key: ${{ needs.cli.outputs.key }}
+          path: ${{ runner.temp }}/astral-cli/astral
+
       - parallel:
           - uses: ./.github/actions/apt
             with:
@@ -358,7 +372,7 @@ jobs:
             with:
               tool: cargo-nextest
 
-          - if: needs.cli.result == 'success'
+          - if: needs.cli.result == 'success' && steps.kept.outputs.found != 'true'
             uses: ./.github/actions/download
             with:
               name: astral-cli
@@ -419,7 +433,7 @@ jobs:
 
   rust:
     name: Test (rust)
-    needs: rust-build
+    needs: [changes, rust-build]
     if: needs.rust-build.outputs.archived == 'true'
     runs-on: ubuntu-latest
     container:
@@ -433,7 +447,7 @@ jobs:
         - /home/adrian/.local/share/astral-runner/cache:/astral-cache
         - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
         - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
-      image: ghcr.io/astral-app/astral-ci@sha256:9ef680ccd8337da9bd66b7bb042b033dcc19f7cccc4bd0711ca06dc743656fe5
+      image: ${{ needs.changes.outputs.image-base }}
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -496,7 +510,7 @@ jobs:
       actions: read
     with:
       job-name: Build the astral CLI
-      wait-seconds: 480
+      wait-seconds: 60
     secrets:
       RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
 
@@ -505,6 +519,8 @@ jobs:
     needs: [changes, runner-cli]
     if: github.event.action != 'closed'
     runs-on: ${{ fromJSON(needs.runner-cli.outputs.small || '["ubuntu-latest"]') }}
+    outputs:
+      key: ${{ steps.key.outputs.key }}
     container:
       env:
         MBX_CACHE_DIR: /astral-cache/mbx
@@ -518,7 +534,7 @@ jobs:
         - /home/adrian/.local/share/astral-runner/cache:/astral-cache
         - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
         - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
-      image: ghcr.io/astral-app/astral-ci@sha256:9ef680ccd8337da9bd66b7bb042b033dcc19f7cccc4bd0711ca06dc743656fe5
+      image: ${{ needs.changes.outputs.image-base }}
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -533,13 +549,25 @@ jobs:
       - uses: ./.github/actions/deps
         id: deps
 
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      - uses: ./.github/actions/cli-key
+        id: key
+
+      - name: Use the homelab's own copy
+        id: kept
+        if: runner.environment == 'self-hosted'
+        uses: ./.github/actions/kept-cli
+        with:
+          key: ${{ steps.key.outputs.key }}
+          path: .astral-cli/astral
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         id: built
+        if: steps.kept.outputs.found != 'true'
         with:
           path: .astral-cli
-          key: astral-cli-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', '.cargo/config.toml', 'version.txt', 'keys/**', 'crates/**', 'packages/sdk/**', 'packages/addons/internal/**') }}
+          key: ${{ steps.key.outputs.key }}
 
-      - if: steps.built.outputs.cache-hit != 'true'
+      - if: steps.kept.outputs.found != 'true' && steps.built.outputs.cache-hit != 'true'
         uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         with:
           version: "2.5.1"
@@ -553,17 +581,32 @@ jobs:
           github-cache-mode: objects
           isolate-objects-cache: ${{ runner.environment != 'self-hosted' && !env.SHARED_CACHE }}
 
-      - if: steps.built.outputs.cache-hit != 'true'
+      - id: compile
+        if: steps.kept.outputs.found != 'true' && steps.built.outputs.cache-hit != 'true'
         run: |
           mbx build --quiet -p astral-tools
           mkdir -p .astral-cli
           cp target/debug/astral .astral-cli/astral
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - parallel:
+          - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+            with:
+              name: astral-cli
+              path: .astral-cli/astral
+              retention-days: 1
+
+          - if: steps.compile.outcome == 'success'
+            uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+            with:
+              path: .astral-cli
+              key: ${{ steps.key.outputs.key }}
+
+      - name: Keep a copy on the homelab
+        if: runner.environment == 'self-hosted' && steps.kept.outputs.found != 'true'
+        uses: ./.github/actions/keep-cli
         with:
-          name: astral-cli
+          key: ${{ steps.key.outputs.key }}
           path: .astral-cli/astral
-          retention-days: 1
 
   android-core:
     name: Build the native library for Android
@@ -583,7 +626,7 @@ jobs:
         - /home/adrian/.local/share/astral-runner/cache:/astral-cache
         - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
         - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
-      image: ghcr.io/astral-app/astral-ci@sha256:416034e33eff31669692b3f63ae82145aec296164a13bc67357d3b807b115080
+      image: ${{ needs.changes.outputs.image-android }}
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -648,7 +691,7 @@ jobs:
         - /home/adrian/.local/share/astral-runner/cache:/astral-cache
         - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
         - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
-      image: ghcr.io/astral-app/astral-ci@sha256:416034e33eff31669692b3f63ae82145aec296164a13bc67357d3b807b115080
+      image: ${{ needs.changes.outputs.image-android }}
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -702,7 +745,7 @@ jobs:
         - /home/adrian/.local/share/astral-runner/cache:/astral-cache
         - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
         - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
-      image: ghcr.io/astral-app/astral-ci@sha256:e6279c43e9c755e3dc2cb8961dbf015d9fc2430009da999de4c2a6f2f3deaf11
+      image: ${{ needs.changes.outputs.image-ios }}
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -770,7 +813,7 @@ jobs:
         - /home/adrian/.local/share/astral-runner/cache:/astral-cache
         - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
         - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
-      image: ghcr.io/astral-app/astral-ci@sha256:e6279c43e9c755e3dc2cb8961dbf015d9fc2430009da999de4c2a6f2f3deaf11
+      image: ${{ needs.changes.outputs.image-ios }}
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}

@@ -1,9 +1,3 @@
-#!/usr/bin/env -S cargo -Zscript
----
-[package]
-edition = "2024"
----
-
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 

@@ -1,0 +1,29 @@
+name: Keep an astral CLI on the homelab
+description: Stores a built astral CLI with its checksum on the homelab's disk and drops copies unused for two weeks.
+
+inputs:
+  key:
+    description: The key from cli-key
+    required: true
+  path:
+    description: The built CLI
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        KEY: ${{ inputs.key }}
+        BUILT: ${{ inputs.path }}
+      run: |-
+        set -euo pipefail
+        root="$HOME/.cache/astral-ci"
+        [ ! -d /astral-cache ] || root=/astral-cache
+        mkdir -p "$root/cli"
+        partial=$(mktemp -d "$root/cli/.partial-XXXXXX")
+        install -m 0755 "$BUILT" "$partial/astral"
+        (cd "$partial" && sha256sum astral > astral.sha256)
+        chmod 0755 "$partial"
+        mv -T "$partial" "$root/cli/$KEY" 2>/dev/null || rm -rf "$partial"
+        find "$root/cli" -mindepth 1 -maxdepth 1 -type d -mtime +14 -exec rm -rf {} +

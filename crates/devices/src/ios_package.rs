@@ -5,6 +5,7 @@ use astral_tools_build::deb_writer::{self, Entry};
 use astral_tools_build::files;
 use astral_tools_build::flags::{Flags, environment};
 use astral_tools_build::repo::{self, strings};
+use astral_tools_build::sbom;
 
 const TRIPLE: &str = "aarch64-apple-ios";
 pub const MINIMUM_IOS: &str = "16.0";
@@ -148,16 +149,15 @@ fn cross_build_with_profile(
         repo::add_rustflags(&mut variables, panic);
     }
 
+    if repo::auditable() {
+        variables.push(sbom::embedded(package, TRIPLE)?);
+    }
+
     let borrowed: Vec<(&str, &str)> = variables
         .iter()
         .map(|(name, value)| (name.as_str(), value.as_str()))
         .collect();
-    repo::run_with_env(
-        &repo::path(&[]),
-        &borrowed,
-        "cargo",
-        &repo::cargo_build(arguments, repo::auditable()),
-    )?;
+    repo::run_with_env(&repo::path(&[]), &borrowed, "cargo", &arguments)?;
     Ok(repo::path(&["target", TRIPLE, profile, artifact]))
 }
 

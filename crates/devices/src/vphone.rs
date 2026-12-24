@@ -1,7 +1,7 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -18,7 +18,6 @@ use astral_tools_build::repo::{self, strings};
 const USAGE: &str = "usage: astral vphone <command>
   create [--ipa <IPA>] [--build 24B156]  build a VM with the adhoc preset, bootstrap, ElleKit and optionally Discord and astral
   snapshot <save|revert|list> [name]      stop, snapshot or revert, and boot again
-  watch                            swap astral.dylib on every code save, deploy on every resource save
   crashes [--process Discord]      the newest crash report, with astral frames symbolicated
   capture [--seconds 30] <dir>     record Phoenix's ViewWire batches while you use Discord, decoded to <dir>/wire.jsonl
   record-motion [--seconds 15] [--most 12] <dir>  sample every moving layer 120 times a second while you use Discord, fit springs and curves
@@ -616,70 +615,6 @@ fn snapshot(arguments: &[String]) -> Result<(), String> {
     boot(&name)
 }
 
-fn newest_change(roots: &[PathBuf]) -> SystemTime {
-    let mut newest = SystemTime::UNIX_EPOCH;
-
-    for root in roots {
-        files::walk(
-            root,
-            &|path| {
-                path.file_name()
-                    .is_some_and(|name| name == "build" || name.to_string_lossy().starts_with('.'))
-            },
-            &mut |file| {
-                if let Ok(modified) =
-                    std::fs::metadata(file).and_then(|metadata| metadata.modified())
-                {
-                    newest = newest.max(modified);
-                }
-            },
-        );
-    }
-
-    newest
-}
-
-fn watch(client: &Client) -> Result<(), String> {
-    let code = [
-        repo::path(&["apps", "ios", "src"]),
-        repo::path(&["apps", "ios", "swift"]),
-        repo::path(&["crates"]),
-    ];
-    let resources = [
-        repo::path(&["packages", "addons", "themes"]),
-        repo::path(&["docs", "themes", "palettes"]),
-        repo::path(&["packages", "addons", "plugins"]),
-    ];
-    let mut code_seen = newest_change(&code);
-    let mut resources_seen = newest_change(&resources);
-    println!(
-        "watching code and resources; a code save swaps astral.dylib, a resource save deploys"
-    );
-
-    loop {
-        std::thread::sleep(Duration::from_millis(250));
-        let code_changed = newest_change(&code) > code_seen;
-        let resources_changed = newest_change(&resources) > resources_seen;
-
-        if !code_changed && !resources_changed {
-            continue;
-        }
-
-        std::thread::sleep(Duration::from_millis(200));
-        code_seen = newest_change(&code);
-        resources_seen = newest_change(&resources);
-        let result = if resources_changed {
-            vphone_deploy::deploy(client)
-        } else {
-            vphone_deploy::swap(client)
-        };
-
-        if let Err(error) = result {
-            println!("redeploy failed: {error}");
-        }
-    }
-}
-
 const CRASH_REPORTS: &str = "/var/mobile/Library/Logs/CrashReporter";
 const DYLIB_NAME: &str = "astral.dylib";
 
@@ -945,12 +880,14 @@ fn record_motion(client: &Client, arguments: &[String]) -> Result<(), String> {
         .string("seconds", "15")
         .string("most", "12")
         .parse(arguments)?;
+
     let [destination] = flags.rest.as_slice() else {
         return Err(
             "usage: astral vphone record-motion [--seconds 15] [--most 12] <output directory>"
                 .into(),
         );
     };
+
     let destination = PathBuf::from(destination);
     let seconds: u64 = flags
         .get("seconds")
@@ -1101,7 +1038,6 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         ("swap", []) => vphone_deploy::swap(&client)?,
         ("deploy", _) => return Err("usage: astral vphone deploy (install Discord first with astral vphone discord --ipa <IPA>)".into()),
         ("session", _) => vphone_session::command(&client, rest)?,
-        ("watch", _) => watch(&client)?,
         ("crashes", _) => crashes(&client, rest)?,
         ("capture", _) => capture(&client, rest)?,
         ("record-motion", _) => record_motion(&client, rest)?,
