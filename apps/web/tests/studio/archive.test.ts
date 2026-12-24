@@ -202,3 +202,22 @@ test('a share link carries the files of a bundle and nothing a bundle cannot hol
 	expect(Object.keys(read)).toEqual(['theme', 'sound-pack']);
 	expect(read['sound-pack']).toEqual(BUNDLE.contents?.['sound-pack']);
 });
+
+test('the companion files a Mac puts in its zips are no addons', () => {
+	const files = [
+		{ name: 'p/manifest.toml', bytes: encode('id = "p"\nname = "P"') },
+		{ name: 'p/main.lua', bytes: encode('print()') },
+		{ name: '__MACOSX/p/._manifest.toml', bytes: encode('') },
+		{ name: '__MACOSX/p/._main.lua', bytes: encode('') },
+		{ name: 'icons/manifest.toml', bytes: encode('id = "i"\nname = "I"') },
+		{ name: 'icons/icons/bell@3x.png', bytes: new Uint8Array([1]) },
+		{ name: 'icons/icons/._bell@3x.png', bytes: new Uint8Array([0]) },
+	];
+	const { addons } = readArchive(files, 'zip');
+
+	expect(addons.map(({ kind, name }) => [kind, name])).toEqual([
+		['icon-pack', 'I'],
+		['plugin', 'P'],
+	]);
+	expect(addons[0]?.files.map(({ name }) => name)).toEqual(['icons/bell@3x.png']);
+});
