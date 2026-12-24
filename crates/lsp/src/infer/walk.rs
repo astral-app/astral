@@ -498,7 +498,9 @@ impl<'s, 't> Walker<'s, 't> {
             "function_declaration" => self.declaration(node),
             "class_declaration" => self.class(node),
             "if_statement" => self.choice(node),
-            "match_statement" => self.matched(node),
+            "match_statement" => {
+                self.matched(node);
+            }
             "compile_time_if_statement" | "switch_statement" => self.loose(node, &[]),
             "while_statement" | "repeat_statement" => self.repeated(node),
             "for_statement" => self.counted(node),
@@ -704,13 +706,14 @@ impl<'s, 't> Walker<'s, 't> {
         (self.env, self.ended) = self.joined(sides);
     }
 
-    fn matched(&mut self, node: Node<'t>) {
+    fn matched(&mut self, node: Node<'t>) -> Type {
         let value = node
             .child_by_field_name("value")
             .map_or_else(Type::unknown, |value| self.expression(value));
         let before = self.env.clone();
         let mut sides = Vec::new();
         let mut fits_anything = false;
+        let mut given = Type::default();
 
         for arm in node.children_by_field_name("arm") {
             let patterns = arm.children_by_field_name("pattern");
@@ -729,8 +732,10 @@ impl<'s, 't> Walker<'s, 't> {
                 self.narrow(condition, true);
             }
 
-            if let Some(body) = arm.child_by_field_name("body") {
-                self.block(body);
+            match arm.child_by_field_name("body") {
+                Some(body) if body.kind() == "block" => self.block(body),
+                Some(body) => given = given.join(&self.expression(body)),
+                None => {}
             }
 
             fits_anything |=
@@ -741,9 +746,11 @@ impl<'s, 't> Walker<'s, 't> {
 
         if !fits_anything {
             sides.push((before, false));
+            given.add(Part::Nil(None));
         }
 
         (self.env, self.ended) = self.joined(sides);
+        given
     }
 
     fn bind(&mut self, patterns: &[Node<'t>], value: &Type) {
@@ -1186,6 +1193,7 @@ impl<'s, 't> Walker<'s, 't> {
             "binary_expression" => self.binary(node),
             "unary_expression" => self.unary(node),
             "ternary_expression" => self.ternary(node),
+            "match_expression" => self.matched(node),
             "record_test" => {
                 if let Some(value) = node.child_by_field_name("value") {
                     self.expression(value);

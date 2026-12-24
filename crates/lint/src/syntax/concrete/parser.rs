@@ -890,9 +890,15 @@ impl Parser<'_> {
         for offset in 1.. {
             let token = self.token_at(offset);
             let text = self.text_of(token);
+            let is_member = self.is_at(offset - 1, ".") || self.is_at(offset - 1, ":");
+            let starts_another = depth == 0
+                && text == "match"
+                && !is_member
+                && self.source[self.here()..token.start].contains('\n');
 
             match token.kind {
                 TokenKind::End => return false,
+                _ if starts_another => return false,
                 TokenKind::Keyword | TokenKind::Symbol | TokenKind::Name => {}
                 _ => continue,
             }
@@ -908,7 +914,7 @@ impl Parser<'_> {
                     None => return false,
                 },
                 "local" | "while" | "for" | "return" | "break" | "goto" | "then" | "else"
-                | "elseif" | "::" | "=" | ";"
+                | "elseif" | "::" | "=" | ";" | "switch"
                     if depth == 0 =>
                 {
                     return false;
@@ -921,6 +927,14 @@ impl Parser<'_> {
     }
 
     fn match_statement(&mut self) -> usize {
+        self.match_arms("match_statement", Self::arm_statements)
+    }
+
+    fn match_expression(&mut self) -> usize {
+        self.match_arms("match_expression", Self::arm_value)
+    }
+
+    fn match_arms(&mut self, kind: &'static str, result: fn(&mut Self, &mut Kids)) -> usize {
         let mut kids = Kids::default();
         let keyword = self.anonymous();
         let value = self.header(Self::expression);
@@ -928,16 +942,16 @@ impl Parser<'_> {
         kids.add(keyword).field("value", value).add(doing);
 
         while self.is("case") {
-            let arm = self.match_arm();
+            let arm = self.match_arm(result);
             kids.field("arm", arm);
         }
 
         let end = self.expect("end");
         kids.add(end);
-        self.finish("match_statement", &kids)
+        self.finish(kind, &kids)
     }
 
-    fn match_arm(&mut self) -> usize {
+    fn match_arm(&mut self, result: fn(&mut Self, &mut Kids)) -> usize {
         let mut kids = Kids::default();
         let keyword = self.anonymous();
         let first = self.pattern();
@@ -955,15 +969,71 @@ impl Parser<'_> {
             kids.add(keyword).field("condition", condition);
         }
 
+        result(self, &mut kids);
+        self.finish("match_arm", &kids)
+    }
+
+    fn arm_statements(&mut self, kids: &mut Kids) {
         let then = self.expect("then");
         kids.add(then);
-        self.body(&mut kids, &["case"]);
-        self.finish("match_arm", &kids)
+        self.body(kids, &["case"]);
+    }
+
+    fn arm_value(&mut self, kids: &mut Kids) {
+        let arrow = self.expect("->");
+        let value = self.enclosed(Self::expression);
+        kids.add(arrow).field("body", value);
+    }
+
+    fn switch_expression(&mut self) -> usize {
+        let mut kids = Kids::default();
+        let keyword = self.anonymous();
+        let value = self.header(Self::expression);
+        let doing = self.expect("do");
+        kids.add(keyword).field("value", value).add(doing);
+
+        while self.is("case") || self.is("default") {
+            let is_default = self.is("default");
+            let mut clause = Kids::default();
+            let keyword = self.anonymous();
+            clause.add(keyword);
+
+            if !is_default {
+                self.case_values(&mut clause);
+            }
+
+            self.arm_value(&mut clause);
+
+            if is_default {
+                let default = self.finish("default_clause", &clause);
+                kids.field("default", default);
+            } else {
+                let case = self.finish("case_clause", &clause);
+                kids.field("case", case);
+            }
+        }
+
+        let end = self.expect("end");
+        kids.add(end);
+        self.finish("switch_expression", &kids)
+    }
+
+    fn case_values(&mut self, kids: &mut Kids) {
+        let first = self.expression();
+        kids.field("value", first);
+
+        while self.is(",") {
+            let comma = self.anonymous();
+            let value = self.expression();
+            kids.add(comma).field("value", value);
+        }
     }
 
     fn pattern(&mut self) -> usize {
         let ends_after = |parser: &Self| {
-            parser.is_at(1, ",") || parser.is_at(1, "then") || parser.is_at(1, "if")
+            [",", "then", "->", "if"]
+                .iter()
+                .any(|next| parser.is_at(1, next))
         };
 
         if self.is("_") && ends_after(self) {
@@ -1034,14 +1104,8 @@ impl Parser<'_> {
     fn case_clause(&mut self) -> usize {
         let mut kids = Kids::default();
         let keyword = self.anonymous();
-        let first = self.expression();
-        kids.add(keyword).field("value", first);
-
-        while self.is(",") {
-            let comma = self.anonymous();
-            let value = self.expression();
-            kids.add(comma).field("value", value);
-        }
+        kids.add(keyword);
+        self.case_values(&mut kids);
 
         let colon = self.expect(":");
         kids.add(colon);
@@ -1636,6 +1700,10 @@ impl Parser<'_> {
             (TokenKind::Name, "new") if self.is_name_at(1) => self
                 .attempt(Self::new_expression)
                 .unwrap_or_else(|| self.prefix_expression()),
+            (TokenKind::Name, "match") if self.opens_match() => self.match_expression(),
+            (TokenKind::Name, "switch") => self
+                .attempt(Self::switch_expression)
+                .unwrap_or_else(|| self.prefix_expression()),
             (TokenKind::Name, "try") if self.is_name_on_line(1) => self.try_expression(),
             _ if self.starts_prefix() => self.prefix_expression(),
             _ => self.missing("expression", true),
@@ -1787,6 +1855,8 @@ impl Parser<'_> {
                 TokenKind::InterpolationOpen => {
                     let open = self.leaf("{", false);
                     let value = self.expression();
+                    let format = (self.token().kind == TokenKind::InterpolationFormat)
+                        .then(|| self.leaf("interpolation_format", true));
 
                     let close = if self.token().kind == TokenKind::InterpolationClose {
                         self.leaf("}", false)
@@ -1795,7 +1865,13 @@ impl Parser<'_> {
                     };
 
                     let mut part = Kids::default();
-                    part.add(open).field("value", value).add(close);
+                    part.add(open).field("value", value);
+
+                    if let Some(format) = format {
+                        part.field("format", format);
+                    }
+
+                    part.add(close);
                     let interpolation = self.finish("interpolation", &part);
                     kids.add(interpolation);
                 }

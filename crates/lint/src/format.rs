@@ -7,6 +7,7 @@ const LEADING_OPERATORS: [&str; 6] = ["..", "==", "~=", "!=", "<<", ">>"];
 const LEADING_SYMBOLS: &str = "+-*/%^<>|&";
 const TRAILING_SYMBOLS: &str = "+-*/%^<>";
 const TRAILING_WORDS: [&str; 3] = ["and", "or", "not"];
+const LONGEST_PATTERN: usize = 50;
 const STATEMENT_HEADS: [&str; 3] = ["if", "elseif", "while"];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -84,14 +85,66 @@ fn is_member(token: &Token) -> bool {
     key || field
 }
 
-fn is_match_arm(token: &Token) -> bool {
+/// Whether a `case` opens a block with `then`. In `switch`, and in a `match` that gives a value,
+/// `:` or `->` follows its patterns instead. `None` when the source stops before that.
+fn takes_then(after: &str) -> Option<bool> {
+    let mut depth = 0usize;
+    let mut choices = 0usize;
+    let mut index = 0;
+
+    while let Some(rest) = after.get(index..).filter(|rest| !rest.is_empty()) {
+        let word = rest
+            .bytes()
+            .take_while(|byte| is_word_byte(*byte) || !byte.is_ascii())
+            .count();
+
+        match &rest[..word] {
+            "then" if depth == 0 => return Some(true),
+            "do" | "end" | "case" | "default" | "else" | "local" | "return" if depth == 0 => {
+                return Some(false);
+            }
+            _ => {}
+        }
+
+        if word > 0 {
+            index += word;
+            continue;
+        }
+
+        let next = rest[1..].chars().next().unwrap_or('\n');
+
+        match rest.as_bytes()[0] {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth = depth.saturating_sub(1),
+            b'-' if depth == 0 && next == '>' => return Some(false),
+            b'?' if depth == 0 && !".:[?".contains(next) => choices += 1,
+            b':' if depth == 0 && next.is_whitespace() => match choices.checked_sub(1) {
+                Some(left) => choices = left,
+                None => return Some(false),
+            },
+            _ => {}
+        }
+
+        index += 1;
+    }
+
+    None
+}
+
+fn with_next_lines(line: &str, following: &str) -> String {
+    std::iter::once(line)
+        .chain(following.lines().take(LONGEST_PATTERN))
+        .collect::<Vec<&str>>()
+        .join("\n")
+}
+
+fn is_match_arm(token: &Token, following: &str) -> bool {
     token.text == "case"
-        && token.before.trim().is_empty()
-        && (token.after.trim_end().ends_with(['{', ','])
-            || token
-                .after
-                .split(|character: char| !is_word_byte(character as u8))
-                .any(|word| word == "then"))
+        && takes_then(token.after)
+            .or_else(|| takes_then(&with_next_lines(token.after, following)))
+            .unwrap_or_else(|| {
+                token.before.trim().is_empty() && token.after.trim_end().ends_with(['{', ','])
+            })
 }
 
 fn is_defer(token: &Token) -> bool {
@@ -118,7 +171,7 @@ fn bracket(text: &str) -> i8 {
     }
 }
 
-fn kinds(line: &str) -> Vec<Kind> {
+fn kinds(line: &str, following: &str) -> Vec<Kind> {
     tokens(line)
         .iter()
         .filter(|token| !is_member(token))
@@ -129,7 +182,7 @@ fn kinds(line: &str) -> Vec<Kind> {
                 Kind::Close
             } else if token.text == "else" {
                 Kind::Else
-            } else if token.text == "elseif" || is_match_arm(token) {
+            } else if token.text == "elseif" || is_match_arm(token, following) {
                 Kind::ElseIf
             } else if OPENERS.contains(&token.text) || direction > 0 || is_defer(token) {
                 Kind::Open
@@ -156,8 +209,8 @@ fn width(stack: &[Level]) -> usize {
     stack.iter().map(|level| level.width).sum()
 }
 
-fn step(stack: &mut Vec<Level>, line: &str, continued: bool) -> usize {
-    let kinds = kinds(line);
+fn step(stack: &mut Vec<Level>, line: &str, following: &str, continued: bool) -> usize {
+    let kinds = kinds(line, following);
     let mut index = 0;
     let mut middle = false;
     let before = stack.len();
@@ -326,6 +379,13 @@ fn layout(renamed: &str) -> String {
     let masks = masked(renamed);
     let code_lines: Vec<&str> = masks.code.split('\n').collect();
     let value_lines: Vec<&str> = masks.values.split('\n').collect();
+    let ends: Vec<usize> = code_lines
+        .iter()
+        .scan(0, |end, line| {
+            *end += line.len() + 1;
+            Some(*end)
+        })
+        .collect();
     let mut stack = Vec::new();
     let mut previous = String::new();
     let lines: Vec<String> = renamed
@@ -337,7 +397,9 @@ fn layout(renamed: &str) -> String {
             let continued = !code.is_empty()
                 && !copies_a_record
                 && (continues_after(&previous) || continues_before(code));
-            let computed = step(&mut stack, code_lines[index], continued) + usize::from(continued);
+            let following = &masks.code[ends[index].min(masks.code.len())..];
+            let computed =
+                step(&mut stack, code_lines[index], following, continued) + usize::from(continued);
 
             let indent = if continued {
                 kept_continuation(line, computed)
@@ -371,7 +433,7 @@ fn levels_after(text_before: &str) -> Vec<Level> {
     let mut stack = Vec::new();
 
     for line in code_mask(text_before).split('\n') {
-        step(&mut stack, line, false);
+        step(&mut stack, line, "", false);
     }
 
     stack
@@ -384,5 +446,5 @@ pub fn indent_after(text_before: &str) -> String {
 pub fn indent_of(text_before: &str, line: &str) -> String {
     let mut stack = levels_after(text_before);
 
-    "\t".repeat(step(&mut stack, &code_mask(line), false))
+    "\t".repeat(step(&mut stack, &code_mask(line), "", false))
 }

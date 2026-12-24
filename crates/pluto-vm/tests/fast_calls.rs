@@ -33,7 +33,7 @@ end
 local ok, message = pcall(function() local x = string.rep() end)
 assert(not ok and message:find("bad argument #1 to 'rep'", 1, true), message)
 ok, message = pcall(function() for _ in 5 do end end)
-assert(not ok and message:find("attempt to call a number value", 1, true), message)
+assert(not ok and message:find("attempt to loop over a number value", 1, true), message)
 ok, message = pcall(function() return "a" .. {} end)
 assert(not ok and message:find("attempt to concatenate a table value", 1, true), message)
 ok, message = pcall(function() table.sort({ 1, "a", 2 }) end)

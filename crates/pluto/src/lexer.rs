@@ -3,6 +3,7 @@ use crate::number::{Number, str_to_number};
 use crate::preprocessor::{Included, Macros};
 use crate::report::{Place, Reporter};
 use crate::strings::{StrId, Strings};
+use crate::templates::{Braces, Symbol};
 use crate::{Error, Result};
 
 pub const FIRST_RESERVED: i32 = 256;
@@ -75,6 +76,7 @@ pub const TK_PIPE: i32 = 321;
 pub const TK_FALLTHROUGH: i32 = 322;
 pub const TK_USEANN: i32 = 323;
 pub const TK_PLUSPLUS: i32 = 324;
+pub const TK_TOTEXT: i32 = 325;
 
 pub const FIRST_COMPAT: i32 = TK_PUSE;
 pub const FIRST_NON_COMPAT: i32 = TK_SWITCH;
@@ -129,7 +131,7 @@ const RESERVED_WORDS: [&str; 44] = [
     "while",
 ];
 
-const SYMBOLS: [&str; 25] = [
+const SYMBOLS: [&str; 26] = [
     "//",
     "..",
     "...",
@@ -155,6 +157,7 @@ const SYMBOLS: [&str; 25] = [
     "<fallthrough annotation>",
     "<pluto_use annotation>",
     "++",
+    "{",
 ];
 
 pub fn token_name(token: i32) -> String {
@@ -623,39 +626,13 @@ impl<'a> Lexer<'a> {
         self.interpolating += 1;
 
         self.push(b'(' as i32, Sem::Int(0));
-        let mut need_concat = false;
+        let first = self.tokens.len();
 
         while self.current != delimiter {
             match self.current {
                 c if c == b'{' as i32 => {
-                    if need_concat {
-                        self.push(TK_CONCAT, Sem::Int(0));
-                    }
-
-                    if !self.buffer.is_empty() {
-                        let content = std::mem::take(&mut self.buffer);
-                        let text = self.intern(&content);
-                        self.push(TK_STRING, Sem::Str(text));
-                        self.push(TK_CONCAT, Sem::Int(0));
-                        let tostring = self.intern(b"tostring");
-                        self.push(TK_NAME, Sem::Str(tostring));
-                    }
-
-                    self.next();
-                    self.push(b'(' as i32, Sem::Int(0));
-
-                    loop {
-                        let (token, sem) = self.lex()?;
-
-                        if token == b'}' as i32 || token == TK_EOS {
-                            break;
-                        }
-
-                        self.push(token, sem);
-                    }
-
-                    self.push(b')' as i32, Sem::Int(0));
-                    need_concat = true;
+                    self.push_text(first);
+                    self.read_part(first)?;
                 }
                 EOZ => return Err(self.error("unfinished string", "<eof>")),
                 c if c == b'\n' as i32 || c == b'\r' as i32 => {
@@ -666,20 +643,135 @@ impl<'a> Lexer<'a> {
             }
         }
 
-        if !self.buffer.is_empty() {
-            if need_concat {
-                self.push(TK_CONCAT, Sem::Int(0));
-            }
+        self.push_text(first);
 
-            let content = std::mem::take(&mut self.buffer);
-            let text = self.intern(&content);
-            self.push(TK_STRING, Sem::Str(text));
+        if self.tokens.len() == first {
+            let nothing = self.intern(b"");
+            self.push(TK_STRING, Sem::Str(nothing));
         }
 
         self.next();
         self.push(b')' as i32, Sem::Int(0));
         self.interpolating -= 1;
         Ok(())
+    }
+
+    fn join_part(&mut self, first: usize) {
+        if self.tokens.len() > first {
+            self.push(TK_CONCAT, Sem::Int(0));
+        }
+    }
+
+    /// Adds the text that was read since the last part of a template.
+    fn push_text(&mut self, first: usize) {
+        if self.buffer.is_empty() {
+            return;
+        }
+
+        self.join_part(first);
+        let content = std::mem::take(&mut self.buffer);
+        let text = self.intern(&content);
+        self.push(TK_STRING, Sem::Str(text));
+    }
+
+    /// Reads `{value}` as `tostring((value))` and `{value:.2f}` as `"%.2f":format((value))`.
+    fn read_part(&mut self, first: usize) -> Result<()> {
+        self.join_part(first);
+        self.token_start = self.current_index();
+        self.token_line = self.lines;
+        self.next();
+        let opening = self.token(TK_TOTEXT, Sem::Int(0));
+        let start = self.tokens.len();
+        let format = self.read_part_value()?;
+
+        if self.tokens.len() == start {
+            return Err(self.reporter.error(
+                "a text template has nothing in its braces",
+                "write a value between '{' and '}', or '\\{' for the character.",
+                Place::Token(opening),
+            ));
+        }
+
+        let bracket = Token {
+            token: b'(' as i32,
+            ..opening
+        };
+
+        let mut conversion = vec![opening];
+
+        if let Some(format) = format {
+            let name = self.intern(b"format");
+            conversion = [
+                (TK_STRING, Sem::Str(format)),
+                (b':' as i32, Sem::Int(0)),
+                (TK_NAME, Sem::Str(name)),
+            ]
+            .map(|(token, sem)| Token {
+                token,
+                sem,
+                ..opening
+            })
+            .to_vec();
+        }
+
+        conversion.extend([bracket, bracket]);
+        self.tokens.splice(start..start, conversion);
+        self.push(b')' as i32, Sem::Int(0));
+        self.push(b')' as i32, Sem::Int(0));
+        self.buffer.clear();
+        Ok(())
+    }
+
+    /// Reads up to the `}` after a value in a template, and returns what formats the value.
+    fn read_part_value(&mut self) -> Result<Option<StrId>> {
+        let mut braces = Braces::default();
+
+        loop {
+            let (token, sem) = self.lex()?;
+
+            if token == TK_EOS {
+                return Ok(None);
+            }
+
+            let symbol = u8::try_from(token).map_or(Symbol::Code, |symbol| {
+                braces.read(symbol, &self.source[self.current_index()..])
+            });
+
+            match symbol {
+                Symbol::Code => self.push(token, sem),
+                Symbol::End => return Ok(None),
+                Symbol::Format { length, is_known } => {
+                    return self.read_format(length, is_known).map(Some);
+                }
+            }
+        }
+    }
+
+    fn read_format(&mut self, length: usize, is_known: bool) -> Result<StrId> {
+        let mut format = b"%".to_vec();
+        self.token_start = self.current_index();
+
+        for _ in 0..length {
+            format.push(self.current as u8);
+            self.next();
+        }
+
+        if !is_known {
+            let end = u32::try_from(self.current_index() + 1).unwrap_or(0);
+            let written = String::from_utf8_lossy(&format[1..]).into_owned();
+
+            return Err(self.reporter.error(
+                &format!("unknown format '{written}' in a text template"),
+                "write one such as ':.2f', ':02d', ':x' or ':8s'.",
+                Place::Token(Token {
+                    end,
+                    ..self.token(TK_STRING, Sem::Int(0))
+                }),
+            ));
+        }
+
+        self.next();
+        Ok(self.intern(&format))
     }
 
     fn compound(&mut self, operator: i32, plain: i32) -> (i32, Sem) {
