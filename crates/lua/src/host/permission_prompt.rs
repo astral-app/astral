@@ -11,6 +11,7 @@ use crate::support::translations::tr;
 
 const FIRST_SHEET: u64 = 1 << 60;
 const LAST_SHEET: u64 = FIRST_SHEET + u32::MAX as u64;
+const ANSWERED: u64 = 0;
 const MAX_HELD: usize = 32;
 const RETRY: Duration = Duration::from_secs(2);
 const ONCE: &str = "permission.once";
@@ -337,8 +338,12 @@ pub fn sheet_event(sheet: u64, action: &str, closed: bool) -> bool {
     let answered = with(|prompts| {
         prompts
             .open
-            .take_if(|(open, _)| *open == sheet)
-            .map(|(_, identifier)| identifier)
+            .as_mut()
+            .filter(|(open, _)| *open == sheet)
+            .map(|(open, identifier)| {
+                *open = ANSWERED;
+                identifier.clone()
+            })
     });
 
     let Some(identifier) = answered else {
@@ -362,6 +367,9 @@ pub fn sheet_event(sheet: u64, action: &str, closed: bool) -> bool {
             settle(other, answer);
         }
 
+        with(|prompts| {
+            prompts.open.take_if(|(open, _)| *open == ANSWERED);
+        });
         open_next();
     });
 
