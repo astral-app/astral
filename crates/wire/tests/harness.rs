@@ -19,7 +19,7 @@ use astral_wire::composer::{astral_wire_composer_event, astral_wire_set_send_tra
 use astral_wire::decorate::{
     AstralDecorationContext, AstralMessageBackgroundContext, AstralMessageBackgroundStyle,
     AstralTag, Decorated, astral_wire_set_decorator, astral_wire_set_message_background_decorator,
-    wire_build_tag,
+    inline_time, wire_build_tag,
 };
 
 use astral_wire::ids::astral_wire_current_channel;
@@ -373,6 +373,63 @@ fn message_background_test() {
         line.contains("[2,800,[[90,4,4279312947],[388,5,3]]]"),
         "{line}"
     );
+    astral_wire_set_message_background_decorator(None);
+}
+
+unsafe fn bubble_with_inline_time(
+    _context: *const AstralMessageBackgroundContext,
+    style: *mut AstralMessageBackgroundStyle,
+) -> c_int {
+    let style = unsafe { &mut *style };
+    style.color = 0xFF00_0000;
+    style.radius = 14.0;
+    style.bubble = 1;
+    style.name_inside = 1;
+    style.time = astral_base::enums::TimePlacement::Inline;
+
+    1
+}
+
+fn sent_message_keeps_inline_time_test() {
+    let pending = 100_000_000_000_000_031;
+    let sent = 100_000_000_000_000_032;
+
+    astral_wire_set_decorator(None);
+    astral_wire_set_message_background_decorator(Some(bubble_with_inline_time));
+    let mut first = batch();
+    first.create(1700, "view", 1);
+    first.string(9, "message-row");
+    first.create(1701, "view", 0);
+    first.create(1702, "view", 0);
+    first.create(1703, "text", 1);
+    first.string(9, &format!("message.author:{pending}"));
+    first.create(1704, "text", 2);
+    first.string(9, &format!("message.timestamp:{pending}"));
+    first.string(499, "10:26");
+    first.create(1705, "view", 1);
+    first.string(9, &format!("message.content:{pending}"));
+    first.create(1706, "text", 1);
+    first.string(499, "hello");
+    first.children(1705, &[1706]);
+    first.children(1702, &[1703, 1704]);
+    first.children(1701, &[1702, 1705]);
+    first.children(1700, &[1701]);
+    rewrite(&first);
+    assert_eq!(inline_time(pending), b"10:26");
+
+    let mut confirmed = update(1703, 1);
+    confirmed.string(9, &format!("message.author:{sent}"));
+
+    for (node, kind) in [(1704, "timestamp"), (1705, "content")] {
+        confirmed.byte(2);
+        confirmed.int(node);
+        confirmed.short(1);
+        confirmed.string(9, &format!("message.{kind}:{sent}"));
+    }
+
+    rewrite(&confirmed);
+    assert_eq!(inline_time(sent), b"10:26");
+    rewrite(&removal(&[1700]));
     astral_wire_set_message_background_decorator(None);
 }
 
@@ -2269,6 +2326,7 @@ fn wire_harness_scenarios() {
     within_patch_test();
     decoration_test();
     leading_decoration_test();
+    sent_message_keeps_inline_time_test();
     gradient_tag_test();
     relabel_test();
     recycled_author_test();
