@@ -504,10 +504,45 @@ fn reports_selector_strings_discord_no_longer_has() {
     let result = android_compat::scan_sources(
         vec![("Discord.apk".to_owned(), Box::new(file))],
         &properties(&["text"]),
-        &wanted,
+        &android_compat::Used {
+            strings: wanted,
+            ..Default::default()
+        },
     )
     .expect("scan");
     assert_eq!(result.missing_strings, ["GONE"]);
     assert!(result.supported);
     assert!(android_compat::report(&result).contains("`GONE`"));
+}
+
+#[test]
+fn records_the_control_names_in_phoenix() {
+    let directory = temporary("control-names");
+    let path = directory.0.join("Discord.apk");
+    write_zip(
+        &path,
+        &[
+            ("classes.dex", test_dex()),
+            (
+                "lib/arm64-v8a/libapp.so",
+                b"..message.content:.. dm.call".to_vec(),
+            ),
+        ],
+    );
+    let file = std::fs::File::open(&path).expect("apk");
+    let result = android_compat::scan_sources(
+        vec![("Discord.apk".to_owned(), Box::new(file))],
+        &properties(&["text"]),
+        &android_compat::Used {
+            controls: ["message.content:", "threads.row:"]
+                .map(str::to_owned)
+                .into(),
+            ..Default::default()
+        },
+    )
+    .expect("scan");
+    assert_eq!(
+        result.used_controls,
+        BTreeSet::from(["message.content:".to_owned()])
+    );
 }

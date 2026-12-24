@@ -1,16 +1,20 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use astral_core::diagnostics::phoenix_elf;
+
 const SEGMENT_64: u32 = 0x19;
 const HEADER: usize = 32;
 const SEGMENT: usize = 72;
 const SECTION: usize = 80;
 const ADDRESS_WINDOW: usize = 6;
 const LENGTH_WINDOW: usize = 8;
+const LONGEST_NAME: usize = 64;
 const POINTER_MASK: u64 = 0xf_ffff_ffff;
 const PAGE_ADDRESS: [u32; 2] = [0x9f00_0000, 0x9000_0000];
 const ADD_OFFSET: [u32; 2] = [0xffc0_0000, 0x9100_0000];
 const MOVE_NUMBER: [u32; 2] = [0x7fe0_0000, 0x5280_0000];
 const FORMAT_END: u8 = 0xc0;
+
 const AREAS: [&str; 18] = [
     "channel",
     "channels",
@@ -31,6 +35,7 @@ const AREAS: [&str; 18] = [
     "voice",
     "you",
 ];
+
 const STORED: [&str; 9] = [
     "inbox.current_tab",
     "inbox.viewed_tutorial",
@@ -47,7 +52,7 @@ struct Image<'a> {
     data: &'a [u8],
     segments: Vec<[u64; 4]>,
     text: (u64, usize),
-    base: u64,
+    slices: Vec<(u64, usize)>,
 }
 
 fn is_kind(instruction: u32, [mask, kind]: [u32; 2]) -> bool {
@@ -99,12 +104,43 @@ impl<'a> Image<'a> {
             .iter()
             .find(|[_, _, file, size]| *file == 0 && *size > 0)?[0];
 
+        let slices = stored_slices(data, &segments, base);
+
         Some(Self {
             data,
             segments,
             text,
-            base,
+            slices,
         })
+    }
+
+    fn read_elf(data: &'a [u8]) -> Option<Self> {
+        let placed = phoenix_elf::placed(data)?;
+        let segments: Vec<[u64; 4]> = placed
+            .sections
+            .iter()
+            .filter(|(_, address, _, _)| *address != 0)
+            .map(|(_, address, offset, size)| [*address, *size, *offset, *size])
+            .collect();
+        let (_, address, _, size) = placed.sections.iter().find(|(name, ..)| name == ".text")?;
+
+        let mut image = Self {
+            data,
+            segments,
+            text: (*address, usize::try_from(size / 4).ok()?),
+            slices: Vec::new(),
+        };
+
+        image.slices = placed
+            .pointers
+            .iter()
+            .filter_map(|(field, target)| {
+                let length = long(data, image.offset(*field)? + 8)?;
+                Some((*target, short(length)?))
+            })
+            .collect();
+
+        Some(image)
     }
 
     fn offset(&self, address: u64) -> Option<usize> {
@@ -116,9 +152,11 @@ impl<'a> Image<'a> {
 
     fn loads(&self) -> Vec<(u64, usize)> {
         let mut loads = Vec::new();
+
         let Some(start) = self.offset(self.text.0) else {
             return loads;
         };
+
         let count = self.text.1;
         let instruction = |index: usize| word(self.data, start + index * 4).unwrap_or_default();
 
@@ -132,12 +170,14 @@ impl<'a> Image<'a> {
             let pages = (((page >> 5) & 0x7_ffff) << 2 | (page >> 29) & 3) << 11;
             let distance = i64::from(pages as i32 >> 11) << 12;
             let here = self.text.0 + index as u64 * 4;
+
             let Some(added) = (index + 1..count.min(index + ADDRESS_WINDOW)).find(|next| {
                 let next = instruction(*next);
                 is_kind(next, ADD_OFFSET) && (next >> 5) & 31 == page & 31
             }) else {
                 continue;
             };
+
             let address = (here & !0xfff).wrapping_add_signed(distance)
                 + u64::from((instruction(added) >> 10) & 0xfff);
             loads.push((address, 0));
@@ -151,25 +191,28 @@ impl<'a> Image<'a> {
 
         loads
     }
+}
 
-    fn slices(&self) -> Vec<(u64, usize)> {
-        self.segments
-            .iter()
-            .filter_map(|[_, _, file, size]| {
-                let start = usize::try_from(*file).ok()?;
-                self.data.get(start..start + usize::try_from(*size).ok()?)
+fn short(length: u64) -> Option<usize> {
+    usize::try_from(length)
+        .ok()
+        .filter(|length| *length < LONGEST_NAME)
+}
+
+fn stored_slices(data: &[u8], segments: &[[u64; 4]], base: u64) -> Vec<(u64, usize)> {
+    segments
+        .iter()
+        .filter_map(|[_, _, file, size]| {
+            let start = usize::try_from(*file).ok()?;
+            data.get(start..start + usize::try_from(*size).ok()?)
+        })
+        .flat_map(|bytes| {
+            bytes.windows(16).step_by(8).filter_map(|pair| {
+                let length = short(long(pair, 8)?)?;
+                Some(((long(pair, 0)? & POINTER_MASK) + base, length))
             })
-            .flat_map(|bytes| {
-                bytes.windows(16).step_by(8).filter_map(|pair| {
-                    let length = long(pair, 8).filter(|length| *length < 64)?;
-                    Some((
-                        (long(pair, 0)? & POINTER_MASK) + self.base,
-                        usize::try_from(length).ok()?,
-                    ))
-                })
-            })
-            .collect()
-    }
+        })
+        .collect()
 }
 
 pub fn is_control(name: &str) -> bool {
@@ -185,6 +228,16 @@ pub fn is_control(name: &str) -> bool {
         && name
             .bytes()
             .all(|byte| byte.is_ascii_lowercase() || b"._-:".contains(&byte))
+}
+
+fn control_in(text: &str) -> Option<String> {
+    let name = match text.split_once('{') {
+        Some((name, _)) if name.ends_with(':') => name,
+        Some(_) => return None,
+        None => text,
+    };
+
+    is_control(name).then(|| name.to_owned())
 }
 
 fn patterns(data: &[u8]) -> impl Iterator<Item = String> + '_ {
@@ -204,38 +257,35 @@ fn patterns(data: &[u8]) -> impl Iterator<Item = String> + '_ {
 }
 
 pub fn named_controls(phoenix: &[u8]) -> Vec<String> {
-    let Some(image) = Image::read(phoenix) else {
+    let Some(image) = Image::read_elf(phoenix).or_else(|| Image::read(phoenix)) else {
         return Vec::new();
     };
+
+    let text_at = |address: u64, length: usize| {
+        let start = image.offset(address)?;
+        std::str::from_utf8(phoenix.get(start..start + length)?).ok()
+    };
+
     let mut strings = image.loads();
-    strings.extend(image.slices());
+    strings.extend(&image.slices);
     let starts: BTreeSet<u64> = strings.iter().map(|(address, _)| *address).collect();
     let named: BTreeMap<u64, String> = strings
         .iter()
         .filter_map(|(address, length)| {
-            let start = image.offset(*address)?;
-            let name = std::str::from_utf8(phoenix.get(start..start + length)?).ok()?;
-            let ends = starts.contains(&(address + *length as u64))
-                || phoenix.get(start + length) == Some(&0);
+            let name = control_in(text_at(*address, *length)?)?;
+            let end = image.offset(*address)? + length;
+            let ends = name.ends_with(':')
+                || starts.contains(&(address + *length as u64))
+                || phoenix.get(end) == Some(&0);
 
-            (ends && is_control(name)).then(|| (*address, name.to_owned()))
+            ends.then_some((*address, name))
         })
         .collect();
     let unmeasured = starts
         .iter()
         .zip(starts.iter().skip(1))
-        .filter_map(|(address, next)| {
-            if named.contains_key(address) {
-                return None;
-            }
-
-            let length = usize::try_from(next - address)
-                .ok()
-                .filter(|length| *length < 64)?;
-            let start = image.offset(*address)?;
-            let name = std::str::from_utf8(phoenix.get(start..start + length)?).ok()?;
-            is_control(name).then(|| name.to_owned())
-        });
+        .filter(|(address, _)| !named.contains_key(address))
+        .filter_map(|(address, next)| control_in(text_at(*address, short(next - address)?)?));
     let mut controls: BTreeSet<String> = unmeasured.collect();
     controls.extend(named.into_values());
     controls.extend(patterns(phoenix));
