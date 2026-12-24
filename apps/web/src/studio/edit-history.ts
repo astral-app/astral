@@ -11,6 +11,8 @@ export type EditState = {
 	files: PluginFiles;
 	positions: Positions;
 	path: string;
+	/** Where the state is among the edits shared with another studio. */
+	depth?: number;
 };
 export type EditStep = { label: string; at: number; state: EditState };
 type Change = { label: string; burst?: string };
@@ -49,6 +51,32 @@ export class EditHistory {
 		this.burst = undefined;
 		this.#past.set([]);
 		this.#future.set([]);
+	}
+
+	/** @returns The plugin after every change, oldest first, with those undone last. */
+	get states(): EditState[] {
+		return [
+			...this.past.map(({ state }) => state),
+			this.now(),
+			...this.future.map(({ state }) => state).toReversed(),
+		];
+	}
+
+	/**
+	 * Marks where each state is among the shared edits.
+	 * @param depths One depth per entry of `states`.
+	 */
+	place(depths: number[]) {
+		const { past, future } = this;
+		const placed = (step: EditStep, index: number): EditStep => ({
+			...step,
+			state: { ...step.state, depth: depths[index] },
+		});
+
+		this.#past.set(past.map(placed));
+		this.#future.set(
+			future.map((step, index) => placed(step, past.length + future.length - index)),
+		);
 	}
 
 	/**

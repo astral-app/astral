@@ -8,6 +8,7 @@ import {
 	FONT_FACES,
 	PREVIEW_FAMILY,
 	SYSTEM_FONTS,
+	fontFileName,
 	type FaceName,
 	type FontPack,
 } from './font-pack';
@@ -46,7 +47,7 @@ export function FontPackBuilder(props: FontPackBuilderProps) {
 			(pack) =>
 				(pack.faces[face] = {
 					name: '',
-					file: { ...packed, name: file.name.replace(/[^\w.-]/g, '_') },
+					file: { ...packed, name: fontFileName(face, file.name) },
 				}),
 		);
 	}
