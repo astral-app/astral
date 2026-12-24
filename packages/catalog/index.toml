@@ -261,11 +261,11 @@ permissions = [
 [[plugins]]
 id = "astral.always-animate"
 name = "Always Animate"
-version = "0.0.8"
-min_api_version = "0.1.10"
+version = "0.1.0"
+min_api_version = "0.16.0"
 description = "Animates anything that can be animated: avatars, decorations, nameplates, profile effects, server icons, emojis, stickers and GIFs."
 icon = "ReactionIcon"
-permissions = ["discord.messages", "discord.guilds", "discord.settings", "ui.images"]
+permissions = ["discord.messages", "discord.guilds", "discord.settings", "events.gateway", "ui.images"]
 base = "plugins/astral.always-animate/"
 
 [[plugins.authors]]
