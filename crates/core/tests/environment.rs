@@ -104,3 +104,29 @@ fn finds_the_default_gateway() {
     );
     assert_eq!(default_ipv4_gateway(&message[..50]), None);
 }
+
+fn entitlements_blob(team: &str) -> String {
+    let plist = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><plist version=\"1.0\"><dict><key>com.apple.developer.team-identifier</key><string>{team}</string></dict></plist>"
+    );
+    let mut blob = 0xfade_7171_u32.to_be_bytes().to_vec();
+    blob.extend_from_slice(&u32::try_from(plist.len() + 8).unwrap().to_be_bytes());
+    blob.extend_from_slice(plist.as_bytes());
+
+    astral_core::lua::host::install::encode_base64(&blob)
+}
+
+#[test]
+fn only_discords_own_team_counts_as_signed_by_discord() {
+    use astral_core::diagnostics::apple::signed_by_discord;
+    use std::path::Path;
+
+    let nowhere = Path::new("/nonexistent");
+
+    assert!(signed_by_discord(&entitlements_blob("53Q6R32WPB"), nowhere));
+    assert!(!signed_by_discord(
+        &entitlements_blob("ABCDE12345"),
+        nowhere
+    ));
+    assert!(!signed_by_discord("", nowhere));
+}

@@ -6,6 +6,7 @@ mod dev_rtc;
 mod discord_sounds;
 mod discord_strings;
 mod gateway_watchdog;
+mod history_pages;
 mod hook_points;
 mod http3;
 mod install_progress;

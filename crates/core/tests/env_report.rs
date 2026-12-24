@@ -8,7 +8,7 @@ use serde_json::json;
 #[test]
 fn marks_apple_installs() {
     let facts: AppleFacts = serde_json::from_value(json!({
-        "playCover": true, "iOSAppOnMac": true, "jitEnabled": true, "refreshRate": 120, "backgroundRefreshUnreachable": true,
+        "playCover": true, "iOSAppOnMac": true, "jitEnabled": true, "refreshRate": 120, "backgroundRefreshUnreachable": true, "backgroundRefreshByDownload": true,
         "duplicateCopy": "/a/b/Unbound.dylib", "locale": { "calendar": "buddhist", "rightToLeft": true }
     }))
     .unwrap();
@@ -19,6 +19,7 @@ fn marks_apple_installs() {
             "PlayCover",
             "JIT enabled",
             "background refresh unavailable",
+            "background refresh by download",
             "120 Hz",
             "buddhist calendar",
             "right-to-left language"
