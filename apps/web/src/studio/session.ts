@@ -41,7 +41,9 @@ import { openLogStream } from './log-stream';
 import { PhoneChannel } from './phone-channel';
 import type { UsbPhone } from './usb/usb-phone';
 import { hostCoEdit, joinCoEdit } from './co-edit/peer';
-import { startCoEdit, type CoEditing } from './co-edit/sync';
+import { SharedFiles } from './co-edit/shared-files';
+import { offerFiles, startCoEdit, takeFiles, type CoEditing } from './co-edit/sync';
+import type { Wire } from './co-edit/wire';
 import { MIRROR_LABEL, PhoneMirror } from './phone-mirror';
 
 const LIVE_DELAY_MS = 350;
@@ -50,6 +52,9 @@ const ICONS = 'icons';
 const FIRST_ROUTE = 'chat';
 const DEVICE_BRIDGE = 'http://127.0.0.1:9325';
 const HOT_RELOAD_PAUSE_MS = 400;
+
+/** Opens a plugin another studio shares and tells the name of its storage, or nothing when it could not. */
+export type OpenShared = (files: PluginFiles, name?: string) => Promise<string | undefined>;
 
 type PushOutcome = { ok: boolean; text: string };
 const PHONE_LOG_POLL_MS = 1500;
@@ -135,6 +140,8 @@ export class Session {
 	#openPath = cell(MAIN_FILE);
 	#authors = cell<Author[]>([]);
 	#plugin = 'draft';
+	#shared: SharedFiles | undefined;
+	#departures = 0;
 	#deviceNotice = cell<string | null>(null);
 	#tapRecording = cell(false);
 	#sessionRecording = cell(false);
@@ -208,7 +215,7 @@ export class Session {
 	}
 
 	private changedHere() {
-		this.#coEditing.get()?.changed(this.folder());
+		this.#shared?.write(this.folder());
 		this.scheduleHotReload();
 	}
 
@@ -219,7 +226,6 @@ export class Session {
 	private takeFolder({ [MAIN_FILE]: source = '', ...files }: PluginFiles) {
 		const known = Object.keys(this.#files.get());
 
-		this.edits.clear();
 		this.#source.set(source);
 		this.#files.set(files);
 
@@ -228,9 +234,12 @@ export class Session {
 		}
 
 		this.scheduleHotReload();
+		this.lintSoon();
 
 		if (known.some((path) => !(path in files))) {
 			this.restartPhone();
+		} else {
+			this.syncPhone();
 		}
 	}
 
@@ -240,19 +249,49 @@ export class Session {
 	}
 
 	/**
-	 * Lets another studio edit this addon's source live, through a code it types in.
+	 * Lets another studio edit this plugin's source live, through a code it types in.
+	 * @param name The plugin's name.
 	 * @param shown Called with the code while the page waits for the other studio.
 	 */
-	async hostCoEdit(shown: (code: string) => void) {
-		await this.beginCoEdit(await hostCoEdit(shown), true);
+	async hostCoEdit(name: string, shown: (code: string) => void) {
+		const departures = this.#departures;
+		const wire = await hostCoEdit(shown);
+		const { shared, depths } = await SharedFiles.of(name, () =>
+			this.edits.states.map(({ source, files }) => ({ ...files, [MAIN_FILE]: source })),
+		);
+
+		if (this.#departures !== departures) {
+			wire.channel.close();
+			throw new Error('Another addon was opened, so nothing was shared.');
+		}
+
+		this.stopCoEdit();
+		shared.travel(depths[this.edits.past.length]);
+		this.edits.place(depths);
+		this.#shared = shared;
+		this.changedHere();
+		offerFiles(wire, shared);
+		this.beginCoEdit(wire, shared);
 	}
 
 	/**
-	 * Edits another studio's addon source live with it.
+	 * Edits another studio's plugin live with it.
 	 * @param code The code that studio shows.
+	 * @param open Opens the plugin as one of its own, under the storage name it returns.
 	 */
-	async joinCoEdit(code: string) {
-		await this.beginCoEdit(await joinCoEdit(code), false);
+	async joinCoEdit(code: string, open: OpenShared) {
+		const wire = await joinCoEdit(code);
+		const shared = await takeFiles(wire);
+		const plugin = await open(shared.read(), shared.name);
+
+		if (plugin === undefined || this.#plugin !== plugin) {
+			wire.channel.close();
+			throw new Error('Another addon was opened, so the shared one was left.');
+		}
+
+		this.#shared = shared;
+		this.changedHere();
+		this.beginCoEdit(wire, shared);
 	}
 
 	/** Ends live co-editing; both studios keep the source as it stands. */
@@ -260,12 +299,8 @@ export class Session {
 		this.#coEditing.get()?.stop();
 	}
 
-	private async beginCoEdit(channel: RTCDataChannel, host: boolean) {
-		this.stopCoEdit();
-
-		const session = await startCoEdit(channel, {
-			host,
-			files: () => this.folder(),
+	private beginCoEdit(wire: Wire, shared: SharedFiles) {
+		const session = startCoEdit(wire, shared, {
 			apply: (files) => this.takeFolder(files),
 			ended: () => {
 				if (this.#coEditing.get() === session) {
@@ -278,6 +313,14 @@ export class Session {
 		this.#coEditing.set(session);
 		this.deviceNotice = 'Editing live with another studio.';
 	}
+
+	/** Ends live co-editing because the plugin leaves the editor, so nothing opened after it reaches the other studio. */
+	leaveCoEdit() {
+		this.stopCoEdit();
+		this.#shared = undefined;
+		this.#departures += 1;
+	}
+
 	get hotReloading() {
 		return this.#hotReload.get() !== undefined;
 	}
@@ -726,6 +769,29 @@ export class Session {
 	}
 
 	/**
+	 * Takes a newer version of the open plugin from another tab or computer, as a change that can be undone.
+	 * @param source Its main.lua.
+	 * @param files Its other files.
+	 * @param positions Where the flow's steps go.
+	 */
+	takeNewer(source: string, files: PluginFiles = {}, positions: Positions = {}) {
+		const known = Object.keys(this.files);
+
+		this.edits.change({ label: 'Changed in another tab or browser' }, () => {
+			this.#source.set(source);
+			this.files = files;
+			this.flowPositions = positions;
+		});
+		this.relint();
+
+		if (known.some((path) => !(path in files))) {
+			this.restartPhone();
+		} else {
+			this.syncPhone();
+		}
+	}
+
+	/**
 	 * Moves steps around the flow without changing the code.
 	 * @param positions Where every moved step is.
 	 * @param label What the history calls the change.
@@ -740,20 +806,37 @@ export class Session {
 			files: this.#files.get(),
 			positions: this.#flowPositions.get(),
 			path: this.openPath,
+			depth: this.#shared?.depth,
 		};
 	}
 
-	private restore(state: EditState | undefined) {
+	private take(state: EditState) {
+		if (this.#shared && state.depth !== undefined) {
+			this.#shared.travel(state.depth);
+
+			const { [MAIN_FILE]: source, ...files } = this.#shared.read();
+
+			this.#source.set(source);
+			this.#files.set(files);
+		} else {
+			this.#source.set(state.source);
+			this.#files.set(state.files);
+		}
+
+		this.#flowPositions.set(state.positions);
+	}
+
+	private restore(state: EditState | undefined, known = Object.keys(this.#files.get())) {
 		if (!state) {
 			return;
 		}
 
-		const lost = Object.keys(this.#files.get()).some((path) => !(path in state.files));
+		this.take(state);
 
-		this.#source.set(state.source);
-		this.#files.set(state.files);
-		this.#flowPositions.set(state.positions);
-		this.#openPath.set(state.path in state.files ? state.path : MAIN_FILE);
+		const files = this.#files.get();
+		const lost = known.some((path) => !(path in files));
+
+		this.#openPath.set(state.path in files ? state.path : MAIN_FILE);
 		this.changedHere();
 		this.relint();
 
@@ -779,19 +862,18 @@ export class Session {
 	 * @param steps How many changes to go back, or forward when negative.
 	 */
 	travel(steps: number) {
+		const known = Object.keys(this.#files.get());
 		let state: EditState | undefined;
 
 		for (let left = Math.abs(steps); left > 0; left -= 1) {
 			state = (steps > 0 ? this.edits.undo() : this.edits.redo()) ?? state;
 
 			if (state) {
-				this.#source.set(state.source);
-				this.#files.set(state.files);
-				this.#flowPositions.set(state.positions);
+				this.take(state);
 			}
 		}
 
-		this.restore(state);
+		this.restore(state, known);
 	}
 
 	/**
@@ -824,6 +906,10 @@ export class Session {
 		plugin = 'draft',
 		files: PluginFiles = {},
 	) {
+		if (plugin !== this.#plugin) {
+			this.leaveCoEdit();
+		}
+
 		this.#plugin = plugin;
 		this.edits.clear();
 		this.#openPath.set(MAIN_FILE);

@@ -1,6 +1,9 @@
-import { STORE_LOCK, spareName } from './opfs-names';
+import { STORE_LOCK, spareName, wholeText } from './opfs-names';
+import { changedText } from './stored-change';
+import { tellTabs, type TabNews } from './tabs';
 
-type WriteRequest = { name: string; text?: string };
+/** A change to a saved file, with what an older studio left in localStorage in case the file isn't there yet. */
+export type WriteRequest = Required<TabNews> & { name: string; older?: string };
 type SyncAccessHandle = {
 	truncate(size: number): void;
 	write(bytes: Uint8Array, options: { at: number }): number;
@@ -22,9 +25,10 @@ async function remove(directory: FileSystemDirectoryHandle, name: string): Promi
 	await directory.removeEntry(name).catch(() => undefined);
 }
 
-async function write({ name, text }: WriteRequest): Promise<void> {
+async function write({ name, change, older }: WriteRequest): Promise<void> {
 	const directory = await navigator.storage.getDirectory();
 	const spare = spareName(name);
+	const text = changedText((await wholeText(directory, name)) ?? older, change);
 
 	if (text === undefined) {
 		await remove(directory, name);
@@ -36,6 +40,11 @@ async function write({ name, text }: WriteRequest): Promise<void> {
 	await fill(directory, spare, text);
 	await fill(directory, name, text);
 	await remove(directory, spare);
+}
+
+async function save({ name, older, ...news }: WriteRequest): Promise<void> {
+	await navigator.locks.request(STORE_LOCK, () => write({ name, older, ...news }));
+	tellTabs(news);
 }
 
 async function fill(
@@ -63,7 +72,5 @@ async function fill(
 }
 
 addEventListener('message', (event: MessageEvent<WriteRequest>) => {
-	queue = queue
-		.then(() => navigator.locks.request(STORE_LOCK, () => write(event.data)))
-		.catch(() => undefined);
+	queue = queue.then(() => save(event.data)).catch(() => undefined);
 });

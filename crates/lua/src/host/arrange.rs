@@ -21,20 +21,22 @@ fn stock_rows() -> Vec<Value> {
     let mut rows: Vec<Value> = host::stored(&stock_rows_key())
         .and_then(|value| value.as_array().cloned())
         .unwrap_or_default();
-    let known = rows.len();
+    let known = rows.clone();
 
     for row in crate::wire::message_menu::seen_native_rows() {
-        if rows
-            .iter()
-            .any(|stored| stored.get("action").and_then(Value::as_str) == Some(&row.action))
-        {
-            continue;
-        }
+        let stored = rows
+            .iter_mut()
+            .find(|stored| stored.get("action").and_then(Value::as_str) == Some(&row.action));
 
-        rows.push(json!({ "action": row.action, "label": row.label, "icon": row.icon }));
+        match stored {
+            Some(stored) => stored["label"] = json!(row.label),
+            None => {
+                rows.push(json!({ "action": row.action, "label": row.label, "icon": row.icon }));
+            }
+        }
     }
 
-    if rows.len() != known {
+    if rows != known {
         host::store(&stock_rows_key(), Value::Array(rows.clone()));
     }
 
@@ -47,6 +49,7 @@ fn stock_items(places: &serde_json::Map<String, Value>) -> Vec<Value> {
         .filter_map(|row| {
             let action = row.get("action").and_then(Value::as_str)?;
             let id = format!("{STOCK_PREFIX}{action}");
+
             let place = if hidden(places, &id) {
                 PLACE_HIDDEN
             } else {
@@ -129,24 +132,70 @@ pub fn item_id(plugin: &Plugin, name: &str) -> String {
     format!("{}/{name}", plugin.identifier())
 }
 
-pub fn action_ids(plugin: &Plugin) -> Vec<String> {
+fn ids_named<'a>(plugin: &'a Plugin, name: impl Fn(&'a MessageAction) -> &'a str) -> Vec<String> {
     let mut seen: Vec<&str> = Vec::new();
     plugin
         .message_actions
         .iter()
         .map(|action| {
-            let repeats = seen.iter().filter(|label| **label == action.label).count();
-            seen.push(&action.label);
+            let name = name(action);
+            let repeats = seen.iter().filter(|other| **other == name).count();
+            seen.push(name);
 
-            let name = if repeats == 0 {
-                action.label.clone()
+            if repeats == 0 {
+                item_id(plugin, name)
             } else {
-                format!("{}#{}", action.label, repeats + 1)
-            };
-
-            item_id(plugin, &name)
+                item_id(plugin, &format!("{name}#{}", repeats + 1))
+            }
         })
         .collect()
+}
+
+fn label_ids(plugin: &Plugin) -> Vec<String> {
+    ids_named(plugin, |action| &action.label)
+}
+
+pub fn action_ids(plugin: &Plugin) -> Vec<String> {
+    ids_named(plugin, |action| {
+        plugin
+            .package
+            .key_of_text(&action.label)
+            .unwrap_or(&action.label)
+    })
+}
+
+/// Arrangements saved before rows were known by their translation key name them by their label.
+pub fn adopt_label_ids(plugins: &[*mut Plugin]) {
+    let mut order = order(MESSAGE_MENU);
+    let mut places = places();
+    let mut adopted = false;
+
+    for &plugin in plugins {
+        let plugin = unsafe { &*plugin };
+
+        for (old, new) in label_ids(plugin).into_iter().zip(action_ids(plugin)) {
+            if old == new {
+                continue;
+            }
+
+            if !order.contains(&new)
+                && let Some(entry) = order.iter_mut().find(|entry| **entry == old)
+            {
+                entry.clone_from(&new);
+                adopted = true;
+            }
+
+            if let Some(place) = places.remove(&old) {
+                places.entry(new).or_insert(place);
+                adopted = true;
+            }
+        }
+    }
+
+    if adopted {
+        host::store(&order_key(MESSAGE_MENU), json!(order));
+        host::store(&places_key(), Value::Object(places));
+    }
 }
 
 pub fn rank(order: &[String], id: &str) -> Option<usize> {
@@ -252,6 +301,7 @@ pub fn items(kind: &str) -> Vec<Value> {
             .chain(std::iter::once(stock_composer_item()))
             .collect(),
         MESSAGE_MENU => {
+            adopt_label_ids(&plugins);
             let places = places();
             let stock = stock_items(&places);
             plugins
@@ -314,6 +364,7 @@ pub fn set(kind: &str, items: &[Value]) -> Result<(), String> {
             };
 
             let stock = id.starts_with(STOCK_PREFIX);
+
             let allowed = if stock {
                 [PLACE_DISCORD, PLACE_HIDDEN].contains(&place)
             } else {

@@ -1,5 +1,6 @@
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::{Arc, LazyLock};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use astral_core::app;
 use jni::Env;
@@ -22,10 +23,23 @@ const EXTRA_ID: &str = "astral_notification";
 const EXTRA_PLUGIN: &str = "astral_plugin";
 const EXTRA_CHANNEL: &str = "astral_channel";
 const EXTRA_MESSAGE: &str = "astral_message";
-const FIRST_ID: i32 = 0x7a57;
+const DISCORD_SYMBOL: &str = "drawable/ic_notification_24dp";
+const IDS_PER_SECOND: u128 = 10;
 
-static NEXT_ID: AtomicI32 = AtomicI32::new(FIRST_ID);
+static NEXT_ID: LazyLock<AtomicI32> = LazyLock::new(|| AtomicI32::new(first_id()));
 static RECEIVING: AtomicBool = AtomicBool::new(false);
+
+fn first_id() -> i32 {
+    let ids_so_far = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_millis() * IDS_PER_SECOND / 1000);
+
+    i32::try_from(ids_so_far % i32::MAX as u128).unwrap_or(0)
+}
+
+fn next_id() -> i32 {
+    NEXT_ID.fetch_add(1, Ordering::Relaxed)
+}
 
 fn manager<'local>(env: &mut Env<'local>, context: &JObject) -> Result<JObject<'local>> {
     intents::system_service(env, context, "notification")
@@ -173,6 +187,47 @@ fn app_icon(env: &mut Env, context: &JObject) -> Result<i32> {
         .i()
 }
 
+fn discord_symbol(env: &mut Env, context: &JObject, app_icon: i32) -> Result<i32> {
+    let resources = env
+        .call_method(
+            context,
+            jni::jni_str!("getResources"),
+            jni::jni_sig!("()Landroid/content/res/Resources;"),
+            &[],
+        )?
+        .l()?;
+    let package = env
+        .call_method(
+            &resources,
+            jni::jni_str!("getResourcePackageName"),
+            jni::jni_sig!("(I)Ljava/lang/String;"),
+            &[JValue::Int(app_icon)],
+        )?
+        .l()?;
+    let package = java::text(env, &package)?;
+    let name = env.new_string(format!("{package}:{DISCORD_SYMBOL}"))?;
+    let unset = env.new_string("")?;
+
+    env.call_method(
+        &resources,
+        jni::jni_str!("getIdentifier"),
+        jni::jni_sig!("(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I"),
+        &[
+            JValue::Object(&name),
+            JValue::Object(&unset),
+            JValue::Object(&unset),
+        ],
+    )?
+    .i()
+}
+
+fn small_icon(env: &mut Env, context: &JObject) -> Result<i32> {
+    let app_icon = app_icon(env, context)?;
+    let symbol = java::attempt(env, |env| discord_symbol(env, context, app_icon));
+
+    Ok(symbol.filter(|symbol| *symbol != 0).unwrap_or(app_icon))
+}
+
 fn attach_reply(
     env: &mut Env,
     context: &JObject,
@@ -232,7 +287,7 @@ fn attach_reply(
             &[],
         )?
         .l()?;
-    let icon_id = app_icon(env, context)?;
+    let icon_id = small_icon(env, context)?;
     let icon = env
         .call_static_method(
             jni::jni_str!("android/graphics/drawable/Icon"),
@@ -343,14 +398,14 @@ fn post(env: &mut Env, title: &str, options: &Value) -> Result<()> {
         jni::jni_sig!("(Landroid/app/NotificationChannel;)V"),
         &[JValue::Object(&channel)],
     )?;
-    let id = NEXT_ID.fetch_add(1, Ordering::Relaxed) + 1;
+    let id = next_id();
     let body = options["body"].as_str().unwrap_or_default();
     let builder = env.new_object(
         jni::jni_str!("android/app/Notification$Builder"),
         jni::jni_sig!("(Landroid/content/Context;Ljava/lang/String;)V"),
         &[JValue::Object(&context), JValue::Object(&channel_id)],
     )?;
-    let icon = app_icon(env, &context)?;
+    let icon = small_icon(env, &context)?;
     builder_call(env, &builder, "setSmallIcon", "I", JValue::Int(icon))?;
     let title_text = char_sequence(env, title)?;
     builder_call(

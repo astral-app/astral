@@ -910,6 +910,21 @@ hostVtable = 91732704
 propertyCount = 1051
 resolved = 112
 reducerTable = 91064384
+screenOps = [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+]
 
 [probe.properties]
 absolute = 0

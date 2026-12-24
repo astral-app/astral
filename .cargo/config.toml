@@ -16,6 +16,9 @@ checksum-freshness = true
 profile-hint-mostly-unused = true
 target-applies-to-host = true
 
+[env]
+LIBSQLITE3_FLAGS = "-DSQLITE_ENABLE_MATH_FUNCTIONS"
+
 [build]
 fingerprint = "content"
 rustc-wrapper = ""

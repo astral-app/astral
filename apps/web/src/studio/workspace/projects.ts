@@ -4,8 +4,10 @@ import type { AddonKind, Author } from '~/addons/types';
 import type { BundleParts, PartKind } from '~/studio/builders/bundle-parts';
 import type { Positions } from '~/studio/flow/scene';
 
-import { readStored as readStoredText, writeStored } from './opfs-store';
+import { addonsById, mergeStates } from './merge';
+import { changeStored, readStored as readStoredText } from './opfs-store';
 import type { PluginFiles } from './plugin-files';
+import type { TabNews } from './tabs';
 
 const STORAGE_KEY = 'astral.playground.collections';
 const FIRST_PROJECT = 'My addons';
@@ -44,12 +46,15 @@ type StoredProject = Omit<Project, 'addons'> & { plugins: SavedAddon[] };
 type StoredOpen = { collection: string; plugin: string };
 export type CloudState = { collections: StoredProject[]; deleted: Record<string, number> };
 
-type Stored = {
+export type Stored = {
 	collections: StoredProject[];
 	open: StoredOpen | null;
 	deleted?: Record<string, number>;
 	worn?: Worn;
 };
+/** An addon's version that a newer one replaced, and whether this studio is the only one that still has it. */
+export type Replaced = { addon: SavedAddon; unseen: boolean };
+
 type State = {
 	projects: Project[];
 	open: OpenAddon | null;
@@ -157,6 +162,8 @@ export class Projects {
 	private state: State;
 	private setState: (write: (draft: State) => void) => void;
 	private readonly count = createSignal(0);
+	private readonly seen = new Map<string, Set<number>>();
+	private readonly synced = new Map<string, number>();
 
 	constructor() {
 		const [state, setState] = createStore(initialState());
@@ -172,6 +179,13 @@ export class Projects {
 			const loaded = initialState(stored);
 
 			this.update((draft) => Object.assign(draft, loaded));
+			this.notice(addonsById(this.cloudState()).values());
+		}
+	}
+
+	private notice(addons: Iterable<SavedAddon>) {
+		for (const { id, updated } of addons) {
+			this.seen.set(id, (this.seen.get(id) ?? new Set()).add(updated));
 		}
 	}
 
@@ -208,6 +222,7 @@ export class Projects {
 	}
 
 	private persist() {
+		this.notice(this.projects.flatMap((project) => project.addons));
 		this.count[1]((value) => value + 1);
 		flush();
 		this.store();
@@ -222,7 +237,7 @@ export class Projects {
 			worn: state.worn,
 		};
 
-		writeStored(STORAGE_KEY, JSON.stringify(stored));
+		changeStored(STORAGE_KEY, { kind: 'projects', text: JSON.stringify(stored) });
 	}
 
 	/**
@@ -237,17 +252,67 @@ export class Projects {
 	}
 
 	/**
-	 * Takes the cloud's merged state, keeping which projects are expanded here.
-	 * @param state The merged projects and tombstones.
+	 * Merges the account's copy into the projects here, which may have changed while it was asked for.
+	 * @param theirs The account's projects and tombstones.
+	 * @returns The versions of addons that lost to newer ones.
 	 */
-	adopt(state: CloudState) {
-		const expanded = new Map(this.projects.map((project) => [project.id, project.expanded]));
+	adopt(theirs: CloudState): Replaced[] {
+		const replaced = this.merge(theirs, ({ id, updated }) => this.synced.get(id) !== updated);
 
+		for (const { id, updated } of addonsById(theirs).values()) {
+			this.synced.set(id, updated);
+		}
+
+		this.store();
+
+		return replaced;
+	}
+
+	/**
+	 * Merges what another tab saved into the projects here.
+	 * @param news The other tab's change.
+	 * @returns The versions of addons that lost to newer ones.
+	 */
+	hear({ key, change }: TabNews): Replaced[] {
+		const saved =
+			key === STORAGE_KEY && change?.kind === 'projects'
+				? parseStored(change.text)
+				: undefined;
+
+		return saved
+			? this.merge(
+					{ collections: saved.collections, deleted: saved.deleted ?? {} },
+					() => false,
+				)
+			: [];
+	}
+
+	private merge(theirs: CloudState, onlyHere: (addon: SavedAddon) => boolean): Replaced[] {
+		const ours = this.cloudState();
+		const merged = mergeStates(ours, theirs);
+		const [mine, others, kept] = [ours, theirs, merged].map(addonsById);
+		const replaced = [...kept].flatMap(([id, winner]): Replaced[] => {
+			const own = mine.get(id);
+			const other = others.get(id);
+
+			if (own && own.updated !== winner.updated) {
+				return [{ addon: own, unseen: onlyHere(own) }];
+			}
+
+			return other && !this.seen.get(id)?.has(other.updated)
+				? [{ addon: other, unseen: true }]
+				: [];
+		});
+
+		this.notice(others.values());
+		this.replace(merged);
+
+		return replaced.filter(({ addon }) => kept.get(addon.id)?.updated !== addon.updated);
+	}
+
+	private replace(state: CloudState) {
 		this.update((draft) => {
-			draft.projects = state.collections.map(fromStored).map((project) => ({
-				...project,
-				expanded: expanded.get(project.id) ?? project.expanded,
-			}));
+			draft.projects = state.collections.map(fromStored);
 			draft.deleted = state.deleted;
 
 			if (draft.open && !addonIn(draft, draft.open)) {
@@ -259,7 +324,6 @@ export class Projects {
 				draft.open = home ? { project: home.id, addon: id } : null;
 			}
 		});
-		this.store();
 	}
 
 	/**

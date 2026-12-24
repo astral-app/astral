@@ -91,34 +91,59 @@ pub fn core_haptics_pattern(events: &[HapticEvent]) -> Value {
     json!({ "Pattern": entries })
 }
 
+struct Pulse {
+    start: i64,
+    end: i64,
+    amplitude: i32,
+}
+
+fn pulse(event: &HapticEvent) -> Pulse {
+    let length = if event.continuous() {
+        event.duration
+    } else {
+        TRANSIENT_PULSE_MS
+    };
+
+    Pulse {
+        start: event.time.round() as i64,
+        end: (event.time + length).round() as i64,
+        amplitude: (event.intensity * FULL_AMPLITUDE).round().max(1.0) as i32,
+    }
+}
+
+fn strongest(pulses: &[Pulse], moment: i64) -> i32 {
+    pulses
+        .iter()
+        .filter(|pulse| (pulse.start..pulse.end).contains(&moment))
+        .map(|pulse| pulse.amplitude)
+        .max()
+        .unwrap_or(0)
+}
+
 pub fn waveform(events: &[HapticEvent]) -> (Vec<i64>, Vec<i32>) {
-    let mut timings = Vec::with_capacity(events.len() * 2);
-    let mut amplitudes = Vec::with_capacity(events.len() * 2);
-    let mut cursor = 0i64;
+    let pulses: Vec<Pulse> = events.iter().map(pulse).collect();
+    let mut moments: Vec<i64> = pulses
+        .iter()
+        .flat_map(|pulse| [pulse.start, pulse.end])
+        .chain([0])
+        .collect();
+    moments.sort_unstable();
+    moments.dedup();
+    let mut timings: Vec<i64> = Vec::with_capacity(moments.len());
+    let mut amplitudes: Vec<i32> = Vec::with_capacity(moments.len());
 
-    for event in events {
-        let length = if event.continuous() {
-            event.duration
-        } else {
-            TRANSIENT_PULSE_MS
-        };
+    for (start, end) in moments.iter().zip(moments.iter().skip(1)) {
+        let amplitude = strongest(&pulses, *start);
 
-        let start = event.time.round() as i64;
-        let end = (event.time + length).round() as i64;
-        let start = start.max(cursor);
-
-        if end <= start {
+        if amplitudes.last() == Some(&amplitude)
+            && let Some(timing) = timings.last_mut()
+        {
+            *timing += end - start;
             continue;
         }
 
-        if start > cursor {
-            timings.push(start - cursor);
-            amplitudes.push(0);
-        }
-
         timings.push(end - start);
-        amplitudes.push((event.intensity * FULL_AMPLITUDE).round().max(1.0) as i32);
-        cursor = end;
+        amplitudes.push(amplitude);
     }
 
     (timings, amplitudes)

@@ -86,10 +86,12 @@ static TRACKING: Mutex<Option<Tracking>> = Mutex::new(None);
 static PROVIDER: Callback = Callback::new();
 static POPOVER_PROVIDER: Callback = Callback::new();
 static NEXT_MENU_ID: AtomicI32 = AtomicI32::new(FIRST_MENU_ID);
+
 static NATIVE_ARRANGEMENT: Mutex<NativeArrangement> = Mutex::new(NativeArrangement {
     order: Vec::new(),
     hidden: Vec::new(),
 });
+
 static SEEN_NATIVE_ROWS: Mutex<Vec<NativeRow>> = Mutex::new(Vec::new());
 const MAX_SEEN_NATIVE_ROWS: usize = 64;
 
@@ -667,13 +669,18 @@ fn note_native_rows(batch: &Batch, rows: &[(i32, Vec<u8>)]) {
     for (row, action) in rows {
         let action = String::from_utf8_lossy(action).into_owned();
 
-        if seen.iter().any(|known| known.action == action) || seen.len() >= MAX_SEEN_NATIVE_ROWS {
-            continue;
-        }
-
         let label = String::from_utf8_lossy(&native_label(batch, *row)).into_owned();
 
         if label.is_empty() {
+            continue;
+        }
+
+        if let Some(known) = seen.iter_mut().find(|known| known.action == action) {
+            known.label = label;
+            continue;
+        }
+
+        if seen.len() >= MAX_SEEN_NATIVE_ROWS {
             continue;
         }
 
@@ -696,6 +703,7 @@ fn corners_of(batch: &Batch, row: i32) -> Corners {
     };
 
     let uniform = number_at(data, creation, properties.radius).map_or(0.0, |radius| radius as f64);
+
     let corner =
         |property: u16| number_at(data, creation, property).map_or(uniform, |radius| radius as f64);
 
@@ -731,6 +739,7 @@ fn group_breaks(batch: &Batch, children: &[i32]) -> Vec<i32> {
             corners.iter().any(|corner| radii[*corner] > 0.0)
         })
     };
+
     let is_row = |id: &&i32| native_action(batch, **id).is_some();
 
     children
@@ -804,10 +813,12 @@ fn arranged_group(out: &mut Out, batch: &Batch, children: &[i32]) -> Option<Vec<
 
     let breaks = group_breaks(batch, children);
     let mut kept = without_hidden(batch, children, &arrangement.hidden, &breaks);
+
     let rank = |id: i32| {
         let action = native_action(batch, id)?;
         arrangement.order.iter().position(|name| name == action)
     };
+
     let ranked_slots: Vec<usize> = (0..kept.len())
         .filter(|index| rank(kept[*index]).is_some())
         .collect();
@@ -825,6 +836,7 @@ fn arranged_group(out: &mut Out, batch: &Batch, children: &[i32]) -> Option<Vec<
     let Some(template) = sections(batch, children, &breaks).into_iter().next() else {
         return Some(kept);
     };
+
     let first = corners_of(batch, template[0]);
     let last = corners_of(batch, template[template.len() - 1]);
 
@@ -985,6 +997,7 @@ pub unsafe fn wire_popover_menu(
     let Some((title, list)) = popover_title_and_list(&batch, bytes) else {
         return;
     };
+
     let title = title.as_slice();
     let children = batch.children(list);
     let template = [POPOVER_MIDDLE_ROW, POPOVER_FIRST_ROW]
@@ -1363,12 +1376,14 @@ pub unsafe fn wire_message_menu(
                 .map(|children| (parent, children))
         })
         .collect();
+
     let children_of = |parent: i32| {
         arranged
             .iter()
             .find(|(known, _)| *known == parent)
             .map_or_else(|| batch.children(parent), |(_, children)| children.clone())
     };
+
     let group_children = children_of(group);
 
     let (lower, entries) = match delete {
