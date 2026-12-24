@@ -1,0 +1,15 @@
+id = "fair-dinkum"
+name = "Fair Dinkum"
+description = "A big bold larrikin of a font, scrawled like the specials board at the servo: Grandstander by Tyler Finck, SIL Open Font License."
+version = "0.0.1"
+
+[faces]
+normal = "Grandstander-Medium.ttf"
+medium = "Grandstander-SemiBold.ttf"
+semibold = "Grandstander-Bold.ttf"
+bold = "Grandstander-ExtraBold.ttf"
+extrabold = "Grandstander-Black.ttf"
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"
