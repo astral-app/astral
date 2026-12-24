@@ -159,7 +159,7 @@ jobs:
 
   publish:
     name: Publish the beta and feeds
-    needs: [label, tested, build, author-tools-linux]
+    needs: [label, tested, build, author-tools]
     runs-on: ubuntu-latest
     concurrency:
       group: pages
@@ -185,6 +185,12 @@ jobs:
               name: astral-cli-linux
               path: artifacts/astral-cli-linux
 
+          - uses: ./.github/actions/download
+            with:
+              pattern: author-tools-*
+              merge-multiple: true
+              path: artifacts/author-tools
+
           - name: Fetch the files the build jobs uploaded
             env:
               GH_TOKEN: ${{ github.token }}
@@ -195,18 +201,6 @@ jobs:
         run: |
           chmod +x artifacts/astral-cli-linux/astral
           echo "$GITHUB_WORKSPACE/artifacts/astral-cli-linux" >> "$GITHUB_PATH"
-
-      - name: Fetch the newest astral-dev for macOS
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          run="$(gh run list --workflow mac-tools.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
-          if [ -z "$run" ] || ! gh run download "$run" --name author-tools-macos --dir artifacts/author-tools-macos; then
-            echo "::warning::No finished macOS build; the previous release's tools ship again"
-            latest="$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName')"
-            gh release download "$latest" --pattern 'astral-dev-aarch64-apple-darwin.tgz' --dir artifacts/author-tools-macos
-          fi
 
       - name: Describe the release
         id: release
@@ -219,7 +213,14 @@ jobs:
           TAG="v${VERSION}"
           mkdir -p sbom
           release="astral-${VERSION}"
-          cp artifacts/author-tools-macos/*.tgz assets/
+          for target in aarch64-apple-darwin x86_64-unknown-linux-gnu; do
+            tools="artifacts/author-tools/astral-dev-${target}.tgz"
+            if [ -f "$tools" ]; then
+              cp "$tools" assets/
+            else
+              echo "::warning::astral-dev for ${target} did not build, so astral ${VERSION} ships without it"
+            fi
+          done
           if [ -n "$PREVIOUS" ]; then
             changes="$(astral release-notes --since "$PREVIOUS")"
           else
@@ -231,7 +232,7 @@ jobs:
           astral sbom --version "$VERSION" --output "sbom/${release}.cdx.json"
           cp "sbom/${release}.cdx.json" assets/
           gh release edit "$TAG" --draft --prerelease --verify-tag --title "astral ${VERSION}" --notes "$notes"
-          gh release upload "$TAG" --clobber assets/*.cdx.json artifacts/author-tools-macos/*.tgz
+          gh release upload "$TAG" --clobber assets/*.cdx.json assets/astral-dev-*.tgz
           ipa="assets/${release}.ipa"
           {
             echo "tag=$TAG"
@@ -334,76 +335,14 @@ jobs:
           done
           rm -f "$key"
 
-  runner-tools:
-    name: Choose runner for Build astral-dev for Linux
+  author-tools:
     needs: label
-    uses: ./.github/workflows/runners.yml
+    uses: ./.github/workflows/author-tools.yml
     permissions:
-      actions: read
+      contents: read
     with:
-      job-name: Build astral-dev for Linux
-      wait-seconds: 840
-    secrets:
-      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
-
-  author-tools-linux:
-    name: Build astral-dev for Linux
-    needs: [label, runner-tools]
-    runs-on: ${{ fromJSON(needs.runner-tools.outputs.small) }}
-    timeout-minutes: 60
-    container:
-      env:
-        MBX_CACHE_DIR: /astral-cache/mbx
-        MBX_SHIMS_DIR: /astral-cache/shims/release-author-tools-linux
-        MBX_GC_MAX_TOTAL_SIZE: ${{ contains(fromJSON(needs.runner-tools.outputs.small), 'self-hosted') && '200GiB' || 'none' }}
-        MBX_GC_MIN_FREE_SIZE: ${{ contains(fromJSON(needs.runner-tools.outputs.small), 'self-hosted') && '50GiB' || '5GiB' }}
-        ASTRAL_NATIVE_CACHE: /astral-cache/native
-        BUN_INSTALL_CACHE_DIR: /astral-cache/bun
-        GRADLE_USER_HOME: /astral-cache/gradle
-      volumes:
-        - /home/adrian/.local/share/astral-runner/cache:/astral-cache
-        - /home/adrian/.local/share/astral-runner/cache/cargo-registry:/opt/cargo/registry
-        - /home/adrian/.local/share/astral-runner/cache/cargo-git:/opt/cargo/git
-      image: ghcr.io/astral-app/astral-ci@sha256:9ef680ccd8337da9bd66b7bb042b033dcc19f7cccc4bd0711ca06dc743656fe5
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ github.token }}
-    permissions:
-      contents: write
-      packages: read
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ inputs.commit || github.sha }}
-          persist-credentials: false
-
-      - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
-        with:
-          version: "2.5.1"
-          backend: ${{ runner.environment == 'self-hosted' && 'local' || 'github' }}
-          cache-key: mbx-release-${{ github.job }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: |
-            mbx-release-${{ github.job }}-
-          github-cache-mode: objects
-          isolate-objects-cache: ${{ runner.environment != 'self-hosted' }}
-
-      - name: Build astral and astral-dev
-        env:
-          TARGET: x86_64-unknown-linux-gnu
-        run: |
-          rustup target add "$TARGET"
-          mbx build --profile author-tools --locked -p astral-tools --bins --target "$TARGET"
-          mkdir -p dist
-          tar -czf "dist/astral-dev-${TARGET}.tgz" -C "target/${TARGET}/author-tools" astral astral-dev
-
-      - uses: ./.github/actions/release-asset
-        with:
-          directory: dist
-          release: ${{ needs.label.outputs.release }}
-          token: ${{ github.token }}
+      commit: ${{ inputs.commit || github.sha }}
+      version: ${{ needs.label.outputs.version }}
 
   pages:
     name: Deploy the feeds
@@ -467,7 +406,7 @@ jobs:
 
   discard:
     name: Remove the draft of a dropped beta
-    needs: [label, tested, build, author-tools-linux, publish]
+    needs: [label, tested, build, author-tools, publish]
     if: ${{ always() && needs.label.outputs.release != '' && needs.publish.result != 'success' }}
     runs-on: ubuntu-latest
     permissions:

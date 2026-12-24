@@ -489,7 +489,7 @@ pub fn respond(message: &Value) -> Option<Value> {
         "initialize" => json!({
             "protocolVersion": params.get("protocolVersion").and_then(Value::as_str).unwrap_or(PROTOCOL_VERSION),
             "capabilities": {"tools": {}},
-            "serverInfo": {"name": "astral", "version": env!("CARGO_PKG_VERSION")},
+            "serverInfo": {"name": "astral", "version": crate::repo::VERSION},
         }),
         "ping" => json!({}),
         "tools/list" => tool_list(),

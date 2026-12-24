@@ -1,0 +1,34 @@
+name: Read the pinned CI images
+description: Reads the container images jobs run in and warns while they hold another Rust nightly than rust-toolchain.toml.
+
+outputs:
+  base:
+    description: The image for Rust jobs
+    value: ${{ steps.read.outputs.base }}
+  ios:
+    description: The image for iOS builds
+    value: ${{ steps.read.outputs.ios }}
+  android:
+    description: The image for Android builds
+    value: ${{ steps.read.outputs.android }}
+  current:
+    description: Whether the images hold the pinned nightly
+    value: ${{ steps.read.outputs.current }}
+
+runs:
+  using: composite
+  steps:
+    - id: read
+      shell: bash
+      run: |-
+        set -euo pipefail
+        pins=.github/ci-image/images.toml
+        sed -nE 's/^(base|ios|android) = "(.*)"$/\1=\2/p' "$pins" >> "$GITHUB_OUTPUT"
+        image=$(sed -nE 's/^nightly = "(.*)"$/\1/p' "$pins")
+        pinned=$(sed -nE 's/^channel = "nightly-(.*)"$/\1/p' rust-toolchain.toml)
+        if [ "$image" = "$pinned" ]; then
+          echo "current=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "current=false" >> "$GITHUB_OUTPUT"
+          echo "::warning::The CI images hold the nightly of $image and rust-toolchain.toml pins $pinned, so every job downloads a compiler until the CI image workflow pins new ones"
+        fi
