@@ -5,6 +5,7 @@ use astral_tools_build::repo;
 const ICONS: [&str; 4] = ["apps", "web", "public", "discord-icons"];
 const OUTPUT: [&str; 3] = ["target", "studio", "discord-icons.pack"];
 const MAGIC: &[u8; 4] = b"AIP1";
+const LARGEST_PACKED: usize = 2048;
 
 pub struct Icon {
     pub name: String,
@@ -50,11 +51,21 @@ fn read_icon(path: &Path) -> Result<Icon, String> {
     Ok(Icon { name, png })
 }
 
+fn everyday(icons: Vec<Icon>) -> Vec<Icon> {
+    icons
+        .into_iter()
+        .filter(|icon| icon.png.len() < LARGEST_PACKED)
+        .collect()
+}
+
 pub fn run() -> Result<(), String> {
-    let icons = icon_files(&repo::path(&ICONS))?
+    let every = icon_files(&repo::path(&ICONS))?
         .iter()
         .map(|path| read_icon(path))
         .collect::<Result<Vec<_>, _>>()?;
+    let total = every.len();
+    let icons = everyday(every);
+
     let output = repo::path(&OUTPUT);
 
     if let Some(parent) = output.parent() {
@@ -64,13 +75,32 @@ pub fn run() -> Result<(), String> {
 
     std::fs::write(&output, pack(&icons))
         .map_err(|error| format!("Failed to write {}: {error}", output.display()))?;
-    println!("packed {} icons into {}", icons.len(), output.display());
+    println!(
+        "packed {} of {total} icons into {}; the studio fetches the larger ones when a screen uses them",
+        icons.len(),
+        output.display()
+    );
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn large_pictures_stay_out_of_the_pack() {
+        let icon = |name: &str, length: usize| Icon {
+            name: name.into(),
+            png: vec![0; length],
+        };
+        let packed = everyday(vec![
+            icon("small", LARGEST_PACKED - 1),
+            icon("large", LARGEST_PACKED),
+        ]);
+
+        assert_eq!(packed.len(), 1);
+        assert_eq!(packed[0].name, "small");
+    }
 
     #[test]
     fn the_header_names_each_icon_before_the_bytes() {
