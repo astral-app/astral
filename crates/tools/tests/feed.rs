@@ -12,7 +12,6 @@ use crate::support::{bundle_binary, entitled_binary, plist, temporary, write_zip
 fn facts(build: &str, entitlement: &str) -> IpaFacts {
     IpaFacts {
         version: "357.0".into(),
-        build: build.into(),
         minimum_os: "18.0".into(),
         size: 10,
         sha256: format!("sha-{build}"),
@@ -50,9 +49,9 @@ fn lists_each_build_once_and_unions_permissions() {
     .unwrap();
     let app = &source["apps"][0];
     assert_eq!(app["versions"].as_array().unwrap().len(), 2);
-    assert_eq!(app["versions"][0]["buildVersion"], "2");
     assert_eq!(app["versions"][0]["sha256"], "sha-2");
-    assert_eq!(app["versions"][1]["buildVersion"], "1");
+    assert_eq!(app["versions"][1]["sha256"], "sha-1");
+    assert!(app["versions"][0].get("buildVersion").is_none());
     assert_eq!(app["versions"][0]["localizedDescription"], "two again");
     assert_eq!(
         app["appPermissions"]["entitlements"],
@@ -97,7 +96,8 @@ fn listed_builds(source: &serde_json::Value) -> Vec<&str> {
         .as_array()
         .unwrap()
         .iter()
-        .map(|version| version["buildVersion"].as_str().unwrap())
+        .map(|version| version["sha256"].as_str().unwrap())
+        .map(|hash| hash.strip_prefix("sha-").unwrap())
         .collect()
 }
 
