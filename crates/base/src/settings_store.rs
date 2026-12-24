@@ -174,9 +174,10 @@ impl Store {
         let mut current = payload;
 
         for part in &parts[..parts.len() - 1] {
-            let object = current
-                .as_object_mut()
-                .expect("settings path holds objects");
+            let Some(object) = current.as_object_mut() else {
+                return;
+            };
+
             let next = object
                 .entry(part.to_string())
                 .or_insert_with(|| Value::Object(Map::new()));

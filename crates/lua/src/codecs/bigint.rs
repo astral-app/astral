@@ -7,6 +7,8 @@ use crate::api::{self as lua, Outcome};
 use crate::handle::Lua;
 
 const MAX_BITS: u64 = 1 << 20;
+const LIMB_BITS: usize = 64;
+const LIMBS_PER_STEP: usize = 4;
 const TOO_LARGE: &str = "bigint is too large";
 
 const WITNESSES: [u32; 25] = [
@@ -145,12 +147,43 @@ fn pair(lua: &Lua) -> Result<(BigInt, BigInt), String> {
     Ok((operand(lua, 1)?, operand(lua, 2)?))
 }
 
+fn limbs(value: &BigInt) -> usize {
+    value.bits() as usize / LIMB_BITS + 1
+}
+
+/// What it takes to multiply numbers of these sizes. Long ones are split up, which is quicker than
+/// multiplying every part with every other.
+fn product_steps(left: usize, right: usize) -> usize {
+    1 + left.max(right) * left.min(right).isqrt() / LIMBS_PER_STEP
+}
+
+fn square_steps(limbs: usize) -> usize {
+    1 + limbs * limbs / LIMBS_PER_STEP
+}
+
+/// Both numbers, after paying for a division of one by the other.
+fn divided(lua: &mut Lua) -> Result<(BigInt, BigInt), String> {
+    let (left, right) = pair(lua)?;
+    let (long, short) = (limbs(&left), limbs(&right));
+    lua.charge(1 + long.saturating_sub(short).saturating_add(1) * short / LIMBS_PER_STEP)?;
+    Ok((left, right))
+}
+
+/// The number to write out as decimal text or the like, after paying for it.
+fn written(lua: &mut Lua, steps: fn(usize) -> usize) -> Result<BigInt, String> {
+    let value = operand(lua, 1)?;
+    lua.charge(steps(limbs(&value)))?;
+    Ok(value)
+}
+
 fn give(lua: &mut Lua, value: BigInt) -> Outcome {
     if value.bits() > MAX_BITS {
         return Err(TOO_LARGE.to_owned());
     }
 
-    BIGINT.push(lua, value);
+    lua.charge(limbs(&value) / LIMBS_PER_STEP)?;
+    let bytes = value.bits() as usize / 8;
+    BIGINT.push(lua, value, bytes)?;
     Ok(1)
 }
 
@@ -158,6 +191,8 @@ fn new(lua: &mut Lua) -> Outcome {
     let value = if lua.kind(1) == lua::Type::Number {
         operand(lua, 1)?
     } else {
+        let limbs = lua.check_bytes(1)?.len() * 4 / LIMB_BITS;
+        lua.charge(square_steps(limbs))?;
         parse(lua.check_bytes(1)?)?
     };
 
@@ -176,16 +211,17 @@ fn subtract(lua: &mut Lua) -> Outcome {
 
 fn multiply(lua: &mut Lua) -> Outcome {
     let (left, right) = pair(lua)?;
+    lua.charge(product_steps(limbs(&left), limbs(&right)))?;
     give(lua, left * right)
 }
 
 fn quotient(lua: &mut Lua) -> Outcome {
-    let (left, right) = pair(lua)?;
+    let (left, right) = divided(lua)?;
     give(lua, divide(&left, &right).0)
 }
 
 fn quotient_and_remainder(lua: &mut Lua) -> Outcome {
-    let (left, right) = pair(lua)?;
+    let (left, right) = divided(lua)?;
     let (quotient, remainder) = divide(&left, &right);
     give(lua, quotient)?;
     give(lua, remainder)?;
@@ -193,12 +229,17 @@ fn quotient_and_remainder(lua: &mut Lua) -> Outcome {
 }
 
 fn remainder(lua: &mut Lua) -> Outcome {
-    let (left, right) = pair(lua)?;
+    let (left, right) = divided(lua)?;
     give(lua, divide(&left, &right).1)
 }
 
 fn raise_to(lua: &mut Lua) -> Outcome {
     let (left, right) = pair(lua)?;
+    let length = u64::try_from(right.magnitude())
+        .map_or(u64::MAX, |exponent| exponent.saturating_mul(left.bits()))
+        .min(MAX_BITS) as usize
+        / LIMB_BITS;
+    lua.charge(product_steps(length, length))?;
     let result = power(&left, &right)?;
     give(lua, result)
 }
@@ -215,6 +256,8 @@ fn absolute(lua: &mut Lua) -> Outcome {
 
 fn common_divisor(lua: &mut Lua) -> Outcome {
     let (left, right) = pair(lua)?;
+    let length = limbs(&left).max(limbs(&right));
+    lua.charge(length.saturating_mul(LIMB_BITS) * (4 + length / LIMBS_PER_STEP))?;
     give(lua, greatest_common_divisor(&left, &right))
 }
 
@@ -237,17 +280,17 @@ fn at_most(lua: &mut Lua) -> Outcome {
 }
 
 fn text(lua: &mut Lua) -> Outcome {
-    let text = operand(lua, 1)?.to_string();
+    let text = written(lua, square_steps)?.to_string();
     super::give(lua, text.as_bytes())
 }
 
 fn hexadecimal(lua: &mut Lua) -> Outcome {
-    let text = format!("{:X}", operand(lua, 1)?);
+    let text = format!("{:X}", written(lua, |limbs| limbs * 8)?);
     super::give(lua, text.as_bytes())
 }
 
 fn binary(lua: &mut Lua) -> Outcome {
-    let text = format!("{:b}", operand(lua, 1)?);
+    let text = format!("{:b}", written(lua, |limbs| limbs * 16)?);
     super::give(lua, text.as_bytes())
 }
 
@@ -259,7 +302,11 @@ fn bit_length(lua: &mut Lua) -> Outcome {
 
 fn probable_prime(lua: &mut Lua) -> Outcome {
     let rounds = usize::try_from(lua.check_integer(2)?).unwrap_or(0);
-    let prime = is_probable_prime(&operand(lua, 1)?, rounds);
+    let number = operand(lua, 1)?;
+    let length = limbs(&number);
+    let one_round = (length * LIMB_BITS).saturating_mul(2 + length * length / LIMBS_PER_STEP);
+    lua.charge(one_round.saturating_mul(rounds.clamp(1, WITNESSES.len())))?;
+    let prime = is_probable_prime(&number, rounds);
     lua.push_bool(prime);
     Ok(1)
 }
@@ -288,7 +335,7 @@ fn export(lua: &mut Lua) -> Outcome {
 }
 
 fn import(lua: &mut Lua) -> Outcome {
-    let value = BigInt::from_bytes_be(Sign::Plus, lua.check_bytes(1)?);
+    let value = BigInt::from_bytes_be(Sign::Plus, super::paid_bytes(lua, 1, 1)?);
     give(lua, value)
 }
 

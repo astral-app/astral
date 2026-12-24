@@ -1497,13 +1497,31 @@ pub fn has_outgoing_message_transforms() -> bool {
     })
 }
 
+const MAX_TRANSFORMED: usize = 20000;
+const OUTGOING_TRANSFORM_STAGE: &str = "outgoing message transform";
+
+fn transformed_text(lua: &Lua) -> Result<Option<String>, &'static str> {
+    if lua.kind(-1) != lua::Type::String {
+        return Ok(None);
+    }
+
+    let bytes = lua.bytes(-1).unwrap_or_default();
+
+    if bytes.len() > MAX_TRANSFORMED {
+        return Err("the returned text is over 20,000 bytes");
+    }
+
+    std::str::from_utf8(bytes)
+        .map(|text| Some(text.to_owned()))
+        .map_err(|_| "the returned text is not valid UTF-8; a character was cut in half")
+}
+
 pub fn transform_outgoing_message(channel: &str, operation: &str, content: &str) -> Option<String> {
-    if content.len() > 20000 {
+    if content.len() > MAX_TRANSFORMED {
         return None;
     }
 
-    let mut transformed = content.as_bytes().to_vec();
-    let mut changed = false;
+    let mut transformed = content.to_owned();
     let mut changed_by: Option<String> = None;
 
     for plugin in having(|plugin| !plugin.outgoing_message_transforms.is_empty()) {
@@ -1511,7 +1529,7 @@ pub fn transform_outgoing_message(channel: &str, operation: &str, content: &str)
             continue;
         };
 
-        let references = {
+        let transforms = {
             let plugin = unsafe { &*plugin };
 
             if !host::permission_prompt::allowed_or_ask(
@@ -1524,7 +1542,7 @@ pub fn transform_outgoing_message(channel: &str, operation: &str, content: &str)
             plugin.outgoing_message_transforms.clone()
         };
 
-        for reference in references {
+        for transform in transforms {
             if !unsafe { (*plugin).running() } {
                 break;
             }
@@ -1535,46 +1553,50 @@ pub fn transform_outgoing_message(channel: &str, operation: &str, content: &str)
 
             let top = lua.top();
             let _marks = marks::Scope::with(Marks::MESSAGE);
-            lua.push_reference(reference);
-            lua.push_bytes(&transformed);
+            lua.push_reference(transform.reference);
+            lua.push_str(&transformed);
             lua.create_table(0, 2);
             lua.set_text("channel_id", channel);
             lua.set_text("operation", operation);
 
-            if !host::call(plugin, 2, 1, "outgoing message transform") {
+            if !host::call(plugin, 2, 1, OUTGOING_TRANSFORM_STAGE) {
                 lua.set_top(top);
-                host::callback_failed(plugin);
+                host::hook_failed(plugin, transform.required);
                 break;
             }
 
-            if lua.kind(-1) == lua::Type::String
-                && let Some(value) = lua.bytes(-1).filter(|value| value.len() <= 20000)
-            {
-                let identifier = unsafe { (*plugin).identifier() };
+            let returned = transformed_text(&lua);
+            lua.set_top(top);
 
-                if value != transformed.as_slice() {
-                    if value == content.as_bytes()
-                        && let Some(earlier) = &changed_by
-                    {
-                        crate::host::conflicts::record(earlier, identifier, "message.transform");
+            let text = match returned {
+                Ok(Some(text)) if text != transformed => text,
+                Ok(_) => continue,
+                Err(reason) => {
+                    host::report(plugin, OUTGOING_TRANSFORM_STAGE, reason);
+
+                    if transform.required {
+                        host::hook_failed(plugin, true);
+                        break;
                     }
 
-                    changed_by = Some(identifier.to_owned());
+                    continue;
                 }
+            };
 
-                changed = changed || value != transformed.as_slice();
-                transformed = value.to_vec();
+            let identifier = unsafe { (*plugin).identifier() };
+
+            if text == content
+                && let Some(earlier) = &changed_by
+            {
+                crate::host::conflicts::record(earlier, identifier, "message.transform");
             }
 
-            lua.set_top(top);
+            changed_by = Some(identifier.to_owned());
+            transformed = text;
         }
     }
 
-    if !changed {
-        return None;
-    }
-
-    String::from_utf8(transformed).ok()
+    changed_by.map(|_| transformed)
 }
 
 const COMPOSER_STYLES: [&str; 13] = [

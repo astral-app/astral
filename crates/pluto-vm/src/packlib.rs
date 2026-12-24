@@ -334,7 +334,7 @@ fn pack(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
                     ));
                 }
 
-                vm.reserve(size)?;
+                vm.charge_result(out.len().saturating_add(size))?;
                 out.extend_from_slice(&text);
                 out.extend(std::iter::repeat_n(0, size - text.len()));
                 next_argument += 1;
@@ -350,6 +350,7 @@ fn pack(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
                     ));
                 }
 
+                vm.charge_result(out.len() + text.len())?;
                 write_int(&mut out, text.len() as i64, size, little);
                 out.extend_from_slice(&text);
                 next_argument += 1;

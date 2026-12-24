@@ -1,6 +1,9 @@
 local enums = dofile(arg[1])
+local prelude = arg[4]
 property = dofile((arg[0]:match("^(.*)/") or ".") .. "/property.lua")
-local with_utilities = dofile((arg[0]:match("^(.*)/") or ".") .. "/test-utilities.lua")()
+local with_utilities = dofile((arg[0]:match("^(.*)/") or ".") .. "/test-utilities.lua")(nil, function(environment)
+	return assert(loadfile(prelude, "t", environment))()
+end)
 
 for _, name in ipairs({ "base64", "base32", "base58", "crypto", "url", "xml", "bigint", "buffer", "canvas" }) do
 	rawset(_G, name, require("pluto:" .. name))

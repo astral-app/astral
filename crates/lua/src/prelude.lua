@@ -776,6 +776,235 @@ fn astral.discord.avatar_url(user, options)
 	return $"{CDN}/embed/avatars/{default_avatar_index(user)}.png"
 end
 
+local LOOKUP_CAPACITY = 500
+local LOOKUP_GATHER_MS = 50
+local LOOKUP_RETRY_MS = 30000
+local LOOKUP_LONGEST_PAUSE_MS = 600000
+local LOOKUP_ATTEMPTS = 5
+
+local fn asked_pause(response)
+	if type(response) != "table" then
+		return nil
+	end
+	local headers = type(response.headers) == "table" and response.headers or {}
+	local body = type(response.json) == "table" and response.json or {}
+	local seconds = tonumber(body.retry_after) or tonumber(headers["retry-after"] or headers["Retry-After"])
+	return seconds and math.max(0, math.min(math.ceil(seconds * 1000), LOOKUP_LONGEST_PAUSE_MS))
+end
+
+local fn build_lookup(new_lru)
+	local Lookup = astral.class("Lookup")
+
+	fn Lookup:init(options)
+		if type(options) != "table" or type(options.load) != "function" then
+			error("astral.cache.lookup: give a load function", 3)
+		end
+		self.load = options.load
+		self.ready = options.ready
+		self.batch = options.batch or 1
+		self.gather_ms = options.gather_ms or (self.batch > 1 and LOOKUP_GATHER_MS or 0)
+		self.spacing_ms = options.spacing_ms or 0
+		self.at_once = options.at_once or 1
+		self.retry_ms = options.retry_ms or LOOKUP_RETRY_MS
+		self.keep_ms = options.keep_ms
+		self.answers = new_lru(options.capacity or LOOKUP_CAPACITY)
+		self.queue = {}
+		self.asked = {}
+		self.running = 0
+		self.failures = 0
+	end
+
+	fn Lookup:peek(key)
+		local answer = self.answers:peek(key)
+		return answer?.value
+	end
+
+	fn Lookup:get(key, row)
+		local answer = self.answers:get(key)
+		if answer == nil or (self.keep_ms and astral.time.now_ms() - answer.at > self.keep_ms) then
+			local entry = self:ask(key)
+			if row != nil then
+				entry.rows[row] = true
+			end
+			self:gather()
+			answer = self.answers:peek(key)
+		end
+		return answer?.value
+	end
+
+	fn Lookup:wait(key, callback, timeout_ms)
+		if self.answers:has(key) then
+			return false
+		end
+		self:ask(key)
+		self:gather()
+		local entry = self.asked[key]
+		if not entry or self.paused then
+			return false
+		end
+		local called = false
+		local fn answer(value)
+			if not called then
+				called = true
+				callback(value)
+			end
+		end
+		entry.waiters[#entry.waiters + 1] = answer
+		if timeout_ms then
+			astral.time.after(timeout_ms, answer)
+		end
+		return true
+	end
+
+	fn Lookup:set(key, value)
+		self.answers:set(key, value != nil and { value = value, at = self.keep_ms and astral.time.now_ms() } or nil)
+	end
+
+	fn Lookup:ask(key)
+		local entry = self.asked[key]
+		if not entry then
+			entry = { rows = {}, waiters = {}, attempts = 0 }
+			self.asked[key] = entry
+			self:enqueue(key)
+		end
+		return entry
+	end
+
+	fn Lookup:enqueue(key)
+		self.queue[#self.queue + 1] = key
+		if #self.queue > self.answers.capacity then
+			self:drop(table.remove(self.queue, 1))
+		end
+	end
+
+	fn Lookup:drop(key)
+		local entry = self.asked[key]
+		self.asked[key] = nil
+		self:tell(entry, nil)
+	end
+
+	fn Lookup:tell(entry, value)
+		local waiters = entry.waiters
+		entry.waiters = {}
+		for _, waiter in ipairs(waiters) do
+			waiter(value)
+		end
+	end
+
+	fn Lookup:gather()
+		if self.gather_ms <= 0 then
+			self:pump()
+		elseif #self.queue > 0 and not self.gathering and not self.paused then
+			self.gathering = true
+			astral.time.after(self.gather_ms, fn()
+				self.gathering = false
+				self:pump()
+			end)
+		end
+	end
+
+	fn Lookup:pump()
+		while #self.queue > 0 and self.running < self.at_once and not self.paused and not self.gathering do
+			self:start(self:next_keys())
+		end
+	end
+
+	fn Lookup:next_keys()
+		local keys = {}
+		while #self.queue > 0 and #keys < self.batch do
+			keys[#keys + 1] = table.remove(self.queue, 1)
+		end
+		return keys
+	end
+
+	fn Lookup:start(keys)
+		self.running += 1
+		local settled = false
+		local fn done(found, response)
+			if settled then
+				return
+			end
+			settled = true
+			if type(found) == "table" then
+				self:answer(keys, found)
+			else
+				self:fail(keys, response)
+			end
+			self:rest()
+		end
+		local loaded, problem = pcall(self.load, keys, done)
+		if not loaded then
+			astral.log(tostring(problem))
+			done(nil)
+		end
+	end
+
+	fn Lookup:rest()
+		local fn finish()
+			self.running -= 1
+			self:pump()
+		end
+		if self.spacing_ms > 0 then
+			astral.time.after(self.spacing_ms, finish)
+		else
+			finish()
+		end
+	end
+
+	fn Lookup:answer(keys, found)
+		self.failures = 0
+		local hits, rows, seen = {}, {}, {}
+		for _, key in ipairs(keys) do
+			local entry = self.asked[key]
+			local value = found[key] or false
+			self.asked[key] = nil
+			self:set(key, value)
+			if value then
+				hits[#hits + 1] = key
+				for row in entry.rows do
+					if not seen[row] then
+						seen[row] = true
+						rows[#rows + 1] = row
+					end
+				end
+			end
+			self:tell(entry, value)
+		end
+		if #hits > 0 and self.ready then
+			self.ready(hits, rows)
+		end
+	end
+
+	fn Lookup:fail(keys, response)
+		self:pause(asked_pause(response))
+		for _, key in ipairs(keys) do
+			local entry = self.asked[key]
+			entry.attempts += 1
+			if entry.attempts < LOOKUP_ATTEMPTS then
+				self:tell(entry, nil)
+				self:enqueue(key)
+			else
+				self:drop(key)
+			end
+		end
+	end
+
+	fn Lookup:pause(asked)
+		if self.paused then
+			return
+		end
+		self.paused = true
+		self.failures += 1
+		local backoff = math.min(self.retry_ms * 2 ^ (self.failures - 1), LOOKUP_LONGEST_PAUSE_MS)
+		astral.time.after(asked or math.tointeger(backoff) or LOOKUP_LONGEST_PAUSE_MS, fn()
+			self.paused = false
+			self:pump()
+		end)
+	end
+
+	return |options| -> Lookup.new(options)
+end
+
 local fn build_cache()
 	local fn unlink(entry)
 		entry.newer.older = entry.older
@@ -867,6 +1096,7 @@ local fn build_cache()
 
 	local cache = {
 		lru = |capacity| -> Lru.new(capacity),
+		lookup = build_lookup(Lru.new),
 	}
 	return cache
 end

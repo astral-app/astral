@@ -1,5 +1,6 @@
-use astral_core::diagnostics::crash_capture::{frame_line, header, install};
+use astral_core::diagnostics::crash_capture::{frame_line, header, install, task_line};
 use astral_core::diagnostics::exit_record::{EXIT_CRASHED, EXIT_ENDED, file, parse_crash, take};
+use astral_core::support::{executor, running_task};
 
 fn scratch(name: &str) -> std::path::PathBuf {
     let root = std::env::temp_dir().join(format!("astral-{name}-{}", std::process::id()));
@@ -89,4 +90,58 @@ fn sent_signal_still_ends_the_process() {
     assert_eq!(libc::WTERMSIG(status), libc::SIGSEGV);
     assert!(take(&root).crash.is_some());
     std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_record_names_the_background_task_after_its_frames() {
+    let mut text = String::from_utf8(header(5, libc::SIGABRT, 0).bytes().to_vec()).unwrap();
+    text.push_str(std::str::from_utf8(task_line("astral_core::app::sync").bytes()).unwrap());
+    text.push_str("#00 0x1\n");
+    let crash = parse_crash(&text).unwrap();
+
+    assert_eq!(
+        crash.trace,
+        "#00 0x1\nBackground task: astral_core::app::sync"
+    );
+    assert_eq!(task_line(&"x".repeat(900)).bytes().last(), Some(&b'\n'));
+}
+
+#[test]
+fn a_crash_in_a_background_task_names_it() {
+    let root = scratch("crash-task");
+    let child = unsafe { libc::fork() };
+    assert!(child >= 0);
+
+    if child == 0 {
+        install(&root);
+        executor::after(std::time::Duration::from_millis(1), || {
+            std::process::abort()
+        });
+        std::thread::sleep(std::time::Duration::from_secs(5));
+        std::process::exit(0);
+    }
+
+    let mut status = 0;
+    assert_eq!(unsafe { libc::waitpid(child, &raw mut status, 0) }, child);
+    assert!(libc::WIFSIGNALED(status));
+    let trace = take(&root).crash.unwrap().trace;
+    let last = trace.lines().last().unwrap();
+    assert!(last.starts_with("Background task: "), "{trace}");
+    assert!(
+        last.contains("a_crash_in_a_background_task_names_it"),
+        "{trace}"
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_task_is_named_only_while_it_runs() {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    executor::spawn(move || sender.send(running_task::name()).unwrap());
+    let name = receiver
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .unwrap();
+
+    assert!(name.is_some_and(|name| name.contains("a_task_is_named_only_while_it_runs")));
+    assert_eq!(running_task::name(), None);
 }

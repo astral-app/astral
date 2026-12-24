@@ -48,15 +48,18 @@ jobs:
           persist-credentials: false
 
       # The astral-cli action builds the CLI with mbx when CI has none for this commit, as on pull requests.
+      - uses: ./.github/actions/deps
+        id: deps
+
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         with:
           version: "2.5.1"
           backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
           remote-url: ${{ env.SHARED_CACHE }}
           namespace: ${{ env.SHARED_CACHE && 'astral/shared' || format('astral/{0}', github.job) }}
-          cache-key: mbx-vscode-${{ hashFiles('Cargo.lock') }}
+          cache-key: mbx-vscode-${{ steps.deps.outputs.digest }}
           restore-keys: |
-            mbx-vscode-
+            mbx-vscode-${{ steps.deps.outputs.toolchain }}-
           github-cache-mode: objects
           incremental: "false"
 

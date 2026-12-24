@@ -119,6 +119,79 @@ recent:clear()
 assert(recent:size() == 0 and recent:get("c") == nil)
 assert(not pcall(astral.cache.lru, 0))
 
+local later = {}
+local clock = 0
+astral.log = fn() end
+astral.time = {
+	now_ms = || -> clock,
+	after = fn(delay, callback)
+		later[#later + 1] = { delay = delay, run = callback }
+	end,
+}
+local fn run_later()
+	return table.remove(later, 1).run()
+end
+local loads, drawn = {}, {}
+local names = astral.cache.lookup({
+	batch = 2,
+	keep_ms = 1000,
+	load = fn(keys, done)
+		loads[#loads + 1] = { keys = keys, done = done }
+	end,
+	ready = fn(keys, rows)
+		drawn = { keys = keys, rows = rows }
+	end,
+})
+assert(names:peek("a") == nil and #later == 0)
+assert(names:get("a", "row 1") == nil and names:get("a", "row 2") == nil and names:get("b", "row 3") == nil)
+assert(names:get("c") == nil and #later == 1 and later[1].delay == 50)
+run_later()
+assert(#loads == 1 and #loads[1].keys == 2 and loads[1].keys[1] == "a")
+loads[1].done({ a = "Ann" })
+loads[1].done(nil)
+assert(names:get("a") == "Ann" and names:get("b") == false)
+table.sort(drawn.rows)
+assert(#drawn.keys == 1 and #drawn.rows == 2 and drawn.rows[2] == "row 2")
+assert(#loads == 2 and loads[2].keys[1] == "c")
+local waited = {}
+assert(names:wait("a", fn() end) == false)
+assert(names:wait("c", |value| -> table.insert(waited, tostring(value)), 1500))
+loads[2].done(nil, { headers = { ["retry-after"] = "2" } })
+assert(#waited == 1 and waited[1] == "nil" and names:peek("c") == nil)
+assert(later[1].delay == 1500 and later[2].delay == 2000)
+run_later()
+assert(#waited == 1 and names:wait("c", fn() end) == false and names:get("c") == nil)
+assert(#loads == 2)
+run_later()
+assert(#loads == 3)
+loads[3].done(nil, { status = 500 })
+assert(later[1].delay == 60000)
+run_later()
+loads[4].done({ c = "Cid" })
+assert(names:get("c") == "Cid" and #later == 0)
+clock = 1001
+assert(names:get("a") == "Ann" and #later == 1)
+run_later()
+loads[5].done({ a = "Anna" })
+assert(names:get("a") == "Anna")
+local tries = 0
+local refused = astral.cache.lookup({
+	load = fn()
+		tries += 1
+		error("refused")
+	end,
+})
+later = {}
+refused:get("x")
+while #later > 0 do
+	run_later()
+end
+assert(tries == 5 and refused:peek("x") == nil)
+refused:get("x")
+assert(tries == 6)
+assert(not pcall(astral.cache.lookup, {}))
+later = {}
+
 local cdn = "https://cdn.discordapp.com"
 assert(astral.discord.avatar_url({ id = "175928847299117063", avatar = "abc" }) == $"{cdn}/avatars/175928847299117063/abc.webp?size=128")
 assert(astral.discord.avatar_url({ id = "1", avatar = "a_abc" }, { size = 64, animated = true }) == $"{cdn}/avatars/1/a_abc.gif?size=64")
@@ -336,7 +409,6 @@ property.check("reverse twice", { property.list(property.integer(-5, 5)) }, fn(l
 	return #back == #list
 end)
 
-print("prelude ok")
 
 local label = astral.ui.measure({ type = "text", text = "abcd", size = 10 })
 assert(label.width == 20 and label.height == 12.5)
@@ -372,3 +444,4 @@ table.sort(keys)
 assert(table.concat(keys, ",") == "extra,id,members", table.concat(keys, ","))
 local full = registered.lazy.materialize(lazy)
 assert(full.members == 3 and full.extra == true and full.name == nil, "materialises edits over the payload")
+print("prelude ok")

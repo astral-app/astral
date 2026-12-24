@@ -28,6 +28,7 @@ pub mod phoenix_gate;
 pub mod platform_codec;
 pub mod pseudo_locale;
 pub mod refresh_task;
+pub mod running_task;
 pub mod secret_mask;
 pub mod settings_store;
 pub mod sqlite_api;

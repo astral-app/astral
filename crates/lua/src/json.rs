@@ -7,6 +7,8 @@ use crate::api::{self as lua, Outcome};
 use crate::handle::Lua;
 
 pub const MAXIMUM_TABLE_DEPTH: i32 = 32;
+const VALUE_STEPS: usize = 8;
+const BYTES_PER_STEP: usize = 8;
 const ARRAY_MARKER: &str = "astral.json.array";
 pub const LAZY_METATABLE: &str = "astral.json.lazy";
 pub const LAZY_MATERIALIZE: &str = "astral.json.lazy.materialize";
@@ -96,6 +98,10 @@ pub(crate) fn loose_json(lua: &mut Lua, index: c_int) -> Value {
 
 fn read(lua: &mut Lua, index: c_int, depth: i32, loose: bool) -> Option<Value> {
     let index = lua.absolute(index);
+
+    if !lua.can_afford(VALUE_STEPS + lua.text_length(index) / BYTES_PER_STEP) {
+        return None;
+    }
 
     match lua.kind(index) {
         lua::Type::Nil => Some(Value::Null),

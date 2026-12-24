@@ -36,6 +36,7 @@ fn insert(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
             }
 
             for index in (position + 1..=end).rev() {
+                vm.charge(1)?;
                 let moved = get(vm, &list, index - 1)?;
                 set(vm, &list, index, moved)?;
             }
@@ -60,6 +61,7 @@ fn remove(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let removed = get(vm, &list, position)?;
 
     while position < size {
+        vm.charge(1)?;
         let moved = get(vm, &list, position + 1)?;
         set(vm, &list, position, moved)?;
         position += 1;
@@ -95,9 +97,11 @@ fn concat(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
 
     while index <= end {
         let value = get(vm, &list, index)?;
+        vm.charge(1)?;
 
         match value.as_bytes() {
             Some(bytes) => {
+                vm.charge_bytes(bytes.len() + separator.len())?;
                 crate::marks::add(Str::marks(&bytes));
                 joined.extend_from_slice(&bytes);
             }
@@ -139,6 +143,8 @@ fn pack(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
 }
 
 fn sort_less(vm: &mut Vm, comparator: &Value, left: &Value, right: &Value) -> Result<bool, Error> {
+    vm.charge(1)?;
+
     if comparator.is_nil() {
         return vm.less_than(left, right);
     }
@@ -198,6 +204,7 @@ pub(crate) fn sort(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Err
     let mut items = Vec::with_capacity(size.clamp(0, MAX_PREPARED) as usize);
 
     for index in 1..=size {
+        vm.charge(1)?;
         items.push(get(vm, &list, index)?);
     }
 
@@ -238,11 +245,13 @@ fn move_elements(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error
 
         if overlapping {
             for offset in (0..=count).rev() {
+                vm.charge(1)?;
                 let value = get(vm, &source, from + offset)?;
                 set(vm, &destination, target_start + offset, value)?;
             }
         } else {
             for offset in 0..=count {
+                vm.charge(1)?;
                 let value = get(vm, &source, from + offset)?;
                 set(vm, &destination, target_start + offset, value)?;
             }
@@ -255,6 +264,8 @@ fn move_elements(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error
 fn contains(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let table = check_table(&arguments, 0, "contains")?;
     let needle = argument(&arguments, 1);
+
+    vm.charge(table.borrow().places())?;
 
     let entries: Vec<(Value, Value)> = {
         let table = table.borrow();

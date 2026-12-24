@@ -1,7 +1,10 @@
 use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
 
 use crate::base::{
-    argument, bad_argument, check_function, check_integer, check_table, optional_integer,
+    argument, bad_argument, check_function, check_integer, check_table, clamped_size,
+    optional_integer,
 };
 
 use crate::table::Table;
@@ -12,6 +15,7 @@ use crate::vm::{Error, Vm};
 type Results = Result<Vec<Value>, Error>;
 
 const CLONE_DEPTH: i64 = 100;
+const COPY_STEPS: usize = 16;
 
 fn next(table: &TableRef, key: &Value) -> Result<Option<(Value, Value)>, Error> {
     table.borrow().next(key).map_err(Error::message)
@@ -19,15 +23,18 @@ fn next(table: &TableRef, key: &Value) -> Result<Option<(Value, Value)>, Error> 
 
 /// Visits every pair as it stands, so the visitor may change the pair it is shown.
 fn visit(
+    vm: &mut Vm,
     table: &TableRef,
-    mut visitor: impl FnMut(Value, Value) -> Result<bool, Error>,
+    mut visitor: impl FnMut(&mut Vm, Value, Value) -> Result<bool, Error>,
 ) -> Result<(), Error> {
     let mut key = Value::Nil;
 
     while let Some((next_key, value)) = next(table, &key)? {
         key = next_key.clone();
 
-        if !visitor(next_key, value)? {
+        vm.charge(1)?;
+
+        if !visitor(vm, next_key, value)? {
             break;
         }
     }
@@ -36,7 +43,8 @@ fn visit(
 }
 
 fn copy(vm: &mut Vm, table: &TableRef) -> Result<TableRef, Error> {
-    let bytes = table.borrow().bytes();
+    let (bytes, places) = (table.borrow().bytes(), table.borrow().places());
+    vm.charge(COPY_STEPS + places)?;
     vm.reserve(bytes)?;
     let copy = table.borrow().duplicate();
     Ok(vm.hold_table(copy))
@@ -76,7 +84,7 @@ fn foreach(vm: &mut Vm, arguments: Vec<Value>) -> Results {
     check_function(&arguments, 1, "foreach")?;
     let mut found = Vec::new();
 
-    visit(&table, |key, value| {
+    visit(vm, &table, |vm, key, value| {
         let result = call_with(vm, &arguments, &key, &value)?;
 
         if result.is_nil() {
@@ -95,7 +103,7 @@ fn filter(name: &'static str, copied: bool) -> Value {
         check_table(&arguments, 0, name)?;
         check_function(&arguments, 1, name)?;
         let (table, result) = target(vm, &arguments, name, copied)?;
-        visit(&table, |key, value| {
+        visit(vm, &table, |vm, key, value| {
             if !call_with(vm, &arguments, &key, &value)?.truthy() {
                 vm.set_index(&result, key, Value::Nil)?;
             }
@@ -111,7 +119,7 @@ fn map(name: &'static str, copied: bool) -> Value {
         check_table(&arguments, 0, name)?;
         check_function(&arguments, 1, name)?;
         let (table, result) = target(vm, &arguments, name, copied)?;
-        visit(&table, |key, value| {
+        visit(vm, &table, |vm, key, value| {
             let mapped = call_with(vm, &arguments, &key, &value)?;
             vm.set_index(&result, key, mapped)?;
             Ok(true)
@@ -124,6 +132,7 @@ fn reverse(name: &'static str, copied: bool) -> Value {
     Value::native(name, move |vm, arguments| {
         let source = check_table(&arguments, 0, name)?;
         let length = source.borrow().length();
+        vm.charge(clamped_size(length))?;
 
         let result = if copied {
             vm.fresh_table(0, 0)
@@ -146,7 +155,7 @@ fn reorder(name: &'static str, copied: bool) -> Value {
     Value::native(name, move |vm, arguments| {
         let source = check_table(&arguments, 0, name)?;
         let mut numbered = Vec::new();
-        visit(&source, |key, value| {
+        visit(vm, &source, |_, key, value| {
             if let Some(index) = key.int() {
                 numbered.push((index, value));
             }
@@ -170,8 +179,9 @@ fn reorder(name: &'static str, copied: bool) -> Value {
     })
 }
 
-fn size(_: &mut Vm, arguments: Vec<Value>) -> Results {
+fn size(vm: &mut Vm, arguments: Vec<Value>) -> Results {
     let table = check_table(&arguments, 0, "size")?;
+    vm.charge(table.borrow().places())?;
     let table = table.borrow();
     let mut count = 0;
     table.visit_slots(|_, value| count += i64::from(!value.is_nil()));
@@ -194,7 +204,7 @@ fn reduce(vm: &mut Vm, arguments: Vec<Value>) -> Results {
         start => start,
     };
 
-    visit(&table, |_, value| {
+    visit(vm, &table, |vm, _, value| {
         total = call_one(vm, &function, vec![total.clone(), value])?;
         Ok(true)
     })?;
@@ -208,7 +218,7 @@ fn find(name: &'static str, gives_key: bool) -> Value {
         let function = check_function(&arguments, 1, name)?;
         let mut found = Value::Nil;
 
-        visit(&table, |key, value| {
+        visit(vm, &table, |vm, key, value| {
             if !call_one(vm, &function, vec![value.clone()])?.truthy() {
                 return Ok(true);
             }
@@ -226,7 +236,7 @@ fn checkall(vm: &mut Vm, arguments: Vec<Value>) -> Results {
     let function = check_function(&arguments, 1, "checkall")?;
     let mut verdict = Value::Bool(true);
 
-    visit(&table, |_, value| {
+    visit(vm, &table, |vm, _, value| {
         let result = call_one(vm, &function, vec![value])?;
         let passes = result.truthy();
 
@@ -240,10 +250,10 @@ fn checkall(vm: &mut Vm, arguments: Vec<Value>) -> Results {
     Ok(vec![verdict])
 }
 
-fn clear(_: &mut Vm, arguments: Vec<Value>) -> Results {
+fn clear(vm: &mut Vm, arguments: Vec<Value>) -> Results {
     let table = check_table(&arguments, 0, "clear")?;
     let mut keys = Vec::new();
-    visit(&table, |key, _| {
+    visit(vm, &table, |_, key, _| {
         keys.push(key);
         Ok(true)
     })?;
@@ -287,6 +297,8 @@ fn modset(vm: &mut Vm, arguments: Vec<Value>) -> Results {
 }
 
 fn list_of(vm: &mut Vm, values: Vec<Value>) -> Results {
+    vm.charge(values.len())?;
+    vm.reserve(values.len() * size_of::<Value>())?;
     let list = vm.fresh_table(values.len(), 0);
 
     for (index, value) in (1..).zip(values) {
@@ -300,7 +312,7 @@ fn list_of(vm: &mut Vm, values: Vec<Value>) -> Results {
 
 fn keys(vm: &mut Vm, arguments: Vec<Value>) -> Results {
     let mut keys = Vec::new();
-    visit(&check_table(&arguments, 0, "keys")?, |key, _| {
+    visit(vm, &check_table(&arguments, 0, "keys")?, |_, key, _| {
         keys.push(key);
         Ok(true)
     })?;
@@ -309,7 +321,7 @@ fn keys(vm: &mut Vm, arguments: Vec<Value>) -> Results {
 
 fn values(vm: &mut Vm, arguments: Vec<Value>) -> Results {
     let mut values = Vec::new();
-    visit(&check_table(&arguments, 0, "values")?, |_, value| {
+    visit(vm, &check_table(&arguments, 0, "values")?, |_, _, value| {
         values.push(value);
         Ok(true)
     })?;
@@ -320,7 +332,7 @@ fn countvalues(vm: &mut Vm, arguments: Vec<Value>) -> Results {
     let table = check_table(&arguments, 0, "countvalues")?;
     let counts = vm.fresh_table(0, 0);
 
-    visit(&table, |_, value| {
+    visit(vm, &table, |_, _, value| {
         let count = counts.borrow().get(&value).int().unwrap_or(0);
         counts
             .borrow_mut()
@@ -349,7 +361,7 @@ fn deduplicate(name: &'static str) -> Value {
         let result = Value::Table(table.clone());
         let seen = vm.new_table();
 
-        visit(&table, |key, value| {
+        visit(vm, &table, |vm, key, value| {
             if !is_new(&seen, &value)? {
                 vm.set_index(&result, key, Value::Nil)?;
             }
@@ -367,7 +379,7 @@ fn deduplicated(name: &'static str) -> Value {
         let seen = vm.new_table();
         let mut kept = Vec::new();
 
-        visit(&table, |_, value| {
+        visit(vm, &table, |_, _, value| {
             if is_new(&seen, &value)? {
                 kept.push(value);
             }
@@ -396,6 +408,7 @@ fn slice(vm: &mut Vm, arguments: Vec<Value>) -> Results {
     let mut kept = Vec::new();
 
     for index in start.max(-length)..=end {
+        vm.charge(1)?;
         let value = get(vm, &list, index)?;
 
         if !value.is_nil() {
@@ -418,7 +431,7 @@ fn chunk(vm: &mut Vm, arguments: Vec<Value>) -> Results {
             ))
         })?;
     let mut values = Vec::new();
-    visit(&table, |_, value| {
+    visit(vm, &table, |_, _, value| {
         values.push(value);
         Ok(true)
     })?;
@@ -435,7 +448,7 @@ fn invert(vm: &mut Vm, arguments: Vec<Value>) -> Results {
     let table = check_table(&arguments, 0, "invert")?;
     let inverted = vm.fresh_table(0, 0);
 
-    visit(&table, |key, value| {
+    visit(vm, &table, |_, key, value| {
         inverted
             .borrow_mut()
             .set(value, key)
@@ -446,11 +459,11 @@ fn invert(vm: &mut Vm, arguments: Vec<Value>) -> Results {
     Ok(vec![Value::Table(inverted)])
 }
 
-fn isarray(_: &mut Vm, arguments: Vec<Value>) -> Results {
+fn isarray(vm: &mut Vm, arguments: Vec<Value>) -> Results {
     let table = check_table(&arguments, 0, "isarray")?;
     let (mut count, mut highest, mut numbered) = (0, 0, true);
 
-    visit(&table, |key, _| {
+    visit(vm, &table, |_, key, _| {
         numbered = key.int().is_some_and(|index| {
             count += 1;
             highest = highest.max(index);
@@ -482,21 +495,48 @@ fn create(vm: &mut Vm, arguments: Vec<Value>) -> Results {
     Ok(vec![Value::Table(vm.fresh_table(array, hash))])
 }
 
+/// Copies the tables inside too, `depth` levels down. A table that shows up twice is copied once,
+/// so the copy has the same shape, loops included.
 fn clone_table(vm: &mut Vm, table: &TableRef, depth: i64) -> Result<TableRef, Error> {
-    let clone = copy(vm, table)?;
+    let first = copy(vm, table)?;
+    let mut copies = HashMap::from([(Rc::as_ptr(table), first.clone())]);
+    let mut level = vec![(table.clone(), first.clone())];
 
-    if depth > 1 {
-        visit(table, |key, value| {
-            if let Kind::Table(inner) = value.kind() {
-                let inner = Value::Table(clone_table(vm, &inner, depth - 1)?);
-                clone.borrow_mut().set(key, inner).map_err(Error::message)?;
-            }
+    for _ in 1..depth {
+        let mut below = Vec::new();
 
-            Ok(true)
-        })?;
+        for (source, clone) in level {
+            visit(vm, &source, |vm, key, value| {
+                let Kind::Table(inner) = value.kind() else {
+                    return Ok(true);
+                };
+
+                let copied = match copies.get(&Rc::as_ptr(&inner)) {
+                    Some(copied) => copied.clone(),
+                    None => {
+                        let copied = copy(vm, &inner)?;
+                        copies.insert(Rc::as_ptr(&inner), copied.clone());
+                        below.push((inner.clone(), copied.clone()));
+                        copied
+                    }
+                };
+
+                clone
+                    .borrow_mut()
+                    .set(key, Value::Table(copied))
+                    .map_err(Error::message)?;
+                Ok(true)
+            })?;
+        }
+
+        if below.is_empty() {
+            break;
+        }
+
+        level = below;
     }
 
-    Ok(clone)
+    Ok(first)
 }
 
 fn clone(vm: &mut Vm, arguments: Vec<Value>) -> Results {

@@ -2330,7 +2330,11 @@ astral.messages = {}
 ---@param options? { channel_id: string?, limit: integer? }
 ---@return { channel_id: string, message_id: string, author_id: string, content: string }[]
 function astral.messages.search(query, options) end
-function astral.messages.transform(callback) end
+---@class astral.TransformOptions
+---@field required? boolean keeps a message unsent when the callback fails, until the user sends it anyway or turns the plugin off (API 0.18.0)
+---Changes the text of messages before they are sent or edited: `callback(content, { channel_id, operation })` returns the new text or nil. Needs `discord.messages.send`.
+---@param options? astral.TransformOptions
+function astral.messages.transform(callback, options) end
 ---@param channel astral.Snowflake
 ---@param message astral.Snowflake
 ---@param text string?
@@ -2515,6 +2519,7 @@ function astral.net.stream(options, callback) end
 ---@field method? string
 ---@field request? fun(request: astral.DiscordRequest): table|string|nil nil sends it on; a table changes method, url, headers or body; a table with status answers locally; astral.net.HOLD waits
 ---@field response? fun(request: astral.DiscordRequest, response: astral.DiscordResponse): table|nil a table changes status, headers or body; body_base64 gives a binary body (API 0.1.39)
+---@field required? boolean keeps a request unsent when `request` fails, until the user sends it anyway or turns the plugin off (API 0.18.0)
 ---Watches and changes Discord's own requests to its API.
 ---@param intercept astral.Intercept
 function astral.net.intercept(intercept) end
@@ -2597,6 +2602,41 @@ astral.cache = {}
 ---@param capacity integer
 ---@return astral.LruCache
 function astral.cache.lru(capacity) end
+---@class astral.LookupOptions
+---@field load fun(keys: any[], done: fun(found: table?, response: table?)) fetches the keys, then calls `done` once: `done({ [key] = value })` for an answer, where a key left out has nothing, or `done(nil, response)` for a failure to try again later
+---@field ready? fun(keys: any[], rows: any[]) called when keys turned out to have something, with the rows that were waiting for them
+---@field batch? integer keys per `load`; 1 by default
+---@field gather_ms? integer how long to collect keys before a `load`; 50 with a batch over 1, else 0
+---@field at_once? integer loads that may run together; 1 by default
+---@field spacing_ms? integer pause after each load; 0 by default
+---@field retry_ms? integer pause after the first failure, doubled for each one that follows, up to 10 minutes; 30000 by default. A `retry-after` header or `retry_after` in the response is used instead
+---@field capacity? integer answers kept, the least recently used dropped first; 500 by default
+---@field keep_ms? integer how old an answer may get before it is fetched again; the old one is given meanwhile. Kept until the plugin stops by default
+---@class astral.Lookup
+local Lookup = {}
+---The value for `key`, `false` when it is known to have none, or nil while it is not known, which also asks for it. `row`, such as a message id, is handed to `ready` once there is a value.
+---@param key any
+---@param row? any
+---@return any
+function Lookup:get(key, row) end
+---What is known about `key`, without asking for it.
+---@param key any
+---@return any
+function Lookup:peek(key) end
+---Asks for `key` and calls `callback(value)` once: with the answer, or with nil after a failure or `timeout_ms`. Returns false, and never calls it, when there is nothing to wait for: the answer is known, or the server failed a moment ago.
+---@param key any
+---@param callback fun(value: any)
+---@param timeout_ms? integer
+---@return boolean waiting
+function Lookup:wait(key, callback, timeout_ms) end
+---Stores an answer learned some other way; nil forgets the key.
+---@param key any
+---@param value any
+function Lookup:set(key, value) end
+---Looks things up on a server: keys asked for together share a request, no key is asked for twice, failures are tried again after a pause, and the answers are remembered. API 0.18.0.
+---@param options astral.LookupOptions
+---@return astral.Lookup
+function astral.cache.lookup(options) end
 
 astral.list = {}
 ---@generic T, R

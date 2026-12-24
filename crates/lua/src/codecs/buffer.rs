@@ -6,12 +6,12 @@ const CAPACITY: usize = 8 << 20;
 const BUFFER: Resource<Vec<u8>> = Resource::new("astral:buffer", "buffer");
 
 fn new(lua: &mut Lua) -> Outcome {
-    BUFFER.push(lua, Vec::new());
+    BUFFER.push(lua, Vec::new(), 0)?;
     Ok(1)
 }
 
 fn append(lua: &mut Lua) -> Outcome {
-    let addition = lua.check_bytes(2)?.to_vec();
+    let addition = super::paid_bytes(lua, 2, 1)?.to_vec();
     let buffer = BUFFER.at(lua, 1)?;
     let mut buffer = buffer.borrow_mut();
 
@@ -20,12 +20,16 @@ fn append(lua: &mut Lua) -> Outcome {
     }
 
     buffer.extend(addition);
+    BUFFER.resized(lua, 1, buffer.capacity());
     Ok(0)
 }
 
 fn text(lua: &mut Lua) -> Outcome {
     let buffer = BUFFER.at(lua, 1)?;
-    lua.push_bytes(&buffer.borrow());
+    let buffer = buffer.borrow();
+    lua.charge(buffer.len() / super::BYTES_PER_STEP)?;
+    lua.reserve(buffer.len())?;
+    lua.push_bytes(&buffer);
     Ok(1)
 }
 

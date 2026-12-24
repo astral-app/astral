@@ -1,5 +1,5 @@
 use crate::base::{argument, check_bytes, check_integer, clamped_size, optional_integer};
-use crate::stringlib::{find_or_match, find_plain, start_index};
+use crate::stringlib::{SCANNED_BYTES_PER_STEP, find_or_match, find_plain, start_index};
 use crate::value::{Kind, Value};
 use crate::vm::{Error, Vm};
 
@@ -9,11 +9,30 @@ const WHITESPACE: &[u8] = b" \n\r\t\x0b\0";
 const HEX_LOWER: &[u8; 16] = b"0123456789abcdef";
 const HEX_UPPER: &[u8; 16] = b"0123456789ABCDEF";
 
+struct ByteSet([bool; 256]);
+
+impl ByteSet {
+    fn new(bytes: &[u8]) -> ByteSet {
+        let mut set = [false; 256];
+
+        for byte in bytes {
+            set[usize::from(*byte)] = true;
+        }
+
+        ByteSet(set)
+    }
+
+    fn has(&self, byte: u8) -> bool {
+        self.0[usize::from(byte)]
+    }
+}
+
 fn every(name: &'static str, test: fn(&u8) -> bool) -> (&'static str, Value) {
     (
         name,
-        Value::native(name, move |_, arguments| {
+        Value::native(name, move |vm, arguments| {
             let text = check_bytes(&arguments, 0, name)?;
+            vm.charge(text.len() / SCANNED_BYTES_PER_STEP)?;
             Ok(vec![Value::Bool(text.iter().all(test))])
         }),
     )
@@ -22,7 +41,7 @@ fn every(name: &'static str, test: fn(&u8) -> bool) -> (&'static str, Value) {
 fn strip(name: &'static str, front: bool, back: bool) -> (&'static str, Value) {
     (
         name,
-        Value::native(name, move |_, arguments| {
+        Value::native(name, move |vm, arguments| {
             let text = check_bytes(&arguments, 0, name)?;
 
             let unwanted = if argument(&arguments, 1).is_nil() {
@@ -31,7 +50,9 @@ fn strip(name: &'static str, front: bool, back: bool) -> (&'static str, Value) {
                 check_bytes(&arguments, 1, name)?.to_vec()
             };
 
-            let wanted = |byte: &u8| !unwanted.contains(byte);
+            vm.charge((text.len() + unwanted.len()) / SCANNED_BYTES_PER_STEP)?;
+            let unwanted = ByteSet::new(&unwanted);
+            let wanted = |byte: &u8| !unwanted.has(*byte);
             let mut kept = &text[..];
 
             if front {
@@ -47,7 +68,7 @@ fn strip(name: &'static str, front: bool, back: bool) -> (&'static str, Value) {
     )
 }
 
-fn span(_: &mut Vm, arguments: Vec<Value>) -> Results {
+fn span(vm: &mut Vm, arguments: Vec<Value>) -> Results {
     let text = check_bytes(&arguments, 0, "span")?;
     let from = start_index(check_integer(&arguments, 1, "span")?, text.len()) - 1;
     let rest = text.get(from..).unwrap_or_default();
@@ -55,17 +76,17 @@ fn span(_: &mut Vm, arguments: Vec<Value>) -> Results {
     let length = usize::try_from(wanted)
         .unwrap_or(usize::MAX)
         .min(rest.len());
+    vm.charge_bytes(length)?;
     Ok(vec![Value::bytes(&rest[..length])])
 }
 
-fn partition(_: &mut Vm, arguments: Vec<Value>) -> Results {
+fn partition(vm: &mut Vm, arguments: Vec<Value>) -> Results {
     let text = check_bytes(&arguments, 0, "partition")?;
     let separator = check_bytes(&arguments, 1, "partition")?;
+    vm.charge(text.len() / SCANNED_BYTES_PER_STEP)?;
 
     let found = if argument(&arguments, 2).truthy() {
-        (0..=text.len())
-            .rev()
-            .find(|at| text[*at..].starts_with(&separator))
+        memchr::memmem::rfind(&text, &separator)
     } else {
         find_plain(&text, &separator, 0)
     };
@@ -83,6 +104,7 @@ fn split(vm: &mut Vm, arguments: Vec<Value>) -> Results {
     let text = check_bytes(&arguments, 0, "split")?;
     let separator = check_bytes(&arguments, 1, "split")?;
     let limit = clamped_size(optional_integer(&arguments, 2, "split", i64::MAX)?.saturating_sub(1));
+    vm.charge(text.len() / SCANNED_BYTES_PER_STEP)?;
     let mut parts: Vec<&[u8]> = Vec::new();
     let mut start = 0;
 
@@ -99,24 +121,28 @@ fn split(vm: &mut Vm, arguments: Vec<Value>) -> Results {
         parts.push(&text[start..]);
     }
 
+    vm.charge(parts.len())?;
+    vm.reserve(parts.len() * size_of::<Value>())?;
     let list = vm.fresh_table(parts.len(), 0);
 
     for (index, part) in (1..).zip(parts) {
         list.borrow_mut()
             .set(Value::Int(index), Value::bytes(part))
             .map_err(Error::message)?;
+        vm.check_memory()?;
     }
 
     Ok(vec![Value::Table(list)])
 }
 
-fn casefold(_: &mut Vm, arguments: Vec<Value>) -> Results {
+fn casefold(vm: &mut Vm, arguments: Vec<Value>) -> Results {
     let left = check_bytes(&arguments, 0, "casefold")?;
     let right = check_bytes(&arguments, 1, "casefold")?;
+    vm.charge(left.len().min(right.len()) / SCANNED_BYTES_PER_STEP)?;
     Ok(vec![Value::Bool(left.eq_ignore_ascii_case(&right))])
 }
 
-fn rfind(_: &mut Vm, arguments: Vec<Value>) -> Results {
+fn rfind(vm: &mut Vm, arguments: Vec<Value>) -> Results {
     let text = check_bytes(&arguments, 0, "rfind")?;
     let pattern = Value::Str(check_bytes(&arguments, 1, "rfind")?);
     let from = optional_integer(&arguments, 2, "rfind", text.len() as i64 + 1)?;
@@ -131,6 +157,7 @@ fn rfind(_: &mut Vm, arguments: Vec<Value>) -> Results {
     for at in (0..from).rev() {
         let position = Value::Int(at as i64 + 1);
         let found = find_or_match(
+            vm,
             &[subject.clone(), pattern.clone(), position, plain.clone()],
             true,
         )?;
@@ -187,6 +214,7 @@ fn replace(vm: &mut Vm, arguments: Vec<Value>) -> Results {
         clamped_size(limit)
     };
 
+    vm.charge(text.len() / SCANNED_BYTES_PER_STEP)?;
     let mut out = Vec::with_capacity(text.len());
     let (mut start, mut replaced) = (0, 0);
 
@@ -195,6 +223,7 @@ fn replace(vm: &mut Vm, arguments: Vec<Value>) -> Results {
     {
         out.extend_from_slice(&text[start..at]);
         out.extend_from_slice(&replacement);
+        vm.charge(1)?;
         vm.reserve(out.len())?;
         start = at + original.len();
         replaced += 1;
@@ -204,7 +233,7 @@ fn replace(vm: &mut Vm, arguments: Vec<Value>) -> Results {
     Ok(vec![Value::bytes(&out)])
 }
 
-fn formatint(_: &mut Vm, arguments: Vec<Value>) -> Results {
+fn formatint(vm: &mut Vm, arguments: Vec<Value>) -> Results {
     let number = argument(&arguments, 0);
 
     if !matches!(number.kind(), Kind::Int(_) | Kind::Float(_) | Kind::Str(_)) {
@@ -248,6 +277,7 @@ fn formatint(_: &mut Vm, arguments: Vec<Value>) -> Results {
         ));
     };
 
+    vm.charge(digits.len())?;
     let mut out = Vec::with_capacity(digits.len() * 2);
 
     for (at, byte) in digits.iter().enumerate() {
@@ -263,7 +293,7 @@ fn formatint(_: &mut Vm, arguments: Vec<Value>) -> Results {
     Ok(vec![Value::bytes(&out)])
 }
 
-fn tohex(_: &mut Vm, arguments: Vec<Value>) -> Results {
+fn tohex(vm: &mut Vm, arguments: Vec<Value>) -> Results {
     let data = check_bytes(&arguments, 0, "tohex")?;
     let spaced = argument(&arguments, 1).truthy();
 
@@ -273,6 +303,8 @@ fn tohex(_: &mut Vm, arguments: Vec<Value>) -> Results {
         HEX_LOWER
     };
 
+    vm.charge(data.len() / SCANNED_BYTES_PER_STEP)?;
+    vm.reserve(data.len().saturating_mul(3))?;
     let mut out = Vec::with_capacity(data.len() * 3);
 
     for (at, byte) in data.iter().enumerate() {
@@ -287,8 +319,11 @@ fn tohex(_: &mut Vm, arguments: Vec<Value>) -> Results {
     Ok(vec![Value::bytes(&out)])
 }
 
-fn fromhex(_: &mut Vm, arguments: Vec<Value>) -> Results {
-    let digits: Vec<u8> = check_bytes(&arguments, 0, "fromhex")?
+fn fromhex(vm: &mut Vm, arguments: Vec<Value>) -> Results {
+    let text = check_bytes(&arguments, 0, "fromhex")?;
+    vm.charge(text.len() / SCANNED_BYTES_PER_STEP)?;
+    vm.reserve(text.len())?;
+    let digits: Vec<u8> = text
         .iter()
         .filter_map(|byte| char::from(*byte).to_digit(16))
         .map(|digit| digit as u8)
@@ -298,9 +333,11 @@ fn fromhex(_: &mut Vm, arguments: Vec<Value>) -> Results {
     Ok(vec![Value::bytes(&bytes)])
 }
 
-fn levenshtein(_: &mut Vm, arguments: Vec<Value>) -> Results {
+fn levenshtein(vm: &mut Vm, arguments: Vec<Value>) -> Results {
     let left = check_bytes(&arguments, 0, "levenshtein")?;
     let right = check_bytes(&arguments, 1, "levenshtein")?;
+    vm.charge(left.len().saturating_mul(right.len()))?;
+    vm.reserve(left.len().saturating_mul(size_of::<i64>()))?;
     let mut distances: Vec<i64> = (0..=left.len() as i64).collect();
 
     for (row, wanted) in right.iter().enumerate() {

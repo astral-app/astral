@@ -6,6 +6,9 @@ use crate::handle::Lua;
 const PARSE_DEPTH: usize = 200;
 const ENCODE_DEPTH: usize = 200;
 const INDENT: usize = 4;
+const NODE_STEPS: usize = 16;
+const TEXT_STEPS: usize = 2;
+const PARSE_STEPS: usize = 32;
 const TOO_DEEP: &str = "xml is nested too deeply";
 
 const VOID_TAGS: [&[u8]; 15] = [
@@ -260,15 +263,13 @@ impl Parser<'_> {
 
             push_text(tag, &mut text);
 
-            if rest.starts_with(b"</") {
-                let name = &rest[2..];
-                let length = name
-                    .iter()
-                    .position(|byte| *byte == b'>')
-                    .unwrap_or(name.len());
+            if let Some(name) = rest.strip_prefix(b"</") {
+                let ends = name
+                    .strip_prefix(&tag.name[..])
+                    .is_some_and(|after| after.first().is_none_or(|byte| *byte == b'>'));
 
-                if name[..length] == tag.name[..] {
-                    self.at = (self.at + 2 + length + 1).min(self.text.len());
+                if ends {
+                    self.at = (self.at + 2 + tag.name.len() + 1).min(self.text.len());
                 }
 
                 return Ok(());
@@ -377,8 +378,12 @@ fn read_node(lua: &mut Lua, depth: usize) -> Result<Node, String> {
         return Err(TOO_DEEP.to_owned());
     }
 
+    lua.charge(NODE_STEPS)?;
+
     if lua.kind(-1) == lua::Type::String {
-        return Ok(Node::Text(unescape(lua.check_bytes(-1)?)));
+        return Ok(Node::Text(unescape(super::paid_bytes(
+            lua, -1, TEXT_STEPS,
+        )?)));
     }
 
     if lua.kind(-1) == lua::Type::Table {
@@ -386,7 +391,7 @@ fn read_node(lua: &mut Lua, depth: usize) -> Result<Node, String> {
 
         if lua.kind(-1) == lua::Type::String {
             let mut tag = Tag {
-                name: lua.check_bytes(-1)?.to_vec(),
+                name: super::paid_bytes(lua, -1, TEXT_STEPS)?.to_vec(),
                 ..Tag::default()
             };
 
@@ -394,8 +399,8 @@ fn read_node(lua: &mut Lua, depth: usize) -> Result<Node, String> {
 
             each_entry(lua, "attributes", |lua| {
                 lua.push_value(-2);
-                let name = lua.check_bytes(-1)?.to_vec();
-                let value = lua.check_bytes(-2)?.to_vec();
+                let name = super::paid_bytes(lua, -1, TEXT_STEPS)?.to_vec();
+                let value = super::paid_bytes(lua, -2, TEXT_STEPS)?.to_vec();
                 tag.attributes.push((name, value));
                 lua.pop(1);
                 Ok(())
@@ -487,6 +492,8 @@ fn child_named(lua: &mut Lua) -> Outcome {
     lua.push_nil();
 
     while lua.next(-2) {
+        lua.charge(1)?;
+
         if lua.kind(-1) == lua::Type::Table {
             push_member(lua, -1, "tag");
             let same = lua.raw_equal(2, -1);
@@ -513,6 +520,7 @@ fn encode(lua: &mut Lua) -> Outcome {
         Node::Text(text) => escape(&text, &mut out),
     }
 
+    lua.reserve(out.len())?;
     super::give(lua, &out)
 }
 
@@ -523,7 +531,7 @@ fn decode(lua: &mut Lua) -> Outcome {
         Mode::Xml
     };
 
-    let root = parse(lua.check_bytes(1)?, mode)?;
+    let root = parse(super::paid_bytes(lua, 1, PARSE_STEPS)?, mode)?;
     push_tag(lua, &root);
     Ok(1)
 }
