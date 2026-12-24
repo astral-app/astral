@@ -860,6 +860,7 @@ pub fn compose(
     composer.member_sheet();
     composer.forward_sheet();
     composer.thread_form();
+    composer.bot_form();
     composer.picker();
     composer.channel_menu();
     composer.server_header();

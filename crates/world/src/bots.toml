@@ -1,0 +1,172 @@
+[[bots]]
+id = "1200000000000009001"
+name = "Helper"
+description = "Answers in every way a bot can."
+
+[[bots.commands]]
+id = "1300000000000009001"
+name = "ping"
+description = "Answers at once"
+
+[bots.commands.reply]
+content = "Pong!"
+
+[[bots.commands]]
+id = "1300000000000009002"
+name = "whisper"
+description = "Answers so that only you see it"
+
+[[bots.commands.options]]
+type = 3
+name = "text"
+description = "What to say"
+required = true
+
+[bots.commands.reply]
+content = "You said: {text}"
+ephemeral = true
+
+[[bots.commands]]
+id = "1300000000000009003"
+name = "slow"
+description = "Thinks for a while, then answers"
+
+[bots.commands.reply]
+content = "That took a moment, {user}."
+thinking_ms = 2500
+
+[[bots.commands]]
+id = "1300000000000009004"
+name = "silent"
+description = "Never answers, so Discord says it failed"
+
+[bots.commands.reply]
+silent = true
+
+[[bots.commands]]
+id = "1300000000000009005"
+name = "panel"
+description = "Sends buttons and a menu"
+
+[bots.commands.reply]
+content = "Press something."
+
+[[bots.commands.reply.components]]
+type = 1
+
+[[bots.commands.reply.components.components]]
+type = 2
+style = 1
+label = "Change this message"
+custom_id = "change"
+
+[[bots.commands.reply.components.components]]
+type = 2
+style = 2
+label = "Whisper"
+custom_id = "whisper"
+
+[[bots.commands.reply.components.components]]
+type = 2
+style = 3
+label = "Open a form"
+custom_id = "open-form"
+
+[[bots.commands.reply.components]]
+type = 1
+
+[[bots.commands.reply.components.components]]
+type = 2
+style = 4
+label = "No answer"
+custom_id = "silent"
+
+[[bots.commands.reply.components.components]]
+type = 2
+style = 2
+label = "Off"
+custom_id = "off"
+disabled = true
+
+[[bots.commands.reply.components.components]]
+type = 2
+style = 5
+label = "Website"
+url = "https://astral.llc/"
+
+[[bots.commands.reply.components]]
+type = 1
+
+[[bots.commands.reply.components.components]]
+type = 3
+custom_id = "color"
+placeholder = "Pick a color"
+
+[[bots.commands.reply.components.components.options]]
+label = "Blue"
+value = "blue"
+
+[[bots.commands.reply.components.components.options]]
+label = "Pink"
+value = "pink"
+
+[[bots.commands.reply.components.components.options]]
+label = "Green"
+value = "green"
+
+[[bots.commands]]
+id = "1300000000000009006"
+name = "feedback"
+description = "Asks for feedback in a form"
+
+[bots.commands.reply]
+form = "feedback"
+
+[bots.controls.change]
+content = "You changed this message."
+update = true
+
+[bots.controls.whisper]
+content = "Only you can see this, {user}."
+ephemeral = true
+
+[bots.controls.open-form]
+form = "feedback"
+
+[bots.controls.silent]
+silent = true
+
+[bots.controls.color]
+content = "You picked {values}."
+update = true
+
+[bots.controls.feedback]
+content = "Thank you for \"{title}\"."
+ephemeral = true
+
+[bots.forms.feedback]
+title = "Feedback"
+
+[[bots.forms.feedback.components]]
+type = 1
+
+[[bots.forms.feedback.components.components]]
+type = 4
+style = 1
+custom_id = "title"
+label = "Title"
+placeholder = "What is it about?"
+required = true
+max_length = 100
+
+[[bots.forms.feedback.components]]
+type = 1
+
+[[bots.forms.feedback.components.components]]
+type = 4
+style = 2
+custom_id = "details"
+label = "Details"
+placeholder = "Tell us more"
+required = false
+max_length = 1000

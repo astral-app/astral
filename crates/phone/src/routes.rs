@@ -391,6 +391,8 @@ pub enum Act {
     ChannelAction(String),
     Theme(String),
     Reveal(String),
+    Control(String, String),
+    Dismiss(String),
     OpenThread(String),
     Destination(String),
     Forward,
@@ -572,6 +574,16 @@ fn message(pressed: &Pressed<'_>) -> Option<Act> {
 
     if let Some(message) = after(key, "pin-notice:").or_else(|| after(key, "reply-to:")) {
         return Some(Act::Reveal(message.to_owned()));
+    }
+
+    if let Some((message, control)) =
+        after(id, astral_mirror::CONTROL).and_then(|control| control.split_once(':'))
+    {
+        return Some(Act::Control(message.to_owned(), control.to_owned()));
+    }
+
+    if let Some(message) = after(id, astral_mirror::DISMISS) {
+        return Some(Act::Dismiss(message.to_owned()));
     }
 
     if let Some(message) = after(id, "message.add_reaction:") {

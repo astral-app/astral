@@ -159,6 +159,70 @@ pub enum Notice {
     Thread(String, String),
 }
 
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Button {
+    pub id: String,
+    pub label: String,
+    pub style: u8,
+    pub url: Option<String>,
+    pub disabled: bool,
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct BotMenu {
+    pub id: String,
+    pub placeholder: String,
+    pub options: Vec<ChoiceOption>,
+}
+
+/// One row of what a bot lets people press.
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct ControlRow {
+    pub buttons: Vec<Button>,
+    pub menu: Option<BotMenu>,
+}
+
+/// The command a bot answered.
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Used {
+    pub person: String,
+    pub command: String,
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct FormField {
+    pub id: String,
+    pub label: String,
+    pub placeholder: String,
+    pub value: String,
+    pub long: bool,
+    pub required: bool,
+    pub limit: i32,
+}
+
+/// A form a bot opened.
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct BotForm {
+    pub id: String,
+    pub bot: String,
+    pub title: String,
+    pub fields: Vec<FormField>,
+}
+
+impl BotForm {
+    pub fn is_complete(&self) -> bool {
+        self.fields
+            .iter()
+            .all(|field| !field.required || !field.value.trim().is_empty())
+    }
+}
+
 /// How far an own message got that Discord has not taken.
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -172,6 +236,10 @@ pub enum Unsent {
 pub struct Message {
     pub id: String,
     pub unsent: Option<Unsent>,
+    pub thinking: bool,
+    pub whispered: bool,
+    pub used: Option<Used>,
+    pub controls: Vec<ControlRow>,
     pub author: String,
     pub edited: bool,
     pub joined: bool,
@@ -234,6 +302,8 @@ impl Message {
             && self.notice.is_none()
             && self.content.is_empty()
             && !self.has_media()
+            && !self.thinking
+            && self.controls.is_empty()
             && self.stickers.is_empty()
     }
 }
@@ -362,6 +432,7 @@ pub struct View {
     pub server_muted: bool,
     pub voice_mode: Option<String>,
     pub choice: Option<Choice>,
+    pub bot_form: Option<BotForm>,
     pub answers: Vec<(String, String)>,
     pub clear_after: usize,
     pub server_profile: bool,
