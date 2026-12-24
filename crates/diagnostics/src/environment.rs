@@ -151,6 +151,7 @@ pub struct SigningFacts<'a> {
     pub provisions_all_devices: bool,
     pub lists_devices: bool,
     pub profile_expiry: Option<&'a [u8]>,
+    pub profile_expired: bool,
     pub team_name: Option<&'a [u8]>,
     pub sideloader: &'a [u8],
 }
@@ -197,7 +198,13 @@ pub fn signing_details(facts: &SigningFacts) -> Vec<u8> {
     }
 
     if let Some(expiry) = facts.profile_expiry.filter(|_| !discord) {
-        parts.push([b"exp ".as_slice(), expiry].concat());
+        let label: &[u8] = if facts.profile_expired {
+            b"renewed since "
+        } else {
+            b"signed until at least "
+        };
+
+        parts.push([label, expiry].concat());
     }
 
     if !facts.sideloader.is_empty() {
