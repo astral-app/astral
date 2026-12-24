@@ -49,9 +49,10 @@ A cron run every 15 minutes scans up to 6 changed `#support` threads, registers 
 Signing in exchanges a Discord OAuth code (scope `identify`) for a session token; sessions idle for 180 days are forgotten by the cron run. Requests carry `Authorization: Bearer <token>`.
 
 - `GET /v1/account/oauth`: the client id, redirect URI and scopes the client authorizes with.
-- `POST /v1/account/sign-in` with `{code}`: returns `{token, user}`.
+- `POST /v1/account/sign-in` with `{code, device}`: returns `{token, user}`. `device` is the device's model name, shown in the list of signed-in devices.
 - `GET /v1/account/web`: the addon studio's sign-in, which redirects back with the token in the fragment.
 - `GET /v1/account/me`, `DELETE /v1/account/session`: the signed-in user, and sign out.
+- `GET /v1/account/sessions`: the account's sessions with `{id, device, created_at, used_at, current}`; `DELETE /v1/account/sessions/:id` signs one out and `DELETE /v1/account/sessions` every one but the caller's. Each answers with the list that is left. `device` comes from `migrations/0006_session_devices.sql` and is null for sessions opened before it. The last use is accurate to an hour.
 - `GET`, `PUT`, `DELETE /v1/sync`: the sync document with its revision; a `PUT` naming a stale revision fails with `409 sync_conflict`. `document.themes` holds the themes a user made or imported; one from an astral too old to send them keeps what is stored.
 - `GET`, `PUT`, `DELETE /v1/playground/workspace`: the addon studio's projects, sent as `collections`. Images and fonts in packs are not sent.
 

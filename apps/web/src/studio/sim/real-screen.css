@@ -17,7 +17,7 @@
 	grid-area: 1 / 1;
 	position: relative;
 	display: grid;
-	overflow: hidden;
+	overflow: clip;
 	min-width: 0;
 	will-change: transform;
 }
@@ -89,4 +89,23 @@
 
 .phoenix-lottie:not([src]) {
 	visibility: hidden;
+}
+
+.real-screen-device [data-stop]:focus {
+	outline: none;
+}
+
+.real-screen-device [data-stop]:focus-visible,
+.real-screen-device .phoenix-gpu-target:has(.spoken-text :focus-visible) {
+	outline: 2px solid #a78bfa;
+	outline-offset: -2px;
+	border-radius: 8px;
+}
+
+.real-screen-device .spoken-text :focus-visible {
+	outline: none;
+}
+
+.real-screen-device .phoenix-input:focus-visible {
+	outline: none;
 }

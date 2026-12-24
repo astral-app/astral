@@ -3,6 +3,7 @@ use astral_core::diagnostics::reports::{
     unexpected_exit,
 };
 
+use astral_core::settings::pages::crash_fixes::{Versions, known};
 use serde_json::json;
 
 #[test]
@@ -137,7 +138,8 @@ fn reports_dedupe_cap_and_render() {
     let fingerprint = list()[0]["fingerprint"].as_str().unwrap().to_owned();
     assert!(mark_sent(
         &fingerprint,
-        Some(&json!({"number": 12, "url": "https://evil.example/12"}))
+        Some(&json!({"number": 12, "url": "https://evil.example/12"})),
+        None
     ));
     let sent = list()
         .into_iter()
@@ -147,13 +149,38 @@ fn reports_dedupe_cap_and_render() {
     assert!(sent.get("issue").is_none());
     assert!(mark_sent(
         &fingerprint,
-        Some(&json!({"number": 12, "url": "https://github.com/astral-app/astral/issues/12"}))
+        Some(&json!({"number": 12, "url": "https://github.com/astral-app/astral/issues/12"})),
+        Some(&json!({"addon": "astral.a", "version": "0.2.0"}))
     ));
     let linked = list()
         .into_iter()
         .find(|report| report["fingerprint"] == fingerprint.as_str())
         .unwrap();
     assert_eq!(linked["issue"]["number"], 12);
+    assert_eq!(linked["fixed"]["version"], "0.2.0");
+    assert!(mark_sent(&fingerprint, None, None));
+    assert!(list()[0].get("fixed").is_none());
+
+    let fails_on = |version: &str| {
+        let environment =
+            json!({"astral": "0.1.0", "plugin_versions": [format!("astral.d@{version}")]});
+        plugin_failure("astral.d", "D", "boom", "", &environment)
+    };
+
+    assert!(fails_on("0.1.9"));
+    let failing = list()[0]["fingerprint"].as_str().unwrap().to_owned();
+    let fix = json!({"addon": "astral.d", "version": "0.1.10"});
+    assert!(mark_sent(&failing, None, Some(&fix)));
+    assert!(!fails_on("0.1.9"));
+    assert!(fails_on("0.1.10"));
+    assert!(list()[0].get("sent").is_none());
+    assert_eq!(
+        list()
+            .iter()
+            .filter(|report| report["plugin"] == "astral.d")
+            .count(),
+        1
+    );
     let trace = "java.lang.IllegalStateException: boom\n\tat a.b.c(C.kt:1)";
     assert!(process_exit(
         "crash",
@@ -235,4 +262,32 @@ fn a_crash_summary_names_the_first_astral_frame() {
         "#01 libastral.so+0x10 (astral_lua_call)"
     );
     assert_eq!(first_frame("SIGBUS\n#00 libsqlite.so+0x1"), "SIGBUS");
+}
+
+#[test]
+fn a_recorded_fix_offers_the_update_until_it_is_installed() {
+    let report = json!({
+        "fixed": {"addon": "astral.a", "version": "0.0.8"},
+        "environment": {"plugin_versions": ["astral.a@0.0.7"]},
+    });
+
+    let shown = |report: &serde_json::Value, installed: &str, newest: &str| {
+        known(report, "A", |_| Versions {
+            installed: installed.into(),
+            newest: newest.into(),
+        })
+    };
+
+    let offered = shown(&report, "0.0.7", "0.0.10").expect("fix");
+    assert_eq!(offered.status, "Fixed in A 0.0.8");
+    assert!(offered.update.is_some());
+    assert_eq!(shown(&report, "0.0.7", "0.0.7").expect("fix").update, None);
+    let done = shown(&report, "0.0.10", "0.0.10").expect("fix");
+    assert_eq!(done.status, "Fixed in A 0.0.8, which you have");
+    assert_eq!(done.update, None);
+
+    let mut came_back = report;
+    came_back["environment"]["plugin_versions"] = json!(["astral.a@0.0.8"]);
+    assert_eq!(shown(&came_back, "0.0.8", "0.0.8"), None);
+    assert_eq!(shown(&json!({"environment": {}}), "0.0.8", "0.0.8"), None);
 }

@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::cell::Cell;
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -17,8 +17,12 @@ static PRESSES: Mutex<Presses> = Mutex::new(Presses {
     matched: true,
     point: None,
 });
+
 static FINISHED: Condvar = Condvar::new();
-static LOCATING: AtomicBool = AtomicBool::new(false);
+
+thread_local! {
+    static LOCATING: Cell<bool> = const { Cell::new(false) };
+}
 
 fn presses() -> MutexGuard<'static, Presses> {
     PRESSES.lock().unwrap_or_else(PoisonError::into_inner)
@@ -41,12 +45,16 @@ pub fn performed(matched: bool) {
     finished(matched, None);
 }
 
-pub fn locate(on: bool) {
-    LOCATING.store(on, Ordering::Relaxed);
+pub fn locate<T>(request: impl FnOnce() -> T) -> T {
+    LOCATING.set(true);
+    let answer = request();
+    LOCATING.set(false);
+
+    answer
 }
 
 pub fn locating() -> bool {
-    LOCATING.load(Ordering::Relaxed)
+    LOCATING.get()
 }
 
 pub fn point() -> Option<(f64, f64)> {
@@ -57,9 +65,10 @@ pub fn count() -> u64 {
     presses().finished
 }
 
-pub fn matched_since(count: u64) -> bool {
+pub fn answer_since(count: u64) -> Option<bool> {
     let presses = presses();
-    presses.finished > count && presses.matched
+
+    (presses.finished > count).then_some(presses.matched)
 }
 
 pub fn wait(count: u64) -> bool {

@@ -1,4 +1,5 @@
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use serde_json::json;
 
@@ -13,11 +14,15 @@ pub const PROMPT: u64 = super::recovery::PROMPT - 1;
 const SCHEME: &str = "astral://";
 const SETTINGS: &str = "settings";
 const SETTINGS_ATTEMPTS: u32 = 20;
-const SETTINGS_RETRY: std::time::Duration = std::time::Duration::from_millis(250);
-const PRESS_ANSWER: std::time::Duration = std::time::Duration::from_millis(150);
-const SCREEN_CHANGE: std::time::Duration = std::time::Duration::from_millis(900);
+const PRESS_ANSWER: Duration = Duration::from_millis(150);
+const ANSWER_POLL: Duration = Duration::from_millis(8);
+const SCREEN_CHANGE: Duration = Duration::from_millis(900);
+const SCREEN_POLL: Duration = Duration::from_millis(100);
 const SETTINGS_BUTTON: &str = "you_tab_settings_button";
-const WAY_TO_SETTINGS: [&str; 3] = [SETTINGS_BUTTON, "you_bar_profile_button", "nav.back"];
+const PROFILE_BUTTON: &str = "you_bar_profile_button";
+const BACK_BUTTON: &str = "nav.back";
+const WAY_TO_SETTINGS: [&str; 3] = [SETTINGS_BUTTON, PROFILE_BUTTON, BACK_BUTTON];
+const FIRST_SETTINGS_ROW: &str = "settings.row.account";
 const DISCORD_SETTINGS_LINK: &str = "discord://-/settings";
 const DISCORD_SETTINGS_ROW: &str = "settings.row.";
 const DISCORD_SETTINGS_STEPS: u32 = 5;
@@ -90,7 +95,7 @@ pub fn settings_routes(url: &str) -> Option<Vec<String>> {
 }
 
 fn open_settings(routes: Vec<String>) {
-    open_when_ready(routes, SETTINGS_ATTEMPTS);
+    crate::support::executor::spawn(move || open_when_ready(routes, SETTINGS_ATTEMPTS));
 }
 
 fn open_when_ready(routes: Vec<String>, attempts: u32) {
@@ -98,33 +103,33 @@ fn open_when_ready(routes: Vec<String>, attempts: u32) {
         return;
     }
 
-    crate::support::executor::after(SETTINGS_RETRY, move || {
-        let ready = crate::wire::pages::push_blocker().is_none();
+    if settings_ready() && crate::settings::navigator::open_routes(&routes) {
+        return;
+    }
 
-        if !ready || !crate::settings::navigator::open_routes(&routes) {
-            walk_to_settings(0, move || open_when_ready(routes, attempts - 1));
-        }
+    let way = WAY_TO_SETTINGS.map(str::to_owned).to_vec();
+    let navigations = crate::wire::pages::navigations();
+
+    ask_first(way, 0, Ask::Press, move |pressed| {
+        let next = NextScreen::after(pressed.as_deref(), None, navigations);
+        next.wait(move || open_when_ready(routes, attempts - 1));
     });
 }
 
-fn walk_to_settings(step: usize, then: impl FnOnce() + Send + 'static) {
-    let way = WAY_TO_SETTINGS
-        .iter()
-        .map(|&wanted| wanted.to_owned())
-        .collect();
-
-    press_first(way, step, move |pressed| {
-        if pressed.is_some() {
-            crate::support::executor::after(SCREEN_CHANGE, then);
-        } else {
-            then();
-        }
-    });
+fn settings_ready() -> bool {
+    crate::wire::pages::push_blocker().is_none()
 }
 
-fn press_first(
+#[derive(Clone, Copy)]
+enum Ask {
+    Press,
+    Find,
+}
+
+fn ask_first(
     candidates: Vec<String>,
     step: usize,
+    ask: Ask,
     then: impl FnOnce(Option<String>) + Send + 'static,
 ) {
     let Some(wanted) = candidates.get(step).cloned() else {
@@ -133,20 +138,94 @@ fn press_first(
     };
 
     let count = super::press_outcome::count();
-    crate::lua::host::platform_flag(crate::lua::host::platform_call::Call::PressNode {
-        wanted: &wanted,
-        prefix: false,
-        after: 0.0,
-        label: "",
-    });
 
-    crate::support::executor::after(PRESS_ANSWER, move || {
-        if super::press_outcome::matched_since(count) {
+    let request = || {
+        crate::lua::host::platform_flag(crate::lua::host::platform_call::Call::PressNode {
+            wanted: &wanted,
+            prefix: wanted == DISCORD_SETTINGS_ROW,
+            after: 0.0,
+            label: "",
+        })
+    };
+
+    match ask {
+        Ask::Press => request(),
+        Ask::Find => super::press_outcome::locate(request),
+    };
+
+    answer_by(Instant::now() + PRESS_ANSWER, count, move |matched| {
+        if matched {
             then(Some(wanted));
         } else {
-            press_first(candidates, step + 1, then);
+            ask_first(candidates, step + 1, ask, then);
         }
     });
+}
+
+fn answer_by(limit: Instant, count: u64, then: impl FnOnce(bool) + Send + 'static) {
+    match super::press_outcome::answer_since(count) {
+        Some(matched) => then(matched),
+        None if Instant::now() >= limit => then(false),
+        None => crate::support::executor::after(ANSWER_POLL, move || {
+            answer_by(limit, count, then);
+        }),
+    }
+}
+
+struct NextScreen {
+    signs: Vec<String>,
+    navigations: Option<u64>,
+    settings: bool,
+    limit: Instant,
+}
+
+impl NextScreen {
+    fn after(pressed: Option<&str>, row: Option<&str>, navigations: u64) -> Self {
+        let rows = [FIRST_SETTINGS_ROW, DISCORD_SETTINGS_ROW];
+
+        let signs = match pressed {
+            Some(SETTINGS_BUTTON) => row.into_iter().chain(rows).collect(),
+            Some(PROFILE_BUTTON) => vec![SETTINGS_BUTTON],
+            _ => WAY_TO_SETTINGS.to_vec(),
+        };
+
+        Self {
+            signs: signs.into_iter().map(str::to_owned).collect(),
+            navigations: (pressed == Some(BACK_BUTTON)).then_some(navigations),
+            settings: pressed == Some(SETTINGS_BUTTON) && row.is_none(),
+            limit: Instant::now() + SCREEN_CHANGE,
+        }
+    }
+
+    fn may_be_there(&self) -> bool {
+        self.navigations
+            .is_none_or(|before| crate::wire::pages::navigations() != before)
+            && (!self.settings || settings_ready())
+    }
+
+    fn wait(self, then: impl FnOnce() + Send + 'static) {
+        if Instant::now() >= self.limit {
+            then();
+            return;
+        }
+
+        if !self.may_be_there() {
+            self.wait_again(then);
+            return;
+        }
+
+        ask_first(self.signs.clone(), 0, Ask::Find, move |found| {
+            if found.is_some() {
+                then();
+            } else {
+                self.wait_again(then);
+            }
+        });
+    }
+
+    fn wait_again(self, then: impl FnOnce() + Send + 'static) {
+        crate::support::executor::after(SCREEN_POLL, move || self.wait(then));
+    }
 }
 
 pub fn discord_settings_page(url: &str) -> Option<String> {
@@ -175,21 +254,18 @@ fn walk_to_discord_settings(row: Option<String>, steps: u32) {
         .cloned()
         .chain(WAY_TO_SETTINGS.iter().map(|&wanted| wanted.to_owned()))
         .collect();
+    let navigations = crate::wire::pages::navigations();
 
-    press_first(candidates, 0, move |pressed| {
+    ask_first(candidates, 0, Ask::Press, move |pressed| {
         let Some(pressed) = pressed else {
             return;
         };
 
-        let arrived = match &row {
-            Some(row) => pressed == *row,
-            None => pressed == SETTINGS_BUTTON,
-        };
+        let destination = row.as_deref().unwrap_or(SETTINGS_BUTTON);
 
-        if !arrived {
-            crate::support::executor::after(SCREEN_CHANGE, move || {
-                walk_to_discord_settings(row, steps - 1);
-            });
+        if pressed != destination {
+            let next = NextScreen::after(Some(&pressed), row.as_deref(), navigations);
+            next.wait(move || walk_to_discord_settings(row, steps - 1));
         }
     });
 }

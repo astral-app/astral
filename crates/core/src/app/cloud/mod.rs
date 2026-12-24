@@ -3,6 +3,7 @@ pub mod api;
 pub mod device;
 pub mod local;
 pub mod merge;
+pub mod sessions;
 pub mod storage_merge;
 pub mod theme_merge;
 
@@ -670,6 +671,7 @@ pub enum Pending {
     Download,
     FirstPush,
     Delete,
+    SignOutOthers,
 }
 
 static PENDING: Mutex<Option<Pending>> = Mutex::new(None);
@@ -696,5 +698,6 @@ pub fn answered(accepted: bool) {
         Pending::Download => now_in_background(Some(Strategy::Pull)),
         Pending::FirstPush => resolve_first_sync(Strategy::Push),
         Pending::Delete => delete_data(),
+        Pending::SignOutOthers => sessions::sign_out_others(),
     }
 }

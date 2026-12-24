@@ -19,6 +19,7 @@ import { packFamily } from './label-runs';
 import { createPageGlide } from './page-glide';
 import { createWheelGlide } from './wheel-glide';
 import { fadedNode, withFaded } from './pressed-node';
+import type { Spoken } from './spoken';
 
 type GpuScreenProps = {
 	scene: string | undefined;
@@ -27,6 +28,7 @@ type GpuScreenProps = {
 	fallback: JSX.Element;
 	painted?: (scene: string | undefined) => void;
 	resting?: boolean;
+	spoken?: Spoken;
 };
 
 type Drawn = {
@@ -301,7 +303,12 @@ export function GpuScreen(props: GpuScreenProps) {
 						/>
 					)}
 				</Show>
-				<canvas class='phoenix-gpu' ref={setCanvas} style={`${size()};display:block`} />
+				<canvas
+					aria-hidden='true'
+					class='phoenix-gpu'
+					ref={setCanvas}
+					style={`${size()};display:block`}
+				/>
 				<Show when={drawn()}>
 					{(shown) => (
 						<GpuTargets
@@ -309,6 +316,7 @@ export function GpuScreen(props: GpuScreenProps) {
 							tree={shown().tree}
 							drawing={shown().drawing}
 							scroller={null}
+							spoken={props.spoken}
 							mounted={(path, element) => elements.set(path, element)}
 							scrolled={scrolled}
 							edit={edit}

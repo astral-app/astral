@@ -115,6 +115,7 @@ pub enum Fit {
 pub fn parse_color(value: &str) -> Option<[f32; 4]> {
     let hex = value.strip_prefix('#')?;
     let channel = |at: usize| u8::from_str_radix(hex.get(at..at + 2)?, 16).ok();
+
     let alpha = match hex.len() {
         6 => 255,
         8 => channel(6)?,
@@ -274,11 +275,13 @@ fn field_label(tree: &Tree, opacity: f32, scale: f32) -> Option<Label> {
     let props = &tree.props;
     let filled = text(props, "value").filter(|value| !value.is_empty());
     let shown = filled.or_else(|| text(props, "placeholder"))?;
+
     let ink = if filled.is_some() {
         color(props, "color")
     } else {
         color(props, "placeholderColor")
     };
+
     let mut styled = props.clone();
 
     styled.insert("text".to_owned(), shown.into());
@@ -394,6 +397,7 @@ fn gradient(props: &Map<String, Value>, opacity: f32) -> Option<Gradient> {
         })
         .collect();
     let across = text(props, "backgroundGradientAxis") == Some("horizontal");
+
     let angle = match value.get("angle").and_then(Value::as_f64) {
         Some(angle) => angle as f32,
         None if across => TO_RIGHT,
@@ -475,6 +479,7 @@ fn slider(tree: &Tree, space: &Space, opacity: f32, scroller: Option<usize>) -> 
     let track = SLIDER_TRACK * scale;
     let middle = y + height / 2.0;
     let left = share * (width - thumb_width).max(0.0);
+
     let bar = |width: f32, color| {
         block(
             [x, middle - track / 2.0, width, track],
@@ -621,6 +626,15 @@ fn is_control(tree: &Tree) -> bool {
     text(&tree.props, "role").is_some_and(|role| CONTROLS.contains(&role))
 }
 
+fn speaks(tree: &Tree) -> bool {
+    let says = |name| text(&tree.props, name).is_some_and(|value| !value.trim().is_empty());
+
+    says("accessibilityLabel")
+        || (says("role") && !tree.children.is_empty())
+        || (tree.kind == "text"
+            && (says("text") || tree.props.get("spans").is_some_and(Value::is_array)))
+}
+
 fn child_path(parent: &str, index: usize) -> String {
     if parent.is_empty() {
         index.to_string()
@@ -653,6 +667,7 @@ pub struct Target {
     pub frame: Frame,
     pub input: bool,
     pub media: bool,
+    pub reading: bool,
     pub scrim: bool,
     pub sheet: Option<Sheet>,
 }
@@ -724,6 +739,7 @@ struct Held {
     scroller: Option<usize>,
     clip: Option<Clip>,
     touch: bool,
+    heard: bool,
 }
 
 struct Raised<'a> {
@@ -779,6 +795,7 @@ impl<'a> Walk<'a> {
             Some(clip) => clip.seen(space.frame()),
             None => space.frame(),
         };
+
         let id = text(&tree.props, "accessibilityId").map(str::to_owned);
         let input = tree.kind == "input";
         let media = is_media(tree);
@@ -788,8 +805,9 @@ impl<'a> Walk<'a> {
             && (id.is_some() || is_keyed || input || media || listens(tree) || is_control(tree));
         let seen = held.opacity > 0.0 && (painted || input || media);
         let wanted = if self.inspected { seen } else { reachable };
+        let read = held.opacity > 0.0 && !held.heard && speaks(tree);
 
-        if wanted && frame[2] > 0.0 && frame[3] > 0.0 {
+        if (wanted || read) && frame[2] > 0.0 && frame[3] > 0.0 {
             self.drawing.targets.push(Target {
                 path: path.to_owned(),
                 id,
@@ -798,6 +816,7 @@ impl<'a> Walk<'a> {
                 frame: if input || media { space.frame() } else { frame },
                 input,
                 media,
+                reading: !wanted,
                 scrim: false,
                 sheet: None,
             });
@@ -843,10 +862,12 @@ impl<'a> Walk<'a> {
 
         let padding = edges(tree.props.get("padding"))
             .filter(|quad| placed.label.is_some() && quad.iter().any(|edge| *edge != 0.0));
+
         let Some(padding) = padding else {
             self.drawing.shapes.push(Shape { clip, ..placed });
             return;
         };
+
         let words = Shape {
             frame: inset(placed.frame, padding, space.scale),
             rotation: placed.rotation,
@@ -855,6 +876,7 @@ impl<'a> Walk<'a> {
             clip,
             ..block(placed.frame, [0.0; 4], 0.0, placed.scroller)
         };
+
         let behind = Shape {
             label: None,
             clip,
@@ -957,6 +979,7 @@ impl<'a> Walk<'a> {
         let own = own_clip(tree, space);
         let clip = Clip::merged(held.clip, own);
         let outlined = tree.props.contains_key("clipOutline");
+
         let outside = Held {
             touch: held.touch && !matches!(events, "none" | "box-none"),
             ..held.clone()
@@ -985,6 +1008,7 @@ impl<'a> Walk<'a> {
         let mut within = Held {
             clip,
             touch: held.touch && !matches!(events, "none" | "box-only"),
+            heard: held.heard || is_control(tree) || listens(tree),
             ..held.clone()
         };
 
@@ -1007,11 +1031,13 @@ impl<'a> Walk<'a> {
         let frame = space.frame();
 
         let page_sheet = presentation::is_page_sheet(tree);
+
         let corners = if page_sheet {
             presentation::PAGE_SHEET_RADII
         } else {
             radii(&tree.props, space.scale)
         };
+
         let dimmed = number(&tree.props, "scrimOpacity")
             .or_else(|| presentation::opens_halfway(tree).then_some(presentation::SCRIM_OPACITY))
             .map(|opacity| faded(presentation::DEFAULT_SCRIM, opacity));
@@ -1036,6 +1062,7 @@ impl<'a> Walk<'a> {
             frame: screen,
             input: false,
             media: false,
+            reading: false,
             scrim: true,
             sheet: Some(Sheet {
                 frame,
@@ -1056,6 +1083,7 @@ impl<'a> Walk<'a> {
                     hole: None,
                 }),
                 touch: true,
+                heard: false,
             },
         );
 
@@ -1092,13 +1120,17 @@ fn drawn(tree: &Tree, frames: &BTreeMap<String, Frame>, inspected: bool) -> Draw
         banners: Vec::new(),
         inspected,
     };
+
     let screen = frames.get("").copied().unwrap_or_default();
+
     let held = Held {
         opacity: 1.0,
         scroller: None,
         clip: None,
         touch: true,
+        heard: false,
     };
+
     walk.node(tree, "", &Space::default(), &held);
 
     while !walk.raised.is_empty() {

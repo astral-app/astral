@@ -409,3 +409,17 @@ textarea.phoenix-input {
 .phoenix-colour-tokens button:hover {
 	background: rgb(255 255 255 / 0.16);
 }
+
+.phoenix-gpu-target[data-reading] {
+	pointer-events: none;
+}
+
+.spoken-text {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	color: transparent;
+	font-size: 12px;
+	pointer-events: none;
+	user-select: none;
+}

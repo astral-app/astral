@@ -26,6 +26,7 @@ const CATALOG_REFRESH_SECONDS: i64 = 6 * 60 * 60;
 pub mod addon_install;
 pub mod commands;
 pub mod console;
+pub mod crash_fixes;
 mod empty;
 pub mod everywhere;
 pub mod following;
@@ -434,7 +435,11 @@ fn blamed_plugin(report: &Value, installed: &[Value]) -> Option<Value> {
 }
 
 #[optimize(size)]
-fn crash_status(report: &Value) -> String {
+fn crash_status(report: &Value, fix: Option<&crash_fixes::Known>) -> String {
+    if let Some(fix) = fix {
+        return fix.status.clone();
+    }
+
     if let Some(number) = report
         .get("issue")
         .and_then(|issue| issue.get("number"))
@@ -469,7 +474,8 @@ fn crash_row(index: usize, report: &Value, installed: &[Value]) -> Row {
         }
     }
 
-    details.push(crash_status(report));
+    let fix = crash_fixes::of(report, installed);
+    details.push(crash_status(report, fix.as_ref()));
     let mut result = row(
         &format!("report.{index}"),
         &string(report, "title"),
@@ -478,7 +484,9 @@ fn crash_row(index: usize, report: &Value, installed: &[Value]) -> Row {
     )
     .subtitle(details.join(" · "));
 
-    if plugin.as_ref().is_some_and(plugin_enabled) {
+    if let Some(update) = fix.and_then(|fix| fix.update) {
+        result = result.button(format!("{}{index}", crash_fixes::UPDATE), update, false);
+    } else if plugin.as_ref().is_some_and(plugin_enabled) {
         result = result.button(
             format!("crash-disable.{index}"),
             tr("ASTRAL_CRASH_DISABLE_PLUGIN"),
@@ -3633,6 +3641,7 @@ pub fn model(route: &str) -> Page {
         "marketplace" => marketplace_page(),
         "updates" => declared_page("updates", context),
         super::sync_page::ROUTE => super::sync_page::model(),
+        super::sync_devices_page::ROUTE => super::sync_devices_page::model(),
         super::reported_reviews_page::ROUTE => super::reported_reviews_page::model(),
         super::theme_editor_page::ROUTE => super::theme_editor_page::model(),
         super::theme_editor_page::YOURS_ROUTE => super::theme_editor_page::yours(),
@@ -3702,6 +3711,10 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
 
     if route == super::sync_page::ROUTE {
         return super::sync_page::action(key);
+    }
+
+    if route == super::sync_devices_page::ROUTE {
+        return super::sync_devices_page::action(key);
     }
 
     if [
@@ -3782,6 +3795,11 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
 
     if key == "crash-clear" {
         return simple("clearCrashReports", &json!([]));
+    }
+
+    if let Some(index) = key.strip_prefix(crash_fixes::UPDATE) {
+        crash_fixes::update(leading_integer(index).max(0) as usize, &changed);
+        return None;
     }
 
     if let Some(index) = key.strip_prefix("crash-disable.") {

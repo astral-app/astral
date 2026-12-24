@@ -124,6 +124,7 @@ fn nested_scrollers_point_at_the_one_holding_them() {
     }))
     .expect("request");
     let drawing = draw(&request.tree, &layout(&request));
+
     let [list, strip] = &drawing.scrollers[..] else {
         panic!("two scrollers");
     };
@@ -175,6 +176,30 @@ fn pressables_and_inputs_become_targets() {
     assert!(drawing.targets[1].input);
     assert_eq!(drawing.targets[1].path, "1");
     assert_eq!(drawing.shapes[1].field.as_deref(), Some("1"));
+}
+
+#[test]
+fn words_outside_a_control_can_be_read_but_not_touched() {
+    let request: Request = serde_json::from_value(json!({
+        "width": 100.0,
+        "height": 100.0,
+        "tree": { "kind": "view", "props": {}, "children": [
+            { "kind": "view", "props": { "height": 30, "role": "header", "accessibilityLabel": "Channels" } },
+            { "kind": "view", "props": { "height": 30, "role": "button" }, "children": [
+                { "kind": "view", "props": { "height": 10, "accessibilityLabel": "general" } },
+            ] },
+            { "kind": "view", "props": { "height": 30 } },
+        ] },
+    }))
+    .expect("request");
+    let drawing = draw(&request.tree, &layout(&request));
+    let found: Vec<(&str, bool)> = drawing
+        .targets
+        .iter()
+        .map(|target| (target.path.as_str(), target.reading))
+        .collect();
+
+    assert_eq!(found, [("0", true), ("1", false)]);
 }
 
 #[test]
@@ -383,6 +408,7 @@ fn a_label_keeps_its_padding_from_its_box() {
     let drawing = drawn(json!({ "kind": "text", "props": {
         "text": "Search", "padding": [4, 2, 4, 2], "background": "#ff0000ff", "width": 60, "height": 22,
     } }));
+
     let [behind, words] = &drawing.shapes[..] else {
         panic!("a box and its words");
     };
@@ -550,6 +576,7 @@ fn inspecting_points_at_what_is_seen() {
     }))
     .expect("a request");
     let frames = layout(&request);
+
     let paths = |drawing: Drawing| -> Vec<String> {
         drawing
             .targets
@@ -557,6 +584,7 @@ fn inspecting_points_at_what_is_seen() {
             .map(|target| target.path)
             .collect()
     };
+
     assert!(paths(draw(&request.tree, &frames)).is_empty());
     assert_eq!(paths(draw_inspected(&request.tree, &frames)), ["0"]);
 }

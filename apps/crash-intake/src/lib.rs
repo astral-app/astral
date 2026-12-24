@@ -1,3 +1,6 @@
+mod fixes;
+
+use fixes::{Fix, Verdict, recorded};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use worker::{Context, Env, Request, Response, Result, RouteContext, Router, Url, event};
@@ -24,6 +27,39 @@ struct Stored {
     count: u64,
     versions: Vec<String>,
     issue: Option<Issue>,
+    #[serde(default)]
+    fixed: Option<Fix>,
+    #[serde(default)]
+    refuted: Option<Fix>,
+    #[serde(default)]
+    returned: bool,
+}
+
+impl Stored {
+    /// Drops a recorded fix once a version that should have it reports the crash again.
+    fn note_return(&mut self, environment: &Value) -> bool {
+        let returned = self
+            .fixed
+            .as_ref()
+            .is_some_and(|fix| fix.is_refuted_by(environment));
+
+        if returned {
+            self.refuted = self.fixed.take();
+            self.returned = true;
+        }
+
+        returned
+    }
+
+    fn answer(&self, fingerprint: &str) -> Value {
+        json!({ "fingerprint": fingerprint, "issue": self.issue, "fixed": self.fixed })
+    }
+}
+
+#[derive(Deserialize)]
+struct Fixed {
+    fingerprint: String,
+    fix: Option<Fix>,
 }
 
 #[derive(Deserialize)]
@@ -175,6 +211,9 @@ async fn submit(mut request: Request, context: RouteContext<()>) -> Result<Respo
         count: 0,
         versions: Vec::new(),
         issue: None,
+        fixed: None,
+        refuted: None,
+        returned: false,
     });
     stored.count += 1;
     let new_version = !version.is_empty() && !stored.versions.contains(&version);
@@ -183,8 +222,10 @@ async fn submit(mut request: Request, context: RouteContext<()>) -> Result<Respo
         stored.versions.push(version);
     }
 
-    if stored.issue.is_some() && !new_version {
-        return Response::from_json(&json!({ "fingerprint": fingerprint, "issue": stored.issue }));
+    let returned = stored.note_return(&report["environment"]);
+
+    if stored.issue.is_some() && !new_version && !returned {
+        return Response::from_json(&stored.answer(&fingerprint));
     }
 
     stored.report = report;
@@ -194,7 +235,7 @@ async fn submit(mut request: Request, context: RouteContext<()>) -> Result<Respo
         .execute()
         .await?;
 
-    Response::from_json(&json!({ "fingerprint": fingerprint, "issue": stored.issue }))
+    Response::from_json(&stored.answer(&fingerprint))
 }
 
 async fn lookup(_request: Request, context: RouteContext<()>) -> Result<Response> {
@@ -210,9 +251,10 @@ async fn lookup(_request: Request, context: RouteContext<()>) -> Result<Response
         .json()
         .await?;
 
-    Response::from_json(
-        &json!({ "fingerprint": fingerprint, "issue": stored.and_then(|stored| stored.issue) }),
-    )
+    Response::from_json(&stored.map_or_else(
+        || json!({ "fingerprint": fingerprint, "issue": null, "fixed": null }),
+        |stored| stored.answer(&fingerprint),
+    ))
 }
 
 async fn pending(request: Request, context: RouteContext<()>) -> Result<Response> {
@@ -243,6 +285,7 @@ async fn pending(request: Request, context: RouteContext<()>) -> Result<Response
                 "count": stored.count,
                 "versions": stored.versions,
                 "issue": stored.issue,
+                "returned": stored.returned,
             }));
         } else {
             store.delete(&key.name).await?;
@@ -273,6 +316,7 @@ async fn synced(mut request: Request, context: RouteContext<()>) -> Result<Respo
             number: synced.number,
             url: synced.url,
         });
+        stored.returned = false;
         store
             .put(&key, serde_json::to_string(&stored)?)?
             .execute()
@@ -282,6 +326,47 @@ async fn synced(mut request: Request, context: RouteContext<()>) -> Result<Respo
     store.delete(&pending_key(&synced.fingerprint)).await?;
 
     Response::from_json(&json!({ "ok": true }))
+}
+
+async fn fixed(mut request: Request, context: RouteContext<()>) -> Result<Response> {
+    if !authorized(&request, &context)? {
+        return error("unauthorized", 401);
+    }
+
+    let Ok(fixed) = request.json::<Fixed>().await else {
+        return error("invalid body", 400);
+    };
+
+    if !valid_fingerprint(&fixed.fingerprint)
+        || fixed.fix.as_ref().is_some_and(|fix| !fix.is_valid())
+    {
+        return error("invalid body", 400);
+    }
+
+    let store = context.kv("REPORTS")?;
+    let key = report_key(&fixed.fingerprint);
+
+    let Some(mut stored) = store.get(&key).json::<Stored>().await? else {
+        return error("unknown crash", 404);
+    };
+
+    let known = Verdict {
+        fixed: stored.fixed.clone(),
+        refuted: stored.refuted.clone(),
+    };
+
+    let verdict = recorded(known.clone(), fixed.fix);
+
+    if verdict != known {
+        stored.fixed = verdict.fixed;
+        stored.refuted = verdict.refuted;
+        store
+            .put(&key, serde_json::to_string(&stored)?)?
+            .execute()
+            .await?;
+    }
+
+    Response::from_json(&stored.answer(&fixed.fingerprint))
 }
 
 const FAVICON_URL: &str = "https://astral.llc/favicon.svg";
@@ -298,6 +383,7 @@ async fn fetch(request: Request, env: Env, _context: Context) -> Result<Response
         .get_async("/v1/reports/:fingerprint", lookup)
         .get_async("/v1/pending", pending)
         .post_async("/v1/synced", synced)
+        .post_async("/v1/fixed", fixed)
         .get("/favicon.ico", favicon)
         .get("/favicon.svg", favicon)
         .run(request, env)
