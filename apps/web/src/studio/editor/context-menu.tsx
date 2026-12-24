@@ -13,6 +13,9 @@ import { For, Show, createSignal } from 'solid-js';
 
 import { ClipboardIcon, CopyIcon, PencilIcon, SearchIcon, WandIcon, type Icon } from '~/ui/icons';
 
+import { callsAt, isLua } from './language-server';
+import { goToSymbol, showCalls } from './navigation-panel';
+
 type Keys = Parameters<ReturnType<typeof createFormatForDisplay>>[0];
 
 type EditorAction = {
@@ -21,7 +24,7 @@ type EditorAction = {
 	keys: Keys;
 	icon?: Icon;
 	needsSelection?: boolean;
-	available?: () => boolean;
+	available?: (editor: EditorView) => boolean;
 	run: (editor: EditorView, props: EditorMenuProps) => void | Promise<void>;
 };
 
@@ -74,6 +77,22 @@ const GROUPS: EditorAction[][] = [
 	],
 	[
 		{
+			id: 'goToSymbol',
+			label: 'Go to symbol',
+			keys: 'Mod+Shift+O',
+			available: isLua,
+			run: (editor) => void goToSymbol(editor),
+		},
+		{
+			id: 'showCalls',
+			label: 'Show calls',
+			keys: 'Alt+F12',
+			available: (editor) => isLua(editor) && callsAt(editor) !== undefined,
+			run: (editor) => void showCalls(editor),
+		},
+	],
+	[
+		{
 			id: 'cut',
 			label: 'Cut',
 			keys: 'Mod+X',
@@ -122,7 +141,7 @@ export function EditorMenu(props: EditorMenuProps) {
 
 		const available = new Set(
 			GROUPS.flat()
-				.filter((action) => action.available?.() ?? true)
+				.filter((action) => action.available?.(editor) ?? true)
 				.map((action) => action.id),
 		);
 		const selection = editor.state.selection.ranges.some((range) => !range.empty);
