@@ -83,6 +83,10 @@ fn start_with(plugin: Option<&str>, released: &[&str], scene: &str) -> Run {
 }
 
 fn start_on(plugin: Option<&str>, released: &[&str], scene: &str, api: Option<&str>) -> Run {
+    start_set(plugin, released, &json!({ "scene": scene, "api": api }))
+}
+
+fn start_set(plugin: Option<&str>, released: &[&str], choices: &Value) -> Run {
     let root = std::env::temp_dir().join(format!("astral-simulator-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).expect("a folder");
@@ -108,10 +112,13 @@ fn start_on(plugin: Option<&str>, released: &[&str], scene: &str, api: Option<&s
         );
     }
 
-    let setup: Setup = serde_json::from_value(json!({
-        "root": root.to_string_lossy(), "version": "9.0.0", "now_ms": now_ms(), "scene": scene, "api": api,
-    }))
-    .expect("a setup");
+    let mut setup =
+        json!({ "root": root.to_string_lossy(), "version": "9.0.0", "now_ms": now_ms() });
+    setup
+        .as_object_mut()
+        .expect("a setup")
+        .extend(choices.as_object().cloned().unwrap_or_default());
+    let setup: Setup = serde_json::from_value(setup).expect("a setup");
     let mut simulator = Simulator::start(setup, |_| Value::Null).expect("a phone");
 
     add_screen(&mut simulator, "flow");
@@ -1571,6 +1578,17 @@ fn addons_hear_the_phones_conditions() {
     for event in ["app.memory_warning", "network.offline", "network.online"] {
         assert!(logs.contains(&format!("heard {event}")), "{logs}");
     }
+}
+
+#[test]
+fn a_phone_started_offline_answers_nothing_from_the_first_line_on() {
+    let source = "astral.discord.request({ method = 'GET', path = '/users/@me' }, function(response) print('answered ' .. tostring(response.ok)) end)";
+    let choices = json!({ "scene": "usual", "network": "offline" });
+    let mut run = start_set(Some(source), &[], &choices);
+    run.tick();
+    let logs = ask(&mut run, "GET", "/logs", &Value::Null).to_string();
+
+    assert!(logs.contains("answered false"), "{logs}");
 }
 
 #[test]

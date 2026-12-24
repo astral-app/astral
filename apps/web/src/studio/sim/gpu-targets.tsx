@@ -11,6 +11,7 @@ import type {
 import { LottieView } from './lottie-view';
 import { rememberNode } from './phoenix-inspector';
 import { nodeAt, pictureSource } from './phoenix-style';
+import { reachable } from './phone-media';
 import { fieldPadding, isField, wraps, type Field } from './field';
 import { echoInto } from './typed-echo';
 import { RiveView } from './rive-view';
@@ -93,7 +94,7 @@ function GpuMedia(props: { node: PhoenixNode; style: string }) {
 		<Switch>
 			<Match when={props.node.kind === 'lottie'}>
 				<LottieView
-					src={pictureSource(props.node)}
+					src={reachable(pictureSource(props.node))}
 					loop={props.node.props.loop !== false}
 					still={props.node.props.animate === false}
 					style={props.style}

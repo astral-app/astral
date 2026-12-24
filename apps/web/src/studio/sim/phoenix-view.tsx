@@ -32,6 +32,7 @@ import {
 	pictureSource,
 	spans,
 } from './phoenix-style';
+import { reachable } from './phone-media';
 import { childPath, frameStyle, measureTexts, scrollEnd } from './phoenix-layout';
 import { withKindDefaults } from './phoenix-kind-defaults';
 import { rememberNode } from './phoenix-inspector';
@@ -161,7 +162,7 @@ function PhoenixText(props: PhoenixViewProps) {
 			<For each={spans(props.node)} keyed={false}>
 				{(span, index) => (
 					<Show
-						when={span().image}
+						when={reachable(span().image ?? '')}
 						fallback={
 							<span
 								{...linkIn(props, index)}
@@ -353,7 +354,7 @@ export function PhoenixView(props: PhoenixViewProps) {
 			</Match>
 			<Match when={node().kind === 'lottie'}>
 				<LottieView
-					src={pictureSource(node())}
+					src={reachable(pictureSource(node()))}
 					loop={node().props.loop !== false}
 					still={node().props.animate === false}
 					style={style()}
@@ -362,7 +363,7 @@ export function PhoenixView(props: PhoenixViewProps) {
 			<Match when={node().kind === 'rive'}>
 				<RiveView props={node().props} style={style()} />
 			</Match>
-			<Match when={node().kind === 'player' && pictureSource(node())}>
+			<Match when={node().kind === 'player' && reachable(pictureSource(node()))}>
 				{(source) => (
 					<video
 						class='phoenix-player'
@@ -384,7 +385,7 @@ export function PhoenixView(props: PhoenixViewProps) {
 					spoken={props.spoken}
 				/>
 			</Match>
-			<Match when={isPicture(node()) && pictureSource(node())}>
+			<Match when={isPicture(node()) && reachable(pictureSource(node()))}>
 				{(source) => (
 					<img
 						{...spokenAttributes(saidIn(props))}

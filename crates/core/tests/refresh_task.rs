@@ -1,5 +1,5 @@
 use astral_core::support::refresh_task::{
-    CONTINUED_IDENTIFIER, IDENTIFIER, RefreshTask, continued, find, renamed,
+    CONTINUED_IDENTIFIER, IDENTIFIER, RefreshTask, continued, find, renamed, wake_session,
 };
 
 const DISCORD: &str = "com.hammerandchisel.discord";
@@ -50,6 +50,28 @@ fn reports_a_task_ios_would_never_launch() {
             false
         ),
         RefreshTask::Undeclared
+    );
+}
+
+#[test]
+fn a_renamed_app_is_woken_by_a_download_instead() {
+    let team = "com.hammerandchisel.discord.TEAM";
+    let unreachable = find(&permitted(&[IDENTIFIER]), team, false);
+
+    assert_eq!(
+        wake_session(&unreachable, team, false).as_deref(),
+        Some("com.hammerandchisel.discord.TEAM.astral-wake")
+    );
+    assert_eq!(wake_session(&unreachable, team, true), None);
+    assert_eq!(wake_session(&unreachable, "", false), None);
+    assert_eq!(wake_session(&RefreshTask::Undeclared, team, false), None);
+    assert_eq!(
+        wake_session(
+            &find(&permitted(&[IDENTIFIER]), DISCORD, false),
+            DISCORD,
+            false
+        ),
+        None
     );
 }
 
