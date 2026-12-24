@@ -117,7 +117,7 @@ impl World {
         self.send_opcode(INVALID_SESSION, &json!(resumable));
 
         if resumable {
-            self.emit("RESUMED", json!({}));
+            self.resume();
         } else {
             self.restart_sequence();
             self.connect();
@@ -126,6 +126,10 @@ impl World {
 
     pub fn reconnect(&mut self) {
         self.send_opcode(RECONNECT, &Value::Null);
+        self.resume();
+    }
+
+    pub fn resume(&mut self) {
         self.emit("RESUMED", json!({}));
     }
 }

@@ -1,3 +1,4 @@
+use crate::bots;
 use crate::clock::sent_at;
 use crate::ink;
 use crate::node::Prop;
@@ -920,6 +921,8 @@ fn extras(message: &Message, writing: &Writing) -> Option<Node> {
         .chain(message.files.iter().map(|shared| file(&shared.name)))
         .chain(message.embeds.iter().map(|shown| embed(shown, writing)))
         .chain(message.stickers.iter().map(sticker))
+        .chain(bots::controls(message))
+        .chain(message.whispered.then(|| bots::whisper(&message.id)))
         .collect();
     let reactions = (!message.reactions.is_empty()).then(|| {
         node("flow")
@@ -944,7 +947,18 @@ fn extras(message: &Message, writing: &Writing) -> Option<Node> {
 }
 
 fn content(message: &Message, leads: bool, writing: &Writing) -> Node {
-    let words = writing.message(message);
+    let words = if message.thinking {
+        let name = writing.person(&message.author).name;
+        vec![label(
+            format!("{name} is thinking…"),
+            16.0,
+            400,
+            20.0,
+            ink::MUTED,
+        )]
+    } else {
+        writing.message(message)
+    };
 
     node("view")
         .set("width", "fill")
@@ -1024,7 +1038,12 @@ fn row(message: &Message, leads: bool, answered: bool, writing: &Writing) -> Nod
         .set("align", "stretch");
 
     let Some(quoted) = &message.reply else {
-        return row.with(
+        let used = message
+            .used
+            .as_ref()
+            .map(|used| bots::used(&writing.person(&used.person).name, &used.command));
+
+        return row.maybe(used).with(
             body.set("padding", [16.0, 0.0, 16.0, 2.0])
                 .set("background", fill)
                 .with(gutter)
@@ -1183,7 +1202,7 @@ pub fn rows(messages: &[Message], writing: &Writing, replying: Option<&str>) -> 
 
         rows.push(row(
             message,
-            !same_day || !follows || message.reply.is_some(),
+            !same_day || !follows || message.reply.is_some() || message.used.is_some(),
             replying == Some(message.id.as_str()),
             writing,
         ));

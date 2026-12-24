@@ -4,7 +4,7 @@ use crate::clock::Clock;
 use crate::compose::ME;
 use crate::ink;
 use crate::node::{Node, Prop, node};
-use crate::snapshot::{Message, Person, Snapshot};
+use crate::snapshot::{Message, Person, Snapshot, Unsent};
 use astral_markdown::{Block, BlockKind, Emoji, Mention, MentionKind, Run, parse};
 
 const BODY_SIZE: f64 = 16.0;
@@ -451,6 +451,11 @@ impl Writing<'_> {
     pub fn message(&self, message: &Message) -> Vec<Node> {
         let look = Look {
             revealed: self.revealed.contains(&message.id),
+            color: match message.unsent {
+                Some(Unsent::Sending) => ink::MUTED,
+                Some(Unsent::Failed) => ink::DANGER,
+                None => BODY.color,
+            },
             ..BODY
         };
 

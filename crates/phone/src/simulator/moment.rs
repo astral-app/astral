@@ -2,8 +2,8 @@ use astral_core::discord::cache;
 use astral_core::lua::host::voice;
 
 use super::{
-    BTreeMap, BTreeSet, Controls, Form, Forwarding, Gathering, Picking, Question, Search,
-    Simulator, Slid, Stop, Subject, Value, Waiting, World,
+    AskedMenu, BTreeMap, BTreeSet, BotForm, Connection, Controls, Form, Forwarding, Gathering,
+    Picking, Question, Search, Simulator, Slid, Stop, Subject, Value, Waiting, World,
 };
 
 macro_rules! moment {
@@ -84,6 +84,9 @@ moment! {
     collapsed: BTreeSet<String>,
     revealed: BTreeSet<String>,
     waiting: Vec<Waiting>,
+    bot_menu: Option<AskedMenu>,
+    bot_form: Option<BotForm>,
+    connection: Connection,
 }
 
 impl Simulator {

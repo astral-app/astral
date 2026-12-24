@@ -1,3 +1,5 @@
+mod bots;
+mod connection;
 mod moment;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -8,20 +10,20 @@ use astral_core::lua::plugins::storage::Storage;
 use astral_core::wire::ids::wire_set_current_channel;
 use astral_guest::Payload;
 use astral_mirror::{
-    CLEAR_AFTER, COOLDOWNS, ChannelMenu, Clock, Form, Forwarding, Gathering, Link, ME, Managing,
-    Message, NamedEmoji, Order, Person, Pickings, Profile, SERVER_ID, Search, Snapshot, View,
-    clear_name, opening_channel, shelf_key, suggested_thread_name,
+    BotForm, CLEAR_AFTER, COOLDOWNS, ChannelMenu, Clock, Form, Forwarding, Gathering, Link, ME,
+    Managing, Message, NamedEmoji, Order, Person, Pickings, Profile, SERVER_ID, Search, Snapshot,
+    View, clear_name, opening_channel, shelf_key, suggested_thread_name,
 };
 use astral_world::{Act as Doing, Crowd, Pace, Response, Scene, World, ids, permissions};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::bridge::Ask;
-use crate::choices::{self, COMMUNITY, Outcome, Question};
+use crate::choices::{self, CHOICE, COMMUNITY, Outcome, Question, SHORT_CHOICE};
 use crate::controls::{self, Controls, first_text};
 use crate::dress;
 use crate::journal::{Cause, Journal};
-use crate::laid_over::{is_laid_over, lay_over, recorded_id};
+use crate::laid_over::{is_laid_over, lay_over, on_sheet, recorded_id};
 use crate::library::Library;
 use crate::pages::{self, CLEAR, Confirm, Errand, Field, MenuRow, STATUS, errand};
 use crate::picking::{Picking, ROWS_AT_ONCE, gif_embed, standard_stickers};
@@ -38,6 +40,9 @@ use crate::store::Store;
 use crate::suggest::{self, Asked};
 use crate::theme_choice::{self, AUTOMATIC, DARK};
 use crate::why::Why;
+use bots::AskedMenu;
+pub use connection::Network;
+use connection::{Connection, failed_answer};
 pub use moment::Moment;
 
 const VOICE_CHANNEL: u64 = 2;
@@ -95,30 +100,8 @@ const LINK_ROUTE: &str = "/open";
 const PAGES_PER_STOP: u64 = 64;
 const SHEETS_PER_PAGE: u64 = 8;
 const MAXIMUM_ROUNDS: usize = 8;
-const ONLINE_MS: f64 = 60.0;
-const SLOW_MS: f64 = 1500.0;
-const OFFLINE_ERROR: &str = "The Internet connection appears to be offline.";
 const PRESENCE_UPDATE: u64 = 3;
 const RECENT_MESSAGES: usize = 12;
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Network {
-    #[default]
-    Online,
-    Slow,
-    Offline,
-}
-
-impl Network {
-    pub fn name(self) -> &'static str {
-        match self {
-            Network::Online => "online",
-            Network::Slow => "slow",
-            Network::Offline => "offline",
-        }
-    }
-}
 
 #[derive(Deserialize)]
 pub struct Setup {
@@ -232,6 +215,8 @@ pub struct Simulator {
     voice_mode: Option<String>,
     asking: Option<&'static Question>,
     reordering: Option<astral_mirror::Choice>,
+    bot_menu: Option<AskedMenu>,
+    bot_form: Option<BotForm>,
     under_sheet: Option<Value>,
     answers: BTreeMap<&'static str, String>,
     clear_after: usize,
@@ -257,7 +242,7 @@ pub struct Simulator {
     signed_in: bool,
     android: bool,
     offset_minutes: i64,
-    network: Network,
+    connection: Connection,
     now_ms: f64,
     stale: bool,
     pages: usize,
@@ -652,6 +637,8 @@ impl Simulator {
             voice_mode: None,
             asking: None,
             reordering: None,
+            bot_menu: None,
+            bot_form: None,
             under_sheet: None,
             answers: BTreeMap::new(),
             clear_after: CLEAR_AFTER.len() - 1,
@@ -677,7 +664,7 @@ impl Simulator {
             signed_in: setup.me.is_some(),
             android,
             offset_minutes: setup.offset_minutes,
-            network: setup.network,
+            connection: Connection::new(setup.network),
             now_ms: setup.now_ms,
             stale: false,
             pages: 0,
@@ -795,19 +782,6 @@ impl Simulator {
         }
     }
 
-    pub fn set_network(&mut self, network: Network) {
-        let event = match network {
-            Network::Offline => "network.offline",
-            _ => "network.online",
-        };
-
-        if (self.network == Network::Offline) != (network == Network::Offline) {
-            self.announce(event);
-        }
-
-        self.network = network;
-    }
-
     pub fn announce(&mut self, event: &str) {
         match event {
             "gateway.invalid_session" => self.server.drop_session(false),
@@ -871,15 +845,19 @@ impl Simulator {
             name_draft: self.name_draft.clone(),
             server_muted: self.server_muted,
             voice_mode: self.voice_mode.clone(),
-            choice: self.reordering.clone().or_else(|| {
-                self.asking.map(|question| {
-                    question.choice(
-                        snapshot,
-                        &self.settings_shown(),
-                        question.kept(&self.answers),
-                    )
-                })
-            }),
+            bot_form: self.bot_form.clone(),
+            choice: self
+                .menu_choice()
+                .or_else(|| self.reordering.clone())
+                .or_else(|| {
+                    self.asking.map(|question| {
+                        question.choice(
+                            snapshot,
+                            &self.settings_shown(),
+                            question.kept(&self.answers),
+                        )
+                    })
+                }),
             answers: self.shown_answers(snapshot),
             clear_after: self.clear_after,
             server_profile: self.route_before(pages::CHOOSE_PROFILE)
@@ -1268,6 +1246,10 @@ impl Simulator {
             self.managing.changes.clear();
         }
 
+        if left.is_some_and(|stop| matches!(stop.screen.route, CHOICE | SHORT_CHOICE)) {
+            self.forget_bots();
+        }
+
         self.managing.query.clear();
         let in_place = matches!(self.route(), Some(CHAT | FORUM));
 
@@ -1301,6 +1283,15 @@ impl Simulator {
         }
     }
 
+    /// The node of the page's own tree behind one on the screen, where a sheet lies over another page.
+    fn recorded(&self, node: i32) -> i32 {
+        if self.route().is_some_and(is_laid_over) {
+            recorded_id(node)
+        } else {
+            node
+        }
+    }
+
     pub fn touch(&mut self, nodes: &[i32], touch: Touch) -> bool {
         let Some(tree) = self.phone.tree() else {
             return false;
@@ -1309,13 +1300,17 @@ impl Simulator {
             Touch::Tap => "press",
             Touch::Hold => "longPress",
         };
+        let nodes = if self.route().is_some_and(is_laid_over) {
+            on_sheet(nodes)
+        } else {
+            nodes.to_vec()
+        };
 
         let mut dead = None;
-        let is_over = self.route().is_some_and(is_laid_over);
 
         if let Some(menu) = find(&tree, &is_popover)
             && !nodes.iter().any(|id| {
-                let id = if is_over { recorded_id(*id) } else { *id };
+                let id = self.recorded(*id);
                 find(menu, &|node| node["id"] == i64::from(id)).is_some()
             })
         {
@@ -1323,7 +1318,7 @@ impl Simulator {
         }
 
         for id in nodes {
-            let id = if is_over { recorded_id(*id) } else { *id };
+            let id = self.recorded(id);
             let mut above = Vec::new();
             let Some(node) = locate(&tree, i64::from(id), &mut above) else {
                 continue;
@@ -1564,6 +1559,7 @@ impl Simulator {
     }
 
     pub fn type_into(&mut self, node: i32, text: &str) {
+        let node = self.recorded(node);
         let mut composer = false;
         let mut searching = false;
         let mut friends = false;
@@ -1678,7 +1674,10 @@ impl Simulator {
             "thread.name" => text.clone_into(&mut self.form.title),
             "share.search" => text.clone_into(&mut self.forwarding.query),
             "share-message" => text.clone_into(&mut self.forwarding.note),
-            _ => return,
+            _ => {
+                self.fill_bot_form(field, text);
+                return;
+            }
         }
 
         self.stale = true;
@@ -1740,6 +1739,10 @@ impl Simulator {
     }
 
     fn answer(&mut self, picked: &str) {
+        if self.answer_bot(picked) {
+            return;
+        }
+
         if self.reordering.take().is_some() {
             self.back();
             return;
@@ -1909,7 +1912,7 @@ impl Simulator {
             Errand::Answer(picked) => self.answer(&picked),
             Errand::Reorder(choice) => {
                 self.reordering = Some(choice);
-                self.open(crate::choices::CHOICE);
+                self.open(CHOICE);
             }
             Errand::ClearAfter(place) => self.clear_after = place,
             Errand::ChooseProfile(server) => {
@@ -2274,6 +2277,8 @@ impl Simulator {
                 self.draw();
                 self.keep_frame();
             }
+            Act::Control(message, control) => self.press_control(&message, &control),
+            Act::Dismiss(message) => self.dismiss_whisper(&message),
             Act::Reveal(message) => {
                 self.effects
                     .push(json!({ "kind": "reveal", "message": message }));
@@ -2647,6 +2652,10 @@ impl Simulator {
                     .guild_of(&self.channel)
                     .unwrap_or_else(|| "@me".to_owned());
                 self.copy(&format!("{SERVER_LINK}/{guild}/{}/{message}", self.channel));
+            }
+            "retry" => self.retry(&message),
+            "delete" if self.client.unsent(&self.channel, &message).is_some() => {
+                self.client.drop_unsent(&self.channel, &message);
             }
             "delete" => {
                 self.discord_request("DELETE", &path, &Value::Null);
@@ -3440,13 +3449,19 @@ impl Simulator {
             }
         }
 
-        let sent = self.discord_request(
-            "POST",
-            &format!("/channels/{}/messages", self.channel),
-            &body,
-        );
+        let is_sent = if self.connection.network == Network::Online {
+            self.discord_request(
+                "POST",
+                &format!("/channels/{}/messages", self.channel),
+                &body,
+            )
+            .is_some_and(|response| response.status < 300)
+        } else {
+            self.send_later(&body);
+            true
+        };
 
-        if sent.is_some_and(|response| response.status < 300) {
+        if is_sent {
             self.draft.clear();
             self.replying = None;
             self.effects
@@ -3485,7 +3500,7 @@ impl Simulator {
         route: &str,
         body: &Value,
     ) -> Option<HttpResponse> {
-        if self.network == Network::Offline {
+        if self.connection.is_offline() {
             self.effects
                 .push(json!({ "kind": "offline", "method": method, "path": route }));
             return None;
@@ -3534,11 +3549,9 @@ impl Simulator {
         let request = effect["request"].clone();
         let path = effect["path"].as_str().unwrap_or_default();
         let method = effect["method"].as_str().unwrap_or("GET");
-        let (delay, answer) = if self.network == Network::Offline {
-            (
-                0.0,
-                json!({ "kind": "discord", "request": request, "status": 0, "ok": false, "error": OFFLINE_ERROR }),
-            )
+        let (delay, error) = self.connection.answer();
+        let answer = if let Some(error) = error {
+            failed_answer(&request, error)
         } else {
             let body = match &effect["body"] {
                 Value::String(text) => serde_json::from_str(text).unwrap_or(Value::Null),
@@ -3551,24 +3564,16 @@ impl Simulator {
             } else {
                 answer.body.to_string()
             };
-            let delay = if self.network == Network::Slow {
-                SLOW_MS
-            } else {
-                ONLINE_MS
-            };
 
-            (
-                delay,
-                json!({
-                    "kind": "discord",
-                    "request": request,
-                    "status": answer.status,
-                    "ok": (200..300).contains(&answer.status),
-                    "url": format!("{API}{path}"),
-                    "headers": answer.headers,
-                    "body": text,
-                }),
-            )
+            json!({
+                "kind": "discord",
+                "request": request,
+                "status": answer.status,
+                "ok": (200..300).contains(&answer.status),
+                "url": format!("{API}{path}"),
+                "headers": answer.headers,
+                "body": text,
+            })
         };
         self.waiting.push(Waiting {
             due_ms: self.now_ms + delay,
@@ -3589,7 +3594,7 @@ impl Simulator {
                     crowd.heard(&self.server, &event);
                 }
 
-                self.arrive(event);
+                self.hold_or_arrive(event);
             }
         }
     }
@@ -3610,6 +3615,15 @@ impl Simulator {
     }
 
     fn receive(&mut self, event: &Value) {
+        if let Some(nonce) = event["d"]["nonce"].as_str() {
+            let channel = event["d"]["channel_id"].as_str().unwrap_or_default();
+            self.client.drop_unsent(channel, nonce);
+        }
+
+        if event["t"] == "INTERACTION_MODAL_CREATE" {
+            self.open_bot_form(&event["d"]);
+        }
+
         let before = self.client.revision();
         let rows = self.client.receive(event);
         self.store.write(&rows);
@@ -3660,7 +3674,9 @@ impl Simulator {
         let user = command["user"].as_str().unwrap_or_default();
         let done = self.server.act(user, &guild, &channel, act)?;
         self.sync();
-        self.voice_frames(command, user);
+        if !self.connection.is_offline() {
+            self.voice_frames(command, user);
+        }
 
         Ok(done)
     }
@@ -3807,6 +3823,10 @@ impl Simulator {
             .and_then(|message| serde_json::from_str::<Value>(message).ok())
             .unwrap_or_default();
 
+        if self.connection.is_offline() {
+            return;
+        }
+
         if message["op"] == PRESENCE_UPDATE {
             let me = self.server.me.clone();
             let status = message["d"]["status"].as_str().unwrap_or("online");
@@ -3834,6 +3854,9 @@ impl Simulator {
             self.phone.complete(&waiting.answer);
         }
 
+        self.send_waiting();
+        self.deliver();
+
         let pumped = self.phone.pump(now_ms);
         self.settle_effects(pumped.effects);
 
@@ -3849,6 +3872,7 @@ impl Simulator {
             }
         }
 
+        self.server.keep_promises();
         self.sync();
         self.let_crowd_act();
         let drawn = self.stale;
@@ -3878,7 +3902,10 @@ impl Simulator {
         let next = self
             .waiting
             .iter()
-            .map(|waiting| (waiting.due_ms - now_ms).max(0.0))
+            .map(|waiting| waiting.due_ms)
+            .chain(self.connection.next_ms())
+            .chain(self.server.next_promise_ms().map(|due| due as f64))
+            .map(|due_ms| (due_ms - now_ms).max(0.0))
             .chain(self.journal.shot_due_in(now_ms))
             .chain(pumped.next_ms)
             .chain(self.crowd_due_in())

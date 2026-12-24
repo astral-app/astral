@@ -319,10 +319,10 @@ fn severity_number(severity: Severity) -> u8 {
 }
 
 fn diagnostic_json(problem: &Problem, source: &str) -> Value {
-    let range = problem.fix.as_ref().map_or_else(
-        || line_range(problem, source),
-        |fix| range_of(source, fix_span(fix)),
-    );
+    let range = match &problem.fix {
+        Some(fix) if problem.column.is_none() => range_of(source, fix_span(fix)),
+        _ => line_range(problem, source),
+    };
 
     json!({
         "range": range,
@@ -332,11 +332,33 @@ fn diagnostic_json(problem: &Problem, source: &str) -> Value {
     })
 }
 
+fn title_of(fix: &Fix) -> String {
+    fix.title
+        .clone()
+        .unwrap_or_else(|| format!("Change to {}", fix.replacement))
+}
+
 fn fix_span(fix: &Fix) -> Span {
     Span {
         start: fix.start,
         end: fix.end,
     }
+}
+
+/// Where the editor marks a problem that has a fix.
+fn marked_span(problem: &Problem, fix: &Fix, source: &str) -> Span {
+    let Some(column) = problem.column else {
+        return fix_span(fix);
+    };
+
+    let start = position_offset(source, problem.line.saturating_sub(1), column - 1);
+    let line = source[start..].lines().next().unwrap_or_default();
+    let end = match problem.length {
+        Some(length) => start + position_offset(line, 0, length),
+        None => start + line.len(),
+    };
+
+    Span { start, end }
 }
 
 fn line_range(problem: &Problem, source: &str) -> Value {
@@ -595,10 +617,13 @@ impl Server {
         self.problems(uri, text)
             .iter()
             .filter_map(|problem| Some((problem, problem.fix.as_ref()?)))
-            .filter(|(_, fix)| fix.start <= end && start <= fix.end)
+            .filter(|(problem, fix)| {
+                let marked = marked_span(problem, fix, text);
+                marked.start <= end && start <= marked.end
+            })
             .map(|(problem, fix)| {
                 json!({
-                    "title": format!("Change to {}", fix.replacement),
+                    "title": title_of(fix),
                     "kind": "quickfix",
                     "isPreferred": true,
                     "diagnostics": [diagnostic_json(problem, text)],

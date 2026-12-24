@@ -7,6 +7,10 @@ local GIF_AUTO_PLAY = { TEXT_AND_IMAGES, 11, 1 }
 local ANIMATE_EMOJI = { TEXT_AND_IMAGES, 14, 1 }
 local ANIMATE_STICKERS = { TEXT_AND_IMAGES, 15, 1 }
 local ALWAYS_ANIMATE_STICKERS = 0
+local WARM = 1
+local PAUSE_WHEN_WARM = "pauseWhenWarm"
+
+local heat = 0
 
 local TOGGLES = {
 	{ key = "avatars", title = "AVATARS" },
@@ -23,8 +27,14 @@ for _, toggle in ipairs(TOGGLES) do
 	astral.settings.switch(toggle.key, t(toggle.title), true, { subtitle = t($"{toggle.title}_SUBTITLE") })
 end
 
+astral.settings.switch(PAUSE_WHEN_WARM, t("PAUSE_WHEN_WARM"), true, { subtitle = t("PAUSE_WHEN_WARM_SUBTITLE") })
+
+local fn paused()
+	return heat >= WARM and astral.settings.values[PAUSE_WHEN_WARM] != false
+end
+
 local fn enabled(key)
-	return astral.settings.values[key] != false
+	return astral.settings.values[key] != false and not paused()
 end
 
 local fn with_query(url, key, value)
@@ -173,10 +183,25 @@ local fn sync_overrides()
 	end
 end
 
+local fn apply()
+	sync_overrides()
+	astral.ui.refresh()
+end
+
 sync_overrides()
 for _, toggle in ipairs(TOGGLES) do
-	astral.settings.on_change(toggle.key, fn()
-		sync_overrides()
-		astral.ui.refresh()
-	end)
+	astral.settings.on_change(toggle.key, apply)
+end
+astral.settings.on_change(PAUSE_WHEN_WARM, apply)
+
+local fn follow_heat(event)
+	local was_paused = paused()
+	heat = event.arguments.level or 0
+	if paused() != was_paused then
+		apply()
+	end
+end
+
+if not pcall(astral.events.tap, "@thermalState", follow_heat) then
+	astral.log("This version of Discord does not report how warm the phone is")
 end

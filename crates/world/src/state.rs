@@ -3,8 +3,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use astral_mirror::{Person, Reply};
 use serde_json::{Value, json};
 
+use crate::bots::{Promise, THINKING};
 use crate::buckets::Bucket;
 use crate::ids;
+use crate::mirrored::has_flag;
 use crate::permissions::{self, EVERYTHING, MEMBER};
 
 pub const TEXT: u64 = 0;
@@ -77,6 +79,7 @@ pub struct World {
     pub(crate) asked_at: Vec<i64>,
     pub(crate) buckets: BTreeMap<String, Bucket>,
     pub viewing_as: Option<Vec<String>>,
+    pub(crate) promises: Vec<Promise>,
     pub unhurried: bool,
     events: Vec<Value>,
     sequence: u64,
@@ -573,13 +576,17 @@ impl World {
             ))
         });
         let message = self.message_mut(channel, id)?;
+        let was_thinking = has_flag(message, THINKING);
 
         for (name, value) in changes.as_object()? {
             message[name] = value.clone();
         }
 
         if let Some((mentions, everyone)) = rewritten {
-            message["edited_timestamp"] = json!(edited);
+            if !was_thinking {
+                message["edited_timestamp"] = json!(edited);
+            }
+
             message["mentions"] = json!(mentions);
             message["mention_everyone"] = json!(everyone);
         }

@@ -1,12 +1,14 @@
 use std::collections::BTreeMap;
 
 use astral_mirror::{
-    Channel, Direct, Embed, File, Friend, Group, ME, Message, Notice, Person, Picture, Reaction,
-    Reply, Role, SERVER_ID, Server, ServerTag, Snapshot, Sticker, Tag, Thread,
+    BotMenu, Button, Channel, ChoiceOption, ControlRow, Direct, Embed, File, Friend, Group, ME,
+    Message, Notice, Person, Picture, Reaction, Reply, Role, SERVER_ID, Server, ServerTag,
+    Snapshot, Sticker, Tag, Thread, Unsent, Used,
 };
 
 use serde_json::{Value, json};
 
+use crate::bots::{EPHEMERAL, THINKING};
 use crate::ids;
 use crate::permissions::{MANAGE_THREADS, MEMBER, SEND_IN_THREADS, SEND_MESSAGES, VIEW_CHANNEL};
 
@@ -23,6 +25,9 @@ const PINNED: u64 = 1 << 1;
 pub(crate) const JOINED: u64 = 7;
 pub(crate) const BOOSTED: u64 = 8;
 const REPLY: u64 = 19;
+const ACTION_ROW: u64 = 1;
+const BUTTON: u64 = 2;
+const TEXT_MENU: u64 = 3;
 pub(crate) const PIN_NOTICE: u64 = 6;
 pub(crate) const THREAD_NOTICE: u64 = 18;
 pub(crate) const THREAD_STARTER: u64 = 21;
@@ -144,6 +149,75 @@ fn embed_of(value: &Value) -> Embed {
         thumbnail: picture_of(&value["thumbnail"]),
         video: picture_of(&value["video"]),
     }
+}
+
+pub(crate) fn has_flag(message: &Value, flag: u64) -> bool {
+    message["flags"].as_u64().unwrap_or_default() & flag != 0
+}
+
+fn button_of(part: &Value) -> Button {
+    Button {
+        id: text(part, "custom_id").to_owned(),
+        label: text(part, "label").to_owned(),
+        style: part["style"]
+            .as_u64()
+            .and_then(|style| u8::try_from(style).ok())
+            .unwrap_or_default(),
+        url: part["url"].as_str().map(str::to_owned),
+        disabled: part["disabled"] == true,
+    }
+}
+
+fn menu_of(part: &Value) -> BotMenu {
+    BotMenu {
+        id: text(part, "custom_id").to_owned(),
+        placeholder: part["placeholder"]
+            .as_str()
+            .unwrap_or("Make a selection")
+            .to_owned(),
+        options: part["options"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|option| ChoiceOption {
+                id: text(option, "value").to_owned(),
+                name: text(option, "label").to_owned(),
+                icon: String::new(),
+            })
+            .collect(),
+    }
+}
+
+fn controls_of(message: &Value) -> Vec<ControlRow> {
+    let parts = |row: &Value| row["components"].as_array().cloned().unwrap_or_default();
+
+    message["components"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|row| row["type"] == ACTION_ROW)
+        .map(|row| ControlRow {
+            buttons: parts(row)
+                .iter()
+                .filter(|part| part["type"] == BUTTON)
+                .map(button_of)
+                .collect(),
+            menu: parts(row)
+                .iter()
+                .find(|part| part["type"] == TEXT_MENU)
+                .map(menu_of),
+        })
+        .collect()
+}
+
+fn unsent_of(message: &Value) -> Option<Unsent> {
+    message["unsent"]["failed"].as_bool().map(|failed| {
+        if failed {
+            Unsent::Failed
+        } else {
+            Unsent::Sending
+        }
+    })
 }
 
 fn poll_card(poll: &Value) -> Embed {
@@ -403,6 +477,15 @@ pub fn person_of(
 }
 
 impl World {
+    fn used(&self, message: &Value) -> Option<Used> {
+        let name = message["interaction"]["name"].as_str()?;
+
+        Some(Used {
+            person: self.shown_as(text(&message["interaction"]["user"], "id")),
+            command: name.to_owned(),
+        })
+    }
+
     fn resolved(&self, author: &str) -> String {
         if author == ME {
             self.me.clone()
@@ -575,6 +658,16 @@ impl World {
         })
     }
 
+    /// Who wrote in a channel without being a member, such as a bot people brought along.
+    fn strangers<'a>(&'a self, guild: &'a Guild) -> impl Iterator<Item = &'a String> {
+        self.messages
+            .values()
+            .flat_map(BTreeMap::values)
+            .filter_map(|message| self.users.get_key_value(text(&message["author"], "id")))
+            .map(|(id, _)| id)
+            .filter(|id| !guild.members.contains_key(*id))
+    }
+
     pub fn person(&self, id: &str) -> Person {
         let member = self
             .guilds
@@ -717,6 +810,11 @@ impl World {
 
         Message {
             id: id.to_owned(),
+            unsent: unsent_of(message),
+            thinking: has_flag(message, THINKING),
+            whispered: has_flag(message, EPHEMERAL),
+            used: self.used(message),
+            controls: controls_of(message),
             author: self.shown_as(text(&message["author"], "id")),
             edited: message["edited_timestamp"].is_string(),
             joined: message["type"] == JOINED,
@@ -800,9 +898,9 @@ impl World {
                 since_ms: ids::moment(text(tie, "since")),
             })
             .collect();
-        let contacts = friends
-            .iter()
-            .map(|friend| &friend.id)
+        let contacts = self
+            .strangers(guild)
+            .chain(friends.iter().map(|friend| &friend.id))
             .chain(directs.iter().flat_map(|direct| &direct.people))
             .chain([&self.me])
             .map(|id| (self.shown_as(id), self.contact(id)))

@@ -1,7 +1,7 @@
 use crate::compose::{Composer, ME, all, children, id_of, named, of_kind, prop};
 use crate::ink;
 use crate::node::{Node, node};
-use crate::snapshot::Message;
+use crate::snapshot::{Message, Unsent};
 use crate::text::label;
 use serde_json::Value;
 
@@ -15,6 +15,7 @@ const HEART: &str = "message.actions.quick_reaction:unicode:2764-fe0f";
 pub type Row = (&'static str, &'static str, &'static str);
 
 const EDIT: Row = ("edit", "Edit Message", "ic_mana_pencil");
+const RETRY: Row = ("retry", "Retry", "ic_mana_retry");
 const REPLY: Row = ("reply", "Reply", "ic_mana_arrow_angle_left_up");
 const FORWARD: Row = ("forward", "Forward", "ic_mana_arrow_angle_right_up");
 const CREATE_THREAD: Row = ("create_thread", "Create Thread", "ic_mana_thread");
@@ -179,7 +180,8 @@ impl Composer<'_> {
             .saved
             .iter()
             .any(|(_, saved)| *saved == message.id);
-        let cards = [
+        let unsent = message.unsent;
+        let sent_cards = [
             chosen(&[
                 (EDIT, own && !message.forwarded && !is_notice),
                 (REPLY, !is_notice),
@@ -208,6 +210,15 @@ impl Composer<'_> {
                 (DELETE, own || moderates),
             ]),
         ];
+        let cards = if unsent.is_some() {
+            [
+                chosen(&[(RETRY, unsent == Some(Unsent::Failed))]),
+                vec![COPY_TEXT],
+                vec![DELETE],
+            ]
+        } else {
+            sent_cards
+        };
         let holds_actions = |node: &Value| {
             children(node).any(|child| {
                 let id = prop(child, "accessibilityId");
