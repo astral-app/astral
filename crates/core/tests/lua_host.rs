@@ -5119,6 +5119,49 @@ fn gateway_and_http_intercepts(work: &Path) {
     );
     let batch = recorded(&batches);
     assert_eq!(batch.len(), 1);
+
+    let reason = |call: &str| {
+        eval(
+            "astral.intercept",
+            &format!(
+                "local sent, issue = astral.gateway.{call} return tostring(sent) .. ' ' .. (issue and table.concat({{issue.reason, issue.field or '-', tostring(issue.index)}}, ' ') or 'fine')"
+            ),
+        )
+    };
+
+    assert_eq!(
+        reason("dispatch('MESSAGE_DELETE', {id = '1', channel_id = '2'})"),
+        "true fine"
+    );
+    assert_eq!(
+        reason("dispatch('MESSAGE_DELETE', {id = '1'})"),
+        "true missing_field channel_id nil"
+    );
+    assert_eq!(
+        reason("dispatch('MESSAGE_DELETE', {id = 1, channel_id = '2'})"),
+        "true invalid_field id nil"
+    );
+    assert_eq!(
+        reason(
+            "dispatch_many({{type = 'CHANNEL_DELETE', data = {id = '1'}}, {type = 'TYPING_START', data = {channel_id = '1'}}})"
+        ),
+        "true missing_field user_id 2"
+    );
+    on("dispatchGateway", |_| json!(false));
+    assert_eq!(
+        reason("dispatch('MESSAGE_DELETE', {id = '1', channel_id = '2'})"),
+        "false undelivered - nil"
+    );
+    astral_core::lua::host::gateway_events::set_known(|name| Some(name != "NO_SUCH_EVENT"));
+    assert_eq!(
+        reason("dispatch('NO_SUCH_EVENT', {})"),
+        "false unknown_event - nil"
+    );
+    let record = dispatched.clone();
+    on("dispatchGateway", move |arguments| {
+        push(&record, text_at(arguments, 0));
+        json!(true)
+    });
     let frames: Vec<Value> = batch[0]
         .lines()
         .map(|line| serde_json::from_str(line).expect("frame"))

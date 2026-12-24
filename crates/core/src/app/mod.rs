@@ -29,6 +29,7 @@ pub mod node_pick;
 pub mod notification_log;
 pub mod overlays;
 mod pages;
+pub mod phoenix_names;
 pub mod phoenix_nodes;
 pub mod phoenix_preview;
 pub mod phoenix_sheets;
@@ -531,6 +532,7 @@ pub fn start() -> usize {
         dev::start(current);
         crate::settings::store::on_change(cloud::settings_changed);
         crate::lua::host::api::on_synced_change(cloud::storage_changed);
+        crate::lua::host::gateway_events::set_known(phoenix_names::holds);
         cloud::foreground();
 
         if current.recovering() && !safe_mode {

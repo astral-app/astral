@@ -306,6 +306,12 @@ lua_enums! {
         Audio = "audio",
         Unknown = "unknown",
     }
+    DispatchProblem {
+        UnknownEvent = "unknown_event",
+        MissingField = "missing_field",
+        InvalidField = "invalid_field",
+        Undelivered = "undelivered",
+    }
     DispatchType {
         Ready = "READY",
         ReadySupplemental = "READY_SUPPLEMENTAL",
