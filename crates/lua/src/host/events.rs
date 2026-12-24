@@ -744,7 +744,7 @@ fn note_dispatch(plugin: *mut Plugin, lua: &Lua, kind: &str) {
     host::activity::answered(plugin.identifier(), kind, outcome);
 }
 
-fn skip_oversized_event(plugin: *mut Plugin, kind: &str) {
+pub(super) fn skip_oversized_event(plugin: *mut Plugin, kind: &str) {
     let identifier = unsafe { (*plugin).identifier() };
     crate::support::log::log(
         crate::support::log::WARNING,
@@ -956,6 +956,10 @@ pub fn process_gateway_message(message: &[u8]) -> Option<String> {
         return None;
     }
 
+    if let Some(redraw) = super::message_layers::own_redraw(message) {
+        return Some(redraw);
+    }
+
     super::gateway_recording::note(message);
     let kind = event_kind(message);
     super::voice::observe_gateway(message, &kind);
@@ -988,7 +992,10 @@ pub fn process_gateway_message(message: &[u8]) -> Option<String> {
         return Some(known);
     }
 
-    (verdict == Verdict::Changed || refreshed || overridden).then(|| envelope.to_string())
+    let layered = super::message_layers::on_event(&mut envelope);
+
+    (verdict == Verdict::Changed || refreshed || overridden || layered)
+        .then(|| envelope.to_string())
 }
 
 const MESSAGE_FIELDS: [&[&str]; 11] = [
@@ -1067,6 +1074,7 @@ fn process_message_frame(message: &[u8], kind: &EventKind) -> Option<Option<Stri
     if !matches!(kind.as_str(), "MESSAGE_CREATE" | "MESSAGE_UPDATE")
         || identity::appears_in(message)
         || has_gateway_subscriber(kind)
+        || super::message_layers::in_use()
     {
         return None;
     }

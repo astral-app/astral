@@ -2390,6 +2390,15 @@ function astral.messages.search(query, options) end
 ---Sees every message as a table: `send` before it goes out, with its text, `attachments`, `message_reference` and `sticker_ids`, and `receive` as it arrives, changes or loads from history. Plugins run in the order they are listed, each with the changes of the ones before. Fields you do not touch stay as they were. `send` needs `net.discord`, and `messages.local` to remove an unsent row; `receive` needs `net.discord` and `events.gateway`. API 0.18.0.
 ---@param hooks astral.MessageHooks
 function astral.messages.hook(hooks) end
+---@class astral.MessageLayer
+---Draws one message, a list of them, or every message astral knows again, after what your function looks up or a setting has changed. A message that comes out the same is left alone.
+---@field redraw fun(self: astral.MessageLayer, messages?: astral.Snowflake|astral.Snowflake[])
+---Takes the layer off every message.
+---@field remove fun(self: astral.MessageLayer)
+---Shows messages differently without losing what they were: astral keeps each message as Discord has it and lays your version on top. `draw(message, context)` gets a copy to change, and returns it or nil to leave it alone; `context.channel_id` is its channel. It runs for new, changed and loaded messages and for every `redraw`, always from the original, so an edit in Discord changes what is beneath and your layer is drawn over it again. Layers come after every `astral.messages.hook`, in the order plugins are listed, each over the ones before. Turning the plugin off takes its layer away. The last 500 messages are kept. Needs `net.discord`, `events.gateway` and `messages.local`. API 0.19.0.
+---@param draw fun(message: table, context: { channel_id: astral.Snowflake }): table?
+---@return astral.MessageLayer
+function astral.messages.layer(draw) end
 ---@class astral.TransformOptions
 ---@field required? boolean keeps a message unsent when the callback fails, until the user sends it anyway or turns the plugin off (API 0.18.0)
 ---Changes the text of messages before they are sent or edited: `callback(content, { channel_id, operation })` returns the new text or nil. Needs `discord.messages.send`.

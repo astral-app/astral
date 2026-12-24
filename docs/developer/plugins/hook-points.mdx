@@ -78,4 +78,5 @@ Each registers a function astral calls whenever its moment comes, until the plug
 | `astral.commands.register{name, description, options?, execute}` |
 | `astral.keys.register({ input, modifiers?, title }, fn)` |
 | `astral.messages.hook{send?: fn(message, context), receive?: fn(message, context), required?}` |
+| `astral.messages.layer(fn(message, context))` |
 | `astral.messages.transform(fn, options?)` |

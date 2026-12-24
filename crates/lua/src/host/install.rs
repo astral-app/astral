@@ -106,6 +106,14 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
     function(lua, plugin, "leave_task", started::leave_task);
     function(lua, plugin, "lazy_field", ui::lazy_field);
     function(lua, plugin, "encode_like", api::encode_json_like);
+    function(lua, plugin, "add_layer", super::message_layers::add);
+    function(
+        lua,
+        plugin,
+        "redraw_layers",
+        super::message_layers::redraw_messages,
+    );
+    function(lua, plugin, "remove_layer", super::message_layers::remove);
     function(lua, plugin, "closest", super::suggestions::closest);
     function(lua, plugin, "shown_string", ui::shown_string);
     function(lua, plugin, "shown_ending", ui::shown_ending);
