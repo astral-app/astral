@@ -17,7 +17,7 @@ Every package runs the same core, so jailed and jailbroken installs behave the s
 
 | Install | Package |
 | --- | --- |
-| **Sideloaded** | The sideload IPA. Installs next to stock Discord |
+| **Sideloaded** | The sideload IPA. Installs next to stock Discord when your signer gives it an ID of its own |
 | **Jailbroken** | A `.deb`: `iphoneos-arm64` (rootless) or `iphoneos-arm64e` (roothide) |
 
 </Tab>
@@ -39,10 +39,15 @@ Without a jailbreak, the right tool depends on your iOS version, whether you hav
 | --- | --- |
 | **A Mac or Windows PC** | AltStore, installed from the computer with AltServer |
 | **A Linux computer** | iloader, with the sideload IPA |
-| **No computer** | AltStore 2.3 or newer with Remote AltServer |
+| **No computer, iOS 27 or newer** | SideInstaller, which sets up SideStore on the iPhone itself |
+| **No computer, iOS 18 to 26** | AltStore 2.3 or newer with Remote AltServer |
 | **A paid certificate** | Feather |
 
-Apps signed with a free Apple Account expire after 7 days, so AltStore renews them. astral needs iOS 18 or newer, like Discord.
+Apps signed with a free Apple Account expire after 7 days, so AltStore or SideStore renews them. astral needs iOS 18 or newer, like Discord.
+
+AltStore and SideStore give astral an ID of its own, so it sits beside the App Store's Discord. Feather keeps Discord's ID unless you change the Identifier while signing, and iOS won't install that beside the App Store's Discord. Use the same ID for every update, or the update installs as a second app. When a new version is out, astral shows the ID you used in Settings under Updates.
+
+Install SideInstaller only from [its repository](https://github.com/FrizzleM/SideInstaller) or sideinstaller.net. It asks for your Apple Account, and copies on other sites can steal it.
 
 ## First Time on Android
 

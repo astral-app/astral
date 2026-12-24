@@ -322,6 +322,7 @@ pub fn environment_facts() -> Map<String, Value> {
 
     let facts = json!({
         "bundlePath": bundle.bundlePath().to_string(),
+        "bundleIdentifier": text(bundle.bundleIdentifier()),
         "discordBuild": discord_build(&bundle),
         "executablePath": text(bundle.executablePath()),
         "documentsPath": documents_path(),

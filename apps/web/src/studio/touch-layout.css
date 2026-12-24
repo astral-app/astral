@@ -45,8 +45,34 @@
 	background: var(--pg-panel);
 }
 
+.pg[data-layout='touch'] :is(.sw-folder, .sw-slash) {
+	display: none;
+}
+
+.pg[data-layout='touch'] .pg-bar > *,
+.pg[data-layout='touch'] .sw-crumb {
+	flex: none;
+}
+
+.pg[data-layout='touch'] .pg-project-name {
+	max-width: 7em;
+}
+
+.pg[data-layout='touch'] .pane-tabs > .pg-seg {
+	flex: none;
+}
+
+.pg[data-layout='touch'] .plugin-facts {
+	min-width: 0;
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
 .pg-touch-tabs > button {
 	min-height: 44px;
+	border: 0;
+	background: none;
+	cursor: pointer;
 	border-radius: var(--r-sm);
 	color: var(--fg-3);
 	font: var(--pg-meta);

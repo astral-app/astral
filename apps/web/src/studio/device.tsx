@@ -18,7 +18,7 @@ import { createHint } from './commands';
 import { APP_THEMES, type AppTheme } from './colors';
 import { Phone } from './phone';
 import { MirrorView } from './mirror-view';
-import { Unsupported, UnusedPermissions } from './unsupported';
+import { HeldOffline, Unsupported, UnusedPermissions } from './unsupported';
 import { frameSize, type PhoneSize } from './phone-size';
 import { KEYS } from './keys';
 import type { Buzz } from './phone-control';
@@ -364,6 +364,7 @@ export function Device(props: DeviceProps) {
 				</Tooltip>
 			</div>
 			<Show when={props.studio.mode === 'plugin'}>
+				<HeldOffline session={props.session} />
 				<Unsupported session={props.session} tryOnPhone={props.tryOnPhone} />
 				<UnusedPermissions session={props.session} />
 			</Show>

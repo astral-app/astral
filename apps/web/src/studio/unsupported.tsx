@@ -11,6 +11,26 @@ function listed(names: string[]): string {
 }
 
 /**
+ * Says that an addon from someone's link is kept offline, with the way to let it go online.
+ * @param props The session.
+ * @returns The mark, or nothing for the user's own addons.
+ */
+export function HeldOffline(props: { session: Session }) {
+	return (
+		<Show when={props.session.fromLink}>
+			<div class='device-unsupported' role='status'>
+				<span title='It can use the internet, and your astral account when you are signed in, once you allow it.'>
+					<b>Offline</b> Opened from a link
+				</span>
+				<button type='button' class='pg-input' onClick={() => props.session.letOnline()}>
+					Let it go online
+				</button>
+			</div>
+		</Show>
+	);
+}
+
+/**
  * Lists the permissions the addon declares but has not used yet, so its manifest can ask for less.
  * @param props The session.
  * @returns The mark, or nothing while every declared permission was used.
