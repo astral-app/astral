@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use crate::api::{self as lua, Mode, NOREF};
 
 use crate::host::api::Outcome;
+use crate::host::gateway_events;
 use crate::host::permission_prompt::Decision;
 use crate::host::required_hooks::RequiredHook;
 use crate::host::rules::{PatchRule, TextRule};
@@ -2604,13 +2605,35 @@ pub fn dispatch_gateway_event(lua: &mut Lua) -> Outcome {
     };
 
     let message = gateway_frame("astral.gateway.dispatch", &kind, &data)?;
+    let problem = gateway_events::check(&kind, &data);
+    let delivered = host::platform_flag(crate::host::platform_call::Call::DispatchGateway {
+        message: &message,
+    });
 
-    push_flag(
+    answer_dispatch(
         lua,
-        host::platform_flag(crate::host::platform_call::Call::DispatchGateway {
-            message: &message,
-        }),
+        delivered,
+        problem.map(|problem| (kind.as_str(), problem)),
     )
+}
+
+fn answer_dispatch(
+    lua: &mut Lua,
+    delivered: bool,
+    problem: Option<(&str, gateway_events::Problem)>,
+) -> Outcome {
+    lua.push_bool(delivered);
+
+    if let Some((kind, problem)) = problem {
+        gateway_events::report(me(lua).identifier(), kind, problem);
+        problem.push(lua);
+    } else if delivered {
+        lua.push_nil();
+    } else {
+        gateway_events::Problem::undelivered().push(lua);
+    }
+
+    Ok(2)
 }
 
 pub fn dispatch_gateway_events(lua: &mut Lua) -> Outcome {
@@ -2633,23 +2656,32 @@ pub fn dispatch_gateway_events(lua: &mut Lua) -> Outcome {
         ));
     }
 
+    let kind_of = |event: &Value| event["type"].as_str().unwrap_or_default().to_owned();
     let frames = events
-        .into_iter()
-        .map(|event| {
-            let kind = event["type"].as_str().unwrap_or_default().to_owned();
-            gateway_frame(FUNCTION, &kind, &event["data"])
-        })
+        .iter()
+        .map(|event| gateway_frame(FUNCTION, &kind_of(event), &event["data"]))
         .collect::<Result<Vec<_>, _>>()?;
 
     if frames.is_empty() {
-        return push_flag(lua, true);
+        return answer_dispatch(lua, true, None);
     }
 
-    push_flag(
+    let problem = events.iter().enumerate().find_map(|(index, event)| {
+        let kind = kind_of(event);
+        let problem = gateway_events::check(&kind, &event["data"])?;
+
+        Some((kind, problem.at(index + 1)))
+    });
+    let delivered = host::platform_flag(crate::host::platform_call::Call::DispatchGatewayMany {
+        messages: &frames.join("\n"),
+    });
+
+    answer_dispatch(
         lua,
-        host::platform_flag(crate::host::platform_call::Call::DispatchGatewayMany {
-            messages: &frames.join("\n"),
-        }),
+        delivered,
+        problem
+            .as_ref()
+            .map(|(kind, problem)| (kind.as_str(), *problem)),
     )
 }
 

@@ -2937,6 +2937,89 @@ fn draw_overview() {
     }
 }
 
+const DRAWN_AVATARS: i32 = 5;
+
+fn draw(batch: &support::batch::Batch) {
+    let mut buffer = astral_core::wire::out::AstralWireBuffer {
+        bytes: core::ptr::null_mut(),
+        length: 0,
+    };
+
+    unsafe {
+        astral_core::wire::rewrite::astral_settings_rewrite(
+            batch.0.as_ptr(),
+            batch.0.len(),
+            &raw mut buffer,
+        );
+        astral_core::wire::rewrite::astral_wire_buffer_free(&raw mut buffer);
+    }
+}
+
+fn refreshing_one_user_draws_only_their_rows(work: &Path) {
+    let root = work.join("scoped-refresh-host");
+    plugin(
+        &root,
+        "rings",
+        &manifest("astral.rings", &["ui.patch"]),
+        "astral.state.drawn, astral.state.width = {}, 0\nastral.ui.patch({ source = 'https://cdn.discordapp.com/avatars/' }, fn(node) table.insert(astral.state.drawn, tostring(node.key)) astral.state.width += 1 return { border_width = 1, border_color = 0xFF000000 + astral.state.width } end)\n",
+    );
+    on("refreshDecorations", |_| {
+        astral_core::app::refresh_decorations();
+        Value::Null
+    });
+    on("refreshParts", |_| {
+        astral_core::app::refresh_parts();
+        Value::Null
+    });
+    start_host(&root, developer_settings(&root), None);
+    astral_core::wire::patch::astral_wire_set_node_patcher(Some(nodes::astral_lua_patch_node));
+    draw(&support::batch::Batch::chat(DRAWN_AVATARS));
+
+    let drawn_by = |call: &str| {
+        eval(
+            "astral.rings",
+            &format!("astral.state.drawn = {{}} astral.ui.refresh({call})"),
+        );
+        let changed = !astral_core::app::pending_updates().is_empty();
+        let drawn = eval(
+            "astral.rings",
+            "return table.concat(astral.state.drawn, ' ')",
+        );
+
+        (drawn, changed)
+    };
+
+    let everything = drawn_by("").0;
+    assert_eq!(
+        everything.split(' ').count(),
+        usize::try_from(DRAWN_AVATARS).expect("count")
+    );
+    assert_eq!(
+        drawn_by("{ user = '500000000000000002' }"),
+        ("500000000000000002/a.png".to_owned(), true)
+    );
+    assert_eq!(
+        drawn_by("{ user = '500000000000000099' }"),
+        (String::new(), false)
+    );
+    eval("astral.rings", "astral.ui.refresh()");
+    assert_eq!(
+        drawn_by("{ user = '500000000000000002' }").0.len(),
+        everything.len(),
+        "a full refresh that waits stays full"
+    );
+    assert_eq!(drawn_by("{ other = 1 }").0.len(), everything.len());
+    assert_eq!(
+        eval(
+            "astral.rings",
+            "return tostring(pcall(astral.ui.refresh, { user = 'nobody' }))"
+        ),
+        "false"
+    );
+    astral_core::wire::patch::astral_wire_set_node_patcher(None);
+    stop_host();
+}
+
 fn a_failing_insert_never_blocks_the_draw(work: &Path) {
     let root = work.join("failing-insert-host");
 
@@ -5119,6 +5202,49 @@ fn gateway_and_http_intercepts(work: &Path) {
     );
     let batch = recorded(&batches);
     assert_eq!(batch.len(), 1);
+
+    let reason = |call: &str| {
+        eval(
+            "astral.intercept",
+            &format!(
+                "local sent, issue = astral.gateway.{call} return tostring(sent) .. ' ' .. (issue and table.concat({{issue.reason, issue.field or '-', tostring(issue.index)}}, ' ') or 'fine')"
+            ),
+        )
+    };
+
+    assert_eq!(
+        reason("dispatch('MESSAGE_DELETE', {id = '1', channel_id = '2'})"),
+        "true fine"
+    );
+    assert_eq!(
+        reason("dispatch('MESSAGE_DELETE', {id = '1'})"),
+        "true missing_field channel_id nil"
+    );
+    assert_eq!(
+        reason("dispatch('MESSAGE_DELETE', {id = 1, channel_id = '2'})"),
+        "true invalid_field id nil"
+    );
+    assert_eq!(
+        reason(
+            "dispatch_many({{type = 'CHANNEL_DELETE', data = {id = '1'}}, {type = 'TYPING_START', data = {channel_id = '1'}}})"
+        ),
+        "true missing_field user_id 2"
+    );
+    on("dispatchGateway", |_| json!(false));
+    assert_eq!(
+        reason("dispatch('MESSAGE_DELETE', {id = '1', channel_id = '2'})"),
+        "false undelivered - nil"
+    );
+    astral_core::lua::host::gateway_events::set_known(|name| Some(name != "NO_SUCH_EVENT"));
+    assert_eq!(
+        reason("dispatch('NO_SUCH_EVENT', {})"),
+        "false unknown_event - nil"
+    );
+    let record = dispatched.clone();
+    on("dispatchGateway", move |arguments| {
+        push(&record, text_at(arguments, 0));
+        json!(true)
+    });
     let frames: Vec<Value> = batch[0]
         .lines()
         .map(|line| serde_json::from_str(line).expect("frame"))
@@ -6908,6 +7034,7 @@ fn lua_host_scenarios() {
     revoked_permissions_take_effect_on_restart(&work);
     a_turned_off_permission_is_no_plugin_error(&work);
     a_failing_insert_never_blocks_the_draw(&work);
+    refreshing_one_user_draws_only_their_rows(&work);
     sensitive_permissions_ask_on_first_use(&work);
     one_answer_can_allow_every_plugin(&work);
     voice_tracks_states_and_speaking(&work);

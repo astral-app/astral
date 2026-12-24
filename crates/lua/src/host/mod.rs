@@ -15,6 +15,7 @@ pub(crate) mod drawing;
 pub mod events;
 pub mod exports;
 pub mod freeze;
+pub mod gateway_events;
 pub mod gateway_recording;
 pub mod graphemes;
 pub mod haptics;

@@ -24,7 +24,11 @@ use super::format::{
 };
 
 use super::out::{AstralWireBuffer, Out};
-use super::patch::{c_strings, message_of_identifier, read_identifier, wire_mark_refresh_busy};
+
+use super::patch::{
+    c_strings, message_of_identifier, part_of, read_identifier, wire_mark_refresh_busy,
+};
+
 use super::properties;
 
 const GIF_CACHE_CAPACITY: usize = 512;
@@ -1189,6 +1193,7 @@ fn put_target_children(out: &mut Out, id: i32, target: &Target) {
     } else {
         target.leading.min(top.len())
     };
+
     let children: Vec<i32> = top[..leading]
         .iter()
         .chain(&target.children)
@@ -2313,11 +2318,21 @@ pub unsafe fn astral_wire_refresh_node_inserts(buffer: *mut AstralWireBuffer) ->
     }
 
     let mut out = Out::batch();
+    let scope = super::refresh_scope::current();
     let any = with_state(|state| {
         let prefixes = state.prefixes.clone();
         let mut any = false;
 
         for (id, target) in state.targets.iter_mut() {
+            let part = super::refresh_scope::Part {
+                user: target.user,
+                ..part_of(*id, &target.identifier)
+            };
+
+            if !super::refresh_scope::covers(scope.as_deref(), part) {
+                continue;
+            }
+
             any |= evaluate(&mut out, &prefixes, *id, target, true);
         }
 

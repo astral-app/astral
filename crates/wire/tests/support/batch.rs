@@ -14,6 +14,7 @@ const PRESS: u16 = 320;
 const EVENTS: u16 = 733;
 const BACK_WIDTH: u16 = 740;
 const ROOT_KEY: u16 = 252;
+pub const FIRST_AVATAR: i64 = 500_000_000_000_000_000;
 
 #[derive(Default)]
 pub struct Batch(pub Vec<u8>);
@@ -187,7 +188,10 @@ impl Batch {
             batch.create(base + 2, "image", 1);
             batch.string(
                 SOURCE,
-                &format!("https://cdn.discordapp.com/avatars/{}/a.png", 500_000 + row),
+                &format!(
+                    "https://cdn.discordapp.com/avatars/{}/a.png",
+                    FIRST_AVATAR + i64::from(row)
+                ),
             );
             batch.create(base + 3, "view", 0);
             batch.children(base, &[base + 1, base + 2, base + 3]);

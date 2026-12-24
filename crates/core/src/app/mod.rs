@@ -30,6 +30,7 @@ pub mod notification_log;
 pub mod overlays;
 pub mod own_themes;
 mod pages;
+pub mod phoenix_names;
 pub mod phoenix_nodes;
 pub mod phoenix_preview;
 pub mod phoenix_sheets;
@@ -533,6 +534,7 @@ pub fn start() -> usize {
         dev::start(current);
         crate::settings::store::on_change(cloud::settings_changed);
         crate::lua::host::api::on_synced_change(cloud::storage_changed);
+        crate::lua::host::gateway_events::set_known(phoenix_names::holds);
         cloud::foreground();
 
         if current.recovering() && !safe_mode {
@@ -830,9 +832,11 @@ pub fn pending_updates() -> Vec<u8> {
     });
     let authors_learned = wire::decorate::take_authors_learned();
 
-    if REFRESH_DECORATIONS.swap(false, Ordering::AcqRel)
-        || wire::patch::astral_wire_take_refresh_busy() != 0
-    {
+    let refresh = REFRESH_DECORATIONS.swap(false, Ordering::AcqRel);
+    let busy = wire::patch::astral_wire_take_refresh_busy() != 0;
+
+    if refresh || busy {
+        let _scope = wire::refresh_scope::Refreshing::begin(busy);
         collect(&mut merged, |buffer| unsafe {
             wire::message_text::astral_wire_refresh_message_texts(buffer)
         });
@@ -856,6 +860,7 @@ pub fn pending_updates() -> Vec<u8> {
         });
 
         if wire::patch::astral_wire_take_refresh_busy() != 0 {
+            wire::refresh_scope::widen();
             REFRESH_DECORATIONS.store(true, Ordering::Release);
         }
     } else if authors_learned {
@@ -959,6 +964,12 @@ pub(crate) fn install_hooks() {
 pub fn refresh_decorations() {
     crate::lua::host::nodes::forget_decorations();
     crate::wire::patch::refresh_all_node_patches();
+    crate::wire::refresh_scope::widen();
+    REFRESH_DECORATIONS.store(true, Ordering::Release);
+}
+
+/// Draws the parts the waiting scope names again.
+pub fn refresh_parts() {
     REFRESH_DECORATIONS.store(true, Ordering::Release);
 }
 

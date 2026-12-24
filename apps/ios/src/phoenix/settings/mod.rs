@@ -17,7 +17,7 @@ use crate::runtime::shared::Shared;
 
 pub use delivery::{
     astral_phoenix_deliver, astral_phoenix_lock_wire, astral_phoenix_refresh_decorations,
-    astral_phoenix_unlock_wire,
+    astral_phoenix_send_updates, astral_phoenix_unlock_wire,
 };
 
 use identifier_hooks::{hook_should_receive, hook_view, set_identifier};
@@ -85,8 +85,10 @@ const COMMIT: &str = env!("ASTRAL_COMMIT");
 
 type HostCall = unsafe extern "C" fn(*mut c_void, *const u8, usize, *mut c_void) -> bool;
 type HostVtableCall = unsafe extern "C" fn(*mut c_void, *const u8, usize) -> HostAnswer;
+
 type GuestDispatch =
     unsafe extern "C" fn(*mut c_void, *const u8, usize, *mut c_void) -> *mut c_void;
+
 type SetIdentifier = unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut NSString);
 type DidMoveToWindow = unsafe extern "C-unwind" fn(*mut AnyObject, Sel);
 

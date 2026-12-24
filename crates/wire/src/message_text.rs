@@ -14,6 +14,7 @@ pub type TextProvider = unsafe fn(u64, *mut c_char, usize, *mut c_char, usize) -
 pub type SpanTransformer = unsafe fn(u64, *const u8, usize, *mut *mut u8, *mut usize) -> c_int;
 
 use super::patch::wire_mark_refresh_busy;
+use super::refresh_scope;
 
 unsafe extern "C" {
     fn free(pointer: *mut core::ffi::c_void);
@@ -55,6 +56,7 @@ pub fn astral_wire_invalidate_transforms() {
 fn transform_generation() -> u64 {
     TRANSFORM_GENERATION.load(core::sync::atomic::Ordering::Relaxed)
 }
+
 static PROVIDER: crate::abi::Callback = crate::abi::Callback::new();
 static TRANSFORMER: crate::abi::Callback = crate::abi::Callback::new();
 
@@ -337,6 +339,15 @@ fn apply(out: &mut Out, text: &mut TrackedText, message: u64, force: bool) -> bo
     true
 }
 
+fn outdate(text: &mut TrackedText) {
+    let outdated = transform_generation().wrapping_sub(1);
+    text.decorated_at = outdated;
+
+    if let Some(cached) = text.transformed.as_mut() {
+        cached.generation = outdated;
+    }
+}
+
 fn redecorate(text: &mut TrackedText, message: u64) -> bool {
     let generation = transform_generation();
 
@@ -584,12 +595,22 @@ pub unsafe fn astral_wire_refresh_message_texts(buffer: *mut AstralWireBuffer) -
         length: 0,
     };
 
+    let scope = refresh_scope::current();
     let mut out = Out::batch();
     let any = with_texts(|texts| {
         let mut any = false;
 
         for (message, text) in texts.iter_mut() {
-            if text.node != 0 {
+            let part = refresh_scope::Part {
+                message: *message,
+                ..Default::default()
+            };
+
+            if text.node != 0 && refresh_scope::covers(scope.as_deref(), part) {
+                if scope.is_some() {
+                    outdate(text);
+                }
+
                 let redecorated = redecorate(text, *message);
                 let applied = apply(&mut out, text, *message, redecorated);
 

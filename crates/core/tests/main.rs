@@ -97,6 +97,7 @@ mod panic_anchor;
 mod pattern_locate;
 mod permissions;
 mod phoenix_gate;
+mod phoenix_names;
 mod phoenix_sheets;
 mod platform_codec;
 mod playback;
