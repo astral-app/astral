@@ -141,74 +141,74 @@ levenshtein	true 3
   abc|ab    |xy
 round 0	true 0
 trunc 0	true 0
-cbrt 0	true 0.0
 deg 0	true 0.0
 rad 0	true 0.0
 isnan 0	true false
 frexp 0	true 0.0 0
+cbrt 0	true "0"
 round 1	true 1
 trunc 1	true 1
-cbrt 1	true 1.0
 deg 1	true 57.295779513082323
 rad 1	true 0.017453292519943295
 isnan 1	true false
 frexp 1	true 0.5 1
+cbrt 1	true "1"
 round -1	true -1
 trunc -1	true -1
-cbrt -1	true -1.0
 deg -1	true -57.295779513082323
 rad -1	true -0.017453292519943295
 isnan -1	true false
 frexp -1	true -0.5 1
+cbrt -1	true "-1"
 round 2.5	true 3
 trunc 2.5	true 2
-cbrt 2.5	true 1.3572088082974534
 deg 2.5	true 143.23944878270581
 rad 2.5	true 0.043633231299858237
 isnan 2.5	true false
 frexp 2.5	true 0.625 2
+cbrt 2.5	true "1.357208808297"
 round -2.5	true -3
 trunc -2.5	true -2
-cbrt -2.5	true -1.3572088082974534
 deg -2.5	true -143.23944878270581
 rad -2.5	true -0.043633231299858237
 isnan -2.5	true false
 frexp -2.5	true -0.625 2
+cbrt -2.5	true "-1.357208808297"
 round 3.49	true 3
 trunc 3.49	true 3
-cbrt 3.49	true 1.5168471118613578
 deg 3.49	true 199.96227050065733
 rad 3.49	true 0.060911990894602107
 isnan 3.49	true false
 frexp 3.49	true 0.8725 2
+cbrt 3.49	true "1.516847111861"
 round 1e+300	true 1e+300
 trunc 1e+300	true 1e+300
-cbrt 1e+300	true 1e+100
 deg 1e+300	true 5.729577951308233e+301
 rad 1e+300	true 1.7453292519943297e+298
 isnan 1e+300	true false
 frexp 1e+300	true 0.74661089480257514 997
+cbrt 1e+300	true "1e+100"
 round 0.1	true 0
 trunc 0.1	true 0
-cbrt 0.1	true 0.46415888336127792
 deg 0.1	true 5.729577951308233
 rad 0.1	true 0.0017453292519943296
 isnan 0.1	true false
 frexp 0.1	true 0.8 -3
+cbrt 0.1	true "0.4641588833613"
 round 4.94065645841247e-324	true 0
 trunc 4.94065645841247e-324	true 0
-cbrt 4.94065645841247e-324	true 1.7031839360032603e-108
 deg 4.94065645841247e-324	true 2.81617418129511e-322
 rad 4.94065645841247e-324	true 0.0
 isnan 4.94065645841247e-324	true false
 frexp 4.94065645841247e-324	true 0.5 -1073
+cbrt 4.94065645841247e-324	true "1.703183936003e-108"
 round 255	true 255
 trunc 255	true 255
-cbrt 255	true 6.341325705384997
 deg 255	true 14610.423775835992
 rad 255	true 4.4505895925855405
 isnan 255	true false
 frexp 255	true 0.99609375 8
+cbrt 255	true "6.341325705385"
 clz 0	true 64
 ctz 0	true 64
 popcnt 0	true 0

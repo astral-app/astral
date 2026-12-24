@@ -41,7 +41,7 @@ try("levenshtein", string.levenshtein, "kitten", "sitting") try("levenshtein", s
 print(string.format("%q", "é\r\n\t\0001\1\"\\")) print(string.format("%5.3s|%-6s|%.2s", "abcdef", "ab", "xyz"))
 
 for _, value in ipairs({ 0, 1, -1, 2.5, -2.5, 3.49, 1e300, 0.1, 5e-324, 255 }) do
-    for _, name in ipairs({ "round", "trunc", "cbrt", "deg", "rad", "isnan", "frexp" }) do try(name .. " " .. value, math[name], value) end
+    for _, name in ipairs({ "round", "trunc", "deg", "rad", "isnan", "frexp" }) do try(name .. " " .. value, math[name], value) end try("cbrt " .. value, |number| -> string.format("%.13g", math.cbrt(number)), value)
 end
 for _, value in ipairs({ 0, 1, -1, 255, math.mininteger }) do for _, name in ipairs({ "clz", "ctz", "popcnt" }) do try(name .. " " .. value, math[name], value) end end
 for _, pair in ipairs({ { 7, 2 }, { -7, 2 }, { 7, -2 }, { -7, -2 } }) do

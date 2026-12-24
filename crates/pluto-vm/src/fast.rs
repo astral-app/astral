@@ -41,6 +41,7 @@ impl Ctx {
         self.proto.set(proto);
         self.closure.set(closure);
         self.base.set(base);
+
         Pins {
             regs: unsafe { vm.stack.as_mut_ptr().add(base) },
             code: proto.fast_code.as_ptr().cast::<u32>(),
@@ -181,9 +182,11 @@ fn spent(vm: &mut Vm, cost: i64) -> bool {
 
 pub(crate) fn run(vm: &mut Vm, ctx: &Ctx) -> usize {
     let (pc, pins) = ctx.reload(vm);
+
     if pc >= pins.length {
         return pc;
     }
+
     let instruction = unsafe { *pins.code.add(pc) };
     HANDLERS[opcode(instruction) as usize](
         vm,
@@ -254,9 +257,11 @@ extern "rust-preserve-none" fn op_move(
 ) -> usize {
     let following = fetch(code, pc + 1);
     let source = register(regs, arg_b(instruction));
+
     if source.copy_scalar_into(register(regs, arg_a(instruction))) {
         next_with!(vm, ctx, regs, code, consts, following, pc + 1)
     }
+
     let value = source.duplicate();
     put!(
         vm,
@@ -327,9 +332,11 @@ extern "rust-preserve-none" fn op_loadk(
     pc: usize,
 ) -> usize {
     let following = fetch(code, pc + 1);
+
     let Some(value) = constant(consts, arg_bx(instruction)) else {
         return pc;
     };
+
     put!(
         vm,
         ctx,
@@ -420,9 +427,11 @@ extern "rust-preserve-none" fn op_loadnil(
     pc: usize,
 ) -> usize {
     let a = arg_a(instruction);
+
     for slot in a..=a + arg_b(instruction) {
         register(regs, slot).store(Value::Nil);
     }
+
     next!(vm, ctx, regs, code, consts, pc + 1)
 }
 
@@ -437,6 +446,7 @@ extern "rust-preserve-none" fn op_getupval(
 ) -> usize {
     let following = fetch(code, pc + 1);
     let cell = unsafe { closure(ctx).upvalues.get_unchecked(arg_b(instruction)) };
+
     let source: *const Value = match unsafe { cell.try_borrow_unguarded() } {
         Ok(Upvalue::Closed(value)) => value,
         Ok(Upvalue::Open(thread, index)) if *thread == vm.current && *index < vm.stack.len() => unsafe {
@@ -444,6 +454,7 @@ extern "rust-preserve-none" fn op_getupval(
         },
         _ => become op_getupval_slow(vm, ctx, regs, code, consts, instruction, pc),
     };
+
     put_from!(
         vm,
         ctx,
@@ -471,6 +482,7 @@ extern "rust-preserve-none" fn op_getupval_slow(
     let Some(cell) = closure(ctx).upvalues.get(arg_b(instruction)) else {
         return pc;
     };
+
     let value = vm.upvalue_get(cell);
     put!(
         vm,
@@ -495,16 +507,20 @@ extern "rust-preserve-none" fn op_gettabup(
 ) -> usize {
     let following = fetch(code, pc + 1);
     let c = arg_c(instruction);
+
     let (Some(cell), Some(key)) = (
         closure(ctx).upvalues.get(arg_b(instruction)),
         constant(consts, c),
     ) else {
         return pc;
     };
+
     let table = vm.upvalue_value(cell);
+
     let Some(value) = vm.field_fast(&table, key, hash(ctx, c), hint(ctx, pc), false) else {
         return pc;
     };
+
     put!(
         vm,
         ctx,
@@ -534,15 +550,18 @@ extern "rust-preserve-none" fn op_getfield(
 ) -> usize {
     let following = fetch(code, pc + 1);
     let c = arg_c(instruction);
+
     let (Some(key), Kind::Table(table)) = (
         constant(consts, c),
         (register(regs, arg_b(instruction))).kind(),
     ) else {
         become op_getfield_slow(vm, ctx, regs, code, consts, instruction, pc)
     };
+
     let Ok(table) = (unsafe { table.try_borrow_unguarded() }) else {
         return pc;
     };
+
     if let Some((stored, value, _)) = table.entry(hint(ctx, pc).get() as usize)
         && same_string(stored, key)
         && !value.is_nil()
@@ -560,6 +579,7 @@ extern "rust-preserve-none" fn op_getfield(
             following
         )
     }
+
     become op_getfield_slow(vm, ctx, regs, code, consts, instruction, pc)
 }
 
@@ -574,13 +594,17 @@ extern "rust-preserve-none" fn op_getfield_slow(
     pc: usize,
 ) -> usize {
     let c = arg_c(instruction);
+
     let Some(key) = constant(consts, c) else {
         return pc;
     };
+
     let object = register(regs, arg_b(instruction));
+
     let Some(value) = vm.field_fast(object, key, hash(ctx, c), hint(ctx, pc), false) else {
         return pc;
     };
+
     put!(
         vm,
         ctx,
@@ -601,9 +625,11 @@ fn method_of(vm: &Vm, table: &Table, key: &Value, hash: u64, hint: &Hint) -> Opt
     {
         return Some(value);
     }
+
     if !table.surely_lacks_hash(hash) {
         return None;
     }
+
     let meta = unsafe { table.meta.as_ref()?.try_borrow_unguarded() }.ok()?;
     let (index_name, index_hash) = &vm.index_key;
     let fallback = meta.find_hashed(index_name, *index_hash)?.table()?;
@@ -624,15 +650,19 @@ extern "rust-preserve-none" fn op_self(
 ) -> usize {
     let c = arg_c(instruction);
     let object = register(regs, arg_b(instruction));
+
     let (Some(key), Kind::Table(table)) = (constant(consts, c), object.kind()) else {
         become op_self_slow(vm, ctx, regs, code, consts, instruction, pc)
     };
+
     let Ok(table) = (unsafe { table.try_borrow_unguarded() }) else {
         become op_self_slow(vm, ctx, regs, code, consts, instruction, pc)
     };
+
     let Some(method) = method_of(vm, table, key, hash(ctx, c), hint(ctx, pc)) else {
         become op_self_slow(vm, ctx, regs, code, consts, instruction, pc)
     };
+
     let method = unsafe { (*method).duplicate() };
     let object = object.duplicate();
     let a = arg_a(instruction);
@@ -652,16 +682,20 @@ extern "rust-preserve-none" fn op_self_slow(
     pc: usize,
 ) -> usize {
     let c = arg_c(instruction);
+
     let Some(key) = constant(consts, c) else {
         return pc;
     };
+
     let object = register(regs, arg_b(instruction)).clone();
     let found = vm
         .field_fast(&object, key, hash(ctx, c), hint(ctx, pc), true)
         .or_else(|| vm.library_method(&object, key, hash(ctx, c), hint(ctx, pc)));
+
     let Some(value) = found else {
         return pc;
     };
+
     let a = arg_a(instruction);
     register(regs, a + 1).store(object);
     put!(vm, ctx, regs, code, consts, a, value, pc + 1)
@@ -683,12 +717,15 @@ pub(crate) fn scalar_array_read(regs: *mut Value, instruction: u32, index: i64) 
     let Some(table) = register(regs, arg_b(instruction)).table() else {
         return false;
     };
+
     let Ok(table) = (unsafe { table.try_borrow_unguarded() }) else {
         return false;
     };
+
     let Some(value) = table.array_present(index) else {
         return false;
     };
+
     value.copy_scalar_into(register(regs, arg_a(instruction)))
 }
 
@@ -700,9 +737,11 @@ fn int_get(vm: &Vm, regs: *mut Value, instruction: u32, index: i64) -> bool {
 #[inline(never)]
 fn int_get_slowly(vm: &Vm, regs: *mut Value, instruction: u32, index: i64) -> bool {
     let object = register(regs, arg_b(instruction));
+
     let Some(value) = vm.int_index_fast(object, index) else {
         return false;
     };
+
     register(regs, arg_a(instruction)).store(value);
     true
 }
@@ -718,9 +757,11 @@ extern "rust-preserve-none" fn op_geti(
 ) -> usize {
     let following = fetch(code, pc + 1);
     let index = arg_c(instruction) as i64;
+
     if scalar_array_read(regs, instruction, index) {
         next_with!(vm, ctx, regs, code, consts, following, pc + 1)
     }
+
     if let Some(value) = array_value(regs, instruction, index) {
         put_from!(
             vm,
@@ -734,6 +775,7 @@ extern "rust-preserve-none" fn op_geti(
             following
         )
     }
+
     become op_index_slow(vm, ctx, regs, code, consts, instruction, pc)
 }
 
@@ -747,12 +789,15 @@ extern "rust-preserve-none" fn op_gettable(
     pc: usize,
 ) -> usize {
     let following = fetch(code, pc + 1);
+
     let Some(index) = register(regs, arg_c(instruction)).int() else {
         return pc;
     };
+
     if scalar_array_read(regs, instruction, index) {
         next_with!(vm, ctx, regs, code, consts, following, pc + 1)
     }
+
     if let Some(value) = array_value(regs, instruction, index) {
         put_from!(
             vm,
@@ -766,6 +811,7 @@ extern "rust-preserve-none" fn op_gettable(
             following
         )
     }
+
     become op_index_slow(vm, ctx, regs, code, consts, instruction, pc)
 }
 
@@ -785,11 +831,14 @@ extern "rust-preserve-none" fn op_index_slow(
         let Some(index) = register(regs, arg_c(instruction)).int() else {
             return pc;
         };
+
         index
     };
+
     if !int_get(vm, regs, instruction, index) {
         return pc;
     }
+
     next!(vm, ctx, regs, code, consts, pc + 1)
 }
 
@@ -813,26 +862,32 @@ extern "rust-preserve-none" fn op_setfield(
 ) -> usize {
     let following = fetch(code, pc + 1);
     let b = arg_b(instruction);
+
     let (Some(key), Kind::Table(table)) = (
         constant(consts, b),
         (register(regs, arg_a(instruction))).kind(),
     ) else {
         become op_setfield_slow(vm, ctx, regs, code, consts, instruction, pc)
     };
+
     let source = if arg_k(instruction) {
         constant(consts, arg_c(instruction))
     } else {
         Some(&*register(regs, arg_c(instruction)))
     };
+
     let Some(source) = source else {
         return pc;
     };
+
     if !source.is_scalar() || source.is_nil() {
         become op_setfield_slow(vm, ctx, regs, code, consts, instruction, pc)
     }
+
     let Ok(mut table) = table.try_borrow_mut() else {
         return pc;
     };
+
     if let Some((stored, slot, _)) = table.entry_mut(hint(ctx, pc).get() as usize)
         && same_string(stored, key)
         && slot.is_scalar()
@@ -842,6 +897,7 @@ extern "rust-preserve-none" fn op_setfield(
         drop(table);
         next_with!(vm, ctx, regs, code, consts, following, pc + 1)
     }
+
     drop(table);
     become op_setfield_slow(vm, ctx, regs, code, consts, instruction, pc)
 }
@@ -857,10 +913,13 @@ extern "rust-preserve-none" fn op_setfield_slow(
     pc: usize,
 ) -> usize {
     let b = arg_b(instruction);
+
     let (Some(key), Some(value)) = (constant(consts, b), operand(consts, regs, instruction)) else {
         return pc;
     };
+
     let table = &*register(regs, arg_a(instruction));
+
     let value = match table.kind() {
         Kind::Table(cell) => match cell.try_borrow_mut() {
             Ok(mut fields) if vm.raw_settable(&fields) => {
@@ -877,12 +936,14 @@ extern "rust-preserve-none" fn op_setfield_slow(
         },
         _ => value,
     };
+
     if vm
         .set_field_fast(table, key, hash(ctx, b), hint(ctx, pc), value)
         .is_some()
     {
         return pc;
     }
+
     next!(vm, ctx, regs, code, consts, pc + 1)
 }
 
@@ -891,21 +952,27 @@ fn int_set(vm: &Vm, consts: *const Value, regs: *mut Value, instruction: u32, in
     let Some(table) = register(regs, arg_a(instruction)).table() else {
         return false;
     };
+
     let Some(value) = operand(consts, regs, instruction) else {
         return false;
     };
+
     let Ok(mut table) = table.try_borrow_mut() else {
         return false;
     };
+
     let direct =
         table.array_get(index).is_some_and(|slot| !slot.is_nil()) || vm.raw_settable(&table);
+
     if !direct {
         return false;
     }
+
     let value = match table.array_set(index, value) {
         Ok(()) => return true,
         Err(value) => value,
     };
+
     let _ = table.set(Value::Int(index), value);
     true
 }
@@ -920,9 +987,11 @@ extern "rust-preserve-none" fn op_seti(
     pc: usize,
 ) -> usize {
     let following = fetch(code, pc + 1);
+
     if array_store(consts, regs, instruction, arg_b(instruction) as i64) {
         next_with!(vm, ctx, regs, code, consts, following, pc + 1)
     }
+
     become op_store_slow(vm, ctx, regs, code, consts, instruction, pc)
 }
 
@@ -936,12 +1005,15 @@ extern "rust-preserve-none" fn op_settable(
     pc: usize,
 ) -> usize {
     let following = fetch(code, pc + 1);
+
     let Some(index) = register(regs, arg_b(instruction)).int() else {
         return pc;
     };
+
     if array_store(consts, regs, instruction, index) {
         next_with!(vm, ctx, regs, code, consts, following, pc + 1)
     }
+
     become op_store_slow(vm, ctx, regs, code, consts, instruction, pc)
 }
 
@@ -955,6 +1027,7 @@ pub(crate) fn array_store(
     let Some(table) = register(regs, arg_a(instruction)).table() else {
         return false;
     };
+
     let value = if arg_k(instruction) {
         match constant(consts, arg_c(instruction)) {
             Some(value) => value,
@@ -963,17 +1036,21 @@ pub(crate) fn array_store(
     } else {
         &*register(regs, arg_c(instruction))
     };
+
     if !value.is_scalar() || value.is_nil() {
         return false;
     }
+
     let Ok(mut table) = table.try_borrow_mut() else {
         return false;
     };
+
     let plain = match &table.meta {
         None => true,
         Some(meta) => unsafe { meta.try_borrow_unguarded() }
             .is_ok_and(|meta| meta.lacks_flag(crate::table::ABSENT_NEWINDEX)),
     };
+
     table.array_store_scalar(index, value, plain)
 }
 
@@ -993,11 +1070,14 @@ extern "rust-preserve-none" fn op_store_slow(
         let Some(index) = register(regs, arg_b(instruction)).int() else {
             return pc;
         };
+
         index
     };
+
     if !int_set(vm, consts, regs, instruction, index) {
         return pc;
     }
+
     next!(vm, ctx, regs, code, consts, pc + 1)
 }
 
@@ -1012,6 +1092,7 @@ extern "rust-preserve-none" fn op_addi(
 ) -> usize {
     let following = fetch(code, pc + 2);
     let immediate = arg_sc(instruction);
+
     let result = match (register(regs, arg_b(instruction))).kind() {
         Kind::Int(int) => match Value::small(int.wrapping_add(immediate)) {
             Some(value) => value,
@@ -1020,6 +1101,7 @@ extern "rust-preserve-none" fn op_addi(
         Kind::Float(float) => Value::Float(float + immediate as f64),
         _ => return pc,
     };
+
     put!(
         vm,
         ctx,
@@ -1043,13 +1125,17 @@ extern "rust-preserve-none" fn op_arith_k<const OPERATOR: u32>(
     pc: usize,
 ) -> usize {
     let following = fetch(code, pc + 2);
+
     let Some(right) = constant(consts, arg_c(instruction)) else {
         return pc;
     };
+
     let left = register(regs, arg_b(instruction));
+
     let Some(result) = quick_arith(OPERATOR, left, right) else {
         return pc;
     };
+
     put!(
         vm,
         ctx,
@@ -1105,9 +1191,11 @@ extern "rust-preserve-none" fn op_arith_loop<const OPERATOR: u32>(
 ) -> usize {
     let left = register(regs, arg_b(instruction));
     let right = register(regs, arg_c(instruction));
+
     let Some(result) = quick_arith(OPERATOR, left, right) else {
         return pc;
     };
+
     then_loop!(vm, ctx, regs, code, consts, instruction, pc, result)
 }
 
@@ -1123,10 +1211,13 @@ extern "rust-preserve-none" fn op_arith_k_loop<const OPERATOR: u32>(
     let Some(right) = constant(consts, arg_c(instruction)) else {
         return pc;
     };
+
     let left = register(regs, arg_b(instruction));
+
     let Some(result) = quick_arith(OPERATOR, left, right) else {
         return pc;
     };
+
     then_loop!(vm, ctx, regs, code, consts, instruction, pc, result)
 }
 
@@ -1140,6 +1231,7 @@ extern "rust-preserve-none" fn op_addi_loop(
     pc: usize,
 ) -> usize {
     let immediate = arg_sc(instruction);
+
     let result = match (register(regs, arg_b(instruction))).kind() {
         Kind::Int(int) => match Value::small(int.wrapping_add(immediate)) {
             Some(value) => value,
@@ -1148,6 +1240,7 @@ extern "rust-preserve-none" fn op_addi_loop(
         Kind::Float(float) => Value::Float(float + immediate as f64),
         _ => return pc,
     };
+
     then_loop!(vm, ctx, regs, code, consts, instruction, pc, result)
 }
 
@@ -1163,9 +1256,11 @@ extern "rust-preserve-none" fn op_gettable_add_loop(
     let Some(index) = register(regs, arg_c(instruction)).int() else {
         return pc;
     };
+
     if !scalar_array_read(regs, instruction, index) {
         become op_gettable(vm, ctx, regs, code, consts, instruction, pc)
     }
+
     become op_arith_loop::<{ arith::ADD }>(vm, ctx, regs, code, consts, fetch(code, pc + 1), pc + 1)
 }
 
@@ -1181,9 +1276,11 @@ extern "rust-preserve-none" fn op_arith<const OPERATOR: u32>(
     let following = fetch(code, pc + 2);
     let left = register(regs, arg_b(instruction));
     let right = register(regs, arg_c(instruction));
+
     let Some(result) = quick_arith(OPERATOR, left, right) else {
         return pc;
     };
+
     put!(
         vm,
         ctx,
@@ -1207,9 +1304,11 @@ extern "rust-preserve-none" fn op_jmp(
     pc: usize,
 ) -> usize {
     let jump = arg_sj(instruction);
+
     if jump < 0 && vm.jit {
         crate::jit::note_back_edge(proto(ctx), &jit_frame(vm, ctx, regs, consts));
     }
+
     jump!(
         vm,
         ctx,
@@ -1242,10 +1341,13 @@ fn branch(vm: &Vm, ctx: &Ctx, regs: *mut Value, code: *const u32, skip: bool, pc
     if skip {
         return pc + 2;
     }
+
     let jump = arg_sj(unsafe { *code.add(pc + 1) });
+
     if jump < 0 && vm.jit {
         crate::jit::note_back_edge(proto(ctx), &jit_frame(vm, ctx, regs, std::ptr::null()));
     }
+
     (pc as i64 + 2 + jump) as usize
 }
 
@@ -1278,6 +1380,7 @@ extern "rust-preserve-none" fn op_eq(
 ) -> usize {
     let left = register(regs, arg_a(instruction));
     let right = register(regs, arg_b(instruction));
+
     if let Some(equal) = quick_equal(left, right) {
         jump!(
             vm,
@@ -1289,6 +1392,7 @@ extern "rust-preserve-none" fn op_eq(
             branch(vm, ctx, regs, code, equal != arg_k(instruction), pc)
         )
     }
+
     become op_eq_slow(vm, ctx, regs, code, consts, instruction, pc)
 }
 
@@ -1304,10 +1408,12 @@ extern "rust-preserve-none" fn op_eq_slow(
 ) -> usize {
     let left = register(regs, arg_a(instruction));
     let right = register(regs, arg_b(instruction));
+
     let equal = match (left.kind(), right.kind()) {
         (Kind::Table(_) | Kind::Userdata(_), _) if !left.raw_equals(right) => return pc,
         _ => left.raw_equals(right),
     };
+
     jump!(
         vm,
         ctx,
@@ -1330,14 +1436,17 @@ extern "rust-preserve-none" fn op_compare<const OPCODE: u32>(
 ) -> usize {
     let left = register(regs, arg_a(instruction));
     let right = register(regs, arg_b(instruction));
+
     let Some(ordering) = number_order(left, right) else {
         return pc;
     };
+
     let result = if OPCODE == OP_LT {
         ordering.is_lt()
     } else {
         ordering.is_le()
     };
+
     jump!(
         vm,
         ctx,
@@ -1361,7 +1470,9 @@ extern "rust-preserve-none" fn op_eqk(
     let Some(right) = constant(consts, arg_b(instruction)) else {
         return pc;
     };
+
     let left = register(regs, arg_a(instruction));
+
     if let Some(equal) = quick_equal(left, right) {
         jump!(
             vm,
@@ -1373,6 +1484,7 @@ extern "rust-preserve-none" fn op_eqk(
             branch(vm, ctx, regs, code, equal != arg_k(instruction), pc)
         )
     }
+
     become op_eqk_slow(vm, ctx, regs, code, consts, instruction, pc)
 }
 
@@ -1389,6 +1501,7 @@ extern "rust-preserve-none" fn op_eqk_slow(
     let Some(right) = constant(consts, arg_b(instruction)) else {
         return pc;
     };
+
     let equal = register(regs, arg_a(instruction)).raw_equals(right);
     jump!(
         vm,
@@ -1413,7 +1526,9 @@ extern "rust-preserve-none" fn op_compare_immediate<const OPCODE: u32>(
     let Some(left) = register(regs, arg_a(instruction)).int() else {
         return pc;
     };
+
     let right = arg_sb(instruction);
+
     let result = match OPCODE {
         OP_EQI => left == right,
         OP_LTI => left < right,
@@ -1421,6 +1536,7 @@ extern "rust-preserve-none" fn op_compare_immediate<const OPCODE: u32>(
         OP_GTI => left > right,
         _ => left >= right,
     };
+
     jump!(
         vm,
         ctx,
@@ -1463,6 +1579,7 @@ extern "rust-preserve-none" fn op_testset(
     pc: usize,
 ) -> usize {
     let value = register(regs, arg_b(instruction));
+
     if value.truthy() == arg_k(instruction) {
         let value = value.clone();
         put!(
@@ -1476,6 +1593,7 @@ extern "rust-preserve-none" fn op_testset(
             pc + 1
         )
     }
+
     next!(vm, ctx, regs, code, consts, pc + 2)
 }
 
@@ -1516,24 +1634,30 @@ extern "rust-preserve-none" fn op_forloop(
     let target = pc + 1 - arg_bx(instruction);
     let following = fetch(code, target);
     let counter = register(regs, a);
+
     if let Some((count, step, index)) =
         Value::small_triple(counter, register(regs, a + 1), register(regs, a + 2))
     {
         if count == 0 {
             next!(vm, ctx, regs, code, consts, pc + 1)
         }
+
         let advanced = index + step;
+
         if Value::fits_inline(advanced) && Value::fits_inline(count - 1) {
             unsafe {
                 counter.set_small_int(count - 1);
                 register(regs, a + 2).set_small_int(advanced);
             }
+
             if spent(vm, (pc - target) as i64 + 1) {
                 return target;
             }
+
             next_with!(vm, ctx, regs, code, consts, following, target)
         }
     }
+
     pc
 }
 
@@ -1549,22 +1673,28 @@ extern "rust-preserve-none" fn op_forloop_jit(
     let a = arg_a(instruction);
     let target = pc + 1 - arg_bx(instruction);
     let counter = register(regs, a);
+
     let Some((count, step, index)) =
         Value::small_triple(counter, register(regs, a + 1), register(regs, a + 2))
     else {
         return pc;
     };
+
     if count == 0 {
         next!(vm, ctx, regs, code, consts, pc + 1)
     }
+
     let advanced = index + step;
+
     if !Value::fits_inline(advanced) {
         return pc;
     }
+
     unsafe {
         counter.set_small_int(count - 1);
         register(regs, a + 2).set_small_int(advanced);
     }
+
     let resumed = vm
         .jit
         .then(|| crate::jit::resume_loop(proto(ctx), &jit_frame(vm, ctx, regs, consts), target - 1))
@@ -1583,28 +1713,36 @@ extern "rust-preserve-none" fn op_call(
 ) -> usize {
     let a = arg_a(instruction);
     let b = arg_b(instruction);
+
     if b == 0 {
         return pc;
     }
+
     let slot = register(regs, a);
+
     if !slot.is_lua() {
         become op_call_quick(vm, ctx, regs, code, consts, instruction, pc)
     }
+
     let callee = unsafe { std::ptr::replace(slot, Value::Nil).into_lua_unchecked() };
     let wanted = arg_c(instruction) as i32 - 1;
     let target = std::rc::Rc::as_ptr(&callee);
     let base = ctx.base.get() + a + 1;
+
     if let Err(callee) = vm.enter_lua(callee, base - 1, b - 1, wanted, pc + 1) {
         unsafe { std::ptr::write(register(regs, a), Value::Lua(callee)) };
         return pc;
     }
+
     ctx.switched.set(true);
     let Pins {
         regs, code, consts, ..
     } = ctx.enter(vm, target, base);
+
     if spent(vm, CALL_COST) {
         return 0;
     }
+
     next!(vm, ctx, regs, code, consts, 0)
 }
 
@@ -1622,17 +1760,21 @@ extern "rust-preserve-none" fn op_call_quick(
     let wanted = arg_c(instruction) as i32 - 1;
     let count = arg_b(instruction) - 1;
     let function = register(regs, a);
+
     if !vm.call_quickly(function, first, count, wanted)
         && !vm.call_native_quickly(&function.duplicate(), first, count, wanted, pc)
     {
         return pc;
     }
+
     let Pins {
         regs, code, consts, ..
     } = ctx.enter(vm, ctx.closure.get(), ctx.base.get());
+
     if spent(vm, QUICK_CALL_COST) {
         return pc + 1;
     }
+
     next!(vm, ctx, regs, code, consts, pc + 1)
 }
 
@@ -1673,47 +1815,61 @@ extern "rust-preserve-none" fn op_move_call(
 ) -> usize {
     let function = arg_a(instruction);
     let source = arg_b(instruction);
+
     let Some(callee) = register(regs, source).lua() else {
         become op_move(vm, ctx, regs, code, consts, instruction, pc)
     };
+
     let target = std::rc::Rc::as_ptr(&callee);
+
     if !register(regs, function).is_scalar() {
         become op_move(vm, ctx, regs, code, consts, instruction, pc)
     }
+
     let mut arguments = 0;
     let mut next = fetch(code, pc + 1);
+
     while opcode(next) == OP_MOVE {
         let slot = register(regs, function + 1 + arguments);
         let value = register(regs, arg_b(next));
+
         if !value.copy_scalar_into(slot) {
             if !slot.is_scalar() {
                 return pc;
             }
+
             unsafe { std::ptr::write(slot, value.duplicate()) };
         }
+
         arguments += 1;
         next = fetch(code, pc + 1 + arguments);
     }
+
     let call = pc + 1 + arguments;
     let wanted = arg_c(next) as i32 - 1;
     let base = ctx.base.get() + function + 1;
+
     let callee = unsafe {
         std::rc::Rc::increment_strong_count(target);
         std::rc::Rc::from_raw(target)
     };
+
     if vm
         .enter_lua(callee, base - 1, arguments, wanted, call + 1)
         .is_err()
     {
         return pc;
     }
+
     ctx.switched.set(true);
     let Pins {
         regs, code, consts, ..
     } = ctx.enter(vm, target, base);
+
     if spent(vm, CALL_COST) {
         return 0;
     }
+
     next!(vm, ctx, regs, code, consts, 0)
 }
 
@@ -1727,9 +1883,11 @@ extern "rust-preserve-none" fn op_return_quick<const HAS_VALUE: bool>(
     pc: usize,
 ) -> usize {
     let at = ctx.base.get() + arg_a(instruction);
+
     if !vm.return_quickly(ctx.stop, at, HAS_VALUE) {
         return pc;
     }
+
     ctx.switched.set(true);
     let (
         start,
@@ -1740,9 +1898,11 @@ extern "rust-preserve-none" fn op_return_quick<const HAS_VALUE: bool>(
             length,
         },
     ) = ctx.reload(vm);
+
     if start >= length {
         return start;
     }
+
     next!(vm, ctx, regs, code, consts, start)
 }
 
@@ -1756,9 +1916,11 @@ extern "rust-preserve-none" fn op_concat(
     pc: usize,
 ) -> usize {
     let at = ctx.base.get() + arg_a(instruction);
+
     if !vm.concat_quickly(at, arg_b(instruction)) {
         return pc;
     }
+
     next!(vm, ctx, regs, code, consts, pc + 1)
 }
 
@@ -1774,18 +1936,23 @@ extern "rust-preserve-none" fn op_tforcall(
     let a = arg_a(instruction);
     let slot = register(regs, a);
     let wanted = arg_c(instruction) as i32;
+
     if slot.is_lua() {
         become op_tforcall_lua(vm, ctx, regs, code, consts, instruction, pc)
     }
+
     if !vm.iterate_quickly(ctx.base.get() + a, wanted) {
         return pc;
     }
+
     let Pins {
         regs, code, consts, ..
     } = ctx.enter(vm, ctx.closure.get(), ctx.base.get());
+
     if spent(vm, QUICK_CALL_COST) {
         return pc + 1;
     }
+
     next!(vm, ctx, regs, code, consts, pc + 1)
 }
 
@@ -1799,9 +1966,11 @@ extern "rust-preserve-none" fn op_tforcall_lua(
     pc: usize,
 ) -> usize {
     let a = arg_a(instruction);
+
     let Some(callee) = register(regs, a).lua() else {
         return pc;
     };
+
     let callee = (*callee).clone();
     let target = std::rc::Rc::as_ptr(&callee);
     let state = register(regs, a + 1).duplicate();
@@ -1809,6 +1978,7 @@ extern "rust-preserve-none" fn op_tforcall_lua(
     register(regs, a + 4).store(state);
     register(regs, a + 5).store(control);
     let base = ctx.base.get() + a + 4;
+
     if vm
         .enter_lua(callee, base - 1, 2, arg_c(instruction) as i32, pc + 1)
         .is_err()
@@ -1817,13 +1987,16 @@ extern "rust-preserve-none" fn op_tforcall_lua(
         register(regs, a + 3).store(control);
         return pc;
     }
+
     ctx.switched.set(true);
     let Pins {
         regs, code, consts, ..
     } = ctx.enter(vm, target, base);
+
     if spent(vm, QUICK_CALL_COST) {
         return 0;
     }
+
     next!(vm, ctx, regs, code, consts, 0)
 }
 
@@ -1841,9 +2014,11 @@ extern "rust-preserve-none" fn op_tforloop(
     } else {
         pc + 1 - arg_bx(instruction)
     };
+
     if spent(vm, ITERATION_COST) {
         return target;
     }
+
     next!(vm, ctx, regs, code, consts, target)
 }
 
@@ -1857,9 +2032,11 @@ extern "rust-preserve-none" fn op_len(
     pc: usize,
 ) -> usize {
     let following = fetch(code, pc + 1);
+
     let Some(size) = vm.length_fast(register(regs, arg_b(instruction))) else {
         return pc;
     };
+
     put!(
         vm,
         ctx,
@@ -1883,6 +2060,7 @@ extern "rust-preserve-none" fn op_forprep(
     pc: usize,
 ) -> usize {
     let a = arg_a(instruction);
+
     let (Some(init), Some(limit), Some(step)) = (
         register(regs, a).int(),
         register(regs, a + 1).int(),
@@ -1890,12 +2068,15 @@ extern "rust-preserve-none" fn op_forprep(
     ) else {
         return pc;
     };
+
     if step == 0 {
         return pc;
     }
+
     if if step > 0 { init > limit } else { init < limit } {
         next!(vm, ctx, regs, code, consts, pc + arg_bx(instruction) + 2)
     }
+
     let count = if step > 0 {
         let span = (limit as u64).wrapping_sub(init as u64);
         if step != 1 { span / step as u64 } else { span }
@@ -1903,7 +2084,9 @@ extern "rust-preserve-none" fn op_forprep(
         let span = (init as u64).wrapping_sub(limit as u64);
         span / ((-(step + 1)) as u64 + 1)
     };
+
     let trips = count;
+
     let (Some(count), Some(step), Some(init)) = (
         Value::small(count as i64),
         Value::small(step),
@@ -1911,9 +2094,11 @@ extern "rust-preserve-none" fn op_forprep(
     ) else {
         return pc;
     };
+
     *register(regs, a) = count;
     *register(regs, a + 1) = step;
     *register(regs, a + 2) = init;
+
     if crate::jit::AVAILABLE
         && vm.jit
         && trips >= crate::jit::HOT_TRIPS
@@ -1921,6 +2106,7 @@ extern "rust-preserve-none" fn op_forprep(
     {
         next!(vm, ctx, regs, code, consts, exit)
     }
+
     next!(vm, ctx, regs, code, consts, pc + 1)
 }
 
@@ -1936,10 +2122,12 @@ extern "rust-preserve-none" fn op_newtable(
     if vm.heap.due || arg_k(instruction) {
         return pc;
     }
+
     let hash = match arg_vb(instruction) {
         0 => 0,
         size => 1 << (size - 1),
     };
+
     let table = vm.fresh_table(arg_vc(instruction), hash);
     put!(
         vm,
@@ -1963,21 +2151,26 @@ extern "rust-preserve-none" fn op_setlist(
     pc: usize,
 ) -> usize {
     let count = arg_vb(instruction);
+
     if count == 0 || arg_k(instruction) {
         return pc;
     }
+
     let a = arg_a(instruction);
+
     let Some(table) = register(regs, a).table() else {
         return pc;
     };
+
     let Ok(mut table) = table.try_borrow_mut() else {
         return pc;
     };
+
     let last = arg_vc(instruction);
-    for index in 1..=count {
-        let value = register(regs, a + index).duplicate();
-        let _ = table.set(Value::Int((last + index) as i64), value);
-    }
+    table.set_list(
+        last,
+        (1..=count).map(|index| register(regs, a + index).duplicate()),
+    );
     drop(table);
     next!(vm, ctx, regs, code, consts, pc + 1)
 }

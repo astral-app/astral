@@ -39,12 +39,15 @@ impl Drop for Table {
 
 fn release_entries(entries: &mut Vec<Entry>) {
     let length = entries.len();
+
     unsafe {
         entries.set_len(0);
+
         for (key, value, _) in std::slice::from_raw_parts(entries.as_ptr(), length) {
             if !key.is_scalar() {
                 std::ptr::read(key).release();
             }
+
             if !value.is_scalar() {
                 std::ptr::read(value).release();
             }
@@ -144,6 +147,12 @@ pub fn hash_bytes(bytes: &[u8]) -> u64 {
     finish(combine(hash, u64::from_le_bytes(tail)))
 }
 
+/// Where a key would be in the array part. Keys that can't be there get a place past any end.
+#[inline(always)]
+fn array_position(index: i64) -> usize {
+    usize::try_from((index as u64).wrapping_sub(1)).unwrap_or(usize::MAX)
+}
+
 fn normalized(key: &Value) -> Value {
     match key.kind() {
         Kind::Float(float) => match float_to_int(float) {
@@ -174,6 +183,7 @@ fn same_key(stored: &Value, key: &Value) -> bool {
     if stored.same_str(key) {
         return true;
     }
+
     same_key_slowly(stored, key)
 }
 
@@ -192,6 +202,7 @@ fn same_key_slowly(stored: &Value, key: &Value) -> bool {
 impl Table {
     pub fn with_capacity(array: usize, hash: usize) -> Table {
         crate::memory::grew(hash * size_of::<Entry>());
+
         Table {
             array: PackedArray::with_capacity(array),
             slots: if hash > SMALL_TABLE {
@@ -236,10 +247,13 @@ impl Table {
         if value.is_nil() || !self.surely_lacks_hash(hash) {
             return Err(value);
         }
+
         let slot = self.entries.len();
+
         if slot >= SMALL_TABLE {
             return Err(value);
         }
+
         self.absent.set(0);
         self.make_room();
         self.entries.push((key.clone(), value, hash));
@@ -349,6 +363,7 @@ impl Table {
         value: Value,
     ) -> Result<(), Value> {
         self.absent.set(0);
+
         match self.hinted_slot(key, hash, hint) {
             Some(slot) if !self.entries[slot].1.is_nil() && !value.is_nil() => {
                 self.entries[slot].1.store(value);
@@ -390,17 +405,17 @@ impl Table {
 
     #[inline(always)]
     pub(crate) fn array_get(&self, index: i64) -> Option<ManuallyDrop<Value>> {
-        self.array.peek((index as u64).wrapping_sub(1) as usize)
+        self.array.peek(array_position(index))
     }
 
     #[inline(always)]
     pub(crate) fn array_present(&self, index: i64) -> Option<ManuallyDrop<Value>> {
-        self.array.present((index as u64).wrapping_sub(1) as usize)
+        self.array.present(array_position(index))
     }
 
     #[inline(always)]
     pub(crate) fn array_store_scalar(&mut self, index: i64, value: &Value, plain: bool) -> bool {
-        let position = (index as u64).wrapping_sub(1) as usize;
+        let position = array_position(index);
 
         if position < self.array.len() {
             if !plain && self.array.is_nil_at(position) {
@@ -422,7 +437,7 @@ impl Table {
             return Err(value);
         }
 
-        let position = (index as u64).wrapping_sub(1) as usize;
+        let position = array_position(index);
 
         if position < self.array.len() {
             drop(self.array.replace(position, value));
@@ -447,10 +462,12 @@ impl Table {
 
     pub fn get_str(&self, key: &str) -> Value {
         let hash = hash_bytes(key.as_bytes());
+
         let matches = |entry: &Entry| {
             entry.2 == hash
                 && matches!(entry.0.kind(), Kind::Str(text) if text[..] == *key.as_bytes())
         };
+
         let slot = if self.entries.len() <= SMALL_TABLE {
             self.entries.iter().position(matches)
         } else {
@@ -499,6 +516,7 @@ impl Table {
 
     pub fn set_hashed(&mut self, key: Value, hash: u64, value: Value) {
         self.absent.set(0);
+
         match self.slot(&key, hash) {
             Some(slot) => {
                 if value.is_nil() && !self.entries[slot].1.is_nil() {
@@ -546,6 +564,7 @@ impl Table {
 
     fn remove_entry(&mut self, key: &Value) {
         self.absent.set(0);
+
         let Some(hash) = hash_key(key) else {
             return;
         };
@@ -558,6 +577,44 @@ impl Table {
         }
     }
 
+    /// Stores the values of a list as written, from the place after `last` on. Gaps stay in the
+    /// list, empty places at its end do not.
+    pub(crate) fn set_list(&mut self, last: usize, values: impl Iterator<Item = Value>) {
+        self.absent.set(0);
+        self.array.pad(last);
+
+        for (position, value) in (last..).zip(values) {
+            if position < self.array.len() {
+                drop(self.array.replace(position, value));
+                continue;
+            }
+
+            if !self.entries.is_empty() {
+                self.remove_entry(&Value::Int(position as i64 + 1));
+            }
+
+            self.array.push(value);
+        }
+
+        self.trim();
+
+        if !self.entries.is_empty() {
+            self.absorb();
+        }
+    }
+
+    /// Another table with the same keys and values, without the metatable.
+    pub(crate) fn duplicate(&self) -> Table {
+        let mut copy = Table::with_capacity(self.array.len(), self.entries.len() - self.holes);
+        copy.set_list(0, self.array.iter().map(|value| (*value).clone()));
+
+        for (key, value, hash) in &self.entries {
+            copy.set_hashed(key.clone(), *hash, value.clone());
+        }
+
+        copy
+    }
+
     fn trim(&mut self) {
         self.trimmed = self.trimmed.max(self.array.len());
 
@@ -568,6 +625,7 @@ impl Table {
 
     fn absorb(&mut self) {
         self.absent.set(0);
+
         loop {
             let next = self.array.len() as i64 + 1;
 
@@ -638,6 +696,7 @@ impl Table {
                     .int()
                     .is_some_and(|int| int >= 1 && int as u64 <= self.trimmed as u64);
                 start_array = self.array.len();
+
                 start_entries = match slot {
                     Some(slot) => slot + 1,
                     None if was_in_array => 0,
