@@ -8,30 +8,10 @@ use super::merge::{Action, Bucket, Document, Install, KINDS, KindDocument};
 use super::storage_merge::LocalStores;
 use crate::settings::pages as settings;
 
-pub const CORE_BUCKET: &str = "astral";
+use astral_sync_format::{CORE_BUCKET, LOCAL_BUCKET_PREFIX, stays_on_device};
+
 pub const PLUGIN_BUCKET: &str = "plugins";
-pub const LOCAL_BUCKET_PREFIX: &str = "astral::";
 pub const DEFAULT_APPLIED: &str = "discord";
-
-pub const DEVICE_KEYS: [&str; 15] = [
-    "safe-mode",
-    "developer-mode",
-    crate::app::shown_screen::SETTING,
-    "staff-devtools",
-    "fps-overlay",
-    "dev-pairing-code",
-    "catalog",
-    "catalog-refreshed-at",
-    "update-notice",
-    "restored",
-    "reset",
-    "enabledPlugin",
-    "changelog-seen",
-    "star-prompt-shown",
-    "crash-reports",
-];
-
-pub const APPLIED_KEYS: [&str; 5] = ["icon", "theme", "icon-pack", "emoji-pack", "font-pack"];
 
 const INSTALL_TIMEOUT: Duration = Duration::from_secs(90);
 const INSTALL_POLL: Duration = Duration::from_millis(250);
@@ -44,12 +24,8 @@ pub struct KindSummary {
     pub unsynced: Vec<String>,
 }
 
-fn is_local_core_key(key: &str) -> bool {
-    DEVICE_KEYS.contains(&key) || APPLIED_KEYS.contains(&key)
-}
-
 pub fn is_local_key(store: &str, key: &str) -> bool {
-    store.starts_with(LOCAL_BUCKET_PREFIX) || (store == CORE_BUCKET && is_local_core_key(key))
+    store.starts_with(LOCAL_BUCKET_PREFIX) || (store == CORE_BUCKET && stays_on_device(key))
 }
 
 fn text(value: &Value, key: &str) -> String {
@@ -197,7 +173,7 @@ pub fn core_settings(snapshot: &Value) -> Bucket {
         .and_then(Value::as_object)
         .cloned()
         .unwrap_or_default();
-    core.retain(|key, _| !is_local_core_key(key));
+    core.retain(|key, _| !stays_on_device(key));
     core
 }
 

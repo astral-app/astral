@@ -1,69 +1,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::Value;
 
-use super::storage_merge::Stores;
+pub use astral_sync_format::{Bucket, Document, Install, KINDS, KindDocument};
 
-pub const KINDS: [&str; 6] = [
-    "plugins",
-    "themes",
-    "icon-packs",
-    "emoji-packs",
-    "font-packs",
-    "sound-packs",
-];
+use astral_sync_format::{CORE_BUCKET, stays_on_device};
 
-pub type Bucket = Map<String, Value>;
 pub type RemovedAddons = BTreeSet<(String, String)>;
 
 const FEWEST_MASS_REMOVALS: usize = 3;
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Install {
-    pub id: String,
-    pub url: String,
-    pub enabled: bool,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct KindDocument {
-    #[serde(default)]
-    pub installs: Vec<Install>,
-    #[serde(default)]
-    pub applied: Option<String>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Document {
-    #[serde(default)]
-    pub addons: BTreeMap<String, KindDocument>,
-    #[serde(default)]
-    pub settings: BTreeMap<String, Bucket>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub storage: Option<Stores>,
-}
-
-impl Document {
-    pub fn empty() -> Document {
-        Document {
-            addons: KINDS
-                .iter()
-                .map(|kind| ((*kind).to_owned(), KindDocument::default()))
-                .collect(),
-            settings: BTreeMap::new(),
-            storage: None,
-        }
-    }
-
-    pub fn kind(&self, kind: &str) -> KindDocument {
-        self.addons.get(kind).cloned().unwrap_or_default()
-    }
-
-    fn kind_mut(&mut self, kind: &str) -> &mut KindDocument {
-        self.addons.entry(kind.to_owned()).or_default()
-    }
-}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
@@ -245,6 +190,31 @@ fn merge_kind(
     }
 }
 
+fn device_settings(core: Option<&Bucket>) -> Bucket {
+    core.into_iter()
+        .flatten()
+        .filter(|(key, _)| stays_on_device(key))
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect()
+}
+
+/// Merges astral's own settings. What stays on a device is left in the cloud as an older version put it there.
+fn merge_core(
+    base: Option<&Bucket>,
+    local: Option<&Bucket>,
+    remote: Option<&Bucket>,
+    actions: &mut Vec<Action>,
+) -> Bucket {
+    let mut own = Vec::new();
+    let mut store = merge_store(CORE_BUCKET, base, local, remote, &mut own);
+    own.retain(|action| !matches!(action, Action::SetSetting { key, .. } if stays_on_device(key)));
+    actions.extend(own);
+    store.retain(|key, _| !stays_on_device(key));
+    store.extend(device_settings(remote));
+
+    store
+}
+
 fn merge_store(
     name: &str,
     base: Option<&Bucket>,
@@ -314,13 +284,17 @@ pub fn merge(base: &Document, local: &Document, remote: &Document) -> Merged {
     let mut settings = BTreeMap::new();
 
     for name in names {
-        let store = merge_store(
-            name,
+        let (base, local, remote) = (
             base.settings.get(name),
             local.settings.get(name),
             remote.settings.get(name),
-            &mut actions,
         );
+
+        let store = if name == CORE_BUCKET {
+            merge_core(base, local, remote, &mut actions)
+        } else {
+            merge_store(name, base, local, remote, &mut actions)
+        };
 
         if !store.is_empty() {
             settings.insert(name.clone(), store);
@@ -391,10 +365,25 @@ pub fn mass_removal(local: &Document, actions: &[Action]) -> Option<usize> {
     (deleted >= FEWEST_MASS_REMOVALS && deleted * 2 > installed).then_some(deleted)
 }
 
+fn pushed(local: &Document, remote: &Document) -> Document {
+    let mut document = local.clone();
+    let kept = device_settings(remote.settings.get(CORE_BUCKET));
+
+    if !kept.is_empty() {
+        document
+            .settings
+            .entry(CORE_BUCKET.to_owned())
+            .or_default()
+            .extend(kept);
+    }
+
+    document
+}
+
 pub fn plan(strategy: Strategy, base: &Document, local: &Document, remote: &Document) -> Merged {
     match strategy {
         Strategy::Push => Merged {
-            document: local.clone(),
+            document: pushed(local, remote),
             actions: Vec::new(),
         },
         Strategy::Pull => merge(local, local, remote),

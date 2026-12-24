@@ -151,7 +151,7 @@ dependencies = [
 
 [[package]]
 name = "astral-core"
-version = "0.49.0"
+version = "0.51.0"
 dependencies = [
  "arc-swap",
  "astral-base",
@@ -161,6 +161,7 @@ dependencies = [
  "astral-lua",
  "astral-markdown",
  "astral-search-rank",
+ "astral-sync-format",
  "astral-wire",
  "ed25519-dalek",
  "flate2",
@@ -305,6 +306,14 @@ dependencies = [
 [[package]]
 name = "astral-search-rank"
 version = "0.1.0"
+
+[[package]]
+name = "astral-sync-format"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "astral-wire"

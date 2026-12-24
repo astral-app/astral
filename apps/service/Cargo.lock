@@ -6,12 +6,21 @@ version = 4
 name = "astral-service"
 version = "0.1.0"
 dependencies = [
+ "astral-sync-format",
  "futures-util",
  "getrandom",
  "serde",
  "serde_json",
  "sha2",
  "worker",
+]
+
+[[package]]
+name = "astral-sync-format"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

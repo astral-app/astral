@@ -473,3 +473,31 @@ fn a_cloud_that_lost_most_addons_is_a_mass_removal() {
     let trimmed = merge(&local, &local, &trimmed_cloud);
     assert_eq!(mass_removal(&local, &trimmed.actions), None);
 }
+
+#[test]
+fn the_applied_sound_pack_is_no_setting_and_stays_as_older_versions_left_it() {
+    assert!(is_local_key("astral", "sound-pack"));
+    assert!(is_local_key(
+        "astral",
+        astral_core::app::shown_screen::SETTING
+    ));
+
+    let base = doc(
+        vec![],
+        None,
+        &json!({"astral": {"sound-pack": "old", "a": 1}}),
+    );
+    let local = doc(vec![], None, &json!({"astral": {"a": 2}}));
+    let remote = doc(
+        vec![],
+        None,
+        &json!({"astral": {"sound-pack": "new", "a": 1}}),
+    );
+    let merged = merge(&base, &local, &remote);
+
+    assert!(merged.actions.is_empty());
+    assert_eq!(
+        merged.document.settings["astral"],
+        bucket(&json!({"sound-pack": "new", "a": 2}))
+    );
+}
