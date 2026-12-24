@@ -21,6 +21,8 @@ type OpenUrlHandler = unsafe extern "C-unwind" fn(
 type OpenContextsHandler =
     unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject, *mut AnyObject);
 
+type ContextsGetter = unsafe extern "C-unwind" fn(*mut AnyObject, Sel) -> *mut AnyObject;
+
 type ShortcutHandler = unsafe extern "C-unwind" fn(
     *mut AnyObject,
     Sel,
@@ -43,6 +45,7 @@ unsafe extern "C" {
 }
 
 static ORIGINALS: OnceLock<Mutex<HashMap<String, Option<Imp>>>> = OnceLock::new();
+static OPENED_AT_LAUNCH: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 fn originals() -> &'static Mutex<HashMap<String, Option<Imp>>> {
     ORIGINALS.get_or_init(|| Mutex::new(HashMap::new()))
@@ -119,7 +122,7 @@ fn shared_file(url: &NSURL) -> bool {
         }],
     };
 
-    astral_core::app::shares::receive(&share)
+    astral_core::app::shares::receive_or_hold(share)
 }
 
 fn original_for(object: &AnyObject, selector: Sel) -> Option<Imp> {
@@ -159,15 +162,25 @@ unsafe extern "C-unwind" fn open_url(
     unsafe { original(this, selector, application, url, options) }
 }
 
-fn unopened(contexts: &AnyObject) -> Vec<Retained<AnyObject>> {
+fn context_url(context: &AnyObject) -> Option<Retained<NSURL>> {
+    unsafe { msg_send![context, URL] }
+}
+
+fn contexts_where(
+    contexts: &AnyObject,
+    wanted: impl Fn(Option<&NSURL>) -> bool,
+) -> Vec<Retained<AnyObject>> {
     let all: Retained<NSArray<AnyObject>> = unsafe { msg_send![contexts, allObjects] };
 
     all.iter()
-        .filter(|context| {
-            let url: Option<Retained<NSURL>> = unsafe { msg_send![&**context, URL] };
-            !opened_by_astral(url.as_deref())
-        })
+        .filter(|context| wanted(context_url(context).as_deref()))
         .collect()
+}
+
+fn set_of(contexts: &[Retained<AnyObject>]) -> Retained<AnyObject> {
+    let list = NSArray::from_retained_slice(contexts);
+
+    unsafe { msg_send![class!(NSSet), setWithArray: &*list] }
 }
 
 unsafe extern "C-unwind" fn open_contexts(
@@ -180,7 +193,7 @@ unsafe extern "C-unwind" fn open_contexts(
         return;
     };
 
-    let remaining = unopened(contexts);
+    let remaining = contexts_where(contexts, |url| !opened_by_astral(url));
 
     let Some(original) =
         (unsafe { this.as_ref() }).and_then(|object| original_for(object, selector))
@@ -192,8 +205,7 @@ unsafe extern "C-unwind" fn open_contexts(
         return;
     }
 
-    let list = NSArray::from_retained_slice(&remaining);
-    let set: Retained<AnyObject> = unsafe { msg_send![class!(NSSet), setWithArray: &*list] };
+    let set = set_of(&remaining);
     let original: OpenContextsHandler = unsafe { core::mem::transmute(original) };
     unsafe { original(this, selector, scene, Retained::as_ptr(&set).cast_mut()) };
 }
@@ -251,6 +263,68 @@ unsafe extern "C-unwind" fn continue_activity(
     unsafe { original(this, selector, scene, activity) };
 }
 
+fn link_text(url: Option<&NSURL>) -> Option<String> {
+    url.and_then(NSURL::absoluteString)
+        .map(|link| link.to_string())
+}
+
+unsafe extern "C-unwind" fn contexts_left_for_discord(
+    this: *mut AnyObject,
+    selector: Sel,
+) -> *mut AnyObject {
+    let Some(original) =
+        (unsafe { this.as_ref() }).and_then(|object| original_for(object, selector))
+    else {
+        return Retained::autorelease_return(set_of(&[]));
+    };
+    let original: ContextsGetter = unsafe { core::mem::transmute(original) };
+    let contexts = unsafe { original(this, selector) };
+
+    let opened = OPENED_AT_LAUNCH
+        .lock()
+        .map(|opened| opened.clone())
+        .unwrap_or_default();
+
+    let Some(all) = (unsafe { contexts.as_ref() }).filter(|_| !opened.is_empty()) else {
+        return contexts;
+    };
+
+    let remaining = contexts_where(all, |url| {
+        link_text(url).is_none_or(|link| !opened.contains(&link))
+    });
+
+    Retained::autorelease_return(set_of(&remaining))
+}
+
+fn open_launch_links(options: &AnyObject) {
+    let contexts: Option<Retained<AnyObject>> = unsafe { msg_send![options, URLContexts] };
+
+    let Some(contexts) = contexts else {
+        return;
+    };
+
+    let opened: Vec<String> = contexts_where(&contexts, opened_by_astral)
+        .iter()
+        .filter_map(|context| link_text(context_url(context).as_deref()))
+        .collect();
+
+    if opened.is_empty() {
+        return;
+    }
+
+    if let Ok(mut links) = OPENED_AT_LAUNCH.lock() {
+        *links = opened;
+    }
+
+    let getter: ContextsGetter = contexts_left_for_discord;
+    route(
+        options.class(),
+        sel!(URLContexts),
+        unsafe { core::mem::transmute::<ContextsGetter, Imp>(getter) },
+        c"@@:",
+    );
+}
+
 fn open_launch_intents(options: &AnyObject) {
     let item: Option<Retained<AnyObject>> = unsafe { msg_send![options, shortcutItem] };
 
@@ -275,16 +349,20 @@ unsafe extern "C-unwind" fn will_connect(
     options: *mut AnyObject,
 ) {
     if let Some(options) = unsafe { options.as_ref() } {
+        open_launch_links(options);
         open_launch_intents(options);
     }
 
-    let Some(original) =
+    if let Some(original) =
         (unsafe { this.as_ref() }).and_then(|object| original_for(object, selector))
-    else {
-        return;
-    };
-    let original: ConnectHandler = unsafe { core::mem::transmute(original) };
-    unsafe { original(this, selector, scene, session, options) };
+    {
+        let original: ConnectHandler = unsafe { core::mem::transmute(original) };
+        unsafe { original(this, selector, scene, session, options) };
+    }
+
+    if let Ok(mut links) = OPENED_AT_LAUNCH.lock() {
+        links.clear();
+    }
 }
 
 fn route_scene_class(class: &'static AnyClass) {
