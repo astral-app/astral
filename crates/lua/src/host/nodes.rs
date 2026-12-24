@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 
-use crate::api::{NOREF, TNIL, TSTRING};
+use crate::api::{NOREF, Type};
 use crate::handle::Lua;
 
 use crate::host::hooks::{
@@ -91,7 +91,7 @@ fn has_entries(lua: &mut Lua) -> bool {
 
 fn is_single_node(lua: &mut Lua) -> bool {
     lua.get_field(-1, "type");
-    let typed = lua.kind(-1) != TNIL;
+    let typed = lua.kind(-1) != Type::Nil;
     lua.pop(1);
 
     typed || (lua.len(-1) == 0 && has_entries(lua))
@@ -330,10 +330,12 @@ pub unsafe fn astral_lua_patch_node(
 
             if reference == crate::api::NOREF {
                 let before = crate::host::conflicts::PatchOwners::snapshot(patch);
+
                 let row = Row {
                     key: identifier.get(prefix_length..).unwrap_or_default(),
                     replies_to_me: false,
                 };
+
                 let changed = match &rule {
                     Some(rule) => rule.apply(&row, patch),
                     None => {
@@ -555,6 +557,7 @@ fn read_motion(lua: &mut Lua, node: &mut AstralInsertNode) {
 
     if lua.is_table(-1) {
         let rest = InsertMotion::REST;
+
         node.motion = InsertMotion {
             opacity: lua.node_number("opacity", 0.0, 1.0).unwrap_or(rest.opacity),
             x: lua.node_number("x", -2000.0, 2000.0).unwrap_or(rest.x),
@@ -569,6 +572,7 @@ fn read_motion(lua: &mut Lua, node: &mut AstralInsertNode) {
             spring: field_text(lua, "curve").as_deref() == Some("spring"),
             looping: field_flag(lua, "loop"),
         };
+
         node.fields |= INSERT_MOTION;
     }
 
@@ -957,6 +961,7 @@ pub unsafe fn astral_lua_insert_nodes(
                     .is_some_and(|rank| rank < stock)
             });
             let count_before = count;
+
             if !unsafe { (*plugin).running() } {
                 continue;
             }
@@ -1871,6 +1876,7 @@ pub fn predecorate(channel: u64, rows: &[(u64, u64)]) {
             user_id: *user,
             channel_id: channel,
         };
+
         let mut probe = [AstralTag::zeroed(); DECORATION_CAPACITY];
 
         if remembered_tags(&context, &mut probe, true).is_none() {
@@ -1915,6 +1921,7 @@ fn run_queued_decorations() {
 fn decorate_queued(queued: &[QueuedDecoration]) {
     for entry in queued {
         let _held = host::lock();
+
         let context = AstralDecorationContext {
             prefix: c"message.author:".as_ptr(),
             message_id: entry.message,
@@ -2024,6 +2031,7 @@ enum PressValue<'a> {
 fn node_actions(lua: &mut Lua) -> Option<String> {
     let usable =
         |action: &String| !action.is_empty() && action.len() < 32 && !action.contains(['|', ':']);
+
     let tap = field_text(lua, "action").filter(usable);
     let held = field_text(lua, "long_action").filter(usable);
 
@@ -2202,6 +2210,7 @@ fn profile_menu_user(title: &str) -> Option<String> {
 
 fn user_display_name(user: &str) -> String {
     let cached = crate::discord::cache::user(user);
+
     let name = |field: &str| {
         cached
             .as_ref()
@@ -2210,6 +2219,7 @@ fn user_display_name(user: &str) -> String {
             .filter(|name| !name.is_empty())
             .map(str::to_owned)
     };
+
     name("global_name")
         .or_else(|| name("username"))
         .unwrap_or_default()
@@ -2465,7 +2475,7 @@ fn action_shows(plugin: *mut Plugin, when: c_int) -> Option<Option<String>> {
         return None;
     }
 
-    let label = (lua.kind(-1) == TSTRING)
+    let label = (lua.kind(-1) == Type::String)
         .then(|| lua.text(-1))
         .flatten()
         .filter(|label| !label.is_empty());

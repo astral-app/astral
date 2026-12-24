@@ -2,26 +2,22 @@ use std::sync::{Mutex, PoisonError};
 
 use astral_lua::branches::{self, BranchKind, Operand, Passed, Reached, Site};
 use astral_lua::callbacks::handlers;
-use astral_lua::handle::Lua;
 use astral_lua::platform_constants;
-use astral_lua::sandbox::{Sandbox, astral_lua_sandbox_free, astral_lua_sandbox_new};
+use astral_lua::sandbox::Sandbox;
 
 static ONE_HUNT: Mutex<()> = Mutex::new(());
 
 fn answer(source: &str) -> Result<Option<String>, String> {
-    let sandbox: *mut Sandbox = astral_lua_sandbox_new(8 << 20, 40, 5000);
-    let state = unsafe { astral_lua::sandbox::astral_lua_sandbox_state(sandbox) };
-    let mut lua = unsafe { Lua::from_raw(state) };
-    branches::install(&mut lua);
-    let failed = unsafe { (*sandbox).load_source(source.as_bytes(), b"probe") }
-        .or_else(|| unsafe { (*sandbox).call(0, 1) });
-    let answered = match failed {
-        Some(error) => Err(String::from_utf8_lossy(&error).into_owned()),
-        None => Ok(lua.text(-1)),
-    };
-    unsafe { astral_lua_sandbox_free(sandbox) };
+    let mut sandbox = Sandbox::new(8 << 20, 40, 5000);
+    branches::install(sandbox.lua());
+    let failed = sandbox
+        .load_source(source.as_bytes(), b"probe")
+        .or_else(|| sandbox.call(0, 1));
 
-    answered
+    match failed {
+        Some(error) => Err(String::from_utf8_lossy(&error).into_owned()),
+        None => Ok(sandbox.lua().text(-1)),
+    }
 }
 
 fn hunted(source: &str) -> (Result<Option<String>, String>, Reached) {
@@ -129,16 +125,17 @@ fn every_addon_compiles() {
 
     for entry in std::fs::read_dir(addons).expect("the addons").flatten() {
         let path = entry.path().join("main.lua");
+
         let Ok(source) = std::fs::read_to_string(&path) else {
             continue;
         };
+
         let marked = branches::mark(&path.display().to_string(), &source);
         marked_addons += usize::from(marked != source);
-        let sandbox = astral_lua_sandbox_new(64 << 20, 40, 5000);
+        let mut sandbox = Sandbox::new(64 << 20, 40, 5000);
         let constants =
             platform_constants::source_for(marked.as_bytes(), platform_constants::current());
-        let failed = unsafe { (*sandbox).load_source(&constants, b"probe") };
-        unsafe { astral_lua_sandbox_free(sandbox) };
+        let failed = sandbox.load_source(&constants, b"probe");
         assert_eq!(
             failed.map(|error| String::from_utf8_lossy(&error).into_owned()),
             None,
@@ -223,8 +220,10 @@ fn callbacks_given_to_the_api_are_listed() {
         .into_iter()
         .map(|handler| (handler.line, handler.call, handler.subject))
         .collect();
+
     let named =
         |line: usize, call: &str, subject: &str| (line, call.to_owned(), subject.to_owned());
+
     assert_eq!(
         listed,
         [

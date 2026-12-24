@@ -15,7 +15,7 @@ const PRESS_KEY: &str = "region";
 const ANCHOR_LENGTH: core::ops::RangeInclusive<usize> = 3..=95;
 
 fn me(lua: &Lua) -> &'static mut Plugin {
-    unsafe { &mut *host::plugin_of(lua.as_ptr()) }
+    unsafe { &mut *host::plugin_of(lua) }
 }
 
 pub fn press_prefix(identifier: u64) -> String {
@@ -53,11 +53,13 @@ pub fn add(lua: &mut Lua) -> Outcome {
 
     let tree = tree_at(lua, 2, "astral.ui.region")?;
     let at_start = lua.to_bool(3);
+
     let press = if lua.is_function(4) {
         lua.reference_at(4)
     } else {
         NOREF
     };
+
     let plugin = me(lua);
 
     if plugin.regions.len() >= MOST_REGIONS || plugin.node_inserts.len() >= MOST_INSERTS {
@@ -92,6 +94,7 @@ pub fn add(lua: &mut Lua) -> Outcome {
 pub fn update(lua: &mut Lua) -> Outcome {
     let identifier = lua.check_integer(1)? as u64;
     let tree = tree_at(lua, 2, "astral.ui.region update")?;
+
     let Some(region) = me(lua)
         .regions
         .iter_mut()

@@ -1,4 +1,4 @@
-use astral_pluto_capi::marks::{self, Marks};
+use astral_pluto_vm::marks::{self, Marks};
 
 use crate::handle::Lua;
 use crate::host::http;
@@ -21,7 +21,8 @@ pub fn check(lua: &Lua, url: &str, call: &str) -> Result<(), String> {
     }
 
     let host = http::url_host(url);
-    let Some(plugin) = (unsafe { super::plugin_of(lua.as_ptr()).as_ref() }) else {
+
+    let Some(plugin) = (unsafe { super::plugin_of(lua).as_ref() }) else {
         return Ok(());
     };
 

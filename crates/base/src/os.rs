@@ -1,5 +1,5 @@
 use std::fs::{File, OpenOptions};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[cfg(unix)]
 pub use std::os::unix::ffi::OsStrExt;
@@ -61,4 +61,16 @@ pub fn process_id() -> u32 {
 #[cfg(not(target_os = "wasi"))]
 pub fn process_id() -> u32 {
     std::process::id()
+}
+
+/// Where files go that nobody needs later. `std::env::temp_dir` panics in the browser.
+#[cfg(target_family = "wasm")]
+pub fn temporary_folder() -> PathBuf {
+    PathBuf::from("tmp")
+}
+
+/// Where files go that nobody needs later.
+#[cfg(not(target_family = "wasm"))]
+pub fn temporary_folder() -> PathBuf {
+    std::env::temp_dir()
 }

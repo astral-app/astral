@@ -1,14 +1,14 @@
 use crate::enums::{Event, OptionType, SheetItemType, Target};
 use crate::handle::Lua;
 use crate::plugins::capability::Capability;
-use core::ffi::{CStr, c_int};
+use core::ffi::c_int;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::{Value, json};
 
-use crate::api::{self as lua, LuaState, NOREF};
+use crate::api::{self as lua, Mode, NOREF};
 
 use crate::host::api::Outcome;
 use crate::host::permission_prompt::Decision;
@@ -29,7 +29,7 @@ const MOST_TEXT_RULES: usize = 32;
 /// The running plugin, detached from the handle's borrow so host bodies can keep using `lua`.
 /// Every host function runs on a plugin state, so the pointer is live for the whole call.
 fn me(lua: &Lua) -> &'static mut Plugin {
-    unsafe { &mut *host::plugin_of(lua.as_ptr()) }
+    unsafe { &mut *host::plugin_of(lua) }
 }
 
 fn clip(text: &str, limit: usize) -> String {
@@ -108,7 +108,7 @@ pub fn log(lua: &mut Lua) -> Outcome {
 }
 
 fn translation_key(lua: &mut Lua) -> Result<String, String> {
-    if lua.kind(1) != lua::TNUMBER {
+    if lua.kind(1) != lua::Type::Number {
         return lua.check_text(1);
     }
 
@@ -126,7 +126,7 @@ fn placeholder_values(lua: &mut Lua) -> Vec<(String, String)> {
         lua.push_nil();
 
         while lua.next(2) {
-            if lua.kind(-2) == lua::TSTRING {
+            if lua.kind(-2) == lua::Type::String {
                 let name = lua.text(-2).unwrap_or_default();
                 let text = lua.display(-1);
                 values.push((name, text));
@@ -180,7 +180,7 @@ fn optional_field_text(lua: &mut Lua, index: c_int, field: &str) -> Option<Strin
 }
 
 pub fn format_number(lua: &mut Lua) -> Outcome {
-    lua.check_type(1, lua::TNUMBER)?;
+    lua.check_type(1, lua::Type::Number)?;
     let value = lua.to_number(1);
     let fraction = optional_field_integer(lua, 2, "fraction")
         .map(|digits| {
@@ -212,7 +212,7 @@ pub fn format_date(lua: &mut Lua) -> Outcome {
         }
     };
 
-    let with_time = lua.is_table(2) && lua.table_flag(2, c"time");
+    let with_time = lua.is_table(2) && lua.table_flag(2, "time");
 
     match crate::support::locale_format::format_date(
         &display_language(),
@@ -270,7 +270,7 @@ const MIN_TIMER_INTERVAL: i64 = 16;
 fn add_timer(lua: &mut Lua, repeating: bool) -> Outcome {
     let plugin = me(lua);
     let delay = lua.check_integer(1)?;
-    lua.check_type(2, lua::TFUNCTION)?;
+    lua.check_type(2, lua::Type::Function)?;
 
     if !(0..=MAX_TIMER_DELAY).contains(&delay) {
         return Err("astral.time: delay is 0 to 86400000 milliseconds".into());
@@ -316,7 +316,7 @@ const DEFAULT_IDLE_DEADLINE: i64 = 5_000;
 
 pub fn idle(lua: &mut Lua) -> Outcome {
     let plugin = me(lua);
-    lua.check_type(1, lua::TFUNCTION)?;
+    lua.check_type(1, lua::Type::Function)?;
 
     let deadline = if lua.is_none_or_nil(2) {
         DEFAULT_IDLE_DEADLINE
@@ -482,7 +482,7 @@ pub fn ui_arrangement(lua: &mut Lua) -> Outcome {
 pub fn ui_arrange(lua: &mut Lua) -> Outcome {
     lua.require_internal("astral.ui.arrange")?;
     let kind = lua.check_text(1)?;
-    lua.check_type(2, lua::TTABLE)?;
+    lua.check_type(2, lua::Type::Table)?;
     let items = lua
         .to_json(2, 0)
         .and_then(|value| value.as_array().cloned())
@@ -497,7 +497,7 @@ pub fn settings_button(lua: &mut Lua) -> Outcome {
     let plugin = me(lua);
     let key = lua.check_text(1)?;
     let title = lua.check_text(2)?;
-    lua.check_type(3, lua::TFUNCTION)?;
+    lua.check_type(3, lua::Type::Function)?;
 
     if key.is_empty() || key.len() > 48 {
         return Err("astral.settings.button: invalid key".into());
@@ -605,7 +605,7 @@ pub fn settings_choice(lua: &mut Lua) -> Outcome {
     let plugin = me(lua);
     let key = lua.check_text(1)?;
     let title = lua.check_text(2)?;
-    lua.check_type(3, lua::TTABLE)?;
+    lua.check_type(3, lua::Type::Table)?;
     let fallback = lua.check_text(4)?;
 
     let mut entry = Switch {
@@ -691,7 +691,7 @@ pub fn settings_number(lua: &mut Lua) -> Outcome {
     let plugin = me(lua);
     let key = lua.check_text(1)?;
     let title = lua.check_text(2)?;
-    lua.check_type(3, lua::TTABLE)?;
+    lua.check_type(3, lua::Type::Table)?;
 
     let mut entry = Switch {
         key: key.clone(),
@@ -849,12 +849,12 @@ pub fn settings_set(lua: &mut Lua) -> Outcome {
     let key = host::setting_key(me(lua), &lua.check_text(1)?);
 
     let value = match lua.kind(2) {
-        lua::TBOOLEAN => json!(lua.to_bool(2)),
-        lua::TNUMBER if lua.is_integer(2) => {
+        lua::Type::Boolean => json!(lua.to_bool(2)),
+        lua::Type::Number if lua.is_integer(2) => {
             json!(lua.to_integer(2))
         }
-        lua::TNUMBER => json!(lua.to_number(2)),
-        lua::TSTRING => json!(String::from_utf8_lossy(lua.bytes(2).unwrap_or_default())),
+        lua::Type::Number => json!(lua.to_number(2)),
+        lua::Type::String => json!(String::from_utf8_lossy(lua.bytes(2).unwrap_or_default())),
         _ => return Err("astral.settings.set: unsupported value".into()),
     };
 
@@ -865,15 +865,11 @@ pub fn settings_set(lua: &mut Lua) -> Outcome {
 }
 
 fn notify_setting(plugin: *mut Plugin, key: &str, push_value: impl FnOnce(&mut Lua)) {
-    let state = unsafe { (*plugin).state() };
-
-    if state.is_null() {
+    let Some(mut lua) = unsafe { &*plugin }.lua() else {
         return;
-    }
+    };
 
-    // The plugin's own state, held by the host lock for the rest of this call.
-    let mut lua = unsafe { Lua::from_raw(state) };
-    lua.get_global(c"astral");
+    lua.get_global("astral");
     lua.get_field(-1, "on_setting");
     lua.remove(-2);
 
@@ -1120,8 +1116,8 @@ pub fn mana_asset(name: &str) -> String {
 pub fn confirm(lua: &mut Lua) -> Outcome {
     let plugin = me(lua);
     lua.require_permission(Capability::UiDialogs)?;
-    lua.check_type(1, lua::TTABLE)?;
-    lua.check_type(2, lua::TFUNCTION)?;
+    lua.check_type(1, lua::Type::Table)?;
+    lua.check_type(2, lua::Type::Function)?;
 
     let mut spec = json!({
         "title": confirm_text(lua, "title", 120, "")?,
@@ -1181,8 +1177,8 @@ const DATE_MODES: [&str; 3] = ["date", "time", "datetime"];
 pub fn pick_date(lua: &mut Lua) -> Outcome {
     let plugin = me(lua);
     lua.require_permission(Capability::UiDialogs)?;
-    lua.check_type(1, lua::TTABLE)?;
-    lua.check_type(2, lua::TFUNCTION)?;
+    lua.check_type(1, lua::Type::Table)?;
+    lua.check_type(2, lua::Type::Function)?;
 
     let number = |lua: &mut Lua, field: &str| {
         lua.get_field(1, field);
@@ -1234,7 +1230,7 @@ pub fn edit_media(lua: &mut Lua) -> Outcome {
     let plugin = me(lua);
     lua.require_permission(Capability::MediaSave)?;
     let url = lua.check_text(1)?;
-    lua.check_type(2, lua::TFUNCTION)?;
+    lua.check_type(2, lua::Type::Function)?;
 
     if url.len() > MAX_EDIT_URL || !url.starts_with("https://") {
         return Err("astral.media.edit: give an https image URL".into());
@@ -1291,7 +1287,7 @@ fn download_shared_file(request: u64, url: &str, name: &str) -> bool {
         return false;
     };
 
-    let folder = std::env::temp_dir()
+    let folder = crate::support::os::temporary_folder()
         .join("astral-shares")
         .join(request.to_string());
     let path = folder.join(name);
@@ -1313,7 +1309,7 @@ pub fn share_file(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::MediaOffer)?;
     let url = lua.check_text(1)?;
     let name = lua.check_text(2)?;
-    lua.check_type(3, lua::TFUNCTION)?;
+    lua.check_type(3, lua::Type::Function)?;
 
     if url.len() > MAX_EDIT_URL || url_host(&url).is_empty() {
         return Err("astral.ui.share_file: give an https URL".into());
@@ -1352,7 +1348,7 @@ fn converted_image(url: &str) -> Option<crate::render::convert::Converted> {
 pub fn convert_image(lua: &mut Lua) -> Outcome {
     let plugin = me(lua);
     let url = lua.check_text(1)?;
-    lua.check_type(2, lua::TFUNCTION)?;
+    lua.check_type(2, lua::Type::Function)?;
 
     if url.len() > MAX_EDIT_URL || !url.starts_with("https://") || url_host(&url).is_empty() {
         return Err("astral.image.convert: give an https URL".into());
@@ -1382,7 +1378,7 @@ pub fn image_pixels(lua: &mut Lua) -> Outcome {
     let plugin = me(lua);
     let bytes = lua.check_bytes(1)?.to_vec();
     let side = lua.check_integer(2)?;
-    lua.check_type(3, lua::TFUNCTION)?;
+    lua.check_type(3, lua::Type::Function)?;
 
     if !(1..=MAX_PIXEL_SIDE).contains(&side) {
         return Err(format!(
@@ -1405,7 +1401,7 @@ pub fn image_pixels(lua: &mut Lua) -> Outcome {
 }
 
 fn sheet_spec(lua: &mut Lua, index: c_int, function: &str) -> Result<Value, String> {
-    lua.check_type(index, lua::TTABLE)?;
+    lua.check_type(index, lua::Type::Table)?;
 
     let Some(mut spec) = (lua.to_json(index, 0)).filter(Value::is_object) else {
         return Err(format!("{function}: give a sheet table"));
@@ -1488,7 +1484,7 @@ pub fn open_sheet(lua: &mut Lua) -> Outcome {
     let plugin = me(lua);
     lua.require_permission(Capability::UiDialogs)?;
     let spec = sheet_spec(lua, 1, "astral.ui.sheet")?;
-    lua.check_type(2, lua::TFUNCTION)?;
+    lua.check_type(2, lua::Type::Function)?;
 
     if plugin.sheets.len() >= 4 {
         return Err("astral.ui.sheet: at most 4 open sheets per plugin".into());
@@ -1526,7 +1522,7 @@ pub fn close_sheet(lua: &mut Lua) -> Outcome {
 }
 
 fn toast_spec(lua: &mut Lua, index: c_int, function: &str) -> Result<Value, String> {
-    lua.check_type(index, lua::TTABLE)?;
+    lua.check_type(index, lua::Type::Table)?;
 
     let Some(spec) = (lua.to_json(index, 0)).filter(Value::is_object) else {
         return Err(format!("{function}: give a toast table"));
@@ -1550,7 +1546,7 @@ pub fn show_toast(lua: &mut Lua) -> Outcome {
     let plugin = me(lua);
     lua.require_permission(Capability::UiToasts)?;
     let spec = toast_spec(lua, 1, "astral.toasts.show")?;
-    lua.check_type(2, lua::TFUNCTION)?;
+    lua.check_type(2, lua::Type::Function)?;
 
     if plugin.toasts.len() >= 8 {
         return Err("astral.toasts.show: at most 8 toasts per plugin".into());
@@ -1590,7 +1586,7 @@ pub fn web_inject(lua: &mut Lua) -> Outcome {
     };
 
     lua.require_declared(Capability::WebInject)?;
-    lua.check_type(1, lua::TTABLE)?;
+    lua.check_type(1, lua::Type::Table)?;
     let options = lua.to_json(1, 0).unwrap_or(Value::Null);
     let hosts: Vec<String> = options
         .get("hosts")
@@ -1674,7 +1670,7 @@ pub fn press_node(lua: &mut Lua) -> Outcome {
 const MAX_PRESS_LABEL: usize = 128;
 
 fn press_label(lua: &mut Lua) -> Result<String, String> {
-    if lua.kind(2) != lua::TTABLE {
+    if lua.kind(2) != lua::Type::Table {
         return Ok(String::new());
     }
 
@@ -1694,7 +1690,7 @@ fn press_label(lua: &mut Lua) -> Result<String, String> {
 const MAX_PRESS_OFFSET: f64 = 32.0;
 
 fn press_offset(lua: &mut Lua) -> Result<f64, String> {
-    if lua.kind(2) != lua::TTABLE {
+    if lua.kind(2) != lua::Type::Table {
         return Ok(0.0);
     }
 
@@ -1707,7 +1703,7 @@ fn press_offset(lua: &mut Lua) -> Result<f64, String> {
     Ok(after)
 }
 
-const NODE_METATABLE: &CStr = c"astral.ui.node";
+const NODE_METATABLE: &str = "astral.ui.node";
 
 pub fn view_node(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::UiPatch)?;
@@ -1731,14 +1727,10 @@ pub fn view_node(lua: &mut Lua) -> Outcome {
 }
 
 fn push_node_metatable(lua: &mut Lua) {
-    if unsafe { lua::luaL_newmetatable(lua.as_ptr(), NODE_METATABLE.as_ptr()) } != 0 {
-        lua.push_closure(node_field_entry, 0);
+    if lua.new_metatable(NODE_METATABLE) {
+        lua.push_function(node_field);
         lua.set_field(-2, "__index");
     }
-}
-
-unsafe extern "C" fn node_field_entry(state: *mut LuaState) -> c_int {
-    unsafe { super::api::guarded(state, node_field) }
 }
 
 fn load_node_record(lua: &mut Lua, id: i32) {
@@ -1847,7 +1839,7 @@ pub fn register_image_rewrite(lua: &mut Lua) -> Outcome {
     let plugin = me(lua);
     lua.require_permission(Capability::UiImages)?;
     let prefix = lua.check_text(1)?;
-    lua.check_type(2, lua::TFUNCTION)?;
+    lua.check_type(2, lua::Type::Function)?;
 
     if !prefix.starts_with("http") {
         return Err("astral.ui.image_rewrite: the prefix must start with http".into());
@@ -1866,7 +1858,7 @@ pub fn register_image_rewrite(lua: &mut Lua) -> Outcome {
 pub fn register_text_transform(lua: &mut Lua) -> Outcome {
     let plugin = me(lua);
     lua.require_permission(Capability::UiText)?;
-    lua.check_type(1, lua::TFUNCTION)?;
+    lua.check_type(1, lua::Type::Function)?;
 
     if plugin.text_transforms.len() >= 8 {
         return Err("astral.ui.text_transform: at most 8 transforms per plugin".into());
@@ -1917,7 +1909,7 @@ fn release_completers(lua: &mut Lua, completers: &[(String, c_int)]) {
 pub fn register_command(lua: &mut Lua) -> Outcome {
     let plugin = me(lua);
     lua.require_permission(Capability::Commands)?;
-    lua.check_type(1, lua::TTABLE)?;
+    lua.check_type(1, lua::Type::Table)?;
 
     if plugin.commands.len() >= 16 {
         return Err("astral.commands.register: at most 16 commands per plugin".into());
@@ -2040,11 +2032,11 @@ thread_local! {
 }
 
 fn command_arguments(lua: &mut Lua) -> Result<Value, String> {
-    if lua.kind(2) <= lua::TNIL {
+    if lua.is_none_or_nil(2) {
         return Ok(json!([]));
     }
 
-    lua.check_type(2, lua::TTABLE)?;
+    lua.check_type(2, lua::Type::Table)?;
 
     let Some(Value::Object(arguments)) = lua.to_json(2, 0) else {
         return Ok(json!([]));
@@ -2064,11 +2056,11 @@ fn command_context(lua: &mut Lua) -> Result<crate::host::http::CommandContext, S
         guild_id: None,
     };
 
-    if lua.kind(3) <= lua::TNIL {
+    if lua.is_none_or_nil(3) {
         return Ok(context);
     }
 
-    lua.check_type(3, lua::TTABLE)?;
+    lua.check_type(3, lua::Type::Table)?;
     let channel = string_field_or(lua, 3, "channel_id", &context.channel_id);
     let guild = string_field_or(lua, 3, "guild_id", "");
 
@@ -2168,8 +2160,8 @@ pub fn render_image(lua: &mut Lua) -> Outcome {
 pub fn pick_file(lua: &mut Lua) -> Outcome {
     let plugin = me(lua);
     lua.require_permission(Capability::FilesRead)?;
-    lua.check_type(1, lua::TTABLE)?;
-    lua.check_type(2, lua::TFUNCTION)?;
+    lua.check_type(1, lua::Type::Table)?;
+    lua.check_type(2, lua::Type::Function)?;
     let count = lua.raw_len(1);
 
     if count == 0 || count > 16 {
@@ -2208,9 +2200,9 @@ pub fn pick_file(lua: &mut Lua) -> Outcome {
         return Err("astral.files.pick: file selection is unavailable on this build".into());
     }
 
-    let keeps_handle = lua.kind(3) == lua::TTABLE && {
+    let keeps_handle = lua.kind(3) == lua::Type::Table && {
         lua.get_field(3, "handle");
-        let wanted = lua.kind(-1) == lua::TBOOLEAN && lua.to_bool(-1);
+        let wanted = lua.kind(-1) == lua::Type::Boolean && lua.to_bool(-1);
         lua.pop(1);
         wanted
     };
@@ -2367,7 +2359,7 @@ pub fn web_auth(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::UiWebAuth)?;
     let url = lua.check_text(1)?;
     let callback = lua.check_text(2)?;
-    lua.check_type(3, lua::TFUNCTION)?;
+    lua.check_type(3, lua::Type::Function)?;
 
     if !valid_authorization_url(&url, 4096) || !valid_authorization_url(&callback, 1024) {
         return Err("astral.ui.web_auth: URLs must be valid HTTPS URLs without credentials".into());
@@ -2474,7 +2466,7 @@ pub fn subscribe_event(lua: &mut Lua) -> Outcome {
     };
 
     lua.require_declared(event_permission(event))?;
-    lua.check_type(2, lua::TFUNCTION)?;
+    lua.check_type(2, lua::Type::Function)?;
 
     if plugin.event_callbacks.len() >= 32 {
         return Err("astral.events.on: at most 32 subscriptions per plugin".into());
@@ -2801,7 +2793,7 @@ fn register_function(
         lua.require_declared(permission)?;
     }
 
-    lua.check_type(1, lua::TFUNCTION)?;
+    lua.check_type(1, lua::Type::Function)?;
     let list = list(me(lua));
 
     if list.len() >= limit {
@@ -2897,6 +2889,7 @@ pub fn style_text(lua: &mut Lua) -> Outcome {
     } else {
         register_function(lua, None, usize::MAX, "", |plugin| &mut plugin.text_stylers)?
     };
+
     crate::wire::message_text::astral_wire_invalidate_transforms();
     host::refresh_decorations();
 
@@ -3031,7 +3024,7 @@ fn prefixed_registration(
     let kind = lua.opt_text(2, "")?;
 
     if !(accepts_table && lua.is_table(3)) {
-        lua.check_type(3, lua::TFUNCTION)?;
+        lua.check_type(3, lua::Type::Function)?;
     }
 
     if prefix.len() < 3 || prefix.len() >= 96 {
@@ -3090,7 +3083,7 @@ fn profile_tab_footer(lua: &mut Lua) -> Option<c_int> {
 pub fn register_profile_tab(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::UiInsert)?;
     let label = lua.check_text(1)?;
-    lua.check_type(2, lua::TFUNCTION)?;
+    lua.check_type(2, lua::Type::Function)?;
 
     if !PROFILE_TAB_LABEL.contains(&label.chars().count()) {
         return Err("astral.ui.profile_tab: label must be 1 to 32 characters".into());
@@ -3173,6 +3166,7 @@ pub fn register_node_patch(lua: &mut Lua) -> Outcome {
     } else {
         (lua.reference_at(3), None)
     };
+
     plugin.node_patches.push(crate::host::NodePatch {
         prefix,
         kind,
@@ -3308,7 +3302,7 @@ pub fn show_nodes(lua: &mut Lua) -> Outcome {
 
 pub fn decorate(lua: &mut Lua) -> Outcome {
     let name = lua.check_text(1)?;
-    lua.check_type(2, lua::TFUNCTION)?;
+    lua.check_type(2, lua::Type::Function)?;
 
     let Some(target @ Target::MessageAuthor) = Target::parse(&name) else {
         return Err(format!("astral.ui.decorate: unsupported target '{name}'"));
@@ -3317,7 +3311,7 @@ pub fn decorate(lua: &mut Lua) -> Outcome {
     let press = if lua.is_none_or_nil(3) {
         None
     } else {
-        lua.check_type(3, lua::TFUNCTION)?;
+        lua.check_type(3, lua::Type::Function)?;
         Some(lua.reference_at(3))
     };
 
@@ -3336,7 +3330,7 @@ pub fn decorate(lua: &mut Lua) -> Outcome {
 
 pub fn relabel(lua: &mut Lua) -> Outcome {
     let name = lua.check_text(1)?;
-    lua.check_type(2, lua::TFUNCTION)?;
+    lua.check_type(2, lua::Type::Function)?;
 
     let Some(target) = Target::parse(&name) else {
         return Err(format!("astral.ui.relabel: unsupported target '{name}'"));
@@ -3371,7 +3365,7 @@ pub fn motion(lua: &mut Lua) -> Outcome {
 pub fn animate(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::UiPatch)?;
     let node = node_argument(lua, 1)?;
-    lua.check_type(2, lua::TTABLE)?;
+    lua.check_type(2, lua::Type::Table)?;
     let targets = animate_targets(lua, 2)?;
     let spring = animate_spring(lua, 3);
 
@@ -3402,19 +3396,22 @@ const MAX_SNAP_POINTS: usize = 32;
 
 fn point(lua: &mut Lua, index: c_int) -> Option<[f32; 2]> {
     let mut field =
-        |name: &CStr| crate::host::api::table_number(lua, index, name).map(|value| value as f32);
-    let point = [field(c"x")?, field(c"y")?];
+        |name: &str| crate::host::api::table_number(lua, index, name).map(|value| value as f32);
+
+    let point = [field("x")?, field("y")?];
 
     point.iter().all(|value| value.is_finite()).then_some(point)
 }
 
 fn snap_points(lua: &mut Lua, options: c_int) -> Result<Vec<[f32; 2]>, String> {
     lua.get_field(options, "points");
+
     let count = if lua.is_table(-1) {
         usize::try_from(lua.raw_len(-1)).unwrap_or(usize::MAX)
     } else {
         0
     };
+
     let mut points = Vec::new();
 
     if (1..=MAX_SNAP_POINTS).contains(&count) {
@@ -3464,9 +3461,9 @@ pub fn drag(lua: &mut Lua) -> Outcome {
         return Ok(1);
     }
 
-    lua.check_type(2, lua::TTABLE)?;
+    lua.check_type(2, lua::Type::Table)?;
     let points = snap_points(lua, 2)?;
-    let momentum = crate::host::api::table_number(lua, 2, c"momentum")
+    let momentum = crate::host::api::table_number(lua, 2, "momentum")
         .filter(|value| value.is_finite())
         .map_or(DEFAULT_MOMENTUM, |value| value.clamp(0.0, 1.0) as f32);
     lua.get_field(2, "spring");
@@ -3517,7 +3514,7 @@ fn animate_targets(
     lua.push_nil();
 
     while lua.next(index) {
-        let name = if lua.kind(-2) == lua::TSTRING {
+        let name = if lua.kind(-2) == lua::Type::String {
             lua.text(-2).unwrap_or_default()
         } else {
             String::new()
@@ -3534,15 +3531,18 @@ fn animate_targets(
             lua.is_number(-1)
                 .then(|| crate::wire::springs::Level::Number(lua.to_number(-1) as f32))
         };
+
         lua.pop(1);
 
         let Some(level) = level else {
             lua.pop(1);
+
             let wanted = if channel.is_color() {
                 "color"
             } else {
                 "number"
             };
+
             return Err(format!("astral.ui.animate: '{name}' needs a {wanted}"));
         };
 
@@ -3587,14 +3587,14 @@ pub fn plugin_hex(text: &str) -> Option<u32> {
 fn animate_spring(lua: &mut Lua, index: c_int) -> crate::wire::springs::Spring {
     let base = crate::wire::springs::Spring::PHOENIX;
 
-    let field = |lua: &mut Lua, name: &CStr, fallback: f32| {
+    let field = |lua: &mut Lua, name: &str, fallback: f32| {
         crate::host::api::table_number(lua, index, name).map_or(fallback, |value| value as f32)
     };
 
     crate::wire::springs::Spring {
-        mass: field(lua, c"mass", base.mass),
-        stiffness: field(lua, c"stiffness", base.stiffness),
-        damping: field(lua, c"damping", base.damping),
+        mass: field(lua, "mass", base.mass),
+        stiffness: field(lua, "stiffness", base.stiffness),
+        damping: field(lua, "damping", base.damping),
     }
 }
 
@@ -3618,7 +3618,7 @@ pub fn set_message_text(lua: &mut Lua) -> Outcome {
 
         let text = String::from_utf8_lossy(text).into_owned();
         let note = lua
-            .table_text(4, c"note")
+            .table_text(4, "note")
             .map(|note| clip(&note, 48))
             .unwrap_or_default();
 
@@ -3678,7 +3678,7 @@ fn register_action(
     let plugin = me(lua);
     lua.require_permission(Capability::UiMessageActions)?;
     let label = lua.check_bytes(1)?.to_vec();
-    lua.check_type(2, lua::TFUNCTION)?;
+    lua.check_type(2, lua::Type::Function)?;
 
     if label.is_empty() || label.len() > MESSAGE_ACTION_LABEL_LIMIT {
         return Err(format!("{name}: label must be 1 to 63 bytes"));
@@ -3696,16 +3696,16 @@ fn register_action(
 
     if lua.is_table(3) {
         if let Some(chosen) = lua
-            .table_text(3, c"icon")
+            .table_text(3, "icon")
             .filter(|chosen| chosen.starts_with("res://") && chosen.len() < 120)
         {
             icon = chosen;
         }
 
-        danger = lua.table_flag(3, c"danger");
-        keep_menu = lua.table_flag(3, c"keep_menu");
+        danger = lua.table_flag(3, "danger");
+        keep_menu = lua.table_flag(3, "keep_menu");
 
-        before_delete = match lua.table_text(3, c"place").as_deref() {
+        before_delete = match lua.table_text(3, "place").as_deref() {
             None | Some("top") => false,
             Some("before_delete") => true,
             Some(_) => {
@@ -4040,8 +4040,8 @@ fn start_network(lua: &mut Lua, method: host::platform_call::Method, name: &str)
         return Err("astral.net is unavailable on this client".into());
     }
 
-    lua.check_type(1, lua::TTABLE)?;
-    lua.check_type(2, lua::TFUNCTION)?;
+    lua.check_type(1, lua::Type::Table)?;
+    lua.check_type(2, lua::Type::Function)?;
     let mut options =
         network_options(lua.to_json(1, 0).unwrap_or(Value::Null)).map_err(str::to_owned)?;
     host::require_network_host(
@@ -4240,9 +4240,9 @@ pub fn lazy_all(lua: &mut Lua) -> Outcome {
 }
 
 pub fn register_lazy(lua: &mut Lua) -> Outcome {
-    lua.check_type(1, lua::TFUNCTION)?;
-    lua.check_type(2, lua::TFUNCTION)?;
-    lua.check_type(3, lua::TTABLE)?;
+    lua.check_type(1, lua::Type::Function)?;
+    lua.check_type(2, lua::Type::Function)?;
+    lua.check_type(3, lua::Type::Table)?;
 
     for (position, key) in [
         (1, crate::json::LAZY_NEW),
@@ -4257,7 +4257,7 @@ pub fn register_lazy(lua: &mut Lua) -> Outcome {
 }
 
 pub fn mark_task(lua: &mut Lua) -> Outcome {
-    crate::sandbox::mark_task(lua, 1);
+    lua.mark_task(1);
     Ok(0)
 }
 
@@ -4279,8 +4279,8 @@ pub fn discord_request(lua: &mut Lua) -> Outcome {
         return Err("astral.discord.request is unavailable on this client".into());
     }
 
-    lua.check_type(1, lua::TTABLE)?;
-    lua.check_type(2, lua::TFUNCTION)?;
+    lua.check_type(1, lua::Type::Table)?;
+    lua.check_type(2, lua::Type::Function)?;
     let options =
         discord_request_options(lua.to_json(1, 0).unwrap_or(Value::Null)).map_err(str::to_owned)?;
 
@@ -4352,7 +4352,7 @@ pub fn require(lua: &mut Lua) -> Outcome {
     lua.get_field(lua::REGISTRYINDEX, "astral.loaded");
     lua.get_field(-1, &name);
 
-    if lua.kind(-1) != lua::TNIL {
+    if lua.kind(-1) != lua::Type::Nil {
         return Ok(1);
     }
 
@@ -4388,8 +4388,7 @@ pub fn require(lua: &mut Lua) -> Outcome {
         ));
     };
 
-    let chunk =
-        std::ffi::CString::new(format!("={}/{module}", owner.identifier())).unwrap_or_default();
+    let chunk = format!("={}/{module}", owner.identifier());
     let binary = owner.signed && !bytecode.is_empty();
     crate::live_values::loads(&format!("{}/{module}", owner.identifier()), source);
     let defined;
@@ -4408,25 +4407,25 @@ pub fn require(lua: &mut Lua) -> Outcome {
         defined.as_slice()
     };
 
-    let status = if binary {
-        lua.load_buffer(code, &chunk, c"b")
+    let loaded = if binary {
+        lua.load(code, &chunk, Mode::Bytecode)
     } else {
         crate::plugins::bytecode_cache::load_source(lua, code, &chunk)
     };
 
-    if status != lua::OK {
+    if !loaded {
         let message = lua.text(-1).unwrap_or_default();
         return Err(message);
     }
 
     lua.push_str(&name);
 
-    if lua.pcall(1, 1) != lua::OK {
+    if !lua.pcall(1, 1) {
         let message = lua.text(-1).unwrap_or_default();
         return Err(message);
     }
 
-    if lua.kind(-1) == lua::TNIL {
+    if lua.kind(-1) == lua::Type::Nil {
         lua.pop(1);
         lua.push_bool(true);
     }
@@ -4438,7 +4437,7 @@ pub fn require(lua: &mut Lua) -> Outcome {
 }
 
 fn setting_path(lua: &mut Lua, function: &str) -> Result<Vec<u32>, String> {
-    lua.check_type(1, lua::TTABLE)?;
+    lua.check_type(1, lua::Type::Table)?;
     let count = lua.len(1);
 
     if !(1..=16).contains(&count) {
@@ -4471,7 +4470,7 @@ pub fn override_setting(lua: &mut Lua) -> Outcome {
 
     let value =
         match lua.kind(2) {
-            lua::TBOOLEAN => u64::from(lua.to_bool(2)),
+            lua::Type::Boolean => u64::from(lua.to_bool(2)),
             _ if lua.is_integer(2) && lua.to_integer(2) >= 0 => (lua.to_integer(2)) as u64,
             _ => return Err(
                 "astral.discord.override_setting: the value is a boolean or a non-negative integer"

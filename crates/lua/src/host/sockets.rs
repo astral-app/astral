@@ -58,6 +58,7 @@ pub fn target(url: &str) -> Result<Target, String> {
     } else {
         return Err("the URL must start with wss://".into());
     };
+
     let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
 
     if authority.is_empty() || authority.contains('@') {
@@ -72,6 +73,7 @@ pub fn target(url: &str) -> Result<Target, String> {
         ),
         _ => (authority.to_owned(), if secure { 443 } else { 80 }),
     };
+
     let host = host
         .trim_start_matches('[')
         .trim_end_matches(']')
@@ -91,7 +93,7 @@ fn deliver(request: u64, event: &Value, finished: bool) -> bool {
 pub fn open(lua: &mut Lua) -> Outcome {
     let decision = lua.require_declared(Capability::Network)?;
     let url = lua.check_text(1)?;
-    lua.check_type(2, lua::TFUNCTION)?;
+    lua.check_type(2, lua::Type::Function)?;
     let target = target(&url).map_err(|error| format!("astral.net.socket: {error}"))?;
     super::require_network_host(lua, &url, "astral.net.socket")?;
     super::private_text::check(lua, &url, "astral.net.socket")?;
@@ -114,6 +116,7 @@ pub fn open(lua: &mut Lua) -> Outcome {
         let Some(owner) = lua.plugin() else {
             return Err("astral.net.socket: no plugin is running".into());
         };
+
         let held = super::permission_prompt::hold(owner, request, move |allowed| {
             let error = if allowed {
                 launch(request, plugin, url, target).err()
@@ -233,6 +236,7 @@ pub fn send(lua: &mut Lua) -> Outcome {
     } else {
         Outgoing::Text(String::from_utf8_lossy(data).into_owned())
     };
+
     let queued = queue(request, message);
     lua.push_bool(queued);
 

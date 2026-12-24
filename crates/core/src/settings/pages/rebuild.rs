@@ -216,7 +216,7 @@ pub fn download(
 }
 
 fn updates_folder() -> PathBuf {
-    std::env::temp_dir().join(FOLDER)
+    crate::support::os::temporary_folder().join(FOLDER)
 }
 
 fn turn_folder(turn: u64) -> PathBuf {

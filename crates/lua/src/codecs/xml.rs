@@ -1,14 +1,13 @@
 use core::ffi::c_int;
 
-use super::resource::{argument_bytes, host_functions, push_bytes};
-use crate::api::{self as lua, LuaState};
+use crate::api::{self as lua, Outcome};
 use crate::handle::Lua;
-use crate::host::api::{Outcome, type_name};
 
 const PARSE_DEPTH: usize = 200;
 const ENCODE_DEPTH: usize = 200;
 const INDENT: usize = 4;
 const TOO_DEEP: &str = "xml is nested too deeply";
+
 const VOID_TAGS: [&[u8]; 15] = [
     b"area", b"base", b"br", b"col", b"embed", b"hr", b"img", b"input", b"keygen", b"link",
     b"meta", b"param", b"source", b"track", b"wbr",
@@ -155,10 +154,12 @@ impl Parser<'_> {
                 self.at += 1;
                 let value = self.attribute_value()?;
                 let name = core::mem::take(&mut name);
+
                 match value {
                     Some(value) => tag.attributes.push((name, value)),
                     None => self.bare_attribute(tag, name),
                 }
+
                 continue;
             }
 
@@ -215,6 +216,7 @@ impl Parser<'_> {
             self.at = self.text.len();
             return Ok(None);
         };
+
         let mut tag = Tag {
             name,
             ..Tag::default()
@@ -348,6 +350,7 @@ fn encode_tag(tag: &Tag, pretty: bool, depth: usize, out: &mut Vec<u8>) {
 
     for child in &tag.children {
         new_line(out, depth + 1);
+
         match child {
             Node::Tag(tag) => encode_tag(tag, pretty, depth + 1, out),
             Node::Text(text) => escape(text, out),
@@ -363,35 +366,36 @@ fn encode_tag(tag: &Tag, pretty: bool, depth: usize, out: &mut Vec<u8>) {
     out.push(b'>');
 }
 
+fn push_member(lua: &mut Lua, index: c_int, field: &str) {
+    let index = lua.absolute(index);
+    lua.push_str(field);
+    lua.raw_get(index);
+}
+
 fn read_node(lua: &mut Lua, depth: usize) -> Result<Node, String> {
     if depth == 0 {
         return Err(TOO_DEEP.to_owned());
     }
 
-    let state = lua.as_ptr();
-
-    if lua.kind(-1) == lua::TSTRING {
-        return Ok(Node::Text(unescape(argument_bytes(lua, -1)?)));
+    if lua.kind(-1) == lua::Type::String {
+        return Ok(Node::Text(unescape(lua.check_bytes(-1)?)));
     }
 
-    if lua.kind(-1) == lua::TTABLE {
-        unsafe {
-            lua::lua_checkstack(state, 8);
-            lua::push_str(state, "tag");
-            lua::lua_rawget(state, -2);
-        }
+    if lua.kind(-1) == lua::Type::Table {
+        push_member(lua, -1, "tag");
 
-        if lua.kind(-1) == lua::TSTRING {
+        if lua.kind(-1) == lua::Type::String {
             let mut tag = Tag {
-                name: argument_bytes(lua, -1)?.to_vec(),
+                name: lua.check_bytes(-1)?.to_vec(),
                 ..Tag::default()
             };
+
             lua.pop(1);
 
             each_entry(lua, "attributes", |lua| {
-                unsafe { lua::lua_pushvalue(state, -2) };
-                let name = argument_bytes(lua, -1)?.to_vec();
-                let value = argument_bytes(lua, -2)?.to_vec();
+                lua.push_value(-2);
+                let name = lua.check_bytes(-1)?.to_vec();
+                let value = lua.check_bytes(-2)?.to_vec();
                 tag.attributes.push((name, value));
                 lua.pop(1);
                 Ok(())
@@ -409,7 +413,7 @@ fn read_node(lua: &mut Lua, depth: usize) -> Result<Node, String> {
 
     Err(format!(
         "bad argument #1 (XML-castable type expected, got {})",
-        type_name(lua.kind(-1))
+        lua.kind(-1).name()
     ))
 }
 
@@ -418,17 +422,12 @@ fn each_entry(
     field: &str,
     mut visit: impl FnMut(&mut Lua) -> Result<(), String>,
 ) -> Result<(), String> {
-    let state = lua.as_ptr();
+    push_member(lua, -1, field);
 
-    unsafe {
-        lua::push_str(state, field);
-        lua::lua_rawget(state, -2);
-    }
-
-    if lua.kind(-1) == lua::TTABLE {
+    if lua.kind(-1) == lua::Type::Table {
         lua.push_nil();
 
-        while unsafe { lua::lua_next(state, -2) } != 0 {
+        while lua.next(-2) {
             visit(lua)?;
             lua.pop(1);
         }
@@ -438,64 +437,59 @@ fn each_entry(
     Ok(())
 }
 
-fn push_tag(state: *mut LuaState, tag: &Tag) {
-    unsafe {
-        lua::lua_checkstack(state, 6);
-        lua::lua_createtable(state, 0, 3);
-        lua::push_bytes(state, &tag.name);
-        lua::lua_setfield(state, -2, c"tag".as_ptr());
+fn push_tag(lua: &mut Lua, tag: &Tag) {
+    lua.create_table(0, 3);
+    lua.push_bytes(&tag.name);
+    lua.set_field(-2, "tag");
 
-        if !tag.attributes.is_empty() {
-            lua::new_table(state);
-            for (name, value) in &tag.attributes {
-                lua::push_bytes(state, name);
-                lua::push_bytes(state, value);
-                lua::lua_rawset(state, -3);
-            }
-            lua::lua_setfield(state, -2, c"attributes".as_ptr());
+    if !tag.attributes.is_empty() {
+        lua.new_table();
+
+        for (name, value) in &tag.attributes {
+            lua.push_bytes(name);
+            lua.push_bytes(value);
+            lua.raw_set(-3);
         }
 
-        if !tag.children.is_empty() {
-            lua::new_table(state);
-            for (position, child) in (1..).zip(&tag.children) {
-                match child {
-                    Node::Tag(tag) => push_tag(state, tag),
-                    Node::Text(text) => lua::push_bytes(state, text),
-                }
-                lua::lua_rawseti(state, -2, position);
-            }
-            lua::lua_setfield(state, -2, c"children".as_ptr());
-        }
-
-        if lua::luaL_newmetatable(state, c"astral:xml_node".as_ptr()) != 0 {
-            lua::lua_pushcclosure(state, xml_child, 0);
-            lua::lua_setfield(state, -2, c"__index".as_ptr());
-        }
-        lua::lua_setmetatable(state, -2);
+        lua.set_field(-2, "attributes");
     }
+
+    if !tag.children.is_empty() {
+        lua.new_table();
+
+        for (position, child) in (1..).zip(&tag.children) {
+            match child {
+                Node::Tag(tag) => push_tag(lua, tag),
+                Node::Text(text) => lua.push_bytes(text),
+            }
+
+            lua.raw_set_index(-2, position);
+        }
+
+        lua.set_field(-2, "children");
+    }
+
+    if lua.new_metatable("astral:xml_node") {
+        lua.push_function(child_named);
+        lua.set_field(-2, "__index");
+    }
+
+    lua.set_metatable(-2);
 }
 
 fn child_named(lua: &mut Lua) -> Outcome {
-    let state = lua.as_ptr();
+    push_member(lua, 1, "children");
 
-    unsafe {
-        lua::push_str(state, "children");
-        lua::lua_rawget(state, 1);
-    }
-
-    if lua.kind(-1) != lua::TTABLE {
+    if lua.kind(-1) != lua::Type::Table {
         return Ok(0);
     }
 
     lua.push_nil();
 
-    while unsafe { lua::lua_next(state, -2) } != 0 {
-        if lua.kind(-1) == lua::TTABLE {
-            let same = unsafe {
-                lua::push_str(state, "tag");
-                lua::lua_rawget(state, -2);
-                lua::lua_rawequal(state, 2, -1) != 0
-            };
+    while lua.next(-2) {
+        if lua.kind(-1) == lua::Type::Table {
+            push_member(lua, -1, "tag");
+            let same = lua.raw_equal(2, -1);
             lua.pop(1);
 
             if same {
@@ -510,9 +504,8 @@ fn child_named(lua: &mut Lua) -> Outcome {
 }
 
 fn encode(lua: &mut Lua) -> Outcome {
-    let state = lua.as_ptr();
-    let pretty = lua.kind(2) == lua::TBOOLEAN && lua.to_bool(2);
-    unsafe { lua::lua_pushvalue(state, 1) };
+    let pretty = lua.kind(2) == lua::Type::Boolean && lua.to_bool(2);
+    lua.push_value(1);
     let mut out = Vec::new();
 
     match read_node(lua, ENCODE_DEPTH)? {
@@ -520,27 +513,22 @@ fn encode(lua: &mut Lua) -> Outcome {
         Node::Text(text) => escape(&text, &mut out),
     }
 
-    push_bytes(lua, &out)
+    super::give(lua, &out)
 }
 
 fn decode(lua: &mut Lua) -> Outcome {
-    let mode = if unsafe { lua::lua_gettop(lua.as_ptr()) } >= 2 {
-        Mode::named(argument_bytes(lua, 2)?)?
+    let mode = if lua.top() >= 2 {
+        Mode::named(lua.check_bytes(2)?)?
     } else {
         Mode::Xml
     };
-    let root = parse(argument_bytes(lua, 1)?, mode)?;
-    push_tag(lua.as_ptr(), &root);
+
+    let root = parse(lua.check_bytes(1)?, mode)?;
+    push_tag(lua, &root);
     Ok(1)
 }
 
-host_functions! {
-    xml_child => child_named;
-    xml_encode => encode;
-    xml_decode => decode;
-}
-
 /// Opens Pluto's `xml` library: `encode` and `decode`.
-pub unsafe extern "C" fn open_xml(state: *mut LuaState) -> c_int {
-    unsafe { super::library(state, &[(c"encode", xml_encode), (c"decode", xml_decode)]) }
+pub fn open_xml(lua: &mut Lua) -> Outcome {
+    super::library(lua, &[("encode", encode), ("decode", decode)])
 }

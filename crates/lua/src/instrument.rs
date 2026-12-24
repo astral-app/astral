@@ -1,11 +1,12 @@
 use std::collections::{BTreeMap, HashMap};
-use std::ffi::{CStr, c_int};
+use std::ffi::c_int;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
 use serde_json::{Value, json};
 
-use crate::debugger::DebugRecord;
+use crate::api::FrameInfo;
+use crate::debugger::chunk_of;
 use crate::handle::Lua;
 use crate::live_values;
 
@@ -13,7 +14,6 @@ const DEEPEST_STACK: c_int = 64;
 const MOST_STACKS: usize = 20_000;
 const MOST_MEMORY_SAMPLES: usize = 20_000;
 const MEMORY_EVERY_MS: f64 = 50.0;
-const NAMED_CHUNK: u8 = b'=';
 const UNKNOWN_FUNCTION: &str = "(anonymous)";
 const MAIN_CHUNK: &str = "main chunk";
 
@@ -47,31 +47,12 @@ pub fn measuring() -> bool {
     MEASURING.load(Ordering::Relaxed)
 }
 
-fn text(pointer: *const std::ffi::c_char) -> Option<String> {
-    (!pointer.is_null()).then(|| {
-        unsafe { CStr::from_ptr(pointer) }
-            .to_string_lossy()
-            .into_owned()
-    })
-}
-
-fn chunk_of(record: &DebugRecord) -> Option<String> {
-    let source = text(record.source_pointer())?;
-    let rest = source.strip_prefix(char::from(NAMED_CHUNK))?;
-
-    Some(rest.to_owned())
-}
-
 fn place_of(lua: &mut Lua, level: c_int) -> Option<(Place, c_int)> {
-    let mut record = lua.frame(level)?;
-
-    if !lua.frame_info(&mut record, c"Sln") {
-        return None;
-    }
-
-    let chunk = chunk_of(&record)?;
-    let name = text(record.name_pointer()).unwrap_or_else(|| {
-        if record.line_defined() == 0 {
+    let frame = lua.frame(level)?;
+    let info = lua.frame_info(frame)?;
+    let chunk = chunk_of(&info.source)?;
+    let name = lua.frame_name(frame).unwrap_or_else(|| {
+        if info.line_defined == 0 {
             MAIN_CHUNK.to_owned()
         } else {
             UNKNOWN_FUNCTION.to_owned()
@@ -82,9 +63,9 @@ fn place_of(lua: &mut Lua, level: c_int) -> Option<(Place, c_int)> {
         Place {
             name,
             chunk,
-            line: record.line_defined(),
+            line: info.line_defined,
         },
-        record.current_line(),
+        info.current_line,
     ))
 }
 
@@ -110,6 +91,7 @@ pub fn on_count(lua: &mut Lua, heap_bytes: usize, now_ms: f64) {
 
     let stack: Vec<Place> = frames.into_iter().rev().map(|(place, _)| place).collect();
     let mut guard = found();
+
     let Some(found) = guard.as_mut() else {
         return;
     };
@@ -137,12 +119,12 @@ pub fn on_count(lua: &mut Lua, heap_bytes: usize, now_ms: f64) {
     }
 }
 
-pub fn on_line(lua: &mut Lua, record: &mut DebugRecord) {
-    if !measuring() || !lua.frame_info(record, c"S") {
+pub fn on_line(info: &FrameInfo) {
+    if !measuring() {
         return;
     }
 
-    let Some(chunk) = chunk_of(record) else {
+    let Some(chunk) = chunk_of(&info.source) else {
         return;
     };
 
@@ -151,7 +133,7 @@ pub fn on_line(lua: &mut Lua, record: &mut DebugRecord) {
             .coverage
             .entry(chunk)
             .or_default()
-            .entry(record.current_line())
+            .entry(info.current_line)
             .or_default() += 1;
     }
 }

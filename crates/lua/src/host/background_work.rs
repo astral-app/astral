@@ -1,6 +1,6 @@
 use core::ffi::c_int;
 
-use crate::api::{TFUNCTION, TNUMBER};
+use crate::api::Type;
 use crate::enums::BackgroundWork;
 use crate::handle::Lua;
 use crate::host::api::Outcome;
@@ -30,14 +30,14 @@ impl BackgroundJob {
 }
 
 fn me(lua: &Lua) -> &'static mut Plugin {
-    unsafe { &mut *super::plugin_of(lua.as_ptr()) }
+    unsafe { &mut *super::plugin_of(lua) }
 }
 
 pub fn continue_work(lua: &mut Lua) -> Outcome {
     let plugin = me(lua);
     lua.require_permission(Capability::Background)?;
     let title = lua.check_text(1)?;
-    lua.check_type(2, TFUNCTION)?;
+    lua.check_type(2, Type::Function)?;
 
     if title.trim().is_empty() || title.len() > MAX_TITLE {
         return Err(format!(
@@ -48,7 +48,7 @@ pub fn continue_work(lua: &mut Lua) -> Outcome {
     let has_stopped = !lua.is_none_or_nil(3);
 
     if has_stopped {
-        lua.check_type(3, TFUNCTION)?;
+        lua.check_type(3, Type::Function)?;
     }
 
     if plugin.background_works.len() >= MAX_WORKS {
@@ -83,7 +83,7 @@ pub fn progress(lua: &mut Lua) -> Outcome {
     let plugin = me(lua);
     lua.require_permission(Capability::Background)?;
     let token = lua.check_integer(1)?;
-    lua.check_type(2, TNUMBER)?;
+    lua.check_type(2, Type::Number)?;
     let fraction = lua.to_number(2);
     let subtitle = lua.opt_text(3, "")?;
 

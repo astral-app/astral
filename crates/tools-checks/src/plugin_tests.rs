@@ -1,12 +1,10 @@
-use core::ffi::c_int;
-use std::ffi::{CStr, CString};
 use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use astral_core::lua::api::{self as lua, LuaState};
-use astral_core::lua::handle::Lua;
-use astral_core::lua::host::api::{Outcome, guarded};
-use astral_core::lua::host::graphemes;
+use astral_core::lua::api::{HostFunction, Mode, Outcome};
+use astral_core::lua::handle::{Lua, OwnedLua};
+use astral_core::lua::host::{graphemes, test_globals};
+use astral_core::lua::libraries;
 use astral_core::lua::sandbox::PLUTO_LIBRARIES;
 
 use astral_tools_build::repo;
@@ -23,21 +21,21 @@ thread_local! {
     static STARTED: Instant = Instant::now();
 }
 
-unsafe extern "C" fn read_file(state: *mut LuaState) -> c_int {
-    let path = unsafe { lua::to_bytes(state, 1) }
-        .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
-        .unwrap_or_default();
+fn read_file(lua: &mut Lua) -> Outcome {
+    let path = lua.text(1).unwrap_or_default();
 
     match std::fs::read(&path) {
-        Ok(bytes) => unsafe {
-            lua::lua_pushlstring(state, bytes.as_ptr().cast(), bytes.len());
-            1
-        },
-        Err(error) => unsafe {
-            lua::lua_pushnil(state);
-            lua::push_str(state, &format!("{path}: {error}"));
-            2
-        },
+        Ok(bytes) => {
+            lua.push_bytes(&bytes);
+
+            Ok(1)
+        }
+        Err(error) => {
+            lua.push_nil();
+            lua.push_str(&format!("{path}: {error}"));
+
+            Ok(2)
+        }
     }
 }
 
@@ -49,15 +47,16 @@ fn unix_seconds() -> i64 {
         })
 }
 
-unsafe extern "C" fn time(state: *mut LuaState) -> c_int {
-    unsafe { lua::lua_pushinteger(state, unix_seconds()) };
-    1
+fn time(lua: &mut Lua) -> Outcome {
+    lua.push_integer(unix_seconds());
+
+    Ok(1)
 }
 
-unsafe extern "C" fn clock(state: *mut LuaState) -> c_int {
-    let elapsed = STARTED.with(Instant::elapsed).as_secs_f64();
-    unsafe { lua::lua_pushnumber(state, elapsed) };
-    1
+fn clock(lua: &mut Lua) -> Outcome {
+    lua.push_number(STARTED.with(Instant::elapsed).as_secs_f64());
+
+    Ok(1)
 }
 
 fn civil(seconds: i64) -> [i64; 6] {
@@ -120,7 +119,7 @@ pub fn format_utc(format: &str, seconds: i64) -> Result<String, String> {
     Ok(out)
 }
 
-fn format_date(lua: &mut Lua) -> Outcome {
+fn date(lua: &mut Lua) -> Outcome {
     let format = lua
         .text(1)
         .unwrap_or_else(|| "%Y-%m-%d %H:%M:%S".to_owned());
@@ -136,68 +135,28 @@ fn format_date(lua: &mut Lua) -> Outcome {
     Ok(1)
 }
 
-unsafe extern "C" fn date(state: *mut LuaState) -> c_int {
-    unsafe { guarded(state, format_date) }
+fn open_libraries(lua: &mut Lua) {
+    lua.open_libraries(&libraries::STANDARD);
+    lua.open_libraries(&PLUTO_LIBRARIES);
+    test_globals::install(lua);
 }
 
-unsafe extern "C" fn text_graphemes(state: *mut LuaState) -> c_int {
-    unsafe { guarded(state, graphemes::graphemes) }
-}
-
-unsafe extern "C" fn text_length(state: *mut LuaState) -> c_int {
-    unsafe { guarded(state, graphemes::length) }
-}
-
-unsafe extern "C" fn text_truncate(state: *mut LuaState) -> c_int {
-    unsafe { guarded(state, graphemes::truncate) }
-}
-
-unsafe fn set_function(state: *mut LuaState, name: &str, function: lua::CFunction) {
-    unsafe {
-        lua::lua_pushcclosure(state, function, 0);
-        lua::set_field(state, -2, name);
-    }
-}
-
-unsafe fn open_libraries(state: *mut LuaState) {
-    let standard: [(&str, lua::CFunction); 6] = [
-        ("_G", lua::luaopen_base),
-        ("table", lua::luaopen_table),
-        ("string", lua::luaopen_string),
-        ("math", lua::luaopen_math),
-        ("utf8", lua::luaopen_utf8),
-        ("coroutine", lua::luaopen_coroutine),
+fn push_native(lua: &mut Lua) {
+    let functions: [(&str, HostFunction); 8] = [
+        ("read", read_file),
+        ("desugar", test_globals::desugar),
+        ("time", time),
+        ("clock", clock),
+        ("date", date),
+        ("graphemes", graphemes::graphemes),
+        ("length", graphemes::length),
+        ("truncate", graphemes::truncate),
     ];
+    lua.new_table();
 
-    for (name, open) in standard.into_iter().chain(PLUTO_LIBRARIES) {
-        let name = CString::new(name).unwrap_or_default();
-
-        unsafe {
-            lua::luaL_requiref(state, name.as_ptr(), open, 1);
-            lua::pop(state, 1);
-        }
-    }
-
-    unsafe {
-        astral_core::lua::host::test_globals::install(state);
-    }
-}
-
-unsafe fn push_native(state: *mut LuaState) {
-    unsafe {
-        lua::new_table(state);
-        set_function(state, "read", read_file);
-        set_function(
-            state,
-            "desugar",
-            astral_core::lua::host::test_globals::desugar,
-        );
-        set_function(state, "time", time);
-        set_function(state, "clock", clock);
-        set_function(state, "date", date);
-        set_function(state, "graphemes", text_graphemes);
-        set_function(state, "length", text_length);
-        set_function(state, "truncate", text_truncate);
+    for (name, function) in functions {
+        lua.push_function(function);
+        lua.set_field(-2, name);
     }
 }
 
@@ -210,58 +169,38 @@ fn run_harness(
     test: &Path,
     main: &Path,
     platform: &str,
-    result_global: Option<&CStr>,
+    result_global: Option<&str>,
 ) -> Result<Option<String>, String> {
-    let state = unsafe { lua::luaL_newstate() };
+    let mut lua = OwnedLua::new();
+    open_libraries(&mut lua);
+    let arguments = [
+        crate::lua_enums::lua_table(),
+        repo::text(folder),
+        repo::text(test),
+        repo::text(main),
+        PRELUDE.to_owned(),
+        PROPERTY.to_owned(),
+        platform.to_owned(),
+        UTILITIES.to_owned(),
+    ];
 
-    if state.is_null() {
-        return Err("out of memory".into());
+    if lua.load(HARNESS.as_bytes(), "=harness", Mode::Text) {
+        push_native(&mut lua);
+
+        for argument in &arguments {
+            lua.push_str(argument);
+        }
+
+        if lua.pcall(9, 0) {
+            return Ok(result_global.and_then(|name| {
+                lua.get_global(name);
+
+                lua.text(-1)
+            }));
+        }
     }
 
-    let status = unsafe {
-        open_libraries(state);
-        let loaded = lua::luaL_loadbufferx(
-            state,
-            HARNESS.as_ptr().cast(),
-            HARNESS.len(),
-            c"=harness".as_ptr(),
-            c"t".as_ptr(),
-        );
-
-        if loaded == lua::OK {
-            push_native(state);
-
-            for argument in [
-                crate::lua_enums::lua_table(),
-                repo::text(folder),
-                repo::text(test),
-                repo::text(main),
-                PRELUDE.to_owned(),
-                PROPERTY.to_owned(),
-                platform.to_owned(),
-                UTILITIES.to_owned(),
-            ] {
-                lua::push_str(state, &argument);
-            }
-
-            lua::pcall(state, 9, 0)
-        } else {
-            loaded
-        }
-    };
-
-    let result = if status == lua::OK {
-        Ok(result_global.and_then(|name| unsafe {
-            lua::lua_getglobal(state, name.as_ptr());
-            lua::to_bytes(state, -1).map(|bytes| String::from_utf8_lossy(bytes).into_owned())
-        }))
-    } else {
-        let message = unsafe { lua::to_bytes(state, -1) }.unwrap_or(b"unknown error");
-        Err(String::from_utf8_lossy(message).into_owned())
-    };
-
-    unsafe { lua::lua_close(state) };
-    result
+    Err(lua.text(-1).unwrap_or_else(|| "unknown error".to_owned()))
 }
 
 pub fn tests_of(folder: &Path) -> Vec<PathBuf> {
@@ -376,13 +315,7 @@ fn replay_events(
         format!("EVENTS = {}\n{REPLAY_DRIVER}", lua_literal(events)),
     )
     .map_err(|error| format!("Failed to write the replay driver: {error}"))?;
-    let traced = run_harness(
-        folder,
-        &driver,
-        main,
-        platform,
-        Some(c"ASTRAL_REPLAY_TRACE"),
-    );
+    let traced = run_harness(folder, &driver, main, platform, Some("ASTRAL_REPLAY_TRACE"));
     let _ = std::fs::remove_file(&driver);
 
     traced?.ok_or_else(|| "the replay left no trace".into())

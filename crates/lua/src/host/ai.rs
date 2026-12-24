@@ -94,7 +94,7 @@ fn tool_name_valid(name: &str) -> bool {
 }
 
 fn tool_specs(lua: &mut Lua, options: c_int) -> Result<(Vec<ToolSpec>, Option<c_int>), String> {
-    if lua.get_field(options, "tools") == crate::api::TNIL {
+    if lua.get_field(options, "tools") == crate::api::Type::Nil {
         lua.pop(1);
         return Ok((Vec::new(), None));
     }
@@ -232,11 +232,13 @@ pub fn call_tool(request: u64, name: &str, arguments: &Value) -> String {
     let Some(callback) = tool_callback(request, name) else {
         return format!("error: no tool named {name}");
     };
+
     let Some((plugin, callback)) =
         super::take_callback(|plugin| plugin.network_requests.get(&callback).cloned())
     else {
         return "error: the plugin that owns this tool stopped".into();
     };
+
     let Some(mut lua) = super::running_callback(plugin, callback.reference, false) else {
         return "error: the plugin that owns this tool stopped".into();
     };
@@ -255,6 +257,7 @@ pub fn call_tool(request: u64, name: &str, arguments: &Value) -> String {
         Some(Value::Null) | None => String::new(),
         Some(value) => value.to_string(),
     };
+
     lua.pop(1);
 
     truncated_result(answer)
@@ -269,6 +272,7 @@ pub fn forget_tools(request: u64) {
     else {
         return;
     };
+
     let _held = super::lock();
 
     for (_, callback) in tools {
@@ -285,22 +289,26 @@ pub fn generate(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::Ai)?;
     let prompt = lua.check_text(1)?;
     let has_options = lua.is_table(2);
+
     let instructions = if has_options {
         field_text(lua, 2, "instructions")
     } else {
         String::new()
     };
+
     let maximum_tokens = if has_options {
         field_json(lua, 2, "max_tokens").as_i64().unwrap_or(0)
     } else {
         0
     };
+
     let schema = if has_options {
         field_json(lua, 2, "schema")
     } else {
         Value::Null
     };
-    lua.check_type(3, crate::api::TFUNCTION)?;
+
+    lua.check_type(3, crate::api::Type::Function)?;
 
     if prompt.is_empty() || prompt.len() > MAX_PROMPT {
         return Err(format!(
@@ -329,6 +337,7 @@ pub fn generate(lua: &mut Lua) -> Outcome {
     } else {
         (Vec::new(), None)
     };
+
     let spec = json!({
         "schema": schema,
         "tools": specs
@@ -408,13 +417,15 @@ fn start_media(
 pub fn vision_text(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::Ai)?;
     let data = media(lua, "astral.vision.text")?;
+
     let options = if lua.is_table(2) {
         lua.to_json(2, 2).unwrap_or(Value::Null)
     } else {
         Value::Null
     };
+
     let level = options["level"].as_str().unwrap_or("accurate").to_owned();
-    lua.check_type(3, crate::api::TFUNCTION)?;
+    lua.check_type(3, crate::api::Type::Function)?;
 
     if level != "fast" && level != "accurate" {
         return Err("astral.vision.text: level is \"fast\" or \"accurate\"".into());
@@ -435,6 +446,7 @@ pub fn vision_text(lua: &mut Lua) -> Outcome {
 pub fn speech_available(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::Ai)?;
     let language = lua.opt_text(1, "")?;
+
     let state = match platform(crate::host::platform_call::Call::SpeechAvailability {
         language: &language,
     }) {
@@ -452,14 +464,16 @@ pub fn speech_available(lua: &mut Lua) -> Outcome {
 pub fn speech_transcribe(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::Ai)?;
     let data = media(lua, "astral.speech.transcribe")?;
+
     let options = if lua.is_table(2) {
         lua.to_json(2, 2).unwrap_or(Value::Null)
     } else {
         Value::Null
     };
+
     let format = options["format"].as_str().unwrap_or("m4a").to_owned();
     let language = options["language"].as_str().unwrap_or_default().to_owned();
-    lua.check_type(3, crate::api::TFUNCTION)?;
+    lua.check_type(3, crate::api::Type::Function)?;
 
     if !SPEECH_FORMATS.contains(&format.as_str()) {
         return Err(format!(

@@ -1,6 +1,6 @@
 use std::ffi::c_int;
 
-use crate::api::TFUNCTION;
+use crate::api::Type;
 use crate::handle::Lua;
 use crate::host::Plugin;
 use crate::host::api::Outcome;
@@ -24,7 +24,7 @@ pub struct Captured<'a> {
 }
 
 fn me(lua: &Lua) -> &'static mut Plugin {
-    unsafe { &mut *super::plugin_of(lua.as_ptr()) }
+    unsafe { &mut *super::plugin_of(lua) }
 }
 
 fn whole_option(lua: &mut Lua, name: &str, fallback: i64) -> i64 {
@@ -45,6 +45,7 @@ fn begin(
     let plugin = me(lua);
     let callback = super::Callback::at(lua, plugin, 2);
     plugin.captures.insert(request, callback);
+
     let problem = if decision == Decision::Ask {
         let held = permission_prompt::hold(me(lua), request, move |allowed| {
             if !allowed {
@@ -74,16 +75,18 @@ fn begin(
 
 pub fn photo(lua: &mut Lua) -> Outcome {
     let decision = lua.require_declared(Capability::Camera)?;
-    lua.check_type(1, crate::api::TTABLE)?;
-    lua.check_type(2, TFUNCTION)?;
+    lua.check_type(1, Type::Table)?;
+    lua.check_type(2, Type::Function)?;
     lua.get_field(1, "facing");
     let facing = lua.opt_text(-1, "back");
     lua.pop(1);
+
     let front = match facing?.as_str() {
         "front" => true,
         "back" => false,
         _ => return Err("astral.camera.capture: facing is \"front\" or \"back\"".into()),
     };
+
     let max_side = whole_option(lua, "max_size", DEFAULT_SIDE);
 
     if !SIDES.contains(&max_side) {
@@ -101,8 +104,8 @@ pub fn photo(lua: &mut Lua) -> Outcome {
 
 pub fn record(lua: &mut Lua) -> Outcome {
     let decision = lua.require_declared(Capability::Microphone)?;
-    lua.check_type(1, crate::api::TTABLE)?;
-    lua.check_type(2, TFUNCTION)?;
+    lua.check_type(1, Type::Table)?;
+    lua.check_type(2, Type::Function)?;
     let seconds = whole_option(lua, "seconds", DEFAULT_SECONDS);
 
     if !SECONDS.contains(&seconds) {

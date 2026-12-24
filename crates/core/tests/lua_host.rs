@@ -4,6 +4,8 @@ use core::ffi::{CStr, c_char};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+use astral_core::lua::api::Mode;
+use astral_core::lua::handle::OwnedLua;
 use astral_core::lua::host::http::{HttpRequest, HttpResponse};
 use astral_core::lua::host::{self as lua_host, events, hooks, http, nodes, ui};
 use astral_core::support::enums::BackgroundWork;
@@ -2291,45 +2293,10 @@ fn node_insert(work: &Path) {
 }
 
 fn compiled_chunk(source: &str, chunk: &str) -> Vec<u8> {
-    dumped_chunk(source, chunk, 0)
-}
+    let mut lua = OwnedLua::new();
+    assert!(lua.load(source.as_bytes(), chunk, Mode::Text));
 
-fn dumped_chunk(source: &str, chunk: &str, strip: i32) -> Vec<u8> {
-    use astral_core::lua::api as lua;
-
-    unsafe extern "C" fn collect(
-        _: *mut lua::LuaState,
-        bytes: *const core::ffi::c_void,
-        size: usize,
-        out: *mut core::ffi::c_void,
-    ) -> i32 {
-        let out = unsafe { &mut *out.cast::<Vec<u8>>() };
-
-        if !bytes.is_null() && size > 0 {
-            out.extend_from_slice(unsafe { core::slice::from_raw_parts(bytes.cast::<u8>(), size) });
-        }
-
-        0
-    }
-
-    let state = unsafe { lua::luaL_newstate() };
-    let name = std::ffi::CString::new(chunk).expect("chunk");
-    assert_eq!(
-        unsafe {
-            lua::luaL_loadbufferx(
-                state,
-                source.as_ptr().cast(),
-                source.len(),
-                name.as_ptr(),
-                c"t".as_ptr(),
-            )
-        },
-        0
-    );
-    let mut bytecode = Vec::new();
-    unsafe { lua::lua_dump(state, collect, (&raw mut bytecode).cast(), strip) };
-    unsafe { lua::lua_close(state) };
-    bytecode
+    lua.dump(false).expect("bytecode")
 }
 
 fn internal_plugins_stay_on(work: &Path) {
@@ -2721,12 +2688,12 @@ fn signed_bytecode_keeps_error_lines(work: &Path) {
     write(&root.join("plugins/stripped/lib/helper.lua"), helper);
     std::fs::write(
         root.join("plugins/stripped/main.luac"),
-        dumped_chunk(main, "=astral.stripped", 0),
+        compiled_chunk(main, "=astral.stripped"),
     )
     .expect("main");
     std::fs::write(
         root.join("plugins/stripped/lib/helper.luac"),
-        dumped_chunk(helper, "=astral.stripped/lib.helper", 0),
+        compiled_chunk(helper, "=astral.stripped/lib.helper"),
     )
     .expect("helper");
     on("verifySignature", |_| json!(true));

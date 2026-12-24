@@ -24,7 +24,7 @@ fn valid_url(url: &str) -> bool {
 }
 
 fn urls_at(lua: &mut Lua, index: c_int, function: &str) -> Result<Vec<String>, String> {
-    let urls = if lua.kind(index) == lua::TSTRING {
+    let urls = if lua.kind(index) == lua::Type::String {
         vec![lua.check_text(index)?]
     } else {
         let Some(Value::Array(values)) = lua.to_json(index, 0) else {

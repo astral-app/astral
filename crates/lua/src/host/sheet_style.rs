@@ -11,7 +11,7 @@ pub struct SheetStyle {
 
 #[optimize(size)]
 fn color_at(lua: &Lua, index: i32) -> Option<u32> {
-    if lua.kind(index) != lua::TNUMBER {
+    if lua.kind(index) != lua::Type::Number {
         return None;
     }
 
@@ -20,7 +20,7 @@ fn color_at(lua: &Lua, index: i32) -> Option<u32> {
 
 #[optimize(size)]
 fn read_gradient(lua: &mut Lua) -> Option<(f64, Vec<u32>)> {
-    if lua.kind(-1) != lua::TTABLE {
+    if lua.kind(-1) != lua::Type::Table {
         return None;
     }
 
@@ -30,7 +30,7 @@ fn read_gradient(lua: &mut Lua) -> Option<(f64, Vec<u32>)> {
     lua.get_field(-1, "colors");
     let mut colors = Vec::new();
 
-    if lua.kind(-1) == lua::TTABLE {
+    if lua.kind(-1) == lua::Type::Table {
         for index in 1..=crate::wire::abi::PATCH_GRADIENT_STOPS as i64 {
             lua.raw_get_index(-1, index);
             let color = color_at(lua, -1);
@@ -50,7 +50,7 @@ fn read_gradient(lua: &mut Lua) -> Option<(f64, Vec<u32>)> {
 
 #[optimize(size)]
 fn merge(lua: &mut Lua, style: &mut SheetStyle) -> bool {
-    if lua.kind(-1) != lua::TTABLE {
+    if lua.kind(-1) != lua::Type::Table {
         return false;
     }
 

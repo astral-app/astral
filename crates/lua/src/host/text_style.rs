@@ -82,7 +82,7 @@ fn merge(lua: &mut Lua, style: &mut TextStyle) -> bool {
         && (image.starts_with("https://") || image.starts_with("res://astral_tinted_"))
     {
         lua.get_field(-1, "round");
-        style.round = Some(lua.kind(-1) == lua::TNIL || lua.to_bool(-1));
+        style.round = Some(lua.kind(-1) == lua::Type::Nil || lua.to_bool(-1));
         lua.pop(1);
         style.image = Some(image);
     }

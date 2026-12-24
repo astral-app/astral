@@ -1,14 +1,14 @@
-use core::ffi::{CStr, c_int};
+use core::ffi::c_int;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use serde_json::Value;
 
-use crate::api::{self as lua, LuaState};
+use crate::api::{HostFunction, Outcome};
 use crate::handle::Lua;
-use crate::host::api::{Outcome, guarded};
 use crate::shared_text::SharedText;
 
-const VIEW_METATABLE: &CStr = c"astral.data.view";
+const VIEW_METATABLE: &str = "astral.data.view";
 const READ_ONLY: &str = "astral.data views are read-only; astral.data.copy makes a table";
 
 pub enum Frozen {
@@ -31,6 +31,7 @@ impl Frozen {
             Value::Object(fields) => fields.keys().map(|key| key.len() + 32).sum::<usize>() + 16,
             _ => 16,
         };
+
         *budget = budget.checked_sub(cost).ok_or(TooLarge)?;
 
         Ok(match value {
@@ -79,6 +80,7 @@ impl Frozen {
         let Frozen::Map(entries) = self else {
             return None;
         };
+
         let position = entries
             .binary_search_by(|(name, _)| name.as_str().cmp(key))
             .ok()?;
@@ -98,17 +100,13 @@ impl View {
     }
 }
 
-fn view_at<'a>(lua: &Lua, index: c_int) -> Option<&'a View> {
-    let pointer = unsafe { lua::luaL_testudata(lua.as_ptr(), index, VIEW_METATABLE.as_ptr()) };
-    unsafe { pointer.cast::<View>().as_ref() }
-}
-
-fn checked_view<'a>(lua: &Lua, index: c_int) -> Result<&'a View, String> {
-    view_at(lua, index).ok_or_else(|| "expected an astral.data view".to_owned())
+fn checked_view(lua: &Lua, index: c_int) -> Result<Rc<View>, String> {
+    lua.object(index)
+        .ok_or_else(|| "expected an astral.data view".to_owned())
 }
 
 pub fn to_json_at(lua: &Lua, index: c_int) -> Option<Value> {
-    view_at(lua, index).map(|view| view.node().to_json())
+    lua.object::<View>(index).map(|view| view.node().to_json())
 }
 
 fn push_node(lua: &mut Lua, root: &Arc<Frozen>, node: &Frozen) {
@@ -117,7 +115,7 @@ fn push_node(lua: &mut Lua, root: &Arc<Frozen>, node: &Frozen) {
         Frozen::Bool(flag) => lua.push_bool(*flag),
         Frozen::Integer(number) => lua.push_integer(*number),
         Frozen::Number(number) => lua.push_number(*number),
-        Frozen::Text(text) => unsafe { text.push(lua.as_ptr()) },
+        Frozen::Text(text) => text.push(lua),
         Frozen::List(_) | Frozen::Map(_) => push_view(
             lua,
             View {
@@ -129,27 +127,22 @@ fn push_node(lua: &mut Lua, root: &Arc<Frozen>, node: &Frozen) {
 }
 
 fn push_view(lua: &mut Lua, view: View) {
-    let state = lua.as_ptr();
-    let slot = unsafe { lua::lua_newuserdatauv(state, size_of::<View>(), 0) }.cast::<View>();
-    unsafe { slot.write(view) };
+    lua.push_object(view);
 
-    if unsafe { lua::luaL_newmetatable(state, VIEW_METATABLE.as_ptr()) } != 0 {
+    if lua.new_metatable(VIEW_METATABLE) {
         for (name, body) in [
-            ("__index", view_index as lua::CFunction),
-            ("__newindex", view_newindex),
-            ("__len", view_len),
-            ("__pairs", view_pairs),
-            ("__gc", view_gc),
-            ("__tostring", view_tostring),
+            ("__index", index as HostFunction),
+            ("__newindex", new_index),
+            ("__len", length),
+            ("__pairs", pairs),
+            ("__tostring", describe),
         ] {
-            unsafe {
-                lua::lua_pushcclosure(state, body, 0);
-                lua::set_field(state, -2, name);
-            }
+            lua.push_function(body);
+            lua.set_field(-2, name);
         }
     }
 
-    unsafe { lua::lua_setmetatable(state, -2) };
+    lua.set_metatable(-2);
 }
 
 pub fn push_root(lua: &mut Lua, root: &Arc<Frozen>) {
@@ -183,10 +176,12 @@ fn index(lua: &mut Lua) -> Outcome {
 
 fn length(lua: &mut Lua) -> Outcome {
     let view = checked_view(lua, 1)?;
+
     let count = match view.node() {
         Frozen::List(items) => items.len(),
         _ => 0,
     };
+
     lua.push_integer(i64::try_from(count).unwrap_or(i64::MAX));
 
     Ok(1)
@@ -230,6 +225,7 @@ fn next(lua: &mut Lua) -> Outcome {
         Some(name) => lua.push_str(name),
         None => lua.push_integer(number),
     }
+
     push_node(lua, &view.root, item);
 
     Ok(2)
@@ -237,7 +233,7 @@ fn next(lua: &mut Lua) -> Outcome {
 
 fn pairs(lua: &mut Lua) -> Outcome {
     checked_view(lua, 1)?;
-    lua.push_closure(view_next, 0);
+    lua.push_function(next);
     lua.push_value(1);
     lua.push_nil();
 
@@ -250,46 +246,14 @@ fn new_index(_: &mut Lua) -> Outcome {
 
 fn describe(lua: &mut Lua) -> Outcome {
     let view = checked_view(lua, 1)?;
+
     let label = match view.node() {
         Frozen::List(items) => format!("astral.data view (list of {})", items.len()),
         Frozen::Map(entries) => format!("astral.data view ({} fields)", entries.len()),
         _ => "astral.data view".to_owned(),
     };
+
     lua.push_str(&label);
 
     Ok(1)
-}
-
-unsafe extern "C" fn view_index(state: *mut LuaState) -> c_int {
-    unsafe { guarded(state, index) }
-}
-
-unsafe extern "C" fn view_newindex(state: *mut LuaState) -> c_int {
-    unsafe { guarded(state, new_index) }
-}
-
-unsafe extern "C" fn view_len(state: *mut LuaState) -> c_int {
-    unsafe { guarded(state, length) }
-}
-
-unsafe extern "C" fn view_pairs(state: *mut LuaState) -> c_int {
-    unsafe { guarded(state, pairs) }
-}
-
-unsafe extern "C" fn view_next(state: *mut LuaState) -> c_int {
-    unsafe { guarded(state, next) }
-}
-
-unsafe extern "C" fn view_tostring(state: *mut LuaState) -> c_int {
-    unsafe { guarded(state, describe) }
-}
-
-unsafe extern "C" fn view_gc(state: *mut LuaState) -> c_int {
-    let pointer = unsafe { lua::luaL_testudata(state, 1, VIEW_METATABLE.as_ptr()) };
-
-    if !pointer.is_null() {
-        unsafe { core::ptr::drop_in_place(pointer.cast::<View>()) };
-    }
-
-    0
 }

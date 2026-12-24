@@ -1,27 +1,19 @@
 use core::ffi::c_int;
 
-use astral_pluto_capi::marks::{self, Marks};
+use astral_pluto_vm::marks::{self, Marks};
 use serde_json::{Map, Number, Value};
 
-use crate::api::{self as lua, LuaState};
+use crate::api::{self as lua, Outcome};
 use crate::handle::Lua;
 
 pub const MAXIMUM_TABLE_DEPTH: i32 = 32;
-const SLOTS_PER_LEVEL: c_int = 6;
 const ARRAY_MARKER: &str = "astral.json.array";
 pub const LAZY_METATABLE: &str = "astral.json.lazy";
 pub const LAZY_MATERIALIZE: &str = "astral.json.lazy.materialize";
 pub const LAZY_NEW: &str = "astral.json.lazy.new";
 
-/// # Safety
-///
-/// `state` must be a live Lua state the caller owns for the duration of the call.
-pub unsafe fn push_array_metatable(state: *mut LuaState) {
-    array_metatable(&mut unsafe { Lua::from_raw(state) });
-}
-
-fn array_metatable(lua: &mut Lua) {
-    if lua.get_field(lua::REGISTRYINDEX, ARRAY_MARKER) == lua::TTABLE {
+pub(crate) fn push_array_metatable(lua: &mut Lua) {
+    if lua.get_field(lua::REGISTRYINDEX, ARRAY_MARKER) == lua::Type::Table {
         return;
     }
 
@@ -36,7 +28,7 @@ fn marked_array(lua: &mut Lua, index: c_int) -> bool {
         return false;
     }
 
-    array_metatable(lua);
+    push_array_metatable(lua);
     let marked = lua.raw_equal(-1, -2);
     lua.pop(2);
 
@@ -56,14 +48,14 @@ fn lazy_proxy(lua: &mut Lua, index: c_int) -> bool {
 }
 
 fn push_materialized(lua: &mut Lua, index: c_int) -> bool {
-    if lua.get_field(lua::REGISTRYINDEX, LAZY_MATERIALIZE) != lua::TFUNCTION {
+    if lua.get_field(lua::REGISTRYINDEX, LAZY_MATERIALIZE) != lua::Type::Function {
         lua.pop(1);
         return false;
     }
 
     lua.push_value(index);
 
-    if lua.pcall(1, 1) != lua::OK || !lua.is_table(-1) {
+    if !lua.pcall(1, 1) || !lua.is_table(-1) {
         lua.pop(1);
         return false;
     }
@@ -93,11 +85,8 @@ fn array_length(lua: &mut Lua, index: c_int, border: lua::Integer) -> Option<lua
     (highest <= border.max(count.saturating_mul(2))).then_some(highest)
 }
 
-/// # Safety
-///
-/// `state` must be a live Lua state the caller owns for the duration of the call.
-pub unsafe fn to_json(state: *mut LuaState, index: c_int, depth: i32) -> Option<Value> {
-    read(&mut unsafe { Lua::from_raw(state) }, index, depth, false)
+pub(crate) fn to_json(lua: &mut Lua, index: c_int, depth: i32) -> Option<Value> {
+    read(lua, index, depth, false)
 }
 
 /// Reads any value, naming what JSON cannot hold, such as `<function>`.
@@ -109,15 +98,15 @@ fn read(lua: &mut Lua, index: c_int, depth: i32, loose: bool) -> Option<Value> {
     let index = lua.absolute(index);
 
     match lua.kind(index) {
-        lua::TNIL => Some(Value::Null),
-        lua::TBOOLEAN => Some(Value::Bool(lua.to_bool(index))),
-        lua::TNUMBER if lua.is_integer(index) => Some(Value::from(lua.to_integer(index))),
-        lua::TNUMBER => {
+        lua::Type::Nil => Some(Value::Null),
+        lua::Type::Boolean => Some(Value::Bool(lua.to_bool(index))),
+        lua::Type::Number if lua.is_integer(index) => Some(Value::from(lua.to_integer(index))),
+        lua::Type::Number => {
             Some(Number::from_f64(lua.to_number(index)).map_or(Value::Null, Value::Number))
         }
-        lua::TSTRING => lua.text(index).map(Value::String),
-        lua::TTABLE => {
-            if depth > MAXIMUM_TABLE_DEPTH || !lua.check_stack(SLOTS_PER_LEVEL) {
+        lua::Type::String => lua.text(index).map(Value::String),
+        lua::Type::Table => {
+            if depth > MAXIMUM_TABLE_DEPTH {
                 return None;
             }
 
@@ -152,10 +141,11 @@ fn read(lua: &mut Lua, index: c_int, depth: i32, loose: bool) -> Option<Value> {
 
             while lua.next(index) {
                 let key = match lua.kind(-2) {
-                    lua::TSTRING => lua.text(-2),
+                    lua::Type::String => lua.text(-2),
                     _ if loose => Some(lua.display(-2)),
                     _ => None,
                 };
+
                 let item = key.as_ref().and_then(|_| read(lua, -1, depth + 1, loose));
 
                 let (Some(key), Some(item)) = (key, item) else {
@@ -169,22 +159,15 @@ fn read(lua: &mut Lua, index: c_int, depth: i32, loose: bool) -> Option<Value> {
 
             Some(Value::Object(object))
         }
-        lua::TFUNCTION if loose => Some(Value::String("<function>".to_owned())),
+        lua::Type::Function if loose => Some(Value::String("<function>".to_owned())),
         _ if loose => Some(Value::String("<userdata>".to_owned())),
         _ => None,
     }
 }
 
-/// # Safety
-///
-/// `state` must be a live Lua state the caller owns for the duration of the call.
-pub unsafe fn push_json(state: *mut LuaState, value: &Value, depth: i32) {
-    write(&mut unsafe { Lua::from_raw(state) }, value, depth);
-}
-
-fn write(lua: &mut Lua, value: &Value, depth: i32) {
+pub(crate) fn push_json(lua: &mut Lua, value: &Value, depth: i32) {
     match value {
-        _ if depth > MAXIMUM_TABLE_DEPTH || !lua.check_stack(SLOTS_PER_LEVEL) => lua.push_nil(),
+        _ if depth > MAXIMUM_TABLE_DEPTH => lua.push_nil(),
         Value::Null => lua.push_nil(),
         Value::Bool(flag) => lua.push_bool(*flag),
         Value::Number(number) => match number.as_i64() {
@@ -196,11 +179,11 @@ fn write(lua: &mut Lua, value: &Value, depth: i32) {
             lua.create_table(items.len() as c_int, 0);
 
             for (position, item) in items.iter().enumerate() {
-                write(lua, item, depth + 1);
+                push_json(lua, item, depth + 1);
                 lua.raw_set_index(-2, position as lua::Integer + 1);
             }
 
-            array_metatable(lua);
+            push_array_metatable(lua);
             lua.set_metatable(-2);
         }
         Value::Object(object) => {
@@ -211,7 +194,7 @@ fn write(lua: &mut Lua, value: &Value, depth: i32) {
                     continue;
                 }
 
-                write(lua, item, depth + 1);
+                push_json(lua, item, depth + 1);
                 lua.set_field(-2, key);
             }
         }
@@ -224,29 +207,26 @@ struct PendingPush<'a> {
     marks: Marks,
 }
 
-unsafe extern "C" fn push_pending(state: *mut LuaState) -> c_int {
-    let mut lua = unsafe { Lua::from_raw(state) };
-    let pending = unsafe { &*lua::lua_touserdata(state, 1).cast::<PendingPush>() };
+fn push_pending(lua: &mut Lua) -> Outcome {
+    let pending = lua.address_at(1).cast::<PendingPush>();
+    let pending = unsafe { pending.as_ref() }.ok_or("nothing to push")?;
     marks::add(pending.marks);
-    write(&mut lua, pending.value, pending.depth);
+    push_json(lua, pending.value, pending.depth);
 
-    1
+    Ok(1)
 }
 
-/// # Safety
-///
-/// `state` must be a live Lua state the caller owns for the duration of the call.
-pub unsafe fn push_json_protected(state: *mut LuaState, value: &Value, depth: i32) -> bool {
-    let mut lua = unsafe { Lua::from_raw(state) };
-    let mut pending = PendingPush {
+pub(crate) fn push_json_protected(lua: &mut Lua, value: &Value, depth: i32) -> bool {
+    let pending = PendingPush {
         value,
         depth,
         marks: marks::current(),
     };
-    lua.push_function(push_pending);
-    lua.push_light_userdata(&mut pending);
 
-    if lua.pcall(1, 1) == lua::OK {
+    lua.push_function(push_pending);
+    lua.push_address(&raw const pending);
+
+    if lua.pcall(1, 1) {
         return true;
     }
 

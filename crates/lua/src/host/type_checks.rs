@@ -1,11 +1,10 @@
-use core::ffi::c_int;
 use std::sync::OnceLock;
 
 use serde_json::{Value, json};
 
-use crate::api::LuaState;
+use crate::api::Mode;
 use crate::handle::Lua;
-use crate::host::api::{Outcome, guarded};
+use crate::host::api::Outcome;
 use crate::host::{self as host, Plugin};
 use crate::plugins::api_signatures;
 
@@ -98,7 +97,7 @@ fn signatures() -> &'static Value {
 
 fn warn(lua: &mut Lua) -> Outcome {
     let message = lua.check_text(1)?;
-    let plugin = unsafe { &*host::plugin_of(lua.as_ptr()) };
+    let plugin = unsafe { &*host::plugin_of(lua) };
     let line = format!("{} type check: {message}", plugin.identifier());
     crate::support::log::log(crate::support::log::WARNING, "plugin", &line);
     host::developer_log(&line);
@@ -106,14 +105,10 @@ fn warn(lua: &mut Lua) -> Outcome {
     Ok(0)
 }
 
-unsafe extern "C" fn astral_lua_type_warning(state: *mut LuaState) -> c_int {
-    unsafe { guarded(state, warn) }
-}
+fn note_call(lua: &mut Lua) -> Outcome {
+    super::activity::called(lua);
 
-unsafe extern "C" fn astral_lua_note_call(state: *mut LuaState) -> c_int {
-    super::activity::called(&mut unsafe { Lua::from_raw(state) });
-
-    0
+    Ok(0)
 }
 
 pub(crate) fn install(plugin: *mut Plugin) -> bool {
@@ -121,7 +116,7 @@ pub(crate) fn install(plugin: *mut Plugin) -> bool {
         return false;
     };
 
-    if lua.load(CHECKER.as_bytes(), c"=astral.type_checks", c"t") != crate::api::OK {
+    if !lua.load(CHECKER.as_bytes(), "=astral.type_checks", Mode::Text) {
         let message = lua.text(-1).unwrap_or_default();
         lua.pop(1);
         host::report(plugin, "type checks", &message);
@@ -129,9 +124,9 @@ pub(crate) fn install(plugin: *mut Plugin) -> bool {
     }
 
     lua.push_json(signatures(), 0);
-    lua.push_host_function(plugin, astral_lua_type_warning);
+    lua.push_host_function(plugin, warn);
 
-    lua.push_host_function(plugin, astral_lua_note_call);
+    lua.push_host_function(plugin, note_call);
 
     host::call(plugin, 3, 0, "type checks")
 }
