@@ -390,6 +390,7 @@ pub fn to_json(value: &Value) -> Result<serde_json::Value, Error> {
 
 pub fn from_json(vm: &mut Vm, value: &serde_json::Value) -> Value {
     let text = value.to_string();
+
     let mut reader = Reader {
         bytes: text.as_bytes(),
         position: 0,

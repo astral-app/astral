@@ -26,7 +26,7 @@ local fn author(id, flags)
 end
 
 local fn arrives(data)
-	phone.gateway("MESSAGE_CREATE", data)
+	phone.gateway(astral.DispatchType.MessageCreate, data)
 	return assert(phone.received(data.id), "the message arrives")
 end
 

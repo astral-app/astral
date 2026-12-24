@@ -1,7 +1,8 @@
-local bench = ...
+local bench, enums = ...
 local PATIENCE = 15
 local SETTLE = 0.3
 
+astral = load("return " .. enums, "=enums")()
 phone = {}
 
 function phone.settle()

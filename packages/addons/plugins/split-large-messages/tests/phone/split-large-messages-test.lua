@@ -52,5 +52,5 @@ phone.set("maxParts", 2)
 local refused = phone.send(string.rep("d", 4001)):wait()
 assert(refused.status == 400, "more parts than the cap are left to Discord")
 
-phone.gateway("USER_UPDATE", { id = phone.me(), username = "nova", discriminator = "0", premium_type = 2 })
+phone.gateway(astral.DispatchType.UserUpdate, { id = phone.me(), username = "nova", discriminator = "0", premium_type = 2 })
 assert(phone.eval("return astral.storage.get('premium_type')") == "2", "Nitro is remembered")

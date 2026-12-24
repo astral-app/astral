@@ -65,6 +65,7 @@ fn copy_folder(from: &Path, to: &Path) -> Result<(), String> {
 
 fn add_screen(simulator: &mut Simulator, name: &str) -> Result<(), String> {
     let path = repo::path(&["apps", "web", "public", "screens", &format!("{name}.bin")]);
+
     let Ok(bytes) = std::fs::read(&path) else {
         return Ok(());
     };
@@ -142,6 +143,7 @@ impl Bench {
             identifier: manifest.id,
             sending: Vec::new(),
         };
+
         bench.wait_for_start()?;
 
         Ok(bench)
@@ -221,6 +223,7 @@ impl Bench {
         let Some(tree) = self.simulator.phone().tree() else {
             return false;
         };
+
         let mut above = Vec::new();
 
         if !path_to(&tree, label, &mut above) {
@@ -348,7 +351,8 @@ fn run_script(bench: &Rc<RefCell<Bench>>, test: &Path) -> Result<(), String> {
         .collect();
     let acts = vm_runner::library(&mut vm, acts);
     let library = vm_runner::load(&mut vm, LIBRARY.as_bytes(), "=phone-bench")?;
-    vm.call(library, vec![LuaValue::Table(acts)])
+    let enums = LuaValue::str(&crate::lua_enums::lua_table());
+    vm.call(library, vec![LuaValue::Table(acts), enums])
         .map_err(|error| vm_runner::message_of(&error))?;
 
     let source = std::fs::read(test)
@@ -423,6 +427,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     let flags = Flags::new("phone-test")
         .string("platform", "ios")
         .parse(arguments)?;
+
     let [folder, test] = flags.rest.as_slice() else {
         return Err("phone-test needs a plugin folder and a test file".into());
     };
