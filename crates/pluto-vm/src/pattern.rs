@@ -65,7 +65,13 @@ impl<'a> Matcher<'a> {
     }
 
     fn find_first(&self) -> First {
-        if !self.pattern.is_empty()
+        let is_item = match self.pattern {
+            [] | [b'(' | b')', ..] => false,
+            [ESCAPE, kind, ..] => !matches!(kind, b'b' | b'f' | b'0'..=b'9'),
+            _ => true,
+        };
+
+        if is_item
             && let Ok(end) = self.class_end(0)
             && matches!(self.pattern.get(end..), Some(b"+$" | b"*$"))
         {

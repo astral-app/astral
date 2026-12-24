@@ -1,3 +1,5 @@
+const SPECIAL: &[u8] = b"^$*+?.([%-";
+
 pub struct Malformed;
 
 type Found<T> = Result<T, Malformed>;
@@ -328,6 +330,22 @@ pub fn find(text: &[u8], pattern: &[u8], from: usize) -> Found<Option<Vec<Captur
     }
 
     Ok(None)
+}
+
+/// `string.find` looks for a pattern without special characters as it is, and so never refuses it.
+pub fn find_text(text: &[u8], pattern: &[u8], from: usize) -> Found<Option<Vec<Captured>>> {
+    if pattern.iter().any(|byte| SPECIAL.contains(byte)) {
+        return find(text, pattern, from);
+    }
+
+    let start = (from..=text.len()).find(|start| text[*start..].starts_with(pattern));
+
+    Ok(start.map(|start| {
+        vec![
+            Captured::Position(start + 1),
+            Captured::Position(start + pattern.len()),
+        ]
+    }))
 }
 
 fn anchored(pattern: &[u8]) -> (bool, &[u8]) {

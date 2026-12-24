@@ -42,7 +42,15 @@ return {
 "#;
 
 const NAME: &str = "name";
-const NAMES: [&str; 6] = [NAME, "a", "b", "1", "", "a longer name than the short strings are"];
+
+const NAMES: [&str; 6] = [
+    NAME,
+    "a",
+    "b",
+    "1",
+    "",
+    "a longer name than the short strings are",
+];
 
 const FAR: [i64; 8] = [
     i64::MAX,
@@ -256,7 +264,10 @@ impl Pair {
     }
 
     fn shift(&mut self, from: i64, to: i64, target: i64) {
-        self.done("move", &[Value::Int(from), Value::Int(to), Value::Int(target)]);
+        self.done(
+            "move",
+            &[Value::Int(from), Value::Int(to), Value::Int(target)],
+        );
         let moved: Vec<_> = (from..=to).map(|index| self.at(index)).collect();
 
         for (offset, value) in moved.into_iter().enumerate() {

@@ -12,10 +12,10 @@ const DEFER: Syntax = ("0.14.0", "defer");
 const TRY: Syntax = ("0.14.0", "try");
 const RECORD: Syntax = ("0.15.0", "record");
 const IS: Syntax = ("0.16.0", "is");
-const TYPE_TEST: Syntax = ("0.18.0", "is with a type name");
-const MATCH: Syntax = ("0.18.0", "match");
-const TRAILING_BLOCK: Syntax = ("0.18.0", "a block after a call");
-const RECORD_COPY: Syntax = ("0.18.0", "'..' in a record");
+const TYPE_TEST: Syntax = ("0.19.0", "is with a type name");
+const MATCH: Syntax = ("0.19.0", "match");
+const TRAILING_BLOCK: Syntax = ("0.19.0", "a block after a call");
+const RECORD_COPY: Syntax = ("0.19.0", "'..' in a record");
 
 fn tests_type_name(test: Node, source: &str) -> bool {
     test.child_by_field_name("record")
@@ -94,7 +94,7 @@ mod tests {
         for source in ["print(x is string)", "f = f() is nil"] {
             assert_eq!(
                 newest_syntax(source),
-                Some(("0.18.0", "is with a type name")),
+                Some(("0.19.0", "is with a type name")),
                 "{source}"
             );
         }
@@ -103,7 +103,7 @@ mod tests {
             "match x do case 1 then f() end",
             "if on then match (x) do case { a = { b } } then f(b) case _ then end end",
         ] {
-            assert_eq!(newest_syntax(source), Some(("0.18.0", "match")), "{source}");
+            assert_eq!(newest_syntax(source), Some(("0.19.0", "match")), "{source}");
         }
 
         for (source, name) in [
@@ -111,7 +111,7 @@ mod tests {
             ("while (f() do end) do end", "a block after a call"),
             ("p = Point { ..p, x = 1 }", "'..' in a record"),
         ] {
-            assert_eq!(newest_syntax(source), Some(("0.18.0", name)), "{source}");
+            assert_eq!(newest_syntax(source), Some(("0.19.0", name)), "{source}");
         }
 
         for source in [

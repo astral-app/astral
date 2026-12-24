@@ -1,7 +1,7 @@
 use astral_pluto_vm::{Kind, Value, Vm};
 
 use super::Choices;
-use super::pattern::{Captured, every, find, replace};
+use super::pattern::{Captured, every, find, find_text, replace};
 
 const SCRIPT: &[u8] = br#"
 return function(text, pattern, template, from, most)
@@ -104,16 +104,15 @@ pub fn check(data: &[u8]) {
         .ok()
         .expect("the script runs");
 
-    let found = find(&text, &pattern, from).ok();
     assert_eq!(
         outcome(&results[0]),
-        found
-            .clone()
+        find_text(&text, &pattern, from)
+            .ok()
             .map(|found| found.map_or_else(|| vec![None], some)),
         "string.find: {shown}"
     );
 
-    let matched = found.map(|found| {
+    let matched = find(&text, &pattern, from).ok().map(|found| {
         found.map_or_else(
             || vec![None],
             |found| match found.as_slice() {

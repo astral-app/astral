@@ -45,9 +45,9 @@ local fn author_of(data)
 end
 ```
 
-`Reply { ..old, content = "new" }` makes a new `Reply` with the fields of `old`, except those written after it. The compiler checks them as in a new record, and `old` stays as it was; tables inside it are shared, not copied. It needs API 0.18.0.
+`Reply { ..old, content = "new" }` makes a new `Reply` with the fields of `old`, except those written after it. The compiler checks them as in a new record, and `old` stays as it was; tables inside it are shared, not copied. It needs API 0.19.0.
 
-`value is string` tests a value's type the same way. Besides records, `is` takes `number`, `int`, `float`, `string`, `boolean`, `table`, `function`, `userdata` and `nil`. The type names need API 0.18.0.
+`value is string` tests a value's type the same way. Besides records, `is` takes `number`, `int`, `float`, `string`, `boolean`, `table`, `function`, `userdata` and `nil`. The type names need API 0.19.0.
 
 `match value do`, then arms of `case <pattern> then`, then `end`, runs the first arm whose pattern fits. A pattern is one of these:
 
@@ -56,7 +56,7 @@ end
 - `{ kind = "reply", author }` is a table shape. It fits when every `field = value` is equal and every bare field is there. Bare fields become locals in the arm. `content is string` also tests the field's type, and `author = { name, bot = true }` describes the table inside a field.
 - Any other value is compared with `==`.
 
-Join patterns with commas to match any of them. A name that the pattern which fit doesn't have is `nil`. `if` after the patterns adds a condition, which can use the names; when it is false, the next arm is tried. Each `case` starts its own arm, and none falls through to the next. `match` and `case` can still name variables. It needs API 0.18.0.
+Join patterns with commas to match any of them. A name that the pattern which fit doesn't have is `nil`. `if` after the patterns adds a condition, which can use the names; when it is false, the next arm is tried. Each `case` starts its own arm, and none falls through to the next. `match` and `case` can still name variables. It needs API 0.19.0.
 
 ```lua
 match event do
@@ -79,7 +79,7 @@ astral.time.after(500) do
 end
 ```
 
-The `do` has to be on the line of the closing `)`. In the head of a `while`, `for`, `if`, `match` or `switch`, `do` still starts the body of the loop; put the call in parentheses to give it a block there. It needs API 0.18.0.
+The `do` has to be on the line of the closing `)`. In the head of a `while`, `for`, `if`, `match` or `switch`, `do` still starts the body of the loop; put the call in parentheses to give it a block there. It needs API 0.19.0.
 
 The editor and `astral lint` warn when a `match` over the values of an astral enum, such as `case astral.NodeKind.Reply then`, leaves some of them out and has no `case _ then`.
 
