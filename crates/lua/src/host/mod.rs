@@ -2,6 +2,7 @@ pub mod activity;
 pub mod ai;
 pub mod api;
 pub mod arrange;
+mod authorize;
 pub mod background_holds;
 pub mod background_work;
 pub mod boundary;
@@ -20,6 +21,7 @@ pub mod gateway_recording;
 pub mod graphemes;
 pub mod haptics;
 pub mod heap;
+mod history_pages;
 pub mod hooks;
 pub mod http;
 pub mod images;
@@ -974,6 +976,10 @@ pub fn set_permission_revoked(plugin: &str, permission: &str, revoked: bool) {
         permissions.push(permission.to_owned());
     }
 
+    if revoked && permission == Capability::DiscordApi.value() {
+        authorize::forget_approvals(plugin);
+    }
+
     permissions.sort();
     store(&revoked_permissions_key(plugin), json!(permissions));
     set_permission_always(plugin, permission, !revoked);
@@ -1516,7 +1522,7 @@ fn halt(plugin: *mut Plugin) {
     );
 
     for (request, callback) in core::mem::take(&mut plugin_ref.network_requests) {
-        if !sockets::close(request) && shared_gets::leave(request) {
+        if !authorize::forget(request) && !sockets::close(request) && shared_gets::leave(request) {
             platform(crate::host::platform_call::Call::CancelNetworkRequest { request });
         }
 
@@ -2507,6 +2513,8 @@ pub fn stop() {
     let host = host();
     permission_prompt::reset();
     required_hooks::reset();
+    authorize::reset();
+    history_pages::reset();
     host.started = false;
     host.store = 0;
     host.directories.clear();
@@ -3054,6 +3062,10 @@ pub fn network_stream_event(request: u64, event: &Value) {
 }
 
 pub fn complete_network_request(request: u64, result: &Value) {
+    if authorize::complete_lookup(request, result) {
+        return;
+    }
+
     let (revalidated, recipients) = shared_gets::finish(request, result);
     let result = revalidated.as_ref().unwrap_or(result);
 
@@ -3162,6 +3174,7 @@ fn deliver_network_response(request: u64, result: &Value) {
 pub fn sheet_event(sheet: u64, action: &str, value: &str, closed: bool) {
     if permission_prompt::sheet_event(sheet, action, closed)
         || required_hooks::sheet_event(sheet, action, closed)
+        || authorize::sheet_event(sheet, action, closed)
     {
         return;
     }

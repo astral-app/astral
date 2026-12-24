@@ -3,6 +3,8 @@ use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
+use astral_core::app::ipa_patches::{self, Patches};
+
 use astral_core::app::ipa_recipe::{
     Code, DIGEST_SIZE, EXTENSION, Entry, PAGE_SIZE, Recipe, SIGNATURE_EXTENSION, digest,
     signed_message,
@@ -17,7 +19,9 @@ use crate::ipa_archive::{self as archive, Ipa};
 use crate::macho;
 use crate::signing;
 
-const USAGE: &str = "usage: astral ipa-recipe <astral.ipa>... | --sign <astral.ipa-recipe>...";
+const USAGE: &str =
+    "usage: astral ipa-recipe <astral.ipa>... | --sign <astral.ipa-recipe | astral.ipa-patches>...";
+
 const SIGN: &str = "--sign";
 const HEADER_64: usize = 32;
 const HASH_SHA256: u8 = 2;
@@ -171,15 +175,31 @@ pub fn sign(path: &Path, key: &SigningKey) -> Result<PathBuf, String> {
     let name = path
         .file_name()
         .and_then(|name| name.to_str())
-        .and_then(|name| name.strip_suffix(EXTENSION))
-        .ok_or_else(|| format!("a recipe's name ends in {EXTENSION}"))?;
-    let recipe = std::fs::read(path).map_err(failure)?;
+        .unwrap_or_default();
+    let contents = std::fs::read(path).map_err(failure)?;
 
-    if Recipe::decode(&recipe).is_none() {
-        return Err("this is not a recipe".into());
+    let (message, readable) = if let Some(ipa) = name.strip_suffix(EXTENSION) {
+        (
+            signed_message(ipa, &contents),
+            Recipe::decode(&contents).is_some(),
+        )
+    } else if let Some(ipa) = name.strip_suffix(ipa_patches::EXTENSION) {
+        (
+            ipa_patches::signed_message(ipa, &contents),
+            Patches::decode(&contents).is_some(),
+        )
+    } else {
+        return Err(format!(
+            "the name ends in neither {EXTENSION} nor {}",
+            ipa_patches::EXTENSION
+        ));
+    };
+
+    if !readable {
+        return Err("this is neither a recipe nor a patch list".into());
     }
 
-    let signature = key.sign(&signed_message(name, &recipe)).to_bytes();
+    let signature = key.sign(&message).to_bytes();
     let mut output = path.as_os_str().to_owned();
     output.push(SIGNATURE_EXTENSION);
     let output = PathBuf::from(output);

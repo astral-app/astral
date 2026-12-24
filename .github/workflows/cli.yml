@@ -101,16 +101,16 @@ jobs:
           key: ${{ steps.key.outputs.key }}
 
       - if: steps.kept.outputs.found != 'true' && steps.built.outputs.cache-hit != 'true'
+        continue-on-error: true
         uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
         with:
           version: "2.5.1"
           backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
           remote-url: ${{ env.SHARED_CACHE }}
           namespace: ${{ env.SHARED_CACHE && 'astral/shared' || 'astral/cli' }}
-          cache-key: mbx-ci-${{ steps.deps.outputs.digest }}-cli
+          cache-key: mbx-cli-${{ steps.deps.outputs.digest }}
           restore-keys: |
-            mbx-ci-${{ steps.deps.outputs.digest }}-
-            mbx-ci-${{ steps.deps.outputs.toolchain }}-
+            mbx-cli-${{ steps.deps.outputs.toolchain }}-
           github-cache-mode: objects
           isolate-objects-cache: ${{ runner.environment != 'self-hosted' && !env.SHARED_CACHE }}
 

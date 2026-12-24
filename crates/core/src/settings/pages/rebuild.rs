@@ -7,8 +7,11 @@ use serde_json::{Value, json};
 
 use super::size_text;
 
+use crate::app::ipa_patches::{self, Patches};
+
 use crate::app::ipa_recipe::{
-    EXTENSION, Failure, Part, Plan, Recipe, SIGNATURE_EXTENSION, SIGNATURE_LIMIT, SIZE_LIMIT,
+    Downloaded, EXTENSION, Failure, Part, Plan, Recipe, SIGNATURE_EXTENSION, SIGNATURE_LIMIT,
+    SIZE_LIMIT,
 };
 
 use crate::network::http;
@@ -32,6 +35,13 @@ pub struct Source {
 pub struct Ready {
     recipe: Arc<Recipe>,
     plan: Arc<Plan>,
+    patch_data: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Origin {
+    Release,
+    Patches,
 }
 
 #[derive(Clone)]
@@ -110,7 +120,9 @@ fn button(label: &str, action: &str) -> Value {
 }
 
 fn ready_items(ready: &Ready) -> Vec<Value> {
-    let key = if ready.plan.lacks_discord_files {
+    let key = if ready.patch_data.is_some() {
+        "ASTRAL_REBUILD_READY_NEW_DISCORD"
+    } else if ready.plan.lacks_discord_files {
         "ASTRAL_REBUILD_READY_MISSING"
     } else {
         "ASTRAL_REBUILD_READY"
@@ -175,6 +187,41 @@ fn signed_recipe(source: &Source) -> Result<Recipe, Failure> {
     .ok_or(Failure::Unsigned)
 }
 
+fn signed_patches(source: &Source) -> Option<Patches> {
+    let address = format!("{}{}", source.ipa, ipa_patches::EXTENSION);
+    let patches = http::fetch_redirected(&address, SIZE_LIMIT as u64)?;
+    let signature = http::fetch_redirected(
+        &format!("{address}{SIGNATURE_EXTENSION}"),
+        SIGNATURE_LIMIT as u64,
+    )?;
+
+    Patches::decode_signed(
+        crate::app::state::signing_key(),
+        &source.file_name,
+        &patches,
+        &signature,
+    )
+}
+
+fn from_other_build(source: &Source, recipe: Recipe) -> Step {
+    let size = recipe.ipa_size;
+
+    let ready = signed_patches(source).and_then(|patches| {
+        let plan = recipe
+            .plan_from_other_build(&source.bundle, &patches)
+            .ok()?;
+        let (folder, _) = source.ipa.rsplit_once('/')?;
+
+        Some(Ready {
+            recipe: Arc::new(recipe),
+            plan: Arc::new(plan),
+            patch_data: Some(format!("{folder}/{}", patches.data_file)),
+        })
+    });
+
+    ready.map_or(Step::NewDiscord(size), Step::Ready)
+}
+
 fn examine(source: &Source) -> Step {
     let recipe = match signed_recipe(source) {
         Ok(recipe) => recipe,
@@ -182,13 +229,14 @@ fn examine(source: &Source) -> Step {
     };
 
     if recipe.discord_build != source.discord_build {
-        return Step::NewDiscord(recipe.ipa_size);
+        return from_other_build(source, recipe);
     }
 
     match recipe.plan(&source.bundle) {
         Ok(plan) => Step::Ready(Ready {
             recipe: Arc::new(recipe),
             plan: Arc::new(plan),
+            patch_data: None,
         }),
         Err(failure) => Step::Failed(failure, 0),
     }
@@ -210,22 +258,22 @@ fn chunks(span: &Range<u64>) -> impl Iterator<Item = Range<u64>> + use<> {
         .map(move |start| start..end.min(start + CHUNK))
 }
 
-pub fn download(
-    plan: &Plan,
+fn download_spans(
+    spans: &[Range<u64>],
+    done: &mut u64,
     mut fetch: impl FnMut(&Range<u64>) -> Option<Vec<u8>>,
     mut proceed: impl FnMut(u64) -> bool,
 ) -> Result<Vec<Part>, Failure> {
-    let mut done = 0;
-    let mut parts = Vec::with_capacity(plan.spans.len());
+    let mut parts = Vec::with_capacity(spans.len());
 
-    for span in &plan.spans {
+    for span in spans {
         let mut bytes = Vec::with_capacity((span.end - span.start) as usize);
 
         for chunk in chunks(span) {
             bytes.extend(fetch(&chunk).ok_or(Failure::Download)?);
-            done += chunk.end - chunk.start;
+            *done += chunk.end - chunk.start;
 
-            if !proceed(done) {
+            if !proceed(*done) {
                 return Err(Failure::Stopped);
             }
         }
@@ -237,6 +285,29 @@ pub fn download(
     }
 
     Ok(parts)
+}
+
+pub fn download(
+    plan: &Plan,
+    mut fetch: impl FnMut(Origin, &Range<u64>) -> Option<Vec<u8>>,
+    mut proceed: impl FnMut(u64) -> bool,
+) -> Result<Downloaded, Failure> {
+    let mut done = 0;
+
+    Ok(Downloaded {
+        files: download_spans(
+            &plan.spans,
+            &mut done,
+            |range| fetch(Origin::Release, range),
+            &mut proceed,
+        )?,
+        patches: download_spans(
+            &plan.patch_spans,
+            &mut done,
+            |range| fetch(Origin::Patches, range),
+            &mut proceed,
+        )?,
+    })
 }
 
 fn updates_folder() -> PathBuf {
@@ -263,13 +334,20 @@ fn prepare_folder(folder: &Path, needed: u64) -> Result<(), Failure> {
 }
 
 fn build(source: &Source, ready: &Ready, turn: u64, redraw: &Redraw) -> Result<PathBuf, Failure> {
-    let Ready { recipe, plan } = ready;
+    let Ready {
+        recipe,
+        plan,
+        patch_data,
+    } = ready;
     let folder = turn_folder(turn);
     prepare_folder(&folder, needed_space(recipe))?;
     let total = plan.download();
     let parts = download(
         plan,
-        |range| http::fetch_range(&source.ipa, range),
+        |origin, range| match origin {
+            Origin::Release => http::fetch_range(&source.ipa, range),
+            Origin::Patches => http::fetch_range(patch_data.as_deref()?, range),
+        },
         |done| {
             advance(turn, Step::Downloading(done, total), redraw);
             is_current(turn)

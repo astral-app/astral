@@ -208,8 +208,28 @@ pub fn api_path(path: &str) -> &str {
     version_end.map_or(path, |end| &rest[end..])
 }
 
+/// The path as a server may read it: decoded, in one case, without empty or relative parts.
+fn plain_path(path: &str) -> String {
+    let path = path.split('?').next().unwrap_or(path);
+    let decoded = crate::support::bytes::percent_decoded(path).to_ascii_lowercase();
+    let mut parts = Vec::new();
+
+    for part in decoded.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            _ => parts.push(part),
+        }
+    }
+
+    format!("/{}", parts.join("/"))
+}
+
 pub fn shielded(method: &str, path: &str, body: &[u8]) -> bool {
-    let route = api_path(path.split('?').next().unwrap_or(path));
+    let path = plain_path(path);
+    let route = api_path(&path);
 
     if SHIELDED_PREFIXES
         .iter()
@@ -276,6 +296,18 @@ pub fn forget_login_elsewhere(request: &mut HttpRequest, sent_to: &str) {
 }
 
 fn apply_request_changes(request: &mut HttpRequest, changes: &Value) {
+    let mut changed = request.clone();
+    change_request(&mut changed, changes);
+
+    if shielded(&changed.method, &changed.path, &changed.body) {
+        host::developer_log("astral.net.intercept: change ignored, account routes are off limits");
+        return;
+    }
+
+    *request = changed;
+}
+
+fn change_request(request: &mut HttpRequest, changes: &Value) {
     if let Some(method) = changes.get("method").and_then(Value::as_str) {
         request.method = method.to_owned();
     }
@@ -1572,6 +1604,9 @@ pub fn intercept_request(request: &mut HttpRequest) -> HttpDecision {
         return decision;
     }
 
+    let page = may_leave_messages_out(request)
+        .then(|| super::history_pages::asked_for(request))
+        .flatten();
     let mut asked = BTreeSet::new();
 
     while let Some(plugin) = next_request_plugin(&asked) {
@@ -1602,10 +1637,27 @@ pub fn intercept_request(request: &mut HttpRequest) -> HttpDecision {
         }
     }
 
+    if let Some(page) = page.filter(|_| is_message_history(&request.method, &request.path)) {
+        decision.changed |= super::history_pages::widen(request, page);
+    }
+
     decision
 }
 
+/// Whether an addon reads this page of messages and so may take some out.
+fn may_leave_messages_out(request: &HttpRequest) -> bool {
+    is_message_history(&request.method, &request.path)
+        && host::hooks::running_plugins()
+            .into_iter()
+            .flat_map(|plugin| unsafe { &(*plugin).http_hooks })
+            .any(|hook| {
+                hook.response != NOREF && hook_matches(hook, &request.method, &request.path)
+            })
+}
+
 pub fn intercept_response(request: &HttpRequest, response: &mut HttpResponse) -> bool {
+    let page = super::history_pages::take(request.id);
+
     if response.body.len() > MAXIMUM_HTTP_BODY {
         return false;
     }
@@ -1626,6 +1678,8 @@ pub fn intercept_response(request: &HttpRequest, response: &mut HttpResponse) ->
     if shielded(&request.method, &request.path, &request.body) {
         return changed;
     }
+
+    let received = page.map_or(0, |_| super::history_pages::count(&response.body));
 
     for plugin in host::plugins() {
         let mut index = 0;
@@ -1686,6 +1740,10 @@ pub fn intercept_response(request: &HttpRequest, response: &mut HttpResponse) ->
 
             lua.pop(1);
         }
+    }
+
+    if let Some(page) = page.filter(|_| response.status == crate::network::status::OK) {
+        changed |= super::history_pages::trim(page, received, response);
     }
 
     draw_layers(request, response) || changed

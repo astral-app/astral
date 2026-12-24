@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 
 import { ISOLATED_PAGE_HEADERS, ISOLATED_SCRIPT_HEADERS, isIsolatedPage } from '../build/isolation';
-import { encodedFile } from './encoded-file';
+import { changedFile, encodedFile } from './encoded-file';
 
 const HOST = process.env.HOST || '127.0.0.1';
 const PORT = Number(process.env.PORT || 3200);
@@ -18,6 +18,9 @@ const REVALIDATE = { 'cache-control': 'no-cache' };
 const SERVICE_WORKER = 'studio-service-worker.js';
 const DEPLOY_HEALTH_ROUTE = '/api/auth/ok';
 const COMPRESSED = '.br';
+const DIFFERENCE = /^(.+)\.([\da-f]{64})\.dcz$/;
+const ENGINE = /^assets\/preview-[\w-]+\.wasm$/;
+const ENGINES = '/assets/preview-*.wasm';
 const MOVED = [
 	'release.json',
 	'app-repo-slim.json',
@@ -34,8 +37,18 @@ for (const name of MOVED) {
 
 const paths = new Set(await Array.fromAsync(new Bun.Glob('**/*').scan(join(dist, 'client'))));
 
+function differencesFor(path: string): Map<string, Bun.BunFile> {
+	return new Map(
+		[...paths].flatMap((name): [string, Bun.BunFile][] => {
+			const [, target, from] = DIFFERENCE.exec(name) ?? [];
+
+			return from && target === path ? [[from, Bun.file(join(dist, 'client', name))]] : [];
+		}),
+	);
+}
+
 for (const path of paths) {
-	if (path.endsWith(COMPRESSED)) {
+	if (path.endsWith(COMPRESSED) || DIFFERENCE.test(path)) {
 		continue;
 	}
 
@@ -46,7 +59,12 @@ for (const path of paths) {
 		const compressed = Bun.file(join(dist, 'client', `${path}${COMPRESSED}`));
 		const headers = path.startsWith('assets/') ? IMMUTABLE : {};
 
-		routes[route] = (request) => encodedFile(request, file, compressed, headers);
+		const whole = (request: Request) => encodedFile(request, file, compressed, headers);
+		const differences = ENGINE.test(path) ? differencesFor(path) : undefined;
+
+		routes[route] = differences
+			? (request) => changedFile(request, differences, ENGINES, whole(request))
+			: whole;
 	} else if (path.startsWith('assets/')) {
 		routes[route] = new Response(file, { headers: IMMUTABLE });
 	} else if (path === SERVICE_WORKER) {

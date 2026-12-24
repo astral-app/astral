@@ -8,4 +8,4 @@ export type Frame = { tree: JsonValue; page: number; depth: number; route: strin
 
 export type Network = 'online' | 'slow' | 'offline';
 
-export type Setup = { server?: MirrorSnapshot.Snapshot | null; me?: MirrorSnapshot.Person | null; me_id?: string | null; scene?: string | null; offset_minutes?: number; now_ms?: number; watch?: string | null } & PhoneSession.Start;
+export type Setup = { server?: MirrorSnapshot.Snapshot | null; me?: MirrorSnapshot.Person | null; me_id?: string | null; scene?: string | null; offset_minutes?: number; now_ms?: number; watch?: string | null; network?: Network } & PhoneSession.Start;

@@ -10,6 +10,7 @@ pub const GROUP_REMAP_FRAMEWORK: &str = "Frameworks/AstralGroups.dylib";
 pub const GROUP_REMAP_INSTALL: &str = "@rpath/AstralGroups.dylib";
 pub const OPEN_IN_ASTRAL: &str = "OpenInAstral.appex";
 pub const REQUIRED_EXTENSIONS: [&str; 2] = [OPEN_IN_ASTRAL, "Share.appex"];
+const PUSH_EXTENSION: &str = "NotificationService.appex";
 const MANIFEST: &str = "AstralExtensions.toml";
 
 pub fn is_own_extension(name: &str) -> bool {
@@ -316,6 +317,28 @@ pub fn validate_signed_group_wiring(app: &Path) -> Result<(), String> {
     }
 
     require_found(found_share, found_astral, "signed app")
+}
+
+/// Drops the extension that rewrites Discord's push notifications, which never reach an app another team
+/// signed, so a free Apple Account registers one App ID less. Returns the entries that stay.
+pub fn drop_push_extension(ipa_path: &Path) -> Result<Vec<String>, String> {
+    let app = Ipa::open(ipa_path)?.app()?;
+    let prefix = format!("{app}PlugIns/{PUSH_EXTENSION}/");
+
+    archive::rewrite(
+        ipa_path,
+        "push-extension",
+        |name| {
+            if name.starts_with(&prefix) {
+                Action::Drop
+            } else {
+                Action::Keep
+            }
+        },
+        Vec::new(),
+    )?;
+
+    archive::entries(ipa_path)
 }
 
 pub fn extension_names(entries: &[String]) -> BTreeSet<String> {

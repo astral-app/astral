@@ -183,6 +183,8 @@ pub fn revoke(identifier: &str) {
         super::set_permission_always(identifier, &permission, false);
     }
 
+    super::authorize::forget_approvals(identifier);
+
     with(|prompts| {
         prompts.granted.remove(identifier);
         prompts.refused.remove(identifier);
