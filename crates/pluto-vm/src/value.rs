@@ -341,6 +341,7 @@ impl Value {
 
     #[inline(always)]
     pub fn LightUserdata(address: usize) -> Value {
+        let address = pointer_tag::without(address);
         assert!(
             address as u64 <= PAYLOAD_MASK,
             "pluto-vm needs 48-bit addresses"
@@ -368,6 +369,14 @@ impl Value {
     #[inline(always)]
     fn address(&self) -> usize {
         (self.0 & PAYLOAD_MASK) as usize
+    }
+
+    #[inline(always)]
+    fn light_address(&self) -> usize {
+        match self.address() {
+            0 => 0,
+            address => pointer_tag::restored(address),
+        }
     }
 
     #[inline(always)]
@@ -530,7 +539,7 @@ impl Value {
             5 => Kind::Native(self.held()),
             6 => Kind::Thread(self.held()),
             7 => Kind::Userdata(self.held()),
-            12 => Kind::LightUserdata(self.address()),
+            12 => Kind::LightUserdata(self.light_address()),
             13 => Kind::Bool(self.0 & 1 == 1),
             _ => Kind::Nil,
         }
