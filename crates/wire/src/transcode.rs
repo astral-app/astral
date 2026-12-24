@@ -171,7 +171,7 @@ impl Transcoder<'_, '_> {
                 self.ids()
             }
             Op::Remove | Op::SharedValues => self.ids(),
-            Op::SetRoot => self.copy(4),
+            Op::SetRoot | Op::ViewSignal => self.copy(4),
             Op::SetFocus => {
                 if self.copy_u8()? != 0 {
                     self.copy(4)?;
@@ -185,6 +185,17 @@ impl Transcoder<'_, '_> {
                 self.value(tag, 0)
             }
             Op::Commit => Some(()),
+            Op::BackPlan => {
+                self.copy(4)?;
+
+                for _ in 0..self.copy_count()? {
+                    self.copy(9)?;
+                    let length = self.copy_u16()?;
+                    self.copy(usize::from(length))?;
+                }
+
+                Some(())
+            }
             Op::EditChildren => {
                 self.copy(4)?;
 

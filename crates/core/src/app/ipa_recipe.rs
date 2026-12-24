@@ -280,8 +280,8 @@ impl Recipe {
         )
     }
 
-    fn worthwhile(&self, plan: Plan) -> Result<Plan, Failure> {
-        if plan.download() > self.ipa_size / 2 {
+    fn worthwhile(&self, plan: Plan, limit: u64) -> Result<Plan, Failure> {
+        if plan.download() > limit {
             return Err(Failure::Changed);
         }
 
@@ -317,7 +317,7 @@ impl Recipe {
                 .collect(),
         );
 
-        self.worthwhile(plan)
+        self.worthwhile(plan, self.ipa_size / 4 * 3)
     }
 
     pub fn plan(&self, bundle: &Path) -> Result<Plan, Failure> {
@@ -349,7 +349,7 @@ impl Recipe {
 
         plan.spans = self.spans(&plan.fetched);
 
-        self.worthwhile(plan)
+        self.worthwhile(plan, self.ipa_size / 2)
     }
 
     fn fetched(&self, parts: &[Part], entry: &Entry) -> Option<Vec<u8>> {
