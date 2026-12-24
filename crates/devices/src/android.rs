@@ -23,12 +23,16 @@ const USAGE: &str = "usage: astral android <command>
   build [--abi <abi>] [--native <directory>] [--output <directory>] [--slim] [<Discord APK>...]
   deploy --device <adb serial> --mode <module|sideload> <APK>...
   download [--channel alpha] [--output <directory>]
+  verify <APK>...
   version [--channel alpha]";
 
 const TRACKER: &str = "https://tracker.vendetta.rocks/tracker";
 
 const DISCORD_CERTIFICATE: &str =
     "3c39d23cf9367849a5c699395647fe0e5bfea5a1f1f40d8c717ddc70f8bfa113";
+
+const RELEASE_CERTIFICATE: &str =
+    "b79e5eedfdeef82099741e574f960b1d0c47379dc9200da4f91ec710159b4019";
 
 const MAXIMUM_APK: u64 = 512 << 20;
 pub const SCAN_SPLITS: [&str; 2] = ["base", "config.arm64_v8a"];
@@ -137,6 +141,7 @@ pub fn build_natives(
     }
 
     let triples: Vec<&str> = targets.iter().map(|(_, triple)| *triple).collect();
+
     if let Some(tpde) = repo::tpde_flags(&profile, &triples, repo::tpde_plugin().as_deref()) {
         repo::add_rustflags(&mut environment, tpde);
     }
@@ -436,7 +441,7 @@ fn download_split(code: i64, split: &str, directory: &Path) -> Result<PathBuf, S
     Ok(destination)
 }
 
-fn verify_apk(apk: &Path) -> Result<(), String> {
+fn verify_signer(apk: &Path, certificate: &str, owner: &str) -> Result<(), String> {
     let name = apk
         .file_name()
         .unwrap_or_default()
@@ -446,14 +451,33 @@ fn verify_apk(apk: &Path) -> Result<(), String> {
     let digests = astral_tools_build::apk_signing::verify(&bytes)
         .map_err(|error| format!("{name} does not verify: {error}"))?;
 
-    if digests.iter().any(|digest| digest == DISCORD_CERTIFICATE) {
+    if digests.iter().any(|digest| digest == certificate) {
         Ok(())
     } else {
         Err(format!(
-            "{name} is not signed by Discord: {}",
+            "{name} is not signed by {owner}: {}",
             digests.join(", ")
         ))
     }
+}
+
+fn verify_apk(apk: &Path) -> Result<(), String> {
+    verify_signer(apk, DISCORD_CERTIFICATE, "Discord")
+}
+
+pub fn verify_release(arguments: &[String]) -> Result<(), String> {
+    let apks = apk_inputs(arguments)?;
+
+    if apks.is_empty() {
+        return Err(USAGE.into());
+    }
+
+    for apk in apks {
+        verify_signer(&apk, RELEASE_CERTIFICATE, "astral's release key")?;
+        println!("{} carries astral's release key", apk.display());
+    }
+
+    Ok(())
 }
 
 pub fn apk_cache(code: i64) -> PathBuf {
@@ -534,6 +558,7 @@ fn version(arguments: &[String]) -> Result<(), String> {
 
 pub fn run(arguments: &[String]) -> Result<(), String> {
     match arguments.first().map(String::as_str) {
+        Some("verify") => verify_release(&arguments[1..]),
         Some("version") => version(&arguments[1..]),
         Some("build") => build(&arguments[1..]),
         Some("deploy") => deploy(&arguments[1..]),
