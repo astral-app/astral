@@ -1,0 +1,8 @@
+id = "campfire"
+name = "Campfire"
+description = "Warm amber colours, Avenir Next text and soft bell chimes, together in one tap."
+version = "0.0.1"
+
+[[authors]]
+name = "adrian"
+id = "224617799434108928"

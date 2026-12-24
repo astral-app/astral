@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use serde_json::{Value, json};
 
+use crate::plugins::bundles::is_part;
 use crate::plugins::package::reaches_any_host;
 use crate::plugins::search_rank;
 use crate::render::swatch::{color_text, parse_color, swatch_uri};
@@ -24,6 +25,7 @@ const PLUGIN_CHOICE_ROUTE: &str = "plugin-choice:";
 const CATALOG_REFRESH_SECONDS: i64 = 6 * 60 * 60;
 
 pub mod addon_install;
+mod bundles;
 mod catalog_checks;
 pub mod commands;
 pub mod console;
@@ -104,7 +106,7 @@ struct DesignKind {
     icon: &'static str,
 }
 
-const DESIGN_KINDS: [DesignKind; 5] = [
+const DESIGN_KINDS: [DesignKind; 6] = [
     DesignKind {
         tab: "themes",
         title: "ASTRAL_MARKET_THEMES",
@@ -145,15 +147,24 @@ const DESIGN_KINDS: [DesignKind; 5] = [
         market: "sound-pack",
         icon: "res://ic_mana_soundboard",
     },
+    DesignKind {
+        tab: "bundles",
+        title: "ASTRAL_MARKET_BUNDLES",
+        list: "bundles",
+        pack: bundles::PACK,
+        market: "bundle",
+        icon: bundles::ICON,
+    },
 ];
 
-const MARKET_KINDS: [(&str, &str); 6] = [
+const MARKET_KINDS: [(&str, &str); 7] = [
     ("plugin", "ASTRAL_MARKET_PLUGINS"),
     ("theme", "ASTRAL_MARKET_THEMES"),
     ("icon-pack", "ASTRAL_MARKET_ICON_PACKS"),
     ("emoji-pack", "ASTRAL_MARKET_EMOJI_PACKS"),
     ("font-pack", "ASTRAL_MARKET_FONT_PACKS"),
     ("sound-pack", "ASTRAL_MARKET_SOUND_PACKS"),
+    ("bundle", "ASTRAL_MARKET_BUNDLES"),
 ];
 
 #[optimize(size)]
@@ -2061,6 +2072,7 @@ fn pack_card(pack: &Value, kind: &DesignKind, active: &str) -> Card {
         })
         .to_owned(),
         action_primary: !applied,
+        tag: bundles::part_label(pack),
         ..Card::default()
     }
 }
@@ -2143,7 +2155,13 @@ fn design_page() -> Page {
     let cards: Vec<Card> = array(&state, current.list)
         .iter()
         .filter(|pack| matches_query(pack, &search))
-        .map(|pack| pack_card(pack, current, &active))
+        .map(|pack| {
+            if current.pack == bundles::PACK {
+                bundles::card(pack)
+            } else {
+                pack_card(pack, current, &active)
+            }
+        })
         .collect();
     let mut result = page(tr("ASTRAL_DESIGN"), design_sections(current, &state));
     let mut toolbar = search_toolbar(
@@ -2175,11 +2193,20 @@ fn design_action(key: &str, changed: Changed) -> Option<String> {
         return None;
     }
 
+    if let Some(identifier) = key.strip_prefix(bundles::MORE) {
+        return Some(format!("{}{identifier}", bundles::ROUTE));
+    }
+
     if let Some((kind, identifier)) = key
         .strip_prefix("pack.")
         .and_then(|rest| rest.split_once('.'))
     {
-        select_pack(kind, identifier);
+        if kind == bundles::PACK {
+            bundles::toggle(identifier);
+        } else {
+            select_pack(kind, identifier);
+        }
+
         return None;
     }
 
@@ -2319,6 +2346,7 @@ fn pack_state() -> Value {
         "emoji_packs": host_list("emojiPacks"),
         "font_packs": host_list("fontPacks"),
         "sound_packs": host_list("soundPacks"),
+        "bundles": host_list("bundles"),
         "active": {
             "theme": host_text("activeTheme"),
             "icon_pack": host_text("activeIconPack"),
@@ -2361,13 +2389,14 @@ pub(super) fn installed_version(identifier: &str, kind: &str) -> Option<String> 
         "emoji-pack" => "emojiPacks",
         "font-pack" => "fontPacks",
         "sound-pack" => "soundPacks",
+        "bundle" => "bundles",
         _ => "",
     };
 
     if !listed.is_empty() {
         return host_list(listed)
             .iter()
-            .find(|entry| string(entry, "id") == identifier)
+            .find(|entry| !is_part(entry) && string(entry, "id") == identifier)
             .map(|entry| string(entry, "version"));
     }
 
@@ -2448,6 +2477,7 @@ fn package_card(newest: &Value, kind: &str, is_new: bool) -> Card {
         "emoji-pack" => "res://ic_mana_reaction".to_owned(),
         "font-pack" => "res://ic_mana_letters".to_owned(),
         "sound-pack" => "res://ic_mana_soundboard".to_owned(),
+        "bundle" => bundles::ICON.to_owned(),
         _ => package_icon(package, &identifier),
     };
 
@@ -3260,6 +3290,7 @@ fn link_kind_icon(kind: &str) -> &'static str {
         "emoji-pack" => "res://ic_mana_reaction",
         "font-pack" => "res://ic_mana_letters",
         "sound-pack" => "res://ic_mana_soundboard",
+        "bundle" => bundles::ICON,
         _ => "res://astral_plug",
     }
 }
@@ -3626,6 +3657,10 @@ pub fn model(route: &str) -> Page {
         return plugin_page(identifier);
     }
 
+    if let Some(identifier) = route.strip_prefix(bundles::ROUTE) {
+        return bundles::model(identifier);
+    }
+
     if let Some(identifier) = route.strip_prefix(super::reviews_page::ROUTE) {
         return super::reviews_page::model(identifier);
     }
@@ -3691,6 +3726,10 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
 
     if let Some(identifier) = route.strip_prefix(PLUGIN_ROUTE) {
         return plugin_action(identifier, key, &changed);
+    }
+
+    if let Some(identifier) = route.strip_prefix(bundles::ROUTE) {
+        return bundles::action(identifier, key);
     }
 
     if let Some(identifier) = route.strip_prefix(super::reviews_page::ROUTE) {

@@ -36,6 +36,7 @@ const USAGE: &str = "usage: astral dev <command>
   emoji use <id>         switch emoji pack (discord for Discord's own)
   icons use <id>         switch icon pack (discord for Discord's own) and refresh icons in place
   fonts use <id>         switch font pack (discord for Discord's own)
+  bundles use <id>       use every part of an installed bundle
   locale <tag>|reset     show astral in a locale (en-XA is the pseudo-locale); reset returns to Discord's
   network <action>       Discord API traffic, credentials masked: start, stop, clear, list, follow, show <id>
   tree [node] [--json]   the view tree on screen (or under a node): type, accessibility id, label and text
@@ -550,6 +551,9 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         ("emoji", [use_, id]) if use_ == "use" => {
             println!("{}", dev.json("POST", "/emoji-pack", &json!({"id": id}))?)
         }
+        ("bundles", [use_, id]) if use_ == "use" => {
+            println!("{}", dev.json("POST", "/bundle", &json!({"id": id}))?)
+        }
         ("icons", [use_, id]) if use_ == "use" => {
             println!("{}", dev.json("POST", "/icon-pack", &json!({"id": id}))?)
         }
@@ -595,6 +599,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
                     .filter(|value| (0.0..=1.0).contains(value))
                     .ok_or_else(|| format!("{text} is not a fraction of the screen from 0 to 1"))
             };
+
             let route = format!("/{command}");
             println!(
                 "{}",
@@ -745,6 +750,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
 
 fn activity_line(entry: &Value) -> String {
     let text = |name: &str| entry[name].as_str().unwrap_or_default().to_owned();
+
     let happened = match entry["kind"].as_str().unwrap_or_default() {
         "run" => format!(
             "{} ×{} {:.2} ms {}",
@@ -780,6 +786,7 @@ fn activity(dev: &Dev, arguments: &[String]) -> Result<(), String> {
         }
         _ => return Err(USAGE.into()),
     };
+
     let reply: Value = serde_json::from_str(&dev.json("POST", "/activity", &request)?)
         .map_err(|error| error.to_string())?;
 

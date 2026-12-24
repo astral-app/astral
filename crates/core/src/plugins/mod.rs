@@ -1,6 +1,7 @@
 pub mod addon_archive;
 pub mod backup;
 pub mod backup_signature;
+pub mod bundles;
 pub mod compatible;
 pub mod crash_holds;
 pub mod css_color;
