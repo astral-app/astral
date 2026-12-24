@@ -141,8 +141,13 @@ local fn preview_items(text, channel)
 end
 
 local fn show_preview(channel)
-	local text = astral.ui.composer_text()
-	if text:match("^%s*$") then
+	local typed = astral.ui.composer_text()
+	if typed:match("^%s*$") then
+		return
+	end
+	local text = astral.messages.preview(typed, channel)
+	if not text then
+		astral.toasts.info(t("NOT_SENT"))
 		return
 	end
 	if open_sheet then
