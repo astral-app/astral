@@ -11,6 +11,7 @@ mod hook_points;
 mod http3;
 mod install_progress;
 mod multipart;
+mod native_listeners;
 mod plugin_source_edit;
 mod plugin_start_costs;
 mod sideloader_links;

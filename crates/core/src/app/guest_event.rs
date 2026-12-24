@@ -199,7 +199,8 @@ fn plugins_event(event: &[u8]) -> Option<i32> {
         identifier: &String::from_utf8_lossy(&listened.identifier),
         kind: &String::from_utf8_lossy(&listened.kind),
     };
-    let is_claimed = crate::lua::host::events::view_event(&target, name, &payload);
+    let is_claimed =
+        crate::lua::host::events::view_event(&target, name, &payload.arguments, payload.shortened);
 
     (is_claimed || !listened.is_discords).then_some(HANDLED)
 }
