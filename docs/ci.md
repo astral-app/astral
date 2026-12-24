@@ -40,6 +40,8 @@ The picker (`runners.yml`) waits for a busy homelab, up to 8 minutes for `cli` a
 
 With `ASTRAL_RUST_PROFILE=release` the iOS dylib and the Android library rebuild the standard library (`-Zbuild-std=std,panic_abort`) with `-Cpanic=immediate-abort`, so no panic formatting or unwinding code ships. That took the stripped iOS dylib from 13,566,000 to 12,924,880 bytes (−4.7%). A panic then traps at once; the crash handler still records the faulting address. `ASTRAL_PREBUILT_STD=1` builds against the prebuilt standard library instead.
 
+The packages carry the Android library stripped. The unstripped one stays in the `astral-android-symbols` artifact of the release run for 90 days, next to `astral-ios-symbols`. `astral android symbolicate --library libastral.so report.txt` adds function names and lines to a crash report, and refuses a library whose build id differs from the one in the report. Without `--library` it reads the library in `target`.
+
 Release compiles (`artifacts.yml`'s `deb` and `android` jobs) keep mbx's object cache and the Pluto archives in the Actions cache, which Avrea serves from a proxy on its runners, so a release only recompiles what changed since the last one. Avrea's persistent disks would keep the whole `target` directory instead; they are a paid repository setting and stay off.
 
 ## Website

@@ -2,6 +2,7 @@ pub mod adb;
 pub mod android;
 pub mod android_compat;
 pub mod android_module;
+pub mod android_symbols;
 pub mod attestation;
 pub mod avd;
 pub mod bonjour;
@@ -18,16 +19,21 @@ pub mod ios_sdk;
 pub mod ios_toolchain;
 pub mod ipa;
 pub mod ipa_groups;
+
 #[cfg(target_os = "macos")]
 pub mod keychain;
+
 #[cfg(not(target_os = "macos"))]
 #[path = "keychain_other.rs"]
 pub mod keychain;
+
 #[cfg(target_os = "macos")]
 pub mod menu;
+
 #[cfg(not(target_os = "macos"))]
 #[path = "menu_other.rs"]
 pub mod menu;
+
 pub mod motion;
 pub mod ranged;
 pub mod sideload;

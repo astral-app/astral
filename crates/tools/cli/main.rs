@@ -15,7 +15,7 @@ type Run = fn(&[String]) -> Result<(), String>;
 const COMMANDS: &[(&str, &str, Run)] = &[
     (
         "android",
-        "android <build|deploy|download> ...",
+        "android <build|deploy|download|symbolicate|verify|version> ...",
         android::run,
     ),
     ("api", "api diff [--base <ref>]", api_diff::run),
