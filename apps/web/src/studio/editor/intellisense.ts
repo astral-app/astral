@@ -4,27 +4,30 @@ import {
 	type CompletionContext,
 	type CompletionResult,
 } from '@codemirror/autocomplete';
-import { StateField, type EditorState } from '@codemirror/state';
-import { hoverTooltip, showTooltip, type Tooltip } from '@codemirror/view';
+import { StateEffect, StateField, type EditorState } from '@codemirror/state';
+import {
+	hoverTooltip,
+	showTooltip,
+	ViewPlugin,
+	type EditorView,
+	type Tooltip,
+	type ViewUpdate,
+} from '@codemirror/view';
 
 import type { ApiEntry } from '~/studio/engine/tools';
 
-import { FUNCTION_DECLARATION, candidates, prefixAt, type Candidate } from './language';
+import { completionsAt, signatureAt, type Signature, type Suggestion } from './language-server';
+import { FUNCTION_DECLARATION } from './language';
 
 type Entries = () => Map<string, ApiEntry>;
-type Call = { path: string; argument: number };
 
-function params(entry: ApiEntry): string[] {
-	const inner = entry.detail.replace(/^\(|\)$/g, '').trim();
-
-	return inner ? inner.split(',').map((name) => name.trim()) : [];
-}
+const SIGNATURE_DELAY = 60;
 
 function signature(entry: ApiEntry): string {
 	return entry.kind === 'function' ? `${entry.path}${entry.detail}` : entry.path;
 }
 
-function documented(entry: ApiEntry, label = signature(entry)): HTMLElement {
+function documented(label: string, doc: string): HTMLElement {
 	const box = document.createElement('div');
 	const code = document.createElement('code');
 
@@ -32,33 +35,14 @@ function documented(entry: ApiEntry, label = signature(entry)): HTMLElement {
 	code.textContent = label;
 	box.append(code);
 
-	if (entry.doc) {
+	if (doc) {
 		const text = document.createElement('p');
 
-		text.textContent = entry.doc;
+		text.textContent = doc;
 		box.append(text);
 	}
 
 	return box;
-}
-
-function snippetText(item: Candidate): string {
-	const names = params(item);
-
-	return `${item.name}(${names.map((name) => `\${${name}}`).join(', ')})`;
-}
-
-function typeOf(item: Candidate): string {
-	if (item.detail === 'keyword') {
-		return 'keyword';
-	}
-
-	return {
-		function: 'function',
-		enum: 'enum',
-		table: 'namespace',
-		value: item.detail === 'global' ? 'variable' : 'constant',
-	}[item.kind];
 }
 
 // The dotted path under the cursor, cut after the hovered segment: hovering `ui` in `astral.ui.dialog` gives `astral.ui`.
@@ -80,78 +64,32 @@ function pathAt(line: string, column: number): { path: string; start: number; en
 	return null;
 }
 
-// Finds the call the caret sits in: the unclosed `(` before it, the path before that, and the argument index.
-function callAt(text: string): Call | null {
-	let depth = 0;
-	let argument = 0;
+function completion(item: Suggestion): Completion {
+	const base = {
+		label: item.label,
+		type: item.type,
+		detail: item.detail || undefined,
+		info: item.documentation ? () => documented(item.label, item.documentation) : undefined,
+	};
 
-	for (let index = text.length - 1; index >= 0; index -= 1) {
-		const character = text[index];
+	return item.detail.startsWith('(')
+		? snippetCompletion(`${item.label}(\${})`, { ...base, detail: item.detail })
+		: base;
+}
 
-		if (character === ')' || character === ']' || character === '}') {
-			depth += 1;
-		} else if (character === '(' || character === '[' || character === '{') {
-			if (depth === 0) {
-				if (character !== '(') {
-					return null;
-				}
+function completionSource(context: CompletionContext): CompletionResult | null {
+	const word = context.matchBefore(/\w*/);
+	const before = context.state.sliceDoc(Math.max(0, context.pos - 1), context.pos);
 
-				const path = text
-					.slice(0, index)
-					.match(/[A-Za-z_][\w.]*\s*$/)?.[0]
-					.trim();
-
-				return path ? { path, argument } : null;
-			}
-
-			depth -= 1;
-		} else if (character === ',' && depth === 0) {
-			argument += 1;
-		} else if (
-			character === '\n' &&
-			depth === 0 &&
-			/\b(?:end|then|do)\s*$/.test(text.slice(0, index))
-		) {
-			return null;
-		}
+	if (!context.view || (!context.explicit && !/[\w.:"']/.test(before))) {
+		return null;
 	}
 
-	return null;
-}
+	const options = completionsAt(context.view, context.pos).map(completion);
 
-function completion(item: Candidate): Completion {
-	const base = {
-		label: item.name,
-		type: typeOf(item),
-		detail:
-			item.detail === 'keyword' || item.detail === 'global'
-				? item.detail
-				: item.kind === 'function'
-					? item.detail
-					: undefined,
-		info: item.doc ? () => documented(item) : undefined,
-	};
-
-	return item.kind === 'function' ? snippetCompletion(snippetText(item), base) : base;
-}
-
-function completionSource(entries: Entries) {
-	return (context: CompletionContext): CompletionResult | null => {
-		const line = context.state.doc.lineAt(context.pos);
-		const prefix = prefixAt(line.text.slice(0, context.pos - line.from));
-
-		if (!prefix && !context.explicit) {
-			return null;
-		}
-
-		const partial = prefix.slice(prefix.lastIndexOf('.') + 1);
-
-		return {
-			from: context.pos - partial.length,
-			options: candidates(entries(), prefix).map(completion),
-			validFor: /^\w*$/,
-		};
-	};
+	return options.length > 0
+		? { from: word?.from ?? context.pos, options, validFor: /^\w*$/ }
+		: null;
 }
 
 function hover(entries: Entries) {
@@ -168,49 +106,81 @@ function hover(entries: Entries) {
 			pos: line.from + found.start - 1,
 			end: line.from + found.end - 1,
 			above: true,
-			create: () => ({ dom: documented(entry) }),
+			create: () => ({ dom: documented(signature(entry), entry.doc) }),
 		};
 	});
 }
 
-function signatureTooltip(state: EditorState, entries: Entries): Tooltip | null {
-	const selection = state.selection.main;
+function signatureLabel(call: Signature): string {
+	const names = call.parameters.map((name, index) =>
+		index === call.active ? `[${name}]` : name,
+	);
 
-	if (!selection.empty) {
+	return `${call.label.slice(0, call.label.indexOf('('))}(${names.join(', ')})`;
+}
+
+function signatureTooltip(view: EditorView): Tooltip | null {
+	const selection = view.state.selection.main;
+	const call = selection.empty ? signatureAt(view, selection.head) : undefined;
+
+	if (!call) {
 		return null;
 	}
-
-	const first = state.doc.line(Math.max(1, state.doc.lineAt(selection.head).number - 20));
-	const call = callAt(state.sliceDoc(first.from, selection.head));
-	const entry = call && entries().get(call.path);
-
-	if (!call || !entry || entry.kind !== 'function') {
-		return null;
-	}
-
-	const names = params(entry);
-	const label = `${entry.path}(${names
-		.map((name, index) => (index === call.argument ? `[${name}]` : name))
-		.join(', ')})`;
 
 	return {
 		pos: selection.head,
 		above: true,
 		strictSide: true,
-		create: () => ({ dom: documented(entry, label) }),
+		create: () => ({ dom: documented(signatureLabel(call), call.documentation) }),
 	};
 }
 
-function signatureHelp(entries: Entries) {
-	return StateField.define<Tooltip | null>({
-		create: (state) => signatureTooltip(state, entries),
-		update: (tooltip, transaction) =>
-			transaction.docChanged || transaction.selection
-				? signatureTooltip(transaction.state, entries)
-				: tooltip,
-		provide: (field) => showTooltip.from(field),
-	});
-}
+const showSignature = StateEffect.define<Tooltip | null>();
+
+const signatureField = StateField.define<Tooltip | null>({
+	create: () => null,
+	update(tooltip, transaction) {
+		const shown = transaction.effects.find((effect) => effect.is(showSignature));
+
+		if (shown) {
+			return shown.value;
+		}
+
+		return tooltip && transaction.docChanged
+			? { ...tooltip, pos: transaction.changes.mapPos(tooltip.pos) }
+			: tooltip;
+	},
+	provide: (field) => showTooltip.from(field),
+});
+
+const signatureHelp = ViewPlugin.fromClass(
+	class {
+		private pending: number | undefined;
+
+		constructor(private readonly view: EditorView) {}
+
+		update(update: ViewUpdate) {
+			if (!update.docChanged && !update.selectionSet) {
+				return;
+			}
+
+			window.clearTimeout(this.pending);
+			this.pending = window.setTimeout(() => this.refresh(), SIGNATURE_DELAY);
+		}
+
+		destroy() {
+			window.clearTimeout(this.pending);
+		}
+
+		private refresh() {
+			const tooltip = signatureTooltip(this.view);
+
+			if (tooltip || this.view.state.field(signatureField)) {
+				this.view.dispatch({ effects: showSignature.of(tooltip) });
+			}
+		}
+	},
+);
 
 export function symbols(state: EditorState): { name: string; line: number }[] {
 	const found: { name: string; line: number }[] = [];
@@ -228,7 +198,7 @@ export function symbols(state: EditorState): { name: string; line: number }[] {
 
 export function intellisense(entries: Entries) {
 	return {
-		completions: completionSource(entries),
-		extensions: [hover(entries), signatureHelp(entries)],
+		completions: completionSource,
+		extensions: [hover(entries), signatureField, signatureHelp],
 	};
 }

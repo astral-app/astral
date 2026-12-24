@@ -87,10 +87,11 @@ fn is_member(token: &Token) -> bool {
 fn is_match_arm(token: &Token) -> bool {
     token.text == "case"
         && token.before.trim().is_empty()
-        && token
-            .after
-            .split(|character: char| !is_word_byte(character as u8))
-            .any(|word| word == "then")
+        && (token.after.trim_end().ends_with(['{', ','])
+            || token
+                .after
+                .split(|character: char| !is_word_byte(character as u8))
+                .any(|word| word == "then"))
 }
 
 fn is_defer(token: &Token) -> bool {
@@ -332,8 +333,10 @@ fn layout(renamed: &str) -> String {
         .enumerate()
         .map(|(index, line)| {
             let code = value_lines[index].trim();
-            let continued =
-                !code.is_empty() && (continues_after(&previous) || continues_before(code));
+            let copies_a_record = previous.ends_with('{') && code.starts_with("..");
+            let continued = !code.is_empty()
+                && !copies_a_record
+                && (continues_after(&previous) || continues_before(code));
             let computed = step(&mut stack, code_lines[index], continued) + usize::from(continued);
 
             let indent = if continued {

@@ -604,7 +604,10 @@ impl<'a> Lexer<'a> {
         self.reporter.error(
             &format!("{message} near '{near}'"),
             "",
-            Place::Line(self.token_line),
+            Place::Token(Token {
+                line: self.token_line,
+                ..self.token(TK_NAME, Sem::Int(0))
+            }),
         )
     }
 

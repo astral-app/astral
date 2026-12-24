@@ -190,6 +190,7 @@ dependencies = [
  "astral-hook",
  "astral-markdown",
  "astral-pluto",
+ "astral-pluto-vm",
  "astral-wire",
  "libfuzzer-sys",
 ]

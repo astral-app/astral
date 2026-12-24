@@ -74,6 +74,14 @@ match = "^\\s*(defer)\\b(?=\\s*$|\\s+[A-Za-z_])"
 name = "keyword.control.pluto"
 
 [[repository.keywords.patterns]]
+match = "^\\s*(match)\\b(?=.*\\bdo\\b)"
+
+[repository.keywords.patterns.captures]
+
+[repository.keywords.patterns.captures.1]
+name = "keyword.control.pluto"
+
+[[repository.keywords.patterns]]
 name = "keyword.control.pluto"
 match = "(?<![.:])\\btry\\b(?=\\s+[A-Za-z_])"
 

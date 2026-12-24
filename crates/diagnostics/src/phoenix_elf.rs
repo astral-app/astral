@@ -141,6 +141,7 @@ impl<'a> Elf<'a> {
             let Some((addr, offset, size)) = self.section(name) else {
                 continue;
             };
+
             let Some(bytes) = self.data.get(offset as usize..(offset + size) as usize) else {
                 continue;
             };
@@ -166,11 +167,13 @@ impl<'a> Elf<'a> {
 
         let (addr, offset, size) = self.section(".text")?;
         let starts = self.function_starts();
+
         let code = Code {
             bytes: self.data.get(offset as usize..(offset + size) as usize)?,
             address: addr,
             starts: &starts,
         };
+
         let state = build_expiry::locate(&code, &literals)?;
 
         usize::try_from(offset + (state - addr)).ok()
@@ -271,8 +274,10 @@ impl<'a> Elf<'a> {
 
 fn find_inline_grant(code: &[u8], addr: u64, targets: &[u64]) -> Result<Vec<u64>, String> {
     let words = code.as_chunks::<4>().0;
+
     let word =
         |index: usize| -> Option<u32> { words.get(index).map(|bytes| u32::from_le_bytes(*bytes)) };
+
     let va = |index: usize| -> u64 { addr + index as u64 * 4 };
 
     let mut string_refs = Vec::new();
@@ -281,9 +286,11 @@ fn find_inline_grant(code: &[u8], addr: u64, targets: &[u64]) -> Result<Vec<u64>
         let Some((reg, page)) = adrp_target(word(index), va(index)) else {
             continue;
         };
+
         let Some(full) = add_immediate(word(index + 1), reg, page) else {
             continue;
         };
+
         if targets.contains(&full) {
             string_refs.push(va(index));
         }
@@ -299,15 +306,19 @@ fn find_inline_grant(code: &[u8], addr: u64, targets: &[u64]) -> Result<Vec<u64>
         let Some(destination) = branch_eq_target(word(index), va(index)) else {
             continue;
         };
+
         if !string_refs.contains(&destination) {
             continue;
         }
+
         if word(index + 1) != Some(GRANT_MOVE) {
             continue;
         }
+
         if !(2..=5).any(|ahead| matches!(word(index + ahead), Some(stored) if stored & 0xffc0_001f == GRANT_STORE)) {
             continue;
         }
+
         branches.push(va(index));
     }
 
@@ -431,6 +442,29 @@ pub fn opens_access_gate(data: &[u8]) -> bool {
             .and_then(|elf| elf.gate_sites())
             .map(|(evaluators, branches)| !evaluators.is_empty() || !branches.is_empty())
             .unwrap_or(false)
+}
+
+pub struct Placed {
+    pub sections: Vec<(String, u64, u64, u64)>,
+    pub pointers: Vec<(u64, u64)>,
+}
+
+pub fn placed(data: &[u8]) -> Option<Placed> {
+    if data.get(0..4) != Some(&ELF_MAGIC) {
+        return None;
+    }
+
+    let elf = Elf::parse(data).ok()?;
+    let pointers = elf
+        .section(".rela.dyn")
+        .and_then(|(_, offset, size)| data.get(offset as usize..offset.checked_add(size)? as usize))
+        .and_then(|bytes| decode_relocation_addends(bytes).ok())
+        .unwrap_or_default();
+
+    Some(Placed {
+        sections: elf.sections,
+        pointers,
+    })
 }
 
 fn signed_leb(bytes: &[u8], cursor: &mut usize) -> Result<i64, String> {

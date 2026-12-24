@@ -183,3 +183,35 @@ fn values_the_sdk_may_leave_out_are_doubted_until_checked() {
         );
     }
 }
+
+#[test]
+fn a_match_gives_its_names_the_types_of_the_fields() {
+    let source = "local user = astral.discord.user('1')
+match user do
+case { global_name } then
+	print(global_name)
+case { id is number }, { username } then
+	print(id, username)
+case _ then
+	return
+end
+if user is table then
+	print(user)
+end
+";
+    let found = infer(source);
+
+    assert_eq!(
+        at(source, &found, "global_name)", 0),
+        Some("global_name: string".into())
+    );
+    assert_eq!(at(source, &found, "id, ", 0), Some("id: number?".into()));
+    assert_eq!(
+        at(source, &found, "username)", 0),
+        Some("username: string?".into())
+    );
+    assert_eq!(
+        at(source, &found, "user)\n", 0),
+        Some("user: astral.User".into())
+    );
+}

@@ -28,6 +28,7 @@ pub enum Part {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Function {
     pub name: String,
+    pub names: Vec<String>,
     pub parameters: Vec<Type>,
     pub returns: Vec<Type>,
 }

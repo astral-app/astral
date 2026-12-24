@@ -2,7 +2,7 @@ use crate::code::BinOpr;
 use crate::expdesc::{ExpDesc, ExpKind};
 use crate::expr::ch;
 use crate::func::Narrowed;
-use crate::lexer::TK_NAME;
+use crate::lexer::{TK_CONCAT, TK_FUNCTION, TK_NAME, TK_NIL};
 use crate::opcodes::{MAXARG_BX, OP_ISRECORD, OP_NEWTABLE};
 use crate::parser::{N_RESERVED, Parser};
 use crate::proto::Constant;
@@ -11,12 +11,28 @@ use crate::types::{HintId, TDN_LIMIT, TypeDesc, TypeHint, ValType};
 use crate::{Error, Result};
 
 const MAX_FIELDS: usize = 255;
+const ONLY_KIND: char = '=';
 
 /// What a condition tells about local variables when it is true, and when it is false.
 #[derive(Clone, Debug, Default)]
 pub struct Findings {
     pub when_true: Vec<Narrowed>,
     pub when_false: Vec<Narrowed>,
+}
+
+fn kind_of(ty: ValType) -> char {
+    match ty {
+        ValType::None | ValType::Any => '*',
+        ValType::Null | ValType::Nil => '0',
+        ValType::Number => 'n',
+        ValType::Int => 'i',
+        ValType::Flt => 'f',
+        ValType::Bool => 'b',
+        ValType::Str => 's',
+        ValType::Func => 'c',
+        ValType::Userdata => 'u',
+        ValType::Table => 't',
+    }
 }
 
 impl Parser<'_> {
@@ -31,7 +47,7 @@ impl Parser<'_> {
 
         if self.types.records.contains_key(&name) {
             let text = self.text(name);
-            return Err(self.semantic_error(&format!("record '{text}' is already declared")));
+            return Err(self.name_error(name, &format!("record '{text}' is already declared")));
         }
 
         let mut hint = TypeHint::default();
@@ -95,9 +111,10 @@ impl Parser<'_> {
     pub fn record_constructor(&mut self, v: &mut ExpDesc, record: StrId) -> Result<()> {
         if self.t.token != ch(b'{') {
             let text = self.text(record);
-            return Err(self.semantic_error(&format!(
-                "record '{text}' is a type; build one with {text} {{ ... }}"
-            )));
+            return Err(self.name_error(
+                record,
+                &format!("record '{text}' is a type; build one with {text} {{ ... }}"),
+            ));
         }
 
         let line = self.line_number();
@@ -106,7 +123,9 @@ impl Parser<'_> {
         *v = ExpDesc::new(ExpKind::NonReloc, i32::from(self.fs_ref().freereg));
         self.reserve_regs(1)?;
         self.next();
+        let in_header = std::mem::take(&mut self.fs().in_header);
         let mut given: Vec<StrId> = Vec::new();
+        let copied = self.copied_record(record)?;
 
         while self.t.token != ch(b'}') {
             let field = self.str_checkname(N_RESERVED)?;
@@ -135,9 +154,87 @@ impl Parser<'_> {
         }
 
         self.check_match(ch(b'}'), ch(b'{'), line)?;
-        self.check_required(record, &given)?;
+        self.fs().in_header = in_header;
+
+        match copied {
+            Some(old) => self.copy_fields(record, &old, v, &mut given)?,
+            None => self.check_required(record, &given)?,
+        }
+
         self.set_table_size(pc, v.reg(), 0, given.len() as i32);
         v.hint = self.named_types.get(&record).copied();
+
+        Ok(())
+    }
+
+    /// `..old` at the start of a constructor, in a register of its own.
+    fn copied_record(&mut self, record: StrId) -> Result<Option<ExpDesc>> {
+        if !self.testnext(TK_CONCAT) {
+            return Ok(None);
+        }
+
+        let declared = self.named_types[&record];
+        let declared = self.types.get(declared).clone();
+        let mut old = ExpDesc::default();
+        let mut provided = TypeHint::default();
+        self.expr_propagate(&mut old, &mut provided)?;
+        let is_other = provided.record().is_some_and(|other| other != record);
+
+        if is_other
+            || !provided.empty()
+                && provided.record().is_none()
+                && !self.types.is_compatible_with_hint(&declared, &provided)
+        {
+            let message = format!(
+                "'..' copies a '{}' here, but gets a '{}' value",
+                self.text(record),
+                self.hint_to_string(&provided)
+            );
+            return Err(self.semantic_error(&message));
+        }
+
+        self.exp2nextreg(&mut old)?;
+
+        if !self.testnext(ch(b',')) && !self.testnext(ch(b';')) && self.t.token != ch(b'}') {
+            return Err(self.error_here(
+                &format!("expected ',' or '}}' near {}", self.near()),
+                "this is invalid syntax.",
+            ));
+        }
+
+        Ok(Some(old))
+    }
+
+    /// Copies the fields the constructor leaves out from the record in `old`.
+    fn copy_fields(
+        &mut self,
+        record: StrId,
+        old: &ExpDesc,
+        built: &ExpDesc,
+        given: &mut Vec<StrId>,
+    ) -> Result<()> {
+        let fields: Vec<StrId> = self.types.records[&record]
+            .iter()
+            .map(|(name, _)| *name)
+            .filter(|name| !given.contains(name))
+            .collect();
+
+        for field in fields {
+            let registers = self.fs_ref().freereg;
+            let (mut target, mut source) = (*built, *old);
+            let mut key = ExpDesc::string(field);
+            self.indexed(&mut target, &mut key)?;
+            let mut key = ExpDesc::string(field);
+            self.indexed(&mut source, &mut key)?;
+            self.discharge_vars(&mut source)?;
+            self.fs().freereg = registers;
+            self.exp2nextreg(&mut source)?;
+            self.store_var(&target, &mut source)?;
+            self.fs().freereg = registers;
+            given.push(field);
+        }
+
+        self.fs().freereg = built.reg() as u8 + 1;
 
         Ok(())
     }
@@ -165,9 +262,12 @@ impl Parser<'_> {
     }
 
     fn field_error(&mut self, record: StrId, field: StrId, verb: &str, problem: &str) -> Error {
-        let (record, field) = (self.text(record), self.text(field));
+        let (record, written) = (self.text(record), self.text(field));
 
-        self.semantic_error(&format!("record '{record}' {verb} '{field}' {problem}"))
+        self.name_error(
+            field,
+            &format!("record '{record}' {verb} '{written}' {problem}"),
+        )
     }
 
     /// The type `record` declares for `field`; an error when it has no such field.
@@ -185,12 +285,15 @@ impl Parser<'_> {
             .iter()
             .map(|(name, _)| self.text(*name))
             .collect();
-        let (record, field) = (self.text(record), self.text(field));
+        let (record, written) = (self.text(record), self.text(field));
 
-        Err(self.semantic_error(&format!(
-            "record '{record}' has no field '{field}'; it has {}",
-            known.join(", ")
-        )))
+        Err(self.name_error(
+            field,
+            &format!(
+                "record '{record}' has no field '{written}'; it has {}",
+                known.join(", ")
+            ),
+        ))
     }
 
     pub fn check_field_value(
@@ -218,7 +321,10 @@ impl Parser<'_> {
             self.hint_to_string(provided)
         );
 
-        Err(self.semantic_error(&message))
+        Err(match field {
+            Some(field) => self.name_error(field, &message),
+            None => self.semantic_error(&message),
+        })
     }
 
     /// The name in an assignment such as `point.x = 1`, unless it had to go into a register.
@@ -263,32 +369,49 @@ impl Parser<'_> {
         }
     }
 
-    /// Whether `is` tests for a record here, instead of naming a variable.
-    pub fn is_record_test(&self) -> bool {
-        self.t.str() == Some(self.isn) && self.lookahead() == TK_NAME
+    /// Whether `is` tests for a type here, instead of naming a variable.
+    pub fn is_type_test(&self) -> bool {
+        self.t.str() == Some(self.isn) && matches!(self.lookahead(), TK_NAME | TK_NIL | TK_FUNCTION)
     }
 
-    /// `value is Reply`: whether the value has every field the record declares.
-    pub fn record_test(&mut self, v: &mut ExpDesc) -> Result<()> {
+    /// `value is Reply`: whether the value has every field the record declares, which it returns.
+    /// `value is string`: whether the value has that type.
+    pub fn type_test(&mut self, v: &mut ExpDesc) -> Result<Option<StrId>> {
         self.next();
-        let record = self.str_checkname(0)?;
+        let name = self.str_checkname(N_RESERVED)?;
 
-        if !self.names_record(record)? {
-            let text = self.text(record);
-            return Err(self.semantic_error(&format!(
-                "'is' needs a record, and '{text}' is none; declare it with record {text} {{ ... }}"
-            )));
+        if !self.names_record(name)? {
+            let Some(letter) = self.kind_letter(name) else {
+                let text = self.text(name);
+                return Err(self.name_error(
+                    name,
+                    &format!(
+                        "'is' needs a type or a record, and '{text}' is neither; declare it with record {text} {{ ... }}"
+                    ),
+                ));
+            };
+
+            self.kind_test(v, &format!("{ONLY_KIND}{letter}"))?;
+            return Ok(None);
         }
 
         let findings = (v.k == ExpKind::Local).then(|| Findings {
             when_true: vec![Narrowed {
                 variable: v.var_vidx(),
-                record,
+                record: name,
             }],
             when_false: Vec::new(),
         });
+        let shape = self.shape(name);
+        self.kind_test(v, &shape)?;
+        v.findings = findings.map(|findings| self.keep_findings(findings));
+
+        Ok(Some(name))
+    }
+
+    /// Replaces a value with whether it fits `shape`, as `shape` below writes it.
+    pub fn kind_test(&mut self, v: &mut ExpDesc, shape: &str) -> Result<()> {
         self.exp2nextreg(v)?;
-        let shape = self.shape(record);
         let shape = self.intern(shape.as_bytes());
         let constant = self.string_k(shape);
 
@@ -300,9 +423,27 @@ impl Parser<'_> {
         self.fs().f.on_pluto_op_used(0);
         v.hint = None;
         v.code_primitive = ValType::Bool;
-        v.findings = findings.map(|findings| self.keep_findings(findings));
+        v.findings = None;
 
         Ok(())
+    }
+
+    /// The letter for a type that a name such as `string` stands for.
+    fn kind_letter(&self, name: StrId) -> Option<char> {
+        let ty = match self.str_bytes(name) {
+            b"number" => ValType::Number,
+            b"int" | b"integer" => ValType::Int,
+            b"float" => ValType::Flt,
+            b"table" => ValType::Table,
+            b"string" => ValType::Str,
+            b"boolean" | b"bool" => ValType::Bool,
+            b"nil" => ValType::Nil,
+            b"userdata" => ValType::Userdata,
+            b"function" => ValType::Func,
+            _ => return None,
+        };
+
+        Some(kind_of(ty))
     }
 
     fn keep_findings(&mut self, findings: Findings) -> usize {
@@ -393,7 +534,7 @@ impl Parser<'_> {
     }
 
     /// The record's fields and types as text, which the VM reads: records are separated by `;`
-    /// and fields by `,`, and `t1` is a table that fits the second record.
+    /// and fields by `,`, and `t1` is a table that fits the second record. `=s` is any string.
     fn shape(&self, record: StrId) -> String {
         let mut known = vec![self.types.records[&record].clone()];
         let mut names = vec![Some(record)];
@@ -435,19 +576,11 @@ impl Parser<'_> {
         }
 
         for desc in &hint.descs {
-            text.push(match desc.ty {
-                ValType::None => continue,
-                ValType::Any => '*',
-                ValType::Null | ValType::Nil => '0',
-                ValType::Number => 'n',
-                ValType::Int => 'i',
-                ValType::Flt => 'f',
-                ValType::Bool => 'b',
-                ValType::Str => 's',
-                ValType::Func => 'c',
-                ValType::Userdata => 'u',
-                ValType::Table => 't',
-            });
+            if desc.ty == ValType::None {
+                continue;
+            }
+
+            text.push(kind_of(desc.ty));
 
             if desc.ty != ValType::Table {
                 continue;

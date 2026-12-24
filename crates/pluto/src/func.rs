@@ -68,6 +68,8 @@ pub enum BlockType {
     Default,
     Break,
     Continue,
+    Match,
+    Arm,
 }
 
 /// A local variable known to be a record from here to the end of a block.
@@ -124,6 +126,7 @@ pub struct FuncState {
     pub iwthabs: u8,
     pub needclose: bool,
     pub in_defer: bool,
+    pub in_header: bool,
     pub pinnedreg: i16,
 }
 

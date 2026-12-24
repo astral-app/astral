@@ -210,7 +210,7 @@ fn qr_image(text: &str) -> Option<String> {
     Some(format!("res://{name}"))
 }
 
-fn share_spec(link: &str, count: usize, left_out: usize) -> Value {
+fn sheet_spec(title: &str, link: &str, texts: Vec<Value>) -> Value {
     let mut items = Vec::new();
 
     if let Some(image) = qr_image(link) {
@@ -219,17 +219,54 @@ fn share_spec(link: &str, count: usize, left_out: usize) -> Value {
         ]}));
     }
 
-    items.push(json!({"type": "text", "text": tr_with("ASTRAL_SETUP_SHARE_COUNT", &[("count", count.to_string())])}));
-
-    if left_out > 0 {
-        items.push(json!({"type": "text", "color": "danger", "text": tr_with("ASTRAL_SETUP_SHARE_LEFT_OUT", &[("count", left_out.to_string())])}));
-    }
-
+    items.extend(texts);
     items.push(json!({"type": "buttons", "buttons": [
         {"label": tr("ASTRAL_SETUP_SHARE_LINK"), "action": "share", "style": "primary"},
     ]}));
 
-    json!({"title": tr("ASTRAL_SETUP_SHARE"), "compact": true, "items": items})
+    json!({"title": title, "compact": true, "items": items})
+}
+
+fn share_spec(link: &str, count: usize, left_out: usize) -> Value {
+    let mut texts = vec![
+        json!({"type": "text", "text": tr_with("ASTRAL_SETUP_SHARE_COUNT", &[("count", count.to_string())])}),
+    ];
+
+    if left_out > 0 {
+        texts.push(json!({"type": "text", "color": "danger", "text": tr_with("ASTRAL_SETUP_SHARE_LEFT_OUT", &[("count", left_out.to_string())])}));
+    }
+
+    sheet_spec(tr("ASTRAL_SETUP_SHARE"), link, texts)
+}
+
+fn open_sheet(spec: &Value, link: String) {
+    let events: crate::app::phoenix_sheets::EventHandler =
+        Arc::new(move |action: &str, _: &str, ended: bool| {
+            if !ended && action == "share" {
+                crate::lua::host::platform_flag(crate::lua::host::platform_call::Call::ShareText {
+                    text: &link,
+                });
+            }
+        });
+    crate::app::phoenix_sheets::open(SHARE_SHEET, spec, events);
+}
+
+pub fn share_theme(theme: &Value) {
+    let Some(link) = crate::app::own_themes::link(theme) else {
+        crate::app::host::toast(tr("ASTRAL_THEME_SHARE_TOO_LARGE"), "");
+        return;
+    };
+
+    let text = tr_with(
+        "ASTRAL_THEME_SHARE_NOTE",
+        &[("name", string(theme, "name"))],
+    );
+    let spec = sheet_spec(
+        tr("ASTRAL_THEME_SHARE"),
+        &link,
+        vec![json!({"type": "text", "text": text})],
+    );
+    open_sheet(&spec, link);
 }
 
 pub fn share() {
@@ -244,15 +281,7 @@ pub fn share() {
     addons.truncate(MAXIMUM_ADDONS);
     let link = link(&addons);
     let spec = share_spec(&link, addons.len(), left_out);
-    let events: crate::app::phoenix_sheets::EventHandler =
-        Arc::new(move |action: &str, _: &str, ended: bool| {
-            if !ended && action == "share" {
-                crate::lua::host::platform_flag(crate::lua::host::platform_call::Call::ShareText {
-                    text: &link,
-                });
-            }
-        });
-    crate::app::phoenix_sheets::open(SHARE_SHEET, &spec, events);
+    open_sheet(&spec, link);
 }
 
 #[cfg(test)]

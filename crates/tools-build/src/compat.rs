@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::flags::Flags;
 use crate::ipa_archive::{self as archive, Ipa};
 use crate::macho;
+use crate::used_controls;
 
 const USAGE: &str = "usage: astral compat --ipa <decrypted Discord.ipa> [--channel stable] [--baseline compat.toml] [--results compat.toml] [--report report.md] [--write-signatures crates/tools-build/compat-signatures.toml]";
 const DEFAULT_REVIEW_WINDOW: u64 = 1418;
@@ -285,6 +286,7 @@ fn reducer_changes(baseline: &Probe, result: &Probe) -> Vec<String> {
     }
 
     let (before, now) = (reducer_names(baseline), reducer_names(result));
+
     let listed = |names: Vec<&String>| {
         names
             .iter()
@@ -292,6 +294,7 @@ fn reducer_changes(baseline: &Probe, result: &Probe) -> Vec<String> {
             .collect::<Vec<_>>()
             .join(", ")
     };
+
     let added: Vec<&String> = now.difference(&before).collect();
     let removed: Vec<&String> = before.difference(&now).collect();
     let mut changes = Vec::new();
@@ -354,6 +357,10 @@ pub struct CompatResult {
     pub structs: Vec<String>,
     #[serde(default)]
     pub controls: Vec<String>,
+    #[serde(default)]
+    pub used_controls: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lost_controls: Vec<String>,
     pub supported: bool,
 }
 
@@ -626,6 +633,8 @@ pub fn report(result: &CompatResult, baseline: Option<&CompatResult>) -> String 
         ));
     }
 
+    report.push_str(&used_controls::report(&result.lost_controls));
+
     let Some(baseline) = baseline else {
         return report;
     };
@@ -729,12 +738,20 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     result.serde_tables = serde_table_count(&phoenix);
     result.structs = struct_layouts(&phoenix);
     result.controls = crate::controls::named_controls(&phoenix);
+    let used = used_controls::used()?;
+    result.used_controls = used_controls::held(&phoenix, &used);
+    result.lost_controls = used_controls::lost(
+        &used_controls::baseline(&flags.get("baseline")),
+        &used,
+        &result.used_controls,
+    );
     result.exports = macho::exported_symbols(&phoenix);
     result.supported = result.probe.ops_arrived != 0
         && result.probe.host_call != 0
         && result.probe.host_vtable != 0
         && result.probe.missing.is_none()
-        && result.access_gate != 0;
+        && result.access_gate != 0
+        && result.lost_controls.is_empty();
     let report = report(&result, read_baseline(&flags.get("baseline")).as_ref());
     write_results(
         &result,

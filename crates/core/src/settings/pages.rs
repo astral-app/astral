@@ -39,7 +39,7 @@ mod sideload;
 pub mod startup_timings;
 mod updates;
 
-pub use setup_share::{link as setup_link, parse as parse_setup};
+pub use setup_share::{link as setup_link, parse as parse_setup, share_theme};
 pub use sideload::{Installed, Variant, release_ipa, sideloader_links};
 
 pub(super) const ROW_LINK: i64 = 0;
@@ -3644,6 +3644,7 @@ pub fn model(route: &str) -> Page {
         super::sync_devices_page::ROUTE => super::sync_devices_page::model(),
         super::reported_reviews_page::ROUTE => super::reported_reviews_page::model(),
         super::theme_editor_page::ROUTE => super::theme_editor_page::model(),
+        super::theme_editor_page::YOURS_ROUTE => super::theme_editor_page::yours(),
         "crashes" => crashes_page(),
         permissions::ROUTE => permissions::model(),
         following::ROUTE => following::model(),
@@ -3716,7 +3717,12 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
         return super::sync_devices_page::action(key);
     }
 
-    if route == super::theme_editor_page::ROUTE {
+    if [
+        super::theme_editor_page::ROUTE,
+        super::theme_editor_page::YOURS_ROUTE,
+    ]
+    .contains(&route)
+    {
         return super::theme_editor_page::action(key, &changed);
     }
 

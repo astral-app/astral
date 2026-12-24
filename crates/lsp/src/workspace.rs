@@ -5,6 +5,7 @@ pub const MANIFEST: &str = "manifest.toml";
 pub const SETTINGS: &str = "settings.toml";
 const I18N: &str = "i18n";
 const SOURCE_LOCALE: &str = "en-US.toml";
+const PLURAL_FORMS: [&str; 6] = ["zero", "one", "two", "few", "many", "other"];
 const SKIPPED_FOLDERS: [&str; 3] = ["tests", "node_modules", "target"];
 
 pub fn path_of(uri: &str) -> Option<PathBuf> {
@@ -21,6 +22,7 @@ pub fn path_of(uri: &str) -> Option<PathBuf> {
             rest = &tail[2..];
             continue;
         }
+
         bytes.push(byte);
         rest = tail;
     }
@@ -101,6 +103,27 @@ pub fn locale_files(root: &Path) -> Vec<PathBuf> {
     files
 }
 
+/// The keys and texts of a plugin's English translations.
+pub fn source_texts(root: &Path, files: &Files) -> Vec<(String, String)> {
+    let Some(text) = files.read(&root.join(I18N).join(SOURCE_LOCALE)) else {
+        return Vec::new();
+    };
+
+    text.lines()
+        .filter_map(|line| {
+            if let Some(plural) = line.trim().strip_prefix('[') {
+                return Some((plural.strip_suffix(']')?.to_owned(), String::new()));
+            }
+
+            let (key, value) = line.split_once('=')?;
+            let key = key.trim().trim_matches('"');
+            let is_form = PLURAL_FORMS.contains(&key);
+
+            (!is_form).then(|| (key.to_owned(), value.trim().trim_matches('"').to_owned()))
+        })
+        .collect()
+}
+
 pub struct Files<'a> {
     open: &'a BTreeMap<String, String>,
 }
@@ -158,6 +181,7 @@ pub fn toml_string_value(text: &str, field: &str, value: &str) -> Vec<(usize, us
 
     for line in text.split('\n') {
         let trimmed = line.trim_start();
+
         if let Some(rest) = trimmed.strip_prefix(field)
             && let Some(after) = rest.trim_start().strip_prefix('=')
             && after.trim() == needle
@@ -166,6 +190,7 @@ pub fn toml_string_value(text: &str, field: &str, value: &str) -> Vec<(usize, us
             let start = offset + position + 1;
             spans.push((start, start + value.len()));
         }
+
         offset += line.len() + 1;
     }
 

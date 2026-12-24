@@ -21,7 +21,7 @@
       | ^^^^^^^^ here: this was the last statement.
 8	main.lua:1: <name> or '...' expected near '1'
     1 | function f(a, 1) end
-      | ^^^^^^^^^^^^^^^^^^^^ here
+      |               ^ here
 9	main.lua:1: ',' expected near 'do'
     1 | for i = 1 do end
       |           ^^ here: this is invalid syntax.
@@ -51,7 +51,7 @@
       | ^^^^^^ here: this is invalid syntax.
 18	main.lua:3: can't use named arguments here because the function was not found at parse-time near 'y'
     3 | y = 1
-      | ^^^^^ here
+      | ^ here
 19	main.lua:1: '}' expected near '<eof>'
     1 | local t = { 1, 2
       | ^^^^^^^^^^^^^^^^ here: this is invalid syntax.
@@ -69,16 +69,16 @@
       | ^^^^^^^^ here
 24	main.lua:1: label 'one' already defined
     1 | ::one:: ::one::
-      | ^^^^^^^^^^^^^^^ here
+      |           ^^^ here
 25	main.lua:2: attempt to assign to const variable 'x'
     2 | x = 2
-      | ^^^^^ here
+      | ^ here
 26	main.lua:1: attempt to assign to const variable 'x'
     1 | local x <const> = 1; x += 2
-      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^ here
+      |                      ^ here
 27	main.lua:1: unknown attribute 'strange'
     1 | local x <strange> = 1
-      | ^^^^^^^^^^^^^^^^^^^^^ here
+      |          ^^^^^^^ here
 28	main.lua:1: multiple to-be-closed variables in local list
     1 | local x <close>, y <close> = 1, 2
       | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ here
@@ -105,7 +105,7 @@
       | ^^^^^^^^^^ here: 'continue' can only be used inside the context of a loop.
 36	main.lua:1: cannot use '...' outside a vararg function near '...'
     1 | return ...  , function() return ... end
-      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ here
+      |                                 ^^^ here
 37	main.lua:1: '<eof>' expected near 'end'
     1 | function f() end end
       |                  ^^^ here: this is invalid syntax.
@@ -117,7 +117,7 @@
       |          ^^^^^ here: this is invalid syntax.
 40	main.lua:1: function arguments expected near '='
     1 | a.b:c = 1
-      | ^^^^^^^^^ here
+      |       ^ here
 41	main.lua:1: function arguments expected near '<eof>'
     1 | a:b
       | ^^^ here
@@ -126,55 +126,55 @@
       | ^^ here: unexpected symbol.
 43	main.lua:1: unfinished string near '<eof>'
     1 | a = 'unfinished
-      | ^^^^^^^^^^^^^^^ here
+      |     ^^^^^^^^^^^ here
 44	main.lua:1: unfinished string near '<string>'
     1 | a = 'unfinished
-      | ^^^^^^^^^^^^^^^ here
+      |     ^^^^^^^^^^^ here
 45	main.lua:1: unfinished string near '<eof>'
     1 | a = "two" .. "unfinished
-      | ^^^^^^^^^^^^^^^^^^^^^^^^ here
+      |              ^^^^^^^^^^^ here
 46	main.lua:1: unfinished long string (starting at line 1) near '<eof>'
     1 | a = [[unfinished
-      | ^^^^^^^^^^^^^^^^ here
+      |     ^^^^^^^^^^^^ here
 47	main.lua:1: unfinished long string (starting at line 1) near '<eof>'
     1 | --[[ unfinished comment
       | ^^^^^^^^^^^^^^^^^^^^^^^ here
 48	main.lua:1: invalid long string delimiter near '<string>'
     1 | a = [==unfinished
-      | ^^^^^^^^^^^^^^^^^ here
+      |     ^^^ here
 49	main.lua:1: malformed number near '3x'
     1 | a = 3x
-      | ^^^^^^ here
+      |     ^^ here
 50	main.lua:1: malformed number near '0x'
     1 | a = 0x
-      | ^^^^^^ here
+      |     ^^ here
 51	main.lua:1: malformed number near '1.2.3'
     1 | a = 1.2.3
-      | ^^^^^^^^^ here
+      |     ^^^^^ here
 52	main.lua:1: unexpected symbol near '<eof>'
     1 | a = 5 ~
       | ^^^^^^^ here: unexpected symbol.
 53	main.lua:1: invalid escape sequence near '<string>'
     1 | a = '\q'
-      | ^^^^^^^^ here
+      |     ^^ here
 54	main.lua:1: decimal escape too large near '<string>'
     1 | a = '\300'
-      | ^^^^^^^^^^ here
+      |     ^^^^^ here
 55	main.lua:1: hexadecimal digit expected near '<string>'
     1 | a = '\xZZ'
-      | ^^^^^^^^^^ here
+      |     ^^^ here
 56	main.lua:1: missing '{' near '<string>'
     1 | a = '\u123'
-      | ^^^^^^^^^^^ here
+      |     ^^^ here
 57	main.lua:1: UTF-8 value too large near '<string>'
     1 | a = '\u{110000000}'
-      | ^^^^^^^^^^^^^^^^^^^ here
+      |     ^^^^^^^^^^^^ here
 58	main.lua:1: missing '}' near '<string>'
     1 | a = '\u{12'
-      | ^^^^^^^^^^^ here
+      |     ^^^^^^ here
 59	main.lua:1: unfinished string near '<eof>'
     1 | a = $'open {b'
-      | ^^^^^^^^^^^^^^ here
+      |              ^ here
 60	main.lua:1: unexpected symbol near '@'
     1 | a = @
       |     ^ here: unexpected symbol.
@@ -186,13 +186,13 @@
       |       ^ here: unexpected symbol.
 63	main.lua:1: syntax error near '='
     1 | a, f() = 1, 2
-      | ^^^^^^^^^^^^^ here
+      |        ^ here
 64	main.lua:1: unsupported tuple assignment near '='
     1 | a, b += 1
-      | ^^^^^^^^^ here
+      |      ^^ here
 65	main.lua:1: syntax error near '='
     1 | f() = 1
-      | ^^^^^^^ here
+      |     ^ here
 66	main.lua:1: ':' expected near 'b'
     1 | switch a do case 1 b() end
       |                    ^ here: this is invalid syntax.
@@ -210,7 +210,7 @@
       |         ^ here: this needs a name.
 71	main.lua:1: syntax error near 'begin'
     1 | local enum E begin A = 'x' end
-      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ here
+      |              ^^^^^ here
 72	main.lua:1: expected 'end' to terminate block near '<eof>'
     1 | enum E begin A, B
       | ^^^^^^^^^^^^^^^^^ here: expected 'end' symbol after or on this line.
@@ -294,7 +294,7 @@
       |                             ^ here: this is invalid syntax.
 99	main.lua:1: syntax error near 'y'
     1 | print('a long line that goes on and on past eighty characters in total') x y
-      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ here
+      |                                                                            ^ here
 100	main.lua:1: unexpected symbol near 'end'
     1 | local value = a + end
       |                   ^^^ here: unexpected symbol.
@@ -307,7 +307,7 @@
 103	compiles
 104	main.lua:1: can't use named arguments here because the function was not found at parse-time near 'a'
     1 | f(a = 1)
-      | ^^^^^^^^ here
+      |   ^ here
 105	main.lua:1: function does not have a 'b' parameter
     1 | function f(a) end f(b = 1)
       | ^^^^^^^^^^^^^^^^^^^^^^^^^^ here: unknown parameter
@@ -334,7 +334,7 @@
       | ^^^^^^^^ here
 113	main.lua:1: expected keyword near 'nothing'
     1 | pluto_use nothing
-      | ^^^^^^^^^^^^^^^^^ here
+      |           ^^^^^^^ here
 114	main.lua:1: 'pluto_use <version>' is not valid for disabling tokens near '<eof>'
     1 | pluto_use "9" = false
       | ^^^^^^^^^^^^^^^^^^^^^ here: did you mean 'pluto_use * = false'?
@@ -349,7 +349,7 @@
       | ^^^^^^^^^^ here: unexpected symbol.
 118	main.lua:1: syntax error near '??'
     1 | a ??
-      | ^^^^ here
+      |   ^^ here
 119	main.lua:1: unexpected symbol near '<eof>'
     1 | a = b ??
       | ^^^^^^^^ here: unexpected symbol.
@@ -374,7 +374,7 @@
       | ^^^ here: this needs a name.
 127	main.lua:1: syntax error near '::'
     1 | a::b
-      | ^^^^ here
+      |  ^^ here
 128	compiles
 129	main.lua:1: expected an identifier
     1 | local a: = 1

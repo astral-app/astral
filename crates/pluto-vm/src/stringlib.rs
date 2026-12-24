@@ -358,45 +358,30 @@ struct GmatchState {
 
 impl GmatchState {
     fn step(&self, vm: &mut Vm, mut emit: impl FnMut(&mut Vm, Value)) -> Result<(), Error> {
-        let anchored = self.pattern.first() == Some(&b'^');
-
-        let body = if anchored {
-            &self.pattern[1..]
-        } else {
-            &self.pattern[..]
-        };
-
         let source = &self.source[..];
-        let mut matcher = Matcher::new(source, body);
+        let mut matcher = Matcher::new(source, &self.pattern[..]);
         let mut at = self.position.get();
 
         while at <= source.len() {
-            if !anchored {
-                let Some(next) = matcher.candidate(vm, at)? else {
-                    break;
-                };
+            let Some(next) = matcher.candidate(vm, at)? else {
+                break;
+            };
 
-                at = next;
-            }
-
+            at = next;
             matcher.reset();
 
             if let Some(end) = matcher.do_match(vm, at, 0)?
                 && end != self.last_end.get()
             {
+                let captures = matcher.captures(at, end, true)?;
                 self.position.set(end);
                 self.last_end.set(end);
-                let captures = matcher.captures(at, end, true)?;
 
                 for capture in captures {
                     emit(vm, capture_value(source, capture));
                 }
 
                 return Ok(());
-            }
-
-            if anchored {
-                break;
             }
 
             at += 1;

@@ -7,6 +7,9 @@ publish = false
 [package.metadata]
 cargo-fuzz = true
 
+[package.metadata.cargo-machete]
+ignored = ["astral-pluto-vm"]
+
 [dependencies]
 libfuzzer-sys = "0.4"
 
@@ -37,6 +40,9 @@ path = "../../discord"
 
 [dependencies.astral-pluto]
 path = "../../pluto"
+
+[dependencies.astral-pluto-vm]
+path = "../../pluto-vm"
 
 [[bin]]
 name = "rewrite"
@@ -113,6 +119,20 @@ bench = false
 [[bin]]
 name = "pluto_compiler"
 path = "fuzz_targets/pluto_compiler.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pluto_tables"
+path = "fuzz_targets/pluto_tables.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pluto_text"
+path = "fuzz_targets/pluto_text.rs"
 test = false
 doc = false
 bench = false

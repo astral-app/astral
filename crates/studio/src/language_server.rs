@@ -1,15 +1,11 @@
 use std::io::{BufReader, Cursor};
 use std::sync::Mutex;
 
-use astral_lint::syntax;
 use astral_lsp::Server;
+use astral_lua::compiler::syntax_error;
 use serde_json::Value;
 
 static SERVER: Mutex<Option<Server>> = Mutex::new(None);
-
-fn syntax_error(source: &str) -> Option<String> {
-    syntax::parse(source).err()
-}
 
 fn replies(written: Vec<u8>) -> Vec<Value> {
     let mut reader = BufReader::new(Cursor::new(written));

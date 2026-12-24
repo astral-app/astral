@@ -267,7 +267,10 @@ function diagnostics(state: EditorState, problems: readonly Problem[]): Diagnost
 			column === undefined
 				? line.from + (line.text.length - line.text.trimStart().length)
 				: line.from + column;
-		const end = column === undefined ? line.to : start + Math.max(1, word?.length ?? 1);
+		const end =
+			column === undefined
+				? line.to
+				: start + (problem.length ?? Math.max(1, word?.length ?? 1));
 
 		return {
 			from: Math.min(start, line.to),

@@ -7,10 +7,12 @@ use serde::Serialize;
 
 use crate::android;
 use astral_tools_build::compat;
+use astral_tools_build::controls;
 use astral_tools_build::flags::Flags;
 use astral_tools_build::phoenix::{ANDROID_LIBRARIES, opens_android_access_gate};
 use astral_tools_build::repo;
 use astral_tools_build::selector_strings;
+use astral_tools_build::used_controls;
 
 const DEX_ENDIAN_CONSTANT: u32 = 0x1234_5678;
 const PACKED_SWITCH_PAYLOAD: u16 = 0x0100;
@@ -34,7 +36,7 @@ const APPLY_OPS: &str = "GuestHost.applyOps([B, int)";
 const HOST_INVOKE: &str = "GuestHost.invoke([B)";
 const STRINGS: &str = "assets/data/rn-strings.json";
 const EVENT_CALLBACK: &str = "GuestHost event callback";
-const USAGE: &str = "usage: astral android-compat (--channel <stable|beta|alpha> | --apk <Discord.apk> [--apk <split.apk> ...]) [--results android-compat.toml] [--report android-compat.md] [--write-kinds]";
+const USAGE: &str = "usage: astral android-compat (--channel <stable|beta|alpha> | --apk <Discord.apk> [--apk <split.apk> ...]) [--results android-compat.toml] [--report android-compat.md] [--baseline android-compat.toml] [--write-kinds]";
 
 #[derive(Serialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -57,6 +59,10 @@ pub struct AndroidCompat {
     pub missing_hook_anchors: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub access_gate: Option<bool>,
+    pub controls: BTreeSet<String>,
+    pub used_controls: BTreeSet<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub lost_controls: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub missing_strings: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -833,11 +839,17 @@ impl<T: Read + Seek> ReadSeek for T {}
 
 pub type Source = (String, Box<dyn ReadSeek>);
 
-fn opens_access_gate(
-    archive: &mut zip::ZipArchive<Box<dyn ReadSeek>>,
-) -> Result<Option<bool>, String> {
-    let mut opened = None;
+#[derive(Default)]
+pub struct Used {
+    pub strings: BTreeSet<String>,
+    pub controls: BTreeSet<String>,
+}
 
+fn scan_libraries(
+    archive: &mut zip::ZipArchive<Box<dyn ReadSeek>>,
+    used: &BTreeSet<String>,
+    result: &mut AndroidCompat,
+) -> Result<(), String> {
     for library in ANDROID_LIBRARIES {
         let Some(index) = archive.index_for_name(&format!("lib/arm64-v8a/{library}")) else {
             continue;
@@ -850,14 +862,15 @@ fn opens_access_gate(
             .read_to_end(&mut data)
             .map_err(|error| format!("Failed to read {library}: {error}"))?;
 
-        if opens_android_access_gate(&data) {
-            return Ok(Some(true));
-        }
-
-        opened = Some(false);
+        let opens = result.access_gate.unwrap_or(false) || opens_android_access_gate(&data);
+        result.access_gate = Some(opens);
+        result.controls.extend(controls::named_controls(&data));
+        result
+            .used_controls
+            .extend(used_controls::held(&data, used));
     }
 
-    Ok(opened)
+    Ok(())
 }
 
 fn missing_strings(
@@ -875,7 +888,7 @@ fn missing_strings(
 fn combine(
     sources: Vec<Source>,
     properties: &[String],
-    strings: &BTreeSet<String>,
+    used: &Used,
     result: &mut AndroidCompat,
 ) -> Result<DexIndex, String> {
     let wanted: BTreeSet<&str> = properties
@@ -888,10 +901,10 @@ fn combine(
     for (apk_name, reader) in sources {
         let mut archive = zip::ZipArchive::new(reader)
             .map_err(|error| format!("Failed to read {apk_name}: {error}"))?;
-        result.access_gate = result.access_gate.or(opens_access_gate(&mut archive)?);
+        scan_libraries(&mut archive, &used.controls, result)?;
         result
             .missing_strings
-            .extend(missing_strings(&mut archive, strings)?);
+            .extend(missing_strings(&mut archive, &used.strings)?);
         let names = dex_entries(&archive);
 
         if names.is_empty() {
@@ -991,16 +1004,16 @@ fn remote_sources(code: i64, splits: &[&str]) -> Result<Vec<Source>, String> {
 }
 
 pub fn scan(apks: &[PathBuf], properties: &[String]) -> Result<AndroidCompat, String> {
-    scan_sources(local_sources(apks)?, properties, &BTreeSet::new())
+    scan_sources(local_sources(apks)?, properties, &Used::default())
 }
 
 pub fn scan_sources(
     sources: Vec<Source>,
     properties: &[String],
-    strings: &BTreeSet<String>,
+    used: &Used,
 ) -> Result<AndroidCompat, String> {
     let mut result = AndroidCompat::default();
-    let combined = combine(sources, properties, strings, &mut result)?;
+    let combined = combine(sources, properties, used, &mut result)?;
     let has_class = |class: &str| combined.classes.contains(class);
     let has_string = |value: &str| combined.strings.contains(value);
     let guest_host = GUEST_HOSTS.iter().any(|class| has_class(class));
@@ -1121,6 +1134,7 @@ pub fn report(result: &AndroidCompat) -> String {
         } else {
             "**not found**: the non-tester unlock would not apply"
         };
+
         report.push_str(&format!("| Access gate | {gate} |\n"));
     }
 
@@ -1137,6 +1151,8 @@ pub fn report(result: &AndroidCompat) -> String {
             result.missing_strings.join("`, `")
         ));
     }
+
+    report.push_str(&used_controls::report(&result.lost_controls));
 
     if !result.missing_properties.is_empty() {
         report.push_str(&format!(
@@ -1161,6 +1177,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         .string("channel", "")
         .string("results", "android-compat.toml")
         .string("report", "android-compat.md")
+        .string("baseline", "")
         .boolean("write-kinds")
         .parse(arguments)?;
     let channel = flags.get("channel");
@@ -1183,7 +1200,20 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     };
 
     let properties = properties()?;
-    let mut result = scan_sources(sources, &properties, &selector_strings::used_by_addons()?)?;
+
+    let used = Used {
+        strings: selector_strings::used_by_addons()?,
+        controls: used_controls::used()?,
+    };
+
+    let mut result = scan_sources(sources, &properties, &used)?;
+    let held: Vec<String> = result.used_controls.iter().cloned().collect();
+    result.lost_controls = used_controls::lost(
+        &used_controls::baseline(&flags.get("baseline")),
+        &used.controls,
+        &held,
+    );
+    result.supported &= result.lost_controls.is_empty();
 
     if flags.flag("write-kinds") {
         std::fs::write(

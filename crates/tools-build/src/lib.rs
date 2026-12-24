@@ -52,6 +52,7 @@ pub mod sigstore_sign;
 pub mod third_party;
 pub mod toml_json;
 pub mod transparency;
+pub mod used_controls;
 pub mod version_bump;
 pub mod wasm_glue;
 pub mod wire_probe;
