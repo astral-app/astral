@@ -214,7 +214,7 @@ fn answer_for_the_delegate() {
     };
 }
 
-fn observe(name: &NSString, action: fn()) {
+fn observe(name: &NSString, action: impl Fn() + 'static) {
     let center: Retained<AnyObject> =
         unsafe { msg_send![class!(NSNotificationCenter), defaultCenter] };
 
@@ -244,10 +244,14 @@ fn open_session(identifier: &str) -> Retained<AnyObject> {
 }
 
 pub fn install(identifier: &str) {
-    SESSION.get_or_init(|| (identifier.to_owned(), Shared(open_session(identifier))));
+    let identifier = identifier.to_owned();
+
     observe(
         unsafe { UIApplicationDidFinishLaunchingNotification },
-        answer_for_the_delegate,
+        move || {
+            SESSION.get_or_init(|| (identifier.clone(), Shared(open_session(&identifier))));
+            answer_for_the_delegate();
+        },
     );
     observe(
         unsafe { UIApplicationDidEnterBackgroundNotification },
