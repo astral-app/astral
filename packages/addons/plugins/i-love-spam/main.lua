@@ -45,30 +45,10 @@ local fn clear_users(users)
 	return changed
 end
 
+astral.messages.hook({
+	receive = |message| -> clear_message(message) and message or nil,
+})
+
 astral.events.on(astral.Event.Gateway, fn(event)
-	local data = event.data
-	if type(data) != "table" then
-		return nil
-	end
-	if event.type == astral.DispatchType.MessageCreate or event.type == astral.DispatchType.MessageUpdate then
-		return clear_message(data) and data or nil
-	end
-	if event.type == astral.DispatchType.Ready or event.type == astral.DispatchType.ReadySupplemental then
-		return clear_users(data.users) and data or nil
-	end
-	return nil
-end, { astral.DispatchType.MessageCreate, astral.DispatchType.MessageUpdate, astral.DispatchType.Ready, astral.DispatchType.ReadySupplemental })
-
-local fn clear_history(_request, response)
-	local messages = response.status == 200 and astral.json.decode(response.body)
-	if type(messages) != "table" then
-		return nil
-	end
-	local changed = false
-	for _, message in ipairs(messages) do
-		changed = clear_message(message) or changed
-	end
-	return changed and { body = astral.json.encode(messages) } or nil
-end
-
-astral.net.intercept({ method = "GET", path = "^/api/v%d+/channels/%d+/messages$", response = clear_history })
+	return type(event.data) == "table" and clear_users(event.data.users) and event.data or nil
+end, { astral.DispatchType.Ready, astral.DispatchType.ReadySupplemental })

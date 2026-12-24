@@ -258,4 +258,4 @@ astral.messages.transform(fn(content)
 	if cleaned != content then
 		return cleaned
 	end
-end)
+end, { required = true })

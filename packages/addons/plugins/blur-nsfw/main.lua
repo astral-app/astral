@@ -120,8 +120,8 @@ local fn holders(message)
 	return list
 end
 
-local fn blur(message)
-	if type(message) != "table" or not is_nsfw(message.channel_id) then
+local fn blur(message, channel)
+	if not is_nsfw(channel) then
 		return false
 	end
 	local attachments, embeds = astral.settings.get("attachments", true), astral.settings.get("embeds", true)
@@ -148,8 +148,6 @@ astral.events.on(astral.Event.Gateway, fn(event)
 		or event.type == astral.DispatchType.ThreadUpdate
 	then
 		remember(data)
-	elseif event.type == astral.DispatchType.MessageCreate or event.type == astral.DispatchType.MessageUpdate then
-		return blur(data) and data or nil
 	end
 	return nil
 end, {
@@ -159,8 +157,6 @@ end, {
 	astral.DispatchType.ChannelUpdate,
 	astral.DispatchType.ThreadCreate,
 	astral.DispatchType.ThreadUpdate,
-	astral.DispatchType.MessageCreate,
-	astral.DispatchType.MessageUpdate,
 })
 
 astral.net.intercept({
@@ -175,22 +171,6 @@ astral.net.intercept({
 	end,
 })
 
-astral.net.intercept({
-	method = "GET",
-	path = "^/api/v%d+/channels/%d+/messages$",
-	response = fn(request, response)
-		if response.status != 200 or not is_nsfw(request.path:match("/channels/(%d+)/")) then
-			return nil
-		end
-		local messages = astral.json.decode(response.body)
-		if type(messages) != "table" then
-			return nil
-		end
-		local changed = false
-		for _, message in ipairs(messages) do
-			message.channel_id = message.channel_id or request.path:match("/channels/(%d+)/")
-			changed = blur(message) or changed
-		end
-		return changed and { body = astral.json.encode(messages) } or nil
-	end,
+astral.messages.hook({
+	receive = |message, context| -> blur(message, context.channel_id) and message or nil,
 })

@@ -4,6 +4,8 @@ local Pill, Shape = astral.Pill, astral.Shape
 local LOOKUP = "https://pronoundb.org/api/v2/lookup?platform=discord&ids="
 local BATCH = 50
 local PROFILE_SPACING_MS = 300
+local REMEMBERED = 2000
+local HTTP_FORBIDDEN, HTTP_NOT_FOUND = 403, 404
 local LABELS = {
 	any = "PRONOUN_ANY",
 	ask = "PRONOUN_ASK",
@@ -34,10 +36,6 @@ settings:choice("style", t("STYLE"), {
 settings:color("pillColor", t("PILL_COLOR"), "#5865F2")
 settings:switch("showSelf", t("SHOW_FOR_YOURSELF"), true)
 
-local from_pronoundb, from_discord = {}, {}
-local pending, in_flight = {}, false
-local profile_queue, profile_busy = {}, false
-
 local fn capitalize(text)
 	return (text:gsub("(%a)(%a*)", |first, rest| -> first:upper() .. rest))
 end
@@ -59,76 +57,48 @@ local fn format_sets(sets)
 	return { text = key and t(key) or tostring(code), sentence = SENTENCES[code] == true }
 end
 
-local fn flush()
-	if in_flight then
-		return
-	end
-	local ids = {}
-	for id in pairs(pending) do
-		ids[#ids + 1] = id
-		if #ids == BATCH then
-			break
-		end
-	end
-	if #ids == 0 then
-		return
-	end
-	for _, id in ipairs(ids) do
-		pending[id] = nil
-	end
-	in_flight = true
+local fn load_pronoundb(ids, done)
 	astral.net.request({ url = LOOKUP .. table.concat(ids, ",") }, fn(response)
-		in_flight = false
-		local body = response?.json or {}
-		for _, id in ipairs(ids) do
-			from_pronoundb[id] = format_sets(type(body[id]) == "table" and body[id].sets)
+		local body = response?.ok and response.json
+		if type(body) != "table" then
+			done(nil, response)
+			return
 		end
-		astral.ui.refresh()
-		flush()
+		local found = {}
+		for _, id in ipairs(ids) do
+			found[id] = format_sets(type(body[id]) == "table" and body[id].sets)
+		end
+		done(found)
 	end)
 end
 
-local fn pump_profiles()
-	if profile_busy or #profile_queue == 0 then
-		return
-	end
-	local id = table.remove(profile_queue, 1)
-	profile_busy = true
-	local fn done(pronouns)
-		from_discord[id] = type(pronouns) == "string" and pronouns != "" and pronouns or false
-		if from_discord[id] then
-			astral.ui.refresh()
+local fn load_profile(ids, done)
+	local id = ids[1]
+	astral.discord.request({ path = $"/users/{id}/profile" }, fn(response)
+		if response?.status == HTTP_FORBIDDEN or response?.status == HTTP_NOT_FOUND then
+			done({})
+			return
 		end
-		astral.time.after(PROFILE_SPACING_MS, fn()
-			profile_busy = false
-			pump_profiles()
-		end)
-	end
-	local ok = pcall(fn()
-		astral.discord.request({ path = $"/users/{id}/profile" }, fn(response)
-			local ok, body = pcall(astral.json.decode, response?.ok and response.body or "")
-			local profile = ok and type(body) == "table" and type(body.user_profile) == "table" and body.user_profile
-				or {}
-			done(profile.pronouns)
-		end)
+		if not response?.ok then
+			done(nil, response)
+			return
+		end
+		local profile = type(response.json) == "table" and response.json.user_profile
+		local pronouns = type(profile) == "table" and profile.pronouns
+		done({ [id] = type(pronouns) == "string" and pronouns != "" and pronouns or false })
 	end)
-	if not ok then
-		done(nil)
-	end
 end
+
+local fn redraw()
+	astral.ui.refresh()
+end
+
+local from_pronoundb = astral.cache.lookup({ load = load_pronoundb, ready = redraw, batch = BATCH, capacity = REMEMBERED })
+local from_discord =
+	astral.cache.lookup({ load = load_profile, ready = redraw, spacing_ms = PROFILE_SPACING_MS, capacity = REMEMBERED })
 
 local fn lookup(id)
-	if from_pronoundb[id] == nil then
-		from_pronoundb[id] = false
-		pending[id] = true
-		astral.time.after(50, flush)
-	end
-	if from_discord[id] == nil then
-		from_discord[id] = false
-		profile_queue[#profile_queue + 1] = id
-		pump_profiles()
-	end
-	local preferred, fallback = from_pronoundb[id], from_discord[id]
+	local preferred, fallback = from_pronoundb:get(id), from_discord:get(id)
 	if astral.settings.get("priority", "pronoundb") == "discord" then
 		preferred, fallback = fallback, preferred
 	end

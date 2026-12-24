@@ -13,7 +13,8 @@ astral = {
 
 dofile(arg[2])
 astral.messages = {
-	transform = fn(callback)
+	transform = fn(callback, options)
+		assert(options.required)
 		transform = callback
 	end,
 }
