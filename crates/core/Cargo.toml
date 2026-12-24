@@ -110,6 +110,11 @@ name = "gateway"
 path = "benches/gateway.rs"
 harness = false
 
+[[bench]]
+name = "refresh"
+path = "benches/refresh.rs"
+harness = false
+
 [dev-dependencies]
 divan = "0.1"
 shuttle = "0.9"

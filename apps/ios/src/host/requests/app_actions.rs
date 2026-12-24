@@ -42,7 +42,9 @@ pub(super) fn dismiss_keyboard() -> Reply {
     main_async(|| {
         let application: Retained<AnyObject> =
             unsafe { msg_send![class!(UIApplication), sharedApplication] };
+
         let nobody: Option<&AnyObject> = None;
+
         let _: bool = unsafe {
             msg_send![
                 &*application,
@@ -182,7 +184,7 @@ pub(super) fn measure_text(text: &str, size_permille: i64, weight: i64) -> Reply
 }
 
 pub(super) fn refresh_decorations() -> Reply {
-    crate::phoenix::settings::astral_phoenix_refresh_decorations();
+    crate::phoenix::settings::astral_phoenix_send_updates();
     main_async(crate::interface::lua_composer::astral_repaint_lua_composers);
 
     Reply::Done

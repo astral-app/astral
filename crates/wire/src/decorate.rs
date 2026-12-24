@@ -2041,11 +2041,13 @@ fn full_width_media(batch: &Batch, block: i32) -> Vec<SizedNode> {
         .map(|node| node.width)
         .fold(0.0, f64::max);
     let widest = sized.iter().map(|node| node.width).fold(0.0, f64::max);
+
     let narrowest_kept = if widest_picture > 0.0 {
         widest_picture
     } else {
         widest
     };
+
     sized.retain(|node| node.width >= narrowest_kept);
     sized
 }
@@ -3618,6 +3620,7 @@ pub unsafe fn astral_wire_refresh_message_backgrounds(buffer: *mut AstralWireBuf
 
     let mut out = Out::batch();
     let channel = current_channel();
+    let scope = super::refresh_scope::current();
     let mut any: c_int = 0;
     with_backgrounds(|backgrounds| {
         let Backgrounds { rows, inside } = &mut *backgrounds;
@@ -3626,6 +3629,14 @@ pub unsafe fn astral_wire_refresh_message_backgrounds(buffer: *mut AstralWireBuf
             if state.id <= 0
                 || !state.has_original
                 || (channel != 0 && state.channel != 0 && state.channel != channel)
+                || !super::refresh_scope::covers(
+                    scope.as_deref(),
+                    super::refresh_scope::Part {
+                        message: state.message,
+                        user: state.user,
+                        ..Default::default()
+                    },
+                )
             {
                 continue;
             }
@@ -5301,8 +5312,18 @@ pub unsafe fn astral_wire_refresh_author_tags(buffer: *mut AstralWireBuffer) -> 
             .map(|(parent, slot)| (*parent, slot.message))
             .collect()
     });
+    let scope = super::refresh_scope::current();
 
     for (parent, message) in slots {
+        let part = super::refresh_scope::Part {
+            message,
+            ..Default::default()
+        };
+
+        if !super::refresh_scope::covers(scope.as_deref(), part) {
+            continue;
+        }
+
         let children = without_moved_times(parent, &discord_children(parent));
 
         if children.is_empty() || children.len() > MAX_TAGGED_CHILDREN {

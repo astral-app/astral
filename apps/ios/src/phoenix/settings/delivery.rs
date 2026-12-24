@@ -91,6 +91,10 @@ pub(super) fn flush() {
     });
 }
 
+pub fn astral_phoenix_send_updates() {
+    flush();
+}
+
 pub fn astral_phoenix_refresh_decorations() {
     app::refresh_decorations();
     flush();

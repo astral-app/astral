@@ -121,10 +121,20 @@ pub unsafe fn astral_wire_refresh_labels(buffer: *mut AstralWireBuffer) -> c_int
     let properties = properties::current();
     let mut out = Out::batch();
     let mut retimed = Vec::new();
+    let scope = super::refresh_scope::current();
     let wrote = with_shown(|shown| {
         let mut wrote = false;
 
         for (node, entry) in shown.iter_mut() {
+            let part = super::refresh_scope::Part {
+                message: entry.context.message_id,
+                ..Default::default()
+            };
+
+            if !super::refresh_scope::covers(scope.as_deref(), part) {
+                continue;
+            }
+
             let text = match relabeled(relabeler, &entry.context, &entry.original) {
                 Ok(text) => text,
                 Err(RELABEL_BUSY) => continue,
