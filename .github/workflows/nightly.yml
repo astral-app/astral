@@ -13,18 +13,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  runners:
-    name: Choose build infrastructure
-    uses: ./.github/workflows/runners.yml
-    permissions:
-      actions: read
-    secrets:
-      RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
-
   plan:
-    needs: runners
     name: Plan tonight's runs
-    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
+    runs-on: ubuntu-latest
     outputs:
       miri: ${{ steps.plan.outputs.miri }}
     steps:
@@ -49,9 +40,8 @@ jobs:
           echo "miri=$miri" >> "$GITHUB_OUTPUT"
 
   kani:
-    needs: runners
     name: Kani proofs for the wire cursor
-    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -69,8 +59,7 @@ jobs:
 
   fuzz:
     name: Fuzz every target
-    needs: runners
-    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
+    runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -122,9 +111,8 @@ jobs:
           retention-days: 14
 
   bench:
-    needs: runners
     name: Benchmark the rewriter
-    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -151,9 +139,9 @@ jobs:
 
   miri:
     name: Run the rewriter under Miri
-    needs: [runners, plan]
+    needs: plan
     if: needs.plan.outputs.miri == 'true'
-    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -173,9 +161,8 @@ jobs:
         run: cargo +nightly-2026-12-23 miri test -p astral-wire --test harness -- --exact wire_harness_scenarios
 
   mutants:
-    needs: runners
     name: Mutate shard ${{ matrix.half }} of tonight's pair
-    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
+    runs-on: ubuntu-latest
     timeout-minutes: 300
     strategy:
       fail-fast: false
@@ -277,9 +264,8 @@ jobs:
           echo "::warning::blaze could not run every build script; it reported no errors"
 
   pluto-wasm:
-    needs: runners
     name: Run Pluto on the Rust VM as wasm
-    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
+    runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
@@ -308,9 +294,8 @@ jobs:
           cargo test -p astral-pluto-vm --release --target wasm32-wasip1 --tests --no-fail-fast --config 'resolver.feature-unification="selected"' -- --nocapture
 
   pluto-tests:
-    needs: runners
     name: Run Pluto's newest tests on the Rust VM
-    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
+    runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
@@ -377,9 +362,8 @@ jobs:
         run: tail -50 "$RUNNER_TEMP/studio.log"
 
   supply-chain:
-    needs: runners
     name: Audit dependencies
-    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -419,7 +403,7 @@ jobs:
 
   report:
     name: Report failures
-    needs: [runners, plan, kani, fuzz, bench, miri, mutants, hwasan, blaze, pluto-wasm, pluto-tests, frames, supply-chain, image]
+    needs: [plan, kani, fuzz, bench, miri, mutants, hwasan, blaze, pluto-wasm, pluto-tests, frames, supply-chain, image]
     if: always() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     permissions:
