@@ -69,17 +69,27 @@ function decorate(view: EditorView): DecorationSet {
 	return builder.finish();
 }
 
+function decoratedOr(before: DecorationSet, view: EditorView): DecorationSet {
+	try {
+		return decorate(view);
+	} catch (error) {
+		console.error('Failed to highlight the open file:', error);
+
+		return before;
+	}
+}
+
 const highlighter = ViewPlugin.fromClass(
 	class {
 		decorations: DecorationSet;
 
 		constructor(view: EditorView) {
-			this.decorations = decorate(view);
+			this.decorations = decoratedOr(Decoration.none, view);
 		}
 
 		update(update: ViewUpdate) {
 			if (update.docChanged) {
-				this.decorations = decorate(update.view);
+				this.decorations = decoratedOr(this.decorations.map(update.changes), update.view);
 			}
 		}
 	},

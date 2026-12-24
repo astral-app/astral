@@ -502,6 +502,7 @@ pub struct Server {
     compile: Compile,
     commands: Option<Commands>,
     documents: BTreeMap<String, String>,
+    publishes: bool,
     entries: BTreeMap<String, ApiEntry>,
     lint_entries: ApiEntries,
     signatures: BTreeMap<String, SdkSignature>,
@@ -572,6 +573,7 @@ impl Server {
             compile,
             commands: None,
             documents: BTreeMap::new(),
+            publishes: true,
             entries,
             lint_entries,
             signatures: sdk_signatures(sdk_source()),
@@ -640,7 +642,7 @@ impl Server {
     }
 
     fn publish(&self, output: &mut impl Write, uri: &str) {
-        let Some(text) = self.documents.get(uri) else {
+        let Some(text) = self.documents.get(uri).filter(|_| self.publishes) else {
             return;
         };
 
@@ -1189,7 +1191,10 @@ impl Server {
             .to_owned();
 
         let result = match method {
-            "initialize" => Some(Ok(self.capabilities())),
+            "initialize" => {
+                self.publishes = params["initializationOptions"]["publishDiagnostics"] != false;
+                Some(Ok(self.capabilities()))
+            }
             "shutdown" => Some(Ok(Value::Null)),
             "exit" => return false,
             "textDocument/didOpen" => {

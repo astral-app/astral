@@ -1,6 +1,7 @@
 import type { JsonObject, JsonValue } from '~/json';
 
-import { engine, takePrinted } from './engine';
+import type { LspMessage } from './checking';
+import { engine } from './engine';
 import type { StageCost } from './rust/lint-costs.gen';
 import type { Line as DiffLine } from './rust/lint-diff.gen';
 import type { SyncState, SyncStep } from './rust/lint-repo-sync.gen';
@@ -19,6 +20,7 @@ export type Problem = {
 	length?: number;
 	severity: Severity;
 	message: string;
+	fixes?: string[];
 };
 
 export type ApiEntry = {
@@ -31,13 +33,6 @@ export type ApiEntry = {
 // Parsed TOML is open-ended: themes and manifests carry whatever keys their author wrote.
 // oxlint-disable-next-line oxc-config/no-unsafe-dictionary-type
 export type TomlTable = Record<string, unknown>;
-
-export type LintOptions = {
-	entries?: Map<string, ApiEntry>;
-	literals?: EnumLiteral[];
-	warnings?: string[];
-	error?: string | null;
-};
 
 /**
  * Formats Pluto source the way astral's formatter does.
@@ -117,26 +112,6 @@ export type OutlineSymbol = {
  */
 export function outline(source: string): OutlineSymbol[] {
 	return engine.tool('outline', source) as OutlineSymbol[];
-}
-
-/**
- * Lints Pluto source against the SDK.
- * @param source The source.
- * @param options Known API entries, Pluto warnings and the run's error.
- * @returns The problems found.
- */
-export function lint(source: string, options: LintOptions): Problem[] {
-	const known = options.entries
-		? [...options.entries.values()].map((entry): [string, string] => [entry.path, entry.kind])
-		: null;
-
-	return engine.tool('lint', {
-		source,
-		entries: known,
-		literals: options.literals ?? [],
-		warnings: options.warnings ?? [],
-		error: options.error ?? null,
-	});
 }
 
 /**
@@ -250,57 +225,6 @@ export function updatedTheme(theirs: string, ours: string): string {
  */
 export function tapMacro(taps: RecordedTap[]): string {
 	return engine.tool('tap_macro', taps);
-}
-
-export type BytecodeCost = { source: number; bytecode: number; loadMs: number };
-
-const BYTECODE_LOADS = 64;
-
-export type Compiled = { cost?: BytecodeCost; warnings: string[]; error?: string };
-
-const WARNING = 'Pluto warning:';
-
-function warningsIn(lines: string[]): string[] {
-	const blocks: string[][] = [];
-
-	for (const line of lines) {
-		if (line.startsWith(WARNING)) {
-			blocks.push([line]);
-		} else {
-			blocks.at(-1)?.push(line);
-		}
-	}
-
-	return blocks.map((block) => block.join('\n'));
-}
-
-/**
- * Compiles the source to stripped Pluto bytecode, as `astral sign` ships it, and times loading it here.
- * @param source The plugin's source.
- * @returns Its sizes and load time, the compiler's warnings, and why it does not compile when it does not.
- */
-export function compile(source: string): Compiled {
-	takePrinted();
-
-	try {
-		const started = performance.now();
-		const sizes = engine.tool('bytecode', { source, loads: 0 });
-		const compiled = performance.now();
-		const warnings = warningsIn(takePrinted());
-
-		engine.tool('bytecode', { source, loads: BYTECODE_LOADS });
-		const loaded = performance.now();
-		const loading = loaded - compiled - (compiled - started);
-
-		takePrinted();
-
-		return {
-			cost: { ...sizes, loadMs: Math.max(0, loading) / BYTECODE_LOADS },
-			warnings,
-		};
-	} catch (error) {
-		return { warnings: warningsIn(takePrinted()), error: (error as Error).message };
-	}
 }
 
 /**
@@ -419,13 +343,7 @@ export function catalogWithAddon(change: {
 	return engine.tool('catalog_with_addon', change);
 }
 
-export type LspMessage = {
-	jsonrpc: '2.0';
-	id?: number;
-	method?: string;
-	params?: JsonValue;
-	result?: JsonValue;
-};
+export type { LspMessage };
 
 /**
  * Sends one message to astral's language server, which runs in the studio's wasm.
