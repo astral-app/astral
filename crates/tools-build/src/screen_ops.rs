@@ -10,6 +10,10 @@ const MAX_CALL_DEPTH: usize = 6;
 const LONGEST_FUNCTION: u64 = 0x8000;
 const SWITCH_WINDOW: usize = 10;
 const FEWEST_OPS: usize = 8;
+const REGISTER_BRANCH_MASK: u32 = 0xffff_fc1f;
+const REGISTER_BRANCH: u32 = 0xd61f_0000;
+const CALL_MASK: u32 = 0xfc00_0000;
+const CALL: u32 = 0x9400_0000;
 
 struct Segment {
     address: u64,
@@ -142,6 +146,7 @@ fn jump_table(code: &Code, window: &[(u64, u32)]) -> Option<BTreeSet<u8>> {
             .find(|(_, word)| word & mask == wanted)
             .copied()
     };
+
     let (_, first) = last(0xffc0_0000, 0x5100_0000)?;
     let (_, highest) = last(0xffc0_001f, 0x7100_001f)?;
     let (page_at, page) = last(0x9f00_0000, 0x9000_0000)?;
@@ -181,14 +186,14 @@ fn jump_table(code: &Code, window: &[(u64, u32)]) -> Option<BTreeSet<u8>> {
 fn switches(code: &Code, body: &[(u64, u32)]) -> Vec<BTreeSet<u8>> {
     body.iter()
         .enumerate()
-        .filter(|(_, (_, word))| word & 0xffff_fc1f == 0xd61f_0000)
+        .filter(|(_, (_, word))| word & REGISTER_BRANCH_MASK == REGISTER_BRANCH)
         .filter_map(|(at, _)| jump_table(code, &body[at.saturating_sub(SWITCH_WINDOW)..at]))
         .collect()
 }
 
 fn calls(body: &[(u64, u32)]) -> impl Iterator<Item = u64> {
     body.iter()
-        .filter(|(_, word)| word & 0xfc00_0000 == 0x9400_0000)
+        .filter(|(_, word)| word & CALL_MASK == CALL)
         .map(|(at, word)| relative(*at, signed(word & 0x3ff_ffff, 26)))
 }
 
