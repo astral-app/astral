@@ -151,9 +151,10 @@ dependencies = [
 
 [[package]]
 name = "astral-core"
-version = "0.55.1"
+version = "0.56.0"
 dependencies = [
  "arc-swap",
+ "astral-addon-rules",
  "astral-base",
  "astral-diagnostics",
  "astral-discord",
@@ -239,6 +240,7 @@ dependencies = [
 name = "astral-lint"
 version = "0.10.0"
 dependencies = [
+ "astral-pluto",
  "serde",
  "serde_json",
  "sha1",
