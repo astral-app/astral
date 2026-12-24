@@ -393,11 +393,9 @@ fn dispatch(current: &App, method: Method, arguments: &Arguments, reply: Option<
             Value::Null
         }
         Method::InstallStatus => {
-            let (pointer, length) = super::ffi::raw(arguments.text(0));
-            super::ffi::take_optional(unsafe {
-                crate::plugins::marketplace::astral_marketplace_install_status(pointer, length)
-            })
-            .map_or(Value::Null, Value::String)
+            json!(crate::plugins::marketplace::install_status(
+                arguments.text(0)
+            ))
         }
         Method::InstallPackage => {
             theme::marketplace_install(

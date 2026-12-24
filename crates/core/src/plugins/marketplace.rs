@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use arc_swap::ArcSwapOption;
 use astral_addon_rules::bundle;
 
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::plugins::repositories::{Repository, fingerprint, trusted};
@@ -33,8 +34,6 @@ const PLUGIN_LIMIT: usize = 2 << 20;
 const PACK_LIMIT: usize = 16 << 20;
 const DOWNLOAD_WORKERS: usize = 8;
 const CATALOG_POLL: Duration = Duration::from_millis(250);
-const INSTALLING: &str = "Installing…";
-const FAILED: &str = "Failed";
 pub const KIND_PLUGIN: c_int = 0;
 pub const KIND_THEME: c_int = 1;
 pub const KIND_ICON_PACK: c_int = 2;
@@ -84,12 +83,23 @@ impl Drop for Notify {
     }
 }
 
+/// What the last install of a package is doing, or why it did not work.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "lowercase")]
+pub enum InstallStatus {
+    Installing { percent: Option<u8> },
+    Failed { reason: String },
+}
+
+pub type InstallEnd = Box<dyn FnOnce(Option<String>) + Send>;
+
 struct Catalog {
     loading: bool,
     state: &'static str,
     error: String,
     entries: Value,
-    installs: HashMap<String, &'static str>,
+    installs: HashMap<String, InstallStatus>,
+    waiting: HashMap<String, Vec<InstallEnd>>,
 }
 
 static CONFIG: ArcSwapOption<Config> = ArcSwapOption::const_empty();
@@ -108,6 +118,7 @@ fn unread_catalog() -> Catalog {
         error: String::new(),
         entries: Value::Object(Map::new()),
         installs: HashMap::new(),
+        waiting: HashMap::new(),
     }
 }
 
@@ -1588,6 +1599,66 @@ fn catalog_provider(spec: &str) -> Option<Value> {
 }
 
 #[optimize(size)]
+fn is_installing(catalog: &Catalog, identifier: &str) -> bool {
+    matches!(
+        catalog.installs.get(identifier),
+        Some(InstallStatus::Installing { .. })
+    )
+}
+
+#[optimize(size)]
+fn end_install(identifier: &str, failure: Option<String>) -> Vec<InstallEnd> {
+    with_catalog(|catalog| {
+        match failure {
+            None => catalog.installs.remove(identifier),
+            Some(reason) => catalog
+                .installs
+                .insert(identifier.to_owned(), InstallStatus::Failed { reason }),
+        };
+
+        catalog.waiting.remove(identifier).unwrap_or_default()
+    })
+}
+
+/// Calls `end` once the running install of a package is over, at once when none runs, with why it did not work.
+#[optimize(size)]
+pub fn when_installed(identifier: &str, end: InstallEnd) {
+    let over = with_catalog(|catalog| {
+        if is_installing(catalog, identifier) {
+            catalog
+                .waiting
+                .entry(identifier.to_owned())
+                .or_default()
+                .push(end);
+            return None;
+        }
+
+        let failure = match catalog.installs.get(identifier) {
+            Some(InstallStatus::Failed { reason }) => Some(reason.clone()),
+            _ => None,
+        };
+
+        Some((end, failure))
+    });
+
+    if let Some((end, failure)) = over {
+        end(failure);
+    }
+}
+
+#[optimize(size)]
+pub fn install_status(identifier: &str) -> Option<InstallStatus> {
+    let status = with_catalog(|catalog| catalog.installs.get(identifier).cloned())?;
+
+    Some(match status {
+        InstallStatus::Installing { .. } => InstallStatus::Installing {
+            percent: super::install_progress::percent_of(identifier),
+        },
+        failed @ InstallStatus::Failed { .. } => failed,
+    })
+}
+
+#[optimize(size)]
 fn install(package: Value, kind: c_int, notify: Notify) {
     let Some(config) = config() else { return };
     let identifier = package
@@ -1602,11 +1673,14 @@ fn install(package: Value, kind: c_int, notify: Notify) {
     }
 
     let claimed = with_catalog(|catalog| {
-        if catalog.installs.get(&identifier) == Some(&INSTALLING) {
+        if is_installing(catalog, &identifier) {
             return false;
         }
 
-        catalog.installs.insert(identifier.clone(), INSTALLING);
+        catalog.installs.insert(
+            identifier.clone(),
+            InstallStatus::Installing { percent: None },
+        );
         true
     });
 
@@ -1630,14 +1704,7 @@ fn install(package: Value, kind: c_int, notify: Notify) {
         };
 
         super::install_progress::finish(&identifier);
-        with_catalog(|catalog| match &result {
-            Ok(_) => {
-                catalog.installs.remove(&identifier);
-            }
-            Err(_) => {
-                catalog.installs.insert(identifier.clone(), FAILED);
-            }
-        });
+        let failure = result.as_ref().err().cloned();
 
         match result {
             Ok(installed) => {
@@ -1669,7 +1736,12 @@ fn install(package: Value, kind: c_int, notify: Notify) {
             ),
         }
 
+        let waiting = end_install(&identifier, failure.clone());
         notify.changed();
+
+        for end in waiting {
+            end(failure.clone());
+        }
     });
 }
 
@@ -1733,24 +1805,6 @@ pub fn astral_marketplace_url() -> AstralRustString {
             .unwrap_or_default()
             .into_bytes(),
     )
-}
-
-#[optimize(size)]
-pub unsafe fn astral_marketplace_install_status(
-    identifier: *const c_char,
-    length: usize,
-) -> AstralRustString {
-    let identifier = text(identifier, length);
-    optional(with_catalog(|catalog| {
-        catalog.installs.get(identifier).map(|status| {
-            let shown = match super::install_progress::percent_of(identifier) {
-                Some(percent) if *status == INSTALLING => format!("{status} {percent}%"),
-                _ => (*status).to_owned(),
-            };
-
-            shown.into_bytes()
-        })
-    }))
 }
 
 #[optimize(size)]

@@ -10,7 +10,8 @@ use crate::plugins::repositories::key_label;
 use crate::plugins::signers::takeover_warning;
 
 use crate::settings::pages::{
-    GENERAL, install_linked, known_route, link_package, linked_installed, parse_setup,
+    GENERAL, InstallOutcome, failure_text, install_linked, known_route, link_package,
+    linked_installed, parse_setup,
 };
 
 pub use crate::support::bytes::percent_decoded;
@@ -708,13 +709,24 @@ fn install_setup(mut addons: Vec<(String, String)>, installed: usize) {
         return;
     };
 
-    let (checked_kind, checked_identifier) = (kind.clone(), identifier.clone());
-    let done: crate::support::host_callback::Changed = std::sync::Arc::new(move || {
-        let added = usize::from(linked_installed(&checked_kind, &checked_identifier));
-        let rest = addons.clone();
-        crate::support::executor::spawn(move || install_setup(rest, installed + added));
-    });
-    install_linked(&kind, &identifier, done);
+    install_linked(
+        &kind,
+        &identifier,
+        Box::new(move |outcome| {
+            let added = usize::from(outcome == InstallOutcome::Installed);
+            crate::support::executor::spawn(move || install_setup(addons, installed + added));
+        }),
+    );
+}
+
+fn say_installed(name: &str, outcome: InstallOutcome) {
+    let (key, detail) = match outcome {
+        InstallOutcome::Installed => ("ASTRAL_LINK_INSTALLED", String::new()),
+        InstallOutcome::Failed(reason) => ("ASTRAL_LINK_INSTALL_FAILED", failure_text(&reason)),
+        InstallOutcome::Declined => return,
+    };
+
+    host::toast(&tr_with(key, &[("name", name.to_owned())]), &detail);
 }
 
 fn prompt(url: &str) {
@@ -794,26 +806,12 @@ fn add_repository(url: &str, key: &str, name: &str) {
 }
 
 fn install_url_package(package: &serde_json::Value) {
-    let name = package
-        .get("name")
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or_default()
-        .to_owned();
-    let identifier = package
-        .get("id")
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or_default()
-        .to_owned();
-    let done: crate::support::host_callback::Changed = std::sync::Arc::new(move || {
-        let key = if linked_installed("plugin", &identifier) {
-            "ASTRAL_LINK_INSTALLED"
-        } else {
-            "ASTRAL_LINK_INSTALL_FAILED"
-        };
-
-        host::toast(&tr_with(key, &[("name", name.clone())]), "");
-    });
-    crate::settings::pages::install_package(package, "plugin", done);
+    let name = package["name"].as_str().unwrap_or_default().to_owned();
+    crate::settings::pages::install_package(
+        package,
+        "plugin",
+        Box::new(move |outcome| say_installed(&name, outcome)),
+    );
 }
 
 fn install_package(kind: String, identifier: String) {
@@ -821,16 +819,10 @@ fn install_package(kind: String, identifier: String) {
         let name = link_package(&kind, &identifier)
             .map(|package| package.name)
             .unwrap_or_default();
-        let (installed_kind, installed_identifier) = (kind.clone(), identifier.clone());
-        let done: crate::support::host_callback::Changed = std::sync::Arc::new(move || {
-            let key = if linked_installed(&installed_kind, &installed_identifier) {
-                "ASTRAL_LINK_INSTALLED"
-            } else {
-                "ASTRAL_LINK_INSTALL_FAILED"
-            };
-
-            host::toast(&tr_with(key, &[("name", name.clone())]), "");
-        });
-        install_linked(&kind, &identifier, done);
+        install_linked(
+            &kind,
+            &identifier,
+            Box::new(move |outcome| say_installed(&name, outcome)),
+        );
     });
 }
