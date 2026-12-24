@@ -1,6 +1,6 @@
 use crate::value::Kind;
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasherDefault, Hasher};
 use std::rc::Rc;
 
@@ -38,7 +38,12 @@ impl Hasher for AddressHasher {
     }
 }
 
+type AddressSet = HashSet<usize, BuildHasherDefault<AddressHasher>>;
 type AddressMap = HashMap<usize, usize, BuildHasherDefault<AddressHasher>>;
+
+fn table_address(table: &TableRef) -> usize {
+    Rc::as_ptr(table) as *const u8 as usize
+}
 
 #[derive(Default)]
 pub(crate) struct Heap {
@@ -46,6 +51,7 @@ pub(crate) struct Heap {
     closures: Links<Closure>,
     cells: Links<Tracked<RefCell<Upvalue>>>,
     finalizable: Vec<TableRef>,
+    known_finalizable: AddressSet,
     allocated: usize,
     live: usize,
     threshold: usize,
@@ -57,6 +63,7 @@ pub(crate) struct Heap {
 impl Heap {
     fn allocated(&mut self) {
         self.allocated += 1;
+
         if self.allocated >= FIRST_THRESHOLD.max(self.live / RECOUNT_SHARE)
             || self.account.is_over()
         {
@@ -94,11 +101,7 @@ impl Heap {
     }
 
     pub(crate) fn finalize_later(&mut self, table: &TableRef) {
-        if !self
-            .finalizable
-            .iter()
-            .any(|known| Rc::ptr_eq(known, table))
-        {
+        if self.known_finalizable.insert(table_address(table)) {
             self.finalizable.push(table.clone());
         }
     }
@@ -136,6 +139,7 @@ impl Object {
                 let Ok(table) = table.try_borrow() else {
                     return 0;
                 };
+
                 table_bytes(&table)
             }
             Object::Closure(closure) => {
@@ -147,6 +151,7 @@ impl Object {
             },
             Object::Thread(thread) => {
                 let mut bytes = size_of::<Coroutine>();
+
                 if let Ok(thread) = thread.try_borrow() {
                     thread.visit_references(
                         &mut |value| bytes += value_bytes(value),
@@ -154,6 +159,7 @@ impl Object {
                         &mut |_| (),
                     );
                 }
+
                 bytes
             }
         }
@@ -207,10 +213,13 @@ fn weakness(table: &Table) -> Weakness {
     let Some(meta) = &table.meta else {
         return Weakness::default();
     };
+
     let Ok(meta) = meta.try_borrow() else {
         return Weakness::default();
     };
+
     let mode = meta.get_str("__mode");
+
     let Kind::Str(mode) = mode.kind() else {
         return Weakness::default();
     };
@@ -249,6 +258,7 @@ impl Graph {
         } else {
             self.strong_ends[position - 1]
         };
+
         &self.strong[start..self.strong_ends[position]]
     }
 
@@ -327,6 +337,7 @@ impl Graph {
                             .push(Rc::as_ptr(cell) as *const u8 as usize);
                     },
                 );
+
                 for address in found.into_inner() {
                     self.add_strong(address);
                 }
@@ -395,6 +406,7 @@ impl Vm {
         let live = objects.len();
         self.heap.counted(live);
         let mut threads = HashMap::new();
+
         for (id, weak) in self.threads.iter().enumerate() {
             if let Some(thread) = weak.upgrade()
                 && id != 0
@@ -410,6 +422,7 @@ impl Vm {
             .map(|(position, object)| (object.address(), position))
             .collect();
         let count = objects.len();
+
         let mut graph = Graph {
             objects,
             index,
@@ -469,19 +482,23 @@ impl Vm {
         let Some(graph) = self.heap_graph() else {
             return 0;
         };
+
         let Some(mut marked) = self.reachable(&graph) else {
             return 0;
         };
 
         let mut finalize = Vec::new();
         self.heap.finalizable.retain(|table| {
-            let address = Rc::as_ptr(table) as *const u8 as usize;
+            let address = table_address(table);
             let unreachable = graph
                 .target(address)
                 .is_some_and(|position| !marked[position]);
+
             if unreachable {
+                self.heap.known_finalizable.remove(&address);
                 finalize.push(table.clone());
             }
+
             !unreachable
         });
         let resurrected: Vec<usize> = finalize
@@ -529,11 +546,14 @@ impl Vm {
         for target in &graph.strong {
             references[*target] -= 1;
         }
+
         for (_, target) in &graph.weak_values {
             references[*target] -= 1;
         }
+
         for weak in &graph.weak_keys {
             references[weak.key] -= 1;
+
             if let Some(value) = weak.value {
                 references[value] -= 1;
             }
@@ -601,9 +621,11 @@ fn mark_from(
 
         for weak in &graph.weak_keys {
             let through = through_weak(weak.owner);
+
             if through {
                 follow(weak.owner, weak.key);
             }
+
             if let Some(value) = weak.value
                 && (through || marked[weak.key])
             {
@@ -628,10 +650,13 @@ fn clear_weak_entries(graph: &Graph, marked: &[bool]) {
         let Object::Table(table) = object else {
             continue;
         };
+
         if !marked[position] {
             continue;
         }
+
         let mode = weakness(&table.borrow());
+
         if !mode.keys && !mode.values {
             continue;
         }
@@ -645,6 +670,7 @@ fn clear_weak_entries(graph: &Graph, marked: &[bool]) {
             }
         });
         let mut table = table.borrow_mut();
+
         for key in doomed {
             let _ = table.set(key, Value::Nil);
         }
@@ -660,6 +686,7 @@ fn clear_garbage(graph: &Graph, marked: &[bool]) -> usize {
         if marked[position] {
             continue;
         }
+
         cleared += 1;
 
         match object {

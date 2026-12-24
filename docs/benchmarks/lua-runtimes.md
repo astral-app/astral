@@ -119,3 +119,16 @@ Measured on an M-series Mac, 2026-12-24, native release build with the budget an
 | trimming 3.6 KB of words with long gaps, 100 times | 29.4 ms | 11.7 ms |
 | 20,000 `string.format` calls and 20,000 joins | 17.3 ms | 16.8 ms |
 | `table.clone`, `sort`, `concat` and `keys` over 1,000 items, 20 times | 5.4 ms | 5.7 ms |
+
+## Tables that give memory back
+
+Measured on an M-series Mac, 2026-12-24, native release build with the budget and mimalloc, best of 14. The heap is what `collectgarbage("count")` returns at the end.
+
+| workload | time before | time after | heap before | heap after |
+| --- | ---: | ---: | ---: | ---: |
+| a queue of 11 items after 1,000,000 pushes | 29.8 ms | 101.5 ms | 8,192 KB | 1 KB |
+| a map of 50,000 names, emptied | 10.3 ms | 10.0 ms | 2,275 KB | 9 KB |
+| a stack filled to 5,000 and emptied, 100 times | 11.5 ms | 12.8 ms | | |
+| 20,000 objects with a `__gc` handler | 111.4 ms | 6.4 ms | | |
+
+A queue moves in with the other keys once the front of its list is used up, which makes a push and a pop take 100 ns instead of 30 ns together. Before, the queue alone filled a plugin's 8 MB.

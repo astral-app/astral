@@ -2,6 +2,9 @@ use std::mem::ManuallyDrop;
 
 use crate::value::Value;
 
+/// Lists that never grew past this keep their memory.
+pub(crate) const KEPT_CAPACITY: usize = 64;
+
 #[derive(Default)]
 pub(crate) struct PackedArray {
     values: Vec<Value>,
@@ -103,6 +106,29 @@ impl PackedArray {
         }
 
         self.values.push(value);
+    }
+
+    pub(crate) fn is_full(&self) -> bool {
+        self.values.len() == self.values.capacity()
+    }
+
+    /// Gives memory back once most of it is unused, keeping some room to grow again.
+    pub(crate) fn shrink(&mut self) {
+        let capacity = self.values.capacity();
+
+        if capacity <= KEPT_CAPACITY || self.values.len() > capacity / 4 {
+            return;
+        }
+
+        let before = self.bytes();
+        self.values.shrink_to(self.values.len() * 2);
+        crate::memory::resized(before, self.bytes());
+    }
+
+    /// Empties the list, leaving no memory behind.
+    pub(crate) fn take(&mut self) -> Vec<Value> {
+        crate::memory::shrank(self.bytes());
+        std::mem::take(&mut self.values)
     }
 
     pub(crate) fn pad(&mut self, length: usize) {
