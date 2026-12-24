@@ -577,3 +577,54 @@ fn only_other_devices_can_be_signed_out_from_the_list() {
     assert_eq!(session_rows(&listed[..1]).len(), 1);
     assert!(matches!(read(Ok(json!({}))), Sessions::Failed(_)));
 }
+
+fn scheduled_phone(shown: Option<&str>, on: bool, day: &str) -> Document {
+    doc(
+        vec![],
+        shown,
+        &json!({"astral": {"theme-schedule": on, "theme-day": day, "theme-night": "dark"}}),
+    )
+}
+
+#[test]
+fn a_scheduled_theme_shown_elsewhere_is_never_applied_or_pushed() {
+    let phone = scheduled_phone(Some("light"), true, "light");
+    let cloud = scheduled_phone(Some("dark"), true, "light");
+
+    for base in [&phone, &cloud] {
+        let merged = merge(base, &phone, &cloud);
+        assert!(merged.actions.is_empty());
+        assert_eq!(merged.document, cloud);
+    }
+}
+
+#[test]
+fn a_theme_picked_on_another_phone_reaches_the_day_slot_alone() {
+    let base = scheduled_phone(Some("light"), true, "light");
+    let cloud = scheduled_phone(Some("paper"), true, "paper");
+    assert_eq!(
+        merge(&base, &base, &cloud).actions,
+        vec![Action::SetSetting {
+            store: "astral".into(),
+            key: "theme-day".into(),
+            value: Some(json!("paper"))
+        }]
+    );
+}
+
+#[test]
+fn turning_the_schedule_off_keeps_the_theme_of_the_phone_that_did() {
+    let on = scheduled_phone(Some("light"), true, "light");
+    let off = scheduled_phone(Some("dark"), false, "light");
+
+    let here = merge(&on, &off, &on);
+    assert!(here.actions.is_empty());
+    assert_eq!(here.document, off);
+
+    let other = merge(&on, &on, &off);
+    assert!(other.actions.contains(&Action::Apply {
+        kind: "themes".into(),
+        id: Some("dark".into())
+    }));
+    assert_eq!(other.document, off);
+}

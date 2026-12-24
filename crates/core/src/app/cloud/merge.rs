@@ -8,6 +8,8 @@ use astral_sync_format::{CORE_BUCKET, stays_on_device};
 
 pub type RemovedAddons = BTreeSet<(String, String)>;
 
+const THEMES: &str = "themes";
+const THEME_SCHEDULE: &str = "theme-schedule";
 const FEWEST_MASS_REMOVALS: usize = 3;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -207,6 +209,43 @@ fn merge_kind(
     }
 }
 
+fn scheduled(core: Option<&Bucket>) -> bool {
+    core.and_then(|core| core.get(THEME_SCHEDULE))
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+}
+
+/// Settles which theme is applied when a day and night schedule picks it. While the schedule is on, each device
+/// follows its own clock, so the theme it shows says nothing about what the user chose.
+fn settle_scheduled_theme(
+    merged: &mut Merged,
+    base: &Document,
+    local: &Document,
+    remote: &Document,
+) {
+    let core = |document: &Document| scheduled(document.settings.get(CORE_BUCKET));
+    let (stays_on, was_on) = (core(&merged.document), core(local) || core(base));
+
+    if !stays_on && !was_on {
+        return;
+    }
+
+    let (mine, theirs) = (local.kind(THEMES).applied, remote.kind(THEMES).applied);
+    let turned_off_here = !stays_on && !core(local);
+    merged
+        .actions
+        .retain(|action| !matches!(action, Action::Apply { kind, .. } if kind == THEMES));
+
+    if !stays_on && !turned_off_here && theirs != mine {
+        merged.actions.push(Action::Apply {
+            kind: THEMES.to_owned(),
+            id: theirs.clone(),
+        });
+    }
+
+    merged.document.kind_mut(THEMES).applied = if turned_off_here { mine } else { theirs };
+}
+
 fn device_settings(core: Option<&Bucket>) -> Bucket {
     core.into_iter()
         .flatten()
@@ -321,7 +360,7 @@ pub fn merge(base: &Document, local: &Document, remote: &Document) -> Merged {
         }
     }
 
-    Merged {
+    let mut merged = Merged {
         document: Document {
             addons,
             settings,
@@ -329,7 +368,11 @@ pub fn merge(base: &Document, local: &Document, remote: &Document) -> Merged {
             themes: None,
         },
         actions,
-    }
+    };
+
+    settle_scheduled_theme(&mut merged, base, local, remote);
+
+    merged
 }
 
 /// Adds back what vanished from this device without being uninstalled, so it is not read as deleted.

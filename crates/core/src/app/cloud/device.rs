@@ -70,7 +70,6 @@ fn active_method(kind: &str) -> Option<&'static str> {
 
 fn pack_kind(kind: &str) -> &'static str {
     match kind {
-        "themes" => "theme",
         "icon-packs" => "icon_pack",
         "emoji-packs" => "emoji_pack",
         "font-packs" => "font_pack",
@@ -396,7 +395,29 @@ fn apply_pack(kind: &str, id: Option<&str>) -> bool {
         return false;
     }
 
-    settings::select_pack(pack_kind(kind), id.unwrap_or(DEFAULT_APPLIED))
+    let id = id.unwrap_or(DEFAULT_APPLIED);
+
+    if kind == "themes" {
+        return show_theme(id);
+    }
+
+    settings::select_pack(pack_kind(kind), id)
+}
+
+/// Shows a theme without making it the day or night one, which only the user's own pick does.
+fn show_theme(id: &str) -> bool {
+    let Some(current) = crate::app::state::app() else {
+        return false;
+    };
+
+    crate::app::theme::apply(current, id);
+    true
+}
+
+fn follow_theme_schedule() {
+    if let Some(current) = crate::app::state::app() {
+        crate::app::theme_schedule::follow(current);
+    }
 }
 
 fn set_setting(store: &str, key: &str, value: Option<&Value>) -> bool {
@@ -494,6 +515,7 @@ pub fn apply(actions: &[Action]) -> Vec<Action> {
     }
 
     if !actions.is_empty() {
+        follow_theme_schedule();
         crate::settings::navigator::refresh();
     }
 
