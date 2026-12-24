@@ -71,6 +71,10 @@ Your signer still has to sign and install the update. Building it needs about 15
 
 If you switch from the slim version to the full one, the Discord files that the slim version left out are downloaded too.
 
+## Updating the Android Module
+
+Install the new `astral-module.apk` over the old one, or let Obtainium do it. Every version up to 0.51.0 was signed with a key of its own, so Android refuses to update those. Uninstall the old module once, install the new one, then turn it on in Vector and scope it to Discord again. Later versions update in place, and your addons and settings stay because Discord keeps them.
+
 ## Checking a Download
 
 Every file on a release page carries a GitHub build attestation from astral's release workflow. `gh attestation verify <file> --repo astral-app/astral` checks one, as does `astral verify <file>`, and `astral sideload` checks a release IPA before installing it.
