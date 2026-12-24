@@ -29,7 +29,7 @@ import {
 } from '~/ui/icons';
 import { PHONE_QUERY, createMediaQuery } from '~/ui/media';
 
-import type { Addon } from './catalog';
+import type { Addon } from './types';
 
 import {
 	type AddonFilter,

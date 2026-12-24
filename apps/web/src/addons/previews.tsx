@@ -14,7 +14,8 @@ import {
 	SpeakerIcon,
 } from '~/ui/icons';
 
-import { type Addon, areaNames, areaOf } from './catalog';
+import { areaNames, areaOf } from './describe';
+import type { Addon } from './types';
 import { soundLabel } from './discord-sounds';
 import { permissionWords } from './permissions';
 
