@@ -99,7 +99,7 @@ pub(crate) fn loose_json(lua: &mut Lua, index: c_int) -> Value {
 fn read(lua: &mut Lua, index: c_int, depth: i32, loose: bool) -> Option<Value> {
     let index = lua.absolute(index);
 
-    if !lua.can_afford(VALUE_STEPS + lua.bytes(index).map_or(0, <[u8]>::len) / BYTES_PER_STEP) {
+    if !lua.can_afford(VALUE_STEPS + lua.text_length(index) / BYTES_PER_STEP) {
         return None;
     }
 
