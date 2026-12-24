@@ -9,10 +9,10 @@ use serde_json::{Map, Value, json};
 
 use super::request_fields::{
     absolute_string, as_pointer, body_of_request, body_stream, header_fields, host_of, http_method,
-    is_json_body, ns_string, path_of, url_of,
+    is_json_body, ns_string, path_of, url_as_read, url_of,
 };
 
-use super::{MAX_MESSAGE_BODY, OK, STREAM_CHUNK};
+use super::{OK, STREAM_CHUNK};
 
 pub(super) fn plan(request: &AnyObject, note: bool) -> network::Plan {
     let url = url_of(request);
@@ -43,7 +43,7 @@ fn streamed_body(stream: &AnyObject) -> Retained<NSData> {
     let mut buffer = [0u8; STREAM_CHUNK];
     let _: () = unsafe { msg_send![stream, open] };
 
-    while body.len() <= MAX_MESSAGE_BODY {
+    loop {
         let read: isize =
             unsafe { msg_send![stream, read: buffer.as_mut_ptr(), maxLength: STREAM_CHUNK] };
 
@@ -154,10 +154,7 @@ fn dictionary(headers: &HashMap<String, String>) -> Retained<AnyObject> {
 }
 
 pub(super) fn apply_plain_request(request: &AnyObject, plain: &Value) {
-    if let Some(url) = plain["url"]
-        .as_str()
-        .and_then(|url| NSURL::URLWithString(&ns_string(url)))
-    {
+    if let Some(url) = plain["url"].as_str().and_then(url_as_read) {
         let _: () = unsafe { msg_send![request, setURL: &*url] };
     }
 

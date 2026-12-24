@@ -91,7 +91,7 @@ pub fn plan(probe: &Probe) -> Plan {
 pub const ASTRAL_ICON_URL: &str = "https://astral.llc/icon.png";
 
 pub fn command_icon(url: &str) -> Option<String> {
-    let path = crate::lua::host::http::url_path(url);
+    let path = crate::support::address::path_of(url);
     let icon = path.strip_prefix(&format!(
         "/app-icons/{COMMAND_APPLICATION}/{COMMAND_APPLICATION_ICON}."
     ))?;
@@ -189,6 +189,7 @@ pub fn request_of(value: &Value) -> HttpRequest {
         path: text("path"),
         headers: headers_of(value.get("headers").unwrap_or(&Value::Null)),
         body: body_of(value),
+        ..HttpRequest::default()
     }
 }
 

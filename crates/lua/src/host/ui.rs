@@ -3,6 +3,7 @@ use crate::handle::Lua;
 use crate::plugins::capability::Capability;
 use core::ffi::c_int;
 use std::collections::BTreeSet;
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -15,6 +16,7 @@ use crate::host::gateway_events;
 use crate::host::permission_prompt::Decision;
 use crate::host::required_hooks::RequiredHook;
 use crate::host::rules::{PatchRule, TextRule};
+use crate::support::address::{Address, host_of, is_https, same_origin};
 
 use crate::host::{
     self as host, NoticeTone, OutgoingTransform, Platform, Plugin, SettingsButton, SettingsNotice,
@@ -1235,7 +1237,7 @@ pub fn edit_media(lua: &mut Lua) -> Outcome {
     let url = lua.check_text(1)?;
     lua.check_type(2, lua::Type::Function)?;
 
-    if url.len() > MAX_EDIT_URL || !url.starts_with("https://") {
+    if url.len() > MAX_EDIT_URL || !is_https(&url) {
         return Err("astral.media.edit: give an https image URL".into());
     }
 
@@ -1262,12 +1264,6 @@ pub fn edit_media(lua: &mut Lua) -> Outcome {
 const MAX_SHARED_BYTES: u64 = 64 << 20;
 const MAX_SHARED_NAME: usize = 128;
 const DISCORD_MEDIA_HOSTS: [&str; 2] = ["cdn.discordapp.com", "media.discordapp.net"];
-
-fn url_host(url: &str) -> &str {
-    let rest = url.strip_prefix("https://").unwrap_or_default();
-
-    rest.split(['/', '?', '#', ':']).next().unwrap_or_default()
-}
 
 fn shared_file_name(name: &str) -> Option<String> {
     let cleaned: String = name
@@ -1314,11 +1310,11 @@ pub fn share_file(lua: &mut Lua) -> Outcome {
     let name = lua.check_text(2)?;
     lua.check_type(3, lua::Type::Function)?;
 
-    if url.len() > MAX_EDIT_URL || url_host(&url).is_empty() {
+    if url.len() > MAX_EDIT_URL || !is_https(&url) {
         return Err("astral.ui.share_file: give an https URL".into());
     }
 
-    let discord_media = DISCORD_MEDIA_HOSTS.contains(&url_host(&url));
+    let discord_media = DISCORD_MEDIA_HOSTS.contains(&host_of(&url).as_str());
     let reachable = (discord_media && lua.has_permission(Capability::NetDiscord))
         || lua.require_permission(Capability::Network).is_ok();
 
@@ -1353,11 +1349,11 @@ pub fn convert_image(lua: &mut Lua) -> Outcome {
     let url = lua.check_text(1)?;
     lua.check_type(2, lua::Type::Function)?;
 
-    if url.len() > MAX_EDIT_URL || !url.starts_with("https://") || url_host(&url).is_empty() {
+    if url.len() > MAX_EDIT_URL || !is_https(&url) {
         return Err("astral.image.convert: give an https URL".into());
     }
 
-    let discord_media = DISCORD_MEDIA_HOSTS.contains(&url_host(&url));
+    let discord_media = DISCORD_MEDIA_HOSTS.contains(&host_of(&url).as_str());
     let reachable = (discord_media && lua.has_permission(Capability::NetDiscord))
         || lua.require_permission(Capability::Network).is_ok();
 
@@ -2286,29 +2282,8 @@ pub fn cancel_file_pick(lua: &mut Lua) -> Outcome {
     )
 }
 
-fn valid_utf8(value: &[u8]) -> bool {
-    std::str::from_utf8(value).is_ok()
-}
-
-fn authority(url: &str) -> &str {
-    let rest = url.get(8..).unwrap_or_default();
-
-    &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())]
-}
-
 fn valid_authorization_url(url: &str, maximum: usize) -> bool {
-    if url.len() > maximum
-        || !url.starts_with("https://")
-        || url.contains('\\')
-        || crate::host::http::contains_control(url)
-        || !valid_utf8(url.as_bytes())
-    {
-        return false;
-    }
-
-    let authority = authority(url);
-
-    !authority.is_empty() && !authority.contains('@')
+    url.len() <= maximum && is_https(url)
 }
 
 fn hex_value(byte: u8) -> Option<u8> {
@@ -2372,7 +2347,7 @@ pub fn web_auth(lua: &mut Lua) -> Outcome {
 
     let redirects = redirect_uri(&url).starts_with(&callback);
 
-    if (authority(&url) != authority(&callback) && !redirects) || callback.contains(['?', '#']) {
+    if (!same_origin(&url, &callback) && !redirects) || callback.contains(['?', '#']) {
         return Err(
             "astral.ui.web_auth: callback must be a path on the authorization URL's HTTPS host"
                 .into(),
@@ -3801,25 +3776,14 @@ fn register_action(
 }
 
 fn discord_api_url(url: &str) -> bool {
-    let authority = authority(url);
-    let host = authority
-        .rsplit_once(':')
-        .map_or(authority, |(host, _)| host)
-        .to_ascii_lowercase();
-    let path = url.get(8 + authority.len()..).unwrap_or_default();
-
-    crate::network::policy::is_discord_host(&host) && (path.starts_with("/api/") || path == "/api")
+    Address::read(url).is_some_and(|address| {
+        crate::network::policy::is_discord_host(&address.host)
+            && (address.path().starts_with("/api/") || address.path() == "/api")
+    })
 }
 
 fn valid_request_url(url: &str) -> bool {
-    let authority = authority(url);
-
-    url.len() <= 4096
-        && url.starts_with("https://")
-        && !authority.is_empty()
-        && !authority.contains('@')
-        && !url.contains('\\')
-        && !crate::host::http::contains_control(url)
+    url.len() <= 4096 && is_https(url)
 }
 
 const MAX_BINARY_BODY: usize = 1 << 20;
@@ -4464,7 +4428,9 @@ pub fn require(lua: &mut Lua) -> Outcome {
     let loaded = if binary {
         lua.load(code, &chunk, Mode::Bytecode)
     } else {
-        crate::plugins::bytecode_cache::load_source(lua, code, &chunk)
+        crate::compiler::from_folder(Path::new(&owner.package.directory), || {
+            crate::plugins::bytecode_cache::load_source(lua, code, &chunk)
+        })
     };
 
     if !loaded {

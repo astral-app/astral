@@ -529,6 +529,38 @@ impl Table {
         Ok(())
     }
 
+    /// Puts a value into the list and moves those from `position` on up. A list that isn't all in
+    /// the array part is left alone, and the value handed back.
+    pub(crate) fn insert_into_list(&mut self, position: usize, value: Value) -> Result<(), Value> {
+        let length = self.array.len();
+
+        if value.is_nil()
+            || !(1..=length).contains(&position)
+            || (self.array.is_full() && self.is_sparse())
+        {
+            return Err(value);
+        }
+
+        let _ = self.set(Value::Int(length as i64 + 1), value);
+        self.array.last_to_front(position - 1, length + 1);
+        Ok(())
+    }
+
+    /// Takes a value out of the list and moves those behind it down, if the list is all in the
+    /// array part.
+    pub(crate) fn remove_from_list(&mut self, position: usize) -> Option<Value> {
+        let length = self.array.len();
+
+        if !(1..=length).contains(&position) {
+            return None;
+        }
+
+        self.array.first_to_back(position - 1, length);
+        let removed = self.array.replace(length - 1, Value::Nil);
+        self.trim();
+        Some(removed)
+    }
+
     /// Adds to the end of the list. A list that was used up from the front, as a queue is, first
     /// moves in with the other keys, which take no room for the places in front.
     #[inline(always)]

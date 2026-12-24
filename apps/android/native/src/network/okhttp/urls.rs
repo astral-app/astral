@@ -1,4 +1,5 @@
 use astral_core::network::gateway_url;
+use astral_core::support::address::{self, Address};
 use jni::Env;
 use jni::errors::Result;
 use jni::objects::{JClass, JObject, JValue};
@@ -238,6 +239,9 @@ pub(super) fn url_like<'local>(
 ) -> Result<JObject<'local>> {
     let classes = classes::classes()?;
     let url_type = local(env, &classes.url)?;
+    let target = Address::read(address)
+        .ok_or_else(|| reflection::missing("a readable address for a changed request"))?;
+    let template_host = address::host_of(&reflection::to_text(env, template)?);
     let (path, query) = raw_path_and_query(address);
     let segments: Vec<Option<String>> = path
         .trim_start_matches('/')
@@ -262,12 +266,20 @@ pub(super) fn url_like<'local>(
         let kind = reflection::field_type(env, &field)?;
 
         if identity.len() < 4 && reflection::same(env, &kind, &string)? {
-            identity.push(reflection::get(env, &field, template)?);
+            let part = reflection::get(env, &field, template)?;
+            let names_host = !part.is_null()
+                && !template_host.is_empty()
+                && java::text(env, &part)?.eq_ignore_ascii_case(&template_host);
+
+            identity.push(if names_host {
+                java::string(env, &target.host)?
+            } else {
+                part
+            });
         }
     }
 
-    let port_field = reflection::typed_field(env, &url_type, &int)?;
-    let port = reflection::get_int(env, &port_field, template)?;
+    let port = i32::from(target.port.unwrap_or_default());
     let port = java::boxed_int(env, port)?;
     let segments = string_list(env, &segments)?;
 

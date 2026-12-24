@@ -75,6 +75,7 @@ use astral_pluto_vm::marks::{self, Marks};
 use core::cell::{Cell, RefCell, UnsafeCell};
 use core::ffi::{c_char, c_int};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
@@ -634,7 +635,11 @@ impl Plugin {
     }
 
     pub fn dormant(&self) -> bool {
-        self.enabled && self.activates_on_event() && !self.running() && !self.failed
+        self.enabled
+            && self.activates_on_event()
+            && !self.running()
+            && !self.failed
+            && !permission_prompt::starts_after_answer(self.identifier())
     }
 
     pub fn reset_health(&mut self) {
@@ -1093,7 +1098,7 @@ pub(crate) fn mark_failed(plugin: *mut Plugin) {
     }
 }
 
-/// Notes a call the user's own permission choice refused, once per message: it is no bug, so it
+/// Notes a call refused for a permission the user withheld or still has to allow, once per message: it is no bug, so it
 /// neither counts towards stopping the plugin nor becomes a crash report.
 fn note_refusal(plugin: &mut Plugin, stage: &str, message: &str) {
     plugin.last_error = format!("{stage}: {message}");
@@ -1371,7 +1376,7 @@ pub fn while_drawing<T>(work: impl FnOnce() -> T) -> T {
     work()
 }
 
-/// Stops a plugin whose callback failed, unless it only ran into a permission the user turned off.
+/// Stops a plugin whose callback failed, unless it only ran into a permission it does not have.
 pub(crate) fn callback_failed(plugin: *mut Plugin) {
     if DRAWING.get() {
         draw_failed(plugin);
@@ -1461,10 +1466,21 @@ fn references(callbacks: BTreeMap<u64, Callback>) -> impl Iterator<Item = c_int>
 }
 
 pub(crate) fn stop_plugin(plugin: *mut Plugin) {
+    halt(plugin);
+    permission_prompt::forget(unsafe { (*plugin).identifier() });
+}
+
+/// Ends a start that needs an answer first; the answer starts the plugin again.
+fn wait_for_answer(plugin: *mut Plugin) {
+    halt(plugin);
+    permission_prompt::forget_held(unsafe { (*plugin).identifier() });
+}
+
+/// Ends a plugin's Lua state but keeps the permission question it may be waiting on.
+fn halt(plugin: *mut Plugin) {
     boundary::forget(plugin);
     picked_files::forget(unsafe { (*plugin).identifier() });
     background_holds::forget(unsafe { (*plugin).identifier() });
-    permission_prompt::forget(unsafe { (*plugin).identifier() });
     let mut lua = unsafe { (*plugin).lua() };
 
     if let Some(lua) = &mut lua {
@@ -1920,7 +1936,7 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
 
     let plugin_ref = unsafe { &mut *plugin };
     let compiled = plugin_ref.signed && !plugin_ref.package.main_bytecode.is_empty();
-    let identifier = plugin_ref.identifier().as_bytes().to_vec();
+    let identifier = plugin_ref.identifier().to_owned();
 
     let Some(sandbox) = plugin_ref.sandbox else {
         return false;
@@ -1937,11 +1953,13 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
         } else if compiled {
             (*sandbox.as_ptr()).load(
                 &plugin_ref.package.main_bytecode,
-                &identifier,
+                identifier.as_bytes(),
                 Mode::Bytecode,
             )
         } else {
-            load_marked(sandbox, &plugin_ref.package.source, &identifier)
+            crate::compiler::from_folder(Path::new(&plugin_ref.package.directory), || {
+                load_marked(sandbox, &plugin_ref.package.source, identifier.as_bytes())
+            })
         }
     };
 
@@ -1964,7 +1982,12 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
     let main_span = trace::span("run main");
 
     if !call(plugin, 0, 0, "start") {
-        fail_and_stop(plugin);
+        if refused(plugin) && permission_prompt::starts_after_answer(&identifier) {
+            wait_for_answer(plugin);
+        } else {
+            fail_and_stop(plugin);
+        }
+
         return false;
     }
 
@@ -2750,6 +2773,14 @@ pub fn reapply_settings_schema(identifier: &str, text: &str) -> Result<(), Strin
     Ok(())
 }
 
+/// Starts a plugin again once the user answered the permission question it asked.
+pub(crate) fn start_after_answer(plugin: *mut Plugin) {
+    if unsafe { (*plugin).enabled } {
+        start_plugin(plugin);
+        refresh_decorations();
+    }
+}
+
 pub fn set_enabled(identifier: &str, enabled: bool) {
     let _held = lock();
     switch(identifier, enabled);
@@ -2934,7 +2965,7 @@ fn truncated(text: &str, limit: usize) -> String {
 }
 
 pub fn require_network_host(lua: &Lua, url: &str, call: &str) -> Result<(), String> {
-    let host = http::url_host(url);
+    let host = crate::support::address::host_of(url);
     let allowed = unsafe { plugin_of(lua).as_ref() }
         .is_none_or(|plugin| plugin.package.allows_network_host(&host));
 

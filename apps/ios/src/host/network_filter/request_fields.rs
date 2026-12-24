@@ -1,3 +1,4 @@
+use astral_core::support::address;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
 use objc2::{msg_send, sel};
@@ -33,7 +34,16 @@ pub(super) fn url_of(object: &AnyObject) -> Option<Retained<NSURL>> {
 }
 
 pub(super) fn host_of(url: &NSURL) -> String {
-    string_of(url, sel!(host)).unwrap_or_default()
+    address::host_of(&absolute_string(Some(url)))
+}
+
+pub(super) fn url_as_read(text: &str) -> Option<Retained<NSURL>> {
+    let host = address::host_of(text);
+
+    NSURL::URLWithString(&ns_string(text)).filter(|url| {
+        !host.is_empty()
+            && string_of(url, sel!(host)).is_some_and(|read| read.eq_ignore_ascii_case(&host))
+    })
 }
 
 pub(super) fn path_of(url: &NSURL) -> String {

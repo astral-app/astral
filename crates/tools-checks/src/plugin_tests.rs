@@ -191,7 +191,7 @@ fn run_harness(
             lua.push_str(argument);
         }
 
-        if lua.pcall(9, 0) {
+        if astral_core::lua::compiler::from_folder(folder, || lua.pcall(9, 0)) {
             return Ok(result_global.and_then(|name| {
                 lua.get_global(name);
 

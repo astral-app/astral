@@ -15,6 +15,7 @@ rules:
       - catalog.yml
       - ci-image.yml
       - ci.yml
+      - cli.yml
       - codeql.yml
       - crash-issues.yml
       - dependabot-merge.yml
@@ -30,3 +31,4 @@ rules:
     ignore:
       - artifacts.yml
       - ci.yml
+      - cli.yml

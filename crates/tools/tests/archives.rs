@@ -39,9 +39,10 @@ fn unpacks_xz_and_gzip_tarballs_with_modes_and_links() {
     std::fs::create_dir_all(&work).expect("work");
     let raw = tarball();
 
-    let mut xz = Vec::new();
-    lzma_rs::xz_compress(&mut std::io::Cursor::new(&raw), &mut xz).expect("xz");
-    std::fs::write(work.join("a.tar.xz"), xz).expect("write");
+    let options = lzma_rust2::XzOptions::with_preset(1);
+    let mut xz = lzma_rust2::XzWriter::new(Vec::new(), options).expect("xz");
+    std::io::Write::write_all(&mut xz, &raw).expect("xz");
+    std::fs::write(work.join("a.tar.xz"), xz.finish().expect("finish")).expect("write");
     unpack_tar_xz(&work.join("a.tar.xz"), &work.join("xz")).expect("unpack xz");
     check(&work.join("xz"));
 

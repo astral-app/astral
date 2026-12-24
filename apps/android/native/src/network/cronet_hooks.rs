@@ -1,5 +1,5 @@
 use astral_core::app::{self, exchange};
-use astral_core::network::host_requests::path_of;
+use astral_core::support::address::path_of;
 use jni::Env;
 use jni::errors::Result;
 use jni::objects::{JClass, JObject};

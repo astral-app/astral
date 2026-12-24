@@ -1,8 +1,8 @@
 use astral_pluto_vm::marks::{self, Marks};
 
 use crate::handle::Lua;
-use crate::host::http;
 use crate::plugins::package::PRIVATE_TEXT_API;
+use crate::support::address;
 
 fn described(marks: Marks) -> &'static str {
     if marks.contains(Marks::MESSAGE) {
@@ -20,7 +20,7 @@ pub fn check(lua: &Lua, url: &str, call: &str) -> Result<(), String> {
         return Ok(());
     }
 
-    let host = http::url_host(url);
+    let host = address::host_of(url);
 
     let Some(plugin) = (unsafe { super::plugin_of(lua).as_ref() }) else {
         return Ok(());

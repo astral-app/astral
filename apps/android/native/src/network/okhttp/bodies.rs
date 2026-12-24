@@ -1,7 +1,7 @@
 use crate::runtime::java::GlobalRef;
 use jni::Env;
 use jni::errors::Result;
-use jni::objects::{JClass, JObject};
+use jni::objects::{JByteArray, JClass, JObject};
 
 use crate::host::content;
 use crate::phoenix::classes::{self, local};
@@ -43,7 +43,17 @@ fn window(numbers: &[i32], length: usize) -> (usize, usize) {
     }
 }
 
-fn held_bytes(env: &mut Env, body: &JObject, depth: usize) -> Result<Option<Vec<u8>>> {
+struct HeldArray<'local> {
+    array: JByteArray<'local>,
+    offset: usize,
+    count: usize,
+}
+
+fn held_array<'local>(
+    env: &mut Env<'local>,
+    body: &JObject,
+    depth: usize,
+) -> Result<Option<HeldArray<'local>>> {
     let class = reflection::class_of(env, body)?;
     let fields = reflection::instance_fields(env, &class)?;
     let bytes_class = env.find_class(jni::jni_str!("[B"))?;
@@ -76,20 +86,46 @@ fn held_bytes(env: &mut Env, body: &JObject, depth: usize) -> Result<Option<Vec<
                     return Ok(None);
                 }
 
-                return held_bytes(env, &inner, depth + 1);
+                return held_array(env, &inner, depth + 1);
             }
         }
 
         return Ok(None);
     };
 
-    let bytes = env.convert_byte_array(crate::runtime::java::typed::<jni::objects::JByteArray>(
-        array,
-    ))?;
-    let (offset, count) = window(&int_values(env, body, &fields)?, bytes.len());
-    let end = (offset + count).min(bytes.len());
+    let array = java::typed::<JByteArray>(array);
+    let length = array.len(env)?;
+    let (offset, count) = window(&int_values(env, body, &fields)?, length);
 
-    Ok(Some(bytes.get(offset..end).unwrap_or_default().to_vec()))
+    Ok(Some(HeldArray {
+        array,
+        offset,
+        count,
+    }))
+}
+
+fn held_bytes(env: &mut Env, body: &JObject) -> Result<Option<Vec<u8>>> {
+    let Some(held) = held_array(env, body, 0)? else {
+        return Ok(None);
+    };
+
+    let bytes = env.convert_byte_array(&held.array)?;
+    let end = (held.offset + held.count).min(bytes.len());
+
+    Ok(Some(
+        bytes.get(held.offset..end).unwrap_or_default().to_vec(),
+    ))
+}
+
+/// Puts `bytes` in the array a body made from text of the same length sends from.
+pub(super) fn fill_body(env: &mut Env, body: &JObject, bytes: &[u8]) -> Result<()> {
+    let held = held_array(env, body, 0)?
+        .filter(|held| held.count == bytes.len())
+        .ok_or_else(|| reflection::missing("the bytes of Phoenix's request body"))?;
+    let offset = i32::try_from(held.offset).unwrap_or_default();
+    let signed: Vec<i8> = bytes.iter().map(|byte| byte.cast_signed()).collect();
+
+    held.array.set_region(env, offset, &signed)
 }
 
 fn find_buffer_class(env: &mut Env) -> Result<GlobalRef> {
@@ -172,7 +208,7 @@ fn written_body(env: &mut Env, body: &JObject) -> Result<Vec<u8>> {
 }
 
 pub(super) fn body_bytes(env: &mut Env, body: &JObject) -> Result<Vec<u8>> {
-    if let Some(held) = held_bytes(env, body, 0)? {
+    if let Some(held) = held_bytes(env, body)? {
         return Ok(held);
     }
 

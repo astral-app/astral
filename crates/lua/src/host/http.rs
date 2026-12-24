@@ -10,6 +10,7 @@ use crate::api::{self as lua, NOREF};
 use crate::handle::Lua;
 use crate::host::required_hooks::{self, RequiredHook};
 use crate::host::{self as host, Plugin};
+use crate::support::address::{self, Address};
 
 pub const HOLD_REQUEST: &str = "hold";
 pub const MAXIMUM_HTTP_BODY: usize = 4 << 20;
@@ -19,6 +20,7 @@ pub const COMMAND_APPLICATION_ICON: &str = "astral";
 
 #[derive(Clone, Default)]
 pub struct HttpRequest {
+    pub id: u64,
     pub method: String,
     pub url: String,
     pub path: String,
@@ -107,6 +109,24 @@ pub fn contains_control(value: &str) -> bool {
     value
         .bytes()
         .any(|byte| byte.is_ascii_control() || byte == b' ')
+}
+
+/// Whether this plugin is the one that asked for the request to wait.
+fn holds_request(plugin: *const Plugin, exchange: u64) -> bool {
+    holds()
+        .get(&exchange)
+        .is_some_and(|hold| hold.owner == plugin as usize)
+}
+
+fn finish_own_hold(
+    lua: &Lua,
+    exchange: u64,
+    response: Option<HttpResponse>,
+    changes: Option<Value>,
+) {
+    if holds_request(host::plugin_of(lua), exchange) {
+        finish_hold(exchange, response, changes);
+    }
 }
 
 pub fn finish_hold(exchange: u64, response: Option<HttpResponse>, changes: Option<Value>) {
@@ -207,9 +227,9 @@ pub fn shielded(method: &str, path: &str, body: &[u8]) -> bool {
             .any(|window| window == b"password")
 }
 
-fn push_request(lua: &mut Lua, exchange: u64, request: &HttpRequest) {
+fn push_request(lua: &mut Lua, request: &HttpRequest) {
     lua.create_table(0, 6);
-    lua.set_text("id", &exchange.to_string());
+    lua.set_text("id", &request.id.to_string());
     lua.set_text("method", &request.method);
     lua.set_text("url", &request.url);
     lua.set_text("path", &request.path);
@@ -233,7 +253,10 @@ fn headers_from_json(value: &Value, previous: &[(String, String)]) -> Vec<(Strin
             continue;
         };
 
-        if hidden_header(&lower) || contains_control(&lower) || contains_control(text) {
+        if hidden_header(&lower)
+            || !host::safe_header_name(&lower)
+            || !host::safe_header_value(text)
+        {
             continue;
         }
 
@@ -243,29 +266,13 @@ fn headers_from_json(value: &Value, previous: &[(String, String)]) -> Vec<(Strin
     headers
 }
 
-pub fn url_host(url: &str) -> String {
-    let Some(start) = url.find("://").map(|start| start + 3) else {
-        return String::new();
-    };
-
-    let rest = &url[start..];
-    let end = rest.find(['/', '?', '#', ':']).unwrap_or(rest.len());
-
-    rest[..end].to_ascii_lowercase()
-}
-
-pub fn url_path(url: &str) -> String {
-    let start = match url.find("://") {
-        Some(scheme) => match url[scheme + 3..].find('/') {
-            Some(slash) => scheme + 3 + slash,
-            None => return "/".into(),
-        },
-        None => 0,
-    };
-
-    let rest = &url[start..];
-
-    rest[..rest.find(['?', '#']).unwrap_or(rest.len())].to_owned()
+/// Takes the login off a request that no longer goes where Discord sent it.
+pub fn forget_login_elsewhere(request: &mut HttpRequest, sent_to: &str) {
+    if request.url != sent_to && !address::same_origin(&request.url, sent_to) {
+        request
+            .headers
+            .retain(|(name, _)| !hidden_header(&name.to_ascii_lowercase()));
+    }
 }
 
 fn apply_request_changes(request: &mut HttpRequest, changes: &Value) {
@@ -273,36 +280,53 @@ fn apply_request_changes(request: &mut HttpRequest, changes: &Value) {
         request.method = method.to_owned();
     }
 
-    if let Some(url) = changes.get("url").and_then(Value::as_str)
-        && url.starts_with("https://")
-        && crate::network::policy::is_discord_host(&url_host(url))
+    let previous = request.url.clone();
+
+    if let Some(address) = changes
+        .get("url")
+        .and_then(Value::as_str)
+        .and_then(Address::read_https)
+        && crate::network::policy::is_discord_host(&address.host)
     {
-        request.url = url.to_owned();
-        request.path = url_path(url);
+        request.url = address.text();
+        request.path = address.path().to_owned();
     }
 
     if let Some(headers) = changes.get("headers").filter(|headers| headers.is_object()) {
         request.headers = headers_from_json(headers, &request.headers);
     }
 
-    if let Some(body) = changes
-        .get("body")
-        .and_then(Value::as_str)
-        .filter(|body| body.len() <= MAXIMUM_HTTP_BODY)
-    {
-        request.body = body.as_bytes().to_vec();
+    forget_login_elsewhere(request, &previous);
+
+    if let Some(body) = changed_body(changes) {
+        request.body = body;
     }
 }
 
-fn changed_body(value: &Value) -> Option<Vec<u8>> {
+fn given_body(value: &Value) -> Option<Result<Vec<u8>, &'static str>> {
     if let Some(encoded) = value.get("body_base64").and_then(Value::as_str) {
-        return crate::host::install::decode_base64(encoded);
+        return Some(
+            crate::host::install::decode_base64(encoded).ok_or("body_base64 is not valid Base64"),
+        );
     }
 
     value
         .get("body")
         .and_then(Value::as_str)
-        .map(|body| body.as_bytes().to_vec())
+        .map(|body| Ok(body.as_bytes().to_vec()))
+}
+
+fn changed_body(value: &Value) -> Option<Vec<u8>> {
+    let body = given_body(value)?.and_then(|body| {
+        (body.len() <= MAXIMUM_HTTP_BODY)
+            .then_some(body)
+            .ok_or("the body is larger than 4 MiB")
+    });
+
+    body.inspect_err(|problem| {
+        host::developer_log(&format!("astral.net.intercept: body ignored, {problem}"));
+    })
+    .ok()
 }
 
 fn response_from_json(value: &Value) -> HttpResponse {
@@ -409,7 +433,7 @@ pub fn release_held(lua: &mut Lua) -> crate::host::api::Outcome {
         None
     };
 
-    finish_hold(exchange, None, changes);
+    finish_own_hold(lua, exchange, None, changes);
 
     Ok(0)
 }
@@ -422,7 +446,7 @@ pub fn respond_held(lua: &mut Lua) -> crate::host::api::Outcome {
         return Err("astral.net.respond: give a response table".into());
     };
 
-    finish_hold(exchange, Some(response_from_json(&value)), None);
+    finish_own_hold(lua, exchange, Some(response_from_json(&value)), None);
 
     Ok(0)
 }
@@ -486,7 +510,7 @@ fn is_current_user(method: &str, host_name: &str, path: &str) -> bool {
 }
 
 fn learn_current_user(request: &HttpRequest, response: &HttpResponse) {
-    let host_name = crate::network::host_requests::host_of(&request.url);
+    let host_name = address::host_of(&request.url);
 
     if !is_current_user(&request.method, &host_name, &request.path)
         || response.status != crate::network::status::OK
@@ -1129,7 +1153,7 @@ fn send_from_interaction(
 
     request.method = "POST".into();
     request.url = format!("https://discord.com/api/v9/channels/{channel}/messages");
-    request.path = url_path(&request.url);
+    request.path = address::path_of(&request.url);
     let mut headers: Vec<(String, String)> = request
         .headers
         .iter()
@@ -1428,9 +1452,9 @@ fn ask_request_hook(plugin: *mut Plugin, hook: u64, request: &mut HttpRequest) -
     };
 
     let identifier = unsafe { (*plugin).identifier() }.to_owned();
-    let exchange = host::next_request();
+    let exchange = request.id;
     lua.push_reference(reference);
-    push_request(&mut lua, exchange, request);
+    push_request(&mut lua, request);
 
     if !host::call(plugin, 1, 1, "net.intercept request") {
         host::hook_failed(plugin, required);
@@ -1522,6 +1546,7 @@ fn keep_unprotected(request: &HttpRequest, waived: &mut BTreeSet<String>) -> Opt
 
 pub fn intercept_request(request: &mut HttpRequest) -> HttpDecision {
     let mut decision = HttpDecision::default();
+    request.id = host::next_request();
 
     if request.body.len() > MAXIMUM_HTTP_BODY {
         return decision;
@@ -1623,7 +1648,7 @@ pub fn intercept_response(request: &HttpRequest, response: &mut HttpResponse) ->
             };
 
             lua.push_reference(response_reference);
-            push_request(&mut lua, 0, request);
+            push_request(&mut lua, request);
             lua.create_table(0, 3);
             lua.push_integer(response.status);
             lua.set_field(-2, "status");

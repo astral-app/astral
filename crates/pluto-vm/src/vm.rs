@@ -10,9 +10,9 @@ use crate::load::{PF_VATAB, Proto};
 use crate::op::*;
 use crate::shared::{Hint, ProtoRef};
 use crate::stack::Stack;
-use crate::stack_room;
 use crate::table::Table;
 use crate::trampoline::{CALL, PAIRS, Trampolines};
+use astral_pluto::stack_room;
 
 use crate::value::{
     CellRef, Closure, FALLBACK, Native, QuickFn, TableRef, Upvalue, Value, float_to_int,
@@ -163,18 +163,19 @@ enum Returned {
 
 impl Vm {
     pub fn create_coroutine(&mut self, body: Value) -> Value {
-        let id = self.threads.len();
-        let coroutine = Rc::new(RefCell::new(Coroutine {
-            id,
-            status: Status::Suspended,
-            body: Some(body),
-            failure: None,
-            state: ThreadState::default(),
-            pending: None,
-            is_task: false,
-            preempted: false,
-        }));
-        self.threads.push(Rc::downgrade(&coroutine));
+        let coroutine = self.threads.add(|id| {
+            Rc::new(RefCell::new(Coroutine {
+                id,
+                status: Status::Suspended,
+                body: Some(body),
+                failure: None,
+                state: ThreadState::default(),
+                pending: None,
+                is_task: false,
+                preempted: false,
+            }))
+        });
+        self.heap.allocated();
         Value::Thread(coroutine)
     }
 
@@ -401,8 +402,9 @@ impl Vm {
         self.park(coroutine, status);
         self.enter(&resumer);
 
-        if let (Status::Dead, Err(error)) = (status, &outcome) {
-            coroutine.borrow_mut().failure = Some(error.value());
+        if matches!(status, Status::Dead) {
+            let failure = outcome.as_ref().err().map(Error::value);
+            bury(coroutine, failure);
         }
 
         match outcome {
@@ -476,6 +478,16 @@ impl Vm {
             Status::Running => Err(Error::message("cannot close a running coroutine")),
         }
     }
+}
+
+/// Lets go of what a finished coroutine worked with. Its values are dropped once it is no longer
+/// borrowed, as the last use of one may lead back to it.
+fn bury(coroutine: &Rc<RefCell<Coroutine>>, failure: Option<Value>) {
+    let mut thread = coroutine.borrow_mut();
+    let worked_with = (std::mem::take(&mut thread.state), thread.pending.take());
+    let failed_before = std::mem::replace(&mut thread.failure, failure);
+    drop(thread);
+    drop((worked_with, failed_before));
 }
 
 pub(crate) fn called_name(frames: &[Frame], called: usize) -> Option<(Str, &'static CStr)> {
@@ -715,7 +727,7 @@ pub struct Vm {
     pub(crate) called_from_native: bool,
     failure: Option<Error>,
     pub(crate) current: usize,
-    pub(crate) threads: Vec<std::rc::Weak<RefCell<Coroutine>>>,
+    pub(crate) threads: crate::threads::Threads,
     pub(crate) resumers: Vec<Rc<RefCell<Coroutine>>>,
     pub(crate) main: Rc<RefCell<Coroutine>>,
     pub(crate) fuel: i64,
@@ -728,6 +740,8 @@ pub struct Vm {
     pub(crate) intrinsics: Vec<(Value, crate::jit::Intrinsic)>,
     pub(crate) spare: std::mem::MaybeUninit<Value>,
     pub(crate) spare_slot: usize,
+    /// How many of its arguments the running quick function leaves in front of its results.
+    pub(crate) skipped: usize,
     pub(crate) heap: crate::gc::Heap,
     hook: Option<Rc<HookFn>>,
     hook_mask: HookMask,
@@ -738,6 +752,15 @@ pub struct Vm {
     pub(crate) called_once: Vec<(CallSite, Value)>,
     pub(crate) shapes: crate::shape::Known,
     pub(crate) raised: Option<crate::trace::Raised>,
+    closed: bool,
+}
+
+impl Drop for Vm {
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            self.close();
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -836,7 +859,7 @@ impl Vm {
             called_from_native: false,
             failure: None,
             current: 0,
-            threads: vec![Rc::downgrade(&main)],
+            threads: crate::threads::Threads::new(&main),
             resumers: Vec::new(),
             main,
             fuel: i64::MAX,
@@ -849,6 +872,7 @@ impl Vm {
             intrinsics: Vec::new(),
             spare: std::mem::MaybeUninit::uninit(),
             spare_slot: 0,
+            skipped: 0,
             heap: crate::gc::Heap::default(),
             hook: None,
             hook_mask: HookMask::default(),
@@ -859,6 +883,7 @@ impl Vm {
             called_once: Vec::new(),
             shapes: crate::shape::Known::default(),
             raised: None,
+            closed: false,
         }
     }
 
@@ -1005,6 +1030,18 @@ impl Vm {
         meta.lacks_slowly(crate::table::ABSENT_NEWINDEX, newindex_name, *newindex_hash)
     }
 
+    /// Whether reading and writing a table's own places never calls a metamethod.
+    pub(crate) fn is_plain(&self, table: &Table) -> bool {
+        let (index_name, index_hash) = &self.index_key;
+
+        self.raw_settable(table)
+            && table.meta.as_ref().is_none_or(|meta| {
+                meta.try_borrow().is_ok_and(|meta| {
+                    meta.lacks(crate::table::ABSENT_INDEX, index_name, *index_hash)
+                })
+            })
+    }
+
     pub(crate) fn int_index_fast(&self, object: &Value, index: i64) -> Option<Value> {
         let table = object.table()?;
 
@@ -1137,7 +1174,7 @@ impl Vm {
     ///
     /// The thread can change while a native function waits, so this asks the one that runs now.
     fn is_too_deep(&self, depth: usize) -> bool {
-        depth >= MAX_NATIVE_DEPTH || stack_room::here() < stack_room::floor()
+        depth >= MAX_NATIVE_DEPTH || stack_room::is_short()
     }
 
     fn call_inner(
@@ -1560,8 +1597,10 @@ impl Vm {
             return false;
         }
 
+        let first = base + std::mem::take(&mut self.skipped);
+
         if self
-            .settle_results(base, produced, destination, wanted)
+            .settle_results(first, produced, destination, wanted)
             .is_err()
         {
             return false;
@@ -1863,7 +1902,7 @@ impl Vm {
     }
 
     pub(crate) fn thread(&self, id: usize) -> Option<Rc<RefCell<Coroutine>>> {
-        self.threads.get(id).and_then(std::rc::Weak::upgrade)
+        self.threads.get(id)
     }
 
     fn upvalue_set(&mut self, cell: &CellRef, value: Value) {
@@ -2617,6 +2656,10 @@ impl Vm {
 
     /// Lets go of everything the program made and runs the finalizers that are left.
     pub fn close(&mut self) {
+        if std::mem::replace(&mut self.closed, true) {
+            return;
+        }
+
         self.hook = None;
         self.frames.clear();
         self.open.clear();
@@ -2625,7 +2668,10 @@ impl Vm {
         self.intrinsics.clear();
         self.called_once.clear();
         self.raised = None;
-        drop(std::mem::take(&mut *self.globals.borrow_mut()));
+        let globals = std::mem::take(&mut *self.globals.borrow_mut());
+        drop(globals);
+        self.collect_garbage();
+        self.table_meta = None;
         self.collect_garbage();
     }
 

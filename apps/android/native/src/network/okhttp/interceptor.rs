@@ -1,7 +1,7 @@
 use astral_core::app;
 use astral_core::app::exchange::{self, Decision};
 use astral_core::lua::host::http::HttpRequest;
-use astral_core::network::host_requests::{host_of, path_of};
+use astral_core::support::address::{host_of, path_of};
 use jni::Env;
 use jni::errors::{Error, Result};
 use jni::objects::{JClass, JObject, JThrowable, JValue};
@@ -22,7 +22,7 @@ use super::{
     shape,
 };
 
-fn read_exchange(env: &mut Env, request: &JObject, method: &str) -> Result<Decision> {
+fn read_exchange(env: &mut Env, request: &JObject, method: &str) -> Result<(Decision, Vec<u8>)> {
     let shape = shape()?;
     let url = reflection::get(env, shape.request_url.as_obj(), request)?;
 
@@ -45,10 +45,11 @@ fn read_exchange(env: &mut Env, request: &JObject, method: &str) -> Result<Decis
         url,
         path: String::new(),
         headers,
-        body,
+        body: body.clone(),
+        ..HttpRequest::default()
     };
 
-    Ok(exchange::begin_request(outgoing, STAGES))
+    Ok((exchange::begin_request(outgoing, STAGES), body))
 }
 
 pub(super) fn logged<T>(env: &mut Env, operation: &str, outcome: Result<T>) -> Option<T> {
@@ -67,10 +68,11 @@ fn forward<'local>(
     chain: &JObject,
     request: &JObject,
     changed: Option<&HttpRequest>,
+    sent_bytes: &[u8],
     exchange_id: Option<u64>,
 ) -> Result<JObject<'local>> {
     let rebuilt = changed.and_then(|changed| {
-        let outcome = rebuilt_request(env, request, changed);
+        let outcome = rebuilt_request(env, request, changed, sent_bytes);
         logged(env, "rewrite a Discord request for a plugin", outcome)
     });
 
@@ -116,7 +118,8 @@ fn exchange_request<'local>(
 ) -> Result<JObject<'local>> {
     let decision = read_exchange(env, request, method);
 
-    let Some(decision) = logged(env, "read a Discord request for plugins", decision) else {
+    let Some((decision, sent_bytes)) = logged(env, "read a Discord request for plugins", decision)
+    else {
         return proceed(env, chain, request);
     };
 
@@ -138,6 +141,7 @@ fn exchange_request<'local>(
             chain,
             request,
             changed.as_ref(),
+            &sent_bytes,
             exchange.filter(|id| *id != 0),
         ),
     }
@@ -232,7 +236,7 @@ fn intercept<'local>(
     }
 
     let address = reflection::to_text(env, &url)?;
-    let host = host_of(&address).to_ascii_lowercase();
+    let host = host_of(&address);
     let path = path_of(&address);
     let remembered = remember_template(env, chain, request, &host, &path);
     logged(env, "remember Discord's API request shape", remembered);

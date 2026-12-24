@@ -1,4 +1,5 @@
 use crate::base::{argument, bad_argument, check_integer, check_table, expected, optional_integer};
+use crate::table::Table;
 use crate::text::Str;
 use crate::value::Kind;
 use crate::value::Value;
@@ -22,6 +23,32 @@ pub(crate) fn set(vm: &mut Vm, list: &Value, index: i64, value: Value) -> Result
     vm.set_index(list, Value::Int(index), value)
 }
 
+const VALUES_PER_STEP: usize = 8;
+
+/// Does `work` on a list that is stored in one piece and has no metamethods. Moving `moved` of its
+/// values as one block costs less than moving each.
+fn in_one_piece<T>(
+    vm: &mut Vm,
+    list: &Value,
+    length: i64,
+    moved: i64,
+    work: impl FnOnce(&mut Table) -> Option<T>,
+) -> Result<Option<T>, Error> {
+    vm.charge(usize::try_from(moved).unwrap_or(0) / VALUES_PER_STEP)?;
+
+    let Kind::Table(table) = list.kind() else {
+        return Ok(None);
+    };
+
+    let fits = vm.is_plain(&table.borrow()) && table.borrow().length() == length;
+
+    Ok(if fits {
+        work(&mut table.borrow_mut())
+    } else {
+        None
+    })
+}
+
 fn insert(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let list = Value::Table(check_table(&arguments, 0, "insert")?);
     let end = length_of(vm, &list)?.wrapping_add(1);
@@ -33,6 +60,17 @@ fn insert(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
 
             if (position as u64).wrapping_sub(1) >= end as u64 {
                 return Err(bad_argument(1, "insert", "position out of bounds"));
+            }
+
+            let value = argument(&arguments, 2);
+            let place = usize::try_from(position).unwrap_or(0);
+
+            if in_one_piece(vm, &list, end - 1, end - position, |table| {
+                table.insert_into_list(place, value).ok()
+            })?
+            .is_some()
+            {
+                return Ok(Vec::new());
             }
 
             for index in (position + 1..=end).rev() {
@@ -56,6 +94,16 @@ fn remove(vm: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
 
     if arguments.len() > 1 && size != position && (position as u64).wrapping_sub(1) > size as u64 {
         return Err(bad_argument(1, "remove", "position out of bounds"));
+    }
+
+    if (1..=size).contains(&position) {
+        let place = usize::try_from(position).unwrap_or(0);
+
+        if let Some(removed) = in_one_piece(vm, &list, size, size - position, |table| {
+            table.remove_from_list(place)
+        })? {
+            return Ok(vec![removed]);
+        }
     }
 
     let removed = get(vm, &list, position)?;
