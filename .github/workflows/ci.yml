@@ -444,6 +444,7 @@ jobs:
             env:
               ASTRAL_BASE: ${{ github.event.pull_request.base.sha }}
               ASTRAL_FULL: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+              ASTRAL_NIGHTLY_TESTS: ${{ github.event_name == 'schedule' && '1' || '0' }}
 
           - name: Compare the studio with the recorded phone
             if: runner.environment == 'self-hosted'
@@ -540,6 +541,7 @@ jobs:
           astral test --only rust
         env:
           ASTRAL_TEST_PARTITION: ${{ matrix.shard }}/3
+          ASTRAL_NIGHTLY_TESTS: ${{ github.event_name == 'schedule' && '1' || '0' }}
 
       - name: Compare the studio with the recorded phone
         if: matrix.shard == 'parity'

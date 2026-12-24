@@ -46,6 +46,10 @@ The picker (`runners.yml`) waits for a busy homelab, up to 1 minute for `cli` an
 
 `author-tools.yml` builds `astral` and `astral-dev` for Linux and macOS after each push, which keeps its caches warm. A beta calls the same workflow for its exact commit with its version stamped into `version.txt`, so the files it attests are the ones that commit builds. When one of the two fails, the beta ships without it.
 
+## Nightly Rust tests
+
+A test whose name starts with `nightly_` runs only in the nightly CI run on `main`, where `ASTRAL_NIGHTLY_TESTS=1` is set. The simulated phone's bug finder uses it: a change hunts each planted bug from one starting point, the night from all five. The log names every test that nextest counts as slow.
+
 ## Crates outside the workspace
 
 The account server (`apps/service`), the crash server (`apps/crash-intake`), `crates/catalog`, `crates/lint` and `crates/site` have their own lockfiles, so `astral test --only rust` never sees them. The `standalone` job tests each one whose files, local crates or lockfile changed and compiles both servers for `wasm32-unknown-unknown`. The nightly run on `main` tests all five.
