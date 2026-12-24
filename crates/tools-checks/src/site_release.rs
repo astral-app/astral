@@ -6,6 +6,10 @@ const FEATHER_RELEASES: &str =
     "https://api.github.com/repos/claration/Feather/releases?per_page=10";
 
 const ILOADER_RELEASES: &str = "https://api.github.com/repos/nab138/iloader/releases?per_page=10";
+
+const SIDEINSTALLER_RELEASES: &str =
+    "https://api.github.com/repos/FrizzleM/SideInstaller/releases?per_page=10";
+
 const ALTSTORE_SOURCE: &str = "https://cdn.altstore.io/file/altstore/apps.json";
 const ALTSTORE: &str = "com.rileytestut.AltStore";
 const WITHDRAWN: &str = "do not use";
@@ -117,6 +121,7 @@ pub fn sideload_tools() -> Value {
         "altstore": altstore_source().as_ref().and_then(altstore_version),
         "feather": working_version(&github_releases(FEATHER_RELEASES)),
         "iloader": working_version(&github_releases(ILOADER_RELEASES)),
+        "sideinstaller": working_version(&github_releases(SIDEINSTALLER_RELEASES)),
     })
 }
 

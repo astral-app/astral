@@ -90,6 +90,10 @@
 	gap: var(--s-2);
 	min-width: 0;
 }
+.guide-question [data-slot='segmented-control-item'] {
+	padding: 0 10px;
+	white-space: nowrap;
+}
 .guide-question > p {
 	color: var(--fg-2);
 	font-size: var(--fs-small);

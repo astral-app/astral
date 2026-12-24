@@ -15,6 +15,7 @@ const UPDATES: &str = "updates";
 const KEEP_VARIANT: &str = "keepInstalledVariant";
 const LIVE_CONTAINER_NAME: &str = "LiveContainer";
 const REACT_NATIVE_BUNDLE: &str = "main.jsbundle";
+const COPY_IDENTIFIER: &str = "identifier.copy";
 
 struct Sideloader {
     name: &'static str,
@@ -329,6 +330,24 @@ fn full_download_items(ipa: &str, install: &Installed) -> Vec<Value> {
     items
 }
 
+fn identifier_items(install: &Installed) -> Vec<Value> {
+    let identifier = crate::app::reports::bundle_identifier();
+
+    if install.live_container || identifier.is_empty() {
+        return Vec::new();
+    }
+
+    vec![
+        json!({"type": "text", "text": tr_with("ASTRAL_UPDATE_SIGN_AS", &[("identifier", identifier)]), "color": "muted"}),
+        option_row(
+            COPY_IDENTIFIER,
+            tr("ASTRAL_UPDATE_COPY_IDENTIFIER"),
+            None,
+            false,
+        ),
+    ]
+}
+
 fn sideloader_spec(latest: &str, install: &Installed) -> Value {
     let mut items = Vec::new();
 
@@ -345,6 +364,10 @@ fn sideloader_spec(latest: &str, install: &Installed) -> Value {
         ));
     }
 
+    if rebuild::is_ready() || rebuild::needs_full_download() {
+        items.extend(identifier_items(install));
+    }
+
     json!({"title": tr_with("ASTRAL_DOWNLOAD_VERSION", &[("version", latest.to_owned())]), "compact": true, "items": items})
 }
 
@@ -357,6 +380,12 @@ fn sideloader_action(latest: &str, install: &Installed, action: &str) {
             crate::app::cloud::local::put(UPDATES, KEEP_VARIANT, keep.then_some(json!(true)));
         }
         rebuild::RETRY => {}
+        COPY_IDENTIFIER => {
+            crate::app::host::request(crate::app::host::Request::WriteClipboard {
+                value: &crate::app::reports::bundle_identifier(),
+            });
+            return;
+        }
         rebuild::START => {
             if let Some(source) = rebuild_source(latest) {
                 rebuild::start(source, redraw(latest, install), hand_over);
