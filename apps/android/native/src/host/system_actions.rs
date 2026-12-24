@@ -889,11 +889,10 @@ pub fn press_node(
     let locate = astral_core::app::press_outcome::locating();
     astral_core::app::press_outcome::queued();
     java::on_main(env, move |env| {
-        let (matched, point) =
-            java::attempt(env, |env| {
-                press(env, &identifier, prefix, after, &label, locate)
-            })
-            .unwrap_or(NOTHING);
+        let (matched, point) = java::attempt(env, |env| {
+            press(env, &identifier, prefix, after, &label, locate)
+        })
+        .unwrap_or(NOTHING);
         astral_core::app::press_outcome::finished(matched, point);
 
         if !matched && !locate {
