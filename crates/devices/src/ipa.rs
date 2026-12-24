@@ -333,6 +333,8 @@ fn add_alternate_icons(ipa_path: &Path) -> Result<(), String> {
 const EXTENSION_MINIMUM_IOS: &str = "15.0";
 const EXTENSION_EXECUTABLE: &str = "OpenInAstral";
 const EXTENSION_EXPLICIT_FOLDER: &str = "_locales";
+const IPHONE: i64 = 1;
+const IPAD: i64 = 2;
 
 fn extension_source() -> PathBuf {
     repo::path(&["apps", "ios", "extensions", "OpenInAstral", "Extension"])
@@ -362,7 +364,10 @@ fn extension_info(host: &HostApp) -> Result<plist::Dictionary, String> {
         "CFBundleSupportedPlatforms".into(),
         plist::Value::Array(vec!["iPhoneOS".into()]),
     );
-    info.insert("UIDeviceFamily".into(), plist::Value::Array(vec![1.into()]));
+    info.insert(
+        "UIDeviceFamily".into(),
+        plist::Value::Array(vec![IPHONE.into(), IPAD.into()]),
+    );
     stamp_extension_info(&mut info, host);
 
     Ok(info)

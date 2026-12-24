@@ -166,6 +166,7 @@ export class PhoneControl {
 	#font: PackFontRequest = { family: null, faces: [] };
 	#buildPalette: string | null = null;
 	#network: NetworkName = 'online';
+	#held = false;
 	#replay = cell<JsonValue | null>(null);
 	#buzz = cell<Buzz | null>(null);
 	#chaos = cell<number | null>(null);
@@ -565,9 +566,25 @@ export class PhoneControl {
 	 */
 	connect(network: NetworkName) {
 		this.#network = network;
+		this.tellNetwork();
+	}
 
+	/**
+	 * Keeps the phone offline whatever its connection is set to.
+	 * @param held Whether to keep it offline.
+	 */
+	hold(held: boolean) {
+		this.#held = held;
+		this.tellNetwork();
+	}
+
+	private reach(): NetworkName {
+		return this.#held ? 'offline' : this.#network;
+	}
+
+	private tellNetwork() {
 		if (this.phone.on) {
-			void this.phone.happen({ kind: 'network', mode: network });
+			void this.phone.happen({ kind: 'network', mode: this.reach() });
 		}
 	}
 
@@ -1194,12 +1211,13 @@ export class PhoneControl {
 			opened: this.#capture,
 			disk: addon?.disk,
 			session: this.#session,
+			network: this.reach(),
 			har: this.#replay.get() ?? undefined,
 			chaos: this.#chaos.get() ?? undefined,
 		});
 
-		if (this.#network !== 'online') {
-			await this.phone.happen({ kind: 'network', mode: this.#network });
+		if (this.reach() !== 'online') {
+			await this.phone.happen({ kind: 'network', mode: this.reach() });
 		}
 
 		if (this.#crowd.get()) {

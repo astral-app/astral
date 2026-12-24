@@ -36,7 +36,7 @@ export const installPlatforms: Platform[] = [
 				title: 'Sideloaded',
 				tag: 'No jailbreak',
 				file: 'Sideload IPA',
-				detail: 'Installs next to stock Discord. Slim leaves out the classic app and is smaller.',
+				detail: 'Installs next to stock Discord when your signer gives it an ID of its own. Slim leaves out the classic app and is smaller.',
 				downloads: [
 					{ kind: 'ipa', label: 'IPA' },
 					{ kind: 'ipa-slim', label: 'Slim IPA' },

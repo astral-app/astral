@@ -119,6 +119,7 @@ export class Session {
 	#icons = cell(false);
 	#locale = cell('en-US');
 	#network = cell<NetworkMode>('online');
+	#fromLink = cell(false);
 	#platform = cell<PhonePlatform>('ios');
 	#shape = cell<ScreenShape>('portrait');
 	#denied = cell<string[]>([]);
@@ -320,6 +321,14 @@ export class Session {
 	set network(value: NetworkMode) {
 		this.#network.set(value);
 		this.control.connect(value);
+	}
+	/** Whether the addon came from someone's link and may not go online yet. */
+	get fromLink() {
+		return this.#fromLink.get();
+	}
+	set fromLink(value: boolean) {
+		this.#fromLink.set(value);
+		this.control.hold(value);
 	}
 	get denied() {
 		return this.#denied.get();
@@ -726,7 +735,14 @@ export class Session {
 		this.restartPhone();
 	}
 
+	/** Lets an addon from a link go online, and starts it again so its first requests are answered. */
+	letOnline() {
+		this.fromLink = false;
+		this.restartPhone();
+	}
+
 	loadExample(name: string) {
+		this.fromLink = false;
 		this.open(examples[name] ?? this.source, {}, [], `example:${name}`);
 	}
 
