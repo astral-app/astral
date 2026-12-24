@@ -23,24 +23,24 @@ android = 0
 iphone = 0
 
 ["astral.better-status-indicators"]
-android = 1
-iphone = 1
+android = 0
+iphone = 0
 
 ["astral.better-you-bar"]
 android = 0
 iphone = 0
 
 ["astral.blur-nsfw"]
-android = 1
-iphone = 1
+android = 0
+iphone = 0
 
 ["astral.call-join-confirmation"]
 android = 0
 iphone = 0
 
 ["astral.channel-typing-indicators"]
-android = 1
-iphone = 1
+android = 0
+iphone = 0
 
 ["astral.character-counter"]
 android = 0
@@ -55,8 +55,8 @@ android = 0
 iphone = 0
 
 ["astral.cross-mod-badges"]
-android = 1
-iphone = 1
+android = 0
+iphone = 0
 
 ["astral.custom-commands"]
 android = 0
@@ -75,8 +75,8 @@ android = 0
 iphone = 0
 
 ["astral.dearrow"]
-android = 1
-iphone = 1
+android = 0
+iphone = 0
 
 ["astral.declutter"]
 android = 0
@@ -123,8 +123,8 @@ android = 0
 iphone = 0
 
 ["astral.gif-provider-switcher"]
-android = 1
-iphone = 1
+android = 0
+iphone = 0
 
 ["astral.hide-unusable-expressions"]
 android = 0
@@ -135,20 +135,20 @@ android = 0
 iphone = 0
 
 ["astral.i-love-spam"]
-android = 1
-iphone = 1
+android = 0
+iphone = 0
 
 ["astral.image-embeds"]
-android = 1
-iphone = 1
+android = 0
+iphone = 0
 
 ["astral.irc-colors"]
 android = 0
 iphone = 0
 
 ["astral.left-handed-mode"]
-android = 1
-iphone = 1
+android = 0
+iphone = 0
 
 ["astral.live-markdown"]
 android = 0
@@ -159,8 +159,8 @@ android = 0
 iphone = 0
 
 ["astral.mark-all-as-read"]
-android = 1
-iphone = 1
+android = 0
+iphone = 0
 
 ["astral.media-favorites"]
 android = 0
@@ -183,8 +183,8 @@ android = 0
 iphone = 0
 
 ["astral.message-latency"]
-android = 1
-iphone = 1
+android = 0
+iphone = 0
 
 ["astral.message-link-embeds"]
 android = 0
@@ -203,8 +203,8 @@ android = 0
 iphone = 0
 
 ["astral.music-previews"]
-android = 1
-iphone = 1
+android = 0
+iphone = 0
 
 ["astral.music-rich-presence"]
 android = 0
@@ -223,8 +223,8 @@ android = 0
 iphone = 0
 
 ["astral.no-reply-mention"]
-android = 1
-iphone = 1
+android = 0
+iphone = 0
 
 ["astral.no-typing-animation"]
 android = 0
@@ -243,8 +243,8 @@ android = 0
 iphone = 0
 
 ["astral.platform-indicators"]
-android = 1
-iphone = 1
+android = 0
+iphone = 0
 
 ["astral.preview-message"]
 android = 0
@@ -255,8 +255,8 @@ android = 0
 iphone = 0
 
 ["astral.pronoundb"]
-android = 1
-iphone = 1
+android = 0
+iphone = 0
 
 ["astral.quote-card"]
 android = 0
@@ -323,8 +323,8 @@ android = 0
 iphone = 0
 
 ["astral.sticker-preview"]
-android = 1
-iphone = 1
+android = 0
+iphone = 0
 
 ["astral.sticker-sizes"]
 android = 0
@@ -351,8 +351,8 @@ android = 0
 iphone = 0
 
 ["astral.undo-send"]
-android = 1
-iphone = 1
+android = 0
+iphone = 0
 
 ["astral.unit-conversion"]
 android = 0
