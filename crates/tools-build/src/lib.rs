@@ -46,6 +46,7 @@ pub mod release_notes;
 pub mod releases;
 pub mod repo;
 pub mod sbom;
+pub mod screen_ops;
 pub mod sdk_files;
 pub mod selector_strings;
 pub mod signing;

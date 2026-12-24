@@ -252,6 +252,8 @@ pub struct Probe {
     pub reducer_table: u64,
     #[serde(default)]
     pub reducers: BTreeMap<String, Vec<String>>,
+    #[serde(default)]
+    pub screen_ops: std::collections::BTreeSet<u8>,
 }
 
 pub const OPS_ARRIVED_SEAM: &str = "opsArrived";
@@ -587,7 +589,7 @@ pub fn report(result: &CompatResult, baseline: Option<&CompatResult>) -> String 
         .as_ref()
         .map_or_else(|| "none".to_owned(), |missing| format!("`{missing}`"));
     let mut report = format!(
-        "## astral on Discord {} ({}, {})\n\nPhoenix `{}` is {status}.\n\n| Check | Result |\n| --- | --- |\n| `opsArrived` | {} |\n| Host-call entry | {} |\n| Host callbacks vtable | {} |\n| Gateway reducer table | {} |\n| View properties | {} in Phoenix, {} resolved, missing {missing} |\n| Access gate | {} |\n",
+        "## astral on Discord {} ({}, {})\n\nPhoenix `{}` is {status}.\n\n| Check | Result |\n| --- | --- |\n| `opsArrived` | {} |\n| Host-call entry | {} |\n| Host callbacks vtable | {} |\n| Gateway reducer table | {} |\n| Screen updates | {} |\n| View properties | {} in Phoenix, {} resolved, missing {missing} |\n| Access gate | {} |\n",
         result.version,
         result.build,
         result.channel,
@@ -596,6 +598,7 @@ pub fn report(result: &CompatResult, baseline: Option<&CompatResult>) -> String 
         located_text(&result.probe, HOST_CALL_SEAM, result.probe.host_call),
         located_text(&result.probe, HOST_VTABLE_SEAM, result.probe.host_vtable),
         reducer_text(&result.probe),
+        crate::screen_ops::text(&result.probe.screen_ops),
         result.probe.property_count,
         result.probe.resolved,
         access_gate_text(result.access_gate),
@@ -750,6 +753,8 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
         && result.probe.host_call != 0
         && result.probe.host_vtable != 0
         && result.probe.missing.is_none()
+        && !result.probe.screen_ops.is_empty()
+        && crate::screen_ops::unknown_ops(&result.probe.screen_ops).is_empty()
         && result.access_gate != 0
         && result.lost_controls.is_empty();
     let report = report(&result, read_baseline(&flags.get("baseline")).as_ref());
