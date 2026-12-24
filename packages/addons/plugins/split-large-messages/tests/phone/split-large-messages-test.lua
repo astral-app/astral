@@ -1,17 +1,19 @@
+local before = 0
+
 local fn contents(count)
 	local messages = phone.wait($"{count} parts", fn()
 		local messages = phone.messages()
-		return #messages >= phone.before + count and messages
+		return #messages >= before + count and messages
 	end)
 	local parts = {}
-	for index = phone.before + 1, #messages do
+	for index = before + 1, #messages do
 		parts[#parts + 1] = messages[index].content
 	end
 	return parts
 end
 
 local fn send(content, count)
-	phone.before = #phone.messages()
+	before = #phone.messages()
 	local answer = phone.send(content):wait()
 	return contents(count), answer
 end

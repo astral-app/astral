@@ -13,6 +13,7 @@ pub mod conflicts;
 pub mod crypto;
 pub mod debug_alt;
 pub(crate) mod drawing;
+mod drawn_messages;
 pub mod events;
 pub mod exports;
 pub mod freeze;

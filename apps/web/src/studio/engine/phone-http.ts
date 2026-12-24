@@ -26,7 +26,11 @@ const FORBIDDEN = new Set([
 	'origin',
 	'referer',
 ]);
-const OFFLINE = 'The Internet connection appears to be offline.';
+/** Why a request stops when the phone loses its connection. */
+export const LOST_CONNECTION = 'lost connection';
+
+/** What a phone says of anything it tries without a connection. */
+export const OFFLINE = 'The Internet connection appears to be offline.';
 const BLOCKED =
 	'the browser blocked this request; the server does not allow web pages to read it (CORS). Sign in, and the studio sends it through astral instead';
 const TIMED_OUT = 'request failed: timeout';
@@ -65,6 +69,11 @@ export function relayAs(token: string | null, listener: (host: string) => void) 
  */
 export function connectAs(next: PhoneNetwork) {
 	network = next;
+}
+
+/** @returns Whether the phone has no connection at all. */
+export function isOffline(): boolean {
+	return network === 'offline';
 }
 
 function wait(ms: number): Promise<void> {
@@ -256,10 +265,17 @@ export async function exchange(
 	await wait(profile.latencyMs);
 
 	const timeout = AbortSignal.timeout(options.timeout_ms ?? DEFAULT_TIMEOUT_MS);
+	const whyStopped = (otherwise: string) => {
+		if (signal.reason === LOST_CONNECTION) {
+			return OFFLINE;
+		}
+
+		return timeout.aborted ? TIMED_OUT : otherwise;
+	};
 	const stopped = chunk ? signal : AbortSignal.any([signal, timeout]);
 	const relay = () =>
 		exchangeRelayed(options, stopped, chunk).catch(() =>
-			failure(options.url, timeout.aborted ? TIMED_OUT : UNREACHABLE),
+			failure(options.url, whyStopped(UNREACHABLE)),
 		);
 
 	if (relaysFirst(options)) {
@@ -278,7 +294,7 @@ export async function exchange(
 		});
 	} catch {
 		if (stopped.aborted) {
-			return failure(options.url, timeout.aborted ? TIMED_OUT : CANCELLED);
+			return failure(options.url, whyStopped(CANCELLED));
 		}
 
 		if (session && READS.has(methodOf(options))) {
@@ -306,11 +322,17 @@ export async function exchange(
 
 		return result(options.url, response.status, headers, body);
 	} catch {
-		return failure(options.url, timeout.aborted ? TIMED_OUT : UNREACHABLE);
+		return failure(options.url, whyStopped(UNREACHABLE));
 	}
 }
 
 const silentUntil = new Map<string, number>();
+
+function headerOf(line: string): [string, string] {
+	const colon = line.indexOf(':');
+
+	return [line.slice(0, colon), line.slice(colon + 1).trim()];
+}
 
 function isTimeout(error: unknown): boolean {
 	return error instanceof DOMException && error.name === 'TimeoutError';
@@ -415,11 +437,7 @@ export function exchangeNow(options: HttpOptions): JsonValue {
 	open.add(originOf(options.url));
 
 	const headers = Object.fromEntries(
-		request
-			.getAllResponseHeaders()
-			.trim()
-			.split(/\r?\n/)
-			.map((line) => line.split(/:\s*/, 2) as [string, string]),
+		request.getAllResponseHeaders().trim().split(/\r?\n/).map(headerOf),
 	);
 
 	return result(

@@ -1,4 +1,4 @@
-"0.21.0" = ["astral.messages.preview"]
+"0.22.0" = ["astral.messages.preview"]
 "0.20.0" = ["astral.DispatchProblem", "astral.messages.layer"]
 "0.18.0" = ["astral.cache.lookup", "astral.messages.hook"]
 "0.17.0" = ["astral.BackgroundWork", "astral.background.continue", "astral.background.progress"]

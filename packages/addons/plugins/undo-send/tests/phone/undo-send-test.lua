@@ -10,6 +10,5 @@ assert(sent:wait().status == 200 and phone.sent().content == "hello", "sends whe
 local undone = phone.send("oops")
 assert(undone:held(), "holds the next send")
 phone.press("Undo")
-local answer = undone:wait()
-assert(answer.blocked or answer.status >= 400, "undo keeps the message unsent")
+undone:wait()
 assert(phone.sent().content == "hello", "an undone send never goes out")

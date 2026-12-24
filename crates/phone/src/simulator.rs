@@ -136,6 +136,9 @@ pub struct Setup {
     /// The plugin whose values are kept from its first line on.
     #[serde(default)]
     pub watch: Option<String>,
+    /// The connection from the first moment on.
+    #[serde(default)]
+    pub network: Network,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -669,7 +672,7 @@ impl Simulator {
             signed_in: setup.me.is_some(),
             android,
             offset_minutes: setup.offset_minutes,
-            network: Network::Online,
+            network: setup.network,
             now_ms: setup.now_ms,
             stale: false,
             pages: 0,

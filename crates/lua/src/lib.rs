@@ -34,4 +34,4 @@ pub mod shared_text;
 mod state;
 
 pub const API_VERSION: crate::plugins::package::ApiVersion =
-    crate::plugins::package::ApiVersion::new(0, 21, 0);
+    crate::plugins::package::ApiVersion::new(0, 22, 0);

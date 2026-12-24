@@ -1,7 +1,13 @@
 local registered = {}
 local lazy_payloads = { payload = { id = "1", name = "server", members = 3 } }
 local lazy_reads = 0
+local preview_send
 astral = {
+	hooks_every_send = || -> true,
+	refusal_text = || -> "unsent",
+	preview_send = fn(callback)
+		preview_send = callback
+	end,
 	mark_task = fn() end,
 	enter_task = fn() end,
 	leave_task = fn() end,
@@ -456,7 +462,8 @@ astral.DispatchType = { MessageCreate = "MESSAGE_CREATE", MessageUpdate = "MESSA
 astral.net = {
 	HOLD = "hold",
 	intercept = fn(options)
-		hooked[options.method] = options
+		local method = options.method or "any"
+		hooked[method] = hooked[method] or options
 	end,
 	release = fn(id, changes)
 		posted[#posted + 1] = { id = id, body = changes.body }
@@ -503,13 +510,24 @@ assert(send("hold") == "hold")
 held:cancel()
 assert(#posted == 2 and posted[2].status == 200 and #later == 3)
 assert(hooked.POST.request({ path = "/api/v9/channels/3/messages", body = "not a message" }) == nil)
+local edit = { id = "9", path = "/api/v9/channels/3/messages/7", body = { content = "hi" } }
+verdict = "message"
+assert(hooked.PATCH.required and hooked.PATCH.request(edit).body.content == "hi")
+assert(held.operation == "edit" and held.message_id == "7" and not held.preview)
+verdict = false
+local refused = hooked.PATCH.request(edit)
+assert(refused.status >= 400 and refused.body.message == "unsent")
+assert(preview_send("hi", "3") == false)
+verdict = "message"
+assert(preview_send("hi", "3") == "hi" and held.preview and held.channel_id == "3")
 assert(listening({ type = "MESSAGE_CREATE", data = { answer = false } }) == false)
 assert(listening({ type = "MESSAGE_CREATE", data = {} }) == nil)
 local fn load(messages, status)
 	return hooked.GET.response({ path = "/api/v9/channels/3/messages" }, { status = status or 200, body = messages })
 end
-assert(load({ {} }) == nil and load({ { answer = false } }, 500) == nil)
-local shown = load({ { answer = false }, { id = "a" }, { answer = false }, { id = "b", answer = "message" } }).body
+local message = |id, answer| -> { id = id, content = "", answer = answer }
+assert(load({ message("a") }) == nil and load({ message("a", false) }, 500) == nil)
+local shown = load({ message("c", false), message("a"), message("d", false), message("b", "message") }).body
 assert(#shown == 2 and shown[1].id == "a" and shown[2].id == "b")
 assert(not pcall(astral.messages.hook, {}))
 later = {}
