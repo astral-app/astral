@@ -595,7 +595,7 @@ The link-plus button on the Plugins page installs a plugin `.zip` from an https 
 
 `astral.async(fn, ...)` runs `fn` as a task. Inside it, `astral.await(start, ...)` calls `start(..., done)` and pauses until `done` is called, returning its arguments, so any callback-last API reads top to bottom; `astral.sleep(ms)` pauses for a while (API 0.1.21).
 
-`coroutine.yield`, and so everything that waits inside `astral.async`, also works inside `pcall`, `xpcall`, metamethods, the iterator of a `for` and `__close` handlers. It does not inside a function that a library calls back, such as the order of `table.sort` or the replacement of `string.gsub`.
+From API 0.19.0 `coroutine.yield`, and so everything that waits inside `astral.async`, also works inside `pcall`, `xpcall`, metamethods, the iterator of a `for` and `__close` handlers. It does not inside a function that a library calls back, such as the order of `table.sort` or the replacement of `string.gsub`.
 
 From API 0.8.0 tasks are sliced: when a task has run for 8 ms, or used three quarters of the call's instruction budget, it pauses and continues on the next tick, so a long loop inside `astral.async` neither freezes other plugins nor fails on the budget. Code outside a task and coroutines a plugin creates itself keep the budget as before. `astral.task.yield()` pauses a task until the next tick by hand.
 
