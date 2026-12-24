@@ -6,7 +6,6 @@ use crate::files;
 use crate::flags::Flags;
 use crate::repo::{self, strings};
 
-const FUZZ_TOOLCHAIN: &str = "+nightly-2026-12-23";
 const SANITIZER_OPTIONS: &str = "detect_odr_violation=0";
 const SHOWN_LINES: usize = 60;
 const SHRINK_SECONDS: u32 = 120;
@@ -91,7 +90,8 @@ fn host_triple(crate_root: &Path) -> Result<String, String> {
 
 fn build_targets(crate_root: &Path, only: Option<&str>) -> Result<PathBuf, String> {
     let host = host_triple(crate_root)?;
-    let mut arguments = strings(&[FUZZ_TOOLCHAIN, "fuzz", "build", "--target", &host]);
+    let toolchain = format!("+{}", repo::toolchain()?);
+    let mut arguments = strings(&[&toolchain, "fuzz", "build", "--target", &host]);
     arguments.extend(only.map(str::to_owned));
     repo::run(crate_root, "cargo", &arguments)?;
 

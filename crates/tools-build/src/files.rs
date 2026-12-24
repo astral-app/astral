@@ -13,6 +13,15 @@ pub fn copy(source: &Path, destination: &Path) -> Result<(), String> {
         .map_err(|error| format!("{}: {error}", source.display()))
 }
 
+/// Leaves an unchanged file alone, so builds that watch it do not run again.
+pub fn write_if_changed(path: &Path, contents: &[u8]) -> Result<(), String> {
+    if std::fs::read(path).is_ok_and(|current| current == contents) {
+        return Ok(());
+    }
+
+    std::fs::write(path, contents).map_err(|error| format!("{}: {error}", path.display()))
+}
+
 pub fn glob(pattern: &Path) -> Vec<PathBuf> {
     let mut matches: Vec<PathBuf> = glob::glob(&repo::text(pattern))
         .map(|paths| paths.flatten().collect())
