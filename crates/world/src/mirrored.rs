@@ -20,9 +20,10 @@ const TAG_PICTURE_SIZE: &str = ".webp?size=48";
 const STAGE: u64 = 13;
 const DEFAULT_AVATARS: u64 = 6;
 const PINNED: u64 = 1 << 1;
-const JOINED: u64 = 7;
+pub(crate) const JOINED: u64 = 7;
+pub(crate) const BOOSTED: u64 = 8;
 const REPLY: u64 = 19;
-const PIN_NOTICE: u64 = 6;
+pub(crate) const PIN_NOTICE: u64 = 6;
 pub(crate) const THREAD_NOTICE: u64 = 18;
 pub(crate) const THREAD_STARTER: u64 = 21;
 const OWNER: &str = "1575508337838006283";
@@ -142,6 +143,22 @@ fn embed_of(value: &Value) -> Embed {
         image: picture_of(&value["image"]),
         thumbnail: picture_of(&value["thumbnail"]),
         video: picture_of(&value["video"]),
+    }
+}
+
+fn poll_card(poll: &Value) -> Embed {
+    let answers: Vec<&str> = poll["answers"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|answer| text(&answer["poll_media"], "text"))
+        .collect();
+
+    Embed {
+        kind: "rich".to_owned(),
+        title: Some(text(&poll["question"], "text").to_owned()),
+        description: Some(answers.join("\n")),
+        ..Embed::default()
     }
 }
 
@@ -630,6 +647,7 @@ impl World {
         let reference = &message["message_reference"];
 
         match message["type"].as_u64()? {
+            BOOSTED => Some(Notice::Boost),
             PIN_NOTICE => Some(Notice::Pin(text(reference, "message_id").to_owned())),
             THREAD_NOTICE => Some(Notice::Thread(
                 text(reference, "channel_id").to_owned(),
@@ -666,11 +684,13 @@ impl World {
             };
         }
 
-        let (images, files): (Vec<&Value>, Vec<&Value>) = message["attachments"]
+        let (videos, others): (Vec<&Value>, Vec<&Value>) = message["attachments"]
             .as_array()
             .into_iter()
             .flatten()
-            .partition(|attachment| {
+            .partition(|attachment| text(attachment, "content_type").starts_with("video/"));
+        let (images, files): (Vec<&Value>, Vec<&Value>) =
+            others.into_iter().partition(|attachment| {
                 attachment["width"].is_u64()
                     || text(attachment, "content_type").starts_with("image/")
             });
@@ -706,6 +726,7 @@ impl World {
             content: text(message, "content").to_owned(),
             reply,
             images: images.into_iter().filter_map(picture_of).collect(),
+            videos: videos.into_iter().filter_map(picture_of).collect(),
             files: files
                 .into_iter()
                 .map(|file| File {
@@ -718,6 +739,11 @@ impl World {
                 .into_iter()
                 .flatten()
                 .map(embed_of)
+                .chain(
+                    message["poll"]
+                        .is_object()
+                        .then(|| poll_card(&message["poll"])),
+                )
                 .collect(),
             stickers: message["sticker_items"]
                 .as_array()
