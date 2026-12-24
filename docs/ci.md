@@ -60,7 +60,7 @@ Published libraries carry their dependency list in the `.dep-v0` section, in car
 
 ## Nightly
 
-`nightly.yml` fuzzes, mutates, proves and sanitises what a pull request has no time for. All fuzz targets build once in one job, run three at a time for ten minutes each and share one cached corpus. The last job opens one issue when anything failed, updates it every night and closes it once every job passes. `Compare the CI image with the toolchain` fails when the containers hold another nightly than `rust-toolchain.toml`.
+`nightly.yml` fuzzes, mutates, proves and sanitises what a pull request has no time for. It runs on GitHub's runners, side by side: the homelab takes one job at a time, so the nightly would hold up CI for hours there. All fuzz targets build once in one job, run three at a time for ten minutes each and share one cached corpus. The last job opens one issue when anything failed, updates it every night and closes it once every job passes. `Compare the CI image with the toolchain` fails when the containers hold another nightly than `rust-toolchain.toml`.
 
 ## Website
 
