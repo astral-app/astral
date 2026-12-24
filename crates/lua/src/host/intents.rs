@@ -132,7 +132,8 @@ fn table_texts(lua: &mut Lua, names: &[&str]) -> Value {
 
 fn deliver(request: u64, key: &str) {
     let event = json!({ "id": key.split_once('/').map_or(key, |(_, id)| id) });
-    crate::support::executor::spawn(move || {
+    let plugin = key.split_once('/').map_or(key, |(plugin, _)| plugin);
+    crate::support::executor::spawn_in_order(format!("intent/{plugin}"), move || {
         super::socket_event(request, &event, false);
     });
 }

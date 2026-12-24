@@ -380,6 +380,21 @@ fn load_translations(package: &mut Package, preferred: &[String]) {
     }
 }
 
+fn without_placeholders(text: &str) -> String {
+    let mut kept = String::with_capacity(text.len());
+    let mut rest = text;
+
+    while let Some((before, after)) = rest.split_once('{')
+        && let Some((_, behind)) = after.split_once('}')
+    {
+        kept.push_str(before);
+        rest = behind;
+    }
+
+    kept.push_str(rest);
+    kept
+}
+
 fn module_name(relative: &Path) -> String {
     relative
         .with_extension("")
@@ -520,6 +535,15 @@ fn api_list(manifest: &toml::Table, section: &str) -> Vec<String> {
 }
 
 impl Package {
+    /// The translation key whose text, with its placeholders left empty, is this text.
+    pub fn key_of_text(&self, text: &str) -> Option<&str> {
+        [&self.strings, &self.fallback_strings]
+            .into_iter()
+            .flatten()
+            .find(|(_, translation)| without_placeholders(translation) == text)
+            .map(|(key, _)| key.as_str())
+    }
+
     pub fn activates_on(&self, prefix: &str, value: &str) -> bool {
         self.activate_on
             .iter()

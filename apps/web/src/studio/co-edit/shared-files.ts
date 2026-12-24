@@ -1,0 +1,191 @@
+import type { LoroDoc, LoroText, UndoManager } from 'loro-crdt/base64';
+
+import { MAIN_FILE, pluginFiles, type PluginFiles } from '~/studio/workspace/plugin-files';
+
+const MAIN_TEXT = 'source';
+const PATHS = 'files';
+const ABOUT = 'about';
+const NAME = 'name';
+const MOST_COMMITS = 20_000;
+
+function textName(path: string): string {
+	return path === MAIN_FILE ? MAIN_TEXT : `file:${encodeURIComponent(path)}`;
+}
+
+function isSame(first: PluginFiles, second: PluginFiles): boolean {
+	const paths = Object.keys(first);
+
+	return (
+		paths.length === Object.keys(second).length &&
+		paths.every((path) => first[path] === second[path])
+	);
+}
+
+/**
+ * A plugin's files, main.lua among them, in a document that merges two studios' edits and undoes only this one's.
+ */
+export class SharedFiles {
+	private readonly undoing: UndoManager;
+	private moved: number | undefined;
+	private steps = 0;
+
+	private constructor(
+		private readonly doc: LoroDoc,
+		Undoing: typeof UndoManager,
+	) {
+		this.undoing = new Undoing(doc, {
+			mergeInterval: 0,
+			maxUndoSteps: MOST_COMMITS,
+			onPush: () => ({ value: this.moved ?? this.steps + 1, cursors: [] }),
+			onPop: (_undone, { value }) => (this.moved = Number(value)),
+		});
+	}
+
+	/**
+	 * Shares a plugin along with the changes that led to it, so they can still be undone.
+	 * @param name The plugin's name.
+	 * @param states Reads its files after every change, oldest first.
+	 * @returns The shared files, holding the last state, and the depth of each state for `travel`.
+	 */
+	static async of(name: string, states: () => PluginFiles[]) {
+		const { LoroDoc: Doc, UndoManager: Undoing } = await import('loro-crdt/base64');
+		const doc = new Doc();
+		const [first = {}, ...later] = states();
+
+		doc.getMap(ABOUT).set(NAME, name);
+		SharedFiles.put(doc, first);
+
+		const shared = new SharedFiles(doc, Undoing);
+		const depths = [
+			shared.depth,
+			...later.map((files) => {
+				shared.write(files);
+
+				return shared.depth;
+			}),
+		];
+
+		return { shared, depths };
+	}
+
+	/**
+	 * Takes the files another studio shares.
+	 * @param bytes What it sent first.
+	 * @returns The shared files.
+	 */
+	static async from(bytes: Uint8Array): Promise<SharedFiles> {
+		const { LoroDoc: Doc, UndoManager: Undoing } = await import('loro-crdt/base64');
+		const doc = new Doc();
+
+		doc.import(bytes);
+
+		return new SharedFiles(doc, Undoing);
+	}
+
+	private static textOf(doc: LoroDoc, path: string): LoroText {
+		return doc.getText(textName(path));
+	}
+
+	private static put(doc: LoroDoc, files: PluginFiles) {
+		const paths = doc.getMap(PATHS);
+
+		for (const [path, text] of Object.entries(files)) {
+			if (path !== MAIN_FILE && !paths.get(path)) {
+				paths.set(path, true);
+			}
+
+			SharedFiles.textOf(doc, path).update(text);
+		}
+
+		for (const path of paths.keys()) {
+			if (!(path in files)) {
+				paths.delete(path);
+				SharedFiles.textOf(doc, path).update('');
+			}
+		}
+
+		doc.commit();
+	}
+
+	/** @returns The plugin's name in the studio that shared it, when that studio sent one. */
+	get name(): string | undefined {
+		const name = this.doc.getMap(ABOUT).get(NAME);
+
+		return typeof name === 'string' && name ? name : undefined;
+	}
+
+	/** @returns How many of this studio's edits are in the files now. */
+	get depth(): number {
+		return this.steps;
+	}
+
+	/** @returns The files as both studios made them. */
+	read(): PluginFiles {
+		const others = this.doc
+			.getMap(PATHS)
+			.keys()
+			.map((path) => [path, SharedFiles.textOf(this.doc, path).toString()]);
+
+		return {
+			...pluginFiles(Object.fromEntries(others)),
+			[MAIN_FILE]: SharedFiles.textOf(this.doc, MAIN_FILE).toString(),
+		};
+	}
+
+	/**
+	 * Records what this studio changed.
+	 * @param files The files after the change.
+	 */
+	write(files: PluginFiles) {
+		if (isSame(files, this.read())) {
+			return;
+		}
+
+		this.moved = undefined;
+		SharedFiles.put(this.doc, files);
+		this.settle();
+	}
+
+	/**
+	 * Undoes or redoes this studio's edits up to a point, leaving the other's in place.
+	 * @param depth The `depth` to go to.
+	 */
+	travel(depth: number) {
+		while (this.steps > depth && this.undoing.undo()) {
+			this.settle();
+		}
+
+		while (this.steps < depth && this.undoing.redo()) {
+			this.settle();
+		}
+	}
+
+	private settle() {
+		this.steps = Number(this.undoing.topUndoValue() ?? 0);
+	}
+
+	/**
+	 * Merges what the other studio sent.
+	 * @param bytes Its edits.
+	 */
+	take(bytes: Uint8Array) {
+		this.doc.import(bytes);
+	}
+
+	/**
+	 * The files as they are, without the edits that led to them.
+	 * @returns The message a joining studio starts from.
+	 */
+	snapshot(): Uint8Array {
+		return this.doc.export({ mode: 'shallow-snapshot', frontiers: this.doc.frontiers() });
+	}
+
+	/**
+	 * Tells about every edit this studio makes, undone ones too.
+	 * @param send Takes the edit as a message for the other studio.
+	 * @returns Stops telling.
+	 */
+	onEdit(send: (bytes: Uint8Array) => void): () => void {
+		return this.doc.subscribeLocalUpdates(send);
+	}
+}

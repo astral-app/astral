@@ -2540,8 +2540,10 @@ pub unsafe fn astral_lua_message_menu(entries: *mut AstralMenuEntry, capacity: u
     let entries = unsafe { core::slice::from_raw_parts_mut(entries, capacity) };
     let mut count = 0;
 
+    let plugins = running_plugins();
+    arrange::adopt_label_ids(&plugins);
     let places = arrange::message_places();
-    let actions: Vec<MenuRow> = running_plugins()
+    let actions: Vec<MenuRow> = plugins
         .into_iter()
         .flat_map(|plugin| {
             let owner = unsafe { &*plugin };

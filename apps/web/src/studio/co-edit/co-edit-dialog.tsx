@@ -8,6 +8,7 @@ import {
 import { Show, createSignal } from 'solid-js';
 
 import type { Session } from '~/studio/session';
+import type { Workspace } from '~/studio/workspace/workspace';
 
 import { Button } from '~/ui';
 
@@ -15,6 +16,7 @@ type CoEditDialogProps = {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	session: Session;
+	workspace: Workspace;
 };
 
 type Joining =
@@ -25,7 +27,7 @@ type Joining =
 
 /**
  * Edits an addon's source live with another studio: share a code, or type in the code another studio shows.
- * @param props Whether it's open, how to close it, and the session whose source is shared.
+ * @param props Whether it's open, how to close it, and the session whose source is shared, and the workspace a joined addon goes into.
  * @returns The dialog.
  */
 export function CoEditDialog(props: CoEditDialogProps) {
@@ -43,13 +45,15 @@ export function CoEditDialog(props: CoEditDialogProps) {
 
 	function host() {
 		void connect(() =>
-			props.session.hostCoEdit((shown) => setJoining({ state: 'waiting', code: shown })),
+			props.session.hostCoEdit(props.workspace.title, (shown) =>
+				setJoining({ state: 'waiting', code: shown }),
+			),
 		);
 	}
 
 	function join() {
 		setJoining({ state: 'connecting' });
-		void connect(() => props.session.joinCoEdit(code()));
+		void connect(() => props.workspace.joinCoEdit(code()));
 	}
 
 	function waitingCode() {
@@ -67,7 +71,7 @@ export function CoEditDialog(props: CoEditDialogProps) {
 
 		return current.state === 'connecting'
 			? 'Connecting…'
-			: 'The two studios connect directly; the source never goes through a server.';
+			: 'The two studios connect directly; the source never goes through a server. An addon you join opens as its own copy.';
 	}
 
 	return (
