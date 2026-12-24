@@ -1213,8 +1213,8 @@ permissions = ["events.messages", "ui.haptics", "discord.guilds", "discord.relat
 [[plugins]]
 id = "astral.enhanced-blocking"
 name = "Enhanced Blocking"
-version = "0.0.12"
-min_api_version = "0.21.0"
+version = "0.0.11"
+min_api_version = "0.2.0"
 description = "Hides messages by user, keyword or reply author, including people you blocked, edits and messages already loaded."
 icon = "EyeSlashIcon"
 permissions = [
