@@ -25,7 +25,7 @@ Every package runs the same core, so jailed and jailbroken installs behave the s
 
 | Install | Package |
 | --- | --- |
-| **Without root** | The patched Discord APK, `astral.apks` |
+| **Without root** | The patched Discord app, `astral.apks`, or `astral-slim.apks` without the classic app |
 | **With Xposed** | The astral module, scoped to Discord in Vector |
 
 </Tab>
@@ -43,6 +43,29 @@ Without a jailbreak, the right tool depends on your iOS version, whether you hav
 | **A paid certificate** | Feather |
 
 Apps signed with a free Apple Account expire after 7 days, so AltStore renews them. astral needs iOS 18 or newer, like Discord.
+
+## First Time on Android
+
+Without root, the patched app takes the place of Discord, so the Discord you have now has to go first.
+
+<Steps>
+	<Step title='Get ready to sign in again'>
+		Removing Discord signs you out. Make sure you know your password and can reach your two-factor codes.
+	</Step>
+	<Step title='Uninstall Discord'>
+		Remove it from a work profile, Secure Folder or second user too. Android refuses astral while another Discord is installed.
+	</Step>
+	<Step title='Install astral'>
+		`astral.apks` is a bundle that a file manager can't open. Let Obtainium install it, or open the file with App Manager. Allow the app to install others when Android asks.
+	</Step>
+	<Step title='Sign in'>
+		Open Discord and sign in. Update it the same way later, because Google Play can't update this app.
+	</Step>
+</Steps>
+
+With root and Vector, install `astral-module.apk`, turn it on in Vector and choose Discord as its scope. Discord stays as it is and you stay signed in.
+
+The [install page](/install#android) has both routes with their links, and [Troubleshooting](/docs/user/help/troubleshooting) says what Android's error messages mean.
 
 ## Where to Get It
 
