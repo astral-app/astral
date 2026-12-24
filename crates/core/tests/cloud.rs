@@ -251,6 +251,61 @@ fn a_failed_install_is_retried_instead_of_read_as_a_delete() {
     assert_eq!(merge(&base, &empty(), &remote).actions, merged.actions);
 }
 
+fn with_theme(mut document: Document, id: &str) -> Document {
+    let themes = document.addons.get_mut("themes").expect("themes");
+    themes.installs.push(plugin(id, true));
+    themes.applied = Some(id.into());
+    document
+}
+
+fn phone_a_setup() -> Document {
+    with_theme(
+        doc(
+            vec![plugin("a", true)],
+            None,
+            &json!({"a": {"color": "red"}}),
+        ),
+        "dark",
+    )
+}
+
+#[test]
+fn a_failed_install_never_removes_settings_or_the_theme_from_the_cloud() {
+    let remote = phone_a_setup();
+    let phone_b = doc(vec![], Some("own"), &json!({}));
+    let first = merge(&empty(), &phone_b, &remote);
+    let failed: Vec<Action> = first
+        .actions
+        .iter()
+        .filter(|action| matches!(action, Action::Install { .. } | Action::Apply { .. }))
+        .cloned()
+        .collect();
+    let mut base = reconcile_base(&first.document, &empty(), &failed);
+    assert!(!base.settings.contains_key("a"));
+
+    for _ in 0..3 {
+        let next = merge(&base, &phone_b, &remote);
+        assert_eq!(next.document, remote);
+        base = reconcile_base(&next.document, &base, &failed);
+    }
+
+    let phone_a = merge(&remote, &remote, &remote);
+    assert!(phone_a.actions.is_empty());
+}
+
+#[test]
+fn a_base_saved_by_an_older_version_after_a_failed_install_removes_nothing() {
+    let remote = phone_a_setup();
+    let mut base = remote.clone();
+
+    for kind in base.addons.values_mut() {
+        kind.installs.clear();
+    }
+
+    let planned = merge(&base, &empty(), &remote);
+    assert_eq!(planned.document, remote);
+}
+
 #[test]
 fn a_failed_delete_is_retried_instead_of_read_as_an_add() {
     let previous = doc(vec![plugin("a", true)], None, &json!({}));
