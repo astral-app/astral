@@ -214,7 +214,7 @@ pub(super) fn rewrite_batch<T>(frame: &[u8], forward: impl FnOnce(&[u8]) -> T) -
             if op != op_before {
                 set_route(&format!("unsupported-wire-op{op}"));
                 log(&format!(
-                    "phoenix: view batch skipped; op {op} is unknown until astral updates"
+                    "phoenix: view batches are read only up to op {op}, which is unknown until astral updates"
                 ));
             }
 
