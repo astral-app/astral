@@ -201,7 +201,10 @@ fn a_bundle_needs_parts_of_its_own_id_and_no_code() {
     write("signature", "");
     assert_eq!(bundle_problems(&folder).len(), 1);
 
-    write("theme.toml", "id = \"campfire\"\nname = \"Campfire\"\n");
+    write(
+        "theme.toml",
+        "id = \"campfire\"\nname = \"Campfire\"\n\n[colors]\n",
+    );
     assert_eq!(bundle_problems(&folder), Vec::<String>::new());
 
     write("main.lua", "return 1");

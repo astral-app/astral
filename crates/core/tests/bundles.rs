@@ -266,8 +266,11 @@ fn a_bundle_installs_applies_updates_and_uninstalls_as_one() {
     assert_eq!(std::fs::read_to_string(&sound).expect("sound"), "a bell");
     assert_eq!(phone.bundle()["applied"], json!(true));
 
-    publish(&served, &campfire("a louder bell"));
-    write(&served.join("theme.toml"), "changed after signing");
+    publish(&served, &campfire("a third bell"));
+    write(
+        &served.join("sound-pack/sounds/mute.m4a"),
+        "changed after signing",
+    );
     assert!(!phone.install("bundles/campfire", KIND_BUNDLE));
     assert_eq!(phone.bundle()["applied"], json!(true));
 

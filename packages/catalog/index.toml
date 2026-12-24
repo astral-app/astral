@@ -3050,14 +3050,3 @@ base = "sound-packs/chimes/"
 [[sound-packs.authors]]
 name = "adrian"
 id = "224617799434108928"
-
-[[bundles]]
-id = "campfire"
-name = "Campfire"
-version = "0.0.1"
-description = "Warm amber colours, Avenir Next text and soft bell chimes, together in one tap."
-base = "bundles/campfire/"
-
-[[bundles.authors]]
-name = "adrian"
-id = "224617799434108928"
