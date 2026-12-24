@@ -8,7 +8,10 @@ export type EditorSource = { source: string; title: string };
  * @param parent The window framing the page.
  * @returns The source and the addon's folder, or undefined when the message is not one.
  */
-export function editorSource(event: MessageEvent<unknown>, parent: Window): EditorSource | undefined {
+export function editorSource(
+	event: MessageEvent<unknown>,
+	parent: Window,
+): EditorSource | undefined {
 	const data = event.data;
 
 	if (event.source !== parent || parent === window || !data || typeof data !== 'object') {

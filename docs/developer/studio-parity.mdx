@@ -231,8 +231,9 @@ Every plugin runs on astral's real core while the phone opens each of its screen
 
 - Drawn only in Discord's reaction picker, and the studio reacts through its own emoji picker built from state: `expression.super_reaction`
 - Needs a linked teen account, which the simulated Discord does not have: `settings.family.downtime_enabled`, `settings.family.friend_requests_everyone`, `settings.family.friend_requests_mutual_friends`, `settings.family.friend_requests_mutual_servers`, `settings.family.message_requests`, `settings.family.personalization`, `settings.family.quests`, `settings.family.server_dms`, `settings.family.usage_statistics`
+- New in Discord 359.1, and not in any recorded page's tree: `settings.community_alerts.in_app:`, `settings.community_alerts.push:`
 - Not in any recorded Notifications page's tree in Discord 360.0: `inbox.action.remove`
-- Not in any recorded page's tree in Discord 360.0: `launch_pad.category`, `settings.pendingmessage_channels`
+- Not in any recorded page's tree in Discord 360.0: `launch_pad.category`
 - Not in the App Theme page's tree in Discord 360.0; the swatches carry no id: `settings.appearance.dark_theme`, `settings.appearance.light_theme`
 - Not in the Connected Games tab's tree in Discord 360.0: `settings.content_social.game_friend_dms`
 - Not on any message menu the recording account could open in Discord 360.0: `message.actions.jump`, `message.actions.mark_official`, `message.actions.report_to_mods`, `message.actions.suppress_embeds`, `message.actions.unmark_official`
@@ -242,7 +243,7 @@ Every plugin runs on astral's real core while the phone opens each of its screen
 - On the Connected Apps page, which lists the recording account's real linked accounts and is never recorded: `settings.authorized_app.mute_dms`
 - Shown only during a voice call, which the recordings never join: `voice.pip.expand`, `voice.pip.global`, `voice.pip.global_container`
 - Shown only for a group DM with people, and captures never record people's direct messages: `settings.mute.group_dm`
-- Shown only in a direct message with a person, and captures never record people's direct messages: `dm.call`, `dm.video`
+- Shown only in a direct message with a person, and captures never record people's direct messages: `dm.call`, `dm.suggestion:`, `dm.video`
 - Shown only in an announcement channel, and the recorded servers have none: `message.actions.publish`
 - Shown only on a message sent with @silent, and none were in the recorded channels: `message.silent:`
 - Shown only on a message that failed to send: `message.actions.retry`
