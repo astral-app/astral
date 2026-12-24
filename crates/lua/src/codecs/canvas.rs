@@ -596,11 +596,13 @@ fn to_png(lua: &mut Lua) -> Outcome {
 
 fn give_text(lua: &mut Lua, ink: Option<Color>) -> Outcome {
     let pixels = pixels_at(lua, 1)?;
+
     let longest = if ink.is_some() {
         PLAIN_TEXT_BYTES
     } else {
         COLOR_TEXT_BYTES
     };
+
     lua.charge(pixels.saturating_mul(TEXT_STEPS))?;
     lua.reserve(pixels.saturating_mul(longest))?;
     let canvas = CANVAS.at(lua, 1)?;

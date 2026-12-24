@@ -256,6 +256,7 @@ fn rewrite_matches(
     charge: impl FnMut(usize) -> Result<(), String>,
 ) -> Result<String, String> {
     let limit = if compiled.global { usize::MAX } else { 1 };
+
     let mut rewriter = Rewriter {
         text,
         copied: 0,

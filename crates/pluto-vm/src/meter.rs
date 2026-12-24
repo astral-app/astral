@@ -3,6 +3,7 @@ use crate::vm::{Error, Vm};
 /// How many steps of built-in work cost as much as one instruction. A step is about what one
 /// place of a pattern or one item of a list takes.
 const STEPS_PER_INSTRUCTION: usize = 16;
+
 const BYTES_PER_STEP: usize = 64;
 
 /// Steps that add up before anything looks at the budget.

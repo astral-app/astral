@@ -12,6 +12,7 @@ use crate::vm::{Error, Vm};
 
 /// How far a function that looks at every byte gets in one step.
 pub(crate) const SCANNED_BYTES_PER_STEP: usize = 8;
+
 const FORMAT_STEPS: usize = 8;
 
 pub(crate) fn start_index(position: i64, length: usize) -> usize {

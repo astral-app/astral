@@ -57,6 +57,7 @@ impl<'a> Matcher<'a> {
             first: First::Anything,
             tail: None,
         };
+
         matcher.first = matcher.find_first();
         matcher
     }
@@ -70,8 +71,10 @@ impl<'a> Matcher<'a> {
         }
 
         let mut at = 0;
+
         while self.pattern.get(at) == Some(&b'(') {
             at += 1;
+
             if self.pattern.get(at) == Some(&b')') {
                 at += 1;
             }
@@ -80,11 +83,13 @@ impl<'a> Matcher<'a> {
         let Some(&byte) = self.pattern.get(at) else {
             return First::Anything;
         };
+
         let next = self.pattern.get(at + 1).copied();
 
         if byte == b')' || (byte == b'$' && next.is_none()) {
             return First::Anything;
         }
+
         if byte == ESCAPE && next.is_some_and(|next| matches!(next, b'b' | b'f' | b'0'..=b'9')) {
             return First::Anything;
         }
@@ -92,6 +97,7 @@ impl<'a> Matcher<'a> {
         let Ok(end) = self.class_end(at) else {
             return First::Anything;
         };
+
         if matches!(self.pattern.get(end), Some(b'*' | b'?' | b'-')) {
             return First::Anything;
         }
@@ -198,6 +204,7 @@ impl<'a> Matcher<'a> {
             if at >= self.pattern.len() {
                 return Err(Error::message("malformed pattern (ends with '%')"));
             }
+
             return Ok(at + 1);
         }
 
@@ -205,18 +212,23 @@ impl<'a> Matcher<'a> {
             if self.pattern.get(at) == Some(&b'^') {
                 at += 1;
             }
+
             loop {
                 if at >= self.pattern.len() {
                     return Err(Error::message("malformed pattern (missing ']')"));
                 }
+
                 let current = self.pattern[at];
                 at += 1;
+
                 if current == ESCAPE && at < self.pattern.len() {
                     at += 1;
                 }
+
                 if self.pattern.get(at) == Some(&b']') {
                     return Ok(at + 1);
                 }
+
                 if at >= self.pattern.len() {
                     return Err(Error::message("malformed pattern (missing ']')"));
                 }
@@ -250,21 +262,26 @@ impl<'a> Matcher<'a> {
 
         while at < end {
             let current = self.pattern[at];
+
             if current == ESCAPE {
                 at += 1;
+
                 if class_matches(byte, self.pattern[at]) {
                     return !negate;
                 }
+
                 at += 1;
             } else if self.pattern.get(at + 1) == Some(&b'-') && at + 2 < end {
                 if current <= byte && byte <= self.pattern[at + 2] {
                     return !negate;
                 }
+
                 at += 3;
             } else {
                 if current == byte {
                     return !negate;
                 }
+
                 at += 1;
             }
         }
@@ -279,6 +296,7 @@ impl<'a> Matcher<'a> {
         mut pattern_at: usize,
     ) -> Result<Option<usize>, Error> {
         self.depth += 1;
+
         if self.depth > MAX_DEPTH {
             return Err(Error::message("pattern too complex"));
         }
@@ -318,18 +336,22 @@ impl<'a> Matcher<'a> {
                 }
                 ESCAPE if self.pattern.get(pattern_at + 1) == Some(&b'f') => {
                     pattern_at += 2;
+
                     if self.pattern.get(pattern_at) != Some(&b'[') {
                         return Err(Error::message("missing '[' after '%f' in pattern"));
                     }
+
                     let end = self.class_end(pattern_at)?;
                     let previous = if at == 0 { 0 } else { self.source[at - 1] };
                     let current = self.source.get(at).copied().unwrap_or(0);
+
                     if !self.set_matches(previous, pattern_at, end - 1)
                         && self.set_matches(current, pattern_at, end - 1)
                     {
                         pattern_at = end;
                         continue;
                     }
+
                     break None;
                 }
                 ESCAPE
@@ -351,11 +373,13 @@ impl<'a> Matcher<'a> {
                     let end = self.class_end(pattern_at)?;
                     vm.charge(item_steps(pattern_at, end))?;
                     let matched = self.single_match(at, pattern_at, end);
+
                     match self.pattern.get(end) {
                         Some(b'?') => {
                             if matched && let Some(result) = self.do_match(vm, at + 1, end + 1)? {
                                 break Some(result);
                             }
+
                             pattern_at = end + 1;
                             continue;
                         }
@@ -372,6 +396,7 @@ impl<'a> Matcher<'a> {
                             if !matched {
                                 break None;
                             }
+
                             at += 1;
                             pattern_at = end;
                             continue;
@@ -399,6 +424,7 @@ impl<'a> Matcher<'a> {
 
         let steps = item_steps(pattern_at, end);
         let mut count = 0;
+
         while self.single_match(at + count, pattern_at, end) {
             vm.charge(steps)?;
             count += 1;
@@ -408,9 +434,11 @@ impl<'a> Matcher<'a> {
             if let Some(result) = self.do_match(vm, at + count, end + 1)? {
                 return Ok(Some(result));
             }
+
             if count == 0 {
                 return Ok(None);
             }
+
             count -= 1;
         }
     }
@@ -426,6 +454,7 @@ impl<'a> Matcher<'a> {
             if let Some(result) = self.do_match(vm, at, end + 1)? {
                 return Ok(Some(result));
             }
+
             if self.single_match(at, pattern_at, end) {
                 at += 1;
             } else {
@@ -494,8 +523,10 @@ impl<'a> Matcher<'a> {
 
         while cursor < self.source.len() {
             let byte = self.source[cursor];
+
             if byte == close {
                 depth -= 1;
+
                 if depth == 0 {
                     vm.charge(cursor - at)?;
                     return Ok(Some(cursor + 1));
@@ -503,6 +534,7 @@ impl<'a> Matcher<'a> {
             } else if byte == open {
                 depth += 1;
             }
+
             cursor += 1;
         }
 
@@ -554,16 +586,21 @@ const fn is_in_class(byte: u8, class: u8) -> bool {
 static MEMBERSHIP: [u16; 256] = {
     let mut table = [0; 256];
     let mut byte = 0;
+
     while byte < table.len() {
         let mut class = 0;
+
         while class < CLASSES.len() {
             if is_in_class(byte as u8, CLASSES[class]) {
                 table[byte] |= 1 << class;
             }
+
             class += 1;
         }
+
         byte += 1;
     }
+
     table
 };
 
@@ -571,17 +608,20 @@ static MEMBERSHIP: [u16; 256] = {
 static CLASS_BIT: [u16; 256] = {
     let mut table = [0; 256];
     let mut class = 0;
+
     while class < CLASSES.len() {
         table[CLASSES[class] as usize] = 1 << class;
         table[CLASSES[class].to_ascii_uppercase() as usize] = 1 << class;
         class += 1;
     }
+
     table
 };
 
 #[inline(always)]
 fn class_matches(byte: u8, class: u8) -> bool {
     let bit = CLASS_BIT[usize::from(class)];
+
     if bit == 0 {
         return class == byte;
     }
