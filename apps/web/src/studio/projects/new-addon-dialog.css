@@ -16,8 +16,18 @@
 	color: var(--fg-2);
 }
 
+.na-from {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-3);
+	min-height: 0;
+}
+
 .na-starts {
-	max-height: 212px;
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-3);
+	max-height: 280px;
 	overflow: auto;
 }
 

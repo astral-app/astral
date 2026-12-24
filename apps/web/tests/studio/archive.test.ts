@@ -34,6 +34,12 @@ const CONTENTS = [
 		source: 'id = "emoji"\nname = "Icons"',
 		files: [{ name: 'emoji/1f600.png', bytes: new Uint8Array([255, 0]) }],
 	},
+	{
+		kind: 'sound-pack',
+		name: 'Bells',
+		source: 'id = "bells"\nname = "Bells"',
+		files: [{ name: 'sounds/message1.mp3', bytes: new Uint8Array([7, 7]) }],
+	},
 ] as const;
 
 test('a project of every kind survives export and import', async () => {

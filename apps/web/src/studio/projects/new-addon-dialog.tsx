@@ -13,7 +13,8 @@ import { Button } from '~/ui';
 import { KINDS, kindEntry } from './kinds';
 
 type NewAddonDialogProps = { workspace: Workspace };
-type Start = { id: string; name: string; text?: string };
+type Start = { id: string; name: string; text?: string; remix?: string };
+type Listed = { id: string; kind: AddonKind; name: string; description?: string };
 
 const BLANK: Start = { id: '', name: 'Blank', text: 'Start from nothing.' };
 
@@ -46,6 +47,31 @@ function startsFor(kind: AddonKind): Start[] {
 		: [];
 }
 
+const REMIX = 'remix:';
+const SEARCHABLE = 12;
+
+function remixesFor(kind: AddonKind, listed: Listed[]): Start[] {
+	return listed
+		.filter((addon) => addon.kind === kind && !BUILT_IN_THEMES.some((id) => id === addon.id))
+		.map(({ id, name, description }) => ({
+			id: `${REMIX}${id}`,
+			name,
+			text: description,
+			remix: id,
+		}))
+		.sort((first, second) => first.name.localeCompare(second.name));
+}
+
+function matching(starts: Start[], search: string): Start[] {
+	const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+
+	return starts.filter(({ name, text }) => {
+		const read = `${name} ${text ?? ''}`.toLowerCase();
+
+		return words.every((word) => read.includes(word));
+	});
+}
+
 /**
  * Asks what a new addon is, what it's called, which project it goes in and what it starts from.
  * @param props The workspace, which opens the dialog and makes the addon.
@@ -56,7 +82,22 @@ export function NewAddonDialog(props: NewAddonDialogProps) {
 	const [typed, setTyped] = createSignal('');
 	const [project, setProject] = createSignal('');
 	const [start, setStart] = createSignal('');
-	const starts = createMemo(() => startsFor(kind()));
+	const [search, setSearch] = createSignal('');
+	const [listed, setListed] = createSignal<Listed[]>([]);
+	const blanks = createMemo(() => startsFor(kind()));
+	const remixes = createMemo(() => remixesFor(kind(), listed()));
+	const starts = createMemo(() => [
+		...(blanks().length === 0 && remixes().length > 0 ? [BLANK] : blanks()),
+		...remixes(),
+	]);
+	const found = createMemo(() => {
+		const shown = matching(starts(), search());
+
+		return [
+			{ title: 'Start from', entries: shown.filter((entry) => !entry.remix) },
+			{ title: 'Remix from the marketplace', entries: shown.filter((entry) => entry.remix) },
+		].filter((group) => group.entries.length > 0);
+	});
 	const name = () =>
 		typed() ||
 		(start() && starts().find((entry) => entry.id === start())?.name) ||
@@ -73,12 +114,15 @@ export function NewAddonDialog(props: NewAddonDialogProps) {
 			setProject(request.project ?? props.workspace.projects.home().id);
 			setTyped('');
 			setStart(request.start ?? '');
+			setSearch('');
+			void import('virtual:astral-addons/remix').then((remix) => setListed(remix.listed));
 		},
 	);
 
 	function pickKind(next: AddonKind) {
 		setKind(next);
 		setStart('');
+		setSearch('');
 	}
 
 	function submit(event: SubmitEvent) {
@@ -97,6 +141,7 @@ export function NewAddonDialog(props: NewAddonDialogProps) {
 			name: name().trim(),
 			project: project(),
 			start: start(),
+			remix: starts().find((entry) => entry.id === start())?.remix,
 		});
 	}
 
@@ -156,27 +201,55 @@ export function NewAddonDialog(props: NewAddonDialogProps) {
 						</label>
 					</div>
 					<Show when={starts().length > 0}>
-						<section aria-label='Start from'>
-							<h3 class='pg-section-label'>Start from</h3>
+						<section class='na-from' aria-label='Start from'>
+							<Show when={starts().length > SEARCHABLE}>
+								<input
+									class='pg-input'
+									type='search'
+									value={search()}
+									placeholder='Search examples and the marketplace'
+									aria-label='Search what to start from'
+									autocomplete='off'
+									onInput={(event) => setSearch(event.currentTarget.value)}
+								/>
+							</Show>
 							<div
-								class='pg-starts na-starts'
+								class='na-starts'
 								role='radiogroup'
 								aria-label='Start from'
 							>
-								<For each={starts()}>
-									{(entry) => (
-										<button
-											type='button'
-											role='radio'
-											class='pg-start'
-											aria-checked={start() === entry.id ? 'true' : 'false'}
-											onClick={() => setStart(entry.id)}
-										>
-											<span class='pg-start-name'>{entry.name}</span>
-											<Show when={entry.text}>
-												<span class='pg-start-text'>{entry.text}</span>
-											</Show>
-										</button>
+								<For
+									each={found()}
+									fallback={<p class='pg-start-text'>Nothing matches.</p>}
+								>
+									{(group) => (
+										<>
+											<h3 class='pg-section-label'>{group.title}</h3>
+											<div class='pg-starts'>
+												<For each={group.entries}>
+													{(entry) => (
+														<button
+															type='button'
+															role='radio'
+															class='pg-start'
+															aria-checked={
+																start() === entry.id ? 'true' : 'false'
+															}
+															onClick={() => setStart(entry.id)}
+														>
+															<span class='pg-start-name'>
+																{entry.name}
+															</span>
+															<Show when={entry.text}>
+																<span class='pg-start-text'>
+																	{entry.text}
+																</span>
+															</Show>
+														</button>
+													)}
+												</For>
+											</div>
+										</>
 									)}
 								</For>
 							</div>

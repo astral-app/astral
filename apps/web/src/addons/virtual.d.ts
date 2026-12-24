@@ -9,14 +9,19 @@ declare module 'virtual:astral-addons/count' {
 }
 
 declare module 'virtual:astral-addons/remix' {
-	import type { Author } from './types';
+	import type { AddonKind, Author } from './types';
 
-	type Remix = {
+	type RemixText = {
+		kind: 'plugin' | 'theme';
 		name: string;
 		authors: Author[];
 		source: string;
-		modules: Record<string, string>;
+		modules?: Record<string, string>;
 	};
+	type RemixPack = { kind: AddonKind; name: string; base: string; files: string[] };
+	type Remix = RemixText | RemixPack;
+
+	export const listed: { id: string; kind: AddonKind; name: string; description?: string }[];
 
 	export const remixes: Record<string, () => Promise<{ remix: Remix }>>;
 }
