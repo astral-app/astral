@@ -17,6 +17,10 @@ const FILTER_PAETH: u8 = 4;
 const BMP_HEADER: u32 = 54;
 const BMP_INFO: u32 = 40;
 const DEFAULT_COMPRESSION: i64 = 6;
+
+/// Compressed data never unpacks to more than this many times its size.
+const LARGEST_RATIO: usize = 1032;
+
 const BLANK_PIXELS_PER_STEP: usize = 64;
 const READ_STEPS: usize = 16;
 const SCALE_STEPS: usize = 8;
@@ -51,7 +55,7 @@ impl Canvas {
     pub fn new(width: usize, height: usize) -> Result<Canvas, String> {
         let count = width
             .checked_mul(height)
-            .filter(|count| *count <= MAX_PIXELS)
+            .filter(|count| (*count).max(width).max(height) <= MAX_PIXELS)
             .ok_or_else(|| TOO_LARGE.to_owned())?;
 
         Ok(Canvas {
@@ -135,6 +139,11 @@ impl Canvas {
         let signed_height = word(22)? as i32;
         let bits = u16::from_le_bytes(data.get(28..30)?.try_into().ok()?);
         let height = signed_height.unsigned_abs() as usize;
+
+        if width == 0 || height == 0 {
+            return None;
+        }
+
         let mut canvas = Canvas::new(width, height).ok()?;
         let body = data.get(start..).unwrap_or_default();
 
@@ -152,8 +161,8 @@ impl Canvas {
 
             for (row, line) in canvas
                 .pixels
-                .chunks_exact_mut(width.max(1))
-                .zip(body.chunks(stride.max(1)))
+                .chunks_exact_mut(width)
+                .zip(body.chunks(stride))
             {
                 for (x, pixel) in row.iter_mut().enumerate() {
                     let pair = line.get(x / 2).copied().unwrap_or(0);
@@ -166,8 +175,8 @@ impl Canvas {
         } else {
             for (row, line) in canvas
                 .pixels
-                .chunks_exact_mut(width.max(1))
-                .zip(body.chunks(bmp_stride(width).max(1)))
+                .chunks_exact_mut(width)
+                .zip(body.chunks(bmp_stride(width)))
             {
                 for (pixel, [blue, green, red]) in row.iter_mut().zip(line.as_chunks::<3>().0) {
                     *pixel = [*red, *green, *blue];
@@ -175,7 +184,7 @@ impl Canvas {
             }
         }
 
-        if signed_height >= 0 && width > 0 {
+        if signed_height > 0 {
             canvas.pixels = canvas
                 .pixels
                 .chunks_exact(width)
@@ -224,7 +233,10 @@ impl Canvas {
             _ => return None,
         };
 
-        let mut canvas = Canvas::new(width, height).ok()?;
+        if width == 0 || height == 0 || width.checked_mul(height)? > MAX_PIXELS {
+            return None;
+        }
+
         let mut palette: &[u8] = &[];
         let mut compressed = Vec::new();
 
@@ -239,15 +251,22 @@ impl Canvas {
         }
 
         let line = width * channels;
-        let mut lines = vec![0; (line + 1) * height];
+        let size = (line + 1) * height;
+
+        if size > compressed.len().saturating_mul(LARGEST_RATIO) {
+            return None;
+        }
+
+        let mut lines = vec![0; size];
         flate2::read::ZlibDecoder::new(&compressed[..])
             .read_exact(&mut lines)
             .ok()?;
         unfilter(&mut lines, line, channels)?;
+        let mut canvas = Canvas::new(width, height).ok()?;
 
         for (row, bytes) in canvas
             .pixels
-            .chunks_exact_mut(width.max(1))
+            .chunks_exact_mut(width)
             .zip(lines.chunks_exact(line + 1))
         {
             for (pixel, sample) in row.iter_mut().zip(bytes[1..].chunks_exact(channels)) {
@@ -429,8 +448,8 @@ fn push(lua: &mut Lua, canvas: Canvas) -> Outcome {
     Ok(1)
 }
 
-/// The pixels an image says it has, from the two sizes in its header. More than a canvas may hold
-/// is refused later.
+/// The pixels an image says it has, from the two sizes in its header. An image without any, or with
+/// more than a canvas may hold, is refused later.
 fn announced(header: Option<&[u8]>, read: fn([u8; 4]) -> u32) -> usize {
     let (sizes, _) = header.unwrap_or_default().as_chunks::<4>();
 

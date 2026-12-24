@@ -52,7 +52,9 @@ CI builds the iOS tweak and the Android module only when a file they are made of
 
 ## Android native library
 
-`android-core` builds the native library for `arm64-v8a` only and uploads `astral-native-android-arm64-v8a`; `android-module` packages it with `--abi arm64-v8a`. GitHub never builds x86_64; `astral android-core --abi x86_64` still builds it locally.
+`android-core` builds the native library for `arm64-v8a` only and packages it into `astral-module-android` in the same job. GitHub never builds x86_64; `astral android-core --abi x86_64` still builds it locally.
+
+Linker flags for the library belong in `apps/android/native/build.rs`. In `RUSTFLAGS` they are part of every crate's cache key: one new linker flag there made every CI run compile all 380 crates again, four minutes each, until the cache got a new name.
 
 ## Release natives
 

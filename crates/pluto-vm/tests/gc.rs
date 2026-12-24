@@ -195,12 +195,14 @@ print(total, next(seen))
 #[test]
 fn values_outlive_their_vm() {
     let mut vm = astral_pluto_vm::Vm::new();
+
     let Ok(kept) = vm.run(
         b"local log = {} setmetatable({}, { __gc = function() log[1] = 1 end }) return { log, function() return log end }, {}",
         "=kept",
     ) else {
         panic!("the chunk does not run");
     };
+
     drop(vm);
 
     let mut other = astral_pluto_vm::Vm::new();
@@ -211,4 +213,67 @@ fn values_outlive_their_vm() {
     );
     drop(kept);
     other.collect_garbage();
+}
+
+#[test]
+fn wrapped_coroutines_that_hold_themselves_are_collected() {
+    let output = run(r#"
+local seen = setmetatable({}, { __mode = "k" })
+do
+    local step
+    step = coroutine.wrap(function() coroutine.yield(step) end)
+    step()
+    seen[step] = true
+    local held = {}
+    held.step = coroutine.wrap(function() return held end)
+    seen[held] = true
+end
+collectgarbage()
+print(next(seen) == nil)
+"#);
+
+    assert_eq!(output, "true\n");
+}
+
+#[test]
+fn a_wrapped_coroutine_in_use_survives_a_collection() {
+    let output = run(r#"
+local list = {}
+for i = 1, 3 do
+    local own = { i }
+    list[i] = coroutine.wrap(function()
+        while true do
+            collectgarbage()
+            own[1] += 1
+            coroutine.yield(own[1])
+        end
+    end)
+end
+collectgarbage()
+list[1]()
+collectgarbage()
+print(list[1](), list[2](), list[3]())
+"#);
+
+    assert_eq!(output, "3\t3\t4\n");
+}
+
+#[test]
+fn a_variable_of_an_older_coroutine_is_found_after_many_newer_ones() {
+    let output = run(r#"
+local get, set
+local older = coroutine.create(function()
+    local value = 1
+    get, set = function() return value end, function(to) value = to end
+    coroutine.yield()
+    return value
+end)
+coroutine.resume(older)
+for i = 1, 5000 do coroutine.resume(coroutine.create(function() return i end)) end
+set(get() + 6)
+print(get(), coroutine.resume(older))
+print(get())
+"#);
+
+    assert_eq!(output, "7\ttrue\t7\n7\n");
 }
