@@ -473,6 +473,11 @@ impl PhoneBridge {
             | Request::IdentifyAt { .. }
             | Request::TapAt { .. } => Reply::Flag(false),
             Request::MirrorStop => Reply::Done,
+            Request::AiAvailability | Request::SpeechAvailability { .. }
+                if self.state().device.android =>
+            {
+                Reply::Unsupported
+            }
             Request::AiAvailability => self.unavailable(
                 ON_DEVICE_AI,
                 &json!({
