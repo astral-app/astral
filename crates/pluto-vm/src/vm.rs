@@ -10,7 +10,9 @@ use crate::load::{PF_VATAB, Proto};
 use crate::op::*;
 use crate::shared::{Hint, ProtoRef};
 use crate::stack::Stack;
+use crate::stack_room;
 use crate::table::Table;
+use crate::trampoline::{CALL, PAIRS, Trampolines};
 
 use crate::value::{
     CellRef, Closure, FALLBACK, Native, QuickFn, TableRef, Upvalue, Value, float_to_int,
@@ -71,7 +73,7 @@ pub struct Coroutine {
     body: Option<Value>,
     failure: Option<Value>,
     state: ThreadState,
-    pending: Option<(usize, i32)>,
+    pending: Option<Pending>,
     is_task: bool,
     preempted: bool,
 }
@@ -124,6 +126,27 @@ impl Coroutine {
         self.state = ThreadState::default();
         self.status = Status::Dead;
     }
+}
+
+/// What resuming a coroutine has to do with the values it is given.
+pub(crate) enum Pending {
+    Results(usize, i32),
+    Rest(Box<Rest>),
+}
+
+/// What is left of an instruction after the metamethod or handler it called returns.
+#[derive(Clone)]
+pub(crate) struct Rest {
+    top: usize,
+    step: Step,
+}
+
+#[derive(Clone)]
+enum Step {
+    /// The instruction uses the result. For `..` this many values on its left are still to join.
+    Result(usize),
+    /// Closing goes on, with the error that was being raised.
+    Close(Option<Value>),
 }
 
 /// How a call that the host may pause went.
@@ -318,7 +341,11 @@ impl Vm {
             _ => return Err(Error::message("cannot resume non-suspended coroutine")),
         }
 
-        if self.resumers.len() >= MAX_NATIVE_DEPTH {
+        if self.native_depth == 0 && self.resumers.is_empty() {
+            self.stack_floor = stack_room::floor();
+        }
+
+        if self.is_too_deep(self.resumers.len()) {
             return Err(Error::message("C stack overflow"));
         }
 
@@ -344,11 +371,23 @@ impl Vm {
                 });
                 pushed.and_then(|()| self.execute(0, true))
             }
+            Some(Err(other)) if self.may_pause(&other) => self
+                .push_trampoline(other, arguments)
+                .and_then(|()| self.execute(0, true)),
             Some(Err(other)) => self.call(other, arguments),
             None => match self.pending.take() {
-                Some((destination, wanted)) => self
+                Some(Pending::Results(destination, wanted)) => self
                     .place_results(arguments, destination, wanted)
                     .and_then(|()| self.execute(0, true)),
+                Some(Pending::Rest(rest)) => match self.finish(*rest, arguments) {
+                    Err(Error::Yield(values)) => Err(Error::Yield(values)),
+                    Err(error) => {
+                        let error = self.placed(error).value();
+                        self.unwind(0, error, true)
+                            .and_then(|()| self.execute(0, true))
+                    }
+                    Ok(()) => self.execute(0, true),
+                },
                 None => Err(Error::message("cannot resume dead coroutine")),
             },
         };
@@ -399,7 +438,7 @@ impl Vm {
 
         while let Some(base) = self.frames.last().map(|frame| frame.base) {
             let pending = outcome.err().map(|error| error.value());
-            outcome = self.close_variables(base, pending);
+            outcome = self.close_variables(base, pending, false);
             self.frames.pop();
         }
 
@@ -493,6 +532,7 @@ struct FrameExtra {
     varargs: Vec<Value>,
     catch: Catch,
     closing: Vec<usize>,
+    rest: Option<Rest>,
 }
 
 pub(crate) struct Frame {
@@ -668,9 +708,15 @@ pub struct Vm {
     open_top: usize,
     pub(crate) top: usize,
     pub(crate) native_depth: usize,
+    stack_floor: usize,
     pub(crate) pcall: Option<Value>,
     pub(crate) xpcall: Option<Value>,
-    pub(crate) pending: Option<(usize, i32)>,
+    pub(crate) yielder: Option<Value>,
+    pub(crate) pairs: Option<Value>,
+    pub(crate) pending: Option<Pending>,
+    in_instruction: bool,
+    joined: usize,
+    pub(crate) trampolines: Trampolines,
     pub(crate) called_from_native: bool,
     failure: Option<Error>,
     pub(crate) current: usize,
@@ -784,9 +830,15 @@ impl Vm {
             open_top: 0,
             top: 0,
             native_depth: 0,
+            stack_floor: 0,
             pcall: None,
             xpcall: None,
+            yielder: None,
+            pairs: None,
             pending: None,
+            in_instruction: false,
+            joined: 0,
+            trampolines: Trampolines::default(),
             called_from_native: false,
             failure: None,
             current: 0,
@@ -1063,7 +1115,11 @@ impl Vm {
     }
 
     pub fn call(&mut self, function: Value, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
-        if self.native_depth >= MAX_NATIVE_DEPTH {
+        if self.native_depth == 0 && self.resumers.is_empty() {
+            self.stack_floor = stack_room::floor();
+        }
+
+        if self.is_too_deep(self.native_depth) {
             return Err(self.runtime_error("stack overflow"));
         }
 
@@ -1073,9 +1129,11 @@ impl Vm {
             self.heap.account.start();
         }
 
+        let in_instruction = std::mem::take(&mut self.in_instruction);
         self.native_depth += 1;
-        let result = self.call_inner(function, arguments);
+        let result = self.call_inner(function, arguments, in_instruction);
         self.native_depth -= 1;
+        self.in_instruction = in_instruction;
 
         if is_outermost {
             self.finalize_userdata();
@@ -1085,10 +1143,16 @@ impl Vm {
         result.map_err(Error::unlocated)
     }
 
+    /// Whether another call inside a native function could run out of the thread's own stack.
+    fn is_too_deep(&self, depth: usize) -> bool {
+        depth >= MAX_NATIVE_DEPTH || stack_room::here() < self.stack_floor
+    }
+
     fn call_inner(
         &mut self,
         mut function: Value,
         mut arguments: Vec<Value>,
+        in_instruction: bool,
     ) -> Result<Vec<Value>, Error> {
         for _ in 0..100 {
             if let Kind::Native(native) = function.kind() {
@@ -1096,7 +1160,18 @@ impl Vm {
                 let result = self.call_native(&native, arguments);
                 self.called_from_native = saved;
                 self.settle_memory()?;
-                return result;
+
+                return match result {
+                    Err(Error::Yield(_)) if !in_instruction => {
+                        Err(Error::Runtime(Value::str(YIELD_ACROSS_NATIVE)))
+                    }
+                    Err(Error::Yield(values)) => {
+                        let rest = self.rest_of_instruction(self.top);
+                        self.pending = Some(Pending::Rest(Box::new(rest)));
+                        Err(Error::Yield(values))
+                    }
+                    other => other,
+                };
             }
 
             if let Kind::Lua(closure) = function.kind() {
@@ -1117,10 +1192,13 @@ impl Vm {
                 self.push_frame(closure, at, count, at, -1, Catch::None)?;
                 let saved_top = self.top;
                 let is_pausable = self.pausable && stop == 0 && self.native_depth == 1;
-                let result = self.execute(stop, is_pausable);
+                let result = self.execute(stop, is_pausable || in_instruction);
 
                 if !matches!(result, Err(Error::Yield(_))) {
                     self.top = saved_top;
+                } else if in_instruction {
+                    let rest = self.rest_of_instruction(saved_top);
+                    self.frames[stop].extra_mut().rest = Some(rest);
                 }
 
                 return result;
@@ -1137,6 +1215,116 @@ impl Vm {
         }
 
         Err(self.runtime_error("'__call' chain too long; possible loop"))
+    }
+
+    fn rest_of_instruction(&self, top: usize) -> Rest {
+        Rest {
+            top,
+            step: Step::Result(self.joined),
+        }
+    }
+
+    /// Lets a metamethod that `work` calls pause the coroutine in the middle of an instruction.
+    fn pausing<T>(&mut self, yieldable: bool, work: impl FnOnce(&mut Vm) -> T) -> T {
+        self.in_instruction = yieldable;
+        let outcome = work(self);
+        self.in_instruction = false;
+        outcome
+    }
+
+    /// Does what an instruction still had to do when the metamethod it called paused.
+    fn finish(&mut self, rest: Rest, results: Vec<Value>) -> Result<(), Error> {
+        self.top = rest.top;
+
+        let joining = match rest.step {
+            Step::Close(None) => {
+                let frame = self.frames.last_mut().expect("the closing function");
+                frame.pc -= 1;
+                return Ok(());
+            }
+            Step::Close(Some(error)) => return self.unwind(0, error, true),
+            Step::Result(joining) => joining,
+        };
+
+        let frame = self.frames.last_mut().expect("the interrupted function");
+        let code = &frame.closure.proto.code;
+        let instruction = code[frame.pc - 1];
+        let ra = frame.base + arg_a(instruction);
+
+        match opcode(instruction) {
+            OP_LT | OP_LE | OP_EQ | OP_LTI | OP_LEI | OP_GTI | OP_GEI => {
+                let is_true = results.first().is_some_and(Value::truthy);
+
+                if is_true != arg_k(instruction) {
+                    frame.pc += 1;
+                }
+
+                Ok(())
+            }
+            OP_MMBIN | OP_MMBINI | OP_MMBINK => {
+                let destination = frame.base + arg_a(code[frame.pc - 2]);
+                self.place_results(results, destination, 1)
+            }
+            OP_SETTABUP | OP_SETTABLE | OP_SETI | OP_SETFIELD => Ok(()),
+            OP_TFORCALL => self.place_results(results, ra + 3, arg_c(instruction) as i32),
+            OP_CONCAT => {
+                let mut values = self.stack[ra..ra + joining].to_vec();
+                values.push(results.into_iter().next().unwrap_or_default());
+                let joined = self.pausing(true, |vm| vm.concat(&values))?;
+                self.stack[ra].store(joined);
+                Ok(())
+            }
+            _ => self.place_results(results, ra, 1),
+        }
+    }
+
+    /// The `__pairs` of what `pairs` is called on, when it is one that can pause.
+    fn pairs_handler(&self, function: &Value, ra: usize, count: usize) -> Option<Value> {
+        let is_pairs = self
+            .pairs
+            .as_ref()
+            .is_some_and(|pairs| pairs.is_same(function));
+
+        if !is_pairs || count == 0 {
+            return None;
+        }
+
+        let handler = self
+            .metatable(&self.stack[ra + 1])?
+            .borrow()
+            .get_str("__pairs");
+        let can_pause = matches!(handler.kind(), Kind::Lua(_)) || self.may_pause(&handler);
+
+        can_pause.then_some(handler)
+    }
+
+    /// Whether a function given to `pcall` can pause, which is not a Lua function itself.
+    fn target_may_pause(&self, target: &Value) -> bool {
+        self.may_pause(target)
+            || !matches!(target.kind(), Kind::Native(_))
+                && !self.metamethod(target, Event::Call).is_nil()
+    }
+
+    /// Whether calling this native function can pause the coroutine that calls it.
+    fn may_pause(&self, function: &Value) -> bool {
+        self.protects(function)
+            || self
+                .yielder
+                .as_ref()
+                .is_some_and(|yielder| yielder.is_same(function))
+    }
+
+    /// Calls a native function from a function of its own, which stays behind while it is paused.
+    fn push_trampoline(&mut self, function: Value, arguments: Vec<Value>) -> Result<(), Error> {
+        let trampoline = self.trampoline(CALL)?;
+        let count = arguments.len() + 1;
+        self.ensure_stack(count + 1)?;
+
+        for (offset, value) in [function].into_iter().chain(arguments).enumerate() {
+            self.stack[offset].store(value);
+        }
+
+        self.push_frame(trampoline, 0, count, 0, -1, Catch::None)
     }
 
     #[inline(always)]
@@ -1222,7 +1410,7 @@ impl Vm {
         wanted: i32,
         pc: usize,
     ) -> bool {
-        if self.native_depth >= MAX_NATIVE_DEPTH || self.protects(function) {
+        if self.is_too_deep(self.native_depth) || self.protects(function) {
             return false;
         }
 
@@ -1603,10 +1791,19 @@ impl Vm {
                 varargs,
                 catch,
                 closing: Vec::new(),
+                rest: None,
             },
         ));
 
         Ok(())
+    }
+
+    /// Puts the running line in front of an error that has none.
+    fn placed(&self, error: Error) -> Error {
+        match error {
+            Error::Native(message) => self.runtime_error(&message),
+            other => other,
+        }
     }
 
     pub fn runtime_error(&self, message: &str) -> Error {
@@ -1757,7 +1954,12 @@ impl Vm {
         self.track_open_top();
     }
 
-    fn close_variables(&mut self, level: usize, error: Option<Value>) -> Result<(), Error> {
+    fn close_variables(
+        &mut self,
+        level: usize,
+        error: Option<Value>,
+        yieldable: bool,
+    ) -> Result<(), Error> {
         let mut pending_error = error;
 
         while let Some(frame) = self.frames.last_mut() {
@@ -1772,13 +1974,20 @@ impl Vm {
             frame.extra_mut().closing.pop();
             let value = self.stack[slot].clone();
 
-            let outcome = if matches!(value.kind(), Kind::Lua(_)) {
-                self.call(value, Vec::new())
+            let (handler, arguments) = if matches!(value.kind(), Kind::Lua(_)) {
+                (value, Vec::new())
             } else {
-                let handler = self.metamethod(&value, Event::Close);
-                let arguments = [value].into_iter().chain(pending_error.clone());
-                self.call(handler, arguments.collect())
+                let arguments = [value.clone()].into_iter().chain(pending_error.clone());
+                (self.metamethod(&value, Event::Close), arguments.collect())
             };
+
+            let boundary = self.frames.len();
+            let outcome = self.pausing(yieldable, |vm| vm.call(handler, arguments));
+
+            if matches!(outcome, Err(Error::Yield(_))) {
+                self.close_later(boundary, pending_error);
+                return outcome.map(drop);
+            }
 
             if let Err(error) = outcome {
                 pending_error = Some(error.value());
@@ -1790,6 +1999,21 @@ impl Vm {
         match pending_error {
             Some(value) if !value.is_nil() => Err(Error::Runtime(value)),
             _ => Ok(()),
+        }
+    }
+
+    /// Notes that closing goes on when the handler that paused returns.
+    fn close_later(&mut self, boundary: usize, error: Option<Value>) {
+        let rest = match self.frames.get_mut(boundary) {
+            Some(frame) => frame.extra_mut().rest.as_mut(),
+            None => match &mut self.pending {
+                Some(Pending::Rest(rest)) => Some(&mut **rest),
+                _ => None,
+            },
+        };
+
+        if let Some(rest) = rest {
+            rest.step = Step::Close(error);
         }
     }
 
@@ -2131,7 +2355,8 @@ impl Vm {
     pub fn concat(&mut self, values: &[Value]) -> Result<Value, Error> {
         let mut accumulator = values[values.len() - 1].clone();
 
-        for value in values[..values.len() - 1].iter().rev() {
+        for (left, value) in values[..values.len() - 1].iter().enumerate().rev() {
+            self.joined = left;
             accumulator = self.concat_pair(value, &accumulator)?;
         }
 
@@ -2551,7 +2776,7 @@ impl Vm {
         Ok(())
     }
 
-    fn unwind(&mut self, stop: usize, error: Value) -> Result<(), Error> {
+    fn unwind(&mut self, stop: usize, error: Value, yieldable: bool) -> Result<(), Error> {
         let catcher = (stop + 1..self.frames.len())
             .rev()
             .find(|index| self.frames[*index].catches());
@@ -2564,8 +2789,10 @@ impl Vm {
             while self.frames.len() > stop {
                 let base = self.frames.last().map_or(0, |frame| frame.base);
 
-                if let Err(closing) = self.close_variables(base, Some(error.clone())) {
-                    error = closing.value();
+                match self.close_variables(base, Some(error.clone()), yieldable) {
+                    Err(Error::Yield(values)) => return Err(Error::Yield(values)),
+                    Err(closing) => error = closing.value(),
+                    Ok(()) => {}
                 }
 
                 self.frames.pop();
@@ -2577,8 +2804,10 @@ impl Vm {
         while self.frames.len() > catcher + 1 {
             let base = self.frames.last().map_or(0, |frame| frame.base);
 
-            if let Err(closing) = self.close_variables(base, Some(error.clone())) {
-                error = closing.value();
+            match self.close_variables(base, Some(error.clone()), yieldable) {
+                Err(Error::Yield(values)) => return Err(Error::Yield(values)),
+                Err(closing) => error = closing.value(),
+                Ok(()) => {}
             }
 
             self.frames.pop();
@@ -2586,8 +2815,10 @@ impl Vm {
 
         let base = self.frames[catcher].base;
 
-        if let Err(closing) = self.close_variables(base, Some(error.clone())) {
-            error = closing.value();
+        match self.close_variables(base, Some(error.clone()), yieldable) {
+            Err(Error::Yield(values)) => return Err(Error::Yield(values)),
+            Err(closing) => error = closing.value(),
+            Ok(()) => {}
         }
 
         let frame = self.frames.pop().expect("catcher frame");
@@ -2624,10 +2855,10 @@ impl Vm {
             match self.run_frames(stop, yieldable) {
                 Ok(values) => return Ok(values),
                 Err(Error::Yield(values)) => return Err(Error::Yield(values)),
-                Err(Error::Runtime(error)) => self.unwind(stop, error)?,
+                Err(Error::Runtime(error)) => self.unwind(stop, error, yieldable)?,
                 Err(Error::Native(message)) => {
                     let located = self.runtime_error(&message).value();
-                    self.unwind(stop, located)?;
+                    self.unwind(stop, located, yieldable)?;
                 }
             }
         }
@@ -2736,7 +2967,7 @@ impl Vm {
                                 );
 
                                 if fast.is_nil() && t.borrow().meta.is_some() {
-                                    attempt!(self.index(&table, key))
+                                    attempt!(self.pausing(yieldable, |vm| vm.index(&table, key)))
                                 } else {
                                     fast
                                 }
@@ -2745,8 +2976,9 @@ impl Vm {
                                 let suffix = self.describe_upvalue(arg_b(instruction));
                                 self.sync_pc(pc);
 
-                                match self.index(&table, key) {
+                                match self.pausing(yieldable, |vm| vm.index(&table, key)) {
                                     Ok(value) => value,
+                                    Err(Error::Yield(values)) => return Err(Error::Yield(values)),
                                     Err(_) => fail!(format!(
                                         "attempt to index a {} value{}",
                                         table.type_name(),
@@ -2829,11 +3061,12 @@ impl Vm {
                             None => {
                                 self.sync_pc(pc);
 
-                                match self.index_with(
-                                    &object,
-                                    &key,
-                                    matches!(op, OP_SELF | OP_GETTABLE) && arg_k(instruction),
-                                ) {
+                                let is_method =
+                                    matches!(op, OP_SELF | OP_GETTABLE) && arg_k(instruction);
+
+                                match self.pausing(yieldable, |vm| {
+                                    vm.index_with(&object, &key, is_method)
+                                }) {
                                     Ok(value) => value,
                                     Err(Error::Native(message))
                                         if message.starts_with("attempt to index")
@@ -2846,7 +3079,7 @@ impl Vm {
                                             suffix
                                         ))
                                     }
-                                    Err(error) => attempt!(Err::<Value, Error>(error)),
+                                    Err(error) => return Err(self.placed(error)),
                                 }
                             }
                         };
@@ -2857,7 +3090,7 @@ impl Vm {
                         let table = self.upvalue_get(&closure.upvalues[a]);
                         let key = constants[arg_b(instruction)].clone();
                         let value = self.rk(instruction, base, constants);
-                        attempt!(self.set_index(&table, key, value));
+                        attempt!(self.pausing(yieldable, |vm| vm.set_index(&table, key, value)));
                     }
                     OP_SETTABLE | OP_SETI | OP_SETFIELD => {
                         let op = opcode(instruction);
@@ -2904,7 +3137,7 @@ impl Vm {
 
                         self.sync_pc(pc);
 
-                        match self.set_index(&object, key, value) {
+                        match self.pausing(yieldable, |vm| vm.set_index(&object, key, value)) {
                             Ok(()) => {}
                             Err(Error::Native(message))
                                 if message.starts_with("attempt to index")
@@ -2917,7 +3150,7 @@ impl Vm {
                                     suffix
                                 ))
                             }
-                            Err(error) => attempt!(Err::<(), Error>(error)),
+                            Err(error) => return Err(self.placed(error)),
                         }
                     }
                     OP_NEWTABLE => {
@@ -3086,35 +3319,36 @@ impl Vm {
 
                         self.sync_pc(pc);
 
-                        let result = match self.arithmetic(event, &x, &y) {
-                            Ok(result) => result,
-                            Err(Error::Native(message))
-                                if message == NO_INTEGER
-                                    || (message.starts_with("attempt to")
-                                        && !message.contains("' with a '")) =>
-                            {
-                                let culprit_is_left = if event.is_bitwise() {
-                                    left.to_integer().is_none()
-                                } else {
-                                    left.to_number().is_none()
-                                };
+                        let result =
+                            match self.pausing(yieldable, |vm| vm.arithmetic(event, &x, &y)) {
+                                Ok(result) => result,
+                                Err(Error::Native(message))
+                                    if message == NO_INTEGER
+                                        || (message.starts_with("attempt to")
+                                            && !message.contains("' with a '")) =>
+                                {
+                                    let culprit_is_left = if event.is_bitwise() {
+                                        left.to_integer().is_none()
+                                    } else {
+                                        left.to_number().is_none()
+                                    };
 
-                                let suffix = if culprit_is_left {
-                                    self.describe(a)
-                                } else if let Some(register) = register {
-                                    self.describe(register)
-                                } else {
-                                    String::new()
-                                };
+                                    let suffix = if culprit_is_left {
+                                        self.describe(a)
+                                    } else if let Some(register) = register {
+                                        self.describe(register)
+                                    } else {
+                                        String::new()
+                                    };
 
-                                fail!(if message == NO_INTEGER {
-                                    message.replacen("number", &format!("number{suffix}"), 1)
-                                } else {
-                                    format!("{message}{suffix}")
-                                })
-                            }
-                            Err(error) => attempt!(Err::<Value, Error>(error)),
-                        };
+                                    fail!(if message == NO_INTEGER {
+                                        message.replacen("number", &format!("number{suffix}"), 1)
+                                    } else {
+                                        format!("{message}{suffix}")
+                                    })
+                                }
+                                Err(error) => return Err(self.placed(error)),
+                            };
 
                         self.stack[destination] = result;
                     }
@@ -3127,7 +3361,9 @@ impl Vm {
                             _ => {
                                 self.sync_pc(pc);
 
-                                match self.arithmetic(Event::Unm, &value, &value) {
+                                match self.pausing(yieldable, |vm| {
+                                    vm.arithmetic(Event::Unm, &value, &value)
+                                }) {
                                     Ok(result) => result,
                                     Err(Error::Native(message))
                                         if message.starts_with("attempt to") =>
@@ -3135,7 +3371,7 @@ impl Vm {
                                         let suffix = self.describe(arg_b(instruction));
                                         fail!(format!("{}{}", message, suffix))
                                     }
-                                    Err(error) => attempt!(Err::<Value, Error>(error)),
+                                    Err(error) => return Err(self.placed(error)),
                                 }
                             }
                         };
@@ -3151,7 +3387,9 @@ impl Vm {
                             None => {
                                 self.sync_pc(pc);
 
-                                match self.arithmetic(Event::Bnot, &value, &value) {
+                                match self.pausing(yieldable, |vm| {
+                                    vm.arithmetic(Event::Bnot, &value, &value)
+                                }) {
                                     Ok(result) => result,
                                     Err(Error::Native(message))
                                         if message.starts_with("attempt to") =>
@@ -3159,7 +3397,7 @@ impl Vm {
                                         let suffix = self.describe(arg_b(instruction));
                                         fail!(format!("{}{}", message, suffix))
                                     }
-                                    Err(error) => attempt!(Err::<Value, Error>(error)),
+                                    Err(error) => return Err(self.placed(error)),
                                 }
                             }
                         };
@@ -3172,7 +3410,7 @@ impl Vm {
                         let value = self.stack[base + arg_b(instruction)].clone();
                         self.sync_pc(pc);
 
-                        self.stack[ra] = match self.length(&value) {
+                        self.stack[ra] = match self.pausing(yieldable, |vm| vm.length(&value)) {
                             Ok(result) => result,
                             Err(Error::Native(message)) if message.starts_with("attempt to") => {
                                 let suffix = self.describe(arg_b(instruction));
@@ -3195,7 +3433,7 @@ impl Vm {
                         let values: Vec<Value> = self.stack[ra..ra + count].to_vec();
                         self.sync_pc(pc);
 
-                        let result = match self.concat(&values) {
+                        let result = match self.pausing(yieldable, |vm| vm.concat(&values)) {
                             Ok(result) => result,
                             Err(Error::Native(message))
                                 if message.starts_with("attempt to concatenate") =>
@@ -3214,7 +3452,7 @@ impl Vm {
                     }
                     OP_CLOSE => {
                         self.sync_pc(pc);
-                        self.close_variables(ra, None)?;
+                        self.close_variables(ra, None, yieldable)?;
                     }
                     OP_TBC => {
                         let value = &self.stack[ra];
@@ -3252,7 +3490,8 @@ impl Vm {
                     OP_EQ => {
                         let left = self.stack[ra].clone();
                         let right = self.stack[base + arg_b(instruction)].clone();
-                        let result = attempt!(self.equals(&left, &right));
+                        let result =
+                            attempt!(self.pausing(yieldable, |vm| vm.equals(&left, &right)));
 
                         if result != arg_k(instruction) {
                             pc += 1;
@@ -3280,9 +3519,9 @@ impl Vm {
                         let right = self.stack[base + arg_b(instruction)].clone();
 
                         let result = if opcode(instruction) == OP_LT {
-                            attempt!(self.less_than(&left, &right))
+                            attempt!(self.pausing(yieldable, |vm| vm.less_than(&left, &right)))
                         } else {
-                            attempt!(self.less_equal(&left, &right))
+                            attempt!(self.pausing(yieldable, |vm| vm.less_equal(&left, &right)))
                         };
 
                         if result != arg_k(instruction) {
@@ -3325,10 +3564,18 @@ impl Vm {
 
                         let result = match opcode(instruction) {
                             OP_EQI => left.raw_equals(&immediate),
-                            OP_LTI => attempt!(self.less_than(&left, &immediate)),
-                            OP_LEI => attempt!(self.less_equal(&left, &immediate)),
-                            OP_GTI => attempt!(self.less_than(&immediate, &left)),
-                            _ => attempt!(self.less_equal(&immediate, &left)),
+                            OP_LTI => attempt!(
+                                self.pausing(yieldable, |vm| vm.less_than(&left, &immediate))
+                            ),
+                            OP_LEI => attempt!(
+                                self.pausing(yieldable, |vm| vm.less_equal(&left, &immediate))
+                            ),
+                            OP_GTI => attempt!(
+                                self.pausing(yieldable, |vm| vm.less_than(&immediate, &left))
+                            ),
+                            _ => attempt!(
+                                self.pausing(yieldable, |vm| vm.less_equal(&immediate, &left))
+                            ),
                         };
 
                         if result != arg_k(instruction) {
@@ -3435,6 +3682,37 @@ impl Vm {
                                     )?;
                                     continue 'frame;
                                 }
+
+                                if yieldable && self.target_may_pause(&target) {
+                                    let trampoline = self.trampoline(CALL)?;
+                                    let arguments = count - skip;
+                                    self.stack[ra + 1].store(target);
+
+                                    for offset in 0..arguments {
+                                        self.stack[ra + 2 + offset] =
+                                            self.stack[first + offset].clone();
+                                    }
+
+                                    self.push_frame(
+                                        trampoline,
+                                        ra + 1,
+                                        arguments + 1,
+                                        ra,
+                                        wanted,
+                                        catch,
+                                    )?;
+                                    continue 'frame;
+                                }
+                            }
+
+                            if yieldable
+                                && let Some(handler) = self.pairs_handler(&function, ra, count)
+                            {
+                                let trampoline = self.trampoline(PAIRS)?;
+                                self.stack[ra + 2] = self.stack[ra + 1].clone();
+                                self.stack[ra + 1].store(handler);
+                                self.push_frame(trampoline, ra + 1, 2, ra, wanted, Catch::None)?;
+                                continue 'frame;
                             }
 
                             if let Some(quick) = &native.quick
@@ -3449,7 +3727,7 @@ impl Vm {
 
                             let outcome = if let Some(error) = self.failure.take() {
                                 Err(error)
-                            } else if self.native_depth > MAX_NATIVE_DEPTH {
+                            } else if self.is_too_deep(self.native_depth - 1) {
                                 Err(self.runtime_error("stack overflow"))
                             } else {
                                 self.call_from_stack(&native, ra + 1, count)
@@ -3480,13 +3758,11 @@ impl Vm {
                                 Ok(Returned::Values(results)) => results,
                                 Err(Error::Yield(values)) => {
                                     if yieldable {
-                                        self.pending = Some((ra, wanted));
+                                        self.pending = Some(Pending::Results(ra, wanted));
                                         return Err(Error::Yield(values));
                                     }
 
-                                    return Err(self.runtime_error(
-                                        "attempt to yield across a C-call boundary",
-                                    ));
+                                    return Err(self.runtime_error(YIELD_ACROSS_NATIVE));
                                 }
                                 Err(error) if is_try => tried(error.value()),
                                 Err(error) => return Err(error),
@@ -3506,7 +3782,7 @@ impl Vm {
                             let (old_base, ret, wanted_by_caller) =
                                 (frame.base, frame.ret, frame.wanted);
                             let catch = frame.catch();
-                            self.close_variables(old_base, None)?;
+                            self.close_variables(old_base, None, false)?;
 
                             for offset in 0..count {
                                 self.stack[old_base + offset] = self.stack[ra + 1 + offset].clone();
@@ -3541,7 +3817,7 @@ impl Vm {
 
                         self.sync_pc(pc);
 
-                        if let Some(values) = self.return_from_frame(stop, results)? {
+                        if let Some(values) = self.return_from_frame(stop, results, yieldable)? {
                             return Ok(values);
                         }
 
@@ -3658,7 +3934,8 @@ impl Vm {
 
                                         match outcome {
                                             Err(Error::Yield(values)) if yieldable => {
-                                                self.pending = Some((ra + 3, wanted));
+                                                self.pending =
+                                                    Some(Pending::Results(ra + 3, wanted));
                                                 return Err(Error::Yield(values));
                                             }
                                             outcome => attempt!(outcome),
@@ -3672,7 +3949,9 @@ impl Vm {
                                             ));
                                         }
 
-                                        attempt!(self.call(other.clone(), arguments))
+                                        attempt!(self.pausing(yieldable, |vm| {
+                                            vm.call(other.clone(), arguments)
+                                        }))
                                     }
                                 };
 
@@ -3855,16 +4134,22 @@ impl Vm {
         &mut self,
         stop: usize,
         mut results: Vec<Value>,
+        yieldable: bool,
     ) -> Result<Option<Vec<Value>>, Error> {
         let base = self.frames.last().expect("frame").base;
 
         if !self.frames.last().expect("frame").closing().is_empty() {
-            self.close_variables(base, None)?;
+            self.close_variables(base, None, yieldable)?;
         } else {
             self.close_upvalues(base);
         }
 
-        let frame = self.frames.pop().expect("frame");
+        let mut frame = self.frames.pop().expect("frame");
+        let rest = frame.extra.as_mut().and_then(|extra| extra.rest.take());
+
+        if let Some(rest) = rest {
+            return self.finish(rest, results).map(|()| None);
+        }
 
         if frame.reports_success() {
             results.insert(0, Value::Bool(true));
@@ -4066,6 +4351,7 @@ const NAME_KINDS: [&CStr; 6] = [
     c"constant",
 ];
 
+const YIELD_ACROSS_NATIVE: &str = "attempt to yield across a C-call boundary";
 const NO_INTEGER: &str = "number has no integer representation";
 const UNKNOWN_KEY: &str = "?";
 
