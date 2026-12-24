@@ -16,11 +16,8 @@ local STATUS_COLORS = {
 	offline = 0xFF80848E,
 }
 local ICON_SIZE = 16
-local MEMBER_ROWS = {
-	{ id = "channel.details.member:", path = ">>>>+>" },
-	{ id = "channel.details.member:", path = ">+>" },
-}
-local PROFILE_NAME = { id = "Avatar", path = "^^^^^>+" }
+local MEMBER_NAME = { id = "channel.details.member:", nearest = { type = astral.PatchNodeType.Text }, path = "^" }
+local PROFILE_NAME = { id = "Avatar", nearest = { type = "flow" }, path = "^" }
 local PROFILE_GAP = 6
 local MAX_TRACKED = 4096
 
@@ -54,6 +51,7 @@ local fn remember_entry(entry)
 	end
 	local user_id = entry.user_id or (type(entry.user) == "table" and entry.user.id)
 	remember(user_id, entry.client_status)
+	return user_id
 end
 
 local fn remember_merged(merged)
@@ -127,6 +125,7 @@ local me
 
 astral.events.on(astral.Event.Gateway, fn(event)
 	local data = type(event.data) == "table" and event.data or {}
+	local target
 	if event.type == astral.DispatchType.Ready then
 		me = type(data.user) == "table" and data.user.id or me
 		remember_merged(data.merged_presences)
@@ -136,9 +135,9 @@ astral.events.on(astral.Event.Gateway, fn(event)
 	elseif event.type == astral.DispatchType.SessionsReplace then
 		remember_sessions(me, data)
 	else
-		remember_entry(data)
+		target = { user = remember_entry(data) }
 	end
-	astral.ui.refresh()
+	astral.ui.refresh(target)
 	return color_mobile(event, data) and data or nil
 end, { astral.DispatchType.Ready, astral.DispatchType.ReadySupplemental, astral.DispatchType.PresenceUpdate, astral.DispatchType.SessionsReplace })
 
@@ -211,9 +210,7 @@ astral.ui.insert(PROFILE_NAME, fn()
 	}
 end)
 
-for _, row in ipairs(MEMBER_ROWS) do
-	astral.ui.insert(row, member_icons)
-end
+astral.ui.insert(MEMBER_NAME, member_icons)
 
 for _, key in ipairs({ "memberList", "profiles", "messages" }) do
 	astral.settings.on_change(key, fn()

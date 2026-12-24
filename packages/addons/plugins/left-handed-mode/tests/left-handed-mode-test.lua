@@ -9,8 +9,8 @@ astral = {
 dofile(arg[1])
 
 assert(#patches == 2)
-assert(patches[1].selector.id == "composer.attachments" and patches[1].selector.path == "^^")
-assert(patches[2].selector.id == "composer.attachments" and patches[2].selector.path == "^^^")
+assert(patches[1].selector.id == "composer.attachments" and patches[1].selector.around.id == "composer")
+assert(patches[2].selector.id == "composer.attachments" and patches[2].selector.path == "^")
 for _, patch in ipairs(patches) do
 	assert(patch.patcher.reverse == true)
 end

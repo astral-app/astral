@@ -1,6 +1,6 @@
 package.path = arg[1]:gsub("main.lua$", "?.lua;") .. package.path
-local receive
-local dispatched = {}
+local draw
+local redrawn = {}
 local requests = {}
 local pages = {
 	["https://itunes.apple.com/lookup?id=617154366&entity=song&country=us"] = '{"results":[{"wrapperType":"track","trackName":"Get Lucky","artistName":"Daft Punk","previewUrl":"https://audio-ssl.itunes.apple.com/get-lucky.m4a"}]}',
@@ -10,8 +10,13 @@ local pages = {
 }
 astral = {
 	messages = {
-		hook = fn(hooks)
-			receive = hooks.receive
+		layer = fn(func)
+			draw = func
+			return {
+				redraw = fn(_, messages)
+					redrawn[#redrawn + 1] = messages or "all"
+				end,
+			}
 		end,
 	},
 	net = {
@@ -25,17 +30,12 @@ astral = {
 			func(body and { status = 200, body = body } or { status = 404 })
 		end,
 	},
-	gateway = {
-		dispatch = fn(kind, data)
-			dispatched[#dispatched + 1] = { kind = kind, data = data }
-		end,
-	},
 	i18n = { t = |key| -> key == "PREVIEW" and "Preview" or key },
 	json = require("pluto:json"),
 }
 dofile(arg[1])
 local fn show(message)
-	return receive(message, { channel_id = "20" })
+	return draw(message, { channel_id = "20" })
 end
 
 local links = require("lib.links")
@@ -70,9 +70,7 @@ local deezer = { id = "2000", channel_id = "20", content = "https://www.deezer.c
 show(deezer)
 assert(#deezer.attachments == 2 and deezer.attachments[2].filename == "Get Lucky.mp3" and deezer.attachments[2].content_type == "audio/mpeg")
 
-local unfurled = { id = "2000", channel_id = "20", content = "https://www.deezer.com/track/67238735", attachments = { { id = "5", filename = "a.png" }, { id = "1999", filename = "Get Lucky.mp3" } }, embeds = {} }
-show(unfurled)
-assert(#unfurled.attachments == 2 and unfurled.attachments[1].id == "5" and unfurled.attachments[2].id == "1999")
+assert(#redrawn == 2 and redrawn[2][1] == "2000")
 
 local spotify_message = { id = "3000", channel_id = "20", content = "https://open.spotify.com/track/2Foc5Q5nqNiosCNqttzHof", attachments = {} }
 show(spotify_message)
@@ -80,18 +78,5 @@ assert(spotify_message.attachments[1].url == "https://audio-ssl.itunes.apple.com
 
 local plain = { id = "4000", channel_id = "20", content = "no music here", attachments = {} }
 assert(show(plain) == nil and #plain.attachments == 0)
-
-local older = { id = "1000", content = "https://music.apple.com/us/album/get-lucky/617154241?i=617154366", attachments = {} }
-assert(show(older) == older and older.attachments[1].filename == "Get Lucky.m4a" and older.channel_id == "20")
-
-astral.on_stop()
-local restored = 0
-for _, event in ipairs(dispatched) do
-	if event.kind == astral.DispatchType.MessageUpdate and event.data.id == "2000" then
-		restored += 1
-		assert(#event.data.attachments == 1 and event.data.attachments[1].id == "5")
-	end
-end
-assert(restored == 1)
 
 print("music-previews ok")

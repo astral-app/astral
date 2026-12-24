@@ -79,7 +79,7 @@ astral.Pill = fn(text, options)
 end
 dofile(arg[1])
 
-assert(#inserts == 3)
+assert(#inserts == 2)
 assert(decorator({ user_id = "1" }) == nil)
 gateway({
 	type = astral.DispatchType.Ready,

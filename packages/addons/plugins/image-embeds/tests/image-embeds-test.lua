@@ -1,7 +1,7 @@
-local receive
+local draw
+local redrawn = {}
 local intercepts = {}
 local conversions = {}
-local dispatched = {}
 local responded = {}
 local released = {}
 astral = {
@@ -21,8 +21,13 @@ astral = {
 		end,
 	},
 	messages = {
-		hook = fn(hooks)
-			receive = hooks.receive
+		layer = fn(func)
+			draw = func
+			return {
+				redraw = fn(_, messages)
+					redrawn[#redrawn + 1] = messages or "all"
+				end,
+			}
 		end,
 	},
 	net = {
@@ -43,16 +48,11 @@ astral = {
 		end,
 	},
 	base64 = { encode = |text| -> "b64:" .. text },
-	gateway = {
-		dispatch = fn(kind, data)
-			dispatched[#dispatched + 1] = { kind = kind, data = data }
-		end,
-	},
 	json = {},
 }
 dofile(arg[1])
 local fn show(message)
-	return receive(message, { channel_id = "20" })
+	return draw(message, { channel_id = "20" })
 end
 
 local fn svg_message()
@@ -79,14 +79,13 @@ local first = svg_message()
 assert(show(first) == nil, "nothing to rewrite before the picture is drawn")
 assert(#conversions == 1 and conversions[1].url == first.attachments[1].url, "converts from the CDN url")
 conversions[1].fn({ data = "PNG", width = 400, height = 200 })
-assert(#dispatched == 1 and dispatched[1].kind == astral.DispatchType.MessageUpdate, "redraws the message once drawn")
-local redrawn = dispatched[1].data.attachments[1]
-assert(redrawn.content_type == "image/png" and redrawn.width == 400 and redrawn.filename == "logo.png")
-assert(dispatched[1].data.attachments[2].content_type == "image/png" and dispatched[1].data.attachments[2].filename == "photo.png")
+assert(#redrawn == 1 and redrawn[1] == "10", "redraws the message once drawn")
 
 local again = svg_message()
 assert(show(again) == again, "rewrites a drawn attachment at once")
-assert(again.attachments[1].height == 200)
+local picture = again.attachments[1]
+assert(picture.height == 200 and picture.width == 400 and picture.filename == "logo.png" and picture.content_type == "image/png")
+assert(again.attachments[2].filename == "photo.png")
 
 local served = intercept_for("/attachments/20/30/logo.svg").request({ id = "r1", url = "https://media.discordapp.net/attachments/20/30/logo.svg?ex=1&is=2&hm=3&format=webp&width=400", path = "/attachments/20/30/logo.svg" })
 assert(served.status == 200 and served.body_base64 == "b64:PNG" and served.headers["content-type"] == "image/png")

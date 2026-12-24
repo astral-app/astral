@@ -472,9 +472,8 @@ astral.settings.on_change("showButton", astral.ui.refresh)
 -- among those rows, so a row added before the servers makes every tap open the server above,
 -- and the Messages row has a fixed size, so nothing fits inside it. The button goes inside
 -- the divider row instead, above its line: the list keeps exactly the same rows in the same
--- order. Favorites and direct messages move the divider, so register the handful of paths it can take.
+-- order. Favorites and direct messages move the divider, so it is described by its type.
 local MESSAGES_ROW = "navigation.messages"
-local MAX_ROWS_BETWEEN = 6
 local BUTTON_SIZE = 48
 local BUTTON_RADIUS = 16
 local BUTTON_BACKGROUND = 0xFF2B2D31
@@ -540,9 +539,7 @@ local fn button_pressed(_node, action)
 	end
 end
 
-for depth = 1, MAX_ROWS_BETWEEN + 1 do
-	astral.ui.insert({ id = MESSAGES_ROW, path = "^>" .. string.rep("+", depth) }, build_button, button_pressed)
-end
+astral.ui.insert({ id = MESSAGES_ROW, after = { type = astral.PatchNodeType.View } }, build_button, button_pressed)
 
 astral.commands.register({
 	name = "markallread",

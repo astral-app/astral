@@ -2,14 +2,11 @@ local links = require("lib.links")
 local sources = require("lib.sources")
 local t = astral.i18n.t
 
-local MAX_REMEMBERED = 200
 local HEAD_TIMEOUT_MS = 10000
 
 local clips = {}
 local loading = {}
-local messages = {}
-local order = {}
-local preview_ids = {}
+local layer
 
 local fn file_stem(name)
 	local stem = tostring(name):gsub("[/\\:%c]", "_"):match("^%s*(.-)%s*$")
@@ -17,10 +14,8 @@ local fn file_stem(name)
 end
 
 local fn preview_attachment(message_id, index, clip)
-	local id = tostring(math.tointeger(tonumber(message_id)) - index)
-	preview_ids[id] = true
 	return {
-		id = id,
+		id = tostring(math.tointeger(tonumber(message_id)) - index),
 		filename = file_stem(clip.title) .. (clip.content_type == "audio/mpeg" and ".mp3" or ".m4a"),
 		url = clip.url,
 		proxy_url = clip.url,
@@ -28,48 +23,6 @@ local fn preview_attachment(message_id, index, clip)
 		size = clip.size or 0,
 		description = t("PREVIEW"),
 	}
-end
-
-local fn real_attachments(attachments)
-	local real = {}
-	for _, attachment in ipairs(type(attachments) == "table" and attachments or {}) do
-		if type(attachment) != "table" or not preview_ids[attachment.id] then
-			real[#real + 1] = attachment
-		end
-	end
-	return real
-end
-
-local fn attachments_for(id, entry)
-	local list = real_attachments(entry.attachments)
-	local added = false
-	for index, href in ipairs(entry.hrefs) do
-		local clip = clips[href]
-		if clip then
-			list[#list + 1] = preview_attachment(id, index, clip)
-			added = true
-		end
-	end
-	return list, added
-end
-
-local fn remember(id, entry)
-	if messages[id] == nil then
-		order[#order + 1] = id
-	end
-	messages[id] = entry
-	while #order > MAX_REMEMBERED do
-		messages[table.remove(order, 1)] = nil
-	end
-end
-
-local fn redraw(id)
-	local entry = messages[id]
-	if not entry then
-		return
-	end
-	local attachments = attachments_for(id, entry)
-	astral.gateway.dispatch(astral.DispatchType.MessageUpdate, { id = id, channel_id = entry.channel_id, attachments = attachments })
 end
 
 local fn measured(clip, done)
@@ -93,9 +46,7 @@ local fn load(href, link, id)
 			local ids = loading[href]
 			loading[href] = nil
 			if found then
-				for _, waiter in ipairs(ids) do
-					redraw(waiter)
-				end
+				layer:redraw(ids)
 			end
 		end
 		if clip then
@@ -106,52 +57,23 @@ local fn load(href, link, id)
 	end)
 end
 
-local fn prepare(message)
-	if type(message) != "table" or type(message.id) != "string" or not tonumber(message.id) then
-		return false
+local fn add_previews(message)
+	if not tonumber(message.id) then
+		return nil
 	end
-	local entry = messages[message.id] or { hrefs = {} }
-	entry.channel_id = message.channel_id or entry.channel_id
-	if type(message.attachments) == "table" then
-		entry.attachments = real_attachments(message.attachments)
-	end
-	local known = {}
-	for _, href in ipairs(entry.hrefs) do
-		known[href] = true
-	end
-	for _, link in ipairs(links.in_message(message)) do
-		if not known[link.href] then
-			entry.hrefs[#entry.hrefs + 1] = link.href
-			known[link.href] = true
-		end
+	local attachments = type(message.attachments) == "table" and message.attachments or {}
+	local added = false
+	for index, link in ipairs(links.in_message(message)) do
 		if clips[link.href] == nil then
 			load(link.href, link, message.id)
 		end
-	end
-	if #entry.hrefs == 0 then
-		return false
-	end
-	remember(message.id, entry)
-	local attachments, added = attachments_for(message.id, entry)
-	if not added then
-		return false
-	end
-	message.attachments = attachments
-	return true
-end
-
-astral.messages.hook({
-	receive = fn(message, context)
-		message.channel_id = context.channel_id
-		return prepare(message) and message or nil
-	end,
-})
-
-astral.on_stop = fn()
-	for id, entry in pairs(messages) do
-		local _, added = attachments_for(id, entry)
-		if added then
-			astral.gateway.dispatch(astral.DispatchType.MessageUpdate, { id = id, channel_id = entry.channel_id, attachments = real_attachments(entry.attachments) })
+		if clips[link.href] then
+			attachments[#attachments + 1] = preview_attachment(message.id, index, clips[link.href])
+			added = true
 		end
 	end
+	message.attachments = attachments
+	return added and message or nil
 end
+
+layer = astral.messages.layer(add_previews)
