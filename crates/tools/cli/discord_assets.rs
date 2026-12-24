@@ -209,11 +209,38 @@ fn plain(name: &str) -> String {
 }
 
 pub fn already_known(assets: &Assets, kind: Kind, name: &str) -> bool {
+    if kind == Kind::Sound {
+        return assets.contains_key(&(kind, name.to_owned()));
+    }
+
     let flattened = plain(name);
 
     assets
         .keys()
         .any(|(known, existing)| *known == kind && flattened.ends_with(&plain(existing)))
+}
+
+pub fn keep_sounds(assets: &mut Assets, folder: &Path) -> Vec<String> {
+    let mut kept = Vec::new();
+
+    for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+        let file = entry.file_name().to_string_lossy().into_owned();
+        let Some((Kind::Sound, name)) = asset_name(&file) else {
+            continue;
+        };
+
+        if already_known(assets, Kind::Sound, &name) {
+            continue;
+        }
+
+        if let Ok(bytes) = std::fs::read(entry.path()) {
+            assets.insert((Kind::Sound, name.clone()), bytes);
+            kept.push(name);
+        }
+    }
+
+    kept.sort();
+    kept
 }
 
 pub fn run(arguments: &[String]) -> Result<(), String> {
@@ -237,6 +264,12 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
 
     if assets.is_empty() {
         return Err("usage: astral discord-assets --ipa <Discord.ipa> [--apk <base.apk>]".into());
+    }
+
+    let kept = keep_sounds(&mut assets, &repo::path(&PUBLIC).join(Kind::Sound.folder()));
+
+    if !kept.is_empty() {
+        println!("kept, not in this build: {}", kept.join(", "));
     }
 
     write(&assets)?;

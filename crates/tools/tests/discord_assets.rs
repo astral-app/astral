@@ -1,6 +1,8 @@
 use std::io::Write;
 
-use astral_tools::discord_assets::{Kind, asset_name, lottie_json};
+use astral_tools::discord_assets::{
+    Assets, Kind, already_known, asset_name, keep_sounds, lottie_json,
+};
 
 #[test]
 fn assets_keep_the_names_discord_gives_them() {
@@ -47,23 +49,36 @@ fn dot_lottie_yields_its_first_animation() {
 
 #[test]
 fn flattened_android_names_match_the_ios_asset() {
-    let mut assets = astral_tools::discord_assets::Assets::new();
+    let mut assets = Assets::new();
     assets.insert((Kind::Rive, "rive_checkpoint_character".into()), Vec::new());
     assets.insert((Kind::Svg, "conjure_home_trivia".into()), Vec::new());
 
-    assert!(astral_tools::discord_assets::already_known(
+    assert!(already_known(
         &assets,
         Kind::Rive,
         "rive__discord_common_js_packages_design_components_rive_native_generated_rives_checkpointcharacter"
     ));
-    assert!(astral_tools::discord_assets::already_known(
+    assert!(already_known(
         &assets,
         Kind::Svg,
         "modules_conjure_home_images_conjurehometrivia"
     ));
-    assert!(!astral_tools::discord_assets::already_known(
-        &assets,
-        Kind::Svg,
-        "img_bungie_dark"
-    ));
+    assert!(!already_known(&assets, Kind::Svg, "img_bungie_dark"));
+}
+
+#[test]
+fn sounds_match_by_their_whole_name_and_stay_when_a_build_drops_them() {
+    let folder = std::env::temp_dir().join(format!("astral-sounds-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    for name in ["mute", "user_join"] {
+        std::fs::write(folder.join(format!("{name}.mp3")), b"old").unwrap();
+    }
+    let mut assets = Assets::new();
+    assets.insert((Kind::Sound, "mute".into()), b"new".to_vec());
+
+    assert!(!already_known(&assets, Kind::Sound, "unmute"));
+    assert_eq!(keep_sounds(&mut assets, &folder), ["user_join"]);
+    assert_eq!(assets[&(Kind::Sound, "mute".into())], b"new");
+    assert_eq!(assets[&(Kind::Sound, "user_join".into())], b"old");
+    std::fs::remove_dir_all(&folder).unwrap();
 }
