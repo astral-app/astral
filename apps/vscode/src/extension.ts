@@ -162,7 +162,11 @@ async function openInStudio() {
 function sendToSimulator(document: vscode.TextDocument) {
 	clearTimeout(simulatorTimer);
 	simulatorTimer = setTimeout(() => {
-		void simulator?.webview.postMessage({ kind: SOURCE_MESSAGE, source: document.getText() });
+		void simulator?.webview.postMessage({
+			kind: SOURCE_MESSAGE,
+			source: document.getText(),
+			title: titleOf(document),
+		});
 	}, SIMULATOR_DELAY_MS);
 }
 

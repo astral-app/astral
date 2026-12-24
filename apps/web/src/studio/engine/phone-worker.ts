@@ -45,6 +45,8 @@ export type PhoneBoot = {
 	/** Whether the phone only reads the disk and never reaches a real server, as it stands in for another. */
 	standsIn?: boolean;
 	session: string | null;
+	/** The phone's connection from its first moment on, online by default. */
+	network?: NetworkName;
 	har?: JsonValue;
 	chaos?: number;
 	mailbox?: FrameMailbox;
@@ -428,12 +430,12 @@ function stableBytes(path: string, data: Uint8Array): Uint8Array {
 }
 
 function bootKey(identity: string, boot: PhoneBoot): Promise<string> {
-	const { files: given, opened, setup, style, session, har, chaos } = boot;
+	const { files: given, opened, setup, style, session, network, har, chaos } = boot;
 
 	return snapshotKey([
 		identity,
 		JSON.stringify(SCREEN_URLS),
-		JSON.stringify({ setup, style, session, har, chaos }),
+		JSON.stringify({ setup, style, session, network, har, chaos }),
 		...[...disk].flatMap(([path, data]) => [path, stableBytes(path, data)]),
 		...given.flatMap((file) => [file.name, file.bytes ?? file.text ?? '']),
 		opened ?? '',
@@ -484,6 +486,7 @@ async function boot(asked: PhoneBoot) {
 
 	mailbox = shared;
 	signIn(session);
+	connectAs(asked.network ?? 'online');
 
 	if (key) {
 		diskKey = key;

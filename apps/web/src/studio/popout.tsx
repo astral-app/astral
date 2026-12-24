@@ -9,6 +9,7 @@ import type { Studio } from './studio';
 import { frameSize, type PhoneSize } from './phone-size';
 import { ICON_SCREENS, SCREENS } from './device';
 import { Phone } from './phone';
+import { HeldOffline } from './unsupported';
 
 type PopoutProps = { window: Window; session: Session; studio: Studio; popIn: () => void };
 type StageProps = Omit<PopoutProps, 'popIn'> & { popIn?: () => void };
@@ -139,6 +140,7 @@ export function PhoneStage(props: StageProps) {
 					)}
 				</Show>
 			</nav>
+			<HeldOffline session={props.session} />
 			<div class='pp-stage'>
 				<div style={{ zoom: String(scale()) }}>
 					<Phone session={props.session} studio={props.studio} />
