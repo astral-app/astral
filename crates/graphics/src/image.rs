@@ -104,8 +104,9 @@ fn color(value: Option<&Value>, fallback: u32) -> Color {
 fn number(item: &Value, key: &str, fallback: f32) -> f32 {
     item.get(key)
         .and_then(Value::as_f64)
+        .map(|value| value as f32)
         .filter(|value| value.is_finite())
-        .map_or(fallback, |value| value as f32)
+        .unwrap_or(fallback)
 }
 
 fn text<'a>(item: &'a Value, key: &str) -> &'a str {
@@ -121,6 +122,10 @@ fn paint(fill: Color) -> Paint<'static> {
 }
 
 fn rounded_rect(x: f32, y: f32, width: f32, height: f32, radius: f32) -> Option<Path> {
+    if width < 0.0 || height < 0.0 {
+        return None;
+    }
+
     let radius = radius.clamp(0.0, width.min(height) / 2.0);
 
     if radius <= 0.0 {
