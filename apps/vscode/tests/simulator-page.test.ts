@@ -20,11 +20,7 @@ const DEMO = {
 
 describe('studioLink', () => {
 	test('packs the plugin into the simulator page of the given studio', async () => {
-		const link = await studioLink(
-			'/studio/phone',
-			DEMO,
-			'http://localhost:5179/',
-		);
+		const link = await studioLink('/studio/phone', DEMO, 'http://localhost:5179/');
 
 		expect(link.startsWith('http://localhost:5179/studio/phone#p=')).toBe(true);
 		expect(await unpacked(link)).toEqual(DEMO);

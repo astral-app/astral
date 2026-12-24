@@ -166,13 +166,10 @@ async function textOf(uri: vscode.Uri) {
 }
 
 async function readPlugin(folder: vscode.Uri): Promise<Plugin> {
-	const uris = await vscode.workspace.findFiles(
-		new vscode.RelativePattern(folder, PLUGIN_FILES),
-	);
+	const uris = await vscode.workspace.findFiles(new vscode.RelativePattern(folder, PLUGIN_FILES));
 	const files = await Promise.all(
 		uris.map(
-			async (uri) =>
-				[uri.path.slice(folder.path.length + 1), await textOf(uri)] as const,
+			async (uri) => [uri.path.slice(folder.path.length + 1), await textOf(uri)] as const,
 		),
 	);
 
@@ -222,7 +219,9 @@ function refreshSimulatorSoon(changed: vscode.Uri) {
 	clearTimeout(simulatorTimer);
 	simulatorTimer = setTimeout(() => {
 		refreshSimulator(changed).catch((error: Error) =>
-			output.appendLine(`Failed to refresh the simulator after ${changed.path}: ${error.message}`),
+			output.appendLine(
+				`Failed to refresh the simulator after ${changed.path}: ${error.message}`,
+			),
 		);
 	}, SIMULATOR_DELAY_MS);
 }
