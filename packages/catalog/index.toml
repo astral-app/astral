@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.56.0"
 published = "0.56.0"
-sequence = 82
+sequence = 83
 
 [compatibility]
 passive = []
@@ -199,6 +199,26 @@ name = "adrian"
 id = "224617799434108928"
 
 [[plugins.previous]]
+version = "0.0.19"
+min_api_version = "0.10.0"
+commit = "fefdb47bc9253e0f251d668a65a2944f278cfa16"
+folder = "packages/addons/plugins/reviewdb"
+base = "plugins/astral.reviewdb@0.0.19/"
+permissions = [
+	"secrets",
+	"discord.api",
+	"network",
+	"storage",
+	"ui.web_auth",
+	"ui.toasts",
+	"ui.dialogs",
+	"ui.insert",
+	"ui.message_actions",
+	"events.gateway",
+	"discord.users",
+]
+
+[[plugins.previous]]
 version = "0.0.15"
 min_api_version = "0.2.0"
 commit = "0c2f7e3eda8e7b64a0aec8e5580030d84d459d45"
@@ -224,26 +244,6 @@ min_api_version = "0.1.55"
 commit = "5206b37ed2c51bf93d7a9a6a2880128ac185e32c"
 folder = "packages/addons/plugins/reviewdb"
 base = "plugins/astral.reviewdb@0.0.10/"
-permissions = [
-	"secrets",
-	"discord.api",
-	"network",
-	"storage",
-	"ui.web_auth",
-	"ui.toasts",
-	"ui.dialogs",
-	"ui.insert",
-	"ui.message_actions",
-	"events.gateway",
-	"discord.users",
-]
-
-[[plugins.previous]]
-version = "0.0.9"
-min_api_version = "0.1.45"
-commit = "01ab1270754254323cfe8bdfb65a925f6c1868ed"
-folder = "packages/addons/plugins/reviewdb"
-base = "plugins/astral.reviewdb@0.0.9/"
 permissions = [
 	"secrets",
 	"discord.api",
@@ -1233,6 +1233,22 @@ name = "adrian"
 id = "224617799434108928"
 
 [[plugins.previous]]
+version = "0.0.11"
+min_api_version = "0.2.0"
+commit = "29956f363ae6ce32b699c913038aedfd5a894dce"
+folder = "packages/addons/plugins/enhanced-blocking"
+base = "plugins/astral.enhanced-blocking@0.0.11/"
+permissions = [
+	"events.messages.filter",
+	"ui.patch",
+	"discord.messages",
+	"discord.messages.content",
+	"discord.relationships",
+	"net.discord",
+	"events.gateway",
+]
+
+[[plugins.previous]]
 version = "0.0.9"
 min_api_version = "0.1.57"
 commit = "6bea57ad6662ef537a82354244b4ee621e225929"
@@ -1254,22 +1270,6 @@ min_api_version = "0.1.55"
 commit = "3c86cfdcbcf861346e9724e6f5b6523a7f0db85e"
 folder = "packages/addons/plugins/enhanced-blocking"
 base = "plugins/astral.enhanced-blocking@0.0.8/"
-permissions = [
-	"events.messages.filter",
-	"ui.patch",
-	"discord.messages",
-	"discord.messages.content",
-	"discord.relationships",
-	"net.discord",
-	"events.gateway",
-]
-
-[[plugins.previous]]
-version = "0.0.6"
-min_api_version = "0.0.0"
-commit = "01ab1270754254323cfe8bdfb65a925f6c1868ed"
-folder = "packages/addons/plugins/enhanced-blocking"
-base = "plugins/astral.enhanced-blocking@0.0.6/"
 permissions = [
 	"events.messages.filter",
 	"ui.patch",
