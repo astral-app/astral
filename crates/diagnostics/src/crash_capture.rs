@@ -11,6 +11,7 @@ pub const CRASHED: &str = super::exit_record::CRASHED;
 pub const MAX_FRAMES: usize = 32;
 const RECORD_BYTES: usize = 256;
 const LINE_BYTES: usize = 160;
+const TASK_BYTES: usize = 256;
 const ALTERNATE_STACK_BYTES: usize = 64 * 1024;
 const MAX_FRAME_SPAN: u64 = 1 << 20;
 const SYMBOLIZE_SECONDS: u32 = 2;
@@ -135,6 +136,16 @@ pub fn frame_line(index: usize, address: u64, image: Option<(&[u8], u64)>) -> Li
     };
 
     line.push(b"\n");
+
+    line
+}
+
+pub fn task_line(name: &str) -> Line<TASK_BYTES> {
+    let mut line = Line::new();
+    let shown = name.len().min(TASK_BYTES - exit_record::TASK.len() - 1);
+    line.push(exit_record::TASK.as_bytes())
+        .push(&name.as_bytes()[..shown])
+        .push(b"\n");
 
     line
 }
@@ -340,6 +351,11 @@ fn capture(signal: c_int, info: *mut libc::siginfo_t, context: *mut c_void) {
     let time = u64::try_from(unsafe { libc::time(core::ptr::null_mut()) }).unwrap_or(0);
     let fault = fault_address(info);
     write_all(file, header(time, signal, fault).bytes());
+
+    if let Some(name) = astral_base::running_task::name() {
+        write_all(file, task_line(name).bytes());
+    }
+
     let (program, frame) = registers(context);
     let mut frames = [0u64; MAX_FRAMES];
     let count = walk(program, frame, &mut frames);
