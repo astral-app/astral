@@ -12,7 +12,7 @@ import { tags, type Tag } from '@lezer/highlight';
 import { highlight, type ApiEntry } from '~/studio/engine/tools';
 
 const KEYWORDS =
-	'and break class continue defer do else elseif end enum export false fn for function goto if in is local new nil not or record repeat return switch case default then true try until while begin'.split(
+	'and break class continue defer do else elseif end enum export false fn for function goto if in is local match new nil not or record repeat return switch case default then true try until while begin'.split(
 		' ',
 	);
 const BUILTINS =
@@ -50,7 +50,7 @@ const CAPTURE_TAGS: Record<string, Tag> = {
 const LANGUAGE_DATA = {
 	commentTokens: { line: '--', block: { open: '--[[', close: ']]' } },
 	closeBrackets: { brackets: ['(', '[', '{', '"', "'"] },
-	indentOnInput: /^\s*(?:elseif|else|end|until|\}|\)|\])$/,
+	indentOnInput: /^\s*(?:elseif|else|end|until|case\b.*\bthen|\}|\)|\])$/,
 };
 
 function tagOf(capture: string): Tag | undefined {
@@ -101,7 +101,7 @@ export const pluto = [EditorState.languageData.of(() => [LANGUAGE_DATA]), highli
 
 export const INCREASE_INDENT =
 	/^((?!--).)*((\b(else|function|fn|then|do|repeat|class|begin)\b((?!\b(end|until)\b).)*)|(\{\s*)|(\(\s*)|(\[\s*))$/;
-export const DECREASE_INDENT = /^\s*((\b(elseif|else|end|until)\b)|(\})|(\))|(\]))/;
+export const DECREASE_INDENT = /^\s*((\b(elseif|else|end|until)\b)|(case\b.*\bthen\b)|(\})|(\))|(\]))/;
 export const FUNCTION_DECLARATION = /^\s*(?:local\s+)?(?:fn|function)\s+([A-Za-z_][\w.:]*)\s*\(/;
 
 /**

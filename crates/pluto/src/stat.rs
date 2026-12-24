@@ -1513,6 +1513,7 @@ impl Parser<'_> {
                 self.globalstatfunc(line)?;
             }
             TK_NAME if self.is_record() => self.recordstat()?,
+            TK_NAME if self.is_match() => self.matchstat(line, prop)?,
             TK_NAME if self.is_defer() => self.deferstat(line)?,
             TK_NAME if self.is_try() => {
                 let mut nothing = ExpDesc::default();

@@ -87,10 +87,11 @@ fn is_member(token: &Token) -> bool {
 fn is_match_arm(token: &Token) -> bool {
     token.text == "case"
         && token.before.trim().is_empty()
-        && token
-            .after
-            .split(|character: char| !is_word_byte(character as u8))
-            .any(|word| word == "then")
+        && (token.after.trim_end().ends_with(['{', ','])
+            || token
+                .after
+                .split(|character: char| !is_word_byte(character as u8))
+                .any(|word| word == "then"))
 }
 
 fn is_defer(token: &Token) -> bool {

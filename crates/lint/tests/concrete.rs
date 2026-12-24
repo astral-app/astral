@@ -219,6 +219,26 @@ fn is_is_a_word_only_where_it_tests_for_a_record() {
 }
 
 #[test]
+fn match_is_a_word_only_where_it_opens_arms() {
+    let source = "match (event) do\ncase { type = 1, author = { name, bot = true }, content is string } if #content > 1 then\n\treturn name\ncase { a }, is Point, _ then\n\tmatch a do case 1 then print(a) end\ncase if_value then\nend\nlocal match = string.match\nmatch(a, b)\nmatch.x = 1\ndo local case = 1 end\n";
+    let tree = parse(source);
+    let shape = tree.root_node().to_sexp();
+
+    assert!(!tree.root_node().has_error(), "{shape}");
+
+    for (kind, count) in [
+        ("match_statement", 2),
+        ("match_arm", 4),
+        ("pattern: (table_pattern", 2),
+        ("pattern_field", 6),
+        ("type_pattern", 1),
+        ("wildcard", 1),
+    ] {
+        assert_eq!(shape.matches(kind).count(), count, "{kind} in {shape}");
+    }
+}
+
+#[test]
 fn fields_name_the_parts_of_a_declaration() {
     let source = "local fn add(a: number, b = 1): number\n\treturn a + b\nend\n";
     let tree = parse(source);

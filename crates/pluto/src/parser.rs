@@ -65,6 +65,7 @@ pub struct Parser<'s> {
     pub tryn: StrId,
     pub recordn: StrId,
     pub isn: StrId,
+    pub matchn: StrId,
     pub findings: Vec<Findings>,
     pub optimizer: Option<crate::optimize::Optimizer>,
     pub reporter: Reporter<'s>,
@@ -86,6 +87,7 @@ impl<'s> Parser<'s> {
         let tryn = strings.intern(b"try");
         let recordn = strings.intern(b"record");
         let isn = strings.intern(b"is");
+        let matchn = strings.intern(b"match");
         let first = tokens[0];
         Parser {
             strings,
@@ -118,6 +120,7 @@ impl<'s> Parser<'s> {
             tryn,
             recordn,
             isn,
+            matchn,
             findings: Vec::new(),
             optimizer: None,
             reporter,
@@ -1098,6 +1101,7 @@ impl<'s> Parser<'s> {
             }
             TK_ELSE | TK_ELSEIF | TK_END | TK_EOS => true,
             TK_UNTIL => withuntil,
+            TK_CASE => self.fs_ref().block().ty == BlockType::Arm,
             _ => false,
         }
     }

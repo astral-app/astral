@@ -407,6 +407,7 @@ impl<'s, 't> Walker<'s, 't> {
             "function_declaration" => self.declaration(node),
             "class_declaration" => self.class(node),
             "if_statement" => self.choice(node),
+            "match_statement" => self.matched(node),
             "compile_time_if_statement" | "switch_statement" => self.loose(node, &[]),
             "while_statement" | "repeat_statement" => self.repeated(node),
             "for_statement" => self.counted(node),
@@ -604,6 +605,105 @@ impl<'s, 't> Walker<'s, 't> {
         }
 
         (self.env, self.ended) = self.joined(sides);
+    }
+
+    fn matched(&mut self, node: Node<'t>) {
+        let value = node
+            .child_by_field_name("value")
+            .map_or_else(Type::unknown, |value| self.expression(value));
+        let before = self.env.clone();
+        let mut sides = Vec::new();
+        let mut fits_anything = false;
+
+        for arm in node.children_by_field_name("arm") {
+            let patterns = arm.children_by_field_name("pattern");
+            let condition = arm.child_by_field_name("condition");
+            self.bind(&patterns, &value);
+
+            if let Some(condition) = condition {
+                self.expression(condition);
+                self.narrow(condition, true);
+            }
+
+            if let Some(body) = arm.child_by_field_name("body") {
+                self.block(body);
+            }
+
+            fits_anything |= condition.is_none()
+                && patterns.iter().any(|pattern| pattern.kind() == "wildcard");
+            sides.push((
+                std::mem::replace(&mut self.env, before.clone()),
+                self.ended,
+            ));
+            self.ended = false;
+        }
+
+        if !fits_anything {
+            sides.push((before, false));
+        }
+
+        (self.env, self.ended) = self.joined(sides);
+    }
+
+    fn bind(&mut self, patterns: &[Node<'t>], value: &Type) {
+        let mut bound = Vec::new();
+
+        for pattern in patterns {
+            self.pattern(*pattern, value, &mut bound);
+        }
+
+        let mut declared = HashSet::new();
+
+        for (name, _) in &bound {
+            let text = self.text(*name);
+
+            if !declared.insert(text) {
+                continue;
+            }
+
+            let mut found = bound
+                .iter()
+                .filter(|(other, _)| self.text(*other) == text)
+                .fold(Type::default(), |found, (_, value)| found.join(value));
+            let times = bound
+                .iter()
+                .filter(|(other, _)| self.text(*other) == text)
+                .count();
+
+            if times < patterns.len() {
+                found.add(Part::Nil(None));
+            }
+
+            self.declare(*name, found, true);
+        }
+    }
+
+    fn pattern(&mut self, node: Node<'t>, value: &Type, bound: &mut Vec<(Node<'t>, Type)>) {
+        if node.kind() != "table_pattern" {
+            if !matches!(node.kind(), "wildcard" | "type_pattern") {
+                self.expression(node);
+            }
+
+            return;
+        }
+
+        for field in node.children_by_field_name("field") {
+            let Some(name) = field.child_by_field_name("name") else {
+                continue;
+            };
+            let found = self
+                .field(name, &value.without_nil(), self.text(name))
+                .without_nil();
+
+            if let Some(inner) = field.child_by_field_name("value") {
+                self.pattern(inner, &found, bound);
+            } else if let Some(tested) = field.child_by_field_name("record") {
+                let tested = of_kind(self.text(tested)).unwrap_or_else(Type::unknown);
+                bound.push((name, tested));
+            } else {
+                bound.push((name, found));
+            }
+        }
     }
 
     fn widen(&mut self, node: Node<'t>) {
@@ -1394,11 +1494,18 @@ impl<'s, 't> Walker<'s, 't> {
                 }
             }
             "binary_expression" => self.narrow_binary(node, is_true),
-            "record_test" if is_true => {
-                if let Some(place) = node
-                    .child_by_field_name("value")
-                    .and_then(|value| self.place(value))
-                {
+            "record_test" => {
+                let (Some(value), Some(tested)) = (
+                    node.child_by_field_name("value"),
+                    node.child_by_field_name("record"),
+                ) else {
+                    return;
+                };
+                let kind = self.text(tested);
+
+                if of_kind(kind).is_some() {
+                    self.narrow_kind(value, kind, is_true);
+                } else if is_true && let Some(place) = self.place(value) {
                     self.env.insert(place, Type::unknown());
                 }
             }

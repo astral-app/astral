@@ -9,6 +9,14 @@ fn a_defer_block_is_indented_like_any_other() {
 }
 
 #[test]
+fn the_arms_of_a_match_line_up_with_it() {
+    let source = "local fn show(event)\n\tmatch event do\n\tcase { author = { bot = true }, name } if #name > 1 then\n\t\tprint(name)\n\tcase {\n\t\tkind = 1,\n\t\tcontent is string,\n\t} then\n\t\tprint(content)\n\tcase _ then\n\t\tif on then\n\t\t\tprint(1)\n\t\tend\n\tend\n\treturn event\nend\n";
+
+    assert_eq!(format(source), source);
+    assert_eq!(format(&source.replace('\t', "")), source);
+}
+
+#[test]
 fn a_function_may_be_called_continue() {
     let source = "local token = astral.background.continue(\"Upload\", fn(kind, held)\n\tprint(kind, held)\nend)\n\nfor index = 1, 2 do\n\tcontinue\nend\n";
 

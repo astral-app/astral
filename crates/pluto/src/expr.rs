@@ -2062,8 +2062,8 @@ impl Parser<'_> {
                 if let Some(prop) = prop.as_deref_mut() {
                     self.types.emplace_type(&mut prop.h[0], ValType::Bool);
                 }
-            } else if self.is_record_test() {
-                self.record_test(v)?;
+            } else if self.is_type_test() {
+                self.type_test(v)?;
                 if let Some(prop) = prop.as_deref_mut() {
                     prop.h[0].clear();
                     self.types.emplace_type(&mut prop.h[0], ValType::Bool);

@@ -44,6 +44,7 @@ const WORDS: &[&str] = &[
     "try",
     "record",
     "is",
+    "match",
     "default",
     "$if",
     "$elseif",
@@ -469,6 +470,7 @@ impl Parser<'_> {
                 let keyword = self.anonymous();
                 Some(self.finish("continue_statement", Kids::default().add(keyword)))
             }
+            "match" if self.opens_match() => Some(self.match_statement()),
             "switch" => self.attempt(Self::switch_statement),
             "class" => self.attempt(|parser| parser.class_declaration(None)),
             "enum" => self.attempt(|parser| parser.enum_declaration(None)),
@@ -776,6 +778,147 @@ impl Parser<'_> {
         let end = self.expect("end");
         kids.add(end);
         self.finish("switch_statement", &kids)
+    }
+
+    fn opens_match(&self) -> bool {
+        let mut depth = 0usize;
+
+        for offset in 1.. {
+            let token = self.token_at(offset);
+            let text = self.text_of(token);
+
+            match token.kind {
+                TokenKind::End => return false,
+                TokenKind::Keyword | TokenKind::Symbol | TokenKind::Name => {}
+                _ => continue,
+            }
+
+            match text {
+                "." | ":" | "," | "?." | "?:" | "[" if offset == 1 => return false,
+                "function" | "if" | "repeat" => depth += 1,
+                "fn" if self.is_at(offset + 1, "(") => depth += 1,
+                "do" if depth == 0 => return self.is_at(offset + 1, "case"),
+                "(" | "{" | "[" | "do" => depth += 1,
+                ")" | "}" | "]" | "end" | "until" => match depth.checked_sub(1) {
+                    Some(outer) => depth = outer,
+                    None => return false,
+                },
+                "local" | "while" | "for" | "return" | "break" | "goto" | "then" | "else"
+                | "elseif" | "::" | "=" | ";"
+                    if depth == 0 =>
+                {
+                    return false;
+                }
+                _ => {}
+            }
+        }
+
+        false
+    }
+
+    fn match_statement(&mut self) -> usize {
+        let mut kids = Kids::default();
+        let keyword = self.anonymous();
+        let value = self.expression();
+        let doing = self.expect("do");
+        kids.add(keyword).field("value", value).add(doing);
+
+        while self.is("case") {
+            let arm = self.match_arm();
+            kids.field("arm", arm);
+        }
+
+        let end = self.expect("end");
+        kids.add(end);
+        self.finish("match_statement", &kids)
+    }
+
+    fn match_arm(&mut self) -> usize {
+        let mut kids = Kids::default();
+        let keyword = self.anonymous();
+        let first = self.pattern();
+        kids.add(keyword).field("pattern", first);
+
+        while self.is(",") {
+            let comma = self.anonymous();
+            let pattern = self.pattern();
+            kids.add(comma).field("pattern", pattern);
+        }
+
+        if self.is("if") {
+            let keyword = self.anonymous();
+            let condition = self.expression();
+            kids.add(keyword).field("condition", condition);
+        }
+
+        let then = self.expect("then");
+        kids.add(then);
+        self.body(&mut kids, &["case"]);
+        self.finish("match_arm", &kids)
+    }
+
+    fn pattern(&mut self) -> usize {
+        let ends_after = |parser: &Self| {
+            parser.is_at(1, ",") || parser.is_at(1, "then") || parser.is_at(1, "if")
+        };
+
+        if self.is("_") && ends_after(self) {
+            return self.leaf("wildcard", true);
+        }
+
+        if self.is("{") {
+            return self.table_pattern();
+        }
+
+        if self.is("is") && self.is_type_at(1) {
+            let mut kids = Kids::default();
+            self.type_test(&mut kids);
+            return self.finish("type_pattern", &kids);
+        }
+
+        self.expression()
+    }
+
+    fn table_pattern(&mut self) -> usize {
+        let mut kids = Kids::default();
+        let open = self.anonymous();
+        kids.add(open);
+
+        while self.is_name() || self.token().kind == TokenKind::Keyword && self.is_at(1, "=") {
+            let field = self.pattern_field();
+            kids.field("field", field);
+
+            if !self.is(",") && !self.is(";") {
+                break;
+            }
+
+            let separator = self.anonymous();
+            kids.add(separator);
+        }
+
+        let close = self.expect("}");
+        kids.add(close);
+        self.finish("table_pattern", &kids)
+    }
+
+    fn pattern_field(&mut self) -> usize {
+        let mut kids = Kids::default();
+        let name = self.leaf("identifier", true);
+        kids.field("name", name);
+
+        if self.is("=") {
+            let equals = self.anonymous();
+            let value = if self.is("{") {
+                self.table_pattern()
+            } else {
+                self.expression()
+            };
+            kids.add(equals).field("value", value);
+        } else if self.is("is") && self.is_type_at(1) {
+            self.type_test(&mut kids);
+        }
+
+        self.finish("pattern_field", &kids)
     }
 
     fn case_clause(&mut self) -> usize {
@@ -1334,20 +1477,27 @@ impl Parser<'_> {
 
         let value = self.simple();
 
-        if self.is("is") && self.is_name_at(1) {
+        if self.is("is") && self.is_type_at(1) {
             return self.record_test(value);
         }
 
         value
     }
 
-    fn record_test(&mut self, value: usize) -> usize {
+    fn is_type_at(&self, offset: usize) -> bool {
+        self.is_name_at(offset) || self.is_at(offset, "nil") || self.is_at(offset, "function")
+    }
+
+    fn type_test(&mut self, kids: &mut Kids) {
         let keyword = self.anonymous();
-        let record = self.identifier();
+        let record = self.leaf("identifier", true);
+        kids.add(keyword).field("record", record);
+    }
+
+    fn record_test(&mut self, value: usize) -> usize {
         let mut kids = Kids::default();
-        kids.field("value", value)
-            .add(keyword)
-            .field("record", record);
+        kids.field("value", value);
+        self.type_test(&mut kids);
         self.finish("record_test", &kids)
     }
 

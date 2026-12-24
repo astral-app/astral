@@ -1,6 +1,6 @@
 # Plugins
 
-Plugins are [Pluto](https://pluto-lang.org) 0.14 files, a superset of Lua 5.5. astral's Pluto also reads `fn` as `function`, and astral's own code writes `fn` (`local fn add(a, b)`, `astral.async(fn() ... end)`), so `fn` is a keyword and can't name a variable; plugins built for astral 0.10 and earlier load from bytecode and keep working. astral also reads `match`: `match event do`, then arms of `case <pattern> then`, then `end`, runs the first arm whose pattern fits. A pattern is `_`, any value compared with `==`, or a table shape `{ type = astral.DispatchType.MessageCreate, author, content }`. A table shape fits when every `field = value` is equal and every bare field is present, and the bare fields become locals in the arm. Join patterns with commas to match any of them. Compound assignment (`count += 1`), `!=`, optional chaining (`message?.author?.id`), the pipe operator (`text |> trim`), lambdas (`|x| -> x.id`), string interpolation (`$"{name} joined"`), `for list as item`, `continue`, `??` and `??=`, default arguments and the rest of Pluto's syntax work everywhere, and plain Lua still runs. Pluto's safe libraries are globals from API 0.1.28: `base64`, `base32`, `base58`, `crypto` (hashes, `random`, AES, RSA), `url`, `xml`, `bigint` and `buffer`, and from API 0.5.0 `canvas`, which draws pixels and QR codes and encodes them as PNG for `astral.images.from_png`. `regex` takes JavaScript-style patterns (`regex.new("/(\\d+)kg/gi")`; a bare pattern has no flags) and runs on a linear-time engine, so a user's pattern can't stall Discord; it has no lookaround or backreferences, and a pattern it can't compile raises an error. `pattern:match(text)` returns the groups (`[0]` is the whole match, named groups by name) or nil, `pattern:search(text, offset)` returns the 1-based start and end, `pattern:replace(text, with)` puts in `with` literally and `pattern:substitute(text, with)` expands `$1`, `$&`, `$<name>` and `$$`; both replace every match with the `g` flag and the first one without it. Pluto's libraries that reach outside the sandbox (`http`, `socket`, `ffi`, `io` and the rest), and its `json` and `assert`, are not available; use `astral.json` and Lua's `assert`. Loop variables are constant, as in Lua 5.5. astral runs no native plugin code, so a plugin works the same on jailbroken and sideloaded installs and cannot crash Discord.
+Plugins are [Pluto](https://pluto-lang.org) 0.14 files, a superset of Lua 5.5. astral's Pluto also reads `fn` as `function`, and astral's own code writes `fn` (`local fn add(a, b)`, `astral.async(fn() ... end)`), so `fn` is a keyword and can't name a variable; plugins built for astral 0.10 and earlier load from bytecode and keep working. Compound assignment (`count += 1`), `!=`, optional chaining (`message?.author?.id`), the pipe operator (`text |> trim`), lambdas (`|x| -> x.id`), string interpolation (`$"{name} joined"`), `for list as item`, `continue`, `??` and `??=`, default arguments and the rest of Pluto's syntax work everywhere, and plain Lua still runs. Pluto's safe libraries are globals from API 0.1.28: `base64`, `base32`, `base58`, `crypto` (hashes, `random`, AES, RSA), `url`, `xml`, `bigint` and `buffer`, and from API 0.5.0 `canvas`, which draws pixels and QR codes and encodes them as PNG for `astral.images.from_png`. `regex` takes JavaScript-style patterns (`regex.new("/(\\d+)kg/gi")`; a bare pattern has no flags) and runs on a linear-time engine, so a user's pattern can't stall Discord; it has no lookaround or backreferences, and a pattern it can't compile raises an error. `pattern:match(text)` returns the groups (`[0]` is the whole match, named groups by name) or nil, `pattern:search(text, offset)` returns the 1-based start and end, `pattern:replace(text, with)` puts in `with` literally and `pattern:substitute(text, with)` expands `$1`, `$&`, `$<name>` and `$$`; both replace every match with the `g` flag and the first one without it. Pluto's libraries that reach outside the sandbox (`http`, `socket`, `ffi`, `io` and the rest), and its `json` and `assert`, are not available; use `astral.json` and Lua's `assert`. Loop variables are constant, as in Lua 5.5. astral runs no native plugin code, so a plugin works the same on jailbroken and sideloaded installs and cannot crash Discord.
 
 `defer ... end` runs a block when the scope around it ends: when the function returns, a loop breaks or an error passes through. Several run last first. It cannot return. A plugin that is stopped or reloaded while its task waits still runs what that task deferred.
 
@@ -44,6 +44,32 @@ local fn author_of(data)
 	return data.author.username
 end
 ```
+
+`value is string` tests a value's type the same way. Besides records, `is` takes `number`, `int`, `float`, `string`, `boolean`, `table`, `function`, `userdata` and `nil`. The type names need API 0.18.0.
+
+`match value do`, then arms of `case <pattern> then`, then `end`, runs the first arm whose pattern fits. A pattern is one of these:
+
+- `_` fits anything.
+- `is string` or `is Reply` tests the type.
+- `{ kind = "reply", author }` is a table shape. It fits when every `field = value` is equal and every bare field is there. Bare fields become locals in the arm. `content is string` also tests the field's type, and `author = { name, bot = true }` describes the table inside a field.
+- Any other value is compared with `==`.
+
+Join patterns with commas to match any of them. A name that the pattern which fit doesn't have is `nil`. `if` after the patterns adds a condition, which can use the names; when it is false, the next arm is tried. Each `case` starts its own arm, and none falls through to the next. `match` and `case` can still name variables. It needs API 0.18.0.
+
+```lua
+match event do
+case { author = { name, bot = true } } then
+	log("bot", name)
+case { content is string, author } if #content > 100 then
+	log("long", author.name)
+case { edited }, { deleted } then
+	log("changed", edited or deleted)
+case _ then
+	log("other")
+end
+```
+
+The editor and `astral lint` warn when a `match` over the values of an astral enum, such as `case astral.NodeKind.Reply then`, leaves some of them out and has no `case _ then`.
 
 `astral lint` compiles every plugin with Pluto under a Lua 5.5 `global` declaration of the sandbox's globals (the base functions, the standard and Pluto libraries, `regex`, `require` and `astral`), so a mistyped or undeclared global is a compile error rather than a silent `nil`, and fails on its warnings (unused locals, shadowed names, and type-hint mismatches such as `local count: number = "three"` or a `string` passed to a `value: number` parameter), fails when Pluto code in this repository writes `function` instead of `fn` (`astral format` rewrites it), and fails when a plugin calls an API whose permission its manifest doesn't declare (the map is `packages/sdk/permissions.toml`, which core's tests regenerate with `ASTRAL_UPDATE_PERMISSIONS=1`), and when a `res://` image is missing from `packages/sdk/res-images.txt`, the first column of Phoenix's `PhoenixFatClient.framework/rn_shared_images.txt`. It also fails on code that hand-rolls what a newer API does: an `if astral.x then` or `type(astral.x) == "function"` guard on an SDK function, which `min_api_version` and the manifest's permissions already guarantee; `utf8.len` or `utf8.offset` used to count or cut text, which `astral.text.length`, `astral.text.truncate` and `astral.ui.text_width` do without splitting emoji; and a top-level `local …cache = {}` or `local resolved = {}` table that grows with every key, which `astral.cache.lru(capacity)` keeps bounded. It also fails on a string declared outside a loop that the loop only ever appends to with `..`, which Pluto's `buffer.new()`, `buffer.append` and `buffer.tostring` build without copying the whole string each pass. The studio and `astral lsp` show the same findings as warnings; there is no formatter for Pluto, so match the surrounding style.
 

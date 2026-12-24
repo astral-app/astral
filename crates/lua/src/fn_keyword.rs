@@ -113,16 +113,6 @@ pub fn restore_message(message: &str, original: &[u8]) -> String {
 }
 
 pub fn desugar(source: &[u8]) -> Cow<'_, [u8]> {
-    let functions = desugar_functions(source);
-    let matched = match crate::match_sugar::desugar(&functions) {
-        Cow::Owned(written) => Some(written),
-        Cow::Borrowed(_) => None,
-    };
-
-    matched.map_or(functions, Cow::Owned)
-}
-
-fn desugar_functions(source: &[u8]) -> Cow<'_, [u8]> {
     if source.first() == Some(&BYTECODE_SIGNATURE) {
         return Cow::Borrowed(source);
     }

@@ -68,6 +68,8 @@ pub enum BlockType {
     Default,
     Break,
     Continue,
+    Match,
+    Arm,
 }
 
 /// A local variable known to be a record from here to the end of a block.

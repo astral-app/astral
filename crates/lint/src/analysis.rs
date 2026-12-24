@@ -24,6 +24,8 @@ pub enum SymbolKind {
     Local,
     Parameter,
     Function,
+    /// A name that a `case` takes from the field of the same name.
+    Field,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -268,6 +270,7 @@ impl<'s> Walker<'s> {
             "field" => self.table_field(node),
             "assignment_statement" => self.assignment(node),
             "function_call" => self.call(node),
+            "match_arm" => self.match_arm(node),
             "return_statement" => self.return_statement(node),
             "identifier" => {
                 self.reference(node);
@@ -586,6 +589,56 @@ impl<'s> Walker<'s> {
         });
     }
 
+    fn match_arm(&mut self, node: Node) {
+        self.scoped(|walker| {
+            for pattern in field_children(node, "pattern") {
+                walker.pattern(pattern);
+            }
+
+            for part in ["condition", "body"] {
+                if let Some(part) = node.child_by_field_name(part) {
+                    walker.walk(part);
+                }
+            }
+        });
+    }
+
+    fn pattern(&mut self, node: Node) {
+        if node.kind() != "table_pattern" {
+            self.walk(node);
+            return;
+        }
+
+        for field in field_children(node, "field") {
+            if let Some(value) = field.child_by_field_name("value") {
+                self.pattern(value);
+                continue;
+            }
+
+            if let Some(record) = field.child_by_field_name("record") {
+                self.reference(record);
+            }
+
+            if let Some(name) = field.child_by_field_name("name") {
+                self.bind(name);
+            }
+        }
+    }
+
+    fn bind(&mut self, name: Node) {
+        let text = self.text(name);
+        let is_bound = self
+            .scopes
+            .last()
+            .is_some_and(|scope| scope.iter().any(|(known, _)| known == text));
+
+        if is_bound {
+            self.reference(name);
+        } else {
+            self.declare(name, SymbolKind::Field, Value::Unknown);
+        }
+    }
+
     fn index(&mut self, node: Node, field_name: &str) {
         let assigns = std::mem::take(&mut self.assigning);
         let table = node.child_by_field_name("table");
@@ -800,6 +853,8 @@ fn outline_of(source: &str, node: Node, analysis: &Analysis) -> Vec<OutlineItem>
             | "do_statement"
             | "defer_statement"
             | "if_statement"
+            | "match_statement"
+            | "match_arm"
             | "block" => {
                 let nested = outline_of(source, child, analysis);
                 items.extend(

@@ -1,4 +1,5 @@
 pub mod analysis;
+pub mod cases;
 pub mod consts;
 pub mod costs;
 pub mod diff;

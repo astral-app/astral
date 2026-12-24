@@ -123,6 +123,10 @@ fn kinds_of(value: &Value) -> u16 {
     }
 }
 
+fn malformed() -> Error {
+    Error::message("malformed record in the bytecode")
+}
+
 impl Vm {
     fn shape(&mut self, text: &Value) -> Result<Rc<Shape>, Error> {
         let address = text.identity();
@@ -134,7 +138,7 @@ impl Vm {
         let shape = text
             .str_bytes()
             .and_then(|bytes| parse(self, bytes))
-            .ok_or_else(|| Error::message("malformed record in the bytecode"))?;
+            .ok_or_else(malformed)?;
         let shape = Rc::new(shape);
         self.shapes.0.insert(address, (text.clone(), shape.clone()));
 
@@ -157,6 +161,11 @@ impl Vm {
     /// Whether `value` has every field that the record in `text` declares, each of its type.
     /// Reads no other field, so a lazy table stays lazy.
     pub(crate) fn fits(&mut self, value: Value, text: &Value) -> Result<bool, Error> {
+        if let Some([b'=', letter]) = text.str_bytes() {
+            let kind = kind_of(*letter).ok_or_else(malformed)?;
+            return Ok(kind & kinds_of(&value) != 0);
+        }
+
         let shape = self.shape(text)?;
         let mut open = vec![(value, 0)];
         let mut seen = HashMap::new();

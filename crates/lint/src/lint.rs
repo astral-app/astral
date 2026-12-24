@@ -104,6 +104,21 @@ impl ApiEntries {
         elsewhere.next().is_none().then(|| found.clone())
     }
 
+    /// The members of the enum at `path`; nothing when it is no enum.
+    pub fn members(&self, path: &str) -> Vec<String> {
+        if self.kinds.get(path).is_none_or(|kind| kind != "enum") {
+            return Vec::new();
+        }
+
+        let prefix = format!("{path}.");
+
+        self.kinds
+            .range(prefix.clone()..)
+            .map_while(|(member, _)| member.strip_prefix(&prefix))
+            .map(str::to_owned)
+            .collect()
+    }
+
     pub fn is_function(&self, path: &str) -> bool {
         self.kinds.get(path).is_some_and(|kind| kind == "function")
     }
@@ -411,6 +426,19 @@ fn modern_problems(source: &str, entries: &ApiEntries) -> Vec<Problem> {
         .collect()
 }
 
+fn case_problems(source: &str, entries: &ApiEntries) -> Vec<Problem> {
+    crate::cases::findings(source, &|path| entries.members(path))
+        .into_iter()
+        .map(|finding| {
+            Problem::new(
+                line_of(source, finding.start),
+                Severity::Warning,
+                finding.message,
+            )
+        })
+        .collect()
+}
+
 fn hot_path_problems(source: &str) -> Vec<Problem> {
     crate::hot_path::findings(source)
         .iter()
@@ -476,6 +504,7 @@ pub fn lint(input: &LintInput) -> Vec<Problem> {
         problems.extend(api_problems(input.source, &mask, entries));
         problems.extend(argument_problems(input.source, &mask, entries));
         problems.extend(modern_problems(input.source, entries));
+        problems.extend(case_problems(input.source, entries));
     }
 
     problems.extend(literal_problems(input.source, input.literals));

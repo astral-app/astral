@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use regex::Regex;
 
 use crate::ApiEntry;
-use crate::analysis::{Analysis, Span, analyse};
+use crate::analysis::{Analysis, Span, SymbolKind, analyse};
 use crate::workspace::{
     Files, SETTINGS, locale_files, lua_files, module_file, toml_key, toml_string_value,
 };
@@ -408,6 +408,12 @@ pub fn rename(
 
     if !valid {
         return Err(format!("{name} is not a valid name here"));
+    }
+
+    if let Target::Local(symbol) = target
+        && analysis.symbols[*symbol].kind == SymbolKind::Field
+    {
+        return Err("a case takes this name from the table's field, so it can't be renamed".into());
     }
 
     let mut edits: BTreeMap<PathBuf, Vec<Span>> = BTreeMap::new();

@@ -38,8 +38,9 @@ const BUILTIN_FUNCTIONS: [&str; 21] = [
     "xpcall",
 ];
 
-const CONDITIONAL: [&str; 11] = [
+const CONDITIONAL: [&str; 12] = [
     "if", "then", "elseif", "else", "switch", "case", "default", "$if", "$elseif", "$else", "$end",
+    "match",
 ];
 
 const REPEAT: [&str; 7] = ["for", "while", "repeat", "until", "do", "in", "as"];
@@ -202,7 +203,9 @@ fn identifier_patterns(node: Node, text: &str, found: &mut Vec<(usize, &'static 
     if ["enum_declaration", "record_declaration"]
         .iter()
         .any(|declaration| is_field_of(node, "name", declaration))
-        || is_field_of(node, "record", "record_test")
+        || ["record_test", "type_pattern", "pattern_field"]
+            .iter()
+            .any(|test| is_field_of(node, "record", test))
     {
         found.push((16, "type"));
     }
@@ -218,6 +221,13 @@ fn identifier_patterns(node: Node, text: &str, found: &mut Vec<(usize, &'static 
     if ["field_declaration", "record_field"]
         .iter()
         .any(|declaration| is_field_of(node, "name", declaration))
+    {
+        found.push((20, "property"));
+    }
+    if named_by(node, "pattern_field")
+        && node
+            .parent()
+            .is_some_and(|field| field.child_by_field_name("value").is_some())
     {
         found.push((20, "property"));
     }

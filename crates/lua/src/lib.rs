@@ -24,7 +24,6 @@ pub mod instrument;
 pub mod json;
 pub mod libraries;
 pub mod live_values;
-pub mod match_sugar;
 pub mod origins;
 pub mod platform_constants;
 pub mod plugins;

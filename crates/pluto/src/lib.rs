@@ -9,6 +9,7 @@ mod func;
 pub mod hashes;
 mod lexer;
 mod listing;
+mod matching;
 mod number;
 mod opcodes;
 mod optimize;
@@ -82,7 +83,7 @@ fn parse(
 }
 
 /// Changes whenever the compiler writes different bytecode for the same source.
-pub const BYTECODE_VERSION: &str = "Pluto 0.14.1, astral 1";
+pub const BYTECODE_VERSION: &str = "Pluto 0.14.1, astral 2";
 
 pub fn compile(source: &[u8], chunkname: &str) -> Result<Vec<u8>> {
     let (strings, main) = parse(source, chunkname, false)?;
