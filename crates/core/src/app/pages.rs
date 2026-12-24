@@ -51,6 +51,10 @@ enum Method {
     ActiveSoundPack,
     SelectSoundPack,
     ActiveEmojiPack,
+    Bundles,
+    ApplyBundle,
+    StopBundle,
+    UninstallBundle,
     EmojiAnimated,
     Catalog,
     CatalogState,
@@ -117,6 +121,10 @@ impl Method {
             "activeSoundPack" => Method::ActiveSoundPack,
             "selectSoundPack" => Method::SelectSoundPack,
             "activeEmojiPack" => Method::ActiveEmojiPack,
+            "bundles" => Method::Bundles,
+            "applyBundle" => Method::ApplyBundle,
+            "stopBundle" => Method::StopBundle,
+            "uninstallBundle" => Method::UninstallBundle,
             "emojiAnimated" => Method::EmojiAnimated,
             "catalog" => Method::Catalog,
             "catalogState" => Method::CatalogState,
@@ -325,6 +333,15 @@ fn dispatch(current: &App, method: Method, arguments: &Arguments, reply: Option<
         Method::SoundPacks => current.packs(PackKind::Sounds),
         Method::ActiveSoundPack => json!(current.active_pack(PackKind::Sounds)),
         Method::ActiveEmojiPack => json!(current.active_pack(PackKind::Emoji)),
+        Method::Bundles => super::bundles::list(current),
+        Method::ApplyBundle => json!(super::bundles::apply(current, arguments.text(0))),
+        Method::StopBundle => {
+            super::bundles::stop(current, arguments.text(0));
+            Value::Null
+        }
+        Method::UninstallBundle => {
+            json!(super::bundles::uninstall(current, arguments.text(0)))
+        }
         Method::EmojiAnimated => json!(current.emoji_animated()),
         Method::Catalog => crate::plugins::marketplace::current_catalog(),
         Method::CatalogState => {

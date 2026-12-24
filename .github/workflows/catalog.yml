@@ -57,15 +57,15 @@ jobs:
           ASTRAL_SIGNING_KEY_FILE="$key" astral sign --changed
           rm -f "$key"
           astral test --only lua
-          if git diff --quiet; then
+          git add packages/addons packages/catalog
+          if git diff --cached --quiet; then
             echo "signed=false" >> "$GITHUB_OUTPUT"
             echo "Every addon was already signed." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add packages/catalog/transparency.log
-          git commit -qam "chore(catalog): sign addons"
+          git commit -qm "chore(catalog): sign addons"
           remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           for attempt in 1 2 3 4 5; do
             if git push -q "$remote" HEAD:main; then

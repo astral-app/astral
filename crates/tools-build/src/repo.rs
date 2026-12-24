@@ -2,7 +2,14 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 
-pub const PACK_KINDS: [&str; 4] = ["icon-packs", "emoji-packs", "font-packs", "sound-packs"];
+pub const PACK_KINDS: [&str; 5] = [
+    "icon-packs",
+    "emoji-packs",
+    "font-packs",
+    "sound-packs",
+    "bundles",
+];
+
 pub const CATALOG: &str = "packages/catalog/index.toml";
 const BUILT_VERSION: &str = include_str!("../../../version.txt").trim_ascii();
 

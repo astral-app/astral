@@ -10,7 +10,11 @@ use super::theme_merge::LocalThemes;
 use crate::app::own_themes;
 use crate::settings::pages as settings;
 
-use astral_sync_format::{CORE_BUCKET, LOCAL_BUCKET_PREFIX, stays_on_device};
+use crate::plugins::bundles::is_part;
+
+use astral_sync_format::{
+    BUNDLES, CORE_BUCKET, LOCAL_BUCKET_PREFIX, applied_parts, stays_on_device, used_parts,
+};
 
 pub const PLUGIN_BUCKET: &str = "plugins";
 pub const DEFAULT_APPLIED: &str = "discord";
@@ -53,6 +57,7 @@ fn listed_method(kind: &str) -> &'static str {
         "emoji-packs" => "emojiPacks",
         "font-packs" => "fontPacks",
         "sound-packs" => "soundPacks",
+        BUNDLES => "bundles",
         _ => "plugins",
     }
 }
@@ -82,7 +87,10 @@ fn installed_entries(kind: &str) -> Vec<Value> {
     settings::host_list(listed_method(kind))
         .into_iter()
         .filter(|entry| {
-            !flag(entry, "bundled") && !flag(entry, "internal") && !text(entry, "id").is_empty()
+            !flag(entry, "bundled")
+                && !flag(entry, "internal")
+                && !is_part(entry)
+                && !text(entry, "id").is_empty()
         })
         .collect()
 }
@@ -161,6 +169,29 @@ pub fn describe_installed(
     }
 }
 
+/// Describes the bundles and which of their parts are in use, one of which can be without the others.
+pub fn describe_bundles(
+    installed: &[Value],
+    used: BTreeMap<String, String>,
+    catalog: &Value,
+    synced: &[&Document],
+) -> KindDocument {
+    let mut described = describe_installed(BUNDLES, installed, None, catalog, synced);
+    let known = used
+        .into_iter()
+        .filter(|(_, bundle)| described.installs.iter().any(|kept| &kept.id == bundle))
+        .collect();
+    described.applied = applied_parts(&known);
+
+    described
+}
+
+fn used_bundles() -> BTreeMap<String, String> {
+    crate::app::state::app()
+        .map(crate::app::bundles::used)
+        .unwrap_or_default()
+}
+
 fn plugin_settings(id: &str) -> Option<Bucket> {
     match super::local::get(PLUGIN_BUCKET, &format!("{id}.setting")) {
         Some(Value::Object(values)) if !values.is_empty() => Some(values),
@@ -184,7 +215,13 @@ pub fn collect(synced: &[&Document]) -> Document {
         .iter()
         .map(|kind| {
             let installed = installed_entries(kind);
-            let described = describe_installed(kind, &installed, applied(kind), &catalog, synced);
+
+            let described = if *kind == BUNDLES {
+                describe_bundles(&installed, used_bundles(), &catalog, synced)
+            } else {
+                describe_installed(kind, &installed, applied(kind), &catalog, synced)
+            };
+
             ((*kind).to_owned(), described)
         })
         .collect();
@@ -359,6 +396,9 @@ fn delete(kind: &str, id: &str) -> bool {
 
     match kind {
         "plugins" => settings::uninstall_plugin(id, &entry),
+        BUNDLES => {
+            settings::host("uninstallBundle", &json!([id]));
+        }
         "themes" => {
             if let Some(current) = crate::app::state::app() {
                 let _ = std::fs::remove_file(
@@ -387,10 +427,19 @@ fn delete(kind: &str, id: &str) -> bool {
 fn is_available(kind: &str, id: &str) -> bool {
     settings::host_list(listed_method(kind))
         .iter()
-        .any(|entry| text(entry, "id") == id)
+        .any(|entry| !is_part(entry) && text(entry, "id") == id)
+}
+
+fn follow_bundles(applied: Option<&str>) -> bool {
+    crate::app::state::app()
+        .is_some_and(|current| crate::app::bundles::follow(current, &used_parts(applied)))
 }
 
 fn apply_pack(kind: &str, id: Option<&str>) -> bool {
+    if kind == BUNDLES {
+        return follow_bundles(id);
+    }
+
     if id.is_some_and(|id| !is_available(kind, id)) {
         return false;
     }

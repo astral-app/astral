@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use astral_addon_rules::bundle;
 use astral_tools_build::repo;
 use regex::Regex;
 use serde_json::{Map, Value, json};
@@ -15,13 +16,14 @@ const EMOJI_SAMPLES: usize = 45;
 pub const ASSET_PREFIX: &str = "asset:";
 pub const SOUND_EXTENSIONS: [&str; 5] = ["mp3", "m4a", "wav", "caf", "aac"];
 
-const SECTIONS: [(&str, &str); 6] = [
+const SECTIONS: [(&str, &str); 7] = [
     ("plugins", "plugin"),
     ("themes", "theme"),
     ("icon-packs", "icon-pack"),
     ("emoji-packs", "emoji-pack"),
     ("font-packs", "font-pack"),
     ("sound-packs", "sound-pack"),
+    ("bundles", "bundle"),
 ];
 
 fn packages() -> PathBuf {
@@ -42,6 +44,7 @@ fn ordered_table(path: &Path, table: &str) -> Vec<(String, String)> {
     else {
         return Vec::new();
     };
+
     let Some(entries) = document.get(table).and_then(toml_edit::Item::as_table_like) else {
         return Vec::new();
     };
@@ -161,9 +164,11 @@ pub fn remixes() -> Value {
 
     for entry in entries(&catalog, "plugins") {
         let path = folder_of("plugin", entry);
+
         let Some(source) = remix_source("plugin", &path) else {
             continue;
         };
+
         let manifest = read_toml(&path.join("manifest.toml"));
         remixes.insert(
             text(entry, "id").unwrap_or_default().to_owned(),
@@ -223,6 +228,7 @@ fn plugin_icon(entry: &Value, folder: &Path) -> Value {
 fn plugin_settings(folder: &Path) -> Value {
     let schema = read_toml(&folder.join("settings.toml"));
     let strings = read_toml(&folder.join("i18n").join("en-US.toml"));
+
     let translated = |key: Option<&str>| {
         key.map(|key| Value::String(text(&strings, key).unwrap_or(key).to_owned()))
             .unwrap_or(Value::Null)
@@ -246,6 +252,7 @@ fn plugin_settings(folder: &Path) -> Value {
 
 fn argb(value: &str) -> String {
     let (alpha, rgb) = value.split_at(2.min(value.len()));
+
     if alpha == "FF" {
         format!("#{rgb}")
     } else {
@@ -382,6 +389,7 @@ fn change(subject: &str, sha: &str) -> Value {
         .next()
         .map(|first| first.to_uppercase().chain(letters).collect::<String>())
         .unwrap_or_default();
+
     let kind = match kind {
         "feat" => "added",
         "fix" => "fixed",
@@ -424,6 +432,7 @@ fn in_scope(subject: &str, scopes: &[&str]) -> bool {
 
 fn releases(path: &Path, manifest: &Path, scopes: &[&str]) -> (Vec<Value>, Option<String>) {
     let root = repo::path(&[]);
+
     let relative = |target: &Path| {
         target
             .strip_prefix(&root)
@@ -431,6 +440,7 @@ fn releases(path: &Path, manifest: &Path, scopes: &[&str]) -> (Vec<Value>, Optio
             .display()
             .to_string()
     };
+
     let bumps = version_bumps(&relative(manifest));
     let log = git(&["log", "--format=%H\t%aI\t%s", "--", &relative(path)]);
     let commits: Vec<Commit> = log
@@ -452,9 +462,11 @@ fn releases(path: &Path, manifest: &Path, scopes: &[&str]) -> (Vec<Value>, Optio
 
     for commit in &commits {
         pending.push(commit);
+
         let Some(version) = bumps.get(&commit.sha) else {
             continue;
         };
+
         let own: Vec<&Commit> = pending
             .iter()
             .copied()
@@ -495,23 +507,66 @@ fn compact(mut value: Value) -> Value {
     if let Value::Object(map) = &mut value {
         map.retain(|_, field| !field.is_null());
     }
+
     value
+}
+
+fn font_details(manifest: &Path) -> Value {
+    let faces: Vec<Value> = ordered_table(manifest, "faces")
+        .into_iter()
+        .map(|(face, file)| json!([face, file]))
+        .collect();
+
+    json!({ "faces": faces })
+}
+
+/// What the theme and each pack show on the site, for one published alone or as a part of a bundle.
+fn details(kind: &str, path: &Path, base: &str) -> Option<(&'static str, Value)> {
+    Some(match kind {
+        "theme" => ("theme", theme_details(path)),
+        "icon-pack" => ("iconPack", icon_previews(path)),
+        "emoji-pack" => ("emojiPack", emoji_details(path, base)),
+        "font-pack" => ("fontPack", font_details(&path.join("manifest.toml"))),
+        "sound-pack" => ("soundPack", sound_previews(path)),
+        _ => return None,
+    })
+}
+
+fn all_details(kind: &str, path: &Path, base: &str) -> Vec<(&'static str, Value)> {
+    if kind != "bundle" {
+        return details(kind, path, base).into_iter().collect();
+    }
+
+    bundle::PARTS
+        .iter()
+        .filter(|part| path.join(part.path).exists())
+        .filter_map(|part| {
+            details(
+                part.kind,
+                &path.join(part.path),
+                &format!("{base}{}", part.path),
+            )
+        })
+        .collect()
 }
 
 fn addon(kind: &str, section: &str, entry: &Value, permission_strings: &Value) -> Value {
     let path = folder_of(kind, entry);
     let is_folder = path.is_dir();
+
     let manifest_path = if is_folder {
         path.join("manifest.toml")
     } else {
         path.clone()
     };
+
     let manifest = read_toml(&manifest_path);
     let slug = path
         .file_stem()
         .unwrap_or_default()
         .to_string_lossy()
         .into_owned();
+
     let slug = if is_folder {
         path.file_name()
             .unwrap_or_default()
@@ -520,6 +575,7 @@ fn addon(kind: &str, section: &str, entry: &Value, permission_strings: &Value) -
     } else {
         slug
     };
+
     let (recent, created) = releases(&path, &manifest_path, &[&slug, section]);
     let description = text(entry, "description").unwrap_or_default();
     let ios_only = Regex::new(r"\biOS only\b")
@@ -534,24 +590,21 @@ fn addon(kind: &str, section: &str, entry: &Value, permission_strings: &Value) -
         .map(|key| json!({ "key": key, "text": permission_text(key, permission_strings) }))
         .collect();
     let min_api = text(entry, "min_api_version").filter(|version| *version != "0.0.0");
+
     let folder_slash =
         if kind != "plugin" && text(entry, "base").is_some_and(|base| base.ends_with('/')) {
             "/"
         } else {
             ""
         };
+
     let relative = format!(
         "{}{folder_slash}",
         path.strip_prefix(repo::path(&[]))
             .unwrap_or(&path)
             .display()
     );
-    let faces: Vec<Value> = ordered_table(&manifest_path, "faces")
-        .into_iter()
-        .map(|(face, file)| json!([face, file]))
-        .collect();
-
-    compact(json!({
+    let mut described = compact(json!({
         "id": entry["id"],
         "kind": kind,
         "name": entry["name"],
@@ -569,16 +622,13 @@ fn addon(kind: &str, section: &str, entry: &Value, permission_strings: &Value) -
         "releases": recent,
         "permissions": permissions,
         "settings": if kind == "plugin" { plugin_settings(&path) } else { json!([]) },
-        "theme": if kind == "theme" { theme_details(&path) } else { Value::Null },
-        "iconPack": if kind == "icon-pack" { icon_previews(&path) } else { Value::Null },
-        "emojiPack": if kind == "emoji-pack" {
-            emoji_details(&path, text(entry, "base").unwrap_or_default())
-        } else {
-            Value::Null
-        },
-        "fontPack": if kind == "font-pack" { json!({ "faces": faces }) } else { Value::Null },
-        "soundPack": if kind == "sound-pack" { sound_previews(&path) } else { Value::Null },
-    }))
+    }));
+
+    for (name, value) in all_details(kind, &path, text(entry, "base").unwrap_or_default()) {
+        described[name] = value;
+    }
+
+    described
 }
 
 pub fn addons() -> Value {
@@ -610,6 +660,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
             );
         }
     };
+
     println!("{output}");
     Ok(())
 }
@@ -658,6 +709,7 @@ mod tests {
     #[test]
     fn a_plugin_is_remixed_with_its_files_unless_some_cannot_come_along() {
         let folder = std::env::temp_dir().join(format!("astral-remix-{}", std::process::id()));
+
         let write = |name: &str, text: &str| {
             let path = folder.join(name);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -690,5 +742,16 @@ mod tests {
         assert_eq!(remix_source("plugin", &folder), None);
 
         std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_bundle_shows_what_each_of_its_parts_holds() {
+        let folder = repo::path(&["packages", "addons", "bundles", "campfire"]);
+        let names: Vec<&str> = all_details("bundle", &folder, "bundles/campfire/")
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        assert_eq!(names, ["theme", "fontPack", "soundPack"]);
+        assert!(all_details("plugin", &folder, "").is_empty());
     }
 }

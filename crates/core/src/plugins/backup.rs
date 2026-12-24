@@ -3,6 +3,7 @@ use serde_json::{Map, Value, json};
 
 use crate::plugins::storage::Storage;
 
+use crate::plugins::bundles::is_part;
 use crate::plugins::marketplace::current_catalog;
 use crate::plugins::repositories::{self, Repository};
 use crate::settings::store::Store;
@@ -17,13 +18,14 @@ const THEMES: &str = "themes";
 const OWN_THEMES: &str = "own_themes";
 const ASK_PERMISSIONS: &str = "ask-permissions";
 
-pub const KINDS: [(&str, &str); 6] = [
+pub const KINDS: [(&str, &str); 7] = [
     ("plugin", "plugins"),
     ("theme", "themes"),
     ("icon-pack", "icon-packs"),
     ("emoji-pack", "emoji-packs"),
     ("font-pack", "font-packs"),
     ("sound-pack", "sound-packs"),
+    ("bundle", "bundles"),
 ];
 
 pub struct Export {
@@ -91,6 +93,7 @@ fn local_identifiers(list: &str, values: &Value) -> Vec<Value> {
                 .and_then(Value::as_bool)
                 .unwrap_or(false)
         })
+        .filter(|value| !is_part(value))
         .filter_map(identifier)
         .filter(|id| list != THEMES || !is_own_theme(id))
         .map(|id| Value::String(id.to_owned()))
@@ -266,7 +269,7 @@ fn is_installed(values: &Value, wanted: &str) -> bool {
         .as_array()
         .into_iter()
         .flatten()
-        .any(|value| identifier(value) == Some(wanted))
+        .any(|value| !is_part(value) && identifier(value) == Some(wanted))
 }
 
 fn missing(marketplace: Option<&Value>, installed: &Value) -> Vec<Wanted> {
