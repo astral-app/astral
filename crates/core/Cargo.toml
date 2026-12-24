@@ -98,12 +98,6 @@ version = "0.15"
 default-features = false
 optional = true
 
-[dependencies.ttf-parser]
-version = "0.25"
-default-features = false
-features = ["std", "variable-fonts", "gvar-alloc"]
-optional = true
-
 [[test]]
 name = "core"
 path = "tests/main.rs"
@@ -128,7 +122,7 @@ features = ["handshake"]
 [features]
 default = ["highlight", "graphics", "http"]
 highlight = ["astral-graphics/highlight"]
-graphics = ["astral-graphics/graphics", "dep:ttf-parser", "dep:resvg", "dep:image", "dep:qrcode"]
+graphics = ["astral-graphics/graphics", "dep:resvg", "dep:image", "dep:qrcode"]
 http = ["astral-discord/http"]
 
 [lints.rust]

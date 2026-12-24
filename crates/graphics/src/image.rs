@@ -4,10 +4,10 @@ use resvg::tiny_skia::{
     Color, FillRule, Paint, Path, PathBuilder, Pixmap, Rect, Stroke, Transform,
 };
 
-use serde_json::Value;
-use ttf_parser::{Face, OutlineBuilder, Tag};
-
 use astral_base::enums::{FontWeight, ImageItemType, TextAlign};
+use serde_json::Value;
+
+use crate::typeface::{GlyphId, OutlinePen, Tag, Typeface};
 
 const DEFAULT_SCALE: f64 = 2.0;
 const DEFAULT_TEXT_SIZE: f32 = 16.0;
@@ -16,8 +16,8 @@ const DEFAULT_CIRCLE_RADIUS: f32 = 4.0;
 const DEFAULT_BORDER_WIDTH: f32 = 1.0;
 const WHITE: u32 = 0xFFFF_FFFF;
 const ELLIPSIS: char = '\u{2026}';
-const WEIGHT_AXIS: Tag = Tag::from_bytes(b"wght");
-const OPTICAL_SIZE_AXIS: Tag = Tag::from_bytes(b"opsz");
+const WEIGHT_AXIS: Tag = Tag::new(b"wght");
+const OPTICAL_SIZE_AXIS: Tag = Tag::new(b"opsz");
 const REGULAR_WEIGHT: f32 = 400.0;
 const SEMIBOLD_WEIGHT: f32 = 600.0;
 const BOLD_WEIGHT: f32 = 700.0;
@@ -62,7 +62,7 @@ fn first_readable(paths: &[&str]) -> Option<Vec<u8>> {
     paths
         .iter()
         .filter_map(|path| std::fs::read(path).ok())
-        .find(|data| Face::parse(data, 0).is_ok())
+        .find(|data| Typeface::parse(data).is_some())
 }
 
 fn fonts() -> &'static Fonts {
@@ -222,7 +222,7 @@ impl Glyphs<'_> {
     }
 }
 
-impl OutlineBuilder for Glyphs<'_> {
+impl OutlinePen for Glyphs<'_> {
     fn move_to(&mut self, x: f32, y: f32) {
         let (x, y) = self.point(x, y);
         self.builder.move_to(x, y);
@@ -252,46 +252,32 @@ impl OutlineBuilder for Glyphs<'_> {
 }
 
 struct Styled<'a> {
-    face: Face<'a>,
+    face: Typeface<'a>,
     synthetic_bold: bool,
 }
 
-fn has_axis(face: &Face, tag: Tag) -> bool {
-    face.variation_axes()
-        .into_iter()
-        .any(|axis| axis.tag == tag)
-}
-
 fn styled(data: &[u8], weight: f32, size: f32) -> Option<Styled<'_>> {
-    let mut face = Face::parse(data, 0).ok()?;
-    let variable = has_axis(&face, WEIGHT_AXIS);
-
-    if variable {
-        face.set_variation(WEIGHT_AXIS, weight);
-    }
-
-    if has_axis(&face, OPTICAL_SIZE_AXIS) {
-        face.set_variation(OPTICAL_SIZE_AXIS, size);
-    }
+    let face = Typeface::parse(data)?;
+    let variable = face.has_axis(WEIGHT_AXIS);
 
     Some(Styled {
-        face,
+        face: face.varied(&[(WEIGHT_AXIS, weight), (OPTICAL_SIZE_AXIS, size)]),
         synthetic_bold: !variable && weight > REGULAR_WEIGHT,
     })
 }
 
 struct Placed {
     font: usize,
-    glyph: ttf_parser::GlyphId,
+    glyph: GlyphId,
     advance: f32,
     face_scale: f32,
 }
 
 fn place(faces: &[Styled], character: char, size: f32) -> Option<Placed> {
     faces.iter().enumerate().find_map(|(font, styled)| {
-        let glyph = styled.face.glyph_index(character)?;
-        let face_scale = size / f32::from(styled.face.units_per_em());
-        let advance = f32::from(styled.face.glyph_hor_advance(glyph).unwrap_or(0)) * face_scale;
+        let glyph = styled.face.glyph(character)?;
+        let face_scale = size / styled.face.units_per_em();
+        let advance = styled.face.advance(glyph).unwrap_or(0.0) * face_scale;
         Some(Placed {
             font,
             glyph,
@@ -399,8 +385,8 @@ fn draw_text(pixmap: &mut Pixmap, item: &Value, transform: Transform) {
         _ => 0.0,
     };
 
-    let main_scale = size / f32::from(main.face.units_per_em());
-    let baseline = number(item, "y", 0.0) + f32::from(main.face.ascender()) * main_scale;
+    let main_scale = size / main.face.units_per_em();
+    let baseline = number(item, "y", 0.0) + main.face.ascender() * main_scale;
     let mut builder = PathBuilder::new();
     let mut pen = number(item, "x", 0.0) + offset;
 
@@ -412,9 +398,7 @@ fn draw_text(pixmap: &mut Pixmap, item: &Value, transform: Transform) {
             scale: glyph.face_scale,
         };
 
-        faces[glyph.font]
-            .face
-            .outline_glyph(glyph.glyph, &mut outline);
+        faces[glyph.font].face.outline(glyph.glyph, &mut outline);
         pen += glyph.advance;
     }
 

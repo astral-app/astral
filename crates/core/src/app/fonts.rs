@@ -54,12 +54,8 @@ pub fn requested_style(requested: &str) -> Option<&str> {
 #[cfg(feature = "graphics")]
 fn postscript_name(file: &str) -> Option<String> {
     let data = std::fs::read(file).ok()?;
-    let face = ttf_parser::Face::parse(&data, 0).ok()?;
 
-    face.names()
-        .into_iter()
-        .filter(|name| name.name_id == ttf_parser::name_id::POST_SCRIPT_NAME)
-        .find_map(|name| name.to_string())
+    astral_graphics::typeface::Typeface::parse(&data)?.postscript_name()
 }
 
 #[cfg(not(feature = "graphics"))]

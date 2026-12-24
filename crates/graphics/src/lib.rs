@@ -22,6 +22,9 @@ pub mod highlight;
 #[cfg(feature = "graphics")]
 pub mod image;
 
+#[cfg(feature = "graphics")]
+pub mod typeface;
+
 #[cfg(not(feature = "graphics"))]
 #[path = "image_off.rs"]
 pub mod image;
