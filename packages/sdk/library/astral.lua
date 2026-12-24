@@ -363,6 +363,14 @@ local PickedMediaType = {
 	Unknown = "unknown",
 }
 
+---@enum astral.DispatchProblem
+local DispatchProblem = {
+	UnknownEvent = "unknown_event",
+	MissingField = "missing_field",
+	InvalidField = "invalid_field",
+	Undelivered = "undelivered",
+}
+
 ---@enum astral.DispatchType
 local DispatchType = {
 	Ready = "READY",
@@ -691,6 +699,7 @@ astral.TextAlign = TextAlign
 astral.OptionType = OptionType
 astral.MediaKind = MediaKind
 astral.PickedMediaType = PickedMediaType
+astral.DispatchProblem = DispatchProblem
 astral.DispatchType = DispatchType
 astral.Relationship = Relationship
 astral.TextStyle = TextStyle
