@@ -70,6 +70,46 @@ pub fn bundle_binary() -> Vec<u8> {
     machine_header(8, 512)
 }
 
+pub fn entitled_binary(entitlements: &[&str]) -> Vec<u8> {
+    const COMMAND_END: usize = 48;
+    const SUPER_BLOB_HEADER: u32 = 20;
+    const BLOB_HEADER: u32 = 8;
+    let values: Vec<(&str, Value)> = entitlements
+        .iter()
+        .map(|name| (*name, Value::Boolean(true)))
+        .collect();
+    let document = plist(&values);
+    let blob_length = BLOB_HEADER + document.len() as u32;
+    let signature_length = SUPER_BLOB_HEADER + blob_length;
+    let mut data = machine_header(2, COMMAND_END);
+    data[16..20].copy_from_slice(&1u32.to_le_bytes());
+    data[20..24].copy_from_slice(&16u32.to_le_bytes());
+
+    for (index, field) in [0x1d, 16, COMMAND_END as u32, signature_length]
+        .into_iter()
+        .enumerate()
+    {
+        let at = 32 + index * 4;
+        data[at..at + 4].copy_from_slice(&field.to_le_bytes());
+    }
+
+    for field in [
+        0xfade_0cc0,
+        signature_length,
+        1,
+        5,
+        SUPER_BLOB_HEADER,
+        0xfade_7171,
+        blob_length,
+    ] {
+        data.extend(u32::to_be_bytes(field));
+    }
+
+    data.extend(document);
+
+    data
+}
+
 pub fn group_dylib(install: &str) -> Vec<u8> {
     let padded = (24 + install.len() + 1 + 7) & !7;
     let mut data = macho::add_weak_dylib(&machine_header(macho::TYPE_DYLIB, 32 + padded), install)
