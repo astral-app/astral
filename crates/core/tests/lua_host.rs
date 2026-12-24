@@ -6198,6 +6198,59 @@ fn a_voice_plugin_turned_on_in_a_call_sees_it(work: &Path) {
     stop_host();
 }
 
+fn large_ready(servers: usize) -> String {
+    let channels = |server: usize| -> Vec<Value> {
+        (0..60)
+            .map(|index| json!({ "id": format!("{server}{index:03}"), "type": 0, "nsfw": index == 1, "topic": "x".repeat(300), "permission_overwrites": [] }))
+            .collect()
+    };
+
+    let guilds: Vec<Value> = (1..=servers)
+        .map(|server| json!({ "id": server.to_string(), "properties": { "name": "A server" }, "channels": channels(server), "roles": [{ "id": "7", "name": "y".repeat(25_000) }] }))
+        .collect();
+
+    json!({ "op": 0, "s": 4, "t": "READY", "d": { "user": { "id": "10", "premium_type": 2 }, "guilds": guilds, "users": [] } }).to_string()
+}
+
+fn large_accounts_are_shown_to_addons(work: &Path) {
+    let root = work.join("large-ready-host");
+    let name = "astral.large-ready";
+    plugin(
+        &root,
+        "large",
+        &manifest(name, &["events.gateway"]),
+        "astral.events.on(astral.Event.Gateway, fn(event)
+            local data = event.data
+            local nsfw = 0
+            for _, guild in ipairs(data.guilds) do
+                nsfw += guild.channels[2].nsfw and 1 or 0
+            end
+            seen = $'{event.seq} {data.user.premium_type} {#data.guilds} {nsfw} {data.guilds[1].roles == nil} {data.shortened}'
+            if data.user.premium_type == 2 then
+                data.user.premium_type = 0
+                return data
+            end
+        end, { 'READY' })",
+    );
+    start_host(&root, developer_settings(&root), None);
+    let small = large_ready(3);
+    assert!(small.len() < 3 << 20);
+    process(&small);
+    assert_eq!(eval(name, "return seen"), "4 2 3 3 false nil");
+    let large = large_ready(100);
+    assert!(large.len() > 4 << 20 && large.len() < 8 << 20);
+    let changed = process(&large).expect("changed");
+    assert_eq!(eval(name, "return seen"), "4 2 100 100 true true");
+    assert_eq!(changed["d"]["user"]["premium_type"], 0);
+    assert_eq!(changed["d"]["shortened"], Value::Null);
+    assert_eq!(changed["d"]["guilds"][99]["roles"][0]["id"], "7");
+    let oversized = large_ready(200);
+    assert!(oversized.len() > 8 << 20);
+    assert_eq!(process(&oversized), None);
+    assert_eq!(eval(name, "return seen"), "4 2 200 200 true true");
+    stop_host();
+}
+
 const MESSAGE_HOOK: &str = "astral.messages.hook({
   send = fn(message, context)
     if message.content == 'drop' then return false end
@@ -7770,6 +7823,7 @@ fn lua_host_scenarios() {
     scopes_limit_what_is_sent(&work);
     a_required_hook_holds_what_it_cannot_read(&work);
     a_voice_plugin_turned_on_in_a_call_sees_it(&work);
+    large_accounts_are_shown_to_addons(&work);
     held_answer_after_another_plugin_stops(&work, "astral.held-other");
     held_answer_after_another_plugin_stops(&work, "astral.held-later");
     required_hooks_keep_messages_when_they_fail(
