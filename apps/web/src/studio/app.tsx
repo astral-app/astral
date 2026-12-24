@@ -677,7 +677,7 @@ export function StudioApp() {
 					'--panel-height': `${layout.panelHeight}px`,
 					'--editor-column':
 						layout.editorWidth && !popout.window()
-							? `${layout.editorWidth}px`
+							? `minmax(0, ${layout.editorWidth}px)`
 							: undefined,
 					'--device-column': popout.window()
 						? '0px'
