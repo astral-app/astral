@@ -22,7 +22,8 @@ const KINDS: [&str; 6] = [
 ];
 
 const SEND: &str = "INSERT INTO phone_installs (account_id, kind, addon_id, sent_at) SELECT ?1, ?2, ?3, ?4 \
-     WHERE (SELECT COUNT(*) FROM phone_installs WHERE account_id = ?1 AND sent_at > ?5) < ?6 \
+     WHERE (SELECT COUNT(*) FROM phone_installs WHERE account_id = ?1 AND sent_at > ?5 \
+     AND NOT (kind = ?2 AND addon_id = ?3)) < ?6 \
      ON CONFLICT (account_id, kind, addon_id) DO UPDATE SET sent_at = excluded.sent_at";
 
 const READ_WAITING: &str = "SELECT kind, addon_id AS id, sent_at FROM phone_installs \
