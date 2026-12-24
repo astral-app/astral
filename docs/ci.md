@@ -38,7 +38,7 @@ The picker (`runners.yml`) waits for a busy homelab, up to 1 minute for `cli` an
 
 ## The astral CLI
 
-`.github/actions/cli-key` names a build of the CLI after everything it is compiled from. CI, releases, deploys and nightly use the same name, so a build any of them stored is found by the others. On the homelab the CLI also stays on disk with its checksum, and the next job there copies it instead of downloading it.
+`.github/actions/cli-key` names a build of the CLI after everything it is compiled from. CI, releases, deploys and nightly use the same name, so a build any of them stored is found by the others. On the homelab the CLI also stays on disk with its checksum, and the next job there copies it instead of downloading it. A build made outside the CI images can need a newer glibc than they have, so it is shared only when it does not.
 
 ## Author tools
 
