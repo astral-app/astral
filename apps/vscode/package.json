@@ -4,34 +4,29 @@
 	"version": "0.4.0",
 	"description": "Write astral plugins for Discord: Pluto syntax, completion and checks as you type, a simulated phone beside the editor, push on save and on-device debugging",
 	"categories": [
-		"Programming Languages",
 		"Debuggers",
 		"Formatters",
 		"Linters",
+		"Programming Languages",
 		"Testing"
 	],
 	"keywords": [
 		"astral",
 		"discord",
 		"lua",
-		"pluto",
-		"plugin"
+		"plugin",
+		"pluto"
 	],
+	"homepage": "https://astral.llc",
+	"bugs": {
+		"url": "https://github.com/astral-app/astral/issues"
+	},
 	"license": "AGPL-3.0-only",
 	"repository": {
 		"type": "git",
 		"url": "https://github.com/astral-app/astral",
 		"directory": "apps/vscode"
 	},
-	"homepage": "https://astral.llc",
-	"bugs": {
-		"url": "https://github.com/astral-app/astral/issues"
-	},
-	"galleryBanner": {
-		"color": "#1e1b2e",
-		"theme": "dark"
-	},
-	"pricing": "Free",
 	"publisher": "astral-app",
 	"main": "./dist/extension.js",
 	"scripts": {
@@ -194,7 +189,12 @@
 		"workspaceContains:**/manifest.toml"
 	],
 	"icon": "icon.png",
+	"galleryBanner": {
+		"color": "#1e1b2e",
+		"theme": "dark"
+	},
 	"engines": {
 		"vscode": "^1.91.0"
-	}
+	},
+	"pricing": "Free"
 }
