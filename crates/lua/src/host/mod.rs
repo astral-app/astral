@@ -30,6 +30,7 @@ pub mod install;
 pub mod intents;
 pub mod keys;
 pub mod message_layers;
+mod message_originals;
 pub mod motion;
 pub mod nodes;
 pub mod older;
@@ -2446,6 +2447,7 @@ pub fn start(
     theme::set_resource_directory(&host.config.resource_directory);
 
     crate::host::api::set_storage_path(&host.config.storage_path);
+    drawn_messages::load(&host.config.storage_path);
     scopes::forget_cache();
     scopes::install();
     scan();
@@ -2515,6 +2517,7 @@ pub fn stop() {
     required_hooks::reset();
     authorize::reset();
     history_pages::reset();
+    message_layers::reset();
     host.started = false;
     host.store = 0;
     host.directories.clear();

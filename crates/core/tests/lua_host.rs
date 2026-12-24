@@ -5838,6 +5838,97 @@ fn message_layers_keep_the_original(work: &Path) {
     stop_host();
 }
 
+const REDRAW_WAIT: std::time::Duration = std::time::Duration::from_millis(300);
+const STORED_IDS: [&str; 2] = ["200000000000000021", "200000000000000022"];
+
+fn message_layers_start_from_the_open_chat(work: &Path) {
+    let root = work.join("message-layers-open-host");
+    let name = "astral.layer-open";
+    plugin(
+        &root,
+        "layer",
+        &manifest(name, &["net.discord", "events.gateway", "messages.local"]),
+        "astral.messages.layer(fn(message) message.content ..= '!' return message end)",
+    );
+
+    let stored = |channel: &str, id: &str, content: &str| {
+        (
+            "messages",
+            format!("{}:{}", padded(channel), padded(id)),
+            json!({
+                "id": id, "channel_id": channel, "content": content,
+                "author": { "id": "300000000000000001" },
+            }),
+        )
+    };
+
+    discord_store(
+        &root.join("discord"),
+        "100000000000000001",
+        &[
+            stored(LAYERED_CHANNEL, STORED_IDS[0], "a"),
+            stored(LAYERED_CHANNEL, STORED_IDS[1], "b"),
+            stored("100000000000000009", "200000000000000023", "elsewhere"),
+        ],
+    );
+    let redrawn = recorder::<Value>();
+
+    let listen = |is_delivered: bool| {
+        let record = redrawn.clone();
+        on("dispatchGatewayMany", move |arguments| {
+            for frame in text_at(arguments, 0).lines() {
+                let data = serde_json::from_str::<Value>(frame).expect("json")["d"].clone();
+                push(&record, json!([data["id"], data["content"]]));
+            }
+
+            json!(is_delivered)
+        });
+    };
+
+    let shown = || {
+        let mut shown = take(&redrawn);
+        shown.sort_by_key(|message| message[0].to_string());
+        shown
+    };
+
+    let drawn = [
+        json!([STORED_IDS[0], "a!"]),
+        json!([STORED_IDS[1], "b!"]),
+    ];
+    let original = [json!([STORED_IDS[0], "a"]), json!([STORED_IDS[1], "b"])];
+    let channel = LAYERED_CHANNEL.parse().expect("a channel");
+    listen(true);
+    start_host(&root, developer_settings(&root), Some(&root.join("discord")));
+    lua_host::set_enabled(name, false);
+    astral_core::wire::ids::wire_set_current_channel(channel);
+
+    let redraw = || {
+        std::thread::sleep(REDRAW_WAIT);
+    };
+
+    lua_host::set_enabled(name, true);
+    redraw();
+    assert_eq!(shown(), drawn);
+    lua_host::set_enabled(name, false);
+    assert_eq!(shown(), original);
+    lua_host::set_enabled(name, true);
+    redraw();
+    assert_eq!(shown(), drawn);
+
+    listen(false);
+    stop_host();
+    take(&redrawn);
+    listen(true);
+    start_host(&root, developer_settings(&root), Some(&root.join("discord")));
+    redraw();
+    assert!(
+        take(&redrawn).is_empty(),
+        "Discord's copy already has the layer"
+    );
+    astral_core::wire::ids::wire_set_current_channel(0);
+    stop_host();
+}
+
 const MESSAGE_HOOK: &str = "astral.messages.hook({
   send = fn(message, context)
     if message.content == 'drop' then return false end
@@ -7405,6 +7496,7 @@ fn lua_host_scenarios() {
     gateway_and_http_intercepts(&work);
     one_hook_sees_every_message(&work);
     message_layers_keep_the_original(&work);
+    message_layers_start_from_the_open_chat(&work);
     held_answer_after_another_plugin_stops(&work, "astral.held-other");
     held_answer_after_another_plugin_stops(&work, "astral.held-later");
     required_hooks_keep_messages_when_they_fail(

@@ -1382,7 +1382,7 @@ pub fn wants_http(method: &str, host_name: &str, path: &str) -> bool {
     if gif_results(method, path)
         || is_current_user(method, host_name, path)
         || (is_message_history(method, path)
-            && (crate::discord::identity::known() || super::message_layers::in_use()))
+            && (crate::discord::identity::known() || super::message_layers::reads_history()))
     {
         return true;
     }
