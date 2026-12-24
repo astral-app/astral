@@ -224,6 +224,11 @@ pub fn rules() -> Vec<Rule> {
         Rule::text("lua hot paths", addon_lua, |files, _| {
             crate::lua_hot_paths::check(files)
         }),
+        Rule::text(
+            "examples",
+            |path| matches!(repo::extension(path), "md" | "mdx") && under(path, &["docs/"]),
+            |files, _| crate::examples::check(files),
+        ),
         Rule::whole("plugin api floor", plugin_code, |files, _| {
             crate::api_floor::check(files)
         }),
