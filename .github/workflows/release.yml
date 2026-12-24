@@ -114,11 +114,12 @@ jobs:
         env:
           COMMIT: ${{ inputs.commit || github.sha }}
           GH_TOKEN: ${{ github.token }}
+          MOST_ATTEMPTS: 3
         run: |
           set -euo pipefail
           missing=0
           while :; do
-            runs="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${COMMIT}&branch=main&per_page=20" --jq '[.workflow_runs[] | {status, conclusion}]' || echo unreachable)"
+            runs="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${COMMIT}&branch=main&per_page=20" --jq '[.workflow_runs[] | {id, status, conclusion, run_attempt}]' || echo unreachable)"
             if [ "$runs" != unreachable ]; then
               if jq -e 'any(.conclusion == "success")' <<< "$runs" > /dev/null; then
                 echo "CI passed on $COMMIT"
@@ -131,8 +132,13 @@ jobs:
                   exit 1
                 fi
               elif jq -e 'all(.status == "completed")' <<< "$runs" > /dev/null; then
-                echo "::error::CI did not pass on $COMMIT, so this beta is dropped"
-                exit 1
+                cancelled="$(jq -r --argjson most "$MOST_ATTEMPTS" 'if all(.conclusion == "cancelled") then map(select(.run_attempt < $most)) | max_by(.id) | .id // empty else empty end' <<< "$runs")"
+                if [ -z "$cancelled" ]; then
+                  echo "::error::CI did not pass on $COMMIT, so this beta is dropped"
+                  exit 1
+                fi
+                echo "A newer push cancelled CI run $cancelled, so it starts again"
+                gh run rerun "$cancelled" --repo "$GITHUB_REPOSITORY" || echo "::warning::CI run $cancelled did not start again yet"
               fi
             fi
             sleep 20

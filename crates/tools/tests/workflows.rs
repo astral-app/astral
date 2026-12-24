@@ -108,3 +108,37 @@ fn deploy_workflow_ignores_exactly_the_deploy_ignore_paths() {
         .collect();
     assert_eq!(listed, wanted);
 }
+
+fn run_to_restart(runs: &str) -> String {
+    let release = std::fs::read_to_string(astral_tools::repo::path(&[
+        ".github",
+        "workflows",
+        "release.yml",
+    ]))
+    .unwrap();
+    let filter = release
+        .split_once("--argjson most \"$MOST_ATTEMPTS\" '")
+        .and_then(|(_, rest)| rest.split_once("' <<<"))
+        .map(|(filter, _)| filter)
+        .expect("release.yml picks a cancelled run to restart");
+    let output = std::process::Command::new("jq")
+        .args(["-rn", "--argjson", "most", "3", "--argjson", "runs", runs])
+        .arg(format!("$runs | {filter}"))
+        .output()
+        .expect("jq runs");
+    assert!(output.status.success(), "{output:?}");
+    String::from_utf8(output.stdout).unwrap().trim().to_owned()
+}
+
+#[test]
+fn a_beta_restarts_only_a_cancelled_test_run() {
+    let cancelled = r#"{"id":7,"conclusion":"cancelled","run_attempt":1}"#;
+    let failed = r#"{"id":8,"conclusion":"failure","run_attempt":1}"#;
+    let given_up = r#"{"id":9,"conclusion":"cancelled","run_attempt":3}"#;
+
+    assert_eq!(run_to_restart(&format!("[{cancelled}]")), "7");
+    assert_eq!(run_to_restart(&format!("[{cancelled},{given_up}]")), "7");
+    assert_eq!(run_to_restart(&format!("[{failed}]")), "");
+    assert_eq!(run_to_restart(&format!("[{cancelled},{failed}]")), "");
+    assert_eq!(run_to_restart(&format!("[{given_up}]")), "");
+}
