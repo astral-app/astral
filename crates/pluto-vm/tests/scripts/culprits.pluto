@@ -1,0 +1,30 @@
+local function message(work, ...)
+    local _, problem = pcall(work, ...)
+    print((problem:gsub("^[^:]+:%d+: ", "")))
+end
+
+local captured
+local message_table = { list = {} }
+local users, id = {}, 4
+message(function() return message_table.count + 1 end)
+message(function() return 1 + message_table.count end)
+message(function() local total = message_table.count * 2 return total end)
+message(function() return message_table.list.size - message_table.other end)
+message(function() return captured + 1 end)
+message(function() return missing + 1 end)
+message(function() return -message_table.count end)
+message(function() return #message_table.count end)
+message(function() return ~message_table.count end)
+message(function() return message_table.count & 1 end)
+message(function() return "a" .. message_table.count end)
+message(function() return users[id].name end)
+message(function() local key = 5 return users[key].name end)
+message(function() return users[id + 1].name end)
+message(function() return users[7].name end)
+message(function() return users[id] + 1 end)
+message(function() users[id].name = 1 end)
+message(function() message_table.list.deep.field = 1 end)
+message(function() users[id]() end)
+message(function() message_table.run() end)
+message(function(value) return value + 1 end)
+message(function() return {} + 1 end)

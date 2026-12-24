@@ -1,0 +1,40 @@
+print(({ 3, 1, 2 }):sorted():concat(","))
+print(({ 1, 2, 3 }):mapped(|v| -> v * 2):filtered(|v| -> v > 2):reversed():concat(","))
+print(({ 1, 2 }):clone():concat(","), ({ { 1, 2 } }):clone()[1]:concat(","))
+print(({ [1] = "a", [5] = "b" }):reordered():concat(","))
+print(table.pack(1, 2):concat(","), ({ "x" }):invert():size(), ({ "x" }):countvalues():size())
+
+local function count(...)
+    local list = { ... }
+    return #list, select("#", table.unpack(list))
+end
+print(#{ 1, nil, 3 }, #{ nil, nil, 3 }, #{ 1, 2, nil, 4 }, #{ 1, nil }, #{ nil, nil })
+print(count(1, nil, 3))
+print(count(nil, nil, 3))
+print(count(1, nil, nil))
+print(count())
+print(#table.pack(1, nil, 3), table.pack(1, nil, nil).n)
+print(#({ 1, nil, 3 }):clone(), #({ 1, nil, 3 }):sorted(|a, b| -> false))
+local mixed = { [2] = "two", [4] = "four", "one", nil, "three" }
+print(#mixed, mixed[2], mixed[4])
+local filled = { nil, "b", nil, "d" }
+filled[1] = "a"
+filled[3] = "c"
+print(filled:concat(","))
+local long = {}
+for index = 1, 200 do long[index] = index % 50 == 0 and "nil" or tostring(index) end
+print(#load("return { " .. table.concat(long, ", ") .. ", 201 }")())
+local count, sum = 0, 0
+for key, value in { 1, nil, 3, x = 4 } do count += 1 sum += value end
+print(count, sum)
+
+print(#("a,b,c"):split(","), #("a,b,c"):split(",", 2), #("a,b,c"):split(",", 1 << 32))
+local short = { 7 }
+print(short[4294967297], short[(1 << 32) + 1], short[-4294967295])
+short[4294967297] = "far"
+print(short[1], short[4294967297], #short)
+print(("abc"):sub(4294967297), ("abc"):byte(4294967297), ("aXbX"):replace("X", "-", 1 << 33))
+print(string.unpack("s4", string.pack("s4", "text")))
+print(pcall(string.unpack, "b", "abc", 4294967297))
+print(select("#", select(4294967297, 1, 2)))
+print(pcall(utf8.len, "abc", -4294967297))

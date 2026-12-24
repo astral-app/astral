@@ -25,7 +25,7 @@ libc = "0.2"
 [dev-dependencies]
 toml = "1.2"
 
-[dev-dependencies.mimalloc]
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies.mimalloc]
 version = "0.1"
 default-features = false
 

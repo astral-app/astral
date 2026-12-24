@@ -95,6 +95,7 @@ fn code_loaded_later_uses_the_shared_strings() {
         let Ok(values) = vm.run(b"return 'history'", "=plugin") else {
             panic!("the chunk does not run");
         };
+
         match values.first().map(Value::kind) {
             Some(Kind::Str(text)) => astral_pluto_vm::Str::as_ptr(&text) as usize,
             _ => panic!("no text"),
@@ -112,6 +113,7 @@ fn errors_name_the_shared_function_and_its_line() {
     );
 }
 
+#[cfg(not(target_family = "wasm"))]
 #[test]
 fn vms_on_many_threads_run_the_same_code_at_once() {
     std::thread::scope(|scope| {

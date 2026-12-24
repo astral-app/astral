@@ -1,4 +1,4 @@
-use crate::base::{argument, bad_argument, check_bytes, check_integer};
+use crate::base::{argument, bad_argument, check_bytes, check_integer, clamped_size};
 use crate::load::{PF_VAHID, PF_VATAB};
 use crate::value::{Closure, Kind, TableRef, Value};
 use crate::vm::{Error, FrameInfo, Vm, chunk_id};
@@ -12,6 +12,7 @@ const LAST_LEVELS: usize = 11;
 
 fn describe_closure(closure: &Closure) -> FrameInfo {
     let proto = &closure.proto;
+
     FrameInfo {
         source: proto.source.clone(),
         current_line: -1,
@@ -28,6 +29,7 @@ fn active_lines(vm: &mut Vm, function: &Value) -> Result<Value, Error> {
     let Kind::Lua(closure) = function.kind() else {
         return Ok(Value::Nil);
     };
+
     let lines = vm.new_table();
 
     for line in (0..closure.proto.code.len()).filter_map(|pc| closure.proto.line(pc)) {
@@ -45,6 +47,7 @@ fn fill(record: &TableRef, options: &[u8], info: Option<&FrameInfo>) {
     let number = |pick: fn(&FrameInfo) -> i32| Value::Int(info.map_or(-1, pick).into());
     let count = |pick: fn(&FrameInfo) -> usize| Value::Int(info.map_or(0, pick) as i64);
     let source = info.map_or(&b"=[C]"[..], |info| &info.source);
+
     let what = match info {
         None => "C",
         Some(info) if info.is_main => "main",
@@ -100,11 +103,13 @@ fn getinfo(vm: &mut Vm, arguments: Vec<Value>) -> Results {
 
     let subject = argument(&arguments, 0);
     let mut name = None;
+
     let (info, function) = match subject.kind() {
         Kind::Lua(closure) => (Some(describe_closure(&closure)), subject),
         Kind::Native(_) => (None, subject),
         _ => {
             let level = check_integer(&arguments, 0, "getinfo")?;
+
             match usize::try_from(level) {
                 Ok(0) => (None, Value::native("getinfo", getinfo)),
                 Ok(level) => match vm.frame_info(level - 1) {
@@ -118,6 +123,7 @@ fn getinfo(vm: &mut Vm, arguments: Vec<Value>) -> Results {
             }
         }
     };
+
     let record = vm.new_table();
     fill(&record, &options, info.as_ref());
 
@@ -143,11 +149,13 @@ fn getinfo(vm: &mut Vm, arguments: Vec<Value>) -> Results {
 
 fn traceback_line(info: &FrameInfo) -> String {
     let source = chunk_id(&info.source);
+
     let place = if info.is_main {
         "main chunk".to_owned()
     } else {
         format!("function <{source}:{}>", info.line_defined)
     };
+
     format!("\n\t{source}:{}: in {place}", info.current_line)
 }
 
@@ -172,6 +180,7 @@ fn traceback(vm: &mut Vm, mut arguments: Vec<Value>) -> Results {
         text.push(b'\n');
         text
     };
+
     text.extend_from_slice(b"stack traceback:");
 
     if is_thread {
@@ -181,16 +190,18 @@ fn traceback(vm: &mut Vm, mut arguments: Vec<Value>) -> Results {
     let first = if argument(&arguments, 1).is_nil() {
         0
     } else {
-        usize::try_from(check_integer(&arguments, 1, "traceback")?.saturating_sub(1)).unwrap_or(0)
+        clamped_size(check_integer(&arguments, 1, "traceback")?.saturating_sub(1))
     };
+
     let count = vm.frame_count();
-    let skipped = first + FIRST_LEVELS..count.saturating_sub(LAST_LEVELS);
+    let skipped = first.saturating_add(FIRST_LEVELS)..count.saturating_sub(LAST_LEVELS);
 
     for level in first..count {
         if level == skipped.start && !skipped.is_empty() {
             let note = format!("\n\t...\t(skipping {} levels)", skipped.len());
             text.extend_from_slice(note.as_bytes());
         }
+
         if !skipped.contains(&level)
             && let Some(info) = vm.frame_info(level)
         {

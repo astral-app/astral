@@ -1,0 +1,24 @@
+1,2,3
+6,4
+1,2	1,2
+a,b
+1,2	1	1
+3	3	4	1	0
+3	3
+3	3
+1	1
+0	0
+3	3
+3	3
+4	nil	four
+a,b,c,d
+201
+3	8
+3	2	3
+nil	nil	nil
+7	far	1
+	nil	a-b-
+text	9
+false	bad argument #3 to 'unpack' (initial position out of string)
+0
+false	bad argument #2 to 'len' (initial position out of bounds)

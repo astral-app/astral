@@ -295,6 +295,14 @@ jobs:
       - name: Compare it with C Pluto's recorded output
         run: bun crates/pluto-vm/tests/wasm.ts
 
+      - name: Run all its tests as 32-bit wasm
+        env:
+          CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS: -C target-feature=+tail-call -C link-arg=-zstack-size=8388608
+          CARGO_TARGET_WASM32_WASIP1_RUNNER: bun tests/wasi.ts
+        run: |
+          rustup target add wasm32-wasip1
+          cargo test -p astral-pluto-vm --release --target wasm32-wasip1 --tests --no-fail-fast --config 'resolver.feature-unification="selected"' -- --nocapture
+
   pluto-tests:
     needs: runners
     name: Run Pluto's newest tests on the Rust VM
