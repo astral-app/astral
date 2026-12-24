@@ -515,8 +515,8 @@ verdict = "message"
 assert(hooked.PATCH.required and hooked.PATCH.request(edit).body.content == "hi")
 assert(held.operation == "edit" and held.message_id == "7" and not held.preview)
 verdict = false
-local refused = hooked.PATCH.request(edit)
-assert(refused.status >= 400 and refused.body.message == "unsent")
+local unedited = hooked.PATCH.request(edit)
+assert(unedited.status >= 400 and unedited.body.message == "unsent")
 assert(preview_send("hi", "3") == false)
 verdict = "message"
 assert(preview_send("hi", "3") == "hi" and held.preview and held.channel_id == "3")
