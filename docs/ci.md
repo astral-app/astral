@@ -26,7 +26,7 @@ CI also runs on main every night at 02:07 UTC. A scheduled run is a full run, li
 
 ## Shared build cache
 
-Every mbx step in `ci.yml`, the release builds, the website and the editor extension key their GitHub objects cache with `.github/actions/deps`: a digest of `rust-toolchain.toml` and the external packages in `Cargo.lock`, then the job. A version bump of astral's own crates leaves the digest alone, so an entry is saved once per dependency change instead of after every beta, and the jobs that hit it skip a 2 GB upload. A job whose own entry is missing restores the newest entry any job saved for the same digest, then for the same toolchain alone. `cli` runs first, so after a dependency change `android-core`, `package` and the rest start from its objects, and a toolchain bump never restores objects built by the old compiler. The Rust lint and test builds share a `mbx-tests` key of their own.
+Every mbx step in `ci.yml`, the release builds, the website and the editor extension key their GitHub objects cache with `.github/actions/deps`: a digest of `rust-toolchain.toml` and the external packages in `Cargo.lock`, then the job. A version bump of astral's own crates leaves the digest alone, so an entry is saved once per dependency change instead of after every beta, and the jobs that hit it skip a 2 GB upload. A job whose own entry is missing restores its own newest entry for the same toolchain, then the CLI's, so after a dependency change it compiles only what the change touches, and a toolchain bump never restores objects built by the old compiler. Two runs can save the same new entry at once; the later one fails to save, and `continue-on-error` keeps that from failing the job. The Rust lint and test builds share a `mbx-tests` key of their own.
 
 `MBX_REMOTE_URL` turns on the remote `astral/shared` namespace. It stays unset: reading objects one by one from R2 took 2272 s where the same build took 164 s without it.
 
@@ -40,7 +40,7 @@ The picker (`runners.yml`) waits for a busy homelab, up to 1 minute for `cli` an
 
 `cli.yml` builds the CLI for every push to `main` right away, outside the CI queue, so website deploys and betas find it while CI still waits for the push before. CI calls the same workflow and takes a finished build from the cache on any runner.
 
-`.github/actions/cli-key` names a build of the CLI after everything it is compiled from. CI, releases, deploys and nightly use the same name, so a build any of them stored is found by the others. On the homelab the CLI also stays on disk with its checksum, and the next job there copies it instead of downloading it. A build made outside the CI images can need a newer glibc than they have. It is then stored under that glibc's version, and only jobs on such a runner take it.
+`.github/actions/cli-key` names a build of the CLI after everything it is compiled from. CI, releases, deploys and nightly use the same name, so a build any of them stored is found by the others. On the homelab the CLI also stays on disk with its checksum, and the next job there copies it instead of downloading it. A build made outside the CI images can need a newer glibc than they have. It is then stored under that glibc's version, and only jobs on such a runner take it. A commit a workflow pushed starts no build of its own, so its jobs wait for the build of the commit before it.
 
 ## Author tools
 

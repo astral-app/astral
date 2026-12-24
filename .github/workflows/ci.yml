@@ -77,7 +77,8 @@ jobs:
             changed=$(git diff --name-only "$BASE" HEAD)
             crates=$("$CLOSURE" apps/ios apps/android/native | paste -sd '|' -)
             phone="^(($crates|apps/ios|apps/android|crates/tools-build|vendor|keys|docs/themes/palettes|packages/assets|packages/sdk/library|\.cargo|\.github/ci-image|\.github/actions/(deps|download))/|crates/devices/src/(android|android_module|ios_package|ios_toolchain|ios_sdk|stage)\.rs$|packages/sdk/[^/]+\.toml$|Cargo\.(toml|lock)$|rust-toolchain\.toml$)"
-            if ! grep -vE '^crates/[^/]+/(tests|benches|fuzz|proofs)/' <<<"$changed" | grep -qE "$phone" && [ "$(phone_jobs "$BASE")" = "$(phone_jobs HEAD)" ]; then
+            built=$(grep -vE '^crates/[^/]+/(tests|benches|fuzz|proofs)/' <<<"$changed" || true)
+            if ! grep -qE "$phone" <<<"$built" && [ "$(phone_jobs "$BASE")" = "$(phone_jobs HEAD)" ]; then
               native=false
             fi
             echo "Building the phone apps: $native" >> "$GITHUB_STEP_SUMMARY"
@@ -120,6 +121,7 @@ jobs:
       - uses: ./.github/actions/wild
 
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
+        continue-on-error: true
         with:
           version: "2.5.1"
           backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
@@ -127,8 +129,8 @@ jobs:
           namespace: ${{ env.SHARED_CACHE && 'astral/shared' || format('astral/{0}', github.job) }}
           cache-key: mbx-ci-${{ steps.deps.outputs.digest }}-${{ github.job }}
           restore-keys: |
-            mbx-ci-${{ steps.deps.outputs.digest }}-
-            mbx-ci-${{ steps.deps.outputs.toolchain }}-
+            mbx-cli-${{ steps.deps.outputs.digest }}
+            mbx-cli-${{ steps.deps.outputs.toolchain }}-
           incremental: "false"
 
       - parallel:
@@ -218,6 +220,7 @@ jobs:
       - uses: ./.github/actions/wild
 
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
+        continue-on-error: true
         with:
           version: "2.5.1"
           backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
@@ -358,6 +361,7 @@ jobs:
       - uses: ./.github/actions/wild
 
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
+        continue-on-error: true
         with:
           version: "2.5.1"
           backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
@@ -572,15 +576,16 @@ jobs:
         id: deps
 
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
+        continue-on-error: true
         with:
           version: "2.5.1"
           backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
           remote-url: ${{ env.SHARED_CACHE }}
           namespace: ${{ env.SHARED_CACHE && 'astral/shared' || format('astral/{0}', github.job) }}
-          cache-key: mbx-ci-${{ steps.deps.outputs.digest }}-android-library
+          cache-key: mbx-android-${{ steps.deps.outputs.digest }}
           restore-keys: |
-            mbx-ci-${{ steps.deps.outputs.digest }}-
-            mbx-ci-${{ steps.deps.outputs.toolchain }}-
+            mbx-android-${{ steps.deps.outputs.toolchain }}-
+            mbx-cli-${{ steps.deps.outputs.toolchain }}-
           github-cache-mode: objects
           isolate-objects-cache: ${{ runner.environment != 'self-hosted' && !env.SHARED_CACHE }}
 
@@ -640,15 +645,16 @@ jobs:
         id: deps
 
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
+        continue-on-error: true
         with:
           version: "2.5.1"
           backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
           remote-url: ${{ env.SHARED_CACHE }}
           namespace: ${{ env.SHARED_CACHE && 'astral/shared' || format('astral/{0}', github.job) }}
-          cache-key: mbx-ci-${{ steps.deps.outputs.digest }}-${{ github.job }}
+          cache-key: mbx-ios-${{ steps.deps.outputs.digest }}
           restore-keys: |
-            mbx-ci-${{ steps.deps.outputs.digest }}-
-            mbx-ci-${{ steps.deps.outputs.toolchain }}-
+            mbx-ios-${{ steps.deps.outputs.toolchain }}-
+            mbx-cli-${{ steps.deps.outputs.toolchain }}-
           github-cache-mode: objects
           isolate-objects-cache: ${{ runner.environment != 'self-hosted' && !env.SHARED_CACHE }}
 
@@ -706,15 +712,15 @@ jobs:
         id: deps
 
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
+        continue-on-error: true
         with:
           version: "2.5.1"
           backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
           remote-url: ${{ env.SHARED_CACHE }}
           namespace: ${{ env.SHARED_CACHE && 'astral/shared' || format('astral/{0}', github.job) }}
-          cache-key: mbx-ci-${{ steps.deps.outputs.digest }}-${{ github.job }}
+          cache-key: mbx-safari-extension-${{ steps.deps.outputs.digest }}
           restore-keys: |
-            mbx-ci-${{ steps.deps.outputs.digest }}-
-            mbx-ci-${{ steps.deps.outputs.toolchain }}-
+            mbx-safari-extension-${{ steps.deps.outputs.toolchain }}-
           incremental: "false"
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
@@ -775,6 +781,7 @@ jobs:
       - uses: ./.github/actions/wild
 
       - uses: jdx/mr-boxington-action@fa2438baea736deb5fc7c78eb80d1d1625f34bed
+        continue-on-error: true
         with:
           version: "2.5.1"
           backend: ${{ runner.environment == 'self-hosted' && 'local' || (env.SHARED_CACHE && 'remote' || 'github') }}
