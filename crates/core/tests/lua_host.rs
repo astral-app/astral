@@ -4013,6 +4013,7 @@ fn motion_reaches_plugins_at_their_own_rate() {
         let wanted = (index + 1).to_string();
         wait_for("a reading", || {
             eval("astral.api-supported", "return tostring(fast)") == wanted
+                && !lua_host::motion::delivering()
         });
     }
 

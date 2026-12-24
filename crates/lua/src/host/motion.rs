@@ -130,6 +130,10 @@ fn sensors() -> std::sync::MutexGuard<'static, Sensors> {
     SENSORS.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+pub fn delivering() -> bool {
+    DELIVERING.load(Ordering::Acquire)
+}
+
 pub fn sample(sample: Sample) {
     if DELIVERING.swap(true, Ordering::AcqRel) {
         return;
