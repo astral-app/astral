@@ -6,7 +6,9 @@ use serde_json::{Value, json};
 use super::{
     ROW_LINK, host_text, install_status, installed_version, last_catalog_refresh,
     latest_astral_version, local_time, pending_updates, row, string, version, version_is_newer,
+    was_undone,
 };
+
 use crate::settings::model::Row;
 
 use crate::support::translations::{tr, tr_with};
@@ -29,10 +31,14 @@ enum Status {
 
 #[optimize(size)]
 fn status() -> Status {
-    match host_text("catalogState").as_str() {
-        "loading" => return Status::Checking,
-        "failed" => return Status::Failed(host_text("catalogError")),
-        _ => {}
+    if host_text("catalogState") == "loading" {
+        return Status::Checking;
+    }
+
+    let error = host_text("catalogError");
+
+    if !error.is_empty() || host_text("catalogState") == "failed" {
+        return Status::Failed(error);
     }
 
     let latest = latest_astral_version();
@@ -120,7 +126,14 @@ pub(super) fn addon_rows() -> Vec<Row> {
 
             let installed = installed_version(&identifier, kind).unwrap_or_default();
             let jump = format!("v{installed} → v{}", string(package, "version"));
-            let built = row(&key, &string(package, "name"), icon, ROW_LINK).subtitle(jump);
+
+            let subtitle = if was_undone(package, kind) {
+                format!("{jump}\n{}", tr("ASTRAL_UPDATE_UNDONE"))
+            } else {
+                jump
+            };
+
+            let built = row(&key, &string(package, "name"), icon, ROW_LINK).subtitle(subtitle);
 
             match install_status(&identifier) {
                 Some(status) => built.detail(status),
@@ -130,8 +143,13 @@ pub(super) fn addon_rows() -> Vec<Row> {
         .collect();
     rows.splice(0..0, super::sideload::astral_update_rows());
 
-    if pending.len() > 1 {
-        let title = tr_with("ASTRAL_UPDATE_ALL", &[("count", pending.len().to_string())]);
+    let installable = pending
+        .iter()
+        .filter(|(package, kind)| !was_undone(package, kind))
+        .count();
+
+    if installable > 1 {
+        let title = tr_with("ASTRAL_UPDATE_ALL", &[("count", installable.to_string())]);
         let at = rows.len() - pending.len();
         rows.insert(
             at,
