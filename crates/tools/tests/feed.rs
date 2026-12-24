@@ -7,7 +7,7 @@ use plist::Value;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-use crate::support::{bundle_binary, plist, temporary, write_zip};
+use crate::support::{bundle_binary, entitled_binary, plist, temporary, write_zip};
 
 fn facts(build: &str, entitlement: &str) -> IpaFacts {
     IpaFacts {
@@ -213,4 +213,54 @@ fn writes_every_feed_the_template_names() {
         );
         assert_eq!(version["sha256"], hex::lower(&Sha256::digest(bytes)));
     }
+}
+
+#[test]
+fn permissions_cover_the_app_and_its_extensions() {
+    let directory = temporary("feed-permissions");
+    let path = directory.0.join("astral.ipa");
+
+    let info = |executable: &str, privacy: (&str, &str)| {
+        plist(&[
+            ("CFBundleExecutable", Value::String(executable.into())),
+            (privacy.0, Value::String(privacy.1.into())),
+        ])
+    };
+
+    write_zip(
+        &path,
+        &[
+            (
+                "Payload/Discord.app/Info.plist",
+                info("Discord", ("NSCameraUsageDescription", "video calls")),
+            ),
+            (
+                "Payload/Discord.app/Discord",
+                entitled_binary(&["aps-environment"]),
+            ),
+            (
+                "Payload/Discord.app/PlugIns/BroadcastUpload.appex/Info.plist",
+                info(
+                    "BroadcastUpload",
+                    ("NSMicrophoneUsageDescription", "screen share"),
+                ),
+            ),
+            (
+                "Payload/Discord.app/PlugIns/BroadcastUpload.appex/BroadcastUpload",
+                entitled_binary(&["com.apple.developer.kernel.increased-memory-limit"]),
+            ),
+        ],
+    );
+    let facts = feed::ipa_facts(&path).unwrap();
+    assert_eq!(
+        facts.entitlements,
+        BTreeSet::from([
+            "aps-environment".to_owned(),
+            "com.apple.developer.kernel.increased-memory-limit".to_owned(),
+        ])
+    );
+    assert_eq!(
+        facts.privacy.keys().collect::<Vec<_>>(),
+        ["NSCameraUsageDescription", "NSMicrophoneUsageDescription"]
+    );
 }
