@@ -697,7 +697,7 @@ dependencies = [
  "ed25519-dalek",
  "flate2",
  "gix",
- "lzma-rs",
+ "lzma-rust2",
  "object",
  "plist",
  "postcard",
@@ -729,7 +729,7 @@ dependencies = [
  "flate2",
  "glob",
  "libdeflater",
- "lzma-rs",
+ "lzma-rust2",
  "memchr",
  "plist",
  "regex",
@@ -4403,6 +4403,15 @@ checksum = "297e814c836ae64db86b36cf2a557ba54368d03f6afcd7d947c266692f71115e"
 dependencies = [
  "byteorder",
  "crc",
+]
+
+[[package]]
+name = "lzma-rust2"
+version = "0.27.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "20067898f0c218545f6e00c366a15d9e266ef4214de13dd68923f4d57a62ce9f"
+dependencies = [
+ "sha2",
 ]
 
 [[package]]
@@ -9313,6 +9322,7 @@ dependencies = [
  "indexmap",
  "libc",
  "log",
+ "lzma-rust2",
  "memchr",
  "mio",
  "num-bigint 0.5.1",
