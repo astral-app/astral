@@ -54,6 +54,28 @@ fn reports_a_task_ios_would_never_launch() {
 }
 
 #[test]
+fn a_renamed_app_is_woken_by_a_download_instead() {
+    let team = "com.hammerandchisel.discord.TEAM";
+    let unreachable = find(&permitted(&[IDENTIFIER]), team, false);
+
+    assert_eq!(
+        wake_session(&unreachable, team, false).as_deref(),
+        Some("com.hammerandchisel.discord.TEAM.astral-wake")
+    );
+    assert_eq!(wake_session(&unreachable, team, true), None);
+    assert_eq!(wake_session(&unreachable, "", false), None);
+    assert_eq!(wake_session(&RefreshTask::Undeclared, team, false), None);
+    assert_eq!(
+        wake_session(
+            &find(&permitted(&[IDENTIFIER]), DISCORD, false),
+            DISCORD,
+            false
+        ),
+        None
+    );
+}
+
+#[test]
 fn renames_only_tasks_under_the_old_app() {
     assert_eq!(
         renamed(IDENTIFIER, DISCORD, "dev.example.discord").as_deref(),

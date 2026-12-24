@@ -84,6 +84,7 @@ pub struct Facts {
     pub locale: LocaleFacts,
     pub duplicate_copy: String,
     pub background_refresh_unreachable: bool,
+    pub background_refresh_by_download: bool,
 }
 
 struct Signature {
@@ -219,6 +220,7 @@ fn apple_facts(facts: &Facts, jailbroken: bool) -> AppleFacts {
         app_sync: has_app_sync(),
         duplicate_copy: facts.duplicate_copy.clone(),
         background_refresh_unreachable: facts.background_refresh_unreachable,
+        background_refresh_by_download: facts.background_refresh_by_download,
     }
 }
 
