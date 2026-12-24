@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use arc_swap::ArcSwapOption;
 
@@ -29,6 +30,7 @@ const FILE_LIMIT: usize = 1 << 20;
 const PLUGIN_LIMIT: usize = 2 << 20;
 const PACK_LIMIT: usize = 16 << 20;
 const DOWNLOAD_WORKERS: usize = 8;
+const CATALOG_POLL: Duration = Duration::from_millis(250);
 const INSTALLING: &str = "Installing…";
 const FAILED: &str = "Failed";
 pub const KIND_PLUGIN: c_int = 0;
@@ -130,6 +132,33 @@ pub fn package_url(package: &Value) -> Option<String> {
 #[optimize(size)]
 pub fn current_catalog() -> Value {
     with_catalog(|catalog| catalog.entries.clone())
+}
+
+#[optimize(size)]
+fn catalog_loaded() -> bool {
+    with_catalog(|catalog| {
+        catalog
+            .entries
+            .as_object()
+            .is_some_and(|entries| !entries.is_empty())
+    })
+}
+
+#[optimize(size)]
+fn catalog_failed() -> bool {
+    with_catalog(|catalog| !catalog.loading && catalog.state == "failed")
+}
+
+/// Waits for the first catalog load to end, and says whether there is a catalog.
+#[optimize(size)]
+pub fn wait_for_catalog(limit: Duration) -> bool {
+    let started = Instant::now();
+
+    while !catalog_loaded() && !catalog_failed() && started.elapsed() < limit {
+        std::thread::sleep(CATALOG_POLL);
+    }
+
+    catalog_loaded()
 }
 
 #[optimize(size)]
@@ -1070,7 +1099,16 @@ impl Config {
             return Err("downloaded plugin files do not match their signature".to_owned());
         }
 
+        let signer = key_text(&key);
+        let approved = package["takes_over"].as_bool() == Some(true);
+
+        if installed.exists() && super::signers::takes_over(identifier, &signer) && !approved {
+            let _ = std::fs::remove_dir_all(&staging);
+            return Err("the installed plugin comes from another signer".to_owned());
+        }
+
         super::rollback::replace_keeping_previous(&root, identifier, &staging)?;
+        super::signers::installed(&root, identifier, &signer);
         Ok(identifier.to_owned())
     }
 }
@@ -1145,17 +1183,31 @@ fn refresh(notify: Notify) {
     });
 }
 
+#[optimize(size)]
+fn key_text(key: &[u8]) -> String {
+    String::from_utf8_lossy(key).trim().to_owned()
+}
+
+/// The key a catalog package has to be signed with.
+#[optimize(size)]
+pub fn package_signer(package: &Value) -> Option<String> {
+    config()?
+        .package_key(package)
+        .ok()
+        .map(|key| key_text(&key))
+}
+
 pub fn archive_signer(archive: &super::addon_archive::Archive) -> Option<String> {
     let config = config()?;
 
     if archive.signed_by(&config.key) {
-        return Some("astral".to_owned());
+        return Some(key_text(&config.key));
     }
 
     trusted()
         .into_iter()
         .find(|repository| archive.signed_by(repository.key.as_bytes()))
-        .map(|repository| repository.name)
+        .map(|repository| repository.key)
 }
 
 pub fn fetch_archive(url: &str) -> Result<Vec<u8>, String> {
@@ -1175,7 +1227,7 @@ pub fn plugins_root() -> Option<PathBuf> {
 pub struct UrlPackage {
     pub package: Value,
     pub signer: String,
-    pub key_label: String,
+    pub key: String,
 }
 
 #[optimize(size)]
@@ -1256,7 +1308,7 @@ pub fn probe_url_package(base: &str) -> Result<UrlPackage, String> {
     Ok(UrlPackage {
         package,
         signer,
-        key_label: crate::plugins::repositories::key_label(&key),
+        key: key_text(key.as_bytes()),
     })
 }
 
@@ -1606,6 +1658,7 @@ pub unsafe fn astral_marketplace_install_status(
                 Some(percent) if *status == INSTALLING => format!("{status} {percent}%"),
                 _ => (*status).to_owned(),
             };
+
             shown.into_bytes()
         })
     }))

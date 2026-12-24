@@ -43,10 +43,6 @@ reason = "A handler that fails again gets its own error, not 'error in error han
 block = "short strings are internalized"
 reason = "Equal strings can have different addresses in the Rust VM."
 
-[["math.lua"]]
-line = "field 'huge'"
-reason = "The error for a constant shift does not name the field."
-
 [["strings.lua"]]
 from = 'string.format("%+.2A", 12)'
 through = 'string.format("%.4A", -12)'
@@ -316,7 +312,7 @@ reason = "The Rust VM leaves out Pluto functions that plugins have no use for."
 
 [["pluto/basic.pluto"]]
 line = "assert(t:size() == 2)"
-reason = "The length of a table that starts with nil may be 0 or 2, and the Rust VM gives 0."
+reason = "The Rust VM's table.size leaves out the empty places of a list."
 
 [["pluto/basic.pluto"]]
 block = "pcall(|| -> dumpvar(root))"

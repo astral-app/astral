@@ -24,6 +24,7 @@ extend-exclude = [
 extend-ignore-re = ["\"[A-Za-z0-9+/]{16,}={0,2}\""]
 
 [default.extend-words]
+fpr = "fpr"
 Stik = "Stik"
 stik = "stik"
 paeth = "paeth"

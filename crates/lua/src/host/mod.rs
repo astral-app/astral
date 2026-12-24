@@ -133,12 +133,6 @@ fn contended_lock() -> LuaGuard {
     })
 }
 
-static PLUGIN_GENERATION: AtomicU64 = AtomicU64::new(0);
-
-pub(crate) fn plugin_generation() -> u64 {
-    PLUGIN_GENERATION.load(Ordering::Relaxed)
-}
-
 thread_local! {
     static HELD: RefCell<Option<LuaGuard>> = const { RefCell::new(None) };
     static DEPTH: Cell<usize> = const { Cell::new(0) };
@@ -494,6 +488,7 @@ impl MessageAction {
 }
 
 pub struct HttpHook {
+    pub id: u64,
     pub method: String,
     pub pattern: String,
     pub request: c_int,
@@ -1445,7 +1440,6 @@ fn references(callbacks: BTreeMap<u64, Callback>) -> impl Iterator<Item = c_int>
 }
 
 pub(crate) fn stop_plugin(plugin: *mut Plugin) {
-    PLUGIN_GENERATION.fetch_add(1, Ordering::Relaxed);
     boundary::forget(plugin);
     picked_files::forget(unsafe { (*plugin).identifier() });
     background_holds::forget(unsafe { (*plugin).identifier() });
@@ -1792,8 +1786,11 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
         stop_plugin(plugin);
         let plugin = unsafe { &mut *plugin };
         plugin.failed = true;
-        plugin.last_error =
-            "unsigned; turn on developer mode in astral's settings to run it".into();
+        plugin.last_error = crate::runtime::runtime()
+            .and_then(|runtime| runtime.unsigned_reason(plugin.identifier()))
+            .unwrap_or_else(|| {
+                "unsigned; turn on developer mode in astral's settings to run it".into()
+            });
         return false;
     }
 

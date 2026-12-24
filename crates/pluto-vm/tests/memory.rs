@@ -118,6 +118,7 @@ fn userdata_is_finalized_once_when_nothing_points_to_it() {
     assert_eq!(finalized.get(), 101);
 }
 
+#[cfg(not(target_family = "wasm"))]
 #[test]
 fn a_vm_growing_on_another_thread_does_not_count() {
     let mut vm = Vm::new();

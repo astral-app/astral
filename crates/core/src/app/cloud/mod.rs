@@ -15,14 +15,22 @@ use serde_json::{Value, json};
 
 use api::ApiError;
 use device::KindSummary;
-use merge::{Action, Document, Strategy, plan, reconcile_base};
+
+use merge::{
+    Action, Document, RemovedAddons, Strategy, keep_unexplained, mass_removal, plan, reconcile_base,
+};
+
 use storage_merge::{LocalStores, MergedStores, Stores, agreed_stores, merge_stores, pull_base};
+
+use crate::support::translations::{tr, tr_with};
 
 pub const BUCKET: &str = "astral::sync";
 pub const CONFIRM: u64 = crate::app::recovery::PROMPT - 4;
 const STORAGE_OFF: &str = "storageOff";
 const STORAGE_REMOVED: &str = "storageRemoved";
 const STORAGE_SKIPPED: &str = "storageSkipped";
+const ADDONS_REMOVED: &str = "addonsRemoved";
+const CATALOG_TIMEOUT: Duration = Duration::from_secs(120);
 const SYNC_DELAY: Duration = Duration::from_secs(5);
 const FOREGROUND_INTERVAL_MS: u64 = 60_000;
 
@@ -59,6 +67,21 @@ impl Mode {
             Mode::TwoWay => Strategy::Merge,
             Mode::Download => Strategy::Pull,
             Mode::Upload => Strategy::Push,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Request {
+    Automatic,
+    Chosen(Strategy),
+}
+
+impl Request {
+    fn strategy(self) -> Strategy {
+        match self {
+            Request::Automatic => mode().strategy(),
+            Request::Chosen(strategy) => strategy,
         }
     }
 }
@@ -126,6 +149,16 @@ pub fn storage_skipped() -> Vec<String> {
     listed(STORAGE_SKIPPED)
 }
 
+/// Stops one plugin from syncing what it saves until the user turns it back on.
+pub fn keep_storage_here(plugin: &str) {
+    let mut off = storage_turned_off();
+
+    if !off.iter().any(|entry| entry == plugin) {
+        off.push(plugin.to_owned());
+        put_list(STORAGE_OFF, &off);
+    }
+}
+
 pub fn toggle_storage(plugin: &str) {
     let mut off = storage_turned_off();
 
@@ -150,6 +183,41 @@ fn put_removed(removed: BTreeSet<(String, String)>) {
 fn forget_removed(handled: &BTreeSet<(String, String)>) {
     if !handled.is_empty() {
         put_removed(removed_storage().difference(handled).cloned().collect());
+    }
+}
+
+fn removed_addons() -> RemovedAddons {
+    listed(ADDONS_REMOVED).into_iter().collect()
+}
+
+fn put_removed_addons(removed: RemovedAddons) {
+    put_list(ADDONS_REMOVED, &removed.into_iter().collect::<Vec<_>>());
+}
+
+fn forget_removed_addons(handled: &RemovedAddons, agreed: &Document) {
+    let mut removed = removed_addons();
+
+    if removed.is_empty() {
+        return;
+    }
+
+    removed.retain(|(kind, id)| {
+        !handled.contains(&(kind.clone(), id.clone()))
+            && agreed
+                .kind(kind)
+                .installs
+                .iter()
+                .any(|install| &install.id == id)
+    });
+    put_removed_addons(removed);
+}
+
+/// Lets the next sync delete an addon from the cloud, which it never does for one that just vanished.
+pub fn addon_uninstalled(kind: &str, id: &str) {
+    if local::get(BUCKET, "base").is_some() {
+        let mut removed = removed_addons();
+        removed.insert((kind.to_owned(), id.to_owned()));
+        put_removed_addons(removed);
     }
 }
 
@@ -199,6 +267,7 @@ fn reset_base() {
         "cloudUpdatedAt",
         STORAGE_REMOVED,
         STORAGE_SKIPPED,
+        ADDONS_REMOVED,
     ] {
         local::put(BUCKET, key, None);
     }
@@ -261,10 +330,37 @@ fn plan_storage(
     merged
 }
 
-fn attempt(strategy: Strategy) -> Result<(), ApiError> {
+fn refuse_mass_removal(local: &Document, actions: &[Action]) -> Result<(), ApiError> {
+    match mass_removal(local, actions) {
+        Some(count) => Err(ApiError::local(&tr_with(
+            "ASTRAL_CLOUD_SYNC_MASS_REMOVAL",
+            &[("count", count.to_string())],
+        ))),
+        None => Ok(()),
+    }
+}
+
+fn attempt(request: Request) -> Result<(), ApiError> {
+    if !crate::plugins::marketplace::wait_for_catalog(CATALOG_TIMEOUT) {
+        return Err(ApiError::local(tr("ASTRAL_CLOUD_SYNC_NO_CATALOG")));
+    }
+
+    let strategy = request.strategy();
     let remote = fetch()?;
     let base = read_base(remote.revision);
-    let mut planned = plan(strategy, &base, &device::collect(), &remote.document);
+    let uninstalled = removed_addons();
+    let mut device = device::collect(&[&base, &remote.document]);
+
+    if request == Request::Automatic && strategy != Strategy::Pull {
+        keep_unexplained(&mut device, &base, &remote.document, &uninstalled);
+    }
+
+    let mut planned = plan(strategy, &base, &device, &remote.document);
+
+    if request == Request::Automatic {
+        refuse_mass_removal(&device, &planned.actions)?;
+    }
+
     let previous = base.storage.clone().unwrap_or_default();
     let local = device::collect_storage(&planned.document.kind("plugins").installs);
     let stores = remote
@@ -308,6 +404,8 @@ fn attempt(strategy: Strategy) -> Result<(), ApiError> {
         agreed.storage = base.storage;
     }
 
+    forget_removed_addons(&uninstalled, &agreed);
+
     if installed_synced && failed.is_empty() {
         RERUN.store(true, Ordering::Release);
     }
@@ -333,14 +431,14 @@ fn attempt(strategy: Strategy) -> Result<(), ApiError> {
     Ok(())
 }
 
-fn run(strategy: Strategy) -> bool {
+fn run(request: Request) -> bool {
     if account::current().is_none() {
         return false;
     }
 
-    let outcome = attempt(strategy).or_else(|error| {
+    let outcome = attempt(request).or_else(|error| {
         if error.is_conflict() {
-            attempt(strategy)
+            attempt(request)
         } else {
             Err(error)
         }
@@ -379,13 +477,13 @@ pub fn now(strategy: Option<Strategy>) -> bool {
 
     SYNCING.store(true, Ordering::Release);
     crate::app::refresh_settings();
-    let mut next = strategy.unwrap_or_else(|| mode().strategy());
+    let mut next = strategy.map_or(Request::Automatic, Request::Chosen);
     let mut ok;
 
     loop {
         RERUN.store(false, Ordering::Release);
         ok = run(next);
-        next = mode().strategy();
+        next = Request::Automatic;
 
         if !RERUN.load(Ordering::Acquire) {
             break;

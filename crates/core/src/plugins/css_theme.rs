@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value, json};
 
@@ -20,7 +20,7 @@ fn without_comments(css: &str) -> String {
     output
 }
 
-fn declarations(body: &str, variables: &mut BTreeMap<String, String>) {
+fn declarations(body: &str, variables: &mut Variables) {
     for declaration in body.split(';') {
         let Some((name, value)) = declaration.split_once(':') else {
             continue;
@@ -35,24 +35,169 @@ fn declarations(body: &str, variables: &mut BTreeMap<String, String>) {
     }
 }
 
-pub fn variables(css: &str) -> BTreeMap<String, String> {
-    let css = without_comments(css);
-    let mut variables = BTreeMap::new();
-    let mut rest = css.as_str();
-
-    while let Some(open) = rest.find('{') {
-        let after = &rest[open + 1..];
-        let close = after.find('}').unwrap_or(after.len());
-        let body = &after[..close];
-        let body = body.rsplit_once('{').map_or(body, |(_, inner)| inner);
-        declarations(body, &mut variables);
-        rest = after.get(close + 1..).unwrap_or("");
-    }
-
-    variables
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Appearance {
+    Any,
+    Dark,
+    Midnight,
+    Light,
 }
 
-fn resolve(value: &str, variables: &BTreeMap<String, String>, depth: usize) -> Option<String> {
+const MARKERS: [(&str, Appearance); 8] = [
+    ("theme-dark", Appearance::Dark),
+    ("theme-midnight", Appearance::Midnight),
+    ("theme-light", Appearance::Light),
+    ("prefers-color-scheme:dark", Appearance::Dark),
+    ("prefers-color-scheme:light", Appearance::Light),
+    ("data-theme=dark", Appearance::Dark),
+    ("data-theme=midnight", Appearance::Midnight),
+    ("data-theme=light", Appearance::Light),
+];
+
+fn split_negations(selector: &str) -> (String, String) {
+    let (mut kept, mut negated) = (String::new(), String::new());
+    let mut rest = selector;
+
+    while let Some((before, after)) = rest.split_once(":not(") {
+        let (inner, remaining) = after.split_once(')').unwrap_or((after, ""));
+        kept.push_str(before);
+        negated.push_str(inner);
+        rest = remaining;
+    }
+
+    kept.push_str(rest);
+
+    (kept, negated)
+}
+
+fn marked(selector: &str) -> Option<Appearance> {
+    let mut found = MARKERS
+        .iter()
+        .filter(|(marker, _)| selector.contains(marker))
+        .map(|(_, appearance)| *appearance);
+    let first = found.next()?;
+
+    if found.all(|other| other == first) {
+        Some(first)
+    } else {
+        None
+    }
+}
+
+fn part_appearance(selector: &str) -> Appearance {
+    let (kept, negated) = split_negations(selector);
+
+    marked(&kept).unwrap_or_else(|| match marked(&negated) {
+        Some(Appearance::Light) => Appearance::Dark,
+        Some(Appearance::Dark) => Appearance::Light,
+        _ => Appearance::Any,
+    })
+}
+
+fn appearance(selector: &str) -> Appearance {
+    let selector: String = selector
+        .chars()
+        .filter(|character| !character.is_whitespace() && !matches!(character, '"' | '\''))
+        .collect::<String>()
+        .to_ascii_lowercase();
+    let mut parts = selector.split(',').map(part_appearance);
+    let first = parts.next().unwrap_or(Appearance::Any);
+
+    if parts.all(|part| part == first) {
+        first
+    } else {
+        Appearance::Any
+    }
+}
+
+/// The declarations of a stylesheet in order, each with the appearance its selectors ask for.
+fn blocks(css: &str) -> Vec<(Appearance, &str)> {
+    let mut found = Vec::new();
+    let mut open = Vec::new();
+    let mut start = 0;
+
+    for (index, character) in css.char_indices() {
+        let current = open.last().copied();
+
+        match character {
+            '{' => {
+                let text = &css[start..index];
+                let (declared, selector) = text.rsplit_once(';').unwrap_or(("", text));
+                found.extend(current.map(|current| (current, declared)));
+                let own = appearance(selector);
+                open.push(if own == Appearance::Any {
+                    current.unwrap_or(own)
+                } else {
+                    own
+                });
+                start = index + 1;
+            }
+            '}' => {
+                found.extend(current.map(|current| (current, &css[start..index])));
+                open.pop();
+                start = index + 1;
+            }
+            _ => {}
+        }
+    }
+
+    found.extend(open.last().map(|current| (*current, &css[start..])));
+
+    found
+}
+
+type Variables = BTreeMap<String, String>;
+
+struct Sets {
+    dark: Variables,
+    light: Option<Variables>,
+}
+
+fn sets(css: &str) -> Sets {
+    let css = without_comments(css);
+    let (mut all, mut dark, mut midnight, mut light) = (
+        Variables::new(),
+        Variables::new(),
+        Variables::new(),
+        Variables::new(),
+    );
+    let mut has_light = false;
+
+    for (appearance, body) in blocks(&css) {
+        declarations(body, &mut all);
+
+        match appearance {
+            Appearance::Any => {
+                declarations(body, &mut dark);
+                declarations(body, &mut light);
+            }
+            Appearance::Dark => declarations(body, &mut dark),
+            Appearance::Midnight => declarations(body, &mut midnight),
+            Appearance::Light => {
+                has_light = true;
+                declarations(body, &mut light);
+            }
+        }
+    }
+
+    for (name, value) in midnight {
+        dark.entry(name).or_insert(value);
+    }
+
+    if !has_light || dark.is_empty() {
+        return Sets {
+            dark: all,
+            light: None,
+        };
+    }
+
+    Sets {
+        dark,
+        light: Some(light),
+    }
+}
+
+fn resolve(value: &str, variables: &Variables, depth: usize) -> Option<String> {
     if depth > MAX_REFERENCE_DEPTH {
         return None;
     }
@@ -80,7 +225,7 @@ fn resolve(value: &str, variables: &BTreeMap<String, String>, depth: usize) -> O
     super::css_color::parse(&lower)
 }
 
-fn expand(value: &str, variables: &BTreeMap<String, String>, depth: usize) -> Option<String> {
+fn expand(value: &str, variables: &Variables, depth: usize) -> Option<String> {
     let mut output = String::new();
     let mut rest = value;
 
@@ -108,12 +253,42 @@ fn token(name: &str) -> String {
     name.replace('-', "_").to_ascii_uppercase()
 }
 
-pub fn colours(css: &str) -> BTreeMap<String, String> {
-    let variables = variables(css);
-
+fn resolved(variables: &Variables) -> BTreeMap<String, String> {
     variables
         .iter()
-        .filter_map(|(name, value)| Some((token(name), resolve(value, &variables, 0)?)))
+        .filter_map(|(name, value)| Some((token(name), resolve(value, variables, 0)?)))
+        .collect()
+}
+
+pub fn colours(css: &str) -> BTreeMap<String, String> {
+    resolved(&sets(css).dark)
+}
+
+fn semantic_colours(sets: &Sets) -> Map<String, Value> {
+    let dark = resolved(&sets.dark);
+
+    let Some(light) = sets.light.as_ref().map(resolved) else {
+        return dark
+            .into_iter()
+            .map(|(name, value)| (name, Value::String(value)))
+            .collect();
+    };
+
+    let names: BTreeSet<&String> = dark.keys().chain(light.keys()).collect();
+
+    names
+        .into_iter()
+        .map(|name| {
+            let (dark, light) = (dark.get(name), light.get(name));
+
+            let value = if dark == light {
+                json!(dark)
+            } else {
+                json!([dark, light])
+            };
+
+            (name.clone(), value)
+        })
         .collect()
 }
 
@@ -141,16 +316,13 @@ pub fn is_css(source: &str) -> bool {
 }
 
 pub fn as_unbound_theme(css: &str) -> Value {
-    let colours: Map<String, Value> = colours(css)
-        .into_iter()
-        .map(|(name, value)| (name, Value::String(value)))
-        .collect();
+    let sets = sets(css);
 
     json!({
         "name": meta(css, "name").unwrap_or_default(),
         "description": meta(css, "description").unwrap_or_default(),
         "format": "css",
-        "raw": colours,
-        "semantic": colours,
+        "raw": resolved(&sets.dark),
+        "semantic": semantic_colours(&sets),
     })
 }

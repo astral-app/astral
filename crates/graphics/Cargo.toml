@@ -66,16 +66,14 @@ default-features = false
 features = ["std", "png", "u8_pipeline"]
 optional = true
 
-[dependencies.ttf-parser]
-version = "0.25"
-default-features = false
-features = ["std", "variable-fonts", "gvar-alloc"]
+[dependencies.skrifa]
+version = "0.50"
 optional = true
 
 [features]
 default = ["highlight", "graphics"]
 highlight = ["dep:syntect", "dep:two-face"]
-graphics = ["dep:resvg", "dep:ttf-parser", "dep:image", "dep:jxl-oxide"]
+graphics = ["dep:resvg", "dep:skrifa", "dep:image", "dep:jxl-oxide"]
 lottie = ["dep:velato", "dep:vello_cpu", "dep:zip"]
 
 [lints.rust]

@@ -344,7 +344,6 @@ dependencies = [
  "shuttle",
  "str0m",
  "toml",
- "ttf-parser",
  "tungstenite",
  "x509-cert",
  "zip",
@@ -437,8 +436,8 @@ dependencies = [
  "jxl-oxide",
  "resvg",
  "serde_json",
+ "skrifa",
  "syntect",
- "ttf-parser",
  "two-face",
  "velato",
  "vello_cpu",
@@ -702,7 +701,6 @@ dependencies = [
  "sha2",
  "tar",
  "toml",
- "ttf-parser",
  "ureq",
  "workspace-hack",
  "zip",
@@ -8299,12 +8297,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ttf-parser"
-version = "0.25.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
-
-[[package]]
 name = "tungstenite"
 version = "0.30.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9336,7 +9328,6 @@ dependencies = [
  "regex-automata",
  "regex-lite",
  "regex-syntax",
- "resvg",
  "rustix",
  "rustls",
  "rustls-pki-types",
@@ -9348,7 +9339,6 @@ dependencies = [
  "signature",
  "simd-adler32",
  "simdutf8",
- "skrifa",
  "smallvec",
  "spki",
  "stable_deref_trait",
@@ -9365,9 +9355,7 @@ dependencies = [
  "toml_writer",
  "tracing",
  "tracing-core",
- "ttf-parser",
  "ureq",
- "usvg",
  "winnow",
  "writeable",
  "yoke",

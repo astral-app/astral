@@ -1,10 +1,15 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::Mutex;
 
 use crate::files;
 use crate::flags::Flags;
 use crate::repo::{self, strings};
 
 const FUZZ_TOOLCHAIN: &str = "+nightly-2026-12-23";
+const SANITIZER_OPTIONS: &str = "detect_odr_violation=0";
+const SHOWN_LINES: usize = 60;
+
 const SOURCE_SEEDS: [(&str, &[&str]); 1] = [(
     "pluto_compiler",
     &["crates/pluto/tests/corpus", "packages/addons/plugins"],
@@ -12,6 +17,7 @@ const SOURCE_SEEDS: [(&str, &[&str]); 1] = [(
 
 fn source_seeds(target: &str) -> Vec<PathBuf> {
     let mut found = Vec::new();
+
     for (_, folders) in SOURCE_SEEDS.iter().filter(|(name, _)| *name == target) {
         for folder in *folders {
             collect_sources(
@@ -20,6 +26,7 @@ fn source_seeds(target: &str) -> Vec<PathBuf> {
             );
         }
     }
+
     found
 }
 
@@ -27,8 +34,10 @@ fn collect_sources(folder: &std::path::Path, found: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(folder) else {
         return;
     };
+
     for entry in entries.flatten() {
         let path = entry.path();
+
         if path.is_dir() {
             collect_sources(&path, found);
         } else if path
@@ -40,13 +49,171 @@ fn collect_sources(folder: &std::path::Path, found: &mut Vec<PathBuf>) {
     }
 }
 
+fn targets(crate_root: &Path) -> Vec<String> {
+    files::glob(&crate_root.join("fuzz_targets").join("*.rs"))
+        .iter()
+        .filter_map(|path| Some(path.file_stem()?.to_string_lossy().into_owned()))
+        .collect()
+}
+
+fn seed_corpus(crate_root: &Path, target: &str, corpus: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(corpus).map_err(|error| error.to_string())?;
+    let committed = files::glob(&crate_root.join("corpus").join(target).join("*"))
+        .into_iter()
+        .map(|seed| {
+            let name = seed.file_name().unwrap_or_default().to_owned();
+            (seed, PathBuf::from(name))
+        });
+    let sources = source_seeds(target)
+        .into_iter()
+        .enumerate()
+        .map(|(index, seed)| (seed, PathBuf::from(format!("seed-{index}"))));
+
+    for (seed, name) in committed.chain(sources) {
+        let destination = corpus.join(name);
+
+        if !destination.exists() {
+            files::copy(&seed, &destination)?;
+        }
+    }
+
+    Ok(())
+}
+
+fn host_triple(crate_root: &Path) -> Result<String, String> {
+    repo::output(crate_root, "rustc", &strings(&["-vV"]))?
+        .lines()
+        .find_map(|line| line.strip_prefix("host: "))
+        .map(str::to_owned)
+        .ok_or_else(|| "rustc names no host".to_owned())
+}
+
+fn build_targets(crate_root: &Path, only: Option<&str>) -> Result<PathBuf, String> {
+    let host = host_triple(crate_root)?;
+    let mut arguments = strings(&[FUZZ_TOOLCHAIN, "fuzz", "build", "--target", &host]);
+    arguments.extend(only.map(str::to_owned));
+    repo::run(crate_root, "cargo", &arguments)?;
+
+    Ok(crate_root.join("target").join(host).join("release"))
+}
+
+/// Runs one built target, and keeps the inputs that crashed it.
+fn fuzz_target(
+    binary: &Path,
+    corpus: &Path,
+    artifacts: &Path,
+    seconds: &str,
+    log: Option<&Path>,
+) -> Result<(), String> {
+    std::fs::create_dir_all(artifacts).map_err(|error| error.to_string())?;
+    let mut command = Command::new(binary);
+    command
+        .arg(corpus)
+        .arg(format!("-max_total_time={seconds}"))
+        .arg(format!("-artifact_prefix={}/", repo::text(artifacts)))
+        .arg("-print_final_stats=1")
+        .env("ASAN_OPTIONS", SANITIZER_OPTIONS);
+
+    if let Some(log) = log {
+        let file = std::fs::File::create(log).map_err(|error| error.to_string())?;
+        let copy = file.try_clone().map_err(|error| error.to_string())?;
+        command.stdout(file).stderr(copy);
+    }
+
+    let status = command
+        .status()
+        .map_err(|error| format!("{}: {error}", binary.display()))?;
+    let crashes = files::glob(&artifacts.join("*"));
+    let kept = repo::path(&["fuzz-crashes"]);
+
+    for crash in &crashes {
+        files::copy(crash, &kept.join(crash.file_name().unwrap_or_default()))?;
+    }
+
+    match (crashes.len(), status.success()) {
+        (0, true) => Ok(()),
+        (0, false) => Err(format!("stopped with {status}")),
+        (count, _) => Err(format!(
+            "crashed on {count} input(s), saved in fuzz-crashes/: {}",
+            crashes
+                .iter()
+                .filter_map(|crash| crash.file_name())
+                .map(|name| name.to_string_lossy())
+                .collect::<Vec<_>>()
+                .join(", ")
+        )),
+    }
+}
+
+fn fuzz_all(crate_root: &Path, corpora: &Path, seconds: &str, jobs: usize) -> Result<(), String> {
+    let work = repo::scratch()?;
+    let binaries = build_targets(crate_root, None)?;
+    let waiting = Mutex::new(targets(crate_root));
+    let failures = Mutex::new(Vec::new());
+
+    std::thread::scope(|scope| {
+        for _ in 0..jobs.max(1) {
+            scope.spawn(|| {
+                loop {
+                    let Some(target) = waiting.lock().ok().and_then(|mut names| names.pop()) else {
+                        return;
+                    };
+
+                    let corpus = corpora.join(&target);
+                    let artifacts = work.0.join(&target);
+                    let log = work.0.join(format!("{target}.log"));
+                    let result = seed_corpus(crate_root, &target, &corpus).and_then(|()| {
+                        fuzz_target(
+                            &binaries.join(&target),
+                            &corpus,
+                            &artifacts,
+                            seconds,
+                            Some(&log),
+                        )
+                    });
+
+                    match result {
+                        Ok(()) => println!("{target}: no crash"),
+                        Err(error) => {
+                            let output = std::fs::read(&log).unwrap_or_default();
+                            println!(
+                                "{target}: {error}\n{}",
+                                last_lines(&String::from_utf8_lossy(&output))
+                            );
+
+                            if let Ok(mut failed) = failures.lock() {
+                                failed.push(target);
+                            }
+                        }
+                    }
+                }
+            });
+        }
+    });
+
+    let failed = failures.into_inner().unwrap_or_default();
+
+    if failed.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("these targets failed: {}", failed.join(", ")))
+    }
+}
+
+fn last_lines(output: &str) -> String {
+    let lines: Vec<&str> = output.lines().collect();
+
+    lines[lines.len().saturating_sub(SHOWN_LINES)..].join("\n")
+}
+
 pub fn fuzz(arguments: &[String]) -> Result<(), String> {
     let flags = Flags::new("fuzz")
         .string("seconds", "60")
         .string("corpus", "")
         .string("target", "rewrite")
+        .string("jobs", "1")
+        .boolean("all")
         .parse(arguments)?;
-    let target = flags.get("target").to_owned();
     let work = repo::scratch()?;
     let crate_root = repo::path(&["crates", "core", "fuzz"]);
 
@@ -55,59 +222,29 @@ pub fn fuzz(arguments: &[String]) -> Result<(), String> {
     } else {
         std::path::absolute(flags.get("corpus")).map_err(|error| error.to_string())?
     };
-    std::fs::create_dir_all(&corpus).map_err(|error| error.to_string())?;
 
-    for seed in files::glob(&crate_root.join("corpus").join(&target).join("*")) {
-        let destination = corpus.join(seed.file_name().unwrap_or_default());
+    let seconds = flags.get("seconds");
 
-        if !destination.exists() {
-            files::copy(&seed, &destination)?;
-        }
+    if flags.flag("all") {
+        let jobs = flags
+            .get("jobs")
+            .parse()
+            .map_err(|_| "--jobs takes a number".to_owned())?;
+        return fuzz_all(&crate_root, &corpus, &seconds, jobs);
     }
 
-    for (index, seed) in source_seeds(&target).iter().enumerate() {
-        let destination = corpus.join(format!("seed-{index}"));
+    let target = flags.get("target");
+    seed_corpus(&crate_root, &target, &corpus)?;
+    let binaries = build_targets(&crate_root, Some(&target))?;
 
-        if !destination.exists() {
-            files::copy(seed, &destination)?;
-        }
-    }
-
-    let artifacts = work.0.join("artifacts");
-    std::fs::create_dir_all(&artifacts).map_err(|error| error.to_string())?;
-    let result = repo::run(
-        &crate_root,
-        "cargo",
-        &[
-            FUZZ_TOOLCHAIN.to_owned(),
-            "fuzz".into(),
-            "run".into(),
-            target.clone(),
-            repo::text(&corpus),
-            "--".into(),
-            format!("-max_total_time={}", flags.get("seconds")),
-            format!("-artifact_prefix={}/", repo::text(&artifacts)),
-            "-print_final_stats=1".into(),
-        ],
-    );
-    let crashes = files::glob(&artifacts.join("*"));
-
-    if !crashes.is_empty() {
-        let kept = repo::path(&["fuzz-crashes"]);
-
-        for crash in &crashes {
-            let _ = files::copy(crash, &kept.join(crash.file_name().unwrap_or_default()));
-        }
-
-        let names: Vec<String> = crashes.iter().map(|crash| repo::text(crash)).collect();
-        return Err(format!(
-            "the {target} target crashed on {} input(s), saved in fuzz-crashes/: {}",
-            crashes.len(),
-            names.join(", ")
-        ));
-    }
-
-    result
+    fuzz_target(
+        &binaries.join(&target),
+        &corpus,
+        &work.0.join("artifacts"),
+        &seconds,
+        None,
+    )
+    .map_err(|error| format!("{target}: {error}"))
 }
 
 pub fn bench(arguments: &[String]) -> Result<(), String> {

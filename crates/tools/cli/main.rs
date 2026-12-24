@@ -5,7 +5,7 @@ use astral_tools::{
     create, dependabot, dev, device, dictionary, discord_assets, discord_build, discord_strings,
     doctor, e2e, extension_web, feed, fuzz, i18n, icon_match, ios_package, ios_sdk, ipa,
     ipa_recipe, issues, lint, lsp, mcp, og, palette, parity, phoenix_layout, previous_versions,
-    proto_fixture, readme, release, release_notes, render, sbom, sideload, site_wasm, stage,
+    proto_fixture, readme, release, release_notes, render, repo, sbom, sideload, site_wasm, stage,
     stand_in, studio_phone, test, third_party, toml_get, toolchain, vphone, watch, wire_diff,
     wire_words, worker,
 };
@@ -157,7 +157,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ),
     ("lint", "lint [--only rust,lua,native,web]", lint::run),
     ("lsp", "lsp [--check <files>]", |arguments| {
-        lsp::run(arguments, env!("CARGO_PKG_VERSION"))
+        lsp::run(arguments, repo::VERSION)
     }),
     ("mcp", "mcp", mcp::run),
     (
