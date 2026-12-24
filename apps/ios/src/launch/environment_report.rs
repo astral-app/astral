@@ -332,6 +332,7 @@ pub fn environment_facts() -> Map<String, Value> {
         "receiptPath": text(receipt.as_ref().and_then(|receipt| receipt.path())),
         "liveContainerClasses": in_live_container(),
         "backgroundRefreshUnreachable": crate::host::background_refresh::unreachable(),
+        "backgroundRefreshByDownload": crate::host::background_refresh::woken_by_download(),
         "urlSchemes": strings_at(info(&bundle, "CFBundleURLTypes"), "CFBundleURLSchemes"),
         "exportedTypes": strings_at(info(&bundle, "UTExportedTypeDeclarations"), "UTTypeIdentifier"),
         "altBundleIdentifier": info(&bundle, "ALTBundleIdentifier").is_some(),
