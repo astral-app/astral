@@ -1,4 +1,4 @@
-import type { Network } from './rust/phone-simulator.gen';
+import type { Network } from './rust/phone-simulator-connection.gen';
 
 export type NetworkProfile = {
 	label: string;
