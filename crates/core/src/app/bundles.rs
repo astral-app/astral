@@ -63,12 +63,38 @@ impl Part {
         self.choose(current, DEFAULT_PACK);
     }
 
-    /// Whether the bundle gives this part. It does not while an addon installed on its own has the same id.
-    fn is_from(self, current: &App, identifier: &str) -> bool {
+    /// The bundles that give this part. One does not while an addon installed on its own has the same id.
+    fn sources(self, current: &App) -> Vec<String> {
         self.listed(current)
             .iter()
-            .any(|entry| is_part(entry) && text(entry, "id") == identifier)
+            .filter(|entry| is_part(entry))
+            .map(|entry| text(entry, "id"))
+            .collect()
     }
+
+    fn is_from(self, current: &App, identifier: &str) -> bool {
+        self.sources(current)
+            .iter()
+            .any(|source| source == identifier)
+    }
+}
+
+/// A part's state, read once for every bundle, since listing a kind reads all of its files.
+struct Offer {
+    part: Part,
+    sources: Vec<String>,
+    active: String,
+}
+
+fn offers(current: &App) -> Vec<Offer> {
+    PARTS
+        .into_iter()
+        .map(|part| Offer {
+            part,
+            sources: part.sources(current),
+            active: part.active(current),
+        })
+        .collect()
 }
 
 fn parts_of(current: &App, identifier: &str) -> Vec<Part> {
@@ -88,17 +114,31 @@ fn active_parts(current: &App, identifier: &str) -> Vec<Part> {
 /// The installed bundles, each with the parts it gives, those in use, and whether that is all of them.
 pub fn list(current: &App) -> Value {
     let found = installed(current.state.as_bytes(), current.resources.as_bytes());
+    let offers = offers(current);
 
     found
         .into_iter()
         .map(|bundle| {
             let mut entry = bundle.manifest;
             let identifier = text(&entry, "id");
-            let parts = parts_of(current, &identifier);
-            let used = active_parts(current, &identifier);
+            let parts: Vec<&Offer> = offers
+                .iter()
+                .filter(|offer| offer.sources.contains(&identifier))
+                .collect();
+            let used: Vec<&Offer> = parts
+                .iter()
+                .copied()
+                .filter(|offer| offer.active == identifier)
+                .collect();
 
-            let keys =
-                |parts: &[Part]| json!(parts.iter().map(|part| part.key()).collect::<Vec<_>>());
+            let keys = |offers: &[&Offer]| {
+                json!(
+                    offers
+                        .iter()
+                        .map(|offer| offer.part.key())
+                        .collect::<Vec<_>>()
+                )
+            };
 
             entry["applied"] = json!(!parts.is_empty() && parts.len() == used.len());
             entry["parts"] = keys(&parts);
