@@ -12,6 +12,7 @@ use super::{
 use crate::app::recovery::Reason;
 use crate::lua::host::intents::{self, BuiltIn};
 use crate::lua::host::keys::{self, KeyCommand};
+use crate::plugins::bundles::is_part;
 use crate::settings::model::{Page, Row};
 use crate::support::translations::tr;
 
@@ -25,12 +26,13 @@ const OPEN: &str = "open:";
 const SHOWN_PER_SECTION: usize = 8;
 const DECLARED_ROUTES: [&str; 2] = [super::GENERAL, "updates"];
 
-const PACKS: [(&str, &str, &str); 5] = [
+const PACKS: [(&str, &str, &str); 6] = [
     ("themes", "ASTRAL_THEMES", "PaintPaletteIcon"),
     ("icon_packs", "ASTRAL_ICON_PACKS", "ImageIcon"),
     ("emoji_packs", "ASTRAL_EMOJI_PACKS", "ReactionIcon"),
     ("font_packs", "ASTRAL_FONTS", "LettersIcon"),
     ("sound_packs", "ASTRAL_SOUNDS", "MusicIcon"),
+    ("bundles", "ASTRAL_BUNDLES", "MagicWandIcon"),
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -133,20 +135,25 @@ fn addon_candidates(installed: &[Value]) -> Vec<Candidate> {
         });
     let state = pack_state();
     let packs = PACKS.iter().flat_map(|(kind, title, icon)| {
-        array(&state, kind).into_iter().map(move |pack| {
-            let name = string(&pack, "name");
+        let listed = array(&state, kind);
 
-            Candidate {
-                group: Group::Addons,
-                id: string(&pack, "id"),
-                description: tr(title).to_owned(),
-                build: Box::new({
-                    let name = name.clone();
-                    move || opening("design", &name, &mana_asset(icon), tr(title))
-                }),
-                name,
-            }
-        })
+        listed
+            .into_iter()
+            .filter(|pack| !is_part(pack))
+            .map(move |pack| {
+                let name = string(&pack, "name");
+
+                Candidate {
+                    group: Group::Addons,
+                    id: string(&pack, "id"),
+                    description: tr(title).to_owned(),
+                    build: Box::new({
+                        let name = name.clone();
+                        move || opening("design", &name, &mana_asset(icon), tr(title))
+                    }),
+                    name,
+                }
+            })
     });
 
     plugins.chain(packs).collect()

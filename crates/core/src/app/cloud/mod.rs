@@ -21,7 +21,8 @@ use astral_sync_format::{Put, State};
 use device::KindSummary;
 
 use merge::{
-    Action, Document, RemovedAddons, Strategy, keep_unexplained, mass_removal, plan, reconcile_base,
+    Action, Document, RemovedAddons, Strategy, drop_unknown_kinds, keep_unexplained, mass_removal,
+    plan, reconcile_base,
 };
 
 use storage_merge::{LocalStores, MergedStores, Stores, agreed_stores, merge_stores, pull_base};
@@ -370,6 +371,8 @@ fn attempt(request: Request) -> Result<(), ApiError> {
     }
 
     let mut planned = plan(strategy, &base, &device, &remote.document);
+
+    drop_unknown_kinds(&mut planned.document, &remote.document);
 
     if request == Request::Automatic {
         refuse_mass_removal(&device, &planned.actions)?;

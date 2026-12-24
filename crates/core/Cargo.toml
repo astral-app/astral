@@ -43,6 +43,9 @@ path = "../discord"
 version = "0.14"
 default-features = false
 
+[dependencies.astral-addon-rules]
+path = "../addon-rules"
+
 [dependencies.astral-graphics]
 path = "../graphics"
 default-features = false

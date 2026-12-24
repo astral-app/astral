@@ -1,7 +1,7 @@
 use astral_service::sync::{
     Bucket, Document, Install, KINDS, KindDocument, MAX_INSTALLS, MAX_STORAGE_STORE_BYTES, Stores,
-    Themes, TooLarge, empty_document, iso_time, keep_storage, keep_themes, normalize_install_url,
-    strip_document,
+    Themes, TooLarge, empty_document, iso_time, keep_bundles, keep_storage, keep_themes,
+    normalize_install_url, strip_document,
 };
 
 use serde_json::json;
@@ -238,4 +238,62 @@ fn an_older_client_does_not_erase_your_themes() {
     keep_themes(&mut older, &stored);
     assert_eq!(older.themes, stored.themes);
     assert_eq!(older.kind("themes").applied.as_deref(), Some("custom"));
+}
+
+fn with_bundle(applied: Option<&str>) -> Document {
+    let mut document = empty_document();
+    document.addons.insert(
+        "bundles".into(),
+        KindDocument {
+            installs: vec![install("campfire", "https://astral.llc/campfire/")],
+            applied: applied.map(str::to_owned),
+        },
+    );
+
+    document
+}
+
+#[test]
+fn a_bundle_syncs_which_of_its_parts_are_in_use() {
+    let applied = "font-pack:campfire,sound-pack:gone,script:campfire,theme:campfire";
+    let stripped = strip_document(&with_bundle(Some(applied))).unwrap();
+    assert_eq!(
+        stripped.addons["bundles"].applied.as_deref(),
+        Some("font-pack:campfire,theme:campfire")
+    );
+}
+
+#[test]
+fn a_document_without_bundles_leaves_them_out() {
+    let stripped = strip_document(&empty_document()).unwrap();
+    assert!(!stripped.addons.contains_key("bundles"));
+}
+
+#[test]
+fn an_older_client_keeps_the_bundles_it_does_not_know() {
+    let stored = with_bundle(Some("font-pack:campfire,theme:campfire"));
+    let mut sent = empty_document();
+    sent.addons.remove("bundles");
+    sent.addons.insert(
+        "themes".into(),
+        KindDocument {
+            installs: vec![install("ember", "https://astral.llc/ember")],
+            applied: Some("ember".into()),
+        },
+    );
+    let mut stripped = strip_document(&sent).unwrap();
+    keep_bundles(&mut stripped, &stored);
+
+    assert_eq!(
+        stripped.addons["bundles"].installs,
+        stored.addons["bundles"].installs
+    );
+    assert_eq!(
+        stripped.addons["bundles"].applied.as_deref(),
+        Some("font-pack:campfire")
+    );
+
+    let mut never_had_any = strip_document(&sent).unwrap();
+    keep_bundles(&mut never_had_any, &empty_document());
+    assert_eq!(never_had_any.kind("bundles"), KindDocument::default());
 }

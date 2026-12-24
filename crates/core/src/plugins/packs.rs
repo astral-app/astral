@@ -2,8 +2,10 @@ use core::ffi::{c_char, c_int};
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
+use astral_addon_rules::bundle::EMOJI_PART;
 use serde_json::{Value, json};
 
+use super::bundles;
 use crate::settings::store::{AstralSettingsHandle, store as settings_store};
 use crate::support::bridge::{AstralRustString, bytes, path};
 use crate::support::files::{join_path, list_directory, read_text, resolve_inside};
@@ -101,6 +103,7 @@ pub fn emoji_files(origin: String, signed: &Value) -> EmojiFiles {
         };
 
         let name = &relative[folder.len()..];
+
         let Some((codepoints, _)) = name.rsplit_once('.') else {
             continue;
         };
@@ -124,16 +127,49 @@ pub fn emoji_address(files: &EmojiFiles, key: &str, animate: bool) -> String {
     format!("{}{chosen}", files.origin)
 }
 
-fn installed_emoji(directory: &str) -> EmojiFiles {
-    let Some(origin) = pack_origin(directory) else {
-        return EmojiFiles::default();
-    };
-
-    let signed = pack_file(directory, "signature")
+fn signed_list(directory: &str) -> Value {
+    pack_file(directory, "signature")
         .and_then(|contents| toml_json::parse(&contents))
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
 
-    emoji_files(origin, &signed)
+fn installed_emoji(directory: &str) -> Option<EmojiFiles> {
+    pack_origin(directory).map(|origin| emoji_files(origin, &signed_list(directory)))
+}
+
+fn bundled_emoji(directory: &str) -> Option<EmojiFiles> {
+    let bundle = directory.strip_suffix(EMOJI_PART.trim_end_matches('/'))?;
+    let origin = pack_origin(bundle)?;
+
+    Some(emoji_files(
+        format!("{origin}{EMOJI_PART}"),
+        &bundles::signed_emoji(&signed_list(bundle)),
+    ))
+}
+
+fn emoji_of(pack: &Value) -> Option<EmojiFiles> {
+    let directory = text(pack, "directory");
+
+    if bundles::is_part(pack) {
+        bundled_emoji(&directory)
+    } else {
+        installed_emoji(&directory)
+    }
+}
+
+fn file_count(pack: &[u8], folder: &[u8]) -> usize {
+    let folder = join_path(pack, folder);
+
+    list_directory(path(folder.as_ptr().cast(), folder.len())).len()
+}
+
+fn read_manifest(pack: &[u8]) -> Option<Value> {
+    let file = resolve_inside(pack, b"manifest.toml")?;
+
+    read_text(path(file.as_ptr().cast(), file.len()))
+        .and_then(|contents| String::from_utf8(contents).ok())
+        .and_then(|contents| toml_json::parse(&contents))
+        .filter(Value::is_object)
 }
 
 fn icon_aliases(pack: &Value) -> HashMap<String, String> {
@@ -188,8 +224,6 @@ impl AstralPacksHandle {
     }
 
     fn list(&self, kind: &str) -> Vec<Value> {
-        let emoji = kind == EMOJI_PACKS;
-
         let description = match kind {
             EMOJI_PACKS => "Discord's own emoji",
             FONT_PACKS => "Discord's own font",
@@ -210,54 +244,74 @@ impl AstralPacksHandle {
                     continue;
                 };
 
-                let Some(manifest_path) = resolve_inside(&pack, b"manifest.toml") else {
+                let Some(manifest) = read_manifest(&pack) else {
                     continue;
                 };
 
-                let manifest = read_text(path(manifest_path.as_ptr().cast(), manifest_path.len()))
-                    .and_then(|contents| String::from_utf8(contents).ok())
-                    .and_then(|contents| toml_json::parse(&contents));
+                self.add(
+                    kind,
+                    manifest,
+                    &pack,
+                    *root == self.resources,
+                    &mut seen,
+                    &mut result,
+                );
+            }
+        }
 
-                let Some(mut manifest) = manifest.filter(Value::is_object) else {
-                    continue;
-                };
+        for bundle in bundles::installed(&self.state, &self.resources) {
+            let pack = join_path(&bundle.directory, kind.trim_end_matches('s').as_bytes());
 
-                let id = text(&manifest, "id");
-
-                if !safe_name(&id) || text(&manifest, "name").is_empty() || seen.contains(&id) {
-                    continue;
-                }
-
-                if emoji && pack_origin(&String::from_utf8_lossy(&pack)).is_none() {
-                    continue;
-                }
-
-                let pack_text = String::from_utf8_lossy(&pack).into_owned();
-
-                if emoji {
-                    manifest["count"] = json!(installed_emoji(&pack_text).still.len());
-                }
-
-                if kind == SOUND_PACKS {
-                    let sounds = join_path(&pack, SOUND_FOLDER);
-                    manifest["count"] =
-                        json!(list_directory(path(sounds.as_ptr().cast(), sounds.len())).len());
-                }
-
-                if kind == ICON_PACKS {
-                    let icons = join_path(&pack, b"icons");
-                    manifest["count"] =
-                        json!(list_directory(path(icons.as_ptr().cast(), icons.len())).len());
-                }
-
-                manifest["directory"] = json!(pack_text);
-                manifest["bundled"] = json!(*root == self.resources);
-                seen.insert(id);
-                result.push(manifest);
+            if let Some(mut manifest) = read_manifest(&pack)
+                && bundles::label(&mut manifest, &bundle)
+            {
+                self.add(
+                    kind,
+                    manifest,
+                    &pack,
+                    bundle.bundled,
+                    &mut seen,
+                    &mut result,
+                );
             }
         }
 
         result
+    }
+
+    fn add(
+        &self,
+        kind: &str,
+        mut manifest: Value,
+        pack: &[u8],
+        bundled: bool,
+        seen: &mut HashSet<String>,
+        result: &mut Vec<Value>,
+    ) {
+        let id = text(&manifest, "id");
+
+        if !safe_name(&id) || text(&manifest, "name").is_empty() || seen.contains(&id) {
+            return;
+        }
+
+        manifest["directory"] = json!(String::from_utf8_lossy(pack));
+        manifest["bundled"] = json!(bundled);
+
+        match kind {
+            EMOJI_PACKS => {
+                let Some(emoji) = emoji_of(&manifest) else {
+                    return;
+                };
+
+                manifest["count"] = json!(emoji.still.len());
+            }
+            SOUND_PACKS => manifest["count"] = json!(file_count(pack, SOUND_FOLDER)),
+            ICON_PACKS => manifest["count"] = json!(file_count(pack, b"icons")),
+            _ => {}
+        }
+
+        seen.insert(id);
+        result.push(manifest);
     }
 
     fn select(&self, kind: &str, key: &str, identifier: &str) -> bool {
@@ -504,10 +558,7 @@ impl AstralPacksHandle {
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             cache.loaded_emoji = Some(active.clone());
-            cache.emoji = pack
-                .as_ref()
-                .map(|pack| installed_emoji(&text(pack, "directory")))
-                .unwrap_or_default();
+            cache.emoji = pack.as_ref().and_then(emoji_of).unwrap_or_default();
         }
 
         let cache = self
