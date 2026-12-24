@@ -631,11 +631,7 @@ startAccessingSecurityScopedResource = ["B"]
 "startAtTime:error:" = ["B d ^"]
 "startDeviceMotionUpdatesToQueue:withHandler:" = ["v @ ?", "v @ @"]
 startPictureInPicture = ["v"]
-state = [
-	"@",
-	"Q",
-	"q",
-]
+state = ["@", "Q", "q"]
 status = ["@", "Q", "q"]
 statusCode = ["q"]
 stiffness = ["d"]

@@ -1,5 +1,5 @@
 use astral_core::support::refresh_task::{
-    CONTINUED_IDENTIFIER, IDENTIFIER, RefreshTask, continued, find, renamed,
+    CONTINUED_IDENTIFIER, IDENTIFIER, RefreshTask, continued, find, renamed, wake_session,
 };
 
 const DISCORD: &str = "com.hammerandchisel.discord";
