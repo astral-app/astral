@@ -4,6 +4,7 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 output="$1"
 
+rm -rf "$root/target/studio"
 cd "$root/apps/web"
 bun install --frozen-lockfile
 bun run build
