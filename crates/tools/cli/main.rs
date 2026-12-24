@@ -4,10 +4,10 @@ use astral_tools::{
     android, android_compat, api_diff, apt_repo, attestation, avd, bump, check, ci_run, compat,
     create, dependabot, dev, device, dictionary, discord_assets, discord_build, discord_strings,
     doctor, e2e, extension_web, feed, fuzz, i18n, icon_match, ios_package, ios_sdk, ipa,
-    ipa_recipe, issues, lint, lsp, mcp, og, palette, parity, phoenix_layout, previous_versions,
-    proto_fixture, readme, release, release_notes, render, repo, sbom, sideload, site_wasm, stage,
-    stand_in, studio_phone, test, third_party, toml_get, toolchain, vphone, watch, wire_diff,
-    wire_words, worker,
+    ipa_patches, ipa_recipe, issues, lint, lsp, mcp, og, palette, parity, phoenix_layout,
+    previous_versions, proto_fixture, readme, release, release_notes, render, repo, sbom, sideload,
+    site_wasm, stage, stand_in, studio_phone, test, third_party, toml_get, toolchain, vphone,
+    watch, wire_diff, wire_words, worker,
 };
 
 type Run = fn(&[String]) -> Result<(), String>;
@@ -47,8 +47,13 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ),
     (
         "ipa-recipe",
-        "ipa-recipe <astral.ipa>... | --sign <astral.ipa-recipe>... (writes <astral.ipa>-recipe, which phones use to build the IPA from the installed app, or the .sig that makes them trust it)",
+        "ipa-recipe <astral.ipa>... | --sign <astral.ipa-recipe | astral.ipa-patches>... (writes <astral.ipa>-recipe, which phones use to build the IPA from the installed app, or the .sig that makes them trust it)",
         ipa_recipe::run,
+    ),
+    (
+        "ipa-patches",
+        "ipa-patches --from <older.ipa> [--from <older.ipa>]... <astral.ipa>... (writes <astral.ipa>-patches and their data, which phones use to build the IPA from an app with an older Discord)",
+        ipa_patches::run,
     ),
     (
         "check",

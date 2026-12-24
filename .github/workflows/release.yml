@@ -188,6 +188,43 @@ jobs:
           name: astral-cli-linux
           path: ${{ runner.temp }}/astral-cli
 
+      - name: Make patches from the Discord versions people still have
+        continue-on-error: true
+        timeout-minutes: 15
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OLDER_BUILDS: 3
+          TAG: v${{ needs.label.outputs.version }}
+        run: |-
+          set -euo pipefail
+          chmod +x "$RUNNER_TEMP/astral-cli/astral"
+          discord_build() {
+            gh api "repos/$GITHUB_REPOSITORY/contents/packages/release/discord-ios.toml?ref=$1" \
+              -H "Accept: application/vnd.github.raw" < /dev/null | sed -n 's/^build = "\(.*\)"$/\1/p'
+          }
+          seen=" $(discord_build "$TAG") "
+          older=()
+          while read -r tag; do
+            if [ "${#older[@]}" -ge "$((OLDER_BUILDS * 2))" ]; then
+              break
+            fi
+            build="$(discord_build "$tag")"
+            case "$seen" in
+              *" $build "*) continue ;;
+            esac
+            seen="$seen$build "
+            gh release download "$tag" --pattern "astral-${tag#v}.ipa" --dir older < /dev/null
+            older+=(--from "older/astral-${tag#v}.ipa")
+          done < <(gh release list --limit 40 --exclude-drafts --json tagName --jq '.[].tagName')
+          if [ "${#older[@]}" -eq 0 ]; then
+            echo "No published release has another Discord version"
+            exit 0
+          fi
+          gh release download "$TAG" --pattern '*.ipa' --dir ipas
+          "$RUNNER_TEMP/astral-cli/astral" ipa-patches "${older[@]}" ipas/*.ipa
+          gh release upload "$TAG" --clobber ipas/*.patch-data
+          gh release upload "$TAG" --clobber ipas/*.ipa-patches
+
       - name: Sign the recipes phones build updates from
         env:
           ASTRAL_SIGNING_KEY: ${{ secrets.ASTRAL_SIGNING_KEY }}
@@ -203,8 +240,9 @@ jobs:
           key="$RUNNER_TEMP/astral-plugin-signing.pem"
           umask 077
           printf '%s\n' "$ASTRAL_SIGNING_KEY" > "$key"
-          gh release download "$TAG" --pattern '*.ipa-recipe' --dir recipes
-          ASTRAL_SIGNING_KEY_FILE="$key" "$RUNNER_TEMP/astral-cli/astral" ipa-recipe --sign recipes/*.ipa-recipe
+          gh release download "$TAG" --pattern '*.ipa-recipe' --pattern '*.ipa-patches' --dir recipes
+          shopt -s nullglob
+          ASTRAL_SIGNING_KEY_FILE="$key" "$RUNNER_TEMP/astral-cli/astral" ipa-recipe --sign recipes/*.ipa-recipe recipes/*.ipa-patches
           rm "$key"
           gh release upload "$TAG" --clobber recipes/*.sig
 

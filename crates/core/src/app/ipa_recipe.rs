@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::ops::Range;
@@ -8,7 +8,9 @@ use serde::{Deserialize, Serialize};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
+use super::ipa_patches::{Patch, Patches};
 use crate::support::files::is_contained_relative;
+use crate::support::mapped_file::MappedFile;
 
 pub const EXTENSION: &str = "-recipe";
 pub const SIGNATURE_EXTENSION: &str = ".sig";
@@ -16,6 +18,7 @@ pub const SIGNATURE_LIMIT: usize = 1 << 10;
 pub const PAGE_SIZE: usize = 4096;
 pub const DIGEST_SIZE: usize = 32;
 pub const SIZE_LIMIT: usize = 16 << 20;
+const PARTIAL_EXTENSION: &str = "partial";
 const SCHEMA: u32 = 1;
 const SIGNED_HEADER: &str = "astral-ipa-recipe-v1";
 const COMPRESSION_LEVEL: i32 = 19;
@@ -63,8 +66,12 @@ pub struct Recipe {
 
 /// What the signature of a recipe covers: the name of the IPA it describes, and its bytes.
 pub fn signed_message(file_name: &str, recipe: &[u8]) -> Vec<u8> {
-    let mut message = format!("{SIGNED_HEADER}\n{file_name}\n").into_bytes();
-    message.extend_from_slice(recipe);
+    signed_as(SIGNED_HEADER, file_name, recipe)
+}
+
+pub(super) fn signed_as(header: &str, file_name: &str, bytes: &[u8]) -> Vec<u8> {
+    let mut message = format!("{header}\n{file_name}\n").into_bytes();
+    message.extend_from_slice(bytes);
     message
 }
 
@@ -81,12 +88,29 @@ pub enum Failure {
 pub struct Plan {
     pub fetched: BTreeSet<usize>,
     pub spans: Vec<Range<u64>>,
+    pub patched: BTreeMap<usize, Patch>,
+    pub patch_spans: Vec<Range<u64>>,
     pub lacks_discord_files: bool,
 }
 
 pub struct Part {
     pub start: u64,
     pub bytes: Vec<u8>,
+}
+
+#[derive(Default)]
+pub struct Downloaded {
+    pub files: Vec<Part>,
+    pub patches: Vec<Part>,
+}
+
+fn downloaded(parts: &[Part], start: u64, length: u64) -> Option<&[u8]> {
+    parts.iter().find_map(|part| {
+        let from = usize::try_from(start.checked_sub(part.start)?).ok()?;
+
+        part.bytes
+            .get(from..from.checked_add(usize::try_from(length).ok()?)?)
+    })
 }
 
 pub fn digest(data: &[u8]) -> Digest {
@@ -128,6 +152,27 @@ impl Entry {
         data.len() as u64 == self.size && digest(data) == self.digest
     }
 
+    /// The part of the file a patch makes; the recipe holds the header and signature around it.
+    pub fn payload(&self) -> Option<Range<usize>> {
+        let (start, end) = match &self.code {
+            Some(code) => (code.header_space, code.limit),
+            None => (0, self.size),
+        };
+
+        (start <= end && end <= self.size).then_some(())?;
+
+        Some(usize::try_from(start).ok()?..usize::try_from(end).ok()?)
+    }
+
+    pub fn finished(&self, data: Vec<u8>) -> Option<Vec<u8>> {
+        let finished = match &self.code {
+            Some(code) => code.restore(data)?,
+            None => data,
+        };
+
+        self.matches(&finished).then_some(finished)
+    }
+
     fn span(&self) -> Range<u64> {
         self.offset..self.offset + self.compressed
     }
@@ -150,7 +195,11 @@ impl Entry {
 
 impl Plan {
     pub fn download(&self) -> u64 {
-        self.spans.iter().map(|span| span.end - span.start).sum()
+        self.spans
+            .iter()
+            .chain(&self.patch_spans)
+            .map(|span| span.end - span.start)
+            .sum()
     }
 }
 
@@ -218,14 +267,57 @@ impl Recipe {
     }
 
     fn installed(&self, bundle: &Path, entry: &Entry) -> Option<Vec<u8>> {
-        let data = std::fs::read(bundle.join(self.relative(entry)?)).ok()?;
+        entry.finished(std::fs::read(bundle.join(self.relative(entry)?)).ok()?)
+    }
 
-        let restored = match &entry.code {
-            Some(code) => code.restore(data)?,
-            None => data,
-        };
+    fn spans(&self, fetched: &BTreeSet<usize>) -> Vec<Range<u64>> {
+        merged(
+            fetched
+                .iter()
+                .map(|index| self.entries[*index].span())
+                .filter(|span| !span.is_empty())
+                .collect(),
+        )
+    }
 
-        entry.matches(&restored).then_some(restored)
+    fn worthwhile(&self, plan: Plan) -> Result<Plan, Failure> {
+        if plan.download() > self.ipa_size / 2 {
+            return Err(Failure::Changed);
+        }
+
+        Ok(plan)
+    }
+
+    /// What to download when the installed app holds another Discord build: a patch where the release has one
+    /// for exactly the installed file, and the whole file otherwise.
+    pub fn plan_from_other_build(&self, bundle: &Path, patches: &Patches) -> Result<Plan, Failure> {
+        let mut plan = Plan::default();
+
+        for (index, entry) in self.entries.iter().enumerate() {
+            if entry.is_directory() {
+                continue;
+            }
+
+            let patch = self
+                .relative(entry)
+                .and_then(|relative| patches.for_installed(&entry.name, &bundle.join(relative)));
+
+            if let Some(patch) = patch {
+                plan.patched.insert(index, patch.clone());
+            } else if self.installed(bundle, entry).is_none() {
+                plan.fetched.insert(index);
+            }
+        }
+
+        plan.spans = self.spans(&plan.fetched);
+        plan.patch_spans = merged(
+            plan.patched
+                .values()
+                .map(|patch| patch.offset..patch.offset.saturating_add(patch.length))
+                .collect(),
+        );
+
+        self.worthwhile(plan)
     }
 
     pub fn plan(&self, bundle: &Path) -> Result<Plan, Failure> {
@@ -255,19 +347,9 @@ impl Recipe {
             return Err(Failure::Changed);
         }
 
-        plan.spans = merged(
-            plan.fetched
-                .iter()
-                .map(|index| self.entries[*index].span())
-                .filter(|span| !span.is_empty())
-                .collect(),
-        );
+        plan.spans = self.spans(&plan.fetched);
 
-        if plan.download() > self.ipa_size / 2 {
-            return Err(Failure::Changed);
-        }
-
-        Ok(plan)
+        self.worthwhile(plan)
     }
 
     fn fetched(&self, parts: &[Part], entry: &Entry) -> Option<Vec<u8>> {
@@ -275,21 +357,51 @@ impl Recipe {
             return entry.unpack(&[]);
         }
 
-        let span = entry.span();
-
-        parts.iter().find_map(|part| {
-            let from = usize::try_from(span.start.checked_sub(part.start)?).ok()?;
-            let to = usize::try_from(span.end - part.start).ok()?;
-
-            entry.unpack(part.bytes.get(from..to)?)
-        })
+        entry.unpack(downloaded(parts, entry.offset, entry.compressed)?)
     }
 
+    fn patched(
+        &self,
+        bundle: &Path,
+        parts: &[Part],
+        patch: &Patch,
+        entry: &Entry,
+    ) -> Result<Vec<u8>, Failure> {
+        let difference = downloaded(parts, patch.offset, patch.length).ok_or(Failure::Download)?;
+        let relative = self.relative(entry).ok_or(Failure::Changed)?;
+        let installed = MappedFile::open(&bundle.join(relative)).ok_or(Failure::Changed)?;
+
+        patch
+            .apply(installed.bytes(), difference, entry)
+            .ok_or(Failure::Changed)
+    }
+
+    /// Builds the IPA next to `output` and gives it that name only once it is whole.
     pub fn assemble(
         &self,
         bundle: &Path,
         plan: &Plan,
-        parts: &[Part],
+        parts: &Downloaded,
+        output: &Path,
+        stopped: impl Fn() -> bool,
+    ) -> Result<(), Failure> {
+        let partial = output.with_extension(PARTIAL_EXTENSION);
+        let built = self
+            .write_ipa(bundle, plan, parts, &partial, stopped)
+            .and_then(|()| std::fs::rename(&partial, output).map_err(|_| Failure::Space));
+
+        if built.is_err() {
+            let _ = std::fs::remove_file(&partial);
+        }
+
+        built
+    }
+
+    fn write_ipa(
+        &self,
+        bundle: &Path,
+        plan: &Plan,
+        parts: &Downloaded,
         output: &Path,
         stopped: impl Fn() -> bool,
     ) -> Result<(), Failure> {
@@ -313,8 +425,10 @@ impl Recipe {
                 continue;
             }
 
-            let data = if plan.fetched.contains(&index) {
-                self.fetched(parts, entry).ok_or(Failure::Download)?
+            let data = if let Some(patch) = plan.patched.get(&index) {
+                self.patched(bundle, &parts.patches, patch, entry)?
+            } else if plan.fetched.contains(&index) {
+                self.fetched(&parts.files, entry).ok_or(Failure::Download)?
             } else {
                 self.installed(bundle, entry).ok_or(Failure::Changed)?
             };
