@@ -107,7 +107,7 @@ async fn ratings(_request: Request, context: RouteContext<()>) -> Result<Respons
         &format!("public, max-age={RATINGS_CACHE_SECONDS}"),
     )?;
 
-    Ok(response)
+    api::public(response)
 }
 
 async fn listing(database: &D1Database, id: &str) -> Result<Response> {
@@ -139,7 +139,7 @@ async fn reviews(mut request: Request, context: RouteContext<()>) -> Result<Resp
     let database = context.d1(DATABASE)?;
 
     if request.method() == Method::Get {
-        return listing(&database, &id).await;
+        return api::public(listing(&database, &id).await?);
     }
 
     let Some(account) = caller(&context.env, &request).await? else {

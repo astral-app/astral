@@ -196,6 +196,7 @@ function fileSystem(root: Directory, printErr: (line: string) => void) {
 		[],
 		[],
 		[new OpenFile(new File([])), output, output, new PreopenDirectory('/', root.contents)],
+		{ debug: false },
 	);
 }
 

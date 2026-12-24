@@ -43,6 +43,15 @@ pub fn cors(request: &Request, mut response: Response) -> Result<Response> {
     Ok(response)
 }
 
+/// Lets every website read an answer that is the same for everyone.
+pub fn public(mut response: Response) -> Result<Response> {
+    response
+        .headers_mut()
+        .set("access-control-allow-origin", "*")?;
+
+    Ok(response)
+}
+
 pub fn preflight(request: &Request) -> Result<Response> {
     cors(request, Response::empty()?.with_status(204))
 }

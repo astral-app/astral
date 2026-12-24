@@ -106,7 +106,7 @@ async fn install_counts(_request: Request, context: RouteContext<()>) -> Result<
         &format!("public, max-age={COUNTS_CACHE_SECONDS}"),
     )?;
 
-    Ok(response)
+    crate::api::public(response)
 }
 
 pub async fn forget_old_sightings(env: &Env) {
