@@ -1,6 +1,12 @@
 #[global_allocator]
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
+#[cfg(astral_dependencies)]
+#[unsafe(no_mangle)]
+#[unsafe(link_section = ".dep-v0")]
+pub static AUDITABLE_VERSION_INFO: [u8; include_bytes!(env!("ASTRAL_DEPENDENCIES")).len()] =
+    *include_bytes!(env!("ASTRAL_DEPENDENCIES"));
+
 mod assets;
 mod host;
 mod interface;

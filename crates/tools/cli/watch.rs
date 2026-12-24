@@ -7,19 +7,11 @@ use crate::repo::{self, strings};
 
 const PLUGINS: &str = "packages/addons/plugins/";
 
-const SHARED_NATIVE: [&str; 8] = [
-    "crates/base/",
-    "crates/core/",
-    "crates/diagnostics/",
-    "crates/discord/",
-    "crates/graphics/",
-    "crates/lua/",
-    "crates/wire/",
-    "vendor/",
-];
-
-const IOS_NATIVE: &str = "apps/ios/";
-const ANDROID_NATIVE: &str = "apps/android/";
+const RESOURCES: [&str; 2] = ["packages/addons/themes/", "docs/themes/palettes/"];
+const VENDORED: &str = "vendor/";
+const IOS_CRATE: &str = "apps/ios";
+const ANDROID_CRATE: &str = "apps/android/native";
+const DEPENDENCY_TABLES: [&str; 2] = ["dependencies", "build-dependencies"];
 const POLL: Duration = Duration::from_millis(400);
 const SETTLE: Duration = Duration::from_millis(300);
 
@@ -32,6 +24,7 @@ pub enum Device {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Action {
     PushPlugin(String),
+    Swap(Device),
     Deploy(Device),
 }
 
@@ -55,28 +48,82 @@ fn is_native_source(file: &str) -> bool {
     !file.ends_with(".md") && !file.contains("/tests/") && !file.contains("/benches/")
 }
 
-fn reaches_device(file: &str, device: Device) -> bool {
-    if !is_native_source(file) {
-        return false;
-    }
+fn path_dependencies(manifest: &toml::Table) -> Vec<&str> {
+    let platforms = manifest
+        .get("target")
+        .and_then(toml::Value::as_table)
+        .into_iter()
+        .flat_map(toml::Table::values)
+        .filter_map(toml::Value::as_table);
 
-    let own = match device {
-        Device::Ios => IOS_NATIVE,
-        Device::Android => ANDROID_NATIVE,
-    };
-
-    file.starts_with(own) || SHARED_NATIVE.iter().any(|shared| file.starts_with(shared))
+    std::iter::once(manifest)
+        .chain(platforms)
+        .flat_map(|section| {
+            DEPENDENCY_TABLES
+                .iter()
+                .filter_map(|name| section.get(*name)?.as_table())
+        })
+        .flat_map(toml::Table::values)
+        .filter_map(|dependency| dependency.get("path")?.as_str())
+        .collect()
 }
 
-pub fn actions(files: &[String], device: Device) -> Vec<Action> {
+pub fn native_folders(root: &Path, device: Device) -> Vec<String> {
+    let start = match device {
+        Device::Ios => IOS_CRATE,
+        Device::Android => ANDROID_CRATE,
+    };
+
+    let mut found = BTreeSet::new();
+    let mut waiting = vec![root.join(start)];
+
+    while let Some(folder) = waiting.pop() {
+        let Ok(folder) = folder.canonicalize() else {
+            continue;
+        };
+
+        if !found.insert(folder.clone()) {
+            continue;
+        }
+
+        let Ok(text) = std::fs::read_to_string(folder.join("Cargo.toml")) else {
+            continue;
+        };
+
+        if let Ok(manifest) = toml::from_str::<toml::Table>(&text) {
+            waiting.extend(
+                path_dependencies(&manifest)
+                    .into_iter()
+                    .map(|path| folder.join(path)),
+            );
+        }
+    }
+
+    let root = root.canonicalize().unwrap_or_else(|_| root.to_owned());
+
+    found
+        .iter()
+        .filter_map(|folder| folder.strip_prefix(&root).ok())
+        .map(|folder| format!("{}/", folder.display()))
+        .chain([VENDORED.to_owned()])
+        .collect()
+}
+
+pub fn actions(files: &[String], device: Device, native: &[String]) -> Vec<Action> {
     let mut planned = BTreeSet::new();
 
     for file in files {
         if let Some(folder) = plugin_folder(file) {
             planned.insert(Action::PushPlugin(folder));
-        } else if reaches_device(file, device) {
+        } else if RESOURCES.iter().any(|folder| file.starts_with(folder)) {
             planned.insert(Action::Deploy(device));
+        } else if is_native_source(file) && native.iter().any(|folder| file.starts_with(folder)) {
+            planned.insert(Action::Swap(device));
         }
+    }
+
+    if planned.contains(&Action::Deploy(device)) {
+        planned.remove(&Action::Swap(device));
     }
 
     planned.into_iter().collect()
@@ -128,6 +175,8 @@ pub fn touched_files(
 fn arguments(action: &Action) -> Vec<String> {
     match action {
         Action::PushPlugin(folder) => strings(&["dev", "push", folder]),
+        Action::Swap(Device::Ios) => strings(&["vphone", "swap"]),
+        Action::Swap(Device::Android) => strings(&["avd", "swap"]),
         Action::Deploy(Device::Ios) => strings(&["vphone", "deploy"]),
         Action::Deploy(Device::Android) => strings(&["avd", "deploy"]),
     }
@@ -154,12 +203,15 @@ fn perform(action: &Action) {
 
 pub fn run(arguments: &[String]) -> Result<(), String> {
     if !arguments.is_empty() {
-        return Err("usage: astral watch (DEVICE=android deploys to the emulator)".into());
+        return Err("usage: astral watch (DEVICE=android follows the emulator)".into());
     }
 
     let root = repo::path(&[]);
     let device = device_from(&environment("DEVICE"));
-    eprintln!("watch: {device:?}; plugin edits push, native edits deploy");
+    let native = native_folders(&root, device);
+    eprintln!(
+        "watch: {device:?}; plugin edits push, code edits swap in an unoptimised library, theme edits deploy; deploy again before judging speed"
+    );
     let mut seen = modified(&root, &changed_files(&root));
 
     loop {
@@ -174,7 +226,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
 
         std::thread::sleep(SETTLE);
 
-        for action in actions(&touched, device) {
+        for action in actions(&touched, device, &native) {
             perform(&action);
         }
 

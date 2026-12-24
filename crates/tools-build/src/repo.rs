@@ -4,6 +4,7 @@ use std::sync::OnceLock;
 
 pub const PACK_KINDS: [&str; 4] = ["icon-packs", "emoji-packs", "font-packs", "sound-packs"];
 pub const CATALOG: &str = "packages/catalog/index.toml";
+pub const VERSION: &str = include_str!("../../../version.txt").trim_ascii();
 
 pub fn root() -> Result<PathBuf, String> {
     let mut directory = std::env::current_dir().map_err(|error| error.to_string())?;
@@ -56,14 +57,6 @@ pub fn strings<S: AsRef<str>>(arguments: &[S]) -> Vec<String> {
 
 pub const AUDITABLE_VARIABLE: &str = "ASTRAL_AUDITABLE";
 
-pub fn cargo_build(mut arguments: Vec<String>, auditable: bool) -> Vec<String> {
-    if auditable && arguments.first().is_some_and(|first| first == "build") {
-        arguments.insert(0, "auditable".into());
-    }
-
-    arguments
-}
-
 pub fn auditable() -> bool {
     std::env::var(AUDITABLE_VARIABLE).is_ok_and(|value| value == "1")
 }
@@ -80,6 +73,7 @@ pub fn has_command(name: &str) -> bool {
 /// Compiles a phone library with only the features its own crates ask for, not the ones the
 /// workspace's developer tools and website add to shared dependencies.
 pub const PHONE_FEATURES: (&str, &str) = ("CARGO_RESOLVER_FEATURE_UNIFICATION", "selected");
+
 pub const RELEASE_PROFILE: &str = "release";
 pub const RELEASE_STD: &str = "-Zbuild-std=std,panic_abort";
 pub const RELEASE_FLAGS: &str = "-Zunstable-options -Cpanic=immediate-abort -Zlocation-detail=none";
@@ -165,7 +159,7 @@ pub fn cache_prefix(name: &str, build_cache: bool) -> Option<&'static [&'static 
     }
 }
 
-fn cached_command(name: &str) -> Command {
+pub fn cached_command(name: &str) -> Command {
     let Some(prefix) = cache_prefix(name, has_build_cache()) else {
         return Command::new(name);
     };
