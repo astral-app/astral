@@ -4,10 +4,12 @@ use astral_mirror::{
     Channel, Direct, Embed, File, Friend, Group, ME, Message, Notice, Person, Picture, Reaction,
     Reply, Role, SERVER_ID, Server, ServerTag, Snapshot, Sticker, Tag, Thread,
 };
+
 use serde_json::{Value, json};
 
 use crate::ids;
 use crate::permissions::{MANAGE_THREADS, MEMBER, SEND_IN_THREADS, SEND_MESSAGES, VIEW_CHANNEL};
+
 use crate::state::{
     ANNOUNCEMENT, CATEGORY, FORUM, FRIEND, Guild, PUBLIC_THREAD, TEXT, VOICE, World, is_thread,
     text,
@@ -26,6 +28,7 @@ pub(crate) const THREAD_STARTER: u64 = 21;
 const OWNER: &str = "1575508337838006283";
 const FIRST_ROLE: u64 = 1_575_508_337_900_000_000;
 const JOINED_AT: &str = "2026-11-01T12:00:00.000000+00:00";
+
 const KINDS: [(&str, u64); 8] = [
     ("text", TEXT),
     ("voice", VOICE),
@@ -67,6 +70,7 @@ fn picture_of(value: &Value) -> Option<Picture> {
         .as_str()
         .filter(|url| !url.is_empty())
         .or_else(|| value["url"].as_str())?;
+
     let side = |name: &str| {
         value[name]
             .as_u64()
@@ -215,6 +219,7 @@ fn message_json(
     replied: Option<&Message>,
 ) -> Value {
     let author = world.resolved(&message.author);
+
     let user = |id: &str| {
         world
             .users
@@ -222,6 +227,7 @@ fn message_json(
             .cloned()
             .unwrap_or_else(|| World::user(id, "Unknown User"))
     };
+
     let at = ids::created_at(&message.id);
     let attachments: Vec<Value> = message
         .images
@@ -470,6 +476,7 @@ impl World {
             online: snapshot.server.online,
             ..Guild::default()
         };
+
         guild.roles.insert(
             SERVER_ID.to_owned(),
             role_json(SERVER_ID, "@everyone", 0, false, 0),
@@ -591,6 +598,7 @@ impl World {
                 let named = text(channel, "name");
                 let mut shown = self.shown_channel(channel);
                 "dm".clone_into(&mut shown.kind);
+
                 shown.name = if named.is_empty() {
                     people
                         .iter()
@@ -737,6 +745,7 @@ impl World {
         let Some(guild) = self.guilds.get(SERVER_ID) else {
             return Snapshot::default();
         };
+
         let listed = |channel: &Value| !is_thread(channel) && channel["guild_id"] == SERVER_ID;
         let channels: Vec<Channel> = self
             .order
@@ -809,7 +818,7 @@ impl World {
                     .filter(|about| !about.is_empty())
                     .map(str::to_owned),
                 allowed: self.guild_permissions(&self.me, SERVER_ID),
-                rank: self.rank(guild),
+                rank: self.rank(SERVER_ID, &self.me).0,
             },
             channels,
             people: guild
@@ -849,25 +858,6 @@ impl World {
                 .map(|(id, presence)| (self.shown_as(id), text(presence, "status").to_owned()))
                 .collect(),
         }
-    }
-
-    fn rank(&self, guild: &Guild) -> i64 {
-        if guild.properties["owner_id"] == self.me.as_str() {
-            return i64::MAX;
-        }
-
-        guild
-            .roles
-            .iter()
-            .filter(|(id, _)| {
-                guild
-                    .members
-                    .get(&self.me)
-                    .is_some_and(|member| wears(member, id))
-            })
-            .filter_map(|(_, role)| role["position"].as_i64())
-            .max()
-            .unwrap_or_default()
     }
 
     fn shown_thread(&self, thread: &Value) -> Thread {
@@ -1052,6 +1042,7 @@ fn channel_json(channel: &Channel, position: usize) -> Value {
         .iter()
         .find(|(name, _)| *name == channel.kind)
         .map_or(TEXT, |(_, number)| *number);
+
     let overwrites = if kind == CATEGORY || channel.writable {
         json!([])
     } else {

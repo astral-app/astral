@@ -81,12 +81,12 @@ fn crypto_matches_c_pluto() {
 }
 
 #[test]
-fn urls_match_c_pluto() {
+fn urls_match_the_recording() {
     matches_recording("url");
 }
 
 #[test]
-fn xml_matches_c_pluto() {
+fn xml_matches_the_recording() {
     matches_recording("xml");
 }
 
@@ -96,7 +96,7 @@ fn big_integers_match_c_pluto() {
 }
 
 #[test]
-fn canvases_match_c_pluto() {
+fn canvases_match_the_recording() {
     matches_recording("canvas");
 }
 

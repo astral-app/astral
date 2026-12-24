@@ -9,6 +9,7 @@ const INDENT: usize = 4;
 const NODE_STEPS: usize = 16;
 const TEXT_STEPS: usize = 2;
 const PARSE_STEPS: usize = 32;
+const LONGEST_ENTITY: usize = 10;
 const TOO_DEEP: &str = "xml is nested too deeply";
 
 const VOID_TAGS: [&[u8]; 15] = [
@@ -64,36 +65,52 @@ fn is_space(byte: u8) -> bool {
     matches!(byte, b' ' | b'\t' | b'\n' | b'\r')
 }
 
-fn replace(text: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(text.len());
-    let mut at = 0;
+/// The character an entity such as `lt` or `#34` stands for.
+fn entity(name: &[u8]) -> Option<char> {
+    match name {
+        b"amp" => return Some('&'),
+        b"lt" => return Some('<'),
+        b"gt" => return Some('>'),
+        b"quot" => return Some('"'),
+        b"apos" => return Some('\''),
+        _ => {}
+    }
 
-    while at < text.len() {
-        if text[at..].starts_with(from) {
-            out.extend_from_slice(to);
-            at += from.len();
-        } else {
-            out.push(text[at]);
-            at += 1;
+    let digits = core::str::from_utf8(name.strip_prefix(b"#")?).ok()?;
+
+    let code = match digits.strip_prefix(['x', 'X']) {
+        Some(digits) => u32::from_str_radix(digits, 16),
+        None => digits.parse(),
+    };
+
+    char::from_u32(code.ok()?)
+}
+
+/// Replaces every entity once, so an escaped `&` never starts another one.
+fn unescape(text: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(text.len());
+    let mut rest = text;
+
+    while let Some(at) = rest.iter().position(|byte| *byte == b'&') {
+        out.extend_from_slice(&rest[..at]);
+        rest = &rest[at + 1..];
+
+        let end = rest
+            .iter()
+            .take(LONGEST_ENTITY + 1)
+            .position(|byte| *byte == b';');
+
+        match end.and_then(|end| Some((end, entity(&rest[..end])?))) {
+            Some((end, character)) => {
+                out.extend_from_slice(character.encode_utf8(&mut [0; 4]).as_bytes());
+                rest = &rest[end + 1..];
+            }
+            None => out.push(b'&'),
         }
     }
 
+    out.extend_from_slice(rest);
     out
-}
-
-fn unescape(text: &[u8]) -> Vec<u8> {
-    if !text.contains(&b'&') {
-        return text.to_vec();
-    }
-
-    [
-        (&b"&amp;"[..], &b"&"[..]),
-        (b"&lt;", b"<"),
-        (b"&gt;", b">"),
-        (b"&#34;", b"\""),
-    ]
-    .iter()
-    .fold(text.to_vec(), |text, (from, to)| replace(&text, from, to))
 }
 
 fn escape(text: &[u8], out: &mut Vec<u8>) {
@@ -103,6 +120,18 @@ fn escape(text: &[u8], out: &mut Vec<u8>) {
             b'<' => out.extend_from_slice(b"&lt;"),
             b'>' => out.extend_from_slice(b"&gt;"),
             other => out.push(*other),
+        }
+    }
+}
+
+fn escape_attribute(value: &[u8], out: &mut Vec<u8>) {
+    for part in value.split_inclusive(|byte| *byte == b'"') {
+        match part.strip_suffix(b"\"") {
+            Some(before) => {
+                escape(before, out);
+                out.extend_from_slice(b"&quot;");
+            }
+            None => escape(part, out),
         }
     }
 }
@@ -137,7 +166,7 @@ impl Parser<'_> {
                 self.at += 1;
                 let value = self.take_until(|byte| byte == quote)?;
                 self.at += 1;
-                Some(Some(value))
+                Some(Some(unescape(&value)))
             }
             Some(first) if first.is_ascii_alphanumeric() && self.mode != Mode::Xml => {
                 Some(Some(self.take_until(|byte| !byte.is_ascii_alphanumeric())?))
@@ -249,8 +278,10 @@ impl Parser<'_> {
             let rest = &self.text[self.at..];
 
             if byte != b'<' {
-                text.push(byte);
-                self.at += 1;
+                let length = rest.iter().position(|byte| *byte == b'<');
+                let length = length.unwrap_or(rest.len());
+                text.extend(unescape(&rest[..length]));
+                self.at += length;
                 continue;
             }
 
@@ -289,8 +320,7 @@ impl Parser<'_> {
 
 fn push_text(tag: &mut Tag, text: &mut Vec<u8>) {
     if !text.is_empty() {
-        tag.children.push(Node::Text(unescape(text)));
-        text.clear();
+        tag.children.push(Node::Text(core::mem::take(text)));
     }
 }
 
@@ -332,12 +362,11 @@ fn encode_tag(tag: &Tag, pretty: bool, depth: usize, out: &mut Vec<u8>) {
     out.extend_from_slice(&tag.name);
 
     for (name, value) in &tag.attributes {
-        let quote = if value.contains(&b'"') { b'\'' } else { b'"' };
         out.push(b' ');
         out.extend_from_slice(name);
-        out.extend([b'=', quote]);
-        out.extend_from_slice(value);
-        out.push(quote);
+        out.extend_from_slice(b"=\"");
+        escape_attribute(value, out);
+        out.push(b'"');
     }
 
     out.push(b'>');
@@ -381,9 +410,7 @@ fn read_node(lua: &mut Lua, depth: usize) -> Result<Node, String> {
     lua.charge(NODE_STEPS)?;
 
     if lua.kind(-1) == lua::Type::String {
-        return Ok(Node::Text(unescape(super::paid_bytes(
-            lua, -1, TEXT_STEPS,
-        )?)));
+        return Ok(Node::Text(super::paid_bytes(lua, -1, TEXT_STEPS)?.to_vec()));
     }
 
     if lua.kind(-1) == lua::Type::Table {

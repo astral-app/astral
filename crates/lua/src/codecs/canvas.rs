@@ -42,6 +42,11 @@ fn color(value: i64) -> Color {
     [red, green, blue]
 }
 
+/// The bytes of one row of a BMP with 24 bits per pixel, which always fills whole words.
+fn bmp_stride(width: usize) -> usize {
+    (width * 3).next_multiple_of(4)
+}
+
 impl Canvas {
     pub fn new(width: usize, height: usize) -> Result<Canvas, String> {
         let count = width
@@ -87,10 +92,11 @@ impl Canvas {
     }
 
     pub fn to_bmp(&self) -> Vec<u8> {
-        let size = (self.pixels.len() * 3) as u32;
+        let stride = bmp_stride(self.width);
+        let size = (stride * self.height) as u32;
         let mut out = b"BM".to_vec();
 
-        for value in [BMP_INFO + size, 0, BMP_HEADER, BMP_INFO] {
+        for value in [BMP_HEADER + size, 0, BMP_HEADER, BMP_INFO] {
             out.extend(value.to_le_bytes());
         }
 
@@ -101,7 +107,15 @@ impl Canvas {
         out.extend(0u32.to_le_bytes());
         out.extend(size.to_le_bytes());
         out.extend([0; 16]);
-        out.extend(self.pixels.as_flattened());
+
+        for row in self.pixels.chunks_exact(self.width.max(1)) {
+            for [red, green, blue] in row {
+                out.extend([blue, green, red]);
+            }
+
+            out.resize(out.len() + stride - self.width * 3, 0);
+        }
+
         out
     }
 
@@ -147,9 +161,17 @@ impl Canvas {
                     *pixel = palette.get(usize::from(entry)).copied().unwrap_or_default();
                 }
             }
+        } else if bits != 24 {
+            return None;
         } else {
-            for (pixel, bytes) in canvas.pixels.iter_mut().zip(body.as_chunks::<3>().0) {
-                *pixel = [bytes[2], bytes[1], bytes[0]];
+            for (row, line) in canvas
+                .pixels
+                .chunks_exact_mut(width.max(1))
+                .zip(body.chunks(bmp_stride(width).max(1)))
+            {
+                for (pixel, [blue, green, red]) in row.iter_mut().zip(line.as_chunks::<3>().0) {
+                    *pixel = [*red, *green, *blue];
+                }
             }
         }
 

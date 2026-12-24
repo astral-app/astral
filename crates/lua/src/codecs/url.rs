@@ -92,14 +92,32 @@ fn split_port(text: &[u8]) -> (u16, &[u8]) {
     (port, &text[digits..])
 }
 
+fn is_scheme(text: &[u8]) -> bool {
+    text.first().is_some_and(u8::is_ascii_alphabetic)
+        && text
+            .iter()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"+-.".contains(byte))
+}
+
+/// The host, and whether a port follows it. The colons inside the brackets of an IPv6 address are not one.
+fn split_host(authority: &[u8]) -> (&[u8], bool) {
+    let bracketed = authority
+        .starts_with(b"[")
+        .then(|| position(authority, b']'))
+        .flatten()
+        .map_or(0, |end| end + 1);
+
+    match position(&authority[bracketed..], b':') {
+        Some(at) => (&authority[..bracketed + at], true),
+        None => (authority, false),
+    }
+}
+
 pub fn parse(uri: &[u8]) -> Parts<'_> {
     let mut parts = Parts::default();
     let mut rest = uri;
-    let slashes = rest.windows(2).position(|pair| pair == b"//");
 
-    if let Some(at) = position(rest, b':')
-        && slashes.is_none_or(|slashes| slashes > at)
-    {
+    if let Some(at) = position(rest, b':').filter(|at| is_scheme(&rest[..*at])) {
         parts.scheme = &rest[..at];
         rest = &rest[at + 1..];
     }
@@ -108,33 +126,28 @@ pub fn parse(uri: &[u8]) -> Parts<'_> {
         rest = &rest[2..];
     }
 
-    let mut authority = b"/?#"
+    let mut authority = rest
         .iter()
-        .find_map(|end| position(rest, *end))
+        .position(|byte| b"/?#".contains(byte))
         .unwrap_or(rest.len());
 
-    if let Some(at) = position(&rest[..authority], b'@') {
+    if let Some(at) = rest[..authority].iter().rposition(|byte| *byte == b'@') {
         (parts.user, parts.pass) = split_at_byte(&rest[..at], b':');
         rest = &rest[at + 1..];
         authority -= at + 1;
     }
 
-    match position(&rest[..authority], b':') {
-        Some(at) => {
-            parts.host = &rest[..at];
-            (parts.port, rest) = split_port(&rest[at + 1..]);
-        }
-        None => (parts.host, rest) = rest.split_at(authority),
+    let (host, has_port) = split_host(&rest[..authority]);
+    parts.host = host;
+
+    if has_port {
+        (parts.port, rest) = split_port(&rest[host.len() + 1..]);
+    } else {
+        rest = &rest[authority..];
     }
 
-    match position(rest, b'?') {
-        Some(at) => {
-            parts.path = &rest[..at];
-            (parts.query, parts.fragment) = split_at_byte(&rest[at + 1..], b'#');
-        }
-        None => (parts.path, parts.fragment) = split_at_byte(rest, b'#'),
-    }
-
+    (rest, parts.fragment) = split_at_byte(rest, b'#');
+    (parts.path, parts.query) = split_at_byte(rest, b'?');
     parts
 }
 
