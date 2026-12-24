@@ -82,6 +82,7 @@ static PLUGIN_SORT: Mutex<String> = Mutex::new(String::new());
 static MARKET_SORT: Mutex<String> = Mutex::new(String::new());
 static MARKET_FILTER: Mutex<String> = Mutex::new(String::new());
 static QUERIES: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+pub(super) const GENERAL: &str = "general";
 const OPTIONS_ICON: &str = "res://ic_mana_filters_horizontal";
 static MARKET_KIND: Mutex<String> = Mutex::new(String::new());
 static CONSENT_PENDING: Mutex<Option<(String, Changed)>> = Mutex::new(None);
@@ -3602,8 +3603,8 @@ fn digits_value(digits: &[u8]) -> u64 {
 pub fn model(route: &str) -> Page {
     let context = context();
 
-    if route == "general" {
-        return declared_page("general", context);
+    if route == GENERAL {
+        return everywhere::searchable(declared_page(GENERAL, context));
     }
 
     if route == "plugins" || route.is_empty() {
@@ -3731,10 +3732,6 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
     .contains(&route)
     {
         return super::theme_editor_page::action(key, &changed);
-    }
-
-    if key == everywhere::ROUTE {
-        return Some(everywhere::ROUTE.into());
     }
 
     if let Some(name) = key.strip_prefix(commands::RUN) {

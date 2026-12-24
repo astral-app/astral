@@ -47,6 +47,25 @@ fn keys(page: &Page) -> Vec<&str> {
 }
 
 #[test]
+fn the_astral_page_searches_in_place() {
+    on_page("plugins", |_, _| installed());
+    configure_pages(core::ptr::null(), "0.0.1");
+    let start = model("general");
+    let field = start.toolbar.and_then(|toolbar| toolbar.search).unwrap();
+    assert_eq!(field.key, FIELD);
+    assert_eq!(start.tiles.len(), 3);
+    search(FIELD, "compact");
+    let results = model("general");
+    assert_eq!(results.title, start.title);
+    assert!(results.hero.is_none() && results.tiles.is_empty());
+    assert!(results.toolbar.is_some());
+    assert_eq!(keys(&results), keys(&model("search")));
+    assert!(!keys(&results).is_empty());
+    search(FIELD, "");
+    reset_pages();
+}
+
+#[test]
 fn one_field_finds_addons_settings_and_pages() {
     let pressed = Arc::new(Mutex::new(Vec::new()));
     let seen = pressed.clone();
@@ -97,10 +116,6 @@ fn one_field_finds_addons_settings_and_pages() {
     assert_eq!(
         *pressed.lock().unwrap(),
         [json!(["astral.bubbles", "compact", false])]
-    );
-    assert_eq!(
-        action("general", "search", changed()).as_deref(),
-        Some("search")
     );
 
     search(FIELD, "");
