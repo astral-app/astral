@@ -10,9 +10,9 @@ export type Friend = { id?: string; since_ms?: number };
 
 export type Group = { name?: string; position?: number };
 
-export type Message = { id?: string; author?: string; edited?: boolean; joined?: boolean; pinned?: boolean; forwarded?: boolean; notice?: Notice | null; content?: string; reply?: Reply | null; images?: Array<Picture>; files?: Array<File>; embeds?: Array<Embed>; stickers?: Array<Sticker>; reactions?: Array<Reaction> };
+export type Message = { id?: string; unsent?: Unsent | null; author?: string; edited?: boolean; joined?: boolean; pinned?: boolean; forwarded?: boolean; notice?: Notice | null; content?: string; reply?: Reply | null; images?: Array<Picture>; videos?: Array<Picture>; files?: Array<File>; embeds?: Array<Embed>; stickers?: Array<Sticker>; reactions?: Array<Reaction> };
 
-export type Notice = { 'pin': string } | { 'thread': [string, string] };
+export type Notice = 'boost' | { 'pin': string } | { 'thread': [string, string] };
 
 export type Person = { name?: string; avatar?: string | null; color?: string | null; bot?: boolean; tag?: ServerTag | null; decoration?: string | null; styled?: boolean; verified?: boolean; nameplate?: string | null; username?: string; banner?: string | null; accent?: string | null; group?: Group | null; shade?: number; roles?: Array<string> };
 
@@ -35,3 +35,5 @@ export type Sticker = { id?: string; name?: string; format_type?: number };
 export type Tag = { id?: string; name?: string; emoji?: string | null; image?: string | null };
 
 export type Thread = { owner?: string; count?: number; pinned?: boolean; locked?: boolean; archived?: boolean; followed?: boolean; applied?: Array<string> } & Channel;
+
+export type Unsent = 'sending' | 'failed';
