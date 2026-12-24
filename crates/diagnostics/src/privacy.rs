@@ -30,6 +30,40 @@ fn patterns() -> &'static Patterns {
     })
 }
 
+const ID_LENGTHS: core::ops::RangeInclusive<usize> = 17..=20;
+const ID_PLACEHOLDER: &str = "[id]";
+
+fn is_fraction_or_hex(before: &str) -> bool {
+    let decimal = before
+        .strip_suffix('.')
+        .is_some_and(|whole| whole.ends_with(|character: char| character.is_ascii_digit()));
+
+    decimal || before.ends_with("0x")
+}
+
+/// Replaces the numbers that are long enough to be Discord IDs.
+pub fn mask_ids(text: &str) -> String {
+    let mut masked = String::with_capacity(text.len());
+    let mut rest = text;
+
+    while let Some(start) = rest.find(|character: char| character.is_ascii_digit()) {
+        let digits = rest[start..].bytes().take_while(u8::is_ascii_digit).count();
+        let (before, number) = (&rest[..start], &rest[start..start + digits]);
+        masked.push_str(before);
+
+        if ID_LENGTHS.contains(&digits) && !is_fraction_or_hex(&masked) {
+            masked.push_str(ID_PLACEHOLDER);
+        } else {
+            masked.push_str(number);
+        }
+
+        rest = &rest[start + digits..];
+    }
+
+    masked.push_str(rest);
+    masked
+}
+
 fn truncated(text: &str, limit: usize) -> &str {
     let mut end = text.len().min(limit);
 
