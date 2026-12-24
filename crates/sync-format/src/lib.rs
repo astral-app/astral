@@ -55,9 +55,17 @@ pub const MAX_STORE_BYTES: usize = 64 * 1024;
 pub const MAX_DOCUMENT_BYTES: usize = 512 * 1024;
 pub const MAX_STORAGE_STORE_BYTES: usize = 128 * 1024;
 pub const MAX_STORAGE_BYTES: usize = 256 * 1024;
+pub const MAX_THEME_BYTES: usize = 64 * 1024;
+pub const MAX_THEMES_BYTES: usize = 256 * 1024;
+pub const MAX_THEMES: usize = 100;
+
+const FIRST_OWN_THEME: &str = "custom";
+const OWN_THEME_PREFIXES: [&str; 3] = ["custom-", "css-", "unbound-"];
+const MAX_THEME_ID: usize = 128;
 
 pub type Bucket = Map<String, Value>;
 pub type Stores = BTreeMap<String, Bucket>;
+pub type Themes = BTreeMap<String, Value>;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Install {
@@ -82,6 +90,8 @@ pub struct Document {
     pub settings: BTreeMap<String, Bucket>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub storage: Option<Stores>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub themes: Option<Themes>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -108,6 +118,7 @@ impl Document {
                 .collect(),
             settings: BTreeMap::new(),
             storage: None,
+            themes: None,
         }
     }
 
@@ -129,4 +140,30 @@ pub fn stays_on_device(key: &str) -> bool {
 /// as a plain setting, since those would read its loss as the user going back to Discord's sounds.
 pub fn is_refused(key: &str) -> bool {
     stays_on_device(key) && key != SOUND_PACK_KEY
+}
+
+/// Whether a theme was made or imported on a phone, so no catalog can bring it back.
+pub fn is_own_theme(id: &str) -> bool {
+    let named = id == FIRST_OWN_THEME
+        || OWN_THEME_PREFIXES
+            .iter()
+            .any(|prefix| id.len() > prefix.len() && id.starts_with(prefix));
+
+    named
+        && id.len() <= MAX_THEME_ID
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_'))
+}
+
+/// Whether a theme is one of the user's own under its id, and small enough to travel.
+pub fn is_portable_theme(id: &str, theme: &Value) -> bool {
+    is_own_theme(id)
+        && theme.get("id").and_then(Value::as_str) == Some(id)
+        && theme
+            .get("name")
+            .and_then(Value::as_str)
+            .is_some_and(|name| !name.is_empty())
+        && theme.get("colors").is_some_and(Value::is_object)
+        && theme.to_string().len() <= MAX_THEME_BYTES
 }

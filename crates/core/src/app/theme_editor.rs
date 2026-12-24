@@ -1,11 +1,10 @@
 use serde_json::{Map, Value, json};
 
+use astral_sync_format::is_own_theme;
+
+use super::own_themes;
 use super::state::App;
 use super::theme;
-
-pub const CUSTOM_THEME: &str = "custom";
-const CUSTOM_VERSION: &str = "0.0.1";
-const LISTING_ONLY: [&str; 3] = ["path", "bundled", "description"];
 
 #[derive(Clone, Copy)]
 pub enum Kind {
@@ -104,36 +103,30 @@ pub fn field(key: &str) -> Option<Field> {
     FIELDS.into_iter().find(|field| field.key == key)
 }
 
-fn listed(current: &App, identifier: &str) -> Option<Value> {
-    theme::list(current)
-        .as_array()?
-        .iter()
-        .find(|entry| entry.get("id").and_then(Value::as_str) == Some(identifier))
-        .cloned()
+pub fn starting_point(current: &App) -> Value {
+    own_themes::listed(current, &theme::active(current)).unwrap_or_else(|| json!({ "colors": {} }))
 }
 
-pub fn starting_point(current: &App) -> Value {
-    listed(current, CUSTOM_THEME)
-        .or_else(|| listed(current, &theme::active(current)))
-        .unwrap_or_else(|| json!({ "colors": {} }))
+/// The theme an edit changes: the active one when it is the user's own, otherwise a copy under a free id.
+pub fn draft(active: Value, themes: &[Value], name: &str) -> Value {
+    if is_own_theme(own_themes::text(&active, "id"))
+        && active.get("bundled").and_then(Value::as_bool) != Some(true)
+    {
+        return own_themes::stripped(active);
+    }
+
+    own_themes::copied(active, themes, name)
 }
 
 pub fn value(theme: &Value, field: Field) -> Option<&Value> {
     theme.get(field.section)?.get(field.name)
 }
 
-pub fn with_value(mut theme: Value, field: Field, value: Option<Value>, name: &str) -> Value {
+pub fn with_value(mut theme: Value, field: Field, value: Option<Value>) -> Value {
     let Some(fields) = theme.as_object_mut() else {
         return theme;
     };
 
-    for key in LISTING_ONLY {
-        fields.remove(key);
-    }
-
-    fields.insert("id".into(), json!(CUSTOM_THEME));
-    fields.insert("name".into(), json!(name));
-    fields.insert("version".into(), json!(CUSTOM_VERSION));
     fields
         .entry("colors")
         .or_insert_with(|| Value::Object(Map::new()));
@@ -159,31 +152,28 @@ pub fn with_value(mut theme: Value, field: Field, value: Option<Value>, name: &s
     theme
 }
 
-pub fn to_toml(theme: &Value) -> Option<String> {
-    toml::to_string(theme).ok()
-}
+fn edited(current: &App, name: &str) -> Value {
+    let themes = own_themes::installed(current);
 
-fn write(current: &App, contents: &str) -> bool {
-    let directory = std::path::Path::new(&current.state).join("themes");
-    let target = directory.join(format!("{CUSTOM_THEME}.toml"));
-    let staging = directory.join(format!(".{CUSTOM_THEME}.toml.partial"));
-    std::fs::create_dir_all(&directory).is_ok()
-        && std::fs::write(&staging, contents).is_ok()
-        && std::fs::rename(&staging, &target).is_ok()
+    draft(starting_point(current), &themes, name)
 }
 
 pub fn set(current: &App, field: Field, value: Option<Value>, name: &str) -> bool {
-    let theme = with_value(starting_point(current), field, value, name);
+    own_themes::save_and_apply(current, &with_value(edited(current, name), field, value))
+}
 
-    let Some(contents) = to_toml(&theme) else {
-        return false;
-    };
+pub fn rename(current: &App, name: &str) -> bool {
+    let mut theme = edited(current, name);
+    theme["name"] = json!(own_themes::clean_name(name));
 
-    if !write(current, &contents) {
-        return false;
-    }
+    own_themes::save_and_apply(current, &theme)
+}
 
-    theme::apply(current, CUSTOM_THEME);
-    super::refresh_settings();
-    true
+pub fn duplicate(current: &App, name: &str) -> bool {
+    let themes = own_themes::installed(current);
+
+    own_themes::save_and_apply(
+        current,
+        &own_themes::copied(starting_point(current), &themes, name),
+    )
 }

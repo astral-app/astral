@@ -39,6 +39,10 @@ pub enum Action {
         key: String,
         value: Option<Value>,
     },
+    SetTheme {
+        id: String,
+        theme: Option<Value>,
+    },
 }
 
 impl Action {
@@ -46,7 +50,7 @@ impl Action {
         match self {
             Action::Install { .. } => 0,
             Action::Delete { .. } => 1,
-            Action::SetEnabled { .. } => 2,
+            Action::SetEnabled { .. } | Action::SetTheme { .. } => 2,
             Action::Apply { .. } => 3,
             Action::SetSetting { .. } => 4,
             Action::SetStorage { .. } => 5,
@@ -306,6 +310,7 @@ pub fn merge(base: &Document, local: &Document, remote: &Document) -> Merged {
             addons,
             settings,
             storage: None,
+            themes: None,
         },
         actions,
     }

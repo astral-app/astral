@@ -6,6 +6,8 @@ use serde_json::{Map, Value, json};
 
 use super::merge::{Action, Bucket, Document, Install, KINDS, KindDocument};
 use super::storage_merge::LocalStores;
+use super::theme_merge::LocalThemes;
+use crate::app::own_themes;
 use crate::settings::pages as settings;
 
 use astral_sync_format::{CORE_BUCKET, LOCAL_BUCKET_PREFIX, stays_on_device};
@@ -208,6 +210,22 @@ pub fn collect(synced: &[&Document]) -> Document {
         addons,
         settings: buckets,
         storage: None,
+        themes: None,
+    }
+}
+
+pub fn collect_themes(removed: BTreeSet<String>) -> LocalThemes {
+    let themes = crate::app::state::app().map(own_themes::all);
+
+    LocalThemes::new(themes.unwrap_or_default(), removed)
+}
+
+/// Names one of the user's own themes as the applied one, which the catalog knows nothing about.
+pub fn name_own_theme(document: &mut Document, themes: &LocalThemes) {
+    let kind = document.kind_mut("themes");
+
+    if kind.applied.is_none() {
+        kind.applied = applied("themes").filter(|id| themes.themes.contains_key(id));
     }
 }
 
@@ -242,6 +260,15 @@ pub fn collect_storage(installs: &[Install]) -> LocalStores {
     }
 }
 
+fn own_theme_ids(document: &Document, kind: &str) -> Vec<String> {
+    document
+        .themes
+        .iter()
+        .filter(|_| kind == "themes")
+        .flat_map(|themes| themes.keys().cloned())
+        .collect()
+}
+
 pub fn summarize(document: &Document) -> BTreeMap<String, KindSummary> {
     KINDS
         .iter()
@@ -252,6 +279,7 @@ pub fn summarize(document: &Document) -> BTreeMap<String, KindSummary> {
                 .installs
                 .into_iter()
                 .map(|install| install.id)
+                .chain(own_theme_ids(document, kind))
                 .collect();
 
             let summary = KindSummary {
@@ -391,6 +419,17 @@ fn set_storage(plugin: &str, key: &str, value: Option<&Value>) -> bool {
     saved
 }
 
+fn set_theme(id: &str, theme: Option<&Value>) -> bool {
+    let saved =
+        crate::app::state::app().is_some_and(|current| own_themes::receive(current, id, theme));
+
+    if !saved {
+        crate::app::host::log(&format!("Failed to save the synced theme {id}"));
+    }
+
+    saved
+}
+
 fn apply_one(action: &Action) -> bool {
     match action {
         Action::Install {
@@ -408,6 +447,7 @@ fn apply_one(action: &Action) -> bool {
         Action::Apply { kind, id } => kind == "plugins" || apply_pack(kind, id.as_deref()),
         Action::SetSetting { store, key, value } => set_setting(store, key, value.as_ref()),
         Action::SetStorage { plugin, key, value } => set_storage(plugin, key, value.as_ref()),
+        Action::SetTheme { id, theme } => set_theme(id, theme.as_ref()),
     }
 }
 

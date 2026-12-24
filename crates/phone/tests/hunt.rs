@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use astral_phone::hunt::Hunt;
 use astral_phone::{Setup, Simulator};
@@ -9,7 +9,7 @@ const PLUGIN: &str = "studio.hunted";
 const NOW_MS: f64 = 1_790_000_000_000.0;
 const SEEDS: [u64; 5] = [1, 7, 42, 99, 12345];
 const TRIALS_AT_ONCE: usize = 50;
-const TIME: Duration = Duration::from_secs(60);
+const MOST_TRIALS: usize = 3000;
 const CLEAN_TRIALS: usize = 1500;
 const MOST_STEPS: usize = 3;
 const SOON: usize = 100;
@@ -157,7 +157,11 @@ fn finds(name: &str, line: usize, seed: u64) {
     let mut hunt = Hunt::begin(&simulator, PLUGIN, seed).expect("a hunt");
     let begun = Instant::now();
 
-    while hunt.crashes().next().is_none() && begun.elapsed() < TIME {
+    for _ in 0..MOST_TRIALS / TRIALS_AT_ONCE {
+        if hunt.crashes().next().is_some() {
+            break;
+        }
+
         hunt.step(&mut simulator, TRIALS_AT_ONCE);
     }
 

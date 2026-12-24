@@ -1,6 +1,7 @@
 use astral_service::sync::{
     Bucket, Document, Install, KINDS, KindDocument, MAX_INSTALLS, MAX_STORAGE_STORE_BYTES, Stores,
-    TooLarge, empty_document, iso_time, keep_storage, normalize_install_url, strip_document,
+    Themes, TooLarge, empty_document, iso_time, keep_storage, keep_themes, normalize_install_url,
+    strip_document,
 };
 
 use serde_json::json;
@@ -206,4 +207,35 @@ fn saved_data_over_the_limit_is_refused() {
         strip_document(&with_saved(json!({ "astral.a": { "list": text } }))),
         Err(TooLarge(_))
     ));
+}
+
+fn with_theme(id: &str) -> Document {
+    let mut document = Document::default();
+    document.themes = Some(Themes::from([(
+        id.to_owned(),
+        json!({ "id": id, "name": "Mine", "colors": {} }),
+    )]));
+    document.kind_mut("themes").applied = Some(id.to_owned());
+
+    document
+}
+
+#[test]
+fn a_theme_of_your_own_can_be_the_applied_one() {
+    let stripped = strip_document(&with_theme("custom-2")).unwrap();
+    assert_eq!(stripped.kind("themes").applied.as_deref(), Some("custom-2"));
+    assert_eq!(stripped.themes.unwrap().len(), 1);
+
+    let foreign = strip_document(&with_theme("ember")).unwrap();
+    assert_eq!(foreign.kind("themes").applied, None);
+    assert_eq!(foreign.themes, Some(Themes::new()));
+}
+
+#[test]
+fn an_older_client_does_not_erase_your_themes() {
+    let stored = strip_document(&with_theme("custom")).unwrap();
+    let mut older = strip_document(&Document::default()).unwrap();
+    keep_themes(&mut older, &stored);
+    assert_eq!(older.themes, stored.themes);
+    assert_eq!(older.kind("themes").applied.as_deref(), Some("custom"));
 }
