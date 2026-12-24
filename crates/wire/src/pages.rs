@@ -2180,6 +2180,12 @@ impl Builder<'_> {
             }));
         }
 
+        if let Some(toolbar) = &page.toolbar
+            && (toolbar.has_controls() || !toolbar.chips.is_empty())
+        {
+            sections.push(self.search_controls(toolbar));
+        }
+
         if let Some(hero) = &page.hero {
             sections
                 .push(self.reuse_or_build(signature("hero", hero), |builder| builder.hero(hero)));
@@ -2191,12 +2197,6 @@ impl Builder<'_> {
                     builder.tiles(&page.tiles)
                 }),
             );
-        }
-
-        if let Some(toolbar) = &page.toolbar
-            && (toolbar.has_controls() || !toolbar.chips.is_empty())
-        {
-            sections.push(self.search_controls(toolbar));
         }
 
         if !page.cards.is_empty() {
