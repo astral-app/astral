@@ -476,9 +476,14 @@ impl<'a> Printer<'a> {
                 for part in parts {
                     match part {
                         Part::Text { text } => self.push(text),
-                        Part::Value { value } => {
+                        Part::Value { value, format } => {
                             self.push("{");
                             self.expression(value);
+
+                            if let Some(format) = format {
+                                self.push(&format!(":{format}"));
+                            }
+
                             self.push("}");
                         }
                     }

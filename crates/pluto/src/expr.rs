@@ -1463,6 +1463,11 @@ impl Parser<'_> {
                 self.next();
                 self.parentexp(v)
             }
+            TK_TOTEXT => {
+                self.next();
+                let tostring = self.intern(b"tostring");
+                self.build_global(tostring, v)
+            }
             TK_STRING => {
                 let id = self.t.str().unwrap_or(StrId(0));
                 *v = ExpDesc::string(id);
@@ -1909,10 +1914,10 @@ impl Parser<'_> {
                 self.new_goto_entry(LabelName::Block(id))?;
                 Ok(())
             }
-            None => Err(self.error_on_line(
-                "break can't skip that many blocks",
-                "try a smaller number",
-                self.lastline,
+            None => Err(self.lost_jump(
+                "break",
+                BlockType::Break,
+                "'break' can only be used inside a loop or a 'switch'.",
             )),
         }
     }
@@ -2158,6 +2163,10 @@ impl Parser<'_> {
 
         if self.is_try() {
             return self.tryexp(v);
+        }
+
+        if self.is_match() {
+            return self.match_expr(v);
         }
 
         let set_prop = |parser: &Parser, prop: &mut Option<&mut Prop>, ty: ValType| {

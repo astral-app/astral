@@ -1,3 +1,5 @@
+use astral_pluto::templates::{Braces, Symbol};
+
 use super::{Kind, Parser, UNARY_OPERATORS, UNARY_PRIORITY, binary_priority, expression_inside};
 use crate::syntax::tree::{Expression, Field, FieldKind, Part};
 
@@ -362,10 +364,15 @@ impl Parser {
                         });
                     }
 
-                    let end = matching_brace(bytes, index + 1);
-                    let (value, height) = expression_inside(&inner[index + 1..end], self.depth)?;
+                    let (value_end, end) = matching_brace(bytes, index + 1);
+                    let (value, height) =
+                        expression_inside(&inner[index + 1..value_end], self.depth)?;
                     self.height = self.height.max(height);
-                    parts.push(Part::Value { value });
+                    let format = inner
+                        .get(value_end + 1..end)
+                        .filter(|format| !format.is_empty())
+                        .map(str::to_owned);
+                    parts.push(Part::Value { value, format });
                     index = end + 1;
                     text_start = index;
                 }
@@ -383,8 +390,9 @@ impl Parser {
     }
 }
 
-fn matching_brace(bytes: &[u8], from: usize) -> usize {
-    let mut depth = 0usize;
+/// Where the value after a `{` ends, and where the `}` that closes it stands.
+fn matching_brace(bytes: &[u8], from: usize) -> (usize, usize) {
+    let mut braces = Braces::default();
     let mut index = from;
 
     while index < bytes.len() {
@@ -396,14 +404,16 @@ fn matching_brace(bytes: &[u8], from: usize) -> usize {
                     index += if bytes[index] == b'\\' { 2 } else { 1 };
                 }
             }
-            b'{' => depth += 1,
-            b'}' if depth == 0 => return index,
-            b'}' => depth -= 1,
-            _ => {}
+            symbol @ (b'?' | b':') if bytes.get(index + 1) == Some(&symbol) => index += 1,
+            symbol => match braces.read(symbol, &bytes[index + 1..]) {
+                Symbol::Code => {}
+                Symbol::End => return (index, index),
+                Symbol::Format { length, .. } => return (index, index + 1 + length),
+            },
         }
 
         index += 1;
     }
 
-    bytes.len()
+    (bytes.len(), bytes.len())
 }

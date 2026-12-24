@@ -13,7 +13,7 @@ pub struct Finding {
 }
 
 fn matches_in<'t>(node: Node<'t>, found: &mut Vec<Node<'t>>) {
-    if node.kind() == "match_statement" {
+    if matches!(node.kind(), "match_statement" | "match_expression") {
         found.push(node);
     }
 
@@ -22,7 +22,8 @@ fn matches_in<'t>(node: Node<'t>, found: &mut Vec<Node<'t>>) {
     }
 }
 
-fn message(owner: &str, missing: &[&str]) -> String {
+fn message(owner: &str, missing: &[&str], gives_a_value: bool) -> String {
+    let opening = if gives_a_value { "->" } else { "then" };
     let shown: Vec<String> = missing
         .iter()
         .take(SHOWN)
@@ -35,7 +36,7 @@ fn message(owner: &str, missing: &[&str]) -> String {
     };
 
     format!(
-        "This match has no case for {}{more}; add one, or end with case _ then",
+        "This match has no case for {}{more}; add one, or end with case _ {opening}",
         shown.join(", ")
     )
 }
@@ -101,7 +102,7 @@ pub fn findings(source: &str, members: &dyn Fn(&str) -> Vec<String>) -> Vec<Find
 
         (!missing.is_empty()).then(|| Finding {
             start: node.start_byte(),
-            message: message(&owner, &missing),
+            message: message(&owner, &missing, node.kind() == "match_expression"),
         })
     };
 
@@ -135,6 +136,16 @@ mod tests {
             [
                 "This match has no case for astral.Size.Large, astral.Size.Huge, astral.Size.Giant; add one, or end with case _ then"
             ]
+        );
+    }
+
+    #[test]
+    fn a_match_that_gives_a_value_is_checked_too() {
+        assert_eq!(
+            messages(
+                "local a = match size do case astral.Size.Small, astral.Size.Medium, astral.Size.Large, astral.Size.Huge -> 1 end"
+            ),
+            ["This match has no case for astral.Size.Giant; add one, or end with case _ ->"]
         );
     }
 

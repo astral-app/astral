@@ -14,6 +14,7 @@ mod matching;
 mod nesting;
 mod number;
 mod opcodes;
+mod operators;
 mod optimize;
 mod parser;
 mod preprocessor;
@@ -23,6 +24,7 @@ mod report;
 pub mod stack_room;
 mod stat;
 mod strings;
+pub mod templates;
 mod trailing;
 mod types;
 mod verify;
@@ -91,7 +93,7 @@ fn parse(
 }
 
 /// Changes whenever the compiler writes different bytecode for the same source.
-pub const BYTECODE_VERSION: &str = "Pluto 0.14.1, astral 2";
+pub const BYTECODE_VERSION: &str = "Pluto 0.14.1, astral 3";
 
 pub fn compile(source: &[u8], chunkname: &str) -> Result<Vec<u8>> {
     let (strings, main) = parse(source, chunkname, false)?;

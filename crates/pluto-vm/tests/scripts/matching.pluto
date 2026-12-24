@@ -129,3 +129,44 @@ problem("match x do\ncase { a } print(a)\nend")
 problem("match x do\ncase { a } then print(a)\n")
 problem("match x do\ncase { a is Reply } then print(a)\nend")
 print(select(2, pcall(load("local x = 1\nmatch x do\ncase 1 then\n\terror(\"boom\")\nend\n", "=lines"))))
+
+local function role(event)
+	return match event do
+		case { bot = true } -> "bot"
+		case { name, age } if age > 17 -> $"{name} is {age}"
+		case { name } -> name
+		case is string, 1 -> "text or one"
+		case _ -> "nobody"
+	end
+end
+
+print(role({ bot = true }), role({ name = "ada", age = 36 }), role({ name = "bo", age = 3 }), role("x"), role(1), role(2))
+print(match 5 do case 4 -> "four" end, (match 5 do case 5 -> "five" end), 1 + match 2 do case 2 -> 3 end * 2)
+local list = { match 1 do case 1 -> "a" end, key = match { x = 1 } do case { x } -> x end, (match 3 do case is number -> "n" end) }
+print(#list, list[1], list[2], list.key)
+local readers = {}
+for index = 1, 3 do
+	readers[index] = match { value = index } do
+		case { value } if value > 2 -> function() return value * 10 end
+		case { value } -> function() return value end
+	end
+end
+print(readers[1](), readers[2](), readers[3]())
+print(match { a = { b = 7 } } do
+	case { a = { b } } -> match b do
+		case 7 -> "lucky " .. b
+		case _ -> "other"
+	end
+end, "after")
+local count = 0
+while match count do case 3 -> false case _ -> true end do count += 1 end
+print(count, (|x| -> match x do case 1 -> "one" end)(1))
+local match = ("a1"):match("%d")
+print(match, match == "1")
+local other = match
+switch other do case "1": print("switch") end
+local last = match
+match last do case "1" then print("statement") end
+print(select(2, load("return match a do case 1 then 2 end", "=main")))
+print(select(2, load("match a do case 1 -> 2 end", "=main")))
+print(select(2, load("return match a do case 1, 2 end", "=main")))

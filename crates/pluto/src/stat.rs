@@ -9,6 +9,7 @@ use crate::func::{
 
 use crate::lexer::*;
 use crate::opcodes::*;
+use crate::operators::COMPARE;
 use crate::parser::{KeywordState, N_OVERRIDABLE, N_RESERVED, Parser};
 use crate::proto::{Constant, Upvaldesc};
 use crate::strings::StrId;
@@ -601,7 +602,11 @@ impl Parser<'_> {
         }
 
         if !self.testnext(TK_THEN) && !self.testnext(TK_DO) {
-            return Err(self.unexpected_symbol("expected 'then' or 'do' to open the block"));
+            return Err(self.unexpected_symbol(if self.is_comparison_mistake() {
+                COMPARE
+            } else {
+                "expected 'then' or 'do' to open the block"
+            }));
         }
 
         self.enter_block(BlockType::Default);
@@ -1622,26 +1627,27 @@ impl Parser<'_> {
                 self.new_goto_entry(LabelName::Block(id))?;
                 Ok(())
             }
-            None => Err(self.lost_continue()),
+            None => Err(self.lost_jump(
+                "continue",
+                BlockType::Continue,
+                "'continue' can only be used inside the context of a loop.",
+            )),
         }
     }
 
-    fn lost_continue(&self) -> Error {
-        let loops = (1..)
-            .take_while(|depth| self.search_loop(BlockType::Continue, *depth).is_some())
+    /// The error for a `break` or `continue` without enough loops around it.
+    pub fn lost_jump(&self, word: &str, blocks: BlockType, alone: &str) -> Error {
+        let around = (1..)
+            .take_while(|depth| self.search_loop(blocks, *depth).is_some())
             .count();
-        let exceeds = "'continue' argument exceeds the amount of enclosing loops";
+        let exceeds = format!("'{word}' argument exceeds the amount of enclosing loops");
 
-        match loops {
-            0 => self.error_on_line(
-                "'continue' outside of a loop",
-                "'continue' can only be used inside the context of a loop.",
-                self.lastline,
-            ),
-            1 => self.error_on_line(exceeds, "there is only 1 enclosing loop.", self.lastline),
+        match around {
+            0 => self.error_on_line(&format!("'{word}' outside of a loop"), alone, self.lastline),
+            1 => self.error_on_line(&exceeds, "there is only 1 enclosing loop.", self.lastline),
             _ => self.error_on_line(
-                exceeds,
-                &format!("there are only {loops} enclosing loops."),
+                &exceeds,
+                &format!("there are only {around} enclosing loops."),
                 self.lastline,
             ),
         }

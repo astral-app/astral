@@ -169,6 +169,8 @@ impl Parser<'_> {
 
     /// `..old` at the start of a constructor, in a register of its own.
     fn copied_record(&mut self, record: StrId) -> Result<Option<ExpDesc>> {
+        let start = self.getpos();
+
         if !self.testnext(TK_CONCAT) {
             return Ok(None);
         }
@@ -190,7 +192,7 @@ impl Parser<'_> {
                 self.text(record),
                 self.hint_to_string(&provided)
             );
-            return Err(self.semantic_error(&message));
+            return Err(self.error_since(start, &message));
         }
 
         self.exp2nextreg(&mut old)?;

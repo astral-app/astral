@@ -962,7 +962,14 @@ impl Reader<'_> {
                     .iter()
                     .map(|part| match part {
                         Part::Text { text } => text.clone(),
-                        Part::Value { value } => format!("{{{}}}", print_expression(value)),
+                        Part::Value { value, format } => {
+                            let format = format.as_ref().map(|format| format!(":{format}"));
+                            format!(
+                                "{{{}{}}}",
+                                print_expression(value),
+                                format.unwrap_or_default()
+                            )
+                        }
                     })
                     .collect();
             }
@@ -1323,7 +1330,7 @@ impl Reader<'_> {
                     .iter()
                     .map(|part| match part {
                         Part::Text { text } => text.clone(),
-                        Part::Value { value } => format!("[{}]", self.friendly(value)),
+                        Part::Value { value, .. } => format!("[{}]", self.friendly(value)),
                     })
                     .collect::<String>(),
             ),

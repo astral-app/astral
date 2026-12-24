@@ -40,6 +40,23 @@ name = "punctuation.section.embedded.begin.pluto"
 name = "punctuation.section.embedded.end.pluto"
 
 [[repository.interpolated-string.patterns.patterns]]
+name = "constant.other.placeholder.pluto"
+match = ":(?:[-+#0]*\\d{0,2}(?:\\.\\d{0,2})?[cdiuxXoaAeEfFgGs]|q)(?=\\})"
+
+[[repository.interpolated-string.patterns.patterns]]
+include = "#nested-braces"
+
+[[repository.interpolated-string.patterns.patterns]]
+include = "source.lua"
+
+[repository.nested-braces]
+begin = "\\{"
+end = "\\}"
+
+[[repository.nested-braces.patterns]]
+include = "#nested-braces"
+
+[[repository.nested-braces.patterns]]
 include = "source.lua"
 
 [repository.lambda]
@@ -74,12 +91,8 @@ match = "^\\s*(defer)\\b(?=\\s*$|\\s+[A-Za-z_])"
 name = "keyword.control.pluto"
 
 [[repository.keywords.patterns]]
-match = "^\\s*(match)\\b(?=.*\\bdo\\b)"
-
-[repository.keywords.patterns.captures]
-
-[repository.keywords.patterns.captures.1]
 name = "keyword.control.pluto"
+match = "(?<![.:])\\bmatch\\b(?=[\\s(].*\\bdo\\b)"
 
 [[repository.keywords.patterns]]
 name = "keyword.control.pluto"

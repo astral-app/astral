@@ -1,9 +1,11 @@
 use std::collections::HashMap;
 
 use crate::expdesc::{ExpDesc, ExpKind};
+use crate::expr::ch;
 use crate::func::*;
 use crate::lexer::*;
 use crate::opcodes::*;
+use crate::operators::COMPARE;
 use crate::proto::{Constant, LocVar, Proto, Upvaldesc, put};
 use crate::record::Findings;
 use crate::report::{Place, Reporter, quoted, quoted_kind};
@@ -321,6 +323,10 @@ impl<'s> Parser<'s> {
     }
 
     fn report(&self, message: &str, label: &str, place: Place) -> Error {
+        if let Some(error) = self.foreign_operator() {
+            return error;
+        }
+
         if self.t.token == TK_EOS && !message.contains("near '<eof>'") {
             return self
                 .reporter
@@ -332,6 +338,10 @@ impl<'s> Parser<'s> {
 
     /// An error about the line being read, naming the current token.
     pub fn syntax_error(&self, message: &str) -> Error {
+        if let Some(error) = self.foreign_operator() {
+            return error;
+        }
+
         let message = format!("{message} near {}", self.near());
         self.reporter
             .error(&message, "", Place::Token(self.tokens[self.tidx]))
@@ -356,6 +366,15 @@ impl<'s> Parser<'s> {
         self.reporter.error(message, "", Place::Line(line))
     }
 
+    /// An error about everything from the token at `start` up to the current one.
+    pub fn error_since(&self, start: usize, message: &str) -> Error {
+        let first = self.tokens[start];
+        let end = self.tokens[self.tidx.saturating_sub(1).max(start)].end;
+
+        self.reporter
+            .error(message, "", Place::Token(Token { end, ..first }))
+    }
+
     /// An error that points at the last place where `name` was written.
     pub fn name_error(&self, name: StrId, message: &str) -> Error {
         let last = self.tokens[..=self.tidx]
@@ -373,6 +392,10 @@ impl<'s> Parser<'s> {
     }
 
     fn expected(&self, token: i32) -> Error {
+        if self.is_comparison_mistake() && (token == TK_DO || token == ch(b')')) {
+            return self.unexpected_symbol(COMPARE);
+        }
+
         let (message, label) = match token {
             TK_IN => (
                 "expected 'in' to delimit loop iterator",

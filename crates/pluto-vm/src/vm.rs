@@ -2489,6 +2489,34 @@ impl Vm {
         }
     }
 
+    /// Names what the loop runs over whose iterator is in `register`.
+    fn describe_looped(&self, register: usize) -> String {
+        let Some(frame) = self.frames.last() else {
+            return String::new();
+        };
+
+        let proto = &frame.closure.proto;
+        let call = frame.pc.saturating_sub(1);
+
+        (0..call)
+            .rev()
+            .find(|at| {
+                let instruction = proto.code[*at];
+                opcode(instruction) == OP_TFORPREP && at + 1 + arg_bx(instruction) == call
+            })
+            .and_then(|start| {
+                let at = last_write(proto, start, register)?;
+
+                if opcode(proto.code[at]) == OP_CALL {
+                    let callee = describe_register(proto, at, register)?;
+                    return Some(format!("result of {callee}"));
+                }
+
+                describe_written(proto, at)
+            })
+            .map_or_else(String::new, |text| format!(" ({text})"))
+    }
+
     fn describe_upvalue(&self, index: usize) -> String {
         let Some(frame) = self.frames.last() else {
             return String::new();
@@ -3982,8 +4010,9 @@ impl Vm {
                                     _ => {
                                         if self.metamethod(&other, Event::Call).is_nil() {
                                             fail!(format!(
-                                                "attempt to call a {} value",
-                                                other.type_name()
+                                                "attempt to loop over a {} value{}",
+                                                other.type_name(),
+                                                self.describe_looped(a)
                                             ));
                                         }
 
@@ -4416,6 +4445,11 @@ fn describe_register(proto: &Proto, pc: usize, register: usize) -> Option<String
         return Some(format!("local '{}'", String::from_utf8_lossy(name)));
     }
 
+    describe_written(proto, last_write(proto, pc, register)?)
+}
+
+/// Where the code before `pc` wrote to `register` last.
+fn last_write(proto: &Proto, pc: usize, register: usize) -> Option<usize> {
     let mut setter = None;
 
     for (at, instruction) in proto.code.iter().enumerate().take(pc) {
@@ -4448,7 +4482,11 @@ fn describe_register(proto: &Proto, pc: usize, register: usize) -> Option<String
         }
     }
 
-    let at = setter?;
+    setter
+}
+
+/// Names the value that the instruction at `at` writes.
+fn describe_written(proto: &Proto, at: usize) -> Option<String> {
     let instruction = proto.code[at];
 
     let constant_name = |index: usize| match proto.constants.get(index).map(Value::kind) {
