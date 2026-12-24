@@ -122,7 +122,11 @@ impl Reader {
                     self.pending.params.push(param);
                 }
             }
-            "return" => self.pending.returns = Some(type_token(rest).0.to_owned()),
+            "return" => {
+                self.pending
+                    .returns
+                    .get_or_insert_with(|| type_token(rest).0.to_owned());
+            }
             "class" => {
                 let name = rest.split([' ', ':']).next().unwrap_or_default().to_owned();
                 self.sdk.classes.entry(name.clone()).or_default();

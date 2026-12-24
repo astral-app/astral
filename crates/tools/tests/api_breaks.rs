@@ -66,6 +66,17 @@ fn compatible_changes_are_not_breaks() {
 }
 
 #[test]
+fn a_second_result_is_not_a_break() {
+    assert_eq!(
+        after(&[(
+            "---@return string\nfunction astral.storage.get",
+            "---@return string\n---@return string? reason\nfunction astral.storage.get"
+        )]),
+        []
+    );
+}
+
+#[test]
 fn an_options_table_may_gain_optional_fields_or_a_name() {
     let inline = "{ icon: string | number, size: number }";
     let class = "---@class astral.ToastOptions\n---@field icon string | number\n---@field size number\n---@field tint? string\nlocal ToastOptions = {}\n\n---@param title string\n---@param options";
@@ -182,18 +193,22 @@ fn an_adapted_plugin_passes_and_a_released_one_is_only_listed() {
         "astral.storage.get",
         Change::ParamRequired("fallback".into()),
     )];
+
     let plugin = |min_api| Plugin {
         id: "astral.demo".into(),
         min_api,
         sources: vec![("main.lua".into(), "astral.storage.get('a')".into())],
     };
+
     let head = ApiVersion::new(0, 11, 0);
+
     let states = |current: &[Plugin], released: &[Plugin], breaks: &[Break]| {
         affected(breaks, &sdk, current, released, head)
             .iter()
             .map(|row| row.state)
             .collect::<Vec<_>>()
     };
+
     let old = plugin(ApiVersion::new(0, 10, 0));
     let adapted = plugin(head);
 
