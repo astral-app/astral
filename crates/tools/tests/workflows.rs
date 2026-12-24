@@ -205,3 +205,28 @@ fn ci_builds_the_phone_apps_for_every_file_compiled_into_them() {
     assert!(!pattern.is_match("crates/studio/src/lib.rs"));
     assert!(!pattern.is_match(".github/workflows/nightly.yml"));
 }
+
+#[test]
+fn ci_tests_every_crate_the_workspace_leaves_out() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let workspace: toml::Table = std::fs::read_to_string(root.join("Cargo.toml"))
+        .expect("Cargo.toml")
+        .parse()
+        .expect("a manifest");
+    let workflow = std::fs::read_to_string(root.join(".github/workflows/ci.yml")).expect("ci.yml");
+    let tested: Vec<&str> = workflow
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("standalone=\"")?.strip_suffix('"'))
+        .expect("the crates outside the workspace")
+        .split(' ')
+        .collect();
+    let excluded: Vec<&str> = workspace["workspace"]["exclude"]
+        .as_array()
+        .expect("excluded crates")
+        .iter()
+        .filter_map(toml::Value::as_str)
+        .filter(|folder| !folder.ends_with("/fuzz"))
+        .collect();
+
+    assert_eq!(tested, excluded);
+}
