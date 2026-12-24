@@ -414,7 +414,7 @@ pub fn apply_backup(current: &App, contents: &str) -> Option<String> {
     }
 
     super::soft_restart_without_reload(current);
-    super::backup_restore::finish(import.sources, import.unlisted);
+    super::backup_restore::finish(&import.sources, import.unlisted);
     None
 }
 

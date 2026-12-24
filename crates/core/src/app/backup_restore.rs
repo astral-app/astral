@@ -42,17 +42,17 @@ fn ask(sources: &[Repository]) {
 }
 
 /// Asks before trusting a backup's repositories, then installs the addons the catalog did not have yet.
-pub fn finish(sources: Vec<Repository>, unlisted: Vec<Wanted>) {
+pub fn finish(sources: &[Repository], unlisted: Vec<Wanted>) {
     if sources.is_empty() {
         install_unlisted(unlisted);
         return;
     }
 
     *PENDING.lock().unwrap_or_else(PoisonError::into_inner) = Some(Pending {
-        sources: sources.clone(),
+        sources: sources.to_vec(),
         unlisted,
     });
-    ask(&sources);
+    ask(sources);
 }
 
 fn trust(sources: &[Repository]) {
