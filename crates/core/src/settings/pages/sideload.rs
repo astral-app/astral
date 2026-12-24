@@ -1,21 +1,28 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::time::Duration;
 
 use serde_json::{Value, json};
 
 use super::options::option_row;
 use super::rebuild;
+use super::update_route;
 use super::{ROW_LINK, flag, latest_astral_version, row, string, version, version_is_newer};
+use crate::app::file_offer::Offer;
+use crate::app::signer_news;
+use crate::lua::host::platform_call::Call;
 use crate::settings::model::Row;
 use crate::support::translations::{tr, tr_with};
 
-const RELEASES: &str = "https://github.com/astral-app/astral/releases";
+pub(super) const RELEASES: &str = "https://github.com/astral-app/astral/releases";
 const SIDELOADER_SHEET: u64 = crate::app::star_prompt::SHEET - 2;
 const UPDATES: &str = "updates";
 const KEEP_VARIANT: &str = "keepInstalledVariant";
 const LIVE_CONTAINER_NAME: &str = "LiveContainer";
 const REACT_NATIVE_BUNDLE: &str = "main.jsbundle";
+const PICKUP_PATIENCE: Duration = Duration::from_secs(60);
 const COPY_IDENTIFIER: &str = "identifier.copy";
+const SIGNER_NEWS: &str = "signer-news.open";
 
 struct Sideloader {
     name: &'static str,
@@ -24,19 +31,23 @@ struct Sideloader {
     link: fn(&str) -> String,
 }
 
+const SIDE_STORE: Sideloader = Sideloader {
+    name: "SideStore",
+    detect: "sidestore",
+    scheme: "sidestore://",
+    link: |ipa| format!("sidestore://install?url={}", url_encode(ipa)),
+};
+
+const ALT_STORE: Sideloader = Sideloader {
+    name: "AltStore",
+    detect: "altstore",
+    scheme: "altstore-classic://",
+    link: |ipa| format!("altstore-classic://install?url={}", url_encode(ipa)),
+};
+
 const SIDELOADERS: [Sideloader; 3] = [
-    Sideloader {
-        name: "AltStore",
-        detect: "altstore",
-        scheme: "altstore-classic://",
-        link: |ipa| format!("altstore-classic://install?url={}", url_encode(ipa)),
-    },
-    Sideloader {
-        name: "SideStore",
-        detect: "sidestore",
-        scheme: "sidestore://",
-        link: |ipa| format!("sidestore://install?url={}", url_encode(ipa)),
-    },
+    ALT_STORE,
+    SIDE_STORE,
     Sideloader {
         name: "Feather",
         detect: "feather",
@@ -61,7 +72,7 @@ pub enum Variant {
 static CHOSEN: Mutex<Option<Variant>> = Mutex::new(None);
 
 #[optimize(size)]
-fn url_encode(text: &str) -> String {
+pub(super) fn url_encode(text: &str) -> String {
     text.bytes()
         .map(|byte| match byte {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
@@ -180,7 +191,7 @@ pub(super) fn astral_update_rows() -> Vec<Row> {
 
 #[optimize(size)]
 fn open_url(url: &str) {
-    crate::lua::host::platform_flag(crate::lua::host::platform_call::Call::OpenUrl { url });
+    crate::lua::host::platform_flag(Call::OpenUrl { url });
 }
 
 fn rebuild_source(latest: &str) -> Option<rebuild::Source> {
@@ -209,11 +220,60 @@ fn check_rebuild(latest: &str, install: &Installed) {
     }
 }
 
-fn hand_over(ipa: &Path) {
-    crate::app::phoenix_sheets::close(SIDELOADER_SHEET);
+#[optimize(size)]
+pub fn installs_with_side_store(install: &Installed, installed: impl Fn(&str) -> bool) -> bool {
+    let signing = install.signing.to_lowercase();
+    let from = |app: &Sideloader| signing.contains(app.detect) && installed(app.scheme);
+
+    !install.live_container && from(&SIDE_STORE) && !from(&ALT_STORE)
+}
+
+fn share(ipa: &Path) {
     crate::app::host::request(crate::app::host::Request::ShareText {
         text: &format!("file://{}", ipa.display()),
     });
+}
+
+#[optimize(size)]
+fn open_in_side_store(ipa: &Path) -> std::io::Result<()> {
+    let offer = Offer::new(ipa)?;
+    let address = offer.address()?;
+    let ipa = ipa.to_owned();
+    let request = crate::lua::host::next_request();
+    crate::lua::host::platform_flag(Call::ContinueWork {
+        request,
+        title: tr("ASTRAL_REBUILD_KEEP_AWAKE"),
+    });
+    open_url(&(SIDE_STORE.link)(&address));
+    std::thread::spawn(move || {
+        let taken = offer.wait_for_pickup(PICKUP_PATIENCE);
+        crate::lua::host::platform_flag(Call::EndWork {
+            request,
+            success: taken,
+        });
+
+        if !taken {
+            share(&ipa);
+        }
+    });
+
+    Ok(())
+}
+
+fn hand_over(ipa: &Path, side_store: bool) {
+    crate::app::phoenix_sheets::close(SIDELOADER_SHEET);
+
+    if !side_store || open_in_side_store(ipa).is_err() {
+        share(ipa);
+    }
+}
+
+fn handover_text(install: &Installed) -> &'static str {
+    if installs_with_side_store(install, can_open) {
+        tr("ASTRAL_REBUILD_HANDOVER_SIDESTORE")
+    } else {
+        tr("ASTRAL_REBUILD_HANDOVER")
+    }
 }
 
 #[optimize(size)]
@@ -226,10 +286,10 @@ pub(super) fn update_astral() {
 
     let install = crate::app::reports::install();
     let live_container = flag(&install, "liveContainer");
-    let jailbroken = !string(&install, "jailbreak").is_empty();
+    let facts = crate::app::reports::environment_facts();
 
-    if flag(&install, "android") || (jailbroken && !live_container) {
-        open_url(&format!("{RELEASES}/tag/v{latest}"));
+    if let Some(links) = update_route::update_links(&latest, &install, &facts) {
+        crate::app::host::request(crate::app::host::Request::OpenFirstUrl { urls: &links });
         return;
     }
 
@@ -254,6 +314,8 @@ pub(super) fn update_astral() {
 
     if crate::app::phoenix_sheets::open(SIDELOADER_SHEET, &spec, events) {
         check_rebuild(&opened.0, &opened.1);
+        let redraw = redraw(&opened.0, &opened.1);
+        signer_news::refresh(move || redraw());
     }
 }
 
@@ -348,14 +410,25 @@ fn identifier_items(install: &Installed) -> Vec<Value> {
     ]
 }
 
+fn news_items(install: &Installed) -> Vec<Value> {
+    let Some(news) = signer_news::for_signer(&install.signing) else {
+        return Vec::new();
+    };
+
+    vec![
+        json!({"type": "text", "text": format!("{}\n{}", news.shown, news.meaning), "color": "muted"}),
+        option_row(SIGNER_NEWS, &news.source, None, false),
+    ]
+}
+
 fn sideloader_spec(latest: &str, install: &Installed) -> Value {
-    let mut items = Vec::new();
+    let mut items = news_items(install);
 
     if !rebuild::is_working() {
         items.extend(variant_rows());
     }
 
-    items.extend(rebuild::items());
+    items.extend(rebuild::items(handover_text(install)));
 
     if rebuild::needs_full_download() {
         items.extend(full_download_items(
@@ -386,9 +459,19 @@ fn sideloader_action(latest: &str, install: &Installed, action: &str) {
             });
             return;
         }
+        SIGNER_NEWS => {
+            if let Some(news) = signer_news::for_signer(&install.signing) {
+                open_url(&news.href);
+            }
+
+            return;
+        }
         rebuild::START => {
             if let Some(source) = rebuild_source(latest) {
-                rebuild::start(source, redraw(latest, install), hand_over);
+                let side_store = installs_with_side_store(install, can_open);
+                rebuild::start(source, redraw(latest, install), move |ipa| {
+                    hand_over(ipa, side_store);
+                });
             }
 
             return;
