@@ -201,6 +201,43 @@ pub(crate) fn push_json(lua: &mut Lua, value: &Value, depth: i32) {
     }
 }
 
+fn counterpart<'a>(original: &'a [Value], position: usize, item: &Value) -> Option<&'a Value> {
+    let beside = original.get(position);
+
+    let Some(id) = item.get("id") else {
+        return beside;
+    };
+
+    beside
+        .filter(|before| before.get("id") == Some(id))
+        .or_else(|| original.iter().find(|before| before.get("id") == Some(id)))
+}
+
+/// Puts back the nulls of `original` that Lua cannot hold, so fields a plugin does not know stay.
+pub(crate) fn restore_nulls(original: &Value, changed: &mut Value) {
+    match (original, changed) {
+        (Value::Object(original), Value::Object(changed)) => {
+            for (key, before) in original {
+                match changed.get_mut(key) {
+                    Some(item) => restore_nulls(before, item),
+                    None if before.is_null() => {
+                        changed.insert(key.clone(), Value::Null);
+                    }
+                    None => {}
+                }
+            }
+        }
+        (Value::Array(original), Value::Array(changed)) => {
+            for (position, item) in changed.iter_mut().enumerate() {
+                if let Some(before) = counterpart(original, position, item) {
+                    restore_nulls(before, item);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 struct PendingPush<'a> {
     value: &'a Value,
     depth: i32,
