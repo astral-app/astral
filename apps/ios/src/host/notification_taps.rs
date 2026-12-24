@@ -10,6 +10,8 @@ use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
 use objc2::{class, msg_send, sel};
 use objc2_foundation::{NSArray, NSDictionary, NSString, NSURL};
 
+use super::notification_center::notification_center;
+
 const LINK_KEY: &str = "astral_link";
 const REPLY_KEY: &str = "astral_reply";
 const REPLY_ACTION: &str = "astral.reply";
@@ -168,10 +170,6 @@ fn route(delegate: &AnyObject) {
     if let Some(original) = unsafe { method_setImplementation(method.cast_mut(), replacement) } {
         let _ = ORIGINAL.set(unsafe { core::mem::transmute::<Imp, ResponseHandler>(original) });
     }
-}
-
-fn notification_center() -> Retained<AnyObject> {
-    unsafe { msg_send![class!(UNUserNotificationCenter), currentNotificationCenter] }
 }
 
 pub fn astral_route_notification_taps() {
