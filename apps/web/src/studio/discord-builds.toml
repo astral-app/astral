@@ -5,6 +5,12 @@ version = "359.211"
 palette = "android-359.211.toml"
 
 [[builds]]
+id = "ios-359.1"
+platform = "ios"
+version = "359.1"
+palette = "ios-359.1.toml"
+
+[[builds]]
 id = "ios-358.0"
 platform = "ios"
 version = "358.0"
