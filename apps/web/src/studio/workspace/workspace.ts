@@ -33,7 +33,13 @@ const OLD_THEME_KEY = 'astral.playground.theme';
 const SIDEBAR_MIN_WIDTH = 1180;
 const AUTOSAVE_MS = 500;
 
-export type NewAddonAnswer = { kind: AddonKind; name: string; project: string; start?: string; remix?: string };
+export type NewAddonAnswer = {
+	kind: AddonKind;
+	name: string;
+	project: string;
+	start?: string;
+	remix?: string;
+};
 export type NewAddonRequest = { kind?: AddonKind; project?: string; start?: string };
 
 function readSidebar(): boolean {
@@ -555,7 +561,10 @@ export class Workspace {
 			const remix = await loadRemix(id);
 
 			if (!remix) {
-				await this.dialogs.notify("Couldn't remix that addon", `The studio can't copy ${id}.`);
+				await this.dialogs.notify(
+					"Couldn't remix that addon",
+					`The studio can't copy ${id}.`,
+				);
 			}
 
 			return remix;

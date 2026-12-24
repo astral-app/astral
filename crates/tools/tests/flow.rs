@@ -247,3 +247,33 @@ fn moving_a_step_into_a_later_block_finds_that_block() {
         "local a = 1\nif a then\n\tprint(a)\n\tprint(1)\nend\n"
     );
 }
+
+#[test]
+fn a_step_added_or_moved_after_the_result_goes_before_it() {
+    let source = "print(1)\nreturn 2\n";
+    let insert = |lua: &str| Edit::Insert {
+        block: String::new(),
+        index: 2,
+        lua: lua.into(),
+    };
+    let added = apply(source, &[insert("print(3)")]).unwrap();
+    assert_eq!(added, "print(1)\nprint(3)\nreturn 2\n");
+    parse(&added).unwrap();
+
+    let moved = apply(
+        source,
+        &[Edit::Move {
+            pointer: "/statements/0".into(),
+            block: String::new(),
+            index: 2,
+        }],
+    )
+    .unwrap();
+    assert_eq!(moved, source);
+
+    assert!(
+        apply(source, &[insert("return 4")])
+            .unwrap_err()
+            .contains("already finish")
+    );
+}

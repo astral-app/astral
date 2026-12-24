@@ -130,7 +130,7 @@ export function LessonPanel(props: LessonPanelProps) {
 				'Show solution',
 			))
 		) {
-			props.session.replaceSource(current.solution);
+			props.session.replaceSource(current.solution, 'Filled in the solution');
 		}
 	}
 

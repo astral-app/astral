@@ -31,6 +31,7 @@ import { permissionsFor, permissionsMap } from './permissions';
 import type { GatewayDispatch } from './sim/gateway';
 import { parseGatewayFixture } from './sim/gateway-fixture';
 import { realSession, type RecordedPress, type RealSession } from './real-session';
+import { EditHistory, type EditState } from './edit-history';
 import { examples } from './examples';
 import { assetUrl } from './assets';
 import { cell } from './cell';
@@ -144,6 +145,7 @@ export class Session {
 	#usbPhone = cell<UsbPhone | undefined>(undefined);
 	#gatewayFixture = cell<{ name: string; dispatches: GatewayDispatch[] } | null>(null);
 	readonly control = new PhoneControl();
+	readonly edits = new EditHistory(() => this.editState());
 
 	private literals: EnumLiteral[] = [];
 	private coreTimer?: ReturnType<typeof setTimeout>;
@@ -217,6 +219,7 @@ export class Session {
 	private takeFolder({ [MAIN_FILE]: source = '', ...files }: PluginFiles) {
 		const known = Object.keys(this.#files.get());
 
+		this.edits.clear();
 		this.#source.set(source);
 		this.#files.set(files);
 
@@ -648,6 +651,14 @@ export class Session {
 	 * @param text The file's text.
 	 */
 	editedText(text: string) {
+		const path = this.openPath;
+
+		this.edits.change({ label: `Typed in ${path}`, burst: `type:${path}` }, () =>
+			this.takeText(text),
+		);
+	}
+
+	private takeText(text: string) {
 		if (this.openPath === MAIN_FILE) {
 			this.edited(text);
 
@@ -668,7 +679,9 @@ export class Session {
 	 * @param text Its text.
 	 */
 	keepFile(path: string, text: string) {
-		this.files = { ...this.files, [path]: text };
+		this.edits.change({ label: `Changed ${path}`, burst: `keep:${path}` }, () => {
+			this.files = { ...this.files, [path]: text };
+		});
 		this.syncPhone();
 	}
 
@@ -680,7 +693,11 @@ export class Session {
 	moveFile(path: string, next?: string) {
 		const { [path]: text = '', ...others } = this.files;
 
-		this.files = next === undefined ? others : { ...others, [next]: text };
+		const label = next === undefined ? `Deleted ${path}` : `Renamed ${path}`;
+
+		this.edits.change({ label }, () => {
+			this.files = next === undefined ? others : { ...others, [next]: text };
+		});
 		this.restartPhone();
 	}
 
@@ -689,10 +706,92 @@ export class Session {
 		this.pendingLint = setTimeout(() => this.relint(), LIVE_DELAY_MS);
 	}
 
-	replaceSource(source: string) {
-		this.source = source;
+	/**
+	 * Puts new source in the editor.
+	 * @param source The complete main.lua.
+	 * @param label What the history calls the change.
+	 * @param positions Where the flow's steps go with it, unchanged by default.
+	 */
+	replaceSource(
+		source: string,
+		label = 'Replaced main.lua',
+		positions: Positions = this.flowPositions,
+	) {
+		this.edits.change({ label }, () => {
+			this.source = source;
+			this.flowPositions = positions;
+		});
 		this.relint();
 		this.syncPhone();
+	}
+
+	/**
+	 * Moves steps around the flow without changing the code.
+	 * @param positions Where every moved step is.
+	 * @param label What the history calls the change.
+	 */
+	arrange(positions: Positions, label: string) {
+		this.edits.change({ label }, () => (this.flowPositions = positions));
+	}
+
+	private editState(): EditState {
+		return {
+			source: this.#source.get(),
+			files: this.#files.get(),
+			positions: this.#flowPositions.get(),
+			path: this.openPath,
+		};
+	}
+
+	private restore(state: EditState | undefined) {
+		if (!state) {
+			return;
+		}
+
+		const lost = Object.keys(this.#files.get()).some((path) => !(path in state.files));
+
+		this.#source.set(state.source);
+		this.#files.set(state.files);
+		this.#flowPositions.set(state.positions);
+		this.#openPath.set(state.path in state.files ? state.path : MAIN_FILE);
+		this.changedHere();
+		this.relint();
+
+		if (lost) {
+			this.restartPhone();
+		} else {
+			this.syncPhone();
+		}
+	}
+
+	/** Takes back the last change to the plugin's code, files or flow. */
+	undo() {
+		this.restore(this.edits.undo());
+	}
+
+	/** Makes the change that was undone last again. */
+	redo() {
+		this.restore(this.edits.redo());
+	}
+
+	/**
+	 * Goes to a point in the history.
+	 * @param steps How many changes to go back, or forward when negative.
+	 */
+	travel(steps: number) {
+		let state: EditState | undefined;
+
+		for (let left = Math.abs(steps); left > 0; left -= 1) {
+			state = (steps > 0 ? this.edits.undo() : this.edits.redo()) ?? state;
+
+			if (state) {
+				this.#source.set(state.source);
+				this.#files.set(state.files);
+				this.#flowPositions.set(state.positions);
+			}
+		}
+
+		this.restore(state);
 	}
 
 	/**
@@ -700,7 +799,7 @@ export class Session {
 	 * @param source The complete main.lua.
 	 */
 	async runSource(source: string) {
-		this.source = source;
+		this.edits.change({ label: 'Changed by the AI pair' }, () => (this.source = source));
 		this.relint();
 		clearTimeout(this.coreTimer);
 		await this.control.reload();
@@ -726,6 +825,7 @@ export class Session {
 		files: PluginFiles = {},
 	) {
 		this.#plugin = plugin;
+		this.edits.clear();
 		this.#openPath.set(MAIN_FILE);
 		this.#files.set({ ...files });
 		this.source = source;

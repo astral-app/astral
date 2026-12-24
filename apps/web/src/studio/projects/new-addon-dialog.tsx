@@ -213,11 +213,7 @@ export function NewAddonDialog(props: NewAddonDialogProps) {
 									onInput={(event) => setSearch(event.currentTarget.value)}
 								/>
 							</Show>
-							<div
-								class='na-starts'
-								role='radiogroup'
-								aria-label='Start from'
-							>
+							<div class='na-starts' role='radiogroup' aria-label='Start from'>
 								<For
 									each={found()}
 									fallback={<p class='pg-start-text'>Nothing matches.</p>}
@@ -233,7 +229,9 @@ export function NewAddonDialog(props: NewAddonDialogProps) {
 															role='radio'
 															class='pg-start'
 															aria-checked={
-																start() === entry.id ? 'true' : 'false'
+																start() === entry.id
+																	? 'true'
+																	: 'false'
 															}
 															onClick={() => setStart(entry.id)}
 														>

@@ -434,6 +434,18 @@ export const RestartIcon = icon(() => (
 	</>
 ));
 /** Counter-clockwise: back to how it started. */
+export const UndoIcon = icon(() => (
+	<>
+		<path d='M4 9h10a6 6 0 0 1 0 12h-3' />
+		<path d='M8 5 4 9l4 4' />
+	</>
+));
+export const RedoIcon = icon(() => (
+	<>
+		<path d='M20 9H10a6 6 0 0 0 0 12h3' />
+		<path d='m16 5 4 4-4 4' />
+	</>
+));
 export const ResetIcon = icon(() => (
 	<>
 		<path d='M4 12a8 8 0 1 0 2.3-5.7L4 8.5' />

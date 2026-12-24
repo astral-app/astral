@@ -104,6 +104,33 @@ function closestData(target: EventTarget | Element | null, name: string): string
 		: undefined;
 }
 
+const EDIT_LABELS: Partial<Record<Edit['op'], string>> = {
+	insert: 'Added a step',
+	remove: 'Removed a step',
+	move: 'Moved a step',
+	replace: 'Replaced a step',
+	otherwise: 'Added an otherwise branch',
+	or_if: 'Added another check',
+};
+
+function editLabel(edits: Edit[]): string {
+	return EDIT_LABELS[edits[0]?.op] ?? 'Changed a step';
+}
+
+function historyKey(event: KeyboardEvent): 'undo' | 'redo' | undefined {
+	if ((!event.metaKey && !event.ctrlKey) || event.altKey) {
+		return undefined;
+	}
+
+	const key = event.key.toLowerCase();
+
+	if (key === 'z') {
+		return event.shiftKey ? 'redo' : 'undo';
+	}
+
+	return key === 'y' ? 'redo' : undefined;
+}
+
 function isTyping(target: EventTarget | null): boolean {
 	return (
 		target instanceof HTMLInputElement ||
@@ -237,10 +264,9 @@ export function Flow(props: FlowProps) {
 			const next = applyEdits(session.source, edits);
 
 			setFailure(null);
-			session.flowPositions = remap(session.flowPositions, edits);
 
 			if (next !== session.source) {
-				session.replaceSource(next);
+				session.replaceSource(next, editLabel(edits), remap(session.flowPositions, edits));
 			}
 		} catch (error) {
 			setFailure(messageOf(error as Error));
@@ -621,10 +647,13 @@ export function Flow(props: FlowProps) {
 		}
 
 		if (point && placed) {
-			session.flowPositions = {
-				...session.flowPositions,
-				[finished.key]: relativeTo(placed, finished.key, point.x, point.y),
-			};
+			session.arrange(
+				{
+					...session.flowPositions,
+					[finished.key]: relativeTo(placed, finished.key, point.x, point.y),
+				},
+				'Moved a step around',
+			);
 		}
 	}
 
@@ -881,7 +910,7 @@ export function Flow(props: FlowProps) {
 			},
 			{ label: 'Paste', run: () => void pasteAt(target) },
 			null,
-			{ label: 'Format', run: () => (session.flowPositions = {}) },
+			{ label: 'Format', run: () => session.arrange({}, 'Lined the steps up') },
 		];
 	}
 
@@ -978,10 +1007,27 @@ export function Flow(props: FlowProps) {
 		return true;
 	}
 
+	function historyShortcut(event: KeyboardEvent): boolean {
+		const wanted = historyKey(event);
+
+		if (wanted) {
+			session[wanted]();
+		}
+
+		return wanted !== undefined;
+	}
+
 	function keydown(event: KeyboardEvent) {
 		const step = selectedStep();
 
 		if (isTyping(event.target)) {
+			return;
+		}
+
+		if (historyShortcut(event)) {
+			event.preventDefault();
+			setSelected(null);
+
 			return;
 		}
 
@@ -1106,7 +1152,7 @@ export function Flow(props: FlowProps) {
 					class='flow-tool'
 					type='button'
 					title='Line every step up again'
-					onClick={() => (session.flowPositions = {})}
+					onClick={() => session.arrange({}, 'Lined the steps up')}
 				>
 					Format
 				</button>
