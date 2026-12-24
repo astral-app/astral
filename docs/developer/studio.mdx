@@ -43,6 +43,8 @@ icon: 'sparkle'
 
 One engine (`preview.wasm`: parser, lint, formatter, text shaping, core, Yoga and the simulated Discord) serves the whole page. The page compiles it once and runs the editor on it; the phone, the previews and the test runs get the compiled module in workers of their own, so nothing is downloaded or compiled twice. The phone starts when it first shows, which on a phone or tablet is when you open the Phone tab. The engine builds with the `wasm` profile at `opt-level = "z"`, except pluto-vm's interpreter loop, which stays at `"s"`; the result is smaller than the earlier `"s"` build after Binaryen's `wasm-opt`, so no post-link pass runs.
 
+The first visit downloads the Discord icons under 2 kB in one pack; `astral studio icons` leaves larger pictures out and the studio fetches each when a screen uses it. **Make available offline** saves both. Files with a content hash in their name live under `/assets/` and never change, and the server sends the engine, packs, captures and the Lua and TOML files as Brotli copies made at build time.
+
 The studio's TypeScript types for what the engine takes and answers come from its Rust structs, and so do the types for what astral's service takes and answers: `astral studio types` writes them to `apps/web/src/studio/engine/rust`, and a test fails when they are out of date.
 
 The phone is painted in Rust: `crates/paint` turns a drawing into boxes, pictures, text and glass and draws them with wgpu, for both the studio and `astral render --gpu`. `crates/paint-web` runs it in the browser through WebGPU; `astral studio build --painter` builds it to `target/studio/painter.js`, and the web build does that when the file is missing.
