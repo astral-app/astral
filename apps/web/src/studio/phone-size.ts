@@ -79,7 +79,14 @@ const DISPLAYS: Record<PhonePlatform, Partial<Record<ScreenShape, Display>>> = {
 	},
 	android: {
 		portrait: PORTRAITS.android,
-		landscape: { width: 914.29, height: 411.43, top: 24, bottom: 0, left: 51.81, radius: '36px' },
+		landscape: {
+			width: 914.29,
+			height: 411.43,
+			top: 24,
+			bottom: 0,
+			left: 51.81,
+			radius: '36px',
+		},
 		split: { width: 411.43, height: 445.14, top: 51.81, bottom: 0, radius: '36px 36px 0 0' },
 	},
 };
