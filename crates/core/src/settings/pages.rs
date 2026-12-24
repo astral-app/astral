@@ -3630,6 +3630,7 @@ pub fn model(route: &str) -> Page {
         "updates" => declared_page("updates", context),
         super::sync_page::ROUTE => super::sync_page::model(),
         super::theme_editor_page::ROUTE => super::theme_editor_page::model(),
+        super::theme_editor_page::YOURS_ROUTE => super::theme_editor_page::yours(),
         "crashes" => crashes_page(),
         permissions::ROUTE => permissions::model(),
         following::ROUTE => following::model(),
@@ -3690,7 +3691,12 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
         return super::sync_page::action(key);
     }
 
-    if route == super::theme_editor_page::ROUTE {
+    if [
+        super::theme_editor_page::ROUTE,
+        super::theme_editor_page::YOURS_ROUTE,
+    ]
+    .contains(&route)
+    {
         return super::theme_editor_page::action(key, &changed);
     }
 

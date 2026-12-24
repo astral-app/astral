@@ -16,6 +16,7 @@ use crate::support::host_callback::Changed;
 use crate::support::translations::tr;
 
 pub const ROUTE: &str = "theme-editor";
+pub const YOURS_ROUTE: &str = "your-themes";
 pub const OPEN_KEY: &str = "theme-editor";
 const TEXT_LIMIT: usize = 512;
 const RESET_PREFIX: &str = "reset.";
@@ -186,11 +187,7 @@ pub fn model() -> Page {
             )
         })
         .collect();
-    let own = own_themes::all(current);
-    let active = theme::active(current);
     let mut sections = vec![
-        section("", theme_rows(&theme, own.contains_key(&active))),
-        section(tr("ASTRAL_THEME_YOURS"), own_rows(&own, &active)),
         section(tr("ASTRAL_THEME_EDITOR_COLORS"), rows(&theme, &["tint"])),
         section(
             tr("ASTRAL_THEME_EDITOR_SHAPE"),
@@ -206,7 +203,38 @@ pub fn model() -> Page {
         sections.push(section(tr("ASTRAL_THEME_EDITOR_RESET"), resets));
     }
 
+    sections.push(section(
+        "",
+        vec![row(
+            YOURS_ROUTE,
+            tr("ASTRAL_THEME_YOURS"),
+            "res://ic_mana_paint_palette",
+            ROW_LINK,
+        )],
+    ));
     page(tr("ASTRAL_THEME_EDITOR"), sections)
+}
+
+#[optimize(size)]
+pub fn yours() -> Page {
+    let Some(current) = app() else {
+        return page(tr("ASTRAL_THEME_YOURS"), Vec::new());
+    };
+
+    let theme = theme_editor::starting_point(current);
+    let own = own_themes::all(current);
+    let active = theme::active(current);
+
+    page(
+        tr("ASTRAL_THEME_YOURS"),
+        vec![
+            section(
+                tr("ASTRAL_THEME_CURRENT"),
+                theme_rows(&theme, own.contains_key(&active)),
+            ),
+            section(tr("ASTRAL_THEME_SAVED"), own_rows(&own, &active)),
+        ],
+    )
 }
 
 #[optimize(size)]
@@ -320,6 +348,10 @@ fn set_position(field: Field, position: &str) {
 
 #[optimize(size)]
 pub fn action(key: &str, changed: &Changed) -> Option<String> {
+    if key == YOURS_ROUTE {
+        return Some(YOURS_ROUTE.to_owned());
+    }
+
     if let Some(field) = key.strip_prefix("text.").and_then(theme_editor::field) {
         edit_text(field, changed);
     } else if let Some((name, position)) = key
