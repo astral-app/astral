@@ -210,7 +210,7 @@ fn a_first_sync_unions_addons_and_adopts_remote_settings() {
     assert_eq!(merged.document.settings, remote.settings);
     assert_eq!(
         merged.actions.iter().map(Action::order).collect::<Vec<_>>(),
-        [0, 4]
+        [0, 5]
     );
 }
 

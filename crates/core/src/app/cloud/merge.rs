@@ -48,14 +48,22 @@ pub enum Action {
 }
 
 impl Action {
+    /// When to run it. The theme schedule is settled before anything is applied, since a bundle's theme waits for
+    /// it, and bundles come after the kinds whose own addon would otherwise replace their parts.
     pub fn order(&self) -> u8 {
         match self {
             Action::Install { .. } => 0,
             Action::Delete { .. } => 1,
             Action::SetEnabled { .. } | Action::SetTheme { .. } => 2,
+            Action::SetSetting { store, key, .. }
+                if store == CORE_BUCKET && key == THEME_SCHEDULE =>
+            {
+                2
+            }
+            Action::Apply { kind, .. } if kind == BUNDLES => 4,
             Action::Apply { .. } => 3,
-            Action::SetSetting { .. } => 4,
-            Action::SetStorage { .. } => 5,
+            Action::SetSetting { .. } => 5,
+            Action::SetStorage { .. } => 6,
         }
     }
 }

@@ -255,6 +255,7 @@ checksum = "bfdc70193dadb9d7287fa4b633f15f90c876915b31f6af17da307fc59c9859a8"
 name = "astral-addon-rules"
 version = "0.10.0"
 dependencies = [
+ "astral-sync-format",
  "serde",
  "toml",
 ]

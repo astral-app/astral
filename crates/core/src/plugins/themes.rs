@@ -312,7 +312,9 @@ impl Themes<'_> {
                     continue;
                 };
 
-                if let Some(theme) = self.read(&file, root == self.resources)
+                if let Some(theme) = self
+                    .read(&file, root == self.resources)
+                    .map(bundles::standalone)
                     && seen.insert(text(&theme, "id"))
                 {
                     result.push(theme);

@@ -1018,10 +1018,6 @@ impl Config {
             return Err(format!("a bundle cannot hold {file}"));
         }
 
-        if is_bundle && astral_sync_format::is_own_theme(&identifier) {
-            return Err("the bundle's id is kept for the user's own themes".to_owned());
-        }
-
         let root = self.state.join(folder);
         let staging = root.join(format!(".{identifier}.installing"));
         let _ = std::fs::remove_dir_all(&staging);

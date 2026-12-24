@@ -131,6 +131,12 @@ pub fn problems(id: &str, files: &[&str], read: &dyn Fn(&str) -> Option<String>)
         problems.push(format!("a bundle cannot be called \"{DISCORD}\""));
     }
 
+    if astral_sync_format::is_own_theme(id) {
+        problems.push(format!(
+            "\"{id}\" is kept for the themes people make themselves"
+        ));
+    }
+
     problems.extend(manifest_problems(id, MANIFEST, read));
 
     let present: Vec<&Part> = PARTS
