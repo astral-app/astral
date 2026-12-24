@@ -264,6 +264,14 @@ impl Lua {
         }
     }
 
+    /// What the string at `index` was made from.
+    pub fn marks_at(&self, index: c_int) -> Marks {
+        match self.at(index).map(Held::kind) {
+            Some(Kind::Str(text)) => Str::marks(&text),
+            _ => Marks::NONE,
+        }
+    }
+
     pub fn bytes(&self, index: c_int) -> Option<&[u8]> {
         let value = self.at(index)?;
 

@@ -1430,6 +1430,8 @@ pub fn audio_stream(lua: &mut Lua) -> Outcome {
         return Err("astral.audio.stream: url is an https URL".into());
     }
 
+    super::private_text::check_media(lua, lua.marks_at(1), &url, "astral.audio.stream")?;
+
     let id = field_text(lua, 2, "id").unwrap_or_default();
     let title = field_text(lua, 2, "title").unwrap_or_default();
     let playing = crate::wire::playback::play(&url, &id, &title).is_ok();

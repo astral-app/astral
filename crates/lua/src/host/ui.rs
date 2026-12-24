@@ -1154,6 +1154,8 @@ pub fn confirm(lua: &mut Lua) -> Outcome {
         return Err("astral.ui.confirm: image must be an https URL".into());
     }
 
+    host::private_text::check_media_fields(lua, 1, "astral.ui.confirm")?;
+
     if plugin.confirm_requests.len() >= 4 {
         return Err("astral.ui.confirm: at most 4 open dialogs per plugin".into());
     }
@@ -1241,6 +1243,8 @@ pub fn edit_media(lua: &mut Lua) -> Outcome {
         return Err("astral.media.edit: give an https image URL".into());
     }
 
+    host::private_text::check_media(lua, lua.marks_at(1), &url, "astral.media.edit")?;
+
     if !plugin.edit_requests.is_empty() {
         return Err("astral.media.edit: an editor is already open".into());
     }
@@ -1314,6 +1318,8 @@ pub fn share_file(lua: &mut Lua) -> Outcome {
         return Err("astral.ui.share_file: give an https URL".into());
     }
 
+    host::private_text::check_media(lua, lua.marks_at(1), &url, "astral.ui.share_file")?;
+
     let discord_media = DISCORD_MEDIA_HOSTS.contains(&host_of(&url).as_str());
     let reachable = (discord_media && lua.has_permission(Capability::NetDiscord))
         || lua.require_permission(Capability::Network).is_ok();
@@ -1352,6 +1358,8 @@ pub fn convert_image(lua: &mut Lua) -> Outcome {
     if url.len() > MAX_EDIT_URL || !is_https(&url) {
         return Err("astral.image.convert: give an https URL".into());
     }
+
+    host::private_text::check_media(lua, lua.marks_at(1), &url, "astral.image.convert")?;
 
     let discord_media = DISCORD_MEDIA_HOSTS.contains(&host_of(&url).as_str());
     let reachable = (discord_media && lua.has_permission(Capability::NetDiscord))
@@ -1405,6 +1413,8 @@ fn sheet_spec(lua: &mut Lua, index: c_int, function: &str) -> Result<Value, Stri
     let Some(mut spec) = (lua.to_json(index, 0)).filter(Value::is_object) else {
         return Err(format!("{function}: give a sheet table"));
     };
+
+    host::private_text::check_media_fields(lua, index, function)?;
 
     super::sheet_text::resolve_rich_text(&mut spec);
 
@@ -1526,6 +1536,8 @@ fn toast_spec(lua: &mut Lua, index: c_int, function: &str) -> Result<Value, Stri
     let Some(spec) = (lua.to_json(index, 0)).filter(Value::is_object) else {
         return Err(format!("{function}: give a toast table"));
     };
+
+    host::private_text::check_media_fields(lua, index, function)?;
 
     if spec.to_string().len() > 8 * 1024 {
         return Err(format!("{function}: the toast exceeds 8 KiB"));

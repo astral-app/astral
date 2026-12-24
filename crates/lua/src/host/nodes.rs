@@ -182,6 +182,7 @@ pub unsafe fn astral_lua_image_rewrite(
             }
 
             if lua.is_string(-1)
+                && super::private_text::may_draw(&lua, -1, "astral.ui.image_rewrite")
                 && let Some(next) = lua.bytes(-1)
                 && !next.is_empty()
                 && next.len() < capacity
@@ -410,6 +411,16 @@ fn copy_field(lua: &mut Lua, field: &str, out: &mut [c_char]) {
 fn field_text(lua: &mut Lua, field: &str) -> Option<String> {
     lua.get_field(-1, field);
     let value = lua.is_string(-1).then(|| lua.text(-1).unwrap_or_default());
+    lua.pop(1);
+
+    value
+}
+
+/// The address in a field, or nothing when it would carry private text to an unnamed host.
+fn field_address(lua: &mut Lua, field: &str, call: &str) -> Option<String> {
+    lua.get_field(-1, field);
+    let allowed = lua.is_string(-1) && super::private_text::may_draw(lua, -1, call);
+    let value = allowed.then(|| lua.text(-1).unwrap_or_default());
     lua.pop(1);
 
     value
@@ -784,7 +795,8 @@ fn read_insert_node(
     copy_field(lua, "text", &mut node.text);
     copy_field(lua, "label", &mut node.label);
 
-    if let Some(icon) = field_text(lua, "icon").filter(|icon| !icon.is_empty() && icon.len() < 256)
+    if let Some(icon) = field_address(lua, "icon", "astral.ui.insert")
+        .filter(|icon| !icon.is_empty() && icon.len() < 256)
         && let Some(uri) =
             plugin_icon_uri(context.plugin, &icon).filter(|uri| uri.len() < node.uri.len())
     {
@@ -792,7 +804,7 @@ fn read_insert_node(
     }
 
     if (node.kind == INSERT_PLAYER || node.kind == INSERT_LOTTIE)
-        && let Some(video) = field_text(lua, "uri").filter(|video| {
+        && let Some(video) = field_address(lua, "uri", "astral.ui.insert").filter(|video| {
             video.len() < 256 && (video.starts_with("content://") || video.starts_with("https://"))
         })
     {
@@ -1678,7 +1690,8 @@ fn collect_tags(
         index += 1;
 
         if lua.is_table(-1) {
-            let icon = field_text(lua, "icon").and_then(|icon| plugin_icon_uri(plugin, &icon));
+            let icon = field_address(lua, "icon", "astral.ui.tag")
+                .and_then(|icon| plugin_icon_uri(plugin, &icon));
 
             if let Some(icon) = icon {
                 let tag = &mut tags[*count];

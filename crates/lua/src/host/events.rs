@@ -1339,7 +1339,9 @@ fn reply_media_save(lua: &mut Lua) -> Outcome {
     let id = lua.to_integer(lua::upvalue_index(1)) as u64;
     let step = lua.to_integer(lua::upvalue_index(2)) as usize;
 
-    let url = if lua.kind(1) == lua::Type::String {
+    let url = if lua.kind(1) == lua::Type::String
+        && super::private_text::may_draw(lua, 1, "media.save")
+    {
         lua.text(1)
     } else {
         None
