@@ -56,6 +56,19 @@ function isShared(value: unknown): value is Shared {
 }
 
 /**
+ * Names the storage of a shared addon's phone after everything in its link, so no other link can read it.
+ * @param shared The addon the link carries.
+ * @returns The key.
+ */
+export async function sharedDisk(shared: Shared): Promise<string> {
+	const { kind = 'plugin', title, source, modules = {} } = shared;
+	const text = JSON.stringify([kind, title, source, Object.entries(modules).sort()]);
+	const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+
+	return `shared:${toBase64Url(new Uint8Array(digest))}`;
+}
+
+/**
  * Packs a plugin or theme into a link that opens it in the studio.
  * @param shared The addon's title, kind, source and flow positions.
  * @param path The page the link opens, this one by default.
