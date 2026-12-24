@@ -331,9 +331,8 @@ jobs:
         run: cargo test -p astral-pluto-vm --test upstream
 
   frames:
-    needs: runners
     name: Hold the studio's frame budget
-    runs-on: ${{ fromJSON(needs.runners.outputs.small) }}
+    runs-on: ubuntu-latest
     permissions:
       contents: read
       actions: read
