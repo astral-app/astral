@@ -341,10 +341,6 @@ impl Vm {
             _ => return Err(Error::message("cannot resume non-suspended coroutine")),
         }
 
-        if self.native_depth == 0 && self.resumers.is_empty() {
-            self.stack_floor = stack_room::floor();
-        }
-
         if self.is_too_deep(self.resumers.len()) {
             return Err(Error::message("C stack overflow"));
         }
@@ -708,7 +704,6 @@ pub struct Vm {
     open_top: usize,
     pub(crate) top: usize,
     pub(crate) native_depth: usize,
-    stack_floor: usize,
     pub(crate) pcall: Option<Value>,
     pub(crate) xpcall: Option<Value>,
     pub(crate) yielder: Option<Value>,
@@ -830,7 +825,6 @@ impl Vm {
             open_top: 0,
             top: 0,
             native_depth: 0,
-            stack_floor: 0,
             pcall: None,
             xpcall: None,
             yielder: None,
@@ -1115,10 +1109,6 @@ impl Vm {
     }
 
     pub fn call(&mut self, function: Value, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
-        if self.native_depth == 0 && self.resumers.is_empty() {
-            self.stack_floor = stack_room::floor();
-        }
-
         if self.is_too_deep(self.native_depth) {
             return Err(self.runtime_error("stack overflow"));
         }
@@ -1144,8 +1134,10 @@ impl Vm {
     }
 
     /// Whether another call inside a native function could run out of the thread's own stack.
+    ///
+    /// The thread can change while a native function waits, so this asks the one that runs now.
     fn is_too_deep(&self, depth: usize) -> bool {
-        depth >= MAX_NATIVE_DEPTH || stack_room::here() < self.stack_floor
+        depth >= MAX_NATIVE_DEPTH || stack_room::here() < stack_room::floor()
     }
 
     fn call_inner(

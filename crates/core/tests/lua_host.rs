@@ -3875,13 +3875,13 @@ fn motion_reaches_plugins_at_their_own_rate() {
     assert_eq!(support::recorded(&rates), [10, 60]);
 
     for index in 0..READINGS {
+        astral_core::app::motion_sample(lua_host::motion::Sample {
+            at_ms: 1000.0 + f64::from(index) * GAP_MS,
+            gravity: [0.0, -1.0, 0.0],
+            ..Default::default()
+        });
         let wanted = (index + 1).to_string();
         wait_for("a reading", || {
-            astral_core::app::motion_sample(lua_host::motion::Sample {
-                at_ms: 1000.0 + f64::from(index) * GAP_MS,
-                gravity: [0.0, -1.0, 0.0],
-                ..Default::default()
-            });
             eval("astral.api-supported", "return tostring(fast)") == wanted
         });
     }

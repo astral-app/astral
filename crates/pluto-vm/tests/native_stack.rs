@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::mpsc::{Sender, channel};
 
 use astral_pluto_vm::{Value, Vm, display, run_to_string};
 
@@ -57,6 +58,72 @@ fn endless_calls_through_native_functions_are_an_error_on_a_small_stack() {
             "{name}: {printed}"
         );
     }
+}
+
+struct Lent<T>(T);
+
+unsafe impl<T> Send for Lent<T> {}
+
+impl<T> Lent<T> {
+    fn take(self) -> T {
+        self.0
+    }
+}
+
+type Job = Box<dyn FnOnce() + Send>;
+
+fn worker() -> Sender<Job> {
+    let (jobs, waiting) = channel::<Job>();
+    std::thread::spawn(move || waiting.into_iter().for_each(|job| job()));
+    jobs
+}
+
+fn run_on<T: 'static>(worker: &Sender<Job>, work: impl FnOnce() -> T + 'static) -> T {
+    let (done, result) = channel();
+    let lent = Lent((work, done));
+    worker
+        .send(Box::new(move || {
+            let (work, done) = lent.take();
+            let _ = done.send(Lent(work()));
+        }))
+        .expect("the thread runs");
+
+    result.recv().expect("the work finishes").take()
+}
+
+fn call_from_two_threads(first: &Sender<Job>, second: &Sender<Job>) -> String {
+    let second = second.clone();
+
+    run_on(first, move || {
+        let mut vm = Vm::new();
+        vm.set_global(
+            "elsewhere",
+            Value::native("elsewhere", move |vm, mut arguments| {
+                let vm = std::ptr::from_mut(vm);
+                let function = arguments.remove(0);
+                run_on(&second, move || {
+                    unsafe { &mut *vm }.call(function, arguments)
+                })
+            }),
+        );
+        let outcome = vm.run(
+            b"return elsewhere(function() return 'done' end)",
+            "=threads",
+        );
+
+        match outcome {
+            Ok(results) => display(&results[0]),
+            Err(error) => display(&error.value()),
+        }
+    })
+}
+
+#[test]
+fn a_second_thread_uses_its_own_stack_while_the_first_waits_in_a_native_call() {
+    let (one, other) = (worker(), worker());
+
+    assert_eq!(call_from_two_threads(&one, &other), "done");
+    assert_eq!(call_from_two_threads(&other, &one), "done");
 }
 
 #[test]
