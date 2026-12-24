@@ -26,6 +26,7 @@ fn run_task(source: &[u8], marked: bool) -> Result<Run, String> {
     let Kind::Thread(coroutine) = created.kind() else {
         panic!("not a coroutine");
     };
+
     let coroutine = (*coroutine).clone();
     let pauses = Rc::new(Cell::new(0));
     let counted = pauses.clone();
@@ -34,6 +35,7 @@ fn run_task(source: &[u8], marked: bool) -> Result<Run, String> {
             if !vm.can_preempt() {
                 return Ok(());
             }
+
             counted.set(counted.get() + 1);
             Err(vm.preempt())
         })),
@@ -48,6 +50,7 @@ fn run_task(source: &[u8], marked: bool) -> Result<Run, String> {
         let results = vm.resume(&coroutine, Vec::new()).map_err(|error| {
             String::from_utf8_lossy(&error.value().as_bytes().unwrap()).into_owned()
         })?;
+
         if pauses.get() == paused {
             return Ok(Run {
                 results,
@@ -91,6 +94,30 @@ fn a_task_pauses_inside_pcall_and_nested_calls() {
 }
 
 #[test]
+fn a_task_pauses_inside_metamethods_and_closing_handlers() {
+    let source = br#"return function()
+        local total = 0
+        local function work(n) for i = 1, n do total += 1 end return n end
+        local slow = setmetatable({}, {
+            __index = function(_, n) return work(n) end,
+            __concat = function(a, b) return work(3000) end,
+            __lt = function() return work(3000) == 3000 end,
+            __close = function() work(3000) end,
+        })
+        do
+            local held <close> = slow
+            total += slow[3000]
+            if slow < slow then total += 1 end
+            total += "a" .. "b" .. slow
+        end
+        return total
+    end"#;
+    let run = run_task(source, true).expect("the task finishes");
+    assert_eq!(number(&run), Some(18_001));
+    assert!(run.pauses > 10, "{}", run.pauses);
+}
+
+#[test]
 fn a_task_does_not_pause_under_a_native_callback() {
     let source = br#"return function()
         local list = {}
@@ -119,6 +146,7 @@ fn pausing(source: &[u8]) -> (Vm, Rc<Cell<usize>>) {
             if !vm.can_preempt() {
                 return Ok(());
             }
+
             counted.set(counted.get() + 1);
             Err(vm.preempt())
         })),
@@ -211,9 +239,11 @@ fn a_call_without_a_pause_returns_at_once_and_errors_stay_errors() {
         function yields() for value = 1, 3000 do end coroutine.yield() end"#,
     );
     let quick = vm.global("quick");
+
     let Ok(Pausable::Finished(values)) = vm.call_pausable(quick, Vec::new()) else {
         panic!("the call pauses");
     };
+
     assert_eq!((numbers(&values), pauses.get()), (vec![Some(7)], 0));
 
     let broken = first_pause(&mut vm, "broken", Vec::new());

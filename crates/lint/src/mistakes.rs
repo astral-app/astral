@@ -97,6 +97,14 @@ fn mark(source: &str, node: Node) -> (usize, usize) {
     (before.len() - last, before.len())
 }
 
+/// The line of the word that stands where something is missing.
+fn line_of_next_word(source: &str, missing: Node) -> usize {
+    let rest = &source[missing.start_byte()..];
+    let next = source.len() - rest.trim_start().len();
+
+    source[..next].matches('\n').count() + 1
+}
+
 /// The syntax mistakes besides the one the compiler stopped at on `known` line: one for each
 /// statement, without the ones that only follow from an earlier mistake.
 pub fn others(source: &str, known: usize) -> Vec<Problem> {
@@ -113,6 +121,10 @@ pub fn others(source: &str, known: usize) -> Vec<Problem> {
         let repeats = last.replace(statement) == Some(statement);
 
         if repeats || CLOSERS.contains(&text) || follows_a_mistake(source, statement) {
+            continue;
+        }
+
+        if node.is_missing() && line_of_next_word(source, node) == known {
             continue;
         }
 
@@ -181,6 +193,8 @@ mod tests {
             found("function f()\n\tg(function()\n\t\th()\n\t)\nend\n", 4),
             []
         );
+        assert_eq!(found("fn f()\n\tg(1,\nend\n", 3), []);
+        assert_eq!(found("local x =\nlocal y = 2\n", 2), []);
         assert_eq!(found("local x = 5 5\nprint(x)\n", 1), []);
         assert_eq!(found("local x = 1\nprint(x)\n", 1), []);
     }
