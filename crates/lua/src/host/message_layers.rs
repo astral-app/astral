@@ -1,39 +1,32 @@
 use core::ffi::c_int;
-use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 use super::api::Outcome;
+use super::message_originals::{Fields, Original, Originals};
 use super::platform_call::Call;
-use super::{Plugin, events};
+use super::{Plugin, drawn_messages, events};
 use crate::api as lua;
 use crate::handle::Lua;
 use crate::plugins::capability::Capability;
 
 const MOST_LAYERS: usize = 8;
-const MOST_ORIGINALS: usize = 500;
+const MOST_AROUND: usize = 50;
+const RESTORING: Duration = Duration::from_secs(10);
 const LARGEST_UPDATE: usize = 1 << 20;
 const MOST_UPDATES_AT_ONCE: usize = 50;
 const STAGE: &str = "messages.layer";
 const REDRAWN: &str = "astral_layers";
 const UPDATE: &str = "MESSAGE_UPDATE";
 
-type Fields = Map<String, Value>;
-
-/// A message as Discord has it, and the fields that layers drew over it.
-#[derive(Default)]
-struct Original {
-    fields: Fields,
-    drawn: Fields,
-    layered_by: BTreeSet<String>,
-}
-
-#[derive(Default)]
-struct Originals {
-    messages: HashMap<String, Original>,
-    order: VecDeque<String>,
+struct Redrawn {
+    id: String,
+    frame: String,
+    is_drawn: bool,
 }
 
 pub struct Layer {
@@ -46,8 +39,20 @@ struct Composed {
     layered_by: BTreeSet<String>,
 }
 
+impl Composed {
+    fn over(self, fields: Fields) -> Original {
+        Original {
+            fields,
+            drawn: self.drawn,
+            layered_by: self.layered_by,
+        }
+    }
+}
+
 static IN_USE: AtomicBool = AtomicBool::new(false);
 static ORIGINALS: Mutex<Option<Originals>> = Mutex::new(None);
+static UNUSED_SINCE: Mutex<Option<Instant>> = Mutex::new(None);
+static GAVE_UP: AtomicBool = AtomicBool::new(false);
 
 fn originals() -> MutexGuard<'static, Option<Originals>> {
     ORIGINALS.lock().unwrap_or_else(PoisonError::into_inner)
@@ -57,29 +62,40 @@ pub fn in_use() -> bool {
     IN_USE.load(Ordering::Acquire)
 }
 
-impl Originals {
-    fn keep(&mut self, id: &str, original: Original) {
-        if self.messages.insert(id.to_owned(), original).is_none() {
-            self.order.push_back(id.to_owned());
-        }
-
-        if self.order.len() > MOST_ORIGINALS
-            && let Some(oldest) = self.order.pop_front()
-        {
-            self.messages.remove(&oldest);
-        }
-    }
+pub fn reads_history() -> bool {
+    in_use() || drawn_messages::any()
 }
 
+fn unused_since() -> MutexGuard<'static, Option<Instant>> {
+    UNUSED_SINCE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Keeps the originals for a moment after the last layer went, since Discord takes a while to
+/// store the restored messages and a layer that comes right back must not start from drawn ones.
 fn recount() {
     let used = super::plugins()
         .into_iter()
         .any(|plugin| !unsafe { &*plugin }.message_layers.is_empty());
-    IN_USE.store(used, Ordering::Release);
 
-    if !used {
-        *originals() = None;
+    if used {
+        *unused_since() = None;
+    } else if in_use() {
+        unused_since().get_or_insert_with(Instant::now);
     }
+}
+
+fn settle() {
+    let is_over = unused_since().is_some_and(|since| since.elapsed() >= RESTORING);
+
+    if is_over {
+        reset();
+    }
+}
+
+pub fn reset() {
+    IN_USE.store(false, Ordering::Release);
+    *unused_since() = None;
+    *originals() = None;
 }
 
 fn blank_like(value: Option<&Value>) -> Value {
@@ -196,36 +212,68 @@ fn identifier_of(message: &Fields) -> Option<String> {
     message.get("id")?.as_str().map(str::to_owned)
 }
 
+fn open_channel() -> String {
+    super::hooks::snowflake(crate::wire::ids::current_channel())
+}
+
+fn remember(id: &str, original: Original) {
+    if !in_use() {
+        return;
+    }
+
+    let gave_up = originals()
+        .get_or_insert_default()
+        .keep(id, original, &open_channel());
+
+    if gave_up && !GAVE_UP.swap(true, Ordering::AcqRel) {
+        crate::support::log::log(
+            crate::support::log::WARNING,
+            "messages",
+            "Failed to keep every changed message: the oldest stay as addons drew them",
+        );
+    }
+}
+
 /// Keeps a message that Discord just got whole and draws the layers over it.
-fn lay_over(message: &mut Value) -> bool {
-    let Some(fields) = message.as_object_mut() else {
-        return false;
-    };
-
-    let Some(id) = identifier_of(fields) else {
-        return false;
-    };
-
+fn lay_over(message: &mut Value) -> Option<(String, bool)> {
+    let fields = message.as_object_mut()?;
+    let id = identifier_of(fields)?;
     let composed = compose(fields);
     let changed = !composed.drawn.is_empty();
     let original = fields.clone();
     fields.extend(composed.drawn.clone());
-    remember(&id, original, composed);
+    remember(&id, composed.over(original));
 
-    changed
+    Some((id, changed))
 }
 
-fn remember(id: &str, fields: Fields, composed: Composed) {
-    if in_use() {
-        originals().get_or_insert_default().keep(
-            id,
-            Original {
-                fields,
-                drawn: composed.drawn,
-                layered_by: composed.layered_by,
-            },
-        );
+/// The message as Discord has it and what is drawn over it now.
+fn beneath(id: &str, channel: Option<&str>) -> Option<(Fields, Fields)> {
+    if let Some(original) = originals().as_ref().and_then(|originals| originals.get(id)) {
+        return Some((original.fields.clone(), original.drawn.clone()));
     }
+
+    if drawn_messages::has(id) {
+        return None;
+    }
+
+    let channel = channel
+        .map(str::to_owned)
+        .or_else(|| crate::discord::cache::message_channel(id))?;
+    let stored = crate::discord::cache::raw_message(&channel, id)?;
+
+    whole(stored, id, &channel).map(|fields| (fields, Fields::new()))
+}
+
+fn whole(stored: Value, id: &str, channel: &str) -> Option<Fields> {
+    let Value::Object(mut fields) = stored else {
+        return None;
+    };
+
+    fields.insert("id".to_owned(), json!(id));
+    fields.insert("channel_id".to_owned(), json!(channel));
+
+    fields.contains_key("author").then_some(fields)
 }
 
 /// Puts an edit into the original beneath and draws the layers again.
@@ -238,11 +286,10 @@ fn lay_over_edit(edit: &mut Value) -> bool {
         return false;
     };
 
-    let (mut fields, before) = originals()
-        .as_ref()
-        .and_then(|originals| originals.messages.get(&id))
-        .map(|original| (original.fields.clone(), original.drawn.clone()))
-        .unwrap_or_default();
+    let channel = incoming.get("channel_id").and_then(Value::as_str);
+    let known = beneath(&id, channel);
+    let is_known = known.is_some();
+    let (mut fields, before) = known.unwrap_or_default();
     fields.extend(incoming.clone());
     let composed = compose(&fields);
     let received = incoming.clone();
@@ -255,7 +302,14 @@ fn lay_over_edit(edit: &mut Value) -> bool {
     }
 
     let changed = *incoming != received;
-    remember(&id, fields, composed);
+
+    let is_drawn = !composed.drawn.is_empty();
+
+    if is_known || is_drawn {
+        drawn_messages::note([(id.as_str(), is_drawn)]);
+    }
+
+    remember(&id, composed.over(fields));
 
     changed
 }
@@ -267,28 +321,34 @@ pub fn on_event(envelope: &mut Value) -> bool {
     }
 
     let _held = super::lock();
+    settle();
 
     match envelope["t"].as_str() {
-        Some("MESSAGE_CREATE") => lay_over(&mut envelope["d"]),
+        Some("MESSAGE_CREATE") => {
+            let laid = lay_over(&mut envelope["d"]);
+            let changed = laid.as_ref().is_some_and(|(_, changed)| *changed);
+            drawn_messages::note(laid.as_ref().map(|(id, changed)| (id.as_str(), *changed)));
+            changed
+        }
         Some(UPDATE) => lay_over_edit(&mut envelope["d"]),
         _ => false,
     }
 }
 
-/// Draws the layers over the messages of a loaded channel, or gives nothing when none changed.
+/// Draws the layers over the messages of a loaded channel, a search or a list of pins, or gives nothing when none changed.
 pub fn on_history(body: &[u8]) -> Option<Vec<u8>> {
-    if !in_use() {
+    if !reads_history() {
         return None;
     }
 
-    let mut messages: Vec<Value> = serde_json::from_slice(body).ok()?;
-    let mut changed = false;
+    settle();
+    let mut answer: Value = serde_json::from_slice(body).ok()?;
+    let mut laid: Vec<(String, bool)> = Vec::new();
+    super::message_lists::visit(&mut answer, &mut |message| laid.extend(lay_over(message)));
+    drawn_messages::note(laid.iter().map(|(id, changed)| (id.as_str(), *changed)));
+    let changed = laid.iter().any(|(_, changed)| *changed);
 
-    for message in &mut messages {
-        changed |= lay_over(message);
-    }
-
-    changed.then(|| Value::Array(messages).to_string().into_bytes())
+    changed.then(|| answer.to_string().into_bytes())
 }
 
 /// The event to pass on when it is one of astral's own redraws, without the mark it carries.
@@ -303,13 +363,8 @@ pub fn own_redraw(message: &[u8]) -> Option<String> {
     mark.as_bool()?.then(|| envelope.to_string())
 }
 
-fn redraw(id: &str) -> Option<String> {
-    let (fields, before) = {
-        let originals = originals();
-        let original = originals.as_ref()?.messages.get(id)?;
-        (original.fields.clone(), original.drawn.clone())
-    };
-
+fn redraw(id: &str) -> Option<Redrawn> {
+    let (fields, before) = beneath(id, None)?;
     let composed = compose(&fields);
     let nothing = Fields::new();
     let touched: BTreeSet<&String> = before.keys().chain(composed.drawn.keys()).collect();
@@ -331,7 +386,8 @@ fn redraw(id: &str) -> Option<String> {
         }
     }
 
-    remember(id, fields, composed);
+    let is_drawn = !composed.drawn.is_empty();
+    remember(id, composed.over(fields));
 
     if same {
         return None;
@@ -340,16 +396,29 @@ fn redraw(id: &str) -> Option<String> {
     update.insert(REDRAWN.to_owned(), json!(true));
     let frame = json!({ "op": 0, "t": UPDATE, "s": null, "d": update }).to_string();
 
-    (frame.len() <= LARGEST_UPDATE).then_some(frame)
+    (frame.len() <= LARGEST_UPDATE).then(|| Redrawn {
+        id: id.to_owned(),
+        frame,
+        is_drawn,
+    })
 }
 
 fn redraw_all(messages: &[String]) {
-    let frames: Vec<String> = messages.iter().filter_map(|id| redraw(id)).collect();
+    let redrawn: Vec<Redrawn> = messages.iter().filter_map(|id| redraw(id)).collect();
 
-    for frames in frames.chunks(MOST_UPDATES_AT_ONCE) {
-        super::platform_flag(Call::DispatchGatewayMany {
+    for some in redrawn.chunks(MOST_UPDATES_AT_ONCE) {
+        let frames: Vec<&str> = some.iter().map(|message| message.frame.as_str()).collect();
+
+        let is_sent = super::platform_flag(Call::DispatchGatewayMany {
             messages: &frames.join("\n"),
         });
+
+        if is_sent {
+            drawn_messages::note(
+                some.iter()
+                    .map(|message| (message.id.as_str(), message.is_drawn)),
+            );
+        }
     }
 }
 
@@ -361,18 +430,63 @@ fn known(layered_by: Option<&str>) -> Vec<String> {
     };
 
     originals
-        .order
-        .iter()
+        .ids()
         .filter(|id| {
             layered_by.is_none_or(|plugin| {
                 originals
-                    .messages
-                    .get(*id)
+                    .get(id)
                     .is_some_and(|original| original.layered_by.contains(plugin))
             })
         })
         .cloned()
         .collect()
+}
+
+/// Starts from Discord's own copy of the messages in the open chat, near the ones it drew.
+fn read_open_chat() {
+    let open = crate::wire::ids::current_channel();
+    let channel = open_channel();
+
+    if channel.is_empty() {
+        return;
+    }
+
+    let beside = |id: u64, older: bool| {
+        crate::discord::cache::raw_messages_beside(&channel, &id.to_string(), older, MOST_AROUND)
+    };
+
+    let messages = match crate::wire::message_flow::seen(open) {
+        Some((oldest, newest)) => {
+            let mut messages = beside(newest.saturating_add(1), true);
+            messages.extend(beside(oldest.saturating_sub(1), false));
+            messages
+        }
+        None => beside(u64::MAX, true),
+    };
+
+    for message in messages {
+        let Some(id) = message.as_object().and_then(identifier_of) else {
+            continue;
+        };
+
+        let is_known = originals()
+            .as_ref()
+            .is_some_and(|originals| originals.get(&id).is_some());
+
+        if is_known || drawn_messages::has(&id) {
+            continue;
+        }
+
+        if let Some(fields) = whole(message, &id, &channel) {
+            remember(
+                &id,
+                Original {
+                    fields,
+                    ..Original::default()
+                },
+            );
+        }
+    }
 }
 
 /// Takes a stopping plugin's layers off every message they are on.
@@ -414,8 +528,11 @@ pub fn add(lua: &mut Lua) -> Outcome {
         ));
     }
 
+    settle();
     plugin.message_layers.push(Layer { id, draw });
     IN_USE.store(true, Ordering::Release);
+    recount();
+    read_open_chat();
     lua.push_integer(id as i64);
 
     Ok(1)

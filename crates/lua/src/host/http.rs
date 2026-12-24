@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use crate::api::{self as lua, NOREF};
 use crate::handle::Lua;
+use crate::host::message_lists::{Place, place_of};
 use crate::host::required_hooks::{self, RequiredHook};
 use crate::host::{self as host, Plugin};
 use crate::support::address::{self, Address};
@@ -166,6 +167,10 @@ pub(crate) fn release_hooks(plugin: *mut Plugin) {
     }
 }
 
+fn runs_for(plugin: *mut Plugin, path: &str) -> bool {
+    host::scopes::allows_request(unsafe { (*plugin).identifier() }, path)
+}
+
 fn hook_matches(hook: &crate::host::HttpHook, method: &str, path: &str) -> bool {
     (hook.method.is_empty() || hook.method == method)
         && astral_pluto_vm::pattern::is_match(path.as_bytes(), hook.pattern.as_bytes())
@@ -196,7 +201,7 @@ const SHIELDED_PATHS: [&str; 4] = [
     "/users/@me/password",
 ];
 
-pub fn api_path(path: &str) -> &str {
+pub(super) fn api_path(path: &str) -> &str {
     let Some(rest) = path.strip_prefix("/api/v") else {
         return path.strip_prefix("/api").unwrap_or(path);
     };
@@ -513,11 +518,11 @@ fn is_command_index(method: &str, path: &str) -> bool {
 }
 
 fn is_message_history(method: &str, path: &str) -> bool {
-    method == "GET" && path.contains("/channels/") && path.ends_with("/messages")
+    place_of(method, path) == Some(Place::Chat)
 }
 
 fn refresh_own_messages(request: &HttpRequest, response: &mut HttpResponse) -> bool {
-    if !is_message_history(&request.method, &request.path)
+    if place_of(&request.method, &request.path).is_none()
         || response.status != crate::network::status::OK
         || !crate::discord::identity::known()
     {
@@ -1381,8 +1386,8 @@ pub fn wants_http(method: &str, host_name: &str, path: &str) -> bool {
 
     if gif_results(method, path)
         || is_current_user(method, host_name, path)
-        || (is_message_history(method, path)
-            && (crate::discord::identity::known() || super::message_layers::in_use()))
+        || (place_of(method, path).is_some()
+            && (crate::discord::identity::known() || super::message_layers::reads_history()))
     {
         return true;
     }
@@ -1436,8 +1441,12 @@ enum Asked {
     Answered(HttpResponse),
 }
 
-fn next_request_plugin(asked: &BTreeSet<String>) -> Option<*mut Plugin> {
+fn next_request_plugin(asked: &BTreeSet<String>, path: &str) -> Option<*mut Plugin> {
     host::plugins().into_iter().find(|plugin| {
+        if !runs_for(*plugin, path) {
+            return false;
+        }
+
         let plugin = unsafe { &**plugin };
 
         plugin.running()
@@ -1561,7 +1570,11 @@ fn wait_for_answer(
 
 /// Holds a request that a broken plugin had to see until the user decides whether it may go out.
 fn keep_unprotected(request: &HttpRequest, waived: &mut BTreeSet<String>) -> Option<HttpResponse> {
-    while let Some(plugin) = required_hooks::broken(&request.method, &request.path, waived) {
+    let is_oversized = request.body.len() > MAXIMUM_HTTP_BODY;
+
+    while let Some(plugin) =
+        required_hooks::broken(&request.method, &request.path, is_oversized, waived)
+    {
         waived.insert(plugin.identifier().to_owned());
         let exchange = host::next_request();
         let pending = start_hold(exchange, 0);
@@ -1579,12 +1592,15 @@ fn keep_unprotected(request: &HttpRequest, waived: &mut BTreeSet<String>) -> Opt
 pub fn intercept_request(request: &mut HttpRequest) -> HttpDecision {
     let mut decision = HttpDecision::default();
     request.id = host::next_request();
+    let _held = host::lock();
 
     if request.body.len() > MAXIMUM_HTTP_BODY {
+        if !shielded(&request.method, &request.path, &[]) {
+            decision.response = keep_unprotected(request, &mut BTreeSet::new());
+        }
+
         return decision;
     }
-
-    let _held = host::lock();
 
     if is_interaction(&request.method, &request.path)
         && has_commands()
@@ -1609,7 +1625,7 @@ pub fn intercept_request(request: &mut HttpRequest) -> HttpDecision {
         .flatten();
     let mut asked = BTreeSet::new();
 
-    while let Some(plugin) = next_request_plugin(&asked) {
+    while let Some(plugin) = next_request_plugin(&asked, &request.path) {
         asked.insert(unsafe { (*plugin).identifier() }.to_owned());
 
         for hook in request_hooks(plugin) {
@@ -1649,6 +1665,7 @@ fn may_leave_messages_out(request: &HttpRequest) -> bool {
     is_message_history(&request.method, &request.path)
         && host::hooks::running_plugins()
             .into_iter()
+            .filter(|plugin| runs_for(*plugin, &request.path))
             .flat_map(|plugin| unsafe { &(*plugin).http_hooks })
             .any(|hook| {
                 hook.response != NOREF && hook_matches(hook, &request.method, &request.path)
@@ -1682,6 +1699,10 @@ pub fn intercept_response(request: &HttpRequest, response: &mut HttpResponse) ->
     let received = page.map_or(0, |_| super::history_pages::count(&response.body));
 
     for plugin in host::plugins() {
+        if !runs_for(plugin, &request.path) {
+            continue;
+        }
+
         let mut index = 0;
 
         while index < unsafe { (*plugin).http_hooks.len() } {
@@ -1750,7 +1771,7 @@ pub fn intercept_response(request: &HttpRequest, response: &mut HttpResponse) ->
 }
 
 fn draw_layers(request: &HttpRequest, response: &mut HttpResponse) -> bool {
-    if !is_message_history(&request.method, &request.path)
+    if place_of(&request.method, &request.path).is_none()
         || response.status != crate::network::status::OK
     {
         return false;

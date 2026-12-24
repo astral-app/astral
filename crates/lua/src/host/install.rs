@@ -114,6 +114,14 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
         super::message_layers::redraw_messages,
     );
     function(lua, plugin, "remove_layer", super::message_layers::remove);
+    function(
+        lua,
+        plugin,
+        "preview_send",
+        super::message_preview::register,
+    );
+    function(lua, plugin, "hooks_every_send", api::hooks_every_send);
+    function(lua, plugin, "refusal_text", api::refusal_text);
     function(lua, plugin, "closest", super::suggestions::closest);
     function(lua, plugin, "shown_string", ui::shown_string);
     function(lua, plugin, "shown_ending", ui::shown_ending);
@@ -553,6 +561,7 @@ pub(crate) fn install_api(lua: &mut Lua, plugin: *mut Plugin, identity: &Identit
         &[
             ("transform", ui::register_outgoing_transform),
             ("search", api::messages_search),
+            ("preview", super::message_preview::preview_message),
             ("set_text", ui::set_message_text),
             ("get_text", ui::get_message_text),
             ("send_local", ui::send_local_message),

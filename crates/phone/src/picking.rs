@@ -26,7 +26,7 @@ const CATEGORIES: [(&str, &str); 8] = [
     ("flags", "Flags"),
 ];
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Picking {
     shows: Pickings,
     shelf: Option<String>,

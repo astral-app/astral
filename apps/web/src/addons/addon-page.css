@@ -98,6 +98,11 @@
 	padding: 0 28px;
 	font-size: 1.0625rem;
 }
+@media (hover: none) and (pointer: coarse) {
+	.addon-actions [data-send] {
+		display: none;
+	}
+}
 .addon-actions svg {
 	width: 20px;
 	height: 20px;

@@ -21,6 +21,14 @@ command = "cargo astral worker build ."
 [triggers]
 crons = ["*/15 * * * *", "7-59/15 * * * *"]
 
+[[durable_objects.bindings]]
+name = "GATEWAY"
+class_name = "Gateway"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Gateway"]
+
 [[kv_namespaces]]
 binding = "LINKS"
 id = "5f420737dce249e282e3ad62c29fe7e0"

@@ -46,7 +46,7 @@ impl Scope {
                 .into_iter()
                 .flatten()
                 .filter_map(Value::as_str)
-                .filter(|id| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit()))
+                .filter(|id| is_id(id))
                 .take(MAX_IDS)
                 .map(str::to_owned)
                 .collect()
@@ -86,6 +86,10 @@ impl Scope {
 }
 
 static SCOPES: RwLock<Option<HashMap<String, Scope>>> = RwLock::new(None);
+
+fn is_id(text: &str) -> bool {
+    !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit())
+}
 
 fn key(identifier: &str) -> String {
     format!("{identifier}.scope")
@@ -165,6 +169,34 @@ pub fn allows_channel(identifier: &str, channel: u64) -> bool {
         let channel = channel.to_string();
         let guild = super::hooks::guild_of(&channel);
         scope.allows(guild.as_deref(), Some(&channel))
+    })
+}
+
+pub fn allows_id(identifier: &str, channel: &str) -> bool {
+    allows_channel(identifier, channel.parse().unwrap_or(0))
+}
+
+/// Whether a request belongs to a place where the plugin runs. One without a server or channel
+/// in its path belongs everywhere.
+pub fn allows_request(identifier: &str, path: &str) -> bool {
+    with_scope(identifier, |scope| {
+        if !scope.limits() {
+            return true;
+        }
+
+        let mut route = super::http::api_path(path).split('/').skip(1);
+
+        let id = |id: Option<&str>| id.filter(|id| is_id(id)).map(str::to_owned);
+
+        match route.next() {
+            Some("channels") => {
+                let channel = id(route.next());
+                let guild = channel.as_deref().and_then(super::hooks::guild_of);
+                scope.allows(guild.as_deref(), channel.as_deref())
+            }
+            Some("guilds") => scope.allows(id(route.next()).as_deref(), None),
+            _ => true,
+        }
     })
 }
 

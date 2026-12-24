@@ -10,6 +10,7 @@ pub const ROUTE: &str = "plugin-scope:";
 pub const ROW: &str = "scope";
 pub const PICKER_PREFIX: &str = "scope.";
 const MODE_PREFIX: &str = "mode.";
+
 const MODES: [(Mode, &str); 3] = [
     (Mode::Everywhere, "ASTRAL_SCOPE_EVERYWHERE"),
     (Mode::Only, "ASTRAL_SCOPE_ONLY"),
@@ -42,6 +43,7 @@ fn picker_row(kind: &str, title: &str, icon: &str, count: usize) -> Row {
         (_, 1) => "ASTRAL_ENTITY_CHANNEL",
         _ => "ASTRAL_ENTITY_CHANNELS",
     };
+
     row(&format!("{PICKER_PREFIX}{kind}"), title, icon, ROW_LINK)
         .detail(tr_with(detail_key, &[("count", count.to_string())]))
 }
@@ -52,7 +54,7 @@ pub fn model(identifier: &str) -> Option<Page> {
     let modes = MODES
         .iter()
         .map(|(mode, title)| {
-            row(
+            let choice = row(
                 &format!("{MODE_PREFIX}{}", mode.name()),
                 tr(title),
                 "",
@@ -61,7 +63,13 @@ pub fn model(identifier: &str) -> Option<Page> {
                 } else {
                     ROW_CHOICE
                 },
-            )
+            );
+
+            if *mode == Mode::Everywhere {
+                choice
+            } else {
+                choice.subtitle(tr("ASTRAL_SCOPE_NOTE"))
+            }
         })
         .collect();
     let mut sections = vec![section(tr("ASTRAL_SCOPE_RUNS"), modes)];
@@ -107,6 +115,7 @@ pub fn action(identifier: &str, key: &str) -> Option<String> {
 pub fn picker_entry(identifier: &str, key: &str) -> Option<Value> {
     let kind = key.strip_prefix(PICKER_PREFIX)?;
     let scope = scopes::get(identifier);
+
     let (ids, title) = match kind {
         "guilds" => (&scope.guilds, tr("ASTRAL_SCOPE_SERVERS")),
         "channels" => (&scope.channels, tr("ASTRAL_SCOPE_CHANNELS")),
@@ -126,6 +135,7 @@ pub fn store_picked(identifier: &str, key: &str, ids: &[String]) -> bool {
     let Some(kind) = key.strip_prefix(PICKER_PREFIX) else {
         return false;
     };
+
     let mut scope = scopes::get(identifier);
     let picked: Vec<String> = ids.iter().take(scopes::MAX_IDS).cloned().collect();
 

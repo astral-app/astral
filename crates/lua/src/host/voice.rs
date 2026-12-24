@@ -1,12 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::enums::Event;
 use crate::handle::Lua;
-use crate::host;
 use crate::host::api::Outcome;
 use crate::plugins::capability::Capability;
 
@@ -17,7 +17,16 @@ const CLIENTS_CONNECT: i64 = 11;
 const SESSION_DESCRIPTION: i64 = 4;
 const VIDEO: i64 = 12;
 const MAX_STREAMS: usize = 8;
-const VOICE_KINDS: [&str; 3] = ["READY", "GUILD_CREATE", "VOICE_STATE_UPDATE"];
+
+const VOICE_KINDS: [&str; 4] = [
+    "READY",
+    "READY_SUPPLEMENTAL",
+    "GUILD_CREATE",
+    "VOICE_STATE_UPDATE",
+];
+
+const LISTED_STATE: &[u8] = b"\"voice_states\":[{";
+
 const STATE_FIELDS: [&str; 7] = [
     "self_mute",
     "self_deaf",
@@ -27,17 +36,28 @@ const STATE_FIELDS: [&str; 7] = [
     "deaf",
     "suppress",
 ];
-const MAX_STATES: usize = 50_000;
 
-#[derive(Default)]
-struct Voice {
-    me: String,
-    states: BTreeMap<String, Value>,
-    ssrcs: BTreeMap<u64, String>,
-    speaking: BTreeSet<String>,
+const MAX_STATES: usize = 50_000;
+const RESTART: Duration = Duration::from_secs(5);
+
+/// One person in a call, small enough to keep for everyone while no plugin asks.
+#[derive(Clone, Copy)]
+struct State {
+    channel: u64,
+    guild: u64,
+    flags: u8,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
+struct Voice {
+    me: String,
+    states: BTreeMap<u64, State>,
+    ssrcs: BTreeMap<u64, String>,
+    speaking: BTreeSet<String>,
+    unfollowed: Option<Instant>,
+}
+
+#[derive(Clone, Default)]
 struct Media {
     audio_codec: Option<String>,
     video_codec: Option<String>,
@@ -111,13 +131,97 @@ static VOICE: Mutex<Voice> = Mutex::new(Voice {
     states: BTreeMap::new(),
     ssrcs: BTreeMap::new(),
     speaking: BTreeSet::new(),
+    unfollowed: None,
 });
+
+/// Who is in which voice channel and how they stream, at one moment.
+#[derive(Clone)]
+pub struct Moment {
+    voice: Voice,
+    media: Media,
+}
+
+pub fn moment() -> Moment {
+    Moment {
+        voice: voice().clone(),
+        media: media().clone(),
+    }
+}
+
+pub fn put_back(moment: &Moment) {
+    voice().clone_from(&moment.voice);
+    media().clone_from(&moment.media);
+}
 
 #[derive(Deserialize)]
 struct GuildVoice {
     id: String,
     #[serde(default)]
-    voice_states: Vec<Value>,
+    voice_states: Vec<Received>,
+}
+
+#[derive(Deserialize)]
+struct Received {
+    user_id: String,
+    channel_id: Option<String>,
+    guild_id: Option<String>,
+    #[serde(default)]
+    self_mute: bool,
+    #[serde(default)]
+    self_deaf: bool,
+    #[serde(default)]
+    self_video: bool,
+    #[serde(default)]
+    self_stream: bool,
+    #[serde(default)]
+    mute: bool,
+    #[serde(default)]
+    deaf: bool,
+    #[serde(default)]
+    suppress: bool,
+}
+
+impl Received {
+    fn state(&self, guild: Option<&str>) -> Option<State> {
+        let raised = [
+            self.self_mute,
+            self.self_deaf,
+            self.self_video,
+            self.self_stream,
+            self.mute,
+            self.deaf,
+            self.suppress,
+        ];
+        let guild = self.guild_id.as_deref().or(guild);
+
+        Some(State {
+            channel: self.channel_id.as_deref()?.parse().ok()?,
+            guild: guild.and_then(|guild| guild.parse().ok()).unwrap_or(0),
+            flags: raised
+                .iter()
+                .enumerate()
+                .fold(0, |flags, (bit, raised)| flags | (u8::from(*raised) << bit)),
+        })
+    }
+}
+
+impl State {
+    fn describe(self, user: u64) -> Value {
+        let mut described = json!({
+            "user_id": user.to_string(),
+            "channel_id": self.channel.to_string(),
+        });
+
+        if self.guild != 0 {
+            described["guild_id"] = self.guild.to_string().into();
+        }
+
+        for (bit, field) in STATE_FIELDS.iter().enumerate() {
+            described[field] = (self.flags & (1 << bit) != 0).into();
+        }
+
+        described
+    }
 }
 
 fn voice() -> std::sync::MutexGuard<'static, Voice> {
@@ -130,127 +234,132 @@ fn text(value: &Value, key: &str) -> Option<String> {
     value.get(key).and_then(Value::as_str).map(str::to_owned)
 }
 
-fn compact(state: &Value, guild: Option<&str>) -> Option<(String, Value)> {
-    let user = text(state, "user_id")?;
-    let channel = text(state, "channel_id")?;
-    let mut compacted = json!({ "user_id": user, "channel_id": channel });
-
-    if let Some(guild) = text(state, "guild_id").or_else(|| guild.map(str::to_owned)) {
-        compacted["guild_id"] = guild.into();
-    }
-
-    for field in STATE_FIELDS {
-        compacted[field] = state
-            .get(field)
-            .and_then(Value::as_bool)
-            .unwrap_or(false)
-            .into();
-    }
-
-    Some((user, compacted))
-}
-
-pub fn tracking() -> bool {
-    let _held = host::lock();
-
-    host::plugins().into_iter().any(|plugin| {
-        let plugin = unsafe { &*plugin };
-        plugin.running() && plugin.permissions.contains(&Capability::DiscordVoice)
-    })
-}
-
 fn field<T: serde::de::DeserializeOwned>(message: &[u8], path: &[&str]) -> Option<T> {
     let raw = sonic_rs::get(message, path).ok()?;
     serde_json::from_str(raw.as_raw_str()).ok()
 }
 
-fn insert(voice: &mut Voice, user: String, state: Value) {
-    if voice.states.len() < MAX_STATES || voice.states.contains_key(&user) {
-        voice.states.insert(user, state);
+fn insert(voice: &mut Voice, received: &Received, guild: Option<&str>) {
+    let Ok(user) = received.user_id.parse() else {
+        return;
+    };
+
+    match received.state(guild) {
+        Some(state) if voice.states.len() < MAX_STATES || voice.states.contains_key(&user) => {
+            voice.states.insert(user, state);
+        }
+        Some(_) => {}
+        None => {
+            voice.states.remove(&user);
+        }
+    }
+}
+
+fn learn_listed(voice: &mut Voice, message: &[u8]) {
+    if !crate::support::bytes::contains(message, LISTED_STATE) {
+        return;
+    }
+
+    let guilds: Vec<GuildVoice> = field(message, &["d", "guilds"]).unwrap_or_default();
+
+    for guild in guilds {
+        for state in &guild.voice_states {
+            insert(voice, state, Some(&guild.id));
+        }
     }
 }
 
 fn learn_ready(message: &[u8]) {
-    let me: Option<String> = field(message, &["d", "user", "id"]);
-    let guilds: Vec<GuildVoice> = field(message, &["d", "guilds"]).unwrap_or_default();
-    let mut voice = voice();
-    *voice = Voice::default();
-    voice.me = me.unwrap_or_default();
+    let mut fresh = Voice {
+        me: field(message, &["d", "user", "id"]).unwrap_or_default(),
+        ..Voice::default()
+    };
 
-    for guild in guilds {
-        for state in &guild.voice_states {
-            if let Some((user, state)) = compact(state, Some(&guild.id)) {
-                insert(&mut voice, user, state);
-            }
-        }
-    }
+    learn_listed(&mut fresh, message);
+    *voice() = fresh;
 }
 
 fn learn_guild(message: &[u8]) {
     let Some(guild) = field::<GuildVoice>(message, &["d"]) else {
         return;
     };
+
+    let Ok(id) = guild.id.parse::<u64>() else {
+        return;
+    };
+
     let mut voice = voice();
-    voice
-        .states
-        .retain(|_, state| state.get("guild_id").and_then(Value::as_str) != Some(&guild.id));
+    voice.states.retain(|_, state| state.guild != id);
 
     for state in &guild.voice_states {
-        if let Some((user, state)) = compact(state, Some(&guild.id)) {
-            insert(&mut voice, user, state);
-        }
+        insert(&mut voice, state, Some(&guild.id));
     }
 }
 
 fn learn_update(message: &[u8]) -> Option<Value> {
-    let update: Value = field(message, &["d"])?;
-    let user = text(&update, "user_id")?;
+    let update: Received = field(message, &["d"])?;
+    let user: u64 = update.user_id.parse().ok()?;
     let mut voice = voice();
-    let previous = voice
-        .states
-        .get(&user)
-        .and_then(|state| text(state, "channel_id"));
+    let channel_of = |voice: &Voice| voice.states.get(&user).map(|state| state.channel);
+    let previous = channel_of(&voice);
+    insert(&mut voice, &update, None);
+    let is_me = update.user_id == voice.me;
 
-    match compact(&update, None) {
-        Some((user, state)) => insert(&mut voice, user, state),
-        None => {
-            voice.states.remove(&user);
-        }
-    }
-
-    if user == voice.me && previous != text(&update, "channel_id") {
+    if is_me && previous != channel_of(&voice) {
         voice.speaking.clear();
         voice.ssrcs.clear();
         forget_media();
     }
 
-    let mut payload = voice
-        .states
-        .get(&user)
-        .cloned()
-        .unwrap_or_else(|| json!({ "user_id": user }));
-    payload["me"] = (user == voice.me).into();
+    let mut payload = voice.states.get(&user).map_or_else(
+        || json!({ "user_id": update.user_id }),
+        |state| state.describe(user),
+    );
+    payload["me"] = is_me.into();
 
     Some(payload)
 }
 
+/// Follows calls even while no plugin asks, so one turned on during a call knows who is there.
 pub fn observe_gateway(message: &[u8], kind: &crate::host::events::EventKind) {
     let crate::host::events::EventKind::Named(kind) = kind else {
         return;
     };
 
-    if !VOICE_KINDS.contains(&kind.as_str()) || !tracking() {
+    if !VOICE_KINDS.contains(&kind.as_str()) {
         return;
     }
 
     match kind.as_str() {
         "READY" => learn_ready(message),
+        "READY_SUPPLEMENTAL" => learn_listed(&mut voice(), message),
         "GUILD_CREATE" => learn_guild(message),
         _ => {
             if let Some(payload) = learn_update(message) {
                 crate::host::events::emit_payload(Event::VoiceState, &payload);
             }
         }
+    }
+}
+
+/// Drops who is in which call when Discord's events did not pass through astral for a while, since
+/// the list is out of date then. A plugin that only restarts keeps it.
+pub(super) fn note_running_plugins() {
+    let is_followed = crate::host::events::needs_gateway_events();
+    let mut voice = voice();
+
+    if !is_followed {
+        voice.unfollowed.get_or_insert_with(Instant::now);
+        return;
+    }
+
+    let is_outdated = voice
+        .unfollowed
+        .take()
+        .is_some_and(|since| since.elapsed() >= RESTART);
+
+    if is_outdated {
+        *voice = Voice::default();
     }
 }
 
@@ -297,8 +406,7 @@ pub fn observe_voice(op: i64, data: &Value, outgoing: bool) {
     if !matches!(
         op,
         SPEAKING | CLIENT_CONNECT | CLIENT_DISCONNECT | CLIENTS_CONNECT
-    ) || !tracking()
-    {
+    ) {
         return;
     }
 
@@ -307,6 +415,7 @@ pub fn observe_voice(op: i64, data: &Value, outgoing: bool) {
             let Some(user) = speaking_user(data, outgoing) else {
                 return;
             };
+
             let speaking = data.get("speaking").and_then(Value::as_i64).unwrap_or(0) != 0;
             emit_speaking(&user, speaking);
         }
@@ -322,19 +431,25 @@ pub fn observe_voice(op: i64, data: &Value, outgoing: bool) {
 
 fn own_state() -> Option<Value> {
     let voice = voice();
-    voice.states.get(&voice.me).cloned()
+    let me = voice.me.parse().ok()?;
+
+    voice.states.get(&me).map(|state| state.describe(me))
 }
 
 fn channel_members(channel: &str) -> Vec<Value> {
     let voice = voice();
 
+    let Ok(channel) = channel.parse::<u64>() else {
+        return Vec::new();
+    };
+
     voice
         .states
-        .values()
-        .filter(|state| state.get("channel_id").and_then(Value::as_str) == Some(channel))
-        .map(|state| {
-            let mut member = state.clone();
-            let user = text(state, "user_id").unwrap_or_default();
+        .iter()
+        .filter(|(_, state)| state.channel == channel)
+        .map(|(id, state)| {
+            let mut member = state.describe(*id);
+            let user = id.to_string();
             member["speaking"] = voice.speaking.contains(&user).into();
             member["me"] = (user == voice.me).into();
             member
@@ -356,6 +471,7 @@ pub fn state(lua: &mut Lua) -> Outcome {
 pub fn members(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::DiscordVoice)?;
     let requested = lua.opt_text(1, "")?;
+
     let channel = if requested.is_empty() {
         own_state()
             .and_then(|state| text(&state, "channel_id"))
@@ -370,6 +486,7 @@ pub fn members(lua: &mut Lua) -> Outcome {
 
 pub fn media_state(lua: &mut Lua) -> Outcome {
     lua.require_permission(Capability::DiscordVoice)?;
+
     let state = {
         let media = media();
         let mut state = json!({ "streams": media.streams });

@@ -90,6 +90,7 @@ impl Flow {
         }
 
         let pending = core::mem::take(&mut self.pending);
+
         let (Some(lowest), Some(highest)) = (pending.iter().min(), pending.iter().max()) else {
             return None;
         };
@@ -98,17 +99,21 @@ impl Flow {
         let older = pending.iter().filter(|id| **id < self.lowest).count();
         let newer = pending.iter().filter(|id| **id > self.highest).count();
         let arrived = if first { pending.len() } else { older + newer };
+
         self.rate = if first {
             0.0
         } else {
             self.rate_after(arrived, now)
         };
+
         self.flushed_at = Some(now);
+
         self.lowest = if first {
             *lowest
         } else {
             self.lowest.min(*lowest)
         };
+
         self.highest = self.highest.max(*highest);
 
         if arrived == 0 {
@@ -116,6 +121,7 @@ impl Flow {
         }
 
         let going_older = first || older >= newer;
+
         let anchor = if going_older {
             self.lowest
         } else {
@@ -151,6 +157,14 @@ pub fn note(message: u64) {
     FLOW.lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .note(message);
+}
+
+/// The oldest and newest message drawn in the open chat.
+pub fn seen(channel: u64) -> Option<(u64, u64)> {
+    let flow = FLOW.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+
+    (channel != 0 && flow.channel == channel && flow.lowest != 0)
+        .then_some((flow.lowest, flow.highest))
 }
 
 pub fn flush() {
