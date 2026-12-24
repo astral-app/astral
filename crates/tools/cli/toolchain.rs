@@ -8,6 +8,8 @@ const USAGE: &str = "usage: astral toolchain bump [--date <YYYY-MM-DD>]";
 
 const TOOLCHAIN_FILE: &str = "rust-toolchain.toml";
 
+const RECORDS_FOLDER: &str = "docs/";
+
 const CHANNEL_PREFIX: &str = "nightly-";
 
 const SEARCH_DAYS: i64 = 14;
@@ -45,6 +47,7 @@ fn bump(args: &[String]) -> Result<(), String> {
         [flag, date] if flag == "--date" => Some(date.clone()),
         _ => return Err(USAGE.into()),
     };
+
     let toolchain = read_toolchain()?;
     let current = toolchain
         .channel
@@ -80,6 +83,7 @@ fn read_toolchain() -> Result<Toolchain, String> {
     let section = document
         .get("toolchain")
         .ok_or_else(|| format!("{TOOLCHAIN_FILE} has no [toolchain]"))?;
+
     let strings = |key: &str| -> Vec<String> {
         section
             .get(key)
@@ -122,11 +126,13 @@ pub fn civil_date(days_since_epoch: i64) -> String {
     let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
     let shifted_month = (5 * day_of_year + 2) / 153;
     let day = day_of_year - (153 * shifted_month + 2) / 5 + 1;
+
     let month = if shifted_month < 10 {
         shifted_month + 3
     } else {
         shifted_month - 9
     };
+
     let year = year_of_era + era * 400 + i64::from(month <= 2);
 
     format!("{year:04}-{month:02}-{day:02}")
@@ -214,8 +220,12 @@ fn available(manifest: &Value, package: &str, target: &str) -> bool {
 fn replace_everywhere(old: &str, new: &str) -> Result<Vec<String>, String> {
     let mut changed = Vec::new();
 
-    for file in repo::tracked_files(&[])? {
+    for file in repo::tracked_files(&[])?
+        .into_iter()
+        .filter(|file| !file.starts_with(RECORDS_FOLDER))
+    {
         let path = repo::path(&[&file]);
+
         let Ok(text) = std::fs::read_to_string(&path) else {
             continue;
         };

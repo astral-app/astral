@@ -73,4 +73,5 @@ fn link_compactly() {
     println!("cargo:rustc-link-arg=-Wl,--pack-dyn-relocs=android+relr");
     println!("cargo:rustc-link-arg=-Wl,--use-android-relr-tags");
     println!("cargo:rustc-link-arg=-Wl,--icf=safe");
+    println!("cargo:rustc-link-arg=-Wl,--build-id=sha1");
 }

@@ -77,12 +77,11 @@ fn run<R>(
     )
 }
 
-fn closure(state: NonNull<State>, function: HostFunction, upvalues: Rc<[Held]>) -> Held {
-    let shared = upvalues.clone();
-
+fn closure(state: NonNull<State>, function: HostFunction, upvalues: Vec<Held>) -> Held {
     Held::native_from_host(
         HOST_FUNCTION,
-        move |_, arguments| {
+        upvalues,
+        move |_, upvalues, arguments| {
             run(
                 state,
                 function,
@@ -91,11 +90,11 @@ fn closure(state: NonNull<State>, function: HostFunction, upvalues: Rc<[Held]>) 
                 |_, results| Ok(results.collect()),
             )
         },
-        move |_, base, count| {
+        move |_, upvalues, base, count| {
             run(
                 state,
                 function,
-                shared.clone(),
+                upvalues.clone(),
                 |vm, stack| vm.take_arguments(base, count, stack),
                 |vm, results| vm.leave_results(base, results),
             )
@@ -116,7 +115,7 @@ impl Lua {
     }
 
     pub fn push_closure(&mut self, function: HostFunction, upvalues: c_int) {
-        let upvalues = self.take(upvalues).into();
+        let upvalues = self.take(upvalues);
         let closure = closure(self.state, function, upvalues);
         self.push(closure);
     }

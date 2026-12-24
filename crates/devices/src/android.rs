@@ -12,7 +12,6 @@ use astral_tools_build::sbom;
 
 const API_LEVEL: &str = "28";
 
-const COMPACT_LINK: &str = "-Clink-arg=-Wl,--pack-dyn-relocs=android+relr -Clink-arg=-Wl,--use-android-relr-tags -Clink-arg=-Wl,--icf=safe -Clink-arg=-Wl,--build-id=sha1";
 const SWAP_PROFILE: &str = "swap";
 const PACKAGE: &str = "astral-android";
 pub const NATIVE_LIBRARY: &str = "libastral.so";
@@ -144,8 +143,6 @@ pub fn build_natives(
     for (_, triple) in targets {
         arguments.extend(strings(&["--target", triple]));
     }
-
-    repo::add_rustflags(&mut environment, COMPACT_LINK);
 
     if let Some((std, panic)) = repo::release_std(profile) {
         arguments.push(std.to_owned());
