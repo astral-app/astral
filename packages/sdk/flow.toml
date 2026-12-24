@@ -156,6 +156,9 @@ title = "Show a message only I see"
 [steps."astral.messages.hook"]
 trigger = "When a message is sent or shown"
 title = "Change messages"
+[steps."astral.messages.layer"]
+trigger = "When a message is shown"
+title = "Show messages differently"
 [steps."astral.messages.transform"]
 trigger = "Before a message is sent"
 title = "Change messages before sending"

@@ -5548,6 +5548,137 @@ fn held_answer_after_another_plugin_stops(work: &Path, stop: &str) {
     assert_eq!(released, (None, expected.to_owned()));
 }
 
+fn take<T>(record: &Arc<Mutex<Vec<T>>>) -> Vec<T> {
+    core::mem::take(
+        &mut *record
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()),
+    )
+}
+
+const LAYERED_MESSAGE: &str = "200000000000000013";
+const LAYERED_CHANNEL: &str = "100000000000000002";
+
+fn message_layers_keep_the_original(work: &Path) {
+    let root = work.join("message-layers-host");
+    let permissions = ["net.discord", "events.gateway", "messages.local"];
+
+    let layer = |mark: &str| {
+        format!(
+            "mark, plain = '{mark}', false
+            layer = astral.messages.layer(fn(message, context)
+                if plain then return nil end
+                message.content ..= mark
+                message.embeds = {{ {{ title = context.channel_id .. message.content }} }}
+                return message
+            end)"
+        )
+    };
+
+    let names = ["astral.layer-first", "astral.layer-second"];
+    plugin(
+        &root,
+        "a-layer",
+        &manifest(names[0], &permissions),
+        &layer("1"),
+    );
+    plugin(
+        &root,
+        "b-layer",
+        &manifest(names[1], &permissions),
+        &layer("2"),
+    );
+    let redrawn = recorder::<Value>();
+    let record = redrawn.clone();
+    on("dispatchGatewayMany", move |arguments| {
+        for frame in text_at(arguments, 0).lines() {
+            let passed = events::process_gateway_message(frame.as_bytes()).expect("a redraw");
+            push(
+                &record,
+                serde_json::from_str::<Value>(&passed).expect("json")["d"].clone(),
+            );
+        }
+
+        json!(true)
+    });
+    start_host(&root, developer_settings(&root), None);
+
+    let receive = |kind: &str, data: &Value| {
+        let frame = json!({ "op": 0, "s": 1, "t": kind, "d": data }).to_string();
+        events::process_gateway_message(frame.as_bytes()).map_or_else(
+            || data.clone(),
+            |changed| serde_json::from_str::<Value>(&changed).expect("json")["d"].clone(),
+        )
+    };
+
+    let message = |content: &str| {
+        json!({
+            "id": LAYERED_MESSAGE, "channel_id": LAYERED_CHANNEL, "content": content, "embeds": [],
+            "author": { "id": "300000000000000001" }, "nonce": null,
+        })
+    };
+
+    let embeds = |content: &str| json!([{ "title": format!("{LAYERED_CHANNEL}{content}") }]);
+
+    let update = |content: &str, embeds: Value| {
+        json!({
+            "id": LAYERED_MESSAGE, "channel_id": LAYERED_CHANNEL, "content": content,
+            "embeds": embeds,
+        })
+    };
+
+    let shown = receive("MESSAGE_CREATE", &message("a"));
+    assert_eq!(
+        (&shown["content"], &shown["embeds"]),
+        (&json!("a12"), &embeds("a12"))
+    );
+    assert_eq!(shown["nonce"], Value::Null);
+
+    let edit = json!({ "id": LAYERED_MESSAGE, "channel_id": LAYERED_CHANNEL, "content": "b" });
+    assert_eq!(
+        receive("MESSAGE_UPDATE", &edit),
+        update("b12", embeds("b12"))
+    );
+
+    eval(
+        names[0],
+        &format!("mark = '3' layer:redraw('{LAYERED_MESSAGE}')"),
+    );
+    assert_eq!(take(&redrawn), [update("b32", embeds("b32"))]);
+    eval(
+        names[0],
+        &format!("layer:redraw({{ '{LAYERED_MESSAGE}' }})"),
+    );
+    assert!(take(&redrawn).is_empty(), "nothing changed");
+
+    eval(names[0], "plain = true layer:redraw()");
+    assert_eq!(take(&redrawn), [update("b2", embeds("b2"))]);
+    eval(names[0], "plain = false layer:redraw()");
+    take(&redrawn);
+
+    lua_host::set_enabled(names[1], false);
+    assert_eq!(take(&redrawn), [update("b3", embeds("b3"))]);
+
+    let path = format!("/api/v9/channels/{LAYERED_CHANNEL}/messages");
+    let history = request("GET", &format!("https://discord.com{path}"), &path, &[], "");
+
+    let mut response = http::HttpResponse {
+        status: 200,
+        body: json!([message("c")]).to_string().into_bytes(),
+        ..Default::default()
+    };
+
+    assert!(http::wants_http("GET", "discord.com", &path));
+    assert!(http::intercept_response(&history, &mut response));
+    let loaded: Value = serde_json::from_slice(&response.body).expect("messages");
+    assert_eq!(loaded[0]["content"], "c3");
+
+    eval(names[0], "layer:remove()");
+    assert_eq!(take(&redrawn), [update("c", json!([]))]);
+    assert_eq!(receive("MESSAGE_CREATE", &message("d")), message("d"));
+    stop_host();
+}
+
 const MESSAGE_HOOK: &str = "astral.messages.hook({
   send = fn(message, context)
     if message.content == 'drop' then return false end
@@ -7112,6 +7243,7 @@ fn lua_host_scenarios() {
     worker_jobs(&work);
     gateway_and_http_intercepts(&work);
     one_hook_sees_every_message(&work);
+    message_layers_keep_the_original(&work);
     held_answer_after_another_plugin_stops(&work, "astral.held-other");
     held_answer_after_another_plugin_stops(&work, "astral.held-later");
     required_hooks_keep_messages_when_they_fail(

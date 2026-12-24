@@ -1325,7 +1325,8 @@ pub fn wants_http(method: &str, host_name: &str, path: &str) -> bool {
 
     if gif_results(method, path)
         || is_current_user(method, host_name, path)
-        || (is_message_history(method, path) && crate::discord::identity::known())
+        || (is_message_history(method, path)
+            && (crate::discord::identity::known() || super::message_layers::in_use()))
     {
         return true;
     }
@@ -1662,5 +1663,21 @@ pub fn intercept_response(request: &HttpRequest, response: &mut HttpResponse) ->
         }
     }
 
-    changed
+    draw_layers(request, response) || changed
+}
+
+fn draw_layers(request: &HttpRequest, response: &mut HttpResponse) -> bool {
+    if !is_message_history(&request.method, &request.path)
+        || response.status != crate::network::status::OK
+    {
+        return false;
+    }
+
+    let Some(body) = super::message_layers::on_history(&response.body) else {
+        return false;
+    };
+
+    response.body = body;
+
+    true
 }
