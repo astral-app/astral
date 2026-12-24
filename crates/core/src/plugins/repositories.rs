@@ -7,6 +7,7 @@ pub const SETTING: &str = "repositories";
 const MAX_REPOSITORIES: usize = 16;
 const MAX_URL: usize = 1024;
 const MAX_NAME: usize = 64;
+const OFFICIAL_NAME: &str = "astral";
 const FINGERPRINT_LENGTH: usize = 16;
 const KEY_BYTES: usize = 32;
 
@@ -57,7 +58,7 @@ fn clean_name(name: &str, url: &str) -> String {
         .take(MAX_NAME)
         .collect();
 
-    if !trimmed.is_empty() {
+    if !trimmed.is_empty() && !trimmed.eq_ignore_ascii_case(OFFICIAL_NAME) {
         return trimmed;
     }
 

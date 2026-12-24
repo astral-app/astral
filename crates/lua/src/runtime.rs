@@ -8,6 +8,7 @@ pub trait Runtime: Sync {
     fn accounts_connected(&self, accounts: &[Value]);
     fn addons_changed(&self);
     fn reinstall_plugin(&self, identifier: &str);
+    fn unsigned_reason(&self, identifier: &str) -> Option<String>;
     fn diagnostics_archive(&self) -> Option<Vec<u8>>;
 }
 

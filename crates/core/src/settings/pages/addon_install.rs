@@ -6,6 +6,8 @@ use serde_json::{Value, json};
 use crate::app::host::{self, Request};
 use crate::plugins::addon_archive::{self, Archive};
 use crate::plugins::marketplace;
+use crate::plugins::repositories::key_label;
+use crate::plugins::signers;
 use crate::support::translations::{tr, tr_with};
 
 pub const BUTTON: &str = "install-addon";
@@ -46,7 +48,11 @@ pub fn offer_spec(archive: &Archive, signer: Option<&str>) -> Value {
     let trust = match signer {
         Some(signer) => json!({
             "type": "text",
-            "text": tr_with("ASTRAL_LINK_SIGNED_BY", &[("name", signer.to_owned())]),
+            "text": format!(
+                "{}\n{}",
+                tr_with("ASTRAL_LINK_SIGNED_BY", &[("name", signers::label(signer))]),
+                key_label(signer),
+            ),
             "color": "positive",
         }),
         None => json!({
@@ -56,10 +62,21 @@ pub fn offer_spec(archive: &Archive, signer: Option<&str>) -> Value {
         }),
     };
 
+    let takeover = signers::takeover_warning(
+        &archive.name(),
+        &archive.identifier,
+        signer.unwrap_or(signers::UNSIGNED),
+    );
+    let items: Vec<Value> = std::iter::once(trust)
+        .chain(
+            takeover.map(|warning| json!({ "type": "text", "text": warning, "color": "danger" })),
+        )
+        .collect();
+
     json!({
         "title": tr_with("ASTRAL_LINK_INSTALL_TITLE", &[("name", archive.name())]),
         "subtitle": archive.description(),
-        "items": [trust],
+        "items": items,
         "footer": [{ "type": "buttons", "buttons": [
             { "label": tr("ASTRAL_LINK_INSTALL"), "action": INSTALL, "style": if signer.is_some() { "primary" } else { "danger" } },
         ] }],
@@ -75,6 +92,7 @@ fn offer(bytes: &[u8]) {
         Ok(archive) => archive,
         Err(failure) => return show_failure(&failure),
     };
+
     let signer = marketplace::archive_signer(&archive);
     let spec = offer_spec(&archive, signer.as_deref());
     *OFFERED.lock().unwrap_or_else(PoisonError::into_inner) = Some(Offer { archive, signer });
@@ -132,13 +150,20 @@ fn install_offered() {
     else {
         return;
     };
+
     let Some(root) = marketplace::plugins_root() else {
         return show_failure("the marketplace is not ready");
     };
+
     let name = archive.name();
 
     match addon_archive::install(&root, &archive, signer.is_some()) {
-        Ok(_) => {
+        Ok(identifier) => {
+            signers::installed(
+                &root,
+                &identifier,
+                signer.as_deref().unwrap_or(signers::UNSIGNED),
+            );
             crate::app::phoenix_sheets::close(SHEET);
             super::host("rescan", &json!([]));
             crate::lua::host::emit_event("addons.change");

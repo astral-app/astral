@@ -40,6 +40,7 @@ fn copy_plugin(folder: &Path, state: &Path) -> Result<(), String> {
         let Ok(relative) = file.strip_prefix(folder) else {
             return;
         };
+
         let copy = into.join(relative);
         let copied = copy
             .parent()
@@ -100,7 +101,7 @@ pub fn start_phone(state: &Path, look: &Look, plugins: &[String]) -> Result<Simu
 
     let setup: Setup = serde_json::from_value(json!({
         "root": state.to_string_lossy(),
-        "version": env!("CARGO_PKG_VERSION"),
+        "version": repo::VERSION,
         "now_ms": now_ms(),
         "scene": (!look.scene.is_empty()).then_some(&look.scene),
         "device": look.device(),
@@ -143,6 +144,7 @@ fn answer(simulator: &mut Simulator, request: &Request) -> (String, Value) {
     let (route, query) = query_of(&request.path);
     let body = String::from_utf8_lossy(&request.body);
     let number = |name: &str| query.get(name)?.as_str()?.parse().ok();
+
     let outcome = match (request.method.as_str(), route) {
         ("POST", _) if route.starts_with(HAND) => {
             studio_hand::answer(simulator, &route[HAND.len()..], &body)
@@ -257,6 +259,7 @@ fn phone(arguments: &[String]) -> Result<(), String> {
         .get("port")
         .parse()
         .map_err(|_| "--port is a port number")?;
+
     let look = Look {
         scene: flags.get("scene"),
         android: flags.get("platform") == "android",
@@ -321,10 +324,12 @@ impl RunningPhone {
             .stdout(Stdio::null())
             .spawn()
             .map_err(|error| format!("Failed to start the simulated phone: {error}"))?;
+
         let mut running = RunningPhone {
             child,
             _state: state,
         };
+
         let deadline = Instant::now() + BOOT_LIMIT;
 
         while !crate::dev::Dev::studio().reachable() {

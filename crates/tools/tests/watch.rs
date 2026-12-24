@@ -1,4 +1,10 @@
-use astral_tools::watch::{Action, Device, actions, device_from, touched_files};
+use astral_tools::repo;
+use astral_tools::watch::{Action, Device, device_from, native_folders, touched_files};
+
+fn actions(files: &[String], device: Device) -> Vec<Action> {
+    let native = native_folders(&repo::path(&[]), device);
+    astral_tools::watch::actions(files, device, &native)
+}
 
 fn files(paths: &[&str]) -> Vec<String> {
     paths.iter().map(|path| (*path).to_owned()).collect()
@@ -31,17 +37,30 @@ fn plugin_tests_push_nothing() {
 }
 
 #[test]
-fn core_edits_deploy_to_the_chosen_device() {
-    let core = files(&["crates/lua/src/enums.rs"]);
-    assert_eq!(actions(&core, Device::Ios), [Action::Deploy(Device::Ios)]);
-    assert_eq!(
-        actions(&core, Device::Android),
-        [Action::Deploy(Device::Android)]
-    );
+fn every_crate_the_app_is_built_from_swaps_the_library() {
+    for folder in ["lua", "pluto-vm", "markdown", "search-rank", "addon-rules"] {
+        let edited = files(&[&format!("crates/{folder}/src/lib.rs")]);
+
+        assert_eq!(actions(&edited, Device::Ios), [Action::Swap(Device::Ios)]);
+        assert_eq!(
+            actions(&edited, Device::Android),
+            [Action::Swap(Device::Android)]
+        );
+    }
 }
 
 #[test]
-fn other_platform_edits_do_not_deploy() {
+fn a_theme_edit_deploys_even_beside_a_code_edit() {
+    let edited = files(&[
+        "crates/lua/src/lib.rs",
+        "packages/addons/themes/amoled/theme.toml",
+    ]);
+
+    assert_eq!(actions(&edited, Device::Ios), [Action::Deploy(Device::Ios)]);
+}
+
+#[test]
+fn other_platform_edits_do_nothing() {
     assert!(actions(&files(&["apps/android/native/src/lib.rs"]), Device::Ios).is_empty());
     assert!(actions(&files(&["apps/ios/tweak/hooks.m"]), Device::Android).is_empty());
 }

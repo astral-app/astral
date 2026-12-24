@@ -78,6 +78,7 @@ impl PackedArray {
         if !value.is_scalar() || self.values.len() == self.values.capacity() {
             return false;
         }
+
         self.values.push(unsafe { Value::from_bits(value.bits()) });
         true
     }
@@ -100,7 +101,14 @@ impl PackedArray {
         if self.values.len() == self.values.capacity() {
             self.grow();
         }
+
         self.values.push(value);
+    }
+
+    pub(crate) fn pad(&mut self, length: usize) {
+        while self.values.len() < length {
+            self.push(Value::Nil);
+        }
     }
 
     pub(crate) fn pop(&mut self) -> Option<Value> {

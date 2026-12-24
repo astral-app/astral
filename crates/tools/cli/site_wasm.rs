@@ -33,7 +33,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
 fn build(module: &SiteWasm) -> Result<(), String> {
     let directory = repo::path(&["crates", module.folder]);
     let sdk = astral_tools_checks::studio::wasi_sdk()?;
-    let status = std::process::Command::new("cargo")
+    let status = repo::cached_command("cargo")
         .args(["build", "--quiet", "--release", "--target", TARGET])
         .current_dir(&directory)
         .env("WASI_SDK_PATH", &sdk)
@@ -45,6 +45,7 @@ fn build(module: &SiteWasm) -> Result<(), String> {
     if !status.success() {
         return Err(format!("Failed to build crates/{}", module.folder));
     }
+
     let built = directory
         .join("target")
         .join(TARGET)
