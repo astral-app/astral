@@ -180,7 +180,7 @@ Phone tests check a plugin in the real addon system instead of against a hand-wr
 - `phone.hears(content, fields?)` lets someone else write, `phone.act(command)` does anything else a person can do in the studio, and `phone.gateway(kind, data)` delivers a raw event.
 - `phone.messages()` and `phone.sent()` read what reached Discord. `phone.received(id)` reads what the app was given after the plugin's hooks.
 - `phone.shows(text)` and `phone.press(label)` look at and press what is on screen, toasts and sheets included. `phone.set(key, value)` changes one of the plugin's settings.
-- `phone.wait(what, check)` waits up to 15 seconds for `check` to return something. `phone.view_as(roles)`, `phone.me()`, `phone.friend()`, `phone.channel()` and `phone.eval(code)` do what they say.
+- `phone.wait(what, check)` waits up to 15 seconds for `check` to return something. `phone.change_channel(fields)` changes the open channel, such as its slowmode. Route rate limits are off. `phone.view_as(roles)`, `phone.me()`, `phone.friend()`, `phone.channel()` and `phone.eval(code)` do what they say.
 
 Prefer a phone test for anything that sends, holds or changes requests and messages: a mock answers whatever the test tells it to, so it cannot notice that the real system behaves differently. `slowmode-queue/tests/phone` is an example. Tests with mocks keep working beside them, and suit pure functions and nodes. `astral phone-test <folder> <file>` runs one.
 

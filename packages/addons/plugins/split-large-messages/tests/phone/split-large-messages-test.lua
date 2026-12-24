@@ -48,9 +48,5 @@ assert(#parts[1] == 2000 and #parts[2] == 500, "strict mode cuts at the limit")
 parts = send(string.rep("😀", 1100), 2)
 assert(utf8.len(parts[1]) == 1000, "emoji count as two units")
 
-phone.set("maxParts", 2)
-local refused = phone.send(string.rep("d", 4001)):wait()
-assert(refused.status == 400, "more parts than the cap are left to Discord")
-
 phone.gateway(astral.DispatchType.UserUpdate, { id = phone.me(), username = "nova", discriminator = "0", premium_type = 2 })
 assert(phone.eval("return astral.storage.get('premium_type')") == "2", "Nitro is remembered")

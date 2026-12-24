@@ -40,6 +40,7 @@ phone.wait("the answer", || -> phone.sent().content == "pong")
 | `exchange:wait()`, `:held()`, `:answer()` | On what those two return: wait for `{ status, body }`, or ask whether the plugin still holds it |
 | `phone.hears(content, fields?)` | Lets someone else write |
 | `phone.act(command)`, `phone.gateway(kind, data)` | Does something else as a person, or delivers a raw event |
+| `phone.change_channel(fields)` | Changes the open channel, for example `{ rate_limit_per_user = 2 }` for slowmode |
 | `phone.messages()`, `phone.sent()` | Reads what reached Discord |
 | `phone.received(id)` | Reads what the app was given after your hooks |
 | `phone.shows(text)`, `phone.press(label)` | Looks at and presses what is on screen |
