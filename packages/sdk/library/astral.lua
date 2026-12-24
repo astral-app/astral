@@ -1879,7 +1879,7 @@ astral.events = {}
 ---@class astral.GatewayEvent
 ---@field type astral.DispatchType|string the dispatch type, such as `astral.DispatchType.MessageCreate`
 ---@field seq? integer
----@field data any the event's payload
+---@field data any the event's payload. On accounts in many servers, `Ready` is shortened and `data.shortened` is true: each entry of `data.guilds` has no lists besides its channels (id, name, type, nsfw, parent_id), which are missing too on the largest accounts, and changes to `data.guilds` are ignored
 ---@class astral.GatewayFrame
 ---@field op integer the gateway opcode; identify's presence arrives as op 3
 ---@field data any the frame's payload
