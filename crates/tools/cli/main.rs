@@ -47,7 +47,7 @@ const COMMANDS: &[(&str, &str, Run)] = &[
     ),
     (
         "ipa-recipe",
-        "ipa-recipe <astral.ipa>... (writes <astral.ipa>-recipe, which phones use to build the IPA from the installed app)",
+        "ipa-recipe <astral.ipa>... | --sign <astral.ipa-recipe>... (writes <astral.ipa>-recipe, which phones use to build the IPA from the installed app, or the .sig that makes them trust it)",
         ipa_recipe::run,
     ),
     (
