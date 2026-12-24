@@ -142,7 +142,10 @@ impl Wrapper<'_> {
         let run = last.run;
         let width = self.measure(&trimmed, run);
         let line = &mut self.lines[index];
-        let last = line.pieces.last_mut().expect("checked above");
+
+        let Some(last) = line.pieces.last_mut() else {
+            return;
+        };
 
         line.width -= last.width - width;
         last.width = width;

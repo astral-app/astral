@@ -19,16 +19,13 @@ fn write(path: &Path, table: &Table) -> bool {
     crate::support::files::write_atomically(path, table.to_string().as_bytes())
 }
 
-fn section<'a>(table: &'a mut Table, name: &str) -> &'a mut Table {
-    let entry = table
-        .entry(name)
-        .or_insert_with(|| Value::Table(Table::new()));
-
-    if !entry.is_table() {
-        *entry = Value::Table(Table::new());
-    }
-
-    entry.as_table_mut().expect("section is a table")
+fn change_section(table: &mut Table, name: &str, change: impl FnOnce(&mut Table)) {
+    let mut section = match table.remove(name) {
+        Some(Value::Table(section)) => section,
+        _ => Table::new(),
+    };
+    change(&mut section);
+    table.insert(name.to_owned(), Value::Table(section));
 }
 
 fn address(entry: &Value, field: &str) -> Option<u64> {
@@ -51,7 +48,9 @@ pub fn remember_hook_points(path: &Path, build: &str, ops_arrived: u64, host_cal
     let mut entry = Table::new();
     entry.insert(OPS_ARRIVED.into(), Value::Integer(ops_arrived as i64));
     entry.insert(HOST_CALL.into(), Value::Integer(host_call as i64));
-    section(&mut table, POINTS).insert(build.into(), Value::Table(entry));
+    change_section(&mut table, POINTS, |points| {
+        points.insert(build.into(), Value::Table(entry));
+    });
 
     write(path, &table)
 }
@@ -75,23 +74,15 @@ pub fn remember_offsets(path: &Path, build: &str, name: &str, found: &[u64]) -> 
     }
 
     let mut table = read(path);
-    let offsets = section(&mut table, OFFSETS);
-    let entry = offsets
-        .entry(build)
-        .or_insert_with(|| Value::Table(Table::new()));
-
-    if !entry.is_table() {
-        *entry = Value::Table(Table::new());
-    }
-
     let list = found
         .iter()
         .map(|offset| Value::Integer(*offset as i64))
         .collect();
-    entry
-        .as_table_mut()
-        .expect("build entry is a table")
-        .insert(name.into(), Value::Array(list));
+    change_section(&mut table, OFFSETS, |offsets| {
+        change_section(offsets, build, |entry| {
+            entry.insert(name.into(), Value::Array(list));
+        });
+    });
 
     write(path, &table)
 }
@@ -106,7 +97,9 @@ pub fn flag(path: &Path, key: &str) -> bool {
 
 pub fn set_flag(path: &Path, key: &str) -> bool {
     let mut table = read(path);
-    section(&mut table, FLAGS).insert(key.into(), Value::Boolean(true));
+    change_section(&mut table, FLAGS, |flags| {
+        flags.insert(key.into(), Value::Boolean(true));
+    });
 
     write(path, &table)
 }

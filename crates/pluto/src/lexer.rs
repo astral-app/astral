@@ -210,6 +210,14 @@ impl Token {
         }
     }
 
+    pub fn name(&self) -> Option<StrId> {
+        (self.token == TK_NAME).then(|| self.str()).flatten()
+    }
+
+    pub fn string(&self) -> Option<StrId> {
+        (self.token == TK_STRING).then(|| self.str()).flatten()
+    }
+
     pub fn is_reserved(&self) -> bool {
         (FIRST_RESERVED..=LAST_RESERVED).contains(&self.token)
     }

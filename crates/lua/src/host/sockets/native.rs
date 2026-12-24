@@ -29,8 +29,8 @@ impl Transport for rustls::StreamOwned<rustls::ClientConnection, TcpStream> {
 }
 
 #[allow(deprecated)]
-fn tls_config() -> Arc<rustls::ClientConfig> {
-    static CONFIG: OnceLock<Arc<rustls::ClientConfig>> = OnceLock::new();
+fn tls_config() -> Result<Arc<rustls::ClientConfig>, String> {
+    static CONFIG: OnceLock<Result<Arc<rustls::ClientConfig>, String>> = OnceLock::new();
 
     CONFIG
         .get_or_init(|| {
@@ -41,11 +41,11 @@ fn tls_config() -> Arc<rustls::ClientConfig> {
                 rustls::crypto::ring::default_provider(),
             ))
             .with_safe_default_protocol_versions()
-            .expect("ring supports the default TLS versions")
+            .map_err(|error| error.to_string())?
             .with_root_certificates(roots)
             .with_no_client_auth();
 
-            Arc::new(config)
+            Ok(Arc::new(config))
         })
         .clone()
 }
@@ -64,8 +64,8 @@ fn connect(url: &str, target: &Target) -> Result<WebSocket<Box<dyn Transport>>, 
     let transport: Box<dyn Transport> = if target.secure {
         let name = rustls::pki_types::ServerName::try_from(target.host.clone())
             .map_err(|error| error.to_string())?;
-        let connection =
-            rustls::ClientConnection::new(tls_config(), name).map_err(|error| error.to_string())?;
+        let connection = rustls::ClientConnection::new(tls_config()?, name)
+            .map_err(|error| error.to_string())?;
         Box::new(rustls::StreamOwned::new(connection, tcp))
     } else {
         Box::new(tcp)
