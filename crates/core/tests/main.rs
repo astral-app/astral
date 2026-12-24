@@ -29,6 +29,7 @@ mod changelog;
 mod client_requests;
 mod cloud;
 mod cloud_storage;
+mod cloud_themes;
 mod cold_decorations;
 mod compatible;
 mod composer_events;

@@ -1,4 +1,4 @@
-use astral_sync_format::DEVICE_KEYS;
+use astral_sync_format::{DEVICE_KEYS, is_own_theme};
 use serde_json::{Map, Value, json};
 
 use crate::plugins::storage::Storage;
@@ -13,6 +13,8 @@ pub const TOO_LARGE: &str = "backup exceeds 8 MiB";
 const SIGNATURE_ROOM: usize = 1 << 10;
 const MAX_PLUGIN_ID: usize = 128;
 const MAX_SETTING_KEY: usize = 48;
+const THEMES: &str = "themes";
+const OWN_THEMES: &str = "own_themes";
 const ASK_PERMISSIONS: &str = "ask-permissions";
 
 pub const KINDS: [(&str, &str); 6] = [
@@ -33,6 +35,7 @@ pub struct Import {
     pub installs: Vec<Value>,
     pub unlisted: Vec<Wanted>,
     pub sources: Vec<Repository>,
+    pub themes: Vec<Value>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -77,7 +80,7 @@ fn identifier(value: &Value) -> Option<&str> {
         .filter(|id| !id.is_empty())
 }
 
-fn local_identifiers(values: &Value) -> Vec<Value> {
+fn local_identifiers(list: &str, values: &Value) -> Vec<Value> {
     values
         .as_array()
         .into_iter()
@@ -88,7 +91,27 @@ fn local_identifiers(values: &Value) -> Vec<Value> {
                 .and_then(Value::as_bool)
                 .unwrap_or(false)
         })
-        .filter_map(|value| identifier(value).map(|id| Value::String(id.to_owned())))
+        .filter_map(identifier)
+        .filter(|id| list != THEMES || !is_own_theme(id))
+        .map(|id| Value::String(id.to_owned()))
+        .collect()
+}
+
+fn own_themes(installed: &Value) -> Vec<Value> {
+    let themes = installed[THEMES].as_array().cloned().unwrap_or_default();
+
+    crate::app::own_themes::own(themes).into_values().collect()
+}
+
+fn restored_themes(backup: &Value) -> Vec<Value> {
+    backup
+        .get(OWN_THEMES)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|theme| identifier(theme).is_some_and(is_own_theme))
+        .filter(|theme| theme.get("colors").is_some_and(Value::is_object))
+        .cloned()
         .collect()
 }
 
@@ -98,7 +121,7 @@ fn marketplace(installed: &Value) -> Map<String, Value> {
         .map(|(_, list)| {
             (
                 (*list).to_owned(),
-                json!(local_identifiers(&installed[*list])),
+                json!(local_identifiers(list, &installed[*list])),
             )
         })
         .collect()
@@ -211,6 +234,7 @@ pub fn export(store: &mut Store, storage: &Storage, version: &str, installed: &V
         "settings": astral,
         "plugins": plugin_settings,
         "marketplace": marketplace(installed),
+        OWN_THEMES: own_themes(installed),
     });
 
     fitted(backup, MAX_BACKUP - SIGNATURE_ROOM)
@@ -358,5 +382,6 @@ pub fn import(
         installs,
         unlisted,
         sources,
+        themes: restored_themes(&backup),
     })
 }

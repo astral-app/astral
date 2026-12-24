@@ -392,6 +392,7 @@ pub fn apply_backup(current: &App, contents: &str) -> Option<String> {
         Err(failure) => return Some(failure.to_owned()),
     };
 
+    restore_themes(current, &import.themes);
     install_restored(&import.installs);
 
     for plugin in installed["plugins"].as_array().into_iter().flatten() {
@@ -416,6 +417,17 @@ pub fn apply_backup(current: &App, contents: &str) -> Option<String> {
     super::soft_restart_without_reload(current);
     super::backup_restore::finish(&import.sources, import.unlisted);
     None
+}
+
+fn restore_themes(current: &App, themes: &[Value]) {
+    for theme in themes {
+        if !super::own_themes::save(current, theme) {
+            host::log(&format!(
+                "Failed to restore the theme {}",
+                super::own_themes::text(theme, "id")
+            ));
+        }
+    }
 }
 
 pub fn install_restored(installs: &[Value]) {

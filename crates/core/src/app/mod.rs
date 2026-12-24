@@ -28,6 +28,7 @@ pub mod network;
 pub mod node_pick;
 pub mod notification_log;
 pub mod overlays;
+pub mod own_themes;
 mod pages;
 pub mod phoenix_nodes;
 pub mod phoenix_preview;
@@ -47,6 +48,7 @@ pub mod state;
 pub mod theme;
 pub mod theme_editor;
 mod theme_import;
+pub mod theme_prompt;
 pub mod theme_schedule;
 pub mod toasts;
 pub mod token_tables;
@@ -1017,6 +1019,8 @@ pub fn complete_confirm(request: u64, accepted: bool) {
         classic_client::answered(accepted);
     } else if request == backup_restore::PROMPT {
         backup_restore::answered(accepted);
+    } else if request == theme_prompt::PROMPT {
+        theme_prompt::answered(accepted);
     } else if request == links::PROMPT {
         links::answered(accepted);
     } else if request == cloud::account::PROMPT {

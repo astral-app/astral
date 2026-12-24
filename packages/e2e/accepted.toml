@@ -111,3 +111,15 @@ reason = "The phone's build status lists one more row below this one, so it is n
 control = "build-status-update"
 property = "radiusBottomRight"
 reason = "The phone's build status lists one more row below this one, so it is not the rounded last row."
+
+[[difference]]
+control = "page/0:settings-phone/0:/0:/2:/0:/3:"
+reason = "Customize theme got a last section that opens Your themes; the phone was recorded before it."
+
+[[difference]]
+control = "page/0:settings-phone/0:/0:/2:/0:/3:/0:"
+reason = "Customize theme got a last section that opens Your themes; the phone was recorded before it."
+
+[[difference]]
+control = "page/0:settings-phone/0:/0:/2:/0:/3:/0:/0:astral.row.your-themes*"
+reason = "Customize theme got a last section that opens Your themes; the phone was recorded before it."

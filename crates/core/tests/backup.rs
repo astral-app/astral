@@ -101,6 +101,43 @@ fn backups_list_every_kind_of_marketplace_addon() {
 }
 
 #[test]
+fn backups_carry_the_themes_made_on_the_phone() {
+    let (root, mut store, storage) = backup_stores("own-themes");
+    let installed = json!({"themes": [
+        {"id": "ember", "name": "Ember", "colors": {}},
+        {"id": "custom", "name": "Mine", "path": "/x", "bundled": false, "colors": {"FF5865F2": "FF112233"}, "font": {"scale": 1.0}},
+        {"id": "css-night", "name": "Night", "colors": {}},
+    ]});
+    let text = export(&mut store, &storage, "0.0.1", &installed).text;
+    let restored = import(&mut store, &storage, text.as_bytes(), &json!({})).unwrap();
+
+    assert_eq!(
+        restored
+            .unlisted
+            .iter()
+            .map(|addon| addon.id.as_str())
+            .collect::<Vec<_>>(),
+        ["ember"]
+    );
+    assert_eq!(
+        restored.themes,
+        [
+            json!({"id": "css-night", "name": "Night", "colors": {}}),
+            json!({"id": "custom", "name": "Mine", "colors": {"FF5865F2": "FF112233"}, "font": {"scale": 1.0}}),
+        ]
+    );
+
+    let hostile = b"format = 1\n\n[[own_themes]]\nid = \"custom-/../../x\"\nname = \"x\"\n\n[own_themes.colors]\n";
+    assert!(
+        import(&mut store, &storage, hostile, &json!({}))
+            .unwrap()
+            .themes
+            .is_empty()
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn backups_from_before_packs_still_import() {
     let (root, mut store, storage) = backup_stores("old");
     let old = b"format = 1\n\n[settings]\niconPack = \"lucide\"\n\n[marketplace]\nplugins = []\nthemes = []\n";

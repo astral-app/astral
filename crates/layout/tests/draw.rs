@@ -124,6 +124,7 @@ fn nested_scrollers_point_at_the_one_holding_them() {
     }))
     .expect("request");
     let drawing = draw(&request.tree, &layout(&request));
+
     let [list, strip] = &drawing.scrollers[..] else {
         panic!("two scrollers");
     };
@@ -407,6 +408,7 @@ fn a_label_keeps_its_padding_from_its_box() {
     let drawing = drawn(json!({ "kind": "text", "props": {
         "text": "Search", "padding": [4, 2, 4, 2], "background": "#ff0000ff", "width": 60, "height": 22,
     } }));
+
     let [behind, words] = &drawing.shapes[..] else {
         panic!("a box and its words");
     };
@@ -574,6 +576,7 @@ fn inspecting_points_at_what_is_seen() {
     }))
     .expect("a request");
     let frames = layout(&request);
+
     let paths = |drawing: Drawing| -> Vec<String> {
         drawing
             .targets
@@ -581,6 +584,7 @@ fn inspecting_points_at_what_is_seen() {
             .map(|target| target.path)
             .collect()
     };
+
     assert!(paths(draw(&request.tree, &frames)).is_empty());
     assert_eq!(paths(draw_inspected(&request.tree, &frames)), ["0"]);
 }
