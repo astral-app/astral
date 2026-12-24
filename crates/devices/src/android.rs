@@ -12,10 +12,11 @@ use astral_tools_build::sbom;
 
 const API_LEVEL: &str = "28";
 
-const COMPACT_LINK: &str = "-Clink-arg=-Wl,--pack-dyn-relocs=android+relr -Clink-arg=-Wl,--use-android-relr-tags -Clink-arg=-Wl,--icf=safe";
+const COMPACT_LINK: &str = "-Clink-arg=-Wl,--pack-dyn-relocs=android+relr -Clink-arg=-Wl,--use-android-relr-tags -Clink-arg=-Wl,--icf=safe -Clink-arg=-Wl,--build-id=sha1";
 const SWAP_PROFILE: &str = "swap";
 const PACKAGE: &str = "astral-android";
-const NATIVE_LIBRARY: &str = "libastral.so";
+pub const NATIVE_LIBRARY: &str = "libastral.so";
+const AUDIT_SECTION: &str = ".dep-v0";
 
 const ABIS: [(&str, &str); 2] = [
     ("arm64-v8a", "aarch64-linux-android"),
@@ -26,6 +27,7 @@ const USAGE: &str = "usage: astral android <command>
   build [--abi <abi>] [--native <directory>] [--output <directory>] [--slim] [<Discord APK>...]
   deploy --device <adb serial> --mode <module|sideload> <APK>...
   download [--channel alpha] [--output <directory>]
+  symbolicate [--library <unstripped libastral.so>] <report>
   verify <APK>...
   version [--channel alpha]";
 
@@ -108,6 +110,20 @@ fn compiler_environment(toolchain: &Path, triple: &str) -> Vec<(String, String)>
     ]
 }
 
+fn strip(toolchain: &Path, built: &Path, library: &Path) -> Result<(), String> {
+    repo::run(
+        &repo::path(&[]),
+        &repo::text(&toolchain.join("llvm-strip")),
+        &[
+            "--strip-all".to_owned(),
+            format!("--keep-section={AUDIT_SECTION}"),
+            "-o".to_owned(),
+            repo::text(library),
+            repo::text(built),
+        ],
+    )
+}
+
 pub fn build_natives(
     toolchain: &Path,
     targets: &[(&str, &str)],
@@ -158,7 +174,7 @@ pub fn build_natives(
             let directory = output.join(abi);
             std::fs::create_dir_all(&directory).map_err(|error| format!("{abi}: {error}"))?;
             let library = directory.join(NATIVE_LIBRARY);
-            files::copy(&built, &library).map_err(|error| format!("{abi}: {error}"))?;
+            strip(toolchain, &built, &library)?;
             Ok(((*abi).to_owned(), library))
         })
         .collect()
@@ -560,6 +576,7 @@ fn version(arguments: &[String]) -> Result<(), String> {
 
 pub fn run(arguments: &[String]) -> Result<(), String> {
     match arguments.first().map(String::as_str) {
+        Some("symbolicate") => crate::android_symbols::run(&arguments[1..]),
         Some("verify") => verify_release(&arguments[1..]),
         Some("version") => version(&arguments[1..]),
         Some("build") => build(&arguments[1..]),

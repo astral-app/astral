@@ -26,7 +26,7 @@ CI also runs on main every night at 02:07 UTC. A scheduled run is a full run, li
 
 ## Shared build cache
 
-Every mbx step in `ci.yml` keys its GitHub objects cache with `.github/actions/deps`: a digest of `rust-toolchain.toml` and the external packages in `Cargo.lock`, then the job. A version bump of astral's own crates leaves the digest alone, so an entry is saved once per dependency change instead of after every beta, and the jobs that hit it skip a 2 GB upload. A job whose own entry is missing restores the newest entry any job saved for the same digest, then for the same toolchain alone. `cli` runs first, so after a dependency change `android-core`, `package` and the rest start from its objects, and a toolchain bump never restores objects built by the old compiler. The Rust lint and test builds share a `mbx-tests` key of their own.
+Every mbx step in `ci.yml`, the release builds, the website and the editor extension key their GitHub objects cache with `.github/actions/deps`: a digest of `rust-toolchain.toml` and the external packages in `Cargo.lock`, then the job. A version bump of astral's own crates leaves the digest alone, so an entry is saved once per dependency change instead of after every beta, and the jobs that hit it skip a 2 GB upload. A job whose own entry is missing restores the newest entry any job saved for the same digest, then for the same toolchain alone. `cli` runs first, so after a dependency change `android-core`, `package` and the rest start from its objects, and a toolchain bump never restores objects built by the old compiler. The Rust lint and test builds share a `mbx-tests` key of their own.
 
 `MBX_REMOTE_URL` turns on the remote `astral/shared` namespace. It stays unset: reading objects one by one from R2 took 2272 s where the same build took 164 s without it.
 
@@ -51,6 +51,8 @@ The picker (`runners.yml`) waits for a busy homelab, up to 1 minute for `cli` an
 ## Release natives
 
 With `ASTRAL_RUST_PROFILE=release` the iOS dylib and the Android library rebuild the standard library (`-Zbuild-std=std,panic_abort`) with `-Cpanic=immediate-abort`, so no panic formatting or unwinding code ships. That took the stripped iOS dylib from 13,566,000 to 12,924,880 bytes (−4.7%). A panic then traps at once; the crash handler still records the faulting address. `ASTRAL_PREBUILT_STD=1` builds against the prebuilt standard library instead.
+
+The packages carry the Android library stripped. The unstripped one stays in the `astral-android-symbols` artifact of the release run for 90 days, next to `astral-ios-symbols`. `astral android symbolicate --library libastral.so report.txt` adds function names and lines to a crash report, and refuses a library whose build id differs from the one in the report. Without `--library` it reads the library in `target`.
 
 Release compiles (`artifacts.yml`'s `deb` and `android` jobs) keep mbx's object cache and the Pluto archives in the Actions cache, which Avrea serves from a proxy on its runners, so a release only recompiles what changed since the last one. Avrea's persistent disks would keep the whole `target` directory instead; they are a paid repository setting and stay off.
 
