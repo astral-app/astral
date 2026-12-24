@@ -1,10 +1,11 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::app::cloud::api::{self, ApiError};
+use crate::app::cloud::local;
 
 const RATINGS_PATH: &str = "/v1/addons/ratings";
 const MAX_RATINGS_BYTES: u64 = 512 * 1024;
@@ -26,6 +27,38 @@ pub struct Review {
     #[serde(default)]
     pub body: String,
     pub updated_at: i64,
+    #[serde(default)]
+    pub version: Option<String>,
+    #[serde(default)]
+    pub reply: Option<String>,
+    #[serde(default)]
+    pub reply_author: Option<String>,
+}
+
+/// A review others reported or a maintainer hid, as only maintainers see it.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct ReportedReview {
+    pub addon_id: String,
+    #[serde(flatten)]
+    pub review: Review,
+    pub hidden: u8,
+    pub reports: u32,
+    #[serde(default)]
+    pub reasons: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Reported {
+    #[default]
+    Unknown,
+    Loading,
+    Failed(String),
+    Listed(Vec<ReportedReview>),
+}
+
+#[derive(Deserialize)]
+struct ReportedAnswer {
+    reviews: Vec<ReportedReview>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -34,10 +67,17 @@ pub struct Listing {
     pub rating: Rating,
     #[serde(default)]
     pub reviews: Vec<Review>,
+    #[serde(default)]
+    pub moderator: bool,
 }
 
 static RATINGS: Mutex<BTreeMap<String, Rating>> = Mutex::new(BTreeMap::new());
 static LISTINGS: Mutex<BTreeMap<String, Listing>> = Mutex::new(BTreeMap::new());
+static REPORTED: Mutex<Reported> = Mutex::new(Reported::Unknown);
+
+const REPORTED_PATH: &str = "/v1/reviews/reported";
+const HIDDEN_BUCKET: &str = "astral::reviews";
+const HIDDEN: &str = "hidden";
 
 fn held<T>(mutex: &'static Mutex<T>) -> MutexGuard<'static, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -115,7 +155,8 @@ pub fn refresh_ratings(done: impl FnOnce() + Send + 'static) {
 pub fn load(identifier: &str, done: impl FnOnce(Result<(), String>) + Send + 'static) {
     let identifier = identifier.to_owned();
     crate::support::executor::spawn(move || {
-        let reply = api::call("GET", &path(&identifier), None, None);
+        let token = crate::app::cloud::account::token();
+        let reply = api::call("GET", &path(&identifier), None, token.as_deref());
         done(remember_reply(&identifier, reply));
     });
 }
@@ -124,10 +165,11 @@ pub fn submit(
     identifier: &str,
     rating: u8,
     body: &str,
+    version: Option<&str>,
     done: impl FnOnce(Result<(), String>) + Send + 'static,
 ) {
     let identifier = identifier.to_owned();
-    let review = json!({"rating": rating, "body": body});
+    let review = json!({"rating": rating, "body": body, "version": version});
     crate::support::executor::spawn(move || {
         let reply = api::authenticated("PUT", &path(&identifier), Some(&review));
         done(remember_reply(&identifier, reply));
@@ -140,4 +182,135 @@ pub fn remove(identifier: &str, done: impl FnOnce(Result<(), String>) + Send + '
         let reply = api::authenticated("DELETE", &path(&identifier), None);
         done(remember_reply(&identifier, reply));
     });
+}
+
+fn send(
+    identifier: &str,
+    path: String,
+    body: Value,
+    done: impl FnOnce(Result<(), String>) + Send + 'static,
+) {
+    let identifier = identifier.to_owned();
+    crate::support::executor::spawn(move || {
+        let reply = api::authenticated("PUT", &path, Some(&body));
+        done(remember_reply(&identifier, reply));
+    });
+}
+
+pub fn report(
+    identifier: &str,
+    author: &str,
+    reason: &str,
+    done: impl FnOnce(Result<(), String>) + Send + 'static,
+) {
+    send(
+        identifier,
+        format!("{}/{author}/report", path(identifier)),
+        json!({"reason": reason}),
+        done,
+    );
+}
+
+pub fn reply(
+    identifier: &str,
+    author: &str,
+    body: &str,
+    done: impl FnOnce(Result<(), String>) + Send + 'static,
+) {
+    send(
+        identifier,
+        format!("{}/{author}/reply", path(identifier)),
+        json!({"body": body}),
+        done,
+    );
+}
+
+pub fn reported() -> Reported {
+    held(&REPORTED).clone()
+}
+
+pub fn forget_reported() {
+    *held(&REPORTED) = Reported::Unknown;
+}
+
+pub fn read_reported(answer: Result<Value, ApiError>) -> Reported {
+    let listed = answer.map_err(|error| error.message).and_then(|answer| {
+        serde_json::from_value::<ReportedAnswer>(answer)
+            .map_err(|error| format!("Failed to read the reported reviews: {error}"))
+    });
+
+    match listed {
+        Ok(answer) => Reported::Listed(answer.reviews),
+        Err(message) => Reported::Failed(message),
+    }
+}
+
+fn request_reported(
+    method: &'static str,
+    path: String,
+    body: Option<Value>,
+    done: impl FnOnce() + Send + 'static,
+) {
+    *held(&REPORTED) = Reported::Loading;
+    crate::support::executor::spawn(move || {
+        let answer = read_reported(api::authenticated(method, &path, body.as_ref()));
+        *held(&REPORTED) = answer;
+        done();
+    });
+}
+
+pub fn load_reported(done: impl FnOnce() + Send + 'static) {
+    request_reported("GET", REPORTED_PATH.to_owned(), None, done);
+}
+
+/// Settles a reported review for everyone: hides or shows it and clears its reports.
+pub fn settle(identifier: &str, author: &str, hidden: bool, done: impl FnOnce() + Send + 'static) {
+    held(&LISTINGS).remove(identifier);
+    request_reported(
+        "PUT",
+        format!("{REPORTED_PATH}/{identifier}/{author}"),
+        Some(json!({"hidden": hidden})),
+        done,
+    );
+}
+
+fn hidden_key(identifier: &str, author: &str) -> String {
+    format!("{identifier}/{author}")
+}
+
+fn hidden_reviews() -> Vec<String> {
+    local::get(HIDDEN_BUCKET, HIDDEN)
+        .and_then(|hidden| serde_json::from_value(hidden).ok())
+        .unwrap_or_default()
+}
+
+fn save_hidden(hidden: &[String]) {
+    let value = (!hidden.is_empty()).then(|| json!(hidden));
+    local::put(HIDDEN_BUCKET, HIDDEN, value);
+}
+
+pub fn hidden_here(identifier: &str) -> BTreeSet<String> {
+    let prefix = hidden_key(identifier, "");
+
+    hidden_reviews()
+        .iter()
+        .filter_map(|key| key.strip_prefix(&prefix).map(str::to_owned))
+        .collect()
+}
+
+pub fn hide_here(identifier: &str, author: &str) {
+    let mut hidden = hidden_reviews();
+    let key = hidden_key(identifier, author);
+
+    if !hidden.contains(&key) {
+        hidden.push(key);
+        save_hidden(&hidden);
+    }
+}
+
+pub fn show_all_here(identifier: &str) {
+    let prefix = hidden_key(identifier, "");
+    let mut hidden = hidden_reviews();
+    hidden.retain(|key| !key.starts_with(&prefix));
+    save_hidden(&hidden);
 }
