@@ -562,16 +562,6 @@ fn a_shared_video_shows_its_first_picture() {
 }
 
 #[test]
-fn a_shared_video_shows_its_first_picture() {
-    let mut run = start(None, "usual");
-    run.simulator
-        .act_as(&json!({ "kind": "share", "user": SOL, "part": "video" }))
-        .expect("it was sent");
-    run.tick();
-    assert!(run.shows("studio-clip.mp4?format=webp"));
-}
-
-#[test]
 fn a_moderator_may_delete_what_others_wrote() {
     let mut run = start(None, "moderator");
     let (row, _) = run.row("the new build looks");
