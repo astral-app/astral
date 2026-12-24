@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.57.0"
 published = "0.57.0"
-sequence = 86
+sequence = 88
 
 [compatibility]
 passive = []
@@ -519,8 +519,8 @@ permissions = ["events.gateway", "events.lifecycle", "ui.notifications", "backgr
 [[plugins]]
 id = "astral.preview-message"
 name = "Preview Message"
-version = "0.0.13"
-min_api_version = "0.2.0"
+version = "0.0.14"
+min_api_version = "0.22.0"
 description = "Preview a message before sending it."
 icon = "ChatDotsIcon"
 permissions = [
@@ -538,6 +538,23 @@ base = "plugins/astral.preview-message/"
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.13"
+min_api_version = "0.2.0"
+commit = "29956f363ae6ce32b699c913038aedfd5a894dce"
+folder = "packages/addons/plugins/preview-message"
+base = "plugins/astral.preview-message@0.0.13/"
+permissions = [
+	"ui.composer",
+	"ui.insert",
+	"ui.dialogs",
+	"ui.toasts",
+	"discord.users",
+	"discord.guilds",
+	"discord.members",
+	"events.gateway",
+]
 
 [[plugins.previous]]
 version = "0.0.10"
@@ -1221,7 +1238,7 @@ permissions = ["events.messages", "ui.haptics", "discord.guilds", "discord.relat
 [[plugins]]
 id = "astral.enhanced-blocking"
 name = "Enhanced Blocking"
-version = "0.0.12"
+version = "0.0.13"
 min_api_version = "0.21.0"
 description = "Hides messages by user, keyword or reply author, including people you blocked, edits and messages already loaded."
 icon = "EyeSlashIcon"
@@ -2601,7 +2618,7 @@ permissions = ["events.gateway", "net.discord", "discord.api"]
 [[plugins]]
 id = "astral.split-large-messages"
 name = "Split Large Messages"
-version = "0.1.3"
+version = "0.1.4"
 min_api_version = "0.2.0"
 description = "Sends a message over Discord's length limit as several messages instead of failing."
 icon = "TextIcon"
@@ -3065,6 +3082,17 @@ name = "Campfire"
 version = "0.0.1"
 description = "Warm amber colours, Avenir Next text and soft bell chimes, together in one tap."
 base = "bundles/campfire/"
+
+[[bundles.authors]]
+name = "adrian"
+id = "224617799434108928"
+
+[[bundles]]
+id = "fair-dinkum"
+name = "Fair Dinkum"
+version = "0.0.1"
+description = "The whole flamin' lot, mate: green and gold, a kookaburra on the blower, snags for arrows, drop bears in ya emoji and a larrikin font. Too easy."
+base = "bundles/fair-dinkum/"
 
 [[bundles.authors]]
 name = "adrian"
