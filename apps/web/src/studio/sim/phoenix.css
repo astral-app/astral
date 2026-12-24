@@ -295,6 +295,7 @@
 
 .phoenix-input {
 	border: none;
+	background: transparent;
 	outline: none;
 	font: inherit;
 	min-width: 0;

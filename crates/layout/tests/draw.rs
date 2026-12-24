@@ -590,6 +590,28 @@ fn inspecting_points_at_what_is_seen() {
 }
 
 #[test]
+fn inspecting_keeps_buttons_that_draw_nothing_themselves() {
+    let request: Request = serde_json::from_value(json!({
+        "width": 100,
+        "height": 100,
+        "texts": {},
+        "tree": { "id": 1, "kind": "stack", "props": { "width": "fill", "height": "fill" }, "children": [
+            { "id": 2, "kind": "view", "props": { "width": 44, "height": 44, "on": ["press"] }, "children": [
+                { "id": 3, "kind": "view", "props": { "width": 10, "height": 10, "background": "#ff0000ff" }, "children": [] },
+            ] },
+        ] },
+    }))
+    .expect("a request");
+    let targets = draw_inspected(&request.tree, &layout(&request)).targets;
+    let found: Vec<_> = targets
+        .iter()
+        .map(|target| (target.path.as_str(), target.unseen))
+        .collect();
+
+    assert_eq!(found, [("0", true), ("0.0", false)]);
+}
+
+#[test]
 fn a_popover_opens_beside_its_button_over_everything() {
     let request: Request = serde_json::from_value(json!({
         "width": 400.0,

@@ -206,6 +206,7 @@ fn history_exchange() -> (HttpRequest, HttpResponse) {
         path,
         headers: vec![("accept".into(), "application/json".into())],
         body: Vec::new(),
+        ..HttpRequest::default()
     };
 
     let messages = json!([

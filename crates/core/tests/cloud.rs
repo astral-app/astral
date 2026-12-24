@@ -578,6 +578,73 @@ fn only_other_devices_can_be_signed_out_from_the_list() {
     assert!(matches!(read(Ok(json!({}))), Sessions::Failed(_)));
 }
 
+#[test]
+fn only_addons_of_a_known_kind_are_asked_about_when_sent_from_the_website() {
+    use astral_core::app::cloud::sent_installs::read;
+
+    let sent = read(&json!({ "installs": [
+        { "kind": "plugin", "id": "astral.a", "sent_at": 5 },
+        { "kind": "url", "id": "https://evil.example", "sent_at": 5 },
+        { "kind": "theme" },
+    ] }));
+    assert_eq!(sent.len(), 1);
+    assert_eq!(
+        (sent[0].kind.as_str(), sent[0].id.as_str()),
+        ("plugin", "astral.a")
+    );
+    assert!(read(&json!({})).is_empty());
+}
+
+#[test]
+fn the_stored_data_page_lists_everything_the_service_keeps() {
+    use astral_core::app::cloud::stored_data::{StoredData, read};
+    use astral_core::settings::stored_data_page::rows;
+
+    let data = json!({
+        "account": { "id": "7", "name": "Ada" },
+        "devices": [{ "device": "iPhone SE" }],
+        "sync": { "updated_at": 1000, "document": { "addons": {
+            "plugins": { "installs": [{ "id": "a" }, { "id": "b" }] },
+            "themes": { "installs": [{ "id": "c" }] },
+        } } },
+        "workspace": null,
+        "reviews": [{}],
+        "review_reports": [],
+        "usage": { "minutes": 125 },
+        "github_login": null,
+        "badges": { "sponsor": true, "contributor": false },
+        "phone_installs": [{ "kind": "plugin", "addon_id": "a" }],
+        "support_threads": null,
+    });
+
+    let StoredData::Listed(listed) = read(Ok(data)) else {
+        panic!("the copy reads");
+    };
+
+    let details: Vec<(String, String)> = rows(&listed)
+        .iter()
+        .map(|row| (row.key.replace("stored.", ""), row.detail.clone()))
+        .collect();
+    let expected = [
+        ("account", "Ada"),
+        ("devices", "1"),
+        ("sync", "3"),
+        ("workspace", "0"),
+        ("reviews", "1"),
+        ("reports", "0"),
+        ("usage", "2"),
+        ("github", "None"),
+        ("badges", "1"),
+        ("waiting", "1"),
+        ("support", "0"),
+    ];
+    assert_eq!(
+        details,
+        expected.map(|(key, detail)| (key.to_owned(), detail.to_owned()))
+    );
+    assert!(matches!(read(Ok(json!({}))), StoredData::Failed(_)));
+}
+
 fn scheduled_phone(shown: Option<&str>, on: bool, day: &str) -> Document {
     doc(
         vec![],

@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 use flate2::Compression;
 use flate2::write::GzEncoder;
+use lzma_rust2::{XzOptions, XzWriter};
 
 const AR_MAGIC: &[u8] = b"!<arch>\n";
 const DEBIAN_BINARY: &[u8] = b"2.0\n";
@@ -12,6 +13,7 @@ const TAR_PREFIX: usize = 155;
 const DIRECTORY_MODE: u32 = 0o755;
 const FILE_MODE: u32 = 0o644;
 const EXECUTABLE_MODE: u32 = 0o755;
+const XZ_PRESET: u32 = 9;
 
 pub struct Entry {
     pub path: String,
@@ -78,16 +80,14 @@ fn tar_header(entry: &Entry, modified: u64) -> Result<[u8; TAR_BLOCK], String> {
     Ok(header)
 }
 
-pub fn tar_gz(entries: &[Entry], modified: u64) -> Result<Vec<u8>, String> {
-    let mut encoder = GzEncoder::new(Vec::new(), Compression::best());
-
+fn write_tar(output: &mut impl Write, entries: &[Entry], modified: u64) -> Result<(), String> {
     let root = Entry {
         path: ".".into(),
         contents: None,
         executable: false,
     };
 
-    let mut write = |bytes: &[u8]| encoder.write_all(bytes).map_err(|error| error.to_string());
+    let mut write = |bytes: &[u8]| output.write_all(bytes).map_err(|error| error.to_string());
     write(&tar_header(&root, modified)?)?;
 
     for entry in entries {
@@ -103,7 +103,20 @@ pub fn tar_gz(entries: &[Entry], modified: u64) -> Result<Vec<u8>, String> {
         }
     }
 
-    write(&[0u8; TAR_BLOCK * 2])?;
+    write(&[0u8; TAR_BLOCK * 2])
+}
+
+pub fn tar_gz(entries: &[Entry], modified: u64) -> Result<Vec<u8>, String> {
+    let mut encoder = GzEncoder::new(Vec::new(), Compression::best());
+    write_tar(&mut encoder, entries, modified)?;
+
+    encoder.finish().map_err(|error| error.to_string())
+}
+
+fn tar_xz(entries: &[Entry], modified: u64) -> Result<Vec<u8>, String> {
+    let options = XzOptions::with_preset(XZ_PRESET);
+    let mut encoder = XzWriter::new(Vec::new(), options).map_err(|error| error.to_string())?;
+    write_tar(&mut encoder, entries, modified)?;
 
     encoder.finish().map_err(|error| error.to_string())
 }
@@ -135,8 +148,8 @@ pub fn deb(control: &[Entry], data: &[Entry], modified: u64) -> Result<Vec<u8>, 
     );
     ar_member(
         &mut archive,
-        "data.tar.gz",
-        &tar_gz(data, modified)?,
+        "data.tar.xz",
+        &tar_xz(data, modified)?,
         modified,
     );
 

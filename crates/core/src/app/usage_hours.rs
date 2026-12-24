@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use super::cloud::{account, api};
+use super::cloud::{self, account, api};
 use crate::support::executor;
 
 const SAMPLE_EVERY: Duration = Duration::from_secs(60);
@@ -105,7 +105,7 @@ fn send(minutes: u64) {
 }
 
 fn count_minute() {
-    if account::current().is_none() || !in_use() {
+    if account::current().is_none() || !cloud::counts_hours() || !in_use() {
         return;
     }
 
@@ -127,6 +127,12 @@ fn tick() {
 
     count_minute();
     executor::after(SAMPLE_EVERY, tick);
+}
+
+pub fn forget_uncounted() {
+    if !cloud::counts_hours() {
+        take_pending();
+    }
 }
 
 pub fn shown() {

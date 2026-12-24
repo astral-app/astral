@@ -338,6 +338,12 @@ export const SpeakerIcon = icon(() => (
 		<path d='M18.5 6.5a7.5 7.5 0 0 1 0 11' />
 	</>
 ));
+export const SpeakerOffIcon = icon(() => (
+	<>
+		<path d='M4 9.5h3.5L12 5.5v13l-4.5-4H4Z' />
+		<path d='m16 9.5 5 5M21 9.5l-5 5' />
+	</>
+));
 export const ServerIcon = icon(() => (
 	<>
 		<rect x='3.5' y='4' width='17' height='7' rx='2.5' />

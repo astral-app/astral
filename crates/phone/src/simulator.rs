@@ -3479,6 +3479,7 @@ impl Simulator {
             } else {
                 body.to_string().into_bytes()
             },
+            ..HttpRequest::default()
         };
         let (request, exchange) =
             match exchange::begin_request(request.clone(), exchange::EVERY_STAGE) {

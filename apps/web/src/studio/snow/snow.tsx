@@ -2,49 +2,49 @@ import './snow.css';
 
 import { onSettled } from 'solid-js';
 
-const FLAKES = {
-	amount: 420,
-	maxParticles: 600,
-	size: [1.2, 4.2],
-	fallSpeed: [16, 46],
-	swingSpeed: [0.2, 0.7],
-	amplitude: [8, 28],
-	color: 'rgb(236 238 255 / 0.5)',
-	dprCap: 2,
-} as const;
+import { Snowfall } from './snowfall';
+
+const LESS_MOTION = '(prefers-reduced-motion: reduce)';
 
 /**
- * Snow trickling down over the studio. It never takes a click, and it rests while the tab is hidden or the system
- * asks for less motion.
+ * Snow trickling down over the studio, as crystals once you zoom in. It never takes a click, and it stays away while
+ * the system asks for less motion.
  * @returns The snow.
  */
 export function Snow() {
-	let sky: HTMLDivElement | undefined;
 	let canvas: HTMLCanvasElement | undefined;
 
 	onSettled(() => {
-		let melt: (() => void) | undefined;
-		let gone = false;
+		const context = canvas?.getContext('2d');
+		const lessMotion = matchMedia(LESS_MOTION);
 
-		void import('snowfall-canvas').then(({ SnowfallCanvas }) => {
-			if (gone || !sky || !canvas) {
-				return;
+		if (!canvas || !context) {
+			return;
+		}
+
+		const snowfall = new Snowfall(canvas, context);
+
+		function follow() {
+			snowfall.stop();
+
+			if (lessMotion.matches) {
+				canvas?.getContext('2d')?.reset();
+			} else {
+				snowfall.start();
 			}
+		}
 
-			const snowfall = new SnowfallCanvas({ container: sky, canvas, config: FLAKES });
-
-			snowfall.start();
-			melt = () => snowfall.destroy();
-		});
+		follow();
+		lessMotion.addEventListener('change', follow);
 
 		return () => {
-			gone = true;
-			melt?.();
+			lessMotion.removeEventListener('change', follow);
+			snowfall.stop();
 		};
 	});
 
 	return (
-		<div class='pg-snow' aria-hidden='true' ref={(element) => (sky = element)}>
+		<div class='pg-snow' aria-hidden='true'>
 			<canvas ref={(element) => (canvas = element)} />
 		</div>
 	);

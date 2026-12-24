@@ -189,6 +189,7 @@ pub fn request_of(value: &Value) -> HttpRequest {
         path: text("path"),
         headers: headers_of(value.get("headers").unwrap_or(&Value::Null)),
         body: body_of(value),
+        ..HttpRequest::default()
     }
 }
 

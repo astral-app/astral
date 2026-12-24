@@ -1,6 +1,6 @@
 [package]
 name = "astral-tools"
-version = "0.55.1"
+version = "0.56.0"
 edition = "2024"
 publish = false
 autotests = false
@@ -137,7 +137,7 @@ unreadable_literal = "deny"
 wildcard_imports = "deny"
 
 [dev-dependencies]
-lzma-rs = "0.3"
+lzma-rust2 = "0.27"
 
 [dev-dependencies.tar]
 version = "0.4"
