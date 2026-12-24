@@ -233,10 +233,6 @@ assert(toasts[#toasts] == "AUTHORIZE_TO_VOTE")
 presser({}, sign_in_button.action)
 local authorize = discord_requests[#discord_requests]
 assert(authorize.options.method == "POST" and authorize.options.path:find("/oauth2/authorize?client_id=", 1, true))
-authorize.callback({ ok = false, status = 0, error = "declined" })
-assert(auth == nil and stored.token == nil)
-presser({}, sign_in_button.action)
-authorize = discord_requests[#discord_requests]
 authorize.callback({ ok = false, status = 401 })
 assert(auth.callback == "https://manti.vendicated.dev/api/reviewdb/auth")
 auth.fn("https://manti.vendicated.dev/api/reviewdb/auth?code=abc")

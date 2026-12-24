@@ -175,8 +175,8 @@ permissions = [
 [[plugins]]
 id = "astral.reviewdb"
 name = "ReviewDB"
-version = "0.0.20"
-min_api_version = "0.21.0"
+version = "0.0.19"
+min_api_version = "0.10.0"
 description = "Leave reviews on other users' profiles and see what others think of you."
 icon = "StarIcon"
 permissions = [
@@ -1658,7 +1658,7 @@ permissions = ["ui.patch"]
 [[plugins]]
 id = "astral.dearrow"
 name = "Dearrow"
-version = "0.0.8"
+version = "0.0.7"
 min_api_version = "0.20.0"
 description = "Makes YouTube embed titles and thumbnails less sensationalist, powered by DeArrow."
 icon = "ImageIcon"
