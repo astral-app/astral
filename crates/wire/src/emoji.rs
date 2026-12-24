@@ -28,7 +28,8 @@ const TRACKED_NODES: usize = 4096;
 const TRACKED_BYTES: usize = 16 * 1024;
 const REACTION_SIZE: f64 = 20.0;
 const LONE_GLYPH_MIN_SIZE: f64 = 24.0;
-const LONE_GLYPH_MAX_BYTES: usize = 32;
+const LONE_GLYPH_MAX_BYTES: usize = GLYPH_CAPACITY;
+const EMOJI_STYLE: char = '\u{FE0F}';
 const VARIATION_SELECTOR: &[u8] = b"-fe0f";
 
 type EmojiProperty = (u16, u8, Vec<u8>);
@@ -547,6 +548,11 @@ fn is_emoji_scalar(point: u32) -> bool {
     matches!(point, 0x20E3 | 0x2190..=0x2BFF | 0x3030 | 0x303D | 0x3297 | 0x3299 | 0x1F000..=0x1FAFF)
 }
 
+/// Characters that are plain text unless the emoji style follows them, such as the copyright sign.
+fn is_styled_emoji_scalar(point: u32) -> bool {
+    matches!(point, 0xA9 | 0xAE | 0x203C | 0x2049 | 0x2122 | 0x2139)
+}
+
 fn is_emoji_joiner(character: char) -> bool {
     matches!(character, '\u{200D}' | '\u{FE0F}' | '\u{E0020}'..='\u{E007F}' | '0'..='9' | '#' | '*')
 }
@@ -559,11 +565,13 @@ fn glyph_codepoints(text: &[u8]) -> Option<Vec<u8>> {
     let text = core::str::from_utf8(text).ok()?;
     let mut emoji = false;
     let mut points = Vec::new();
+    let mut characters = text.chars().peekable();
 
-    for character in text.chars() {
+    while let Some(character) = characters.next() {
         let point = character as u32;
+        let styled = characters.peek() == Some(&EMOJI_STYLE);
 
-        if is_emoji_scalar(point) {
+        if is_emoji_scalar(point) || styled && is_styled_emoji_scalar(point) {
             emoji = true;
         } else if !is_emoji_joiner(character) {
             return None;
@@ -756,6 +764,20 @@ mod tests {
         assert_eq!(
             glyph_codepoints("1️⃣".as_bytes()).as_deref(),
             Some(&b"31-fe0f-20e3"[..])
+        );
+        assert_eq!(
+            glyph_codepoints("©️".as_bytes()).as_deref(),
+            Some(&b"a9-fe0f"[..])
+        );
+        assert_eq!(
+            glyph_codepoints("‼️".as_bytes()).as_deref(),
+            Some(&b"203c-fe0f"[..])
+        );
+        assert_eq!(glyph_codepoints("©".as_bytes()), None);
+        assert_eq!(glyph_codepoints("™".as_bytes()), None);
+        assert_eq!(
+            glyph_codepoints("👨🏻‍❤️‍💋‍👨🏻".as_bytes()).as_deref(),
+            Some(&b"1f468-1f3fb-200d-2764-fe0f-200d-1f48b-200d-1f468-1f3fb"[..])
         );
         assert_eq!(glyph_codepoints(b"hi"), None);
         assert_eq!(glyph_codepoints(b"12"), None);
