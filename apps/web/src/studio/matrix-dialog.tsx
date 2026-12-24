@@ -43,15 +43,7 @@ function cellsFor(main: Session, locales: string[]): MatrixCell[] {
 			session.fromLink = main.fromLink;
 			void session
 				.load()
-				.then(() =>
-					session.open(
-						main.source,
-						{},
-						main.authors,
-						'',
-						main.files,
-					),
-				);
+				.then(() => session.open(main.source, {}, main.authors, '', main.files));
 
 			return { platform, locale: entry.locale, label: `${label} · ${entry.label}`, session };
 		}),

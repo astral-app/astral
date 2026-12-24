@@ -22,11 +22,7 @@ export function HeldOffline(props: { session: Session }) {
 				<span title='It can use the internet, and your astral account when you are signed in, once you allow it.'>
 					<b>Offline</b> Opened from a link
 				</span>
-				<button
-					type='button'
-					class='pg-input'
-					onClick={() => props.session.letOnline()}
-				>
+				<button type='button' class='pg-input' onClick={() => props.session.letOnline()}>
 					Let it go online
 				</button>
 			</div>
