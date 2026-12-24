@@ -8,6 +8,7 @@ use ed25519_dalek::pkcs8::EncodePrivateKey;
 use ed25519_dalek::pkcs8::spki::der::pem::LineEnding;
 
 use crate::flags::Flags;
+use crate::repo;
 
 use crate::signing::{
     SignMessage, name_of, write_pack_signature_with, write_plugin_signature_with,
