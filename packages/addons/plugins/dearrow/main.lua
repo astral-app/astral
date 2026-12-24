@@ -15,9 +15,8 @@ section:choice("replace", t("REPLACE"), {
 section:switch("by_default", t("DEARROW_BY_DEFAULT"), true, t("DEARROW_BY_DEFAULT_SUBTITLE"))
 section:switch("show_toggle", t("SHOW_TOGGLE"), true, t("SHOW_TOGGLE_SUBTITLE"))
 
-local branding
-local messages = {}
-local order = {}
+local branding, layer
+local videos = astral.cache.lru(REMEMBERED)
 local flipped = {}
 
 local fn video_id(url)
@@ -106,41 +105,22 @@ local fn apply(embed, found)
 	return changed
 end
 
-local fn copy(value)
-	if type(value) != "table" then
-		return value
-	end
-	local result = {}
-	for key, item in value do
-		result[key] = copy(item)
-	end
-	return result
-end
-
-local fn remember(message)
-	if not messages[message.id] then
-		order[#order + 1] = message.id
-		if #order > REMEMBERED then
-			messages[table.remove(order, 1)] = nil
+local fn has_embedded_video(message)
+	for _, embed in ipairs(type(message.embeds) == "table" and message.embeds or {}) do
+		if embed_video(embed) then
+			return true
 		end
 	end
-	messages[message.id] = { channel_id = message.channel_id, embeds = copy(message.embeds) }
+	return false
 end
 
 local fn rebrand(message)
-	if type(message) != "table" or type(message.embeds) != "table" or not message.id then
-		return false
+	if not message.id or not has_embedded_video(message) then
+		return nil
 	end
-	local videos = false
-	for _, embed in ipairs(message.embeds) do
-		videos = videos or embed_video(embed) != nil
-	end
-	if not videos then
-		return false
-	end
-	remember(message)
+	videos:set(message.id, true)
 	if not wanted(message.id) then
-		return false
+		return nil
 	end
 	local changed = false
 	for _, embed in ipairs(message.embeds) do
@@ -150,28 +130,7 @@ local fn rebrand(message)
 			changed = apply(embed, found) or changed
 		end
 	end
-	return changed
-end
-
-local REDRAWN = "astral_dearrow"
-
-local fn redraw(message_id)
-	local stored = messages[message_id]
-	if not stored then
-		return
-	end
-	local message = { id = message_id, channel_id = stored.channel_id, embeds = copy(stored.embeds) }
-	if wanted(message_id) then
-		for _, embed in ipairs(message.embeds) do
-			local id = embed_video(embed)
-			local found = id and branding:get(id, message_id)
-			if found then
-				apply(embed, found)
-			end
-		end
-	end
-	message[REDRAWN] = true
-	astral.gateway.dispatch(astral.DispatchType.MessageUpdate, message)
+	return changed and message or nil
 end
 
 local fn load_branding(ids, done)
@@ -191,39 +150,30 @@ branding = astral.cache.lookup({
 	load = load_branding,
 	at_once = REQUESTS_AT_ONCE,
 	capacity = REMEMBERED,
-	ready = fn(_videos, waiting)
-		for _, message_id in ipairs(waiting) do
-			redraw(message_id)
-		end
-	end,
+	ready = |_, waiting| -> layer:redraw(waiting),
 })
 
-astral.messages.hook({
-	receive = fn(message)
-		if message[REDRAWN] then
-			message[REDRAWN] = nil
-			return message
-		end
-		return rebrand(message) and message or nil
-	end,
-})
+layer = astral.messages.layer(rebrand)
 
-local fn has_video(node)
-	return astral.settings.get("show_toggle", true) == true and messages[node.message_id] != nil
+for _, setting in ipairs({ "replace", "by_default" }) do
+	astral.settings.on_change(setting, || -> layer:redraw())
 end
 
-astral.ui.message_action(t("SHOW_ORIGINAL_EMBED"), fn(node)
+local fn flip(node)
 	flipped[node.message_id] = not flipped[node.message_id]
-	redraw(node.message_id)
-end, {
+	layer:redraw(node.message_id)
+end
+
+local fn has_video(node)
+	return astral.settings.get("show_toggle", true) == true and videos:has(node.message_id)
+end
+
+astral.ui.message_action(t("SHOW_ORIGINAL_EMBED"), flip, {
 	icon = "res://ic_mana_refresh",
 	when = |node| -> has_video(node) and wanted(node.message_id),
 })
 
-astral.ui.message_action(t("DEARROW_EMBED"), fn(node)
-	flipped[node.message_id] = not flipped[node.message_id]
-	redraw(node.message_id)
-end, {
+astral.ui.message_action(t("DEARROW_EMBED"), flip, {
 	icon = "res://ic_mana_image",
 	when = |node| -> has_video(node) and not wanted(node.message_id),
 })

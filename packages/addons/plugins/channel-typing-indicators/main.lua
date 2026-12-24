@@ -154,10 +154,10 @@ astral.events.on(astral.Event.Gateway, fn(event)
 		typing[data.channel_id] = typing[data.channel_id] or {}
 		typing[data.channel_id][data.user_id] = astral.time.now_ms() + TYPING_MS
 		schedule_expiry()
-		astral.ui.refresh()
+		astral.ui.refresh({ channel = data.channel_id })
 	elseif event.type == astral.DispatchType.MessageCreate and type(data.author) == "table" and typing[data.channel_id] then
 		typing[data.channel_id][data.author.id] = nil
-		astral.ui.refresh()
+		astral.ui.refresh({ channel = data.channel_id })
 	end
 	return nil
 end, { astral.DispatchType.Ready, astral.DispatchType.TypingStart, astral.DispatchType.MessageCreate })
@@ -169,7 +169,7 @@ local fn visible(channel, node)
 	return astral.settings.get("muted", false) or not astral.discord.muted(channel)
 end
 
-astral.ui.insert({ id = "navigation.channel:", path = ">>" }, fn(node)
+astral.ui.insert({ id = "navigation.channel:", around = { { type = astral.PatchNodeType.Image }, { type = astral.PatchNodeType.Text } } }, fn(node)
 	local channel = node.key
 	if not visible(channel, node) then
 		return nil

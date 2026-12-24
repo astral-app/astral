@@ -252,7 +252,7 @@ local fn showing_gifs(id)
 	return false
 end
 
-astral.ui.insert({ id = "expression.search", path = "^^" }, fn(node)
+astral.ui.insert({ id = "expression.search", around = { type = astral.PatchNodeType.Image } }, fn(node)
 	if not node.node or not showing_gifs(node.node) then
 		return nil
 	end

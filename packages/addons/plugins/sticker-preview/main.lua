@@ -209,7 +209,7 @@ astral.ui.patch("Record Voice Message", fn(node)
 	end
 end)
 
-astral.ui.insert({ id = "composer.expressions", path = "^^^" }, fn(node)
+astral.ui.insert({ id = "composer.expressions", around = { id = "composer.attachments" }, path = "^" }, fn(node)
 	if not show_staged_send(node.channel_id) then
 		return nil
 	end

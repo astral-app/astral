@@ -1,9 +1,9 @@
 id = "astral.gif-provider-switcher"
 name = "GIF Provider Switcher"
 description = "Search GIFs from Tenor or Giphy instead of Klipy, with their suggestions, categories and /gif, and switch providers right from the GIF picker."
-version = "0.0.9"
+version = "0.0.10"
 icon = "ReactionIcon"
-min_api_version = "0.2.0"
+min_api_version = "0.20.0"
 main = "main.lua"
 permissions = ["network", "net.discord", "ui.insert", "ui.patch", "ui.toasts"]
 network_hosts = ["api.giphy.com", "api.tenor.com"]

@@ -25,6 +25,7 @@ local PATHS = {
 
 local drawn = astral.cache.lru(MAX_CACHED)
 local waiting = {}
+local layer
 
 local fn extension(name)
 	return type(name) == "string" and name:match("%.([%w]+)$") and name:match("%.([%w]+)$"):lower() or nil
@@ -83,37 +84,6 @@ local fn as_png(attachment, entry)
 	attachment.filename = (attachment.filename:gsub("%.[%w]+$", "")) .. ".png"
 end
 
-local fn copy(attachments)
-	local copied = {}
-	for index, attachment in ipairs(attachments) do
-		local fields = {}
-		for key, value in pairs(attachment) do
-			fields[key] = value
-		end
-		copied[index] = fields
-	end
-	return copied
-end
-
-local fn rewrite(attachments)
-	local changed = false
-	for _, attachment in ipairs(attachments) do
-		local entry = format_of(attachment) and drawn:get(attachment.id)
-		if entry?.data then
-			as_png(attachment, entry)
-			changed = true
-		end
-	end
-	return changed
-end
-
-local fn redraw(message)
-	local attachments = copy(message.attachments)
-	if rewrite(attachments) then
-		astral.gateway.dispatch(astral.DispatchType.MessageUpdate, { id = message.id, channel_id = message.channel_id, attachments = attachments })
-	end
-end
-
 local fn convert(id, url, done)
 	local callbacks = waiting[id]
 	if callbacks then
@@ -132,34 +102,22 @@ local fn convert(id, url, done)
 	end)
 end
 
-local fn draw(attachment, format, message)
-	convert(attachment.id, source_url(attachment, format), fn(entry)
-		if entry?.data then
-			redraw(message)
-		end
-	end)
-end
-
-local fn prepare(message)
-	if type(message) != "table" or type(message.attachments) != "table" then
-		return false
-	end
-	local snapshot = { id = message.id, channel_id = message.channel_id, attachments = copy(message.attachments) }
-	for _, attachment in ipairs(message.attachments) do
+local fn draw(message)
+	local changed = false
+	for _, attachment in ipairs(type(message.attachments) == "table" and message.attachments or {}) do
 		local format = format_of(attachment)
-		if format and not drawn:has(attachment.id) and type(message.id) == "string" then
-			draw(attachment, format, snapshot)
+		local entry = format and drawn:get(attachment.id)
+		if entry?.data then
+			as_png(attachment, entry)
+			changed = true
+		elseif format and not entry then
+			convert(attachment.id, source_url(attachment, format), || -> layer:redraw(message.id))
 		end
 	end
-	return rewrite(message.attachments)
+	return changed and message or nil
 end
 
-astral.messages.hook({
-	receive = fn(message, context)
-		message.channel_id = context.channel_id
-		return prepare(message) and message or nil
-	end,
-})
+layer = astral.messages.layer(draw)
 
 local fn png_response(entry)
 	return { status = 200, headers = { ["content-type"] = PNG_TYPE, ["cache-control"] = "max-age=86400" }, body_base64 = entry.data }

@@ -1,8 +1,8 @@
 id = "astral.sticker-preview"
 name = "Sticker Preview"
 description = "Displays a preview of a selected sticker instead of sending it immediately."
-version = "0.0.15"
-min_api_version = "0.2.0"
+version = "0.0.16"
+min_api_version = "0.20.0"
 icon = "StickerIcon"
 main = "main.lua"
 permissions = [
