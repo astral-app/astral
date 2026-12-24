@@ -284,15 +284,38 @@ fn function_path(line: &str) -> Option<&str> {
     (!path.contains(':')).then_some(path)
 }
 
+fn in_call_order(line: &str, documented: &[Param]) -> Vec<Param> {
+    let listed = line
+        .split_once('(')
+        .and_then(|(_, rest)| rest.split_once(')'))
+        .map_or("", |(listed, _)| listed);
+
+    listed
+        .split(',')
+        .map(str::trim)
+        .take_while(|name| !name.is_empty() && *name != "...")
+        .map(|name| {
+            documented
+                .iter()
+                .find(|param| param.name == name)
+                .cloned()
+                .unwrap_or_else(|| Param {
+                    name: name.to_owned(),
+                    kinds: None,
+                })
+        })
+        .collect()
+}
+
 pub fn parse(library: &str) -> Vec<Signature> {
     let names = collect_names(library);
     let mut signatures = Vec::new();
-    let mut params: Vec<Option<Param>> = Vec::new();
+    let mut params: Vec<Param> = Vec::new();
     let mut returns: Option<Option<BTreeSet<&'static str>>> = None;
 
     for line in library.lines() {
         if let Some(rest) = line.strip_prefix("---@param ") {
-            params.push(parsed_param(rest, &names));
+            params.extend(parsed_param(rest, &names));
             continue;
         }
 
@@ -306,10 +329,9 @@ pub fn parse(library: &str) -> Vec<Signature> {
         }
 
         if let Some(path) = function_path(line) {
-            let checked = params.iter().map_while(Option::as_ref).cloned().collect();
             signatures.push(Signature {
                 path: path.to_owned(),
-                params: checked,
+                params: in_call_order(line, &params),
                 returns: returns.take().flatten(),
             });
         }

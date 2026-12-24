@@ -93,10 +93,13 @@ async fn count_install(request: Request, context: RouteContext<()>) -> Result<Re
 }
 
 async fn install_counts(_request: Request, context: RouteContext<()>) -> Result<Response> {
-    crate::edge_cache::shared("installs", async || read_counts(&context).await).await
+    crate::edge_cache::shared("installs", COUNTS_CACHE_SECONDS, async || {
+        read_counts(&context).await
+    })
+    .await
 }
 
-async fn read_counts(context: &RouteContext<()>) -> Result<Response> {
+async fn read_counts(context: &RouteContext<()>) -> Result<String> {
     let rows = context
         .d1(DATABASE)?
         .prepare(READ_COUNTS)
@@ -104,13 +107,8 @@ async fn read_counts(context: &RouteContext<()>) -> Result<Response> {
         .await?
         .results::<CountRow>()?;
     let counts: Counts = rows.into_iter().map(|row| (row.id, row.installs)).collect();
-    let mut response = Response::from_json(&counts)?;
-    response.headers_mut().set(
-        "cache-control",
-        &format!("public, max-age={COUNTS_CACHE_SECONDS}"),
-    )?;
 
-    crate::api::public(response)
+    Ok(serde_json::to_string(&counts)?)
 }
 
 pub async fn forget_old_sightings(env: &Env) {
