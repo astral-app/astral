@@ -50,7 +50,12 @@ pub fn key_label(key: &str) -> String {
 }
 
 fn clean_name(name: &str, url: &str) -> String {
-    let trimmed: String = name.trim().chars().take(MAX_NAME).collect();
+    let trimmed: String = name
+        .trim()
+        .chars()
+        .filter(|character| !character.is_control())
+        .take(MAX_NAME)
+        .collect();
 
     if !trimmed.is_empty() {
         return trimmed;
@@ -127,6 +132,12 @@ pub fn removed(mut repositories: Vec<Repository>, url: &str) -> Vec<Repository> 
     repositories.retain(|repository| repository.url != url);
 
     repositories
+}
+
+pub fn trusts(repositories: &[Repository], source: &Repository) -> bool {
+    repositories
+        .iter()
+        .any(|repository| repository.url == source.url && repository.key == source.key)
 }
 
 pub fn trusted() -> Vec<Repository> {

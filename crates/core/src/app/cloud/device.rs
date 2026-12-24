@@ -13,7 +13,7 @@ pub const PLUGIN_BUCKET: &str = "plugins";
 pub const LOCAL_BUCKET_PREFIX: &str = "astral::";
 pub const DEFAULT_APPLIED: &str = "discord";
 
-pub const LOCAL_KEYS: [&str; 20] = [
+pub const DEVICE_KEYS: [&str; 15] = [
     "safe-mode",
     "developer-mode",
     crate::app::shown_screen::SETTING,
@@ -28,13 +28,10 @@ pub const LOCAL_KEYS: [&str; 20] = [
     "enabledPlugin",
     "changelog-seen",
     "star-prompt-shown",
-    "icon",
-    "theme",
-    "icon-pack",
-    "emoji-pack",
-    "font-pack",
     "crash-reports",
 ];
+
+pub const APPLIED_KEYS: [&str; 5] = ["icon", "theme", "icon-pack", "emoji-pack", "font-pack"];
 
 const INSTALL_TIMEOUT: Duration = Duration::from_secs(90);
 const INSTALL_POLL: Duration = Duration::from_millis(250);
@@ -47,8 +44,12 @@ pub struct KindSummary {
     pub unsynced: Vec<String>,
 }
 
+fn is_local_core_key(key: &str) -> bool {
+    DEVICE_KEYS.contains(&key) || APPLIED_KEYS.contains(&key)
+}
+
 pub fn is_local_key(store: &str, key: &str) -> bool {
-    store.starts_with(LOCAL_BUCKET_PREFIX) || (store == CORE_BUCKET && LOCAL_KEYS.contains(&key))
+    store.starts_with(LOCAL_BUCKET_PREFIX) || (store == CORE_BUCKET && is_local_core_key(key))
 }
 
 fn text(value: &Value, key: &str) -> String {
@@ -181,7 +182,7 @@ pub fn core_settings(snapshot: &Value) -> Bucket {
         .and_then(Value::as_object)
         .cloned()
         .unwrap_or_default();
-    core.retain(|key, _| !LOCAL_KEYS.contains(&key.as_str()));
+    core.retain(|key, _| !is_local_core_key(key));
     core
 }
 

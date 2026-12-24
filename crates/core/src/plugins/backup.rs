@@ -2,7 +2,9 @@ use serde_json::{Map, Value, json};
 
 use crate::plugins::storage::Storage;
 
+use crate::app::cloud::device::DEVICE_KEYS;
 use crate::plugins::marketplace::current_catalog;
+use crate::plugins::repositories::{self, Repository};
 use crate::settings::store::Store;
 
 const FORMAT: i64 = 1;
@@ -11,7 +13,7 @@ pub const TOO_LARGE: &str = "backup exceeds 8 MiB";
 const SIGNATURE_ROOM: usize = 1 << 10;
 const MAX_PLUGIN_ID: usize = 128;
 const MAX_SETTING_KEY: usize = 48;
-const SKIPPED_SETTING: &str = "enabledPlugin";
+const ASK_PERMISSIONS: &str = "ask-permissions";
 
 pub const KINDS: [(&str, &str); 6] = [
     ("plugin", "plugins"),
@@ -25,6 +27,23 @@ pub const KINDS: [(&str, &str); 6] = [
 pub struct Export {
     pub text: String,
     pub left_out: Vec<String>,
+}
+
+pub struct Import {
+    pub installs: Vec<Value>,
+    pub unlisted: Vec<Wanted>,
+    pub sources: Vec<Repository>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Wanted {
+    pub kind: &'static str,
+    pub list: &'static str,
+    pub id: String,
+}
+
+fn stays_on_device(key: &str) -> bool {
+    key == ASK_PERMISSIONS || DEVICE_KEYS.contains(&key)
 }
 
 fn toml_value(value: &Value) -> Option<toml::Value> {
@@ -132,7 +151,7 @@ pub fn export(store: &mut Store, storage: &Storage, version: &str, installed: &V
         .unwrap_or_else(|| json!({}));
 
     if let Some(settings) = astral.as_object_mut() {
-        settings.remove(SKIPPED_SETTING);
+        settings.retain(|key, _| !stays_on_device(key));
     }
 
     let mut plugin_settings = Map::new();
@@ -226,28 +245,46 @@ fn is_installed(values: &Value, wanted: &str) -> bool {
         .any(|value| identifier(value) == Some(wanted))
 }
 
-fn missing(
-    wanted: Option<&Value>,
-    (kind, list): (&str, &str),
-    installed: &Value,
-    catalog: &Value,
-) -> Vec<Value> {
-    let entries = catalog.get(list).and_then(Value::as_array);
-
-    wanted
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .filter(|id| !id.is_empty() && !is_installed(&installed[list], id))
-        .filter_map(|id| {
-            entries?
-                .iter()
-                .find(|entry| identifier(entry) == Some(id))
-                .cloned()
+fn missing(marketplace: Option<&Value>, installed: &Value) -> Vec<Wanted> {
+    KINDS
+        .iter()
+        .flat_map(|(kind, list)| {
+            marketplace
+                .and_then(|marketplace| marketplace.get(list))
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .filter(|id| !id.is_empty() && !is_installed(&installed[*list], id))
+                .map(|id| Wanted {
+                    kind,
+                    list,
+                    id: id.to_owned(),
+                })
         })
-        .map(|package| json!({"kind": kind, "package": package}))
         .collect()
+}
+
+/// Splits the addons a backup wants into packages to install and those the catalog lacks.
+pub fn resolve(wanted: Vec<Wanted>, catalog: &Value) -> (Vec<Value>, Vec<Wanted>) {
+    let mut installs = Vec::new();
+    let mut unlisted = Vec::new();
+
+    for addon in wanted {
+        let package = catalog
+            .get(addon.list)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .find(|entry| identifier(entry) == Some(&addon.id));
+
+        match package {
+            Some(package) => installs.push(json!({"kind": addon.kind, "package": package})),
+            None => unlisted.push(addon),
+        }
+    }
+
+    (installs, unlisted)
 }
 
 pub fn import(
@@ -255,7 +292,7 @@ pub fn import(
     storage: &Storage,
     contents: &[u8],
     installed: &Value,
-) -> Result<Value, &'static str> {
+) -> Result<Import, &'static str> {
     if contents.len() > MAX_BACKUP {
         return Err(TOO_LARGE);
     }
@@ -275,7 +312,7 @@ pub fn import(
         .into_iter()
         .flatten()
     {
-        if key != SKIPPED_SETTING {
+        if key != repositories::SETTING && !stays_on_device(key) {
             store.set("astral", key, value.clone());
         }
     }
@@ -309,15 +346,17 @@ pub fn import(
     }
 
     store.save();
-    let marketplace = backup.get("marketplace");
-    let catalog = current_catalog();
-    let installs = KINDS
-        .iter()
-        .flat_map(|kind| {
-            let wanted = marketplace.and_then(|value| value.get(kind.1));
-            missing(wanted, *kind, installed, &catalog)
-        })
+    let wanted = missing(backup.get("marketplace"), installed);
+    let (installs, unlisted) = resolve(wanted, &current_catalog());
+    let trusted = repositories::parse(store.get("astral", repositories::SETTING).as_ref());
+    let sources = repositories::parse(backup["settings"].get(repositories::SETTING))
+        .into_iter()
+        .filter(|source| !repositories::trusts(&trusted, source))
         .collect();
 
-    Ok(Value::Array(installs))
+    Ok(Import {
+        installs,
+        unlisted,
+        sources,
+    })
 }

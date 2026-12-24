@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use arc_swap::ArcSwapOption;
 
@@ -29,6 +30,7 @@ const FILE_LIMIT: usize = 1 << 20;
 const PLUGIN_LIMIT: usize = 2 << 20;
 const PACK_LIMIT: usize = 16 << 20;
 const DOWNLOAD_WORKERS: usize = 8;
+const REFRESH_POLL: Duration = Duration::from_millis(250);
 const INSTALLING: &str = "Installing…";
 const FAILED: &str = "Failed";
 pub const KIND_PLUGIN: c_int = 0;
@@ -1269,6 +1271,23 @@ pub fn refresh_catalog() {
     });
 }
 
+#[optimize(size)]
+fn wait_while_loading(limit: Duration) {
+    let started = Instant::now();
+
+    while with_catalog(|catalog| catalog.loading) && started.elapsed() < limit {
+        std::thread::sleep(REFRESH_POLL);
+    }
+}
+
+/// Loads the catalog again and returns once it is in place, with the repositories trusted by now.
+#[optimize(size)]
+pub fn refresh_catalog_and_wait(limit: Duration) {
+    wait_while_loading(limit);
+    refresh_catalog();
+    wait_while_loading(limit);
+}
+
 const ENTRY_LISTS: [&str; 6] = [
     "plugins",
     "themes",
@@ -1606,6 +1625,7 @@ pub unsafe fn astral_marketplace_install_status(
                 Some(percent) if *status == INSTALLING => format!("{status} {percent}%"),
                 _ => (*status).to_owned(),
             };
+
             shown.into_bytes()
         })
     }))
