@@ -243,7 +243,7 @@ impl App {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum PackKind {
     Icons,
     Emoji,
@@ -261,7 +261,7 @@ impl PackKind {
         }
     }
 
-    const fn setting(self) -> &'static str {
+    pub const fn setting(self) -> &'static str {
         match self {
             PackKind::Icons => "icon-pack",
             PackKind::Emoji => "emoji-pack",

@@ -1,7 +1,7 @@
 // The addon catalog as the site reads it: lookups, listing tabs, tags and formatting.
 import { addons } from 'virtual:astral-addons';
 
-import type { Addon, AddonKind } from './types';
+import type { Addon, ListedKind } from './types';
 
 import { catalogIndex } from './catalog-wasm';
 import { type FilterSearch, type RawSearch, filtersFromSearch, readFilters } from './filters';
@@ -17,7 +17,7 @@ export type Tab = {
 	label: string;
 	title: string;
 	lede: string;
-	kinds: AddonKind[];
+	kinds: ListedKind[];
 };
 
 export const tabs: Tab[] = [
@@ -43,17 +43,18 @@ export const tabs: Tab[] = [
 		label: 'Packs',
 		title: 'Icon, emoji, font and sound packs',
 		lede: 'New icons, emoji, fonts and sounds in one go.',
-		kinds: ['icon-pack', 'emoji-pack', 'font-pack', 'sound-pack'],
+		kinds: ['icon-pack', 'emoji-pack', 'font-pack', 'sound-pack', 'bundle'],
 	},
 ];
 
-export const kindLabel: Record<AddonKind, string> = {
+export const kindLabel: Record<ListedKind, string> = {
 	plugin: 'Plugin',
 	theme: 'Theme',
 	'icon-pack': 'Icon pack',
 	'emoji-pack': 'Emoji pack',
 	'font-pack': 'Font pack',
 	'sound-pack': 'Sound pack',
+	bundle: 'Bundle',
 };
 
 /**
@@ -61,7 +62,7 @@ export const kindLabel: Record<AddonKind, string> = {
  * @param kind The addon's kind.
  * @returns The tab holding that kind.
  */
-export const tabOf = (kind: AddonKind) => tabs.find((tab) => tab.kinds.includes(kind))!;
+export const tabOf = (kind: ListedKind) => tabs.find((tab) => tab.kinds.includes(kind))!;
 /**
  * Looks up an addon by id.
  * @param id The addon's id.

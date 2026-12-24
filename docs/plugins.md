@@ -498,7 +498,7 @@ A plugin's page has **Where It Runs**: everywhere, only in chosen servers and ch
 
 ## Backup
 
-Export settings writes `astral-backup.toml` (format 1) through the share sheet: astral's settings, each installed plugin's enabled state and settings, and the marketplace addons installed: plugins, themes, and icon, emoji, font and sound packs. A backup holds up to 8 MiB; when it would be larger, export leaves out the stored data of the plugins that keep the most and names them. Import settings reads one back from Files, applies it and reinstalls missing marketplace items from the catalog. The file ends in a `[signature]` table, an Ed25519 signature with a key kept on the device: import refuses a file that was edited after export and warns before importing one with no signature. `astral dev backup export|import` does the same over the development API.
+Export settings writes `astral-backup.toml` (format 1) through the share sheet: astral's settings, each installed plugin's enabled state and settings, and the marketplace addons installed: plugins, themes, icon, emoji, font and sound packs, and bundles. A backup holds up to 8 MiB; when it would be larger, export leaves out the stored data of the plugins that keep the most and names them. Import settings reads one back from Files, applies it and reinstalls missing marketplace items from the catalog. The file ends in a `[signature]` table, an Ed25519 signature with a key kept on the device: import refuses a file that was edited after export and warns before importing one with no signature. `astral dev backup export|import` does the same over the development API.
 
 ## Reports
 
@@ -531,9 +531,23 @@ Every pack is a folder holding `manifest.toml` (`id`, `name`, `description`, `ve
 
 Icon, font and sound packs download whole. Emoji packs are kept at full quality and can run to hundreds of megabytes, so installing one fetches only the manifest and signature; each image is fetched from the pack's catalog folder the first time Discord draws it, and stored in Git LFS in this repository.
 
+## Bundles
+
+A bundle is one folder with a look that goes together: a theme and one pack of each type, or any of them. It never holds code; checks and the installer refuse one that does. `packages/addons/bundles/<id>/` holds:
+
+| File                                                     | What it is                                                                                       |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `manifest.toml`                                          | `id`, `name`, `description`, `version` and `[[authors]]`, as in a pack                           |
+| `theme.toml`                                             | A theme, as in [themes.md](themes.md)                                                            |
+| `icon-pack/`, `emoji-pack/`, `font-pack/`, `sound-pack/` | A pack of that type, laid out as above with its own `manifest.toml` and no `signature` of its own |
+
+Every part has the bundle's id, and a bundle needs at least one part. The bundle's `signature` covers them all. Its catalog entry goes under `[[bundles]]` with `base = "bundles/<id>/"`.
+
+astral installs a bundle once, into `bundles/<id>`, and lists its theme and packs from there, so each can also be chosen on its own page. When an addon of a part's type is installed on its own with the same id, that one is used. Each part has the size limit of its type, 16 MiB for a pack, and emoji images are fetched when Discord first draws them. Versions of astral from before bundles skip `[[bundles]]`, and leave bundles out of backups, sync and setup links they read.
+
 ## Third-party repositories
 
-Anyone can publish addons from their own repository, signed with their own Ed25519 key or keylessly with Sigstore from GitHub Actions. A repository is a folder with `index.toml` (the same format as `packages/catalog/index.toml`, with `base` paths relative to it), `index.toml.sig`, and one folder per addon under `plugins/`, `icon-packs/`, `emoji-packs/`, `font-packs/` or `sound-packs/`.
+Anyone can publish addons from their own repository, signed with their own Ed25519 key or keylessly with Sigstore from GitHub Actions. A repository is a folder with `index.toml` (the same format as `packages/catalog/index.toml`, with `base` paths relative to it), `index.toml.sig`, and one folder per addon under `plugins/`, `icon-packs/`, `emoji-packs/`, `font-packs/`, `sound-packs/` or `bundles/`.
 
 Authors outside this repository use `astral-dev`, which needs no checkout:
 

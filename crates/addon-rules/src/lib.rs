@@ -1,6 +1,7 @@
 use serde::Deserialize;
 
 pub mod apis;
+pub mod bundle;
 
 const MAX_DESCRIPTION: usize = 200;
 const LOWERCASE_WORDS: [&str; 1] = ["astral"];
@@ -12,6 +13,7 @@ pub enum AddonKind {
     Internal,
     Pack,
     Theme,
+    Bundle,
 }
 
 #[derive(Deserialize)]
@@ -149,7 +151,7 @@ pub fn min_discord_problems(min_discord: &str) -> Vec<String> {
 pub fn expected_id(kind: AddonKind, folder: &str) -> String {
     match kind {
         AddonKind::Plugin | AddonKind::Internal => format!("{PLUGIN_ID_PREFIX}{folder}"),
-        AddonKind::Pack | AddonKind::Theme => folder.to_owned(),
+        AddonKind::Pack | AddonKind::Theme | AddonKind::Bundle => folder.to_owned(),
     }
 }
 

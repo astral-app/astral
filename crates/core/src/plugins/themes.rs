@@ -4,6 +4,7 @@ use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
+use super::bundles;
 use crate::settings::store::{AstralSettingsHandle, store as settings_store};
 use crate::support::bridge::{AstralRustString, bytes, optional, path};
 
@@ -311,34 +312,42 @@ impl Themes<'_> {
                     continue;
                 };
 
-                let Some(contents) = read_text(&self.path(&file)) else {
-                    continue;
-                };
-
-                let Some(mut theme) = std::str::from_utf8(&contents)
-                    .ok()
-                    .and_then(toml_json::parse)
-                else {
-                    continue;
-                };
-
-                let id = text(&theme, "id");
-
-                if id.is_empty()
-                    || text(&theme, "name").is_empty()
-                    || !theme.get("colors").is_some_and(Value::is_object)
-                    || !seen.insert(id)
+                if let Some(theme) = self.read(&file, root == self.resources)
+                    && seen.insert(text(&theme, "id"))
                 {
-                    continue;
+                    result.push(theme);
                 }
+            }
+        }
 
-                theme["path"] = Value::String(String::from_utf8_lossy(&file).into_owned());
-                theme["bundled"] = Value::Bool(root == self.resources);
+        for bundle in bundles::installed(self.state, self.resources) {
+            let file = join_path(&bundle.directory, b"theme.toml");
+
+            if let Some(mut theme) = self.read(&file, bundle.bundled)
+                && bundles::label(&mut theme, &bundle)
+                && seen.insert(text(&theme, "id"))
+            {
                 result.push(theme);
             }
         }
 
         result
+    }
+
+    fn read(&self, file: &[u8], bundled: bool) -> Option<Value> {
+        let contents = read_text(&self.path(file))?;
+        let mut theme = toml_json::parse(std::str::from_utf8(&contents).ok()?)?;
+
+        if text(&theme, "id").is_empty()
+            || text(&theme, "name").is_empty()
+            || !theme.get("colors").is_some_and(Value::is_object)
+        {
+            return None;
+        }
+
+        theme["path"] = Value::String(String::from_utf8_lossy(file).into_owned());
+        theme["bundled"] = Value::Bool(bundled);
+        Some(theme)
     }
 
     fn palette(&self, name: &str) -> Value {

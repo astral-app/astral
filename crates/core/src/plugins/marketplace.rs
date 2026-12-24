@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use arc_swap::ArcSwapOption;
+use astral_addon_rules::bundle;
 
 use serde_json::{Map, Value};
 
@@ -40,6 +41,7 @@ pub const KIND_ICON_PACK: c_int = 2;
 pub const KIND_EMOJI_PACK: c_int = 3;
 pub const KIND_FONT_PACK: c_int = 4;
 pub const KIND_SOUND_PACK: c_int = 5;
+pub const KIND_BUNDLE: c_int = 6;
 
 pub type Fetch = unsafe fn(*mut c_void, *const c_char, usize, *mut AstralRustString) -> c_int;
 
@@ -298,7 +300,7 @@ impl Config {
             .filter(|origin| super::packs::served_origin(origin))
     }
 
-    fn repoint_emoji_pack(&self, entry: &Value) -> bool {
+    fn repoint_emoji_pack(&self, folder: &str, entry: &Value) -> bool {
         let (Some(identifier), Some(base), Some(version)) = (
             entry.get("id").and_then(Value::as_str),
             entry.get("base").and_then(Value::as_str),
@@ -311,7 +313,7 @@ impl Config {
             return false;
         }
 
-        let installed = self.state.join("emoji-packs").join(identifier);
+        let installed = self.state.join(folder).join(identifier);
         let same_version = read_text(&installed.join("manifest.toml"))
             .and_then(|text| String::from_utf8(text).ok())
             .and_then(|text| toml_json::parse(&text))
@@ -330,12 +332,18 @@ impl Config {
     }
 
     fn repoint_emoji_packs(&self, catalog: &Value) -> bool {
-        catalog
-            .get("emoji-packs")
-            .and_then(Value::as_array)
+        ["emoji-packs", bundle::FOLDER]
             .into_iter()
-            .flatten()
-            .fold(false, |moved, entry| self.repoint_emoji_pack(entry) | moved)
+            .flat_map(|folder| {
+                catalog[folder]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(move |entry| (folder, entry))
+            })
+            .fold(false, |moved, (folder, entry)| {
+                self.repoint_emoji_pack(folder, entry) | moved
+            })
     }
 }
 
@@ -490,8 +498,32 @@ struct PackageStage<'a> {
     base: &'a str,
     staging: &'a Path,
     installed: &'a Path,
-    total: AtomicUsize,
+    parts: fn(&str) -> usize,
+    totals: [AtomicUsize; bundle::PARTS.len() + 1],
     limit: usize,
+}
+
+impl PackageStage<'_> {
+    /// Counts a file towards its part of the package, and says whether that part still fits.
+    #[optimize(size)]
+    fn fits(&self, relative: &str, size: usize) -> bool {
+        let total = &self.totals[(self.parts)(relative)];
+
+        total.fetch_add(size, Ordering::Relaxed) + size <= self.limit
+    }
+}
+
+#[optimize(size)]
+fn whole_package(_: &str) -> usize {
+    0
+}
+
+#[optimize(size)]
+fn part_index(relative: &str) -> usize {
+    bundle::PARTS
+        .iter()
+        .position(|part| relative.starts_with(part.path))
+        .map_or(0, |index| index + 1)
 }
 
 #[optimize(size)]
@@ -541,6 +573,7 @@ fn catalog_value(contents: &[u8]) -> Option<Value> {
     result.insert("emoji-packs".into(), entries("emoji-packs"));
     result.insert("font-packs".into(), entries("font-packs"));
     result.insert("sound-packs".into(), entries("sound-packs"));
+    result.insert(bundle::FOLDER.into(), entries(bundle::FOLDER));
     result.insert("revoked".into(), super::revocations::entries(&parsed));
     Some(Value::Object(result))
 }
@@ -882,7 +915,7 @@ impl Config {
             let size =
                 std::fs::metadata(&destination).map_or(0, |metadata| metadata.len() as usize);
 
-            if stage.total.fetch_add(size, Ordering::Relaxed) + size > stage.limit {
+            if !stage.fits(relative, size) {
                 return Err("package download exceeds the size limit".to_owned());
             }
 
@@ -891,7 +924,7 @@ impl Config {
 
         let contents = self.download_file(stage, relative, digest)?;
 
-        if stage.total.fetch_add(contents.len(), Ordering::Relaxed) + contents.len() > stage.limit {
+        if !stage.fits(relative, contents.len()) {
             return Err("package download exceeds the size limit".to_owned());
         }
 
@@ -979,14 +1012,31 @@ impl Config {
             files,
             ..
         } = self.signed_package(package)?;
+        let is_bundle = folder == bundle::FOLDER;
+
+        if is_bundle && let Some(file) = super::bundles::unexpected(&files) {
+            return Err(format!("a bundle cannot hold {file}"));
+        }
+
+        if is_bundle && astral_sync_format::is_own_theme(&identifier) {
+            return Err("the bundle's id is kept for the user's own themes".to_owned());
+        }
+
         let root = self.state.join(folder);
         let staging = root.join(format!(".{identifier}.installing"));
         let _ = std::fs::remove_dir_all(&staging);
-        let fetched_on_demand = folder == "emoji-packs";
+        let fetched_on_demand =
+            folder == "emoji-packs" || is_bundle && super::bundles::holds_emoji(&files);
         let files: Vec<(String, String)> = files
             .into_iter()
             .filter(|(relative, _)| {
-                !fetched_on_demand || !super::packs::served_from_origin(relative)
+                let served = if is_bundle {
+                    super::bundles::served_from_origin(relative)
+                } else {
+                    super::packs::served_from_origin(relative)
+                };
+
+                !fetched_on_demand || !served
             })
             .collect();
 
@@ -997,7 +1047,8 @@ impl Config {
             base: &base,
             staging: &staging,
             installed: &installed,
-            total: AtomicUsize::new(0),
+            parts: if is_bundle { part_index } else { whole_package },
+            totals: Default::default(),
             limit: PACK_LIMIT,
         };
 
@@ -1031,6 +1082,11 @@ impl Config {
             return Err("pack does not match the catalog".to_owned());
         }
 
+        if is_bundle && let Some(problem) = super::bundles::problem(&identifier, &files, &staging) {
+            let _ = std::fs::remove_dir_all(&staging);
+            return Err(problem);
+        }
+
         Self::replace_installed(&root, &identifier, &staging)?;
         Ok(identifier)
     }
@@ -1061,7 +1117,8 @@ impl Config {
             base: &base,
             staging: &staging,
             installed: &installed,
-            total: AtomicUsize::new(0),
+            parts: whole_package,
+            totals: Default::default(),
             limit: PLUGIN_LIMIT,
         };
 
@@ -1354,13 +1411,14 @@ pub fn refresh_catalog_and_wait(limit: Duration) {
     wait_while_loading(limit);
 }
 
-const ENTRY_LISTS: [&str; 6] = [
+const ENTRY_LISTS: [&str; 7] = [
     "plugins",
     "themes",
     "icon-packs",
     "emoji-packs",
     "font-packs",
     "sound-packs",
+    bundle::FOLDER,
 ];
 
 #[optimize(size)]
@@ -1543,7 +1601,7 @@ fn install(package: Value, kind: c_int, notify: Notify) {
         .to_owned();
     let fresh = package.get("fresh").and_then(Value::as_bool) == Some(true);
 
-    if !valid_package_identifier(&identifier) || !(KIND_PLUGIN..=KIND_SOUND_PACK).contains(&kind) {
+    if !valid_package_identifier(&identifier) || !(KIND_PLUGIN..=KIND_BUNDLE).contains(&kind) {
         return;
     }
 
@@ -1571,6 +1629,7 @@ fn install(package: Value, kind: c_int, notify: Notify) {
             KIND_EMOJI_PACK => config.install_pack(&package, "emoji-packs"),
             KIND_FONT_PACK => config.install_pack(&package, "font-packs"),
             KIND_SOUND_PACK => config.install_pack(&package, "sound-packs"),
+            KIND_BUNDLE => config.install_pack(&package, bundle::FOLDER),
             _ => install_with_dependencies(&config, &package, DEPENDENCY_DEPTH),
         };
 
@@ -1651,6 +1710,7 @@ pub unsafe fn astral_marketplace_configure(
         installed_context: installed_context as usize,
     };
 
+    super::bundles::recover(&configured.state);
     CONFIG.store(Some(Arc::new(configured)));
 }
 

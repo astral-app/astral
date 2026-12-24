@@ -15,14 +15,17 @@ const ACCENT: u32 = 0xFFA7_7BFF;
 const TITLE: u32 = 0xFFF4_F0F5;
 const BODY: u32 = 0xFFCC_C4D0;
 const MUTED: u32 = 0xFF8E_8796;
-const KINDS: [(&str, &str); 6] = [
+
+const KINDS: [(&str, &str); 7] = [
     ("plugins", "Plugin"),
     ("themes", "Theme"),
     ("icon-packs", "Icon pack"),
     ("emoji-packs", "Emoji pack"),
     ("font-packs", "Font pack"),
     ("sound-packs", "Sound pack"),
+    ("bundles", "Bundle"),
 ];
+
 const STUDIO_DESCRIPTION: &str = "Build astral plugins, themes, icon, emoji, font and sound packs against a simulated Discord, in your browser.";
 
 #[derive(Debug, PartialEq, Eq)]

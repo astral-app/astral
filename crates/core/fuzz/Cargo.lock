@@ -154,6 +154,7 @@ name = "astral-core"
 version = "0.57.0"
 dependencies = [
  "arc-swap",
+ "astral-addon-rules",
  "astral-base",
  "astral-diagnostics",
  "astral-discord",
