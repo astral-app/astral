@@ -307,6 +307,9 @@ pub const PRIVATE_TEXT_API: ApiVersion = ApiVersion::new(0, 15, 0);
 /// From this version on, the same goes for the addresses of pictures, videos and sounds.
 pub const PRIVATE_MEDIA_API: ApiVersion = ApiVersion::new(0, 21, 0);
 
+/// From this version on, the send function of a message hook sees more than new messages.
+pub const EVERY_SEND_API: ApiVersion = ApiVersion::new(0, 22, 0);
+
 pub const STRING_ID_API: ApiVersion = ApiVersion::new(0, 2, 0);
 
 pub fn string_ids(folder: &Path) -> Vec<String> {

@@ -5838,6 +5838,366 @@ fn message_layers_keep_the_original(work: &Path) {
     stop_host();
 }
 
+const REDRAW_WAIT: std::time::Duration = std::time::Duration::from_millis(300);
+const STORED_IDS: [&str; 2] = ["200000000000000021", "200000000000000022"];
+
+fn message_layers_start_from_the_open_chat(work: &Path) {
+    let root = work.join("message-layers-open-host");
+    let name = "astral.layer-open";
+    plugin(
+        &root,
+        "layer",
+        &manifest(name, &["net.discord", "events.gateway", "messages.local"]),
+        "astral.messages.layer(fn(message) message.content ..= '!' return message end)",
+    );
+
+    let stored = |channel: &str, id: &str, content: &str| {
+        (
+            "messages",
+            format!("{}:{}", padded(channel), padded(id)),
+            json!({
+                "id": id, "channel_id": channel, "content": content,
+                "author": { "id": "300000000000000001" },
+            }),
+        )
+    };
+
+    discord_store(
+        &root.join("discord"),
+        "100000000000000001",
+        &[
+            stored(LAYERED_CHANNEL, STORED_IDS[0], "a"),
+            stored(LAYERED_CHANNEL, STORED_IDS[1], "b"),
+            stored("100000000000000009", "200000000000000023", "elsewhere"),
+        ],
+    );
+    let redrawn = recorder::<Value>();
+
+    let listen = |is_delivered: bool| {
+        let record = redrawn.clone();
+        on("dispatchGatewayMany", move |arguments| {
+            for frame in text_at(arguments, 0).lines() {
+                let data = serde_json::from_str::<Value>(frame).expect("json")["d"].clone();
+                push(&record, json!([data["id"], data["content"]]));
+            }
+
+            json!(is_delivered)
+        });
+    };
+
+    let shown = || {
+        let mut shown = take(&redrawn);
+        shown.sort_by_key(|message| message[0].to_string());
+        shown
+    };
+
+    let drawn = [json!([STORED_IDS[0], "a!"]), json!([STORED_IDS[1], "b!"])];
+    let original = [json!([STORED_IDS[0], "a"]), json!([STORED_IDS[1], "b"])];
+    let channel = LAYERED_CHANNEL.parse().expect("a channel");
+    listen(true);
+    start_host(
+        &root,
+        developer_settings(&root),
+        Some(&root.join("discord")),
+    );
+    lua_host::set_enabled(name, false);
+    astral_core::wire::ids::wire_set_current_channel(channel);
+
+    let redraw = || {
+        std::thread::sleep(REDRAW_WAIT);
+    };
+
+    lua_host::set_enabled(name, true);
+    redraw();
+    assert_eq!(shown(), drawn);
+    lua_host::set_enabled(name, false);
+    assert_eq!(shown(), original);
+    lua_host::set_enabled(name, true);
+    redraw();
+    assert_eq!(shown(), drawn);
+
+    listen(false);
+    stop_host();
+    take(&redrawn);
+    listen(true);
+    start_host(
+        &root,
+        developer_settings(&root),
+        Some(&root.join("discord")),
+    );
+    redraw();
+    assert!(
+        take(&redrawn).is_empty(),
+        "Discord's copy already has the layer"
+    );
+    astral_core::wire::ids::wire_set_current_channel(0);
+    stop_host();
+}
+
+const EVERY_SEND: &str = "astral.messages.hook({
+  send = fn(message, context)
+    if context.preview then return { content = message.content .. '~' } end
+    if message.content == 'drop' then return false end
+    message.content ..= $' {context.operation} {tostring(context.message_id)}'
+    return message
+  end,
+  receive = fn(message, context)
+    if message.content == 'hide' then return false end
+    message.content ..= $' {context.place}'
+    return message
+  end,
+})
+";
+
+fn newest(identifier: &str, permissions: &[&str]) -> String {
+    format!(
+        "min_api_version = '{}'\n{}",
+        astral_core::lua::API_VERSION,
+        manifest(identifier, permissions)
+    )
+}
+
+fn send_hooks_see_edits_and_posts(work: &Path) {
+    let root = work.join("every-send-host");
+    let name = "astral.every-send";
+    let permissions = [
+        "net.discord",
+        "events.gateway",
+        "messages.local",
+        "discord.messages.send",
+    ];
+    plugin(&root, "a-every", &newest(name, &permissions), EVERY_SEND);
+    plugin(
+        &root,
+        "b-text",
+        &manifest("astral.every-text", &permissions),
+        "astral.messages.transform(fn(text, context)
+            if text == 'loop' then looped = not pcall(astral.messages.preview, text) end
+            return $'{text} {context.operation}'
+        end)",
+    );
+    start_host(&root, developer_settings(&root), None);
+
+    let send = |method: &str, route: &str, body: &Value| {
+        let path = format!("/api/v9/channels/100000000000000002{route}");
+        let mut message = request(
+            method,
+            &format!("https://discord.com{path}"),
+            &path,
+            &[],
+            &body.to_string(),
+        );
+        let answer = http::intercept_request(&mut message).response;
+        let sent: Value = serde_json::from_slice(&message.body).expect("a body");
+        (answer.map(|answer| answer.status), sent)
+    };
+
+    let edit = "/messages/200000000000000003";
+    assert_eq!(
+        send("PATCH", edit, &json!({ "content": "a" })).1["content"],
+        "a edit 200000000000000003"
+    );
+    assert_eq!(
+        send("PATCH", edit, &json!({ "flags": 4 })),
+        (None, json!({ "flags": 4 }))
+    );
+    assert_eq!(
+        send("PATCH", edit, &json!({ "content": "drop" })).0,
+        Some(400)
+    );
+    assert_eq!(
+        send(
+            "POST",
+            "/threads",
+            &json!({ "name": "post", "message": { "content": "a" } })
+        )
+        .1,
+        json!({ "name": "post", "message": { "content": "a thread nil" } })
+    );
+    assert_eq!(
+        send("POST", "/threads", &json!({ "name": "thread" })).1,
+        json!({ "name": "thread" })
+    );
+
+    let preview = |text: &str| {
+        eval(
+            name,
+            &format!("return tostring(astral.messages.preview('{text}', '100000000000000002'))"),
+        )
+    };
+
+    assert_eq!(preview("a"), "a preview~");
+    assert_eq!(preview("loop"), "loop preview~");
+    assert_eq!(eval("astral.every-text", "return tostring(looped)"), "true");
+
+    let shown = |path: &str, body: Value| {
+        let asked = request("GET", &format!("https://discord.com{path}"), path, &[], "");
+
+        let mut answer = HttpResponse {
+            status: 200,
+            headers: Vec::new(),
+            body: body.to_string().into_bytes(),
+        };
+
+        assert!(http::wants_http("GET", "discord.com", path));
+        http::intercept_response(&asked, &mut answer);
+        serde_json::from_slice::<Value>(&answer.body).expect("messages")
+    };
+
+    let message = |content: &str| {
+        json!({
+            "id": "1", "channel_id": "2", "content": content, "author": { "id": "3" },
+            "attachments": [],
+        })
+    };
+
+    assert_eq!(
+        shown(
+            "/api/v9/guilds/1/messages/search",
+            json!({ "messages": [[message("hide")], [message("a")]], "threads": [], "total_results": 2 })
+        ),
+        json!({ "messages": [[message("a search")]], "threads": [], "total_results": 2 })
+    );
+    assert_eq!(
+        shown(
+            "/api/v9/channels/2/messages/pins",
+            json!({ "items": [
+                { "pinned_at": "now", "message": message("hide") },
+                { "pinned_at": "now", "message": message("a") },
+            ], "has_more": false })
+        ),
+        json!({ "items": [{ "pinned_at": "now", "message": message("a pins") }], "has_more": false })
+    );
+    stop_host();
+}
+
+const PLACE: &str = "100000000000000002";
+const OTHER_PLACE: &str = "100000000000000003";
+
+fn scopes_limit_what_is_sent(work: &Path) {
+    use astral_core::lua::host::scopes::{self, Mode, Scope};
+    let root = work.join("send-scope-host");
+    let name = "astral.send-scoped";
+    plugin(
+        &root,
+        "scoped",
+        &manifest(name, &["net.discord", "discord.messages.send", "ui.composer"]),
+        "astral.messages.transform(|text| -> text .. '!')
+        astral.net.intercept({ path = '.', request = |request| -> { body = 'seen' }, response = |_, response| -> { body = 'seen' } })
+        astral.ui.composer(|text| -> { { start = 1, length = 1, style = 'bold' } })",
+    );
+    start_host(&root, developer_settings(&root), None);
+    scopes::set(
+        name,
+        Scope {
+            mode: Mode::Only,
+            guilds: Vec::new(),
+            channels: vec![PLACE.into()],
+        },
+    );
+
+    let sees = |path: &str| {
+        let mut asked = request(
+            "POST",
+            &format!("https://discord.com{path}"),
+            path,
+            &[],
+            "body",
+        );
+
+        let mut answer = HttpResponse {
+            status: 200,
+            headers: Vec::new(),
+            body: b"body".to_vec(),
+        };
+
+        http::intercept_request(&mut asked);
+        http::intercept_response(&asked, &mut answer);
+        assert_eq!(asked.body, answer.body);
+        asked.body == b"seen"
+    };
+
+    for (place, runs) in [(PLACE, true), (OTHER_PLACE, false)] {
+        assert_eq!(
+            events::transform_outgoing_message(place, "create", "a").is_some(),
+            runs
+        );
+        assert_eq!(sees(&format!("/api/v9/channels/{place}/messages")), runs);
+        astral_core::wire::ids::wire_set_current_channel(place.parse().expect("a channel"));
+        assert_eq!(events::composer_styles(b"a") != json!([]), runs);
+    }
+
+    assert!(sees("/api/v9/users/@me/settings"));
+    assert!(!sees("/api/v9/guilds/100000000000000009/channels"));
+    astral_core::wire::ids::wire_set_current_channel(0);
+    scopes::set(name, Scope::default());
+    stop_host();
+}
+
+fn a_required_hook_holds_what_it_cannot_read(work: &Path) {
+    let root = work.join("oversized-host");
+    plugin(
+        &root,
+        "guard",
+        &manifest("astral.guard", &["net.discord"]),
+        "astral.net.intercept({ method = 'POST', path = '/messages$', required = true, request = fn() end })",
+    );
+    let asked = recorder::<Value>();
+    let record = asked.clone();
+    on("openSheet", move |arguments| {
+        push(&record, arguments[1].clone());
+        json!(false)
+    });
+    start_host(&root, developer_settings(&root), None);
+    let large = " ".repeat(http::MAXIMUM_HTTP_BODY + 1);
+
+    let send = |path: &str, body: &str| {
+        let mut message = request(
+            "POST",
+            &format!("https://discord.com{path}"),
+            path,
+            &[],
+            body,
+        );
+        http::intercept_request(&mut message)
+            .response
+            .map(|answer| answer.status)
+    };
+
+    assert_eq!(send("/api/v9/channels/1/messages", "{}"), None);
+    assert_eq!(send("/api/v9/channels/1/messages", &large), Some(400));
+    assert_eq!(send("/api/v9/channels/1/attachments", &large), None);
+    assert_eq!(recorded(&asked).len(), 1);
+    stop_host();
+}
+
+fn a_voice_plugin_turned_on_in_a_call_sees_it(work: &Path) {
+    let root = work.join("late-voice-host");
+    let name = "astral.late-voice";
+    plugin(&root, "voice", &manifest(name, &["discord.voice"]), "");
+    plugin(
+        &root,
+        "listener",
+        &manifest("astral.listener", &["events.gateway"]),
+        "astral.events.on(astral.Event.Gateway, fn() end, { 'TYPING_START' })",
+    );
+    start_host(&root, developer_settings(&root), None);
+    lua_host::set_enabled(name, false);
+    process(r#"{"op":0,"t":"READY","d":{"user":{"id":"10"},"guilds":[{"id":"1"}]}}"#);
+    process(
+        r#"{"op":0,"t":"READY_SUPPLEMENTAL","d":{"guilds":[{"id":"1","voice_states":[{"user_id":"10","channel_id":"5","self_mute":true},{"user_id":"11","channel_id":"5"},{"user_id":"12","channel_id":"6"}]}]}}"#,
+    );
+    lua_host::set_enabled(name, true);
+    assert_eq!(
+        eval(
+            name,
+            "local me = astral.voice.state() return $'{me.guild_id} {me.self_mute} {me.deaf} {#astral.voice.members()}'"
+        ),
+        "1 true false 2"
+    );
+    stop_host();
+}
+
 const MESSAGE_HOOK: &str = "astral.messages.hook({
   send = fn(message, context)
     if message.content == 'drop' then return false end
@@ -7405,6 +7765,11 @@ fn lua_host_scenarios() {
     gateway_and_http_intercepts(&work);
     one_hook_sees_every_message(&work);
     message_layers_keep_the_original(&work);
+    message_layers_start_from_the_open_chat(&work);
+    send_hooks_see_edits_and_posts(&work);
+    scopes_limit_what_is_sent(&work);
+    a_required_hook_holds_what_it_cannot_read(&work);
+    a_voice_plugin_turned_on_in_a_call_sees_it(&work);
     held_answer_after_another_plugin_stops(&work, "astral.held-other");
     held_answer_after_another_plugin_stops(&work, "astral.held-later");
     required_hooks_keep_messages_when_they_fail(

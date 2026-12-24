@@ -67,6 +67,7 @@ fn guards(plugin: &Plugin, method: &str, path: &str) -> bool {
             .required_hooks
             .iter()
             .any(|hook| hook.covers(method, path))
+        && super::scopes::allows_request(plugin.identifier(), path)
 }
 
 pub(super) fn wants(method: &str, path: &str) -> bool {
@@ -75,23 +76,29 @@ pub(super) fn wants(method: &str, path: &str) -> bool {
         .any(|plugin| guards(unsafe { &*plugin }, method, path))
 }
 
-/// The first plugin that failed although it has to see this request.
+/// The first plugin that has to see this request and could not, because it failed or because the
+/// request is too large to show it.
 pub(super) fn broken<'a>(
     method: &str,
     path: &str,
+    is_oversized: bool,
     waived: &BTreeSet<String>,
 ) -> Option<&'a Plugin> {
     super::plugins()
         .into_iter()
         .map(|plugin| unsafe { &*plugin })
         .find(|plugin| {
-            plugin.failed && !waived.contains(plugin.identifier()) && guards(plugin, method, path)
+            (plugin.failed || is_oversized)
+                && !waived.contains(plugin.identifier())
+                && guards(plugin, method, path)
         })
 }
 
 pub(super) fn unsent() -> HttpResponse {
-    let message = tr("ASTRAL_REQUIRED_HOOK_UNSENT");
+    refusal(tr("ASTRAL_REQUIRED_HOOK_UNSENT"))
+}
 
+fn refusal(message: &str) -> HttpResponse {
     HttpResponse {
         status: UNSENT_STATUS,
         headers: vec![("content-type".into(), "application/json".into())],
@@ -103,11 +110,18 @@ pub(super) fn unsent() -> HttpResponse {
 
 fn spec(plugin: &Plugin) -> Value {
     let name = [("plugin", plugin.package.name.clone())];
-    let reason: String = plugin.last_error.chars().take(MAX_REASON).collect();
+
+    let (title, reason) = if plugin.failed {
+        let reason = plugin.last_error.chars().take(MAX_REASON).collect();
+        ("ASTRAL_REQUIRED_HOOK_TITLE", reason)
+    } else {
+        let reason = tr("ASTRAL_REQUIRED_HOOK_TOO_LARGE").to_owned();
+        ("ASTRAL_REQUIRED_HOOK_UNCHECKED", reason)
+    };
 
     json!({
         "compact": true,
-        "title": tr_with("ASTRAL_REQUIRED_HOOK_TITLE", &name),
+        "title": tr_with(title, &name),
         "items": [
             { "type": "text", "text": tr("ASTRAL_REQUIRED_HOOK_DETAIL"), "align": "center" },
             { "type": "text", "text": reason, "color": "muted", "align": "center" },

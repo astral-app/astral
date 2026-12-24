@@ -387,7 +387,13 @@ pub unsafe fn astral_lua_span_transform(
     let message = message_id.to_string();
     let author = crate::wire::commands::astral_wire_message_author(message_id);
 
+    let channel = crate::wire::ids::current_channel();
+
     for plugin in running_plugins() {
+        if !host::scopes::allows_channel(unsafe { (*plugin).identifier() }, channel) {
+            continue;
+        }
+
         let mut index = 0;
 
         while index < unsafe { (*plugin).text_transforms.len() } {
