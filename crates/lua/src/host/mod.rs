@@ -27,6 +27,7 @@ pub mod inspector;
 pub mod install;
 pub mod intents;
 pub mod keys;
+pub mod message_layers;
 pub mod motion;
 pub mod nodes;
 pub mod older;
@@ -589,6 +590,7 @@ pub struct Plugin {
     pub bus_subscriptions: BTreeMap<u64, bus::Subscription>,
     pub exposed_apis: BTreeMap<String, c_int>,
     pub http_hooks: Vec<HttpHook>,
+    pub message_layers: Vec<message_layers::Layer>,
     pub required_hooks: Vec<required_hooks::RequiredHook>,
     pub image_rewriters: Vec<(String, c_int)>,
     pub text_transforms: Vec<c_int>,
@@ -1579,6 +1581,7 @@ pub(crate) fn stop_plugin(plugin: *mut Plugin) {
     );
 
     crate::host::http::release_hooks(plugin);
+    message_layers::release(plugin);
     let plugin_ref = unsafe { &mut *plugin };
     release_all(
         lua.as_mut(),

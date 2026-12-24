@@ -46,6 +46,9 @@ local native = {
 	shown_string = astral.shown_string,
 	shown_ending = astral.shown_ending,
 	encode_like = astral.encode_like,
+	add_layer = astral.add_layer,
+	redraw_layers = astral.redraw_layers,
+	remove_layer = astral.remove_layer,
 }
 astral.platform_supports = nil
 astral.mark_task = nil
@@ -56,6 +59,9 @@ astral.lazy_all = nil
 astral.register_lazy = nil
 astral.closest = nil
 astral.encode_like = nil
+astral.add_layer = nil
+astral.redraw_layers = nil
+astral.remove_layer = nil
 astral.shown_string = nil
 astral.shown_ending = nil
 astral.ui.keep_origin = nil
@@ -2474,4 +2480,24 @@ fn astral.messages.hook(hooks)
 		astral.events.on(astral.Event.Gateway, gateway_hook(hooks.receive), { astral.DispatchType.MessageCreate, astral.DispatchType.MessageUpdate })
 		astral.net.intercept({ method = "GET", path = CHANNEL_MESSAGES, response = history_hook(hooks.receive) })
 	end
+end
+
+local MessageLayer = astral.class("MessageLayer")
+
+fn MessageLayer:init(id)
+	self.id = id
+end
+
+fn MessageLayer:redraw(messages)
+	native.redraw_layers(messages)
+end
+
+fn MessageLayer:remove()
+	native.remove_layer(self.id)
+end
+
+fn astral.messages.layer(draw)
+	local layer = MessageLayer(native.add_layer(draw))
+	astral.time.after(0, || -> layer:redraw())
+	return layer
 end
