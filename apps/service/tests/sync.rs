@@ -90,7 +90,14 @@ fn only_the_core_store_and_synced_addon_stores_are_kept() {
     let mut document = with_plugins(vec![install("astral.a", "https://astral.llc/a")]);
     document.settings.insert(
         "astral".into(),
-        bucket(json!({ "language": "de", "safe-mode": true, "developer-mode": true })),
+        bucket(json!({
+            "language": "de",
+            "safe-mode": true,
+            "developer-mode": true,
+            "keep-screen": true,
+            "icon-pack": "lucide",
+            "sound-pack": "example",
+        })),
     );
     document
         .settings
@@ -109,7 +116,7 @@ fn only_the_core_store_and_synced_addon_stores_are_kept() {
     assert_eq!(names, vec!["astral", "astral.a"]);
     assert_eq!(
         stripped.settings["astral"],
-        bucket(json!({ "language": "de" }))
+        bucket(json!({ "language": "de", "sound-pack": "example" }))
     );
 }
 

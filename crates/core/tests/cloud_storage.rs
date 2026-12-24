@@ -3,11 +3,12 @@ use std::collections::BTreeSet;
 use astral_core::app::cloud::merge::{Action, Document};
 
 use astral_core::app::cloud::storage_merge::{
-    LocalStores, MAX_STORE_BYTES, Stores, agreed_stores, merge_stores, pull_base,
+    LocalStores, Stores, agreed_stores, merge_stores, pull_base,
 };
 
 use astral_core::lua::plugins::package::synced_storage_of;
 
+use astral_sync_format::MAX_STORAGE_STORE_BYTES;
 use serde_json::{Value, json};
 
 const PLUGIN: &str = "astral.gif-collections";
@@ -125,7 +126,7 @@ fn a_plugin_this_device_lacks_keeps_its_cloud_data() {
 #[test]
 fn data_that_does_not_fit_leaves_the_cloud_copy_alone() {
     let cloud = stores(&json!(["a"]));
-    let mine = local(&json!(["a", "x".repeat(MAX_STORE_BYTES)]));
+    let mine = local(&json!(["a", "x".repeat(MAX_STORAGE_STORE_BYTES)]));
     let result = merge_stores(&cloud, &mine, &cloud);
     assert_eq!(result.stores, cloud);
     assert_eq!(result.skipped, [PLUGIN]);

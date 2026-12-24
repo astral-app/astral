@@ -328,6 +328,7 @@ dependencies = [
  "astral-markdown",
  "astral-pluto",
  "astral-search-rank",
+ "astral-sync-format",
  "astral-wire",
  "divan",
  "ed25519-dalek",
@@ -654,6 +655,14 @@ dependencies = [
  "base64 0.23.1",
  "gif",
  "qrcode",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "astral-sync-format"
+version = "0.1.0"
+dependencies = [
  "serde",
  "serde_json",
 ]

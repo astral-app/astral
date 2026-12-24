@@ -10,10 +10,10 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
-use serde::Deserialize;
 use serde_json::{Value, json};
 
 use api::ApiError;
+use astral_sync_format::{Put, State};
 use device::KindSummary;
 
 use merge::{
@@ -84,15 +84,6 @@ impl Request {
             Request::Chosen(strategy) => strategy,
         }
     }
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Remote {
-    revision: u64,
-    updated_at: Option<String>,
-    #[serde(default)]
-    document: Document,
 }
 
 pub fn is_enabled() -> bool {
@@ -283,17 +274,20 @@ fn read_base(remote_revision: u64) -> Document {
     }
 }
 
-fn fetch() -> Result<Remote, ApiError> {
+fn fetch() -> Result<State, ApiError> {
     let body = api::authenticated("GET", "/v1/sync", None)?;
     serde_json::from_value(body)
         .map_err(|_| ApiError::local("the astral cloud sent an unreadable document"))
 }
 
-fn save(remote: &Remote, document: &Document) -> Result<Remote, ApiError> {
+fn save(remote: &State, document: &Document) -> Result<State, ApiError> {
     let body = api::authenticated(
         "PUT",
         "/v1/sync",
-        Some(&json!({"revision": remote.revision, "document": document})),
+        Some(&json!(Put {
+            revision: remote.revision,
+            document: document.clone(),
+        })),
     )?;
     serde_json::from_value(body)
         .map_err(|_| ApiError::local("the astral cloud sent an unreadable document"))

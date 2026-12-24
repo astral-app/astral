@@ -1,0 +1,16 @@
+[package]
+name = "astral-sync-format"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+serde_json = "1"
+
+[dependencies.serde]
+version = "1"
+features = ["derive"]
+
+[lints.rust]
+nonstandard_style = "deny"
+unsafe_op_in_unsafe_fn = "deny"
