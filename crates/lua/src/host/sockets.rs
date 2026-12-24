@@ -8,6 +8,7 @@ use super::api::Outcome;
 use crate::api as lua;
 use crate::handle::Lua;
 use crate::plugins::capability::Capability;
+use crate::support::address::Address;
 
 #[cfg(not(target_family = "wasm"))]
 mod native;
@@ -51,30 +52,17 @@ pub struct Target {
 }
 
 pub fn target(url: &str) -> Result<Target, String> {
-    let (secure, rest) = if let Some(rest) = url.strip_prefix("wss://") {
-        (true, rest)
-    } else if let Some(rest) = url.strip_prefix("ws://") {
-        (false, rest)
-    } else {
-        return Err("the URL must start with wss://".into());
+    let address = Address::read(url)
+        .ok_or_else(|| "the URL must be a wss:// address without credentials".to_owned())?;
+
+    let secure = match address.scheme.as_str() {
+        "wss" => true,
+        "ws" => false,
+        _ => return Err("the URL must start with wss://".into()),
     };
 
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-
-    if authority.is_empty() || authority.contains('@') {
-        return Err("the URL has no host".into());
-    }
-
-    let (host, port) = match authority.rsplit_once(':') {
-        Some((host, port)) if !host.ends_with(']') || authority.starts_with('[') => (
-            host.to_owned(),
-            port.parse()
-                .map_err(|_| "the URL has a bad port".to_owned())?,
-        ),
-        _ => (authority.to_owned(), if secure { 443 } else { 80 }),
-    };
-
-    let host = host
+    let host = address
+        .host
         .trim_start_matches('[')
         .trim_end_matches(']')
         .to_owned();
@@ -82,6 +70,10 @@ pub fn target(url: &str) -> Result<Target, String> {
     if !secure && !matches!(host.as_str(), "localhost" | "127.0.0.1" | "::1") {
         return Err("plain ws:// is only allowed to localhost; use wss://".into());
     }
+
+    let port = address
+        .port
+        .ok_or_else(|| "the URL has a bad port".to_owned())?;
 
     Ok(Target { secure, host, port })
 }

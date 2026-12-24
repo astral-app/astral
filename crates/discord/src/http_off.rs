@@ -49,7 +49,7 @@ fn failure(url: &Value, error: &str) -> Value {
 fn secure(options: &Value) -> bool {
     options["url"]
         .as_str()
-        .is_some_and(|url| url.starts_with("https://"))
+        .is_some_and(astral_base::address::is_https)
 }
 
 fn with_form(mut options: Value) -> Result<Value, &'static str> {

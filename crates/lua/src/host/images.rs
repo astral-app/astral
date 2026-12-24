@@ -5,8 +5,8 @@ use serde_json::Value;
 
 use crate::api as lua;
 use crate::host::api::Outcome;
-use crate::host::http::url_host;
 use crate::plugins::capability::Capability;
+use crate::support::address::{host_of, is_https};
 use crate::support::{generated_images, image_cache};
 
 const MAX_URLS: usize = 64;
@@ -20,7 +20,7 @@ fn owner(lua: &Lua, function: &str) -> Result<String, String> {
 }
 
 fn valid_url(url: &str) -> bool {
-    url.len() <= MAX_URL && url.starts_with("https://") && !url_host(url).is_empty()
+    url.len() <= MAX_URL && is_https(url)
 }
 
 fn urls_at(lua: &mut Lua, index: c_int, function: &str) -> Result<Vec<String>, String> {
@@ -48,7 +48,7 @@ fn urls_at(lua: &mut Lua, index: c_int, function: &str) -> Result<Vec<String>, S
 
     let discord_only = urls
         .iter()
-        .all(|url| DISCORD_MEDIA_HOSTS.contains(&url_host(url).as_str()));
+        .all(|url| DISCORD_MEDIA_HOSTS.contains(&host_of(url).as_str()));
     let reachable = (discord_only && lua.has_permission(Capability::NetDiscord))
         || lua.require_permission(Capability::Network).is_ok();
 

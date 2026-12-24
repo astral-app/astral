@@ -1249,7 +1249,7 @@ pub fn host_request_wanted(frame: &[u8]) -> bool {
     parsed_host_request(frame).is_some_and(|request| {
         crate::lua::host::http::wants_http(
             &request.method,
-            &crate::network::host_requests::host_of(&request.url),
+            &crate::support::address::host_of(&request.url),
             &request.path,
         )
     })
@@ -1274,8 +1274,8 @@ fn sink_answer(response: &HttpResponse) -> Option<String> {
 }
 
 pub fn answered_get_url(url: &str) -> Option<String> {
-    let host = crate::network::host_requests::host_of(url);
-    let path = crate::network::host_requests::path_of(url);
+    let host = crate::support::address::host_of(url);
+    let path = crate::support::address::path_of(url);
 
     if !crate::lua::host::http::wants_http("GET", &host, &path) {
         return None;
@@ -1307,7 +1307,7 @@ pub fn intercept_host_request(frame: &[u8]) -> Option<Vec<u8>> {
 
         let answered = HttpRequest {
             method: "GET".to_owned(),
-            path: crate::network::host_requests::path_of(&sink),
+            path: crate::support::address::path_of(&sink),
             url: sink,
             body: Vec::new(),
             headers: parsed

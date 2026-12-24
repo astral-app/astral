@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use super::network::{self, Probe};
 use crate::lua::host::http::{HttpRequest, HttpResponse};
 use crate::network::gateway_url;
-use crate::network::host_requests::{host_of, path_of};
+use crate::support::address::{host_of, path_of};
 
 pub const BLOCK: u32 = 1;
 pub const MARK_STAFF: u32 = 1 << 1;
@@ -127,6 +127,7 @@ pub fn begin_request(mut request: HttpRequest, stages: u32) -> Decision {
     }
 
     let mut changed = false;
+    let sent_to = request.url.clone();
 
     if flags & REWRITE_IMAGE != 0
         && let Some(url) = network::rewrite_image(&request.method, &host, &request.url)
@@ -161,6 +162,7 @@ pub fn begin_request(mut request: HttpRequest, stages: u32) -> Decision {
         changed |= decision.changed;
     }
 
+    crate::lua::host::http::forget_login_elsewhere(&mut request, &sent_to);
     let forwarded = changed.then(|| request.clone());
     let mark_staff = flags & MARK_STAFF != 0;
 
