@@ -188,15 +188,25 @@ function expectOffline() {
 }
 
 test.each([
-	['set to Offline', { network: 'offline' }],
-	['standing in for another', { standsIn: true, network: 'online' }],
-])('a phone %s opens nothing while an addon starts', async (_name, start) => {
+	['set to Offline', { network: 'offline' }, 'offline'],
+	['standing in for another', { standsIn: true, network: 'online' }, 'online'],
+	['an addon is tried on', { isolated: true }, 'online'],
+])('a phone %s opens nothing while an addon starts', async (_name, start, discord) => {
 	await boot(start);
 
 	expect(connections).toEqual([]);
-	expect(started.network).toBe('offline');
+	expect(started.network).toBe(discord);
 	expect(heldAnswer).toMatchObject({ error: OFFLINE });
 	expectOffline();
+});
+
+test('a hidden phone stays without a connection when its conditions change', async () => {
+	await boot({ isolated: true });
+	queued = [{ kind: 'socket', request: 3, url: 'wss://author.example/again' }];
+	await ask({ kind: 'network', profile: 'lte' });
+	await settle();
+
+	expect(connections).toEqual([]);
 });
 
 test('going offline ends what is open, and nothing new opens', async () => {
