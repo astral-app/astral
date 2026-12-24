@@ -217,7 +217,7 @@ fn send_files(
     }
 }
 
-fn read_files(env: &mut Env, uris: Vec<JObject>) -> Result<Vec<SharedFile>> {
+fn read_files(env: &mut Env, uris: &[JObject]) -> Result<Vec<SharedFile>> {
     if uris.is_empty() {
         return Ok(Vec::new());
     }
@@ -227,7 +227,7 @@ fn read_files(env: &mut Env, uris: Vec<JObject>) -> Result<Vec<SharedFile>> {
     let resolver = java::keep(env, &resolver)?;
     let mut held = Vec::with_capacity(uris.len());
 
-    for uri in &uris {
+    for uri in uris {
         held.push(java::keep(env, uri)?);
     }
 
@@ -264,7 +264,7 @@ fn share_of(env: &mut Env, intent: &JObject, multiple: bool) -> Result<Share> {
     Ok(Share {
         text,
         subject,
-        files: read_files(env, uris)?,
+        files: read_files(env, &uris)?,
     })
 }
 
