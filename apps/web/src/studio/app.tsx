@@ -47,6 +47,7 @@ import { PhonePopout, createPopout } from './popout';
 import { MatrixDialog } from './matrix-dialog';
 import { PairDialog } from './publish/pair-dialog';
 import { CoEditDialog } from './co-edit/co-edit-dialog';
+import type UsbDialog from './usb/usb-dialog';
 import { PhoneLinkDialog } from './phone-link-dialog';
 import { chunkOf, MAIN_FILE } from './workspace/plugin-files';
 import { Workspace } from './workspace/workspace';
@@ -95,6 +96,8 @@ export function StudioApp() {
 	const [publishOpen, setPublishOpen] = createSignal(takeReturnedToken());
 	const [pairOpen, setPairOpen] = createSignal(false);
 	const [coEditOpen, setCoEditOpen] = createSignal(false);
+	const [usbDialog, setUsbDialog] = createSignal<typeof UsbDialog | undefined>();
+	const [usbOpen, setUsbOpen] = createSignal(false);
 	const [phoneLink, setPhoneLink] = createSignal<string | undefined>();
 	const [matrixOpen, setMatrixOpen] = createSignal(false);
 	const [syncOpen, setSyncOpen] = createSignal(false);
@@ -290,6 +293,13 @@ export function StudioApp() {
 		layout.showPanel();
 	}
 
+	async function openUsb() {
+		const loaded = await import('./usb/usb-dialog');
+
+		setUsbDialog(() => loaded.default);
+		setUsbOpen(true);
+	}
+
 	async function toggleHotReload() {
 		await session.toggleHotReload(workspace.title);
 		layout.showPanel();
@@ -389,6 +399,17 @@ export function StudioApp() {
 				group: 'Phone',
 				icon: PhoneIcon,
 				run: () => void toggleHotReload(),
+			},
+			{
+				id: 'usb-phone',
+				label: 'Connect an Android phone over USB…',
+				group: 'Phone',
+				icon: PhoneIcon,
+				unavailable:
+					'usb' in navigator
+						? undefined
+						: 'Only Chrome, Edge and other Chromium browsers can reach a phone over USB',
+				run: () => void openUsb(),
 			},
 			{
 				id: 'capture',
@@ -879,6 +900,16 @@ export function StudioApp() {
 			/>
 			<SyncDialog open={syncOpen()} onOpenChange={setSyncOpen} workspace={workspace} />
 			<PairDialog open={pairOpen()} onOpenChange={setPairOpen} session={session} />
+			<Show when={usbDialog()} keyed>
+				{(Shown) => (
+					<Shown
+						open={usbOpen()}
+						onOpenChange={setUsbOpen}
+						session={session}
+						push={isPlugin() ? pushToDevice : undefined}
+					/>
+				)}
+			</Show>
 			<CoEditDialog open={coEditOpen()} onOpenChange={setCoEditOpen} session={session} />
 			<PhoneLinkDialog
 				link={phoneLink()}
