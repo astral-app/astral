@@ -3,11 +3,17 @@ local values = {}
 local changes = {}
 local overrides = {}
 local refreshed = 0
+local taps = {}
 local fn key(path)
 	return table.concat(path, ".")
 end
 astral = {
 	log = fn() end,
+	events = {
+		tap = fn(name, func)
+			taps[name] = func
+		end,
+	},
 	i18n = {
 		t = |text| -> text,
 	},
@@ -96,4 +102,17 @@ assert(avatars("https://cdn.discordapp.com/avatars/1/a_abc123.webp?size=44") == 
 values.gifs = false
 changes.gifs()
 assert(overrides["6.11.1"] == nil and overrides["6.14.1"] == true and refreshed == 1)
+local spinning = "https://cdn.discordapp.com/emojis/5.webp"
+local fn warm_up(level)
+	taps["@thermalState"]({ arguments = { level = level } })
+end
+warm_up(1)
+assert(cdn(spinning) == nil and overrides["6.14.1"] == nil and refreshed == 2)
+warm_up(2)
+assert(refreshed == 2)
+warm_up(0)
+assert(cdn(spinning) != nil and overrides["6.14.1"] == true and refreshed == 3)
+values.pauseWhenWarm = false
+warm_up(3)
+assert(cdn(spinning) != nil and refreshed == 3)
 print("always-animate ok")
