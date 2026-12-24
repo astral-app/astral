@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test';
 import { type Answers, sideloadRoute } from '~/install/sideload-routes';
 
 const usual: Answers = { ios: 'supported', computer: 'desktop', certificate: 'no' };
-const everyAnswer = (['supported', 'older'] as const).flatMap((ios) =>
+const everyAnswer = (['newest', 'supported', 'older'] as const).flatMap((ios) =>
 	(['desktop', 'linux', 'none'] as const).flatMap((computer) =>
 		(['yes', 'no'] as const).map((certificate) => ({ ios, computer, certificate })),
 	),
@@ -28,11 +28,14 @@ test('without a certificate the computer decides', () => {
 	expect(sideloadRoute(usual).tool).toBe('altstore');
 	expect(sideloadRoute({ ...usual, computer: 'linux' }).tool).toBe('iloader');
 	expect(sideloadRoute({ ...usual, computer: 'none' }).title).toContain('Remote AltServer');
+	expect(sideloadRoute({ ...usual, ios: 'newest', computer: 'none' }).tool).toBe('sideinstaller');
 });
 
 test('every route with a free account explains the account block', () => {
-	for (const computer of ['desktop', 'linux', 'none'] as const) {
-		const { errors } = sideloadRoute({ ...usual, computer });
+	for (const answers of everyAnswer.filter(
+		(each) => each.ios !== 'older' && each.certificate === 'no',
+	)) {
+		const { errors } = sideloadRoute(answers);
 
 		expect(errors.some(({ shown }) => shown.includes('0xe8008024'))).toBe(true);
 	}
