@@ -247,7 +247,7 @@ fn a_bundle_installs_applies_updates_and_uninstalls_as_one() {
         phone.app.emoji_url("1f600"),
         format!("file://{}/emoji-pack/emoji/1f600.png", served.display())
     );
-    let (sound, _) = phone.app.sound_file("mute").expect("the bundle's sound");
+    let (sound, _) = phone.app.pack_sound("mute").expect("the bundle's sound");
     assert_eq!(std::fs::read_to_string(&sound).expect("sound"), "a bell");
 
     theme::apply(phone.app, "discord");
@@ -308,7 +308,7 @@ fn a_bundle_installs_applies_updates_and_uninstalls_as_one() {
     );
     assert_eq!(phone.bundle()["parts"], json!([]));
     assert!(!bundles::apply(phone.app, "campfire"));
-    let (own, _) = phone.app.sound_file("mute").expect("the pack's sound");
+    let (own, _) = phone.app.pack_sound("mute").expect("the pack's sound");
     assert_eq!(std::fs::read_to_string(own).expect("sound"), "its own");
 
     assert!(bundles::uninstall(phone.app, "campfire"));
