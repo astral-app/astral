@@ -53,10 +53,6 @@ from = 'check("%100.3d"'
 through = 'check("%F"'
 reason = "The Rust VM accepts flags and widths that C refuses."
 
-[["nextvar.lua"]]
-block = "local inc = coroutine.yield()"
-reason = "A coroutine can't pause inside __pairs."
-
 [["coroutine.lua"]]
 line = "coroutine.close(co)   -- close it again"
 reason = "A coroutine that is being closed can't be closed again."
@@ -113,10 +109,6 @@ block = "test reuse of original string in gsub"
 reason = "string.gsub returns a new string even when nothing matched."
 
 [["coroutine.lua"]]
-block = "local st, res = coroutine.resume(co, foo)    -- call 'foo' protected"
-reason = "A coroutine that starts with pcall itself can't pause inside it."
-
-[["coroutine.lua"]]
 block = "coroutines closing itself"
 reason = "A coroutine can't close itself."
 
@@ -124,11 +116,6 @@ reason = "A coroutine can't close itself."
 from = 'if not T then  -- when not in "test mode"'
 through = "end"
 reason = "Pluto reserves the word global."
-
-[["coroutine.lua"]]
-from = "local f = function (s, i) return coroutine.yield(i) end"
-through = "assert(r1 and not r2 and v[1] ==  (10 + 1)*10/2)"
-reason = "A coroutine can't pause inside a pcall that xpcall called."
 
 [["locals.lua"]]
 line = 'debug.getinfo(2).name == "foo"'
@@ -222,10 +209,6 @@ reason = "Plugins don't get debug.upvaluejoin."
 line = "assert(next(a) == nil)"
 reason = "The skipped GC function above starts the collections."
 
-[["coroutine.lua"]]
-block = "local x = 134"
-reason = "A coroutine can't pause inside xpcall when it calls coroutine.yield directly."
-
 [["pluto/basic.pluto"]]
 from = "assert(wcall(function(_msg)"
 through = 'end) ~= "")'
@@ -241,14 +224,9 @@ line = 'string.find(msg, "truncated")'
 reason = "The error for a cut-off chunk has another text."
 
 [["coroutine.lua"]]
-from = "assert(run(function () if (a>=b)"
-through = 'end, {"nidx", "idx"}) == print)'
-reason = "A coroutine can't pause inside a metamethod."
-
-[["coroutine.lua"]]
 from = "debug.setupvalue(f, 1, g)"
 through = "assert(g.k.AAA == 11)"
-reason = "A coroutine can't pause inside a metamethod."
+reason = "Plugins don't get debug.setupvalue."
 
 [["gc.lua"]]
 line = "assert(m==10)"
@@ -262,14 +240,6 @@ reason = "Plugins don't get debug.sethook."
 from = "local warning = wcall(function()"
 through = 'assert(not warning:find("local a = 97"'
 reason = "load drops the compiler's warnings."
-
-[["locals.lua"]]
-blocks = [
-	"-- yielding inside closing metamethods",
-	"-- yielding inside closing metamethods while returning",
-	"-- yielding inside closing metamethods after an error",
-]
-reason = "A coroutine can't pause inside a __close handler."
 
 [["pluto/basic.pluto"]]
 block = "This shouldn't leak memory"
