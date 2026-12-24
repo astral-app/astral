@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use serde_json::Value;
 
 use super::daylight::{self, Daylight};
+use super::own_themes;
 use super::state::App;
 use super::theme;
 
@@ -164,6 +165,17 @@ pub fn remember(current: &App, identifier: &str) {
     }
 }
 
+/// Puts Discord's own theme where the schedule named one that is gone.
+pub fn forget(current: &App, identifier: &str) {
+    for period in [Period::Day, Period::Night] {
+        let key = period_key(period);
+
+        if current.text(STORE, key, "") == identifier {
+            current.set(STORE, key, Value::String(theme::DEFAULT_THEME.to_owned()));
+        }
+    }
+}
+
 pub fn scheduled(current: &App) -> Option<String> {
     if !enabled(current) {
         return None;
@@ -171,7 +183,9 @@ pub fn scheduled(current: &App) -> Option<String> {
 
     let wanted = current.text(STORE, period_key(current_period(current)), "");
 
-    Some(wanted).filter(|wanted| !wanted.is_empty() && *wanted != theme::active(current))
+    Some(wanted)
+        .filter(|wanted| !wanted.is_empty() && *wanted != theme::active(current))
+        .filter(|wanted| own_themes::listed(current, wanted).is_some())
 }
 
 pub fn follow(current: &App) {

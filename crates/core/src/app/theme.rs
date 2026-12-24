@@ -14,7 +14,7 @@ use crate::plugins::marketplace::{
 use crate::support::bridge::AstralRustString;
 use crate::support::generated_images;
 
-const DEFAULT_THEME: &str = "discord";
+pub const DEFAULT_THEME: &str = "discord";
 const MARKETPLACE_THEME: c_int = 1;
 const PLUGIN_ICON_PREFIX: &str = "astral_plugin_";
 const PLUGIN_ICON_PIXELS: u32 = 96;
