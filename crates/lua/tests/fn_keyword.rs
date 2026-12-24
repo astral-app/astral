@@ -34,6 +34,15 @@ fn bytecode_passes_through_untouched() {
     assert!(matches!(desugar(bytecode), std::borrow::Cow::Borrowed(_)));
 }
 
+#[test]
+fn a_zero_byte_in_text_is_left_alone() {
+    for source in ["$\"\0", "$\"\0\" .. \"\0fn\"", "\"\0 fn\""] {
+        assert_eq!(desugared(source), source);
+    }
+
+    assert_eq!(desugared("$'\0' fn"), "$'\0' function");
+}
+
 fn load_error(source: &str) -> String {
     let mut lua = OwnedLua::new();
     assert!(!lua.load(source.as_bytes(), "=main.lua", Mode::Text));

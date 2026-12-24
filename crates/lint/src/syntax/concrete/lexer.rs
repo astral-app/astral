@@ -14,6 +14,9 @@ const SYMBOLS: [&str; 53] = [
 
 const DIRECTIVES: [&str; 4] = ["$if", "$elseif", "$else", "$end"];
 
+const HEX_ESCAPE_DIGITS: usize = 2;
+const DECIMAL_ESCAPE_DIGITS: usize = 3;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TokenKind {
     Name,
@@ -73,6 +76,10 @@ impl Lexer<'_> {
         self.bytes.get(self.index + offset).copied().unwrap_or(0)
     }
 
+    fn at_end(&self) -> bool {
+        self.index >= self.bytes.len()
+    }
+
     fn push(&mut self, kind: TokenKind, start: usize, closed: bool) {
         self.tokens.push(Token {
             kind,
@@ -88,7 +95,7 @@ impl Lexer<'_> {
             self.push(TokenKind::HashBang, 0, true);
         }
 
-        while self.index < self.bytes.len() {
+        while !self.at_end() {
             if self.strings.last().is_some_and(|string| string.braces == 0) {
                 self.string_text();
                 continue;
@@ -123,9 +130,11 @@ impl Lexer<'_> {
             }
             b'{' => {
                 self.index += 1;
+
                 if let Some(string) = self.strings.last_mut() {
                     string.braces = 1;
                 }
+
                 self.push(TokenKind::InterpolationOpen, start, true);
             }
             b'\n' => {
@@ -133,9 +142,15 @@ impl Lexer<'_> {
                 self.push(TokenKind::InterpolationEnd, start, false);
             }
             _ => {
-                while !matches!(self.peek(0), 0 | b'\\' | b'{' | b'\n') && self.peek(0) != quote {
+                self.index += 1;
+
+                while !self.at_end()
+                    && !matches!(self.peek(0), b'\\' | b'{' | b'\n')
+                    && self.peek(0) != quote
+                {
                     self.index += 1;
                 }
+
                 self.push(TokenKind::StringContent, start, true);
             }
         }
@@ -211,9 +226,9 @@ impl Lexer<'_> {
     fn quoted(&mut self, quote: u8) -> bool {
         self.index += 1;
 
-        loop {
+        while !self.at_end() {
             match self.peek(0) {
-                0 | b'\n' => return false,
+                b'\n' => return false,
                 b'\\' => self.index = escape_end(self.bytes, self.index),
                 byte if byte == quote => {
                     self.index += 1;
@@ -222,10 +237,13 @@ impl Lexer<'_> {
                 _ => self.index += 1,
             }
         }
+
+        false
     }
 
     fn directive(&mut self, start: usize) {
         self.index += 1;
+
         while is_name_byte(self.peek(0)) {
             self.index += 1;
         }
@@ -235,6 +253,7 @@ impl Lexer<'_> {
         } else {
             TokenKind::Unknown
         };
+
         self.push(kind, start, true);
     }
 
@@ -274,11 +293,13 @@ impl Lexer<'_> {
         } else {
             TokenKind::Name
         };
+
         self.push(kind, start, true);
     }
 
     fn symbol(&mut self, start: usize) {
         let rest = &self.source[self.index..];
+
         let Some(symbol) = SYMBOLS.iter().find(|symbol| rest.starts_with(**symbol)) else {
             self.index += rest.chars().next().map_or(1, char::len_utf8);
             self.push(TokenKind::Unknown, start, true);
@@ -311,25 +332,32 @@ pub(super) fn escape_end(bytes: &[u8], backslash: usize) -> usize {
         None => next,
         Some(b'z') => {
             let mut end = next + 1;
+
             while bytes.get(end).is_some_and(u8::is_ascii_whitespace) {
                 end += 1;
             }
+
             end
         }
-        Some(b'x') => (next + 3).min(bytes.len()),
+        Some(b'x') => digits_end(bytes, next + 1, HEX_ESCAPE_DIGITS, u8::is_ascii_hexdigit),
         Some(b'u') if bytes.get(next + 1) == Some(&b'{') => bytes[next..]
             .iter()
             .position(|&byte| byte == b'}')
             .map_or(bytes.len(), |offset| next + offset + 1),
         Some(digit) if digit.is_ascii_digit() => {
-            let mut end = next;
-            while end < next + 3 && bytes.get(end).is_some_and(u8::is_ascii_digit) {
-                end += 1;
-            }
-            end
+            digits_end(bytes, next, DECIMAL_ESCAPE_DIGITS, u8::is_ascii_digit)
         }
         Some(byte) => next + utf8_width(byte),
     }
+}
+
+fn digits_end(bytes: &[u8], start: usize, most: usize, is_digit: fn(&u8) -> bool) -> usize {
+    start
+        + bytes[start..]
+            .iter()
+            .take(most)
+            .take_while(|byte| is_digit(byte))
+            .count()
 }
 
 fn utf8_width(lead: u8) -> usize {
