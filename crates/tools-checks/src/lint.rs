@@ -14,6 +14,7 @@ pub const KEYWORD_PATHS: [&str; 2] = ["crates/tools/templates", "crates/studio/l
 
 const PLUGIN_FOLDER: &str = "packages/addons/";
 const TESTS_FOLDER: &str = "/tests/";
+
 const PLUGIN_GLOBALS: &str = r#"local removed = { dofile = true, loadfile = true, load = true, collectgarbage = true }
 local names = { "_G", "_VERSION", "astral", "regex", "require", "table", "string", "math", "utf8", "coroutine",
     "base64", "base32", "base58", "crypto", "url", "xml", "bigint", "buffer", "canvas", "debug" }
@@ -36,10 +37,12 @@ pub fn taplo(arguments: &[String]) -> Result<(), String> {
 
 pub fn typos(files: &[String]) -> Result<(), String> {
     let mut arguments = strings(&["--format", "brief"]);
+
     if !files.is_empty() {
         arguments.push("--force-exclude".to_owned());
         arguments.extend(files.iter().cloned());
     }
+
     repo::run(&repo::path(&[]), "typos", &arguments)
 }
 
@@ -338,6 +341,7 @@ pub fn test_rust() -> Result<(), String> {
         } else {
             root.join("target")
         };
+
         crate::build_budget::check(&root, &target)?;
     }
 
@@ -471,6 +475,15 @@ fn platform_variants(source: Vec<u8>) -> Vec<Vec<u8>> {
         .to_vec()
 }
 
+/// The folder with the manifest of the addon that a file belongs to.
+fn addon_folder(file: &str) -> Option<std::path::PathBuf> {
+    repo::path(&[file])
+        .ancestors()
+        .skip(1)
+        .find(|folder| folder.join("manifest.toml").is_file())
+        .map(std::path::Path::to_owned)
+}
+
 fn compile_problems(source: &[u8], file: &str) -> Vec<String> {
     match astral_pluto::warnings(source, &format!("@{file}")) {
         Ok(warnings) => warnings
@@ -504,7 +517,12 @@ pub fn check_pluto(files: &[String]) -> Result<(), String> {
         source.extend_from_slice(&astral_core::lua::fn_keyword::desugar(&text));
 
         for variant in platform_variants(source) {
-            problems.extend(compile_problems(&variant, file));
+            problems.extend(match addon_folder(file) {
+                Some(folder) => astral_core::lua::compiler::from_folder(&folder, || {
+                    compile_problems(&variant, file)
+                }),
+                None => compile_problems(&variant, file),
+            });
         }
     }
 

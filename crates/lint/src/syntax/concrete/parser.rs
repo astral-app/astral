@@ -1,3 +1,7 @@
+use std::collections::HashSet;
+
+use astral_pluto::stack_room::is_short;
+
 use super::lexer::{Token, TokenKind, escape_end, tokens};
 use super::{NodeData, Tree};
 
@@ -116,6 +120,9 @@ const UNARY: [&str; 5] = ["not", "!", "#", "-", "~"];
 
 const MODIFIERS: [&str; 4] = ["static", "public", "private", "protected"];
 
+const MOST_NESTED: usize = 200;
+const TALLEST_TREE: usize = 1000;
+
 const TERNARY: u8 = 1;
 const UNARY_LEVEL: u8 = 13;
 
@@ -168,6 +175,9 @@ struct Parser<'s> {
     speculating: usize,
     failed: bool,
     in_header: bool,
+    depth: usize,
+    too_deep: Option<Token>,
+    refused: HashSet<(usize, bool)>,
 }
 
 pub fn parse(source: &str) -> Tree {
@@ -195,9 +205,16 @@ pub fn parse(source: &str) -> Tree {
         speculating: 0,
         failed: false,
         in_header: false,
+        depth: 0,
+        too_deep: None,
+        refused: HashSet::new(),
     };
 
-    let root = parser.chunk();
+    let mut root = parser.chunk();
+
+    if let Some(token) = parser.too_deep {
+        root = parser.nothing_but_error(token);
+    }
 
     Tree {
         nodes: parser.nodes,
@@ -280,6 +297,7 @@ impl Parser<'_> {
             parent: None,
             children: Vec::new(),
             missing: false,
+            height: 1,
         });
         self.nodes.len() - 1
     }
@@ -295,12 +313,21 @@ impl Parser<'_> {
             .map_or(start, |(_, child)| self.nodes[*child].end);
         let id = self.push(kind, true, start, end);
 
+        let mut height = 1;
+
         for (field, child) in &kids.0 {
             if field.is_some() {
                 self.nodes[*child].field = *field;
             }
 
             self.nodes[*child].parent = Some(id);
+            height = height.max(self.nodes[*child].height + 1);
+        }
+
+        self.nodes[id].height = height;
+
+        if height > TALLEST_TREE {
+            self.give_up();
         }
 
         self.nodes[id].children = kids.0.iter().map(|(_, child)| *child).collect();
@@ -355,7 +382,48 @@ impl Parser<'_> {
         self.finish("ERROR", &kids)
     }
 
+    /// Parses code that can hold more code of its kind, which may only go on for so long.
+    fn nested(&mut self, parse: impl FnOnce(&mut Self) -> usize) -> usize {
+        if self.depth >= MOST_NESTED || is_short() {
+            self.give_up();
+            return self.missing("expression", true);
+        }
+
+        self.depth += 1;
+        let node = parse(self);
+        self.depth -= 1;
+
+        node
+    }
+
+    /// Skips the rest of a source that nests too deeply for code that walks its tree.
+    fn give_up(&mut self) {
+        if self.too_deep.is_none() {
+            self.too_deep = Some(self.token());
+            self.at = self.tokens.len() - 1;
+        }
+
+        self.failed = true;
+    }
+
+    fn nothing_but_error(&mut self, token: Token) -> usize {
+        self.nodes.clear();
+        let error = self.push("ERROR", true, token.start, token.end);
+        let root = self.push("chunk", true, 0, self.source.len());
+        self.nodes[error].parent = Some(root);
+        self.nodes[root].children.push(error);
+        root
+    }
+
+    /// Parses what may turn out to be something else. What was refused once in a place is refused
+    /// there again, so that attempts inside attempts don't take ever longer.
     fn attempt(&mut self, parse: impl FnOnce(&mut Self) -> usize) -> Option<usize> {
+        let place = (self.at, self.in_header);
+
+        if self.refused.contains(&place) {
+            return None;
+        }
+
         let (at, length, failed) = (self.at, self.nodes.len(), self.failed);
 
         self.speculating += 1;
@@ -367,9 +435,10 @@ impl Parser<'_> {
         self.speculating -= 1;
         self.failed = failed;
 
-        if worked {
+        if worked || self.too_deep.is_some() {
             Some(node)
         } else {
+            self.refused.insert(place);
             self.at = at;
             self.nodes.truncate(length);
             None
@@ -456,6 +525,10 @@ impl Parser<'_> {
     }
 
     fn statement(&mut self) -> usize {
+        self.nested(Self::any_statement)
+    }
+
+    fn any_statement(&mut self) -> usize {
         let token = self.token();
 
         match (token.kind, self.text()) {
@@ -911,6 +984,10 @@ impl Parser<'_> {
     }
 
     fn table_pattern(&mut self) -> usize {
+        self.nested(Self::fields_pattern)
+    }
+
+    fn fields_pattern(&mut self) -> usize {
         let mut kids = Kids::default();
         let open = self.anonymous();
         kids.add(open);
@@ -1460,6 +1537,10 @@ impl Parser<'_> {
     }
 
     fn binary(&mut self, lowest: u8) -> usize {
+        self.nested(|parser| parser.operands(lowest))
+    }
+
+    fn operands(&mut self, lowest: u8) -> usize {
         let mut left = self.unary();
 
         loop {

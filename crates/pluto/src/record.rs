@@ -59,7 +59,7 @@ impl Parser<'_> {
             },
         );
         let id = self.named_type(name);
-        self.types.hints[id] = hint;
+        self.types.set(id, hint);
         self.types.records.insert(name, Vec::new());
         let line = self.line_number();
         self.checknext(ch(b'{'))?;
@@ -365,7 +365,7 @@ impl Parser<'_> {
         if value.record().is_some() && self.types.get(hint).empty() {
             let mut adopted = value.clone();
             self.types.emplace_type(&mut adopted, ValType::Null);
-            self.types.hints[hint] = adopted;
+            self.types.set(hint, adopted);
         }
     }
 

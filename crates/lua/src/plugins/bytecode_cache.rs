@@ -11,6 +11,7 @@ use crate::handle::Lua;
 const DIRECTORY: &str = "bytecode";
 const EXTENSION: &str = "luac";
 const STAGING_EXTENSION: &str = "staging";
+const INCLUDE: &[u8] = b"include";
 const MAX_FILES: usize = 512;
 const KEPT_AFTER_PRUNE: usize = MAX_FILES / 2;
 const PLUTO_VERSION: &str = astral_pluto::BYTECODE_VERSION;
@@ -101,8 +102,13 @@ fn remember(file: PathBuf, bytecode: Vec<u8>) {
     let _ = sender.send((file, bytecode));
 }
 
+/// Whether the source may read other files, which can change while it stays the same.
+fn may_include(source: &[u8]) -> bool {
+    source.windows(INCLUDE.len()).any(|part| part == INCLUDE)
+}
+
 pub fn load_source(lua: &mut Lua, source: &[u8], name: &str) -> bool {
-    let Some(file) = file_for(source, name) else {
+    let Some(file) = file_for(source, name).filter(|_| !may_include(source)) else {
         return lua.load(source, name, Mode::Text);
     };
 

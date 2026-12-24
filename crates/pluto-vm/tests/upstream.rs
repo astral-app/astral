@@ -1,6 +1,8 @@
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use astral_pluto::includes;
 use astral_pluto_vm::{Closure, Error, HookMask, Kind, Value, Vm, display, dump};
 use toml::Table;
 
@@ -23,9 +25,11 @@ fn files(folder: &Path) -> Vec<String> {
 
     for part in ["", "pluto"] {
         let entries = std::fs::read_dir(folder.join(part)).expect("folder of upstream tests");
+
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
             let is_test = name.ends_with(".lua") || (!part.is_empty() && name.ends_with(".pluto"));
+
             if is_test {
                 names.push(Path::new(part).join(name).to_string_lossy().into_owned());
             }
@@ -96,6 +100,7 @@ fn prepare(source: &str, entries: &[&Table]) -> Result<String, String> {
                     *line = "";
                 }
             }
+
             continue;
         }
 
@@ -151,11 +156,13 @@ fn dump_function(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error>
 /// Adds the parts of the standard library that plugins don't get but the tests lean on.
 fn install_helpers(vm: &mut Vm, folder: &Path) {
     let folder = folder.to_owned();
+
     let read_file = move |_: &mut Vm, arguments: Vec<Value>| {
         let name = arguments.first().map(display).unwrap_or_default();
         let bytes = std::fs::read(folder.join(name)).ok();
         Ok(bytes.iter().map(|bytes| Value::bytes(bytes)).collect())
     };
+
     let debug = vm.debug_library();
     debug
         .borrow_mut()
@@ -172,24 +179,33 @@ fn run(source: &[u8], name: &str, folder: &Path, limited: bool) -> Result<(), St
 
     if limited {
         let slices = std::cell::Cell::new(0);
+
         let stop = move |vm: &mut Vm, _| {
             slices.set(slices.get() + 1);
+
             if slices.get() < MAX_SLICES {
                 return Ok(());
             }
+
             Err(vm.runtime_error("the test takes too long"))
         };
+
         let mask = HookMask {
             count: SLICE,
             lines: false,
         };
+
         vm.set_hook(Some(Rc::new(stop)), mask);
     }
 
     install_helpers(&mut vm, folder);
     let failure = |error: Error| display(&error.value());
     vm.run(PRELUDE.as_bytes(), "=prelude").map_err(failure)?;
-    vm.run(source, &format!("@{name}")).map_err(failure)?;
+    includes::from_folder(
+        folder,
+        |source| Cow::Borrowed(source),
+        || vm.run(source, &format!("@{name}")).map_err(failure),
+    )?;
 
     Ok(())
 }

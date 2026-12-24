@@ -10,14 +10,14 @@ thread_local! {
 
 /// Where this thread's stack is now. It grows down.
 #[inline(always)]
-pub(crate) fn here() -> usize {
+pub fn here() -> usize {
     let marker = std::mem::MaybeUninit::<u8>::uninit();
     std::hint::black_box(marker.as_ptr()).addr() & ADDRESS_BITS
 }
 
 /// The lowest place in this thread's stack where another call may start, or 0 if that is unknown.
 /// What is below it is for the native functions that don't call back.
-pub(crate) fn floor() -> usize {
+pub fn floor() -> usize {
     let known = FLOOR.get();
 
     if known != UNKNOWN {
@@ -31,6 +31,12 @@ pub(crate) fn floor() -> usize {
 
     FLOOR.set(floor);
     floor
+}
+
+/// Whether another call could run out of this thread's stack.
+#[inline(always)]
+pub fn is_short() -> bool {
+    here() < floor()
 }
 
 #[cfg(all(target_vendor = "apple", not(miri)))]
@@ -65,9 +71,20 @@ fn lowest() -> Option<(usize, usize)> {
     is_known.then(|| (lowest.addr(), size))
 }
 
+/// The linker puts the stack in front of everything else, so running out of it traps.
+#[cfg(all(target_family = "wasm", not(miri)))]
+fn lowest() -> Option<(usize, usize)> {
+    Some((0, 1 << 20))
+}
+
 #[cfg(any(
     miri,
-    not(any(target_vendor = "apple", target_os = "linux", target_os = "android"))
+    not(any(
+        target_vendor = "apple",
+        target_os = "linux",
+        target_os = "android",
+        target_family = "wasm"
+    ))
 ))]
 fn lowest() -> Option<(usize, usize)> {
     None

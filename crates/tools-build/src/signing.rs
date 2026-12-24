@@ -212,7 +212,10 @@ fn module_variants(
         bytes
     };
 
-    compiled_variants(chunk, module, &bytes, compile).map_err(|error| format!("{module}: {error}"))
+    astral_core::lua::compiler::from_folder(folder, || {
+        compiled_variants(chunk, module, &bytes, compile)
+    })
+    .map_err(|error| format!("{module}: {error}"))
 }
 
 pub fn signed_paths(folder: &Path) -> Result<Vec<String>, String> {
