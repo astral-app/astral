@@ -1418,7 +1418,7 @@ function astral.ui.can_send_staged() end
 ---@return boolean
 function astral.ui.composer_replying() end
 ---Runs every decoration, patch, insert and text transform again on what is on screen.
----With a target only the parts of the screen that belong to that message, user or channel are asked again, which keeps an update about one person cheap (API 0.19.0; older versions refresh everything). A part that names nobody is asked too.
+---With a target only the parts of the screen that belong to that message, user or channel are asked again, which keeps an update about one person cheap (API 0.20.0; older versions refresh everything). A part that names nobody is asked too.
 ---@param target? { message?: astral.Snowflake, user?: astral.Snowflake, channel?: astral.Snowflake }
 function astral.ui.refresh(target) end
 ---Types text into the chat input at the cursor, or replaces all of it.
@@ -1605,9 +1605,9 @@ function astral.ui.style_sheets(styler) end
 ---@field within? string patches only: matches only nodes under a node with this accessibilityId, such as "xp.grid"; API 0.1.20
 ---@field type? astral.PatchNodeType
 ---@field path? string steps from each matching node: "^" (parent), ">" (first child) and "+" (next sibling), so "^^" patches the grandparent; patches take ">" and "+" from API 0.2.0
----@field nearest? astral.NearSelector the closest element that fits: below the match first, then below each element above it; `path` then starts there; API 0.19.0
----@field around? astral.NearSelector|astral.NearSelector[] the smallest element that holds the closest element for each entry, and the match itself unless they are all inside it; `path` then starts there; API 0.19.0
----@field after? astral.NearSelector the first element that fits among those after the match under the same parent; `path` then starts there; API 0.19.0
+---@field nearest? astral.NearSelector the closest element that fits: below the match first, then below each element above it; `path` then starts there; API 0.20.0
+---@field around? astral.NearSelector|astral.NearSelector[] the smallest element that holds the closest element for each entry, and the match itself unless they are all inside it; `path` then starts there; API 0.20.0
+---@field after? astral.NearSelector the first element that fits among those after the match under the same parent; `path` then starts there; API 0.20.0
 
 ---@class astral.PatchTarget
 ---@field id string
@@ -1927,7 +1927,7 @@ astral.gateway = {}
 ---@field field? string the field that is missing or has the wrong kind of value
 ---@field index? integer the event's place in the list given to `dispatch_many`
 ---Delivers an event to Discord as if the gateway sent it. Only this device sees it.
----The second result (API 0.19.0) says why Discord ignores it, as far as astral can tell: this Discord build has no such event, a field it needs is missing or wrong, or the event did not reach Discord. It is nil when astral sees nothing wrong, which is no promise that Discord used the event. The first problem of each kind also goes to the developer log.
+---The second result (API 0.20.0) says why Discord ignores it, as far as astral can tell: this Discord build has no such event, a field it needs is missing or wrong, or the event did not reach Discord. It is nil when astral sees nothing wrong, which is no promise that Discord used the event. The first problem of each kind also goes to the developer log.
 ---@param type astral.DispatchType|string such as `astral.DispatchType.MessageCreate`
 ---@param data table
 ---@return boolean delivered
@@ -1936,7 +1936,7 @@ function astral.gateway.dispatch(type, data) end
 ---Delivers up to 1000 events in one call, in order, as `dispatch` would one at a time. Needs `messages.local`, API 0.8.0.
 ---@param events { type: astral.DispatchType|string, data: table }[]
 ---@return boolean delivered
----@return astral.DispatchIssue? issue the first problem, with its `index` (API 0.19.0)
+---@return astral.DispatchIssue? issue the first problem, with its `index` (API 0.20.0)
 function astral.gateway.dispatch_many(events) end
 ---Sends Discord's last presence (op 3) again, so `astral.Event.GatewaySend` subscribers can change it. Needs `gateway.send`, API 0.1.37.
 ---@return boolean sent false before Discord has sent a presence
