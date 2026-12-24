@@ -829,7 +829,7 @@ permissions = [
 [[plugins]]
 id = "astral.channel-typing-indicators"
 name = "Channel Typing Indicators"
-version = "0.1.12"
+version = "0.1.11"
 min_api_version = "0.2.0"
 description = "Shows animated typing dots and avatars beside channels where people are typing."
 icon = "ChatDotsIcon"
@@ -886,7 +886,7 @@ permissions = [
 [[plugins]]
 id = "astral.message-latency"
 name = "Message Latency"
-version = "0.0.13"
+version = "0.0.12"
 min_api_version = "0.2.0"
 description = "Marks messages that took at least the selected threshold to send."
 icon = "BellIcon"
@@ -1892,7 +1892,7 @@ id = "224617799434108928"
 [[plugins]]
 id = "astral.platform-indicators"
 name = "Platform Indicators"
-version = "0.0.8"
+version = "0.0.7"
 min_api_version = "0.2.0"
 description = "Shows which platforms users are online on, such as desktop, mobile, web, console or VR, in the member list, profiles and messages."
 icon = "LaptopPhoneIcon"
@@ -2122,7 +2122,7 @@ permissions = ["ui.patch"]
 [[plugins]]
 id = "astral.better-status-indicators"
 name = "Better Status Indicators"
-version = "0.0.3"
+version = "0.0.2"
 min_api_version = "0.2.0"
 description = "Draws a ring in the status colour around avatars, so online, idle, do not disturb and streaming read at a glance."
 icon = "UserPlusIcon"

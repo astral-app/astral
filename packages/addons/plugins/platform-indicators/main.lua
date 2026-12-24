@@ -54,7 +54,6 @@ local fn remember_entry(entry)
 	end
 	local user_id = entry.user_id or (type(entry.user) == "table" and entry.user.id)
 	remember(user_id, entry.client_status)
-	return user_id
 end
 
 local fn remember_merged(merged)
@@ -128,7 +127,6 @@ local me
 
 astral.events.on(astral.Event.Gateway, fn(event)
 	local data = type(event.data) == "table" and event.data or {}
-	local target
 	if event.type == astral.DispatchType.Ready then
 		me = type(data.user) == "table" and data.user.id or me
 		remember_merged(data.merged_presences)
@@ -138,9 +136,9 @@ astral.events.on(astral.Event.Gateway, fn(event)
 	elseif event.type == astral.DispatchType.SessionsReplace then
 		remember_sessions(me, data)
 	else
-		target = { user = remember_entry(data) }
+		remember_entry(data)
 	end
-	astral.ui.refresh(target)
+	astral.ui.refresh()
 	return color_mobile(event, data) and data or nil
 end, { astral.DispatchType.Ready, astral.DispatchType.ReadySupplemental, astral.DispatchType.PresenceUpdate, astral.DispatchType.SessionsReplace })
 

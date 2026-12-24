@@ -51,7 +51,6 @@ local fn remember_presence(presence)
 	end
 	local user_id = presence.user_id or (type(presence.user) == "table" and presence.user.id)
 	remember(user_id, status_of(presence))
-	return user_id
 end
 
 local fn remember_merged(merged)
@@ -91,8 +90,7 @@ astral.events.on(astral.Event.Gateway, fn(event)
 	elseif event.type == astral.DispatchType.SessionsReplace then
 		remember_sessions(data)
 	else
-		astral.ui.refresh({ user = remember_presence(data) })
-		return
+		remember_presence(data)
 	end
 	astral.ui.refresh()
 end, {
