@@ -282,9 +282,11 @@ pub fn on_history(body: &[u8]) -> Option<Vec<u8>> {
     }
 
     let mut messages: Vec<Value> = serde_json::from_slice(body).ok()?;
-    let changed = messages
-        .iter_mut()
-        .fold(false, |changed, message| lay_over(message) || changed);
+    let mut changed = false;
+
+    for message in &mut messages {
+        changed |= lay_over(message);
+    }
 
     changed.then(|| Value::Array(messages).to_string().into_bytes())
 }
