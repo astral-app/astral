@@ -1,6 +1,11 @@
 use astral_core::plugins::reviews::{
-    Listing, Rating, own_review, rating, remember_listing, stars, summary,
+    Listing, Rating, Reported, Review, own_review, rating, read_reported, remember_listing, stars,
+    summary,
 };
+
+use astral_core::settings::reported_reviews_page::reported_section;
+use astral_core::settings::review_page::{Viewer, review_sections};
+use astral_core::settings::reviews_page::review_text;
 
 #[test]
 fn listings_parse_and_feed_card_ratings() {
@@ -37,4 +42,71 @@ fn listings_parse_and_feed_card_ratings() {
     );
     assert_eq!(stars(3), "★★★☆☆");
     assert_eq!(stars(9), "★★★★★");
+}
+
+fn review(extra: serde_json::Value) -> Review {
+    let mut review = serde_json::json!({
+        "author_id": "2", "author": "bot", "rating": 4, "body": "Nice", "updated_at": 2,
+    });
+    review
+        .as_object_mut()
+        .expect("object")
+        .extend(extra.as_object().expect("object").clone());
+    serde_json::from_value(review).expect("review")
+}
+
+#[test]
+fn a_review_shows_its_version_and_the_authors_reply() {
+    let text = review_text(&review(serde_json::json!({
+        "version": "1.0.3", "reply": "Fixed", "reply_author": "adrian",
+    })));
+    assert!(text.starts_with("Nice\nv1.0.3 · "));
+    assert!(text.ends_with("\nReply from adrian: Fixed"));
+    assert!(!review_text(&review(serde_json::json!({}))).contains('v'));
+}
+
+#[test]
+fn what_a_review_offers_depends_on_who_looks() {
+    let keys = |viewer: Viewer| {
+        let page = review_sections(&review(serde_json::json!({"reply": "Hi"})), viewer);
+        page.rows().map(|row| row.key.clone()).collect::<Vec<_>>()
+    };
+
+    assert_eq!(keys(Viewer::Reviewer), ["review"]);
+    assert_eq!(keys(Viewer::SignedOut), ["review", "hide", "sign-in"]);
+    assert_eq!(
+        keys(Viewer::Reader),
+        [
+            "review",
+            "hide",
+            "report.spam",
+            "report.abuse",
+            "report.off_topic"
+        ]
+    );
+    assert_eq!(
+        keys(Viewer::AddonAuthor)[..4],
+        ["review", "reply", "delete-reply", "hide"]
+    );
+}
+
+#[test]
+fn a_reported_review_can_be_kept_or_hidden_and_a_hidden_one_shown() {
+    let Reported::Listed(listed) = read_reported(Ok(serde_json::json!({"reviews": [
+        {"addon_id": "astral.a", "author_id": "2", "author": "bot", "image": null, "rating": 1, "body": "x", "updated_at": 2, "version": null, "hidden": 0, "reports": 2, "reasons": "spam,abuse"},
+        {"addon_id": "astral.a", "author_id": "3", "author": "bob", "image": null, "rating": 1, "body": "x", "updated_at": 2, "version": null, "hidden": 1, "reports": 0, "reasons": null},
+    ]}))) else {
+        panic!("the list reads");
+    };
+
+    let keys = |index: usize| {
+        reported_section(index, &listed[index])
+            .rows
+            .iter()
+            .map(|row| row.key.clone())
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(keys(0), ["reported.0", "keep.0", "hide.0"]);
+    assert_eq!(keys(1), ["reported.1", "keep.1"]);
 }

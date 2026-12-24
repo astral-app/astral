@@ -4,9 +4,12 @@ use std::sync::{Arc, Mutex, PoisonError};
 use serde_json::json;
 
 use super::model::{Page, Row};
+
 use super::pages::{
-    ROW_ACTION, ROW_DANGER, ROW_INFO, ROW_SELECTED, capable, host, host_reply, page, row, section,
+    ROW_ACTION, ROW_DANGER, ROW_INFO, ROW_LINK, ROW_SELECTED, capable, host, host_reply,
+    installed_version, page, row, section,
 };
+
 use crate::app::cloud::account;
 use crate::plugins::reviews::{self, Listing, MAX_RATING, Review};
 use crate::support::host_callback::Changed;
@@ -14,7 +17,9 @@ use crate::support::translations::{tr, tr_with};
 
 pub const ROUTE: &str = "reviews:";
 const RATE_PREFIX: &str = "rate.";
-const REVIEW_LIMIT: usize = 1000;
+const REVIEW_PREFIX: &str = "review.";
+const SHOW_HIDDEN: &str = "show-hidden";
+pub(super) const REVIEW_LIMIT: usize = 1000;
 const DEFAULT_AVATAR: &str = "res://ic_mana_user";
 
 static LOADING: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
@@ -25,7 +30,7 @@ fn loading() -> std::sync::MutexGuard<'static, BTreeSet<String>> {
 }
 
 #[optimize(size)]
-fn finished(result: Result<(), String>) {
+pub(super) fn finished(result: Result<(), String>) {
     if let Err(message) = result {
         host("notify", &json!([tr("ASTRAL_REVIEWS"), message]));
     }
@@ -61,7 +66,7 @@ pub fn open_row(identifier: &str) -> Row {
         "reviews",
         tr("ASTRAL_RATINGS_AND_REVIEWS"),
         "res://ic_mana_star",
-        super::pages::ROW_LINK,
+        ROW_LINK,
     )
     .detail(summary_text(identifier))
 }
@@ -103,6 +108,7 @@ fn rating_rows(own: Option<&Review>) -> Vec<Row> {
             } else {
                 ROW_ACTION
             };
+
             row(
                 &format!("{RATE_PREFIX}{stars}"),
                 &reviews::stars(stars),
@@ -118,6 +124,7 @@ fn rating_rows(own: Option<&Review>) -> Vec<Row> {
         } else {
             tr("ASTRAL_EDIT_REVIEW")
         };
+
         rows.push(row("write", title, "res://ic_mana_pencil", ROW_ACTION));
         rows.push(row(
             "delete",
@@ -137,16 +144,72 @@ fn review_row(index: usize, review: &Review) -> Row {
         .clone()
         .filter(|image| !image.is_empty())
         .unwrap_or_else(|| DEFAULT_AVATAR.to_owned());
-    let date = super::pages::local_time(review.updated_at / 1000);
-    let subtitle = if review.body.is_empty() {
-        date
-    } else {
-        format!("{}\n{date}", review.body)
-    };
 
-    row(&format!("review.{index}"), &review.author, &icon, ROW_INFO)
-        .subtitle(subtitle)
-        .detail(reviews::stars(review.rating))
+    row(
+        &format!("{REVIEW_PREFIX}{index}"),
+        &review.author,
+        &icon,
+        ROW_LINK,
+    )
+    .subtitle(review_text(review))
+    .detail(reviews::stars(review.rating))
+}
+
+#[optimize(size)]
+pub fn review_text(review: &Review) -> String {
+    let date = super::pages::local_time(review.updated_at / 1000);
+    let version = review
+        .version
+        .as_ref()
+        .map(|version| format!("v{version} · "))
+        .unwrap_or_default();
+    let mut lines = vec![format!("{version}{date}")];
+
+    if !review.body.is_empty() {
+        lines.insert(0, review.body.clone());
+    }
+
+    if let Some(reply) = &review.reply {
+        lines.push(tr_with(
+            "ASTRAL_REVIEW_REPLY_FROM",
+            &[
+                ("name", review.reply_author.clone().unwrap_or_default()),
+                ("reply", reply.clone()),
+            ],
+        ));
+    }
+
+    lines.join("\n")
+}
+
+#[optimize(size)]
+fn review_rows(identifier: &str, listing: &Listing) -> Vec<Row> {
+    let hidden = reviews::hidden_here(identifier);
+    let mut list: Vec<Row> = listing
+        .reviews
+        .iter()
+        .enumerate()
+        .filter(|(_, review)| !hidden.contains(&review.author_id))
+        .map(|(index, review)| review_row(index, review))
+        .collect();
+
+    if list.is_empty() {
+        list.push(row("none", tr("ASTRAL_NO_REVIEWS"), "", ROW_INFO));
+    }
+
+    if !hidden.is_empty() {
+        list.push(
+            row(
+                SHOW_HIDDEN,
+                tr("ASTRAL_REVIEWS_SHOW_HIDDEN"),
+                "res://ic_mana_eye",
+                ROW_ACTION,
+            )
+            .detail(hidden.len().to_string()),
+        );
+    }
+
+    list
 }
 
 #[optimize(size)]
@@ -163,31 +226,28 @@ pub fn model(identifier: &str) -> Page {
     };
 
     let own = account::current().and_then(|account| reviews::own_review(&listing, &account.id));
-    let mut list: Vec<Row> = listing
-        .reviews
-        .iter()
-        .enumerate()
-        .map(|(index, review)| review_row(index, review))
-        .collect();
+    let mut sections = vec![
+        section("", summary_rows(&listing)),
+        section(tr("ASTRAL_YOUR_RATING"), rating_rows(own.as_ref())),
+        section(tr("ASTRAL_REVIEWS"), review_rows(identifier, &listing)),
+    ];
 
-    if list.is_empty() {
-        list.push(row("none", tr("ASTRAL_NO_REVIEWS"), "", ROW_INFO));
+    if listing.moderator {
+        sections.push(section("", vec![super::reported_reviews_page::open_row()]));
     }
 
-    page(
-        tr("ASTRAL_RATINGS_AND_REVIEWS"),
-        vec![
-            section("", summary_rows(&listing)),
-            section(tr("ASTRAL_YOUR_RATING"), rating_rows(own.as_ref())),
-            section(tr("ASTRAL_REVIEWS"), list),
-        ],
-    )
+    page(tr("ASTRAL_RATINGS_AND_REVIEWS"), sections)
 }
 
 #[optimize(size)]
 fn own_review(identifier: &str) -> Option<Review> {
     let account = account::current()?;
     reviews::listing(identifier).and_then(|listing| reviews::own_review(&listing, &account.id))
+}
+
+#[optimize(size)]
+fn version(identifier: &str) -> Option<String> {
+    installed_version(identifier, "plugin").filter(|version| !version.is_empty())
 }
 
 #[optimize(size)]
@@ -203,7 +263,13 @@ fn write(identifier: &str, changed: &Changed) {
         &json!([tr("ASTRAL_WRITE_REVIEW"), own.body, REVIEW_LIMIT]),
         Arc::new(move |edited: Option<String>| {
             if let Some(edited) = edited {
-                reviews::submit(&identifier, own.rating, edited.trim(), finished);
+                reviews::submit(
+                    &identifier,
+                    own.rating,
+                    edited.trim(),
+                    version(&identifier).as_deref(),
+                    finished,
+                );
             }
 
             changed();
@@ -220,14 +286,36 @@ pub fn action(identifier: &str, key: &str, changed: &Changed) -> Option<String> 
         let body = own_review(identifier)
             .map(|review| review.body)
             .unwrap_or_default();
-        reviews::submit(identifier, stars.clamp(1, MAX_RATING), &body, finished);
+        reviews::submit(
+            identifier,
+            stars.clamp(1, MAX_RATING),
+            &body,
+            version(identifier).as_deref(),
+            finished,
+        );
         return None;
+    }
+
+    if let Some(review) = key
+        .strip_prefix(REVIEW_PREFIX)
+        .and_then(|index| index.parse::<usize>().ok())
+        .and_then(|index| reviews::listing(identifier)?.reviews.into_iter().nth(index))
+    {
+        return Some(super::review_page::route(identifier, &review.author_id));
     }
 
     match key {
         "sign-in" => account::sign_in(),
         "write" => write(identifier, changed),
         "delete" => reviews::remove(identifier, finished),
+        SHOW_HIDDEN => {
+            reviews::show_all_here(identifier);
+            changed();
+        }
+        super::reported_reviews_page::ROUTE => {
+            reviews::forget_reported();
+            return Some(super::reported_reviews_page::ROUTE.to_owned());
+        }
         _ => {}
     }
 
