@@ -1,3 +1,5 @@
+mod moment;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use astral_core::app::{self, exchange};
@@ -36,6 +38,7 @@ use crate::store::Store;
 use crate::suggest::{self, Asked};
 use crate::theme_choice::{self, AUTOMATIC, DARK};
 use crate::why::Why;
+pub use moment::Moment;
 
 const VOICE_CHANNEL: u64 = 2;
 const SIMULATED_VOICE_CHANNEL: &str = "1580000000000001004";
@@ -166,11 +169,13 @@ struct Stop {
     screen: Screen,
 }
 
+#[derive(Clone)]
 struct Waiting {
     due_ms: f64,
     answer: Value,
 }
 
+#[derive(Clone)]
 struct Slid {
     from: Value,
     to: f64,
@@ -538,7 +543,7 @@ impl Wanted {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Subject {
     channel: String,
     role: String,
@@ -581,7 +586,7 @@ impl Simulator {
             start.discord_directory = format!("{}/discord", start.root);
         }
 
-        let store = Store::open(&start.discord_directory, &server.me)?;
+        let mut store = Store::open(&start.discord_directory, &server.me)?;
         store.write(&client.rows());
         accept_support_gate(&start.root, &server.me);
         let android = start.device.android;

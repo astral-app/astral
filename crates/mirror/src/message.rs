@@ -888,10 +888,24 @@ fn welcome(message: &Message, person: &Person, writing: &Writing) -> Node {
         )
 }
 
+/// The address of a video's first picture, which Discord's media server makes when asked for a size.
+fn still(video: &Picture) -> Picture {
+    let url = if video.url.contains("format=") {
+        video.url.clone()
+    } else {
+        video.url.replacen(MEDIA_HOST, CDN_HOST, 1)
+    };
+
+    Picture {
+        url,
+        ..video.clone()
+    }
+}
+
 fn video(shown: &Picture) -> Node {
     node("stack")
         .with(
-            media(shown, MEDIA_WIDTH, IMAGE_HEIGHT, IMAGE_RADIUS)
+            media(&still(shown), MEDIA_WIDTH, IMAGE_HEIGHT, IMAGE_RADIUS)
                 .set("accessibilityLabel", "Video"),
         )
         .with(play_button())

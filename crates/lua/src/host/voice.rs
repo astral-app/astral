@@ -29,7 +29,7 @@ const STATE_FIELDS: [&str; 7] = [
 ];
 const MAX_STATES: usize = 50_000;
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Voice {
     me: String,
     states: BTreeMap<String, Value>,
@@ -37,7 +37,7 @@ struct Voice {
     speaking: BTreeSet<String>,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Media {
     audio_codec: Option<String>,
     video_codec: Option<String>,
@@ -112,6 +112,25 @@ static VOICE: Mutex<Voice> = Mutex::new(Voice {
     ssrcs: BTreeMap::new(),
     speaking: BTreeSet::new(),
 });
+
+/// Who is in which voice channel and how they stream, at one moment.
+#[derive(Clone)]
+pub struct Moment {
+    voice: Voice,
+    media: Media,
+}
+
+pub fn moment() -> Moment {
+    Moment {
+        voice: voice().clone(),
+        media: media().clone(),
+    }
+}
+
+pub fn put_back(moment: &Moment) {
+    voice().clone_from(&moment.voice);
+    media().clone_from(&moment.media);
+}
 
 #[derive(Deserialize)]
 struct GuildVoice {
