@@ -169,9 +169,20 @@ packages/addons/plugins/<name>/manifest.toml   {"id", "name", "description", "au
 packages/addons/plugins/<name>/main.lua        at most 256 KB
 packages/addons/plugins/<name>/**/*.lua        modules, loaded with require("lib.util"), at most 1 MB together; "shared_modules" in the manifest lets other plugins require them as "@<id>/lib.util"
 packages/addons/plugins/<name>/tests/*.lua     run by astral test against a mocked `astral` table and the prelude
+packages/addons/plugins/<name>/tests/phone/*.lua  run by astral test on a simulated phone, with the plugin in the real addon system
 ```
 
 Plugin tests can state properties: `property.check(name, { generators }, fn(...) return holds end, { runs?, seed? })` feeds `fn` generated values (`property.integer(low, high)`, `property.text({ alphabet?, min?, max? })`, `property.one_of(list)`, `property.list(element, { min?, max? })`, `property.map(generator, transform)`), with a fixed seed so runs repeat. When `fn` returns false or errors, it shrinks the input and fails with the smallest case it finds, the run number and the seed. `split-large-messages-property-test.lua` is an example.
+
+Phone tests check a plugin in the real addon system instead of against a hand-written `astral`. Each `tests/phone/<name>.lua` starts the plugin on the simulated phone, with a Discord that keeps messages, slowmode and permissions and answers requests the way the real one does, request numbers included. The script itself runs outside the plugin and gets a `phone` table:
+
+- `phone.send(content, fields?)` sends a message as Discord would, and `phone.request(method, route, body?)` makes any other request. Both return an exchange: `:wait()` returns `{ status, body }`, or `{ blocked = true }` when the plugin stopped it, `:held()` says whether it is still waiting after a moment, and `:answer()` returns the answer or `nil`.
+- `phone.hears(content, fields?)` lets someone else write, `phone.act(command)` does anything else a person can do in the studio, and `phone.gateway(kind, data)` delivers a raw event.
+- `phone.messages()` and `phone.sent()` read what reached Discord. `phone.received(id)` reads what the app was given after the plugin's hooks.
+- `phone.shows(text)` and `phone.press(label)` look at and press what is on screen, toasts and sheets included. `phone.set(key, value)` changes one of the plugin's settings.
+- `phone.wait(what, check)` waits up to 15 seconds for `check` to return something. `phone.change_channel(fields)` changes the open channel, such as its slowmode. Route rate limits are off. `phone.view_as(roles)`, `phone.me()`, `phone.friend()`, `phone.channel()` and `phone.eval(code)` do what they say.
+
+Prefer a phone test for anything that sends, holds or changes requests and messages: a mock answers whatever the test tells it to, so it cannot notice that the real system behaves differently. `slowmode-queue/tests/phone` is an example. Tests with mocks keep working beside them, and suit pure functions and nodes. `astral phone-test <folder> <file>` runs one.
 
 Replays test a plugin without writing mocks. Each `tests/replay/<case>.toml` lists `[[event]]` entries with `on` (an `astral.Event` name such as `Gateway`) and a `payload` (for `Gateway`, `{ type = "MESSAGE_CREATE", data = { ... } }`). The test runner loads the plugin against a recording `astral`, sends each event to the handlers it registered with `astral.events.on`, their dispatch filters included, and writes every API call, return value and error to `<case>.expected`. A later run fails when the trace changes. `ASTRAL_UPDATE_REPLAYS=1` records the snapshot again. `i-love-spam/tests/replay` is an example. CI also loads every catalog plugin against the recorder and fails on errors while loading.
 

@@ -378,6 +378,29 @@ impl Reader<'_> {
     }
 }
 
+pub fn to_json(value: &Value) -> Result<serde_json::Value, Error> {
+    if value.is_nil() {
+        return Ok(serde_json::Value::Null);
+    }
+
+    let mut out = Vec::new();
+    encode_value(&mut out, value, 0)?;
+    serde_json::from_slice(&out).map_err(|error| Error::message(error.to_string()))
+}
+
+pub fn from_json(vm: &mut Vm, value: &serde_json::Value) -> Value {
+    let text = value.to_string();
+
+    let mut reader = Reader {
+        bytes: text.as_bytes(),
+        position: 0,
+        with_null: false,
+        with_order: false,
+    };
+
+    reader.value(vm, 0).unwrap_or(Value::Nil)
+}
+
 #[expect(clippy::needless_pass_by_value)]
 fn encode(_: &mut Vm, arguments: Vec<Value>) -> Result<Vec<Value>, Error> {
     let mut out = Vec::new();

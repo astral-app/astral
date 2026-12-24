@@ -5,9 +5,9 @@ use astral_tools::{
     create, dependabot, dev, device, dictionary, discord_assets, discord_build, discord_strings,
     doctor, e2e, extension_web, feed, fuzz, i18n, icon_match, ios_package, ios_sdk, ipa,
     ipa_patches, ipa_recipe, issues, lint, lsp, mcp, og, palette, parity, phoenix_layout,
-    previous_versions, proto_fixture, readme, release, release_notes, render, repo, sbom, sideload,
-    site_wasm, stage, stand_in, studio_phone, test, third_party, toml_get, toolchain, vphone,
-    watch, wire_diff, wire_words, worker,
+    phone_bench, previous_versions, proto_fixture, readme, release, release_notes, render, repo,
+    sbom, sideload, site_wasm, stage, stand_in, studio_phone, test, third_party, toml_get,
+    toolchain, vphone, watch, wire_diff, wire_words, worker,
 };
 
 type Run = fn(&[String]) -> Result<(), String>;
@@ -241,6 +241,11 @@ const COMMANDS: &[(&str, &str, Run)] = &[
         "render",
         "render <sheet|toast|insert|decoration> <spec.toml|spec.json|-> [--output <png>] [--width 390] [--scale 2] [--font <ttf>] [--mono <ttf>] [--offline]",
         render::run,
+    ),
+    (
+        "phone-test",
+        "phone-test <plugin folder> <test file> [--platform <ios|android>]",
+        phone_bench::run,
     ),
     ("replay", "replay <plugin>... <capture>", fuzz::replay),
     (

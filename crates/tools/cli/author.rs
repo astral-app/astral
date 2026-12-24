@@ -168,6 +168,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
     match command.as_str() {
         "create" => create(rest),
         "test" => test(rest),
+        "phone-test" => crate::phone_bench::run(rest),
         "lint" => lint(rest),
         "lsp" => crate::lsp::run_with_commands(
             rest,
