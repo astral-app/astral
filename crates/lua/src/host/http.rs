@@ -1604,6 +1604,9 @@ pub fn intercept_request(request: &mut HttpRequest) -> HttpDecision {
         return decision;
     }
 
+    let page = may_leave_messages_out(request)
+        .then(|| super::history_pages::asked_for(request))
+        .flatten();
     let mut asked = BTreeSet::new();
 
     while let Some(plugin) = next_request_plugin(&asked) {
@@ -1634,10 +1637,26 @@ pub fn intercept_request(request: &mut HttpRequest) -> HttpDecision {
         }
     }
 
+    if let Some(page) = page.filter(|_| is_message_history(&request.method, &request.path)) {
+        decision.changed |= super::history_pages::widen(request, page);
+    }
+
     decision
 }
 
+/// Whether an addon reads this page of messages and so may take some out.
+fn may_leave_messages_out(request: &HttpRequest) -> bool {
+    is_message_history(&request.method, &request.path)
+        && host::hooks::running_plugins()
+            .into_iter()
+            .flat_map(|plugin| unsafe { &(*plugin).http_hooks })
+            .any(|hook| {
+                hook.response != NOREF && hook_matches(hook, &request.method, &request.path)
+            })
+}
+
 pub fn intercept_response(request: &HttpRequest, response: &mut HttpResponse) -> bool {
+    let page = super::history_pages::take(request.id);
     if response.body.len() > MAXIMUM_HTTP_BODY {
         return false;
     }
@@ -1658,6 +1677,8 @@ pub fn intercept_response(request: &HttpRequest, response: &mut HttpResponse) ->
     if shielded(&request.method, &request.path, &request.body) {
         return changed;
     }
+
+    let received = page.map_or(0, |_| super::history_pages::count(&response.body));
 
     for plugin in host::plugins() {
         let mut index = 0;
@@ -1718,6 +1739,10 @@ pub fn intercept_response(request: &HttpRequest, response: &mut HttpResponse) ->
 
             lua.pop(1);
         }
+    }
+
+    if let Some(page) = page.filter(|_| response.status == crate::network::status::OK) {
+        changed |= super::history_pages::trim(page, received, response);
     }
 
     draw_layers(request, response) || changed

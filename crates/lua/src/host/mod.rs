@@ -21,6 +21,7 @@ pub mod gateway_recording;
 pub mod graphemes;
 pub mod haptics;
 pub mod heap;
+mod history_pages;
 pub mod hooks;
 pub mod http;
 pub mod images;
@@ -2510,6 +2511,7 @@ pub fn stop() {
     permission_prompt::reset();
     required_hooks::reset();
     authorize::reset();
+    history_pages::reset();
     host.started = false;
     host.store = 0;
     host.directories.clear();
