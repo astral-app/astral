@@ -46,6 +46,12 @@ The picker (`runners.yml`) waits for a busy homelab, up to 1 minute for `cli` an
 
 `author-tools.yml` builds `astral` and `astral-dev` for Linux and macOS after each push, which keeps its caches warm. A beta calls the same workflow for its exact commit with its version stamped into `version.txt`, so the files it attests are the ones that commit builds. When one of the two fails, the beta ships without it.
 
+## Editor extension
+
+`vscode.yml` tests and packages the VS Code extension. On `main` it then publishes the package to the VS Code Marketplace and Open VSX, each in its own job, and does nothing when that version is already there. A new version is a higher `version` in `apps/vscode/package.json` and an entry in its `CHANGELOG.md`.
+
+Publishing stays off until the repository variable `PUBLISH_EXTENSION` is `true`. It needs the publisher `astral-app` in the Marketplace and the namespace `astral-app` in Open VSX, and the secrets `VSCE_PAT` and `OVSX_PAT` in the environment `extension-stores`.
+
 ## Phone apps
 
 CI builds the iOS tweak and the Android module only when a file they are made of changed: their crates (read from the manifests with `cli-key/closure.rs`), the assets and SDK files those crates embed, the packaging code, the build settings, the CI images, or the jobs themselves. The nightly run on `main` always builds both. `ci_builds_the_phone_apps_for_every_file_compiled_into_them` fails when an embedded file is missing from the list in `ci.yml`.

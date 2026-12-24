@@ -17,11 +17,6 @@ on:
       - "crates/studio/**"
       - ".github/workflows/vscode.yml"
   workflow_dispatch:
-    inputs:
-      publish:
-        description: Publish to the VS Code Marketplace and Open VSX
-        type: boolean
-        default: false
 
 permissions:
   actions: read
@@ -37,7 +32,7 @@ env:
 
 jobs:
   extension:
-    name: Check, package and publish
+    name: Check and package
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -91,11 +86,55 @@ jobs:
 
       - run: bun run package
 
-      - name: Publish
-        if: github.event_name == 'workflow_dispatch' && inputs.publish
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: vscode-extension
+          path: apps/vscode/astral-*.vsix
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    name: Publish to ${{ matrix.store }}
+    needs: extension
+    if: github.ref == 'refs/heads/main' && vars.PUBLISH_EXTENSION == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: extension-stores
+    permissions:
+      actions: read
+      contents: read
+    concurrency:
+      group: publish-extension-${{ matrix.store }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix:
+        store: [VS Code Marketplace, Open VSX]
+    defaults:
+      run:
+        working-directory: apps/vscode
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+
+      - run: bun install --frozen-lockfile --ignore-scripts
+
+      - uses: ./.github/actions/download
+        with:
+          name: vscode-extension
+          path: apps/vscode
+
+      - name: Publish to the VS Code Marketplace
+        if: matrix.store == 'VS Code Marketplace'
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: bunx vsce publish --skip-duplicate --packagePath astral-*.vsix
+
+      - name: Publish to Open VSX
+        if: matrix.store == 'Open VSX'
+        env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
-        run: |-
-          bunx vsce publish --no-dependencies --packagePath astral-*.vsix
-          bunx ovsx publish --packagePath astral-*.vsix
+        run: bunx ovsx publish --skip-duplicate --packagePath astral-*.vsix
