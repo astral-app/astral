@@ -1520,10 +1520,7 @@ fn halt(plugin: *mut Plugin) {
     );
 
     for (request, callback) in core::mem::take(&mut plugin_ref.network_requests) {
-        if !authorize::forget(request)
-            && !sockets::close(request)
-            && shared_gets::leave(request)
-        {
+        if !authorize::forget(request) && !sockets::close(request) && shared_gets::leave(request) {
             platform(crate::host::platform_call::Call::CancelNetworkRequest { request });
         }
 

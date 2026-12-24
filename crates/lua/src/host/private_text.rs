@@ -43,6 +43,13 @@ fn problem(plugin: &Plugin, marks: Marks, url: &str, call: &str) -> Option<Strin
         return None;
     }
 
+    if host.is_empty() {
+        return Some(format!(
+            "{call}: {} is in an address that is not a valid URL",
+            described(marks)
+        ));
+    }
+
     Some(format!(
         "{call}: {} would go to {host}, which network_hosts in manifest.toml does not list",
         described(marks)
@@ -80,10 +87,11 @@ fn log_once(plugin: &Plugin, problem: &str) {
 
 /// The same check for the address of a picture, video or sound that the phone downloads.
 pub fn check_media(lua: &Lua, marks: Marks, url: &str, call: &str) -> Result<(), String> {
-    let Some(plugin) = (unsafe { super::plugin_of(lua).as_ref() }) else {
-        return Ok(());
-    };
+    unsafe { super::plugin_of(lua).as_ref() }
+        .map_or(Ok(()), |plugin| media_allowed(plugin, marks, url, call))
+}
 
+fn media_allowed(plugin: &Plugin, marks: Marks, url: &str, call: &str) -> Result<(), String> {
     if !url.starts_with("http") {
         return Ok(());
     }
@@ -101,14 +109,14 @@ pub fn check_media(lua: &Lua, marks: Marks, url: &str, call: &str) -> Result<(),
     Ok(())
 }
 
-/// Whether what is drawn may use the address at `index`; a refused one is left out.
-pub fn may_draw(lua: &Lua, index: c_int, call: &str) -> bool {
+/// Whether what `plugin` draws may use the address at `index`; a refused one is left out.
+pub fn may_draw(plugin: &Plugin, lua: &Lua, index: c_int, call: &str) -> bool {
     let marks = lua.marks_at(index);
 
     marks.is_empty()
         || lua
             .text(index)
-            .is_none_or(|url| check_media(lua, marks, &url, call).is_ok())
+            .is_none_or(|url| media_allowed(plugin, marks, &url, call).is_ok())
 }
 
 /// Checks every address in the table at `index`, each by the text it was made from.
@@ -133,7 +141,7 @@ fn check_fields(lua: &mut Lua, call: &str, depth: usize) -> Result<(), String> {
     lua.push_nil();
 
     while lua.next(-2) {
-        let names_media = lua.kind(-2) == crate::lua::Type::String
+        let names_media = lua.kind(-2) == crate::api::Type::String
             && lua
                 .text(-2)
                 .is_some_and(|name| MEDIA_FIELDS.contains(&name.as_str()));

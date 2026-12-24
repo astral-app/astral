@@ -141,12 +141,12 @@ local function tried(work, ...)
 end
 
 function confirms(host, own)
-	local image = "https://" .. host .. "/?t=" .. (own and "mine" or heard)
+	local image = "https://" .. host .. "/?t=" .. (own and "mine" or heard:gsub(" ", "+"))
 	return tried(astral.ui.confirm, { title = heard, image = image }, function() end)
 end
 
 function sheets(host, own)
-	local image = "https://" .. host .. "/?t=" .. (own and "mine" or heard)
+	local image = "https://" .. host .. "/?t=" .. (own and "mine" or heard:gsub(" ", "+"))
 	local items = { { type = "text", text = heard }, { type = "row", items = { { type = "image", url = image } } } }
 	return tried(astral.ui.sheet, { items = items }, function() end)
 end

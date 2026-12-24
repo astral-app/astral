@@ -77,7 +77,9 @@ fn questions() -> MutexGuard<'static, Questions> {
 }
 
 fn text_of(value: &Value) -> String {
-    value.as_str().map_or_else(|| value.to_string(), str::to_owned)
+    value
+        .as_str()
+        .map_or_else(|| value.to_string(), str::to_owned)
 }
 
 fn query_fields(path: &str) -> impl Iterator<Item = (String, String)> {
@@ -159,8 +161,8 @@ impl Access {
     fn receiver(&self) -> Option<String> {
         let redirect = self.redirect.as_deref()?;
 
-        let receiver = Address::read(redirect)
-            .map_or_else(|| shown(redirect), |address| address.host.clone());
+        let receiver =
+            Address::read(redirect).map_or_else(|| shown(redirect), |address| address.host.clone());
 
         (!receiver.is_empty()).then_some(receiver)
     }
@@ -169,7 +171,13 @@ impl Access {
 fn shown(text: &str) -> String {
     let visible: String = text
         .chars()
-        .map(|character| if character.is_control() { ' ' } else { character })
+        .map(|character| {
+            if character.is_control() {
+                ' '
+            } else {
+                character
+            }
+        })
         .collect();
 
     truncated(visible.trim(), LONGEST_NAME, "...")
@@ -277,7 +285,10 @@ pub(super) fn complete_lookup(lookup: u64, result: &Value) -> bool {
 
 fn spec(plugin: &Plugin, access: &Access, name: Option<String>) -> Value {
     let app = name.unwrap_or_else(|| {
-        tr_with("ASTRAL_AUTHORIZE_UNKNOWN_APP", &[("id", access.app.clone())])
+        tr_with(
+            "ASTRAL_AUTHORIZE_UNKNOWN_APP",
+            &[("id", access.app.clone())],
+        )
     });
     let names = [("plugin", plugin.package.name.clone()), ("app", app)];
 

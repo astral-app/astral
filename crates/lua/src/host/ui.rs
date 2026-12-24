@@ -11,8 +11,8 @@ use serde_json::{Value, json};
 use crate::api::{self as lua, Mode, NOREF};
 
 use crate::host::api::Outcome;
-use crate::host::gateway_events;
 use crate::host::authorize::{self, Access};
+use crate::host::gateway_events;
 use crate::host::permission_prompt::Decision;
 use crate::host::required_hooks::RequiredHook;
 use crate::host::rules::{PatchRule, TextRule};
@@ -4037,9 +4037,8 @@ fn consent(plugin: &Plugin, options: &Value) -> Result<Option<Access>, String> {
         return Ok(None);
     };
 
-    let access = access.ok_or(
-        "astral.discord.request: signing in to an app needs one client_id and its scopes",
-    )?;
+    let access = access
+        .ok_or("astral.discord.request: signing in to an app needs one client_id and its scopes")?;
 
     if !authorize::must_ask(plugin, &access) {
         return Ok(None);

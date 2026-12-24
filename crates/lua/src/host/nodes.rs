@@ -182,7 +182,12 @@ pub unsafe fn astral_lua_image_rewrite(
             }
 
             if lua.is_string(-1)
-                && super::private_text::may_draw(&lua, -1, "astral.ui.image_rewrite")
+                && super::private_text::may_draw(
+                    unsafe { &*plugin },
+                    &lua,
+                    -1,
+                    "astral.ui.image_rewrite",
+                )
                 && let Some(next) = lua.bytes(-1)
                 && !next.is_empty()
                 && next.len() < capacity
@@ -417,9 +422,9 @@ fn field_text(lua: &mut Lua, field: &str) -> Option<String> {
 }
 
 /// The address in a field, or nothing when it would carry private text to an unnamed host.
-fn field_address(lua: &mut Lua, field: &str, call: &str) -> Option<String> {
+fn field_address(plugin: &Plugin, lua: &mut Lua, field: &str, call: &str) -> Option<String> {
     lua.get_field(-1, field);
-    let allowed = lua.is_string(-1) && super::private_text::may_draw(lua, -1, call);
+    let allowed = lua.is_string(-1) && super::private_text::may_draw(plugin, lua, -1, call);
     let value = allowed.then(|| lua.text(-1).unwrap_or_default());
     lua.pop(1);
 
@@ -795,7 +800,7 @@ fn read_insert_node(
     copy_field(lua, "text", &mut node.text);
     copy_field(lua, "label", &mut node.label);
 
-    if let Some(icon) = field_address(lua, "icon", "astral.ui.insert")
+    if let Some(icon) = field_address(context.plugin, lua, "icon", "astral.ui.insert")
         .filter(|icon| !icon.is_empty() && icon.len() < 256)
         && let Some(uri) =
             plugin_icon_uri(context.plugin, &icon).filter(|uri| uri.len() < node.uri.len())
@@ -804,9 +809,11 @@ fn read_insert_node(
     }
 
     if (node.kind == INSERT_PLAYER || node.kind == INSERT_LOTTIE)
-        && let Some(video) = field_address(lua, "uri", "astral.ui.insert").filter(|video| {
-            video.len() < 256 && (video.starts_with("content://") || video.starts_with("https://"))
-        })
+        && let Some(video) =
+            field_address(context.plugin, lua, "uri", "astral.ui.insert").filter(|video| {
+                video.len() < 256
+                    && (video.starts_with("content://") || video.starts_with("https://"))
+            })
     {
         write_text(&mut node.uri, &video);
     }
@@ -1690,7 +1697,7 @@ fn collect_tags(
         index += 1;
 
         if lua.is_table(-1) {
-            let icon = field_address(lua, "icon", "astral.ui.tag")
+            let icon = field_address(plugin, lua, "icon", "astral.ui.tag")
                 .and_then(|icon| plugin_icon_uri(plugin, &icon));
 
             if let Some(icon) = icon {

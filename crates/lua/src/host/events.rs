@@ -1339,9 +1339,7 @@ fn reply_media_save(lua: &mut Lua) -> Outcome {
     let id = lua.to_integer(lua::upvalue_index(1)) as u64;
     let step = lua.to_integer(lua::upvalue_index(2)) as usize;
 
-    let url = if lua.kind(1) == lua::Type::String
-        && super::private_text::may_draw(lua, 1, "media.save")
-    {
+    let url = if lua.kind(1) == lua::Type::String {
         lua.text(1)
     } else {
         None
@@ -1359,7 +1357,11 @@ fn reply_media_save(lua: &mut Lua) -> Outcome {
         pending.album = album;
     }
 
-    if pending.url.is_none() {
+    let allowed = host::find(&pending.handlers[step - 1].0).is_some_and(|plugin| {
+        super::private_text::may_draw(unsafe { &*plugin }, lua, 1, "media.save")
+    });
+
+    if pending.url.is_none() && allowed {
         pending.url = url.filter(|url| url.len() <= 4096 && url.starts_with("https://"));
     }
 

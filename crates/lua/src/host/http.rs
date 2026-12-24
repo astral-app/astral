@@ -300,9 +300,7 @@ fn apply_request_changes(request: &mut HttpRequest, changes: &Value) {
     change_request(&mut changed, changes);
 
     if shielded(&changed.method, &changed.path, &changed.body) {
-        host::developer_log(
-            "astral.net.intercept: change ignored, account routes are off limits",
-        );
+        host::developer_log("astral.net.intercept: change ignored, account routes are off limits");
         return;
     }
 
