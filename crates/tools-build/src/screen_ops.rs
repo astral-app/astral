@@ -10,6 +10,10 @@ const MAX_CALL_DEPTH: usize = 6;
 const LONGEST_FUNCTION: u64 = 0x8000;
 const SWITCH_WINDOW: usize = 10;
 const FEWEST_OPS: usize = 8;
+const BRANCH_REGISTER: u32 = 0xd61f_0000;
+const BRANCH_REGISTER_MASK: u32 = 0xffff_fc1f;
+const BRANCH_LINK: u32 = 0x9400_0000;
+const BRANCH_LINK_MASK: u32 = 0xfc00_0000;
 
 struct Segment {
     address: u64,
@@ -181,14 +185,14 @@ fn jump_table(code: &Code, window: &[(u64, u32)]) -> Option<BTreeSet<u8>> {
 fn switches(code: &Code, body: &[(u64, u32)]) -> Vec<BTreeSet<u8>> {
     body.iter()
         .enumerate()
-        .filter(|(_, (_, word))| word & 0xffff_fc1f == 0xd61f_0000)
+        .filter(|(_, (_, word))| word & BRANCH_REGISTER_MASK == BRANCH_REGISTER)
         .filter_map(|(at, _)| jump_table(code, &body[at.saturating_sub(SWITCH_WINDOW)..at]))
         .collect()
 }
 
 fn calls(body: &[(u64, u32)]) -> impl Iterator<Item = u64> {
     body.iter()
-        .filter(|(_, word)| word & 0xfc00_0000 == 0x9400_0000)
+        .filter(|(_, word)| word & BRANCH_LINK_MASK == BRANCH_LINK)
         .map(|(at, word)| relative(*at, signed(word & 0x3ff_ffff, 26)))
 }
 

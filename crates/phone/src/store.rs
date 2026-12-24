@@ -19,6 +19,7 @@ const TABLES: [&str; 12] = [
 
 pub struct Store {
     database: Option<Database>,
+    replaced: Option<Vec<Row>>,
 }
 
 impl Store {
@@ -42,10 +43,48 @@ impl Store {
 
         Ok(Store {
             database: Some(database),
+            replaced: None,
         })
     }
 
-    pub fn write(&self, rows: &[Row]) {
+    /// Remembers what every later write replaces, so [`Store::put_back`] can undo them.
+    pub fn mark(&mut self) {
+        self.replaced = Some(Vec::new());
+    }
+
+    /// Puts the store back to how it was when it was marked, and answers whether it had changed.
+    pub fn put_back(&mut self) -> bool {
+        let Some(mut replaced) = self.replaced.take() else {
+            return false;
+        };
+        replaced.reverse();
+        self.write(&replaced);
+        self.mark();
+
+        !replaced.is_empty()
+    }
+
+    fn stored(&self, row: &Row) -> Row {
+        let value = self.database.as_ref().and_then(|database| {
+            let sql = format!("SELECT v FROM {} WHERE k = ?", row.table);
+            let mut statement = database.prepare(&sql, &[row.key.as_bytes()]);
+
+            (statement.step() == sqlite::ROW)
+                .then(|| String::from_utf8_lossy(&statement.blob(0)).into_owned())
+        });
+
+        Row {
+            value,
+            ..row.clone()
+        }
+    }
+
+    pub fn write(&mut self, rows: &[Row]) {
+        if self.replaced.is_some() {
+            let stored: Vec<Row> = rows.iter().map(|row| self.stored(row)).collect();
+            self.replaced.get_or_insert_default().extend(stored);
+        }
+
         let Some(database) = self.database.as_ref().filter(|_| !rows.is_empty()) else {
             return;
         };
