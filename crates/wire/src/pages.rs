@@ -630,6 +630,7 @@ struct State {
     title_has_inner: bool,
     template_failure: String,
     navigators: Vec<Navigator>,
+    navigations: u64,
     settings_navigator: i32,
     pages: Vec<Page>,
 }
@@ -648,6 +649,7 @@ impl State {
             title_has_inner: false,
             template_failure: "no settings batch seen".into(),
             navigators: Vec::new(),
+            navigations: 0,
             settings_navigator: 0,
             pages: Vec::new(),
         }
@@ -1292,8 +1294,11 @@ fn track_navigators(
                 remove_all_pages(out, state);
             }
 
-            if let Some(navigator) = state.navigator(span.id) {
+            if let Some(navigator) = state.navigator(span.id)
+                && navigator.children != children
+            {
                 navigator.children = children;
+                state.navigations += 1;
             }
         }
 
@@ -1301,8 +1306,10 @@ fn track_navigators(
             && !(restored_settings_stack && span.id == settings)
             && let Some(value) = integer_property(data, span, index_key)
             && let Some(navigator) = state.navigator(span.id)
+            && navigator.index != value
         {
             navigator.index = value;
+            state.navigations += 1;
         }
     }
 }
@@ -2234,6 +2241,7 @@ impl Builder<'_> {
 
                 if index > 0 {
                     let above = &shown[index - 1].0;
+
                     let changes: &[Change] = if above.has_icon() {
                         &[]
                     } else {
@@ -2242,6 +2250,7 @@ impl Builder<'_> {
                             edit: Edit::Quad(PLAIN_SEPARATOR),
                         }]
                     };
+
                     let separator = self.clone_role(Role::Separator, changes);
                     let line = self.clone_role(Role::SeparatorLine, &[]);
                     self.children(separator, &[line]);
@@ -2281,6 +2290,10 @@ fn empty_buffer(buffer: *mut AstralWireBuffer) -> Option<&'static mut AstralWire
 fn put_index(out: &mut Out, navigator: i32, index: i32) {
     out.update(navigator, 1);
     out.prop_int(properties::current().index, index);
+}
+
+pub fn navigations() -> u64 {
+    with_state(|state| state.navigations).unwrap_or(0)
 }
 
 pub fn push_blocker() -> Option<String> {

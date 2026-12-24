@@ -822,6 +822,7 @@ fn press(
     prefix: bool,
     after: i64,
     label: &str,
+    locate: bool,
 ) -> Result<Located> {
     let Some(activity) = activities::main(env)? else {
         return Ok(NOTHING);
@@ -846,7 +847,7 @@ fn press(
         return Ok(NOTHING);
     }
 
-    if astral_core::app::press_outcome::locating() {
+    if locate {
         return screen_point(env, &target);
     }
 
@@ -885,14 +886,17 @@ pub fn press_node(
     after: i64,
     label: String,
 ) -> Result<bool> {
+    let locate = astral_core::app::press_outcome::locating();
     astral_core::app::press_outcome::queued();
     java::on_main(env, move |env| {
         let (matched, point) =
-            java::attempt(env, |env| press(env, &identifier, prefix, after, &label))
-                .unwrap_or(NOTHING);
+            java::attempt(env, |env| {
+                press(env, &identifier, prefix, after, &label, locate)
+            })
+            .unwrap_or(NOTHING);
         astral_core::app::press_outcome::finished(matched, point);
 
-        if !matched {
+        if !matched && !locate {
             astral_core::app::developer_log(&format!(
                 "astral.ui.press: no control matched {identifier}"
             ));
@@ -1018,10 +1022,13 @@ fn identify(env: &mut Env, x: f64, y: f64) -> Result<Option<serde_json::Value>> 
     let Some(activity) = activities::main(env)? else {
         return Ok(None);
     };
+
     let root = screen_geometry::decor_view(env, &activity)?;
+
     let Some([left, top, right, bottom]) = visible_rect(env, &root)? else {
         return Ok(None);
     };
+
     let width = f64::from((right - left).max(1));
     let height = f64::from((bottom - top).max(1));
     let point_x = left + (x * width) as i32;
@@ -1030,10 +1037,12 @@ fn identify(env: &mut Env, x: f64, y: f64) -> Result<Option<serde_json::Value>> 
     let Some(hit) = deepest_at(env, root, point_x, point_y, Vec::new(), None)? else {
         return Ok(None);
     };
+
     let chosen = match &hit.identified {
         Some(identified) => env.new_local_ref(identified)?,
         None => env.new_local_ref(&hit.view)?,
     };
+
     let identifier = view_identifier(env, &chosen).filter(|own| !own.is_empty());
     let label = view_label(env, &chosen)
         .or_else(|| view_label(env, &hit.view))
@@ -1118,10 +1127,13 @@ fn tap(env: &mut Env, x: f64, y: f64, hold: bool) -> Result<Option<serde_json::V
     let Some(activity) = activities::main(env)? else {
         return Ok(None);
     };
+
     let root = screen_geometry::decor_view(env, &activity)?;
+
     let Some([left, top, right, bottom]) = visible_rect(env, &root)? else {
         return Ok(None);
     };
+
     let point = (
         left as f32 + (x * f64::from(right - left)) as f32,
         top as f32 + (y * f64::from(bottom - top)) as f32,
