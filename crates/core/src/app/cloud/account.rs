@@ -54,6 +54,8 @@ fn clear() {
     for key in ["token", "id", "name", "image", "state"] {
         local::put(BUCKET, key, None);
     }
+
+    super::sessions::forget();
 }
 
 pub fn expire() {
@@ -127,6 +129,7 @@ pub fn sign_in() {
         "details": [
             {"icon": "UserIcon", "text": tr("ASTRAL_CLOUD_SIGN_IN_IDENTITY")},
             {"icon": "LinkIcon", "text": tr("ASTRAL_CLOUD_SIGN_IN_STORED")},
+            {"icon": "res://ic_mana_mobile_phone", "text": tr("ASTRAL_CLOUD_SIGN_IN_DEVICE")},
         ],
         "image": "",
         "confirm": tr("ASTRAL_CLOUD_SIGN_IN"),
@@ -207,7 +210,7 @@ fn finish(code: &str) {
     match api::call(
         "POST",
         "/v1/account/sign-in",
-        Some(&json!({"code": code})),
+        Some(&json!({"code": code, "device": crate::app::reports::device_name()})),
         None,
     ) {
         Ok(session) => {

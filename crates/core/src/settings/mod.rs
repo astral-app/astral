@@ -7,5 +7,6 @@ pub mod pages;
 pub mod plugin_scope_page;
 pub mod reviews_page;
 pub use crate::support::settings_store as store;
+pub mod sync_devices_page;
 pub mod sync_page;
 pub mod theme_editor_page;
