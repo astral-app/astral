@@ -1,75 +1,27 @@
 use serde_json::{Map, Value, json};
 
 use crate::ids;
+use crate::limits;
 use crate::mirrored::{THREAD_NOTICE, THREAD_STARTER};
 use crate::people::Act;
+
 use crate::permissions::{
-    ADD_REACTIONS, ATTACH_FILES, BAN_MEMBERS, CHANGE_NICKNAME, CREATE_PUBLIC_THREADS, KICK_MEMBERS,
-    MANAGE_CHANNELS, MANAGE_MESSAGES, MANAGE_NICKNAMES, MANAGE_ROLES, MANAGE_THREADS,
-    MODERATE_MEMBERS, PIN_MESSAGES, READ_HISTORY, SEND_IN_THREADS, SEND_MESSAGES, VIEW_CHANNEL,
+    ADD_REACTIONS, ATTACH_FILES, BAN_MEMBERS, BYPASS_SLOWMODE, CHANGE_NICKNAME,
+    CREATE_PUBLIC_THREADS, KICK_MEMBERS, MANAGE_CHANNELS, MANAGE_MESSAGES, MANAGE_NICKNAMES,
+    MANAGE_ROLES, MANAGE_THREADS, MODERATE_MEMBERS, PIN_MESSAGES, READ_HISTORY, SEND_IN_THREADS,
+    SEND_MESSAGES, VIEW_CHANNEL,
 };
+
 use crate::settings;
+
 use crate::state::{
     BLOCKED, DM, FORUM, FRIEND, GROUP_DM, PUBLIC_THREAD, World, is_private, is_thread, same_emoji,
     text,
 };
 
-const MAXIMUM_CONTENT: usize = 2000;
 const MAXIMUM_PAGE: usize = 100;
 const DEFAULT_PAGE: usize = 50;
-const MESSAGE_WINDOW_MS: i64 = 5000;
-const MESSAGES_PER_WINDOW: usize = 5;
-const REQUESTS_PER_SECOND: usize = 50;
-const SECOND_MS: i64 = 1000;
-const ANY: &str = "*";
-
-struct RouteLimit {
-    method: &'static str,
-    shape: &'static [&'static str],
-    limit: usize,
-    window_ms: i64,
-}
-
-const ROUTE_LIMITS: [RouteLimit; 5] = [
-    RouteLimit {
-        method: "PUT",
-        shape: &["channels", ANY, "messages", ANY, "reactions", ANY, "@me"],
-        limit: 1,
-        window_ms: 250,
-    },
-    RouteLimit {
-        method: "DELETE",
-        shape: &["channels", ANY, "messages", ANY, "reactions", ANY, "@me"],
-        limit: 1,
-        window_ms: 250,
-    },
-    RouteLimit {
-        method: "PATCH",
-        shape: &["channels", ANY, "messages", ANY],
-        limit: 5,
-        window_ms: 5000,
-    },
-    RouteLimit {
-        method: "POST",
-        shape: &["channels", ANY, "typing"],
-        limit: 5,
-        window_ms: 5000,
-    },
-    RouteLimit {
-        method: "PATCH",
-        shape: &["users", "@me"],
-        limit: 2,
-        window_ms: 3_600_000,
-    },
-];
-
-fn fits(shape: &[&str], path: &[&str]) -> bool {
-    shape.len() == path.len()
-        && shape
-            .iter()
-            .zip(path)
-            .all(|(wanted, part)| *wanted == ANY || wanted == part)
-}
+const GLOBAL: &str = "global";
 const FORWARD: u64 = 1;
 const MAXIMUM_PINS: usize = 250;
 
@@ -117,7 +69,7 @@ fn respond(status: u16, body: Value) -> Response {
     }
 }
 
-fn refuse(status: u16, code: u64, message: &str) -> Refusal {
+pub(crate) fn refuse(status: u16, code: u64, message: &str) -> Refusal {
     Box::new(respond(status, json!({ "message": message, "code": code })))
 }
 
@@ -129,7 +81,7 @@ fn missing_access() -> Refusal {
     refuse(403, 50001, "Missing Access")
 }
 
-fn missing_permissions() -> Refusal {
+pub(crate) fn missing_permissions() -> Refusal {
     refuse(403, 50013, "Missing Permissions")
 }
 
@@ -146,21 +98,35 @@ pub(crate) fn invalid(field: &str, code: &str, message: &str) -> Refusal {
     ))
 }
 
-fn limited(retry_ms: i64, body: Value) -> Refusal {
-    let mut response = respond(429, body);
-    let seconds = retry_ms as f64 / 1000.0;
-    response
-        .headers
-        .insert("retry-after".into(), json!(format!("{}", seconds.ceil())));
-    response
-        .headers
-        .insert("x-ratelimit-remaining".into(), json!("0"));
-    response.headers.insert(
-        "x-ratelimit-reset-after".into(),
-        json!(format!("{seconds:.3}")),
+fn limited(retry_ms: i64, scope: &str) -> Response {
+    let is_global = scope == GLOBAL;
+    let mut response = respond(
+        429,
+        json!({
+            "message": "You are being rate limited.",
+            "retry_after": retry_ms as f64 / 1000.0,
+            "global": is_global,
+        }),
     );
+    retry_after(&mut response, retry_ms);
+    response
+        .headers
+        .insert("x-ratelimit-scope".into(), json!(scope));
 
-    Box::new(response)
+    if is_global {
+        response
+            .headers
+            .insert("x-ratelimit-global".into(), json!("true"));
+    }
+
+    response
+}
+
+fn retry_after(response: &mut Response, retry_ms: i64) {
+    let seconds = (retry_ms as f64 / 1000.0).ceil();
+    response
+        .headers
+        .insert("retry-after".into(), json!(seconds.to_string()));
 }
 
 pub fn unescaped(text: &str) -> String {
@@ -221,6 +187,7 @@ impl World {
             .trim_start_matches("/api")
             .trim_start_matches("/v9")
             .trim_start_matches("/v10");
+
         let call = Call {
             method,
             path: route.split('/').filter(|part| !part.is_empty()).collect(),
@@ -233,33 +200,30 @@ impl World {
         };
 
         if let Some(wait) = self.too_many_requests() {
-            return *limited(
-                wait,
-                json!({
-                    "message": "You are being rate limited.",
-                    "retry_after": wait as f64 / 1000.0,
-                    "global": true,
-                }),
-            );
+            return limited(wait, GLOBAL);
         }
 
-        if let Some(wait) = self.route_wait(&call) {
-            return *limited(
-                wait,
-                json!({
-                    "message": "You are being rate limited.",
-                    "retry_after": wait as f64 / 1000.0,
-                    "global": false,
-                }),
-            );
+        let allowance = self.spend(method, &call.path);
+
+        let mut response = match &allowance {
+            Some(allowance) if allowance.refused => limited(allowance.wait_ms, "user"),
+            _ => self.answer(&call, route),
+        };
+
+        if let Some(allowance) = allowance {
+            allowance.write(&mut response.headers);
         }
 
-        match self.route(&call) {
+        response
+    }
+
+    fn answer(&mut self, call: &Call<'_>, route: &str) -> Response {
+        match self.route(call) {
             Some(Ok(Value::Null)) => respond(204, Value::Null),
             Some(Ok(answer)) => respond(200, answer),
             Some(Err(refusal)) => *refusal,
             None => {
-                let missing = format!("{method} {route}");
+                let missing = format!("{} {route}", call.method);
 
                 if !self.unsimulated.contains(&missing) {
                     self.unsimulated.push(missing);
@@ -268,43 +232,6 @@ impl World {
                 respond(404, json!({ "message": "404: Not Found", "code": 0 }))
             }
         }
-    }
-
-    fn route_wait(&mut self, call: &Call<'_>) -> Option<i64> {
-        let rule = ROUTE_LIMITS
-            .iter()
-            .find(|rule| rule.method == call.method && fits(rule.shape, &call.path))?;
-        let major = match call.path.as_slice() {
-            ["channels", channel, ..] => *channel,
-            _ => "",
-        };
-        let now = self.now_ms;
-        let hits = self
-            .route_hits
-            .entry(format!("{} {} {major}", rule.method, rule.shape.join("/")))
-            .or_default();
-        hits.retain(|at| now - at < rule.window_ms);
-
-        if hits.len() >= rule.limit {
-            return Some(hits[0] + rule.window_ms - now);
-        }
-
-        hits.push(now);
-
-        None
-    }
-
-    fn too_many_requests(&mut self) -> Option<i64> {
-        let now = self.now_ms;
-        self.asked_at.retain(|at| now - at < SECOND_MS);
-
-        if self.asked_at.len() >= REQUESTS_PER_SECOND {
-            return Some(self.asked_at[0] + SECOND_MS - now);
-        }
-
-        self.asked_at.push(now);
-
-        None
     }
 
     fn route(&mut self, call: &Call<'_>) -> Option<Answer> {
@@ -409,11 +336,7 @@ impl World {
                 Some(self.reaction(channel, id, emoji, rest, call.method == "PUT"))
             }
             ("DELETE", ["messages", id, "reactions"]) => Some(self.clear_reactions(channel, id)),
-            ("POST", ["typing"]) => {
-                let me = self.me.clone();
-                self.start_typing(channel, &me);
-                Some(Ok(Value::Null))
-            }
+            ("POST", ["typing"]) => Some(self.type_in(channel, &found)),
             ("POST", ["invites"]) => Some(self.invite(channel)),
             ("GET", ["messages", "search"]) => {
                 Some(Ok(self.search(call, &|_, known| known == channel)))
@@ -436,6 +359,7 @@ impl World {
             .map(|messages| messages.values().collect())
             .unwrap_or_default();
         let key = |message: &Value| ids::number(text(message, "id"));
+
         let chosen: Vec<&Value> = if let Some(around) = call.query("around") {
             let around = ids::number(around);
             let at = messages.partition_point(|message| key(message) < around);
@@ -497,13 +421,7 @@ impl World {
             return Err(refuse(400, 50006, "Cannot send an empty message"));
         }
 
-        if content.chars().count() > MAXIMUM_CONTENT {
-            return Err(invalid(
-                "content",
-                "BASE_TYPE_MAX_LENGTH",
-                "Must be 2000 or fewer in length.",
-            ));
-        }
+        self.fits_message(body)?;
 
         if !attachments.is_empty() {
             self.require(channel, ATTACH_FILES)?;
@@ -529,6 +447,7 @@ impl World {
             let source = body["message_reference"]["channel_id"]
                 .as_str()
                 .unwrap_or(channel);
+
             let Some(original) = self.message(source, answered).map(public) else {
                 return Err(invalid(
                     "message_reference",
@@ -536,6 +455,7 @@ impl World {
                     "Unknown message",
                 ));
             };
+
             let forwarded = body["message_reference"]["type"] == FORWARD;
             message["message_reference"] = json!({
                 "type": u8::from(forwarded), "channel_id": source, "message_id": answered, "guild_id": self.guild_of(source),
@@ -578,6 +498,14 @@ impl World {
         Ok(public(&self.post(message)))
     }
 
+    fn type_in(&mut self, channel: &str, found: &Value) -> Answer {
+        self.require(channel, self.sending(found))?;
+        let me = self.me.clone();
+        self.start_typing(channel, &me);
+
+        Ok(Value::Null)
+    }
+
     fn starts_post(&self, channel: &str, found: &Value) -> bool {
         let in_forum = self
             .channels
@@ -615,11 +543,13 @@ impl World {
         }
 
         let mut changed = found.clone();
+
         changed["member"] = if on {
             json!({ "flags": 1, "join_timestamp": ids::timestamp(self.now_ms), "muted": false })
         } else {
             Value::Null
         };
+
         self.channels.insert(channel.to_owned(), changed.clone());
         self.emit("THREAD_UPDATE", changed);
 
@@ -647,56 +577,37 @@ impl World {
 
     fn hold_back(&mut self, channel: &str, found: &Value) -> Result<(), Refusal> {
         let slow_ms = found["rate_limit_per_user"].as_i64().unwrap_or(0) * 1000;
-        let exempt = self.permissions(&self.me, channel) & (MANAGE_MESSAGES | MANAGE_CHANNELS) != 0;
-        let now = self.now_ms;
-        let sent = self.sent_at.entry(channel.to_owned()).or_default();
+        let exempt = self.permissions(&self.me, channel) & BYPASS_SLOWMODE != 0;
+        let wait = self
+            .sent_at
+            .get(channel)
+            .filter(|_| !exempt)
+            .map(|last| last + slow_ms - self.now_ms)
+            .filter(|wait| *wait > 0);
 
-        if slow_ms > 0
-            && !exempt
-            && let Some(wait) = sent
-                .last()
-                .map(|last| last + slow_ms - now)
-                .filter(|wait| *wait > 0)
-        {
-            return Err(limited(
-                wait,
-                json!({
-                    "message": "This action cannot be performed due to slowmode rate limit.",
-                    "code": 20016,
-                    "retry_after": wait as f64 / 1000.0,
-                    "global": false,
-                }),
-            ));
-        }
+        let Some(wait) = wait else {
+            self.sent_at.insert(channel.to_owned(), self.now_ms);
 
-        let recent: Vec<i64> = sent
-            .iter()
-            .copied()
-            .filter(|at| now - at < MESSAGE_WINDOW_MS)
-            .collect();
+            return Ok(());
+        };
 
-        if recent.len() >= MESSAGES_PER_WINDOW {
-            let wait = recent[0] + MESSAGE_WINDOW_MS - now;
+        let mut slowed = refuse(
+            429,
+            20016,
+            "This action cannot be performed due to slowmode rate limit.",
+        );
+        slowed.body["retry_after"] = json!(wait as f64 / 1000.0);
+        slowed.body["global"] = json!(false);
+        retry_after(&mut slowed, wait);
 
-            return Err(limited(
-                wait,
-                json!({
-                    "message": "You are being rate limited.",
-                    "retry_after": wait as f64 / 1000.0,
-                    "global": false,
-                }),
-            ));
-        }
-
-        sent.push(now);
-
-        Ok(())
+        Err(slowed)
     }
 
     fn edit(&mut self, channel: &str, id: &str, body: &Value) -> Answer {
         let Some(message) = self.message(channel, id) else {
             return Err(unknown(10008, "Message"));
         };
+
         let mine = message["author"]["id"] == self.me.as_str();
 
         if !mine && (body.get("content").is_some() || body.get("embeds").is_some()) {
@@ -710,6 +621,8 @@ impl World {
         if !mine {
             self.require(channel, MANAGE_MESSAGES)?;
         }
+
+        self.fits_message(body)?;
 
         if body["content"].as_str().is_some_and(|content| {
             content.trim().is_empty()
@@ -760,9 +673,8 @@ impl World {
             .filter_map(|id| id.as_str().map(str::to_owned))
             .collect();
 
-        for id in chosen {
-            self.remove_message(channel, &id);
-        }
+        self.may_delete_together(&chosen)?;
+        self.remove_messages(channel, &chosen);
 
         Ok(Value::Null)
     }
@@ -848,6 +760,7 @@ impl World {
         let Some(message) = self.message(channel, id) else {
             return Err(unknown(10008, "Message"));
         };
+
         let emoji = parse_emoji(emoji);
 
         Ok(message["reactions"]
@@ -879,23 +792,33 @@ impl World {
             })
             .copied()
             .unwrap_or("@me");
+
         let user = if owner == "@me" {
             self.me.clone()
         } else {
             self.require(channel, MANAGE_MESSAGES)?;
             owner.to_owned()
         };
+
         let Some(message) = self.message(channel, id) else {
             return Err(unknown(10008, "Message"));
         };
+
         let present = message["reactions"]
             .as_array()
             .into_iter()
             .flatten()
             .any(|reaction| same_emoji(&reaction["emoji"], &emoji));
 
-        if on && !present {
-            self.require(channel, ADD_REACTIONS | READ_HISTORY)?;
+        if on {
+            self.require(
+                channel,
+                if present {
+                    READ_HISTORY
+                } else {
+                    ADD_REACTIONS | READ_HISTORY
+                },
+            )?;
         }
 
         self.react(channel, id, &emoji, &user, on);
@@ -905,9 +828,11 @@ impl World {
 
     fn clear_reactions(&mut self, channel: &str, id: &str) -> Answer {
         self.require(channel, MANAGE_MESSAGES)?;
+
         let Some(message) = self.message_mut(channel, id) else {
             return Err(unknown(10008, "Message"));
         };
+
         message["reactions"] = json!([]);
         let guild = self.guild_of(channel);
         self.emit(
@@ -920,6 +845,7 @@ impl World {
 
     fn upload_slots(&self, channel: &str, body: &Value) -> Answer {
         self.require(channel, ATTACH_FILES)?;
+        self.fits_uploads(channel, &body["files"])?;
 
         Ok(json!({
             "attachments": body["files"]
@@ -988,6 +914,7 @@ impl World {
             ));
         }
 
+        limits::channel(body, &found["type"])?;
         let opening = &body["message"];
 
         if in_forum
@@ -1069,6 +996,7 @@ impl World {
             self.require(channel, needed)?;
         }
 
+        limits::channel(body, &found["type"])?;
         let mut changed = found.clone();
 
         for (name, value) in body.as_object().into_iter().flatten() {
@@ -1082,11 +1010,13 @@ impl World {
         }
 
         self.channels.insert(channel.to_owned(), changed.clone());
+
         let event = if is_thread(found) {
             "THREAD_UPDATE"
         } else {
             "CHANNEL_UPDATE"
         };
+
         self.emit(event, changed.clone());
 
         Ok(changed)
@@ -1122,7 +1052,7 @@ impl World {
     fn own_route(&mut self, call: &Call<'_>, rest: &[&str]) -> Option<Answer> {
         match (call.method, rest) {
             ("GET", []) => Some(Ok(self.users[&self.me].clone())),
-            ("PATCH", []) => Some(Ok(self.edit_self(call.body))),
+            ("PATCH", []) => Some(self.edit_self(call.body)),
             ("GET", ["guilds"]) => Some(Ok(self.own_guilds())),
             ("DELETE", ["guilds", guild]) => Some(self.leave(guild)),
             ("PATCH", ["guilds", guild, "settings"]) => {
@@ -1156,12 +1086,7 @@ impl World {
                 Some(self.ignore(user, call.method == "PUT"))
             }
             ("GET", ["notes", user]) => Some(self.note(user)),
-            ("PUT", ["notes", user]) => {
-                let note = text(call.body, "note").to_owned();
-                self.notes.insert((*user).to_owned(), note.clone());
-                self.emit("USER_NOTE_UPDATE", json!({ "id": user, "note": note }));
-                Some(Ok(Value::Null))
-            }
+            ("PUT", ["notes", user]) => Some(self.write_note(user, call.body)),
             ("GET", ["mentions"]) => Some(Ok(self.own_mentions(call.limit()))),
             ("GET", ["connections"]) => Some(Ok(json!([]))),
             ("PATCH", ["profile"]) => Some(Ok(call.body.clone())),
@@ -1169,7 +1094,8 @@ impl World {
         }
     }
 
-    fn edit_self(&mut self, body: &Value) -> Value {
+    fn edit_self(&mut self, body: &Value) -> Answer {
+        limits::profile(body)?;
         let me = self.me.clone();
 
         if let Some(user) = self.users.get_mut(&me) {
@@ -1183,7 +1109,7 @@ impl World {
         let user = self.users[&me].clone();
         self.emit("USER_UPDATE", user.clone());
 
-        user
+        Ok(user)
     }
 
     fn own_guilds(&self) -> Value {
@@ -1286,6 +1212,7 @@ impl World {
         let kind = ids::number(kind);
         let patch = text(body, "settings");
         let stored = self.settings.get(&kind).cloned().unwrap_or_default();
+
         let Some(merged) = settings::merged(&stored, patch) else {
             return Err(invalid(
                 "settings",
@@ -1293,6 +1220,7 @@ impl World {
                 "Invalid settings protobuf",
             ));
         };
+
         self.settings.insert(kind, merged.clone());
         self.emit(
             "USER_SETTINGS_PROTO_UPDATE",
@@ -1397,6 +1325,7 @@ impl World {
             _ if self.relationship(user) == 3 => FRIEND,
             _ => 4,
         };
+
         self.set_relationship(user, Some(kind));
 
         Ok(Value::Null)
@@ -1417,6 +1346,15 @@ impl World {
             .get(user)
             .map(|note| json!({ "user_id": self.me, "note_user_id": user, "note": note }))
             .ok_or_else(|| unknown(10013, "User"))
+    }
+
+    fn write_note(&mut self, user: &str, body: &Value) -> Answer {
+        limits::note(body)?;
+        let note = text(body, "note").to_owned();
+        self.notes.insert(user.to_owned(), note.clone());
+        self.emit("USER_NOTE_UPDATE", json!({ "id": user, "note": note }));
+
+        Ok(Value::Null)
     }
 
     fn own_mentions(&self, limit: usize) -> Value {
@@ -1564,11 +1502,13 @@ impl World {
 
     fn edit_member(&mut self, guild: &str, user: &str, body: &Value) -> Answer {
         let own = user == "@me" || user == self.me;
+
         let user = if own {
             self.me.clone()
         } else {
             user.to_owned()
         };
+
         self.known_member(guild, &user)?;
 
         for name in body.as_object().into_iter().flatten().map(|(name, _)| name) {
@@ -1584,6 +1524,8 @@ impl World {
             )?;
         }
 
+        self.may_change_member(guild, &user, own, body)?;
+
         if let Some(member) = self
             .guilds
             .get_mut(guild)
@@ -1595,6 +1537,29 @@ impl World {
         }
 
         Ok(self.member_changed(guild, &user))
+    }
+
+    fn may_change_member(
+        &self,
+        guild: &str,
+        user: &str,
+        own: bool,
+        body: &Value,
+    ) -> Result<(), Refusal> {
+        if let Some(until) = body.get("communication_disabled_until") {
+            self.may_time_out(guild, user)?;
+            self.fits_timeout(until)?;
+        }
+
+        if let Some(roles) = body.get("roles") {
+            self.may_wear(guild, user, roles)?;
+        }
+
+        if body.get("nick").is_some() && !own {
+            self.outranks(guild, user)?;
+        }
+
+        limits::nickname(body)
     }
 
     pub(crate) fn member_changed(&mut self, guild: &str, user: &str) -> Value {
@@ -1610,9 +1575,7 @@ impl World {
         self.allowed_in(guild, MANAGE_ROLES)?;
         self.known_member(guild, user)?;
 
-        if !self.guilds[guild].roles.contains_key(role) {
-            return Err(unknown(10011, "Role"));
-        }
+        self.may_hand_out(guild, role)?;
 
         if let Some(roles) = self
             .guilds
@@ -1635,6 +1598,7 @@ impl World {
     fn remove_member(&mut self, guild: &str, user: &str) -> Answer {
         self.allowed_in(guild, KICK_MEMBERS)?;
         self.known_member(guild, user)?;
+        self.outranks(guild, user)?;
         self.part(guild, user);
 
         Ok(Value::Null)
@@ -1642,6 +1606,11 @@ impl World {
 
     fn ban(&mut self, guild: &str, user: &str) -> Answer {
         self.allowed_in(guild, BAN_MEMBERS)?;
+
+        if self.guilds[guild].members.contains_key(user) {
+            self.outranks(guild, user)?;
+        }
+
         self.act(user, guild, "", Act::Ban)
             .map_err(|_| unknown(10013, "User"))?;
 

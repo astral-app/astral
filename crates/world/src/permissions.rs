@@ -20,6 +20,7 @@ pub const CREATE_PUBLIC_THREADS: u64 = 1 << 35;
 pub const SEND_IN_THREADS: u64 = 1 << 38;
 pub const MODERATE_MEMBERS: u64 = 1 << 40;
 pub const PIN_MESSAGES: u64 = 1 << 51;
+pub const BYPASS_SLOWMODE: u64 = 1 << 52;
 pub const EVERYTHING: u64 = (1 << 53) - 1;
 
 pub const MEMBER: u64 = CREATE_INVITES

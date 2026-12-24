@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use astral_mirror::{Person, Reply};
 use serde_json::{Value, json};
 
+use crate::buckets::Bucket;
 use crate::ids;
 use crate::permissions::{self, EVERYTHING, MEMBER};
 
@@ -14,6 +15,7 @@ pub const CATEGORY: u64 = 4;
 pub const ANNOUNCEMENT: u64 = 5;
 pub const PUBLIC_THREAD: u64 = 11;
 pub const FORUM: u64 = 15;
+pub const MEDIA: u64 = 16;
 
 pub const FRIEND: i64 = 1;
 pub const BLOCKED: i64 = 2;
@@ -71,9 +73,9 @@ pub struct World {
     pub settings: BTreeMap<u64, String>,
     pub now_ms: i64,
     pub unsimulated: Vec<String>,
-    pub(crate) sent_at: BTreeMap<String, Vec<i64>>,
+    pub(crate) sent_at: BTreeMap<String, i64>,
     pub(crate) asked_at: Vec<i64>,
-    pub(crate) route_hits: BTreeMap<String, Vec<i64>>,
+    pub(crate) buckets: BTreeMap<String, Bucket>,
     pub viewing_as: Option<Vec<String>>,
     events: Vec<Value>,
     sequence: u64,
@@ -100,6 +102,7 @@ impl World {
             now_ms,
             ..World::default()
         };
+
         let mut user = World::user(me, name);
         user["premium_type"] = json!(0);
         world.users.insert(me.to_owned(), user);
@@ -181,24 +184,29 @@ impl World {
             .map(str::to_owned)
     }
 
+    pub(crate) fn worn_roles(&self, guild: &str, user: &str) -> Vec<String> {
+        if let Some(roles) = self.viewing_as.as_ref().filter(|_| user == self.me) {
+            return roles.clone();
+        }
+
+        self.guilds
+            .get(guild)
+            .and_then(|found| found.members.get(user))
+            .and_then(|member| member["roles"].as_array())
+            .into_iter()
+            .flatten()
+            .filter_map(|role| role.as_str().map(str::to_owned))
+            .collect()
+    }
+
     fn base_permissions(&self, guild: &str, user: &str) -> (u64, Vec<String>) {
         let Some(found) = self.guilds.get(guild) else {
             return (0, Vec::new());
         };
-        let viewing_as = self.viewing_as.as_ref().filter(|_| user == self.me);
-        let roles: Vec<String> = match viewing_as {
-            Some(roles) => roles.clone(),
-            None => found
-                .members
-                .get(user)
-                .and_then(|member| member["roles"].as_array())
-                .into_iter()
-                .flatten()
-                .filter_map(|role| role.as_str().map(str::to_owned))
-                .collect(),
-        };
 
-        if viewing_as.is_none() && found.properties["owner_id"] == user {
+        let roles = self.worn_roles(guild, user);
+
+        if self.owns(guild, user) {
             return (EVERYTHING, roles);
         }
 
@@ -217,6 +225,7 @@ impl World {
         let Some(found) = self.channels.get(channel) else {
             return 0;
         };
+
         let Some(guild) = found["guild_id"].as_str() else {
             let takes_part = found["recipient_ids"]
                 .as_array()
@@ -225,14 +234,19 @@ impl World {
 
             return if takes_part { MEMBER } else { 0 };
         };
+
         let ruling = if is_thread(found) {
             self.channels.get(text(found, "parent_id")).unwrap_or(found)
         } else {
             found
         };
+
         let (base, roles) = self.base_permissions(guild, user);
 
-        permissions::in_channel(base, guild, user, &roles, &ruling["permission_overwrites"])
+        let granted =
+            permissions::in_channel(base, guild, user, &roles, &ruling["permission_overwrites"]);
+
+        self.within_timeout(guild, user, base, granted)
     }
 
     pub fn guild_permissions(&self, user: &str, guild: &str) -> u64 {
@@ -241,7 +255,7 @@ impl World {
         if base & permissions::ADMINISTRATOR != 0 {
             EVERYTHING
         } else {
-            base
+            self.within_timeout(guild, user, base, base)
         }
     }
 
@@ -435,6 +449,7 @@ impl World {
 
     pub fn react(&mut self, channel: &str, id: &str, emoji: &Value, user: &str, on: bool) -> bool {
         let mine = user == self.me;
+
         let Some(message) = self.message_mut(channel, id) else {
             return false;
         };
@@ -446,9 +461,11 @@ impl World {
         let Some(reactions) = message["reactions"].as_array_mut() else {
             return false;
         };
+
         let at = reactions
             .iter()
             .position(|reaction| same_emoji(&reaction["emoji"], emoji));
+
         let position = match (at, on) {
             (Some(position), _) => position,
             (None, true) => {
@@ -467,6 +484,7 @@ impl World {
             }
             (None, false) => return true,
         };
+
         let reaction = &mut reactions[position];
         let mut by: Vec<Value> = reaction["by"].as_array().cloned().unwrap_or_default();
         let held = by.iter().any(|person| person == user);
@@ -509,6 +527,7 @@ impl World {
         } else {
             "MESSAGE_REACTION_REMOVE"
         };
+
         self.emit(kind, event);
 
         true
@@ -532,6 +551,18 @@ impl World {
         }
 
         removed
+    }
+
+    pub(crate) fn remove_messages(&mut self, channel: &str, ids: &[String]) {
+        if let Some(messages) = self.messages.get_mut(channel) {
+            messages.retain(|id, _| !ids.iter().any(|gone| ids::number(gone) == *id));
+        }
+
+        let guild = self.guild_of(channel);
+        self.emit(
+            "MESSAGE_DELETE_BULK",
+            json!({ "ids": ids, "channel_id": channel, "guild_id": guild }),
+        );
     }
 
     pub fn edit_message(&mut self, channel: &str, id: &str, changes: &Value) -> Option<Value> {
@@ -596,6 +627,7 @@ impl World {
         } else {
             json!({ "mobile": status })
         };
+
         let presence = json!({
             "user": { "id": user }, "status": status, "activities": activities, "client_status": client,
         });
@@ -657,6 +689,7 @@ impl World {
         } else {
             "RELATIONSHIP_ADD"
         };
+
         let relationship = self.relationships.entry(user.to_owned()).or_insert_with(|| {
             json!({ "id": user, "type": 0, "nickname": null, "since": ids::timestamp(self.now_ms) })
         });
