@@ -17,8 +17,8 @@ use crate::runtime::bridging::json_object;
 use crate::runtime::shared::Shared;
 
 use app_actions::{
-    dismiss_keyboard, environment_facts, export_backup, file_saved_media, import_backup,
-    insert_composer_text, measure_text, open_report, refresh_decorations, refresh_emoji, type_text,
+    dismiss_keyboard, environment_facts, file_saved_media, import_backup, insert_composer_text,
+    measure_text, open_report, refresh_decorations, refresh_emoji, save_file, type_text,
 };
 
 use app_icons::{app_icon_state, set_app_icon};
@@ -321,7 +321,8 @@ fn answer(request: &Request) -> Reply {
         Request::AppIcons => app_icon_state(),
         Request::SetAppIcon { name } => set_app_icon(name),
         Request::OpenReport { text, url } => open_report(text, url),
-        Request::ExportBackup => export_backup(),
+        Request::ExportBackup => save_file(BACKUP_FILE, &astral_core::app::export_backup()),
+        Request::SaveFile { name, contents } => save_file(name, contents),
         Request::ImportBackup => import_backup(),
         Request::RestartGatewaySession => {
             network::astral_restart_gateway_session();

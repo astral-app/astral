@@ -5,6 +5,7 @@ pub mod local;
 pub mod merge;
 pub mod sessions;
 pub mod storage_merge;
+pub mod stored_data;
 pub mod theme_merge;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -33,6 +34,7 @@ const STORAGE_OFF: &str = "storageOff";
 const STORAGE_REMOVED: &str = "storageRemoved";
 const STORAGE_SKIPPED: &str = "storageSkipped";
 const ADDONS_REMOVED: &str = "addonsRemoved";
+const HOURS_OFF: &str = "hoursOff";
 const CATALOG_TIMEOUT: Duration = Duration::from_secs(120);
 const SYNC_DELAY: Duration = Duration::from_secs(5);
 const FOREGROUND_INTERVAL_MS: u64 = 60_000;
@@ -591,6 +593,14 @@ pub fn set_enabled(enabled: bool) {
     local::put(BUCKET, "enabled", Some(json!(false)));
 }
 
+pub fn counts_hours() -> bool {
+    !local::flag(BUCKET, HOURS_OFF)
+}
+
+pub fn set_counts_hours(counted: bool) {
+    local::put(BUCKET, HOURS_OFF, (!counted).then(|| json!(true)));
+}
+
 pub fn set_mode(mode: Mode) {
     local::put(BUCKET, "mode", Some(json!(mode.name())));
 
@@ -672,6 +682,7 @@ pub enum Pending {
     FirstPush,
     Delete,
     SignOutOthers,
+    DeleteAccount,
 }
 
 static PENDING: Mutex<Option<Pending>> = Mutex::new(None);
@@ -699,5 +710,6 @@ pub fn answered(accepted: bool) {
         Pending::FirstPush => resolve_first_sync(Strategy::Push),
         Pending::Delete => delete_data(),
         Pending::SignOutOthers => sessions::sign_out_others(),
+        Pending::DeleteAccount => stored_data::delete(),
     }
 }
