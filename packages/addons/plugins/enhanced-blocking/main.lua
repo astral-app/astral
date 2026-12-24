@@ -115,7 +115,7 @@ end
 astral.net.intercept({
 	method = "GET",
 	path = "^/api/v%d+/channels/%d+/messages$",
-	response = fn(_, response)
+	response = fn(_request, response)
 		if response.status != 200 then
 			return nil
 		end

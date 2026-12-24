@@ -1657,6 +1657,7 @@ fn may_leave_messages_out(request: &HttpRequest) -> bool {
 
 pub fn intercept_response(request: &HttpRequest, response: &mut HttpResponse) -> bool {
     let page = super::history_pages::take(request.id);
+
     if response.body.len() > MAXIMUM_HTTP_BODY {
         return false;
     }
