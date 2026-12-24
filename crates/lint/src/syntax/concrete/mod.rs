@@ -15,6 +15,7 @@ struct NodeData {
     parent: Option<usize>,
     children: Vec<usize>,
     missing: bool,
+    height: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -134,6 +135,7 @@ impl<'t> Node<'t> {
                 None => child.to_sexp(),
             })
             .collect();
+
         let kind = if self.is_missing() {
             format!("MISSING {}", self.kind())
         } else {

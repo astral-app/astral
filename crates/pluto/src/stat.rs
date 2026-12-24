@@ -214,7 +214,7 @@ impl Parser<'_> {
             }
 
             lhs.push(nv);
-            self.restassign(lhs)?;
+            self.nested(|parser| parser.restassign(lhs))?;
             lhs.pop();
         } else {
             if self.t.token != TK_NE {
@@ -760,7 +760,7 @@ impl Parser<'_> {
         let hint = self.get_type_hint()?;
         let hint_id = self.local_vardesc(vidx).hint;
         self.local_vardesc_mut(vidx).kind = RDKCTC;
-        self.types.hints[hint_id] = hint;
+        self.types.set(hint_id, hint);
         self.checknext(ch(b'='))?;
         let mut e = ExpDesc::default();
         let mut t = TypeHint::default();
@@ -857,7 +857,7 @@ impl Parser<'_> {
         let prop = self.local_vardesc(fvar).prop;
         let mut hint = self.types.get(prop).clone();
         self.types.emplace(&mut hint, funcdesc);
-        self.types.hints[prop] = hint;
+        self.types.set(prop, hint);
 
         if exported {
             self.local_vardesc_mut(fvar).kind = RDKCONST;
@@ -1481,7 +1481,7 @@ impl Parser<'_> {
             let id = self.global_prop(key);
             let mut hint = TypeHint::default();
             self.types.emplace(&mut hint, td);
-            self.types.hints[id] = hint;
+            self.types.set(id, hint);
         }
 
         self.store_var(&v, &mut b)?;
@@ -1654,6 +1654,10 @@ impl Parser<'_> {
     }
 
     pub fn statement(&mut self, prop: Option<&mut Prop>) -> Result<()> {
+        self.nested(|parser| parser.any_statement(prop))
+    }
+
+    fn any_statement(&mut self, prop: Option<&mut Prop>) -> Result<()> {
         let line = self.line_number();
 
         if self.t.token != ch(b';') {

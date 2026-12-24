@@ -16,7 +16,7 @@ Linked roles get their GitHub data from it. A member links Discord and GitHub on
 
 ### Usage ranks
 
-A member signed in to the astral cloud earns hours while Discord is on screen and in use: astral counts a minute when the app is in the foreground and its screen changed within the last 5 minutes, and posts the minutes to `POST /v1/usage` every 15 minutes and when Discord leaves the screen. The worker credits at most 15 minutes per check-in, never more than the time since the previous one, and at most 24 hours a day. `GET /v1/usage` answers with the hours, the rank held and the next one; astral shows them on the astral cloud page. When a check-in crosses a rank, the worker pushes the new hours to Discord straight away. The table comes from `migrations/0005_usage.sql`.
+A member signed in to the astral cloud earns hours while Discord is on screen and in use: astral counts a minute when the app is in the foreground and its screen changed within the last 5 minutes, unless **Count My Hours** on the Sync page is off, and posts the minutes to `POST /v1/usage` every 15 minutes and when Discord leaves the screen. The worker credits at most 15 minutes per check-in, never more than the time since the previous one, and at most 24 hours a day. `GET /v1/usage` answers with the hours, the rank held and the next one; astral shows them on the astral cloud page. When a check-in crosses a rank, the worker pushes the new hours to Discord straight away. The table comes from `migrations/0005_usage.sql`.
 
 | Rank | Hours | Colour |
 | --- | --- | --- |
@@ -53,6 +53,7 @@ Signing in exchanges a Discord OAuth code (scope `identify`) for a session token
 - `GET /v1/account/web`: the addon studio's sign-in, which redirects back with the token in the fragment.
 - `GET /v1/account/me`, `DELETE /v1/account/session`: the signed-in user, and sign out.
 - `GET /v1/account/sessions`: the account's sessions with `{id, device, created_at, used_at, current}`; `DELETE /v1/account/sessions/:id` signs one out and `DELETE /v1/account/sessions` every one but the caller's. Each answers with the list that is left. `device` comes from `migrations/0006_session_devices.sql` and is null for sessions opened before it. The last use is accurate to an hour.
+- `GET /v1/account/data`: a copy of everything stored about the account: its row, sessions, sync document, studio workspace, reviews, reported reviews, hours, linked GitHub name, badges and support threads. GitHub and Discord tokens and session hashes are left out. `DELETE /v1/account/data` deletes all of it and signs every device out. Replies the account wrote to other people's reviews hold only a name and stay, and Discord keeps the linked role until the member disconnects astral there. A maintainer's decision to hide a review is lost with the review.
 - `GET`, `PUT`, `DELETE /v1/sync`: the sync document with its revision; a `PUT` naming a stale revision fails with `409 sync_conflict`. `document.themes` holds the themes a user made or imported; one from an astral too old to send them keeps what is stored.
 - `GET`, `PUT`, `DELETE /v1/playground/workspace`: the addon studio's projects, sent as `collections`. Images and fonts in packs are not sent.
 

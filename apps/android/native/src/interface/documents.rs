@@ -16,17 +16,20 @@ use crate::{
 const EXPORT_BACKUP_REQUEST: i32 = 0xA571;
 const IMPORT_BACKUP_REQUEST: i32 = 0xA572;
 const PICK_FILE_REQUEST: i32 = 0xA574;
+const SAVE_FILE_REQUEST: i32 = 0xA575;
 
-const OWN_REQUESTS: [i32; 4] = [
+const OWN_REQUESTS: [i32; 5] = [
     EXPORT_BACKUP_REQUEST,
     IMPORT_BACKUP_REQUEST,
     PICK_FILE_REQUEST,
+    SAVE_FILE_REQUEST,
     capture::CAMERA_REQUEST,
 ];
 
 const RESULT_OK: i32 = -1;
 const BACKUP_NAME: &str = "astral-backup.toml";
 const BACKUP_TYPE: &str = "application/toml";
+const ANY_TYPE: &str = "application/octet-stream";
 const DISPLAY_NAME: &str = "_display_name";
 
 static PENDING_EXPORT: Mutex<Option<String>> = Mutex::new(None);
@@ -107,23 +110,42 @@ pub fn import_backup(env: &mut Env) -> Result<()> {
 }
 
 pub fn export_backup(env: &mut Env) -> Result<()> {
-    java::on_main(env, |env| {
+    create_document(
+        env,
+        EXPORT_BACKUP_REQUEST,
+        BACKUP_NAME,
+        BACKUP_TYPE,
+        app::export_backup(),
+    )
+}
+
+pub fn save_file(env: &mut Env, name: &str, contents: &str) -> Result<()> {
+    create_document(env, SAVE_FILE_REQUEST, name, ANY_TYPE, contents.to_owned())
+}
+
+fn create_document(
+    env: &mut Env,
+    request: i32,
+    name: &str,
+    mime: &'static str,
+    contents: String,
+) -> Result<()> {
+    let name = name.to_owned();
+    java::on_main(env, move |env| {
         let Some(activity) = usable_activity(env)? else {
             return Ok(());
         };
 
-        let contents = app::export_backup();
-
         if contents.is_empty() {
-            show_status(env, &activity, "Could not create the backup");
+            show_status(env, &activity, "Could not create the file");
             return Ok(());
         }
 
         *pending_export() = Some(contents);
-        let intent = intents::openable_document(env, intents::ACTION_CREATE_DOCUMENT, BACKUP_TYPE)?;
-        intents::put_text(env, &intent, intents::EXTRA_TITLE, BACKUP_NAME)?;
+        let intent = intents::openable_document(env, intents::ACTION_CREATE_DOCUMENT, mime)?;
+        intents::put_text(env, &intent, intents::EXTRA_TITLE, &name)?;
 
-        if !start_picker(env, &activity, &intent, EXPORT_BACKUP_REQUEST) {
+        if !start_picker(env, &activity, &intent, request) {
             *pending_export() = None;
             show_status(env, &activity, "Could not open the document picker");
         }
@@ -346,11 +368,21 @@ fn write_backup(env: &mut Env, activity: &JObject, uri: &JObject, contents: &str
     written.map(|()| true)
 }
 
-fn save_backup(env: &mut Env, activity: &JObject, uri: &JObject) {
-    let contents = pending_export().take().unwrap_or_else(app::export_backup);
+fn pending_contents(request: i32) -> String {
+    pending_export().take().unwrap_or_else(|| {
+        if request == EXPORT_BACKUP_REQUEST {
+            app::export_backup()
+        } else {
+            String::new()
+        }
+    })
+}
+
+fn save_document(env: &mut Env, activity: &JObject, uri: &JObject, request: i32) {
+    let contents = pending_contents(request);
 
     if contents.is_empty() {
-        show_status(env, activity, "Could not create the backup");
+        show_status(env, activity, "Could not create the file");
         return;
     }
 
@@ -358,9 +390,9 @@ fn save_backup(env: &mut Env, activity: &JObject, uri: &JObject) {
         java::attempt(env, |env| write_backup(env, activity, uri, &contents)).unwrap_or(false);
 
     let message = if saved {
-        "Backup exported"
+        "File saved"
     } else {
-        "Could not write the backup"
+        "Could not write the file"
     };
 
     show_status(env, activity, message);
@@ -428,14 +460,14 @@ fn follow_result(
             if result == RESULT_OK {
                 match uri {
                     None => show_status(env, activity, "No document was selected"),
-                    Some(uri) if request == EXPORT_BACKUP_REQUEST => {
-                        save_backup(env, activity, &uri)
+                    Some(uri) if request != IMPORT_BACKUP_REQUEST => {
+                        save_document(env, activity, &uri, request)
                     }
                     Some(uri) => load_backup(env, activity, &uri),
                 }
             }
 
-            if request == EXPORT_BACKUP_REQUEST {
+            if request != IMPORT_BACKUP_REQUEST {
                 *pending_export() = None;
             }
         }

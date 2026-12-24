@@ -5,6 +5,9 @@ outputs:
   key:
     description: The key of this commit's CLI
     value: ${{ steps.key.outputs.key }}
+  closure:
+    description: The program that lists the workspace crates the given crates are made of
+    value: ${{ runner.temp }}/closure
 
 runs:
   using: composite

@@ -73,7 +73,10 @@ runs:
         folder="$RUNNER_TEMP/astral-cli"
         deadline=$(( $(date +%s) + WAIT_MINUTES * 60 ))
         while :; do
-          runs=$(fetch "$api/actions/workflows/ci.yml/runs?head_sha=$COMMIT&event=push&per_page=5" | jq -r '.workflow_runs[] | "\(.id) \(.status)"') || runs=""
+          runs=""
+          for workflow in cli ci; do
+            runs+=$(fetch "$api/actions/workflows/$workflow.yml/runs?head_sha=$COMMIT&event=push&per_page=5" | jq -r '.workflow_runs[] | "\(.id) \(.status)"')$'\n' || true
+          done
           pending=false
           while read -r run state; do
             [ -n "$run" ] || continue
@@ -84,10 +87,10 @@ runs:
               chmod +x "$folder/astral"
               echo "$folder" >> "$GITHUB_PATH"
               echo "found=true" >> "$GITHUB_OUTPUT"
-              echo "Using the astral CLI from CI run $run"
+              echo "Using the astral CLI from run $run"
               exit 0
             fi
-            status=$(fetch "$api/actions/runs/$run/jobs?per_page=100" | jq -r '.jobs[] | select(.name == "Build the astral CLI") | .status') || status=""
+            status=$(fetch "$api/actions/runs/$run/jobs?per_page=100" | jq -r '.jobs[] | select(.name | endswith("Build the astral CLI")) | .status') || status=""
             if [ "${status:-$state}" != "completed" ]; then
               pending=true
             fi

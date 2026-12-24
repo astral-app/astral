@@ -317,6 +317,10 @@ fn rawlen_answer(arguments: &[Value]) -> Option<Value> {
 fn select_quick(vm: &mut Vm, base: usize, count: usize) -> Result<usize, Error> {
     let answer = match vm.quick_argument(base, count, 0).map(Value::kind) {
         Some(Kind::Str(text)) if &**text == b"#" => Value::Int(count as i64 - 1),
+        Some(Kind::Int(index)) if index > 0 => {
+            vm.skipped = clamped_size(index).min(count);
+            return Ok(count - vm.skipped);
+        }
         _ => return Ok(FALLBACK),
     };
 
