@@ -32,9 +32,9 @@ Every mbx step in `ci.yml` keys its GitHub objects cache with `.github/actions/d
 
 ## Homelab runner
 
-The homelab runs one job at a time, so only the compiles ask for it: `cli` and `rust-build` in CI, and the iOS and Android builds of a beta. Each reserves it for that one job, never for a whole run. The Android build takes it only when it is free and otherwise starts on GitHub at once, because waiting for the iOS build took longer than building there. Everything else in CI, and every small workflow, runs on GitHub. There `rust-build` compiles, runs all Rust tests and the phone comparison in one job and uploads nothing. On a GitHub runner it archives the tests instead and the `rust` shards run them.
+The homelab runs one job at a time, so only `cli` and `rust-build` in CI ask for it. Each reserves it for that one job, never for a whole run. The iOS and Android builds of a beta run on GitHub: they take about ten minutes on either, and on the homelab they made every other run wait for its Rust tests, which it compiles in 2 minutes instead of 20. Everything else in CI, and every small workflow, runs on GitHub. There `rust-build` compiles, runs all Rust tests and the phone comparison in one job and uploads nothing. On a GitHub runner it archives the tests instead and the `rust` shards run them.
 
-The picker (`runners.yml`) waits for a busy homelab, up to 8 minutes for `cli` and 12 for `rust-build`, because a warm homelab build takes about 2 minutes and a cold one on GitHub took 17. The runner disappears for a moment between jobs, so the picker looks four times before it gives up, and it logs what it saw.
+The picker (`runners.yml`) waits for a busy homelab, up to 1 minute for `cli` and 12 for `rust-build`. The runner disappears for a moment between jobs, so the picker looks four times before it gives up, and it logs what it saw.
 
 ## The astral CLI
 
