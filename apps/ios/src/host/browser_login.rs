@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::sync::{Once, OnceLock};
 
 use block2::RcBlock;
@@ -27,8 +28,24 @@ struct Capabilities {
 
 impl Capabilities {
     fn native_passkeys(&self) -> bool {
-        self.authorization_delegate && self.failure_delegate
+        signed_by_discord() && self.authorization_delegate && self.failure_delegate
     }
+}
+
+fn signed_by_discord() -> bool {
+    static SIGNED: OnceLock<bool> = OnceLock::new();
+
+    *SIGNED.get_or_init(|| {
+        let executable = NSBundle::mainBundle()
+            .executablePath()
+            .map(|path| path.to_string())
+            .unwrap_or_default();
+
+        astral_core::diagnostics::apple::signed_by_discord(
+            &crate::launch::facts::kernel_entitlements(),
+            Path::new(&executable),
+        )
+    })
 }
 
 fn inspect_phoenix_passkeys() -> Capabilities {
@@ -248,12 +265,14 @@ pub fn astral_browser_login_status() -> *mut NSDictionary<NSString, NSNumber> {
         NSString::from_str("nativeModule"),
         NSString::from_str("authorizationDelegate"),
         NSString::from_str("failureDelegate"),
+        NSString::from_str("signedByDiscord"),
         NSString::from_str("nativePasskeys"),
     ];
     let values = [
         NSNumber::new_bool(capabilities.native_module),
         NSNumber::new_bool(capabilities.authorization_delegate),
         NSNumber::new_bool(capabilities.failure_delegate),
+        NSNumber::new_bool(signed_by_discord()),
         NSNumber::new_bool(capabilities.native_passkeys()),
     ];
     let keys: Vec<&NSString> = keys.iter().map(|key| &**key).collect();
