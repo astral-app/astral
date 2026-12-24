@@ -503,6 +503,7 @@ dependencies = [
 name = "astral-lint"
 version = "0.10.0"
 dependencies = [
+ "astral-pluto",
  "serde",
  "serde_json",
  "sha1",
@@ -617,6 +618,7 @@ name = "astral-pluto"
 version = "0.1.0"
 dependencies = [
  "insta",
+ "libc",
  "md-5",
  "sha1",
  "sha2",

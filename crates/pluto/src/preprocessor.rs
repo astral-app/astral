@@ -14,7 +14,7 @@ pub struct Macro {
 }
 
 pub type Macros = HashMap<StrId, Macro>;
-pub type Included = Option<(Vec<Token>, Macros)>;
+pub type Included = std::result::Result<(Vec<Token>, Macros), &'static str>;
 pub type IncludeFile<'a> = &'a mut dyn FnMut(&[u8], &mut Strings) -> Result<Included>;
 
 /// More tokens than any addon has, and few enough that aliases naming each other fail at once.
@@ -174,8 +174,9 @@ fn splice_include(
 
     let path = strings.get(path).to_vec();
 
-    let Some((mut included, included_macros)) = include(&path, strings)? else {
-        return Err(problems.at(tokens, at, "cannot open file for $include"));
+    let (mut included, included_macros) = match include(&path, strings)? {
+        Ok(included) => included,
+        Err(refused) => return Err(problems.at(tokens, at, refused)),
     };
 
     if included.last().is_some_and(|token| token.token == TK_EOS) {

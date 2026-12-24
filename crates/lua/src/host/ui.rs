@@ -3,6 +3,7 @@ use crate::handle::Lua;
 use crate::plugins::capability::Capability;
 use core::ffi::c_int;
 use std::collections::BTreeSet;
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -4427,7 +4428,9 @@ pub fn require(lua: &mut Lua) -> Outcome {
     let loaded = if binary {
         lua.load(code, &chunk, Mode::Bytecode)
     } else {
-        crate::plugins::bytecode_cache::load_source(lua, code, &chunk)
+        crate::compiler::from_folder(Path::new(&owner.package.directory), || {
+            crate::plugins::bytecode_cache::load_source(lua, code, &chunk)
+        })
     };
 
     if !loaded {

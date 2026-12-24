@@ -75,6 +75,7 @@ use astral_pluto_vm::marks::{self, Marks};
 use core::cell::{Cell, RefCell, UnsafeCell};
 use core::ffi::{c_char, c_int};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
@@ -1956,7 +1957,9 @@ pub(crate) fn start_plugin(plugin: *mut Plugin) -> bool {
                 Mode::Bytecode,
             )
         } else {
-            load_marked(sandbox, &plugin_ref.package.source, identifier.as_bytes())
+            crate::compiler::from_folder(Path::new(&plugin_ref.package.directory), || {
+                load_marked(sandbox, &plugin_ref.package.source, identifier.as_bytes())
+            })
         }
     };
 
