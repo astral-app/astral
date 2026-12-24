@@ -35,7 +35,11 @@ const CURRENT_VALUE = '__current';
 
 function NameControl(props: FieldEditorProps) {
 	function rename(event: InputEvent) {
-		props.edit({ op: 'name', pointer: props.field.pointer, name: event.currentTarget.value.trim() });
+		props.edit({
+			op: 'name',
+			pointer: props.field.pointer,
+			name: event.currentTarget.value.trim(),
+		});
 		event.currentTarget.value = props.field.text;
 	}
 

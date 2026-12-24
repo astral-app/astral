@@ -10,7 +10,15 @@ import type { SignatureMessage } from './rust/studio-addon-signing.gen';
 import type { SelectorCalls } from './rust/studio-selector.gen';
 import type { RecordedTap } from './rust/studio-tap-macro.gen';
 
-export type { DiffLine, ManifestChange, RecordedTap, SelectorCalls, SignatureMessage, StageCost, SyncStep };
+export type {
+	DiffLine,
+	ManifestChange,
+	RecordedTap,
+	SelectorCalls,
+	SignatureMessage,
+	StageCost,
+	SyncStep,
+};
 
 export type Severity = 'error' | 'warning' | 'info';
 

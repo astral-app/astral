@@ -76,4 +76,3 @@ self.addEventListener('message', (event: MessageEvent<CheckRequest>) => {
 			self.postMessage({ id, error: error.message } satisfies CheckReply),
 		);
 });
-
