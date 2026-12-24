@@ -112,13 +112,13 @@ impl Lua {
     /// Takes the work of a host function from the plugin's budget. See `Vm::charge`.
     pub fn charge(&mut self, steps: usize) -> Result<(), String> {
         let outcome = self.vm().charge(steps);
-        outcome.map_err(|error| self.told(error))
+        outcome.map_err(|error| self.told(&error))
     }
 
     /// Makes sure `bytes` more fit in the plugin's memory.
     pub fn reserve(&mut self, bytes: usize) -> Result<(), String> {
         let outcome = self.vm().reserve(bytes);
-        outcome.map_err(|error| self.told(error))
+        outcome.map_err(|error| self.told(&error))
     }
 
     /// Charges for work a plugin asked for, and stops the running host function when it is too
@@ -137,7 +137,7 @@ impl Lua {
         outcome.is_ok()
     }
 
-    fn told(&self, error: Error) -> String {
+    fn told(&self, error: &Error) -> String {
         display(&error.value())
     }
 
