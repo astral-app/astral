@@ -37,6 +37,7 @@ import {
 	tabPool,
 	tabs,
 } from './catalog';
+import { restoreLinkForm } from './install-link';
 import { type AddonFilter, filtersFromSearch, searchFromFilters } from './filters';
 import { AddonCard, AddonChip } from './card';
 import { FilterChips } from './filter-chips';
@@ -95,6 +96,7 @@ export function AddonListing(props: ListingProps) {
 
 	// Only the plugins tab has a featured rail.
 	onSettled(() => (rail ? animateRail(rail) : undefined));
+	onSettled(restoreLinkForm);
 
 	// As in Unbound and Linear, F opens the filter menu from anywhere outside a text field.
 	onSettled(() => {

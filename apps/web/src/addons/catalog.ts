@@ -181,12 +181,6 @@ export function hash(text: string) {
 export const tintOf = (id: string): Tint => tints[hash(id) % tints.length];
 
 /**
- * The deep link that installs an addon in the app.
- * @param addon The addon.
- * @returns The `astral://install` URL.
- */
-export const installUrl = (addon: Addon) => `astral://install/${addon.kind}/${addon.id}`;
-/**
  * Links a release to its commit.
  * @param sha The commit hash.
  * @returns The commit's GitHub URL.

@@ -5,7 +5,8 @@ import { BoxIcon, DownloadIcon, PaletteIcon, SpeakerIcon } from '~/ui/icons';
 
 import type { Author } from './types';
 
-import { type Addon, byline, hash, installUrl, tagsOf, tintOf } from './catalog';
+import { type Addon, byline, hash, tagsOf, tintOf } from './catalog';
+import { installUrl } from './install-link';
 
 export type AddonGlyphProps = { addon: Addon; size?: 'md' | 'lg' };
 export type AvatarProps = { author: Author; size?: 'sm' | 'md' };
