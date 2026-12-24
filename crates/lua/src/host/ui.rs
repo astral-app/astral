@@ -12,6 +12,7 @@ use crate::api::{self as lua, Mode, NOREF};
 
 use crate::host::api::Outcome;
 use crate::host::gateway_events;
+use crate::host::authorize::{self, Access};
 use crate::host::permission_prompt::Decision;
 use crate::host::required_hooks::RequiredHook;
 use crate::host::rules::{PatchRule, TextRule};
@@ -2245,7 +2246,7 @@ fn cancel_request(
 
     lua.release(callback.reference);
 
-    if host::permission_prompt::drop_held(request) {
+    if host::permission_prompt::drop_held(request) || authorize::forget(request) {
         return push_flag(lua, true);
     }
 
@@ -4012,11 +4013,45 @@ fn send_network(method: host::platform_call::Method, request: u64, options: Valu
     !failed
 }
 
-fn send_discord(request: u64, options: &Value) -> bool {
+pub(super) fn send_discord(request: u64, options: &Value) -> bool {
     !matches!(
         host::platform(host::platform_call::Call::DiscordRequest { request, options }),
         Platform::Threw | Platform::Missing
     )
+}
+
+fn consent(plugin: &Plugin, options: &Value) -> Result<Option<Access>, String> {
+    let Some(access) = signs_in(options) else {
+        return Ok(None);
+    };
+
+    let access = access.ok_or(
+        "astral.discord.request: signing in to an app needs one client_id and its scopes",
+    )?;
+
+    if !authorize::must_ask(plugin, &access) {
+        return Ok(None);
+    }
+
+    if !host::platform_has(crate::host::platform_call::Method::OpenSheet) {
+        return Err("astral.discord.request: cannot ask to sign in on this build".into());
+    }
+
+    if authorize::already_asks(plugin) {
+        return Err("astral.discord.request: a sign-in already waits for an answer".into());
+    }
+
+    Ok(Some(access))
+}
+
+fn send_or_ask(plugin: &str, request: u64, access: Option<Access>, options: Value) -> bool {
+    match access {
+        None => send_discord(request, &options),
+        Some(access) => {
+            authorize::ask(plugin.to_owned(), request, access, options);
+            true
+        }
+    }
 }
 
 fn hold_request(
@@ -4122,7 +4157,17 @@ fn discord_path(path: &str) -> bool {
         && !crate::host::http::contains_control(path)
 }
 
-const AUTHORIZE_ROUTE: &str = "/oauth2/authorize";
+fn discord_route(options: &Value) -> &str {
+    let path = options["path"].as_str().unwrap_or_default();
+
+    crate::host::http::api_path(path.split('?').next().unwrap_or(path))
+}
+
+/// Which app a request would sign in to, or `None` when it signs in to none.
+fn signs_in(options: &Value) -> Option<Option<Access>> {
+    (discord_route(options) == authorize::ROUTE && options["method"] != "GET")
+        .then(|| Access::read(options))
+}
 
 fn shielded_discord_request(method: &str, options: &Value) -> bool {
     let path = options
@@ -4136,9 +4181,9 @@ fn shielded_discord_request(method: &str, options: &Value) -> bool {
         Some(body) => body.to_string(),
     };
 
-    let route = crate::host::http::api_path(path.split('?').next().unwrap_or(path));
+    let route = discord_route(options);
 
-    route != AUTHORIZE_ROUTE
+    route != authorize::ROUTE
         && !public_application_assets(method, route)
         && crate::host::http::shielded(method, path, body.as_bytes())
 }
@@ -4305,16 +4350,19 @@ pub fn discord_request(lua: &mut Lua) -> Outcome {
         return Err("astral.discord.request: sign-in, MFA, OAuth and account security routes are off limits".into());
     }
 
+    let access = consent(me(lua), &options)?;
+
     let request = start_request(|plugin| &mut plugin.network_requests, me(lua), lua, 2);
     me(lua).discord_requests.insert(request);
+    let plugin = me(lua).identifier().to_owned();
 
     if decision == Decision::Ask {
         return hold_request(lua, request, "astral.discord.request", move || {
-            send_discord(request, &options)
+            send_or_ask(&plugin, request, access, options)
         });
     }
 
-    if !send_discord(request, &options) {
+    if !send_or_ask(&plugin, request, access, options) {
         abandon_request(|plugin| &mut plugin.network_requests, me(lua), lua, request);
         return Err("astral.discord.request: could not start the request".into());
     }

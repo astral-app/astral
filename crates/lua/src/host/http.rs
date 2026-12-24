@@ -208,8 +208,28 @@ pub fn api_path(path: &str) -> &str {
     version_end.map_or(path, |end| &rest[end..])
 }
 
+/// The path as a server may read it: decoded, in one case, without empty or relative parts.
+fn plain_path(path: &str) -> String {
+    let path = path.split('?').next().unwrap_or(path);
+    let decoded = crate::support::bytes::percent_decoded(path).to_ascii_lowercase();
+    let mut parts = Vec::new();
+
+    for part in decoded.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            _ => parts.push(part),
+        }
+    }
+
+    format!("/{}", parts.join("/"))
+}
+
 pub fn shielded(method: &str, path: &str, body: &[u8]) -> bool {
-    let route = api_path(path.split('?').next().unwrap_or(path));
+    let path = plain_path(path);
+    let route = api_path(&path);
 
     if SHIELDED_PREFIXES
         .iter()
@@ -276,6 +296,20 @@ pub fn forget_login_elsewhere(request: &mut HttpRequest, sent_to: &str) {
 }
 
 fn apply_request_changes(request: &mut HttpRequest, changes: &Value) {
+    let mut changed = request.clone();
+    change_request(&mut changed, changes);
+
+    if shielded(&changed.method, &changed.path, &changed.body) {
+        host::developer_log(
+            "astral.net.intercept: change ignored, account routes are off limits",
+        );
+        return;
+    }
+
+    *request = changed;
+}
+
+fn change_request(request: &mut HttpRequest, changes: &Value) {
     if let Some(method) = changes.get("method").and_then(Value::as_str) {
         request.method = method.to_owned();
     }

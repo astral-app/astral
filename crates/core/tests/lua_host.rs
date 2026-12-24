@@ -263,27 +263,6 @@ fn network_requests(work: &Path) {
         eval("astral.network-test", "return astral.storage.get('edited')"),
         "200"
     );
-    let authorizing: u64 = eval(
-        "astral.network-test",
-        "return astral.discord.authorize('123', { 'identify', 'guilds' }, function(code, location, failure) astral.storage.set('code', code or failure) end, { state = 'a b' })",
-    )
-    .parse()
-    .expect("authorize request");
-    let (sent, options) = last(&discord).expect("authorize request");
-    assert_eq!(sent, authorizing);
-    assert_eq!(options["method"], "POST");
-    assert_eq!(
-        options["path"],
-        "/oauth2/authorize?client_id=123&response_type=code&scope=identify%20guilds&state=a%20b"
-    );
-    lua_host::complete_network_request(
-        authorizing,
-        &json!({"status": 200, "ok": true, "body": r#"{"location":"https://app.example/callback?code=abc123&state=a%20b"}"#}),
-    );
-    assert_eq!(
-        eval("astral.network-test", "return astral.storage.get('code')"),
-        "abc123"
-    );
     assert_eq!(
         eval(
             "astral.network-test",
@@ -3181,6 +3160,113 @@ fn asking_host(root: &Path) -> (Sheets, Shared<Vec<u64>>) {
     support::start_asking_host(root, developer_settings(root));
 
     (sheets, sent)
+}
+
+const SIGN_IN: &str = "return tostring(astral.discord.authorize('123', { 'identify', 'guilds' }, function(code, location, failure) astral.storage.set('code', code or failure) end, { state = 'a b', redirect_uri = 'https://app.example/callback' }))";
+
+fn signing_in_to_an_app_asks_first(work: &Path) {
+    use astral_core::lua::host::sheet_event;
+
+    let root = work.join("authorize-host");
+    let id = "astral.sign-in";
+    plugin(
+        &root,
+        "sign-in",
+        &manifest(id, &["discord.api", "storage"]),
+        "return true",
+    );
+
+    let (sheets, _) = asking_host(&root);
+    let sent: Shared<Vec<(u64, Value)>> = Shared::default();
+    let record = sent.clone();
+    on("discordRequest", move |arguments| {
+        record.lock().unwrap().push((
+            arguments[0].as_u64().unwrap_or_default(),
+            arguments[1].clone(),
+        ));
+        Value::Null
+    });
+    astral_core::lua::host::set_permission_always(id, "discord.api", true);
+
+    let sign_in = || number(&eval(id, SIGN_IN));
+    let code = || eval(id, "return tostring(astral.storage.get('code'))");
+    let latest = || sent.lock().unwrap().last().cloned().expect("a request");
+
+    sign_in();
+    let (lookup, options) = latest();
+    assert_eq!(options["method"], "GET");
+    assert_eq!(
+        options["path"],
+        "/oauth2/authorize?client_id=123&response_type=code&scope=identify%20guilds&redirect_uri=https%3A%2F%2Fapp.example%2Fcallback&state=a%20b"
+    );
+    assert_eq!(
+        eval(id, &format!("return tostring(pcall(function() {SIGN_IN} end))")),
+        "false"
+    );
+    lua_host::complete_network_request(
+        lookup,
+        &json!({"status": 200, "ok": true, "body": r#"{"application":{"name":"Example App"}}"#}),
+    );
+    eventually("the question opens", || sheets.lock().unwrap().len() == 1);
+    let question = sheets.lock().unwrap()[0].1.to_string();
+
+    for part in [
+        "Example App",
+        "See which servers you're in",
+        "See your username",
+        "app.example",
+    ] {
+        assert!(question.contains(part), "{part} in {question}");
+    }
+
+    assert_eq!(sent.lock().unwrap().len(), 1);
+    sheet_event(shown(&sheets), "authorize.deny", "", false);
+    eventually("no is an answer", || code() == "declined");
+    assert_eq!(sent.lock().unwrap().len(), 1);
+
+    let request = sign_in();
+    lua_host::complete_network_request(latest().0, &json!({"status": 404, "ok": false}));
+    eventually("asks again", || sheets.lock().unwrap().len() == 2);
+    assert!(sheets.lock().unwrap()[1].1.to_string().contains("(123)"));
+    sheet_event(shown(&sheets), "authorize.allow", "", false);
+    eventually("the sign-in goes out", || latest().0 == request);
+    assert_eq!(latest().1["method"], "POST");
+    lua_host::complete_network_request(
+        request,
+        &json!({"status": 200, "ok": true, "body": r#"{"location":"https://app.example/callback?code=abc123&state=a%20b"}"#}),
+    );
+    assert_eq!(code(), "abc123");
+
+    let again = sign_in();
+    assert_eq!(latest().0, again);
+    assert_eq!(sheets.lock().unwrap().len(), 2);
+
+    eval(
+        id,
+        "astral.discord.authorize('123', { 'identify', 'guilds', 'email' }, function() end) return ''",
+    );
+    assert_eq!(latest().1["method"], "GET");
+    lua_host::complete_network_request(latest().0, &json!({"status": 200, "ok": true}));
+    eventually("more access asks again", || {
+        sheets.lock().unwrap().len() == 3
+    });
+
+    for path in [
+        "/oauth2/authorize?client_id=123&client_id=456&scope=identify",
+        "/oauth2/authorize?client_id=123",
+        "/oauth2/%61uthorize?client_id=123&scope=identify",
+    ] {
+        assert_eq!(
+            eval(
+                id,
+                &format!("return tostring(pcall(astral.discord.request, {{ method = 'POST', path = '{path}' }}, function() end))"),
+            ),
+            "false",
+            "{path}"
+        );
+    }
+
+    stop_host();
 }
 
 fn sensitive_permissions_ask_on_first_use(work: &Path) {
@@ -7279,6 +7365,7 @@ fn lua_host_scenarios() {
     selectors_describe_what_is_near(&work);
     refreshing_one_user_draws_only_their_rows(&work);
     sensitive_permissions_ask_on_first_use(&work);
+    signing_in_to_an_app_asks_first(&work);
     a_start_that_needs_a_permission_waits_for_the_answer(&work);
     one_answer_can_allow_every_plugin(&work);
     voice_tracks_states_and_speaking(&work);

@@ -34,3 +34,17 @@ fn ordinary_requests_reach_plugins() {
     ));
     assert!(!shielded("GET", "/api/v9/guilds/1/members", b""));
 }
+
+#[test]
+fn other_spellings_of_a_shielded_route_are_shielded() {
+    for path in [
+        "/api/v9/%61uth/login",
+        "/api/v9//auth/login",
+        "/api/v9/channels/../auth/login",
+        "/api/v9/channels/%2e%2e/auth/login",
+        "/api/v9/Users/@me/%64elete",
+        "/api/v9/users/@me/password/",
+    ] {
+        assert!(shielded("POST", path, b"{}"), "{path}");
+    }
+}
