@@ -1,4 +1,5 @@
 use astral_core::app::links::{discord_settings_page, find_after, install_target, settings_routes};
+use astral_core::settings::pages::known_route;
 
 #[test]
 fn reads_install_links() {
@@ -109,4 +110,23 @@ fn a_link_waits_for_the_catalog_before_it_says_an_addon_is_unknown() {
     assert_eq!((found_after(1), loads.get()), (Some("addon"), 1));
     assert_eq!((found_after(2), loads.get()), (Some("addon"), 2));
     assert_eq!((found_after(3), loads.get()), (None, 2));
+}
+
+#[test]
+fn only_pages_this_version_has_are_known() {
+    for route in [
+        "",
+        "general",
+        "plugins",
+        "updates",
+        "search",
+        "plugin:astral.dashless",
+        "bundle:x",
+    ] {
+        assert!(known_route(route), "{route}");
+    }
+
+    for route in ["anything", "plugin:", "plugin", "updates-page"] {
+        assert!(!known_route(route), "{route}");
+    }
 }
