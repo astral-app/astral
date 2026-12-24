@@ -6,7 +6,7 @@
 
 <b>A native client mod for Discord on iOS and Android.</b>
 
-Lua plugins, themes, icon packs and emoji packs, drawn by Discord's own components.
+Lua plugins, themes, packs and bundles, drawn by Discord's own components.
 
 <br />
 
@@ -122,7 +122,7 @@ Click the diagram to open it on Excalidraw.
 | [`crates/base`](crates/base), [`crates/discord`](crates/discord) | Shared types and support code, Discord data and networking.                                |
 | [`crates/tools`](crates/tools)                                   | The `astral` CLI, in Rust, with `tools-build`, `tools-checks` and `devices`.               |
 | [`apps/ios`](apps/ios), [`apps/android`](apps/android)           | Platform layers.                                                                           |
-| [`packages/addons`](packages/addons)                             | Bundled plugins, themes, icon and emoji packs.                                             |
+| [`packages/addons`](packages/addons)                             | Plugins, themes, packs and bundles.                                                        |
 | [`packages/catalog`](packages/catalog)                           | The default marketplace catalog.                                                           |
 | [`packages/sdk`](packages/sdk)                                   | The plugin API description `astral lsp` reads.                                             |
 

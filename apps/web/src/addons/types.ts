@@ -7,6 +7,8 @@ export type AddonKind =
 	| 'font-pack'
 	| 'sound-pack';
 
+export type ListedKind = AddonKind | 'bundle';
+
 export type Change = {
 	type: 'added' | 'fixed' | 'improved' | 'changed';
 	text: string;
@@ -20,7 +22,7 @@ export type Author = { name: string; id: string };
 
 export type Addon = {
 	id: string;
-	kind: AddonKind;
+	kind: ListedKind;
 	name: string;
 	description: string;
 	version: string;

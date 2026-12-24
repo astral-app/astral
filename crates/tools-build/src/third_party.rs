@@ -8,6 +8,7 @@ use ed25519_dalek::pkcs8::EncodePrivateKey;
 use ed25519_dalek::pkcs8::spki::der::pem::LineEnding;
 
 use crate::flags::Flags;
+
 use crate::signing::{
     SignMessage, name_of, write_pack_signature_with, write_plugin_signature_with,
 };
@@ -15,7 +16,6 @@ use crate::signing::{
 const PRIVATE_FILE: &str = "repo-signing.pem";
 const PUBLIC_FILE: &str = "repo-signing.pub";
 const CATALOG: &str = "index.toml";
-const PACK_FOLDERS: [&str; 4] = ["icon-packs", "emoji-packs", "font-packs", "sound-packs"];
 const SIGSTORE_KEY_PREFIX: &str = "sigstore:github:";
 
 fn random_seed() -> Result<[u8; 32], String> {
@@ -85,7 +85,7 @@ fn sign(root: &Path, sign: SignMessage) -> Result<(), String> {
             .map_err(|error| format!("{}: {error}", name_of(&folder)))?;
     }
 
-    for kind in PACK_FOLDERS {
+    for kind in repo::PACK_KINDS {
         for folder in folders(&root.join(kind)) {
             write_pack_signature_with(&folder, sign)
                 .map_err(|error| format!("{}: {error}", name_of(&folder)))?;
@@ -155,6 +155,7 @@ pub fn run(arguments: &[String]) -> Result<(), String> {
                     .trim()
                     .to_owned(),
             };
+
             link(&flags.get("url"), &key, &flags.get("name"))
         }
         _ => Err("usage: repo keygen [<dir>] | repo sign [--key <pem> | --keyless] [<dir>] | repo link --url <index.toml URL> [--public <pub> | --github <owner/repo>] [--name <name>]".into()),

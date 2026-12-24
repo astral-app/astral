@@ -10,6 +10,8 @@ fn only_a_known_kind_and_a_plain_id_can_be_sent_to_a_phone() {
         })
     );
 
+    assert!(read_sent(br#"{"kind":"bundle","id":"campfire"}"#).is_some());
+
     for refused in [
         r#"{"kind":"url","id":"astral.solar"}"#,
         r#"{"kind":"plugin","id":"https://evil.example"}"#,

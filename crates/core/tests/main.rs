@@ -24,6 +24,7 @@ mod background_once;
 mod backup;
 mod backup_signature;
 mod bridge_discovery;
+mod bundles;
 mod byte_search;
 mod captured_screen;
 mod changed_requests;

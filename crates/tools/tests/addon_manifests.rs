@@ -1,6 +1,6 @@
 use astral_tools::addon_manifests::{
-    AddonKind, catalog_entries, catalog_problems, description_problems, expected_id,
-    manifest_problems, name_problems,
+    AddonKind, bundle_problems, catalog_entries, catalog_problems, description_problems,
+    expected_id, manifest_problems, name_problems, shared_bundle_ids,
 };
 
 #[test]
@@ -183,4 +183,39 @@ fn a_misspelled_permission_names_the_real_one() {
         ["permission 'discord.message' does not exist; did you mean 'discord.messages'?"]
     );
     assert!(permission_problems("name = \"No permissions\"").is_empty());
+}
+
+#[test]
+fn a_bundle_needs_parts_of_its_own_id_and_no_code() {
+    let folder = std::env::temp_dir()
+        .join(format!("astral-bundle-check-{}", std::process::id()))
+        .join("campfire");
+
+    let write = |relative: &str, text: &str| {
+        let path = folder.join(relative);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+
+    write("manifest.toml", "id = \"campfire\"\nname = \"Campfire\"\n");
+    write("signature", "");
+    assert_eq!(bundle_problems(&folder).len(), 1);
+
+    write("theme.toml", "id = \"campfire\"\nname = \"Campfire\"\n");
+    assert_eq!(bundle_problems(&folder), Vec::<String>::new());
+
+    write("main.lua", "return 1");
+    assert_eq!(bundle_problems(&folder).len(), 1);
+    std::fs::remove_dir_all(folder.parent().unwrap()).unwrap();
+}
+
+#[test]
+fn a_bundle_never_shares_its_id_with_another_addon() {
+    let own = (AddonKind::Bundle, "campfire".to_owned());
+    let pack = |id: &str| (AddonKind::Pack, id.to_owned());
+    assert!(shared_bundle_ids(&[own.clone(), pack("chimes")]).is_empty());
+    assert_eq!(
+        shared_bundle_ids(&[own, pack("campfire")]),
+        ["bundle \"campfire\" has the id of another addon"]
+    );
 }

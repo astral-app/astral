@@ -12,13 +12,14 @@ const KEPT_MS: i64 = 86_400_000;
 const MAX_WAITING: f64 = 20.0;
 const MAX_REQUEST_BYTES: usize = 1024;
 
-const KINDS: [&str; 6] = [
+const KINDS: [&str; 7] = [
     "plugin",
     "theme",
     "icon-pack",
     "emoji-pack",
     "font-pack",
     "sound-pack",
+    "bundle",
 ];
 
 const SEND: &str = "INSERT INTO phone_installs (account_id, kind, addon_id, sent_at) SELECT ?1, ?2, ?3, ?4 \

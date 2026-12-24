@@ -17,10 +17,13 @@ A repository is a folder anyone can host over https:
 		<Folder name='emoji-packs' defaultOpen={false} />
 		<Folder name='font-packs' defaultOpen={false} />
 		<Folder name='sound-packs' defaultOpen={false} />
+		<Folder name='bundles' defaultOpen={false} />
 	</Folder>
 </Files>
 
 `index.toml` uses the same format as astral's own `packages/catalog/index.toml`, with `base` paths relative to it.
+
+A folder under `bundles` holds a `manifest.toml`, plus any of `theme.toml`, `icon-pack/`, `emoji-pack/`, `font-pack/` and `sound-pack/`, each with its own manifest and the bundle's `id`. A bundle can't hold code, and astral refuses to install one that does. List it in `index.toml` under `[[bundles]]`.
 
 ## Publishing
 

@@ -15,6 +15,10 @@ fn reads_install_links() {
         install_target("discord://app/astral/install/plugin/astral.translate"),
         None
     );
+    assert_eq!(
+        install_target("astral://install/bundle/campfire"),
+        target("bundle", "campfire")
+    );
     assert_eq!(install_target("astral://install/font/x"), None);
     assert_eq!(install_target("astral://install/plugin/../etc"), None);
     assert_eq!(install_target("astral://-/channels/@me"), None);
