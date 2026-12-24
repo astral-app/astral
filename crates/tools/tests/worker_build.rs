@@ -9,7 +9,7 @@ fn finds_the_event_handlers_the_glue_exports() {
 
 #[test]
 fn shim_initialises_the_module_and_forwards_each_handler() {
-    let text = shim(&["fetch"]);
+    let text = shim(&["fetch"], &[]);
 
     assert!(text.starts_with(
         "import * as glue from \"./glue.js\";\nimport module from \"./glue_bg.wasm\";"
