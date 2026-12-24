@@ -660,6 +660,7 @@ fn context() -> Context {
 }
 
 const LINK_OPENING_ROW: &str = "link-opening";
+static IN_LINK_SETTINGS: AtomicBool = AtomicBool::new(false);
 
 #[optimize(size)]
 fn link_opening_row() -> Option<Row> {
@@ -674,6 +675,12 @@ fn link_opening_row() -> Option<Row> {
             )
             .subtitle(tr("ASTRAL_OPEN_LINKS_HERE_SUBTITLE"))
         })
+}
+
+pub fn returned_from_link_settings() {
+    if IN_LINK_SETTINGS.swap(false, Ordering::AcqRel) {
+        crate::settings::navigator::refresh();
+    }
 }
 
 const DEV_BRIDGES_ROW: &str = "dev-bridges";
@@ -3843,6 +3850,7 @@ pub fn action(route: &str, key: &str, changed: Changed) -> Option<String> {
         }
         "export-backup" => return simple("exportBackup", &json!([])),
         LINK_OPENING_ROW => {
+            IN_LINK_SETTINGS.store(true, Ordering::Release);
             crate::app::host::request(crate::app::host::Request::OpenLinkSettings);
             return None;
         }

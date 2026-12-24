@@ -626,6 +626,7 @@ pub fn mark_visible() {
         guard_file(crate::diagnostics::exit_record::astral_exit_record_clear);
         cloud::foreground();
         gateway_watchdog::foreground();
+        crate::settings::pages::returned_from_link_settings();
 
         if let Some(current) = app() {
             theme_schedule::follow(current);
