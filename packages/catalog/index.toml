@@ -2,7 +2,7 @@
 dictionary = "993d08498c96e9128e9afc52a18f6895a23937f190317ef1b55caed5d6d595cb"
 version = "0.52.0"
 published = "0.52.0"
-sequence = 75
+sequence = 76
 
 [compatibility]
 passive = []
@@ -315,6 +315,14 @@ name = "adrian"
 id = "224617799434108928"
 
 [[plugins.previous]]
+version = "0.0.8"
+min_api_version = "0.2.0"
+commit = "29956f363ae6ce32b699c913038aedfd5a894dce"
+folder = "packages/addons/plugins/image-embeds"
+base = "plugins/astral.image-embeds@0.0.8/"
+permissions = ["events.gateway", "net.discord", "messages.local"]
+
+[[plugins.previous]]
 version = "0.0.5"
 min_api_version = "0.1.55"
 commit = "5206b37ed2c51bf93d7a9a6a2880128ac185e32c"
@@ -343,6 +351,14 @@ base = "plugins/astral.music-previews/"
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.5"
+min_api_version = "0.2.0"
+commit = "fefdb47bc9253e0f251d668a65a2944f278cfa16"
+folder = "packages/addons/plugins/music-previews"
+base = "plugins/astral.music-previews@0.0.5/"
+permissions = ["events.gateway", "messages.local", "net.discord", "network"]
 
 [[plugins.previous]]
 version = "0.0.2"
@@ -636,6 +652,14 @@ base = "plugins/astral.cross-mod-badges/"
 name = "adrian"
 id = "224617799434108928"
 
+[[plugins.previous]]
+version = "0.0.6"
+min_api_version = "0.0.0"
+commit = "fefdb47bc9253e0f251d668a65a2944f278cfa16"
+folder = "packages/addons/plugins/cross-mod-badges"
+base = "plugins/astral.cross-mod-badges@0.0.6/"
+permissions = ["network", "net.discord", "ui.images"]
+
 [[plugins]]
 id = "astral.pronoundb"
 name = "PronounDB"
@@ -649,6 +673,14 @@ base = "plugins/astral.pronoundb/"
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.10"
+min_api_version = "0.1.0"
+commit = "fefdb47bc9253e0f251d668a65a2944f278cfa16"
+folder = "packages/addons/plugins/pronoundb"
+base = "plugins/astral.pronoundb@0.0.10/"
+permissions = ["network", "discord.api"]
 
 [[plugins.previous]]
 version = "0.0.3"
@@ -997,6 +1029,14 @@ base = "plugins/astral.no-reply-mention/"
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.8"
+min_api_version = "0.2.0"
+commit = "29956f363ae6ce32b699c913038aedfd5a894dce"
+folder = "packages/addons/plugins/no-reply-mention"
+base = "plugins/astral.no-reply-mention@0.0.8/"
+permissions = ["net.discord", "discord.messages", "ui.patch"]
 
 [[plugins.previous]]
 version = "0.0.6"
@@ -1528,6 +1568,14 @@ name = "adrian"
 id = "224617799434108928"
 
 [[plugins.previous]]
+version = "0.0.6"
+min_api_version = "0.2.0"
+commit = "29956f363ae6ce32b699c913038aedfd5a894dce"
+folder = "packages/addons/plugins/blur-nsfw"
+base = "plugins/astral.blur-nsfw@0.0.6/"
+permissions = ["events.gateway", "net.discord"]
+
+[[plugins.previous]]
 version = "0.0.5"
 min_api_version = "0.1.55"
 commit = "0f47786c2732330f2c836c6357d2c43e8767a151"
@@ -1578,6 +1626,14 @@ base = "plugins/astral.dearrow/"
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.0.5"
+min_api_version = "0.2.0"
+commit = "fefdb47bc9253e0f251d668a65a2944f278cfa16"
+folder = "packages/addons/plugins/dearrow"
+base = "plugins/astral.dearrow@0.0.5/"
+permissions = ["events.gateway", "net.discord", "network", "messages.local", "ui.message_actions"]
 
 [[plugins.previous]]
 version = "0.0.3"
@@ -2214,6 +2270,14 @@ name = "adrian"
 id = "224617799434108928"
 
 [[plugins.previous]]
+version = "0.1.2"
+min_api_version = "0.2.0"
+commit = "0cda3b69f47780a6e96009168dcad3d9a990f4f3"
+folder = "packages/addons/plugins/i-love-spam"
+base = "plugins/astral.i-love-spam@0.1.2/"
+permissions = ["events.gateway", "net.discord"]
+
+[[plugins.previous]]
 version = "0.1.1"
 min_api_version = "0.1.55"
 commit = "0f47786c2732330f2c836c6357d2c43e8767a151"
@@ -2285,6 +2349,14 @@ base = "plugins/astral.undo-send/"
 [[plugins.authors]]
 name = "adrian"
 id = "224617799434108928"
+
+[[plugins.previous]]
+version = "0.1.0"
+min_api_version = "0.1.42"
+commit = "29956f363ae6ce32b699c913038aedfd5a894dce"
+folder = "packages/addons/plugins/undo-send"
+base = "plugins/astral.undo-send@0.1.0/"
+permissions = ["net.discord", "ui.toasts", "ui.composer", "messages.local", "discord.users"]
 
 [[plugins]]
 id = "astral.no-pending-count"
