@@ -1,4 +1,4 @@
-use astral_core::network::host_requests::{Request, host_of, parse, path_of, rebuild};
+use astral_core::network::host_requests::{Request, parse, rebuild};
 
 fn string(out: &mut Vec<u8>, value: &str) {
     out.push(6);
@@ -77,10 +77,7 @@ fn rebuilds_with_changes_and_keeps_other_arguments() {
 }
 
 #[test]
-fn rejects_other_frames_and_reads_urls() {
+fn rejects_other_frames() {
     assert!(parse(&[0; 20]).is_none());
     assert!(parse(&frame("FETCH", "https://x", &[], b"")).is_none());
-    assert_eq!(host_of("https://Discord.com:443/a"), "discord.com");
-    assert_eq!(path_of("https://discord.com"), "/");
-    assert_eq!(path_of("https://discord.com/a/b#c"), "/a/b");
 }

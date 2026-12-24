@@ -1,7 +1,7 @@
 use astral_core::app;
 use astral_core::app::exchange::{self, Decision};
 use astral_core::lua::host::http::HttpRequest;
-use astral_core::network::host_requests::{host_of, path_of};
+use astral_core::support::address::{host_of, path_of};
 use jni::Env;
 use jni::errors::{Error, Result};
 use jni::objects::{JClass, JObject, JThrowable, JValue};
@@ -232,7 +232,7 @@ fn intercept<'local>(
     }
 
     let address = reflection::to_text(env, &url)?;
-    let host = host_of(&address).to_ascii_lowercase();
+    let host = host_of(&address);
     let path = path_of(&address);
     let remembered = remember_template(env, chain, request, &host, &path);
     logged(env, "remember Discord's API request shape", remembered);

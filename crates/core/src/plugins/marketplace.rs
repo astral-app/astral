@@ -12,6 +12,7 @@ use serde_json::{Map, Value};
 use crate::plugins::repositories::{Repository, fingerprint, trusted};
 use crate::plugins::signatures::{signed_files, verify, verify_directory};
 use crate::settings::store::{AstralSettingsHandle, store as settings_store};
+use crate::support::address::is_https;
 use crate::support::bridge::{AstralRustString, bytes, optional, path};
 use crate::support::chunking;
 use crate::support::crypto::{hex, sha256};
@@ -191,13 +192,6 @@ fn safe_relative(relative: &str) -> bool {
             .all(|part| !part.is_empty() && part != "." && part != "..")
 }
 
-#[optimize(size)]
-fn https_authority_valid(url: &str) -> bool {
-    let rest = &url[8..];
-    let authority = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
-    !authority.is_empty() && !authority.contains('@')
-}
-
 struct SignedPackage {
     key: Vec<u8>,
     identifier: String,
@@ -250,7 +244,7 @@ impl Config {
             return Err("downloads must use https".to_owned());
         }
 
-        if !https_authority_valid(url) || url.contains('\\') {
+        if !is_https(url) {
             return Err("invalid https URL".to_owned());
         }
 
@@ -347,7 +341,7 @@ pub fn release_url(catalog_url: &str) -> Option<String> {
         .next()
         .filter(|authority| !authority.is_empty())?;
     let origin = format!("https://{authority}");
-    https_authority_valid(&origin).then(|| format!("{origin}/release.json"))
+    is_https(&origin).then(|| format!("{origin}/release.json"))
 }
 
 #[optimize(size)]
@@ -379,7 +373,7 @@ fn resolve_against(source: &str, reference: &str) -> Option<String> {
             return Some(format!("file://{}", resolved.display()));
         }
 
-        if !source.starts_with("https://") || !https_authority_valid(source) {
+        if !is_https(source) {
             return None;
         }
 
@@ -1212,7 +1206,7 @@ pub fn archive_signer(archive: &super::addon_archive::Archive) -> Option<String>
 pub fn fetch_archive(url: &str) -> Result<Vec<u8>, String> {
     let config = config().ok_or_else(|| "the marketplace is not ready".to_owned())?;
 
-    if !(url.starts_with("https://") && https_authority_valid(url)) {
+    if !is_https(url) {
         return Err("addon links must use https".to_owned());
     }
 
@@ -1254,9 +1248,7 @@ pub fn probe_url_package(base: &str) -> Result<UrlPackage, String> {
         format!("{base}/")
     };
 
-    if !(base.starts_with("https://") && https_authority_valid(&base))
-        && !base.starts_with("file://")
-    {
+    if !is_https(&base) && !base.starts_with("file://") {
         return Err("plugin links must use https".to_owned());
     }
 
