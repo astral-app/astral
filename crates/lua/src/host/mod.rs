@@ -2934,7 +2934,7 @@ fn truncated(text: &str, limit: usize) -> String {
 }
 
 pub fn require_network_host(lua: &Lua, url: &str, call: &str) -> Result<(), String> {
-    let host = http::url_host(url);
+    let host = crate::support::address::host_of(url);
     let allowed = unsafe { plugin_of(lua).as_ref() }
         .is_none_or(|plugin| plugin.package.allows_network_host(&host));
 

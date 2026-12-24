@@ -10,6 +10,7 @@ use crate::api::{self as lua, NOREF};
 use crate::handle::Lua;
 use crate::host::required_hooks::{self, RequiredHook};
 use crate::host::{self as host, Plugin};
+use crate::support::address::{self, Address};
 
 pub const HOLD_REQUEST: &str = "hold";
 pub const MAXIMUM_HTTP_BODY: usize = 4 << 20;
@@ -243,29 +244,13 @@ fn headers_from_json(value: &Value, previous: &[(String, String)]) -> Vec<(Strin
     headers
 }
 
-pub fn url_host(url: &str) -> String {
-    let Some(start) = url.find("://").map(|start| start + 3) else {
-        return String::new();
-    };
-
-    let rest = &url[start..];
-    let end = rest.find(['/', '?', '#', ':']).unwrap_or(rest.len());
-
-    rest[..end].to_ascii_lowercase()
-}
-
-pub fn url_path(url: &str) -> String {
-    let start = match url.find("://") {
-        Some(scheme) => match url[scheme + 3..].find('/') {
-            Some(slash) => scheme + 3 + slash,
-            None => return "/".into(),
-        },
-        None => 0,
-    };
-
-    let rest = &url[start..];
-
-    rest[..rest.find(['?', '#']).unwrap_or(rest.len())].to_owned()
+/// Takes the login off a request that no longer goes where Discord sent it.
+pub fn forget_login_elsewhere(request: &mut HttpRequest, sent_to: &str) {
+    if request.url != sent_to && !address::same_origin(&request.url, sent_to) {
+        request
+            .headers
+            .retain(|(name, _)| !hidden_header(&name.to_ascii_lowercase()));
+    }
 }
 
 fn apply_request_changes(request: &mut HttpRequest, changes: &Value) {
@@ -273,17 +258,23 @@ fn apply_request_changes(request: &mut HttpRequest, changes: &Value) {
         request.method = method.to_owned();
     }
 
-    if let Some(url) = changes.get("url").and_then(Value::as_str)
-        && url.starts_with("https://")
-        && crate::network::policy::is_discord_host(&url_host(url))
+    let previous = request.url.clone();
+
+    if let Some(address) = changes
+        .get("url")
+        .and_then(Value::as_str)
+        .and_then(Address::read_https)
+        && crate::network::policy::is_discord_host(&address.host)
     {
-        request.url = url.to_owned();
-        request.path = url_path(url);
+        request.url = address.text();
+        request.path = address.path().to_owned();
     }
 
     if let Some(headers) = changes.get("headers").filter(|headers| headers.is_object()) {
         request.headers = headers_from_json(headers, &request.headers);
     }
+
+    forget_login_elsewhere(request, &previous);
 
     if let Some(body) = changes
         .get("body")
@@ -486,7 +477,7 @@ fn is_current_user(method: &str, host_name: &str, path: &str) -> bool {
 }
 
 fn learn_current_user(request: &HttpRequest, response: &HttpResponse) {
-    let host_name = crate::network::host_requests::host_of(&request.url);
+    let host_name = address::host_of(&request.url);
 
     if !is_current_user(&request.method, &host_name, &request.path)
         || response.status != crate::network::status::OK
@@ -1129,7 +1120,7 @@ fn send_from_interaction(
 
     request.method = "POST".into();
     request.url = format!("https://discord.com/api/v9/channels/{channel}/messages");
-    request.path = url_path(&request.url);
+    request.path = address::path_of(&request.url);
     let mut headers: Vec<(String, String)> = request
         .headers
         .iter()

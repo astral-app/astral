@@ -111,11 +111,10 @@ jobs:
           version: "2.5.1"
           backend: ${{ runner.environment == 'self-hosted' && 'local' || 'github' }}
 
-      - name: Build the astral CLI
+      - uses: ./.github/actions/astral-cli
         if: steps.reuse.outputs.reused != 'true'
-        run: |
-          mbx build --quiet -p astral-tools
-          echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
+        with:
+          token: ${{ github.token }}
 
       - name: Download the TestFlight build
         id: ipa

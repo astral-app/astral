@@ -171,6 +171,10 @@ impl Navigator {
 
     #[optimize(size)]
     fn push(&mut self, route: &str) {
+        if route == settings_pages::GENERAL {
+            settings_pages::everywhere::start_over();
+        }
+
         self.routes.push(route.to_string());
         let depth = self.routes.len();
         let mut merged = Vec::new();

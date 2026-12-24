@@ -4,8 +4,8 @@ use std::sync::Mutex;
 
 use serde::Deserialize;
 
-const HTTPS_PORT: u16 = 443;
-const HTTP_PORT: u16 = 80;
+use crate::support::address::Address;
+
 const ROOT: &str = "/";
 const COOKIE_SEPARATOR: &str = "; ";
 const BROWSER_LOGIN: &str = "https://discord.com/login#astral-browser-login=";
@@ -25,65 +25,12 @@ fn with_sessions<T>(work: impl FnOnce(&mut HashMap<u64, Session>) -> T) -> Optio
     Some(work(guard.get_or_insert_with(HashMap::new)))
 }
 
-#[derive(Debug, PartialEq)]
-struct Address<'a> {
-    scheme: String,
-    host: String,
-    port: Option<u16>,
-    path: &'a str,
-}
-
-fn address(url: &str) -> Option<Address<'_>> {
-    let (scheme, rest) = url.split_once("://")?;
-    let scheme = scheme.to_ascii_lowercase();
-    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-    let authority = rest[..end].rsplit('@').next().unwrap_or_default();
-
-    let (host, port) = match authority.rsplit_once(':') {
-        Some((host, port)) if !host.ends_with(']') || authority.starts_with('[') => {
-            (host, Some(port.parse().ok()?))
-        }
-        _ => (authority, None),
-    };
-
-    let tail = &rest[end..];
-    let path_end = tail.find(['?', '#']).unwrap_or(tail.len());
-
-    let default = match scheme.as_str() {
-        "https" => Some(HTTPS_PORT),
-        "http" => Some(HTTP_PORT),
-        _ => None,
-    };
-
-    Some(Address {
-        port: port.or(default),
-        scheme,
-        host: host.to_ascii_lowercase(),
-        path: &tail[..path_end],
-    })
-}
-
-fn same_path(left: &str, right: &str) -> bool {
-    let normal = |path: &str| {
-        if path.is_empty() {
-            ROOT.to_owned()
-        } else {
-            path.to_owned()
-        }
-    };
-
-    normal(left) == normal(right)
-}
-
 pub fn matches_callback(url: &str, callback: &str) -> bool {
-    let (Some(actual), Some(expected)) = (address(url), address(callback)) else {
+    let (Some(actual), Some(expected)) = (Address::read(url), Address::read(callback)) else {
         return false;
     };
 
-    actual.scheme == expected.scheme
-        && actual.host == expected.host
-        && actual.port == expected.port
-        && same_path(actual.path, expected.path)
+    actual.same_origin(&expected) && actual.path() == expected.path()
 }
 
 fn header_values(header: &str) -> impl Iterator<Item = String> + '_ {
@@ -159,14 +106,8 @@ fn path_matches(path: &str, cookie_path: &str) -> bool {
 }
 
 pub fn cookie_header(cookies: &str, url: &str) -> String {
-    let Some(target) = address(url) else {
+    let Some(target) = Address::read(url) else {
         return String::new();
-    };
-
-    let path = if target.path.is_empty() {
-        ROOT
-    } else {
-        target.path
     };
 
     let parsed: Vec<Cookie> = serde_json::from_str(cookies).unwrap_or_default();
@@ -181,7 +122,7 @@ pub fn cookie_header(cookies: &str, url: &str) -> String {
         })
         .filter(|cookie| {
             path_matches(
-                path,
+                target.path(),
                 if cookie.path.is_empty() {
                     ROOT
                 } else {

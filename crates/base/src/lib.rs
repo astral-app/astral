@@ -1,6 +1,7 @@
 #![allow(clippy::missing_safety_doc)]
 
 pub mod abi;
+pub mod address;
 pub mod base64;
 pub mod bridge;
 pub mod build_expiry;

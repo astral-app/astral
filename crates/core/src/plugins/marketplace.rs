@@ -12,6 +12,7 @@ use serde_json::{Map, Value};
 use crate::plugins::repositories::{Repository, fingerprint, trusted};
 use crate::plugins::signatures::{signed_files, verify, verify_directory};
 use crate::settings::store::{AstralSettingsHandle, store as settings_store};
+use crate::support::address::is_https;
 use crate::support::bridge::{AstralRustString, bytes, optional, path};
 use crate::support::chunking;
 use crate::support::crypto::{hex, sha256};
@@ -143,6 +144,12 @@ fn catalog_loaded() -> bool {
     })
 }
 
+/// Why the last catalog could not be downloaded, empty when it was.
+#[optimize(size)]
+pub fn error() -> String {
+    with_catalog(|catalog| catalog.error.clone())
+}
+
 #[optimize(size)]
 fn catalog_failed() -> bool {
     with_catalog(|catalog| !catalog.loading && catalog.state == "failed")
@@ -189,13 +196,6 @@ fn safe_relative(relative: &str) -> bool {
             .unwrap_or(relative)
             .split('/')
             .all(|part| !part.is_empty() && part != "." && part != "..")
-}
-
-#[optimize(size)]
-fn https_authority_valid(url: &str) -> bool {
-    let rest = &url[8..];
-    let authority = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
-    !authority.is_empty() && !authority.contains('@')
 }
 
 struct SignedPackage {
@@ -250,7 +250,7 @@ impl Config {
             return Err("downloads must use https".to_owned());
         }
 
-        if !https_authority_valid(url) || url.contains('\\') {
+        if !is_https(url) {
             return Err("invalid https URL".to_owned());
         }
 
@@ -347,7 +347,7 @@ pub fn release_url(catalog_url: &str) -> Option<String> {
         .next()
         .filter(|authority| !authority.is_empty())?;
     let origin = format!("https://{authority}");
-    https_authority_valid(&origin).then(|| format!("{origin}/release.json"))
+    is_https(&origin).then(|| format!("{origin}/release.json"))
 }
 
 #[optimize(size)]
@@ -379,7 +379,7 @@ fn resolve_against(source: &str, reference: &str) -> Option<String> {
             return Some(format!("file://{}", resolved.display()));
         }
 
-        if !source.starts_with("https://") || !https_authority_valid(source) {
+        if !is_https(source) {
             return None;
         }
 
@@ -1212,7 +1212,7 @@ pub fn archive_signer(archive: &super::addon_archive::Archive) -> Option<String>
 pub fn fetch_archive(url: &str) -> Result<Vec<u8>, String> {
     let config = config().ok_or_else(|| "the marketplace is not ready".to_owned())?;
 
-    if !(url.starts_with("https://") && https_authority_valid(url)) {
+    if !is_https(url) {
         return Err("addon links must use https".to_owned());
     }
 
@@ -1254,9 +1254,7 @@ pub fn probe_url_package(base: &str) -> Result<UrlPackage, String> {
         format!("{base}/")
     };
 
-    if !(base.starts_with("https://") && https_authority_valid(&base))
-        && !base.starts_with("file://")
-    {
+    if !is_https(&base) && !base.starts_with("file://") {
         return Err("plugin links must use https".to_owned());
     }
 
@@ -1326,6 +1324,25 @@ fn wait_while_loading(limit: Duration) {
 
     while with_catalog(|catalog| catalog.loading) && started.elapsed() < limit {
         std::thread::sleep(CATALOG_POLL);
+    }
+}
+
+/// Waits for the first catalog, and reads the one saved on this device when no newer one arrives in time.
+#[optimize(size)]
+pub fn wait_for_any_catalog(limit: Duration) {
+    if wait_for_catalog(limit) {
+        return;
+    }
+
+    let saved =
+        config().and_then(|config| config.cached_catalog().or_else(|| config.bundled_catalog()));
+
+    if let Some(saved) = saved {
+        with_catalog(|catalog| {
+            if catalog.entries.as_object().is_none_or(Map::is_empty) {
+                catalog.entries = saved;
+            }
+        });
     }
 }
 
@@ -1649,7 +1666,7 @@ pub fn astral_marketplace_state() -> AstralRustString {
 
 #[optimize(size)]
 pub fn astral_marketplace_error() -> AstralRustString {
-    AstralRustString::new(with_catalog(|catalog| catalog.error.clone()).into_bytes())
+    AstralRustString::new(error().into_bytes())
 }
 
 #[optimize(size)]

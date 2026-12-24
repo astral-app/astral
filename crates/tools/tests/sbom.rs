@@ -68,3 +68,29 @@ fn the_embedded_list_follows_the_cargo_auditable_format() {
         ] })
     );
 }
+
+#[test]
+fn an_unchanged_dependency_list_is_not_written_again() {
+    let folder = astral_tools::repo::scratch().expect("temporary folder");
+    let file = folder.0.join("list.zlib");
+    astral_tools::files::write_if_changed(&file, b"one").expect("first write");
+    let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1);
+    std::fs::File::options()
+        .write(true)
+        .open(&file)
+        .and_then(|list| list.set_modified(old))
+        .expect("age the list");
+
+    let modified = || {
+        file.metadata()
+            .and_then(|list| list.modified())
+            .expect("time")
+    };
+
+    astral_tools::files::write_if_changed(&file, b"one").expect("same content");
+    assert_eq!(modified(), old);
+
+    astral_tools::files::write_if_changed(&file, b"two").expect("new content");
+    assert_ne!(modified(), old);
+    assert_eq!(std::fs::read(&file).expect("list"), b"two");
+}

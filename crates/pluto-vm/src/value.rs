@@ -127,6 +127,15 @@ pub struct Native {
     pub host: Option<Box<QuickFn>>,
     /// The marks of the call that made it, such as the text a `gmatch` iterator walks.
     pub marks: Marks,
+    held: Option<Rc<[Value]>>,
+}
+
+impl Native {
+    /// The values it was made with and that nothing else shares, which the garbage collector
+    /// follows.
+    pub(crate) fn held(&self) -> &[Value] {
+        self.held.as_deref().unwrap_or_default()
+    }
 }
 
 #[repr(transparent)]
@@ -700,6 +709,7 @@ impl Value {
             quick: None,
             host: None,
             marks: marks::current(),
+            held: None,
         }))
     }
 
@@ -714,20 +724,49 @@ impl Value {
             quick: Some(Box::new(quick)),
             host: None,
             marks: marks::current(),
+            held: None,
         }))
     }
 
-    pub fn native_from_host(
+    /// A native function that uses the values in `held`. The garbage collector sees them, so a
+    /// function that leads back to itself through them is still let go.
+    pub fn native_holding(
         name: &'static str,
-        call: impl Fn(&mut Vm, Vec<Value>) -> Result<Vec<Value>, Error> + 'static,
-        host: impl Fn(&mut Vm, usize, usize) -> Result<usize, Error> + 'static,
+        held: Vec<Value>,
+        call: impl Fn(&mut Vm, &[Value], Vec<Value>) -> Result<Vec<Value>, Error> + 'static,
     ) -> Value {
+        let held: Rc<[Value]> = held.into();
+        let used = held.clone();
+
         Value::Native(Rc::new(Native {
             name,
-            call: Box::new(call),
+            call: Box::new(move |vm, arguments| call(vm, &used, arguments)),
             quick: None,
-            host: Some(Box::new(host)),
+            host: None,
             marks: marks::current(),
+            held: Some(held),
+        }))
+    }
+
+    /// Like `native_holding`, for host code that also takes calls straight from the stack.
+    pub fn native_from_host(
+        name: &'static str,
+        held: Vec<Value>,
+        call: impl Fn(&mut Vm, &Rc<[Value]>, Vec<Value>) -> Result<Vec<Value>, Error> + 'static,
+        host: impl Fn(&mut Vm, &Rc<[Value]>, usize, usize) -> Result<usize, Error> + 'static,
+    ) -> Value {
+        let held: Rc<[Value]> = held.into();
+        let (used, shared) = (held.clone(), held.clone());
+
+        Value::Native(Rc::new(Native {
+            name,
+            call: Box::new(move |vm, arguments| call(vm, &used, arguments)),
+            quick: None,
+            host: Some(Box::new(move |vm, base, count| {
+                host(vm, &shared, base, count)
+            })),
+            marks: marks::current(),
+            held: Some(held),
         }))
     }
 

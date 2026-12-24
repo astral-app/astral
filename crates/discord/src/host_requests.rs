@@ -1,3 +1,4 @@
+use astral_base::address::path_of;
 use astral_base::cursor::Cursor;
 
 use astral_base::tag::Tag;
@@ -67,35 +68,6 @@ fn read_headers(cursor: &mut Cursor) -> Option<Vec<(String, String)>> {
     }
 
     (!cursor.failed()).then_some(headers)
-}
-
-pub fn path_of(url: &str) -> String {
-    let Some(scheme) = url.find("://") else {
-        return "/".to_owned();
-    };
-
-    let Some(start) = url[scheme + 3..].find('/').map(|found| scheme + 3 + found) else {
-        return "/".to_owned();
-    };
-
-    let end = url[start..]
-        .find(['?', '#'])
-        .map_or(url.len(), |found| start + found);
-
-    url[start..end].to_owned()
-}
-
-pub fn host_of(url: &str) -> String {
-    let Some(scheme) = url.find("://") else {
-        return String::new();
-    };
-
-    let start = scheme + 3;
-    let end = url[start..]
-        .find(['/', '?', '#', ':'])
-        .map_or(url.len(), |found| start + found);
-
-    url[start..end].to_ascii_lowercase()
 }
 
 fn read(frame: &[u8]) -> Option<Fields> {
