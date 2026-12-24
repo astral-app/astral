@@ -369,9 +369,9 @@ astral.messages.hook({
         return message
     end,
     receive = function(message)
-        if message.content == "hidden" then return false end
-        if message.content ~= "ping" then return nil end
-        message.content = "pong"
+        if message.content == "out of sight" then return false end
+        if message.content ~= "knock knock" then return nil end
+        message.content = "who is there"
         return message
     end,
 })
@@ -392,14 +392,14 @@ print("hooked")
     run.wait("the changed message", |run| run.shows("color cat"));
     assert!(!run.shows("kept back"));
 
-    for content in ["hidden", "ping"] {
+    for content in ["out of sight", "knock knock"] {
         run.simulator
             .act_as(&json!({ "kind": "message", "user": SOL, "content": content }))
             .expect("a message");
     }
 
-    run.wait("the changed answer", |run| run.shows("pong"));
-    assert!(!run.shows("\"hidden\"") && !run.shows("\"ping\""));
+    run.wait("the changed answer", |run| run.shows("who is there"));
+    assert!(!run.shows("out of sight") && !run.shows("knock knock"));
 }
 
 #[test]
