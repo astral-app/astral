@@ -18,6 +18,7 @@ import { Route as AddonsIdRouteImport } from './routes/addons/$id'
 import { Route as AddonsListingRouteImport } from './routes/addons/_listing'
 import { Route as DocsIndexRouteImport } from './routes/docs/index'
 import { Route as StudioPhoneRouteImport } from './routes/studio_.phone'
+import { Route as AddonsListingBundlesRouteImport } from './routes/addons/_listing/bundles'
 import { Route as AddonsListingPacksRouteImport } from './routes/addons/_listing/packs'
 import { Route as AddonsListingPluginsRouteImport } from './routes/addons/_listing/plugins'
 import { Route as AddonsListingThemesRouteImport } from './routes/addons/_listing/themes'
@@ -68,6 +69,11 @@ const StudioPhoneRoute = StudioPhoneRouteImport.update({
   path: '/studio/phone',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AddonsListingBundlesRoute = AddonsListingBundlesRouteImport.update({
+  id: '/bundles',
+  path: '/bundles',
+  getParentRoute: () => AddonsListingRoute,
+} as any)
 const AddonsListingPacksRoute = AddonsListingPacksRouteImport.update({
   id: '/packs',
   path: '/packs',
@@ -99,6 +105,7 @@ export interface FileRoutesByFullPath {
   '/studio/phone': typeof StudioPhoneRoute
   '/addons/': typeof AddonsIndexRoute
   '/docs/': typeof DocsIndexRoute
+  '/addons/bundles': typeof AddonsListingBundlesRoute
   '/addons/packs': typeof AddonsListingPacksRoute
   '/addons/plugins': typeof AddonsListingPluginsRoute
   '/addons/themes': typeof AddonsListingThemesRoute
@@ -113,6 +120,7 @@ export interface FileRoutesByTo {
   '/addons': typeof AddonsIndexRoute
   '/studio/phone': typeof StudioPhoneRoute
   '/docs': typeof DocsIndexRoute
+  '/addons/bundles': typeof AddonsListingBundlesRoute
   '/addons/packs': typeof AddonsListingPacksRoute
   '/addons/plugins': typeof AddonsListingPluginsRoute
   '/addons/themes': typeof AddonsListingThemesRoute
@@ -129,6 +137,7 @@ export interface FileRoutesById {
   '/studio_/phone': typeof StudioPhoneRoute
   '/addons/': typeof AddonsIndexRoute
   '/docs/': typeof DocsIndexRoute
+  '/addons/_listing/bundles': typeof AddonsListingBundlesRoute
   '/addons/_listing/packs': typeof AddonsListingPacksRoute
   '/addons/_listing/plugins': typeof AddonsListingPluginsRoute
   '/addons/_listing/themes': typeof AddonsListingThemesRoute
@@ -146,6 +155,7 @@ export interface FileRouteTypes {
     | '/studio/phone'
     | '/addons/'
     | '/docs/'
+    | '/addons/bundles'
     | '/addons/packs'
     | '/addons/plugins'
     | '/addons/themes'
@@ -160,6 +170,7 @@ export interface FileRouteTypes {
     | '/addons'
     | '/studio/phone'
     | '/docs'
+    | '/addons/bundles'
     | '/addons/packs'
     | '/addons/plugins'
     | '/addons/themes'
@@ -175,6 +186,7 @@ export interface FileRouteTypes {
     | '/studio_/phone'
     | '/addons/'
     | '/docs/'
+    | '/addons/_listing/bundles'
     | '/addons/_listing/packs'
     | '/addons/_listing/plugins'
     | '/addons/_listing/themes'
@@ -259,6 +271,13 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof StudioPhoneRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/addons/_listing/bundles': {
+      id: '/addons/_listing/bundles'
+      path: '/bundles'
+      fullPath: '/addons/bundles'
+      preLoaderRoute: typeof AddonsListingBundlesRouteImport
+      parentRoute: typeof AddonsListingRoute
+    }
     '/addons/_listing/packs': {
       id: '/addons/_listing/packs'
       path: '/packs'
@@ -291,12 +310,14 @@ declare module '@tanstack/solid-router' {
 }
 
 interface AddonsListingRouteChildren {
+  AddonsListingBundlesRoute: typeof AddonsListingBundlesRoute
   AddonsListingPacksRoute: typeof AddonsListingPacksRoute
   AddonsListingPluginsRoute: typeof AddonsListingPluginsRoute
   AddonsListingThemesRoute: typeof AddonsListingThemesRoute
 }
 
 const AddonsListingRouteChildren: AddonsListingRouteChildren = {
+  AddonsListingBundlesRoute: AddonsListingBundlesRoute,
   AddonsListingPacksRoute: AddonsListingPacksRoute,
   AddonsListingPluginsRoute: AddonsListingPluginsRoute,
   AddonsListingThemesRoute: AddonsListingThemesRoute,

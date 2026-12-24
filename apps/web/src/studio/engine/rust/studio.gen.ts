@@ -8,6 +8,8 @@ import type * as LintSyntaxTree from './lint-syntax-tree.gen';
 
 export type AuditedUi = { kind: string; spec: JsonValue };
 
+export type BundleRequest = { id: string; files: Array<string>; manifests: Record<string, string> };
+
 export type BytecodeRequest = { source: string; loads?: number };
 
 export type BytecodeSizes = { source: number; bytecode: number };

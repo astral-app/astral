@@ -1,5 +1,7 @@
 import { createSignal, flush } from 'solid-js';
 
+import { partsListing, type BundleParts } from '~/studio/builders/bundle-parts';
+
 import { readStored as readStoredText, writeStored } from './opfs-store';
 import { listing, type PluginFiles } from './plugin-files';
 
@@ -7,7 +9,13 @@ const STORAGE_KEY = 'astral.playground.history';
 const MAX_VERSIONS = 40;
 const AUTOMATIC_GAP_MS = 5 * 60 * 1000;
 
-export type Version = { at: number; source: string; modules?: PluginFiles };
+export type Version = {
+	at: number;
+	source: string;
+	modules?: PluginFiles;
+	parts?: BundleParts;
+};
+export type VersionContent = Omit<Version, 'at'>;
 
 type Stored = Record<string, Version[]>;
 
@@ -17,6 +25,22 @@ function parseStored(text: string | undefined): Stored {
 	} catch {
 		return {};
 	}
+}
+
+/**
+ * Writes a version as one text, to compare it with another.
+ * @param content Its source, a plugin's other files and a bundle's parts.
+ * @returns The text.
+ */
+export function versionText({ source, modules, parts }: VersionContent): string {
+	return parts ? `${listing(source, modules)}\n${partsListing(parts)}` : listing(source, modules);
+}
+
+function sameVersion(first: VersionContent, second: VersionContent): boolean {
+	return (
+		versionText(first) === versionText(second) &&
+		JSON.stringify(first.parts) === JSON.stringify(second.parts)
+	);
 }
 
 /** Saved versions of each plugin, newest first, kept in the browser. */
@@ -54,14 +78,14 @@ export class History {
 	/**
 	 * Keeps the source as a version when it changed and the last one is old enough, or always when forced.
 	 * @param plugin The plugin's id.
-	 * @param content Its source and other files now.
+	 * @param content Its source, other files and parts now.
 	 * @param force Record even when the last version is recent.
 	 */
-	record(plugin: string, { source, modules }: Omit<Version, 'at'>, force = false) {
+	record(plugin: string, { source, modules, parts }: VersionContent, force = false) {
 		const versions = this.versions(plugin);
 		const latest = versions[0];
 
-		if (latest && listing(latest.source, latest.modules) === listing(source, modules)) {
+		if (latest && sameVersion(latest, { source, modules, parts })) {
 			return;
 		}
 
@@ -71,7 +95,10 @@ export class History {
 
 		this.write({
 			...this.stored,
-			[plugin]: [{ at: Date.now(), source, modules }, ...versions].slice(0, MAX_VERSIONS),
+			[plugin]: [
+				{ at: Date.now(), source, modules, ...(parts ? { parts } : {}) },
+				...versions,
+			].slice(0, MAX_VERSIONS),
 		});
 	}
 

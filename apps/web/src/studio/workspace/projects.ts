@@ -1,6 +1,7 @@
 import { createSignal, createStore, flush, snapshot } from 'solid-js';
 
 import type { AddonKind, Author } from '~/addons/types';
+import type { BundleParts, PartKind } from '~/studio/builders/bundle-parts';
 import type { Positions } from '~/studio/flow/scene';
 
 import { readStored as readStoredText, writeStored } from './opfs-store';
@@ -9,6 +10,7 @@ import type { PluginFiles } from './plugin-files';
 const STORAGE_KEY = 'astral.playground.collections';
 const FIRST_PROJECT = 'My addons';
 const PLUGIN_ONLY_NAME = 'My plugins';
+const BUNDLE_SAVED_AS: AddonKind = 'theme';
 
 export type GithubLink = { repository: string; branch: string; folder: string; base?: string };
 export type LessonProgress = { id: string; step: number };
@@ -21,12 +23,13 @@ export type SavedAddon = {
 	modules?: PluginFiles;
 	positions?: Positions;
 	authors?: Author[];
+	parts?: BundleParts;
 	github?: GithubLink;
 	lesson?: LessonProgress;
 	updated: number;
 };
 export type NewAddon = Pick<SavedAddon, 'kind' | 'name' | 'source'> &
-	Partial<Pick<SavedAddon, 'files' | 'modules' | 'positions' | 'authors' | 'lesson'>>;
+	Partial<Pick<SavedAddon, 'files' | 'modules' | 'positions' | 'authors' | 'parts' | 'lesson'>>;
 export type Project = {
 	id: string;
 	name: string;
@@ -93,18 +96,32 @@ function uniqueName(name: string, taken: string[]): string {
 	return `${name} ${index}`;
 }
 
+/**
+ * A bundle is saved as a theme with parts: a studio from before bundles opens that and keeps the parts,
+ * where it would write an emoji pack over a kind it doesn't know.
+ */
+function addonToStored(addon: SavedAddon): SavedAddon {
+	return kindOf(addon) === 'bundle'
+		? { ...addon, kind: BUNDLE_SAVED_AS, parts: addon.parts ?? {} }
+		: addon;
+}
+
+function addonFromStored(addon: SavedAddon): SavedAddon {
+	return addon.parts ? { ...addon, kind: 'bundle' } : addon;
+}
+
 function fromStored({ plugins, ...project }: StoredProject): Project {
 	return {
 		...project,
 		name: project.name === PLUGIN_ONLY_NAME ? FIRST_PROJECT : project.name,
-		addons: plugins,
+		addons: plugins.map(addonFromStored),
 		expanded: project.expanded ?? true,
 		updated: project.updated ?? 0,
 	};
 }
 
 function toStored({ addons, ...project }: Project): StoredProject {
-	return { ...project, plugins: addons };
+	return { ...project, plugins: addons.map(addonToStored) };
 }
 
 function emptyProject(name: string): Project {
@@ -285,11 +302,74 @@ export class Projects {
 	 * @returns The addon, or nothing when none is kept or it's gone.
 	 */
 	wornAddon(kind: AddonKind): SavedAddon | undefined {
-		const id = this.worn[kind];
+		const addon = this.addon(this.worn[kind]);
 
+		return addon && kindOf(addon) === kind ? addon : undefined;
+	}
+
+	/**
+	 * Whether an addon stays on the phone while others are edited; a bundle does while all its parts do.
+	 * @param addon The saved addon.
+	 * @returns True when it's kept on the phone.
+	 */
+	isWorn(addon: SavedAddon): boolean {
+		const kind = kindOf(addon);
+
+		if (kind !== 'bundle') {
+			return this.worn[kind] === addon.id;
+		}
+
+		const parts = this.partsOf(addon);
+
+		return parts.length > 0 && parts.every(([part, saved]) => this.worn[part] === saved.id);
+	}
+
+	/**
+	 * Finds an addon wherever it lives.
+	 * @param id The addon's id.
+	 * @returns The addon, or nothing when it's gone.
+	 */
+	addon(id: string | undefined): SavedAddon | undefined {
 		return id
 			? this.projects.flatMap((project) => project.addons).find((addon) => addon.id === id)
 			: undefined;
+	}
+
+	/**
+	 * Finds which project holds an addon.
+	 * @param id The addon's id.
+	 * @returns Where it lives, or nothing when it's gone.
+	 */
+	placeOf(id: string): OpenAddon | undefined {
+		const home = this.projects.find((project) =>
+			project.addons.some((addon) => addon.id === id),
+		);
+
+		return home && { project: home.id, addon: id };
+	}
+
+	/**
+	 * The addons a bundle is made of, without those that were deleted since.
+	 * @param bundle The saved bundle.
+	 * @returns Each part's kind and addon.
+	 */
+	partsOf(bundle: Pick<SavedAddon, 'parts'>): [PartKind, SavedAddon][] {
+		return Object.entries(bundle.parts ?? {}).flatMap(([kind, part]) => {
+			const addon = this.addon(part.id);
+
+			return addon ? [[kind as PartKind, addon] as [PartKind, SavedAddon]] : [];
+		});
+	}
+
+	/**
+	 * The bundles an addon is a part of.
+	 * @param id The addon's id.
+	 * @returns Those bundles.
+	 */
+	bundlesWith(id: string): SavedAddon[] {
+		return this.projects
+			.flatMap((project) => project.addons)
+			.filter((addon) => Object.values(addon.parts ?? {}).some((part) => part.id === id));
 	}
 
 	/**
@@ -436,6 +516,7 @@ export class Projects {
 			...(content.authors?.length
 				? { authors: structuredClone(snapshot(content.authors)) }
 				: {}),
+			...(content.parts ? { parts: structuredClone(snapshot(content.parts)) } : {}),
 			...(content.lesson ? { lesson: { ...content.lesson } } : {}),
 			updated: Date.now(),
 		};
@@ -464,10 +545,11 @@ export class Projects {
 	/**
 	 * Writes what the editor holds into a saved addon.
 	 * @param open Where the addon lives.
-	 * @param content Its name, source, other files, Flow positions and file count.
+	 * @param content Its name, source, other files, Flow positions, parts and file count.
 	 */
 	save(open: OpenAddon, content: Omit<NewAddon, 'kind' | 'authors' | 'lesson'>) {
 		const positions = structuredClone(snapshot(content.positions ?? {}));
+		const parts = structuredClone(snapshot(content.parts));
 
 		this.changeAddon(open, (addon) => {
 			addon.name = content.name;
@@ -478,6 +560,10 @@ export class Projects {
 				addon.files = content.files;
 			} else {
 				delete addon.files;
+			}
+
+			if (content.parts) {
+				addon.parts = parts;
 			}
 
 			if (hasFiles(content.modules)) {

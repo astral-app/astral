@@ -10,8 +10,7 @@ import { For, Show, createMemo, createSignal } from 'solid-js';
 import { diffLines } from '~/studio/engine/tools';
 import { Button } from '~/ui';
 
-import type { Version } from './history';
-import { listing } from './plugin-files';
+import { versionText, type Version } from './history';
 
 type HistoryDialogProps = {
 	open: boolean;
@@ -34,7 +33,7 @@ export function HistoryDialog(props: HistoryDialogProps) {
 	const diff = createMemo(() => {
 		const chosen = version();
 
-		return chosen ? diffLines(listing(chosen.source, chosen.modules), props.current) : [];
+		return chosen ? diffLines(versionText(chosen), props.current) : [];
 	});
 	const counts = createMemo(() => ({
 		added: diff().filter((line) => line.change === 'added').length,

@@ -2,7 +2,7 @@ use std::ffi::{CStr, CString, c_char};
 use std::ptr;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use astral_addon_rules::{AddonKind, manifest_problems};
+use astral_addon_rules::{AddonKind, bundle, manifest_problems};
 use astral_lint::enums::{self, EnumLiteral};
 
 #[cfg(feature = "preview")]
@@ -640,10 +640,26 @@ struct ManifestRequest {
     text: String,
 }
 
+#[derive(Deserialize)]
+struct BundleRequest {
+    id: String,
+    files: Vec<String>,
+    manifests: std::collections::BTreeMap<String, String>,
+}
+
+fn bundle_lint(request: &BundleRequest) -> Vec<String> {
+    let files: Vec<&str> = request.files.iter().map(String::as_str).collect();
+
+    bundle::problems(&request.id, &files, &|path| {
+        request.manifests.get(path).cloned()
+    })
+}
+
 fn manifest_lint(request: &ManifestRequest) -> Vec<String> {
     let kind = match request.kind.as_str() {
         "plugin" => AddonKind::Plugin,
         "theme" => AddonKind::Theme,
+        "bundle" => AddonKind::Bundle,
         _ => AddonKind::Pack,
     };
 

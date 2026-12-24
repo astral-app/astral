@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use astral_tools_checks::site_addons::bundle_parts;
 use serde_json::{Value, json};
 
 use crate::render::{Fonts, png};
@@ -26,7 +27,7 @@ const KINDS: [(&str, &str); 7] = [
     ("bundles", "Bundle"),
 ];
 
-const STUDIO_DESCRIPTION: &str = "Build astral plugins, themes, icon, emoji, font and sound packs against a simulated Discord, in your browser.";
+const STUDIO_DESCRIPTION: &str = "Build astral plugins, themes, icon, emoji, font and sound packs and bundles against a simulated Discord, in your browser.";
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Card {
@@ -62,6 +63,27 @@ fn author_names(entry: &toml::Value) -> Vec<String> {
         .collect()
 }
 
+fn kind_label(section: &str, kind: &str, entry: &toml::Value) -> String {
+    let base = entry
+        .get("base")
+        .and_then(toml::Value::as_str)
+        .unwrap_or_default();
+
+    let parts: Vec<String> = if section == "bundles" && !base.is_empty() {
+        bundle_parts(&repo::path(&["packages", "addons", base]))
+            .map(|part| part.kind.replace('-', " "))
+            .collect()
+    } else {
+        Vec::new()
+    };
+
+    if parts.is_empty() {
+        kind.to_owned()
+    } else {
+        format!("{kind}  \u{b7}  {}", parts.join(", "))
+    }
+}
+
 fn footer(kind: &str, authors: &[String]) -> String {
     match authors {
         [] => kind.to_owned(),
@@ -88,7 +110,7 @@ pub fn catalog_cards(catalog: &toml::Table) -> Vec<Card> {
                             &text("description").unwrap_or_default(),
                             MAX_DESCRIPTION,
                         ),
-                        footer: footer(kind, &author_names(entry)),
+                        footer: footer(&kind_label(section, kind, entry), &author_names(entry)),
                     })
                 })
         })

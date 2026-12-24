@@ -56,6 +56,9 @@ export function Footer() {
 								<li>
 									<Link to='/addons/packs'>Packs</Link>
 								</li>
+								<li>
+									<Link to='/addons/bundles'>Bundles</Link>
+								</li>
 							</ul>
 						</div>
 						<div>

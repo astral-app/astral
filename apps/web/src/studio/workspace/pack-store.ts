@@ -4,7 +4,7 @@ import { eraseStored, readStored, writeStored } from './opfs-store';
 const PREFIX = 'astral.playground.files.';
 const written = new Map<string, AddonFile[]>();
 
-function toBase64(bytes: Uint8Array): string {
+export function toBase64(bytes: Uint8Array): string {
 	let binary = '';
 
 	for (const byte of bytes) {
@@ -14,7 +14,7 @@ function toBase64(bytes: Uint8Array): string {
 	return btoa(binary);
 }
 
-function fromBase64(text: string): Uint8Array<ArrayBuffer> {
+export function fromBase64(text: string): Uint8Array<ArrayBuffer> {
 	return Uint8Array.from(atob(text), (character) => character.charCodeAt(0));
 }
 

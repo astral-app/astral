@@ -25,16 +25,25 @@ fn every_catalog_addon_gets_a_card() {
         id = "astral.midnight"
         name = "Midnight"
         description = "Dark."
+
+        [[bundles]]
+        id = "campfire"
+        name = "Campfire"
+        base = "bundles/campfire/"
     "#
     .parse()
     .expect("catalog");
 
     let cards = catalog_cards(&catalog);
 
-    assert_eq!(cards.len(), 2);
+    assert_eq!(cards.len(), 3);
     assert_eq!(cards[0].file, "astral.logger.png");
     assert_eq!(cards[0].footer, "Plugin  \u{b7}  by adrian");
     assert_eq!(cards[1].footer, "Theme");
+    assert_eq!(
+        cards[2].footer,
+        "Bundle  \u{b7}  theme, font pack, sound pack"
+    );
 }
 
 #[test]

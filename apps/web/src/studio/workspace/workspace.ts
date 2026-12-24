@@ -7,7 +7,23 @@ import { download, slug, zip } from '~/studio/export';
 import { examples } from '~/studio/examples';
 import { lessonNamed } from '~/studio/lessons/lessons';
 import { fetchText, type Session } from '~/studio/session';
-import { phoneLink, readShared, sharedDisk, sharedLink, type Shared } from '~/studio/share';
+import {
+	phoneLink,
+	readShared,
+	sharedDisk,
+	sharedLink,
+	sharedParts,
+	shareParts,
+	type Shared,
+} from '~/studio/share';
+import {
+	copiedParts,
+	isPartKind,
+	PART_KINDS,
+	partName,
+	type BundleParts,
+	type PartKind,
+} from '~/studio/builders/bundle-parts';
 import { edit } from '~/studio/builders/editable';
 import { VISUAL_KINDS, type Studio, type VisualKind } from '~/studio/studio';
 
@@ -17,13 +33,14 @@ import {
 	type AddonContent,
 	type BuildOptions,
 	type BuiltAddon,
+	type PartContents,
 } from './addon-files';
 import { projectArchive, readImport, type ImportedAddon, type PackedAddon } from './archive';
 import { Cloud } from './cloud';
 import { Dialogs } from './dialog-state';
-import { History } from './history';
+import { History, versionText, type VersionContent } from './history';
 import { erasePackFiles, readPackFiles, writePackFiles } from './pack-store';
-import { listing, MAIN_FILE, pathProblem, pluginFiles, type PluginFiles } from './plugin-files';
+import { MAIN_FILE, pathProblem, pluginFiles } from './plugin-files';
 import { kindOf, Projects, type NewAddon, type OpenAddon, type SavedAddon } from './projects';
 import { loadRemix, takeRemixId } from './remix';
 
@@ -32,6 +49,8 @@ const SIDEBAR_KEY = 'astral.playground.sidebar';
 const OLD_THEME_KEY = 'astral.playground.theme';
 const SIDEBAR_MIN_WIDTH = 1180;
 const AUTOSAVE_MS = 500;
+const MAX_LINK_LENGTH = 1_000_000;
+const MAX_QR_LENGTH = 2900;
 
 export type NewAddonAnswer = {
 	kind: AddonKind;
@@ -96,6 +115,7 @@ export class Workspace {
 	readonly history = new History();
 	private readonly sidebarSignal = createSignal(readSidebar());
 	private readonly draftSignal = createSignal<string | null>(null);
+	private readonly aroundSignal = createSignal<string | null>(null);
 	private readonly creatingSignal = createSignal<NewAddonRequest | null>(null);
 	private savedSignature = '';
 	private savedFiles = '';
@@ -127,6 +147,16 @@ export class Workspace {
 
 	set draft(value: string | null) {
 		this.draftSignal[1](() => value);
+		flush();
+	}
+
+	/** @returns The bundle whose part is being edited, which keeps its other parts on the phone. */
+	get around(): SavedAddon | undefined {
+		return this.projects.addon(this.aroundSignal[0]() ?? undefined);
+	}
+
+	private set aroundId(value: string | null) {
+		this.aroundSignal[1](() => value);
 		flush();
 	}
 
@@ -163,11 +193,9 @@ export class Workspace {
 			: (this.projects.current?.name ?? this.draft ?? 'Untitled');
 	}
 
-	/** @returns The open addon's source: every file of a plugin, TOML or a pack's manifest. */
+	/** @returns The open addon's source: every file of a plugin, TOML, a pack's manifest or a bundle's with its parts. */
 	get source(): string {
-		const { source, modules } = this.content();
-
-		return listing(source, modules);
+		return versionText(this.content());
 	}
 
 	/** @returns The authors the open addon credits besides its user. */
@@ -257,6 +285,7 @@ export class Workspace {
 			files: [],
 			modules: shared.modules,
 			positions: shared.positions,
+			...(shared.kind === 'bundle' ? { contents: sharedParts(shared.contents) } : {}),
 		};
 
 		if (this.framed) {
@@ -274,6 +303,7 @@ export class Workspace {
 		const turn = (this.opening += 1);
 
 		this.projects.select(null);
+		this.aroundId = null;
 		this.put(content, disk, fromLink);
 		this.draft = content.name;
 		this.markSaved();
@@ -296,6 +326,7 @@ export class Workspace {
 
 		this.projects.select(open);
 		this.draft = null;
+		this.leaveBundleUnlessPart(addon.id);
 		this.put({ ...addon, kind: kindOf(addon), files }, addon.id);
 		this.markSaved();
 
@@ -304,6 +335,29 @@ export class Workspace {
 		}
 
 		await this.dress(turn);
+	}
+
+	private leaveBundleUnlessPart(addon: string) {
+		const parts = Object.values(this.around?.parts ?? {});
+
+		if (!parts.some((part) => part.id === addon)) {
+			this.aroundId = null;
+		}
+	}
+
+	private putParts(contents: PartContents) {
+		flush();
+
+		for (const kind of PART_KINDS) {
+			const part = contents[kind];
+
+			if (part && !this.projects.addon(part.id)) {
+				this.studio.wear(kind, part);
+				edit(this.studio.bundle, (bundle) => {
+					bundle.parts[kind] = { id: '', name: part.name };
+				});
+			}
+		}
 	}
 
 	private put(content: ImportedAddon, disk: string, fromLink = false) {
@@ -315,6 +369,7 @@ export class Workspace {
 			}
 
 			this.studio.wear(content.kind, content);
+			this.putParts(content.contents ?? {});
 		} else {
 			this.session.open(
 				content.source,
@@ -331,12 +386,14 @@ export class Workspace {
 	}
 
 	private async dress(turn: number) {
-		for (const kind of VISUAL_KINDS) {
-			if (kind === this.studio.mode) {
+		for (const kind of PART_KINDS) {
+			const part = this.shownParts()[kind];
+
+			if (kind === this.studio.mode || part?.id === '') {
 				continue;
 			}
 
-			const worn = this.projects.wornAddon(kind);
+			const worn = this.projects.addon(part?.id) ?? this.projects.wornAddon(kind);
 			const files = worn ? await this.filesOf(worn) : [];
 
 			if (turn !== this.opening) {
@@ -346,6 +403,12 @@ export class Workspace {
 			this.studio.wear(kind, worn && { source: worn.source, files });
 			flush();
 		}
+	}
+
+	private shownParts() {
+		return (
+			(this.studio.mode === 'bundle' ? this.studio.bundle.parts : this.around?.parts) ?? {}
+		);
 	}
 
 	private async filesOf(addon: SavedAddon) {
@@ -374,6 +437,7 @@ export class Workspace {
 					name: this.title,
 					...this.studio.packed(kind),
 					authors: this.projects.current?.authors,
+					...(kind === 'bundle' ? { contents: this.contents() } : {}),
 				}
 			: {
 					kind,
@@ -386,14 +450,67 @@ export class Workspace {
 				};
 	}
 
+	/** What the open bundle's parts hold, read from the phone, which wears them all. */
+	private contents(): PartContents {
+		const contents: PartContents = {};
+
+		for (const kind of PART_KINDS) {
+			const part = this.studio.bundle.parts[kind];
+			const saved = this.projects.addon(part?.id);
+
+			if (part && (saved || part.id === '')) {
+				contents[kind] = {
+					kind,
+					id: saved?.id,
+					name: this.studio.addon(kind).name,
+					...this.studio.packed(kind),
+					authors: saved?.authors,
+				};
+			}
+		}
+
+		return contents;
+	}
+
+	/** The open addon, with a bundle's saved parts read from the store, as the phone may still be changing. */
+	private async openContent(): Promise<ImportedAddon> {
+		const content = this.content();
+
+		return content.contents
+			? {
+					...content,
+					contents: { ...content.contents, ...(await this.savedContents(content)) },
+				}
+			: content;
+	}
+
+	private async savedContents(bundle: Pick<SavedAddon, 'parts'>): Promise<PartContents> {
+		const contents: PartContents = {};
+
+		for (const [kind, part] of this.projects.partsOf(bundle)) {
+			contents[kind] = { ...part, kind, files: await this.filesOf(part) };
+		}
+
+		return contents;
+	}
+
 	private async contentOf(open: OpenAddon | null): Promise<ImportedAddon | undefined> {
 		if (!open || this.projects.open?.addon === open.addon) {
-			return this.content();
+			return this.openContent();
 		}
 
 		const addon = this.projects.find(open);
 
-		return addon && { ...addon, kind: kindOf(addon), files: await this.filesOf(addon) };
+		if (!addon) {
+			return undefined;
+		}
+
+		const kind = kindOf(addon);
+		const content = { ...addon, kind, files: await this.filesOf(addon) };
+
+		return kind === 'bundle'
+			? { ...content, contents: await this.savedContents(addon) }
+			: content;
 	}
 
 	/** Saves, then goes to the Discord sign-in. */
@@ -490,6 +607,13 @@ export class Workspace {
 
 		if (isVisual(kind)) {
 			edit(this.studio.addon(kind), (draft) => (draft.name = addon.name));
+
+			if (addon.parts) {
+				const parts = copiedParts(addon.parts);
+
+				edit(this.studio.bundle, (bundle) => (bundle.parts = parts));
+			}
+
 			flush();
 		} else {
 			this.session.keepAs(addon.id);
@@ -499,9 +623,11 @@ export class Workspace {
 	}
 
 	private store(project: string, content: ImportedAddon): SavedAddon | undefined {
+		const parts = content.contents && this.storeParts(project, content.name, content.contents);
 		const name = this.projects.freeName(project, content.name);
 		const addon = this.projects.addAddon(project, {
 			...content,
+			...(content.kind === 'bundle' ? { parts: parts ?? content.parts ?? {} } : {}),
 			name,
 			source: renamedSource(content.kind, content.source, name),
 			files: content.files.length,
@@ -512,6 +638,93 @@ export class Workspace {
 		}
 
 		return addon;
+	}
+
+	/** Links a bundle's parts to the addons they are, adding those the projects don't have yet. */
+	private storeParts(project: string, bundle: string, contents: PartContents): BundleParts {
+		const parts: BundleParts = {};
+
+		for (const kind of PART_KINDS) {
+			const part = contents[kind];
+			const name = part?.name === bundle ? partName(bundle, kind) : part?.name;
+			const addon =
+				part &&
+				(this.projects.addon(part.id) ??
+					this.store(project, { ...part, name: name ?? '' }));
+
+			if (addon) {
+				parts[kind] = { id: addon.id, name: addon.name };
+			}
+		}
+
+		return parts;
+	}
+
+	/**
+	 * Puts a theme or pack into the open bundle, or takes the one it has out.
+	 * @param kind Which part.
+	 * @param id The saved addon, or nothing to leave the bundle without that part.
+	 */
+	async setPart(kind: PartKind, id?: string) {
+		const addon = this.projects.addon(id);
+
+		edit(this.studio.bundle, (bundle) => {
+			if (addon) {
+				bundle.parts[kind] = { id: addon.id, name: addon.name };
+			} else {
+				delete bundle.parts[kind];
+			}
+		});
+		flush();
+		await this.dress((this.opening += 1));
+	}
+
+	private savedBundle(): OpenAddon | null {
+		if (!this.projects.open) {
+			this.saveDraft(this.title);
+		}
+
+		return this.projects.open;
+	}
+
+	/**
+	 * Makes an empty theme or pack for the open bundle and opens it in its builder.
+	 * @param kind Which part.
+	 */
+	async newPart(kind: PartKind) {
+		const open = this.savedBundle();
+		const name = partName(this.title, kind);
+		const addon = open && this.store(open.project, { kind, name, ...this.studio.blank(kind) });
+
+		if (addon) {
+			await this.setPart(kind, addon.id);
+			await this.editPart(kind);
+		}
+	}
+
+	/**
+	 * Opens a part of the open bundle in its own builder, with the bundle's other parts still on the phone.
+	 * @param kind Which part.
+	 */
+	async editPart(kind: PartKind) {
+		const bundle = this.savedBundle();
+		const part = this.studio.bundle.parts[kind];
+		const place = part && this.projects.placeOf(part.id);
+
+		if (bundle && place) {
+			this.saveNow();
+			this.aroundId = bundle.addon;
+			await this.openAddon(place);
+		}
+	}
+
+	/** Goes back from a part to the bundle it was opened from. */
+	async backToBundle() {
+		const place = this.around && this.projects.placeOf(this.around.id);
+
+		if (place) {
+			await this.openAddon(place);
+		}
 	}
 
 	/**
@@ -529,9 +742,9 @@ export class Workspace {
 
 	/**
 	 * Puts an earlier version back into the open addon, keeping the current one as a version first.
-	 * @param version The version's source, and its other files unless they stay as they are.
+	 * @param version The version's source, and its other files or parts unless they stay as they are.
 	 */
-	restoreVersion(version: { source: string; modules?: PluginFiles }) {
+	async restoreVersion(version: VersionContent) {
 		const open = this.projects.open;
 
 		if (!open) {
@@ -550,6 +763,7 @@ export class Workspace {
 		});
 		this.history.record(open.addon, restored, true);
 		this.markSaved();
+		await this.dress((this.opening += 1));
 	}
 
 	private async readRemix(id: string | undefined): Promise<AddonContent | undefined> {
@@ -707,6 +921,8 @@ export class Workspace {
 		for (const addon of addons) {
 			this.forget(addon.id);
 		}
+
+		await this.dress((this.opening += 1));
 	}
 
 	private leave(remove: () => void) {
@@ -716,9 +932,24 @@ export class Workspace {
 		remove();
 
 		if (!this.projects.open && this.draft === null) {
+			this.keepLostParts();
 			this.draft = title;
 			this.markSaved();
 		}
+	}
+
+	/** A bundle that stays as a draft keeps what the phone wears of the parts deleted with it. */
+	private keepLostParts() {
+		if (this.studio.mode !== 'bundle') {
+			return;
+		}
+
+		edit(this.studio.bundle, (bundle) => {
+			for (const part of Object.values(bundle.parts)) {
+				part.id = this.projects.addon(part.id) ? part.id : '';
+			}
+		});
+		flush();
 	}
 
 	private forget(addon: string) {
@@ -861,7 +1092,7 @@ export class Workspace {
 
 		const confirmed = await this.dialogs.confirm(
 			`Delete ${addon.name}?`,
-			"This can't be undone.",
+			this.deletionText(open.addon),
 			'Delete',
 		);
 
@@ -871,10 +1102,19 @@ export class Workspace {
 
 		this.leave(() => this.projects.removeAddon(open));
 		this.forget(open.addon);
+		await this.dress((this.opening += 1));
+	}
+
+	private deletionText(addon: string): string {
+		const bundles = this.projects.bundlesWith(addon).map((bundle) => bundle.name);
+
+		return bundles.length > 0
+			? `${bundles.join(' and ')} will go without it. This can't be undone.`
+			: "This can't be undone.";
 	}
 
 	/**
-	 * Keeps a theme or pack on the phone while other addons are edited, or takes it off.
+	 * Keeps a theme, a pack or all of a bundle's parts on the phone while other addons are edited, or takes it off.
 	 * @param open Where the addon lives.
 	 */
 	async toggleWorn(open: OpenAddon) {
@@ -885,8 +1125,13 @@ export class Workspace {
 		}
 
 		const kind = kindOf(addon);
+		const worn = this.projects.isWorn(addon);
+		const addons = isPartKind(kind) ? ([[kind, addon]] as const) : this.projects.partsOf(addon);
 
-		this.projects.wear(kind, this.projects.worn[kind] === addon.id ? undefined : addon.id);
+		for (const [part, { id }] of addons) {
+			this.projects.wear(part, worn ? undefined : id);
+		}
+
 		await this.dress(this.opening);
 	}
 
@@ -915,6 +1160,15 @@ export class Workspace {
 		const content = await this.contentOf(open);
 
 		if (!content) {
+			return;
+		}
+
+		if (content.contents && Object.keys(content.contents).length === 0) {
+			await this.dialogs.notify(
+				`Couldn't export ${content.name}`,
+				'Put at least one theme or pack in the bundle first.',
+			);
+
 			return;
 		}
 
@@ -955,7 +1209,18 @@ export class Workspace {
 			return;
 		}
 
-		await navigator.clipboard.writeText(await sharedLink(shared));
+		const link = await sharedLink(shared);
+
+		if (link.length > MAX_LINK_LENGTH) {
+			await this.dialogs.notify(
+				`${shared.title} is too big for a link`,
+				'Export it and send the file instead.',
+			);
+
+			return;
+		}
+
+		await navigator.clipboard.writeText(link);
 	}
 
 	/**
@@ -966,7 +1231,18 @@ export class Workspace {
 	async phoneLink(open: OpenAddon | null): Promise<string | undefined> {
 		const shared = await this.sharedOf(open);
 
-		return shared && phoneLink(shared);
+		const link = shared && (await phoneLink(shared));
+
+		if (link && link.length > MAX_QR_LENGTH) {
+			await this.dialogs.notify(
+				`${shared.title} is too big for a QR code`,
+				'Copy its share link and open that on the phone instead.',
+			);
+
+			return undefined;
+		}
+
+		return link;
 	}
 
 	private async sharedOf(open: OpenAddon | null): Promise<Shared | undefined> {
@@ -979,6 +1255,7 @@ export class Workspace {
 				source: content.source,
 				modules: pluginFiles(content.modules),
 				positions: content.positions,
+				...(content.contents ? { contents: shareParts(content.contents) } : {}),
 			}
 		);
 	}
@@ -1001,15 +1278,41 @@ export class Workspace {
 
 			if (content) {
 				addons.push({
+					id: addon.id,
 					kind: content.kind,
 					name: content.name,
 					positions: content.positions,
+					parts: addon.parts,
 					built: this.build(content),
 				});
 			}
 		}
 
 		download(projectArchive(project.name, addons), `${slug(project.name, 'my-addons')}.zip`);
+	}
+
+	/** Adds imported addons, bundles last, so a bundle finds the parts its project came with. */
+	private storeImported(project: string, addons: ImportedAddon[]) {
+		const stored = new Map<string, string>();
+
+		for (const addon of addons.filter(({ kind }) => kind !== 'bundle')) {
+			const saved = this.store(project, addon);
+
+			if (saved && addon.folder) {
+				stored.set(addon.folder, saved.id);
+			}
+		}
+
+		for (const bundle of addons.filter(({ kind }) => kind === 'bundle')) {
+			const contents = Object.fromEntries(
+				Object.entries(bundle.contents ?? {}).map(([kind, part]) => [
+					kind,
+					{ ...part, id: stored.get(part.folder ?? '') },
+				]),
+			);
+
+			this.store(project, { ...bundle, contents });
+		}
 	}
 
 	/**
@@ -1026,9 +1329,7 @@ export class Workspace {
 						? project
 						: this.projects.createProject(imported.project).id;
 
-				for (const addon of imported.addons) {
-					this.store(target, addon);
-				}
+				this.storeImported(target, imported.addons);
 			} catch (failure) {
 				await this.dialogs.notify(`Couldn't import ${file.name}`, messageOf(failure));
 			}

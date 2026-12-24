@@ -172,9 +172,9 @@ fn folder_size(path: &Path) -> u64 {
 }
 
 fn remix_pack_files(kind: &str, path: &Path) -> Option<Vec<String>> {
-    let is_pack = kind.ends_with("-pack");
+    let has_no_code = kind == "bundle" || kind.ends_with("-pack");
 
-    if !is_pack || folder_size(path) > REMIX_LARGEST_PACK {
+    if !has_no_code || folder_size(path) > REMIX_LARGEST_PACK {
         return None;
     }
 
@@ -602,21 +602,28 @@ fn details(kind: &str, path: &Path, base: &str) -> Option<(&'static str, Value)>
     })
 }
 
+/// The parts a bundle's folder holds, in the order astral lists them.
+pub fn bundle_parts(path: &Path) -> impl Iterator<Item = &'static bundle::Part> {
+    bundle::PARTS
+        .iter()
+        .filter(move |part| path.join(part.path).exists())
+}
+
 fn all_details(kind: &str, path: &Path, base: &str) -> Vec<(&'static str, Value)> {
     if kind != "bundle" {
         return details(kind, path, base).into_iter().collect();
     }
 
-    bundle::PARTS
-        .iter()
-        .filter(|part| path.join(part.path).exists())
-        .filter_map(|part| {
+    let kinds: Vec<&str> = bundle_parts(path).map(|part| part.kind).collect();
+
+    std::iter::once(("parts", json!(kinds)))
+        .chain(bundle_parts(path).filter_map(|part| {
             details(
                 part.kind,
                 &path.join(part.path),
                 &format!("{base}{}", part.path),
             )
-        })
+        }))
         .collect()
 }
 
@@ -815,7 +822,7 @@ mod tests {
     }
 
     #[test]
-    fn every_theme_and_small_pack_can_be_remixed() {
+    fn every_theme_small_pack_and_bundle_can_be_remixed() {
         let remixes = remixes();
 
         assert_eq!(remixes["ember"]["kind"], "theme");
@@ -826,17 +833,19 @@ mod tests {
         assert!(sounds.contains(&json!("manifest.toml")));
         assert!(!sounds.contains(&json!(SIGNATURE)));
         assert!(remixes.get("fluent").is_none());
-        assert!(remixes.get("campfire").is_none());
+
+        let parts = remixes["campfire"]["files"].as_array().unwrap();
+        assert!(parts.contains(&json!("theme.toml")));
+        assert!(parts.contains(&json!("sound-pack/manifest.toml")));
     }
 
     #[test]
     fn a_bundle_shows_what_each_of_its_parts_holds() {
         let folder = repo::path(&["packages", "addons", "bundles", "campfire"]);
-        let names: Vec<&str> = all_details("bundle", &folder, "bundles/campfire/")
-            .into_iter()
-            .map(|(name, _)| name)
-            .collect();
-        assert_eq!(names, ["theme", "fontPack", "soundPack"]);
+        let details = all_details("bundle", &folder, "bundles/campfire/");
+        let names: Vec<&str> = details.iter().map(|(name, _)| *name).collect();
+        assert_eq!(names, ["parts", "theme", "fontPack", "soundPack"]);
+        assert_eq!(details[0].1, json!(["theme", "font-pack", "sound-pack"]));
         assert!(all_details("plugin", &folder, "").is_empty());
     }
 }

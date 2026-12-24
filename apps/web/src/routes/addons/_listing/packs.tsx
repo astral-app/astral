@@ -11,7 +11,7 @@ export const Route = createFileRoute('/addons/_listing/packs')({
 			{
 				name: 'description',
 				content:
-					'Icon, emoji and font packs for astral, the Discord client mod for iOS and Android.',
+					'Icon, emoji, font and sound packs for astral, the Discord client mod for iOS and Android.',
 			},
 		],
 	}),

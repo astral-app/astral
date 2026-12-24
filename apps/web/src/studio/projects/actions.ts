@@ -32,6 +32,7 @@ export type ProjectHost = {
 };
 
 const PACKS_HOLD_FILES = "A pack's images and fonts don't fit in this.";
+const BUNDLES_HOLD_PARTS = 'This syncs one file, and a bundle has many. Publish it instead.';
 
 /**
  * Opens the file picker and imports what's picked.
@@ -180,7 +181,7 @@ function wornAction(host: ProjectHost, open: OpenAddon): Action {
 	const { workspace } = host;
 	const addon = workspace.projects.find(open);
 	const kind = addon ? kindOf(addon) : 'plugin';
-	const worn = workspace.projects.worn[kind] === open.addon;
+	const worn = addon !== undefined && workspace.projects.isWorn(addon);
 
 	return {
 		id: 'worn',
@@ -202,7 +203,8 @@ export function addonActions(host: ProjectHost, open: OpenAddon | null): Action[
 	const { workspace, studio } = host;
 	const saved = open ? workspace.projects.find(open) : undefined;
 	const kind = saved ? kindOf(saved) : studio.mode;
-	const textOnly = kind === 'plugin' || kind === 'theme' ? undefined : PACKS_HOLD_FILES;
+	const textOnly = kind.endsWith('-pack') ? PACKS_HOLD_FILES : undefined;
+	const oneFile = kind === 'bundle' ? BUNDLES_HOLD_PARTS : textOnly;
 	const group = 'Addon';
 	const opened = (then: () => void) => () => {
 		if (open) {
@@ -296,7 +298,7 @@ export function addonActions(host: ProjectHost, open: OpenAddon | null): Action[
 			label: 'Sync with GitHub…',
 			group: 'Share',
 			icon: RefreshIcon,
-			unavailable: open ? textOnly : 'Save it to a project first.',
+			unavailable: open ? oneFile : 'Save it to a project first.',
 			run: opened(host.showSync),
 		},
 		...(open

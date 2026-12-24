@@ -46,7 +46,7 @@ function related(addon: Addon) {
 			(other) =>
 				other.id !== addon.id &&
 				other.kind === addon.kind &&
-				(!area || tagsOf(other).includes(area)),
+				(!area || addon.kind === 'bundle' || tagsOf(other).includes(area)),
 		)
 		.sort((a, b) => (b.updated ?? '').localeCompare(a.updated ?? ''))
 		.slice(0, 3);

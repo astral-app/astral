@@ -325,6 +325,22 @@ export function manifestProblems(kind: string, folder: string, text: string): st
 }
 
 /**
+ * What astral would refuse in a bundle's folder: code, a part under another ID, or no part at all.
+ * @param id The bundle's ID.
+ * @param files Every file in the folder, with the text of those that have it.
+ * @returns One line per problem.
+ */
+export function bundleProblems(id: string, files: { name: string; text?: string }[]): string[] {
+	const manifests = files.flatMap(({ name, text }) => (text === undefined ? [] : [[name, text]]));
+
+	return engine.tool('bundle_lint', {
+		id,
+		files: files.map(({ name }) => name),
+		manifests: Object.fromEntries(manifests),
+	});
+}
+
+/**
  * Starts a looping GIF of the given size in the engine.
  * @param width The width in pixels.
  * @param height The height in pixels.

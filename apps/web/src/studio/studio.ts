@@ -1,4 +1,4 @@
-import { createSignal } from 'solid-js';
+import { createSignal, snapshot } from 'solid-js';
 
 import { setIconOverrides } from '~/studio/sim/icons';
 
@@ -50,17 +50,28 @@ import {
 import { slug, type ZipFile } from './export';
 import { manifestProblems } from './engine/tools';
 import { editable, type Editable } from './builders/editable';
+import { bundleFrom, bundleManifest, emptyBundle, type Bundle } from './builders/bundle';
+import type { BundleParts } from './builders/bundle-parts';
 import type { AddonFile } from './workspace/addon-files';
 import type { AddonKind } from '~/addons/types';
 import type { PhonePlatform } from './session';
 
 export type Mode = AddonKind;
 export type VisualKind = Exclude<Mode, 'plugin'>;
-export type View = 'code' | 'flow' | 'form' | 'toml' | 'icons' | 'faces' | 'emoji' | 'sounds';
+export type View =
+	| 'code'
+	| 'flow'
+	| 'form'
+	| 'toml'
+	| 'icons'
+	| 'faces'
+	| 'emoji'
+	| 'sounds'
+	| 'parts';
 export type ModeEntry = { mode: Mode; label: string };
 export type ViewEntry = { view: View; label: string };
 
-export type AddonSource = { source: string; files: AddonFile[] };
+export type AddonSource = { source: string; files: AddonFile[]; parts?: BundleParts };
 
 type FetchText = (path: string) => Promise<string>;
 
@@ -72,6 +83,7 @@ export const MODES: ModeEntry[] = [
 	{ mode: 'font-pack', label: 'Font pack' },
 	{ mode: 'emoji-pack', label: 'Emoji pack' },
 	{ mode: 'sound-pack', label: 'Sound pack' },
+	{ mode: 'bundle', label: 'Bundle' },
 ];
 
 /** The editor views each mode offers. */
@@ -88,6 +100,7 @@ export const VIEWS: Record<Mode, ViewEntry[]> = {
 	'font-pack': [{ view: 'faces', label: 'Builder' }],
 	'emoji-pack': [{ view: 'emoji', label: 'Builder' }],
 	'sound-pack': [{ view: 'sounds', label: 'Builder' }],
+	bundle: [{ view: 'parts', label: 'Builder' }],
 };
 
 /** The themes in `themes/` a new theme can start from. */
@@ -100,6 +113,7 @@ const DEFAULT_VIEWS: Record<Mode, View> = {
 	'font-pack': 'faces',
 	'emoji-pack': 'emoji',
 	'sound-pack': 'sounds',
+	bundle: 'parts',
 };
 
 export const VISUAL_KINDS: VisualKind[] = [
@@ -108,6 +122,7 @@ export const VISUAL_KINDS: VisualKind[] = [
 	'font-pack',
 	'emoji-pack',
 	'sound-pack',
+	'bundle',
 ];
 
 function withoutBytes(key: string, value: unknown) {
@@ -127,7 +142,7 @@ function packed(files: ZipFile[]): AddonSource {
 	};
 }
 
-/** The theme and the icon, font, emoji and sound packs being built, and which mode and view are showing. */
+/** The theme, the icon, font, emoji and sound packs and the bundle being built, and which mode and view are showing. */
 export class Studio {
 	#mode = createSignal<Mode>('plugin');
 	#view = createSignal<Record<Mode, View>>(DEFAULT_VIEWS);
@@ -136,6 +151,7 @@ export class Studio {
 	#fontPack = createSignal<FontPack>(editable(emptyFontPack()));
 	#emojiPack = createSignal<EmojiPack>(editable(emptyEmojiPack()));
 	#soundPack = createSignal<SoundPack>(editable(emptySoundPack()));
+	#bundle = createSignal<Bundle>(editable(emptyBundle()));
 	#palette = createSignal<Palette>(EMPTY_PALETTE);
 	#appTheme = createSignal<AppTheme>('dark');
 	#platform: PhonePlatform = 'ios';
@@ -202,6 +218,15 @@ export class Studio {
 
 	set soundPack(pack: SoundPack) {
 		this.#soundPack[1](editable(pack));
+	}
+
+	/** The bundle, a store like `theme`. */
+	get bundle(): Bundle {
+		return this.#bundle[0]();
+	}
+
+	set bundle(bundle: Bundle) {
+		this.#bundle[1](editable(bundle));
 	}
 
 	get appTheme(): AppTheme {
@@ -394,6 +419,10 @@ export class Studio {
 			return this.soundPack;
 		}
 
+		if (kind === 'bundle') {
+			return this.bundle;
+		}
+
 		return kind === 'font-pack' ? this.fontPack : this.emojiPack;
 	}
 
@@ -424,6 +453,14 @@ export class Studio {
 			return packed(soundPackFiles(this.soundPack));
 		}
 
+		if (kind === 'bundle') {
+			return {
+				source: bundleManifest(this.bundle),
+				files: [],
+				parts: structuredClone(snapshot(this.bundle.parts)),
+			};
+		}
+
 		return packed(
 			kind === 'font-pack' ? fontPackFiles(this.fontPack) : emojiPackFiles(this.emojiPack),
 		);
@@ -447,6 +484,8 @@ export class Studio {
 			this.soundPack = content
 				? soundPackFrom(content.source, content.files)
 				: emptySoundPack();
+		} else if (kind === 'bundle') {
+			this.bundle = content ? bundleFrom(content.source, content.parts) : emptyBundle();
 		} else {
 			this.emojiPack = content
 				? emojiPackFrom(content.source, content.files)
@@ -465,6 +504,10 @@ export class Studio {
 
 		if (kind === 'sound-pack') {
 			return packed(soundPackFiles(emptySoundPack()));
+		}
+
+		if (kind === 'bundle') {
+			return { source: bundleManifest(emptyBundle()), files: [], parts: {} };
 		}
 
 		return packed(

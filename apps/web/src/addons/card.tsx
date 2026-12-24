@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/solid-router';
 import { For, Show } from 'solid-js';
 
-import { DownloadIcon, PaletteIcon, SpeakerIcon } from '~/ui/icons';
+import { BoxIcon, DownloadIcon, PaletteIcon, SpeakerIcon } from '~/ui/icons';
 
 import type { Author } from './types';
 
@@ -14,7 +14,7 @@ export type AddonCardProps = { addon: Addon; index?: number };
 export type AddonChipProps = { addon: Addon };
 
 /**
- * An addon's picture: a plugin's glyph, a theme's colours, or a sample from a pack.
+ * An addon's picture: a plugin's glyph, a theme's colours, a sample from a pack, or a box in a bundle's own colours.
  * @param props The addon and the size to draw at.
  * @returns The glyph.
  */
@@ -40,10 +40,22 @@ export function AddonGlyph(props: AddonGlyphProps) {
 					<PaletteIcon />
 				</span>
 			</Show>
-			<Show when={addon().iconPack?.icons[8]}>
+			<Show when={addon().kind === 'bundle'}>
+				<span
+					class='glyph-theme glyph-bundle'
+					style={{
+						'--tint': addon().theme?.accent,
+						'--from': addon().theme?.gradient?.[0],
+						'--to': addon().theme?.gradient?.[1],
+					}}
+				>
+					<BoxIcon />
+				</span>
+			</Show>
+			<Show when={addon().kind === 'icon-pack' && addon().iconPack?.icons[8]}>
 				{(icon) => <img class='glyph-img' src={icon().src} alt='' />}
 			</Show>
-			<Show when={addon().emojiPack?.samples[2]}>
+			<Show when={addon().kind === 'emoji-pack' && addon().emojiPack?.samples[2]}>
 				{(src) => <img class='glyph-img' src={src()} alt='' loading='lazy' />}
 			</Show>
 			<Show when={addon().kind === 'font-pack'}>
@@ -88,6 +100,12 @@ export function Tag(props: TagProps) {
 	);
 }
 
+const PLUGIN_TAGS = 2;
+
+function shownTags(addon: Addon): number {
+	return addon.parts?.length ?? PLUGIN_TAGS;
+}
+
 /**
  * A grid card; the name links to the addon's page and the whole card is its hit target.
  * @param props The addon and its position, which staggers the reveal.
@@ -120,7 +138,9 @@ export function AddonCard(props: AddonCardProps) {
 			<p class='addon-card-desc'>{addon().description}</p>
 			<div class='addon-card-foot'>
 				<div class='tags'>
-					<For each={tagsOf(addon()).slice(0, 2)}>{(tag) => <Tag name={tag} />}</For>
+					<For each={tagsOf(addon()).slice(0, shownTags(addon()))}>
+						{(tag) => <Tag name={tag} />}
+					</For>
 				</div>
 				<a
 					class='addon-install'

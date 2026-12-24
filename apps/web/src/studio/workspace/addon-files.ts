@@ -1,5 +1,6 @@
 import type { AddonKind, Author } from '~/addons/types';
 import { manifest, slug, STUDIO_AUTHOR, type ZipFile } from '~/studio/export';
+import { PART_KINDS, type BundleParts, type PartKind } from '~/studio/builders/bundle-parts';
 import { neededApi, parseToml, stringifyToml, type TomlTable } from '~/studio/engine/tools';
 
 import { pathProblem, pluginCode, pluginFiles, type PluginFiles } from './plugin-files';
@@ -14,7 +15,19 @@ export type AddonContent = {
 	/** A plugin's files beside its main.lua. */
 	modules?: PluginFiles;
 	authors?: Author[];
+	/** The saved addons a bundle is made of. */
+	parts?: BundleParts;
+	/** What a bundle's parts hold. */
+	contents?: PartContents;
 };
+export type PartContent = AddonContent & {
+	kind: PartKind;
+	/** The saved addon this part is, when it is one. */
+	id?: string;
+	/** The folder of a project's archive that holds this part as an addon of its own. */
+	folder?: string;
+};
+export type PartContents = Partial<Record<PartKind, PartContent>>;
 export type BuildOptions = {
 	id?: string;
 	description?: string;
@@ -29,7 +42,12 @@ const FALLBACK_IDS: Record<AddonKind, string> = {
 	'font-pack': 'my-font',
 	'emoji-pack': 'my-emoji',
 	'sound-pack': 'my-sounds',
+	bundle: 'my-bundle',
 };
+
+const MANIFEST = 'manifest.toml';
+const BUNDLE_THEME = 'theme.toml';
+const PACK_FILES = /^(icons|fonts|emoji|animated|sounds)\//;
 
 export const CATALOG_FOLDERS: Record<AddonKind, string> = {
 	plugin: 'packages/addons/plugins',
@@ -38,6 +56,7 @@ export const CATALOG_FOLDERS: Record<AddonKind, string> = {
 	'font-pack': 'packages/addons/font-packs',
 	'emoji-pack': 'packages/addons/emoji-packs',
 	'sound-pack': 'packages/addons/sound-packs',
+	bundle: 'packages/addons/bundles',
 };
 
 /**
@@ -65,6 +84,26 @@ export function renamedSource(kind: AddonKind, source: string, name: string): st
 	}
 
 	return stringifyToml({ ...parseToml(source), id: slug(name, FALLBACK_IDS[kind]), name });
+}
+
+/**
+ * A bundle's parts as its folder holds them, all under the bundle's ID, which is how astral keeps them from clashing.
+ */
+function partFiles(contents: PartContents, id: string): ZipFile[] {
+	return PART_KINDS.flatMap((kind) => {
+		const part = contents[kind];
+
+		if (!part) {
+			return [];
+		}
+
+		const { main, files } = buildAddon(part, { id, permissions: () => [] });
+
+		return files.map((file) => ({
+			...file,
+			name: kind !== 'theme' ? `${kind}/${file.name}` : file.name.replace(main, BUNDLE_THEME),
+		}));
+	});
 }
 
 /**
@@ -103,6 +142,7 @@ export function buildAddon(content: AddonContent, options: BuildOptions): BuiltA
 	const id = options.id ?? slug(name, FALLBACK_IDS[kind]);
 	const text = stringifyToml({
 		...table,
+		...(kind === 'theme' ? { colors: table.colors ?? {} } : {}),
 		id,
 		name,
 		...(options.description === undefined ? {} : { description: options.description }),
@@ -113,7 +153,7 @@ export function buildAddon(content: AddonContent, options: BuildOptions): BuiltA
 	return {
 		id,
 		main,
-		files: [{ name: main, text }, ...content.files],
+		files: [{ name: main, text }, ...content.files, ...partFiles(content.contents ?? {}, id)],
 	};
 }
 
@@ -137,6 +177,16 @@ function packKind(table: TomlTable, names: string[]): AddonKind | undefined {
 	}
 
 	return has('icons/') || table.aliases ? 'icon-pack' : undefined;
+}
+
+function isPack(kind: AddonKind): boolean {
+	return kind.endsWith('-pack');
+}
+
+function isBundle(names: string[]): boolean {
+	const parts = [BUNDLE_THEME, ...PART_KINDS.map((kind) => `${kind}/${MANIFEST}`)];
+
+	return !names.includes('main.lua') && names.some((name) => parts.includes(name));
 }
 
 function authorsIn(table: TomlTable): Author[] {
@@ -174,13 +224,69 @@ export function readTheme(source: string, fallback: string): AddonContent {
 	};
 }
 
+function inside(files: AddonFile[], folder: string): AddonFile[] {
+	return files
+		.filter((file) => file.name.startsWith(folder))
+		.map((file) => ({ ...file, name: file.name.slice(folder.length) }));
+}
+
+function readPack(
+	kind: AddonKind,
+	source: string,
+	files: AddonFile[],
+	fallback: string,
+): AddonContent {
+	const table = parseToml(source);
+
+	return {
+		kind,
+		name: nameIn(table, fallback),
+		source,
+		files: files.filter((file) => PACK_FILES.test(file.name)),
+		authors: authorsIn(table),
+	};
+}
+
+function readPart(kind: PartKind, files: AddonFile[], fallback: string): PartContent | undefined {
+	const own = kind === 'theme' ? files : inside(files, `${kind}/`);
+	const main = kind === 'theme' ? BUNDLE_THEME : MANIFEST;
+	const file = own.find((entry) => entry.name === main);
+
+	if (!file) {
+		return undefined;
+	}
+
+	const source = new TextDecoder().decode(file.bytes);
+
+	return kind === 'theme'
+		? { ...readTheme(source, fallback), kind }
+		: { ...readPack(kind, source, own, fallback), kind };
+}
+
+function readBundle(source: string, files: AddonFile[], fallback: string): AddonContent {
+	const bundle = readPack('bundle', source, [], fallback);
+	const contents: PartContents = {};
+
+	for (const kind of PART_KINDS) {
+		const part = readPart(kind, files, bundle.name);
+
+		if (part) {
+			contents[kind] = part;
+		}
+	}
+
+	return { ...bundle, contents };
+}
+
 /**
- * Finds every addon among unpacked files: plugins by their main.lua, packs by their manifest and themes by their TOML.
+ * Finds every addon among unpacked files: plugins by their main.lua, bundles by the parts beside their manifest,
+ * packs by their manifest and themes by their TOML.
  * @param files Every file, by its path.
  * @param fallback The name for an addon at the top that declares none.
+ * @param known What a manifest describes when its files don't tell, such as a pack with nothing in it.
  * @returns The addons, in path order.
  */
-export function addonsIn(files: AddonFile[], fallback: string): AddonContent[] {
+export function addonsIn(files: AddonFile[], fallback: string, known?: AddonKind): AddonContent[] {
 	const decoder = new TextDecoder();
 	const sorted = [...files].sort((first, second) => (first.name < second.name ? -1 : 1));
 	const text = (name: string) => {
@@ -192,6 +298,12 @@ export function addonsIn(files: AddonFile[], fallback: string): AddonContent[] {
 	const plugins = files
 		.filter((file) => file.name === 'main.lua' || file.name.endsWith('/main.lua'))
 		.map((file) => folderOf(file.name));
+	const bundles = files
+		.filter((file) => file.name === MANIFEST || file.name.endsWith(`/${MANIFEST}`))
+		.map((file) => folderOf(file.name))
+		.filter((folder) => isBundle(inside(files, folder).map((file) => file.name)));
+	const inBundle = (path: string) =>
+		bundles.some((bundle) => path.startsWith(bundle) && path !== `${bundle}${MANIFEST}`);
 	const inPlugin = (path: string) =>
 		plugins.some((plugin) => path.startsWith(plugin) && folderOf(path) !== plugin);
 	const modulesIn = (folder: string) =>
@@ -206,7 +318,7 @@ export function addonsIn(files: AddonFile[], fallback: string): AddonContent[] {
 		);
 
 	return sorted.flatMap((file): AddonContent[] => {
-		if (inPlugin(file.name)) {
+		if (inPlugin(file.name) || inBundle(file.name)) {
 			return [];
 		}
 
@@ -237,30 +349,21 @@ export function addonsIn(files: AddonFile[], fallback: string): AddonContent[] {
 			return manifestText ? [] : [readTheme(decoder.decode(file.bytes), folderName(folder))];
 		}
 
-		const own = files
-			.filter((entry) => entry !== file && entry.name.startsWith(folder))
-			.map((entry) => ({ ...entry, name: entry.name.slice(folder.length) }));
+		const own = inside(files, folder).filter((entry) => entry.name !== MANIFEST);
+		const names = own.map((entry) => entry.name);
 		const source = decoder.decode(file.bytes);
-		const table = parseToml(source);
-		const kind = own.some((entry) => entry.name === 'main.lua')
-			? undefined
-			: packKind(
-					table,
-					own.map((entry) => entry.name),
-				);
 
-		return kind
-			? [
-					{
-						kind,
-						name: nameIn(table, folderName(folder)),
-						source,
-						files: own.filter((entry) =>
-							/^(icons|fonts|emoji|animated|sounds)\//.test(entry.name),
-						),
-						authors: authorsIn(table),
-					},
-				]
-			: [];
+		if (names.includes('main.lua')) {
+			return [];
+		}
+
+		if (isBundle(names) || known === 'bundle') {
+			return [readBundle(source, own, folderName(folder))];
+		}
+
+		const kind =
+			packKind(parseToml(source), names) ?? (known && isPack(known) ? known : undefined);
+
+		return kind ? [readPack(kind, source, own, folderName(folder))] : [];
 	});
 }

@@ -1,6 +1,6 @@
 ---
 title: 'addon studio'
-description: 'Build plugins, themes and packs in the browser.'
+description: 'Build plugins, themes, packs and bundles in the browser.'
 icon: 'sparkle'
 ---
 
@@ -65,13 +65,35 @@ The **Blueprint** tab builds a plugin from nodes instead of code. Events (start,
 
 ## Projects
 
-A project holds any mix of plugins, themes and icon, font, emoji and sound packs, as many of each as you like. The sidebar lists every project with its addons; **+** adds one, and a `.zip`, `.lua` or `.toml` file dropped on the sidebar is imported. Drag an addon to reorder it or move it to another project. ⌘P finds an addon by name.
+A project holds any mix of plugins, themes, icon, font, emoji and sound packs and bundles, as many of each as you like. The sidebar lists every project with its addons; **+** adds one, and a `.zip`, `.lua` or `.toml` file dropped on the sidebar is imported. Drag an addon to reorder it or move it to another project. ⌘P finds an addon by name.
 
 Every addon has the same menu, in the sidebar (right-click or **⋯**) and in the top bar: details, rename, duplicate, move, export, share link, publish and sync with GitHub, and delete.
 
 Opening a theme or pack shows its builder, and the phone redraws as you edit. **Keep on the phone** leaves it on while you work on another addon, so a plugin runs inside your theme, icons and fonts.
 
 Projects are saved in the browser. Signed in, they also sync to your astral account, except the images and fonts in packs, which stay in the browser you added them in.
+
+## Bundles
+
+A bundle is one addon made of a theme, an icon, emoji, font and sound pack, or any of these, that people install and apply in one tap. Make one with **New addon**, then **Bundle**, and pick each part from your projects or press **New** to start an empty one. The phone shows all the parts at once; sounds play in the sound pack's builder.
+
+**Edit** opens a part in its own builder while the phone keeps the rest of the bundle, and **Back to** returns to it. A part stays an addon of its own: an edit shows up in every bundle that uses it, a duplicated bundle shares its parts, and deleting a part leaves the bundle without it. Version history keeps a bundle's details and which parts it had.
+
+**Export** and **Publish to GitHub** write one folder:
+
+```
+campfire/
+├── manifest.toml
+├── theme.toml
+├── icon-pack/
+├── emoji-pack/
+├── font-pack/
+└── sound-pack/
+```
+
+Each pack folder holds what that pack holds on its own, all parts carry the bundle's ID, and a bundle never holds code. The publish dialog lists what astral would refuse. Importing a bundle adds its parts to the project as addons, and importing a whole project links the parts it already has. A share link carries the parts with their files, up to about 700 KB in all; export anything larger. **Sync with GitHub** isn't available for bundles.
+
+Your saved projects keep working in a studio that was opened before bundles existed, which shows a bundle as an empty theme and leaves its parts alone.
 
 ## Several files
 
@@ -82,7 +104,7 @@ Projects are saved in the browser. Signed in, they also sync to your astral acco
 - `settings.toml`, its settings
 - `tests/*.lua`, which **Run tests** runs and which are never sent to the phone
 
-**New addon** can start from any plugin, theme or pack in the marketplace, not only from the examples: search for it under **Start from**. Your copy keeps its authors. Every addon page has **Remix in studio** too. Packs over 20 MB and bundles can't be copied.
+**New addon** can start from any plugin, theme, pack or bundle in the marketplace, not only from the examples: search for it under **Start from**. Your copy keeps its authors. Every addon page has **Remix in studio** too. Packs and bundles over 20 MB can't be copied.
 
 **Undo** and **redo** sit beside **Code** and **Flow** and cover both, along with files you add, rename or delete: `⌘Z` and `⇧⌘Z`, or `Ctrl+Z` and `Ctrl+Y`. The clock next to them lists every change since you opened the plugin; pick one to go back to it.
 
