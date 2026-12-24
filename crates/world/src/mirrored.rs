@@ -658,6 +658,16 @@ impl World {
         })
     }
 
+    /// Who wrote in a channel without being a member, such as a bot people brought along.
+    fn strangers<'a>(&'a self, guild: &'a Guild) -> impl Iterator<Item = &'a String> {
+        self.messages
+            .values()
+            .flat_map(BTreeMap::values)
+            .filter_map(|message| self.users.get_key_value(text(&message["author"], "id")))
+            .map(|(id, _)| id)
+            .filter(|id| !guild.members.contains_key(*id))
+    }
+
     pub fn person(&self, id: &str) -> Person {
         let member = self
             .guilds
@@ -888,9 +898,9 @@ impl World {
                 since_ms: ids::moment(text(tie, "since")),
             })
             .collect();
-        let contacts = friends
-            .iter()
-            .map(|friend| &friend.id)
+        let contacts = self
+            .strangers(guild)
+            .chain(friends.iter().map(|friend| &friend.id))
             .chain(directs.iter().flat_map(|direct| &direct.people))
             .chain([&self.me])
             .map(|id| (self.shown_as(id), self.contact(id)))

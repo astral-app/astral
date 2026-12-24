@@ -1269,6 +1269,15 @@ impl Simulator {
         }
     }
 
+    /// The node of the page's own tree behind one on the screen, where a sheet lies over another page.
+    fn recorded(&self, node: i32) -> i32 {
+        if self.route().is_some_and(is_laid_over) {
+            recorded_id(node)
+        } else {
+            node
+        }
+    }
+
     pub fn touch(&mut self, nodes: &[i32], touch: Touch) -> bool {
         let Some(tree) = self.phone.tree() else {
             return false;
@@ -1279,11 +1288,10 @@ impl Simulator {
         };
 
         let mut dead = None;
-        let is_over = self.route().is_some_and(is_laid_over);
 
         if let Some(menu) = find(&tree, &is_popover)
             && !nodes.iter().any(|id| {
-                let id = if is_over { recorded_id(*id) } else { *id };
+                let id = self.recorded(*id);
                 find(menu, &|node| node["id"] == i64::from(id)).is_some()
             })
         {
@@ -1291,7 +1299,7 @@ impl Simulator {
         }
 
         for id in nodes {
-            let id = if is_over { recorded_id(*id) } else { *id };
+            let id = self.recorded(*id);
             let mut above = Vec::new();
             let Some(node) = locate(&tree, i64::from(id), &mut above) else {
                 continue;
@@ -1532,6 +1540,7 @@ impl Simulator {
     }
 
     pub fn type_into(&mut self, node: i32, text: &str) {
+        let node = self.recorded(node);
         let mut composer = false;
         let mut searching = false;
         let mut friends = false;

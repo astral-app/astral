@@ -93,6 +93,17 @@ fn a_command_is_answered_by_its_bot() {
 }
 
 #[test]
+fn a_bot_from_outside_the_server_has_its_name_but_is_no_member() {
+    let mut world = lounge();
+    run(&mut world, "ping", &json!([]));
+    let shown = world.snapshot();
+
+    assert_eq!(shown.person(HELPER).name, "Helper");
+    assert!(shown.person(HELPER).bot);
+    assert!(!shown.people.contains_key(HELPER));
+}
+
+#[test]
 fn a_slow_bot_thinks_first() {
     let mut world = lounge();
     let events = run(&mut world, "slow", &json!([]));
