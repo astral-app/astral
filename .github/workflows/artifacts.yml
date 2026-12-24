@@ -160,6 +160,16 @@ jobs:
               artifact-id: ${{ steps.pin.outputs.artifact }}
               output: discord.ipa
 
+          - name: Fetch the newest release, whose files are already packed
+            continue-on-error: true
+            timeout-minutes: 3
+            env:
+              GH_TOKEN: ${{ github.token }}
+            run: |
+              set -euo pipefail
+              tag=$(curl --fail --silent --show-error --max-time 20 -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases?per_page=10" | jq -r '[.[] | select(.draft | not)][0].tag_name')
+              curl --fail --silent --show-error --location --max-time 150 --output earlier.ipa "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag/astral-${tag#v}.ipa"
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: astral-deb
@@ -172,7 +182,7 @@ jobs:
         run: |
           set -euo pipefail
           deb=$(find apps/ios/packages -name '*_iphoneos-arm64.deb' | head -1)
-          astral build-ipa --ipa discord.ipa --deb "$deb" --output astral.ipa --slim-output astral-slim.ipa --build-suffix "$BUILD_SUFFIX"
+          astral build-ipa --ipa discord.ipa --deb "$deb" --output astral.ipa --slim-output astral-slim.ipa --packed-from earlier.ipa --build-suffix "$BUILD_SUFFIX"
 
       - if: inputs.release == ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
