@@ -667,14 +667,7 @@ jobs:
           echo "$RUNNER_TEMP/astral-cli" >> "$GITHUB_PATH"
 
       - name: Record the build
-        run: |
-          real=$(command -v cargo)
-          mkdir -p "$RUNNER_TEMP/record"
-          printf '#!/bin/bash\nif [ "$1" = build ]; then exec %s "$@" --timings; fi\nexec %s "$@"\n' "$real" "$real" > "$RUNNER_TEMP/record/cargo"
-          chmod +x "$RUNNER_TEMP/record/cargo"
-          echo "real cargo $real"
-          echo "$RUNNER_TEMP/record" >> "$GITHUB_PATH"
-          nproc; free -g; mbx stats || true
+        run: nproc; free -g; which -a cargo; mbx stats || true
 
       - run: astral android-core --ndk "$ANDROID_NDK_LATEST_HOME" --abi arm64-v8a
 
@@ -684,12 +677,7 @@ jobs:
           mbx analyze || true
           mbx explain --last || true
           mbx stats || true
-          find target -name "cargo-timing*.html" | head
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: timings-android
-          path: target/cargo-timings
+          mbx explain --help; mbx analyze --help
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -809,14 +797,7 @@ jobs:
           echo "$RUNNER_TEMP/astral-cli" >> "$GITHUB_PATH"
 
       - name: Record the build
-        run: |
-          real=$(command -v cargo)
-          mkdir -p "$RUNNER_TEMP/record"
-          printf '#!/bin/bash\nif [ "$1" = build ]; then exec %s "$@" --timings; fi\nexec %s "$@"\n' "$real" "$real" > "$RUNNER_TEMP/record/cargo"
-          chmod +x "$RUNNER_TEMP/record/cargo"
-          echo "real cargo $real"
-          echo "$RUNNER_TEMP/record" >> "$GITHUB_PATH"
-          nproc; free -g; mbx stats || true
+        run: nproc; free -g; which -a cargo; mbx stats || true
 
       - name: Build
         run: |
@@ -828,12 +809,7 @@ jobs:
           mbx analyze || true
           mbx explain --last || true
           mbx stats || true
-          find target -name "cargo-timing*.html" | head
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: timings-ios
-          path: target/cargo-timings
+          mbx explain --help; mbx analyze --help
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
