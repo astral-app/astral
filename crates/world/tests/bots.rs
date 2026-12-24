@@ -117,6 +117,7 @@ fn a_slow_bot_thinks_first() {
     let events = world.take_events();
     assert_eq!(kinds(&events), ["MESSAGE_UPDATE"]);
     assert_eq!(events[0]["d"]["flags"], 0);
+    assert!(events[0]["d"]["edited_timestamp"].is_null());
     assert_eq!(
         events[0]["d"]["content"],
         format!("That took a moment, <@{ME}>.")

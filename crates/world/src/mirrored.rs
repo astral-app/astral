@@ -151,7 +151,7 @@ fn embed_of(value: &Value) -> Embed {
     }
 }
 
-fn has_flag(message: &Value, flag: u64) -> bool {
+pub(crate) fn has_flag(message: &Value, flag: u64) -> bool {
     message["flags"].as_u64().unwrap_or_default() & flag != 0
 }
 

@@ -595,11 +595,16 @@ fn a_bots_buttons_menu_and_form_work_on_the_screen() {
 #[test]
 fn a_slow_bot_is_shown_thinking() {
     let mut run = start(None, "usual");
+    run.write("/ping");
+    run.tap("send");
+    run.wait("the answer", |run| run.shows("Pong!"));
     run.write("/slow");
     run.tap("send");
     run.wait("the thinking", |run| run.shows("Helper is thinking"));
     run.wait("the answer", |run| run.shows("That took a moment"));
     assert!(!run.shows("Helper is thinking"));
+    let tree = run.frame().tree.to_string();
+    assert_eq!(tree.matches("\"text\":\"Helper\"").count(), 2);
 }
 
 #[test]

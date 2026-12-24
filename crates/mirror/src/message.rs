@@ -1202,7 +1202,7 @@ pub fn rows(messages: &[Message], writing: &Writing, replying: Option<&str>) -> 
 
         rows.push(row(
             message,
-            !same_day || !follows || message.reply.is_some(),
+            !same_day || !follows || message.reply.is_some() || message.used.is_some(),
             replying == Some(message.id.as_str()),
             writing,
         ));
