@@ -6,6 +6,7 @@ use astral_base::files::{remove, write_atomically};
 
 const FILE: &str = "exit-record";
 pub const CRASHED: &str = "crashed";
+pub const TASK: &str = "Background task: ";
 pub const EXIT_UNKNOWN: c_int = 0;
 pub const EXIT_CRASHED: c_int = 1;
 pub const EXIT_ENDED: c_int = 2;
@@ -44,7 +45,9 @@ pub fn parse_crash(text: &str) -> Option<CapturedCrash> {
     let time = lines.next()?.trim().parse().ok()?;
     let signal = lines.next()?.trim().parse().ok()?;
     let description = lines.next().unwrap_or_default().to_owned();
-    let trace = lines.collect::<Vec<_>>().join("\n");
+    let (task, mut trace): (Vec<&str>, Vec<&str>) = lines.partition(|line| line.starts_with(TASK));
+    trace.extend(task);
+    let trace = trace.join("\n");
 
     Some(CapturedCrash {
         time,

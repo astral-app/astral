@@ -13,8 +13,7 @@ use resvg::tiny_skia::{
     PixmapPaint, Point, Rect, SpreadMode, Stroke, Transform,
 };
 
-use ttf_parser::{Face, OutlineBuilder, Tag};
-
+use astral_graphics::typeface::{OutlinePen, Tag, Typeface};
 use astral_layout::draw::{Gradient, Shape, Stop};
 use astral_paint::{Canvas, color_of};
 use astral_tools_build::flags::Flags;
@@ -41,6 +40,7 @@ const MONO_CANDIDATES: [&str; 3] = [
     "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
 ];
 
+const WEIGHT_AXIS: Tag = Tag::new(b"wght");
 const SYNTHETIC_BOLD: f32 = 0.035;
 const ELLIPSIS: char = '\u{2026}';
 
@@ -57,27 +57,19 @@ impl Fonts {
         })
     }
 
-    fn face(&self, monospace: bool, weight: f32) -> Option<Face<'_>> {
+    fn face(&self, monospace: bool, weight: f32) -> Option<Typeface<'_>> {
         let data = if monospace { &self.mono } else { &self.regular };
-        let mut face = Face::parse(data, 0).ok()?;
-        face.set_variation(Tag::from_bytes(b"wght"), weight);
 
-        Some(face)
+        Some(Typeface::parse(data)?.varied(&[(WEIGHT_AXIS, weight)]))
     }
 }
 
-fn has_weight_axis(face: &Face<'_>) -> bool {
-    face.variation_axes()
-        .into_iter()
-        .any(|axis| axis.tag == Tag::from_bytes(b"wght"))
-}
-
 fn outlines(data: &[u8]) -> bool {
-    let Ok(face) = Face::parse(data, 0) else {
+    let Some(face) = Typeface::parse(data) else {
         return false;
     };
 
-    let Some(glyph) = face.glyph_index('A') else {
+    let Some(glyph) = face.glyph('A') else {
         return false;
     };
 
@@ -90,7 +82,7 @@ fn outlines(data: &[u8]) -> bool {
         baseline: 0.0,
     };
 
-    face.outline_glyph(glyph, &mut outline).is_some()
+    face.outline(glyph, &mut outline)
 }
 
 fn usable_font(chosen: &str, candidates: &[&str]) -> Result<Vec<u8>, String> {
@@ -311,13 +303,13 @@ impl Layout<'_> {
             return text.chars().count() as f32 * size * 0.5;
         };
 
-        let scale = size / f32::from(face.units_per_em());
+        let scale = size / face.units_per_em();
 
         text.chars()
             .map(|character| {
-                face.glyph_index(character)
-                    .and_then(|glyph| face.glyph_hor_advance(glyph))
-                    .map_or(size * 0.5, |advance| f32::from(advance) * scale)
+                face.glyph(character)
+                    .and_then(|glyph| face.advance(glyph))
+                    .map_or(size * 0.5, |advance| advance * scale)
             })
             .sum()
     }
@@ -651,7 +643,7 @@ impl Outline<'_> {
     }
 }
 
-impl OutlineBuilder for Outline<'_> {
+impl OutlinePen for Outline<'_> {
     fn move_to(&mut self, horizontal: f32, vertical: f32) {
         let (left, top) = self.point(horizontal, vertical);
         self.builder.move_to(left, top);
@@ -948,12 +940,12 @@ impl Painter<'_> {
             return;
         };
 
-        let scale = size / f32::from(face.units_per_em());
+        let scale = size / face.units_per_em();
         let mut builder = PathBuilder::new();
         let mut cursor = left;
 
         for character in run.text.chars() {
-            let Some(glyph) = face.glyph_index(character) else {
+            let Some(glyph) = face.glyph(character) else {
                 cursor += size * 0.5;
                 continue;
             };
@@ -965,10 +957,10 @@ impl Painter<'_> {
                 baseline,
             };
 
-            face.outline_glyph(glyph, &mut outline);
+            face.outline(glyph, &mut outline);
             cursor += face
-                .glyph_hor_advance(glyph)
-                .map_or(size * 0.5, |advance| f32::from(advance) * scale);
+                .advance(glyph)
+                .map_or(size * 0.5, |advance| advance * scale);
         }
 
         let Some(path) = builder.finish() else { return };
@@ -976,7 +968,7 @@ impl Painter<'_> {
         self.pixmap
             .fill_path(&path, &paint, FillRule::Winding, self.transform, None);
 
-        if run.weight >= 600.0 && !has_weight_axis(&face) {
+        if run.weight >= 600.0 && !face.has_axis(WEIGHT_AXIS) {
             let stroke = Stroke {
                 width: size * SYNTHETIC_BOLD,
                 ..Stroke::default()
@@ -1219,6 +1211,7 @@ fn painted(
     let pixel_width = (width * scale).ceil() as u32;
     let pixel_height = (height.max(1.0) * scale).ceil() as u32;
     let mut pixmap = Pixmap::new(pixel_width, pixel_height).ok_or("the render is empty")?;
+
     let gpu = if on_gpu {
         Some(Canvas::new(
             pixel_width,

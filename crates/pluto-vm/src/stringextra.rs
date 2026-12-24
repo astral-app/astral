@@ -1,4 +1,4 @@
-use crate::base::{argument, check_bytes, check_integer, optional_integer};
+use crate::base::{argument, check_bytes, check_integer, clamped_size, optional_integer};
 use crate::stringlib::{find_or_match, find_plain, start_index};
 use crate::value::{Kind, Value};
 use crate::vm::{Error, Vm};
@@ -24,19 +24,24 @@ fn strip(name: &'static str, front: bool, back: bool) -> (&'static str, Value) {
         name,
         Value::native(name, move |_, arguments| {
             let text = check_bytes(&arguments, 0, name)?;
+
             let unwanted = if argument(&arguments, 1).is_nil() {
                 WHITESPACE.to_vec()
             } else {
                 check_bytes(&arguments, 1, name)?.to_vec()
             };
+
             let wanted = |byte: &u8| !unwanted.contains(byte);
             let mut kept = &text[..];
+
             if front {
                 kept = &kept[kept.iter().position(wanted).unwrap_or(kept.len())..];
             }
+
             if back {
                 kept = &kept[..kept.iter().rposition(wanted).map_or(0, |at| at + 1)];
             }
+
             Ok(vec![Value::bytes(kept)])
         }),
     )
@@ -56,6 +61,7 @@ fn span(_: &mut Vm, arguments: Vec<Value>) -> Results {
 fn partition(_: &mut Vm, arguments: Vec<Value>) -> Results {
     let text = check_bytes(&arguments, 0, "partition")?;
     let separator = check_bytes(&arguments, 1, "partition")?;
+
     let found = if argument(&arguments, 2).truthy() {
         (0..=text.len())
             .rev()
@@ -76,8 +82,7 @@ fn partition(_: &mut Vm, arguments: Vec<Value>) -> Results {
 fn split(vm: &mut Vm, arguments: Vec<Value>) -> Results {
     let text = check_bytes(&arguments, 0, "split")?;
     let separator = check_bytes(&arguments, 1, "split")?;
-    let limit = optional_integer(&arguments, 2, "split", i64::MAX)?.saturating_sub(1);
-    let limit = usize::try_from(limit.max(0)).unwrap_or(usize::MAX);
+    let limit = clamped_size(optional_integer(&arguments, 2, "split", i64::MAX)?.saturating_sub(1));
     let mut parts: Vec<&[u8]> = Vec::new();
     let mut start = 0;
 
@@ -90,15 +95,18 @@ fn split(vm: &mut Vm, arguments: Vec<Value>) -> Results {
             parts.push(&text[start..at]);
             start = at + separator.len();
         }
+
         parts.push(&text[start..]);
     }
 
     let list = vm.fresh_table(parts.len(), 0);
+
     for (index, part) in (1..).zip(parts) {
         list.borrow_mut()
             .set(Value::Int(index), Value::bytes(part))
             .map_err(Error::message)?;
     }
+
     Ok(vec![Value::Table(list)])
 }
 
@@ -126,6 +134,7 @@ fn rfind(_: &mut Vm, arguments: Vec<Value>) -> Results {
             &[subject.clone(), pattern.clone(), position, plain.clone()],
             true,
         )?;
+
         if found
             .first()
             .and_then(Value::int)
@@ -166,15 +175,18 @@ fn replace(vm: &mut Vm, arguments: Vec<Value>) -> Results {
         ));
     }
 
-    let limit = match usize::try_from(limit) {
-        Ok(0) => usize::MAX,
-        Ok(limit) => limit,
-        Err(_) => {
-            return Err(Error::message(
-                "argument 'max_replace' for string.replace cannot be negative",
-            ));
-        }
+    if limit < 0 {
+        return Err(Error::message(
+            "argument 'max_replace' for string.replace cannot be negative",
+        ));
+    }
+
+    let limit = if limit == 0 {
+        usize::MAX
+    } else {
+        clamped_size(limit)
     };
+
     let mut out = Vec::with_capacity(text.len());
     let (mut start, mut replaced) = (0, 0);
 
@@ -206,6 +218,7 @@ fn formatint(_: &mut Vm, arguments: Vec<Value>) -> Results {
 
     for byte in digits.iter().filter(|byte| !byte.is_ascii_digit()) {
         signs += 1;
+
         if !matches!(byte, b'-' | b'+') || signs > 1 {
             return Err(Error::message(format!(
                 "argument 'integer' for string.formatint was a string, but does not represent a valid integer (bad character: '{}')",
@@ -219,6 +232,7 @@ fn formatint(_: &mut Vm, arguments: Vec<Value>) -> Results {
     } else {
         check_bytes(&arguments, 1, "formatint")?.to_vec()
     };
+
     let group =
         usize::try_from(optional_integer(&arguments, 2, "formatint", 3)?).unwrap_or(usize::MAX);
 
@@ -233,13 +247,16 @@ fn formatint(_: &mut Vm, arguments: Vec<Value>) -> Results {
             "argument 'sep' for string.formatint must have a length of 1",
         ));
     };
+
     let mut out = Vec::with_capacity(digits.len() * 2);
 
     for (at, byte) in digits.iter().enumerate() {
         let starts_group = at > 0 && (digits.len() - at).is_multiple_of(group);
+
         if starts_group && !matches!(digits[at - 1], b'-' | b'+') {
             out.push(separator);
         }
+
         out.push(*byte);
     }
 
@@ -249,17 +266,20 @@ fn formatint(_: &mut Vm, arguments: Vec<Value>) -> Results {
 fn tohex(_: &mut Vm, arguments: Vec<Value>) -> Results {
     let data = check_bytes(&arguments, 0, "tohex")?;
     let spaced = argument(&arguments, 1).truthy();
+
     let digits = if argument(&arguments, 2).truthy() {
         HEX_UPPER
     } else {
         HEX_LOWER
     };
+
     let mut out = Vec::with_capacity(data.len() * 3);
 
     for (at, byte) in data.iter().enumerate() {
         if spaced && at > 0 {
             out.push(b' ');
         }
+
         out.push(digits[usize::from(byte >> 4)]);
         out.push(digits[usize::from(byte & 15)]);
     }
@@ -289,11 +309,13 @@ fn levenshtein(_: &mut Vm, arguments: Vec<Value>) -> Results {
 
         for (column, byte) in left.iter().enumerate() {
             let above = distances[column + 1];
+
             distances[column + 1] = if byte == wanted {
                 diagonal
             } else {
                 1 + diagonal.min(above).min(distances[column])
             };
+
             diagonal = above;
         }
     }

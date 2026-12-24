@@ -9,6 +9,8 @@ use astral_core::plugins::marketplace::{
     astral_marketplace_stop_list_reason, catalog_sequence,
 };
 
+use astral_core::plugins::signers;
+
 use astral_core::settings::store::{astral_settings_open, astral_settings_set};
 use astral_core::support::bridge::AstralRustString;
 use astral_core::support::chunking;
@@ -332,6 +334,55 @@ fn installs_signed_plugins_themes_and_packs_from_a_file_catalog() {
         (0, "astral.fix-gif-download".to_owned())
     );
     assert_eq!(std::fs::read(&installed_main).unwrap(), original_main);
+
+    signers::record("astral.fix-gif-download", "another key");
+    let edited = [b"-- theirs\n".as_slice(), &original_main].concat();
+    std::fs::write(&installed_main, &edited).unwrap();
+
+    unsafe {
+        astral_marketplace_install(
+            plugin.as_ptr().cast(),
+            plugin.len(),
+            0,
+            Some(changed),
+            core::ptr::null_mut(),
+            None,
+        )
+    };
+
+    wait_for(|| {
+        take(unsafe {
+            astral_marketplace_install_status("astral.fix-gif-download".as_ptr().cast(), 23)
+        })
+        .as_deref()
+            == Some("Failed")
+    });
+    assert_eq!(std::fs::read(&installed_main).unwrap(), edited);
+
+    let mut approved: serde_json::Value = serde_json::from_str(&plugin).unwrap();
+    approved["takes_over"] = serde_json::Value::Bool(true);
+    let approved = approved.to_string();
+
+    unsafe {
+        astral_marketplace_install(
+            approved.as_ptr().cast(),
+            approved.len(),
+            0,
+            Some(changed),
+            core::ptr::null_mut(),
+            None,
+        )
+    };
+
+    assert_eq!(
+        receiver.recv_timeout(Duration::from_secs(10)).unwrap(),
+        (0, "astral.fix-gif-download".to_owned())
+    );
+    assert_eq!(std::fs::read(&installed_main).unwrap(), original_main);
+    assert_eq!(
+        signers::signer("astral.fix-gif-download"),
+        Some(String::from_utf8_lossy(&key).trim().to_owned())
+    );
     std::fs::remove_file(&served_index).unwrap();
     std::fs::remove_dir_all(&chunk_folder).unwrap();
     std::fs::write(&served_main, "return 1").unwrap();

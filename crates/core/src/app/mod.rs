@@ -1,4 +1,5 @@
 pub mod background;
+mod backup_restore;
 pub mod bridge_discovery;
 pub mod changelog;
 pub mod classic_client;
@@ -404,6 +405,7 @@ pub fn prepare(launch: Launch) -> &'static App {
     crate::support::image_cache::configure(&std::path::Path::new(&state).join("image-cache"));
     crate::discord::identity::configure(std::path::Path::new(&state));
     crate::plugins::signature_cache::configure(std::path::Path::new(&state));
+    crate::plugins::signers::configure(std::path::Path::new(&state));
     crate::lua::plugins::package_cache::configure(std::path::Path::new(&state));
     crate::lua::plugins::bytecode_cache::configure(std::path::Path::new(&state));
     let previous = crate::diagnostics::exit_record::take(std::path::Path::new(&state));
@@ -1013,6 +1015,8 @@ pub fn complete_confirm(request: u64, accepted: bool) {
         recovery::answered(accepted);
     } else if request == classic_client::PROMPT {
         classic_client::answered(accepted);
+    } else if request == backup_restore::PROMPT {
+        backup_restore::answered(accepted);
     } else if request == links::PROMPT {
         links::answered(accepted);
     } else if request == cloud::account::PROMPT {

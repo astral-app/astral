@@ -125,6 +125,7 @@ mod settings_search;
 mod settings_store;
 mod sheet_text;
 mod signature_cache;
+mod signers;
 mod sigstore;
 mod star_prompt;
 mod sticker_identifiers;
