@@ -34,10 +34,15 @@ astral = {
 			timers[#timers + 1] = func
 		end,
 	},
-	messages = {
-		hook = fn(hooks)
-			callbacks.receive = hooks.receive
+	net = {
+		intercept = fn(spec)
+			callbacks.intercept = spec
 		end,
+	},
+	json = {
+		decode = |value| -> value,
+		encode = |value| -> value,
+		array = || -> {},
 	},
 	ui = {
 		patch = fn(selector, patcher)
@@ -107,10 +112,15 @@ assert(patch({ message_id = "m2", channel_id = "c" }).hidden)
 assert(patch({ channel_id = "c" }) == nil)
 
 values.blocked = true
-local loaded = { history = true, place = "search" }
-assert(callbacks.receive({ author = { id = "345678901234567890" }, content = "hi" }, loaded) == false)
-assert(callbacks.receive({ author = { id = "111111111111111111" }, content = "kept" }, loaded) == nil)
-assert(callbacks.receive({ author = { id = "345678901234567890" }, content = "hi" }, { history = false }) == nil)
+local fetched = callbacks.intercept.response({}, {
+	status = 200,
+	body = {
+		{ id = "1", author = { id = "345678901234567890" }, content = "hi" },
+		{ id = "2", author = { id = "111111111111111111" }, content = "kept" },
+	},
+})
+assert(#fetched.body == 1 and fetched.body[1].id == "2")
+assert(callbacks.intercept.response({}, { status = 500, body = {} }) == nil)
 
 local gateway = callbacks["gateway"]
 assert(gateway and callbacks["gateway.types"][1] == astral.DispatchType.Ready)
