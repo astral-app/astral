@@ -187,8 +187,7 @@ fn pieces(replacement: &str) -> Vec<Piece> {
             Some('<') => {
                 chars.next();
                 let name: String = chars.by_ref().take_while(|next| *next != '>').collect();
-                name.parse()
-                    .map_or_else(|_| Piece::Named(name), Piece::Numbered)
+                name.parse().map_or(Piece::Named(name), Piece::Numbered)
             }
             next => {
                 if next == Some('$') {
