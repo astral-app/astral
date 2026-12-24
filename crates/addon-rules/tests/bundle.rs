@@ -61,6 +61,19 @@ fn code_is_refused_wherever_it_sits() {
 }
 
 #[test]
+fn ids_of_the_users_own_themes_are_refused() {
+    let own = |text: &str| text.replace("campfire", "custom-glow");
+    let (manifest, theme) = (own(MANIFEST), own(THEME));
+    let found = problems("custom-glow", &["manifest.toml", "theme.toml"], &|path| {
+        Some(match path {
+            "theme.toml" => theme.clone(),
+            _ => manifest.clone(),
+        })
+    });
+    assert_eq!(found.len(), 1, "{found:?}");
+}
+
+#[test]
 fn parts_carry_the_bundles_id_and_an_empty_bundle_is_refused() {
     let other = THEME.replace("campfire", "ember");
     assert_eq!(

@@ -9,6 +9,9 @@ use crate::support::files::{join_path, list_directory, read_text, resolve_inside
 use crate::support::toml_json;
 
 const DISCORD: &str = "discord";
+const LABEL: &str = "bundle";
+const PREVIOUS: &str = ".previous";
+const INSTALLING: &str = ".installing";
 
 pub struct Bundle {
     pub manifest: Value,
@@ -63,7 +66,7 @@ pub fn label(part: &mut Value, bundle: &Bundle) -> bool {
         return false;
     }
 
-    part["bundle"] = json!(text(&bundle.manifest, "name"));
+    part[LABEL] = json!(text(&bundle.manifest, "name"));
     part["version"] = json!(text(&bundle.manifest, "version"));
 
     if part.get("authors").is_none()
@@ -76,22 +79,42 @@ pub fn label(part: &mut Value, bundle: &Bundle) -> bool {
 }
 
 pub fn is_part(entry: &Value) -> bool {
-    entry.get("bundle").is_some()
+    entry.get(LABEL).is_some()
 }
 
-/// Puts back the bundle an install had moved aside when Discord closed before the new one took its place.
+/// Drops the claim to be part of a bundle from an addon installed on its own, which only `label` may make.
+pub fn standalone(mut addon: Value) -> Value {
+    if let Some(fields) = addon.as_object_mut() {
+        fields.remove(LABEL);
+    }
+
+    addon
+}
+
+/// Puts back the bundle an install had moved aside when Discord closed before the new one took its place, and
+/// deletes what else a cut-off install left, so an uninstalled bundle never comes back from it.
 pub fn recover(state: &Path) {
     let root = state.join(bundle::FOLDER);
 
     for entry in std::fs::read_dir(&root).into_iter().flatten().flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
 
-        if let Some(identifier) = name
-            .strip_prefix('.')
-            .and_then(|name| name.strip_suffix(".previous"))
-            .filter(|identifier| !root.join(identifier).exists())
-        {
-            let _ = std::fs::rename(entry.path(), root.join(identifier));
+        let Some(leftover) = name.strip_prefix('.') else {
+            continue;
+        };
+
+        let previous = leftover
+            .strip_suffix(PREVIOUS)
+            .map(|identifier| root.join(identifier));
+
+        match previous {
+            Some(home) if !home.exists() => {
+                let _ = std::fs::rename(entry.path(), home);
+            }
+            None if !leftover.ends_with(INSTALLING) => {}
+            _ => {
+                let _ = std::fs::remove_dir_all(entry.path());
+            }
         }
     }
 }

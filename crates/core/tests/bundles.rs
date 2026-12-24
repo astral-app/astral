@@ -11,7 +11,7 @@ use astral_core::app::cloud::merge::{
 };
 
 use astral_core::app::state::{self, App, PackKind, Platform, Setup};
-use astral_core::app::theme;
+use astral_core::app::{theme, theme_schedule};
 use astral_core::plugins::backup;
 use astral_core::plugins::bundles::{installed, recover};
 
@@ -431,6 +431,124 @@ fn a_backup_names_the_bundle_and_not_its_parts() {
     assert!(import.installs.is_empty() && import.unlisted.is_empty());
     drop(store);
     std::fs::remove_dir_all(root).expect("cleanup");
+}
+
+#[test]
+fn an_uninstalled_bundle_does_not_come_back_from_a_leftover_folder() {
+    let root = work("bundle-leftovers");
+    let state = root.to_string_lossy().into_owned();
+    let home = root.join("bundles");
+    write(&home.join("campfire/manifest.toml"), MANIFEST);
+    write(&home.join(".campfire.previous/manifest.toml"), MANIFEST);
+    write(&home.join(".campfire.installing/manifest.toml"), MANIFEST);
+    recover(&root);
+    assert!(!home.join(".campfire.previous").exists());
+    assert!(!home.join(".campfire.installing").exists());
+
+    std::fs::remove_dir_all(home.join("campfire")).expect("uninstall");
+    recover(&root);
+    assert!(installed(state.as_bytes(), b"").is_empty());
+    std::fs::remove_dir_all(root).expect("cleanup");
+}
+
+#[test]
+fn an_addon_installed_on_its_own_cannot_pass_as_a_part_of_a_bundle() {
+    let phone = Phone::new("bundle-claims");
+    let claim = "bundle = \"Campfire\"\n";
+    write(
+        &phone.state().join("themes/campfire.toml"),
+        &format!("{claim}{THEME}"),
+    );
+    write(
+        &phone.state().join("sound-packs/campfire/manifest.toml"),
+        &format!("{claim}{MANIFEST}"),
+    );
+
+    assert!(phone.sounds().contains(&("campfire".to_owned(), false)));
+    let themes = theme::list(phone.app);
+    assert!(themes[1].get("bundle").is_none());
+
+    theme::apply(phone.app, "campfire");
+    bundles::stop(phone.app, "campfire");
+    assert_eq!(theme::active(phone.app), "campfire");
+    let _ = std::fs::remove_dir_all(&phone.root);
+}
+
+#[test]
+fn an_update_without_the_theme_frees_both_slots_of_the_schedule() {
+    let phone = Phone::new("bundle-schedule");
+    let served = phone.served("bundles/campfire");
+    publish(&served, &campfire("a bell"));
+    assert!(phone.install("bundles/campfire", KIND_BUNDLE));
+    assert!(bundles::apply(phone.app, "campfire"));
+    theme_schedule::set_enabled(phone.app, true);
+
+    publish(
+        &served,
+        &[
+            ("manifest.toml", MANIFEST),
+            ("sound-pack/manifest.toml", MANIFEST),
+            ("sound-pack/sounds/mute.m4a", "a bell"),
+        ],
+    );
+    assert!(phone.install("bundles/campfire", KIND_BUNDLE));
+
+    for slot in ["theme-day", "theme-night"] {
+        assert_eq!(phone.app.text("astral", slot, ""), "discord");
+    }
+
+    let _ = std::fs::remove_dir_all(&phone.root);
+}
+
+#[test]
+fn a_restored_theme_waits_for_the_addon_that_has_it() {
+    let phone = Phone::new("bundle-restore");
+    let served = phone.served("bundles/campfire");
+    publish(&served, &campfire("a bell"));
+
+    let backup = "format = 1\n[settings]\ntheme = \"campfire\"\n[marketplace]\nbundles = []\n";
+    assert_eq!(theme::apply_backup(phone.app, backup), None);
+    assert_eq!(theme::active(phone.app), "discord");
+
+    let backup = backup.replace("[]", "[\"campfire\"]");
+    assert_eq!(theme::apply_backup(phone.app, &backup), None);
+    assert_eq!(theme::active(phone.app), "campfire");
+    assert!(phone.install("bundles/campfire", KIND_BUNDLE));
+    assert_eq!(theme::active(phone.app), "campfire");
+    assert_eq!(phone.bundle()["used"], json!(["theme"]));
+    let _ = std::fs::remove_dir_all(&phone.root);
+}
+
+#[test]
+fn sync_turns_the_schedule_off_before_it_shows_a_bundles_theme() {
+    let schedule = |on: bool| {
+        json!({"theme-schedule": on})
+            .as_object()
+            .expect("settings")
+            .clone()
+    };
+
+    let mut here = synced(None);
+    here.kind_mut("themes").applied = Some("paper".to_owned());
+    here.settings.insert("astral".to_owned(), schedule(true));
+    let mut cloud = synced(Some("theme:campfire"));
+    cloud.settings.insert("astral".to_owned(), schedule(false));
+
+    let mut actions = merge(&here, &here, &cloud).actions;
+    actions.sort_by_key(Action::order);
+
+    let position =
+        |wanted: &dyn Fn(&Action) -> bool| actions.iter().position(wanted).expect("the action");
+
+    let applied = |wanted: &'static str| {
+        position(&move |action| matches!(action, Action::Apply { kind, .. } if kind == wanted))
+    };
+
+    let off = position(
+        &|action| matches!(action, Action::SetSetting { key, .. } if key == "theme-schedule"),
+    );
+    assert!(off < applied("themes"));
+    assert!(applied("themes") < applied("bundles"));
 }
 
 fn synced(applied: Option<&str>) -> Document {

@@ -250,7 +250,7 @@ impl AstralPacksHandle {
 
                 self.add(
                     kind,
-                    manifest,
+                    bundles::standalone(manifest),
                     &pack,
                     *root == self.resources,
                     &mut seen,

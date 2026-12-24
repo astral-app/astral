@@ -156,6 +156,10 @@ pub fn uninstall(current: &App, identifier: &str) -> bool {
 pub fn updated(current: &App, identifier: &str) {
     current.invalidate_packs();
 
+    if own_themes::listed(current, identifier).is_none() {
+        theme_schedule::forget(current, identifier);
+    }
+
     for part in PARTS {
         if part.active(current) != identifier {
             continue;

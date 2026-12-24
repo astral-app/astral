@@ -420,9 +420,28 @@ pub fn apply_backup(current: &App, contents: &str) -> Option<String> {
         );
     }
 
+    let restored = active(current);
     super::soft_restart_without_reload(current);
+
+    if !import.installs.is_empty() || !import.unlisted.is_empty() {
+        await_restored(current, &restored);
+    }
+
     super::backup_restore::finish(&import.sources, import.unlisted);
     None
+}
+
+/// Keeps a restored theme chosen while the addon that has it is still being installed, which then shows it.
+fn await_restored(current: &App, identifier: &str) {
+    if active(current) == identifier {
+        return;
+    }
+
+    current.set("astral", "theme", json!(identifier));
+
+    if super::own_themes::listed(current, identifier).is_some() {
+        apply(current, identifier);
+    }
 }
 
 fn restore_themes(current: &App, themes: &[Value]) {
