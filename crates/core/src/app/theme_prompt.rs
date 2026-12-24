@@ -1,24 +1,8 @@
-use std::sync::{Mutex, PoisonError};
-
 use serde_json::{Value, json};
 
 use super::state::app;
 use super::{host, own_themes};
 use crate::support::translations::{tr, tr_with};
-
-pub const PROMPT: u64 = super::recovery::PROMPT - 10;
-
-enum Pending {
-    Add(Value),
-    Delete(String),
-}
-
-static PENDING: Mutex<Option<Pending>> = Mutex::new(None);
-
-fn ask(pending: Pending, spec: &Value) {
-    *PENDING.lock().unwrap_or_else(PoisonError::into_inner) = Some(pending);
-    super::confirm(PROMPT, &spec.to_string());
-}
 
 pub fn open_link(url: &str) {
     let Some(theme) = own_themes::parse_link(url) else {
@@ -46,7 +30,7 @@ pub fn open_link(url: &str) {
         "cancel": tr("ASTRAL_LINK_CANCEL"),
         "destructive": false,
     });
-    ask(Pending::Add(theme), &spec);
+    super::questions::ask_to(&spec, move || add(theme));
 }
 
 pub fn ask_to_delete(identifier: &str, name: &str) {
@@ -58,7 +42,12 @@ pub fn ask_to_delete(identifier: &str, name: &str) {
         "cancel": tr("ASTRAL_LINK_CANCEL"),
         "destructive": true,
     });
-    ask(Pending::Delete(identifier.to_owned()), &spec);
+    let identifier = identifier.to_owned();
+    super::questions::ask_to(&spec, move || {
+        if let Some(current) = app() {
+            own_themes::delete(current, &identifier);
+        }
+    });
 }
 
 fn add(theme: Value) {
@@ -73,22 +62,5 @@ fn add(theme: Value) {
         );
     } else {
         host::toast(tr("ASTRAL_THEME_SAVE_FAILED"), "");
-    }
-}
-
-pub fn answered(accepted: bool) {
-    let pending = PENDING
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .take();
-
-    match pending.filter(|_| accepted) {
-        Some(Pending::Add(theme)) => add(theme),
-        Some(Pending::Delete(identifier)) => {
-            if let Some(current) = app() {
-                own_themes::delete(current, &identifier);
-            }
-        }
-        None => {}
     }
 }

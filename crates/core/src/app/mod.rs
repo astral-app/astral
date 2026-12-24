@@ -40,6 +40,7 @@ pub mod picked_media;
 pub mod platform;
 pub mod press_outcome;
 pub mod pressable;
+pub mod questions;
 pub mod recovery;
 pub mod reply_jump;
 pub(crate) mod reports;
@@ -1030,27 +1031,7 @@ pub fn sheet_event(sheet: u64, action: String, value: String, closed: bool) {
 }
 
 pub fn complete_confirm(request: u64, accepted: bool) {
-    if request == recovery::PROMPT {
-        recovery::answered(accepted);
-    } else if request == classic_client::PROMPT {
-        classic_client::answered(accepted);
-    } else if request == backup_restore::PROMPT {
-        backup_restore::answered(accepted);
-    } else if request == theme_prompt::PROMPT {
-        theme_prompt::answered(accepted);
-    } else if request == links::PROMPT {
-        links::answered(accepted);
-    } else if request == cloud::account::PROMPT {
-        cloud::account::answered(accepted);
-    } else if request == cloud::CONFIRM {
-        cloud::answered(accepted);
-    } else if request == crate::settings::pages::UPDATE_CONSENT_PROMPT {
-        crate::settings::pages::update_consent_answered(accepted);
-    } else if request == crate::settings::pages::COMMAND_PROMPT {
-        crate::settings::pages::commands::answered(accepted);
-    } else if request == crate::settings::pages::CLEAR_DATA_PROMPT {
-        crate::settings::pages::clear_data_answered(accepted);
-    } else if request != 0 {
+    if request != 0 && !questions::answered(request, accepted) {
         lua_host::complete_confirm(request, accepted);
     }
 }

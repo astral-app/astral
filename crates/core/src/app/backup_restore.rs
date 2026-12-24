@@ -1,4 +1,3 @@
-use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use serde_json::json;
@@ -9,16 +8,8 @@ use crate::plugins::marketplace;
 use crate::plugins::repositories::{self, Repository};
 use crate::support::translations::{tr, tr_with};
 
-pub const PROMPT: u64 = super::recovery::PROMPT - 9;
 const CATALOG_TIMEOUT: Duration = Duration::from_secs(60);
 const LISTED_ADDONS: usize = 5;
-
-struct Pending {
-    sources: Vec<Repository>,
-    unlisted: Vec<Wanted>,
-}
-
-static PENDING: Mutex<Option<Pending>> = Mutex::new(None);
 
 fn source_details(source: &Repository) -> [serde_json::Value; 2] {
     [
@@ -27,7 +18,7 @@ fn source_details(source: &Repository) -> [serde_json::Value; 2] {
     ]
 }
 
-fn ask(sources: &[Repository]) {
+fn ask(sources: Vec<Repository>, unlisted: Vec<Wanted>) {
     let details: Vec<serde_json::Value> = sources.iter().flat_map(source_details).collect();
     let spec = json!({
         "title": tr("ASTRAL_BACKUP_SOURCES_TITLE"),
@@ -38,7 +29,17 @@ fn ask(sources: &[Repository]) {
         "cancel": tr("ASTRAL_BACKUP_SOURCES_SKIP"),
         "destructive": false,
     });
-    super::confirm(PROMPT, &spec.to_string());
+    super::questions::ask(&spec, move |accepted| {
+        if accepted {
+            trust(&sources);
+
+            if unlisted.is_empty() {
+                marketplace::refresh_catalog();
+            }
+        }
+
+        install_unlisted(unlisted);
+    });
 }
 
 /// Asks before trusting a backup's repositories, then installs the addons the catalog did not have yet.
@@ -48,11 +49,7 @@ pub fn finish(sources: &[Repository], unlisted: Vec<Wanted>) {
         return;
     }
 
-    *PENDING.lock().unwrap_or_else(PoisonError::into_inner) = Some(Pending {
-        sources: sources.to_vec(),
-        unlisted,
-    });
-    ask(sources);
+    ask(sources.to_vec(), unlisted);
 }
 
 fn trust(sources: &[Repository]) {
@@ -63,26 +60,6 @@ fn trust(sources: &[Repository]) {
                 .unwrap_or(current)
         });
     crate::settings::pages::store_value(repositories::SETTING, repositories::encode(&trusted));
-}
-
-pub fn answered(accepted: bool) {
-    let Some(pending) = PENDING
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .take()
-    else {
-        return;
-    };
-
-    if accepted {
-        trust(&pending.sources);
-
-        if pending.unlisted.is_empty() {
-            marketplace::refresh_catalog();
-        }
-    }
-
-    install_unlisted(pending.unlisted);
 }
 
 fn install_unlisted(unlisted: Vec<Wanted>) {

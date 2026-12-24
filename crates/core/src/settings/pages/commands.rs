@@ -1,8 +1,8 @@
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 
 use serde_json::{Value, json};
 
-use super::{COMMAND_PROMPT, ROW_ACTION, ROW_INFO, array, capable, flag, host_reply, row, string};
+use super::{ROW_ACTION, ROW_INFO, array, capable, flag, host_reply, row, string};
 use crate::lua::host::http::{
     CommandContext, CommandReply, post_message, run_command, started_command,
 };
@@ -17,8 +17,6 @@ const INTEGER: i64 = 4;
 const BOOLEAN: i64 = 5;
 const NUMBER: i64 = 10;
 const YES: [&str; 4] = ["true", "yes", "on", "1"];
-
-static UNSENT: Mutex<Option<(String, Value)>> = Mutex::new(None);
 
 fn kind(option: &Value) -> i64 {
     option["type"].as_i64().unwrap_or_default()
@@ -168,17 +166,10 @@ fn offer(channel: &str, message: Value) {
         "destructive": false,
     });
 
-    *UNSENT.lock().unwrap_or_else(PoisonError::into_inner) = Some((channel.to_owned(), message));
-    crate::app::confirm(COMMAND_PROMPT, &spec.to_string());
-}
-
-#[optimize(size)]
-pub fn answered(accepted: bool) {
-    let unsent = UNSENT.lock().unwrap_or_else(PoisonError::into_inner).take();
-
-    if let Some((channel, message)) = unsent.filter(|_| accepted)
-        && !post_message(&channel, &message)
-    {
-        crate::app::host::toast(tr("ASTRAL_COMMAND_FAILED"), "");
-    }
+    let channel = channel.to_owned();
+    crate::app::questions::ask_to(&spec, move || {
+        if !post_message(&channel, &message) {
+            crate::app::host::toast(tr("ASTRAL_COMMAND_FAILED"), "");
+        }
+    });
 }

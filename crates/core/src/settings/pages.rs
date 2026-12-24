@@ -102,12 +102,6 @@ static QUERIES: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
 pub(crate) const GENERAL: &str = "general";
 const OPTIONS_ICON: &str = "res://ic_mana_filters_horizontal";
 static MARKET_KIND: Mutex<String> = Mutex::new(String::new());
-static CONSENT_PENDING: Mutex<Option<(String, Changed)>> = Mutex::new(None);
-pub const UPDATE_CONSENT_PROMPT: u64 = crate::app::recovery::PROMPT - 5;
-pub const CLEAR_DATA_PROMPT: u64 = crate::app::recovery::PROMPT - 6;
-pub const COMMAND_PROMPT: u64 = crate::app::recovery::PROMPT - 8;
-
-static CLEAR_DATA_PENDING: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 static DESIGN_KIND: Mutex<String> = Mutex::new(String::new());
 
 struct DesignKind {
@@ -3092,10 +3086,8 @@ fn ask_update_consent(key: &str, package: &Value, added: &[String], changed: &Ch
 
 #[optimize(size)]
 fn ask_consent(key: &str, changed: &Changed, spec: &Value) {
-    *CONSENT_PENDING
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((key.to_owned(), changed.clone()));
-    crate::app::confirm(UPDATE_CONSENT_PROMPT, &spec.to_string());
+    let (key, changed) = (key.to_owned(), changed.clone());
+    crate::app::questions::ask_to(spec, move || install_package_key(&key, &changed, true));
 }
 
 #[optimize(size)]
@@ -3117,9 +3109,6 @@ fn ask_to_take_over(key: &str, package: &Value, changed: &Changed) {
 
 #[optimize(size)]
 fn ask_to_clear_data(identifier: &str, plugin: &Value) {
-    *CLEAR_DATA_PENDING
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(identifier.to_owned());
     let spec = json!({
         "title": tr("ASTRAL_CLEAR_PLUGIN_DATA_TITLE"),
         "message": tr_with("ASTRAL_CLEAR_PLUGIN_DATA_CONFIRM", &[("plugin", string(plugin, "name"))]),
@@ -3128,47 +3117,27 @@ fn ask_to_clear_data(identifier: &str, plugin: &Value) {
         "cancel": tr("ASTRAL_LINK_CANCEL"),
         "destructive": true,
     });
-    crate::app::confirm(CLEAR_DATA_PROMPT, &spec.to_string());
+    let identifier = identifier.to_owned();
+    crate::app::questions::ask_to(&spec, move || clear_data(&identifier));
 }
 
 #[optimize(size)]
-pub fn clear_data_answered(accepted: bool) {
-    let pending = CLEAR_DATA_PENDING
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .take();
-
-    let Some(identifier) = pending.filter(|_| accepted) else {
-        return;
-    };
-
-    let was_enabled = plugin_with_id(&identifier).is_some_and(|plugin| plugin_enabled(&plugin));
+fn clear_data(identifier: &str) {
+    let was_enabled = plugin_with_id(identifier).is_some_and(|plugin| plugin_enabled(&plugin));
 
     if was_enabled {
-        set_enabled(&identifier, false);
+        set_enabled(identifier, false);
     }
 
     host("resetSettings", &json!([identifier]));
     host("removeStorage", &json!([identifier]));
-    crate::app::cloud::storage_cleared(&identifier);
+    crate::app::cloud::storage_cleared(identifier);
 
     if was_enabled {
-        set_enabled(&identifier, true);
+        set_enabled(identifier, true);
     }
 
     crate::app::refresh_settings();
-}
-
-#[optimize(size)]
-pub fn update_consent_answered(accepted: bool) {
-    let pending = CONSENT_PENDING
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .take();
-
-    if let Some((key, changed)) = pending.filter(|_| accepted) {
-        install_package_key(&key, &changed, true);
-    }
 }
 
 #[optimize(size)]
